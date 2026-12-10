@@ -1,4 +1,3 @@
-
 import { LV_ITEM, type LvState, type LvStateField } from "./lv";
 
 /** The parts of a meter box, in the plant's own order. */

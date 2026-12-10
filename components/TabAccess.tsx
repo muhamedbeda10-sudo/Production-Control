@@ -10,13 +10,10 @@ import { useCarriedLine, useOwnLine } from "@/components/LineContext";
 
 const HiddenTabs = createContext<ReadonlySet<string>>(new Set());
 
-/** The account is an admin — the admin-only pages (the imports, Settings) open for it. */
-const Admin = createContext(false);
-
-export function TabAccessProvider({ hidden, admin = false, children }: { hidden: string[]; admin?: boolean; children: React.ReactNode }) {
+export function TabAccessProvider({ hidden, children }: { hidden: string[]; children: React.ReactNode }) {
   const key = hidden.join(",");
   const set = useMemo(() => new Set(key ? key.split(",") : []), [key]);
-  return <HiddenTabs.Provider value={set}><Admin.Provider value={admin}>{children}</Admin.Provider></HiddenTabs.Provider>;
+  return <HiddenTabs.Provider value={set}>{children}</HiddenTabs.Provider>;
 }
 
 /** Whether this account sees the screen at `href`. An address that names no

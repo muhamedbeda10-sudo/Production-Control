@@ -8,7 +8,7 @@ import { traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState } from "react";
 import { useClosedRows } from "@/components/useSetParam";
 import Link from "next/link";
-import type { MasterTrackerRow } from "@/lib/server/masterTracker";
+import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { Num, PageHead, Soi } from "@/components/ui";
 import { MARK_WORDS, MaterialBrick, MoMaterialButton } from "@/components/MoMaterialPopup";
 import { ENTRY_MATERIAL_STATES, combineMaterialStates, type EntryMaterialState } from "@/lib/domain/moMaterial";

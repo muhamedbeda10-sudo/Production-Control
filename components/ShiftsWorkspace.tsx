@@ -2,7 +2,7 @@
 
 import { LiftedBar } from "@/components/LiftedBar";
 import { CalendarDays } from "lucide-react";
-import { createContext, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ShiftHistory } from "@/components/ShiftHistory";
 import { Modal } from "@/components/Modal";
 import type { RosterDept } from "@/lib/domain/shifts";
@@ -12,10 +12,6 @@ import { TableExport } from "@/components/TableExport";
 
 /** The Shifts page's two views — the switch after its name in the top bar (?view=). */
 export type WorkspaceTab = "attendance" | "downtime";
-
-/** The workspace's one bar, for a pane's own controls: the open tab and the
- *  bar's slot. Outside a workspace there is none (the pane keeps its own bar). */
-const BarSlot = createContext<{ tab: WorkspaceTab; el: HTMLElement | null } | null>(null);
 
 export function ShiftsWorkspace({ top, bar, attendance, downtime, history, dayISO, filter, editableDepts, today, initialView = "attendance" }: {
   /** Above the bar: the last days at a glance (ShiftDaysStrip). */
@@ -40,7 +36,6 @@ export function ShiftsWorkspace({ top, bar, attendance, downtime, history, dayIS
   // Remount cleared-day drafts only after refreshed server content arrives.
   const [reset, setReset] = useState<{ before: ReactNode; revision: number } | null>(null);
   const revision = reset ? reset.before === attendance ? reset.revision - 1 : reset.revision : 0;
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
   // the recorded days: a popup from the attendance's bar
   const [historyOpen, setHistoryOpen] = useState(false);
   // the views are the switch after the page's name in the top bar (?view=, lib/domain/appNav):
@@ -51,7 +46,6 @@ export function ShiftsWorkspace({ top, bar, attendance, downtime, history, dayIS
       {/* one bar: the page's filters, then the open view's own controls */}
       <LiftedBar className="toolbar-row border-b no-print">
         {bar}
-        <div ref={setSlot} className="contents" />
         {tab === "attendance" && (
           <button type="button" className="icon-btn icon-btn-md ms-auto" onClick={() => setHistoryOpen(true)} aria-haspopup="dialog" aria-label="Recorded days" title="Recorded days — every recorded day; open one. Attendance is fixed or voided on the Log">
             <CalendarDays size={16} aria-hidden />
@@ -59,11 +53,9 @@ export function ShiftsWorkspace({ top, bar, attendance, downtime, history, dayIS
         )}
         <span className={tab === "attendance" ? "" : "ms-auto"}><TableExport /></span>
       </LiftedBar>
-      <BarSlot.Provider value={{ tab, el: slot }}>
       {/* Keep both views mounted: switching to the stops must retain an unsaved roster. */}
       <section aria-label="Daily attendance" hidden={tab !== "attendance"} className="p-3 md:p-4 print:p-0"><div key={revision}>{attendance}</div></section>
       <section aria-label="Machine stops" hidden={tab !== "downtime"} className="p-3 md:p-4 no-print"><div key={revision}>{downtime}</div></section>
-      </BarSlot.Provider>
       {historyOpen && (
         <Modal icon={CalendarDays} tone="people" title="Recorded days" onClose={() => setHistoryOpen(false)} width="max-w-5xl" focusField={false}>
           <ShiftHistory

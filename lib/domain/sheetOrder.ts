@@ -1,12 +1,5 @@
-// The FILL ORDER: the order a BOM's MOs are filled in — on the floor and by a
-// total typed on the BOM's merged row — and the
-// order every list of orders reads in (the trackers, a BOM's MOs).
-//   1. The weekly plan first: the MO the weekly plans promised EARLIEST (its
-//      first delivery date in any weekly plan) comes first. An MO no weekly
-//      plan promises comes after every promised one.
-//   2. Then the monthly plan sheet: the oldest plan month first — an order
-//      carried into a later plan keeps its place in the plan that first
-//      brought it — then the sheet's rows, top to bottom.
+// Plan months and the order the Plan Tracker groups a BOM's MOs in: by plan
+// month (the oldest first), then the order the sheet gives them.
 
 import { monthLabelSortKey } from "./dates";
 
@@ -37,8 +30,7 @@ const rankOf = (label: string) => {
 function comparePlanMonths(a: string, b: string): number { return rankOf(a) - rankOf(b) || a.localeCompare(b); }
 
 /** The rows grouped by BOM, the groups in the order the rows come (a head's
- *  sort), each group's MOs in `sheet`'s order — the server's, the fill
- *  order — since a total typed on the group fills them in that order.
+ *  sort), each group's MOs in `sheet`'s order (the server's).
  *  With `monthOf`, a BOM whose MOs sit in two plan months is two groups, one
  *  per month, side by side and the older month first (Beda 09-12 17:08: a
  *  group row never sums two months). Each group: [BOM, its MOs, a key unique

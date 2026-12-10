@@ -9,8 +9,7 @@ import { ITEMS, type Item } from "@/lib/domain/constants";
 import type { HoldView } from "@/lib/domain/hold";
 import type { LvState } from "@/lib/domain/lv";
 import { mbBoxAverage, mbBoxState, mbKindOfProduct, partPerBox, MB_PART_ITEM, type MbKind, type MbPart, type MbPartState } from "@/lib/domain/meterBox";
-import type { MasterTrackerRow } from "@/lib/server/masterTracker";
-import type { LvTrackerRow } from "@/lib/server/lvTracker";
+import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { OrderRow } from "@/lib/domain/registryView";
 

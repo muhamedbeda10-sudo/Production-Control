@@ -9,8 +9,7 @@
 //     log, so only what is finished since counts.
 import { ITEM_PART, SHEET_ITEMS } from "@/lib/domain/constants";
 import { LV_ITEM } from "@/lib/domain/lv";
-import type { MasterTrackerRow } from "@/lib/server/masterTracker";
-import type { LvTrackerRow } from "@/lib/server/lvTracker";
+import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 
 /** The first day the app is the system: what the Plan Tracker shows finished before it is not asked again. */
 export const CLOSING_FROM = "2026-12-09";

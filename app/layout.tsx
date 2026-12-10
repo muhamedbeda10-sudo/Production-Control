@@ -84,7 +84,7 @@ export default async function RootLayout({
         <TouchLongPress />
         {user && <AiSplash />}
         <LineProvider line={line}>
-        <TabAccessProvider hidden={[...hiddenTabs]} admin={!!user?.isAdmin}>
+        <TabAccessProvider hidden={[...hiddenTabs]}>
         <AiPanelProvider config={{ ai, isOwner: !!user?.isOwner }}>
         <InboxPanelProvider>
         {user && (

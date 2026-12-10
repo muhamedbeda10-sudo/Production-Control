@@ -1,5 +1,5 @@
 import type { Cell, WeeklyPlanLine } from "./engine";
-import type { MasterTrackerRow } from "@/lib/server/masterTracker";
+import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { SHEET_ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import type { WeeklyPlanCell, WeeklyPlanDay, WeeklyPlanMoRow, WeeklyPlanRow, WeeklyPlanTracker, WeeklyStage } from "@/lib/domain/weeklyPlanView";
 import { formatDate } from "@/lib/domain/format";

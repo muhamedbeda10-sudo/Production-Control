@@ -3,9 +3,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LvTrackerTable } from "@/components/LvTrackerTable";
 import { MasterTrackerTable } from "@/components/MasterTrackerTable";
-import type { MasterTrackerRow } from "@/lib/server/masterTracker";
+import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 import { ITEMS } from "@/lib/domain/constants";
-import type { LvTrackerRow } from "@/lib/server/lvTracker";
 
 const { filters, cards } = vi.hoisted(() => ({
   filters: {} as Record<string, string>,

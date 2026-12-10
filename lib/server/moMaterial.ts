@@ -11,7 +11,7 @@ import type { Item } from "@/lib/domain/constants";
 import { round3 } from "@/lib/domain/material";
 import { UserError } from "@/lib/server/errors";
 import { engineTracker } from "@/lib/server/tracking";
-import type { MasterTrackerRow } from "@/lib/server/masterTracker";
+import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 
 // MATERIAL per order (lib/domain/moMaterial.ts has the rules): an order's
 // BOM for a component as it was entered, the figures per unit

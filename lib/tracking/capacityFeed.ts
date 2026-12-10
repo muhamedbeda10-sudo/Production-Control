@@ -7,8 +7,7 @@ import { ATT_ROSTER } from "./oldTracker";
 import { isoOf } from "./days";
 import { SHEET_ITEMS, isPaintExempt } from "@/lib/domain/constants";
 import { CAP_POOLS, MEASURED_DAYS, parseKva, type CapPool, type TrItemDone } from "@/lib/domain/capacity";
-import type { MasterTrackerRow } from "@/lib/server/masterTracker";
-import type { LvTrackerRow } from "@/lib/server/lvTracker";
+import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 import { attendanceRecords, moKey, weeklyPlanLines } from "./engine"; // moKey: the weekly rows are matched as the engine matches them
 
 
