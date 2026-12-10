@@ -6,15 +6,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => {
   const fn = () => vi.fn();
-  // the undo of a push runs the real restoreWorklistPush (lib/server/rowSnapshots.ts) inside this transaction
-  const tx = { worklistPush: { deleteMany: fn(), createMany: fn() } };
+  const tx = {};
   return {
-    tx,
     prisma: {
       masterOrder: { findMany: fn(), findUnique: fn() },
       planSchedule: { groupBy: vi.fn(async () => []) },
       handoverEntry: { groupBy: fn(), findUnique: fn(), findMany: fn() },
-      worklistPush: { findMany: fn(), count: fn() },
       $transaction: vi.fn(async (f: (t: typeof tx) => Promise<unknown>) => f(tx)),
     },
     perms: new Set<string>(),

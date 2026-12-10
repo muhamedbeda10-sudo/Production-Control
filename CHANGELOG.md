@@ -17,6 +17,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - The old typed-recording code nothing calls any more (the close-out bridge, the chain guards, the fill-order spread, the old tracker loaders; #239).
 - The local run (`start-local.bat`, `stop-local.bat`, `docker-compose.yml`) and the planner's PC launchers: the app and the planner run on the server only (#239).
 - The planner's legacy scheduler (`sched_mode = legacy`, #239).
+- 28 database tables nothing used (the old assistant's reports, stores and jobs, the automations, the Floor's layouts and reminders, the production desk's lines, the worklists' layers…) and the columns that pointed at them (#241). **Take a database backup before this deploy: the drop cannot be undone.**
 
 ## 2026-12-10 (`f4e3178`; planner hotfix `4d1ae2c`)
 

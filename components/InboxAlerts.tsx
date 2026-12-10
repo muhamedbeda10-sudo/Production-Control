@@ -16,8 +16,8 @@ import {
 } from "@/lib/domain/inbox";
 import { formatDateTime } from "@/lib/domain/format";
 
-// What reaches a person — an alert, a report or a message
-// from an automation — pops up under the bell on whatever page is open, once:
+// What reaches a person — an alert, a report or a message —
+// pops up under the bell on whatever page is open, once:
 // the card chimes, stays a few seconds and goes away by itself (it waits
 // while the pointer or the keyboard is on it), and ✕ sends it away sooner.
 // Open shows it in the inbox's window, Mark read clears it. A card that went

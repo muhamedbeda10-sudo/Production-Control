@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { AI_RETIRED_TABLES, aiSchemaBlocks, aiSchemaIndex, aiSchemaText } from "./aiSchema";
-import { AI_PRIVATE_TABLES, AI_TABLE_VIEWS, viewedTableIn } from "./ai";
+import { AI_PERM_TABLES, AI_PRIVATE_TABLES, AI_TAB_TABLES, AI_TABLE_VIEWS, viewedTableIn } from "./ai";
 import { AI_SCHEMA_TEXT } from "@/lib/server/ai/schemaText.generated";
 
 const schema = readFileSync("prisma/schema.prisma", "utf8");
@@ -21,6 +21,11 @@ describe("aiSchemaText", () => {
     expect(of("MasterOrder").text).toContain("// Master order registry");
     expect(of("TrackRowLive").summary).not.toMatch(/RETIRED/);
     for (const name of Object.keys(AI_RETIRED_TABLES)) expect(of(name)?.summary, name).toMatch(/^RETIRED/);
+  });
+  it("names only tables the schema has: a dropped table leaves every list with its model", () => {
+    const models = new Set([...schema.matchAll(/^model (\w+) \{/gm)].map((m) => m[1]));
+    const named = [...AI_PRIVATE_TABLES, ...Object.values(AI_TAB_TABLES).flat(), ...Object.values(AI_PERM_TABLES).flat(), ...Object.keys(AI_RETIRED_TABLES), ...Object.keys(AI_TABLE_VIEWS)];
+    expect(named.filter((t) => !models.has(t))).toEqual([]);
   });
   it("tells only who an account is", () => {
     const t = aiSchemaText(schema);

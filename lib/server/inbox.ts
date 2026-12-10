@@ -11,12 +11,10 @@ export async function inboxHead(userId: number): Promise<InboxHead> {
 }
 
 /** What may pop up on the screen: the newest unread items but what the
- *  person sent themselves (a reply kept from their own chat) and a Floor
- *  reminder's message (its own popup shows it — components/FloorReminders.tsx).
- *  The page shows each once, for a few seconds (components/InboxAlerts.tsx). */
+ *  person sent themselves (a reply kept from their own chat). The page shows each once, for a few seconds (components/InboxAlerts.tsx). */
 export async function inboxPopups(userId: number): Promise<InboxPopupItem[]> {
   const rows = await prisma.aiInboxItem.findMany({
-    where: { userId, readAt: null, reminderId: null, OR: [{ fromUserId: null }, { fromUserId: { not: userId } }] },
+    where: { userId, readAt: null, OR: [{ fromUserId: null }, { fromUserId: { not: userId } }] },
     orderBy: { id: "desc" }, take: INBOX_POPUP_SHOWN,
     select: { id: true, kind: true, title: true, body: true, fromName: true, createdAt: true },
   });
