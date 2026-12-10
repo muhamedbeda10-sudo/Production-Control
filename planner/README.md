@@ -10,7 +10,8 @@ live in the server's volumes and are never in git.
 
 ## Develop and test
 
-Python 3.13: `python -m venv .venv`, `pip install -r requirements.txt pytest`, then from `97_App`:
+Python 3.13: `python -m venv .venv`, `pip install -r requirements.txt pytest`, `python 97_App/tools/get_nestbolt.py` (the nesting
+engine; without it the nests fall back to rectangles), then from `97_App`:
 `python -m pytest tests`, `python -m pytest engine/plan_build/tests`, `python -m pytest engine/scheduler/tests`
 (all three, as `planner-image.yml` does).
 
