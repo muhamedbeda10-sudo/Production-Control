@@ -14,7 +14,6 @@ import { closingKey, type ClosingWait } from "@/lib/tracking/closingFeed";
 import { addFromPlanTracker } from "@/app/closeout/actions";
 import { formatQty } from "@/lib/domain/format";
 
-const num = formatQty;
 const FINISHED: Record<ClosingWait["line"], string> = { TR: "Delivered (MTR)", LV: "Done (painted)" };
 
 export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; from: string; canAdd: { TR: boolean; LV: boolean } }) {
@@ -78,10 +77,10 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
                     </td>
                     <td className="p-2 text-center text-xs">{w.bom}</td>
                     <td className="p-2 text-center text-xs">{w.product}</td>
-                    <td className="p-2 text-center tabnum" title={`${FINISHED[w.line]} on the Plan Tracker since ${from}`}>{num(w.since)} <span className="text-xs text-muted">{FINISHED[w.line]}</span></td>
-                    <td className="p-2 text-center tabnum">{num(w.onLog)}</td>
-                    <td className="p-2 text-center tabnum">{num(w.closed)}</td>
-                    <td className={`p-2 text-center tabnum font-bold ${w.waiting > 0 ? "text-warn-fg" : "text-ok-fg"}`}>{num(w.waiting)}</td>
+                    <td className="p-2 text-center tabnum" title={`${FINISHED[w.line]} on the Plan Tracker since ${from}`}>{formatQty(w.since)} <span className="text-xs text-muted">{FINISHED[w.line]}</span></td>
+                    <td className="p-2 text-center tabnum">{formatQty(w.onLog)}</td>
+                    <td className="p-2 text-center tabnum">{formatQty(w.closed)}</td>
+                    <td className={`p-2 text-center tabnum font-bold ${w.waiting > 0 ? "text-warn-fg" : "text-ok-fg"}`}>{formatQty(w.waiting)}</td>
                     <td className="p-2 text-center">
                       {w.waiting > 0 && canAdd[w.line] && (
                         <button type="button" className="btn btn-sm btn-secondary" disabled={pending} onClick={() => add([w])} aria-label={`Add ${w.mo} ${w.product} to Closing`}>

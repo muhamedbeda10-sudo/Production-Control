@@ -12,8 +12,7 @@
 //     split over several MOs: each its units' pieces);
 //   • among the lines that fit, the ones planned on the machine the row was cut on come first, then the earliest day; no
 //     line takes past its pieces (less those carried from a plan it replaced). What fits no line is counted, not guessed.
-import type { Cell, TrackInputs, TrackOutput } from "./engine";
-import { partNos } from "./engine/inputs/text";
+import { logLines, partNos, type Cell, type TrackInputs, type TrackOutput } from "./engine";
 import type { Item } from "@/lib/domain/constants";
 import { cellKey, cellText } from "./cells";
 import { TX_ITEM } from "./oldTracker";
@@ -21,8 +20,7 @@ import { TX_ITEM } from "./oldTracker";
 /** A part name compared: letters and digits only. */
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-const ITEM_OF = TX_ITEM;
-const NAME_OF = Object.fromEntries(Object.entries(ITEM_OF).map(([n, i]) => [i, n])) as Record<Item, string>;
+const NAME_OF = Object.fromEntries(Object.entries(TX_ITEM).map(([n, i]) => [i, n])) as Record<Item, string>;
 
 /** "1, 3-5" → [1, 3, 4, 5]; [] when empty; null when not readable: the engine's own reading, so a row the engine
  *  counts nowhere is counted nowhere here either. */
@@ -63,13 +61,13 @@ export interface CutLogRow {
 export function cutLogRows(inp: Pick<TrackInputs, "log">, out: TrackOutput): CutLogRow[] {
   const ij = (out.logIJ ?? []) as Cell[][];
   const rows: CutLogRow[] = [];
-  (inp.log ?? []).forEach((r, at) => {
-    const item = ITEM_OF[cellKey(r[5])], qty = r[6], day = r[0];
-    if (!item || !/^cutting$/i.test(cellText(r[2])) || typeof qty !== "number" || qty <= 0 || typeof day !== "number") return;
+  logLines(inp.log).forEach((r, at) => {
+    const item = TX_ITEM[cellKey(r.part)], qty = r.qty, day = r.date;
+    if (!item || !/^cutting$/i.test(cellText(r.stage)) || typeof qty !== "number" || qty <= 0 || typeof day !== "number") return;
     if (!cellText(ij[at]?.[0]).startsWith("✓") || cellText(ij[at]?.[1]) !== "TX") return;
-    const parts = partNumbers(r[8]);
+    const parts = partNumbers(r.partsNo);
     if (parts === null) return; // unreadable Parts #: the engine counts it nowhere either
-    rows.push({ at, day, machine: cellText(r[3]), bom: cellText(r[10]), item, parts: parts.length ? parts : null, qty, mo: cellKey(r[9]), placed: placementsOf(ij[at]?.[2]) });
+    rows.push({ at, day, machine: cellText(r.machine), bom: cellText(r.bom), item, parts: parts.length ? parts : null, qty, mo: cellKey(r.mo), placed: placementsOf(ij[at]?.[2]) });
   });
   return rows;
 }

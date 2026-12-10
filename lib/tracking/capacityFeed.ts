@@ -9,7 +9,7 @@ import { SHEET_ITEMS, isPaintExempt } from "@/lib/domain/constants";
 import { CAP_POOLS, MEASURED_DAYS, parseKva, type CapPool, type TrItemDone } from "@/lib/domain/capacity";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
-import { moKey } from "./engine/inputs/text"; // the engine's MO key: the weekly rows are matched as it matches them
+import { attendanceRecords, moKey, weeklyPlanLines } from "./engine"; // moKey: the weekly rows are matched as the engine matches them
 
 
 /** How far back the attendance is read for the measured man-hours: 20 recorded days fit in it with Fridays and gaps. */
@@ -23,12 +23,12 @@ export const MEASURED_WINDOW_DAYS = 45;
 export function measuredManHours(att: readonly (readonly Cell[])[], hrs: { short: number; overtime: number }, todaySerial: number, windowDays = MEASURED_WINDOW_DAYS): Map<CapPool, number> {
   const pools = new Set<string>(CAP_POOLS);
   const byDay = new Map<CapPool, Map<number, number>>();
-  for (const r of att) {
-    const day = r[0], pool = ATT_ROSTER[cellKey(r[2])];
+  for (const r of attendanceRecords(att as Cell[][])) {
+    const day = r.date, pool = ATT_ROSTER[cellKey(r.dept)];
     if (typeof day !== "number" || !pool || !pools.has(pool)) continue;
     const d = Math.floor(day);
     if (d > todaySerial || d <= todaySerial - windowDays) continue;
-    const h = num(r[3]) * hrs.short + num(r[7]) * hrs.overtime;
+    const h = num(r.present) * hrs.short + num(r.overtime) * hrs.overtime;
     const days = byDay.get(pool as CapPool) ?? new Map<number, number>();
     days.set(d, (days.get(d) ?? 0) + h);
     byDay.set(pool as CapPool, days);
@@ -41,7 +41,7 @@ export function measuredManHours(att: readonly (readonly Cell[])[], hrs: { short
   return out;
 }
 
-/** A transformer order of the Plan Tracker as Capacity loads it: each assembly the order makes (the four of the set, not
+/** A transformer order of the Plan Tracker as Capacity loads it: each assembly the order makes (the four the unit needs, not
  *  bought in) with what the Plan Tracker shows done at each stage — the same figures, so a stage's load is the Plan
  *  Tracker's Required less its column. */
 export function trCapacityOrder(r: MasterTrackerRow): { mo: string; kva: number | null; planQty: number; items: TrItemDone[] } {
@@ -77,12 +77,12 @@ export function commonKvaOf(rows: readonly Pick<MasterTrackerRow, "kva" | "requi
  *  MO in lower case, no spaces. */
 export function weeklyOfMos(weekly: readonly (readonly Cell[])[]): Map<string, { firstDue: string | null; weeks: Set<number> }> {
   const out = new Map<string, { firstDue: number | null; weeks: Set<number> }>();
-  for (const r of weekly) {
-    const mo = moKey(r[1]);
-    if (!mo || typeof r[0] !== "number") continue;
+  for (const r of weeklyPlanLines(weekly as Cell[][])) {
+    const mo = moKey(r.mo), week = r.week, day = r.day;
+    if (!mo || typeof week !== "number") continue;
     const m = out.get(mo) ?? { firstDue: null, weeks: new Set<number>() };
-    m.weeks.add(r[0]);
-    if (typeof r[4] === "number" && (m.firstDue === null || r[4] < m.firstDue)) m.firstDue = r[4];
+    m.weeks.add(week);
+    if (typeof day === "number" && (m.firstDue === null || day < m.firstDue)) m.firstDue = day;
     out.set(mo, m);
   }
   return new Map([...out].map(([mo, m]) => [mo, { firstDue: m.firstDue === null ? null : isoOf(m.firstDue), weeks: m.weeks }]));

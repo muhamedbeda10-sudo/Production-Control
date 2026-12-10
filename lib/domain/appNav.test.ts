@@ -33,7 +33,7 @@ describe("appNav: the approved map (spec #103)", () => {
   it("opens Plans as Planning's main page", () => {
     const nav = appNav({ ...owner, perms: ["welding.edit"] }, at("/tracker"));
     expect(nav.find((s) => s.id === "planning")!.pages.find((p) => p.main)?.label).toBe("Plans");
-    expect(nav.some((s) => s.id === "floor")).toBe(false);
+    expect(nav.map((s) => s.id)).not.toContain("floor" as string);
   });
 });
 

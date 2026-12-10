@@ -16,11 +16,10 @@ import type { SearchPage } from "./globalSearch";
 export type NavIcon =
   | "dashboard" | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
   | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log"
-  | "floor" | "floor3d" | "laser" | "welding" | "shotblast" | "painting" | "delivered"
   | "material" | "shifts" | "attendance" | "stops"
   | "admin" | "plant" | "workers" | "library" | "database" | "users" | "ai" | "history";
 
-export type SectionId = "dashboard" | "planning" | "tracking" | "floor" | "material" | "shifts" | "admin";
+export type SectionId = "dashboard" | "planning" | "tracking" | "material" | "shifts" | "admin";
 
 /** One face of a page — a screen of its own, picked in the top bar after the page's name. */
 export interface NavView {

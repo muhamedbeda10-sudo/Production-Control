@@ -24,8 +24,8 @@ tests/**
 !tests/fixtures/tracking/engine-reference-b17.d.ts
 **/*.test.ts
 **/*.test.tsx
-vitest.config.ts
-vitest.ai-eval.config.ts
+vitest.config.mts
+vitest.ai-eval.config.mts
 evals
 docs
 *.md

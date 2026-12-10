@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { getActiveLine, ledgerItemWhere } from "./line";
-import { getMasterTracker, type MasterTrackerRow } from "./masterTracker";
+import type { MasterTrackerRow } from "./masterTracker";
 import { engineTraceLines, engineTracker } from "./tracking";
 import { isoOf } from "@/lib/tracking/views";
 import type { TraceEntry } from "@/lib/tracking/placedLog";
@@ -154,7 +154,8 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
     prisma.queueNote.findMany({ where: scope, orderBy: { createdAt: "asc" } }),
     prisma.returnEntry.findMany({ where: scope, orderBy: { date: "asc" } }),
     // the Plan Tracker's own rows: the sheet's plans counted by the engine (09-12); the old registry only before it
-    engineTracker().catch(() => null).then((t) => t?.tr ?? getMasterTracker()),
+    // a failed run is an error on the page, never the emptied old registry shown as zeros (D229)
+    engineTracker().then((t) => t?.tr ?? []),
   ]);
 
   // ---- plan labels ("July 2026", "Setup balances", disambiguated) ----

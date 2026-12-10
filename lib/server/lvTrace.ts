@@ -4,7 +4,7 @@ import { toISODate } from "@/lib/domain/dates";
 import { LV_CHAIN, LV_ITEM, lvStageOf, type LvChainStage } from "@/lib/domain/lv";
 import { lvItemLabel } from "@/lib/domain/meterBox";
 import { ledgerItemWhere } from "./line";
-import { getLvTracker, type LvTrackerRow } from "./lvTracker";
+import type { LvTrackerRow } from "./lvTracker";
 import { engineTraceLines, engineTracker } from "./tracking";
 import { isoOf } from "@/lib/tracking/views";
 
@@ -49,7 +49,8 @@ export async function getLvTrace(scopeIn: { mo?: string; bom?: string }): Promis
 
   const [tracker, handover] = await Promise.all([
     // the Plan Tracker's own rows: the sheet's MB + LV plans counted by the engine (09-12); the old registry only before it
-    engineTracker().catch(() => null).then((t) => t?.lv ?? getLvTracker()),
+    // a failed run is an error on the page, never the emptied old registry shown as zeros (D229)
+    engineTracker().then((t) => t?.lv ?? []),
     prisma.handoverEntry.findMany({
       where: { ...(isMo ? { mo } : { bom }), ...ledgerItemWhere("LV") },
       orderBy: [{ date: "desc" }, { id: "desc" }],

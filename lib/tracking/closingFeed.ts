@@ -7,16 +7,13 @@
 //   • an LV panel or meter box closes when it is finished: the Plan Tracker's Done (painted) units of the order;
 //   • the cutover (CLOSING_FROM, Beda 09-12: the app is the system): what was finished before it closed through the old
 //     log, so only what is finished since counts.
-import { ITEM_PART, type Item } from "@/lib/domain/constants";
+import { ITEM_PART, SHEET_ITEMS } from "@/lib/domain/constants";
 import { LV_ITEM } from "@/lib/domain/lv";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
 
 /** The first day the app is the system: what the Plan Tracker shows finished before it is not asked again. */
 export const CLOSING_FROM = "2026-12-09";
-
-/** The transformer components that close on the ERP (each its own MO there). */
-const TR_ITEMS: readonly Item[] = ["CF", "TC", "TN", "CB"];
 
 /** An order's component (a transformer item; an LV order's whole units, LV_ITEM) as the Plan Tracker has it finished. */
 export interface Finished {
@@ -36,7 +33,7 @@ export interface Finished {
 export function finishedOf(tr: readonly MasterTrackerRow[], lv: readonly LvTrackerRow[]): Finished[] {
   const out: Finished[] = [];
   for (const r of tr) {
-    for (const it of TR_ITEMS) {
+    for (const it of SHEET_ITEMS) {
       const c = r.items[it];
       if (!c?.eligible || !(c.delivered > 0)) continue;
       out.push({ line: "TR", mo: r.mo, bom: r.bom, soi: r.soi, item: it, product: ITEM_PART[it].product, fgCode: "", qty: c.delivered });

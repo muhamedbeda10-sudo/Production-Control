@@ -579,7 +579,7 @@ function OnCloseout({ rows }: { rows: TraceCloseoutRow[] }) {
                 <tr key={r.id} className="border-t border-border/40 hover:bg-brand-light/20">
                   <td className="px-4 py-2 tabnum ltr whitespace-nowrap">{formatDate(r.dateISO)}</td>
                   <td className="px-4 py-2 whitespace-nowrap"><b>{r.item || "—"}</b> <span className="text-muted text-xs">{r.product}</span></td>
-                  <td className="px-4 py-2 ltr font-bold whitespace-nowrap select-all">{r.closeoutMo || (r.done ? <span className="text-muted font-normal" title="Closed with no ERP MO typed — a quantity typed on the Plan Tracker's Edit order">—</span> : <IconTag kind="needsMo" />)}</td>
+                  <td className="px-4 py-2 ltr font-bold whitespace-nowrap select-all">{r.closeoutMo || (r.done ? <span className="text-muted font-normal" title="Closed with no ERP MO typed">—</span> : <IconTag kind="needsMo" />)}</td>
                   <td className="px-4 py-2 ltr text-xs text-muted whitespace-nowrap">{r.fgCode || "—"}</td>
                   <td className="px-4 py-2 text-end tabnum font-bold">{r.qty}</td>
                   <td className="px-4 py-2"><Chip tone={r.done ? "ok" : r.status === "Blocked" ? "bad" : r.status === "Cancelled" ? "muted" : "warn"}>{r.status}</Chip></td>

@@ -3,6 +3,7 @@
 // refactor changes no number.
 import { VER, computeAll, logDays } from "./core";
 export { traceFiguresOf, type TraceFigure } from "./core";
+export { moKey, partNos } from "./inputs/text";
 import { chainCheck, monthDash, planMonths } from "./report/dashLayout";
 import { DET_GID, PCS_GID, SRC_GID } from "./report/links";
 import { fmtDM, monthLabel, monthsSort } from "./dates";
