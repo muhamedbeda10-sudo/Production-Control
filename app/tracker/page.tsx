@@ -7,6 +7,7 @@ import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
 import { planPermKey } from "@/lib/domain/permissions";
 import { LinePicker } from "@/components/LinePicker";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
+import { TableEmpty } from "@/components/DataTable";
 import { PageHead } from "@/components/ui";
 import { LvTrackerTable } from "@/components/LvTrackerTable";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
@@ -101,8 +102,8 @@ export default async function TrackerPage({
           <LinePicker mode="route" />
           <PlanViewToggle value="weekly" />
         </PageHead>
-        <div className="bg-surface border rounded-xl p-8 text-center text-muted" role="status">
-          No weekly plan for {LINE_WORD[line]} yet: the Weekly Plan holds transformer weeks only. Their orders are on the Monthly view.
+        <div className="bg-surface border rounded-xl">
+          <TableEmpty title={`No weekly plan for ${LINE_WORD[line]} yet`} hint="The Weekly Plan holds transformer weeks only. Their orders are on the Monthly view." />
         </div>
       </>
     );

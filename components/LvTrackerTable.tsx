@@ -1,5 +1,6 @@
 "use client";
 
+import { IconButton } from "@/components/primitives";
 import { groupAchievement } from "@/lib/domain/achievement";
 import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { MonthPill, planMonthOf } from "@/components/MonthPill";
@@ -385,7 +386,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
           <td className="p-2 font-bold text-xs whitespace-nowrap stick stick-bom" style={idLayout.at.bom}>
             {inGroup ? <span className="text-muted">{r.bom}</span> : bomLink}
             {/* below a laptop only BOM stays pinned: an order inside an opened BOM shows its MO's number there too */}
-            {inGroup && <span className="lg:hidden block text-[10px] font-semibold">{moShort(r.mo)}</span>}
+            {inGroup && <span className="lg:hidden block text-label font-semibold">{moShort(r.mo)}</span>}
           </td>
         ) : (
           // without the MO column BOM carries the order's marks — and, inside
@@ -551,7 +552,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
       </div>
       <TrackerLegend />
 
-      <TableFrame sheet={sheet} className="print-flow print-fit erp-scroll bg-surface border rounded-[10px] overflow-auto md:shrink md:min-h-0" density="own">
+      <TableFrame sheet={sheet} className="print-flow print-fit erp-scroll bg-surface border rounded-card overflow-auto md:shrink md:min-h-0" density="own">
         <table className="erp-table grid-lines w-full border-collapse">
           <thead className="sticky top-0 z-10">
             <tr>
@@ -617,7 +618,8 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
                   {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this code is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
                 </>
               );
-              const caret = <ChevronRight size={12} className={`shrink-0 transition-transform duration-150 ${open ? "rotate-90" : ""}`} aria-hidden />;
+              // the row opens on a click; the chevron is its keyboard way in (UI2-9)
+              const caret = <IconButton icon={<ChevronRight size={14} className={`transition-transform duration-150 ${open ? "rotate-90" : ""}`} aria-hidden />} aria-expanded={open} label={`${open ? "Fold" : "Show"} the ${members.length} MOs of ${bom}`} onClick={(e) => { e.stopPropagation(); toggleGroup(gKey); }} />;
               const bomLink = <Link href={traceHref({ bom: bom, line })} onClick={(e) => e.stopPropagation()} className="text-brand-ink hover:underline whitespace-nowrap">{bom}</Link>;
               return (
                 <Fragment key={`g|${gKey}`}>

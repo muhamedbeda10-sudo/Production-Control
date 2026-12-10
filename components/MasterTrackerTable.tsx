@@ -1,5 +1,6 @@
 "use client";
 
+import { IconButton } from "@/components/primitives";
 import { groupAchievement } from "@/lib/domain/achievement";
 import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { MonthPill, planMonthOf } from "@/components/MonthPill";
@@ -544,7 +545,7 @@ export function MasterTrackerTable({
       )}
 
 
-      <TableFrame sheet={sheet} className={`print-flow print-fit print-tracker ${stageCols > 12 ? "print-tight" : ""} erp-scroll bg-surface border rounded-[10px] overflow-auto md:shrink md:min-h-0`} density="own">
+      <TableFrame sheet={sheet} className={`print-flow print-fit print-tracker ${stageCols > 12 ? "print-tight" : ""} erp-scroll bg-surface border rounded-card overflow-auto md:shrink md:min-h-0`} density="own">
         <table className="erp-table grid-lines w-full border-collapse" data-cols-named>
           <thead className="sticky top-0 z-10">
             <tr>
@@ -641,7 +642,8 @@ export function MasterTrackerTable({
                           {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this BOM is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
                         </>
                       );
-                      const chevron = <ChevronRight size={14} className={`shrink-0 text-muted transition-transform duration-150 ${open ? "rotate-90" : ""}`} aria-hidden />;
+                      // the row opens on a click; the chevron is its keyboard way in (UI2-9)
+                      const chevron = <IconButton icon={<ChevronRight size={14} className={`transition-transform duration-150 ${open ? "rotate-90" : ""}`} aria-hidden />} aria-expanded={open} label={`${open ? "Fold" : "Show"} the ${members.length} MOs of ${gBom}`} onClick={(e) => { e.stopPropagation(); toggleGroup(gKey); }} />;
                       const bomLink = <Link href={traceHref({ bom: gBom, line: "TR" })} onClick={(e) => e.stopPropagation()} className="text-brand-ink hover:underline whitespace-nowrap">{gBom}</Link>;
                       return (
                         <>
@@ -933,7 +935,7 @@ export function MasterTrackerTable({
                         <td className={`p-2 font-bold whitespace-nowrap stick stick-bom`} style={idLayout.at.bom}>
                           {bomLink}
                           {/* below a laptop only BOM stays pinned: an order inside an opened BOM shows its MO's number there too */}
-                          {inGroup && <span className="lg:hidden block text-[10px] font-semibold text-muted">{moShort(r.mo)}</span>}
+                          {inGroup && <span className="lg:hidden block text-label font-semibold text-muted">{moShort(r.mo)}</span>}
                         </td>
                       ) : (
                         // without the MO column BOM carries the order's marks — and,

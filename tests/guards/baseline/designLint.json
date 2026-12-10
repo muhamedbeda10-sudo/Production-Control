@@ -57,16 +57,13 @@
     "components/DateSlicer.tsx": 2,
     "components/InboxView.tsx": 1,
     "components/LvTraceView.tsx": 1,
-    "components/LvTrackerTable.tsx": 1,
-    "components/MasterTrackerTable.tsx": 1,
     "components/primitives.tsx": 1,
     "components/ProgressRing.tsx": 4,
     "components/report/ReportIntake.tsx": 2,
     "components/ShiftHistory.tsx": 3,
     "components/ShiftHoursForm.tsx": 1,
     "components/TraceMaterial.tsx": 1,
-    "components/TraceView.tsx": 11,
-    "components/WeeklyPlanTrackerTable.tsx": 9
+    "components/TraceView.tsx": 11
   },
   "unframed-table": {
     "app/capacity/CapacityScreen.tsx": 1,
