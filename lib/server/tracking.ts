@@ -27,6 +27,7 @@ import { SHIFTS, shiftOf } from "@/lib/tracking/days";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 import { boxLineOf } from "@/lib/domain/lv";
 import type { ProductLine } from "@/lib/domain/lines";
+import { timed } from "@/lib/server/timing";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
 // The sheet's last state (an inputs file, taken once at cutover) and the rows recorded in the app since (papers, typed
@@ -486,7 +487,7 @@ async function inputsInForce(): Promise<Held | null> {
   const at = m.importedAt.getTime();
   if (S.cache?.at === at) return S.cache;
   if (S.loading?.at !== at) {
-    const got = loadInputs(m).then((inp): Held => ({ at, inp, days: ENG.logDays(inp), runs: new Map(), whatIf: new Map() }));
+    const got = timed("inputs", () => loadInputs(m)).then((inp): Held => ({ at, inp, days: ENG.logDays(inp), runs: new Map(), whatIf: new Map() }));
     S.loading = { at, got };
     // a load overtaken by a newer write is dropped, not cached
     got.then((h) => { if (S.loading?.got === got && (S.cache === null || S.cache.at <= h.at)) S.cache = h; }, () => {}).finally(() => { if (S.loading?.got === got) S.loading = null; });
@@ -671,7 +672,7 @@ function runOf(held: Held, opts: { rd?: number; shift?: string }): { out: Promis
   let out = held.runs.get(key);
   if (out) { held.runs.delete(key); held.runs.set(key, out); } // the oldest unused goes first
   else {
-    out = Promise.resolve().then(() => ENG.computeAll(inp));
+    out = timed("engine", () => Promise.resolve().then(() => ENG.computeAll(inp)));
     held.runs.set(key, out);
     out.catch(() => held.runs.delete(key));
     if (held.runs.size > KEEP) held.runs.delete(held.runs.keys().next().value as string);
@@ -696,7 +697,7 @@ function whatIfRun(held: Held, change: string, inp: () => TrackInputs): Promise<
   const key = createHash("sha1").update(change).digest("base64");
   let out = held.whatIf.get(key);
   if (out) { held.whatIf.delete(key); held.whatIf.set(key, out); return out; }
-  out = new Promise<void>((r) => setImmediate(r)).then(() => ENG.computeAll(inp()));
+  out = new Promise<void>((r) => setImmediate(r)).then(() => timed("engine-review", async () => ENG.computeAll(inp())));
   held.whatIf.set(key, out);
   out.catch(() => held.whatIf.delete(key));
   if (held.whatIf.size > WHAT_IF_KEEP) held.whatIf.delete(held.whatIf.keys().next().value as string);

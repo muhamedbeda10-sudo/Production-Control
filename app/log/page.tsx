@@ -3,6 +3,7 @@ import { userCan } from "@/lib/server/access";
 import { logView } from "@/lib/server/tracking";
 import { PageHead } from "@/components/ui";
 import { RecordingLog } from "@/components/RecordingLog";
+import { timed } from "@/lib/server/timing";
 
 export const metadata = { title: "Log — ATC" };
 export const dynamic = "force-dynamic";
@@ -14,7 +15,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
   await guardTab("/log");
   const user = await getCurrentUser();
   const sp = await searchParams;
-  const view = await logView(/^\d{4}-\d{2}-\d{2}$/.test(sp.day ?? "") ? sp.day! : null);
+  const view = await timed("log", () => logView(/^\d{4}-\d{2}-\d{2}$/.test(sp.day ?? "") ? sp.day! : null));
   return (
     <div className="space-y-3">
       <PageHead title="Log" sub="Everything recorded, day by day: the papers, the production and the attendance" />

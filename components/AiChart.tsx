@@ -99,7 +99,7 @@ function KpiRow({ spec }: { spec: AiKpiSpec }) {
             {it.progress !== null && (
               <div className="flex items-center gap-2" title={`${Math.round(it.progress)}% of its target`}>
                 <Meter value={it.progress / 100} />
-                <span className="text-[11px] text-muted tabnum shrink-0">{Math.round(it.progress)}%</span>
+                <span className="text-label text-muted tabnum shrink-0">{Math.round(it.progress)}%</span>
               </div>
             )}
             {it.note && <div className="text-xs text-muted" dir="auto">{it.note}</div>}
@@ -285,7 +285,7 @@ function PieFigure({ spec }: { spec: AiPieSpec }) {
           <div className="absolute inset-0 grid place-items-center pointer-events-none text-center">
             <div>
               <div className="text-lg font-semibold leading-none">{compact(total)}</div>
-              <div className="text-[11px] text-muted mt-0.5">{spec.unit || "total"}</div>
+              <div className="text-label text-muted mt-0.5">{spec.unit || "total"}</div>
             </div>
           </div>
         </div>

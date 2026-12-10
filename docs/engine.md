@@ -14,6 +14,8 @@ The Excel report (`lib/tracking/excelReport.ts`) is the one writer of the report
 
 Rules and the three locks: ADR 0003.
 
+**In the browser (#291):** the server runs the engine; a module the browser loads (`recordingLog.ts`, `intake.ts`, `paperLine.ts`, which the Log, Read papers and the Plan Tracker's history open) imports its constants from the inner files (`layout.ts`, `inputs/tables.ts`, `report/att.ts`) and its types with `import type`, never a value from the entry (`index.ts`) or `core.ts`. `tests/guards/architecture.test.ts` (`engine-run-in-client-bundle`) and `scripts/bundle-budget.mjs` (the core's `VER` in a client chunk) hold that.
+
 **Gone (H5 S7):** the daily report workbook's reader and popup (`DailySheetImport`, `DailyLines`, `SheetPreview`, `/api/daily-sheet`, `saveDailySheet`, `lib/domain/dailySheet.ts`; the Shifts tab's attendance checks live in `lib/domain/attendanceFigures.ts`), the old model's CLI scripts (`import-monthly-cli`, `import-plan-cli`, `setup-balances`, `validate-tracker`), `tracking-report-template.mjs`, `metrics_registry.csv`.
 
 Still live on purpose: the Orders page's weekly view keeps its plan import box (`PlanImport`, `lib/server/planImport.ts` with `import.ts`), which writes the week's plan for the planner and, in the same transaction, the engine's Weekly Plan rows of that week (`lib/tracking/weeklyRows.ts`, `saveWeeklyPlan`; ADR 0029).

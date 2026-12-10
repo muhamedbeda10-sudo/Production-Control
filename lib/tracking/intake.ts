@@ -3,7 +3,12 @@
 // the shape it answers in, and how a read row is checked and turned into a Log / Attendance row of the engine's inputs
 // (the sheet's own columns, so the engine counts it exactly like a row typed in the sheet). The call is
 // app/api/report/read/route.ts; the record is app/report/intakeActions.ts.
-import { ATT_COLS as ATT, ENG, LOG_COLS as LOG, RECORD_STAGES, attendanceDepts, listsRows, type Cell, type TrackInputs } from "./engine";
+// the engine's inner files, not its entry: the Log and Read-papers screens load this file, and the entry would bring
+// the whole engine into their bundles (#291, docs/performance.md)
+import type { Cell, TrackInputs } from "./engine";
+import { PLAN, RECORD_STAGES } from "./engine/layout";
+import { attendanceDepts } from "./engine/report/att";
+import { ATT_COLS as ATT, LOG_COLS as LOG, listsRows } from "./engine/inputs/tables";
 import { cellNumber } from "./cells";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
 import { ATTENDANCE_TIME } from "@/lib/domain/shifts";
@@ -80,7 +85,7 @@ export function intakeVocab(inp: TrackInputs, from: { open?: readonly OpenOrder[
 export function openOrdersOf(inp: TrackInputs, tracker: { tr: readonly TrackerRef[]; lv: readonly TrackerRef[] }): OpenOrder[] {
   const fgOf = new Map<string, string>();
   for (const tab of ["TX", "LV", "MB"] as const) {
-    const P = ENG.PLAN[tab];
+    const P = PLAN[tab];
     for (const r of inp.plans[tab] ?? []) {
       const mo = normMo(r[P.mo]), fg = String(r[P.fg] ?? "").trim();
       if (mo && fg && !fgOf.has(mo)) fgOf.set(mo, fg);

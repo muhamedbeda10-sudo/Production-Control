@@ -32,7 +32,7 @@ export function LoginForm() {
           autoComplete="username"
           required
           autoFocus
-          className="w-full px-3 py-2.5 text-[15px] font-semibold ltr"
+          className="w-full px-3 py-2.5 text-read font-semibold ltr"
           placeholder="you@gmail.com"
         />
       </label>
@@ -44,7 +44,7 @@ export function LoginForm() {
             type={show ? "text" : "password"}
             autoComplete="current-password"
             required
-            className="w-full px-3 py-2.5 pe-11 text-[15px] font-semibold ltr"
+            className="w-full px-3 py-2.5 pe-11 text-read font-semibold ltr"
             placeholder="••••••••"
           />
           <button
@@ -64,7 +64,7 @@ export function LoginForm() {
           <span>{error}</span>
         </p>
       )}
-      <button type="submit" disabled={pending} className="btn btn-primary w-full py-2.5 text-[15px]">
+      <button type="submit" disabled={pending} className="btn btn-primary w-full py-2.5 text-read">
         {pending ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <LogIn size={16} aria-hidden />}
         {pending ? "Signing in…" : "Sign in"}
       </button>

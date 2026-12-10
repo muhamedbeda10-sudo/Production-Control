@@ -573,7 +573,7 @@ function RecentCard({ data }: { data: AiAdminData }) {
             <li key={r.id} className="px-4 md:px-5 py-2.5 flex items-start gap-3">
               <div className="flex-1 min-w-0">
                 <div className="text-sm truncate" dir="auto" title={r.question}>{r.question}</div>
-                <div className="text-[11px] text-muted tabnum">
+                <div className="text-label text-muted tabnum">
                   {r.who} · {when(r.at)} · {aiModel(r.model).label}
                   {r.queries > 0 && ` · ${r.queries} look-up${r.queries === 1 ? "" : "s"}`}
                   {r.totalMs !== null && <span title={r.firstTokenMs !== null ? `First word after ${durationText(r.firstTokenMs)}` : "No answer text was written"}> · {durationText(r.totalMs)}{r.firstTokenMs !== null && ` (first word ${durationText(r.firstTokenMs)})`}</span>}

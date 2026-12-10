@@ -6,7 +6,7 @@ import { BrickWall, X } from "lucide-react";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { Modal } from "@/components/Modal";
 import { Meter } from "@/components/Meter";
-import { Tabs } from "@/components/primitives";
+import { Select, Tabs } from "@/components/primitives";
 import { FilterSelect } from "@/components/FilterControls";
 import { TableFrame, Th } from "@/components/DataTable";
 import { materialCodesAction, moMaterialAction, setMoMaterialAction } from "@/app/tracker/materialActions";
@@ -345,8 +345,9 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
                           </table>
                         ) : <p className="text-sm text-muted">Add the parts made from it, with what one unit takes.</p>}
                         {data.canEnter && addable.length > 0 && (
-                          <select
-                            className="ctl w-full mt-auto"
+                          <Select
+                            compact
+                            className="w-full mt-auto"
                             value=""
                             onChange={(e) => addPart(m.code, m.name, e.target.value)}
                             disabled={pending}
@@ -354,7 +355,7 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
                           >
                             <option value="">+ Add a part made from it…</option>
                             {addable.map((p) => <option key={p.it.item} value={p.it.item}>{p.it.product}</option>)}
-                          </select>
+                          </Select>
                         )}
                       </section>
                     );

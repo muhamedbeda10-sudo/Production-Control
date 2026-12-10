@@ -10,7 +10,7 @@ import { parseISODate } from "@/lib/domain/dates";
 import { Modal, ModalSection } from "@/components/Modal";
 import { useConfirm } from "@/components/dialogs";
 import { PageHead } from "@/components/ui";
-import { Button, EmptyState, Field, Input, Kpi, KpiStrip, Note, Select } from "@/components/primitives";
+import { Button, DateInput, EmptyState, Field, Input, Kpi, KpiStrip, Note, Select } from "@/components/primitives";
 import { IconTag } from "@/components/Badge";
 import { UsualShifts, type UsualShiftWorker } from "@/components/UsualShifts";
 import { ATTENDANCE_LABEL, ATTENDANCE_TIME, SHIFT_CODES, usualAttendance, type ShiftCode } from "@/lib/domain/shifts";
@@ -113,9 +113,9 @@ function WorkerCard({ worker, machines, onClose }: { worker: WorkerDTO; machines
         ) : (
           <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted">
             Vacation until
-            <input
-              type="date" aria-label="On vacation until" disabled={vac.pending}
-              className="px-2 py-1 text-sm ltr tabnum"
+            <DateInput
+              compact aria-label="On vacation until" disabled={vac.pending}
+              className="ltr tabnum"
               onChange={(e) => { if (!e.target.value) return; const fd = new FormData(); fd.set("id", String(worker.id)); fd.set("until", e.target.value); vac.run(setWorkerVacation, fd, "On vacation."); }}
             />
           </label>
@@ -171,7 +171,7 @@ function WorkerCard({ worker, machines, onClose }: { worker: WorkerDTO; machines
           <Field layout="block" label="Welder stamp (optional)" hint="The letter this welder punches into every tank he welds">
             <Input name="stamp" defaultValue={worker.stamp ?? ""} maxLength={4} className="ltr" />
           </Field>
-          <Field layout="block" label="On vacation until (optional)"><Input name="vacationUntil" type="date" defaultValue={worker.vacationUntil ?? ""} className="ltr tabnum" /></Field>
+          <Field layout="block" label="On vacation until (optional)"><DateInput name="vacationUntil" defaultValue={worker.vacationUntil ?? ""} className="ltr tabnum" /></Field>
           <UsualShiftField value={worker.usualShift} disabled={edit.pending} />
         </div>
         </ModalSection>

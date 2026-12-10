@@ -72,6 +72,14 @@ export function slicerPresets(keys: readonly PresetKey[], todayISO: string, min?
   return keys.map((key) => ({ key, label: PRESET_LABEL[key], ...presetRange(key, todayISO, min) }));
 }
 
+/** Where a slicer's strip starts: far enough back for every quick pick in
+ *  `keys` and for each day given (the oldest with data, the day picked, a
+ *  floor the screen wants), so neither a pick nor the selection is clamped. */
+export function slicerMin(keys: readonly PresetKey[], todayISO: string, ...days: (string | null | undefined)[]): string {
+  const picks = slicerPresets(keys.filter((k) => k !== "overdue"), todayISO).map((p) => p.from);
+  return [todayISO, ...picks, ...days].filter((d): d is string => !!d).sort()[0];
+}
+
 /** The labels along the strip: the first of every month, or — on a strip of
  *  six weeks or less — every Saturday, the start of the work week. */
 export function slicerTicks(min: string, max: string): { iso: string; label: string; pos: number }[] {

@@ -175,9 +175,9 @@ export function TraceView({ t, planNo, view = "", material, closeout = true, noP
                             : <span className="text-xs tabnum font-bold" title="Complete sets of the order's quantity">{m.complete}<span className="text-muted font-normal">/{m.planQty}</span></span>}
                         </span>
                       </div>
-                      {m.soi && <div className="mt-0.5 text-[11px] text-muted ltr">{m.soi}</div>}
+                      {m.soi && <div className="mt-0.5 text-label text-muted ltr">{m.soi}</div>}
                       {m.status !== "closed" && <TraceBar pct={pctOf(m.complete, m.planQty)} className="mt-1" />}
-                      {m.remarks && <div className="mt-1 text-[11px] text-muted line-clamp-2"><StickyNote size={11} className="inline -mt-0.5 me-1" aria-hidden />{m.remarks}</div>}
+                      {m.remarks && <div className="mt-1 text-label text-muted line-clamp-2"><StickyNote size={11} className="inline -mt-0.5 me-1" aria-hidden />{m.remarks}</div>}
                     </li>
                   ))}
                 </ul>
@@ -196,7 +196,7 @@ export function TraceView({ t, planNo, view = "", material, closeout = true, noP
                     <b className={`tabnum ${t.openNotes > 0 ? "text-warn-fg" : ""}`}>{t.openNotes}</b>
                   </div>
                   {notes.map((n, i) => (
-                    <div key={i} className="rounded-lg bg-brand-light/25 px-2.5 py-1.5 text-[11px] leading-snug">
+                    <div key={i} className="rounded-card bg-brand-light/25 px-2.5 py-1.5 text-label leading-snug">
                       <span className="font-bold">{n.item}</span> · {n.text ? (n.text.length > 90 ? n.text.slice(0, 90) + "…" : n.text) : "photo note"}
                     </div>
                   ))}
@@ -277,7 +277,7 @@ export function StageCell({ done, of, strong = false }: { done: number; of: numb
       <div className="mx-auto w-24">
         <div className="flex items-baseline justify-center gap-0.5 tabnum">
           <span className={`${strong ? "font-extrabold" : "font-bold"} ${of > 0 && done >= of ? "text-ok-fg" : done > 0 ? "" : "text-muted"}`}>{done}</span>
-          <span className="text-[11px] text-muted">/{of}</span>
+          <span className="text-label text-muted">/{of}</span>
         </div>
         <TraceBar pct={pct} className="mt-1" />
       </div>
@@ -312,7 +312,7 @@ function Progress({ t }: { t: TraceResult }) {
   const active = t.pipeline.filter((p) => p.active);
   const idle = t.pipeline.filter((p) => !p.active).map((p) => p.item);
   return (
-    <section className="rounded-xl bg-surface border overflow-hidden">
+    <section className="rounded-card bg-surface border overflow-hidden">
       <div className="px-3 py-2 border-b border-border/40 flex flex-wrap items-center gap-x-3 gap-y-1">
         <h2 className="text-sm font-extrabold uppercase tracking-wide">Progress</h2>
         <span className="text-xs text-muted">by item and stage — a set is through a stage once every item it needs is</span>
@@ -324,7 +324,7 @@ function Progress({ t }: { t: TraceResult }) {
         <TableFrame enlarge={false}>
           <table className="w-full text-sm border-collapse">
             <thead>
-              <tr className="text-[11px] uppercase tracking-wide text-muted border-b border-border/40">
+              <tr>
                 <th className="px-3 py-2 text-left">Item</th>
                 {TRACE_STAGES.map((s) => {
                   const Icon = STAGE_ICON[s];
@@ -355,7 +355,7 @@ function Progress({ t }: { t: TraceResult }) {
                   <tr key={p.item} className="border-b border-border/40 last:border-0 hover:bg-brand-light/20 transition-colors">
                     <td className="px-3 py-1.5 whitespace-nowrap">
                       <b>{p.item}</b> <span className="text-muted text-xs">{ITEM_NAME[p.item]}</span>
-                      {p.osp > 0 && <span className="ms-1.5 text-[11px] font-semibold text-muted" title="Outsourced — counts as covered">OSP {p.osp}</span>}
+                      {p.osp > 0 && <span className="ms-1.5 text-label font-semibold text-muted" title="Outsourced — counts as covered">OSP {p.osp}</span>}
                     </td>
                     {TRACE_STAGES.map((s) => {
                       const v = stageValue(p, s);
@@ -423,7 +423,7 @@ function Ledger({ t }: { t: TraceResult }) {
         <TableFrame sheet={ledgerSheet} className="max-h-[34rem] overflow-y-auto">
           <table className="w-full text-sm border-collapse">
             <thead className="sticky top-0 z-10">
-              <tr className="text-left text-[11px] uppercase tracking-wide text-muted bg-surface/95 backdrop-blur border-b border-border/60">
+              <tr className="text-left">
                 <th className="px-4 py-2 font-bold">Date<SheetButton col="date" name="Date" /></th>
                 {byOrder && <th className="px-3 py-2 font-bold">MO<SheetButton col="mo" name="MO" /></th>}
                 <th className="px-3 py-2 font-bold">Stage<SheetButton col="stage" name="Stage" /></th><th className="px-3 py-2 font-bold text-center">Item<SheetButton col="item" name="Item" /></th>
@@ -476,7 +476,7 @@ function PlanOrders({ t }: { t: TraceResult }) {
         <TableFrame sheet={orderSheet} className="max-h-[34rem] overflow-y-auto">
           <table className="w-full text-sm border-collapse">
             <thead className="sticky top-0 z-10">
-              <tr className="text-left text-[11px] uppercase tracking-wide text-muted bg-surface/95 backdrop-blur border-b border-border/60">
+              <tr className="text-left">
                 <th className="px-4 py-2.5 font-bold">Plan<SheetButton col="plan" name="Plan" /></th><th className="px-3 py-2.5 font-bold">MO<SheetButton col="mo" name="MO" /></th>
                 <th className="px-3 py-2.5 font-bold" title="Sales order item">SOI</th>
                 <th className="px-3 py-2.5 font-bold">Description<SheetButton col="description" name="Description" /></th><th className="px-3 py-2.5 font-bold text-center">Item<SheetButton col="item" name="Item" /></th>
@@ -514,7 +514,7 @@ function PlanOrders({ t }: { t: TraceResult }) {
 
 function Card({ title, sub, actions, children }: { title: string; sub?: string; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl bg-surface border overflow-hidden">
+    <section className="rounded-card bg-surface border overflow-hidden">
       <div className="px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/40">
         <h2 className="text-sm font-extrabold uppercase tracking-wide">{title}</h2>
         {sub && <span className="text-xs text-muted">{sub}</span>}
@@ -546,7 +546,7 @@ function OnCloseout({ rows }: { rows: TraceCloseoutRow[] }) {
     byItem.set(k, v);
   }
   return (
-    <section id="on-closeout" className="rounded-xl bg-surface border overflow-hidden scroll-mt-28">
+    <section id="on-closeout" className="rounded-card bg-surface border overflow-hidden scroll-mt-28">
       <div className="px-3 py-2 border-b border-border/40 flex flex-wrap items-center gap-x-3 gap-y-1">
         <div>
           <h2 className="text-sm font-extrabold uppercase tracking-wide">On Close-out</h2>
@@ -567,7 +567,7 @@ function OnCloseout({ rows }: { rows: TraceCloseoutRow[] }) {
         <TableFrame sheet={sheet}>
           <table className="w-full text-sm border-collapse">
             <thead>
-              <tr className="text-left text-[11px] uppercase tracking-wide text-muted border-b border-border/40">
+              <tr className="text-left">
                 <th className="px-4 py-2">Date<SheetButton col="date" name="Date" /></th>
                 <th className="px-4 py-2">Item<SheetButton col="item" name="Item" /></th>
                 <th className="px-4 py-2">ERP MO<SheetButton col="closeoutMo" name="ERP MO" /></th>
@@ -601,9 +601,9 @@ function OnCloseout({ rows }: { rows: TraceCloseoutRow[] }) {
 
 function SideCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl bg-surface border overflow-hidden">
+    <section className="rounded-card bg-surface border overflow-hidden">
       <div className="px-3 py-2 border-b border-border/40">
-        <h3 className="text-[11px] font-extrabold uppercase tracking-wide text-muted">{title}</h3>
+        <h3 className="text-label font-extrabold uppercase tracking-wide text-muted">{title}</h3>
       </div>
       {children}
     </section>
@@ -620,7 +620,7 @@ function Chip({ tone, className = "", children }: { tone: "ok" | "bad" | "warn" 
 function Prop({ k, children }: { k: string; children: React.ReactNode }) {
   return (
     <div className="px-3 py-1.5 flex items-start justify-between gap-3 text-sm">
-      <dt className="text-[11px] font-bold uppercase tracking-wide text-muted pt-0.5 shrink-0">{k}</dt>
+      <dt className="text-label font-bold uppercase tracking-wide text-muted pt-0.5 shrink-0">{k}</dt>
       <dd className="text-right min-w-0">{children}</dd>
     </div>
   );

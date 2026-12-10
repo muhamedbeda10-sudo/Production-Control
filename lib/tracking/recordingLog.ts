@@ -1,7 +1,9 @@
 // The recording log (H4, Beda 10-12 04:16 + 04:18): every production row that entered the app, with where it came from,
 // who recorded it, the MO the engine placed it on, and its fixes and voids. Pure: the rows in, the view out
 // (lib/server/tracking.ts reads the database; app/log shows it).
-import { ATT_COLS as ATT_COL, LOG_COLS as LOG, WEEKLY_COLS as WEEK, ZERO_COLS as ZERO, type Cell, type LogCheck, type OrderFigures, type TrackOutput } from "./engine";
+// the engine's inner file, not its entry: the Log screen loads this file in the browser (#291)
+import type { Cell, LogCheck, OrderFigures, TrackOutput } from "./engine";
+import { ATT_COLS as ATT_COL, LOG_COLS as LOG, WEEKLY_COLS as WEEK, ZERO_COLS as ZERO } from "./engine/inputs/tables";
 import { isoOf } from "@/lib/domain/dates";
 import { fgLine } from "./paperLine";
 import { SHIFT_NAMES, type LogDraft } from "./intake";

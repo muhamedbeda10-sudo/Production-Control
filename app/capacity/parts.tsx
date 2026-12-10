@@ -46,10 +46,10 @@ export const lineName = (l: string) => (l in SHOP_LABEL ? SHOP_LABEL[l as keyof 
 export function ResourceRow({ r, capHours, extra, bottleneck }: { r: ResourceLoad; capHours: number; extra?: React.ReactNode; bottleneck: boolean }) {
   const tone = loadTone(r.util);
   return (
-    <li className={`py-2 ${bottleneck ? "bg-bad-bg/40 -mx-2 px-2 rounded-lg" : ""}`}>
+    <li className={`py-2 ${bottleneck ? "bg-bad-bg/40 -mx-2 px-2 rounded-card" : ""}`}>
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="font-semibold text-sm min-w-0 break-words">{r.label}</span>
-        <span className="text-[11px] text-muted">{r.kind === "machine" ? `machines ${r.machines.join(", ") || "none running"}` : BASIS_LABEL[r.basis ?? "none"]}</span>
+        <span className="text-label text-muted">{r.kind === "machine" ? `machines ${r.machines.join(", ") || "none running"}` : BASIS_LABEL[r.basis ?? "none"]}</span>
         {bottleneck && <span className="pill pill-bad">Bottleneck</span>}
         <span className={`pill ${TONE_PILL[tone]} ms-auto`}>{pct(r.util)}</span>
       </div>
