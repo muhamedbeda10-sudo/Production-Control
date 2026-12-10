@@ -26,6 +26,7 @@ import { checksReport } from "./checks";
 import { detailLinksOf } from "./report/detailLinks";
 import { detailsReport } from "./report/details";
 import { attReport } from "./report/att";
+import { trackingResultOf } from "./result";
 import { delayedReport } from "./report/delayed";
 import { gapsReport } from "./report/gaps";
 import { sourcesReport } from "./report/sources";
@@ -71,10 +72,6 @@ function computeAll(inp: TrackInputs) {
     });
     orders.forEach(function (o) { if (o.tab !== tab) return; const m = col(o.row, P.mo), row = detRow(o); if (row && !blank(m) && M[o.rowIdx - 3]) M[o.rowIdx - 3][0] = detF(row, m); });
     planLinks[tab] = { grid: L, mo: M };
-  });
-  // every MO's figures, one row each (the old Orders grid): Change history's moved MOs read it (lib/tracking/recordingLog.ts)
-  const ordersGrid: Grid = orders.map(function (o) {
-    return [o.key, o.lineLabel, o.project, o.soi, o.mo, o.moKey, o.product, o.fgCode, o.plannedQty, o.planMonth, o.dueDate, o.planStatus, o.done, o.finishedDayShift, o.finishedNightShift, o.finishedOnDay, o.area, o.deliveredOnDay, o.deliveredToDate, o.fgTransferred, o.fgToTransfer, o.status, o.achievement, o.achievementGap, o.remaining, o.rank, o.delayReason, o.recoveryAction, o.expectedTyped, o.expectedDelivery, o.activeOnDay, o.showOpen, o.looseParts, o.loosePieces];
   });
 
   // MSCOPE: the Dashboard month view counts only the MOs planned in that month (Beda 07-12 11:12, D120); null = every MO
@@ -242,11 +239,12 @@ function computeAll(inp: TrackInputs) {
   const gapsOut = gapsTab();
   const { selfCheck } = checksReport({ LN3, calc, calcByKey, gapsOut, heatLog, lineShift, log, logIJ, orders, partsProgress, planOut, raw, rollGrp, txTwins });
   const dlOut = delayedTab();
+  const result = trackingResultOf({ ...day, I, SHF, SHT, inp, lists, logIJ, orders, planOut });
   return {
     gaps: gapsOut, pcs: piecesOut, det: detOut, planLinks: planLinks,
     check: selfCheck(dlOut),
     logIJ: logIJ,
-    plans: planOut, orders: ordersGrid,
+    plans: planOut, result,
     dr: { top: drTop, summary: summary.map(function (r) { return r.slice(0, 7); }), body: body, seps: drB.seps, mo: moB }, // Beda 05-12 11:24: summary shows only up to Achievement
     mc: { top: mcTop, rows: mc.map(function (r) { return padRow(r, 11); }) },
     // this run's plan sizes (totRow, lastData), a copy: the next run sets the shared layout's again

@@ -470,7 +470,7 @@ export async function engineTracker(): Promise<{ tr: MasterTrackerRow[]; lv: LvT
   if (S.trackerRows?.at !== held.at) {
     const rd = held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : undefined);
     const run = runOf(held, { ...(rd !== undefined ? { rd } : {}), shift: WHOLE_DAY });
-    const got = run.out.then((out) => ({ tr: trTrackerRows(run.inp, out), lv: lvTrackerRows(run.inp, out) }));
+    const got = run.out.then((out) => ({ tr: trTrackerRows(out), lv: lvTrackerRows(out) }));
     S.trackerRows = { at: held.at, got };
     got.catch(() => { if (S.trackerRows?.got === got) S.trackerRows = null; });
   }

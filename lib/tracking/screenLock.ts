@@ -43,7 +43,7 @@ export function takeScreenLock(inp: TrackInputs): ScreenLock {
   put("all", "shifts.days", [...attendanceDays(inp)].sort(([a], [b]) => a.localeCompare(b)).map(([d, s]) => [d, [...s].sort()]));
   for (const d of days) {
     const run = { ...inp, rd: d, shift: WHOLE_DAY }, out = ENG.computeAll(run);
-    const tr = trTrackerRows(run, out), lv = lvTrackerRows(run, out);
+    const tr = trTrackerRows(out), lv = lvTrackerRows(out);
     put(d, "tracker.tr", tr);
     put(d, "tracker.lv", lv);
     put(d, "orders", [sheetOrderRows({ tr, lv }, "TR"), sheetOrderRows({ tr, lv }, "LV")]);

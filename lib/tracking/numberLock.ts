@@ -86,11 +86,20 @@ export function takeLock(inp: TrackInputs, eng: typeof ENG = ENG): NumberLock {
 export const DROPPED_KEYS: readonly string[] = [
   // H5 S1: outputs of the sheet's own tabs (helper columns, lists, pick lists, report books) that no app code reads.
   "_calc", "fgt", "listsE", "lsx", "mof", "ms", "newCalc", "newKeys", "pick", "pr", "soi",
+  // H5 S3: the Orders grid; its figures are result.orders by name
+  "orders",
 ];
 
 /**
+ * Result keys added since the frozen B17 engine (H5 S3: what the screens read by name, built from the same figures): a
+ * key a lock lacks and the engine now gives must be named here; once the stored lock is re-taken it is pinned like the rest.
+ */
+export const ADDED_KEYS: readonly string[] = ["result"];
+
+/**
  * The differences between two locks, one line each ("<run> <key>"): a changed figure, a run or entry point one of them
- * lacks, and a result key `before` gave on a run and `after` does not (unless it is in DROPPED_KEYS).
+ * lacks, a result key `before` gave on a run and `after` does not (unless it is in DROPPED_KEYS), and a key `after` gives
+ * that `before` did not (unless it is in ADDED_KEYS).
  */
 export function diffLocks(before: NumberLock, after: NumberLock): string[] {
   const out: string[] = [];
@@ -102,7 +111,7 @@ export function diffLocks(before: NumberLock, after: NumberLock): string[] {
     for (const k of Object.keys(a))
       if (!(k in b)) { if (!DROPPED_KEYS.includes(k)) out.push(`${r} ${k}: no longer given`); }
       else if (a[k] !== b[k]) out.push(`${r} ${k}`);
-    for (const k of Object.keys(b)) if (!(k in a)) out.push(`${r} ${k}: new`);
+    for (const k of Object.keys(b)) if (!(k in a) && !ADDED_KEYS.includes(k)) out.push(`${r} ${k}: new`);
   }
   return out;
 }

@@ -1,7 +1,7 @@
 // The recording log (H4, Beda 10-12 04:16 + 04:18): every production row that entered the app, with where it came from,
 // who recorded it, the MO the engine placed it on, and its fixes and voids. Pure: the rows in, the view out
 // (lib/server/tracking.ts reads the database; app/log shows it).
-import type { Cell, TrackOutput } from "./engine";
+import type { Cell, OrderFigures, TrackOutput } from "./engine";
 import { isoOf } from "./views";
 
 /** The Log's columns (LogDraft order: lib/tracking/intake.ts logCells). */
@@ -135,17 +135,15 @@ export function fixedFields(before: readonly Cell[], after: readonly Cell[]): st
 /** An MO whose figures a fix or a void would move, from -> to. */
 export interface MovedMo { mo: string; line: string; was: { done: number; status: string }; now: { done: number; status: string } }
 
-// the engine's orders grid (lib/tracking/engine ordersGrid): 0 key, 1 line, 4 MO, 11 status, 12 complete units
-const O = { key: 0, line: 1, mo: 4, status: 11, done: 12 } as const;
-
-/** Every MO whose row in the engine's orders differs between two runs (its complete units, status or stage figures). */
+/** Every MO whose figures differ between two runs (its complete units, status or stage figures). `status` = the plan's
+ *  delivery status column, as the engine's orders have always shown here. */
 export function movedMos(before: TrackOutput, after: TrackOutput): MovedMo[] {
-  const fig = (r: readonly Cell[]) => ({ done: Number(r[O.done]) || 0, status: text(r[O.status]) });
-  const was = new Map((before.orders as Cell[][]).map((r) => [text(r[O.key]), r]));
-  return (after.orders as Cell[][]).flatMap((r) => {
-    const old = was.get(text(r[O.key]));
-    if (old && JSON.stringify(old) === JSON.stringify(r)) return [];
-    return [{ mo: text(r[O.mo]) || text(r[O.key]), line: text(r[O.line]), was: old ? fig(old) : { done: 0, status: "" }, now: fig(r) }];
+  const fig = (o: OrderFigures) => ({ done: Number(o.done) || 0, status: text(o.planStatus) });
+  const was = new Map(before.result.orders.map((o) => [text(o.key), o]));
+  return after.result.orders.flatMap((o) => {
+    const old = was.get(text(o.key));
+    if (old && JSON.stringify(old) === JSON.stringify(o)) return [];
+    return [{ mo: text(o.mo) || text(o.key), line: text(o.lineLabel), was: old ? fig(old) : { done: 0, status: "" }, now: fig(o) }];
   });
 }
 

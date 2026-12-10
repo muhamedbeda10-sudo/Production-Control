@@ -13,4 +13,7 @@ export type TrackOutput = ReturnType<typeof computeAll>;
 export type { Cell, Grid, Row } from "./values";
 export type { TrackInputs } from "./types";
 export type { PlanCols } from "./layout";
+export type { AreaAttendance, OrderFigures, PlanCell, PlanPart, PlanRow, TrackingResult } from "./result";
+export type { DeptAttendance } from "./report/att";
+export type { PlanStage } from "./inputs/tables";
 export type { Dash, DashBlock, DashMonth, DashRaw, DayRaw, GapsRaw, LineFigures, PiecesView, PlanLinks, PlanOut, PlanView } from "./types";
