@@ -2117,7 +2117,7 @@ model CutPlanLine {
   qtyPcs      Int // pieces planned (fin panels on the fin machine)
   sheets      Float? // sheets planned (a sheet part)
   note        String?
-  cutPcs      Int             @default(0) // the records typed before 10-12 (kept, not read: the cutting papers tick the line now, lib/tracking/cutPlanFeed.ts)
+  cutPcs      Int             @default(0) // pieces cut so far — the sum of its records
   carriedPcs  Int             @default(0) // pieces cut on a plan it replaced, counted here (decision 13)
   records     CutPlanRecord[]
   partRecords PartRecord[]

@@ -324,12 +324,12 @@ describe("getWeeklyPlanTracker — a promise repeated later in the same plan", (
 });
 
 describe("getWeeklyPlanTracker — closed in the ERP", () => {
-  const done = (id: number, status: string, qty: number) => ({ id, ledgerId: 9, splitFromId: null, orderMo: null, orderItem: null, status, qty, doneAt: status === "Done" ? new Date("2026-11-24") : null, createdAt: new Date("2026-11-22") });
+  // a Closing row counts for the order it names (orderMo / orderItem); the handover ledgers are not read any more
+  const done = (id: number, status: string, qty: number, mo = "MO-1") => ({ id, ledgerId: null, splitFromId: null, orderMo: mo, orderItem: "TN", status, qty, doneAt: status === "Done" ? new Date("2026-11-24") : null, createdAt: new Date("2026-11-22") });
 
   it("waterfalls each order's Closed figure (its Delivered baseline plus the rows ticked Done since) over its promises, earliest first — any plan month", async () => {
     h.prisma.masterOrder.findMany.mockResolvedValue([order("MO-1", { months: "October 2026", source: "October 2026" }), order("MO-OLD", { months: "September 2026", source: "September 2026" })]);
     h.prisma.planSchedule.findMany.mockResolvedValue([sched("MO-1", "TN", 4, D1), sched("MO-1", "TN", 6, D2), sched("MO-OLD", "TC", 5, D1, "B-2")]);
-    h.prisma.handoverEntry.findMany.mockResolvedValue([{ id: 9, mo: "MO-1", item: "TN" }]);
     h.prisma.closeoutEntry.findMany.mockResolvedValue([
       done(1, "Done", 5),
       done(2, "MO to be close", 3), // not closed in the ERP yet
@@ -348,8 +348,7 @@ describe("getWeeklyPlanTracker — closed in the ERP", () => {
   it("measures a day against the orders' own pieces, never the project's loose ones", async () => {
     h.prisma.masterOrder.findMany.mockResolvedValue([order("MO-NEW", { months: "October 2026" }), order("MO-OLD", { months: "September 2026" })]);
     h.prisma.planSchedule.findMany.mockResolvedValue([sched("MO-NEW", "TN", 4, D1), sched("MO-OLD", "TN", 6, D1)]);
-    h.prisma.handoverEntry.findMany.mockResolvedValue([{ id: 9, mo: "MO-NEW", item: "TN" }]);
-    h.prisma.closeoutEntry.findMany.mockResolvedValue([done(1, "Done", 4)]);
+    h.prisma.closeoutEntry.findMany.mockResolvedValue([done(1, "Done", 4, "MO-NEW")]);
     const cell = (await getWeeklyPlanTracker(34, { closeout: true })).days[0].rows[0].items.TN!;
     expect(cell).toMatchObject({ closeout: 4 });
   });
