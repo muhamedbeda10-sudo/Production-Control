@@ -15,7 +15,7 @@ import { attendanceDays, engineAttendance, type EngineAttRow, lvTrackerRows, trT
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
-import { fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
+import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
 import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type TxPlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { attEntries, fixedFields, fixedLogCells, logEntries, movedMos, rowSubject, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo } from "@/lib/tracking/recordingLog";
 import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
@@ -93,15 +93,17 @@ export async function saveMtrRows(sheet: MtrRead | (() => Promise<MtrRead>), now
     if (!lock?.ok) throw new MtrSyncRefused("An MTR sync is already running: this one stopped (the next one takes the sheet).", 409, "busy");
     const at = readAt ?? new Date(); // the sheet: read from now on
     // the sheet read under the sync's lock, not the inputs' (a paper's Confirm is not kept waiting on Google)
-    const dated = mtrDates(typeof sheet === "function" ? await sheet() : sheet, serialOf(factoryDayISO(now))!), read = dated.read;
+    const today = serialOf(factoryDayISO(now))!;
+    const dated = mtrDates(typeof sheet === "function" ? await sheet() : sheet, today), read = dated.read;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`; // the same lock as a paper's Confirm
     const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { mtrError: true, mtrReadAt: true } });
     if (!meta) throw new MtrSyncRefused("The app has no tracking inputs yet: nothing to add the MTR rows to.", 409, "no-inputs");
     if (meta.mtrReadAt && at <= meta.mtrReadAt) {
       throw new MtrSyncRefused(`These rows were read at ${at.toISOString()}, not after those of the last run taken (read at ${meta.mtrReadAt.toISOString()}): not taken.`, 409, "stale");
     }
+    // every origin from the sheet, gone ones too: the sync revives them and keeps their rowNo
     const held = await tx.trackRow.findMany({ where: { tab: "mtr", origin: { in: ["sheet", MTR_GONE] } }, select: { rowNo: true, cells: true, origin: true }, orderBy: { rowNo: "asc" } });
-    const plan = mtrPlan(held.map((r) => ({ rowNo: r.rowNo, cells: r.cells as Cell[], gone: r.origin === MTR_GONE })), read.rows, read.sheetRows);
+    const plan = mtrPlan(held.map((r) => ({ rowNo: r.rowNo, cells: r.cells as Cell[], gone: r.origin === MTR_GONE })), read.rows, read.sheetRows, today);
     const seen = { ...plan.counts, ...dated.counts, added: undefined, changed: undefined, gone: undefined, revived: undefined }; // a refused run: nothing written
     const refused = mtrRefusal(read, seen.stored);
     if (refused) {
@@ -119,6 +121,7 @@ export async function saveMtrRows(sheet: MtrRead | (() => Promise<MtrRead>), now
     if (plan.gone.length) await tx.trackRow.updateMany({ where: { tab: "mtr", rowNo: { in: plan.gone } }, data: { origin: MTR_GONE } });
     if (plan.insert.length) {
       // after the last MTR row among the sheet's numbers (an app row there too: none today), before the app's own
+      // every origin: a new row's rowNo comes after every stored one, gone ones too
       const last = await tx.trackRow.aggregate({ where: { tab: "mtr", rowNo: { lt: APP_ROW0 } }, _max: { rowNo: true } });
       const from = (last._max.rowNo ?? -1) + 1;
       if (from + plan.insert.length > APP_ROW0) throw new MtrSyncRefused(`No row numbers left for ${plan.insert.length} new MTR rows.`, 409, "full", seen);
@@ -187,6 +190,7 @@ export async function appendAppRows(add: { log: Cell[][]; att: Cell[][] }, by: {
     for (const tab of ["log", "att"] as const) {
       const cells = add[tab];
       if (!cells.length) continue;
+      // every origin: a new row's rowNo comes after every stored one
       const last = await tx.trackRow.aggregate({ where: { tab, rowNo: { gte: APP_ROW0 } }, _max: { rowNo: true } });
       const from = (last._max.rowNo ?? APP_ROW0 - 1) + 1;
       const made = await tx.trackRow.createManyAndReturn({
@@ -220,7 +224,7 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
   const now = new Date();
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`; // the same lock as a paper's Confirm
-    const held = await tx.trackRow.findMany({ where: { tab: "att" }, select: { id: true, rowNo: true, cells: true, voidedAt: true }, orderBy: { rowNo: "asc" } });
+    const held = await tx.trackRow.findMany({ where: { ...COUNTED, tab: "att" }, select: { id: true, rowNo: true, cells: true, voidedAt: true }, orderBy: { rowNo: "asc" } });
     const byKey = new Map<string, typeof held>();
     // a row voided on the Log counts for nothing and is kept, struck through: typing gives way to the live rows only
     for (const r of held) if (!r.voidedAt) { const k = attKeyOf(r.cells as Cell[]), list = byKey.get(k); if (list) list.push(r); else byKey.set(k, [r]); }
@@ -260,11 +264,9 @@ export async function attOfDay(dayISO: string): Promise<{ at: number; depts: str
 
 /** The inputs in force as a meta row reads them: the MTR rows the sheet no longer has (MTR_GONE) left out. */
 async function loadInputs(meta: { rd: number | null; shift: string; mtrError: boolean }): Promise<TrackInputs> {
-  // an MTR row gone from the sheet (MTR_GONE) is kept but not counted; a voided row (H4) is a blank row in its place:
-  // counted as never recorded, the other rows keep their places
-  const rows = await prisma.trackRow.findMany({ where: { origin: { not: MTR_GONE } }, select: { tab: true, rowNo: true, cells: true, voidedAt: true } });
-  const kept = rows.map((r) => ({ tab: r.tab, rowNo: r.rowNo, cells: r.voidedAt ? voidedCells(r.cells as Cell[]) : r.cells }));
-  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, kept as unknown as InputRow[]);
+  // the rows counted (COUNTED: an MTR row gone from the sheet is kept, not counted); fromRows blanks a voided row (H4)
+  const rows = await prisma.trackRow.findMany({ where: COUNTED, select: { tab: true, rowNo: true, cells: true, origin: true, voidedAt: true } });
+  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows as unknown as InputRow[]);
 }
 
 // The inputs in force and the engine's result for a few report days + shifts (a run takes about half a second), kept
@@ -397,7 +399,7 @@ export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number 
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
     const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
     if (meta?.importedAt.getTime() !== at) return true;
-    const rows = await tx.trackRow.findMany({ where: { tab: "plan:TX" }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
+    const rows = await tx.trackRow.findMany({ where: { ...COUNTED, tab: "plan:TX" }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
     for (const c of set) {
       const r = rows[c.at], cells = [...(r.cells as Cell[])];
       for (const s of c.set) cells[s.col] = s.now;
@@ -412,6 +414,7 @@ export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number 
       const made = await tx.trackRow.createManyAndReturn({ data: diff.added.map((a, i) => ({ tab: "plan:TX", rowNo: from + i, cells: a.cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile })), select: { id: true, rowNo: true } });
       const idAt = new Map(made.map((m) => [m.rowNo, m.id]));
       await tx.auditLog.createMany({ data: diff.added.map((a, i) => ({ table: "TrackRow", rowId: String(idAt.get(from + i)), action: "insert", actorId: by.id, actorName: by.name, subject: subject(a.mo), after: { cells: a.cells, file: fromFile } })) });
+      // every origin: a new row's rowNo comes after every stored one
       const last = await tx.trackRow.aggregate({ where: { tab: "calc" }, _max: { rowNo: true } });
       const c0 = (last._max.rowNo ?? 0) + 1;
       await tx.trackRow.createMany({ data: diff.calc.map((cells, i) => ({ tab: "calc", rowNo: c0 + i, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile })) });
@@ -630,8 +633,8 @@ export async function logView(day: string | null): Promise<{ at: number; day: st
   const held = await inputsInForce();
   if (!held) return null;
   const [rows, attRows, out] = await Promise.all([
-    prisma.trackRow.findMany({ where: { tab: "log" }, select: LOG_ROW_SELECT }),
-    prisma.trackRow.findMany({ where: { tab: "att" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
+    prisma.trackRow.findMany({ where: { ...COUNTED, tab: "log" }, select: LOG_ROW_SELECT }),
+    prisma.trackRow.findMany({ where: { ...COUNTED, tab: "att" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
     runOf(held, { shift: WHOLE_DAY }).out,
   ]);
   const all = logEntries(rows as unknown as LogSourceRow[], out.logIJ as Cell[][] | undefined);
@@ -660,7 +663,8 @@ async function logChangePlan(change: LogChange): Promise<{ rows: PlannedRow[] } 
   if (!ids.length || ids.length > 500) return { error: "Pick the rows to change." };
   // a fix is a production row's; a void or a put-back may also take attendance rows (the day's summary)
   const tabs: RecordedTab[] = change.kind === "fix" ? ["log"] : ["log", "att"];
-  const order = await prisma.trackRow.findMany({ where: { tab: { in: tabs } }, select: { id: true, tab: true, cells: true, voidedAt: true }, orderBy: { rowNo: "asc" } });
+  // the engine's rows (COUNTED), so a row's place here is its place in the engine's Log
+  const order = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: { in: tabs } }, select: { id: true, tab: true, cells: true, voidedAt: true }, orderBy: { rowNo: "asc" } });
   const place = new Map<number, { tab: RecordedTab; at: number; r: (typeof order)[number] }>();
   const seen: Record<string, number> = {};
   for (const r of order) { const n = seen[r.tab] ?? 0; seen[r.tab] = n + 1; place.set(r.id, { tab: r.tab as RecordedTab, at: n, r }); }

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // sheet itself, or n8n sends them), the write by key (only the 'mtr' rows taken from a sheet: inserted, updated in place,
 // never deleted), every run logged (GET: the last 20), and the report recomputed at once after a write.
 
-type Row = { id: number; tab: string; rowNo: number; cells: unknown; origin: string };
+type Row = { id: number; tab: string; rowNo: number; cells: unknown; origin: string; voidedAt?: Date | null };
 type Meta = { id: number; rd: number | null; shift: string; mtrError: boolean; source: string; rows: number; importedAt: Date; importedBy: string | null; mtrReadAt?: Date | null };
 type Run = Record<string, unknown> & { id: number; at: Date };
 type Where = Record<string, unknown>;
@@ -227,6 +227,7 @@ describe("saving the MTR rows by key", () => {
       gone: [{ rowNo: 9, key: `${key(46359)} #1`, cells: TEN[9] }],
       revived: [],
       held: [],
+      released: [],
       corrected: [],
       skipped: [],
     });
@@ -277,6 +278,26 @@ describe("saving the MTR rows by key", () => {
     expect(r.details.held).toEqual([{ row: 17, key: key(78), why: "no date the engine can count ('10-12-2031')" }]);
     // the same sheet an hour later: the same rows, nothing written
     expect(await sync(sheet, 60)).toMatchObject({ written: false, changed: 0, added: 0, datesCorrected: 1, datesSkipped: 1 });
+  });
+
+  // Codex's third review: a row held for a date after today + 7 is taken by a later day's run once the date is within
+  // the window. Intended (a state change as days pass, not drift): the same sheet on the same day writes nothing.
+  it("takes a row held for a date after today + 7 on the day it comes within the window, logged 'released from hold'", async () => {
+    const sheet = [...today, mtr(46376, 4, 90)]; // dated 2026-12-20: after 2026-12-17 on 12-10, no other line to set it right
+    const held = await sync(sheet, 0);
+    expect(held).toMatchObject({ added: 2, datesSkipped: 1, written: true });
+    expect(held.details.held).toEqual([{ row: expect.any(Number), key: key(90), why: "no date the engine can count ('46376')" }]);
+    expect(held.details.released).toEqual([]);
+    expect(await sync(sheet, 60)).toMatchObject({ written: false, added: 0 }); // the same sheet, the same day: no writes
+    const day3 = 3 * 24 * 60; // 2026-12-13: today + 7 = 2026-12-20
+    const r = await sync(sheet, day3);
+    expect(r).toMatchObject({ added: 1, changed: 0, gone: 0, datesSkipped: 0, written: true });
+    expect(r.details.held).toEqual([]);
+    expect(r.details.released).toEqual([{ row: held.details.held[0].row, key: `${key(90)} #1`, date: "2026-12-20", why: "released from hold: dated 2026-12-20, within today + 7 since 2026-12-13 (a run before that held it)" }]);
+    expect(stored().at(-1)).toEqual(mtr(46376, 4, 90));
+    const again = await sync(sheet, day3 + 60); // the same sheet, the same day: nothing written, nothing released
+    expect(again).toMatchObject({ written: false, added: 0, changed: 0 });
+    expect(again.details.released).toEqual([]);
   });
 
   it("reads a stored text date as its day in place: the row's key kept, column A changed, nothing added", async () => {
@@ -375,6 +396,14 @@ describe("saving the MTR rows by key", () => {
     await sync(hundred, 1);
     expect((await trackingInputs())!.mtr.filter((r) => r.some((c) => c !== ""))).toEqual(hundred);
   });
+
+  it("loads the inputs through the one rule (COUNTED + fromRows): a gone row out, a voided row blank in its place", async () => {
+    h.db.rows.push({ id: h.db.nextId++, tab: "mtr", rowNo: 10, cells: mtr(46000, 99, 999), origin: "sheet-gone" });
+    h.db.rows.find((r) => r.tab === "log" && r.rowNo === 1_000_000)!.voidedAt = new Date("2026-12-10T05:00:00Z");
+    const inp = (await trackingInputs())!;
+    expect(inp.mtr).toEqual(TEN);
+    expect(inp.log).toEqual([[46364, "Day", "Cutting"], ["", "", ""]]);
+  });
 });
 
 // Codex's reviews 10-12: the inputs replaced whole took no lock, and took the MTR sync's rows back to an older snapshot
@@ -442,7 +471,7 @@ describe("the route", () => {
     expect(res.status).toBe(200);
     const counts = { read: 11, stored: 10, added: 1, changed: 0, gone: 0, revived: 0, missing: 0, badQty: 0, textDates: 0, textDatesConverted: 0, datesCorrected: 0, datesSkipped: 0 };
     expect(await res.json()).toMatchObject({ ok: true, source: "body", result: "ok", ...counts, written: true, tookMs: expect.any(Number) });
-    expect(h.db.runs).toEqual([expect.objectContaining({ source: "body", result: "ok", ...counts, message: null, details: { added: [`${key(46365)} #1`], changed: [], gone: [], revived: [], held: [], corrected: [], skipped: [] } })]);
+    expect(h.db.runs).toEqual([expect.objectContaining({ source: "body", result: "ok", ...counts, message: null, details: { added: [`${key(46365)} #1`], changed: [], gone: [], revived: [], held: [], released: [], corrected: [], skipped: [] } })]);
   });
 
   it("logs the text dates read, corrected and left out, each with its sheet row, and the rows held", async () => {
@@ -525,6 +554,11 @@ describe("the route", () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ result: "rejected:bad-body", error: expect.stringMatching(/^readAt is required/) });
     expect((await send("yesterday")).status).toBe(400);
+    // strict (Codex's third review): a number, a date only, no zone, an impossible day: each a bad body, nothing written
+    for (const v of [0, "0", "2026-12-10", "2026-12-10T05:00:03", "2026-02-30T05:00:03Z", "2026-12-10T05:00Z", Date.now()]) {
+      const r = await send(v);
+      expect([v, r.status]).toEqual([v, 400]);
+    }
     expect((await send(new Date(Date.now() + 3_600_000).toISOString())).status).toBe(400);
     const first = readAt();
     expect((await send(first)).status).toBe(200);
@@ -533,7 +567,7 @@ describe("the route", () => {
     expect(await res.json()).toMatchObject({ result: "rejected:stale", error: expect.stringMatching(/not after those of the last run taken/) });
     expect((await send(new Date(Date.parse(first) - 60_000).toISOString())).status).toBe(409);
     expect(await (await send(readAt())).json()).toMatchObject({ ok: true, result: "unchanged" });
-    expect(h.db.runs.map((r) => r.result)).toEqual(["rejected:bad-body", "rejected:bad-body", "rejected:bad-body", "ok", "rejected:stale", "rejected:stale", "unchanged"]);
+    expect(h.db.runs.map((r) => r.result)).toEqual([...Array(10).fill("rejected:bad-body"), "ok", "rejected:stale", "rejected:stale", "unchanged"]);
   });
 
   // Codex's review 10-12, MEDIUM 4: no credential, nor a raw error's text, in the run log, the answer or the server's logs

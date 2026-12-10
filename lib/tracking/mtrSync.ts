@@ -34,10 +34,10 @@ const DAYS_AHEAD = 7;
 /** No date before this one is real (the MTR sheet starts in 2025): a number or a text date before it is a typo
  *  (Codex's review 10-12: a number in column A was taken as a day whatever it was, 20261210 or 5). */
 const FIRST_DAY = serialOf("2020-01-01")!;
-/** The origin of a stored MTR row the sheet no longer has (Codex's review 10-12): kept, never deleted, but left out of
- *  the engine's inputs (lib/server/tracking.ts loadInputs), so the rows counted are the sheet's; back in the sheet, it
- *  is origin "sheet" again, in place. */
-export const MTR_GONE = "sheet-gone";
+/** The origin of a stored MTR row the sheet no longer has (Codex's reviews 10-12): kept, never deleted, but never
+ *  counted (one rule for every reader: COUNTED / counted() in ./inputs); back in the sheet, it is origin "sheet" again,
+ *  in place. */
+export { MTR_GONE } from "./inputs";
 /** The most pairs of rows of one key compared cell by cell (pairUp; the most rows of one key on 10-12: 3). */
 const PAIR_MAX = 10_000;
 /** How far ahead of the server's clock n8n's `readAt` may be (two clocks). */
@@ -108,13 +108,30 @@ export function mtrFromBody(body: unknown): MtrRead {
   }));
 }
 
-/** When the rows n8n sends were read (`readAt`, ISO 8601, required: Codex's review 10-12): a run never takes rows read
- *  at or before those of the last run taken. Missing, not a time, or later than now: refused. */
+/** A full ISO 8601 time with its zone: `2026-12-10T05:00:03Z`, `2026-12-10T08:00:03.120+03:00` (seconds required). */
+const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$/;
+
+/** The time `v` names, strictly (Codex's third review): a full ISO 8601 date and time with its zone, every part a real
+ *  one (no 2026-02-30, no 24:00, a zone within ±14:00), else null. No date only, no number, no `Date` guess. */
+export function isoTimeOf(v: unknown): Date | null {
+  const m = typeof v === "string" ? ISO_TIME.exec(v) : null;
+  if (!m) return null;
+  const [y, mo, d, h, mi, s] = m.slice(1, 7).map(Number);
+  const local = new Date(Date.UTC(y, mo - 1, d, h, mi, s, Number((m[7] ?? "0").slice(0, 3).padEnd(3, "0"))));
+  const real = local.getUTCFullYear() === y && local.getUTCMonth() === mo - 1 && local.getUTCDate() === d && local.getUTCHours() === h && local.getUTCMinutes() === mi && local.getUTCSeconds() === s;
+  const [zh, zm] = m[8] === "Z" ? [0, 0] : [Number(m[10]), Number(m[11])];
+  if (!real || zh > 14 || zm > 59 || (zh === 14 && zm > 0)) return null;
+  return new Date(local.getTime() - (m[9] === "-" ? -1 : 1) * (zh * 60 + zm) * 60_000);
+}
+
+/** When the rows n8n sends were read (`readAt`, required: Codex's reviews 10-12): a run never takes rows read at or
+ *  before those of the last run taken. Missing, not a full ISO 8601 time with its zone (isoTimeOf), or more than 5
+ *  minutes after the server's clock: refused (400). */
 export function mtrReadAtOf(body: unknown, now: Date): Date {
   const v = (body as { readAt?: unknown } | null)?.readAt;
-  const t = typeof v === "string" ? new Date(v) : null;
-  if (!t || Number.isNaN(t.getTime())) throw new MtrSyncRefused("readAt is required: when the rows were read, ISO 8601 (e.g. 2026-12-10T05:00:00Z).", 400, "bad-body");
-  if (t.getTime() > now.getTime() + CLOCK_DRIFT_MS) throw new MtrSyncRefused(`readAt ${v} is later than the server's clock (${now.toISOString()}).`, 400, "bad-body");
+  const t = isoTimeOf(v);
+  if (!t) throw new MtrSyncRefused("readAt is required: when the rows were read, a full ISO 8601 time with its zone (e.g. 2026-12-10T05:00:03Z or 2026-12-10T08:00:03+03:00).", 400, "bad-body");
+  if (t.getTime() > now.getTime() + CLOCK_DRIFT_MS) throw new MtrSyncRefused(`readAt ${String(v)} is later than the server's clock (${now.toISOString()}).`, 400, "bad-body");
   return t;
 }
 
@@ -243,6 +260,9 @@ export interface MtrDetails {
   gone: { rowNo: number; key: string; cells: Cell[] }[];
   revived: { rowNo: number; key: string; was: Cell[]; cols: string[] }[];
   held: { row: number; key: string; why: string }[];
+  /** rows taken now that are dated after today (added, revived, or their date changed): any run while that date was
+   *  after today + DAYS_AHEAD held them, so a later day takes them with no change in the sheet (intended, D224) */
+  released: { row: number; key: string; date: string; why: string }[];
   corrected: MtrDateNote[];
   skipped: MtrDateNote[];
 }
@@ -255,7 +275,7 @@ export interface MtrStored { rowNo: number; cells: Cell[]; gone?: boolean }
  *  rows in sheet order (they go after the last stored row). */
 interface MtrPlan {
   counts: MtrPlanCounts;
-  details: Pick<MtrDetails, "added" | "changed" | "gone" | "revived" | "held">;
+  details: Pick<MtrDetails, "added" | "changed" | "gone" | "revived" | "held" | "released">;
   update: { rowNo: number; cells: Cell[] }[];
   revive: { rowNo: number; cells: Cell[] }[];
   gone: number[];
@@ -303,8 +323,8 @@ function pairUp(a: readonly Cell[][], b: readonly Cell[][]): [number, number][] 
  *  a row read left over is inserted, a live row left over is gone. So the live rows are always the sheet's rows (Codex's review 10-12). A key with a row the
  *  engine cannot count (no date, a quantity that is not a number) is held: its stored rows stay as they are, live or
  *  gone, nothing inserted, and the row is listed (`held`) until the sheet is set right. `sheetRows` = the rows' rows in
- *  the MTR sheet. */
-export function mtrPlan(stored: readonly MtrStored[], read: readonly Cell[][], sheetRows: readonly number[] = []): MtrPlan {
+ *  the MTR sheet. `today` (the run's factory day serial) lists the rows taken now that are dated after it (`released`). */
+export function mtrPlan(stored: readonly MtrStored[], read: readonly Cell[][], sheetRows: readonly number[] = [], today?: number): MtrPlan {
   type Held = { rowNo: number; cells: Cell[]; gone: boolean; key: string; taken: boolean };
   const groups = new Map<string, { held: Held[]; read: { at: number; cells: Cell[] }[] }>();
   const groupOf = (k: string) => groups.get(k) ?? groups.set(k, { held: [], read: [] }).get(k)!;
@@ -316,7 +336,13 @@ export function mtrPlan(stored: readonly MtrStored[], read: readonly Cell[][], s
   read.forEach((cells, at) => groupOf(mtrKeyOf(cells)).read.push({ at, cells }));
   const plan: MtrPlan = {
     counts: { read: read.length, stored: 0, added: 0, changed: 0, gone: 0, revived: 0, missing: 0, badQty: read.filter(badQty).length },
-    details: { added: [], changed: [], gone: [], revived: [], held: [] }, update: [], revive: [], gone: [], insert: [],
+    details: { added: [], changed: [], gone: [], revived: [], held: [], released: [] }, update: [], revive: [], gone: [], insert: [],
+  };
+  /** A row taken now (not counted before, or its date changed) dated after today: released from hold (D224). */
+  const release = (at: number, key: string, cells: readonly Cell[]) => {
+    const d = cells[0];
+    if (today === undefined || typeof d !== "number" || d <= today) return;
+    plan.details.released.push({ row: sheetRows[at] ?? at, key, date: isoOf(d), why: `released from hold: dated ${isoOf(d)}, within today + ${DAYS_AHEAD} since ${isoOf(d - DAYS_AHEAD)} (a run before that held it)` });
   };
   const colsOf = (a: readonly Cell[], b: readonly Cell[]) => {
     const cols = a.flatMap((c, n) => (c === b[n] ? [] : [col(n)]));
@@ -341,6 +367,7 @@ export function mtrPlan(stored: readonly MtrStored[], read: readonly Cell[][], s
       if (twin.gone) {
         plan.revive.push({ rowNo: twin.rowNo, cells: r.cells });
         plan.details.revived.push({ rowNo: twin.rowNo, key: twin.key, was: twin.cells, cols: [] });
+        release(r.at, twin.key, r.cells);
       }
       return false;
     });
@@ -351,8 +378,9 @@ export function mtrPlan(stored: readonly MtrStored[], read: readonly Cell[][], s
     const free = liveLeft.length ? liveLeft : order.filter((x) => !x.taken);
     const pairs = left.length === free.length ? pairUp(left.map((r) => r.cells), free.map((x) => x.cells)) : [];
     for (const [i, j] of pairs) {
-      const was = free[j], { cells } = left[i];
+      const was = free[j], { cells, at } = left[i];
       was.taken = true;
+      if (was.gone || cells[0] !== was.cells[0]) release(at, was.key, cells);
       if (was.gone) {
         plan.revive.push({ rowNo: was.rowNo, cells });
         plan.details.revived.push({ rowNo: was.rowNo, key: was.key, was: was.cells, cols: colsOf(cells, was.cells) });
@@ -372,6 +400,7 @@ export function mtrPlan(stored: readonly MtrStored[], read: readonly Cell[][], s
     }
   }
   added.sort((a, b) => a.at - b.at);
+  for (const x of added) release(x.at, x.key, x.cells);
   plan.insert = added.map((x) => x.cells);
   const byRow = <T extends { rowNo: number }>(l: T[]) => l.sort((a, b) => a.rowNo - b.rowNo);
   byRow(plan.update);
@@ -385,6 +414,7 @@ export function mtrPlan(stored: readonly MtrStored[], read: readonly Cell[][], s
     // a row revived with other cells is listed whatever the number (its old cells are nowhere else); a twin, LIST_MAX
     revived: byRow(plan.details.revived).filter((x, i) => i < LIST_MAX || x.cols.length),
     held: plan.details.held.sort((a, b) => a.row - b.row).slice(0, LIST_MAX),
+    released: plan.details.released.sort((a, b) => a.row - b.row).slice(0, LIST_MAX),
   };
   return plan;
 }
