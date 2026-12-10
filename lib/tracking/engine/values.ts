@@ -37,8 +37,6 @@ export function fmtInt(x: unknown): string {
   const n = roundHalf(N(x)), s = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return (n < 0 ? "-" : "") + s;
 }
-/** A fraction as a whole percent ('42%'). */
-
 /** Sort order of values: numbers, then text (case-insensitive), then true / false; blanks last. */
 function compareValues(a: unknown, b: unknown): number {
   const kind = (v: unknown) => (blank(v) ? 3 : isNum(v) ? 0 : typeof v === "boolean" ? 2 : 1);

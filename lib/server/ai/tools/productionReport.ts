@@ -43,7 +43,7 @@ export function dashboardOf(out: TrackOutput) {
     line: DASH_LINES[i], plannedUnits: l.req, doneUnits: l.dn, remainingUnits: l.left,
     achievement: l.req ? `${Math.round(((l.ach ?? l.dn ?? 0) / l.req) * 100)}%` : "0%",
     mos: l.nMO, openMos: l.open, delayedMos: l.del, notLateMos: l.prog, finishedMos: l.done,
-    reportDay: { completeUnits: l.mk, targetPerDay: l.tg === "" ? null : l.tg },
+    reportDay: { completeUnits: l.mk, targetPerDay: l.tg },
   });
   const stages = Object.fromEntries(Object.entries(raw.pcs ?? {}).map(([st, n]) => [st, { pieces: n, day: raw.pcsSh?.[st]?.[0], night: raw.pcsSh?.[st]?.[1] }]));
   return {
