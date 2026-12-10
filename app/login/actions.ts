@@ -48,23 +48,23 @@ export async function loginAction(formData: FormData): Promise<LoginResult> {
   }
 
   const user = await prisma.user.findUnique({ where: { email } });
-  // same time + same message whether the email exists or not
-  let valid = false;
-  if (user) {
-    const checked = await gate.run(async () => {
-      const t = Date.now();
-      const ok = await verifyPassword(password, user.passwordHash);
-      checkMs = Math.round(checkMs * 0.8 + (Date.now() - t) * 0.2);
-      return ok;
-    });
-    if (checked === null) {
-      await dropAttempt();
-      return { ok: false, error: LOGIN_BUSY };
+  // same time + same message whether the email exists or not: an unknown email waits in the same gate for as long as
+  // a check takes, so neither "busy" nor the gate's queue tells an account apart (audit review 10-12)
+  const checked = await gate.run(async () => {
+    if (!user) {
+      await sleep(checkMs);
+      return false;
     }
-    valid = checked;
-  } else {
-    await sleep(checkMs);
+    const t = Date.now();
+    const ok = await verifyPassword(password, user.passwordHash);
+    checkMs = Math.round(checkMs * 0.8 + (Date.now() - t) * 0.2);
+    return ok;
+  });
+  if (checked === null) {
+    await dropAttempt();
+    return { ok: false, error: LOGIN_BUSY };
   }
+  const valid = checked;
   if (!user || !valid) {
     await prisma.loginFailure.deleteMany({ where: { at: { lt: new Date(Date.now() - LOGIN_FAILURE_KEEP_MS) } } });
     return { ok: false, error: "Wrong email or password." };

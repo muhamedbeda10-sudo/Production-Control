@@ -3,6 +3,7 @@ import {
   ConcurrencyGate,
   MAX_FAILURES_PER_ACCOUNT,
   MAX_FAILURES_PER_ADDRESS,
+  MAX_FAILURES_PER_ADDRESS_ANY,
   clientAddress,
   loginThrottled,
   trustedProxyHops,
@@ -23,7 +24,12 @@ describe("loginThrottled", () => {
   });
 
   it("lets a worker behind the factory's one address in while others there are locked out (SEC-3)", () => {
-    expect(loginThrottled({ account: 0, address: MAX_FAILURES_PER_ADDRESS * 5 })).toBe(false);
+    expect(loginThrottled({ account: 0, address: MAX_FAILURES_PER_ADDRESS_ANY - 1 })).toBe(false);
+  });
+
+  it("stops one password sprayed over many emails from one place: every account waits past the hard cap (audit review 10-12)", () => {
+    expect(loginThrottled({ account: 0, address: MAX_FAILURES_PER_ADDRESS_ANY })).toBe(true);
+    expect(MAX_FAILURES_PER_ADDRESS_ANY).toBeGreaterThan(MAX_FAILURES_PER_ADDRESS);
   });
 
   it("never counts one account from everywhere — a stranger cannot keep a colleague locked out", () => {

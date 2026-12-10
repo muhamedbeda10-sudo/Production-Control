@@ -240,8 +240,10 @@ export async function addClosingRows(keys: readonly string[], lines: readonly st
   const today = parseISODate(factoryDayISO(new Date()))!;
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('closing:add-from-plan'))`;
+    // every row since the cutover, matched by closingKey as the waits were counted (loggedSinceCutover): an MO typed
+    // in another case or with spaces is the same order here too (audit review 10-12)
     const held = await tx.closeoutEntry.findMany({
-      where: { createdAt: { gte: parseISODate(CLOSING_FROM)! }, OR: waits.map((w) => ({ orderMo: w.mo, orderItem: w.item })) },
+      where: { createdAt: { gte: parseISODate(CLOSING_FROM)! }, orderMo: { not: null }, orderItem: { not: null } },
       select: { orderMo: true, orderItem: true, qty: true, status: true },
     });
     let added = 0;

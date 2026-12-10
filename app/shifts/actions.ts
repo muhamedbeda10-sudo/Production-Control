@@ -34,7 +34,7 @@ export async function saveTypedAtt(input: { rows: TypedAtt[] }): Promise<{ ok: t
     const o = v as Record<string, unknown>, f = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
     return { present: f(o.present), absent: f(o.absent), overtime: f(o.overtime) };
   };
-  const clean = rows.map((r): TypedAtt => ({ date: String(r.date), shift: r.shift, dept: String(r.dept), present: n(r.present), absent: n(r.absent), overtime: n(r.overtime), was: seen(r.was) }));
+  const clean = rows.map((r): TypedAtt => ({ date: String(r.date), shift: r.shift, dept: String(r.dept), present: n(r.present), absent: n(r.absent), overtime: n(r.overtime), was: r.was === undefined ? undefined : seen(r.was) }));
   const keys = new Set(clean.map((r) => attKeyOf(typedAttCells(r))));
   if (keys.size !== clean.length) return { ok: false, error: "A department is in the list twice — reload the page." };
   const bad = clean.map((r) => typedAttIssue(r, depts, now)).filter(Boolean);

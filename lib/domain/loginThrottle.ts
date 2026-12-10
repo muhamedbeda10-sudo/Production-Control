@@ -20,6 +20,10 @@ export const MAX_FAILURES_PER_ACCOUNT = 8;
 /** Failures from one address, any email, before the accounts that failed from there wait — a shared
  *  factory connection has many people behind it, so this one is generous. */
 export const MAX_FAILURES_PER_ADDRESS = 40;
+/** Failures from one address past which every account waits, one that never failed too: a guesser spraying one
+ *  password over many emails (each new to the count) is stopped there (audit review 10-12). Three times the cap
+ *  above, so a shift signing in on a bad morning stays far below it. */
+export const MAX_FAILURES_PER_ADDRESS_ANY = 3 * MAX_FAILURES_PER_ADDRESS;
 /** How long a failure is kept at all. */
 export const LOGIN_FAILURE_KEEP_MS = 24 * 60 * 60_000;
 
@@ -29,6 +33,7 @@ export const LOGIN_BUSY = "Too many sign-ins at once — wait a moment and try a
 /** Whether the login waits, given the failures counted in the window (this attempt's own aside). */
 export function loginThrottled(failures: { account: number; address: number }): boolean {
   if (failures.account >= MAX_FAILURES_PER_ACCOUNT) return true;
+  if (failures.address >= MAX_FAILURES_PER_ADDRESS_ANY) return true;
   return failures.address >= MAX_FAILURES_PER_ADDRESS && failures.account > 0;
 }
 

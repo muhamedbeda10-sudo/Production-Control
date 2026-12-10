@@ -48,6 +48,6 @@ GRANT SELECT ON TABLE public."CapLabour" TO ai_reader;
 GRANT SELECT ON TABLE public."CapScenario" TO ai_reader;
 GRANT SELECT ON TABLE public."PartRecord" TO ai_reader;
 GRANT SELECT ON TABLE public."ProductionLogLine" TO ai_reader;
-GRANT SELECT ON TABLE public."TrackRow" TO ai_reader;
+-- "TrackRow" is read through its view "TrackRowLive" alone (20261211090000_ai_reader_counted_rows, D224): no grant here
 GRANT SELECT ON TABLE public."TrackMeta" TO ai_reader;
 GRANT SELECT ON TABLE public."TrackRecording" TO ai_reader;

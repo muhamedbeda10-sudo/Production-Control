@@ -66,11 +66,20 @@ describe("session lifetime (SEC-8): 14 days unused, 30 days at most", () => {
   });
 
   it("moves the end once a day at most, and brings an older 30-day session under the idle rule", () => {
-    const now = new Date("2026-12-10T08:00:00Z");
-    expect(sessionEndDue(new Date(now.getTime() + 14 * DAY), now)).toBe(false); // just moved
-    expect(sessionEndDue(new Date(now.getTime() + 13.5 * DAY), now)).toBe(false); // moved today
-    expect(sessionEndDue(new Date(now.getTime() + 12 * DAY), now)).toBe(true); // used again days later
-    expect(sessionEndDue(new Date(now.getTime() + 29 * DAY), now)).toBe(true); // from before the rule
+    const now = new Date("2026-12-10T08:00:00Z"), fresh = new Date(now.getTime() - DAY); // signed in yesterday
+    expect(sessionEndDue(new Date(now.getTime() + 14 * DAY), fresh, now)).toBe(false); // just moved
+    expect(sessionEndDue(new Date(now.getTime() + 13.5 * DAY), fresh, now)).toBe(false); // moved today
+    expect(sessionEndDue(new Date(now.getTime() + 12 * DAY), fresh, now)).toBe(true); // used again days later
+    expect(sessionEndDue(new Date(now.getTime() + 29 * DAY), fresh, now)).toBe(true); // from before the rule
+  });
+
+  it("writes nothing more once the end stands at the 30-day cap (audit review: a write on every request)", () => {
+    const day20 = new Date(signIn.getTime() + 20 * DAY), cap = new Date(signIn.getTime() + 30 * DAY);
+    expect(sessionEndDue(cap, signIn, day20)).toBe(false);
+    expect(sessionEndDue(cap, signIn, new Date(signIn.getTime() + 29 * DAY))).toBe(false);
+    // the day the cap is first reached, from an end set 14 days after day 15: moved once, to the cap
+    expect(sessionEndDue(new Date(signIn.getTime() + 29.5 * DAY), signIn, day20)).toBe(false); // under a day away
+    expect(sessionEndDue(new Date(signIn.getTime() + 28 * DAY), signIn, day20)).toBe(true);
   });
 });
 

@@ -22,11 +22,12 @@ export function sessionEnd(createdAt: Date, now: Date): Date {
   return new Date(Math.min(createdAt.getTime() + SESSION_MAX_MS, now.getTime() + SESSION_IDLE_MS));
 }
 
-/** Whether a session in use should have its end moved: once a day at most (a session from before the
- *  idle rule, which runs further than 14 days ahead, is brought under it on its first use). */
-export function sessionEndDue(expiresAt: Date, now: Date): boolean {
-  const left = expiresAt.getTime() - now.getTime();
-  return left < SESSION_IDLE_MS - DAY_MS || left > SESSION_IDLE_MS;
+/** Whether a session in use should have its end moved: when that moves it a day or more (once a day at most; never
+ *  again once it stands at the 30-day cap), or to bring a session from before the idle rule, which runs further than
+ *  14 days ahead, under it on its first use. */
+export function sessionEndDue(expiresAt: Date, createdAt: Date, now: Date): boolean {
+  const next = sessionEnd(createdAt, now).getTime(), held = expiresAt.getTime();
+  return next - held >= DAY_MS || held > next;
 }
 
 // ---- passwords: scrypt (built-in, no deps). Stored as salt:hash hex. ----
@@ -100,7 +101,7 @@ const sessionUser = cache(async (): Promise<User | null> => {
   const now = new Date();
   if (!session || session.expiresAt < now || !session.user.active) return null;
   // in use: its end moves on (once a day at most), never past 30 days from the sign-in
-  if (sessionEndDue(session.expiresAt, now)) {
+  if (sessionEndDue(session.expiresAt, session.createdAt, now)) {
     await prisma.session.updateMany({ where: { id: session.id }, data: { expiresAt: sessionEnd(session.createdAt, now) } }).catch(() => {});
   }
   return asOwner(session.user);
