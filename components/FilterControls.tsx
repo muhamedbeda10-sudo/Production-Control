@@ -76,7 +76,9 @@ export function useSavedFilter(rawKey: string, initial = "") {
 /** The Plan Tracker's saved filters, per line — the search first. */
 const TRACKER_FILTERS: Record<ProductLine, readonly string[]> = {
   TR: ["tracker.q", "tracker.status", "tracker.month", "tracker.deptStage", "tracker.closeoutCol", "tracker.material"],
-  LV: ["lvtracker.q", "lvtracker.status", "lvtracker.month", "lvtracker.product", "lvtracker.family"],
+  LV: ["lvtracker.q", "lvtracker.status", "lvtracker.month", "lvtracker.product"],
+  // the meter boxes share the panels' table: the same filters, kept apart by the line (useLineKey)
+  MB: ["lvtracker.q", "lvtracker.status", "lvtracker.month", "lvtracker.product"],
 };
 
 /** Set the Plan Tracker of `line` to show one order when it is opened next:

@@ -81,6 +81,8 @@ export interface LogDraft {
   file: number; // which uploaded file it came from (-1: added by hand in the review)
   /** the day was moved back one: the read day's shift had not begun yet (shiftDay) */
   moved?: boolean;
+  /** the date as written when it is not a day (2026-11-31, 08-12-2026): the row has no date until the person picks one */
+  unreadDate?: string;
   /** the person ticked "record anyway" on this row (a flagged row: paperFlags) */
   anyway?: boolean;
 }
@@ -100,6 +102,7 @@ export interface AttDraft {
   sure: boolean;
   file: number;
   moved?: boolean;
+  unreadDate?: string;
   /** the person ticked "replace" / "record anyway" on this row (a flagged row: paperFlags) */
   anyway?: boolean;
 }
@@ -262,10 +265,15 @@ export function intakePrompt(v: IntakeVocab, ctx: { dayISO: string; shift: Shift
 const str = (x: unknown, max = 200) => (typeof x === "string" ? x.trim().slice(0, max) : typeof x === "number" ? String(x) : "");
 const num = (x: unknown): number | null => cellNumber(x, "plain");
 const shiftOfText = (x: unknown): ShiftName | "" => (/^n/i.test(str(x)) ? "Night" : /^d/i.test(str(x)) ? "Day" : "");
-/** A read day: a real calendar day as written (2026-11-31 is no day: the fallback), else the fallback. */
-const dateOf = (x: unknown, fallback: string): string => {
-  const s = str(x);
-  return serialOf(s) !== null ? s : fallback;
+/** A read day (REC-1): none written = the fallback (the day the person picked); a real calendar day as written, its
+ *  month and day padded (2026-12-8 = 2026-12-08); anything else (2026-11-31, 08-12-2026) is no day: no date, the text
+ *  kept so the review blocks the row until the person picks its day, never the picked day in its place. */
+const dateOf = (x: unknown, fallback: string): { date: string; unreadDate?: string } => {
+  const s = str(x, 40);
+  if (!s) return { date: fallback };
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+  const iso = m ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : "";
+  return serialOf(iso) !== null ? { date: iso } : { date: "", unreadDate: s };
 };
 /** A value written the way the list writes it (case and spaces aside), else as read. */
 const inList = (x: string, list: readonly string[]) => {
@@ -279,7 +287,8 @@ const inList = (x: string, list: readonly string[]) => {
 export function cleanRead(read: { production?: unknown; attendance?: unknown }, v: IntakeVocab, file: number, dflt: { dayISO: string; shift: ShiftName | ""; now?: FactoryNow }): { log: LogDraft[]; att: AttDraft[] } {
   const arr = (x: unknown) => (Array.isArray(x) ? (x as Record<string, unknown>[]).filter((r) => r && typeof r === "object") : []);
   const when = (r: Record<string, unknown>) => {
-    const shift = shiftOfText(r.shift) || dflt.shift, date = dateOf(r.date, dflt.dayISO);
+    const shift = shiftOfText(r.shift) || dflt.shift, { date, unreadDate } = dateOf(r.date, dflt.dayISO);
+    if (unreadDate !== undefined) return { date, shift, unreadDate };
     const day = dflt.now ? shiftDay(date, shift, dflt.now) : date;
     return { date: day, shift, ...(day !== date ? { moved: true } : {}) };
   };
@@ -333,8 +342,10 @@ export const MAX_QTY = 99_999;
 export const MAX_PEOPLE = 999;
 
 /** A row's day and shift: a real calendar day, not after today, a shift that has begun (Day 07:00, Night 19:00). */
-function whenIssues(date: string, shift: string, now: FactoryNow, block: string[], warn: string[], moved?: boolean) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) block.push("no date");
+function whenIssues(r: { date: string; shift: string; moved?: boolean; unreadDate?: string }, now: FactoryNow, block: string[], warn: string[]) {
+  const { date, shift, moved } = r;
+  if (r.unreadDate !== undefined) block.push(`date not readable: "${r.unreadDate}", pick the day`);
+  else if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) block.push("no date");
   else if (serialOf(date) === null) block.push("not a day on the calendar");
   else if (date > now.today) block.push("date in the future");
   else if ((shift === "Day" || shift === "Night") && !shiftStarted(date, shift, now)) block.push(`the ${shift} shift of ${date} has not started yet (${SHIFT_START[shift]})`);
@@ -345,7 +356,7 @@ function whenIssues(date: string, shift: string, now: FactoryNow, block: string[
 /** What stops a production row being recorded (`block`) and what only needs a look (`warn`). */
 export function logIssues(r: LogDraft, v: IntakeVocab, now: FactoryNow): { block: string[]; warn: string[] } {
   const block: string[] = [], warn: string[] = [];
-  whenIssues(r.date, r.shift, now, block, warn, r.moved);
+  whenIssues(r, now, block, warn);
   if (!r.stage) block.push("no stage");
   else if (!v.stages.includes(r.stage)) block.push("stage not in the list");
   if (r.stage === "Cutting" && !r.machine) block.push("no machine");
@@ -365,7 +376,7 @@ export function logIssues(r: LogDraft, v: IntakeVocab, now: FactoryNow): { block
 
 export function attIssues(r: AttDraft, v: IntakeVocab, now: FactoryNow): { block: string[]; warn: string[] } {
   const block: string[] = [], warn: string[] = [];
-  whenIssues(r.date, r.shift, now, block, warn, r.moved);
+  whenIssues(r, now, block, warn);
   if (!r.dept) block.push("no department");
   else if (!v.depts.includes(r.dept)) block.push("department not in the list");
   if (ATT_NUMS.every((k) => r[k] === null)) block.push("no figures");
@@ -387,6 +398,7 @@ const commonOf = (o: Record<string, unknown>) => ({
   sure: o.sure !== false,
   file: Number.isInteger(o.file) && (o.file as number) >= 0 ? (o.file as number) : -1,
   ...(o.moved === true ? { moved: true } : {}),
+  ...(typeof o.unreadDate === "string" ? { unreadDate: textIn(o.unreadDate, 40) } : {}),
   ...(o.anyway === true ? { anyway: true } : {}),
 });
 
