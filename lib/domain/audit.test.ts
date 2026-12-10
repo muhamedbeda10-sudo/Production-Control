@@ -76,16 +76,19 @@ describe("auditLine — accounts", () => {
 });
 
 describe("putting a deleted row back", () => {
-  it("offers it for the floor's records — a typed Delivered row too —, orders and the Closing page — not a return's rows or an account", () => {
-    expect(restoreRefusal("HandoverEntry", { ...ledger, source: "manual" })).toBeNull();
-    expect(restoreRefusal("MasterOrder", { id: 1, mo: "MO-1" })).toBeNull();
+  it("offers it for the Closing page's rows and notes — not an account, a return's rows or a role", () => {
     expect(restoreRefusal("CloseoutEntry", { id: 4 })).toBeNull();
-    expect(restoreRefusal("HandoverEntry", { ...ledger, source: "return" })).toMatch(/return/);
-    expect(restoreRefusal("HandoverEntry", { ...ledger, dept: "Delivered" })).toBeNull();
+    expect(restoreRefusal("CloseoutNote", { id: 5, entryId: 4 })).toBeNull();
+    expect(restoreRefusal("CloseoutEntry", null)).not.toBeNull();
     expect(restoreRefusal("User", { id: 2 })).not.toBeNull();
     expect(restoreRefusal("Role", { id: 3, name: "Store keeper" })).not.toBeNull();
     expect(restoreRefusal("ReturnEntry", { id: 2 })).not.toBeNull();
-    expect(restoreRefusal("MasterOrder", null)).not.toBeNull();
+  });
+
+  it("puts nothing back into the old app's retired tables (the Daily log's records, the Orders Registry's orders)", () => {
+    expect(restoreRefusal("HandoverEntry", { ...ledger, source: "manual" })).toMatch(/retired/);
+    expect(restoreRefusal("MasterOrder", { id: 1, mo: "MO-1" })).toMatch(/retired/);
+    expect(restoreRefusal("MasterOrder", null)).toMatch(/retired/);
   });
 
   it("writes a logged row back with the table's own columns, a moment as a date", () => {

@@ -3,7 +3,6 @@
 // database (the audit_rows trigger, prisma/migrations/…_audit_log); this turns
 // its rows into sentences. Pure.
 
-import { DESK_ROW_REFUSAL, isDeskRow } from "./productionDesk";
 import { AI_ACTION_DONE_WORDS } from "@/lib/domain/aiActions";
 import { deptLabel } from "./constants";
 import { MO_AT_START, trackRowChanges, trackRowSentence } from "@/lib/tracking/recordingLog";
@@ -129,18 +128,20 @@ function pieces(r: Record<string, unknown> | null): string {
 /** `via` of a row written back from the log (a deleted row restored). */
 export const VIA_RESTORE = "restore";
 
-/** The tables whose deleted rows the log can put back. An account and the
- *  settings are not: they are made again on their own pages. A return is
- *  not either — its rows are the return's bookkeeping, made by returning.
- *  Nor is a role: roles were removed, so their past lines are only read. */
-export const RESTORE_TABLES: readonly string[] = ["HandoverEntry", "MasterOrder", "CloseoutEntry", "CloseoutNote"];
+/** The tables whose deleted rows the log can put back: the Closing page's. An
+ *  account and the settings are not: they are made again on their own pages.
+ *  Nor are the old app's tables (the Daily log's records, the Orders
+ *  Registry's orders — retired 09 Dec 2026, DATA-13): nothing reads them as
+ *  the source any more, so a row put back there would change no screen. */
+export const RESTORE_TABLES: readonly string[] = ["CloseoutEntry", "CloseoutNote"];
+
+/** The old app's tables whose deleted rows the log once put back. */
+const RETIRED_RESTORE_TABLES: readonly string[] = ["HandoverEntry", "MasterOrder"];
 
 /** Why a deleted row is not put back from the log — null when it may be. */
 export function restoreRefusal(table: string, before: Record<string, unknown> | null): string | null {
+  if (RETIRED_RESTORE_TABLES.includes(table)) return "This row is the old app's (retired 09 Dec 2026) — it is no longer put back: record it again with Read papers or Plan orders.";
   if (!RESTORE_TABLES.includes(table) || !before) return "This row cannot be put back from the history.";
-  if (table !== "HandoverEntry") return null;
-  if (str(before, "source") === "return") return "This row belongs to a return — record the return again instead.";
-  if (isDeskRow({ source: str(before, "source") })) return DESK_ROW_REFUSAL;
   return null;
 }
 
