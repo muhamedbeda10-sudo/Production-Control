@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/server/auth";
-import { reviewLogChange, saveLogChange, type LogChange, type LogFlag } from "@/lib/server/tracking";
+import { reviewLogChange, saveLogChange, trackingInputs, type LogChange, type LogFlag } from "@/lib/server/tracking";
+import { intakeVocab, type IntakeVocab } from "@/lib/tracking/intake";
 import type { LogFix, MovedMo } from "@/lib/tracking/recordingLog";
 import { mayRecordPapers } from "@/lib/server/paperRights";
 
@@ -31,18 +32,17 @@ function changeOf(input: unknown): LogChange | null {
   }
   if (o.kind !== "fix" || !Number.isInteger(o.id)) return null;
   const f = (o.fix ?? {}) as Record<string, unknown>;
-  const qty = Number(f.qty);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(str(f.day)) || !Number.isFinite(qty) || qty < 0 || qty > 1_000_000) return null;
-  const fix: LogFix = { day: str(f.day), shift: str(f.shift), stage: str(f.stage), machine: str(f.machine), fg: str(f.fg), part: str(f.part), qty, mo: str(f.mo), bom: str(f.bom) };
-  if (!fix.stage) return null;
-  return { kind: "fix", id: o.id as number, fix };
+  // the rules (the lists, a whole quantity above 0, a machine on Cutting…) are the server's, as for Read papers (REC-4)
+  const qty = typeof f.qty === "number" && Number.isFinite(f.qty) ? f.qty : null;
+  const fix: LogFix = { day: str(f.day, 10), shift: str(f.shift), stage: str(f.stage), machine: str(f.machine), fg: str(f.fg), part: str(f.part), qty, mo: str(f.mo), bom: str(f.bom) };
+  return { kind: "fix", id: o.id as number, fix, anyway: ids(o.anyway) };
 }
 
 export async function reviewLog(input: unknown): Promise<LogReview> {
   const w = await who();
   if ("error" in w) return { ok: false, error: w.error };
   const change = changeOf(input);
-  if (!change) return { ok: false, error: "Fill the row in: day, stage and a quantity of 0 or more." };
+  if (!change) return { ok: false, error: "Pick the rows to change." };
   if (change.kind === "void" && !change.reason) return { ok: false, error: "Say why it is voided." };
   const r = await reviewLogChange(change);
   if (!r) return { ok: false, error: "The report has no inputs yet." };
@@ -61,4 +61,12 @@ export async function saveLog(input: unknown, at: number, reason: string): Promi
   revalidatePath("/log");
   revalidatePath("/tracker");
   return { ok: true, rows: r.rows };
+}
+
+/** The lists a fix picks from (stages, machines, FGs, parts, MOs, BOMs), as Read papers offers them. */
+export async function fixVocab(): Promise<IntakeVocab | null> {
+  const w = await who();
+  if ("error" in w) return null;
+  const inp = await trackingInputs();
+  return inp ? intakeVocab(inp) : null;
 }

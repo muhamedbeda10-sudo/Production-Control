@@ -9,7 +9,7 @@ import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
 import { ENG, type Cell, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
-import { APP_ROW0, SHIFT_NAMES, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, shiftStarted, intakeVocab, logCells, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
+import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, overPlanOf, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
@@ -20,7 +20,7 @@ import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows"
 import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
 import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
-import { attEntries, fixedFields, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo } from "@/lib/tracking/recordingLog";
+import { attEntries, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrDates, mtrFromSheet, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/days";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
@@ -877,7 +877,7 @@ export async function logView(day: string | null): Promise<{ at: number; day: st
 
 /** A change to recorded production rows: fix one row, void rows (one or a whole recording), or put voided rows back.
  *  `anyway`: the flagged rows the person ticked to count again (one tick per row, as Confirm of Read papers). */
-export type LogChange = { kind: "fix"; id: number; fix: LogFix } | { kind: "void"; ids: number[]; reason: string } | { kind: "restore"; ids: number[]; anyway?: number[] };
+export type LogChange = { kind: "fix"; id: number; fix: LogFix; anyway?: number[] } | { kind: "void"; ids: number[]; reason: string } | { kind: "restore"; ids: number[]; anyway?: number[] };
 /** A row of a change that meets what is recorded (already recorded, a possible re-read, its paper recorded again). */
 export type LogFlag = { id: number; what: string; why: string[] };
 
@@ -902,13 +902,17 @@ async function logChangePlan(change: LogChange): Promise<LogPlan | { error: stri
     const { r, tab, at } = p, cells = r.cells as Cell[], voided = r.voidedAt !== null;
     if (change.kind === "fix") {
       if (voided) return { error: "Put the row back before fixing it." };
-      const serial = serialOf(change.fix.day);
-      if (serial === null) return { error: "Pick the row's day." };
-      const shift = SHIFT_NAMES.find((s) => s === change.fix.shift);
-      if (!shift) return { error: "Pick the row's shift: Day or Night." };
-      const now = factoryNow(new Date());
-      if (!shiftStarted(change.fix.day, shift, now)) return { error: `The ${shift} shift of ${change.fix.day} has not started yet: pick the day the shift started.` };
-      rows.push({ id, tab, at, before: cells, after: fixedLogCells(cells, change.fix, serial) });
+      // the rules a row of Read papers meets (REC-4): the lists, a machine on Cutting, a whole quantity above 0…
+      const held = await inputsInForce();
+      if (!held) return { error: "The report has no inputs yet." };
+      const { block } = logIssues(fixDraft(cells, change.fix), intakeVocab(held.inp), factoryNow(new Date()));
+      if (block.length) return { error: `The row: ${block.join(", ")}.` };
+      const after = fixedLogCells(cells, change.fix, serialOf(change.fix.day)!);
+      rows.push({ id, tab, at, before: cells, after });
+      // and the same line on another live row: flagged as Confirm flags it, saved with its own tick
+      const others = order.filter((o) => o.tab === "log" && !o.voidedAt && o.id !== id).map((o) => o.cells as Cell[]);
+      const f = paperFlags({ log: others, att: [] }, [after], []).log[0];
+      return { rows, flags: f ? [{ id, what: logRowWords(after), why: f.why }] : [] };
     } else if (change.kind === "void") {
       if (!voided) rows.push({ id, tab, at, before: cells, after: voidedCells(cells) });
     } else if (voided) rows.push({ id, tab, at, before: voidedCells(cells), after: cells });
@@ -971,7 +975,7 @@ export async function saveLogChange(change: LogChange, at: number, by: { id: num
   if ("error" in plan) return plan;
   if (!plan.rows.length) return { rows: 0 };
   // a flagged row is saved only with its own tick (the inputs cannot have moved since: the stale check below)
-  const ticked = new Set(change.kind === "restore" ? change.anyway : []);
+  const ticked = new Set(change.kind === "void" ? [] : change.anyway);
   const untick = plan.flags.filter((f) => !ticked.has(f.id));
   if (untick.length) return { error: `${untick.map((f) => `${f.what}: ${f.why.join(", ")}`).join("; ")}. Tick each row you mean to count again.` };
   const why = reason.trim().slice(0, 300) || null;

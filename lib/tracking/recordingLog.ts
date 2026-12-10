@@ -3,6 +3,7 @@
 // (lib/server/tracking.ts reads the database; app/log shows it).
 import { ATT_COLS as ATT_COL, LOG_COLS as LOG, type Cell, type LogCheck, type OrderFigures, type TrackOutput } from "./engine";
 import { isoOf } from "./days";
+import { SHIFT_NAMES, type LogDraft } from "./intake";
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
 const dayOf = (c: Cell | undefined) => (typeof c === "number" ? isoOf(Math.floor(c)) : text(c));
@@ -109,7 +110,12 @@ export function logEntries(rows: readonly LogSourceRow[], checks: readonly LogCh
 }
 
 /** A fix of a production row: the fields the Log lets change. */
-export interface LogFix { day: string; shift: string; stage: string; machine: string; fg: string; part: string; qty: number; mo: string; bom: string }
+export interface LogFix { day: string; shift: string; stage: string; machine: string; fg: string; part: string; qty: number | null; mo: string; bom: string }
+
+/** A fix as the Read papers checks take a row (logIssues): the parts # and note it keeps from the row's cells. */
+export function fixDraft(cells: readonly Cell[], fix: LogFix): LogDraft {
+  return { date: fix.day, shift: SHIFT_NAMES.find((s) => s === fix.shift) ?? "", stage: fix.stage, machine: fix.machine, fg: fix.fg, part: fix.part, qty: fix.qty, partsNo: text(cells[LOG.partsNo]), mo: fix.mo, bom: fix.bom, note: text(cells[LOG.note]), sure: true, file: -1 };
+}
 
 /** The row's cells with a fix applied (the note, parts number and any later cell kept). */
 export function fixedLogCells(cells: readonly Cell[], fix: LogFix, serial: number): Cell[] {
@@ -121,7 +127,7 @@ export function fixedLogCells(cells: readonly Cell[], fix: LogFix, serial: numbe
   out[LOG.machine] = fix.machine;
   out[LOG.fg] = fix.fg;
   out[LOG.part] = fix.part;
-  out[LOG.qty] = fix.qty;
+  out[LOG.qty] = fix.qty ?? "";
   out[LOG.mo] = fix.mo;
   out[LOG.bom] = fix.bom;
   return out;
