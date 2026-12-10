@@ -287,7 +287,7 @@ export const AI_PRIVATE_TABLES = [
   "AiInboxItem", "PushSubscription", "PushKeys", "AiFile",
   "AppEvent", "AiFeedback",
   "MaterialImport", "MaterialRevision", "AuditLog",
-  "MtrSyncRun",
+  "MtrSyncRun", "FeatureFlag",
 ] as const;
 export const AI_USER_COLUMNS = ["id", "name", "active"] as const;
 
@@ -319,7 +319,7 @@ export function viewedTableIn(sql: string): string | null {
  *  Only data that lives on ONE screen is listed: the orders, the daily log,
  *  the plans and the machines are every screen's, and stay readable. */
 export const AI_TAB_TABLES: Record<string, readonly string[]> = {
-  closeout: ["CloseoutEntry", "CloseoutNote"],
+  closeout: ["CloseoutEntry", "CloseoutNote", "ClosingCutover", "ClosingCutoverRun"],
   // the machine stops are recorded there; the attendance (TrackRow, tab att) since 09-12
   shifts: ["ShiftEntry", "DeptDayHours", "MachineDowntime", "TrackRow"],
   // TrackRow holds every recorded input in one table (the Log, the attendance, the TX plans, the MTR): it is closed

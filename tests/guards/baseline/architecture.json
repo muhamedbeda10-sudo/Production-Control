@@ -33,6 +33,8 @@
   "prisma-in-ui": {
     "app/admin/ai/actions.ts": 1,
     "app/admin/ai/page.tsx": 1,
+    "app/admin/flags/actions.ts": 1,
+    "app/admin/flags/page.tsx": 1,
     "app/admin/plant/actions.ts": 1,
     "app/admin/settings/actions.ts": 1,
     "app/admin/users/actions.ts": 1,

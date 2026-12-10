@@ -7,12 +7,14 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ### Added
 - LV panels' and meter boxes' monthly plans on the LV Plan Tracker (Plan orders): the planning department's Sub-Station file into the LV plan, the Meter Box file into the MB plan (DMB / SMB only; CT MB and Remote MB left out and listed), or one order by hand; reviewed before Confirm like the TX file. New rights `lv.plans` and `mb.plans`, held by nobody at first (#243).
 - Plan orders: when a plan file (Transformers, Sub-Station or Meter Box) is refused because its layout changed, "Let the AI find the columns" asks the AI which column holds each field; the map is shown, then the app reads the file with it into the usual review and Confirm. The AI reads no figure (ADR 0028, #248).
+- Feature flags: Admin → Feature flags (the owner's) turns a part of the app on for the owner, chosen accounts or everyone, with a note, kept in Change history; each flag is registered with its issue, and a rollout with its end day (ADR 0031, #290).
 
 ### Fixed
 - Planner: a plan is refused at accept when another plan of the same week (same weekly file and sheet) is already accepted, or when the backlog changed since it was built (a plan was accepted or actual cuts came in after it): it says to build again, so no part is planned twice. The assistant's accept card asks the planner first and is not offered then (ADR 0030, #254).
 
 ### Changed
 - Guards: ratchet tests in `tests/guards/` (layer boundaries, UI kit, naming, formatting) keep today's count of each old pattern per file and fail when new code adds one; ESLint warns on the same patterns (`guard/ui-syntax`, layer imports) so the old code still passes (#280).
+- Reading files with the AI (Read papers, the weekly plan, a plan file's columns) is the flag "AI reads files" instead of `AI_IMPORTS=1` on the server; it starts on for everyone (#290).
 - Standards: eleven short rule files in `docs/` (architecture, design system, naming, formatting, permissions, audit log, errors, performance, database, testing, feature flags), each naming the check that enforces it; CLAUDE.md points to them and every glossary term has its Arabic word (#278).
 - Database: the three foreign keys left without an index (AI feedback's account, an inbox item's sender, a cutting plan's replacement) get one, and a test fails on any new one; a BOM prep mark may be on the meter boxes (MB) too (#292).
 - Three lines instead of two: TR, LV (USS + PSS) and MB (ADR 0026), on every screen (#252): the line switch is TR · LV · MB (Plan Tracker, Orders); meter boxes have their own Plan Tracker screen (it opens for whoever sees the LV one), Trace, Closing line, Log filter, Dashboard links, assistant answers and Capacity simulation pick; the family filter on the LV Plan Tracker is gone (old links open the MB line). New rights `mb.closeout` and `mb.prep`, held by nobody at first. Closings already made on meter box orders move from LV to MB. Attendance, Capacity items and machines stay per shop (transformers; LV panels & meter boxes); Material and Machine plan say they hold transformers only.
@@ -22,11 +24,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - The assistant's production report needs the Dashboard, and a line's figures, Delayed MOs, machine logs and departments only reach whom sees that line's Plan Tracker; its material tools open by the Material tab or the 🧱 (not by the Plan Tracker alone), and the 🧱's own reads and writes follow the same check (#270).
 
 ### Fixed
+- Closing: the cutover's starting point is frozen once (from the rows recorded before 09-12), so a late paper or MTR line dated before the cutover waits to be closed instead of hiding in "before"; an order's component is keyed by its plan month too (the same MO in two months is two closings). New tables `ClosingCutover`, `ClosingCutoverRun` and column `CloseoutEntry.orderMonth` (additive) (#275).
 - Read papers: a date the AI reads that is not a day (2026-11-31, 08-12-2026) no longer lands the paper on the picked day; the row shows "date not readable" and waits for its day to be picked (#264).
 - Dashboard: the Delayed MOs heading shows every delayed MO (the tiles' figure), and says "the 60 oldest listed" when the list is cut (#274).
 - A meter box whose product names neither DMB nor SMB counts three hinge covers and two glass holders a box on the Plan Tracker, as the engine counts its papers (its box stages are no longer shown short); Capacity lists it as left out with the reason, and its parts pill says why it has no kind (#273).
 - Typed attendance on Shifts voids the rows it replaces (a paper's included) instead of deleting them: the Log shows them struck through and can put one back; a clear voids too (#259).
 - Putting voided rows back on the Log checks them as a Confirm of Read papers does: a row whose line, or whose paper, was recorded again while it was voided is flagged, and is put back only with its own tick (#260).
+- A fix on the Log meets the rules of Read papers: the stage and lists picked from Read papers' lists, a whole quantity above 0 (an empty one is no longer saved as 0), a part, a machine on Cutting; a fix that makes a duplicate of another live line is flagged and saved only with its own tick. The fix is a real form (Enter reviews, then confirms) (#261).
 
 ### Removed
 - Repo clutter: the old VBA modules and workbook (`reference/`), the planner's Parts Map sheet CSVs (`planner/85_Production_Tracking_Sheet/`) and an unused logo.

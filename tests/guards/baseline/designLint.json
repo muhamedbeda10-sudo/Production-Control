@@ -38,7 +38,7 @@
     "components/DataTable.tsx": 1,
     "components/MoMaterialPopup.tsx": 1,
     "components/PlanImport.tsx": 1,
-    "components/RecordingLog.tsx": 1,
+    "components/RecordingLog.tsx": 2,
     "components/report/PlanUpload.tsx": 3,
     "components/report/ReportIntake.tsx": 4,
     "components/ShiftDowntime.tsx": 4

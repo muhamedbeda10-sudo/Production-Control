@@ -9,7 +9,7 @@ import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
 import { ENG, WEEKLY_COLS, type Cell, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
-import { APP_ROW0, SHIFT_NAMES, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, shiftStarted, intakeVocab, logCells, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
+import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, overPlanOf, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
@@ -20,7 +20,7 @@ import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows"
 import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
 import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
-import { attEntries, fixedFields, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo } from "@/lib/tracking/recordingLog";
+import { attEntries, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrDates, mtrFromSheet, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/days";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
@@ -396,10 +396,11 @@ export async function attOfDay(dayISO: string): Promise<{ at: number; depts: str
 }
 
 /** The inputs in force as a meta row reads them: the MTR rows the sheet no longer has (MTR_GONE) left out. */
-async function loadInputs(meta: { rd: number | null; shift: string; mtrError: boolean }): Promise<TrackInputs> {
+type LoadedRow = { tab: string; rowNo: number; cells: unknown; origin: string; recordedAt: Date | null; voidedAt: Date | null };
+async function loadInputs(meta: { rd: number | null; shift: string; mtrError: boolean }, asOf: (r: LoadedRow) => LoadedRow = (r) => r): Promise<TrackInputs> {
   // the rows counted (COUNTED: an MTR row gone from the sheet is kept, not counted); fromRows blanks a voided row (H4)
-  const rows = await prisma.trackRow.findMany({ where: COUNTED, select: { tab: true, rowNo: true, cells: true, origin: true, voidedAt: true } });
-  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows as unknown as InputRow[]);
+  const rows = await prisma.trackRow.findMany({ where: COUNTED, select: { tab: true, rowNo: true, cells: true, origin: true, recordedAt: true, voidedAt: true } });
+  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows.map(asOf) as unknown as InputRow[]);
 }
 
 // The inputs in force and the engine's result for a few report days + shifts (a run takes about half a second), kept
@@ -409,7 +410,7 @@ type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Pr
 /** The Plan Tracker's run, as engineTracker keeps it. */
 export type TrackerRun = { tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; ij: Cell[][]; mtrTo: string | null; papersTo: string | null };
 type TrackerRows = { at: number; got: Promise<TrackerRun> };
-type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean; before?: { key: string; rows: Promise<{ at: number; rd: number; tr: MasterTrackerRow[]; lv: LvTrackerRow[] }> } };
+type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean };
 // One copy per server process: Next builds the pages, the API routes and the start-up hook as separate bundles, each
 // with its own copy of this file, and they must share what is loaded (a new engine version starts it afresh).
 const G = globalThis as { __tracking?: TrackState };
@@ -719,24 +720,23 @@ export async function engineTracker(): Promise<TrackerRun | null> {
   return S.trackerRows.got;
 }
 
-/** The Plan Tracker's rows as they stood on a day: the last recorded day before `before` (a serial), whole day, with
- *  the inputs' moment (TrackMeta.importedAt) to keep them by. Null when there are no inputs or no such day. */
-export async function engineTrackerBefore(before: number): Promise<{ at: number; rd: number; tr: MasterTrackerRow[]; lv: LvTrackerRow[] } | null> {
-  const held = await inputsInForce();
-  const rd = held?.days.find((d) => d < before);
-  if (!held || rd === undefined) return null;
-  // kept per inputs and day (Closing asks on every visit; the run may have left the KEEP runs since)
-  const key = `${held.at}|${rd}`;
-  if (S.before?.key !== key) {
-    const rows = (async () => {
-      const run = runOf(held, { rd, shift: WHOLE_DAY });
-      const out = await run.out;
-      return { at: held.at, rd, tr: trTrackerRows(out), lv: lvTrackerRows(out) };
-    })();
-    S.before = { key, rows };
-    rows.catch(() => { if (S.before?.key === key) S.before = undefined; });
-  }
-  return S.before.rows;
+/** The Plan Tracker's rows as recorded before a moment (Closing's cutover, #275, taken once): the last recorded day
+ *  before `before` (a serial), whole day, from the rows as they were at `recordedBefore` as far as the rows tell: an app
+ *  row (a paper, a typed day) recorded since is blank in its place, whatever day it is dated; a row voided since counts
+ *  as it was. A sheet row keeps no time and counts as it is now, and so does a row fixed since (its old cells are only
+ *  in the audit log). Null when there are no inputs; no rows when no day before `before` is recorded. Not kept: it runs
+ *  once. */
+export async function engineTrackerRecordedBefore(before: number, recordedBefore: Date): Promise<{ tr: MasterTrackerRow[]; lv: LvTrackerRow[] } | null> {
+  const meta = await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { rd: true, shift: true, mtrError: true } });
+  if (!meta) return null;
+  const inp = await loadInputs(meta, (r) => ({
+    ...r,
+    voidedAt: r.origin === "app" && r.recordedAt && r.recordedAt >= recordedBefore ? recordedBefore : r.voidedAt && r.voidedAt >= recordedBefore ? null : r.voidedAt,
+  }));
+  const rd = ENG.logDays(inp).find((d) => d < before);
+  if (rd === undefined) return { tr: [], lv: [] };
+  const out = ENG.computeAll({ ...inp, rd, shift: WHOLE_DAY });
+  return { tr: trTrackerRows(out), lv: lvTrackerRows(out) };
 }
 
 /** The Plan Tracker's Weekly view from the sheet's Weekly Plan tab (lib/tracking/engineWeekly.ts): one week, by delivery
@@ -911,7 +911,7 @@ export async function logView(day: string | null): Promise<{ at: number; day: st
 
 /** A change to recorded production rows: fix one row, void rows (one or a whole recording), or put voided rows back.
  *  `anyway`: the flagged rows the person ticked to count again (one tick per row, as Confirm of Read papers). */
-export type LogChange = { kind: "fix"; id: number; fix: LogFix } | { kind: "void"; ids: number[]; reason: string } | { kind: "restore"; ids: number[]; anyway?: number[] };
+export type LogChange = { kind: "fix"; id: number; fix: LogFix; anyway?: number[] } | { kind: "void"; ids: number[]; reason: string } | { kind: "restore"; ids: number[]; anyway?: number[] };
 /** A row of a change that meets what is recorded (already recorded, a possible re-read, its paper recorded again). */
 export type LogFlag = { id: number; what: string; why: string[] };
 
@@ -929,20 +929,24 @@ async function logChangePlan(change: LogChange): Promise<LogPlan | { error: stri
   const place = new Map<number, { tab: RecordedTab; at: number; r: (typeof order)[number] }>();
   const seen: Record<string, number> = {};
   for (const r of order) { const n = seen[r.tab] ?? 0; seen[r.tab] = n + 1; place.set(r.id, { tab: r.tab as RecordedTab, at: n, r }); }
-  const rows: PlannedRow[] = [];
+  const rows: PlannedRow[] = [], flags: LogFlag[] = [];
   for (const id of ids) {
     const p = place.get(id);
     if (!p) return { error: "A row is no longer in the Log: refresh the page." };
     const { r, tab, at } = p, cells = r.cells as Cell[], voided = r.voidedAt !== null;
     if (change.kind === "fix") {
       if (voided) return { error: "Put the row back before fixing it." };
-      const serial = serialOf(change.fix.day);
-      if (serial === null) return { error: "Pick the row's day." };
-      const shift = SHIFT_NAMES.find((s) => s === change.fix.shift);
-      if (!shift) return { error: "Pick the row's shift: Day or Night." };
-      const now = factoryNow(new Date());
-      if (!shiftStarted(change.fix.day, shift, now)) return { error: `The ${shift} shift of ${change.fix.day} has not started yet: pick the day the shift started.` };
-      rows.push({ id, tab, at, before: cells, after: fixedLogCells(cells, change.fix, serial) });
+      // the rules a row of Read papers meets (REC-4): the lists, a machine on Cutting, a whole quantity above 0…
+      const held = await inputsInForce();
+      if (!held) return { error: "The report has no inputs yet." };
+      const { block } = logIssues(fixDraft(cells, change.fix), intakeVocab(held.inp), factoryNow(new Date()));
+      if (block.length) return { error: `The row: ${block.join(", ")}.` };
+      const after = fixedLogCells(cells, change.fix, serialOf(change.fix.day)!);
+      rows.push({ id, tab, at, before: cells, after });
+      // and the same line on another live row: flagged as Confirm flags it, saved with its own tick
+      const others = order.filter((o) => o.tab === "log" && !o.voidedAt && o.id !== id).map((o) => o.cells as Cell[]);
+      const f = paperFlags({ log: others, att: [] }, [after], []).log[0];
+      if (f) flags.push({ id, what: logRowWords(after), why: f.why });
     } else if (change.kind === "void") {
       if (!voided) rows.push({ id, tab, at, before: cells, after: voidedCells(cells) });
     } else if (voided) rows.push({ id, tab, at, before: voidedCells(cells), after: cells });
@@ -956,9 +960,9 @@ async function logChangePlan(change: LogChange): Promise<LogPlan | { error: stri
       if (live.has(k) || keys.has(k)) return { error: `${rowSubject("att", r.after)} is recorded again since: void that row first, or keep this one voided.` };
       keys.add(k);
     }
-    return { rows, flags: await restoreFlags(rows.filter((r) => r.tab === "log"), order) };
+    flags.push(...(await restoreFlags(rows.filter((r) => r.tab === "log"), order)));
   }
-  return { rows, flags: [] };
+  return { rows, flags };
 }
 
 /** A put-back of production rows meets what was recorded while they were voided (REC-3): each row is checked as a
@@ -1005,7 +1009,7 @@ export async function saveLogChange(change: LogChange, at: number, by: { id: num
   if ("error" in plan) return plan;
   if (!plan.rows.length) return { rows: 0 };
   // a flagged row is saved only with its own tick (the inputs cannot have moved since: the stale check below)
-  const ticked = new Set(change.kind === "restore" ? change.anyway : []);
+  const ticked = new Set(change.kind === "void" ? [] : change.anyway);
   const untick = plan.flags.filter((f) => !ticked.has(f.id));
   if (untick.length) return { error: `${untick.map((f) => `${f.what}: ${f.why.join(", ")}`).join("; ")}. Tick each row you mean to count again.` };
   const why = reason.trim().slice(0, 300) || null;
