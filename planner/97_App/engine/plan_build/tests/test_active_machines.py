@@ -1,7 +1,7 @@
-# #256 (PLN-3, ADR 0014): the plan puts Bodor work only on the Bodors active in Plant setup, and the release check
-# (item 3) lists every row on a machine that is inactive or not in Plant setup.
+# #256 (PLN-3, ADR 0033): the plan puts no Bodor work on a Bodor inactive in Plant setup, and the release check
+# (item 3) fails on every row on an inactive machine (a machine with no plan code there is only noted).
 #   assignment   plan.py's Bodor block run on a small day: Bodor 2 off -> every nest group on Bodor 1; both on -> both used
-#   release      release_check2's row checks run on a day with rows on Bodor 2 (off) and Hegstar (not in Plant setup)
+#   release      release_check2's row checks run on a day with rows on Bodor 2 (off) and Hegstar (no plan code)
 #   python -m pytest engine/plan_build/tests/test_active_machines.py
 import collections, json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); PLAN = os.path.join(os.path.dirname(HERE), 'plan'); sys.path.insert(0, PLAN)
@@ -24,7 +24,8 @@ def _assign(tmp_path, monkeypatch, machines):
     exec(_block(os.path.join(PLAN, 'plan.py'), 'SH=', '    k=min'), g)          # the real sheet sizes and minutes per sheet
     g['L'] = pd.DataFrame(dict(day=['Sun'] * 6, model=['M1', 'M1', 'M2', 'M2', 'M3', 'M4'], thk=[3.0, 5.0, 3.0, 6.0, 2.0, 8.0],
                                size=['1220x2440'] * 6, sheets=[4.0, 3.0, 5.0, 2.0, 6.0, 1.0]))
-    exec(_block(os.path.join(PLAN, 'plan.py'), 'MS=MC.from_env()', '    load[day]='), g)
+    assert '\nMS=MC.from_env()' in open(os.path.join(PLAN, 'plan.py'), encoding='utf-8').read(); exec('MS=MC.from_env()', g)
+    exec(_block(os.path.join(PLAN, 'plan.py'), 'BOD=MC.lasers(MS)', '    load[day]='), g)
     return g
 
 
@@ -48,7 +49,9 @@ def test_no_list_uses_both_bodors_as_before(tmp_path, monkeypatch):
 
 def test_no_bodor_active_keeps_both_and_the_release_check_lists_them():
     ms = {'BOD1': False, 'BOD2': False}
-    assert MC.lasers(ms) == ['Bodor 1', 'Bodor 2']
+    assert MC.lasers(ms) == ['Bodor 1', 'Bodor 2'] and MC.lasers({'BOD1': True}) == ['Bodor 1', 'Bodor 2']   # no code: still used
+    assert MC.pick('Hegstar', 'Saw', {'HEG': False}) == 'Saw' and MC.pick('Hegstar', 'Saw', {'HEG': False, 'SAW': False}) == 'Hegstar'
+    assert MC.pick('Saw', 'Hegstar', {'HEG': False}) == 'Saw'
     assert MC.off('Bodor 1', ms) == 'inactive in Plant setup' and MC.off('Hegstar', ms) == 'not in Plant setup'
     assert MC.off('Bodor 1', None) == '' and MC.unused({'BOD1': True, 'BOD3': True, 'PUN1': False}) == ['BOD3']
 
@@ -63,5 +66,5 @@ def test_release_item_3_lists_rows_on_inactive_or_unknown_machines(tmp_path, mon
              BAD=re.compile('scrap'), RAWNAME=re.compile('^$x'), PULLTAG=' - pull-ahead from ', PO={}, CAA=collections.Counter(),
              _cutlen=lambda *a: True)
     exec(_block(os.path.join(PLAN, 'release_check2.py'), 'MS = MC.load()', 'if MC.unused(MS)'), g)
-    assert sorted(g['res'][3]) == [('Sun', 'Bodor 2', 'inactive in Plant setup', '2 rows'), ('Sun', 'Hegstar', 'not in Plant setup', '1 rows')]
-    assert not g['info']
+    assert g['res'][3] == [('Sun', 'Bodor 2', 'inactive in Plant setup', '2 rows')]              # blocks the release
+    assert g['info'] == [('Sun: 1 rows on Hegstar, not in Plant setup (no plan code there)', '')]   # only noted

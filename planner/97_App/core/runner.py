@@ -85,16 +85,19 @@ def engine_env(**extra):
     return env
 
 
-def plan_machines():
-    """#256 (ADR 0014): Plant setup's machines for a build, as the engine's PLAN_MACHINES ({plan code: active} JSON;
+def plan_machines(snapshot=None):
+    """#256 (ADR 0033): Plant setup's machines for a build, as the engine's PLAN_MACHINES ({plan code: active} JSON;
     engine/plan_build/plan/machines.py). '' when not connected or no machine has a plan code yet: the plan uses every
-    machine, as before. A failed read stops the build: work put on a machine that is off is worse than no plan."""
+    machine, as before. A failed read stops the build: work put on a machine that is off is worse than no plan.
+    snapshot = the preview's list for a nested build (app_run_params.json machines; {} = none): the same plan as the preview."""
+    if snapshot is not None:
+        return json.dumps(snapshot, sort_keys=True) if snapshot else ''
     from . import main_app
     try:
         pc = main_app.machines(fresh=True)
     except RuntimeError as e:
         raise ValueError(f'{e}. The plan puts work only on the machines active in Plant setup: it waits for it')
-    return json.dumps({c: r['active'] == 'yes' for c, r in sorted(pc.items())}) if pc else ''
+    return json.dumps({c: r['active'] == 'yes' for c, r in pc.items()}, sort_keys=True) if pc else ''
 
 
 # ---------------- demand file ----------------
@@ -779,6 +782,9 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
             raise ValueError('Invalid mode or per-day number')
         models = {r['model'] for r in pv['rows'] if r['sets'] > 0}
         first = [m for m in first if m in models]
+        # #256: the machines active in Plant setup, read before anything is saved; a nested build keeps its preview's
+        # (the same plan as the preview Beda saw)
+        machines = plan_machines((_folder_json(snapshot_from, 'app_run_params.json') or {}).get('machines') or {} if snapshot_from else None)
         if nesting and nest_vals:      # Beda 02-12 13:16: nesting choices of this plan -> nest_settings.json, read by the build
             from . import nest_settings
             nest_settings.save(cfg, nest_vals, busy=False, conn=db_conn)
@@ -786,7 +792,6 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
         for f in cfg['runner_files']:
             if not os.path.exists(os.path.join(src_dir, f)):
                 raise FileNotFoundError(f'Runner script not found: {f}')
-        machines = plan_machines()      # before the plan folder is made: a failed read leaves nothing behind
         # ADR 0032: the day the backlog is read (a nested build keeps its preview's)
         as_of = backlog_as_of(_folder_json(snapshot_from, 'app_run_params.json') or {}) if snapshot_from else dt.date.today()
         orig = os.path.basename(did).split('__', 1)[-1]

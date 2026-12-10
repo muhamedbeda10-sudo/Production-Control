@@ -1,5 +1,6 @@
 import pandas as pd, json, math, os, re, collections
-import machines as MC     # #256: the Bodors active in Plant setup
+import machines as MC
+MS=MC.from_env()          # #256: the machines active in Plant setup (machines.json for the release check)
 P=pd.read_pickle('../P.pkl'); A=pd.read_pickle('../A.pkl'); B=pd.read_pickle('../B.pkl')
 MADE=list(json.load(open('sched.json')))      # the days this build makes
 # D184 (Beda 04-12: a day of a build is that day of the week plan): when the build makes only some days, make_demand also writes
@@ -253,6 +254,7 @@ for day,rows in S.items():
         for _,r in pr.iterrows():
             if r.set_group=='FF' and (hasrod or r.kind!='Rod/Pipe'): continue
             mach='Saw' if (r.machine=='Saw / manual' or r.kind in('Rod','Rod/Pipe','Pipe')) else 'Hegstar'
+            if r.machine!='Saw / manual': mach=MC.pick(mach,'Hegstar' if mach=='Saw' else 'Saw',MS)   # #256: the other one when it is off
             q=r.qty_per_unit; qi=int(math.ceil(q-1e-9)) if r.set_group=='FF' else int(round(q))
             sz_=str(r.size_text if r.size_text==r.size_text else r.part).strip()
             plines.append(dict(day=day,machine=mach,model=m,so=u['so'],mo=u['mo'],assy=g,part=str(r.part).strip(),size=sz_,units=n,qty=qi*n,conf=r.confidence,
@@ -295,7 +297,7 @@ if CA: L=L[L.qty>0].reset_index(drop=True)
 json.dump(CA,open('cut_ahead_applied.json','w',newline='\n'),indent=1,default=str)
 # ---- Bodor assignment: nest group = (model, thk) per day, not split; LPT by minutes, prefer machine already on that thk.
 # Only the Bodors active in Plant setup (#256, machines.py); one active Bodor takes every group
-MS=MC.from_env(); BOD=MC.lasers(MS)
+BOD=MC.lasers(MS)
 L['std']=L.apply(lambda r: r.sheets*(SH[r['size']][0]*SH[r['size']][1])/(1220*2440),axis=1)
 L['min']=L.apply(lambda r: r['std']*mins(r.thk),axis=1)
 L['machine']=''

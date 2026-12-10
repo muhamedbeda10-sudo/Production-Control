@@ -152,6 +152,12 @@ class PlanMachines(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'not reachable.*active in Plant setup'):
                 runner.plan_machines()
 
+    def test_a_nested_build_keeps_its_previews_list(self):
+        with mock.patch.object(main_app, 'machines') as m:
+            self.assertEqual(runner.plan_machines({'BOD2': False, 'BOD1': True}), '{"BOD1": true, "BOD2": false}')
+            self.assertEqual(runner.plan_machines({}), '')                 # a preview built without a list
+        m.assert_not_called()
+
     def test_only_a_build_sets_the_list(self):
         with mock.patch.dict(os.environ, PLAN_MACHINES='{"BOD1": false}'):
             self.assertNotIn('PLAN_MACHINES', runner.engine_env())

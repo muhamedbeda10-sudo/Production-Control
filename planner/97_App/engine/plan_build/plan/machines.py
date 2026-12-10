@@ -1,4 +1,4 @@
-# The machines a plan may put work on (#256, ADR 0014: the app's Plant setup owns the machine list). The runner reads
+# The machines a plan may put work on (#256, ADR 0033; Plant setup owns the machine list, ADR 0014). The runner reads
 # Plant setup and passes {plan code: active} as PLAN_MACHINES; plan.py keeps it in machines.json beside its rows, so the
 # later steps of the build (release_check2, a nesting re-run) read the same list. No list (Production Control not
 # connected, no plan codes in Plant setup, a build made before #256) = every machine, as before.
@@ -7,6 +7,7 @@ import json, os
 CODE = {'Bodor 1': 'BOD1', 'Bodor 2': 'BOD2', 'Hegstar': 'HEG', 'Saw': 'SAW', 'Fin machine': 'FIN'}   # lib/domain/cutPlan.ts
 BODORS = ('Bodor 1', 'Bodor 2')
 FILE = 'machines.json'
+INACTIVE, UNKNOWN = 'inactive in Plant setup', 'not in Plant setup'
 
 
 def from_env():
@@ -32,14 +33,24 @@ def off(machine, ms):
         return ''
     code = CODE.get(machine)
     if code not in ms:
-        return 'not in Plant setup'
-    return '' if ms[code] else 'inactive in Plant setup'
+        return UNKNOWN
+    return '' if ms[code] else INACTIVE
+
+
+def inactive(machine, ms):
+    """Plant setup has the machine and has it switched off: no work goes on it (one with no plan code still gets work)"""
+    return off(machine, ms) == INACTIVE
 
 
 def lasers(ms):
-    """the Bodors the assignment uses: the active ones; none active = both, so the plan is still made and its release
-    check lists every row"""
-    return [m for m in BODORS if not off(m, ms)] or list(BODORS)
+    """the Bodors the assignment uses: all but the inactive ones; all inactive = both, so the plan is still made and its
+    release check fails on every row"""
+    return [m for m in BODORS if not inactive(m, ms)] or list(BODORS)
+
+
+def pick(machine, other, ms):
+    """a part either machine can make (Hegstar / saw) goes to the other one when its own is inactive and the other is not"""
+    return other if inactive(machine, ms) and not inactive(other, ms) else machine
 
 
 def unused(ms):
