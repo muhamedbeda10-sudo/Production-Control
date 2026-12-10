@@ -9,7 +9,8 @@ import { ROOT, code, guard, ratchet, sourceFiles } from "./ratchet";
 
 const MIGRATIONS = path.join(ROOT, "prisma/migrations");
 const SCHEMA = readFileSync(path.join(ROOT, "prisma/schema.prisma"), "utf8");
-const DESTRUCTIVE = /^\s*(?:DROP\s+TABLE|DROP\s+TYPE|TRUNCATE|DELETE\s+FROM|ALTER\s+TABLE[\s\S]*?\b(?:DROP\s+COLUMN|ALTER\s+COLUMN[\s\S]*?\bTYPE\b))/i;
+// anywhere in a statement, so a DELETE in a DO block or a CTE counts too
+const DESTRUCTIVE = /\b(?:DROP\s+(?:TABLE|TYPE|VIEW|MATERIALIZED\s+VIEW|SCHEMA|COLUMN|FUNCTION)|TRUNCATE|DELETE\s+FROM|RENAME\s+(?:COLUMN|TO)|ALTER\s+COLUMN[^;]*?\bTYPE)\b/i;
 const MARKER = /^--\s*approved-destructive:\s*#\d+/m;
 
 /** Destructive statements of a migration that has no `-- approved-destructive: #<issue>` line. */
@@ -28,7 +29,7 @@ const perModel = (f: (m: { name: string; body: string }) => number) =>
 const RECORDED = ["TrackRow", "TrackRecording", "ShiftEntry", "MachineDowntime", "CloseoutEntry", "MoMaterialEntry", "MoMaterialEntryLine",
   "MoMaterialSpec", "SheetCutLog", "PartRecord", "HandoverEntry", "ReturnEntry", "BomPrepEvent", "AuditLog"];
 const camel = (s: string) => s[0].toLowerCase() + s.slice(1);
-const HARD_DELETE = new RegExp(String.raw`\.(?:${RECORDED.map(camel).join("|")})\.delete(?:Many)?\(|DELETE\s+FROM\s+"?(?:${RECORDED.join("|")})\b`, "g");
+const HARD_DELETE = new RegExp(String.raw`\.\s*(?:${RECORDED.map(camel).join("|")})\s*\.\s*delete(?:Many)?\(|\b[Dd][Ee][Ll][Ee][Tt][Ee]\s+[Ff][Rr][Oo][Mm]\s+"?(?:${RECORDED.join("|")})\b`, "g");
 
 const check = guard("database");
 
@@ -44,6 +45,7 @@ describe("migrations (docs/database.md)", () => {
     expect(unapprovedDestructive('ALTER TABLE "A" ALTER COLUMN "b" SET DATA TYPE TEXT;\nALTER TABLE "A" ADD COLUMN "c" INT;')).toBe(1);
     expect(unapprovedDestructive('-- approved-destructive: #241\nDROP TABLE "C";')).toBe(0);
     expect(unapprovedDestructive('-- DROP TABLE "C" was considered\nDELETE FROM "X" WHERE false;')).toBe(1);
+    expect(unapprovedDestructive('DROP VIEW "TrackRowLive";\nALTER TABLE "A" RENAME COLUMN "b" TO "c";\nDO $$ BEGIN DELETE FROM "T"; END $$;\nDROP INDEX "i";')).toBe(3);
   });
 });
 
@@ -67,9 +69,9 @@ describe("schema conventions (docs/database.md)", () => {
 });
 
 describe("recorded factory data is voided, never deleted (ADR 0007)", () => {
-  check("hard-delete-recorded", sourceFiles(["app", "lib", "scripts"], /\.(ts|tsx|mts|mjs)$/), HARD_DELETE, "Void the row (voidedAt, voidedBy, voidReason); never delete recorded data.");
+  check("hard-delete-recorded", sourceFiles(["app", "lib", "scripts"], /\.(ts|tsx|mts|mjs|js|cjs|sql)$/), HARD_DELETE, "Void the row (voidedAt, voidedBy, voidReason); never delete recorded data.");
   it("the delete scan matches (sanity)", () => {
-    expect('await tx.trackRow.deleteMany({}); prisma.user.delete(); $executeRaw`DELETE FROM "ShiftEntry"`'.match(HARD_DELETE)).toHaveLength(2);
+    expect('await tx.trackRow.deleteMany({}); prisma.user.delete(); $executeRaw`delete from "ShiftEntry"`; tx\n  .closeoutEntry\n  .delete({})'.match(HARD_DELETE)).toHaveLength(3);
     expect(code("lib/server/tracking.ts")).toMatch(/voidedAt/);
   });
 });

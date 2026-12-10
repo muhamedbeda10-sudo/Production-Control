@@ -20,7 +20,10 @@ function workload(inp: TrackInputs): number {
   for (let k = 0; k < 40; k++) {
     const rows = structuredClone(inp.log) as unknown[][];
     const byKey = new Map<string, number>();
-    for (const r of rows) byKey.set(r.map(String).join("|"), (byKey.get(String(r[0])) ?? 0) + 1);
+    for (const r of rows) {
+      const k = r.map(String).join("|");
+      byKey.set(k, (byKey.get(k) ?? 0) + 1);
+    }
     sum += [...byKey.keys()].sort().length;
   }
   return sum;
@@ -54,7 +57,11 @@ describe("engine time budget (docs/performance.md)", () => {
     if (process.env.ENGINE_BUDGET_WRITE || !existsSync(BASELINE)) {
       expect(!!process.env.CI && !existsSync(BASELINE), "no engine budget baseline: run the test once and commit it").toBe(false);
       const slowest = [measure(), measure(), measure()].reduce((a, b) => (b.ratio > a.ratio ? b : a)); // a fair ceiling
-      writeFileSync(BASELINE, JSON.stringify({ ratio: Number(slowest.ratio.toFixed(3)), engineMs: Math.round(slowest.engineMs), takenAt: new Date().toISOString().slice(0, 10) }, null, 2) + "\n");
+      const old: { ratio: number } | null = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, "utf8")) : null, adr = process.env.ENGINE_BUDGET_ADR;
+      // a slower engine raises the budget only with its ADR (docs/performance.md); noise of a few percent is no raise
+      if (old && slowest.ratio > old.ratio * 1.1 && !adr)
+        expect.fail(`the engine is ${(slowest.ratio / old.ratio).toFixed(2)}x slower than its budget: name the ADR that accepts it (ENGINE_BUDGET_ADR=NNNN)`);
+      writeFileSync(BASELINE, JSON.stringify({ ratio: Number(slowest.ratio.toFixed(3)), engineMs: Math.round(slowest.engineMs), takenAt: new Date().toISOString().slice(0, 10), ...(adr ? { adr } : {}) }, null, 2) + "\n");
       return;
     }
     const base: { ratio: number } = JSON.parse(readFileSync(BASELINE, "utf8")), now = measure();

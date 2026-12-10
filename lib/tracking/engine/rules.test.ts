@@ -209,7 +209,9 @@ describe("a unit is made of its key parts (ADR 0015)", () => {
   // map (model 'MB') has them.
   for (const label of ["TX", "USS", "MB"]) {
     it(`ADR 0015 (D098 + D200): a component is a whole unit when its key parts are done; a secondary part never holds a unit back (${label})`, () => {
-      const at = openPart(label)!;
+      const at = openPart(label);
+      expect(at, `an open ${label} MO with key and secondary parts`).toBeDefined();
+      if (!at) return;
       expect(at).toBeDefined();
       expect(unitsFrom(at, at.map.key)).toBe(N); // the key parts alone: N whole units, the secondary parts still missing
       expect(unitsFrom(at, at.map.sec)).toBe(0); // the secondary parts alone: pieces only
@@ -217,7 +219,10 @@ describe("a unit is made of its key parts (ADR 0015)", () => {
     });
 
     it(`ADR 0015 (D098): when a model + component has no key part flagged, every part counts (${label})`, () => {
-      const at = openPart(label)!, inp = noKeyFlags(modelOf(at.o), at.comp);
+      const at = openPart(label);
+      expect(at, `an open ${label} MO with key and secondary parts`).toBeDefined();
+      if (!at) return;
+      const inp = noKeyFlags(modelOf(at.o), at.comp);
       expect(unitsFrom(at, at.map.key, inp)).toBe(0); // the parts flagged key before are no longer enough
       expect(unitsFrom(at, [...at.map.key, ...at.map.sec], inp)).toBe(N);
     });
