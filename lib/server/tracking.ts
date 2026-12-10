@@ -837,7 +837,7 @@ export async function logView(day: string | null): Promise<{ at: number; day: st
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "att" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
     toDateRun(held).out,
   ]);
-  const all = logEntries(rows as unknown as LogSourceRow[], out.result?.logChecks);
+  const all = logEntries(rows as unknown as LogSourceRow[], out.result.logChecks);
   const allAtt = attEntries(attRows as unknown as LogSourceRow[]);
   const days = [...new Set([...all, ...allAtt].map((e) => e.day).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().reverse();
   const shown = day && days.includes(day) ? day : days[0] ?? "";

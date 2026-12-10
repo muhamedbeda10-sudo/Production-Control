@@ -134,7 +134,7 @@ export interface DashStageShares { line: DashLine; name: string; cells: { stage:
 export interface DashHeatRow { name: string; cells: Cell[] }
 export interface DashHeat { TX: DashHeatRow[]; MB: DashHeatRow[]; LV: DashHeatRow[] }
 /** A delayed MO as the Dashboard lists it (oldest due first): due as 'DD-MM', daysLate / achievement '' when unknown. */
-export interface DashDelayedMo { mo: string; soi: Cell; line: Cell; planned: number; done: number; remaining: number; due: string; daysLate: Cell; achievement: Cell; product: string; why: string; open: string }
+export interface DashDelayedMo { key: DashLine; mo: string; soi: Cell; line: Cell; planned: number; done: number; remaining: number; due: string; daysLate: Cell; achievement: Cell; product: string; why: string; open: string }
 /** The delayed MOs of the scope: how many, and the oldest DASH_DEL of them. */
 export interface DashDelayedList { count: number; mos: DashDelayedMo[] }
 /** The plan figures of the Dashboard: for every MO, or for the MOs of one plan month. */

@@ -1,7 +1,8 @@
 // The planning sheet's input tabs → the engine's inputs, exactly as the sheet's own Code.gs readInputs_ builds them
 // (checked 09-12: every Log, Calc, Weekly and MO Follow-up row equal, value and type, and the Daily Report equal cell
 // by cell). Pure: the tabs come in as the Sheets API's unformatted values (dates as serial numbers) and formatted
-// text. The app no longer reads the sheet (H5 S1): only the tests use this; it goes in H5 S7.
+// text. The app no longer reads the planning sheet (H5 S1): `inputsFromSheet` is for the tests only, but the MTR sheet
+// reader (mtrSync.ts: cellOf, colLetters) and the Excel writer (xlsxSheet.ts: colLetters) use this file's cell rules.
 import type { Cell, Grid, TrackInputs } from "./engine";
 import { utcMsToSerial } from "@/lib/domain/dates";
 

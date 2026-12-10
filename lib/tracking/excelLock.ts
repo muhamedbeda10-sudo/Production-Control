@@ -7,11 +7,13 @@ import JSZip from "jszip";
 import { ENG, type TrackInputs, type TrackOutput } from "./engine";
 import { bookRun, monthLabel, reportBook, type BookRun } from "./excelReport";
 import { SHIFTS } from "./days";
+import { canonical, diffHashes } from "./numberLock";
 
 /** `parts["<day serial>|<part of the file>"]` = sha256 (hex) of its bytes. */
 export interface ExcelLock { days: number[]; parts: Record<string, string> }
 
-const sha = (b: string | Uint8Array): string => createHash("sha256").update(b).digest("hex");
+/** sha256 (hex) of a file part's bytes. */
+const bytesSha = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
 
 /** Take the Excel lock of an inputs set with the report template's bytes. */
 export async function takeExcelLock(inp: TrackInputs, template: Uint8Array): Promise<ExcelLock> {
@@ -30,7 +32,7 @@ export async function takeExcelLock(inp: TrackInputs, template: Uint8Array): Pro
     const zip = await JSZip.loadAsync(bytes);
     for (const name of Object.keys(zip.files).sort()) {
       const f = zip.files[name];
-      if (!f.dir) parts[`${rd}|${name}`] = sha(await f.async("uint8array"));
+      if (!f.dir) parts[`${rd}|${name}`] = bytesSha(await f.async("uint8array"));
     }
   }
   return { days, parts };
@@ -38,9 +40,5 @@ export async function takeExcelLock(inp: TrackInputs, template: Uint8Array): Pro
 
 /** The parts that differ between two locks of the same inputs ('<day>|<part>', with ': missing' / ': new'). */
 export function diffExcelLocks(before: ExcelLock, after: ExcelLock): string[] {
-  const out: string[] = [];
-  if (JSON.stringify(before.days) !== JSON.stringify(after.days)) out.push("days: the recorded days differ");
-  for (const k of [...new Set([...Object.keys(before.parts), ...Object.keys(after.parts)])].sort())
-    if (before.parts[k] !== after.parts[k]) out.push(!(k in after.parts) ? `${k}: missing` : !(k in before.parts) ? `${k}: new` : k);
-  return out;
+  return [...(canonical(before.days) !== canonical(after.days) ? ["days: the recorded days differ"] : []), ...diffHashes(before.parts, after.parts)];
 }

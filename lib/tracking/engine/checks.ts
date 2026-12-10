@@ -26,7 +26,7 @@ export function checksReport(ctx: ChecksReportDeps) {
   // ---------- consistency check (Beda 07-12 12:17): the same number is the same wherever it shows ----------
   // rows [check, 'OK' | 'FAIL', what was compared (+ what is off)]; Code.gs shows them on the hidden 'Rules' tab and
   // warns on a FAIL. Each check compares two places that are computed apart, or a rule the numbers must keep.
-  function selfCheck(dlOut: { n: number }) {
+  function consistencyChecks(dlOut: { n: number }) {
     const out: Grid = [], live = orders.filter(function (o) { return o.plannedQty > 0; });
     function chk(name: string, bad: string[], what: string) { out.push(checkRow(name, bad, what)); }
     function mo(o: Order) { return o.mo || String(o.key); }
@@ -85,7 +85,7 @@ export function checksReport(ctx: ChecksReportDeps) {
     chk('Log rows checked', log.map(function (r, i) { return isNum(r.date) && isNum(r.qty) && blank(logIJ[i][0]) ? 'Log row ' + (i + 2) : ''; }).filter(String), 'every dated Log row with a qty has its Check text');
     return out;
   }
-  return { selfCheck };
+  return { consistencyChecks };
 }
 /** One line of the Check tab: the check, OK or FAIL, what it compares and the first rows that are off. */
 export function checkRow(name: string, bad: string[], what: string): Cell[] { return [name, bad.length ? 'FAIL' : 'OK', what + (bad.length ? '   ·   ' + bad.length + ' off: ' + bad.slice(0, 5).join(', ') : '')]; }

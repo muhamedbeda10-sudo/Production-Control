@@ -34,7 +34,7 @@ export function dashboardOf(out: TrackOutput) {
   });
   const stages = Object.fromEntries(Object.entries(today.pcs).map(([st, n]) => [st, { pieces: n, day: today.pcsByShift[st]?.[0], night: today.pcsByShift[st]?.[1] }]));
   return {
-    title: out.dash?.top, lines,
+    title: out.dash.top, lines,
     reportDay: { stages, machinesWorked: today.machines, logEntries: today.entries, logEntriesWithIssues: today.issues, suppliedToArea2: today.supplied, workersPresent: today.att },
   };
 }
@@ -58,9 +58,9 @@ export function reportParts(out: TrackOutput, want: ReadonlySet<Part>, { attenda
       return { ...d, reportDay };
     },
     // the Delayed MOs tab + what Paper gaps lists (D208)
-    delayed: () => ({ count: out.dl?.n ?? null, ...view([...(out.dl?.rows ?? []), ...delayedExtras(out)], out.dl?.top) }),
-    machines: () => view(out.mc?.rows ?? [], out.mc?.top),
-    departments: () => shownRows(attendance ? out.dr?.body ?? [] : withoutAttendance(out.dr?.body ?? [])),
+    delayed: () => ({ count: out.dl.n, ...view([...out.dl.rows, ...delayedExtras(out)], out.dl.top) }),
+    machines: () => view(out.mc.rows, out.mc.top),
+    departments: () => shownRows(attendance ? out.dr.body : withoutAttendance(out.dr.body)),
   };
   return Object.fromEntries(PARTS.filter((p) => want.has(p)).map((p) => [p, read[p]()]));
 }

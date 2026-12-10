@@ -3,8 +3,9 @@
 // refactored engine must give exactly what the frozen reference gives on every one of them (scripts/tracking-engine-fuzz.ts
 // runs many, lib/tracking/engineFuzz.test.ts a few on every test run).
 import { ENG, type Cell, type TrackInputs } from "./engine";
-import { ADDED_KEYS, DROPPED_KEYS } from "./numberLock";
-import { CALC_COLS } from "./engine/inputs/tables";
+import { ADDED_KEYS, DROPPED_KEYS, comparedOutput } from "./numberLock";
+import { CALC_COLS, LOG_COLS as L } from "./engine/inputs/tables";
+import { SHIFTS } from "./days";
 
 /** A small deterministic random source (mulberry32). */
 export function rng(seed: number): () => number {
@@ -24,7 +25,7 @@ const clone = <T>(v: T): T => structuredClone(v);
 export function shake(base: TrackInputs, seed: number): { inp: TrackInputs; runs: { rd: number; shift: string }[] } {
   const r = rng(seed), inp = clone(base);
   const pick = <T>(a: readonly T[]): T => a[Math.floor(r() * a.length)];
-  const days = [...new Set(inp.log.map((x) => x[0]).filter((d): d is number => typeof d === "number" && d > 0))].sort((a, b) => a - b);
+  const days = [...new Set(inp.log.map((x) => x[L.date]).filter((d): d is number => typeof d === "number" && d > 0))].sort((a, b) => a - b);
   const plans = (["TX", "MB", "LV"] as const).flatMap((t) => inp.plans[t].slice(3).map((row) => ({ t, row })));
   const P = ENG.PLAN;
   const mos = plans.map((p) => p.row[P[p.t].mo]).filter((v) => typeof v === "string" && v !== "");
@@ -35,19 +36,19 @@ export function shake(base: TrackInputs, seed: number): { inp: TrackInputs; runs
   // the Log: the body of every case
   for (const row of inp.log) {
     const x = r();
-    if (x < 0.04) set(row, 6, 0);
-    else if (x < 0.1) set(row, 6, typeof row[6] === "number" ? Math.max(1, Math.round(row[6] * (0.3 + r() * 2))) : 5);
-    else if (x < 0.13) set(row, 0, pick(days));
-    else if (x < 0.16) set(row, 1, row[1] === "Day" ? "Night" : "Day");
-    else if (x < 0.22) set(row, 9, pick(mos));
-    else if (x < 0.25) set(row, 9, "PF01/MO/99999");
-    else if (x < 0.29) set(row, 10, pick(txBoms));
-    else if (x < 0.31) set(row, 10, String(pick(txBoms)).slice(0, -1) + "9");
-    else if (x < 0.35) set(row, 8, pick(["1", "1-3", "2, 4", "1;2;3", "5-9", "x", "1-50", "3"]));
-    else if (x < 0.37) set(row, 4, "");
-    else if (x < 0.39) set(row, 4, pick(fgs));
-    else if (x < 0.4) set(row, 2, pick(["Pressing", "Stud Welding", "Grinding", "Shot Blasting", "Delivery", "Spot Welding"]));
-    else if (x < 0.41) set(row, 6, "abc");
+    if (x < 0.04) set(row, L.qty, 0);
+    else if (x < 0.1) { const q = row[L.qty]; set(row, L.qty, typeof q === "number" ? Math.max(1, Math.round(q * (0.3 + r() * 2))) : 5); }
+    else if (x < 0.13) set(row, L.date, pick(days));
+    else if (x < 0.16) set(row, L.shift, row[L.shift] === "Day" ? "Night" : "Day");
+    else if (x < 0.22) set(row, L.mo, pick(mos));
+    else if (x < 0.25) set(row, L.mo, "PF01/MO/99999");
+    else if (x < 0.29) set(row, L.bom, pick(txBoms));
+    else if (x < 0.31) set(row, L.bom, String(pick(txBoms)).slice(0, -1) + "9");
+    else if (x < 0.35) set(row, L.partsNo, pick(["1", "1-3", "2, 4", "1;2;3", "5-9", "x", "1-50", "3"]));
+    else if (x < 0.37) set(row, L.fg, "");
+    else if (x < 0.39) set(row, L.fg, pick(fgs));
+    else if (x < 0.4) set(row, L.stage, pick(["Pressing", "Stud Welding", "Grinding", "Shot Blasting", "Delivery", "Spot Welding"]));
+    else if (x < 0.41) set(row, L.qty, "abc");
   }
   // a few extra rows on the days recorded
   for (let k = 0; k < 40; k++) inp.log.push([...pick(inp.log)]);
@@ -75,7 +76,7 @@ export function shake(base: TrackInputs, seed: number): { inp: TrackInputs; runs
   // weekly sheets: moved oven days
   for (const row of inp.weekly) if (r() < 0.03 && typeof row[4] === "number") set(row, 4, row[4] + Math.round((r() - 0.5) * 10));
 
-  const shifts = ["Shift: Day + Night", "Shift: Day", "Shift: Night"];
+  const shifts = SHIFTS.map((s) => s.engine);
   const runs = [0, 1].map(() => ({ rd: pick(days), shift: pick(shifts) }));
   // Calc: short rows (stage / part / opening missing, not blank) and blank stage cells
   for (let i = 0; i < inp.calc.length; i++) {
@@ -95,7 +96,7 @@ export type Engine = { computeAll(inp: TrackInputs): Record<string, unknown> };
  */
 export function differs(a: Engine, b: Engine, inp: TrackInputs, run: { rd: number; shift: string }, same: (x: unknown, y: unknown) => boolean): string[] {
   const go = (e: Engine): Record<string, unknown> => { try { return e.computeAll({ ...clone(inp), ...run }); } catch (err) { return { thrown: String(err) }; } };
-  const x = go(a), y = go(b);
+  const x = comparedOutput(go(a)), y = comparedOutput(go(b));
   return [...new Set([...Object.keys(x), ...Object.keys(y)])]
     .filter((k) => !(DROPPED_KEYS.includes(k) && !(k in y)) && !(ADDED_KEYS.includes(k) && !(k in x)) && (!(k in x) || !(k in y) || !same(x[k], y[k])));
 }

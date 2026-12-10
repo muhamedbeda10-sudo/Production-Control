@@ -72,7 +72,7 @@ export interface LogCheck { check: string; line: string; placed: string }
 
 /** One of the engine's own consistency checks (the Rules tab of the sheet: the same number is the same wherever it
  *  shows): its name, whether it holds, and what was compared (+ what is off). */
-export interface RuleCheck { name: string; ok: boolean; what: string }
+export interface ConsistencyCheck { name: string; ok: boolean; what: string }
 
 export interface TrackingResult {
   plans: { TX: TxOrderLine[]; MB: BoxOrderLine[]; LV: BoxOrderLine[] };
@@ -81,7 +81,7 @@ export interface TrackingResult {
   attendance: AreaAttendance[];
   dashboard: DashboardResult;
   papers: PaperGaps;
-  checks: RuleCheck[];
+  checks: ConsistencyCheck[];
 }
 
 export interface TrackingResultOfDeps {

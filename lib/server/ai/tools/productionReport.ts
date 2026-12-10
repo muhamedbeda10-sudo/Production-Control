@@ -46,7 +46,7 @@ export const getProductionReport: ReadTool<ReportInput> = {
     const day = rep.rd !== null ? isoOf(rep.rd) : null;
     // the Delayed MOs carry the missing papers, which only a whole-day run has (as the Dashboard)
     const whole = want.has("delayed") && rep.out.gaps?.off && day ? await reportFor(day, SHIFTS[0].id) : null;
-    const out: TrackOutput = whole?.out.result && rep.out.result ? { ...rep.out, result: { ...rep.out.result, papers: whole.out.result.papers } } : rep.out;
+    const out: TrackOutput = whole ? { ...rep.out, result: { ...rep.out.result, papers: whole.out.result.papers } } : rep.out;
     return json({
       day, shift: rep.shift.id,
       ...(i.date && serialOf(i.date) !== rep.rd ? { note: `${i.date} is not a recorded day: this is the newest recorded day` } : {}),

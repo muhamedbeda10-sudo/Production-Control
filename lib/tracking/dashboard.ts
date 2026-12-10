@@ -1,11 +1,11 @@
-import type { Cell, DashHeatRow, TrackOutput } from "./engine";
+import type { Cell, DashHeatRow, DashLine, TrackOutput } from "./engine";
 import { cellNum as num, cellNumber as share } from "./cells";
 
 // The Dashboard page (Beda 09-12 17:23: its own page, the sheet Dashboard's concept in the app's look, every figure a
 // link): the engine's Dashboard figures by name (out.result.dashboard) read into the page's figures. A plan month picked =
 // the plan blocks of the MOs planned in that month only (D120); the report day's figures stay the day's.
 
-export type DashLine = "TX" | "LV" | "MB";
+export type { DashLine };
 export const DASH_LINES: readonly { key: DashLine; name: string }[] = [
   { key: "TX", name: "Transformers" },
   { key: "LV", name: "LV panels" },
@@ -21,13 +21,13 @@ export interface DashLineView {
   madeToday: number; madeDay: number; madeNight: number; target: number;
 }
 export interface DashStage { share: number | null; text: string }
-export interface DashHeat { line: DashLine; rows: { name: string; cells: (number | null)[] }[]; stages: string[] }
+export interface DashHeatView { line: DashLine; rows: { name: string; cells: (number | null)[] }[]; stages: string[] }
 export interface DashDelayed { key: DashLine; mo: string; soi: string; line: string; planned: number; done: number; left: number; due: string; daysLate: number | null; achieved: number | null; product: string; why: string; open: string }
 export interface DashView {
   month: string | null;
   lines: DashLineView[];
   stages: { line: DashLine; name: string; cells: DashStage[] }[];
-  heat: DashHeat[];
+  heat: DashHeatView[];
   delayed: DashDelayed[];
   day: { machines: number; entries: number; issues: number; pcs: Record<string, number>; pcsDay: Record<string, number>; pcsNight: Record<string, number>; weldSteps: number; supplied: number; mtrLines: number; present: number; presentTR: number; presentLV: number; absent: number };
 }
@@ -44,21 +44,20 @@ export function dashView(out: TrackOutput, month: string | null): DashView {
   const scope = (month && months[month]) || dayScope;
   const lines = DASH_LINES.map(({ key, name }): DashLineView => {
     const L = scope.lines[key], day = dayScope.lines[key];
-    const planned = L.req ?? 0;
+    const planned = L.req, made = month ? L : day; // made on the report day: of the picked month's MOs when a month is picked
     return {
-      key, name, none: !!L.none || planned === 0,
-      planned, mos: L.nMO ?? 0, open: L.open ?? 0, done: L.dn ?? 0, remaining: L.left ?? Math.max(0, planned - (L.dn ?? 0)),
-      achievement: planned > 0 ? (L.ach ?? L.dn ?? 0) / planned : null,
-      delayed: L.del ?? 0, inProgress: L.prog ?? 0, finished: L.done ?? 0,
-      // made on the report day: of the picked month's MOs when a month is picked
-      madeToday: (month ? L.mk : day.mk) ?? 0, madeDay: (month ? L.mkD : day.mkD) ?? 0, madeNight: (month ? L.mkN : day.mkN) ?? 0,
+      key, name, none: L.none || planned === 0,
+      planned, mos: L.nMO, open: L.open, done: L.dn, remaining: L.left,
+      achievement: planned > 0 ? (L.ach ?? L.dn) / planned : null,
+      delayed: L.del, inProgress: L.prog, finished: L.done,
+      madeToday: made.mk, madeDay: made.mkD, madeNight: made.mkN,
       target: num(today.target[key]),
     };
   });
   const stages = DASH_LINES.map(({ key }) => scope.stages[key])
     .map((r) => ({ line: r.line, name: r.name, cells: r.cells.map((c) => ({ share: share(c.share), text: c.text })) }))
     .filter((s) => s.name);
-  const heatOf = (line: DashLine, rows: DashHeatRow[], stages: string[]): DashHeat => ({
+  const heatOf = (line: DashLine, rows: DashHeatRow[], stages: string[]): DashHeatView => ({
     line, stages, rows: rows.filter((r) => r.name).map((r) => ({ name: r.name, cells: stages.map((_, k) => share(r.cells[k])) })),
   });
   const heat = [
@@ -66,13 +65,10 @@ export function dashView(out: TrackOutput, month: string | null): DashView {
     heatOf("MB", scope.heat.MB, ["Cut", "Bend", "Weld", "Paint"]),
     heatOf("LV", scope.heat.LV, ["Cut", "Bend", "Weld", "Paint"]),
   ].filter((h) => h.rows.length);
-  const delayed: DashDelayed[] = scope.delayed.mos.filter((m) => str(m.mo)).map((m) => {
-    const line = str(m.line);
-    return {
-      key: line === "TX" ? "TX" : line === "MB" || /MB$/.test(line) ? "MB" : "LV", mo: str(m.mo), soi: str(m.soi), line, planned: m.planned, done: m.done, left: m.remaining, due: m.due,
-      daysLate: typeof m.daysLate === "number" ? m.daysLate : null, achieved: share(m.achievement), product: m.product, why: m.why, open: m.open,
-    };
-  });
+  const delayed: DashDelayed[] = scope.delayed.mos.filter((m) => m.mo).map((m) => ({
+    key: m.key, mo: m.mo, soi: str(m.soi), line: str(m.line), planned: m.planned, done: m.done, left: m.remaining, due: m.due,
+    daysLate: typeof m.daysLate === "number" ? m.daysLate : null, achieved: share(m.achievement), product: m.product, why: m.why, open: m.open,
+  }));
   const sh = (s: string, k: 0 | 1) => today.pcsByShift[s]?.[k] ?? 0;
   return {
     month, lines, stages, heat, delayed,

@@ -189,7 +189,7 @@ export function dashboardReport(ctx: DashboardReportDeps) {
     // every delayed MO is listed (Beda 07-12 11:28), DASH_DEL at most (the sheet is formatted that far); the rest: Delayed MOs tab
     return { count: del.length, mos: del.slice(0, DASH_DEL).map(function (o): DashDelayedMo {
       const w = openOf(o);
-      return { mo: o.mo, soi: o.soi, line: o.lineLabel, planned: o.plannedQty, done: o.done, remaining: o.remaining, due: isNum(o.dueDate) ? fmtDM(o.dueDate) : '',
+      return { key: o.tab, mo: o.mo, soi: o.soi, line: o.lineLabel, planned: o.plannedQty, done: o.done, remaining: o.remaining, due: isNum(o.dueDate) ? fmtDM(o.dueDate) : '',
         daysLate: isNum(o.dueDate) && rdNum ? RD - o.dueDate : '', achievement: isNum(o.achievement) ? o.achievement : '', product: str(o.product) + '  ·  ' + fgBom(o), why: w[0], open: w[1] };
     }) };
   }

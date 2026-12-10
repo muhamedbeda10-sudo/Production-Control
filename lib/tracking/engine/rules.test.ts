@@ -116,6 +116,15 @@ describe("placement of a record on the MOs", () => {
   });
 });
 
+describe("what the report tabs show", () => {
+  it("D149: no 'FOR REVIEW' table on the MTR or Delayed MOs tab (the engine still marks the rows 'not placed')", () => {
+    const titles = [...baseOut.mtr.rows, ...baseOut.dl.rows].filter((r) => r[0] === "S").map((r) => String(r[1]));
+    expect(titles.length).toBeGreaterThan(0);
+    expect(titles.filter((t) => /FOR REVIEW/i.test(t))).toEqual([]);
+    expect(baseOut.result.logChecks.some((c) => /not placed/.test(c.placed))).toBe(true);
+  });
+});
+
 describe("pieces done per stage", () => {
   it("D148: on a transformer, bending is the cutting figure", () => {
     for (const o of ordersOf(baseOut).filter((x) => x.line === "TX").slice(0, 30)) {

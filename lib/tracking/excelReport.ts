@@ -105,8 +105,8 @@ const linkFormula = (v: string) => v.replace(/#gid=(\d+)&range=/, (m, g) => (GID
  *  result: a month of them would hold hundreds of MB). */
 export interface BookRun { day: number; shift: string; parts: Record<string, Grid>; dashRaw: DashRaw; failed: number; checks: number }
 export const bookRun = (day: number, shift: string, out: TrackOutput): BookRun => {
-  const check = (out.check ?? []) as string[][];
-  return { day, shift, parts: reportParts(out), dashRaw: out.dash.raw, failed: check.filter((r) => r[1] !== "OK").length, checks: check.length };
+  const { checks } = out.result;
+  return { day, shift, parts: reportParts(out), dashRaw: out.dash.raw, failed: checks.filter((c) => !c.ok).length, checks: checks.length };
 };
 
 /** The consistency check of every day x shift in the file, as the sheet's file (Report.gs checkRows_): each run's own
@@ -318,7 +318,7 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
   for (const line of ["TX", "MB", "LV"] as const) {
     const tab = `${line} Plan`;
     if (!book.has(tab)) continue;
-    const s = await book.sheet(tab), P: PlanCols = newest.PLAN?.[line] ?? ENG.PLAN[line], po = newest.plans?.[line] ?? {}, pl = newest.planLinks?.[line] ?? {};
+    const s = await book.sheet(tab), P: PlanCols = newest.PLAN[line], po = newest.plans[line] ?? {}, pl = newest.planLinks[line] ?? {};
     const src = d.inp.plans[line] ?? [], fresh = alignPlan(book, s, P);
     const typed = (r: number, row: Cell[] | undefined) => {
       if (fresh.has(r)) { s.row(r).attrs = s.rows.get(4)?.attrs ?? ""; for (const c of s.rows.get(4)?.cells.keys() ?? []) put(s, r, c, "", s.styleAt(4, c)); }

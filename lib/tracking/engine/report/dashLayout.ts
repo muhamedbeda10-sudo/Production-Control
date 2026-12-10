@@ -105,7 +105,7 @@ export function monthDash(raws: DayRaw[], label: string): Dash | null {
   const lastRd = rs[rs.length - 1].rd, n = rs.filter(function (r) { return r.logN > 0; }).length, cal = isNum(lastRd) ? monthLabel(lastRd) : label;
   return dashLayoutReport(monthRaw_(rs, label), { label: label, n: n, of: cal !== label ? cal : '', from: rs[0].rd, to: rs[rs.length - 1].rd }); // of: the plan month has no days of its own
 }
-// The day chain (same rows as selfCheck): over the recorded days given ([{ rd, raw }], one shift, any order), every day
+// The day chain (same rows as consistencyChecks): over the recorded days given ([{ rd, raw }], one shift, any order), every day
 // starts where the day before ended, per line, for all MOs and for each plan month. Only days next to each other are
 // compared: a supply on a day with no Log in between moves the start of the next recorded day.
 export function chainCheck(raws: DayRaw[]) {
