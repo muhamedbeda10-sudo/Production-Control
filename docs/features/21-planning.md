@@ -22,8 +22,7 @@ A planner that gets no answer, or is told fewer items are drawn than it named, s
 The planner's pages end in `/` (`/planning/plans/`). Next's own trailing-slash redirect is off (`skipTrailingSlashRedirect`); `proxy.ts` serves this app's own pages at their bare path instead, so `/tracker/` still opens the tracker.
 
 ## Running it
-- **On one Windows computer (trial):** `start-local.bat` (no Docker, no admin), or `docker-compose.yml` with Docker — DEPLOY.md → "Local run".
-- **On a server:** the planner as a second container on the same network, not published; set `PLANNER_INTERNAL_URL=http://<planner>:8765` on this app.
+- **On the server only** (Beda 10-12: no local run): the planner as a second container on the same network, not published; set `PLANNER_INTERNAL_URL=http://<planner>:8765` on this app.
 
 ## One source for each thing (no duplicates)
 | What | The one source | The planner |

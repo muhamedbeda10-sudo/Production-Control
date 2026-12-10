@@ -6,10 +6,11 @@ English UI and data values (`lang="en"`, left to right); Arabic appears only whe
 Agents: the current state of the system and the rules that hold are in `CLAUDE.md` ("The system now"); where this README disagrees with it, `CLAUDE.md` is right.
 
 ## Stack
-Next.js 16 (App Router) · TypeScript · Tailwind v4 · Prisma + PostgreSQL (on the Hostinger VPS in production) · SheetJS · Recharts · Vitest.
-The numbers come from one engine, `lib/tracking/engine.js` (a verbatim copy of the planning sheet's `Engine.gs`; never edited by hand).
+Next.js 16 (App Router) · TypeScript · Tailwind v4 · Prisma + PostgreSQL (on the Hostinger VPS in production) · SheetJS · Recharts · Vitest; the planner (`planner/`) is Python.
+The numbers come from one engine, `lib/tracking/engine/` (typed app code under the number lock, ADR 0003; how it is built: `docs/engine.md`).
 
 ## Setup
+Development only (the factory runs on the server, there is no local run):
 ```bash
 npm install
 # .env: DATABASE_URL and DIRECT_URL of a PostgreSQL database of your own (never the factory's)
@@ -57,7 +58,7 @@ One file per feature in `docs/features/` — edit the feature's own file, one se
 22. [Capacity — what each stage can make, the bottleneck, orders loaded before promising](docs/features/22-capacity.md)
 23. [MTR sync — the MTR sheet into the app every hour, called by n8n](docs/features/23-mtr-sync.md)
 
-Removed: the Daily log (D210), the daily worklists and the 3D Floor (D213), the material dashboard, the what-ifs, consumables, the Planning & Production dashboard and the weekly plan by e-mail (Nov 2026).
+Removed: the Daily log, the daily worklists and the 3D Floor (Dec 2026), the material dashboard, the what-ifs, consumables, the Planning & Production dashboard and the weekly plan by e-mail (Nov 2026).
 
 ## Layout
 See [docs/layout.md](docs/layout.md).

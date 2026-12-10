@@ -13,14 +13,6 @@ export const serialToUtcMs = (serial: number): number => EXCEL_EPOCH_MS + serial
 /** UTC ms as the nearest day serial. */
 export const utcMsToSerial = (ms: number): number => Math.round((ms - EXCEL_EPOCH_MS) / MS_PER_DAY);
 
-/** Excel serial number (e.g. 46211) -> JS Date at UTC midnight. A cell that
- *  carries a time of day (46211.479, a pasted datetime) is that
- *  day: the day columns hold midnight, and a row at 11:30 would never meet
- *  the clerk's row for the same MO and day. */
-export function excelSerialToDate(serial: number): Date {
-  return new Date(serialToUtcMs(Math.floor(serial)));
-}
-
 /** Integer day number (UTC) — the canonical unit for all worklist comparisons. */
 export function dayNumber(date: Date): number {
   return Math.floor(date.getTime() / MS_PER_DAY);
@@ -77,14 +69,6 @@ export function monthInputFromLabel(label: string): string | null {
   const idx = MONTH_NAMES.findIndex((n) => n.toLowerCase() === m[1].toLowerCase());
   if (idx < 0) return null;
   return `${m[2]}-${String(idx + 1).padStart(2, "0")}`;
-}
-
-/** The last day of a monthly plan's month ("December 2026" → "2026-12-31"), or null when it is no month. */
-export function monthEndISO(label: string): string | null {
-  const v = monthInputFromLabel(label);
-  if (!v) return null;
-  const [y, m] = v.split("-").map(Number);
-  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
 }
 
 /** The day a screen asks for (?day=): a real day not after today, else today. */

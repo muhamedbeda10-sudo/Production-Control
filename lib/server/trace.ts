@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { getActiveLine, ledgerItemWhere } from "./line";
-import type { MasterTrackerRow } from "./masterTracker";
+import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { engineTraceLines, engineTracker } from "./tracking";
 import { isoOf } from "@/lib/tracking/days";
 import type { TraceEntry } from "@/lib/tracking/placedLog";

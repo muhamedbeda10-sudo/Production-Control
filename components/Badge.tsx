@@ -110,9 +110,3 @@ export function IconTag({ kind, title, label, tone, className = "" }: { kind: Ic
   );
 }
 
-/** The place an IconTag takes in a row that has none — a column whose rows
- *  carry a mark only now and then keeps its values in line. */
-export function IconTagSlot({ children }: { children?: ReactNode }) {
-  return <span className="icon-tag-slot">{children}</span>;
-}
-

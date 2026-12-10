@@ -36,39 +36,6 @@ def inputs_fingerprint(P, runplan):
     h['fingerprint'] = hashlib.sha256(json.dumps(h, sort_keys=True).encode()).hexdigest()[:16]
     return h
 
-def legacy_main(P, RUNPLAN):
-    """sched_mode = legacy: the D065 scheduler of 02-12 (scheduler_legacy.py) and the outputs its make_demand.py wrote,
-    unchanged (90 issued sheets per day, no units limit, no TN + TC pairing, no week horizon / overflow, no backlog files).
-    Reproduces plans built with it (pLAN1 fixD067). capacity.json tells plan / nesting / release check the mode."""
-    import scheduler_legacy as SL
-    OLD = os.path.join((os.environ.get('ATC_ENGINE') or os.path.join(CL, '99_Scripts', 'tx')), 'plan_build', 'plan', 'sched.json')
-    mo_of = SL.mo_lookup(json.load(open(OLD)) if os.path.exists(OLD) else {})
-    orders, need, start = (S if P.get('weekly_plan_file') else SL).load_inputs(P, HERE)   # weekly plan input: new reader
-    os.makedirs(RUNPLAN, exist_ok=True)
-    json.dump([], open(os.path.join(RUNPLAN, 'cut_ahead.json'), 'w', encoding='utf-8', newline='\n'))
-    json.dump(dict(sched_mode='legacy', day_sheets=SL.DAY_SHEETS, bodor_hours_limit=22, per_day_units=None, tn_tc_same_day=False),
-              open(os.path.join(RUNPLAN, 'capacity.json'), 'w', newline='\n'), indent=1)
-    if len(sys.argv) > 1 and sys.argv[1] == 'rates':
-        SL.write_rates(orders, RUNPLAN, mo_of); sys.exit(0)
-    rate = SL.read_rates(RUNPLAN)
-    cap, short = SL.scenario_args(P)
-    W = SL.weights_of(P)
-    print('LEGACY scheduler (sched_mode = legacy) | weights (delivery, sets, sheets):', W, '| day capacity:', SL.DAY_SHEETS, 'sheets',
-          '| tracker:', P.get('tracker_file') or '-', '| cutting due = weekly plan date -', int(P.get('lead_days', SL.LEAD_DAYS)), 'days')
-    rep = SL.solve(orders, need, rate, start, W, P.get('priority_first') or [], cap, short, mo_of, lead_days=int(P.get('lead_days', SL.LEAD_DAYS)))
-    json.dump(rep['sched'], open(os.path.join(RUNPLAN, 'sched.json'), 'w', newline='\n'), indent=1)
-    SP = pd.DataFrame(rep['sets_plan']).groupby(['model', 'day'], sort=False).sets.sum().reset_index()
-    for p in (os.path.join(RUNPLAN, 'sets_plan.csv'), os.path.join(HERE, 'sets_plan.csv')):
-        SP.to_csv(p, index=False, lineterminator='\n')
-    pd.DataFrame([dict(day=k, **u) for k, v in rep['sched'].items() for u in v]).to_csv(os.path.join(HERE, 'demand_days.csv'), index=False, lineterminator='\n')
-    pd.DataFrame([dict(model=o['model'], so=o['so'], mo=mo_of(o['model'], o['so']), assy=a, open_units=n, source=o['src'])
-                  for o in orders for a, n in o['open'].items()]).to_csv(os.path.join(HERE, 'demand_all.csv'), index=False, lineterminator='\n')
-    rep['inputs'] = inputs_fingerprint(P, RUNPLAN); rep['sched_mode'] = 'legacy'
-    json.dump({k: v for k, v in rep.items() if k != 'sched'}, open(os.path.join(HERE, 'schedule_report.json'), 'w', encoding='utf-8', newline='\n'), indent=1, default=str)
-    print('chosen:', rep['seed'], 'score', rep['score'], json.dumps(rep['kpis']))
-    print('inputs fingerprint:', rep['inputs']['fingerprint'], '| schedule:', _h(os.path.join(RUNPLAN, 'sched.json')))
-    print(pd.DataFrame(rep['sets_plan']).pivot_table(index='model', columns='day', values='sets', aggfunc='sum', sort=False).fillna(0).astype(int).to_string())
-
 
 BUILD_DAY_MODES = ('week', 'all', 'first', 'dates')
 
@@ -132,9 +99,8 @@ def main():
     RUNPLAN = os.path.join(HERE, '_run', 'plan')
     mode = P.get('sched_mode') or 'default'
     WKF = os.path.join(RUNPLAN, 'sched_week.json')            # D184: written below, only for a build of some days of its plan
-    if os.path.exists(WKF): os.remove(WKF)                    # never an older pass's file (plan.py reads it when it is there; legacy too)
-    if mode not in ('default', 'legacy'): sys.exit(f"sched_mode must be 'default' or 'legacy', got {mode!r}")
-    if mode == 'legacy': return legacy_main(P, RUNPLAN)
+    if os.path.exists(WKF): os.remove(WKF)                    # never an older pass's file (plan.py reads it when it is there)
+    if mode != 'default': sys.exit(f"sched_mode must be 'default' (the legacy scheduler was removed 10-12), got {mode!r}")
     OLD = os.path.join((os.environ.get('ATC_ENGINE') or os.path.join(CL, '99_Scripts', 'tx')), 'plan_build', 'plan', 'sched.json')
     mo_of = S.mo_lookup(json.load(open(OLD)) if os.path.exists(OLD) else {})
     orders, need, start = S.load_inputs(P, HERE)

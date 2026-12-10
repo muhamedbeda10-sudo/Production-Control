@@ -86,12 +86,6 @@ export function prepFilterOptions(counts: Record<BomPrepState, number>): { value
   ];
 }
 
-export interface BomPrepInput {
-  state: BomPrepState;
-  dateISO: string;
-  note: string | null;
-}
-
 /** Why a mark cannot be made, or null when it can. The day it was ready is a
  *  real day, not after today; the same state on the same day as the current
  *  mark changes nothing. */

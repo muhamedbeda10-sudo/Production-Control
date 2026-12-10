@@ -31,7 +31,6 @@ docs
 **/*.md
 .claude
 .github
-docker-compose.yml
 *.bat
 *.cmd
 scripts/*.ps1

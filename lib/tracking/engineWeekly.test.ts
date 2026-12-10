@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { engineWeeklyTracker, weeklyWeeks } from "./engineWeekly";
-import type { MasterTrackerRow } from "@/lib/server/masterTracker";
+import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { weeklyPlanLines } from "./engine";
 
 const item = (cut: number, weld: number, paint: number, shp = 0) => ({ cut, weld, paint, shp, delivered: 0, osp: 0, excluded: false, eligible: true });

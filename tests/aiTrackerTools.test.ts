@@ -30,8 +30,6 @@ vi.mock("@/lib/server/auth", () => ({
   requirePerm: async (k: string) => (h.perms.has(k) ? { user: { id: 1, name: "Sara" } } : { error: "You do not have permission to do this." }),
 }));
 vi.mock("@/lib/server/line", () => ({ withLine: (_l: string, f: () => unknown) => f() }));
-vi.mock("@/lib/server/masterTracker", () => ({ getMasterTracker: vi.fn() }));
-vi.mock("@/lib/server/lvTracker", () => ({ getLvTracker: vi.fn() }));
 vi.mock("@/lib/server/data", () => ({ getSettings: h.getSettings }));
 import { AI_TOOLS } from "@/lib/server/ai/tools";
 

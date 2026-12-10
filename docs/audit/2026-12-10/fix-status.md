@@ -56,7 +56,7 @@ cell says what is left. The merge of dev's H5 S5–S7 can move file names (for e
 | DATA-10 | Low | Pool unconfigured; several clients | Fixed | `lib/db.ts`: `connection_limit` 10, one client per process on `globalThis`, and lock waiters queue in memory (`oneWriter`). |
 | DATA-11 | Low | `importedAt` stamp non-monotonic | Fixed | `stampOf` / `nextStamp` take the stamp under the lock, and it always moves forward. |
 | DATA-12 | Low | Attendance doubled / overwritten silently | Fixed | A paper's attendance replaces by key. A typed save is refused as stale when the figures it saw changed (`saveTypedAttendance`). |
-| DATA-13 | Low | Orphan tables and callable dead writers | Partly | The writers are gone and restore puts back only tables still in use. **Left:** the tables are not dropped (expand/contract later), and some dead modules still read them: `lib/server/closeoutMirror.ts`, `lvUnit.ts`, `getMasterTracker` / `getLvTracker`, `loads.ts`. |
+| DATA-13 | Low | Orphan tables and callable dead writers | Partly (#239, #241) | The writers are gone and restore puts back only tables still in use. **Left:** the tables are not dropped (expand/contract later), and some dead modules still read them: `lib/server/closeoutMirror.ts`, `lvUnit.ts`, `getMasterTracker` / `getLvTracker`, `loads.ts`. The dead modules were removed in #239; the tables are dropped by #241. |
 | DATA-14 | Low | Post-commit side writes | Fixed | The `ImportFile` rows are written in the Confirm transaction. |
 | DATA-15 | Low | `migrate-on-build` still migrates | Fixed | `npm run build` no longer migrates (the script is deleted). The container migrates when it starts. |
 
@@ -126,7 +126,7 @@ cell says what is left. The merge of dev's H5 S5–S7 can move file names (for e
 | DEBT-22 | Medium | plannerApi hides timeouts, double POSTs | Fixed | A timeout has its own message, and accept carries an Idempotency-Key with one retry (`lib/server/plannerApi.ts`). |
 | DEBT-23 | Medium | No app–planner version contract | Fixed | Ping names the contract and the build. The app checks it and warns admins on Planning. |
 | DEBT-24 | Medium | Committed planner web build unchecked | Fixed | Owner's choice: `web/out` stays committed, and CI checks it against its source with a hash stamp. The v1 static page is gone. |
-| DEBT-25 | Low | Planner smaller issues | Partly | A missing field is a 400, open-folder is refused on the server, Nestbolt is pinned to a commit, and the pools use forkserver. **Left:** `planner/deploy/seed_atc.db`, `planner/Setup.bat` and `Start_App.*` are still committed. |
+| DEBT-25 | Low | Planner smaller issues | Partly (#239) | A missing field is a 400, open-folder is refused on the server, Nestbolt is pinned to a commit, and the pools use forkserver. **Left:** `planner/deploy/seed_atc.db`, `planner/Setup.bat` and `Start_App.*` are still committed. `Setup.*` and `Start_App.*` removed in #239 (server only); the seed database stays: the server builds its first database from it. |
 
 ## F. AI (`F-ai.md`)
 

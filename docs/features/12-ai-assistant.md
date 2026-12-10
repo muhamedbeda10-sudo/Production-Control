@@ -142,16 +142,16 @@ A row with a menu of its own carries the entry at its foot (`components/ContextM
 
 ## Reading a production sheet off a photo
 
-The Plan Tracker's **Read a photo** (feature 3, `components/PhotoOutputReader.tsx`, `app/api/ai/read-output/route.ts`) uses the same key, access and caps: up to four photos are read on Claude Opus whatever the chat runs on (`PHOTO_READ_MODEL`), kept on `AiUsage` with their cost ("📷 Production photo read").
+The Plan Tracker's **Read papers** (feature 3, `app/api/report/read/route.ts`, `lib/tracking/intake.ts`) uses the same key, access and caps: up to four photos are read on Claude Opus whatever the chat runs on (`PHOTO_READ_MODEL`), kept on `AiUsage` with their cost ("📷 Production photo read").
 The model may not be forced to call a tool (a forced `tool_choice` is a 400 on Opus 5.5), so the read comes back as JSON in the shape `output_config.format` gives (`photoReadFormat` in `lib/domain/photoOutput.ts`).
 It only reads; the person checks every row and records them.
 
 ## Inbox and push
 
-**The inbox** (`/inbox`, the bell's window `components/InboxPanel.tsx`, `lib/server/inbox.ts`, `lib/server/ai/panel.ts`): what the app sent a person, in two tabs — Alerts (the Floor's reminders and other messages) and Reports (the reports written before the assistant became a chat alone).
-Today only the Floor's reminders deliver to it (`deliverToInbox` from `lib/server/floorReminders.ts`).
+**The inbox** (`/inbox`, the bell's window `components/InboxPanel.tsx`, `lib/server/inbox.ts`, `lib/server/ai/panel.ts`): what the app sent a person, in two tabs — Alerts (messages) and Reports (the reports written before the assistant became a chat alone).
+Nothing delivers to it now: its only sender, the Floor's reminders, went with the Floor (10-12); the bell and the page stay for the next alert.
 The lists (`components/InboxView.tsx`) are cut into factory days — Today, Yesterday, then each day by name (`groupByFactoryDay` in `lib/domain/inbox.ts`) — and an item opens on its own with its Markdown and charts, Print / PDF and Remove.
-The bell polls the unread count with the newest unread id (`pollInbox`); a new item but a person's own and a Floor reminder pops up under the bell on any page (`components/InboxAlerts.tsx`, the newest three, one on a phone) with a chime, once, and goes away by itself after a few seconds unless the pointer or the keyboard is on it.
+The bell polls the unread count with the newest unread id (`pollInbox`); a new item but a person's own pops up under the bell on any page (`components/InboxAlerts.tsx`, the newest three, one on a phone) with a chime, once, and goes away by itself after a few seconds unless the pointer or the keyboard is on it.
 
 **Web Push** (`lib/server/push.ts`): each device a person turns notifications on for is a `PushSubscription`; the VAPID key pair is made on first use, its private half encrypted at rest (`lib/server/ai/secret.ts`, under `AI_SECRET` or else the database's connection string).
 Only the real push services (Google, Mozilla, Apple, Microsoft) are posted to; a device the service says is gone, or that fails ten times in a row, is dropped.

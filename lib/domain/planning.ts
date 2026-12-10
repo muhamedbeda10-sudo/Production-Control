@@ -14,8 +14,6 @@ export const PLANNING_HREF = "/planning/";
  *  menu — the planner's own bar and menu hide inside a frame, so there is
  *  one navigation. A page of the planner opened on its own is sent here. */
 export const PLANNER_PAGE = "/planner";
-/** The key that opens it: the owner holds it; anyone else is ticked for it. */
-export const PLANNING_PERM = "planning.use";
 
 /** A link into the planner — a page of another app: the browser loads it
  *  whole, never Next's client navigation. */

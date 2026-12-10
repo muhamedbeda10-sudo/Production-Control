@@ -11,7 +11,7 @@ import { PageHead } from "@/components/ui";
 import { LvTrackerTable } from "@/components/LvTrackerTable";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { getActiveLine } from "@/lib/server/line";
-import { lvClosedUnits } from "@/lib/server/lvTracker";
+import { lvClosedUnits } from "@/lib/tracking/trackerRows";
 import { closedOf } from "@/lib/server/closeoutClosings";
 import { engineTracker, engineWeekly } from "@/lib/server/tracking";
 import { INTAKE_PERM } from "@/lib/tracking/intake";

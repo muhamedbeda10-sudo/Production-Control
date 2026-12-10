@@ -15,7 +15,7 @@ let unsetWarned = false;
 export function plannerBase(): string {
   const set = process.env.PLANNER_INTERNAL_URL;
   if (!set && process.env.NODE_ENV === "production" && !unsetWarned) {
-    unsetWarned = true; // the PC (start-local.bat) writes it; on the server it is a Coolify variable (DEPLOY.md)
+    unsetWarned = true; // a Coolify variable on the server (DEPLOY.md)
     console.error(`[planner] PLANNER_INTERNAL_URL is not set: calling the planner at ${LOCAL}. Set it to the planner's address.`);
   }
   return (set || LOCAL).replace(/\/+$/, "");

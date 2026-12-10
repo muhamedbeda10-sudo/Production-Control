@@ -4,12 +4,12 @@
   `*.test.ts` alongside.
 - `lib/server/*` — Prisma-backed data access feeding the pure functions (`server-only`).
   `lib/db.ts` is the one database client: it names who makes each write to an audited table, for the audit log the database keeps (see [Audit log](features/15-audit-log.md)).
-  `loads.ts` holds the request-cached loads of the tables every screen reads (orders registry, schedules, the daily log, plans, settings): the first caller in a request pays for the query, every later one shares the rows.
+  `data.ts` holds the request-cached loads of the weekly plans and the settings: the first caller in a request pays for the query, every later one shares the rows.
 - Heavy browser code loads on demand: the charts (`components/LazyCharts.tsx`) and SheetJS (only when an Export is pressed — the assistant's answer tables) stay out of every page's first load;
   `app/loading.tsx` paints a skeleton the instant a tab is clicked while the page streams in.
 - `app/*` — pages + server actions.
   `components/*` — shared UI + client widgets.
-  A large screen keeps its own pieces in files beside it: what both lines' Plan Tracker sheets share (`TrackerColumns.tsx`); the chat's disc, order chip and attachment (`ChatParts.tsx`).
+  A large screen keeps its own pieces in files beside it: what both lines' Plan Tracker sheets share (`TrackerColumns.tsx`).
   A form field's label over its control is `Field` in `components/primitives.tsx`.
   Figures per item that are also the list's filter are `ItemCards` / `ItemCard` in `components/ItemCards.tsx` — the Closing page's quantity per product.
 - **Column order, every table** (`components/ColumnOrder.tsx`, `components/columnOrderEngine.ts`, `lib/domain/columnOrder.ts`): drag a column head sideways to move the column, or right-click (hold, on a phone) a head for Move left / right / to the start / to the end and Reset column order;

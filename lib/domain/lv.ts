@@ -63,14 +63,6 @@ export const LV_STAGE_LABEL: Record<LvStep, string> = {
   Painting: "Painting",
   Delivered: "Delivered",
 };
-/** A stage's done-word, for the sentences the guards write. */
-export const LV_STAGE_DONE: Record<LvStep, string> = {
-  Punching: "punched",
-  Pressing: "pressed",
-  Bending: "bent",
-  Painting: "painted",
-  Delivered: "delivered",
-};
 /** Column heads — short, the way the transformer tracker writes its own. */
 export const LV_STAGE_SHORT: Record<LvStep, string> = {
   Punching: "Punch",
@@ -111,12 +103,6 @@ export function lvStageOf(s: LvState, stage: LvChainStage): number {
   return s[FIELD[stage]];
 }
 
-/** The steps a state passes, in order: the chain — with the press after the
- *  punch on a part that is pressed. */
-export function lvStepsOf(s: LvState): readonly LvStep[] {
-  return s.punched === undefined ? LV_CHAIN : LV_STEPS;
-}
-
 /** A step's own figure: the punch's is the punched (pressed or not), the
  *  press's the pressed — the same figure where punching is one step. */
 export function lvStepOf(s: LvState, step: LvStep): number {
@@ -124,101 +110,7 @@ export function lvStepOf(s: LvState, step: LvStep): number {
   return step === LV_PRESS ? s.punch : s[FIELD[step]];
 }
 
-/** The step before this one — the order quantity for the first. */
-function upstream(s: LvState, step: LvStep): number {
-  const steps = lvStepsOf(s);
-  const i = steps.indexOf(step);
-  return i === 0 ? (s.required > 0 ? s.required : Number.POSITIVE_INFINITY) : lvStepOf(s, steps[i - 1]);
-}
-/** The step after this one — nothing after delivery. */
-function downstream(s: LvState, step: LvStep): number {
-  const steps = lvStepsOf(s);
-  const i = steps.indexOf(step);
-  return i === steps.length - 1 ? 0 : lvStepOf(s, steps[i + 1]);
-}
-
-/**
- * The chain guard as a pair of numbers: how many more panels this order can
- * take at `step`, and how many can be taken back off it. A step can only
- * reach what the step before it reached, and can only drop to what the
- * step after it already consumed. Punching is bounded by the order quantity
- * — unbounded while the order has none. A step the state does not pass (the
- * press, where punching is one step) takes nothing.
- */
-export function lvCaps(s: LvState, step: LvStep): { add: number; sub: number } {
-  if (!lvStepsOf(s).includes(step)) return { add: 0, sub: 0 };
-  const here = lvStepOf(s, step);
-  const up = upstream(s, step);
-  return {
-    add: Number.isFinite(up) ? Math.max(0, up - here) : Number.POSITIVE_INFINITY,
-    sub: Math.max(0, here - downstream(s, step)),
-  };
-}
-
-/** Why a change of `delta` at `step` cannot be made, or null when it can —
- *  the sentence the cell shows. */
-export function lvChainError(s: LvState, step: LvStep, delta: number, label: string): string | null {
-  if (delta === 0) return null;
-  const steps = lvStepsOf(s);
-  const i = steps.indexOf(step);
-  if (i < 0) return `Chain check: ${label} is not ${LV_STAGE_DONE[step]} — it has no ${LV_STAGE_LABEL[step].toLowerCase()} to record.`;
-  const caps = lvCaps(s, step);
-  const done = LV_STAGE_DONE[step];
-  if (delta > 0 && delta > caps.add) {
-    const before = i === 0 ? `the order is for ${s.required}` : `only ${upstream(s, step)} ${LV_STAGE_DONE[steps[i - 1]]}`;
-    return `Chain check: ${label} would have ${lvStepOf(s, step) + delta} ${done} but ${before} — max extra now: ${caps.add}.`;
-  }
-  if (delta < 0 && -delta > caps.sub) {
-    const after = i === steps.length - 1 ? 0 : downstream(s, step);
-    return `Chain check: ${label} cannot drop below ${after} ${done} — ${after} already went on to ${steps[Math.min(i + 1, steps.length - 1)].toLowerCase()}. Undo the later stage first.`;
-  }
-  return null;
-}
-
-/** The room of a record of the WHOLE stage — a whole box's, which moves
- *  every step of it at once: on a part pressed after its punch a punching
- *  record punches and presses, so it can add what the punch can and take
- *  back what the press can. */
-export function lvStageCaps(s: LvState, stage: LvChainStage): { add: number; sub: number } {
-  if (stage !== "Punching" || s.punched === undefined) return lvCaps(s, stage);
-  return { add: lvCaps(s, "Punching").add, sub: lvCaps(s, LV_PRESS).sub };
-}
-
-/** Why a record of the WHOLE stage cannot be made (lvStageCaps), or null. */
-export function lvStageChainError(s: LvState, stage: LvChainStage, delta: number, label: string): string | null {
-  if (stage !== "Punching" || s.punched === undefined) return lvChainError(s, stage, delta, label);
-  return lvChainError(s, delta > 0 ? "Punching" : LV_PRESS, delta, label);
-}
-
 /** A panel order is finished when every panel has been delivered. */
 export function lvComplete(s: LvState): number {
   return s.required > 0 ? Math.min(s.paint, s.required) : s.paint;
-}
-
-/**
- * The first link of the chain a state breaks, or null when it holds:
- *
- *   delivered ≤ painted ≤ bent ≤ punched ≤ order qty
- *
- * (and, on a part pressed after its punch, bent ≤ pressed ≤ punched).
- *
- * `lvChainError` judges one change at one stage; this judges the state as
- * a whole, which is what an EDIT or a DELETE of a log row needs — lowering
- * a punching row can leave the bending after it hanging, and only the whole
- * chain says so. `delivery: false` leaves the last link out: Delivered read
- * in before may stand ahead of the painting recorded —
- * the caller refuses it only for a change that widens it.
- */
-export function lvChainViolation(s: LvState, label: string, opts: { delivery?: boolean } = {}): string | null {
-  const word = (st: LvStep) => LV_STAGE_DONE[st];
-  const steps = lvStepsOf(s);
-  for (let i = steps.length - 1; i > 0; i--) {
-    if (opts.delivery === false && steps[i] === LV_DELIVERED) continue;
-    const here = lvStepOf(s, steps[i]);
-    const up = lvStepOf(s, steps[i - 1]);
-    if (here > up) return `Chain check: ${label} would have ${here} ${word(steps[i])} but only ${up} ${word(steps[i - 1])} — ${word(steps[i])} must stay ≤ ${word(steps[i - 1])}.`;
-  }
-  const punched = lvStepOf(s, "Punching");
-  if (s.required > 0 && punched > s.required) return `Chain check: order ${label} is for ${s.required} — punched would reach ${punched}.`;
-  return null;
 }

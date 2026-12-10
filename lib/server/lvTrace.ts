@@ -4,7 +4,7 @@ import { toISODate } from "@/lib/domain/dates";
 import { LV_CHAIN, LV_ITEM, lvStageOf, type LvChainStage } from "@/lib/domain/lv";
 import { lvItemLabel } from "@/lib/domain/meterBox";
 import { ledgerItemWhere } from "./line";
-import type { LvTrackerRow } from "./lvTracker";
+import type { LvTrackerRow } from "@/lib/tracking/trackerRows";
 import { engineTraceLines, engineTracker } from "./tracking";
 import { isoOf } from "@/lib/tracking/days";
 

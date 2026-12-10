@@ -29,7 +29,7 @@ import { MB_KIND_LABEL, MB_KIND_TAG, mbPartName, type MbPartState } from "@/lib/
 import { filterLvTracker, lvDoneAt, lvStageStats, lvStagesOf, lvWeldStats, showsCloseoutColumns } from "@/lib/domain/trackerSummary";
 import { lvBottleneck } from "@/lib/domain/trackerView";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
-import type { LvTrackerRow } from "@/lib/server/lvTracker";
+import type { LvTrackerRow } from "@/lib/tracking/trackerRows";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { NO_WEEK, comparePlanWeek, planWeekOptions } from "@/lib/domain/planWeek";
 

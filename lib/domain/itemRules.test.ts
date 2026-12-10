@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { qualifiesAR, qualifiesMB, itemApplies, applicableItems, itemOverrides, ospOf, stageItemError, SHEET_ITEMS } from "./constants";
+import { qualifiesAR, qualifiesMB, itemApplies, stageItemError, SHEET_ITEMS } from "./constants";
 
 describe("qualifiesAR — Arrester Bracket rule (KVA 100–300 inclusive)", () => {
   it("accepts the inclusive 100–300 range", () => {
@@ -52,48 +52,6 @@ describe("itemApplies", () => {
     expect(itemApplies("MB", both)).toBe(true);
     expect(itemApplies("AR", neither)).toBe(false);
     expect(itemApplies("MB", neither)).toBe(false);
-  });
-});
-
-describe("applicableItems / eligibleItems", () => {
-  it("returns base four + qualifying AR/MB", () => {
-    expect(applicableItems({ kva: "200", rating: "13.8/0.4|0.23" })).toEqual(["CF", "TC", "TN", "CB", "AR", "MB"]);
-    expect(applicableItems({ kva: "50", rating: "13.8/0.4" })).toEqual(["CF", "TC", "TN", "CB"]);
-    expect(applicableItems({ kva: "200", rating: "13.8/0.4" })).toEqual(["CF", "TC", "TN", "CB", "AR"]);
-  });
-  it("removes manual N/A components", () => {
-    expect(applicableItems({ kva: "200", rating: "13.8/0.4|0.23", excludedItems: "TC,AR" })).toEqual(["CF", "TN", "CB", "MB"]);
-  });
-});
-
-describe("itemOverrides — the six ticks become the two override lists", () => {
-  it("stores only the ticks that disagree with the rule", () => {
-    const o = { kva: "200", rating: "13.8/0.4" }; // rule: base four + AR
-    expect(itemOverrides(o, ["CF", "TC", "TN", "CB", "AR"])).toEqual({ includedItems: null, excludedItems: null });
-    expect(itemOverrides(o, ["CF", "TC", "TN", "CB", "AR", "MB"])).toEqual({ includedItems: "MB", excludedItems: null });
-    expect(itemOverrides(o, ["CF", "TN", "CB"])).toEqual({ includedItems: null, excludedItems: "TC,AR" });
-    expect(itemOverrides(o, ["cf", "tn", "cb", "mb"])).toEqual({ includedItems: "MB", excludedItems: "TC,AR" });
-  });
-  it("round-trips: the overrides give back the ticks", () => {
-    const o = { kva: "50", rating: "13.8/0.4" };
-    const ticks = ["CF", "TN", "AR"];
-    expect(applicableItems({ ...o, ...itemOverrides(o, ticks) })).toEqual(ticks);
-  });
-});
-
-describe("ospOf", () => {
-  const o = { ospCF: 1, ospTC: 2, ospTN: 3, ospCB: 4 };
-  it("reads the base OSP columns", () => {
-    expect(ospOf(o, "CF")).toBe(1);
-    expect(ospOf(o, "CB")).toBe(4);
-  });
-  it("returns 0 for AR/MB (always in-house)", () => {
-    expect(ospOf(o, "AR")).toBe(0);
-    expect(ospOf(o, "MB")).toBe(0);
-  });
-  it("reads a missing or negative count as none outsourced", () => {
-    expect(ospOf({ ospCF: null, ospTN: -2 }, "CF")).toBe(0);
-    expect(ospOf({ ospCF: null, ospTN: -2 }, "TN")).toBe(0);
   });
 });
 

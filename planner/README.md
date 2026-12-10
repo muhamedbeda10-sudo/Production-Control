@@ -1,36 +1,19 @@
 # ATC Planner (TX steel cutting planning)
 
-A local web app that builds the weekly cutting plan for the transformer (TX) steel fabrication from the library
-and the rules. It runs on your own computer (Mac or Windows); nothing is sent anywhere.
+The web app that builds the weekly cutting plan for the transformer (TX) steel fabrication from the library and
+the rules. It runs on the server only (Beda 10-12), inside Production-Control: the screens open at
+https://atc.bedaaps.tech/planning/ after the app's sign-in. No computer runs it any more.
 
-Since 09-12 (D206) the code lives in the `planner/` folder of the Production-Control repo
-(`muhamedbeda10-sudo/Production-Control`), which holds the CODE only and is its single source (D078): change it
-there, then `git pull` on each computer. Nothing is developed in the old Planning- repo any more (archived once the server builds from here). GitHub does not run the app. The database `97_App/data/atc.db`, plans
-(`90_Plans`) and backups (`98_Backup`) stay on each computer and are never uploaded.
+The code lives in the `planner/` folder of the Production-Control repo (ADR 0004); the server builds its image
+(`atc-planner`) from here. The database `97_App/data/atc.db`, the plans (`90_Plans`) and the backups (`98_Backup`)
+live in the server's volumes and are never in git.
 
-## Needs
+## Develop and test
 
-- Windows 10/11 with Microsoft Excel (used to recalculate and print the plan Excel; LibreOffice also works).
-- Python 3.13 (python.org).
-
-## Install (once)
-
-Mac (Apple silicon): install Python 3.13 (python.org) and LibreOffice (libreoffice.org), then in Terminal:
-
-    git clone https://github.com/muhamedbeda10-sudo/Production-Control.git ~/Desktop/ATC
-    cd ~/Desktop/ATC/planner && ./Setup.command
-
-Windows: `git clone https://github.com/muhamedbeda10-sudo/Production-Control.git D:\ATC`, then double-click
-`planner\Setup.bat` (or just `start-local.bat` at the root, which runs both apps). Setup makes `.venv`, installs `requirements.txt` and downloads the Nestbolt nesting engine for the
-machine. Copy `97_App/data/atc.db` from the working PC (it is not on GitHub).
-
-Update later: `git pull` in the folder (run Setup again only if `requirements.txt` changed).
-
-## Run
-
-Mac: double-click `Start_App.command` (or `./Start_App.command`). Windows: double-click `Start_App.bat`. The screens are at
-http://127.0.0.1:8765/planning/ (the root opens it; D084). The app opens in the browser at http://127.0.0.1:8765 . Keep the black window open
-while you work. Starting it a second time just opens the browser again.
+Python 3.13: `python -m venv .venv`, `pip install -r requirements.txt pytest`, `python 97_App/tools/get_nestbolt.py` (the nesting
+engine; without it the nests fall back to rectangles), then from `97_App`:
+`python -m pytest tests`, `python -m pytest engine/plan_build/tests`, `python -m pytest engine/scheduler/tests`
+(all three, as `planner-image.yml` does).
 
 ## Use
 

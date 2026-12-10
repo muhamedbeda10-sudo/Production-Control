@@ -23,8 +23,6 @@ vi.mock("@/lib/server/auth", () => ({
   hasPerm: (u: { perms?: string }, k: string) => (u.perms ?? "").split(",").includes(k),
   hiddenTabsOf: (u: { hiddenTabs?: string } | null) => new Set((u?.hiddenTabs ?? "").split(",").filter(Boolean)),
 }));
-vi.mock("@/lib/server/masterTracker", () => ({ getMasterTracker: () => { throw Error("Live database reads are forbidden in this evaluation"); } }));
-vi.mock("@/lib/server/lvTracker", () => ({ getLvTracker: () => { throw Error("Live database reads are forbidden in this evaluation"); } }));
 vi.mock("@/lib/server/line", () => ({ withLine: (_l: string, f: () => unknown) => f() }));
 vi.mock("@/lib/server/ai/reader", () => ({ runAiQuery: h.runAiQuery, runAiRows: vi.fn() }));
 vi.mock("@anthropic-ai/sdk", () => {
