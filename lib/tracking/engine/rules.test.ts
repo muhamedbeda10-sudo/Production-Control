@@ -3,12 +3,13 @@ import { describe, expect, it } from "vitest";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from ".";
 import { readInputsFile } from "../numberLock";
 import { balParse, moKey, partNos } from "./inputs/text";
-import { ATT_COLS, CALC_COLS, LOG_COLS, MTR_COLS, stageRows, weeklyPlanLines } from "./inputs/tables";
+import { ATT_COLS, CALC_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
 import { lineGrp } from "./report/format";
 import { isNum } from "./values";
 import { msnBom, near1 } from "./mtr";
 import { txFinish } from "./stages";
 import { eomonth, monthValue } from "./dates";
+import { STAGES } from "./layout";
 
 // H5 S2: one test per rule, named with its ADR (docs/adr/; the old D number in brackets). The rules run on the repo
 // fixture (the sheet's last state, report day 08-12) changed only where the rule needs it, so each test reads like
@@ -153,6 +154,101 @@ describe("pieces done per stage", () => {
 
   it("ADR 0019 + 0025 (D131 + D136): a component ends at its finishing stage: Core Frame and Fins at Welding, the rest at Painting", () => {
     expect([txFinish("Core"), txFinish("Fins"), txFinish("Tank"), txFinish("Mono Frame")]).toEqual(["Welding", "Welding", "Painting", ""]);
+  });
+});
+
+describe("a unit is made of its key parts (ADR 0015)", () => {
+  const PMAP = partsMapLines(base.pmap), N = 2;
+  const same = (a: Cell | undefined, b: string) => String(a ?? "").trim().toLowerCase() === b.toLowerCase();
+  type Part = { n: number; pcs: number };
+  /** The Parts Map of a model's component: its key parts (column 'Key part' = Yes) and its secondary parts. */
+  function partsOf(model: string, comp: string) {
+    const rows = PMAP.filter((r) => same(r.model, model) && same(r.component, comp) && isNum(r.partNo));
+    const part = (r: (typeof rows)[number]): Part => ({ n: Number(r.partNo), pcs: isNum(r.pcs) && r.pcs > 0 ? r.pcs : 1 });
+    return { key: rows.filter((r) => same(r.key, "Yes")).map(part), sec: rows.filter((r) => !same(r.key, "Yes")).map(part) };
+  }
+  const bomOf = new Map(base.plans.TX.slice(3).map((r) => [moKey(r[baseOut.PLAN.TX.mo]), String(r[baseOut.PLAN.TX.bom]).trim()]));
+  /** The model whose Parts Map a paper of the order reads: a TX MO's BoM; USS panels and meter boxes have one map per line. */
+  const modelOf = (o: OrderView) => (o.line === "TX" ? bomOf.get(moKey(o.mo)) ?? "" : String(o.line));
+  /** An open MO + component + stage with room for N more units, its model's map having key and secondary parts, no paper by
+   *  Parts # on it yet (loose pieces would add to ours) and no later stage holding its figure up (ADR 0025's floors). */
+  function openPart(label: string) {
+    for (const o of ordersOf(baseOut).filter((x) => x.line === label && x.status !== "Completed")) {
+      for (const comp of new Set(PMAP.filter((r) => same(r.model, modelOf(o))).map((r) => String(r.component)))) {
+        const map = partsOf(modelOf(o), comp);
+        if (!map.key.length || !map.sec.length) continue;
+        for (const stage of ["Cutting", "Welding", "Painting"]) {
+          const v = cellOf(baseOut, o.key, stage, comp);
+          if (typeof v !== "number" || Number(o.planned) - v < N) continue;
+          const later = STAGES.slice(STAGES.indexOf(stage) + 1).filter((s) => !(o.line === "TX" && s === "Bending")) // TX bending = cutting (D148)
+            .map((s) => cellOf(baseOut, o.key, s, comp)).filter((w): w is number => typeof w === "number");
+          if (later.some((w) => w !== 0 && w >= v)) continue;
+          const papers = base.log.some((r) => moKey(r[LOG_COLS.mo]) === moKey(o.mo) && same(r[LOG_COLS.part], comp) && String(r[LOG_COLS.partsNo] ?? "") !== "");
+          if (!papers) return { o, comp, stage, v, map };
+        }
+      }
+    }
+    return undefined;
+  }
+  /** Units the MO gains at the stage when these parts' pieces (pieces per unit x N each) are recorded on it by Parts #. */
+  function unitsFrom(at: NonNullable<ReturnType<typeof openPart>>, parts: Part[], inp: TrackInputs = base) {
+    const { o, comp, stage, v } = at;
+    const recs = parts.map((p) => record({ date: RD, shift: "Day", stage, fg: o.fg, part: comp, qty: p.pcs * N, partsNo: p.n, mo: o.mo }));
+    const out = run({ ...inp, log: [...inp.log, ...recs] });
+    for (let k = 0; k < recs.length; k++) expect(out.result.logChecks[inp.log.length + k].check).toBe("✓"); // read against the map, not 'no parts map'
+    return Number(cellOf(out, o.key, stage, comp)) - v;
+  }
+  /** The fixture with no part of the model's component flagged key (this test changes the Parts Map, not the Log). */
+  function noKeyFlags(model: string, comp: string): TrackInputs {
+    const inp = structuredClone(base);
+    for (const r of inp.pmap) if (same(r[PMAP_COLS.model], model) && same(r[PMAP_COLS.component], comp)) r[PMAP_COLS.key] = "No";
+    return inp;
+  }
+
+  // TR: every TX model's Parts Map has the flags. LV: the USS panels' map (model 'USS') has them. MB: the meter boxes'
+  // map (model 'MB') has them.
+  for (const label of ["TX", "USS", "MB"]) {
+    it(`ADR 0015 (D098 + D200): a component is a whole unit when its key parts are done; a secondary part never holds a unit back (${label})`, () => {
+      const at = openPart(label)!;
+      expect(at).toBeDefined();
+      expect(unitsFrom(at, at.map.key)).toBe(N); // the key parts alone: N whole units, the secondary parts still missing
+      expect(unitsFrom(at, at.map.sec)).toBe(0); // the secondary parts alone: pieces only
+      if (at.map.key.length > 1) expect(unitsFrom(at, at.map.key.slice(1))).toBe(0); // one key part missing: no unit
+    });
+
+    it(`ADR 0015 (D098): when a model + component has no key part flagged, every part counts (${label})`, () => {
+      const at = openPart(label)!, inp = noKeyFlags(modelOf(at.o), at.comp);
+      expect(unitsFrom(at, at.map.key, inp)).toBe(0); // the parts flagged key before are no longer enough
+      expect(unitsFrom(at, [...at.map.key, ...at.map.sec], inp)).toBe(N);
+    });
+  }
+
+  // line n/a: the PSS panels have no Parts Map rows in the fixture, so a PSS paper by Parts # reads 'no parts map' and makes
+  // no unit; ADR 0015 says LV follows the rule once its Parts Map has the flags.
+  it("ADR 0015: the fixture's Parts Map has no PSS rows (PSS waits for its map)", () => {
+    expect(PMAP.some((r) => same(r.line, "PSS"))).toBe(false);
+  });
+});
+
+describe("three lines (ADR 0026)", () => {
+  const LINES = ["TX", "LV", "MB"] as const; // the engine's plans; the screens call TX 'TR'
+  it("ADR 0026: three lines: the engine keeps three plans TX, LV, MB; every order is on one, in its own plan only, with figures per line", () => {
+    const orders = ordersOf(baseOut);
+    expect(new Set(orders.map((o) => o.line))).toEqual(new Set(["TX", "USS", "PSS", "MB"])); // LV = the USS and PSS panels
+    for (const line of LINES) {
+      const own = orders.filter((o) => lineGrp(o.line) === line);
+      expect(own.length).toBeGreaterThan(0);
+      for (const o of own) for (const other of LINES) expect(planRow[other].has(o.key)).toBe(other === line); // its own plan's grid only
+      const planMOs = baseOut.result.plans[line].map((x) => { expect(x.line).toBe(line); return moKey(x.mo); });
+      expect(new Set(planMOs)).toEqual(new Set(own.map((o) => moKey(o.mo)))); // the Plan Tracker's lines = the line's orders
+      const dash = baseOut.result.dashboard;
+      expect(dash.day.lines[line].nMO).toBe(own.length);
+      expect(dash.day.lines[line].req).toBe(own.reduce((t, o) => t + Number(o.planned || 0), 0));
+      expect(dash.day.stages[line].line).toBe(line);
+      expect(dash.day.heat[line].length).toBeGreaterThan(0);
+      expect(line in dash.today.target).toBe(true);
+      for (const month of Object.values(dash.months)) expect(month.lines[line]).toBeDefined();
+    }
   });
 });
 
