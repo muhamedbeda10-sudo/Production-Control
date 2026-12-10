@@ -65,12 +65,12 @@ class MakeDxf(unittest.TestCase):
         def fake(cmd, **kw):
             got.update(cmd=cmd, env=kw['env'], timeout=kw['timeout'])
             self.assertTrue(NZ.read_nesting(cfg, rel)['dxf_running']); self.assertTrue(NZ.dxf_running())
+            with self.assertRaises(ValueError): NZ.make_dxf(cfg, rel)        # one at a time per plan
             if boom: raise boom
             if write: write(os.path.join(cmd[-1], 'nest_dxf'))
             return mock.Mock(returncode=0)
         with mock.patch.object(NZ.subprocess, 'run', side_effect=fake):
             self.assertEqual(NZ.make_dxf(cfg, rel), dict(started=True))
-            with self.assertRaises(ValueError): NZ.make_dxf(cfg, rel)        # one at a time per plan
             for _ in range(100):
                 if not NZ.dxf_running(): break
                 time.sleep(0.02)
