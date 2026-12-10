@@ -47,13 +47,13 @@
     "TrackRow": 1
   },
   "unapproved-destructive-migration": {
-    "20261121150000_drop_team_chat": 5,
-    "20261121160000_drop_physical_stock": 1,
-    "20261121170000_drop_tasks": 12,
-    "20261121180000_clear_ai_chats": 5,
-    "20261121190000_drop_holidays": 2,
-    "20261121200000_drop_std_times_machine_settings": 10,
-    "20261124130000_drop_consumables": 9,
-    "20261212090000_drop_unused_tables": 33
+    "prisma/migrations/20261121150000_drop_team_chat/migration.sql": 5,
+    "prisma/migrations/20261121160000_drop_physical_stock/migration.sql": 1,
+    "prisma/migrations/20261121170000_drop_tasks/migration.sql": 12,
+    "prisma/migrations/20261121180000_clear_ai_chats/migration.sql": 5,
+    "prisma/migrations/20261121190000_drop_holidays/migration.sql": 2,
+    "prisma/migrations/20261121200000_drop_std_times_machine_settings/migration.sql": 10,
+    "prisma/migrations/20261124130000_drop_consumables/migration.sql": 9,
+    "prisma/migrations/20261212090000_drop_unused_tables/migration.sql": 33
   }
 }

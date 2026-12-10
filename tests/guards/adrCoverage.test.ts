@@ -1,7 +1,7 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ROOT, filesIn, ratchet } from "./ratchet";
+import { ROOT, filesIn, ratchet, raw } from "./ratchet";
 
 // Testing (docs/testing.md, #281): every ADR that states a rule is named by a test title ("ADR NNNN: ..." in an it /
 // test / describe; a Python test may name it in its test file), so a rule that
@@ -9,8 +9,7 @@ import { ROOT, filesIn, ratchet } from "./ratchet";
 // says so in a line of its own: `_No rule test: <why>_`. Today's ADRs without either are the baseline, which may only
 // shrink; ADR numbers are unique.
 
-const ADR_DIR = path.join(ROOT, "docs/adr");
-const ADRS = readdirSync(ADR_DIR).filter((f) => /^\d{4}-.*\.md$/.test(f)).sort();
+const ADRS = readdirSync(path.join(ROOT, "docs/adr")).filter((f) => /^\d{4}-.*\.md$/.test(f)).sort();
 const TS_TESTS = filesIn(["lib", "tests", "app", "components"], /\.test\.tsx?$/).filter((f) => f !== "tests/guards/adrCoverage.test.ts");
 const PY_TESTS = filesIn(["planner"], /^test_.*\.py$|_test\.py$/);
 /** The titles of a TypeScript test file's it / test / describe calls. */
@@ -24,11 +23,10 @@ function adrsNamed(text: string): Set<string> {
 }
 
 describe("ADR coverage (docs/testing.md)", () => {
-  const read = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
-  const named = new Set([...TS_TESTS.map((f) => titles(read(f))), ...PY_TESTS.map(read)].flatMap((t) => [...adrsNamed(t)]));
+  const named = new Set([...TS_TESTS.map((f) => titles(raw(f))), ...PY_TESTS.map(raw)].flatMap((t) => [...adrsNamed(t)]));
 
   it("every ADR is named by a test, or says `_No rule test: <why>_`", () => {
-    const missing = ADRS.filter((f) => !named.has(f.slice(0, 4)) && !/^_No rule test: .+_$/m.test(readFileSync(path.join(ADR_DIR, f), "utf8")));
+    const missing = ADRS.filter((f) => !named.has(f.slice(0, 4)) && !/^_No rule test: .+_$/m.test(raw(`docs/adr/${f}`)));
     ratchet("adrCoverage", "adr-without-test", Object.fromEntries(missing.map((f) => [f, 1])), "Name the ADR in its rule test (\"ADR NNNN: ...\") or add `_No rule test: <why>_` to it.");
   });
 

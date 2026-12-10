@@ -21,8 +21,8 @@ function workload(inp: TrackInputs): number {
     const rows = structuredClone(inp.log) as unknown[][];
     const byKey = new Map<string, number>();
     for (const r of rows) {
-      const k = r.map(String).join("|");
-      byKey.set(k, (byKey.get(k) ?? 0) + 1);
+      const key = r.map(String).join("|");
+      byKey.set(key, (byKey.get(key) ?? 0) + 1);
     }
     sum += [...byKey.keys()].sort().length;
   }
@@ -50,22 +50,20 @@ function measure(): { ratio: number; engineMs: number } {
 
 describe("engine time budget (docs/performance.md)", () => {
   it(`computeAll on the fixture: the best of 3 runs <= ${BUDGET}x the baseline, against the machine's unit`, () => {
-    for (let i = 0; i < 3; i++) { // warm up (JIT), so the measured runs are steady
+    for (let i = 0; i < 2; i++) { // warm up (JIT), so the measured runs are steady
       ENG.computeAll(structuredClone(inputs));
       workload(inputs);
     }
-    if (process.env.ENGINE_BUDGET_WRITE || !existsSync(BASELINE)) {
-      expect(!!process.env.CI && !existsSync(BASELINE), "no engine budget baseline: run the test once and commit it").toBe(false);
-      const slowest = [measure(), measure(), measure()].reduce((a, b) => (b.ratio > a.ratio ? b : a)); // a fair ceiling
-      const old: { ratio: number } | null = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, "utf8")) : null, adr = process.env.ENGINE_BUDGET_ADR;
-      // a slower engine raises the budget only with its ADR (docs/performance.md); noise of a few percent is no raise
-      if (old && slowest.ratio > old.ratio * 1.1 && !adr)
-        expect.fail(`the engine is ${(slowest.ratio / old.ratio).toFixed(2)}x slower than its budget: name the ADR that accepts it (ENGINE_BUDGET_ADR=NNNN)`);
-      writeFileSync(BASELINE, JSON.stringify({ ratio: Number(slowest.ratio.toFixed(3)), engineMs: Math.round(slowest.engineMs), takenAt: new Date().toISOString().slice(0, 10), ...(adr ? { adr } : {}) }, null, 2) + "\n");
+    const old: { ratio: number } | null = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, "utf8")) : null, now = measure();
+    if (old && !process.env.ENGINE_BUDGET_WRITE) {
+      expect(now.ratio, `engine ${Math.round(now.engineMs)} ms of CPU = ${now.ratio.toFixed(2)}x the machine's unit; baseline ${old.ratio}x, budget ${BUDGET}x (docs/performance.md)`)
+        .toBeLessThanOrEqual(old.ratio * BUDGET);
       return;
     }
-    const base: { ratio: number } = JSON.parse(readFileSync(BASELINE, "utf8")), now = measure();
-    expect(now.ratio, `engine ${Math.round(now.engineMs)} ms of CPU = ${now.ratio.toFixed(2)}x the machine's unit; baseline ${base.ratio}x, budget ${BUDGET}x (docs/performance.md)`)
-      .toBeLessThanOrEqual(base.ratio * BUDGET);
+    expect(!!process.env.CI && !old, "no engine budget baseline: run the test once and commit it").toBe(false);
+    // a slower engine raises the budget only with its ADR (docs/performance.md); noise of a few percent is no raise
+    const adr = process.env.ENGINE_BUDGET_ADR;
+    if (old && now.ratio > old.ratio * 1.1 && !adr) expect.fail(`the engine is ${(now.ratio / old.ratio).toFixed(2)}x slower than its budget: name the ADR that accepts it (ENGINE_BUDGET_ADR=NNNN)`);
+    writeFileSync(BASELINE, JSON.stringify({ ratio: Number(now.ratio.toFixed(3)), engineMs: Math.round(now.engineMs), takenAt: new Date().toISOString().slice(0, 10), ...(adr ? { adr } : {}) }, null, 2) + "\n");
   }, 120_000);
 });

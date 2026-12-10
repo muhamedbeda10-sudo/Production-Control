@@ -5,7 +5,7 @@ import { readInputsFile } from "../numberLock";
 import { balParse, moKey, partNos } from "./inputs/text";
 import { ATT_COLS, CALC_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
 import { lineGrp } from "./report/format";
-import { isNum } from "./values";
+import { eq, isNum } from "./values";
 import { msnBom, near1 } from "./mtr";
 import { txFinish } from "./stages";
 import { eomonth, monthValue } from "./dates";
@@ -159,7 +159,7 @@ describe("pieces done per stage", () => {
 
 describe("a unit is made of its key parts (ADR 0015)", () => {
   const PMAP = partsMapLines(base.pmap), N = 2;
-  const same = (a: Cell | undefined, b: string) => String(a ?? "").trim().toLowerCase() === b.toLowerCase();
+  const same = (a: Cell | undefined, b: string) => eq(a ?? "", b); // the engine's own text compare
   type Part = { n: number; pcs: number };
   /** The Parts Map of a model's component: its key parts (column 'Key part' = Yes) and its secondary parts. */
   function partsOf(model: string, comp: string) {
@@ -212,7 +212,6 @@ describe("a unit is made of its key parts (ADR 0015)", () => {
       const at = openPart(label);
       expect(at, `an open ${label} MO with key and secondary parts`).toBeDefined();
       if (!at) return;
-      expect(at).toBeDefined();
       expect(unitsFrom(at, at.map.key)).toBe(N); // the key parts alone: N whole units, the secondary parts still missing
       expect(unitsFrom(at, at.map.sec)).toBe(0); // the secondary parts alone: pieces only
       if (at.map.key.length > 1) expect(unitsFrom(at, at.map.key.slice(1))).toBe(0); // one key part missing: no unit

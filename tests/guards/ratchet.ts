@@ -44,7 +44,8 @@ const memo = <T>(fn: (key: string) => T) => {
     return cache.get(key)!;
   };
 };
-const raw = memo((file) => readFileSync(path.join(ROOT, file), "utf8"));
+/** A file's text (repo-relative path). */
+export const raw = memo((file) => readFileSync(path.join(ROOT, file), "utf8"));
 /** A file's text with its comments blanked. */
 export const code = memo((file) => blankComments(raw(file)));
 const ast = memo((file) => ts.createSourceFile(file, raw(file), ts.ScriptTarget.Latest, true, /\.tsx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
