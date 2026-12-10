@@ -4,7 +4,10 @@
 // The inputs replace the sheet's rows before; the engine then runs once and prints the report day's summary.
 // Since Beda 09-12 (card: papers are recorded in the app only) the app is the source: once rows were recorded in the
 // app the sync refuses, as a sheet typed on the same days would count them twice. --force takes it anyway.
-import { readFileSync } from "node:fs";
+// The MTR rows are the hourly MTR sync's (docs/features/23-mtr-sync.md): they stay as they are, the inputs' own 'mtr'
+// rows not taken, unless --replace-mtr is given (then the sync's watermark becomes the read time: the sheet's read, or
+// the file's last change).
+import { readFileSync, statSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { prisma } from "../lib/db";
 import { ENG, type TrackInputs } from "../lib/tracking/engine";
@@ -12,12 +15,14 @@ import { isoOf } from "../lib/tracking/views";
 
 async function main() {
   const [flag, path] = process.argv.slice(2);
-  let inp: TrackInputs;
+  let inp: TrackInputs, readAt: Date;
   if (flag === "--file" && path) {
+    readAt = statSync(path).mtime;
     const buf = readFileSync(path);
     inp = JSON.parse((path.endsWith(".gz") ? gunzipSync(buf) : buf).toString("utf8"));
   } else if (flag === "--sheet") {
     const { readSheetInputs } = await import("../lib/server/tracking");
+    readAt = new Date();
     inp = await readSheetInputs();
   } else {
     console.error("usage: tsx scripts/tracking-sync.ts --sheet | --file <inputs.json[.gz]>");
@@ -29,9 +34,11 @@ async function main() {
     process.exit(1);
   }
   const { saveInputs } = await import("../lib/server/tracking");
-  const saved = await saveInputs(inp, flag === "--sheet" ? "sheet" : "file", "tracking-sync");
+  const replaceMtr = process.argv.includes("--replace-mtr");
+  const saved = await saveInputs(inp, flag === "--sheet" ? "sheet" : "file", "tracking-sync", { replaceMtr, mtrReadAt: readAt });
   if (saved.appRows) console.log(`${saved.appRows} rows recorded in the app kept beside them`);
-  const out = ENG.computeAll(inp);
+  console.log(replaceMtr ? `MTR rows replaced by the inputs' ${inp.mtr.length} (the MTR sync takes rows read after ${readAt.toISOString()})` : `${saved.mtrKept} MTR rows of the MTR sync kept (the inputs' own not taken: --replace-mtr to take them)`);
+  const out = ENG.computeAll(inp); // the inputs as given: with the MTR rows kept, the app's report may differ from it
   console.log(`${saved.rows} rows taken (engine ${ENG.VER}); report day ${inp.rd === "" ? "-" : isoOf(inp.rd)}, ${inp.shift}`);
   console.log("summary (open, completed, in progress, delayed, qty, done, ach):", JSON.stringify(out.dr.summary));
 }

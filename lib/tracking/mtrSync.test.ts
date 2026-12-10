@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Cell } from "./engine";
 import { serialOf } from "./views";
-import { LIST_MAX, MAX_ROWS, MTR_HEADER, MtrSyncRefused, mtrDates, mtrFromBody, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, textDay, type MtrRead } from "./mtrSync";
+import { LIST_MAX, MAX_ROWS, MTR_HEADER, MtrSyncRefused, mtrDates, mtrFromBody, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, textDay, type MtrRead, type MtrStored } from "./mtrSync";
 
 // The hourly MTR sync's pure part: the MTR sheet's rows → the engine's 'mtr' rows (the planning sheet's reading), the
 // guards before anything is written, and the row key: what a run inserts, updates in place or finds missing.
@@ -172,7 +172,7 @@ describe("the text dates of a sync (Beda 10-12, option 2)", () => {
     expect(d.read.rows.map((r) => r[0])).toEqual([day("2025-12-22"), "20261210", "3", day("2025-12-24")]);
     expect(d.skipped.map((x) => [x.row, x.text, x.why.split(";")[0]])).toEqual([[4, "20261210", "20261210 is after 2026-12-17"], [5, "3", "3 is before 2025-12-22, the sheet's first date"]]);
     expect(d.counts).toEqual({ textDates: 0, textDatesConverted: 0, datesCorrected: 0, datesSkipped: 2 });
-    expect(mtrRefusal(d.read, 0)?.reason).toBe("dates-unreadable"); // 2 of 4 left with no date
+    expect(mtrRefusal(d.read, 0)?.reason).toBe("unreadable"); // 2 of 4 left with no date
   });
 
   it("never takes a number out of range as the sheet's earliest date (a text date is judged against the real ones)", () => {
@@ -202,7 +202,7 @@ describe("the text dates of a sync (Beda 10-12, option 2)", () => {
     const one = mtrDates(sheet(), DEC_10), two = mtrDates(sheet(), DEC_10);
     expect(two).toEqual(one);
     const p = mtrPlan(held(one.read.rows), mtrDates(sheet(), DEC_10).read.rows);
-    expect(p.counts).toMatchObject({ added: 0, changed: 0, missing: 0 });
+    expect(p.counts).toMatchObject({ added: 0, changed: 0, gone: 0, revived: 0, missing: 0 });
     // in any row order of the sheet, each row gets the same day
     const back = read([...sheet().rows].reverse());
     expect(mtrDates(back, DEC_10).read.rows).toEqual([...one.read.rows].reverse());
@@ -210,8 +210,9 @@ describe("the text dates of a sync (Beda 10-12, option 2)", () => {
 
   it("keeps each row's key: a stored text date read as a day is that row changed in place, column A only", () => {
     const stored = held(sheet().rows, 100);
-    const p = mtrPlan(stored, mtrDates(sheet(), DEC_10).read.rows);
-    expect(p.counts).toMatchObject({ read: 6, stored: 6, added: 0, changed: 3, missing: 0 });
+    const d = mtrDates(sheet(), DEC_10).read, p = mtrPlan(stored, d.rows, d.sheetRows);
+    expect(p.counts).toMatchObject({ read: 6, stored: 6, added: 0, changed: 3, gone: 0, missing: 0 });
+    expect(p.details.held.map((h) => [h.row, h.why])).toEqual([[7, "no date the engine can count ('23-12-2030')"]]); // its stored row as it was
     expect(p.details.changed.map((c) => [c.rowNo, c.cols])).toEqual([[101, ["A"]], [102, ["A"]], [105, ["A"]]]);
     expect(p.insert).toEqual([]);
   });
@@ -251,21 +252,21 @@ describe("the guards before anything is written", () => {
     expect(why(read(rows, MTR_HEADER.map((h, j) => (j === 1 || j === 8 ? "x" : h))), 100)).toBeNull();
   });
 
-  it("refuse formatted values (column H mostly text): the engine sums a quantity only as a number", () => {
-    const shown = rows.map((r) => [...r.slice(0, 7), String(r[7]), ...r.slice(8)]);
-    expect(why(read(shown), 100)).toBe("formatted-values");
-    // a few text quantities ('8+2', '20 Lit'), as the MTR sheet has, are taken as they are; blanks are not counted
-    expect(why(read([...shown.slice(0, 10), ...rows.slice(10)]), 100)).toBeNull();
-    expect(why(read(rows.map((r, i) => (i < 60 ? [...r.slice(0, 7), "", ...r.slice(8)] : r))), 100)).toBeNull();
-  });
-
-  it("refuse more than 10% of the rows left with no date the engine can count (after the text dates are read)", () => {
+  // Codex's review 10-12: one guard for every row the engine cannot count, its date or its quantity
+  it("refuse more than 10% of the rows the engine cannot count: no date after the text dates are read, or a quantity not a number", () => {
     const blank = (k: number) => rows.map((r, i) => (i < k ? ["", ...r.slice(1)] : r));
+    const qty = (k: number, v: Cell) => rows.map((r, i) => (i < k ? [...r.slice(0, 7), v, ...r.slice(8)] : r));
     expect(why(read(blank(10)), 100)).toBeNull(); // exactly 10%
-    expect(mtrRefusal(read(blank(11)), 100)).toEqual({ reason: "dates-unreadable", message: expect.stringMatching(/11 of the 100 rows have no date/) });
-    // text dates are counted as unreadable only when the sync could not read them: the guard runs after mtrDates
+    expect(mtrRefusal(read(blank(11)), 100)).toEqual({ reason: "unreadable", message: expect.stringMatching(/^11 of the 100 rows cannot be counted \(11 with no date the engine can count, 0 with a quantity that is not a number\)/) });
+    expect(why(read(qty(10, "8+2")), 100)).toBeNull(); // a few, as the MTR sheet has ('8+2', '20 Lit'): their keys held
+    expect(mtrRefusal(read(qty(11, "bad")), 100)?.message).toMatch(/^11 of the 100 rows cannot be counted \(0 with no date the engine can count, 11 with a quantity/);
+    expect(why(read(qty(11, "")), 100)).toBe("unreadable"); // a blank quantity is none either
+    expect(why(read(blank(6).map((r, i) => (i >= 6 && i < 11 ? [...r.slice(0, 7), "x", ...r.slice(8)] : r))), 100)).toBe("unreadable"); // 6 + 5
+    // formatted values: every quantity text
+    expect(why(read(rows.map((r) => [...r.slice(0, 7), String(r[7]), ...r.slice(8)])), 100)).toBe("unreadable");
+    // a text date counts as unreadable only when the sync could not read it: the guard runs after mtrDates
     const text = rows.map((r, i) => [`${(i % 28) + 1}-11-2025`, ...r.slice(1)]);
-    expect(why(read(text), 100)).toBe("dates-unreadable");
+    expect(why(read(text), 100)).toBe("unreadable");
     expect(why(mtrDates(read(text), DEC_10).read, 100)).toBeNull();
   });
 });
@@ -281,60 +282,105 @@ describe("the row key", () => {
   it("numbers the rows of one key #1, #2, … in rowNo order, a new one after them", () => {
     const k = "SF01/INT/01690 | S01408-1 | 12006E18M15 | Tank | FB-022";
     const p = mtrPlan(held([line(46364), line(46365, 8), line(46366, 1)]), [line(46364), line(46365, 8), line(46367, 2), line(46368, 4)]);
-    expect(p.details.changed).toEqual([{ rowNo: 2, key: `${k} #3`, cols: ["A", "H"] }]);
-    expect(p.details.added).toEqual([`${k} #4`]);
+    expect(p.details.gone).toEqual([{ rowNo: 2, key: `${k} #3`, cells: line(46366, 1) }]); // one row left for two: no guess
+    expect(p.details.added).toEqual([`${k} #4`, `${k} #5`]);
   });
 });
 
+/** The stored rows after a run, as saveMtrRows writes its plan: updated and revived in place, gone kept, new ones after. */
+const apply = (stored: readonly MtrStored[], p: ReturnType<typeof mtrPlan>): MtrStored[] => {
+  const next = stored.map((r) => ({ ...r }));
+  const at = (n: number) => next.find((r) => r.rowNo === n)!;
+  for (const u of p.update) at(u.rowNo).cells = u.cells;
+  for (const u of p.revive) Object.assign(at(u.rowNo), { cells: u.cells, gone: false });
+  for (const n of p.gone) at(n).gone = true;
+  let last = Math.max(-1, ...next.map((r) => r.rowNo));
+  for (const cells of p.insert) next.push({ rowNo: ++last, cells });
+  return next;
+};
+const live = (s: readonly MtrStored[]) => s.filter((r) => !r.gone).map((r) => r.cells);
+const total = (rows: readonly Cell[][]) => rows.reduce((t, r) => t + (r[7] as number), 0);
+/** The rows as a multiset, to compare whatever their order. */
+const bag = (rows: readonly Cell[][]) => rows.map((r) => JSON.stringify(r)).sort();
+const nothing = (p: ReturnType<typeof mtrPlan>) => ({ update: p.update, revive: p.revive, gone: p.gone, insert: p.insert });
+const NONE = { update: [], revive: [], gone: [], insert: [] };
+
 describe("what a run does to the stored rows", () => {
   const a = line(46364, 5, "M-1"), b = line(46364, 5, "M-2"), c = line(46365, 3, "M-3");
+  const K1 = "M-1 | S01408-1 | 12006E18M15 | Tank | FB-022";
 
   it("nothing, when the sheet has the same rows", () => {
     const p = mtrPlan(held([a, b, a]), [a, b, a]);
-    expect(p).toMatchObject({ counts: { read: 3, stored: 3, added: 0, changed: 0, missing: 0 }, update: [], insert: [] });
+    expect(p.counts).toEqual({ read: 3, stored: 3, added: 0, changed: 0, gone: 0, revived: 0, missing: 0, badQty: 0 });
+    expect(nothing(p)).toEqual(NONE);
   });
 
   it("inserts a new key, in sheet order, wherever it is in the sheet", () => {
     const p = mtrPlan(held([a, b]), [c, a, b, line(46366, 1, "M-4")]);
     expect(p.insert).toEqual([c, line(46366, 1, "M-4")]);
-    expect(p.counts).toMatchObject({ added: 2, changed: 0, missing: 0 });
+    expect(p.counts).toMatchObject({ added: 2, changed: 0, gone: 0 });
     expect(p.details.added).toEqual(["M-3 | S01408-1 | 12006E18M15 | Tank | FB-022 #1", "M-4 | S01408-1 | 12006E18M15 | Tank | FB-022 #1"]);
   });
 
   it("updates a corrected quantity, date, status or MO in place, its row number kept", () => {
     const a2 = [...a];
     a2[7] = 9;
-    a2[0] = "17-12-2026";
+    a2[0] = 46370;
     const p = mtrPlan(held([a, b], 40), [a2, b]);
     expect(p.update).toEqual([{ rowNo: 40, cells: a2 }]);
     expect(p.insert).toEqual([]);
-    expect(p.details.changed).toEqual([{ rowNo: 40, key: "M-1 | S01408-1 | 12006E18M15 | Tank | FB-022 #1", cols: ["A", "H"] }]);
+    expect(p.details.changed).toEqual([{ rowNo: 40, key: `${K1} #1`, cols: ["A", "H"] }]);
   });
 
-  it("keeps a key the sheet no longer has, and counts and lists it as missing", () => {
+  // Codex's review 10-12: a row kept but still counted made the engine count what the sheet no longer has
+  it("makes a row the sheet no longer has gone: kept, listed with its cells, no longer counted", () => {
     const p = mtrPlan(held([a, b, c]), [a, c]);
-    expect(p.update).toEqual([]);
-    expect(p.insert).toEqual([]);
-    expect(p.counts).toMatchObject({ read: 2, stored: 3, missing: 1 });
-    expect(p.details.missing).toEqual([{ rowNo: 1, key: "M-2 | S01408-1 | 12006E18M15 | Tank | FB-022 #1" }]);
+    expect(p.gone).toEqual([1]);
+    expect(p.details.gone).toEqual([{ rowNo: 1, key: "M-2 | S01408-1 | 12006E18M15 | Tank | FB-022 #1", cells: b }]);
+    expect(p.counts).toMatchObject({ read: 2, stored: 3, gone: 1, missing: 1 });
+    expect(nothing(p)).toMatchObject({ update: [], revive: [], insert: [] });
+    expect(bag(live(apply(held([a, b, c]), p)))).toEqual(bag([a, c]));
+  });
+
+  it("revives a gone row the sheet has again, in place, the cells it had listed", () => {
+    const stored = [...held([a]), { rowNo: 1, cells: b, gone: true }];
+    const p = mtrPlan(stored, [a, b]);
+    expect(p.revive).toEqual([{ rowNo: 1, cells: b }]);
+    expect(p.details.revived).toEqual([{ rowNo: 1, key: "M-2 | S01408-1 | 12006E18M15 | Tank | FB-022 #1", was: b, cols: [] }]);
+    expect(p.counts).toMatchObject({ stored: 1, revived: 1, missing: 0, added: 0 });
+    // back with a cell changed: the one row of its key, the one stored: revived with the new cells
+    const b2 = line(46364, 6, "M-2");
+    const q = mtrPlan(stored, [a, b2]);
+    expect(q.revive).toEqual([{ rowNo: 1, cells: b2 }]);
+    expect(q.details.revived[0]).toMatchObject({ was: b, cols: ["H"] });
+  });
+
+  it("takes a live twin before a gone one: nothing revived for nothing", () => {
+    const p = mtrPlan([...held([a]), { rowNo: 1, cells: a, gone: true }], [a]);
+    expect(nothing(p)).toEqual(NONE);
+    expect(p.counts).toMatchObject({ stored: 1, missing: 1 }); // the gone one stays so
   });
 
   it("never folds true duplicates into one, nor doubles them", () => {
     expect(mtrPlan(held([a]), [a, a, a]).insert).toEqual([a, a]); // two more of the same line
-    expect(mtrPlan(held([a, a, a]), [a, a, a]).counts).toMatchObject({ added: 0, changed: 0, missing: 0 });
-    expect(mtrPlan(held([a, a, a]), [a, a]).counts).toMatchObject({ added: 0, missing: 1 }); // one gone: kept, counted
+    expect(nothing(mtrPlan(held([a, a, a]), [a, a, a]))).toEqual(NONE);
+    expect(mtrPlan(held([a, a, a]), [a, a]).gone).toEqual([2]); // one gone: kept, not counted
   });
 
-  it("a split quantity (the same MTR line twice): the second is a new row, the first updated", () => {
-    const seven = line(46364, 7, "M-1"), three = line(46364, 3, "M-1");
-    const p = mtrPlan(held([line(46364, 10, "M-1")]), [seven, three]);
-    expect(p.update).toEqual([{ rowNo: 0, cells: seven }]);
-    expect(p.insert).toEqual([three]);
+  it("a split quantity (the same MTR line twice): both parts new, the whole one gone (10 → 7 + 3)", () => {
+    const whole = held([line(46364, 10, "M-1")]), seven = line(46364, 7, "M-1"), three = line(46364, 3, "M-1");
+    const p = mtrPlan(whole, [seven, three]);
+    expect(nothing(p)).toEqual({ update: [], revive: [], gone: [0], insert: [seven, three] });
+    expect(total(live(apply(whole, p)))).toBe(10);
   });
 
   it("tells a number from the same text in a cell, but not in the key", () => {
-    const p = mtrPlan(held([line(46364, 5)]), [line(46364, "5")]);
+    const x = line(46364), y = line(46364);
+    x[9] = 5;
+    y[9] = "5";
+    const p = mtrPlan(held([x]), [y]);
     expect(p.counts).toMatchObject({ added: 0, changed: 1 });
+    expect(p.details.changed[0].cols).toEqual(["J"]);
   });
 
   it("lists at most LIST_MAX keys of each kind, the counts whole", () => {
@@ -342,67 +388,142 @@ describe("what a run does to the stored rows", () => {
     const p = mtrPlan([], many);
     expect(p.counts).toMatchObject({ added: LIST_MAX + 5 });
     expect(p.details.added).toHaveLength(LIST_MAX);
+    const q = mtrPlan(held(many), []);
+    expect(q.counts).toMatchObject({ gone: LIST_MAX + 5 });
+    expect(q.details.gone).toHaveLength(LIST_MAX);
   });
 
-  it("leaves empty stored rows out of the comparison (not missing)", () => {
-    expect(mtrPlan(held([a, Array(10).fill("")]), [a]).counts).toMatchObject({ stored: 1, missing: 0 });
+  it("leaves empty stored rows out of the comparison (not gone)", () => {
+    expect(mtrPlan(held([a, Array(10).fill("")]), [a]).counts).toMatchObject({ stored: 1, gone: 0 });
   });
 
   // Beda's review 10-12: by place alone, a row gone from among others of its key shifted the rest onto the wrong rows
-  it("lists the very row the sheet lost as missing, the other rows of its key untouched", () => {
+  it("makes the very row the sheet lost gone, the other rows of its key untouched", () => {
     const d1 = line(46364, 7, "M-1"), d2 = line(46365, 3, "M-1"), d3 = line(46366, 2, "M-1");
     const p = mtrPlan(held([d1, d2, d3], 10), [d2, d3]);
-    expect(p.update).toEqual([]);
-    expect(p.insert).toEqual([]);
-    expect(p.details.missing).toEqual([{ rowNo: 10, key: "M-1 | S01408-1 | 12006E18M15 | Tank | FB-022 #1" }]);
+    expect(nothing(p)).toEqual({ update: [], revive: [], gone: [10], insert: [] });
   });
 
   it("takes a row put in among others of its key as one new row, nothing else changed", () => {
     const d1 = line(46364, 7, "M-1"), d2 = line(46365, 3, "M-1"), mid = line(46364, 5, "M-1");
     const p = mtrPlan(held([d1, d2]), [d1, mid, d2]);
-    expect(p.counts).toMatchObject({ added: 1, changed: 0, missing: 0 });
-    expect(p.insert).toEqual([mid]);
+    expect(nothing(p)).toEqual({ ...NONE, insert: [mid] });
   });
 
   it("a correction among others of its key updates that row, wherever it sits", () => {
     const d1 = line(46364, 7, "M-1"), d2 = line(46365, 3, "M-1"), d3 = line(46366, 2, "M-1"), d2b = line(46365, 4, "M-1");
     const p = mtrPlan(held([d1, d2, d3], 10), [d1, d2b, d3]);
     expect(p.update).toEqual([{ rowNo: 11, cells: d2b }]);
-    expect(p.counts).toMatchObject({ added: 0, changed: 1, missing: 0 });
+    expect(p.counts).toMatchObject({ added: 0, changed: 1, gone: 0 });
   });
 
-  // Codex's review 10-12 (HIGH): by place, the sheet's one row of a key overwrote the first stored row of it, not its own
-  it("a row dropped beside a corrected one of its key: the corrected row updated, the dropped one kept (35, not 45)", () => {
-    const others = Array.from({ length: 98 }, (_, i) => line(46300 + i, 1, `O-${i}`));
-    const ten = line(46364, 10, "M-1"), twenty = line(46365, 20, "M-1"), corrected = line(46365, 25, "M-1");
-    const stored = held([...others.slice(0, 50), ten, twenty, ...others.slice(50)]);
-    const p = mtrPlan(stored, [...others.slice(0, 50), corrected, ...others.slice(50)]); // 99 of 100: the guard lets it through
-    expect(p.update).toEqual([{ rowNo: 51, cells: corrected }]);
-    expect(p.insert).toEqual([]);
-    expect(p.details.missing).toEqual([{ rowNo: 50, key: "M-1 | S01408-1 | 12006E18M15 | Tank | FB-022 #1" }]);
-    const after = stored.map((r) => p.update.find((u) => u.rowNo === r.rowNo)?.cells ?? r.cells).filter((c) => c[6] === "M-1");
-    expect(after.reduce((s, c) => s + (c[7] as number), 0)).toBe(35); // 25 + the 10 kept
-  });
-
-  it("overwrites no stored row on a guess: one row read for two stored ones that it matches alike is new, both kept", () => {
+  it("pairs no rows when they match alike (one sheet row for two stored ones of the same day): new row, both gone", () => {
     const p = mtrPlan(held([line(46364, 10, "M-1"), line(46364, 20, "M-1")]), [line(46364, 25, "M-1")]);
-    expect(p.update).toEqual([]);
-    expect(p.insert).toEqual([line(46364, 25, "M-1")]);
-    expect(p.counts).toMatchObject({ added: 1, changed: 0, missing: 2 });
+    expect(nothing(p)).toEqual({ update: [], revive: [], gone: [0, 1], insert: [line(46364, 25, "M-1")] });
   });
 
-  it("compares no huge key cell by cell: in order when as many rows are read, else none overwritten", () => {
+  it("compares no huge key cell by cell: its rows read are new, its stored ones gone", () => {
     const many = (n: number, qty: number) => Array.from({ length: n }, (_, i) => line(46000 + i, qty, ""));
     const t0 = Date.now();
-    expect(mtrPlan(held(many(3000, 1)), many(3000, 2)).counts).toMatchObject({ changed: 3000, added: 0, missing: 0 });
-    expect(mtrPlan(held(many(3000, 1)), many(2999, 2)).counts).toMatchObject({ changed: 0, added: 2999, missing: 3000 });
+    expect(mtrPlan(held(many(3000, 1)), many(3000, 2)).counts).toMatchObject({ changed: 0, added: 3000, gone: 3000 });
+    expect(nothing(mtrPlan(held(many(3000, 1)), many(3000, 1)))).toEqual(NONE); // twins still taken
     expect(Date.now() - t0).toBeLessThan(2000);
   });
+});
 
-  it("pairs a row with the stored row it is closest to, not by place, when its key gained a row", () => {
-    const d1 = line(46364, 7, "M-1"), late = line(46370, 2, "M-1"), d1b = line(46364, 8, "M-1");
-    const p = mtrPlan(held([d1], 10), [late, d1b]);
-    expect(p.update).toEqual([{ rowNo: 10, cells: d1b }]);
-    expect(p.insert).toEqual([late]);
+// Codex's re-review 10-12 (#1, #4): rows kept but still counted made the engine's total drift from the sheet's
+describe("the rows counted are always the sheet's", () => {
+  const others = Array.from({ length: 98 }, (_, i) => line(46300 + i, 1, `O-${i}`));
+  const run = (key: Cell[][], sheet: Cell[][]) => {
+    const stored = held([...others.slice(0, 50), ...key, ...others.slice(50)]);
+    const rows = [...others.slice(0, 50), ...sheet, ...others.slice(50)];
+    expect(mtrRefusal(read(rows), stored.length)).toBeNull(); // 99 of 100: the guard lets it through
+    const p = mtrPlan(stored, rows);
+    const after = apply(stored, p);
+    return { p, after, m1: total(live(after).filter((r) => r[6] === "M-1")), all: total(live(after)), sheet: total(rows) };
+  };
+  const ten = line(46364, 10, "M-1"), twenty = line(46365, 20, "M-1");
+
+  it("[10, 20] stored, the sheet's 20 → 25 on the same date, the 10 gone: 25 counted (not 55)", () => {
+    const r = run([ten, twenty], [line(46365, 25, "M-1")]);
+    expect(r.m1).toBe(25);
+    expect(r.all).toBe(r.sheet);
+    expect(r.p.gone).toHaveLength(2); // one row read for two stored: no guess, both kept and listed
+  });
+
+  it("the same with the date changed too: 25 counted (not 45)", () => {
+    const r = run([ten, twenty], [line(46370, 25, "M-1")]);
+    expect(r.m1).toBe(25);
+    expect(r.all).toBe(r.sheet);
+  });
+
+  it("[10, 20] stored on one day, one 25 read on it: 25", () => {
+    const r = run([line(46364, 10, "M-1"), line(46364, 20, "M-1")], [line(46364, 25, "M-1")]);
+    expect(r.m1).toBe(25);
+    expect(r.all).toBe(r.sheet);
+  });
+
+  it("whatever the sheet becomes, the live rows are its rows; the same sheet again changes nothing; no row is ever deleted", () => {
+    let seed = 20261210;
+    const rnd = (n: number) => { // mulberry32: the same cases every run
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return (((t ^ (t >>> 14)) >>> 0) % n);
+    };
+    const any = () => line(46360 + rnd(3), 1 + rnd(4), `M-${rnd(4)}`, rnd(4) ? "Tank" : "Box");
+    let stored: MtrStored[] = [];
+    let sheet: Cell[][] = [];
+    const seen = { update: 0, revive: 0, gone: 0, insert: 0 };
+    for (let n = 0; n < 400; n++) {
+      // the next sheet: a row dropped, added, changed (date or quantity), or moved, a few at once
+      const next = [...sheet];
+      for (let k = 1 + rnd(3); k > 0; k--) {
+        const i = rnd(next.length + 1), what = rnd(4);
+        if (what === 0 && next.length) next.splice(i % next.length, 1);
+        else if (what === 1 || !next.length) next.splice(i, 0, any());
+        else if (what === 2) { const r = [...next[i % next.length]]; r[rnd(2) ? 0 : 7] = rnd(2) ? 46360 + rnd(3) : 1 + rnd(4); next[i % next.length] = r; }
+        else next.push(...next.splice(i % next.length, 1));
+      }
+      sheet = next;
+      const p = mtrPlan(stored, sheet);
+      for (const k of Object.keys(seen) as (keyof typeof seen)[]) seen[k] += p[k].length;
+      const after = apply(stored, p);
+      expect(bag(live(after)), `run ${n}`).toEqual(bag(sheet));
+      expect(total(live(after))).toBe(total(sheet));
+      expect(after.length).toBeGreaterThanOrEqual(stored.length);
+      expect(nothing(mtrPlan(after, sheet)), `run ${n} again`).toEqual(NONE);
+      stored = after;
+    }
+    expect(Object.values(seen).every((v) => v > 20), JSON.stringify(seen)).toBe(true); // every kind of change met
+  });
+});
+
+// Codex's re-review 10-12 (#4): 'bad' as a quantity overwrote a valid one
+describe("a row read that the engine cannot count", () => {
+  const twelve = line(46364, 12, "M-1"), K1 = "M-1 | S01408-1 | 12006E18M15 | Tank | FB-022";
+
+  it("never overwrites its stored row: a quantity that is not a number leaves the key as it was, listed and counted", () => {
+    const p = mtrPlan(held([twelve]), [line(46364, "bad", "M-1")], [9]);
+    expect(nothing(p)).toEqual(NONE);
+    expect(p.counts).toMatchObject({ badQty: 1, changed: 0, gone: 0 });
+    expect(p.details.held).toEqual([{ row: 9, key: K1, why: "MTR QTY 'bad' is not a number" }]);
+    expect(mtrPlan(held([twelve]), [line(46364, "", "M-1")]).counts).toMatchObject({ badQty: 1, changed: 0 }); // blank too
+  });
+
+  it("holds its whole key: no row of it gone, none added, until the sheet is set right", () => {
+    const p = mtrPlan(held([twelve, line(46365, 3, "M-1")]), [line(46364, "8+2", "M-1"), line(46366, 4, "M-1")]);
+    expect(nothing(p)).toEqual(NONE);
+    expect(mtrPlan(held([twelve]), [twelve, line(46365, "x", "M-1")]).insert).toEqual([]);
+    // a new key with such a row: nothing taken; set right, it comes in
+    expect(mtrPlan([], [line(46364, "20 Lit", "M-9")]).insert).toEqual([]);
+    expect(mtrPlan([], [line(46364, 20, "M-9")]).insert).toEqual([line(46364, 20, "M-9")]);
+  });
+
+  it("holds a key with a row left with no date too, its gone rows still counted as missing", () => {
+    const p = mtrPlan([...held([twelve]), { rowNo: 1, cells: line(46365, 3, "M-1"), gone: true }], [line("23-12-2030", 12, "M-1")], [4]);
+    expect(nothing(p)).toEqual(NONE);
+    expect(p.counts).toMatchObject({ stored: 1, missing: 1, badQty: 0 });
+    expect(p.details.held).toEqual([{ row: 4, key: K1, why: "no date the engine can count ('23-12-2030')" }]);
   });
 });

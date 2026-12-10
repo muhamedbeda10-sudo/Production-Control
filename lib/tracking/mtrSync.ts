@@ -1,7 +1,7 @@
 // The hourly MTR sync (n8n, POST /api/tracking/mtr-sync): the MTR sheet's rows → the engine's 'mtr' input rows, read
 // from the MTR sheet itself (no longer through the planning sheet's =IMPORTRANGE tab 'MTR Delivery'), each cell as the
 // planning sheet's reading made it (sheetInputs.ts cellOf). Pure: the rows come in read (lib/server/tracking.ts reads
-// the sheet and writes them); the guards, the row key and what a run would insert, update or find missing are here.
+// the sheet and writes them); the guards, the row key and what a run would insert, update, revive or find gone are here.
 import type { Cell } from "./engine";
 import { cellOf, colLetters as col } from "./sheetInputs";
 import { isoOf, serialOf } from "./views";
@@ -20,22 +20,24 @@ export const MTR_HEADER = ["Date", "Month", "SOI#", "MSN#", "Product Name", "Pro
 const MTR_USED_COLS = [0, 2, 3, 4, 5, 6, 7, 9] as const;
 /** A row's key (Beda 10-12, chosen on the 9,249 rows of that day): MTR#, SOI#, MSN#, Product Name, Product CODE, each
  *  trimmed, then `#n`, the row's place among the stored rows with the same five (rowNo order; a new row: after them).
- *  Not the date nor the quantity: they are what gets corrected, and a corrected row must be updated where it is, not
- *  left behind as 'missing' (kept, so still counted by the engine) beside a new one counted a second time. */
+ *  Not the date nor the quantity: they are what gets corrected, and a corrected row is updated where it is (its rowNo
+ *  kept) when that is unambiguous; else it is a new row and the old one is gone (kept, not counted). */
 const MTR_KEY_COLS = [6, 2, 3, 4, 5] as const;
 
-/** The guards (Beda 10-12): never fewer than this share of the MTR rows stored (a filter or a cut range on the sheet),
- *  never more than this share of rows left with no date the engine can count (after the text dates are read), never a
- *  quantity column that is mostly text (formatted values sent: the engine sums a quantity only as a number), never more
- *  rows than this. */
+/** The guards (Beda 10-12): never fewer than this share of the live MTR rows stored (a filter or a cut range on the
+ *  sheet), never more than this share of rows unreadable (no date the engine can count after the text dates are read,
+ *  or a quantity that is not a number: Codex's review 10-12), never more rows than this. */
 const MIN_PERCENT = 98;
-const MAX_UNDATED_PERCENT = 10;
-const MIN_QTY_SHARE = 0.5;
+const MAX_UNREADABLE_PERCENT = 10;
 /** A date later than this many days after today is a typo (Beda 10-12: e.g. 23-12-2028). */
 const DAYS_AHEAD = 7;
 /** No date before this one is real (the MTR sheet starts in 2025): a number or a text date before it is a typo
  *  (Codex's review 10-12: a number in column A was taken as a day whatever it was, 20261210 or 5). */
 const FIRST_DAY = serialOf("2020-01-01")!;
+/** The origin of a stored MTR row the sheet no longer has (Codex's review 10-12): kept, never deleted, but left out of
+ *  the engine's inputs (lib/server/tracking.ts loadInputs), so the rows counted are the sheet's; back in the sheet, it
+ *  is origin "sheet" again, in place. */
+export const MTR_GONE = "sheet-gone";
 /** The most pairs of rows of one key compared cell by cell (pairUp; the most rows of one key on 10-12: 3). */
 const PAIR_MAX = 10_000;
 /** How far ahead of the server's clock n8n's `readAt` may be (two clocks). */
@@ -45,7 +47,7 @@ export const MAX_ROWS = 100_000;
 export const LIST_MAX = 50;
 
 /** Why a run was refused, as its log says it: `rejected:<reason>`. */
-type MtrRefusalReason = "header" | "empty" | "too-many" | "below-98pct" | "dates-unreadable" | "formatted-values" | "bad-body" | "too-big" | "no-inputs" | "sheet-moved" | "full" | "busy" | "stale";
+type MtrRefusalReason = "header" | "empty" | "too-many" | "below-98pct" | "unreadable" | "bad-body" | "too-big" | "no-inputs" | "sheet-moved" | "full" | "busy" | "stale";
 
 /** A sync refused: nothing is written; `status` is the HTTP answer, `reason` the run log's, `counts` what was known. */
 export class MtrSyncRefused extends Error {
@@ -106,18 +108,23 @@ export function mtrFromBody(body: unknown): MtrRead {
   }));
 }
 
-/** When the rows n8n sends were read (`readAt`, ISO 8601): a run never writes rows read before those of the last run
- *  that wrote. None: when they came (`now`). Not a time, or later than now: refused. */
+/** When the rows n8n sends were read (`readAt`, ISO 8601, required: Codex's review 10-12): a run never takes rows read
+ *  at or before those of the last run taken. Missing, not a time, or later than now: refused. */
 export function mtrReadAtOf(body: unknown, now: Date): Date {
   const v = (body as { readAt?: unknown } | null)?.readAt;
-  if (v === undefined || v === null) return now;
   const t = typeof v === "string" ? new Date(v) : null;
-  if (!t || Number.isNaN(t.getTime())) throw new MtrSyncRefused("readAt must be when the rows were read, ISO 8601 (e.g. 2026-12-10T05:00:00Z).", 400, "bad-body");
+  if (!t || Number.isNaN(t.getTime())) throw new MtrSyncRefused("readAt is required: when the rows were read, ISO 8601 (e.g. 2026-12-10T05:00:00Z).", 400, "bad-body");
   if (t.getTime() > now.getTime() + CLOCK_DRIFT_MS) throw new MtrSyncRefused(`readAt ${v} is later than the server's clock (${now.toISOString()}).`, 400, "bad-body");
   return t;
 }
 
-/** Why these rows may not be taken against the `stored` ones (the MTR rows held from the sheet), or null. */
+/** A quantity the engine can sum: a number (Codex's review 10-12: a text or blank one never overwrites a stored row). */
+const badQty = (r: readonly Cell[]) => typeof r[7] !== "number";
+/** Why the engine cannot count a row read (its date after mtrDates, its quantity), or null. */
+const unreadable = (r: readonly Cell[]) =>
+  undated(r) ? `no date the engine can count ('${String(r[0])}')` : badQty(r) ? `MTR QTY '${String(r[7])}' is not a number` : null;
+
+/** Why these rows may not be taken against the `stored` ones (the live MTR rows held from the sheet), or null. */
 export function mtrRefusal(read: MtrRead, stored: number): { reason: MtrRefusalReason; message: string } | null {
   for (const j of MTR_USED_COLS) {
     if (String(read.header[j] ?? "").trim() !== MTR_HEADER[j]) {
@@ -130,13 +137,10 @@ export function mtrRefusal(read: MtrRead, stored: number): { reason: MtrRefusalR
   if (n * 100 < stored * MIN_PERCENT) { // whole numbers: exactly 98% is taken
     return { reason: "below-98pct", message: `The MTR sheet gave ${n} rows, fewer than ${MIN_PERCENT}% of the ${stored} stored: not taken (a filter or a cut range on the sheet?).` };
   }
-  const qty = read.rows.filter((r) => r[7] !== "");
-  if (qty.length && qty.filter((r) => typeof r[7] === "number").length < qty.length * MIN_QTY_SHARE) {
-    return { reason: "formatted-values", message: "Column H (MTR QTY) is mostly text: send unformatted values with dates as serial numbers (valueRenderOption=UNFORMATTED_VALUE, dateTimeRenderOption=SERIAL_NUMBER)." };
-  }
-  const left = read.rows.filter(undated).length;
-  if (left * 100 > n * MAX_UNDATED_PERCENT) {
-    return { reason: "dates-unreadable", message: `${left} of the ${n} rows have no date the engine can count (blank, not a date, or a typo), more than ${MAX_UNDATED_PERCENT}%: not taken (column A changed?).` };
+  const bad = read.rows.filter((r) => unreadable(r) !== null).length;
+  if (bad * 100 > n * MAX_UNREADABLE_PERCENT) {
+    const dates = read.rows.filter(undated).length, qty = read.rows.filter(badQty).length;
+    return { reason: "unreadable", message: `${bad} of the ${n} rows cannot be counted (${dates} with no date the engine can count, ${qty} with a quantity that is not a number), more than ${MAX_UNREADABLE_PERCENT}%: not taken (a column changed, or formatted values sent: send UNFORMATTED_VALUE, dates as SERIAL_NUMBER).` };
   }
   return null;
 }
@@ -222,111 +226,161 @@ export const mtrKeyOf = (cells: readonly Cell[]) => MTR_KEY_COLS.map((j) => Stri
 
 const same = (a: readonly Cell[], b: readonly Cell[]) => a.length === b.length && a.every((c, j) => c === b[j]);
 
-/** What a run does to the rows: `read` = MTR rows the sheet gave, `stored` = the MTR rows held from it before,
- *  `missing` = held rows whose key the sheet no longer has (kept). */
-interface MtrPlanCounts { read: number; stored: number; added: number; changed: number; missing: number }
+/** What a run does to the rows: `read` = MTR rows the sheet gave, `stored` = the live MTR rows held from it before (the
+ *  guard's base), `added` inserted, `changed` live rows updated in place, `gone` live rows the sheet no longer has (now
+ *  MTR_GONE), `revived` MTR_GONE rows back in the sheet (live again, in place), `missing` the MTR_GONE rows after the
+ *  run (kept, not counted), `badQty` rows read whose quantity is not a number. */
+interface MtrPlanCounts { read: number; stored: number; added: number; changed: number; gone: number; revived: number; missing: number; badQty: number }
 /** A run's counts, as its log keeps them. */
 export interface MtrCounts extends MtrPlanCounts, MtrDateCounts {}
 
-/** The listed rows (LIST_MAX of each at most): added, changed (and in which columns), missing; and the text dates
- *  corrected or left out. */
+/** The listed rows (LIST_MAX of each at most): added, changed (and in which columns), gone (with their cells), revived
+ *  (with the cells they had), held (rows read that the engine cannot count: their key's stored rows kept as they were);
+ *  and the text dates corrected or left out. */
 export interface MtrDetails {
   added: string[];
   changed: { rowNo: number; key: string; cols: string[] }[];
-  missing: { rowNo: number; key: string }[];
+  gone: { rowNo: number; key: string; cells: Cell[] }[];
+  revived: { rowNo: number; key: string; was: Cell[]; cols: string[] }[];
+  held: { row: number; key: string; why: string }[];
   corrected: MtrDateNote[];
   skipped: MtrDateNote[];
 }
 
-/** What a run does to the stored rows: `update` rows changed in place (rowNo kept), `insert` the new rows in sheet
- *  order (they go after the last stored row), `missing` the stored rows the sheet no longer has (never deleted). */
+/** A stored MTR row from the sheet: live (origin "sheet") or gone (MTR_GONE). */
+export interface MtrStored { rowNo: number; cells: Cell[]; gone?: boolean }
+
+/** What a run does to the stored rows: `update` live rows changed in place and `revive` gone rows back (live again;
+ *  both keep their rowNo), `gone` live rows the sheet no longer has (made MTR_GONE, never deleted), `insert` the new
+ *  rows in sheet order (they go after the last stored row). */
 interface MtrPlan {
   counts: MtrPlanCounts;
-  details: Pick<MtrDetails, "added" | "changed" | "missing">;
+  details: Pick<MtrDetails, "added" | "changed" | "gone" | "revived" | "held">;
   update: { rowNo: number; cells: Cell[] }[];
+  revive: { rowNo: number; cells: Cell[] }[];
+  gone: number[];
   insert: Cell[][];
 }
 
-/** Which of the rows read (`a`, sheet order) are which stored rows (`b`, rowNo order) of one key, their twins taken:
- *  [a's index, b's index]. A pair is made only when each is the other's one closest row (the most cells equal, no
- *  tie), again as pairs are made. Then, when as many rows are read as are stored or more, the rest pair in order:
- *  every stored row is written over whichever way they pair, so the rows stored are the same. When fewer are read,
- *  the rest pair with none: which stored row the sheet lost is not known, and a stored row is never written over on a
- *  guess (Codex's review 10-12); the rows read are new, the stored ones missing (kept, counted). */
+/** Which of the rows read (`a`) are which stored rows (`b`) of one key, their twins taken: [a's index, b's index]. A
+ *  pair is made only when each is the other's one closest row (the most cells equal; rows exactly alike are one
+ *  choice, not a tie), again as pairs are made. Nothing is paired by place or on a tie (Codex's review 10-12): a row
+ *  read left over is new, a stored one left over is gone, so the rows counted are the sheet's whichever it was. */
 function pairUp(a: readonly Cell[][], b: readonly Cell[][]): [number, number][] {
-  const ra = new Set(a.keys()), rb = new Set(b.keys()), pairs: [number, number][] = [];
-  // a key with thousands of rows (blank key cells?) is not compared cell by cell: none is then surely one row read
-  const score = a.length * b.length > PAIR_MAX ? null : a.map((x) => b.map((y) => x.reduce<number>((s, c, j) => s + (c === y[j] ? 1 : 0), 0)));
-  /** The one index of `of` with the highest score, -1 on a tie. */
-  const best = (of: Set<number>, s: (k: number) => number) => {
-    let top = -1, at = -1;
-    for (const k of of) { const v = s(k); if (v > top) [top, at] = [v, k]; else if (v === top) at = -1; }
-    return at;
+  const pairs: [number, number][] = [];
+  if (!a.length || !b.length || a.length * b.length > PAIR_MAX) return pairs; // thousands of rows of one key: none surely one
+  const ra = new Set(a.keys()), rb = new Set(b.keys());
+  const score = a.map((x) => b.map((y) => x.reduce<number>((s, c, j) => s + (c === y[j] ? 1 : 0), 0)));
+  /** The one index of `of` with the highest score (the first of rows alike), -1 on a tie. */
+  const best = (of: Set<number>, s: (k: number) => number, cells: readonly Cell[][]) => {
+    let top = -1, at = -1, tie = false;
+    for (const k of of) {
+      const v = s(k);
+      if (v > top) [top, at, tie] = [v, k, false];
+      else if (v === top && !same(cells[k], cells[at])) tie = true;
+    }
+    return tie ? -1 : at;
   };
-  for (let found = score !== null; found && ra.size && rb.size; ) {
+  for (let found = true; found && ra.size && rb.size; ) {
     found = false;
     for (const i of [...ra]) {
-      const j = best(rb, (k) => score![i][k]);
-      if (j < 0 || best(ra, (k) => score![k][j]) !== i) continue;
+      const j = best(rb, (k) => score[i][k], b);
+      if (j < 0 || best(ra, (k) => score[k][j], a) !== i) continue;
       pairs.push([i, j]);
       ra.delete(i);
       rb.delete(j);
       found = true;
     }
   }
-  const rest = [...ra];
-  if (ra.size >= rb.size) [...rb].forEach((j, k) => pairs.push([rest[k], j]));
   return pairs;
 }
 
-/** The rows read against the stored ones (the MTR rows from the sheet, in rowNo order), by key. Within the rows of one
- *  key (true duplicates, a split quantity, the same MTR line on two days) a row the sheet still has exactly is matched to
- *  its stored twin first; the rest pair up by their cells (pairUp: updated), and what is left over is inserted (read) or
- *  missing (stored). So a row removed or added among others of its key leaves the others as they are, the one listed
- *  as missing is the one the sheet lost, and a stored row is updated only by the row read that is surely it. */
-export function mtrPlan(stored: readonly { rowNo: number; cells: Cell[] }[], read: readonly Cell[][]): MtrPlan {
-  type Held = { rowNo: number; cells: Cell[]; key: string; taken: boolean };
+/** The rows read against the stored ones (the MTR rows from the sheet, live and gone, in rowNo order), by key. Within the
+ *  rows of one key (true duplicates, a split quantity, the same MTR line on two days): a row the sheet still has
+ *  exactly is matched to its stored twin first (a live one before a gone one, which is revived); the rest pair up by
+ *  their cells only when as many are left on each side and the pairing is unambiguous (pairUp: updated, or revived);
+ *  a row read left over is inserted, a live row left over is gone. So the live rows are always the sheet's rows (Codex's review 10-12). A key with a row the
+ *  engine cannot count (no date, a quantity that is not a number) is held: its stored rows stay as they are, live or
+ *  gone, nothing inserted, and the row is listed (`held`) until the sheet is set right. `sheetRows` = the rows' rows in
+ *  the MTR sheet. */
+export function mtrPlan(stored: readonly MtrStored[], read: readonly Cell[][], sheetRows: readonly number[] = []): MtrPlan {
+  type Held = { rowNo: number; cells: Cell[]; gone: boolean; key: string; taken: boolean };
   const groups = new Map<string, { held: Held[]; read: { at: number; cells: Cell[] }[] }>();
   const groupOf = (k: string) => groups.get(k) ?? groups.set(k, { held: [], read: [] }).get(k)!;
   for (const r of stored) {
     if (isBlankRow(r.cells)) continue;
     const k = mtrKeyOf(r.cells), g = groupOf(k);
-    g.held.push({ rowNo: r.rowNo, cells: r.cells, key: `${k} #${g.held.length + 1}`, taken: false });
+    g.held.push({ rowNo: r.rowNo, cells: r.cells, gone: !!r.gone, key: `${k} #${g.held.length + 1}`, taken: false });
   }
   read.forEach((cells, at) => groupOf(mtrKeyOf(cells)).read.push({ at, cells }));
   const plan: MtrPlan = {
-    counts: { read: read.length, stored: 0, added: 0, changed: 0, missing: 0 },
-    details: { added: [], changed: [], missing: [] }, update: [], insert: [],
+    counts: { read: read.length, stored: 0, added: 0, changed: 0, gone: 0, revived: 0, missing: 0, badQty: read.filter(badQty).length },
+    details: { added: [], changed: [], gone: [], revived: [], held: [] }, update: [], revive: [], gone: [], insert: [],
+  };
+  const colsOf = (a: readonly Cell[], b: readonly Cell[]) => {
+    const cols = a.flatMap((c, n) => (c === b[n] ? [] : [col(n)]));
+    return cols.length ? cols : ["width"];
   };
   const added: { at: number; cells: Cell[]; key: string }[] = [];
   for (const [k, g] of groups) {
-    plan.counts.stored += g.held.length;
-    // a row the sheet still has as it is: its stored twin, untouched
+    plan.counts.stored += g.held.filter((x) => !x.gone).length;
+    const bad = g.read.flatMap((r) => { const why = unreadable(r.cells); return why ? [{ row: sheetRows[r.at] ?? r.at, key: k, why }] : []; });
+    if (bad.length) { // held: the stored rows of this key as they are
+      plan.details.held.push(...bad);
+      plan.counts.missing += g.held.filter((x) => x.gone).length;
+      continue;
+    }
+    // live rows first: a row read alike a live one and a gone one is the live one (none revived for nothing)
+    const order = [...g.held.filter((x) => !x.gone), ...g.held.filter((x) => x.gone)];
+    // a row the sheet still has as it is: its stored twin, untouched (a gone twin: revived as it was)
     const left = g.read.filter((r) => {
-      const twin = g.held.find((x) => !x.taken && same(x.cells, r.cells));
-      if (twin) twin.taken = true;
-      return !twin;
+      const twin = order.find((x) => !x.taken && same(x.cells, r.cells));
+      if (!twin) return true;
+      twin.taken = true;
+      if (twin.gone) {
+        plan.revive.push({ rowNo: twin.rowNo, cells: r.cells });
+        plan.details.revived.push({ rowNo: twin.rowNo, key: twin.key, was: twin.cells, cols: [] });
+      }
+      return false;
     });
-    const free = g.held.filter((x) => !x.taken);
-    // the rest: each stored row with the row read that is surely it (updated), then new ones numbered after the key's
-    const pairs = pairUp(left.map((r) => r.cells), free.map((x) => x.cells));
+    const free = order.filter((x) => !x.taken);
+    // as many rows left on each side, or no pair at all (Codex's review 10-12: a key that gained or lost a row is not
+    // guessed at; its rows read are new, its stored ones gone, and the rows counted are still the sheet's)
+    const pairs = left.length === free.length ? pairUp(left.map((r) => r.cells), free.map((x) => x.cells)) : [];
     for (const [i, j] of pairs) {
       const was = free[j], { cells } = left[i];
       was.taken = true;
-      const cols = cells.flatMap((c, n) => (c === was.cells[n] ? [] : [col(n)]));
-      plan.update.push({ rowNo: was.rowNo, cells });
-      plan.details.changed.push({ rowNo: was.rowNo, key: was.key, cols: cols.length ? cols : ["width"] });
+      if (was.gone) {
+        plan.revive.push({ rowNo: was.rowNo, cells });
+        plan.details.revived.push({ rowNo: was.rowNo, key: was.key, was: was.cells, cols: colsOf(cells, was.cells) });
+      } else {
+        plan.update.push({ rowNo: was.rowNo, cells });
+        plan.details.changed.push({ rowNo: was.rowNo, key: was.key, cols: colsOf(cells, was.cells) });
+      }
     }
     const paired = new Set(pairs.map(([i]) => i));
     left.filter((_, i) => !paired.has(i)).forEach((r, i) => added.push({ ...r, key: `${k} #${g.held.length + i + 1}` }));
-    for (const x of g.held) if (!x.taken) plan.details.missing.push({ rowNo: x.rowNo, key: x.key });
+    for (const x of g.held) {
+      if (x.taken) continue;
+      plan.counts.missing++;
+      if (x.gone) continue; // gone already: stays so
+      plan.gone.push(x.rowNo);
+      plan.details.gone.push({ rowNo: x.rowNo, key: x.key, cells: x.cells });
+    }
   }
   added.sort((a, b) => a.at - b.at);
   plan.insert = added.map((x) => x.cells);
-  plan.details.added = added.slice(0, LIST_MAX).map((x) => x.key);
-  plan.update.sort((a, b) => a.rowNo - b.rowNo);
-  plan.details.changed = plan.details.changed.sort((a, b) => a.rowNo - b.rowNo).slice(0, LIST_MAX);
-  Object.assign(plan.counts, { added: plan.insert.length, changed: plan.update.length, missing: plan.details.missing.length });
-  plan.details.missing = plan.details.missing.sort((a, b) => a.rowNo - b.rowNo).slice(0, LIST_MAX);
+  const byRow = <T extends { rowNo: number }>(l: T[]) => l.sort((a, b) => a.rowNo - b.rowNo);
+  byRow(plan.update);
+  byRow(plan.revive);
+  plan.gone.sort((a, b) => a - b);
+  Object.assign(plan.counts, { added: plan.insert.length, changed: plan.update.length, gone: plan.gone.length, revived: plan.revive.length });
+  plan.details = {
+    added: added.slice(0, LIST_MAX).map((x) => x.key),
+    changed: byRow(plan.details.changed).slice(0, LIST_MAX),
+    gone: byRow(plan.details.gone).slice(0, LIST_MAX),
+    revived: byRow(plan.details.revived).slice(0, LIST_MAX),
+    held: plan.details.held.sort((a, b) => a.row - b.row).slice(0, LIST_MAX),
+  };
   return plan;
 }

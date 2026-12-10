@@ -2330,7 +2330,8 @@ model TrackRow {
   rowNo      Int
   cells      Json
   // "sheet" (taken from the planning sheet; a sync replaces these) | "app" (recorded here from a paper the AI read,
-  // checked and confirmed; rowNo from APP_ROW0 on, so they come after the sheet's rows)
+  // checked and confirmed; rowNo from APP_ROW0 on, so they come after the sheet's rows) | "sheet-gone" (an MTR row the
+  // MTR sheet no longer has: kept, never deleted, left out of the engine; back in the sheet = "sheet" again)
   origin     String    @default("sheet")
   recordedBy String?
   recordedAt DateTime?
@@ -2351,7 +2352,7 @@ model TrackMeta {
   engineVer  String // the engine VER the inputs were taken under
   importedAt DateTime @default(now())
   importedBy String?
-  mtrReadAt  DateTime? // when the rows of the last MTR sync that wrote were read: an older read is refused (409 stale)
+  mtrReadAt  DateTime? // the MTR sync's watermark: when the rows of the last run taken were read; a read at or before it is refused (409 stale)
 }
 
 // One call of the hourly MTR sync (POST /api/tracking/mtr-sync, n8n), whatever came of it: kept so a refused or failed
@@ -2364,15 +2365,18 @@ model MtrSyncRun {
   read               Int? // MTR rows the sheet gave
   stored             Int? // MTR rows held from the sheet before the run
   added              Int? // new keys inserted
-  changed            Int? // keys whose cells changed, updated in place
-  missing            Int? // stored keys the sheet no longer has (kept, never deleted)
+  changed            Int? // live rows whose cells changed, updated in place
+  gone               Int? // live rows the sheet no longer has, made "sheet-gone" (kept, left out of the engine)
+  revived            Int? // "sheet-gone" rows back in the sheet, live again in place
+  missing            Int? // "sheet-gone" rows after the run (kept, never deleted, not counted)
+  badQty             Int? // rows read whose MTR QTY is not a number (their key held as stored)
   textDates          Int? // rows whose date the sheet holds as text (or blank); of them:
   textDatesConverted Int? // read as they are and counted
   datesCorrected     Int? // a typo set right from its MTR# or the rows around it
   datesSkipped       Int? // left out of the engine (blank, not a date, an ambiguous typo)
   tookMs             Int
   message            String? // a refusal's or failure's reason
-  details            Json? // { added: [key], changed: [{ rowNo, key, cols }], missing: [{ rowNo, key }], corrected / skipped: [{ row, mtr, text, used, why }] }, 50 of each at most
+  details            Json? // { added: [key], changed: [{ rowNo, key, cols }], gone: [{ rowNo, key, cells }], revived: [{ rowNo, key, was, cols }], held: [{ row, key, why }], corrected / skipped: [{ row, mtr, text, used, why }] }, 50 of each at most
 
   @@index([at])
 }

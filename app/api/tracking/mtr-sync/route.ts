@@ -5,7 +5,7 @@ import { MTR_SHEET, MtrSyncRefused, mtrFromBody, mtrReadAtOf } from "@/lib/track
 
 // The hourly MTR sync (Beda 10-12): n8n calls this every hour with MTR_SYNC_TOKEN ("Authorization: Bearer …"); no
 // sign-in (proxy.ts lets it through). POST with no body: the app reads the MTR sheet itself (its Google service
-// account); with { rows: [[...], ...] }: the rows n8n read (the sheet's A2:L, unformatted). Either way they are taken
+// account); with { readAt, rows: [[...], ...] }: the rows n8n read (the sheet's A2:L, unformatted) and when. Either way they are taken
 // into the engine's 'mtr' rows by key (lib/server/tracking.ts saveMtrRows). Every run is logged (MtrSyncRun); GET
 // gives the last 20. docs/features/23-mtr-sync.md.
 
@@ -68,17 +68,17 @@ export async function POST(request: Request) {
       try {
         body = JSON.parse(text);
       } catch {
-        throw new MtrSyncRefused("The body is not JSON: send nothing, or { rows: [[...], ...] }.", 400, "bad-body");
+        throw new MtrSyncRefused("The body is not JSON: send nothing, or { readAt, rows: [[...], ...] }.", 400, "bad-body");
       }
     }
     // no body (or {}): the app reads the sheet itself
     if (body === null || (typeof body === "object" && !Array.isArray(body) && Object.keys(body).length === 0)) source = "sheet";
-    // the sheet is read under the sync's lock (saveMtrRows), from now on; n8n's rows when it says it read them (readAt)
-    const now = new Date(), readAt = source === "sheet" ? now : mtrReadAtOf(body, now);
+    // the sheet: read under the sync's lock, its read time the lock's (saveMtrRows); n8n's rows: when it read them
+    const now = new Date(), readAt = source === "sheet" ? undefined : mtrReadAtOf(body, now);
     // written: the tracking cache was dropped and is being loaded again (saveMtrRows → inputsChanged → warmTracking)
     const r = await saveMtrRows(source === "sheet" ? readMtrSheet : mtrFromBody(body), now, readAt);
     entry = { source, result: r.written ? "ok" : "unchanged", tookMs: took(), ...r };
-    console.log(`mtr sync (${source}): ${entry.result}; ${r.read} rows read, ${r.stored} stored; ${r.added} added, ${r.changed} changed, ${r.missing} missing from the sheet; text dates ${r.textDates}: ${r.textDatesConverted} read, ${r.datesCorrected} corrected, ${r.datesSkipped} left out (${entry.tookMs} ms)`);
+    console.log(`mtr sync (${source}): ${entry.result}; ${r.read} rows read, ${r.stored} stored; ${r.added} added, ${r.changed} changed, ${r.gone} gone, ${r.revived} revived, ${r.missing} not in the sheet (kept, not counted), ${r.badQty} quantities not numbers; text dates ${r.textDates}: ${r.textDatesConverted} read, ${r.datesCorrected} corrected, ${r.datesSkipped} left out (${entry.tookMs} ms)`);
     res = answer({ ok: true, ...entry });
   } catch (e) {
     const f = failed(e);
