@@ -49,7 +49,6 @@ export function NoProductionTicks({ dayISO, shift, rows, editable }: Props) {
       <table className="w-full min-w-[560px] border-collapse text-sm">
         <caption id="no-production-title" className="bg-surface-2 px-3 py-2 text-left font-bold">
           No production · {shift} shift
-          <span className="ml-2 text-xs font-normal text-muted">Tick a department that made nothing: its paper is not missing any more.</span>
         </caption>
         <thead className="bg-brand-fill text-xs text-white">
           <tr>
@@ -83,7 +82,7 @@ export function NoProductionTicks({ dayISO, shift, rows, editable }: Props) {
         </tbody>
       </table>
       <p role="status" className={`px-3 py-2 text-center text-xs ${msg ? (msg.ok ? "font-semibold text-ok-fg" : "font-semibold text-bad-fg") : "text-muted"}`}>
-        {msg ? msg.text : "One mark per department and shift, for all its lines. Unticking voids the mark: it is never deleted."}
+        {msg ? msg.text : "Tick a department that made nothing on this shift: its paper is not missing any more. One mark covers all its lines; unticking voids it, never deletes it."}
       </p>
     </section>
   );

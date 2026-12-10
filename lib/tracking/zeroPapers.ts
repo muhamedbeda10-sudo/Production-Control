@@ -59,6 +59,7 @@ export interface NoProductionRow {
 
 const LINE_NAME: Record<string, string> = { tx: "TR", uss: "LV", pss: "LV", lv: "LV", mb: "MB" };
 const lineName = (l: string) => LINE_NAME[l.trim().toLowerCase()] ?? l.trim();
+const LINE_ORDER = ["TR", "LV", "MB"];
 
 /** The day's departments for one shift, from the engine's Paper gaps result (`expected`, a whole-day run of the day) and
  *  the live Zero Papers rows (`zero`: a voided row is blank, so it never matches). In the list's order; a department the
@@ -83,7 +84,7 @@ export function noProductionRows(expected: readonly ExpectedPaper[], zero: Grid,
     const rows = d.slots.reduce((n, s) => n + s.rows, 0), on = ticked.has(k), has = (s: PaperSlot["state"]) => d.listed.some((x) => x.state === s);
     const state: NoProductionState = rows > 0 ? "received" : on || has("zero") ? "zero" : has("missing") ? "missing" : has("dayOff") ? "dayOff" : "notExpected";
     if (state === "notExpected" && !on) continue;
-    const lines = [...new Set(d.lines.map(lineName))];
+    const lines = [...new Set(d.lines.map(lineName))].sort((a, b) => LINE_ORDER.indexOf(a) - LINE_ORDER.indexOf(b));
     out.push({ dept: d.dept, lines, rows, state, ticked: on });
   }
   return out;
