@@ -7,6 +7,7 @@ import { FilterBar, FilterSelect, IconToggle, SearchBox } from "@/components/Fil
 import { HistoryModal } from "@/components/HistoryModal";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { Select } from "@/components/primitives";
+import { useLeaveGuard } from "@/components/useUnsaved";
 import { IconTag } from "@/components/Badge";
 import { LINE_ICON } from "@/components/icons";
 import { LinePicker } from "@/components/LinePicker";
@@ -362,6 +363,9 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
   const [anyway, setAnyway] = useState<ReadonlySet<number>>(new Set());
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
+  // a fix or a reason typed and not saved: the popup's ways out ask first (#265)
+  const typed = (change.kind === "fix" && JSON.stringify(fix) !== JSON.stringify(fixOf(change.row))) || reason.trim() !== "";
+  const { guard, dialog: leaveDialog } = useLeaveGuard(typed && (change.kind === "fix" ? "The fix typed here" : "The reason typed here"));
   const [vocab, setVocab] = useState<IntakeVocab | null>(null);
   const formId = useId(), listId = (k: string) => `${formId}-${k}`;
   // the lists a fix picks from, fetched when the fix opens (Read papers' stages, machines, FGs, parts, MOs, BOMs)
@@ -389,7 +393,8 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
   });
 
   return (
-    <Modal title={title} icon={change.kind === "void" ? Ban : change.kind === "fix" ? Pencil : Undo2} tone={change.kind === "void" ? "danger" : "brand"} busy={pending} onClose={onClose} width="max-w-2xl">
+    <Modal title={title} icon={change.kind === "void" ? Ban : change.kind === "fix" ? Pencil : Undo2} tone={change.kind === "void" ? "danger" : "brand"} busy={pending} onClose={() => guard(onClose)} width="max-w-2xl">
+      {leaveDialog}
       <form id={formId} onSubmit={submit}>
       {fix && (
         <ModalSection title="The row">
@@ -456,7 +461,7 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
       )}
       {error && <p className="text-sm font-semibold text-bad-fg" role="alert">{error}</p>}
       <ModalActions start={review ? <span className="text-sm text-muted">{review.rows} row{review.rows === 1 ? "" : "s"}</span> : null}>
-        <button type="button" className="btn btn-ghost" onClick={onClose} disabled={pending}>Cancel</button>
+        <button type="button" className="btn btn-ghost" onClick={() => guard(onClose)} disabled={pending}>Cancel</button>
         {review
           ? <button type="submit" form={formId} className={`btn ${change.kind === "void" ? "btn-danger" : "btn-primary"}`} disabled={pending || undecided > 0} title={undecided ? "Tick each flagged row, or Cancel" : undefined}>{pending ? "Saving…" : "Confirm"}</button>
           : <button type="submit" form={formId} className="btn btn-primary" disabled={pending || (change.kind === "void" && !reason.trim())}>{pending ? "Checking…" : "Review"}</button>}
