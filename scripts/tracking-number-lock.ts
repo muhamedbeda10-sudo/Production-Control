@@ -5,9 +5,10 @@
 // <inputs> is the engine's inputs (TrackInputs) or a TrackRow export `{ meta, rows }` (lib/tracking/inputs.ts).
 // The app image carries a bundled build (scripts/dist/tracking-number-lock.mjs, made in the Dockerfile), so on the server:
 //   docker cp <export> <atc-app>:/tmp/in.json.gz && docker exec <atc-app> node scripts/dist/tracking-number-lock.mjs /tmp/in.json.gz --reference
-// Run it on the live inputs after every deploy that touches the engine: zero differences for a refactor.
+// Run it on the live inputs after every deploy that touches the engine: zero differences for a refactor (DEPLOY.md).
+// esbuild comes with tsx (a dev dependency), present in the image's build stage.
 import { readFileSync, writeFileSync } from "node:fs";
-import { diffLocks, goneKeys, readInputsFile, takeLock, type NumberLock } from "../lib/tracking/numberLock";
+import { DROPPED_KEYS, diffLocks, readInputsFile, takeLock, type NumberLock } from "../lib/tracking/numberLock";
 import { ENG as REFERENCE } from "../tests/fixtures/tracking/engine-reference-b17.js";
 
 const [file, mode, lockFile] = process.argv.slice(2);
@@ -29,9 +30,7 @@ if (mode === "--write") {
 } else {
   const before: NumberLock = mode === "--reference" ? takeLock(inp, REFERENCE) : JSON.parse(readFileSync(lockFile, "utf8"));
   const diff = diffLocks(before, lock);
-  const { dropped, lost } = goneKeys(before, lock);
-  if (dropped.length) console.log(`result keys dropped on purpose (not compared): ${dropped.join(", ")}`);
-  if (lost.length) diff.push(`result keys no longer given and not in DROPPED_KEYS: ${lost.join(", ")}`);
+  if (DROPPED_KEYS.length) console.log(`result keys dropped on purpose (not compared): ${DROPPED_KEYS.join(", ")}`);
   if (diff.length) {
     console.error(`${diff.length} differences:\n${diff.slice(0, 50).join("\n")}`);
     process.exit(1);

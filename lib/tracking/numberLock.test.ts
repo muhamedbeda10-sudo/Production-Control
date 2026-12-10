@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
-import { canonical, diffLocks, goneKeys, readInputsFile, takeLock, type NumberLock } from "./numberLock";
+import { canonical, diffLocks, readInputsFile, takeLock, type NumberLock } from "./numberLock";
 
 // The number lock (H5 S0): the engine's every figure, on every recorded day x shift of each inputs set, must stay
 // exactly as locked. A refactor keeps it identical; a rule change updates the lock in its own PR, with its decision row
@@ -19,15 +19,14 @@ describe("number lock", () => {
     const before = lock(name);
     const now = takeLock(readInputsFile(path(file)));
     expect(diffLocks(before, now)).toEqual([]);
-    expect(goneKeys(before, now).lost).toEqual([]);
   }, 120_000);
 
   it("the live inputs, when an export is at hand (NUMBER_LOCK_LIVE=<inputs> NUMBER_LOCK_LIVE_LOCK=<lock>)", () => {
     const f = process.env.NUMBER_LOCK_LIVE, l = process.env.NUMBER_LOCK_LIVE_LOCK;
-    if (!f || !l || !existsSync(f) || !existsSync(l)) return;
-    const before: NumberLock = JSON.parse(readFileSync(l, "utf8")), now = takeLock(readInputsFile(f));
-    expect(diffLocks(before, now)).toEqual([]);
-    expect(goneKeys(before, now).lost).toEqual([]);
+    if (!f && !l) return;
+    expect([f, l].every((p) => p && existsSync(p))).toBe(true); // a mistyped path fails, never passes silently
+    const before: NumberLock = JSON.parse(readFileSync(l!, "utf8"));
+    expect(diffLocks(before, takeLock(readInputsFile(f!)))).toEqual([]);
   }, 600_000);
 
   it("canonical text keeps apart what JSON blurs", () => {
@@ -40,6 +39,7 @@ describe("number lock", () => {
     const a: NumberLock = { ver: "v", days: [1], runs: { "1|d": { dr: "x", dash: "y" } }, entry: { PLAN: "p" } };
     const b: NumberLock = { ...a, runs: { "1|d": { dr: "x", dash: "z" } } };
     expect(diffLocks(a, b)).toEqual(["1|d dash"]);
+    expect(diffLocks(a, { ...a, runs: { "1|d": { dr: "x" } } })).toEqual(["1|d dash: no longer given"]);
     expect(diffLocks(a, a)).toEqual([]);
   });
 });

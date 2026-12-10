@@ -1,7 +1,8 @@
 // The number lock (H5 S0): a fingerprint of every figure the tracking engine gives for an inputs set, so that a
 // REFACTOR of the engine can prove it changed nothing. For every recorded day (all of them, newest first) x the three
 // shifts, every key of the engine's result gets a sha256 of its canonical JSON; the app's other entry points
-// (logDays, monthsSort, PLAN) get one too. Two locks of the same inputs must be identical on every key both keep.
+// (logDays, monthsSort, PLAN) get one too. The Excel file's month and tie-out helpers (monthDash, chainCheck) are
+// pinned by the Excel tests and, from H5 S4, cell by cell. Two locks of the same inputs must be identical on every key both keep.
 // A RULE change shows here as a difference: it goes in its own PR with the figures before / after and its decision row.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -78,7 +79,16 @@ export function takeLock(inp: TrackInputs, eng: typeof ENG = ENG): NumberLock {
   return { ver: eng.VER, days, runs, entry };
 }
 
-/** The differences between two locks, one line each ("<run> <key>"), on the result keys both give. */
+/**
+ * Result keys deliberately dropped from the engine (no app reader): a key the lock had and the engine no longer gives
+ * must be named here, so a missing figure never passes unnoticed.
+ */
+export const DROPPED_KEYS: readonly string[] = [];
+
+/**
+ * The differences between two locks, one line each ("<run> <key>"): a changed figure, a run or entry point one of them
+ * lacks, and a result key `before` gave on a run and `after` does not (unless it is in DROPPED_KEYS).
+ */
 export function diffLocks(before: NumberLock, after: NumberLock): string[] {
   const out: string[] = [];
   if (canonical(before.days) !== canonical(after.days)) out.push("days: the recorded days differ");
@@ -86,22 +96,9 @@ export function diffLocks(before: NumberLock, after: NumberLock): string[] {
   for (const r of [...new Set([...Object.keys(before.runs), ...Object.keys(after.runs)])].sort()) {
     const a = before.runs[r], b = after.runs[r];
     if (!a || !b) { out.push(`${r}: run missing ${a ? "after" : "before"}`); continue; }
-    for (const k of Object.keys(a)) if (k in b && a[k] !== b[k]) out.push(`${r} ${k}`);
+    for (const k of Object.keys(a))
+      if (!(k in b)) { if (!DROPPED_KEYS.includes(k)) out.push(`${r} ${k}: no longer given`); }
+      else if (a[k] !== b[k]) out.push(`${r} ${k}`);
   }
   return out;
-}
-
-const keysOf = (l: NumberLock) => new Set(Object.values(l.runs).flatMap((r) => Object.keys(r)));
-
-/**
- * Result keys deliberately dropped from the engine (no app reader): a key the lock had and the engine no longer gives
- * must be named here, so a missing figure never passes unnoticed.
- */
-export const DROPPED_KEYS: readonly string[] = [];
-
-/** Result keys `before` had and `after` lacks: `dropped` are listed in DROPPED_KEYS, `lost` are not (a failure). */
-export function goneKeys(before: NumberLock, after: NumberLock): { dropped: string[]; lost: string[] } {
-  const kept = keysOf(after);
-  const gone = [...keysOf(before)].filter((k) => !kept.has(k)).sort();
-  return { dropped: gone.filter((k) => DROPPED_KEYS.includes(k)), lost: gone.filter((k) => !DROPPED_KEYS.includes(k)) };
 }
