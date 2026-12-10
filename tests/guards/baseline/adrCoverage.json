@@ -1,0 +1,16 @@
+{
+  "adr-number-twice": {},
+  "adr-without-test": {
+    "0008-mtr-rows-pulled-hourly-by-row-key.md": 1,
+    "0009-new-accounts-start-closed.md": 1,
+    "0010-planner-library-lives-in-its-database.md": 1,
+    "0011-same-inputs-same-plan.md": 1,
+    "0012-one-week-at-thirty-units-per-assembly-a-day.md": 1,
+    "0013-cutting-due-four-days-before-the-oven.md": 1,
+    "0014-planner-reads-machines-and-orders-from-the-app.md": 1,
+    "0027-meter-box-plan-tracks-dmb-and-smb.md": 1,
+    "0028-ai-maps-plan-columns-code-reads-figures.md": 1,
+    "0029-one-weekly-plan-store.md": 1,
+    "0030-one-accepted-plan-per-week-from-the-backlog-it-read.md": 1
+  }
+}
