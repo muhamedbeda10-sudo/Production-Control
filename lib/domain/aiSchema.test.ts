@@ -126,7 +126,7 @@ describe("the read-only login", () => {
     const sql = readFileSync("prisma/migrations/20261211090000_ai_reader_counted_rows/migration.sql", "utf8");
     for (const [table, { view }] of Object.entries(AI_TABLE_VIEWS)) {
       expect(sql).toContain(`REVOKE ALL ON TABLE "${table}" FROM ai_reader;`);
-      expect(sql).toMatch(new RegExp(`CREATE VIEW "${view}" WITH \\(security_barrier\\) AS\\s+SELECT \\* FROM "${table}" WHERE`));
+      expect(sql).toMatch(new RegExp(`CREATE OR REPLACE VIEW "${view}" WITH \\(security_barrier\\) AS\\s+SELECT \\* FROM "${table}" WHERE`));
       expect(sql).toContain(`GRANT SELECT ON TABLE "${view}" TO ai_reader;`);
     }
     // the rights sit in a block that runs only where the role exists, so no deploy fails without it

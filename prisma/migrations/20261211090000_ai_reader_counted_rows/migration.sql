@@ -5,8 +5,8 @@
 -- 'sheet-gone' row, no voided row. A view reads with its owner's rights, so ai_reader needs no grant on "TrackRow".
 -- security_barrier: the view's filter runs before any condition of the query, so no function in a query's WHERE sees
 -- a row the view leaves out. SELECT * is fixed when the view is made: a column added to "TrackRow" later is added
--- here by re-making the view.
-CREATE VIEW "TrackRowLive" WITH (security_barrier) AS
+-- here by re-making the view. CREATE OR REPLACE (same columns): a retried run of this migration does not fail.
+CREATE OR REPLACE VIEW "TrackRowLive" WITH (security_barrier) AS
   SELECT * FROM "TrackRow" WHERE "origin" IS DISTINCT FROM 'sheet-gone' AND "voidedAt" IS NULL;
 
 -- the rights only where the role exists (0_init makes it; a database without it still takes this migration)
