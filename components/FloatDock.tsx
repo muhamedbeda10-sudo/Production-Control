@@ -1,7 +1,7 @@
 "use client";
 
-import type { ModalTone } from "@/components/Modal";
-import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { trapTab, type ModalTone } from "@/components/Modal";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import type { FloatName } from "@/components/floatWindow";
@@ -56,6 +56,16 @@ function useDock(name: FloatName, on: boolean, width: number): void {
   }, [name, on]);
 }
 
+// the last place the focus was on the page — not in a window, a popup or a
+// menu: where a window gives it back when it closes. Followed from the start,
+// before a window is first made (its opener is focused before it exists)
+let lastOnPage: HTMLElement | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener("focusin", (e) => {
+    if (e.target instanceof HTMLElement && !e.target.closest("[role=dialog], [role=menu]")) lastOnPage = e.target;
+  });
+}
+
 export function FloatWindow({
   name,
   label,
@@ -95,6 +105,23 @@ export function FloatWindow({
   };
   const keep = (w: number) => onWidth(clampDockWidth(w, max));
 
+  // the focus (audit UI-20): the last place it was on the page is where it
+  // goes back to when the window closes; expanded or on a phone the window
+  // is modal — the focus moves into it and Tab stays inside
+  useEffect(() => {
+    if (!shown) return;
+    const box = pop.current;
+    return () => {
+      const back = lastOnPage, active = document.activeElement;
+      if (back?.isConnected && (!active || active === document.body || box?.contains(active))) back.focus({ preventScroll: true });
+    };
+  }, [shown]);
+  useEffect(() => {
+    const box = pop.current;
+    // what the window focuses itself (the chat's box) is left alone
+    if (shown && layout !== "compact" && box && !box.contains(document.activeElement)) box.focus({ preventScroll: true });
+  }, [shown, layout]);
+
   return (
     <div hidden={!shown} className="no-print">
       {layout === "large" && shown && <div className="ai-overlay" onClick={onClose} aria-hidden />}
@@ -109,7 +136,8 @@ export function FloatWindow({
         // windows take it from anywhere: floatWindow's useWindowChrome);
         // a box or menu open over it takes its own Escape first (Modal,
         // ContextMenu mark it handled), and the window stays
-        onKeyDown={layout === "compact" ? (e) => e.key === "Escape" && !e.defaultPrevented && onClose() : undefined}
+        onKeyDown={layout === "compact" ? (e) => e.key === "Escape" && !e.defaultPrevented && onClose() : (e) => { if (pop.current?.contains(e.target as Node)) trapTab(e.nativeEvent, pop.current); }} // a popup over it (a portal) keeps its own Tab
+        tabIndex={-1}
       >
         {layout === "compact" && (
           <ResizeHandle
