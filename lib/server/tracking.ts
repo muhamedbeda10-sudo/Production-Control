@@ -11,7 +11,7 @@ import { APP_ROW0, TYPED_NOTE, attKeyOf, intakeVocab, logCells, typedAttCells, t
 import { expectedPapers, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
-import { attendanceDays, engineAttendance, type EngineAttRow, lvTrackerRows, trTrackerRows } from "@/lib/tracking/oldTracker";
+import { attendanceDays, engineAttendance, logOf, type EngineAttRow, lvTrackerRows, trTrackerRows } from "@/lib/tracking/oldTracker";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
@@ -501,10 +501,7 @@ export async function engineOrders(): Promise<{ line: "TR" | "LV"; mo: string; b
 /** The Log rows (the papers recorded) of an order or a code, oldest first: an MO's own rows, or a BOM's. */
 export async function engineLogOf(scope: { mo?: string; bom?: string }): Promise<Cell[][]> {
   const held = await inputsInForce();
-  const mo = (scope.mo ?? "").trim().toUpperCase(), bom = (scope.bom ?? "").trim().toUpperCase();
-  if (!held || (!mo && !bom)) return [];
-  const up = (c: Cell | undefined) => String(c ?? "").trim().toUpperCase();
-  return held.inp.log.filter((r) => typeof r[0] === "number" && r[6] !== "" && r[6] !== null && (mo ? up(r[9]) === mo : up(r[10]) === bom));
+  return held ? logOf(held.inp, scope) : [];
 }
 
 // ---------- the old Shifts screen's attendance, from the engine (Beda 09-12 15:48) ----------

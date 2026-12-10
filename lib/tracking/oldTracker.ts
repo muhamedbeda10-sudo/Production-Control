@@ -217,3 +217,13 @@ export function attendanceDays(inp: TrackInputs): Map<string, Set<RosterDept>> {
   }
   return by;
 }
+
+// ---------- Trace: the papers recorded for an order ----------
+
+/** The Log rows (the papers recorded) of an order or a code, oldest first: an MO's own rows, or a BOM's. */
+export function logOf(inp: TrackInputs, scope: { mo?: string; bom?: string }): Cell[][] {
+  const mo = (scope.mo ?? "").trim().toUpperCase(), bom = (scope.bom ?? "").trim().toUpperCase();
+  if (!mo && !bom) return [];
+  const up = (c: Cell | undefined) => String(c ?? "").trim().toUpperCase();
+  return inp.log.filter((r) => typeof r[0] === "number" && r[6] !== "" && r[6] !== null && (mo ? up(r[9]) === mo : up(r[10]) === bom));
+}

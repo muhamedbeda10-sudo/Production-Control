@@ -1,8 +1,8 @@
 import "server-only";
 import { reportFor } from "@/lib/server/tracking";
-import { LINE_LOOK } from "@/lib/tracking/plans";
-import { isoOf, parseCell, serialOf, SHIFTS, viewRows } from "@/lib/tracking/views";
-import type { Grid, TrackOutput } from "@/lib/tracking/engine";
+import { isoOf, serialOf, SHIFTS } from "@/lib/tracking/views";
+import type { TrackOutput } from "@/lib/tracking/engine";
+import { PARTS, reportParts, type Part } from "@/lib/tracking/aiReport";
 import { guarded, json } from "./result";
 import { type ReadTool } from "./types";
 
@@ -12,44 +12,11 @@ import { type ReadTool } from "./types";
 // views give (lib/tracking/views.ts viewRows). Read-only, from the screens' cached run (lib/server/tracking.ts reportFor):
 // never a run of the engine per question.
 
-const PARTS = ["dashboard", "delayed", "machines", "departments"] as const;
-type Part = (typeof PARTS)[number];
 
 interface ReportInput {
   date?: string;
   shift?: (typeof SHIFTS)[number]["id"];
   parts?: Part[];
-}
-
-/** A view's rows as the screen shows its cells (a link is its shown text), trailing blanks off, blank rows dropped. */
-export function shownRows(rows: Grid): string[][] {
-  return rows.flatMap((r) => {
-    const c = r.map((v) => parseCell(v).text);
-    while (c.length && c[c.length - 1] === "") c.pop();
-    return c.length ? [c] : [];
-  });
-}
-
-// the engine's plan lines (raw.lines), in its order (engine LN3): transformers, LV panels, meter boxes
-const DASH_LINES = [LINE_LOOK.TX.plan, LINE_LOOK.LV.plan, LINE_LOOK.MB.plan];
-type RawLine = { none?: boolean; req?: number; dn?: number; left?: number; ach?: number; del?: number; nMO?: number; open?: number; prog?: number; done?: number; mk?: number; tg?: number | "" };
-type RawDash = { lines?: RawLine[]; mach?: string[]; logN?: number; logIss?: number; pcs?: Record<string, number>; pcsSh?: Record<string, [number, number]>; mtrQ?: number; att?: Record<string, [number, number]> };
-
-/** The Dashboard from the engine's own numbers (not its laid-out tiles): per line the plan to date and the report day's
- *  complete units against the target, then the report day itself (pieces per stage, machines, log, supply, workers). */
-export function dashboardOf(out: TrackOutput) {
-  const raw = (out.dash?.raw ?? {}) as RawDash;
-  const lines = (raw.lines ?? []).map((l, i) => l.none ? { line: DASH_LINES[i], orders: 0 } : {
-    line: DASH_LINES[i], plannedUnits: l.req, doneUnits: l.dn, remainingUnits: l.left,
-    achievement: l.req ? `${Math.round(((l.ach ?? l.dn ?? 0) / l.req) * 100)}%` : "0%",
-    mos: l.nMO, openMos: l.open, delayedMos: l.del, notLateMos: l.prog, finishedMos: l.done,
-    reportDay: { completeUnits: l.mk, targetPerDay: l.tg },
-  });
-  const stages = Object.fromEntries(Object.entries(raw.pcs ?? {}).map(([st, n]) => [st, { pieces: n, day: raw.pcsSh?.[st]?.[0], night: raw.pcsSh?.[st]?.[1] }]));
-  return {
-    title: out.dash?.top, lines,
-    reportDay: { stages, machinesWorked: raw.mach?.length, logEntries: raw.logN, logEntriesWithIssues: raw.logIss, suppliedToArea2: raw.mtrQ, workersPresent: raw.att },
-  };
 }
 
 export const getProductionReport: ReadTool<ReportInput> = {
@@ -79,18 +46,11 @@ export const getProductionReport: ReadTool<ReportInput> = {
     // the Delayed MOs carry the missing papers, which only a whole-day run has (as the Dashboard)
     const whole = want.has("delayed") && rep.out.gaps?.off && day ? await reportFor(day, SHIFTS[0].id) : null;
     const out: TrackOutput = whole ? { ...rep.out, gaps: whole.out.gaps } : rep.out;
-    const view = (id: "delayed" | "machines" | "daily") => { const v = viewRows(out, id); return { title: v.top || undefined, rows: shownRows(v.rows) }; };
-    const read: Record<Part, () => unknown> = {
-      dashboard: () => dashboardOf(out),
-      delayed: () => ({ count: out.dl?.n ?? null, ...view("delayed") }),
-      machines: () => view("machines"),
-      departments: () => view("daily").rows,
-    };
     return json({
       day, shift: rep.shift.id,
       ...(i.date && serialOf(i.date) !== rep.rd ? { note: `${i.date} is not a recorded day: this is the newest recorded day` } : {}),
       recordedDays: rep.days.slice(0, 14).map(isoOf),
-      ...Object.fromEntries(PARTS.filter((p) => want.has(p)).map((p) => [p, read[p]()])),
+      ...reportParts(out, want),
     });
   }, "read the production report"),
 };
