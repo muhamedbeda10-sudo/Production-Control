@@ -5,7 +5,7 @@ import { N, num0, blank, col, eq, isNum, lc, padRow, stableSort, str, trimS, flo
 import { DWD, eomonth, fmtDM, fmtDMY, isOff, pad2, monthLabel, monthValue, monthsSort, serialOf, workdayIntl, ymd } from "./dates";
 import { LINES, LINE_ORDER, LVP, MBP, MB_PRESS, PLAN, SHOT, STAGES, STAGES4, STAGE_ORDER, TRACK_START, TXP, isWStep, noStage, type Line } from "./layout";
 import { ATT_HEADS, LOG_COLS, attendanceRecords, listsRows, productionRecords, stageRows, type ProductionRecord, fgTransfers, moFollowUps, mtrLines, partsMapLines, weeklyPlanLines, zeroPapers, type WeeklyPlanLine } from "./inputs/tables";
-import type { BendFloor, Bucket, BucketState, CalcRow, DoneField, Effect, LogExtra, Order, PartsMap, Placed, TrackInputs } from "./types";
+import type { BendFloor, Bucket, BucketState, OrderStage, DoneField, Effect, LogExtra, Order, PartsMap, Placed, TrackInputs } from "./types";
 
 const DET_GID = 900118; // the Details tab's sheet id (format-scripts/details_setup.py): every MO, its numbers and its Log rows (D160)
 // A link lands on its whole block, highlighted, at the TOP of the screen (Beda 09-12 08:33 + 08:38, D203): it selects the
@@ -39,16 +39,16 @@ type SomeCuts = { [K in CutKey]?: Sums };
 interface Route { mo: Record<string, number>; why: string }
 /** An MTR line whose model does not match its SOI cleanly (MTR tab review block). */
 interface MtrReview { d: number; soi: string; msn: string; part: string; q: Cell; mtr: string; flag: string; bom: string; boms: string[] }
-type MtrField = 'AE0' | 'AEm' | 'AF' | 'AE';
+type MtrField = 'mtrPreTracking' | 'mtrBeforeMonth' | 'mtrBeforeDay' | 'mtrToDay';
 /** Whole-unit fields of a Calc row (sets of a 'pieces done' field; '' = no pieces per unit). */
-type SetField = 'H0' | 'W' | 'X' | 'Y' | 'W0' | 'X0' | 'Y0' | 'X1' | 'Y1' | 'Wm0' | 'Yr' | 'Yzo' | 'Yzr' | 'AG' | 'AH';
+type SetField = 'setsOpening' | 'setsDayStart' | 'setsDayShift' | 'setsDayEnd' | 'setsDayStartUnits' | 'setsDayShiftUnits' | 'setsDayEndUnits' | 'setsDayShiftRec' | 'setsDayEndRec' | 'setsMonthStart' | 'setsDayEndPreMtr' | 'setsMtrOnlyOpening' | 'setsMtrOnlyDayEnd' | 'setsSupplied' | 'setsSuppliedBefore';
 /** One plan tab's done cells as the plan shows them, the TX status column, and the MB / LV total row. */
 export interface PlanOut { grid: Grid; status: Cell[][]; tot: number[] | null; sum: Grid; sumTot?: Cell[]; sub?: { start: number; rows: Grid }; dk?: Grid }
 type Trio = [number, number, number];
 /** The Calc row / order fields that hold a number. */
-type CalcNum = { [K in keyof CalcRow]-?: CalcRow[K] extends number ? K : never }[keyof CalcRow];
+type CalcNum = { [K in keyof OrderStage]-?: OrderStage[K] extends number ? K : never }[keyof OrderStage];
 /** Loose pieces of the part-level buckets on one MO + stage + component (Pieces tab, Details). */
-interface PcsGot { c: CalcRow; map: PartsMap; conv?: number; loose: Record<string, number>; bks: string[] }
+interface PcsGot { c: OrderStage; map: PartsMap; conv?: number; loose: Record<string, number>; bks: string[] }
 /** The plan tabs' links to Details: per done cell and per MO cell. */
 export interface PlanLinks { grid: string[][]; mo: string[][] }
 /** The Dashboard month view: only the MOs planned in that month count. */
@@ -138,26 +138,26 @@ function computeAll(inp: TrackInputs) {
         let n = 1; while (usedKeys[lc(tab + '-N' + n)]) n++;
         k = tab + '-N' + n; usedKeys[lc(k)] = 1; newKeys[tab].push([r, k]);
       }
-      const o = { key: k as string | number, tab: tab, r: r, row: row, fg: fg, qtyRaw: col(row, P.qty) } as Order;
+      const o = { key: k as string | number, tab: tab, rowIdx: r, row: row, fg: fg, qtyRaw: col(row, P.qty) } as Order;
       o.line = tab === 'LV' ? col(row, P.line as number) : tab;
-      o.order = tab === 'TX' ? (r + 1) + P.orderAdd : weekNo(col(row, P.week as number)) * 1000 + (r + 1) + P.orderAdd;
+      o.seq = tab === 'TX' ? (r + 1) + P.orderAdd : weekNo(col(row, P.week as number)) * 1000 + (r + 1) + P.orderAdd;
       orders.push(o); orderByKey[lc(k)] = o;
       if (!blank(fg)) fgTab[tab][lc(fg)] = o.line;
     }
   });
 
   // ---------- Calc rows (static map + generated rows for new orders) ----------
-  let calc: CalcRow[] = [];
-  stageIn.forEach(function (c) { calc.push({ A: c.moKey, tabHint: c.tab, pcol: c.planCol, F: c.stage, G: c.part, H: c.opening } as CalcRow); });
+  let calc: OrderStage[] = [];
+  stageIn.forEach(function (c) { calc.push({ moKey: c.moKey, planTab: c.tab, planCol: c.planCol, stage: c.stage, part: c.part, openingCell: c.opening } as OrderStage); });
   // template: plan column -> [stage, part] per tab, from existing map
   const tmpl: Record<Line, Record<number, [Cell, Cell]>> = { TX: {}, MB: {}, LV: {} };
-  calc.forEach(function (c) { const o = orderByKey[lc(c.A)]; if (o && isNum(c.pcol)) tmpl[o.tab][c.pcol] = [c.F, c.G]; });
+  calc.forEach(function (c) { const o = orderByKey[lc(c.moKey)]; if (o && isNum(c.planCol)) tmpl[o.tab][c.planCol] = [c.stage, c.part]; });
   LINES.forEach(function (tab) {
     newKeys[tab].forEach(function (nk) {
       const o = orderByKey[lc(nk[1])], cols = Object.keys(tmpl[tab]).map(Number).sort(function (a, b) { return a - b; });
       cols.forEach(function (pc) {
         const v = col(o.row, pc); if (v === '-' || v === 'OSP') return;
-        calc.push({ A: nk[1], tabHint: tab, pcol: pc, F: tmpl[tab][pc][0], G: tmpl[tab][pc][1], H: '' } as CalcRow);
+        calc.push({ moKey: nk[1], planTab: tab, planCol: pc, stage: tmpl[tab][pc][0], part: tmpl[tab][pc][1], openingCell: '' } as OrderStage);
       });
     });
   });
@@ -165,22 +165,22 @@ function computeAll(inp: TrackInputs) {
   // also when typed after the MO got its Calc rows): it never counts in Done, Achievement or the stage sets
   const naCells: [Order, number][] = []; // [order, plan column] of the cells a part never passes (NO_STAGE): written as '-'
   calc = calc.filter(function (c) {
-    const o = orderByKey[lc(c.A)]; if (!o) return false;
-    if (noStage(o.tab, c.G, c.F)) { if (isNum(c.pcol)) naCells.push([o, c.pcol]); return false; }
-    const v = isNum(c.pcol) ? col(o.row, c.pcol) : ''; return v !== '-' && v !== 'OSP';
+    const o = orderByKey[lc(c.moKey)]; if (!o) return false;
+    if (noStage(o.tab, c.part, c.stage)) { if (isNum(c.planCol)) naCells.push([o, c.planCol]); return false; }
+    const v = isNum(c.planCol) ? col(o.row, c.planCol) : ''; return v !== '-' && v !== 'OSP';
   });
   calc.forEach(function (c) {
-    const o = orderByKey[lc(c.A)];
-    c.o = o; c.B = o.line; c.E = o.fg; c.I = N(o.qtyRaw); c.K = o.order;
-    c.Hn = c.Ht = N(c.H); c.J = Math.max(c.I - c.Hn, 0); // Ht: the opening as typed (Hn of a TX Bending / Cutting pair becomes the larger of the two)
-    c.Z = str(c.E) + '|' + str(c.F) + '|' + str(c.G);
-    c.V = perUnit.hasOwnProperty(lc(str(c.B) + '|' + str(c.G))) ? perUnit[lc(str(c.B) + '|' + str(c.G))] : '';
+    const o = orderByKey[lc(c.moKey)];
+    c.order = o; c.line = o.line; c.fg = o.fg; c.qty = N(o.qtyRaw); c.seq = o.seq;
+    c.opening = c.openingTyped = N(c.openingCell); c.needed = Math.max(c.qty - c.opening, 0); // Ht: the opening as typed (Hn of a TX Bending / Cutting pair becomes the larger of the two)
+    c.groupKey = str(c.fg) + '|' + str(c.stage) + '|' + str(c.part);
+    c.perUnit = perUnit.hasOwnProperty(lc(str(c.line) + '|' + str(c.part))) ? perUnit[lc(str(c.line) + '|' + str(c.part))] : '';
   });
-  function txTwins(f: (bend: CalcRow, cut: CalcRow) => void) { // TX Cutting / Bending rows of the same MO + component (bending = cutting, D105 + D148)
-    const cut: Record<string, CalcRow> = {}; calc.forEach(function (c) { if (c.o.tab === 'TX' && eq(c.F, 'Cutting')) cut[lc(c.A) + '|' + lc(str(c.G))] = c; });
-    calc.forEach(function (c) { const k = cut[lc(c.A) + '|' + lc(str(c.G))]; if (k && c.o.tab === 'TX' && eq(c.F, 'Bending')) f(c, k); });
+  function txTwins(f: (bend: OrderStage, cut: OrderStage) => void) { // TX Cutting / Bending rows of the same MO + component (bending = cutting, D105 + D148)
+    const cut: Record<string, OrderStage> = {}; calc.forEach(function (c) { if (c.order.tab === 'TX' && eq(c.stage, 'Cutting')) cut[lc(c.moKey) + '|' + lc(str(c.part))] = c; });
+    calc.forEach(function (c) { const k = cut[lc(c.moKey) + '|' + lc(str(c.part))]; if (k && c.order.tab === 'TX' && eq(c.stage, 'Bending')) f(c, k); });
   }
-  txTwins(function (b, c) { const h = Math.max(b.Hn, c.Hn); [b, c].forEach(function (x) { if (x.Hn < h) { x.Hn = h; x.J = Math.max(x.I - h, 0); } }); }); // opening balance: Bending = Cutting, the larger of the two typed (D105, D148)
+  txTwins(function (b, c) { const h = Math.max(b.opening, c.opening); [b, c].forEach(function (x) { if (x.opening < h) { x.opening = h; x.needed = Math.max(x.qty - h, 0); } }); }); // opening balance: Bending = Cutting, the larger of the two typed (D105, D148)
 
   // ---------- Lists E: FG list ----------
   const fgSeen: Record<string, 1> = {}; let fgList: Cell[] = [];
@@ -434,7 +434,7 @@ function computeAll(inp: TrackInputs) {
     if (g && g.ko && g.ko.length) g.ko.forEach(function (x) { os.push(x[0]); });
     else if (pendO[i]) os.push(pendO[i]); else if (logX[i].o) os.push(logX[i].o);
     const mo: string[] = [], kv: string[] = [];
-    os.forEach(function (o) { const m = str(o.AO) || ('SOI ' + str(o.AN)); if (mo.indexOf(m) < 0) mo.push(m); const k = str(o.AQ).split(' · ')[0]; if (k && kv.indexOf(k) < 0) kv.push(k); });
+    os.forEach(function (o) { const m = str(o.mo) || ('SOI ' + str(o.soi)); if (mo.indexOf(m) < 0) mo.push(m); const k = str(o.product).split(' · ')[0]; if (k && kv.indexOf(k) < 0) kv.push(k); });
     if (!mo.length && !blank(log[i].mo)) mo.push(str(log[i].mo)); // not placed (a shot blasting step): the MO as typed
     return [mo.join(' / '), kv.join(' / ')];
   }
@@ -496,9 +496,9 @@ function computeAll(inp: TrackInputs) {
       const un = Object.keys(all).map(Number).filter(function (n) { return !b.map[n] && all[n] > 0 && legKey[lc(b.line + '|' + b.F + '|' + n)] !== false; }).sort(function (a, c) { return a - c; });
       if (!k && !un.length) return;
       // the MO(s) the Pieces tab puts this bucket's loose pieces on (same split, pcsGot), so the link opens that MO's block
-      const gl = Object.keys(pg).map(function (gk) { return pg[gk]; }).filter(function (g) { return g.bks.indexOf(x.bk) >= 0; }).sort(function (a, c) { return a.c.K - c.c.K; });
-      const c0 = gl[0] && gl[0].c, o = c0 ? c0.o : ppMO(x), r = c0 && at[lc(c0.A + '|' + str(c0.F) + '|' + str(c0.G))];
-      const mo = (o ? str(o.AO) || ('SOI ' + str(o.AN)) : x.ref) + (gl.length > 1 ? '  (+' + (gl.length - 1) + ')' : ''), kv = o ? str(o.AQ).split(' · ')[0] : '', fb = o ? fgBom(o) : str(x.model || x.fg);
+      const gl = Object.keys(pg).map(function (gk) { return pg[gk]; }).filter(function (g) { return g.bks.indexOf(x.bk) >= 0; }).sort(function (a, c) { return a.c.seq - c.c.seq; });
+      const c0 = gl[0] && gl[0].c, o = c0 ? c0.order : ppMO(x), r = c0 && at[lc(c0.moKey + '|' + str(c0.stage) + '|' + str(c0.part))];
+      const mo = (o ? str(o.mo) || ('SOI ' + str(o.soi)) : x.ref) + (gl.length > 1 ? '  (+' + (gl.length - 1) + ')' : ''), kv = o ? str(o.product).split(' · ')[0] : '', fb = o ? fgBom(o) : str(x.model || x.fg);
       const next = nums.filter(function (n) { return have[n] < b.map[n].pcs; }).map(function (n) { return 'P' + n + ' ×' + (b.map[n].pcs - have[n]); }).join('   ');
       nums.forEach(function (n, j) {
         const p = b.map[n].pcs, h = have[n];
@@ -512,7 +512,7 @@ function computeAll(inp: TrackInputs) {
       if (gl.length) Object.keys(b.map).map(Number).sort(function (a, c) { return a - c; }).forEach(function (n) { // its NOT KEY parts (Beda 09-12 09:14, D204)
         if (!isNK(b.map, n)) return;
         const p = b.map[n].pcs; let need = 0, done = 0;
-        gl.forEach(function (g) { const c = g.c; need += c.I * p; done += pcsDone(c, b.map, n, 0, 0, RD * 2 + 1); });
+        gl.forEach(function (g) { const c = g.c; need += c.qty * p; done += pcsDone(c, b.map, n, 0, 0, RD * 2 + 1); });
         out.push(['Q', '', '', '', '', '', '', n, (b.map[n].name || '') + '  ·  ' + p + ' / unit  ·  not key', '', 'MO needs ' + fmtInt(need) + '  ·  cut ' + fmtInt(done) + '  ·  left ' + fmtInt(need - done), '']);
       });
     });
@@ -528,7 +528,7 @@ function computeAll(inp: TrackInputs) {
       const nums = numsOf(b).slice().sort(function (a, c) { return a - c; }), z = cumThrough(b, lo), all = cumThrough(b, hi), s0 = bucketState(b, lo).sets, u = x.units, mos: string[] = [];
       tot += u;
       b.rows.forEach(function (i) { const g = placedRow[i]; if (log[i].date === RD && g) g.o.forEach(function (m: string) { if (mos.indexOf(m) < 0) mos.push(m); }); });
-      const o = ppMO(x), kv = o ? str(o.AQ).split(' · ')[0] : '', fb = o ? fgBom(o) : str(x.model || x.fg), mo = mos.length ? mos.join(' / ') : (o ? str(o.AO) : x.ref);
+      const o = ppMO(x), kv = o ? str(o.product).split(' · ')[0] : '', fb = o ? fgBom(o) : str(x.model || x.fg), mo = mos.length ? mos.join(' / ') : (o ? str(o.mo) : x.ref);
       nums.forEach(function (n, j) {
         const p = b.map[n].pcs, lb = Math.max(0, (z[n] || 0) - s0 * p), cut = (all[n] || 0) - (z[n] || 0), used = u * p;
         out.push([j ? '' : u, j ? '' : mo, j ? '' : kv, j ? '' : fb, n, (b.map[n].name || '') + '  ·  ' + p + ' / unit', lb, cut, used, Math.min(lb, used), Math.max(0, (all[n] || 0) - (s0 + u) * p)]);
@@ -567,8 +567,8 @@ function computeAll(inp: TrackInputs) {
       const pt = mtrMap[lc(trimS(m.item))]; if (!eq(m.date, RD) || blank(pt) || pt === undefined || !eq(pt, part) || !isNum(m.qty)) return;
       const soi = trimS(m.soi), sois = soi.split(/\s*[&,\/]\s*/).map(lc), mb = msnBom(m.msn, soiBoms[lc(soi)]), mo: string[] = [], kv: string[] = [];
       orders.forEach(function (o) {
-        if (o.tab !== 'TX' || (sois.indexOf(lc(trimS(str(o.AN)))) < 0 && !eq(o.AN, soi)) || (mb.bom && o.bom && !eq(o.bom, mb.bom))) return;
-        if (mo.indexOf(str(o.AO)) < 0) mo.push(str(o.AO)); const k = str(o.AQ).split(' · ')[0]; if (k && kv.indexOf(k) < 0) kv.push(k);
+        if (o.tab !== 'TX' || (sois.indexOf(lc(trimS(str(o.soi)))) < 0 && !eq(o.soi, soi)) || (mb.bom && o.bom && !eq(o.bom, mb.bom))) return;
+        if (mo.indexOf(str(o.mo)) < 0) mo.push(str(o.mo)); const k = str(o.product).split(' · ')[0]; if (k && kv.indexOf(k) < 0) kv.push(k);
       });
       recs.push([fmtDMY(m.date as number), str(m.mtrNo), soi, str(m.msn), mo.join(' / '), kv.join(' / '), str(m.item), str(m.partCode), m.qty, str(m.planMonth), '']);
     });
@@ -655,35 +655,35 @@ function computeAll(inp: TrackInputs) {
   // the lines with no BoM over the SOI's MOs in order; over (optional) collects what did not fit
   function mtrFill(map: Sums, f: MtrField, over?: Sums) {
     Object.keys(byAA).forEach(function (k) {
-      const rows = byAA[k].slice().sort(function (a, b) { return a.K - b.K; }), left: Sums = {}; let pool = sumIf(map, rows[0].AA + '|');
+      const rows = byAA[k].slice().sort(function (a, b) { return a.seq - b.seq; }), left: Sums = {}; let pool = sumIf(map, rows[0].mtrKey + '|');
       rows.forEach(function (c) { // an MO with no BoM in the plan has no bucket of its own: it takes from the project pool only
-        const kb = lc(c.o.bom); if (!kb) { c[f] = 0; return; }
-        if (!(kb in left)) left[kb] = sumIf(map, c.AA + '|' + kb);
-        const t = Math.min(left[kb], c.I); left[kb] -= t; c[f] = t;
+        const kb = lc(c.order.bom); if (!kb) { c[f] = 0; return; }
+        if (!(kb in left)) left[kb] = sumIf(map, c.mtrKey + '|' + kb);
+        const t = Math.min(left[kb], c.qty); left[kb] -= t; c[f] = t;
       });
-      rows.forEach(function (c) { const t = Math.min(pool, c.I - N(c[f])); c[f] = N(c[f]) + t; pool -= t; });
+      rows.forEach(function (c) { const t = Math.min(pool, c.qty - N(c[f])); c[f] = N(c[f]) + t; pool -= t; });
       if (over) { // what no MO of the plan needs, per SOI | component | BoM
-        Object.keys(left).forEach(function (kb) { if (left[kb] > 0) over[rows[0].AA + '|' + kb] = left[kb]; });
-        if (pool > 0) over[rows[0].AA + '|'] = pool;
+        Object.keys(left).forEach(function (kb) { if (left[kb] > 0) over[rows[0].mtrKey + '|' + kb] = left[kb]; });
+        if (pool > 0) over[rows[0].mtrKey + '|'] = pool;
       }
     });
   }
 
   // ---------- Calc per row ----------
-  const byZ: Record<string, CalcRow[]> = {}, byAA: Record<string, CalcRow[]> = {};
-  calc.forEach(function (c) { (byZ[lc(c.Z)] = byZ[lc(c.Z)] || []).push(c); });
+  const byZ: Record<string, OrderStage[]> = {}, byAA: Record<string, OrderStage[]> = {};
+  calc.forEach(function (c) { (byZ[lc(c.groupKey)] = byZ[lc(c.groupKey)] || []).push(c); });
   // TX Delivery rows: AA = the MTR key (SOI | component); the supply fills the MOs of its BoM oldest first (mtrFill):
   // AE0 = supplied before tracking started (part of the opening), AF before the report day, AE through it
   calc.forEach(function (c) {
-    c.AA = (c.o.tab === 'TX' && eq(c.F, 'Delivery')) ? str(c.o.row[PLAN.TX.soi] === undefined ? '' : col(c.o.row, PLAN.TX.soi)) + '|' + str(c.G) : '';
-    if (c.AA !== '') (byAA[lc(c.AA)] = byAA[lc(c.AA)] || []).push(c);
+    c.mtrKey = (c.order.tab === 'TX' && eq(c.stage, 'Delivery')) ? str(c.order.row[PLAN.TX.soi] === undefined ? '' : col(c.order.row, PLAN.TX.soi)) + '|' + str(c.part) : '';
+    if (c.mtrKey !== '') (byAA[lc(c.mtrKey)] = byAA[lc(c.mtrKey)] || []).push(c);
   });
-  const rollGrp: Record<string, CalcRow[]> = {}; // the rows of one MO + component, last stage first
-  calc.forEach(function (c) { const k = lc(c.A) + '|' + lc(str(c.G)); (rollGrp[k] = rollGrp[k] || []).push(c); });
-  Object.keys(rollGrp).forEach(function (k) { rollGrp[k].sort(function (a, b) { return STAGES.indexOf(str(b.F)) - STAGES.indexOf(str(a.F)); }); });
-  calc.forEach(function (c) { if (c.AA === '') c.AE0 = c.AE = c.AF = c.AEm = ''; });
+  const rollGrp: Record<string, OrderStage[]> = {}; // the rows of one MO + component, last stage first
+  calc.forEach(function (c) { const k = lc(c.moKey) + '|' + lc(str(c.part)); (rollGrp[k] = rollGrp[k] || []).push(c); });
+  Object.keys(rollGrp).forEach(function (k) { rollGrp[k].sort(function (a, b) { return STAGES.indexOf(str(b.stage)) - STAGES.indexOf(str(a.stage)); }); });
+  calc.forEach(function (c) { if (c.mtrKey === '') c.mtrPreTracking = c.mtrToDay = c.mtrBeforeDay = c.mtrBeforeMonth = ''; });
   const overPre: Sums = {}, overTo: Sums = {};
-  mtrFill(mtrPre, 'AE0', overPre); mtrFill(mtrPreM, 'AEm'); mtrFill(mtrBefore, 'AF'); mtrFill(mtrTo, 'AE', overTo);
+  mtrFill(mtrPre, 'mtrPreTracking', overPre); mtrFill(mtrPreM, 'mtrBeforeMonth'); mtrFill(mtrBefore, 'mtrBeforeDay'); mtrFill(mtrTo, 'mtrToDay', overTo);
   // supplied since tracking started and needed by no MO of the plan (older over-supply is history, it stays out)
   const mtrOver = Object.keys(overTo).map(function (k) { const p = k.split('|'); return { aa: p[0] + '|' + p[1], bom: p[2], q: overTo[k] - (overPre[k] || 0) }; }).filter(function (x) { return x.q > 0; });
   // Allocation per FG|stage|part, orders oldest first. A Log row that names an MO goes to that MO; what the MO does not need
@@ -691,7 +691,7 @@ function computeAll(inp: TrackInputs) {
   // BoM (Beda 07-12 13:01): what is left stays 'not placed' for review. Only rows with the FG alone are spread over all
   // open orders of the FG, oldest first. Each MO is capped at what it still needs (J).
   function pinSum(pm: SomeCuts, cuts: CutKey[], k: string) { return cuts.reduce(function (t, c) { return t + sumIf(pm[c]!, k); }, 0); }
-  function bomKey(c: CalcRow) { return c.o.bom ? lc(str(c.E) + '|' + c.o.bom) : ''; }
+  function bomKey(c: OrderStage) { return c.order.bom ? lc(str(c.fg) + '|' + c.order.bom) : ''; }
   // Paper BoM corrections (Lists AJ:AM: Paper BoM, Component, Counted on MO, Decided; Beda's cards 07-12 13:26): what the
   // papers recorded under a BoM beyond what the MOs of that BoM need belongs to the MO(s) listed there (the paper wrote
   // the wrong BoM). Only the listed pairs: 'no crossing to another BoM' stays the rule for everything else.
@@ -702,27 +702,27 @@ function computeAll(inp: TrackInputs) {
     (ROUTE[rk] = ROUTE[rk] || { mo: {}, why: str(l.routeWhy) }).mo[lc(trimS(str(rm)))] = 1;
   }
   function routeOf(bk: string, part: Cell): Route | null { return bk ? ROUTE[bk.slice(bk.indexOf('|') + 1) + '|' + lc(str(part))] : null; } // bk: a bomKey
-  function moNo(c: CalcRow) { return lc(trimS(str(col(c.o.row, PLAN[c.o.tab].mo)))); }
-  function allocZ(list: CalcRow[], total: number, cuts: CutKey[], spill?: Sums | null, pmM?: SomeCuts, pmB?: SomeCuts, pmZ?: SomeCuts, capOf?: (c: CalcRow) => number) { // spill (optional): records the pinned qty that did not fit its own MO / BoM; capOf (optional): what an MO can still take
-    const pinM_ = pmM || pinM, pinB_ = pmB || pinB, rem = list.map(capOf || function (c) { return c.J; }), got = list.map(function () { return 0; });
+  function moNo(c: OrderStage) { return lc(trimS(str(col(c.order.row, PLAN[c.order.tab].mo)))); }
+  function allocZ(list: OrderStage[], total: number, cuts: CutKey[], spill?: Sums | null, pmM?: SomeCuts, pmB?: SomeCuts, pmZ?: SomeCuts, capOf?: (c: OrderStage) => number) { // spill (optional): records the pinned qty that did not fit its own MO / BoM; capOf (optional): what an MO can still take
+    const pinM_ = pmM || pinM, pinB_ = pmB || pinB, rem = list.map(capOf || function (c) { return c.needed; }), got = list.map(function () { return 0; });
     if (!list.length) return got;
     function give(j: number, amt: number) { const u = Math.min(amt, rem[j]); if (u <= 0) return 0; got[j] += u; rem[j] -= u; return u; }
-    const sp = lc(str(list[0].F) + '|' + str(list[0].G)), overB: Sums = {}; let free = total - pinSum(pmZ || pinZ, cuts, list[0].Z);
+    const sp = lc(str(list[0].stage) + '|' + str(list[0].part)), overB: Sums = {}; let free = total - pinSum(pmZ || pinZ, cuts, list[0].groupKey);
     list.forEach(function (c, j) {
-      const p = pinSum(pinM_, cuts, lc(c.A) + '|' + str(c.F) + '|' + str(c.G)); if (p <= 0) return;
+      const p = pinSum(pinM_, cuts, lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part)); if (p <= 0) return;
       const over = p - give(j, p); if (over <= 0) return;
-      if (spill) spill['MO:' + lc(c.A) + '|' + sp] = over;
-      if (c.o.bom) overB[bomKey(c)] = (overB[bomKey(c)] || 0) + over; else free += over; // a line without BoMs (LV, MB): any MO of the FG
+      if (spill) spill['MO:' + lc(c.moKey) + '|' + sp] = over;
+      if (c.order.bom) overB[bomKey(c)] = (overB[bomKey(c)] || 0) + over; else free += over; // a line without BoMs (LV, MB): any MO of the FG
     });
     const leftB: Sums = {};
     list.forEach(function (c) {
       const bk = bomKey(c); if (!bk || bk in leftB) return;
-      let amt = pinSum(pinB_, cuts, bk + '|' + str(c.F) + '|' + str(c.G)) + (overB[bk] || 0);
+      let amt = pinSum(pinB_, cuts, bk + '|' + str(c.stage) + '|' + str(c.part)) + (overB[bk] || 0);
       list.forEach(function (d, j) { if (amt > 0 && bomKey(d) === bk) amt -= give(j, amt); });
       leftB[bk] = amt;
     });
     Object.keys(leftB).forEach(function (bk) { // after every BoM took its own: a corrected paper BoM gives its rest to the listed MO(s)
-      let amt = leftB[bk]; const rt = routeOf(bk, list[0].G);
+      let amt = leftB[bk]; const rt = routeOf(bk, list[0].part);
       if (rt) list.forEach(function (d, j) { if (amt > 0 && rt!.mo[moNo(d)]) amt -= give(j, amt); });
       if (spill && amt > 0) spill['BOM:' + bk + '|' + sp] = amt;
     });
@@ -732,17 +732,17 @@ function computeAll(inp: TrackInputs) {
   }
   const spillA: Sums = {};
   Object.keys(byZ).forEach(function (z) {
-    const list = byZ[z].slice().sort(function (a, b) { return a.K - b.K; });
+    const list = byZ[z].slice().sort(function (a, b) { return a.seq - b.seq; });
     const M = sumIf(sBefore, z), Nd = sumIf(sOnDay, z), O = sumIf(sOn, z);
     const gp = allocZ(list, M, ['b']), gq = allocZ(list, M + Nd, ['b', 'd']), gr = allocZ(list, M + O, ['b', 'o']), ga = allocZ(list, sumIf(sAll, z), ['a'], spillA);
     const gqE = allocZ(list, M + sumIf(sOnDayE, z), ['b', 'd'], null, pinME, pinBE, pinZE), grE = allocZ(list, M + sumIf(sOnE, z), ['b', 'o'], null, pinME, pinBE, pinZE);
     const gm = allocZ(list, sumIf(sBeforeM, z), ['m']); // done before the report month (Sheet 2)
-    list.forEach(function (c, j) { c.gqE = gqE[j]; c.grE = grE[j]; c.gm = gm[j]; });
-    list.forEach(function (c, j) { c.M = M; c.N = Nd; c.O = O; c.gp = gp[j]; c.gq = gq[j]; c.gr = gr[j]; c.ga = ga[j]; });
+    list.forEach(function (c, j) { c.placedDayShiftUnits = gqE[j]; c.placedDayUnits = grE[j]; c.placedBeforeMonth = gm[j]; });
+    list.forEach(function (c, j) { c.poolBefore = M; c.poolDayShift = Nd; c.poolDay = O; c.placedBefore = gp[j]; c.placedDayShift = gq[j]; c.placedDay = gr[j]; c.placedAll = ga[j]; });
     if (sumIf(bpS.a, z)) { // the TX bending papers on these MOs (D152), over the bending opening as typed
-      const bpAt = function (cuts: CutKey[]) { return allocZ(list, pinSum(bpS, cuts, z), cuts, null, bpM, bpB, bpZ, function (c) { return Math.max(c.I - c.Ht, 0); }); };
+      const bpAt = function (cuts: CutKey[]) { return allocZ(list, pinSum(bpS, cuts, z), cuts, null, bpM, bpB, bpZ, function (c) { return Math.max(c.qty - c.openingTyped, 0); }); };
       const bP = bpAt(['b']), bQ = bpAt(['b', 'd']), bR = bpAt(['b', 'o']), bA = bpAt(['a']), bPM = bpAt(['m']);
-      list.forEach(function (c, j) { c.bp = { P: c.Ht + bP[j], Q: c.Ht + bQ[j], R: c.Ht + bR[j], AI: c.Ht + bA[j], PM: c.Ht + bPM[j] }; });
+      list.forEach(function (c, j) { c.bendPapers = { pcsDayStart: c.openingTyped + bP[j], pcsDayShift: c.openingTyped + bQ[j], pcsDayEnd: c.openingTyped + bR[j], pcsToDate: c.openingTyped + bA[j], pcsMonthStart: c.openingTyped + bPM[j] }; });
     }
   });
   // Placed on MO (Beda 05-12 19:05): the MO(s) each Log row's qty landed on, in allocZ's order (MO pin, BoM pin,
@@ -751,7 +751,7 @@ function computeAll(inp: TrackInputs) {
   const pendO: (Order | null)[] = log.map(function () { return null; }); // per part Log row whose unit is not complete yet: the order the next unit goes to (Details)
   (function () {
     const got = placedRow, byZe: Record<string, Effect[]> = {};
-    function moLbl(c: CalcRow) { const t = c.o.tab, m = str(col(c.o.row, PLAN[t].mo)); return m || ('SOI ' + str(col(c.o.row, PLAN[t].soi))); }
+    function moLbl(c: OrderStage) { const t = c.order.tab, m = str(col(c.order.row, PLAN[t].mo)); return m || ('SOI ' + str(col(c.order.row, PLAN[t].soi))); }
     function slotE(e: Effect) { return isNum(e.A) ? e.A * 2 + (eq(e.B, 'Night') ? 1 : 0) : 1e12; }
     function credit(e: Effect, lbl: string, u: number, rt: Route | null | undefined, ord: Order) { // rt: placed by a paper BoM correction; ord: the plan row (Details)
       if (e.syn) return;
@@ -763,18 +763,18 @@ function computeAll(inp: TrackInputs) {
     }
     eff.forEach(function (e) { if (!isNum(e.q) || e.q <= 0) return; const z = lc(str(e.fg) + '|' + str(e.C) + '|' + str(e.part)); (byZe[z] = byZe[z] || []).push(e); });
     Object.keys(byZe).forEach(function (z) {
-      const list = (byZ[z] || []).slice().sort(function (a, b) { return a.K - b.K; }), cap = list.map(function (c) { return c.ga || 0; });
+      const list = (byZ[z] || []).slice().sort(function (a, b) { return a.seq - b.seq; }), cap = list.map(function (c) { return c.placedAll || 0; });
       const es = byZe[z].slice().sort(function (a, b) { return slotE(a) - slotE(b); }), left = es.map(function (e) { return e.q as number; });
-      function take(k: number, ok: (c: CalcRow) => boolean, rt?: Route) { const e = es[k]; list.forEach(function (c, j) { if (left[k] <= 0 || cap[j] <= 0 || !ok(c)) return; const u = Math.min(left[k], cap[j]); cap[j] -= u; left[k] -= u; credit(e, moLbl(c), u, rt, c.o);
-        if (e.i !== undefined && !e.syn) { const wk = lc(c.A) + '|' + str(c.F) + '|' + str(c.G); (wholeU[wk] = wholeU[wk] || []).push([slotE(e), u]); } }); } // whole-component rows: units made with all their parts (nkCut)
-      es.forEach(function (e, k) { if (e.pinMO) take(k, function (c) { return lc(c.A) === e.pinMO; }); });
+      function take(k: number, ok: (c: OrderStage) => boolean, rt?: Route) { const e = es[k]; list.forEach(function (c, j) { if (left[k] <= 0 || cap[j] <= 0 || !ok(c)) return; const u = Math.min(left[k], cap[j]); cap[j] -= u; left[k] -= u; credit(e, moLbl(c), u, rt, c.order);
+        if (e.i !== undefined && !e.syn) { const wk = lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part); (wholeU[wk] = wholeU[wk] || []).push([slotE(e), u]); } }); } // whole-component rows: units made with all their parts (nkCut)
+      es.forEach(function (e, k) { if (e.pinMO) take(k, function (c) { return lc(c.moKey) === e.pinMO; }); });
       es.forEach(function (e, k) { // what its MO did not need: the other MOs of the same BoM (any MO on a line without BoMs)
-        if (!e.pinMO) return; const own = list.filter(function (c) { return lc(c.A) === e.pinMO; })[0]; if (!own) return;
+        if (!e.pinMO) return; const own = list.filter(function (c) { return lc(c.moKey) === e.pinMO; })[0]; if (!own) return;
         const bk = bomKey(own); take(k, bk ? function (c) { return bomKey(c) === bk; } : function () { return true; });
       });
       es.forEach(function (e, k) { if (e.pinBOM) take(k, function (c) { return bomKey(c) === e.pinBOM; }); });
       es.forEach(function (e, k) { // paper BoM corrected (ROUTE): the rest goes to the listed MO(s)
-        const own = e.pinMO ? list.filter(function (c) { return lc(c.A) === e.pinMO; })[0] : null, rt = routeOf(e.pinBOM || (own ? bomKey(own) : ''), e.part);
+        const own = e.pinMO ? list.filter(function (c) { return lc(c.moKey) === e.pinMO; })[0] : null, rt = routeOf(e.pinBOM || (own ? bomKey(own) : ''), e.part);
         if (rt) take(k, function (c) { return rt!.mo[moNo(c)] === 1; }, rt);
       });
       es.forEach(function (e, k) {
@@ -785,9 +785,9 @@ function computeAll(inp: TrackInputs) {
       });
     });
     function nextMO(i: number) { // part rows whose unit is not complete yet: the MO the next unit goes to
-      const x = logX[i], z = lc(str(log[i].fg) + '|' + str(x.C) + '|' + str(log[i].part)), list = (byZ[z] || []).slice().sort(function (a, b) { return a.K - b.K; });
-      const c = list.filter(function (c) { return x.pinMO ? lc(c.A) === x.pinMO : (!x.pinBOM || bomKey(c) === x.pinBOM); }).filter(function (c) { return c.J > (c.ga || 0); })[0];
-      if (c) pendO[i] = c.o;
+      const x = logX[i], z = lc(str(log[i].fg) + '|' + str(x.C) + '|' + str(log[i].part)), list = (byZ[z] || []).slice().sort(function (a, b) { return a.seq - b.seq; });
+      const c = list.filter(function (c) { return x.pinMO ? lc(c.moKey) === x.pinMO : (!x.pinBOM || bomKey(c) === x.pinBOM); }).filter(function (c) { return c.needed > (c.placedAll || 0); })[0];
+      if (c) pendO[i] = c.order;
       return c ? moLbl(c) + ' · unit not complete yet' : 'unit not complete yet';
     }
     log.forEach(function (r, i) {
@@ -810,9 +810,9 @@ function computeAll(inp: TrackInputs) {
     const r = log[i], x = logX[i], g = placedRow[i], un = g ? g.un : 0; if (!(un > 0)) return null;
     const list = byZ[lc(str(r.fg) + '|' + str(x.C) + '|' + str(r.part))] || [];
     if (!list.length) return [un, 'not placed: no MO of this FG has ' + str(r.part) + ' ' + lc(str(x.C))];
-    const own = x.pinMO ? list.filter(function (c) { return lc(c.A) === x.pinMO; }) : (x.pinBOM ? list.filter(function (c) { return bomKey(c) === x.pinBOM; }) : list);
+    const own = x.pinMO ? list.filter(function (c) { return lc(c.moKey) === x.pinMO; }) : (x.pinBOM ? list.filter(function (c) { return bomKey(c) === x.pinBOM; }) : list);
     const bk = x.pinBOM || (own.length ? bomKey(own[0]) : ''), mine = x.pinMO && bk ? list.filter(function (c) { return bomKey(c) === bk; }) : own;
-    const closed = mine.length && mine.every(function (c) { return c.J <= 0; });
+    const closed = mine.length && mine.every(function (c) { return c.needed <= 0; });
     const who = x.pinMO ? 'its MO' + (bk ? ' and the MOs of its BoM' : '') : (x.bom ? 'the MOs of ' + x.bom : 'the open MOs of this FG');
     return [un, fmtInt(un) + (g!.rows ? ' units' : ' of ' + fmtInt(r.qty)) + ' not placed: ' + (!mine.length ? 'no MO of ' + (x.bom || 'this BoM') + ' has this part'
       : who + (closed ? ' were already finished' : ' need less'))];
@@ -831,30 +831,30 @@ function computeAll(inp: TrackInputs) {
     });
   })();
   calc.forEach(function (c) {
-    let L = 0; (byZ[lc(c.Z)] || []).forEach(function (d) { if (d.K < c.K) L += d.J; }); c.L = L;
+    let L = 0; (byZ[lc(c.groupKey)] || []).forEach(function (d) { if (d.seq < c.seq) L += d.needed; }); c.neededAhead = L;
     // pieces done: OP at the opening, P before the report day, Q through its day shift, R through the whole day, AI to
     // date; QE / RE = Q / R with part-level work as the day's own units; PM before the report month
-    c.OP = Math.max(c.Hn, N(c.AE0));
-    c.P = c.Hn + c.gp; c.Q = c.Hn + c.gq; c.R = c.Hn + c.gr; c.AI = c.Hn + c.ga;
-    c.QE = c.QF = c.Hn + c.gqE; c.RE = c.RF = c.Hn + c.grE; c.PM = c.Hn + (c.gm || 0); // QF / RF: by record (RULE 4), see the roll-back
-    c.S = c.gqE - c.gp; c.T = c.grE - c.gqE; c.U = c.grE - c.gp; // report day = the day's own units (Beda 06-12)
-    if (c.bp) { // a TX Bending row: never less than its bending papers show (D152); Cutting follows in the roll-back
-      (['P', 'Q', 'R', 'AI', 'PM'] satisfies (keyof BendFloor)[]).forEach(function (f) { c[f] = Math.max(c[f], c.bp![f]); });
-      c.QE = Math.max(c.QE, c.bp.Q); c.RE = Math.max(c.RE, c.bp.R);
-      c.QF = Math.max(c.QF, c.bp.P); c.RF = Math.max(c.RF, c.bp.P); // by record (RULE 4): the bending papers of the day are no production of the day, as the MTR of the day is not
+    c.pcsOpening = Math.max(c.opening, N(c.mtrPreTracking));
+    c.pcsDayStart = c.opening + c.placedBefore; c.pcsDayShift = c.opening + c.placedDayShift; c.pcsDayEnd = c.opening + c.placedDay; c.pcsToDate = c.opening + c.placedAll;
+    c.pcsDayShiftUnits = c.pcsDayShiftRec = c.opening + c.placedDayShiftUnits; c.pcsDayEndUnits = c.pcsDayEndRec = c.opening + c.placedDayUnits; c.pcsMonthStart = c.opening + (c.placedBeforeMonth || 0); // QF / RF: by record (RULE 4), see the roll-back
+    c.todayDayShift = c.placedDayShiftUnits - c.placedBefore; c.todayNightShift = c.placedDayUnits - c.placedDayShiftUnits; c.todayPieces = c.placedDayUnits - c.placedBefore; // report day = the day's own units (Beda 06-12)
+    if (c.bendPapers) { // a TX Bending row: never less than its bending papers show (D152); Cutting follows in the roll-back
+      (['pcsDayStart', 'pcsDayShift', 'pcsDayEnd', 'pcsToDate', 'pcsMonthStart'] satisfies (keyof BendFloor)[]).forEach(function (f) { c[f] = Math.max(c[f], c.bendPapers![f]); });
+      c.pcsDayShiftUnits = Math.max(c.pcsDayShiftUnits, c.bendPapers.pcsDayShift); c.pcsDayEndUnits = Math.max(c.pcsDayEndUnits, c.bendPapers.pcsDayEnd);
+      c.pcsDayShiftRec = Math.max(c.pcsDayShiftRec, c.bendPapers.pcsDayStart); c.pcsDayEndRec = Math.max(c.pcsDayEndRec, c.bendPapers.pcsDayStart); // by record (RULE 4): the bending papers of the day are no production of the day, as the MTR of the day is not
     }
     // Paper gaps only (no plan, tile or report reads these): P0 / R0 = P / R with the MTR as it stood before tracking
     // (what the papers alone give since 03-12); ZO / ZR = no typed opening and no Log, the MTR supply alone (before
     // tracking / through the report day). g0 = by record at the opening, the day's start and its end, before any floor of
     // the roll-back (a TX Bending row: the larger of its cutting copy and its bending papers, D152, so a short cutting
     // paper is listed as recorded below a later stage).
-    c.P0 = c.P; c.R0 = c.R; c.ZO = c.ZR = 0; c.g0 = [c.Hn, c.P, c.R];
+    c.pcsDayStartPreMtr = c.pcsDayStart; c.pcsDayEndPreMtr = c.pcsDayEnd; c.mtrOnlyOpening = c.mtrOnlyDayEnd = 0; c.recordedTrio = [c.opening, c.pcsDayStart, c.pcsDayEnd];
   });
   calc.forEach(function (c) {
-    if (c.AA === '') { c.AG = c.AH = ''; return; }
-    c.AG = blank(c.V) ? '' : floor(N(c.AE) / N(c.V)); c.AH = blank(c.V) ? '' : floor(N(c.AF) / N(c.V));
+    if (c.mtrKey === '') { c.setsSupplied = c.setsSuppliedBefore = ''; return; }
+    c.setsSupplied = blank(c.perUnit) ? '' : floor(N(c.mtrToDay) / N(c.perUnit)); c.setsSuppliedBefore = blank(c.perUnit) ? '' : floor(N(c.mtrBeforeDay) / N(c.perUnit));
     // TODAY Delivery per MO = MTR supplied on the report day (Beda 05-12 18:34); MTR has no shift: whole day in every shift view
-    const dl = Math.max(0, N(c.AE) - N(c.AF)); if (dl > 0) { c.S = Math.max(c.S, dl); c.T = Math.max(c.T, dl); c.U = Math.max(c.U, dl); }
+    const dl = Math.max(0, N(c.mtrToDay) - N(c.mtrBeforeDay)); if (dl > 0) { c.todayDayShift = Math.max(c.todayDayShift, dl); c.todayNightShift = Math.max(c.todayNightShift, dl); c.todayPieces = Math.max(c.todayPieces, dl); }
   });
   // Beda 05-12 14:17: recording lagged, so (1) supplied per MTR = delivered (TX), and (2) a later stage done means every earlier
   // stage of that part is done: the MTR and a later stage are a FLOOR under what the Log says, never added to it.
@@ -867,22 +867,22 @@ function computeAll(inp: TrackInputs) {
   // the day: it is 'supplied, no painting record' (Y0 - Y1) and stays in Done. So, per MO, line and scope:
   //   Done at the day's start + Finished by record + Supplied without record = Done at the day's end.
   // Today's pieces (S, T, U) stay as recorded.
-  const DONE_F: DoneField[] = ['OP', 'P', 'Q', 'R', 'AI', 'QE', 'RE', 'QF', 'RF', 'PM', 'P0', 'R0', 'ZO', 'ZR'];
-  function at3(c: CalcRow): Trio { return [c.OP, c.P, c.R]; } // pieces done at the opening, the day's start, its end
-  function lift3(c: CalcRow, was: Trio): Trio { const now = at3(c); return [now[0] - was[0], now[1] - was[1], now[2] - was[2]]; } // what a rule added to them
-  function setsOf(c: CalcRow) { // whole units of each 'pieces done' field
-    const vu = blank(c.V) ? null : N(c.V); function st(v: number) { return vu === null ? '' : floor(v / vu); }
-    c.H0 = st(Math.min(c.OP, c.P)); c.W = st(c.P); c.X = st(c.Q); c.Y = st(c.R); c.W0 = c.W; c.X0 = st(c.QE); c.Y0 = st(c.RE); c.X1 = st(c.QF); c.Y1 = st(c.RF); c.Wm0 = st(c.PM);
-    c.Yr = st(c.R0); c.Yzo = st(c.ZO); c.Yzr = st(c.ZR);
+  const DONE_F: DoneField[] = ['pcsOpening', 'pcsDayStart', 'pcsDayShift', 'pcsDayEnd', 'pcsToDate', 'pcsDayShiftUnits', 'pcsDayEndUnits', 'pcsDayShiftRec', 'pcsDayEndRec', 'pcsMonthStart', 'pcsDayStartPreMtr', 'pcsDayEndPreMtr', 'mtrOnlyOpening', 'mtrOnlyDayEnd'];
+  function at3(c: OrderStage): Trio { return [c.pcsOpening, c.pcsDayStart, c.pcsDayEnd]; } // pieces done at the opening, the day's start, its end
+  function lift3(c: OrderStage, was: Trio): Trio { const now = at3(c); return [now[0] - was[0], now[1] - was[1], now[2] - was[2]]; } // what a rule added to them
+  function setsOf(c: OrderStage) { // whole units of each 'pieces done' field
+    const vu = blank(c.perUnit) ? null : N(c.perUnit); function st(v: number) { return vu === null ? '' : floor(v / vu); }
+    c.setsOpening = st(Math.min(c.pcsOpening, c.pcsDayStart)); c.setsDayStart = st(c.pcsDayStart); c.setsDayShift = st(c.pcsDayShift); c.setsDayEnd = st(c.pcsDayEnd); c.setsDayStartUnits = c.setsDayStart; c.setsDayShiftUnits = st(c.pcsDayShiftUnits); c.setsDayEndUnits = st(c.pcsDayEndUnits); c.setsDayShiftRec = st(c.pcsDayShiftRec); c.setsDayEndRec = st(c.pcsDayEndRec); c.setsMonthStart = st(c.pcsMonthStart);
+    c.setsDayEndPreMtr = st(c.pcsDayEndPreMtr); c.setsMtrOnlyOpening = st(c.mtrOnlyOpening); c.setsMtrOnlyDayEnd = st(c.mtrOnlyDayEnd);
   }
   Object.keys(rollGrp).forEach(function (k) {
     const m = {} as Record<DoneField, number>; DONE_F.forEach(function (f) { m[f] = 0; });
     rollGrp[k].forEach(function (c) { // last stage first
-      if (c.AA !== '' && isNum(c.AE)) { (['P', 'QF', 'RF'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.AF)); }); (['Q', 'R', 'AI', 'QE', 'RE'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.AE)); }); c.PM = Math.max(c.PM, N(c.AEm));
-        (['P0', 'R0', 'ZO'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.AE0)); }); c.ZR = Math.max(c.ZR, N(c.AE)); }
-      DONE_F.forEach(function (f) { c[f] = Math.max(c[f], Math.min(m[f], c.I)); m[f] = Math.max(m[f], c[f]); });
+      if (c.mtrKey !== '' && isNum(c.mtrToDay)) { (['pcsDayStart', 'pcsDayShiftRec', 'pcsDayEndRec'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrBeforeDay)); }); (['pcsDayShift', 'pcsDayEnd', 'pcsToDate', 'pcsDayShiftUnits', 'pcsDayEndUnits'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrToDay)); }); c.pcsMonthStart = Math.max(c.pcsMonthStart, N(c.mtrBeforeMonth));
+        (['pcsDayStartPreMtr', 'pcsDayEndPreMtr', 'mtrOnlyOpening'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrPreTracking)); }); c.mtrOnlyDayEnd = Math.max(c.mtrOnlyDayEnd, N(c.mtrToDay)); }
+      DONE_F.forEach(function (f) { c[f] = Math.max(c[f], Math.min(m[f], c.qty)); m[f] = Math.max(m[f], c[f]); });
       setsOf(c);
-      c.g1 = at3(c); c.g1r = [c.OP, c.P0, c.R0]; // after the floors: with the MTR to date / with the MTR before tracking only
+      c.flooredTrio = at3(c); c.flooredPreMtrTrio = [c.pcsOpening, c.pcsDayStartPreMtr, c.pcsDayEndPreMtr]; // after the floors: with the MTR to date / with the MTR before tracking only
     });
   });
   // TX fins (Beda 07-12 13:01, card 'tank painted = its fins are welded'): Fins welding of an MO = max(recorded, Tank
@@ -890,29 +890,29 @@ function computeAll(inp: TrackInputs) {
   // earlier one is done, 05-12 14:17) across Tank -> Fins. Nobody records fins, so the day's own sets (W0, X0, Y0) and the
   // month's start follow the tank as well, else a unit with a blank Fins cell would never count as finished on a day.
   (function () {
-    const tankP: Record<string, CalcRow> = {}; calc.forEach(function (c) { if (c.o.tab === 'TX' && eq(c.F, 'Painting') && eq(c.G, 'Tank')) tankP[lc(c.A)] = c; });
+    const tankP: Record<string, OrderStage> = {}; calc.forEach(function (c) { if (c.order.tab === 'TX' && eq(c.stage, 'Painting') && eq(c.part, 'Tank')) tankP[lc(c.moKey)] = c; });
     calc.forEach(function (c) {
-      const t = c.o.tab === 'TX' && eq(c.F, 'Welding') && eq(c.G, 'Fins') ? tankP[lc(c.A)] : null; if (!t) return;
+      const t = c.order.tab === 'TX' && eq(c.stage, 'Welding') && eq(c.part, 'Fins') ? tankP[lc(c.moKey)] : null; if (!t) return;
       const was = at3(c);
-      DONE_F.forEach(function (f) { c[f] = Math.max(c[f], Math.min(t![f], c.I)); });
+      DONE_F.forEach(function (f) { c[f] = Math.max(c[f], Math.min(t![f], c.qty)); });
       setsOf(c);
-      c.gF = lift3(c, was); // what the tank added to the fins (Paper gaps)
+      c.finsLift = lift3(c, was); // what the tank added to the fins (Paper gaps)
     });
   })();
   txTwins(function (b, c) { // done to date: never less bent than cut (D105, D148)
     const was = at3(b);
     DONE_F.forEach(function (f) { b[f] = Math.max(b[f], c[f]); });
     setsOf(b);
-    b.gT = lift3(b, was); // what cutting added to bending after the floors (Paper gaps)
+    b.bendLift = lift3(b, was); // what cutting added to bending after the floors (Paper gaps)
   });
-  const calcByKey: Record<string, CalcRow[]> = {}; calc.forEach(function (c) { (calcByKey[lc(c.A)] = calcByKey[lc(c.A)] || []).push(c); });
+  const calcByKey: Record<string, OrderStage[]> = {}; calc.forEach(function (c) { (calcByKey[lc(c.moKey)] = calcByKey[lc(c.moKey)] || []).push(c); });
   function txFinish(p: Cell) { return eq(p, 'Core') || eq(p, 'Fins') ? 'Welding' : (eq(p, 'Mono Frame') || eq(p, 'Drain Valve') ? '' : 'Painting'); }
   // A component counts at a stage only when its plan has that stage and the stage is not past its finishing stage
   // (Core Frame ends at Welding: nothing of it is recorded in Painting). Delivery always counts: the MTR supplies it.
-  const combos: Record<string, 1> = {}; calc.forEach(function (c) { if (!blank(c.B)) combos[lc(c.B + '|' + c.F + '|' + c.G)] = 1; });
+  const combos: Record<string, 1> = {}; calc.forEach(function (c) { if (!blank(c.line)) combos[lc(c.line + '|' + c.stage + '|' + c.part)] = 1; });
   function stageOn(l: Cell, s: Cell, p: Cell) { return !!combos[lc(l + '|' + s + '|' + p)] && !(eq(l, 'TX') && eq(s, 'Painting') && txFinish(p) === 'Welding'); }
   function txDone(key: Cell, f: SetField) { // MIN over the MO's components at their finishing stage; blanks ignored; none -> 0
-    let m: number | null = null; (calcByKey[lc(key)] || []).forEach(function (c) { const v = c[f]; if (eq(c.F, txFinish(c.G)) && isNum(v)) m = m === null ? v : Math.min(m, v); });
+    let m: number | null = null; (calcByKey[lc(key)] || []).forEach(function (c) { const v = c[f]; if (eq(c.stage, txFinish(c.part)) && isNum(v)) m = m === null ? v : Math.min(m, v); });
     return m === null ? 0 : m;
   }
   // MO achievement (Beda 07-12 09:28, D115): the AVERAGE of its components' achievement. A component's achievement
@@ -924,22 +924,22 @@ function computeAll(inp: TrackInputs) {
   function compAch(o: Order) {
     const parts: Record<string, { t: number; n: number }> = {};
     (calcByKey[lc(o.key)] || []).forEach(function (c) {
-      if (!isNum(c.Y)) return;
-      let at = -1; for (let i = 0; i < ACH_STAGES.length; i++) if (eq(c.F, ACH_STAGES[i])) at = i;
+      if (!isNum(c.setsDayEnd)) return;
+      let at = -1; for (let i = 0; i < ACH_STAGES.length; i++) if (eq(c.stage, ACH_STAGES[i])) at = i;
       if (at < 0) return;
       if (o.tab === 'TX') {
-        const fin = txFinish(c.G);
+        const fin = txFinish(c.part);
         if (!fin || at === 1 || at > ACH_STAGES.indexOf(fin)) return; // no making stage / bending = cutting / past its end
       }
-      const k = lc(str(c.G)), p = parts[k] || (parts[k] = { t: 0, n: 0 });
-      p.t += Math.min(1, c.Y / o.AS); p.n++;
+      const k = lc(str(c.part)), p = parts[k] || (parts[k] = { t: 0, n: 0 });
+      p.t += Math.min(1, c.setsDayEnd / o.plannedQty); p.n++;
     });
     let t = 0, n = 0;
     for (const k in parts) { t += parts[k].t / parts[k].n; n++; }
-    return n ? t / n : Math.min(1, o.AW / o.AS);
+    return n ? t / n : Math.min(1, o.done / o.plannedQty);
   }
   function minifs(key: Cell, stage: string, f: SetField) { // MINIFS(Calc!f, A=key, F=stage); blanks ignored; none -> 0
-    let m: number | null = null; (calcByKey[lc(key)] || []).forEach(function (c) { const v = c[f]; if (eq(c.F, stage) && isNum(v) && stageOn(c.B, stage, c.G)) m = m === null ? v : Math.min(m, v); });
+    let m: number | null = null; (calcByKey[lc(key)] || []).forEach(function (c) { const v = c[f]; if (eq(c.stage, stage) && isNum(v) && stageOn(c.line, stage, c.part)) m = m === null ? v : Math.min(m, v); });
     return m === null ? 0 : m;
   }
 
@@ -950,14 +950,14 @@ function computeAll(inp: TrackInputs) {
     for (let r = 3; r < P.lastData; r++) grid.push(padRow((rows[r] || []).slice(P.doneFrom, P.doneTo + 1), P.doneTo - P.doneFrom + 1));
     planOut[tab] = { grid: grid, status: [], tot: null, sum: [] };
   });
-  naCells.forEach(function (x) { const P = PLAN[x[0].tab], g = planOut[x[0].tab].grid[x[0].r - 3], ci = x[1] - P.doneFrom; if (g && ci >= 0 && ci < g.length) g[ci] = '-'; });
+  naCells.forEach(function (x) { const P = PLAN[x[0].tab], g = planOut[x[0].tab].grid[x[0].rowIdx - 3], ci = x[1] - P.doneFrom; if (g && ci >= 0 && ci < g.length) g[ci] = '-'; });
   calc.forEach(function (c) {
-    if (!isNum(c.pcol)) return;
-    const P = PLAN[c.o.tab], g = planOut[c.o.tab].grid[c.o.r - 3], ci = c.pcol - P.doneFrom;
+    if (!isNum(c.planCol)) return;
+    const P = PLAN[c.order.tab], g = planOut[c.order.tab].grid[c.order.rowIdx - 3], ci = c.planCol - P.doneFrom;
     if (!g || ci < 0 || ci >= g.length) return;
     if (g[ci] === '-' || g[ci] === 'OSP') return; // typed "not needed" marker wins
-    const hideAlways = c.o.tab !== 'TX' && eq(c.F, 'Delivery');
-    g[ci] = (c.AI === 0 && (hideAlways || blank(c.H))) ? '' : c.AI;
+    const hideAlways = c.order.tab !== 'TX' && eq(c.stage, 'Delivery');
+    g[ci] = (c.pcsToDate === 0 && (hideAlways || blank(c.openingCell))) ? '' : c.pcsToDate;
   });
   const txStatus: Record<number, string> = {};
   (function () {
@@ -998,49 +998,49 @@ function computeAll(inp: TrackInputs) {
   const prior: Cell[][] = [['MO', 'SOI', 'FG Code']]; // header row 2 is inside COUNTIFS($AO$2:AO2,...)
   orders.forEach(function (o) {
     const P = PLAN[o.tab], row = o.row;
-    o.AN = col(row, P.soi);
-    const an = str(o.AN), dash = an.indexOf('-'); o.AM = dash >= 0 ? an.slice(0, dash) : o.AN;
-    o.AO = trimS(str(col(row, P.mo)).split('\n').join(' / '));
-    o.AR = o.fg; o.AS = N(o.qtyRaw);
-    if (blank(o.AR)) o.AP = '';
+    o.soi = col(row, P.soi);
+    const an = str(o.soi), dash = an.indexOf('-'); o.project = dash >= 0 ? an.slice(0, dash) : o.soi;
+    o.mo = trimS(str(col(row, P.mo)).split('\n').join(' / '));
+    o.fgCode = o.fg; o.plannedQty = N(o.qtyRaw);
+    if (blank(o.fgCode)) o.moKey = '';
     else {
-      const dup = prior.some(function (p) { return eq(p[0], o.AO) && eq(p[1], o.AN) && !blank(p[2]); });
-      o.AP = (o.AO === '' || o.AO === '-' ? 'No MO' : o.AO) + ' | ' + (blank(o.AN) ? '-' : str(o.AN)) + (dup ? ' · ' + o.key : '');
+      const dup = prior.some(function (p) { return eq(p[0], o.mo) && eq(p[1], o.soi) && !blank(p[2]); });
+      o.moKey = (o.mo === '' || o.mo === '-' ? 'No MO' : o.mo) + ' | ' + (blank(o.soi) ? '-' : str(o.soi)) + (dup ? ' · ' + o.key : '');
     }
-    prior.push([o.AO, o.AN, o.AR]);
+    prior.push([o.mo, o.soi, o.fgCode]);
     if (o.tab === 'TX') {
-      o.AQ = blank(col(row, PLAN.TX.kva)) ? '' : str(col(row, PLAN.TX.kva)) + ' kVA · ' + str(col(row, PLAN.TX.rating));
-      o.AT = col(row, PLAN.TX.month);
-      if (blank(o.AT)) o.AU = ''; else if (isNum(o.AT)) o.AU = eomonth(o.AT); else { const mv = monthValue(o.AT); o.AU = mv === null ? '' : eomonth(mv); }
-      o.AV = txStatus[o.r];
+      o.product = blank(col(row, PLAN.TX.kva)) ? '' : str(col(row, PLAN.TX.kva)) + ' kVA · ' + str(col(row, PLAN.TX.rating));
+      o.planMonth = col(row, PLAN.TX.month);
+      if (blank(o.planMonth)) o.dueDate = ''; else if (isNum(o.planMonth)) o.dueDate = eomonth(o.planMonth); else { const mv = monthValue(o.planMonth); o.dueDate = mv === null ? '' : eomonth(mv); }
+      o.planStatus = txStatus[o.rowIdx];
     } else {
       const PB = PLAN[o.tab as 'MB' | 'LV'];
-      o.AQ = col(row, PB.product);
-      o.AT = blank(col(row, PB.week)) ? 'Not scheduled' : col(row, PB.week);
+      o.product = col(row, PB.product);
+      o.planMonth = blank(col(row, PB.week)) ? 'Not scheduled' : col(row, PB.week);
       // the plan month (Beda 07-12 11:04: 'Dec-2026' instead of a WEEK, D118): due = its month end; an old 'WEEK n' = the Lists week end
-      const mvW = isNum(o.AT) ? o.AT : monthValue(o.AT); let wk: Cell | null = null;
-      if (mvW === null) { for (const l of lists) if (eq(l.week, o.AT)) { wk = l.weekEnd; break; } }
-      o.AU = mvW !== null ? eomonth(mvW) : (wk === null ? '' : wk as number);
-      o.AV = '';
+      const mvW = isNum(o.planMonth) ? o.planMonth : monthValue(o.planMonth); let wk: Cell | null = null;
+      if (mvW === null) { for (const l of lists) if (eq(l.week, o.planMonth)) { wk = l.weekEnd; break; } }
+      o.dueDate = mvW !== null ? eomonth(mvW) : (wk === null ? '' : wk as number);
+      o.planStatus = '';
     }
     // AMo = whole units completed in the report month through the report day, as recorded like today's AX / AY (Sheet 2).
     // A unit is done when every component is finished (Beda 05-12 17:18): painted; Core Frame at Welding (its shot blast
     // is not recorded) and Fins at Welding (their last plan stage); Mono Frame / Drain Valve left out. Later stages roll back.
     function mk(f: SetField) { return o.tab === 'TX' ? txDone(o.key, f) : minifs(o.key, 'Painting', f); }
-    o.AW0 = mk('H0'); o.AWs = mk('W'); o.AW = mk('Y'); o.AMo = mk('Y0') - mk('Wm0'); o.AX = mk('X1') - mk('W0'); o.AY = mk('Y1') - mk('X1'); o.AZ = o.AX + o.AY; o.AZm = mk('Y0') - mk('Y1'); o.AZc = Math.max(0, o.AW - mk('Yr')); o.AZo = [Math.max(0, o.AW0 - mk('Yzo')), Math.max(0, o.AW0 - mk('Yzr'))]; // AW0 opening, AWs start of the report day, AW its end; AX / AY = finished by record in its day / night shift; AZm = supplied that day with no record (RULE 4). Paper gaps only: AZc = units in Done at the day's end that the papers since tracking do not show (the MTR to date made them complete); AZo = opening units the MTR supply alone does not confirm [before tracking, through the report day]
-    o.BA = P.area;
-    if (o.tab === 'TX') { o.BB = minifs(o.key, 'Delivery', 'AG') - minifs(o.key, 'Delivery', 'AH'); o.BC = minifs(o.key, 'Delivery', 'AG'); }
-    else { o.BB = '—'; o.BC = '—'; } // no delivery stage for LV/MB (Beda 05-12 13:44)
-    o.BJ = o.order;
-    o.BR = (calcByKey[lc(o.key)] || []).reduce(function (s, c) { return s + c.U; }, 0);
-    const parts: string[] = []; (calcByKey[lc(o.key)] || []).forEach(function (c) { if (c.U > 0) parts.push(str(c.G) + ' ' + lc(str(c.F)) + ' ' + str(c.U)); });
-    o.BQ = parts.join('  ·  ');
+    o.doneAtOpening = mk('setsOpening'); o.doneAtDayStart = mk('setsDayStart'); o.done = mk('setsDayEnd'); o.doneThisMonth = mk('setsDayEndUnits') - mk('setsMonthStart'); o.finishedDayShift = mk('setsDayShiftRec') - mk('setsDayStartUnits'); o.finishedNightShift = mk('setsDayEndRec') - mk('setsDayShiftRec'); o.finishedOnDay = o.finishedDayShift + o.finishedNightShift; o.suppliedNoRecord = mk('setsDayEndUnits') - mk('setsDayEndRec'); o.doneBySupplyOnly = Math.max(0, o.done - mk('setsDayEndPreMtr')); o.openingOverSupply = [Math.max(0, o.doneAtOpening - mk('setsMtrOnlyOpening')), Math.max(0, o.doneAtOpening - mk('setsMtrOnlyDayEnd'))]; // AW0 opening, AWs start of the report day, AW its end; AX / AY = finished by record in its day / night shift; AZm = supplied that day with no record (RULE 4). Paper gaps only: AZc = units in Done at the day's end that the papers since tracking do not show (the MTR to date made them complete); AZo = opening units the MTR supply alone does not confirm [before tracking, through the report day]
+    o.area = P.area;
+    if (o.tab === 'TX') { o.deliveredOnDay = minifs(o.key, 'Delivery', 'setsSupplied') - minifs(o.key, 'Delivery', 'setsSuppliedBefore'); o.deliveredToDate = minifs(o.key, 'Delivery', 'setsSupplied'); }
+    else { o.deliveredOnDay = '—'; o.deliveredToDate = '—'; } // no delivery stage for LV/MB (Beda 05-12 13:44)
+    o.rank = o.seq;
+    o.loosePieces = (calcByKey[lc(o.key)] || []).reduce(function (s, c) { return s + c.todayPieces; }, 0);
+    const parts: string[] = []; (calcByKey[lc(o.key)] || []).forEach(function (c) { if (c.todayPieces > 0) parts.push(str(c.part) + ' ' + lc(str(c.stage)) + ' ' + str(c.todayPieces)); });
+    o.looseParts = parts.join('  ·  ');
   });
-  const orderByAP: Record<string, Order> = {}; orders.forEach(function (o) { if (o.AP !== '' && !(lc(o.AP) in orderByAP)) orderByAP[lc(o.AP)] = o; });
-  orders.forEach(function (o) { o.AL = o.line; });
+  const orderByAP: Record<string, Order> = {}; orders.forEach(function (o) { if (o.moKey !== '' && !(lc(o.moKey) in orderByAP)) orderByAP[lc(o.moKey)] = o; });
+  orders.forEach(function (o) { o.lineLabel = o.line; });
   const fgtOut = fgt.map(function (r): [Cell, Cell, string] {
     const A = r.date, B = r.moKey, C = r.qty, o = blank(B) ? null : orderByAP[lc(str(B))];
-    const F = blank(B) ? '' : (o ? o.AL : ''), G = blank(B) ? '' : (o ? o.AR : ''); let H: string;
+    const F = blank(B) ? '' : (o ? o.lineLabel : ''), G = blank(B) ? '' : (o ? o.fgCode : ''); let H: string;
     if (blank(A) && blank(B) && blank(C)) H = '';
     else if (blank(A) || blank(B) || blank(C)) H = '⚠ Missing data';
     else if (blank(F)) H = '⚠ MO not in plan';
@@ -1050,7 +1050,7 @@ function computeAll(inp: TrackInputs) {
   });
   const mofOut = mof.map(function (r): [Cell, string] {
     const A = r.date, B = r.moKey, o = blank(B) ? null : orderByAP[lc(str(B))];
-    const G = blank(B) ? '' : (o ? o.AL : ''); let H: string;
+    const G = blank(B) ? '' : (o ? o.lineLabel : ''); let H: string;
     if (blank(A) && blank(B)) H = '';
     else if (blank(A) || blank(B)) H = '⚠ Missing data';
     else if (blank(G)) H = '⚠ MO not in plan';
@@ -1122,17 +1122,17 @@ function computeAll(inp: TrackInputs) {
   });
   const wkUsed: Record<string, 1> = {};
   orders.forEach(function (o) {
-    o.wk = null; if (o.tab !== 'TX') return;
-    const m = wkBy[moKey(o.AO)]; if (!m) return;
-    wkUsed[moKey(o.AO)] = 1;
+    o.week = null; if (o.tab !== 'TX') return;
+    const m = wkBy[moKey(o.mo)]; if (!m) return;
+    wkUsed[moKey(o.mo)] = 1;
     let due: number|null = null, lateDue: number|null = null, short = false;
     Object.keys(m.comp).forEach(function (c) {
       const x = m.comp[c]; if (x.due === null) return;
       if (due === null || x.due > due) due = x.due;
       let rd = 0, dl = 0, rp = 0, pt = 0; // required / done at Delivery, at Painting (fallback when Delivery is not in the MO)
       (calcByKey[lc(o.key)] || []).forEach(function (k) {
-        if (!eq(k.G, WCOMP[c])) return;
-        if (eq(k.F, 'Delivery')) { rd += k.I; dl += k.R; } else if (eq(k.F, 'Painting')) { rp += k.I; pt += k.R; }
+        if (!eq(k.part, WCOMP[c])) return;
+        if (eq(k.stage, 'Delivery')) { rd += k.qty; dl += k.pcsDayEnd; } else if (eq(k.stage, 'Painting')) { rp += k.qty; pt += k.pcsDayEnd; }
       });
       // late = something of it was due before the report day (the balance, or an oven day that passed) and what is still
       // to supply is more than the quantity of the oven days still to come in this sheet
@@ -1142,55 +1142,55 @@ function computeAll(inp: TrackInputs) {
       if (req > 0 && since !== null && (!rdNum || since < RD) && req - Math.max(dl, pt) > ahead) { short = true; if (lateDue === null || since < lateDue) lateDue = since; }
     });
     if (lateDue !== null) due = lateDue; // late since the first component that missed its day
-    o.wk = { due: due, w0: wkCur, last: wkCur, lastDay: m.lastDay, short: short };
-    if (due !== null) o.AU = due;
+    o.week = { due: due, w0: wkCur, last: wkCur, lastDay: m.lastDay, short: short };
+    if (due !== null) o.dueDate = due;
   });
   const wkMissing: WeekMissing[] = []; // MOs in the newest weekly sheet that are not in the monthly plan: listed, not counted
-  const txMO: Record<string, 1> = {}; orders.forEach(function (o) { if (o.tab === 'TX') txMO[moKey(o.AO)] = 1; });
+  const txMO: Record<string, 1> = {}; orders.forEach(function (o) { if (o.tab === 'TX') txMO[moKey(o.mo)] = 1; });
   Object.keys(wkIn).forEach(function (k) { if (!txMO[k]) { const x = wkIn[k]; wkMissing.push({ mo: x[0], soi: x[1], bom: x[2], last: wkCur, lastQty: x[3] }); } });
   const moSeen: Record<string, 1> = {}; // the same MO written on two plan rows (carried to the next month) is delayed once, on its first row (Beda 07-12 11:28)
   orders.forEach(function (o) {
     let bd = 0, fgtToday = false, mofToday = false;
-    const mk0 = blank(o.AO) ? '' : o.tab + '|' + moKey(o.AO), dupMO = mk0 !== '' && moSeen[mk0] === 1; // set below, only when this row is Delayed
+    const mk0 = blank(o.mo) ? '' : o.tab + '|' + moKey(o.mo), dupMO = mk0 !== '' && moSeen[mk0] === 1; // set below, only when this row is Delayed
     fgt.forEach(function (r, i) {
-      if (!eq(r.moKey, o.AP) || o.AP === '') return;
+      if (!eq(r.moKey, o.moKey) || o.moKey === '') return;
       const A = r.date;
       if (rdNum && isNum(A) && A <= RD && fgtOut[i][2] === '✓') bd += num0(r.qty);
       if (rdNum && isNum(A) && A === RD) fgtToday = true;
     });
-    o.BD = bd; o.BE = Math.max(0, o.AS - bd);
+    o.fgTransferred = bd; o.fgToTransfer = Math.max(0, o.plannedQty - bd);
     function latest(ci: 'delayReason' | 'action' | 'expectedDelivery') {
       let best: [number, Cell] | null = null;
       mof.forEach(function (r, i) {
         const A = r.date;
-        if (o.AP === '' || !eq(r.moKey, o.AP) || !(rdNum && isNum(A) && A <= RD) || blank(r[ci]) || mofOut[i][1] !== '✓') return;
+        if (o.moKey === '' || !eq(r.moKey, o.moKey) || !(rdNum && isNum(A) && A <= RD) || blank(r[ci]) || mofOut[i][1] !== '✓') return;
         if (best === null || A >= best[0]) best = [A, r[ci]]; // same date: the later row wins
       });
       return best === null ? '' : best[1];
     }
-    o.BK = o.AP === '' ? '' : latest('delayReason'); o.BL = o.AP === '' ? '' : latest('action'); o.BM = o.AP === '' ? '' : latest('expectedDelivery');
-    mof.forEach(function (r) { const A = r.date; if (o.AP !== '' && eq(r.moKey, o.AP) && rdNum && isNum(A) && A === RD) mofToday = true; });
+    o.delayReason = o.moKey === '' ? '' : latest('delayReason'); o.recoveryAction = o.moKey === '' ? '' : latest('action'); o.expectedTyped = o.moKey === '' ? '' : latest('expectedDelivery');
+    mof.forEach(function (r) { const A = r.date; if (o.moKey !== '' && eq(r.moKey, o.moKey) && rdNum && isNum(A) && A === RD) mofToday = true; });
     // Delayed only when the weekly plan says so (Beda 07-12 09:24 / 11:22): TX = the weekly sheet in force (above); an MO that is
     // not in it is never delayed; LV / MB = their plan's month (end of month).
-    const late = o.tab === 'TX' ? !!(o.wk && rdNum && isNum(o.wk.due) && RD > o.wk.due && o.wk.short) : (isNum(o.AU) && rdNum && RD > o.AU && o.AW < o.AS);
-    const doneAll = o.tab === 'TX' ? minifs(o.key, 'Delivery', 'Y') >= o.AS : o.AW >= o.AS; // Beda 05-12 14:17: supplied (TX) / fully made (LV, MB) = finished
-    o.BF = o.AS === 0 ? '' : ((o.BE === 0 || doneAll) ? 'Completed' : ((late && !dupMO && o.AV !== 'Finished') ? 'Delayed' : 'In Progress'));
-    if (o.BF === 'Delayed' && mk0 !== '') moSeen[mk0] = 1;
-    const bg = o.AS === 0 ? '' : compAch(o);
-    o.BG = bg;
-    o.BGq = bg === '' ? 0 : bg * o.AS; // for a line's achievement (qty-weighted average of its MOs)
-    o.BH = bg === '' ? '' : 1 - bg;
-    o.BI = Math.max(0, o.AS - o.AW);
-    o.BO = o.AZ > 0 || (isNum(o.BB) && o.BB > 0) || fgtToday || mofToday;
-    o.BP = o.AS > 0 && (o.BO || (o.BF !== 'Completed' && o.AV !== 'Finished'));
+    const late = o.tab === 'TX' ? !!(o.week && rdNum && isNum(o.week.due) && RD > o.week.due && o.week.short) : (isNum(o.dueDate) && rdNum && RD > o.dueDate && o.done < o.plannedQty);
+    const doneAll = o.tab === 'TX' ? minifs(o.key, 'Delivery', 'setsDayEnd') >= o.plannedQty : o.done >= o.plannedQty; // Beda 05-12 14:17: supplied (TX) / fully made (LV, MB) = finished
+    o.status = o.plannedQty === 0 ? '' : ((o.fgToTransfer === 0 || doneAll) ? 'Completed' : ((late && !dupMO && o.planStatus !== 'Finished') ? 'Delayed' : 'In Progress'));
+    if (o.status === 'Delayed' && mk0 !== '') moSeen[mk0] = 1;
+    const bg = o.plannedQty === 0 ? '' : compAch(o);
+    o.achievement = bg;
+    o.achievementWeight = bg === '' ? 0 : bg * o.plannedQty; // for a line's achievement (qty-weighted average of its MOs)
+    o.achievementGap = bg === '' ? '' : 1 - bg;
+    o.remaining = Math.max(0, o.plannedQty - o.done);
+    o.activeOnDay = o.finishedOnDay > 0 || (isNum(o.deliveredOnDay) && o.deliveredOnDay > 0) || fgtToday || mofToday;
+    o.showOpen = o.plannedQty > 0 && (o.activeOnDay || (o.status !== 'Completed' && o.planStatus !== 'Finished'));
   });
   orders.forEach(function (o) {
-    if (o.BF !== 'Delayed') { o.BN = ''; return; }
-    if (isNum(o.BM)) { o.BN = o.BM; return; }
-    if (o.wk && isNum(o.wk.lastDay) && rdNum && o.wk.lastDay >= RD) { o.BN = o.wk.lastDay; return; } // newest weekly sheet
-    let q = 0; orders.forEach(function (p) { if (eq(p.AL, o.AL) && p.BJ <= o.BJ && !eq(p.BF, 'Completed')) q += p.BI; });
-    const t = target(o.AL);
-    o.BN = (t === null || !isNum(t) || t === 0 || !rdNum) ? '' : workdayIntl(RD, ceil(q / t), weekend);
+    if (o.status !== 'Delayed') { o.expectedDelivery = ''; return; }
+    if (isNum(o.expectedTyped)) { o.expectedDelivery = o.expectedTyped; return; }
+    if (o.week && isNum(o.week.lastDay) && rdNum && o.week.lastDay >= RD) { o.expectedDelivery = o.week.lastDay; return; } // newest weekly sheet
+    let q = 0; orders.forEach(function (p) { if (eq(p.lineLabel, o.lineLabel) && p.rank <= o.rank && !eq(p.status, 'Completed')) q += p.remaining; });
+    const t = target(o.lineLabel);
+    o.expectedDelivery = (t === null || !isNum(t) || t === 0 || !rdNum) ? '' : workdayIntl(RD, ceil(q / t), weekend);
   });
   // ---------- Details (Beda 08-12 13:08 + card 13:39, D160) ----------
   // One block per plan row (TX, MB, LV), to date (field AI, as the plan tabs): the MO, its FG as one code, each component +
@@ -1213,9 +1213,9 @@ function computeAll(inp: TrackInputs) {
       if (pendO[i]) addL(pendO[i], i, 'unit not complete yet');
       if (!on && !pendO[i] && logX[i].o) addL(logX[i].o, i, '');
     });
-    const cs: Record<string, CalcRow[]> = {}; calc.forEach(function (c) { (cs[c.o.key] = cs[c.o.key] || []).push(c); });
-    const got = pcsGot(1e12, 'AI'); let nMO = 0;
-    function cellOf(c: CalcRow): Cell { const P = PLAN[c.o.tab], g = planOut[c.o.tab].grid[c.o.r - 3]; return g ? g[(c.pcol as number) - P.doneFrom] : ''; }
+    const cs: Record<string, OrderStage[]> = {}; calc.forEach(function (c) { (cs[c.order.key] = cs[c.order.key] || []).push(c); });
+    const got = pcsGot(1e12, 'pcsToDate'); let nMO = 0;
+    function cellOf(c: OrderStage): Cell { const P = PLAN[c.order.tab], g = planOut[c.order.tab].grid[c.order.rowIdx - 3]; return g ? g[(c.planCol as number) - P.doneFrom] : ''; }
     [['TX', 'TRANSFORMERS'], ['MB', 'METER BOXES'], ['LV', 'LV PANELS / USS']].forEach(function (ln) {
       const os = orders.filter(function (o) { return o.tab === ln[0] && cs[o.key]; }); if (!os.length) return;
       fK = '';
@@ -1223,28 +1223,28 @@ function computeAll(inp: TrackInputs) {
       push(['S', ln[1] + '  ·  ' + fmtInt(os.length) + ' MOs']);
       os.forEach(function (o) {
         nMO++; at[lc(o.key)] = DET_R0 + out.length; fK = lc(o.key);
-        const mon = isNum(o.AT) ? monthLabel(o.AT) : str(o.AT);
-        push(['M', o.AO || ('SOI ' + str(o.AN)), blank(o.AN) ? '' : 'SOI ' + str(o.AN), fgBom(o), mon, 'Plan qty ' + fmtInt(o.AS), str(o.BF), str(o.AQ)]); // H: kVA · rating (TX) / product (D202: the MO popup)
+        const mon = isNum(o.planMonth) ? monthLabel(o.planMonth) : str(o.planMonth);
+        push(['M', o.mo || ('SOI ' + str(o.soi)), blank(o.soi) ? '' : 'SOI ' + str(o.soi), fgBom(o), mon, 'Plan qty ' + fmtInt(o.plannedQty), str(o.status), str(o.product)]); // H: kVA · rating (TX) / product (D202: the MO popup)
         push(['H', 'Component', 'Stage', 'Plan', 'Done', 'Left', 'Part #', 'Part  ·  KEY = makes the unit', 'Pcs / unit', 'Needed pcs', 'Done pcs', 'Left pcs']);
-        const list = cs[o.key].filter(function (c) { const v = cellOf(c); return isNum(c.pcol) && isNum(c.I) && v !== '-' && v !== 'OSP'; }), cOrd: string[] = [];
-        list.forEach(function (c) { if (cOrd.indexOf(str(c.G)) < 0) cOrd.push(str(c.G)); });
-        list.sort(function (a, b) { return cOrd.indexOf(str(a.G)) - cOrd.indexOf(str(b.G)) || STAGE_ORDER.indexOf(str(a.F)) - STAGE_ORDER.indexOf(str(b.F)); });
-        const full: Record<string, boolean> = {}; cOrd.forEach(function (g) { const cg = list.filter(function (c) { return eq(c.G, g); }); full[lc(g)] = cg.length > 1 && cg.every(function (c) { return N(c.AI) >= c.I && c.I === cg[0].I; }); });
+        const list = cs[o.key].filter(function (c) { const v = cellOf(c); return isNum(c.planCol) && isNum(c.qty) && v !== '-' && v !== 'OSP'; }), cOrd: string[] = [];
+        list.forEach(function (c) { if (cOrd.indexOf(str(c.part)) < 0) cOrd.push(str(c.part)); });
+        list.sort(function (a, b) { return cOrd.indexOf(str(a.part)) - cOrd.indexOf(str(b.part)) || STAGE_ORDER.indexOf(str(a.stage)) - STAGE_ORDER.indexOf(str(b.stage)); });
+        const full: Record<string, boolean> = {}; cOrd.forEach(function (g) { const cg = list.filter(function (c) { return eq(c.part, g); }); full[lc(g)] = cg.length > 1 && cg.every(function (c) { return N(c.pcsToDate) >= c.qty && c.qty === cg[0].qty; }); });
         list.forEach(function (c) {
-          const k = lc(o.key + '|' + str(c.G)), one = full[lc(str(c.G))];
-          if (one && k in at) { at[lc(o.key + '|' + str(c.G) + '|' + str(c.F))] = at[k]; return; } // a component done at every stage: one row
+          const k = lc(o.key + '|' + str(c.part)), one = full[lc(str(c.part))];
+          if (one && k in at) { at[lc(o.key + '|' + str(c.part) + '|' + str(c.stage))] = at[k]; return; } // a component done at every stage: one row
           if (!(k in at)) at[k] = DET_R0 + out.length;
-          at[lc(o.key + '|' + str(c.G) + '|' + str(c.F))] = DET_R0 + out.length;
-          if (one) { push(['C', str(c.G), 'All stages done', c.I, c.I, 0], canC(c.G)); return; }
-          const done = N(c.AI), units = Math.min(done, c.I);
-          push(['C', str(c.G), str(c.F), c.I, done, Math.max(c.I - done, 0)], canC(c.G));
-          if (o.tab === 'TX' && eq(c.F, 'Bending')) return; // TX Bending = Cutting (D148): the parts are under Cutting
-          const g = got[lc(c.A) + '|' + str(c.F) + '|' + str(c.G)];
-          const map = g ? g.map : (o.tab === 'TX' && eq(c.F, 'Cutting') && units < c.I ? pmap[lc(str(col(o.row, PLAN.TX.bom)) + '|' + str(c.G))] : null);
+          at[lc(o.key + '|' + str(c.part) + '|' + str(c.stage))] = DET_R0 + out.length;
+          if (one) { push(['C', str(c.part), 'All stages done', c.qty, c.qty, 0], canC(c.part)); return; }
+          const done = N(c.pcsToDate), units = Math.min(done, c.qty);
+          push(['C', str(c.part), str(c.stage), c.qty, done, Math.max(c.qty - done, 0)], canC(c.part));
+          if (o.tab === 'TX' && eq(c.stage, 'Bending')) return; // TX Bending = Cutting (D148): the parts are under Cutting
+          const g = got[lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part)];
+          const map = g ? g.map : (o.tab === 'TX' && eq(c.stage, 'Cutting') && units < c.qty ? pmap[lc(str(col(o.row, PLAN.TX.bom)) + '|' + str(c.part))] : null);
           if (!map) return;
           Object.keys(map).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
-            const p = map[n].pcs, need = c.I * p, d = pcsDone(c, map, n, units, g ? g.loose[n] : 0, 1e12);
-            push(['D', '', '', '', '', '', g && g.conv ? '' : n, g && g.conv ? str(c.G) : (map[n].name || legName[lc(str(c.G) + '|' + n)] || '') + keyMark(map, n), p, need, d, need - d], canC(c.G));
+            const p = map[n].pcs, need = c.qty * p, d = pcsDone(c, map, n, units, g ? g.loose[n] : 0, 1e12);
+            push(['D', '', '', '', '', '', g && g.conv ? '' : n, g && g.conv ? str(c.part) : (map[n].name || legName[lc(str(c.part) + '|' + n)] || '') + keyMark(map, n), p, need, d, need - d], canC(c.part));
           });
         });
         const ls = (ix[o.key] || []).slice().sort(function (a, b) {
@@ -1276,20 +1276,20 @@ function computeAll(inp: TrackInputs) {
   (['TX', 'MB', 'LV'] satisfies Line[]).forEach(function (tab) {
     const P = PLAN[tab], g = planOut[tab].grid, L = g.map(function (r) { return r.map(function () { return ''; }); }), M = g.map(function () { return ['']; });
     calc.forEach(function (c) {
-      if (c.o.tab !== tab || !isNum(c.pcol)) return;
-      const ri = c.o.r - 3, ci = (c.pcol as number) - P.doneFrom, v = g[ri] ? g[ri][ci] : '', row = detRow(c.o, c.G, c.F);
+      if (c.order.tab !== tab || !isNum(c.planCol)) return;
+      const ri = c.order.rowIdx - 3, ci = (c.planCol as number) - P.doneFrom, v = g[ri] ? g[ri][ci] : '', row = detRow(c.order, c.part, c.stage);
       if (isNum(v) && row) L[ri][ci] = detF(row, v); // the component's row on the Details tab
     });
-    orders.forEach(function (o) { if (o.tab !== tab) return; const m = col(o.row, P.mo), row = detRow(o); if (row && !blank(m) && M[o.r - 3]) M[o.r - 3][0] = detF(row, m); });
+    orders.forEach(function (o) { if (o.tab !== tab) return; const m = col(o.row, P.mo), row = detRow(o); if (row && !blank(m) && M[o.rowIdx - 3]) M[o.rowIdx - 3][0] = detF(row, m); });
     planLinks[tab] = { grid: L, mo: M };
   });
   // every MO's figures, one row each (the old Orders grid): Change history's moved MOs read it (lib/tracking/recordingLog.ts)
   const ordersGrid: Grid = orders.map(function (o) {
-    return [o.key, o.AL, o.AM, o.AN, o.AO, o.AP, o.AQ, o.AR, o.AS, o.AT, o.AU, o.AV, o.AW, o.AX, o.AY, o.AZ, o.BA, o.BB, o.BC, o.BD, o.BE, o.BF, o.BG, o.BH, o.BI, o.BJ, o.BK, o.BL, o.BM, o.BN, o.BO, o.BP, o.BQ, o.BR];
+    return [o.key, o.lineLabel, o.project, o.soi, o.mo, o.moKey, o.product, o.fgCode, o.plannedQty, o.planMonth, o.dueDate, o.planStatus, o.done, o.finishedDayShift, o.finishedNightShift, o.finishedOnDay, o.area, o.deliveredOnDay, o.deliveredToDate, o.fgTransferred, o.fgToTransfer, o.status, o.achievement, o.achievementGap, o.remaining, o.rank, o.delayReason, o.recoveryAction, o.expectedTyped, o.expectedDelivery, o.activeOnDay, o.showOpen, o.looseParts, o.loosePieces];
   });
 
   // ---------- aggregates used by reports ----------
-  function onLine(o: Order, ls: Cell[]) { return ls.some(function (l) { return eq(o.AL, l); }); }
+  function onLine(o: Order, ls: Cell[]) { return ls.some(function (l) { return eq(o.lineLabel, l); }); }
   // MSCOPE: the Dashboard month view counts only the MOs planned in that month (Beda 07-12 11:12, D120); null = every MO
   let MSCOPE: MonthScope | null = null;
   function inScope(o: Order) { return !MSCOPE || MSCOPE.keys[lc(o.key)] === 1; }
@@ -1299,16 +1299,16 @@ function computeAll(inp: TrackInputs) {
   function ek(x: Cell) { return isNum(x) ? 'n' + x : 't' + lc(str(x)); }
   const cpIdx: Record<string, Sums> = {};
   let lsIdx: Record<string, 1> | null = null;
-  function cp(f: keyof CalcRow, l: Cell, s: Cell, p?: Cell) {
+  function cp(f: keyof OrderStage, l: Cell, s: Cell, p?: Cell) {
     const ck = f + (MSCOPE ? '|' + MSCOPE.label : ''); let m = cpIdx[ck];
     if (!m) {
       m = cpIdx[ck] = {};
-      calc.forEach(function (c) { const v = c[f]; if (!isNum(v) || (MSCOPE && MSCOPE.keys[lc(c.A)] !== 1)) return; let k = ek(c.B) + '|' + ek(c.F); m![k] = (m![k] || 0) + v; k += '|' + ek(c.G); m![k] = (m![k] || 0) + v; });
+      calc.forEach(function (c) { const v = c[f]; if (!isNum(v) || (MSCOPE && MSCOPE.keys[lc(c.moKey)] !== 1)) return; let k = ek(c.line) + '|' + ek(c.stage); m![k] = (m![k] || 0) + v; k += '|' + ek(c.part); m![k] = (m![k] || 0) + v; });
     }
     return m[ek(l) + '|' + ek(s) + (p === undefined ? '' : '|' + ek(p))] || 0;
   }
   function hasLS(l: Cell, s: string) {
-    if (!lsIdx) { const idx: Record<string, 1> = (lsIdx = {}); calc.forEach(function (c) { idx[ek(c.B) + '|' + ek(c.F)] = 1; }); }
+    if (!lsIdx) { const idx: Record<string, 1> = (lsIdx = {}); calc.forEach(function (c) { idx[ek(c.line) + '|' + ek(c.stage)] = 1; }); }
     return !!lsIdx[ek(l) + '|' + ek(s)];
   }
   function tgtOrBlank(l: Cell) { const t = target(l); return t === null ? '' : t; }
@@ -1333,11 +1333,11 @@ function computeAll(inp: TrackInputs) {
   const summary: Cell[][] = [];
   ['TX', 'USS', 'PSS', 'MB'].forEach(function (l) {
     const ls = [l];
-    const G = so('AS', ls), H = so('AW', ls), I = G === 0 ? '' : Math.min(1, so('BGq', ls) / G);
-    const K = so('AX', ls), L = so('AY', ls), Nt = tgtOrBlank(l);
-    summary.push([co(ls, function (o) { return o.AS > 0 && o.BF !== 'Completed'; }), co(ls, function (o) { return o.BF === 'Completed'; }),
-      co(ls, function (o) { return o.BF === 'In Progress'; }), co(ls, function (o) { return o.BF === 'Delayed'; }), G, H, I, I === '' ? '' : 1 - I,
-      K, L, K + L, Nt, N(Nt) === 0 ? '' : (K + L) / N(Nt), so('BB', ls), so('BC', ls)]);
+    const G = so('plannedQty', ls), H = so('done', ls), I = G === 0 ? '' : Math.min(1, so('achievementWeight', ls) / G);
+    const K = so('finishedDayShift', ls), L = so('finishedNightShift', ls), Nt = tgtOrBlank(l);
+    summary.push([co(ls, function (o) { return o.plannedQty > 0 && o.status !== 'Completed'; }), co(ls, function (o) { return o.status === 'Completed'; }),
+      co(ls, function (o) { return o.status === 'In Progress'; }), co(ls, function (o) { return o.status === 'Delayed'; }), G, H, I, I === '' ? '' : 1 - I,
+      K, L, K + L, Nt, N(Nt) === 0 ? '' : (K + L) / N(Nt), so('deliveredOnDay', ls), so('deliveredToDate', ls)]);
   });
   const tot = [0, 1, 2, 3, 4, 5].map(function (i) { return summary.reduce(function (s, r) { return s + N(r[i]); }, 0); });
   const Ti = tot[4] === 0 ? '' : Math.min(1, tot[5] / tot[4]);
@@ -1352,15 +1352,15 @@ function computeAll(inp: TrackInputs) {
   const SHORT: Record<string, string> = { Cutting: 'CUT', Bending: 'BEND', Welding: 'WELD', Painting: 'PAINT', Delivery: 'DLV' };
   // Shift filter in the Daily Report title bar (Beda 05-12): Day, Night or both. S = day, T = night, U = whole day (Calc).
   const shTxt = str(inp.shift), SHF = (/day/i.test(shTxt) && /night/i.test(shTxt)) ? '' : (/night/i.test(shTxt) ? 'Night' : (/day/i.test(shTxt) ? 'Day' : ''));
-  const TF: CalcNum = SHF === 'Day' ? 'S' : (SHF === 'Night' ? 'T' : 'U'), SHI = SHF === 'Day' ? [0] : (SHF === 'Night' ? [1] : [0, 1]);
+  const TF: CalcNum = SHF === 'Day' ? 'todayDayShift' : (SHF === 'Night' ? 'todayNightShift' : 'todayPieces'), SHI = SHF === 'Day' ? [0] : (SHF === 'Night' ? [1] : [0, 1]);
   const SHT = SHF ? '  ·  ' + SHF.toUpperCase() + ' SHIFT' : '';
   function qSh(q: number[]) { return SHI.reduce(function (a, i) { return a + (q[i] || 0); }, 0); } // pieces of the chosen shift(s)
   // Part-level pieces of the day that made no whole unit go, as '+ N pcs', on the first MO of their bucket (Beda 06-12)
   function ppMO(x: PartsProgress): Order | undefined { // the MO a part-level bucket's loose pieces go on: its pinned MO, else the first MO that still needs this stage of the part (oldest first, like the allocation)
     const cand = x.key ? orders.filter(function (m) { return lc(m.key) === x.key; })
-      : orders.filter(function (m) { return eq(m.AR, x.fg) && (blank(x.model) || m.tab !== 'TX' || eq(trimS(col(m.row, PLAN.TX.bom)), x.model)); });
+      : orders.filter(function (m) { return eq(m.fgCode, x.fg) && (blank(x.model) || m.tab !== 'TX' || eq(trimS(col(m.row, PLAN.TX.bom)), x.model)); });
     return cand.filter(function (m) {
-      return (calcByKey[lc(m.key)] || []).some(function (c) { return eq(c.F, x.stage) && eq(c.G, x.part) && isNum(c.I) && c.R < c.I; });
+      return (calcByKey[lc(m.key)] || []).some(function (c) { return eq(c.stage, x.stage) && eq(c.part, x.part) && isNum(c.qty) && c.pcsDayEnd < c.qty; });
     })[0] || cand[0];
   }
   let pieceMO: Record<string, true> | null = null, pieceLeft: Record<string, PartsProgress['left']> = {}; // MOs with loose pieces of the day; their pieces per MO | stage | part
@@ -1377,17 +1377,17 @@ function computeAll(inp: TrackInputs) {
     }
     return s === undefined ? pieceMO[lc(o.key)] === true : pieceLeft[lc(o.key + '|' + s + '|' + p)];
   }
-  function workedToday(o: Order) { return o.BO === true || o.BR > 0 || piecesOn(o); }
+  function workedToday(o: Order) { return o.activeOnDay === true || o.loosePieces > 0 || piecesOn(o); }
   function cell(o: Order, s: Cell, p: Cell, f: CalcNum) { // pieces of one MO / stage / part; '-' when the MO does not need it
-    const rows = (calcByKey[lc(o.key)] || []).filter(function (c) { return eq(c.F, s) && eq(c.G, p); });
+    const rows = (calcByKey[lc(o.key)] || []).filter(function (c) { return eq(c.stage, s) && eq(c.part, p); });
     if (!rows.length) return '-';
     const v = rows.reduce(function (a, c) { return a + c[f]; }, 0);
     return v === 0 ? '' : v;
   }
   function moHead(o: Order): [number, number, Cell] { // Required, sets done to date, achievement (Beda 05-12 11:27: only these three)
-    return [o.AS, o.AW, pctTxt(o.BG)];
+    return [o.plannedQty, o.done, pctTxt(o.achievement)];
   }
-  function fgBom(o: Order) { return fgBomS(o.AR, o.tab === 'TX' ? col(o.row, PLAN.TX.bom) : ''); }
+  function fgBom(o: Order) { return fgBomS(o.fgCode, o.tab === 'TX' ? col(o.row, PLAN.TX.bom) : ''); }
   function fgBomS(fgCell: Cell, bomCell: Cell) { // one code: FG-12007 + BOM 12007E17M15 -> FG-12007E17M15 (Beda 05-12; every report tab, Beda 16:23)
     const fg = str(fgCell), bom = trimS(bomCell);
     if (blank(bom) || eq(bom, fg)) return fg;
@@ -1404,21 +1404,21 @@ function computeAll(inp: TrackInputs) {
     out.push(['H', ls[0] === 'TX' ? 'SOI' : 'SO', 'MO', ls[0] === 'TX' ? 'FG / BOM' : 'BOM'].concat(HEAD6, ['Part'], sh, sh));
     const mos = orders.filter(function (o) {
       if (!onLine(o, ls) || !workedToday(o)) return false;
-      return TF === 'U' || (calcByKey[lc(o.key)] || []).some(function (c) { return isNum(c[TF]) && c[TF] > 0; }) || piecesOn(o);
+      return TF === 'todayPieces' || (calcByKey[lc(o.key)] || []).some(function (c) { return isNum(c[TF]) && c[TF] > 0; }) || piecesOn(o);
     });
     const th = [0, 0], tot = stages.map(function () { return 0; });
     mos.forEach(function (o) {
       const mh = moHead(o); th[0] += mh[0]; th[1] += mh[1];
-      const mine = parts.filter(function (p) { return (calcByKey[lc(o.key)] || []).some(function (c) { return eq(c.G, p); }); });
+      const mine = parts.filter(function (p) { return (calcByKey[lc(o.key)] || []).some(function (c) { return eq(c.part, p); }); });
       mine.forEach(function (p, k: number) {
         const t = stages.map(function (s, i): Cell {
           const v = cell(o, s, p, TF); if (isNum(v)) tot[i] += v;
           const lp = piecesOn(o, s, p);
           return lp ? pcsLink(pcsCell(v, lp), ls[0], s, p, o.key) : v;
         });
-        const d = stages.map(function (s) { return cell(o, s, p, 'R'); });
+        const d = stages.map(function (s) { return cell(o, s, p, 'pcsDayEnd'); });
         const fgb = fgBom(o);
-        const lead: Cell[] = k === 0 ? ([o.AN, detLink(o, o.AO), fgb + (ls.length > 1 ? '  ·  ' + str(o.AL) : '')] as Cell[]).concat(mh) : ['', '', '', '', '', ''];
+        const lead: Cell[] = k === 0 ? ([o.soi, detLink(o, o.mo), fgb + (ls.length > 1 ? '  ·  ' + str(o.lineLabel) : '')] as Cell[]).concat(mh) : ['', '', '', '', '', ''];
         out.push(([k === 0 ? 'P' : 'Q'] as Cell[]).concat(lead, [(label && label[p]) || p], t, d));
       });
     });
@@ -1581,7 +1581,7 @@ function computeAll(inp: TrackInputs) {
       ['H', 'SOI (project)', 'MTR #', 'Product', 'Qty', 'MTR status', 'MSN / design', 'MO', 'Product code', 'Supplied before']];
     let rows: Grid = [], q = 0;
     const mtrs: Record<string, 1> = {}, soiMO: Record<string, string> = {}, soiQty: Sums = {}; // MO from the TX plan when the MTR sheet leaves it blank
-    orders.forEach(function (o) { if (o.tab === 'TX' && !blank(o.AN)) { soiMO[lc(trimS(o.AN))] = o.AO; soiQty[lc(trimS(o.AN))] = (soiQty[lc(trimS(o.AN))] || 0) + N(o.AS); } });
+    orders.forEach(function (o) { if (o.tab === 'TX' && !blank(o.soi)) { soiMO[lc(trimS(o.soi))] = o.mo; soiQty[lc(trimS(o.soi))] = (soiQty[lc(trimS(o.soi))] || 0) + N(o.plannedQty); } });
     // Beda 05-12 20:52: say when the same project + product was already supplied on an earlier day (date x qty, newest first);
     // 'in full' when those earlier lines already reach the project's planned qty
     const before: Record<string, { t: number; d: Record<number, number> }> = {};
@@ -1763,12 +1763,12 @@ function computeAll(inp: TrackInputs) {
   // delivery (typed in MO Follow-up, else computed), the delay reason (fixed list) and the action to recover. Reason and
   // action are typed on this tab (Code.gs saves them to MO Follow-up); col Q = the MO key for that.
   function delayedTab() {
-    const del = stableSort(orders.filter(function (o) { return o.BF === 'Delayed' && DELAY_LINES.some(function (l) { return eq(l, trimS(o.AL)); }); }).map(function (o) { return [o, isNum(o.AU) ? o.AU : 9e9, -N(o.BI)] as const; }), [[1, true], [2, true]]).map(function (x) { return x[0]; });
+    const del = stableSort(orders.filter(function (o) { return o.status === 'Delayed' && DELAY_LINES.some(function (l) { return eq(l, trimS(o.lineLabel)); }); }).map(function (o) { return [o, isNum(o.dueDate) ? o.dueDate : 9e9, -N(o.remaining)] as const; }), [[1, true], [2, true]]).map(function (x) { return x[0]; });
     const out: Grid = [['H', 'MO', 'SOI', 'Line', 'Planned', 'Done', 'Left', 'Due', 'Days late', 'Achieved', 'Product  ·  FG / BOM', 'Why late', 'Still open', 'Expected delivery', 'Delay reason', 'Action to recover', '']];
     del.forEach(function (o) {
       const w = openOf(o);
-      out.push(['D', detLink(o, o.AO), o.AN, o.AL, o.AS, o.AW, o.BI, isNum(o.AU) ? fmtDMY(o.AU) : '', isNum(o.AU) && rdNum ? RD - o.AU : '', pctTxt(o.BG), str(o.AQ) + '  ·  ' + fgBom(o),
-        w[0], w[1], isNum(o.BN) ? fmtDMY(o.BN) : '', str(o.BK), str(o.BL), o.AP]);
+      out.push(['D', detLink(o, o.mo), o.soi, o.lineLabel, o.plannedQty, o.done, o.remaining, isNum(o.dueDate) ? fmtDMY(o.dueDate) : '', isNum(o.dueDate) && rdNum ? RD - o.dueDate : '', pctTxt(o.achievement), str(o.product) + '  ·  ' + fgBom(o),
+        w[0], w[1], isNum(o.expectedDelivery) ? fmtDMY(o.expectedDelivery) : '', str(o.delayReason), str(o.recoveryAction), o.moKey]);
     });
     if (!del.length) out.push(['N', 'No delayed MOs']);
     // For review (Beda 07-12 13:01 + 13:06): Log qty that is counted on no MO, up to the report day. It stays in the Log and
@@ -1796,17 +1796,17 @@ function computeAll(inp: TrackInputs) {
   // dash.blocks = [row, col, values] written as they are.
   // The numbers are gathered first (raw, plain JSON: the month view adds days up, ENG.monthDash), then laid out by buildDash.
   const LN3: [string, string[]][] = [['Transformers', ['TX']], ['LV panels', ['USS', 'PSS']], ['Meter boxes', ['MB']]];
-  function noOrd(ls: Cell[]) { return so('AS', ls) === 0; }
+  function noOrd(ls: Cell[]) { return so('plannedQty', ls) === 0; }
   function tgtL(ls: Cell[]) { let t = 0, any = false; ls.forEach(function (l) { if (!noOrd([l])) { const v = tgtOrBlank(l); if (N(v)) { t += N(v); any = true; } } }); return any ? t : ''; }
-  const mkF: keyof Order = SHF === 'Day' ? 'AX' : (SHF === 'Night' ? 'AY' : 'AZ');
+  const mkF: keyof Order = SHF === 'Day' ? 'finishedDayShift' : (SHF === 'Night' ? 'finishedNightShift' : 'finishedOnDay');
   const raw = { v: VER, shf: SHF, rd: rdNum ? RD : null, wk: wkCur, lines: [] } as Partial<DashRaw> as DashRaw;
   // 1. each plan where it stands now; made on the report day
   function planLines() { return LN3.map(function (x): LineFigures {
     const ls = x[1];
-    return { none: noOrd(ls), req: so('AS', ls), dn: so('AW', ls), st: so('AWs', ls), op: so('AW0', ls), sup: SHF === 'Night' ? 0 : so('AZm', ls), supA: so('AZm', ls), // sup: the MTR has no shift, shown with the day shift; supA: whole day (tie-out)
-      ach: so('BGq', ls), left: so('BI', ls), mk: so(mkF, ls), mkD: so('AX', ls), mkN: so('AY', ls), tg: tgtL(ls),
-      nMO: co(ls, function (o) { return o.AS > 0; }), open: co(ls, function (o) { return o.AS > 0 && o.BF !== 'Completed'; }),
-      del: co(ls, function (o) { return o.BF === 'Delayed'; }), done: co(ls, function (o) { return o.BF === 'Completed'; }), prog: co(ls, function (o) { return o.BF === 'In Progress'; }) };
+    return { none: noOrd(ls), req: so('plannedQty', ls), dn: so('done', ls), st: so('doneAtDayStart', ls), op: so('doneAtOpening', ls), sup: SHF === 'Night' ? 0 : so('suppliedNoRecord', ls), supA: so('suppliedNoRecord', ls), // sup: the MTR has no shift, shown with the day shift; supA: whole day (tie-out)
+      ach: so('achievementWeight', ls), left: so('remaining', ls), mk: so(mkF, ls), mkD: so('finishedDayShift', ls), mkN: so('finishedNightShift', ls), tg: tgtL(ls),
+      nMO: co(ls, function (o) { return o.plannedQty > 0; }), open: co(ls, function (o) { return o.plannedQty > 0 && o.status !== 'Completed'; }),
+      del: co(ls, function (o) { return o.status === 'Delayed'; }), done: co(ls, function (o) { return o.status === 'Completed'; }), prog: co(ls, function (o) { return o.status === 'In Progress'; }) };
   }); }
   raw.lines = planLines();
   // 2. the report day: what was recorded in the Log, the MTR sheet and Attendance
@@ -1844,10 +1844,10 @@ function computeAll(inp: TrackInputs) {
   // done to date per stage: complete units that reached the stage / planned. Row over B:P in the tile groups
   // (3, 3, 2, 3, 3 columns): % on the group's first cell, 'units / planned' on its last.
   function planDone() { return LN3.map(function (x) {
-    const ls = x[1], none = noOrd(ls), req = so('AS', ls), row: Cell[] = [x[0]];
+    const ls = x[1], none = noOrd(ls), req = so('plannedQty', ls), row: Cell[] = [x[0]];
     STAGES.forEach(function (s, k) {
       const off = none || (s === 'Delivery' && ls[0] !== 'TX') || !ls.some(function (l) { return hasLS(l, s); });
-      const v = off ? 0 : orders.filter(function (o) { return onLine(o, ls) && inScope(o); }).reduce(function (a, o) { return a + minifs(o.key, s, 'Y'); }, 0);
+      const v = off ? 0 : orders.filter(function (o) { return onLine(o, ls) && inScope(o); }).reduce(function (a, o) { return a + minifs(o.key, s, 'setsDayEnd'); }, 0);
       const cell: Cell[] = [off ? '—' : (req ? Math.min(1, v / req) : ''), off ? '' : fmtInt(v) + ' / ' + fmtInt(req)];
       row.push(cell[0]); if (DONE_W[k] === 3) row.push(''); row.push(cell[1]);
     });
@@ -1862,7 +1862,7 @@ function computeAll(inp: TrackInputs) {
     return items.map(function (it) {
       return ([it[0]] as Cell[]).concat(stages.map(function (s): Cell {
         if ((it[1] !== 'TX' && s === 'Delivery') || noOrd([it[1]])) return '—';
-        const I = cp('I', it[1], s, it[2]), v = I === 0 ? '—' : Math.min(1, cp('R', it[1], s, it[2]) / I);
+        const I = cp('qty', it[1], s, it[2]), v = I === 0 ? '—' : Math.min(1, cp('pcsDayEnd', it[1], s, it[2]) / I);
         if (!MSCOPE) heatLog.push([it[0], it[1], s, it[2], v]);
         return v;
       }));
@@ -1874,13 +1874,13 @@ function computeAll(inp: TrackInputs) {
     const rows = calcByKey[lc(o.key)] || [], comp: Record<string, { si: number; q: number }> = {};
     let any = false;
     rows.forEach(function (c) {
-      const p = str(c.G); if (eq(p, 'Mono Frame') || eq(p, 'Drain Valve') || STAGES.indexOf(str(c.F)) < 0) return;
-      if (o.tab !== 'TX' && eq(c.F, 'Delivery')) return;
-      if (o.tab === 'TX' && (eq(p, 'Core') || eq(p, 'Fins')) && STAGES.indexOf(str(c.F)) > 2) return; // Core Frame + Fins end at welding
-      if (!isNum(c.I) || c.I <= 0) return;
-      const d = isNum(c.R) ? c.R : 0; if (d > 0) any = true; // up to the report day, like the MO's Done
-      if (d >= c.I) return;
-      const si = STAGES.indexOf(str(c.F)); if (!comp[p] || si < comp[p].si) comp[p] = { si: si, q: c.I - d };
+      const p = str(c.part); if (eq(p, 'Mono Frame') || eq(p, 'Drain Valve') || STAGES.indexOf(str(c.stage)) < 0) return;
+      if (o.tab !== 'TX' && eq(c.stage, 'Delivery')) return;
+      if (o.tab === 'TX' && (eq(p, 'Core') || eq(p, 'Fins')) && STAGES.indexOf(str(c.stage)) > 2) return; // Core Frame + Fins end at welding
+      if (!isNum(c.qty) || c.qty <= 0) return;
+      const d = isNum(c.pcsDayEnd) ? c.pcsDayEnd : 0; if (d > 0) any = true; // up to the report day, like the MO's Done
+      if (d >= c.qty) return;
+      const si = STAGES.indexOf(str(c.stage)); if (!comp[p] || si < comp[p].si) comp[p] = { si: si, q: c.qty - d };
     });
     const parts = Object.keys(comp); if (!parts.length) return ['', ''];
     const first = Math.min.apply(null, parts.map(function (p) { return comp[p].si; }));
@@ -1898,26 +1898,26 @@ function computeAll(inp: TrackInputs) {
   const lvItems: [string, string, string][] = []; ['USS', 'PSS'].forEach(function (l) { if (!noOrd([l])) LVP.forEach(function (p) { lvItems.push([l + '  ·  ' + p, l, p]); }); });
   fx.push([73, 2, dashPad(heat(lvItems, STAGES4), 4, 5)]);
   // 5. delayed MOs (rows 78-90), oldest due date first
-  let del = orders.filter(function (o) { return o.BF === 'Delayed' && inScope(o); });
-  del = stableSort(del.map(function (o) { return [o, isNum(o.AU) ? o.AU : 9e9, -N(o.BI)] as const; }), [[1, true], [2, true]]).map(function (x) { return x[0]; });
+  let del = orders.filter(function (o) { return o.status === 'Delayed' && inScope(o); });
+  del = stableSort(del.map(function (o) { return [o, isNum(o.dueDate) ? o.dueDate : 9e9, -N(o.remaining)] as const; }), [[1, true], [2, true]]).map(function (x) { return x[0]; });
   // every delayed MO is listed (Beda 07-12 11:28), DASH_DEL at most (the sheet is formatted that far); the rest: Delayed MOs tab
   fx.push([78, 2, [['DELAYED MOs  ·  ' + del.length + (del.length > DASH_DEL ? '  ·  the ' + DASH_DEL + ' oldest here, all in the Delayed MOs tab' : (del.length ? '  ·  all listed, oldest due first' : ''))]]]);
   const delRows: Grid = [];
   del.slice(0, DASH_DEL).forEach(function (o) {
-    delRows.push([o.AO, o.AN, '', o.AL, o.AS, o.AW, o.BI, isNum(o.AU) ? fmtDM(o.AU) : '', isNum(o.AU) && rdNum ? RD - o.AU : '', isNum(o.BG) ? o.BG : '', str(o.AQ) + '  ·  ' + fgBom(o)]);
+    delRows.push([o.mo, o.soi, '', o.lineLabel, o.plannedQty, o.done, o.remaining, isNum(o.dueDate) ? fmtDM(o.dueDate) : '', isNum(o.dueDate) && rdNum ? RD - o.dueDate : '', isNum(o.achievement) ? o.achievement : '', str(o.product) + '  ·  ' + fgBom(o)]);
     const w = openOf(o); delRows.push([w[0], w[1], '', '', '', '', '', '', '', '', '']);
   });
   if (!del.length) delRows.push(['No delayed MOs', '', '', '', '', '', '', '', '', '', '']);
   fx.push([80, 2, dashPad(delRows, Math.max(20, delRows.length), 12).map(function (r: Row) { return r.slice(0, 11); })]);
   // 7. chart data (hidden columns S:V): MOs by status, plan progress
-  fx.push([31, 19, LN3.map(function (x) { return ([x[0]] as Cell[]).concat(['Completed', 'In Progress', 'Delayed'].map(function (st) { return co(x[1], function (o) { return o.BF === st; }); })); })]);
-  fx.push([36, 19, LN3.map(function (x) { return [x[0], so('AW', x[1]), so('BI', x[1])]; })]);
+  fx.push([31, 19, LN3.map(function (x) { return ([x[0]] as Cell[]).concat(['Completed', 'In Progress', 'Delayed'].map(function (st) { return co(x[1], function (o) { return o.status === st; }); })); })]);
+  fx.push([36, 19, LN3.map(function (x) { return [x[0], so('done', x[1]), so('remaining', x[1])]; })]);
   return fx; }
   raw.fixed = planFixed();
   // the same plan blocks for the MOs of each plan month (o.AT: 'Dec-2026' / a date), for the Dashboard month view
   raw.byMon = {};
   const monKeys: Record<string, Record<string, 1>> = {};
-  orders.forEach(function (o) { const mv = isNum(o.AT) ? o.AT : monthValue(o.AT); if (mv === null || !(o.AS > 0)) return; const lb = monthLabel(mv); (monKeys[lb] = monKeys[lb] || {})[lc(o.key)] = 1; });
+  orders.forEach(function (o) { const mv = isNum(o.planMonth) ? o.planMonth : monthValue(o.planMonth); if (mv === null || !(o.plannedQty > 0)) return; const lb = monthLabel(mv); (monKeys[lb] = monKeys[lb] || {})[lc(o.key)] = 1; });
   Object.keys(monKeys).forEach(function (lb) {
     MSCOPE = { label: lb, keys: monKeys[lb] };
     try { raw.byMon[lb] = { lines: planLines(), dDone: planDone(), fixed: planFixed() }; } finally { MSCOPE = null; }
@@ -1929,10 +1929,10 @@ function computeAll(inp: TrackInputs) {
   // Dashboard tile of the line).
   (['TX', 'MB', 'LV'] satisfies Line[]).forEach(function (tab) {
     const P = PLAN[tab], byR: Record<number, Order> = {}, sum: Grid = (planOut[tab].sum = []), t = [0, 0, 0, 0];
-    orders.forEach(function (o) { if (o.tab === tab) byR[o.r] = o; });
+    orders.forEach(function (o) { if (o.tab === tab) byR[o.rowIdx] = o; });
     for (let r = 3; r < P.lastData; r++) {
-      const o = byR[r], on = o && o.AS > 0; sum.push(on ? [o.AS, o.AW, o.BI, o.BG] : ['', '', '', '']);
-      if (on) { t[0] += o.AS; t[1] += o.AW; t[2] += o.BI; t[3] += o.BGq; }
+      const o = byR[r], on = o && o.plannedQty > 0; sum.push(on ? [o.plannedQty, o.done, o.remaining, o.achievement] : ['', '', '', '']);
+      if (on) { t[0] += o.plannedQty; t[1] += o.done; t[2] += o.remaining; t[3] += o.achievementWeight; }
     }
     planOut[tab].sumTot = [t[0], t[1], t[2], t[0] ? Math.min(1, t[3] / t[0]) : ''];
   });
@@ -1942,16 +1942,16 @@ function computeAll(inp: TrackInputs) {
     const P = PLAN[tab], out: Grid = [], parts = tab === 'MB' ? MBP : LVP, VERB: Record<string, string> = { Cutting: 'cut', Bending: 'bend', Welding: 'weld', Painting: 'paint' };
     if (P.totRow < 0) { planOut[tab].sub = { start: 0, rows: [] }; return; }
     out.push(['T', 'SUB-ITEMS PER MO']);
-    orders.filter(function (o) { return o.tab === tab && o.AS > 0; }).sort(function (a, b) { return a.r - b.r; }).forEach(function (o) {
-      const rows = calcByKey[lc(o.key)] || [], by: Record<string, CalcRow> = {};
-      rows.forEach(function (c) { if (STAGES4.indexOf(str(c.F)) >= 0) by[lc(str(c.G)) + '|' + str(c.F)] = c; });
-      out.push(['M', str(o.AO) + '   ·   ' + str(o.AN), '', str(col(o.row, P.fg)) + '   ·   Qty ' + fmtInt(o.AS) + '   ·   ' + (o.BI > 0 ? fmtInt(o.AW) + ' done  ·  ' + fmtInt(o.BI) + ' left' : 'Finished')]);
+    orders.filter(function (o) { return o.tab === tab && o.plannedQty > 0; }).sort(function (a, b) { return a.rowIdx - b.rowIdx; }).forEach(function (o) {
+      const rows = calcByKey[lc(o.key)] || [], by: Record<string, OrderStage> = {};
+      rows.forEach(function (c) { if (STAGES4.indexOf(str(c.stage)) >= 0) by[lc(str(c.part)) + '|' + str(c.stage)] = c; });
+      out.push(['M', str(o.mo) + '   ·   ' + str(o.soi), '', str(col(o.row, P.fg)) + '   ·   Qty ' + fmtInt(o.plannedQty) + '   ·   ' + (o.remaining > 0 ? fmtInt(o.done) + ' done  ·  ' + fmtInt(o.remaining) + ' left' : 'Finished')]);
       const bp = tab === 'MB' ? 'Bend / Press' : 'Bend';
       out.push(['H', 'Sub-item', 'Required', 'Now at', 'Cut', bp, 'Weld', 'Paint', 'Left: Cut', bp, 'Weld', 'Paint']);
       parts.forEach(function (p) {
-        const cs = STAGES4.map(function (st) { return by[lc(p) + '|' + st]; }); if (!cs.some(function (c) { return c && isNum(c.I) && c.I > 0; })) return;
-        const req = Math.max.apply(null, cs.map(function (c) { return c && isNum(c.I) ? c.I : 0; }));
-        const done = cs.map(function (c) { return c && isNum(c.AI) ? c.AI : 0; }), left = cs.map(function (c, j) { return c && isNum(c.I) ? Math.max(0, c.I - done[j]) : 0; });
+        const cs = STAGES4.map(function (st) { return by[lc(p) + '|' + st]; }); if (!cs.some(function (c) { return c && isNum(c.qty) && c.qty > 0; })) return;
+        const req = Math.max.apply(null, cs.map(function (c) { return c && isNum(c.qty) ? c.qty : 0; }));
+        const done = cs.map(function (c) { return c && isNum(c.pcsToDate) ? c.pcsToDate : 0; }), left = cs.map(function (c, j) { return c && isNum(c.qty) ? Math.max(0, c.qty - done[j]) : 0; });
         let j0 = -1; left.forEach(function (l, j) { if (j0 < 0 && l > 0) j0 = j; });
         const now = j0 < 0 ? 'Finished' : (done.every(function (d) { return d === 0; }) ? 'Not started  ·  ' + fmtInt(left[0]) + ' to cut' : STAGES4[j0] + '  ·  ' + fmtInt(left[j0]) + ' to ' + VERB[STAGES4[j0]]);
         out.push((['R', p, req, now] as Cell[]).concat(done, left));
@@ -1963,22 +1963,22 @@ function computeAll(inp: TrackInputs) {
   // MB / LV Plan Done | Remaining (cols J:K) computed from the stage cells (were static values from the old sheet; Beda 05-12 19:56)
   (['MB', 'LV'] satisfies Line[]).forEach(function (tab) {
     const P = PLAN[tab], byR: Record<number, Order> = {}, dk: Grid = (planOut[tab].dk = []); if (P.totRow < 0) return;
-    orders.forEach(function (o) { if (o.tab === tab) byR[o.r] = o; });
-    for (let r = 3; r < P.lastData; r++) { const o = byR[r]; dk.push(o && o.AS > 0 ? [o.AW, o.BI] : ['', '']); }
+    orders.forEach(function (o) { if (o.tab === tab) byR[o.rowIdx] = o; });
+    for (let r = 3; r < P.lastData; r++) { const o = byR[r]; dk.push(o && o.plannedQty > 0 ? [o.done, o.remaining] : ['', '']); }
     const t = planOut[tab].tot; if (t && t.length > 2) { t[1] = 0; t[2] = 0; dk.forEach(function (d) { const a = d[0], b = d[1]; if (isNum(a)) t[1] += a; if (isNum(b)) t[2] += b; }); }
   });
   // ---------- consistency check (Beda 07-12 12:17): the same number is the same wherever it shows ----------
   // rows [check, 'OK' | 'FAIL', what was compared (+ what is off)]; Code.gs shows them on the hidden 'Rules' tab and
   // warns on a FAIL. Each check compares two places that are computed apart, or a rule the numbers must keep.
   function selfCheck(dlOut: { n: number }) {
-    const out: Grid = [], live = orders.filter(function (o) { return o.AS > 0; });
+    const out: Grid = [], live = orders.filter(function (o) { return o.plannedQty > 0; });
     function chk(name: string, bad: string[], what: string) { out.push(checkRow(name, bad, what)); }
-    function mo(o: Order) { return o.AO || String(o.key); }
-    chk('Tie-out per MO', live.filter(function (o) { return N(o.AWs) + N(o.AX) + N(o.AY) + N(o.AZm) !== N(o.AW); }).map(mo),
+    function mo(o: Order) { return o.mo || String(o.key); }
+    chk('Tie-out per MO', live.filter(function (o) { return N(o.doneAtDayStart) + N(o.finishedDayShift) + N(o.finishedNightShift) + N(o.suppliedNoRecord) !== N(o.done); }).map(mo),
       'Done at start + Finished by record + Supplied, no painting record = Done (' + live.length + ' MOs)');
-    chk('Done inside the plan', live.filter(function (o) { return !(0 <= N(o.AW0) && N(o.AW0) <= N(o.AWs) && N(o.AWs) <= N(o.AW) && N(o.AW) <= o.AS); }).map(mo),
+    chk('Done inside the plan', live.filter(function (o) { return !(0 <= N(o.doneAtOpening) && N(o.doneAtOpening) <= N(o.doneAtDayStart) && N(o.doneAtDayStart) <= N(o.done) && N(o.done) <= o.plannedQty); }).map(mo),
       '0 <= opening <= Done at start <= Done <= Planned');
-    chk('Remaining per MO', live.filter(function (o) { return N(o.BI) !== Math.max(0, o.AS - N(o.AW)); }).map(mo), 'Remaining = Planned - Done');
+    chk('Remaining per MO', live.filter(function (o) { return N(o.remaining) !== Math.max(0, o.plannedQty - N(o.done)); }).map(mo), 'Remaining = Planned - Done');
     const scopes = ([['all MOs', raw.lines]] as [string, LineFigures[]][]).concat(Object.keys(raw.byMon).map(function (lb): [string, LineFigures[]] { return [lb, raw.byMon[lb].lines]; })), offT: string[] = [], offR: string[] = [];
     scopes.forEach(function (sc) { sc[1].forEach(function (L, i) {
       if (L.st + L.mkD + L.mkN + L.supA !== L.dn) offT.push(LN3[i][0] + ' ' + sc[0] + ': ' + L.st + ' + ' + (L.mkD + L.mkN) + ' + ' + L.supA + ' <> ' + L.dn);
@@ -1997,13 +1997,13 @@ function computeAll(inp: TrackInputs) {
     let nDel = 0; raw.lines.forEach(function (L) { nDel += L.del; });
     chk('Delayed MOs tab = tiles', dlOut.n === nDel ? [] : ['tab ' + dlOut.n + ' <> tiles ' + nDel], 'the MOs listed on Delayed MOs = the Delayed count of the three lines');
     const offS: string[] = [];
-    Object.keys(rollGrp).forEach(function (k) { let later: CalcRow | null = null; rollGrp[k].forEach(function (c) { // last stage first
-      if (later && c.R < Math.min(later.R, c.I)) offS.push(str(c.A) + ' ' + str(c.G) + ' ' + str(c.F));
+    Object.keys(rollGrp).forEach(function (k) { let later: OrderStage | null = null; rollGrp[k].forEach(function (c) { // last stage first
+      if (later && c.pcsDayEnd < Math.min(later.pcsDayEnd, c.qty)) offS.push(str(c.moKey) + ' ' + str(c.part) + ' ' + str(c.stage));
       later = c;
     }); });
     chk('Stage order', offS, 'an earlier stage of a component never shows less than a later one');
     const offB: string[] = [], dayBal: Sums = {}; // TX: bending = cutting (D148): the day's units, its pieces, and the plan cells
-    const txParts2: Record<string, 1> = {}; calc.forEach(function (c) { if (c.o.tab === 'TX' && (eq(c.F, 'Cutting') || eq(c.F, 'Bending'))) txParts2[str(c.G)] = 1; });
+    const txParts2: Record<string, 1> = {}; calc.forEach(function (c) { if (c.order.tab === 'TX' && (eq(c.stage, 'Cutting') || eq(c.stage, 'Bending'))) txParts2[str(c.part)] = 1; });
     Object.keys(txParts2).forEach(function (p) {
       ['Day', 'Night'].forEach(function (sh) { if (lineShift('TX', 'Bending', p, sh) !== lineShift('TX', 'Cutting', p, sh)) offB.push(p + ' ' + lc(sh) + ' units'); });
     });
@@ -2012,11 +2012,11 @@ function computeAll(inp: TrackInputs) {
       const k = str(x.ref) + ' ' + str(x.part); dayBal[k] = (dayBal[k] || 0) + (cut ? 1 : -1) * (x.units * 1e6 + x.leftPcs);
     });
     Object.keys(dayBal).forEach(function (k) { if (dayBal[k]) offB.push(k + ' pieces of the day'); });
-    txTwins(function (b, c) { if ((['Hn', 'R', 'AI', 'S', 'T', 'U'] satisfies CalcNum[]).some(function (f) { return b[f] !== c[f]; })) offB.push(str(c.A) + ' ' + str(c.G) + ' MO cells'); });
+    txTwins(function (b, c) { if ((['opening', 'pcsDayEnd', 'pcsToDate', 'todayDayShift', 'todayNightShift', 'todayPieces'] satisfies CalcNum[]).some(function (f) { return b[f] !== c[f]; })) offB.push(str(c.moKey) + ' ' + str(c.part) + ' MO cells'); });
     chk('TX bending = cutting', offB, 'transformers: units and pieces of the report day at Bending = at Cutting, per component; per MO + component the opening, the day and the pieces done at Bending = at Cutting');
     const byMO: Record<string, number[]> = {}, offH: string[] = []; // the component table against the MO cells it must add up (as on MO Items, up to the report day)
     orders.forEach(function (o) { (calcByKey[lc(o.key)] || []).forEach(function (c) {
-      const k = ek(o.AL) + '|' + ek(c.F) + '|' + ek(c.G), t = (byMO[k] = byMO[k] || [0, 0]); t[0] += N(c.R); t[1] += N(c.I);
+      const k = ek(o.lineLabel) + '|' + ek(c.stage) + '|' + ek(c.part), t = (byMO[k] = byMO[k] || [0, 0]); t[0] += N(c.pcsDayEnd); t[1] += N(c.qty);
     }); });
     heatLog.forEach(function (h) {
       const t = byMO[ek(h[1]) + '|' + ek(h[2]) + '|' + ek(h[3])] || [0, 0], e = t[1] === 0 ? '—' : Math.min(1, t[0] / t[1]);
@@ -2048,11 +2048,11 @@ function computeAll(inp: TrackInputs) {
     if (st === 'painting') return tx ? 'Transformer Painting' : 'USS/MB Painting';
     return '';
   }
-  function stageDept(c: CalcRow) { // the department that records an MO component at a stage
-    const tx = c.o.tab === 'TX';
-    if (eq(c.F, 'Cutting')) return tx ? 'Laser Cutting TX' : 'Laser Cutting / Punching LV/MB';
-    if (eq(c.F, 'Bending')) return tx ? 'Bending TX' : (c.o.tab === 'MB' && MB_PRESS[lc(str(c.G))] ? 'Robot Press Machine' : 'Bending LV/MB');
-    if (eq(c.F, 'Welding')) return tx ? (eq(c.G, 'Fins') ? 'Fin Folding' : 'Welding TX') : 'Welding USS/LV';
+  function stageDept(c: OrderStage) { // the department that records an MO component at a stage
+    const tx = c.order.tab === 'TX';
+    if (eq(c.stage, 'Cutting')) return tx ? 'Laser Cutting TX' : 'Laser Cutting / Punching LV/MB';
+    if (eq(c.stage, 'Bending')) return tx ? 'Bending TX' : (c.order.tab === 'MB' && MB_PRESS[lc(str(c.part))] ? 'Robot Press Machine' : 'Bending LV/MB');
+    if (eq(c.stage, 'Welding')) return tx ? (eq(c.part, 'Fins') ? 'Fin Folding' : 'Welding TX') : 'Welding USS/LV';
     return tx ? 'Transformer Painting' : 'USS/MB Painting';
   }
   function gapsTab() {
@@ -2126,25 +2126,25 @@ function computeAll(inp: TrackInputs) {
       pRows.push(['D', g[2], g[3] || 'no FG', g[0] ? recv(g[0]) : '—', g[1] ? recv(g[1]) : '—', '', '', '', '', '', '', g[3] ? 'this line is not on the expected list of the department' : 'rows with no FG: their line is not known']);
     });
     // 2. TX supplied with no painting record
-    const tx = orders.filter(function (o) { return o.tab === 'TX' && o.AS > 0; }), cRows: Grid = [];
-    stableSort(tx.filter(function (o) { return N(o.AZm) > 0 || N(o.AZc) > 0; }).map(function (o) { return [o, -N(o.AZm), -N(o.AZc)] as const; }), [[1, true], [2, true]]).forEach(function (x) {
+    const tx = orders.filter(function (o) { return o.tab === 'TX' && o.plannedQty > 0; }), cRows: Grid = [];
+    stableSort(tx.filter(function (o) { return N(o.suppliedNoRecord) > 0 || N(o.doneBySupplyOnly) > 0; }).map(function (o) { return [o, -N(o.suppliedNoRecord), -N(o.doneBySupplyOnly)] as const; }), [[1, true], [2, true]]).forEach(function (x) {
       const o = x[0], miss: string[] = [];
-      (calcByKey[lc(o.key)] || []).forEach(function (c) { if (eq(c.F, txFinish(c.G)) && c.R - c.R0 > 0) miss.push(str(c.G) + ' ' + fmtInt(c.R - c.R0) + (eq(c.F, 'Painting') ? '' : ' (' + lc(str(c.F)) + ')')); });
-      gx.sup += N(o.AZm); gx.supOpen += N(o.AZc);
-      cRows.push(['C', 'Transformer Painting', o.AO, o.AN, o.AS, o.AW, N(o.AZm), N(o.AZc), '', '', '', fgBom(o) + (miss.length ? '   ·   no record: ' + miss.join(', ') : '')]);
+      (calcByKey[lc(o.key)] || []).forEach(function (c) { if (eq(c.stage, txFinish(c.part)) && c.pcsDayEnd - c.pcsDayEndPreMtr > 0) miss.push(str(c.part) + ' ' + fmtInt(c.pcsDayEnd - c.pcsDayEndPreMtr) + (eq(c.stage, 'Painting') ? '' : ' (' + lc(str(c.stage)) + ')')); });
+      gx.sup += N(o.suppliedNoRecord); gx.supOpen += N(o.doneBySupplyOnly);
+      cRows.push(['C', 'Transformer Painting', o.mo, o.soi, o.plannedQty, o.done, N(o.suppliedNoRecord), N(o.doneBySupplyOnly), '', '', '', fgBom(o) + (miss.length ? '   ·   no record: ' + miss.join(', ') : '')]);
     });
     // 3. a stage recorded below a later stage (by record only, the MTR as it stood before tracking)
     let bRows: Grid = [];
     Object.keys(rollGrp).forEach(function (k) {
-      let later: CalcRow | null = null; // the later stage with the most recorded
+      let later: OrderStage | null = null; // the later stage with the most recorded
       rollGrp[k].forEach(function (c) { // last stage first
-        if (c.AA !== '') return;
-        const f = fill2([0, 1, 2].map(function (t) { return c.g1r[t] - c.g0[t]; })), nw = f[0], open = f[1];
+        if (c.mtrKey !== '') return;
+        const f = fill2([0, 1, 2].map(function (t) { return c.flooredPreMtrTrio[t] - c.recordedTrio[t]; })), nw = f[0], open = f[1];
         if (open > 0) {
           gx.below[0]++; gx.below[1] += open; gx.below[2] += nw;
-          bRows.push(['B', stageDept(c), c.o.AO, c.o.AL, str(c.G), str(c.F), c.g0[2], later ? str(later.F) : '', later ? Math.min(later.g0[2], c.I) : '', nw, open, fgBom(c.o)]);
+          bRows.push(['B', stageDept(c), c.order.mo, c.order.lineLabel, str(c.part), str(c.stage), c.recordedTrio[2], later ? str(later.stage) : '', later ? Math.min(later.recordedTrio[2], c.qty) : '', nw, open, fgBom(c.order)]);
         }
-        if (!later || c.g0[2] > later.g0[2]) later = c;
+        if (!later || c.recordedTrio[2] > later.recordedTrio[2]) later = c;
       });
     });
     bRows = stableSort(bRows, [[1, true], [10, false], [2, true], [4, true]]); // by department, the largest first
@@ -2160,17 +2160,17 @@ function computeAll(inp: TrackInputs) {
       }));
     });
     calc.forEach(function (c) {
-      if (c.gT) addFill(cut, c.gT);
-      if (c.gF) addFill(fins, c.gF);
-      if (c.AA === '') addFill(mtrF, [0, 1, 2].map(function (t) { return c.g1[t] - c.g1r[t]; }));
+      if (c.bendLift) addFill(cut, c.bendLift);
+      if (c.finsLift) addFill(fins, c.finsLift);
+      if (c.mtrKey === '') addFill(mtrF, [0, 1, 2].map(function (t) { return c.flooredTrio[t] - c.flooredPreMtrTrio[t]; }));
     });
     gx.rules = { D148: cut, D131: fins, D136: [gx.below[2] + mtrF[0], gx.below[1] + mtrF[1]], D127: [carried[0], carried[2]], D141: [gx.sup, gx.supOpen] };
     // 5. TX opening units not confirmed by the MTR supply
     const oRows: Grid = [];
-    stableSort(tx.filter(function (o) { return o.AZo[0] > 0 || o.AZo[1] > 0; }).map(function (o) { return [o, -o.AZo[1], -o.AZo[0]] as const; }), [[1, true], [2, true]]).forEach(function (x) {
+    stableSort(tx.filter(function (o) { return o.openingOverSupply[0] > 0 || o.openingOverSupply[1] > 0; }).map(function (o) { return [o, -o.openingOverSupply[1], -o.openingOverSupply[0]] as const; }), [[1, true], [2, true]]).forEach(function (x) {
       const o = x[0];
-      if (o.AZo[0] > 0) { gx.opUnits0 += o.AZo[0]; gx.opMOs0++; }
-      if (o.AZo[1] > 0) { gx.opUnits += o.AZo[1]; gx.opMOs++; oRows.push(['O', 'TX Plan', o.AO, o.AN, o.AS, o.AW0, o.AW0 - o.AZo[1], o.AZo[1], '', '', '', fgBom(o)]); }
+      if (o.openingOverSupply[0] > 0) { gx.opUnits0 += o.openingOverSupply[0]; gx.opMOs0++; }
+      if (o.openingOverSupply[1] > 0) { gx.opUnits += o.openingOverSupply[1]; gx.opMOs++; oRows.push(['O', 'TX Plan', o.mo, o.soi, o.plannedQty, o.doneAtOpening, o.doneAtOpening - o.openingOverSupply[1], o.openingOverSupply[1], '', '', '', fgBom(o)]); }
     });
     // layout
     const day = DWD[ymd(RD)[3]] + ' ' + fmtDMY(RD), nFix = gx.toClose = gx.noPaper.length + gx.attNoProd.length - both + gx.prodNoAtt.length;
@@ -2217,10 +2217,10 @@ function computeAll(inp: TrackInputs) {
   // paper's scope oldest first, each up to what it still needs beyond its units at field F (R = the report day, AI = to date):
   // { 'plan key|stage|component': { c, map, conv, loose: { part: pcs } } }. The Pieces tab (R) and the Details tab (AI) read it.
   function pcsList(b: Bucket) { // the MOs a bucket's pieces go on, in the order allocZ places in: the MO, its BoM's MOs (an MO with no BoM: any MO of the FG), the paper BoM correction's MOs
-    const all = (byZ[lc(str(b.fg) + '|' + str(b.C) + '|' + str(b.F))] || []).slice().sort(function (a, c) { return a.K - c.K; }), list: CalcRow[] = [];
-    function addL(f: (c: CalcRow) => boolean) { all.forEach(function (c) { if (f(c) && list.indexOf(c) < 0) list.push(c); }); }
+    const all = (byZ[lc(str(b.fg) + '|' + str(b.C) + '|' + str(b.F))] || []).slice().sort(function (a, c) { return a.seq - c.seq; }), list: OrderStage[] = [];
+    function addL(f: (c: OrderStage) => boolean) { all.forEach(function (c) { if (f(c) && list.indexOf(c) < 0) list.push(c); }); }
     let bkey = b.pinBOM;
-    if (b.pinMO) { addL(function (c) { return lc(c.A) === b.pinMO; }); const own = list[0]; bkey = own ? bomKey(own) : ''; if (own && !bkey) addL(function () { return true; }); }
+    if (b.pinMO) { addL(function (c) { return lc(c.moKey) === b.pinMO; }); const own = list[0]; bkey = own ? bomKey(own) : ''; if (own && !bkey) addL(function () { return true; }); }
     if (bkey) { addL(function (c) { return bomKey(c) === bkey; }); const rt = routeOf(bkey, b.F); if (rt) addL(function (c) { return rt!.mo[moNo(c)] === 1; }); }
     if (!b.pinMO && !b.pinBOM) addL(function () { return true; });
     return list;
@@ -2237,26 +2237,26 @@ function computeAll(inp: TrackInputs) {
       const b = pBuckets[bk]; if (b.mirror || b.conv || bk.indexOf('NM|') === 0) return;
       const ks = Object.keys(b.map); if (!ks.some(function (n) { return b.map[n].key; })) return;
       const cum = cumThrough(b, END);
-      let list: CalcRow[] | null = null;
+      let list: OrderStage[] | null = null;
       ks.forEach(function (n) {
         if (b.map[n].key) return;
         let q = cum[n] || 0; const p = b.map[n].pcs; list = list || pcsList(b);
         list.forEach(function (c) {
           if (q <= 0) return;
-          const k = lc(c.A) + '|' + str(c.F) + '|' + str(c.G) + '|' + n, u = used[k] || 0, t = Math.min(q, Math.max(c.I - nkFull(c, END), 0) * p - u); if (t <= 0) return;
+          const k = lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part) + '|' + n, u = used[k] || 0, t = Math.min(q, Math.max(c.qty - nkFull(c, END), 0) * p - u); if (t <= 0) return;
           used[k] = u + t; q -= t;
         });
       });
     });
     return nkMemo[END] = used;
   }
-  function nkFull(c: CalcRow, END: number) { // units of an MO + component made with all their parts: the opening + whole-component Log rows through END
-    return N(c.Hn) + (wholeU[lc(c.A) + '|' + str(c.F) + '|' + str(c.G)] || []).reduce(function (t, x) { return t + (x[0] <= END ? x[1] : 0); }, 0);
+  function nkFull(c: OrderStage, END: number) { // units of an MO + component made with all their parts: the opening + whole-component Log rows through END
+    return N(c.opening) + (wholeU[lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part)] || []).reduce(function (t, x) { return t + (x[0] <= END ? x[1] : 0); }, 0);
   }
   function isNK(map: PartsMap, n: number) { return !map[n].key && Object.keys(map).some(function (k) { return map[k].key; }); } // = keyMark's 'not key'
-  function pcsDone(c: CalcRow, map: PartsMap, n: number, units: number, loose: number, END: number) { // pieces done of part n on an MO + component (Pieces / Details tabs)
-    const p = map[n].pcs, need = c.I * p;
-    if (isNK(map, n)) return Math.min(nkFull(c, END) * p + (nkCut(END)[lc(c.A) + '|' + str(c.F) + '|' + str(c.G) + '|' + n] || 0), need);
+  function pcsDone(c: OrderStage, map: PartsMap, n: number, units: number, loose: number, END: number) { // pieces done of part n on an MO + component (Pieces / Details tabs)
+    const p = map[n].pcs, need = c.qty * p;
+    if (isNK(map, n)) return Math.min(nkFull(c, END) * p + (nkCut(END)[lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part) + '|' + n] || 0), need);
     return Math.min(units * p + (loose || 0), need);
   }
   function pcsGot(END: number, F: CalcNum) {
@@ -2272,7 +2272,7 @@ function computeAll(inp: TrackInputs) {
         let q = loose[n]; const p = b.map[n].pcs;
         list.forEach(function (c) {
           if (q <= 0) return;
-          const k = lc(c.A) + '|' + str(c.F) + '|' + str(c.G) + (b.conv ? '|cv' : ''), was = got[k] ? got[k].loose[n] || 0 : 0, t = Math.min(q, Math.max(c.I - c[F], 0) * p - was); if (t <= 0) return;
+          const k = lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part) + (b.conv ? '|cv' : ''), was = got[k] ? got[k].loose[n] || 0 : 0, t = Math.min(q, Math.max(c.qty - c[F], 0) * p - was); if (t <= 0) return;
           const g = (got[k] = got[k] || { c: c, map: {}, conv: b.conv, loose: {}, bks: [] }); Object.keys(b.map).forEach(function (m) { if (!g.map[m]) g.map[m] = b.map[m]; }); // papers of one MO under several maps: every part they name
           g.loose[n] = was + t; q -= t; if (g.bks.indexOf(bk) < 0) g.bks.push(bk); // the buckets behind it (Sources: missing parts link here)
         });
@@ -2287,32 +2287,32 @@ function computeAll(inp: TrackInputs) {
     function push(r: Cell[]) { out.push(padRow(r, W).concat([fK, fN])); }
     function mark(k: Cell) { if (!(lc(k) in at)) at[lc(k)] = PCS_R0 + out.length; }
     if (!rdNum) return (pcsMemo = { top: '', rows: [padRow(['N', 'Pick a report day'], W)], raw: px, at: at });
-    const END = RD * 2 + 1, got = pcsGot(END, 'R');
-    function moLb(c: CalcRow) { const m = str(col(c.o.row, PLAN[c.o.tab].mo)); return m || ('SOI ' + str(col(c.o.row, PLAN[c.o.tab].soi))); }
+    const END = RD * 2 + 1, got = pcsGot(END, 'pcsDayEnd');
+    function moLb(c: OrderStage) { const m = str(col(c.order.row, PLAN[c.order.tab].mo)); return m || ('SOI ' + str(col(c.order.row, PLAN[c.order.tab].soi))); }
     const LN: [Line, string][] = [['TX', 'TRANSFORMERS'], ['MB', 'METER BOXES'], ['LV', 'LV PANELS / USS']];
     LN.forEach(function (ln) {
-      const gs = Object.keys(got).map(function (k) { return got[k]; }).filter(function (g) { return g.c.o.tab === ln[0]; });
+      const gs = Object.keys(got).map(function (k) { return got[k]; }).filter(function (g) { return g.c.order.tab === ln[0]; });
       if (!gs.length) return;
-      gs.sort(function (a, c) { return a.c.K - c.c.K || STAGE_ORDER.indexOf(str(a.c.F)) - STAGE_ORDER.indexOf(str(c.c.F)) || (str(a.c.G) < str(c.c.G) ? -1 : 1); });
-      const mos: Record<string, 1> = {}; gs.forEach(function (g) { mos[lc(g.c.A)] = 1; }); const nMo = Object.keys(mos).length; px.mos += nMo;
+      gs.sort(function (a, c) { return a.c.seq - c.c.seq || STAGE_ORDER.indexOf(str(a.c.stage)) - STAGE_ORDER.indexOf(str(c.c.stage)) || (str(a.c.part) < str(c.c.part) ? -1 : 1); });
+      const mos: Record<string, 1> = {}; gs.forEach(function (g) { mos[lc(g.c.moKey)] = 1; }); const nMo = Object.keys(mos).length; px.mos += nMo;
       fK = '*'; fN = '';
       if (out.length) push(['E']);
       mark(ln[0]);
       push(['S', ln[1] + '  ·  ' + fmtInt(nMo) + ' MO' + (nMo === 1 ? '' : 's') + ' with pieces that do not make a whole unit yet']);
       push(['H', 'MO', 'FG  ·  BoM', 'Component', 'Plan (this BoM)', 'Part #', 'Part  ·  KEY = makes the unit', 'Pcs / unit', 'Needed', 'Done', 'Left', 'Loose pcs']);
       gs.forEach(function (g) {
-        const c = g.c, ns = Object.keys(g.map).map(Number).sort(function (a, x) { return a - x; }), units = Math.min(c.R, c.I), rows: Grid = [], T = [0, 0, 0]; let lz = 0;
-        const bk = bomKey(c), mon = str(c.o.AT); let planU = 0; // the monthly plan's qty of this BoM: its MOs of the same plan month (no BoM: every MO of the FG; MB / LV: the whole plan)
-        (byZ[lc(c.Z)] || []).forEach(function (d) { if (bomKey(d) === bk && str(d.o.AT) === mon) planU += d.I || 0; });
+        const c = g.c, ns = Object.keys(g.map).map(Number).sort(function (a, x) { return a - x; }), units = Math.min(c.pcsDayEnd, c.qty), rows: Grid = [], T = [0, 0, 0]; let lz = 0;
+        const bk = bomKey(c), mon = str(c.order.planMonth); let planU = 0; // the monthly plan's qty of this BoM: its MOs of the same plan month (no BoM: every MO of the FG; MB / LV: the whole plan)
+        (byZ[lc(c.groupKey)] || []).forEach(function (d) { if (bomKey(d) === bk && str(d.order.planMonth) === mon) planU += d.qty || 0; });
         ns.forEach(function (n) {
-          const p = g.map[n].pcs, need = c.I * p, l = g.loose[n] || 0, done = pcsDone(c, g.map, n, units, l, END); lz += l;
+          const p = g.map[n].pcs, need = c.qty * p, l = g.loose[n] || 0, done = pcsDone(c, g.map, n, units, l, END); lz += l;
           T[0] += need; T[1] += done; T[2] += need - done;
-          rows.push(['D', '', '', '', fmtInt(planU * p) + ' pcs', g.conv ? '' : n, g.conv ? str(c.G) : (g.map[n].name || legName[lc(str(c.G) + '|' + n)] || '') + keyMark(g.map, n), p, need, done, need - done, l || '']);
+          rows.push(['D', '', '', '', fmtInt(planU * p) + ' pcs', g.conv ? '' : n, g.conv ? str(c.part) : (g.map[n].name || legName[lc(str(c.part) + '|' + n)] || '') + keyMark(g.map, n), p, need, done, need - done, l || '']);
         });
         px.loose += lz; px.left += T[2];
-        const tx = c.o.tab === 'TX' && eq(c.F, 'Cutting'); // TX Bending = Cutting: no stage word; other stages next to the component
-        mark(ln[0] + '|' + str(c.F) + '|' + str(c.G)); mark(c.A + '|' + str(c.F) + '|' + str(c.G)); fK = lc(c.A); fN = lc(ln[0] + '|' + str(c.F) + '|' + str(c.G));
-        push(['M', detLink(c.o, moLb(c)), str(c.E) + (c.o.bom ? '  ·  ' + c.o.bom : ''), str(c.G) + (tx ? '' : '  ·  ' + str(c.F)), fmtInt(planU) + ' unit' + (planU === 1 ? '' : 's') + (mon ? '  ·  ' + mon : ''), '', 'Units: ' + fmtInt(c.I) + ' ordered  ·  ' + fmtInt(units) + ' complete  ·  ' + fmtInt(c.I - units) + ' left', '', T[0], T[1], T[2], lz]);
+        const tx = c.order.tab === 'TX' && eq(c.stage, 'Cutting'); // TX Bending = Cutting: no stage word; other stages next to the component
+        mark(ln[0] + '|' + str(c.stage) + '|' + str(c.part)); mark(c.moKey + '|' + str(c.stage) + '|' + str(c.part)); fK = lc(c.moKey); fN = lc(ln[0] + '|' + str(c.stage) + '|' + str(c.part));
+        push(['M', detLink(c.order, moLb(c)), str(c.fg) + (c.order.bom ? '  ·  ' + c.order.bom : ''), str(c.part) + (tx ? '' : '  ·  ' + str(c.stage)), fmtInt(planU) + ' unit' + (planU === 1 ? '' : 's') + (mon ? '  ·  ' + mon : ''), '', 'Units: ' + fmtInt(c.qty) + ' ordered  ·  ' + fmtInt(units) + ' complete  ·  ' + fmtInt(c.qty - units) + ' left', '', T[0], T[1], T[2], lz]);
         rows.forEach(push);
       });
     });
