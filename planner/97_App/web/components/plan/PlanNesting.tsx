@@ -9,7 +9,7 @@ import { num, pct } from "@/lib/format";
 import { Badge } from "@/components/Badge";
 import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/DataTable";
 import { Meter, utilColor } from "@/components/Meter";
-import { Modal } from "@/components/Modal";
+import { Modal, ModalActions } from "@/components/Modal";
 import { Alert, EmptyState, Kpi, KpiStrip, Ltr, SectionCard } from "@/components/primitives";
 import { Tooltip } from "@/components/Tooltip";
 import { DayChips } from "@/components/plan/DayChips";
@@ -88,19 +88,19 @@ export function PlanNesting({ path, run, onRun }: { path: string; /** The nestin
       {cur && <DayNest d={cur} onShot={(i) => setShot(i)} shots={shots} />}
 
       {shot !== null && shots[shot] && (
-        <Modal title={<Ltr>{shots[shot].block.tab}</Ltr>} sub={<Ltr>{shots[shot].caption}</Ltr>} icon={ImageIcon} width="max-w-6xl" onClose={() => setShot(null)}
-          footer={<>
-            <span className="me-auto text-xs text-muted tabnum ltr">{shot + 1} / {shots.length}</span>
-            <button type="button" className="btn btn-secondary btn-sm" disabled={shot === 0} onClick={() => setShot(shot - 1)}><ChevronLeft size={14} aria-hidden />Previous</button>
-            <button type="button" className="btn btn-secondary btn-sm" disabled={shot === shots.length - 1} onClick={() => setShot(shot + 1)}>Next<ChevronRight size={14} aria-hidden /></button>
-            {shots[shot].layout.dxf && <DxfLink l={shots[shot].layout} label="DXF" />}
-            <a className="btn btn-primary btn-sm" href={urls.image(shots[shot].src)} target="_blank" rel="noreferrer">Open image on its own</a>
-          </>}>
+        <Modal title={<Ltr>{shots[shot].block.tab}</Ltr>} sub={<Ltr>{shots[shot].caption}</Ltr>} icon={ImageIcon} width="max-w-6xl" onClose={() => setShot(null)}>
           <LightboxKeys onPrev={() => setShot((s) => (s && s > 0 ? s - 1 : s))} onNext={() => setShot((s) => (s !== null && s < shots.length - 1 ? s + 1 : s))} />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img className="lightbox-img" src={urls.image(shots[shot].src)} alt={shots[shot].caption} />
           {shots[shot].block.review && <Alert tone="warn" className="mt-3"><Ltr>{shots[shot].block.review_text}</Ltr></Alert>}
           {!!shots[shot].layout.dxf_check && <Alert tone="warn" className="mt-3"><b>DXF: {shots[shot].layout.dxf_check} piece(s) on the red CHECK layer</b> — replace them in CypCut before cutting. <Ltr>{shots[shot].layout.dxf_check_text}</Ltr></Alert>}
+          <ModalActions>
+            <span className="me-auto text-xs text-muted tabnum ltr">{shot + 1} / {shots.length}</span>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={shot === 0} onClick={() => setShot(shot - 1)}><ChevronLeft size={14} aria-hidden />Previous</button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={shot === shots.length - 1} onClick={() => setShot(shot + 1)}>Next<ChevronRight size={14} aria-hidden /></button>
+            {shots[shot].layout.dxf && <DxfLink l={shots[shot].layout} label="DXF" />}
+            <a className="btn btn-primary btn-sm" href={urls.image(shots[shot].src)} target="_blank" rel="noreferrer">Open image on its own</a>
+          </ModalActions>
         </Modal>
       )}
     </div>
@@ -205,7 +205,7 @@ function DayNest({ d, shots, onShot }: { d: NestDay; shots: Shot[]; onShot: (i: 
       </KpiStrip>
       {d.images_overwritten && <Alert tone="warn">The drawings for this day were overwritten by another day with the same first 3 letters (build naming) — not shown.</Alert>}
 
-      <SectionCard icon={ImageIcon} tone={5} title={<>Nest drawings <span className="text-muted font-medium">· {shots.length}</span></>} description="Click a drawing to enlarge it — arrow keys move between them"
+      <SectionCard icon={ImageIcon} title={<>Nest drawings <span className="text-muted font-medium">· {shots.length}</span></>} description="Click a drawing to enlarge it — arrow keys move between them"
         end={d.dxf_zip ? <a className="btn btn-secondary btn-sm" href={urls.download(d.dxf_zip)} download title="Every layout of this day as a cut-ready DXF + index.csv"><FileDown size={13} aria-hidden />DXF of the day (ZIP)</a> : undefined}>
         {shots.length === 0 ? <EmptyState compact icon={ImageIcon} title="No drawings for this day" /> : (
           <div className="thumbs">
@@ -221,13 +221,13 @@ function DayNest({ d, shots, onShot }: { d: NestDay; shots: Shot[]; onShot: (i: 
         )}
       </SectionCard>
 
-      <SectionCard icon={Layers} tone={2} title="Blocks" description="Each block = machine + material + thickness + sheet size">
+      <SectionCard icon={Layers} title="Blocks" description="Each block = machine + material + thickness + sheet size">
         <DataGrid rows={d.blocks} columns={cols} rowKey={(b) => b.tab} exportName={`nest_blocks_${d.day.replace(" ", "_")}`} maxHeight="520px" label="Nesting blocks"
           rowClass={(b) => (b.review ? "!bg-[color-mix(in_srgb,var(--warn-bg)_45%,transparent)]" : "")} />
       </SectionCard>
 
       {d.pulls_in.length > 0 && (
-        <SectionCard icon={ArrowDownToLine} tone={4} title={<>Parts pulled ahead into this day <span className="text-muted font-medium">· {d.pulls_in.length}</span></>}>
+        <SectionCard icon={ArrowDownToLine} title={<>Parts pulled ahead into this day <span className="text-muted font-medium">· {d.pulls_in.length}</span></>}>
           <DataGrid rows={d.pulls_in} columns={pullCols} rowKey={(_, i) => String(i)} exportName={`pull_ahead_${d.day.replace(" ", "_")}`} maxHeight="380px" dense label="Pull-ahead" />
         </SectionCard>
       )}

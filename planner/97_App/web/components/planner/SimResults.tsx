@@ -7,7 +7,7 @@ import type { SimKpis, SimLate, SimMoved, SimResult } from "@/lib/api";
 import { num, signed } from "@/lib/format";
 import { ChartCard, DeltaChip, Legend, rechartsTip } from "@/components/charts/kit";
 import { DataGrid, type Col } from "@/components/DataTable";
-import { Ltr, SectionCard, Seg } from "@/components/primitives";
+import { Ltr, SectionCard, Segmented } from "@/components/primitives";
 
 const BASE = "var(--viz-other)";
 const SCEN = "var(--viz-1)";
@@ -116,12 +116,12 @@ export function SimResults({ result, simId }: { result: SimResult; simId: string
       </div>
 
       <div className="grid gap-4 2xl:grid-cols-2">
-        <SectionCard icon={Hourglass} tone={8} title="Late units" description={`Base ${base.late.length} · Scenario ${scenario.late.length} (${signed(scenario.late.length - base.late.length, 0)})`}
-          end={<Seg value={lateOf} onChange={setLateOf} label="Which plan" options={[{ value: "scenario", label: "Scenario" }, { value: "base", label: "Base" }]} />}>
+        <SectionCard icon={Hourglass} title="Late units" description={`Base ${base.late.length} · Scenario ${scenario.late.length} (${signed(scenario.late.length - base.late.length, 0)})`}
+          end={<Segmented value={lateOf} onChange={setLateOf} label="Which plan" options={[{ value: "scenario", label: "Scenario" }, { value: "base", label: "Base" }]} />}>
           <DataGrid rows={result[lateOf].late} columns={lateCols} rowKey={(r, i) => `${r.model}|${r.so}|${r.assy}|${r.set_k}|${i}`} exportName={`${simId}_late_${lateOf}`} maxHeight="420px" dense
             emptyTitle="No late units" label="Late units" />
         </SectionCard>
-        <SectionCard icon={ArrowLeftRight} tone={3} title="Moved" description="Units cut on a different day in the scenario">
+        <SectionCard icon={ArrowLeftRight} title="Moved" description="Units cut on a different day in the scenario">
           <DataGrid rows={result.moved} columns={movedCols} rowKey={(r, i) => `${r.model}|${r.so}|${r.assy}|${r.day}|${i}`} exportName={`${simId}_moved`} maxHeight="420px" dense
             emptyTitle="Nothing moved" emptyHint="The scenario did not change the cutting order." label="Moved" />
         </SectionCard>

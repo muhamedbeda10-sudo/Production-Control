@@ -7,6 +7,7 @@ import { useApi } from "@/lib/useApi";
 import { pct } from "@/lib/format";
 import { Alert, Ltr, SectionCard } from "@/components/primitives";
 import { useToast } from "@/components/Toast";
+import { Badge } from "@/components/Badge";
 
 // D211 batch per model (Beda 09-12): the units of a model are cut in batches of K whole units on every thickness, so a
 // batch closes K complete units. The engine tries every K, marks the best (least sheet area = best use, then fewest
@@ -40,7 +41,7 @@ export function PlanBatch({ path }: { path: string }) {
       title={<><Boxes size={13} className="inline -mt-0.5 me-1" aria-hidden />Batch per model · {d.models.length}</>}
       description="Units of one model cut together on every thickness (whole units each batch). ★ = best (least sheet area = best use, then fewest programs). The plan is built with your pick, else the best."
       end={d.nested ? undefined : started
-        ? <span className="pill pill-info" role="status"><Loader2 size={12} className="animate-spin" aria-hidden />Building {started}</span>
+        ? <span role="status"><Badge tone="info" icon={<Loader2 size={12} className="animate-spin" />}>Building {started}</Badge></span>
         : <button type="button" className="btn btn-primary btn-sm" onClick={go} disabled={busy || changed.length === 0}
             title="Build this plan again from the same inputs with these batch sizes">
             {busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <RefreshCw size={14} aria-hidden />}Build with these batches{changed.length ? ` (${changed.length})` : ""}

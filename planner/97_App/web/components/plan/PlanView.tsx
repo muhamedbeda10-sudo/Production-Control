@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { CalendarDays, ChevronRight, ClipboardCheck, ClipboardList, Download, FileWarning, FolderOpen, Layers, LayoutGrid, Package, Percent, Rows3, Shapes } from "lucide-react";
+import { CalendarDays, ChevronRight, ClipboardCheck, ClipboardList, Download, FileWarning, FolderOpen, LayoutGrid, Shapes } from "lucide-react";
 import { api, urls } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { num, pct } from "@/lib/format";
@@ -11,7 +11,7 @@ import { planKpis } from "@/lib/plan";
 import { ReleaseBadge } from "@/components/Badge";
 import { ErrorState, TableSkeleton } from "@/components/DataTable";
 import { Modal } from "@/components/Modal";
-import { Kpi, KpiStrip, Ltr, PageTitle, SectionCard, Tabs, type TabItem } from "@/components/primitives";
+import { Kpi, KpiStrip, Ltr, PageTitle, Tabs, type TabItem, PageSection } from "@/components/primitives";
 import { useToast } from "@/components/Toast";
 import { DeleteButton } from "@/components/ConfirmDelete";
 import { PlanOverview } from "@/components/plan/PlanOverview";
@@ -93,21 +93,21 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
       <BalanceTrimmedTable path={p.path} />
 
       <KpiStrip label="Plan figures">
-        <Kpi icon={CalendarDays} label="Working days" value={k.days} />
-        <Kpi icon={Package} label="Complete sets" value={k.sets} />
-        <Kpi icon={Layers} label="Sheets to issue (Bodor)" value={num(k.issue)} sub={`Net ${num(k.net, 1)}`} />
-        <Kpi icon={Percent} label="Sheet use (Net ÷ issued)" value={pct(k.use)} tone={k.use !== null && k.use < 85 ? "text-warn-fg" : ""} />
-        <Kpi icon={Shapes} label="Models" value={k.models} />
-        <Kpi icon={Rows3} label="Bodor lines" value={k.lines} />
+        <Kpi label="Working days" value={k.days} />
+        <Kpi label="Complete sets" value={k.sets} />
+        <Kpi label="Sheets to issue (Bodor)" value={num(k.issue)} sub={`Net ${num(k.net, 1)}`} />
+        <Kpi label="Sheet use (Net ÷ issued)" value={pct(k.use)} tone={k.use !== null && k.use < 85 ? "text-warn-fg" : ""} />
+        <Kpi label="Models" value={k.models} />
+        <Kpi label="Bodor lines" value={k.lines} />
       </KpiStrip>
 
       <div role="tabpanel" aria-label={String(tabs.find((t) => t.id === tab)?.label ?? "")}>
         {tab === "overview" && (
           <div className="space-y-3 sm:space-y-4">
             <PlanOverview plan={p} onDay={openDay} />
-            <SectionCard flat padded={false} title="Capacity" description="The library's machines against this plan's load, day by day">
+            <PageSection title="Capacity" description="The library's machines against this plan's load, day by day">
               <PlanCapacity path={p.path} />
-            </SectionCard>
+            </PageSection>
           </div>
         )}
         {tab === "actuals" && <PlanActuals path={p.path} />}

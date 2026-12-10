@@ -197,15 +197,19 @@ export function SectionCard({ icon, title, description, end, children, className
   );
 }
 
-/** A form field: its small label over the control. `hint` is the tooltip.
- *  `layout`: "inline" sits in a row of filters, "stack" takes its grid cell's
- *  width, "block" is a form's full-width field (the popups' forms). */
-export function Field({ label, hint, stack = false, layout = stack ? "stack" : "inline", className = "", children }: { label: string; hint?: string; /** @deprecated use layout="stack" */ stack?: boolean; layout?: "inline" | "stack" | "block"; className?: string; children: ReactNode }) {
+/** A form field: its small label over the control. `hint` is the tooltip;
+ *  `note` a line under the control, on screen (a rule the value breaks, what
+ *  the setting does). `layout`: "inline" sits in a row of filters, "stack"
+ *  takes its grid cell's width, "block" is a form's full-width field (the
+ *  popups' forms). */
+export function Field({ label, hint, note, layout = "inline", className = "", children }: { label: string; hint?: string; note?: ReactNode; layout?: "inline" | "stack" | "block"; className?: string; children: ReactNode }) {
+  const under = note && <span className="text-xs font-normal text-muted">{note}</span>;
   if (layout === "block") {
     return (
       <label className={`block ${className}`}>
         <span className="field-label" title={hint}>{label}</span>
         {children}
+        {under}
       </label>
     );
   }
@@ -213,6 +217,7 @@ export function Field({ label, hint, stack = false, layout = stack ? "stack" : "
     <label className={`${layout === "stack" ? "flex gap-1 min-w-0" : "inline-flex gap-0.5"} flex-col ${className}`} title={hint}>
       <FieldLabel>{label}</FieldLabel>
       {children}
+      {under}
     </label>
   );
 }

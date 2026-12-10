@@ -15,20 +15,8 @@ export function TableEmpty({ title, hint, action, filtered = false }: { title: R
   return <EmptyState compact icon={filtered ? SearchX : Inbox} title={title} hint={hint} action={action} />;
 }
 
-export function TableSkeleton({ rows = 8, cols = 6 }: { rows?: number; cols?: number }) {
-  return (
-    <div className="rounded-[10px] border overflow-hidden bg-surface" aria-busy="true" aria-label="Loading">
-      <div className="h-9 bg-surface-2 border-b" />
-      {Array.from({ length: rows }, (_, r) => (
-        <div key={r} className="flex gap-4 px-3 h-9 items-center border-b last:border-b-0">
-          {Array.from({ length: cols }, (_, c) => (
-            <span key={c} className="skel h-3" style={{ flex: c === 0 ? 1.4 : 1, opacity: 1 - r * 0.07 }} />
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}
+// a sheet still loading: the app's (kit/components/TableSkeleton, copied: ADR 0038)
+export { TableSkeleton } from "@kit/components/TableSkeleton";
 
 export function ErrorState({ title = "Could not load the data", detail, onRetry }: { title?: string; detail?: ReactNode; onRetry?: () => void }) {
   return (
@@ -195,7 +183,7 @@ export function DataGrid<T>({
           )}
         </div>
       )}
-      <TableFrame maxHeight={fill ? undefined : maxHeight} dense={dense}>
+      <TableFrame maxHeight={fill ? undefined : maxHeight} dense={dense} label={label}>
         <table aria-label={label} className={cards ? "dt-cards" : undefined}>
           <thead>
             <tr>
@@ -203,7 +191,7 @@ export function DataGrid<T>({
                 const on = sort?.key === c.key;
                 return (
                   <th key={c.key} scope="col" className={`${c.start ? "start" : ""} ${c.pin ? "pin" : ""}`} style={c.style} title={c.title} aria-sort={on ? (sort!.dir === 1 ? "ascending" : "descending") : undefined}>
-                    <button type="button" className="dt-th-btn" data-on={on || undefined} onClick={() => cycle(c.key)}>
+                    <button type="button" className="dt-th-btn" data-on={on || undefined} onClick={() => cycle(c.key)} aria-label={c.label ? undefined : `Sort by ${c.title ?? c.key}`}>
                       {c.label}
                       {on ? (sort!.dir === 1 ? <ArrowUp size={12} aria-hidden /> : <ArrowDown size={12} aria-hidden />) : <ArrowUpDown size={11} className="opacity-35" aria-hidden />}
                     </button>

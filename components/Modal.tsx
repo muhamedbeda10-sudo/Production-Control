@@ -22,6 +22,10 @@ import { X, type LucideIcon } from "lucide-react";
 const stack: object[] = [];
 /** Whether a popup is open: it takes Escape, so a panel under it (Popover) leaves the key alone. */
 export const popupOpen = () => stack.length > 0;
+/** Told on the window when a popup opens or closes (the planner's page bar, drawn in the framing page's top bar, is
+ *  held while one is open: planner/97_App/web/components/LiftedBar). */
+export const POPUP_EVENT = "popup:stack";
+const told = () => window.dispatchEvent(new Event(POPUP_EVENT));
 
 export const FOCUSABLE = "a[href], button:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
@@ -55,6 +59,7 @@ export function useLayer(box: RefObject<HTMLElement | null>, close: () => void, 
   useEffect(() => {
     const me = {};
     stack.push(me);
+    told();
     const top = () => stack[stack.length - 1] === me;
     const claim = (ev: KeyboardEvent) => {
       if (ev.key !== "Escape" || !top()) return;
@@ -72,6 +77,7 @@ export function useLayer(box: RefObject<HTMLElement | null>, close: () => void, 
       window.removeEventListener("keydown", claim, true);
       window.removeEventListener("keydown", onKey);
       stack.splice(stack.indexOf(me), 1);
+      told();
     };
   }, [box, stopEscape]);
 }

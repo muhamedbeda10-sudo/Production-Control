@@ -196,36 +196,36 @@ function StepModal({ item, step, data, pending, onClose, onSave }: {
       <form id="cap-step" className="grid grid-cols-2 sm:grid-cols-3 gap-3" onSubmit={(e) => { e.preventDefault(); onSave(new FormData(e.currentTarget)); }}>
         {s && <input type="hidden" name="id" value={s.id} />}
         <input type="hidden" name="itemId" value={item.id} />
-        <Field label="Step #" stack><Input compact name="seq" inputMode="numeric" defaultValue={s?.seq ?? (Math.max(0, ...item.steps.map((x) => x.seq)) + 1)} /></Field>
-        <Field label="Work centre" stack>
+        <Field label="Step #" layout="stack"><Input compact name="seq" inputMode="numeric" defaultValue={s?.seq ?? (Math.max(0, ...item.steps.map((x) => x.seq)) + 1)} /></Field>
+        <Field label="Work centre" layout="stack">
           <Select compact name="workCenterId" defaultValue={s?.workCenterId ?? ""}>
             <option value="">Hand work (no machine)</option>
             {data.centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
         </Field>
-        <Field label="Only machines" hint="Machine codes of the centre, comma between; blank = any" stack><Input compact name="machineCodes" defaultValue={s?.machineCodes ?? ""} placeholder="B4-10,B4-09" /></Field>
-        <Field label="Labour" stack>
+        <Field label="Only machines" hint="Machine codes of the centre, comma between; blank = any" layout="stack"><Input compact name="machineCodes" defaultValue={s?.machineCodes ?? ""} placeholder="B4-10,B4-09" /></Field>
+        <Field label="Labour" layout="stack">
           <Select compact name="labourPool" defaultValue={s?.labourPool ?? "Cut"}>
             {CAP_POOLS.map((p) => <option key={p} value={p}>{poolLabel(p)}</option>)}
           </Select>
         </Field>
-        <Field label="kVA" hint="The kVA this variant is timed at: an order takes the smallest at or above its own (the largest above them all) — blank for every kVA" stack><Input compact name="kvaFrom" inputMode="decimal" defaultValue={v(s?.kvaFrom)} /></Field>
-        <Field label="FG" hint="This variant is for one FG only" stack><Input compact name="fgCode" defaultValue={s?.fgCode ?? ""} /></Field>
-        <Field label="Setup min / order" stack><Input compact name="setupMin" inputMode="decimal" defaultValue={v(s?.setupMin ?? 10)} /></Field>
-        <Field label="Load min / unit" stack><Input compact name="loadMin" inputMode="decimal" defaultValue={v(s?.loadMin)} /></Field>
-        <Field label="Run min / unit" stack><Input compact name="runMin" inputMode="decimal" defaultValue={v(s?.runMin)} /></Field>
-        <Field label="Finish min / unit" stack><Input compact name="finishMin" inputMode="decimal" defaultValue={v(s?.finishMin)} /></Field>
-        <Field label="Or units / machine-day" hint="Instead of the minutes: how many one machine makes in its day" stack><Input compact name="ratePerDay" inputMode="decimal" defaultValue={v(s?.ratePerDay)} /></Field>
-        <Field label="Man-min / unit" hint="Blank = the time × the crew" stack><Input compact name="manMin" inputMode="decimal" defaultValue={v(s?.manMin)} /></Field>
-        <Field label="Operators" stack><Input compact name="operators" inputMode="numeric" defaultValue={s?.operators ?? 1} /></Field>
-        <Field label="Helpers" stack><Input compact name="helpers" inputMode="numeric" defaultValue={s?.helpers ?? 0} /></Field>
-        <Field label="Confidence" stack>
+        <Field label="kVA" hint="The kVA this variant is timed at: an order takes the smallest at or above its own (the largest above them all) — blank for every kVA" layout="stack"><Input compact name="kvaFrom" inputMode="decimal" defaultValue={v(s?.kvaFrom)} /></Field>
+        <Field label="FG" hint="This variant is for one FG only" layout="stack"><Input compact name="fgCode" defaultValue={s?.fgCode ?? ""} /></Field>
+        <Field label="Setup min / order" layout="stack"><Input compact name="setupMin" inputMode="decimal" defaultValue={v(s?.setupMin ?? 10)} /></Field>
+        <Field label="Load min / unit" layout="stack"><Input compact name="loadMin" inputMode="decimal" defaultValue={v(s?.loadMin)} /></Field>
+        <Field label="Run min / unit" layout="stack"><Input compact name="runMin" inputMode="decimal" defaultValue={v(s?.runMin)} /></Field>
+        <Field label="Finish min / unit" layout="stack"><Input compact name="finishMin" inputMode="decimal" defaultValue={v(s?.finishMin)} /></Field>
+        <Field label="Or units / machine-day" hint="Instead of the minutes: how many one machine makes in its day" layout="stack"><Input compact name="ratePerDay" inputMode="decimal" defaultValue={v(s?.ratePerDay)} /></Field>
+        <Field label="Man-min / unit" hint="Blank = the time × the crew" layout="stack"><Input compact name="manMin" inputMode="decimal" defaultValue={v(s?.manMin)} /></Field>
+        <Field label="Operators" layout="stack"><Input compact name="operators" inputMode="numeric" defaultValue={s?.operators ?? 1} /></Field>
+        <Field label="Helpers" layout="stack"><Input compact name="helpers" inputMode="numeric" defaultValue={s?.helpers ?? 0} /></Field>
+        <Field label="Confidence" layout="stack">
           <Select compact name="confidence" defaultValue={s?.confidence ?? "Low"}>
             {CONFIDENCES.map((c) => <option key={c} value={c}>{c}</option>)}
           </Select>
         </Field>
-        <Field label="Source" stack className="col-span-2 sm:col-span-3"><Input compact name="source" defaultValue={s?.source ?? ""} placeholder="Where the figure comes from" /></Field>
-        <Field label="Note" stack className="col-span-2 sm:col-span-3"><Input compact name="note" defaultValue={s?.note ?? ""} /></Field>
+        <Field label="Source" layout="stack" className="col-span-2 sm:col-span-3"><Input compact name="source" defaultValue={s?.source ?? ""} placeholder="Where the figure comes from" /></Field>
+        <Field label="Note" layout="stack" className="col-span-2 sm:col-span-3"><Input compact name="note" defaultValue={s?.note ?? ""} /></Field>
         {/* ticked, the form sends "true" first; unticked, only the hidden "false" (the action reads the first) */}
         <Checkbox label="In use" name="active" value="true" defaultChecked={s?.active ?? true} className="col-span-2" />
         <input type="hidden" name="active" value="false" />

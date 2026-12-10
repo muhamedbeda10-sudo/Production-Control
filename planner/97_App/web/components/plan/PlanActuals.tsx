@@ -8,6 +8,7 @@ import { ASSY_NAME } from "@/lib/plan";
 import { ErrorState, TableFrame, TableSkeleton } from "@/components/DataTable";
 import { Alert, EmptyState, Kpi, KpiStrip, Ltr, SectionCard } from "@/components/primitives";
 import { useToast } from "@/components/Toast";
+import { Badge } from "@/components/Badge";
 
 // Actual cuts of an accepted plan (Beda 03-12, audit: the backlog comes from what was really cut). After the week,
 // the units really cut per Bom + SO + MO + assembly are entered here; planned - cut stays open and is the next
@@ -74,7 +75,7 @@ function ActualsForm({ path, data, onSaved }: { path: string; data: Actuals; onS
         {ASSY.map((a) => <Kpi key={a} label={<><Ltr>{a}</Ltr> {ASSY_NAME[a]} open</>} value={open[a]} sub={`of ${data.totals[a]?.planned ?? 0} planned`} />)}
       </KpiStrip>
 
-      <SectionCard icon={ClipboardList} tone={1} title="Actual cuts" description="Units really cut per Bom + SO + MO + assembly"
+      <SectionCard icon={ClipboardList} title="Actual cuts" description="Units really cut per Bom + SO + MO + assembly"
         end={fromPc ? undefined : <>
           <button type="button" className="btn btn-ghost btn-sm" onClick={fillShop} disabled={!missing} title="Put the workshop-file units into the empty rows (check them before saving)">
             <Wand2 size={14} aria-hidden />Fill empty with workshop units
@@ -116,8 +117,8 @@ function ActualsForm({ path, data, onSaved }: { path: string; data: Actuals; onS
                     </td>
                     <td className="tabnum font-bold" data-label="Open">{fromPc ? (r.entered || !r.editable ? r.open_units : "—") : v === null || Number.isNaN(v) ? "—" : kept(r) - v}</td>
                     <td className="start text-xs" data-label="Status">
-                      {!r.editable ? <span className="pill pill-muted">{r.status === "carried" ? `taken by ${r.carried_to_plan}` : "closed by workbook"}</span>
-                        : r.entered ? <span className="pill pill-ok">{fromPc ? "recorded" : "entered"}</span> : <span className="pill pill-warn">{fromPc ? "not recorded yet" : "to enter"}</span>}
+                      {!r.editable ? <Badge>{r.status === "carried" ? `taken by ${r.carried_to_plan}` : "closed by workbook"}</Badge>
+                        : r.entered ? <Badge tone="success">{fromPc ? "recorded" : "entered"}</Badge> : <Badge tone="warning">{fromPc ? "not recorded yet" : "to enter"}</Badge>}
                       {r.editable && !!r.carried_units && <span className="block text-muted mt-1">{r.carried_units} taken by {r.carried_to_plan}</span>}
                     </td>
                   </tr>
