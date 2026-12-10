@@ -12,6 +12,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ### Fixed
 - Planner: a plan is refused at accept when another plan of the same week (same weekly file and sheet) is already accepted, or when the backlog changed since it was built (a plan was accepted or actual cuts came in after it): it says to build again, so no part is planned twice. The assistant's accept card asks the planner first and is not offered then (ADR 0030, #254).
+- Planner: a plan built mid-week no longer re-plans the days the accepted plan still has to cut. It takes only what that plan owes for its past days; the running plan keeps the rest and its later cuts still count. Every cutting paper for an MO now counts against the planner's backlog, also outside a plan's window, shared out oldest plan first (ADR 0031, #255).
 
 ### Changed
 - UI kit: one `Button` / `IconButton` (variant, size, busy), `Input` / `Select` / `Field` for forms, and a `Popover` (`usePopover`, `useDismiss`: a press outside or Escape closes it, Escape gives the focus back) in place of the hand-made ones in the account menu, "More filters" and the period picker; `useConfirm` / `useAsk` live in `components/dialogs.tsx`; a row's Delete has one quiet-red style (#284).
