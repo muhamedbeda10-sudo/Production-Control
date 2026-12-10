@@ -1,5 +1,5 @@
 import "server-only";
-import { blockedTableIn } from "@/lib/domain/ai";
+import { AI_TABLE_VIEWS, blockedTableIn, viewedTableIn } from "@/lib/domain/ai";
 import { aiClosedTables, closedTableText } from "@/lib/server/aiClosedTables";
 import { runAiQuery } from "../reader";
 import type { ReadTool } from "./types";
@@ -34,6 +34,8 @@ export const queryDatabase: ReadTool<Input> = {
   async run(i, ctx) {
     const closed = blockedTableIn(i.sql, aiClosedTables(ctx.user, ctx.hidden));
     if (closed) return { ok: false, text: `${closedTableText(closed)} Answer without it, and say so.` };
+    const viewed = viewedTableIn(i.sql);
+    if (viewed) return { ok: false, text: `"${viewed}" is read through "${AI_TABLE_VIEWS[viewed].view}" only (the rows counted). Query "${AI_TABLE_VIEWS[viewed].view}" instead.` };
     const r = await runAiQuery(i.sql);
     return { ok: r.ok, text: r.text };
   },

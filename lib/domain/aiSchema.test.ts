@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { aiSchemaBlocks, aiSchemaIndex, aiSchemaText } from "./aiSchema";
-import { AI_PRIVATE_TABLES } from "./ai";
+import { AI_PRIVATE_TABLES, AI_TABLE_VIEWS, viewedTableIn } from "./ai";
 import { AI_SCHEMA_TEXT } from "@/lib/server/ai/schemaText.generated";
 
 const schema = readFileSync("prisma/schema.prisma", "utf8");
@@ -19,6 +19,30 @@ describe("aiSchemaText", () => {
     const user = t.slice(t.indexOf("model User {"), t.indexOf("}", t.indexOf("model User {")));
     expect(user).toMatch(/\bname\b/);
     expect(user).not.toMatch(/passwordHash|perms|email|sessions/);
+  });
+  it("names a table read through a view as its view, said so at the head of its comment (TrackRow → TrackRowLive)", () => {
+    const t = aiSchemaText(schema);
+    expect(t).not.toMatch(/model TrackRow \{/);
+    expect(t).toContain("model TrackRowLive {");
+    expect(t).toMatch(/^\s+rows\s+TrackRowLive\[\]/m); // a relation to it (TrackRecording.rows) named as the view too
+    expect(t).not.toMatch(/\bTrackRow\b(?!")/); // "TrackRow" left only in the note, quoted
+    const live = aiSchemaBlocks(t).find((b) => b.name === "TrackRowLive");
+    expect(live?.summary).toBe(AI_TABLE_VIEWS.TrackRow.note);
+    expect(live?.columns).toContain("origin String");
+    expect(t).not.toMatch(/model MtrSyncRun \{/);
+  });
+  it("viewedTableIn: the table's quoted name in the query's code, not its view's, not in a comment or a literal", () => {
+    expect(viewedTableIn('SELECT count(*) FROM "TrackRow"')).toBe("TrackRow");
+    expect(viewedTableIn('SELECT count(*) FROM public."TrackRow" t JOIN "TrackRowLive" l USING (id)')).toBe("TrackRow");
+    expect(viewedTableIn("SELECT 'it''s' AS a, count(*) FROM \"TrackRow\"")).toBe("TrackRow"); // '' inside a literal
+    expect(viewedTableIn("SELECT E'\\'' AS a FROM \"TrackRow\"")).toBe("TrackRow"); // E'\'' is one literal
+    // the view, or the name only in a comment or a literal: no redirect
+    expect(viewedTableIn('SELECT count(*) FROM "TrackRowLive"')).toBeNull();
+    expect(viewedTableIn('SELECT count(*) FROM "TrackRowLive" -- not "TrackRow"')).toBeNull();
+    expect(viewedTableIn('/* rows of "TrackRow", counted */ SELECT count(*) FROM "TrackRowLive"')).toBeNull();
+    expect(viewedTableIn('SELECT \'"TrackRow"\' AS src, count(*) FROM "TrackRowLive"')).toBeNull();
+    expect(viewedTableIn("SELECT 'it''s \"TrackRow\"' FROM \"TrackRowLive\"")).toBeNull();
+    expect(viewedTableIn("SELECT * FROM pg_stats WHERE tablename = 'TrackRow'")).toBeNull();
   });
   it("the generated copy is up to date — run `npm run ai:schema` after changing the schema", () => {
     expect(AI_SCHEMA_TEXT).toBe(aiSchemaText(schema));
@@ -97,5 +121,18 @@ describe("the read-only login", () => {
     const privateHere = (p: string) =>
       revokes.includes(`"${p}"`) || (sql.includes(`CREATE TABLE public."${p}"`) && !sql.includes(`GRANT SELECT ON TABLE public."${p}" TO ai_reader`));
     for (const p of [...AI_PRIVATE_TABLES, "User"]) expect(privateHere(p), p).toBe(true);
+  });
+  it("a table read through a view: the table revoked, the view made and granted (D224)", () => {
+    const sql = readFileSync("prisma/migrations/20261211090000_ai_reader_counted_rows/migration.sql", "utf8");
+    for (const [table, { view }] of Object.entries(AI_TABLE_VIEWS)) {
+      expect(sql).toContain(`REVOKE ALL ON TABLE "${table}" FROM ai_reader;`);
+      expect(sql).toMatch(new RegExp(`CREATE VIEW "${view}" WITH \\(security_barrier\\) AS\\s+SELECT \\* FROM "${table}" WHERE`));
+      expect(sql).toContain(`GRANT SELECT ON TABLE "${view}" TO ai_reader;`);
+    }
+    // the rights sit in a block that runs only where the role exists, so no deploy fails without it
+    expect(sql).toMatch(/DO \$\$\s*BEGIN\s*IF EXISTS \(SELECT 1 FROM pg_roles WHERE rolname = 'ai_reader'\) THEN[\s\S]*REVOKE[\s\S]*GRANT[\s\S]*END IF;\s*END \$\$;/);
+    expect(sql.replace(/DO \$\$[\s\S]*?END \$\$;/g, "")).not.toMatch(/ai_reader;/);
+    // the view's rule is the engine's (lib/tracking/inputs.ts COUNTED + voided rows out)
+    expect(sql).toContain(`"origin" IS DISTINCT FROM 'sheet-gone' AND "voidedAt" IS NULL`);
   });
 });

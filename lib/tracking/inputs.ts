@@ -10,7 +10,18 @@ export type InputTab = (typeof INPUT_TABS)[number];
 /** What is not a row: the report day and shift the sheet was on, and whether the MTR import was broken. */
 export interface InputsMeta { rd: number | ""; shift: string; mtrError: boolean }
 
-export interface InputRow { tab: InputTab; rowNo: number; cells: Cell[] }
+/** A stored row (TrackRow or an export of it). `origin` and `voidedAt` are read when given (counted()). */
+export interface InputRow { tab: InputTab; rowNo: number; cells: Cell[]; origin?: string | null; voidedAt?: Date | string | null }
+
+/** The origin of a row kept but never counted: an MTR row the MTR sheet no longer has (D224, docs/features/23-mtr-sync.md). */
+export const MTR_GONE = "sheet-gone";
+
+/** The rows the engine counts, as a part of a Prisma `where`: EVERY reader of TrackRow spreads it (`{ ...COUNTED, tab }`),
+ *  or names its origins itself, or says `// every origin:` and why (tests/trackRowReaders.test.ts fails otherwise). */
+export const COUNTED = { origin: { not: MTR_GONE } } as const;
+
+/** The same rule on a row read (an export, a file): a row with origin MTR_GONE is not counted. */
+export const counted = (r: { origin?: string | null }): boolean => r.origin !== MTR_GONE;
 
 const gridOf = (inp: TrackInputs, tab: InputTab): Grid =>
   tab.startsWith("plan:") ? inp.plans[tab.slice(5) as "TX" | "MB" | "LV"] : (inp[tab as Exclude<InputTab, `plan:${string}`>] as Grid);
@@ -22,10 +33,12 @@ export function toRows(inp: TrackInputs): { meta: InputsMeta; rows: InputRow[] }
   return { meta: { rd: inp.rd, shift: inp.shift, mtrError: inp.mtrError }, rows };
 }
 
-/** The rows back as the engine's inputs: each tab's rows in `rowNo` order (a missing tab = no rows). */
+/** The rows back as the engine's inputs, as the app counts them: each tab's rows in `rowNo` order (a missing tab = no
+ *  rows), a row not counted (MTR_GONE) left out, a voided row (H4) blank cells in its place. Every way to the engine
+ *  goes through here (the app's loadInputs, the number lock's exports), so none counts a row another does not. */
 export function fromRows(meta: InputsMeta, rows: readonly InputRow[]): TrackInputs {
   const by = new Map<InputTab, InputRow[]>(INPUT_TABS.map((t) => [t, []]));
-  for (const r of rows) by.get(r.tab)?.push(r);
+  for (const r of rows) if (counted(r)) by.get(r.tab)?.push(r.voidedAt ? { ...r, cells: voidedCells(r.cells) } : r);
   const grid = (t: InputTab): Grid => (by.get(t) ?? []).sort((a, b) => a.rowNo - b.rowNo).map((r) => r.cells);
   return {
     rd: meta.rd,

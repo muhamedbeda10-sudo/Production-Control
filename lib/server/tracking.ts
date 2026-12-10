@@ -1,9 +1,11 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { prisma } from "@/lib/db";
-import { factoryDayISO } from "@/lib/domain/dates";
+import { accessToken, batchValues } from "@/lib/server/googleSheets";
+import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
 import { APP_ROW0, TYPED_NOTE, attKeyOf, intakeVocab, logCells, typedAttCells, type AttFigures, type LogDraft, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
@@ -13,9 +15,10 @@ import { attendanceDays, engineAttendance, type EngineAttRow, lvTrackerRows, trT
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
-import { fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
+import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
 import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type TxPlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { attEntries, fixedFields, fixedLogCells, logEntries, movedMos, rowSubject, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo } from "@/lib/tracking/recordingLog";
+import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrDates, mtrFromSheet, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/views";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 
@@ -26,28 +29,146 @@ import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "
 const CHUNK = 1000;
 /** One write into the tracking inputs at a time (papers, typed attendance, plan uploads): they take row numbers. */
 const TRACK_LOCK = 7381001;
+/** One MTR sync at a time, from before the sheet is read to the write (a second one meanwhile: 409 busy). */
+const MTR_SYNC_LOCK = 7381002;
 
 /** Replaces the inputs in force with these, in one transaction. The rows recorded in the app after the sheet's rows
  *  (APP_ROW0 on: papers, typed attendance) stay, so the sheet's row numbers are its own; app rows among the sheet's
- *  (an uploaded plan's orders and stage rows) go with them, the new inputs being the whole list. */
-export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by: string | null): Promise<{ rows: number; appRows: number }> {
-  const { meta, rows } = toRows(inp);
-  let appRows = 0;
+ *  (an uploaded plan's orders and stage rows) go with them, the new inputs being the whole list.
+ *  The MTR rows are the hourly MTR sync's (Codex's review 10-12): they stay as they are, with its watermark
+ *  (TrackMeta.mtrReadAt), and the inputs' own 'mtr' rows are not taken, unless `replaceMtr` says so; then the inputs'
+ *  'mtr' rows replace them all (gone ones too) and the watermark becomes `mtrReadAt`, when those rows were read (null:
+ *  none, the next sync is taken whatever its read time). */
+export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by: string | null, opt: { replaceMtr?: boolean; mtrReadAt?: Date | null } = {}): Promise<{ rows: number; appRows: number; mtrKept: number }> {
+  const { meta, rows: all } = toRows(inp);
+  const keepMtr = !opt.replaceMtr, rows = keepMtr ? all.filter((r) => r.tab !== "mtr") : all;
+  let appRows = 0, mtrKept = 0;
   await prisma.$transaction(async (tx) => {
+    // the same lock as a paper's Confirm and the MTR sync (Codex's review 10-12): neither writes into rows being replaced.
+    // Its caller (the first start's seed) holds no lock: none waits on another here.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
     // a sheet row voided or fixed on the Log (H4) would come back as it was: refused, never undone quietly
     const touched = await tx.trackRow.count({ where: { origin: "sheet", OR: [{ voidedAt: { not: null } }, { changedAt: { not: null } }] } });
     if (touched) throw new Error(`${touched} sheet row(s) were voided or fixed on the Log; reloading the sheet would undo that. Refused.`);
     // the sheet's rows, and app rows placed among them (a plan upload's orders): the new rows take those numbers
-    await tx.trackRow.deleteMany({ where: { OR: [{ origin: "sheet" }, { rowNo: { lt: APP_ROW0 } }] } });
+    const old = { OR: [{ origin: { in: ["sheet", MTR_GONE] } }, { rowNo: { lt: APP_ROW0 } }] };
+    await tx.trackRow.deleteMany({ where: keepMtr ? { ...old, tab: { not: "mtr" } } : old });
     appRows = await tx.trackRow.count({ where: { origin: "app" } });
+    if (keepMtr) mtrKept = await tx.trackRow.count({ where: { tab: "mtr", origin: { in: ["sheet", MTR_GONE] } } });
     for (let i = 0; i < rows.length; i += CHUNK) {
       await tx.trackRow.createMany({ data: rows.slice(i, i + CHUNK).map((r) => ({ tab: r.tab, rowNo: r.rowNo, cells: r.cells })) });
     }
-    const m = { rd: meta.rd === "" ? null : meta.rd, shift: meta.shift, mtrError: meta.mtrError, source, rows: rows.length + appRows, engineVer: ENG.VER, importedAt: new Date(), importedBy: by };
-    await tx.trackMeta.upsert({ where: { id: 1 }, create: { id: 1, ...m }, update: m });
-  }, { timeout: 120_000 });
+    const m = { rd: meta.rd === "" ? null : meta.rd, shift: meta.shift, source, rows: rows.length + appRows + mtrKept, engineVer: ENG.VER, importedAt: new Date(), importedBy: by };
+    // the MTR state (its rows' error flag, the watermark) is the sync's, unless its rows are replaced here
+    const mtr = keepMtr ? {} : { mtrError: meta.mtrError, mtrReadAt: opt.mtrReadAt ?? null };
+    await tx.trackMeta.upsert({ where: { id: 1 }, create: { id: 1, ...m, ...mtr }, update: { ...m, ...mtr } });
+  }, { timeout: 120_000, maxWait: 30_000 }); // may wait behind a paper's Confirm on the lock
   inputsChanged();
-  return { rows: rows.length, appRows };
+  return { rows: rows.length, appRows, mtrKept };
+}
+
+/** The MTR sync's result (POST /api/tracking/mtr-sync): the counts (mtrSync.ts MtrCounts), the rows listed, and
+ *  whether anything was written. */
+interface MtrSyncResult extends MtrCounts { written: boolean; details: MtrDetails }
+
+/** The MTR rows read (`sheet`, or read here: the read function), taken into the 'mtr' rows from the sheet by key
+ *  (mtrSync.ts mtrPlan), in one transaction (Codex's reviews 10-12):
+ *  - the sync's lock first (another sync meanwhile: refused, 409 busy), then the rows read: `readAt` = when (none: now,
+ *    the lock taken, before the sheet is read), then the inputs' lock to write;
+ *  - a run whose rows were read at or before the last run taken (TrackMeta.mtrReadAt, the watermark) is refused (409
+ *    stale): an older read never overwrites a newer one; every run taken moves the watermark, unchanged ones too;
+ *  - a new key is inserted after the last MTR row, a row whose cells differ is updated in place (its rowNo kept), a live
+ *    row the sheet no longer has becomes MTR_GONE (kept, never deleted, left out of the engine), a gone row back in the
+ *    sheet is live again in place; a key with a row the engine cannot count is held as it is. No other tab and no app
+ *    row is touched.
+ *  Column A is made day serials first (mtrDates). Refused (MtrSyncRefused, nothing written) by the guards. Nothing new
+ *  = only the watermark moves; otherwise TrackMeta moves (importedAt, rows, importedBy, mtrError cleared; rd, shift and
+ *  source as they were) and the cache is dropped and loaded again at once (inputsChanged, as every write of the inputs). */
+export async function saveMtrRows(sheet: MtrRead | (() => Promise<MtrRead>), now = new Date(), readAt?: Date): Promise<MtrSyncResult> {
+  const res = await prisma.$transaction(async (tx) => {
+    const [lock] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT pg_try_advisory_xact_lock(${MTR_SYNC_LOCK}) AS ok`;
+    if (!lock?.ok) throw new MtrSyncRefused("An MTR sync is already running: this one stopped (the next one takes the sheet).", 409, "busy");
+    const at = readAt ?? new Date(); // the sheet: read from now on
+    // the sheet read under the sync's lock, not the inputs' (a paper's Confirm is not kept waiting on Google)
+    const today = serialOf(factoryDayISO(now))!;
+    const dated = mtrDates(typeof sheet === "function" ? await sheet() : sheet, today), read = dated.read;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`; // the same lock as a paper's Confirm
+    const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { mtrError: true, mtrReadAt: true } });
+    if (!meta) throw new MtrSyncRefused("The app has no tracking inputs yet: nothing to add the MTR rows to.", 409, "no-inputs");
+    if (meta.mtrReadAt && at <= meta.mtrReadAt) {
+      throw new MtrSyncRefused(`These rows were read at ${at.toISOString()}, not after those of the last run taken (read at ${meta.mtrReadAt.toISOString()}): not taken.`, 409, "stale");
+    }
+    // every origin from the sheet, gone ones too: the sync revives them and keeps their rowNo
+    const held = await tx.trackRow.findMany({ where: { tab: "mtr", origin: { in: ["sheet", MTR_GONE] } }, select: { rowNo: true, cells: true, origin: true }, orderBy: { rowNo: "asc" } });
+    const plan = mtrPlan(held.map((r) => ({ rowNo: r.rowNo, cells: r.cells as Cell[], gone: r.origin === MTR_GONE })), read.rows, read.sheetRows, today);
+    const seen = { ...plan.counts, ...dated.counts, added: undefined, changed: undefined, gone: undefined, revived: undefined }; // a refused run: nothing written
+    const refused = mtrRefusal(read, seen.stored);
+    if (refused) {
+      const left = refused.reason === "below-98pct" && plan.counts.gone ? ` (${plan.counts.gone} of the live rows stored are not in the sheet)` : "";
+      throw new MtrSyncRefused(refused.message + left, 422, refused.reason, seen);
+    }
+    const details = { ...plan.details, corrected: dated.corrected.slice(0, LIST_MAX), skipped: dated.skipped.slice(0, LIST_MAX) };
+    const result = { ...plan.counts, ...dated.counts, details, written: false };
+    if (!plan.insert.length && !plan.update.length && !plan.revive.length && !plan.gone.length && !meta.mtrError) {
+      await tx.trackMeta.update({ where: { id: 1 }, data: { mtrReadAt: at } }); // taken: the watermark moves, the cache stays
+      return result;
+    }
+    for (const u of plan.update) await tx.trackRow.update({ where: { tab_rowNo: { tab: "mtr", rowNo: u.rowNo } }, data: { cells: u.cells } });
+    for (const u of plan.revive) await tx.trackRow.update({ where: { tab_rowNo: { tab: "mtr", rowNo: u.rowNo } }, data: { cells: u.cells, origin: "sheet" } });
+    if (plan.gone.length) await tx.trackRow.updateMany({ where: { tab: "mtr", rowNo: { in: plan.gone } }, data: { origin: MTR_GONE } });
+    if (plan.insert.length) {
+      // after the last MTR row among the sheet's numbers (an app row there too: none today), before the app's own
+      // every origin: a new row's rowNo comes after every stored one, gone ones too
+      const last = await tx.trackRow.aggregate({ where: { tab: "mtr", rowNo: { lt: APP_ROW0 } }, _max: { rowNo: true } });
+      const from = (last._max.rowNo ?? -1) + 1;
+      if (from + plan.insert.length > APP_ROW0) throw new MtrSyncRefused(`No row numbers left for ${plan.insert.length} new MTR rows.`, 409, "full", seen);
+      for (let i = 0; i < plan.insert.length; i += CHUNK) {
+        await tx.trackRow.createMany({ data: plan.insert.slice(i, i + CHUNK).map((cells, k) => ({ tab: "mtr", rowNo: from + i + k, cells, origin: "sheet" })) });
+      }
+    }
+    const by = `mtr sync ${factoryDayISO(now)} ${factoryClockHHMM(now)}`;
+    await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, importedBy: by, mtrError: false, mtrReadAt: at, rows: { increment: plan.insert.length } } });
+    return { ...result, written: true };
+  }, { timeout: 120_000, maxWait: 30_000 }); // the sheet read, and may wait behind a paper's Confirm on the lock
+  if (res.written) inputsChanged();
+  return res;
+}
+
+/** One MTR sync run as its log keeps it (MtrSyncRun). */
+export type MtrRunEntry = { source: "sheet" | "body"; result: string; tookMs: number; message?: string | null; details?: MtrDetails | null } & Partial<MtrCounts>;
+
+/** Keeps a run in the log. Never throws: a log that cannot be written must not turn a sync into a failure. */
+export async function logMtrRun(e: MtrRunEntry, at = new Date()): Promise<void> {
+  try {
+    await prisma.mtrSyncRun.create({
+      data: {
+        at, source: e.source, result: e.result.slice(0, 100), tookMs: e.tookMs, message: e.message?.slice(0, 1000) ?? null,
+        read: e.read ?? null, stored: e.stored ?? null, added: e.added ?? null, changed: e.changed ?? null, gone: e.gone ?? null, revived: e.revived ?? null, missing: e.missing ?? null, badQty: e.badQty ?? null,
+        textDates: e.textDates ?? null, textDatesConverted: e.textDatesConverted ?? null, datesCorrected: e.datesCorrected ?? null, datesSkipped: e.datesSkipped ?? null,
+        ...(e.details ? { details: e.details as unknown as Prisma.InputJsonValue } : {}),
+      },
+    });
+  } catch (err) {
+    console.error("mtr sync: the run could not be logged", err);
+  }
+}
+
+/** The last runs of the MTR sync, newest first. */
+export async function mtrSyncRuns(take = 20) {
+  return prisma.mtrSyncRun.findMany({ orderBy: [{ at: "desc" }, { id: "desc" }], take });
+}
+
+/** The MTR sheet's rows now, read with the app's service account (it must be shared with it: SheetReadError). */
+export async function readMtrSheet(): Promise<MtrRead> {
+  const token = await accessToken();
+  const sheet = process.env.MTR_SHEET_ID || MTR_SHEET.id, what = `the MTR sheet ('${MTR_SHEET.name}')`;
+  const [[raw = []], [shown = []]] = await Promise.all([
+    batchValues(sheet, token, [MTR_RANGE], "UNFORMATTED_VALUE", what),
+    batchValues(sheet, token, [MTR_RANGE], "FORMATTED_VALUE", what),
+  ]);
+  // two reads: a row added or removed between them would pair a row's values with another's formats
+  if (raw.length !== shown.length) throw new MtrSyncRefused("The MTR sheet changed while it was read: try again.", 503, "sheet-moved");
+  return mtrFromSheet(raw, shown);
 }
 
 /** A paper kept with its recording (H4): its name, and where it is served (null: not kept). */
@@ -66,6 +187,7 @@ export async function appendAppRows(add: { log: Cell[][]; att: Cell[][] }, by: {
     for (const tab of ["log", "att"] as const) {
       const cells = add[tab];
       if (!cells.length) continue;
+      // every origin: a new row's rowNo comes after every stored one
       const last = await tx.trackRow.aggregate({ where: { tab, rowNo: { gte: APP_ROW0 } }, _max: { rowNo: true } });
       const from = (last._max.rowNo ?? APP_ROW0 - 1) + 1;
       const made = await tx.trackRow.createManyAndReturn({
@@ -99,7 +221,7 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
   const now = new Date();
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`; // the same lock as a paper's Confirm
-    const held = await tx.trackRow.findMany({ where: { tab: "att" }, select: { id: true, rowNo: true, cells: true, voidedAt: true }, orderBy: { rowNo: "asc" } });
+    const held = await tx.trackRow.findMany({ where: { ...COUNTED, tab: "att" }, select: { id: true, rowNo: true, cells: true, voidedAt: true }, orderBy: { rowNo: "asc" } });
     const byKey = new Map<string, typeof held>();
     // a row voided on the Log counts for nothing and is kept, struck through: typing gives way to the live rows only
     for (const r of held) if (!r.voidedAt) { const k = attKeyOf(r.cells as Cell[]), list = byKey.get(k); if (list) list.push(r); else byKey.set(k, [r]); }
@@ -137,12 +259,11 @@ export async function attOfDay(dayISO: string): Promise<{ at: number; depts: str
   ])) };
 }
 
-/** The inputs in force as a meta row reads them. */
+/** The inputs in force as a meta row reads them: the MTR rows the sheet no longer has (MTR_GONE) left out. */
 async function loadInputs(meta: { rd: number | null; shift: string; mtrError: boolean }): Promise<TrackInputs> {
-  const rows = await prisma.trackRow.findMany({ select: { tab: true, rowNo: true, cells: true, voidedAt: true } });
-  // a voided row (H4) is a blank row in its place: counted as never recorded, the other rows keep their places
-  const kept = rows.map((r) => ({ tab: r.tab, rowNo: r.rowNo, cells: r.voidedAt ? voidedCells(r.cells as Cell[]) : r.cells }));
-  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, kept as unknown as InputRow[]);
+  // the rows counted (COUNTED: an MTR row gone from the sheet is kept, not counted); fromRows blanks a voided row (H4)
+  const rows = await prisma.trackRow.findMany({ where: COUNTED, select: { tab: true, rowNo: true, cells: true, origin: true, voidedAt: true } });
+  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows as unknown as InputRow[]);
 }
 
 // The inputs in force and the engine's result for a few report days + shifts (a run takes about half a second), kept
@@ -166,7 +287,8 @@ function seedFromSheetFinal(): Promise<boolean> {
     try {
       const inp = JSON.parse(gunzipSync(await readFile(SHEET_FINAL)).toString("utf8")) as TrackInputs;
       if (await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { id: true } })) return true;
-      const r = await saveInputs(inp, "file", "the sheet's last state (09-12)");
+      // a database with no inputs has no MTR rows either: the state's own are taken (no watermark: the first sync is)
+      const r = await saveInputs(inp, "file", "the sheet's last state (09-12)", { replaceMtr: true, mtrReadAt: null });
       console.log(`tracking: took the sheet's last state (${r.rows} rows)`);
       return true;
     } catch (e) {
@@ -274,7 +396,7 @@ export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number 
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
     const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
     if (meta?.importedAt.getTime() !== at) return true;
-    const rows = await tx.trackRow.findMany({ where: { tab: "plan:TX" }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
+    const rows = await tx.trackRow.findMany({ where: { ...COUNTED, tab: "plan:TX" }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
     for (const c of set) {
       const r = rows[c.at], cells = [...(r.cells as Cell[])];
       for (const s of c.set) cells[s.col] = s.now;
@@ -289,6 +411,7 @@ export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number 
       const made = await tx.trackRow.createManyAndReturn({ data: diff.added.map((a, i) => ({ tab: "plan:TX", rowNo: from + i, cells: a.cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile })), select: { id: true, rowNo: true } });
       const idAt = new Map(made.map((m) => [m.rowNo, m.id]));
       await tx.auditLog.createMany({ data: diff.added.map((a, i) => ({ table: "TrackRow", rowId: String(idAt.get(from + i)), action: "insert", actorId: by.id, actorName: by.name, subject: subject(a.mo), after: { cells: a.cells, file: fromFile } })) });
+      // every origin: a new row's rowNo comes after every stored one
       const last = await tx.trackRow.aggregate({ where: { tab: "calc" }, _max: { rowNo: true } });
       const c0 = (last._max.rowNo ?? 0) + 1;
       await tx.trackRow.createMany({ data: diff.calc.map((cells, i) => ({ tab: "calc", rowNo: c0 + i, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile })) });
@@ -486,8 +609,8 @@ export async function logView(day: string | null): Promise<{ at: number; day: st
   const held = await inputsInForce();
   if (!held) return null;
   const [rows, attRows, out] = await Promise.all([
-    prisma.trackRow.findMany({ where: { tab: "log" }, select: LOG_ROW_SELECT }),
-    prisma.trackRow.findMany({ where: { tab: "att" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
+    prisma.trackRow.findMany({ where: { ...COUNTED, tab: "log" }, select: LOG_ROW_SELECT }),
+    prisma.trackRow.findMany({ where: { ...COUNTED, tab: "att" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
     runOf(held, { shift: WHOLE_DAY }).out,
   ]);
   const all = logEntries(rows as unknown as LogSourceRow[], out.logIJ as Cell[][] | undefined);
@@ -516,7 +639,8 @@ async function logChangePlan(change: LogChange): Promise<{ rows: PlannedRow[] } 
   if (!ids.length || ids.length > 500) return { error: "Pick the rows to change." };
   // a fix is a production row's; a void or a put-back may also take attendance rows (the day's summary)
   const tabs: RecordedTab[] = change.kind === "fix" ? ["log"] : ["log", "att"];
-  const order = await prisma.trackRow.findMany({ where: { tab: { in: tabs } }, select: { id: true, tab: true, cells: true, voidedAt: true }, orderBy: { rowNo: "asc" } });
+  // the engine's rows (COUNTED), so a row's place here is its place in the engine's Log
+  const order = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: { in: tabs } }, select: { id: true, tab: true, cells: true, voidedAt: true }, orderBy: { rowNo: "asc" } });
   const place = new Map<number, { tab: RecordedTab; at: number; r: (typeof order)[number] }>();
   const seen: Record<string, number> = {};
   for (const r of order) { const n = seen[r.tab] ?? 0; seen[r.tab] = n + 1; place.set(r.id, { tab: r.tab as RecordedTab, at: n, r }); }

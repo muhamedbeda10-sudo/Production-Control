@@ -164,8 +164,32 @@ export const AI_PRIVATE_TABLES = [
   "AiPlaybookEntry", "AiPlaybookRevision", "AiInboxItem", "PushSubscription", "PushKeys", "Automation", "AutomationRun", "AutomationIdea", "AiFile",
   "Task", "TaskAssignee", "TaskUpdate", "TaskTemplate", "TaskRepeat", "AppEvent", "AiFeedback", "AiMemory", "AiCheck", "AiReport", "AiReportForm", "AiReportFormVersion", "AiReportVersion", "AiJob", "DashboardLayout",
   "MaterialImport", "MaterialRevision", "AiStoreRevision", "AuditLog",
+  "MtrSyncRun",
 ] as const;
 export const AI_USER_COLUMNS = ["id", "name", "active"] as const;
+
+/** Tables the assistant reads through a view alone (ai_reader holds no grant on
+ *  the table; migration ai_reader_counted_rows): the schema it is given names
+ *  the view. TrackRowLive = the rows the engine counts (no 'sheet-gone', no
+ *  voided row), so a count in SQL is the engine's (D224). */
+export const AI_TABLE_VIEWS: Readonly<Record<string, { view: string; note: string }>> = {
+  TrackRow: {
+    view: "TrackRowLive",
+    note: 'A view of "TrackRow" (not readable itself): the rows the tracking engine counts only, none with origin \'sheet-gone\' and none voided.',
+  },
+};
+
+/** The query with its comments and string literals blanked: what is left names tables. A literal may be an E'…'
+ *  (backslash escapes) or carry '' inside; a block comment runs to its first close. */
+const SQL_NOISE = /\/\*[\s\S]*?(?:\*\/|$)|--[^\n]*|[eE]'(?:[^'\\]|\\[\s\S]|'')*'?|'(?:[^']|'')*'?/g;
+export const sqlCode = (sql: string): string => sql.replace(SQL_NOISE, " ");
+
+/** The table a query reads (its quoted name, outside comments and string literals) that is read through its view
+ *  instead (AI_TABLE_VIEWS), or null. "TrackRowLive" is not "TrackRow": the name must close its quotes. */
+export function viewedTableIn(sql: string): string | null {
+  const code = sqlCode(sql);
+  return Object.keys(AI_TABLE_VIEWS).find((t) => code.includes(`"${t}"`)) ?? null;
+}
 
 /** The tables behind a screen the owner can hide from someone. A person who
  *  does not see the screen is not read its data by the assistant either.
