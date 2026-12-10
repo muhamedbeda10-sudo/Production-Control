@@ -6,7 +6,8 @@ one integrated app, no duplicated data). The planner reads; it never writes ther
   GET {ATC_APP_URL}/api/planning/weekly-plan  the week's plan: per MO/model the CF/TC/TN/CB units per oven loading day,
                                               plus the balances carried from earlier weeks (shape in weekly_workbook)
   GET {ATC_APP_URL}/api/planning/actuals?plan=<id>&plan=<id>   the complete units each plan's own machine records make:
-                                              {plans: {<id>: {onMachines, units: [{order, assy, complete, ...}]}}} (spec #124)
+                                              {plans: {<id>: {onMachines, units: [{order, assy, complete, ...}]}},
+                                              orders: [{order, assy, complete}] across those plans (ADR 0031)} (spec #124)
 
 Both with the header X-Planning-Key = env PLANNING_SHARED_KEY. ATC_APP_URL defaults to http://127.0.0.1:3000 (both
 apps on one machine / one server). Without the key the main app is 'not connected' and the planner works alone on its

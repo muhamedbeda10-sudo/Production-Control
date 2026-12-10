@@ -81,4 +81,17 @@ describe("planUnitsDone", () => {
     expect(r.plans.R1.units[0].complete).toBe(0);
     expect(r.orders).toEqual([{ order: "MO-9", assy: "TC", complete: 3 }]);
   });
+
+  it("orders: a line takes no paper before its own plan began, and a paper for an MO on none of the plans stays out", async () => {
+    const plan = (id: number, firstDay: string, lines: ReturnType<typeof line>[]) =>
+      ({ id, replacedById: null, plannerPlanId: `R${id}`, firstDay: new Date(`${firstDay}T00:00:00Z`), importedAt: new Date(`${firstDay}T08:00:00Z`), replacedBy: null, lines });
+    // R2 began 4 Dec: the 3 Dec papers for MO-9 are not its own, though R1 (MO-7 only) began before them
+    h.prisma.cutPlan.findMany.mockResolvedValue([
+      plan(1, "2026-12-01", [line(1, "MO-7", "TC", "cover", 4, 4), line(2, "MO-7", "TC", "arm", 4, 8)]),
+      plan(2, "2026-12-04", [line(3, "MO-9", "TC", "cover", 4, 4), line(4, "MO-9", "TC", "arm", 4, 8)]),
+    ]);
+    const r = await planUnitsDone(["R1", "R2"]);
+    expect(r.plans.R1.units[0].complete).toBe(3); // a plan alone still takes a paper of another MO of its model (audit H3)
+    expect(r.orders).toEqual([{ order: "MO-7", assy: "TC", complete: 0 }, { order: "MO-9", assy: "TC", complete: 0 }]);
+  });
 });

@@ -99,8 +99,12 @@ def scheduled_before(folder, as_of, near=None):
 
 def future_units(folder, as_of):
     """units of each key the plan's workshop file schedules on as_of or later (the days the plan still has)"""
-    before = scheduled_before(folder, as_of)
-    return {k: n - before.get(k, 0) for k, n in workshop_units(folder).items() if n > before.get(k, 0)}
+    _, rows = read_csv(os.path.join(folder, 'demand_days.csv'))
+    out = {}
+    for r in rows:
+        if _row_date(r, as_of) >= as_of:
+            out[_key(r)] = out.get(_key(r), 0) + int(float(r.get('units') or 0))
+    return {k: n for k, n in out.items() if n > 0}
 
 
 def workshop_units(folder):
@@ -254,6 +258,11 @@ def set_actuals(conn, plan_id, cuts, by='Beda'):
                                               and rows[k]['status'] == 'open') for a in ASSY})
 
 
+def _order_key(r):
+    """a row as Production Control keys an order's assembly: its MO, or BOM:<model> without one"""
+    return (r['mo'] or 'BOM:' + r['model'], r['assy'])
+
+
 def _kept(r):
     """the units a row still holds for its own plan: planned less what later plans took (carried_units, ADR 0031)"""
     return r['planned_units'] - (r.get('carried_units') or 0)
@@ -277,9 +286,13 @@ def live_cuts(rows, units, left=None):
     one plan's rows goes on to the next plan's; it is used up in place."""
     if left is None:
         left = units_left(units)
+    for r in rows:      # a row no cut can change any more (carried, closed by the workbook) keeps the units it was given
+        if not _editable(r):
+            k = _order_key(r)
+            left[k] = max(0, left.get(k, 0) - (r.get('cut_units') or 0))
     out = []
     for r in sorted(filter(_editable, rows), key=lambda r: (r['due'] is None, r['due'] or '', r['so'], r['mo'], r['model'], r['assy'])):
-        k = (r['mo'] or 'BOM:' + r['model'], r['assy'])
+        k = _order_key(r)
         cut = min(_kept(r), left.get(k, 0))
         left[k] = left.get(k, 0) - cut
         out.append(dict(model=r['model'], so=r['so'], mo=r['mo'], assy=r['assy'], cut=cut))

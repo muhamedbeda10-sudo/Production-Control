@@ -23,6 +23,12 @@ class LiveCuts(unittest.TestCase):
         got = {r['assy']: r['cut'] for r in backlog.live_cuts(rows, units)}
         self.assertEqual(got, {'TC': 3, 'TN': 3, 'CF': 0})                            # never past what a row planned
 
+    def test_a_row_no_cut_can_change_keeps_its_units_out_of_the_share(self):
+        # ADR 0031: A's row was cut 15 then fully carried; the order's 15 units are A's, none go on to plan B's row
+        left = backlog.units_left([dict(order='MO1', assy='CF', complete=15)])
+        backlog.live_cuts([dict(ROW, assy='CF', planned_units=20, cut_units=15, status='carried')], None, left)
+        self.assertEqual(backlog.live_cuts([dict(ROW, assy='CF', planned_units=5)], None, left)[0]['cut'], 0)
+
     def test_model_level_units_go_earliest_due_first(self):
         rows = [dict(ROW, so='S2', mo='', due='2026-12-09'), dict(ROW, so='S1', mo='', due='2026-12-03'), dict(ROW, so='S3', mo='', due=None)]
         cut = {r['so']: r['cut'] for r in backlog.live_cuts(rows, [dict(order='BOM:M1', assy='TC', complete=6)])}

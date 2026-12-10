@@ -505,8 +505,15 @@ def futures(cfg, conn, as_of=None):
 
 
 def backlog_as_of(p):
-    """the day a build read the backlog (its app_run_params.json): the one recorded, else the day it was made"""
-    return dt.date.fromisoformat((p.get('backlog_as_of') or p.get('created') or dt.date.today().isoformat())[:10])
+    """the day a build read the backlog (its app_run_params.json), None for a build made before ADR 0031 (it read every
+    plan's units as owed: its accept reads them the same way)"""
+    return dt.date.fromisoformat(p['backlog_as_of'][:10]) if p.get('backlog_as_of') else None
+
+
+def _futures_of(cfg, conn, p):
+    """futures() as the build p read the backlog, None for a build made before ADR 0031"""
+    d = backlog_as_of(p)
+    return futures(cfg, conn, d) if d else None
 
 
 def pending_actuals():
@@ -524,7 +531,7 @@ def pull_actuals(cfg, only=None, conn=None):
     are read live from its machine records (no Send; one call for all, by plan id) and saved (set_actuals). A plan not
     on the machines there keeps its rows as they are (still waiting, the build says so). None when not connected;
     RuntimeError when Production Control does not answer. conn = the caller's connection. -> [{plan_id, on_machines,
-    updated}] (only = that plan's line; every open plan is read, since they share the papers).
+    updated}] (only = save that plan alone; every open plan is read, since they share the papers).
     ADR 0031 (Beda 10-12): everything the papers cut for an order counts, inside or outside a plan's window: the
     order's complete units across the plans (orders) go to the plans' rows oldest plan first, so what one plan's rows
     cannot hold (the units a later plan carried) is credited to the later plan."""
@@ -545,8 +552,13 @@ def pull_actuals(cfg, only=None, conn=None):
                 out.append(dict(plan_id=pid, on_machines=False, updated=0))
                 continue
             rows = [dict(r) for r in c.execute('SELECT * FROM open_demand WHERE plan_id=?', (pid,))]
-            r = backlog.set_actuals(c, pid, backlog.live_cuts(rows, a.get('units'), shared), by='Production Control (machine records)')
+            cuts = backlog.live_cuts(rows, a.get('units'), shared)      # an earlier plan takes its share before `only`
+            if only and pid != only:
+                continue
+            r = backlog.set_actuals(c, pid, cuts, by='Production Control (machine records)')
             out.append(dict(plan_id=pid, on_machines=True, updated=r['updated']))
+            if only:
+                break
         return [o for o in out if not only or o['plan_id'] == only]
     finally:
         if conn is None:
@@ -839,7 +851,7 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
                        plan_method=plan_method, nest_method=nest_method, nest_env=nenv if nesting else None, build_days=build_days,
                        manual_days=SP.get('manual_days') if mode == 'auto' else None, batch_picks=batch_picks or None,
                        snapshot_from=os.path.relpath(snapshot_from, cfg['library_root']) if snapshot_from else None,
-                       backlog_as_of=as_of.isoformat()),
+                       backlog_as_of=as_of and as_of.isoformat()),
                   open(os.path.join(folder, 'app_run_params.json'), 'w', encoding='utf-8', newline='\n'), indent=1, ensure_ascii=False)
         # rolling carry-over (Beda 03-12): open units of older plans. A failure stops the build (a plan without its
         # backlog would lose units); Generate nesting reuses the preview's files and pinned scheduler (audit 03-12)
@@ -943,7 +955,7 @@ def _accept_plan(cfg, rel, conn, rid):
     src, week = _accept_guards(xl, folder, p)
     # PLN-1 (ADR 0030): another accepted plan of the same week (a second preview, or D082 another day range of the same
     # preview), or a backlog that changed since the build, is refused in the accept's own transaction
-    res = backlog.after_release(conn, p['run_id'], folder, src, check=True, week=week, future=futures(cfg, conn, backlog_as_of(p)))
+    res = backlog.after_release(conn, p['run_id'], folder, src, check=True, week=week, future=_futures_of(cfg, conn, p))
     try:            # the accept is recorded; this note only lets the same request be answered again
         _atomic_write(done, json.dumps(dict(request_id=rid, plan_id=p['run_id'], result=res, at=dt.datetime.now().isoformat(timespec='seconds')),
                                        ensure_ascii=False).encode('utf-8'))
@@ -989,7 +1001,7 @@ def accept_check(cfg, rel, conn):
         week = _accept_guards(xl, folder, p)[1]
         if backlog.is_accepted(conn, p['run_id']):
             raise ValueError('This plan is already accepted')
-        why = backlog.accept_refusal(conn, p['run_id'], folder, week, futures(cfg, conn, backlog_as_of(p)))
+        why = backlog.accept_refusal(conn, p['run_id'], folder, week, _futures_of(cfg, conn, p))
     except (ValueError, KeyError, OSError) as e:      # a plan folder it cannot read is a reason too, never a 500
         why = str(e) if isinstance(e, ValueError) else f'The plan cannot be read ({e})'
     return dict(ok=not why, reason=why or None)

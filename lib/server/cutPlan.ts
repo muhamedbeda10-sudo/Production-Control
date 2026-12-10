@@ -383,10 +383,17 @@ export async function planUnitsDone(plannerPlanIds: readonly string[]): Promise<
     [...completeUnits(lines).values()].map((u) => ({ order: orderKey(u), model: u.model, mo: u.mo, assy: u.item.toUpperCase(), planned: u.planned, complete: u.complete }));
   for (const p of plans) out[p.plannerPlanId!] = { onMachines: true, units: unitsOf(withPapers(feed, p, p.lines)) };
   if (!plans.length) return { plans: out, orders: [] };
+  // each line from its own plan's start (a later plan's workbook already took off what was cut before it); a paper for
+  // an MO on none of these plans stays out
   const replaced = new Set(plans.map((p) => p.replacedById).filter((id): id is number => id !== null));
-  const all = plans.flatMap((p) => p.lines.map((l) => (replaced.has(p.id) ? { ...l, carriedPcs: 0 } : l)));
-  const from = Math.min(...plans.map((p) => daySerial(planWindowStart(p))));
-  const { cut } = feed ? lineCuts(all.map(cutLineOf), feed.rows, { ...feed.ctx, from, to: null }) : { cut: new Map<number, number>() };
+  const all = plans.flatMap((p) => {
+    const from = daySerial(planWindowStart(p));
+    return p.lines.map((l) => ({ ...l, carriedPcs: replaced.has(p.id) ? 0 : l.carriedPcs, from }));
+  });
+  const from = Math.min(...all.map((l) => l.from));
+  const { cut } = feed
+    ? lineCuts(all.map((l) => ({ ...cutLineOf(l), from: l.from })), feed.rows, { ...feed.ctx, from, to: null, ownMoOnly: true })
+    : { cut: new Map<number, number>() };
   const orders = unitsOf(all.map((l) => ({ ...l, cutPcs: cut.get(l.id) ?? 0 }))).map(({ order, assy, complete }) => ({ order, assy, complete }));
   return { plans: out, orders };
 }
