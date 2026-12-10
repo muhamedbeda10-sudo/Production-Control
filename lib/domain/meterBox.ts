@@ -1,3 +1,4 @@
+import { MB_PIECES } from "./rules/meterBoxPieces";
 import { LV_ITEM, type LvState, type LvStateField } from "./lv";
 
 /** The parts of a meter box, in the plant's own order. */
@@ -23,7 +24,7 @@ export function madeOfLabel(kind: MbKind | null, family: string): string | null 
 /** How many of a part ONE box takes, where it is more than one: a meter box
  *  — Double and Single alike — has three hinge covers and two door glass
  *  holders. Every other part, and a USS panel's, is one a box. */
-export const MB_PART_PER_BOX: Partial<Record<MbPart, number>> = { HNG: 3, GLS: 2 };
+export const MB_PART_PER_BOX: Partial<Record<MbPart, number>> = Object.fromEntries(MB_PIECES.map((p) => [p.part, p.perBox]));
 /** The pieces of a part one box (or panel) takes. */
 export function partPerBox(part: MbPart): number {
   return MB_PART_PER_BOX[part] ?? 1;

@@ -1,5 +1,6 @@
 import type { Cell, DashHeatRow, DashLine, TrackOutput } from "./engine";
 import { cellNum as num, cellNumber as share } from "./cells";
+import { achievementOr } from "@/lib/domain/achievement";
 
 // The Dashboard page (Beda 09-12 17:23: its own page, the sheet Dashboard's concept in the app's look, every figure a
 // link): the engine's Dashboard figures by name (out.result.dashboard) read into the page's figures. A plan month picked =
@@ -54,7 +55,7 @@ export function dashView(out: TrackOutput, month: string | null): DashView {
     return {
       key, name, none: L.none || planned === 0,
       planned, mos: L.nMO, open: L.open, done: L.dn, remaining: L.left,
-      achievement: planned > 0 ? (L.ach ?? L.dn) / planned : null,
+      achievement: achievementOr(null, L.ach ?? L.dn, planned), // the scope's achieved units (or done) over planned
       delayed: L.del, inProgress: L.prog, finished: L.done,
       madeToday: made.mk, madeDay: made.mkD, madeNight: made.mkN,
       target: num(today.target[key]),
