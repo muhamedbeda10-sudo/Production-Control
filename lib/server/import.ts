@@ -73,6 +73,12 @@ export async function importWeeklyPlan(
     return { ok: false, error: "No order rows found (data starts on row 6 and the MO column is required)." };
   }
 
+  // the engine dates a week by its oven days: a sheet with none would void the week's rows and bring in a week that
+  // never comes into force (ADR 0029)
+  if (parsed.schedules.length === 0) {
+    return { ok: false, error: "No oven day has a quantity in this sheet — the week would have no day to start from. Check the day grid (the CF/TC/TN/CB columns)." };
+  }
+
   // a dry run: what the import would put in, and what it would replace
   if (preview) {
     return {

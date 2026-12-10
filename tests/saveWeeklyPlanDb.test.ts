@@ -3,7 +3,7 @@ import type { Cell } from "@/lib/tracking/engine";
 
 // A weekly plan imported on Orders against a real PostgreSQL (ADR 0029, #253): the plan's orders and the engine's
 // Weekly Plan rows of that week in one transaction; the week's rows in force are voided (kept, with why), the new ones
-// go in after the last, other weeks untouched; one Change history row; the inputs' stamp moves; a failure writes nothing.
+// go in after the last, other weeks untouched; a Change history row each; the inputs' stamp moves; a failure writes nothing.
 // Runs only with TRACKING_TEST_DATABASE_URL set to an EMPTY, migrated database (it writes rows): skipped otherwise.
 const URL = process.env.TRACKING_TEST_DATABASE_URL;
 vi.mock("server-only", () => ({}));
@@ -34,7 +34,7 @@ describe.skipIf(!URL)("saveWeeklyPlan on a real database", () => {
     expect(await db.trackRow.count()).toBe(0);
   });
 
-  it("replaces the week's rows (voided, kept), leaves the other weeks, moves the stamp, writes one history row", async () => {
+  it("replaces the week's rows (voided, kept), leaves the other weeks, moves the stamp, a history row each", async () => {
     const was = new Date(Date.now() + 60_000);
     await db.trackMeta.create({ data: { id: 1, rd: 46364, shift: "Shift: Day + Night", source: "file", rows: 2, engineVer: "test", importedAt: was } });
     await db.trackRow.createMany({ data: [{ tab: "weekly", rowNo: 0, cells: w49 }, { tab: "weekly", rowNo: 1, cells: w50old }] });
@@ -49,9 +49,14 @@ describe.skipIf(!URL)("saveWeeklyPlan on a real database", () => {
     const meta = await db.trackMeta.findUniqueOrThrow({ where: { id: 1 } });
     expect(meta.importedAt.getTime()).toBeGreaterThan(was.getTime());
     expect(meta.rows).toBe(4);
-    expect(await db.auditLog.findMany({ select: { table: true, rowId: true, subject: true, before: true, after: true } })).toEqual([
-      { table: "Plan", rowId: "50", subject: "Weekly plan 50", before: { rows: 1 }, after: { rows: 2, file: "w50.xlsx" } },
+    const audit = await db.auditLog.findMany({ orderBy: { id: "asc" }, select: { table: true, rowId: true, action: true, subject: true, before: true, after: true } });
+    expect(audit.map((a) => [a.table, a.rowId, a.action, a.subject])).toEqual([
+      ["TrackRow", String(rows[1].id), "update", "Weekly plan 50 MO/1"],
+      ["TrackRow", String(rows[2].id), "insert", "Weekly plan 50 MO/2"],
+      ["TrackRow", String(rows[3].id), "insert", "Weekly plan 50 MO/2"],
     ]);
+    expect(audit[0].after).toEqual({ cells: w50old, voided: true, reason: rows[1].voidReason });
+    expect(audit[1].after).toEqual({ cells: w50(3)[0], file: "w50.xlsx" });
 
     // the week imported again: the first import's rows are voided in turn, W49 still untouched
     expect(await T.saveWeeklyPlan(50, w50(4), by, "w50 v2.xlsx", plan(50))).toEqual({ replaced: 2, added: 2 });
