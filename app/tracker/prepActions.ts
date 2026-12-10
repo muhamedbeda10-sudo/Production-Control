@@ -1,6 +1,7 @@
 "use server";
 
-import { getCurrentUser, hasPerm, requirePerm } from "@/lib/server/auth";
+import { getCurrentUser, hasPerm, hiddenTabsOf, requirePerm } from "@/lib/server/auth";
+import { canSeePath } from "@/lib/domain/tabs";
 import { linePermKey } from "@/lib/domain/permissions";
 import { lineParam } from "@/lib/domain/lines";
 import { userMessage } from "@/lib/server/errors";
@@ -8,8 +9,9 @@ import { bomPrepHistory, setBomPrep } from "@/lib/server/bomPrep";
 import { BOM_MAX, NOTE_MAX, bomPrepKey, isBomPrepState, type BomPrepEventView, type BomPrepState } from "@/lib/domain/bomPrep";
 
 // The Plan Tracker's drawing & nesting mark beside a BOM (both lines): its
-// history for anyone signed in, a new mark behind the line's own key
-// (tracker.prep · lv.prep). Nothing here touches the orders or the Daily log.
+// history for whom sees that line's Plan Tracker (audit PERM-2), a new mark
+// behind the line's own key (tracker.prep · lv.prep). Nothing here touches the
+// orders or the Daily log.
 
 type Fail = { ok: false; error: string };
 
@@ -25,6 +27,7 @@ export async function bomPrepHistoryAction(lineRaw: unknown, bomRaw: unknown): P
   const line = lineParam(lineRaw);
   const bom = cleanBom(bomRaw);
   if (!line || !bom) return { ok: false, error: "Pick a BOM." };
+  if (!canSeePath(hiddenTabsOf(user), "/tracker", line)) return { ok: false, error: "This line's Plan Tracker is not opened for this account." };
   try {
     return { ok: true, history: await bomPrepHistory(line, bom), canMark: hasPerm(user, linePermKey(line, "prep")) };
   } catch (e) {

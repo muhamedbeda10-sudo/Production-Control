@@ -12,7 +12,7 @@ import { getCurrentPlanNo, getPlanNos } from "@/lib/server/data";
 import { OrdersTable } from "@/components/OrdersTable";
 import { WeeklyPlanRegistry } from "@/components/WeeklyPlanRegistry";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
-import { LineSwitch } from "@/components/LineSwitch";
+import { LinePicker } from "@/components/LinePicker";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { getActiveLine } from "@/lib/server/line";
 
@@ -69,7 +69,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       <div>
         <OrdersTable
           line={line}
-          lineSwitch={<><PlanViewToggle value="monthly" basePath="/orders" /><LineSwitch /></>}
+          lineSwitch={<><PlanViewToggle value="monthly" basePath="/orders" /><LinePicker mode="route" /></>}
           rows={rows}
         />
       </div>

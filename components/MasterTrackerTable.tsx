@@ -13,7 +13,7 @@ import { Num, PageHead, Soi } from "@/components/ui";
 import { MARK_WORDS, MaterialBrick, MoMaterialButton } from "@/components/MoMaterialPopup";
 import { ENTRY_MATERIAL_STATES, combineMaterialStates, type EntryMaterialState } from "@/lib/domain/moMaterial";
 import { hasMaterialPart } from "@/lib/domain/moMaterial";
-import { LineSwitch } from "@/components/LineSwitch";
+import { LinePicker } from "@/components/LinePicker";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { MtrNote, UnplacedShotNote } from "@/components/MtrNote";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
@@ -149,11 +149,14 @@ export function MasterTrackerTable({
   barTools = null,
   mtrTo = null,
   papersTo = null,
+  countedTo = null,
   shotUnplaced = null,
 }: {
-  /** The last day the MTR has a delivery on, and the newest paper day (ISO): the note under the cards (MtrNote). */
+  /** The last day the MTR has a delivery on, the newest paper day and the day the figures count to (ISO): the note under
+   *  the cards (MtrNote). */
   mtrTo?: string | null;
   papersTo?: string | null;
+  countedTo?: string | null;
   /** The shot blasting no order could take, per item (UnplacedShotNote). */
   shotUnplaced?: Partial<Record<Item, number>> | null;
   /** The filter bar's tools — Read papers and the plan orders (app/tracker/page.tsx). */
@@ -437,7 +440,7 @@ export function MasterTrackerTable({
         exportHere={false}
         head={
           <>
-            <LineSwitch />
+            <LinePicker mode="route" />
             <PlanViewToggle value="monthly" />
             <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / KVA…" settle />
             {barTools}
@@ -529,7 +532,7 @@ export function MasterTrackerTable({
       <TrackerLegend />
       {(mtrTo || shotUnplaced) && (
         <p className="print-keep -mt-1 mb-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-center text-xs" role="note">
-          <MtrNote mtrTo={mtrTo} papersTo={papersTo} />
+          <MtrNote mtrTo={mtrTo} papersTo={papersTo} countedTo={countedTo} />
           <UnplacedShotNote unplaced={shotUnplaced} />
         </p>
       )}

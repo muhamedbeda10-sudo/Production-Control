@@ -36,7 +36,8 @@ export function expectedPapers(out: TrackOutput): PaperChip[] {
 /** The engine's 'recorded below a later stage' list: per MO + component, an earlier stage with fewer pieces than a later one. */
 const belowList = (out: TrackOutput): StageBelow[] => papersOf(out).below;
 
-const moNo = (s: string) => /\d{4,}(-\d+)?/.exec(s)?.[0] ?? "";
+/** An MO's number (48034-001), however the MO is typed (PF01/MO/48034-001, 48034-001); "" for none. */
+export const moNo = (s: string) => /\d{4,}(-\d+)?/.exec(s)?.[0] ?? "";
 
 /** Whether a production row is about this MO + component at the later stage that went past the short one. */
 function rowFits(r: LogDraft, b: StageBelow): boolean {

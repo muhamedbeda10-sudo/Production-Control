@@ -6,8 +6,10 @@ import { Ban, ClipboardList, FileImage, FileSpreadsheet, FileText, History, Penc
 import { FilterBar, FilterSelect, IconToggle, SearchBox } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
+import { Select } from "@/components/primitives";
 import { IconTag } from "@/components/Badge";
 import { LINE_ICON } from "@/components/icons";
+import { LinePicker } from "@/components/LinePicker";
 import { useAddressFilter } from "@/components/useAddressFilter";
 import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
@@ -29,7 +31,7 @@ type Change =
 
 const SHIFT_OPTIONS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
 /** A line pick's name: the attendance of LV and MB is shared, so either shows it. */
-const lineTitle = (l: ProductLine) => (l === "TR" ? LINE_LABEL[l] : `${LINE_LABEL[l]} (attendance shared by LV and MB)`);
+const LINE_TITLE = Object.fromEntries(PRODUCT_LINES.map((l) => [l, l === "TR" ? LINE_LABEL[l] : `${LINE_LABEL[l]} (attendance shared by LV and MB)`])) as Record<ProductLine, string>;
 const timeOf = (iso: string | null) => (iso ? formatDateTime(iso) : "");
 
 function FileIcon({ name }: { name: string }) {
@@ -133,12 +135,7 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
   return (
     <>
       <FilterBar head={head} count={shown} total={total} onReset={reset} hasActive={hasActive} exportHere={false}>
-        <nav className="seg" aria-label="Line">
-          <button type="button" className={`seg-icon ${line === "" ? "on" : ""}`} aria-pressed={line === ""} onClick={() => setLine("")} title="Every line"><span className="seg-label">All</span></button>
-          {PRODUCT_LINES.map((l) => { const Icon = LINE_ICON[l]; return (
-            <button key={l} type="button" className={`seg-icon ${line === l ? "on" : ""}`} aria-pressed={line === l} onClick={() => { setLine(l); setStage(""); }} title={lineTitle(l)} aria-label={lineTitle(l)}><Icon size={15} aria-hidden /></button>
-          ); })}
-        </nav>
+        <LinePicker mode="filter" label="Line" value={line} word={false} labels={LINE_TITLE} onChange={(l) => { setLine(l); if (l) setStage(""); }} />
         <FilterSelect label="Shift" value={shift} onChange={setShift} options={SHIFT_OPTIONS} />
         {kind === "prod" && <FilterSelect label="Stage" value={stage} onChange={setStage} options={stages.map((s) => ({ value: s, label: s }))} />}
         {kind === "prod" && <IconToggle label="Changed rows only" icon={Pencil} pressed={onlyChanged} onClick={() => setOnlyChanged((v) => !v)} count={entries.filter((e) => e.changed).length} />}
@@ -398,12 +395,12 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
         <ModalSection title="The row">
           <div className="fix-grid">
             <label>Day<input className="ctl" type="date" required value={fix.day} onChange={(e) => set("day", e.target.value)} /></label>
-            <label>Shift<select className="ctl" required value={fix.shift} onChange={(e) => set("shift", e.target.value)}>{SHIFT_NAMES.map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
-            <label>Stage<select className="ctl" required value={fix.stage} onChange={(e) => set("stage", e.target.value)}>
+            <label>Shift<Select compact required value={fix.shift} onChange={(e) => set("shift", e.target.value)}>{SHIFT_NAMES.map((s) => <option key={s} value={s}>{s}</option>)}</Select></label>
+            <label>Stage<Select compact required value={fix.stage} onChange={(e) => set("stage", e.target.value)}>
               <option value="">-</option>
               {(vocab?.stages ?? []).map((x) => <option key={x}>{x}</option>)}
               {fix.stage && !vocab?.stages.includes(fix.stage) && <option>{fix.stage}</option>}
-            </select></label>
+            </Select></label>
             <label>Machine<input className="ctl" type="text" list={listId("machines")} required={fix.stage === "Cutting"} value={fix.machine} onChange={(e) => set("machine", e.target.value)} /></label>
             <label>FG<input className="ctl" type="text" list={listId("fgs")} value={fix.fg} onChange={(e) => set("fg", e.target.value)} /></label>
             <label>Part<input className="ctl" type="text" list={listId("parts")} required value={fix.part} onChange={(e) => set("part", e.target.value)} /></label>

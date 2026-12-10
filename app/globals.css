@@ -202,6 +202,13 @@
   --viz-4-ink: #ffffff; --viz-5-ink: #14201a; --viz-6-ink: #14201a;
   --viz-other-ink: #14201a;
 
+  /* the three product lines' colours, the same on every screen (LinePicker,
+     the Dashboard): --line-* fills swatches, bars and meters; --line-*-ink is
+     the line's name as text, >= 4.5:1 on the page. Both follow the theme
+     through the tokens they point at. */
+  --line-tr: var(--viz-1); --line-lv: var(--viz-2); --line-mb: var(--viz-4);
+  --line-tr-ink: var(--brand-ink); --line-lv-ink: var(--info-fg); --line-mb-ink: var(--viz-4);
+
   /* the one tooltip (.tooltip): dark on light, so it always reads as a layer above */
   --tip-bg: #18212d;
   --tip-fg: #eef1f5;
@@ -381,7 +388,25 @@ html.dark {
   --color-shift-night-bg: var(--shift-night-bg);
   --color-shift-night-fg: var(--shift-night-fg);
   --color-zebra: var(--zebra);
+  --color-line-tr: var(--line-tr);
+  --color-line-lv: var(--line-lv);
+  --color-line-mb: var(--line-mb);
+  --color-line-tr-ink: var(--line-tr-ink);
+  --color-line-lv-ink: var(--line-lv-ink);
+  --color-line-mb-ink: var(--line-mb-ink);
   --font-sans: var(--font-sans-latin);
+  /* the type scale and radii as utilities: text-label (11px) … text-kpi,
+     rounded-ctl / rounded-card / rounded-panel, in place of text-[Npx] and
+     Tailwind's own radii (shadow-sm / -md / -lg already read --shadow-*) */
+  --text-label: var(--fs-label);
+  --text-fine: var(--fs-sm);
+  --text-body: var(--fs-body);
+  --text-md: var(--fs-md);
+  --text-title: var(--fs-title);
+  --text-kpi: var(--fs-kpi);
+  --radius-ctl: var(--r-sm);
+  --radius-card: var(--r-md);
+  --radius-panel: var(--r-lg);
 }
 
 /* every table's rows read on their middle line: a figure, a name and a
@@ -1285,6 +1310,10 @@ div.overflow-x-auto > table thead {
 .seg > a, .seg > button { padding: 0.25rem 0.7rem; border-radius: 6px; font-size: 0.78rem; font-weight: 600; color: var(--muted); transition: color 0.12s ease, background-color 0.12s ease; }
 .seg > a:hover, .seg > button:hover { color: var(--foreground); }
 .seg > .on, .seg > .on:hover { background: var(--brand-fill); color: #fff; }
+.line-tr { --line: var(--line-tr); --line-ink: var(--line-tr-ink); }
+.line-lv { --line: var(--line-lv); --line-ink: var(--line-lv-ink); }
+.line-mb { --line: var(--line-mb); --line-ink: var(--line-mb-ink); }
+.seg > :is(.line-tr, .line-lv, .line-mb):not(.on) > svg { color: var(--line-ink); }
 /* a switch shown as icons (the product line): square, the name in its tooltip */
 .seg > .seg-icon { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); padding: 0.2rem 0.45rem; }
 .segmented > .seg-icon { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); }
