@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { ENG, type Cell, type TrackInputs } from "./engine";
+import { ENG, weeklyPlanLines, type Cell, type TrackInputs } from "./engine";
 import { parseWeeklyPlan } from "@/lib/domain/importPlan";
 import { engineWeeklyTracker } from "./engineWeekly";
-import { weeklyPlanLines } from "./engine";
 import { weeklyPlanRows } from "./weeklyRows";
 
 // A weekly plan imported on Orders reaches the engine (ADR 0029, #253): the sheet's rows become the engine's Weekly Plan

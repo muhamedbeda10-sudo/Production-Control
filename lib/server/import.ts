@@ -2,8 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { WorkbookRefused, gridOf, readWorkbook, type Book } from "@/lib/server/workbook";
 import { parseWeeklyPlan, type ImportWarning } from "@/lib/domain/importPlan";
-import { toISODate } from "@/lib/domain/dates";
-import { serialOf } from "@/lib/tracking/days";
+import { utcMsToSerial } from "@/lib/domain/dates";
 import { weeklyPlanRows } from "@/lib/tracking/weeklyRows";
 import { saveWeeklyPlan } from "@/lib/server/tracking";
 
@@ -97,9 +96,7 @@ export async function importWeeklyPlan(
   // handover, and replace the engine's rows of this week (ADR 0029: the engine
   // and the planner read the same plan) — all in one transaction, so a failure
   // part-way leaves the week's plan as it was instead of empty.
-  const firstDay = serialOf(toISODate(startDate));
-  if (firstDay === null) return { ok: false, error: "The plan's first day is not a real date." };
-  const saved = await saveWeeklyPlan(planNo, weeklyPlanRows(parsed.lines, planNo, firstDay), by, by.fileName, async (tx) => {
+  const saved = await saveWeeklyPlan(planNo, weeklyPlanRows(parsed.lines, planNo, utcMsToSerial(startDate.getTime())), by, by.fileName, async (tx) => {
     await tx.plan.upsert({
       where: { planNo },
       create: { planNo, startDate },

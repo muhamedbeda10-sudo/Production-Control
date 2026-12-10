@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
-import { ENG, type Cell, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
+import { ENG, WEEKLY_COLS, type Cell, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
 import { APP_ROW0, SHIFT_NAMES, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, shiftStarted, intakeVocab, logCells, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, overPlanOf, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
@@ -23,7 +23,6 @@ import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlan
 import { attEntries, fixedFields, fixedLogCells, logEntries, movedMos, rowSubject, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrDates, mtrFromSheet, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/days";
-import { cellText } from "@/lib/tracking/cells";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
@@ -605,14 +604,15 @@ export async function savePlanFile(file: PlanFile, at: number, by: { id: number 
  *  last; a Change history row each, the inputs' stamp moved. No inputs yet: the plan only, null (the first start's seed
  *  brings the weeks the sheet had; the week is imported again after it). */
 export async function saveWeeklyPlan(week: number, rows: Cell[][], by: { id: number | null; name: string | null }, fromFile: string, planWrites: (tx: Tx) => Promise<unknown>): Promise<{ replaced: number; added: number } | null> {
-  const file = fromFile.slice(0, 300), subject = (c: Cell[]) => `Weekly plan ${week} ${cellText(c[1])}`.trim();
+  const file = fromFile.slice(0, 300), subject = (c: Cell[]) => rowSubject("weekly", c);
   const out = await oneWriter(() => prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
     await planWrites(tx);
-    if (!(await tx.trackMeta.findUnique({ where: { id: 1 }, select: { id: true } }))) return null;
-    const now = await stampOf(tx);
+    const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
+    if (!meta) return null;
+    const now = nextStamp(meta.importedAt);
     const live = await tx.trackRow.findMany({ where: { ...COUNTED, tab: "weekly", voidedAt: null }, select: { id: true, cells: true } });
-    const old = live.filter((r) => (r.cells as Cell[])[0] === week);
+    const old = live.filter((r) => (r.cells as Cell[])[WEEKLY_COLS.week] === week);
     const why = `replaced by weekly plan ${week} imported ${factoryDayISO(now)} ${factoryClockHHMM(now)}`;
     if (old.length) {
       await tx.trackRow.updateMany({ where: { id: { in: old.map((r) => r.id) } }, data: { voidedAt: now, voidedBy: by.name, voidReason: why } });

@@ -11,8 +11,6 @@
 import type { Cell } from "./engine";
 import type { ImportLine } from "@/lib/domain/importPlan";
 
-/** The component column of a balance row. */
-export const BALANCE = "BAL";
 
 /** The Weekly Plan rows of one week's sheet. `firstDay` = the serial of the plan's first oven day (day cell 0). */
 export function weeklyPlanRows(lines: readonly ImportLine[], week: number, firstDay: number): Cell[][] {
@@ -20,7 +18,7 @@ export function weeklyPlanRows(lines: readonly ImportLine[], week: number, first
   for (const l of lines) {
     const head: Cell[] = [week, l.mo, l.soi ?? "", l.bom];
     for (const c of l.cells) rows.push([...head, firstDay + c.dayOffset, c.item, c.qty, ""]);
-    if (l.remark || !l.cells.length) rows.push([...head, "", BALANCE, l.requiredQty || "", l.remark ?? ""]);
+    if (l.remark || !l.cells.length) rows.push([...head, "", "BAL", l.requiredQty || "", l.remark ?? ""]);
   }
   return rows;
 }
