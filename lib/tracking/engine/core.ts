@@ -2,27 +2,17 @@
 // MTR supply, weekly plans, settings) for one report day and shift. Typed app code (H5); it gives exactly the figures of
 // the sheet engine it replaced (the number lock, lib/tracking/numberLock.test.ts).
 import { N, num0, blank, col, eq, isNum, lc, padRow, stableSort, str, trimS, floor, ceil, fmtInt, sumIf, addTo, type Cell, type Grid, type Row } from "./values";
-import { DWD, eomonth, fmtDM, fmtDMY, isOff, pad2, monthLabel, monthValue, monthsSort, serialOf, workdayIntl, ymd } from "./dates";
+import { DWD, eomonth, fmtDM, fmtDMY, isOff, monthLabel, monthValue, monthsSort, serialOf, workdayIntl, ymd } from "./dates";
 import { LINES, LINE_ORDER, LVP, MBP, MB_PRESS, PLAN, SHOT, STAGES, STAGES4, STAGE_ORDER, TRACK_START, TXP, isWStep, noStage, type Line } from "./layout";
-import { ATT_HEADS, LOG_COLS, attendanceRecords, listsRows, productionRecords, stageRows, fgTransfers, moFollowUps, mtrLines, partsMapLines, weeklyPlanLines, zeroPapers, type WeeklyPlanLine } from "./inputs/tables";
+import { ATT_HEADS, LOG_COLS, inputRecords, listsRows, productionRecords, stageRows } from "./inputs/tables";
 import { balParse, moKey, partNos } from "./inputs/text";
-import { msnBom } from "./mtr";
+import { msnBom, mtrFill } from "./mtr";
 import { at3, bomKey, deptOf, isNK, moNo, numsOf, pinSum, setsOf, slotOf, stageDept, txFinish } from "./stages";
+import { DET_GID, PCS_GID, SRC_GID, blockEnd, linkAt } from "./report/links";
 import { bandPQ, bandRows, byName, ek, fgBomS, keyMark, keysOf, lineGrp, onLine, pcsCell, pctTxt, stack } from "./report/format";
-import type { BendFloor, Bucket, BucketState, OrderStage, DoneField, Effect, LogExtra, Order, PartsMap, Placed, TrackInputs, LogRow, Sums, CutKey, Cuts, SomeCuts, Trio, Rows } from "./types";
+import type { BendFloor, Bucket, BucketState, OrderStage, DoneField, Effect, LogExtra, Order, PartsMap, Placed, TrackInputs, LogRow, Sums, CutKey, Cuts, SomeCuts, Trio, Rows, Route, MtrReview, SetField, PlanOut, CalcNum, PcsGot, PlanLinks, MonthScope, LineFigures, DashBlock, DashRaw, AttSlot, GapsRaw, PiecesView, DashMonth, Dash, DayRaw, McRow, WeekMO, WeekMissing, CutBent, PartsProgress } from "./types";
+import { mtrReport } from "./report/mtrTab";
 
-const DET_GID = 900118; // the Details tab's sheet id (format-scripts/details_setup.py): every MO, its numbers and its Log rows (D160)
-// A link lands on its whole block, highlighted, at the TOP of the screen (Beda 09-12 08:33 + 08:38, D203): it selects the
-// block's rows, columns B:L (tested in Sheets on a computer: the selected range scrolls to the top and is tinted). The Excel
-// file gets the same range (rsFormula_ / the plan tabs' link text).
-function linkAt(gid: number, r0: number, r1?: number) { return '#gid=' + gid + '&range=B' + r0 + ':L' + Math.max(r0, r1 || r0); }
-function blockEnd(rows: Grid, r: number, stops: string[]) { // the last sheet row of the block starting on row r (rows start on sheet row 4): up to the next row tagged with one of stops
-  let i = r - 4 + 1; while (i < rows.length && stops.indexOf(String(rows[i][0])) < 0) i++;
-  while (i - 1 > r - 4 && (rows[i - 1][0] === 'E' || rows[i - 1][0] === '')) i--; // not the blank row between blocks
-  return i - 1 + 4;
-}
-const SRC_GID = 900119; // the Sources tab's sheet id (format-scripts/sources_setup.py): the records behind each report number (D202)
-const PCS_GID = 900117; // the Pieces tab's sheet id (format-scripts/pieces_setup.py); Report.gs reads it for the Excel link formula
 // The rules' version: stamped on every stored day (raw.v). A stored day of another version is computed again before a
 // month adds it up (Report.gs rsMonths_). Raise it whenever a rule changes what a day's numbers mean.
 const VER = '2026-12-10 B17';
@@ -30,77 +20,12 @@ const VER = '2026-12-10 B17';
 function weekNo(b: Cell): number { if (blank(b)) return 99; const v = Number(str(b).replace(/WEEK /g, '')); return str(b).replace(/WEEK /g, '').trim() !== '' && isFinite(v) ? v : 99; }
 
 // ---------- main ----------
-/** A paper BoM correction (Lists AJ:AM): the MOs (lower case) that take the rest, and why. */
-interface Route { mo: Record<string, number>; why: string }
-/** An MTR line whose model does not match its SOI cleanly (MTR tab review block). */
-interface MtrReview { d: number; soi: string; msn: string; part: string; q: Cell; mtr: string; flag: string; bom: string; boms: string[] }
-type MtrField = 'mtrPreTracking' | 'mtrBeforeMonth' | 'mtrBeforeDay' | 'mtrToDay';
-/** Whole-unit fields of a Calc row (sets of a 'pieces done' field; '' = no pieces per unit). */
-type SetField = 'setsOpening' | 'setsDayStart' | 'setsDayShift' | 'setsDayEnd' | 'setsDayStartUnits' | 'setsDayShiftUnits' | 'setsDayEndUnits' | 'setsDayShiftRec' | 'setsDayEndRec' | 'setsMonthStart' | 'setsDayEndPreMtr' | 'setsMtrOnlyOpening' | 'setsMtrOnlyDayEnd' | 'setsSupplied' | 'setsSuppliedBefore';
-/** One plan tab's done cells as the plan shows them, the TX status column, and the MB / LV total row. */
-export interface PlanOut { grid: Grid; status: Cell[][]; tot: number[] | null; sum: Grid; sumTot?: Cell[]; sub?: { start: number; rows: Grid }; dk?: Grid }
-/** The Calc row / order fields that hold a number. */
-type CalcNum = { [K in keyof OrderStage]-?: OrderStage[K] extends number ? K : never }[keyof OrderStage];
-/** Loose pieces of the part-level buckets on one MO + stage + component (Pieces tab, Details). */
-interface PcsGot { c: OrderStage; map: PartsMap; conv?: number; loose: Record<string, number>; bks: string[] }
-/** The plan tabs' links to Details: per done cell and per MO cell. */
-export interface PlanLinks { grid: string[][]; mo: string[][] }
-/** The Dashboard month view: only the MOs planned in that month count. */
-interface MonthScope { keys: Record<string, 1>; label: string }
-/** One product line's figures on the Dashboard (the plan as it stands, made on the report day). */
-export interface LineFigures {
-  none: boolean; req: number; dn: number; st: number; op: number; sup: number; supA: number; ach?: number; left: number; // ach: missing on days stored before D115
-  mk: number; mkD: number; mkN: number; tg: number | ''; nMO: number; open: number; del: number; done: number; prog: number;
-}
-/** A block the Dashboard writes as it is: [row, column, values]. */
-export type DashBlock = [number, number, Grid];
-/** The plan figures of the Dashboard: for every MO, or for the MOs of one plan month. */
-export interface PlanView { lines: LineFigures[]; dDone: Grid; fixed: DashBlock[] }
-/** The Dashboard's numbers (plain JSON: the month view adds days up), laid out by buildDash. */
-export interface DashRaw extends PlanView {
-  v: string; shf: string; rd: number | null; wk: number | null; mach: string[]; logN: number; logIss: number;
-  pcs: Record<string, number>; pcsSh: Record<string, [number, number]>; wSteps: number; mtrQ: number; mtrN: number;
-  att: { TR: [number, number]; LV: [number, number] }; tgt: (number | '')[]; byMon: Record<string, PlanView>;
-}
-interface AttSlot { p: number; cp: number; real: number; from: string }
-/** Paper gaps of the report day: what the Dashboard line and the gaps popup read. */
-export interface GapsRaw {
-  expected: number; toClose: number; noPaper: { dept: string; line: string; shift: string }[];
-  attNoProd: { dept: string; shift: string; present: number; noPaper?: boolean }[]; prodNoAtt: { dept: string; shift: string; from: string }[];
-  sup: number; supOpen: number; below: number[]; rules: Record<string, number[]>; opUnits0: number; opMOs0: number; opUnits: number; opMOs: number;
-}
-/** The Pieces tab: MOs with pieces that do not make a whole unit yet, and where each block starts (links). */
-export interface PiecesView { top: string; rows: Grid; raw: { mos: number; loose: number; left: number }; at: Record<string, number> }
-/** A month on the Dashboard: its name, the days worked, the calendar month of its days when that differs (a plan month). */
-export interface DashMonth { label: string; n: number; of?: string; from?: number | null; to?: number | null }
-/** The Dashboard of a day or a month: its title, the blocks to write and the numbers behind them. */
-export interface Dash { top: string; blocks: DashBlock[]; raw: DashRaw }
-/** One recorded day's Dashboard numbers (the month view and the day chain read them). */
-export interface DayRaw { rd: number; raw: DashRaw }
-/** Machine Logs: one machine x line x FG x MO x part # group of the report day, pieces per shift. */
-interface McRow { line: Cell; fg: string; ref: string; part: Cell; pl: string; q: number[]; note: string[] }
-/** Weekly plan vs supplied: one project + component + BoM of the weekly sheet in force, and what the MTR filled. */
-interface WeekSlot { soi: string; g: string; mo: string[]; bom: string[]; q: number; later: number; got: number; days: number[]; bal: string[] }
-/** The same per MO (one row of the table), products as columns. */
-interface WeekMORow { soi: string; mo: string[]; bom: string; c: Record<string, { q: number; got: number }>; q: number; got: number; days: number[]; bal: string[]; extra?: boolean }
-/** One component of an MO in the weekly sheet in force: its last oven day, whether it carries a balance, its days. */
-interface WeekComp { due: number | null; bal: boolean; balDue: number | null; days: [number, number][] }
-interface WeekMO { comp: Record<string, WeekComp>; lastDay: number | null; mo: Cell; soi: Cell; bom: Cell; lastQty: number }
-/** An MO of the weekly sheet in force that the monthly plan lacks. */
-interface WeekMissing { mo: Cell; soi: Cell; bom: Cell; last: number | null; lastQty: Cell }
-/** Per FG + component: what was cut (c, cb) and what the bending papers show (b, bb), for Paper gaps. */
-interface CutBent { c: [number, number][]; b: [number, number][]; cb: Bucket[]; bb: Bucket[] }
-/** One part-level bucket worked on the report day: its pieces, whole units and loose pieces. */
-interface PartsProgress {
-  bk: string; line: Cell; fg: Cell; key: string; model: string; ref: string; part: Cell; stage: Cell; nos: number[]; q: number[];
-  sets: number; missing: number[]; of: number; units: number; leftPcs: number; left: { q: number; nm: string }[];
-}
 function computeAll(inp: TrackInputs) {
   const RD = inp.rd as number, rdNum = isNum(RD); // RD is '' when there is no report day: every use below is guarded by rdNum
   const MS = rdNum ? serialOf(ymd(RD)[0], ymd(RD)[1], 1) : null; // first day of the report month (Sheet 2 month-wise)
   const lists = listsRows(inp.lists); // the Lists tab's rows (settings), header left out
   // the input tables as typed records (inputs/tables.ts: the one place that knows the columns)
-  const I = { mtr: mtrLines(inp.mtr), att: attendanceRecords(inp.att), zero: zeroPapers(inp.zero), weekly: weeklyPlanLines(inp.weekly), pmap: partsMapLines(inp.pmap), fgt: fgTransfers(inp.fgt), mof: moFollowUps(inp.mof) };
+  const I = inputRecords(inp);
   function listCol(c: 'txPart' | 'lvPart') { const out: Cell[] = []; lists.forEach(function (l) { if (!blank(l[c])) out.push(l[c]); }); return out; }
   // Lists (LIST_COLS): pieces per unit of a line + part, targets per line, week ends, the weekend day, the MTR part map, the TX and LV/MB parts
   const perUnit: Record<string, Cell> = {};
@@ -580,22 +505,6 @@ function computeAll(inp: TrackInputs) {
   });
   // the supply of one cut (to the report day / before it / before tracking) on the TX Delivery rows: by BoM first, then
   // the lines with no BoM over the SOI's MOs in order; over (optional) collects what did not fit
-  function mtrFill(map: Sums, f: MtrField, over?: Sums) {
-    Object.keys(byAA).forEach(function (k) {
-      const rows = byAA[k].slice().sort(function (a, b) { return a.seq - b.seq; }), left: Sums = {}; let pool = sumIf(map, rows[0].mtrKey + '|');
-      rows.forEach(function (c) { // an MO with no BoM in the plan has no bucket of its own: it takes from the project pool only
-        const kb = lc(c.order.bom); if (!kb) { c[f] = 0; return; }
-        if (!(kb in left)) left[kb] = sumIf(map, c.mtrKey + '|' + kb);
-        const t = Math.min(left[kb], c.qty); left[kb] -= t; c[f] = t;
-      });
-      rows.forEach(function (c) { const t = Math.min(pool, c.qty - N(c[f])); c[f] = N(c[f]) + t; pool -= t; });
-      if (over) { // what no MO of the plan needs, per SOI | component | BoM
-        Object.keys(left).forEach(function (kb) { if (left[kb] > 0) over[rows[0].mtrKey + '|' + kb] = left[kb]; });
-        if (pool > 0) over[rows[0].mtrKey + '|'] = pool;
-      }
-    });
-  }
-
   // ---------- Calc per row ----------
   const byZ: Record<string, OrderStage[]> = {}, byAA: Record<string, OrderStage[]> = {};
   calc.forEach(function (c) { (byZ[lc(c.groupKey)] = byZ[lc(c.groupKey)] || []).push(c); });
@@ -610,7 +519,7 @@ function computeAll(inp: TrackInputs) {
   Object.keys(rollGrp).forEach(function (k) { rollGrp[k].sort(function (a, b) { return STAGES.indexOf(str(b.stage)) - STAGES.indexOf(str(a.stage)); }); });
   calc.forEach(function (c) { if (c.mtrKey === '') c.mtrPreTracking = c.mtrToDay = c.mtrBeforeDay = c.mtrBeforeMonth = ''; });
   const overPre: Sums = {}, overTo: Sums = {};
-  mtrFill(mtrPre, 'mtrPreTracking', overPre); mtrFill(mtrPreM, 'mtrBeforeMonth'); mtrFill(mtrBefore, 'mtrBeforeDay'); mtrFill(mtrTo, 'mtrToDay', overTo);
+  mtrFill(byAA, mtrPre, 'mtrPreTracking', overPre); mtrFill(byAA, mtrPreM, 'mtrBeforeMonth'); mtrFill(byAA, mtrBefore, 'mtrBeforeDay'); mtrFill(byAA, mtrTo, 'mtrToDay', overTo);
   // supplied since tracking started and needed by no MO of the plan (older over-supply is history, it stays out)
   const mtrOver = Object.keys(overTo).map(function (k) { const p = k.split('|'); return { aa: p[0] + '|' + p[1], bom: p[2], q: overTo[k] - (overPre[k] || 0) }; }).filter(function (x) { return x.q > 0; });
   // Paper BoM corrections (Lists AJ:AM: Paper BoM, Component, Counted on MO, Decided; Beda's cards 07-12 13:26): what the
@@ -1330,172 +1239,10 @@ function computeAll(inp: TrackInputs) {
     out.push((['Z', 'Total'] as Cell[]).concat(tot));
     return out;
   }
-  function mtrTab() { // own report tab (Beda 05-12 16:56): first row of a project P, other rows Q, total Z
-    const sec = mtrSection();
-    let rows: Grid = sec.slice(1).map(function (r) { return r[0] === 'A' ? ([r[1] ? 'P' : 'Q'] as Cell[]).concat(r.slice(1)) : r; });
-    // summary cards on top (Beda 05-12 18:46): total pieces, MTRs, then pieces per product; 2 rows x 9 cards over B:J (K1 label, K2 value; Beda 07-12 13:34: one card per column, all the same width)
-    const byP: Sums = {}, nameP: Record<string, string> = {}, ms: Record<string, 1> = {};
-    let tq = 0;
-    if (rdNum) I.mtr.forEach(function (m) {
-      const q7 = m.qty; if (!eq(m.date, RD) || !isNum(q7)) return;
-      const nm = trimS(m.item), k = lc(nm); if (!k) return;
-      if (!nameP[k]) nameP[k] = nm.toLowerCase().replace(/(^|[\s&\/-])([a-z])/g, function (x: string, a: string, b: string) { return a + b.toUpperCase(); });
-      byP[k] = (byP[k] || 0) + q7; tq += q7; ms[str(m.mtrNo)] = 1;
-    });
-    let cards: Cell[][] = ([['Pieces supplied', tq], ['MTRs', Object.keys(ms).length]] as Cell[][]).concat(stableSort(Object.keys(byP).map(function (k) { const j = ['core frame', 'top cover', 'tank', 'cable box', 'mono box', 'arrester bracket', 'fins'].indexOf(k); return [nameP[k], byP[k], j < 0 ? 99 : j] as Cell[]; }), [[2, true], [1, false], [0, true]]).map(function (x) { return x.slice(0, 2); }));
-    if (cards.length > 18) { const oth = cards.slice(17).reduce(function (a, c) { return a + N(c[1]); }, 0); cards = cards.slice(0, 17).concat([['Other', oth]]); }
-    const K: Grid = [];
-    [0, 9].forEach(function (o) { const c = cards.slice(o, o + 9); K.push((['K1'] as Cell[]).concat(c.map(function (x) { return x[0]; })), (['K2'] as Cell[]).concat(c.map(function (x) { return x[1]; })), ['E']); });
-    let soiPrev: string; // weekly plan vs supplied: one shade per project
-    const zs = rows.filter(function (r) { return r[0] === 'Z' && /projects/.test(str(r[1])); }), z = zs[zs.length - 1]; // the total of the supplied list
-    rows = K.concat(bandRows(mtrPlanVsSupplied(), function (r) { if (r[0] !== 'G') return undefined; const k = r[1] + '|' + r[2] + '|' + r[3], nw = k !== soiPrev; soiPrev = k; return nw; }), bandRows(rows, bandPQ), SHOW_REVIEW ? mtrReview() : []);
-    return { top: z ? z.slice(1, 5).join('   ·   ') + ' pieces supplied' : 'MTR sheet not linked yet', rows: rows };
-  }
-  // Weekly plan vs supplied (Beda 06-12 13:36, rebuilt 07-12 11:23, D123): the weekly sheet in force on the report day (W49),
-  // from its Saturday to the report day, per project + component: due by the day = the balance it carries from earlier
-  // weeks + its oven days up to the report day (oven day = the day the component is supplied), against the MTR lines of
-  // the same days. Only plan components count (MTR products mapped in the Lists MTR part map); accessories stay in the supplied list
-  // below. A line on several projects ('S1 & S2') fills them in order. Supplied but not in the sheet = 'Not in W49'.
-  function mtrPlanVsSupplied() {
-    const WC = WCOMP, CN = SOI_NAME, WG: Record<string, 1> = { core: 1, 'top cover': 1, tank: 1, 'cable box': 1 };
-    if (!rdNum) return [] as Grid;
-    if (wkCur === null) return [['S', 'WEEKLY PLAN vs SUPPLIED   ·   no weekly sheet for this day'], ['E']];
-    // RULE 3: one row per project + BoM + component, and a supply line counts on the row of its model (MSN)
-    const plan: Record<string, WeekSlot> = {}, keys: string[] = [], bySG: Record<string, WeekSlot[]> = {}, wkBoms: Record<string, string[]> = {};
-    function slot(r: WeeklyPlanLine, g: string): WeekSlot {
-      const soi = trimS(r.soi), po = findMO(r.mo), bom = po && po.bom ? po.bom : trimS(r.bom); // the monthly plan's BoM wins over the weekly sheet's (source priority, Beda 05-12), as in mtrFill
-      const k = lc(soi + '|' + g + '|' + bom); let x = plan[k];
-      if (!x) {
-        x = plan[k] = { soi: soi, g: g, mo: [], bom: [bom], q: 0, later: 0, got: 0, days: [], bal: [] }; keys.push(k);
-        (bySG[lc(soi + '|' + g)] = bySG[lc(soi + '|' + g)] || []).push(x);
-        const wb = (wkBoms[lc(soi)] = wkBoms[lc(soi)] || []); if (wb.indexOf(lc(bom)) < 0) wb.push(lc(bom));
-      }
-      if (x.mo.indexOf(str(r.mo)) < 0) x.mo.push(str(r.mo));
-      return x;
-    }
-    function slotsOf(soi: string, g: Cell, msn: Cell): WeekSlot[] { // the rows a supply line of this project may fill: its model's row, else the project's rows in order
-      const all = bySG[lc(soi + '|' + g)] || [], mb = msnBom(msn, soiBoms[lc(soi)] || wkBoms[lc(soi)]); // the same BoM the plan cells count the line on
-      return mb.bom ? all.filter(function (x) { return lc(x.bom[0]) === mb.bom; }) : all;
-    }
-    I.weekly.forEach(function (r) {
-      if (r.week !== wkCur || !trimS(r.soi)) return;
-      const c = str(r.component).toUpperCase(), d = r.day, q = num0(r.qty);
-      if (isNum(d) && WC[c]) {
-        const x = slot(r, WC[c]);
-        if (d <= RD) x.q += q; else x.later += q;
-        if (x.days.indexOf(d) < 0) x.days.push(d);
-      } else if (!isNum(d)) {
-        const bp = balParse(r.remark, q); if (!bp) return;
-        Object.keys(bp.comp).forEach(function (cc) { const y = slot(r, WC[cc]); y.q += bp.comp[cc]; if (bp.from && y.bal.indexOf(bp.from) < 0) y.bal.push(bp.from); });
-      }
-    });
-    const extra: Record<string, { soi: string; g: string; bom: string; q: number }> = {}, ekeys: string[] = [];
-    I.mtr.forEach(function (m) {
-      const md = m.date, q7 = m.qty; if (!isNum(md) || md < wkCurStart! || md > RD || !isNum(q7)) return;
-      const g = mtrMap[lc(trimS(m.item))]; if (g === undefined || blank(g) || !WG[lc(str(g))]) return; // the weekly plan has CF / TC / TN / CB only
-      let left = q7;
-      const soi0 = trimS(m.soi);
-      let xs: WeekSlot[] = []; (bySG[lc(soi0 + '|' + g)] ? [soi0] : soi0.split(/\s*[&,\/]\s*/)).forEach(function (z) { xs = xs.concat(slotsOf(trimS(z), g, m.msn)); });
-      xs.forEach(function (x) { if (left <= 0) return; const t = Math.min(left, Math.max(0, x.q - x.got)); x.got += t; left -= t; });
-      if (left > 0) { // over what is due by the day, or not in the sheet: on the first project that has it, else as written
-        const x0 = xs[0];
-        if (x0) { x0.got += left; return; }
-        const k = lc(soi0 + '|' + g); if (!extra[k]) { extra[k] = { soi: soi0, g: str(g), bom: trimS(m.msn), q: 0 }; ekeys.push(k); } extra[k].q += left;
-      }
-    });
-    // One row per MO (Beda 09-12 05:06, card: 'a row per MO, the products as columns'): SOI | MO | BOM | supplied / due per
-    // product (Core Frame, Top Cover, Tank, Cable Box) | gap | status | days due in the week; MOs behind first (largest gap)
-    const WGC = ['Core', 'Top Cover', 'Tank', 'Cable Box'], mos: Record<string, WeekMORow> = {}, mkeys: string[] = [];
-    keys.forEach(function (k) {
-      const x = plan[k]; if (!(x.q > 0 || x.got > 0)) return;
-      const mk = lc(x.soi + '|' + x.bom[0]);
-      let m = mos[mk];
-      if (!m) { m = mos[mk] = { soi: x.soi, mo: [], bom: x.bom[0], c: {}, q: 0, got: 0, days: [], bal: [] }; mkeys.push(mk); }
-      x.mo.forEach(function (v) { if (m.mo.indexOf(v) < 0) m.mo.push(v); });
-      const c = m.c[x.g] = m.c[x.g] || { q: 0, got: 0 }; c.q += x.q; c.got += x.got; m.q += x.q; m.got += x.got;
-      x.days.forEach(function (d) { if (m.days.indexOf(d) < 0) m.days.push(d); }); x.bal.forEach(function (b) { if (m.bal.indexOf(b) < 0) m.bal.push(b); });
-    });
-    ekeys.forEach(function (k) {
-      const x = extra[k], mk = lc(x.soi + '|' + x.bom + '|x');
-      let m = mos[mk];
-      if (!m) { m = mos[mk] = { soi: x.soi, mo: [], bom: x.bom, c: {}, q: 0, got: 0, days: [], bal: [], extra: true }; mkeys.push(mk); }
-      const c = m.c[x.g] = m.c[x.g] || { q: 0, got: 0 }; c.got += x.q; m.got += x.q;
-    });
-    const tc: Record<string, { q: number; got: number }> = {}, rowsG: [Cell[], number, string, string][] = [];
-    let tp = 0, ts = 0, tg = 0, nBehind = 0;
-    mkeys.forEach(function (mk) {
-      const m = mos[mk], short = m.extra ? false : WGC.some(function (g) { const c = m.c[g]; return c && c.got < c.q; });
-      const st = m.extra ? 'Not in W' + wkCur : m.q === 0 ? 'Early' : !m.got ? 'Not supplied' : short ? 'Short' : m.got > m.q ? 'More than planned' : 'On plan';
-      if (st === 'Not supplied' || st === 'Short') nBehind++;
-      // gap: what the MO still misses (a product supplied over its due does not cover another one), else what is over
-      const miss = WGC.reduce(function (t, g) { const c = m.c[g]; return t + (c ? Math.max(0, c.q - c.got) : 0); }, 0), gap = miss ? -miss : m.got - m.q;
-      tp += m.q; ts += m.got; tg += gap;
-      const cells = WGC.map(function (g) { const c = m.c[g]; if (!c) return ''; const t = tc[g] = tc[g] || { q: 0, got: 0 }; t.q += c.q; t.got += c.got; return fmtInt(c.got) + ' / ' + fmtInt(c.q); });
-      const inw = (m.bal.length ? ['Balance from ' + m.bal.join(', ')] : []).concat(m.days.length ? [m.days.sort(function (p: number, q: number) { return p - q; }).map(function (d: number) { return DWD[ymd(d)[3]] + ' ' + pad2(ymd(d)[2]); }).join(', ')] : []).join('  ·  ');
-      rowsG.push([(['G', m.soi, m.mo[0] ? m.mo[0] + (m.mo.length > 1 ? '  +' + (m.mo.length - 1) : '') : '', m.bom] as Cell[]).concat(cells, [gap, st, inw]), gap, m.soi, m.bom]);
-    });
-    const out: Grid = [['S', 'WEEK ' + wkCur + ' PLAN vs SUPPLIED   ·   ' + fmtDM(wkCurStart!) + ' to ' + fmtDM(RD) + '   ·   ' + fmtInt(mkeys.length) + ' MOs   ·   ' + fmtInt(nBehind) + ' behind   ·   due ' + fmtInt(tp) + '   ·   supplied ' + fmtInt(ts) + '   ·   gap ' + fmtInt(tg)],
-      (['H', 'SOI (project)', 'MO', 'BOM'] as Cell[]).concat(WGC.map(function (g) { return (CN[g] || g) + '  (supplied / due)'; }), ['Gap', 'Status', 'Due in W' + wkCur])];
-    stableSort(rowsG, [[1, true], [2, true], [3, true]]).forEach(function (a) { out.push(a[0]); });
-    out.push((['Z', 'Total', '', ''] as Cell[]).concat(WGC.map(function (g) { const t = tc[g]; return t ? fmtInt(t.got) + ' / ' + fmtInt(t.q) : ''; }), [tg, '', '']));
-    out.push(['E']);
-    return out;
-  }
   // RULE 3 review block (same idea as FOR REVIEW on the Delayed MOs tab): the supply lines to the report day whose model
   // (MSN) is not a BoM of their project, newest first, and the supply over what the MOs of a model need
   const SHOW_REVIEW = false; // Beda 08-12 06:02 (D149): the FOR REVIEW tables (MTR tab, Delayed MOs tab) are not shown on the report; the Log columns keep each row's 'not placed'
-  const MTR_REV_MAX = 60, MTR_NAME: Record<string, string> = { Core: 'Core Frame' }; // product names as on the MTR tab's tiles
-  function mtrReview() {
-    const lines = stableSort(mtrRev.map(function (x) { return [x, x.d, x.soi] as const; }), [[1, false], [2, true]]).map(function (a) { return a[0]; });
-    const over = mtrOver.map(function (x): Cell[] { const p = x.aa.split('|'); return ['R', p[0], '', MTR_NAME[p[1]] || p[1], x.q, '', x.bom ? bomName[x.bom] || x.bom : '', 'not counted', '', 'no MO in the plan needs it']; });
-    if (!lines.length && !over.length) return [] as Grid;
-    // short texts: in the Excel file a title cannot spill over its neighbours (xlFit_), so the counts come first
-    const out: Grid = [['E'], ['S', 'FOR REVIEW  ·  MODEL ON MTR'],
-      ['N', lines.length + ' line' + (lines.length === 1 ? '' : 's') + '  ·  ' + over.length + ' over need   ·   MTR lines ' + fmtDM(REV_FROM!) + ' to ' + fmtDM(RD) + ' whose model (MSN) is not a BoM of their project, and supply since ' + fmtDM(TRACK_START) + ' that no MO in the plan needs'],
-      ['H', 'SOI (project)', 'MTR #', 'Product', 'Qty', 'Date', 'MSN on the line', 'Counted on', '', 'Why']];
-    lines.slice(0, MTR_REV_MAX).forEach(function (x) {
-      out.push(['R', x.soi, x.mtr, MTR_NAME[x.part] || x.part, x.q, fmtDMY(x.d), x.msn, x.bom ? bomName[x.bom] || x.bom : 'project MOs in order', '',
-        x.flag === 'typo' ? 'MSN one character off' : (x.bom ? 'MSN not in plan · only BoM' : (x.msn ? 'MSN not in plan · MO order' : 'no MSN on the line · MO order'))]);
-    });
-    if (lines.length > MTR_REV_MAX) out.push(['N', '… ' + (lines.length - MTR_REV_MAX) + ' older lines']);
-    return out.concat(over);
-  }
-  function mtrSection() { // MTRs supplied to Industrial Area 2 on the report date, by project (SOI), every detail of the MTR sheet (Beda 05-12)
-    const out: Grid = [['S', 'SUPPLIED TO INDUSTRIAL AREA 2'],
-      // MTR status: the MTR sheet's 'Ready' is shown as 'Closed' (Beda 07-12 05:45)
-      ['H', 'SOI (project)', 'MTR #', 'Product', 'Qty', 'MTR status', 'MSN / design', 'MO', 'Product code', 'Supplied before']];
-    let rows: Grid = [], q = 0;
-    const mtrs: Record<string, 1> = {}, soiMO: Record<string, string> = {}, soiQty: Sums = {}; // MO from the TX plan when the MTR sheet leaves it blank
-    orders.forEach(function (o) { if (o.tab === 'TX' && !blank(o.soi)) { soiMO[lc(trimS(o.soi))] = o.mo; soiQty[lc(trimS(o.soi))] = (soiQty[lc(trimS(o.soi))] || 0) + N(o.plannedQty); } });
-    // Beda 05-12 20:52: say when the same project + product was already supplied on an earlier day (date x qty, newest first);
-    // 'in full' when those earlier lines already reach the project's planned qty
-    const before: Record<string, { t: number; d: Record<number, number> }> = {};
-    if (rdNum) I.mtr.forEach(function (m) {
-      const d0 = m.date, q7 = m.qty; if (!isNum(d0) || d0 >= RD || !isNum(q7)) return;
-      const k = lc(trimS(m.soi) + '|' + trimS(m.item)), b = (before[k] = before[k] || { t: 0, d: {} });
-      b.t += q7; b.d[d0] = (b.d[d0] || 0) + q7;
-    });
-    function beforeTxt(soi: Cell, prod: Cell) {
-      const b = before[lc(soi + '|' + prod)]; if (!b) return '';
-      const ds = Object.keys(b.d).map(Number).sort(function (a, c) { return c - a; }), qn = soiQty[lc(soi)];
-      const t = ds.slice(0, 3).map(function (d) { return fmtDM(d) + ' ×' + fmtInt(b.d[d]); }).join(', ') + (ds.length > 3 ? ' …' : '');
-      return (qn && mtrMap[lc(prod)] && b.t >= qn ? 'In full before: ' : '') + t; // only products that are one per unit (plan components)
-    }
-    if (rdNum) I.mtr.forEach(function (m) {
-      if (!eq(m.date, RD)) return;
-      rows.push([trimS(m.soi), trimS(m.mtrNo), trimS(m.item), m.qty, /^ready$/i.test(trimS(m.status)) ? 'Closed' : trimS(m.status), trimS(m.msn), blank(m.mo) ? (soiMO[lc(trimS(m.soi))] || '') : trimS(m.mo), trimS(m.partCode), beforeTxt(trimS(m.soi), trimS(m.item))]);
-      q += num0(m.qty); mtrs[str(m.mtrNo)] = 1;
-    });
-    rows = stableSort(rows, [[0, true], [1, true]]);
-    let prev: Cell | null = null;
-    rows.forEach(function (r) { out.push((['A', r[0] === prev ? '' : r[0]] as Cell[]).concat(r.slice(1))); prev = r[0]; });
-    if (inp.mtrError) out.push(['N', 'MTR sheet not linked yet']);
-    else { // no note lines (Beda 05-12 16:08): an empty day just shows a zero total
-      const soi: Record<string, 1> = {}; rows.forEach(function (r) { soi[lc(r[0])] = 1; });
-      out.push(['Z', 'Total  ·  ' + Object.keys(soi).length + ' projects', Object.keys(mtrs).length + ' MTRs', rows.length + ' lines', q]);
-    }
-    return out;
-  }
+  const MTR_REV_MAX = 60, MTR_NAME: Record<string, string> = { Core: 'Core Frame' };
   function deptSection() { // TX: what each department finished on the report day, whole components, vs the daily target per item
     const items = ['Core', 'Top Cover', 'Tank', 'Cable Box', 'Mono Box', 'Arrester Bracket', 'Fins'], tg = tgtOrBlank('TX');
     const out: Grid = [['S', 'TRANSFORMERS  ·  DEPARTMENTS' + SHT],
@@ -1633,6 +1380,7 @@ function computeAll(inp: TrackInputs) {
   // The lines the Delayed MOs list covers: the blocks of the old management report (Tank, USS / PSS, Meter Box; Feeder
   // Pillar dropped, Beda 06-12 13:33). SOI_NAME: the product names of the weekly plan vs supplied table.
   const DELAY_LINES = ['TX', 'USS', 'PSS', 'MB'], SOI_NAME: Record<string, string> = { Core: 'Core Frame', 'Arrester Bracket': 'Arrester' };
+  const { mtrTab } = mtrReport({ I, MTR_NAME, MTR_REV_MAX, RD, get REV_FROM() { return REV_FROM; }, SHOW_REVIEW, SOI_NAME, WCOMP, bomName, findMO, inp, mtrMap, mtrOver, mtrRev, orders, rdNum, soiBoms, get wkCur() { return wkCur; }, get wkCurStart() { return wkCurStart; } });
   // Two views (Beda 06-12 14:02): 'all' = the plan as it stands on the report day, every open MO (+ the ones done this month),
   // items = where each stands; 'day' = only the MOs worked on the report day, what each item made that day per stage.
   // The SOI tab's day picker offers 'All days' (plan view) above the recorded days. Status at col K, items from col L.

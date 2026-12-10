@@ -89,3 +89,9 @@ export const productionRecords = (rows: Grid | undefined): ProductionRecord[] =>
   if (eq(x.stage, 'Pressing')) { x.stage = 'Bending'; x.press = true; }
   return x;
 });
+
+/** The stored tables the engine reads as records (Log, Lists and Calc are read on their own: productionRecords, listsRows, stageRows). */
+export interface InputRecords { mtr: MtrLine[]; att: AttendanceRecord[]; zero: ZeroPaper[]; weekly: WeeklyPlanLine[]; pmap: PartsMapLine[]; fgt: FgTransfer[]; mof: MoFollowUp[] }
+export function inputRecords(inp: { mtr: Grid; att: Grid; zero: Grid; weekly: Grid; pmap: Grid; fgt: Grid; mof: Grid }): InputRecords {
+  return { mtr: mtrLines(inp.mtr), att: attendanceRecords(inp.att), zero: zeroPapers(inp.zero), weekly: weeklyPlanLines(inp.weekly), pmap: partsMapLines(inp.pmap), fgt: fgTransfers(inp.fgt), mof: moFollowUps(inp.mof) };
+}
