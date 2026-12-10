@@ -292,7 +292,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == '/api/backlog':                # rolling carry-over: open units of released plans (Beda 03-12)
                 from core import backlog
                 live_error = runner.pull_actuals_quietly(CFG, conn=conn())     # spec #124: the machines' records, read now
-                try:        # ADR 0031: a plan still running keeps its days to come
+                try:        # ADR 0032: a plan still running keeps its days to come
                     fut = runner.futures(CFG, conn())
                 except (OSError, ValueError) as e_:
                     fut, live_error = None, live_error or f'The plans still running could not be read ({e_}); their days to come show as open'

@@ -107,7 +107,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             );
           })}
           {/* TX Done / open / finished go by the MTR: up to when it has deliveries (audit LOG-6) */}
-          {mtrTo && <p className="text-xs text-center" role="note"><MtrNote mtrTo={mtrTo} papersTo={rep.days[0] !== undefined ? isoOf(rep.days[0]) : null} /></p>}
+          {mtrTo && <p className="text-xs text-center" role="note"><MtrNote mtrTo={mtrTo} papersTo={rep.days[0] !== undefined ? isoOf(rep.days[0]) : null} countedTo={day || null} /></p>}
         </div>
       </Section>
 

@@ -14,7 +14,7 @@ import { useToast } from "@/components/Toast";
 // plan's backlog. The next plan cannot be built until they are entered, so nothing is carried twice or lost.
 
 const key = (r: { model: string; so: string; mo: string; assy: string }) => `${r.model}|${r.so}|${r.mo}|${r.assy}`;
-/** The units a row still holds for this plan: planned less what later plans took (ADR 0031). */
+/** The units a row still holds for this plan: planned less what later plans took (ADR 0032). */
 const kept = (r: ActualRow) => r.planned_units - (r.carried_units ?? 0);
 
 export function PlanActuals({ path }: { path: string }) {

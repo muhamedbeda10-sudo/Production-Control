@@ -107,6 +107,13 @@ export const PERM_CATEGORIES: PermCategory[] = [
     ],
   },
   {
+    // every line's papers: a line's rows only from whom sees that line's Plan Tracker (lib/server/paperRights.ts)
+    name: "Recording",
+    perms: [
+      { key: "report.record", label: "Read papers — record, fix & void", desc: "Read papers on the Plan Tracker bar (the AI reads the photo or file, the rows are reviewed, Confirm records them) for the lines whose Plan Tracker the person sees, and fix, void or put back a recorded row on the Log. Also types any department's attendance on Shifts. The papers kept open to whom sees the Log or records them" },
+    ],
+  },
+  {
     name: "Admin",
     perms: [
       { key: "plans.import", label: "Plans — import", desc: "Bring in the transformers' monthly plan orders on the Plan Tracker (Plan orders: a monthly file or one order by hand), and import the weekly plan on the Orders Registry's Weekly view" },
@@ -151,7 +158,7 @@ export const MATERIAL_REMOVE_PERM = "material.remove";
  *  drawing & nesting mark — one key per product line (ADR 0026: TR, LV, MB). The
  *  panels' and meter boxes' plan keys are new (#243: lv.plans / mb.plans, held by
  *  nobody at first; the old app's lv.import stays retired, as some accounts still
- *  store it). Every meter box key starts with nobody (ADR 0026). */
+ *  store it: nothing checks it, and parsePerms drops it). Every meter box key starts with nobody (ADR 0026). */
 export function linePermKey(line: string, job: "import" | "closeout" | "prep"): string {
   if (line === "LV" || line === "MB") return `${line.toLowerCase()}.${job === "import" ? "plans" : job}`;
   return { import: "plans.import", closeout: "closeout.edit", prep: "tracker.prep" }[job];

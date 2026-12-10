@@ -63,7 +63,7 @@ describe("planUnitsDone", () => {
     expect((await planUnitsDone(["R1"])).plans.R1.units[0].complete).toBe(0);
   });
 
-  it("orders: every paper for the MO since the earliest plan's window, no end, once (ADR 0031)", async () => {
+  it("orders: every paper for the MO since the earliest plan's window, no end, once (ADR 0032)", async () => {
     // R1 (from 1 Dec) was replaced by R2 on 2 Dec: R1's own window ends 1 Dec, so the 3 Dec papers count for no plan
     // alone; across the plans they count on R1's lines, and the 4 pieces R2 carried from R1 are not counted again
     h.prisma.cutPlan.findMany.mockResolvedValue([
