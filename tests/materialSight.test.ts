@@ -12,7 +12,7 @@ vi.mock("@/lib/server/auth", () => ({
   hasPerm: () => true,
   hiddenTabsOf: () => h.hidden,
 }));
-vi.mock("@/lib/server/errors", () => ({ userMessage: (e: Error) => e.message }));
+vi.mock("@/lib/server/errors", async (orig) => ({ ...(await orig<typeof import("@/lib/server/errors")>()), userMessage: (e: Error) => e.message }));
 vi.mock("@/lib/server/moMaterial", () => ({ getMoMaterial: vi.fn(), knownMaterialList: h.known, setMoMaterial: h.set, voidMoMaterialEntry: h.voidEntry }));
 
 import { materialCodesAction, removeMoMaterialEntryAction, setMoMaterialAction } from "@/app/tracker/materialActions";
@@ -40,11 +40,11 @@ describe("the 🧱's actions", () => {
     h.hidden = new Set(["tracker"]);
     expect(await materialCodesAction()).toMatchObject({ ok: true });
     expect(await setMoMaterialAction(form)).toMatchObject({ ok: true });
-    expect(await removeMoMaterialEntryAction(3)).toEqual({ ok: true });
+    expect(await removeMoMaterialEntryAction({ id: 3 })).toEqual({ ok: true, data: undefined });
   });
   it("refuse whom sees neither, the keys notwithstanding", async () => {
     h.hidden = new Set(["material", "tracker.material"]);
-    for (const r of [await materialCodesAction(), await setMoMaterialAction(form), await removeMoMaterialEntryAction(3)]) expect(r).toEqual({ ok: false, error: expect.stringMatching(/^Not among your rights: /) });
+    for (const r of [await materialCodesAction(), await setMoMaterialAction(form), await removeMoMaterialEntryAction({ id: 3 })]) expect(r).toEqual({ ok: false, code: "forbidden", error: expect.stringMatching(/^Not among your rights: /) });
     expect(h.set).not.toHaveBeenCalled();
     expect(h.voidEntry).not.toHaveBeenCalled();
   });

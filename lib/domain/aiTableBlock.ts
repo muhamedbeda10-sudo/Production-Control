@@ -25,6 +25,7 @@ import { ITEM_PRODUCT, productColor, productSlot } from "./productColors";
 import type { Item } from "./constants";
 import { columnKind, isFigure } from "./aiTable";
 import { tokenHex, type SheetDress, type SheetMark } from "./sheetBands";
+import { formatFigure } from "./format";
 
 export const AI_TABLE_LIMITS = {
   columns: 40,
@@ -267,7 +268,7 @@ function totalsOf(label: string, rows: AiTableRow[], numeric: boolean[], columns
     if (values.length === 0) return blank();
     const sum = values.reduce((a, b) => a + b, 0);
     const rounded = Math.round(sum * 1000) / 1000;
-    return { text: rounded.toLocaleString("en-US"), value: rounded, tone: null, pill: null, note: null };
+    return { text: formatFigure(rounded), value: rounded, tone: null, pill: null, note: null };
   });
   const at = Math.max(0, numeric.findIndex((n) => !n));
   cells[at] = { ...cells[at], text: label };

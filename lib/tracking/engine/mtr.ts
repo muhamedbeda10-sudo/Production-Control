@@ -1,7 +1,8 @@
 // MTR supply: which BoM of a project an MTR line's MSN stands for (RULE 3, Beda's card 07-12 13:52).
 import { N, lc, sumIf, trimS, type Cell, blank, col, isNum, str, addTo } from "./values";
 import type { MtrField, OrderStage, Sums, Order, MtrReview, ReportDay } from "./types";
-import { serialOf, ymd } from "./dates";
+import { serialOfYmd } from "../../domain/rules/calendar";
+import { ymd } from "./dates";
 import { PLAN, TRACK_START } from "./layout";
 import type { InputRecords } from "./inputs/tables";
 
@@ -59,7 +60,7 @@ export function mtrSupplyOf(ctx: MtrSupplyOfDeps) {
   });
   const mtrTo: Sums = {}, mtrBefore: Sums = {}, mtrPre: Sums = {}, mtrPreM: Sums = {}; let mtrMax: number | null = null; const mtrRev: MtrReview[] = []; // mtrPre: supplied before tracking started (part of the opening); mtrPreM: before the report month
   let REV_FROM: number|null = null; // the review block looks back to the first day of the month before the report month
-  if (rdNum) { const pm = ymd(MS! - 1); REV_FROM = serialOf(pm[0], pm[1], 1); }
+  if (rdNum) { const pm = ymd(MS! - 1); REV_FROM = serialOfYmd(pm[0], pm[1], 1); }
   I.mtr.forEach(function (m) {
     const A = m.date; if (isNum(A)) mtrMax = mtrMax === null ? A : Math.max(mtrMax, A);
     if (!isNum(A) || !rdNum) return; // any line in the MTR sheet = delivered, Ready or Done (Beda 05-12 18:43)

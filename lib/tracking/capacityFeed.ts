@@ -4,7 +4,7 @@
 import type { Cell } from "./engine";
 import { cellKey, cellNum as num } from "./cells";
 import { ATT_ROSTER } from "./oldTracker";
-import { isoOf } from "./days";
+import { isoOf } from "@/lib/domain/dates";
 import { manHours } from "@/lib/domain/attendanceFigures";
 import { SHEET_ITEMS, isPaintExempt } from "@/lib/domain/constants";
 import { CAP_POOLS, MEASURED_DAYS, parseKva, type CapPool, type TrItemDone } from "@/lib/domain/capacity";

@@ -3,7 +3,7 @@
 import { memo, useCallback, useDeferredValue, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { BrickWall, Layers, Trash2 } from "lucide-react";
-import { FIELD_DP, formatDateTime, formatNumber, formatQty, formatShare } from "@/lib/domain/format";
+import { FIELD_DP, formatDateTime, formatNumber, formatQty, formatShare, formatFigure } from "@/lib/domain/format";
 import { MO_MATERIAL_ITEMS, materialTotals, type MaterialCodeTotal } from "@/lib/domain/moMaterial";
 import { ITEM_PART } from "@/lib/domain/constants";
 import type { SheetCols } from "@/lib/domain/sheet";
@@ -158,7 +158,7 @@ export function MaterialLogClient({ entries, truncated, view, views, canRemove }
     if (!ok) return;
     setError("");
     startTransition(async () => {
-      const r = await removeMoMaterialEntryAction(e.id);
+      const r = await removeMoMaterialEntryAction({ id: e.id });
       if (!r.ok) setError(r.error);
       router.refresh();
     });
@@ -186,7 +186,7 @@ export function MaterialLogClient({ entries, truncated, view, views, canRemove }
     <div className="space-y-3">
       {bar}
       {error && <p role="alert" className="text-sm text-bad-fg">{error}</p>}
-      {truncated && <p className="text-xs text-muted">The newest {entries.length.toLocaleString("en-US")} entries are shown — the older ones are kept but not listed here.</p>}
+      {truncated && <p className="text-xs text-muted">The newest {formatFigure(entries.length)} entries are shown — the older ones are kept but not listed here.</p>}
 
       {entries.length > 0 && (
         <KpiStrip label="What the entries shown add up to">
@@ -238,7 +238,7 @@ export function MaterialLogClient({ entries, truncated, view, views, canRemove }
             </TableFrame>
           )
         ) : filtered.length === 0 ? (
-          <TableEmpty title="No entry matches these filters" hint={`${entries.length.toLocaleString("en-US")} entries are hidden by the filters above.`} filtered action={<button type="button" className="btn btn-sm btn-secondary" onClick={reset}>Reset filters</button>} />
+          <TableEmpty title="No entry matches these filters" hint={`${formatFigure(entries.length)} entries are hidden by the filters above.`} filtered action={<button type="button" className="btn btn-sm btn-secondary" onClick={reset}>Reset filters</button>} />
         ) : (
           <>
           <TableFrame sheet={entrySheet}>

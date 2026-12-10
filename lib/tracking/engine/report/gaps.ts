@@ -2,7 +2,8 @@
 // recorded below a later stage, what each inferring rule added (Rescue plan v1 S3; H5 S2).
 import type { LogView, Bucket, BucketState, OrderStage, Order, Sums, AttSlot, GapsRaw, CutBent, Shift, ReportDay, PaperGaps, PaperSlot, StageBelow } from "../types";
 import { N, blank, eq, isNum, lc, padRow, stableSort, str, trimS, fmtInt, type Cell, type Grid } from "../values";
-import { DWD, fmtDM, fmtDMY, isOff, ymd } from "../dates";
+import { WEEKDAY_SHORT as DWD } from "../../../domain/rules/calendar";
+import { fmtDM, fmtDMY, isOff, ymd } from "../dates";
 import { TRACK_START } from "../layout";
 import { deptOf, stageDept, txFinish } from "../stages";
 import type { InputRecords, ListsRow } from "../inputs/tables";

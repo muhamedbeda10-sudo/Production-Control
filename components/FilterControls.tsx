@@ -10,6 +10,7 @@ import { LiftedBar } from "@/components/LiftedBar";
 import { usePopover } from "@/components/Popover";
 import { useSearchParams } from "next/navigation";
 import { filterParam, queryWith, type FilterKey } from "@/lib/domain/filterAddress";
+import { formatFigure } from "@/lib/domain/format";
 
 /** Small consistent filter controls used by the filterable tables. */
 
@@ -309,7 +310,7 @@ export function FilterBar({
 }) {
   const countText = (
     <span className="text-xs text-muted tabnum whitespace-nowrap" aria-live="polite">
-      {count === total ? `${total.toLocaleString("en-US")} rows` : <><b className="text-foreground font-semibold">{count.toLocaleString("en-US")}</b> of {total.toLocaleString("en-US")} rows</>}
+      {count === total ? `${formatFigure(total)} rows` : <><b className="text-foreground font-semibold">{formatFigure(count)}</b> of {formatFigure(total)} rows</>}
     </span>
   );
   const reset = showReset && hasActive && (

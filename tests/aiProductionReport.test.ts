@@ -15,7 +15,7 @@ vi.mock("@/lib/server/errors", () => ({ userMessage: (e: Error, what: string) =>
 
 import type { User } from "@prisma/client";
 import { ENG, type TrackInputs } from "@/lib/tracking/engine";
-import { serialOf } from "@/lib/tracking/days";
+import { serialOf } from "@/lib/domain/dates";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
 import { getProductionReport } from "@/lib/server/ai/tools/productionReport";
 import { shownRows } from "@/lib/tracking/aiReport";

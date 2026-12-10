@@ -2,7 +2,8 @@
 // MTR supply, weekly plans, settings) for one report day and shift. Typed app code (H5); it gives exactly the figures of
 // the sheet engine it replaced (the number lock, lib/tracking/numberLock.test.ts).
 import { N, blank, col, eq, isNum, lc, padRow, str, type Cell, type Grid } from "./values";
-import { fmtDMY, monthLabel, monthValue, serialOf, ymd } from "./dates";
+import { fmtDMY, monthLabel, monthValue, ymd } from "./dates";
+import { serialOfYmd } from "../../domain/rules/calendar";
 import { LVP, MBP, PLAN, STAGES, STAGES4, isWStep, type Line } from "./layout";
 import { LOG_COLS, inputRecords, listsRows } from "./inputs/tables";
 import { mtrSupplyOf } from "./mtr";
@@ -39,7 +40,7 @@ const VER = '2026-12-10 B17';
 function computeAll(inp: TrackInputs) {
   const RD = inp.rd as number, rdNum = isNum(RD); // RD is '' when there is no report day: every use below is guarded by rdNum
   const day: ReportDay = { RD, rdNum };
-  const MS = rdNum ? serialOf(ymd(RD)[0], ymd(RD)[1], 1) : null; // first day of the report month (Sheet 2 month-wise)
+  const MS = rdNum ? serialOfYmd(ymd(RD)[0], ymd(RD)[1], 1) : null; // first day of the report month (Sheet 2 month-wise)
   const { tally } = cutTallyOf({ ...day, MS });
   const lists = listsRows(inp.lists); // the Lists tab's rows (settings), header left out
   // the input tables as typed records (inputs/tables.ts: the one place that knows the columns)

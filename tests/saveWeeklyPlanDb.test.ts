@@ -49,13 +49,14 @@ describe.skipIf(!URL)("ADR 0029: saveWeeklyPlan on a real database", () => {
     const meta = await db.trackMeta.findUniqueOrThrow({ where: { id: 1 } });
     expect(meta.importedAt.getTime()).toBeGreaterThan(was.getTime());
     expect(meta.rows).toBe(4);
-    const audit = await db.auditLog.findMany({ orderBy: { id: "asc" }, select: { table: true, rowId: true, action: true, subject: true, before: true, after: true } });
+    const audit = await db.auditLog.findMany({ where: { table: "TrackRow" }, orderBy: { id: "asc" }, select: { table: true, rowId: true, action: true, subject: true, before: true, after: true, reason: true, line: true } });
     expect(audit.map((a) => [a.table, a.rowId, a.action, a.subject])).toEqual([
       ["TrackRow", String(rows[1].id), "update", "Weekly plan 50 MO/1"],
       ["TrackRow", String(rows[2].id), "insert", "Weekly plan 50 MO/2"],
       ["TrackRow", String(rows[3].id), "insert", "Weekly plan 50 MO/2"],
     ]);
-    expect(audit[0].after).toEqual({ cells: w50old, voided: true, reason: rows[1].voidReason });
+    expect(audit[0].after).toEqual({ cells: w50old, voided: true });
+    expect([audit[0].reason, audit[0].line]).toEqual([rows[1].voidReason, "TR"]);
     expect(audit[1].after).toEqual({ cells: w50(3)[0], file: "w50.xlsx" });
 
     // the week imported again: the first import's rows are voided in turn, W49 still untouched

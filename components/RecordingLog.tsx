@@ -18,8 +18,8 @@ import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { SHIFT_NAMES, TYPED_NOTE, type IntakeVocab } from "@/lib/tracking/intake";
 import { daySummary, lineOfDept, type AttEntry, type LogEntry, type LogFix, type ZeroEntry } from "@/lib/tracking/recordingLog";
-import type { RecordedFile } from "@/lib/server/tracking";
-import { fixVocab, reviewLog, saveLog, type LogReview } from "@/app/log/actions";
+import type { LogChange, RecordedFile } from "@/lib/server/tracking";
+import { fixVocab, reviewLog, saveLog } from "@/app/log/actions";
 import { LINE_LABEL, PRODUCT_LINES, SHOP_LABEL, lineParam, shopOf, type ProductLine } from "@/lib/domain/lines";
 
 // The Log (H4, Beda 10-12 04:16-04:52): everything recorded on a day — the production rows and the attendance — with
@@ -377,13 +377,16 @@ const fixOf = (e: LogEntry): LogFix => ({ day: e.day, shift: e.shift, stage: e.s
 /** The lists a fix suggests from, as Read papers does (a datalist each). */
 const SUGGESTED = ["machines", "fgs", "parts", "mos", "boms"] as const;
 
+/** A change's review as the server answered it. */
+type LogReviewed = Extract<Awaited<ReturnType<typeof reviewLog>>, { ok: true }>["data"];
+
 /** Fix / void / put back: the form (a fix's fields, a void's reason), then the review (the MOs whose figures move), then
  *  Confirm. Nothing is written before Confirm; a review taken before someone else recorded is asked again. */
 function ChangeModal({ change, onClose }: { change: Change; onClose: () => void }) {
   const router = useRouter();
   const [fix, setFix] = useState<LogFix | null>(change.kind === "fix" ? fixOf(change.row) : null);
   const [reason, setReason] = useState("");
-  const [review, setReview] = useState<Extract<LogReview, { ok: true }> | null>(null);
+  const [review, setReview] = useState<LogReviewed | null>(null);
   const [anyway, setAnyway] = useState<ReadonlySet<number>>(new Set());
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
@@ -393,8 +396,8 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
   const [vocab, setVocab] = useState<IntakeVocab | null>(null);
   const formId = useId(), listId = (k: string) => `${formId}-${k}`;
   // the lists a fix picks from, fetched when the fix opens (Read papers' stages, machines, FGs, parts, MOs, BOMs)
-  useEffect(() => { if (change.kind === "fix") void fixVocab().then(setVocab).catch(() => setVocab(null)); }, [change.kind]);
-  const input = change.kind === "fix" ? { kind: "fix", id: change.row.id, fix, anyway: [...anyway] } : change.kind === "void" ? { kind: "void", ids: change.ids, reason } : { kind: "restore", ids: change.ids, anyway: [...anyway] };
+  useEffect(() => { if (change.kind === "fix") void fixVocab().then((r) => setVocab(r.ok ? r.data : null)).catch(() => setVocab(null)); }, [change.kind]);
+  const input: LogChange | null = change.kind === "fix" ? (fix && { kind: "fix", id: change.row.id, fix, anyway: [...anyway] }) : change.kind === "void" ? { kind: "void", ids: change.ids, reason } : { kind: "restore", ids: change.ids, anyway: [...anyway] };
   // a flagged row (already recorded, a possible re-read, its paper recorded again) needs its own tick (REC-3)
   const undecided = review?.flags.filter((f) => !anyway.has(f.id)).length ?? 0;
   const tick = (id: number, on: boolean) => setAnyway((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
@@ -405,15 +408,16 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
 
   const doReview = () => start(async () => {
     setError("");
-    const r = await reviewLog(input).catch(() => ({ ok: false as const, error: "The review could not be made: try again." }));
-    if (r.ok) { setReview(r); setAnyway(new Set()); } else setError(r.error);
+    if (!input) return;
+    const r = await reviewLog({ change: input }).catch(() => ({ ok: false as const, error: "The review could not be made: try again." }));
+    if (r.ok) { setReview(r.data); setAnyway(new Set()); } else setError(r.error);
   });
-  const doSave = () => review && start(async () => {
+  const doSave = () => review && input && start(async () => {
     setError("");
-    const r = await saveLog(input, review.at, reason).catch(() => ({ ok: false as const, error: "Not saved: check your connection and try again." }));
+    const r = await saveLog({ change: input, at: review.at, reason }).catch(() => ({ ok: false as const, code: undefined, error: "Not saved: check your connection and try again." }));
     if (r.ok) { onClose(); router.refresh(); return; }
     setError(r.error);
-    if ("stale" in r && r.stale) setReview(null);
+    if (r.code === "stale") setReview(null);
   });
 
   return (

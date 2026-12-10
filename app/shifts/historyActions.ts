@@ -2,7 +2,7 @@
 
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/db";
+import { prisma, withAuditReason } from "@/lib/db";
 import { requirePerm } from "@/lib/server/auth";
 import { shiftPermKey } from "@/lib/domain/permissions";
 import { factoryDayISO, parseISODate } from "@/lib/domain/dates";
@@ -29,12 +29,12 @@ async function removeDays(fd: FormData, values: unknown, single: boolean): Promi
     if (guard.error) return { ok: false, error: guard.error };
   }
   try {
-    const removed = await prisma.$transaction(async (tx) => {
+    const removed = await withAuditReason(`Recorded day${datesISO.length > 1 ? "s" : ""} deleted on Shifts`, () => prisma.$transaction(async (tx) => {
       const attendance = await tx.shiftEntry.deleteMany({ where: { date, dept: { in: depts } } });
       const stops = await tx.machineDowntime.deleteMany({ where: { date, ...downtimeScope(depts) } });
       const totals = await tx.deptDayHours.deleteMany({ where: { date, dept: { in: depts } } });
       return { attendance: attendance.count, stops: stops.count, totals: totals.count };
-    }, { isolationLevel: "Serializable" });
+    }, { isolationLevel: "Serializable" }));
     for (const path of ["/shifts", "/", "/dashboard", "/tracker"]) revalidatePath(path);
     return { ok: true, ...removed };
   } catch (error) {

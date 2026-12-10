@@ -2,14 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/server/auth";
+import { action } from "@/lib/server/action";
 import { intakeStageWarnings, papersOfDay, recordPapers, reviewPaperFlags, trackingInputs } from "@/lib/server/tracking";
 import { paperUrl } from "@/lib/server/uploads";
 import { userMessage } from "@/lib/server/errors";
-import type { PaperChip } from "@/lib/tracking/paperChecks";
 import { sealedFileRef } from "@/lib/server/importFiles";
 import { attCells, attDraftOf, attIssues, factoryNow, intakeVocab, logCells, logDraftOf, logIssues, type AttDraft, type LogDraft, type PaperFlags } from "@/lib/tracking/intake";
 import { mayRecordPapers, NO_RECORDING, recordLines } from "@/lib/server/paperRights";
 import { moLines, paperRowLine } from "@/lib/tracking/paperLine";
+import { INTAKE_MAX_ROWS as MAX_ROWS, papersOfDaySchema, reviewRowsSchema, stageChecksSchema } from "@/lib/schemas/intake";
 
 // Confirm on the production report's AI review (components/report/ReportIntake.tsx): the rows the person checked are
 // recorded as Log / Attendance rows of the engine's inputs (TrackRow, origin "app"), and every report screen is
@@ -17,34 +18,17 @@ import { moLines, paperRowLine } from "@/lib/tracking/paperLine";
 // the recording's transaction, under the tracking lock (LOG-8): a flagged row is recorded only when the person ticked
 // "record anyway" on that row (LOG-1), and a department's attendance already recorded is replaced, never added to (LOG-3).
 
-const MAX_ROWS = 2000;
 const MAX_FILES = 20;
 
 export type IntakeResult =
   | { ok: true; log: number; att: number; recording: number | null; replaced: number }
   | { ok: false; error: string; flags?: PaperFlags };
 
-/** The person may record papers on the report (the same rights as Confirm). */
-async function mayRecord(): Promise<boolean> {
-  return (await recorder()) !== null;
-}
-/** The person when they may record papers, else null. */
-async function recorder() {
-  const user = await getCurrentUser();
-  return user && mayRecordPapers(user) ? user : null;
-}
-
 /** The strip at the top of Read papers (Beda 09-12 15:26, D208): every paper the day expects, recorded or not. */
-export async function expectedPapersOf(dayISO: string): Promise<PaperChip[] | null> {
-  if (typeof dayISO !== "string" || !(await mayRecord())) return null;
-  return papersOfDay(dayISO);
-}
+export const expectedPapersOf = action(papersOfDaySchema, { can: "papers.record" }, async ({ day }) => papersOfDay(day), "read the day's papers");
 
 /** The stage warnings of the rows under review (Beda 09-12 15:25, D208): a warning only, Confirm stays open. */
-export async function stageChecks(log: LogDraft[]): Promise<string[][] | null> {
-  if (!Array.isArray(log) || log.length > MAX_ROWS || !(await mayRecord())) return null;
-  return intakeStageWarnings(log.map(logDraftOf));
-}
+export const stageChecks = action(stageChecksSchema, { can: "papers.record" }, async ({ log }) => intakeStageWarnings(log.map(logDraftOf)), "check the stages");
 
 type Files = { sha256: string; name: string; size: number }[];
 type SentFiles = { sha256: string; seal?: string; name: string; size: number }[];
@@ -64,18 +48,15 @@ function rowsOf(input: { log?: unknown; att?: unknown }, files: Files) {
 const nameOf = (files: Files, i: number) => (i < 0 ? "" : files[i]?.name || "an uploaded file");
 
 /** The rows under review flagged again after an edit: already recorded, a possible re-read, twice in the review, or
- *  their paper recorded before (the same check Confirm makes). Null: not allowed. */
-export async function duplicateChecks(input: { log: LogDraft[]; att: AttDraft[]; files: SentFiles }): Promise<PaperFlags | null> {
-  const user = input ? await recorder() : null;
-  if (!user) return null;
+ *  their paper recorded before (the same check Confirm makes). */
+export const duplicateChecks = action(reviewRowsSchema, { can: "papers.record" }, async (input, { user }) => {
   const files = filesOf(input.files, user.id), { log, att } = rowsOf(input, files);
-  if (log.length + att.length > MAX_ROWS) return null;
   return reviewPaperFlags({
     log: log.map((r) => ({ cells: logCells(r, ""), file: r.file, anyway: false })),
     att: att.map((r) => ({ cells: attCells(r, ""), file: r.file, anyway: false })),
     hashes: files.map((f) => f.sha256),
   });
-}
+}, "check the rows");
 
 export async function recordIntake(input: { log: LogDraft[]; att: AttDraft[]; files: SentFiles }): Promise<IntakeResult> {
   try {

@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import { code, filesIn, guard, ratchet, raw, sourceFiles } from "./ratchet";
+import { MIGRATION_AUDITED_TABLES } from "./migrations";
 
 // Database (docs/database.md, #281): destructive migrations carry their marker, the schema follows its conventions,
 // and recorded factory data is voided, never deleted (ADR 0007). Ratchets: today's exceptions are the baseline, which
@@ -24,8 +25,7 @@ const perModel = (f: (m: (typeof MODELS)[number]) => number) => Object.fromEntri
 const RECORDED = ["TrackRow", "TrackRecording", "ShiftEntry", "MachineDowntime", "CloseoutEntry", "MoMaterialEntry", "MoMaterialEntryLine",
   "MoMaterialSpec", "SheetCutLog", "PartRecord", "HandoverEntry", "ReturnEntry", "BomPrepEvent", "AuditLog"];
 // ... or deletes into the audit log: its delete trigger keeps the row's old values (`audit_table`, docs/audit-log.md)
-const AUDITED_DELETES = new Set(filesIn(["prisma/migrations"], /^migration\.sql$/)
-  .flatMap((f) => [...raw(f).matchAll(/audit_table\('(\w+)'|"(\w+)_audit_del"/g)].map((m) => m[1] ?? m[2])));
+const AUDITED_DELETES = MIGRATION_AUDITED_TABLES;
 const LOSES_DATA = RECORDED.filter((t) => !AUDITED_DELETES.has(t));
 const camel = (s: string) => s[0].toLowerCase() + s.slice(1);
 const PRISMA_DELETE = new RegExp(String.raw`\.\s*(?:${LOSES_DATA.map(camel).join("|")})\s*\.\s*delete(?:Many)?\(`, "g");

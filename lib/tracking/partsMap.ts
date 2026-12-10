@@ -17,8 +17,6 @@ export interface LibraryPart {
   confidence?: string;
 }
 
-/** The map line's other columns, as the sheet's Parts Map had them (PMAP_COLS names the ones the engine reads). */
-const COL = { ...P, libNames: 6, confidence: 7, source: 8, bentWhy: 10 } as const;
 const WIDTH = 12;
 
 const norm = (v: Cell | undefined) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -86,7 +84,7 @@ export function seedPartsMap(bom: string, library: readonly LibraryPart[], pmap:
     f.bent[yes(r[P.bent]) ? 0 : 1]++;
     f.key[yes(r[P.key]) ? 0 : 1]++;
     facts.set(k, f);
-    for (const n of String(r[COL.libNames] ?? "").split(" / ")) {
+    for (const n of String(r[P.libNames] ?? "").split(" / ")) {
       if (!norm(n)) continue;
       const v = votes.get(norm(n)) ?? { lines: new Map(), total: 0 };
       v.lines.set(k, (v.lines.get(k) ?? 0) + 1);
@@ -134,8 +132,8 @@ const order = (c: string) => { const i = COMPONENT_ORDER.indexOf(c); return i < 
 export function mapRow(bom: string, line: string, l: SeededLine): Cell[] {
   const r: Cell[] = Array(WIDTH).fill("");
   r[P.line] = line; r[P.model] = bom; r[P.component] = l.component; r[P.partNo] = l.partNo; r[P.name] = l.name; r[P.pcs] = l.pcs;
-  r[COL.libNames] = l.libNames.join(" / "); r[COL.confidence] = l.confidence; r[COL.source] = SEED_SOURCE;
-  r[P.bent] = l.bent ? "Yes" : "No"; r[COL.bentWhy] = "as on the other BoMs"; r[P.key] = l.key ? "Yes" : "No";
+  r[P.libNames] = l.libNames.join(" / "); r[P.confidence] = l.confidence; r[P.source] = SEED_SOURCE;
+  r[P.bent] = l.bent ? "Yes" : "No"; r[P.bentWhy] = "as on the other BoMs"; r[P.key] = l.key ? "Yes" : "No";
   return r;
 }
 

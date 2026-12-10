@@ -1,4 +1,5 @@
-import { FINISHING_LABEL, isPaintExempt, type Item } from "@/lib/domain/constants";
+import { FINISHING_LABEL, SHOT_BLAST } from "@/lib/domain/terms";
+import { isPaintExempt, type Item } from "@/lib/domain/constants";
 
 // How the weekly plan's screen reads a plan — the stages it can show, the
 // stage a day's achievement is measured at, and the filters — shared with
@@ -101,7 +102,7 @@ export interface WeeklyPlanTracker {
 export const WEEKLY_STAGES = [
   { value: "cut", label: "Fabrication", short: "Fab" },
   { value: "weld", label: "Welding", short: "Weld" },
-  { value: "shb", label: "Shot Blast", short: "SHB" },
+  { value: "shb", label: SHOT_BLAST, short: "SHB" },
   { value: "finish", label: FINISHING_LABEL, short: "Paint" },
   { value: "delivered", label: "Delivered", short: "Dlvd" },
 ] as const;

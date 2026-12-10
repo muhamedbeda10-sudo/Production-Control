@@ -101,6 +101,7 @@ vi.mock("@/lib/db", () => {
   });
   const meta = (m: Meta | null) => m && { ...m, importedAt: new Date(m.importedAt), mtrReadAt: m.mtrReadAt ? new Date(m.mtrReadAt) : m.mtrReadAt };
   return {
+    auditActorNow: async () => null, auditReasonNow: () => null,
     prisma: {
       trackRow, trackMeta, mtrSyncRun,
       // all or nothing, as a database transaction
@@ -138,7 +139,7 @@ import { reportFor, saveInputs, saveMtrRows, trackingInputs } from "@/lib/server
 import { mtrFromBody, mtrKeyOf } from "@/lib/tracking/mtrSync";
 import { toRows } from "@/lib/tracking/inputs";
 import { dashView } from "@/lib/tracking/dashboard";
-import { isoOf } from "@/lib/tracking/days";
+import { isoOf } from "@/lib/domain/dates";
 import type { TrackInputs } from "@/lib/tracking/engine";
 import { GET, POST } from "@/app/api/tracking/mtr-sync/route";
 
@@ -238,7 +239,7 @@ describe("saving the MTR rows by key", () => {
     expect(goneRows().map((x) => [x.rowNo, x.id, x.cells])).toEqual([[9, 10, TEN[9]]]); // never deleted
     expect(h.db.meta!.rows).toBe(14);
     // the corrected row's old cells kept in Change history (REC-5)
-    expect(h.db.audit).toEqual([{ table: "TrackRow", rowId: "1", action: "update", actorId: null, actorName: "MTR sync", subject: `MTR ${mtrKeyOf(next[0])}`, changed: ["H"], before: { cells: TEN[0] }, after: { cells: next[0], reason: "changed in the MTR sheet" } }]);
+    expect(h.db.audit).toEqual([{ table: "TrackRow", rowId: "1", action: "update", actorId: null, actorName: "MTR sync", via: null, subject: `MTR ${mtrKeyOf(next[0])}`, changed: ["H"], before: { cells: TEN[0] }, after: { cells: next[0] }, reason: "changed in the MTR sheet", line: "TR" }]);
   });
 
   it("revives a gone row in place when the sheet has it again, logged with the cells it had", async () => {
@@ -257,7 +258,7 @@ describe("saving the MTR rows by key", () => {
     const seven = mtr(46009, 7, 509), q = await sync(hundred.map((c, i) => (i === 9 ? seven : c)), 3);
     expect(q.details.revived).toEqual([{ rowNo: 9, key: `${key(509)} #1`, was: hundred[9], cols: ["H"] }]);
     // revived as it was: no history row; revived with a new quantity: its old cells kept
-    expect(h.db.audit.map((a) => [a.rowId, a.before, (a.after as { reason: string }).reason])).toEqual([[String(id), { cells: hundred[9] }, "back in the MTR sheet"]]);
+    expect(h.db.audit.map((a) => [a.rowId, a.before, a.reason])).toEqual([[String(id), { cells: hundred[9] }, "back in the MTR sheet"]]);
     expect(stored()).toEqual(hundred.map((c, i) => (i === 9 ? seven : c)));
     expect(h.db.rows.filter((x) => x.tab === "mtr")).toHaveLength(100); // never a row deleted
   });

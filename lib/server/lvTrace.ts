@@ -1,13 +1,13 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { toISODate } from "@/lib/domain/dates";
+import { toISODate, isoOf } from "@/lib/domain/dates";
 import { LV_CHAIN, LV_ITEM, boxLineOf, lvStageOf, rowsOfLine, type LvChainStage } from "@/lib/domain/lv";
 import type { BoxLine } from "@/lib/domain/lines";
 import { lvItemLabel } from "@/lib/domain/meterBox";
 import { ledgerItemWhere } from "./line";
 import type { LvTrackerRow } from "@/lib/tracking/trackerRows";
 import { engineTraceLines, engineTracker } from "./tracking";
-import { isoOf } from "@/lib/tracking/days";
+import { normMo } from "@/lib/domain/mo";
 
 // The trace of one LV panel order (MO) or one panel code (BoM) — the
 // panels' side of /trace. A transformer's trace is a pipeline of six
@@ -46,7 +46,7 @@ export interface LvTraceResult {
 }
 
 export async function getLvTrace(scopeIn: { mo?: string; bom?: string }, line: BoxLine): Promise<LvTraceResult> {
-  const mo = (scopeIn.mo ?? "").trim().toUpperCase();
+  const mo = normMo(scopeIn.mo);
   const bom = (scopeIn.bom ?? "").trim().toUpperCase();
   const isMo = !!mo;
 

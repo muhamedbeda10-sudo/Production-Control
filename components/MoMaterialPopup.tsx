@@ -11,7 +11,7 @@ import { FilterSelect } from "@/components/FilterControls";
 import { TableFrame, Th } from "@/components/DataTable";
 import { materialCodesAction, moMaterialAction, setMoMaterialAction } from "@/app/tracker/materialActions";
 import { ENTRY_MATERIAL_FLAG, extraCodeError, specError, specLinesOf, versusBom, type EntryLineIn, type EntryMaterialState } from "@/lib/domain/moMaterial";
-import { formatDateTime, formatQty } from "@/lib/domain/format";
+import { formatDateTime, formatQty, formatPercent } from "@/lib/domain/format";
 import { round3 } from "@/lib/domain/material";
 import type { MoMaterialEntryView, MoMaterialItemView, MoMaterialView } from "@/lib/server/moMaterial";
 import { IconTag } from "@/components/Badge";
@@ -36,9 +36,9 @@ export function useMaterial(mos: readonly string[], items: readonly string[]) {
   const keyItems = items.join(",");
   useEffect(() => {
     let live = true;
-    moMaterialAction(keyMos.split(","), keyItems.split(",").filter(Boolean)).then((r) => {
+    moMaterialAction({ mos: keyMos.split(","), items: keyItems.split(",").filter(Boolean) }).then((r) => {
       if (!live) return;
-      if (r.ok) { setData({ view: r.view, canEnter: r.canEnter }); setError(""); } else setError(r.error);
+      if (r.ok) { setData({ view: r.data.view, canEnter: r.data.canEnter }); setError(""); } else setError(r.error);
     }).catch(() => live && setError("Could not read the material — try again."));
     return () => { live = false; };
   }, [keyMos, keyItems, tick]);
@@ -58,7 +58,7 @@ export const MARK_WORDS: Record<EntryMaterialState, string> = {
   missing: "no material set yet",
 };
 
-export const pct = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`);
+export const pct = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : ""}${formatPercent(v)}`);
 export const pctPill = (v: number | null) => (v === null ? "" : v > 0.05 ? "pill-bad" : v < -0.05 ? "pill-warn" : "pill-ok");
 const NO_ANSWER = "No answer from the server — check the connection and try again.";
 const KEEP_NOTE = "A change applies to what is still open — a quantity closed keeps the material it was closed with.";
@@ -144,7 +144,7 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
   const [added, setAdded] = useState<{ code: string; name: string; items: string[] }[]>([]);
   const [newCode, setNewCode] = useState("");
   const [codes, setCodes] = useState<{ code: string; name: string }[] | null>(null);
-  const loadCodes = () => { if (codes === null) { setCodes([]); materialCodesAction().then((r) => r.ok && setCodes(r.codes)).catch(() => undefined); } };
+  const loadCodes = () => { if (codes === null) { setCodes([]); materialCodesAction().then((r) => r.ok && setCodes(r.data)).catch(() => undefined); } };
   const view = data?.view;
   const parts = (view?.items ?? []).map((it) => {
     const extras = added.filter((a) => a.items.includes(it.item)).map(({ code, name }) => ({ code, name }));
@@ -447,7 +447,7 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy, setDirty }: { i
   const lines = specLinesOf({ bomLines, orders: chosen }, extras);
   const [codes, setCodes] = useState<{ code: string; name: string }[] | null>(null);
   const [newCode, setNewCode] = useState("");
-  const loadCodes = () => { if (codes === null) { setCodes([]); materialCodesAction().then((r) => r.ok && setCodes(r.codes)).catch(() => undefined); } };
+  const loadCodes = () => { if (codes === null) { setCodes([]); materialCodesAction().then((r) => r.ok && setCodes(r.data)).catch(() => undefined); } };
   const addCode = () => {
     const code = newCode.trim().toUpperCase();
     const bad = extraCodeError(code);
@@ -491,7 +491,7 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy, setDirty }: { i
       if (r.ok) {
         setValues({});
         setExtras([]);
-        setMsg({ ok: true, text: r.changed === 0 ? "Nothing changed." : group ? `Saved on ${r.mos.length} MO${r.mos.length === 1 ? "" : "s"}.` : "Saved." });
+        setMsg({ ok: true, text: r.data.changed === 0 ? "Nothing changed." : group ? `Saved on ${r.data.mos.length} MO${r.data.mos.length === 1 ? "" : "s"}.` : "Saved." });
         onChanged();
       } else setMsg({ ok: false, text: r.error });
     });

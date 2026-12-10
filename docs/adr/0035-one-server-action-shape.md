@@ -1,0 +1,11 @@
+# One server action shape: `action(schema, access, fn, what)` answers `Result<T>`
+
+#288 (Standard 7 of the 10-12 review). Server actions read their input by hand (108 `FormData.get`, no schema), answered six shapes (`{ ok, error? }`, `{ ok, message }`, `{ kind: "error" }`, `null` for refused, …), said "not signed in" five ways, and 11 of 24 action files let a database error reach the client raw (a duplicate key on `createUser`). Now a server action is built one way: `export const x = action(schema, access, fn, what)` (`lib/server/action.ts`). It parses the input (an object, or a form's `FormData`) with a zod schema from `lib/schemas/`; checks access through the gates that exist (`{ can: action, line? }` = the access matrix, ADR 0034, the way forward; `"owner"`, `"admin"`, `{ perm }` until those move onto it; `"signedIn"` for a person's own things; `"public"` for the sign-in alone); runs `fn`; and answers ONE shape, `Result<T>` (`lib/domain/result.ts`): `{ ok: true, data }` or `{ ok: false, error, code, fields? }`. A refusal written for the person is a `UserError` thrown in `fn` (with its code: `stale`, `forbidden`, …; default `invalid`); anything else goes through `userMessage` (a duplicate key: `conflict`, with its sentence); Next's redirect passes through. "Not signed in" is one sentence (`NOT_SIGNED_IN`). A route answers the same through `routeResult()` (`{ error, code, fields? }` with 401 / 403 / 400 / 409 / 500). A screen shows a refusal with `<FormError>` (`components/primitives.tsx`) and marks the field it names (`fieldError`, `aria-invalid`).
+
+`tests/guards/actions.test.ts` counts per `"use server"` file the exports not built by `action()`; the count may only go down, so a new action starts on it and the old ones move in batches.
+
+## Considered Options
+
+- next-safe-action (a library with the same idea): rejected; one more dependency for ~60 lines, and its middleware would not reuse the matrix's gate and `userMessage` as they are.
+- A refusal with its own data (Read papers' flags, a plan file's issues) in the shape: not yet; those few actions stay hand-written until a second batch decides whether they answer `fields` or a review in `data`.
+- Throwing to the client and catching in an error boundary: rejected; a refusal is an answer the form shows beside its fields, not a crash.

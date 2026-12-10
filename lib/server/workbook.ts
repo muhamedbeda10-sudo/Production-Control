@@ -57,13 +57,13 @@ export async function readWorkbook(bytes: ArrayBuffer | Uint8Array): Promise<Boo
 
 /** Excel's day number of a date ExcelJS read (it gives a date cell as a UTC date), its time kept as the fraction;
  *  a 1904 file's days start 1,462 days later. */
-const serialOf = (d: Date, date1904: boolean) => (d.getTime() - serialToUtcMs(0)) / MS_PER_DAY - (date1904 ? 1_462 : 0);
+const workbookSerialOf = (d: Date, date1904: boolean) => (d.getTime() - serialToUtcMs(0)) / MS_PER_DAY - (date1904 ? 1_462 : 0);
 
 /** A cell's value as the importers read it: a number, a text, a yes/no, a date (or its day number), or null.
  *  A formula gives its last result, rich text its text, an error nothing. */
 function plain(v: ExcelJS.CellValue, dates: boolean, date1904: boolean): unknown {
   if (v === null || v === undefined) return null;
-  if (v instanceof Date) return dates ? v : serialOf(v, date1904);
+  if (v instanceof Date) return dates ? v : workbookSerialOf(v, date1904);
   if (typeof v !== "object") return v;
   if ("result" in v || "formula" in v || "sharedFormula" in v) return plain((v as ExcelJS.CellFormulaValue).result ?? null, dates, date1904);
   if ("richText" in v) return v.richText.map((t) => t.text).join("");
@@ -91,7 +91,7 @@ const pad2 = (n: number) => String(n).padStart(2, "0");
 function dateText(d: Date, date1904: boolean): string {
   const h = d.getUTCHours(), m = d.getUTCMinutes(), sec = d.getUTCSeconds();
   const time = `${pad2(h)}:${pad2(m)}${sec ? `:${pad2(sec)}` : ""}`;
-  if (serialOf(d, date1904) < 1) return time;
+  if (workbookSerialOf(d, date1904) < 1) return time;
   const day = toISODate(d);
   return h || m || sec ? `${day} ${time}` : day;
 }

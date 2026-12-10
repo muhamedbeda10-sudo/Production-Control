@@ -14,9 +14,12 @@ const ENTRY = [
   ...sourceFiles(["lib/server/ai/tools"]).filter((f) => !/\/(?:index|types|result)\.ts$/.test(f)),
 ].sort();
 
-const OLD_GATES = /\b(?:requirePerm|requireAdmin|hasPerm|canSeePath|seesOnAnyLine|seesAnyTracker|seesMaterial|hiddenTabsOf|canTypeAtt|mayRecordPapers)\s*\(|\btabs:\s*\[/g;
-/** On the matrix: the file loads it (lib/server/access or lib/domain/access), or a tool names its action. */
-const ON_MATRIX = new RegExp(`from\\s+["']@/lib/(?:server|domain)/access["']|\\baccess:\\s*["'](?:${ACTION_IDS.map((a) => a.replace(".", "\\.")).join("|")})["']`);
+// an action() built on an old gate (lib/server/action.ts): `{ perm: … }` or "admin" as its access
+const OLD_GATES = /\b(?:requirePerm|requireAdmin|hasPerm|canSeePath|seesOnAnyLine|seesAnyTracker|seesMaterial|hiddenTabsOf|canTypeAtt|mayRecordPapers)\s*\(|\btabs:\s*\[|\{\s*perm:|\baction\([^,]+,\s*["']admin["']/g;
+const MATRIX_IDS = ACTION_IDS.map((a) => a.replace(".", "\\.")).join("|");
+/** On the matrix: the file loads it (lib/server/access or lib/domain/access), a tool names its action, or an action()
+ *  is gated by one (`{ can: … }`). */
+const ON_MATRIX = new RegExp(`from\\s+["']@/lib/(?:server|domain)/access["']|\\b(?:access|can):\\s*["'](?:${MATRIX_IDS})["']`);
 
 const check = guard("access");
 

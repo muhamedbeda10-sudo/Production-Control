@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { audited } from "@/lib/server/audited";
 import { planner } from "@/lib/server/plannerApi";
 import { inputsChanged, trackingInputs, trackingWrite } from "@/lib/server/tracking";
 import { ENG, type Cell } from "@/lib/tracking/engine";
@@ -100,7 +101,7 @@ export async function savePartsMap(bom: string, at: number, sig: string, by: { i
     const from = Math.max(APP_ROW0, (last._max.rowNo ?? 0) + 1);
     const made = await tx.trackRow.createManyAndReturn({ data: rows.map((cells, i) => ({ tab: "pmap", rowNo: from + i, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: FROM })), select: { id: true, rowNo: true } });
     const idAt = new Map(made.map((m) => [m.rowNo, m.id]));
-    await tx.auditLog.createMany({ data: rows.map((cells, i) => ({ table: "TrackRow", rowId: String(idAt.get(from + i)), action: "insert", actorId: by.id, actorName: by.name, subject: `Parts map ${s.review.bom}`, after: { cells, file: FROM } })) });
+    await audited(tx, rows.map((cells, i) => ({ entity: "TrackRow", id: idAt.get(from + i)!, action: "insert", subject: `Parts map ${s.review.bom}`, after: { cells, file: FROM }, line: "TR" })), by);
     await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: rows.length } } });
     return false;
   });

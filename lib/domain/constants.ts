@@ -44,7 +44,7 @@ export const ITEM_NAME: Record<Item, string> = {
  *  set. Grid column order F..AC, and MinOf4 semantics. Mirrors modShared.ItemsArr. */
 export const SHEET_ITEMS = ["CF", "TC", "TN", "CB"] as const;
 
-/** The transformer production departments, in pipeline order — each has its
+/** The transformer production departments, in pipeline order (their words on screen: lib/domain/terms.ts) — each has its
  *  worklist, its Daily log rows and its Plan Tracker column. */
 export const DEPTS = ["Cut", "Welding", "ShotBlast", "Painting"] as const;
 export type Dept = (typeof DEPTS)[number];
@@ -55,22 +55,6 @@ export type Dept = (typeof DEPTS)[number];
  *  same daily-log ledger, capped at the finished quantity. Never enters
  *  worklists/queues. */
 export const DELIVERED_STAGE = "Delivered" as const;
-
-/** DISPLAY names only — the stored dept value stays "Cut" so every existing
- *  handover row, permission key and plan keeps working untouched. */
-export const DEPT_LABELS: Record<Dept, string> = {
-  Cut: "Fabrication",
-  Welding: "Welding",
-  ShotBlast: "Shot Blast",
-  Painting: "Painting",
-};
-export function deptLabel(dept: string): string {
-  return DEPT_LABELS[dept as Dept] ?? dept;
-}
-
-/** Display name for the finishing stage where one column stands for a
- *  component's LAST stage: painting, or shot blast for the core. */
-export const FINISHING_LABEL = "Painting & Shot Blast";
 
 /** The Plan Tracker's stage columns, in pipeline order. */
 export const TRACKER_STAGE_ORDER = [...DEPTS, DELIVERED_STAGE] as const;
@@ -84,10 +68,6 @@ export function trackerStagesFor(item: string): readonly TrackerStage[] {
   return isPaintExempt(item) ? CORE_STAGES : TRACKER_STAGE_ORDER;
 }
 
-/** A stage's short column label (Fab / Weld / SHB / Paint / Dlvd). */
-export const STAGE_SHORT: Record<TrackerStage, string> = { Cut: "Fab", Welding: "Weld", ShotBlast: "SHB", Painting: "Paint", Delivered: "Dlvd" };
-/** What a stage did to a piece, for sentences ("6 of 10 shot blasted"). */
-export const STAGE_DONE_WORD: Record<TrackerStage, string> = { Cut: "fabricated", Welding: "welded", ShotBlast: "shot blasted", Painting: "painted", Delivered: "delivered" };
 /** One component's recorded total at a tracker stage. */
 export function stageValue(c: { cut: number; weld: number; shp: number; paint: number; delivered: number }, stage: string): number {
   switch (stage) {

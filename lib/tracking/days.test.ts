@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, dayText, isoOf, serialOf, shiftOf, shownText } from "./days";
+import { isoOf, serialOf } from "@/lib/domain/dates";
+import { dayLabel, dayText, shiftOf, shownText } from "./days";
 
 describe("report cells", () => {
   it("a sheet link shows its text, a plan done cell its bare number", () => {

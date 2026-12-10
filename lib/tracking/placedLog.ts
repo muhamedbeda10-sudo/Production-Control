@@ -6,6 +6,8 @@
 import { ENG, logLines, planStageOf, traceFiguresOf, type Cell, type LogCheck, type TrackOutput } from "./engine";
 import { cellNum as num, cellText } from "./cells";
 import { formatQty } from "@/lib/domain/format";
+import { normMo } from "@/lib/domain/mo";
+import { isShotBlastStage } from "@/lib/domain/terms";
 
 export type PlanTab = "TX" | "MB" | "LV";
 
@@ -143,9 +145,9 @@ export function traceEntries(a: EngineAllocation, log: readonly Cell[][], checks
   }
   // a paper that names one of the orders but went to another (or nowhere): shown, counted where it went
   lines.forEach((r, i) => {
-    const mo = cellText(r.mo).toUpperCase();
+    const mo = normMo(r.mo);
     if (!mo || !mos.has(mo) || placedOn.has(`${i}|${mo}`) || typeof r.date !== "number" || typeof r.qty !== "number") return;
-    const where = /^shot blast/i.test(cellText(r.stage)) ? "more than this order takes: on another order or not placed" : checks[i]?.placed || checks[i]?.check || "not placed";
+    const where = isShotBlastStage(cellText(r.stage)) ? "more than this order takes: on another order or not placed" : checks[i]?.placed || checks[i]?.check || "not placed";
     res.push(paper(i, mo, 0, "named", [`names this MO, counted elsewhere: ${where}`]));
   });
   return res;

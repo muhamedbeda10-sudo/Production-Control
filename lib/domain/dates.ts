@@ -3,15 +3,26 @@
 // We mirror that with an integer "day number" (days since the Unix epoch, UTC),
 // which preserves all the <=, ==, < comparisons the worklist logic relies on.
 
-export const MS_PER_DAY = 86_400_000;
-/** Excel's day 0, 1899-12-30 (it counts the 1900 leap-year bug), as UTC ms: the day serials of the sheet, the
- *  engine and an imported workbook all count from it. The one place it is written (the engine has its own copy). */
-const EXCEL_EPOCH_MS = Date.UTC(1899, 11, 30);
+// The app's one calendar (#287): the epoch, the day serial and the month and weekday names live in
+// lib/domain/rules/calendar.ts (the engine reads them there); the app takes them from here.
+import { EXCEL_EPOCH_MS, MONTH_NAMES, MS_PER_DAY } from "./rules/calendar";
+
+export { MONTH_NAMES, MONTH_SHORT, MS_PER_DAY, WEEKDAY_SHORT } from "./rules/calendar";
 
 /** A day serial as UTC ms (its fraction, a time of day, kept). */
 export const serialToUtcMs = (serial: number): number => EXCEL_EPOCH_MS + serial * MS_PER_DAY;
 /** UTC ms as the nearest day serial. */
 export const utcMsToSerial = (ms: number): number => Math.round((ms - EXCEL_EPOCH_MS) / MS_PER_DAY);
+
+/** The engine's day serial of an ISO day, or null when it is no day on the calendar: 2026-11-31 or 2026-13-45 are
+ *  refused, never rolled over to another day (Date.UTC would quietly make them 01-12 and a day of 2027). */
+export function serialOf(iso: string): number | null {
+  const m = typeof iso === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso) : null;
+  const d = m ? calendarDate(+m[1], +m[2], +m[3]) : null;
+  return d ? utcMsToSerial(d.getTime()) : null;
+}
+/** A day serial as its ISO day, "2026-12-08". */
+export const isoOf = (serial: number): string => new Date(serialToUtcMs(serial)).toISOString().slice(0, 10);
 
 /** Integer day number (UTC) — the canonical unit for all worklist comparisons. */
 export function dayNumber(date: Date): number {
@@ -51,8 +62,6 @@ export function toISODate(date: Date): string {
 // ---- plan-month labels ("July 2026") — the monthly plan import tags orders
 // with this label, and the material tab files its sheets under the same one.
 
-const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
 /** "2026-07" (an <input type="month"> value) → "July 2026"; null if malformed. */
 export function monthLabelFromInput(value: string): string | null {
   const m = /^(\d{4})-(\d{2})$/.exec(value.trim());
@@ -84,24 +93,32 @@ export function monthLabelSortKey(label: string): number {
   return v ? Number(v.replace("-", "")) : -1;
 }
 
-// built once: a chat thread asks for the day of every message on each render
-const CAIRO_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" });
+// The factory's clock (Africa/Cairo, 24 h): the one formatter every reading of it goes through (#287), built once (a
+// chat thread asks for the day of every message on each render).
+const FACTORY_CLOCK = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Africa/Cairo", hourCycle: "h23", weekday: "short",
+  year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+});
+
+/** The factory clock's reading at an instant, as text parts: year "2026", month "09", day "07", weekday "Mon",
+ *  hour "08", minute "58", second "05". */
+export interface FactoryClock { year: string; month: string; day: string; weekday: string; hour: string; minute: string; second: string }
+export function factoryClock(at: Date | number): FactoryClock {
+  const p = Object.fromEntries(FACTORY_CLOCK.formatToParts(at).map((x) => [x.type, x.value]));
+  return { year: p.year, month: p.month, day: p.day, weekday: p.weekday, hour: p.hour, minute: p.minute, second: p.second };
+}
 
 /** The calendar day of a moment as the factory sees it (Africa/Cairo),
  *  "2026-09-07" — a close at 00:30 counts on the day it was made, not on the
  *  UTC day that was still yesterday. */
 export function factoryDayISO(at: Date): string {
-  return CAIRO_DAY.format(at);
+  const p = factoryClock(at);
+  return `${p.year}-${p.month}-${p.day}`;
 }
-
-const CAIRO_PARTS = new Intl.DateTimeFormat("en-US", {
-  timeZone: "Africa/Cairo", hourCycle: "h23",
-  year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
-});
 
 /** How far the factory's clock is ahead of UTC at one instant, in ms. */
 function cairoOffsetMs(t: number): number {
-  const p = Object.fromEntries(CAIRO_PARTS.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  const p = factoryClock(t);
   return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second)) - (t - (t % 1000));
 }
 
@@ -120,7 +137,7 @@ export function factoryDayStart(iso: string): Date | null {
 
 /** The factory clock's time of day at an instant: "07:30". */
 export function factoryClockHHMM(at: Date): string {
-  const p = Object.fromEntries(CAIRO_PARTS.formatToParts(at).map((x) => [x.type, x.value]));
+  const p = factoryClock(at);
   return `${p.hour}:${p.minute}`;
 }
 

@@ -3,13 +3,13 @@ import { prisma } from "@/lib/db";
 import { getActiveLine, ledgerItemWhere } from "./line";
 import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { engineTraceLines, engineTracker } from "./tracking";
-import { isoOf } from "@/lib/tracking/days";
 import type { TraceEntry } from "@/lib/tracking/placedLog";
 import { ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import { groupKey } from "@/lib/domain/bom";
-import { toISODate } from "@/lib/domain/dates";
+import { toISODate, isoOf, MONTH_NAMES } from "@/lib/domain/dates";
 import { isDoneStatus } from "@/lib/domain/closeout";
 import { setsThrough, type TraceStage } from "@/lib/domain/traceSets";
+import { isShotBlastStage } from "@/lib/domain/terms";
 
 // One project's whole life — the Trace page. Works on a single manufacturing
 // order (mo) OR a whole code (bom). Everything is netted (negative corrections
@@ -127,14 +127,13 @@ export interface TraceCloseoutRow {
 function coreFinish(rows: readonly MasterTrackerRow[], lines: TraceEntry[]): TraceEntry[] {
   const extra = rows.flatMap((r): TraceEntry[] => {
     const mo = r.mo.toUpperCase();
-    const placed = lines.filter((l) => l.mo.toUpperCase() === mo && l.part === "Core" && /^shot blast/i.test(l.stage)).reduce((t, l) => t + l.qty, 0);
+    const placed = lines.filter((l) => l.mo.toUpperCase() === mo && l.part === "Core" && isShotBlastStage(l.stage)).reduce((t, l) => t + l.qty, 0);
     const rest = r.items.CF.eligible ? r.items.CF.shp - placed : 0;
     return rest > 0 ? [{ day: null, shift: "", stage: "Shot Blasting", part: "Core", mo: r.mo, qty: rest, kind: "carried", source: "Counted from the core's plan Paint (its last plan stage)", i: null }] : [];
   });
   return [...lines, ...extra];
 }
 
-const MONTHS = ["January","February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /** `closeout`: read the order's rows on the Close-out log — false for whoever does not
  *  see the Close-out log, whose trace then carries none (and no On Close-out tab). */
@@ -159,7 +158,7 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
   ]);
 
   // ---- plan labels ("July 2026", "Setup balances", disambiguated) ----
-  const planMonth = new Map(plans.map((p) => [p.planNo, `${MONTHS[p.startDate.getUTCMonth()]} ${p.startDate.getUTCFullYear()}`]));
+  const planMonth = new Map(plans.map((p) => [p.planNo, `${MONTH_NAMES[p.startDate.getUTCMonth()]} ${p.startDate.getUTCFullYear()}`]));
   const monthCount = new Map<string, number>();
   for (const m of planMonth.values()) monthCount.set(m, (monthCount.get(m) ?? 0) + 1);
   const planLabel = (n: number) => {

@@ -1,18 +1,18 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { audited } from "@/lib/server/audited";
 import { UserError } from "@/lib/server/errors";
 import { planner, plannerAccepted, plannerActuals } from "@/lib/server/plannerApi";
 import { getRecordingSlot } from "@/lib/server/recordingSlot";
 import { engineTracker, reportFor } from "@/lib/server/tracking";
 import { isItem } from "@/lib/domain/constants";
-import { parseISODate, toISODate } from "@/lib/domain/dates";
+import { parseISODate, toISODate, serialOf } from "@/lib/domain/dates";
 import {
   carryFromReplaced, carryPieces, completeUnits, creditedUnits, orderKey, planLines, planMachineCode,
   type PlannerPlan, type ProgressLine,
 } from "@/lib/domain/cutPlan";
 import { cutLogRows, lineCuts, partNamesOf, type CutLine, type CutLogRow, type LineCutsCtx } from "@/lib/tracking/cutPlanFeed";
-import { serialOf } from "@/lib/tracking/days";
 
 // The machine plan (lib/domain/cutPlan.ts): the planner's accepted plans
 // brought in line by line onto the plant's machines (Machine.planCode), each
@@ -103,10 +103,11 @@ export async function importPlannerPlan(path: string, by: string | null): Promis
 
   return prisma.$transaction(async (tx) => {
     const before = await tx.cutPlan.findUnique({ where: { plannerPath: path }, select: { id: true } });
+    let replacedLines = 0;
     if (before) {
       const recorded = await tx.partRecord.count({ where: { cutPlanLine: { cutPlanId: before.id } } });
       if (recorded > 0) throw new UserError(`${recorded} cut(s) are already recorded on this plan — it is not brought in again.`);
-      await tx.cutPlanLine.deleteMany({ where: { cutPlanId: before.id } });
+      replacedLines = (await tx.cutPlanLine.deleteMany({ where: { cutPlanId: before.id } })).count;
     }
     // the plans it replaces, locked: two bringing-ins at once wait for each other
     let older: { id: number; name: string; firstDay: Date; importedAt: Date }[] = [];
@@ -144,6 +145,12 @@ export async function importPlannerPlan(path: string, by: string | null): Promis
         sheetSize: l.sheetSize, units: l.units, qtyPcs: l.qtyPcs, sheets: l.sheets, note: l.note, carriedPcs: carried[i],
       })),
     });
+    // the lines replaced as one (Material and Machine plan hold transformers only)
+    await audited(tx, {
+      entity: "CutPlanLine", id: cp.id, action: before ? "update" : "insert", subject: plan.name, line: "TR",
+      before: before ? { lines: replacedLines } : null, after: { lines: lines.length }, changed: ["lines"],
+      reason: before ? "Brought in again from Planning" : "Brought in from Planning",
+    });
     return {
       id: cp.id, lines: lines.length, skipped, missing, inactive,
       replaced: older.map((o) => o.name), carriedPcs: carried.reduce((s, n) => s + n, 0), aheadPcs: ahead,
@@ -177,12 +184,18 @@ export async function removeMachinePlan(id: number): Promise<string[]> {
  *  that machine (by plan code). */
 export async function rematchMachines(cutPlanId: number): Promise<number> {
   const machines = await prisma.machine.findMany({ where: { planCode: { not: null }, active: true }, select: { id: true, planCode: true } });
-  let n = 0;
-  for (const m of machines) {
-    const r = await prisma.cutPlanLine.updateMany({ where: { cutPlanId, machineId: null, planMachine: planMachineCode(m.planCode!) }, data: { machineId: m.id } });
-    n += r.count;
-  }
-  return n;
+  return prisma.$transaction(async (tx) => {
+    let n = 0;
+    for (const m of machines) {
+      const r = await tx.cutPlanLine.updateMany({ where: { cutPlanId, machineId: null, planMachine: planMachineCode(m.planCode!) }, data: { machineId: m.id } });
+      n += r.count;
+    }
+    if (n > 0) {
+      const plan = await tx.cutPlan.findUnique({ where: { id: cutPlanId }, select: { name: true } });
+      await audited(tx, { entity: "CutPlanLine", id: cutPlanId, action: "update", subject: plan?.name, line: "TR", changed: ["onMachines"], after: { onMachines: n }, reason: "Put on the machines set up since" });
+    }
+    return n;
+  });
 }
 
 // ---------------------------------------------------------------- the papers' cuts
