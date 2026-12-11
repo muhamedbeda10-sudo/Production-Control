@@ -11,7 +11,7 @@ import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
 import { ATT_COLS, ENG, LOG_COLS, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type OrderParts, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
-import { partsOfMo } from "@/lib/tracking/orderParts";
+import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
 import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, overPlanOf, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
@@ -28,7 +28,7 @@ import { attEntries, auditLineOf, fixedFields, fixDraft, fixedLogCells, logEntri
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, shiftOf } from "@/lib/tracking/days";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
-import { boxLineOf } from "@/lib/domain/lv";
+import { boxLineOf, rowsOfLine } from "@/lib/domain/lv";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { timed } from "@/lib/server/timing";
 
@@ -788,9 +788,21 @@ export async function engineOrders(): Promise<{ line: ProductLine; mo: string; b
 
 /** An MO's Parts window (#390): its components, stages and parts to date on a line's plan, from the Plan Tracker's own
  *  run; with the day the papers are counted to. Null when there are no inputs. */
-export async function engineOrderParts(line: ProductLine, mo: string): Promise<{ blocks: OrderParts[]; countedTo: string | null } | null> {
+export async function engineOrderParts(line: ProductLine, mo: string): Promise<{ blocks: OrderParts[]; bom: string | null; countedTo: string | null } | null> {
   const t = await engineTracker();
-  return t && { blocks: partsOfMo(t.parts, line, mo), countedTo: t.countedTo };
+  return t && { blocks: partsOfMo(t.parts, line, mo), bom: bomOfMo(lineRows(t, line), mo), countedTo: t.countedTo };
+}
+
+/** The Plan Tracker's rows of a line (TR's, or the box shop's of LV or MB). */
+const lineRows = (t: TrackerRun, line: ProductLine): readonly { mo: string; bom: string }[] => (line === "TR" ? t.tr : rowsOfLine(t.lv, line));
+
+/** A BoM's Parts window (#404): its MOs' blocks on a line's plan and their sum, from the Plan Tracker's own run (its rows
+ *  say which MOs are the BoM's); with the day the papers are counted to. Null when there are no inputs. */
+export async function engineBomParts(line: ProductLine, bom: string): Promise<{ total: OrderParts | null; blocks: OrderParts[]; countedTo: string | null } | null> {
+  const t = await engineTracker();
+  if (!t) return null;
+  const blocks = blocksOfBom(t.parts, line, bom, lineRows(t, line));
+  return { total: partsOfBom(bom, blocks), blocks, countedTo: t.countedTo };
 }
 
 /** The TR plan orders still to cut, for Free nesting from orders (#392): every one (no `mos`), or the picked MOs with
