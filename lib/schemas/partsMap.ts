@@ -23,7 +23,8 @@ const rowId = z.number({ error: LINE }).int({ error: LINE }).positive({ error: L
 const fields = z.object({
   component: text(120), partNo: z.number().finite().nullable().catch(null), name: text(120),
   pcs: z.number().finite().nullable().catch(null), key: z.boolean(), bent: z.boolean(),
-  libNames: z.array(text(160)).max(40).catch([]).transform((l) => [...new Set(l.filter(Boolean))]),
+  /** Left out (an older screen): the row's links are kept. */
+  libNames: z.array(text(300), { error: "Pick the drawings again." }).max(60, { error: "At most 60 drawings on a line." }).optional(),
 });
 
 export const partsMapChangeSchema: z.ZodType<PartsMapChange, unknown> = z.discriminatedUnion("kind", [

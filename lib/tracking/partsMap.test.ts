@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
-import { TYPED_SOURCE, libraryLinks, libraryOfModel, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, seedPartsMap, seedSignature, typedMapCells, type LibraryPart, type MapLineFields } from "./partsMap";
+import { TYPED_SOURCE, drawingsTwice, libraryLinks, libraryOfModel, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, seedPartsMap, seedSignature, typedMapCells, type LibraryPart, type MapLineFields } from "./partsMap";
 import { auditLineOf, rowSubject } from "./recordingLog";
 
 // The Parts Map's writer (#268): a BoM with no map lines gets them seeded from the cutting library. The fixture is the
@@ -192,8 +192,20 @@ describe("one parts list: a map line linked to its cut parts (#391)", () => {
   ];
   const mine = libraryOfModel(lib, " 10004e13m14 ");
 
-  it("the BoM's cut parts only, each name once", () => {
+  it("the BoM's cut parts only", () => {
     expect(mine.map((p) => p.part_name)).toEqual(["Gland plate 1", "Gland plate 2", "Front cover"]);
+  });
+
+  it("a name that is two cut parts links both, and a name twice counts once", () => {
+    const two = [...mine, { model_id: "10004E13M14", assembly: "CB Cable Box", part_name: "Front Cover", qty_per_unit: 1, in_cut_set: "Yes", size_text: "3thx893x738" }];
+    const { links } = libraryLinks([{ id: 1, libNames: ["Front cover", "front cover"], voided: null }], two);
+    expect(links.get(1)!.parts.map((p) => p.size)).toEqual(["", "3thx893x738"]);
+    expect(links.get(1)!.libPcs).toBe(2);
+  });
+
+  it("one drawing, one line", () => {
+    expect(drawingsTwice(["Gland plate 1", "Front cover"], new Set(["front cover"]))).toEqual(["Front cover is on another line of this map already"]);
+    expect(drawingsTwice(undefined, new Set(["front cover"]))).toEqual([]);
   });
 
   it("links a line to its drawings, adds their pieces, lists unknown names and what no live line takes", () => {
@@ -222,5 +234,9 @@ describe("one parts list: a map line linked to its cut parts (#391)", () => {
     const after = editedMapCells(row, { ...mapLineFields(row), libNames: ["Gland plate 1", "Gland plate 2"] }, "Cable Box");
     expect(after[6]).toBe("Gland plate 1 / Gland plate 2");
     expect(changedMapFields(row, after)).toEqual(["libNames"]);
+    // the same drawings in another order or case are no change; left out, the row keeps its links
+    expect(changedMapFields(after, editedMapCells(after, { ...mapLineFields(after), libNames: ["gland plate 2", "Gland plate 1"] }, "Cable Box"))).toEqual([]);
+    const older: MapLineFields = { ...mapLineFields(row), libNames: undefined };
+    expect(editedMapCells(row, older, "Cable Box")[6]).toBe("Gland plate 1");
   });
 });

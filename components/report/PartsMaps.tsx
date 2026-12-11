@@ -200,7 +200,7 @@ function MapChangeModal({ line, model, parts, library, change, onClose, onSaved 
         )}
         {typing && library && (
           <ModalSection title="Drawings (cutting library)" hint="The BOM's cut parts this line is: what nesting cuts for it. Their pieces per unit should add up to the line's.">
-            <LibraryPick library={library} component={fields.component} picked={fields.libNames} onChange={(l) => set("libNames", l)} />
+            <LibraryPick library={library} component={fields.component} picked={fields.libNames ?? []} onChange={(l) => set("libNames", l)} />
           </ModalSection>
         )}
         {change.kind !== "restore" && (
@@ -236,7 +236,7 @@ function LineLinks({ row }: { row: MapRowView }) {
   if (!l.parts.length && !l.unknown.length) return <Badge tone="warning" title="No drawing of the cutting library is linked: nesting cannot cut this part">No drawing</Badge>;
   return (
     <span className="flex flex-col gap-0.5">
-      {l.parts.map((p) => <span key={p.name} className="text-fine">{p.name}{p.qty !== 1 && <b className="tabnum"> ×{p.qty}</b>}{partWords(p) && <span className="text-muted"> · {partWords(p)}</span>}</span>)}
+      {l.parts.map((p, i) => <span key={`${p.name}|${i}`} className="text-fine">{p.name}{p.qty !== 1 && <b className="tabnum"> ×{p.qty}</b>}{partWords(p) && <span className="text-muted"> · {partWords(p)}</span>}</span>)}
       {l.unknown.map((n) => <Badge key={n} tone="danger" title="This name is not a cut part of this BOM in the cutting library">{n}: not in the library</Badge>)}
       {l.libPcs !== null && row.pcs !== null && l.libPcs !== row.pcs && <Badge tone="warning" title="The linked drawings' pieces per unit do not add up to the line's">Library: {l.libPcs} per unit</Badge>}
     </span>
@@ -252,7 +252,7 @@ function LibraryGaps({ library }: { library: MapLibrary }) {
     <div className="border-t px-3 py-2 text-sm">
       <p className="font-semibold text-warn-fg">{library.untaken.length} cut part{library.untaken.length === 1 ? "" : "s"} of the library on no line: their papers are not counted and nesting from orders leaves them out. Link each one on its line (Edit).</p>
       <ul className="mt-1 flex flex-wrap justify-center gap-x-4 gap-y-1 text-fine">
-        {library.untaken.map((p) => <li key={p.name}><b>{p.name}</b>{p.qty !== 1 && <span className="tabnum"> ×{p.qty}</span>}{partWords(p) && <span className="text-muted"> · {partWords(p)}</span>}</li>)}
+        {library.untaken.map((p, i) => <li key={`${p.name}|${i}`}><b>{p.name}</b>{p.qty !== 1 && <span className="tabnum"> ×{p.qty}</span>}{partWords(p) && <span className="text-muted"> · {partWords(p)}</span>}</li>)}
       </ul>
     </div>
   );
@@ -262,16 +262,22 @@ function LibraryGaps({ library }: { library: MapLibrary }) {
  *  stays listed to untick. */
 function LibraryPick({ library: all, component, picked, onChange }: { library: readonly LinkedPart[]; component: string; picked: readonly string[]; onChange: (names: string[]) => void }) {
   const low = (n: string) => n.trim().toLowerCase();
-  const own = (p: LinkedPart) => (low(componentOfAssembly(p.assembly)) === low(component) ? 0 : 1);
-  const library = [...all].sort((a, b) => own(a) - own(b));
+  // a name may be several cut parts (two sizes): one tick links them all
+  const byName = new Map<string, { name: string; qty: number; words: string[]; own: boolean }>();
+  for (const p of all) {
+    const g = byName.get(low(p.name)) ?? { name: p.name, qty: 0, words: [], own: false };
+    g.qty += p.qty; if (partWords(p)) g.words.push(partWords(p)); g.own ||= low(componentOfAssembly(p.assembly)) === low(component);
+    byName.set(low(p.name), g);
+  }
+  const library = [...byName.values()].sort((a, b) => Number(b.own) - Number(a.own));
   const on = new Set(picked.map(low));
-  const stray = picked.filter((n) => !library.some((p) => low(p.name) === low(n)));
+  const stray = picked.filter((n) => !byName.has(low(n)));
   const toggle = (name: string, yes: boolean) => onChange(yes ? [...picked, name] : picked.filter((n) => low(n) !== low(name)));
   const sum = library.filter((p) => on.has(low(p.name))).reduce((t, p) => t + p.qty, 0);
   return (
     <div className="flex flex-col gap-1">
       <div className="grid gap-1 sm:grid-cols-2">
-        {library.map((p) => <Checkbox key={p.name} label={`${p.name}${p.qty !== 1 ? ` ×${p.qty}` : ""}`} hint={partWords(p) || undefined} checked={on.has(low(p.name))} onChange={(e) => toggle(p.name, e.target.checked)} />)}
+        {library.map((p) => <Checkbox key={p.name} label={`${p.name}${p.qty !== 1 ? ` ×${Math.round(p.qty * 1000) / 1000}` : ""}`} hint={p.words.join(" | ") || undefined} checked={on.has(low(p.name))} onChange={(e) => toggle(p.name, e.target.checked)} />)}
         {stray.map((n) => <Checkbox key={n} label={`${n} (not in the library)`} checked onChange={() => toggle(n, false)} />)}
       </div>
       {picked.length > 0 && <p className="text-fine text-muted">The ticked drawings make <b className="tabnum">{Math.round(sum * 1000) / 1000}</b> pieces per unit.</p>}

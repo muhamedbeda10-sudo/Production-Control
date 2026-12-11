@@ -7,7 +7,7 @@ import { listsRows, PMAP_COLS, type Cell, type Grid, type TrackInputs } from "@/
 import { COUNTED, voidedCells } from "@/lib/tracking/inputs";
 import { APP_ROW0 } from "@/lib/tracking/intake";
 import { auditLineOf, rowSubject, type MovedMo } from "@/lib/tracking/recordingLog";
-import { PMAP_LINES, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, libraryLinks, libraryOfModel, mapLineFields, mapLineIssues, mappedModels, norm, planBoms, seedPartsMap, seedSignature, typedMapCells, type LibraryPart, type LineLink, type LinkedPart, type PartsMapChange, type SeededLine } from "@/lib/tracking/partsMap";
+import { PMAP_LINES, bomsWithoutMap, byMapOrder, changedMapFields, drawingsTwice, editedMapCells, hasPartsMap, libraryLinks, libraryOfModel, mapLineFields, mapLineIssues, mappedModels, norm, planBoms, seedPartsMap, seedSignature, typedMapCells, type LibraryPart, type LineLink, type LinkedPart, type PartsMapChange, type SeededLine } from "@/lib/tracking/partsMap";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 
 // The Parts Map's writer (#268): a BoM with no map lines gets them seeded from the planner's cutting library
@@ -22,14 +22,24 @@ const FROM = "cutting library (Plan orders: Parts maps)";
 
 const LIB_TTL = 5 * 60_000;
 let lib: { at: number; got: Promise<LibraryPart[]> } | null = null;
-/** The library's cut parts (the planner's table "parts"), asked at most every 5 minutes; a failed ask is not kept. */
+const LIB_RETRY = 60_000;
+let libDown = 0;
+/** The library's cut parts (the planner's table "parts"), asked at most every 5 minutes; a failed ask is not kept, and
+ *  for a minute after one the library is taken as unreachable (a screen does not wait on a planner that is down). */
 function libraryParts(): Promise<LibraryPart[]> {
+  if (Date.now() - libDown < LIB_RETRY && !lib) return Promise.reject(new Error("the cutting library is unreachable"));
   if (!lib || Date.now() - lib.at > LIB_TTL) {
     const got = planner<{ rows?: LibraryPart[] }>("/api/table?id=parts", { timeoutMs: 20_000 }).then((t) => t.rows ?? []);
     lib = { at: Date.now(), got };
-    got.catch(() => { if (lib?.got === got) lib = null; });
+    got.catch(() => { if (lib?.got === got) { lib = null; libDown = Date.now(); } });
   }
   return lib.got;
+}
+/** The library for a screen or a check that can go on without it: what `libraryParts` has within a few seconds, else
+ *  null (the links are not shown, or not checked). */
+const LIB_WAIT = 5_000;
+function libraryOrNull(): Promise<LibraryPart[] | null> {
+  return Promise.race([libraryParts().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), LIB_WAIT))]);
 }
 
 /** The TX plan's BoMs (and `extra`, the new orders of a file under review) that have no map lines, with their orders
@@ -181,7 +191,7 @@ const rowView = (r: StoredRow): Omit<MapRowView, "link"> => ({
 
 /** A line's maps, and the lines of `model` (none or not one of them: the first, the one with the most lines). */
 export async function partsMapView(line: ProductLine, model: string | null): Promise<PartsMapView | null> {
-  const [inp, { at, rows }, all] = await Promise.all([trackingInputs(), storedRows(), line === "TR" ? libraryParts().catch(() => null) : null]);
+  const [inp, { at, rows }, all] = await Promise.all([trackingInputs(), storedRows(), line === "TR" ? libraryOrNull() : null]);
   if (at === null || !inp) return null;
   const models = modelsOf(line, rows, inp), picked = (model && models.find((m) => norm(m.model) === norm(model))) || models[0];
   const mine = picked ? rows.filter((r) => r.line === line && r.model === norm(picked.model)).map(rowView) : [];
@@ -199,7 +209,7 @@ export async function partsMapView(line: ProductLine, model: string | null): Pro
  *  a link is not checked). */
 async function libraryFor(line: ProductLine, model: string): Promise<LibraryPart[] | null> {
   if (line !== "TR") return null;
-  const all = await libraryParts().catch(() => null);
+  const all = await libraryOrNull();
   return all && libraryOfModel(all, model);
 }
 
@@ -223,11 +233,14 @@ async function mapChangePlan(change: PartsMapChange): Promise<MapPlan | { error:
     return out;
   };
   const refused = (issues: string[]) => ({ error: `The line: ${issues.join(", ")}.` });
+  /** The drawings a map's other live lines link (lower case), but row `except`'s. */
+  const linkedBy = (model: string, except: number | null) => new Set(rows.filter((r) => !r.voidedAt && r.id !== except && r.model === norm(model)).flatMap((r) => mapLineFields(r.cells).libNames).map(norm));
 
   if (change.kind === "add") {
     const model = modelsOf(change.line, rows, inp).find((m) => norm(m.model) === norm(change.model));
     if (!model) return { error: `${change.model} is not a map of this line: pick one from the list.` };
     const { issues, component } = mapLineIssues(change.fields, partsOf(change.line, inp), taken(model.model, null), await libraryFor(change.line, model.model));
+    issues.push(...drawingsTwice(change.fields.libNames, linkedBy(model.model, null)));
     if (issues.length) return refused(issues);
     // a map's rows keep their line; a new map takes its line's (TX), or its own name (a box line's generic map)
     const own = rows.find((r) => r.model === norm(model.model) && r.line === change.line);
@@ -245,7 +258,9 @@ async function mapChangePlan(change: PartsMapChange): Promise<MapPlan | { error:
     if (row.voidedAt) return { error: "Put the line back before editing it." };
     // a name the line had already may stay: only a link added here must be a cut part of the BoM
     const had = new Set(mapLineFields(row.cells).libNames.map(norm)), lib = await libraryFor(change.line, String(row.cells[PMAP_COLS.model] ?? ""));
-    const { issues, component } = mapLineIssues({ ...change.fields, libNames: change.fields.libNames.filter((n) => !had.has(norm(n))) }, partsOf(change.line, inp), taken(row.model, row.id), lib);
+    const fresh = change.fields.libNames?.filter((n) => !had.has(norm(n)));
+    const { issues, component } = mapLineIssues({ ...change.fields, libNames: fresh }, partsOf(change.line, inp), taken(row.model, row.id), lib);
+    issues.push(...drawingsTwice(change.fields.libNames, linkedBy(row.model, row.id))); // every name it keeps, old ones too
     if (issues.length) return refused(issues);
     const after = editedMapCells(row.cells, change.fields, component);
     if (!changedMapFields(row.cells, after).length) return { error: "Nothing was changed." };
