@@ -41,6 +41,7 @@ export const ACTIONS = {
   // ---- the Plan Tracker ----
   "tracker.read": { label: "Read a line's Plan Tracker: its figures (the assistant's too) and a BOM's drawing & nesting history", screen: "/tracker" },
   "prep.mark": { label: "Mark a BOM's drawing & nesting ready", screen: "/tracker", key: (line) => linePermKey(line, "prep") },
+  "partsMap.edit": { label: "Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Plan orders › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
   // ---- the transformers' material (the Material tab, or the 🧱 on the transformers' Plan Tracker) ----
   "material.read": { label: "Read an order's material (the 🧱, the Material tab)", ...MATERIAL },
   "material.enter": { label: "Enter the material one unit takes (the 🧱)", ...MATERIAL, key: MATERIAL_ACTUAL_PERM },

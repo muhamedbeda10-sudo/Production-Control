@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PLAN_IMPORT_MAX_BYTES } from "@/lib/domain/planImport";
+import { lineParam } from "@/lib/domain/lines";
 
 // The pieces the server actions' schemas are built from (ADR 0035, #288). A schema lives in lib/schemas/<screen>.ts,
 // beside the others of its screen; a message written here is a sentence for the person (it reaches the screen as the
@@ -58,3 +59,6 @@ export const formTick = (...yes: string[]) => z.preprocess((v) => (yes.length ? 
 
 /** A form's field read as its first value when it is sent twice (a ticked box before its hidden default). */
 export const formFirst = <T extends z.ZodType>(inner: T) => z.preprocess((v) => (Array.isArray(v) ? v[0] : v), inner);
+
+/** A product line (TR, LV, MB) the screen sends; anything else is refused. */
+export const productLine = z.unknown().transform(lineParam).refine((l) => l !== null, { error: "Pick a line." }).transform((l) => l!);

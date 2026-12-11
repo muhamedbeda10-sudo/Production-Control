@@ -5,6 +5,7 @@
 // rows (lib/server/partsMap.ts). Pure: no database, no planner call. The rule (ADR 0015) is the engine's and does not
 // change: only its input grows.
 import type { Cell, Grid } from "./engine";
+import type { ProductLine } from "@/lib/domain/lines";
 import { PMAP_COLS as P } from "./engine/inputs/tables";
 
 /** One cut part of the planner's cutting library (planner/10_TX_Library/tx_cut_parts.csv, its API's table "parts"). */
@@ -139,3 +140,81 @@ export function mapRow(bom: string, line: string, l: SeededLine): Cell[] {
 
 /** The seed's rows as one text: a save is refused when the library or the other maps moved since the review. */
 export const seedSignature = (s: Pick<PartsMapSeed, "rows">): string => JSON.stringify(s.rows);
+
+// ---- A map's lines by hand (#386): shown, edited, added, voided / put back on Plan orders › Parts maps ----
+
+/** The Parts Map's `line` column of each product line (a row's product line is `screenLineOf` its line column): the
+ *  transformers' BoM maps (TX), the LV panels' generic maps (USS, PSS: their papers number parts by the form legend,
+ *  the engine's last look-up) and the meter boxes' (MB). */
+export const PMAP_LINES: Record<ProductLine, readonly string[]> = { TR: ["TX"], LV: ["USS", "PSS"], MB: ["MB"] };
+
+/** What a person types on a map line. */
+export interface MapLineFields { component: string; partNo: number | null; name: string; pcs: number | null; key: boolean; bent: boolean }
+
+/** A stored map row's typed fields. */
+export function mapLineFields(cells: readonly Cell[]): MapLineFields {
+  const num = (v: Cell | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return { component: String(cells[P.component] ?? "").trim(), partNo: num(cells[P.partNo]), name: String(cells[P.name] ?? "").trim(), pcs: num(cells[P.pcs]), key: yes(cells[P.key]), bent: yes(cells[P.bent]) };
+}
+
+/** One change to a map, one line at a time: never a delete (ADR 0007). */
+export type PartsMapChange =
+  | { kind: "edit"; line: ProductLine; id: number; fields: MapLineFields }
+  | { kind: "add"; line: ProductLine; model: string; fields: MapLineFields }
+  | { kind: "void"; line: ProductLine; id: number }
+  | { kind: "restore"; line: ProductLine; id: number };
+
+/** The words the source column carries on a line typed in the app. */
+export const TYPED_SOURCE = "Typed in the app (Plan orders: Parts maps, #386)";
+
+const MAX_PART_NO = 999, MAX_PCS = 9999;
+
+/**
+ * Why a map line cannot be saved (none: it can), with the component in its parts-list spelling. `parts` = the line's
+ * parts list (the Lists' TX parts, or LV / MB parts: the papers' part column the engine keys the map by); `taken` =
+ * the part numbers of the map's other live lines, by component, lower case (the engine keeps one line per model +
+ * component + part #: a second would silently replace the first).
+ */
+export function mapLineIssues(f: MapLineFields, parts: readonly string[], taken: ReadonlyMap<string, ReadonlySet<number>>): { issues: string[]; component: string } {
+  const issues: string[] = [];
+  const component = parts.find((p) => norm(p) === norm(f.component)) ?? "";
+  if (!norm(f.component)) issues.push("pick a component");
+  else if (!component) issues.push(`${f.component} is not a part of this line's parts list`);
+  if (f.partNo === null || !Number.isInteger(f.partNo) || f.partNo < 1 || f.partNo > MAX_PART_NO) issues.push(`the part # is a whole number from 1 to ${MAX_PART_NO}`);
+  else if (component && taken.get(norm(component))?.has(f.partNo)) issues.push(`${component} #${f.partNo} is on this map already`);
+  if (!f.name.trim()) issues.push("type the part's name");
+  if (f.pcs === null || !Number.isFinite(f.pcs) || f.pcs <= 0 || f.pcs > MAX_PCS) issues.push(`the pieces per unit are a number above 0, at most ${MAX_PCS}`);
+  return { issues, component };
+}
+
+/** A stored row with the typed fields in place; its other columns (library names, confidence, source…) kept. */
+export function editedMapCells(cells: readonly Cell[], f: MapLineFields, component: string): Cell[] {
+  const r: Cell[] = Array.from({ length: Math.max(WIDTH, cells.length) }, (_, i) => cells[i] ?? "");
+  r[P.component] = component; r[P.partNo] = f.partNo ?? ""; r[P.name] = f.name.trim().replace(/\s+/g, " "); r[P.pcs] = f.pcs ?? "";
+  r[P.key] = f.key ? "Yes" : "No"; r[P.bent] = f.bent ? "Yes" : "No";
+  return r;
+}
+
+/** A new row typed in the app, in the sheet's Parts Map columns. */
+export function typedMapCells(line: string, model: string, f: MapLineFields, component: string): Cell[] {
+  const r: Cell[] = Array(WIDTH).fill("");
+  r[P.line] = line; r[P.model] = model.trim(); r[P.confidence] = "Typed"; r[P.source] = TYPED_SOURCE;
+  return editedMapCells(r, f, component);
+}
+
+/** The typed fields that differ between two rows (Change history's changed fields). */
+export function changedMapFields(before: readonly Cell[], after: readonly Cell[]): string[] {
+  const a = mapLineFields(before), b = mapLineFields(after);
+  return (Object.keys(a) as (keyof MapLineFields)[]).filter((k) => norm(String(a[k])) !== norm(String(b[k])));
+}
+
+/** A map row's name in Change history: "Parts map 10004E13M14 · Cable Box #7". */
+export function mapRowSubject(cells: readonly Cell[]): string {
+  const f = mapLineFields(cells), model = String(cells[P.model] ?? "").trim();
+  return `Parts map ${model}${f.component ? ` · ${f.component} #${f.partNo ?? "?"}` : ""}`;
+}
+
+/** The components in the plan form's order, then the rest by name; within one, by part #. */
+export function byMapOrder<T extends { component: string; partNo: number | null }>(a: T, b: T): number {
+  return order(a.component) - order(b.component) || a.component.localeCompare(b.component) || (a.partNo ?? 0) - (b.partNo ?? 0);
+}

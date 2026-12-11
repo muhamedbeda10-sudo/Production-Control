@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { lineParam } from "@/lib/domain/lines";
+import { productLine } from "./common";
 import { BOM_MAX, NOTE_MAX, bomPrepKey, isBomPrepState, type BomPrepState } from "@/lib/domain/bomPrep";
 
 // The Plan Tracker's drawing & nesting mark beside a BOM (app/tracker/prepActions.ts).
 
-const line = z.unknown().transform(lineParam).refine((l) => l !== null, { error: "Pick a line." }).transform((l) => l!);
+const line = productLine;
 const bom = z.unknown().transform((b) => (typeof b === "string" ? bomPrepKey(b) : ""))
   .refine((k) => k.length > 0 && k.length <= BOM_MAX, { error: "Pick a BOM." });
 

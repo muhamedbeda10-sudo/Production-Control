@@ -69,7 +69,7 @@ export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly
       {done && <p role="status" className="border-t bg-ok-bg px-3 py-2 text-sm font-semibold text-ok-fg">{done}</p>}
       {gaps && !gaps.library && <p className="border-t px-3 py-2 text-xs text-warn-fg">Planning is not reachable: the cutting library cannot be read now.</p>}
       {!review && gaps && (gaps.boms.length ? (
-        <TableFrame enlarge={false}><table className="w-full min-w-[480px] border-collapse text-center text-sm">
+        <TableFrame><table className="w-full min-w-[480px] border-collapse text-center text-sm">
           <thead className="bg-brand-fill text-xs text-white"><tr><th scope="col" className="p-2">BOM</th><th scope="col" className="p-2">Orders</th><th scope="col" className="p-2">Cut parts in the library</th><th scope="col" className="p-2">Parts map</th></tr></thead>
           <tbody>{gaps.boms.map((b) => (
             <tr key={b.bom} className="border-t">
@@ -88,7 +88,7 @@ export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly
           <p className="px-3 py-2 text-sm">
             <b>{review.bom}</b>: {review.lines.length} map line{review.lines.length === 1 ? "" : "s"} from {review.libraryParts} cut parts of the library, each on the transformers&apos; parts form line its name has on the other BOMs. Nothing is saved before Save.
           </p>
-          <TableFrame enlarge={false}><table className="w-full min-w-[720px] border-collapse text-center text-sm">
+          <TableFrame><table className="w-full min-w-[720px] border-collapse text-center text-sm">
             <thead className="bg-brand-fill text-xs text-white"><tr>
               <th scope="col" className="p-2">Component</th><th scope="col" className="p-2">Part #</th><th scope="col" className="p-2">Name</th><th scope="col" className="p-2">Pcs per unit</th>
               <th scope="col" className="p-2">Key part</th><th scope="col" className="p-2">Bent</th><th scope="col" className="p-2">Confidence</th><th scope="col" className="p-2">Library parts</th>

@@ -1017,6 +1017,17 @@ async function restoreFlags(back: readonly PlannedRow[], order: readonly { id: n
   });
 }
 
+/** What a change to the inputs would move before it is saved (a Parts Map line, #386): the MOs whose figures differ
+ *  between the screens' to-date run and the same run on `change`'s inputs, kept by `key` (what the change is). Nothing
+ *  is written. `at` = the inputs it was reviewed on, which a save sends back. Null when no inputs were taken yet. */
+export async function reviewInputsChange(key: string, change: (inp: TrackInputs) => Partial<TrackInputs>): Promise<{ at: number; moved: MovedMo[] } | null> {
+  const held = await inputsInForce();
+  if (!held) return null;
+  const run = toDateRun(held), before = await run.out;
+  const after = await whatIfRun(held, key, () => ({ ...run.inp, ...change(run.inp) }));
+  return { at: held.at, moved: movedMos(before, after) };
+}
+
 /** What a change would do, before it is saved: the MOs whose figures move, from -> to (the engine run with and
  *  without it, on the newest day, whole day). Nothing is written. `at` = the inputs it was reviewed on. */
 export async function reviewLogChange(change: LogChange): Promise<{ at: number; rows: number; moved: MovedMo[]; flags: LogFlag[] } | { error: string } | null> {

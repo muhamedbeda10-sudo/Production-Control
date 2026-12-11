@@ -3,30 +3,33 @@
 // (lib/server/tracking.ts reads the database; app/log shows it).
 // the engine's inner file, not its entry: the Log screen loads this file in the browser (#291)
 import type { Cell, LogCheck, OrderFigures, TrackOutput } from "./engine";
-import { ATT_COLS as ATT_COL, LOG_COLS as LOG, WEEKLY_COLS as WEEK, ZERO_COLS as ZERO } from "./engine/inputs/tables";
+import { ATT_COLS as ATT_COL, LOG_COLS as LOG, PMAP_COLS, WEEKLY_COLS as WEEK, ZERO_COLS as ZERO } from "./engine/inputs/tables";
 import { isoOf } from "@/lib/domain/dates";
 import { fgLine } from "./paperLine";
 import { SHIFT_NAMES, type LogDraft } from "./intake";
-import { shopOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
+import { mapRowSubject } from "./partsMap";
+import { screenLineOf, shopOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
 const dayOf = (c: Cell | undefined) => (typeof c === "number" ? isoOf(Math.floor(c)) : text(c));
 
 /** What a Change history row is about: a production row's MO (else its department and day), an attendance row's day,
- *  shift and department (as typed attendance writes it). */
+ *  shift and department (as typed attendance writes it), a Parts Map row's map and line. */
 export function rowSubject(tab: string, cells: readonly Cell[]): string {
   if (tab === "att") return `Attendance ${dayOf(cells[ATT_COL.date])} ${text(cells[ATT_COL.shift])} ${text(cells[ATT_COL.dept])}`.trim();
   if (tab === "log") return text(cells[LOG.mo]) || `Production ${dayOf(cells[LOG.date])} ${text(cells[LOG.stage])}`.trim();
   if (tab === "weekly") return `Weekly plan ${text(cells[WEEK.week])} ${text(cells[WEEK.mo])}`.trim();
+  if (tab === "pmap") return mapRowSubject(cells);
   return tab;
 }
 
 /** The line a recorded row's Change history row is on (AuditLog.line): a production row's (lineOfLog, by its FG or
- *  machine), an attendance or "No production" row's shop (LV for the box shop), else none. */
+ *  machine), an attendance or "No production" row's shop (LV for the box shop), a Parts Map row's line, else none. */
 export function auditLineOf(tab: string, cells: readonly Cell[]): ProductLine | null {
   if (tab === "log") return lineOfLog(cells, undefined);
   if (tab === "att") return lineOfDept(text(cells[ATT_COL.dept]));
   if (tab === "zero") return lineOfDept(text(cells[ZERO.dept]));
+  if (tab === "pmap") return screenLineOf(cells[PMAP_COLS.line]);
   return null;
 }
 

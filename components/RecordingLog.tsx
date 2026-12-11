@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Ban, CircleSlash, ClipboardList, FileImage, FileSpreadsheet, FileText, History, Pencil, Undo2, Users, Factory, LayoutList } from "lucide-react";
 import { FilterBar, FilterSelect, IconToggle, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
+import { MovedMos } from "@/components/MovedMos";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { Button, DateInput, IconButton, Select, Checkbox, Segmented } from "@/components/primitives";
 import { EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
@@ -465,26 +466,7 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
       )}
       {review && (
         <ModalSection title="What it changes" hint="The engine run with and without it, every MO whose figures move.">
-          {review.moved.length === 0 ? <p className="text-sm text-muted">No MO&apos;s figures move.</p> : (
-            <TableFrame density="own">
-            <table className="erp-table grid-lines w-full border-collapse log-table">
-              <thead><tr><th>MO</th><th>Line</th><th>Complete</th><th>Status</th></tr></thead>
-              <tbody>
-                {review.moved.map((m) => (
-                  <tr key={m.mo + m.line}>
-                    <td className="log-code">{m.mo}</td><td>{m.line}</td>
-                    {m.was.done === m.now.done && m.was.status === m.now.status
-                      ? <td colSpan={2} className="text-muted">its stage figures move (complete {m.now.done}{m.now.status ? `, ${m.now.status}` : ""})</td>
-                      : <>
-                        <td className="tabnum">{m.was.done} → <b>{m.now.done}</b></td>
-                        <td>{m.was.status === m.now.status ? m.now.status : <>{m.was.status || "—"} → <b>{m.now.status}</b></>}</td>
-                      </>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            </TableFrame>
-          )}
+          <MovedMos moved={review.moved} />
         </ModalSection>
       )}
       {error && <p className="text-sm font-semibold text-bad-fg" role="alert">{error}</p>}
