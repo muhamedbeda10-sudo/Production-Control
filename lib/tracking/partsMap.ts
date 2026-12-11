@@ -17,6 +17,10 @@ export interface LibraryPart {
   qty_per_unit: string | number;
   in_cut_set: string;
   confidence?: string;
+  /** The drawing's size as the library writes it ("3thx690x64"), its thickness (mm) and its material (#391). */
+  size_text?: string;
+  thk_mm?: string | number;
+  material?: string;
 }
 
 const WIDTH = 12;
@@ -58,6 +62,8 @@ export function bomsWithoutMap(pmap: Grid, boms: readonly Cell[]): string[] {
 
 /** The library's assembly → the plan's component (the first two letters of the assembly: "CF Core Frame" …). */
 const ASSEMBLY: Record<string, string> = { CF: "Core", TC: "Top Cover", TN: "Tank", CB: "Cable Box", MB: "Mono Box", AR: "Arrester Bracket" };
+/** The plan component a library assembly belongs to ("CB Cable Box" -> "Cable Box"); "" when it names none. */
+export const componentOfAssembly = (assembly: string): string => ASSEMBLY[String(assembly ?? "").trim().slice(0, 2).toUpperCase()] ?? "";
 /** The components in the plan's order (lib/tracking/planMarks.ts), for the rows' order. */
 const COMPONENT_ORDER = ["Core", "Top Cover", "Tank", "Cable Box", "Mono Box", "Arrester Bracket"];
 
@@ -109,7 +115,7 @@ export function seedPartsMap(bom: string, library: readonly LibraryPart[], pmap:
     libraryParts++;
     const qty = Number(p.qty_per_unit) || 0;
     const v = votes.get(norm(p.part_name));
-    const comp = ASSEMBLY[String(p.assembly ?? "").trim().slice(0, 2).toUpperCase()];
+    const comp = componentOfAssembly(p.assembly);
     const own = v && comp ? new Map([...v.lines].filter(([k]) => k.startsWith(comp + "|"))) : null;
     const pick = own?.size ? own : v?.lines;
     if (!pick?.size) { unplaced.push({ name: String(p.part_name ?? "").trim(), assembly: String(p.assembly ?? "").trim(), qty }); continue; }
@@ -156,13 +162,17 @@ export const seedSignature = (s: Pick<PartsMapSeed, "rows">): string => JSON.str
  *  the engine's last look-up) and the meter boxes' (MB). */
 export const PMAP_LINES: Record<ProductLine, readonly string[]> = { TR: ["TX"], LV: ["USS", "PSS"], MB: ["MB"] };
 
-/** What a person types on a map line. */
-export interface MapLineFields { component: string; partNo: number | null; name: string; pcs: number | null; key: boolean; bent: boolean }
+/** What a person types on a map line. `libNames`: the cutting library's cut parts the line is (#391: the one parts list,
+ *  a part # linked to its drawings; a transformer BoM's only), as the library names them. */
+export interface MapLineFields { component: string; partNo: number | null; name: string; pcs: number | null; key: boolean; bent: boolean; libNames: string[] }
+
+/** A map row's library names: the column's names split on " / " (how the seed and the sheet write them). */
+export const libNamesOf = (v: Cell | undefined): string[] => String(v ?? "").split(" / ").map((n) => n.trim().replace(/\s+/g, " ")).filter(Boolean);
 
 /** A stored map row's typed fields. */
 export function mapLineFields(cells: readonly Cell[]): MapLineFields {
   const num = (v: Cell | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-  return { component: String(cells[P.component] ?? "").trim(), partNo: num(cells[P.partNo]), name: String(cells[P.name] ?? "").trim(), pcs: num(cells[P.pcs]), key: yes(cells[P.key]), bent: yes(cells[P.bent]) };
+  return { component: String(cells[P.component] ?? "").trim(), partNo: num(cells[P.partNo]), name: String(cells[P.name] ?? "").trim(), pcs: num(cells[P.pcs]), key: yes(cells[P.key]), bent: yes(cells[P.bent]), libNames: libNamesOf(cells[P.libNames]) };
 }
 
 /** One change to a map, one line at a time: never a delete (ADR 0007). */
@@ -185,7 +195,7 @@ const TYPED = "Typed";
  * the part numbers of the map's other live lines, by component, lower case (the engine keeps one line per model +
  * component + part #: a second would silently replace the first).
  */
-export function mapLineIssues(f: MapLineFields, parts: readonly string[], taken: ReadonlyMap<string, ReadonlySet<number>>): { issues: string[]; component: string } {
+export function mapLineIssues(f: MapLineFields, parts: readonly string[], taken: ReadonlyMap<string, ReadonlySet<number>>, library: readonly LibraryPart[] | null = null): { issues: string[]; component: string } {
   const issues: string[] = [];
   const component = parts.find((p) => norm(p) === norm(f.component)) ?? "";
   if (!norm(f.component)) issues.push("pick a component");
@@ -194,16 +204,23 @@ export function mapLineIssues(f: MapLineFields, parts: readonly string[], taken:
   else if (component && taken.get(norm(component))?.has(f.partNo)) issues.push(`${component} #${f.partNo} is on this map already`);
   if (!f.name.trim()) issues.push("type the part's name");
   if (f.pcs === null || !Number.isFinite(f.pcs) || f.pcs <= 0 || f.pcs > MAX_PCS) issues.push(`the pieces per unit are a number above 0, at most ${MAX_PCS}`);
+  if (library) { // the BoM's cut parts in the library: a link names one of them (an unknown name may stay as it was)
+    const known = new Set(library.map((p) => norm(p.part_name)));
+    const wrong = f.libNames.filter((n) => !known.has(norm(n)));
+    if (wrong.length) issues.push(`${wrong.join(", ")} ${wrong.length === 1 ? "is not a cut part" : "are not cut parts"} of this BOM in the cutting library`);
+  }
   return { issues, component };
 }
 
 /** A stored row with the typed fields in place: its confidence becomes "Typed" (a person said so), its reason for Bent
- *  goes when Bent flips, its library names and source are kept (Change history keeps the row before). */
+ *  goes when Bent flips, its library names are the fields' (#391), its source is kept (Change history keeps the row
+ *  before). */
 export function editedMapCells(cells: readonly Cell[], f: MapLineFields, component: string): Cell[] {
   const r: Cell[] = Array.from({ length: Math.max(WIDTH, cells.length) }, (_, i) => cells[i] ?? "");
   r[P.component] = component; r[P.partNo] = f.partNo ?? ""; r[P.name] = f.name.trim().replace(/\s+/g, " "); r[P.pcs] = f.pcs ?? "";
   if (yes(cells[P.bent]) !== f.bent) r[P.bentWhy] = "";
   r[P.key] = f.key ? "Yes" : "No"; r[P.bent] = f.bent ? "Yes" : "No"; r[P.confidence] = TYPED;
+  r[P.libNames] = f.libNames.join(" / ");
   return r;
 }
 
@@ -218,6 +235,41 @@ export function typedMapCells(line: string, model: string, f: MapLineFields, com
 export function changedMapFields(before: readonly Cell[], after: readonly Cell[]): string[] {
   const a = mapLineFields(before), b = mapLineFields(after);
   return (Object.keys(a) as (keyof MapLineFields)[]).filter((k) => String(a[k]).trim() !== String(b[k]).trim());
+}
+
+// ---- One parts list (#391): a TR map line linked to its cut parts in the cutting library ----
+
+/** A library cut part as the Parts maps window shows it beside a line. */
+export interface LinkedPart { name: string; assembly: string; size: string; thk: number | null; material: string; qty: number }
+/** A map line's link: its library parts found, the names the library does not have (for this BoM), and the pieces per
+ *  unit they add up to (null when none is found). */
+export interface LineLink { parts: LinkedPart[]; unknown: string[]; libPcs: number | null }
+
+/** The BoM's cut parts in the library (the cut set), each once by name. */
+export function libraryOfModel(library: readonly LibraryPart[], model: string): LibraryPart[] {
+  const m = norm(model), seen = new Set<string>();
+  return library.filter((p) => norm(p.model_id) === m && norm(p.in_cut_set).startsWith("yes") && !seen.has(norm(p.part_name)) && !!seen.add(norm(p.part_name)));
+}
+
+const linked = (p: LibraryPart): LinkedPart => {
+  const t = Number(p.thk_mm);
+  return { name: String(p.part_name ?? "").trim(), assembly: String(p.assembly ?? "").trim(), size: String(p.size_text ?? "").trim(), thk: Number.isFinite(t) && t > 0 ? t : null, material: String(p.material ?? "").trim(), qty: Number(p.qty_per_unit) || 0 };
+};
+
+/**
+ * Each live line's link to the BoM's library parts (`lib`: libraryOfModel), and the library parts no live line names
+ * (a gap of the one list: a drawing the papers never count). Voided lines take no part.
+ */
+export function libraryLinks<R extends { id: number; libNames: readonly string[]; voided: unknown }>(rows: readonly R[], lib: readonly LibraryPart[]): { links: Map<number, LineLink>; untaken: LinkedPart[] } {
+  const byName = new Map(lib.map((p) => [norm(p.part_name), p]));
+  const taken = new Set<string>(), links = new Map<number, LineLink>();
+  for (const r of rows) {
+    const parts: LinkedPart[] = [], unknown: string[] = [];
+    for (const n of r.libNames) { const p = byName.get(norm(n)); if (p) parts.push(linked(p)); else unknown.push(n); }
+    if (!r.voided) for (const p of parts) taken.add(norm(p.name));
+    links.set(r.id, { parts, unknown, libPcs: parts.length ? Math.round(parts.reduce((t, p) => t + p.qty, 0) * 1000) / 1000 : null });
+  }
+  return { links, untaken: lib.filter((p) => !taken.has(norm(p.part_name))).map(linked) };
 }
 
 /** A map row's name in Change history: "Parts map 10004E13M14 · Cable Box #7". */

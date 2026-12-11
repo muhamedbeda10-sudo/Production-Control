@@ -17,7 +17,7 @@ describe.skipIf(!URL)("#386: a parts map's lines by hand on a real database", ()
   let db: typeof import("@/lib/db").prisma;
   const by = { id: null, name: "Test" };
   const BOM = "12011E18M14"; // a BoM of the TX plan with no map on 09-12
-  const line: MapLineFields = { component: "tank", partNo: 1, name: "Tank body", pcs: 1, key: true, bent: true };
+  const line: MapLineFields = { component: "tank", partNo: 1, name: "Tank body", pcs: 1, key: true, bent: true, libNames: [] };
   const at = async () => (await db.trackMeta.findUniqueOrThrow({ where: { id: 1 } })).importedAt.getTime();
 
   beforeAll(async () => {
@@ -109,7 +109,7 @@ describe.skipIf(!URL)("#386: a parts map's lines by hand on a real database", ()
 
   it("changes the LV panels' generic map, on its own line", async () => {
     const [first] = (await M.partsMapView("LV", "USS"))!.rows;
-    const change = { kind: "edit" as const, line: "LV" as const, id: first.id, fields: { component: first.component, partNo: first.partNo, name: `${first.name} (checked)`, pcs: first.pcs, key: first.key, bent: first.bent } };
+    const change = { kind: "edit" as const, line: "LV" as const, id: first.id, fields: { component: first.component, partNo: first.partNo, name: `${first.name} (checked)`, pcs: first.pcs, key: first.key, bent: first.bent, libNames: first.libNames } };
     expect(await M.saveMapChange(change, await at(), by, "")).toEqual({ ok: true });
     const a = await db.auditLog.findFirstOrThrow({ where: { table: "TrackRow", rowId: String(first.id) } });
     expect([a.line, a.subject]).toEqual(["LV", `Parts map USS · ${first.component} #${first.partNo}`]);
