@@ -21,3 +21,11 @@ Transformers only: LV panels and meter boxes have no cutting library in the plan
 - A change to how plan.py makes rows, or to how nesting.py nests, shows in Free nesting with no change here.
 - The day's nest loop moved into `nesting.nest_groups` (no number changes: the build calls it the same way).
 - A job's drawings and files are read through `/api/image` and `/api/download` (under `97_App/data`).
+
+## Addendum (#392, 11-12): the free job may be filled from orders
+
+Beda 11-12 (thread "Plan flexible nesting and part tracking"): nest exactly what is picked (an SO's MOs, some MOs, mixed with models and parts) and only **what is left to cut** = needed - the pieces recorded at Cutting per part # on the cutting papers, loose pieces included.
+
+- Production Control is the one count of "cut": `GET /api/planning/order-parts` (planner key) gives the TR plan orders still to cut and, for the picked MOs, each part #'s needed / cut / left at Cutting from the engine's Parts window blocks (`orderPartsOf`, #390) and its drawings from its Parts Map line (`libNames`, #391; `lib/tracking/cuttingOrders.ts`). The planner keeps no second count.
+- `core/free_nest.orders_lines` turns them into the job's lines through the plan's own rows of the model (the rows named as plan.py names them: D073 rating tag moved, the drawing size dropped): a part # left is split over its drawings' rows by their pieces per unit, rounded up; a component with no part # lines (no parts map) is cut by whole units (every Bodor row of it x the units left). It says per MO + part # what it added, or why not (cut in full, no drawing linked, not a Bodor laser part, BoM not in the library). The lines are then a free job's lines like any other: editable, nested as above, nothing written.
+- Still transformers only.

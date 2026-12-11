@@ -2,10 +2,10 @@
 plan. The engine does the work (engine/plan_build/plan/free_nest.py: the plan's own rows of the parts, the plan's own
 nest); the app keeps the jobs in 97_App/data/free_nest/<id>/ (job.json, job.log, work/, out/) and runs one at a time, in
 the background at a lower CPU priority. A job never writes to a plan, the backlog or the machines."""
-import datetime as dt, json, os, re, shutil, signal, subprocess, tempfile, threading, time
+import datetime as dt, json, math, os, re, shutil, signal, subprocess, tempfile, threading, time
 from .common import DATA_DIR, background
-from . import runner
-from .library import model_ids
+from . import main_app, runner
+from .library import get_table, model_ids
 
 ROOT = os.path.join(DATA_DIR, 'free_nest')
 PARTS_DIR = os.path.join(ROOT, '_parts')
@@ -93,13 +93,20 @@ def lines_value(lines):
         if not ln['model'] or not ln['part'] or not ln['mat']: raise ValueError(f'Line {i}: model, part and material are needed')
         if ln['assy'] not in ASSYS: raise ValueError(f'Line {i}: assembly {ln["assy"]!r} is not one of {", ".join(ASSYS)}')
         if not re.fullmatch(r'\d{3,4}x\d{3,4}', ln['size']): raise ValueError(f'Line {i}: sheet size {ln["size"]!r} is not like 1220x2440')
-        k = tuple(ln[f] for f in ('model', 'assy', 'part', 'thk', 'mat', 'size'))
-        if k in out:      # two whole-unit lines of one part: their units add up; with loose pieces the line is loose
-            o = out[k]; o['units'] = o['units'] + ln['units'] if o['units'] and ln['units'] else 0; o['qty'] += ln['qty']
-            if o['qty'] > MAX_QTY: raise ValueError(f'{ln["part"]}: more than {MAX_QTY} pieces')
-        else:
-            out[k] = ln
+        _add(out, ln)
+        if out[_line_key(ln)]['qty'] > MAX_QTY: raise ValueError(f'{ln["part"]}: more than {MAX_QTY} pieces')
     return list(out.values())
+
+
+def _line_key(ln):
+    return tuple(ln[f] for f in ('model', 'assy', 'part', 'thk', 'mat', 'size'))
+
+
+def _add(out, ln):
+    """ln into {key: line}: two whole-unit lines of one part add their units; with loose pieces the line is loose"""
+    k = _line_key(ln)
+    if k not in out: out[k] = dict(ln); return
+    o = out[k]; o['units'] = o['units'] + ln['units'] if o['units'] and ln['units'] else 0; o['qty'] += ln['qty']
 
 
 def start(cfg, lines, method=None):
@@ -220,3 +227,93 @@ def result(cfg, jid):
     R.update(id=jid, base=base, all_dxf=f'{base}/nest_dxf/ALL_DXF.zip' if os.path.exists(zp) else '',
              lines=json.load(open(os.path.join(f, 'job.json'), encoding='utf-8'))['lines'])
     return R
+
+
+# ---------------- from orders (#392, ADR 0039 addendum) ----------------
+# Production Control says what is left to cut per MO and part # (the pieces recorded at Cutting on the cutting papers, loose
+# pieces included: its figure is the only "cut") and which library drawings each part # is (its Parts Map line, #391); here
+# the drawings become the plan's own Bodor rows of the model, so a job from orders nests as any free job.
+COMPONENT = {'CF': 'Core', 'TC': 'Top Cover', 'TN': 'Tank', 'CB': 'Cable Box', 'MB': 'Mono Box', 'AR': 'Arrester Bracket'}  # library assembly -> plan component (lib/tracking/partsMap.ts)
+GROUP = {'core': 'CF', 'core frame': 'CF', 'top cover': 'TC', 'arrester bracket': 'TC', 'tank': 'TN', 'mono box': 'TN', 'cable box': 'CB'}  # component -> plan.py group
+MAX_ORDERS = 200
+
+
+def _low(v):
+    return re.sub(r'\s+', ' ', str(v or '')).strip().lower()
+
+
+def _comp(v):
+    """a plan component as one text (the engine reads "Core Frame" as "Core")"""
+    c = _low(v)
+    return 'core' if c == 'core frame' else c
+
+
+def canon_name(p):
+    """a library part name as plan.py names its row (D073: a leading rating tag goes to the end)"""
+    return re.sub(r'^\s*\((\d[^)]*)\)\s*(\S.*)$', r'\2 (\1)', str(p)).strip()
+
+
+def _row_name(part):
+    """a plan row's part as the library names it: canon_name, without the drawing size plan.py adds (nm: ' (L×W)')"""
+    return _low(re.sub(r'\s*\(\d+×\d+\)$', '', str(part)))
+
+
+def _connected(got):
+    if got is None: raise RuntimeError('Production Control is not connected (PLANNING_SHARED_KEY): its orders cannot be read')
+    return got
+
+
+def order_list():
+    """the TR plan orders still to cut, to pick from: {orders: [{so, mo, bom, month, qty, status, components: [{component,
+    plan, cut, left}]}], countedTo}"""
+    return _connected(main_app.cutting_orders())
+
+
+def _components(cfg, model):
+    """{plan row name (_row_name): component} of a model, from the library's cut parts (their assembly)"""
+    out = {}
+    for r in get_table(cfg, 'parts')['rows']:
+        if _low(r.get('model_id')) == _low(model):
+            c = COMPONENT.get(str(r.get('assembly') or '').strip()[:2].upper())
+            if c: out.setdefault(_low(canon_name(r.get('part_name'))), _comp(c))
+    return out
+
+
+def orders_lines(cfg, mos):
+    """the picked MOs' pieces left to cut as free nesting lines (one per part, as a job takes them), and what each part #
+    gave: {lines, report, countedTo}.
+    A part # left is split over the Bodor rows of its drawings by their pieces per unit (rounded up); a component with no
+    part # lines (its parts map unknown) is cut by whole units: every Bodor row of it x the units left. report = one row per
+    MO + component + part #: needed / cut / left, the pieces it adds and, when it adds none, why."""
+    mos = [str(m).strip() for m in (mos or []) if str(m).strip()]
+    if not mos: raise ValueError('Pick at least one order')
+    if len(mos) > MAX_ORDERS: raise ValueError(f'At most {MAX_ORDERS} orders at once')
+    got = _connected(main_app.cutting_orders(mos))
+    known, lines, report = model_ids(cfg), {}, []
+    for o in got.get('orders') or []:
+        model = str(o.get('bom') or '').strip()
+        head = dict(so=o.get('so', ''), mo=o.get('mo', ''), bom=model)
+        rows = parts(cfg, model)['parts'] if model in known else []
+        comp = _components(cfg, model) if rows else {}
+        for c in o.get('components') or []:
+            group, own = GROUP.get(_low(c['component'])), _comp(c['component'])
+            mine = [r for r in rows if group in (None, r['assy']) and comp.get(_row_name(r['part'])) in (None, own)]
+            def add(base, made, units=0):
+                pcs = 0
+                for r, q in made:
+                    if q > 0: _add(lines, dict(model=r['model'], assy=r['assy'], part=r['part'], thk=r['thk'], mat=r['mat'], size=r['size'], qty=q, units=units)); pcs += q
+                report.append(dict(base, pieces=pcs, why='' if pcs else 'not cut on the Bodor laser (angles and bars go to the saw)'))
+            if not c.get('parts'):          # whole units: the component's every Bodor row
+                base = dict(head, component=c['component'], no=None, name='whole units (no parts map)', needed=c['plan'], cut=c['cut'], left=c['left'], unit='units')
+                if not rows: report.append(dict(base, pieces=0, why=f'{model or "(no BoM)"} is not a model of the cutting library')); continue
+                add(base, [(r, r['per_unit'] * c['left']) for r in mine if comp.get(_row_name(r['part'])) == own], c['left']); continue
+            for p in c['parts']:
+                base = dict(head, component=c['component'], no=p.get('no'), name=p.get('name', ''), needed=p['needed'], cut=p['cut'], left=p['left'], unit='pcs')
+                if p['left'] <= 0: report.append(dict(base, pieces=0, why='cut in full')); continue
+                if not rows: report.append(dict(base, pieces=0, why=f'{model or "(no BoM)"} is not a model of the cutting library')); continue
+                names = {_low(canon_name(n)) for n in p.get('libNames') or []}
+                if not names: report.append(dict(base, pieces=0, why='no drawing linked to this part # (Parts maps)')); continue
+                hit = [r for r in mine if _row_name(r['part']) in names] or [r for r in rows if _row_name(r['part']) in names]
+                per = p.get('perUnit') or sum(r['per_unit'] for r in hit) or 1
+                add(base, [(r, math.ceil(p['left'] * r['per_unit'] / per - 1e-9)) for r in hit])
+    return dict(lines=list(lines.values()), report=report, countedTo=got.get('countedTo'))

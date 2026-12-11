@@ -132,6 +132,11 @@ export type NestMethod = "operator" | "repeat_fill" | "hybrid" | "auto";
 export interface FreePart { model: string; assy: string; part: string; thk: number; mat: string; size: string; per_unit: number; L: number | null; W: number | null }
 /** A line to nest: a part (its key) and its pieces; units = the whole units it is part of (a quick add), 0 = loose pieces. */
 export interface FreeLine { model: string; assy: string; part: string; thk: number; mat: string; size: string; qty: number; units: number }
+/** #392 a TR plan order still to cut (Production Control's plan): its components at Cutting, whole units planned / cut / left. */
+export interface FreeOrder { so: string; mo: string; bom: string; month: string; qty: number; status: string; components: { component: string; plan: number; cut: number; left: number }[] }
+/** #392 what one MO + component + part # gave: needed / cut / left (pieces, or whole units with no parts map), the pieces it
+ *  adds and, when none, why. */
+export interface FreeOrderPart { so: string; mo: string; bom: string; component: string; no: number | null; name: string; needed: number; cut: number; left: number; unit: "pcs" | "units"; pieces: number; why: string }
 export interface FreeJob {
   id: string; created: string; method: NestMethod; lines: number; pieces: number; models: string[]; state: "running" | "done" | "failed";
   progress?: string; elapsed_s?: number; totals?: FreeTotals; seconds?: number; missing?: number; error?: string;
@@ -366,6 +371,8 @@ export const api = {
   nesting: (path: string) => call<Nesting>(`/api/nesting?path=${q(path)}`),
   freeModels: () => call<string[]>("/api/free_nest/models"),
   freeParts: (model: string) => call<{ model: string; parts: FreePart[] }>(`/api/free_nest/parts?model=${q(model)}`),
+  freeOrders: () => call<{ orders: FreeOrder[]; countedTo: string | null }>("/api/free_nest/orders"),
+  freeFromOrders: (mos: string[]) => post<{ lines: FreeLine[]; report: FreeOrderPart[]; countedTo: string | null }>("/api/free_nest/from_orders", { mos }),
   freeJobs: () => call<{ running: boolean; jobs: FreeJob[] }>("/api/free_nest/jobs"),
   freeResult: (id: string) => call<FreeResult>(`/api/free_nest/result?id=${q(id)}`),
   freeStart: (lines: FreeLine[], method: NestMethod) => post<{ id: string }>("/api/free_nest/start", { lines, method }),

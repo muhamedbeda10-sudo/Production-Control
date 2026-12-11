@@ -8,6 +8,10 @@ one integrated app, no duplicated data). The planner reads; it never writes ther
   GET {ATC_APP_URL}/api/planning/actuals?plan=<id>&plan=<id>   the complete units each plan's own machine records make:
                                               {plans: {<id>: {onMachines, units: [{order, assy, complete, ...}]}},
                                               orders: [{order, assy, complete}] across those plans (ADR 0032)} (spec #124)
+  GET {ATC_APP_URL}/api/planning/order-parts[?mo=<MO>&mo=<MO>]  the TR plan orders still to cut (#392): {orders: [{so, mo,
+                                              bom, month, qty, status, components: [{component, plan, cut, left, parts: [{no,
+                                              name, perUnit, needed, cut, left, libNames}]}]}], countedTo}; parts only for the MOs
+                                              picked (the pieces recorded at Cutting per part #, its drawings in the library)
 
 Both with the header X-Planning-Key = env PLANNING_SHARED_KEY. ATC_APP_URL defaults to http://127.0.0.1:3000 (both
 apps on one machine / one server). Without the key the main app is 'not connected' and the planner works alone on its
@@ -81,6 +85,13 @@ def plan_units(plan_ids):
     Production Control that does not send it."""
     got = _get('/api/planning/actuals?' + urllib.parse.urlencode([('plan', p) for p in plan_ids]), fresh=True)
     return None if got is None else dict(plans=got.get('plans') or {}, orders=got.get('orders'))
+
+
+def cutting_orders(mos=()):
+    """the TR plan orders still to cut, or the picked MOs with each part #'s pieces needed / cut / left and its drawings
+    (#392; always fresh: the floor records move) -> {orders, countedTo}; None when not connected. Raises RuntimeError."""
+    q = urllib.parse.urlencode([('mo', m) for m in mos])
+    return _get('/api/planning/order-parts' + (f'?{q}' if q else ''), fresh=True)
 
 
 def _note(ok, err):

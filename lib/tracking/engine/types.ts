@@ -195,6 +195,8 @@ export interface OrderPartsComponent { component: string; stages: OrderPartsStag
 /** An MO's components, stages and parts to date, as the Details tab lists them (#390: the Parts window). */
 export interface OrderParts {
   key: string; line: Line; mo: string; soi: string; fgBom: string; month: string; plannedQty: number; status: string;
+  /** The order's BoM as the plan writes it (TX: its parts map's and the cutting library's model; LV / MB: ''). */
+  bom: string;
   components: OrderPartsComponent[];
 }
 /** One part-level bucket worked on the report day: its pieces, whole units and loose pieces. */

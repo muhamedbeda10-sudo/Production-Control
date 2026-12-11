@@ -1,8 +1,8 @@
 // Run: npm test (node --test). #378 the free nesting list: units of a model, loose parts, the same part twice.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addLines, countValue, MAX_UNITS, partLine, unitLines } from "./freeNest.ts";
-import type { FreePart } from "./api.ts";
+import { addLines, countValue, leftWords, MAX_UNITS, ordersMatching, partLine, unitLines } from "./freeNest.ts";
+import type { FreeOrder, FreePart } from "./api.ts";
 
 const part = (part: string, per_unit: number, thk = 3): FreePart => ({ model: "M1", assy: "CB", part, thk, mat: "MS HR", size: "1500x3000", per_unit, L: 100, W: 50 });
 const P = [part("Front cover", 1), part("Gland plate", 2)];
@@ -24,4 +24,15 @@ test("the same part twice is one line: pieces and whole units added, loose piece
 test("pieces and units typed by hand: whole numbers 1 to the limit", () => {
   assert.deepEqual(["4", "0", "2.5", "", " ", "abc", "10001", "10000"].map((v) => countValue(v)), [4, null, null, null, null, null, null, 10000]);
   assert.deepEqual(["1000", "1001"].map((v) => countValue(v, MAX_UNITS)), [1000, null]);
+});
+
+const order = (mo: string, so: string, bom: string): FreeOrder => ({ so, mo, bom, month: "Dec-2026", qty: 5, status: "In Progress", components: [{ component: "Cable Box", plan: 5, cut: 2, left: 3 }, { component: "Tank", plan: 5, cut: 4, left: 1 }] });
+
+test("#392 orders found by SO, MO, BoM or month, every word", () => {
+  const O = [order("PF01/MO/46492", "S01260-6", "12007E15M13"), order("PF01/MO/49333", "S01328-25", "12015E13M15")];
+  assert.deepEqual(ordersMatching(O, "s01328").map((o) => o.mo), ["PF01/MO/49333"]);
+  assert.deepEqual(ordersMatching(O, "12007 dec").map((o) => o.mo), ["PF01/MO/46492"]);
+  assert.equal(ordersMatching(O, "  ").length, 2);
+  assert.equal(ordersMatching(O, "nov").length, 0);
+  assert.equal(leftWords(O[0]), "Cable Box 3 · Tank 1");
 });

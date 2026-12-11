@@ -103,5 +103,88 @@ class PartsOfTheLibrary(unittest.TestCase):
         self.assertIn('14002E13M13', F.models(cfg))
 
 
+def _row(part, assy='CB', per_unit=1, thk=3.0, size='1220x2440', model='M1'):
+    return dict(model=model, assy=assy, part=part, thk=thk, mat='MS HR', size=size, per_unit=per_unit, L=100.0, W=50.0)
+
+
+def _lib(*rows):
+    return dict(rows=[dict(model_id='M1', assembly=a, part_name=n) for a, n in rows])
+
+
+class FromOrders(unittest.TestCase):
+    """#392: Production Control's pieces left per MO and part # become free nesting lines through each part #'s drawings"""
+    ROWS = [_row('Gland plate 1 (588×83)', per_unit=1), _row('Gland plate 2 (588×202)', per_unit=1), _row('Front cover'), _row('Lid', 'TC', 2),
+            _row('Non magnetic plate (1KV_4500A)', 'CB'), _row('Mono box side', 'TN', 2), _row('Tank wall', 'TN', 4)]
+    LIB = _lib(('CB Cable Box', 'Gland plate 1'), ('CB Cable Box', 'Gland plate 2'), ('CB Cable Box', 'Front cover'), ('TC Top Cover', 'Lid'),
+               ('CB Cable Box', '(1KV_4500A) Non magnetic plate'), ('MB Mono Box', 'Mono box side'), ('TN Tank', 'Tank wall'))
+
+    def run_with(self, orders, mos=('MO1',)):
+        with mock.patch.object(F.main_app, 'cutting_orders', return_value=dict(orders=orders, countedTo='2026-12-09')) as call, \
+             mock.patch.object(F, 'model_ids', return_value={'M1': {}}), mock.patch.object(F, 'get_table', return_value=self.LIB), \
+             mock.patch.object(F, 'parts', return_value=dict(model='M1', parts=self.ROWS)):
+            out = F.orders_lines({}, list(mos))
+            call.assert_called_once_with(list(mos))
+            return out
+
+    @staticmethod
+    def order(*components, bom='M1'):
+        return dict(so='S1-1', mo='MO1', bom=bom, month='Dec-2026', qty=21, status='In Progress', components=list(components))
+
+    @staticmethod
+    def part(no, left, names, per=2, needed=42):
+        return dict(no=no, name=f'part {no}', perUnit=per, needed=needed, cut=needed - left, left=left, libNames=names)
+
+    def test_a_part_left_is_split_over_its_drawings(self):
+        c = dict(component='Cable Box', plan=21, cut=14, left=7, parts=[self.part(7, 14, ['Gland plate 1', 'gland plate 2'])])
+        out = self.run_with([self.order(c)])
+        self.assertEqual([(l['part'], l['qty'], l['units']) for l in out['lines']], [('Gland plate 1 (588×83)', 7, 0), ('Gland plate 2 (588×202)', 7, 0)])
+        self.assertEqual([(r['mo'], r['no'], r['needed'], r['cut'], r['left'], r['pieces'], r['why']) for r in out['report']], [('MO1', 7, 42, 28, 14, 14, '')])
+        self.assertEqual(out['countedTo'], '2026-12-09')
+
+    def test_loose_pieces_round_up_and_a_rating_tag_matches(self):
+        c = dict(component='Cable Box', plan=21, cut=14, left=7, parts=[self.part(3, 3, ['(1KV_4500A) Non magnetic plate'], per=2)])
+        self.assertEqual([(l['part'], l['qty']) for l in self.run_with([self.order(c)])['lines']], [('Non magnetic plate (1KV_4500A)', 2)])
+
+    def test_why_a_part_adds_nothing(self):
+        c = dict(component='Cable Box', plan=21, cut=14, left=7, parts=[
+            self.part(1, 0, ['Front cover']), self.part(2, 5, []), self.part(4, 5, ['Bought gasket'])])
+        out = self.run_with([self.order(c)])
+        self.assertEqual(out['lines'], [])
+        self.assertEqual([r['why'] for r in out['report']], ['cut in full', 'no drawing linked to this part # (Parts maps)', 'not cut on the Bodor laser (angles and bars go to the saw)'])
+        out = self.run_with([self.order(c, bom='X9')])
+        self.assertTrue(all('not a model of the cutting library' in r['why'] for r in out['report'] if r['left'] > 0))
+
+    def test_a_component_with_no_part_lines_is_cut_by_whole_units(self):
+        out = self.run_with([self.order(dict(component='Mono Box', plan=21, cut=18, left=3, parts=[]))])
+        self.assertEqual([(l['part'], l['qty'], l['units']) for l in out['lines']], [('Mono box side', 6, 3)])     # not the tank's rows
+        self.assertEqual(out['report'][0]['unit'], 'units')
+
+    def test_refused_plainly(self):
+        with self.assertRaisesRegex(ValueError, 'at least one'): F.orders_lines({}, [])
+        with self.assertRaisesRegex(ValueError, 'At most'): F.orders_lines({}, [str(i) for i in range(F.MAX_ORDERS + 1)])
+        with mock.patch.object(F.main_app, 'cutting_orders', return_value=None):
+            with self.assertRaisesRegex(RuntimeError, 'not connected'): F.orders_lines({}, ['MO1'])
+            with self.assertRaisesRegex(RuntimeError, 'not connected'): F.order_list()
+
+    def test_lines_from_orders_are_a_job_s_lines(self):
+        c = dict(component='Cable Box', plan=21, cut=14, left=7, parts=[self.part(7, 14, ['Gland plate 1', 'Gland plate 2'])])
+        lines = self.run_with([self.order(c), self.order(c)])['lines']                 # two MOs: one line per part
+        self.assertEqual([(l['qty'], l['units']) for l in lines], [(14, 0), (14, 0)])
+        self.assertEqual(F.lines_value(lines), lines)
+
+
+class NamesOfTheLibrary(unittest.TestCase):
+    def test_every_bodor_row_is_a_library_name(self):
+        """a part # links library names; plan.py names its rows from them (D073): canon_name must give the same name"""
+        from core.common import load_config
+        cfg = load_config()
+        with mock.patch.object(F, 'PARTS_DIR', tempfile.mkdtemp()), mock.patch.dict(F._PARTS, clear=True):
+            rows = F.parts(cfg, '14002E13M13')['parts']
+        names = {F._low(F.canon_name(r['part_name'])) for r in F.get_table(cfg, 'parts')['rows'] if r['model_id'] == '14002E13M13'}
+        self.assertEqual([r['part'] for r in rows if F._row_name(r['part']) not in names], [])
+        self.assertEqual(F.canon_name('(1KV_4500A) Non magnetic plate'), 'Non magnetic plate (1KV_4500A)')
+        self.assertEqual(F._row_name('Earthing lug strip (cut) (50×40)'), 'earthing lug strip (cut)')
+
+
 if __name__ == '__main__':
     unittest.main()
