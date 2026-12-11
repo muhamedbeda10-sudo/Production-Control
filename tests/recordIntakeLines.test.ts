@@ -26,7 +26,7 @@ const draft = (mo: string, fg = ""): LogDraft => ({ sure: true, date: "2026-12-0
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.stages.mockImplementation(async (log: unknown[]) => ({ ahead: log.map(() => []), over: log.map(() => []) }));
+  h.stages.mockImplementation(async (log: unknown[]) => ({ ahead: log.map(() => []), warn: log.map(() => []) }));
   h.inputs.mockResolvedValue({ lists: [[]], plans: { TX: [plan(10, 7, "PF01/MO/48034-001")], LV: [plan(8, 5, "PF01/MO/51000-002")], MB: [] } });
 });
 
@@ -52,7 +52,7 @@ describe("recordIntake by line", () => {
   it("a row ahead of the stage before it is recorded only with its reason, kept in its note (#401)", async () => {
     h.me = { id: 1, name: "Sara", perms: ["report.record"], hidden: [] };
     const ahead = ["Cutting not finished: Cutting has 2 Tank on PF01/MO/48034-001, Welding would have 5"];
-    h.stages.mockResolvedValue({ ahead: [[], ahead], over: [[], []] });
+    h.stages.mockResolvedValue({ ahead: [[], ahead], warn: [[], []] });
     const weld = { ...draft("48034-001"), stage: "Welding" };
     const r = await recordIntake({ log: [{ ...draft("48034-001"), ahead: "stray" }, weld], att: [], files: [] });
     expect(r).toEqual({ ok: false, code: "conflict", error: `Production row 2: ahead of the stage before (${ahead[0]}). Say why on the row, or fix it.`, detail: { ahead: [[], ahead] } });

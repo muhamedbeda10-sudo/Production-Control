@@ -58,10 +58,12 @@ const numIn = (v: string): number | null => (v.trim() === "" ? null : Number(v))
 /** What the live checks read of a row: everything but its note, its "sure", its "record anyway" tick, the reason it is
  *  ahead of the stage before and its key. */
 const checkFields = <T extends { key: number; note: string; sure: boolean; anyway?: boolean; ahead?: string }>(r: T) => { const rest: Partial<T> = { ...r }; delete rest.key; delete rest.note; delete rest.sure; delete rest.anyway; delete rest.ahead; return rest; };
-/** A row's stage checks (IntakeStageChecks, one row): ahead of the stage before (needs a reason), more than the plan needs. */
-type StageCheck = { ahead: string[]; over: string[] };
-const NO_STAGE: StageCheck = { ahead: [], over: [] };
-const stagesByKey = (keys: number[], s: IntakeStageChecks) => new Map(keys.map((k, i): [number, StageCheck] => [k, { ahead: s.ahead[i] ?? [], over: s.over[i] ?? [] }]));
+/** A row's stage checks (IntakeStageChecks, one row) and the row as they checked it (`sig`): a check of a row edited since
+ *  no longer counts, so a stale "ahead" never holds Confirm shut (a check that did not answer leaves the old one). */
+type StageCheck = { ahead: string[]; warn: string[]; sig: string };
+const NO_STAGE: StageCheck = { ahead: [], warn: [], sig: "" };
+const sigOf = (r: Row<LogDraft>) => JSON.stringify(checkFields(r));
+const stagesOf = (rows: Row<LogDraft>[], s: IntakeStageChecks) => new Map(rows.map((r, i): [number, StageCheck] => [r.key, { ahead: s.ahead[i] ?? [], warn: s.warn[i] ?? [], sig: sigOf(r) }]));
 
 /** A row's checks: what blocks it, what needs a look, and, for a row flagged as already recorded (or read again), its own
  *  "record anyway" tick (audit LOG-1: one row at a time, never the whole batch; attendance: "replace"). */
@@ -201,14 +203,14 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
   const checkKey = useMemo(() => JSON.stringify([log.map(checkFields), att.map(checkFields)]), [log, att]);
   useEffect(() => {
     if (!answer || saving || (!log.length && !att.length)) return;
-    const lk = log.map((r) => r.key), ak = att.map((r) => r.key), ctl = new AbortController();
+    const rows = log, lk = log.map((r) => r.key), ak = att.map((r) => r.key), ctl = new AbortController();
     const t = setTimeout(() => {
       fetch("/api/report/checks", { method: "POST", signal: ctl.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({
         log: log.map(draftOf), att: att.map(draftOf), files: answer.files.map((f) => ({ sha256: f.sha256, seal: f.seal, name: f.name, size: f.size })),
       }) }).then((r) => (r.ok ? r.json() : null)).then((j: { flags: PaperFlags | null; stages: IntakeStageChecks | null } | null) => {
         if (!j || ctl.signal.aborted) return;
         if (j.flags) setFlags(new Map([...flagsByKey(lk, j.flags.log), ...flagsByKey(ak, j.flags.att)]));
-        if (j.stages) setStageWarn(stagesByKey(lk, j.stages));
+        if (j.stages) setStageWarn(stagesOf(rows, j.stages));
       }).catch(() => undefined); // cancelled, or no answer: the last flags stay, and Confirm checks everything again
     }, 700);
     return () => { clearTimeout(t); ctl.abort(); };
@@ -225,14 +227,15 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
   // "Read other files": they ask first; closing the tab asks too (audit UI2-2)
   const { guard, dialog: leaveDialog } = useLeaveGuard(answer && log.length + att.length > 0 && `The ${log.length + att.length} reviewed row${log.length + att.length === 1 ? "" : "s"} of this read`);
   // a row ahead of the stage before it (welding ahead of cutting) needs the reason typed on it (#401)
-  const aheadOf = (r: Row<LogDraft>) => (stageWarn.get(r.key) ?? NO_STAGE).ahead;
+  const stageOf = (r: Row<LogDraft>) => { const s = stageWarn.get(r.key); return s && s.sig === sigOf(r) ? s : NO_STAGE; };
+  const aheadOf = (r: Row<LogDraft>) => stageOf(r).ahead;
   const noWhy = (r: Row<LogDraft>) => aheadOf(r).length > 0 && !r.ahead?.trim();
   // a row to fix: blocked, no reason for going ahead, or flagged and not ticked; counted per tab, the first one a click away (UI2-10)
   const fixL = log.map((r, i) => !!checks.log[i]?.block.length || noWhy(r) || flagStops(flags.get(r.key), r.anyway));
   const fixA = att.map((r, i) => !!checks.att[i]?.block.length || flagStops(flags.get(r.key), r.anyway));
   const toFix = { log: fixL.filter(Boolean).length, att: fixA.filter(Boolean).length };
   const blocked = log.filter((r, i) => checks.log[i]?.block.length || noWhy(r)).length + checks.att.filter((c) => c.block.length).length;
-  const behind = log.filter((r) => aheadOf(r).length).length;
+  const aheadWhy = log.filter((r) => aheadOf(r).length && !noWhy(r)).length;
   const undecided = [...log, ...att].filter((r) => flagStops(flags.get(r.key), r.anyway)).length;
   const ticked = [...log, ...att].filter((r) => r.anyway && flags.get(r.key)).length;
   const total = log.length + att.length;
@@ -301,7 +304,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
         // detail): the review marks them
         if ("detail" in res) {
           const d = res.detail;
-          if ("ahead" in d) setStageWarn((m) => stagesByKey(lk, { ahead: d.ahead, over: lk.map((k) => m.get(k)?.over ?? []) }));
+          if ("ahead" in d) setStageWarn((m) => stagesOf(log, { ahead: d.ahead, warn: lk.map((k) => m.get(k)?.warn ?? []) }));
           else setFlags(new Map([...flagsByKey(lk, d.log), ...flagsByKey(ak, d.att)]));
         }
         setMsg({ ok: false, text: res.error });
@@ -432,10 +435,10 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                         </thead>
                         <tbody>
                           {log.map((r, i) => {
-                            const c = checks.log[i], sw = stageWarn.get(r.key) ?? NO_STAGE, f = flags.get(r.key) ?? null, why = noWhy(r);
+                            const c = checks.log[i], sw = stageOf(r), f = flags.get(r.key) ?? null, why = noWhy(r);
                             return (
-                              <tr key={r.key} className={`border-t ${c?.block.length || why || flagStops(f, r.anyway) ? "bg-bad-bg/40" : f || !r.sure || sw.ahead.length || sw.over.length || r.moved ? "bg-warn-bg/40" : ""}`}>
-                                <td className="min-w-[8.5rem] max-w-[12rem]">{c && <Check id={`ri-chk-l${r.key}`} block={why ? [...c.block, ...sw.ahead, "say why, or fix the row"] : c.block} warn={[...sw.ahead, ...sw.over, ...c.warn]} flag={f} anyway={!!r.anyway} setAnyway={(v) => tickL(r.key, v)} note={r.note} from={fileName(r.file)}
+                              <tr key={r.key} className={`border-t ${c?.block.length || why || flagStops(f, r.anyway) ? "bg-bad-bg/40" : f || !r.sure || sw.ahead.length || sw.warn.length || r.moved ? "bg-warn-bg/40" : ""}`}>
+                                <td className="min-w-[8.5rem] max-w-[12rem]">{c && <Check id={`ri-chk-l${r.key}`} block={why ? [...c.block, ...sw.ahead, "say why, or fix the row"] : c.block} warn={[...sw.ahead, ...sw.warn, ...c.warn]} flag={f} anyway={!!r.anyway} setAnyway={(v) => tickL(r.key, v)} note={r.note} from={fileName(r.file)}
                                   why={sw.ahead.length ? { value: r.ahead ?? "", set: (v) => setLog((xs) => xs.map((x) => (x.key === r.key ? { ...x, ahead: v } : x))) } : undefined} />}</td>
                                 <td><When date={r.date} shift={r.shift} max={answer.todayISO} set={(p) => setL(r.key, when(p))} checkId={`ri-chk-l${r.key}`} /></td>
                                 <td><Select compact className="w-28" value={r.stage} onChange={(e) => setL(r.key, { stage: e.target.value })} aria-label="Stage"><option value="">-</option>{vocab.stages.map((x) => <option key={x}>{x}</option>)}{r.stage && !vocab.stages.includes(r.stage) && <option>{r.stage}</option>}</Select></td>
@@ -488,7 +491,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
               </div>
             )}
           </div>
-          <ModalActions start={answer ? <span className="text-xs text-muted">{total} row{total === 1 ? "" : "s"}{blocked ? ` · ${blocked} to fix` : ""}{undecided ? ` · ${undecided} to decide` : ""}{blocked + undecided > 0 && <> · <button type="button" className="font-semibold text-brand-ink underline" onClick={firstToFix}>Go to the first</button></>}{behind ? ` · ${behind} ahead of the stage before` : ""} · read for {usdText(answer.costUsd)}</span> : undefined}>
+          <ModalActions start={answer ? <span className="text-xs text-muted">{total} row{total === 1 ? "" : "s"}{blocked ? ` · ${blocked} to fix` : ""}{undecided ? ` · ${undecided} to decide` : ""}{blocked + undecided > 0 && <> · <button type="button" className="font-semibold text-brand-ink underline" onClick={firstToFix}>Go to the first</button></>}{aheadWhy ? ` · ${aheadWhy} ahead of the stage before, with a reason` : ""} · read for {usdText(answer.costUsd)}</span> : undefined}>
             <button type="button" className="btn btn-ghost" onClick={() => guard(close)} disabled={reading || saving}>{answer ? "Cancel" : "Close"}</button>
             {answer && <button type="button" className="btn btn-ghost" onClick={() => guard(reset)} disabled={saving}>Read other files</button>}
             {answer && (

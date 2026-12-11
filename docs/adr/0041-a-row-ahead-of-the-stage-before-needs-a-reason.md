@@ -7,7 +7,8 @@ Now such a row is **recorded only with a reason typed on it**:
 - The live check of the review (the engine's Paper gaps `below` list, a whole-day run with and without the rows, `stageWarnings`) marks the row; a reason box sits in its Check cell and Confirm stays closed until it is filled.
 - Confirm asks the same check again on the server (`recordReview`, `app/report/intakeActions.ts`) and refuses rows ahead with no reason, naming them (detail `{ ahead }`, ADR 0035), since the live check may not have answered. A reason on a row that is not ahead is dropped.
 - The reason is kept in the row's note (`ahead of the stage before: …`, `logCells`), so the Log shows it and the row's Change history holds it. The note is not part of a row's key, so the duplicate checks are unchanged.
-- More than the plan still needs stays a warning.
+- More than the plan still needs stays a warning, and so does a row with no MO and no FG: the engine's list cannot tell which row of that part made the gap.
+- A check of a row edited since is dropped on the review, so a stale answer never holds Confirm shut.
 - Nothing raises the stage before: cutting is never lifted to match welding by this check. (The engine's own floor of ADR 0025 is a separate question, put to Beda on 11-12.)
 
 All three lines: the engine's `below` list covers TR, LV and MB.
@@ -22,6 +23,6 @@ _Rule test: `tests/recordIntakeLines.test.ts` (refused without a reason, the rea
 
 ## Consequences
 
-- The check runs at Confirm too (a whole-day run per day of the rows, three days at most; the review's run is reused when the rows did not change). Rows dated more than three days apart are checked for the last three days only, as the live check already did.
-- The check runs before the tracking lock: a Confirm from another tab in between can still make a row ahead; it is then visible on Delayed MOs' "recorded below a later stage" list, as before.
+- The check runs at Confirm too, over every day of the rows (a whole-day run per day; the review's run is reused when the rows did not change). The live check of the review still looks at the last three days only.
+- The check runs before the tracking lock: a Confirm from another tab in between can still make a row ahead; it is then visible on Delayed MOs' "recorded below a later stage" list, as before. A reason sits in the note beside the paper's own note and file name.
 - A Log fix / void that takes a stage ahead is not asked for a reason (the Log's own review lists the MOs that move).

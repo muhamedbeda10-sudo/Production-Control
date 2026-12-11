@@ -85,7 +85,7 @@ async function recordReview(input: z.output<typeof reviewRowsSchema>, user: User
 
   // a row that takes its stage past the stage before it (welding ahead of cutting) is recorded only with the reason typed
   // on it (#401), checked again here: the review's live check may not have answered; a reason on any other row is dropped
-  const { ahead } = await intakeStageWarnings(log);
+  const { ahead } = await intakeStageWarnings(log, Infinity);
   const noWhy = log.flatMap((r, i) => (ahead[i].length && !r.ahead ? [i + 1] : []));
   if (noWhy.length) {
     return refuse(`Production row${noWhy.length === 1 ? "" : "s"} ${noWhy.slice(0, 10).join(", ")}${noWhy.length > 10 ? "…" : ""}: ahead of the stage before (${ahead[noWhy[0] - 1][0]}). Say why on the row, or fix it.`, { ahead }, "conflict");

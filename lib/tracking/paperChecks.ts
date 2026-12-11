@@ -59,9 +59,10 @@ export function stageWarnings(before: TrackOutput, after: TrackOutput, rows: Log
     `${b.stage} not finished: ${b.stage} has ${formatFigure(b.recorded)} ${b.part} on ${b.mo}, ${b.laterStage} would have ${formatFigure(Number(b.laterRecorded) || 0)}`)));
 }
 
-/** Per production row under review: `ahead`, the stages it would push past the stage before them (recorded only with a
- *  reason, #401), and `over`, what the plan cannot take (a warning only). */
-export interface IntakeStageChecks { ahead: string[][]; over: string[][] }
+/** Per production row under review: `ahead`, the stages its MO / FG would push past the stage before them (recorded only
+ *  with a reason, #401), and `warn`, warnings only: the same for a row with no MO and no FG (it cannot be told from the
+ *  other rows of its part), and what the plan cannot take. */
+export interface IntakeStageChecks { ahead: string[][]; warn: string[][] }
 
 const OVER = /not placed: .*(need less|were already finished)|went to another MO: this MO needed less/;
 /** A production row's quantity the plan cannot take (its MO, or the open MOs of its BoM / FG, need less, or are
