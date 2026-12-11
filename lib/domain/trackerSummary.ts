@@ -31,6 +31,15 @@ export interface LvSummaryRow extends CommonRow {
   avg?: LvState;
 }
 
+/** An order of the plan whose quantity is 0: cancelled (Plan orders › One order, #400; its reason in Change history). A
+ *  blank quantity is not a 0 (the plan readers refuse one). */
+export const isCancelledOrder = (qty: unknown): boolean => qty === 0;
+/** A Plan Tracker row of a cancelled order: closed with nothing to make (its plan quantity 0). */
+export const isCancelledRow = (r: { status: string }, required: number): boolean => r.status === "closed" && required === 0;
+/** A Plan Tracker row's Status word (the sheet's column and its export). */
+export const orderStatusText = (r: { status: string; hold: { onHold: boolean } }, required: number): string =>
+  isCancelledRow(r, required) ? "Cancelled" : r.status === "closed" ? "Closed" : r.hold.onHold ? "On hold" : "Open";
+
 export function masterProgress(row: MasterSummaryRow): "complete" | "inprogress" | "notstarted" {
   if (row.required > 0 && row.complete >= row.required) return "complete";
   if (row.complete > 0 || ITEMS.some((it) => row.items[it].cut > 0 || row.items[it].weld > 0)) return "inprogress";

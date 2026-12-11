@@ -2,7 +2,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
-import { applyTxPlanDiff, monthOfName, movedOrders, orderMonthsOf, orderOf, planMonthsOf, readTxPlanSheet, txPlanDiff, typedOrderFile } from "./planUpload";
+import { applyTxPlanDiff, changeKinds, monthOfName, movedOrders, orderMonthsOf, orderOf, planMonthsOf, readTxPlanSheet, reasonAskedOf, txPlanDiff, typedOrderFile } from "./planUpload";
+import { notNeededItems } from "./planMarks";
+import { trTrackerRows } from "./oldTracker";
 
 // The TX monthly plan file into the plan list (D219). Fixture: Beda's 12-2026 Rev_2.0 file (sent 09-12 17:18) on the
 // sheet's list before D214; D214 + D216 applied the same file by hand, so the upload must give the same orders.
@@ -164,10 +166,10 @@ describe("one order typed by hand", () => {
     expect([d.notInFile.length, d.changed.length]).toEqual([0, 0]);
   });
 
-  it("an order of the list: the quantity and remark typed, nothing else; its month and figures read back", () => {
+  it("an order of the list: the quantity and remark typed, its month and the rest of its model kept; its figures read back", () => {
     const o = orderOf(inp.plans.TX, "PF01/MO/49412")!;
     expect([o.month, o.qty]).toEqual(["Dec-2026", 25]);
-    const d = txPlanDiff(typedOrderFile({ ...o, qty: 0, remark: "25 Units shifted to Jan", bom: "X", month: "Jan-2027" }, o), inp.plans.TX, inp.calc, inp.pmap);
+    const d = txPlanDiff(typedOrderFile({ ...o, qty: 0, remark: "25 Units shifted to Jan", kva: 999, type: "Dry", month: "Jan-2027" }, o), inp.plans.TX, inp.calc, inp.pmap);
     expect(d.changed.map((c) => c.set.map((s) => [s.field, s.was, s.now]))).toEqual([[["Quantity", 25, 0], ["Remarks", "", "25 Units shifted to Jan"]]]);
     expect(d.added).toEqual([]);
     expect(orderOf(inp.plans.TX, "PF01/MO/0")).toBeNull();
@@ -195,6 +197,43 @@ describe("one order typed by hand", () => {
     expect(d.changed.map((c) => [c.mo, c.set.map((x) => [x.field, x.was, x.now])])).toEqual([["PF01/MO/49412", [["Quantity", 25, 20]]]]);
     const after = applyTxPlanDiff(plan, inp.calc, d).plan;
     expect(after.filter((r) => String(r[P.mo]).trim() === "PF01/MO/49412").map((r) => [r[P.month], r[P.qty]])).toEqual([["Nov-2026", 5], ["Dec-2026", 20]]);
+  });
+
+  it("an order's BoM corrected by hand (#400): its marks follow the new BoM, a reason asked; the old BoM's orders untouched", () => {
+    const P = ENG.PLAN.TX, o = orderOf(inp.plans.TX, "PF01/MO/49412")!;
+    // a BoM of the list whose orders lack other items than this order's
+    const other = inp.plans.TX.slice(3).find((r) => String(r[P.bom]).trim() && String(r[P.bom]).trim() !== o.bom && notNeededItems(r).join() !== notNeededItems(inp.plans.TX.find((x) => String(x[P.mo]).trim() === o.mo)!).join())!;
+    const d = txPlanDiff(typedOrderFile({ ...o, bom: String(other[P.bom]) }, o), inp.plans.TX, inp.calc, inp.pmap);
+    const [c] = d.changed;
+    expect(c.set.map((s) => s.field)).toEqual(["BoM", "Not needed"]);
+    expect(notNeededItems(c.next)).toEqual(notNeededItems(other));
+    expect([c.next[P.qty], c.next[P.key], c.next[P.mo]]).toEqual([o.qty, inp.plans.TX[c.at][P.key], "PF01/MO/49412"]);
+    expect(reasonAskedOf(d.changed)).toBe("Say why the order's model is corrected.");
+    const after = applyTxPlanDiff(inp.plans.TX, inp.calc, d).plan;
+    expect(after.filter((r, i) => i !== c.at)).toEqual(inp.plans.TX.filter((r, i) => i !== c.at));
+    // the FG alone: no marks moved; a quantity or remark only: no reason asked
+    const fg = txPlanDiff(typedOrderFile({ ...o, fg: "FG-X" }, o), inp.plans.TX, inp.calc, inp.pmap).changed[0];
+    expect([fg.set.map((s) => s.field), changeKinds(fg.set)]).toEqual([["FG"], { cancel: false, model: true }]);
+    expect(reasonAskedOf(txPlanDiff(typedOrderFile({ ...o, qty: 20 }, o), inp.plans.TX, inp.calc, inp.pmap).changed)).toBeNull();
+  });
+
+  it("an order cancelled (#400): quantity 0 asks why; the Plan Tracker counts it closed with nothing to make", () => {
+    const o = orderOf(inp.plans.TX, "PF01/MO/49412")!;
+    const d = txPlanDiff(typedOrderFile({ ...o, qty: 0 }, o), inp.plans.TX, inp.calc, inp.pmap);
+    expect(reasonAskedOf(d.changed)).toBe("Say why the order is cancelled.");
+    const row = trTrackerRows(ENG.computeAll({ ...inp, plans: { ...inp.plans, TX: applyTxPlanDiff(inp.plans.TX, inp.calc, d).plan } })).find((r) => r.mo === "PF01/MO/49412")!;
+    expect([row.required, row.remaining, row.status]).toEqual([0, 0, "closed"]);
+  });
+
+  it("a file's BoM difference is applied only when ticked (#400)", () => {
+    const P = ENG.PLAN.TX, i = inp.plans.TX.findIndex((r) => String(r[P.mo]).trim() === "PF01/MO/49412");
+    const line = [...inp.plans.TX[i]].slice(0, P.key + 1);
+    line[P.bom] = "14005E19M16";
+    const file = { line: "TX" as const, month: String(line[P.month]), lines: [line], issues: [] };
+    const off = txPlanDiff(file, inp.plans.TX, inp.calc, inp.pmap).changed;
+    expect(off.map((c) => [c.set.length, c.kept.map((k) => [k.field, k.now])])).toEqual([[0, [["BoM", "14005E19M16"]]]]);
+    const on = txPlanDiff(file, inp.plans.TX, inp.calc, inp.pmap, new Set(["PF01/MO/49412"])).changed[0];
+    expect([on.set[0].field, on.kept.length, on.next[P.bom]]).toEqual(["BoM", 0, "14005E19M16"]);
   });
 
   it("the months offered: the next one first, then the list's newest first", () => {
