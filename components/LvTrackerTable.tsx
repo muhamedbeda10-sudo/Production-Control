@@ -28,7 +28,7 @@ import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/Contex
 import { LV_DELIVERED, LV_PRESS, LV_STAGES, LV_STAGE_LABEL, LV_STAGE_SHORT, lvComplete, lvStageOf, type LvStep } from "@/lib/domain/lv";
 import { PartPerBoxTag } from "@/components/PartPerBoxTag";
 import { MB_KIND_TAG, madeOfLabel, mbPartName, type MbPartState } from "@/lib/domain/meterBox";
-import { filterLvTracker, lvDoneAt, lvStageStats, lvStagesOf, lvWeldStats, showsCloseoutColumns } from "@/lib/domain/trackerSummary";
+import { filterLvTracker, isCancelledOrder, lvDoneAt, lvStageStats, lvStagesOf, lvWeldStats, showsCloseoutColumns } from "@/lib/domain/trackerSummary";
 import { lvBottleneck } from "@/lib/domain/trackerView";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
 import type { LvTrackerRow } from "@/lib/tracking/trackerRows";
@@ -52,7 +52,7 @@ const SHEET_COLS: SheetCols<LvTrackerRow> = {
   closeout: (r) => r.closeoutClosed ?? null,
   left: (r) => r.remaining,
   pct: { get: (r) => r.achievement, text: (v) => (typeof v === "number" ? formatPercent(v) : "") },
-  status: (r) => (r.status === "closed" ? "Closed" : r.hold.onHold ? "On hold" : "Open"),
+  status: (r) => (isCancelledOrder(r.state.required) ? "Cancelled" : r.status === "closed" ? "Closed" : r.hold.onHold ? "On hold" : "Open"),
 };
 
 // The Plan Tracker's LV PANELS side.
@@ -424,7 +424,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
           <td className="p-2 text-center font-semibold tabnum border-l border-border-strong" style={{ color: r.remaining > 0 ? undefined : "var(--ok-fg)" }}>{r.remaining}</td>
         )}
         {show("pct") && <AchCell ach={r.achievement} />}
-        {show("status") && <StatusCell closed={r.status === "closed"} />}
+        {show("status") && <StatusCell closed={r.status === "closed"} cancelled={isCancelledOrder(r.state.required)} />}
       </tr>
     );
   }

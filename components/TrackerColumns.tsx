@@ -223,17 +223,21 @@ const CLOSES_BY_HAND = "Open — right-click the row to close it once it is fini
 
 /** The Status column's cell, on an MO row and on a merged row alike: the
  *  state only. Closing and reopening live on right-click — so the cell holds no button. */
-export function StatusCell({ closed, openLabel = "Open", openTitle = CLOSES_BY_HAND }: {
-  closed: boolean; openLabel?: string; openTitle?: string;
+export function StatusCell({ closed, cancelled = false, openLabel = "Open", openTitle = CLOSES_BY_HAND }: {
+  closed: boolean; cancelled?: boolean; openLabel?: string; openTitle?: string;
 }) {
   return (
     <td className="p-2 text-center no-print whitespace-nowrap">
-      {closed
+      {cancelled
+        ? <Badge tone="warning" title={CANCELLED_TITLE}>Cancelled</Badge>
+        : closed
         ? <Badge className="opacity-70" title="Right-click the row to reopen">Closed</Badge>
         : <Badge title={openTitle}>{openLabel}</Badge>}
     </td>
   );
 }
+/** What a Cancelled order's status says on hover (#400). */
+export const CANCELLED_TITLE = "Quantity 0: the order is cancelled (Plan orders › One order); why is in its Change history";
 
 /** A merged row's Status cell, in words: how many of its orders are still
  *  open, once some have closed. */

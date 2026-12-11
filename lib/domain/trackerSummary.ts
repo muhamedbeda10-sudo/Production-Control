@@ -31,6 +31,9 @@ export interface LvSummaryRow extends CommonRow {
   avg?: LvState;
 }
 
+/** An order of the plan with quantity 0: cancelled (Plan orders › One order, #400; its reason in Change history). */
+export const isCancelledOrder = (required: number): boolean => required <= 0;
+
 export function masterProgress(row: MasterSummaryRow): "complete" | "inprogress" | "notstarted" {
   if (row.required > 0 && row.complete >= row.required) return "complete";
   if (row.complete > 0 || ITEMS.some((it) => row.items[it].cut > 0 || row.items[it].weld > 0)) return "inprogress";

@@ -41,7 +41,7 @@ import { itemFinishShare, rowBottleneck } from "@/lib/domain/trackerView";
 import type { SheetCols } from "@/lib/domain/sheet";
 
 import { NO_WEEK, planWeekOptions } from "@/lib/domain/planWeek";
-import { filterMasterTracker, masterDoneAt, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
+import { filterMasterTracker, isCancelledOrder, masterDoneAt, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
 import { formatFigure, formatPercent } from "@/lib/domain/format";
 
 /** The order's spec columns. Every one of them is the planner's own — the
@@ -95,7 +95,7 @@ const SHEET_COLS: SheetCols<MasterTrackerRow> = {
   required: (r) => r.required,
   fins: (r) => r.fins,
   achv: { get: (r) => r.achievement, text: (v) => (typeof v === "number" ? formatPercent(v) : "") },
-  status: (r) => (r.status === "closed" ? "Closed" : r.hold.onHold ? "On hold" : "Open"),
+  status: (r) => (isCancelledOrder(r.required) ? "Cancelled" : r.status === "closed" ? "Closed" : r.hold.onHold ? "On hold" : "Open"),
   ...Object.fromEntries(ITEMS.flatMap((it) => {
     const needed = (r: MasterTrackerRow) => r.items[it].eligible && !r.items[it].excluded && !(r.items[it].osp > 0 && r.items[it].osp >= r.required);
     return [
@@ -1015,7 +1015,7 @@ export function MasterTrackerTable({
                   );
                 })}
                 {!deptScoped && show("achv") && <AchCell ach={r.achievement} />}
-                {show("status") && <StatusCell closed={r.status === "closed"} />}
+                {show("status") && <StatusCell closed={r.status === "closed"} cancelled={isCancelledOrder(r.required)} />}
               </tr>
       </Fragment>
     );

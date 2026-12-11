@@ -18,7 +18,7 @@ import { hasPerm } from "@/lib/server/auth";
 import { Refusal, action, refuse } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
 import { planPermKey } from "@/lib/domain/permissions";
-import { reviewPlanFile, savePlanFile, trackingInputs, type PlanFile } from "@/lib/server/tracking";
+import { reasonAsked, reviewPlanFile, savePlanFile, trackingInputs, type PlanFile } from "@/lib/server/tracking";
 import { WorkbookRefused, gridOf, readWorkbook, type Book } from "@/lib/server/workbook";
 import { planReadFailure } from "@/lib/domain/planImport";
 import { monthOfName, orderMonthsOf, orderOf, planMonthsOf, readTxPlanSheet, typedOrderFile, type TypedOrder } from "@/lib/tracking/planUpload";
@@ -137,17 +137,18 @@ export const findPlanColumns = action(planFileSchema, "signedIn", async ({ plan:
   return { answer, view: columnMapView(kind, checked.map, top), costUsd };
 }, "find the columns");
 
-/** A plan file (or a typed order as one) compared with the list: nothing is written. */
-async function reviewOf(file: PlanFile | Refusal<PlanIssues>) {
+/** A plan file (or a typed order as one) compared with the list: nothing is written. `fix`: the MOs whose model
+ *  differences apply (#400). */
+async function reviewOf(file: PlanFile | Refusal<PlanIssues>, fix: ReadonlySet<string> = new Set()) {
   if (file instanceof Refusal) return file;
-  const review = await reviewPlanFile(file);
+  const review = await reviewPlanFile(file, fix);
   if (!review) throw notLoaded();
   return review;
 }
 /** A reviewed plan file (or typed order) into the plan list, unless the list moved since (`stale`, said as given). */
-async function saveOf(file: PlanFile | Refusal<PlanIssues>, at: number, by: Editor, source: string, stale: string) {
+async function saveOf(file: PlanFile | Refusal<PlanIssues>, at: number, by: Editor, source: string, stale: string, opts: { fix?: ReadonlySet<string>; reason?: string } = {}) {
   if (file instanceof Refusal) return file;
-  const res = await savePlanFile(file, at, by, source);
+  const res = await savePlanFile(file, at, by, source, opts);
   if ("stale" in res) throw new UserError(stale, "stale");
   refresh();
   return res;
@@ -156,15 +157,17 @@ async function saveOf(file: PlanFile | Refusal<PlanIssues>, at: number, by: Edit
 /** Read the file and compare it with the list: nothing is written. */
 export const reviewPlanUpload = action(planFileSchema, "signedIn", async (input, { user }) => {
   editorOf(user, input.plan);
-  return reviewOf(await readFile(input));
+  return reviewOf(await readFile(input), new Set(input.fix));
 }, "read the plan");
 
 const STALE_FILE = "The plan list changed since this review (a paper or another upload): here is the file reviewed again.";
 
-/** Confirm: the reviewed file into the plan list. Answers what was added and changed. */
+/** Confirm: the reviewed file into the plan list (with the model differences ticked: `fix`). Answers what was added
+ *  and changed. */
 export const confirmPlanUpload = action(confirmPlanFileSchema, "signedIn", async (input, { user }) => {
   const by = editorOf(user, input.plan);
-  return saveOf(await readFile(input), input.at, by, input.file.name.slice(0, 300), STALE_FILE);
+  const name = input.file.name.slice(0, 300), fix = new Set(input.fix);
+  return saveOf(await readFile(input), input.at, by, name, STALE_FILE, { fix, ...(fix.size ? { reason: `as the plan file ${name}` } : {}) });
 }, "save the plan");
 
 // ---------- one order by hand (Beda 09-12 18:01: plans uploaded AND added / edited by hand) ----------
@@ -204,8 +207,15 @@ export const reviewOrder = action(typedOrderSchema, "signedIn", async (t, { user
   return reviewOf(await orderFile(t));
 }, "check the order");
 
-/** Confirm one order. Answers what was added and changed. */
+/** Confirm one order. An order cancelled (quantity 0) or whose model is corrected is refused without a reason, which
+ *  Change history keeps (#400). Answers what was added and changed. */
 export const confirmOrder = action(confirmOrderSchema, "signedIn", async ({ typed: t, at }, { user }) => {
   const by = editorOf(user, t.plan);
-  return saveOf(await orderFile(t), at, by, "typed on the Plan Tracker", "The plan list changed since this review: here is the order checked again.");
+  const file = await orderFile(t);
+  if (!(file instanceof Refusal) && !t.reason) {
+    const inp = await trackingInputs();
+    const why = inp && reasonAsked(file, inp);
+    if (why) throw new UserError(why);
+  }
+  return saveOf(file, at, by, "typed on the Plan Tracker", "The plan list changed since this review: here is the order checked again.", { reason: t.reason });
 }, "save the order");

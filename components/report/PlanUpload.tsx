@@ -77,8 +77,22 @@ function ColumnsView({ found }: { found: ColumnsFound }) {
   );
 }
 
-/** The review of a file or of one order: what Confirm would change. */
-function ReviewView({ review }: { review: PlanReview }) {
+/** What a changed order's row says beside its change (#400): it is cancelled, its model corrected, and the production
+ *  already recorded on it (those pieces move: the list of orders whose figures move says where). */
+function ChangeNote({ c }: { c: PlanReview["changed"][number] }) {
+  const said = [c.cancel && "Cancels the order", c.model && "Corrects the model"].filter(Boolean).join(" · ");
+  if (!said && !c.recorded) return null;
+  return (
+    <span className="mt-1 block text-xs">
+      {said && <span className="font-semibold">{said}</span>}
+      {c.recorded > 0 && (c.cancel || c.model) && <span className="block font-semibold text-warn-fg">{c.recorded} production row{c.recorded === 1 ? "" : "s"} recorded on this MO: their pieces move (below)</span>}
+    </span>
+  );
+}
+
+/** The review of a file or of one order: what Confirm would change. `fix`: a file's model differences the person
+ *  ticks to apply (#400), with the MOs ticked. */
+function ReviewView({ review, fix }: { review: PlanReview; fix?: { ticked: ReadonlySet<string>; toggle: (mo: string) => void; busy: boolean } }) {
   const changes = changesOf(review), tx = review.line === "TX";
   const set = review.changed.filter((c) => c.set.length), kept = review.changed.filter((c) => c.kept.length);
   return (
@@ -99,18 +113,27 @@ function ReviewView({ review }: { review: PlanReview }) {
       <Section title="Changed orders" count={set.length}>
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">Change</th></tr></thead>
         <tbody>{set.map((c) => (
-          <tr key={c.mo} className="border-t"><td className="p-2 font-semibold">{moShort(c.mo)}</td><td className="p-2">{diffText(c.set)}</td></tr>))}</tbody>
+          <tr key={c.mo} className="border-t"><td className="p-2 font-semibold">{moShort(c.mo)}</td><td className="p-2">{diffText(c.set)}<ChangeNote c={c} /></td></tr>))}</tbody>
       </Section>
       <Section title="Orders whose figures move" count={review.moved.length} note="production goes to the oldest open order of the BOM">
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">Month</th><th className="p-2">Done now</th><th className="p-2">Done after</th><th className="p-2">Status after</th></tr></thead>
         <tbody>{review.moved.map((m) => (
           <tr key={m.mo} className="border-t"><td className="p-2 font-semibold">{moShort(m.mo)}</td><td className="p-2">{m.month}</td><td className="p-2 tabnum">{m.was ? `${m.was.done} (${m.was.status})` : "new"}</td><td className="p-2 tabnum font-semibold">{m.now.done}</td><td className="p-2">{m.now.status}</td></tr>))}</tbody>
       </Section>
-      <Section title="Differences not applied" count={kept.length} note="they change the order's model: change them by hand if right">
-        <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">List → file</th></tr></thead>
+      <Section title="Model differences not applied" count={kept.length} note={fix ? "they change the order's model: tick the ones the file has right, to correct the list" : "they change the order's model"}>
+        <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">List → file</th>{fix && <th className="p-2">Correct the list</th>}</tr></thead>
         <tbody>{kept.map((c) => (
-          <tr key={c.mo} className="border-t"><td className="p-2 font-semibold">{moShort(c.mo)}</td><td className="p-2">{diffText(c.kept)}</td></tr>))}</tbody>
+          <tr key={c.mo} className="border-t">
+            <td className="p-2 font-semibold">{moShort(c.mo)}</td><td className="p-2">{diffText(c.kept)}{c.recorded > 0 && <span className="mt-1 block text-xs font-semibold text-warn-fg">{c.recorded} production row{c.recorded === 1 ? "" : "s"} recorded on this MO</span>}</td>
+            {fix && <td className="p-2"><Checkbox label={<span className="sr-only">Correct {moShort(c.mo)} as the file has it</span>} checked={false} disabled={fix.busy} onChange={() => fix.toggle(c.mo)} /></td>}
+          </tr>))}</tbody>
       </Section>
+      {fix && fix.ticked.size > 0 && (
+        <p className="text-xs text-muted" role="status">
+          {fix.ticked.size} order{fix.ticked.size === 1 ? "" : "s"} corrected as the file has {fix.ticked.size === 1 ? "it" : "them"} (under Changed orders) ·{" "}
+          <button type="button" className="font-semibold text-brand-ink underline" disabled={fix.busy} onClick={() => [...fix.ticked].forEach(fix.toggle)}>Undo</button>
+        </p>
+      )}
       <Section title="In the list, not in the file" count={review.notInFile.length} note="left as they are">
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">Qty</th></tr></thead>
         <tbody>{review.notInFile.map((m) => <tr key={m.mo} className="border-t"><td className="p-2 font-semibold">{moShort(m.mo)}</td><td className="p-2 tabnum">{txt(m.qty)}</td></tr>)}</tbody>
@@ -146,27 +169,35 @@ function MonthPick({ month, months, found, split, busy, set, onMonth }: { month:
   );
 }
 
+/** An order of the list is cancelled by taking its quantity to 0 (the engine then counts nothing on it); Review shows
+ *  what moves, Confirm asks why (#400). */
+function CancelOrder({ qty, busy, onCancel }: { qty: number; busy: boolean; onCancel: () => void }) {
+  if (qty === 0) return <span className="text-xs font-semibold text-warn-fg">Quantity 0: Confirm cancels the order</span>;
+  return <button type="button" className="btn btn-ghost btn-sm ms-auto" onClick={onCancel} disabled={busy} title="Sets the quantity to 0: Review shows what moves, and Confirm asks why">Cancel the order</button>;
+}
+
 function BoxOrderForm({ plan, order, setOrder, months, found, split, onMonth, onFind, busy }: { plan: "LV" | "MB"; order: TypedBoxOrder; setOrder: (o: TypedBoxOrder) => void; months: string[]; found: boolean | null; split: string[]; onMonth: (m: string) => void; onFind: () => void; busy: boolean }) {
   const set = <K extends keyof TypedBoxOrder>(k: K, v: TypedBoxOrder[K]) => setOrder({ ...order, [k]: v });
-  const locked = busy || !!found; // an order of the list keeps its product: only the quantity changes
+  const locked = busy || !!found; // an order of the list keeps its SOI, SEC item and OSP: its quantity and model change (#400)
   const field = (label: string, el: React.ReactNode) => <label className="flex flex-col gap-1 text-xs font-semibold">{label}{el}</label>;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-2">
         {field("MO", <input type="text" className="ctl w-56" value={order.mo} disabled={busy} placeholder="SF01/MO/16637" onChange={(e) => set("mo", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onFind(); }} />)}
         <button type="button" className="btn btn-ghost btn-sm" onClick={onFind} disabled={busy || !order.mo.trim()}>Find</button>
-        {found !== null && <span className={`text-xs font-semibold ${found ? "text-ok-fg" : "text-muted"}`}>{found ? "In the list: change its quantity" : "Not in the list: a new order"}</span>}
+        {found !== null && <span className={`text-xs font-semibold ${found ? "text-ok-fg" : "text-muted"}`}>{found ? "In the list: change its quantity, or correct its product, FG or BOM" : "Not in the list: a new order"}</span>}
         {found && split.length > 1 && <span id="plan-month-split" className="text-xs font-semibold text-warn-fg">In {split.length} plan months: pick the month to change</span>}
+        {found && <CancelOrder qty={order.qty} busy={busy} onCancel={() => set("qty", 0)} />}
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {field("Plan month", <MonthPick month={order.month} months={months} found={found} split={split} busy={busy} set={(m) => set("month", m)} onMonth={onMonth} />)}
         {field("Product", plan === "LV"
-          ? <Select compact value={order.product} disabled={locked} onChange={(e) => set("product", e.target.value)}><option value="">Pick…</option><option>USS</option><option>PSS</option></Select>
-          : <input type="text" className="ctl" value={order.product} disabled={locked} placeholder="DMB GI V2.3" onChange={(e) => set("product", e.target.value)} />)}
+          ? <Select compact value={order.product} disabled={busy} onChange={(e) => set("product", e.target.value)}><option value="">Pick…</option><option>USS</option><option>PSS</option></Select>
+          : <input type="text" className="ctl" value={order.product} disabled={busy} placeholder="DMB GI V2.3" onChange={(e) => set("product", e.target.value)} />)}
         {field("Quantity", <input className="ctl text-center tabnum" type="number" min={0} step={1} inputMode="numeric" value={String(order.qty)} disabled={busy} onChange={(e) => set("qty", Number(e.target.value))} />)}
-        {field("FG", <input type="text" className="ctl" value={order.fg} disabled={locked} onChange={(e) => set("fg", e.target.value)} />)}
+        {field("FG", <input type="text" className="ctl" value={order.fg} disabled={busy} onChange={(e) => set("fg", e.target.value)} />)}
         {field("SOI", <input type="text" className="ctl" value={order.soi ?? ""} disabled={locked} onChange={(e) => set("soi", e.target.value)} />)}
-        {plan === "LV" && field("BOM", <input type="text" className="ctl" value={order.design ?? ""} disabled={locked} onChange={(e) => set("design", e.target.value)} />)}
+        {plan === "LV" && field("BOM", <input type="text" className="ctl" value={order.design ?? ""} disabled={busy} onChange={(e) => set("design", e.target.value)} />)}
         {field("SEC item", <input type="text" className="ctl" value={order.sec ?? ""} disabled={locked} onChange={(e) => set("sec", e.target.value)} />)}
       </div>
       <Checkbox label={plan === "LV" ? "Enclosure outsourced (OSP)" : "Bought outside whole (OSP)"} checked={!!order.osp} disabled={locked} onChange={(e) => set("osp", e.target.checked)} />
@@ -177,21 +208,22 @@ function BoxOrderForm({ plan, order, setOrder, months, found, split, onMonth, on
 /** One order: find it by MO (its figures come in to edit) or type a new one. */
 function OrderForm({ order, setOrder, months, found, split, onMonth, onFind, busy }: { order: TypedOrder; setOrder: (o: TypedOrder) => void; months: string[]; found: boolean | null; split: string[]; onMonth: (m: string) => void; onFind: () => void; busy: boolean }) {
   const set = <K extends keyof TypedOrder>(k: K, v: TypedOrder[K]) => setOrder({ ...order, [k]: v });
-  const locked = busy || !!found; // an order of the list keeps its model: only quantity and remark change
+  const locked = busy || !!found; // an order of the list keeps its rating and OSP: its quantity, remark, BoM and FG change (#400)
   const field = (label: string, el: React.ReactNode) => <label className="flex flex-col gap-1 text-xs font-semibold">{label}{el}</label>;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-2">
         {field("MO", <input type="text" className="ctl w-56" value={order.mo} disabled={busy} placeholder="PF01/MO/45280" onChange={(e) => set("mo", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onFind(); }} />)}
         <button type="button" className="btn btn-ghost btn-sm" onClick={onFind} disabled={busy || !order.mo.trim()}>Find</button>
-        {found !== null && <span className={`text-xs font-semibold ${found ? "text-ok-fg" : "text-muted"}`}>{found ? "In the list: change its quantity or remark" : "Not in the list: a new order"}</span>}
+        {found !== null && <span className={`text-xs font-semibold ${found ? "text-ok-fg" : "text-muted"}`}>{found ? "In the list: change its quantity or remark, or correct its BoM or FG" : "Not in the list: a new order"}</span>}
         {found && split.length > 1 && <span id="plan-month-split" className="text-xs font-semibold text-warn-fg">In {split.length} plan months: pick the month to change</span>}
+        {found && <CancelOrder qty={order.qty} busy={busy} onCancel={() => set("qty", 0)} />}
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {field("Plan month", <MonthPick month={order.month} months={months} found={found} split={split} busy={busy} set={(m) => set("month", m)} onMonth={onMonth} />)}
-        {field("BOM", <input type="text" className="ctl" value={order.bom} disabled={locked} onChange={(e) => set("bom", e.target.value)} />)}
+        {field("BOM", <input type="text" className="ctl" value={order.bom} disabled={busy} onChange={(e) => set("bom", e.target.value)} />)}
         {field("Quantity", <input className="ctl text-center tabnum" type="number" min={0} step={1} inputMode="numeric" value={String(order.qty)} disabled={busy} onChange={(e) => set("qty", Number(e.target.value))} />)}
-        {field("FG", <input type="text" className="ctl" value={order.fg ?? ""} disabled={locked} onChange={(e) => set("fg", e.target.value)} />)}
+        {field("FG", <input type="text" className="ctl" value={order.fg ?? ""} disabled={busy} onChange={(e) => set("fg", e.target.value)} />)}
         {field("SOI", <input type="text" className="ctl" value={order.soi ?? ""} disabled={locked} onChange={(e) => set("soi", e.target.value)} />)}
         {field("KVA", <input className="ctl text-center tabnum" type="number" min={0} value={order.kva ?? ""} disabled={locked} onChange={(e) => set("kva", e.target.value === "" ? null : Number(e.target.value))} />)}
         {field("KV", <input type="text" className="ctl" value={order.kv ?? ""} disabled={locked} onChange={(e) => set("kv", e.target.value)} />)}
@@ -226,18 +258,23 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
   /** The AI's column map of a file refused for its layout: shown, then sent with Review and Confirm. */
   const [aiCols, setAiCols] = useState<ColumnsFound | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  /** A file's model differences ticked to apply (#400), by MO. */
+  const [fix, setFix] = useState<ReadonlySet<string>>(new Set());
+  /** Why a typed order is cancelled or its model corrected (#400): asked once the review shows it does. */
+  const [reason, setReason] = useState("");
   const [busy, start] = useTransition();
   const pick = useRef<HTMLInputElement>(null);
 
-  const reset = () => { setFile(null); setOrder(BLANK); setBox(BOX_BLANK); setFound(null); setSplit([]); setReview(null); setError(null); setDone(null); setAiCols(null); if (pick.current) pick.current.value = ""; };
+  const reset = () => { setFile(null); setOrder(BLANK); setBox(BOX_BLANK); setFound(null); setSplit([]); setReview(null); setError(null); setDone(null); setAiCols(null); setFix(new Set()); setReason(""); if (pick.current) pick.current.value = ""; };
   const close = () => { if (!busy) { setOpen(false); reset(); } };
   const typed = (): AnyTypedOrder => (plan === "TX" ? { plan, order } : { plan, order: box });
   const mo = plan === "TX" ? order.mo : box.mo;
-  const form = (extra: Record<string, string> = {}) => {
+  const form = (extra: Record<string, string> = {}, ticked: ReadonlySet<string> = fix) => {
     const fd = new FormData();
     fd.set("plan", plan);
     if (file) fd.set("file", file);
     if (aiCols) fd.set("columns", JSON.stringify(aiCols.answer));
+    for (const mo of ticked) fd.append("fix", mo);
     for (const [k, v] of Object.entries(extra)) fd.set(k, v);
     return fd;
   };
@@ -260,7 +297,19 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
       if (f.order) { if (plan === "TX") setOrder(f.order as TypedOrder); else setBox(f.order as TypedBoxOrder); }
     });
   }
-  const check = () => (mode === "file" ? reviewPlanUpload(form()) : reviewOrder(typed()));
+  const check = (ticked: ReadonlySet<string> = fix) => (mode === "file" ? reviewPlanUpload(form({}, ticked)) : reviewOrder(typed()));
+  /** A file's model difference ticked (or the tick taken back): the file is reviewed again with it. */
+  function toggleFix(mo: string) {
+    const next = new Set(fix);
+    if (!next.delete(mo)) next.add(mo);
+    setFix(next);
+    setError(null);
+    start(async () => {
+      const r = await check(next);
+      if (r.ok) setReview(r.data);
+      else setError({ text: r.error, ...(r as MayCarry).detail });
+    });
+  }
   function read() {
     setError(null);
     start(async () => {
@@ -281,7 +330,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
     if (!review) return;
     setError(null);
     start(async () => {
-      const r = mode === "file" ? await confirmPlanUpload(form({ at: String(review.at) })) : await confirmOrder({ typed: typed(), at: review.at });
+      const r = mode === "file" ? await confirmPlanUpload(form({ at: String(review.at) })) : await confirmOrder({ typed: { ...typed(), reason: reason.trim() || undefined }, at: review.at });
       if (!r.ok) {
         setError({ text: r.error, ...(r as MayCarry).detail });
         // the list moved under the review: show it against the list as it is now
@@ -296,6 +345,8 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
 
   const changes = review ? changesOf(review) : 0;
   const editing = !review && !done;
+  // a typed order that cancels or corrects an order says why (#400)
+  const why = mode === "order" && review ? review.changed.find((c) => c.cancel) ? "cancelled" : review.changed.some((c) => c.model) ? "model" : null : null;
   return (
     <>
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(true)} title={`The ${plans.map((p) => PLAN_NOUN[p]).join(" and ")} plan: upload the monthly file, or add / change one order — reviewed before Confirm`}>
@@ -339,14 +390,20 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
             {aiCols && editing && <ColumnsView found={aiCols} />}
             {aiCols && review && <p role="status" className="text-xs text-muted">Read with the columns the AI found.</p>}
             {done && <p role="status" className="rounded-lg border bg-ok-bg p-3 text-sm font-semibold text-ok-fg">{done}</p>}
-            {review && <ReviewView review={review} />}
+            {review && <ReviewView review={review} fix={mode === "file" ? { ticked: fix, toggle: toggleFix, busy } : undefined} />}
+            {why && (
+              <label className="flex flex-col gap-1 text-xs font-semibold">
+                {why === "cancelled" ? "Why is the order cancelled?" : "Why is the order’s model corrected?"} <span className="font-normal text-muted">Kept in the order’s Change history</span>
+                <input type="text" className="ctl" value={reason} maxLength={300} disabled={busy} required onChange={(e) => setReason(e.target.value)} placeholder={why === "cancelled" ? "Customer cancelled the SO" : "The planning file had the wrong BoM"} />
+              </label>
+            )}
           </div>
           <ModalActions>
             <button type="button" className="btn btn-ghost" onClick={close} disabled={busy}>{review ? "Cancel" : "Close"}</button>
             {(review || done) && <button type="button" className="btn btn-ghost" onClick={() => toMode(mode)} disabled={busy}>{mode === "file" ? "Another file" : "Another order"}</button>}
             {editing && mode !== "maps" && aiCols && <button type="button" className="btn btn-primary" onClick={() => read()} disabled={busy}>{busy ? "Checking…" : "Use these columns"}</button>}
             {editing && mode !== "maps" && !aiCols && <button type="button" className="btn btn-primary" onClick={() => read()} disabled={busy || (mode === "file" ? !file : !mo.trim())}>{busy ? "Checking…" : "Review"}</button>}
-            {review && changes > 0 && <button type="button" className="btn btn-primary" onClick={confirm} disabled={busy}>{busy ? "Saving…" : `Confirm ${changes} change${changes === 1 ? "" : "s"}`}</button>}
+            {review && changes > 0 && <button type="button" className="btn btn-primary" onClick={confirm} disabled={busy || (!!why && !reason.trim())}>{busy ? "Saving…" : `Confirm ${changes} change${changes === 1 ? "" : "s"}`}</button>}
           </ModalActions>
         </Modal>
       )}

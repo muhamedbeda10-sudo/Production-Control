@@ -10,6 +10,7 @@ import type { HoldView } from "@/lib/domain/hold";
 import { rowsOfLine, type LvState } from "@/lib/domain/lv";
 import type { ProductLine } from "@/lib/domain/lines";
 import { achievementOr, remainingOr } from "@/lib/domain/achievement";
+import { isCancelledOrder } from "@/lib/domain/trackerSummary";
 import { manHours } from "@/lib/domain/attendanceFigures";
 import { mbPiecesOfPlanPart } from "@/lib/domain/rules/meterBoxPieces";
 import { mbBoxAverage, mbBoxState, mbKindOfProduct, MB_PART_ITEM, type MbKind, type MbPart, type MbPartState } from "@/lib/domain/meterBox";
@@ -114,7 +115,8 @@ export function trTrackerRows(out: TrackOutput): MasterTrackerRow[] {
       fins: cellText(line.fins).toUpperCase() === "OSP" ? "OSP" : typeof fins === "number" ? String(fins) : orNull(fins), crcSize: orNull(line.crc), colorRal: orNull(line.ral), sfm: orNull(line.sfm),
       required, items, welded, complete,
       remaining: remainingOr(line.remaining, complete, required), achievement: achievementOr(line.achievement, complete, required),
-      status: line.status === "Finished" ? "closed" : "open", hold: NO_HOLD, priority: false,
+      // a quantity-0 order is cancelled (#400): closed, whatever the engine's status
+      status: line.status === "Finished" || isCancelledOrder(required) ? "closed" : "open", hold: NO_HOLD, priority: false,
       months: [monthName(line.month)].filter((m): m is string => !!m), planWeek: null, pendingQty: null,
     };
   });
@@ -156,7 +158,8 @@ export function lvTrackerRows(out: TrackOutput): LvTrackerRow[] {
       family: family === "MB" ? "MB" : "", fgCode: orNull(line.fg), secItem: orNull(line.secItem), colorRal: null, ospEncloser: 0,
       remarks: null, materialsRemarks: null, state, ...(avg ? { avg } : {}), mbKind: kind, mbKindSet: null, parts: kind || (family === "MB" && partStates.length) ? partStates : null, complete,
       remaining: remainingOr(line.remaining, complete, required), achievement: achievementOr(line.achievement, complete, required),
-      status: required > 0 && complete >= required ? "closed" : "open", hold: NO_HOLD, priority: false,
+      // a quantity-0 order is cancelled (#400): closed
+      status: isCancelledOrder(required) || complete >= required ? "closed" : "open", hold: NO_HOLD, priority: false,
       months: [monthName(line.month)].filter((m): m is string => !!m), planWeek: null,
     };
   }));

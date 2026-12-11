@@ -94,3 +94,17 @@ export function markItems(row: readonly Cell[], rules: MarkRules): MarkResult {
   }
   return { row: out, marked, unknownBom: false };
 }
+
+/** The items a plan row has as "-" in every cell (its model does not have them), in the plan's order. */
+export function notNeededItems(row: readonly Cell[]): TxItem[] {
+  return TX_ITEMS.filter(([, col, n]) => isDash(row, col, n)).map(([name]) => name);
+}
+
+/** An order whose BoM was corrected (#400): its "-" marks as a new order of the new BoM gets them. The old model's
+ *  marks are cleared first (a bought-out OSP cell and a figure stay), then the new model's put on; a BoM nothing
+ *  knows counts every component, as a new order of it does. */
+export function remarkItems(row: readonly Cell[], rules: MarkRules): MarkResult {
+  const out = [...row];
+  for (const [, col, n] of TX_ITEMS) if (isDash(out, col, n)) out.fill("", col, col + n);
+  return markItems(out, rules);
+}
