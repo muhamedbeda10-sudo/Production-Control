@@ -9,3 +9,7 @@ Existing entry points move onto it in batches; `tests/guards/access.test.ts` cou
 - Keep the gates and add a lint rule: rejected; a rule cannot see that two gates mean the same right, nor a write missing its screen.
 - Roles (supervisor, clerk, …) instead of keys: rejected; the owner ticks each account (no roles, `lib/domain/accessAreas.ts`), and the matrix reads those ticks as they are.
 - The matrix in `lib/server`: rejected; it is a pure rule (the screens hide their buttons by it too), so it lives in `lib/domain` with the tabs and the keys it reads.
+
+## Addendum (#392, Beda 11-12): routes only the planner calls
+
+A route the planner calls server to server has no person signed in, so the people matrix cannot apply. It is gated by the planner's shared key (`planningKeyOk`, `lib/server/planningKey.ts`: `X-Planning-Key` = `PLANNING_SHARED_KEY`, constant-time), and `tests/guards/access.test.ts` counts that as a gate of its own. Such a route serves the planner only, reads only, and is never reached through a browser (the `/planning` proxy never forwards a browser's `X-Planning-Key`). Beda approved this 11-12 for `GET /api/planning/order-parts` (Free nesting from orders); the planner's older routes (`actuals`, `machines`, `weekly-plan`) already worked this way and left the baseline with it.

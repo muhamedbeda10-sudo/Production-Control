@@ -18,8 +18,9 @@ const ENTRY = [
 const OLD_GATES = /\b(?:requirePerm|requireAdmin|hasPerm|canSeePath|seesOnAnyLine|seesAnyTracker|seesMaterial|hiddenTabsOf|canTypeAtt|mayRecordPapers)\s*\(|\btabs:\s*\[|\{\s*perm:|\baction\([^,]+,\s*["']admin["']/g;
 const MATRIX_IDS = ACTION_IDS.map((a) => a.replace(".", "\\.")).join("|");
 /** On the matrix: the file loads it (lib/server/access or lib/domain/access), a tool names its action, or an action()
- *  is gated by one (`{ can: … }`). */
-const ON_MATRIX = new RegExp(`from\\s+["']@/lib/(?:server|domain)/access["']|\\b(?:access|can):\\s*["'](?:${MATRIX_IDS})["']`);
+ *  is gated by one (`{ can: … }`). A route only the planner calls, with no person signed in, is gated by the planner's
+ *  key instead (`planningKeyOk`; ADR 0034 addendum, Beda 11-12): the matrix is about people. */
+const ON_MATRIX = new RegExp(`from\\s+["']@/lib/(?:server|domain)/access["']|\\b(?:access|can):\\s*["'](?:${MATRIX_IDS})["']|\\bplanningKeyOk\\(`);
 
 const check = guard("access");
 
