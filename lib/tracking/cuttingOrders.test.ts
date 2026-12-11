@@ -9,9 +9,9 @@ const inp = readInputsFile("tests/fixtures/tracking/inputs-2026-12-09.json.gz");
 const out = ENG.computeAll({ ...inp, rd: ENG.logDays(inp)[0], shift: "" });
 const all = orderPartsOf(out);
 
-const pmapRow = (model: string, component: string, no: number, pcs: number, libNames: string): Cell[] => {
+const pmapRow = (model: string, component: string, no: number, pcs: number, libNames: string, name = ""): Cell[] => {
   const r: Cell[] = Array(12).fill("");
-  r[PMAP_COLS.line] = "TX"; r[PMAP_COLS.model] = model; r[PMAP_COLS.component] = component; r[PMAP_COLS.partNo] = no; r[PMAP_COLS.pcs] = pcs; r[PMAP_COLS.libNames] = libNames;
+  r[PMAP_COLS.line] = "TX"; r[PMAP_COLS.model] = model; r[PMAP_COLS.component] = component; r[PMAP_COLS.partNo] = no; r[PMAP_COLS.name] = name; r[PMAP_COLS.pcs] = pcs; r[PMAP_COLS.libNames] = libNames;
   return r;
 };
 const block = (o: Partial<OrderParts>): OrderParts => ({ key: "TX-1", line: "TX", mo: "PF01/MO/1", soi: "S1-1", fgBom: "FG-M1", bom: "M1", month: "Dec-2026", plannedQty: 3, status: "In Progress", components: [], ...o });
@@ -47,12 +47,15 @@ describe("cuttingOrders", () => {
       { no: 2, name: "Lower beam", key: true, perUnit: 2, needed: 6, done: 6, left: 0, missing: false },
       { no: 3, name: "Stiffener", key: false, perUnit: 4, needed: 12, done: 0, left: 12, missing: false },
     ] }] }] });
-    const pmap = [pmapRow("m1", "Core", 1, 2, "HV beam / LV beam"), pmapRow("M1", "Core", 2, 2, "Lower beam"), pmapRow("M2", "Core", 3, 4, "Stiffener")];
+    const pmap = [pmapRow("m1", "Core", 1, 2, "HV beam / LV beam", "Upper beam"), pmapRow("M1", "Core", 2, 2, "Lower beam", "Lid"), pmapRow("M2", "Core", 3, 4, "Stiffener", "Stiffener")];
     const [o] = cuttingOrders([b], pmap, ["PF01/MO/1"]);
-    expect(o.components[0].parts.map((p) => [p.no, p.left, p.libNames])).toEqual([[1, 3, ["HV beam", "LV beam"]], [2, 0, ["Lower beam"]], [3, 12, []]]);
+    // #2: the papers name another part under that number (another map): no drawings rather than the wrong ones
+    expect(o.components[0].parts.map((p) => [p.no, p.left, p.libNames])).toEqual([[1, 3, ["HV beam", "LV beam"]], [2, 0, []], [3, 12, []]]);
   });
 
   it("leaves out an order cut in full, a component past Cutting, and the box lines", () => {
+    const noMo = block({ mo: "", components: [{ component: "Tank", stages: [{ stage: "Cutting", plan: 3, done: 0, left: 3, parts: [] }] }] });
+    expect(cuttingOrders([noMo], [])).toEqual([]); // a plan row with no MO cannot be picked
     const done = block({ components: [{ component: "Tank", stages: [{ stage: "", plan: 3, done: 3, left: 0, parts: [] }] }] });
     const later = block({ mo: "PF01/MO/2", components: [{ component: "Tank", stages: [{ stage: "Cutting", plan: 3, done: 3, left: 0, parts: [] }, { stage: "Welding", plan: 3, done: 1, left: 2, parts: [] }] }] });
     const lv = block({ line: "LV", mo: "PF01/MO/3", components: [{ component: "Panel", stages: [{ stage: "Cutting", plan: 3, done: 0, left: 3, parts: [] }] }] });

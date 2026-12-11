@@ -26,7 +26,7 @@ test("pieces and units typed by hand: whole numbers 1 to the limit", () => {
   assert.deepEqual(["1000", "1001"].map((v) => countValue(v, MAX_UNITS)), [1000, null]);
 });
 
-const order = (mo: string, so: string, bom: string): FreeOrder => ({ so, mo, bom, month: "Dec-2026", qty: 5, status: "In Progress", components: [{ component: "Cable Box", plan: 5, cut: 2, left: 3 }, { component: "Tank", plan: 5, cut: 4, left: 1 }] });
+const order = (mo: string, so: string, bom: string): FreeOrder => ({ key: mo, so, mo, bom, month: "Dec-2026", qty: 5, status: "In Progress", components: [{ component: "Cable Box", plan: 5, cut: 2, left: 3 }, { component: "Tank", plan: 5, cut: 4, left: 1 }] });
 
 test("#392 orders found by SO, MO, BoM or month, every word", () => {
   const O = [order("PF01/MO/46492", "S01260-6", "12007E15M13"), order("PF01/MO/49333", "S01328-25", "12015E13M15")];

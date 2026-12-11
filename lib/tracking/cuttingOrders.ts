@@ -14,21 +14,28 @@ export interface CuttingPart { no: number | null; name: string; perUnit: number;
 /** A component at Cutting: whole units planned, cut and left; its part # lines when the order's papers or parts map
  *  give them (none: the component is cut by whole units, its parts map unknown). */
 export interface CuttingComponent { component: string; plan: number; cut: number; left: number; parts: CuttingPart[] }
-/** A TR plan order (one plan row of an MO) with something left to cut. */
-export interface CuttingOrder { so: string; mo: string; bom: string; month: string; qty: number; status: string; components: CuttingComponent[] }
+/** A TR plan order (one plan row of an MO, `key` the row's) with something left to cut. */
+export interface CuttingOrder { key: string; so: string; mo: string; bom: string; month: string; qty: number; status: string; components: CuttingComponent[] }
 
 const STAGE = "Cutting";
 /** A plan component as the parts map names it (the engine reads "Core Frame" as "Core"). */
 const comp = (c: Cell | undefined) => { const n = norm(c); return n === "core frame" ? "core" : n; };
 
-/** The parts map's drawings by BoM + component + part # (live rows only: a voided row's cells are blank). */
-function drawingsOf(pmap: Grid): Map<string, string[]> {
-  const out = new Map<string, string[]>();
+/** The parts map's lines with drawings by BoM + component + part # (live rows only: a voided row's cells are blank). */
+function drawingsOf(pmap: Grid): Map<string, { name: string; libNames: string[] }> {
+  const out = new Map<string, { name: string; libNames: string[] }>();
   for (const r of pmap) {
     const f = mapLineFields(r);
-    if (f.partNo !== null && f.libNames.length) out.set(`${norm(r[PMAP_COLS.model])}|${comp(f.component)}|${f.partNo}`, f.libNames);
+    if (f.partNo !== null && f.libNames.length) out.set(`${norm(r[PMAP_COLS.model])}|${comp(f.component)}|${f.partNo}`, { name: f.name, libNames: f.libNames });
   }
   return out;
+}
+
+/** A part line's drawings: its plan BoM map line's, when that line is the same part (the papers of an MO may name its
+ *  parts under another map, whose part # is another part: then none, so nothing wrong is nested). */
+function drawingsFor(drawings: ReturnType<typeof drawingsOf>, bom: string, component: string, no: number | null, name: string): string[] {
+  const line = no === null ? undefined : drawings.get(`${norm(bom)}|${comp(component)}|${no}`);
+  return line && (!norm(name) || !norm(line.name) || norm(name) === norm(line.name)) ? line.libNames : [];
 }
 
 /**
@@ -41,18 +48,18 @@ export function cuttingOrders(blocks: readonly OrderParts[], pmap: Grid, mos?: r
   const drawings = want ? drawingsOf(pmap) : null;
   const out: CuttingOrder[] = [];
   for (const b of blocks) {
-    if (b.line !== "TX" || (want && !want.has(moKey(b.mo)))) continue;
+    if (b.line !== "TX" || !moKey(b.mo) || (want && !want.has(moKey(b.mo)))) continue; // a plan row with no MO cannot be picked
     const components: CuttingComponent[] = [];
     for (const c of b.components) {
       const st = c.stages.find((s) => s.stage === STAGE);
       if (!st || st.left <= 0) continue;
       const parts = drawings ? st.parts.map((p): CuttingPart => ({
         no: p.no, name: p.name, perUnit: p.perUnit, needed: p.needed, cut: p.done, left: Math.max(p.left, 0),
-        libNames: p.no === null ? [] : drawings.get(`${norm(b.bom)}|${comp(c.component)}|${p.no}`) ?? [],
+        libNames: drawingsFor(drawings, b.bom, c.component, p.no, p.name),
       })) : [];
       components.push({ component: c.component, plan: st.plan, cut: st.done, left: st.left, parts });
     }
-    if (components.length) out.push({ so: b.soi, mo: b.mo, bom: b.bom, month: b.month, qty: b.plannedQty, status: b.status, components });
+    if (components.length) out.push({ key: b.key, so: b.soi, mo: b.mo, bom: b.bom, month: b.month, qty: b.plannedQty, status: b.status, components });
   }
   return out;
 }

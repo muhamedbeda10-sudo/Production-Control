@@ -19,14 +19,15 @@ const OLD_GATES = /\b(?:requirePerm|requireAdmin|hasPerm|canSeePath|seesOnAnyLin
 const MATRIX_IDS = ACTION_IDS.map((a) => a.replace(".", "\\.")).join("|");
 /** On the matrix: the file loads it (lib/server/access or lib/domain/access), a tool names its action, or an action()
  *  is gated by one (`{ can: … }`). A route only the planner calls, with no person signed in, is gated by the planner's
- *  key instead (`planningKeyOk`; ADR 0034 addendum, Beda 11-12): the matrix is about people. */
-const ON_MATRIX = new RegExp(`from\\s+["']@/lib/(?:server|domain)/access["']|\\b(?:access|can):\\s*["'](?:${MATRIX_IDS})["']|\\bplanningKeyOk\\(`);
+ *  key instead (`planningKeyOk`, under app/api/planning/ only; ADR 0034 addendum, Beda 11-12): the matrix is about people. */
+const ON_MATRIX = new RegExp(`from\\s+["']@/lib/(?:server|domain)/access["']|\\b(?:access|can):\\s*["'](?:${MATRIX_IDS})["']`);
+const PLANNER_ONLY = (f: string) => f.startsWith("app/api/planning/") && /\bplanningKeyOk\(/.test(code(f));
 
 const check = guard("access");
 
 describe("one access matrix (docs/permissions.md)", () => {
   check("old-gates", ENTRY, OLD_GATES, "Gate an action, a route or a tool with requireCan / userCan (lib/server/access.ts) or a tool's `access`, not requirePerm, hasPerm, canSeePath or `tabs`.");
-  check("entry-off-matrix", ENTRY, (f) => (ON_MATRIX.test(code(f)) ? 0 : 1), "A new server action, route or assistant tool starts on the access matrix (lib/domain/access.ts).");
+  check("entry-off-matrix", ENTRY, (f) => (ON_MATRIX.test(code(f)) || PLANNER_ONLY(f) ? 0 : 1), "A new server action, route or assistant tool starts on the access matrix (lib/domain/access.ts).");
 
   it("the scan sees the entry points (sanity)", () => {
     expect(ENTRY).toContain("app/tracker/materialActions.ts");

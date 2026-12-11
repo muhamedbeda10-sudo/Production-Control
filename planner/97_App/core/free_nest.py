@@ -269,35 +269,49 @@ def order_list():
     return _connected(main_app.cutting_orders())
 
 
-def _components(cfg, model):
-    """{plan row name (_row_name): component} of a model, from the library's cut parts (their assembly)"""
+def _components(table, model):
+    """{plan row name (_row_name): {components}} of a model, from the library's cut parts (their assembly; a name may be
+    a part of two components)"""
     out = {}
-    for r in get_table(cfg, 'parts')['rows']:
+    for r in table:
         if _low(r.get('model_id')) == _low(model):
             c = COMPONENT.get(str(r.get('assembly') or '').strip()[:2].upper())
-            if c: out.setdefault(_low(canon_name(r.get('part_name'))), _comp(c))
+            if c: out.setdefault(_low(canon_name(r.get('part_name'))), set()).add(_comp(c))
     return out
 
 
 def orders_lines(cfg, mos):
     """the picked MOs' pieces left to cut as free nesting lines (one per part, as a job takes them), and what each part #
     gave: {lines, report, countedTo}.
-    A part # left is split over the Bodor rows of its drawings by their pieces per unit (rounded up); a component with no
-    part # lines (its parts map unknown) is cut by whole units: every Bodor row of it x the units left. report = one row per
-    MO + component + part #: needed / cut / left, the pieces it adds and, when it adds none, why."""
+    A part # left is split over the Bodor rows of its drawings (in its own component) by their pieces per unit, rounded up;
+    a component with no part # lines (its parts map unknown) is cut by whole units: every Bodor row of it x the units left.
+    report = one row per MO + component + part #: needed / cut / left, the pieces it adds and, when it adds none, why.
+    Refused when the lines are more than one job takes (pick fewer orders)."""
     mos = [str(m).strip() for m in (mos or []) if str(m).strip()]
     if not mos: raise ValueError('Pick at least one order')
     if len(mos) > MAX_ORDERS: raise ValueError(f'At most {MAX_ORDERS} orders at once')
     got = _connected(main_app.cutting_orders(mos))
-    known, lines, report = model_ids(cfg), {}, []
+    known = {_low(m): m for m in model_ids(cfg)}
+    table, units, lines, report = [], {}, {}, []
+
+    def unit_of(bom):
+        """(rows, components) of the order's model, or the reason there are none; each model read once"""
+        m = known.get(_low(bom))
+        if m is None: return f'{bom or "(no BoM)"} is not a model of the cutting library'
+        if m not in units:
+            if not table: table.extend(get_table(cfg, 'parts')['rows'])
+            try: units[m] = (parts(cfg, m)['parts'], _components(table, m))
+            except RuntimeError as e: units[m] = str(e)       # one model that cannot be read stops only its orders
+        return units[m]
+
     for o in got.get('orders') or []:
         model = str(o.get('bom') or '').strip()
         head = dict(so=o.get('so', ''), mo=o.get('mo', ''), bom=model)
-        rows = parts(cfg, model)['parts'] if model in known else []
-        comp = _components(cfg, model) if rows else {}
+        u = unit_of(model)
+        err, (rows, comp) = (u, ([], {})) if isinstance(u, str) else ('', u)
         for c in o.get('components') or []:
             group, own = GROUP.get(_low(c['component'])), _comp(c['component'])
-            mine = [r for r in rows if group in (None, r['assy']) and comp.get(_row_name(r['part'])) in (None, own)]
+            mine = [r for r in rows if group in (None, r['assy']) and own in comp.get(_row_name(r['part']), {own})]
             def add(base, made, units=0):
                 pcs = 0
                 for r, q in made:
@@ -305,15 +319,19 @@ def orders_lines(cfg, mos):
                 report.append(dict(base, pieces=pcs, why='' if pcs else 'not cut on the Bodor laser (angles and bars go to the saw)'))
             if not c.get('parts'):          # whole units: the component's every Bodor row
                 base = dict(head, component=c['component'], no=None, name='whole units (no parts map)', needed=c['plan'], cut=c['cut'], left=c['left'], unit='units')
-                if not rows: report.append(dict(base, pieces=0, why=f'{model or "(no BoM)"} is not a model of the cutting library')); continue
-                add(base, [(r, r['per_unit'] * c['left']) for r in mine if comp.get(_row_name(r['part'])) == own], c['left']); continue
+                if err: report.append(dict(base, pieces=0, why=err)); continue
+                add(base, [(r, r['per_unit'] * c['left']) for r in mine if own in comp.get(_row_name(r['part']), ())], c['left']); continue
             for p in c['parts']:
                 base = dict(head, component=c['component'], no=p.get('no'), name=p.get('name', ''), needed=p['needed'], cut=p['cut'], left=p['left'], unit='pcs')
                 if p['left'] <= 0: report.append(dict(base, pieces=0, why='cut in full')); continue
-                if not rows: report.append(dict(base, pieces=0, why=f'{model or "(no BoM)"} is not a model of the cutting library')); continue
+                if err: report.append(dict(base, pieces=0, why=err)); continue
                 names = {_low(canon_name(n)) for n in p.get('libNames') or []}
                 if not names: report.append(dict(base, pieces=0, why='no drawing linked to this part # (Parts maps)')); continue
-                hit = [r for r in mine if _row_name(r['part']) in names] or [r for r in rows if _row_name(r['part']) in names]
+                hit = [r for r in mine if _row_name(r['part']) in names]
                 per = p.get('perUnit') or sum(r['per_unit'] for r in hit) or 1
                 add(base, [(r, math.ceil(p['left'] * r['per_unit'] / per - 1e-9)) for r in hit])
-    return dict(lines=list(lines.values()), report=report, countedTo=got.get('countedTo'))
+    out = list(lines.values())
+    if out:
+        try: lines_value(out)                      # the job's limits now, not at Start
+        except ValueError as e: raise ValueError(f'{e}: pick fewer orders at once')
+    return dict(lines=out, report=report, countedTo=got.get('countedTo'))

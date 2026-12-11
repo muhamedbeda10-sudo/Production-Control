@@ -99,7 +99,7 @@ function FromOrders({ onAdd }: { onAdd: (lines: FreeLine[]) => void }) {
         : !orders.data ? <TableSkeleton rows={4} cols={7} />
           : (
             <div className="space-y-3">
-              <DataGrid rows={shown} columns={cols} rowKey={(o) => o.mo} maxHeight="320px" dense label="Orders still to cut" filters={false} search={false}
+              <DataGrid rows={shown} columns={cols} rowKey={(o) => o.key} limit={Math.max(300, shown.length)} maxHeight="320px" dense label="Orders still to cut" filters={false} search={false}
                 emptyTitle={all?.length ? "No order matches" : "Every order is cut"} emptyHint={all?.length ? "Change the words in Find." : undefined}
                 toolbarStart={<Field label="Find" layout="stack"><Input value={find} onChange={(e) => setFind(e.target.value)} placeholder="SO, MO, BoM or month" className="w-56" spellCheck={false} /></Field>}
                 toolbarEnd={<span className="flex flex-wrap gap-2">

@@ -132,8 +132,8 @@ export type NestMethod = "operator" | "repeat_fill" | "hybrid" | "auto";
 export interface FreePart { model: string; assy: string; part: string; thk: number; mat: string; size: string; per_unit: number; L: number | null; W: number | null }
 /** A line to nest: a part (its key) and its pieces; units = the whole units it is part of (a quick add), 0 = loose pieces. */
 export interface FreeLine { model: string; assy: string; part: string; thk: number; mat: string; size: string; qty: number; units: number }
-/** #392 a TR plan order still to cut (Production Control's plan): its components at Cutting, whole units planned / cut / left. */
-export interface FreeOrder { so: string; mo: string; bom: string; month: string; qty: number; status: string; components: { component: string; plan: number; cut: number; left: number }[] }
+/** #392 a TR plan order still to cut (one plan row of an MO, `key` the row's; a pick is by MO): its components at Cutting, whole units planned / cut / left. */
+export interface FreeOrder { key: string; so: string; mo: string; bom: string; month: string; qty: number; status: string; components: { component: string; plan: number; cut: number; left: number }[] }
 /** #392 what one MO + component + part # gave: needed / cut / left (pieces, or whole units with no parts map), the pieces it
  *  adds and, when none, why. */
 export interface FreeOrderPart { so: string; mo: string; bom: string; component: string; no: number | null; name: string; needed: number; cut: number; left: number; unit: "pcs" | "units"; pieces: number; why: string }

@@ -120,10 +120,11 @@ class FromOrders(unittest.TestCase):
 
     def run_with(self, orders, mos=('MO1',)):
         with mock.patch.object(F.main_app, 'cutting_orders', return_value=dict(orders=orders, countedTo='2026-12-09')) as call, \
-             mock.patch.object(F, 'model_ids', return_value={'M1': {}}), mock.patch.object(F, 'get_table', return_value=self.LIB), \
+             mock.patch.object(F, 'model_ids', return_value={'M1': {}}), mock.patch.object(F, 'get_table', return_value=self.LIB) as lib, \
              mock.patch.object(F, 'parts', return_value=dict(model='M1', parts=self.ROWS)):
             out = F.orders_lines({}, list(mos))
             call.assert_called_once_with(list(mos))
+            self.assertLessEqual(lib.call_count, 1)                             # the library read once a call
             return out
 
     @staticmethod
@@ -153,11 +154,20 @@ class FromOrders(unittest.TestCase):
         self.assertEqual([r['why'] for r in out['report']], ['cut in full', 'no drawing linked to this part # (Parts maps)', 'not cut on the Bodor laser (angles and bars go to the saw)'])
         out = self.run_with([self.order(c, bom='X9')])
         self.assertTrue(all('not a model of the cutting library' in r['why'] for r in out['report'] if r['left'] > 0))
+        self.assertEqual(len(self.run_with([self.order(dict(c, parts=[self.part(7, 14, ['Gland plate 1'])]), bom='m1')])['lines']), 1)   # BoM case left out
 
     def test_a_component_with_no_part_lines_is_cut_by_whole_units(self):
         out = self.run_with([self.order(dict(component='Mono Box', plan=21, cut=18, left=3, parts=[]))])
         self.assertEqual([(l['part'], l['qty'], l['units']) for l in out['lines']], [('Mono box side', 6, 3)])     # not the tank's rows
         self.assertEqual(out['report'][0]['unit'], 'units')
+
+    def test_a_name_of_another_component_is_not_taken(self):
+        c = dict(component='Top Cover', plan=21, cut=14, left=7, parts=[self.part(1, 4, ['Gland plate 1'])])
+        self.assertEqual(self.run_with([self.order(c)])['lines'], [])      # a cable box drawing, linked on a top cover line
+
+    def test_more_than_one_job_takes_is_refused_now(self):
+        c = dict(component='Cable Box', plan=21, cut=14, left=7, parts=[self.part(7, 20000, ['Gland plate 1'], per=1, needed=20000)])
+        with self.assertRaisesRegex(ValueError, 'pick fewer orders'): self.run_with([self.order(c)])
 
     def test_refused_plainly(self):
         with self.assertRaisesRegex(ValueError, 'at least one'): F.orders_lines({}, [])
