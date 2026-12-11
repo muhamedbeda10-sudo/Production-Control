@@ -220,6 +220,12 @@ class FillFromTheWeek(unittest.TestCase):
         self.assertIn("week 50's plan", out['note'])
         self.assertEqual(F.lines_value([{k: v for k, v in l.items() if k not in ('so', 'mo', 'due')} for l in out['lines']])[0]['part'], 'Front cover')
 
+    def test_two_rows_of_one_mo_add_up(self):
+        week = dict(self.WEEK, rows=[dict(mo='MO1', days={'2026-12-15': dict(CB=1)}), dict(mo='mo1 ', days={'2026-12-13': dict(CB=1)})])
+        out, asked = self.run_with([self.order('MO1', self.CB)], week=week)
+        self.assertEqual(asked, ['MO1'])
+        self.assertEqual([(l['qty'], l['due']) for l in out['lines']], [(2, '2026-12-13')])   # 2 units x 2 pcs over 1 per unit, the earlier due
+
     def test_a_component_the_week_does_not_plan_gives_nothing(self):
         out, _ = self.run_with([self.order('MO4', self.CB)])                 # MO4 plans tanks this week, not cable boxes
         self.assertEqual(out['lines'], [])
@@ -232,6 +238,7 @@ class FillFromTheWeek(unittest.TestCase):
             self.assertIn('not connected', F.fill_lines({}, 'week')['note'])
         with mock.patch.object(F.main_app, 'weekly_plan', side_effect=RuntimeError('Production Control answered 500')):
             self.assertIn('answered 500', F.fill_lines({}, 'week')['note'])     # the job's own parts are nested all the same
+        self.assertIn('No filling', self.run_with([dict(mo='MO1', components=[dict(component='Cable Box')])])[0]['note'])   # a malformed order
         self.assertEqual((F.fill_value(None), F.fill_value('NONE')), ('week', 'none'))
         with self.assertRaisesRegex(ValueError, 'Filling'): F.fill_value('month')
 
@@ -241,6 +248,9 @@ class FillFromTheWeek(unittest.TestCase):
         with mock.patch.object(F.main_app, 'weekly_plan', side_effect=lambda week=None: older if week == 49 else self.WEEK):
             self.assertEqual(F.this_week(dt.date(2026, 12, 12))['week'], 50)
             self.assertEqual(F.this_week(dt.date(2026, 12, 10))['week'], 49)  # week 50 imported ahead: this week is 49
+        first, last = dict(self.WEEK, week=1, start='2027-01-02'), dict(self.WEEK, week=52, start='2026-12-26')
+        with mock.patch.object(F.main_app, 'weekly_plan', side_effect=lambda week=None: {None: first, 52: last}.get(week)):
+            self.assertEqual(F.this_week(dt.date(2026, 12, 28))['week'], 52)  # across the year: the last week of the year before
 
     def test_the_job_keeps_its_filler(self):
         d = tempfile.mkdtemp()

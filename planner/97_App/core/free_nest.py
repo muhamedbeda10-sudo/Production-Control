@@ -118,6 +118,13 @@ def _add(out, ln):
     return o
 
 
+def _refuse_if_busy():
+    if running(): raise RuntimeError('A free nesting is running; wait until it finishes')
+    now = runner.busy()
+    held = [why for k, why in BUSY.items() if now.get(k)]
+    if held: raise RuntimeError(f'The planner is busy ({held[0]}); free nesting waits until it finishes')
+
+
 def start(cfg, lines, method=None, fill='week', mos=()):
     """a new free nesting of the lines with the nesting method -> {id}. One at a time, and not while the planner nests
     anything else (a plan build, a what-if, ...): the server has 2 cores. fill (#398) = the horizon of the filler pieces
@@ -125,13 +132,10 @@ def start(cfg, lines, method=None, fill='week', mos=()):
     method = runner.nest_method_value(method)
     lines = lines_value(lines)
     horizon = fill_value(fill)
-    if running(): raise RuntimeError('A free nesting is running; wait until it finishes')
-    filler = fill_lines(cfg, horizon, mos if isinstance(mos, list) else [])     # read before the lock: Production Control + the library
+    _refuse_if_busy()                            # before the filler is read: Production Control + the library take a while
+    filler = fill_lines(cfg, horizon, mos if isinstance(mos, list) else [])
     with runner._LOCK:                           # runner.start checks a running free nesting under the same lock
-        if running(): raise RuntimeError('A free nesting is running; wait until it finishes')
-        now = runner.busy()
-        held = [why for k, why in BUSY.items() if now.get(k)]
-        if held: raise RuntimeError(f'The planner is busy ({held[0]}); free nesting waits until it finishes')
+        _refuse_if_busy()
         jid = base = 'F' + dt.datetime.now().strftime('%Y%m%d-%H%M%S'); n = 2
         while os.path.exists(os.path.join(ROOT, jid)): jid = f'{base}-{n}'; n += 1
         folder = os.path.join(ROOT, jid)
@@ -394,23 +398,26 @@ def fill_value(v):
 def this_week(today=None):
     """this week's plan from Production Control: the newest weekly plan, or the one before it while the newest has not begun
     (the next week imported ahead); None when not connected"""
-    today = today or dt.date.today()
+    today = (today or dt.date.today()).isoformat()
     wp = main_app.weekly_plan()
-    if wp and str(wp.get('start') or '9999')[:10] > today.isoformat() and int(wp.get('week') or 0) > 1:
-        try: wp = main_app.weekly_plan(week=int(wp['week']) - 1) or wp
-        except RuntimeError: pass                # no plan before it: the newest stays
-    return wp
+    if not wp or str(wp.get('start') or '')[:10] <= today: return wp
+    wk = int(wp.get('week') or 0)
+    for before in ([wk - 1] if wk > 1 else [53, 52]):   # week 1 imported ahead: the last week of the year before
+        try: got = main_app.weekly_plan(week=before)
+        except RuntimeError: continue            # no such plan
+        if got and str(got.get('start') or '')[:10] <= today: return got
+    return wp                                    # none before it: the newest
 
 
 def _week_units(row, start):
     """{plan group: (units this week, due day)} of one weekly plan row: its oven days' units + the balance carried in (due at
     the week's start: it is late), the due day = the first day it is planned"""
-    out = {}
-    bal = row.get('balance') or {}
+    out, bal, days = {}, row.get('balance') or {}, row.get('days') or {}
     for g in _GROUPS:
-        days = sorted(d[:10] for d, q in (row.get('days') or {}).items() if main_app._qty((q or {}).get(g)))
-        n = main_app._qty(bal.get(g)) + sum(main_app._qty(((row.get('days') or {}).get(d) or {}).get(g)) for d in (row.get('days') or {}))
-        if n: out[g] = (n, start if main_app._qty(bal.get(g)) else days[0])
+        late = main_app._qty(bal.get(g))
+        planned = sorted(d[:10] for d, q in days.items() if main_app._qty((q or {}).get(g)))
+        n = late + sum(main_app._qty((days[d] or {}).get(g)) for d in days)
+        if n: out[g] = (n, start if late else planned[0])
     return out
 
 
@@ -423,23 +430,33 @@ def fill_lines(cfg, horizon, skip=()):
     try:
         wp = this_week()
         if not wp: return dict(lines=[], week=None, note='No filling: Production Control is not connected')
-        start = str(wp.get('start') or '')[:10]
-        skip = {_low(m) for m in skip}
-        week = {str(r.get('mo') or '').strip(): _week_units(r, start) for r in wp.get('rows') or [] if _low(r.get('mo')) and _low(r.get('mo')) not in skip}
-        mos = [m for m, w in week.items() if w]
-        orders = []
-        for i in range(0, len(mos), MAX_ORDERS):
-            orders += (main_app.cutting_orders(mos[i:i + MAX_ORDERS]) or {}).get('orders') or []
-        known, units = _orders_units(cfg, orders)
-    except RuntimeError as e:
+        lines = _week_lines(cfg, wp, {_low(m) for m in skip})
+    except Exception as e:                       # the filler is best effort: the job's own parts are nested all the same
         return dict(lines=[], week=None, note=f'No filling: {e}')
-    lines = []
-    for o in orders:
-        wk = week.get(str(o.get('mo') or '').strip()) or {}
-        rows, err = _rows_of(known, units, o)
-        for _, made, _, _ in _order_pieces(o, rows, err, {g: n for g, (n, _) in wk.items()}):
-            lines += [dict(_line(r, q), so=str(o.get('so') or ''), mo=str(o.get('mo') or ''), due=wk[r['assy']][1]) for r, q in made if q > 0 and r['assy'] in wk]
-    lines.sort(key=lambda x: (x['due'], x['mo'], x['assy'], x['part']))
     note = f"Filled from week {wp.get('week')}'s plan, nearest due date first" if lines else f"Week {wp.get('week')}'s plan has nothing left to cut to fill with"
     if len(lines) > MAX_FILL_LINES: lines, note = lines[:MAX_FILL_LINES], note + f' (the {MAX_FILL_LINES} nearest lines)'
     return dict(lines=lines, week=wp.get('week'), note=note)
+
+
+def _week_lines(cfg, wp, skip):
+    """the filler lines of the weekly plan wp, nearest due first (fill_lines)"""
+    start = str(wp.get('start') or '')[:10]
+    week, mos = {}, []                           # {lower MO: {plan group: (units, due)}}: two rows of one MO add up, the earlier due
+    for r in wp.get('rows') or []:
+        m = _low(r.get('mo'))
+        if not m or m in skip: continue
+        if m not in week: week[m] = {}; mos.append(str(r.get('mo')).strip())
+        for g, (n, due) in _week_units(r, start).items():
+            n0, d0 = week[m].get(g, (0, due)); week[m][g] = (n0 + n, min(d0, due))
+    mos = [x for x in mos if week[_low(x)]]
+    orders = []
+    for i in range(0, len(mos), MAX_ORDERS):
+        orders += (main_app.cutting_orders(mos[i:i + MAX_ORDERS]) or {}).get('orders') or []
+    known, units = _orders_units(cfg, orders)
+    lines = []
+    for o in orders:
+        wk = week.get(_low(o.get('mo'))) or {}
+        rows, err = _rows_of(known, units, o)
+        for _, made, _, _ in _order_pieces(o, rows, err, {g: n for g, (n, _) in wk.items()}):
+            lines += [dict(_line(r, q), so=str(o.get('so') or ''), mo=str(o.get('mo') or ''), due=wk[r['assy']][1]) for r, q in made if q > 0 and r['assy'] in wk]
+    return sorted(lines, key=lambda x: (x['due'], x['mo'], x['assy'], x['part']))

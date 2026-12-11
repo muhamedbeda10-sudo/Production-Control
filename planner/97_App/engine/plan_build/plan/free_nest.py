@@ -74,6 +74,18 @@ def rows_of(lines, U):
     return W, missing
 
 
+def _filler(fill, work):
+    """the filler lines' rows (rows_of; a line the library no longer has is simply not offered). Best effort: when their
+    models cannot be read the job is nested without filler and fill['note'] says why."""
+    import pandas as pd
+    if not fill.get('lines'): return pd.DataFrame()
+    try:
+        return rows_of(fill['lines'], unit_rows(sorted({str(x['model']) for x in fill['lines']}), work))[0]
+    except Exception as e:
+        fill['week'] = None; fill['note'] = f'No filling: the parts of the plan could not be read ({type(e).__name__}: {str(e)[:200]})'
+        return pd.DataFrame()
+
+
 def nesting_order(mat):
     import nesting
     return nesting.ORDER_M.get(mat, 9)                             # the build's material order (build_xlsx3, nest_preview)
@@ -94,10 +106,10 @@ def nest(job):
     import nesting, nest_dxf
     nesting.PROGRESS = True
     nesting.progress('reading the parts')
-    lines = J['lines']; fill = J.get('fill') or {}
-    U = unit_rows(sorted({str(x['model']) for x in lines + (fill.get('lines') or [])}), os.path.join(job, 'work'))
+    lines = J['lines']; fill = dict(J.get('fill') or {})
+    U = unit_rows(sorted({str(x['model']) for x in lines}), os.path.join(job, 'work'))
     W, missing = rows_of(lines, U)
-    F, _ = rows_of(fill.get('lines') or [], U)                     # a filler line the library no longer has is simply not offered
+    F = _filler(fill, os.path.join(job, 'work_fill'))
     out = os.path.join(job, 'out'); img = os.path.join(out, 'nest_img'); os.makedirs(img, exist_ok=True)
     blocks = []
     if len(W):
@@ -129,7 +141,7 @@ def nest(job):
                fill=dict(horizon=fill.get('horizon', 'none'), week=fill.get('week'), note=fill.get('note') or '', offered=len(fill.get('lines') or [])))
     res['totals'] = dict(sheets=sum(b['sheets'] for b in res['blocks']), pieces=sum(b['pieces'] for b in res['blocks']),
                          placed=sum(b['placed'] for b in res['blocks']), layouts=sum(len(b['layouts']) for b in res['blocks']),
-                         filler=sum(p['qty'] for b in res['blocks'] for p in b['parts'] if p['due']))
+                         filler=sum(p['qty'] for b in res['blocks'] for p in b['parts'] if p['mo']))
     tmp = os.path.join(out, 'result.json.tmp')
     with open(tmp, 'w', encoding='utf-8', newline='\n') as f: json.dump(res, f, indent=1, default=str)
     os.replace(tmp, os.path.join(out, 'result.json'))
@@ -155,7 +167,7 @@ def result_block(bk, dxf):
                 util_pct=round(bk['util'] * 100, 1), pieces=int(R.qty.sum()), placed=sum(got.values()), note=bk.get('engine_note') or '',
                 layouts=lay,
                 parts=[dict(no=int(r.no), model=r.model, assy=r.assy, part=r.part, L=_mm(r.L), W=_mm(r.W), qty=int(r.qty), placed=got[int(r.no)],
-                            shape=r.src, mo=r.mo if r.pull_from else '', due=r.pull_from or '') for r in R.itertuples()])
+                            shape=r.src, mo='' if r.mo == 'FREE' else r.mo, due=r.pull_from or '') for r in R.itertuples()])
 
 
 if __name__ == '__main__':

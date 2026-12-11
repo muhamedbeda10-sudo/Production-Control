@@ -814,8 +814,9 @@ def fill_free(lib, blocks, F):
     """#398 (ADR 0039 amendment, Beda 11-12): a free nesting's filler. F = candidate rows of the rest of the plan (a row as
     the nest takes it, its rid set, pull_from = its due date): each piece goes into the FREE SPACE of a drawn sheet of the block
     of its material + thk + sheet size, the emptiest sheet first, as the plan's pull-ahead places a piece (_pull_key); nearest
-    due date first, then bigger parts first. No sheet is added and a block with no sheet takes nothing. The pieces placed
-    become rows of their block (qty = the pieces placed) -> DataFrame of those rows (the block rows' columns)."""
+    due date first, then bigger parts first. No sheet is added (nor to the sheets to issue: a filler row carries 0 sheets) and
+    a block with no sheet takes nothing. The pieces placed become rows of their block (qty = the pieces placed) -> DataFrame
+    of those rows (the block rows' columns)."""
     by = {(bk['mat'], round(float(bk['thk']), 3), bk['size']): bk for bk in blocks if bk['bins']}
     cl = []
     for r in F.itertuples():
@@ -832,7 +833,7 @@ def fill_free(lib, blocks, F):
             else: break
             n += 1
         if not n: continue
-        x = _row(lib, r._replace(qty=n, sheets=max(0.01, round(float(r.sheets) * n / int(r.qty), 2))), bk['thk'])
+        x = _row(lib, r._replace(qty=n, sheets=0.0), bk['thk'])          # on sheets already drawn: no share of the sheets to issue
         bk['rows'] = pd.concat([bk['rows'], pd.DataFrame([x])], ignore_index=True); touched[id(bk)] = bk; got.append(x)
     for bk in touched.values(): _finish(bk)
     return pd.DataFrame(got)
