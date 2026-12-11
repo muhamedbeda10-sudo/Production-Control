@@ -32,7 +32,8 @@ function StateBadge({ of }: { of: { left: number; done: number; missing?: boolea
 
 const stageWord = (s: OrderPartsStage) => s.stage || "All stages done";
 
-/** The rows of one block: a row per component x stage, its parts under it (only what is left when `show` is "left"). */
+/** The rows of one block: a row per component x stage, its parts under it (only what is left when `show` is "left"). On a
+ *  phone the red Next unit stands for the State column. */
 function PartsTable({ block, show }: { block: OrderParts; show: Show }) {
   const name = block.mo || block.soi || block.fgBom;
   const rows = block.components.flatMap((c) =>
@@ -50,7 +51,7 @@ function PartsTable({ block, show }: { block: OrderParts; show: Show }) {
             <th scope="col" className="hidden sm:table-cell">Needed</th><th scope="col" className="hidden sm:table-cell">Done</th>
             <th scope="col" title="Pieces still to make for every unit left">Left</th>
             <th scope="col" title="Pieces still short to finish the next whole unit">Next unit</th>
-            <th scope="col">State</th>
+            <th scope="col" className="hidden sm:table-cell">State</th>
           </tr>
         </thead>
         <tbody>
@@ -63,7 +64,7 @@ function PartsTable({ block, show }: { block: OrderParts; show: Show }) {
                 <td className="hidden sm:table-cell tabnum">{formatQty(s.done)}</td>
                 <td className="tabnum">{formatQty(s.left)}</td>
                 <td className="tabnum text-muted">{s.nextUnit === null ? "—" : `unit ${formatQty(s.nextUnit)}`}</td>
-                <td><StateBadge of={s} /></td>
+                <td className="hidden sm:table-cell"><StateBadge of={s} /></td>
               </tr>
               {parts.map((p) => (
                 <tr key={`${c.component}|${s.stage}|${p.no ?? p.name}|${p.perUnit}`}>
@@ -73,7 +74,7 @@ function PartsTable({ block, show }: { block: OrderParts; show: Show }) {
                   <td className="hidden sm:table-cell tabnum">{formatQty(p.done)}</td>
                   <td className="tabnum">{formatQty(Math.max(p.left, 0))}</td>
                   <td className={`tabnum ${p.missing ? "text-bad-fg font-semibold" : ""}`}>{p.next === null ? "—" : formatQty(p.next)}</td>
-                  <td><StateBadge of={p} /></td>
+                  <td className="hidden sm:table-cell"><StateBadge of={p} /></td>
                 </tr>
               ))}
             </Fragment>
@@ -130,7 +131,7 @@ function BomParts({ total, blocks, show, showPick, onMo }: { total: Summed | nul
       {showPick}
       <section className="flex flex-col gap-2" aria-label="The whole BoM">
         <BlockHead {...total} label={`${total.b.fgBom} all MOs`} mos={blocks.length} />
-        <p className="text-fine text-muted">Every MO&apos;s figures summed; the next unit counts the BoM&apos;s pieces together, as if any MO could take them.</p>
+        <p className="text-fine text-muted">Every MO&apos;s figures summed. A part counts only the MOs that list it (recorded by Parts #), and its next unit pools their pieces, as if any of them could take them.</p>
         <PartsTable block={total.b} show={show} />
         {!total.t.partLines && <p className="text-fine text-muted">{NO_PARTS_NOTE}</p>}
       </section>
@@ -185,7 +186,7 @@ export function OrderPartsModal({ line, of: start, onClose }: { line: ProductLin
   const go = (next: PartsOf) => { setData(null); setOf(next); };
   const head = data && "kind" in data ? (data.kind === "mo" ? data.blocks[0]?.b : data.total?.b) : undefined;
   const sub = data && "kind" in data
-    ? [head?.fgBom, head?.soi && `SOI ${head.soi}`, data.kind === "bom" && "every MO of this BoM", data.countedTo ? `papers to ${formatDate(data.countedTo)}` : ""].filter(Boolean).join(" · ")
+    ? [data.kind === "mo" ? head?.fgBom : "every MO of this BoM", head?.soi && `SOI ${head.soi}`, data.countedTo ? `papers to ${formatDate(data.countedTo)}` : ""].filter(Boolean).join(" · ")
     : "";
   const showPick = <Segmented<Show> label="Show" value={show} onChange={setShow} options={[{ value: "all", label: "Everything" }, { value: "left", label: "What is left" }]} />;
   return (
