@@ -47,8 +47,11 @@ describe("orderPartsOf", () => {
   it("gives every missing part the pieces short for the next unit, and none to a part ahead", () => {
     for (const b of all) for (const c of b.components) for (const s of c.stages) for (const p of s.parts) {
       if (p.missing) expect(p.next).toBeGreaterThan(0);
-      if (!p.key || s.left === 0) expect(p.next).toBe(0);
+      if (!p.key || s.done >= s.plan || p.perUnit <= 0) expect(p.next).toBeNull();
       else expect(p.next).toBe(Math.max((s.done + 1) * p.perUnit - p.done, 0));
+    }
+    for (const b of all) for (const c of b.components) for (const s of c.stages) {
+      expect(s.nextUnit).toBe(s.stage !== "" && s.done < s.plan ? s.done + 1 : null);
     }
   });
 });
@@ -70,9 +73,9 @@ describe("partsOfMo", () => {
 // a block as the engine gives it, small enough to sum by hand
 const block = (mo: string, plan: number, units: number, d1: number, d2: number): OrderParts => ({
   key: mo, line: "TX", mo, soi: "", fgBom: "FG-1", bom: "B1", month: "Dec", plannedQty: plan, status: "",
-  components: [{ component: "Core frame", stages: [{ stage: "Cutting", plan, done: units, left: plan - units, parts: [
-    { no: 1, name: "Leg", key: true, perUnit: 2, needed: plan * 2, done: d1, left: plan * 2 - d1, next: 0, missing: false },
-    { no: 2, name: "Yoke", key: true, perUnit: 4, needed: plan * 4, done: d2, left: plan * 4 - d2, next: 0, missing: false },
+  components: [{ component: "Core frame", stages: [{ stage: "Cutting", plan, done: units, left: plan - units, nextUnit: units < plan ? units + 1 : null, parts: [
+    { no: 1, name: "Leg", key: true, perUnit: 2, needed: plan * 2, done: d1, left: plan * 2 - d1, next: null, missing: false },
+    { no: 2, name: "Yoke", key: true, perUnit: 4, needed: plan * 4, done: d2, left: plan * 4 - d2, next: null, missing: false },
   ] }] }],
 });
 
@@ -84,10 +87,10 @@ describe("partsOfBom", () => {
     const [leg, yoke] = s.parts;
     expect([leg.needed, leg.done, leg.left]).toEqual([20, 13, 7]);
     // unit 6 of the BoM: Leg has 13 >= 12 pieces, Yoke 22 of 24
-    expect([leg.next, leg.missing, yoke.next, yoke.missing]).toEqual([0, false, 2, true]);
+    expect([leg.next, leg.missing, yoke.next, yoke.missing, s.nextUnit]).toEqual([0, false, 2, true, null]);
   });
   it("keeps the MOs that finished a component at every stage on its own line, out of the pool", () => {
-    const done: OrderParts = { ...block("MO-C", 3, 3, 6, 12), components: [{ component: "Core frame", stages: [{ stage: "", plan: 3, done: 3, left: 0, parts: [] }] }] };
+    const done: OrderParts = { ...block("MO-C", 3, 3, 6, 12), components: [{ component: "Core frame", stages: [{ stage: "", plan: 3, done: 3, left: 0, nextUnit: null, parts: [] }] }] };
     const [cut, all] = partsOfBom("B1", [done, block("MO-B", 6, 1, 5, 6)])!.components[0].stages;
     expect([cut.stage, cut.plan, cut.done, all.stage, all.plan]).toEqual(["Cutting", 6, 1, "", 3]);
     expect(cut.parts[1].next).toBe(2); // MO-B alone: unit 2 needs 8 Yoke pieces, 6 made
@@ -102,7 +105,7 @@ describe("partsOfBom", () => {
     const b = block("MO-B", 6, 1, 5, 6);
     const onlyLeg: OrderParts = { ...b, key: "MO-D", mo: "MO-D", components: [{ component: "Core frame", stages: [{ ...b.components[0].stages[0], parts: [b.components[0].stages[0].parts[0]] }] }] };
     const [leg, yoke] = partsOfBom("B1", [block("MO-A", 4, 4, 8, 16), onlyLeg])!.components[0].stages[0].parts;
-    expect([yoke.needed, yoke.next, yoke.missing]).toEqual([16, 0, false]); // MO-A's Yoke is complete
+    expect([yoke.needed, yoke.next, yoke.missing]).toEqual([16, null, false]); // MO-A's Yoke is complete (its plan made)
     expect(leg.needed).toBe(20);
   });
   it("puts the stages in the engine's order", () => {

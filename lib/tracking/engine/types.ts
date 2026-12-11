@@ -185,13 +185,14 @@ export interface WeekMissing { mo: Cell; soi: Cell; bom: Cell; last: number | nu
 export interface CutBent { c: [number, number][]; b: [number, number][]; cb: Bucket[]; bb: Bucket[] }
 /** One part # of an MO's component at a stage recorded by Parts # (the Details tab's part line, D160): pieces per unit,
  *  pieces the MO needs, done to date (whole units x pcs + the loose pieces given to it, pcsGot) and left; `key` = the part
- *  makes the unit (D098 / D202); `next` = pieces of a key part still short for the next whole unit (#404); `missing` = a
+ *  makes the unit (D098 / D202); `next` = pieces of a key part still short for the next whole unit, null when that does not apply (#404); `missing` = a
  *  key part that holds the next whole unit back while another is ahead (both lib/domain/rules/nextUnit.ts).
  *  `no` is null for a meter-box part counted in pieces (no Parts #). */
-export interface OrderPart { no: number | null; name: string; key: boolean; perUnit: number; needed: number; done: number; left: number; next: number; missing: boolean }
-/** One stage of an MO's component: plan qty, whole units done to date and left; its parts when recorded by Parts #.
+export interface OrderPart { no: number | null; name: string; key: boolean; perUnit: number; needed: number; done: number; left: number; next: number | null; missing: boolean }
+/** One stage of an MO's component: plan qty, whole units done to date and left, the next unit's number (null when the
+ *  plan is made, and for a BoM's sum); its parts when recorded by Parts #.
  *  A component done at every stage is one entry with stage ''. */
-export interface OrderPartsStage { stage: string; plan: number; done: number; left: number; parts: OrderPart[] }
+export interface OrderPartsStage { stage: string; plan: number; done: number; left: number; nextUnit: number | null; parts: OrderPart[] }
 export interface OrderPartsComponent { component: string; stages: OrderPartsStage[] }
 /** An MO's components, stages and parts to date, as the Details tab lists them (#390: the Parts window). */
 export interface OrderParts {

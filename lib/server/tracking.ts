@@ -28,7 +28,7 @@ import { attEntries, auditLineOf, fixedFields, fixDraft, fixedLogCells, logEntri
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, shiftOf } from "@/lib/tracking/days";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
-import { boxLineOf } from "@/lib/domain/lv";
+import { boxLineOf, rowsOfLine } from "@/lib/domain/lv";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { timed } from "@/lib/server/timing";
 
@@ -794,7 +794,7 @@ export async function engineOrderParts(line: ProductLine, mo: string): Promise<{
 }
 
 /** The Plan Tracker's rows of a line (TR's, or the box shop's of LV or MB). */
-const lineRows = (t: TrackerRun, line: ProductLine): readonly { mo: string; bom: string }[] => (line === "TR" ? t.tr : t.lv.filter((r) => boxLineOf(r.family) === line));
+const lineRows = (t: TrackerRun, line: ProductLine): readonly { mo: string; bom: string }[] => (line === "TR" ? t.tr : rowsOfLine(t.lv, line));
 
 /** A BoM's Parts window (#404): its MOs' blocks on a line's plan and their sum, from the Plan Tracker's own run (its rows
  *  say which MOs are the BoM's); with the day the papers are counted to. Null when there are no inputs. */

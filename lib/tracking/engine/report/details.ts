@@ -9,7 +9,7 @@ import { fmtDMY, monthLabel } from "../dates";
 import { PLAN, STAGE_ORDER, type Line } from "../layout";
 import { keyMark } from "./format";
 import { isNK } from "../stages";
-import { holdsNextUnitBack, shortForNextUnit } from "../../../domain/rules/nextUnit";
+import { nextUnitMarks } from "../../../domain/rules/nextUnit";
 import type { OrderStage, Order, PartsMap, Placed, PlanOut, CalcNum, PcsGot, LogView, OrderPart, OrderParts, OrderPartsComponent, OrderPartsStage } from "../types";
 
 const DET_R0 = 4; // the first sheet row of the Details tab's blocks
@@ -65,7 +65,7 @@ export function detailsReport(ctx: DetailsReportDeps) {
         function stageOf(c: OrderStage, allDone: boolean): OrderPartsStage {
           let comp = comps[lc(str(c.part))];
           if (!comp) typed.components.push(comp = comps[lc(str(c.part))] = { component: str(c.part), stages: [] });
-          const st: OrderPartsStage = { stage: allDone ? '' : str(c.stage), plan: c.qty, done: allDone ? c.qty : N(c.pcsToDate), left: allDone ? 0 : Math.max(c.qty - N(c.pcsToDate), 0), parts: [] };
+          const st: OrderPartsStage = { stage: allDone ? '' : str(c.stage), plan: c.qty, done: allDone ? c.qty : N(c.pcsToDate), left: allDone ? 0 : Math.max(c.qty - N(c.pcsToDate), 0), nextUnit: !allDone && N(c.pcsToDate) < c.qty ? Math.max(N(c.pcsToDate), 0) + 1 : null, parts: [] };
           comp.stages.push(st);
           return st;
         }
@@ -89,15 +89,16 @@ export function detailsReport(ctx: DetailsReportDeps) {
           if (!map) return;
           Object.keys(map).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
             const p = map[n].pcs, need = c.qty * p, d = pcsDone(c, map, n, units, g ? g.loose[n] : 0, 1e12), conv = !!(g && g.conv);
-            const part: OrderPart = { no: conv ? null : n, name: conv ? str(c.part) : map[n].name || legName[lc(str(c.part) + '|' + n)] || '', key: !isNK(map, n), perUnit: p, needed: need, done: d, left: need - d, next: 0, missing: false };
+            const part: OrderPart = { no: conv ? null : n, name: conv ? str(c.part) : map[n].name || legName[lc(str(c.part) + '|' + n)] || '', key: !isNK(map, n), perUnit: p, needed: need, done: d, left: need - d, next: null, missing: false };
             push(['D', '', '', '', '', '', part.no ?? '', conv ? part.name : part.name + keyMark(map, n), p, need, d, need - d], canC(c.part));
             st.parts.push(part);
           });
           // output only, no figure: the parts that hold the next whole unit back and the pieces short for it
           // (lib/domain/rules/nextUnit.ts, shared with the Parts window's BoM view)
-          const pace = st.parts.map(function (x) { return { key: x.key, perUnit: x.perUnit, done: x.done, units: units, plan: c.qty }; });
-          const back = holdsNextUnitBack(pace);
-          st.parts.forEach(function (x, i) { x.missing = back[i]; x.next = shortForNextUnit(pace[i]); });
+          if (units < c.qty) {
+            const marks = nextUnitMarks(st.parts.map(function (x) { return { key: x.key, perUnit: x.perUnit, done: x.done, units: units, plan: c.qty }; }));
+            st.parts.forEach(function (x, i) { x.next = marks[i].next; x.missing = marks[i].missing; });
+          }
         });
         const ls = (ix[o.key] || []).slice().sort(function (a, b) {
           const x = log[a.i], y = log[b.i]; return (N(x.date) - N(y.date)) || ((eq(x.shift, 'Night') ? 1 : 0) - (eq(y.shift, 'Night') ? 1 : 0)) || a.i - b.i;

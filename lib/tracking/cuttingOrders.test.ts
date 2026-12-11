@@ -42,10 +42,10 @@ describe("cuttingOrders", () => {
   });
 
   it("links a part # to its drawings by BoM, component and part #; a part # with none has none", () => {
-    const b = block({ components: [{ component: "Core Frame", stages: [{ stage: "Cutting", plan: 3, done: 1, left: 2, parts: [
-      { no: 1, name: "Upper beam", key: true, perUnit: 2, needed: 6, done: 3, left: 3, next: 0, missing: false },
-      { no: 2, name: "Lower beam", key: true, perUnit: 2, needed: 6, done: 6, left: 0, next: 0, missing: false },
-      { no: 3, name: "Stiffener", key: false, perUnit: 4, needed: 12, done: 0, left: 12, next: 0, missing: false },
+    const b = block({ components: [{ component: "Core Frame", stages: [{ stage: "Cutting", plan: 3, done: 1, left: 2, nextUnit: 2, parts: [
+      { no: 1, name: "Upper beam", key: true, perUnit: 2, needed: 6, done: 3, left: 3, next: null, missing: false },
+      { no: 2, name: "Lower beam", key: true, perUnit: 2, needed: 6, done: 6, left: 0, next: null, missing: false },
+      { no: 3, name: "Stiffener", key: false, perUnit: 4, needed: 12, done: 0, left: 12, next: null, missing: false },
     ] }] }] });
     const pmap = [pmapRow("m1", "Core", 1, 2, "HV beam / LV beam", "Upper beam"), pmapRow("M1", "Core", 2, 2, "Lower beam", "Lid"), pmapRow("M2", "Core", 3, 4, "Stiffener", "Stiffener")];
     const [o] = cuttingOrders([b], pmap, ["PF01/MO/1"]);
@@ -54,11 +54,11 @@ describe("cuttingOrders", () => {
   });
 
   it("leaves out an order cut in full, a component past Cutting, and the box lines", () => {
-    const noMo = block({ mo: "", components: [{ component: "Tank", stages: [{ stage: "Cutting", plan: 3, done: 0, left: 3, parts: [] }] }] });
+    const noMo = block({ mo: "", components: [{ component: "Tank", stages: [{ stage: "Cutting", plan: 3, done: 0, left: 3, nextUnit: null, parts: [] }] }] });
     expect(cuttingOrders([noMo], [])).toEqual([]); // a plan row with no MO cannot be picked
-    const done = block({ components: [{ component: "Tank", stages: [{ stage: "", plan: 3, done: 3, left: 0, parts: [] }] }] });
-    const later = block({ mo: "PF01/MO/2", components: [{ component: "Tank", stages: [{ stage: "Cutting", plan: 3, done: 3, left: 0, parts: [] }, { stage: "Welding", plan: 3, done: 1, left: 2, parts: [] }] }] });
-    const lv = block({ line: "LV", mo: "PF01/MO/3", components: [{ component: "Panel", stages: [{ stage: "Cutting", plan: 3, done: 0, left: 3, parts: [] }] }] });
+    const done = block({ components: [{ component: "Tank", stages: [{ stage: "", plan: 3, done: 3, left: 0, nextUnit: null, parts: [] }] }] });
+    const later = block({ mo: "PF01/MO/2", components: [{ component: "Tank", stages: [{ stage: "Cutting", plan: 3, done: 3, left: 0, nextUnit: null, parts: [] }, { stage: "Welding", plan: 3, done: 1, left: 2, nextUnit: null, parts: [] }] }] });
+    const lv = block({ line: "LV", mo: "PF01/MO/3", components: [{ component: "Panel", stages: [{ stage: "Cutting", plan: 3, done: 0, left: 3, nextUnit: null, parts: [] }] }] });
     expect(cuttingOrders([done, later, lv], [])).toEqual([]);
   });
 });

@@ -6,7 +6,8 @@ import type { OrderPart, OrderParts, OrderPartsComponent, OrderPartsStage } from
 import { moKey } from "./engine/inputs/text";
 import { STAGE_ORDER } from "./engine/layout";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
-import { holdsNextUnitBack, shortForNextUnit } from "@/lib/domain/rules/nextUnit";
+import { nextUnitMarks } from "@/lib/domain/rules/nextUnit";
+import { cellKey as lc } from "./cells";
 
 /** The blocks of an MO on a line's plan (an MO planned on two months has a block per plan row), in the plan's order as the
  *  engine lists them; MOs matched as the engine matches them (`moKey`: case and spaces left out); none when the MO is not on that line's plan. */
@@ -33,9 +34,12 @@ export function bomOfMo(rows: readonly { mo: string; bom: string }[], mo: string
 /** A part pooled over a BoM's MOs: its sums, and the units made / planned of the MOs that list it. */
 type PooledPart = { part: OrderPart; units: number; plan: number };
 type Pool = { stage: OrderPartsStage; parts: Map<string, PooledPart> };
-const lc = (s: string) => s.trim().toLowerCase();
 /** A stage's place in the engine's order; a component done at every stage ('') last. */
-const stageRank = (stage: string) => (stage ? STAGE_ORDER.indexOf(stage) >>> 0 : Infinity);
+function stageRank(stage: string): number {
+  if (!stage) return Infinity;
+  const i = STAGE_ORDER.indexOf(stage);
+  return i < 0 ? STAGE_ORDER.length : i;
+}
 
 /** A BoM over all its MOs' blocks (#404): each component x stage summed (plan, whole units, left), each part summed
  *  (needed, done, and left as each MO still needs it), and the next unit of the BoM's pieces pooled: the parts that hold
@@ -50,14 +54,14 @@ export function partsOfBom(bom: string, blocks: readonly OrderParts[]): OrderPar
     if (!comp) comps.set(lc(c.component), comp = { component: c.component, stages: new Map() });
     for (const s of c.stages) {
       let pool = comp.stages.get(lc(s.stage));
-      if (!pool) comp.stages.set(lc(s.stage), pool = { stage: { stage: s.stage, plan: 0, done: 0, left: 0, parts: [] }, parts: new Map() });
+      if (!pool) comp.stages.set(lc(s.stage), pool = { stage: { stage: s.stage, plan: 0, done: 0, left: 0, nextUnit: null, parts: [] }, parts: new Map() });
       pool.stage.plan += s.plan; pool.stage.done += s.done; pool.stage.left += s.left;
       const units = Math.min(s.done, s.plan);
       for (const p of s.parts) {
         const k = `${p.no !== null ? `#${p.no}` : lc(p.name)}|${p.perUnit}`;
         const got = pool.parts.get(k);
         if (got) { got.part.needed += p.needed; got.part.done += p.done; got.part.left += Math.max(p.left, 0); got.units += units; got.plan += s.plan; }
-        else pool.parts.set(k, { part: { ...p, left: Math.max(p.left, 0), next: 0, missing: false }, units, plan: s.plan });
+        else pool.parts.set(k, { part: { ...p, left: Math.max(p.left, 0), next: null, missing: false }, units, plan: s.plan });
       }
     }
   }
@@ -65,9 +69,8 @@ export function partsOfBom(bom: string, blocks: readonly OrderParts[]): OrderPar
     component: comp.component,
     stages: [...comp.stages.values()].sort((x, y) => stageRank(x.stage.stage) - stageRank(y.stage.stage)).map(({ stage, parts }) => {
       const list = [...parts.values()];
-      const at = list.map(({ part, units, plan }) => ({ key: part.key, perUnit: part.perUnit, done: part.done, units, plan }));
-      const back = holdsNextUnitBack(at);
-      return { ...stage, parts: list.map(({ part }, i) => ({ ...part, missing: back[i], next: shortForNextUnit(at[i]) })) };
+      const marks = nextUnitMarks(list.map(({ part, units, plan }) => ({ key: part.key, perUnit: part.perUnit, done: part.done, units, plan })));
+      return { ...stage, parts: list.map(({ part }, i) => ({ ...part, ...marks[i] })) };
     }),
   }));
   const first = blocks[0];
