@@ -6,7 +6,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 _Nothing yet._
 
-## 2026-12-11 (dev into master: parts maps by hand, and the first deploy with no Redeploy click)
+## 2026-12-11 (`d64ed55`, dev into master: parts maps by hand, and the first deploy with no Redeploy click)
 
 ### Deploy notes
 - No migration; no planner change (only `deploy.yml` runs). The Coolify token and variables were set on 11-12 (#384): the run redeploys `atc-app` by itself and goes green once `/api/version` answers the merged commit.
