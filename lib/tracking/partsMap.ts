@@ -7,6 +7,7 @@
 import type { Cell, Grid } from "./engine";
 import type { ProductLine } from "@/lib/domain/lines";
 import { PMAP_COLS as P } from "./engine/inputs/tables";
+import { PLAN } from "./engine/layout";
 
 /** One cut part of the planner's cutting library (planner/10_TX_Library/tx_cut_parts.csv, its API's table "parts"). */
 export interface LibraryPart {
@@ -20,7 +21,8 @@ export interface LibraryPart {
 
 const WIDTH = 12;
 
-const norm = (v: Cell | undefined) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+/** A model's, line's or component's key: trimmed, spaces collapsed, lower case (how the maps are matched). */
+export const norm = (v: Cell | undefined) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const yes = (v: Cell | undefined) => norm(v) === "yes";
 
 /** The models (BoMs, FGs or a line's generic rows: USS, MB) the Parts Map has lines for, lower case. */
@@ -34,6 +36,12 @@ export function mappedModels(pmap: Grid): Set<string> {
  *  engine's own look-up order, lib/tracking/engine/logRecords.ts). */
 export function hasPartsMap(models: ReadonlySet<string>, order: { bom?: Cell; fg?: Cell; line?: Cell }): boolean {
   return [order.bom, order.fg, order.line].some((k) => !!norm(k) && models.has(norm(k)));
+}
+
+/** The BoM of each order of the transformer plan (its rows after the header; a row with no MO is no order). */
+export function planBoms(planTx: Grid): string[] {
+  const T = PLAN.TX;
+  return planTx.slice(3).filter((r) => String(r[T.mo] ?? "").trim()).map((r) => String(r[T.bom] ?? "").trim());
 }
 
 /** The BoMs that have no map lines at all, each once, in the order given (original spelling). */
@@ -123,7 +131,7 @@ export function seedPartsMap(bom: string, library: readonly LibraryPart[], pmap:
       confidence: g.share < 2 / 3 ? "Low" : g.share === 1 && g.libHigh ? "High" : "Medium",
       libNames: [...g.names.values()],
     };
-  }).sort((a, b) => order(a.component) - order(b.component) || a.component.localeCompare(b.component) || a.partNo - b.partNo);
+  }).sort(byMapOrder);
   return { bom: String(bom).trim(), line, lines, rows: lines.map((l) => mapRow(String(bom).trim(), line, l)), unplaced, libraryParts };
 }
 

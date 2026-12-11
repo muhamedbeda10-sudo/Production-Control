@@ -10,7 +10,7 @@ import { Button, Checkbox, IconButton, Input, Select } from "@/components/primit
 import { EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { Badge, IconTag } from "@/components/Badge";
 import { useLeaveGuard } from "@/components/useUnsaved";
-import { PartsMapGaps } from "@/components/report/PartsMapGaps";
+import { CONFIDENCE_TONE, PartsMapGaps, yesNo } from "@/components/report/PartsMapGaps";
 import { readPartsMap, reviewMapLine, saveMapLine } from "@/app/tracker/partsMapActions";
 import { formatDateTime } from "@/lib/domain/format";
 import { LINE_WORD, type ProductLine } from "@/lib/domain/lines";
@@ -25,8 +25,6 @@ import type { MapRowView, PartsMapView } from "@/lib/server/partsMap";
 type Change = { kind: "add" } | { kind: "edit" | "void" | "restore"; row: MapRowView };
 type Reviewed = Extract<Awaited<ReturnType<typeof reviewMapLine>>, { ok: true }>["data"];
 
-const yesNo = (v: boolean) => (v ? "Yes" : "No");
-const CONFIDENCE_TONE: Record<string, "success" | "warning" | "neutral" | "info"> = { High: "success", Medium: "neutral", Low: "warning", Typed: "info" };
 const lineWords = (r: { component: string; partNo: number | null; name: string }) => `${r.component} #${r.partNo ?? "?"} ${r.name}`.trim();
 const fromOf = (r: MapRowView) => (!r.app ? "Sheet" : r.source === TYPED_SOURCE ? "Typed" : "Library");
 
@@ -46,9 +44,7 @@ export function PartsMaps({ line }: { line: ProductLine }) {
     if (n !== asked.current) return; // a later pick's answer wins
     if (!r.ok) { setError(r.error); return; }
     setError("");
-    setView(r.data);
-    // the first map (the one with the most lines) until one is picked
-    if (!r.data.model && r.data.models.length) setModel(r.data.models[0].model);
+    setView(r.data); // none picked yet: the server shows the first map, the one with the most lines
   }), [line]);
   useEffect(() => { load(model); }, [load, model]);
 
@@ -60,6 +56,7 @@ export function PartsMaps({ line }: { line: ProductLine }) {
     group: m.lines ? "With a map" : "No map yet",
   }));
   const saved = (what: string) => { setChange(null); setDone(what); load(model); };
+  const open = (c: Change) => { setDone(""); setChange(c); };
 
   return (
     <div className="flex flex-col gap-3">
@@ -73,7 +70,7 @@ export function PartsMaps({ line }: { line: ProductLine }) {
         <div className="flex flex-wrap items-center justify-center gap-2 border-t px-3 py-2">
           <FilterSelect label={line === "TR" ? "BOM" : "Map"} required value={view?.model ?? model} onChange={(m) => { setDone(""); setModel(m); }} options={options} allLabel="pick one" disabled={busy && !view} />
           {view?.model && <span className="text-xs text-muted">{live} line{live === 1 ? "" : "s"}{picked?.orders ? ` · ${picked.orders} plan order${picked.orders === 1 ? "" : "s"}` : ""}</span>}
-          {view?.model && <Button size="sm" variant="primary" icon={Plus} onClick={() => { setDone(""); setChange({ kind: "add" }); }} disabled={busy}>Add a line</Button>}
+          {view?.model && <Button size="sm" variant="primary" icon={Plus} onClick={() => open({ kind: "add" })} disabled={busy}>Add a line</Button>}
         </div>
         {error && <p role="alert" className="border-t bg-bad-bg px-3 py-2 text-sm font-semibold text-bad-fg">{error}</p>}
         {done && <p role="status" className="border-t bg-ok-bg px-3 py-2 text-sm font-semibold text-ok-fg">{done}</p>}
@@ -104,10 +101,10 @@ export function PartsMaps({ line }: { line: ProductLine }) {
                       <td>
                         <span className="inline-flex items-center gap-0.5">
                           <IconButton icon={History} title="History" label={`History of ${what}`} onClick={() => setHistoryOf({ id: r.id, title: `${view.model} · ${what}` })} />
-                          {!r.voided && <IconButton icon={Pencil} title="Edit" label={`Edit ${what}`} onClick={() => { setDone(""); setChange({ kind: "edit", row: r }); }} />}
+                          {!r.voided && <IconButton icon={Pencil} title="Edit" label={`Edit ${what}`} onClick={() => open({ kind: "edit", row: r })} />}
                           {r.voided
-                            ? <IconButton icon={Undo2} title="Put back" label={`Put back ${what}`} onClick={() => { setDone(""); setChange({ kind: "restore", row: r }); }} />
-                            : <IconButton icon={Ban} danger title="Void (kept, struck through, left out of the figures)" label={`Void ${what}`} onClick={() => { setDone(""); setChange({ kind: "void", row: r }); }} />}
+                            ? <IconButton icon={Undo2} title="Put back" label={`Put back ${what}`} onClick={() => open({ kind: "restore", row: r })} />
+                            : <IconButton icon={Ban} danger title="Void (kept, struck through, left out of the figures)" label={`Void ${what}`} onClick={() => open({ kind: "void", row: r })} />}
                         </span>
                       </td>
                     </tr>
@@ -124,6 +121,14 @@ export function PartsMaps({ line }: { line: ProductLine }) {
     </div>
   );
 }
+
+/** Each kind of change: its icon, its words before (the popup's title) and after (the note once saved). */
+const KIND = {
+  add: { icon: Plus, verb: "Add", done: "added", figures: "the figures count it now" },
+  edit: { icon: Pencil, verb: "Edit", done: "saved", figures: "the figures count it now" },
+  void: { icon: Ban, verb: "Void", done: "voided", figures: "the figures leave it out now" },
+  restore: { icon: Undo2, verb: "Put back", done: "put back", figures: "the figures count it now" },
+} as const;
 
 const BLANK: MapLineFields = { component: "", partNo: null, name: "", pcs: 1, key: false, bent: false };
 const fieldsOf = (r: MapRowView): MapLineFields => ({ component: r.component, partNo: r.partNo, name: r.name, pcs: r.pcs, key: r.key, bent: r.bent });
@@ -145,8 +150,9 @@ function MapChangeModal({ line, model, parts, change, onClose, onSaved }: { line
   const { guard, dialog: leaveDialog } = useLeaveGuard(typed && (typing ? "The line typed here" : "The reason typed here"));
 
   const input: PartsMapChange = change.kind === "add" ? { kind: "add", line, model, fields } : change.kind === "edit" ? { kind: "edit", line, id: change.row.id, fields } : { kind: change.kind, line, id: change.row.id };
+  const k = KIND[change.kind];
   const what = change.kind === "add" ? "a line" : lineWords(change.row);
-  const title = change.kind === "add" ? `Add a line to ${model}` : change.kind === "edit" ? `Edit ${what}` : change.kind === "void" ? `Void ${what}` : `Put back ${what}`;
+  const title = change.kind === "add" ? `Add a line to ${model}` : `${k.verb} ${what}`;
   const set = <K extends keyof MapLineFields>(k: K, v: MapLineFields[K]) => { setReview(null); setFields((f) => ({ ...f, [k]: v })); };
   const choices = fields.component && !parts.includes(fields.component) ? [fields.component, ...parts] : parts;
 
@@ -160,8 +166,7 @@ function MapChangeModal({ line, model, parts, change, onClose, onSaved }: { line
     setError("");
     const r = await saveMapLine({ change: input, at: review.at, reason }).catch(() => ({ ok: false as const, code: undefined, error: "Not saved: check your connection and try again." }));
     if (r.ok) {
-      const words = change.kind === "add" ? `${fields.component} #${fields.partNo} added to ${model}` : change.kind === "edit" ? `${what} saved` : change.kind === "void" ? `${what} voided` : `${what} put back`;
-      onSaved(`${words}: ${change.kind === "void" ? "the figures leave it out now" : "the figures count it now"}.`);
+      onSaved(`${change.kind === "add" ? `${fields.component} #${fields.partNo} added to ${model}` : `${what} ${k.done}`}: ${k.figures}.`);
       return;
     }
     setError(r.error);
@@ -169,7 +174,7 @@ function MapChangeModal({ line, model, parts, change, onClose, onSaved }: { line
   });
 
   return (
-    <Modal title={title} sub={`${line === "TR" ? "BOM" : "Map"} ${model}`} icon={change.kind === "void" ? Ban : change.kind === "restore" ? Undo2 : change.kind === "add" ? Plus : Pencil} tone={change.kind === "void" ? "danger" : "brand"} busy={pending} onClose={() => guard(onClose)} width="max-w-2xl">
+    <Modal title={title} sub={`${line === "TR" ? "BOM" : "Map"} ${model}`} icon={k.icon} tone={change.kind === "void" ? "danger" : "brand"} busy={pending} onClose={() => guard(onClose)} width="max-w-2xl">
       {leaveDialog}
       <form id={formId} onSubmit={submit}>
         {typing && (

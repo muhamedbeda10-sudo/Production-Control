@@ -3,6 +3,7 @@
 import { Select, Checkbox, Segmented } from "@/components/primitives";
 import { TableFrame } from "@/components/DataTable";
 import { useRef, useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import { CalendarPlus, Sparkles } from "lucide-react";
 import { Modal, ModalActions } from "@/components/Modal";
 import { confirmOrder, confirmPlanUpload, findPlanColumns, orderForm, reviewOrder, reviewPlanUpload, type AnyTypedOrder, type PlanIssues, type PlanKind } from "@/app/tracker/planUploadActions";
@@ -11,9 +12,12 @@ import type { TypedBoxOrder } from "@/lib/tracking/boxPlanUpload";
 import type { PlanReview } from "@/lib/server/tracking";
 import { usdText } from "@/lib/domain/ai";
 import { moShort } from "@/lib/domain/mo";
-import { PartsMapGaps } from "@/components/report/PartsMapGaps";
-import { PartsMaps } from "@/components/report/PartsMaps";
 import { screenLineOf } from "@/lib/domain/lines";
+
+// the parts maps load when they are shown (#386): a plan review's "no parts map" list, the Parts maps tab; the Plan
+// Tracker's first load stays within its budget
+const PartsMapGaps = dynamic(() => import("./PartsMapGaps").then((m) => m.PartsMapGaps));
+const PartsMaps = dynamic(() => import("./PartsMaps").then((m) => m.PartsMaps), { loading: () => <p className="text-sm text-muted" role="status">Reading the parts maps…</p> });
 
 // "Plan orders" on the Plan Tracker (Beda 09-12 18:01, D219 + D220; LV / MB #243): a monthly plan file (MM-YYYY
 // sheet) — the transformers', the LV panels' (Sub-Station) or the meter boxes' — or one order added / changed by hand,

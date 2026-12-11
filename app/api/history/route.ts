@@ -2,7 +2,8 @@ import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
 import { auditSince, orderHistory, recordedHistory, rowHistory } from "@/lib/server/audit";
 import { timed, withServerTiming } from "@/lib/server/timing";
-import { isPartsMapRow } from "@/lib/server/partsMap";
+import { partsMapRowLine } from "@/lib/server/partsMap";
+import { userCan } from "@/lib/server/access";
 
 // A screen's History asks here for what the audit log holds on one order
 // (?mo=) or one row (?table=&id=): who changed what, and when. It serves what
@@ -11,7 +12,7 @@ import { isPartsMapRow } from "@/lib/server/partsMap";
 //   - a Daily log record's (or a return's) to one that sees the Daily log or
 //     the Plan Tracker; an order's own row to one that sees the Plan Tracker
 //     or the Orders Registry; a close-out log row's to one that sees the Close-out log; a recorded row's to one that
-//     sees the Log, a Parts Map row's also to one that sees the Plan Tracker;
+//     sees the Log, a Parts Map row's also to one that may change its line's maps (partsMap.edit);
 //   - an order's customer only with the Plan Tracker or the Orders Registry,
 //     and the Close-out log's rows only with the Close-out log.
 // The accounts', roles' and settings' history is not served here.
@@ -38,11 +39,12 @@ export const GET = withServerTiming(async (request: Request) => {
     const [rows, since] = await timed("history", () => Promise.all([recordedHistory(attDay ? `Attendance ${attDay}` : "Plan ", access), auditSince()]));
     return Response.json({ rows, since }, { headers: NO_STORE });
   }
+  const mapRowAllowed = async () => { const line = await partsMapRowLine(Number(q.get("id"))); return line !== null && userCan(user, "partsMap.edit", line); };
   const allowed = mo
     ? sees("/tracker")
     : table === "CloseoutEntry" ? sees("/closeout")
       : table === "MasterOrder" ? sees("/tracker") || sees("/orders")
-        : table === "TrackRow" ? sees("/log") || (sees("/tracker") && (await isPartsMapRow(Number(q.get("id"))))) // a parts map line: Plan orders › Parts maps
+        : table === "TrackRow" ? sees("/log") || (await mapRowAllowed()) // a parts map line: whom may change its line's maps
           : sees("/tracker"); // the old ledger tables (the Daily log is gone) are the Plan Tracker's history
   if (!allowed) return Response.json({ error: "This history belongs to a screen your account does not see." }, { status: 403, headers: NO_STORE });
   const [rows, since] = await timed("history", () => Promise.all([

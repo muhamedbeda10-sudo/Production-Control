@@ -113,7 +113,7 @@ describe.skipIf(!URL)("#386: a parts map's lines by hand on a real database", ()
     expect(await M.saveMapChange(change, await at(), by, "")).toEqual({ ok: true });
     const a = await db.auditLog.findFirstOrThrow({ where: { table: "TrackRow", rowId: String(first.id) } });
     expect([a.line, a.subject]).toEqual(["LV", `Parts map USS · ${first.component} #${first.partNo}`]);
-    expect(await M.isPartsMapRow(first.id)).toBe(true);
-    expect(await M.isPartsMapRow(Number.NaN)).toBe(false);
+    expect(await M.partsMapRowLine(first.id)).toBe("LV");
+    expect(await M.partsMapRowLine(Number.NaN)).toBeNull();
   });
 });

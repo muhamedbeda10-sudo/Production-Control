@@ -1031,18 +1031,15 @@ export async function reviewInputsChange(key: string, change: (inp: TrackInputs)
 /** What a change would do, before it is saved: the MOs whose figures move, from -> to (the engine run with and
  *  without it, on the newest day, whole day). Nothing is written. `at` = the inputs it was reviewed on. */
 export async function reviewLogChange(change: LogChange): Promise<{ at: number; rows: number; moved: MovedMo[]; flags: LogFlag[] } | { error: string } | null> {
-  const held = await inputsInForce();
-  if (!held) return null;
   const plan = await logChangePlan(change);
   if ("error" in plan) return plan;
-  if (!plan.rows.length) return { at: held.at, rows: 0, moved: [], flags: [] };
-  const run = toDateRun(held), before = await run.out;
-  const after = await whatIfRun(held, `log|${JSON.stringify(plan.rows.map((r) => [r.tab, r.at, r.after]))}`, () => {
-    const log = [...held.inp.log], att = [...held.inp.att];
-    for (const r of plan.rows) (r.tab === "log" ? log : att)[r.at] = r.after;
-    return { ...run.inp, log, att };
+  if (!plan.rows.length) { const held = await inputsInForce(); return held && { at: held.at, rows: 0, moved: [], flags: [] }; }
+  const r = await reviewInputsChange(`log|${JSON.stringify(plan.rows.map((x) => [x.tab, x.at, x.after]))}`, (inp) => {
+    const log = [...inp.log], att = [...inp.att];
+    for (const x of plan.rows) (x.tab === "log" ? log : att)[x.at] = x.after;
+    return { log, att };
   });
-  return { at: held.at, rows: plan.rows.length, moved: movedMos(before, after), flags: plan.flags };
+  return r && { ...r, rows: plan.rows.length, flags: plan.flags };
 }
 
 /** Saves a reviewed change: refused when the inputs moved since the review (`at`). Never deletes: a fix keeps the old

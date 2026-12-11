@@ -11,7 +11,9 @@ import type { PartsMapReview } from "@/lib/server/partsMap";
 // units (ADR 0015) — and, for one of them, the map seeded from the planner's cutting library: reviewed here, then saved.
 
 type Gaps = Extract<Awaited<ReturnType<typeof listPartsMapGaps>>, { ok: true }>["data"];
-const yesNo = (v: boolean) => (v ? "Yes" : "No");
+export const yesNo = (v: boolean) => (v ? "Yes" : "No");
+/** A map line's confidence as a badge: the library's High / Medium / Low, or Typed (a person said so). */
+export const CONFIDENCE_TONE: Record<string, "success" | "warning" | "neutral" | "info"> = { High: "success", Medium: "neutral", Low: "warning", Typed: "info" };
 
 /** `extra`: BoMs of new orders under review, checked with the plan's. `compact`: inside a review, the list only when
  *  it has a BoM. `onSaved`: after a map is saved (the map shown beside it reads again). */
@@ -98,7 +100,7 @@ export function PartsMapGaps({ extra = [], compact = false, onSaved }: { extra?:
               <tr key={`${l.component}|${l.partNo}`} className="border-t">
                 <td className="p-2">{l.component}</td><td className="p-2 tabnum">{l.partNo}</td><td className="p-2">{l.name}</td><td className="p-2 tabnum">{l.pcs}</td>
                 <td className="p-2">{yesNo(l.key)}</td><td className="p-2">{yesNo(l.bent)}</td>
-                <td className="p-2"><Badge tone={l.confidence === "High" ? "success" : l.confidence === "Low" ? "warning" : "neutral"}>{l.confidence}</Badge></td>
+                <td className="p-2"><Badge tone={CONFIDENCE_TONE[l.confidence] ?? "neutral"}>{l.confidence}</Badge></td>
                 <td className="p-2 text-xs">{l.libNames.join(" / ")}</td>
               </tr>))}</tbody>
           </table></TableFrame>
