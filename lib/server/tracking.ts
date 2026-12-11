@@ -11,7 +11,7 @@ import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
 import { ATT_COLS, ENG, LOG_COLS, WEEKLY_COLS, orderPartsOf, type Cell, type LogCheck, type OrderParts, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
-import { partsOfMo } from "@/lib/tracking/orderParts";
+import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, overPlanOf, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
@@ -787,9 +787,21 @@ export async function engineOrders(): Promise<{ line: ProductLine; mo: string; b
 
 /** An MO's Parts window (#390): its components, stages and parts to date on a line's plan, from the Plan Tracker's own
  *  run; with the day the papers are counted to. Null when there are no inputs. */
-export async function engineOrderParts(line: ProductLine, mo: string): Promise<{ blocks: OrderParts[]; countedTo: string | null } | null> {
+export async function engineOrderParts(line: ProductLine, mo: string): Promise<{ blocks: OrderParts[]; bom: string | null; countedTo: string | null } | null> {
   const t = await engineTracker();
-  return t && { blocks: partsOfMo(t.parts, line, mo), countedTo: t.countedTo };
+  return t && { blocks: partsOfMo(t.parts, line, mo), bom: bomOfMo(lineRows(t, line), mo), countedTo: t.countedTo };
+}
+
+/** The Plan Tracker's rows of a line (TR's, or the box shop's of LV or MB). */
+const lineRows = (t: TrackerRun, line: ProductLine): readonly { mo: string; bom: string }[] => (line === "TR" ? t.tr : t.lv.filter((r) => boxLineOf(r.family) === line));
+
+/** A BoM's Parts window (#404): its MOs' blocks on a line's plan and their sum, from the Plan Tracker's own run (its rows
+ *  say which MOs are the BoM's); with the day the papers are counted to. Null when there are no inputs. */
+export async function engineBomParts(line: ProductLine, bom: string): Promise<{ total: OrderParts | null; blocks: OrderParts[]; countedTo: string | null } | null> {
+  const t = await engineTracker();
+  if (!t) return null;
+  const blocks = blocksOfBom(t.parts, line, bom, lineRows(t, line));
+  return { total: partsOfBom(bom, blocks), blocks, countedTo: t.countedTo };
 }
 
 /** Trace's lines of some orders of one side (upper-case MOs): the papers the engine placed on them (the transformers'

@@ -61,7 +61,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
           {urgent > 0 && <IconTag kind="urgent" />}
           {[...new Set(t.members.map((m) => m.product).filter(Boolean))].map((p) => <Badge key={p}>{p}</Badge>)}
         </>}
-        end={t.scope === "mo" ? <OrderPartsButton line={t.line} mo={t.key} /> : undefined}
+        end={<OrderPartsButton line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} />}
       />
 
       <div className="kpi-strip kpi-strip-line" role="group" aria-label="The order in panels">

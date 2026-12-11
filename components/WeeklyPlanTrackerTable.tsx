@@ -192,7 +192,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
       )}
       {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} target={rowMenu.menu.target} onClose={rowMenu.close} />}
       {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
-      {partsOf && <OrderPartsModal line="TR" mo={partsOf} onClose={() => setPartsOf(null)} />}
+      {partsOf && <OrderPartsModal line="TR" of={{ mo: partsOf }} onClose={() => setPartsOf(null)} />}
     </div>
   );
 }

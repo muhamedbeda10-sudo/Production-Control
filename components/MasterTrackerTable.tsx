@@ -24,6 +24,7 @@ import { agreedSpec, finsGroup } from "@/lib/domain/groupSpread";
 import { HOLD_LOCKED, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
 import { OrderPartsModal } from "@/components/OrderParts";
+import type { PartsOf } from "@/components/OrderPartsModal";
 import { Badge, IconTag } from "@/components/Badge";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { itemColor } from "@/lib/domain/productColors";
@@ -328,17 +329,18 @@ export function MasterTrackerTable({
   // the order whose history is open (right-click → History)
   const [historyOf, setHistoryOf] = useState<string | null>(null);
   // the order whose Parts window is open (right-click → Parts, #390)
-  const [partsOf, setPartsOf] = useState<string | null>(null);
+  const [partsOf, setPartsOf] = useState<PartsOf | null>(null);
   /** What the right-click menu offers for a row: the MO's, or the whole merged BOM's. */
   function menuEntries(t: MenuTarget): MenuEntry[] {
     if (t.kind === "group") {
       const e: MenuEntry[] = [{ heading: `${t.bom} — ${t.members.length} MOs` }];
+      e.push({ key: "parts", icon: Puzzle, label: "Parts of this BoM…", hint: "Every MO of this BoM summed", onSelect: () => setPartsOf({ bom: t.bom }) });
       e.push({ key: "trace", icon: Search, label: "Open trace for this BOM", href: traceHref({ bom: t.bom, line: "TR" }) });
       return e;
     }
     const r = t.row;
     const e: MenuEntry[] = [{ heading: r.mo }];
-    e.push({ key: "parts", icon: Puzzle, label: "Parts made / left…", onSelect: () => setPartsOf(r.mo) });
+    e.push({ key: "parts", icon: Puzzle, label: "Parts made / left…", onSelect: () => setPartsOf({ mo: r.mo }) });
     e.push({ key: "trace", icon: Search, label: "Open trace", href: traceHref({ mo: r.mo, line: "TR" }) });
     e.push({ key: "history", icon: History, label: "History", hint: "Who changed this order and its records, and when", onSelect: () => setHistoryOf(r.mo) });
     return e;
@@ -622,7 +624,7 @@ export function MasterTrackerTable({
       </TableFrame>
       {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} target={rowMenu.menu.target} onClose={rowMenu.close} />}
       {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
-      {partsOf && <OrderPartsModal line="TR" mo={partsOf} onClose={() => setPartsOf(null)} />}
+      {partsOf && <OrderPartsModal line="TR" of={partsOf} onClose={() => setPartsOf(null)} />}
     </div>
   );
 

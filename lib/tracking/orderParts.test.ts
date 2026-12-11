@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readInputsFile } from "./numberLock";
 import { ENG, orderPartsOf, type Grid } from "./engine";
-import { partsOfMo } from "./orderParts";
+import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "./orderParts";
+import type { OrderParts } from "./engine/types";
 import { partsSummary } from "./orderPartsSummary";
 
 // The Parts window (#390) reads the engine's Details tab blocks by name: the same pass builds both, so they never differ.
@@ -42,6 +43,14 @@ describe("orderPartsOf", () => {
     }
     expect(seen).toBeGreaterThan(0);
   });
+
+  it("gives every missing part the pieces short for the next unit, and none to a part ahead", () => {
+    for (const b of all) for (const c of b.components) for (const s of c.stages) for (const p of s.parts) {
+      if (p.missing) expect(p.next).toBeGreaterThan(0);
+      if (!p.key || s.left === 0) expect(p.next).toBe(0);
+      else expect(p.next).toBe(Math.max((s.done + 1) * p.perUnit - p.done, 0));
+    }
+  });
 });
 
 describe("partsOfMo", () => {
@@ -55,5 +64,47 @@ describe("partsOfMo", () => {
     const s = partsSummary(tx);
     expect(s.left).toBeGreaterThanOrEqual(0);
     expect(s.missing).toBeLessThanOrEqual(s.partLines);
+  });
+});
+
+// a block as the engine gives it, small enough to sum by hand
+const block = (mo: string, plan: number, units: number, d1: number, d2: number): OrderParts => ({
+  key: mo, line: "TX", mo, soi: "", fgBom: "FG-1", month: "Dec", plannedQty: plan, status: "",
+  components: [{ component: "Core frame", stages: [{ stage: "Cutting", plan, done: units, left: plan - units, parts: [
+    { no: 1, name: "Leg", key: true, perUnit: 2, needed: plan * 2, done: d1, left: plan * 2 - d1, next: 0, missing: false },
+    { no: 2, name: "Yoke", key: true, perUnit: 4, needed: plan * 4, done: d2, left: plan * 4 - d2, next: 0, missing: false },
+  ] }] }],
+});
+
+describe("partsOfBom", () => {
+  it("sums the MOs and marks the next unit over the BoM's pieces pooled", () => {
+    const t = partsOfBom("B1", [block("MO-A", 4, 4, 8, 16), block("MO-B", 6, 1, 5, 6)])!;
+    const s = t.components[0].stages[0];
+    expect([t.plannedQty, s.plan, s.done, s.left]).toEqual([10, 10, 5, 5]);
+    const [leg, yoke] = s.parts;
+    expect([leg.needed, leg.done, leg.left]).toEqual([20, 13, 7]);
+    // unit 6 of the BoM: Leg has 13 >= 12 pieces, Yoke 22 of 24
+    expect([leg.next, leg.missing, yoke.next, yoke.missing]).toEqual([0, false, 2, true]);
+  });
+  it("counts a component one MO finished at every stage as done at the others' stages", () => {
+    const done: OrderParts = { ...block("MO-C", 3, 3, 6, 12), components: [{ component: "Core frame", stages: [{ stage: "", plan: 3, done: 3, left: 0, parts: [] }] }] };
+    const s = partsOfBom("B1", [block("MO-B", 6, 1, 5, 6), done])!.components[0].stages[0];
+    expect([s.stage, s.plan, s.done, s.left]).toEqual(["Cutting", 9, 4, 5]);
+    expect(s.parts[1].next).toBe(2); // the pool is MO-B's alone: unit 2 needs 8 Yoke pieces, 6 made
+  });
+  it("is null with no MO", () => expect(partsOfBom("B1", [])).toBeNull());
+});
+
+describe("blocksOfBom / bomOfMo", () => {
+  const tx = all.find((b) => b.line === "TX" && b.mo)!;
+  const rows = [{ mo: tx.mo, bom: "B-9" }, { mo: "nobody", bom: "B-9" }, { mo: "other", bom: "B-1" }];
+  it("takes a BoM's MOs from the tracker rows, on its line only", () => {
+    expect(blocksOfBom(all, "TR", " b-9 ", rows).map((b) => b.key)).toEqual(partsOfMo(all, "TR", tx.mo).map((b) => b.key));
+    expect(blocksOfBom(all, "LV", "B-9", rows)).toEqual([]);
+    expect(blocksOfBom(all, "TR", "", rows)).toEqual([]);
+  });
+  it("finds an MO's BoM", () => {
+    expect(bomOfMo(rows, tx.mo.toLowerCase())).toBe("B-9");
+    expect(bomOfMo(rows, "missing")).toBeNull();
   });
 });
