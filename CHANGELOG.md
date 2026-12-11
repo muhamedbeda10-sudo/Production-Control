@@ -4,7 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-_Nothing yet._
+### Added
+- **A row ahead of the stage before needs a reason** (#401, TR, LV, MB): on Read papers, a production row that takes its stage past the stage before it (welding ahead of cutting) is no longer only a warning: it is recorded only with a reason typed on the row, checked again at Confirm, and the reason is kept in the row's note (Log, Change history). Cutting is never raised by it.
 
 ## 2026-12-11 night (`12ea1a4`, dev into master: the parts window, one parts list, Free nesting from orders, Material removed)
 
