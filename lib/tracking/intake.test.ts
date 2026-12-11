@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
 import { fromRows, toRows } from "./inputs";
-import { APP_ROW0, attCells, paperFlags, attIssues, cleanRead, intakeExamples, intakeFormat, intakePrompt, intakeVocab, logCells, logDraftOf, logExamples, logIssues, machineExamples, sortRead, TYPED_NOTE, attKeyOf, typedAttCells, typedAttIssue, type AttDraft, type LogDraft, type TypedAtt } from "./intake";
+import { APP_ROW0, aheadStops, attCells, paperFlags, attIssues, cleanRead, intakeExamples, intakeFormat, intakePrompt, intakeVocab, logCells, logDraftOf, logExamples, logIssues, machineExamples, sortRead, TYPED_NOTE, attKeyOf, typedAttCells, typedAttIssue, type AttDraft, type LogDraft, type TypedAtt } from "./intake";
 
 // The AI intake of the production report: a read row checked against the sheet's lists and recorded in the sheet's
 // own Log / Attendance columns, so the engine counts it like a typed row (fixture: the live sheet of 09-12).
@@ -85,9 +85,10 @@ describe("a read row", () => {
     expect(logCells(draft({ sure: false, note: "smudged" }), "a.pdf")[7]).toBe("smudged · read by AI from a.pdf · conf Low");
     expect(logCells(draft(), "")[7]).toBe("typed in the app");
     // the reason a row goes past the stage before it is kept in its note (#401), and taken from the browser trimmed and capped
-    expect(logCells(draft({ ahead: "cut on paper 12" }), "a.jpg")[7]).toBe("ahead of the stage before: cut on paper 12 · read by AI from a.jpg");
+    expect(logCells(draft(), "a.jpg", "cut on paper 12")[7]).toBe("ahead of the stage before: cut on paper 12 · read by AI from a.jpg");
     expect(logDraftOf({ ...draft(), ahead: `  ${"x".repeat(250)} ` }).ahead).toHaveLength(200);
     expect(logDraftOf({ ...draft(), ahead: "   " })).not.toHaveProperty("ahead");
+    expect([aheadStops(["Cutting not finished"], ""), aheadStops(["Cutting not finished"], " x "), aheadStops([], ""), aheadStops(undefined, undefined)]).toEqual([true, false, false, false]);
     expect(attCells(attDraft(), "f.xlsx")).toEqual([46365, "Day", "Welding TX", 12, 1, 0, 2, 4, 1, "read by AI from f.xlsx"]);
     // the last sheet row, read again with its own parts #, MO and BOM: already recorded
     const again = logCells(draft({ date: "2026-12-08", shift: last[1] as "Day", stage: String(last[2]), machine: String(last[3]), fg: String(last[4]), part: String(last[5]), qty: Number(last[6]), partsNo: String(last[8] ?? ""), mo: String(last[9] ?? ""), bom: String(last[10] ?? "") }), "paper.jpg");

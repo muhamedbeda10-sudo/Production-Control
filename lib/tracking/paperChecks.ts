@@ -48,6 +48,10 @@ function rowFits(r: LogDraft, b: StageBelow): boolean {
   return true;
 }
 
+/** Whether a row names its order (an MO or an FG): only then can a stage it pushes ahead be told from the other rows of
+ *  its part, and need a reason (#401); a row with neither gets a warning. */
+export const namesOrder = (r: LogDraft) => !!(r.mo.trim() || r.fg.trim());
+
 /** Per production row of `date`: the MO components whose earlier stage the rows leave further behind a later stage
  *  (Beda 09-12 15:25; since #401 such a row is recorded only with a reason typed on it). `before` = the day without the rows,
  *  `after` = with them, both whole-day runs. */

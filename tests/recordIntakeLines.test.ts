@@ -55,13 +55,20 @@ describe("recordIntake by line", () => {
     h.stages.mockResolvedValue({ ahead: [[], ahead], warn: [[], []] });
     const weld = { ...draft("48034-001"), stage: "Welding" };
     const r = await recordIntake({ log: [{ ...draft("48034-001"), ahead: "stray" }, weld], att: [], files: [] });
-    expect(r).toEqual({ ok: false, code: "conflict", error: `Production row 2: ahead of the stage before (${ahead[0]}). Say why on the row, or fix it.`, detail: { ahead: [[], ahead] } });
+    expect(r).toEqual({ ok: false, code: "conflict", error: `Production row 2: ahead of the stage before (${ahead[0]}). Say why on the row, or fix it.`, detail: { ahead: [[], ahead], warn: [[], []] } });
     expect(h.record).not.toHaveBeenCalled();
 
     h.record.mockResolvedValue({ ok: true, log: 2, att: 0, recording: 1, replaced: 0 });
     expect(await recordIntake({ log: [{ ...draft("48034-001"), ahead: "stray" }, { ...weld, ahead: "cut on paper 12" }], att: [], files: [] })).toMatchObject({ ok: true });
     const notes = h.record.mock.calls[0][0].log.map((x: { cells: unknown[] }) => x.cells[7]);
     expect(notes).toEqual(["typed in the app", "ahead of the stage before: cut on paper 12 · typed in the app"]);
+  });
+  it("rows naming no MO and no FG are not checked for a stage ahead (#401: a warning only on the review)", async () => {
+    h.me = { id: 1, name: "Sara", perms: ["report.record"], hidden: [] };
+    h.record.mockResolvedValue({ ok: true, log: 1, att: 0, recording: 1, replaced: 0 });
+    expect(await recordIntake({ log: [{ ...draft(""), stage: "Welding", ahead: "stray" }], att: [], files: [] })).toMatchObject({ ok: true });
+    expect(h.stages).not.toHaveBeenCalled();
+    expect(h.record.mock.calls[0][0].log[0].cells[7]).toBe("typed in the app");
   });
   it("a Confirm that fails on the server, at any step, says the rows are kept", async () => {
     h.me = { id: 1, name: "Sara", perms: ["report.record"], hidden: [] };

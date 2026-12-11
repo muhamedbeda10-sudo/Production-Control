@@ -8,7 +8,8 @@ import { intakeStageWarnings, papersOfDay, recordPapers, reviewPaperFlags, track
 import { paperUrl } from "@/lib/server/uploads";
 import { UserError, userMessage } from "@/lib/server/errors";
 import { sealedFileRef } from "@/lib/server/importFiles";
-import { attCells, attDraftOf, attIssues, factoryNow, intakeVocab, logCells, logDraftOf, logIssues } from "@/lib/tracking/intake";
+import { aheadStops, attCells, attDraftOf, attIssues, factoryNow, intakeVocab, logCells, logDraftOf, logIssues } from "@/lib/tracking/intake";
+import { namesOrder } from "@/lib/tracking/paperChecks";
 import { recordLines } from "@/lib/server/paperRights";
 import { moLines, paperRowLine } from "@/lib/tracking/paperLine";
 import { INTAKE_MAX_ROWS as MAX_ROWS, papersOfDaySchema, reviewRowsSchema, stageChecksSchema } from "@/lib/schemas/intake";
@@ -84,20 +85,21 @@ async function recordReview(input: z.output<typeof reviewRowsSchema>, user: User
   if (bad.length) throw new UserError(`Fix these first: ${bad.slice(0, 5).join("; ")}${bad.length > 5 ? ` (+${bad.length - 5} more)` : ""}.`);
 
   // a row that takes its stage past the stage before it (welding ahead of cutting) is recorded only with the reason typed
-  // on it (#401), checked again here: the review's live check may not have answered; a reason on any other row is dropped
-  const { ahead } = await intakeStageWarnings(log, Infinity);
-  const noWhy = log.flatMap((r, i) => (ahead[i].length && !r.ahead ? [i + 1] : []));
-  if (noWhy.length) {
-    return refuse(`Production row${noWhy.length === 1 ? "" : "s"} ${noWhy.slice(0, 10).join(", ")}${noWhy.length > 10 ? "…" : ""}: ahead of the stage before (${ahead[noWhy[0] - 1][0]}). Say why on the row, or fix it.`, { ahead }, "conflict");
+  // on it (#401), checked again here over every day of the rows: the review's live check may not have answered; a reason
+  // on any other row is dropped. Only a row naming its order can be ahead.
+  const stages = log.some(namesOrder) ? await intakeStageWarnings(log, Infinity) : null;
+  const ahead = stages?.ahead ?? log.map((): string[] => []);
+  const rowsNoWhy = log.flatMap((r, i) => (aheadStops(ahead[i], r.ahead) ? [i + 1] : []));
+  if (stages && rowsNoWhy.length) {
+    return refuse(`Production row${rowsNoWhy.length === 1 ? "" : "s"} ${rowsNoWhy.slice(0, 10).join(", ")}${rowsNoWhy.length > 10 ? "…" : ""}: ahead of the stage before (${ahead[rowsNoWhy[0] - 1][0]}). Say why on the row, or fix it.`, stages, "conflict");
   }
-  const rows = log.map((r, i) => (ahead[i].length ? r : { ...r, ahead: undefined }));
 
   // the papers the rows came from, linked to the recording where they were kept (H4)
-  const used = new Set([...rows, ...att].map((r) => r.file));
+  const used = new Set([...log, ...att].map((r) => r.file));
   const saved = await (async () => {
     const kept = await Promise.all(files.map(async (f, i) => ({ ...f, url: used.has(i) && f.sha256 ? await paperUrl(f.sha256) : null })));
     return recordPapers({
-      log: rows.map((r) => ({ cells: logCells(r, nameOf(files, r.file)), file: r.file, anyway: !!r.anyway })),
+      log: log.map((r, i) => ({ cells: logCells(r, nameOf(files, r.file), ahead[i].length ? r.ahead : undefined), file: r.file, anyway: !!r.anyway })),
       att: att.map((r) => ({ cells: attCells(r, nameOf(files, r.file)), file: r.file, anyway: !!r.anyway })),
       files: kept,
     }, { id: user.id, name: user.name ?? user.email ?? null }, files.map((f) => f.name).filter(Boolean).join(", ") || "typed in the review");

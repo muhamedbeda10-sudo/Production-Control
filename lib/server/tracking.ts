@@ -14,7 +14,7 @@ import { ATT_COLS, ENG, LOG_COLS, WEEKLY_COLS, orderPartsOf, type Cell, type Gri
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
 import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
-import { expectedPapers, overPlanOf, stageWarnings, type IntakeStageChecks, type PaperChip } from "@/lib/tracking/paperChecks";
+import { expectedPapers, namesOrder, overPlanOf, stageWarnings, type IntakeStageChecks, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import { attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, toDateDay, trTrackerRows, txShotPlacement, type AttHistoryDay, type EngineAttRow, type ShotBlast } from "@/lib/tracking/oldTracker";
@@ -875,8 +875,7 @@ export async function intakeStageWarnings(log: LogDraft[], days = STAGE_CHECK_DA
   const held = await inputsInForce();
   if (!held) return res;
   const ok = log.filter((r) => serialOf(r.date) !== null && r.stage && r.part && typeof r.qty === "number" && r.qty > 0);
-  // the reason asked for does not change what is checked: left out, so typing it finds the runs made
-  const cells = ok.map((r) => logCells({ ...r, ahead: undefined }, ""));
+  const cells = ok.map((r) => logCells(r, ""));
   const dates = [...new Set(ok.map((r) => r.date))].sort().slice(-days);
   // the same papers checked again (the review re-asks after an edit elsewhere, a second tab, Confirm) find their runs made
   const added = JSON.stringify(cells);
@@ -884,7 +883,10 @@ export async function intakeStageWarnings(log: LogDraft[], days = STAGE_CHECK_DA
     const rd = serialOf(date)!;
     const before = await runOf(held, { rd, shift: WHOLE_DAY }).out;
     const after = await whatIfRun(held, `papers|${rd}|${added}`, () => ({ ...held.inp, log: [...held.inp.log, ...cells], rd, shift: WHOLE_DAY }));
-    stageWarnings(before, after, log, date).forEach((w, i) => (log[i].mo.trim() || log[i].fg.trim() ? res.ahead : res.warn)[i].push(...w));
+    stageWarnings(before, after, log, date).forEach((w, i) => {
+      if (namesOrder(log[i])) res.ahead[i].push(...w);
+      else res.warn[i].push(...w);
+    });
     // more than the order still needs (audit AI-5, a warning only): the engine's own word on the row, as the Log shows it
     const n0 = held.inp.log.length, checks = after.result.logChecks;
     ok.forEach((r, k) => {
