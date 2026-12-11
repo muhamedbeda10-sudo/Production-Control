@@ -307,7 +307,7 @@ describe("status, the day's output and attendance", () => {
     expect(tx(out).mk).toBe(tx(baseOut).mk);
   });
 
-  it("ADR 0023 (D127): an attendance row carried from an earlier day counts as carried only while its slot has no real row", () => {
+  it("ADR 0042 (D127): an attendance row carried from an earlier day counts as carried only while its slot has no real row", () => {
     const carried = (out: TrackOutput) => (out.gaps.raw as { rules: Record<string, number[]> }).rules.D127[0];
     const row = (dept: string, shift: string) => rowOf(ATT_COLS, { date: RD, shift, dept, present: 4, note: "carried from 01-12-2026" });
     const real = base.att.find((r) => r[ATT_COLS.date] === RD && !/carried/.test(String(r[ATT_COLS.note])))!;

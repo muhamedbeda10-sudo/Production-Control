@@ -10,11 +10,11 @@ import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
-import { ATT_COLS, ENG, LOG_COLS, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type OrderParts, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
+import { ATT_COLS, ENG, LOG_COLS, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
 import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
-import { expectedPapers, namesOrder, overPlanOf, stageWarnings, type IntakeStageChecks, type PaperChip } from "@/lib/tracking/paperChecks";
+import { expectedPapers, namesOrder, noAttendanceOf, overPlanOf, stageWarnings, type IntakeStageChecks, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import { attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, toDateDay, trTrackerRows, txShotPlacement, type AttHistoryDay, type EngineAttRow, type ShotBlast } from "@/lib/tracking/oldTracker";
@@ -862,11 +862,23 @@ export async function engineAttendanceHistory(depts: readonly RosterDept[], hrs:
 
 const STAGE_CHECK_DAYS = 3; // the live check: a review holds one paper day, two at most (half a second each); Confirm checks every day
 
+/** The day's whole-day run (Paper gaps is a whole-day result), or null: no inputs, or not a day. */
+async function wholeDayOut(dayISO: string): Promise<TrackOutput | null> {
+  const held = await inputsInForce(), rd = serialOf(dayISO);
+  return held && rd !== null ? runOf(held, { rd, shift: WHOLE_DAY }).out : null;
+}
+
+/** The department shifts of the day (of one shift: "Day" / "Night") with production and no attendance paper, counted 0
+ *  people (#402); the Dashboard's own run may be one shift, so this reads the whole-day one (cached). */
+export async function noAttendanceOfDay(dayISO: string, shift?: string): Promise<NoAttendance[]> {
+  const out = await wholeDayOut(dayISO);
+  return out ? noAttendanceOf(out).filter((g) => !shift || g.shift === shift) : [];
+}
+
 /** The papers the day expects and which of them are recorded (the engine's Paper gaps table of the day). */
 export async function papersOfDay(dayISO: string): Promise<PaperChip[] | null> {
-  const held = await inputsInForce(), rd = serialOf(dayISO);
-  if (!held || rd === null) return null;
-  return expectedPapers(await runOf(held, { rd, shift: WHOLE_DAY }).out);
+  const out = await wholeDayOut(dayISO);
+  return out && expectedPapers(out);
 }
 
 /** Per production row under review, from a whole-day run with and without the rows (IntakeStageChecks). */
