@@ -49,7 +49,7 @@ describe("recordIntake by line", () => {
     const r = await recordIntake({ log: [draft("48034-001")], att: [], files: [] });
     expect(r).toEqual({ ok: false, code: "conflict", error: expect.stringContaining("1 row is already recorded"), detail: flags });
   });
-  it("a row ahead of the stage before it is recorded only with its reason, kept in its note (#401)", async () => {
+  it("ADR 0041: a row ahead of the stage before it is recorded only with its reason, kept in its note (#401)", async () => {
     h.me = { id: 1, name: "Sara", perms: ["report.record"], hidden: [] };
     const ahead = ["Cutting not finished: Cutting has 2 Tank on PF01/MO/48034-001, Welding would have 5"];
     h.stages.mockResolvedValue({ ahead: [[], ahead], warn: [[], []] });
