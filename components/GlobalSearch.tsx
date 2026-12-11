@@ -2,20 +2,19 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Boxes, ClipboardList, History, Layers, PanelsTopLeft, Route, Search, Table2, type LucideIcon } from "lucide-react";
+import { Boxes, ClipboardList, History, PanelsTopLeft, Route, Search, Table2, type LucideIcon } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { EmptyState } from "@/components/primitives";
 import {
   DEST_LABEL, OPEN_SEARCH_EVENT, SEARCH_MIN, readRecent, searchHits, withRecent,
-  type SearchAccess, type SearchCode, type SearchDest, type SearchHit, type SearchMaterial, type SearchOrder, type SearchPage, type SearchTarget,
+  type SearchAccess, type SearchCode, type SearchDest, type SearchHit, type SearchOrder, type SearchPage, type SearchTarget,
 } from "@/lib/domain/globalSearch";
 
 // The search that opens from anywhere: Ctrl+K (⌘K on a Mac), the bar's
-// magnifier, or the AI ring's Search tile. Type a few letters of an MO, a code (BOM), an SOI, a customer,
-// a material or a page's name; the arrows walk the list and Enter opens the
+// magnifier, or the AI ring's Search tile. Type a few letters of an MO, a code (BOM), an SOI, a customer
+// or a page's name; the arrows walk the list and Enter opens the
 // line — an order or a code on its Plan Tracker, searched for it (the trace
-// for an account that does not see the tracker), a material on the Material
-// tab's entries or the store's count, a page where it is. The other screens a
+// for an account that does not see the tracker), a page where it is. The other screens a
 // line can open on are the icons at its end (Ctrl+Enter takes the first).
 // Opened empty, it offers the last lines opened from it (kept in this
 // browser). The pages are the ones this account's bar and drawer list
@@ -25,9 +24,8 @@ const KIND: Record<SearchHit["kind"], { icon: LucideIcon; label: string }> = {
   page: { icon: PanelsTopLeft, label: "Pages" },
   bom: { icon: Boxes, label: "Codes" },
   order: { icon: ClipboardList, label: "Orders" },
-  material: { icon: Layers, label: "Materials" },
 };
-const DEST_ICON: Record<SearchDest, LucideIcon> = { page: PanelsTopLeft, tracker: Table2, trace: Route, material: Layers };
+const DEST_ICON: Record<SearchDest, LucideIcon> = { page: PanelsTopLeft, tracker: Table2, trace: Route };
 /** Where this browser keeps the last lines an account opened from the search —
  *  each account its own: a line can carry a customer not every account reads. */
 const recentKey = (userId: number) => `gs:recent:${userId}`;
@@ -56,9 +54,9 @@ export function useGlobalSearch(pages: SearchPage[], userId: number): { show: ()
   return { show: () => setOpen(true), modal: open ? <SearchBox pages={pages} userId={userId} onClose={() => setOpen(false)} /> : null };
 }
 
-type Found = { q: string; orders: SearchOrder[]; codes: SearchCode[]; materials: SearchMaterial[]; can: SearchAccess; failed: boolean };
-const NOTHING: Found = { q: "", orders: [], codes: [], materials: [], can: {}, failed: false };
-const hitsOf = (pages: SearchPage[], f: Found, q: string) => searchHits(pages, f.orders, f.codes, q, f.materials, f.can);
+type Found = { q: string; orders: SearchOrder[]; codes: SearchCode[]; can: SearchAccess; failed: boolean };
+const NOTHING: Found = { q: "", orders: [], codes: [], can: {}, failed: false };
+const hitsOf = (pages: SearchPage[], f: Found, q: string) => searchHits(pages, f.orders, f.codes, q, f.can);
 
 function storedRecent(userId: number): SearchHit[] {
   try { return readRecent(localStorage.getItem(recentKey(userId))); } catch { return []; }
@@ -104,7 +102,7 @@ function SearchBox({ pages, userId, onClose }: { pages: SearchPage[]; userId: nu
       fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: stop.signal })
         .then(async (r) => {
           const data = r.ok ? ((await r.json()) as Partial<Found>) : null;
-          land({ q, orders: data?.orders ?? [], codes: data?.codes ?? [], materials: data?.materials ?? [], can: data?.can ?? {}, failed: !data });
+          land({ q, orders: data?.orders ?? [], codes: data?.codes ?? [], can: data?.can ?? {}, failed: !data });
         })
         .catch(() => { if (!stop.signal.aborted) land({ ...NOTHING, q, failed: true }); });
     }, SETTLE_MS);
@@ -125,7 +123,7 @@ function SearchBox({ pages, userId, onClose }: { pages: SearchPage[]; userId: nu
 
   const cur = hits[on];
   return (
-    <Modal icon={Search} title="Search" sub="An MO, a code (BOM), an SOI, a customer, a material or a page" onClose={onClose} width="max-w-xl">
+    <Modal icon={Search} title="Search" sub="An MO, a code (BOM), an SOI, a customer or a page" onClose={onClose} width="max-w-xl">
       <input
         type="search"
         value={text}
@@ -142,7 +140,7 @@ function SearchBox({ pages, userId, onClose }: { pages: SearchPage[]; userId: nu
             else if (cur) open(cur, other);
           }
         }}
-        placeholder="Search MO, BOM, SOI, customer, material or page…"
+        placeholder="Search MO, BOM, SOI, customer or page…"
         className="ctl w-full"
         role="combobox"
         aria-label="Search"

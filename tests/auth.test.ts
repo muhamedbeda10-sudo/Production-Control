@@ -97,9 +97,9 @@ describe("permission checks", () => {
   });
 
   it("a non-admin is gated strictly by their perms CSV", () => {
-    const u = mkUser({ perms: "cut.edit,tracker.prep" });
+    const u = mkUser({ perms: "cut.edit,plans.import" });
     expect(hasPerm(u, "cut.edit")).toBe(true);
-    expect(hasPerm(u, "tracker.prep")).toBe(true);
+    expect(hasPerm(u, "plans.import")).toBe(true);
     expect(hasPerm(u, "closeout.edit")).toBe(false);
   });
 

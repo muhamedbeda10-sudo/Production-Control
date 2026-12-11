@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { LV_TRACKER_PREF_KEYS, MATERIAL_PREF_KEYS, TRACKER_PREF_KEYS, USER_PREF_MAX, isUserPrefKey, userPrefMax } from "./userPrefs";
+import { LV_TRACKER_PREF_KEYS, TRACKER_PREF_KEYS, USER_PREF_MAX, isUserPrefKey, userPrefMax } from "./userPrefs";
 
 describe("isUserPrefKey", () => {
   it("accepts only the settings an account keeps", () => {
-    for (const k of [...TRACKER_PREF_KEYS, ...LV_TRACKER_PREF_KEYS, ...MATERIAL_PREF_KEYS]) expect(isUserPrefKey(k)).toBe(true);
+    for (const k of [...TRACKER_PREF_KEYS, ...LV_TRACKER_PREF_KEYS]) expect(isUserPrefKey(k)).toBe(true);
     expect(isUserPrefKey("lvtracker:collapsed")).toBe(false);
     // the Columns ▾ menu's component and stage hiding is gone
     expect(isUserPrefKey("tracker:hiddenItems")).toBe(false);

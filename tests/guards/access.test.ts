@@ -15,7 +15,7 @@ const ENTRY = [
 ].sort();
 
 // an action() built on an old gate (lib/server/action.ts): `{ perm: … }` or "admin" as its access
-const OLD_GATES = /\b(?:requirePerm|requireAdmin|hasPerm|canSeePath|seesOnAnyLine|seesAnyTracker|seesMaterial|hiddenTabsOf|canTypeAtt|mayRecordPapers)\s*\(|\btabs:\s*\[|\{\s*perm:|\baction\([^,]+,\s*["']admin["']/g;
+const OLD_GATES = /\b(?:requirePerm|requireAdmin|hasPerm|canSeePath|seesOnAnyLine|seesAnyTracker|hiddenTabsOf|canTypeAtt|mayRecordPapers)\s*\(|\btabs:\s*\[|\{\s*perm:|\baction\([^,]+,\s*["']admin["']/g;
 const MATRIX_IDS = ACTION_IDS.map((a) => a.replace(".", "\\.")).join("|");
 /** On the matrix: the file loads it (lib/server/access or lib/domain/access), a tool names its action, or an action()
  *  is gated by one (`{ can: … }`). */
@@ -28,11 +28,11 @@ describe("one access matrix (docs/permissions.md)", () => {
   check("entry-off-matrix", ENTRY, (f) => (ON_MATRIX.test(code(f)) ? 0 : 1), "A new server action, route or assistant tool starts on the access matrix (lib/domain/access.ts).");
 
   it("the scan sees the entry points (sanity)", () => {
-    expect(ENTRY).toContain("app/tracker/materialActions.ts");
+    expect(ENTRY).toContain("app/tracker/partsMapActions.ts");
     expect(ENTRY).toContain("app/api/report/read/route.ts");
-    expect(ENTRY).toContain("lib/server/ai/tools/moMaterial.ts");
+    expect(ENTRY).toContain("lib/server/ai/tools/tracker.ts");
     expect(ENTRY.length).toBeGreaterThan(40);
-    expect(ON_MATRIX.test(code("app/tracker/materialActions.ts"))).toBe(true);
-    expect((code("app/tracker/materialActions.ts").match(OLD_GATES) ?? []).length).toBe(0);
+    expect(ON_MATRIX.test(code("app/tracker/partsMapActions.ts"))).toBe(true);
+    expect((code("app/tracker/partsMapActions.ts").match(OLD_GATES) ?? []).length).toBe(0);
   });
 });

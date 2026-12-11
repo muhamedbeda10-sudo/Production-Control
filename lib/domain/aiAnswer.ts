@@ -371,7 +371,6 @@ export const AI_PAGE_SUGGESTIONS: Record<string, string[]> = {
     "Which lines of the weekly plan are behind, and at which stage?",
     "إيه أكتر الأوردرات اللي هتتأخر عن الـ delivery وليه؟",
   ],
-  material: ["Which open orders still have no nesting on the Material tab?", "إيه الأوردرات اللي ناقصها خامة وبتأثر على خطة الأسبوع؟", "كام الـ scrap المتوقع في الـ nesting الحالي؟"],
   closeout: ["إيه الـ MOs اللي مستنية تتقفل على السيستم؟", "Which Close-out rows still need their MO typed?", "لخصلي إقفالات الشهر بالمكوّن"],
   shifts: [
     "ليه كفاءة اللحام قلت؟",
@@ -391,7 +390,6 @@ export const AI_DEFAULT_SUGGESTIONS: string[] = [
   "راجع جاهزية توقعات المحولات ووضح البيانات الناقصة قبل ما نعتمد عليها",
   "إيه الـ MOs اللي مستنية تتقفل على السيستم؟",
   "قارن إنتاج آخر 7 أيام بالفترة اللي قبلها ووضح فرص التحسين",
-  "Which open orders still have no nesting on the Material tab?",
 ];
 
 /** Whether a screen has questions of its own on an empty chat. */

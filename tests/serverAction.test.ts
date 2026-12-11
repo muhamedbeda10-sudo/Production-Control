@@ -58,12 +58,12 @@ describe("ADR 0035: one server action shape", () => {
   });
 
   it("checks access through the matrix (with the input's line) and the gates that exist", async () => {
-    const mark = action(z.object({ line: z.enum(["TR", "LV"]) }), { can: "prep.mark", line: (i) => i.line }, async () => 1, "mark");
-    h.me = { id: 7, name: "Mona", perms: ["tracker.prep"] };
+    const mark = action(z.object({ line: z.enum(["TR", "LV"]) }), { can: "partsMap.edit", line: (i) => i.line }, async () => 1, "mark");
+    h.me = { id: 7, name: "Mona", perms: ["plans.import"] };
     expect(await mark({ line: "TR" })).toEqual({ ok: true, data: 1 });
-    expect(await mark({ line: "LV" })).toEqual({ ok: false, code: "forbidden", error: forbiddenText("prep.mark") });
+    expect(await mark({ line: "LV" })).toEqual({ ok: false, code: "forbidden", error: forbiddenText("partsMap.edit") });
     expect(await action(named, "admin", async () => 1, "x")({ name: "A", n: 1 })).toMatchObject({ ok: false, code: "forbidden" });
-    expect(await action(named, { perm: "tracker.prep" }, async () => 1, "x")({ name: "A", n: 1 })).toEqual({ ok: true, data: 1 });
+    expect(await action(named, { perm: "plans.import" }, async () => 1, "x")({ name: "A", n: 1 })).toEqual({ ok: true, data: 1 });
     // the owner's gate says what only the owner may do (Admin → Feature flags: "Only the owner may save the flag.")
     expect(await action(named, "owner", async () => 1, "save the flag")({ name: "A", n: 1 })).toEqual({ ok: false, code: "forbidden", error: "Only the owner may save the flag." });
   });

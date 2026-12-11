@@ -5,10 +5,8 @@ import { UserError } from "@/lib/server/errors";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { buildClosedDashboard, closedDayOf, previousPeriod, type ClosedBasis, type ClosedDashboardData, type ClosedPeriod } from "@/lib/domain/closeoutStats";
 import { STATUS_TONE_WORDS, blockedItem, bomOfFgCode, isCancelledStatus, isDoneStatus, closeoutRowBom, closeoutRowBomLabel, statusTone, waitsOnSomeone, type CloseoutEntryView, type CloseoutNoteView, type CloseoutRowBom, type CloseoutScope } from "@/lib/domain/closeout";
-import { pairMaterialStates } from "@/lib/server/moMaterial";
 import { isItem } from "@/lib/domain/constants";
 import { MIRROR_STATUS, mirrorFgCode, sameProduct } from "@/lib/domain/closeoutMirror";
-import { hasMaterialPart } from "@/lib/domain/moMaterial";
 import { engineOrders, engineTracker, engineTrackerRecordedBefore } from "@/lib/server/tracking";
 import { CLOSING_FROM, closingKey, closingWaits, finishedOf, loggedByKey, type ClosingWait, type CutoverFigure, type Finished, type LoggedClosing } from "@/lib/tracking/closingFeed";
 import { normMo } from "@/lib/domain/mo";
@@ -32,7 +30,7 @@ export interface CloseoutPageData {
 }
 
 /** The rows not closed on the ERP yet — of one day, a from..to range (both days included), or every day. */
-export async function getCloseoutData(scope: CloseoutScope, opts: { material?: boolean } = {}): Promise<CloseoutPageData> {
+export async function getCloseoutData(scope: CloseoutScope): Promise<CloseoutPageData> {
   const DAY_MS = 24 * 60 * 60 * 1000;
   const from = scope.kind === "day" ? parseISODate(scope.iso) : scope.kind === "range" ? parseISODate(scope.from) : null;
   const to = scope.kind === "day" ? parseISODate(scope.iso) : scope.kind === "range" ? parseISODate(scope.to) : null;
@@ -58,18 +56,6 @@ export async function getCloseoutData(scope: CloseoutScope, opts: { material?: b
 
   const soiBoms = soiIndex(orders);
 
-  // the order and component a row's 🧱 sits under: the ones kept on the row (a row added from the Plan Tracker; the old
-  // Daily log closings a row was born from are not read since 10-12, LOG-2)
-  const materialKey = (r: (typeof rows)[number]): { mo: string; item: string } | null => {
-    const mo = normMo(r.orderMo);
-    const item = (r.orderItem ?? "").trim().toUpperCase();
-    return mo && hasMaterialPart(item) ? { mo, item } : null;
-  };
-  const keys = new Map(rows.map((r) => [r.id, materialKey(r)]));
-  const marks = opts.material
-    ? await pairMaterialStates([...keys.values()].filter((k): k is { mo: string; item: string } => k !== null)).catch(() => null)
-    : null;
-
   const entries: CloseoutEntryView[] = rows.map((r) => ({
     // the order kept on the row
     mo: normMo(r.orderMo) || null,
@@ -92,8 +78,6 @@ export async function getCloseoutData(scope: CloseoutScope, opts: { material?: b
     source: r.source,
     fgGuessed: r.fgGuessed,
     bom: closeoutRowBom(r.fgCode, soiBoms[(r.soi ?? "").trim().toUpperCase()] ?? []),
-    item: keys.get(r.id)?.item ?? null,
-    material: (() => { const k = keys.get(r.id); return k && marks ? (marks.get(`${k.mo}|${k.item}`) ?? null) : null; })(),
     notes: r.notes.map(noteView),
   }));
 

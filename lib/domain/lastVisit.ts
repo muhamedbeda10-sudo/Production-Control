@@ -37,7 +37,7 @@ export interface LastVisitInput {
   /** Query keys not carried to the next visit. */
   forget?: readonly string[];
   /** The query key that picks the view, and the view on screen (resolved by
-   *  the page, so "/material" and "/material?view=entries" are one view). */
+   *  the page, so "/shifts" and "/shifts?view=attendance" are one view). */
   viewKey?: string;
   view?: string;
   /** Query keys the view switch carries from view to view (a period the

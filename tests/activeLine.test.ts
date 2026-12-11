@@ -31,11 +31,11 @@ describe("getActiveLine", () => {
   });
 
   it("falls back to the person's own line", async () => {
-    h.user.mockResolvedValue(person("lv.prep,lv.closeout"));
+    h.user.mockResolvedValue(person("lv.plans,lv.closeout"));
     expect(await getActiveLine()).toBe("LV");
-    h.user.mockResolvedValue(person("lv.prep,tracker.prep"));
+    h.user.mockResolvedValue(person("lv.plans,plans.import"));
     expect(await getActiveLine()).toBe("TR");
-    h.user.mockResolvedValue(person("lv.prep", true));
+    h.user.mockResolvedValue(person("lv.plans", true));
     expect(await getActiveLine()).toBe("TR");
   });
 
@@ -73,15 +73,6 @@ describe("the proxy hands the address's line to the page", () => {
     const overridden = res.headers.get("x-middleware-override-headers");
     expect(overridden).not.toBeNull();
     expect(overridden!.split(",")).not.toContain("x-atc-line");
-  });
-
-  it("hands a screen pinned to one line its own line, whatever the address names", () => {
-    expect(forwarded(proxy(req("/material")))).toBe("TR");
-  });
-
-  it("sends an address naming the other line to the pinned screen's own, the rest kept", () => {
-    const res = proxy(req("/material?q=12&line=LV"));
-    expect(res.headers.get("location")).toBe("http://plant.test/material?q=12&line=TR");
   });
 
   it("hands the home page the line an address names, as any screen — it opens the first screen on that line", () => {

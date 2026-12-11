@@ -13,14 +13,13 @@
 /** Each group's filters: saved name → address parameter. The parameters are
  *  the ones the Dashboard's links have always used. */
 export const FILTER_PARAMS = {
-  tracker: { q: "q", status: "status", month: "month", deptStage: "stage", closeoutCol: "closeout", week: "week", material: "material", hideDone: "hideDone", prep: "prep" },
-  lvtracker: { q: "q", product: "product", status: "status", month: "month", week: "week", deptStage: "stage", closeoutCol: "closeout", hideDone: "hideDone", prep: "prep" },
+  tracker: { q: "q", status: "status", month: "month", deptStage: "stage", closeoutCol: "closeout", week: "week", hideDone: "hideDone" },
+  lvtracker: { q: "q", product: "product", status: "status", month: "month", week: "week", deptStage: "stage", closeoutCol: "closeout", hideDone: "hideDone" },
   wtracker: { q: "q", stage: "stage", hideDone: "hideDone", closeout: "closeout" },
   orders: { q: "q", source: "source" },
   "orders.weekly": { q: "q" },
   // the Log's line is not ?line=: that one is the active line of a line screen (the proxy reads it)
   log: { q: "q", line: "lineOf", shift: "shift", stage: "stage", changed: "changed", voided: "voided" },
-  material: { q: "q", part: "part", by: "by", period: "period", removed: "removed", source: "source" },
 } as const satisfies Record<string, Record<string, string>>;
 
 type Groups = typeof FILTER_PARAMS;

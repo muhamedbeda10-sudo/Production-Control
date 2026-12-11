@@ -1,14 +1,13 @@
 // A page's colour, by what it is about — the same tones the popups wear
 // (components/Modal.tsx): the table heads' rule, the bars' line and the
-// section headings take it, so a page of material reads as material's.
+// section headings take it, so a page of the ERP's closing reads as its own.
 
-export type PageTone = "brand" | "closeout" | "material" | "people" | "ai" | "settings";
+export type PageTone = "brand" | "closeout" | "people" | "ai" | "settings";
 
 /** Path prefixes and the tone of the pages under them — the first that matches wins. */
 const TONES: readonly [prefix: string, tone: PageTone][] = [
   ["/dashboards/closeout", "closeout"],
   ["/closeout", "closeout"],
-  ["/material", "material"],
   ["/admin/ai", "ai"],
   ["/ai", "ai"],
   ["/admin/users", "people"],
