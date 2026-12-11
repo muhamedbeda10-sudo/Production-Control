@@ -21,9 +21,11 @@ const STAGE = "Cutting";
 /** A plan component as the parts map names it (the engine reads "Core Frame" as "Core"). */
 const comp = (c: Cell | undefined) => { const n = norm(c); return n === "core frame" ? "core" : n; };
 
+/** A parts map line's name and its drawings in the cutting library. */
+type Drawings = { name: string; libNames: string[] };
 /** The parts map's lines with drawings by BoM + component + part # (live rows only: a voided row's cells are blank). */
-function drawingsOf(pmap: Grid): Map<string, { name: string; libNames: string[] }> {
-  const out = new Map<string, { name: string; libNames: string[] }>();
+function drawingsOf(pmap: Grid): Map<string, Drawings> {
+  const out = new Map<string, Drawings>();
   for (const r of pmap) {
     const f = mapLineFields(r);
     if (f.partNo !== null && f.libNames.length) out.set(`${norm(r[PMAP_COLS.model])}|${comp(f.component)}|${f.partNo}`, { name: f.name, libNames: f.libNames });
@@ -33,7 +35,7 @@ function drawingsOf(pmap: Grid): Map<string, { name: string; libNames: string[] 
 
 /** A part line's drawings: its plan BoM map line's, when that line is the same part (the papers of an MO may name its
  *  parts under another map, whose part # is another part: then none, so nothing wrong is nested). */
-function drawingsFor(drawings: ReturnType<typeof drawingsOf>, bom: string, component: string, no: number | null, name: string): string[] {
+function drawingsFor(drawings: ReadonlyMap<string, Drawings>, bom: string, component: string, no: number | null, name: string): string[] {
   const line = no === null ? undefined : drawings.get(`${norm(bom)}|${comp(component)}|${no}`);
   return line && (!norm(name) || !norm(line.name) || norm(name) === norm(line.name)) ? line.libNames : [];
 }

@@ -121,7 +121,7 @@ class FromOrders(unittest.TestCase):
     def run_with(self, orders, mos=('MO1',)):
         with mock.patch.object(F.main_app, 'cutting_orders', return_value=dict(orders=orders, countedTo='2026-12-09')) as call, \
              mock.patch.object(F, 'model_ids', return_value={'M1': {}}), mock.patch.object(F, 'get_table', return_value=self.LIB) as lib, \
-             mock.patch.object(F, 'parts', return_value=dict(model='M1', parts=self.ROWS)):
+             mock.patch.object(F, 'parts_of', side_effect=lambda cfg, models: {m: self.ROWS for m in models}):
             out = F.orders_lines({}, list(mos))
             call.assert_called_once_with(list(mos))
             self.assertLessEqual(lib.call_count, 1)                             # the library read once a call
@@ -151,6 +151,7 @@ class FromOrders(unittest.TestCase):
             self.part(1, 0, ['Front cover']), self.part(2, 5, []), self.part(4, 5, ['Bought gasket'])])
         out = self.run_with([self.order(c)])
         self.assertEqual(out['lines'], [])
+        self.assertEqual([r['state'] for r in out['report']], ['cut', 'none', 'none'])
         self.assertEqual([r['why'] for r in out['report']], ['cut in full', 'no drawing linked to this part # (Parts maps)', 'not cut on the Bodor laser (angles and bars go to the saw)'])
         out = self.run_with([self.order(c, bom='X9')])
         self.assertTrue(all('not a model of the cutting library' in r['why'] for r in out['report'] if r['left'] > 0))

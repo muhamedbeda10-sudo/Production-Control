@@ -53,15 +53,15 @@ def status():
     return dict(configured=configured(), url=base_url() if configured() else None, ok=_LAST['ok'], error=_LAST['error'], checked=_LAST['at'])
 
 
-def _get(path, fresh=False, keep=True, timeout=TIMEOUT):
-    """JSON from the main app, or raises RuntimeError with a plain reason. Not configured -> None. keep = False: the answer
-    is not cached (a call whose path changes with each ask)"""
+def _get(path, fresh=False, cache=True, timeout=TIMEOUT):
+    """JSON from the main app, or raises RuntimeError with a plain reason. Not configured -> None. cache = False: never read
+    from nor kept in the cache (a call whose path changes with each ask)"""
     if not configured():
         return None
     now = time.time()
     with _LOCK:
         hit = _CACHE.get(path)
-        if hit and not fresh and now - hit[0] < TTL:
+        if hit and cache and not fresh and now - hit[0] < TTL:
             return hit[1]
     req = urllib.request.Request(base_url() + path, headers={'X-Planning-Key': key(), 'Accept': 'application/json'})
     try:
@@ -74,7 +74,7 @@ def _get(path, fresh=False, keep=True, timeout=TIMEOUT):
         err = f'Production Control not reachable at {base_url()} ({getattr(e, "reason", e)})'
         _note(False, err); raise RuntimeError(err)
     _note(True, None)
-    if keep:
+    if cache:
         with _LOCK:
             _CACHE[path] = (now, data)
     return data
@@ -94,7 +94,7 @@ def cutting_orders(mos=()):
     """the TR plan orders still to cut, or the picked MOs with each part #'s pieces needed / cut / left and its drawings
     (#392; always fresh: the floor records move) -> {orders, countedTo}; None when not connected. Raises RuntimeError."""
     q = urllib.parse.urlencode([('mo', m) for m in mos])
-    return _get('/api/planning/order-parts' + (f'?{q}' if q else ''), fresh=True, keep=False, timeout=ORDERS_TIMEOUT)
+    return _get('/api/planning/order-parts' + (f'?{q}' if q else ''), cache=False, timeout=ORDERS_TIMEOUT)
 
 
 def _note(ok, err):

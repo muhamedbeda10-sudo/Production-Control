@@ -122,7 +122,7 @@ function FromOrders({ onAdd }: { onAdd: (lines: FreeLine[]) => void }) {
 
 /** #392 what the orders gave, per MO + component + part #: needed / cut / left, the pieces added, or why none. */
 function OrderReport({ rows, onClose }: { rows: FreeOrderPart[]; onClose: () => void }) {
-  const added = rows.filter((r) => r.pieces > 0).length, none = rows.filter((r) => !r.pieces && r.why !== "cut in full").length;
+  const added = rows.filter((r) => r.state === "added").length, none = rows.filter((r) => r.state === "none").length;
   const cols: Col<FreeOrderPart>[] = [
     { key: "mo", label: "MO", className: "code", pin: true },
     { key: "component", label: "Component" },
@@ -132,7 +132,7 @@ function OrderReport({ rows, onClose }: { rows: FreeOrderPart[]; onClose: () => 
     { key: "cut", label: "Cut", num: true },
     { key: "left", label: "Left", num: true, render: (r) => <span className="tabnum">{r.left}{r.unit === "units" && <span className="text-xs text-muted"> units</span>}</span> },
     { key: "pieces", label: "Added pcs", num: true, render: (r) => (r.pieces ? <span className="tabnum font-semibold">{r.pieces}</span> : <span className="cell-dim">—</span>) },
-    { key: "why", label: "Note", start: true, render: (r) => (r.why ? <span className={`text-xs ${r.why === "cut in full" ? "text-muted" : "text-warn-fg"}`}>{r.why}</span> : <span className="cell-dim">—</span>) },
+    { key: "why", label: "Note", start: true, render: (r) => (r.why ? <span className={`text-xs ${r.state === "cut" ? "text-muted" : "text-warn-fg"}`}>{r.why}</span> : <span className="cell-dim">—</span>) },
   ];
   return (
     <div className="space-y-2">
