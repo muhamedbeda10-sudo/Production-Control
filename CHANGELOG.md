@@ -5,6 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 ### Added
+- **One parts list** (#391, TR): on Plan orders › Parts maps each transformer map line shows its **drawings** from the cutting library (the cut parts it is, with size, material and pieces per unit), flags a name the library does not cut for that BOM and a line whose drawings do not add up to its pieces per unit, and lists the BOM's cut parts that no line takes. Edit / Add a line ticks its drawings from the BOM's cut parts (its component's first), reviewed and kept in Change history like any field. The engine does not read the link (no figure moves); nesting from orders (#392) and the seed read it. LV and MB have no cutting library: their maps are as before.
 - **Parts window** per MO (#390, TR, LV, MB): on the Plan Tracker (monthly and weekly) an MO's menu has **Parts made / left…**, and Trace has a **Parts** button. It lists each component's stages to date (plan, whole units done, left) and, where a stage is recorded by Parts #, every part of the BoM's map: pieces per unit, needed, done, left, and the part that holds the next whole unit back (**Missing**). **What is left** hides what is done. The figures are the engine's Details tab blocks by name (`orderPartsOf`, beside the result: no figure changes, the three locks unchanged); right: seeing that line's Plan Tracker.
 
 ## 2026-12-11 (`d64ed55`, dev into master: parts maps by hand, and the first deploy with no Redeploy click)
