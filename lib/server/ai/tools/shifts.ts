@@ -2,7 +2,7 @@ import "server-only";
 import { engineShifts } from "@/lib/server/tracking";
 import { getShiftHours } from "@/lib/server/data";
 import { attendanceHours } from "@/lib/domain/attendanceFigures";
-import { attShiftText } from "@/lib/tracking/oldTracker";
+import { NO_ATT_ROW, attShiftText } from "@/lib/tracking/oldTracker";
 import { PRODUCT_LINES, shopOf, type ProductLine } from "@/lib/domain/lines";
 import { type ReadTool } from "./types";
 
@@ -47,7 +47,7 @@ export const getShiftDayTool: ReadTool<DayInput> = {
           line: g.line,
           departments: g.rows.map((r) => ({
             dept: r.dept, roster: r.total, present: r.present, absent: r.absent, overtimePeople: r.overtime, manHours: manHours(r.present, r.overtime),
-            shifts: r.shifts.length ? r.shifts.map(attShiftText) : ["no attendance row and no production (the fixed count, or nobody)"],
+            shifts: r.shifts.length ? r.shifts.map(attShiftText) : [NO_ATT_ROW],
           })),
         })),
       }),

@@ -1,6 +1,6 @@
-import { AlertTriangle, CheckCircle2, Repeat } from "lucide-react";
+import { CheckCircle2, Repeat, TriangleAlert } from "lucide-react";
 import { attendanceHours } from "@/lib/domain/attendanceFigures";
-import { attShiftText, type AttShiftState, type EngineAttRow } from "@/lib/tracking/oldTracker";
+import { NO_ATT_ROW, attShiftText, type AttShiftState, type EngineAttRow } from "@/lib/tracking/oldTracker";
 import { TableFrame } from "@/components/DataTable";
 
 // The Shifts tab's attendance as the tracking engine counts it (the papers recorded through Read papers on the Plan
@@ -13,11 +13,13 @@ const SHIFT_LOOK: Record<AttShiftState["state"], { cls: string; Icon: typeof Che
   papers: { cls: "text-ok-fg", Icon: CheckCircle2 },
   typed: { cls: "text-ok-fg", Icon: CheckCircle2 },
   carried: { cls: "text-warn-fg", Icon: Repeat },
-  noPaper: { cls: "font-semibold text-bad-fg", Icon: AlertTriangle },
+  noPaper: { cls: "font-semibold text-bad-fg", Icon: TriangleAlert },
 };
 
+const isNoPaper = (s: AttShiftState) => s.state === "noPaper";
+
 function ShiftStates({ shifts }: { shifts: AttShiftState[] }) {
-  if (!shifts.length) return <span className="text-muted">No attendance row · fixed count or none</span>;
+  if (!shifts.length) return <span className="text-muted">{NO_ATT_ROW}</span>;
   return (
     <ul className="space-y-0.5">
       {shifts.map((s) => {
@@ -30,12 +32,12 @@ function ShiftStates({ shifts }: { shifts: AttShiftState[] }) {
 
 export function EngineAttendance({ groups, hrs }: { groups: { line: "TR" | "LV"; rows: EngineAttRow[] }[]; hrs: { short: number; overtime: number } }) {
   const hours = (r: EngineAttRow) => attendanceHours({ present: r.present, overtime: r.overtime }, hrs.short, hrs.overtime).hours;
-  const missing = groups.flatMap((g) => g.rows.flatMap((r) => r.shifts.filter((x) => x.state === "noPaper").map((x) => `${r.dept} (${x.shift})`)));
+  const noAttendance = groups.flatMap((g) => g.rows.flatMap((r) => r.shifts.filter(isNoPaper).map((x) => `${r.dept} (${x.shift})`)));
   return (
     <div className="space-y-4">
-      {missing.length > 0 && (
+      {noAttendance.length > 0 && (
         <p role="status" className="alert alert-bad">
-          <span><b>{missing.length} department shift{missing.length === 1 ? "" : "s"} recorded production with no attendance paper</b>, counted as 0 people: {missing.join(", ")}. Read their attendance paper on the Plan Tracker, or type it here.</span>
+          <span><b>{noAttendance.length} department shift{noAttendance.length === 1 ? "" : "s"} recorded production with no attendance paper</b>, counted as 0 people: {noAttendance.join(", ")}. Read their attendance paper on the Plan Tracker, or type it here.</span>
         </p>
       )}
       {groups.map(({ line, rows }) => {
@@ -57,7 +59,7 @@ export function EngineAttendance({ groups, hrs }: { groups: { line: "TR" | "LV";
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.dept} className={`border-t align-top ${r.shifts.some((x) => x.state === "noPaper") ? "bg-bad-bg/40" : ""}`}>
+                  <tr key={r.dept} className={`border-t align-top ${r.shifts.some(isNoPaper) ? "bg-bad-bg/40" : ""}`}>
                     <td className="p-2 font-semibold">{r.dept}</td>
                     <td className="p-2 text-center font-semibold tabnum">{r.total}</td>
                     <td className="p-2 text-center tabnum">{r.present}</td>

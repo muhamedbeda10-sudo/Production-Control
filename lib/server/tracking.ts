@@ -862,19 +862,23 @@ export async function engineAttendanceHistory(depts: readonly RosterDept[], hrs:
 
 const STAGE_CHECK_DAYS = 3; // a review holds one paper day, two at most: more days are not checked (half a second each)
 
-/** The department shifts of the day with production and no attendance paper, counted 0 people (#402; the engine's Paper
- *  gaps, a whole-day run: the Dashboard's own run may be one shift). Null: no inputs, or not a day. */
-export async function noAttendanceOfDay(dayISO: string): Promise<NoAttendance[] | null> {
+/** The day's whole-day run (Paper gaps is a whole-day result), or null: no inputs, or not a day. */
+async function wholeDayOut(dayISO: string): Promise<TrackOutput | null> {
   const held = await inputsInForce(), rd = serialOf(dayISO);
-  if (!held || rd === null) return null;
-  return noAttendanceOf(await runOf(held, { rd, shift: WHOLE_DAY }).out);
+  return held && rd !== null ? runOf(held, { rd, shift: WHOLE_DAY }).out : null;
+}
+
+/** The department shifts of the day (of one shift: "Day" / "Night") with production and no attendance paper, counted 0
+ *  people (#402); the Dashboard's own run may be one shift, so this reads the whole-day one (cached). */
+export async function noAttendanceOfDay(dayISO: string, shift?: string): Promise<NoAttendance[]> {
+  const out = await wholeDayOut(dayISO);
+  return out ? noAttendanceOf(out).filter((g) => !shift || g.shift === shift) : [];
 }
 
 /** The papers the day expects and which of them are recorded (the engine's Paper gaps table of the day). */
 export async function papersOfDay(dayISO: string): Promise<PaperChip[] | null> {
-  const held = await inputsInForce(), rd = serialOf(dayISO);
-  if (!held || rd === null) return null;
-  return expectedPapers(await runOf(held, { rd, shift: WHOLE_DAY }).out);
+  const out = await wholeDayOut(dayISO);
+  return out && expectedPapers(out);
 }
 
 /** Per production row under review: the stages it would push past the stage before them (warnings, never a block). */

@@ -4,7 +4,6 @@ import { AlertTriangle } from "lucide-react";
 import { guardTab } from "@/lib/server/auth";
 import { noAttendanceOfDay, reportFor } from "@/lib/server/tracking";
 import { userMessage } from "@/lib/server/errors";
-import { noAttendanceOf } from "@/lib/tracking/paperChecks";
 import { ENG } from "@/lib/tracking/engine";
 import { isoOf } from "@/lib/domain/dates";
 import { SHIFTS } from "@/lib/tracking/days";
@@ -82,10 +81,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const scope = month ? `MOs planned in ${month}` : "all plan MOs";
   const dayName = rep.rd !== null ? dayText(rep.rd) : "";
   // department shifts that recorded production with no attendance paper: they count 0 people (#402), on the shift shown
-  // (Paper gaps is a whole-day result: the page's own run when it is the whole day, else the day's whole-day run)
-  const noAtt = !day ? []
-    : rep.shift.id === "full" ? noAttendanceOf(rep.out)
-    : ((await noAttendanceOfDay(day).catch((e: unknown) => { userMessage(e, "read the day's attendance gaps"); return null; })) ?? []).filter((g) => g.shift === rep.shift.label);
+  const noAttendance = day ? await noAttendanceOfDay(day, rep.shift.id === "full" ? undefined : rep.shift.label).catch((e: unknown) => { userMessage(e, "read the day's attendance gaps"); return []; }) : [];
   const lastMtr = lastMtrDay(rep.inp), mtrTo = lastMtr === null ? null : isoOf(lastMtr);
 
   return (
@@ -128,7 +124,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           ))}
           <Tile href={tracker("TX", "all")} label="Supplied to Area 2" value={fmt(v.day.supplied)} sub={`${v.day.mtrLines} MTR lines`} />
           <Tile href={`/shifts?${new URLSearchParams({ day })}`} label="Workers present" value={fmt(v.day.present)} sub={`TR ${v.day.presentTR} · LV/MB ${v.day.presentLV} · absent ${v.day.absent}`}
-            alert={noAtt.length ? `${noAtt.length} shift${noAtt.length === 1 ? "" : "s"} with production, no attendance paper` : undefined} />
+            alert={noAttendance.length ? `${noAttendance.length} shift${noAttendance.length === 1 ? "" : "s"} with production, no attendance paper` : undefined} />
         </div>
       </Section>
 
