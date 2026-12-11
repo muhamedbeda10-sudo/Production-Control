@@ -37,7 +37,7 @@ import { itemFinishShare, rowBottleneck } from "@/lib/domain/trackerView";
 import type { SheetCols } from "@/lib/domain/sheet";
 
 import { NO_WEEK, planWeekOptions } from "@/lib/domain/planWeek";
-import { filterMasterTracker, isCancelledRow, masterDoneAt, orderStatusText, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
+import { filterMasterTracker, isCancelledRow, noPartsMapRows, masterDoneAt, orderStatusText, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
 import { formatFigure, formatPercent } from "@/lib/domain/format";
 
 /** The order's spec columns. Every one of them is the planner's own — the
@@ -129,6 +129,20 @@ const STAGE_OPTS = TRACKER_STAGE_ORDER.map((value) => ({ value, label: deptLabel
 
 /** What a right-click landed on: one MO's row, or a merged BOM's. */
 type MenuTarget = { kind: "mo"; row: MasterTrackerRow } | { kind: "group"; bom: string; members: MasterTrackerRow[] };
+
+/** How many open orders have a BoM with no Parts Map (their Parts # papers make no units, #403), and a switch that shows
+ *  them alone; the BoMs are seeded and saved on Plan orders › Parts maps. */
+function NoPartsMapNote({ rows, only, toggle }: { rows: readonly { bom: string }[]; only: boolean; toggle: () => void }) {
+  if (!rows.length && !only) return null;
+  const boms = new Set(rows.map((r) => r.bom.trim().toLowerCase())).size;
+  return (
+    <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5 font-semibold text-warn-fg">
+      <IconTag kind="notLinked" label="No parts map" />
+      {formatFigure(rows.length)} open order{rows.length === 1 ? "" : "s"} ({formatFigure(boms)} BoM{boms === 1 ? "" : "s"}) with no parts map: their Parts # papers make no units.
+      <button type="button" className="underline" aria-pressed={only} onClick={toggle}>{only ? "Show all orders" : "Show them"}</button>
+    </span>
+  );
+}
 
 export function MasterTrackerTable({
   rows,
@@ -265,20 +279,25 @@ export function MasterTrackerTable({
   // picked, finished) leave the sheet — a department reads only what it owes
   const [hideDoneSaved, setHideDone] = useSavedFilter("tracker.hideDone");
   const hideDone = hideDoneSaved === "1";
+  // the orders whose BoM has no Parts Map (#403): counted over the open orders, shown alone on a click
+  const noMap = useMemo(() => new Set(noPartsMap), [noPartsMap]);
+  const [noMapSaved, setNoMapOnly] = useSavedFilter("tracker.noMap");
+  const noMapOnly = noMapSaved === "1";
+  const noMapOpen = useMemo(() => noPartsMapRows(filterMasterTracker(rows, {}), noMap), [rows, noMap]);
   // the picked departments, Delivered with them: done there means delivered in full
   const madeStages = stages;
   const filtered = useMemo(
     () => {
       const base = filterMasterTracker(rows, { q, month, status, week });
-      return hideDone ? base.filter((r) => !masterDoneAt(r, madeStages)) : base;
+      const shown = noMapOnly ? noPartsMapRows(base, noMap) : base;
+      return hideDone ? shown.filter((r) => !masterDoneAt(r, madeStages)) : shown;
     },
-    [rows, q, month, status, week, hideDone, madeStages]
+    [rows, q, month, status, week, hideDone, madeStages, noMapOnly, noMap]
   );
-  const noMap = useMemo(() => new Set(noPartsMap), [noPartsMap]);
   const noMapTag = (bom: string) => noMap.has(bom.trim().toLowerCase()) && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${bom}: its Parts # papers are counted as pieces, never as units — seed it on Plan orders › Parts maps`} />;
 
-  const hasActive = !!(q || month || week || scoped || hideDone || (status && status !== "open"));
-  const resetFilters = () => { setQ(""); setStatus(""); setMonth(""); setWeek(""); setStage(""); setCloseoutPick(""); setHideDone(""); };
+  const hasActive = !!(q || month || week || scoped || hideDone || noMapOnly || (status && status !== "open"));
+  const resetFilters = () => { setQ(""); setStatus(""); setMonth(""); setWeek(""); setStage(""); setCloseoutPick(""); setHideDone(""); setNoMapOnly(""); };
   const activeFilters: TrackerFilter[] = [];
   if (q) activeFilters.push({ key: "q", label: "Search", value: q, onClear: () => setQ("") });
   if (month) activeFilters.push({ key: "month", label: "Plan month", value: month === "—" ? "No month" : month, onClear: () => setMonth("") });
@@ -286,6 +305,7 @@ export function MasterTrackerTable({
   if (status && status !== "open") activeFilters.push({ key: "status", label: "Status", value: status === "hold" ? "On hold" : status === "closed" ? "Closed" : "All", onClear: () => setStatus("") });
   for (const s of stageOpts.filter((o) => stages.includes(o.value))) activeFilters.push({ key: s.value, label: "Dept", value: s.label, onClear: () => toggleStage(s.value) });
   if (closeoutPicked) activeFilters.push({ key: "closeout", label: "Dept", value: "Closed", onClear: () => setCloseoutPick("") });
+  if (noMapOnly) activeFilters.push({ key: "noMap", label: "Only", value: "No parts map", onClear: () => setNoMapOnly("") });
   if (hideDone) activeFilters.push({ key: "hideDone", label: "Hide finished", value: madeStages.length ? madeStages.map(deptLabel).join(", ") : "Finished", onClear: () => setHideDone("") });
 
   // table shape under the stage filter: only the picked columns per item, no Achv.
@@ -455,10 +475,11 @@ export function MasterTrackerTable({
         ))}
       </div>
       <TrackerLegend />
-      {(mtrTo || shotUnplaced) && (
+      {(mtrTo || shotUnplaced || noMapOpen.length > 0) && (
         <p className="print-keep -mt-1 mb-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-center text-xs" role="note">
           <MtrNote mtrTo={mtrTo} papersTo={papersTo} countedTo={countedTo} />
           <UnplacedShotNote unplaced={shotUnplaced} />
+          <NoPartsMapNote rows={noMapOpen} only={noMapOnly} toggle={() => setNoMapOnly(noMapOnly ? "" : "1")} />
         </p>
       )}
 

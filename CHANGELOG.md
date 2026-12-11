@@ -4,7 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-_Nothing yet._
+### Added
+- **Orders with no parts map on the Plan Tracker** (#403, TR): under the cards, how many open orders (and BoMs) have no Parts Map, so their Parts # papers make no units, with **Show them** to list those orders alone (a filter chip, kept in the address). LV / MB: their maps are per product line, every order has one: nothing to flag.
 
 ## 2026-12-11 night (dev into master: the parts window, one parts list, Free nesting from orders, Material removed)
 
