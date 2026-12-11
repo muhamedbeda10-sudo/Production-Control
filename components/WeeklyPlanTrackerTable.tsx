@@ -3,9 +3,10 @@
 import { Fragment, useMemo, useState } from "react";
 import { BomPrepTag } from "@/components/BomPrepPopup";
 import { bomPrepKey, type BomPrepMark } from "@/lib/domain/bomPrep";
-import { History, Search } from "lucide-react";
+import { History, Puzzle, Search } from "lucide-react";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { HistoryModal } from "@/components/HistoryModal";
+import { OrderPartsModal } from "@/components/OrderParts";
 import Link from "next/link";
 import { MoCode, pctClass, Soi } from "@/components/ui";
 import { SearchBox, FilterBar, IconToggle, CloseoutPick, useSavedFilter } from "@/components/FilterControls";
@@ -65,8 +66,10 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
   // trace, its history
   const rowMenu = useContextMenu<string>();
   const [historyOf, setHistoryOf] = useState<string | null>(null);
+  const [partsOf, setPartsOf] = useState<string | null>(null); // the MO whose Parts window is open (#390)
   const menuEntries = (mo: string): MenuEntry[] => [
     { heading: mo },
+    { key: "parts", icon: Puzzle, label: "Parts made / left…", onSelect: () => setPartsOf(mo) },
     { key: "trace", icon: Search, label: "Open trace", href: traceHref({ mo, line: "TR" }) },
     { key: "history", icon: History, label: "History", hint: "Who changed this order and its records, and when", onSelect: () => setHistoryOf(mo) },
   ];
@@ -193,6 +196,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
       )}
       {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} target={rowMenu.menu.target} onClose={rowMenu.close} />}
       {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
+      {partsOf && <OrderPartsModal line="TR" mo={partsOf} onClose={() => setPartsOf(null)} />}
     </div>
   );
 }

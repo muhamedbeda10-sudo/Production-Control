@@ -25,3 +25,5 @@ Still in `core.ts` until S3 / S4: the Daily Report assembly, the Dashboard's day
 Real names in the glossary's words (`OrderStage`, `Order`, `Effect`; whole units are `units*` in code, never sets; the Sources tab's help text still says 'cumulative sets' until a RULE PR changes it); `engine/rules.test.ts` = one test per rule named with its ADR (the old D number in brackets).
 
 The number lock also fingerprints `result.orders` as the frozen engine's Orders grid (`comparedOutput` in `numberLock.ts`), so `--reference` and the fuzz keep comparing the MO figures with the oracle; the three locks share `sha` / `diffHashes`.
+
+**Beside the result (no lock):** Trace's figures (`traceFiguresOf`) and, since #390, every MO's components, stages and parts to date (`orderPartsOf`: the Details tab's blocks by name, built in the same pass as the tab, so the two never differ) live in WeakMaps keyed by the run's output, not in `out.result`, so the number lock stays identical. The Parts window reads them through `engineTracker()` (`lib/tracking/orderParts.ts`, `engineOrderParts` in `lib/server/tracking.ts`).

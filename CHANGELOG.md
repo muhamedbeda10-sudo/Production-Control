@@ -4,7 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-_Nothing yet._
+### Added
+- **Parts window** per MO (#390, TR, LV, MB): on the Plan Tracker (monthly and weekly) an MO's menu has **Parts made / left…**, and Trace has a **Parts** button. It lists each component's stages to date (plan, whole units done, left) and, where a stage is recorded by Parts #, every part of the BoM's map: pieces per unit, needed, done, left, and the part that holds the next whole unit back (**Missing**). **What is left** hides what is done. The figures are the engine's Details tab blocks by name (`orderPartsOf`, beside the result: no figure changes, the three locks unchanged); right: seeing that line's Plan Tracker.
 
 ## 2026-12-11 (`d64ed55`, dev into master: parts maps by hand, and the first deploy with no Redeploy click)
 

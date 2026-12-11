@@ -8,7 +8,7 @@ import { LVP, MBP, PLAN, STAGES, STAGES4, isWStep, type Line } from "./layout";
 import { LOG_COLS, inputRecords, listsRows } from "./inputs/tables";
 import { mtrSupplyOf } from "./mtr";
 import { ek, fgBomS, onLine, pctTxt, stack } from "./report/format";
-import type { OrderStage, Order, TrackInputs, Sums, CalcNum, PlanLinks, MonthScope, DashRaw, ReportDay, LogView, LineFigures, DashBlock, DashLine } from "./types";
+import type { OrderStage, Order, OrderParts, TrackInputs, Sums, CalcNum, PlanLinks, MonthScope, DashRaw, ReportDay, LogView, LineFigures, DashBlock, DashLine } from "./types";
 import { machineLogsReport } from "./report/machineLogs";
 import { dashLayoutReport } from "./report/dashLayout";
 import { weeklyPlanOf } from "./weeklyPlan";
@@ -58,7 +58,7 @@ function computeAll(inp: TrackInputs) {
   const { fgt, fgtOut, mof, mofOut } = orderFiguresOf({ I, calcByKey, lists, minifs, orders, txDone, txStatus });
   const { wkCur, wkCurStart, WCOMP } = weeklyPlanOf({ ...day, I, calcByKey, compAch, fgt, fgtOut, minifs, mof, mofOut, orders, target, weekend });
   // ---------- Details (D160) ----------
-  const { detailsTab } = detailsReport({ ...logView, calc, fgBom, legName, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap });
+  const { detailsTab, orderParts } = detailsReport({ ...logView, calc, fgBom, legName, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap });
   const detOut = detailsTab();
   const { detRow, detF, detLink } = detailLinksOf({ detOut }); // report tabs: text links only (rsLinkText_)
   const { pcsAt, piecesTab, pcsLink, piecesGot } = piecesReport({ ...day, PCS_R0, byZ, detLink, legName, pcsDone, pcsGot });
@@ -265,6 +265,7 @@ function computeAll(inp: TrackInputs) {
   };
   // Trace's explanation of each figure, beside the result and not in it: the result is what the number lock pins
   TRACE_FIGURES.set(out, calc.map(traceFigureOf));
+  ORDER_PARTS.set(out, orderParts());
   return out;
 }
 /** One MO x component x stage for Trace: where its plan cell is, the opening typed, the units the papers placed on it
@@ -274,6 +275,13 @@ function traceFigureOf(c: OrderStage) {
   return { tab: o.tab, rowIdx: o.rowIdx, key: o.key, mo: o.mo, soi: o.soi, planCol: c.planCol, stage: c.stage, part: c.part, qty: c.qty, opening: c.opening, papers: c.placedAll, done: c.pcsToDate };
 }
 export type TraceFigure = ReturnType<typeof traceFigureOf>;
+
+const ORDER_PARTS = new WeakMap<object, OrderParts[]>();
+/** Every MO's components, stages and parts to date (the Details tab's blocks by name, in its order) of a run, for
+ *  the Parts window (#390): output only, beside the result like Trace's figures; empty for a result this engine did not make. */
+function orderPartsOf(out: object): readonly OrderParts[] {
+  return ORDER_PARTS.get(out) ?? [];
+}
 const TRACE_FIGURES = new WeakMap<object, TraceFigure[]>();
 /** Each MO x component x stage of a run (one computeAll result) as Trace explains it (lib/tracking/placedLog.ts):
  *  output only, no rule; empty for a result this engine did not make. */
@@ -287,4 +295,4 @@ function logDays(inp: { log?: Grid }, today?: number, max?: number) {
   return Object.keys(seen).map(Number).sort(function (a, b) { return b - a; }).slice(0, max || 1e9);
 }
 
-export { computeAll, logDays, traceFiguresOf, VER };
+export { computeAll, logDays, orderPartsOf, traceFiguresOf, VER };

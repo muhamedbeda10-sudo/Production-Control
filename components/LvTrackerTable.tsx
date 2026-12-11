@@ -8,7 +8,7 @@ import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, CornerDownRight, PencilRuler, History, Search, EyeOff } from "lucide-react";
+import { ChevronRight, CornerDownRight, PencilRuler, History, Puzzle, Search, EyeOff } from "lucide-react";
 import { BomPrepModal, BomPrepTag } from "@/components/BomPrepPopup";
 import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFilterOptions, prepStateOf, type BomPrepFilter, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter } from "@/components/FilterControls";
@@ -23,6 +23,7 @@ import { moShort } from "@/lib/domain/mo";
 import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, TrackerLegend, useColumns } from "@/components/TrackerColumns";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
+import { OrderPartsModal } from "@/components/OrderParts";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { LV_DELIVERED, LV_PRESS, LV_STAGES, LV_STAGE_LABEL, LV_STAGE_SHORT, lvComplete, lvStageOf, type LvStep } from "@/lib/domain/lv";
 import { PartPerBoxTag } from "@/components/PartPerBoxTag";
@@ -305,6 +306,8 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
 
   // the order whose history is open (right-click → History)
   const [historyOf, setHistoryOf] = useState<string | null>(null);
+  // the order whose Parts window is open (right-click → Parts, #390)
+  const [partsOf, setPartsOf] = useState<string | null>(null);
   function menuEntries(t: MenuTarget): MenuEntry[] {
     if (t.kind === "group") {
       const e: MenuEntry[] = [{ heading: `${t.bom} — ${t.members.length} MOs` }];
@@ -315,6 +318,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
     const r = t.row;
     const e: MenuEntry[] = [{ heading: r.mo }];
     e.push({ key: "prep", icon: PencilRuler, label: "Drawing & nesting…", hint: `BOM ${r.bom}: ${BOM_PREP_WORDS[prepStateOf(prepMarks, r.bom)]} — mark it, or read its history`, onSelect: () => setPrepOf(r.bom) });
+    e.push({ key: "parts", icon: Puzzle, label: "Parts made / left…", onSelect: () => setPartsOf(r.mo) });
     e.push({ key: "trace", icon: Search, label: "Open trace", href: traceHref({ mo: r.mo, line }) });
     e.push({ key: "history", icon: History, label: "History", hint: "Who changed this order and its records, and when", onSelect: () => setHistoryOf(r.mo) });
     return e;
@@ -683,6 +687,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
       </TableFrame>
       {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} target={rowMenu.menu.target} onClose={rowMenu.close} />}
       {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
+      {partsOf && <OrderPartsModal line={line} mo={partsOf} onClose={() => setPartsOf(null)} />}
       {prepOf && <BomPrepModal line={line} bom={prepOf} onClose={() => setPrepOf(null)} />}
     </div>
   );
