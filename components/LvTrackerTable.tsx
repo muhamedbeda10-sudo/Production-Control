@@ -52,7 +52,7 @@ const SHEET_COLS: SheetCols<LvTrackerRow> = {
   closeout: (r) => r.closeoutClosed ?? null,
   left: (r) => r.remaining,
   pct: { get: (r) => r.achievement, text: (v) => (typeof v === "number" ? formatPercent(v) : "") },
-  status: (r) => (isCancelledOrder(r.state.required) ? "Cancelled" : r.status === "closed" ? "Closed" : r.hold.onHold ? "On hold" : "Open"),
+  status: (r) => ((r.status === "closed" && isCancelledOrder(r.state.required)) ? "Cancelled" : r.status === "closed" ? "Closed" : r.hold.onHold ? "On hold" : "Open"),
 };
 
 // The Plan Tracker's LV PANELS side.
@@ -424,7 +424,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
           <td className="p-2 text-center font-semibold tabnum border-l border-border-strong" style={{ color: r.remaining > 0 ? undefined : "var(--ok-fg)" }}>{r.remaining}</td>
         )}
         {show("pct") && <AchCell ach={r.achievement} />}
-        {show("status") && <StatusCell closed={r.status === "closed"} cancelled={isCancelledOrder(r.state.required)} />}
+        {show("status") && <StatusCell closed={r.status === "closed"} cancelled={(r.status === "closed" && isCancelledOrder(r.state.required))} />}
       </tr>
     );
   }

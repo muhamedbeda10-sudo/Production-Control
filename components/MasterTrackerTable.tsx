@@ -95,7 +95,7 @@ const SHEET_COLS: SheetCols<MasterTrackerRow> = {
   required: (r) => r.required,
   fins: (r) => r.fins,
   achv: { get: (r) => r.achievement, text: (v) => (typeof v === "number" ? formatPercent(v) : "") },
-  status: (r) => (isCancelledOrder(r.required) ? "Cancelled" : r.status === "closed" ? "Closed" : r.hold.onHold ? "On hold" : "Open"),
+  status: (r) => ((r.status === "closed" && isCancelledOrder(r.required)) ? "Cancelled" : r.status === "closed" ? "Closed" : r.hold.onHold ? "On hold" : "Open"),
   ...Object.fromEntries(ITEMS.flatMap((it) => {
     const needed = (r: MasterTrackerRow) => r.items[it].eligible && !r.items[it].excluded && !(r.items[it].osp > 0 && r.items[it].osp >= r.required);
     return [
@@ -1015,7 +1015,7 @@ export function MasterTrackerTable({
                   );
                 })}
                 {!deptScoped && show("achv") && <AchCell ach={r.achievement} />}
-                {show("status") && <StatusCell closed={r.status === "closed"} cancelled={isCancelledOrder(r.required)} />}
+                {show("status") && <StatusCell closed={r.status === "closed"} cancelled={(r.status === "closed" && isCancelledOrder(r.required))} />}
               </tr>
       </Fragment>
     );

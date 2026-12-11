@@ -3,8 +3,8 @@ import { ENG, type Cell } from "@/lib/tracking/engine";
 import { orderOf, typedOrderFile } from "@/lib/tracking/planUpload";
 
 // An order of the TX plan corrected and cancelled by hand against a real PostgreSQL (#400): the row changes in place
-// (its BoM, then its quantity to 0), the reason is kept on its Change history row, and a typed change that cancels or
-// corrects the model is asked why (reasonAsked).
+// (its BoM, then its quantity to 0), the reason is kept on its Change history row, and a change that cancels or
+// corrects the model is refused without one.
 // Runs only with TRACKING_TEST_DATABASE_URL set to an EMPTY, migrated database (it writes rows): skipped otherwise.
 const URL = process.env.TRACKING_TEST_DATABASE_URL;
 vi.mock("server-only", () => ({}));
@@ -36,7 +36,7 @@ describe.skipIf(!URL)("#400: an order corrected and cancelled on a real database
     const inp = (await T.trackingInputs())!;
     const was = orderOf(inp.plans.TX, "90001")!;
     const file = typedOrderFile({ ...was, bom: "14005E19M16" }, was);
-    expect(T.reasonAsked(file, inp)).toBe("Say why the order's model is corrected.");
+    expect(await T.savePlanFile(file, await stamp(), by, "typed on the Plan Tracker")).toEqual({ why: "Say why the order's model is corrected." });
     expect(await T.savePlanFile(file, await stamp(), by, "typed on the Plan Tracker", { reason: "wrong BoM in the plan file" })).toEqual({ added: 0, changed: 1 });
     const row = (await plan())[3];
     expect([row[P.bom], row[P.qty], row[P.key], row[P.fg]]).toEqual(["14005E19M16", 12, "TX-1", "FG-1"]);
@@ -48,7 +48,7 @@ describe.skipIf(!URL)("#400: an order corrected and cancelled on a real database
     const inp = (await T.trackingInputs())!;
     const was = orderOf(inp.plans.TX, "90001")!;
     const file = typedOrderFile({ ...was, qty: 0 }, was);
-    expect(T.reasonAsked(file, inp)).toBe("Say why the order is cancelled.");
+    expect(await T.savePlanFile(file, await stamp(), by, "typed on the Plan Tracker", { reason: "  " })).toEqual({ why: "Say why the order is cancelled." });
     expect(await T.savePlanFile(file, 1, by, "typed on the Plan Tracker", { reason: "x" })).toEqual({ stale: true });
     expect(await T.savePlanFile(file, await stamp(), by, "typed on the Plan Tracker", { reason: "customer cancelled the SO" })).toEqual({ added: 0, changed: 1 });
     expect((await plan())[3][P.qty]).toBe(0);
@@ -56,6 +56,6 @@ describe.skipIf(!URL)("#400: an order corrected and cancelled on a real database
     expect([audit.changed, audit.reason]).toEqual([["Quantity"], "customer cancelled the SO"]);
     // a quantity typed again: no reason asked
     const now = orderOf((await T.trackingInputs())!.plans.TX, "90001")!;
-    expect(T.reasonAsked(typedOrderFile({ ...now, qty: 5 }, now), (await T.trackingInputs())!)).toBeNull();
+    expect(await T.savePlanFile(typedOrderFile({ ...now, qty: 5 }, now), await stamp(), by, "typed on the Plan Tracker")).toEqual({ added: 0, changed: 1 });
   });
 });

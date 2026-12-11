@@ -13,7 +13,7 @@ const PlanOrders = dynamic(() => import("./PlanUpload").then((m) => m.PlanOrders
 const PLAN_NOUN: Record<PlanKind, string> = { TX: "transformer", LV: "LV panel (USS / PSS)", MB: "meter box" };
 
 /** `plans`: the plans this person may change on this line's Plan Tracker. */
-export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
+export function PlanOrdersButton({ plans }: { plans: readonly PlanKind[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>

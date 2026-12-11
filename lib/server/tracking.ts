@@ -559,12 +559,6 @@ function planDiffOf(file: PlanFile, inp: TrackInputs, fix: ReadonlySet<string>):
   return file.line === "TX" ? txPlanDiff(file, inp.plans.TX, inp.calc, inp.pmap, fix) : boxPlanDiff(file, inp.plans[file.line], inp.calc, fix);
 }
 
-/** What a typed order must say why it does (#400): it cancels an order (its quantity to 0) or corrects its model; null
- *  when it does neither. */
-export function reasonAsked(file: PlanFile, inp: TrackInputs): string | null {
-  return reasonAskedOf(planDiffOf(file, inp, new Set()).changed);
-}
-
 /** The file against the list in force, and the engine run on both: what Confirm would change, and the orders whose
  *  figures it moves. Nothing is written. `fix`: the MOs whose model differences the person ticked (#400). */
 export async function reviewPlanFile(file: PlanFile, fix: ReadonlySet<string> = new Set()): Promise<PlanReview | null> {
@@ -602,11 +596,14 @@ export async function reviewPlanFile(file: PlanFile, fix: ReadonlySet<string> = 
  *  orders go in after their month's last order (the rows after them move down), changed orders in place (quantity,
  *  remark, a model ticked or typed: `fix`), the new orders' stage rows after the last; a Change history row per order
  *  (with `reason`: why an order was cancelled or its model corrected, #400), the report recomputed. */
-export async function savePlanFile(file: PlanFile, at: number, by: { id: number | null; name: string | null }, fromFile: string, opts: { fix?: ReadonlySet<string>; reason?: string } = {}): Promise<{ added: number; changed: number } | { stale: true }> {
+export async function savePlanFile(file: PlanFile, at: number, by: { id: number | null; name: string | null }, fromFile: string, opts: { fix?: ReadonlySet<string>; reason?: string } = {}): Promise<{ added: number; changed: number } | { stale: true } | { why: string }> {
   const held = await inputsInForce();
   if (!held || held.at !== at) return { stale: true };
   const tab = `plan:${file.line}`, line = screenLineOf(file.line);
   const diff = planDiffOf(file, held.inp, opts.fix ?? new Set());
+  // an order cancelled or its model corrected says why (#400): on the list the save is checked against
+  const why = opts.reason?.trim() ? null : reasonAskedOf(diff.changed);
+  if (why) return { why };
   const set = diff.changed.filter((c) => c.set.length);
   if (!diff.added.length && !set.length) return { added: 0, changed: 0 };
   const subject = (mo: string) => `Plan ${diff.month} ${mo}`;

@@ -83,7 +83,7 @@ function ChangeNote({ c }: { c: PlanReview["changed"][number] }) {
   if (!said) return null;
   return (
     <span className="mt-1 block text-xs">
-      {said && <span className="font-semibold">{said}</span>}
+      <span className="font-semibold">{said}</span>
       {c.done > 0 && <span className="block font-semibold text-warn-fg">{formatFigure(c.done)} unit{c.done === 1 ? "" : "s"} already done on this order: see where they go under “Orders whose figures move”</span>}
     </span>
   );
@@ -91,7 +91,7 @@ function ChangeNote({ c }: { c: PlanReview["changed"][number] }) {
 
 /** The review of a file or of one order: what Confirm would change. `fix`: a file's model differences the person
  *  ticks to apply (#400), with the MOs ticked. */
-function ReviewView({ review, fix }: { review: PlanReview; fix?: { ticked: ReadonlySet<string>; toggle: (mo: string) => void; busy: boolean } }) {
+function ReviewView({ review, fix }: { review: PlanReview; fix?: { ticked: ReadonlySet<string>; toggle: (mo: string | null) => void; busy: boolean } }) {
   const changes = changesOf(review), tx = review.line === "TX";
   const set = review.changed.filter((c) => c.set.length), kept = review.changed.filter((c) => c.kept.length);
   return (
@@ -130,7 +130,7 @@ function ReviewView({ review, fix }: { review: PlanReview; fix?: { ticked: Reado
       {fix && fix.ticked.size > 0 && (
         <p className="text-xs text-muted" role="status">
           {fix.ticked.size} order{fix.ticked.size === 1 ? "" : "s"} corrected as the file has {fix.ticked.size === 1 ? "it" : "them"} (under Changed orders) ·{" "}
-          <button type="button" className="font-semibold text-brand-ink underline" disabled={fix.busy} onClick={() => [...fix.ticked].forEach(fix.toggle)}>Undo</button>
+          <button type="button" className="font-semibold text-brand-ink underline" disabled={fix.busy} onClick={() => fix.toggle(null)}>Undo</button>
         </p>
       )}
       <Section title="In the list, not in the file" count={review.notInFile.length} note="left as they are">
@@ -297,14 +297,14 @@ export function PlanOrders({ plans, onClose }: { plans: readonly PlanKind[]; onC
   }
   const check = (ticked: ReadonlySet<string> = fix) => (mode === "file" ? reviewPlanUpload(form({}, ticked)) : reviewOrder(typed()));
   /** A file's model difference ticked (or the tick taken back): the file is reviewed again with it. */
-  function toggleFix(mo: string) {
-    const next = new Set(fix);
-    if (!next.delete(mo)) next.add(mo);
-    setFix(next);
+  function toggleFix(mo: string | null) {
+    const next = new Set(mo === null ? [] : fix);
+    if (mo !== null && !next.delete(mo)) next.add(mo);
     setError(null);
     start(async () => {
       const r = await check(next);
-      if (r.ok) setReview(r.data);
+      // the ticks change only with the review that shows them: a failed one leaves both as they were
+      if (r.ok) { setFix(next); setReview(r.data); }
       else setError({ text: r.error, ...(r as MayCarry).detail });
     });
   }

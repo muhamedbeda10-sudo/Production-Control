@@ -20,7 +20,7 @@ import { closedOf } from "@/lib/server/closeoutClosings";
 import { engineTracker, engineWeekly } from "@/lib/server/tracking";
 import { userCan } from "@/lib/server/access";
 import { ReportIntake } from "@/components/report/ReportIntake";
-import { PlanUpload } from "@/components/report/PlanOrdersButton";
+import { PlanOrdersButton } from "@/components/report/PlanOrdersButton";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { apiKeyOf } from "@/lib/server/ai/access";
 import { factoryDayISO } from "@/lib/domain/dates";
@@ -47,7 +47,7 @@ async function barToolsFor(user: User | null, line: ProductLine) {
   return (
     <>
       {record && <ReportIntake enabled={ai} offReason={!filesOn ? AI_IMPORTS_OFF : "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app."} todayISO={factoryDayISO(new Date())} />}
-      {plans.length > 0 && <PlanUpload plans={plans} />}
+      {plans.length > 0 && <PlanOrdersButton plans={plans} />}
     </>
   );
 }

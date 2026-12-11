@@ -18,7 +18,7 @@ import { hasPerm } from "@/lib/server/auth";
 import { Refusal, action, refuse } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
 import { planPermKey } from "@/lib/domain/permissions";
-import { reasonAsked, reviewPlanFile, savePlanFile, trackingInputs, type PlanFile } from "@/lib/server/tracking";
+import { reviewPlanFile, savePlanFile, trackingInputs, type PlanFile } from "@/lib/server/tracking";
 import { WorkbookRefused, gridOf, readWorkbook, type Book } from "@/lib/server/workbook";
 import { planReadFailure } from "@/lib/domain/planImport";
 import { monthOfName, orderMonthsOf, orderOf, planMonthsOf, readTxPlanSheet, typedOrderFile, type TypedOrder } from "@/lib/tracking/planUpload";
@@ -150,6 +150,7 @@ async function saveOf(file: PlanFile | Refusal<PlanIssues>, at: number, by: Edit
   if (file instanceof Refusal) return file;
   const res = await savePlanFile(file, at, by, source, opts);
   if ("stale" in res) throw new UserError(stale, "stale");
+  if ("why" in res) throw new UserError(res.why);
   refresh();
   return res;
 }
@@ -167,7 +168,8 @@ const STALE_FILE = "The plan list changed since this review (a paper or another 
 export const confirmPlanUpload = action(confirmPlanFileSchema, "signedIn", async (input, { user }) => {
   const by = editorOf(user, input.plan);
   const name = input.file.name.slice(0, 300), fix = new Set(input.fix);
-  return saveOf(await readFile(input), input.at, by, name, STALE_FILE, { fix, ...(fix.size ? { reason: `as the plan file ${name}` } : {}) });
+  // the file is the reason for what it changes (an order cancelled by it, a model ticked to its)
+  return saveOf(await readFile(input), input.at, by, name, STALE_FILE, { fix, reason: `as the plan file ${name}` });
 }, "save the plan");
 
 // ---------- one order by hand (Beda 09-12 18:01: plans uploaded AND added / edited by hand) ----------
@@ -211,11 +213,5 @@ export const reviewOrder = action(typedOrderSchema, "signedIn", async (t, { user
  *  Change history keeps (#400). Answers what was added and changed. */
 export const confirmOrder = action(confirmOrderSchema, "signedIn", async ({ typed: t, at }, { user }) => {
   const by = editorOf(user, t.plan);
-  const file = await orderFile(t);
-  if (!(file instanceof Refusal) && !t.reason) {
-    const inp = await trackingInputs();
-    const why = inp && reasonAsked(file, inp);
-    if (why) throw new UserError(why);
-  }
-  return saveOf(file, at, by, "typed on the Plan Tracker", "The plan list changed since this review: here is the order checked again.", { reason: t.reason });
+  return saveOf(await orderFile(t), at, by, "typed on the Plan Tracker", "The plan list changed since this review: here is the order checked again.", { reason: t.reason });
 }, "save the order");

@@ -116,7 +116,7 @@ export function trTrackerRows(out: TrackOutput): MasterTrackerRow[] {
       required, items, welded, complete,
       remaining: remainingOr(line.remaining, complete, required), achievement: achievementOr(line.achievement, complete, required),
       // a quantity-0 order is cancelled (#400): closed, whatever the engine's status
-      status: line.status === "Finished" || isCancelledOrder(required) ? "closed" : "open", hold: NO_HOLD, priority: false,
+      status: line.status === "Finished" || isCancelledOrder(line.qty) ? "closed" : "open", hold: NO_HOLD, priority: false,
       months: [monthName(line.month)].filter((m): m is string => !!m), planWeek: null, pendingQty: null,
     };
   });
@@ -159,7 +159,7 @@ export function lvTrackerRows(out: TrackOutput): LvTrackerRow[] {
       remarks: null, materialsRemarks: null, state, ...(avg ? { avg } : {}), mbKind: kind, mbKindSet: null, parts: kind || (family === "MB" && partStates.length) ? partStates : null, complete,
       remaining: remainingOr(line.remaining, complete, required), achievement: achievementOr(line.achievement, complete, required),
       // a quantity-0 order is cancelled (#400): closed
-      status: isCancelledOrder(required) || complete >= required ? "closed" : "open", hold: NO_HOLD, priority: false,
+      status: isCancelledOrder(line.qty) || (required > 0 && complete >= required) ? "closed" : "open", hold: NO_HOLD, priority: false,
       months: [monthName(line.month)].filter((m): m is string => !!m), planWeek: null,
     };
   }));

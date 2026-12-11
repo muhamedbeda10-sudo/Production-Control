@@ -227,8 +227,11 @@ export function typedBoxOrderFile(line: BoxLine, typed: TypedBoxOrder, inList: T
     if (!isMoNumber(mo)) issues.push(`"${o.mo}" is not an MO number (like SF01/MO/16637)`);
     if (!String(o.fg ?? "").trim()) issues.push("the FG code is needed");
   }
-  if (line === "LV" && !LV_PRODUCTS.includes(String(o.product ?? "").trim().toUpperCase())) issues.push("the product is USS or PSS");
-  if (line === "MB" && !MB_TRACKED.test(String(o.product ?? "").trim())) issues.push("the product is a DMB or SMB model (the other meter boxes are not tracked)");
+  // the product is checked when it is typed: a new order's, or a correction (an order of the list keeps its own)
+  if (!inList || o.product !== inList.product) {
+    if (line === "LV" && !LV_PRODUCTS.includes(String(o.product ?? "").trim().toUpperCase())) issues.push("the product is USS or PSS");
+    if (line === "MB" && !MB_TRACKED.test(String(o.product ?? "").trim())) issues.push("the product is a DMB or SMB model (the other meter boxes are not tracked)");
+  }
   const c = planRow(line, {
     month: o.month, soi: String(o.soi ?? "").trim(), product: line === "LV" ? String(o.product ?? "").trim().toUpperCase() : String(o.product ?? "").trim(),
     fg: String(o.fg ?? "").trim(), mo, design: String(o.design ?? "").trim(), sec: String(o.sec ?? "").trim(), qty: o.qty,
