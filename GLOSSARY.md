@@ -132,7 +132,7 @@ _Avoid_: batch, job
 _Arabic_: البلوك
 
 **Free nesting**:
-A list of Bodor parts and pieces nested without a plan (Planning › Free nesting): the plan's own rows of each part and the plan's own nest, every model of a material, thickness and **Sheet size** in one **Block**; it gives drawings and DXF files and writes nothing to a plan or to the machines (ADR 0039). It can be filled **from orders**: the picked MOs' pieces left to cut, as the cutting papers record them per part # (#392).
+A list of Bodor parts and pieces nested without a plan (Planning › Free nesting): the plan's own rows of each part and the plan's own nest, every model of a material, thickness and **Sheet size** in one **Block**; it gives drawings and DXF files and writes nothing to a plan or to the machines (ADR 0039). It can be filled **from orders**: the picked MOs' pieces left to cut, as the cutting papers record them per part # (#392). The free space its sheets leave is filled from this week's plan, nearest due date first, never an extra sheet (#398).
 _Avoid_: manual nesting, quick nest
 _Arabic_: تعشيق حر
 

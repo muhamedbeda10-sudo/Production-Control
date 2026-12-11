@@ -2,7 +2,7 @@
 
 import { memo, useMemo, useState } from "react";
 import { ClipboardList, FileDown, History, Image as ImageIcon, Layers, ListPlus, PackagePlus, Plus, Shapes, Trash2, X } from "lucide-react";
-import { api, urls, type FreeBlock, type FreeJob, type FreeLine, type FreeOrder, type FreeOrderPart, type FreeResult, type NestMethod } from "@/lib/api";
+import { api, urls, type FreeBlock, type FreeFill, type FreeJob, type FreeLine, type FreeOrder, type FreeOrderPart, type FreeResult, type NestMethod } from "@/lib/api";
 import { useApi, usePoll, useStored } from "@/lib/useApi";
 import { num, pct, stamp } from "@/lib/format";
 import { addLines, countValue, leftWords, lineKey, MAX_QTY, MAX_UNITS, ordersMatching, partLine, unitLines } from "@/lib/freeNest";
@@ -17,10 +17,13 @@ import { DxfLink, ShotLightbox, ShotThumbs, type Shot } from "@/components/plan/
 // Free nesting (#378, ADR 0039): Bodor parts and quantities nested without a weekly plan, with the plan's own rows of each
 // part and the plan's own nest; the drawings and the DXF files come out as on a plan's Nesting tab. Transformers only:
 // the library holds the TX models' parts (LV and MB have no cutting library in the planner). #392: the list can be filled
-// from Production Control's orders with what is left to cut (core/free_nest.orders_lines).
+// from Production Control's orders with what is left to cut (core/free_nest.orders_lines). #398: the free space left on the
+// job's sheets is filled from this week's plan, nearest due date first (core/free_nest.fill_lines, nesting.fill_free).
 export default function FreeNesting() {
   const [lines, setLines] = useStored<FreeLine[]>("free-nest-lines", []);
   const [method, setMethod] = useStored<NestMethod>("free-nest-method", "repeat_fill");
+  const [fill, setFill] = useStored<FreeFill>("free-nest-fill", "week");
+  const [mos, setMos] = useStored<string[]>("free-nest-mos", []);      // the orders the list came from: never their own filler
   const jobs = useApi("free-jobs", api.freeJobs);
   const running = !!jobs.data?.running;
   usePoll(jobs.reload, 3000, running);
@@ -32,21 +35,27 @@ export default function FreeNesting() {
 
   const start = async () => {
     setBusy(true); setErr(null);
-    try { const r = await api.freeStart(lines, method); setOpen(r.id); jobs.reload(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    try { const r = await api.freeStart(lines, method, fill, mos); setOpen(r.id); jobs.reload(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   const pieces = lines.reduce((a, l) => a + l.qty, 0);
 
   return (
     <div className="space-y-4 sm:space-y-5">
       <PageTitle title="Free nesting" sub="Nest any Bodor parts and quantities and get the drawings and DXF files, without a plan" />
-      <FromOrders onAdd={(more) => setLines(addLines(lines, more))} />
+      <FromOrders onAdd={(more, from) => { setLines(addLines(lines, more)); setMos([...new Set([...mos, ...from])]); }} />
       <SectionCard icon={ListPlus} title="Parts to nest" description="Add whole units of a model, or single parts with their pieces. Material, thickness and sheet size are the plan's (ERP); nothing is written to a plan or to the machines.">
         <AddParts onAdd={(more) => setLines(addLines(lines, more))} />
         <div className="mt-3">
-          <LinesGrid lines={lines} onChange={setLines} />
+          <LinesGrid lines={lines} onChange={(l) => { setLines(l); if (!l.length) setMos([]); }} />
         </div>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <NestMethodPicker value={method} onChange={setMethod} />
+          <Field label="Fill the free space" layout="stack" note={fill === "week" ? "Nearest due date first, same material, thickness and sheet; never an extra sheet" : undefined}>
+            <Select value={fill} onChange={(e) => setFill(e.target.value as FreeFill)} className="w-60">
+              <option value="week">From this week&apos;s plan</option>
+              <option value="none">No filling</option>
+            </Select>
+          </Field>
           <Button variant="primary" icon={Shapes} busy={busy} busyLabel="Starting…" disabled={!lines.length || running} onClick={start}
             title={running ? "A free nesting is running; wait until it finishes" : undefined}>
             Nest {lines.length} line{lines.length === 1 ? "" : "s"} · {num(pieces)} pcs
@@ -68,7 +77,7 @@ export default function FreeNesting() {
 /** #392 Production Control's transformer orders still to cut: tick some, and what is left to cut of them is added to the
  *  parts to nest (left = needed - pieces recorded at Cutting per part #, loose pieces included). What each part # gave is
  *  listed under it. */
-function FromOrders({ onAdd }: { onAdd: (lines: FreeLine[]) => void }) {
+function FromOrders({ onAdd }: { onAdd: (lines: FreeLine[], mos: string[]) => void }) {
   const orders = useApi("free-orders", api.freeOrders);
   const [find, setFind] = useState("");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -80,7 +89,7 @@ function FromOrders({ onAdd }: { onAdd: (lines: FreeLine[]) => void }) {
   const pick = (mos: string[], on: boolean) => { const n = new Set(picked); for (const m of mos) { if (on) n.add(m); else n.delete(m); } setPicked(n); };
   const add = async () => {
     setBusy(true); setErr(null);
-    try { const r = await api.freeFromOrders([...picked]); onAdd(r.lines); setReport(r.report); setPicked(new Set()); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    try { const r = await api.freeFromOrders([...picked]); onAdd(r.lines, [...picked]); setReport(r.report); setPicked(new Set()); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   const cols: Col<FreeOrder>[] = [
     { key: "pick", label: <span className="sr-only">Pick</span>, noFilter: true, value: (o) => (picked.has(o.mo) ? 1 : 0),
@@ -257,7 +266,9 @@ const Result = memo(function Result({ id }: { id: string }) {
           <Kpi label="Layouts" value={R.totals.layouts} sub="cutting programs" />
           <Kpi label="Blocks" value={R.blocks.length} sub="material · thk · sheet" />
           <Kpi label="Pieces placed" value={<>{num(R.totals.placed)} <span className="text-muted text-base">/ {num(R.totals.pieces)}</span></>} tone={R.totals.placed < R.totals.pieces ? "text-warn-fg" : ""} />
+          {R.fill && R.fill.horizon !== "none" && <Kpi label="Filler pieces" value={num(R.totals.filler ?? 0)} sub={R.fill.week ? `week ${R.fill.week}'s plan` : "none offered"} />}
         </KpiStrip>
+        {R.fill?.note && <Alert tone={R.fill.week ? "info" : "warn"}>{R.fill.note}{R.fill.week ? `: ${num(R.totals.filler ?? 0)} pieces put on the free space of these sheets. The parts list names each one's MO, so the cutting papers record it on that MO.` : "."}</Alert>}
         {R.missing.length > 0 && (
           <Alert tone="warn"><b>{R.missing.length} line{R.missing.length > 1 ? "s were" : " was"} not nested:</b> {R.missing.map((m) => `${m.model} ${m.part} (${m.reason})`).join("; ")}</Alert>
         )}
@@ -268,7 +279,7 @@ const Result = memo(function Result({ id }: { id: string }) {
         <SectionCard icon={Layers} title="Blocks" description="Each block = material + thickness + sheet size, every model together">
           <BlocksGrid R={R} onShot={(b) => setShot(shots.findIndex((s) => s.title === blockName(b)))} />
         </SectionCard>
-        <SectionCard icon={ListPlus} title="Parts placed" description="Each part, its block and the pieces placed">
+        <SectionCard icon={ListPlus} title="Parts placed" description="Each part, its block and the pieces placed; a filler part names the MO it is cut for">
           <PartsGrid R={R} />
         </SectionCard>
       </div>
@@ -310,6 +321,7 @@ function PartsGrid({ R }: { R: FreeResult }) {
     { key: "size", label: "L × W mm", value: (p) => (p.L && p.W ? `${num(p.L, 1)} × ${num(p.W, 1)}` : "—") },
     { key: "qty", label: "Pieces", num: true },
     { key: "placed", label: "Placed", num: true, render: (p) => <span className={p.placed < p.qty ? "text-warn-fg font-semibold tabnum" : "tabnum"}>{p.placed}</span> },
+    { key: "mo", label: "Filler for", start: true, value: (p) => p.mo || "", render: (p) => (p.mo ? <span className="whitespace-nowrap"><Ltr className="code">{p.mo}</Ltr> <span className="text-xs text-muted">due {p.due}</span></span> : <span className="cell-dim">—</span>) },
     { key: "shape", label: "Shape from", start: true, render: (p) => <span className="text-xs text-muted">{p.shape}</span> },
   ];
   return <DataGrid rows={rows} columns={cols} rowKey={(p) => `${p.blk}:${p.no}`} exportName={`free_nesting_parts_${R.id}`} maxHeight="420px" dense label="Parts placed" />;

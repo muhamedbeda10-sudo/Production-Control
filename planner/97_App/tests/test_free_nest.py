@@ -184,6 +184,121 @@ class FromOrders(unittest.TestCase):
         self.assertEqual(F.lines_value(lines), lines)
 
 
+class FillFromTheWeek(unittest.TestCase):
+    """#398: the filler candidates = this week's plan's other MOs, their pieces left to cut (at most this week's units of each
+    component), each due on the first oven day of its plan group; a carried balance is due at the week's start"""
+    WEEK = dict(week=50, start='2026-12-12', end='2026-12-17', ovenDays=['2026-12-13', '2026-12-15'], rows=[
+        dict(mo='MO1', so='S1', model='M1', days={'2026-12-15': dict(CB=2)}),
+        dict(mo='MO2', so='S2', model='M1', days={'2026-12-13': dict(TC=1), '2026-12-15': dict(CB=1)}, balance=dict(CB=1, fromWeek=49)),
+        dict(mo='PICKED', so='S3', model='M1', days={'2026-12-13': dict(CB=5)}),
+        dict(mo='MO4', so='S4', model='M1', days={'2026-12-13': dict(TN=3)})])
+
+    def run_with(self, orders, skip=('PICKED',), horizon='week', week=WEEK):
+        asked = []
+        def cutting(mos): asked.extend(mos); return dict(orders=[o for o in orders if o['mo'] in mos])
+        with mock.patch.object(F.main_app, 'weekly_plan', return_value=week), mock.patch.object(F.main_app, 'cutting_orders', side_effect=cutting), \
+             mock.patch.object(F, 'model_ids', return_value={'M1': {}}), mock.patch.object(F, 'get_table', return_value=FromOrders.LIB), \
+             mock.patch.object(F, 'parts_of', side_effect=lambda cfg, models: {m: FromOrders.ROWS for m in models}):
+            out = F.fill_lines({}, horizon, list(skip))
+        return out, asked
+
+    @staticmethod
+    def order(mo, *components):
+        return dict(FromOrders.order(*components), mo=mo, so='S-' + mo)
+
+    CB = dict(component='Cable Box', plan=21, cut=0, left=21, parts=[FromOrders.part(1, 42, ['Front cover'], per=2)])
+
+    def test_nearest_due_first_and_never_more_than_this_week(self):
+        TC = dict(component='Top Cover', plan=21, cut=0, left=21, parts=[])
+        out, asked = self.run_with([self.order('MO1', self.CB), self.order('MO2', self.CB, TC), self.order('PICKED', self.CB)])
+        self.assertNotIn('PICKED', asked)                                    # the job's own orders are not their own filler
+        self.assertEqual([(l['mo'], l['part'], l['qty'], l['due']) for l in out['lines']],
+                         [('MO2', 'Front cover', 2, '2026-12-12'),            # (1 + 1 balance) units x 2 pcs over its one drawing of 1 per unit; the balance is late: due at the start
+                          ('MO2', 'Lid', 2, '2026-12-13'),                    # whole units: this week's 1 unit x 2 per unit
+                          ('MO1', 'Front cover', 2, '2026-12-15')])           # 2 units this week, not the 21 left
+        self.assertEqual(out['week'], 50)
+        self.assertIn("week 50's plan", out['note'])
+        self.assertEqual(F.lines_value([{k: v for k, v in l.items() if k not in ('so', 'mo', 'due')} for l in out['lines']])[0]['part'], 'Front cover')
+
+    def test_two_rows_of_one_mo_add_up(self):
+        week = dict(self.WEEK, rows=[dict(mo='MO1', days={'2026-12-15': dict(CB=1)}), dict(mo='mo1 ', days={'2026-12-13': dict(CB=1)})])
+        out, asked = self.run_with([self.order('MO1', self.CB)], week=week)
+        self.assertEqual(asked, ['MO1'])
+        self.assertEqual([(l['qty'], l['due']) for l in out['lines']], [(2, '2026-12-13')])   # 2 units x 2 pcs over 1 per unit, the earlier due
+
+    def test_a_component_the_week_does_not_plan_gives_nothing(self):
+        out, _ = self.run_with([self.order('MO4', self.CB)])                 # MO4 plans tanks this week, not cable boxes
+        self.assertEqual(out['lines'], [])
+        self.assertIn('nothing left to cut', out['note'])
+
+    def test_no_filling(self):
+        out, asked = self.run_with([self.order('MO1', self.CB)], horizon='none')
+        self.assertEqual((out['lines'], asked), ([], []))
+        with mock.patch.object(F.main_app, 'weekly_plan', return_value=None):
+            self.assertIn('not connected', F.fill_lines({}, 'week')['note'])
+        with mock.patch.object(F.main_app, 'weekly_plan', side_effect=RuntimeError('Production Control answered 500')):
+            self.assertIn('answered 500', F.fill_lines({}, 'week')['note'])     # the job's own parts are nested all the same
+        self.assertIn('No filling', self.run_with([dict(mo='MO1', components=[dict(component='Cable Box')])])[0]['note'])   # a malformed order
+        self.assertEqual((F.fill_value(None), F.fill_value('NONE')), ('week', 'none'))
+        with self.assertRaisesRegex(ValueError, 'Filling'): F.fill_value('month')
+
+    def test_this_week_is_the_newest_plan_once_it_has_begun(self):
+        import datetime as dt
+        older = dict(self.WEEK, week=49, start='2026-12-05')
+        with mock.patch.object(F.main_app, 'weekly_plan', side_effect=lambda week=None: older if week == 49 else self.WEEK):
+            self.assertEqual(F.this_week(dt.date(2026, 12, 12))['week'], 50)
+            self.assertEqual(F.this_week(dt.date(2026, 12, 10))['week'], 49)  # week 50 imported ahead: this week is 49
+        first, last = dict(self.WEEK, week=1, start='2027-01-02'), dict(self.WEEK, week=52, start='2026-12-26')
+        with mock.patch.object(F.main_app, 'weekly_plan', side_effect=lambda week=None: {None: first, 52: last}.get(week)):
+            self.assertEqual(F.this_week(dt.date(2026, 12, 28))['week'], 52)  # across the year: the last week of the year before
+
+    def test_the_job_keeps_its_filler(self):
+        d = tempfile.mkdtemp()
+        class P:
+            def __init__(self, cmd, **kw): pass
+            def poll(self): return 0
+            def wait(self, timeout=None): return 0
+        got = dict(lines=[dict(LINE, so='S2', mo='MO2', due='2026-12-13'), dict(LINE, mat='SS', mo='MO3', due='2026-12-13')], week=50, note='Filled')
+        with mock.patch.object(F, 'ROOT', d), mock.patch.dict(F._JOB, id=None, proc=None, started=None), mock.patch.object(runner, 'NEST_CACHE_DIR', d), \
+             mock.patch.object(subprocess, 'Popen', P), mock.patch.dict(runner._STATE, proc=None), mock.patch.object(F, 'fill_lines', return_value=got) as fill:
+            jid = F.start(dict(python=sys.executable, engine_dir=d, library_root=d), [LINE], 'operator', None, ['MO1'])['id']
+        fill.assert_called_once_with(mock.ANY, 'week', ['MO1'])
+        J = json.load(open(os.path.join(d, jid, 'job.json'), encoding='utf-8'))
+        self.assertEqual((J['fill']['horizon'], [x['mo'] for x in J['fill']['lines']]), ('week', ['MO2']))   # no sheet of stainless: not offered
+
+
+class FillerInTheNest(unittest.TestCase):
+    def test_filler_goes_only_into_free_space_nearest_due_first(self):
+        """the engine (nesting.fill_free): a free job's filler never adds a sheet, takes only its own material + thk + sheet
+        size, nearest due date first, and the result names each filler part's MO and due date"""
+        from core.common import load_config
+        cfg = load_config()
+        with mock.patch.object(F, 'PARTS_DIR', tempfile.mkdtemp()), mock.patch.dict(F._PARTS, clear=True):
+            P = F.parts(cfg, '14002E13M13')['parts']
+        own = F.lines_value([F._line(r, r['per_unit'], 1) for r in P if r['assy'] == 'CB'])
+        big = max((r for r in P if r['assy'] == 'CB' and (r['L'] or 0) * (r['W'] or 0) < 3e5), key=lambda r: r['L'] * r['W'])   # some fit, not 100
+        kinds = {(o['mat'], o['thk'], o['size']) for o in own}
+        other = next(r for r in P if (r['mat'], r['thk'], r['size']) not in kinds)
+        fill = [dict(F._line(big, 50), so='S', mo='LATE', due='2026-12-20'), dict(F._line(big, 50), so='S', mo='SOON', due='2026-12-13'),
+                dict(F._line(other, 5), so='S', mo='ELSE', due='2026-12-12')]
+
+        def nest(fill_lines):
+            job = tempfile.mkdtemp()
+            json.dump(dict(method='operator', lines=own, fill=dict(lines=fill_lines, note='', week=50, horizon='week')), open(os.path.join(job, 'job.json'), 'w'))
+            r = subprocess.run([cfg['python'], F._script(cfg), 'nest', job], env=F._env(cfg), capture_output=True, text=True, timeout=900)
+            self.assertEqual(r.returncode, 0, r.stderr[-800:])
+            return json.load(open(os.path.join(job, 'out', 'result.json'), encoding='utf-8'))
+
+        alone, filled = nest([]), nest(fill)
+        self.assertEqual([b['sheets'] for b in filled['blocks']], [b['sheets'] for b in alone['blocks']])      # no sheet added
+        got = {p['mo']: p['qty'] for b in filled['blocks'] for p in b['parts'] if p['due']}
+        self.assertNotIn('ELSE', got)                                       # no sheet of its material + thk + size
+        self.assertGreater(got.get('SOON', 0), 0)
+        if got['SOON'] < 50: self.assertNotIn('LATE', got)                  # the same part: nearest due date first
+        self.assertEqual(filled['totals']['filler'], sum(got.values()))
+        self.assertEqual((filled['totals']['placed'], filled['fill']['offered']), (filled['totals']['pieces'], 3))
+
+
 class NamesOfTheLibrary(unittest.TestCase):
     def test_every_bodor_row_is_a_library_name(self):
         """a part # links library names; plan.py names its rows from them (D073): canon_name must give the same name"""
