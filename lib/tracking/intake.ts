@@ -117,6 +117,9 @@ export interface LogDraft {
   unreadDate?: string;
   /** the person ticked "record anyway" on this row (a flagged row: paperFlags) */
   anyway?: boolean;
+  /** why the row is recorded although it takes its stage past the stage before it (welding ahead of cutting, #401):
+   *  asked on such a row only, kept in its note */
+  ahead?: string;
 }
 
 /** An attendance row as read and as the review edits it (an Attendance row of the sheet). */
@@ -419,7 +422,7 @@ export function attIssues(r: AttDraft, v: IntakeVocab, now: FactoryNow): { block
 
 // What Confirm takes from the browser is checked again cell by cell (audit AI-5): text is text, trimmed and capped,
 // numbers are numbers, the shift one of the two, anything else empty: no other kind of value reaches the engine's cells.
-const TEXT_MAX = 120, NOTE_MAX = 300, PARTS_MAX = 60;
+const TEXT_MAX = 120, NOTE_MAX = 300, PARTS_MAX = 60, AHEAD_MAX = 200;
 const textIn = (x: unknown, max = TEXT_MAX) => (typeof x === "string" ? x.trim().slice(0, max) : "");
 const numIn = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
 const objOf = (x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
@@ -437,7 +440,8 @@ const commonOf = (o: Record<string, unknown>) => ({
 /** A production row as the browser sent it, typed field by field. */
 export function logDraftOf(x: unknown): LogDraft {
   const o = objOf(x);
-  return { ...commonOf(o), stage: textIn(o.stage), machine: textIn(o.machine), fg: textIn(o.fg), part: textIn(o.part), qty: numIn(o.qty), partsNo: textIn(o.partsNo, PARTS_MAX), mo: textIn(o.mo), bom: textIn(o.bom) };
+  const ahead = textIn(o.ahead, AHEAD_MAX);
+  return { ...commonOf(o), stage: textIn(o.stage), machine: textIn(o.machine), fg: textIn(o.fg), part: textIn(o.part), qty: numIn(o.qty), partsNo: textIn(o.partsNo, PARTS_MAX), mo: textIn(o.mo), bom: textIn(o.bom), ...(ahead ? { ahead } : {}) };
 }
 
 /** An attendance row as the browser sent it, typed field by field. */
@@ -446,11 +450,14 @@ export function attDraftOf(x: unknown): AttDraft {
   return { ...commonOf(o), dept: textIn(o.dept), present: numIn(o.present), absent: numIn(o.absent), vacation: numIn(o.vacation), rental: numIn(o.rental), overtime: numIn(o.overtime), leadman: numIn(o.leadman) };
 }
 
-const tail = (note: string, from: string, sure: boolean) => [note, from ? `read by AI from ${from}` : "typed in the app", sure ? "" : "conf Low"].filter(Boolean).join(" · ");
+/** How a row's reason for going past the stage before it reads in its note (#401). */
+const AHEAD_NOTE = "ahead of the stage before: ";
+const tail = (note: string, from: string, sure: boolean, ahead = "") =>
+  [note, ahead ? `${AHEAD_NOTE}${ahead}` : "", from ? `read by AI from ${from}` : "typed in the app", sure ? "" : "conf Low"].filter(Boolean).join(" · ");
 
 /** The Log row (the sheet's columns A:K) a checked production row is recorded as. */
 export function logCells(r: LogDraft, from: string): Cell[] {
-  return [serialOf(r.date) ?? "", r.shift, r.stage, r.machine, r.fg, r.part, r.qty ?? "", tail(r.note, from, r.sure), r.partsNo, r.mo, r.bom];
+  return [serialOf(r.date) ?? "", r.shift, r.stage, r.machine, r.fg, r.part, r.qty ?? "", tail(r.note, from, r.sure, r.ahead), r.partsNo, r.mo, r.bom];
 }
 
 /** The Attendance row (the sheet's columns A:J). */

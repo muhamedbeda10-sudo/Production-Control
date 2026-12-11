@@ -49,7 +49,7 @@ function rowFits(r: LogDraft, b: StageBelow): boolean {
 }
 
 /** Per production row of `date`: the MO components whose earlier stage the rows leave further behind a later stage
- *  (Beda 09-12 15:25: a warning on the row, the row can still be recorded). `before` = the day without the rows,
+ *  (Beda 09-12 15:25; since #401 such a row is recorded only with a reason typed on it). `before` = the day without the rows,
  *  `after` = with them, both whole-day runs. */
 export function stageWarnings(before: TrackOutput, after: TrackOutput, rows: LogDraft[], date: string): string[][] {
   const key = (b: StageBelow) => `${b.mo}|${lc(b.part)}|${lc(b.stage)}`;
@@ -58,6 +58,10 @@ export function stageWarnings(before: TrackOutput, after: TrackOutput, rows: Log
   return rows.map((r) => (r.date !== date ? [] : grew.filter((b) => rowFits(r, b)).map((b) =>
     `${b.stage} not finished: ${b.stage} has ${formatFigure(b.recorded)} ${b.part} on ${b.mo}, ${b.laterStage} would have ${formatFigure(Number(b.laterRecorded) || 0)}`)));
 }
+
+/** Per production row under review: `ahead`, the stages it would push past the stage before them (recorded only with a
+ *  reason, #401), and `over`, what the plan cannot take (a warning only). */
+export interface IntakeStageChecks { ahead: string[][]; over: string[][] }
 
 const OVER = /not placed: .*(need less|were already finished)|went to another MO: this MO needed less/;
 /** A production row's quantity the plan cannot take (its MO, or the open MOs of its BoM / FG, need less, or are

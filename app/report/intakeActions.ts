@@ -26,7 +26,8 @@ const MAX_FILES = 20;
 /** The strip at the top of Read papers (Beda 09-12 15:26, D208): every paper the day expects, recorded or not. */
 export const expectedPapersOf = action(papersOfDaySchema, { can: "papers.record" }, async ({ day }) => papersOfDay(day), "read the day's papers");
 
-/** The stage warnings of the rows under review (Beda 09-12 15:25, D208): a warning only, Confirm stays open. */
+/** The stage checks of the rows under review (Beda 09-12 15:25, D208): a row ahead of the stage before it needs a reason
+ *  (#401); more than the plan needs is a warning only. */
 export const stageChecks = action(stageChecksSchema, { can: "papers.record" }, async ({ log }) => intakeStageWarnings(log.map(logDraftOf)), "check the stages");
 
 type Files = { sha256: string; name: string; size: number }[];
@@ -82,12 +83,21 @@ async function recordReview(input: z.output<typeof reviewRowsSchema>, user: User
   ];
   if (bad.length) throw new UserError(`Fix these first: ${bad.slice(0, 5).join("; ")}${bad.length > 5 ? ` (+${bad.length - 5} more)` : ""}.`);
 
+  // a row that takes its stage past the stage before it (welding ahead of cutting) is recorded only with the reason typed
+  // on it (#401), checked again here: the review's live check may not have answered; a reason on any other row is dropped
+  const { ahead } = await intakeStageWarnings(log);
+  const noWhy = log.flatMap((r, i) => (ahead[i].length && !r.ahead ? [i + 1] : []));
+  if (noWhy.length) {
+    return refuse(`Production row${noWhy.length === 1 ? "" : "s"} ${noWhy.slice(0, 10).join(", ")}${noWhy.length > 10 ? "…" : ""}: ahead of the stage before (${ahead[noWhy[0] - 1][0]}). Say why on the row, or fix it.`, { ahead }, "conflict");
+  }
+  const rows = log.map((r, i) => (ahead[i].length ? r : { ...r, ahead: undefined }));
+
   // the papers the rows came from, linked to the recording where they were kept (H4)
-  const used = new Set([...log, ...att].map((r) => r.file));
+  const used = new Set([...rows, ...att].map((r) => r.file));
   const saved = await (async () => {
     const kept = await Promise.all(files.map(async (f, i) => ({ ...f, url: used.has(i) && f.sha256 ? await paperUrl(f.sha256) : null })));
     return recordPapers({
-      log: log.map((r) => ({ cells: logCells(r, nameOf(files, r.file)), file: r.file, anyway: !!r.anyway })),
+      log: rows.map((r) => ({ cells: logCells(r, nameOf(files, r.file)), file: r.file, anyway: !!r.anyway })),
       att: att.map((r) => ({ cells: attCells(r, nameOf(files, r.file)), file: r.file, anyway: !!r.anyway })),
       files: kept,
     }, { id: user.id, name: user.name ?? user.email ?? null }, files.map((f) => f.name).filter(Boolean).join(", ") || "typed in the review");

@@ -14,7 +14,7 @@ import { priorWords, type PriorImport } from "@/lib/domain/importGuard";
 import { fileSha256 } from "@/lib/fileHash";
 import { shrinkPhoto } from "@/lib/photoShrink";
 import { expectedPapersOf, recordIntake } from "@/app/report/intakeActions";
-import type { PaperChip } from "@/lib/tracking/paperChecks";
+import type { IntakeStageChecks, PaperChip } from "@/lib/tracking/paperChecks";
 import { ATT_NUMS, SHIFT_START, attIssues, factoryNow, flagStops, logIssues, shiftDay, type AttDraft, type FactoryNow, type IntakeVocab, type LogDraft, type PaperFlags, type RowFlag, type ShiftName } from "@/lib/tracking/intake";
 import { Badge, badgeClass } from "@/components/Badge";
 
@@ -55,12 +55,17 @@ const flagsByKey = (keys: number[], flags: (RowFlag | null)[] | undefined) => ne
 /** A code box (machine, FG, BOM, part, MO, parts #): a phone keyboard neither capitalises nor corrects it (UI2-10). */
 const CODE = { autoCapitalize: "off", autoCorrect: "off", spellCheck: false } as const;
 const numIn = (v: string): number | null => (v.trim() === "" ? null : Number(v));
-/** What the live checks read of a row: everything but its note, its "sure", its "record anyway" tick and its key. */
-const checkFields = <T extends { key: number; note: string; sure: boolean; anyway?: boolean }>(r: T) => { const rest: Partial<T> = { ...r }; delete rest.key; delete rest.note; delete rest.sure; delete rest.anyway; return rest; };
+/** What the live checks read of a row: everything but its note, its "sure", its "record anyway" tick, the reason it is
+ *  ahead of the stage before and its key. */
+const checkFields = <T extends { key: number; note: string; sure: boolean; anyway?: boolean; ahead?: string }>(r: T) => { const rest: Partial<T> = { ...r }; delete rest.key; delete rest.note; delete rest.sure; delete rest.anyway; delete rest.ahead; return rest; };
+/** A row's stage checks (IntakeStageChecks, one row): ahead of the stage before (needs a reason), more than the plan needs. */
+type StageCheck = { ahead: string[]; over: string[] };
+const NO_STAGE: StageCheck = { ahead: [], over: [] };
+const stagesByKey = (keys: number[], s: IntakeStageChecks) => new Map(keys.map((k, i): [number, StageCheck] => [k, { ahead: s.ahead[i] ?? [], over: s.over[i] ?? [] }]));
 
 /** A row's checks: what blocks it, what needs a look, and, for a row flagged as already recorded (or read again), its own
  *  "record anyway" tick (audit LOG-1: one row at a time, never the whole batch; attendance: "replace"). */
-function Check({ id, block, warn, flag, anyway, setAnyway, note, from }: { id: string; block: string[]; warn: string[]; flag: RowFlag | null; anyway: boolean; setAnyway: (v: boolean) => void; note: string; from: string }) {
+function Check({ id, block, warn, flag, anyway, setAnyway, note, from, why }: { id: string; block: string[]; warn: string[]; flag: RowFlag | null; anyway: boolean; setAnyway: (v: boolean) => void; note: string; from: string; why?: { value: string; set: (v: string) => void } }) {
   return (
     <div id={id} className="flex flex-col gap-0.5 text-xs">
       {block.length ? <span className="font-semibold text-bad-fg">{block.join(" · ")}</span>
@@ -69,6 +74,10 @@ function Check({ id, block, warn, flag, anyway, setAnyway, note, from }: { id: s
       {flag && <span className={`font-semibold ${flag.hard ? "text-bad-fg" : "text-warn-fg"}`}>{flag.why.join(" · ")}</span>}
       {flag && !flag.hard && (
         <Checkbox warn label={flag.replaces ? "Replace it" : "Record anyway"} checked={anyway} onChange={(e) => setAnyway(e.target.checked)} />
+      )}
+      {why && (
+        <input type="text" className={`ctl w-full ${why.value.trim() ? "" : "border-bad-fg"}`} maxLength={200} value={why.value} placeholder="Say why"
+          onChange={(e) => why.set(e.target.value)} aria-label="Why it is ahead of the stage before" aria-invalid={!why.value.trim() || undefined} />
       )}
       {note && <span className="line-clamp-2 text-label text-muted" title={note}>{note}</span>}
       {from && <span className="text-label text-muted">{from}</span>}
@@ -147,7 +156,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
   const [saving, start] = useTransition();
   const [papers, setPapers] = useState<PaperChip[] | null>(null);
   const [papersTick, setPapersTick] = useState(0);
-  const [stageWarn, setStageWarn] = useState<Map<number, string[]>>(new Map());
+  const [stageWarn, setStageWarn] = useState<Map<number, StageCheck>>(new Map());
   const [active, setActive] = useState(0);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -196,10 +205,10 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
     const t = setTimeout(() => {
       fetch("/api/report/checks", { method: "POST", signal: ctl.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({
         log: log.map(draftOf), att: att.map(draftOf), files: answer.files.map((f) => ({ sha256: f.sha256, seal: f.seal, name: f.name, size: f.size })),
-      }) }).then((r) => (r.ok ? r.json() : null)).then((j: { flags: PaperFlags | null; stages: string[][] | null } | null) => {
+      }) }).then((r) => (r.ok ? r.json() : null)).then((j: { flags: PaperFlags | null; stages: IntakeStageChecks | null } | null) => {
         if (!j || ctl.signal.aborted) return;
         if (j.flags) setFlags(new Map([...flagsByKey(lk, j.flags.log), ...flagsByKey(ak, j.flags.att)]));
-        if (j.stages) setStageWarn(new Map(lk.map((k, i) => [k, j.stages?.[i] ?? []])));
+        if (j.stages) setStageWarn(stagesByKey(lk, j.stages));
       }).catch(() => undefined); // cancelled, or no answer: the last flags stay, and Confirm checks everything again
     }, 700);
     return () => { clearTimeout(t); ctl.abort(); };
@@ -215,12 +224,15 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
   // a reviewed read (a minute or two, and paid) is never dropped by a stray Escape, a click beside the popup, Cancel or
   // "Read other files": they ask first; closing the tab asks too (audit UI2-2)
   const { guard, dialog: leaveDialog } = useLeaveGuard(answer && log.length + att.length > 0 && `The ${log.length + att.length} reviewed row${log.length + att.length === 1 ? "" : "s"} of this read`);
-  // a row to fix: blocked, or flagged and not ticked; counted per tab, the first one a click away (UI2-10)
-  const fixL = log.map((r, i) => !!checks.log[i]?.block.length || flagStops(flags.get(r.key), r.anyway));
+  // a row ahead of the stage before it (welding ahead of cutting) needs the reason typed on it (#401)
+  const aheadOf = (r: Row<LogDraft>) => (stageWarn.get(r.key) ?? NO_STAGE).ahead;
+  const noWhy = (r: Row<LogDraft>) => aheadOf(r).length > 0 && !r.ahead?.trim();
+  // a row to fix: blocked, no reason for going ahead, or flagged and not ticked; counted per tab, the first one a click away (UI2-10)
+  const fixL = log.map((r, i) => !!checks.log[i]?.block.length || noWhy(r) || flagStops(flags.get(r.key), r.anyway));
   const fixA = att.map((r, i) => !!checks.att[i]?.block.length || flagStops(flags.get(r.key), r.anyway));
   const toFix = { log: fixL.filter(Boolean).length, att: fixA.filter(Boolean).length };
-  const blocked = checks.log.filter((c) => c.block.length).length + checks.att.filter((c) => c.block.length).length;
-  const behind = log.filter((r) => stageWarn.get(r.key)?.length).length;
+  const blocked = log.filter((r, i) => checks.log[i]?.block.length || noWhy(r)).length + checks.att.filter((c) => c.block.length).length;
+  const behind = log.filter((r) => aheadOf(r).length).length;
   const undecided = [...log, ...att].filter((r) => flagStops(flags.get(r.key), r.anyway)).length;
   const ticked = [...log, ...att].filter((r) => r.anyway && flags.get(r.key)).length;
   const total = log.length + att.length;
@@ -285,8 +297,13 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
         files: answer.files.map((f) => ({ sha256: f.sha256, seal: f.seal, name: f.name, size: f.size })),
       }).catch(() => ({ ok: false as const, error: "The Confirm did not reach the server (connection or time-out). Nothing you reviewed is lost: press Confirm again." }));
       if (!res.ok) {
-        // a Confirm refused for its flagged rows says which (ADR 0035's detail): the review marks them
-        if ("detail" in res) setFlags(new Map([...flagsByKey(lk, res.detail.log), ...flagsByKey(ak, res.detail.att)]));
+        // a Confirm refused for its flagged rows, or rows ahead of the stage before with no reason, says which (ADR 0035's
+        // detail): the review marks them
+        if ("detail" in res) {
+          const d = res.detail;
+          if ("ahead" in d) setStageWarn((m) => stagesByKey(lk, { ahead: d.ahead, over: lk.map((k) => m.get(k)?.over ?? []) }));
+          else setFlags(new Map([...flagsByKey(lk, d.log), ...flagsByKey(ak, d.att)]));
+        }
         setMsg({ ok: false, text: res.error });
         return;
       }
@@ -415,10 +432,11 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                         </thead>
                         <tbody>
                           {log.map((r, i) => {
-                            const c = checks.log[i], sw = stageWarn.get(r.key) ?? [], f = flags.get(r.key) ?? null;
+                            const c = checks.log[i], sw = stageWarn.get(r.key) ?? NO_STAGE, f = flags.get(r.key) ?? null, why = noWhy(r);
                             return (
-                              <tr key={r.key} className={`border-t ${c?.block.length || flagStops(f, r.anyway) ? "bg-bad-bg/40" : f || !r.sure || sw.length || r.moved ? "bg-warn-bg/40" : ""}`}>
-                                <td className="min-w-[8.5rem] max-w-[12rem]">{c && <Check id={`ri-chk-l${r.key}`} block={c.block} warn={[...sw, ...c.warn]} flag={f} anyway={!!r.anyway} setAnyway={(v) => tickL(r.key, v)} note={r.note} from={fileName(r.file)} />}</td>
+                              <tr key={r.key} className={`border-t ${c?.block.length || why || flagStops(f, r.anyway) ? "bg-bad-bg/40" : f || !r.sure || sw.ahead.length || sw.over.length || r.moved ? "bg-warn-bg/40" : ""}`}>
+                                <td className="min-w-[8.5rem] max-w-[12rem]">{c && <Check id={`ri-chk-l${r.key}`} block={why ? [...c.block, ...sw.ahead, "say why, or fix the row"] : c.block} warn={[...sw.ahead, ...sw.over, ...c.warn]} flag={f} anyway={!!r.anyway} setAnyway={(v) => tickL(r.key, v)} note={r.note} from={fileName(r.file)}
+                                  why={sw.ahead.length ? { value: r.ahead ?? "", set: (v) => setLog((xs) => xs.map((x) => (x.key === r.key ? { ...x, ahead: v } : x))) } : undefined} />}</td>
                                 <td><When date={r.date} shift={r.shift} max={answer.todayISO} set={(p) => setL(r.key, when(p))} checkId={`ri-chk-l${r.key}`} /></td>
                                 <td><Select compact className="w-28" value={r.stage} onChange={(e) => setL(r.key, { stage: e.target.value })} aria-label="Stage"><option value="">-</option>{vocab.stages.map((x) => <option key={x}>{x}</option>)}{r.stage && !vocab.stages.includes(r.stage) && <option>{r.stage}</option>}</Select></td>
                                 <td><input type="text" className={`ctl w-32 ${r.stage === "Cutting" && !r.machine ? "border-bad-fg" : ""}`} {...CODE} list="ri-machines" value={r.machine} onChange={(e) => setL(r.key, { machine: e.target.value })} aria-label="Machine" aria-invalid={(r.stage === "Cutting" && !r.machine) || undefined} aria-describedby={r.stage === "Cutting" && !r.machine ? `ri-chk-l${r.key}` : undefined} /></td>
