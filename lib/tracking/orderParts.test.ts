@@ -69,7 +69,7 @@ describe("partsOfMo", () => {
 
 // a block as the engine gives it, small enough to sum by hand
 const block = (mo: string, plan: number, units: number, d1: number, d2: number): OrderParts => ({
-  key: mo, line: "TX", mo, soi: "", fgBom: "FG-1", month: "Dec", plannedQty: plan, status: "",
+  key: mo, line: "TX", mo, soi: "", fgBom: "FG-1", bom: "B1", month: "Dec", plannedQty: plan, status: "",
   components: [{ component: "Core frame", stages: [{ stage: "Cutting", plan, done: units, left: plan - units, parts: [
     { no: 1, name: "Leg", key: true, perUnit: 2, needed: plan * 2, done: d1, left: plan * 2 - d1, next: 0, missing: false },
     { no: 2, name: "Yoke", key: true, perUnit: 4, needed: plan * 4, done: d2, left: plan * 4 - d2, next: 0, missing: false },

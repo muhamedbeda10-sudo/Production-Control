@@ -59,7 +59,7 @@ export function detailsReport(ctx: DetailsReportDeps) {
         nMO++; at[lc(o.key)] = DET_R0 + out.length; fK = lc(o.key);
         const mon = isNum(o.planMonth) ? monthLabel(o.planMonth) : str(o.planMonth);
         push(['M', o.mo || ('SOI ' + str(o.soi)), blank(o.soi) ? '' : 'SOI ' + str(o.soi), fgBom(o), mon, 'Plan qty ' + fmtInt(o.plannedQty), str(o.status), str(o.product)]); // H: kVA · rating (TX) / product (D202: the MO popup)
-        const typed: OrderParts = { key: str(o.key), line: o.tab, mo: str(o.mo), soi: str(o.soi), fgBom: fgBom(o), month: mon, plannedQty: o.plannedQty, status: str(o.status), components: [] };
+        const typed: OrderParts = { key: str(o.key), line: o.tab, mo: str(o.mo), soi: str(o.soi), fgBom: fgBom(o), bom: o.tab === 'TX' ? trimS(str(col(o.row, PLAN.TX.bom))) : '', month: mon, plannedQty: o.plannedQty, status: str(o.status), components: [] };
         parts.push(typed);
         const comps: Record<string, OrderPartsComponent> = {};
         function stageOf(c: OrderStage, allDone: boolean): OrderPartsStage {

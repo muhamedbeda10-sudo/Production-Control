@@ -69,7 +69,7 @@ export function partsOfBom(bom: string, blocks: readonly OrderParts[]): OrderPar
   });
   const first = blocks[0];
   return {
-    key: `bom|${lc(bom)}`, line: first.line, mo: "", soi: "", fgBom: bom, month: [...new Set(blocks.map((b) => b.month).filter(Boolean))].join(", "),
+    key: `bom|${lc(bom)}`, line: first.line, mo: "", soi: "", fgBom: bom, bom: first.bom, month: [...new Set(blocks.map((b) => b.month).filter(Boolean))].join(", "),
     plannedQty: blocks.reduce((n, b) => n + b.plannedQty, 0), status: "", components,
   };
 }
