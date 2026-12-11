@@ -11,3 +11,10 @@ export function partsSummary(o: OrderParts): { partLines: number; left: number; 
   }
   return { partLines, left, missing };
 }
+
+export type PartsState = "done" | "missing" | "started" | "idle";
+/** A stage's or a part's state in the window: done when nothing is left, missing when it holds the next unit back, else
+ *  started once anything is done. */
+export function partsState(x: { left: number; done: number; missing?: boolean }): PartsState {
+  return x.left <= 0 ? "done" : x.missing ? "missing" : x.done > 0 ? "started" : "idle";
+}

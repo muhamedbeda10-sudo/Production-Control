@@ -9,7 +9,7 @@ import { fmtDMY, monthLabel } from "../dates";
 import { PLAN, STAGE_ORDER, type Line } from "../layout";
 import { keyMark } from "./format";
 import { isNK } from "../stages";
-import type { OrderStage, Order, PartsMap, Placed, PlanOut, CalcNum, PcsGot, LogView, OrderParts, OrderPartsStage } from "../types";
+import type { OrderStage, Order, PartsMap, Placed, PlanOut, CalcNum, PcsGot, LogView, OrderPart, OrderParts, OrderPartsComponent, OrderPartsStage } from "../types";
 
 const DET_R0 = 4; // the first sheet row of the Details tab's blocks
 
@@ -29,6 +29,8 @@ export interface DetailsReportDeps extends LogView {
 export function detailsReport(ctx: DetailsReportDeps) {
   const { fgBom, legName, log, logIJ, logX, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, calc } = ctx;
 
+  // the same blocks by name (#390: the Parts window), built in the same pass as the tab so the two never differ
+  const parts: OrderParts[] = [];
   function detailsTab() {
     const W = 12, out: Grid = [], at: Record<string, number> = {}, ix: Record<string, { i: number; q: string | number }[]> = {};
     let last: number | null = null, fK = ''; // fK: hidden column M = MO key (the Excel Search and the MO card read them)
@@ -45,7 +47,7 @@ export function detailsReport(ctx: DetailsReportDeps) {
     });
     const cs: Record<string, OrderStage[]> = {}; calc.forEach(function (c) { (cs[c.order.key] = cs[c.order.key] || []).push(c); });
     const got = pcsGot(1e12, 'pcsToDate'); let nMO = 0;
-    parts = [];
+    parts.length = 0;
     function cellOf(c: OrderStage): Cell { const P = PLAN[c.order.tab], g = planOut[c.order.tab].grid[c.order.rowIdx - 3]; return g ? g[(c.planCol as number) - P.doneFrom] : ''; }
     [['TX', 'TRANSFORMERS'], ['MB', 'METER BOXES'], ['LV', 'LV PANELS / USS']].forEach(function (ln) {
       const os = orders.filter(function (o) { return o.tab === ln[0] && cs[o.key]; }); if (!os.length) return;
@@ -58,9 +60,10 @@ export function detailsReport(ctx: DetailsReportDeps) {
         push(['M', o.mo || ('SOI ' + str(o.soi)), blank(o.soi) ? '' : 'SOI ' + str(o.soi), fgBom(o), mon, 'Plan qty ' + fmtInt(o.plannedQty), str(o.status), str(o.product)]); // H: kVA · rating (TX) / product (D202: the MO popup)
         const typed: OrderParts = { key: str(o.key), line: o.tab, mo: str(o.mo), soi: str(o.soi), fgBom: fgBom(o), month: mon, plannedQty: o.plannedQty, status: str(o.status), components: [] };
         parts.push(typed);
+        const comps: Record<string, OrderPartsComponent> = {};
         function stageOf(c: OrderStage, allDone: boolean): OrderPartsStage {
-          let comp = typed.components.find(function (x) { return eq(x.component, c.part); });
-          if (!comp) typed.components.push(comp = { component: str(c.part), allDone, stages: [] });
+          let comp = comps[lc(str(c.part))];
+          if (!comp) typed.components.push(comp = comps[lc(str(c.part))] = { component: str(c.part), stages: [] });
           const st: OrderPartsStage = { stage: allDone ? '' : str(c.stage), plan: c.qty, done: allDone ? c.qty : N(c.pcsToDate), left: allDone ? 0 : Math.max(c.qty - N(c.pcsToDate), 0), parts: [] };
           comp.stages.push(st);
           return st;
@@ -84,14 +87,15 @@ export function detailsReport(ctx: DetailsReportDeps) {
           const map = g ? g.map : (o.tab === 'TX' && eq(c.stage, 'Cutting') && units < c.qty ? pmap[lc(str(col(o.row, PLAN.TX.bom)) + '|' + str(c.part))] : null);
           if (!map) return;
           Object.keys(map).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
-            const p = map[n].pcs, need = c.qty * p, d = pcsDone(c, map, n, units, g ? g.loose[n] : 0, 1e12);
-            push(['D', '', '', '', '', '', g && g.conv ? '' : n, g && g.conv ? str(c.part) : (map[n].name || legName[lc(str(c.part) + '|' + n)] || '') + keyMark(map, n), p, need, d, need - d], canC(c.part));
-            st.parts.push({ no: g && g.conv ? null : n, name: g && g.conv ? str(c.part) : (map[n].name || legName[lc(str(c.part) + '|' + n)] || ''), key: !isNK(map, n), perUnit: p, needed: need, done: d, left: need - d, missing: false });
+            const p = map[n].pcs, need = c.qty * p, d = pcsDone(c, map, n, units, g ? g.loose[n] : 0, 1e12), conv = !!(g && g.conv);
+            const part: OrderPart = { no: conv ? null : n, name: conv ? str(c.part) : map[n].name || legName[lc(str(c.part) + '|' + n)] || '', key: !isNK(map, n), perUnit: p, needed: need, done: d, left: need - d, missing: false };
+            push(['D', '', '', '', '', '', part.no ?? '', conv ? part.name : part.name + keyMark(map, n), p, need, d, need - d], canC(c.part));
+            st.parts.push(part);
           });
           // output only, no figure: the parts that hold the next whole unit back are bucketState's `missing` (D098: the key
           // parts with no pieces beyond the units made), shown once another key part is ahead (before that the component is
           // simply not started)
-          const unitsOf = function (x: OrderPartsStage['parts'][number]) { return x.perUnit > 0 ? Math.floor(x.done / x.perUnit) : 0; };
+          const unitsOf = function (x: OrderPart) { return x.perUnit > 0 ? Math.floor(x.done / x.perUnit) : 0; };
           const keys = st.parts.filter(function (x) { return x.key; });
           if (units < c.qty && keys.some(function (x) { return unitsOf(x) > units; })) keys.forEach(function (x) { x.missing = unitsOf(x) <= units; });
         });
@@ -111,7 +115,5 @@ export function detailsReport(ctx: DetailsReportDeps) {
     const top = 'To date' + (last !== null ? ' (last record ' + fmtDMY(last) + ')' : '') + '   ·   ' + fmtInt(nMO) + ' MOs on the plans   ·   tap an MO or a number on a plan or report tab to come here';
     return { rows: out, at: at, top: top };
   }
-  // the same blocks by name (#390: the Parts window), built in the same pass as the tab so the two never differ
-  let parts: OrderParts[] = [];
   return { detailsTab, orderParts: function () { return parts; } };
 }

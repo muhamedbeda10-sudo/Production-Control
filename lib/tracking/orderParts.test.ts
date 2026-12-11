@@ -8,24 +8,23 @@ import { partsSummary } from "./orderPartsSummary";
 const inp = readInputsFile("tests/fixtures/tracking/inputs-2026-12-09.json.gz");
 const out = ENG.computeAll({ ...inp, rd: ENG.logDays(inp)[0], shift: "" });
 const all = orderPartsOf(out);
-const blocks = all;
 
 describe("orderPartsOf", () => {
   it("has a block per MO the Details tab lists, on every line", () => {
     const det = (out.det as { rows: Grid }).rows;
-    expect(blocks.length).toBe(det.filter((r) => r[0] === "M").length);
-    expect(new Set(blocks.map((b) => b.line))).toEqual(new Set(["TX", "MB", "LV"]));
+    expect(all.length).toBe(det.filter((r) => r[0] === "M").length);
+    expect(new Set(all.map((b) => b.line))).toEqual(new Set(["TX", "MB", "LV"]));
   });
 
   it("gives the Details tab's part lines, figure for figure", () => {
     const det = (out.det as { rows: Grid }).rows.filter((r) => r[0] === "D");
-    const parts = blocks.flatMap((b) => b.components.flatMap((c) => c.stages.flatMap((s) => s.parts)));
+    const parts = all.flatMap((b) => b.components.flatMap((c) => c.stages.flatMap((s) => s.parts)));
     expect(parts.length).toBe(det.length);
     parts.forEach((p, i) => expect([p.perUnit, p.needed, p.done, p.left]).toEqual(det[i].slice(8, 12)));
   });
 
   it("needs plan qty x pieces per unit of every part, and stage figures add up", () => {
-    for (const b of blocks) for (const c of b.components) for (const s of c.stages) {
+    for (const b of all) for (const c of b.components) for (const s of c.stages) {
       expect(s.left).toBe(Math.max(s.plan - s.done, 0));
       for (const p of s.parts) expect(p.needed).toBe(s.plan * p.perUnit);
     }
@@ -33,7 +32,7 @@ describe("orderPartsOf", () => {
 
   it("marks missing only key parts at the units made, once another key part is ahead", () => {
     let seen = 0;
-    for (const b of blocks) for (const c of b.components) for (const s of c.stages) {
+    for (const b of all) for (const c of b.components) for (const s of c.stages) {
       const miss = s.parts.filter((p) => p.missing);
       if (!miss.length) continue;
       seen++;
@@ -46,7 +45,7 @@ describe("orderPartsOf", () => {
 });
 
 describe("partsOfMo", () => {
-  const tx = blocks.find((b) => b.line === "TX" && b.mo)!;
+  const tx = all.find((b) => b.line === "TX" && b.mo)!;
   it("finds an MO on its line only, whatever its case and spaces", () => {
     expect(partsOfMo(all, "TR", ` ${tx.mo.toLowerCase()} `).map((b) => b.key)).toContain(tx.key);
     expect(partsOfMo(all, "LV", tx.mo)).toEqual([]);

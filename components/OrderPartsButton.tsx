@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Puzzle } from "lucide-react";
+import { Button } from "@/components/primitives";
 import { OrderPartsModal } from "@/components/OrderParts";
 import type { ProductLine } from "@/lib/domain/lines";
 
@@ -10,9 +11,7 @@ export function OrderPartsButton({ line, mo }: { line: ProductLine; mo: string }
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen(true)} title="Each part of this MO made, left and missing">
-        <Puzzle size={14} aria-hidden />Parts
-      </button>
+      <Button size="sm" icon={Puzzle} onClick={() => setOpen(true)} title="Each part of this MO made, left and missing">Parts</Button>
       {open && <OrderPartsModal line={line} mo={mo} onClose={() => setOpen(false)} />}
     </>
   );

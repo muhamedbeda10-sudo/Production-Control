@@ -7,9 +7,9 @@ import { EmptyState, Kpi, KpiStrip, Segmented } from "@/components/primitives";
 import { ErrorState, TableFrame } from "@/components/DataTable";
 import { Badge } from "@/components/Badge";
 import { orderPartsAction } from "@/app/tracker/orderPartsActions";
-import { partsSummary } from "@/lib/tracking/orderPartsSummary";
+import { partsState, partsSummary, type PartsState } from "@/lib/tracking/orderPartsSummary";
 import { formatDate, formatQty } from "@/lib/domain/format";
-import type { OrderPart, OrderParts, OrderPartsStage } from "@/lib/tracking/engine/types";
+import type { OrderParts, OrderPartsStage } from "@/lib/tracking/engine/types";
 import type { ProductLine } from "@/lib/domain/lines";
 
 // An MO's Parts window (#390): each component's stages to date (plan, whole units done, left) and, where a stage is
@@ -20,11 +20,12 @@ import type { ProductLine } from "@/lib/domain/lines";
 type Show = "all" | "left";
 type Loaded = { blocks: OrderParts[]; countedTo: string | null } | { error: string } | null;
 
-function partState(p: OrderPart): { tone: "success" | "danger" | "warning" | "neutral"; word: string } {
-  if (p.left <= 0) return { tone: "success", word: "Done" };
-  if (p.missing) return { tone: "danger", word: "Missing" };
-  if (p.done > 0) return { tone: "warning", word: "In progress" };
-  return { tone: "neutral", word: "Not started" };
+const STATE_LOOK: Record<PartsState, { tone: "success" | "danger" | "warning" | "neutral"; word: string }> = {
+  done: { tone: "success", word: "Done" }, missing: { tone: "danger", word: "Missing" }, started: { tone: "warning", word: "In progress" }, idle: { tone: "neutral", word: "Not started" },
+};
+function StateBadge({ of }: { of: { left: number; done: number; missing?: boolean } }) {
+  const st = STATE_LOOK[partsState(of)];
+  return <Badge tone={st.tone} title={of.missing ? "This part holds the next whole unit back" : undefined}>{st.word}</Badge>;
 }
 
 const stageWord = (s: OrderPartsStage) => s.stage || "All stages done";
@@ -55,21 +56,18 @@ function PartsTable({ block, show }: { block: OrderParts; show: Show }) {
                 <td className="hidden sm:table-cell tabnum">{formatQty(s.plan)}</td>
                 <td className="hidden sm:table-cell tabnum">{formatQty(s.done)}</td>
                 <td className="tabnum">{formatQty(s.left)}</td>
-                <td>{s.left <= 0 ? <Badge tone="success">Done</Badge> : s.done > 0 ? <Badge tone="warning">In progress</Badge> : <Badge tone="neutral">Not started</Badge>}</td>
+                <td><StateBadge of={s} /></td>
               </tr>
-              {parts.map((p) => {
-                const st = partState(p);
-                return (
+              {parts.map((p) => (
                   <tr key={`${c.component}|${s.stage}|${p.no ?? p.name}`}>
                     <td className="log-wrap" title={`${formatQty(p.done)} of ${formatQty(p.needed)} done`}><span className="sr-only">{c.component} {stageWord(s)} </span>{p.no !== null && <b className="tabnum">#{p.no} </b>}{p.name || "—"}{!p.key && <span className="text-fine text-muted"> · not key</span>}</td>
                     <td className="hidden sm:table-cell tabnum">{formatQty(p.perUnit)}</td>
                     <td className="hidden sm:table-cell tabnum">{formatQty(p.needed)}</td>
                     <td className="hidden sm:table-cell tabnum">{formatQty(p.done)}</td>
                     <td className="tabnum">{formatQty(Math.max(p.left, 0))}</td>
-                    <td><Badge tone={st.tone} title={p.missing ? "This part holds the next whole unit back" : undefined}>{st.word}</Badge></td>
+                    <td><StateBadge of={p} /></td>
                   </tr>
-                );
-              })}
+              ))}
             </Fragment>
           ))}
         </tbody>
@@ -90,9 +88,10 @@ export function OrderPartsModal({ line, mo, onClose }: { line: ProductLine; mo: 
     return () => { live = false; };
   }, [line, mo, attempt]);
 
-  const blocks = data && "blocks" in data ? data.blocks : [];
-  const first = blocks[0];
-  const sub = first ? [first.fgBom, first.soi && `SOI ${first.soi}`, data && "countedTo" in data && data.countedTo ? `papers to ${formatDate(data.countedTo)}` : ""].filter(Boolean).join(" · ") : undefined;
+  const ok = data && "blocks" in data ? data : null;
+  const blocks = (ok?.blocks ?? []).map((b) => ({ b, t: partsSummary(b) }));
+  const first = blocks[0]?.b;
+  const sub = first ? [first.fgBom, first.soi && `SOI ${first.soi}`, ok?.countedTo ? `papers to ${formatDate(ok.countedTo)}` : ""].filter(Boolean).join(" · ") : undefined;
   return (
     <Modal title={`Parts — ${mo}`} sub={sub} icon={Puzzle} onClose={onClose} width="max-w-5xl" focusField={false}>
       {data === null ? <p className="text-muted" role="status">Reading the parts…</p>
@@ -101,8 +100,7 @@ export function OrderPartsModal({ line, mo, onClose }: { line: ProductLine; mo: 
         : (
           <div className="flex flex-col gap-4">
             <Segmented<Show> label="Show" value={show} onChange={setShow} options={[{ value: "all", label: "Everything" }, { value: "left", label: "What is left" }]} />
-            {blocks.map((b) => {
-              const t = partsSummary(b);
+            {blocks.map(({ b, t }) => {
               return (
                 <section key={b.key} className="flex flex-col gap-2" aria-label={`${b.month} plan`}>
                   <KpiStrip tight label={`${b.mo} ${b.month}`}>
@@ -116,7 +114,7 @@ export function OrderPartsModal({ line, mo, onClose }: { line: ProductLine; mo: 
                 </section>
               );
             })}
-            {!blocks.some((b) => partsSummary(b).partLines) && (
+            {!blocks.some(({ t }) => t.partLines) && (
               <p className="text-fine text-muted">No stage of this MO is recorded by Parts # yet: its parts show once a paper names them, or once its BoM has a parts map.</p>
             )}
           </div>

@@ -191,7 +191,7 @@ export interface OrderPart { no: number | null; name: string; key: boolean; perU
 /** One stage of an MO's component: plan qty, whole units done to date and left; its parts when recorded by Parts #.
  *  A component done at every stage is one entry with stage ''. */
 export interface OrderPartsStage { stage: string; plan: number; done: number; left: number; parts: OrderPart[] }
-export interface OrderPartsComponent { component: string; allDone: boolean; stages: OrderPartsStage[] }
+export interface OrderPartsComponent { component: string; stages: OrderPartsStage[] }
 /** An MO's components, stages and parts to date, as the Details tab lists them (#390: the Parts window). */
 export interface OrderParts {
   key: string; line: Line; mo: string; soi: string; fgBom: string; month: string; plannedQty: number; status: string;
