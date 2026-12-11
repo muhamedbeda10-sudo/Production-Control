@@ -2,10 +2,10 @@
 plan. The engine does the work (engine/plan_build/plan/free_nest.py: the plan's own rows of the parts, the plan's own
 nest); the app keeps the jobs in 97_App/data/free_nest/<id>/ (job.json, job.log, work/, out/) and runs one at a time, in
 the background at a lower CPU priority. A job never writes to a plan, the backlog or the machines."""
-import datetime as dt, json, os, re, shutil, signal, subprocess, tempfile, threading, time
+import datetime as dt, json, math, os, re, shutil, signal, subprocess, tempfile, threading, time
 from .common import DATA_DIR, background
-from . import runner
-from .library import model_ids
+from . import main_app, runner
+from .library import get_table, model_ids
 
 ROOT = os.path.join(DATA_DIR, 'free_nest')
 PARTS_DIR = os.path.join(ROOT, '_parts')
@@ -49,26 +49,35 @@ def parts(cfg, model):
     makes them (plan.py). Refused for a model the library does not have."""
     model = str(model or '').strip()
     if model not in model_ids(cfg): raise ValueError(f'{model or "(no model)"} is not a model of the library')
-    key = (model, _stamp(cfg))
-    if key in _PARTS: return dict(model=model, parts=_PARTS[key])
+    return dict(model=model, parts=parts_of(cfg, [model])[model])
+
+
+def parts_of(cfg, models):
+    """{model: parts} of library models (checked by the caller): the ones not read since the last library edit are read
+    in ONE engine run (the plan's rows of one unit do not change between two library edits)"""
+    stamp = _stamp(cfg)
+    if all((m, stamp) in _PARTS for m in models): return {m: _PARTS[(m, stamp)] for m in models}
     with _PARTS_LOCK:
-        if key not in _PARTS:
-            for k in [k for k in _PARTS if k[1] != key[1]]: del _PARTS[k]       # read before the last library edit
+        for k in [k for k in _PARTS if k[1] != stamp]: del _PARTS[k]       # read before the last library edit
+        missing = [m for m in dict.fromkeys(models) if (m, stamp) not in _PARTS]
+        if missing:
+            what = ', '.join(missing)
             os.makedirs(PARTS_DIR, exist_ok=True)
             tmp = tempfile.mkdtemp(dir=PARTS_DIR); work = os.path.join(tmp, 'work')
             try:
                 try:
-                    r = subprocess.run([cfg['python'], _script(cfg), 'parts', work, model], cwd=tmp, env=_env(cfg), capture_output=True,
+                    r = subprocess.run([cfg['python'], _script(cfg), 'parts', work, *missing], cwd=tmp, env=_env(cfg), capture_output=True,
                                        text=True, timeout=PARTS_TIMEOUT_S, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
                 except subprocess.TimeoutExpired:
-                    raise RuntimeError(f'Reading the parts of {model} took more than {PARTS_TIMEOUT_S // 60} minutes')
+                    raise RuntimeError(f'Reading the parts of {what} took more than {PARTS_TIMEOUT_S // 60} minutes')
                 out = os.path.join(work, 'parts.json')
                 if r.returncode or not os.path.exists(out):
-                    raise RuntimeError(f'Could not read the parts of {model}: ' + ((r.stdout or '') + (r.stderr or '')).strip()[-400:])
-                _PARTS[key] = json.load(open(out, encoding='utf-8')).get(model, [])
+                    raise RuntimeError(f'Could not read the parts of {what}: ' + ((r.stdout or '') + (r.stderr or '')).strip()[-400:])
+                got = json.load(open(out, encoding='utf-8'))
+                for m in missing: _PARTS[(m, stamp)] = got.get(m, [])
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
-    return dict(model=model, parts=_PARTS[key])
+    return {m: _PARTS[(m, stamp)] for m in models}
 
 
 def _num(v, name, lo, hi, whole=True):
@@ -93,13 +102,20 @@ def lines_value(lines):
         if not ln['model'] or not ln['part'] or not ln['mat']: raise ValueError(f'Line {i}: model, part and material are needed')
         if ln['assy'] not in ASSYS: raise ValueError(f'Line {i}: assembly {ln["assy"]!r} is not one of {", ".join(ASSYS)}')
         if not re.fullmatch(r'\d{3,4}x\d{3,4}', ln['size']): raise ValueError(f'Line {i}: sheet size {ln["size"]!r} is not like 1220x2440')
-        k = tuple(ln[f] for f in ('model', 'assy', 'part', 'thk', 'mat', 'size'))
-        if k in out:      # two whole-unit lines of one part: their units add up; with loose pieces the line is loose
-            o = out[k]; o['units'] = o['units'] + ln['units'] if o['units'] and ln['units'] else 0; o['qty'] += ln['qty']
-            if o['qty'] > MAX_QTY: raise ValueError(f'{ln["part"]}: more than {MAX_QTY} pieces')
-        else:
-            out[k] = ln
+        if _add(out, ln)['qty'] > MAX_QTY: raise ValueError(f'{ln["part"]}: more than {MAX_QTY} pieces')
     return list(out.values())
+
+
+def _line_key(ln):
+    return tuple(ln[f] for f in ('model', 'assy', 'part', 'thk', 'mat', 'size'))
+
+
+def _add(out, ln):
+    """ln into {key: line}: two whole-unit lines of one part add their units; with loose pieces the line is loose -> the line"""
+    k = _line_key(ln)
+    if k not in out: out[k] = dict(ln); return out[k]
+    o = out[k]; o['units'] = o['units'] + ln['units'] if o['units'] and ln['units'] else 0; o['qty'] += ln['qty']
+    return o
 
 
 def start(cfg, lines, method=None):
@@ -220,3 +236,112 @@ def result(cfg, jid):
     R.update(id=jid, base=base, all_dxf=f'{base}/nest_dxf/ALL_DXF.zip' if os.path.exists(zp) else '',
              lines=json.load(open(os.path.join(f, 'job.json'), encoding='utf-8'))['lines'])
     return R
+
+
+# ---------------- from orders (#392, ADR 0039 addendum) ----------------
+# Production Control says what is left to cut per MO and part # (the pieces recorded at Cutting on the cutting papers, loose
+# pieces included: its figure is the only "cut") and which library drawings each part # is (its Parts Map line, #391); here
+# the drawings become the plan's own Bodor rows of the model, so a job from orders nests as any free job.
+COMPONENT = {'CF': 'Core', 'TC': 'Top Cover', 'TN': 'Tank', 'CB': 'Cable Box', 'MB': 'Mono Box', 'AR': 'Arrester Bracket'}  # library assembly -> plan component (lib/tracking/partsMap.ts)
+GROUP = {'core': 'CF', 'top cover': 'TC', 'arrester bracket': 'TC', 'tank': 'TN', 'mono box': 'TN', 'cable box': 'CB'}  # component (_comp) -> plan.py group (plan.py GRP)
+MAX_ORDERS = 200
+
+
+def _low(v):
+    return re.sub(r'\s+', ' ', str(v or '')).strip().lower()
+
+
+def _comp(v):
+    """a plan component as one text (the engine reads "Core Frame" as "Core")"""
+    c = _low(v)
+    return 'core' if c == 'core frame' else c
+
+
+def canon_name(p):
+    """a library part name as plan.py names its row (D073: a leading rating tag goes to the end)"""
+    return re.sub(r'^\s*\((\d[^)]*)\)\s*(\S.*)$', r'\2 (\1)', str(p)).strip()
+
+
+def _row_name(part):
+    """a plan row's part as the library names it: canon_name, without the drawing size plan.py adds (nm: ' (L×W)')"""
+    return _low(re.sub(r'\s*\(\d+×\d+\)$', '', str(part)))
+
+
+def _connected(got):
+    if got is None: raise RuntimeError('Production Control is not connected (PLANNING_SHARED_KEY): its orders cannot be read')
+    return got
+
+
+def order_list():
+    """the TR plan orders still to cut, to pick from: {orders: [{so, mo, bom, month, qty, status, components: [{component,
+    plan, cut, left}]}], countedTo}"""
+    return _connected(main_app.cutting_orders())
+
+
+def _units(cfg, models):
+    """{model: (rows, error)} of the orders' library models: each Bodor row of one unit with its name as the library
+    writes it (_row_name) and the components that name is a part of (the library's assemblies; none known = any)"""
+    comps = {}
+    for r in get_table(cfg, 'parts')['rows']:
+        c = COMPONENT.get(str(r.get('assembly') or '').strip()[:2].upper())
+        if c: comps.setdefault((_low(r.get('model_id')), _low(canon_name(r.get('part_name')))), set()).add(_comp(c))
+    try: read = parts_of(cfg, models)
+    except RuntimeError:                       # one model that cannot be read stops only its own orders
+        read = {}
+        for m in models:
+            try: read.update(parts_of(cfg, [m]))
+            except RuntimeError as e: read[m] = str(e)
+    out = {}
+    for m, rows in read.items():
+        if isinstance(rows, str): out[m] = ([], rows); continue
+        out[m] = ([(r, _row_name(r['part']), comps.get((_low(m), _row_name(r['part'])))) for r in rows], '')
+    return out
+
+
+def orders_lines(cfg, mos):
+    """the picked MOs' pieces left to cut as free nesting lines (one per part, as a job takes them), and what each part #
+    gave: {lines, report, countedTo}.
+    A part # left is split over the Bodor rows of its drawings (in its own component) by their pieces per unit, rounded up;
+    a component with no part # lines (its parts map unknown) is cut by whole units: every Bodor row of it x the units left.
+    report = one row per MO + component + part #: needed / cut / left, the pieces it adds, its state (added / cut: cut in
+    full / none) and, when it adds none, why. Refused when the lines are more than one job takes (pick fewer orders)."""
+    mos = [str(m).strip() for m in (mos or []) if str(m).strip()]
+    if not mos: raise ValueError('Pick at least one order')
+    if len(mos) > MAX_ORDERS: raise ValueError(f'At most {MAX_ORDERS} orders at once')
+    got = _connected(main_app.cutting_orders(mos))
+    orders = got.get('orders') or []
+    known = {_low(m): m for m in model_ids(cfg)}
+    units = _units(cfg, sorted({known[_low(o.get('bom'))] for o in orders if _low(o.get('bom')) in known}))
+    lines, report = {}, []
+
+    def add(base, made, whole=0):
+        pcs = 0
+        for r, q in made:
+            if q > 0: _add(lines, dict(model=r['model'], assy=r['assy'], part=r['part'], thk=r['thk'], mat=r['mat'], size=r['size'], qty=q, units=whole)); pcs += q
+        report.append(dict(base, pieces=pcs, state='added' if pcs else 'none', why='' if pcs else 'not cut on the Bodor laser (angles and bars go to the saw)'))
+
+    for o in orders:
+        model = str(o.get('bom') or '').strip()
+        head = dict(so=o.get('so', ''), mo=o.get('mo', ''), bom=model)
+        rows, err = units.get(known.get(_low(model)), ([], f'{model or "(no BoM)"} is not a model of the cutting library'))
+        for c in o.get('components') or []:
+            group, own = GROUP.get(_comp(c['component'])), _comp(c['component'])
+            mine = [(r, n, cs) for r, n, cs in rows if group in (None, r['assy']) and (cs is None or own in cs)]   # the component's rows
+            if not c.get('parts'):          # whole units: the component's every Bodor row
+                base = dict(head, component=c['component'], no=None, name='whole units (no parts map)', needed=c['plan'], cut=c['cut'], left=c['left'], unit='units')
+                if err: report.append(dict(base, pieces=0, state='none', why=err)); continue
+                add(base, [(r, r['per_unit'] * c['left']) for r, _, cs in mine if cs], c['left']); continue   # only rows the library names it a part of
+            for p in c['parts']:
+                base = dict(head, component=c['component'], no=p.get('no'), name=p.get('name', ''), needed=p['needed'], cut=p['cut'], left=p['left'], unit='pcs')
+                if p['left'] <= 0: report.append(dict(base, pieces=0, state='cut', why='cut in full')); continue
+                if err: report.append(dict(base, pieces=0, state='none', why=err)); continue
+                names = {_low(canon_name(n)) for n in p.get('libNames') or []}
+                if not names: report.append(dict(base, pieces=0, state='none', why='no drawing linked to this part # (Parts maps)')); continue
+                hit = [r for r, n, _ in mine if n in names]
+                per = p.get('perUnit') or sum(r['per_unit'] for r in hit) or 1
+                add(base, [(r, math.ceil(p['left'] * r['per_unit'] / per - 1e-9)) for r in hit])
+    out = list(lines.values())
+    if out:
+        try: lines_value(out)                      # the job's limits now, not at Start
+        except ValueError as e: raise ValueError(f'{e}: pick fewer orders at once')
+    return dict(lines=out, report=report, countedTo=got.get('countedTo'))

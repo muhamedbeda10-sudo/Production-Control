@@ -195,7 +195,7 @@ export function TrackerLegend() {
   return (
     <p className="tracker-legend no-print">
       <span><i className="legend-bn" aria-hidden /> outlined: the stage holding the order back</span>
-      <span><b aria-hidden>⋯</b> or right-click a row: its trace, drawing &amp; nesting, history</span>
+      <span><b aria-hidden>⋯</b> or right-click a row: its parts, trace, history</span>
     </p>
   );
 }

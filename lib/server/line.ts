@@ -2,7 +2,7 @@ import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { headers } from "next/headers";
 import { DEFAULT_LINE, LINE_HEADER, isBoxLine, lineParam, type ProductLine } from "@/lib/domain/lines";
-import { defaultLineOf, parsePerms } from "@/lib/domain/permissions";
+import { defaultLineOf, lineKeysOf } from "@/lib/domain/permissions";
 import type { User } from "@prisma/client";
 import { LV_ITEMS } from "@/lib/domain/meterBox";
 import { getCurrentUser } from "./auth";
@@ -54,7 +54,7 @@ export async function getActiveLine(): Promise<ProductLine> {
  *  (defaultLineOf) — the one rule the server's getActiveLine, the layout's
  *  LineProvider and an automation run on the person's behalf all use. */
 export function ownLine(user: User | null): ProductLine {
-  return user ? defaultLineOf(parsePerms(user.perms ?? ""), user.isAdmin) : DEFAULT_LINE;
+  return user ? defaultLineOf(lineKeysOf(user.perms ?? ""), user.isAdmin) : DEFAULT_LINE;
 }
 
 /** Run `fn` with every loader inside it reading `line`, whatever the address

@@ -14,7 +14,7 @@ describe("ADR 0034: the matrix", () => {
     for (const id of ACTION_IDS) {
       const d: ActionDef = ACTIONS[id];
       expect(tabForPath(d.screen), `${id}: ${d.screen}`).not.toBeNull();
-      for (const l of d.lines ?? PRODUCT_LINES) {
+      for (const l of PRODUCT_LINES) {
         const key = keyOf(d, l);
         if (key) expect(PERM_KEYS.has(key), `${id} ${l}: ${key}`).toBe(true);
       }
@@ -35,22 +35,12 @@ describe("can", () => {
     expect(can(who([], []), "log.read")).toBe(true);
   });
   it("asks the line's own screen and key, each line apart", () => {
-    const lvOnly = who(["lv.prep", "tracker.prep"], ["tracker", "tracker.mb"]);
-    expect(can(lvOnly, "prep.mark", "LV")).toBe(true);
-    expect(can(lvOnly, "prep.mark", "TR")).toBe(false);       // the key, but not the sheet
-    expect(can(lvOnly, "prep.mark", "MB")).toBe(false);
-    expect(can(lvOnly, "prep.mark")).toBe(true);              // on some line
-    expect(linesFor(lvOnly, "prep.mark")).toEqual(["LV"]);
+    const lvOnly = who(["lv.plans", "plans.import"], ["tracker", "tracker.mb"]);
+    expect(can(lvOnly, "partsMap.edit", "LV")).toBe(true);
+    expect(can(lvOnly, "partsMap.edit", "TR")).toBe(false);       // the key, but not the sheet
+    expect(can(lvOnly, "partsMap.edit", "MB")).toBe(false);
+    expect(can(lvOnly, "partsMap.edit")).toBe(true);              // on some line
+    expect(linesFor(lvOnly, "partsMap.edit")).toEqual(["LV"]);
     expect(linesFor(who(["report.record"], ["tracker"]), "papers.record")).toEqual(["LV", "MB"]);
-  });
-  it("keeps an action to its lines", () => {
-    expect(can(who(["material.actual"]), "material.enter", "TR")).toBe(true);
-    expect(can(who(["material.actual"]), "material.enter", "LV")).toBe(false);
-  });
-  it("reads where sight is more than one screen: the material by its tab or the 🧱", () => {
-    expect(canSee(new Set(["tracker"]), "material.read")).toBe(true);
-    expect(canSee(new Set(["material"]), "material.read")).toBe(true);
-    expect(canSee(new Set(["material", "tracker.material"]), "material.read")).toBe(false);
-    expect(can(who(["material.actual"], ["material", "tracker"]), "material.enter")).toBe(false);
   });
 });

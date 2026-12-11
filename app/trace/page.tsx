@@ -1,11 +1,7 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { Search, SearchX } from "lucide-react";
 import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
-import { TraceMoMaterial } from "@/components/TraceMaterial";
-import { getMoMaterial } from "@/lib/server/moMaterial";
-import { MO_MATERIAL_ITEMS } from "@/lib/domain/moMaterial";
 import { getTrace } from "@/lib/server/trace";
 import { bomHasPartsMap } from "@/lib/server/partsMap";
 import { getActiveLine, withLine } from "@/lib/server/line";
@@ -18,7 +14,6 @@ import { PageHeader } from "@/components/ui";
 import { TraceSearch } from "@/components/TraceSearch";
 import { TraceView } from "@/components/TraceView";
 import { traceHref, trackerHref } from "@/lib/domain/links";
-import { TableSkeleton } from "@/components/TableSkeleton";
 import { timed } from "@/lib/server/timing";
 
 export const dynamic = "force-dynamic";
@@ -64,21 +59,6 @@ export default async function TracePage({
     );
   }
 
-  // a transformer order's material — the figures per order — for whoever may
-  // open the MATERIAL tab; the panels consume as their BOM says and keep none
-  const me = await getCurrentUser();
-  const seesMaterial = canSeePath(hiddenTabsOf(me), "/material");
-  // streamed (#291): the trace shows while the material loads, a skeleton in its tab until then
-  const materialOf = (members: readonly { mo: string }[], code: string, scope: "mo" | "bom", key: string) => {
-    if (!seesMaterial) return null;
-    const orderMos = scope === "mo" ? [key] : members.map((o) => o.mo);
-    return (
-      <Suspense fallback={<TableSkeleton rows={4} />}>
-        <OrderMaterial mos={orderMos} label={scope === "mo" ? key : code} />
-      </Suspense>
-    );
-  };
-
   // a panel's trace is its own shape: orders on the chain and the rows that
   // moved them, not six components in a pipeline
   if (isBoxLine(line)) {
@@ -105,6 +85,7 @@ export default async function TracePage({
   }
 
   // the order's rows on the Close-out log, for whoever sees the Close-out log
+  const me = await getCurrentUser();
   const seesCloseout = canSeePath(hiddenTabsOf(me), "/closeout");
   const t = await timed("trace", () => withLine("TR", () => getTrace({ mo, bom }, { closeout: seesCloseout })));
 
@@ -129,13 +110,7 @@ export default async function TracePage({
   // a transformer BOM with no parts map (#268): its Parts # papers make no units; the panels' and boxes' papers use
   // their line's form legend
   const noPartsMap = !!t.bom && (await bomHasPartsMap(t.bom).catch(() => null)) === false;
-  return <TraceView t={t} planNo={planNo} view={view} closeout={seesCloseout} noPartsMap={noPartsMap} material={materialOf(t.members, t.bom, t.scope, t.key)} />;
-}
-
-/** A transformer order's material: the figures per order (each part's BOM, what is set and what was closed). */
-async function OrderMaterial({ mos, label }: { mos: string[]; label: string }) {
-  const view = await timed("material", () => getMoMaterial(mos, MO_MATERIAL_ITEMS));
-  return <TraceMoMaterial view={view} mos={mos} label={label} />;
+  return <TraceView t={t} planNo={planNo} view={view} closeout={seesCloseout} noPartsMap={noPartsMap} />;
 }
 
 /** "the panels or the meter boxes": links to the same search on the other two lines. */

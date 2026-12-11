@@ -2,8 +2,8 @@
 
 **The shell** (`components/AppNav.tsx`, `.app-side` / `.app-top` in `app/globals.css`) is an enterprise one: a deep slate **sidebar** down the left and a white **top bar** over the page.
 **Three levels, one home each** (Beda, 3 Dec 2026, spec #103; the model is `lib/domain/appNav.ts`, tested — the sidebar, the top bar, the phone's bar and drawer and the search all draw it):
-- a **section** is an entry of the sidebar and a tab of the phone's bar: Dashboard · Planning · Tracking · Material · Shifts, and **Administration** for whoever has tools;
-- a **page** is named at the start of the top bar (`components/TopPlace.tsx`); pressing the name lists the section's pages: Dashboard, Planning [Orders · Plans · Machine plan · Capacity], Tracking [Plan Tracker · Closing · Trace · Log], Material, Shifts, Administration [Plant · Planning library · Users · Change history];
+- a **section** is an entry of the sidebar and a tab of the phone's bar: Dashboard · Planning · Tracking · Shifts, and **Administration** for whoever has tools;
+- a **page** is named at the start of the top bar (`components/TopPlace.tsx`); pressing the name lists the section's pages: Dashboard, Planning [Orders · Plans · Machine plan · Capacity], Tracking [Plan Tracker · Closing · Trace · Log], Shifts, Administration [Plant · Planning library · Users · Change history];
 - a **view** is a screen of one page, on the switch after the name: Closing [Waiting · Closed], Shifts [Attendance · Machine stops], Plant [Machines · Workers], Planning library [Library · Database], Users [Accounts · AI assistant · Feature flags] (a picker when there are more than three views).
 A page left with one view an account may open is that view under its own name, and one left with none is not listed.
 A new screen joins a page as a view or a control; a new menu entry needs the owner.
@@ -16,7 +16,6 @@ Below a laptop the sidebar gives way to a **bottom bar** (`.app-bottom`, `lib/do
 The pages show no name of their own (`PageHead` gives the screen reader its `<h1>`), and each page puts its controls in ONE bar: the line switch first, its actions at the end.
 The **Dashboard** (`/dashboard`) is the plant at a glance: plan status, the report day, done per stage, delayed MOs — every figure opens its rows on the Plan Tracker, the Trace or Shifts — and the report's Excel file.
 There is no Floor section: the Floor pages, the 3D Floor and the worklists were removed (D210, D213). Production is recorded only by **Read papers** on the Plan Tracker's bar (the AI reads the photo, the person reviews it and confirms), attendance also typed on Shifts.
-**Material** holds the nesting sheets;
 **Planning** carries the way of a plan: the **Orders Registry** (admins; the week's plan is imported there, and inside this app it is the planner's only source of it), the planner's **Plans** (in its frame at `/planner`; a new plan is started from it), the **Machine plan** (`/cutplan`), and **Capacity** (`/capacity`: each stage's day, the bottleneck, orders loaded before promising). The planner's What-if is a step of New plan and its settings (light or dark) are the account menu's, so neither has an entry.
 **Tracking** carries the Plan Tracker (both lines, monthly and weekly — read only, with Read papers and Plan orders on its bar), **Closing** (`/closeout`, feature 7 — what waits to be closed on the ERP; its **Closed** view is the dashboard at `/dashboards/closeout`, seen with it), **Trace** and the **Log** (`/log`: everything recorded, day by day).
 The rule: the sidebar moves between SECTIONS, the name in the top bar between a section's PAGES, the switch after it between a page's VIEWS; a switch inside a page's own bar changes how the same rows are shown (`components/ViewTabs.tsx`).
@@ -43,18 +42,16 @@ The magnifier in the bar, or Ctrl+K (⌘K on a Mac), opens one box on any screen
 It can sit on the AI ring too (its Search tile, `app:search` — see [AI assistant](features/12-ai-assistant.md)).
 A few letters of an MO, a code (BOM), an SOI or a customer list the registry's orders that hold them (`GET /api/search`, read by `lib/server/globalSearch.ts`: both lines, the closest match and open orders first) and their codes with how many orders carry each; a page's name lists the pages this account's bar, drawer and tools menu carry.
 An order or a code opens on its line's Plan Tracker, every filter off and the sheet searched for it (the closed orders too for a closed order, or a code with none open); an account that does not see that tracker gets the trace.
-A few letters of a material's code, or words of its name, list the materials the Material tab's entries took: one opens on the Material tab searched for it, only for an account that sees it.
-The other screens a result can open on (Trace, Material) are the icons at the end of its line, and Ctrl+Enter takes the first; the keys are said under the list.
+The other screen a result can open on (Trace) is the icon at the end of its line, and Ctrl+Enter takes it; the keys are said under the list.
 
 **An order's, a code's or a sales order's link** (`orderHref` and `orderLanding` in `lib/domain/links.ts`, `app/tracker/find`, `components/TrackerFind.tsx`, tested; drawn by `OrderLink` in `components/ui.tsx`, and by `Soi` with `link`).
 An MO, a code (BOM) or an SOI clicked on any screen but the Plan Tracker opens on its line's Plan Tracker, the monthly sheet, every saved filter off and the sheet searched for it: the weekly plan, the home page's plan and at-risk lists, the LV planning lists, the Orders Registry, Material, the fabrication analytics and the links under the assistant's answers.
-The logs link all three: the **Material log**'s MO, BOM and SOI; and **Change history**'s About column, for a row about an order (`AuditLine.order`).
+The logs link all three: **Change history**'s About column, for a row about an order (`AuditLine.order`).
 An SOI opens on the line the link named when it has orders there, else on its first order's (`?soi=`); with no order of it, the tracker's search says so.
 Only the Plan Tracker's own links (an MO, a code, the row menu's **Open trace**) open the Trace, and so do the links inside a trace.
 The link lands on `/tracker/find?mo=` (or `?bom=`, `?soi=`), which reads the order's own line and whether the closed orders are needed (a closed order, or a code with none open), sets the tracker's search in the browser and opens the tracker in its place, so Back returns to the screen the link was on.
 What the tracker has no row of (an MO only in the log, a code of no order) still opens on its trace, and so does every such link for an account that does not see the tracker.
 Opened with nothing typed, the search offers the last six results opened from it, kept in the browser per account.
-The Material tab does not keep a search its address named (`?q=`) as the place it reopens on.
 The arrows walk the list and Enter opens the line.
 An order's customer is matched and shown only for an account that sees the Plan Tracker or the Orders Registry.
 
@@ -66,22 +63,21 @@ And the line is part of the address (`?line=LV`): the proxy copies it into a req
 With no line in the address a screen opens on the person's own line (`defaultLineOf`, `lib/domain/permissions.ts`):
 LV Panels for someone who records only on the panels, Transformers for everyone else.
 A screen with the switch reopens on the line it was left on (`keepLine` on `components/RememberLastVisit.tsx`, `lineMemory` in `lib/domain/lastVisit.ts`, tested): the Plan Tracker and the Orders Registry each remember their own, in the browser.
-Coming back to one of them from a screen that carries no line (the dashboard, Material) opens the line it was on; a link that names a line still opens that line.
+Coming back to one of them from a screen that carries no line (the dashboard) opens the line it was on; a link that names a line still opens that line.
 The Plan Tracker remembers its view with it: left on the weekly plan it reopens on the weekly plan, on the week that was picked — or on this week's, when this week's was the one on screen.
 A link that searches the tracker for an order names the monthly sheet outright (`view=monthly`, `trackerHref`), so it lands on the sheet whatever the tab was left on.
-A screen that belongs to one line always shows it (`PINNED_LINE`, which the proxy applies): Material is the transformers'.
 A trace opens on its order's own line.
 
 **Users and screens** (`lib/domain/accessAreas.ts`, `lib/domain/tabs.ts`, `lib/domain/permissions.ts`, tested).
 The owner keeps accounts on Users & Permissions: each has the permission keys it holds and the screens it sees, ticked on the account itself.
 **There are no roles**: every account is edited on its own, and its own row keeps its whole access, so every check reads one person.
 The roles the app once had were removed with their table (migration `20261118160000_drop_roles`; the accounts kept exactly the access they had); their past lines stay readable on Change history.
-An account's form lays its access out **area by area** (`ACCESS_AREAS`): a card per part of the app — Plan Tracker — Transformers, Plan Tracker — LV Panels, Log, Dashboard & Shifts, Material, Close-out, Planning, Admin tools — with what the person **sees** there (the screens) beside what they **can change** there (the keys), then the notifications.
+An account's form lays its access out **area by area** (`ACCESS_AREAS`): a card per part of the app — Plan Tracker — Transformers, Plan Tracker — LV Panels, Log, Dashboard & Shifts, Close-out, Planning, Admin tools — with what the person **sees** there (the screens) beside what they **can change** there (the keys), then the notifications.
 Every screen and every key the page keeps sits in exactly one card (tested), so a save never drops one.
 **Copy from** starts an account from another's rights and screens; nothing stays linked between the two.
 The accounts table shows each one's standing (Owner, Admin), how many rights it holds and how many screens it sees.
 **Each line's Plan Tracker is a screen of its own** on the one route (`tracker`, and `TRACKER_LV_TAB` on `?line=LV`): the page guards the line on screen (`guardTab("/tracker", line)`), the line switch leaves out a line whose tracker is off, the bar's Plan Tracker link opens the line the account sees, and someone sent away from a hidden one lands on the other with its line named in the address (`firstVisiblePath`).
-Parts of the Plan Tracker are switched off like screens, each on its own and each line apart (read with `trackerPartsSeen(hidden, line)`): the transformers' Close-out column, their Delivered column and their 🧱 material with its filter (`TRACKER_CLOSEOUT_TAB`, `TRACKER_DELIVERED_TAB`, `TRACKER_MATERIAL_TAB`); the panels' Close-out column (`TRACKER_LV_CLOSEOUT_TAB`) — their sheet has no Delivered column.
+Parts of the Plan Tracker are switched off like screens, each on its own and each line apart (read with `trackerPartsSeen(hidden, line)`): the transformers' Close-out column and their Delivered column (`TRACKER_CLOSEOUT_TAB`, `TRACKER_DELIVERED_TAB`); the panels' Close-out column (`TRACKER_LV_CLOSEOUT_TAB`) — their sheet has no Delivered column.
 Whoever has one off reads the monthly, weekly and LV sheets without it, and the page does not read it for them (`app/tracker/page.tsx`).
 The keys of the removed screens (the Floor pages, the worklists, the tracker's cells, Edit order, the daily report) are gone from the catalogue; an account that still holds one keeps it harmlessly — it opens nothing (`parsePerms` drops it).
 An open page redraws its bar when the owner changes its account's access (`components/AccessRefresh.tsx`), with no reload by hand.
@@ -109,4 +105,4 @@ Excel writes the tables drawn after that bar — up to the next bar that has its
 A table whose head has bands — a first-row cell over several columns, as the Plan Tracker's components over their stages — goes on the sheet as it prints: a row of bands over the heads, each merged across its columns (a component's or a product's in its colour), each column's own name under its band, every value centred (`lib/domain/sheetBands.ts`).
 PDF is the page's own print, saved as PDF from the print dialog.
 A table opts out with `data-no-export`; a bar with no table after it shows no icons.
-A page whose sheet carries more than its screen (Material used: an entry's every line) hands its own rows to the Excel icon (`FilterBar` `exportRows`).
+A page whose sheet carries more than its screen hands its own rows to the Excel icon (`FilterBar` `exportRows`).

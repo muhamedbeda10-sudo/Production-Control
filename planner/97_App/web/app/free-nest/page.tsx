@@ -1,22 +1,23 @@
 "use client";
 
 import { memo, useMemo, useState } from "react";
-import { FileDown, History, Image as ImageIcon, Layers, ListPlus, PackagePlus, Plus, Shapes, Trash2, X } from "lucide-react";
-import { api, urls, type FreeBlock, type FreeJob, type FreeLine, type FreeResult, type NestMethod } from "@/lib/api";
+import { ClipboardList, FileDown, History, Image as ImageIcon, Layers, ListPlus, PackagePlus, Plus, Shapes, Trash2, X } from "lucide-react";
+import { api, urls, type FreeBlock, type FreeJob, type FreeLine, type FreeOrder, type FreeOrderPart, type FreeResult, type NestMethod } from "@/lib/api";
 import { useApi, usePoll, useStored } from "@/lib/useApi";
 import { num, pct, stamp } from "@/lib/format";
-import { addLines, countValue, lineKey, MAX_QTY, MAX_UNITS, partLine, unitLines } from "@/lib/freeNest";
+import { addLines, countValue, leftWords, lineKey, MAX_QTY, MAX_UNITS, ordersMatching, partLine, unitLines } from "@/lib/freeNest";
 import { durationText } from "@kit/lib/domain/format";
 import { RunBadge } from "@/components/Badge";
 import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/DataTable";
 import { Meter, utilColor } from "@/components/Meter";
-import { Alert, Button, EmptyState, Field, FormError, IconButton, Input, Kpi, KpiStrip, Ltr, PageSection, PageTitle, SectionCard, Select } from "@/components/primitives";
+import { Alert, Button, Checkbox, EmptyState, Field, FormError, IconButton, Input, Kpi, KpiStrip, Ltr, PageSection, PageTitle, SectionCard, Select } from "@/components/primitives";
 import { NestMethodPicker } from "@/components/planner/Methods";
 import { DxfLink, ShotLightbox, ShotThumbs, type Shot } from "@/components/plan/NestShots";
 
 // Free nesting (#378, ADR 0039): Bodor parts and quantities nested without a weekly plan, with the plan's own rows of each
 // part and the plan's own nest; the drawings and the DXF files come out as on a plan's Nesting tab. Transformers only:
-// the library holds the TX models' parts (LV and MB have no cutting library in the planner).
+// the library holds the TX models' parts (LV and MB have no cutting library in the planner). #392: the list can be filled
+// from Production Control's orders with what is left to cut (core/free_nest.orders_lines).
 export default function FreeNesting() {
   const [lines, setLines] = useStored<FreeLine[]>("free-nest-lines", []);
   const [method, setMethod] = useStored<NestMethod>("free-nest-method", "repeat_fill");
@@ -38,6 +39,7 @@ export default function FreeNesting() {
   return (
     <div className="space-y-4 sm:space-y-5">
       <PageTitle title="Free nesting" sub="Nest any Bodor parts and quantities and get the drawings and DXF files, without a plan" />
+      <FromOrders onAdd={(more) => setLines(addLines(lines, more))} />
       <SectionCard icon={ListPlus} title="Parts to nest" description="Add whole units of a model, or single parts with their pieces. Material, thickness and sheet size are the plan's (ERP); nothing is written to a plan or to the machines.">
         <AddParts onAdd={(more) => setLines(addLines(lines, more))} />
         <div className="mt-3">
@@ -59,6 +61,86 @@ export default function FreeNesting() {
       </SectionCard>
 
       {shownJob?.state === "done" && <Result key={shownJob.id} id={shownJob.id} />}
+    </div>
+  );
+}
+
+/** #392 Production Control's transformer orders still to cut: tick some, and what is left to cut of them is added to the
+ *  parts to nest (left = needed - pieces recorded at Cutting per part #, loose pieces included). What each part # gave is
+ *  listed under it. */
+function FromOrders({ onAdd }: { onAdd: (lines: FreeLine[]) => void }) {
+  const orders = useApi("free-orders", api.freeOrders);
+  const [find, setFind] = useState("");
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [report, setReport] = useState<FreeOrderPart[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const all = orders.data?.orders;
+  const shown = useMemo(() => ordersMatching(all ?? [], find), [all, find]);
+  const pick = (mos: string[], on: boolean) => { const n = new Set(picked); for (const m of mos) { if (on) n.add(m); else n.delete(m); } setPicked(n); };
+  const add = async () => {
+    setBusy(true); setErr(null);
+    try { const r = await api.freeFromOrders([...picked]); onAdd(r.lines); setReport(r.report); setPicked(new Set()); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const cols: Col<FreeOrder>[] = [
+    { key: "pick", label: <span className="sr-only">Pick</span>, noFilter: true, value: (o) => (picked.has(o.mo) ? 1 : 0),
+      render: (o) => <Checkbox label={<span className="sr-only">Pick {o.mo}</span>} checked={picked.has(o.mo)} onChange={(e) => pick([o.mo], e.target.checked)} /> },
+    { key: "mo", label: "MO", className: "code whitespace-nowrap", pin: true },
+    { key: "so", label: "SO", className: "code whitespace-nowrap" },
+    { key: "bom", label: "BoM", className: "code" },
+    { key: "month", label: "Month" },
+    { key: "qty", label: "Plan qty", num: true },
+    { key: "left", label: "Units left to cut", start: true, value: leftWords },
+    { key: "status", label: "Status" },
+  ];
+  return (
+    <SectionCard icon={ClipboardList} title="Add from orders" description="The transformer orders still to cut in Production Control. Tick orders, then add what is left to cut of them: each part's pieces still to cut, from the cutting papers (loose pieces included).">
+      {orders.error ? <ErrorState title="Could not read the orders" detail={orders.error} onRetry={orders.reload} />
+        : !orders.data ? <TableSkeleton rows={4} cols={7} />
+          : (
+            <div className="space-y-3">
+              <DataGrid rows={shown} columns={cols} rowKey={(o) => o.key} limit={Math.max(300, shown.length)} maxHeight="320px" dense label="Orders still to cut" filters={false} search={false}
+                emptyTitle={all?.length ? "No order matches" : "Every order is cut"} emptyHint={all?.length ? "Change the words in Find." : undefined}
+                toolbarStart={<Field label="Find" layout="stack"><Input value={find} onChange={(e) => setFind(e.target.value)} placeholder="SO, MO, BoM or month" className="w-56" spellCheck={false} /></Field>}
+                toolbarEnd={<span className="flex flex-wrap gap-2">
+                  <Button size="sm" disabled={!shown.length} onClick={() => pick(shown.map((o) => o.mo), true)}>Tick the {shown.length} shown</Button>
+                  {picked.size > 0 && <Button size="sm" onClick={() => setPicked(new Set())}>Untick all</Button>}
+                </span>} />
+              <div className="flex flex-wrap items-center gap-3">
+                <Button variant="primary" icon={PackagePlus} busy={busy} busyLabel="Reading…" disabled={!picked.size} onClick={add}>
+                  Add what is left of {picked.size} order{picked.size === 1 ? "" : "s"}
+                </Button>
+                {orders.data.countedTo && <span className="text-xs text-muted">Cut pieces counted to {orders.data.countedTo}</span>}
+              </div>
+              <FormError error={err} />
+              {report && <OrderReport rows={report} onClose={() => setReport(null)} />}
+            </div>
+          )}
+    </SectionCard>
+  );
+}
+
+/** #392 what the orders gave, per MO + component + part #: needed / cut / left, the pieces added, or why none. */
+function OrderReport({ rows, onClose }: { rows: FreeOrderPart[]; onClose: () => void }) {
+  const added = rows.filter((r) => r.state === "added").length, none = rows.filter((r) => r.state === "none").length;
+  const cols: Col<FreeOrderPart>[] = [
+    { key: "mo", label: "MO", className: "code", pin: true },
+    { key: "component", label: "Component" },
+    { key: "no", label: "Part #", num: true, value: (r) => r.no ?? "" },
+    { key: "name", label: "Part", start: true },
+    { key: "needed", label: "Needed", num: true },
+    { key: "cut", label: "Cut", num: true },
+    { key: "left", label: "Left", num: true, render: (r) => <span className="tabnum">{r.left}{r.unit === "units" && <span className="text-xs text-muted"> units</span>}</span> },
+    { key: "pieces", label: "Added pcs", num: true, render: (r) => (r.pieces ? <span className="tabnum font-semibold">{r.pieces}</span> : <span className="cell-dim">—</span>) },
+    { key: "why", label: "Note", start: true, render: (r) => (r.why ? <span className={`text-xs ${r.state === "cut" ? "text-muted" : "text-warn-fg"}`}>{r.why}</span> : <span className="cell-dim">—</span>) },
+  ];
+  return (
+    <div className="space-y-2">
+      <Alert tone={none ? "warn" : "ok"}>
+        {added} part line{added === 1 ? "" : "s"} added to the parts to nest{none ? `; ${none} could not be added (see the note)` : ""}. Change their pieces in the list below before nesting.
+      </Alert>
+      <DataGrid rows={rows} columns={cols} rowKey={(r, i) => `${r.mo}|${r.component}|${r.no ?? r.name}|${i}`} exportName="free_nesting_from_orders" maxHeight="320px" dense label="What the orders gave"
+        toolbarEnd={<Button size="sm" icon={X} onClick={onClose}>Hide</Button>} />
     </div>
   );
 }
