@@ -4,6 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+_Nothing yet._
+
+## 2026-12-11 night (dev into master: the parts window, one parts list, Free nesting from orders, Material removed)
+
+### Deploy notes
+- No migration and no data change at start: the app and `atc-planner` redeploy by themselves once their images are built (ADR 0040). Removed rights and the Material tables stay in the database untouched.
+
 ### Removed
 - **Drawing & nesting marks** and **Material** (Beda 11-12, #397; TR, LV, MB): the DWG / NEST tag beside a BOM on the Plan Tracker (monthly, weekly, LV, MB), its popup, history, menu entry and **Drawing** filter; the 🧱 beside each transformer order and its **Material** filter; the 🧱 colours, *Material for this qty* and *Edit material* on Closing; Trace's Material records; the **Material** tab and its menu section (an old `/material` link opens the Plan Tracker); material hits in the search; the assistant's `get_mo_material`, `find_material_codes` and `get_material_history` and its material guide (the Closing rules moved to the floor guide). Rights `tracker.prep`, `lv.prep`, `mb.prep`, `material.actual`, `material.remove`, `material.history` and the screen switches `material`, `tracker.material` are gone; an account that stores one keeps it harmlessly. An account that held only `lv.prep` / `mb.prep` still opens on its own line. No migration: `BomPrepEvent` and the `MoMaterial*` / `Material*` tables and their rows stay. No figure changes (the engine and its three locks are untouched). An assistant chat that loaded the floor guide before this gets the Closing rules in a new chat.
 
