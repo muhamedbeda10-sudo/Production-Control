@@ -6,7 +6,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 _Nothing yet._
 
-## 2026-12-11 night (dev into master: the parts window, one parts list, Free nesting from orders, Material removed)
+## 2026-12-11 night (`12ea1a4`, dev into master: the parts window, one parts list, Free nesting from orders, Material removed)
 
 ### Deploy notes
 - No migration and no data change at start: the app and `atc-planner` redeploy by themselves once their images are built (ADR 0040). Removed rights and the Material tables stay in the database untouched.
