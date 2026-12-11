@@ -83,9 +83,9 @@ const FIELDS: [string, number][] = [["Quantity", TX.qty], ["Remarks", REMARKS]];
  *  corrects it (#400). */
 const MODEL: [string, number][] = [["BoM", TX.bom], ["FG", TX.fg]];
 /** The fields that say which model an order is, on every line (TX above; LV / MB: lib/tracking/boxPlanUpload.ts). */
-export const MODEL_FIELDS: ReadonlySet<string> = new Set(["BoM", "FG", "Product", "Design"]);
+const MODEL_FIELDS: ReadonlySet<string> = new Set(["BoM", "FG", "Product", "Design"]);
 /** The review's line for the items a corrected BoM changes ("-" on the plan row: the model does not have them). */
-export const NOT_NEEDED_FIELD = "Not needed";
+const NOT_NEEDED_FIELD = "Not needed";
 
 /** One field an order changes: what it was and is; `col` = its plan cell (-1: several, as `next` holds them). */
 export interface FieldChange { field: string; was: Cell; now: Cell; col: number }
@@ -115,6 +115,12 @@ export function reasonAskedOf(changed: readonly { set: readonly FieldChange[] }[
  *  difference (it never wipes the list's). */
 export const differences = (cols: readonly [string, number][], was: readonly Cell[], now: readonly Cell[]): FieldChange[] =>
   cols.filter(([, c]) => String(now[c] ?? "").trim() !== "" && !sameCell(was[c], now[c])).map(([field, col]) => ({ field, col, was: was[col], now: now[col] }));
+
+/** A typed field of an order of the list: blank keeps the list's value (a correction never wipes one). */
+export const typedOr = <T>(typed: string | undefined | null, was: T): string | T => String(typed ?? "").trim() || was;
+
+/** An order's units done in an engine run of its plan (`at`: its row in the plan grid, header rows included). */
+export const doneOf = (run: { sum: Cell[][] }, at: number): number => Number(run.sum[at - FIRST]?.[1]) || 0;
 
 /** An order's row with `set` applied (a field of col -1 is already in the row given). */
 export function withChanges(row: readonly Cell[], set: readonly FieldChange[]): Cell[] {
@@ -225,7 +231,7 @@ export interface MovedOrder { mo: string; month: string; was: { done: number; st
  *  can take units an order had): every order already in the list whose done units or status change, and every new
  *  order that starts with units done. `before` / `after` = the plan grids, `*Run` the engine's plans.TX of each. */
 export function movedOrders(before: Grid, beforeRun: PlanRun, after: Grid, afterRun: PlanRun): MovedOrder[] {
-  const fig = (run: PlanRun, k: number) => ({ done: Number(run.sum[k]?.[1]) || 0, status: String(run.status[k]?.[0] ?? "") });
+  const fig = (run: PlanRun, k: number) => ({ done: doneOf(run, k + FIRST), status: String(run.status[k]?.[0] ?? "") });
   const id = (r: readonly Cell[]) => `${String(r[TX.key] ?? "")}|${moOf(r)}`;
   const was = new Map(before.slice(FIRST).map((r, k) => [id(r), fig(beforeRun, k)]));
   return after.slice(FIRST).flatMap((r, k) => {
@@ -251,7 +257,7 @@ export const addedView = (a: TxPlanDiff["added"][number]) => ({ mo: a.mo, bom: S
 export interface TypedOrder { month: string; mo: string; bom: string; qty: number; fg?: string; soi?: string; kva?: number | null; kv?: string; type?: string; remark?: string; coreOsp?: boolean; tankOsp?: boolean }
 export function typedOrderFile(typed: TypedOrder, inList: TypedOrder | null = null, months: readonly string[] | null = null): TxPlanFile {
   // an order of the list keeps everything but its quantity, remark and model (BoM, FG: a correction, #400)
-  const o: TypedOrder = inList ? { ...inList, qty: typed.qty, remark: typed.remark, bom: String(typed.bom ?? "").trim() || inList.bom, fg: String(typed.fg ?? "").trim() || inList.fg } : typed;
+  const o: TypedOrder = inList ? { ...inList, qty: typed.qty, remark: typed.remark, bom: typedOr(typed.bom, inList.bom), fg: typedOr(typed.fg, inList.fg) } : typed;
   const issues: string[] = [];
   const mo = typedMo(o.mo);
   if (!Number.isInteger(o.qty) || o.qty < 0 || o.qty > 9999) issues.push("the quantity must be a whole number from 0 to 9999");

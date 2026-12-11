@@ -1,6 +1,6 @@
 import { CALC_COLS as C, ENG, type Cell } from "./engine";
 import type { ColumnMap } from "../domain/planColumns";
-import { clean, differences, monthOfName, rowKey, sameCell, withChanges, type MovedOrder, type PlanDiff } from "./planUpload";
+import { clean, differences, doneOf, monthOfName, rowKey, sameCell, typedOr, withChanges, type MovedOrder, type PlanDiff } from "./planUpload";
 import { MONTH_SHORT } from "@/lib/domain/dates";
 import { normMo, typedMo as typedMoOf, isMoNumber } from "@/lib/domain/mo";
 
@@ -191,7 +191,7 @@ type PlanRun = { sum: Cell[][]; status: Cell[][] };
 /** The orders whose figures the change moves: every order already in the list whose done units or status change, and
  *  every new order that starts with units done. `*Run` = the engine's plans[line] of each grid. */
 export function boxMovedOrders(line: BoxLine, before: Grid, beforeRun: PlanRun, after: Grid, afterRun: PlanRun): MovedOrder[] {
-  const B = P[line], fig = (run: PlanRun, k: number) => ({ done: Number(run.sum[k]?.[1]) || 0, status: String(run.status[k]?.[0] ?? "") });
+  const B = P[line], fig = (run: PlanRun, k: number) => ({ done: doneOf(run, k + FIRST), status: String(run.status[k]?.[0] ?? "") });
   const id = (r: readonly Cell[]) => `${String(r[B.key] ?? "")}|${moOf(line, r)}`;
   const was = new Map(before.slice(FIRST, lastData(before)).map((r, k) => [id(r), fig(beforeRun, k)]));
   return after.slice(FIRST, lastData(after)).flatMap((r, k) => {
@@ -217,8 +217,7 @@ export interface TypedBoxOrder { month: string; mo: string; product: string; fg:
 
 export function typedBoxOrderFile(line: BoxLine, typed: TypedBoxOrder, inList: TypedBoxOrder | null = null, months: readonly string[] | null = null): BoxPlanFile {
   // an order of the list keeps everything but its quantity and its model (product, FG, BOM: a correction, #400)
-  const or = (t: string | undefined, was: string | undefined) => String(t ?? "").trim() || was;
-  const o: TypedBoxOrder = inList ? { ...inList, qty: typed.qty, product: or(typed.product, inList.product)!, fg: or(typed.fg, inList.fg)!, design: or(typed.design, inList.design) } : typed;
+  const o: TypedBoxOrder = inList ? { ...inList, qty: typed.qty, product: typedOr(typed.product, inList.product), fg: typedOr(typed.fg, inList.fg), design: typedOr(typed.design, inList.design) } : typed;
   const issues: string[] = [];
   const mo = typedMo(o.mo);
   if (!Number.isInteger(o.qty) || o.qty < 0 || o.qty > 99999) issues.push("the quantity must be a whole number from 0 to 99999");

@@ -47,7 +47,7 @@ export function markRules(planRows: Grid, pmap: Grid): MarkRules {
   for (const r of planRows) {
     const bom = norm(r[BOM]);
     if (!bom || !String(r[MO] ?? "").trim()) continue;
-    const dashes = new Set(TX_ITEMS.filter(([, c, n]) => isDash(r, c, n)).map(([name]) => name));
+    const dashes = new Set(notNeededItems(r));
     const was = fromPlan.get(bom);
     fromPlan.set(bom, was ? new Set([...was].filter((x) => dashes.has(x))) : dashes);
   }

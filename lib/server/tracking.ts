@@ -21,7 +21,7 @@ import { engineAllocation, traceEntries, type EngineAllocation, type TraceEntry 
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
-import { addedView, applyTxPlanDiff, changeKinds, monthTotals, reasonAskedOf, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
+import { addedView, applyTxPlanDiff, changeKinds, doneOf, monthTotals, reasonAskedOf, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
 import { attEntries, auditLineOf, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type ZeroEntry } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
@@ -550,9 +550,14 @@ export interface PlanReview {
   moved: MovedOrder[];
   /** The month's orders and units in the list, before and after. */
   units: { mos: [number, number]; qty: [number, number] };
+  /** What Confirm will ask a typed order to say why (#400): it cancels an order or corrects its model; null otherwise. */
+  reasonAsked: string | null;
   /** The file's orders of products the line does not track (meter boxes: CT MB, Remote MB …): left out. */
   skipped: { mo: string; product: string; qty: Cell }[];
 }
+
+/** A field change as the review shows it (its plan cell left out). */
+const shown = ({ field, was, now }: { field: string; was: Cell; now: Cell }) => ({ field, was, now });
 
 /** The file against its line's plan in the inputs; `fix` = the MOs whose model differences are applied (#400). */
 function planDiffOf(file: PlanFile, inp: TrackInputs, fix: ReadonlySet<string>): PlanDiff {
@@ -580,14 +585,14 @@ export async function reviewPlanFile(file: PlanFile, fix: ReadonlySet<string> = 
     month: diff.month,
     added: diff.added.map((a) => (box ? boxAddedView(box, a) : addedView(a))),
     changed: diff.changed.map((c) => ({
-      mo: c.mo, set: c.set.map(({ field, was, now }) => ({ field, was, now })), kept: c.kept.map(({ field, was, now }) => ({ field, was, now })),
-      // the plan's rows after its 3 header rows, in the run's order
-      ...changeKinds(c.set), done: Number(before.plans[line].sum[c.at - 3]?.[1]) || 0,
+      mo: c.mo, set: c.set.map(shown), kept: c.kept.map(shown),
+      ...changeKinds(c.set), done: doneOf(before.plans[line], c.at),
     })),
     notInFile: diff.notInFile,
     otherMonth: diff.otherMonth,
     moved: box ? boxMovedOrders(box, plan, before.plans[box], after.plan, now.plans[box]) : movedOrders(plan, before.plans.TX, after.plan, now.plans.TX),
     units: { mos: [m0, m1], qty: [q0, q1] },
+    reasonAsked: reasonAskedOf(diff.changed),
     skipped: file.line === "TX" ? [] : file.skipped ?? [],
   };
 }

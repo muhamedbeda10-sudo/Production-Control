@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { excelFile, formList, typed } from "./common";
+import { excelFile, formList, text, typed } from "./common";
 
 // "Plan orders" on the Plan Tracker (app/tracker/planUploadActions.ts): a monthly plan file (TX, LV, MB) or one order
 // typed by hand. The file's rows and the typed order are judged by the plan readers (readTxPlanSheet,
@@ -29,7 +29,7 @@ const boxOrder = z.object({
   soi: s(120), design: s(200), sec: s(120), osp: z.boolean().optional(),
 });
 /** Why an order is cancelled or its model corrected (#400): kept in Change history. */
-const reason = z.string().trim().max(300, { error: "The reason is longer than 300 characters." }).optional();
+const reason = text(300, "The reason is longer than 300 characters.").optional();
 /** One order typed by hand: the transformers' form, or the panels' / meter boxes'. */
 export const typedOrderSchema = z.discriminatedUnion("plan", [
   z.object({ plan: z.literal("TX"), order: txOrder, reason }),

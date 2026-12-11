@@ -76,6 +76,11 @@ function ColumnsView({ found }: { found: ColumnsFound }) {
   );
 }
 
+/** The units already done on an order a change moves (#400): they go elsewhere ("Orders whose figures move"). */
+const DoneNote = ({ done }: { done: number }) => (done > 0
+  ? <span className="block font-semibold text-warn-fg">{formatFigure(done)} unit{done === 1 ? "" : "s"} already done on this order: see where they go under “Orders whose figures move”</span>
+  : null);
+
 /** What a changed order's row says beside its change (#400): it is cancelled, its model corrected, and the units already
  *  done on it (they move: the list of orders whose figures move says where). */
 function ChangeNote({ c }: { c: PlanReview["changed"][number] }) {
@@ -84,7 +89,7 @@ function ChangeNote({ c }: { c: PlanReview["changed"][number] }) {
   return (
     <span className="mt-1 block text-xs">
       <span className="font-semibold">{said}</span>
-      {c.done > 0 && <span className="block font-semibold text-warn-fg">{formatFigure(c.done)} unit{c.done === 1 ? "" : "s"} already done on this order: see where they go under “Orders whose figures move”</span>}
+      <DoneNote done={c.done} />
     </span>
   );
 }
@@ -123,7 +128,7 @@ function ReviewView({ review, fix }: { review: PlanReview; fix?: { ticked: Reado
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">List → file</th>{fix && <th className="p-2">Correct the list</th>}</tr></thead>
         <tbody>{kept.map((c) => (
           <tr key={c.mo} className="border-t">
-            <td className="p-2 font-semibold">{moShort(c.mo)}</td><td className="p-2">{diffText(c.kept)}{c.done > 0 && <span className="mt-1 block text-xs font-semibold text-warn-fg">{formatFigure(c.done)} unit{c.done === 1 ? "" : "s"} already done on this order</span>}</td>
+            <td className="p-2 font-semibold">{moShort(c.mo)}</td><td className="p-2">{diffText(c.kept)}<span className="mt-1 block text-xs"><DoneNote done={c.done} /></span></td>
             {fix && <td className="p-2"><Checkbox label={<span className="sr-only">Correct {moShort(c.mo)} as the file has it</span>} checked={false} disabled={fix.busy} onChange={() => fix.toggle(c.mo)} /></td>}
           </tr>))}</tbody>
       </Section>
@@ -343,8 +348,8 @@ export function PlanOrders({ plans, onClose }: { plans: readonly PlanKind[]; onC
 
   const changes = review ? changesOf(review) : 0;
   const editing = !review && !done;
-  // a typed order that cancels or corrects an order says why (#400)
-  const why = mode === "order" && review ? review.changed.find((c) => c.cancel) ? "cancelled" : review.changed.some((c) => c.model) ? "model" : null : null;
+  // a typed order that cancels or corrects an order says why (#400): the review says what Confirm will ask
+  const why = mode === "order" ? review?.reasonAsked ?? null : null;
   return (
         <Modal title={`Plan orders — ${PLAN_LABEL[plan]}`} sub="Upload the monthly plan file, add / change one order, or change a parts map. Nothing changes before Confirm." icon={CalendarPlus} width="max-w-[min(1100px,96vw)]" busy={busy} focusField={false} onClose={close}>
           <div className="flex flex-col gap-3">
@@ -385,8 +390,8 @@ export function PlanOrders({ plans, onClose }: { plans: readonly PlanKind[]; onC
             {done && <p role="status" className="rounded-lg border bg-ok-bg p-3 text-sm font-semibold text-ok-fg">{done}</p>}
             {why && (
               <label className="flex flex-col gap-1 text-xs font-semibold">
-                {why === "cancelled" ? "Why is the order cancelled?" : "Why is the order’s model corrected?"} <span className="font-normal text-muted">Kept in the order’s Change history</span>
-                <input type="text" className="ctl" value={reason} maxLength={300} disabled={busy} required onChange={(e) => setReason(e.target.value)} placeholder={why === "cancelled" ? "Customer cancelled the SO" : "The planning file had the wrong BoM"} />
+                {why} <span className="font-normal text-muted">Kept in the order’s Change history</span>
+                <input type="text" className="ctl" value={reason} maxLength={300} disabled={busy} required onChange={(e) => setReason(e.target.value)} placeholder={review?.changed.some((c) => c.cancel) ? "Customer cancelled the SO" : "The planning file had the wrong BoM"} />
               </label>
             )}
             {review && <ReviewView review={review} fix={mode === "file" ? { ticked: fix, toggle: toggleFix, busy } : undefined} />}
