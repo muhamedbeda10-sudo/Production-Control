@@ -22,7 +22,7 @@ import { engineAllocation, traceEntries, type EngineAllocation, type TraceEntry 
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
-import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
+import { addedView, applyTxPlanDiff, changeKinds, doneOf, monthTotals, reasonAskedOf, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
 import { attEntries, auditLineOf, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type ZeroEntry } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
@@ -543,32 +543,39 @@ export interface PlanReview {
   line: PlanFile["line"];
   month: string;
   added: { mo: string; bom: string; qty: number; remark: string; marked: string[]; unknownBom: boolean }[];
-  changed: { mo: string; set: { field: string; was: Cell; now: Cell }[]; kept: { field: string; was: Cell; now: Cell }[] }[];
+  /** Orders of the list the file (or the typed order) changes; `cancel`: its quantity goes to 0; `model`: its BoM / FG
+   *  (product, design) corrected; `done`: its units done to date before the change (they move, #400). */
+  changed: { mo: string; set: { field: string; was: Cell; now: Cell }[]; kept: { field: string; was: Cell; now: Cell }[]; cancel: boolean; model: boolean; done: number }[];
   notInFile: { mo: string; qty: Cell }[];
   otherMonth: { mo: string; month: string }[];
   moved: MovedOrder[];
   /** The month's orders and units in the list, before and after. */
   units: { mos: [number, number]; qty: [number, number] };
+  /** What Confirm will ask a typed order to say why (#400): it cancels an order or corrects its model; null otherwise. */
+  reasonAsked: string | null;
   /** The file's orders of products the line does not track (meter boxes: CT MB, Remote MB …): left out. */
   skipped: { mo: string; product: string; qty: Cell }[];
 }
 
-/** The file against its line's plan in the inputs. */
-function planDiffOf(file: PlanFile, inp: TrackInputs): PlanDiff {
-  return file.line === "TX" ? txPlanDiff(file, inp.plans.TX, inp.calc, inp.pmap) : boxPlanDiff(file, inp.plans[file.line], inp.calc);
+/** A field change as the review shows it (its plan cell left out). */
+const shown = ({ field, was, now }: { field: string; was: Cell; now: Cell }) => ({ field, was, now });
+
+/** The file against its line's plan in the inputs; `fix` = the MOs whose model differences are applied (#400). */
+function planDiffOf(file: PlanFile, inp: TrackInputs, fix: ReadonlySet<string>): PlanDiff {
+  return file.line === "TX" ? txPlanDiff(file, inp.plans.TX, inp.calc, inp.pmap, fix) : boxPlanDiff(file, inp.plans[file.line], inp.calc, fix);
 }
 
 /** The file against the list in force, and the engine run on both: what Confirm would change, and the orders whose
- *  figures it moves. Nothing is written. */
-export async function reviewPlanFile(file: PlanFile): Promise<PlanReview | null> {
+ *  figures it moves. Nothing is written. `fix`: the MOs whose model differences the person ticked (#400). */
+export async function reviewPlanFile(file: PlanFile, fix: ReadonlySet<string> = new Set()): Promise<PlanReview | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const { inp } = held, { line } = file, plan = inp.plans[line];
-  const diff = planDiffOf(file, inp);
+  const diff = planDiffOf(file, inp, fix);
   const after = applyTxPlanDiff(plan, inp.calc, diff);
   const run = toDateRun(held), before = await run.out;
   const now = diff.added.length || diff.changed.some((c) => c.set.length)
-    ? await whatIfRun(held, `plan|${JSON.stringify(file)}`, () => ({ ...run.inp, plans: { ...inp.plans, [line]: after.plan }, calc: after.calc }))
+    ? await whatIfRun(held, `plan|${JSON.stringify(file)}|${[...fix].sort().join(",")}`, () => ({ ...run.inp, plans: { ...inp.plans, [line]: after.plan }, calc: after.calc }))
     : before;
   const box = file.line === "TX" ? null : file.line;
   const [m0, q0] = box ? boxMonthTotals(box, plan, diff.month) : monthTotals(plan, diff.month);
@@ -578,23 +585,31 @@ export async function reviewPlanFile(file: PlanFile): Promise<PlanReview | null>
     line,
     month: diff.month,
     added: diff.added.map((a) => (box ? boxAddedView(box, a) : addedView(a))),
-    changed: diff.changed.map((c) => ({ mo: c.mo, set: c.set.map(({ field, was, now }) => ({ field, was, now })), kept: c.kept })),
+    changed: diff.changed.map((c) => ({
+      mo: c.mo, set: c.set.map(shown), kept: c.kept.map(shown),
+      ...changeKinds(c.set), done: doneOf(before.plans[line], c.at),
+    })),
     notInFile: diff.notInFile,
     otherMonth: diff.otherMonth,
     moved: box ? boxMovedOrders(box, plan, before.plans[box], after.plan, now.plans[box]) : movedOrders(plan, before.plans.TX, after.plan, now.plans.TX),
     units: { mos: [m0, m1], qty: [q0, q1] },
+    reasonAsked: reasonAskedOf(diff.changed),
     skipped: file.line === "TX" ? [] : file.skipped ?? [],
   };
 }
 
 /** Confirm: the reviewed file written into its line's list, refused when the list changed since the review (`at`). New
- *  orders go in after their month's last order (the rows after them move down), changed quantities in place, the new
- *  orders' stage rows after the last; a Change history row per order, the report recomputed. */
-export async function savePlanFile(file: PlanFile, at: number, by: { id: number | null; name: string | null }, fromFile: string): Promise<{ added: number; changed: number } | { stale: true }> {
+ *  orders go in after their month's last order (the rows after them move down), changed orders in place (quantity,
+ *  remark, a model ticked or typed: `fix`), the new orders' stage rows after the last; a Change history row per order
+ *  (with `reason`: why an order was cancelled or its model corrected, #400), the report recomputed. */
+export async function savePlanFile(file: PlanFile, at: number, by: { id: number | null; name: string | null }, fromFile: string, opts: { fix?: ReadonlySet<string>; reason?: string } = {}): Promise<{ added: number; changed: number } | { stale: true } | { why: string }> {
   const held = await inputsInForce();
   if (!held || held.at !== at) return { stale: true };
   const tab = `plan:${file.line}`, line = screenLineOf(file.line);
-  const diff = planDiffOf(file, held.inp);
+  const diff = planDiffOf(file, held.inp, opts.fix ?? new Set());
+  // an order cancelled or its model corrected says why (#400): on the list the save is checked against
+  const why = opts.reason?.trim() ? null : reasonAskedOf(diff.changed);
+  if (why) return { why };
   const set = diff.changed.filter((c) => c.set.length);
   if (!diff.added.length && !set.length) return { added: 0, changed: 0 };
   const subject = (mo: string) => `Plan ${diff.month} ${mo}`;
@@ -605,11 +620,10 @@ export async function savePlanFile(file: PlanFile, at: number, by: { id: number 
     const now = await stampOf(tx);
     const rows = await tx.trackRow.findMany({ where: { ...COUNTED, tab }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
     for (const c of set) {
-      const r = rows[c.at], cells = [...(r.cells as Cell[])];
-      for (const s of c.set) cells[s.col] = s.now;
+      const r = rows[c.at], cells = c.next;
       // changedAt: a sheet reload would take this back (saveInputs refuses while it is set)
       await tx.trackRow.update({ where: { id: r.id }, data: { cells, changedAt: now } });
-      await audited(tx, { entity: "TrackRow", id: r.id, action: "update", subject: subject(c.mo), changed: c.set.map((x) => x.field), before: { cells: r.cells as Cell[] }, after: { cells, file: fromFile }, line }, by);
+      await audited(tx, { entity: "TrackRow", id: r.id, action: "update", subject: subject(c.mo), changed: c.set.map((x) => x.field), before: { cells: r.cells as Cell[] }, after: { cells, file: fromFile }, reason: opts.reason, line }, by);
     }
     if (diff.added.length) {
       const n = diff.added.length, from = rows[diff.insertAt]?.rowNo ?? (rows.at(-1)?.rowNo ?? 0) + 1, PARK = 500_000;

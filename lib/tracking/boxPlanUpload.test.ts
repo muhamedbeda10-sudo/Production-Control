@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
-import { applyTxPlanDiff } from "./planUpload";
+import { applyTxPlanDiff, changeKinds, reasonAskedOf } from "./planUpload";
+import { lvTrackerRows } from "./oldTracker";
 import { boxColumns, boxMonthTotals, boxMovedOrders, boxOrderMonthsOf, boxOrderOf, boxPlanDiff, boxPlanMonthsOf, readBoxPlanSheet, typedBoxOrderFile } from "./boxPlanUpload";
 
 // The LV panels' and meter boxes' monthly plan files into the engine's LV and MB plans (#243). Fixtures: Beda's
@@ -146,7 +147,7 @@ describe("one order by hand", () => {
     expect(boxPlanMonthsOf("MB", inp.plans.MB)).toContain("Dec-2026");
   });
 
-  it("a new order is checked and goes into its month; an order of the list takes only the quantity", () => {
+  it("a new order is checked and goes into its month; an order of the list takes the quantity and its model typed", () => {
     const months = boxPlanMonthsOf("MB", inp.plans.MB);
     expect(typedBoxOrderFile("MB", { month: "Jan-2027", mo: "SF01/MO/99999", product: "CT MB", fg: "FG-SDMB-8421033", qty: 50 }, null, months).issues).toEqual([expect.stringMatching(/DMB or SMB/)]);
     const f = typedBoxOrderFile("MB", { month: "Jan-2027", mo: "sf01/mo/99999", product: "DMB GI V2.3", fg: "FG-LV-B-DMB-000002", qty: 50 }, null, months);
@@ -156,8 +157,45 @@ describe("one order by hand", () => {
     expect(typedBoxOrderFile("LV", { month: "Jan-2027", mo: "x", product: "FP", fg: "", qty: -1 }, null, months).issues.length).toBe(4);
     const o = boxOrderOf("LV", inp.plans.LV, "11956-003")!; // the short form the screens show
     expect(o).toMatchObject({ month: "Dec-2026", product: "USS", qty: 10 });
-    const c = boxPlanDiff(typedBoxOrderFile("LV", { ...o, qty: 8, product: "PSS" }, o), inp.plans.LV, inp.calc).changed;
+    const c = boxPlanDiff(typedBoxOrderFile("LV", { ...o, qty: 8 }, o), inp.plans.LV, inp.calc).changed;
     expect(c.map((x) => [x.mo, x.set.map((s) => [s.field, s.now]), x.kept])).toEqual([["SF01/MO/11956-003", [["Quantity", 8]], []]]);
+    // its SOI and OSP stay the list's; a blank model field keeps the list's
+    const same = boxPlanDiff(typedBoxOrderFile("LV", { ...o, qty: 8, soi: "X", osp: true, fg: "" }, o), inp.plans.LV, inp.calc).changed;
+    expect(same.map((x) => x.set.map((s) => s.field))).toEqual([["Quantity"]]);
+  });
+
+  it("an order's model corrected by hand (#400): the product, FG and BOM typed; a product the line does not track refused", () => {
+    const o = boxOrderOf("LV", inp.plans.LV, "11956-003")!;
+    const f = typedBoxOrderFile("LV", { ...o, product: "PSS", fg: "FG-NEW-1", design: "D-9" }, o);
+    expect(f.issues).toEqual([]);
+    const [c] = boxPlanDiff(f, inp.plans.LV, inp.calc).changed;
+    expect(c.set.map((s) => [s.field, s.was, s.now])).toEqual([["FG", o.fg, "FG-NEW-1"], ["Product", "USS", "PSS"], ["Design", o.design, "D-9"]]);
+    expect([c.next[LV.product!], c.next[LV.fg], c.next[6], c.next[LV.qty]]).toEqual(["PSS", "FG-NEW-1", "D-9", o.qty]);
+    expect(changeKinds(c.set)).toEqual({ cancel: false, model: true });
+    expect(typedBoxOrderFile("LV", { ...o, product: "FP" }, o).issues).toEqual(["the product is USS or PSS"]);
+    const m = boxOrderOf("MB", inp.plans.MB, boxOrderOf("MB", inp.plans.MB, String(inp.plans.MB.slice(3).find((r) => String(r[MB.mo]).includes("/MO/"))![MB.mo]))!.mo)!;
+    expect(typedBoxOrderFile("MB", { ...m, product: "CT MB" }, m).issues).toEqual([expect.stringMatching(/DMB or SMB/)]);
+  });
+
+  it("an order cancelled by hand (#400): quantity 0, a cancel; the engine counts it closed on the Plan Tracker", () => {
+    const o = boxOrderOf("LV", inp.plans.LV, "11956-003")!;
+    const d = boxPlanDiff(typedBoxOrderFile("LV", { ...o, qty: 0 }, o), inp.plans.LV, inp.calc);
+    expect(changeKinds(d.changed[0].set)).toEqual({ cancel: true, model: false });
+    expect(reasonAskedOf(d.changed)).toBe("Say why the order is cancelled.");
+    const plan = applyTxPlanDiff(inp.plans.LV, inp.calc, d).plan;
+    const row = lvTrackerRows(ENG.computeAll({ ...inp, plans: { ...inp.plans, LV: plan } })).find((r) => r.mo === "SF01/MO/11956-003")!;
+    expect([row.state.required, row.status]).toEqual([0, "closed"]);
+  });
+
+  it("a file's model difference is applied only when ticked (#400)", () => {
+    const LVp = ENG.PLAN.LV, i = inp.plans.LV.findIndex((r) => String(r[LVp.mo]).trim() === "SF01/MO/11956-003");
+    const line = [...inp.plans.LV[i]];
+    line[LVp.fg] = "FG-FROM-FILE";
+    const file = { line: "LV" as const, month: String(line[LVp.week!]), lines: [line], issues: [] };
+    const off = boxPlanDiff(file, inp.plans.LV, inp.calc).changed;
+    expect(off.map((c) => [c.set.length, c.kept.map((k) => [k.field, k.now])])).toEqual([[0, [["FG", "FG-FROM-FILE"]]]]);
+    const on = boxPlanDiff(file, inp.plans.LV, inp.calc, new Set(["SF01/MO/11956-003"])).changed;
+    expect(on.map((c) => [c.set.map((k) => [k.field, k.now]), c.kept.length, c.next[LVp.fg]])).toEqual([[[["FG", "FG-FROM-FILE"]], 0, "FG-FROM-FILE"]]);
   });
 
   it("an MO in two plan months is found in the month picked (REC-7)", () => {
