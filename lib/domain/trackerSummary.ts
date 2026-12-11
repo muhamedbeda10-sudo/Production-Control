@@ -73,10 +73,11 @@ export function openFirst<T extends { status: string }>(sheet: T[], withClosed: 
   return { rows: withClosed ? sheet : open, hasClosed: withClosed, closedTotal: sheet.length - open.length };
 }
 
-/** Shared by the UI and the assistant: neither reinterprets the other's filters. */
 /** The rows whose BoM has no Parts Map (`noMap`: the BoMs, lower case): their Parts # papers make no units (#403). */
 export const noPartsMapRows = <T extends { bom: string }>(rows: readonly T[], noMap: ReadonlySet<string>): T[] =>
   rows.filter((r) => noMap.has(r.bom.trim().toLowerCase()));
+
+/** Shared by the UI and the assistant: neither reinterprets the other's filters. */
 
 export function filterMasterTracker<T extends MasterSummaryRow>(rows: readonly T[], f: TrackerFilters): T[] {
   const needle = (f.q ?? "").trim().toUpperCase();

@@ -130,7 +130,9 @@ const STAGE_OPTS = TRACKER_STAGE_ORDER.map((value) => ({ value, label: deptLabel
 /** What a right-click landed on: one MO's row, or a merged BOM's. */
 type MenuTarget = { kind: "mo"; row: MasterTrackerRow } | { kind: "group"; bom: string; members: MasterTrackerRow[] };
 
-/** How many open orders have a BoM with no Parts Map (their Parts # papers make no units, #403), and a switch that shows
+const NO_BOMS: readonly string[] = [];
+
+/** How many of the orders listed have a BoM with no Parts Map (their Parts # papers make no units, #403), and a switch that shows
  *  them alone; the BoMs are seeded and saved on Plan orders › Parts maps. */
 function NoPartsMapNote({ rows, only, toggle }: { rows: readonly { bom: string }[]; only: boolean; toggle: () => void }) {
   if (!rows.length && !only) return null;
@@ -138,8 +140,8 @@ function NoPartsMapNote({ rows, only, toggle }: { rows: readonly { bom: string }
   return (
     <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5 font-semibold text-warn-fg">
       <IconTag kind="notLinked" label="No parts map" />
-      {formatFigure(rows.length)} open order{rows.length === 1 ? "" : "s"} ({formatFigure(boms)} BoM{boms === 1 ? "" : "s"}) with no parts map: their Parts # papers make no units.
-      <button type="button" className="underline" aria-pressed={only} onClick={toggle}>{only ? "Show all orders" : "Show them"}</button>
+      {formatFigure(rows.length)} of the orders listed ({formatFigure(boms)} BoM{boms === 1 ? "" : "s"}) {rows.length === 1 ? "has" : "have"} no parts map: their Parts # papers make no units.
+      <button type="button" className="no-print underline" aria-pressed={only} onClick={toggle}>{only ? "Show all orders" : "Show them"}</button>
     </span>
   );
 }
@@ -148,7 +150,7 @@ export function MasterTrackerTable({
   rows,
   hasClosed,
   closedTotal,
-  noPartsMap = [],
+  noPartsMap = NO_BOMS,
   prefs = {},
   seeCloseout = true,
   closeoutLog = false,
@@ -279,18 +281,18 @@ export function MasterTrackerTable({
   // picked, finished) leave the sheet — a department reads only what it owes
   const [hideDoneSaved, setHideDone] = useSavedFilter("tracker.hideDone");
   const hideDone = hideDoneSaved === "1";
-  // the orders whose BoM has no Parts Map (#403): counted over the open orders, shown alone on a click
+  // the orders whose BoM has no Parts Map (#403): counted over the orders the filters list, shown alone on a click
   const noMap = useMemo(() => new Set(noPartsMap), [noPartsMap]);
   const [noMapSaved, setNoMapOnly] = useSavedFilter("tracker.noMap");
   const noMapOnly = noMapSaved === "1";
-  const noMapOpen = useMemo(() => noPartsMapRows(filterMasterTracker(rows, {}), noMap), [rows, noMap]);
   // the picked departments, Delivered with them: done there means delivered in full
   const madeStages = stages;
-  const filtered = useMemo(
+  const { rows: filtered, noMapRows } = useMemo(
     () => {
       const base = filterMasterTracker(rows, { q, month, status, week });
-      const shown = noMapOnly ? noPartsMapRows(base, noMap) : base;
-      return hideDone ? shown.filter((r) => !masterDoneAt(r, madeStages)) : shown;
+      const listed = hideDone ? base.filter((r) => !masterDoneAt(r, madeStages)) : base;
+      const noMapRows = noPartsMapRows(listed, noMap);
+      return { rows: noMapOnly ? noMapRows : listed, noMapRows };
     },
     [rows, q, month, status, week, hideDone, madeStages, noMapOnly, noMap]
   );
@@ -475,11 +477,11 @@ export function MasterTrackerTable({
         ))}
       </div>
       <TrackerLegend />
-      {(mtrTo || shotUnplaced || noMapOpen.length > 0) && (
+      {(mtrTo || shotUnplaced || noMapOnly || noMapRows.length > 0) && (
         <p className="print-keep -mt-1 mb-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-center text-xs" role="note">
           <MtrNote mtrTo={mtrTo} papersTo={papersTo} countedTo={countedTo} />
           <UnplacedShotNote unplaced={shotUnplaced} />
-          <NoPartsMapNote rows={noMapOpen} only={noMapOnly} toggle={() => setNoMapOnly(noMapOnly ? "" : "1")} />
+          <NoPartsMapNote rows={noMapRows} only={noMapOnly} toggle={() => setNoMapOnly(noMapOnly ? "" : "1")} />
         </p>
       )}
 
