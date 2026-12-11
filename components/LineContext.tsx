@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { DEFAULT_LINE, LINE_PARAM, hrefWithLine, lineKey, lineParam, type ProductLine } from "@/lib/domain/lines";
 
 // Which product line the browser is looking at, for the client components that

@@ -54,7 +54,10 @@ export async function getActiveLine(): Promise<ProductLine> {
  *  (defaultLineOf) — the one rule the server's getActiveLine, the layout's
  *  LineProvider and an automation run on the person's behalf all use. */
 export function ownLine(user: User | null): ProductLine {
-  return user ? defaultLineOf(parsePerms(user.perms ?? ""), user.isAdmin) : DEFAULT_LINE;
+  if (!user) return DEFAULT_LINE;
+  // the keys it holds (an old merged key read as its successor) and the ones it stores, retired included (defaultLineOf)
+  const stored = (user.perms ?? "").split(",").map((k) => k.trim());
+  return defaultLineOf([...parsePerms(user.perms ?? ""), ...stored], user.isAdmin);
 }
 
 /** Run `fn` with every loader inside it reading `line`, whatever the address

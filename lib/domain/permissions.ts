@@ -173,16 +173,19 @@ export function permDef(key: string): PermDef | undefined {
 }
 
 // The keys that make someone a worker of one line: the LV Panels group's
-// for the panels; the departments', the Plan Tracker's and the transformer
-// side of every per-line job for the transformers.
-const keysOf = (category: string) => new Set(PERM_CATEGORIES.filter((c) => c.name === category).flatMap((c) => c.perms.map((p) => p.key)));
-const LV_KEYS = keysOf("LV Panels"), MB_KEYS = keysOf("Meter Boxes");
+// for the panels; the departments' and the transformer side of every
+// per-line job for the transformers. The drawing & nesting keys left the
+// catalogue (#397) but still say whose line an account was made for, so an
+// account that stores one keeps opening on its own line.
+const keysOf = (category: string) => PERM_CATEGORIES.filter((c) => c.name === category).flatMap((c) => c.perms.map((p) => p.key));
+const LV_KEYS = new Set([...keysOf("LV Panels"), "lv.prep"]), MB_KEYS = new Set([...keysOf("Meter Boxes"), "mb.prep"]);
 const TR_KEYS = new Set([
-  ...PERM_CATEGORIES.filter((c) => c.name === "Departments" || c.name === "Plan Tracker").flatMap((c) => c.perms.map((p) => p.key)),
+  ...keysOf("Departments"), "tracker.prep",
   ...(["import", "closeout"] as const).map((job) => linePermKey("TR", job)),
 ]);
 
-/** The line a screen opens on for this person when its address names none:
+/** The line a screen opens on for this person when its address names none (`perms`: the keys as stored, retired ones
+ *  included):
  *  the panels for someone who records on the panels (and maybe the boxes) but
  *  not the transformers, the meter boxes for someone who records only on the
  *  boxes, the transformers for everyone else — admins included. Only where a

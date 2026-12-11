@@ -10,7 +10,7 @@ import type { SheetCols } from "@/lib/domain/sheet";
 import { formatDate, formatDateTime } from "@/lib/domain/format";
 import { Badge, IconTag, STATUS_TONE } from "@/components/Badge";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useEffectEvent, useMemo, useState, Fragment, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState, Fragment } from "react";
 import { CLOSEOUT_PRODUCTS, CLOSEOUT_STATUSES, CLOSEOUT_OPEN_STATUS, CLOSEOUT_DONE_STATUS, CLOSEOUT_CANCELLED_STATUS, CANCEL_NEEDS_NOTE, cancelLocked, reasonNotes, isCancelledStatus, isDoneStatus, isOpenStatus, EMPTY_CLOSEOUT_FILTERS, parseStoredCloseoutFilters, filterCloseoutEntries, visibleCloseoutEntries, groupCloseoutEntries, splitRowsUnderParents, clusterBySoi, closeoutItemTotals, closeoutScopeLabel, singleDayOf, type CloseoutEntryView, type CloseoutGroup, type CloseoutFilters } from "@/lib/domain/closeout";
 import { LV_PRODUCTS } from "@/lib/domain/lv";
 import { PRODUCT_LINES, isProductLine, resolveLine, type ProductLine } from "@/lib/domain/lines";

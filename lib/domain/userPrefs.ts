@@ -10,10 +10,9 @@ export const TRACKER_PREF_KEYS = ["tracker:cols", "tracker:collapsed"] as const;
 /** The LV Panels tracker's columns ("v1|mo,product,…"). */
 export const LV_TRACKER_PREF_KEYS = ["lvtracker:cols"] as const;
 /** The MATERIAL sheet's columns ("v1|mtr,soi,…") — the transformers' only. */
-export const MATERIAL_PREF_KEYS = ["material:cols"] as const;
 /** The newest "What's new" entry this person has opened the list on — the
  *  ones after it are counted on the button. */
-const ALL_KEYS = [...TRACKER_PREF_KEYS, ...LV_TRACKER_PREF_KEYS, ...MATERIAL_PREF_KEYS] as const;
+const ALL_KEYS = [...TRACKER_PREF_KEYS, ...LV_TRACKER_PREF_KEYS] as const;
 /** A table's column order, dragged into place — one setting a table
  *  (lib/domain/columnOrder: "tables:order:" and the table's key). */
 export type TableOrderPrefKey = `${typeof TABLE_ORDER_PREFIX}${string}`;

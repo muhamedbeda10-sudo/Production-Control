@@ -472,11 +472,10 @@ main table td.text-sm {
    follow the theme: each is mixed from the theme's own colours. */
 /* The page's colour, by its area (lib/domain/pageTone.ts sets html[data-tone]):
    the heads' wash and rule, the bars' line and the section headings take it —
-   the brand's green for planning and production, plum, material's
-   amber, people's blue, the assistant's violet, the settings' grey. */
+   the brand's green for planning and production, plum for closing,
+   people's blue, the assistant's violet, the settings' grey. */
 :root { --page-accent: var(--brand); --page-tint: var(--brand-light); --page-ink: var(--brand-ink); }
 html[data-tone="closeout"] { --page-accent: var(--closeout-head); --page-tint: var(--closeout-tint); --page-ink: var(--closeout-fg); }
-html[data-tone="material"] { --page-accent: var(--viz-5); --page-tint: var(--warn-bg); --page-ink: var(--warn-fg); }
 html[data-tone="people"] { --page-accent: var(--viz-2); --page-tint: var(--info-bg); --page-ink: var(--info-fg); }
 html[data-tone="ai"] { --page-accent: var(--viz-4); --page-tint: color-mix(in srgb, var(--viz-4) 16%, var(--surface)); --page-ink: color-mix(in srgb, var(--viz-4) 72%, var(--foreground)); }
 html[data-tone="settings"] { --page-accent: var(--muted); --page-tint: var(--surface-3); --page-ink: var(--foreground); }

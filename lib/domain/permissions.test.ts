@@ -119,6 +119,12 @@ describe("the line a screen opens on for a person", () => {
     expect(defaultLineOf(["lv.plans", "plans.import"], false)).toBe("TR");
   });
 
+  it("still reads a retired drawing & nesting key as its line (#397): the account keeps opening on its own", () => {
+    expect(defaultLineOf(["lv.prep"], false)).toBe("LV");
+    expect(defaultLineOf(["mb.prep"], false)).toBe("MB");
+    expect(defaultLineOf(["lv.prep", "tracker.prep"], false)).toBe("TR");
+  });
+
   it("is the transformers' for someone tied to neither line", () => {
     expect(defaultLineOf([], false)).toBe("TR");
     expect(defaultLineOf(["workers.manage"], false)).toBe("TR");
