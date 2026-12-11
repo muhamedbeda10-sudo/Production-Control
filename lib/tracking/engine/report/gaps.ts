@@ -36,7 +36,7 @@ export function gapsReport(ctx: GapsReportDeps) {
   // Output only, whole day (no shift filter): nothing here feeds a plan, a tile or another tab.
   function gapsTab() {
     const W = 12, out: Grid = [], gx: GapsRaw = { expected: 0, toClose: 0, noPaper: [], attNoProd: [], prodNoAtt: [], sup: 0, supOpen: 0, below: [0, 0, 0], rules: {}, opUnits0: 0, opMOs0: 0, opUnits: 0, opMOs: 0 };
-    const named: PaperGaps = { expected: [], below: [], supplied: [], belowRows: [] };
+    const named: PaperGaps = { expected: [], below: [], noAttendance: [], supplied: [], belowRows: [] };
     if (!rdNum || RD < TRACK_START || SHF) { // a whole-day view: kept only for the whole-day run (rsPartsFor_ drops it under a shift filter)
       return { view: { top: '', rows: [padRow(['N', SHF ? 'Whole day only' : (rdNum ? 'Recording starts on ' + fmtDMY(TRACK_START) + ': no papers are expected before it' : 'Pick a report day')], W)], raw: gx, off: true }, named };
     }
@@ -99,6 +99,7 @@ export function gapsReport(ctx: GapsReportDeps) {
       pRows.push([issues.length ? 'W' : 'D', e.d, e.l, cells[0], cells[1], attc[0], attc[1], '', '', '', '', issues.join('   ·   ')]);
       named.expected.push({ dept: e.d, line: e.l, listed: true, day: slots[0], night: slots[1] });
     });
+    named.noAttendance = gx.prodNoAtt.map(function (x) { return { dept: x.dept, shift: x.shift, from: x.from }; });
     gx.attNoProd.forEach(function (x) { // the same department + shift also has a paper not received (on any of its lines): one gap, not two
       x.noPaper = gx.noPaper.some(function (p) { return p.dept === x.dept && p.shift === x.shift; }); if (x.noPaper) both++;
     });

@@ -149,7 +149,7 @@ export interface AttSlot { p: number; cp: number; real: number; from: string }
 /** Paper gaps of the report day: what the Dashboard line and the gaps popup read. */
 export interface GapsRaw {
   expected: number; toClose: number; noPaper: { dept: string; line: string; shift: string }[];
-  attNoProd: { dept: string; shift: string; present: number; noPaper?: boolean }[]; prodNoAtt: { dept: string; shift: string; from: string }[];
+  attNoProd: { dept: string; shift: string; present: number; noPaper?: boolean }[]; prodNoAtt: NoAttendance[];
   sup: number; supOpen: number; below: number[]; rules: Record<string, number[]>; opUnits0: number; opMOs0: number; opUnits: number; opMOs: number;
 }
 /** A department + line's paper of one shift on the report day: received (its Log rows), a zero paper, not expected
@@ -159,9 +159,13 @@ export interface PaperSlot { state: "received" | "zero" | "notExpected" | "dayOf
 export interface ExpectedPaper { dept: string; line: string; listed: boolean; day: PaperSlot; night: PaperSlot }
 /** An MO component whose earlier stage has fewer pieces recorded than a later stage (Paper gaps). */
 export interface StageBelow { dept: string; mo: string; line: Cell; part: string; stage: string; recorded: number; laterStage: string; laterRecorded: number | ""; newOnDay: number; open: number; fgBom: string }
+/** A department + shift of the report day with production rows and no attendance sheet of its own: its attendance is
+ *  carried from an earlier day (`from`, the sheet's old carried rows, D127) or there is none (`from` ""), so it counts 0. */
+export interface NoAttendance { dept: string; shift: string; from: string }
 /** Paper gaps by name (whole-day runs only; empty under a shift): the expected papers, the stages recorded below a later
- *  one, and the two report sections the Delayed MOs view adds (supplied with no painting record, recorded below). */
-export interface PaperGaps { expected: ExpectedPaper[]; below: StageBelow[]; supplied: Grid; belowRows: Grid }
+ *  one, the department shifts with production and no attendance sheet, and the two report sections the Delayed MOs view
+ *  adds (supplied with no painting record, recorded below). */
+export interface PaperGaps { expected: ExpectedPaper[]; below: StageBelow[]; noAttendance: NoAttendance[]; supplied: Grid; belowRows: Grid }
 /** The Pieces tab: MOs with pieces that do not make a whole unit yet, and where each block starts (links). */
 export interface PiecesView { top: string; rows: Grid; raw: { mos: number; loose: number; left: number }; at: Record<string, number> }
 /** A month on the Dashboard: its name, the days worked, the calendar month of its days when that differs (a plan month). */

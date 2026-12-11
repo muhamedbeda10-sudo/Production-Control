@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import { guardTab } from "@/lib/server/auth";
-import { reportFor } from "@/lib/server/tracking";
+import { noAttendanceOfDay, reportFor } from "@/lib/server/tracking";
 import { ENG } from "@/lib/tracking/engine";
 import { isoOf } from "@/lib/domain/dates";
 import { SHIFTS } from "@/lib/tracking/days";
@@ -79,6 +79,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const anchored = new Set<DashLine>(); // the first delayed MO of each line carries its line's anchor
   const scope = month ? `MOs planned in ${month}` : "all plan MOs";
   const dayName = rep.rd !== null ? dayText(rep.rd) : "";
+  // department shifts that recorded production with no attendance paper: they count 0 people (#402), on the shift shown
+  const noAtt = day ? ((await noAttendanceOfDay(day).catch(() => null)) ?? []).filter((g) => rep.shift.id === "full" || g.shift === rep.shift.label) : [];
   const lastMtr = lastMtrDay(rep.inp), mtrTo = lastMtr === null ? null : isoOf(lastMtr);
 
   return (
@@ -120,7 +122,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               sub={`Day ${fmt(v.day.pcsDay[s])} · Night ${fmt(v.day.pcsNight[s])}`} />
           ))}
           <Tile href={tracker("TX", "all")} label="Supplied to Area 2" value={fmt(v.day.supplied)} sub={`${v.day.mtrLines} MTR lines`} />
-          <Tile href={`/shifts?${new URLSearchParams({ day })}`} label="Workers present" value={fmt(v.day.present)} sub={`TR ${v.day.presentTR} · LV/MB ${v.day.presentLV} · absent ${v.day.absent}`} />
+          <Tile href={`/shifts?${new URLSearchParams({ day })}`} label="Workers present" value={fmt(v.day.present)} sub={`TR ${v.day.presentTR} · LV/MB ${v.day.presentLV} · absent ${v.day.absent}`}
+            alert={noAtt.length ? `${noAtt.length} shift${noAtt.length === 1 ? "" : "s"} with production, no attendance paper` : undefined} />
         </div>
       </Section>
 
@@ -242,14 +245,15 @@ function Section({ title, sub, children }: { title: string; sub?: string; childr
   );
 }
 
-function Tile({ href, label, value, sub, tone, meter, color }: { href?: string; label: string; value: string; sub: string; tone?: "ok" | "bad"; meter?: number | null; color?: string }) {
+function Tile({ href, label, value, sub, tone, meter, color, alert }: { href?: string; label: string; value: string; sub: string; tone?: "ok" | "bad"; meter?: number | null; color?: string; alert?: string }) {
   const body = <>
     <div className="text-xs text-muted">{label}</div>
     <div className={`kpi-value ${tone === "bad" ? "text-bad-fg" : tone === "ok" ? "text-ok-fg" : ""}`}>{value}</div>
     {meter !== undefined && <Meter value={meter ?? 0} color={color} size="sm" className="mt-1" />}
     <div className="mt-0.5 line-clamp-2 text-label text-muted">{sub}</div>
+    {alert && <div className="mt-0.5 flex items-start gap-1 text-label font-semibold text-bad-fg"><AlertTriangle size={12} aria-hidden className="mt-px shrink-0" />{alert}</div>}
   </>;
-  const title = `${label}: ${value} · ${sub}`;
+  const title = `${label}: ${value} · ${sub}${alert ? ` · ${alert}` : ""}`;
   return href ? <Link prefetch={false} href={href} className="kpi dash-tile block" title={title}>{body}</Link> : <div className="kpi" title={title}>{body}</div>;
 }
 

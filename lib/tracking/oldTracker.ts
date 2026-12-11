@@ -183,8 +183,17 @@ export function sheetOrderRows(tracker: { tr: MasterTrackerRow[]; lv: LvTrackerR
 
 // ---------- the old Shifts screen's attendance, from the engine (Beda 09-12 15:48) ----------
 
-/** One department's day as the engine's Daily Report counts it (its carry and forklift rules applied). */
-export interface EngineAttRow { dept: string; total: number; present: number; absent: number; overtime: number; recorded: boolean; typed: boolean }
+/** Where a department's attendance of one shift comes from (#402): read from the papers, typed on Shifts, carried from
+ *  an earlier day (`from`, the sheet's old carried rows; the app carries nothing since 09-12), or none although the shift
+ *  recorded production ("noPaper": counted 0 people). A shift with neither attendance nor production is left out. */
+export interface AttShiftState { shift: "Day" | "Night"; state: "papers" | "typed" | "carried" | "noPaper"; from?: string }
+/** A shift's state in words, as Shifts and the assistant say it. */
+export function attShiftText(s: AttShiftState): string {
+  const what = s.state === "papers" ? "from the papers" : s.state === "typed" ? "typed on Shifts" : s.state === "carried" ? `carried from ${s.from}` : "production recorded, no attendance paper (counted 0)";
+  return `${s.shift}: ${what}`;
+}
+/** One department's day as the engine's Daily Report counts it (its carry and forklift rules applied), and its shifts. */
+export interface EngineAttRow { dept: string; total: number; present: number; absent: number; overtime: number; shifts: AttShiftState[] }
 
 /** The sheet's attendance departments as the old roster's (Shifts' line / section filter and its 30-day strip); a
  *  department the old roster has no row for (forklift, material handler, LV welding) has none. */
@@ -194,16 +203,30 @@ export const ATT_ROSTER: Record<string, RosterDept> = {
   "bending lv/mb": "Bending", "uss/mb painting": "PaintingLV",
 };
 
-/** The day's attendance by line, as the engine counts it for the report day (`out`: a whole-day run of `rd`).
- *  `recorded`: the day has its own row for the department (else the engine carried the last one, or it is the fixed
- *  forklift count); `typed`: that row was typed on Shifts. */
+const CARRIED = /carried from (\d\d-\d\d-\d{4})/;
+const ATT_SHIFTS = ["Day", "Night"] as const;
+
+/** The day's attendance by line, as the engine counts it for the report day (`out`: a whole-day run of `rd`), with each
+ *  department's shifts: where its attendance comes from, or production with no attendance sheet (the engine's Paper gaps,
+ *  `noAttendance`). A department with no shift listed has no row of its own (the fixed forklift count, or nobody). */
 export function engineAttendance(inp: TrackInputs, out: TrackOutput, rd: number): { line: "TR" | "LV"; rows: EngineAttRow[] }[] {
-  const day = attendanceRecords(inp.att).filter((r) => r.date === rd);
-  const own = new Set(day.map((r) => low(r.dept))), typed = new Set(day.filter((r) => r.note === TYPED_NOTE).map((r) => low(r.dept)));
+  const seen = new Map<string, AttShiftState>(); // dept|shift -> its state; a real row wins over a carried one (D127)
+  for (const r of attendanceRecords(inp.att)) {
+    const shift = ATT_SHIFTS.find((s) => s === cellText(r.shift).trim());
+    if (r.date !== rd || !shift) continue;
+    const k = `${low(r.dept).trim()}|${shift}`, carried = CARRIED.exec(cellText(r.note));
+    if (carried) { if (!seen.has(k)) seen.set(k, { shift, state: "carried", from: carried[1] }); }
+    else if (seen.get(k)?.state !== "papers") seen.set(k, { shift, state: r.note === TYPED_NOTE ? "typed" : "papers" });
+  }
+  for (const g of out.result.papers.noAttendance) {
+    const shift = ATT_SHIFTS.find((s) => s === g.shift), k = `${g.dept.trim().toLowerCase()}|${shift}`;
+    if (shift && !g.from && !seen.has(k)) seen.set(k, { shift, state: "noPaper" });
+  }
   return out.result.attendance
     .map(({ area, depts }) => ({ line: area, rows: depts.map((d): EngineAttRow => {
       const dept = cellText(d.dept);
-      return { dept, total: d.total, present: d.present, absent: d.absent, overtime: d.overtime, recorded: own.has(low(dept)), typed: typed.has(low(dept)) };
+      const shifts = ATT_SHIFTS.flatMap((s) => seen.get(`${dept.trim().toLowerCase()}|${s}`) ?? []);
+      return { dept, total: d.total, present: d.present, absent: d.absent, overtime: d.overtime, shifts };
     }) }))
     .filter((g) => g.rows.length);
 }

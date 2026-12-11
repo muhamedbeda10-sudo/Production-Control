@@ -10,7 +10,7 @@ import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
-import { ATT_COLS, ENG, LOG_COLS, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type OrderParts, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
+import { ATT_COLS, ENG, LOG_COLS, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
 import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
@@ -861,6 +861,14 @@ export async function engineAttendanceHistory(depts: readonly RosterDept[], hrs:
 // ---------- Read papers: the day's expected papers and the stage warnings (Beda 09-12 15:25, D208) ----------
 
 const STAGE_CHECK_DAYS = 3; // a review holds one paper day, two at most: more days are not checked (half a second each)
+
+/** The department shifts of the day with production and no attendance paper, counted 0 people (#402; the engine's Paper
+ *  gaps, a whole-day run: the Dashboard's own run may be one shift). Null: no inputs, or not a day. */
+export async function noAttendanceOfDay(dayISO: string): Promise<NoAttendance[] | null> {
+  const held = await inputsInForce(), rd = serialOf(dayISO);
+  if (!held || rd === null) return null;
+  return (await runOf(held, { rd, shift: WHOLE_DAY }).out).result.papers.noAttendance.filter((g) => !g.from);
+}
 
 /** The papers the day expects and which of them are recorded (the engine's Paper gaps table of the day). */
 export async function papersOfDay(dayISO: string): Promise<PaperChip[] | null> {
