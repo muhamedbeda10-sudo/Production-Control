@@ -8,7 +8,8 @@ import { N, blank, col, eq, isNum, lc, padRow, str, trimS, fmtInt, type Cell, ty
 import { fmtDMY, monthLabel } from "../dates";
 import { PLAN, STAGE_ORDER, type Line } from "../layout";
 import { keyMark } from "./format";
-import type { OrderStage, Order, PartsMap, Placed, PlanOut, CalcNum, PcsGot, LogView } from "../types";
+import { isNK } from "../stages";
+import type { OrderStage, Order, PartsMap, Placed, PlanOut, CalcNum, PcsGot, LogView, OrderParts, OrderPartsStage } from "../types";
 
 const DET_R0 = 4; // the first sheet row of the Details tab's blocks
 
@@ -44,6 +45,7 @@ export function detailsReport(ctx: DetailsReportDeps) {
     });
     const cs: Record<string, OrderStage[]> = {}; calc.forEach(function (c) { (cs[c.order.key] = cs[c.order.key] || []).push(c); });
     const got = pcsGot(1e12, 'pcsToDate'); let nMO = 0;
+    parts = {};
     function cellOf(c: OrderStage): Cell { const P = PLAN[c.order.tab], g = planOut[c.order.tab].grid[c.order.rowIdx - 3]; return g ? g[(c.planCol as number) - P.doneFrom] : ''; }
     [['TX', 'TRANSFORMERS'], ['MB', 'METER BOXES'], ['LV', 'LV PANELS / USS']].forEach(function (ln) {
       const os = orders.filter(function (o) { return o.tab === ln[0] && cs[o.key]; }); if (!os.length) return;
@@ -54,6 +56,15 @@ export function detailsReport(ctx: DetailsReportDeps) {
         nMO++; at[lc(o.key)] = DET_R0 + out.length; fK = lc(o.key);
         const mon = isNum(o.planMonth) ? monthLabel(o.planMonth) : str(o.planMonth);
         push(['M', o.mo || ('SOI ' + str(o.soi)), blank(o.soi) ? '' : 'SOI ' + str(o.soi), fgBom(o), mon, 'Plan qty ' + fmtInt(o.plannedQty), str(o.status), str(o.product)]); // H: kVA · rating (TX) / product (D202: the MO popup)
+        const typed: OrderParts = { key: str(o.key), line: o.tab, mo: str(o.mo), soi: str(o.soi), fgBom: fgBom(o), month: mon, plannedQty: o.plannedQty, status: str(o.status), components: [] };
+        parts[lc(o.key)] = typed;
+        function stageOf(c: OrderStage, allDone: boolean): OrderPartsStage {
+          let comp = typed.components.find(function (x) { return eq(x.component, c.part); });
+          if (!comp) typed.components.push(comp = { component: str(c.part), allDone, stages: [] });
+          const st: OrderPartsStage = { stage: allDone ? '' : str(c.stage), plan: c.qty, done: allDone ? c.qty : N(c.pcsToDate), left: allDone ? 0 : Math.max(c.qty - N(c.pcsToDate), 0), parts: [] };
+          comp.stages.push(st);
+          return st;
+        }
         push(['H', 'Component', 'Stage', 'Plan', 'Done', 'Left', 'Part #', 'Part  ·  KEY = makes the unit', 'Pcs / unit', 'Needed pcs', 'Done pcs', 'Left pcs']);
         const list = cs[o.key].filter(function (c) { const v = cellOf(c); return isNum(c.planCol) && isNum(c.qty) && v !== '-' && v !== 'OSP'; }), cOrd: string[] = [];
         list.forEach(function (c) { if (cOrd.indexOf(str(c.part)) < 0) cOrd.push(str(c.part)); });
@@ -64,9 +75,10 @@ export function detailsReport(ctx: DetailsReportDeps) {
           if (one && k in at) { at[lc(o.key + '|' + str(c.part) + '|' + str(c.stage))] = at[k]; return; } // a component done at every stage: one row
           if (!(k in at)) at[k] = DET_R0 + out.length;
           at[lc(o.key + '|' + str(c.part) + '|' + str(c.stage))] = DET_R0 + out.length;
-          if (one) { push(['C', str(c.part), 'All stages done', c.qty, c.qty, 0], canC(c.part)); return; }
+          if (one) { push(['C', str(c.part), 'All stages done', c.qty, c.qty, 0], canC(c.part)); stageOf(c, true); return; }
           const done = N(c.pcsToDate), units = Math.min(done, c.qty);
           push(['C', str(c.part), str(c.stage), c.qty, done, Math.max(c.qty - done, 0)], canC(c.part));
+          const st = stageOf(c, false);
           if (o.tab === 'TX' && eq(c.stage, 'Bending')) return; // TX Bending = Cutting (D148): the parts are under Cutting
           const g = got[lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part)];
           const map = g ? g.map : (o.tab === 'TX' && eq(c.stage, 'Cutting') && units < c.qty ? pmap[lc(str(col(o.row, PLAN.TX.bom)) + '|' + str(c.part))] : null);
@@ -74,7 +86,13 @@ export function detailsReport(ctx: DetailsReportDeps) {
           Object.keys(map).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
             const p = map[n].pcs, need = c.qty * p, d = pcsDone(c, map, n, units, g ? g.loose[n] : 0, 1e12);
             push(['D', '', '', '', '', '', g && g.conv ? '' : n, g && g.conv ? str(c.part) : (map[n].name || legName[lc(str(c.part) + '|' + n)] || '') + keyMark(map, n), p, need, d, need - d], canC(c.part));
+            st.parts.push({ no: g && g.conv ? null : n, name: g && g.conv ? str(c.part) : (map[n].name || legName[lc(str(c.part) + '|' + n)] || ''), key: !isNK(map, n), perUnit: p, needed: need, done: d, left: need - d, missing: false });
           });
+          // the parts that hold the next whole unit back (D098): the key parts with no pieces beyond the units made, once
+          // another key part is ahead of them (before that the component is simply not started)
+          const unitsOf = function (x: OrderPartsStage['parts'][number]) { return Math.floor(x.done / x.perUnit); };
+          const keys = st.parts.filter(function (x) { return x.key; });
+          if (units < c.qty && keys.some(function (x) { return unitsOf(x) > units; })) keys.forEach(function (x) { x.missing = unitsOf(x) <= units; });
         });
         const ls = (ix[o.key] || []).slice().sort(function (a, b) {
           const x = log[a.i], y = log[b.i]; return (N(x.date) - N(y.date)) || ((eq(x.shift, 'Night') ? 1 : 0) - (eq(y.shift, 'Night') ? 1 : 0)) || a.i - b.i;
@@ -92,5 +110,7 @@ export function detailsReport(ctx: DetailsReportDeps) {
     const top = 'To date' + (last !== null ? ' (last record ' + fmtDMY(last) + ')' : '') + '   ·   ' + fmtInt(nMO) + ' MOs on the plans   ·   tap an MO or a number on a plan or report tab to come here';
     return { rows: out, at: at, top: top };
   }
-  return { detailsTab };
+  // the same blocks by name (#390: the Parts window), built in the same pass as the tab so the two never differ
+  let parts: Record<string, OrderParts> = {};
+  return { detailsTab, orderParts: function () { return parts; } };
 }

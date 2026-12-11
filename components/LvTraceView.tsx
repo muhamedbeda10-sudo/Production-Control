@@ -13,6 +13,7 @@ import type { SheetCols } from "@/lib/domain/sheet";
 import { Fragment } from "react";
 import type { LvTraceEvent, LvTraceResult } from "@/lib/server/lvTrace";
 import { Badge, IconTag } from "@/components/Badge";
+import { OrderPartsButton } from "@/components/OrderPartsButton";
 import { formatDate } from "@/lib/domain/format";
 import { DayText } from "@/components/DateText";
 
@@ -60,6 +61,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
           {urgent > 0 && <IconTag kind="urgent" />}
           {[...new Set(t.members.map((m) => m.product).filter(Boolean))].map((p) => <Badge key={p}>{p}</Badge>)}
         </>}
+        end={t.scope === "mo" ? <OrderPartsButton line={t.line} mo={t.key} /> : undefined}
       />
 
       <div className="kpi-strip kpi-strip-line" role="group" aria-label="The order in panels">

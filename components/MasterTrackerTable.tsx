@@ -26,12 +26,13 @@ import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, TRACKER_STAGE_ORDER, isPaintE
 import { agreedSpec, finsGroup } from "@/lib/domain/groupSpread";
 import { HOLD_LOCKED, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
+import { OrderPartsModal } from "@/components/OrderParts";
 import { BomPrepModal, BomPrepTag } from "@/components/BomPrepPopup";
 import { Badge, IconTag } from "@/components/Badge";
 import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFilterOptions, prepStateOf, type BomPrepFilter, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { itemColor } from "@/lib/domain/productColors";
-import { ChevronRight, CornerDownRight, EyeOff, Repeat, History, Search, Star, PencilRuler } from "lucide-react";
+import { ChevronRight, CornerDownRight, EyeOff, Repeat, History, Puzzle, Search, Star, PencilRuler } from "lucide-react";
 import { RowMenuButton, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
 import { moShort } from "@/lib/domain/mo";
@@ -386,6 +387,8 @@ export function MasterTrackerTable({
 
   // the order whose history is open (right-click → History)
   const [historyOf, setHistoryOf] = useState<string | null>(null);
+  // the order whose Parts window is open (right-click → Parts, #390)
+  const [partsOf, setPartsOf] = useState<string | null>(null);
   /** What the right-click menu offers for a row: the MO's, or the whole merged BOM's. */
   function menuEntries(t: MenuTarget): MenuEntry[] {
     if (t.kind === "group") {
@@ -397,6 +400,7 @@ export function MasterTrackerTable({
     const r = t.row;
     const e: MenuEntry[] = [{ heading: r.mo }];
     e.push({ key: "prep", icon: PencilRuler, label: "Drawing & nesting…", hint: `BOM ${r.bom}: ${BOM_PREP_WORDS[prepStateOf(prepMarks, r.bom)]} — mark it, or read its history`, onSelect: () => setPrepOf(r.bom) });
+    e.push({ key: "parts", icon: Puzzle, label: "Parts made / left…", onSelect: () => setPartsOf(r.mo) });
     e.push({ key: "trace", icon: Search, label: "Open trace", href: traceHref({ mo: r.mo, line: "TR" }) });
     e.push({ key: "history", icon: History, label: "History", hint: "Who changed this order and its records, and when", onSelect: () => setHistoryOf(r.mo) });
     return e;
@@ -708,6 +712,7 @@ export function MasterTrackerTable({
       </TableFrame>
       {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} target={rowMenu.menu.target} onClose={rowMenu.close} />}
       {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
+      {partsOf && <OrderPartsModal line={"TR"} mo={partsOf} onClose={() => setPartsOf(null)} />}
       {prepOf && <BomPrepModal line="TR" bom={prepOf} onClose={() => setPrepOf(null)} />}
     </div>
   );

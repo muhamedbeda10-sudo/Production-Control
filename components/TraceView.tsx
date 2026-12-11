@@ -10,6 +10,7 @@ import {
   ScrollText, Boxes, BrickWall, CalendarRange, ArrowLeft, Layers,
 } from "lucide-react";
 import { IconTag, Badge, STATUS_TONE } from "@/components/Badge";
+import { OrderPartsButton } from "@/components/OrderPartsButton";
 import { isCancelledStatus } from "@/lib/domain/closeout";
 import type { TraceResult, TracePipelineRow, TraceCloseoutRow } from "@/lib/server/trace";
 import { trackerHref, traceHref } from "@/lib/domain/links";
@@ -89,7 +90,8 @@ export function TraceView({ t, planNo, view = "", material, closeout = true, noP
           {noPartsMap && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${t.bom}: its Parts # papers are counted as pieces, never as units — seed it on the Plan Tracker's Plan orders › Parts maps`} />}
           {t.members.some((m) => m.priority) && <Badge tone="warning" icon={<Star size={11} />}>Priority</Badge>}
         </>}
-        end={
+        end={<>
+          {t.scope === "mo" && <OrderPartsButton line="TR" mo={t.key} />}
           <span className="hidden lg:inline-flex"><button
             type="button"
             onClick={() => setSidebar((v) => !v)}
@@ -100,7 +102,7 @@ export function TraceView({ t, planNo, view = "", material, closeout = true, noP
           >
             {sidebar ? <PanelRightClose size={15} aria-hidden /> : <PanelRightOpen size={15} aria-hidden />}
           </button></span>
-        }
+        </>}
       />
 
       {/* ================= the figures, in sets ================= */}

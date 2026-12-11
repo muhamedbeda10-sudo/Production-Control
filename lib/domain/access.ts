@@ -39,7 +39,7 @@ export const ACTIONS = {
   "papers.fix": { label: "Fix, void or put back a recorded row on the Log", screen: "/log", key: RECORD_PERM },
   "log.read": { label: "Read the Log: the recorded rows and their kept papers", screen: "/log" },
   // ---- the Plan Tracker ----
-  "tracker.read": { label: "Read a line's Plan Tracker: its figures (the assistant's too) and a BOM's drawing & nesting history", screen: "/tracker" },
+  "tracker.read": { label: "Read a line's Plan Tracker: its figures (the assistant's too), an MO's parts (made / left / missing) and a BOM's drawing & nesting history", screen: "/tracker" },
   "prep.mark": { label: "Mark a BOM's drawing & nesting ready", screen: "/tracker", key: (line) => linePermKey(line, "prep") },
   "partsMap.edit": { label: "Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Plan orders › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
   // ---- the transformers' material (the Material tab, or the 🧱 on the transformers' Plan Tracker) ----
