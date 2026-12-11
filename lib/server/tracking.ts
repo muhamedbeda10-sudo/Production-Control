@@ -14,7 +14,7 @@ import { ATT_COLS, ENG, LOG_COLS, WEEKLY_COLS, orderPartsOf, type Cell, type Gri
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
 import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
-import { expectedPapers, overPlanOf, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
+import { expectedPapers, noAttendanceOf, overPlanOf, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import { attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, toDateDay, trTrackerRows, txShotPlacement, type AttHistoryDay, type EngineAttRow, type ShotBlast } from "@/lib/tracking/oldTracker";
@@ -867,7 +867,7 @@ const STAGE_CHECK_DAYS = 3; // a review holds one paper day, two at most: more d
 export async function noAttendanceOfDay(dayISO: string): Promise<NoAttendance[] | null> {
   const held = await inputsInForce(), rd = serialOf(dayISO);
   if (!held || rd === null) return null;
-  return (await runOf(held, { rd, shift: WHOLE_DAY }).out).result.papers.noAttendance.filter((g) => !g.from);
+  return noAttendanceOf(await runOf(held, { rd, shift: WHOLE_DAY }).out);
 }
 
 /** The papers the day expects and which of them are recorded (the engine's Paper gaps table of the day). */

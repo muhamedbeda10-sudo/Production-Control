@@ -205,6 +205,9 @@ export const ATT_ROSTER: Record<string, RosterDept> = {
 
 const CARRIED = /carried from (\d\d-\d\d-\d{4})/;
 const ATT_SHIFTS = ["Day", "Night"] as const;
+/** A department + shift as the engine matches them (trimmed, inner spaces collapsed, any case). */
+const deptKey = (c: Cell | undefined) => cellText(c).trim().replace(/\s{2,}/g, " ").toLowerCase();
+const shiftOfCell = (c: Cell | undefined) => ATT_SHIFTS.find((s) => s.toLowerCase() === cellText(c).trim().toLowerCase());
 
 /** The day's attendance by line, as the engine counts it for the report day (`out`: a whole-day run of `rd`), with each
  *  department's shifts: where its attendance comes from, or production with no attendance sheet (the engine's Paper gaps,
@@ -212,20 +215,20 @@ const ATT_SHIFTS = ["Day", "Night"] as const;
 export function engineAttendance(inp: TrackInputs, out: TrackOutput, rd: number): { line: "TR" | "LV"; rows: EngineAttRow[] }[] {
   const seen = new Map<string, AttShiftState>(); // dept|shift -> its state; a real row wins over a carried one (D127)
   for (const r of attendanceRecords(inp.att)) {
-    const shift = ATT_SHIFTS.find((s) => s === cellText(r.shift).trim());
+    const shift = shiftOfCell(r.shift);
     if (r.date !== rd || !shift) continue;
-    const k = `${low(r.dept).trim()}|${shift}`, carried = CARRIED.exec(cellText(r.note));
+    const k = `${deptKey(r.dept)}|${shift}`, carried = CARRIED.exec(cellText(r.note));
     if (carried) { if (!seen.has(k)) seen.set(k, { shift, state: "carried", from: carried[1] }); }
     else if (seen.get(k)?.state !== "papers") seen.set(k, { shift, state: r.note === TYPED_NOTE ? "typed" : "papers" });
   }
   for (const g of out.result.papers.noAttendance) {
-    const shift = ATT_SHIFTS.find((s) => s === g.shift), k = `${g.dept.trim().toLowerCase()}|${shift}`;
+    const shift = shiftOfCell(g.shift), k = `${deptKey(g.dept)}|${shift}`;
     if (shift && !g.from && !seen.has(k)) seen.set(k, { shift, state: "noPaper" });
   }
   return out.result.attendance
     .map(({ area, depts }) => ({ line: area, rows: depts.map((d): EngineAttRow => {
       const dept = cellText(d.dept);
-      const shifts = ATT_SHIFTS.flatMap((s) => seen.get(`${dept.trim().toLowerCase()}|${s}`) ?? []);
+      const shifts = ATT_SHIFTS.flatMap((s) => seen.get(`${deptKey(dept)}|${s}`) ?? []);
       return { dept, total: d.total, present: d.present, absent: d.absent, overtime: d.overtime, shifts };
     }) }))
     .filter((g) => g.rows.length);

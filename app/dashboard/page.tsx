@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import { guardTab } from "@/lib/server/auth";
 import { noAttendanceOfDay, reportFor } from "@/lib/server/tracking";
+import { userMessage } from "@/lib/server/errors";
+import { noAttendanceOf } from "@/lib/tracking/paperChecks";
 import { ENG } from "@/lib/tracking/engine";
 import { isoOf } from "@/lib/domain/dates";
 import { SHIFTS } from "@/lib/tracking/days";
@@ -80,7 +82,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const scope = month ? `MOs planned in ${month}` : "all plan MOs";
   const dayName = rep.rd !== null ? dayText(rep.rd) : "";
   // department shifts that recorded production with no attendance paper: they count 0 people (#402), on the shift shown
-  const noAtt = day ? ((await noAttendanceOfDay(day).catch(() => null)) ?? []).filter((g) => rep.shift.id === "full" || g.shift === rep.shift.label) : [];
+  // (Paper gaps is a whole-day result: the page's own run when it is the whole day, else the day's whole-day run)
+  const noAtt = !day ? []
+    : rep.shift.id === "full" ? noAttendanceOf(rep.out)
+    : ((await noAttendanceOfDay(day).catch((e: unknown) => { userMessage(e, "read the day's attendance gaps"); return null; })) ?? []).filter((g) => g.shift === rep.shift.label);
   const lastMtr = lastMtrDay(rep.inp), mtrTo = lastMtr === null ? null : isoOf(lastMtr);
 
   return (

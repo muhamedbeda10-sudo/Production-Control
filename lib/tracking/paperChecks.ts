@@ -19,6 +19,9 @@ export function delayedExtras(out: TrackOutput, lists: { supplied?: Grid; belowR
   return [lists.supplied ?? p.supplied, lists.belowRows ?? p.belowRows].flatMap((s) => (s.length ? [["E"], ...s] : []));
 }
 
+/** The department shifts with production and no attendance paper, counted 0 people (#402; a carried old row is not one). */
+export const noAttendanceOf = (out: TrackOutput) => papersOf(out).noAttendance.filter((g) => !g.from);
+
 export type PaperState = "ok" | "missing" | "none";
 /** A department + line the expected-papers list names, and its Day / Night paper on the day. */
 export interface PaperChip { dept: string; line: string; day: PaperState; night: PaperState }
