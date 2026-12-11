@@ -8,6 +8,10 @@ one integrated app, no duplicated data). The planner reads; it never writes ther
   GET {ATC_APP_URL}/api/planning/actuals?plan=<id>&plan=<id>   the complete units each plan's own machine records make:
                                               {plans: {<id>: {onMachines, units: [{order, assy, complete, ...}]}},
                                               orders: [{order, assy, complete}] across those plans (ADR 0032)} (spec #124)
+  GET {ATC_APP_URL}/api/planning/order-parts[?mo=<MO>&mo=<MO>]  the TR plan orders still to cut (#392): {orders: [{
+                                              key, so, mo, bom, month, qty, status, components: [{component, plan, cut, left, parts: [{no,
+                                              name, perUnit, needed, cut, left, libNames}]}]}], countedTo}; parts only for the MOs
+                                              picked (the pieces recorded at Cutting per part #, its drawings in the library)
 
 Both with the header X-Planning-Key = env PLANNING_SHARED_KEY. ATC_APP_URL defaults to http://127.0.0.1:3000 (both
 apps on one machine / one server). Without the key the main app is 'not connected' and the planner works alone on its
@@ -16,6 +20,7 @@ Short timeout + a small cache: a page never waits long on the main app, and a fa
 import datetime as dt, hashlib, hmac, json, os, threading, time, urllib.error, urllib.parse, urllib.request
 
 TIMEOUT = 5
+ORDERS_TIMEOUT = 30         # the orders may wait on an engine run (after a deploy or a new paper)
 TTL = 30                     # seconds a good answer is reused (Beda edits Plant setup rarely; a build reads it once)
 _CACHE, _LOCK = {}, threading.Lock()
 _LAST = dict(ok=None, error=None, at=None)
@@ -48,18 +53,19 @@ def status():
     return dict(configured=configured(), url=base_url() if configured() else None, ok=_LAST['ok'], error=_LAST['error'], checked=_LAST['at'])
 
 
-def _get(path, fresh=False):
-    """JSON from the main app, or raises RuntimeError with a plain reason. Not configured -> None."""
+def _get(path, fresh=False, cache=True, timeout=TIMEOUT):
+    """JSON from the main app, or raises RuntimeError with a plain reason. Not configured -> None. cache = False: never read
+    from nor kept in the cache (a call whose path changes with each ask)"""
     if not configured():
         return None
     now = time.time()
     with _LOCK:
         hit = _CACHE.get(path)
-        if hit and not fresh and now - hit[0] < TTL:
+        if hit and cache and not fresh and now - hit[0] < TTL:
             return hit[1]
     req = urllib.request.Request(base_url() + path, headers={'X-Planning-Key': key(), 'Accept': 'application/json'})
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             data = json.loads(r.read().decode('utf-8'))
     except urllib.error.HTTPError as e:
         err = f'Production Control answered {e.code} on {path}' + (' (check PLANNING_SHARED_KEY on both apps)' if e.code in (401, 403) else '')
@@ -68,8 +74,9 @@ def _get(path, fresh=False):
         err = f'Production Control not reachable at {base_url()} ({getattr(e, "reason", e)})'
         _note(False, err); raise RuntimeError(err)
     _note(True, None)
-    with _LOCK:
-        _CACHE[path] = (now, data)
+    if cache:
+        with _LOCK:
+            _CACHE[path] = (now, data)
     return data
 
 
@@ -81,6 +88,13 @@ def plan_units(plan_ids):
     Production Control that does not send it."""
     got = _get('/api/planning/actuals?' + urllib.parse.urlencode([('plan', p) for p in plan_ids]), fresh=True)
     return None if got is None else dict(plans=got.get('plans') or {}, orders=got.get('orders'))
+
+
+def cutting_orders(mos=()):
+    """the TR plan orders still to cut, or the picked MOs with each part #'s pieces needed / cut / left and its drawings
+    (#392; always fresh: the floor records move) -> {orders, countedTo}; None when not connected. Raises RuntimeError."""
+    q = urllib.parse.urlencode([('mo', m) for m in mos])
+    return _get('/api/planning/order-parts' + (f'?{q}' if q else ''), cache=False, timeout=ORDERS_TIMEOUT)
 
 
 def _note(ok, err):
