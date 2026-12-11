@@ -6,8 +6,8 @@
 // Pure: no server, no database.
 
 import { PRODUCT_LINES, type ProductLine } from "./lines";
-import { linePermKey, MATERIAL_ACTUAL_PERM, MATERIAL_HISTORY_PERM, MATERIAL_REMOVE_PERM, RECORD_PERM } from "./permissions";
-import { canSeePath, seesMaterial } from "./tabs";
+import { linePermKey, RECORD_PERM } from "./permissions";
+import { canSeePath } from "./tabs";
 
 /** What `can` needs to know about someone: the screens hidden from them and the keys they hold. */
 export interface Who {
@@ -29,24 +29,14 @@ export interface ActionDef {
   lines?: readonly ProductLine[];
 }
 
-const TR_ONLY = ["TR"] as const satisfies readonly ProductLine[];
-/** The transformers' material: the Material tab, or the 🧱 on the transformers' Plan Tracker. */
-const MATERIAL = { screen: "/material", sees: seesMaterial, where: "`/material`, or the 🧱 on the TR Plan Tracker", lines: TR_ONLY } as const;
-
 export const ACTIONS = {
   // ---- recording (Read papers on the Plan Tracker bar; the Log's fix / void) ----
   "papers.record": { label: "Read papers: read, review and Confirm a line's production rows", screen: "/tracker", key: RECORD_PERM },
   "papers.fix": { label: "Fix, void or put back a recorded row on the Log", screen: "/log", key: RECORD_PERM },
   "log.read": { label: "Read the Log: the recorded rows and their kept papers", screen: "/log" },
   // ---- the Plan Tracker ----
-  "tracker.read": { label: "Read a line's Plan Tracker: its figures (the assistant's too), an MO's parts (made / left / missing) and a BOM's drawing & nesting history", screen: "/tracker" },
-  "prep.mark": { label: "Mark a BOM's drawing & nesting ready", screen: "/tracker", key: (line) => linePermKey(line, "prep") },
+  "tracker.read": { label: "Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing)", screen: "/tracker" },
   "partsMap.edit": { label: "Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Plan orders › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
-  // ---- the transformers' material (the Material tab, or the 🧱 on the transformers' Plan Tracker) ----
-  "material.read": { label: "Read an order's material (the 🧱, the Material tab)", ...MATERIAL },
-  "material.enter": { label: "Enter the material one unit takes (the 🧱)", ...MATERIAL, key: MATERIAL_ACTUAL_PERM },
-  "material.remove": { label: "Remove a material entry", ...MATERIAL, key: MATERIAL_REMOVE_PERM },
-  "material.history": { label: "Read the old nesting sheet's history (the assistant)", screen: "/material", key: MATERIAL_HISTORY_PERM, lines: TR_ONLY },
   // ---- the Dashboard ----
   "report.read": { label: "Read the production report (the Dashboard's figures)", screen: "/dashboard" },
 } as const satisfies Record<string, ActionDef>;

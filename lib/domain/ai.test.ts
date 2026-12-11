@@ -345,9 +345,8 @@ describe("withModelsByTime", () => {
 });
 
 describe("the tables behind a right of its own", () => {
-  it("closes the material history without material.history", () => {
-    expect(blockedTablesForPerms(() => false)).toEqual(["MaterialImport", "MaterialRevision"]);
-    expect(blockedTablesForPerms((k) => k === "material.history")).toEqual([]);
+  it("closes nothing while no right has tables of its own (the material history's left with Material, #397)", () => {
+    expect(blockedTablesForPerms(() => false)).toEqual([]);
     expect(blockedTablesForPerms(() => true)).toEqual([]);
   });
 

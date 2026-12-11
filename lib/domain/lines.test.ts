@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LINE, LINE_LABEL, PRODUCT_LINES, SHOP_LINES, hrefWithLine, lineSwitchHref, pinnedLine, isProductLine, isBoxLine, lineParam, resolveLine, shopOf, trackerFamilyHref } from "./lines";
+import { DEFAULT_LINE, LINE_LABEL, PRODUCT_LINES, SHOP_LINES, hrefWithLine, lineSwitchHref, isProductLine, isBoxLine, lineParam, resolveLine, shopOf, trackerFamilyHref } from "./lines";
 
 describe("the meter boxes, a line of their own (ADR 0026)", () => {
   it("are built in the box shop with the panels: one attendance, one capacity setup, one set of machines", () => {
@@ -58,22 +58,9 @@ describe("product lines — transformers, LV panels and meter boxes, never mixed
     expect(hrefWithLine("/tracker", "LV")).toBe("/tracker?line=LV");
     expect(hrefWithLine("/handover?q=MO%2F1", "LV")).toBe("/handover?q=MO%2F1&line=LV");
     expect(hrefWithLine("/orders?line=LV", "TR")).toBe("/orders?line=TR");
-    expect(hrefWithLine("/material?view=x#row", "LV")).toBe("/material?view=x&line=LV#row");
+    expect(hrefWithLine("/shifts?view=x#row", "LV")).toBe("/shifts?view=x&line=LV#row");
   });
 });
-
-describe("screens pinned to one line", () => {
-  it("names the transformers' and the panels' own screens", () => {
-    expect(pinnedLine("/import")).toBeNull();
-    // the material sheet is the transformers' — the panels consume as their BOM says
-    expect(pinnedLine("/material")).toBe("TR");
-    // the Floor pages left the app (D213): their addresses pin nothing (they open the Plan Tracker)
-    expect(pinnedLine("/worklist/cut")).toBeNull();
-    expect(pinnedLine("/worklist/punching")).toBeNull();
-    expect(pinnedLine("/tracker")).toBeNull();
-  });
-});
-
 describe("the line switch — the other line fresh, the tracker's view kept (UI-1)", () => {
   it("keeps the Weekly view on the Plan Tracker only", () => {
     expect(lineSwitchHref("/tracker", "LV", "weekly")).toBe("/tracker?view=weekly&line=LV");

@@ -503,9 +503,8 @@ main table thead th {
   padding-bottom: 8px;
 }
 @media screen { main table thead th { font-size: var(--fs-sm); } }
-/* the tables drawn outside a page's own (a material popup's, the
-   assistant's) read the same heads */
-.mm-table th, .ai-md .md-table th, .ai-tbl thead th { font-size: var(--fs-sm); letter-spacing: 0.01em; font-weight: 650; color: var(--th-fg); }
+/* the tables drawn outside a page's own (the assistant's) read the same heads */
+.ai-md .md-table th, .ai-tbl thead th { font-size: var(--fs-sm); letter-spacing: 0.01em; font-weight: 650; color: var(--th-fg); }
 /* a head whose column can be dragged elsewhere (components/ColumnOrder) */
 main table thead th[data-col-move] { cursor: grab; }
 /* (a head with a fill of its own keeps it; the colour, not an image, so a band's hairline stays) */
@@ -1450,27 +1449,6 @@ main select.ctl, .top-slot select.ctl { padding-right: 1.6rem; }
 .kpi-code { font-size: var(--fs-body); font-weight: 750; letter-spacing: 0.02em; color: var(--foreground); }
 .kpi-name { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kpi-value { font-size: var(--fs-kpi); line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-/* ---- the 🧱 materials popup (components/MoMaterialPopup.tsx): the parts
-   on top, a card per material with its total beside the code ---- */
-.mm-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr)); gap: var(--sp-2); }
-.mm-part { display: flex; flex-direction: column; gap: 5px; min-width: 0; text-align: left; padding: var(--sp-2) var(--sp-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-sm); transition: border-color 0.12s, background-color 0.12s; }
-.mm-part:hover { border-color: var(--brand); background: color-mix(in srgb, var(--brand-light) 45%, var(--surface)); }
-.mm-card { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; padding: var(--sp-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-sm); }
-.mm-card-add { border-style: dashed; background: var(--surface-2); box-shadow: none; }
-.mm-card-head { display: flex; align-items: flex-start; gap: var(--sp-2); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--border); }
-.mm-card-head > :first-child { flex: 1; }
-.mm-total { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; padding: 3px 10px; border-radius: var(--r-md); background: var(--brand-light); border: 1px solid color-mix(in srgb, var(--brand) 30%, transparent); }
-.mm-total-label { font-size: var(--fs-label); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 650; color: var(--brand-ink); }
-.mm-total-value { font-size: 18px; font-weight: 700; line-height: 1.15; color: var(--foreground); }
-.mm-total-uom { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
-/* the entry window: a small label over each table */
-.mm-section { font-size: var(--fs-label); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 650; color: var(--muted); }
-.mm-table { width: 100%; border-collapse: collapse; font-size: var(--fs-body); }
-.mm-table th { padding-bottom: var(--sp-1); }
-.mm-table td { padding-block: 5px; border-top: 1px solid var(--border); }
-.mm-table td + td, .mm-table th + th { padding-inline-start: var(--sp-2); }
-.mm-table tbody tr:hover > td { background: var(--surface-2); }
-
 /* ---- the one progress bar (components/Meter.tsx): the fill in
    --meter-color on a track that is a tint of the same hue, in both themes;
    an optional tick (.meter-mark) where it should be ---- */
@@ -1813,15 +1791,6 @@ main table > tbody > tr.casc-row:nth-child(even) { background-color: color-mix(i
 main table > tbody > tr:is(.casc-head, .casc-row):hover { background-color: color-mix(in srgb, var(--brand) 14%, var(--surface)); }
 main table > tbody > tr.casc-row:focus-within { background-color: var(--row-selected); }
 main table > tbody > tr.casc-end { border-bottom: 2px solid var(--brand); }
-/* a row's 🧱 colour (the Close-out log): the material set for its order and
-   component — green every BOM material, yellow some, red none (ENTRY_MATERIAL_FLAG).
-   On the cells, so a group head's or a framed row's own colour does not hide it. */
-main table > tbody > tr[data-material="ok"] > td { background-color: color-mix(in srgb, var(--ok-bg) 70%, transparent); }
-main table > tbody > tr[data-material="partial"] > td { background-color: color-mix(in srgb, var(--warn-bg) 70%, transparent); }
-main table > tbody > tr[data-material="missing"] > td { background-color: color-mix(in srgb, var(--bad-bg) 70%, transparent); }
-main table > tbody > tr[data-material="ok"] > td:first-child { box-shadow: inset 4px 0 0 var(--ok-fg); }
-main table > tbody > tr[data-material="partial"] > td:first-child { box-shadow: inset 4px 0 0 var(--warn-fg); }
-main table > tbody > tr[data-material="missing"] > td:first-child { box-shadow: inset 4px 0 0 var(--bad-fg); }
 /* ---- an order opened into its parts (TR and LV): framed again, a few pixels
    in, in the info colour with its parts tinted, so it nests inside a BOM's
    frame. Drawn inside the cells — a pseudo-element on each cell of its edge —

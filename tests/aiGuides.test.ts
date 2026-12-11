@@ -32,7 +32,7 @@ import type { AiTool, ToolCtx } from "@/lib/server/ai/tools/types";
 const ctx: ToolCtx = { user: { id: 1, name: "Sara", isOwner: true, isAdmin: true, perms: "" } as unknown as User, hidden: new Set<string>(), now: new Date(), todayISO: "2026-11-19", conversationId: 5 };
 const read = (name: string, domain?: AiTool["domain"], ok = true): AiTool =>
   ({ kind: "read", name, title: name, description: `The ${name} tool.`, domain, schema: { type: "object", properties: { sql: { type: "string" } }, additionalProperties: false }, run: async () => ({ ok, text: ok ? "[]" : "It failed" }) }) as AiTool;
-const TOOLS = [read("query_database", "core"), read("get_kpis", "planning"), read("explain_efficiency", "planning"), read("get_jobs", "floor"), read("broken", "material", false), read("load_guide", "core")];
+const TOOLS = [read("query_database", "core"), read("get_kpis", "planning"), read("explain_efficiency", "planning"), read("get_jobs", "floor"), read("broken", "floor", false), read("load_guide", "core")];
 
 type Block = Record<string, unknown>;
 const reply = (content: Block[], stop = "end_turn") => ({

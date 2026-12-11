@@ -9,12 +9,11 @@ const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.i
 const pagesOf = (a: NavAccess, loc = at("/tracker")) => appNav(a, loc).map((s) => [s.id, s.pages.map((p) => p.label)]);
 
 describe("appNav: the approved map (spec #103)", () => {
-  it("offers the owner 13 pages in 6 sections (Dashboard first, Beda 09-12 17:23; Floor out, 17:29; Log, H4)", () => {
+  it("offers the owner 12 pages in 5 sections (Dashboard first, Beda 09-12 17:23; Floor out, 17:29; Log, H4; Material out, 11-12)", () => {
     expect(pagesOf(owner)).toEqual([
       ["dashboard", ["Dashboard"]],
       ["planning", ["Orders", "Plans", "Machine plan", "Capacity"]],
       ["tracking", ["Plan Tracker", "Closing", "Trace", "Log"]],
-      ["material", ["Material"]],
       ["shifts", ["Shifts"]],
       ["admin", ["Plant", "Planning library", "Users", "Change history"]],
     ]);

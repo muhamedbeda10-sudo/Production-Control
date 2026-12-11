@@ -77,7 +77,6 @@ A dedicated tool on a hidden screen is not given to the person at all (`toolsFor
 
 **Approval cards** (`lib/server/ai/actions.ts`, `AiAction` rows, `components/AiActionCard.tsx`): a proposal saves a card (status `proposed`) under the model's call; the chat shows it under the answer with what it changes, and Approve / Reject. A card is valid until the end of the factory day it was made on and only while the data it was made on reads the same (the week's plan in Orders for a build, the plan file for an accept) — else it is `expired` or `stale` and runs nothing. Approved, the app runs the change as the person who taps (their own card only, once; their screens decide; nothing runs while the owner's `actionsPaused` is on). Every card and decision is a line of Change history ("AI action"); what the person decided is told to the assistant once, at their next question in that chat. Production recording from the chat is not here yet: it waits for the app's main workflow (recording per machine card).
 - **Shifts & closing**: `get_shift_day` (the day's attendance as the Shifts tab counts it, from the tracking engine) and `get_shift_history` (the Shifts tab); `get_delay_pareto` (lost time by cause); `get_closeout_open_rows`. The worklist, 3D Floor, data-guard and floor-reminder tools went with their screens (D210, D213).
-- **Material**: `get_material_history` (for whoever holds "Material — history & earlier sheets"), `get_mo_material` and `find_material_codes` (the 🧱 on the Plan Tracker).
 
 Each dedicated tool reads through the screen's own loader, so its figures are the screen's; a read may come back as `{data, links}`, the links being the app's own addresses of the screens behind it, filtered to those the person may open (`readLinks`).
 
@@ -87,7 +86,7 @@ A chat from before keeps the tools it called loaded, a find of a tool the person
 ## Rules, guides and the database index
 
 **The system prompt** holds only what every question needs (`CORE_RULES`, `lib/server/ai/guides/core.ts`): how the assistant works, that it changes nothing itself (a change is a card the person approves), the database, the plant's words, how it answers, sheets and charts.
-The detailed rules of each part are in that part's guide (`planning.ts`, `floor.ts`, `material.ts` in `lib/server/ai/guides/`).
+The detailed rules of each part are in that part's guide (`planning.ts`, `planner.ts`, `floor.ts` in `lib/server/ai/guides/`; the Closing page's rules are in `floor.ts` since the material guide left, #397).
 The model reads a guide with `load_guide` before it works in a part, and the first result of a part's tool in a chat brings its guide back with it as well (`contextAfter`).
 A guide comes into a chat once and stays; only what the app itself sent counts as read (`appTexts`), never a tag typed in a question or found in the data.
 

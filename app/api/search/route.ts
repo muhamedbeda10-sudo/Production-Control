@@ -10,8 +10,7 @@ import { timed, withServerTiming } from "@/lib/server/timing";
 // account — a result opens only on the screens the account sees — so it is a plain GET the browser
 // can drop when the next letter is typed, not a server action waiting its
 // turn behind a save. An order's customer goes out only to an account that
-// sees the Plan Tracker or the Orders Registry, where it is shown; a material
-// only to an account that sees the Material tab. `can`
+// sees the Plan Tracker or the Orders Registry, where it is shown. `can`
 // says which screens a result may open on for this account.
 
 export const dynamic = "force-dynamic";
@@ -23,9 +22,8 @@ export const GET = withServerTiming(async (request: Request) => {
   const customers = seesAnyTracker(hidden) || canSeePath(hidden, "/orders");
   const can: SearchAccess = {
     tracker: PRODUCT_LINES.filter((line) => canSeePath(hidden, "/tracker", line)),
-    material: canSeePath(hidden, "/material"),
     trace: canSeePath(hidden, "/trace"),
   };
-  const found = await timed("search", () => searchRegistry(new URL(request.url).searchParams.get("q") ?? "", { customers, material: can.material }));
+  const found = await timed("search", () => searchRegistry(new URL(request.url).searchParams.get("q") ?? "", { customers }));
   return Response.json({ ...found, can }, { headers: { "Cache-Control": "no-store" } });
 });

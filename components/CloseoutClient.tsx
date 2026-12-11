@@ -4,7 +4,7 @@ import { LiftedBar } from "@/components/LiftedBar";
 import { orderHref } from "@/lib/domain/links";
 import Link from "next/link";
 
-import { BrickWall, Check, ChevronDown, ChevronUp, CornerDownRight, Copy, Pencil, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, CornerDownRight, Pencil, Trash2, X } from "lucide-react";
 import { CellEditor, TableEmpty, TableFrame, Th, useConfirm, useRowMenu, useSheet } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { formatDate, formatDateTime } from "@/lib/domain/format";
@@ -24,10 +24,7 @@ import { DateInput, Field, Select } from "@/components/primitives";
 import { Msg, useAction } from "@/components/CloseoutAction";
 import type { Result } from "@/lib/domain/result";
 import { NotesCell } from "@/components/CloseoutNotes";
-import { MARK_WORDS, MoMaterialEditor } from "@/components/MoMaterialPopup";
-import { RowMaterialQty } from "@/components/RowMaterialQty";
 import { BORN_SOURCES } from "@/lib/domain/closeoutMirror";
-import { ENTRY_MATERIAL_FLAG, ENTRY_MATERIAL_STATES, combineMaterialStates, hasMaterialPart, type EntryMaterialState } from "@/lib/domain/moMaterial";
 import { DEFAULT_CLOSEOUT_FILTERS, FilterFields, CloseoutItemCards, ResetFilters, filtersChanged, useStoredString } from "@/components/CloseoutFilters";
 
 // The Close-out log — the office's daily log of the ERP close attempts, one strip per
@@ -136,7 +133,7 @@ function BomValue({ bom, line }: { bom: CloseoutEntryView["bom"]; line: string }
   if (bom.boms.length === 0) return <span className="text-muted">—</span>;
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
-      {/* each BOM opens its orders on the Plan Tracker — the row's own click stays the material */}
+      {/* each BOM opens its orders on the Plan Tracker */}
       {bom.boms.map((b, i) => (
         <Fragment key={b}>
           {i > 0 && " / "}
@@ -283,60 +280,14 @@ function StatusCell({ e, canEdit, ids }: { e: CloseoutEntryView; canEdit: boolea
   );
 }
 
-/** One colour for rows read together: green every one's BOM material set, red
- *  none, yellow in between — null when none names an order with a material part. */
-function materialOf(rows: readonly CloseoutEntryView[]): EntryMaterialState | null {
-  return combineMaterialStates(rows.flatMap((r) => (r.material ? [r.material] : [])));
-}
-
-/** What a row (or a merged line's rows) reads the material of: each closing
- *  naming an order and a part with a material — null when none does. */
-function materialRows(rows: readonly CloseoutEntryView[]) {
-  const picked = rows.flatMap((r) => (r.mo && r.item && hasMaterialPart(r.item) ? [{ mo: r.mo, item: r.item, qty: r.qty }] : []));
-  if (picked.length === 0) return null;
-  const mos = [...new Set(picked.map((r) => r.mo))];
-  return { rows: picked, mos, items: [...new Set(picked.map((r) => r.item))], label: mos.length === 1 ? mos[0] : `${mos.length} MOs` };
-}
-
-/** A click on a row opens its material for its quantity; the row's menu
- *  (right-click) changes the figures. A click on a control in the row (a
- *  link, a tick, a note, a field) stays that control's, a click in a popup
- *  over the row (React bubbles portals) is not the row's, and a drag to
- *  select text is not a click. */
-function useRowMaterial(rows: readonly CloseoutEntryView[], on: boolean) {
-  const target = useMemo(() => (on ? materialRows(rows) : null), [rows, on]);
-  const [open, setOpen] = useState<null | "qty" | "edit">(null);
-  const onClick = (e: ReactMouseEvent<HTMLTableRowElement>) => {
-    if (!target || !e.currentTarget.contains(e.target as Node)) return;
-    if ((e.target as HTMLElement).closest("a, button, input, textarea, select, label, summary, [role=button], [contenteditable=true]")) return;
-    if (window.getSelection()?.toString()) return;
-    setOpen("qty");
-  };
-  const entries = target ? [
-    { key: "material", label: "Material for this qty…", icon: Copy, onSelect: () => setOpen("qty") },
-    { key: "edit-material", label: "Edit material…", icon: BrickWall, onSelect: () => setOpen("edit") },
-  ] : [];
-  const popup = !target || !open ? null : open === "qty" ? (
-    <RowMaterialQty rows={target.rows} label={target.label} onClose={() => setOpen(null)} onEdit={() => setOpen("edit")} />
-  ) : (
-    <MoMaterialEditor mos={target.mos} items={target.items} label={target.label} onClose={() => setOpen(null)} />
-  );
-  return { on: !!target, onClick, entries, popup };
-}
-
 /** What the marks on a row mean — the one place they are spelled out. */
-function FlagLegend({ seeMaterial }: { seeMaterial: boolean }) {
+function FlagLegend() {
   return (
     <div className="explain flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 border-t text-xs text-muted no-print" aria-label="What the marks mean">
       <span className="filter-label">Marks</span>
       <span className="inline-flex items-center gap-1.5"><IconTag kind="needsMo" />needs an MO — waiting for the ERP&apos;s MO number</span>
       <span className="inline-flex items-center gap-1.5"><IconTag kind="split" />split from another row — one MO per row</span>
       <span className="inline-flex items-center gap-1.5"><Badge>3 closings</Badge>rows of one closing, added up — ▶ opens them</span>
-      {seeMaterial && ENTRY_MATERIAL_STATES.map((m) => (
-        <span key={m} className="inline-flex items-center gap-1.5" title={ENTRY_MATERIAL_FLAG[m].text}>
-          <span className={`inline-block w-3.5 h-3.5 rounded-sm border-s-4 ${ENTRY_MATERIAL_FLAG[m].swatch}`} aria-hidden />🧱 {MARK_WORDS[m]}
-        </span>
-      ))}
     </div>
   );
 }
@@ -358,10 +309,8 @@ const SHEET: SheetCols<CloseoutEntryView> = {
   notes: (e) => e.notes[0]?.text ?? null,
 };
 
-function Row({ e, day, knownSois, canEdit, inGroup, seeMaterial = false }: {
+function Row({ e, day, knownSois, canEdit, inGroup }: {
   e: CloseoutEntryView; day: string; knownSois: string[]; canEdit: boolean;
-  /** The Plan Tracker's 🧱 is on for this account: the row's colour and its 🧱. */
-  seeMaterial?: boolean;
   /** One of the closings under a merged line — framed with it (the Cascade)
    *  and indented, so the line above reads as the total of what follows it;
    *  "last" closes the frame. */
@@ -372,14 +321,10 @@ function Row({ e, day, knownSois, canEdit, inGroup, seeMaterial = false }: {
   const del = useAction();
   const [confirmDelete, confirmDialog] = useConfirm();
   const what = `${e.closeoutMo || `${e.product} ×${e.qty}`} · ${formatDate(e.dateISO)}`;
-  const selfRows = useMemo(() => [e], [e]);
-  const mat = useRowMaterial(selfRows, seeMaterial);
-  const hasMenu = canEdit || mat.on;
+  const hasMenu = canEdit;
   const row = useRowMenu(() => [
     { heading: what },
-    ...mat.entries,
     ...(canEdit ? [
-    ...(mat.on ? [{ sep: true } as const] : []),
     { key: "edit", label: "Edit row…", icon: Pencil, onSelect: () => setEditing(true) },
     { sep: true } as const,
     {
@@ -403,10 +348,7 @@ function Row({ e, day, knownSois, canEdit, inGroup, seeMaterial = false }: {
   return (
     <>
       <tr
-        className={`border-t ${inGroup ? `casc-row ${inGroup === "last" ? "casc-end" : ""}` : "hover:bg-surface-2/60"} ${mat.on ? "cursor-pointer" : ""}`}
-        data-material={seeMaterial && e.material ? e.material : undefined}
-        title={mat.on ? `${e.material ? `🧱 ${MARK_WORDS[e.material]} · ` : ""}click for the material of these ${e.qty} pcs · right-click to edit it` : undefined}
-        onClick={mat.onClick}
+        className={`border-t ${inGroup ? `casc-row ${inGroup === "last" ? "casc-end" : ""}` : "hover:bg-surface-2/60"}`}
         onContextMenu={hasMenu ? (ev) => { if (ev.currentTarget.contains(ev.target as Node)) row.onContextMenu(ev); } : undefined}
       >
         <td className={`${cell} tabnum ltr ${inGroup ? "ps-6" : ""}`}>
@@ -436,7 +378,6 @@ function Row({ e, day, knownSois, canEdit, inGroup, seeMaterial = false }: {
         </td>
         <td className="p-1 text-center whitespace-nowrap no-print">
           {hasMenu && <>{row.button}{row.menu}{confirmDialog}</>}
-          {mat.popup}
         </td>
       </tr>
       {editing && (
@@ -486,8 +427,8 @@ function Row({ e, day, knownSois, canEdit, inGroup, seeMaterial = false }: {
  * like a row — its notes, its ⋯ menu — and what is done there lands on every
  * row under it; the line opens to show them for a single one.
  */
-function MergedRow({ g, day, knownSois, canEdit, seeMaterial = false }: {
-  g: CloseoutGroup; day: string; knownSois: string[]; canEdit: boolean; seeMaterial?: boolean;
+function MergedRow({ g, day, knownSois, canEdit }: {
+  g: CloseoutGroup; day: string; knownSois: string[]; canEdit: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -502,13 +443,8 @@ function MergedRow({ g, day, knownSois, canEdit, seeMaterial = false }: {
   const what = `${head.closeoutMo || `${head.product} ×${g.qty}`} · ${g.rows.length} closings`;
   // the orders of the closings under the line — usually one
   const parents = useMemo(() => [...new Set(g.rows.map((r) => r.mo).filter((m): m is string => !!m))], [g.rows]);
-  // the line's 🧱: one colour for the orders of its closings
-  const lineMaterial = useMemo(() => materialOf(g.rows), [g.rows]);
-  const mat = useRowMaterial(g.rows, seeMaterial);
   const row = useRowMenu(() => [
     { heading: what },
-    ...mat.entries,
-    ...(mat.on ? [{ sep: true } as const] : []),
     ...(canEdit ? [{ key: "edit", label: `Edit all ${g.rows.length} rows…`, icon: Pencil, onSelect: () => setEditing(true) }] : []),
     { key: "open", label: open ? "Hide the closings" : "Show the closings", icon: open ? ChevronUp : ChevronDown, onSelect: () => setOpen((v) => !v) },
     ...(canEdit ? [
@@ -537,10 +473,7 @@ function MergedRow({ g, day, knownSois, canEdit, seeMaterial = false }: {
   return (
     <>
       <tr
-        className={`casc-head ${open ? "is-open" : ""} transition-colors ${mat.on ? "cursor-pointer" : ""}`}
-        data-material={seeMaterial ? (lineMaterial ?? undefined) : undefined}
-        title={mat.on ? `${lineMaterial ? `🧱 ${MARK_WORDS[lineMaterial]} · ` : ""}click for the material of these ${g.qty} pcs · right-click to edit it` : undefined}
-        onClick={mat.onClick}
+        className={`casc-head ${open ? "is-open" : ""} transition-colors`}
         onContextMenu={(ev) => { if (ev.currentTarget.contains(ev.target as Node)) row.onContextMenu(ev); }}
       >
         <td className={`${cell} tabnum ltr`}>
@@ -598,7 +531,6 @@ function MergedRow({ g, day, knownSois, canEdit, seeMaterial = false }: {
         </td>
         <td className="p-1 text-center whitespace-nowrap no-print">
           {row.button}{row.menu}{confirmDialog}
-          {mat.popup}
         </td>
       </tr>
       {editing && (
@@ -628,7 +560,7 @@ function MergedRow({ g, day, knownSois, canEdit, seeMaterial = false }: {
       )}
       {/* the closings stand in the line's frame right under it; a failed delete's message after them */}
       {open && g.rows.map((e, i) => (
-        <Row key={e.id} e={e} day={day} knownSois={knownSois} canEdit={canEdit} inGroup={i === g.rows.length - 1 ? "last" : "child"} seeMaterial={seeMaterial} />
+        <Row key={e.id} e={e} day={day} knownSois={knownSois} canEdit={canEdit} inGroup={i === g.rows.length - 1 ? "last" : "child"} />
       ))}
       {del.msg?.ok === false && (
         <tr className="border-t-0">
@@ -660,7 +592,6 @@ export function CloseoutClient({
   totalRows,
   openRows,
   period,
-  seeMaterial = false,
 }: {
   /** The period picker, first in the log's one filter bar. */
   period?: React.ReactNode;
@@ -672,8 +603,6 @@ export function CloseoutClient({
   /** The whole log behind this day — see ElsewhereBanner. */
   totalRows: number;
   openRows: number;
-  /** The Plan Tracker's 🧱 is on for this account: each row in its material's colour. */
-  seeMaterial?: boolean;
 }) {
   // the filters last left on the log reopen on the next visit (this browser,
   // per line) — the first visit opens on the defaults
@@ -776,16 +705,16 @@ export function CloseoutClient({
                 {groups.map((g) => {
                   const can = !!canEditLine[g.rows[0].line];
                   return g.rows.length === 1 ? (
-                    <Row key={g.rows[0].id} e={g.rows[0]} day={day} knownSois={knownSois} canEdit={can} seeMaterial={seeMaterial} />
+                    <Row key={g.rows[0].id} e={g.rows[0]} day={day} knownSois={knownSois} canEdit={can} />
                   ) : (
-                    <MergedRow key={g.key} g={g} day={day} knownSois={knownSois} canEdit={can} seeMaterial={seeMaterial} />
+                    <MergedRow key={g.key} g={g} day={day} knownSois={knownSois} canEdit={can} />
                   );
                 })}
               </tbody>
             </table>
           </TableFrame>
         )}
-        {shown.length > 0 && <FlagLegend seeMaterial={seeMaterial} />}
+        {shown.length > 0 && <FlagLegend />}
       </section>
     </div>
   );

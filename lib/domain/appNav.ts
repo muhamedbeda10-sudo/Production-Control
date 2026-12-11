@@ -16,10 +16,10 @@ import type { SearchPage } from "./globalSearch";
 export type NavIcon =
   | "dashboard" | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
   | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log"
-  | "material" | "shifts" | "attendance" | "stops"
+  | "shifts" | "attendance" | "stops"
   | "admin" | "plant" | "workers" | "library" | "database" | "users" | "ai" | "flags" | "history";
 
-export type SectionId = "dashboard" | "planning" | "tracking" | "material" | "shifts" | "admin";
+export type SectionId = "dashboard" | "planning" | "tracking" | "shifts" | "admin";
 
 /** One face of a page — a screen of its own, picked in the top bar after the page's name. */
 export interface NavView {
@@ -133,8 +133,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
 
   // Floor (the 3D floor and the eight department worklists) left the app (Beda 09-12 17:29): its addresses open the Plan Tracker
 
-  // ---- Material, Shifts: a page each; the Shifts page's two views are the day's attendance and its machine stops.
-  const materialPage = page({ id: "material", href: "/material", label: "Material", icon: "material", title: "Every material entry — the units made of an order's part and the sheets and bars they took", open: a.canSee("/material"), on: under("/material") });
+  // ---- Shifts: the page's two views are the day's attendance and its machine stops.
   // They are one route (?view=): between them the page's other choices — the day, the section, the line — stay.
   const onShifts = under("/shifts"), stops = query.get("view") === "downtime";
   const shiftsHref = (view?: string) => {
@@ -171,7 +170,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     const open = pages.filter((p): p is NavPage => p !== null);
     return open.length ? { id, label, icon, on: open.some((p) => p.on), pages: open } : null;
   };
-  // the plant's day in the order it is read: the plan built, the plan tracked, the floor, what it used, who worked
+  // the plant's day in the order it is read: the plan built, the plan tracked, the floor, who worked
   // ---- Dashboard: a page of its own, first (Beda 09-12 17:23): the plant at a glance, the report's Excel file
   const dashboardPage = page({ id: "dashboard", href: "/dashboard", label: "Dashboard", icon: "dashboard", title: "Plan status, the report day, done per stage, delayed MOs — every figure opens its rows; the Excel report",
     open: a.canSee("/dashboard"), on: under("/dashboard") });
@@ -179,7 +178,6 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     section("dashboard", "Dashboard", "dashboard", [dashboardPage]),
     section("planning", "Planning", "planning", planningPages),
     section("tracking", "Tracking", "tracking", trackingPages),
-    section("material", "Material", "material", [materialPage]),
     section("shifts", "Shifts", "shifts", [shiftsPage]),
     section("admin", "Administration", "admin", adminPages),
   ].filter((s): s is NavSection => s !== null);

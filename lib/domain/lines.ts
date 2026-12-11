@@ -81,22 +81,6 @@ export function lineSwitchHref(path: string, line: ProductLine, view: string | n
   return hrefWithLine(path === "/tracker" && view === "weekly" ? `${path}?view=weekly` : path, line);
 }
 
-/** The line the material sheet belongs to: the transformers'. The LV panels
- *  consume as their BOM says and keep no material sheet — the Material tab,
- *  its dashboard and the trace read this line only. */
-export const MATERIAL_LINE = "TR" satisfies ProductLine;
-
-/** The screens that belong to one line and always show it, whatever the
- *  address asks (proxy.ts hands them their own). A line named on one of them
- *  is the screen's own, not a choice to carry on to the next. */
-export const PINNED_LINE = {
-  "/material": MATERIAL_LINE,
-} as const satisfies Record<string, ProductLine>;
-
-/** The line a screen is pinned to, or null for one that shows either. */
-export function pinnedLine(path: string): ProductLine | null {
-  return (PINNED_LINE as Record<string, ProductLine>)[path] ?? null;
-}
 
 /** Where an old Plan Tracker link that picked a box plan with `family` (before ADR 0026 made the meter boxes a line)
  *  goes now: `family=MB` is the meter boxes' line, any other family the panels' line (the filter was the panels'

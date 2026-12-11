@@ -1,4 +1,3 @@
-import { trackerMaterialMarks } from "@/lib/server/moMaterial";
 import { MasterTrackerTable } from "@/components/MasterTrackerTable";
 import { WeeklyPlanTrackerTable } from "@/components/WeeklyPlanTrackerTable";
 import { PrintHeader } from "@/components/PrintHeader";
@@ -27,7 +26,6 @@ import { factoryDayISO } from "@/lib/domain/dates";
 import { getUserPrefs } from "@/lib/server/userPrefs";
 import { LV_TRACKER_PREF_KEYS, TRACKER_PREF_KEYS } from "@/lib/domain/userPrefs";
 import { openFirst } from "@/lib/domain/trackerSummary";
-import { bomPrepMarks } from "@/lib/server/bomPrep";
 import { bomsWithNoPartsMap } from "@/lib/server/partsMap";
 import type { User } from "@prisma/client";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
@@ -117,8 +115,7 @@ export default async function TrackerPage({
       lvRows = lvRows.map((r) => ({ ...r, closeoutClosed: lvClosedUnits(closed, r.mo, r.parts) }));
     }
     const lvView = openFirst(lvRows, sp.closed === "1");
-    // each BOM's drawing & nesting mark (lib/domain/bomPrep.ts) — a failed read leaves the sheet without them
-    const [lvPrep, barTools] = await Promise.all([bomPrepMarks(line, lvView.rows.map((r) => r.bom)).catch(() => ({})), barToolsFor(user, line)]);
+    const barTools = await barToolsFor(user, line);
     return (
       <>
         <RememberLastVisit storageKey="tracker:last" keepLine forget={SHEET_FORGETS} />
@@ -126,8 +123,6 @@ export default async function TrackerPage({
         <LvTrackerTable
           line={line}
           {...lvView}
-          prepMarks={lvPrep}
-          canPrep={!!user && userCan(user, "prep.mark", line)}
           seeCloseout={sees.closeout}
           prefs={lvPrefs}
           // the numbers are the engine's: recorded through Read papers only (Beda 09-12, the one count), never typed here
@@ -144,7 +139,6 @@ export default async function TrackerPage({
     // the sheet's Weekly Plan tab (W31..; ?plan= is its week number), the engine's progress (audit fix 2, 09-12), read
     // only. No inputs or no week: the sheet says so — the old registry's plans are never shown as current (DATA-5)
     const data = (await engineWeekly(Number(sp.plan) || null)) ?? NO_WEEK;
-    const prepMarks = await bomPrepMarks("TR", data.days.flatMap((d) => d.rows.map((r) => r.bom))).catch(() => ({}));
     return (
       <>
         {/* this week's plan is the default: kept as "this week", so the next plan opens by itself when its week begins */}
@@ -156,7 +150,6 @@ export default async function TrackerPage({
           lineSwitch={<LinePicker mode="route" />}
           seeCloseout={sees.closeout}
           seeDelivered={sees.delivered}
-          prepMarks={prepMarks}
         />
       </>
     );
@@ -172,12 +165,8 @@ export default async function TrackerPage({
     trRows = trRows.map((r) => ({ ...r, items: Object.fromEntries(Object.entries(r.items).map(([it, c]) => [it, { ...c, closeoutClosed: c.eligible ? closed(r.mo, it) : 0 }])) as typeof r.items }));
   }
   const view = openFirst(trRows, sp.closed === "1");
-  // the 🧱 beside each order: green every BOM material entered, red none, yellow some
-  // and each BOM's drawing & nesting mark (lib/domain/bomPrep.ts) — a failed read leaves the sheet without them
-  // and the BOMs with no parts map (#268): their Parts # papers make no units
-  const [materialMarks, prepMarks, noPartsMap, barTools] = await Promise.all([
-    sees.material ? trackerMaterialMarks(view.rows).catch(() => ({})) : {},
-    bomPrepMarks("TR", view.rows.map((r) => r.bom)).catch(() => ({})),
+  // the BOMs with no parts map (#268): their Parts # papers make no units
+  const [noPartsMap, barTools] = await Promise.all([
     bomsWithNoPartsMap(view.rows.map((r) => r.bom)).catch(() => []),
     barToolsFor(user, "TR"),
   ]);
@@ -187,16 +176,11 @@ export default async function TrackerPage({
       <PrintHeader title="Plan Tracker — Monthly" />
       <MasterTrackerTable
         {...view}
-        materialMarks={materialMarks}
-        prepMarks={prepMarks}
         noPartsMap={noPartsMap}
         prefs={prefs}
-        // the orders and their numbers are the plan's and the engine's: nothing on an order is changed here
-        features={user && hasPerm(user, "tracker.prep") ? ["tracker.prep"] : []}
         seeCloseout={sees.closeout}
         closeoutLog={canSeePath(hidden, "/closeout")}
         seeDelivered={sees.delivered}
-        seeMaterial={sees.material}
         barTools={barTools}
         // Delivered / Finished go by the MTR (audit LOG-6); the shot blasting no order could take (LOG-7)
         mtrTo={eng?.mtrTo ?? null}

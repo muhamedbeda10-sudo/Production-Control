@@ -23,15 +23,14 @@ export interface TabDef {
 }
 
 /** Parts of the transformers' Plan Tracker sheets (monthly and weekly)
- *  switched off per account like a screen: the Close-out column, the Delivered
- *  column, and the 🧱 beside each order with its filter. */
+ *  switched off per account like a screen: the Close-out column and the
+ *  Delivered column. (The 🧱 material, `tracker.material`, left the app 11-12, #397.) */
 export const TRACKER_CLOSEOUT_TAB = "tracker.closeout-col";
 export const TRACKER_DELIVERED_TAB = "tracker.dlvd-col";
-export const TRACKER_MATERIAL_TAB = "tracker.material";
 
 /** The LV panels' Plan Tracker is a screen of its own (the same route on
  *  `?line=LV`), switched on and off apart from the transformers', and so is
- *  its Close-out column. The panels keep no 🧱 and no Delivered column. The
+ *  its Close-out column. The panels keep no Delivered column. The
  *  meter boxes' (`?line=MB`, ADR 0026) is one more such screen, with its own
  *  Close-out column. */
 export const TRACKER_LV_TAB = "tracker.lv";
@@ -41,22 +40,15 @@ export const TRACKER_MB_CLOSEOUT_TAB = "tracker.mb-closeout-col";
 
 /** Which of a line's Plan Tracker parts someone sees — each line by its own
  *  switches (the transformers' when no line is given). */
-export function trackerPartsSeen(hidden: ReadonlySet<string>, line: ProductLine = "TR"): { closeout: boolean; delivered: boolean; material: boolean } {
+export function trackerPartsSeen(hidden: ReadonlySet<string>, line: ProductLine = "TR"): { closeout: boolean; delivered: boolean } {
   // the panels' and boxes' sheet has no Delivered column: their delivered is no part to switch off
-  if (line === "LV") return { closeout: !hidden.has(TRACKER_LV_CLOSEOUT_TAB), delivered: true, material: false };
-  if (line === "MB") return { closeout: !hidden.has(TRACKER_MB_CLOSEOUT_TAB), delivered: true, material: false };
-  return { closeout: !hidden.has(TRACKER_CLOSEOUT_TAB), delivered: !hidden.has(TRACKER_DELIVERED_TAB), material: !hidden.has(TRACKER_MATERIAL_TAB) };
+  if (line === "LV") return { closeout: !hidden.has(TRACKER_LV_CLOSEOUT_TAB), delivered: true };
+  if (line === "MB") return { closeout: !hidden.has(TRACKER_MB_CLOSEOUT_TAB), delivered: true };
+  return { closeout: !hidden.has(TRACKER_CLOSEOUT_TAB), delivered: !hidden.has(TRACKER_DELIVERED_TAB) };
 }
 
-
-/** Whether someone reads the transformers' material: the Material tab, or the 🧱 on their Plan Tracker — the material
- *  actions and the assistant's material tools alike (audit SEC-11, SCR-5). */
-export function seesMaterial(hidden: ReadonlySet<string>): boolean {
-  return canSeePath(hidden, "/material") || (canSeePath(hidden, "/tracker", "TR") && trackerPartsSeen(hidden).material);
-}
 
 export const TABS: TabDef[] = [
-  { id: "material", label: "Material", paths: ["/material"] },
   { id: "closeout", label: "Closing (Plan Tracker) and its dashboard", paths: ["/closeout", "/dashboards/closeout"] },
   { id: "shifts", label: "Shifts", paths: ["/shifts"] },
   // the recording log (H4): every paper, production row and attendance row, fix / void
@@ -67,7 +59,6 @@ export const TABS: TabDef[] = [
   // parts of the transformers' sheets, each switched off on its own (trackerPartsSeen) — no screen of their own
   { id: TRACKER_CLOSEOUT_TAB, label: "Plan Tracker — the Closed column", paths: [] },
   { id: TRACKER_DELIVERED_TAB, label: "Plan Tracker — the Delivered column", paths: [] },
-  { id: TRACKER_MATERIAL_TAB, label: "Plan Tracker — the 🧱 material and its filter", paths: [] },
   // the panels' Plan Tracker is the same route on ?line=LV — a screen of its own, with its own two columns
   { id: TRACKER_LV_TAB, label: "Plan Tracker — LV Panels", paths: ["/tracker"], line: "LV" },
   { id: TRACKER_LV_CLOSEOUT_TAB, label: "LV Plan Tracker — the Closed column", paths: [] },
@@ -196,7 +187,7 @@ export const noAccessHref = (pathname: string): string => `/no-access?from=${enc
  *  the order the menu reads; null when every one is off. */
 export function firstVisiblePath(hidden: ReadonlySet<string>): string | null {
   // the Plan Tracker first, as the app always opened (Beda 09-12 15:29: the old app's screens and way back)
-  const order = ["tracker", TRACKER_LV_TAB, TRACKER_MB_TAB, "material", "closeout", "shifts"];
+  const order = ["tracker", TRACKER_LV_TAB, TRACKER_MB_TAB, "closeout", "shifts"];
   // a right with no screen of its own is never a place to land
   const pick = [...order.map((id) => TABS.find((t) => t.id === id)!), ...TABS].find((t) => !hidden.has(t.id) && t.paths.length > 0);
   if (!pick) return null;

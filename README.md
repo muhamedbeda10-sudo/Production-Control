@@ -48,7 +48,7 @@ One file per feature in `docs/features/` — edit the feature's own file, one se
 
 1. [Plan import — the weekly plan, read by the AI](docs/features/01-plan-import.md)
 3. [Plan Tracker](docs/features/03-plan-tracker.md)
-6. [Material](docs/features/06-material.md)
+6. [Material (removed 11-12)](docs/features/06-material.md)
 7. [Closing](docs/features/07-close-out-log.md)
 8. [Shift log](docs/features/08-shift-log.md)
 12. [AI assistant](docs/features/12-ai-assistant.md)
