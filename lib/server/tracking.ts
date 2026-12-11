@@ -14,7 +14,7 @@ import { ATT_COLS, ENG, LOG_COLS, WEEKLY_COLS, orderPartsOf, type Cell, type Gri
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
 import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
-import { expectedPapers, noAttendanceOf, overPlanOf, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
+import { expectedPapers, namesOrder, noAttendanceOf, overPlanOf, stageWarnings, type IntakeStageChecks, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import { attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, toDateDay, trTrackerRows, txShotPlacement, type AttHistoryDay, type EngineAttRow, type ShotBlast } from "@/lib/tracking/oldTracker";
@@ -860,7 +860,7 @@ export async function engineAttendanceHistory(depts: readonly RosterDept[], hrs:
 
 // ---------- Read papers: the day's expected papers and the stage warnings (Beda 09-12 15:25, D208) ----------
 
-const STAGE_CHECK_DAYS = 3; // a review holds one paper day, two at most: more days are not checked (half a second each)
+const STAGE_CHECK_DAYS = 3; // the live check: a review holds one paper day, two at most (half a second each); Confirm checks every day
 
 /** The day's whole-day run (Paper gaps is a whole-day result), or null: no inputs, or not a day. */
 async function wholeDayOut(dayISO: string): Promise<TrackOutput | null> {
@@ -881,27 +881,30 @@ export async function papersOfDay(dayISO: string): Promise<PaperChip[] | null> {
   return out && expectedPapers(out);
 }
 
-/** Per production row under review: the stages it would push past the stage before them (warnings, never a block). */
-export async function intakeStageWarnings(log: LogDraft[]): Promise<string[][]> {
-  const res = log.map((): string[] => []);
+/** Per production row under review, from a whole-day run with and without the rows (IntakeStageChecks). */
+export async function intakeStageWarnings(log: LogDraft[], days = STAGE_CHECK_DAYS): Promise<IntakeStageChecks> {
+  const res: IntakeStageChecks = { ahead: log.map(() => []), warn: log.map(() => []) };
   const held = await inputsInForce();
   if (!held) return res;
   const ok = log.filter((r) => serialOf(r.date) !== null && r.stage && r.part && typeof r.qty === "number" && r.qty > 0);
   const cells = ok.map((r) => logCells(r, ""));
-  const dates = [...new Set(ok.map((r) => r.date))].sort().slice(-STAGE_CHECK_DAYS);
-  // the same papers checked again (the review re-asks after an edit elsewhere, a second tab) find their runs made
+  const dates = [...new Set(ok.map((r) => r.date))].sort().slice(-days);
+  // the same papers checked again (the review re-asks after an edit elsewhere, a second tab, Confirm) find their runs made
   const added = JSON.stringify(cells);
   for (const date of dates) {
     const rd = serialOf(date)!;
     const before = await runOf(held, { rd, shift: WHOLE_DAY }).out;
     const after = await whatIfRun(held, `papers|${rd}|${added}`, () => ({ ...held.inp, log: [...held.inp.log, ...cells], rd, shift: WHOLE_DAY }));
-    stageWarnings(before, after, log, date).forEach((w, i) => res[i].push(...w));
+    stageWarnings(before, after, log, date).forEach((w, i) => {
+      if (namesOrder(log[i])) res.ahead[i].push(...w);
+      else res.warn[i].push(...w);
+    });
     // more than the order still needs (audit AI-5, a warning only): the engine's own word on the row, as the Log shows it
     const n0 = held.inp.log.length, checks = after.result.logChecks;
     ok.forEach((r, k) => {
       if (r.date !== date) return;
       const over = overPlanOf(checks[n0 + k]?.check);
-      if (over) res[log.indexOf(r)].push(over);
+      if (over) res.warn[log.indexOf(r)].push(over);
     });
   }
   return res;
