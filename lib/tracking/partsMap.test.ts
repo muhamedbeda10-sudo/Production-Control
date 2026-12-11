@@ -157,9 +157,13 @@ describe("a map line by hand (#386)", () => {
 
   it("an edit changes the typed fields and keeps the rest of the row", () => {
     const after = editedMapCells(row, f(), "Cable Box");
-    expect(after).toEqual(["TX", "10004E13M14", "Cable Box", 8, "New plate", 2, "Gland plate 1 / Gland plate 2", "Medium", "BOM export", "Yes", "flat", "No"]);
+    // a person said so: "Typed"; Bent flipped, its old reason goes
+    expect(after).toEqual(["TX", "10004E13M14", "Cable Box", 8, "New plate", 2, "Gland plate 1 / Gland plate 2", "Typed", "BOM export", "Yes", "", "No"]);
     expect(changedMapFields(row, after)).toEqual(["partNo", "name", "pcs", "key", "bent"]);
+    expect(editedMapCells(row, mapLineFields(row), "Cable Box")[10]).toBe("flat");
     expect(changedMapFields(row, editedMapCells(row, mapLineFields(row), "Cable Box"))).toEqual([]);
+    // a name's capitals are a change
+    expect(changedMapFields(row, editedMapCells(row, { ...mapLineFields(row), name: "Gland Plates" }, "Cable Box"))).toEqual(["name"]);
   });
 
   it("a typed line is a full row of the Parts Map's columns, said to be typed", () => {

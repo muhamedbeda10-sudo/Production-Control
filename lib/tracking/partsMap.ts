@@ -168,6 +168,8 @@ export type PartsMapChange =
 export const TYPED_SOURCE = "Typed in the app (Plan orders: Parts maps, #386)";
 
 const MAX_PART_NO = 999, MAX_PCS = 9999;
+/** The confidence of a line a person typed or edited. */
+const TYPED = "Typed";
 
 /**
  * Why a map line cannot be saved (none: it can), with the component in its parts-list spelling. `parts` = the line's
@@ -187,25 +189,27 @@ export function mapLineIssues(f: MapLineFields, parts: readonly string[], taken:
   return { issues, component };
 }
 
-/** A stored row with the typed fields in place; its other columns (library names, confidence, source…) kept. */
+/** A stored row with the typed fields in place: its confidence becomes "Typed" (a person said so), its reason for Bent
+ *  goes when Bent flips, its library names and source are kept (Change history keeps the row before). */
 export function editedMapCells(cells: readonly Cell[], f: MapLineFields, component: string): Cell[] {
   const r: Cell[] = Array.from({ length: Math.max(WIDTH, cells.length) }, (_, i) => cells[i] ?? "");
   r[P.component] = component; r[P.partNo] = f.partNo ?? ""; r[P.name] = f.name.trim().replace(/\s+/g, " "); r[P.pcs] = f.pcs ?? "";
-  r[P.key] = f.key ? "Yes" : "No"; r[P.bent] = f.bent ? "Yes" : "No";
+  if (yes(cells[P.bent]) !== f.bent) r[P.bentWhy] = "";
+  r[P.key] = f.key ? "Yes" : "No"; r[P.bent] = f.bent ? "Yes" : "No"; r[P.confidence] = TYPED;
   return r;
 }
 
 /** A new row typed in the app, in the sheet's Parts Map columns. */
 export function typedMapCells(line: string, model: string, f: MapLineFields, component: string): Cell[] {
   const r: Cell[] = Array(WIDTH).fill("");
-  r[P.line] = line; r[P.model] = model.trim(); r[P.confidence] = "Typed"; r[P.source] = TYPED_SOURCE;
+  r[P.line] = line; r[P.model] = model.trim(); r[P.source] = TYPED_SOURCE;
   return editedMapCells(r, f, component);
 }
 
 /** The typed fields that differ between two rows (Change history's changed fields). */
 export function changedMapFields(before: readonly Cell[], after: readonly Cell[]): string[] {
   const a = mapLineFields(before), b = mapLineFields(after);
-  return (Object.keys(a) as (keyof MapLineFields)[]).filter((k) => norm(String(a[k])) !== norm(String(b[k])));
+  return (Object.keys(a) as (keyof MapLineFields)[]).filter((k) => String(a[k]).trim() !== String(b[k]).trim());
 }
 
 /** A map row's name in Change history: "Parts map 10004E13M14 · Cable Box #7". */

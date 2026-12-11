@@ -14,8 +14,8 @@ type Gaps = Extract<Awaited<ReturnType<typeof listPartsMapGaps>>, { ok: true }>[
 const yesNo = (v: boolean) => (v ? "Yes" : "No");
 
 /** `extra`: BoMs of new orders under review, checked with the plan's. `compact`: inside a review, the list only when
- *  it has a BoM. */
-export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly string[]; compact?: boolean }) {
+ *  it has a BoM. `onSaved`: after a map is saved (the map shown beside it reads again). */
+export function PartsMapGaps({ extra = [], compact = false, onSaved }: { extra?: readonly string[]; compact?: boolean; onSaved?: () => void }) {
   const [gaps, setGaps] = useState<Gaps | null>(null);
   const [review, setReview] = useState<PartsMapReview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +55,7 @@ export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly
       setReview(null);
       setDone(`${review.bom}: ${r.data} parts map line${r.data === 1 ? "" : "s"} saved — its Parts # papers count as units now.`);
       setGaps((g) => (g ? { ...g, boms: g.boms.filter((b) => b.bom !== review.bom) } : g));
+      onSaved?.();
     });
   }
 

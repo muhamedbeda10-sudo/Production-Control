@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState, useTransition, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { Ban, History, Pencil, Plus, Undo2 } from "lucide-react";
 import { FilterSelect } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
@@ -39,8 +39,11 @@ export function PartsMaps({ line }: { line: ProductLine }) {
   const [historyOf, setHistoryOf] = useState<{ id: number; title: string } | null>(null);
   const [busy, start] = useTransition();
 
+  const asked = useRef(0);
   const load = useCallback((m: string) => start(async () => {
+    const n = ++asked.current;
     const r = await readPartsMap({ line, model: m }).catch(() => ({ ok: false as const, error: "The parts maps could not be read: try again." }));
+    if (n !== asked.current) return; // a later pick's answer wins
     if (!r.ok) { setError(r.error); return; }
     setError("");
     setView(r.data);
@@ -115,7 +118,7 @@ export function PartsMaps({ line }: { line: ProductLine }) {
           </TableFrame>
         )}
       </section>
-      {line === "TR" && <PartsMapGaps />}
+      {line === "TR" && <PartsMapGaps onSaved={() => load(model)} />}
       {change && view?.model && <MapChangeModal line={line} model={view.model} parts={view.parts} change={change} onClose={() => setChange(null)} onSaved={saved} />}
       {historyOf && <HistoryModal title={historyOf.title} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
     </div>
@@ -158,7 +161,7 @@ function MapChangeModal({ line, model, parts, change, onClose, onSaved }: { line
     const r = await saveMapLine({ change: input, at: review.at, reason }).catch(() => ({ ok: false as const, code: undefined, error: "Not saved: check your connection and try again." }));
     if (r.ok) {
       const words = change.kind === "add" ? `${fields.component} #${fields.partNo} added to ${model}` : change.kind === "edit" ? `${what} saved` : change.kind === "void" ? `${what} voided` : `${what} put back`;
-      onSaved(`${words}: the figures count it now.`);
+      onSaved(`${words}: ${change.kind === "void" ? "the figures leave it out now" : "the figures count it now"}.`);
       return;
     }
     setError(r.error);

@@ -143,10 +143,14 @@ type StoredRow = { id: number; cells: Cell[]; origin: string; changedAt: Date | 
 const lc = (v: Cell | undefined) => String(v ?? "").trim().toLowerCase();
 const MODEL = PMAP_COLS.model, LINE_COL = PMAP_COLS.line;
 
-/** Every counted Parts Map row in the engine's order (rowNo), as its inputs read them. */
-async function storedRows(): Promise<StoredRow[]> {
-  const rows = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: "pmap" }, orderBy: { rowNo: "asc" }, select: { id: true, cells: true, origin: true, changedAt: true, voidedAt: true, voidedBy: true, voidReason: true } });
-  return rows.map((r) => ({ ...r, cells: r.cells as Cell[] }));
+/** Every counted Parts Map row in the engine's order (rowNo), as its inputs read them, and the inputs' stamp they
+ *  belong to (one snapshot: a write in between cannot pair rows with another stamp). */
+async function storedRows(): Promise<{ at: number | null; rows: StoredRow[] }> {
+  return prisma.$transaction(async (tx) => {
+    const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
+    const rows = await tx.trackRow.findMany({ where: { ...COUNTED, tab: "pmap" }, orderBy: { rowNo: "asc" }, select: { id: true, cells: true, origin: true, changedAt: true, voidedAt: true, voidedBy: true, voidReason: true } });
+    return { at: meta?.importedAt.getTime() ?? null, rows: rows.map((r) => ({ ...r, cells: r.cells as Cell[] })) };
+  }, { isolationLevel: "RepeatableRead" });
 }
 
 /** The maps `line` shows: its generic ones (LV, MB), every model its rows name, and (TR) the plan's BoMs. */
@@ -155,7 +159,9 @@ function modelsOf(line: ProductLine, rows: readonly StoredRow[], inp: TrackInput
   const add = (model: string, orders: number | null) => { const k = lc(model); if (k && !out.has(k)) out.set(k, { model: model.trim(), lines: 0, orders }); };
   if (line !== "TR") for (const g of PMAP_LINES[line]) add(g, null);
   const P = ENG.PLAN.TX, planBoms = line === "TR" ? inp.plans.TX.slice(3).filter((r) => String(r[P.mo] ?? "").trim()).map((r) => String(r[P.bom] ?? "")) : [];
-  const orders = (m: string) => (line === "TR" ? planBoms.filter((b) => lc(b) === lc(m)).length : null);
+  const count = new Map<string, number>();
+  for (const b of planBoms) count.set(lc(b), (count.get(lc(b)) ?? 0) + 1);
+  const orders = (m: string) => (line === "TR" ? count.get(lc(m)) ?? 0 : null);
   for (const r of rows) if (screenLineOf(r.cells[LINE_COL]) === line) add(String(r.cells[MODEL] ?? ""), orders(String(r.cells[MODEL] ?? "")));
   for (const b of planBoms) add(b, orders(b));
   for (const r of rows) if (!r.voidedAt && screenLineOf(r.cells[LINE_COL]) === line) { const m = out.get(lc(r.cells[MODEL])); if (m) m.lines++; }
@@ -174,19 +180,19 @@ const rowView = (r: StoredRow): MapRowView => ({
 
 /** A line's maps, and the lines of `model` (voided ones too, struck through on screen). */
 export async function partsMapView(line: ProductLine, model: string | null): Promise<PartsMapView | null> {
-  const [meta, inp, rows] = await Promise.all([prisma.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } }), trackingInputs(), storedRows()]);
-  if (!meta || !inp) return null;
+  const [inp, { at, rows }] = await Promise.all([trackingInputs(), storedRows()]);
+  if (at === null || !inp) return null;
   const models = modelsOf(line, rows, inp), picked = model ? models.find((m) => lc(m.model) === lc(model)) ?? null : null;
   const mine = picked ? rows.filter((r) => screenLineOf(r.cells[LINE_COL]) === line && lc(r.cells[MODEL]) === lc(picked.model)).map(rowView) : [];
-  return { at: meta.importedAt.getTime(), models, parts: partsOf(line, inp), model: picked?.model ?? null, rows: mine.sort(byMapOrder) };
+  return { at, models, parts: partsOf(line, inp), model: picked?.model ?? null, rows: mine.sort(byMapOrder) };
 }
 
 /** What a change writes: the row before (none for an add) and after, and the Parts Map grid the engine would read. */
-type MapPlan = { id: number | null; before: Cell[] | null; after: Cell[]; voiding: boolean; restoring: boolean; grid: Grid };
+type MapPlan = { at: number; id: number | null; before: Cell[] | null; after: Cell[]; voiding: boolean; restoring: boolean; grid: Grid };
 
 async function mapChangePlan(change: PartsMapChange): Promise<MapPlan | { error: string }> {
-  const [inp, rows] = await Promise.all([trackingInputs(), storedRows()]);
-  if (!inp) return { error: NOT_LOADED };
+  const [inp, { at: stamp, rows }] = await Promise.all([trackingInputs(), storedRows()]);
+  if (!inp || stamp === null) return { error: NOT_LOADED };
   const grid = rows.map((r) => (r.voidedAt ? voidedCells(r.cells) : r.cells));
   /** The part numbers of a map's live lines by component, but row `except`'s. */
   const taken = (model: string, except: number | null) => {
@@ -209,7 +215,7 @@ async function mapChangePlan(change: PartsMapChange): Promise<MapPlan | { error:
     const own = rows.find((r) => lc(r.cells[MODEL]) === lc(model.model) && screenLineOf(r.cells[LINE_COL]) === change.line);
     const lineCol = own ? String(own.cells[LINE_COL]).trim() : change.line === "TR" ? PMAP_LINES.TR[0] : model.model.toUpperCase();
     const after = typedMapCells(lineCol, model.model, change.fields, component);
-    return { id: null, before: null, after, voiding: false, restoring: false, grid: [...grid, after] };
+    return { at: stamp, id: null, before: null, after, voiding: false, restoring: false, grid: [...grid, after] };
   }
   const at = rows.findIndex((r) => r.id === change.id), row = rows[at];
   if (!row) return { error: "This line is no longer on the map: refresh the list." };
@@ -221,24 +227,26 @@ async function mapChangePlan(change: PartsMapChange): Promise<MapPlan | { error:
     if (issues.length) return refused(issues);
     const after = editedMapCells(row.cells, change.fields, component);
     if (!changedMapFields(row.cells, after).length) return { error: "Nothing was changed." };
-    return { id: row.id, before: row.cells, after, voiding: false, restoring: false, grid: set(after) };
+    return { at: stamp, id: row.id, before: row.cells, after, voiding: false, restoring: false, grid: set(after) };
   }
   if (change.kind === "void") {
     if (row.voidedAt) return { error: "This line is voided already." };
-    return { id: row.id, before: row.cells, after: row.cells, voiding: true, restoring: false, grid: set(voidedCells(row.cells)) };
+    return { at: stamp, id: row.id, before: row.cells, after: row.cells, voiding: true, restoring: false, grid: set(voidedCells(row.cells)) };
   }
   if (!row.voidedAt) return { error: "This line is not voided." };
   const f = mapLineFields(row.cells);
   if (f.partNo !== null && taken(String(row.cells[MODEL]), row.id).get(lc(f.component))?.has(f.partNo)) return { error: `${f.component} #${f.partNo} is on this map again since: void that line first, or keep this one voided.` };
-  return { id: row.id, before: row.cells, after: row.cells, voiding: false, restoring: true, grid: set(row.cells) };
+  return { at: stamp, id: row.id, before: row.cells, after: row.cells, voiding: false, restoring: true, grid: set(row.cells) };
 }
 
 /** What a change would move, before it is saved: the MOs whose figures move. Nothing is written. */
 export async function reviewMapChange(change: PartsMapChange): Promise<{ at: number; moved: MovedMo[] } | { error: string }> {
   const plan = await mapChangePlan(change);
   if ("error" in plan) return plan;
-  const r = await reviewInputsChange(`pmap|${JSON.stringify([change.kind, plan.id, plan.after])}`, () => ({ pmap: plan.grid }));
-  return r ?? { error: NOT_LOADED };
+  const r = await reviewInputsChange(`pmap|${plan.at}|${JSON.stringify([change.kind, plan.id, plan.after])}`, () => ({ pmap: plan.grid }));
+  if (!r) return { error: NOT_LOADED };
+  // the map read and the inputs run must be the same moment, or the review would mix two states
+  return r.at === plan.at ? r : { error: "The parts maps or the papers changed just now: review it again." };
 }
 
 /** Saves a reviewed change: refused when the inputs moved since the review (`at`). A void needs its reason. */
@@ -247,6 +255,7 @@ export async function saveMapChange(change: PartsMapChange, at: number, by: { id
   if (change.kind === "void" && !why) return { error: "Say why the line is voided." };
   const plan = await mapChangePlan(change);
   if ("error" in plan) return plan;
+  if (plan.at !== at) return { stale: true };
   const stale = await trackingWrite(async (tx, { prev, now }) => {
     if (prev !== at) return true;
     const subject = rowSubject("pmap", plan.after), line = auditLineOf("pmap", plan.after);
