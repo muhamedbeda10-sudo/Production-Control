@@ -23,7 +23,7 @@
 ## Hosting (since 21 Nov 2026)
 - Production runs on a **Hostinger VPS** (KVM 2, Ubuntu 24.04, `srv2184387.hstgr.cloud`) under **Coolify**: the app, its PostgreSQL and n8n on the one server, at https://atc.bedaaps.tech (Coolify panel: panel.bedaaps.tech).
 - **Vercel and Supabase are no longer used.** Do not look for the app, its logs or its database there; an old Vercel deployment only redirects to atc.bedaaps.tech (`proxy.ts`).
-- Deploy: a merge to `master` builds the image on GitHub Actions (`.github/workflows/deploy.yml`), then **Redeploy `atc-app` in Coolify by hand** (it pulls `ghcr.io/…/production-control:latest`; nothing deploys it by itself, 10-12), and the container applies the migrations when it starts; a planner change also needs Redeploy on `atc-planner` once `planner-image.yml` pushed its image. Details in `DEPLOY.md`.
+- Deploy: a merge to `master` builds the image on GitHub Actions (`.github/workflows/deploy.yml`), whose last step redeploys `atc-app` through Coolify's deploy endpoint (`scripts/coolify-deploy.sh`, a deploy-only token `COOLIFY_TOKEN`; ADR 0040) and waits until `/api/version` answers the commit; `planner-image.yml` does the same for `atc-planner`. No token set: Redeploy by hand. The container applies the migrations when it starts, so a migration's manual backup comes before the merge. Details in `DEPLOY.md`.
 - On the server: uploads live in `/app/uploads` (a persistent volume), the automations' clock is `scripts/server-clock.mjs` (`AUTOMATIONS_TICK_SECRET`), and `TRUST_PROXY=1` sits behind Traefik.
 - No local run (Beda 10-12): the app and the planner run on the server only; a developer's own database is in `DEPLOY.md`.
 - The Hostinger connector reaches the VPS (`vps_*` operations); runtime logs are in Coolify.

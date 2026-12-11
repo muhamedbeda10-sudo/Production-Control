@@ -67,5 +67,5 @@ export const config = {
   // Planning's own address (app/planning checks the session itself): a body
   // passing through here is cut at 10 MB, and the planner takes uploads
   // bigger than that
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|icons/|manifest.webmanifest|notify-sw.js|api/automations/tick|api/tracking/warm|api/tracking/mtr-sync|api/auth/forward|api/planning/|planning/).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|icons/|manifest.webmanifest|notify-sw.js|api/automations/tick|api/version|api/tracking/warm|api/tracking/mtr-sync|api/auth/forward|api/planning/|planning/).*)"],
 };

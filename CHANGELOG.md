@@ -4,7 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-_Nothing yet._
+### Deploy notes
+- **Before the merge (once):** Coolify → Settings → Advanced → API Access on; Coolify → Keys & Tokens → a new API token with the **deploy** permission only; GitHub → Settings → Secrets and variables → Actions: secret `COOLIFY_TOKEN`, variables `COOLIFY_URL` (`https://panel.bedaaps.tech`), `COOLIFY_APP_UUID`, `COOLIFY_PLANNER_UUID`. Without them the runs warn and stay green, and Redeploy stays by hand.
+
+### Changed
+- Deploy: a merge into `master` redeploys the server by itself. After its image is pushed, `deploy.yml` calls Coolify's deploy endpoint for `atc-app` with a deploy-only token and waits until `/api/version` answers the merged commit (the run fails if it never does); `planner-image.yml` does the same for `atc-planner`. No tunnel: the server is public and `atc-app` / `atc-planner` are image apps no Git webhook can trigger (#384, ADR 0040). `/api/version` now answers without a sign-in (only the commit, already in every page).
 
 ## 2026-12-10 (the third deploy of the day: the planner's nesting work, dev into master)
 
