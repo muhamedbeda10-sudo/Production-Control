@@ -812,18 +812,18 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
 
 def fill_free(lib, blocks, F):
     """#398 (ADR 0039 amendment, Beda 11-12): a free nesting's filler. F = candidate rows of the rest of the plan (a row as
-    the nest takes it, its rid set, pull_from = its due date): each piece goes into the FREE SPACE of a drawn sheet of the block
+    the nest takes it, its rid set, `due` = its due date): each piece goes into the FREE SPACE of a drawn sheet of the block
     of its material + thk + sheet size, the emptiest sheet first, as the plan's pull-ahead places a piece (_pull_key); nearest
     due date first, then bigger parts first. No sheet is added (nor to the sheets to issue: a filler row carries 0 sheets) and
-    a block with no sheet takes nothing. The pieces placed become rows of their block (qty = the pieces placed) -> DataFrame
-    of those rows (the block rows' columns)."""
+    a block with no sheet takes nothing. The pieces placed become rows of their block (qty = the pieces placed, `due` kept)
+    -> DataFrame of those rows (the block rows' columns + due)."""
     by = {(bk['mat'], round(float(bk['thk']), 3), bk['size']): bk for bk in blocks if bk['bins']}
     cl = []
     for r in F.itertuples():
         bk = by.get((r.mat, round(float(r.thk), 3), r.size))
         if bk is not None:
-            sh = lib.shape(r, group_of(r)); cl.append(((str(r.pull_from), -(sh['L'] * sh['W']), int(r.rid)), r, bk, sh))
-    got, touched = [], {}
+            sh = lib.shape(r, group_of(r)); cl.append(((str(r.due), -(sh['L'] * sh['W']), int(r.rid)), r, bk, sh))
+    got, new = [], {}
     for _, r, bk, sh in sorted(cl, key=lambda x: x[0]):
         n = 0
         while n < int(r.qty):
@@ -832,10 +832,11 @@ def fill_free(lib, blocks, F):
                 if f: b_.put(int(r.rid), *f[1:]); break
             else: break
             n += 1
-        if not n: continue
-        x = _row(lib, r._replace(qty=n, sheets=0.0), bk['thk'])          # on sheets already drawn: no share of the sheets to issue
-        bk['rows'] = pd.concat([bk['rows'], pd.DataFrame([x])], ignore_index=True); touched[id(bk)] = bk; got.append(x)
-    for bk in touched.values(): _finish(bk)
+        if n:
+            x = dict(_row(lib, r._replace(qty=n, sheets=0.0), bk['thk']), due=r.due)    # on sheets already drawn: no share of the sheets to issue
+            new.setdefault(id(bk), (bk, []))[1].append(x); got.append(x)
+    for bk, rows in new.values():
+        bk['rows'] = pd.concat([bk['rows'], pd.DataFrame(rows)], ignore_index=True); _finish(bk)
     return pd.DataFrame(got)
 
 

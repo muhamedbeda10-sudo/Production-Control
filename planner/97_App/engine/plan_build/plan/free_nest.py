@@ -9,7 +9,7 @@
 # A line = {model, assy, part, thk, mat, size, qty, units}: one of the parts above (the key) and its pieces; units = the
 # whole units the line is part of (a quick add of N units of a model), 0 = loose pieces. Progress on stderr (nesting:).
 # #398 (ADR 0039 amendment): job.json's fill = {lines, note, week, horizon}: filler lines of the rest of the plan (a line + its
-# so, mo and due date) put into the free space of the job's own sheets by nesting.fill_free, nearest due date first; never a
+# so, mo and due date) put into the free space of the job's own sheets by nesting.fill_free (its due date in `due`), nearest due date first; never a
 # new sheet. The result marks each filler part with its MO and due date, so the cutting papers record it on that MO.
 import json, os, runpy, shutil, sys, time
 from contextlib import redirect_stdout
@@ -68,7 +68,7 @@ def rows_of(lines, U):
             missing.append(dict(ln, reason='not a Bodor part of this model in the library today')); continue
         q = int(ln['qty']); per = float(r['sheets']) / max(int(r['qty']), 1)
         rows.append(dict(r, day=DAY, so=ln.get('so') or 'FREE', mo=ln.get('mo') or 'FREE', machine=MACHINE, o=nesting_order(r['mat']), qty=q,
-                         units=int(ln.get('units') or 0), sheets=max(0.01, round(per * q, 2)), pull_from=ln.get('due') or ''))
+                         units=int(ln.get('units') or 0), sheets=max(0.01, round(per * q, 2)), pull_from='', due=ln.get('due') or ''))
     W = pd.DataFrame(rows)
     if len(W): W['rid'] = range(len(W))
     return W, missing
@@ -109,7 +109,7 @@ def nest(job):
     lines = J['lines']; fill = dict(J.get('fill') or {})
     U = unit_rows(sorted({str(x['model']) for x in lines}), os.path.join(job, 'work'))
     W, missing = rows_of(lines, U)
-    F = _filler(fill, os.path.join(job, 'work_fill'))
+    F = _filler(fill, os.path.join(job, 'work_fill')) if len(W) else pd.DataFrame()
     out = os.path.join(job, 'out'); img = os.path.join(out, 'nest_img'); os.makedirs(img, exist_ok=True)
     blocks = []
     if len(W):
@@ -122,7 +122,7 @@ def nest(job):
             got = nesting.fill_free(nesting.library(), blocks, F)
             F = F[F.rid.isin(got.rid)].assign(qty=F.rid.map(dict(zip(got.rid, got.qty)))) if len(got) else F.iloc[0:0]
         Lf = pd.concat([W, F], ignore_index=True) if len(F) else W
-        blocks = nesting.number(blocks, Lf.sort_values(['machine', 'o', 'thk', 'size', 'pull_from', 'model', 'assy', 'part']).reset_index(drop=True))
+        blocks = nesting.number(blocks, Lf.sort_values(['machine', 'o', 'thk', 'size', 'due', 'model', 'assy', 'part']).reset_index(drop=True))
         nesting.progress('drawings and DXF files')
         nesting.placements(blocks).to_csv(os.path.join(out, 'nest_placements.csv'), index=False, lineterminator='\n')
         nesting.summary(blocks).to_csv(os.path.join(out, 'nest_blocks.csv'), index=False, lineterminator='\n')
@@ -167,7 +167,7 @@ def result_block(bk, dxf):
                 util_pct=round(bk['util'] * 100, 1), pieces=int(R.qty.sum()), placed=sum(got.values()), note=bk.get('engine_note') or '',
                 layouts=lay,
                 parts=[dict(no=int(r.no), model=r.model, assy=r.assy, part=r.part, L=_mm(r.L), W=_mm(r.W), qty=int(r.qty), placed=got[int(r.no)],
-                            shape=r.src, mo='' if r.mo == 'FREE' else r.mo, due=r.pull_from or '') for r in R.itertuples()])
+                            shape=r.src, mo='' if r.mo == 'FREE' else r.mo, due=r.due if isinstance(getattr(r, 'due', None), str) else '') for r in R.itertuples()])
 
 
 if __name__ == '__main__':

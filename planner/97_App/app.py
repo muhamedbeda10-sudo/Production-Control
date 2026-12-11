@@ -393,7 +393,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, free_nest.orders_lines(CFG, self._json().get('mos')))
             if u.path == '/api/free_nest/start':    # #378 nest a free list of parts (one at a time, in the background)
                 b = self._json()
-                return self._send(200, free_nest.start(CFG, b.get('lines'), b.get('method'), b.get('fill'), b.get('mos') or []))
+                return self._send(200, free_nest.start(CFG, b.get('lines'), b.get('method'), b.get('fill'), b.get('mos')))
             if u.path == '/api/plan/dxf':           # #376 the DXF files of a plan nested before the export, from its nesting files
                 return self._send(200, nesting.make_dxf(CFG, self._json()['path']))
             if u.path == '/api/backlog/resolve':    # Beda chooses on a workbook-vs-backlog conflict

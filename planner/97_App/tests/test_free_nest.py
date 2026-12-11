@@ -258,13 +258,13 @@ class FillFromTheWeek(unittest.TestCase):
             def __init__(self, cmd, **kw): pass
             def poll(self): return 0
             def wait(self, timeout=None): return 0
-        got = dict(lines=[dict(LINE, so='S2', mo='MO2', due='2026-12-13')], week=50, note='Filled')
+        got = dict(lines=[dict(LINE, so='S2', mo='MO2', due='2026-12-13'), dict(LINE, mat='SS', mo='MO3', due='2026-12-13')], week=50, note='Filled')
         with mock.patch.object(F, 'ROOT', d), mock.patch.dict(F._JOB, id=None, proc=None, started=None), mock.patch.object(runner, 'NEST_CACHE_DIR', d), \
              mock.patch.object(subprocess, 'Popen', P), mock.patch.dict(runner._STATE, proc=None), mock.patch.object(F, 'fill_lines', return_value=got) as fill:
             jid = F.start(dict(python=sys.executable, engine_dir=d, library_root=d), [LINE], 'operator', None, ['MO1'])['id']
         fill.assert_called_once_with(mock.ANY, 'week', ['MO1'])
         J = json.load(open(os.path.join(d, jid, 'job.json'), encoding='utf-8'))
-        self.assertEqual((J['fill']['horizon'], J['fill']['lines'][0]['mo']), ('week', 'MO2'))
+        self.assertEqual((J['fill']['horizon'], [x['mo'] for x in J['fill']['lines']]), ('week', ['MO2']))   # no sheet of stainless: not offered
 
 
 class FillerInTheNest(unittest.TestCase):

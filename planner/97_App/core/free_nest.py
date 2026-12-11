@@ -133,7 +133,9 @@ def start(cfg, lines, method=None, fill='week', mos=()):
     lines = lines_value(lines)
     horizon = fill_value(fill)
     _refuse_if_busy()                            # before the filler is read: Production Control + the library take a while
-    filler = fill_lines(cfg, horizon, mos if isinstance(mos, list) else [])
+    kinds = {(x['mat'], round(x['thk'], 3), x['size']) for x in lines}   # a filler line of another material, thk or sheet has no sheet to go on
+    filler = fill_lines(cfg, horizon, [str(m) for m in mos] if isinstance(mos, list) else [])
+    filler['lines'] = [x for x in filler['lines'] if (x['mat'], round(float(x['thk']), 3), x['size']) in kinds]
     with runner._LOCK:                           # runner.start checks a running free nesting under the same lock
         _refuse_if_busy()
         jid = base = 'F' + dt.datetime.now().strftime('%Y%m%d-%H%M%S'); n = 2
@@ -386,7 +388,6 @@ def orders_lines(cfg, mos):
 # default. A filler piece goes only into free space of a sheet the job's own parts open (the engine: nesting.fill_free).
 FILL = ('week', 'none')                         # the horizon: this week's plan (default) or no filling
 MAX_FILL_LINES = 3000
-_GROUPS = ('CF', 'TC', 'TN', 'CB')
 
 
 def fill_value(v):
@@ -412,12 +413,12 @@ def this_week(today=None):
 def _week_units(row, start):
     """{plan group: (units this week, due day)} of one weekly plan row: its oven days' units + the balance carried in (due at
     the week's start: it is late), the due day = the first day it is planned"""
-    out, bal, days = {}, row.get('balance') or {}, row.get('days') or {}
-    for g in _GROUPS:
+    out, bal = {}, row.get('balance') or {}
+    for g in main_app.ASSY:
         late = main_app._qty(bal.get(g))
-        planned = sorted(d[:10] for d, q in days.items() if main_app._qty((q or {}).get(g)))
-        n = late + sum(main_app._qty((days[d] or {}).get(g)) for d in days)
-        if n: out[g] = (n, start if late else planned[0])
+        per = {d[:10]: main_app._qty((q or {}).get(g)) for d, q in (row.get('days') or {}).items()}
+        n = late + sum(per.values())
+        if n: out[g] = (n, start if late else min(d for d, x in per.items() if x))
     return out
 
 
@@ -441,14 +442,13 @@ def fill_lines(cfg, horizon, skip=()):
 def _week_lines(cfg, wp, skip):
     """the filler lines of the weekly plan wp, nearest due first (fill_lines)"""
     start = str(wp.get('start') or '')[:10]
-    week, mos = {}, []                           # {lower MO: {plan group: (units, due)}}: two rows of one MO add up, the earlier due
+    week, mos = {}, {}                           # {lower MO: {plan group: (units, due)}}: two rows of one MO add up, the earlier due
     for r in wp.get('rows') or []:
         m = _low(r.get('mo'))
         if not m or m in skip: continue
-        if m not in week: week[m] = {}; mos.append(str(r.get('mo')).strip())
         for g, (n, due) in _week_units(r, start).items():
-            n0, d0 = week[m].get(g, (0, due)); week[m][g] = (n0 + n, min(d0, due))
-    mos = [x for x in mos if week[_low(x)]]
+            n0, d0 = week.setdefault(m, {}).get(g, (0, due)); week[m][g] = (n0 + n, min(d0, due)); mos.setdefault(m, str(r.get('mo')).strip())
+    mos = list(mos.values())
     orders = []
     for i in range(0, len(mos), MAX_ORDERS):
         orders += (main_app.cutting_orders(mos[i:i + MAX_ORDERS]) or {}).get('orders') or []
@@ -458,5 +458,5 @@ def _week_lines(cfg, wp, skip):
         wk = week.get(_low(o.get('mo'))) or {}
         rows, err = _rows_of(known, units, o)
         for _, made, _, _ in _order_pieces(o, rows, err, {g: n for g, (n, _) in wk.items()}):
-            lines += [dict(_line(r, q), so=str(o.get('so') or ''), mo=str(o.get('mo') or ''), due=wk[r['assy']][1]) for r, q in made if q > 0 and r['assy'] in wk]
+            lines += [dict(_line(r, q), so=str(o.get('so') or ''), mo=str(o.get('mo') or ''), due=wk[r['assy']][1]) for r, q in made if q > 0]
     return sorted(lines, key=lambda x: (x['due'], x['mo'], x['assy'], x['part']))
