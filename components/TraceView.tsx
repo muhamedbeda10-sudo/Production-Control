@@ -7,9 +7,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   RotateCw, PanelRightClose, PanelRightOpen, StickyNote, Undo2, Star, FileText,
-  ScrollText, Boxes, BrickWall, CalendarRange, ArrowLeft, Layers,
+  ScrollText, Boxes, CalendarRange, ArrowLeft, Layers,
 } from "lucide-react";
 import { IconTag, Badge, STATUS_TONE } from "@/components/Badge";
+import { OrderPartsButton } from "@/components/OrderPartsButton";
 import { isCancelledStatus } from "@/lib/domain/closeout";
 import type { TraceResult, TracePipelineRow, TraceCloseoutRow } from "@/lib/server/trace";
 import { trackerHref, traceHref } from "@/lib/domain/links";
@@ -29,7 +30,7 @@ import { Segmented } from "@/components/primitives";
    Trace — one order's (or one code's) record.
    Layout: one bar (what is traced · search · actions) → the figures in SETS →
    progress by item and stage, with the sets through each stage → the records
-   one at a time (ledger · Close-out · material · plan) | the details beside them.
+   one at a time (ledger · Close-out · plan) | the details beside them.
    Every figure comes straight from lib/server/trace (the master tracker's
    netted numbers); a trace counts sets and items, never pieces added up
    across items.
@@ -37,28 +38,26 @@ import { Segmented } from "@/components/primitives";
 
 const pctOf = (v: number, req: number) => (req > 0 ? Math.round((v / req) * 100) : 0);
 
-type RecordTab = "ledger" | "closeout" | "material" | "orders";
+type RecordTab = "ledger" | "closeout" | "orders";
 
 function onHash(cb: () => void) {
   window.addEventListener("hashchange", cb);
   return () => window.removeEventListener("hashchange", cb);
 }
 
-export function TraceView({ t, planNo, view = "", material, closeout = true, noPartsMap = false }: {
+export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = false }: {
   t: TraceResult; planNo: number; view?: string;
   /** The BOM has no Parts Map lines: its Parts # papers make no units (#268). */
   noPartsMap?: boolean;
   /** Whether the person sees the Close-out log — its tab is theirs only then. */
   closeout?: boolean;
-  /** The order's material (components/TraceMaterial) — none for whoever cannot open the MATERIAL tab. */
-  material?: React.ReactNode;
 }) {
   const [sidebar, setSidebar] = useState(true);
   // a link that names a record (the tracker's Close-out cell → #on-closeout) opens on
   // it, until a tab is picked here
   const hash = useSyncExternalStore(onHash, () => window.location.hash, () => "");
   const [picked, setTab] = useState<RecordTab | null>(null);
-  const tab: RecordTab = picked ?? (hash === "#on-closeout" && closeout ? "closeout" : (hash === "#material" || hash === "#nesting") && material ? "material" : "ledger");
+  const tab: RecordTab = picked ?? (hash === "#on-closeout" && closeout ? "closeout" : "ledger");
 
   // every link out of here keeps the origin, so hopping BOM → sibling → MO and
   // then back still lands on the tracker table the reader started from
@@ -76,7 +75,6 @@ export function TraceView({ t, planNo, view = "", material, closeout = true, noP
   const tabs: { key: RecordTab; label: string; icon: React.ReactNode; count?: number }[] = [
     { key: "ledger", label: "Ledger — every record of the floor", icon: <ScrollText size={14} aria-hidden />, count: t.ledgerCount },
     ...(closeout ? [{ key: "closeout" as const, label: "On Close-out — its closing rows, waiting or closed on the ERP", icon: <Boxes size={14} aria-hidden />, count: t.closeout.length }] : []),
-    ...(material ? [{ key: "material" as const, label: "Material — the figures per order", icon: <BrickWall size={14} aria-hidden /> }] : []),
     { key: "orders", label: "Plan orders — the plans it was planned in", icon: <CalendarRange size={14} aria-hidden />, count: t.orders.length },
   ];
 
@@ -89,7 +87,8 @@ export function TraceView({ t, planNo, view = "", material, closeout = true, noP
           {noPartsMap && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${t.bom}: its Parts # papers are counted as pieces, never as units — seed it on the Plan Tracker's Plan orders › Parts maps`} />}
           {t.members.some((m) => m.priority) && <Badge tone="warning" icon={<Star size={11} />}>Priority</Badge>}
         </>}
-        end={
+        end={<>
+          <OrderPartsButton line="TR" of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} />
           <span className="hidden lg:inline-flex"><button
             type="button"
             onClick={() => setSidebar((v) => !v)}
@@ -100,7 +99,7 @@ export function TraceView({ t, planNo, view = "", material, closeout = true, noP
           >
             {sidebar ? <PanelRightClose size={15} aria-hidden /> : <PanelRightOpen size={15} aria-hidden />}
           </button></span>
-        }
+        </>}
       />
 
       {/* ================= the figures, in sets ================= */}
@@ -124,7 +123,6 @@ export function TraceView({ t, planNo, view = "", material, closeout = true, noP
           </div>
           {tab === "ledger" && <Ledger t={t} />}
           {tab === "closeout" && <OnCloseout rows={t.closeout} />}
-          {tab === "material" && material}
           {tab === "orders" && <PlanOrders t={t} />}
         </div>
 

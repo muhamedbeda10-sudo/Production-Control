@@ -7,7 +7,7 @@ import { listsRows, PMAP_COLS, type Cell, type Grid, type TrackInputs } from "@/
 import { COUNTED, voidedCells } from "@/lib/tracking/inputs";
 import { APP_ROW0 } from "@/lib/tracking/intake";
 import { auditLineOf, rowSubject, type MovedMo } from "@/lib/tracking/recordingLog";
-import { PMAP_LINES, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapLineFields, mapLineIssues, mappedModels, norm, planBoms, seedPartsMap, seedSignature, typedMapCells, type LibraryPart, type PartsMapChange, type SeededLine } from "@/lib/tracking/partsMap";
+import { PMAP_LINES, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, libraryChoices, libraryLinks, libraryOfModel, linkedPart, mapLineFields, mapLineIssues, mappedModels, norm, planBoms, seedPartsMap, seedSignature, typedMapCells, type LibraryChoice, type LibraryPart, type LineLink, type LinkCheck, type LinkedPart, type PartsMapChange, type SeededLine } from "@/lib/tracking/partsMap";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 
 // The Parts Map's writer (#268): a BoM with no map lines gets them seeded from the planner's cutting library
@@ -31,6 +31,19 @@ function libraryParts(): Promise<LibraryPart[]> {
   }
   return lib.got;
 }
+/** The library for a screen or a check that can go on without it (#391): what `libraryParts` has within a few
+ *  seconds, else null (the links are not shown, or not checked); for a minute after it failed, null at once (a screen
+ *  does not wait on a planner that is down). */
+const LIB_WAIT = 5_000, LIB_RETRY = 60_000;
+let libDown = 0;
+async function libraryOrNull(): Promise<LibraryPart[] | null> {
+  if (Date.now() - libDown < LIB_RETRY) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((r) => { timer = setTimeout(() => r(null), LIB_WAIT); });
+  const got = await Promise.race([libraryParts().catch(() => { libDown = Date.now(); return null; }), late]);
+  clearTimeout(timer);
+  return got;
+}
 
 /** The TX plan's BoMs (and `extra`, the new orders of a file under review) that have no map lines, with their orders
  *  and how many cut parts the library has for each; `library` = null when the planner did not answer. */
@@ -40,7 +53,7 @@ export async function partsMapGaps(extra: readonly string[] = []): Promise<{ bom
   const plan = planBoms(inp.plans.TX);
   const boms = bomsWithoutMap(inp.pmap, [...plan, ...extra]);
   const parts = await libraryParts().catch(() => null);
-  const count = (bom: string) => (parts ? parts.filter((p) => String(p.model_id ?? "").trim().toLowerCase() === bom.toLowerCase() && /^yes/i.test(String(p.in_cut_set ?? "").trim())).length : null);
+  const count = (bom: string) => (parts ? libraryOfModel(parts, bom).length : null);
   const orders = (bom: string) => plan.filter((b) => b.toLowerCase() === bom.toLowerCase()).length;
   return { boms: boms.map((bom) => ({ bom, orders: orders(bom), libraryParts: count(bom) })), library: !!parts };
 }
@@ -121,18 +134,24 @@ export async function savePartsMap(bom: string, at: number, sig: string, by: { i
 /** What the screen shows of one map line. */
 export interface MapRowView {
   id: number;
-  component: string; partNo: number | null; name: string; pcs: number | null; key: boolean; bent: boolean;
+  component: string; partNo: number | null; name: string; pcs: number | null; key: boolean; bent: boolean; libNames: string[];
   confidence: string; source: string;
   /** Typed or seeded in the app (else the sheet's). */
   app: boolean;
   /** Changed in the app since: its history shows before and after. */
   changed: boolean;
   voided: { at: string; by: string | null; reason: string | null } | null;
+  /** A TR line's link to its cut parts in the cutting library (#391); null on a box line's map or when the library
+   *  cannot be read. */
+  link: LineLink | null;
 }
 /** A map a line can show: a BoM (TR) or the line's generic map (USS, PSS, MB), its live lines, and the plan's orders of
  *  a BoM (null for a generic map). */
 export interface MapModel { model: string; lines: number; orders: number | null }
-export interface PartsMapView { at: number; models: MapModel[]; parts: string[]; model: string | null; rows: MapRowView[] }
+/** A TR map's side of the cutting library (#391): the BoM's cut parts (what a line links to), and those no live line
+ *  takes; `reachable` false when the planner did not answer (the links are not shown then). */
+export interface MapLibrary { reachable: boolean; parts: LibraryChoice[]; untaken: LinkedPart[] }
+export interface PartsMapView { at: number; models: MapModel[]; parts: string[]; model: string | null; rows: MapRowView[]; library: MapLibrary | null }
 
 /** Where a typed line says it came from. */
 const TYPED_FROM = "typed (Plan orders: Parts maps)";
@@ -166,7 +185,7 @@ function modelsOf(line: ProductLine, rows: readonly StoredRow[], inp: TrackInput
 /** The line's parts list (the Lists' TX parts, or LV / MB parts): a map line's component is one of them. */
 const partsOf = (line: ProductLine, inp: TrackInputs): string[] => [...new Set(listsRows(inp.lists).map((r) => String((line === "TR" ? r.txPart : r.lvPart) ?? "").trim()).filter(Boolean))];
 
-const rowView = (r: StoredRow): MapRowView => ({
+const rowView = (r: StoredRow): Omit<MapRowView, "link"> => ({
   id: r.id, ...mapLineFields(r.cells),
   confidence: String(r.cells[PMAP_COLS.confidence] ?? "").trim(), source: String(r.cells[PMAP_COLS.source] ?? "").trim(),
   app: r.origin === "app", changed: !!r.changedAt,
@@ -175,11 +194,17 @@ const rowView = (r: StoredRow): MapRowView => ({
 
 /** A line's maps, and the lines of `model` (none or not one of them: the first, the one with the most lines). */
 export async function partsMapView(line: ProductLine, model: string | null): Promise<PartsMapView | null> {
-  const [inp, { at, rows }] = await Promise.all([trackingInputs(), storedRows()]);
+  const [inp, { at, rows }, all] = await Promise.all([trackingInputs(), storedRows(), line === "TR" ? libraryOrNull() : null]);
   if (at === null || !inp) return null;
   const models = modelsOf(line, rows, inp), picked = (model && models.find((m) => norm(m.model) === norm(model))) || models[0];
   const mine = picked ? rows.filter((r) => r.line === line && r.model === norm(picked.model)).map(rowView) : [];
-  return { at, models, parts: partsOf(line, inp), model: picked?.model ?? null, rows: mine.sort(byMapOrder) };
+  const tr = line === "TR" && picked ? libraryOfModel(all ?? [], picked.model) : null; // a TR map's cut parts
+  const linking = tr && libraryLinks(mine, tr);
+  return {
+    at, models, parts: partsOf(line, inp), model: picked?.model ?? null,
+    rows: mine.map((r) => ({ ...r, link: (all && linking?.links.get(r.id)) || null })).sort(byMapOrder),
+    library: tr && { reachable: !!all, parts: libraryChoices(tr.map(linkedPart)), untaken: all && linking ? linking.untaken : [] },
+  };
 }
 
 /** What a change writes, one row (`id` none for an add), and how it moves the Parts Map grid the engine reads. */
@@ -189,7 +214,9 @@ type MapPlan = { at: number; key: string; grid: (pmap: Grid) => Grid } & (
   | { kind: "void" | "restore"; id: number; cells: Cell[] });
 
 async function mapChangePlan(change: PartsMapChange): Promise<MapPlan | { error: string }> {
-  const [inp, { at, rows }] = await Promise.all([trackingInputs(), storedRows()]);
+  // a TR line's drawings are checked against the library (asked beside the inputs, only when the change names some)
+  const named = change.line === "TR" && "fields" in change && !!change.fields.libNames?.length;
+  const [inp, { at, rows }, all] = await Promise.all([trackingInputs(), storedRows(), named ? libraryOrNull() : null]);
   if (!inp || at === null) return { error: NOT_LOADED };
   /** The part numbers of a map's live lines by component, but row `except`'s. */
   const taken = (model: string, except: number | null) => {
@@ -202,11 +229,16 @@ async function mapChangePlan(change: PartsMapChange): Promise<MapPlan | { error:
     return out;
   };
   const refused = (issues: string[]) => ({ error: `The line: ${issues.join(", ")}.` });
+  /** How a line's drawings are checked: against the BoM's library cut parts and the map's other live lines'. */
+  const links = (model: string, except: number | null, kept?: Set<string>): LinkCheck => ({
+    library: all && libraryOfModel(all, model), kept,
+    elsewhere: new Set(rows.filter((r) => !r.voidedAt && r.id !== except && r.model === norm(model)).flatMap((r) => mapLineFields(r.cells).libNames).map(norm)),
+  });
 
   if (change.kind === "add") {
     const model = modelsOf(change.line, rows, inp).find((m) => norm(m.model) === norm(change.model));
     if (!model) return { error: `${change.model} is not a map of this line: pick one from the list.` };
-    const { issues, component } = mapLineIssues(change.fields, partsOf(change.line, inp), taken(model.model, null));
+    const { issues, component } = mapLineIssues(change.fields, partsOf(change.line, inp), taken(model.model, null), links(model.model, null));
     if (issues.length) return refused(issues);
     // a map's rows keep their line; a new map takes its line's (TX), or its own name (a box line's generic map)
     const own = rows.find((r) => r.model === norm(model.model) && r.line === change.line);
@@ -222,7 +254,8 @@ async function mapChangePlan(change: PartsMapChange): Promise<MapPlan | { error:
   const key = (cells: Cell[]) => JSON.stringify([change.kind, row.id, cells]);
   if (change.kind === "edit") {
     if (row.voidedAt) return { error: "Put the line back before editing it." };
-    const { issues, component } = mapLineIssues(change.fields, partsOf(change.line, inp), taken(row.model, row.id));
+    const had = new Set(mapLineFields(row.cells).libNames.map(norm));
+    const { issues, component } = mapLineIssues(change.fields, partsOf(change.line, inp), taken(row.model, row.id), links(row.model, row.id, had));
     if (issues.length) return refused(issues);
     const after = editedMapCells(row.cells, change.fields, component);
     if (!changedMapFields(row.cells, after).length) return { error: "Nothing was changed." };

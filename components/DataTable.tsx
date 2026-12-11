@@ -29,8 +29,6 @@ export { SheetProvider, SheetButton, useSheet, type SheetHandle } from "@/compon
 //     besides its rows;
 //   · useRowLimit / MoreRows — a long list drawn a page at a time, all of it
 //     when printed;
-//   · table.row-groups (globals.css) — one <tbody> a group whose own cells
-//     span its lines' rows (the MATERIAL tab's entries).
 // Display only: none of it computes, fetches or saves anything on its own.
 
 // ---- row height: compact (36px) everywhere — one height, no switch ----

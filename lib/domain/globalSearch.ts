@@ -3,7 +3,7 @@
 // found by a few letters. Pure — the registry is read in lib/server/globalSearch.ts.
 
 import { traceHref, trackerFindHref } from "./links";
-import { LINE_LABEL, MATERIAL_LINE, hrefWithLine, lineParam, type ProductLine } from "./lines";
+import { LINE_LABEL, lineParam, type ProductLine } from "./lines";
 
 /** The event that opens the search from somewhere else on the page (the AI
  *  ring's Search tile): dispatched on `window`, heard by the search itself. */
@@ -30,19 +30,11 @@ export interface SearchCode {
   count: number;
 }
 
-/** A material code, as the search reads it: so many material entries took it (`entries`). */
-export interface SearchMaterial {
-  code: string;
-  name: string;
-  entries: number;
-}
-
 /** The screens a result may open on, as this account sees them: the Plan
- *  Tracker of each line, the Material tab's entries and the Trace (a screen
- *  of its own since 10-12: false when it is switched off for the account). */
+ *  Tracker of each line and the Trace (a screen of its own since 10-12: false
+ *  when it is switched off for the account). */
 export interface SearchAccess {
   tracker?: readonly ProductLine[];
-  material?: boolean;
   trace?: boolean;
 }
 
@@ -57,13 +49,12 @@ export interface SearchPage {
 }
 
 /** Where a result opens: a page as it is, or a screen already searched for it. */
-export type SearchDest = "page" | "tracker" | "trace" | "material";
+export type SearchDest = "page" | "tracker" | "trace";
 
 export const DEST_LABEL: Record<SearchDest, string> = {
   page: "Page",
   tracker: "Plan Tracker",
   trace: "Trace",
-  material: "Material",
 };
 
 export interface SearchTarget {
@@ -73,10 +64,10 @@ export interface SearchTarget {
 
 /** One line of the results: where Enter takes it, and the other screens it can open on. */
 export interface SearchHit extends SearchTarget {
-  kind: "page" | "bom" | "order" | "material";
+  kind: "page" | "bom" | "order";
   key: string;
   title: string;
-  /** What else tells it apart: an order's code, SOI and customer; a code's orders; a material's name. */
+  /** What else tells it apart: an order's code, SOI and customer; a code's orders. */
   sub: string;
   also: SearchTarget[];
 }
@@ -145,34 +136,6 @@ export function matchPages(pages: readonly SearchPage[], text: string, limit = 6
     .map((x) => x.p);
 }
 
-/** The materials that answer the text — on the code first, then on the name
- *  (every word of it) — the ones the store counts or the entries took most first. */
-export function matchMaterials(materials: readonly SearchMaterial[], text: string, limit = 6): SearchMaterial[] {
-  const q = norm(text);
-  if (q.length < SEARCH_MIN) return [];
-  const words = q.split(/\s+/).filter(Boolean);
-  const found = new Map<string, { m: SearchMaterial; s: number }>();
-  for (const m of materials) {
-    const name = norm(m.name);
-    const s = Math.min(fit(m.code, q), words.every((w) => name.includes(w)) ? (name.startsWith(q) ? 1 : 2) : 3);
-    if (s === 3) continue;
-    const key = norm(m.code);
-    const at = found.get(key);
-    // a code read twice (another name on an older entry) is one material
-    if (at) at.m = { ...at.m, name: at.m.name || m.name.trim(), entries: at.m.entries + m.entries };
-    else found.set(key, { m: { ...m, code: m.code.trim(), name: m.name.trim() }, s });
-    if (at && s < at.s) at.s = s;
-  }
-  return [...found.values()]
-    .sort((a, b) => a.s - b.s || b.m.entries - a.m.entries || a.m.code.localeCompare(b.m.code))
-    .slice(0, limit)
-    .map((x) => x.m);
-}
-
-
-/** The Material tab's entries, searched. */
-export const materialLogHref = (text: string) => hrefWithLine(`/material?q=${encodeURIComponent(text)}`, MATERIAL_LINE);
-
 /** The first of the targets is where Enter goes; the rest are offered beside it. */
 /** A result and the screens it opens on — none when this account sees none of them. */
 function hit(kind: SearchHit["kind"], key: string, title: string, sub: string, targets: (SearchTarget | false)[]): SearchHit[] {
@@ -180,27 +143,23 @@ function hit(kind: SearchHit["kind"], key: string, title: string, sub: string, t
   return first ? [{ kind, key, title, sub, ...first, also }] : [];
 }
 
-/** The results as the list draws them: pages, then codes, then orders, then
- *  materials. An order or a code opens on its line's Plan Tracker, searched
- *  for it — the trace when this account does not see that tracker — and a
- *  material on the Material tab's entries that took it. */
+/** The results as the list draws them: pages, then codes, then orders. An
+ *  order or a code opens on its line's Plan Tracker, searched for it — the
+ *  trace when this account does not see that tracker. */
 export function searchHits(
   pages: readonly SearchPage[], orders: readonly SearchOrder[], codes: readonly SearchCode[], text: string,
-  materials: readonly SearchMaterial[] = [], can: SearchAccess = {},
+  can: SearchAccess = {},
 ): SearchHit[] {
   const hits: SearchHit[] = matchPages(pages, text).map((p) => ({ kind: "page", key: `page|${p.href}`, to: "page", href: p.href, title: p.label, sub: p.group ?? "", also: [] }));
   const tracker = (line: ProductLine, find: string, closed: boolean): SearchTarget | false =>
     !!can.tracker?.includes(line) && { to: "tracker", href: trackerFindHref(line, find, closed) };
   const trace = (href: string): SearchTarget | false => can.trace !== false && { to: "trace", href };
-  // the Material tab is the transformers' own
-  const material = (line: ProductLine, find: string): SearchTarget | false =>
-    !!can.material && line === MATERIAL_LINE && { to: "material", href: materialLogHref(find) };
   for (const b of matchBoms(codes, text)) {
     hits.push(...hit(
       "bom", `bom|${b.line}|${b.bom}`, b.bom,
       `${LINE_LABEL[b.line]} · ${b.orders} order${b.orders === 1 ? "" : "s"}${b.open < b.orders ? ` · ${b.open} open` : ""}`,
       // the open orders of the code; the closed ones only when none is open
-      [tracker(b.line, b.bom, b.open === 0), trace(traceHref({ bom: b.bom, line: b.line })), material(b.line, b.bom)],
+      [tracker(b.line, b.bom, b.open === 0), trace(traceHref({ bom: b.bom, line: b.line }))],
     ));
   }
   for (const o of rankOrders(orders, text)) {
@@ -208,15 +167,7 @@ export function searchHits(
     hits.push(...hit(
       "order", `order|${o.mo}`, o.mo,
       [o.bom, o.soi, o.customer, o.status === "closed" ? "closed" : ""].map((v) => (v ?? "").trim()).filter(Boolean).join(" · "),
-      [tracker(line, o.mo, o.status === "closed"), trace(traceHref({ mo: o.mo })), material(line, o.mo)],
-    ));
-  }
-  for (const m of matchMaterials(materials, text)) {
-    if (!can.material || m.entries === 0) continue;
-    hits.push(...hit(
-      "material", `material|${norm(m.code)}`, m.code,
-      [m.name, `${m.entries} entr${m.entries === 1 ? "y" : "ies"}`].filter(Boolean).join(" · "),
-      [{ to: "material", href: materialLogHref(m.code) }],
+      [tracker(line, o.mo, o.status === "closed"), trace(traceHref({ mo: o.mo }))],
     ));
   }
   return hits;
@@ -245,7 +196,7 @@ export function readRecent(raw: string | null): SearchHit[] {
   const isHit = (v: unknown): v is SearchHit => {
     const h = v as SearchHit;
     return inApp(v) && typeof h.key === "string" && typeof h.title === "string" && typeof h.sub === "string"
-      && ["page", "bom", "order", "material"].includes(h.kind) && Array.isArray(h.also) && h.also.every(inApp);
+      && ["page", "bom", "order"].includes(h.kind) && Array.isArray(h.also) && h.also.every(inApp);
   };
   return rows.filter(isHit).slice(0, RECENT_MAX);
 }

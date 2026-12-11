@@ -178,13 +178,6 @@ describe("a person with few rights", () => {
     record("low-permission-report", !r.error && !tools.some((t) => t.name === "get_production_report") && toolsOf().some((t) => t.name === "get_production_report")
       && noTool.is_error === true && /no tool "get_production_report"/.test(String(noTool.content)), `noTool=${String(noTool.content).slice(0, 60)}`);
   });
-
-  it("reads the material by the Material tab or the 🧱, and without either gets none (audit SCR-5)", () => {
-    const names = (hidden: string[]) => toolsOf(hidden).map((t) => t.name).filter((n) => n === "get_mo_material" || n === "find_material_codes");
-    const both = ["get_mo_material", "find_material_codes"];
-    const cases = { materialOnly: names(["tracker", "tracker.lv"]), brickOnly: names(["material"]), neither: names(["material", "tracker.material"]), trackerHidden: names(["material", "tracker"]) };
-    record("low-permission-material", JSON.stringify(cases) === JSON.stringify({ materialOnly: both, brickOnly: both, neither: [], trackerHidden: [] }), JSON.stringify(cases));
-  });
 });
 
 afterAll(async () => {

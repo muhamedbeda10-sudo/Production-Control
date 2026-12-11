@@ -1,5 +1,5 @@
 import { CALC_COLS as C, ENG, type Cell } from "./engine";
-import { markItems, markRules } from "./planMarks";
+import { markItems, markRules, notNeededItems, remarkItems } from "./planMarks";
 import type { ColumnMap } from "../domain/planColumns";
 import { MONTH_SHORT } from "@/lib/domain/dates";
 import { normMo, typedMo, isMoNumber } from "@/lib/domain/mo";
@@ -79,10 +79,55 @@ export function readTxPlanSheet(grid: readonly (readonly unknown[])[], sheetName
 
 /** What the file changes on an order already in the list: its quantity, and with it the remark that explains it. */
 const FIELDS: [string, number][] = [["Quantity", TX.qty], ["Remarks", REMARKS]];
-/** Differences shown but not applied: they change which model the order is. */
-const KEPT: [string, number][] = [["BoM", TX.bom], ["FG", 6]];
+/** The order's model: a file's difference here is shown and applied only when the person ticks it; a typed order
+ *  corrects it (#400). */
+const MODEL: [string, number][] = [["BoM", TX.bom], ["FG", TX.fg]];
+/** The fields that say which model an order is, on every line (TX above; LV / MB: lib/tracking/boxPlanUpload.ts). */
+const MODEL_FIELDS: ReadonlySet<string> = new Set(["BoM", "FG", "Product", "Design"]);
+/** The review's line for the items a corrected BoM changes ("-" on the plan row: the model does not have them). */
+const NOT_NEEDED_FIELD = "Not needed";
 
-export interface PlanChange { mo: string; at: number; set: { field: string; was: Cell; now: Cell; col: number }[]; kept: { field: string; was: Cell; now: Cell }[] }
+/** One field an order changes: what it was and is; `col` = its plan cell (-1: several, as `next` holds them). */
+export interface FieldChange { field: string; was: Cell; now: Cell; col: number }
+export interface PlanChange {
+  mo: string; at: number;
+  /** What Confirm changes (applied: `next`). */
+  set: FieldChange[];
+  /** The model differences a monthly file shows and Confirm leaves, until they are ticked (`fix`). */
+  kept: FieldChange[];
+  /** The order's plan row after Confirm. */
+  next: Cell[];
+}
+
+/** What a change does to an order (#400): it cancels it (its quantity goes to 0) and / or corrects its model. */
+export function changeKinds(set: readonly FieldChange[]): { cancel: boolean; model: boolean } {
+  const q = set.find((s) => s.field === "Quantity");
+  return { cancel: !!q && Number(q.now) === 0 && Number(q.was) > 0, model: set.some((s) => MODEL_FIELDS.has(s.field)) };
+}
+
+/** Why a change must be said (#400): it cancels an order or corrects its model; null when it does neither. */
+export function reasonAskedOf(changed: readonly { set: readonly FieldChange[] }[]): string | null {
+  const kinds = changed.map((c) => changeKinds(c.set));
+  return kinds.some((k) => k.cancel) ? "Say why the order is cancelled." : kinds.some((k) => k.model) ? "Say why the order's model is corrected." : null;
+}
+
+/** The differences on `cols` between an order of the list and the file's (or typed) line: a blank in the line is no
+ *  difference (it never wipes the list's). */
+export const differences = (cols: readonly [string, number][], was: readonly Cell[], now: readonly Cell[]): FieldChange[] =>
+  cols.filter(([, c]) => String(now[c] ?? "").trim() !== "" && !sameCell(was[c], now[c])).map(([field, col]) => ({ field, col, was: was[col], now: now[col] }));
+
+/** A typed field of an order of the list: blank keeps the list's value (a correction never wipes one). */
+export const typedOr = <T>(typed: string | undefined | null, was: T): string | T => String(typed ?? "").trim() || was;
+
+/** An order's units done in an engine run of its plan (`at`: its row in the plan grid, header rows included). */
+export const doneOf = (run: { sum: Cell[][] }, at: number): number => Number(run.sum[at - FIRST]?.[1]) || 0;
+
+/** An order's row with `set` applied (a field of col -1 is already in the row given). */
+export function withChanges(row: readonly Cell[], set: readonly FieldChange[]): Cell[] {
+  const out = [...row];
+  for (const s of set) if (s.col >= 0) out[s.col] = s.now;
+  return out;
+}
 /** What a plan file changes in its plan list (any line). */
 export type PlanDiff = TxPlanDiff;
 export interface TxPlanDiff {
@@ -106,8 +151,9 @@ export const rowKey = (mo: string, month: Cell) => `${mo}|${String(month ?? "").
 const keyNo = (k: Cell) => Number(/^TX-(\d+)$/.exec(String(k ?? ""))?.[1] ?? 0);
 
 /** The file against the list: new orders (marked, keyed, with their stage rows), changed figures, orders not in the
- *  file. `plan` = the engine's plan:TX grid (header rows included), `calc` its calc grid, `pmap` the Parts Map. */
-export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid): TxPlanDiff {
+ *  file. `plan` = the engine's plan:TX grid (header rows included), `calc` its calc grid, `pmap` the Parts Map. `fix` =
+ *  the MOs whose model differences the person ticked to apply (#400); a typed order applies its own. */
+export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid, fix: ReadonlySet<string> = new Set()): TxPlanDiff {
   // an order may sit in more than one plan month (D215): each month's row is its own, so a revision of one month
   // changes that month's row (keyed by MO + month), never the other's (audit LOG-13)
   const at = new Map<string, number>(), monthOfMo = new Map<string, string>();
@@ -147,8 +193,17 @@ export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid)
     const set = (!file.partial && sameCell(was[TX.qty], line[TX.qty]) ? []
       : FIELDS.filter(([, c]) => !sameCell(was[c], line[c]) && (file.partial || c === TX.qty || String(line[c] ?? "").trim() !== "")))
       .map(([field, col]) => ({ field, col, was: was[col], now: line[col] }));
-    const kept = KEPT.filter(([, c]) => !sameCell(was[c], line[c])).map(([field, c]) => ({ field, was: was[c], now: line[c] }));
-    if (set.length || kept.length) changed.push({ mo, at: i, set, kept });
+    const model = differences(MODEL, was, line), apply = file.partial || fix.has(mo);
+    if (apply) set.push(...model);
+    let after = withChanges(was, set);
+    // a corrected BoM: the items its model does not have are marked "-" as on a new order of it (an old mark cleared)
+    if (apply && model.some((m) => m.col === TX.bom)) {
+      after = remarkItems(after, rules).row;
+      const [a, b] = [notNeededItems(was), notNeededItems(after)].map((x) => x.join(", ") || "none");
+      if (a !== b) set.push({ field: NOT_NEEDED_FIELD, col: -1, was: a, now: b });
+    }
+    const kept = apply ? [] : model;
+    if (set.length || kept.length) changed.push({ mo, at: i, set, kept, next: after });
   }
   const notInFile = file.partial ? [] : plan.flatMap((r, i) => (i >= FIRST && moOf(r) && sameCell(r[TX.month], file.month) && !inFile.has(moOf(r)) ? [{ mo: moOf(r), qty: r[TX.qty] }] : []));
   // after the month's last order; else after the last order of the latest earlier month; else at the top
@@ -164,10 +219,7 @@ export function applyTxPlanDiff(plan: Grid, calc: Grid, d: TxPlanDiff): { plan: 
   const byRow = new Map(d.changed.map((c) => [c.at, c]));
   const out = plan.map((r, i) => {
     const ch = byRow.get(i);
-    if (!ch?.set.length) return r;
-    const row = [...r];
-    for (const s of ch.set) row[s.col] = s.now;
-    return row;
+    return ch?.set.length ? ch.next : r;
   });
   return { plan: [...out.slice(0, d.insertAt), ...d.added.map((a) => a.cells), ...out.slice(d.insertAt)], calc: [...calc, ...d.calc] };
 }
@@ -179,7 +231,7 @@ export interface MovedOrder { mo: string; month: string; was: { done: number; st
  *  can take units an order had): every order already in the list whose done units or status change, and every new
  *  order that starts with units done. `before` / `after` = the plan grids, `*Run` the engine's plans.TX of each. */
 export function movedOrders(before: Grid, beforeRun: PlanRun, after: Grid, afterRun: PlanRun): MovedOrder[] {
-  const fig = (run: PlanRun, k: number) => ({ done: Number(run.sum[k]?.[1]) || 0, status: String(run.status[k]?.[0] ?? "") });
+  const fig = (run: PlanRun, k: number) => ({ done: doneOf(run, k + FIRST), status: String(run.status[k]?.[0] ?? "") });
   const id = (r: readonly Cell[]) => `${String(r[TX.key] ?? "")}|${moOf(r)}`;
   const was = new Map(before.slice(FIRST).map((r, k) => [id(r), fig(beforeRun, k)]));
   return after.slice(FIRST).flatMap((r, k) => {
@@ -200,11 +252,12 @@ export const addedView = (a: TxPlanDiff["added"][number]) => ({ mo: a.mo, bom: S
 
 /** One order typed on the Plan Tracker (Beda 09-12 18:01: plans uploaded AND added / edited by hand), as a file of
  *  one line: the same checks, review and Confirm as the monthly file. An order already in the list takes the
- *  quantity and remark typed; a new one is added to its month. */
+ *  quantity, remark, BoM and FG typed (a quantity of 0 cancels it; a cancel or a model corrected needs a reason, #400);
+ *  a new one is added to its month. */
 export interface TypedOrder { month: string; mo: string; bom: string; qty: number; fg?: string; soi?: string; kva?: number | null; kv?: string; type?: string; remark?: string; coreOsp?: boolean; tankOsp?: boolean }
 export function typedOrderFile(typed: TypedOrder, inList: TypedOrder | null = null, months: readonly string[] | null = null): TxPlanFile {
-  // an order of the list keeps everything but its quantity and remark (the rest is its model)
-  const o: TypedOrder = inList ? { ...inList, qty: typed.qty, remark: typed.remark } : typed;
+  // an order of the list keeps everything but its quantity, remark and model (BoM, FG: a correction, #400)
+  const o: TypedOrder = inList ? { ...inList, qty: typed.qty, remark: typed.remark, bom: typedOr(typed.bom, inList.bom), fg: typedOr(typed.fg, inList.fg) } : typed;
   const issues: string[] = [];
   const mo = typedMo(o.mo);
   if (!Number.isInteger(o.qty) || o.qty < 0 || o.qty > 9999) issues.push("the quantity must be a whole number from 0 to 9999");

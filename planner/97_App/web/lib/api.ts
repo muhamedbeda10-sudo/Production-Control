@@ -132,21 +132,31 @@ export type NestMethod = "operator" | "repeat_fill" | "hybrid" | "auto";
 export interface FreePart { model: string; assy: string; part: string; thk: number; mat: string; size: string; per_unit: number; L: number | null; W: number | null }
 /** A line to nest: a part (its key) and its pieces; units = the whole units it is part of (a quick add), 0 = loose pieces. */
 export interface FreeLine { model: string; assy: string; part: string; thk: number; mat: string; size: string; qty: number; units: number }
+/** #392 a TR plan order still to cut (one plan row of an MO, `key` the row's; a pick is by MO): its components at Cutting, whole units planned / cut / left. */
+export interface FreeOrder { key: string; so: string; mo: string; bom: string; month: string; qty: number; status: string; components: { component: string; plan: number; cut: number; left: number }[] }
+/** #392 what one MO + component + part # gave: needed / cut / left (pieces, or whole units with no parts map), the pieces it
+ *  adds, its state (added; cut in full; none added) and, when none, why. */
+export interface FreeOrderPart { so: string; mo: string; bom: string; component: string; no: number | null; name: string; needed: number; cut: number; left: number; unit: "pcs" | "units"; pieces: number; state: "added" | "cut" | "none"; why: string }
 export interface FreeJob {
   id: string; created: string; method: NestMethod; lines: number; pieces: number; models: string[]; state: "running" | "done" | "failed";
   progress?: string; elapsed_s?: number; totals?: FreeTotals; seconds?: number; missing?: number; error?: string;
 }
-export interface FreeTotals { sheets: number; pieces: number; placed: number; layouts: number }
+export interface FreeTotals { sheets: number; pieces: number; placed: number; layouts: number; filler?: number }
+/** #398 where the free space of the job's sheets is filled from: this week's plan (nearest due date first) or nowhere */
+export type FreeFill = "week" | "none";
 export interface FreeBlock {
   block: string; i: number; material: string; thk: number; size: string; sheets: number; util_pct: number;
   pieces: number; placed: number; note: string;
   /** as a plan's Nesting tab has them: sheets = times the layout is cut, image and dxf paths from the library root */
   layouts: NestLayout[];
-  parts: { no: number; model: string; assy: string; part: string; L: number | null; W: number | null; qty: number; placed: number; shape: string }[];
+  /** mo + due (#398): a filler part of that MO of this week's plan, due that oven day; both empty = the job's own part */
+  parts: { no: number; model: string; assy: string; part: string; L: number | null; W: number | null; qty: number; placed: number; shape: string; mo?: string; due?: string }[];
 }
 export interface FreeResult {
   id: string; method: NestMethod; seconds: number; base: string; all_dxf: string; dxf_error: string; totals: FreeTotals;
   blocks: FreeBlock[]; lines: FreeLine[]; missing: (FreeLine & { reason: string })[];
+  /** #398 the filler: its horizon, the plan week, the lines offered and what came of it (a job before #398 has none) */
+  fill?: { horizon: FreeFill; week: number | null; note: string; offered: number };
 }
 /** the days a build makes: the plan week (default), the first N days, chosen dates, or the whole quantity */
 export type BuildDays = { mode: "week" } | { mode: "all" } | { mode: "first"; n: number } | { mode: "dates"; dates: string[] };
@@ -366,9 +376,11 @@ export const api = {
   nesting: (path: string) => call<Nesting>(`/api/nesting?path=${q(path)}`),
   freeModels: () => call<string[]>("/api/free_nest/models"),
   freeParts: (model: string) => call<{ model: string; parts: FreePart[] }>(`/api/free_nest/parts?model=${q(model)}`),
+  freeOrders: () => call<{ orders: FreeOrder[]; countedTo: string | null }>("/api/free_nest/orders"),
+  freeFromOrders: (mos: string[]) => post<{ lines: FreeLine[]; report: FreeOrderPart[]; countedTo: string | null }>("/api/free_nest/from_orders", { mos }),
   freeJobs: () => call<{ running: boolean; jobs: FreeJob[] }>("/api/free_nest/jobs"),
   freeResult: (id: string) => call<FreeResult>(`/api/free_nest/result?id=${q(id)}`),
-  freeStart: (lines: FreeLine[], method: NestMethod) => post<{ id: string }>("/api/free_nest/start", { lines, method }),
+  freeStart: (lines: FreeLine[], method: NestMethod, fill: FreeFill, mos: string[]) => post<{ id: string }>("/api/free_nest/start", { lines, method, fill, mos }),
   openFolder: (path: string) => post<{ ok: boolean }>("/api/open_folder", { path }),
   demand: () => call<DemandFile[]>("/api/demand"),
   demandPreview: (id: string, sheet?: string) => call<DemandPreview>(`/api/demand/preview?id=${q(id)}${sheet ? `&sheet=${q(sheet)}` : ""}`),

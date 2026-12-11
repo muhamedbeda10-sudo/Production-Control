@@ -6,7 +6,7 @@
     "components/TrackerColumns.tsx": 1,
     "lib/domain/aiAnswer.ts": 1,
     "lib/server/ai/guides/core.ts": 2,
-    "lib/server/ai/guides/material.ts": 2
+    "lib/server/ai/guides/floor.ts": 1
   },
   "complete sets": {
     "components/TraceView.tsx": 1,
@@ -19,9 +19,7 @@
   "daily log": {
     "components/CloseoutClient.tsx": 1,
     "lib/domain/audit.ts": 2,
-    "lib/domain/permissions.ts": 1,
     "lib/server/ai/guides/core.ts": 1,
-    "lib/server/ai/guides/material.ts": 1,
     "lib/server/ai/tools/floorReads.ts": 1
   },
   "delivery note": {},

@@ -195,7 +195,7 @@ export function TrackerLegend() {
   return (
     <p className="tracker-legend no-print">
       <span><i className="legend-bn" aria-hidden /> outlined: the stage holding the order back</span>
-      <span><b aria-hidden>⋯</b> or right-click a row: its trace, drawing &amp; nesting, history</span>
+      <span><b aria-hidden>⋯</b> or right-click a row: its parts, trace, history</span>
     </p>
   );
 }
@@ -223,12 +223,17 @@ const CLOSES_BY_HAND = "Open — right-click the row to close it once it is fini
 
 /** The Status column's cell, on an MO row and on a merged row alike: the
  *  state only. Closing and reopening live on right-click — so the cell holds no button. */
-export function StatusCell({ closed, openLabel = "Open", openTitle = CLOSES_BY_HAND }: {
-  closed: boolean; openLabel?: string; openTitle?: string;
+/** What a Cancelled order's status says on hover (#400). */
+const CANCELLED_TITLE = "Quantity 0: the order is cancelled (Plan orders › One order); why is in its Change history";
+
+export function StatusCell({ closed, cancelled = false, openLabel = "Open", openTitle = CLOSES_BY_HAND }: {
+  closed: boolean; cancelled?: boolean; openLabel?: string; openTitle?: string;
 }) {
   return (
     <td className="p-2 text-center no-print whitespace-nowrap">
-      {closed
+      {cancelled
+        ? <Badge tone="warning" title={CANCELLED_TITLE}>Cancelled</Badge>
+        : closed
         ? <Badge className="opacity-70" title="Right-click the row to reopen">Closed</Badge>
         : <Badge title={openTitle}>{openLabel}</Badge>}
     </td>

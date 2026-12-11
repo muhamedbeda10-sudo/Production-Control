@@ -1,6 +1,6 @@
 import { CALC_COLS as C, ENG, type Cell } from "./engine";
 import type { ColumnMap } from "../domain/planColumns";
-import { clean, monthOfName, rowKey, sameCell, type MovedOrder, type PlanDiff } from "./planUpload";
+import { clean, differences, doneOf, monthOfName, rowKey, sameCell, typedOr, withChanges, type MovedOrder, type PlanDiff } from "./planUpload";
 import { MONTH_SHORT } from "@/lib/domain/dates";
 import { normMo, typedMo as typedMoOf, isMoNumber } from "@/lib/domain/mo";
 
@@ -111,8 +111,9 @@ export function readBoxPlanSheet(line: BoxLine, grid: readonly (readonly unknown
 
 /** What the file changes on an order already in the list: its quantity. */
 const FIELDS = (line: BoxLine): [string, number][] => [["Quantity", P[line].qty]];
-/** Differences shown but not applied: they change which product the order is. */
-const KEPT = (line: BoxLine): [string, number][] => [["FG", P[line].fg], ["Product", P[line].product!], ["Design", 6]];
+/** The order's model (which product it is): a file's difference here is shown and applied only when the person ticks
+ *  it; a typed order corrects it (#400). */
+const MODEL = (line: BoxLine): [string, number][] => [["FG", P[line].fg], ["Product", P[line].product!], ["Design", 6]];
 
 const lc = (v: Cell) => String(v ?? "").trim().toLowerCase();
 
@@ -120,8 +121,9 @@ const lc = (v: Cell) => String(v ?? "").trim().toLowerCase();
 const lastData = (plan: Grid) => { for (let r = FIRST; r < plan.length; r++) if (String(plan[r]?.[0] ?? "").trim() === "TOT") return r; return plan.length; };
 
 /** The file against the list: new orders (keyed, with their stage rows), changed quantities, orders not in the file.
- *  `plan` = the engine's plan grid of the line (header rows included), `calc` its calc grid. */
-export function boxPlanDiff(file: BoxPlanFile, plan: Grid, calc: Grid): PlanDiff {
+ *  `plan` = the engine's plan grid of the line (header rows included), `calc` its calc grid; `fix` = the MOs whose model
+ *  differences the person ticked to apply (#400; a typed order applies its own). */
+export function boxPlanDiff(file: BoxPlanFile, plan: Grid, calc: Grid, fix: ReadonlySet<string> = new Set()): PlanDiff {
   const { line } = file, B = P[line], end = lastData(plan);
   // one pass over the list's orders: where each MO + month is, the keys taken, the highest serial number (SN)
   const at = new Map<string, number>(), monthOfMo = new Map<string, string>(), keys = new Set<string>();
@@ -165,8 +167,10 @@ export function boxPlanDiff(file: BoxPlanFile, plan: Grid, calc: Grid): PlanDiff
     }
     const was = plan[i];
     const set = FIELDS(line).filter(([, c]) => !sameCell(was[c], line0[c])).map(([field, col]) => ({ field, col, was: was[col], now: line0[col] }));
-    const kept = file.partial ? [] : KEPT(line).filter(([, c]) => String(line0[c] ?? "").trim() !== "" && !sameCell(was[c], line0[c])).map(([field, c]) => ({ field, was: was[c], now: line0[c] }));
-    if (set.length || kept.length) changed.push({ mo, at: i, set, kept });
+    const model = differences(MODEL(line), was, line0), apply = file.partial || fix.has(mo);
+    if (apply) set.push(...model);
+    const kept = apply ? [] : model;
+    if (set.length || kept.length) changed.push({ mo, at: i, set, kept, next: withChanges(was, set) });
   }
   const notInFile = file.partial ? [] : [...at].flatMap(([k, i]) => { const mo = k.slice(0, k.indexOf("|")); return sameCell(plan[i][B.week!], file.month) && !inFile.has(mo) ? [{ mo, qty: plan[i][B.qty] }] : []; });
   // after the month's last order; else after the last order of an earlier month; else at the top; never past TOT
@@ -187,7 +191,7 @@ type PlanRun = { sum: Cell[][]; status: Cell[][] };
 /** The orders whose figures the change moves: every order already in the list whose done units or status change, and
  *  every new order that starts with units done. `*Run` = the engine's plans[line] of each grid. */
 export function boxMovedOrders(line: BoxLine, before: Grid, beforeRun: PlanRun, after: Grid, afterRun: PlanRun): MovedOrder[] {
-  const B = P[line], fig = (run: PlanRun, k: number) => ({ done: Number(run.sum[k]?.[1]) || 0, status: String(run.status[k]?.[0] ?? "") });
+  const B = P[line], fig = (run: PlanRun, k: number) => ({ done: doneOf(run, k + FIRST), status: String(run.status[k]?.[0] ?? "") });
   const id = (r: readonly Cell[]) => `${String(r[B.key] ?? "")}|${moOf(line, r)}`;
   const was = new Map(before.slice(FIRST, lastData(before)).map((r, k) => [id(r), fig(beforeRun, k)]));
   return after.slice(FIRST, lastData(after)).flatMap((r, k) => {
@@ -207,11 +211,13 @@ export const boxAddedView = (line: BoxLine, a: PlanDiff["added"][number]) => ({
 // ---------- one order by hand ----------
 
 /** One LV or MB order typed on the Plan Tracker: the same checks, review and Confirm as the monthly file. An order
- *  already in the list takes the quantity typed; a new one is added to its month. */
+ *  already in the list takes the quantity, product, FG and BOM typed (a quantity of 0 cancels it; a cancel or a model
+ *  corrected needs a reason, #400); a new one is added to its month. */
 export interface TypedBoxOrder { month: string; mo: string; product: string; fg: string; soi?: string; design?: string; sec?: string; qty: number; osp?: boolean }
 
 export function typedBoxOrderFile(line: BoxLine, typed: TypedBoxOrder, inList: TypedBoxOrder | null = null, months: readonly string[] | null = null): BoxPlanFile {
-  const o: TypedBoxOrder = inList ? { ...inList, qty: typed.qty } : typed;
+  // an order of the list keeps everything but its quantity and its model (product, FG, BOM: a correction, #400)
+  const o: TypedBoxOrder = inList ? { ...inList, qty: typed.qty, product: typedOr(typed.product, inList.product), fg: typedOr(typed.fg, inList.fg), design: typedOr(typed.design, inList.design) } : typed;
   const issues: string[] = [];
   const mo = typedMo(o.mo);
   if (!Number.isInteger(o.qty) || o.qty < 0 || o.qty > 99999) issues.push("the quantity must be a whole number from 0 to 99999");
@@ -219,6 +225,9 @@ export function typedBoxOrderFile(line: BoxLine, typed: TypedBoxOrder, inList: T
     if (!/^[A-Z][a-z]{2}-20\d\d$/.test(o.month) || !MONTH_SHORT.includes(o.month.slice(0, 3)) || (months && !months.includes(o.month))) issues.push("pick the plan month");
     if (!isMoNumber(mo)) issues.push(`"${o.mo}" is not an MO number (like SF01/MO/16637)`);
     if (!String(o.fg ?? "").trim()) issues.push("the FG code is needed");
+  }
+  // the product is checked when it is typed: a new order's, or a correction (an order of the list keeps its own)
+  if (!inList || o.product !== inList.product) {
     if (line === "LV" && !LV_PRODUCTS.includes(String(o.product ?? "").trim().toUpperCase())) issues.push("the product is USS or PSS");
     if (line === "MB" && !MB_TRACKED.test(String(o.product ?? "").trim())) issues.push("the product is a DMB or SMB model (the other meter boxes are not tracked)");
   }

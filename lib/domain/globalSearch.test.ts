@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchBoms, matchMaterials, matchPages, RECENT_MAX, rankOrders, readRecent, searchHits, withRecent, type SearchCode, type SearchHit, type SearchMaterial, type SearchOrder, type SearchPage } from "./globalSearch";
+import { matchBoms, matchPages, RECENT_MAX, rankOrders, readRecent, searchHits, withRecent, type SearchCode, type SearchHit, type SearchOrder, type SearchPage } from "./globalSearch";
 
 const order = (mo: string, bom: string, over: Partial<SearchOrder> = {}): SearchOrder => ({ mo, bom, soi: null, customer: null, status: "open", line: "TR", ...over });
 
@@ -88,62 +88,33 @@ describe("searchHits", () => {
   });
 });
 
-const MATERIALS: SearchMaterial[] = [
-  { code: "T-SSS-5MM", name: "", entries: 2 },
-  { code: "T-SSS-5MM", name: "Steel sheet 5 mm", entries: 10 },
-  { code: "C-SAB-65X65", name: "Angle bar 65x65", entries: 3 },
-  { code: "C-SHR-003", name: "Hot rolled sheet 3 mm", entries: 0 },
-];
-
-describe("matchMaterials", () => {
-  it("reads the code and every word of the name, a code once", () => {
-    expect(matchMaterials(MATERIALS, "sss")).toEqual([{ code: "T-SSS-5MM", name: "Steel sheet 5 mm", entries: 12 }]);
-    expect(matchMaterials(MATERIALS, "sheet 3").map((m) => m.code)).toEqual(["C-SHR-003"]);
-    expect(matchMaterials(MATERIALS, "sheet").map((m) => m.code)).toEqual(["T-SSS-5MM", "C-SHR-003"]);
-  });
-
-  it("puts a code that starts with the text first and finds nothing for a short one", () => {
-    expect(matchMaterials(MATERIALS, "c-s").map((m) => m.code)).toEqual(["C-SAB-65X65", "C-SHR-003"]);
-    expect(matchMaterials(MATERIALS, "c")).toEqual([]);
-  });
-});
-
 describe("searchHits — where a line opens", () => {
-  const can = { tracker: ["TR"] as const, material: true };
+  const can = { tracker: ["TR"] as const };
 
-  it("opens an order on its Plan Tracker, searched for it, with the trace and the material beside", () => {
-    const [open, closed] = searchHits([], ORDERS, [], "s0100", [], can).filter((h) => h.title !== "SF01/MO/90004");
+  it("opens an order on its Plan Tracker, searched for it, with the trace beside", () => {
+    const [open, closed] = searchHits([], ORDERS, [], "s0100", can).filter((h) => h.title !== "SF01/MO/90004");
     expect(open).toMatchObject({ to: "tracker", href: "/tracker?view=monthly&line=TR&q=SF01%2FMO%2F90001" });
-    expect(open.also.map((t) => t.to)).toEqual(["trace", "material"]);
-    expect(open.also[1].href).toBe("/material?q=SF01%2FMO%2F90001&line=TR");
+    expect(open.also.map((t) => t.to)).toEqual(["trace"]);
     expect(closed.href).toContain("status=all&closed=1");
   });
 
   it("keeps the trace for a line whose tracker the account does not see", () => {
-    const [lv] = searchHits([], ORDERS, [], "lss", [], can);
+    const [lv] = searchHits([], ORDERS, [], "lss", can);
     expect(lv).toMatchObject({ to: "trace", href: "/trace?mo=SF01%2FMO%2F91001", also: [] });
   });
 
   it("offers no trace to an account the Trace is switched off for — and drops a result with nowhere to open", () => {
-    const [open] = searchHits([], ORDERS, [], "s01001", [], { ...can, trace: false });
-    expect(open.also.map((t) => t.to)).toEqual(["material"]);
-    // the LV order: no LV tracker, no trace, no material — nothing to open
-    expect(searchHits([], ORDERS, [], "lss", [], { ...can, trace: false })).toEqual([]);
+    const [open] = searchHits([], ORDERS, [], "s01001", { ...can, trace: false });
+    expect(open.also).toEqual([]);
+    // the LV order: no LV tracker, no trace — nothing to open
+    expect(searchHits([], ORDERS, [], "lss", { ...can, trace: false })).toEqual([]);
   });
 
   it("opens a code on the tracker too — its open orders, the closed ones only when none is open", () => {
-    const [code] = searchHits([], [], CODES, "14003", [], can);
+    const [code] = searchHits([], [], CODES, "14003", can);
     expect(code).toMatchObject({ to: "tracker", href: "/tracker?view=monthly&line=TR&q=14003E11M11" });
-    expect(searchHits([], [], [{ bom: "OLD-1", line: "TR", status: "closed", count: 2 }], "old", [], can)[0].href).toContain("closed=1");
-    expect(code.also.map((t) => t.to)).toEqual(["trace", "material"]);
-  });
-
-  it("opens a material on its entries — only for an account that sees the Material tab", () => {
-    const [m] = searchHits([], [], [], "sss", MATERIALS, can);
-    expect(m).toMatchObject({ kind: "material", to: "material", href: "/material?q=T-SSS-5MM&line=TR", sub: "Steel sheet 5 mm · 12 entries", also: [] });
-    expect(searchHits([], [], [], "sss", MATERIALS, {})).toEqual([]);
-    // no entry took it: nothing to open
-    expect(searchHits([], [], [], "shr", MATERIALS, { material: true })).toEqual([]);
+    expect(searchHits([], [], [{ bom: "OLD-1", line: "TR", status: "closed", count: 2 }], "old", can)[0].href).toContain("closed=1");
+    expect(code.also.map((t) => t.to)).toEqual(["trace"]);
   });
 });
 
