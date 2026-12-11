@@ -4,8 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+_Nothing yet._
+
+## 2026-12-11 (dev into master: parts maps by hand, and the first deploy with no Redeploy click)
+
 ### Deploy notes
-- **Before the merge (once):** Coolify → Settings → Advanced → API Access on; Coolify → Keys & Tokens → a new API token with the **deploy** permission only; GitHub → Settings → Secrets and variables → Actions: secret `COOLIFY_TOKEN`, variables `COOLIFY_URL` (`https://panel.bedaaps.tech`), `COOLIFY_APP_UUID`, `COOLIFY_PLANNER_UUID`. Without them the runs warn and stay green, and Redeploy stays by hand.
+- No migration; no planner change (only `deploy.yml` runs). The Coolify token and variables were set on 11-12 (#384): the run redeploys `atc-app` by itself and goes green once `/api/version` answers the merged commit.
 
 ### Added
 - Parts maps by hand (#386): Plan orders › Parts maps shows any map of the line — a transformer BOM's (a BOM of the plan with no map too), the LV panels' generic `USS` / `PSS` maps and the meter boxes' `MB` map — and changes one line at a time: edit, add, void (reason asked; kept, struck through) or put back. Each change is reviewed first (every MO whose figures move, as the Log's fix), saved under the tracking lock and kept in Change history (History on each line). A line's component comes from the line's parts list and a part # is taken once per component (the engine keeps one line per BOM + component + part #). Right: the line's plan right (`plans.import` / `lv.plans` / `mb.plans`, matrix action `partsMap.edit`). The transformers' "BOMs with no parts map" and its seed from the library stay below. No engine rule changes; the figures move only by the map's lines.
