@@ -11,11 +11,13 @@ import type { PartsMapReview } from "@/lib/server/partsMap";
 // units (ADR 0015) — and, for one of them, the map seeded from the planner's cutting library: reviewed here, then saved.
 
 type Gaps = Extract<Awaited<ReturnType<typeof listPartsMapGaps>>, { ok: true }>["data"];
-const yesNo = (v: boolean) => (v ? "Yes" : "No");
+export const yesNo = (v: boolean) => (v ? "Yes" : "No");
+/** A map line's confidence as a badge: the library's High / Medium / Low, or Typed (a person said so). */
+export const CONFIDENCE_TONE: Record<string, "success" | "warning" | "neutral" | "info"> = { High: "success", Medium: "neutral", Low: "warning", Typed: "info" };
 
 /** `extra`: BoMs of new orders under review, checked with the plan's. `compact`: inside a review, the list only when
- *  it has a BoM. */
-export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly string[]; compact?: boolean }) {
+ *  it has a BoM. `onSaved`: after a map is saved (the map shown beside it reads again). */
+export function PartsMapGaps({ extra = [], compact = false, onSaved }: { extra?: readonly string[]; compact?: boolean; onSaved?: () => void }) {
   const [gaps, setGaps] = useState<Gaps | null>(null);
   const [review, setReview] = useState<PartsMapReview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +57,7 @@ export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly
       setReview(null);
       setDone(`${review.bom}: ${r.data} parts map line${r.data === 1 ? "" : "s"} saved — its Parts # papers count as units now.`);
       setGaps((g) => (g ? { ...g, boms: g.boms.filter((b) => b.bom !== review.bom) } : g));
+      onSaved?.();
     });
   }
 
@@ -69,7 +72,7 @@ export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly
       {done && <p role="status" className="border-t bg-ok-bg px-3 py-2 text-sm font-semibold text-ok-fg">{done}</p>}
       {gaps && !gaps.library && <p className="border-t px-3 py-2 text-xs text-warn-fg">Planning is not reachable: the cutting library cannot be read now.</p>}
       {!review && gaps && (gaps.boms.length ? (
-        <TableFrame enlarge={false}><table className="w-full min-w-[480px] border-collapse text-center text-sm">
+        <TableFrame><table className="w-full min-w-[480px] border-collapse text-center text-sm">
           <thead className="bg-brand-fill text-xs text-white"><tr><th scope="col" className="p-2">BOM</th><th scope="col" className="p-2">Orders</th><th scope="col" className="p-2">Cut parts in the library</th><th scope="col" className="p-2">Parts map</th></tr></thead>
           <tbody>{gaps.boms.map((b) => (
             <tr key={b.bom} className="border-t">
@@ -88,7 +91,7 @@ export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly
           <p className="px-3 py-2 text-sm">
             <b>{review.bom}</b>: {review.lines.length} map line{review.lines.length === 1 ? "" : "s"} from {review.libraryParts} cut parts of the library, each on the transformers&apos; parts form line its name has on the other BOMs. Nothing is saved before Save.
           </p>
-          <TableFrame enlarge={false}><table className="w-full min-w-[720px] border-collapse text-center text-sm">
+          <TableFrame><table className="w-full min-w-[720px] border-collapse text-center text-sm">
             <thead className="bg-brand-fill text-xs text-white"><tr>
               <th scope="col" className="p-2">Component</th><th scope="col" className="p-2">Part #</th><th scope="col" className="p-2">Name</th><th scope="col" className="p-2">Pcs per unit</th>
               <th scope="col" className="p-2">Key part</th><th scope="col" className="p-2">Bent</th><th scope="col" className="p-2">Confidence</th><th scope="col" className="p-2">Library parts</th>
@@ -97,7 +100,7 @@ export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly
               <tr key={`${l.component}|${l.partNo}`} className="border-t">
                 <td className="p-2">{l.component}</td><td className="p-2 tabnum">{l.partNo}</td><td className="p-2">{l.name}</td><td className="p-2 tabnum">{l.pcs}</td>
                 <td className="p-2">{yesNo(l.key)}</td><td className="p-2">{yesNo(l.bent)}</td>
-                <td className="p-2"><Badge tone={l.confidence === "High" ? "success" : l.confidence === "Low" ? "warning" : "neutral"}>{l.confidence}</Badge></td>
+                <td className="p-2"><Badge tone={CONFIDENCE_TONE[l.confidence] ?? "neutral"}>{l.confidence}</Badge></td>
                 <td className="p-2 text-xs">{l.libNames.join(" / ")}</td>
               </tr>))}</tbody>
           </table></TableFrame>
