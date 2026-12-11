@@ -1,8 +1,6 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { BomPrepTag } from "@/components/BomPrepPopup";
-import { bomPrepKey, type BomPrepMark } from "@/lib/domain/bomPrep";
 import { History, Puzzle, Search } from "lucide-react";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { HistoryModal } from "@/components/HistoryModal";
@@ -51,10 +49,8 @@ const doneWord = (metric: WeeklyStage, it: Item): string =>
   : metric === "delivered" ? "delivered"
   : isPaintExempt(it) ? "shot blasted" : "painted";
 
-export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, seeDelivered = true, prepMarks }: {
+export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, seeDelivered = true }: {
   data: WeeklyPlanTracker;
-  /** Each BOM's drawing & nesting mark, read only here — marked on the monthly sheet (lib/domain/bomPrep.ts). */
-  prepMarks?: Record<string, BomPrepMark>;
   /** The Close-out and the Delivered columns, each switched off per account on
    *  Users & Permissions (lib/domain/tabs.ts — TRACKER_PARTS). */
   seeCloseout?: boolean;
@@ -190,7 +186,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
       ) : (
         <TableFrame card className="print-flow print-fit print-tracker overflow-auto md:shrink md:min-h-0" density="own">
           <table className="w-full text-sm border-collapse" data-cols-named>
-            {days.map((d) => <DayBlock prepMarks={prepMarks} key={d.iso} day={d} stages={colStages} metric={metric} q={q} seeCloseout={showCloseout} onMoMenu={rowMenu.open} />)}
+            {days.map((d) => <DayBlock key={d.iso} day={d} stages={colStages} metric={metric} q={q} seeCloseout={showCloseout} onMoMenu={rowMenu.open} />)}
           </table>
         </TableFrame>
       )}
@@ -245,7 +241,7 @@ function MonthCells({ month, items, stage }: { month: WeeklyPlanRow["month"]; it
 /** One delivery day: its date as a vertical rail down the left, its own header
  *  row, then a row per project. Each day is its own <tbody> so the rail can
  *  span exactly that day's rows. */
-function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu, prepMarks }: { day: WeeklyPlanDay; stages: readonly WeeklyStage[]; metric: WeeklyStage; q?: string; seeCloseout?: boolean; onMoMenu?: (e: React.MouseEvent, mo: string) => void; prepMarks?: Record<string, BomPrepMark> }) {
+function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu }: { day: WeeklyPlanDay; stages: readonly WeeklyStage[]; metric: WeeklyStage; q?: string; seeCloseout?: boolean; onMoMenu?: (e: React.MouseEvent, mo: string) => void }) {
   // each component: Req, the stages it is made through, Close-out, then Delivered
   // — the core frame has no finishing column, its shot blast is its last stage
   const madeOf = useMemo(() => Object.fromEntries(day.items.map((it) => [it, weeklyStagesFor(it, stages).filter((s): s is MadeStage => s !== "delivered")])) as Partial<Record<Item, MadeStage[]>>, [day.items, stages]);
@@ -446,7 +442,6 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu, p
         const cov = weeklyCoverage(r, metric);
         const orders = r.orders ?? [];
         const open = isOpen(r);
-        // the components an order owes today with no material registered (Fabrication)
         return (
           <Fragment key={r.bom}>
           {/* opened into its MOs: the project and its orders in one frame (the Cascade in app/globals.css) */}
@@ -466,7 +461,6 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu, p
               >
                 {r.bom}
               </Link>
-              {prepMarks && <span className="ml-1 inline-flex align-middle"><BomPrepTag line="TR" bom={r.bom} mark={prepMarks[bomPrepKey(r.bom)]} readOnly /></span>}
             </td>
             <td className="px-2 py-1 text-left text-xs font-semibold">
               {orders.length > 0 ? (

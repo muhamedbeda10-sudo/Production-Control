@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canSeePath, firstVisiblePath, NEW_ACCOUNT_HIDDEN_TABS, noAccessHref, screenLabel, hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, tabForPath, TAB_KEYS, TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MB_CLOSEOUT_TAB, TRACKER_MB_TAB, TRACKER_MATERIAL_TAB, TRACKER_CLOSEOUT_TAB, seesAnyTracker, trackerPartsSeen } from "./tabs";
+import { canSeePath, firstVisiblePath, NEW_ACCOUNT_HIDDEN_TABS, noAccessHref, screenLabel, hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, tabForPath, TAB_KEYS, TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MB_CLOSEOUT_TAB, TRACKER_MB_TAB, TRACKER_CLOSEOUT_TAB, seesAnyTracker, trackerPartsSeen } from "./tabs";
 import { PERM_KEYS } from "./permissions";
 
 describe("tabs — which screens an account sees", () => {
@@ -14,7 +14,7 @@ describe("tabs — which screens an account sees", () => {
     expect(tabForPath("/admin/users")).toBeNull();
   });
   it("has no dashboard any more — their addresses are no screen", () => {
-    for (const path of ["/dashboards/production", "/dashboards/material", "/dashboards/consumables", "/consumables"]) expect(tabForPath(path)).toBeNull();
+    for (const path of ["/dashboards/production", "/dashboards/material", "/dashboards/consumables", "/consumables", "/material"]) expect(tabForPath(path)).toBeNull();
     expect(tabForPath("/dashboards/closeout")?.id).toBe("closeout");
     const hidden = parseHiddenTabs("shifts,closeout");
     expect(canSeePath(hidden, "/shifts")).toBe(false);
@@ -35,7 +35,7 @@ describe("tabs — which screens an account sees", () => {
     expect(firstVisiblePath(new Set(["tracker", "dashboard"]))).toBe("/tracker?line=LV");
     // and the meter boxes' after it (ADR 0026)
     expect(firstVisiblePath(new Set(["tracker", TRACKER_LV_TAB, "dashboard"]))).toBe("/tracker?line=MB");
-    expect(firstVisiblePath(new Set(["tracker", TRACKER_LV_TAB, TRACKER_MB_TAB, "dashboard"]))).toBe("/material");
+    expect(firstVisiblePath(new Set(["tracker", TRACKER_LV_TAB, TRACKER_MB_TAB, "dashboard"]))).toBe("/closeout");
     expect(firstVisiblePath(new Set(TABS.map((t) => t.id)))).toBeNull();
     // the screens taken off are nobody's: no tab covers them
     expect(tabForPath("/simulate")).toBeNull();
@@ -43,9 +43,10 @@ describe("tabs — which screens an account sees", () => {
     expect(tabForPath("/admin/standard-times")).toBeNull();
   });
   it("switches the Plan Tracker's parts off one by one, the tracker itself staying open", () => {
-    expect(trackerPartsSeen(new Set())).toEqual({ closeout: true, delivered: true, material: true });
-    const hidden = parseHiddenTabs(`${TRACKER_CLOSEOUT_TAB},${TRACKER_MATERIAL_TAB}`);
-    expect(trackerPartsSeen(hidden)).toEqual({ closeout: false, delivered: true, material: false });
+    expect(trackerPartsSeen(new Set())).toEqual({ closeout: true, delivered: true });
+    // the 🧱 material's switch left the app (11-12, #397): an old saved id is ignored
+    const hidden = parseHiddenTabs(`${TRACKER_CLOSEOUT_TAB},tracker.material`);
+    expect(trackerPartsSeen(hidden)).toEqual({ closeout: false, delivered: true });
     expect(trackerPartsSeen(parseHiddenTabs(TRACKER_DELIVERED_TAB)).delivered).toBe(false);
     expect(canSeePath(hidden, "/tracker")).toBe(true);
     // no screen of their own: never a place to land
@@ -81,8 +82,8 @@ describe("tabs — which screens an account sees", () => {
   });
   it("switches each line's Close-out and Delivered columns apart", () => {
     const hidden = parseHiddenTabs(`${TRACKER_LV_CLOSEOUT_TAB},${TRACKER_DELIVERED_TAB}`);
-    expect(trackerPartsSeen(hidden, "LV")).toEqual({ closeout: false, delivered: true, material: false });
-    expect(trackerPartsSeen(hidden, "TR")).toEqual({ closeout: true, delivered: false, material: true });
+    expect(trackerPartsSeen(hidden, "LV")).toEqual({ closeout: false, delivered: true });
+    expect(trackerPartsSeen(hidden, "TR")).toEqual({ closeout: true, delivered: false });
     expect(trackerPartsSeen(parseHiddenTabs("tracker.lv-dlvd-col"), "LV").delivered).toBe(true); // the panels' Delivered column is gone; an old saved id is ignored
     // no screen of their own
     for (const id of [TRACKER_LV_CLOSEOUT_TAB]) expect(TABS.find((t) => t.id === id)).toMatchObject({ paths: [] });

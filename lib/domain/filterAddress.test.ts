@@ -18,7 +18,7 @@ describe("filters in the address (#285)", () => {
     expect(filtersOnlyDiffer("/tracker?line=TR", "/tracker?line=TR&month=December+2026&q=x")).toBe(true);
     expect(filtersOnlyDiffer("/tracker?line=TR", "/tracker?line=TR&closed=1&status=all")).toBe(false);
     expect(filtersOnlyDiffer("/tracker?line=TR", "/tracker?line=LV")).toBe(false);
-    expect(filtersOnlyDiffer("/log?day=2026-12-08", "/material?q=x")).toBe(false);
+    expect(filtersOnlyDiffer("/log?day=2026-12-08", "/shifts?q=x")).toBe(false);
   });
 
   it("sets one filter and keeps the rest of the query; a start value leaves the address", () => {

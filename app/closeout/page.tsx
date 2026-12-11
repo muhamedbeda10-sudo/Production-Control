@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
-import { trackerPartsSeen } from "@/lib/domain/tabs";
+import { getCurrentUser, hasPerm, guardTab } from "@/lib/server/auth";
 import { linePermKey } from "@/lib/domain/permissions";
 import { getCloseoutData, getClosingWaits } from "@/lib/server/closeout";
 import { CLOSING_FROM } from "@/lib/tracking/closingFeed";
@@ -40,10 +39,7 @@ export default async function CloseoutPage({
   const scope = parseCloseoutScope(sp.day ?? "all", today);
   const day = closeoutScopeKey(scope);
   // kept by hand: the office types each row's MO and moves its status itself
-  // the 🧱's colours on each row, as on the Plan Tracker — read only for whom
-  // the Plan Tracker's 🧱 is on
-  const seeMaterial = trackerPartsSeen(hiddenTabsOf(me), "TR").material;
-  const [{ entries, days, knownSois, totalRows, openRows }, waits] = await Promise.all([timed("closing", () => getCloseoutData(scope, { material: seeMaterial })), getClosingWaits()]);
+  const [{ entries, days, knownSois, totalRows, openRows }, waits] = await Promise.all([timed("closing", () => getCloseoutData(scope)), getClosingWaits()]);
   const canEditLine = Object.fromEntries(PRODUCT_LINES.map((l) => [l, hasPerm(me, linePermKey(l, "closeout"))])) as Record<ProductLine, boolean>;
 
   // the strip runs from the first logged day (and every quick pick) to today
@@ -68,7 +64,6 @@ export default async function CloseoutPage({
         canEditLine={canEditLine}
         totalRows={totalRows}
         openRows={openRows}
-        seeMaterial={seeMaterial}
       />
     </div>
   );

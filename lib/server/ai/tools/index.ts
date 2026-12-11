@@ -11,8 +11,6 @@ import { FLOOR_READ_TOOLS } from "./floorReads";
 import { SHIFT_TOOLS } from "./shifts";
 import { PRODUCTION_REPORT_TOOLS } from "./productionReport";
 import { MACHINE_STOP_TOOLS } from "./machineStops";
-import { MATERIAL_HISTORY_TOOLS } from "./materialHistory";
-import { MO_MATERIAL_TOOLS } from "./moMaterial";
 import { GUIDE_TOOLS } from "./guides";
 import { toolOpen, type AiTool, type AnyActionDef } from "./types";
 
@@ -34,10 +32,6 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   {
     domain: "floor",
     tools: [...PRODUCTION_REPORT_TOOLS, ...FLOOR_READ_TOOLS, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS],
-  },
-  {
-    domain: "material",
-    tools: [...MATERIAL_HISTORY_TOOLS, ...MO_MATERIAL_TOOLS],
   },
 ];
 

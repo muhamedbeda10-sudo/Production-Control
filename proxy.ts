@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { LINE_HEADER, LINE_PARAM, lineParam, pinnedLine } from "@/lib/domain/lines";
+import { LINE_HEADER, LINE_PARAM, lineParam } from "@/lib/domain/lines";
 import { stripTrailingSlash } from "@/lib/domain/planning";
 
 // Optimistic gate (Next 16 proxy — no DB here): no session cookie means
@@ -8,9 +8,7 @@ import { stripTrailingSlash } from "@/lib/domain/planning";
 // It also hands the page the product line its address names (`?line=LV`) as
 // a request header, which lib/server/line.ts reads. A server action posts to
 // the page's own address, so it gets the same line. The header is always set
-// here or dropped — never one the browser sent. A screen pinned to one line
-// (PINNED_LINE) always gets its own, and an address naming the other is sent
-// to the right one, the rest of it kept.
+// here or dropped — never one the browser sent.
 // The app moved to its own server (Coolify on the VPS). A deployment still
 // on Vercel only sends every request there — the address kept, nothing read
 // or written on the old database any more.
@@ -42,15 +40,8 @@ export function proxy(request: NextRequest) {
     const login = new URL("/login", request.url);
     return NextResponse.redirect(login);
   }
-  const pinned = pinnedLine(bare);
-  const asked = lineParam(searchParams.get(LINE_PARAM));
-  if (pinned && asked && asked !== pinned && request.method === "GET") {
-    const to = request.nextUrl.clone();
-    to.searchParams.set(LINE_PARAM, pinned);
-    return NextResponse.redirect(to);
-  }
+  const line = lineParam(searchParams.get(LINE_PARAM));
   const headers = new Headers(request.headers);
-  const line = pinned ?? asked;
   if (line) headers.set(LINE_HEADER, line);
   else headers.delete(LINE_HEADER);
   const res = onward({ request: { headers } });

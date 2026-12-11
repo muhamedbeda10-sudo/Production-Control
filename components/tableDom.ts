@@ -7,7 +7,7 @@ export const hydrated = (el: Element) => Object.keys(el).some((k) => k.startsWit
 
 /** A header cell's name as it reads on screen: the shared Th's label (not
  *  its long tooltip, nor its "?" mark), else the cell's text; a cell of a
- *  sign alone (🧱) takes its spoken name. */
+ *  sign alone takes its spoken name. */
 export function headerText(cell: HTMLTableCellElement): string {
   const label = cell.querySelector(".dt-th-label");
   const own = label

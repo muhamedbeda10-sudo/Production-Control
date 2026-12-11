@@ -35,7 +35,7 @@ describe("the gates' keys", () => {
     for (const { where, key } of gateLiterals()) expect(PERM_KEYS.has(key), `${where}: "${key}"`).toBe(true);
   });
   it("builds only catalogue keys for every line's jobs and every department's shift log", () => {
-    for (const line of ["TR", "LV", "MB"]) for (const job of ["import", "closeout", "prep"] as const) expect(PERM_KEYS.has(linePermKey(line, job)), `${line} ${job}`).toBe(true);
+    for (const line of ["TR", "LV", "MB"]) for (const job of ["import", "closeout"] as const) expect(PERM_KEYS.has(linePermKey(line, job)), `${line} ${job}`).toBe(true);
     for (const plan of ["TX", "LV", "MB"] as const) expect(PERM_KEYS.has(planPermKey(plan)), plan).toBe(true);
     for (const dept of ["Cut", "Welding", "ShotBlast", "Painting", "Punching", "Bending", "PaintingLV"]) expect(PERM_KEYS.has(shiftPermKey(dept)), dept).toBe(true);
   });

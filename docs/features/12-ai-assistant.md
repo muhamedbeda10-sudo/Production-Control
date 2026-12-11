@@ -60,7 +60,7 @@ The private tables are never granted to it (`AI_PRIVATE_TABLES` in `lib/domain/a
 `prepareSql` takes one SELECT (or WITH … SELECT) only, refuses semicolons, Unicode-escaped names and the functions that hold or change the session (`pg_sleep`, `set_config`, advisory locks, `dblink` …), and wraps it to at most 200 rows (`AI_ROW_LIMIT`), each row its JSON cut by the database at 4,000 characters (`AI_ROW_CHARS`).
 The rows go back as `{columns, rowCount, rows}`, cut to 30,000 characters (`formatRows`), with a note when cut.
 
-**A screen hidden from the person closes its tables too** (`AI_TAB_TABLES`, `aiClosedTables` in `lib/server/aiClosedTables.ts`): Close-out, Material's usage, Shifts (with the machine stops and, since attendance lives there, `TrackRow`), the Machine plan and Capacity. `TrackRow` holds every recorded input, so it is closed whole when any screen whose data is in it is hidden (Shifts, Log, either Plan Tracker, the Dashboard); `get_production_report` then leaves the attendance out for someone without Shifts, and `get_orders` reads only the Plan Tracker lines the person sees. A right closes its tables too (`AI_PERM_TABLES`): the nesting runs without `planning.use`, the material history without `material.history`.
+**A screen hidden from the person closes its tables too** (`AI_TAB_TABLES`, `aiClosedTables` in `lib/server/aiClosedTables.ts`): Close-out, Shifts (with the machine stops and, since attendance lives there, `TrackRow`), the Machine plan and Capacity. `TrackRow` holds every recorded input, so it is closed whole when any screen whose data is in it is hidden (Shifts, Log, either Plan Tracker, the Dashboard); `get_production_report` then leaves the attendance out for someone without Shifts, and `get_orders` reads only the Plan Tracker lines the person sees. A right can close its tables too (`AI_PERM_TABLES`); none does at present (the material history's left with Material, #397).
 A query naming a closed table is refused before it runs (`blockedTableIn`), as is any query reaching the catalog, the planner's statistics or the XML and text-search functions that run a query given as text, while anything is closed.
 A dedicated tool on a hidden screen is not given to the person at all (`toolsFor`).
 
@@ -77,7 +77,6 @@ A dedicated tool on a hidden screen is not given to the person at all (`toolsFor
 
 **Approval cards** (`lib/server/ai/actions.ts`, `AiAction` rows, `components/AiActionCard.tsx`): a proposal saves a card (status `proposed`) under the model's call; the chat shows it under the answer with what it changes, and Approve / Reject. A card is valid until the end of the factory day it was made on and only while the data it was made on reads the same (the week's plan in Orders for a build, the plan file for an accept) — else it is `expired` or `stale` and runs nothing. Approved, the app runs the change as the person who taps (their own card only, once; their screens decide; nothing runs while the owner's `actionsPaused` is on). Every card and decision is a line of Change history ("AI action"); what the person decided is told to the assistant once, at their next question in that chat. Production recording from the chat is not here yet: it waits for the app's main workflow (recording per machine card).
 - **Shifts & closing**: `get_shift_day` (the day's attendance as the Shifts tab counts it, from the tracking engine) and `get_shift_history` (the Shifts tab); `get_delay_pareto` (lost time by cause); `get_closeout_open_rows`. The worklist, 3D Floor, data-guard and floor-reminder tools went with their screens (D210, D213).
-- **Material**: `get_material_history` (for whoever holds "Material — history & earlier sheets"), `get_mo_material` and `find_material_codes` (the 🧱 on the Plan Tracker).
 
 Each dedicated tool reads through the screen's own loader, so its figures are the screen's; a read may come back as `{data, links}`, the links being the app's own addresses of the screens behind it, filtered to those the person may open (`readLinks`).
 
@@ -87,7 +86,7 @@ A chat from before keeps the tools it called loaded, a find of a tool the person
 ## Rules, guides and the database index
 
 **The system prompt** holds only what every question needs (`CORE_RULES`, `lib/server/ai/guides/core.ts`): how the assistant works, that it changes nothing itself (a change is a card the person approves), the database, the plant's words, how it answers, sheets and charts.
-The detailed rules of each part are in that part's guide (`planning.ts`, `floor.ts`, `material.ts` in `lib/server/ai/guides/`).
+The detailed rules of each part are in that part's guide (`planning.ts`, `planner.ts`, `floor.ts` in `lib/server/ai/guides/`; the Closing page's rules are in `floor.ts` since the material guide left, #397).
 The model reads a guide with `load_guide` before it works in a part, and the first result of a part's tool in a chat brings its guide back with it as well (`contextAfter`).
 A guide comes into a chat once and stays; only what the app itself sent counts as read (`appTexts`), never a tag typed in a question or found in the data.
 

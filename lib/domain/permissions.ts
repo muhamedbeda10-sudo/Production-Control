@@ -68,23 +68,9 @@ export const PERM_CATEGORIES: PermCategory[] = [
     ],
   },
   {
-    name: "Material",
-    perms: [
-      { key: "material.actual", label: "Material — actual", desc: "The 🧱 on the monthly Plan Tracker (an MO's, or a BOM's for all its MOs): enter the sheets and bars one unit actually takes (adding a material not on the BOM), against the BOM kept for the order — for one MO, part of it, or a whole BOM spread over its MOs in the plan's order. Removing an entry is Material — remove an entry. Never writes to the Daily log" },
-      { key: "material.remove", label: "Material — remove an entry", desc: "Remove a mistaken material entry — the bin on the MATERIAL tab and the ✕ in the 🧱 window. The entry is kept, marked removed with who removed it, and stops counting. A key of its own: Material — actual enters but does not remove" },
-      { key: "material.history", label: "Material — history & earlier sheets", desc: "The old nesting sheet's history: every sheet uploaded with who uploaded it and when, and what each upload changed line by line (a figure before → after, a line added or removed). No screen shows it any more; the assistant reads it only for someone who holds this" },
-    ],
-  },
-  {
     name: "Close-out",
     perms: [
       { key: "closeout.edit", label: "Closing — record", desc: "Type the ERP MO and move the status of the Closing page's transformer rows (Done once it is closed on the ERP), edit and delete them and keep their notes — kept by hand, nothing is read from the ERP" },
-    ],
-  },
-  {
-    name: "Plan Tracker",
-    perms: [
-      { key: "tracker.prep", label: "Drawing & nesting — mark", desc: "Mark a transformer BOM's drawing ready, or its drawing and nesting ready, with the day it was ready — from its mark on the Plan Tracker (every MO of the BOM shares it). Every mark is kept as the BOM's history; anyone signed in reads it on the Plan Tracker. The panels' BOMs have a key of their own" },
     ],
   },
   {
@@ -94,7 +80,6 @@ export const PERM_CATEGORIES: PermCategory[] = [
     perms: [
       { key: "lv.closeout", label: "LV Closing — record", desc: "Type the ERP MO and move the status of the Closing page's LV panel rows, edit and delete them and keep their notes" },
       { key: "shifts.lv", label: "Shift log — LV panels & meter boxes", desc: "On Shifts: type the panels' and meter boxes' attendance of a day (one shared paper: laser, punching, bending, painting) and record their downtime" },
-      { key: "lv.prep", label: "LV drawing & nesting — mark", desc: "Mark a panel BOM's drawing ready, or its drawing and nesting ready, with the day it was ready — from its mark on the LV Plan Tracker. Every mark is kept as the BOM's history; anyone signed in reads it on the LV Plan Tracker" },
       { key: "lv.plans", label: "LV plan — import", desc: "Bring in the LV panels' (USS / PSS) monthly plan orders on the LV Plan Tracker (Plan orders: the Sub-Station plan file or one order by hand), reviewed before Confirm" },
     ],
   },
@@ -104,7 +89,6 @@ export const PERM_CATEGORIES: PermCategory[] = [
     perms: [
       { key: "mb.plans", label: "Meter box plan — import", desc: "Bring in the meter boxes' monthly plan orders on the MB Plan Tracker (Plan orders: the Meter Box plan file or one order by hand), reviewed before Confirm" },
       { key: "mb.closeout", label: "MB Closing — record", desc: "Type the ERP MO and move the status of the Closing page's meter box rows, edit and delete them and keep their notes" },
-      { key: "mb.prep", label: "MB drawing & nesting — mark", desc: "Mark a meter box BOM's drawing ready, or its drawing and nesting ready, with the day it was ready — from its mark on the MB Plan Tracker" },
     ],
   },
   {
@@ -146,26 +130,13 @@ const LEGACY: Record<string, string[]> = {
 /** The right to record papers: Read papers on the Plan Tracker, and the Log's fix / void / put back. */
 export const RECORD_PERM = "report.record";
 
-/** The right to MATERIAL's History — the uploads, what each changed and the
- *  earlier sheets to download. */
-export const MATERIAL_HISTORY_PERM = "material.history";
-
-
-/** The right to enter the material an order's part takes, from the 🧱 on the
- *  monthly Plan Tracker (lib/domain/moMaterial.ts). */
-export const MATERIAL_ACTUAL_PERM = "material.actual";
-
-/** The right to remove a material entry — apart from entering one. */
-export const MATERIAL_REMOVE_PERM = "material.remove";
-
-/** The line's key for the same job: importing plans, the Close-out log, a BOM's
- *  drawing & nesting mark — one key per product line (ADR 0026: TR, LV, MB). The
+/** The line's key for the same job: importing plans, the Close-out log — one key per product line (ADR 0026: TR, LV, MB). The
  *  panels' and meter boxes' plan keys are new (#243: lv.plans / mb.plans, held by
  *  nobody at first; the old app's lv.import stays retired, as some accounts still
  *  store it: nothing checks it, and parsePerms drops it). Every meter box key starts with nobody (ADR 0026). */
-export function linePermKey(line: string, job: "import" | "closeout" | "prep"): string {
+export function linePermKey(line: string, job: "import" | "closeout"): string {
   if (line === "LV" || line === "MB") return `${line.toLowerCase()}.${job === "import" ? "plans" : job}`;
-  return { import: "plans.import", closeout: "closeout.edit", prep: "tracker.prep" }[job];
+  return { import: "plans.import", closeout: "closeout.edit" }[job];
 }
 
 /** The right to bring in a plan (Plan orders): the transformers' (TX), the LV panels' or the meter boxes'. */
@@ -202,16 +173,24 @@ export function permDef(key: string): PermDef | undefined {
 }
 
 // The keys that make someone a worker of one line: the LV Panels group's
-// for the panels; the departments', the Plan Tracker's and the transformer
-// side of every per-line job for the transformers.
+// for the panels; the departments' and the transformer side of every
+// per-line job for the transformers.
 const keysOf = (category: string) => new Set(PERM_CATEGORIES.filter((c) => c.name === category).flatMap((c) => c.perms.map((p) => p.key)));
 const LV_KEYS = keysOf("LV Panels"), MB_KEYS = keysOf("Meter Boxes");
 const TR_KEYS = new Set([
-  ...PERM_CATEGORIES.filter((c) => c.name === "Departments" || c.name === "Plan Tracker").flatMap((c) => c.perms.map((p) => p.key)),
+  ...keysOf("Departments"),
   ...(["import", "closeout"] as const).map((job) => linePermKey("TR", job)),
 ]);
+/** Keys gone from the catalogue that still say whose line an account was made for (the drawing & nesting marks, #397):
+ *  an account that stores one keeps opening on its own line. */
+const RETIRED_LINE_KEYS: Readonly<Record<string, ProductLine>> = { "tracker.prep": "TR", "lv.prep": "LV", "mb.prep": "MB" };
 
-/** The line a screen opens on for this person when its address names none:
+/** The keys that pick an account's line (defaultLineOf), from its stored text: the keys it holds, and the retired
+ *  keys that still name a line. */
+export const lineKeysOf = (stored: string): string[] =>
+  [...parsePerms(stored), ...stored.split(",").map((k) => k.trim()).filter((k) => Object.hasOwn(RETIRED_LINE_KEYS, k))];
+
+/** The line a screen opens on for this person when its address names none (`perms`: lineKeysOf the stored keys):
  *  the panels for someone who records on the panels (and maybe the boxes) but
  *  not the transformers, the meter boxes for someone who records only on the
  *  boxes, the transformers for everyone else — admins included. Only where a
@@ -220,9 +199,10 @@ export function defaultLineOf(perms: Iterable<string>, isAdmin: boolean): Produc
   if (isAdmin) return DEFAULT_LINE;
   let lv = false, mb = false;
   for (const k of perms) {
-    if (TR_KEYS.has(k)) return DEFAULT_LINE;
-    if (LV_KEYS.has(k)) lv = true;
-    if (MB_KEYS.has(k)) mb = true;
+    const line = Object.hasOwn(RETIRED_LINE_KEYS, k) ? RETIRED_LINE_KEYS[k] : null;
+    if (TR_KEYS.has(k) || line === "TR") return DEFAULT_LINE;
+    if (LV_KEYS.has(k) || line === "LV") lv = true;
+    if (MB_KEYS.has(k) || line === "MB") mb = true;
   }
   return lv ? "LV" : mb ? "MB" : DEFAULT_LINE;
 }
