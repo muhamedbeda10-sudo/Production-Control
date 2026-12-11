@@ -12,6 +12,7 @@ import type { TypedBoxOrder } from "@/lib/tracking/boxPlanUpload";
 import type { PlanReview } from "@/lib/server/tracking";
 import { usdText } from "@/lib/domain/ai";
 import { moShort } from "@/lib/domain/mo";
+import { formatFigure } from "@/lib/domain/format";
 import { screenLineOf } from "@/lib/domain/lines";
 
 // the parts maps load when they are shown (#386): a plan review's "no parts map" list, the Parts maps tab; the Plan
@@ -26,8 +27,6 @@ const PartsMaps = dynamic(() => import("./PartsMaps").then((m) => m.PartsMaps), 
 
 /** Each plan's name, and its file as the planning department names it. */
 const PLAN_LABEL: Record<PlanKind, string> = { TX: "Transformers", LV: "LV panels (USS / PSS)", MB: "Meter boxes" };
-/** The plan's name inside a sentence. */
-const PLAN_NOUN: Record<PlanKind, string> = { TX: "transformer", LV: "LV panel (USS / PSS)", MB: "meter box" };
 const FILE_HINT: Record<PlanKind, string> = {
   TX: "the Transformers Production Plan: sheet MM-YYYY, orders from row 3",
   LV: "the Sub-Station Production Plan: sheet MM-YYYY, orders from row 3",
@@ -77,15 +76,15 @@ function ColumnsView({ found }: { found: ColumnsFound }) {
   );
 }
 
-/** What a changed order's row says beside its change (#400): it is cancelled, its model corrected, and the production
- *  already recorded on it (those pieces move: the list of orders whose figures move says where). */
+/** What a changed order's row says beside its change (#400): it is cancelled, its model corrected, and the units already
+ *  done on it (they move: the list of orders whose figures move says where). */
 function ChangeNote({ c }: { c: PlanReview["changed"][number] }) {
   const said = [c.cancel && "Cancels the order", c.model && "Corrects the model"].filter(Boolean).join(" · ");
-  if (!said && !c.recorded) return null;
+  if (!said) return null;
   return (
     <span className="mt-1 block text-xs">
       {said && <span className="font-semibold">{said}</span>}
-      {c.recorded > 0 && (c.cancel || c.model) && <span className="block font-semibold text-warn-fg">{c.recorded} production row{c.recorded === 1 ? "" : "s"} recorded on this MO: their pieces move (below)</span>}
+      {c.done > 0 && <span className="block font-semibold text-warn-fg">{formatFigure(c.done)} unit{c.done === 1 ? "" : "s"} already done on this order: see where they go under “Orders whose figures move”</span>}
     </span>
   );
 }
@@ -124,7 +123,7 @@ function ReviewView({ review, fix }: { review: PlanReview; fix?: { ticked: Reado
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">List → file</th>{fix && <th className="p-2">Correct the list</th>}</tr></thead>
         <tbody>{kept.map((c) => (
           <tr key={c.mo} className="border-t">
-            <td className="p-2 font-semibold">{moShort(c.mo)}</td><td className="p-2">{diffText(c.kept)}{c.recorded > 0 && <span className="mt-1 block text-xs font-semibold text-warn-fg">{c.recorded} production row{c.recorded === 1 ? "" : "s"} recorded on this MO</span>}</td>
+            <td className="p-2 font-semibold">{moShort(c.mo)}</td><td className="p-2">{diffText(c.kept)}{c.done > 0 && <span className="mt-1 block text-xs font-semibold text-warn-fg">{formatFigure(c.done)} unit{c.done === 1 ? "" : "s"} already done on this order</span>}</td>
             {fix && <td className="p-2"><Checkbox label={<span className="sr-only">Correct {moShort(c.mo)} as the file has it</span>} checked={false} disabled={fix.busy} onChange={() => fix.toggle(c.mo)} /></td>}
           </tr>))}</tbody>
       </Section>
@@ -238,10 +237,9 @@ function OrderForm({ order, setOrder, months, found, split, onMonth, onFind, bus
   );
 }
 
-/** `plans`: the plans this person may change on this line's Plan Tracker (the transformers'; the panels' and / or the
- *  meter boxes'). */
-export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
-  const [open, setOpen] = useState(false);
+/** The Plan orders popup (opened by PlanOrdersButton, which loads it when pressed). `plans`: the plans this person may
+ *  change on this line's Plan Tracker (the transformers'; the panels' and / or the meter boxes'). */
+export function PlanOrders({ plans, onClose }: { plans: readonly PlanKind[]; onClose: () => void }) {
   const [plan, setPlan] = useState<PlanKind>(plans[0]);
   const [mode, setMode] = useState<Mode>("file");
   const [file, setFile] = useState<File | null>(null);
@@ -266,7 +264,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
   const pick = useRef<HTMLInputElement>(null);
 
   const reset = () => { setFile(null); setOrder(BLANK); setBox(BOX_BLANK); setFound(null); setSplit([]); setReview(null); setError(null); setDone(null); setAiCols(null); setFix(new Set()); setReason(""); if (pick.current) pick.current.value = ""; };
-  const close = () => { if (!busy) { setOpen(false); reset(); } };
+  const close = () => { if (!busy) onClose(); };
   const typed = (): AnyTypedOrder => (plan === "TX" ? { plan, order } : { plan, order: box });
   const mo = plan === "TX" ? order.mo : box.mo;
   const form = (extra: Record<string, string> = {}, ticked: ReadonlySet<string> = fix) => {
@@ -348,11 +346,6 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
   // a typed order that cancels or corrects an order says why (#400)
   const why = mode === "order" && review ? review.changed.find((c) => c.cancel) ? "cancelled" : review.changed.some((c) => c.model) ? "model" : null : null;
   return (
-    <>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(true)} title={`The ${plans.map((p) => PLAN_NOUN[p]).join(" and ")} plan: upload the monthly file, or add / change one order — reviewed before Confirm`}>
-        <CalendarPlus size={15} aria-hidden /> Plan orders
-      </button>
-      {open && (
         <Modal title={`Plan orders — ${PLAN_LABEL[plan]}`} sub="Upload the monthly plan file, add / change one order, or change a parts map. Nothing changes before Confirm." icon={CalendarPlus} width="max-w-[min(1100px,96vw)]" busy={busy} focusField={false} onClose={close}>
           <div className="flex flex-col gap-3">
             {editing && plans.length > 1 && (
@@ -390,13 +383,13 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
             {aiCols && editing && <ColumnsView found={aiCols} />}
             {aiCols && review && <p role="status" className="text-xs text-muted">Read with the columns the AI found.</p>}
             {done && <p role="status" className="rounded-lg border bg-ok-bg p-3 text-sm font-semibold text-ok-fg">{done}</p>}
-            {review && <ReviewView review={review} fix={mode === "file" ? { ticked: fix, toggle: toggleFix, busy } : undefined} />}
             {why && (
               <label className="flex flex-col gap-1 text-xs font-semibold">
                 {why === "cancelled" ? "Why is the order cancelled?" : "Why is the order’s model corrected?"} <span className="font-normal text-muted">Kept in the order’s Change history</span>
                 <input type="text" className="ctl" value={reason} maxLength={300} disabled={busy} required onChange={(e) => setReason(e.target.value)} placeholder={why === "cancelled" ? "Customer cancelled the SO" : "The planning file had the wrong BoM"} />
               </label>
             )}
+            {review && <ReviewView review={review} fix={mode === "file" ? { ticked: fix, toggle: toggleFix, busy } : undefined} />}
           </div>
           <ModalActions>
             <button type="button" className="btn btn-ghost" onClick={close} disabled={busy}>{review ? "Cancel" : "Close"}</button>
@@ -406,7 +399,5 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
             {review && changes > 0 && <button type="button" className="btn btn-primary" onClick={confirm} disabled={busy || (!!why && !reason.trim())}>{busy ? "Saving…" : `Confirm ${changes} change${changes === 1 ? "" : "s"}`}</button>}
           </ModalActions>
         </Modal>
-      )}
-    </>
   );
 }

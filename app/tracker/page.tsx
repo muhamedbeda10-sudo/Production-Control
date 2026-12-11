@@ -20,7 +20,7 @@ import { closedOf } from "@/lib/server/closeoutClosings";
 import { engineTracker, engineWeekly } from "@/lib/server/tracking";
 import { userCan } from "@/lib/server/access";
 import { ReportIntake } from "@/components/report/ReportIntake";
-import { PlanUpload } from "@/components/report/PlanUpload";
+import { PlanUpload } from "@/components/report/PlanOrdersButton";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { apiKeyOf } from "@/lib/server/ai/access";
 import { factoryDayISO } from "@/lib/domain/dates";

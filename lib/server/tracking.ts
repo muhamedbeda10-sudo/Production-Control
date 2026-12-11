@@ -16,7 +16,7 @@ import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sa
 import { expectedPapers, overPlanOf, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
-import { attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, logOf, lvTrackerRows, toDateDay, trTrackerRows, txShotPlacement, type AttHistoryDay, type EngineAttRow, type ShotBlast } from "@/lib/tracking/oldTracker";
+import { attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, toDateDay, trTrackerRows, txShotPlacement, type AttHistoryDay, type EngineAttRow, type ShotBlast } from "@/lib/tracking/oldTracker";
 import { engineAllocation, traceEntries, type EngineAllocation, type TraceEntry } from "@/lib/tracking/placedLog";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
@@ -543,8 +543,8 @@ export interface PlanReview {
   month: string;
   added: { mo: string; bom: string; qty: number; remark: string; marked: string[]; unknownBom: boolean }[];
   /** Orders of the list the file (or the typed order) changes; `cancel`: its quantity goes to 0; `model`: its BoM / FG
-   *  (product, design) corrected; `recorded`: the production rows recorded on its MO (their pieces move, #400). */
-  changed: { mo: string; set: { field: string; was: Cell; now: Cell }[]; kept: { field: string; was: Cell; now: Cell }[]; cancel: boolean; model: boolean; recorded: number }[];
+   *  (product, design) corrected; `done`: its units done to date before the change (they move, #400). */
+  changed: { mo: string; set: { field: string; was: Cell; now: Cell }[]; kept: { field: string; was: Cell; now: Cell }[]; cancel: boolean; model: boolean; done: number }[];
   notInFile: { mo: string; qty: Cell }[];
   otherMonth: { mo: string; month: string }[];
   moved: MovedOrder[];
@@ -587,7 +587,8 @@ export async function reviewPlanFile(file: PlanFile, fix: ReadonlySet<string> = 
     added: diff.added.map((a) => (box ? boxAddedView(box, a) : addedView(a))),
     changed: diff.changed.map((c) => ({
       mo: c.mo, set: c.set.map(({ field, was, now }) => ({ field, was, now })), kept: c.kept.map(({ field, was, now }) => ({ field, was, now })),
-      ...changeKinds(c.set), recorded: logOf(inp, { mo: c.mo }).length,
+      // the plan's rows after its 3 header rows, in the run's order
+      ...changeKinds(c.set), done: Number(before.plans[line].sum[c.at - 3]?.[1]) || 0,
     })),
     notInFile: diff.notInFile,
     otherMonth: diff.otherMonth,
