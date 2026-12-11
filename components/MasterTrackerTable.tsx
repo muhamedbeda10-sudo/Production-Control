@@ -12,10 +12,10 @@ import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { Num, PageHead, Soi } from "@/components/ui";
 import { LinePicker } from "@/components/LinePicker";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
-import { MtrNote, UnplacedShotNote } from "@/components/MtrNote";
+import { MtrNote, NoPartsMapNote, UnplacedShotNote } from "@/components/MtrNote";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { PrintScope } from "@/components/PrintHeader";
-import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter } from "@/components/FilterControls";
+import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { STAGE_SHORT, deptLabel } from "@/lib/domain/terms";
@@ -37,7 +37,7 @@ import { itemFinishShare, rowBottleneck } from "@/lib/domain/trackerView";
 import type { SheetCols } from "@/lib/domain/sheet";
 
 import { NO_WEEK, planWeekOptions } from "@/lib/domain/planWeek";
-import { filterMasterTracker, isCancelledRow, masterDoneAt, orderStatusText, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
+import { filterMasterTracker, hasNoPartsMap, isCancelledRow, noPartsMapRows, masterDoneAt, orderStatusText, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
 import { formatFigure, formatPercent } from "@/lib/domain/format";
 
 /** The order's spec columns. Every one of them is the planner's own — the
@@ -130,11 +130,12 @@ const STAGE_OPTS = TRACKER_STAGE_ORDER.map((value) => ({ value, label: deptLabel
 /** What a right-click landed on: one MO's row, or a merged BOM's. */
 type MenuTarget = { kind: "mo"; row: MasterTrackerRow } | { kind: "group"; bom: string; members: MasterTrackerRow[] };
 
+const NO_BOMS: readonly string[] = [];
 export function MasterTrackerTable({
   rows,
   hasClosed,
   closedTotal,
-  noPartsMap = [],
+  noPartsMap = NO_BOMS,
   prefs = {},
   seeCloseout = true,
   closeoutLog = false,
@@ -265,20 +266,24 @@ export function MasterTrackerTable({
   // picked, finished) leave the sheet — a department reads only what it owes
   const [hideDoneSaved, setHideDone] = useSavedFilter("tracker.hideDone");
   const hideDone = hideDoneSaved === "1";
+  // the orders whose BoM has no Parts Map (#403): counted over the orders the filters list, shown alone on a click
+  const noMap = useMemo(() => new Set(noPartsMap), [noPartsMap]);
+  const [noMapOnly, setNoMapOnly] = useSavedToggle("tracker.noMap");
   // the picked departments, Delivered with them: done there means delivered in full
   const madeStages = stages;
-  const filtered = useMemo(
+  const listed = useMemo(
     () => {
       const base = filterMasterTracker(rows, { q, month, status, week });
       return hideDone ? base.filter((r) => !masterDoneAt(r, madeStages)) : base;
     },
     [rows, q, month, status, week, hideDone, madeStages]
   );
-  const noMap = useMemo(() => new Set(noPartsMap), [noPartsMap]);
-  const noMapTag = (bom: string) => noMap.has(bom.trim().toLowerCase()) && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${bom}: its Parts # papers are counted as pieces, never as units — seed it on Plan orders › Parts maps`} />;
+  const noMapRows = useMemo(() => noPartsMapRows(listed, noMap), [listed, noMap]);
+  const filtered = noMapOnly ? noMapRows : listed;
+  const noMapTag = (bom: string) => hasNoPartsMap(bom, noMap) && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${bom}: its Parts # papers are counted as pieces, never as units — seed it on Plan orders › Parts maps`} />;
 
-  const hasActive = !!(q || month || week || scoped || hideDone || (status && status !== "open"));
-  const resetFilters = () => { setQ(""); setStatus(""); setMonth(""); setWeek(""); setStage(""); setCloseoutPick(""); setHideDone(""); };
+  const hasActive = !!(q || month || week || scoped || hideDone || noMapOnly || (status && status !== "open"));
+  const resetFilters = () => { setQ(""); setStatus(""); setMonth(""); setWeek(""); setStage(""); setCloseoutPick(""); setHideDone(""); setNoMapOnly(false); };
   const activeFilters: TrackerFilter[] = [];
   if (q) activeFilters.push({ key: "q", label: "Search", value: q, onClear: () => setQ("") });
   if (month) activeFilters.push({ key: "month", label: "Plan month", value: month === "—" ? "No month" : month, onClear: () => setMonth("") });
@@ -286,6 +291,7 @@ export function MasterTrackerTable({
   if (status && status !== "open") activeFilters.push({ key: "status", label: "Status", value: status === "hold" ? "On hold" : status === "closed" ? "Closed" : "All", onClear: () => setStatus("") });
   for (const s of stageOpts.filter((o) => stages.includes(o.value))) activeFilters.push({ key: s.value, label: "Dept", value: s.label, onClear: () => toggleStage(s.value) });
   if (closeoutPicked) activeFilters.push({ key: "closeout", label: "Dept", value: "Closed", onClear: () => setCloseoutPick("") });
+  if (noMapOnly) activeFilters.push({ key: "noMap", label: "Only", value: "No parts map", onClear: () => setNoMapOnly(false) });
   if (hideDone) activeFilters.push({ key: "hideDone", label: "Hide finished", value: madeStages.length ? madeStages.map(deptLabel).join(", ") : "Finished", onClear: () => setHideDone("") });
 
   // table shape under the stage filter: only the picked columns per item, no Achv.
@@ -455,10 +461,11 @@ export function MasterTrackerTable({
         ))}
       </div>
       <TrackerLegend />
-      {(mtrTo || shotUnplaced) && (
+      {(mtrTo || shotUnplaced || noMapOnly || noMapRows.length > 0) && (
         <p className="print-keep -mt-1 mb-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-center text-xs" role="note">
           <MtrNote mtrTo={mtrTo} papersTo={papersTo} countedTo={countedTo} />
           <UnplacedShotNote unplaced={shotUnplaced} />
+          <NoPartsMapNote rows={noMapRows} only={noMapOnly} toggle={() => setNoMapOnly(!noMapOnly)} />
         </p>
       )}
 

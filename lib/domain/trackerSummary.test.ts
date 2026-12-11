@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { filterLvTracker, filterMasterTracker, lvDoneAt, lvWeldStats, lvStagesOf, masterDoneAt, openFirst, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "./trackerSummary";
+import { filterLvTracker, filterMasterTracker, lvDoneAt, noPartsMapRows, lvWeldStats, lvStagesOf, masterDoneAt, openFirst, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "./trackerSummary";
 import { trackerStagesFor } from "./constants";
 import { TRANSFORMERS } from "@/evals/planning/fixtures";
 
@@ -157,5 +157,13 @@ describe("lvWeldStats — the LV sheet's Weld card", () => {
   it("is null when no order shown welds: no card", () => {
     expect(lvWeldStats([lv("A", 10, undefined)])).toBeNull();
     expect(lvWeldStats([])).toBeNull();
+  });
+});
+
+describe("noPartsMapRows (#403)", () => {
+  it("keeps the orders whose BoM has no Parts Map, matched trimmed and in any case", () => {
+    const rows = [{ bom: "14005E19M16" }, { bom: " 14002e13m13 " }, { bom: "14010E1M1" }];
+    expect(noPartsMapRows(rows, new Set(["14002e13m13", "14005e19m16"]))).toEqual([rows[0], rows[1]]);
+    expect(noPartsMapRows(rows, new Set())).toEqual([]);
   });
 });
