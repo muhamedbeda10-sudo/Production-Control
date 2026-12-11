@@ -88,7 +88,7 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
           {t.members.some((m) => m.priority) && <Badge tone="warning" icon={<Star size={11} />}>Priority</Badge>}
         </>}
         end={<>
-          {t.scope === "mo" && <OrderPartsButton line="TR" mo={t.key} />}
+          <OrderPartsButton line="TR" of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} />
           <span className="hidden lg:inline-flex"><button
             type="button"
             onClick={() => setSidebar((v) => !v)}
