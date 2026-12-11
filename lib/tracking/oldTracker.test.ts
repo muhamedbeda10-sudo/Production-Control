@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { ENG, type TrackInputs } from "./engine";
-import { ATT_ROSTER, attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, toDateDay, monthName, sheetOrderRows, trTrackerRows, txShotPlacement, TX_ITEM } from "./oldTracker";
+import { ATT_COLS, ENG, type Cell, type GapsRaw, type TrackInputs } from "./engine";
+import { cellText } from "./cells";
+import { TYPED_NOTE } from "./intake";
+import { ATT_ROSTER, attShiftText, attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, toDateDay, monthName, sheetOrderRows, trTrackerRows, txShotPlacement, TX_ITEM } from "./oldTracker";
 import { isoOf } from "@/lib/domain/dates";
 import { MBP } from "./engine/layout";
 import { MB_PIECES, mbPiecesOfPlanPart } from "@/lib/domain/rules/meterBoxPieces";
@@ -108,15 +110,40 @@ describe("old Plan Tracker: shot blast from the papers", () => {
 
 });
 
+/** An attendance row with the named cells filled (the rest blank). */
+const rowOf = <C extends Record<string, number>>(cols: C, f: Partial<Record<keyof C, Cell>>): Cell[] => {
+  const r: Cell[] = Array(Math.max(...Object.values(cols)) + 1).fill("");
+  for (const [k, v] of Object.entries(f)) r[cols[k as keyof C]] = v as Cell;
+  return r;
+};
+
 describe("old Shifts screen: attendance from the engine", () => {
   it("both lines' departments as the engine's Daily Report counts them, own rows marked", () => {
     const day = ENG.logDays(inp)[1], o = ENG.computeAll({ ...inp, rd: day, shift: "Shift: Day + Night" });
     const g = engineAttendance({ ...inp, rd: day }, o, day);
     expect(g.map((x) => x.line)).toEqual(["TR", "LV"]);
-    expect(g[0].rows.find((r) => r.dept === "Welding TX")).toMatchObject({ total: 35, present: 33, absent: 0, overtime: 25, recorded: true });
+    expect(g[0].rows.find((r) => r.dept === "Welding TX")).toMatchObject({ total: 35, present: 33, absent: 0, overtime: 25, shifts: [{ shift: "Day", state: "papers" }, { shift: "Night", state: "papers" }] });
     expect(g[0].rows.reduce((t, r) => t + r.present, 0)).toBe(90);
     expect(g[1].rows.reduce((t, r) => t + r.present, 0)).toBe(102);
     expect(attendanceDays(inp).size).toBeGreaterThan(0);
+  });
+
+  it("ADR 0042 (#402): a shift with production and no attendance paper is said, counted 0; a carried row says its day; a typed one says so", () => {
+    const day = ENG.logDays(inp)[1], o = ENG.computeAll({ ...inp, rd: day, shift: "Shift: Day + Night" });
+    const welding = (r: Cell[]) => r[ATT_COLS.date] === day && cellText(r[ATT_COLS.dept]).trim() === "Welding TX";
+    // the Welding TX night paper gone: its production stays, its attendance is none
+    const att = (inp.att ?? []).filter((r) => !(welding(r) && r[ATT_COLS.shift] === "Night"));
+    const gone = ENG.computeAll({ ...inp, att, rd: day, shift: "Shift: Day + Night" });
+    // the Paper gaps' named list is the gaps' own list (the number lock pins that one, not the named copy)
+    for (const out of [o, gone]) expect(out.result.papers.noAttendance).toEqual((out.gaps.raw as GapsRaw).prodNoAtt);
+    expect(gone.result.papers.noAttendance).toContainEqual({ dept: "Welding TX", shift: "Night", from: "" });
+    const row = (g: ReturnType<typeof engineAttendance>) => g[0].rows.find((r) => r.dept === "Welding TX")!;
+    expect(row(engineAttendance({ ...inp, att, rd: day }, gone, day)).shifts).toEqual([{ shift: "Day", state: "papers" }, { shift: "Night", state: "noPaper" }]);
+    const carried = [...att, rowOf(ATT_COLS, { date: day, shift: "Night", dept: "Welding TX", present: 30, note: "carried from 01-12-2026" })];
+    const typed = (inp.att ?? []).map((r) => (welding(r) && r[ATT_COLS.shift] === "Night" ? Object.assign([...r], { [ATT_COLS.note]: TYPED_NOTE }) : r));
+    expect(row(engineAttendance({ ...inp, att: carried, rd: day }, ENG.computeAll({ ...inp, att: carried, rd: day, shift: "Shift: Day + Night" }), day)).shifts[1]).toEqual({ shift: "Night", state: "carried", from: "01-12-2026" });
+    expect(row(engineAttendance({ ...inp, att: typed, rd: day }, o, day)).shifts[1]).toEqual({ shift: "Night", state: "typed" });
+    expect(attShiftText({ shift: "Night", state: "noPaper" })).toBe("Night: production recorded, no attendance paper (counted 0)");
   });
 
   it("the history: the engine's own rows by day, day and night apart, for the departments asked; man-hours as the table counts them", () => {

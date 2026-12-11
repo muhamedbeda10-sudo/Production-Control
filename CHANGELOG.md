@@ -5,9 +5,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 ### Added
+- **A row ahead of the stage before needs a reason** (#401, TR, LV, MB): on Read papers, a production row that takes its stage past the stage before it (welding ahead of cutting) is no longer only a warning: it is recorded only with a reason typed on the row, checked again at Confirm, and the reason is kept in the row's note (Log, Change history). Cutting is never raised by it.
+- **Missing attendance shown** (#402, TR, LV, MB): Shifts says per department and shift where its attendance comes from (papers, typed, carried from an old day) or warns, in red, when the shift recorded production with no attendance paper (counted as 0 people); the Dashboard's Workers present tile counts those shifts and opens Shifts. ADR 0042 replaces ADR 0023: nothing is carried since 09-12.
 - **Orders with no parts map on the Plan Tracker** (#403, TR): under the cards, how many open orders (and BoMs) have no Parts Map, so their Parts # papers make no units, with **Show them** to list those orders alone (a filter chip, kept in the address); the count is over the orders the filters list. LV / MB: their maps are per product line, every order has one: nothing to flag.
 
-## 2026-12-11 night (dev into master: the parts window, one parts list, Free nesting from orders, Material removed)
+## 2026-12-11 night (`12ea1a4`, dev into master: the parts window, one parts list, Free nesting from orders, Material removed)
 
 ### Deploy notes
 - No migration and no data change at start: the app and `atc-planner` redeploy by themselves once their images are built (ADR 0040). Removed rights and the Material tables stay in the database untouched.

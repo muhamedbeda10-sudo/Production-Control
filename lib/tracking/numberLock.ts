@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { ENG, type TrackInputs, type TrackOutput } from "./engine";
+import { ENG, type PaperGaps, type TrackInputs, type TrackOutput } from "./engine";
 import { ORDER_FIELDS } from "./engine/result";
 import { fromRows, type InputRow, type InputsMeta } from "./inputs";
 import { SHIFTS } from "./days";
@@ -67,7 +67,12 @@ export function comparedOutput(out: TrackOutput | Record<string, unknown>): Reco
   if (result && !("orders" in all)) all.orders = result.orders.map((o) => ORDER_FIELDS.map((f) => o[f]));
   // the fields added since the lock was taken (#277): the same placement as the `placed` text it pins, by name; left out
   // until the lock is next re-taken (then pinned like the rest); placedLog.test.ts holds them equal to that text
-  if (result) all.result = { ...result, logChecks: result.logChecks.map(({ check, line, placed }) => ({ check, line, placed })) };
+  // and Paper gaps' `noAttendance` (#402): the gaps' own prodNoAtt list by name, which `gaps` pins (oldTracker.test.ts)
+  if (result) {
+    const papers: Partial<PaperGaps> = { ...result.papers };
+    delete papers.noAttendance;
+    all.result = { ...result, papers, logChecks: result.logChecks.map(({ check, line, placed }) => ({ check, line, placed })) };
+  }
   return all;
 }
 

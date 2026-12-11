@@ -4,6 +4,7 @@
 On top, the **last 30 days** at a glance, one cell a day: green when every department with people recorded, amber when some did, red when none did, grey on a Friday with nothing recorded — a cell opens its day.
 Under it, the page's one bar: the line, the day (‹ › or typed), the section, then the attendance's Record / Day-Night board switch, its search and the 📅 **Recorded days** popup.
 Its two views — Attendance and Machine stops — are the switch after the page's name in the top bar (`?view=`, `lib/domain/appNav.ts`), the day, the section and the line kept.
+The attendance table's **State** says per department and shift where its figures come from: from the papers, typed on Shifts, carried from an earlier day (the sheet's old rows only), or **production recorded, no attendance paper (counted 0)**, a warning in red with a note above the table; the Dashboard's *Workers present* tile counts those shifts and opens Shifts (ADR 0042, #402). Nothing is carried since 09-12.
 What a shift is worth (Shift hours) is set with Administration → Plant → Workers.
 Each worker gets ONE choice that says whether he came and on which shift — ☀ **Day** (07:00–16:00), 🌙 **Night** (19:00–04:00) or ✕ **Absent** — plus optional overtime (day 16:00–19:00, night 04:00–07:00 the next morning) and a note.
 Both shifts default to 8 net base hours plus 3 optional OT hours.
