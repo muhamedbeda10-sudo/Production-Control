@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
-import { TYPED_SOURCE, drawingsTwice, libraryLinks, libraryOfModel, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, seedPartsMap, seedSignature, typedMapCells, type LibraryPart, type MapLineFields } from "./partsMap";
+import { TYPED_SOURCE, libraryChoices, libraryLinks, linkedPart, libraryOfModel, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, seedPartsMap, seedSignature, typedMapCells, type LibraryPart, type MapLineFields } from "./partsMap";
 import { auditLineOf, rowSubject } from "./recordingLog";
 
 // The Parts Map's writer (#268): a BoM with no map lines gets them seeded from the cutting library. The fixture is the
@@ -204,8 +204,17 @@ describe("one parts list: a map line linked to its cut parts (#391)", () => {
   });
 
   it("one drawing, one line", () => {
-    expect(drawingsTwice(["Gland plate 1", "Front cover"], new Set(["front cover"]))).toEqual(["Front cover is on another line of this map already"]);
-    expect(drawingsTwice(undefined, new Set(["front cover"]))).toEqual([]);
+    const fl = (libNames?: string[]): MapLineFields => ({ component: "Cable Box", partNo: 7, name: "Gland plates", pcs: 5, key: true, bent: false, libNames });
+    const links = { library: null, elsewhere: new Set(["front cover"]) };
+    expect(mapLineIssues(fl(["Gland plate 1", "Front cover"]), ["Cable Box"], new Map(), links).issues).toEqual(["Front cover is on another line of this map already"]);
+    expect(mapLineIssues(fl(), ["Cable Box"], new Map(), links).issues).toEqual([]);
+  });
+
+  it("offers the BoM's cut parts by name, with the components they are", () => {
+    const two = [...mine, { model_id: "10004E13M14", assembly: "CB Cable Box", part_name: "Front Cover", qty_per_unit: 1, in_cut_set: "Yes", size_text: "3thx893x738" }];
+    const choices = libraryChoices(two.map(linkedPart));
+    expect(choices.map((c) => [c.name, c.qty, c.components])).toEqual([["Gland plate 1", 2, ["cable box"]], ["Gland plate 2", 3, ["cable box"]], ["Front cover", 2, ["cable box"]]]);
+    expect(choices[2].words).toEqual(["3thx893x738"]);
   });
 
   it("links a line to its drawings, adds their pieces, lists unknown names and what no live line takes", () => {
@@ -224,9 +233,11 @@ describe("one parts list: a map line linked to its cut parts (#391)", () => {
   it("refuses a link to a part the BoM's library does not cut", () => {
     const parts = ["Cable Box"], none = new Map<string, Set<number>>();
     const fl = (libNames: string[]): MapLineFields => ({ component: "Cable Box", partNo: 7, name: "Gland plates", pcs: 5, key: true, bent: false, libNames });
-    expect(mapLineIssues(fl(["Gland plate 1"]), parts, none, mine).issues).toEqual([]);
-    expect(mapLineIssues(fl(["Bought gasket"]), parts, none, mine).issues).toEqual(["Bought gasket is not a cut part of this BOM in the cutting library"]);
-    expect(mapLineIssues(fl(["Bought gasket"]), parts, none, null).issues).toEqual([]); // no library: not checked
+    const lib = (library: LibraryPart[] | null, kept?: Set<string>) => ({ library, elsewhere: new Set<string>(), kept });
+    expect(mapLineIssues(fl(["Gland plate 1"]), parts, none, lib(mine)).issues).toEqual([]);
+    expect(mapLineIssues(fl(["Bought gasket"]), parts, none, lib(mine)).issues).toEqual(["Bought gasket is not a cut part of this BOM in the cutting library"]);
+    expect(mapLineIssues(fl(["Bought gasket"]), parts, none, lib(null)).issues).toEqual([]); // no library: not checked
+    expect(mapLineIssues(fl(["Bought gasket"]), parts, none, lib(mine, new Set(["bought gasket"]))).issues).toEqual([]); // the line had it: it may stay
   });
 
   it("an edit writes the links, and a changed link is a change", () => {
