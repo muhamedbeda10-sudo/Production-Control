@@ -432,7 +432,7 @@ async function loadInputs(meta: { rd: number | null; shift: string; mtrError: bo
 // A load or a run already under way is shared by the requests that arrive meanwhile.
 type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean };
 /** The Plan Tracker's run, as engineTracker keeps it. */
-export type TrackerRun = { tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; checks: LogCheck[]; parts: Readonly<Record<string, OrderParts>>; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
+export type TrackerRun = { tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; checks: LogCheck[]; parts: readonly OrderParts[]; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
 type TrackerRows = { at: number; got: Promise<TrackerRun> };
 type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean };
 // One copy per server process: Next builds the pages, the API routes and the start-up hook as separate bundles, each

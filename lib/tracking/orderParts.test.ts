@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { readInputsFile } from "./numberLock";
 import { ENG, orderPartsOf, type Grid } from "./engine";
-import { partsOfMo, partsSummary } from "./orderParts";
+import { partsOfMo } from "./orderParts";
+import { partsSummary } from "./orderPartsSummary";
 
 // The Parts window (#390) reads the engine's Details tab blocks by name: the same pass builds both, so they never differ.
 const inp = readInputsFile("tests/fixtures/tracking/inputs-2026-12-09.json.gz");
 const out = ENG.computeAll({ ...inp, rd: ENG.logDays(inp)[0], shift: "" });
 const all = orderPartsOf(out);
-const blocks = Object.values(all);
+const blocks = all;
 
 describe("orderPartsOf", () => {
   it("has a block per MO the Details tab lists, on every line", () => {

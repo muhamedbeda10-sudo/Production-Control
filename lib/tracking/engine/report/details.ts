@@ -45,7 +45,7 @@ export function detailsReport(ctx: DetailsReportDeps) {
     });
     const cs: Record<string, OrderStage[]> = {}; calc.forEach(function (c) { (cs[c.order.key] = cs[c.order.key] || []).push(c); });
     const got = pcsGot(1e12, 'pcsToDate'); let nMO = 0;
-    parts = {};
+    parts = [];
     function cellOf(c: OrderStage): Cell { const P = PLAN[c.order.tab], g = planOut[c.order.tab].grid[c.order.rowIdx - 3]; return g ? g[(c.planCol as number) - P.doneFrom] : ''; }
     [['TX', 'TRANSFORMERS'], ['MB', 'METER BOXES'], ['LV', 'LV PANELS / USS']].forEach(function (ln) {
       const os = orders.filter(function (o) { return o.tab === ln[0] && cs[o.key]; }); if (!os.length) return;
@@ -57,7 +57,7 @@ export function detailsReport(ctx: DetailsReportDeps) {
         const mon = isNum(o.planMonth) ? monthLabel(o.planMonth) : str(o.planMonth);
         push(['M', o.mo || ('SOI ' + str(o.soi)), blank(o.soi) ? '' : 'SOI ' + str(o.soi), fgBom(o), mon, 'Plan qty ' + fmtInt(o.plannedQty), str(o.status), str(o.product)]); // H: kVA · rating (TX) / product (D202: the MO popup)
         const typed: OrderParts = { key: str(o.key), line: o.tab, mo: str(o.mo), soi: str(o.soi), fgBom: fgBom(o), month: mon, plannedQty: o.plannedQty, status: str(o.status), components: [] };
-        parts[lc(o.key)] = typed;
+        parts.push(typed);
         function stageOf(c: OrderStage, allDone: boolean): OrderPartsStage {
           let comp = typed.components.find(function (x) { return eq(x.component, c.part); });
           if (!comp) typed.components.push(comp = { component: str(c.part), allDone, stages: [] });
@@ -88,9 +88,10 @@ export function detailsReport(ctx: DetailsReportDeps) {
             push(['D', '', '', '', '', '', g && g.conv ? '' : n, g && g.conv ? str(c.part) : (map[n].name || legName[lc(str(c.part) + '|' + n)] || '') + keyMark(map, n), p, need, d, need - d], canC(c.part));
             st.parts.push({ no: g && g.conv ? null : n, name: g && g.conv ? str(c.part) : (map[n].name || legName[lc(str(c.part) + '|' + n)] || ''), key: !isNK(map, n), perUnit: p, needed: need, done: d, left: need - d, missing: false });
           });
-          // the parts that hold the next whole unit back (D098): the key parts with no pieces beyond the units made, once
-          // another key part is ahead of them (before that the component is simply not started)
-          const unitsOf = function (x: OrderPartsStage['parts'][number]) { return Math.floor(x.done / x.perUnit); };
+          // output only, no figure: the parts that hold the next whole unit back are bucketState's `missing` (D098: the key
+          // parts with no pieces beyond the units made), shown once another key part is ahead (before that the component is
+          // simply not started)
+          const unitsOf = function (x: OrderPartsStage['parts'][number]) { return x.perUnit > 0 ? Math.floor(x.done / x.perUnit) : 0; };
           const keys = st.parts.filter(function (x) { return x.key; });
           if (units < c.qty && keys.some(function (x) { return unitsOf(x) > units; })) keys.forEach(function (x) { x.missing = unitsOf(x) <= units; });
         });
@@ -111,6 +112,6 @@ export function detailsReport(ctx: DetailsReportDeps) {
     return { rows: out, at: at, top: top };
   }
   // the same blocks by name (#390: the Parts window), built in the same pass as the tab so the two never differ
-  let parts: Record<string, OrderParts> = {};
+  let parts: OrderParts[] = [];
   return { detailsTab, orderParts: function () { return parts; } };
 }

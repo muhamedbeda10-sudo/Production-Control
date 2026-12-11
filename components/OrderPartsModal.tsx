@@ -7,7 +7,7 @@ import { EmptyState, Kpi, KpiStrip, Segmented } from "@/components/primitives";
 import { ErrorState, TableFrame } from "@/components/DataTable";
 import { Badge } from "@/components/Badge";
 import { orderPartsAction } from "@/app/tracker/orderPartsActions";
-import { partsSummary } from "@/lib/tracking/orderParts";
+import { partsSummary } from "@/lib/tracking/orderPartsSummary";
 import { formatDate, formatQty } from "@/lib/domain/format";
 import type { OrderPart, OrderParts, OrderPartsStage } from "@/lib/tracking/engine/types";
 import type { ProductLine } from "@/lib/domain/lines";

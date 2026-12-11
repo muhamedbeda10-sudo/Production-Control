@@ -276,11 +276,11 @@ function traceFigureOf(c: OrderStage) {
 }
 export type TraceFigure = ReturnType<typeof traceFigureOf>;
 
-const ORDER_PARTS = new WeakMap<object, Record<string, OrderParts>>();
-/** Every MO's components, stages and parts to date (the Details tab's blocks by name, by MO key lower case) of a run, for
+const ORDER_PARTS = new WeakMap<object, OrderParts[]>();
+/** Every MO's components, stages and parts to date (the Details tab's blocks by name, in its order) of a run, for
  *  the Parts window (#390): output only, beside the result like Trace's figures; empty for a result this engine did not make. */
-function orderPartsOf(out: object): Readonly<Record<string, OrderParts>> {
-  return ORDER_PARTS.get(out) ?? {};
+function orderPartsOf(out: object): readonly OrderParts[] {
+  return ORDER_PARTS.get(out) ?? [];
 }
 const TRACE_FIGURES = new WeakMap<object, TraceFigure[]>();
 /** Each MO x component x stage of a run (one computeAll result) as Trace explains it (lib/tracking/placedLog.ts):

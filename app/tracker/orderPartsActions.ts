@@ -1,6 +1,7 @@
 "use server";
 
 import { action } from "@/lib/server/action";
+import { UserError } from "@/lib/server/errors";
 import { engineOrderParts } from "@/lib/server/tracking";
 import { orderPartsSchema } from "@/lib/schemas/orderParts";
 
@@ -9,5 +10,6 @@ import { orderPartsSchema } from "@/lib/schemas/orderParts";
 
 export const orderPartsAction = action(orderPartsSchema, { can: "tracker.read", line: (i) => i.line }, async ({ line, mo }) => {
   const r = await engineOrderParts(line, mo);
-  return r ?? { blocks: [], countedTo: null };
+  if (!r) throw new UserError("The production figures are not loaded yet: try again in a moment.");
+  return r;
 }, "read the MO's parts");
