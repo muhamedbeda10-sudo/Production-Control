@@ -86,11 +86,29 @@ describe("partsOfBom", () => {
     // unit 6 of the BoM: Leg has 13 >= 12 pieces, Yoke 22 of 24
     expect([leg.next, leg.missing, yoke.next, yoke.missing]).toEqual([0, false, 2, true]);
   });
-  it("counts a component one MO finished at every stage as done at the others' stages", () => {
+  it("keeps the MOs that finished a component at every stage on its own line, out of the pool", () => {
     const done: OrderParts = { ...block("MO-C", 3, 3, 6, 12), components: [{ component: "Core frame", stages: [{ stage: "", plan: 3, done: 3, left: 0, parts: [] }] }] };
-    const s = partsOfBom("B1", [block("MO-B", 6, 1, 5, 6), done])!.components[0].stages[0];
-    expect([s.stage, s.plan, s.done, s.left]).toEqual(["Cutting", 9, 4, 5]);
-    expect(s.parts[1].next).toBe(2); // the pool is MO-B's alone: unit 2 needs 8 Yoke pieces, 6 made
+    const [cut, all] = partsOfBom("B1", [done, block("MO-B", 6, 1, 5, 6)])!.components[0].stages;
+    expect([cut.stage, cut.plan, cut.done, all.stage, all.plan]).toEqual(["Cutting", 6, 1, "", 3]);
+    expect(cut.parts[1].next).toBe(2); // MO-B alone: unit 2 needs 8 Yoke pieces, 6 made
+  });
+  it("caps an MO recorded past its plan, never lets one MO's extra pieces hide another's left", () => {
+    const t = partsOfBom("B1", [block("MO-A", 4, 5, 12, 16), block("MO-B", 6, 1, 1, 6)])!;
+    const [leg, yoke] = t.components[0].stages[0].parts;
+    expect([leg.left, leg.next, leg.missing]).toEqual([11, 0, false]); // MO-A 0 (4 over), MO-B 11; pool unit 6 needs 12, 13 made
+    expect([yoke.next, yoke.missing]).toEqual([2, true]);
+  });
+  it("judges a part only over the MOs that list it", () => {
+    const b = block("MO-B", 6, 1, 5, 6);
+    const onlyLeg: OrderParts = { ...b, key: "MO-D", mo: "MO-D", components: [{ component: "Core frame", stages: [{ ...b.components[0].stages[0], parts: [b.components[0].stages[0].parts[0]] }] }] };
+    const [leg, yoke] = partsOfBom("B1", [block("MO-A", 4, 4, 8, 16), onlyLeg])!.components[0].stages[0].parts;
+    expect([yoke.needed, yoke.next, yoke.missing]).toEqual([16, 0, false]); // MO-A's Yoke is complete
+    expect(leg.needed).toBe(20);
+  });
+  it("puts the stages in the engine's order", () => {
+    const b = block("MO-A", 4, 4, 8, 16), weld = { ...b.components[0].stages[0], stage: "Welding", parts: [] };
+    const t = partsOfBom("B1", [{ ...b, components: [{ component: "Core frame", stages: [weld] }] }, block("MO-B", 6, 1, 5, 6)])!;
+    expect(t.components[0].stages.map((s) => s.stage)).toEqual(["Cutting", "Welding"]);
   });
   it("is null with no MO", () => expect(partsOfBom("B1", [])).toBeNull());
 });

@@ -38,8 +38,9 @@ const stageWord = (s: OrderPartsStage) => s.stage || "All stages done";
 /** A part's pieces short for the next unit: a figure only for a part that makes the unit while units are left. */
 const nextCell = (s: OrderPartsStage, p: OrderPart) => (p.key && s.left > 0 ? formatQty(p.next) : "—");
 
-/** The rows of one block: a row per component x stage, its parts under it (only what is left when `show` is "left"). */
-function PartsTable({ block, show, name }: { block: OrderParts; show: Show; name: string }) {
+/** The rows of one block: a row per component x stage, its parts under it (only what is left when `show` is "left"); a
+ *  BoM's (`pooled`) names no next unit on the stage row, each part's next unit being over the MOs that list it. */
+function PartsTable({ block, show, name, pooled = false }: { block: OrderParts; show: Show; name: string; pooled?: boolean }) {
   const rows = block.components.flatMap((c) =>
     c.stages.map((s) => ({ c, s, parts: show === "left" ? s.parts.filter((p) => p.left > 0) : s.parts }))
       .filter(({ s, parts }) => show === "all" || s.left > 0 || parts.length > 0));
@@ -67,7 +68,7 @@ function PartsTable({ block, show, name }: { block: OrderParts; show: Show; name
                 <td className="hidden sm:table-cell tabnum">{formatQty(s.plan)}</td>
                 <td className="hidden sm:table-cell tabnum">{formatQty(s.done)}</td>
                 <td className="tabnum">{formatQty(s.left)}</td>
-                <td className="tabnum text-muted">{s.left > 0 ? `unit ${formatQty(s.done + 1)}` : "—"}</td>
+                <td className="tabnum text-muted">{s.left > 0 && !pooled ? `unit ${formatQty(s.done + 1)}` : "—"}</td>
                 <td><StateBadge of={s} /></td>
               </tr>
               {parts.map((p) => (
@@ -189,7 +190,7 @@ export function OrderPartsModal({ line, of: start, onClose }: { line: ProductLin
             <section className="flex flex-col gap-2" aria-label="The whole BoM">
               <BlockHead b={data.total} label={`${target} all MOs`} mos={data.blocks.length} />
               <p className="text-fine text-muted">Every MO&apos;s figures summed; the next unit counts the BoM&apos;s pieces together, as if any MO could take them.</p>
-              <PartsTable block={data.total} show={show} name={target} />
+              <PartsTable block={data.total} show={show} name={target} pooled />
               {!partsSummary(data.total).partLines && <p className="text-fine text-muted">{NO_PARTS_NOTE}</p>}
             </section>
             <section className="flex flex-col gap-2" aria-label="Its MOs">

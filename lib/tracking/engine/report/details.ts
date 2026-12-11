@@ -95,8 +95,9 @@ export function detailsReport(ctx: DetailsReportDeps) {
           });
           // output only, no figure: the parts that hold the next whole unit back and the pieces short for it
           // (lib/domain/rules/nextUnit.ts, shared with the Parts window's BoM view)
-          const back = holdsNextUnitBack(units, c.qty, st.parts);
-          st.parts.forEach(function (x, i) { x.missing = back[i]; x.next = shortForNextUnit(units, c.qty, x); });
+          const pace = st.parts.map(function (x) { return { key: x.key, perUnit: x.perUnit, done: x.done, units: units, plan: c.qty }; });
+          const back = holdsNextUnitBack(pace);
+          st.parts.forEach(function (x, i) { x.missing = back[i]; x.next = shortForNextUnit(pace[i]); });
         });
         const ls = (ix[o.key] || []).slice().sort(function (a, b) {
           const x = log[a.i], y = log[b.i]; return (N(x.date) - N(y.date)) || ((eq(x.shift, 'Night') ? 1 : 0) - (eq(y.shift, 'Night') ? 1 : 0)) || a.i - b.i;

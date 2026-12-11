@@ -290,7 +290,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
   function menuEntries(t: MenuTarget): MenuEntry[] {
     if (t.kind === "group") {
       const e: MenuEntry[] = [{ heading: `${t.bom} — ${t.members.length} MOs` }];
-      e.push({ key: "parts", icon: Puzzle, label: "Parts of this BoM…", hint: "Every MO of this BoM summed", onSelect: () => setPartsOf({ bom: t.bom }) });
+      e.push({ key: "parts", icon: Puzzle, label: "Parts of this BoM…", hint: "Every MO of this BoM summed, all plan months", onSelect: () => setPartsOf({ bom: t.bom }) });
       e.push({ key: "trace", icon: Search, label: "Open trace for this code", href: traceHref({ bom: t.bom, line }) });
       return e;
     }
