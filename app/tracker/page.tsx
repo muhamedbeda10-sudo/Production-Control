@@ -76,9 +76,8 @@ export default async function TrackerPage({
   // each line's Plan Tracker is a screen of its own, switched on and off apart
   const line = await getActiveLine();
   await guardTab("/tracker", line);
-  // the line's sheets' parts switched off for this account: the Close-out column,
-  // the Delivered column and the 🧱 — the ERP's closings and the 🧱 marks are
-  // not even read for whom they are off
+  // the line's sheets' parts switched off for this account: the Close-out column
+  // and the Delivered column — the ERP's closings are not even read for whom it is off
   const hidden = hiddenTabsOf(await getCurrentUser());
   // no Closed column: the sheet carries no ERP closings (the old ones were deleted 09-12), so it would only read empty
   const sees = { ...trackerPartsSeen(hidden, line), closeout: false };
@@ -108,14 +107,13 @@ export default async function TrackerPage({
   if (isBoxLine(line)) {
     const user = await getCurrentUser(); // already read by guardTab — cached
     // the rows are the tracking engine's LV or MB plan (lib/tracking/oldTracker.ts); the Closed column the ERP's closings
-    const [eng, lvPrefs] = await Promise.all([engineTracker(), getUserPrefs(user?.id, LV_TRACKER_PREF_KEYS)]);
+    const [eng, lvPrefs, barTools] = await Promise.all([engineTracker(), getUserPrefs(user?.id, LV_TRACKER_PREF_KEYS), barToolsFor(user, line)]);
     let lvRows = rowsOfLine(eng?.lv ?? [], line);
     if (sees.closeout) {
       const closed = await closedOf(lvRows.map((r) => r.mo), line);
       lvRows = lvRows.map((r) => ({ ...r, closeoutClosed: lvClosedUnits(closed, r.mo, r.parts) }));
     }
     const lvView = openFirst(lvRows, sp.closed === "1");
-    const barTools = await barToolsFor(user, line);
     return (
       <>
         <RememberLastVisit storageKey="tracker:last" keepLine forget={SHEET_FORGETS} />
@@ -158,7 +156,7 @@ export default async function TrackerPage({
   const user = await getCurrentUser(); // already read by guardTab — cached
   // this person's own sheet (columns, folded and hidden components) beside the sheet's data
   // the rows are the tracking engine's TX plan (lib/tracking/oldTracker.ts); the Closed column the ERP's closings
-  const [eng, prefs] = await Promise.all([engineTracker(), getUserPrefs(user?.id, TRACKER_PREF_KEYS)]);
+  const [eng, prefs, barTools] = await Promise.all([engineTracker(), getUserPrefs(user?.id, TRACKER_PREF_KEYS), barToolsFor(user, "TR")]);
   let trRows = eng?.tr ?? [];
   if (sees.closeout) {
     const closed = await closedOf(trRows.map((r) => r.mo), "TR");
@@ -166,10 +164,7 @@ export default async function TrackerPage({
   }
   const view = openFirst(trRows, sp.closed === "1");
   // the BOMs with no parts map (#268): their Parts # papers make no units
-  const [noPartsMap, barTools] = await Promise.all([
-    bomsWithNoPartsMap(view.rows.map((r) => r.bom)).catch(() => []),
-    barToolsFor(user, "TR"),
-  ]);
+  const noPartsMap = await bomsWithNoPartsMap(view.rows.map((r) => r.bom)).catch(() => []);
   return (
     <>
       <RememberLastVisit storageKey="tracker:last" keepLine forget={SHEET_FORGETS} />

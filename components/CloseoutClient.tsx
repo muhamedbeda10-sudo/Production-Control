@@ -321,7 +321,6 @@ function Row({ e, day, knownSois, canEdit, inGroup }: {
   const del = useAction();
   const [confirmDelete, confirmDialog] = useConfirm();
   const what = `${e.closeoutMo || `${e.product} ×${e.qty}`} · ${formatDate(e.dateISO)}`;
-  const hasMenu = canEdit;
   const row = useRowMenu(() => [
     { heading: what },
     ...(canEdit ? [
@@ -349,7 +348,7 @@ function Row({ e, day, knownSois, canEdit, inGroup }: {
     <>
       <tr
         className={`border-t ${inGroup ? `casc-row ${inGroup === "last" ? "casc-end" : ""}` : "hover:bg-surface-2/60"}`}
-        onContextMenu={hasMenu ? (ev) => { if (ev.currentTarget.contains(ev.target as Node)) row.onContextMenu(ev); } : undefined}
+        onContextMenu={canEdit ? (ev) => { if (ev.currentTarget.contains(ev.target as Node)) row.onContextMenu(ev); } : undefined}
       >
         <td className={`${cell} tabnum ltr ${inGroup ? "ps-6" : ""}`}>
           {inGroup ? <span className="inline-flex items-center gap-1 text-muted"><CornerDownRight size={12} className="shrink-0" aria-hidden />{formatDate(e.dateISO)}</span> : formatDate(e.dateISO)}
@@ -377,7 +376,7 @@ function Row({ e, day, knownSois, canEdit, inGroup }: {
           <NotesCell e={e} canEdit={canEdit} />
         </td>
         <td className="p-1 text-center whitespace-nowrap no-print">
-          {hasMenu && <>{row.button}{row.menu}{confirmDialog}</>}
+          {canEdit && <>{row.button}{row.menu}{confirmDialog}</>}
         </td>
       </tr>
       {editing && (

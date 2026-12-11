@@ -20,13 +20,8 @@ export interface ActionDef {
   label: string;
   /** The screen it lives on (a path; a route the lines share is that line's screen). */
   screen: string;
-  /** Who sees it where the screen alone cannot say (one of several screens, a part of a sheet) — `where` in words. */
-  sees?: (hidden: ReadonlySet<string>) => boolean;
-  where?: string;
   /** The key it needs (per line where each line has its own); none for a read. */
   key?: string | ((line: ProductLine) => string);
-  /** The lines it applies to (all three when left out). */
-  lines?: readonly ProductLine[];
 }
 
 export const ACTIONS = {
@@ -45,32 +40,31 @@ export type Action = keyof typeof ACTIONS;
 export const ACTION_IDS = Object.keys(ACTIONS) as Action[];
 
 const def = (action: Action): ActionDef => ACTIONS[action];
-const linesOf = (d: ActionDef): readonly ProductLine[] => d.lines ?? PRODUCT_LINES;
 export const keyOf = (d: ActionDef, line: ProductLine) => (typeof d.key === "function" ? d.key(line) : d.key);
 
 /** Whether someone sees where `action` lives (no key asked): on `line`, or on any of its lines when none is given. */
 export function canSee(hidden: ReadonlySet<string>, action: Action, line: ProductLine | null = null): boolean {
-  const d = def(action);
-  const on = (l: ProductLine) => linesOf(d).includes(l) && (d.sees ? d.sees(hidden) : canSeePath(hidden, d.screen, l));
-  return line ? on(line) : linesOf(d).some(on);
+  const { screen } = def(action);
+  const on = (l: ProductLine) => canSeePath(hidden, screen, l);
+  return line ? on(line) : PRODUCT_LINES.some(on);
 }
 
 /** Whether someone may do `action`: on `line`, or on at least one of its lines when none is given. */
 export function can(who: Who, action: Action, line: ProductLine | null = null): boolean {
   const d = def(action);
   const on = (l: ProductLine) => canSee(who.hidden, action, l) && (!d.key || who.holds(keyOf(d, l)!));
-  return line ? on(line) : linesOf(d).some(on);
+  return line ? on(line) : PRODUCT_LINES.some(on);
 }
 
 /** The lines on which someone may do `action`. */
-export const linesFor = (who: Who, action: Action): ProductLine[] => linesOf(def(action)).filter((l) => can(who, action, l));
+export const linesFor = (who: Who, action: Action): ProductLine[] => PRODUCT_LINES.filter((l) => can(who, action, l));
 
 /** The matrix as docs/permissions.md shows it (generated: `npm run access:doc`). */
 function accessTable(): string {
   const rows = ACTION_IDS.map((id) => {
-    const d = def(id), lines = linesOf(d);
+    const d = def(id), lines = PRODUCT_LINES;
     const key = !d.key ? "none" : typeof d.key === "string" ? `\`${d.key}\`` : lines.map((l) => `\`${keyOf(d, l)}\``).join(" / ");
-    return `| \`${id}\` | ${d.label} | ${d.where ?? `\`${d.screen}\``} | ${key} | ${lines.join(", ")} |`;
+    return `| \`${id}\` | ${d.label} | \`${d.screen}\` | ${key} | ${lines.join(", ")} |`;
   });
   return ["| Action | What | Screen | Key | Lines |", "| --- | --- | --- | --- | --- |", ...rows].join("\n");
 }

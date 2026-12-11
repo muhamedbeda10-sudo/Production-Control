@@ -174,18 +174,23 @@ export function permDef(key: string): PermDef | undefined {
 
 // The keys that make someone a worker of one line: the LV Panels group's
 // for the panels; the departments' and the transformer side of every
-// per-line job for the transformers. The drawing & nesting keys left the
-// catalogue (#397) but still say whose line an account was made for, so an
-// account that stores one keeps opening on its own line.
-const keysOf = (category: string) => PERM_CATEGORIES.filter((c) => c.name === category).flatMap((c) => c.perms.map((p) => p.key));
-const LV_KEYS = new Set([...keysOf("LV Panels"), "lv.prep"]), MB_KEYS = new Set([...keysOf("Meter Boxes"), "mb.prep"]);
+// per-line job for the transformers.
+const keysOf = (category: string) => new Set(PERM_CATEGORIES.filter((c) => c.name === category).flatMap((c) => c.perms.map((p) => p.key)));
+const LV_KEYS = keysOf("LV Panels"), MB_KEYS = keysOf("Meter Boxes");
 const TR_KEYS = new Set([
-  ...keysOf("Departments"), "tracker.prep",
+  ...keysOf("Departments"),
   ...(["import", "closeout"] as const).map((job) => linePermKey("TR", job)),
 ]);
+/** Keys gone from the catalogue that still say whose line an account was made for (the drawing & nesting marks, #397):
+ *  an account that stores one keeps opening on its own line. */
+const RETIRED_LINE_KEYS: Readonly<Record<string, ProductLine>> = { "tracker.prep": "TR", "lv.prep": "LV", "mb.prep": "MB" };
 
-/** The line a screen opens on for this person when its address names none (`perms`: the keys as stored, retired ones
- *  included):
+/** The keys that pick an account's line (defaultLineOf), from its stored text: the keys it holds, and the retired
+ *  keys that still name a line. */
+export const lineKeysOf = (stored: string): string[] =>
+  [...parsePerms(stored), ...stored.split(",").map((k) => k.trim()).filter((k) => Object.hasOwn(RETIRED_LINE_KEYS, k))];
+
+/** The line a screen opens on for this person when its address names none (`perms`: lineKeysOf the stored keys):
  *  the panels for someone who records on the panels (and maybe the boxes) but
  *  not the transformers, the meter boxes for someone who records only on the
  *  boxes, the transformers for everyone else — admins included. Only where a
@@ -194,9 +199,10 @@ export function defaultLineOf(perms: Iterable<string>, isAdmin: boolean): Produc
   if (isAdmin) return DEFAULT_LINE;
   let lv = false, mb = false;
   for (const k of perms) {
-    if (TR_KEYS.has(k)) return DEFAULT_LINE;
-    if (LV_KEYS.has(k)) lv = true;
-    if (MB_KEYS.has(k)) mb = true;
+    const line = Object.hasOwn(RETIRED_LINE_KEYS, k) ? RETIRED_LINE_KEYS[k] : null;
+    if (TR_KEYS.has(k) || line === "TR") return DEFAULT_LINE;
+    if (LV_KEYS.has(k) || line === "LV") lv = true;
+    if (MB_KEYS.has(k) || line === "MB") mb = true;
   }
   return lv ? "LV" : mb ? "MB" : DEFAULT_LINE;
 }

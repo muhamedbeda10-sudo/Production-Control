@@ -14,7 +14,7 @@ describe("ADR 0034: the matrix", () => {
     for (const id of ACTION_IDS) {
       const d: ActionDef = ACTIONS[id];
       expect(tabForPath(d.screen), `${id}: ${d.screen}`).not.toBeNull();
-      for (const l of d.lines ?? PRODUCT_LINES) {
+      for (const l of PRODUCT_LINES) {
         const key = keyOf(d, l);
         if (key) expect(PERM_KEYS.has(key), `${id} ${l}: ${key}`).toBe(true);
       }

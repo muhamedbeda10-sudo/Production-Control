@@ -120,7 +120,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
   /** The page head — inside the sheet so only the table scrolls. */
   head?: React.ReactNode;
 }) {
-  // the row's right-click menu — drawing & nesting, trace, history; the next action is one more entry
+  // the row's right-click menu — parts, trace, history; the next action is one more entry
   const rowMenu = useContextMenu<MenuTarget>();
   const [q, setQ] = useSavedFilter("lvtracker.q");
   const [product, setProduct] = useSavedFilter("lvtracker.product");

@@ -338,7 +338,7 @@ export const AI_TAB_TABLES: Record<string, readonly string[]> = {
  *  without the key is not read them by the assistant either, whatever screens
  *  they see. */
 export const AI_PERM_TABLES: Readonly<Record<string, readonly string[]>> = {
-  // none now: "material.history" left with the Material feature (11-12, #397); its tables stay private to the login (AI_PRIVATE_TABLES)
+  // none now
 };
 
 /** The tables closed to someone by the rights they do not hold. */

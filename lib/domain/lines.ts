@@ -81,7 +81,6 @@ export function lineSwitchHref(path: string, line: ProductLine, view: string | n
   return hrefWithLine(path === "/tracker" && view === "weekly" ? `${path}?view=weekly` : path, line);
 }
 
-
 /** Where an old Plan Tracker link that picked a box plan with `family` (before ADR 0026 made the meter boxes a line)
  *  goes now: `family=MB` is the meter boxes' line, any other family the panels' line (the filter was the panels'
  *  sheet's only); the rest of the address kept. */

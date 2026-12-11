@@ -2846,17 +2846,6 @@ fieldset.ai-field > .ai-field-label { margin-bottom: var(--sp-1); }
 /* a pill that may run to a second line — a long status on a phone */
 .pill-wrap { white-space: normal; height: auto; line-height: 1.35; text-align: start; }
 
-/* a table of groups (table.row-groups, e.g. the MATERIAL tab's entries): one
-   <tbody> a group, its own cells spanning the rows of its lines. The lines of
-   a group are parted by a quiet rule, the groups by a firm one, and the whole
-   group lights up under the pointer; tbody.row-group-off mutes one (removed). */
-main table.row-groups > tbody > tr > td { border-bottom-color: var(--grid-line); }
-main table.row-groups > tbody > tr > td[rowspan],
-main table.row-groups > tbody > tr:last-child > td { border-bottom: 1px solid var(--border-strong); }
-main table.row-groups > tbody:last-child > tr:last-child > td,
-main table.row-groups > tbody:last-child > tr > td[rowspan] { border-bottom: none; }
-main table.row-groups > tbody:hover > tr > td { background-color: var(--row-hover); }
-main table.row-groups > tbody.row-group-off > tr > td { background-color: var(--surface-2); color: var(--muted); }
 
 /* ============ tones and motion: the assistant's tiles, app-wide ============
    The look of the assistant's "What it can do" tiles is the whole app's: an
