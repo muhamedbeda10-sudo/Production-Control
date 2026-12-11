@@ -11,6 +11,7 @@ name: Planner image
 #   ghcr.io/muhamedbeda10-sudo/atc-planner:latest  newest build of master
 #   ghcr.io/muhamedbeda10-sudo/atc-planner:<sha>   one per commit (roll back)
 # Before the first push from this repo the package needs one GitHub setting: DEPLOY.md (Planning).
+# After the push on master, Coolify → atc-planner is redeployed through its deploy endpoint (ADR 0040).
 # On the server it runs beside atc-app, port 8765 inside the network only,
 # with PLANNING_SHARED_KEY (same on both) and ATC_APP_URL=http://<atc-app>:3000;
 # volumes /app/97_App/data, /app/90_Plans, /app/98_Backup.
@@ -139,3 +140,11 @@ jobs:
           package-name: atc-planner
           package-type: container
           min-versions-to-keep: 10
+
+      # Coolify → atc-planner pulls :latest (its port is inside the server's network only, so no version check from here)
+      - name: Redeploy atc-planner
+        if: github.ref == 'refs/heads/master'
+        env:
+          COOLIFY_URL: ${{ vars.COOLIFY_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: scripts/coolify-deploy.sh "${{ vars.COOLIFY_PLANNER_UUID }}"

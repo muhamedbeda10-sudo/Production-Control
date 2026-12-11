@@ -1,7 +1,7 @@
 # تشغيل التطبيق ونشره
 
 > نسخة المصنع شغالة على **سيرفر Hostinger (VPS، KVM 2، Ubuntu 24.04)** عن طريق **Coolify**: التطبيق وقاعدة البيانات (PostgreSQL) وn8n كلهم على
-> نفس السيرفر، على `https://atc.bedaaps.tech`. أي merge على `master` بيتنشر لوحده، والـ migrations الجديدة بتتطبّق مع
+> نفس السيرفر، على `https://atc.bedaaps.tech`. أي merge على `master` بيتنشر لوحده (GitHub بيبني وبيطلب Redeploy من Coolify، ADR 0040)، والـ migrations الجديدة بتتطبّق مع
 > تشغيل النسخة الجديدة (قسم «النشر على السيرفر»). **Vercel وSupabase مبقوش مستخدمين**: فيه نسخة قديمة لسه على Vercel
 > بتحوّل أي طلب لـ `atc.bedaaps.tech` وبس (`proxy.ts`).
 > مفيش تشغيل محلي للمصنع (Beda 10-12): التطبيق والمخطط على السيرفر بس. أول جزء تحت للمطوّر بس: نسخة على جهازه بقاعدة PostgreSQL خاصة بيه
@@ -66,11 +66,19 @@ node scripts/create-owner.mjs <email> <name>
 لما السيرفر كان بيبني التطبيق بنفسه (`npm ci` و`next build`، حوالي 3 دقايق)، الأبلكيشن كان بيتقل جدًا وقت كل ديبلوي. دلوقتي:
 1. كل merge على `master` بيشغّل `.github/workflows/deploy.yml`. ده بيبني الصورة على GitHub ويرفعها على
    `ghcr.io/muhamedbeda10-sudo/production-control`، وبيحتفظ بآخر 10 صور.
-2. بعدها بيكتب فرع `deploy`. الفرع ده فيه `Dockerfile` سطر واحد: `FROM <الصورة>@<digest>`.
-3. **الـ Redeploy بالإيد:** Coolify → `atc-app` → **Redeploy** بعد ما الـ workflow يخلص. `atc-app` في Coolify متسجّل كصورة جاهزة
-   (`ghcr.io/muhamedbeda10-sudo/production-control:latest`)، ومحدش بيعمله deploy لوحده (اتأكد 10-12: الـ push على `deploy` ماعملش
-   حاجة، وكل الديبلويات اللي فاتت اتعملت بالإيد أو من الـ API). بيسحب الصورة ويعمل rolling update: القديم بيفضل شغال لحد ما الجديد يبقى healthy.
-   اتأكد من النسخة بـ `https://atc.bedaaps.tech/api/version` (لازم يرجّع الـ commit بتاع `master`).
+2. بعدها بيكتب فرع `deploy` (سجل بس، Coolify مش بيقراه). الفرع ده فيه `Dockerfile` سطر واحد: `FROM <الصورة>@<digest>`.
+3. **الـ Redeploy لوحده (ADR 0040):** `atc-app` في Coolify متسجّل كصورة جاهزة (`ghcr.io/muhamedbeda10-sudo/production-control:latest`)
+   مش مربوطة بـ Git، فمفيش webhook يحرّكه. علشان كده آخر خطوة في الـ workflow (`scripts/coolify-deploy.sh`) بتنادي
+   `POST https://panel.bedaaps.tech/api/v1/deploy?uuid=<atc-app>` (زي زرار **Redeploy** بالظبط) بتوكن صلاحيته **deploy بس**،
+   وبعدين تستنى لحد 15 دقيقة لحد ما `https://atc.bedaaps.tech/api/version` يرجّع الـ commit بتاع `master`؛ لو ماحصلش الـ run بيبقى أحمر.
+   Coolify بيسحب الصورة ويعمل rolling update: القديم بيفضل شغال لحد ما الجديد يبقى healthy.
+   **الإعداد (مرة واحدة، صاحب السيرفر):**
+   1. Coolify → Settings → Advanced → **API Access** شغّال.
+   2. Coolify → Keys & Tokens → API tokens → توكن جديد صلاحيته **deploy** بس (شيل علامة read).
+   3. GitHub → Settings → Secrets and variables → Actions: Secret `COOLIFY_TOKEN` = التوكن؛ Variables: `COOLIFY_URL` = `https://panel.bedaaps.tech`،
+      `COOLIFY_APP_UUID` و`COOLIFY_PLANNER_UUID` = الـ uuid بتاع كل تطبيق (من عنوانه في Coolify أو تاب Webhooks بتاعه).
+   من غير التوكن أو الـ uuid الخطوة بتكتب تحذير والـ run بيفضل أخضر، والـ Redeploy بالإيد زي الأول (Coolify → `atc-app` → **Redeploy**).
+   لو التوكن اتسرّب: امسحه من Coolify واعمل غيره وحدّث الـ secret؛ أقصى حاجة يعملها إنه يعيد نشر نفس الصور.
 4. الكونتينر وهو بيبدأ (`scripts/docker-start.sh`) بيطبّق الـ migrations (`prisma migrate deploy`)، وبيشغّل ساعة
    التطبيق، وبعدين التطبيق.
 5. علشان الصفحات متطلعش من غير تنسيق وقت التبديل:
@@ -83,11 +91,13 @@ node scripts/create-owner.mjs <email> <name>
 **Planning (`atc-planner`):** الكود في فولدر `planner/` من 09-12 (D206، كان ريبو Planning-). أي merge على `master` بيغيّر
 `planner/` بيشغّل `.github/workflows/planner-image.yml`: بيبني `planner/Dockerfile` ويتأكد إن Nestbolt شغال والـ health check بيرد،
 وبعدين يرفع `ghcr.io/muhamedbeda10-sudo/atc-planner:latest` و`:<sha>`. التطبيق بيتبني بس لما حاجة برا `planner/` تتغيّر، والبلانر
-بيتبني بس لما `planner/` يتغيّر. Coolify → `atc-planner` بيسحب `:latest` (Redeploy). **مرة واحدة قبل أول بناء:** الـ package اتعمل
+بيتبني بس لما `planner/` يتغيّر. بعد الرفع نفس الخطوة بتعمل Redeploy لـ `atc-planner` في Coolify (`COOLIFY_PLANNER_UUID`)، فبيسحب `:latest` لوحده
+(البورت بتاعه جوه السيرفر بس، فمفيش تأكيد للنسخة من GitHub: اتأكد من Coolify → `atc-planner` → Deployments). **مرة واحدة قبل أول بناء:** الـ package اتعمل
 من ريبو Planning-، فلازم GitHub → Packages → `atc-planner` → Package settings → Manage Actions access → Add repository →
 `Production-Control` بصلاحية Write؛ من غيرها خطوة الرفع بتفشل بـ 403 والسيرفر بيفضل على الصورة الحالية.
 
-من الـ merge لحد ما النسخة تبقى شغالة: حوالي 5-8 دقايق. تتابعه من GitHub → Actions → Deploy، وبعده Coolify → `atc-app` → Deployments.
+من الـ merge لحد ما النسخة تبقى شغالة: حوالي 5-8 دقايق، من غير أي ضغطة. تتابعه من GitHub → Actions → Deploy (أخضر = السيرفر شغال على الـ commit ده)، وCoolify → `atc-app` → Deployments.
+**قبل ميرج فيه migration:** النسخة الاحتياطية اليدوية (تحت) تتاخد **قبل** الميرج على `master`، لأن النشر بقى بيبدأ لوحده.
 
 **الصورة Public** (زي الريبو)، فالسيرفر بيسحبها من غير تسجيل دخول. علشان كده `.dockerignore` بيشيل منها كل اللي مش لازم للتشغيل:
 بيانات المصنع (`data/tracking/sheet-final-*.json.gz`، ملفات الخطط)، `tests/` وfixtures بتاعتها، `docs/`، `evals/`، ملفات `.md`، و`planner/`
@@ -95,7 +105,7 @@ node scripts/create-owner.mjs <email> <name>
 هيفشل في سحب الصورة والنسخة الحالية هتفضل شغالة. وقتها لازم `docker login ghcr.io` على السيرفر بتوكن صلاحيته
 `read:packages`، من Coolify → Servers → localhost → Terminal.
 
-- **إعادة نشر أو رجوع لنسخة أقدم:** GitHub → Actions → Deploy → Run workflow، واختار الفرع أو التاج. أو من Coolify:
+- **إعادة نشر أو رجوع لنسخة أقدم:** GitHub → Actions → Deploy → Run workflow، واختار الفرع أو التاج (بيبني ويعمل Redeploy لوحده). أو من Coolify:
   Deployments → Rollback لصورة موجودة على السيرفر.
 - تغييرات ملفات `.md` لوحدها مش بتعمل ديبلوي.
 - **الـ logs:** Coolify → `atc-app` → Logs. أخطاء المساعد الذكي وقراءة الصور بتتكتب هناك بالتفاصيل (الشاشة بتقول رسالة

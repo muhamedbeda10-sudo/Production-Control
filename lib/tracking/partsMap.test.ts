@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
-import { bomsWithoutMap, hasPartsMap, mappedModels, seedPartsMap, seedSignature, type LibraryPart } from "./partsMap";
+import { TYPED_SOURCE, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, seedPartsMap, seedSignature, typedMapCells, type LibraryPart, type MapLineFields } from "./partsMap";
+import { auditLineOf, rowSubject } from "./recordingLog";
 
 // The Parts Map's writer (#268): a BoM with no map lines gets them seeded from the cutting library. The fixture is the
 // inputs of 09-12 (16 of the TX plan's 70 BoMs have no map, among them 12011E18M14).
@@ -121,5 +122,62 @@ describe("a BoM gains a map and its Parts # rows count as units (through the eng
     const after = ENG.computeAll({ ...withPaper, pmap: [...inp.pmap, ...seed.rows] });
     expect(after.result.logChecks.at(-1)!.check).toBe("✓");
     expect(cutOf(after)).toBe(cutOf(before) + 1);
+  });
+});
+
+describe("a map line by hand (#386)", () => {
+  const parts = ["Core", "Top Cover", "Tank", "Cable Box"];
+  const row: Cell[] = ["TX", "10004E13M14", "Cable Box", 7, "Gland plates", 5, "Gland plate 1 / Gland plate 2", "Medium", "BOM export", "No", "flat", "Yes"];
+  const f = (o: Partial<MapLineFields> = {}): MapLineFields => ({ component: "cable box", partNo: 8, name: " New  plate ", pcs: 2, key: false, bent: true, ...o });
+  const none = new Map<string, Set<number>>();
+
+  it("reads a stored row's fields", () => {
+    expect(mapLineFields(row)).toEqual({ component: "Cable Box", partNo: 7, name: "Gland plates", pcs: 5, key: true, bent: false });
+    expect(mapLineFields(["TX", "B", "Core", "x", "", ""])).toMatchObject({ partNo: null, pcs: null, key: false, bent: false });
+  });
+
+  it("takes the parts list's spelling of the component", () => {
+    expect(mapLineIssues(f(), parts, none)).toEqual({ issues: [], component: "Cable Box" });
+  });
+
+  it("refuses what the engine cannot read, or would silently drop", () => {
+    const issues = (o: Partial<MapLineFields>, taken = none) => mapLineIssues(f(o), parts, taken).issues;
+    expect(issues({ component: "" })).toEqual(["pick a component"]);
+    expect(issues({ component: "Fins" })).toEqual(["Fins is not a part of this line's parts list"]);
+    expect(issues({ partNo: null })).toEqual(["the part # is a whole number from 1 to 999"]);
+    expect(issues({ partNo: 1.5 })).toHaveLength(1);
+    expect(issues({ partNo: 0 })).toHaveLength(1);
+    expect(issues({ name: "  " })).toEqual(["type the part's name"]);
+    expect(issues({ pcs: 0 })).toEqual(["the pieces per unit are a number above 0, at most 9999"]);
+    expect(issues({ pcs: null })).toHaveLength(1);
+    // the engine keeps one line per model + component + part #: a second would replace the first
+    expect(issues({ partNo: 7 }, new Map([["cable box", new Set([7])]]))).toEqual(["Cable Box #7 is on this map already"]);
+    expect(issues({ partNo: 7 }, new Map([["core", new Set([7])]]))).toEqual([]);
+  });
+
+  it("an edit changes the typed fields and keeps the rest of the row", () => {
+    const after = editedMapCells(row, f(), "Cable Box");
+    // a person said so: "Typed"; Bent flipped, its old reason goes
+    expect(after).toEqual(["TX", "10004E13M14", "Cable Box", 8, "New plate", 2, "Gland plate 1 / Gland plate 2", "Typed", "BOM export", "Yes", "", "No"]);
+    expect(changedMapFields(row, after)).toEqual(["partNo", "name", "pcs", "key", "bent"]);
+    expect(editedMapCells(row, mapLineFields(row), "Cable Box")[10]).toBe("flat");
+    expect(changedMapFields(row, editedMapCells(row, mapLineFields(row), "Cable Box"))).toEqual([]);
+    // a name's capitals are a change
+    expect(changedMapFields(row, editedMapCells(row, { ...mapLineFields(row), name: "Gland Plates" }, "Cable Box"))).toEqual(["name"]);
+  });
+
+  it("a typed line is a full row of the Parts Map's columns, said to be typed", () => {
+    expect(typedMapCells("USS", "USS", f({ component: "ENCLOSURE" }), "ENCLOSURE")).toEqual(["USS", "USS", "ENCLOSURE", 8, "New plate", 2, "", "Typed", TYPED_SOURCE, "Yes", "", "No"]);
+  });
+
+  it("names the row in Change history, on its line", () => {
+    expect(mapRowSubject(row)).toBe("Parts map 10004E13M14 · Cable Box #7");
+    expect(rowSubject("pmap", row)).toBe("Parts map 10004E13M14 · Cable Box #7");
+    expect(["TX", "USS", "PSS", "MB"].map((l) => auditLineOf("pmap", [l, "M", "C", 1]))).toEqual(["TR", "LV", "LV", "MB"]);
+  });
+
+  it("orders the lines as the plan form does, then by part #", () => {
+    const l = [{ component: "Tank", partNo: 2 }, { component: "Zeta", partNo: 1 }, { component: "Core", partNo: 3 }, { component: "Tank", partNo: 1 }];
+    expect(l.sort(byMapOrder).map((x) => `${x.component}${x.partNo}`)).toEqual(["Core3", "Tank1", "Tank2", "Zeta1"]);
   });
 });

@@ -23,6 +23,7 @@
 | `log.read` | Read the Log: the recorded rows and their kept papers | `/log` | none | TR, LV, MB |
 | `tracker.read` | Read a line's Plan Tracker: its figures (the assistant's too) and a BOM's drawing & nesting history | `/tracker` | none | TR, LV, MB |
 | `prep.mark` | Mark a BOM's drawing & nesting ready | `/tracker` | `tracker.prep` / `lv.prep` / `mb.prep` | TR, LV, MB |
+| `partsMap.edit` | Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Plan orders › Parts maps) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
 | `material.read` | Read an order's material (the 🧱, the Material tab) | `/material`, or the 🧱 on the TR Plan Tracker | none | TR |
 | `material.enter` | Enter the material one unit takes (the 🧱) | `/material`, or the 🧱 on the TR Plan Tracker | `material.actual` | TR |
 | `material.remove` | Remove a material entry | `/material`, or the 🧱 on the TR Plan Tracker | `material.remove` | TR |

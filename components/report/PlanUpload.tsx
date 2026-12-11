@@ -3,6 +3,7 @@
 import { Select, Checkbox, Segmented } from "@/components/primitives";
 import { TableFrame } from "@/components/DataTable";
 import { useRef, useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import { CalendarPlus, Sparkles } from "lucide-react";
 import { Modal, ModalActions } from "@/components/Modal";
 import { confirmOrder, confirmPlanUpload, findPlanColumns, orderForm, reviewOrder, reviewPlanUpload, type AnyTypedOrder, type PlanIssues, type PlanKind } from "@/app/tracker/planUploadActions";
@@ -11,7 +12,12 @@ import type { TypedBoxOrder } from "@/lib/tracking/boxPlanUpload";
 import type { PlanReview } from "@/lib/server/tracking";
 import { usdText } from "@/lib/domain/ai";
 import { moShort } from "@/lib/domain/mo";
-import { PartsMapGaps } from "@/components/report/PartsMapGaps";
+import { screenLineOf } from "@/lib/domain/lines";
+
+// the parts maps load when they are shown (#386): a plan review's "no parts map" list, the Parts maps tab; the Plan
+// Tracker's first load stays within its budget
+const PartsMapGaps = dynamic(() => import("./PartsMapGaps").then((m) => m.PartsMapGaps));
+const PartsMaps = dynamic(() => import("./PartsMaps").then((m) => m.PartsMaps), { loading: () => <p className="text-sm text-muted" role="status">Reading the parts maps…</p> });
 
 // "Plan orders" on the Plan Tracker (Beda 09-12 18:01, D219 + D220; LV / MB #243): a monthly plan file (MM-YYYY
 // sheet) — the transformers', the LV panels' (Sub-Station) or the meter boxes' — or one order added / changed by hand,
@@ -236,11 +242,10 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
     return fd;
   };
   const toMode = (picked: Mode, p: PlanKind = plan) => {
-    const m = picked === "maps" && p !== "TX" ? "file" : picked; // parts maps are the transformers' (#268)
     reset();
-    setMode(m);
+    setMode(picked);
     setPlan(p);
-    if (m === "order" && !monthsOf[p]) start(async () => { const f = await orderForm({ plan: p }); if (f.ok) setMonths(f.data.months, p); });
+    if (picked === "order" && !monthsOf[p]) start(async () => { const f = await orderForm({ plan: p }); if (f.ok) setMonths(f.data.months, p); });
   };
 
   function find(month?: string) {
@@ -297,7 +302,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
         <CalendarPlus size={15} aria-hidden /> Plan orders
       </button>
       {open && (
-        <Modal title={`Plan orders — ${PLAN_LABEL[plan]}`} sub={plan === "TX" ? "Upload the monthly plan file, add / change one order, or seed a BOM's parts map. Nothing changes before Confirm." : "Upload the monthly plan file, or add / change one order. Nothing changes before Confirm."} icon={CalendarPlus} width="max-w-[min(1100px,96vw)]" busy={busy} focusField={false} onClose={close}>
+        <Modal title={`Plan orders — ${PLAN_LABEL[plan]}`} sub="Upload the monthly plan file, add / change one order, or change a parts map. Nothing changes before Confirm." icon={CalendarPlus} width="max-w-[min(1100px,96vw)]" busy={busy} focusField={false} onClose={close}>
           <div className="flex flex-col gap-3">
             {editing && plans.length > 1 && (
               <Segmented className="self-start" label="Which plan" value={plan} onChange={(p) => toMode(mode, p)} disabled={busy} options={plans.map((p) => ({ value: p, label: PLAN_LABEL[p] }))} />
@@ -306,7 +311,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
               <Segmented className="self-start" label="What to change" value={mode} onChange={toMode} disabled={busy} options={[
                 { value: "file", label: "Monthly file" },
                 { value: "order", label: "One order" },
-                ...(plan === "TX" ? [{ value: "maps" as const, label: "Parts maps" }] : []),
+                { value: "maps", label: "Parts maps" },
               ]} />
             )}
             {editing && mode === "file" && (
@@ -315,7 +320,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
                 <span className="text-xs text-muted">{FILE_HINT[plan]}</span>
               </div>
             )}
-            {editing && mode === "maps" && <PartsMapGaps />}
+            {editing && mode === "maps" && <PartsMaps key={plan} line={screenLineOf(plan)!} />}
             {editing && mode === "order" && (plan === "TX"
               ? <OrderForm order={order} setOrder={(o) => { if (o.mo !== order.mo) { setFound(null); setSplit([]); } setOrder(o); setError(null); }} months={months} found={found} split={split} onMonth={find} onFind={() => find()} busy={busy} />
               : <BoxOrderForm plan={plan} order={box} setOrder={(o) => { if (o.mo !== box.mo) { setFound(null); setSplit([]); } setBox(o); setError(null); }} months={months} found={found} split={split} onMonth={find} onFind={() => find()} busy={busy} />)}

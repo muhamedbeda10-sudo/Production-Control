@@ -4,11 +4,13 @@ name: Deploy
 # on every merge: `npm ci` + `next build` took both CPUs for ~3 minutes, and the
 # running app, its database and n8n — all on the same box — crawled meanwhile.
 #
-# Now GitHub builds the image and pushes it to GHCR, then points the `deploy`
-# branch at it: that branch holds one Dockerfile, `FROM <image>@<digest>`.
-# Coolify watches `deploy`, so its "build" is only a pull of the finished image,
-# then the same rolling update as before (the old container serves until the
-# new one is healthy).
+# Now GitHub builds the image and pushes it to GHCR (and records it on the
+# `deploy` branch: one Dockerfile, `FROM <image>@<digest>`). Coolify runs atc-app
+# as a prebuilt image, so nothing there notices a new one: the last step calls
+# Coolify's deploy endpoint with a deploy-only token (ADR 0040), the same as the
+# Redeploy button. The server only pulls the image and does a rolling update
+# (the old container serves until the new one is healthy), and the step waits
+# until /api/version answers this commit. No token set: Redeploy by hand.
 #
 # The image (like the repo) is public, so the server pulls it without signing
 # in; if it goes private again the server needs `docker login ghcr.io`
@@ -88,6 +90,13 @@ jobs:
             commit -q -m "Deploy ${GITHUB_SHA::7}: ${subject}"
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" deploy
           echo "Deploying ${IMAGE}@${DIGEST} (${GITHUB_SHA::7})" >> "$GITHUB_STEP_SUMMARY"
+
+      # Coolify → atc-app pulls :latest and rolls over; fails the run if the server never serves this commit
+      - name: Redeploy atc-app and wait until it runs this commit
+        env:
+          COOLIFY_URL: ${{ vars.COOLIFY_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: scripts/coolify-deploy.sh "${{ vars.COOLIFY_APP_UUID }}" https://atc.bedaaps.tech/api/version "$GITHUB_SHA"
 
       # keep the last 10 images (a roll-back reach of ten merges); older ones go
       - name: Remove old images
