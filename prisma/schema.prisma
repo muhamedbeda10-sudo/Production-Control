@@ -753,6 +753,10 @@ model AiSettings {
   // from that job, or from a page open somewhere when it is not set up.
   tickSecretHash    String    @default("")
   lastTickAt        DateTime?
+  // The factory day (YYYY-MM-DD) the morning alerts last went out for — or
+  // "day@try" while that day's run is under way: it claims the day, so a
+  // busy clock never sends them twice (lib/server/watchAlerts.ts).
+  alertsDayISO      String?
   // How long a chat is kept after it was last used, in days: 0 (the default)
   // keeps every chat until its owner deletes it. Set, the clock deletes the
   // chats untouched that long — pinned ones kept; what they cost stays in

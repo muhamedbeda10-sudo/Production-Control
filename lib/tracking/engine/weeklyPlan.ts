@@ -144,13 +144,15 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
     o.showOpen = o.plannedQty > 0 && (o.activeOnDay || (o.status !== 'Completed' && o.planStatus !== 'Finished'));
   });
   // The line's projection (what is still to make on it up to and including this order, by rank, over its target a day,
-  // on working days): a delayed MO's Expected delivery, and every open order's projected finish (ADR 0060).
+  // on working days; an order the plan marks Finished has nothing left to make): a delayed MO's Expected delivery, and
+  // every open order's projected finish (ADR 0060).
   function projected(o: Order): number | '' {
-    let q = 0; orders.forEach(function (p) { if (eq(p.lineLabel, o.lineLabel) && p.rank <= o.rank && !eq(p.status, 'Completed')) q += p.remaining; });
+    let q = 0; orders.forEach(function (p) { if (eq(p.lineLabel, o.lineLabel) && p.rank <= o.rank && !eq(p.status, 'Completed') && p.planStatus !== 'Finished') q += p.remaining; });
     const t = target(o.lineLabel);
     return (t === null || !isNum(t) || t === 0 || !rdNum) ? '' : workdayIntl(RD, ceil(q / t), weekend);
   }
   const riskTo = rdNum ? workdayIntl(RD, RISK_WORKDAYS, weekend) : null;
+  const riskSeen: Record<string, 1> = {}; // an MO on two plan rows is judged once, on its first row (as Delayed)
   orders.forEach(function (o) {
     // ADR 0060: an open order is at risk when its due day is within the next RISK_WORKDAYS working days and the line's
     // projection finishes it after that day. TX's due day is the weekly sheet's in force, as for Delayed; an order with no
@@ -158,7 +160,9 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
     const open = o.status === 'In Progress' && o.planStatus !== 'Finished' && o.remaining > 0;
     o.projectedFinish = open || o.status === 'Delayed' ? projected(o) : '';
     const due = o.tab === 'TX' ? (o.week && isNum(o.week.due) ? o.week.due : null) : (isNum(o.dueDate) ? o.dueDate : null);
-    o.atRisk = open && riskTo !== null && due !== null && due >= RD && due <= riskTo && isNum(o.projectedFinish) && o.projectedFinish > due;
+    const mk = blank(o.mo) ? '' : o.tab + '|' + moKey(o.mo);
+    o.atRisk = open && riskTo !== null && due !== null && due >= RD && due <= riskTo && isNum(o.projectedFinish) && o.projectedFinish > due && !(mk !== '' && riskSeen[mk] === 1);
+    if (o.atRisk && mk !== '') riskSeen[mk] = 1;
     if (o.status !== 'Delayed') { o.expectedDelivery = ''; return; }
     if (isNum(o.expectedTyped)) { o.expectedDelivery = o.expectedTyped; return; }
     if (o.week && isNum(o.week.lastDay) && rdNum && o.week.lastDay >= RD) { o.expectedDelivery = o.week.lastDay; return; } // newest weekly sheet

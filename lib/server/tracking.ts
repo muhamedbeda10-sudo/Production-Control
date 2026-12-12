@@ -11,7 +11,7 @@ import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
-import { ATT_COLS, ENG, LOG_COLS, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, type WeekBacklogLine, weeklyPlanLines } from "@/lib/tracking/engine";
+import { ATT_COLS, ENG, LOG_COLS, isOff, listsRows, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, type WeekBacklogLine, weeklyPlanLines } from "@/lib/tracking/engine";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
 import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
@@ -799,13 +799,15 @@ export async function engineWeekBacklog(week: number): Promise<WeekBacklogLine[]
   return held && t ? weekAddedBacklog(weeklyPlanLines(held.inp.weekly), t.tr, week, "cut") : [];
 }
 
-/** The orders at risk of missing their due day (ADR 0060, #522), judged by the engine on the Plan Tracker's own run (to
- *  date, whole day). Null when there are no inputs. */
-export async function engineDeliveryRisk(): Promise<DeliveryRisk | null> {
+/** The orders at risk of missing their due day (ADR 0060, #522), judged by the engine as of today on the factory clock
+ *  (the papers to date, whole day; the window starts today, not on the newest paper day), and whether today is a day
+ *  off by the Lists' weekend. Null when there are no inputs. */
+export async function engineDeliveryRisk(now = new Date()): Promise<(DeliveryRisk & { dayOff: boolean }) | null> {
   const held = await inputsInForce();
-  if (!held) return null;
-  const run = toDateRun(held);
-  return deliveryRiskOf(await run.out, typeof run.inp.rd === "number" ? run.inp.rd : null);
+  const today = serialOf(factoryDayISO(now));
+  if (!held || today === null) return null;
+  const run = runOf(held, { rd: today, shift: WHOLE_DAY });
+  return { ...deliveryRiskOf(await run.out, today), dayOff: isOff(today, listsRows(held.inp.lists)[0]?.weekend) };
 }
 
 /** Every order on the Plan Tracker (the three lines) with its line, code, SOI and status, from the engine's plans: the

@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { canSee } from "@/lib/domain/access";
-import { factoryClock, factoryDayISO, isFridayISO } from "@/lib/domain/dates";
+import { factoryClock, factoryDayISO } from "@/lib/domain/dates";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { deliveryRiskMarkdown } from "@/lib/tracking/deliveryRisk";
 import { hiddenTabsOf } from "./auth";
@@ -10,32 +10,59 @@ import { engineDeliveryRisk } from "./tracking";
 
 // The app's own morning alerts (#509, the assistant's ideas list), sent by the clock (lib/server/clock.ts) into the
 // inbox, with a push: the engine's judgement, never a figure of the alert's own. Each goes to whom sees the line's Plan
-// Tracker and the Dashboard (the people who run the floor, not every clerk), once a factory day, only when there is
-// something to say. The plant's Friday is off.
+// Tracker and the Dashboard (the people who run the floor, not every clerk), once a factory day (the day is claimed in
+// AiSettings.alertsDayISO, so a busy clock, a second tick or a deleted inbox item never sends it twice), only when there
+// is something to say, and not on a day off by the Lists' weekend.
 
 /** The factory hour the morning alerts go out at (Riyadh). */
 export const MORNING_HOUR = 7;
+/** A claim older than this is a run that died: the next tick takes the day again. */
+const STALE_CLAIM_MS = 10 * 60_000;
 
-/** An inbox title of one day: what marks it sent (an alert is never sent twice the same day). */
+/** The inbox title of one day's alert. */
 export const riskTitle = (day: string) => `Orders at risk of missing their due day · ${day.slice(8, 10)}-${day.slice(5, 7)}`;
 
+/** Takes the day for this run: true when no run has sent it nor is sending it. Compare-and-set on the value read. */
+export async function claimDay(day: string, now: Date): Promise<{ was: string | null } | null> {
+  const s = await prisma.aiSettings.findUnique({ where: { id: 1 }, select: { alertsDayISO: true } });
+  if (!s) return null;
+  const was = s.alertsDayISO;
+  if (was === day || (was?.startsWith(`${day}@`) && now.getTime() - Number(was.slice(day.length + 1)) < STALE_CLAIM_MS)) return null;
+  const r = await prisma.aiSettings.updateMany({ where: { id: 1, alertsDayISO: was }, data: { alertsDayISO: `${day}@${now.getTime()}` } });
+  return r.count === 1 ? { was } : null;
+}
+
 export async function morningAlerts(now: Date): Promise<void> {
+  if (Number(factoryClock(now).hour) !== MORNING_HOUR) return;
   const day = factoryDayISO(now);
-  if (Number(factoryClock(now).hour) !== MORNING_HOUR || isFridayISO(day)) return;
+  const claim = await claimDay(day, now);
+  if (!claim) return;
+  try {
+    await sendRiskAlerts(day, now);
+    await prisma.aiSettings.update({ where: { id: 1 }, data: { alertsDayISO: day } });
+  } catch (e) {
+    // nothing was sent (the engine or the accounts could not be read): give the day back, the next tick tries again
+    await prisma.aiSettings.update({ where: { id: 1 }, data: { alertsDayISO: claim.was } }).catch(() => {});
+    throw e;
+  }
+}
+
+async function sendRiskAlerts(day: string, now: Date): Promise<void> {
+  const risk = await engineDeliveryRisk(now);
+  if (!risk || risk.dayOff) return;
   const title = riskTitle(day);
-  const users = await prisma.user.findMany({ where: { active: true } });
-  const sent = new Set((await prisma.aiInboxItem.findMany({ where: { title, createdAt: { gte: new Date(now.getTime() - 86_400_000) } }, select: { userId: true } })).map((r) => r.userId));
-  const due = users.filter((u) => !sent.has(u.id));
-  if (due.length === 0) return;
-  const risk = await engineDeliveryRisk();
-  if (!risk) return;
-  for (const u of due) {
+  for (const u of await prisma.user.findMany({ where: { active: true } })) {
     const hidden = hiddenTabsOf(u);
     if (!canSee(hidden, "report.read")) continue;
     const lines = PRODUCT_LINES.filter((l) => canSee(hidden, "tracker.read", l) && risk.byLine[l].length > 0);
     if (lines.length === 0) continue;
     const n = lines.reduce((s, l) => s + risk.byLine[l].length, 0);
-    await prisma.aiInboxItem.create({ data: { userId: u.id, kind: "message", title, body: deliveryRiskMarkdown(risk, lines), fromName: "The app" } });
-    await pushTo(u.id, { title, body: `${n} order${n === 1 ? "" : "s"} (${lines.join(", ")}) will miss the due day at the line's pace.`, url: "/inbox", tag: "delivery-risk" });
+    // one person's failed write never stops the others' (the day is then taken: nobody gets it twice)
+    try {
+      await prisma.aiInboxItem.create({ data: { userId: u.id, kind: "message", title, body: deliveryRiskMarkdown(risk, lines), fromName: "The app" } });
+      await pushTo(u.id, { title, body: `${n} order${n === 1 ? "" : "s"} (${lines.join(", ")}) will miss the due day at the line's pace.`, url: "/inbox", tag: "delivery-risk" });
+    } catch (e) {
+      console.error(`alerts: the delivery risk alert to user ${u.id} failed`, e);
+    }
   }
 }
