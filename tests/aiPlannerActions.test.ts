@@ -85,16 +85,14 @@ describe("propose_accept_plan", () => {
   const path = "90_Plans/TX_APP_2026-12-04_101500_w49/Cutting_Plan_TX_W49.xlsx";
   let plan: Record<string, unknown>;
   let accepted = false;
-  let nesting = "yes";
   let refusal: string | null = null;
   beforeEach(() => {
     accepted = false;
-    nesting = "yes";
     refusal = null;
     plan = { name: "Cutting_Plan_TX_W49.xlsx", path, mtime: 1_700_000_000, app_run: true, check: { passed: 12, total: 12, verdict: "RELEASE OK" } };
     answer = (c) => {
       if (c.url === "/api/plans") return [plan];
-      if (c.url === "/api/run/status") return { running: false, runs: [{ run_id: "R1", excel: path, nesting }] };
+      // no /api/run/status: whether the plan is nested does not matter (ADR 0045), an unknown call throws
       if (c.url.startsWith("/api/plan/actuals")) return { accepted, rows: accepted ? [{}] : [] };
       if (c.url.startsWith("/api/plan/accept_check")) return { ok: !refusal, reason: refusal };
       if (c.url === "/api/plan/accept") return { recorded: 48, carried: 3, workbook: 0, conflicts: 1, pieces: 900 };
@@ -113,9 +111,6 @@ describe("propose_accept_plan", () => {
     plan.app_run = false;
     expect(await accept.prepare({ path }, ctx)).toMatch(/built by the planner app/);
     plan.app_run = true;
-    nesting = "no";                                           // ADR 0045: a plan without nesting is accepted too
-    expect(await accept.prepare({ path }, ctx)).toMatchObject({ title: "Accept Cutting_Plan_TX_W49.xlsx" });
-    nesting = "yes";
     accepted = true;
     expect(await accept.prepare({ path }, ctx)).toBe("This plan is already accepted.");
     expect(await accept.prepare({ path: "90_Plans/none.xlsx" }, ctx)).toMatch(/no built plan/);

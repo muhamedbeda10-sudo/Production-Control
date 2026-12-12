@@ -1020,7 +1020,6 @@ def _accept_plan(cfg, rel, conn, rid):
         if was.get('request_id') == rid and was.get('plan_id') == p['run_id'] and isinstance(was.get('result'), dict):
             return dict(was['result'], already=True)
     src, week = _accept_guards(xl, folder, p)
-    _not_a_nesting(p)
     # PLN-1 (ADR 0030): another accepted plan of the same week (a second preview, or D082 another day range of the same
     # preview), or a backlog that changed since the build, is refused in the accept's own transaction
     res = backlog.after_release(conn, p['run_id'], folder, src, check=True, week=week, future=_futures_of(cfg, conn, p))
@@ -1056,14 +1055,10 @@ def _accept_guards(xl, folder, p):
     # the week sheet the build read: the one picked, else the newest the scheduler took (sched_params.json, D069)
     sheet = p.get('sheet') or (_folder_json(folder, 'sched_params.json') or {}).get('weekly_sheet')
     src = (p.get('demand') or '') + (f' / {sheet}' if sheet else '')
-    return src, (src if sheet else None)
-
-
-def _not_a_nesting(p):
-    """#429: a nesting made on a plan (Generate nesting) is never accepted itself: the plan is, and its nesting is linked to it"""
-    if p.get('nest_of'):
+    if p.get('nest_of'):    # #429: a nesting made on a plan is never accepted itself: the plan is, its nesting is linked to it
         raise ValueError(f"This is the nesting of plan {p['nest_of']}: accept that plan (Accept plan on it); its open units, actual "
                          'cuts and pieces cut ahead are recorded there')
+    return src, (src if sheet else None)
 
 
 def nests_of(cfg, run_id):
@@ -1103,7 +1098,6 @@ def accept_check(cfg, rel, conn):
         if p is None:
             raise ValueError('Only a plan built by the app can be accepted')
         week = _accept_guards(xl, folder, p)[1]
-        _not_a_nesting(p)
         if backlog.is_accepted(conn, p['run_id']):
             raise ValueError('This plan is already accepted')
         why = backlog.accept_refusal(conn, p['run_id'], folder, week, _futures_of(cfg, conn, p))
@@ -1112,7 +1106,7 @@ def accept_check(cfg, rel, conn):
     return dict(ok=not why, reason=why or None)
 
 
-def _accepted(cfg, rel, conn=None):
+def _accepted(cfg, rel, conn):
     """(plan folder, run id) of an app plan, from its Excel path. #429: the nesting of an accepted plan answers for that plan
     (its folder and id: one record of open units and actual cuts)."""
     from . import backlog
@@ -1120,7 +1114,7 @@ def _accepted(cfg, rel, conn=None):
     p = _folder_json(os.path.dirname(xl), 'app_run_params.json')
     if p is None:
         raise ValueError('Only a plan built by the app has actual cuts')
-    if conn is not None and p.get('nest_of') and p.get('snapshot_from') and backlog.is_accepted(conn, p['nest_of']):
+    if p.get('nest_of') and p.get('snapshot_from') and backlog.is_accepted(conn, p['nest_of']):
         return os.path.join(cfg['library_root'], p['snapshot_from']), p['nest_of']
     return os.path.dirname(xl), p['run_id']
 

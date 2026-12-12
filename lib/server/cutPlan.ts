@@ -397,23 +397,21 @@ export async function planUnitsDone(plannerPlanIds: readonly string[]): Promise<
   if (!plans.length) return { plans: out, orders: [] };
   // pieces carried onto a plan from a plan also counted with it are that plan's papers: not counted again
   type Plan = (typeof plans)[number];
-  const linesOf = (group: readonly Plan[]) => {
-    const replaced = new Set(group.map((p) => p.replacedById));
-    return (p: Plan) => p.lines.map((l) => ({ ...l, carriedPcs: replaced.has(p.id) ? 0 : l.carriedPcs }));
+  const linesOf = (group: readonly Plan[], p: Plan) => {
+    const counted = group.some((g) => g.replacedById === p.id);
+    return p.lines.map((l) => ({ ...l, carriedPcs: counted ? 0 : l.carriedPcs }));
   };
   // a planner plan brought onto the machines more than once (its preview, then its nestings day by day, ADR 0045):
   // every import in its own window
   for (const id of plannerPlanIds) {
     const own = plans.filter((p) => p.plannerPlanId === id);
-    const ownLines = linesOf(own);
-    if (own.length) out[id] = { onMachines: true, units: unitsOf(own.flatMap((p) => withPapers(feed, p, ownLines(p)))) };
+    if (own.length) out[id] = { onMachines: true, units: unitsOf(own.flatMap((p) => withPapers(feed, p, linesOf(own, p)))) };
   }
   // each line from its own plan's start (a later plan's workbook already took off what was cut before it); a paper for
   // an MO on none of these plans stays out
-  const allLines = linesOf(plans);
   const all = plans.flatMap((p) => {
     const from = daySerial(planWindowStart(p));
-    return allLines(p).map((l) => ({ ...l, from }));
+    return linesOf(plans, p).map((l) => ({ ...l, from }));
   });
   const from = Math.min(...all.map((l) => l.from));
   const { cut } = feed

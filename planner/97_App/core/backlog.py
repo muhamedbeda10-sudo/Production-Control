@@ -458,27 +458,35 @@ def _conflict_keys(folder):
     return out
 
 
-def record_pieces(conn, plan_id, folder):
-    """the plan's parts pulled ahead (engine's pulled_ahead.csv) -> open_demand_pieces of its own rows"""
+_PIECE_SQL = ('INSERT INTO open_demand_pieces (plan_id, model, so, mo, assy, part_id, qty_needed, qty_cut_ahead, cut_day, source) '
+              'VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT (plan_id, model, so, mo, assy, part_id) DO UPDATE SET '
+              'qty_needed=MAX(qty_needed, excluded.qty_needed), qty_cut_ahead=qty_cut_ahead+excluded.qty_cut_ahead, '
+              'cut_day=MIN(IFNULL(cut_day, excluded.cut_day), IFNULL(excluded.cut_day, cut_day))')    # one row per cut day (#429)
+
+
+def _own_pieces(conn, plan_id, folder):
+    """the rows of a build's pulled_ahead.csv for the plan's own open demand -> [(key + part, qty needed, qty cut ahead, cut day)]"""
     p = os.path.join(folder, 'pulled_ahead.csv')
     if not os.path.exists(p):
-        return 0
-    _, rows = read_csv(p); n = 0
+        return []
     own = {(r['model'], r['so'], r['mo'], r['assy']) for r in conn.execute('SELECT model, so, mo, assy FROM open_demand WHERE plan_id=?', (plan_id,))}
+    out = []
+    for r in read_csv(p)[1]:
+        k = _key(r)
+        if k not in own or not r.get('part_id'):
+            continue
+        qa = int(float(r.get('qty_cut_ahead') or r.get('qty') or 0))
+        out.append((k + (r['part_id'],), int(float(r.get('qty_needed') or qa)), qa, r.get('cut_day') or r.get('day') or None))
+    return out
+
+
+def record_pieces(conn, plan_id, folder):
+    """the plan's parts pulled ahead (engine's pulled_ahead.csv) -> open_demand_pieces of its own rows"""
+    rows = _own_pieces(conn, plan_id, folder)
     with Tx(conn):
-        for r in rows:
-            k = _key(r)
-            if k not in own or not r.get('part_id'):
-                continue
-            qa = int(float(r.get('qty_cut_ahead') or r.get('qty') or 0))
-            qn = int(float(r.get('qty_needed') or qa))
-            conn.execute('INSERT INTO open_demand_pieces (plan_id, model, so, mo, assy, part_id, qty_needed, qty_cut_ahead, cut_day, source) '
-                         'VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT (plan_id, model, so, mo, assy, part_id) DO UPDATE SET '
-                         'qty_needed=MAX(qty_needed, excluded.qty_needed), qty_cut_ahead=qty_cut_ahead+excluded.qty_cut_ahead, '
-                         'cut_day=MIN(IFNULL(cut_day, excluded.cut_day), IFNULL(excluded.cut_day, cut_day))',      # one row per cut day (#429)
-                         (plan_id,) + k + (r['part_id'], qn, qa, r.get('cut_day') or r.get('day') or None, 'pulled_ahead.csv'))
-            n += 1
-    return n
+        for k, qn, qa, day in rows:
+            conn.execute(_PIECE_SQL, (plan_id,) + k + (qn, qa, day, 'pulled_ahead.csv'))
+    return len(rows)
 
 
 def record_nest_pieces(conn, plan_id, nests):
@@ -486,26 +494,15 @@ def record_nest_pieces(conn, plan_id, nests):
     nesting builds, oldest first. Each day belongs to the newest nesting that made it; the pieces each pulled ahead on its
     own days (pulled_ahead.csv, one row per cut day) become the plan's pieces cut ahead (open_demand_pieces, source
     'nest <run ids>'), in place of those an earlier link recorded. Only rows of the plan's own open demand. -> pieces rows."""
-    owner = {}
-    for rid, folder, days in nests:
-        for d in days: owner[d] = rid
-    own = {(r['model'], r['so'], r['mo'], r['assy']) for r in conn.execute('SELECT model, so, mo, assy FROM open_demand WHERE plan_id=?', (plan_id,))}
-    got, used = {}, []
-    for rid, folder, _ in nests:
-        for r in read_csv(os.path.join(folder, 'pulled_ahead.csv'))[1]:
-            k = _key(r)
-            if owner.get(r.get('cut_day')) != rid or k not in own or not r.get('part_id'): continue
-            qa = int(float(r.get('qty_cut_ahead') or 0)); qn = int(float(r.get('qty_needed') or qa))
-            x = got.setdefault(k + (r['part_id'],), dict(qa=0, qn=0, day=r['cut_day']))
-            x['qa'] += qa; x['qn'] = max(x['qn'], qn); x['day'] = min(x['day'], r['cut_day'])
-            if rid not in used: used.append(rid)
-    src = ('nest ' + ' '.join(used))[:200]
+    owner = {d: rid for rid, _, days in nests for d in days}
+    rows = [(rid, x) for rid, folder, _ in nests if rid in owner.values()
+            for x in _own_pieces(conn, plan_id, folder) if owner.get(x[3]) == rid]
+    src = ('nest ' + ' '.join(dict.fromkeys(rid for rid, _ in rows)))[:200]
     with Tx(conn):
         conn.execute("DELETE FROM open_demand_pieces WHERE plan_id=? AND source LIKE 'nest %'", (plan_id,))
-        for k, x in sorted(got.items()):
-            conn.execute('INSERT INTO open_demand_pieces (plan_id, model, so, mo, assy, part_id, qty_needed, qty_cut_ahead, cut_day, source) '
-                         'VALUES (?,?,?,?,?,?,?,?,?,?)', (plan_id,) + k + (x['qn'], x['qa'], x['day'], src))
-    return len(got)
+        for _, (k, qn, qa, day) in rows:
+            conn.execute(_PIECE_SQL, (plan_id,) + k + (qn, qa, day, src))
+    return len({x[0] for _, x in rows})
 
 
 def after_release(conn, plan_id, folder, source_plan='', check=False, week=None, future=None):
