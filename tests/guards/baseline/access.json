@@ -43,7 +43,6 @@
     "lib/server/ai/tools/guides.ts": 1,
     "lib/server/ai/tools/machineStops.ts": 1,
     "lib/server/ai/tools/planner.ts": 1,
-    "lib/server/ai/tools/plannerActions.ts": 1,
     "lib/server/ai/tools/planning.ts": 1,
     "lib/server/ai/tools/shifts.ts": 1,
     "lib/server/ai/tools/sql.ts": 1,

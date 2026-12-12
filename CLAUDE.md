@@ -48,6 +48,7 @@
 - Two images, each built only when its own files change on `master`: the app (`deploy.yml`, everything outside `planner/`) and `atc-planner` (`planner-image.yml`; the release PR's tested image is pushed as `:tree-<key>` and promoted on `master`, not rebuilt, ADR 0051). Details in `DEPLOY.md`.
 
 ## AI calls
+- The assistant plans the TR week WITH the person on the planner's Manual plan session (ADR 0058, #504): `open_manual_plan` / `edit_day_layout` (edits = `lib/domain/dayLayout.ts`, the session's check judges, the layout is saved), cards `propose_build_manual_plan`, `propose_batch_sizes`, `propose_nest_days` (`lib/server/ai/tools/manualPlan.ts`, `plannerActions.ts`). New plan inputs (kit size, hours cap, date overrides) join these tools, never a figure of the assistant's own.
 - Claude Opus 5.5 (`claude-opus-5-5`) rejects a forced `tool_choice` (`tool` / `any`) with a 400: get JSON back through `output_config.format` instead (see `app/api/report/read/route.ts`). AI reads run one at a time per person with the expected cost reserved; stopped and failed calls are charged (`lib/server/ai/meter.ts`). The assistant's SQL login (`ai_reader`) reads only tables a migration grants by name: a migration that adds a table must GRANT it or list it as private (a test fails otherwise).
 
 ## Three lines, always
