@@ -777,14 +777,16 @@ def _pull_wide(d, di, days, dbl, W, lib, STD, load, ledger, nxt):
     (all blocks of that material + thk + sheet size, emptiest sheets first) takes parts of the same material + thk, any sheet
     size (#432, ADR 0044: in sheets of this size), from the rest of the week (D049 / NR18). Which pieces (NR31 pull_scope):
     any (ADR 0044) = standard/shared design, then the same models, then any other model, earlier day first; or
-    same_model_fillers (D167) = same model on the same sheet first, then fillers; bigger parts first. A piece moves only if it fits in the free space, the day's sheets to issue do not go up
-    (issue = max(ceil(net), drawn)), Bodor stays <= 22 h and its own day keeps >= its net area. Pulled pieces are a
-    'pull-ahead from <day>' row, deducted from their own day."""
+    same_model_fillers (D167) = same model on the same sheet first, then fillers; bigger parts first. A piece moves only if it fits in the free space, Bodor stays <= 22 h and its own day keeps >= its net area. The day's
+    sheets to issue never go up (#458, ADR 0047, Beda 12-12): the pulled row carries at most the block's spare sheets
+    (issue0 - net, 0 on a block whose plan is a whole number of sheets), its own day gives up its full share. Pulled pieces
+    are a 'pull-ahead from <day>' row, deducted from their own day."""
     Wi = W.set_index('rid')
     for b_ in dbl:
         b_['issue0'] = max(b_['issue'], len(b_['bins']))
         mins = float(Wi.loc[list(b_['rows'].rid), 'min'].sum()) if 'min' in W.columns else 0.0
         b_['mps'] = mins / max(float(b_['rows'].sheets.sum()), 1e-6)
+        b_['net_area'] = float(Wi.loc[list(b_['rows'].rid), 'net'].sum()) if 'net' in W.columns else 0.0   # #458: parts' net area (sheets)
     for m_ in set(b_['machine'] for b_ in dbl):     # day load as it will be AFTER the D039 raise (drawn sheets), so pulls never push it over 22 h
         load[(d, m_)] = sum(_final(b_['net'], len(b_['bins'])) * b_['mps'] for b_ in dbl if b_['machine'] == m_)
     c0s = {}                                        # the later days' sheets of W per material + thk: the same until a pull is kept
@@ -861,17 +863,19 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                     on_ = sheet_models(bk['bins'], lambda key: mo_.get(int(key)), lambda key: not fl_.get(int(key), True))
                     order = [i for i in order if r.model in on_[i]]
                 trial = {}; n = 0; drawn = len(bk['bins']); ld = load.get((d, bk['machine']), 0.0)
+                spare = max(0.0, round(bk['issue0'] - bk['net'], 2))                                 # #458 (ADR 0047): the pulled row carries at most the
+                                                                                                      # block's spare sheets, so the sheets to issue never go up
+                room = bk['issue0'] - bk['net_area'] if has_net else float('inf')                      # net part area still under the issue
                 rest = None                                                                           # (n, trial) to fall back to if 'take all' fails
                 pr = pair_of(s_['outline'], s_['L'], s_['W'])                                         # #431: two at a time while a pair fits
                 while n < q0:
                     if pr is not None and n + 2 > q0: pr = None
                     pw, ph, step = ne.box_of(s_['L'], s_['W'], pr)
                     ps = max(0.01, round(share * (n + step), 2), math.ceil(net_pc * (n + step) * 100 - 1e-6) / 100)
-                    net2 = round(bk['net'] + ps, 2)
-                    add = (_final(net2, drawn) - _final(bk['net'], drawn)) * bk['mps']
-                    if max(math.ceil(net2 - 1e-6), drawn) > bk['issue0'] or ld + add > BODOR_MIN + 1e-6:
+                    add = (_final(round(bk['net'] + ps, 2), drawn) - _final(bk['net'], drawn)) * bk['mps']   # hours of the share moved (as before #458)
+                    if ld + add > BODOR_MIN + 1e-6 or net_pc * (n + step) > room + 1e-9:
                         if pr is not None: pr = None; continue                                       # two too many: try one
-                        break                                                                         # sheets to issue must not go up; no hours limit (D074)
+                        break                                                                         # Bodor hours (D074); the parts' net area stays under the issue
                     if rest is None and n + step < q0 and round(sh0 - ps / rs, 2) + 1e-9 < max(0.01, net0 * (q0 - n - step)):
                         # own day would keep less than its net area: no straggler left behind - take ALL remaining pieces or stop here
                         rest = (n, {i: copy.deepcopy(b_) for i, b_ in trial.items()})
@@ -888,13 +892,14 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                     n += step
                 if rest is not None and n < q0: n, trial = rest                                     # 'take all' failed: keep the part before the straggler point
                 if not n: continue
-                ps = max(0.01, round(share * n, 2), math.ceil(net_pc * n * 100 - 1e-6) / 100)
+                ps = max(0.01, round(share * n, 2), math.ceil(net_pc * n * 100 - 1e-6) / 100)          # the plan share the source day gives up
+                pc = min(ps, spare)                                                                   # what the pulled row carries here (0 on a full block)
                 add = (_final(round(bk['net'] + ps, 2), drawn) - _final(bk['net'], drawn)) * bk['mps']
                 for i, b_ in trial.items(): bk['bins'][i] = b_
                 load[(d, bk['machine'])] = load.get((d, bk['machine']), 0.0) + add
                 load[(r.day, r.machine)] = load.get((r.day, r.machine), 0.0) - mpp * n
                 new = W.loc[i0].copy()
-                new['day'] = d; new['machine'] = bk['machine']; new['size'] = sz; new['qty'] = n; new['units'] = 0; new['sheets'] = ps
+                new['day'] = d; new['machine'] = bk['machine']; new['size'] = sz; new['qty'] = n; new['units'] = 0; new['sheets'] = pc
                 new['units_src'] = int(W.at[i0, 'units'])      # D068: units of the source row (day_units)
                 new['pull_from'] = r.day; new['rid'] = nxt; new['part'] = f'{r.part} - pull-ahead from {r.day}'
                 for c_ in ('net', 'floor', 'min', 'std'):
@@ -902,8 +907,9 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                         new[c_] = float(W.at[i0, c_]) * n / q0 * (rs if c_ in ('net', 'floor') else 1); W.at[i0, c_] = float(W.at[i0, c_]) * (q0 - n) / q0
                 W.at[i0, 'qty'] = q0 - n; W.at[i0, 'sheets'] = round(sh0 - ps / rs, 2) if q0 > n else 0.0
                 W.loc[len(W)] = new
+                if has_net: bk['net_area'] += float(new['net'])
                 ledger.append(dict(to_day=d, from_day=r.day, machine=bk['machine'], material=mt, thk_mm=t, sheet=sz, model=r.model, so=r.so, mo=r.mo,
-                                   assy=r.assy, part=r.part, pieces=n, sheets=ps, priority={1: 'standard/shared', 2: 'same model', 3: 'other model', 4: 'filler'}[k],
+                                   assy=r.assy, part=r.part, pieces=n, sheets=pc, priority={1: 'standard/shared', 2: 'same model', 3: 'other model', 4: 'filler'}[k],
                                    rid_from=int(r.rid), rid_to=nxt, units_src=int(new['units_src'])))
                 A = pd.DataFrame([W.iloc[-1]]); A['rid'] = A.rid.astype(int)
                 bk['rows'] = pd.concat([bk['rows'], pd.DataFrame([_row(lib, x, t) for x in A.itertuples()])], ignore_index=True)

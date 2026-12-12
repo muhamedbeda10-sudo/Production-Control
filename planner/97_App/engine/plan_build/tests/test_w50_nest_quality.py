@@ -7,7 +7,7 @@
 #   #432 fill / merge / flag: thick sheets nearly empty (12-12 16 mm at 4%, 17-12 20 mm at 5%) because a sheet took later
 #        pieces of its own model only (D167) and of its own sheet size only. Fixture L_base_W50_v1_thick.pkl = the v1 plan rows
 #        of 8 / 10 / 16 / 20 mm before pull-ahead (Data_Bodor with the pulled pieces put back on their day, Data_Pull).
-import os, sys, tempfile, types, unittest
+import math, os, sys, tempfile, types, unittest
 PLAN = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'plan')
 sys.path.insert(0, PLAN)
 import pandas as pd
@@ -154,6 +154,19 @@ class FillMergeFlag432(unittest.TestCase):
         for bk in self.bl:
             self.assertEqual(bk['bad'], [], bk['day'])
             self.assertGreaterEqual(bk['issue'], len(bk['bins']), bk['day'])
+
+    def test_a_whole_sheet_day_is_filled_without_a_new_sheet(self):
+        # #458 (ADR 0047, Beda 12-12): a block whose own plan is whole sheets still takes later pieces; the pulled row rides on
+        # the sheets already issued (carries at most the block's spare), so the day's issue does not go up
+        full = [bk for bk in self.bl if ((bk['rows'].pull_from != '') & (bk['rows'].sheets == 0)).any()]
+        self.assertTrue(full, 'the fixture should fill a block whose sheets were all spoken for')
+        for bk in self.bl:
+            pulled = bk['rows'][bk['rows'].pull_from != '']
+            self.assertTrue((pulled.sheets >= 0).all())
+            self.assertEqual(bk['issue'], math.ceil(round(float(bk['rows'].sheets.sum()), 2) - 1e-6))
+            self.assertLessEqual(max(bk['issue'], len(bk['bins'])), max(math.ceil(round(bk['net_own'], 2) - 1e-6), bk['drawn_own']), bk['day'])
+        self.assertLess(self.W.sheets.sum(), self.L.sheets.sum())             # the pulled shares that rode on issued sheets leave the plan
+        self.assertTrue((self.LG.sheets.values == self.W.set_index('rid').loc[self.LG.rid_to, 'sheets'].values).all())
 
     def test_a_sheet_still_low_is_cut_from_a_remnant(self):
         low = [(bk, k) for bk in self.bl for k, (b, _) in enumerate(bk['lay'], 1) if b.used() / (bk['W'] * bk['H']) < N.LOW_USE]
