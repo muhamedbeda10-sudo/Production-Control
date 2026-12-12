@@ -57,6 +57,7 @@ export async function saveDelayNote(n: DelayNote, by: { id: number | null; name:
     const res = await trackingWrite(async (tx, { prev, now }): Promise<DelayNoteSave | "moved"> => {
       if (prev === null) return { error: "The tracking data is not loaded yet — try again in a minute." };
       if (prev !== at) return "moved";
+      // every origin: a new row's rowNo comes after every stored one
       const last = await tx.trackRow.aggregate({ where: { tab: "mof", rowNo: { gte: APP_ROW0 } }, _max: { rowNo: true } });
       const cells = delayNoteCells(n);
       const row = await tx.trackRow.create({ data: { tab: "mof", rowNo: (last._max.rowNo ?? APP_ROW0 - 1) + 1, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: "typed on the Management report" } });

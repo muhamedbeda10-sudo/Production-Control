@@ -13,7 +13,7 @@ import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { OrderLink, Soi, pctClass } from "@/components/ui";
 import { saveDelayNoteAction } from "@/app/dashboard/management/actions";
 import { DAY_PRESETS, slicerMax, slicerMin } from "@/lib/domain/dateSlicer";
-import { DELAY_REASONS, RECOVERY_MAX, type DelayReason } from "@/lib/domain/delayNotes";
+import { DELAY_REASONS, RECOVERY_MAX, delayReasonOf, type DelayReason } from "@/lib/domain/delayNotes";
 import { formatDate, formatFigure, formatPercent } from "@/lib/domain/format";
 import { lineParam, type ProductLine } from "@/lib/domain/lines";
 import { MGMT_STATUSES, type MgmtLine, type MgmtReport, type MgmtRow, type MgmtStatus } from "@/lib/tracking/managementReport";
@@ -80,7 +80,7 @@ function LineReport({ l, day, filtered, canEdit, onEdit }: { l: MgmtLine; day: s
         {s.name}<span className="text-xs font-normal text-muted">{fig(l.rows.length)} MO{l.rows.length === 1 ? "" : "s"} on this report</span>
       </h2>
       {s.none ? <p className="text-sm text-muted">No {s.name.toLowerCase()} planned.</p> : (
-        <KpiStrip label={`${s.name} on ${formatDate(day)}`}>
+        <KpiStrip tight label={`${s.name} on ${formatDate(day)}`}>
           <Kpi label="Plan MOs" value={s.mos} sub={`${fig(s.completed)} completed · ${fig(s.inProgress)} in progress`} />
           <Kpi label="Delayed" value={s.delayed} tone={s.delayed ? "text-bad-fg" : ""} sub="MOs past their plan day" />
           <Kpi label="Made on the day" value={s.madeOnDay} sub={`Day ${fig(s.madeDay)} · Night ${fig(s.madeNight)}`} />
@@ -159,7 +159,7 @@ function LineReport({ l, day, filtered, canEdit, onEdit }: { l: MgmtLine; day: s
 
 /** A delayed MO's note: the reason from the fixed list, one recovery line, the expected date (empty: computed). */
 function DelayNoteModal({ row, day, onClose, onSaved }: { row: MgmtRow; day: string; onClose: () => void; onSaved: () => void }) {
-  const [reason, setReason] = useState<DelayReason | "">((DELAY_REASONS as readonly string[]).includes(row.reason) ? (row.reason as DelayReason) : "");
+  const [reason, setReason] = useState<DelayReason | "">(delayReasonOf(row.reason) ?? "");
   const [action, setAction] = useState(row.action);
   const [expected, setExpected] = useState(row.expectedTyped && row.expected ? row.expected : "");
   const [error, setError] = useState("");

@@ -19,7 +19,7 @@ const out = run();
 const rep = managementReport(out);
 const byLine = Object.fromEntries(rep.lines.map((l) => [l.summary.line, l]));
 
-describe("the Management report", () => {
+describe("ADR 0058: the Management report reads the engine", () => {
   it("has the three lines, each with the engine's open MOs of the day, delayed first", () => {
     expect(rep.lines.map((l) => l.summary.line)).toEqual(["TR", "LV", "MB"]);
     const open = out.result.orders.filter((o) => o.showOpen);
@@ -77,7 +77,7 @@ describe("the Management report", () => {
   });
 });
 
-describe("a delay note's row", () => {
+describe("ADR 0058: a delay note is an MO Follow-up row", () => {
   it("is the MO Follow-up row: day, MO key, reason, action, expected; blanks written as '-'", () => {
     expect(delayNoteCells({ day: "2026-12-08", moKey: " A | B ", reason: "Drawing", action: " fix ", expected: "2026-12-10" }))
       .toEqual([serialOf("2026-12-08"), "A | B", "Drawing", "fix", serialOf("2026-12-10"), ""]);
@@ -92,6 +92,7 @@ describe("a delay note's row", () => {
     const ok = { day: "2026-12-08", moKey: "A | B", reason: "Quality", action: "redo", expected: "" };
     expect(delayNoteSchema.parse(ok)).toMatchObject({ expected: null });
     expect(delayNoteSchema.safeParse({ ...ok, reason: "Weather" }).success).toBe(false);
+    expect(delayNoteSchema.safeParse({ ...ok, reason: "Machine capacity" }).success).toBe(true); // the sheet's most used reason
     expect(delayNoteSchema.safeParse({ ...ok, action: "x".repeat(141) }).success).toBe(false);
     expect(delayNoteSchema.safeParse({ ...ok, day: "8-12" }).success).toBe(false);
   });
