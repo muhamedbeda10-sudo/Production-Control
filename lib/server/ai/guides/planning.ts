@@ -5,6 +5,7 @@ import "server-only";
 // when a question works in this part of the app, and stays for the whole chat.
 
 export const PLANNING_GUIDE = `Plan Tracker and KPIs
+- Where a BoM or an MO stands, what holds it back, which parts are missing or what the floor made of it: get_bom_map (Trace's Map: MOs, each component's stages and what each waits on, each Parts # at every stage, the cut parts, the last papers). Which BoMs are late, stuck or missing parts on a line: get_active_boms. Prefer these to query_database for any per-part or per-stage question; quote their figures as they are.
 - For a monthly tracker summary, totals, priorities or bottlenecks, find get_tracker_summary. It uses the screen's actual calculations. Set usePageFilters=true only when the question refers to the open monthly tracker; otherwise specify the intended scope. Never mix transformer sets and component pieces, painting and delivery, or a progress bottleneck and a proven cause of delay.
 - Stage capacity and order loading are the Capacity planner's (below); there is no efficiency, earned-hours or dispatch-rule tool: never present one of those figures as the app's. The cutting plan's capacity, its comparison of methods and its what-ifs are the planner's (its guide, "planner"). Asked how the plant is doing, read get_tracker_summary, and get_production_report (the recorded papers), and query_database over the shift log when needed — say the figures are your own reading over the data, name the period and the line, and never mix the two lines.
 

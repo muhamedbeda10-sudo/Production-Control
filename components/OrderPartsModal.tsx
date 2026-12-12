@@ -6,14 +6,14 @@ import { ListTree, Puzzle } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { Button, EmptyState, Kpi, KpiStrip, Segmented } from "@/components/primitives";
 import { ErrorState, TableFrame } from "@/components/DataTable";
-import { Badge } from "@/components/Badge";
+import { PartsStateBadge } from "@/components/PartsStateBadge";
 import { bomPartsAction, orderPartsAction } from "@/app/tracker/orderPartsActions";
-import { partsState, partsSummary, type PartsState } from "@/lib/tracking/orderPartsSummary";
+import { partsState, partsSummary } from "@/lib/tracking/orderPartsSummary";
 import { formatDate, formatQty } from "@/lib/domain/format";
 import type { OrderParts, OrderPartsStage } from "@/lib/tracking/engine/types";
 import type { ProductLine } from "@/lib/domain/lines";
 import { partsMapHref } from "@/lib/domain/links";
-import { stageWaits, type StageWait } from "@/lib/domain/rules/stageWaits";
+import { shortWords, stageWaits, type StageWait } from "@/lib/domain/rules/stageWaits";
 
 // The Parts window: an MO's (#390) or a BoM's over all its MOs (#404). Each component's stages to date (plan, whole units
 // done, left) and, where a stage is recorded by Parts #, every part of the BoM's Parts Map: pieces per unit, needed, done,
@@ -25,12 +25,8 @@ import { stageWaits, type StageWait } from "@/lib/domain/rules/stageWaits";
 export type PartsOf = { mo: string } | { bom: string };
 type Show = "all" | "left";
 
-const STATE_LOOK: Record<PartsState, { tone: "success" | "danger" | "warning" | "neutral"; word: string }> = {
-  done: { tone: "success", word: "Done" }, missing: { tone: "danger", word: "Missing" }, started: { tone: "warning", word: "In progress" }, idle: { tone: "neutral", word: "Not started" },
-};
 function StateBadge({ of }: { of: { left: number; done: number; missing?: boolean } }) {
-  const st = STATE_LOOK[partsState(of)];
-  return <Badge tone={st.tone} title={of.missing ? "This part holds the next whole unit back" : undefined}>{st.word}</Badge>;
+  return <PartsStateBadge state={partsState(of)} title={of.missing ? "This part holds the next whole unit back" : undefined} />;
 }
 
 const stageWord = (s: OrderPartsStage) => s.stage || "All stages done";
@@ -39,7 +35,7 @@ const stageWord = (s: OrderPartsStage) => s.stage || "All stages done";
 function WaitCell({ w, lead = false }: { w: StageWait; lead?: boolean }) {
   if (w.kind === "done") return <span className="text-muted">—</span>;
   if (w.kind === "ready") return <span className="text-ok-fg font-semibold" title={`Made at ${w.from}, not here yet: ready to work`}>{formatQty(w.units)} ready from {w.from}</span>;
-  const parts = w.parts.map((p) => `${p.no !== null ? `#${p.no}` : p.name} ×${formatQty(p.short)}`).join(", ");
+  const parts = shortWords(w.parts, formatQty);
   return <span title={parts ? `${w.on}'s next unit is held back by these parts (pieces short)` : `Nothing ready from ${w.on} yet`}>{lead && "Waits on "}{w.on}{parts && <span className="text-bad-fg font-semibold">: {parts}</span>}</span>;
 }
 

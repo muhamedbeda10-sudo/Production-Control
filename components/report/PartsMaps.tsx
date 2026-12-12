@@ -23,7 +23,10 @@ import { norm, partWords, type LibraryChoice, type LinkedPart } from "@/lib/trac
 // line added, one change at a time: the form, then the review (every MO whose figures move), then Confirm, kept in
 // Change history. The transformers' BOMs with no map, seeded from the cutting library, stay below (#268).
 
-type Change = { kind: "add" } | { kind: "edit" | "void" | "restore"; row: MapRowView };
+/** One change of a map line: a new line (`initial`: fields to start from, a library part the map lacks, #536), or an
+ *  edit, void or put back of a line. */
+export type MapChange = { kind: "add"; initial?: Partial<MapLineFields> } | { kind: "edit" | "void" | "restore"; row: MapRowView };
+type Change = MapChange;
 type Reviewed = Extract<Awaited<ReturnType<typeof reviewMapLine>>, { ok: true }>["data"];
 
 const lineWords = (r: { component: string; partNo: number | null; name: string }) => `${r.component} #${r.partNo ?? "?"} ${r.name}`.trim();
@@ -140,9 +143,9 @@ const numOf = (v: string) => (v.trim() === "" ? null : Number(v));
 
 /** One change of a map line: the form (an edit's or a new line's fields, a void's reason), then the review (the MOs
  *  whose figures move), then Confirm. Nothing is written before Confirm; a review taken before another change is asked
- *  again. */
-function MapChangeModal({ line, model, parts, library, change, onClose, onSaved }: { line: ProductLine; model: string; parts: readonly string[]; library: readonly LibraryChoice[] | null; change: Change; onClose: () => void; onSaved: (what: string) => void }) {
-  const first = change.kind === "add" ? BLANK : fieldsOf(change.row);
+ *  again. Also opened from the BoM map's part drawer (#536). */
+export function MapChangeModal({ line, model, parts, library, change, onClose, onSaved }: { line: ProductLine; model: string; parts: readonly string[]; library: readonly LibraryChoice[] | null; change: Change; onClose: () => void; onSaved: (what: string) => void }) {
+  const first = change.kind === "add" ? { ...BLANK, ...change.initial } : fieldsOf(change.row);
   const [fields, setFields] = useState<MapLineFields>(first);
   const [reason, setReason] = useState("");
   const [review, setReview] = useState<Reviewed | null>(null);
