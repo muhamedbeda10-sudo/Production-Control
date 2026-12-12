@@ -46,7 +46,7 @@ def _assign(tmp_path, monkeypatch, machines, day=DAY, timer=None):
     if machines is None: monkeypatch.delenv('PLAN_MACHINES', raising=False)
     else: monkeypatch.setenv('PLAN_MACHINES', json.dumps(machines))
     monkeypatch.setattr(CT, 'geometry', lambda L: [(std, 0) for std in L['std']])       # no drawings: a row's sheets
-    g = {'pd': pd, 'MC': MC, 'CT': timer or _Minutes(), 'flags': []}
+    g = {'pd': pd, 'MC': MC, 'CT': timer or _Minutes(), 'flags': [], 'json': json, 'os': os}
     exec(next(l for l in open(os.path.join(PLAN, 'plan.py'), encoding='utf-8').read().split('\n') if l.startswith('SH=')), g)   # the real sheet sizes
     g['L'] = pd.DataFrame(dict(day, day='Sun', size='1220x2440', mat='MS HR'))
     assert '\nMS=MC.from_env()' in open(os.path.join(PLAN, 'plan.py'), encoding='utf-8').read(); exec('MS=MC.from_env()', g)

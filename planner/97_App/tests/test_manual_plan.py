@@ -50,6 +50,17 @@ class ManualPlanApiTest(unittest.TestCase):
         d = MP.session(self.sid)['draft']
         self.assertEqual(d['note'], 'try 1'); self.assertEqual(sorted(d['layout']), sorted(lay))
 
+    def test_save_never_writes_over_a_newer_draft(self):
+        # ADR 0058: the assistant saves on the stamp it read; a save made since (the editor) wins, never lost
+        self.addCleanup(lambda: os.path.exists(os.path.join(self.f, MP.DRAFT)) and os.remove(os.path.join(self.f, MP.DRAFT)))
+        first = MP.save(self.sid, {}, 'mine', if_saved=None)['stamp']
+        with self.assertRaises(RuntimeError): MP.save(self.sid, {}, 'late', if_saved=None)
+        second = MP.save(self.sid, {}, 'editor')['stamp']
+        self.assertNotEqual(first, second)
+        with self.assertRaises(RuntimeError): MP.save(self.sid, {}, 'stale', if_saved=first)
+        MP.save(self.sid, {}, 'fresh', if_saved=second)
+        self.assertEqual(MP.session(self.sid)['draft']['note'], 'fresh')
+
     def test_bad_input(self):
         with self.assertRaises(FileNotFoundError): MP.session('../etc')
         with self.assertRaises(ValueError): MP.save(self.sid, {'not a date': []})

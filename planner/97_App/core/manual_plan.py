@@ -54,13 +54,15 @@ def find(*inputs, **kw):
 def start(cfg, did, start_date, first=(), tracker_id=None, lead_days=4, sheet=None, per_day_units=None, scenario=None):
     """a new manual session for the demand + inputs of New plan -> {session_id}. One start runs at a time."""
     key = inputs_key(did, start_date, first, tracker_id, lead_days, sheet, per_day_units, scenario)
+    ms = runner.sim_machines(scenario)        # ADR 0056: Plant setup's lasers, read before the lock
     with _LOCK:
         if running(): raise RuntimeError('A manual session is being prepared; wait until it finishes')
         pv, first = runner._sim_check(cfg, did, start_date, list(first or []), sheet)
         sid = 'M' + dt.datetime.now().strftime('%Y%m%d-%H%M%S')
         folder = os.path.join(ROOT, sid)
         # plan_method of the folder's sched_params: a valid name for the shared writer; the session plans all four itself
-        runner._sim_folder(cfg, did, pv, folder, start_date, first, 'balanced', tracker_id, scenario, lead_days, per_day_units, 'by_model')
+        runner._sim_folder(cfg, did, pv, folder, start_date, first, 'balanced', tracker_id, scenario, lead_days, per_day_units, 'by_model',
+                           machines=ms)
         open(os.path.join(folder, KEY), 'w', encoding='utf-8').write(key)
         _JOBS[sid] = runner._sim_proc(cfg, folder, 'manual_session.py', ('start',), 'session.log')
         _prune()
@@ -138,12 +140,24 @@ def check(cfg, sid, layout):
         return json.load(open(lo, encoding='utf-8'))
 
 
-def save(sid, layout, note=None):
-    """the draft layout of the session (Beda leaves the page and comes back on another device)"""
+_ANY = object()
+
+
+def save(sid, layout, note=None, if_saved=_ANY):
+    """the draft layout of the session (Beda leaves the page and comes back on another device). ADR 0058: with if_saved
+    (the draft's `saved` stamp it was read at, None = no draft yet) a draft saved by someone else since is never written
+    over: RuntimeError (409). The stamp has microseconds, so two quick saves differ."""
     sid, f = _folder(sid)
     lay = layout_value(layout, allow_empty=True)
-    tmp = os.path.join(f, DRAFT + '.tmp')
-    json.dump(dict(layout=lay, saved=dt.datetime.now().isoformat(timespec='seconds'), note=note or ''), open(tmp, 'w', encoding='utf-8'), ensure_ascii=False)
-    os.replace(tmp, os.path.join(f, DRAFT))
-    return dict(session_id=sid, saved=True)
+    with _LOCK:
+        if if_saved is not _ANY:
+            d = os.path.join(f, DRAFT)
+            now = json.load(open(d, encoding='utf-8')).get('saved') if os.path.exists(d) else None
+            if now != if_saved:
+                raise RuntimeError('The Day layout was saved by someone else meanwhile: read it again')
+        tmp = os.path.join(f, DRAFT + '.tmp')
+        stamp = dt.datetime.now().isoformat(timespec='microseconds')
+        json.dump(dict(layout=lay, saved=stamp, note=note or ''), open(tmp, 'w', encoding='utf-8'), ensure_ascii=False)
+        os.replace(tmp, os.path.join(f, DRAFT))
+    return dict(session_id=sid, saved=True, stamp=stamp)
 

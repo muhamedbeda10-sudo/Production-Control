@@ -19,7 +19,7 @@ const out = run();
 const rep = managementReport(out);
 const byLine = Object.fromEntries(rep.lines.map((l) => [l.summary.line, l]));
 
-describe("ADR 0058: the Management report reads the engine", () => {
+describe("ADR 0060: the Management report reads the engine", () => {
   it("has the three lines, each with the engine's open MOs of the day, delayed first", () => {
     expect(rep.lines.map((l) => l.summary.line)).toEqual(["TR", "LV", "MB"]);
     const open = out.result.orders.filter((o) => o.showOpen);
@@ -77,7 +77,7 @@ describe("ADR 0058: the Management report reads the engine", () => {
   });
 });
 
-describe("ADR 0058: a delay note is an MO Follow-up row", () => {
+describe("ADR 0060: a delay note is an MO Follow-up row", () => {
   it("is the MO Follow-up row: day, MO key, reason, action, expected; blanks written as '-'", () => {
     expect(delayNoteCells({ day: "2026-12-08", moKey: "A | B ", reason: "Drawing", action: " fix ", expected: "2026-12-10" }))
       .toEqual([serialOf("2026-12-08"), "A | B ", "Drawing", "fix", serialOf("2026-12-10"), ""]); // the key as the engine has it
