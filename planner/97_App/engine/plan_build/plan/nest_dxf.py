@@ -232,7 +232,7 @@ def write_all(blocks, out_dir, O, day_labels=None):
                              parts='; '.join(f"#{no} {RW.at[no, 'model']} {RW.at[no, 'assy']} {RW.at[no, 'part']} x{c}" for no, c in sorted(cnt.items())),
                              check='; '.join(f'#{no}: {r}' for no, r in sorted(why.items())), day_zip=dz,
                              use_pct=round(100 * b.used() / (bk['W'] * bk['H'])),          # #432: under NR42 = cut from a remnant
-                             remnant='cut from a remnant' if k in bk.get('low_use', {}) else ''))
+                             remnant='cut from a remnant' if k in bk.get('low_use', ()) else ''))
     def index(rs):
         s = io.StringIO(); w = csv.DictWriter(s, INDEX_COLS, lineterminator='\n'); w.writeheader(); w.writerows(rs); return s.getvalue()
     with open(os.path.join(out_dir, 'index.csv'), 'w', encoding='utf-8', newline='') as f: f.write(index(rows))
@@ -315,7 +315,7 @@ def from_outputs(out_dir, conf):
         out.append(dict(day=b.day, machine=b.machine, mat=b.material, thk=float(b.thk_mm), size=b.sheet, W=W, H=H,
                         i=int(m.group(1)) if m else len(out) + 1, tab=b.block, rows=pd.DataFrame(list(rows.values())),
                         lay=[lay[k] for k in sorted(lay)],
-                        low_use={int(k): None for k in str(getattr(b, 'remnant_layouts', '') or '').split(';') if k}))   # #432, as the build
+                        low_use=[int(k) for k in str(getattr(b, 'remnant_layouts', '') or '').split(';') if k]))   # #432, as the build
     return out
 
 

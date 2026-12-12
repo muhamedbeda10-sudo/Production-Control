@@ -129,12 +129,11 @@ def _nest_block(R, SW, SH, method, edge, lib=None):
         ne.MARGIN = m0
 
 
-def _pull(lib, bins, D, di, days, key, t, done):
+def _pull(lib, bins, D, di, days, mt, t, done):
     """fill the free space of `bins` with pieces of the same material + thk (any sheet size, #432) from the later days of the week; D rows
     of the source days lose those pieces. Which pieces as the build (nesting.PULL_SCOPE, NR31): same_model_fillers (D167) =
     a model already on that sheet first, then fillers on any sheet, nearest day first, bigger first; any = D045 (any model,
     nearest day first, bigger first). -> {rid: pcs} placed (rid = source row)."""
-    mt = key[0]
     src = D[D.day.isin(days[di + 1:]) & (D.mat == mt) & ((D.thk - t).abs() < 1e-6) & (D.qty > 0)]
     if not len(src): return {}
     model_of = lambda key: D.at[key if key >= 0 else -1 - key, 'model']
@@ -199,7 +198,7 @@ def preview(L, sched, method, lib=None, keep_sheets=True, rects=True, days=None)
             got = {}
             if pull:
                 m0 = ne.MARGIN; ne.MARGIN = edge
-                try: got = _pull(lib, bins, D, di, days, (mt, sz), t, None)
+                try: got = _pull(lib, bins, D, di, days, mt, t, None)
                 finally: ne.MARGIN = m0
             if d not in made: continue                  # an earlier day of the week: only what it takes from the shown days
             # contents per sheet: own rows (rid = D index) and pulled pieces (key = -1 - source index)

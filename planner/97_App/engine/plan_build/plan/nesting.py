@@ -296,11 +296,11 @@ def _finish(bk):
     elif issue - exp > max(1, 0.10 * exp): rev.append(f'plan {issue} above expected {exp} by more than 10%: check ERP sheets/unit')
     if bk.get('cap_exceeded'): rev.append(f"SHEET LIMIT zero_extra: the drawing needs {bk['cap_exceeded'][1]} sheets, the issue stays {bk['cap_exceeded'][0]} - not releasable (hard cap)")
     elif len(bins) > issue: rev.append(f'DRAWING {len(bins)} > ISSUE {issue}')
-    low = {k: b_.used() / (SW * SH) for k, (b_, _) in enumerate(lay.values(), 1) if b_.used() / (SW * SH) < LOW_USE}
+    low = {k: u for k, u in ((k, b_.util()) for k, (b_, _) in enumerate(lay.values(), 1)) if u < LOW_USE}
     for k, u in low.items(): rev.append(f'layout {k} uses {u:.0%} of the sheet: cut from a remnant (NR42)')
     if net <= 0.10 and not low: rev.append(f'small block ({net:.2f} sheet): cut from a remnant if one is in stock')
     if bk.get('engine_note'): rev.append(bk['engine_note'])
-    bk.update(lay=list(lay.values()), low_use=low, net=net, patterns=NP.programs_in(bins), issue=issue, expected=exp, by_area=by_area, one_per_sheet=one, review=rev,
+    bk.update(lay=list(lay.values()), low_use=list(low), net=net, patterns=NP.programs_in(bins), issue=issue, expected=exp, by_area=by_area, one_per_sheet=one, review=rev,
               bad=(nsa.check if any(getattr(p_, 'geom', None) is not None for b_ in bins for p_ in b_.placed) else ne.check)(bins, {int(x.rid): int(x.qty) for x in R.itertuples()}),
               util=(sum(b_.used() for b_ in bins) / (len(bins) * SW * SH)) if bins else 0.0, true_area=float((R.area * R.qty).sum()))
     return bk
@@ -387,10 +387,13 @@ def _solve(lib, d, S, SW, SH, edge, engine=None):
 
 
 def _put_any(bins, p):
-    """place piece p (nest_engine.Piece) in the first sheet of bins with room for it -> True, or False"""
-    for b_ in bins:
-        f = b_.find(p.w + ne.GAP, p.h + ne.GAP)
-        if f: b_.put(p.key, *f[1:], pair=p.pair); return True
+    """place piece p (nest_engine.Piece) in the first sheet of bins with room for it, copying a sheet before its first change
+    (bins = [sheet, copied?]) -> True, or False"""
+    for x in bins:
+        f = x[0].find(p.w + ne.GAP, p.h + ne.GAP)
+        if f:
+            if not x[1]: x[0] = copy.deepcopy(x[0]); x[1] = True
+            x[0].put(p.key, *f[1:], pair=p.pair); return True
     return False
 
 
@@ -405,15 +408,15 @@ def consolidate(bins, SW, SH, edge):
     try:
         while len(bins) > 1:
             e = min(range(len(bins)), key=lambda i: (bins[i].used(), -i))
-            rest = [copy.deepcopy(b_) for j, b_ in enumerate(bins) if j != e]
+            rest = [[b_, False] for j, b_ in enumerate(bins) if j != e]
             if not all(_put_any(rest, p) for p in sorted(ne.unplace(bins[e].placed), key=ne.SORTS['area'])): break
-            bins = rest
-        low = [i for i, b_ in enumerate(bins) if b_.used() / (SW * SH) < LOW_USE]
+            bins = [x[0] for x in rest]
+        low = [i for i, b_ in enumerate(bins) if b_.util() < LOW_USE]
         if len(low) > 1:
             try:
                 new = ne.pack(ne.unplace([p for i in low for p in bins[i].placed]), SW, SH)
             except ValueError:                          # a piece a hair over a fresh sheet (an operator hairline sheet): keep them
-                new = low
+                return bins
             if len(new) < len(low): bins = [b_ for i, b_ in enumerate(bins) if i not in low] + new
     finally:
         ne.MARGIN = m0
@@ -782,6 +785,7 @@ def _pull_wide(d, di, days, dbl, W, lib, STD, load, ledger, nxt):
         b_['mps'] = mins / max(float(b_['rows'].sheets.sum()), 1e-6)
     for m_ in set(b_['machine'] for b_ in dbl):     # day load as it will be AFTER the D039 raise (drawn sheets), so pulls never push it over 22 h
         load[(d, m_)] = sum(_final(b_['net'], len(b_['bins'])) * b_['mps'] for b_ in dbl if b_['machine'] == m_)
+    c0s = {}                                        # the later days' sheets of W per material + thk: the same until a pull is kept
     for (mt, t, sz) in dict.fromkeys((b_['mat'], b_['thk'], b_['size']) for b_ in dbl):
         ix = [i for i, b_ in enumerate(dbl) if (b_['mat'], b_['thk'], b_['size']) == (mt, t, sz) and b_['bins']]
         if not ix: continue
@@ -794,9 +798,10 @@ def _pull_wide(d, di, days, dbl, W, lib, STD, load, ledger, nxt):
             for (dd, mch, sz_), blk in X[X.day.isin(_horizon(days, di)) & (X.mat == mt) & ((X.thk - t).abs() < 1e-6) & (X.qty > 0)].groupby(['day', 'machine', 'size'], sort=True):
                 b_ = _nest(lib, dd, mch, mt, t, sz_, blk, fast=True); c[sz_] += max(b_['issue'], len(b_['bins']))
             return c
-        c0 = cost(W)
+        if (mt, t) not in c0s: c0s[(mt, t)] = cost(W)
+        c0 = c0s[(mt, t)]
         if any(v > c0[k] for k, v in cost(Wc).items()): continue
-        W = Wc
+        W = Wc; c0s.clear()
         for i, b_ in zip(ix, grpc): dbl[i] = b_
         load.clear(); load.update(loadc); ledger.extend(ledc); nxt = nxt2
     return nxt, W
@@ -840,13 +845,14 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
             key = (days.index(r.day), k) if PULL_SCOPE == 'any' else (k, days.index(r.day))
             cl.append((key + (-(sh['L'] * sh['W']), int(r.rid)), r, k, sh))
         for _, r, k, s_ in sorted(cl, key=lambda x: x[0]):
+            rs = _area(r.size) / A0                     # #432: its sheets in sheets of this block's size
             for bk in sorted(grp, key=lambda b_: (-sum(b_['W'] * b_['H'] - x.used() for x in b_['bins']), b_['machine'])):
                 i0 = W.index[W.rid == r.rid][0]; q0 = int(W.at[i0, 'qty'])
                 if q0 <= 0: break
                 sh0 = float(W.at[i0, 'sheets']); mpp = float(W.at[i0, 'min'] or 0) / q0 if 'min' in W.columns else 0.0
-                rs = _area(r.size) / A0                                                               # its sheets in sheets of this size
                 share = sh0 / q0 * rs
-                has_net = 'net' in W.columns and pd.notna(W.at[i0, 'net']); net_pc = float(W.at[i0, 'net']) / q0 * rs if has_net else 0.0
+                has_net = 'net' in W.columns and pd.notna(W.at[i0, 'net']); net0 = float(W.at[i0, 'net']) / q0 if has_net else 0.0
+                net_pc = net0 * rs
                 order = sorted(range(len(bk['bins'])), key=lambda i: (bk['bins'][i].used(), i))
                 if needs_sheet(k):                   # D167: only the sheets that hold this model
                     R_ = bk['rows']; mo_ = dict(zip(R_.rid.astype(int), R_.model)); fl_ = dict(zip(R_.rid.astype(int), R_.filler))
@@ -864,7 +870,7 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                     if max(math.ceil(net2 - 1e-6), drawn) > bk['issue0'] or ld + add > BODOR_MIN + 1e-6:
                         if pr is not None: pr = None; continue                                       # two too many: try one
                         break                                                                         # sheets to issue must not go up; no hours limit (D074)
-                    if rest is None and n + step < q0 and round(sh0 - ps / rs, 2) + 1e-9 < max(0.01, net_pc / rs * (q0 - n - step)):
+                    if rest is None and n + step < q0 and round(sh0 - ps / rs, 2) + 1e-9 < max(0.01, net0 * (q0 - n - step)):
                         # own day would keep less than its net area: no straggler left behind - take ALL remaining pieces or stop here
                         rest = (n, {i: copy.deepcopy(b_) for i, b_ in trial.items()})
                     placed = False
@@ -985,7 +991,7 @@ def build(L, pull=False, days=None):
     lib = library(); made = set(L.day if days is None else days); days = list(dict.fromkeys(L.day)); STD = _std_parts()
     _FIRST_DAY[0] = days[0] if days else ''
     W = L.copy().reset_index(drop=True); W['pull_from'] = ''; W['rid'] = range(len(W)); nxt = len(W); W['units_src'] = 0
-    W['pc_area'] = [float(r.sheets) * int(r.size.split('x')[0]) * int(r.size.split('x')[1]) * U_DEFAULT / max(int(r.qty), 1) for r in W.itertuples()]
+    W['pc_area'] = [float(r.sheets) * _area(r.size) * U_DEFAULT / max(int(r.qty), 1) for r in W.itertuples()]
     ledger, blocks = [], []
     load = W.groupby(['day', 'machine'])['min'].sum().to_dict() if 'min' in W.columns else {}
     walk = walk_days(days, made, pull)
@@ -1116,7 +1122,7 @@ def summary(blocks):
                               programs=(b.get('nest_choice') or {}).get('programs', ''), sheets_hybrid=(b.get('nest_choice') or {}).get('sheets_hybrid', ''),
                               programs_hybrid=(b.get('nest_choice') or {}).get('programs_hybrid', ''), nest_choice=(b.get('nest_choice') or {}).get('note', ''),
                               operator_programs='; '.join(b.get('patterns') or []),      # D164 operator programs reused
-                              remnant_layouts=';'.join(str(k) for k in b.get('low_use', {})),   # #432: cut from a remnant (NR42)
+                              remnant_layouts=';'.join(str(k) for k in b.get('low_use', ())),   # #432: cut from a remnant (NR42)
                               review='; '.join(b['review'])) for b in blocks])
 
 
