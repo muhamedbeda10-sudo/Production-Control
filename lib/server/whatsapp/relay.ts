@@ -3,7 +3,7 @@ import { envSecret, secretOk } from "@/lib/server/scheduler";
 import { cardText, relaySender, splitText, type WaKind } from "@/lib/domain/whatsapp";
 import type { RelayMessage } from "@/lib/schemas/whatsapp";
 import { type FetchedMedia } from "./client";
-import { AI_PHOTO_MAX_BYTES } from "@/lib/domain/ai";
+import { AI_PHOTO_MAX_BYTES } from "@/lib/domain/photoOutput";
 import { receive, type Outbox } from "./inbound";
 
 // The relay of a linked WhatsApp (ADR 0064; Beda 12-12, while only his own number is there): Hermes, beside the app

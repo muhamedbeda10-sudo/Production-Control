@@ -3,9 +3,8 @@ import { NOT_SIGNED_IN } from "@/lib/domain/result";
 import { aiPageContext } from "@/lib/domain/aiScreen";
 import { abandonTurn, answerTurn, openTurn, prepareTurn } from "@/lib/server/ai/turn";
 import { keepTurnPhoto } from "@/lib/server/ai/chatPhotos";
-import { isPhotoMediaType } from "@/lib/domain/photoOutput";
+import { AI_PHOTO_MAX_BYTES, isPhotoMediaType } from "@/lib/domain/photoOutput";
 import { sniffImage } from "@/lib/domain/uploadFiles";
-import { AI_PHOTO_MAX_BYTES } from "@/lib/domain/ai";
 import { formatNumber } from "@/lib/domain/format";
 
 // One question to the AI assistant, answered as a stream of JSON lines:

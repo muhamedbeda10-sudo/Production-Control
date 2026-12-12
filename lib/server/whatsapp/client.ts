@@ -2,7 +2,7 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { SECRET_RE, secretOk } from "@/lib/server/scheduler";
 import type { WaOut } from "@/lib/domain/whatsapp";
-import { AI_PHOTO_MAX_BYTES } from "@/lib/domain/ai";
+import { AI_PHOTO_MAX_BYTES } from "@/lib/domain/photoOutput";
 
 // The factory's WhatsApp number on Meta's Cloud API (ADR 0064): its settings from the server's environment, the
 // webhook's signature check, and the three calls the app makes (send a message, mark one read, fetch a photo).

@@ -14,7 +14,8 @@ import { deleteAiConversations, loadAiConversation, pinAiConversations, renameAi
 import { loadAiChat } from "@/app/ai/panel/actions";
 import { useSpeechInput } from "@/lib/speechInput";
 import { useAutoGrow } from "@/lib/autoGrow";
-import { AI_MAX_QUESTION, AI_PHOTO_QUESTION, aiModel, usdText, type AiChatTurn, type AiStep } from "@/lib/domain/ai";
+import { AI_PHOTO_QUESTION } from "@/lib/domain/photoOutput";
+import { AI_MAX_QUESTION, aiModel, usdText, type AiChatTurn, type AiStep } from "@/lib/domain/ai";
 import { AI_CONVERSATION_TITLE_MAX, followupsOf, hasPageSuggestions, questionsOf, suggestionsFor, withoutFollowups } from "@/lib/domain/aiAnswer";
 import { durationText } from "@/lib/domain/format";
 import { onHandedQuestion, takeHandedQuestion, type HandedAbout } from "@/lib/aiAsk";

@@ -9,7 +9,7 @@ import { decideAiAction } from "@/lib/server/ai/actions";
 import { AI_ACTIONS } from "@/lib/server/ai/tools";
 import { abandonTurn, answerTurn, openTurn, prepareTurn } from "@/lib/server/ai/turn";
 import { keepTurnPhoto, type TurnImage } from "@/lib/server/ai/chatPhotos";
-import { AI_PHOTO_QUESTION } from "@/lib/domain/ai";
+import { AI_PHOTO_QUESTION } from "@/lib/domain/photoOutput";
 import { factoryDayISO, factoryDayStart } from "@/lib/domain/dates";
 import type { AiActionCard } from "@/lib/domain/aiActions";
 import {

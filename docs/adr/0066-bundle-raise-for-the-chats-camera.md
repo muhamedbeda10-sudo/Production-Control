@@ -1,6 +1,6 @@
 # The /ai bundle baseline raised for the chat's camera
 
-Beda, 12-12 (#520, ADR 0061): the assistant must take a shift paper's photo in the app's chat, as it does on WhatsApp (ADR 0064). The chat's box gains a camera button, the photo's chip and the sent photo in the question's bubble; /ai grows 309.8 → 310.5 kB first-load JS, over its exception limit (`tests/guards/baseline/bundleBudget.json`, ADR 0037).
+Beda, 12-12 (#520, ADR 0061): the assistant must take a shift paper's photo in the app's chat, as it does on WhatsApp (ADR 0064). The chat's box gains a camera button, the photo's chip and the sent photo in the question's bubble; /ai grows 309.8 → 310.6 kB first-load JS, over its exception limit (`tests/guards/baseline/bundleBudget.json`, ADR 0037).
 
 Already trimmed in the same change: the photo shrinking (`lib/photoShrink.ts`) loads only when a photo is picked, and the clicked-on chip and the photo chip are one component. No engine code reaches a client chunk (checked by the same script). Only /ai's figure is re-taken, as it stood on this change's build; the rule stays: an exception may only shrink, a later raise needs its own ADR (docs/performance.md 5).
 

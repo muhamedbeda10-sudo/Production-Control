@@ -538,8 +538,6 @@ const PHOTO_TAG = "[photo sent with this question: file #";
 export const photoPlaceholder = (fileId: number | string) => `${PHOTO_TAG}${fileId}]`;
 const photoOfPlaceholder = (text = "") => (text.startsWith(PHOTO_TAG) && text.endsWith("]") ? Number(text.slice(PHOTO_TAG.length, -1)) || undefined : undefined);
 
-/** What a question says when a photo comes with no words, whatever channel it came through. */
-export const AI_PHOTO_QUESTION = "سجّل الورقة دي.";
 
 type Block = { type?: string; text?: string; id?: string; name?: string; input?: { purpose?: unknown }; content?: unknown; tool_use_id?: string };
 
@@ -618,7 +616,3 @@ export function writesArabic(text: string): boolean {
 
 /** The longest question taken, in characters. */
 export const AI_MAX_QUESTION = 4000;
-
-/** The largest photo sent with a question, in bytes, whatever channel it came through: the Claude API's limit for one
- *  image is 5 MB as base64, which is 4/3 of the file (the chat's camera shrinks a phone photo well below it). */
-export const AI_PHOTO_MAX_BYTES = Math.floor((5 * 1024 * 1024 * 3) / 4);
