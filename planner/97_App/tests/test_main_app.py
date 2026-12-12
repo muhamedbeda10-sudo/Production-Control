@@ -99,6 +99,11 @@ class MainAppTest(unittest.TestCase):
         self.assertFalse(any('NEW1' in n for n in t['notes']))              # its hours come from Plant setup now
         self.assertTrue(any('left out' in n and 'HEG' in n for n in t['notes']))
 
+    def test_a_plan_build_gets_each_machines_active_flag_and_thickness_range(self):
+        """#256, #492 (ADR 0033, ADR 0054): what a build knows of Plant setup's machines, by plan code; a range not typed is open"""
+        self.assertEqual(M.plan_machines(), dict(BOD1=dict(active=True, thk=[1, 16]), BOD2=dict(active=False, thk=[1, 20]),
+                                                 NEW1=dict(active=True, thk=[None, None])))
+
     def test_capacity_inactive_machine_has_no_hours(self):
         lib = capacity.library(app.CFG)
         plan = dict(days=['30-Nov Mon'], issue={}, fins=[], profiles=[], finished=[])
