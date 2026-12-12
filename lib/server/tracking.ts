@@ -787,11 +787,11 @@ export async function engineTrackerRecordedBefore(before: number, recordedBefore
 
 /** The Plan Tracker's Weekly view from the sheet's Weekly Plan tab (lib/tracking/engineWeekly.ts): one week, by delivery
  *  day, each MO's engine progress filling the week's promises. `week` = the sheet's week number (?plan=), null = the
- *  week in force today. Null when there are no inputs or the tab has no week. */
-export async function engineWeekly(week: number | null): Promise<WeeklyPlanTracker | null> {
+ *  week in force today (or on day `asOf`, ISO). Null when there are no inputs or the tab has no week. */
+export async function engineWeekly(week: number | null, asOf?: string): Promise<WeeklyPlanTracker | null> {
   const [held, t] = await Promise.all([inputsInForce(), engineTracker()]);
   if (!held || !t) return null;
-  const w = engineWeeklyTracker(weeklyPlanLines(held.inp.weekly), t.tr, week, serialOf(factoryDayISO(new Date())) ?? 0);
+  const w = engineWeeklyTracker(weeklyPlanLines(held.inp.weekly), t.tr, week, serialOf(asOf ?? factoryDayISO(new Date())) ?? 0);
   return w.planNo === null ? null : w;
 }
 

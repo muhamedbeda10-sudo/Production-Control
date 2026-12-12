@@ -63,3 +63,19 @@ export async function getDowntimeDay(dateISO: string): Promise<DowntimeDay> {
     machines: machines.map((m) => ({ id: m.id, code: m.code, name: m.name, dept: m.dept, centre: machineWorkCentre(m.dept, m.center) })),
   };
 }
+
+/** The machine-hours lost to stops in a window (factory days), each with its department and machine (the stops' Pareto:
+ *  the assistant's get_delay_pareto, the weekly summary). */
+export async function stopHoursIn(fromISO: string, toISO: string, now: Date) {
+  const rows = await prisma.machineDowntime.findMany({
+    where: downtimeWindowWhere(fromISO, toISO),
+    select: { date: true, hours: true, startTime: true, endTime: true, endsNextDay: true, isOpen: true, endDate: true, reasonCode: true, reason: true, customDept: true, customName: true, machine: { select: { dept: true, code: true } } },
+  });
+  return rows.map((r) => ({
+    dept: r.machine?.dept ?? r.customDept ?? "",
+    reasonCode: r.reasonCode,
+    reason: r.reason,
+    hours: downtimeHoursInRange(r, fromISO, toISO, now),
+    machine: r.machine?.code ?? r.customName ?? "Unlisted",
+  })).filter((r) => r.hours > 0);
+}
