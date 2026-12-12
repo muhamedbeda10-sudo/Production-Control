@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   PLANT_CENTERS, PLANT_DEPTS, deptMoveRefusal, isPlantCenter, machineRefusal, normalizePlantCode, parseCrew, parsePlantLines, placeLabel,
-  plantLinesLabel, readPlanCode, readThickness, serializePlantLines, thicknessRefusal,
+  plantLinesLabel, readPlanCode, readSpeedPct, readThickness, serializePlantLines, thicknessRefusal,
 } from "./plant";
 import { machineWorkCentre } from "./shifts";
 
@@ -50,8 +50,22 @@ describe("thickness", () => {
   });
 });
 
+describe("cutting speed setting (#493, ADR 0057)", () => {
+  it("reads a percentage, blank as null (= 100), nonsense as NaN", () => {
+    expect(readSpeedPct("")).toBeNull();
+    expect(readSpeedPct("35")).toBe(35);
+    expect(readSpeedPct(" 35 % ")).toBe(35);
+    expect(readSpeedPct("37,5")).toBe(37.5);
+    expect(readSpeedPct("120")).toBe(120);
+    expect(readSpeedPct("0")).toBeNaN();
+    expect(readSpeedPct("0.04")).toBeNaN();
+    expect(readSpeedPct("201")).toBeNaN();
+    expect(readSpeedPct("fast")).toBeNaN();
+  });
+});
+
 describe("machine checks", () => {
-  const ok = { code: "B4-10", name: "Bodor 3K watt", planCode: "BOD1", thkMinMm: 1, thkMaxMm: 16, lines: "TR,LV" };
+  const ok = { code: "B4-10", name: "Bodor 3K watt", planCode: "BOD1", thkMinMm: 1, thkMaxMm: 16, cutSpeedPct: 35, lines: "TR,LV" };
   it("passes a whole machine and names what is missing", () => {
     expect(machineRefusal(ok)).toBeNull();
     expect(machineRefusal({ ...ok, planCode: "" })).toBeNull();
@@ -60,6 +74,8 @@ describe("machine checks", () => {
     expect(machineRefusal({ ...ok, planCode: null })).toMatch(/plan code/);
     expect(machineRefusal({ ...ok, lines: "" })).toMatch(/line/);
     expect(machineRefusal({ ...ok, thkMinMm: 20 })).toMatch(/thinnest/i);
+    expect(machineRefusal({ ...ok, cutSpeedPct: null })).toBeNull();
+    expect(machineRefusal({ ...ok, cutSpeedPct: NaN })).toMatch(/cutting speed/i);
   });
 
   it("keeps a machine with records in its department", () => {

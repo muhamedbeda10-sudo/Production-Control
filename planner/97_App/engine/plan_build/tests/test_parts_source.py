@@ -36,9 +36,13 @@ def library_units():
 
 
 def library_copy(d, change):
-    """a library root in `d` holding the cut parts file after change(rows) -> rows"""
+    """a library root in `d`: the library as it is (its other files and folders linked), the cut parts file after
+    change(rows) -> rows. The plan times its laser rows from the parts' outlines (#493), so it reads the whole library"""
     C = change(pd.read_csv(PS.path(ROOT)))
-    os.makedirs(os.path.join(d, os.path.dirname(PS.FILE)))
+    lib = os.path.dirname(PS.FILE); os.makedirs(os.path.join(d, lib))
+    for top, names in ((lib, os.listdir(os.path.join(ROOT, lib))), ('', ['02_Machines'])):
+        for n in names:
+            if n != os.path.basename(PS.FILE): os.symlink(os.path.join(ROOT, top, n), os.path.join(d, top, n))
     C.to_csv(PS.path(d), index=False, lineterminator='\n')
     return d
 

@@ -9,7 +9,7 @@
 import collections, json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); PLAN = os.path.join(os.path.dirname(HERE), 'plan'); sys.path.insert(0, PLAN)
 import pandas as pd
-import machines as MC
+import machines as MC, cut_time as CT
 
 
 def _block(path, start, end):
@@ -28,13 +28,27 @@ def _lasers(**thk):
     return {c: dict(active=True, thk=thk.get(c, [None, None])) for c in ('BOD1', 'BOD2')}
 
 
-def _assign(tmp_path, monkeypatch, machines, day=DAY):
+class _Minutes(CT.Timer):
+    """cut_time as the Bodor block reads it, on a day with no drawings: a row's minutes = its sheets x the minutes a
+    sheet of its thickness (the figures the share read before #493), alike on both Bodors unless one is `slow`"""
+    PER_SHEET = {1.5: 9, 2: 10, 3: 12, 4: 8.5, 5: 31, 6: 36, 8: 45, 10: 55, 12: 65, 16: 90, 20: 120}
+
+    tab = {'BOD1': {}}                                   # the library has parameters (none: the share goes by sheets)
+
+    def __init__(self, **slow): self.slow = slow
+    def Timer(self, ms): self.ms = ms; return self
+    def minutes(self, machine, mat, thk, sheets, pierces):
+        return sheets * self.PER_SHEET[min(self.PER_SHEET, key=lambda x: abs(x - thk))] * self.slow.get(machine, 1)
+
+
+def _assign(tmp_path, monkeypatch, machines, day=DAY, timer=None):
     monkeypatch.chdir(tmp_path)
     if machines is None: monkeypatch.delenv('PLAN_MACHINES', raising=False)
     else: monkeypatch.setenv('PLAN_MACHINES', json.dumps(machines))
-    g = {'pd': pd, 'MC': MC, 'flags': []}
-    exec(_block(os.path.join(PLAN, 'plan.py'), 'SH=', '    k=min'), g)          # the real sheet sizes and minutes per sheet
-    g['L'] = pd.DataFrame(dict(day, day='Sun', size='1220x2440'))
+    monkeypatch.setattr(CT, 'geometry', lambda L: [(std, 0) for std in L['std']])       # no drawings: a row's sheets
+    g = {'pd': pd, 'MC': MC, 'CT': timer or _Minutes(), 'flags': []}
+    exec(next(l for l in open(os.path.join(PLAN, 'plan.py'), encoding='utf-8').read().split('\n') if l.startswith('SH=')), g)   # the real sheet sizes
+    g['L'] = pd.DataFrame(dict(day, day='Sun', size='1220x2440', mat='MS HR'))
     assert '\nMS=MC.from_env()' in open(os.path.join(PLAN, 'plan.py'), encoding='utf-8').read(); exec('MS=MC.from_env()', g)
     exec(_block(os.path.join(PLAN, 'plan.py'), 'BOD=MC.lasers(MS)', '    load[day]='), g)
     return g
@@ -145,3 +159,54 @@ def test_release_item_3_lists_rows_on_a_bodor_that_does_not_cut_their_thickness(
     assert g['res'][3] == [('Sun', 'Bodor 1', 'does not cut 8 mm in Plant setup', '2 rows'),
                            ('Sun', 'Bodor 1', 'does not cut 0.8 mm in Plant setup', '1 rows')]      # blocks the release
     assert g['info'] == []
+
+
+def test_a_slower_bodor_is_given_less_of_the_day(tmp_path, monkeypatch):
+    """#493 (ADR 0057): a group is weighed on each Bodor by that laser's own minutes for it. Bodor 2 at half the speed:
+    kept as before (BEFORE) it would cut 6.4 h against Bodor 1's 3.1 h; the share now ends at 4.0 h against 4.3 h"""
+    slow = _Minutes(**{'Bodor 2': 2})
+    g = _assign(tmp_path, monkeypatch, _lasers(), timer=slow)
+    L = g['L']
+    kept = {m: round(sum(slow.minutes(m, '', r.thk, r['std'], 0) for (_, r), was in zip(L.iterrows(), BEFORE) if was == m) / 60, 1) for m in MC.BODORS}
+    assert kept == {'Bodor 1': 3.1, 'Bodor 2': 6.4} and g['load']['Sun'] == {'Bodor 1': 4.3, 'Bodor 2': 4.0}
+    assert list(L.machine) == ['Bodor 2', 'Bodor 1', 'Bodor 1', 'Bodor 2', 'Bodor 1', 'Bodor 1']
+    assert (L.groupby(['model', 'thk']).machine.nunique() == 1).all()                 # a model's thickness nest is still not split
+
+
+def test_a_library_with_no_laser_parameters_still_shares_the_day_by_sheets(tmp_path, monkeypatch):
+    """#493: no parameters at all = no minutes (the hours read 0); the nests are shared by their sheets, never all on one Bodor"""
+    blind = _Minutes(); blind.tab = {}; blind.minutes = lambda *a: 0.0
+    g = _assign(tmp_path, monkeypatch, _lasers(), timer=blind)
+    assert set(g['L'].machine) == {'Bodor 1', 'Bodor 2'} and g['load']['Sun'] == {'Bodor 1': 0.0, 'Bodor 2': 0.0}
+    assert g['L'].groupby('machine').sheets.sum().to_dict() == {'Bodor 1': 11.0, 'Bodor 2': 10.0}
+
+
+# ---- machines.share: the day's nest groups between the lasers, as a function of its own (plan.py's block calls it; a
+# What-if with a laser down calls it with that laser left out)
+W = {'Bodor 1': {('M1', 3.0): 60, ('M2', 3.0): 50, ('M3', 8.0): 40}, 'Bodor 2': {('M1', 3.0): 120, ('M2', 3.0): 100, ('M3', 8.0): 80}}
+
+
+def test_share_weighs_a_group_on_each_laser_and_evens_the_day():
+    asg = MC.share(W, lambda thk: list(W))
+    assert asg == {('M1', 3.0): 'Bodor 1', ('M2', 3.0): 'Bodor 2', ('M3', 8.0): 'Bodor 1'}     # 100 on each, not 150 / 80
+    assert list(asg) == [('M1', 3.0), ('M2', 3.0), ('M3', 8.0)]                              # the heaviest group first
+
+
+def test_share_keeps_a_group_off_a_laser_that_may_not_take_it():
+    thin_only = lambda thk: ['Bodor 1'] if thk > 5 else ['Bodor 1', 'Bodor 2']
+    heavy = {k: {**w, ('M4', 8.0): 500} for k, w in W.items()}
+    asg = MC.share(heavy, thin_only)
+    assert {g: k for g, k in asg.items() if g[1] > 5} == {('M3', 8.0): 'Bodor 1', ('M4', 8.0): 'Bodor 1'}
+    assert {asg[('M1', 3.0)], asg[('M2', 3.0)]} == {'Bodor 2'}                               # the thin work makes room
+
+
+def test_share_with_one_laser_puts_the_day_on_it():
+    assert set(MC.share({'Bodor 2': W['Bodor 2']}, lambda thk: ['Bodor 2']).values()) == {'Bodor 2'}
+    assert MC.share({'Bodor 1': {}, 'Bodor 2': {}}, lambda thk: ['Bodor 1']) == {}
+
+
+def test_the_speed_setting_is_read_from_the_list_and_a_list_without_it_cuts_at_full_speed():
+    assert MC.speed('Bodor 2', {'BOD2': {'active': True, 'thk': [None, 5], 'speed': 35}}) == 0.35
+    assert MC.speed('Bodor 1', {'BOD1': {'active': True, 'thk': [None, None], 'speed': None}}) == 1.0
+    assert MC.speed('Bodor 1', MC._records({'BOD1': True})) == 1.0                         # a build made before #492
+    assert MC.speed('Bodor 1', None) == 1.0

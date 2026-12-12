@@ -51,6 +51,15 @@ class Capacity(unittest.TestCase):
         self.assertFalse(any('estimated' in n for n in r['notes']))
         self.assertTrue(any('estimated' in n for n in C.compute(plan(issue=issue), LIB, {})['notes']))
 
+    def test_the_notes_say_what_the_bodor_hours_rest_on(self):
+        # 493 (ADR 0057): the build's own note on its hours (other.json 'cut_time') is shown, a plan built before has none
+        ct = dict(source='laser cut parameters (library) x each machine\'s speed setting (Plant setup); cut and pierces only',
+                  speed_pct={'Bodor 1': 35.0, 'Bodor 2': 35.0}, estimated=['Bodor 2 Carbon 4 mm: between the 3 and 5 mm rows'])
+        notes = C.compute(plan(), LIB, {}, {'03-Dec Thu': {'Bodor 1': 20, 'Bodor 2': 11}}, ct)['notes']
+        self.assertTrue(any(n.startswith('Bodor hours: laser cut parameters') and 'Bodor 1 at 35 %, Bodor 2 at 35 %' in n for n in notes))
+        self.assertTrue(any('Bodor 2 Carbon 4 mm: between the 3 and 5 mm rows' in n for n in notes))
+        self.assertFalse(any(n.startswith('Bodor hours:') for n in C.compute(plan(), LIB, {}, {'03-Dec Thu': {'Bodor 1': 20}})['notes']))
+
     def test_fin_share_and_unknown_kva(self):
         fins = [{'Day': '03-Dec Thu', 'Model (BOM)': 'M1', 'MO': 'A', 'Units': 10}, {'Day': '03-Dec Thu', 'Model (BOM)': 'M1', 'MO': 'A', 'Units': 10},
                 {'Day': '03-Dec Thu', 'Model (BOM)': 'M2', 'MO': 'B', 'Units': 15}, {'Day': '03-Dec Thu', 'Model (BOM)': 'M3', 'MO': 'C', 'Units': 5}]

@@ -81,14 +81,22 @@ export function plantLinesLabel(csv: string | null | undefined): string {
   return lines.length === SHOP_LINES.length ? "Both shops" : lines.map((l) => SHOP_LABEL[l]).join(", ");
 }
 
-/** A thickness in mm out of a form field: null when blank, NaN when it is not
- *  a thickness (0 < t ≤ 100). */
-export function readThickness(raw: string): number | null {
+/** A figure out of a form field, to `decimals`: null when blank, NaN when it is not one in 0 < n ≤ max (rounded
+ *  first: a figure that rounds to 0 is none). */
+function readBounded(raw: string, max: number, decimals: number): number | null {
   const s = raw.trim().replace(",", ".");
   if (s === "") return null;
-  const n = Number(s);
-  return Number.isFinite(n) && n > 0 && n <= 100 ? Math.round(n * 100) / 100 : NaN;
+  const n = Math.round(Number(s) * 10 ** decimals) / 10 ** decimals;
+  return Number.isFinite(n) && n > 0 && n <= max ? n : NaN;
 }
+
+/** A thickness in mm out of a form field: null when blank, NaN when it is not
+ *  a thickness (0 < t ≤ 100). */
+export const readThickness = (raw: string): number | null => readBounded(raw, 100, 2);
+
+/** A machine's cutting speed setting out of a form field, in % of its parameter speed (#493, ADR 0057): null when
+ *  blank (= 100), NaN when it is not a setting (0 < p ≤ 200). */
+export const readSpeedPct = (raw: string): number | null => readBounded(raw.trim().replace(/%$/, ""), 200, 1);
 
 /** Why a thickness range is refused — null when it holds. */
 export function thicknessRefusal(min: number | null, max: number | null): string | null {
@@ -105,6 +113,8 @@ export interface MachineFields {
   planCode: string | null;
   thkMinMm: number | null;
   thkMaxMm: number | null;
+  /** null = none typed (100 %); NaN = typed but not a setting. */
+  cutSpeedPct: number | null;
   lines: string;
 }
 
@@ -114,6 +124,7 @@ export function machineRefusal(f: MachineFields): string | null {
   if (!f.name.trim()) return "Enter the machine's name.";
   if (f.planCode === null) return "The plan code is letters, digits, - and _, up to 20 (BOD1).";
   if (!f.lines) return "Pick at least one line the machine works for.";
+  if (Number.isNaN(f.cutSpeedPct)) return "The cutting speed is a percentage above 0 (up to 200); leave it blank for 100.";
   return thicknessRefusal(f.thkMinMm, f.thkMaxMm);
 }
 

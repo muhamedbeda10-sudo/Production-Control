@@ -224,9 +224,19 @@ _Avoid_: toggle, setting (a Settings value is a figure the plant keeps), env swi
 ## Planning
 
 **Planning library**:
-The transformer models, their cut parts and gaps, the sheet cut minutes by thickness and the fin machine's rate by kVA that the planner plans with. Kept in the app's database and edited on Admin → Planning library (ADR 0043); the planner reads it back as its library files.
+The transformer models, their cut parts and gaps, the sheet cut minutes by thickness, each laser's **Laser cut parameters** and the fin machine's rate by kVA that the planner plans with. Kept in the app's database and edited on Admin → Planning library (ADR 0043); the planner reads it back as its library files.
 _Avoid_: cutting library (the Cut parts table alone), library CSVs, planner database
 _Arabic_: مكتبة التخطيط
+
+**Laser cut parameters**:
+A laser's cut speed (mm/s) and time of one pierce (s) for a material class (Carbon or Stainless) and a thickness, as read off the machine. A **Planning library** table; with the machine's **Speed setting** they give the minutes of a laser row: cut length / (cut speed x speed setting) + pierces x pierce time (ADR 0057).
+_Avoid_: sheet cut times (the old minutes per sheet by thickness), cut factor
+_Arabic_: بارامترات قص الليزر
+
+**Speed setting**:
+The share of its parameter speed a machine really cuts at, typed on the machine in Plant setup as "Cutting speed (%)" (blank = 100; 35 on the two Bodors, Beda 12-12).
+_Avoid_: factor, override, correction
+_Arabic_: نسبة سرعة القص
 
 **Plan method**:
 How the days of a plan are chosen: As file, Batch by model, Complete sets, Least scrap (automatic), or **Manual**.

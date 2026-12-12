@@ -281,6 +281,9 @@ model Machine {
   // The thicknesses it cuts, in mm — null = not limited / not given.
   thkMinMm     Float?
   thkMaxMm     Float?
+  // Its cutting speed setting, in % of the parameter speed (the Bodors really run at 35) — null = 100. The planner
+  // times a laser row by the library's cut parameters x this (#493, ADR 0057).
+  cutSpeedPct  Float?
   // The product lines it works for (CSV of TR, LV).
   productLines String      @default("TR,LV")
   note         String?
@@ -1588,6 +1591,25 @@ model LibSheetCutTime {
   confidence   String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+}
+
+/// A laser's own cut parameters by material class and thickness, as its Layer Setting screen shows them:
+/// laser_cut_params.csv (#493, ADR 0057). machineCode = the machine's plan code; material = Carbon | Stainless.
+model LibLaserCutParam {
+  id          Int      @id @default(autoincrement())
+  ord         Int
+  machineCode String
+  material    String
+  thkMm       Decimal
+  cutSpeedMmS Decimal
+  pierceS     Decimal?
+  source      String?
+  confidence  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([machineCode, material, thkMm])
+  @@index([ord])
 }
 
 /// The fin machine's complete fin sets a day by kVA band: fin_capacity.csv (D030).
