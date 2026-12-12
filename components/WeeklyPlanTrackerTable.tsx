@@ -327,14 +327,14 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu }: { day: WeeklyPlanDa
               </span>
             )}
             {c.osp > 0 && (
-              <span className="block text-label font-bold text-brand-ink" title={`${c.osp} pcs of this day's promise are outsourced (OSP) — made outside, not by our departments`}>
+              <span className="block whitespace-nowrap text-label font-bold text-brand-ink" title={`${c.osp} pcs of this day's promise are outsourced (OSP) — made outside, not by our departments`}>
                 OSP {c.osp}
               </span>
             )}
             {c.auto && (
               // earlier weeks dated them and this week's sheet forgot to carry them (ADR 0048)
-              <span className="block text-label font-bold text-brand-ink" title={`${c.auto.qty} pcs added by the app: week ${c.auto.from.join(", ")} planned them, the order has not made them, and this week's sheet does not carry them`}>
-                ADDED {c.auto.qty} · W{c.auto.from.join(", W")}
+              <span className="block whitespace-nowrap text-label font-bold text-brand-ink" title={`${c.auto.qty} pcs added by the app: week ${c.auto.from.join(", ")} planned them, the order has not made them, and this week's sheet does not carry them`}>
+                +{c.auto.qty} W{c.auto.from.join("·")}
               </span>
             )}
           </td>

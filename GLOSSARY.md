@@ -90,7 +90,7 @@ The newest weekly plan whose week (from Saturday) has started on the report day;
 _Arabic_: الخطة الأسبوعية السارية
 
 **Backlog**:
-What earlier weekly plans dated for an **MO**'s component and it has not made: the balance lines the planner writes (`BLNC FRM WEEK-xx`), plus what the app adds when a weekly plan forgot to carry it (shown ADDED). It closes first: made fills the oldest week first.
+What earlier weekly plans dated for an **MO**'s component and it has not made: the balance lines the planner writes (`BLNC FRM WEEK-xx`), plus what the app adds when a weekly plan forgot to carry it (shown in green as +qty and the week it comes from, e.g. +2 W48). It closes first: made fills the oldest week first.
 _Avoid_: carry-over, leftover
 _Arabic_: المتأخرات (الباك لوج)
 
