@@ -47,7 +47,7 @@ export interface LibTableSpec {
 /** The models' sheets per unit by thickness (1220x2440 equivalents): one column a thickness in the file, one map here. */
 export const MODEL_THICKNESSES = ["1mm", "1.5mm", "2mm", "3mm", "4mm", "5mm", "6mm", "8mm", "10mm", "16mm", "20mm"] as const;
 
-/** A cut part's plan group: the assembly it is cut with (the planner's `parts_source.PLAN_GROUPS`, ADR 0051). */
+/** A cut part's plan group: the assembly it is cut with (the planner's `parts_source.PLAN_GROUPS`, ADR 0053). */
 export const PLAN_GROUPS = ["TN", "TC", "CF", "CB"] as const;
 
 const t = (header: string, field: string, required = false): LibColumn => ({ header, field, kind: "text", required });

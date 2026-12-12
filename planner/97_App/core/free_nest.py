@@ -39,7 +39,7 @@ def models(cfg):
 
 
 def _stamp(cfg):
-    """what a model's parts are read from, as one stamp: the library's cut parts (ADR 0051: written again only when the app
+    """what a model's parts are read from, as one stamp: the library's cut parts (ADR 0053: written again only when the app
     sends other rows, main_app.sync_library) and the engine's assemblies / ERP pickles. A change gives new parts"""
     base = os.path.join(cfg['engine_dir'], 'plan_build')
     files = [os.path.join(cfg['library_root'], '10_TX_Library', 'tx_cut_parts.csv')] + [os.path.join(base, f) for f in ('A.pkl', 'B.pkl')]

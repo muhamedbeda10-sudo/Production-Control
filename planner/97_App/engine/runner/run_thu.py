@@ -1,6 +1,6 @@
 ﻿# TX cutting plan from pLAN 1 (all open quantities, Thu 03-Dec to Thu 10-Dec-2026, 30 sets/day): the ONE build (99_Scripts/tx/plan_build, unchanged) in no-nesting, quantities-only mode.
 # Usage:  E:\CL\.venv\Scripts\python run_thu.py [VERSION]     (default v1)
-# 1 demand (make_demand.py)  2 fresh copy of the build code + the assemblies / ERP pickles into _run (the cut parts are read from the library, ADR 0051)  3 plan.py  4 build_xlsx3.py via nonest.py
+# 1 demand (make_demand.py)  2 fresh copy of the build code + the assemblies / ERP pickles into _run (the cut parts are read from the library, ADR 0053)  3 plan.py  4 build_xlsx3.py via nonest.py
 # 5 recalc in Office (Excel COM / LibreOffice)  6 plan flags  7 release_check2.py via nonest.py
 import os, sys, shutil, subprocess, json, glob, hashlib, time, re
 HERE = os.path.dirname(os.path.abspath(__file__)); CL = os.path.normpath(os.path.join(HERE, '..', '..'))

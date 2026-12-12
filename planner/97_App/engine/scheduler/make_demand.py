@@ -26,7 +26,7 @@ def inputs_fingerprint(P, runplan):
     for k in ('weekly_plan_file', 'demand_file', 'tracker_file'):
         if P.get(k): files[P[k]] = os.path.join(HERE, P[k])
     files['10_TX_Library/tx_models.csv'] = os.path.join(CL, '10_TX_Library', 'tx_models.csv')
-    files['10_TX_Library/tx_cut_parts.csv'] = os.path.join(CL, '10_TX_Library', 'tx_cut_parts.csv')      # ADR 0051: the parts list the build reads
+    files['10_TX_Library/tx_cut_parts.csv'] = os.path.join(CL, '10_TX_Library', 'tx_cut_parts.csv')      # ADR 0053: the parts list the build reads
     files['plan_build/plan/sched.json (MO lookup)'] = os.path.join((os.environ.get('ATC_ENGINE') or os.path.join(CL, '99_Scripts', 'tx')), 'plan_build', 'plan', 'sched.json')
     files['_run/plan/L.pkl (rates)'] = os.path.join(runplan, 'L.pkl')
     files['_run/plan/cut_ahead.json'] = os.path.join(runplan, 'cut_ahead.json')

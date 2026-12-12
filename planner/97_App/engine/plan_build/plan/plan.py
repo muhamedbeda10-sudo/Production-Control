@@ -1,7 +1,7 @@
 import pandas as pd, json, math, os, re, collections
 import machines as MC, parts_source
 MS=MC.from_env()          # #256: the machines active in Plant setup (machines.json for the release check)
-P=parts_source.load()        # ADR 0051: the library's cut parts as the app sent them (was a frozen pickle)
+P=parts_source.load()        # ADR 0053: the library's cut parts as the app sent them (was a frozen pickle)
 A=pd.read_pickle('../A.pkl'); B=pd.read_pickle('../B.pkl')
 MADE=list(json.load(open('sched.json')))      # the days this build makes
 # D184 (Beda 04-12: a day of a build is that day of the week plan): when the build makes only some days, make_demand also writes

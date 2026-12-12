@@ -41,7 +41,7 @@
 
 ## Planner (`planner/`, since 9 Dec 2026)
 - The planning engine and the cutting library live in `planner/` (ADR 0004; was the Planning- repo, merged with its full history; nothing is developed there any more, and it is archived once the server builds `atc-planner` from here). Before changing anything there, read `planner/CLAUDE.md`.
-- The cutting plan's parts list is the Planning library's cut parts: `plan.py` and the scheduler read `tx_cut_parts.csv` through one reader, `plan_build/plan/parts_source.py` (laser rows in the cut set only; ADR 0050, #462, on `dev`); `P.pkl` is no longer read by the build.
+- The cutting plan's parts list is the Planning library's cut parts: `plan.py` and the scheduler read `tx_cut_parts.csv` through one reader, `plan_build/plan/parts_source.py` (laser rows in the cut set only; ADR 0053, #462, on `dev`); `P.pkl` is no longer read by the build.
 - Two images, each built only when its own files change on `master`: the app (`deploy.yml`, everything outside `planner/`) and `atc-planner` (`planner-image.yml`; the release PR's tested image is pushed as `:tree-<key>` and promoted on `master`, not rebuilt, ADR 0051). Details in `DEPLOY.md`.
 
 ## AI calls
