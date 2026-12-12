@@ -60,8 +60,8 @@ export function diffHashes(before: Record<string, string>, after: Record<string,
   return out;
 }
 
-/** A run's figures as the lock compares them: the app's result keys, and the MO figures also as the frozen engine's
- *  Orders grid (`orders`: result.orders in its field order), so `--reference` keeps comparing them with the oracle. */
+/** A run's figures as the lock compares them: the app's result keys, and the MO figures also as the old Orders grid
+ *  (`orders`: result.orders in its field order). */
 export function comparedOutput(out: TrackOutput | Record<string, unknown>): Record<string, unknown> {
   const all: Record<string, unknown> = { ...out }, result = (out as Partial<TrackOutput>).result;
   if (result && !("orders" in all)) all.orders = result.orders.map((o) => ORDER_FIELDS.map((f) => o[f]));

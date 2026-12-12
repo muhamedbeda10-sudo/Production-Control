@@ -115,8 +115,10 @@ node scripts/create-owner.mjs <email> <name>
   `{meta, rows}`:
   `psql -At -c "select json_build_object('meta',(select json_build_object('rd',rd,'shift',shift,'mtrError',\"mtrError\") from \"TrackMeta\" where id=1),'rows',(select json_agg(json_build_object('tab',tab,'rowNo',\"rowNo\",'cells',cells,'origin',origin,'voidedAt',\"voidedAt\") order by tab,\"rowNo\") from \"TrackRow\"))" | gzip > in.json.gz`
   (كل الصفوف مع `origin` و`voidedAt`: الأداة بتعدّ زي التطبيق بالظبط، `fromRows`: صفوف `sheet-gone` = صفوف MTR اتشالت من شيت الـ MTR، محفوظة بس مش بتتعدّ، D224؛ والصف الملغي بيتقري فاضي، D223)
-  وبعدين `docker cp in.json.gz <atc-app>:/tmp/in.json.gz && docker exec <atc-app> node scripts/dist/tracking-number-lock.mjs /tmp/in.json.gz --reference`
-  لازم يطلع `number lock: identical`. أي فرق = الديبلوي يرجع (Rollback). تصدير 10-12 قبل H5: `/srv/atc-ops/exports/track-inputs-live-20261210T0441Z.json.gz`.
+  وبعدين **قبل** الديبلوي: `docker cp in.json.gz <atc-app>:/tmp/in.json.gz && docker exec <atc-app> node scripts/dist/tracking-number-lock.mjs /tmp/in.json.gz --write /tmp/before.json`،
+  و**بعده** على الكونتينر الجديد بنفس الملفين (`docker cp` للـ `before.json` كمان): `... --check /tmp/before.json`.
+  ديبلوي REFACTOR لازم يطلع `number lock: identical`، أي فرق = الديبلوي يرجع (Rollback). ديبلوي فيه RULE بيطلع فروق بس في اللي الـ ADR بتاعه بيقوله.
+  المحرك المرجعي القديم (B17) اتشال بعد فحص H5 (#206، 12-12: متطابق على مدخلات المصنع). تصدير 10-12 قبل H5: `/srv/atc-ops/exports/track-inputs-live-20261210T0441Z.json.gz`.
 
 ### النسخ الاحتياطي للداتابيز
 Coolify بياخد نسخة من قاعدة `atc` كل يوم الساعة 2 الفجر بتوقيت السيرفر (UTC، يعني 4 أو 5 الفجر بتوقيت القاهرة)، وبيحتفظ بآخر 14 نسخة **على
