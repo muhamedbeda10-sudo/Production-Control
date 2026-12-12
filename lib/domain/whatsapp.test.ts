@@ -9,7 +9,7 @@ const hook = (messages: unknown[], to = "1234567") => ({
   entry: [{ id: "waba", changes: [{ field: "messages", value: { messaging_product: "whatsapp", metadata: { phone_number_id: to }, messages } }] }],
 });
 
-describe("ADR 0061: a WhatsApp number is the account's, written with its country code", () => {
+describe("ADR 0062: a WhatsApp number is the account's, written with its country code", () => {
   it("reads the ways an owner types a number", () => {
     expect(normalizeWhatsapp("+966 55 123 4567")).toBe("966551234567");
     expect(normalizeWhatsapp("00201001234567")).toBe("201001234567");
@@ -26,15 +26,18 @@ describe("ADR 0061: a WhatsApp number is the account's, written with its country
   });
 });
 
-describe("ADR 0061: what Meta's webhook carries", () => {
+describe("ADR 0062: what Meta's webhook carries", () => {
   it("reads a text, a photo with its caption, a card's button and anything else", () => {
     const got = inboundMessages(hook([
       { from: "966551234567", id: "wamid.1", timestamp: "1765550000", type: "text", text: { body: "BOD1 day cut 40 of part 12" } },
       { from: "966551234567", id: "wamid.2", timestamp: "1765550001", type: "image", image: { id: "1001", mime_type: "image/jpeg", caption: "الوردية الصبح" } },
       { from: "966551234567", id: "wamid.3", timestamp: "1765550002", type: "interactive", interactive: { type: "button_reply", button_reply: { id: "ai:approve:42", title: "Confirm" } } },
       { from: "966551234567", id: "wamid.4", timestamp: "1765550003", type: "audio", audio: { id: "9" } },
+      { from: "966551234567", id: "wamid.5", timestamp: "1765550004", type: "document", document: { id: "1005", mime_type: "image/png", caption: "sharp" } },
+      { from: "966551234567", id: "wamid.6", timestamp: "1765550005", type: "document", document: { id: "1006", mime_type: "application/pdf" } },
     ]));
-    expect(got.map((m) => [m.waId, m.kind])).toEqual([["wamid.1", "text"], ["wamid.2", "image"], ["wamid.3", "button"], ["wamid.4", "other"]]);
+    expect(got.map((m) => [m.waId, m.kind])).toEqual([["wamid.1", "text"], ["wamid.2", "image"], ["wamid.3", "button"], ["wamid.4", "other"], ["wamid.5", "image"], ["wamid.6", "other"]]);
+    expect(got[4].image).toEqual({ id: "1005", mimeType: "image/png" });
     expect(got[0]).toMatchObject({ from: "966551234567", to: "1234567", text: "BOD1 day cut 40 of part 12", at: new Date(1765550000 * 1000) });
     expect(got[1]).toMatchObject({ text: "الوردية الصبح", image: { id: "1001", mimeType: "image/jpeg" } });
     expect(got[2].button).toEqual({ approve: true, actionId: 42 });
@@ -54,7 +57,7 @@ describe("ADR 0061: what Meta's webhook carries", () => {
   });
 });
 
-describe("ADR 0061: a card goes to WhatsApp with Confirm / Reject", () => {
+describe("ADR 0062: a card goes to WhatsApp with Confirm / Reject", () => {
   const card = { id: 42, title: "Record 3 rows: BOD1 day 12-12", summary: "Cutting, day shift, from the paper", changes: [{ label: "MO 1234 part 12", after: "40" }, { label: "MO 1235 part 3", before: "10", after: "12" }] };
   it("names the card, lists what changes, and carries the card's id on each button", () => {
     const m = cardMessage("966551234567", card);

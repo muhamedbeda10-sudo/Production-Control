@@ -1,9 +1,9 @@
 import "server-only";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { SECRET_RE } from "@/lib/server/scheduler";
 import type { WaOut } from "@/lib/domain/whatsapp";
 
-// The factory's WhatsApp number on Meta's Cloud API (ADR 0061): its settings from the server's environment, the
+// The factory's WhatsApp number on Meta's Cloud API (ADR 0062): its settings from the server's environment, the
 // webhook's signature check, and the three calls the app makes (send a message, mark one read, fetch a photo).
 // The secrets live in the server's environment only (Coolify); none is ever logged or sent back.
 
@@ -41,6 +41,12 @@ export function signatureOk(rawBody: string, header: string | null, appSecret: s
   return timingSafeEqual(Buffer.from(m[1], "hex"), want);
 }
 
+/** Whether the verify token Meta sent is ours, compared in constant time (as hashes: equal lengths). */
+export function verifyTokenOk(sent: string | null, ours: string): boolean {
+  const h = (s: string) => createHash("sha256").update(s).digest();
+  return sent !== null && timingSafeEqual(h(sent), h(ours));
+}
+
 const TIMEOUT_MS = 20_000;
 
 async function graph(cfg: WaConfig, path: string, init: RequestInit = {}): Promise<Response> {
@@ -72,8 +78,8 @@ export async function markReadTyping(cfg: WaConfig, waId: string): Promise<void>
   }).catch(() => undefined);
 }
 
-/** The largest photo taken: the Claude API's own limit for one image. */
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+/** The largest photo taken: the Claude API's limit for one image is 5 MB as base64, which is 4/3 of the file. */
+export const MAX_IMAGE_BYTES = Math.floor((5 * 1024 * 1024 * 3) / 4);
 
 export type FetchedMedia = { ok: true; bytes: Buffer; mimeType: string } | { ok: false; reason: "size" | "failed"; error?: string };
 

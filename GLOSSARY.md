@@ -71,7 +71,7 @@ _Avoid_: sheet, form (the printed blank is the form)
 _Arabic_: الورقة
 
 **Factory WhatsApp number**:
-The one official WhatsApp number of the plant (Meta's Cloud API). A person whose number is on their account writes to it one to one; the assistant answers as that person and every change comes as a card with Confirm / Reject buttons (ADR 0061).
+The one official WhatsApp number of the plant (Meta's Cloud API). A person whose number is on their account writes to it one to one; the assistant answers as that person and every change comes as a card with Confirm / Reject buttons (ADR 0062).
 _Avoid_: the bot
 _Arabic_: رقم واتساب المصنع
 
@@ -128,6 +128,16 @@ _Arabic_: نسبة الإنجاز
 A TR **MO** with **Backlog** in the **Weekly plan in force**, or past one of its dates there with the component not delivered; an LV or MB **MO** past the end of its plan month.
 _Avoid_: late (alone), overdue
 _Arabic_: متأخر
+
+**Delay note**:
+What is typed on a **Delayed** **MO** for management: a reason from one fixed list, a recovery plan (one line) and an expected completion date (else the engine's computed one). Kept as an MO Follow-up row, newest up to the report day wins (ADR 0060).
+_Avoid_: comment, remark
+_Arabic_: سبب التأخير وخطة التعافي
+
+**Management report**:
+The report day for management, per **MO** of the three lines: planned vs done by shift, supplied to Area 2, remaining, status, **Achievement** and shortage, expected completion and **Delay note**; Dashboard › Management report and its Excel file (ADR 0060).
+_Avoid_: daily report (the sheet's Daily Report tab is another thing)
+_Arabic_: تقرير الإدارة اليومي
 
 **Closing**:
 Confirming on the ERP (Odoo) an **MO** the factory finished: a TR component when delivered, an LV or MB order when painted.

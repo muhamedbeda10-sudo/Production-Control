@@ -1,4 +1,4 @@
--- The assistant on WhatsApp (#535, ADR 0061; Beda 12-12): the factory's WhatsApp number answers a registered person
+-- The assistant on WhatsApp (#535, ADR 0062; Beda 12-12): the factory's WhatsApp number answers a registered person
 -- as that person. Expand only: nothing is dropped or rewritten.
 
 -- 1. A person's WhatsApp number (digits with the country code), set by the owner on Users; one account per number.

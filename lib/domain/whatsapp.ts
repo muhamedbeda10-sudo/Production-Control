@@ -1,4 +1,4 @@
-// The assistant on WhatsApp (ADR 0061, #535): what the factory's number takes from Meta's webhook and what it sends
+// The assistant on WhatsApp (ADR 0062, #535): what the factory's number takes from Meta's webhook and what it sends
 // back, as plain data. Pure: no fetch, no database (lib/server/whatsapp/ does those).
 //
 // Meta's Cloud API: a message a person sends reaches the app as a webhook (entry[].changes[].value.messages[]); the
@@ -84,6 +84,10 @@ export function inboundMessages(payload: unknown): WaInbound[] {
           const img = obj(m.image);
           const id = str(img?.id);
           out.push(id ? { ...base, kind: "image", text: str(img?.caption), image: { id, mimeType: str(img?.mime_type) } } : { ...base, kind: "other", text: "" });
+        } else if (type === "document" && str(obj(m.document)?.mime_type).startsWith("image/") && str(obj(m.document)?.id)) {
+          // a photo sent as a file (to keep it sharp) is read as a photo
+          const doc = obj(m.document)!;
+          out.push({ ...base, kind: "image", text: str(doc.caption), image: { id: str(doc.id), mimeType: str(doc.mime_type) } });
         } else if (type === "interactive" && obj(m.interactive)?.type === "button_reply") {
           const button = parseButtonId(str(obj(obj(m.interactive)?.button_reply)?.id));
           out.push(button ? { ...base, kind: "button", text: "", button } : { ...base, kind: "other", text: "" });
@@ -224,12 +228,15 @@ export const WA_TEXT = {
   noAssistant: "حسابك مالوش المساعد. كلم صاحب التطبيق.",
   failed: "حصلت مشكلة ومقدرتش أكمل. جرّب تاني بعد شوية.",
   imageType: "الصورة لازم تكون JPG أو PNG.",
-  imageSize: "الصورة كبيرة قوي (أقصى حد 5 ميجا). ابعتها أصغر.",
+  imageSize: "الصورة كبيرة قوي (أقصى حد 3.5 ميجا). ابعتها كصورة عادية مش كملف.",
+  document: "ابعت الورقة كصورة، مش كملف.",
+  cardNotSent: "الكارت متبعتش هنا، افتحه في شات المساعد في التطبيق.",
+  partial: "⚠️ الرد ده ماكملش للآخر.",
   emptyAnswer: "مفيش رد. جرّب تكتب السؤال بشكل تاني.",
 } as const;
 
 /** The line the assistant is given about the channel: how a WhatsApp answer should look. */
 export const WA_CHANNEL_NOTE =
   "This question came from the person's WhatsApp (the factory's number), not the app. Answer short, in Egyptian Arabic, as plain text: no tables, no links, no headings; a few lines at most. " +
-  "A photo with the question is the paper to record: read it and propose the rows on a card as Read papers does. A card you propose is sent to them on WhatsApp with Confirm / Reject buttons; say in one line what it will do. " +
+  "A photo with the question is the paper to record: read its lines and propose them with propose_record_papers, as you would typed lines (the photo's file id is given below). A card you propose is sent to them on WhatsApp with Confirm / Reject buttons; say in one line what it will do. " +
   "Today's date and the shift running now are the default when the message names none; say which you took.";

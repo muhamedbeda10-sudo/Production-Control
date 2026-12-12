@@ -17,7 +17,7 @@ import { trimHistory } from "@/lib/domain/aiHistory";
 
 type ContentBlockParam = Anthropic.Beta.Messages.BetaContentBlockParam;
 
-// One question to the assistant, whatever it came through (ADR 0061): the app's chat streams it
+// One question to the assistant, whatever it came through (ADR 0062): the app's chat streams it
 // (app/api/ai/chat/route.ts), WhatsApp collects it (lib/server/whatsapp/inbound.ts). Both open the turn here — the
 // access and the month's caps checked before anything is spent, one question at a time per person — and run it here:
 // the same tools as that person, the same context, and the question, the answer and what it cost kept when it ends.
@@ -113,7 +113,7 @@ export async function prepareTurn(turn: OpenTurn, o: TurnAsk) {
   const now = new Date();
   const hidden = hiddenTabsOf(user);
   const [line, decided] = await Promise.all([getActiveLine(), unreportedActions(conversation.id)]);
-  const tools = toolsFor({ hidden, actionsPaused: turn.actionsPaused });
+  const tools = toolsFor({ hidden, actionsPaused: turn.actionsPaused, user });
   // the old look-ups' big results folded (lib/domain/aiHistory) — the chat as kept is not touched
   const kept = turn.earlier.map((m) => ({ role: m.role as AiMessageParam["role"], content: m.content as unknown as AiMessageParam["content"] }));
   const history: AiMessageParam[] = trimHistory(kept);

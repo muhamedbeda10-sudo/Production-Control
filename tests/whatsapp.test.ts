@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WaInbound } from "@/lib/domain/whatsapp";
 
-// The factory's WhatsApp number (ADR 0061, #535): the webhook's gate (Meta's signature), the settings, and one
+// The factory's WhatsApp number (ADR 0062, #535): the webhook's gate (Meta's signature), the settings, and one
 // message answered as the person whose account carries the sending number — through the same assistant turn and the
 // same card decision as the app's chat.
 
@@ -70,7 +70,7 @@ beforeEach(() => {
   h.answer.mockResolvedValue({ costUsd: 0.01, totalMs: 900, text: "**40** قطعة." });
 });
 
-describe("ADR 0061: the webhook's gate is Meta's signature", () => {
+describe("ADR 0062: the webhook's gate is Meta's signature", () => {
   it("takes only a body signed with the app's secret", () => {
     const body = JSON.stringify({ object: "whatsapp_business_account" });
     expect(signatureOk(body, sign(body), SECRET)).toBe(true);
@@ -107,7 +107,7 @@ describe("ADR 0061: the webhook's gate is Meta's signature", () => {
   });
 });
 
-describe("ADR 0061: a message is answered as the person whose account carries the number", () => {
+describe("ADR 0062: a message is answered as the person whose account carries the number", () => {
   it("gives nothing to a number on no account, a deactivated one, or one the flag is not open to", async () => {
     h.user.findUnique.mockResolvedValueOnce(null);
     await handleInbound(cfg, msg());
@@ -155,11 +155,18 @@ describe("ADR 0061: a message is answered as the person whose account carries th
     expect(h.open).not.toHaveBeenCalled();
     expect(h.sent).toEqual([]);
   });
-  it("says a voice note is not heard yet, and tells a person who is still waiting to wait", async () => {
+  it("says a voice note is not heard yet, and tells a person whose question ran past the wait to send again", async () => {
     await handleInbound(cfg, msg({ kind: "other", text: "", type: "audio" }));
     expect(said()[0]).toContain("رسايل صوتية");
-    h.open.mockResolvedValueOnce({ ok: false, status: 429, error: "One question at a time" });
-    await handleInbound(cfg, msg({ waId: "wamid.3" }));
+    vi.useFakeTimers();
+    try {
+      h.open.mockResolvedValue({ ok: false, status: 429, error: "One question at a time" });
+      const run = handleInbound(cfg, msg({ waId: "wamid.3" }));
+      await vi.advanceTimersByTimeAsync(13 * 60_000);
+      await run;
+    } finally {
+      vi.useRealTimers();
+    }
     expect(said()[1]).toContain("استنى الرد");
     expect(h.answer).not.toHaveBeenCalled();
   });
@@ -187,5 +194,48 @@ describe("ADR 0061: a message is answered as the person whose account carries th
     await handleInbound(cfg, msg({ waId: "wamid.4", kind: "image", text: "", type: "image", image: { id: "1002", mimeType: "image/jpeg" } }));
     expect(h.abandon).toHaveBeenCalled();
     expect(h.prepare).toHaveBeenCalledTimes(1);
+  });
+  it("answers a person's messages in the order they came, the next after the last's answer", async () => {
+    const order: string[] = [];
+    let release!: () => void;
+    h.answer.mockImplementationOnce(async () => { order.push("first starts"); await new Promise<void>((r) => { release = r; }); order.push("first ends"); return { costUsd: 0, totalMs: 1, text: "1" }; });
+    h.answer.mockImplementationOnce(async () => { order.push("second"); return { costUsd: 0, totalMs: 1, text: "2" }; });
+    const a = handleInbound(cfg, msg({ waId: "wamid.a" }));
+    const b = handleInbound(cfg, msg({ waId: "wamid.b" }));
+    await vi.waitFor(() => expect(order).toEqual(["first starts"]));
+    release();
+    await Promise.all([a, b]);
+    expect(order).toEqual(["first starts", "first ends", "second"]);
+  });
+  it("waits out a question of theirs running in the app's chat instead of dropping the message", async () => {
+    vi.useFakeTimers();
+    try {
+      h.open.mockResolvedValueOnce({ ok: false, status: 429, error: "One question at a time" });
+      const run = handleInbound(cfg, msg());
+      await vi.advanceTimersByTimeAsync(6_000);
+      await run;
+      expect(h.open).toHaveBeenCalledTimes(2);
+      expect(said()).toEqual(["*40* قطعة."]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("keeps the server's own trouble from the person, says when an answer stopped early, and sends them to the app for a card Meta refused", async () => {
+    h.open.mockResolvedValueOnce({ ok: false, status: 503, error: "The server has no Claude API key — set ANTHROPIC_API_KEY" });
+    await handleInbound(cfg, msg({ waId: "wamid.k" }));
+    expect(said()[0]).not.toContain("ANTHROPIC");
+    h.answer.mockImplementationOnce(async (_p: unknown, o: { events: { action: (c: object) => void } }) => {
+      o.events.action({ id: 43, title: "Record", summary: "", changes: [], status: "proposed" });
+      return { costUsd: 0, totalMs: 1, text: "نص الرد", error: "The answer took too long." };
+    });
+    h.fetch.mockImplementation(async (_url: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      if (body?.type === "interactive") return new Response(JSON.stringify({ error: { message: "bad", code: 100 } }), { status: 400 });
+      if (body && body.status !== "read") h.sent.push(body);
+      return new Response("{}");
+    });
+    await handleInbound(cfg, msg({ waId: "wamid.p" }));
+    expect(said().slice(1)).toEqual(["نص الرد\n\n⚠️ الرد ده ماكملش للآخر.", "الكارت متبعتش هنا، افتحه في شات المساعد في التطبيق."]);
+    expect(h.waMsg.update).toHaveBeenLastCalledWith({ where: { id: 1 }, data: { status: "answered", conversationId: 31, error: "The answer took too long." } });
   });
 });

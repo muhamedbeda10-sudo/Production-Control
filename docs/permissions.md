@@ -6,7 +6,8 @@
 4. Not signed in -> 401 (`code: "auth"`, one sentence: `NOT_SIGNED_IN`); not allowed -> 403 (`code: "forbidden"`); a route answers `{ error, code }` (`deniedResponse` / `routeResult`), a server action `{ ok: false, error, code }` (built by `action()`, its access `{ can: action, line? }`; ADR 0035).
 5. Files follow the action that shows them: the kept papers open to whom may read the Log or record papers (`lib/server/paperRights.ts`, `lib/server/uploads.ts`).
 6. New accounts start with no screens; MB rights start empty (ADR 0009, ADR 0026).
-7. Old gates (`requirePerm`, `hasPerm`, `canSeePath`, a tool's `tabs`, …) are moved onto the matrix in batches; a new entry point starts on it.
+7. A route no person calls is gated by its caller's own proof instead, named in the access ratchet: the planner's shared key (`planningKeyOk`, ADR 0034) and Meta's signature on the WhatsApp webhook (`signatureOk`, ADR 0062). The WhatsApp webhook then acts as the person whose account carries the sending number (`actingAs`), so every tool and card meets this matrix as that person.
+8. Old gates (`requirePerm`, `hasPerm`, `canSeePath`, a tool's `tabs`, …) are moved onto the matrix in batches; a new entry point starts on it.
 
 ## Enforced by
 
@@ -27,4 +28,5 @@
 | `partsMap.edit` | Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Admin › Planning library › Parts maps) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
 | `planning.plan` | Plan the TR cutting week with the planner: its Manual plan (open, edit, check), and the cards that build a plan from it, change a plan's batch sizes or nest its days (the assistant's planner tools) | `/planning` | `planning.use` | TR, LV, MB |
 | `report.read` | Read the production report (the Dashboard's figures) | `/dashboard` | none | TR, LV, MB |
+| `report.delays` | Type a delayed MO's delay reason, recovery plan and expected date on the Management report | `/dashboard` | `report.delays` | TR, LV, MB |
 <!-- end of the access matrix -->

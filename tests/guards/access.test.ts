@@ -22,7 +22,7 @@ const MATRIX_IDS = ACTION_IDS.map((a) => a.replace(".", "\\.")).join("|");
  *  key instead (`planningKeyOk`, under app/api/planning/ only; ADR 0034 addendum, Beda 11-12): the matrix is about people. */
 const ON_MATRIX = new RegExp(`from\\s+["']@/lib/(?:server|domain)/access["']|\\b(?:access|can):\\s*["'](?:${MATRIX_IDS})["']`);
 const PLANNER_ONLY = (f: string) => f.startsWith("app/api/planning/") && /\bplanningKeyOk\(/.test(code(f));
-/** Meta's WhatsApp webhook (ADR 0061): no person signed in, gated by Meta's signature over the body; the person it then
+/** Meta's WhatsApp webhook (ADR 0062): no person signed in, gated by Meta's signature over the body; the person it then
  *  acts for meets the matrix in each tool and card (actingAs, lib/server/auth.ts). */
 const META_ONLY = (f: string) => f === "app/api/whatsapp/route.ts" && /\bsignatureOk\(/.test(code(f));
 

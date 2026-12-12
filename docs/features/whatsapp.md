@@ -1,6 +1,6 @@
 # The assistant on WhatsApp
 
-ADR 0061, issue #535. A supervisor sends the shift paper (a photo, or typed) or a question to the factory's WhatsApp number; the assistant answers as them, with their rights, and every change comes as a card with **Confirm / Reject** buttons.
+ADR 0062, issue #535. A supervisor sends the shift paper (a photo, or typed) or a question to the factory's WhatsApp number; the assistant answers as them, with their rights, and every change comes as a card with **Confirm / Reject** buttons.
 
 ## How it works
 - `app/api/whatsapp/route.ts`: Meta's webhook (GET = set-up check, POST = messages; Meta's signature checked first; 200 at once, the work after).

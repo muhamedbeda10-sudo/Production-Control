@@ -56,7 +56,7 @@ node scripts/create-owner.mjs <email> <name>
 | `ANTHROPIC_API_KEY` | المساعد الذكي وقراءة الصور |
 | `AUTOMATIONS_TICK_SECRET` | ساعة التطبيق (تحت) |
 | `MTR_SYNC_TOKEN` | مزامنة الـ MTR كل ساعة من n8n (32 حرف أو رقم أو `-` أو `_` على الأقل). n8n بيبعته في `Authorization: Bearer …` لـ `POST /api/tracking/mtr-sync`، ونفس التوكن لـ `GET` (آخر 20 تشغيلة). من غيره العنوان بيرد 503. التفاصيل في `docs/features/23-mtr-sync.md` |
-| `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN` | المساعد على رقم واتساب المصنع (ADR 0061): التوكن الدائم من System user، والـ App secret من Meta، ورقم الـ Phone number ID، وكلمة التحقق (32 حرف أو رقم أو `-` أو `_` على الأقل) اللي بتتكتب في إعداد الـ webhook (`https://atc.bedaaps.tech/api/whatsapp`). من غيرهم العنوان بيرد 404. الخطوات في `docs/features/whatsapp.md` |
+| `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN` | المساعد على رقم واتساب المصنع (ADR 0062): التوكن الدائم من System user، والـ App secret من Meta، ورقم الـ Phone number ID، وكلمة التحقق (32 حرف أو رقم أو `-` أو `_` على الأقل) اللي بتتكتب في إعداد الـ webhook (`https://atc.bedaaps.tech/api/whatsapp`). من غيرهم العنوان بيرد 404. الخطوات في `docs/features/whatsapp.md` |
 | `TRUST_PROXY=1` | علشان حدّ محاولات الدخول يشوف عنوان الجهاز الحقيقي من ورا Traefik |
 | `PLANNER_INTERNAL_URL` | عنوان Planning جوه السيرفر (مثلًا `http://planner:8765`) — مش مفتوح على الإنترنت |
 | `PLANNING_SHARED_KEY` | نفس المفتاح على التطبيق وعلى Planning (40 حرف عشوائي): Planning بيقرا بيه المكن والخطة الأسبوعية واللي اتقطع فعلًا على المكن (لايف، `/api/planning/actuals`). ولما يكون متسجّل، Planning مابيردّش على أي طلب من غيره (ماعدا `/api/ping` و`/api/busy`)، فشاشاته بتتفتح من التطبيق بس |

@@ -1,9 +1,9 @@
 import { after } from "next/server";
 import { inboundMessages } from "@/lib/domain/whatsapp";
-import { signatureOk, waConfig } from "@/lib/server/whatsapp/client";
+import { signatureOk, verifyTokenOk, waConfig } from "@/lib/server/whatsapp/client";
 import { handleInbound } from "@/lib/server/whatsapp/inbound";
 
-// The factory's WhatsApp number (ADR 0061, #535): Meta's webhook, with no sign-in (proxy.ts lets it through).
+// The factory's WhatsApp number (ADR 0062, #535): Meta's webhook, with no sign-in (proxy.ts lets it through).
 //   GET  — Meta's check when the webhook is set up: it sends the verify token and gets its challenge back.
 //   POST — the messages people send. Meta's signature over the raw body is checked before anything is read; the
 //          answer is 200 at once (Meta repeats a webhook that is slow or fails) and each message is answered after it,
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   const cfg = waConfig();
   if (!cfg) return gone();
   const q = new URL(request.url).searchParams;
-  if (q.get("hub.mode") !== "subscribe" || q.get("hub.verify_token") !== cfg.verifyToken) return new Response("Not allowed.", { status: 403 });
+  if (q.get("hub.mode") !== "subscribe" || !verifyTokenOk(q.get("hub.verify_token"), cfg.verifyToken)) return new Response("Not allowed.", { status: 403 });
   return new Response(q.get("hub.challenge") ?? "", { status: 200, headers: { "Content-Type": "text/plain" } });
 }
 
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     return new Response("Bad request.", { status: 400 });
   }
   const messages = inboundMessages(payload);
-  // one after another: a person's second message waits for the first's answer (one question at a time)
+  // one after another here; a person's messages in other webhooks wait their turn (lib/server/whatsapp/inbound.ts)
   if (messages.length > 0) after(async () => {
     for (const m of messages) await handleInbound(cfg, m);
   });

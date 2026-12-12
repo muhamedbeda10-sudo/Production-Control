@@ -17,7 +17,7 @@ import { abandonTurn, answerTurn, openTurn, prepareTurn } from "@/lib/server/ai/
 // everyone (AI assistant settings → Models; lib/domain/aiAnswer chatPlan).
 // The turn itself — the access and the month's caps checked before anything
 // is spent, the question, the answer and what it cost kept when it ends — is
-// the one every channel runs (lib/server/ai/turn.ts, ADR 0061).
+// the one every channel runs (lib/server/ai/turn.ts, ADR 0062).
 
 export const dynamic = "force-dynamic";
 // a question with several look-ups can take minutes — a Deep one longer;
