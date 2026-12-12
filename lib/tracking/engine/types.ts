@@ -40,6 +40,11 @@ export interface Order {
   area: string; deliveredOnDay: number | string; deliveredToDate: number | string; rank: number; loosePieces: number; looseParts: string; lineLabel: Cell;
   week: WeekStatus | null;
   fgTransferred: number; fgToTransfer: number; delayReason: Cell; recoveryAction: Cell; expectedTyped: Cell; status: string; achievement: number | ""; achievementWeight: number; achievementGap: number | ""; remaining: number; activeOnDay: boolean; showOpen: boolean; expectedDelivery: number | "";
+  /** The line's projected finish of an open (or delayed) order: its queue on the line by rank over the line's target a
+   *  day, on working days ('' = closed, or the line has no target). ADR 0060. */
+  projectedFinish: number | "";
+  /** Due within the next RISK_WORKDAYS working days and projected to finish after it (ADR 0060). */
+  atRisk: boolean;
 }
 
 /** The bending papers of a TX MO + component (D152): a floor under Bending and Cutting. */

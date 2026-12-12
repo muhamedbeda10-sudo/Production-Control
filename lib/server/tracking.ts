@@ -1,4 +1,5 @@
 import "server-only";
+import { deliveryRiskOf, type DeliveryRisk } from "@/lib/tracking/deliveryRisk";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -796,6 +797,15 @@ export async function engineWeekly(week: number | null): Promise<WeeklyPlanTrack
 export async function engineWeekBacklog(week: number): Promise<WeekBacklogLine[]> {
   const [held, t] = await Promise.all([inputsInForce(), engineTracker()]);
   return held && t ? weekAddedBacklog(weeklyPlanLines(held.inp.weekly), t.tr, week, "cut") : [];
+}
+
+/** The orders at risk of missing their due day (ADR 0060, #522), judged by the engine on the Plan Tracker's own run (to
+ *  date, whole day). Null when there are no inputs. */
+export async function engineDeliveryRisk(): Promise<DeliveryRisk | null> {
+  const held = await inputsInForce();
+  if (!held) return null;
+  const run = toDateRun(held);
+  return deliveryRiskOf(await run.out, typeof run.inp.rd === "number" ? run.inp.rd : null);
 }
 
 /** Every order on the Plan Tracker (the three lines) with its line, code, SOI and status, from the engine's plans: the
