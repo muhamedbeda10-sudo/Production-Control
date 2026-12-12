@@ -30,7 +30,7 @@ LIBRARY  ->  TRIAL PLAN  ->  WORKSHOP TEST  ->  BEDA'S CORRECTIONS  ->  UPDATE L
 | 2 | Main KPI = **maximum complete sets per day**, meaning all parts of a unit cut on all machines. Schedule by unit set, not by part. | D005 |
 | 3 | **Plan first, nest after.** The plan uses the standard library; nesting is done afterwards to follow the plan. | D004 |
 | 4 | **BOM is the only component source.** Components are fixed per BOM. Nests are used only to learn layout and order. Material consumption actuals are reference only. | D010 |
-| 5 | **TX nesting is by thickness.** All parts of a unit with the same thickness go in one nest. A model's thickness nest stays on one Bodor and is never split. | D007 |
+| 5 | **TX nesting is by thickness.** All parts of a unit with the same thickness go in one nest. A model's thickness nest stays on one Bodor and is never split; it goes only on a Bodor whose thickness range in Plant setup holds it (the 3 kW Bodor: up to 5 mm). | D007, ADR 0054 |
 | 6 | Fins (corrugated) run on the fin machine, not the Bodor. The earthing stud is a bolt and is not cut. The earthing strip (045, SS 5 mm) is cut. | D011 |
 | 7 | One design can be shared by many models (standard CB 024-000xx, accessories, reused model drawings). It is kept once and linked. | D015 |
 | 8 | 22 h/day per machine (2 shifts x (8 + 3 OT)) is the machine time available: shown as information per day, not a planning limit until Beda adds machine parameters (D074). | D002, D074 |
@@ -58,7 +58,7 @@ No plan is sent until `97_App/engine/plan_build/plan/release_check2.py` passes (
 
 1. Every row is a part named from the BOM. No "Rest", "Other", "unlisted", "not shown on drawing", duplicate rows or raw/typo names.
 2. Every row has sheets > 0 (profiles/fins: qty > 0). No "-" and no blank.
-3. Every row has thickness, material, sheet size and machine; the sheet size is big enough for the part. Hegstar / saw lines show their cut length, or carry the note "length not in the library: take it from drawing" and are in the plan flags (D047).
+3. Every row has thickness, material, sheet size and machine; the machine is active in Plant setup and cuts the row's thickness (ADR 0033, ADR 0054); the sheet size is big enough for the part. Hegstar / saw lines show their cut length, or carry the note "length not in the library: take it from drawing" and are in the plan flags (D047).
 4. Qty = units x qty per unit per part per day after pulls (a pull row has units 0 and qty = pulled pieces; its source row has qty minus the pulled pieces); qty per unit is the same on every day.
 5. Subtotal sheets = sum of rows per machine + thickness + size; sheets to issue = ceil(subtotal) in the All view; totals = sums; every row and every block >= the net area of its parts.
 6. Unit cards = day tables = schedule; total = Plan Tracker cut quantity; 30 units of each assembly per day at most (D074; Bodor hours shown as information); TN and TC of one unit on the same day; no move delays an assembly with an earlier need while a later-need item could move (D025). FAB timing vs tracker is reported (late assembly is accepted).

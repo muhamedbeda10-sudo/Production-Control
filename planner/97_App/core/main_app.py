@@ -109,26 +109,44 @@ def _note(ok, err):
 IDENTITY = ('machine_name', 'section', 'type', 'thickness_range_mm', 'lines', 'active')   # Plant setup owns these
 
 
+def _mm(v):
+    """a thickness as Plant setup sends it (a number or none), in mm; None = none sent"""
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
 def _thk(lo, hi):
-    f = lambda v: ('%g' % float(v)) if isinstance(v, (int, float)) else ''
+    f = lambda v: '' if _mm(v) is None else '%g' % _mm(v)
     lo, hi = f(lo), f(hi)
     return f'{lo}-{hi}' if lo and hi else (f'>={lo}' if lo else (f'<={hi}' if hi else ''))
 
 
-def machines(fresh=False):
-    """{planCode: identity row} from Plant setup, or None when not connected. Raises RuntimeError when it fails.
-    fresh = past the cache (a plan build: a machine switched off a minute ago gets no work)"""
+def _plant_machines(fresh):
+    """{planCode: the machine as Plant setup sends it}, or None when not connected. Raises RuntimeError when it fails.
+    A machine with no plan code is one the plan does not put work on (no library id)"""
     data = _get('/api/planning/machines', fresh)
     if data is None:
         return None
     rows = data.get('machines', data) if isinstance(data, dict) else data
     if not isinstance(rows, list):
         raise RuntimeError('Production Control machines: not a list')
+    return {code: m for m in rows if (code := str((m or {}).get('planCode') or '').strip())}
+
+
+def plan_machines():
+    """what a plan build needs to know of each Plant setup machine (#256, #492): {planCode: {active, thk: [thinnest,
+    thickest] mm it cuts, None = that end is open}}, read past the cache (a machine switched off or a range typed a
+    minute ago counts); None when not connected. Raises RuntimeError when it fails."""
+    pc = _plant_machines(fresh=True)
+    return pc and {code: dict(active=bool(m.get('active', True)), thk=[_mm(m.get('thkMinMm')), _mm(m.get('thkMaxMm'))]) for code, m in pc.items()}
+
+
+def machines():
+    """{planCode: identity row} from Plant setup, or None when not connected. Raises RuntimeError when it fails."""
+    pc = _plant_machines(fresh=False)
+    if pc is None:
+        return None
     out = {}
-    for m in rows:
-        code = str((m or {}).get('planCode') or '').strip()
-        if not code:
-            continue                       # a machine the plan does not put work on (no library id)
+    for code, m in pc.items():
         out[code] = dict(machine_id=code, machine_name=str(m.get('name') or ''), section=str(m.get('dept') or ''),
                          type=str(m.get('center') or ''), thickness_range_mm=_thk(m.get('thkMinMm'), m.get('thkMaxMm')),
                          lines=','.join(m.get('lines') or []) if isinstance(m.get('lines'), list) else str(m.get('lines') or ''),

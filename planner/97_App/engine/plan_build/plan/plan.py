@@ -296,8 +296,12 @@ for x in CA_IN:
 if CA: L=L[L.qty>0].reset_index(drop=True)
 json.dump(CA,open('cut_ahead_applied.json','w',newline='\n'),indent=1,default=str)
 # ---- Bodor assignment: nest group = (model, thk) per day, not split; LPT by minutes, prefer machine already on that thk.
-# Only the Bodors active in Plant setup (#256, machines.py); one active Bodor takes every group
+# Only the Bodors active in Plant setup (#256, machines.py); one active Bodor takes every group. A thickness goes only on
+# a Bodor whose Plant setup range holds it (#492, ADR 0054); none does = it stays planned on the active ones, flagged,
+# and release item 3 fails. The minutes only share the groups between the Bodors that cut them, never a day or a quantity
 BOD=MC.lasers(MS)
+CAN={t:[k for k in BOD if MC.cuts(k,t,MS)] for t in L.thk.unique()}       # thickness -> the Bodors that cut it
+can=lambda t: CAN[t] or BOD
 L['std']=L.apply(lambda r: r.sheets*(SH[r['size']][0]*SH[r['size']][1])/(1220*2440),axis=1)
 L['min']=L.apply(lambda r: r['std']*mins(r.thk),axis=1)
 L['machine']=''
@@ -306,7 +310,8 @@ for day,dl in L.groupby('day',sort=False):
     grp=dl.groupby(['model','thk'])['min'].sum().sort_values(ascending=False)
     ld={k:0.0 for k in BOD}; th={k:set() for k in BOD}
     for (m,t),mn in grp.items():
-        o=sorted(ld,key=lambda k:ld[k]); a,b=o[0],o[-1]
+        o=sorted(can(t),key=lambda k:ld[k]); a,b=o[0],o[-1]
+        if not CAN[t]: flags.append((day,m,'',t,'no active laser cuts this thickness in Plant setup',0,0))
         pick=a
         if t in th[b] and t not in th[a] and ld[b]+mn-ld[a] < 120: pick=b
         ld[pick]+=mn; th[pick].add(t)
@@ -316,11 +321,11 @@ for day,dl in L.groupby('day',sort=False):
     for _ in range(200 if len(BOD)>1 else 0):
         a_,b_=sorted(ld,key=lambda k:-ld[k]); best=None; cur=ld[a_]
         for k1,v1 in grp.items():
-            if asg[k1]!=a_: continue
+            if asg[k1]!=a_ or b_ not in can(k1[1]): continue
             nm=max(ld[a_]-v1,ld[b_]+v1)
             if nm<cur-0.5 and (best is None or nm<best[0]): best=(nm,k1,None)
             for k2,v2 in grp.items():
-                if asg[k2]!=b_ or v2>=v1: continue
+                if asg[k2]!=b_ or v2>=v1 or a_ not in can(k2[1]): continue
                 nm=max(ld[a_]-v1+v2,ld[b_]+v1-v2)
                 if nm<cur-0.5 and (best is None or nm<best[0]): best=(nm,k1,k2)
         if not best: break
