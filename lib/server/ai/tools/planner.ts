@@ -440,7 +440,7 @@ export const getPlanActuals = passThrough(
 export const getPlannerBacklog: ReadTool<Record<string, never>> = {
   kind: "read", cacheable: true, name: "get_planner_backlog", title: "Reading the planning backlog",
   tabs: TABS,
-  description: "The planning backlog: open units of accepted plans that were not cut (per plan and assembly, oldest due), each row, and accepted plans still waiting for their actual cuts (no new plan can be built until those are in). The backlog is cut first in the next plan.",
+  description: "The planning backlog: open units of accepted plans that were not cut (per plan and assembly, oldest due), each row, and accepted plans still waiting for their actual cuts (no new plan can be built until those are in). The backlog is cut first in the next plan; cut_pcs (per row and in all) = the pieces of those open units already cut (the cutting papers beyond the complete units, an older plan's nesting), which the next plan leaves out.",
   schema: { type: "object", additionalProperties: false, properties: {} },
   run: guardedPlanner(async (_input, ctx) => json(await planner<Record<string, unknown>>("/api/backlog", { signal: ctx.signal }), [{ label: "Plans", href: PLANS }])),
 };

@@ -144,6 +144,12 @@ def shaped(lib, r):
     return (*piece(s, lib.O.get(s.get('outline'))), s)
 
 
+def row_sheets(sheets, floor):
+    """a row's sheets as plan.py rounds them: two decimals, never under the row's net area (floor), never 0.00"""
+    fl = floor if floor is not None and floor == floor else 0.0
+    return max(0.01, math.ceil(fl * 100 - 1e-6) / 100, round(sheets, 2))
+
+
 def by_units(D, W, asg, can, by, ahead=()):
     """#550 (ADR 0070) the day's rows D, each on its group's laser, with the groups machines.split names split by
     units. W, asg, can = the day's weights, share and lasers per thickness (share_day); by = {laser: the rows' weight
@@ -183,8 +189,7 @@ def by_units(D, W, asg, can, by, ahead=()):
         """n of the row's units: their pieces, and the row's sheets, area and minutes in proportion; rest = the sheets
         the row's other part left it. Sheets rounded as plan.py rounds a row's: never under its net area or 0.01"""
         x = dict(r, units=n, qty=r['qty'] // r['units'] * n, **{c: r[c] * n / r['units'] for c in part})
-        fl = x.get('floor'); fl = fl if fl == fl and fl is not None else 0.0
-        x['sheets'] = max(0.01, math.ceil(fl * 100 - 1e-6) / 100, round(x['sheets'] if rest is None else rest, 2))
+        x['sheets'] = row_sheets(x['sheets'] if rest is None else rest, x.get('floor'))
         if 'std' in x and r['sheets']: x['std'] = r['std'] * x['sheets'] / r['sheets']
         return x
 

@@ -122,6 +122,37 @@ class Backlog(unittest.TestCase):
         backlog.resolve(self.c, 'P1', 'M2', 'S2', 'MO2', 'CF', 'workbook')
         self.assertEqual(self.c.execute("SELECT status FROM open_demand WHERE plan_id='P1' AND assy='CF'").fetchone()[0], 'closed')
 
+    def test_the_papers_pieces_beyond_the_units_reach_the_next_build(self):
+        # ADR 0071 (#463): what the papers cut beyond an order's complete units, per part, sits on the first open row of
+        # that order's assembly; a build reads, per part, the larger of it and a nesting's pieces pulled ahead
+        backlog.record_plan(self.c, 'P1', self.d)
+        backlog.set_actuals(self.c, 'P1', self.cuts(TN=4, TC=1, CF=0))          # TN closed; TC 3 and CF 3 still open
+        papers = [dict(order='MO1', assy='tc', part='arm', pieces=5), dict(order='MO1', assy='TN', part='tube', pieces=2),
+                  dict(order='MO2', assy='CF', part='PX', pieces=4), dict(order='MO2', assy='CF', part='PZ', pieces=9),
+                  dict(order='MO9', assy='CF', part='PX', pieces=7),
+                  dict(order='MO2', assy='CF', part='', pieces=3), dict(order='MO2', assy='CF', part='PY', pieces=0)]
+        self.assertEqual(backlog.paper_pieces(self.c, papers), dict(rows=3, pieces=18, left_out=9))   # TN is cut, MO9 is no row
+        at = self.c.execute('SELECT MIN(read_at), COUNT(*) FROM open_demand_paper_pieces').fetchone()
+        self.c.execute("UPDATE open_demand_paper_pieces SET read_at='then'")
+        backlog.paper_pieces(self.c, papers)                                    # the same read writes nothing
+        self.assertEqual(tuple(self.c.execute('SELECT MIN(read_at), COUNT(*) FROM open_demand_paper_pieces').fetchone()), ('then', at[1]))
+        # a nesting pulled 6 PX and 2 PZ ahead for the same row: PX keeps the nesting's 6, PZ the papers' 9
+        _w(os.path.join(self.d, 'pulled_ahead.csv'), 'model,so,mo,assy,part_id,qty_cut_ahead,cut_day\nM2,S2,MO2,CF,PX,6,2026-12-03\nM2,S2,MO2,CF,PZ,2,2026-12-03\n')
+        backlog.record_pieces(self.c, 'P1', self.d)
+        pcs = {(p['assy'], p['part_id']): (p['qty_cut_ahead'], p['source_plan']) for p in backlog.input_rows(self.c)[1]}
+        self.assertEqual(pcs, {('TC', 'arm'): (5, 'P1'), ('CF', 'PX'): (6, 'P1'), ('CF', 'PZ'): (9, 'P1')})
+        got = backlog.summary(self.c)                                           # the Backlog panel names them per open row
+        self.assertEqual((got['cut_pcs'], {r['assy']: r['cut_pcs'] for r in got['rows']}), (20, {'TC': 5, 'CF': 15}))
+        # a plan still running keeps its nesting's pieces for its own days; the papers' pieces are cut whatever the day
+        fut = {'P1': {('M2', 'S2', 'MO2', 'CF'): 1}}
+        pcs = {(p['assy'], p['part_id']): p['qty_cut_ahead'] for p in backlog.input_rows(self.c, future=fut)[1]}
+        self.assertEqual(pcs, {('TC', 'arm'): 5, ('CF', 'PX'): 4, ('CF', 'PZ'): 9})
+        # the next read replaces the table: an order whose pieces now make units sends none
+        self.assertEqual(backlog.paper_pieces(self.c, [dict(order='MO1', assy='TC', part='arm', pieces=1)]), dict(rows=1, pieces=1, left_out=0))
+        self.assertEqual([tuple(r) for r in self.c.execute('SELECT assy, part_id, qty FROM open_demand_paper_pieces')], [('TC', 'arm', 1)])
+        backlog.paper_pieces(self.c, [])
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM open_demand_paper_pieces').fetchone()[0], 0)
+
     def test_balance_and_new_days_counted_once(self):
         # D185 (Beda 04-12): the next week's file carries this plan's remainder as a balance on a row that also has new-week
         # days. The remainder is the balance; the old row is closed by the new plan, never carried again on top of it.
@@ -260,3 +291,42 @@ class MidWeek(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PlanAnswer(unittest.TestCase):
+    """ADR 0071: the plan answer (core/plans.py read_plan) puts a build's cut_already.csv on the rows the pieces were
+    taken off, and lists the rows cut already in full, which are in no sheet of the workbook"""
+
+    def test_pieces_cut_already_are_on_their_rows_and_a_row_cut_in_full_is_listed(self):
+        import openpyxl
+        from core import plans
+        root = tempfile.mkdtemp(); folder = os.path.join(root, '90_Plans', 'TX_APP_1'); os.makedirs(folder)
+        wb = openpyxl.Workbook(); wb.active.title = 'Summary'; wb['Summary']['A1'] = 'Plan'
+        line = ['M1', 'S1', 'MO1', 'TN']
+        for name, rows in (
+            ('Data_Bodor', [['Day', 'Machine', 'Material', 'Thk (mm)', 'Sheet size', 'Model (BOM)', 'SO', 'MO', 'Assy', 'Part', 'Units', 'Qty (pcs)', 'Sheets'],
+                            ['14-Dec Mon', 'Bodor 1', 'MS HR', 3, '1220 x 2440', *line, 'Wall', 2, 6, 1.5]]),
+            ('Data_Profiles', [['Day', 'Machine', 'Model (BOM)', 'SO', 'MO', 'Assy', 'Part', 'Size', 'Units', 'Qty (pcs)'],
+                               ['14-Dec Mon', 'Saw', *line, 'Angle', '40 x 40 x 4', 2, 5]]),
+            ('Data_Units', [['Day', 'Model (BOM)', 'SO', 'MO', 'Assy', 'Units'], ['13-Dec Sun', *line, 2], ['14-Dec Mon', *line, 2]]),
+            ('Data_Sets', [['Day', 'Model (BOM)', 'Sets']]),
+        ):
+            ws = wb.create_sheet(name)
+            for r in rows: ws.append(r)
+        wb.save(os.path.join(folder, 'Cutting_Plan_TX_W1_v1.xlsx'))
+        _w(os.path.join(folder, 'cut_already.csv'), 'day,model,so,mo,assy,part_id,qty,kind,source_plan,units,machine,thk_mm,material,size\n'
+           '13-Dec Sun,M1,S1,MO1,TN,Wall,5,sheet,P0,2,Bodor 2,3.0,MS HR,1220x2440\n13-Dec Sun,M1,S1,MO1,TN,Wall,3,sheet,,2,Bodor 2,3.0,MS HR,1220x2440\n'
+           '14-Dec Mon,M1,S1,MO1,TN,Wall,2,sheet,P0,2,Bodor 1,3.0,MS HR,1220x2440\n'
+           '13-Dec Sun,M1,S1,MO1,TN,Angle,6,profile,P0,2,Saw,,,40 x 40 x 4\n14-Dec Mon,M1,S1,MO1,TN,Angle,1,profile,P0,2,Saw,,,40 x 40 x 4\n')
+        p = plans.read_plan(dict(library_root=root), os.path.join('90_Plans', 'TX_APP_1', 'Cutting_Plan_TX_W1_v1.xlsx'))
+        self.assertEqual([(r['Part'], r['Qty (pcs)'], r['Cut already (pcs)']) for r in p['bodor'] + p['profiles']], [('Wall', 6, 2), ('Angle', 5, 1)])
+        self.assertEqual(len(p['cut_already']), 5)
+        wall, angle = p['cut_in_full']                                              # Sunday's rows: nothing left to cut
+        self.assertEqual(wall, {'kind': 'sheet', 'Day': '13-Dec Sun', 'Machine': 'Bodor 2', 'Model (BOM)': 'M1', 'MO': 'MO1', 'Assy': 'TN', 'Part': 'Wall',
+                                'Units': 2, 'Qty (pcs)': 0, 'Note': 'Cut already before this plan', 'Cut already (pcs)': 8,
+                                'Material': 'MS HR', 'Thk (mm)': 3, 'Sheet size': '1220 x 2440', 'Sheets': 0})
+        self.assertEqual((angle['kind'], angle['Day'], angle['Machine'], angle['Part'], angle['Size'], angle['Units'], angle['Qty (pcs)'], angle['Cut already (pcs)']),
+                         ('profile', '13-Dec Sun', 'Saw', 'Angle', '40 x 40 x 4', 2, 0, 6))
+        os.remove(os.path.join(folder, 'cut_already.csv')); os.utime(os.path.join(folder, 'Cutting_Plan_TX_W1_v1.xlsx'), (1, 1))     # a build made before ADR 0071
+        p = plans.read_plan(dict(library_root=root), p['path'])
+        self.assertEqual((p['cut_already'], p['cut_in_full'], p['bodor'][0]['Cut already (pcs)']), ([], [], 0))

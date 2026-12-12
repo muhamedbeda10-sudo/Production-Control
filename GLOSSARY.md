@@ -322,6 +322,11 @@ How a **Fit the nesting** plan divides a (model, thickness) group that leaves on
 _Avoid_: split by sheets, split by order, balanced nest
 _Arabic_: تقسيم بالوحدات
 
+**Cut already**:
+The pieces of an order's item a new cutting plan leaves out because they are cut (ADR 0071): recorded on the cutting papers beyond the order's complete units, or cut ahead by an older plan's nesting. Counted per part; the plan's rows ask what is left, and the Machine plan shows them on the line as carried pieces (a row cut already in full is still a line there, done from the start). Not the **Units cut ahead** of Fit the nesting (whole units a day cuts early).
+_Avoid_: pre-cut stock, piece credit
+_Arabic_: اتقص قبل كده
+
 **Manual plan**:
 A plan whose days Beda chooses in the editor; the planner checks it and builds it like any other plan.
 _Avoid_: hand plan, custom plan

@@ -27,11 +27,17 @@ export interface BodorRow {
   Day: string; Machine: string; Material: string; "Thk (mm)": number; "Sheet size": string; "Model (BOM)": string;
   MO: string | null; Assy: string; Part: string; "Part size (mm)": string; Units: number | null; "Qty (pcs)": number | null;
   Sheets: number | null; Note: string | null;
+  /** ADR 0071: pieces of this row cut already (the papers, an older plan's nesting): Qty is what is left to cut. */
+  "Cut already (pcs)"?: number;
 }
 export interface ProfileRow {
   Day: string; Machine: string; "Model (BOM)": string; MO: string | null; Assy: string; Part: string; Size: string;
   Units: number | null; "Qty (pcs)": number | null; Note: string | null;
+  "Cut already (pcs)"?: number;
 }
+/** ADR 0071 one row of a build's cut_already.csv: pieces a day's row does not cut because they are cut already
+ *  (kind sheet = a Bodor row, profile = a Hegstar / saw line; a row cut already in full is only here). */
+export interface CutAlreadyRow { day: string; model: string; so: string; mo: string; assy: string; part_id: string; qty: string; kind: string; source_plan: string }
 export interface FinRow {
   Day: string; Machine: string; "Model (BOM)": string; MO: string | null; Assy: string; Part: string; Size: string;
   Units: number | null; Panels: number | null;
@@ -47,6 +53,8 @@ export interface Plan {
   bodor: BodorRow[];
   profiles: ProfileRow[];
   fins: FinRow[];
+  /** none on a plan read by an older server */
+  cut_already?: CutAlreadyRow[];
   check: PlanCheck;
   check_path: string | null;
   flags_path: string | null;
@@ -322,11 +330,12 @@ export interface CompareStartBody { demand_id: string; start_date: string; first
 // ---------------------------------------------------------------- backlog (Beda 03-12: rolling carry-over)
 /** open units of released plans that the next plan takes first */
 export interface BacklogPlan { plan_id: string; source_plan: string; units: Record<Assy, number>; oldest_due: string | null }
-export interface BacklogRow { plan_id: string; model: string; so: string; mo: string; assy: Assy | string; open_units: number; due: string | null; [k: string]: unknown }
+/** cut_pcs (ADR 0071): the pieces of the row's open units cut already (the papers, an older nesting): the next plan leaves them out */
+export interface BacklogRow { plan_id: string; model: string; so: string; mo: string; assy: Assy | string; open_units: number; due: string | null; cut_pcs?: number; [k: string]: unknown }
 /** an accepted plan whose actual cut units are not entered yet (the next plan waits for them) */
 export interface PendingActuals { plan_id: string; source_plan: string; rows: number; units: number; excel?: string | null }
 /** live_error: why the machines' records in Production Control could not be read just now (the cuts shown are the last read) */
-export interface Backlog { plans: BacklogPlan[]; rows: BacklogRow[]; total: Record<Assy, number>; pending?: PendingActuals[]; live_error?: string | null }
+export interface Backlog { plans: BacklogPlan[]; rows: BacklogRow[]; total: Record<Assy, number>; cut_pcs?: number; pending?: PendingActuals[]; live_error?: string | null }
 
 // ---------------------------------------------------------------- actual cuts of an accepted plan (Beda 03-12)
 export interface ActualRow {

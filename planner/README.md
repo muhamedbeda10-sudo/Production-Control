@@ -65,7 +65,8 @@ opened on the planner's own port is sent there). Then Production-Control is the 
 - machines: `GET /api/planning/machines` (Plant setup; `planCode` = library `machine_id`; `machines.csv` keeps the capacity),
 - the week's plan: `GET /api/planning/weekly-plan` (New plan → "Take the weekly plan from Production Control"),
 - actual cuts (D191): the planner reads them live, `GET /api/planning/actuals?plan=<id>&plan=<id>` (one call: each
-  accepted plan's complete units from its own machine records), at every build and when the New plan page or a plan's Actual cuts tab opens;
+  accepted plan's complete units from its own machine records, and each part's pieces cut beyond them, which the next
+  build takes off its plan, ADR 0071), at every build and when the New plan page or a plan's Actual cuts tab opens;
   nothing posts them and the Actual cuts screen is read-only. A build waits while Production Control does not answer
   or an accepted plan is not on its machines yet.
 Without the key the planner works alone on its library files and uploads, as before.

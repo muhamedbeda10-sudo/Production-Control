@@ -17,6 +17,9 @@ export interface PlannerPlan {
   bodor?: Record<string, unknown>[];
   profiles?: Record<string, unknown>[];
   fins?: Record<string, unknown>[];
+  /** The rows cut already in full (ADR 0071): in no sheet of the plan, shaped as a `bodor` / `profiles` row with
+   *  nothing left to cut, its `kind` "sheet" or "profile". */
+  cut_in_full?: Record<string, unknown>[];
   check?: { verdict?: string | null } | null;
 }
 
@@ -35,7 +38,11 @@ export interface PlanLineIn {
   thkMm: number | null;
   sheetSize: string;
   units: number;
+  /** The pieces the line asks of the shop and of the papers: the pieces to cut and those cut already. */
   qtyPcs: number;
+  /** Of them, the pieces the plan took off because they were cut already (the planner's "Cut already (pcs)", ADR 0071):
+   *  on the line from the start, as pieces carried onto it. */
+  cutAlready: number;
   sheets: number | null;
   note: string | null;
 }
@@ -83,7 +90,10 @@ const whole = (v: unknown): number => Math.max(0, Math.round(num(v) ?? 0));
 
 /** The plan's lines out of the planner's answer: every sheet part (lasers,
  *  punches), profile (Hegstar) and fin panel, each on its day and machine.
- *  Rows without a day, machine, part or pieces are left out (and counted). */
+ *  Rows without a day, machine, part or pieces are left out (and counted).
+ *  A row cut already in full (ADR 0071) is a line too, done from the start:
+ *  its part keeps every unit's pieces, so the complete units and the pieces
+ *  carried from a replaced plan count as on a plan that cuts it. */
 export function planLines(plan: PlannerPlan, near: Date): { lines: PlanLineIn[]; skipped: number } {
   const out: PlanLineIn[] = [];
   let skipped = 0;
@@ -92,7 +102,9 @@ export function planLines(plan: PlannerPlan, near: Date): { lines: PlanLineIn[];
     const day = planDayISO(dayLabel, near);
     const planMachine = planMachineCode(str(r["Machine"]));
     const part = str(r["Part"]);
-    const qtyPcs = whole(r[qtyKey]);
+    // a row's Qty is what is left to cut: the line keeps the unit's whole count, so a unit's pieces stay whole numbers
+    const cutAlready = kind === "fin" ? 0 : whole(r["Cut already (pcs)"]);
+    const qtyPcs = whole(r[qtyKey]) + cutAlready;
     if (!day || !planMachine || !part || qtyPcs <= 0) {
       skipped++;
       return;
@@ -109,6 +121,7 @@ export function planLines(plan: PlannerPlan, near: Date): { lines: PlanLineIn[];
       sheetSize: str(r["Sheet size"]),
       units: whole(r["Units"]),
       qtyPcs,
+      cutAlready,
       sheets: kind === "sheet" ? num(r["Sheets"]) : null,
       note: str(r["Note"]) || null,
     });
@@ -116,6 +129,7 @@ export function planLines(plan: PlannerPlan, near: Date): { lines: PlanLineIn[];
   for (const r of plan.bodor ?? []) add("sheet", r, "Qty (pcs)");
   for (const r of plan.profiles ?? []) add("profile", r, "Qty (pcs)");
   for (const r of plan.fins ?? []) add("fin", r, "Panels");
+  for (const r of plan.cut_in_full ?? []) add(str(r["kind"]) === "profile" ? "profile" : "sheet", r, "Qty (pcs)");
   return { lines: out, skipped };
 }
 
@@ -210,6 +224,9 @@ export function completeUnits(lines: readonly ProgressLine[]): Map<string, { mod
   return out;
 }
 
+/** A part's pieces done that `counted` units of its item do not take. */
+const leftOf = (p: PartTotal, counted: number): number => Math.max(0, p.done - (p.units > 0 ? Math.ceil((counted * p.pcs) / p.units - 1e-9) : 0));
+
 /** The pieces a replaced plan cut that no counted unit used: for every part
  *  of an order's item, the pieces it has less those its counted units take.
  *  The counted units are what Planning credited the plan with when it built
@@ -222,9 +239,35 @@ export function leftoverPieces(lines: readonly ProgressLine[], credited?: Readon
   for (const [k, a] of partTotals(lines)) {
     const counted = credited ? credited.get(k) ?? 0 : unitsOf(a.parts).complete;
     for (const [part, p] of a.parts) {
-      const used = p.units > 0 ? Math.ceil((counted * p.pcs) / p.units - 1e-9) : 0;
-      const left = Math.max(0, p.done - used);
+      const left = leftOf(p, counted);
       if (left > 0) out.set(`${k}|${part}`, left);
+    }
+  }
+  return out;
+}
+
+/** One part of an order's item with pieces cut that no complete unit used, as Planning reads it (ADR 0071). */
+export interface LeftoverPart { order: string; assy: string; part: string; pieces: number }
+
+/** A nested plan cuts some of a part's pieces on an earlier day, on a row of its own named after the part (the
+ *  planner's pull-ahead rows, no units of their own; the tag is the engine's `nesting.PULLTAG`): the part those
+ *  pieces are. */
+const PULL_ROW = " - pull-ahead from ";
+const cutPart = (part: string): string => part.split(PULL_ROW)[0];
+
+/** The pieces cut beyond the lines' own complete units (completeUnits), part by part: what Planning takes off the
+ *  next plan of that order's item (a unit short of one part is planned again for that part only). A part's pieces
+ *  pulled ahead count with the part, so a unit takes the part's whole count. A fin line counts in the units and
+ *  names no pieces (it is planned in panels or kilograms). `order` is the order key (its MO, or BOM:<model>) and
+ *  `assy` the item, as the complete units are keyed. */
+export function leftoverParts(lines: readonly (ProgressLine & { kind?: string })[]): LeftoverPart[] {
+  const out: LeftoverPart[] = [];
+  const complete = completeUnits(lines);
+  for (const [k, a] of partTotals(lines.filter((l) => l.kind !== "fin").map((l) => ({ ...l, part: cutPart(l.part) })))) {
+    const counted = complete.get(k)?.complete ?? 0;
+    for (const [part, p] of a.parts) {
+      const pieces = leftOf(p, counted);
+      if (pieces > 0) out.push({ order: orderKey(a), assy: a.item.toUpperCase(), part, pieces });
     }
   }
   return out;
@@ -260,19 +303,25 @@ export function carryFromReplaced(plans: readonly ReplacedPlan[]): Map<string, n
  *  plan's lines of the same order's item and part, earliest day first, none
  *  past what a line asks (spec #124, decision 13: the new plan cuts only the
  *  missing parts of a part-cut unit). Gives the pieces carried onto each line
- *  (in the lines' order) and the pieces no line took (ahead). */
+ *  (in the lines' order) and the pieces no line took (ahead).
+ *  A line's `cutAlready` (ADR 0071: the pieces Planning itself took off the
+ *  plan, out of the same leftover) is on the line from the start and comes off
+ *  the leftover first, so no piece is counted twice. */
 export function carryPieces(
-  lines: readonly { day: string; model: string; mo: string; item: string; part: string; qtyPcs: number }[],
+  lines: readonly { day: string; model: string; mo: string; item: string; part: string; qtyPcs: number; cutAlready?: number }[],
   leftover: ReadonlyMap<string, number>,
 ): { carried: number[]; ahead: number } {
   const left = new Map(leftover);
-  const carried = lines.map(() => 0);
+  const carried = lines.map((l) => Math.min(Math.max(0, l.cutAlready ?? 0), l.qtyPcs));
+  lines.forEach((l, i) => {
+    if (carried[i] > 0) left.set(partKey(l), Math.max(0, (left.get(partKey(l)) ?? 0) - carried[i]));
+  });
   const order = lines.map((_, i) => i).sort((a, b) => lines[a].day.localeCompare(lines[b].day) || a - b);
   for (const i of order) {
     const k = partKey(lines[i]);
-    const n = Math.min(left.get(k) ?? 0, lines[i].qtyPcs);
+    const n = Math.min(left.get(k) ?? 0, lines[i].qtyPcs - carried[i]);
     if (n <= 0) continue;
-    carried[i] = n;
+    carried[i] += n;
     left.set(k, (left.get(k) ?? 0) - n);
   }
   return { carried, ahead: [...left.values()].reduce((s, n) => s + n, 0) };
