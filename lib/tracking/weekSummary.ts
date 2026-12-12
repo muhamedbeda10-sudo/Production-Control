@@ -16,6 +16,17 @@ export function summaryWeek(dayISO: string, todayISO: string): { from: string; t
   return { from, to: end < todayISO ? end : todayISO };
 }
 
+/** The recorded days the week's figures stand on (`days` ISO, newest first): the last one in the week (none: no paper in
+ *  it) and the last one before it, the units counted from. */
+export function weekDays(days: readonly string[], from: string, to: string): { end: string | null; before: string | null } {
+  return { end: days.find((d) => d >= from && d <= to) ?? null, before: days.find((d) => d < from) ?? null };
+}
+
+/** TR's weekly sheet as the week's: the sheet in force on its last day, when some of its days fall in the week. */
+export function sheetOfWeek(w: { planNo: number | null; req: number; covered: number; days: readonly { iso: string }[] } | null, from: string, to: string): WeekLine["sheet"] {
+  return w?.planNo != null && w.days.some((d) => d.iso >= from && d.iso <= to) ? { planNo: w.planNo, req: w.req, covered: w.covered } : null;
+}
+
 /** A Delayed MO as the summary lists it. */
 export interface WeekDelayed { mo: string; product: string; due: string | null; remaining: number; reason: string; action: string }
 
@@ -48,7 +59,7 @@ const NO_NOTE = "No note";
 /** The reasons a line's Delayed MOs carry, most first. */
 function reasonsOf(delayed: readonly WeekDelayed[]): WeekLine["reasons"] {
   const n = new Map<string, number>();
-  for (const d of delayed) n.set(d.reason || NO_NOTE, (n.get(d.reason || NO_NOTE) ?? 0) + 1);
+  for (const d of delayed) { const r = d.reason || NO_NOTE; n.set(r, (n.get(r) ?? 0) + 1); }
   return [...n].map(([reason, mos]) => ({ reason, mos })).sort((a, b) => b.mos - a.mos || a.reason.localeCompare(b.reason));
 }
 
@@ -73,7 +84,7 @@ export function weekSummaryOf(a: {
   };
 }
 
-const share = (part: number, whole: number) => (whole > 0 ? formatPercent(part / whole) : "—");
+const share = (part: number, whole: number) => formatPercent(whole > 0 ? part / whole : null);
 
 /** The summary in words for the lines a person sees (the Saturday inbox report). */
 export function weekSummaryMarkdown(s: WeekSummary, lines: readonly ProductLine[] = PRODUCT_LINES): string {

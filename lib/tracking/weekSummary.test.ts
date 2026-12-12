@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MgmtLine, MgmtReport, MgmtRow, MgmtSummary } from "./managementReport";
-import { summaryWeek, weekSummaryMarkdown, weekSummaryOf } from "./weekSummary";
+import { sheetOfWeek, summaryWeek, weekDays, weekSummaryMarkdown, weekSummaryOf } from "./weekSummary";
 import type { ProductLine } from "@/lib/domain/lines";
 
 const summary = (line: ProductLine, done: number, o: Partial<MgmtSummary> = {}): MgmtSummary => ({
@@ -17,6 +17,16 @@ describe("the week's summary (#530)", () => {
   it("the factory week runs Saturday to Friday, cut at today while it runs", () => {
     expect(summaryWeek("2026-12-11", "2026-12-12")).toEqual({ from: "2026-12-05", to: "2026-12-11" }); // Friday: the week that ends
     expect(summaryWeek("2026-12-14", "2026-12-14")).toEqual({ from: "2026-12-12", to: "2026-12-14" }); // Monday: to today
+  });
+
+  it("the figures stand on the week's last recorded day, counted from the last one before it; the sheet is the week's when its days are in it", () => {
+    const days = ["2026-12-14", "2026-12-10", "2026-12-08", "2026-12-03"];
+    expect(weekDays(days, "2026-12-05", "2026-12-11")).toEqual({ end: "2026-12-10", before: "2026-12-03" });
+    expect(weekDays(days, "2026-11-21", "2026-11-27")).toEqual({ end: null, before: null });
+    const w = { planNo: 50, req: 10, covered: 4, days: [{ iso: "2026-12-12" }, { iso: "2026-12-13" }] };
+    expect(sheetOfWeek(w, "2026-12-12", "2026-12-18")).toEqual({ planNo: 50, req: 10, covered: 4 });
+    expect(sheetOfWeek(w, "2026-12-05", "2026-12-11")).toBeNull();
+    expect(sheetOfWeek({ ...w, planNo: null }, "2026-12-12", "2026-12-18")).toBeNull();
   });
 
   it("units made in the week = done at its last recorded day minus done the day before it; Delayed MOs' reasons ranked", () => {

@@ -158,3 +158,11 @@ export function withCumulative<T extends { hours: number }>(rows: readonly T[]):
     return { ...r, share: total > 0 ? r2(r.hours / total) : 0, cumShare: total > 0 ? r2(cum / total) : 0, vital: total > 0 && before / total < 0.8 };
   });
 }
+
+/** A period's stops as their Pareto reads them (the assistant's get_delay_pareto, the week's summary): the causes in brief,
+ *  unplanned and planned apart, and the machines that lost the most to unplanned stops. */
+export function stopsPareto(rows: readonly (DowntimeRow & MachineStopRow)[]) {
+  const { causes, unplannedH, plannedH } = downtimeByCause(rows);
+  const brief = ({ code, label, hours, stops }: DowntimeCause) => ({ code, label, hours, stops });
+  return { unplannedH, plannedH, unplanned: causes.filter((c) => !c.planned).map(brief), planned: causes.filter((c) => c.planned).map(brief), machines: stopsByMachine(rows) };
+}

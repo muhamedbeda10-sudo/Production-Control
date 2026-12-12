@@ -727,6 +727,11 @@ function whatIfRun(held: Held, change: string, inp: () => TrackInputs): Promise<
   return out;
 }
 
+/** The recorded days, newest first (serials), without a run of the engine; null when no inputs were taken yet. */
+export async function recordedDays(): Promise<readonly number[] | null> {
+  return (await inputsInForce())?.days ?? null;
+}
+
 /** The report a screen asks for by its address: ?day= (ISO; a recorded day, else the newest recorded, else the one
  *  the inputs were taken with) and ?shift= (full | day | night). Null when no inputs were taken yet. */
 export async function reportFor(day?: string | null, shift?: string | null) {

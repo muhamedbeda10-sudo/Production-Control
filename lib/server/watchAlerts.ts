@@ -8,9 +8,9 @@ import { pushTo } from "./push";
 import { engineDayOff } from "./tracking";
 import { WATCHES, linesSeen } from "./watches";
 import { weekSummary } from "./weekSummary";
-import { addDaysISO } from "@/lib/domain/dateSlicer";
+import { presetRange, weekStartISO } from "@/lib/domain/dateSlicer";
 import { formatDayShort } from "@/lib/domain/format";
-import { summaryWeek, weekSummaryMarkdown, type WeekSummary } from "@/lib/tracking/weekSummary";
+import { weekSummaryMarkdown, type WeekSummary } from "@/lib/tracking/weekSummary";
 
 // The app's own morning alerts: every watch of lib/server/watches.ts (#522 orders at risk, #523 work that stopped, ...)
 // and on Saturdays the summary of the week before (#530, lib/server/weekSummary.ts),
@@ -52,13 +52,12 @@ export async function morningAlerts(now: Date): Promise<void> {
 async function sendMorningAlerts(day: string, now: Date): Promise<void> {
   if ((await engineDayOff(now)) !== false) return; // a day off, or nothing recorded yet
   // each watch stands on its own read: one that fails never holds back the others
-  const reads = await Promise.allSettled(WATCHES.map((w) => w.read(now)));
+  const [reads, week] = await Promise.all([Promise.allSettled(WATCHES.map((w) => w.read(now))), saturdaySummary(day, now)]);
   const ready = WATCHES.flatMap((w, i) => {
     const r = reads[i];
     if (r.status === "rejected") console.error(`alerts: the ${w.tag} read failed`, r.reason);
     return r.status === "fulfilled" && r.value ? [{ w, data: r.value, byLine: w.byLine(r.value) }] : [];
   });
-  const week = await saturdaySummary(day, now);
   if (ready.length === 0 && !week) return;
   for (const u of await prisma.user.findMany({ where: { active: true } })) {
     const hidden = hiddenTabsOf(u);
@@ -88,8 +87,8 @@ const WEEK_TAG = "week-summary";
 /** On a Saturday, the summary of the factory week that ended the day before (#530); null on other days. Read before
  *  anything is sent: a failed read throws, the day is given back and the next tick of the hour tries the whole run again. */
 async function saturdaySummary(day: string, now: Date): Promise<{ title: string; s: WeekSummary } | null> {
-  if (new Date(`${day}T00:00:00Z`).getUTCDay() !== 6) return null;
-  const { from, to } = summaryWeek(addDaysISO(day, -1), day);
+  if (weekStartISO(day) !== day) return null;
+  const { from, to } = presetRange("lastWeek", day);
   const s = await weekSummary(from, to, now);
   return s && { title: `Last week's summary · ${formatDayShort(from)} – ${formatDayShort(to)}`, s };
 }
