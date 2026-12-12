@@ -529,7 +529,15 @@ export interface AiChatTurn {
   model?: string;
   /** The approval cards the answer's proposals made. */
   actions?: AiActionCard[];
+  /** A question's photo: the chat's file it is kept as. */
+  photo?: number;
 }
+
+/** What the kept chat holds in place of a photo sent with a question (the bytes go to the model with that question only). */
+const PHOTO_TAG = "[photo sent with this question: file #";
+export const photoPlaceholder = (fileId: number | string) => `${PHOTO_TAG}${fileId}]`;
+const photoOfPlaceholder = (text = "") => (text.startsWith(PHOTO_TAG) && text.endsWith("]") ? Number(text.slice(PHOTO_TAG.length, -1)) || undefined : undefined);
+
 
 type Block = { type?: string; text?: string; id?: string; name?: string; input?: { purpose?: unknown }; content?: unknown; tool_use_id?: string };
 
@@ -548,7 +556,8 @@ export function displayTurns(rows: readonly { role: string; content: unknown; mo
       // tool results belong to the answer being worked out
       if (blocks.some((b) => b.type === "tool_result")) continue;
       const texts = blocks.filter((b) => b.type === "text");
-      out.push({ role: "user", text: texts[texts.length - 1]?.text ?? "", lookups: [] });
+      const photo = texts.map((b) => photoOfPlaceholder(b.text)).find(Boolean);
+      out.push({ role: "user", text: texts[texts.length - 1]?.text ?? "", lookups: [], ...(photo ? { photo } : {}) });
       continue;
     }
     let cur = out[out.length - 1];

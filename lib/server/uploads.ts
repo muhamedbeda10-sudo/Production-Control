@@ -40,7 +40,8 @@ export async function storeChecked(folder: UploadFolder, ext: string, bytes: Buf
 // ---- the production papers (H4): every file Read papers reads is kept under its content's hash, so the same
 // paper read twice is one file, and its recording (TrackRecording.files) links to it ----
 
-const PAPER_EXTS = [".jpg", ".pdf", ".xlsx", ".xls", ".csv"] as const;
+const SHEET_EXTS = [".xlsx", ".xls", ".csv"];
+const PAPER_EXTS = [".jpg", ".png", ".webp", ".gif", ".pdf", ...SHEET_EXTS] as const;
 const papersDir = () => path.join(/*turbopackIgnore: true*/ process.cwd(), "uploads", "papers");
 
 /** The extension a read paper is kept under: a photo as the JPEG the screen shrank it to, else its own (null: not kept). */
@@ -48,7 +49,7 @@ export function paperExt(kind: "image" | "pdf" | "sheet", name: string): string 
   if (kind === "image") return ".jpg";
   if (kind === "pdf") return ".pdf";
   const ext = uploadExt(name);
-  return (PAPER_EXTS as readonly string[]).includes(ext) ? ext : null;
+  return SHEET_EXTS.includes(ext) ? ext : null;
 }
 
 /** Keeps one read paper (its bytes as read); its address. A paper kept already is not written again. */
