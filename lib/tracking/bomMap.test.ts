@@ -10,7 +10,7 @@ import { stageWaits } from "@/lib/domain/rules/stageWaits";
 import { normMo } from "@/lib/domain/mo";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 
-// The BoM map (#536, ADR 0063) only reshapes the engine's figures: every number on it is the Parts window's (one MO's
+// The BoM map (#536, ADR 0065) only reshapes the engine's figures: every number on it is the Parts window's (one MO's
 // block as the engine gave it, or the BoM's pooled sum), every wait the shared rule's.
 const inp = readInputsFile("tests/fixtures/tracking/inputs-2026-12-09.json.gz");
 const out = ENG.computeAll({ ...inp, rd: ENG.logDays(inp)[0], shift: "" });
@@ -66,7 +66,7 @@ describe("activeBoms", () => {
   });
 });
 
-describe("ADR 0063: bomMapOf", () => {
+describe("ADR 0065: bomMapOf", () => {
   it("gives one MO's parts at every stage figure for figure as the engine's block", () => {
     const block = parts.find((b) => b.line === "TX" && b.bom && b.components.some((c) => c.stages.some((s) => s.parts.length)) && parts.filter((x) => normMo(x.mo) === normMo(b.mo)).length === 1)!;
     const bom = run.tr.find((r) => normMo(r.mo) === normMo(block.mo))!.bom;

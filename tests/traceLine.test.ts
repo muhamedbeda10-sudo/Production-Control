@@ -62,7 +62,7 @@ it("checks access before loading either line", async () => {
   expect(h.lv).not.toHaveBeenCalled();
   expect(h.tr).not.toHaveBeenCalled();
 });
-it("opens on the line's active BoMs when no code is named, only for whom sees the line (ADR 0063)", async () => {
+it("opens on the line's active BoMs when no code is named, only for whom sees the line (ADR 0065)", async () => {
   await TracePage({ searchParams: Promise.resolve({ line: "MB" }) });
   expect(h.can).toHaveBeenCalledWith(expect.anything(), "tracker.read", "MB");
   expect(h.active).toHaveBeenCalledWith("MB");

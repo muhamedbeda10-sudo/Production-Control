@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// get_active_boms / get_bom_map (#536, ADR 0063) read Trace's map through the same server functions the screen does,
+// get_active_boms / get_bom_map (#536, ADR 0065) read Trace's map through the same server functions the screen does,
 // on the lines whose Plan Tracker the person sees only.
 
 const h = vi.hoisted(() => ({ active: vi.fn(), map: vi.fn() }));

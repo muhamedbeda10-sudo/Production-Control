@@ -7,7 +7,7 @@ import type { BomMap, MapPart } from "@/lib/tracking/bomMap";
 import { capped } from "./result";
 import type { ReadTool, ToolCtx } from "./types";
 
-// The BoM map (#536, ADR 0063) as the assistant reads it: the same two server functions Trace draws from, so "where is
+// The BoM map (#536, ADR 0065) as the assistant reads it: the same two server functions Trace draws from, so "where is
 // BoM X", "what holds MO Y back", "which parts are missing" have the screen's answer. Reading alone; a fix of a parts
 // map line is the parts maps' own change.
 

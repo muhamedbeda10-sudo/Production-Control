@@ -46,7 +46,7 @@ export default async function TracePage({
   const view = sp.view === "weekly" ? "weekly" : "";
 
   const me = await getCurrentUser();
-  // no target yet → the BoMs active on the line, each opening its map (#536, ADR 0063); the search for any other
+  // no target yet → the BoMs active on the line, each opening its map (#536, ADR 0065); the search for any other
   const active = !bom && !mo && me && userCan(me, "tracker.read", line) ? await timed("trace.active", () => engineActiveBoms(line)) : null;
   if (!bom && !mo) {
     return (

@@ -1,4 +1,4 @@
-// The BoM map (#536, ADR 0063): every BoM active now, and one BoM drawn down to each part: its MOs -> components with
+// The BoM map (#536, ADR 0065): every BoM active now, and one BoM drawn down to each part: its MOs -> components with
 // their stage pipeline and what each stage waits on -> each Parts # of its parts map, done at every stage -> the cut parts
 // of the Planning library the line links to -> the papers that made them. A feed (docs/architecture.md): it reshapes
 // what the engine and its shared rules already give (the Parts window's blocks, `orderPartsOf` / `partsOfBom`; the

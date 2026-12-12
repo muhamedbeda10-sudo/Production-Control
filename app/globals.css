@@ -3485,7 +3485,7 @@ a.log-file:hover > span { text-decoration: underline; }
 @keyframes note-saved { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
 /* the AI and inbox windows take the focus themselves when they open over the page (UI-20): no ring round the whole window */
 .ai-pop:focus { outline: none; }
-/* the BoM map (components/BomMapView.tsx, #536, ADR 0063): a tree drawn left to right — the BoM, its components, their
+/* the BoM map (components/BomMapView.tsx, #536, ADR 0065): a tree drawn left to right — the BoM, its components, their
    parts, the library's cut parts — with connectors drawn by the lists themselves; on a phone the same lists indent
    downwards. A node's left edge carries its state (done, in progress, missing, not started). */
 .bom-tree { --bt-gap: 22px; --bt-mid: 18px; --bt-line: var(--border-strong); overflow-x: auto; padding: 4px 2px 10px; }

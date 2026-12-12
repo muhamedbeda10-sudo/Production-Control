@@ -5,7 +5,7 @@ import { UserError } from "@/lib/server/errors";
 import { engineBomMap } from "@/lib/server/bomMap";
 import { bomMapSchema } from "@/lib/schemas/bomMap";
 
-// Trace's Map tab (#536, ADR 0063): one BoM drawn down to each part, or one of its MOs, for whom sees that line's Plan
+// Trace's Map tab (#536, ADR 0065): one BoM drawn down to each part, or one of its MOs, for whom sees that line's Plan
 // Tracker (the access matrix: tracker.read, as the Parts window). Reads only; fixes go through the parts maps' own
 // change (app/tracker/partsMapActions.ts).
 

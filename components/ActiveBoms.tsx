@@ -15,7 +15,7 @@ import { LINE_WORD, hasWeeklyPlan, type ProductLine } from "@/lib/domain/lines";
 import type { SheetCols } from "@/lib/domain/sheet";
 import type { ActiveBom } from "@/lib/tracking/bomMap";
 
-// Trace's landing (#536, ADR 0063): every BoM active on the line now — an open MO on its plans, or on the weekly sheet in
+// Trace's landing (#536, ADR 0065): every BoM active on the line now — an open MO on its plans, or on the weekly sheet in
 // force — Delayed first, then those with parts holding the next unit back; each opens its map. Every figure is the
 // server's (lib/tracking/bomMap.ts `activeBoms`); this filters and shows.
 

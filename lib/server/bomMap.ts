@@ -9,7 +9,7 @@ import { normMo } from "@/lib/domain/mo";
 import { hasWeeklyPlan, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 
-// The BoM map's server side (#536, ADR 0063): the Plan Tracker's own run (engineTracker) read for one line, the weekly
+// The BoM map's server side (#536, ADR 0065): the Plan Tracker's own run (engineTracker) read for one line, the weekly
 // sheet in force (TR), the parts maps' live lines and Trace's lines, handed to the feed (lib/tracking/bomMap.ts). The
 // screen (Trace) and the assistant's `get_bom_map` read these two and nothing else.
 

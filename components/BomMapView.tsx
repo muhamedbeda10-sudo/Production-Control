@@ -28,7 +28,7 @@ function engineStageShort(stage: string): string {
   return ({ cutting: "Cut", "shot blasting": "SHB", bending: "Bend", welding: "Weld", painting: "Paint", delivery: "Dlvd", punching: "Punch" } as Record<string, string>)[stage.trim().toLowerCase()] ?? stage;
 }
 
-// Trace's Map tab (#536, ADR 0063): a BoM (or one of its MOs) drawn left to right — the BoM and its MOs, each component
+// Trace's Map tab (#536, ADR 0065): a BoM (or one of its MOs) drawn left to right — the BoM and its MOs, each component
 // with its stage pipeline and what it waits on, each Parts # at every stage, the library's cut parts it is cut from —
 // each node coloured by its state. A part opens a drawer: its figures per stage, its papers, its parts map line, and the
 // fixes (edit, void, add a part: the parts maps' own change, reviewed then confirmed, kept in Change history). Every
