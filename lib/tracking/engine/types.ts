@@ -41,9 +41,9 @@ export interface Order {
   week: WeekStatus | null;
   fgTransferred: number; fgToTransfer: number; delayReason: Cell; recoveryAction: Cell; expectedTyped: Cell; status: string; achievement: number | ""; achievementWeight: number; achievementGap: number | ""; remaining: number; activeOnDay: boolean; showOpen: boolean; expectedDelivery: number | "";
   /** The line's projected finish of an open (or delayed) order: its queue on the line by rank over the line's target a
-   *  day, on working days ('' = closed, or the line has no target). ADR 0061. */
+   *  day, on working days ('' = closed, or the line has no target). ADR 0062. */
   projectedFinish: number | "";
-  /** Due within the next RISK_WORKDAYS working days and projected to finish after it (ADR 0061). */
+  /** Due within the next RISK_WORKDAYS working days and projected to finish after it (ADR 0062). */
   atRisk: boolean;
 }
 

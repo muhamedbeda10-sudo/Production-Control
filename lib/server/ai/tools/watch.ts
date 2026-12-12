@@ -17,7 +17,7 @@ export const getDeliveryRisk: ReadTool<RiskInput> = {
   cacheable: true,
   title: "Checking the orders at risk of missing their due day",
   description:
-    "The open orders that will miss their due day, judged by the tracking engine (ADR 0061): due within the next 3 working days and the line's projection finishes them after it (the projection = what the line still has to make up to and including the order, by plan rank, over the line's target a day). TR's due day is the weekly sheet in force; LV and MB the end of their plan month. An order already Delayed is not here (get_production_report parts delayed lists those); a line with no target a day is not judged. Per line TR, LV, MB, each order with planned, done, remaining, due, projected finish and a link to the Plan Tracker. Only the lines whose Plan Tracker the person sees.",
+    "The open orders that will miss their due day, judged by the tracking engine (ADR 0062): due within the next 3 working days and the line's projection finishes them after it (the projection = what the line still has to make up to and including the order, by plan rank, over the line's target a day). TR's due day is the weekly sheet in force; LV and MB the end of their plan month. An order already Delayed is not here (get_production_report parts delayed lists those); a line with no target a day is not judged. Per line TR, LV, MB, each order with planned, done, remaining, due, projected finish and a link to the Plan Tracker. Only the lines whose Plan Tracker the person sees.",
   schema: {
     type: "object", additionalProperties: false,
     properties: { line: { type: "string", enum: [...PRODUCT_LINES], description: "One line; all the person sees when left out." } },

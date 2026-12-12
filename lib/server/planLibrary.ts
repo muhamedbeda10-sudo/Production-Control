@@ -143,6 +143,14 @@ const warningsOf = async (spec: LibTableSpec, row: LibRow | null): Promise<strin
   return known ? [] : [`${row.modelId} is not in Models (BOM): the planner plans no order of it until it is.`];
 };
 
+/** A row as a change starts from it: its version and its cells in the columns' order (null: not in the table). */
+export async function libraryRowOf(table: LibTableId, key: string): Promise<{ version: string; cells: string[] } | null> {
+  const spec = libTable(table)!;
+  if (!spec.key && !/^\d+$/.test(key)) return null;
+  const r = await DELEGATE[spec.model].findUnique({ where: whereOf(spec, key) });
+  return r ? { version: (r.updatedAt as Date).toISOString(), cells: cellsOf(spec, r) } : null;
+}
+
 /** What a change does, before Confirm. */
 export async function reviewLibraryChange(input: LibraryChangeInput): Promise<LibraryReview> {
   const { spec, before, after, row } = await check(input);

@@ -492,7 +492,7 @@ describe("ADR 0055: a count on the floor replaces what came before it", () => {
   });
 });
 
-describe("ADR 0061: an open order due within three working days and projected after it is at risk", () => {
+describe("ADR 0062: an open order due within three working days and projected after it is at risk", () => {
   const os = baseOut.result.orders;
   it("judges only open orders: a completed or finished order has no projected finish and is never at risk", () => {
     for (const o of os) if (o.status === "Completed" || o.planStatus === "Finished") { expect(o.atRisk, String(o.mo)).toBe(false); }

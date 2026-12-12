@@ -9,7 +9,7 @@ import { weeksInForce } from "./weeks";
 import type { OrderStage, Order, WeekMO, WeekMissing, UnitField, ReportDay } from "./types";
 import type { InputRecords, FgTransfer, MoFollowUp, WeeklyPlanLine } from "./inputs/tables";
 
-/** How many working days ahead of its due day an open order is judged at risk (ADR 0061, Beda 12-12: three). */
+/** How many working days ahead of its due day an open order is judged at risk (ADR 0062, Beda 12-12: three). */
 export const RISK_WORKDAYS = 3;
 
 export interface WeeklyPlanOfDeps extends ReportDay {
@@ -145,7 +145,7 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
   });
   // The line's projection (what is still to make on it up to and including this order, by rank, over its target a day,
   // on working days; an order the plan marks Finished has nothing left to make): a delayed MO's Expected delivery, and
-  // every open order's projected finish (ADR 0061).
+  // every open order's projected finish (ADR 0062).
   // each line's queue once: its counted orders by rank, with what is left up to each rank
   const lineKey = (l: Cell) => (isNum(l) ? 'n:' + l : 's:' + lc(str(l)));
   const queues = new Map<string, { rank: number; upTo: number }[]>();
@@ -166,7 +166,7 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
   const riskTo = rdNum ? workdayIntl(RD, RISK_WORKDAYS, weekend) : null;
   const riskSeen = new Set<string>(); // an MO on two plan rows is judged once, on its first row (as Delayed)
   orders.forEach(function (o) {
-    // ADR 0061: an open order is at risk when its due day is within the next RISK_WORKDAYS working days and the line's
+    // ADR 0062: an open order is at risk when its due day is within the next RISK_WORKDAYS working days and the line's
     // projection finishes it after that day. TX's due day is the weekly sheet's in force, as for Delayed; an order with no
     // due day or no target is not judged.
     const open = o.status === 'In Progress' && o.planStatus !== 'Finished' && o.remaining > 0;

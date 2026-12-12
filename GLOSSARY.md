@@ -125,7 +125,7 @@ _Avoid_: late (alone), overdue
 _Arabic_: متأخر
 
 **At risk**:
-An open **MO** not **Delayed** yet, due within 3 working days, whose **Projected finish** falls after its due day (ADR 0061).
+An open **MO** not **Delayed** yet, due within 3 working days, whose **Projected finish** falls after its due day (ADR 0062).
 _Avoid_: late, behind
 _Arabic_: معرّض للتأخير
 

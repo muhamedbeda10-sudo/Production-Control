@@ -1,4 +1,4 @@
-// The orders at risk of missing their due day (ADR 0061, #522): read off the engine's orders, never worked out here.
+// The orders at risk of missing their due day (ADR 0062, #522): read off the engine's orders, never worked out here.
 // The engine judges each open order (`atRisk`, `projectedFinish`, lib/tracking/engine/weeklyPlan.ts); this lists them
 // per line for the assistant's tool and the morning alert. Pure.
 import { isoOf } from "@/lib/domain/dates";

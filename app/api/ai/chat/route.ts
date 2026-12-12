@@ -89,7 +89,7 @@ export async function POST(request: Request) {
     const hidden = hiddenTabsOf(user);
     const page = aiPageContext(body.page, hidden);
     const [line, decided] = await Promise.all([getActiveLine(), unreportedActions(conversation.id)]);
-    const tools = toolsFor({ hidden, actionsPaused: settings.actionsPaused });
+    const tools = toolsFor({ hidden, actionsPaused: settings.actionsPaused, user });
     // the old look-ups' big results folded (lib/domain/aiHistory) — the chat
     // as kept is not touched
     const kept = (existing?.messages ?? []).map((m) => ({ role: m.role as AiMessageParam["role"], content: m.content as unknown as AiMessageParam["content"] }));
