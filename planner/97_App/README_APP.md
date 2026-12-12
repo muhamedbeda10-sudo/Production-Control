@@ -20,7 +20,7 @@ Runs on the server only (Beda 10-12), inside Production-Control at https://atc.b
 
 ## Screens (one workflow, Beda 03-12: no duplicate screens)
 1. **New plan**: demand file -> objective, dates, day limit, priority -> the **preview** builds by itself (scheduler, no
-   nesting) with its capacity bottleneck -> **What-if** (step 5, optional: urgent order / capacity / shortage tried on the
+   nesting) with its capacity bottleneck -> **What-if** (step 5, optional: urgent order / capacity / shortage / laser down tried on the
    same inputs and the same backlog, then "Use in the plan" rebuilds the preview with it) -> **Generate nesting** (step 6:
    the same plan with drawings; it reuses the preview's backlog files and pinned scheduler, so the days are the same).
 2. **Plan** (Plans -> a plan), three tabs (D178): **Overview** (sets and sheets per day, then the plan's **capacity**:
@@ -37,6 +37,8 @@ Runs on the server only (Beda 10-12), inside Production-Control at https://atc.b
 - Workshop file = the days up to the week end only; what does not fit is `overflow.csv` (shown on Capacity / Actual cuts).
 - Backlog = planned - ACTUAL cut (db migration 0003 `actual_at`); acceptance is one transaction (a retry works).
 - What-if: capacity rows in units per assembly are used (0 = no cutting); it takes the same backlog as a build.
+- What-if laser down (ADR 0056): a set whose plate no laser up cuts waits for another day; each laser's sheets and hours per day
+  (before / after, hours provisional) and, ticked, a rough Repeat + fill nesting (`engine/plan_build/plan/laser_days.py`).
 - Sheets per unit for the scheduler = block sheets / units of all order lines (was / the largest single order).
 - Complete sets counted per unit of an MO line (the CB own set no longer counts a unit twice or zero times).
 - Year change: newest WEEK sheet by its dates; balance weeks across the year; `demand_days.csv` has full dates.

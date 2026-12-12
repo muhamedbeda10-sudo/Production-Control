@@ -352,7 +352,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, runner.simulate(CFG, b['demand_id'], b['start_date'], b.get('first') or [],
                                                        b.get('weights') or 'balanced', b.get('tracker_id'), b.get('scenario'),
                                                        b.get('lead_days', 4), b.get('sheet'), b.get('per_day_units'),
-                                                       b.get('plan_method'), b.get('nest_method')))
+                                                       b.get('plan_method'), b.get('nest_method'), bool(b.get('nest'))))
             if u.path == '/api/manual/start':           # D190 a manual plan session for the inputs of New plan
                 b = self._json()
                 return self._send(200, manual_plan.start(CFG, b['demand_id'], b['start_date'], b.get('first') or [], b.get('tracker_id'),

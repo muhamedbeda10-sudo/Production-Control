@@ -11,6 +11,7 @@ import bisect, datetime as dt, json, os, shutil, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import scheduler as S
 import manual as M
+import laser_down as LD
 
 SESSION = 'manual_session.json'
 AUTO_METHODS = S.PLAN_METHODS
@@ -91,6 +92,7 @@ def start(W):
     P = json.load(open(os.path.join(W, 'sched_params.json'), encoding='utf-8-sig'))
     try:
         orders, need, start_d, rate, mo_of, od_info = simulate.rates_pass(W, P)
+        laser = S.laser_of(P, os.path.join(W, '_sim', 'plan'), start_d)       # ADR 0056: a What-if's laser down
     finally:
         shutil.rmtree(os.path.join(W, '_sim'), ignore_errors=True)
     cap, short = S.scenario_args(P); ld = int(P.get('lead_days', S.LEAD_DAYS)); pf = P.get('priority_first') or []
@@ -99,11 +101,11 @@ def start(W):
     # each: measured 20 s against 55 s with the cores split between the four, W49 in the cloud)
     with ThreadPoolExecutor(len(AUTO_METHODS)) as ex:
         fut = {m: ex.submit(S.solve, orders, need, rate, start_d, S.weights_of(dict(P, plan_method=m)), pf, cap, short, mo_of,
-                            lambda *a: None, ld, plan_method=m, **CAP) for m in AUTO_METHODS}
+                            lambda *a: None, ld, plan_method=m, laser=laser, **CAP) for m in AUTO_METHODS}
         reps = {m: f.result() for m, f in fut.items()}
     units = M.unit_sets(S.make_sets(orders, need, pf, ld, CAP['cb_own']), mo_of)
     Pu = S.Problem(units, S.set_vectors(units, rate), start_d, (1, 1, 1), cap, short, per_day_units=CAP['per_day_units'],
-                   week_end=CAP['week_end'], week_priority=CAP['week_priority'])
+                   week_end=CAP['week_end'], week_priority=CAP['week_priority'], laser=laser)
     last = max([len(r['per_day']) for r in reps.values()] + [bisect.bisect_right(Pu.dates, CAP['week_end']) if CAP['week_end'] else 0])
     days = [dict(date=str(Pu.dates[d]), label=S.label(Pu.dates[d]), limit=Pu.day_units(d),
                  in_week=not CAP['week_end'] or Pu.dates[d] <= CAP['week_end']) for d in range(last + EXTRA_DAYS)]
@@ -113,7 +115,7 @@ def start(W):
     out = dict(params=dict(start_date=str(start_d), week_end=str(CAP['week_end']) if CAP['week_end'] else None, lead_days=ld,
                            per_day_units=CAP['per_day_units'], week_priority=CAP['week_priority'], cb_own=CAP['cb_own'],
                            capacity_overrides={str(k): v for k, v in sorted(cap.items())},
-                           shortage=[[b, str(d)] for b, d in short]),
+                           shortage=[[b, str(d)] for b, d in short], laser=LD.to_json(laser)),
                days=days, lines=lines_of(Pu, units), methods=methods, best=best_of(sums), open_demand=od_info,
                weekly_plan={k: v for k, v in (P.get('_weekly_plan') or {}).items() if k in ('blocked', 'warnings')},
                units=units_json(units), rates=rates_json(rate), seconds=round(time.time() - T0, 1))
@@ -131,7 +133,7 @@ def check(W, layout):
     cap = {_d(k): v for k, v in p['capacity_overrides'].items()}
     short = [(b, _d(d)) for b, d in p['shortage']]
     rep = M.evaluate(units_from(J['units']), rates_from(J['rates']), _d(p['start_date']), layout, cap, short,
-                     p['per_day_units'], _d(p['week_end']), p['week_priority'])
+                     p['per_day_units'], _d(p['week_end']), p['week_priority'], laser=LD.from_json(p.get('laser')))
     sm = summary(rep)
     return dict(ok=rep['ok'], errors=rep['errors'], warnings=rep['warnings'], issues=rep['issues'], per_day=rep['per_day'], summary=sm,
                 compare=compare(sm, {m: v['summary'] for m, v in J['methods'].items()}))
