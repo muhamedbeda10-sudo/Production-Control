@@ -4,7 +4,7 @@
 import { VER, computeAll, logDays } from "./core";
 export { orderPartsOf, traceFiguresOf, type TraceFigure } from "./core";
 export { moKey, partNos } from "./inputs/text";
-export { weeksInForce } from "./weeklyPlan";
+export { weeksInForce } from "./weeks";
 export { weekBacklogOf, type WeekBacklogLine } from "./weekBacklog";
 export { RECORD_STAGES, planStageOf } from "./layout";
 export { attendanceDepts } from "./report/att";

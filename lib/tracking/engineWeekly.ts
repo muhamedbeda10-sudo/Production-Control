@@ -76,12 +76,11 @@ export function engineWeeklyTracker(weekly: readonly WeeklyPlanLine[], tr: reado
   }
   const rowOf = new Map(tr.map((r) => [moKey(r.mo), r]));
   // what earlier weeks dated, the order has not made and this sheet does not carry: added to the balance (ADR 0048)
-  const isItem = (c: string): c is Item => (SHEET_ITEMS as readonly string[]).includes(c);
   // made as the engine reads it for Delayed: finished (painted, the core shot blasted) or delivered, as it is today
-  const madeAt = (mo: string, c: string) => { if (!isItem(c)) return 0; const m = progressOf(c, rowOf.get(mo)?.items[c]); return Math.max(m.finish, m.delivered); };
-  const requiredOf = (mo: string, c: string) => { const r = rowOf.get(mo); return r && isItem(c) && r.items[c]?.eligible ? r.required : null; };
+  const madeAt = (mo: string, c: Item) => { const m = progressOf(c, rowOf.get(mo)?.items[c]); return Math.max(m.finish, m.delivered); };
+  const requiredOf = (mo: string, c: Item) => { const r = rowOf.get(mo); return r?.items[c]?.eligible ? r.required : null; };
   for (const b of weekBacklogOf(weekly, planNo, madeAt, requiredOf)) {
-    promises.push({ mo: b.mo, soi: b.soi, bom: b.bom, day: BALANCE, item: b.component as Item, qty: b.qty, from: b.from });
+    promises.push({ mo: b.mo, soi: b.soi, bom: b.bom, day: BALANCE, item: b.component, qty: b.qty, from: b.from });
   }
   if (!promises.length) return empty;
 
@@ -110,7 +109,7 @@ export function engineWeeklyTracker(weekly: readonly WeeklyPlanLine[], tr: reado
     const o = into[it];
     into[it] = o
       ? { ...o, req: o.req + c.req, osp: o.osp + c.osp, cut: o.cut + c.cut, weld: o.weld + c.weld, shb: o.shb + c.shb, finish: o.finish + c.finish, delivered: o.delivered + c.delivered, mos: [...new Set([...o.mos, ...c.mos])].sort(), ...autoOf(o.auto, c.auto) }
-      : { ...c, mos: [...c.mos], ...autoOf(c.auto) };
+      : { ...c, mos: [...c.mos] };
   };
   const byDay = new Map<number, Owed[]>();
   for (const p of promises) (byDay.get(p.day) ?? byDay.set(p.day, []).get(p.day)!).push(p);
