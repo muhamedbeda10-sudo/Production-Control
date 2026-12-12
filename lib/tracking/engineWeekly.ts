@@ -1,4 +1,4 @@
-import { moKey, weekBacklogOf, weeksInForce, type WeeklyPlanLine } from "./engine";
+import { moKey, weekBacklogOf, weeksInForce, type WeekBacklogLine, type WeeklyPlanLine } from "./engine";
 import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { SHEET_ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import type { WeeklyPlanCell, WeeklyPlanDay, WeeklyPlanMoRow, WeeklyPlanRow, WeeklyPlanTracker, WeeklyStage } from "@/lib/domain/weeklyPlanView";
@@ -57,6 +57,15 @@ export function weeklyWeeks(weekly: readonly WeeklyPlanLine[], todaySerial: numb
   return { weeks: [...w.weeks].sort((a, b) => b - a), current: w.cur };
 }
 
+/** What earlier weeks dated, the order has not made and week `week`'s sheet does not carry (ADR 0049), made as it is
+ *  today: `finished` = as the engine reads it for Delayed (painted, the core shot blasted, or delivered), the Weekly
+ *  view's balance; `cut` = cut, what the planner still has to cut (ADR 0052). */
+export function weekAddedBacklog(weekly: readonly WeeklyPlanLine[], tr: readonly MasterTrackerRow[], week: number, made: "finished" | "cut", rowOf = new Map(tr.map((r) => [moKey(r.mo), r]))): WeekBacklogLine[] {
+  const madeAt = (mo: string, c: Item) => { const m = progressOf(c, rowOf.get(mo)?.items[c]); return made === "cut" ? m.cut : Math.max(m.finish, m.delivered); };
+  const requiredOf = (mo: string, c: Item) => { const r = rowOf.get(mo); return r?.items[c]?.eligible ? r.required : null; };
+  return weekBacklogOf(weekly, week, madeAt, requiredOf);
+}
+
 export function engineWeeklyTracker(weekly: readonly WeeklyPlanLine[], tr: readonly MasterTrackerRow[], week: number | null, todaySerial: number): WeeklyPlanTracker {
   const { weeks, current } = weeklyWeeks(weekly, todaySerial);
   const planNo = week !== null && weeks.includes(week) ? week : current ?? weeks[0] ?? null;
@@ -75,11 +84,7 @@ export function engineWeeklyTracker(weekly: readonly WeeklyPlanLine[], tr: reado
     }
   }
   const rowOf = new Map(tr.map((r) => [moKey(r.mo), r]));
-  // what earlier weeks dated, the order has not made and this sheet does not carry: added to the balance (ADR 0049)
-  // made as the engine reads it for Delayed: finished (painted, the core shot blasted) or delivered, as it is today
-  const madeAt = (mo: string, c: Item) => { const m = progressOf(c, rowOf.get(mo)?.items[c]); return Math.max(m.finish, m.delivered); };
-  const requiredOf = (mo: string, c: Item) => { const r = rowOf.get(mo); return r?.items[c]?.eligible ? r.required : null; };
-  for (const b of weekBacklogOf(weekly, planNo, madeAt, requiredOf)) {
+  for (const b of weekAddedBacklog(weekly, tr, planNo, "finished", rowOf)) {
     promises.push({ mo: b.mo, soi: b.soi, bom: b.bom, day: BALANCE, item: b.component, qty: b.qty, from: b.from });
   }
   if (!promises.length) return empty;

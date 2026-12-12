@@ -171,7 +171,7 @@ describe("weekBacklogOf (ADR 0049)", () => {
 
   it("adds what earlier weeks dated and the order has not made, oldest first, from the last week that dated it", () => {
     expect(weekBacklogOf(sheet, 49, (mo) => (mo === "mo/1" ? 7 : 0), req(20))).toEqual([
-      { week: 49, mo: "MO/1", soi: "S1", bom: "B1", component: "TN", qty: 3, from: 48, due: 46356 },
+      { week: 49, mo: "MO/1", soi: "S1", bom: "B1", component: "TN", qty: 3, from: 48, due: 46356, oldest: 48, oldestDay: 46355 },
     ]);
   });
   it("adds nothing a written balance carries, or days of the week that only re-plan it", () => {
@@ -195,6 +195,9 @@ describe("weekBacklogOf (ADR 0049)", () => {
       [49, "MO/5", "S5", "B5", 46362, "CF", 1, ""],
     ]);
     expect(weekBacklogOf(later, 49, () => 0, req(10)).map((l) => [l.component, l.qty])).toEqual([["TN", 4], ["CF", 3]]); // oldest due first
+    // the oldest week still owed: made fills the oldest weeks first (ADR 0052: the planner plans from it)
+    expect(weekBacklogOf(later, 49, () => 0, req(10)).map((l) => [l.component, l.from, l.oldest])).toEqual([["TN", 48, 48], ["CF", 48, 47]]);
+    expect(weekBacklogOf(later, 49, (_mo, c) => (c === "CF" ? 2 : 0), req(10)).find((l) => l.component === "CF")).toMatchObject({ qty: 1, oldest: 48 });
   });
   it("adds nothing for an order the plan does not know, or made to the end", () => {
     expect(weekBacklogOf(sheet, 49, () => 0, () => null)).toEqual([]);

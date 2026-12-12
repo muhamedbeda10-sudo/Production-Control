@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { LIB_TABLES, fromCsv, toCsv, readCell, writeCell, unknownModels, parseCsv } from "./planLibrary";
+import { LIB_TABLES, PLAN_GROUPS, fromCsv, toCsv, readCell, writeCell, unknownModels, parseCsv } from "./planLibrary";
 
 // ADR 0043 (#418): the library moves into the app's database, and the planner reads it back as its files. The files
 // written back must be the files that came in, byte for byte, or a plan built on them could differ.
@@ -41,6 +41,13 @@ describe("a cell", () => {
     expect(readCell(n, "")).toEqual({ error: "thk_mm is empty" });
     expect(readCell(n, "0")).toEqual({ error: "thk_mm: 0 is below 0.1" });
     expect(readCell({ header: "q", field: "q", kind: "int" }, "2.5")).toEqual({ error: 'q: "2.5" is not a whole number' });
+  });
+  it("takes a cut part's plan group only from the planner's list (ADR 0053: any other text would drop the part from the plan)", () => {
+    const group = LIB_TABLES.find((s) => s.id === "parts")!.columns.find((c) => c.header === "plan_group")!;
+    expect(readCell(group, "TN")).toEqual({ value: "TN" });
+    expect(readCell(group, "tn")).toEqual({ error: 'plan_group: "tn" is not one of TN, TC, CF, CB' });
+    const planner = readFileSync("planner/97_App/engine/plan_build/plan/parts_source.py", "utf8").match(/^PLAN_GROUPS = \(([^)]*)\)/m)![1];
+    expect(planner.match(/[A-Z]+/g)).toEqual([...PLAN_GROUPS]);
   });
   it("refuses a file whose header is not the table's, and a repeated key", () => {
     const spec = LIB_TABLES.find((s) => s.id === "finRates")!;
