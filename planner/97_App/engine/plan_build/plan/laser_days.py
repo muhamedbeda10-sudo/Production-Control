@@ -6,29 +6,15 @@
 import cut_time as CT
 import machines as MC
 import nest_preview as NV
-
-
-def _std(sheets, size):
-    """sheets in 1220x2440 equivalents (plan.py's 'std', what the share weighs when the library has no laser parameters)"""
-    try:
-        w, h = (float(x) for x in str(size).lower().split('x'))
-    except ValueError:
-        w, h = 1220.0, 2440.0
-    return sheets * w * h / (1220 * 2440)
-
-
-def day_rows(L, sched):
-    """the schedule's Bodor rows per day, with 'std' for the share"""
-    D = NV.day_rows(L, sched)
-    if len(D):
-        D['std'] = [_std(s, z) for s, z in zip(D.sheets, D['size'])]
-    return D
+import nesting as N
 
 
 def share(D, ms, down=None):
     """D = day_rows; down = {day label: plan codes down}. Sets D.machine per day (the lasers up that day) ->
-    (D, per laser per day [{day, laser, sheets, pieces, minutes}], not cut [{day, model, thk, sheets, pieces}], notes).
-    Rows of a day with no laser up, or a thickness none of them cuts in Plant setup, are 'not cut' (they keep no laser)."""
+    (D, per laser per day [{day, laser, name, sheets, pieces, minutes, down}], not cut [{day, model, thk, sheets, pieces,
+    why}], notes). A laser down that day has its row, empty and marked down.
+    Rows of a day with no laser up, or of a thickness none of them cuts in Plant setup, are "not cut": the build keeps them
+    on a laser and flags them (ADR 0054), here they count on no laser."""
     down = down or {}
     if not len(D):
         return D, [], [], None
@@ -37,13 +23,14 @@ def share(D, ms, down=None):
     rows, nocut = [], []
     for day, dl in D.groupby('day', sort=False):
         up = [m for m in every if MC.CODE[m] not in down.get(day, ())]
-        mach, mins, none = TM.share_day(dl, up or every)        # every laser down: as plan.py, on all of them, flagged
+        mach, _, none = TM.share_day(dl, up or every)         # every laser down: as plan.py, on all of them, flagged
         D.loc[dl.index, 'machine'] = mach
         gone = set(none) if up else None
-        for m in up:
-            r = D.loc[dl.index][D.loc[dl.index, 'machine'] == m]
+        cut = [(m, float(t)) not in (gone or ()) for m, t in zip(dl.model, dl.thk)]      # a row no laser cuts counts on none
+        for m in every:
+            r = dl[[c and x == m and m in up for c, x in zip(cut, mach)]]
             rows.append(dict(day=day, laser=MC.CODE[m], name=m, sheets=round(float(r.sheets.sum()), 2), pieces=int(r.qty.sum()),
-                             minutes=round(float(mins.get(m, 0.0)), 1)))
+                             minutes=round(float(r['min:' + m].sum()), 1), down=m not in up))
         for (m, t), g in dl.groupby(['model', 'thk'], sort=True):
             if gone is None or (m, float(t)) in gone:
                 nocut.append(dict(day=day, model=m, thk=float(t), sheets=round(float(g.sheets.sum()), 2), pieces=int(g.qty.sum()),
@@ -53,12 +40,12 @@ def share(D, ms, down=None):
     return D, rows, nocut, notes
 
 
-def nest(D, method='repeat_fill'):
+def nest(D, lib, method='repeat_fill'):
     """the rough nesting (rectangles, D081) of the shared day rows: sheets per day and laser + the totals. Repeat + fill
-    only (Beda 12-12, #464)."""
+    only (Beda 12-12, #464). lib = one nest_preview._Lib for the What-if's base and change"""
     if not len(D):
         return dict(totals=None, by_day=[])
-    out = NV.preview(None, None, method, keep_sheets=False, rows=D)
+    out = NV.preview(None, None, method, lib, keep_sheets=False, rows=D)
     by = {}
     for b in out['blocks']:
         k = (b['day'], MC.CODE.get(b['machine'], b['machine']))
@@ -69,12 +56,12 @@ def nest(D, method='repeat_fill'):
 def what_if(L, scheds, ms, down, nest_too=False):
     """the What-if's laser view: scheds = {'base': sched, 'scenario': sched or None}; down = {day label: codes} of the
     scenario (the base has every laser up). -> {base / scenario: {lasers, not_cut, nest?}, notes}"""
-    out = {}
+    out, lib = {}, NV._Lib(N.library()) if nest_too else None
     for k, s in scheds.items():
         if s is None: continue
-        D, rows, nocut, notes = share(day_rows(L, s), ms, down if k == 'scenario' else None)
+        D, rows, nocut, notes = share(NV.day_rows(L, s), ms, down if k == 'scenario' else None)
         out[k] = dict(lasers=rows, not_cut=nocut)
-        if nest_too: out[k]['nest'] = nest(D)
-        out['notes'] = notes
+        if nest_too: out[k]['nest'] = nest(D, lib)
+        out['notes'] = notes or out.get('notes')         # the what-if's rows when there is one (they hold the base's parts)
     return out
 

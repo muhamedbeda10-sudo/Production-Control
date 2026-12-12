@@ -18,9 +18,9 @@ export const SIZES = ["1500x3000", "1220x2440"];
 export const LASERS = [{ code: "BOD1", name: "Bodor 1" }, { code: "BOD2", name: "Bodor 2" }];
 
 export interface CapRow { date: string; units: Record<Assy, number> }
-export interface ScenarioDraft { urgent: UrgentOrder[]; capacity: CapRow[]; shortage: Shortage[]; laser: LaserDown[] }
-export const emptyScenario = (): ScenarioDraft => ({ urgent: [], capacity: [], shortage: [], laser: [] });
-export const scenarioSize = (d: ScenarioDraft) => d.urgent.length + d.capacity.length + d.shortage.length + d.laser.length;
+export interface ScenarioDraft { urgent: UrgentOrder[]; capacity: CapRow[]; shortage: Shortage[]; laser_down: LaserDown[] }
+export const emptyScenario = (): ScenarioDraft => ({ urgent: [], capacity: [], shortage: [], laser_down: [] });
+export const scenarioSize = (d: ScenarioDraft) => d.urgent.length + d.capacity.length + d.shortage.length + d.laser_down.length;
 
 /** The draft as the server reads it. */
 export function toScenario(d: ScenarioDraft): Scenario {
@@ -28,7 +28,7 @@ export function toScenario(d: ScenarioDraft): Scenario {
     urgent: d.urgent.map((u) => ({ ...u, so: u.so || "URGENT" })),
     capacity: d.capacity.map((c): CapacityChange => ({ date: c.date, units: { ...c.units } })),
     shortage: d.shortage.map((s) => ({ ...s, thk: Number(s.thk) })),
-    laser_down: d.laser.map((l) => ({ ...l })),
+    laser_down: d.laser_down.map((l) => ({ ...l })),
   };
 }
 
@@ -49,7 +49,7 @@ export function scenarioProblems(d: ScenarioDraft): string[] {
     if (!s.material || !(Number(s.thk) > 0) || !s.size) p.push(`Shortage ${i + 1}: material, thickness and size`);
     if (!s.until) p.push(`Shortage ${i + 1}: until when`);
   });
-  d.laser.forEach((l, i) => {
+  d.laser_down.forEach((l, i) => {
     if (!l.machine || !l.from || !l.to) p.push(`Laser down ${i + 1}: laser and both days`);
     else if (l.to < l.from) p.push(`Laser down ${i + 1}: the last day is before the first`);
   });
@@ -139,19 +139,19 @@ export function ScenarioEditor({ value, onChange, models, start, dayUnits }: { v
       </Block>
 
       <Block icon={PowerOff} title="Laser down" hint="Its work moves to the other laser; plates only it cuts wait for a day a laser can cut them"
-        count={value.laser.length} addLabel="Add laser"
-        onAdd={() => set("laser", [...value.laser, { machine: LASERS[0].code, from: start, to: start }])}>
+        count={value.laser_down.length} addLabel="Add laser"
+        onAdd={() => set("laser_down", [...value.laser_down, { machine: LASERS[0].code, from: start, to: start }])}>
         <TableFrame dense>
           <table>
             <thead><tr><th>Laser</th><th>From</th><th>To (included)</th><th /></tr></thead>
             <tbody>
-              {value.laser.map((l, i) => (
+              {value.laser_down.map((l, i) => (
                 <tr key={i}>
-                  <td><select className="ctl ctl-sm" value={l.machine} aria-label={`Laser ${i + 1}`} onChange={(e) => upd("laser", i, { machine: e.target.value })}>
+                  <td><select className="ctl ctl-sm" value={l.machine} aria-label={`Laser ${i + 1}`} onChange={(e) => upd("laser_down", i, { machine: e.target.value })}>
                     {LASERS.map((m) => <option key={m.code} value={m.code}>{m.name} ({m.code})</option>)}</select></td>
-                  <td><input type="date" className="ctl ctl-sm" value={l.from} aria-label={`Laser ${i + 1} down from`} onChange={(e) => upd("laser", i, { from: e.target.value })} /></td>
-                  <td><input type="date" className="ctl ctl-sm" value={l.to} min={l.from} aria-label={`Laser ${i + 1} down until`} onChange={(e) => upd("laser", i, { to: e.target.value })} /></td>
-                  <td>{del(`Remove laser ${i + 1}`, () => rm("laser", i))}</td>
+                  <td><input type="date" className="ctl ctl-sm" value={l.from} aria-label={`Laser ${i + 1} down from`} onChange={(e) => upd("laser_down", i, { from: e.target.value })} /></td>
+                  <td><input type="date" className="ctl ctl-sm" value={l.to} min={l.from} aria-label={`Laser ${i + 1} down until`} onChange={(e) => upd("laser_down", i, { to: e.target.value })} /></td>
+                  <td>{del(`Remove laser ${i + 1}`, () => rm("laser_down", i))}</td>
                 </tr>
               ))}
             </tbody>

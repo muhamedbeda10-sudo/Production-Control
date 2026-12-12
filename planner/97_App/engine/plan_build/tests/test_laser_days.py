@@ -45,15 +45,19 @@ def test_the_what_if_day_puts_nothing_on_the_laser_down(monkeypatch):
     D, rows, nocut, notes = _share(monkeypatch, _lasers(), {'Sun': ['BOD2']})
     assert set(D[D.day == 'Sun'].machine) == {'Bodor 1'} and set(D[D.day == 'Mon'].machine) == {'Bodor 1', 'Bodor 2'}
     sun = [r for r in rows if r['day'] == 'Sun']
-    assert [r['laser'] for r in sun] == ['BOD1'] and sun[0]['sheets'] == round(sum(DAY['sheets']), 2) and sun[0]['pieces'] == 31
+    assert [(r['laser'], r['down']) for r in sun] == [('BOD1', False), ('BOD2', True)]
+    assert sun[0]['sheets'] == round(sum(DAY['sheets']), 2) and sun[0]['pieces'] == 31 and sun[1]['sheets'] == 0
     assert nocut == [] and notes['params'] is True
 
 
 def test_a_plate_only_the_laser_down_cuts_is_listed_not_cut(monkeypatch):
     D, rows, nocut, _ = _share(monkeypatch, _lasers(BOD2=[None, 5]), {'Sun': ['BOD1']})
     assert [(r['day'], r['model'], r['thk']) for r in nocut] == [('Sun', 'M2', 6.0), ('Sun', 'M4', 8.0)]
+    assert [(r['laser'], r['down'], r['sheets']) for r in rows if r['day'] == 'Sun'] == [('BOD1', True, 0), ('BOD2', False, 18.0)]
 
 
 def test_every_laser_down_lists_the_whole_day(monkeypatch):
     D, rows, nocut, _ = _share(monkeypatch, _lasers(), {'Sun': ['BOD1', 'BOD2']})
-    assert {r['day'] for r in rows} == {'Mon'} and len(nocut) == 6 and {r['why'] for r in nocut} == {'no laser up'}
+    sun = [r for r in rows if r['day'] == 'Sun']
+    assert all(r['down'] and r['sheets'] == 0 for r in sun) and len(sun) == 2
+    assert len(nocut) == 6 and {r['why'] for r in nocut} == {'no laser up'}

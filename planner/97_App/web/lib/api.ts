@@ -234,7 +234,7 @@ export interface SimLate { day: string; model: string; so: string; assy: string;
 export interface SimPlan { kpis: SimKpis; per_day: SimDay[]; sets_plan: { model: string; day: string; sets: number }[]; late: SimLate[]; seed: string; score: number; weights?: number[] }
 export interface SimMoved { model: string; so: string; assy: string; day: string; base: number; scenario: number }
 /** ADR 0056: one laser's work on one day (minutes by the laser parameters, provisional) */
-export interface SimLaserDay { day: string; laser: string; name: string; sheets: number; pieces: number; minutes: number }
+export interface SimLaserDay { day: string; laser: string; name: string; sheets: number; pieces: number; minutes: number; down?: boolean }
 export interface SimNotCut { day: string; model: string; thk: number; sheets: number; pieces: number; why: string }
 export interface SimLaserPlan {
   lasers: SimLaserDay[]; not_cut: SimNotCut[];

@@ -54,13 +54,15 @@ def find(*inputs, **kw):
 def start(cfg, did, start_date, first=(), tracker_id=None, lead_days=4, sheet=None, per_day_units=None, scenario=None):
     """a new manual session for the demand + inputs of New plan -> {session_id}. One start runs at a time."""
     key = inputs_key(did, start_date, first, tracker_id, lead_days, sheet, per_day_units, scenario)
+    ms = runner.sim_machines(scenario)        # ADR 0056: Plant setup's lasers, read before the lock
     with _LOCK:
         if running(): raise RuntimeError('A manual session is being prepared; wait until it finishes')
         pv, first = runner._sim_check(cfg, did, start_date, list(first or []), sheet)
         sid = 'M' + dt.datetime.now().strftime('%Y%m%d-%H%M%S')
         folder = os.path.join(ROOT, sid)
         # plan_method of the folder's sched_params: a valid name for the shared writer; the session plans all four itself
-        runner._sim_folder(cfg, did, pv, folder, start_date, first, 'balanced', tracker_id, scenario, lead_days, per_day_units, 'by_model')
+        runner._sim_folder(cfg, did, pv, folder, start_date, first, 'balanced', tracker_id, scenario, lead_days, per_day_units, 'by_model',
+                           machines=ms)
         open(os.path.join(folder, KEY), 'w', encoding='utf-8').write(key)
         _JOBS[sid] = runner._sim_proc(cfg, folder, 'manual_session.py', ('start',), 'session.log')
         _prune()

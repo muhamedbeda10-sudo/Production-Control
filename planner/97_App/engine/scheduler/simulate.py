@@ -2,7 +2,7 @@
 # then the scheduler for the base case and for the scenario. Usage:  python simulate.py <work folder>
 # <work folder>/sched_params.json: demand_file, tracker_file, start_date, weights, priority_first, so_fix, scenario.
 # Writes <work folder>/simulation.json = {base: report, scenario: report or null}.
-import datetime as dt, glob, json, os, shutil, subprocess, sys, time
+import glob, json, os, shutil, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); CL = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
 sys.path.insert(0, HERE)
 import scheduler as S
@@ -39,9 +39,7 @@ def laser_view(P, PLAN, out, laser):
     os.chdir(PLAN)
     try:
         import pandas as pd, laser_days as LY
-        down = {}
-        if laser is not None and out['scenario']:
-            down = {x['day']: sorted(LD.down_on(laser.wins, dt.date.fromisoformat(x['date']))) for x in out['scenario']['per_day']}
+        down = LD.down_by_day(laser.wins, {x['day']: x['date'] for x in out['scenario']['per_day']}) if laser is not None and out['scenario'] else {}
         return LY.what_if(pd.read_pickle(os.path.join(PLAN, 'L.pkl')),
                           dict(base=out['base']['sched'], scenario=out['scenario']['sched'] if out['scenario'] else None),
                           LD.plant(P), down, bool(P.get('nest_whatif')))

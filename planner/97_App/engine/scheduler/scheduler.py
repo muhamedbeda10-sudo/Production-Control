@@ -240,6 +240,7 @@ class Problem:
         return {a: int(o.get(a, self.U[a])) for a in ASSY}
 
     def allowed(self, s, d):
+        if not self._restricted: return True
         dd = self.dates[d]
         return not any(b in self.V[s] and dd < frm for b, frm in self.short) and not self.laser_closed(s, d)
 
@@ -340,12 +341,12 @@ class Problem:
         carry = those of the days before; tiers = the lists of tiers 2, 3, 4 (what is left of them). masks gets the
         assemblies that are full (bit k = ASSY[k]) before each tier is read: what the search needs to know from which
         day a moved set can change the plan."""
-        U, ai, am, short, every = self._units[d], self._ai, self._am, self._restricted, self._all
+        U, ai, am, restricted, every = self._units[d], self._ai, self._am, self._restricted, self._all
         cnt = [0] * len(U); took, wait, full = [], [], 0
         for k, u in enumerate(U):
             if u <= 0: full |= 1 << k
         for s in carry + [x for x in self._bucket.get(d, ()) if not taken[x]]:          # tier 1
-            if am[s] & full or (short and not self.allowed(s, d)): wait.append(s); continue
+            if am[s] & full or (restricted and not self.allowed(s, d)): wait.append(s); continue
             for k in ai[s]:
                 cnt[k] += 1
                 if cnt[k] >= U[k]: full |= 1 << k
@@ -354,7 +355,7 @@ class Problem:
             if masks is not None: masks.append(full)
             for s in tier:
                 if full == every: break
-                if taken[s] or am[s] & full or (short and not self.allowed(s, d)): continue
+                if taken[s] or am[s] & full or (restricted and not self.allowed(s, d)): continue
                 for k in ai[s]:
                     cnt[k] += 1
                     if cnt[k] >= U[k]: full |= 1 << k
@@ -863,9 +864,10 @@ def laser_of(P, runplan, start, max_days=200):
     """ADR 0056: the What-if's lasers down (sched_params scenario laser_down) as the Problem reads them, from the rates
     pass rows (<runplan>/L.pkl) and Plant setup (PLAN_MACHINES). None = no laser down."""
     import laser_down as LD
-    if not LD.windows(P.get('scenario')): return None
+    wins = LD.windows(P.get('scenario'))
+    if not wins: return None
     import pandas as pd
-    return LD.of_params(P, pd.read_pickle(os.path.join(runplan, 'L.pkl')), work_days_from(start, max_days))
+    return LD.of_params(P, wins, pd.read_pickle(os.path.join(runplan, 'L.pkl')), work_days_from(start, max_days))
 
 
 def rates_of(LR):

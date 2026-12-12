@@ -27,7 +27,7 @@ function rowsOf(base: SimLaserPlan, scen: SimLaserPlan | undefined, order: (day:
     return r;
   };
   for (const x of base.lasers) Object.assign(get(x.day, x.laser, x.name), { bSheets: x.sheets, bHours: hours(x.minutes), bPcs: x.pieces });
-  for (const x of scen?.lasers ?? []) Object.assign(get(x.day, x.laser, x.name), { sSheets: x.sheets, sHours: hours(x.minutes), sPcs: x.pieces });
+  for (const x of scen?.lasers ?? []) Object.assign(get(x.day, x.laser, x.name), { sSheets: x.sheets, sHours: hours(x.minutes), sPcs: x.pieces, down: !!x.down });
   for (const x of base.nest?.by_day ?? []) get(x.day, x.laser, x.laser).bNest = x.sheets;
   for (const x of scen?.nest?.by_day ?? []) get(x.day, x.laser, x.laser).sNest = x.sheets;
   return [...map.values()].sort((a, b) => order(a.day).localeCompare(order(b.day)) || a.laser.localeCompare(b.laser));
@@ -37,17 +37,13 @@ const pair = (b: number, s: number, digits = 1, up: "good" | "bad" = "bad") => (
   <span className="inline-flex items-baseline gap-1.5 justify-end"><span className="tabnum">{num(s, digits)}</span><DeltaChip value={s - b} up={up} digits={digits} /></span>
 );
 
-/** windows = the What-if's lasers down (plan code, first and last date); order(day) = the day's ISO date */
-export function LaserLoad({ lasers, order, simId, windows = [] }: {
-  lasers: SimLasers; order: (day: string) => string; simId: string; windows?: { machine: string; start: string; end: string }[];
-}) {
+/** order(day) = the day's ISO date (sorting) */
+export function LaserLoad({ lasers, order, simId }: { lasers: SimLasers; order: (day: string) => string; simId: string }) {
   if ("error" in lasers && lasers.error) return <Alert tone="bad">The work per laser could not be worked out: <span className="ltr">{lasers.error}</span></Alert>;
   if (!("base" in lasers)) return null;
   const { base, scenario, notes } = lasers;
   const timed = !!notes?.params;
-  const rows = rowsOf(base, scenario, order).map((r) => ({
-    ...r, down: windows.some((w) => w.machine === r.laser && w.start <= order(r.day) && order(r.day) <= w.end),
-  }));
+  const rows = rowsOf(base, scenario, order);
   const nested = !!(base.nest || scenario?.nest);
   const notCut = scenario?.not_cut ?? base.not_cut;
 

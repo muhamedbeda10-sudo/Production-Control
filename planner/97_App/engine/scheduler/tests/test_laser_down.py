@@ -52,6 +52,7 @@ def test_the_only_active_laser_down_closes_all():
     (dict(machine='HEG', **{'from': '2026-12-13', 'to': '2026-12-13'}), 'not a laser plan code'),
     (dict(machine='BOD1', **{'from': '2026-12-14', 'to': '2026-12-13'}), 'is before'),
     (dict(machine='BOD1', **{'from': 'x', 'to': '2026-12-13'}), 'must be dates'),
+    ('BOD1', 'give {machine, from, to}'),
 ])
 def test_a_wrong_row_stops_the_run(row, msg):
     with pytest.raises(SystemExit, match=msg):

@@ -6,12 +6,13 @@
 # method. What the lasers up can cut stays on its day (the day's share leaves the down laser out, plan.py / simulate.py).
 # A thickness no active Bodor cuts even with every laser up is not closed: ADR 0054 plans it and flags it, so nothing
 # waits for ever. Laser hours never close a day (ADR 0012, D074).
-import datetime as dt, importlib.util, json, os
+import datetime as dt, functools, importlib.util, json, os
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _CL = os.path.normpath(os.path.join(_HERE, '..', '..', '..'))
 
 
+@functools.cache
 def machines():
     """the build's machines module (plan_build/plan/machines.py, read only), loaded by its path: the scheduler and the
     build live in two folders and read ONE list of lasers and their thickness ranges"""
@@ -43,6 +44,7 @@ def windows(scenario):
     if not rows: return []
     out, ok = [], codes()
     for i, w in enumerate(rows, 1):
+        if not isinstance(w, dict): raise SystemExit(f'laser down {i}: give {{machine, from, to}}, got {w!r}')
         code = str(w.get('machine') or '').strip().upper()
         if code not in ok: raise SystemExit(f'laser down {i}: machine {w.get("machine")!r} is not a laser plan code ({", ".join(ok)})')
         try:
@@ -59,22 +61,23 @@ def down_on(wins, date):
     return frozenset(c for c, a, b in wins if a <= date <= b)
 
 
-def up_lasers(wins, ms, date):
-    """the Bodors (names) that may take work on this date: those the plan uses, less the ones down"""
-    MC = machines(); off = down_on(wins, date)
-    return [m for m in MC.lasers(ms) if MC.CODE[m] not in off]
-
-
 def closed(wins, ms, thks, dates):
     """-> {date: frozenset(thickness)} the plate thicknesses no laser up cuts on each of `dates` (only dates with one)
     thks = every laser thickness of the plan"""
-    MC = machines(); used = MC.lasers(ms); out = {}
+    MC = machines(); out = {}
+    by = {t: [m for m in MC.lasers(ms) if MC.cuts(m, t, ms)] for t in thks}      # the lasers that cut it, all up
     for d in dates:
-        if not down_on(wins, d): continue
-        up = up_lasers(wins, ms, d)
-        c = frozenset(t for t in thks if any(MC.cuts(m, t, ms) for m in used) and not any(MC.cuts(m, t, ms) for m in up))
+        off = down_on(wins, d)
+        if not off: continue
+        c = frozenset(t for t, who in by.items() if who and all(MC.CODE[m] in off for m in who))
         if c: out[d] = c
     return out
+
+
+def down_by_day(wins, dates):
+    """{plan day label: ISO date} -> {label: plan codes down}, days with one only (the build's laser_down.json, the
+    What-if's laser view)"""
+    return {k: sorted(v) for k, v in ((k, down_on(wins, dt.date.fromisoformat(d))) for k, d in dates.items()) if v}
 
 
 def set_thk(L):
@@ -101,20 +104,17 @@ class LaserDown:
 
 
 def to_json(x):
-    """a LaserDown kept in a work folder (manual plan session), None stays None"""
-    return x and dict(windows=[[c, str(a), str(b)] for c, a, b in x.wins], closed={str(d): sorted(v) for d, v in sorted(x.closed.items())},
-                      thk=[[m, a, sorted(v)] for (m, a), v in sorted(x.thk.items())])
+    """a LaserDown kept in a work folder (manual plan session): its info() and the sets' thicknesses; None stays None"""
+    return x and dict(x.info(), thk=[[m, a, sorted(v)] for (m, a), v in sorted(x.thk.items())])
 
 
 def from_json(j):
     d = dt.date.fromisoformat
     return j and LaserDown({d(k): frozenset(v) for k, v in j['closed'].items()}, {(m, a): frozenset(v) for m, a, v in j['thk']},
-                           [(c, d(a), d(b)) for c, a, b in j['windows']])
+                           [(w['machine'], d(w['start']), d(w['end'])) for w in j['windows']])
 
 
-def of_params(P, L, dates):
-    """sched_params P + the rates rows L + the plan's working dates -> LaserDown, None when no laser is down"""
-    wins = windows(P.get('scenario'))
-    if not wins: return None
+def of_params(P, wins, L, dates):
+    """sched_params P + its windows + the rates rows L + the plan's working dates -> LaserDown"""
     T = set_thk(L)
     return LaserDown(closed(wins, plant(P), sorted({t for v in T.values() for t in v}), dates), T, wins)

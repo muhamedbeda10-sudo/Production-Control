@@ -46,6 +46,7 @@ def day_rows(L, sched):
                 if q <= 0: continue
                 d = r._asdict(); d.update(day=day, so=u['so'], mo=u['mo'], units=int(u['units']), qty=q,
                                           sheets=round(float(r.sheets) / r.units * u['units'], 4))
+                if 'std' in d: d['std'] = float(r.std) / r.units * u['units']         # plan.py's sheets in 1220x2440 (ADR 0056 share)
                 out.append(d)
     D = pd.DataFrame(out)
     if len(D):
