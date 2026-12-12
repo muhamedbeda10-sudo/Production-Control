@@ -4,7 +4,7 @@ import { logView } from "@/lib/server/tracking";
 import { PageHead } from "@/components/ui";
 import { RecordingLog } from "@/components/RecordingLog";
 import { timed } from "@/lib/server/timing";
-import { factoryDayISO } from "@/lib/domain/dates";
+import { factoryDayISO, parseISODate } from "@/lib/domain/dates";
 
 export const metadata = { title: "Log — ATC" };
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
   const user = await getCurrentUser();
   const sp = await searchParams;
   // one day (?day=, the links of the Dashboard and Shifts) or a period (?from=&to=, the date filter, #455)
-  const iso = (v?: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v ?? "") ? v! : null);
+  const iso = (v?: string) => (v && parseISODate(v) ? v : null);
   const period = iso(sp.from) && iso(sp.to) && sp.from! <= sp.to! ? [sp.from!, sp.to!] as const : null;
   const view = await timed("log", () => (period ? logView(period[0], period[1]) : logView(iso(sp.day))));
   const today = factoryDayISO(new Date());

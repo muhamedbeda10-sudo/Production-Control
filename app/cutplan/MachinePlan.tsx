@@ -43,6 +43,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
   const [msg, setMsg] = useState<Msg>(null);
   const plan = data.plan;
   const days = data.days;
+  const dayKeys = useMemo(() => days.map((d) => d.day).sort(), [days]);
   const [day, setDay] = useState<string>(() => (days.some((d) => d.day === data.today) ? data.today : days[0]?.day ?? ""));
   const [machine, setMachine] = useState<string>("");
   const [state, setState] = useState<LineState | "">("");
@@ -172,9 +173,9 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
 
           <FilterBar head={<>{planPicker}{days.length > 0 && (
             // the plan's days: the app's one date filter (#455), the plan's days its quick picks and dots
-            <DateSlicer inline mode="day" label="Day" from={day || null} to={day || null} min={days.map((d) => d.day).sort()[0]} max={days.map((d) => d.day).sort().at(-1)!}
-              presets={days.map((d) => ({ key: d.day, label: d.day === data.today ? `Today · ${d.label}` : d.label, from: d.day, to: d.day }))}
-              allLabel="All days" marks={days.map((d) => d.day)} onChange={(f) => { setDay(f ?? ""); setMachine(""); }} />
+            <DateSlicer inline mode="day" label="Day" from={day || null} to={day || null} min={dayKeys[0]} max={dayKeys.at(-1)!}
+              presets={days.map((d) => ({ key: d.day, label: d.day === data.today ? "Today" : d.label, from: d.day, to: d.day }))}
+              allLabel="All days" marks={dayKeys} onChange={(f) => { setDay(f ?? ""); setMachine(""); }} />
           )}</>} actions={actions || undefined} count={shown.length} total={dayLines.length} hasActive={!!(machine || state || q)} onReset={() => { setMachine(""); setState(""); setQ(""); }}>
             <FilterSelect label="Machine" value={machine} onChange={setMachine} allLabel="Every machine" options={machinesOfDay.map((m) => ({ value: m, label: m }))} />
             <Segmented label="State" value={state} onChange={setState} options={(["", "open", "part", "done"] as const).map((s) => ({ value: s, label: s ? STATE_LABEL[s] : "All" }))} />

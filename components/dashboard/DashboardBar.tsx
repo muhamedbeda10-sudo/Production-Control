@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useHrefWith } from "@/components/useSetParam";
 import { FilterSelect } from "@/components/FilterControls";
 import { DateSlicer } from "@/components/DateSlicer";
-import { DAY_PRESETS, slicerMin, slicerPresets } from "@/lib/domain/dateSlicer";
+import { DAY_PRESETS, slicerMax, slicerMin, slicerPresets } from "@/lib/domain/dateSlicer";
 import { useAddressFilter } from "@/components/useAddressFilter";
 import { useDashGo } from "./DashFrame";
 
@@ -46,8 +46,8 @@ export function DashboardBar({ days, day, today, shift, shifts, months, month }:
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Dashboard day, shift and plan month">
       <span onPointerEnter={() => ready(some(days.map((d) => dayHref(d.iso))))}>
         <DateSlicer inline mode="day" label="Day" from={shown.day || null} to={shown.day || null}
-          min={slicerMin(DAY_PRESETS, today, days.at(-1)?.iso, shown.day)} max={[today, newest, shown.day].filter(Boolean).sort().at(-1)!}
-          presets={[...(newest && newest !== today ? [{ key: "newest", label: "Last recorded day", from: newest, to: newest }] : []), ...slicerPresets(DAY_PRESETS, today)]}
+          min={slicerMin(DAY_PRESETS, today, days.at(-1)?.iso, shown.day)} max={slicerMax(today, newest, shown.day)}
+          presets={[...(newest && newest !== today ? [{ key: "newest", label: "Last recorded day", from: newest, to: newest }] : []), ...slicerPresets(DAY_PRESETS, today).filter((p) => p.from !== newest)]}
           marks={days.map((d) => d.iso)} onChange={(f) => { if (f) go("day", f); }} />
       </span>
       <FilterSelect label="Shift" value={shown.shift} required onChange={(v) => go("shift", v)}

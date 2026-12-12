@@ -35,6 +35,9 @@ export function formatDate(day: string | Date | null | undefined, now: Date = ne
   return p.y === thisYear(now) ? base : `${base} ${p.y}`;
 }
 
+/** A period as the date filter writes it: "Tue 8 Dec", or "Sun 6 Dec → Tue 8 Dec". */
+export const formatPeriod = (from: string, to: string): string => (from === to ? formatDate(from) : `${formatDate(from)} → ${formatDate(to)}`);
+
 // The moment a question is asked, as the assistant is told it: "Sunday 4 October 2026 at 08:58" (Intl's en-GB wording).
 const FACTORY_MOMENT_LONG = perFactoryZone((timeZone) => new Intl.DateTimeFormat("en-GB", {
   timeZone, weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",

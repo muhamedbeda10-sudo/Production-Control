@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CalendarRange, Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { addDaysISO, clampISO, daysBetweenISO, fitSlicerTicks, slicerTicks, type SlicerPreset } from "@/lib/domain/dateSlicer";
-import { formatDate } from "@/lib/domain/format";
+import { formatDate, formatPeriod } from "@/lib/domain/format";
 import { TableExport } from "@/components/TableExport";
 import { PhoneFold } from "@/components/FilterControls";
 import { LiftedBar } from "@/components/LiftedBar";
@@ -112,10 +112,10 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
   const showAll = isAll && !dirty;
   const activePreset = showAll ? null : presets.find((p) => p.from === a && p.to === b) ?? null;
   const days = daysBetweenISO(a, b) + 1;
-  const period = a === b ? formatDate(a) : `${formatDate(a)} → ${formatDate(b)}`;
+  const period = formatPeriod(a, b);
   const rangeText = showAll ? allLabel ?? "" : a === b ? period : `${period} · ${days} days`;
   // one day names its date beside a quick pick ("Today · Sat 12 Dec"): the day on screen is always read
-  const buttonText = showAll ? allLabel : activePreset ? (day ? `${activePreset.label} · ${period}` : activePreset.label) : period;
+  const buttonText = showAll ? allLabel : activePreset ? (day && activePreset.label !== period ? `${activePreset.label} · ${period}` : activePreset.label) : period;
 
   // ---- the quick picks: a list that opens under the pointer
   const ids = useId();

@@ -14,10 +14,10 @@ import { IconTag } from "@/components/Badge";
 import { LINE_ICON } from "@/components/icons";
 import { LinePicker } from "@/components/LinePicker";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
-import { PERIOD_PRESETS, slicerMin } from "@/lib/domain/dateSlicer";
+import { PERIOD_PRESETS, slicerMax, slicerMin } from "@/lib/domain/dateSlicer";
 import { useAddressFilter } from "@/components/useAddressFilter";
 import { useHrefWith } from "@/components/useSetParam";
-import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
+import { formatDate, formatPeriod, formatDateTime, formatQty } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { SHIFT_NAMES, TYPED_NOTE, type IntakeVocab } from "@/lib/tracking/intake";
 import { daySummary, lineOfDept, type AttEntry, type LogEntry, type LogFix, type ZeroEntry } from "@/lib/tracking/recordingLog";
@@ -139,12 +139,12 @@ export function RecordingLog({ from, to, today, days, entries, att, zero, files,
   // another day or period keeps the filters picked (they are in the address): one day is ?day=, a period ?from=&to=
   const periodHref = (f: string | null, t: string | null) => (f && t && f !== t ? hrefWith({ day: null, from: f, to: t }) : hrefWith({ day: f ?? days[0] ?? null, from: null, to: null }));
   const isPeriod = from !== to;
-  const when = isPeriod ? `${formatDate(from)} → ${formatDate(to)}` : formatDate(from);
+  const when = formatPeriod(from, to);
   const head = (
     <>
       <span onPointerEnter={() => ready(days.slice(0, 3).map((d) => periodHref(d, d)))}>
         <UrlDateSlicer inline encoding="day" hrefFor={periodHref} from={from} to={to} today={today}
-          min={slicerMin(PERIOD_PRESETS, today, days.at(-1), from)} max={[today, days[0] ?? today, to].sort().at(-1)!}
+          min={slicerMin(PERIOD_PRESETS, today, days.at(-1), from)} max={slicerMax(today, days[0], to)}
           presets={PERIOD_PRESETS} marks={days}
           defaultRange={days[0] && days[0] !== today ? { label: "Last recorded day", from: days[0], to: days[0] } : undefined} />
       </span>

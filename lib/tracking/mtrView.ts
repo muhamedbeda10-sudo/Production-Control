@@ -5,7 +5,7 @@ import { isoOf } from "@/lib/domain/dates";
 import { MTR_COLS } from "./engine/inputs/tables";
 import type { Cell } from "./engine";
 import { cellNumber, cellText } from "./cells";
-import { MTR_GONE } from "./inputs";
+import { counted } from "./inputs";
 
 /** One stored MTR row. */
 export interface MtrEntry {
@@ -43,7 +43,7 @@ export function mtrEntries(rows: readonly { id: number; rowNo: number; cells: Ce
       qty: cellNumber(c[MTR_COLS.qty]),
       status: cellText(c[MTR_COLS.status]),
       mo: cellText(c[MTR_COLS.mo]),
-      gone: r.origin === MTR_GONE,
+      gone: !counted(r),
     };
   });
 }
@@ -54,5 +54,5 @@ export function mtrInPeriod(entries: readonly MtrEntry[], from: string | null, t
   return entries.filter((e) => (e.day ? (!from || e.day >= from) && (!to || e.day <= to) : open)).sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id);
 }
 
-/** The pieces the engine counts of some rows (the live ones with a day and a number). */
+/** The pieces on some rows (the live ones with a day and a number): the rows added up, not the engine's count per order. */
 export const mtrCounted = (entries: readonly MtrEntry[]): number => entries.reduce((t, e) => t + (!e.gone && e.day && e.qty !== null ? e.qty : 0), 0);

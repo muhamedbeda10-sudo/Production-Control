@@ -974,7 +974,7 @@ const LOG_ROW_SELECT = { id: true, rowNo: true, cells: true, origin: true, recor
 /** The Log page: a day's production rows (with the MO the engine placed each on), attendance rows and "No production"
  *  ticks (Zero Papers, #335), the papers of their recordings, and the days that hold a row (newest first). The newest
  *  recorded day when none is asked; a period (`day` to `toDay`, #455) lists every day of it, newest first. */
-export async function logView(day: string | null, toDay: string | null = day): Promise<{ at: number; day: string; from: string; to: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; files: Record<number, RecordedFile[]>; live: Record<number, number[]> } | null> {
+export async function logView(day: string | null, toDay: string | null = day): Promise<{ at: number; from: string; to: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; files: Record<number, RecordedFile[]>; live: Record<number, number[]> } | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const [rows, attRows, zeroRows, out] = await Promise.all([
@@ -1001,7 +1001,7 @@ export async function logView(day: string | null, toDay: string | null = day): P
   const live: Record<number, number[]> = {};
   const ofDay = new Set(recs);
   for (const e of [...all, ...allAtt]) if (e.recording !== null && ofDay.has(e.recording) && !e.voided) (live[e.recording] ??= []).push(e.id);
-  return { at: held.at, day: from, from, to, days, entries, att, zero, files, live };
+  return { at: held.at, from, to, days, entries, att, zero, files, live };
 }
 
 /** Machine output (#454): the counted production rows of a period (not voided, a number, dated), summed on the screen
@@ -1014,7 +1014,7 @@ export async function machineOutputView(from: string | null, to: string | null):
   const all = logEntries(rows as unknown as LogSourceRow[], []).filter(isOutputRow);
   return {
     entries: all.filter((e) => (!from || e.day >= from) && (!to || e.day <= to)),
-    days: [...new Set(all.map((e) => e.day))].sort(),
+    days: [...new Set(all.map((e) => e.day))].sort(), // isOutputRow keeps real days only
   };
 }
 

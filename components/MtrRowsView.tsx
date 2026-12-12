@@ -7,7 +7,7 @@ import { Kpi, KpiStrip, Segmented } from "@/components/primitives";
 import { EmptyRow, MoreRows, SheetButton, TableEmpty, TableFrame, useRowLimit, useSheet } from "@/components/DataTable";
 import { Badge } from "@/components/Badge";
 import { CircleSlash, History, Truck } from "lucide-react";
-import { formatDate, formatDateTime, formatFigure, formatQty } from "@/lib/domain/format";
+import { formatDate, formatPeriod, formatDateTime, formatFigure, formatQty } from "@/lib/domain/format";
 import { PERIOD_PRESETS } from "@/lib/domain/dateSlicer";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { mtrCounted, type MtrEntry } from "@/lib/tracking/mtrView";
@@ -56,8 +56,8 @@ export function MtrRowsView({ rows, runs, readAt, from, to, today, month, min, m
     && (!needle || [r.soi, r.msn, r.product, r.code, r.mtrNo, r.mo, r.status].some((x) => x.toLowerCase().includes(needle)))), [rows, gone, needle]);
   const sheet = useSheet(shown, COLS);
   const limit = useRowLimit(sheet.rows);
-  const goneCount = rows.filter((r) => r.gone).length;
-  const period = from === to ? formatDate(from) : `${formatDate(from)} → ${formatDate(to)}`;
+  const [goneCount, pieces] = useMemo(() => [rows.filter((r) => r.gone).length, mtrCounted(rows)], [rows]);
+  const period = formatPeriod(from, to);
   const last = runs[0];
 
   return (
@@ -76,8 +76,8 @@ export function MtrRowsView({ rows, runs, readAt, from, to, today, month, min, m
       </FilterBar>
 
       <KpiStrip label={`MTR · ${period}`}>
-        <Kpi label="MTR rows" value={formatFigure(rows.length - goneCount)} hint="Rows the engine counts in the period" />
-        <Kpi label="Pieces supplied" value={formatQty(mtrCounted(rows))} hint="SF01 → PF01, the rows counted" />
+        <Kpi label="MTR rows" value={formatFigure(rows.length - goneCount)} hint="The sheet's rows in the period, the gone ones left out" />
+        <Kpi label="Pieces on the rows" value={formatQty(pieces)} hint="SF01 → PF01: the rows' quantities added up (the figures count them per order on the Dashboard)" />
         <Kpi label="Gone from the sheet" value={formatFigure(goneCount)} hint="Kept in the app, not counted" tone={goneCount ? "text-warn-fg" : ""} />
         <Kpi label="Last read from the sheet" value={readAt ? formatDateTime(readAt) : "Never"} hint="When the rows of the last sync taken were read" tone={readAt ? "" : "text-warn-fg"} />
         <Kpi label="Last sync" value={last ? formatDateTime(last.at) : "None yet"}>{last && <RunResult r={last} />}</Kpi>

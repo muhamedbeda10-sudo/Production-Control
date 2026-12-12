@@ -37,7 +37,12 @@ export interface MachineOutputFilter {
   line?: ProductLine | "";
   machine?: string;
   stage?: string;
+  /** A search: a machine whose name hits keeps all its parts, else only the parts that hit (part, Parts #, stage, FG). */
+  q?: string;
 }
+
+/** The machines, and the totals the screen shows over them (the days with a row of a part shown). */
+export interface MachineOutputView { machines: MachineOutput[]; pieces: number; parts: number; days: number }
 
 /** The machine a row names; a stage worked with no machine on its papers (Painting, Welding) is a machine of its own,
  *  "Painting (no machine)", so it never lumps every stage together. */
@@ -48,7 +53,7 @@ export const machineOf = (e: Pick<LogEntry, "machine" | "stage">): string => e.m
 const inPeriod = (day: string, from: string | null, to: string | null) => (!from || day >= from) && (!to || day <= to);
 
 /** The machines' output over a period, by shop and machine (machineOf), the named machines first. */
-export function machineOutput(entries: readonly LogEntry[], f: MachineOutputFilter): MachineOutput[] {
+export function machineOutput(entries: readonly LogEntry[], f: MachineOutputFilter): MachineOutputView {
   const byMachine = new Map<string, { m: MachineOutput; days: Set<string>; shifts: Set<string>; parts: Map<string, MachinePart & { daySet: Set<string> }> }>();
   for (const e of entries) {
     if (!isOutputRow(e) || !inPeriod(e.day, f.from, f.to)) continue;
@@ -67,10 +72,21 @@ export function machineOutput(entries: readonly LogEntry[], f: MachineOutputFilt
     p.pieces += qty; p.rows++; p.daySet.add(e.day);
     if (e.fg && !p.fgs.includes(e.fg)) p.fgs.push(e.fg);
   }
-  return [...byMachine.values()].map(({ m, days, shifts, parts }) => ({
-    ...m, days: days.size, shifts: shifts.size,
-    parts: [...parts.values()].map(({ daySet, ...p }) => ({ ...p, days: daySet.size })).sort((a, b) => b.pieces - a.pieces || a.part.localeCompare(b.part) || a.partsNo.localeCompare(b.partsNo, undefined, { numeric: true })),
-  })).sort((a, b) => b.shop.localeCompare(a.shop) || Number(a.machine.endsWith(NO_MACHINE)) - Number(b.machine.endsWith(NO_MACHINE)) || b.pieces - a.pieces || a.machine.localeCompare(b.machine));
+  const needle = (f.q ?? "").trim().toLowerCase();
+  const hit = (x: string) => x.toLowerCase().includes(needle);
+  const allDays = new Set<string>();
+  let pieces = 0, partRows = 0;
+  const machines = [...byMachine.values()].flatMap(({ m, days, shifts, parts }) => {
+    const all = [...parts.values()];
+    const kept = !needle || hit(m.machine) ? all : all.filter((p) => [p.part, p.partsNo, p.stage, ...p.fgs].some(hit));
+    if (kept.length === 0) return [];
+    for (const p of kept) { p.daySet.forEach((d) => allDays.add(d)); pieces += p.pieces; partRows++; }
+    return [{
+      ...m, days: days.size, shifts: shifts.size,
+      parts: kept.map(({ daySet, ...p }) => ({ ...p, days: daySet.size })).sort((a, b) => b.pieces - a.pieces || a.part.localeCompare(b.part) || a.partsNo.localeCompare(b.partsNo, undefined, { numeric: true })),
+    }];
+  }).sort((a, b) => b.shop.localeCompare(a.shop) || Number(a.machine.endsWith(NO_MACHINE)) - Number(b.machine.endsWith(NO_MACHINE)) || b.pieces - a.pieces || a.machine.localeCompare(b.machine));
+  return { machines, pieces, parts: partRows, days: allDays.size };
 }
 
 /** The rows a machine output reads: counted (not voided, a number) and dated. */

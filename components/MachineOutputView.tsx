@@ -8,10 +8,10 @@ import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { Kpi, KpiStrip } from "@/components/primitives";
 import { TableEmpty, TableFrame, EmptyRow } from "@/components/DataTable";
 import { Badge } from "@/components/Badge";
-import { formatDate, formatFigure, formatQty } from "@/lib/domain/format";
+import { formatPeriod, formatFigure, formatQty } from "@/lib/domain/format";
 import { PERIOD_PRESETS } from "@/lib/domain/dateSlicer";
 import { SHOP_LABEL, lineParam } from "@/lib/domain/lines";
-import { machineOf, machineOutput, machineOutputChoices } from "@/lib/tracking/machineOutput";
+import { machineOutput, machineOutputChoices } from "@/lib/tracking/machineOutput";
 import type { LogEntry } from "@/lib/tracking/recordingLog";
 
 // Machine output (Beda 12-12, #454): per machine over a period, the pieces of each part it made (stage, component,
@@ -41,22 +41,10 @@ export function MachineOutputView({ entries, from, to, today, week, min, max, da
   const [q, setQ] = useSavedFilter("machines.q");
 
   const choices = useMemo(() => machineOutputChoices(entries, line), [entries, line]);
-  const machines = useMemo(() => {
-    const all = machineOutput(entries, { from, to, line, machine, stage });
-    const needle = q.trim().toLowerCase();
-    if (!needle) return all;
-    // a search narrows to the parts that hit (a machine's name keeps all its parts)
-    return all.map((m) => m.machine.toLowerCase().includes(needle) ? m
-      : { ...m, parts: m.parts.filter((p) => [p.part, p.partsNo, p.stage, ...p.fgs].some((x) => x.toLowerCase().includes(needle))) })
-      .filter((m) => m.parts.length > 0);
-  }, [entries, from, to, line, machine, stage, q]);
-
-  const pieces = machines.reduce((t, m) => t + m.parts.reduce((s, p) => s + p.pieces, 0), 0);
-  const partRows = machines.reduce((t, m) => t + m.parts.length, 0);
-  const daysIn = new Set(entries.filter((e) => (!line || e.line === line) && (!machine || machineOf(e) === machine) && (!stage || e.stage === stage)).map((e) => e.day)).size;
+  const { machines, pieces, parts: partRows, days: daysIn } = useMemo(() => machineOutput(entries, { from, to, line, machine, stage, q }), [entries, from, to, line, machine, stage, q]);
   const hasActive = !!(line || machine || stage || q);
   const reset = () => { setLine(""); setMachine(""); setStage(""); setQ(""); };
-  const period = from === to ? formatDate(from) : `${formatDate(from)} → ${formatDate(to)}`;
+  const period = formatPeriod(from, to);
 
   return (
     <>
