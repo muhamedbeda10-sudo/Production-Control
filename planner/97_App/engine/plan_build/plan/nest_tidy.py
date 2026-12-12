@@ -174,3 +174,156 @@ def common_line(shapes):
                 s = g.boundary.intersection(shapes[j].buffer(SHARED_MM)); total += s.length
                 out += [ln for ln in getattr(s, 'geoms', [s]) if ln.geom_type == 'LineString' and ln.length > 5]
     return total, out
+
+
+# #501 (Beda 12-12, W50 review: "#339 / #340 / #341 mixed long and across"): the operator lays the pieces of one rectangular
+# part in rows (or columns) all turned the same way, so they touch along whole edges (common line) and leave no slivers. The
+# nest (MaxRects / Nestbolt) turns each piece on its own to fit the space left. Once a sheet is final this pass lays its
+# rectangular pieces out again, part by part, each part turned one way, around the pieces that stay (true shapes, pairs,
+# operator program pieces, pieces in or around a hole); it keeps the new layout only if every piece fits (inside the edge,
+# no overlap) and the common line is longer. Deterministic.
+ALIGN_MIN_MM = 50.0     # keep a new layout only if the sheet's common line grows by this much
+ALIGN_PASSES = 3        # passes over the parts while one of them is laid out again
+RECT_FILL = 0.995        # a piece whose outline fills its box this much is a rectangle
+
+
+def _is_rect(g):
+    x0, y0, x1, y1 = g.bounds
+    return (x1 - x0) * (y1 - y0) > 0 and Polygon(g.exterior).area >= RECT_FILL * (x1 - x0) * (y1 - y0) if g.geom_type == 'Polygon' else False
+
+
+def _place(bn, w, h, axis, mine, anchor):
+    """a free corner of Bin bn for a w x h box (turned, gap included): touching a box of `mine` (this part's pieces placed,
+    bin frame) first, the lowest row (axis 'x') or the leftmost column (axis 'y') of those; else the corner nearest `anchor`
+    (where the part was) -> (x, y) or None"""
+    best = None; J = TOUCH_MM
+    for fx, fy, fw, fh in bn.free:
+        if w <= fw + 1e-6 and h <= fh + 1e-6:
+            x1, y1 = fx + w, fy + h
+            touch = any(not (fx > mx1 + J or x1 < mx0 - J or fy > my1 + J or y1 < my0 - J) for mx0, my0, mx1, my1 in mine)
+            if touch: sc = (0, fy + h, fx) if axis == 'x' else (0, fx + w, fy)
+            else: sc = (1, abs(fx - anchor[0]) + abs(fy - anchor[1]), 0)
+            if best is None or sc < best[0]: best = (sc, fx, fy)
+    return None if best is None else best[1:]
+
+
+def _layout(b, keep, groups, axis):
+    """lay the groups [(key, [i], long, short, anchor)] out around the shapes `keep` -> {i: (x, y, w, h)} (sheet frame, no
+    gap) or None"""
+    G = ne.GAP
+    bn = ne.Bin(b.W, b.H, m=b.m)
+    for g in keep:
+        x0, y0, x1, y1 = g.bounds
+        bn.put(None, max(x0 - b.m, 0.0), max(y0 - b.m, 0.0), (x1 - x0) + G, (y1 - y0) + G, False)
+    bn.placed = []
+    out = {}
+    for _, idx, w, h, anchor in groups:
+        best = None
+        for tw, th in ((w, h), (h, w)) if abs(w - h) > 1e-6 else ((w, h),):
+            t = ne.Bin(b.W, b.H, m=b.m); t.free = list(bn.free); spots, mine = [], []
+            for i in idx:
+                f = _place(t, tw + G, th + G, axis, mine, anchor)
+                if f is None: break
+                t.put(i, f[0], f[1], tw + G, th + G, False); spots.append((i, f[0] + b.m, f[1] + b.m, tw, th))
+                mine.append((f[0], f[1], f[0] + tw + G, f[1] + th + G))
+            else:
+                X0, Y0 = min(s_[1] for s_ in spots), min(s_[2] for s_ in spots)
+                X1, Y1 = max(s_[1] + s_[3] for s_ in spots), max(s_[2] + s_[4] for s_ in spots)
+                sc = (X1 - X0) * (Y1 - Y0)                                 # the tighter block wins
+                if best is None or sc < best[0]: best = (sc, t.free, spots)
+        if best is None: return None
+        bn.free = best[1]
+        for i, x, y, w_, h_ in best[2]: out[i] = (x, y, w_, h_)
+    return out
+
+
+def _parts(S, idx, join):
+    """how many groups the pieces idx make (boxes within `join` are one group)"""
+    B = [box(*S[i].bounds) for i in idx]; parent = list(range(len(B)))
+
+    def root(i):
+        while parent[i] != i: parent[i] = parent[parent[i]]; i = parent[i]
+        return i
+    for a in range(len(B)):
+        for c in range(a + 1, len(B)):
+            if root(a) != root(c) and B[a].distance(B[c]) < join: parent[root(a)] = root(c)
+    return len({root(i) for i in range(len(B))})
+
+
+def _try(b, S, idx, by, measure):
+    """lay the pieces of the parts in `by` (key -> [i]) out again around every other shape -> the best new shapes (by common
+    line, measured on the shapes as cut: measure(shapes)) with each part turned one way, or None when they do not all fit"""
+    ms = set(idx); keep = [g for i, g in enumerate(S) if i not in ms]
+    wh = lambda i: (S[i].bounds[2] - S[i].bounds[0], S[i].bounds[3] - S[i].bounds[1])
+    groups = [(k, sorted(v, key=lambda i: S[i].bounds[1::-1]), max(max(wh(i)) for i in v), max(min(wh(i)) for i in v),     # (long, short)
+               (min(S[i].bounds[0] for i in v) - b.m, min(S[i].bounds[1] for i in v) - b.m)) for k, v in by.items()]
+    best = None
+    for order in (lambda g: (-g[2] * g[3] * len(g[1]), str(g[0])), lambda g: (-max(g[2], g[3]), str(g[0]))):
+        for axis in ('x', 'y'):
+            got = _layout(b, keep, sorted(groups, key=order), axis)
+            if got is None: continue
+            S2 = list(S)
+            for i, (x, y, w, h) in got.items():
+                g = S[i]; x0, y0, x1, y1 = g.bounds
+                if ((x1 - x0) > (y1 - y0)) != (w > h): g = affinity.rotate(g, 90, origin='centroid')     # turned to the slot
+                gx0, gy0 = g.bounds[:2]; S2[i] = affinity.translate(g, x - gx0, y - gy0)
+            cl = common_line(measure(S2))[0]
+            if best is None or cl > best[0]: best = (cl, S2)
+    return best
+
+
+def align(b, cut=None):
+    """b = one nested sheet. Lays the pieces of each rectangular part turned both ways out again in rows of one turn (with
+    the rectangular parts that touch it), see the header above -> the number of pieces moved (0 = the sheet is as it was).
+    cut(p) = the piece's shape as cut (a piece placed as a box is cut to its drawing's outline; default its box): only a
+    piece cut as a rectangle moves."""
+    fixed = int(getattr(b, 'program_n', 0) or 0) if getattr(b, 'program', None) else 0
+    S = [_shape(p) for p in b.placed]
+    wide = lambda i: (S[i].bounds[2] - S[i].bounds[0]) - (S[i].bounds[3] - S[i].bounds[1])
+    mixed = lambda v: any(wide(i) > 1e-6 for i in v) and any(wide(i) < -1e-6 for i in v)          # a square is neither way
+
+    def parts(ok):
+        by_ = collections.defaultdict(list)
+        for i, p in enumerate(b.placed):
+            if i >= fixed and getattr(p, 'pair', None) is None and ok(i): by_[p.key].append(i)
+        return by_
+    if not any(mixed(v) for v in parts(lambda i: _is_rect(S[i])).values()): return 0             # nothing lies both ways
+    C = S if cut is None else [cut(p) for p in b.placed]                                         # the shapes as cut
+    holes = [(k, Polygon(h)) for k, g in enumerate(C) for h in getattr(g, 'interiors', [])]
+    tied = {i for i, g in enumerate(S) for k, h in holes if k != i and h.contains(g.centroid)}
+    tied |= {k for k, h in holes if any(i != k and h.contains(g.centroid) for i, g in enumerate(S))}
+    by = parts(lambda i: i not in tied and _is_rect(C[i]))
+    if not any(mixed(v) for v in by.values()): return 0
+    mov = sorted(i for v in by.values() for i in v); ms = set(mov)
+    measure = lambda S_: [S_[i] if i in ms else C[i] for i in range(len(S_))]                    # rectangles as placed, the rest as cut
+    S0 = list(S); cl = common_line(measure(S))[0]; inside = box(b.m - 1e-6, b.m - 1e-6, b.W - b.m + 1e-6, b.H - b.m + 1e-6)
+    join = TOUCH_MM + max(ne.GAP, 0.0)
+    pieces = lambda S_, keys: sum(_parts(S_, by[k2], join) for k2 in keys)              # groups of these parts' pieces
+    for _ in range(ALIGN_PASSES):
+        done = False
+        for k in sorted((k for k, v in by.items() if mixed(v)), key=lambda k: (-len(by[k]), str(k))):
+            if not mixed(by[k]): continue                         # (S may have changed since: wide reads the current S)
+            hull = shapely.union_all([S[i] for i in by[k]]).buffer(join)
+            near = {k} | {k2 for k2, v in by.items() if k2 != k and any(hull.intersects(S[i]) for i in v)}
+            for keys in ([k], sorted(near, key=str)) if len(near) > 1 else ([k],):
+                sub = {k2: by[k2] for k2 in keys}; idx = [i for v in sub.values() for i in v]
+                got = _try(b, S, idx, sub, measure)
+                if got is None or got[0] < cl + ALIGN_MIN_MM or pieces(got[1], keys) > pieces(S, keys): continue
+                S2 = got[1]; tree = shapely.STRtree(S2)
+                if all(inside.contains(S2[i]) and not any(j != i and NS.clash(S2[i], S2[j], ne.GAP) for j in tree.query(S2[i].buffer(max(ne.GAP, 0.0) + 0.1)))
+                       for i in idx):
+                    S, cl, done = S2, got[0], True; break
+        if not done: break
+    n = 0
+    for i in mov:
+        p, g = b.placed[i], S[i]
+        if g.equals_exact(S0[i], 1e-6): continue
+        gx0, gy0, gx1, gy1 = g.bounds; was = (p.w >= p.h)
+        if getattr(p, 'geom', None) is not None:
+            p.geom = g
+            if hasattr(p, 'area'): p.area = g.area
+        p.x, p.y, p.w, p.h = gx0, gy0, gx1 - gx0, gy1 - gy0
+        if (p.w >= p.h) != was and abs(p.w - p.h) > 1e-6: p.rot = not p.rot
+        n += 1
+    if n: _refree(b)
+    return n
