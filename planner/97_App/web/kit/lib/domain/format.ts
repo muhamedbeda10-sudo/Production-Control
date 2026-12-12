@@ -4,7 +4,7 @@
 // person reads goes through here, so a date or a quantity looks the same on
 // every page.
 
-import { MONTH_SHORT as MONTHS, WEEKDAY_SHORT as DAYS, factoryClock, factoryDaysBefore } from "./dates";
+import { MONTH_SHORT as MONTHS, WEEKDAY_SHORT as DAYS, FACTORY_ZONES, factoryClock, factoryDaysBefore, factoryZoneAt } from "./dates";
 
 interface Parts { y: number; m: number; d: number; wd: number; hh: string; mm: string }
 
@@ -37,11 +37,11 @@ export function formatDate(day: string | Date | null | undefined, now: Date = ne
 }
 
 // The moment a question is asked, as the assistant is told it: "Sunday 4 October 2026 at 08:58" (Intl's en-GB wording).
-const FACTORY_MOMENT_LONG = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Africa/Cairo", weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-});
+const FACTORY_MOMENT_LONG = new Map(FACTORY_ZONES.map((timeZone) => [timeZone, new Intl.DateTimeFormat("en-GB", {
+  timeZone, weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+})]));
 /** A moment on the factory clock in words, for the assistant's context: "Sunday 4 October 2026 at 08:58". */
-export const formatFactoryMomentLong = (at: Date): string => FACTORY_MOMENT_LONG.format(at);
+export const formatFactoryMomentLong = (at: Date): string => FACTORY_MOMENT_LONG.get(factoryZoneAt(at))!.format(at);
 
 /** A moment on the factory clock: "4 Oct 08:58" in the current year,
  *  "4 Oct 2025 08:58" otherwise. */

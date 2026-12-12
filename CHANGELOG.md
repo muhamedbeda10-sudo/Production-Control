@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Deploy notes
+- **Factory clock (#439, ADR 0044):** the clock moves to Riyadh at `CLOCK_CHANGE_AT` (`lib/domain/dates.ts`, 00:00 on Sat 19 Dec 2026 Riyadh). If this release goes live after that day, set it to the deploy day's Riyadh midnight in the release PR (run `npm run planner:copy` and rebuild the planner web). No migration, no data change; `atc-planner` redeploys on `TZ=Asia/Riyadh`.
+
+### Changed
+- **The factory clock is Riyadh** (#439, TR, LV, MB; Beda 12-12): which shift has begun, "today", a moment's day and time on every screen, the Closing dashboard's Done day, the assistant's "when" and the planner's dates are on Asia/Riyadh time (UTC+3 all year) instead of Cairo's (an hour behind in winter: the Night shift was refused until 20:00). Moments before the change keep the day they had; recorded rows keep their typed day and shift. A row recorded ahead of the stage before (#401) still raises that stage in the figures, as today (ADR 0025 kept, Beda 12-12).
+
 ## 2026-12-12 midday (dev `7957652` into master: the planning library in the app, parts maps beside the cut parts, the planner's Library and Database screens removed)
 
 ### Deploy notes

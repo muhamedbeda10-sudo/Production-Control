@@ -93,22 +93,35 @@ export function monthLabelSortKey(label: string): number {
   return v ? Number(v.replace("-", "")) : -1;
 }
 
-// The factory's clock (Africa/Cairo, 24 h): the one formatter every reading of it goes through (#287), built once (a
-// chat thread asks for the day of every message on each render).
-const FACTORY_CLOCK = new Intl.DateTimeFormat("en-US", {
-  timeZone: "Africa/Cairo", hourCycle: "h23", weekday: "short",
+// The factory's clock (24 h): Asia/Riyadh, the plant's own zone (ADR 0044, #439). It read Africa/Cairo until the
+// change below; a moment before it still reads on Cairo, so a day worked out from an old timestamp (a Closing's Done
+// day, Hold since, a history's day) stays the day it was. Every reading of the clock goes through here (#287).
+export const FACTORY_ZONE = "Asia/Riyadh";
+const OLD_FACTORY_ZONE = "Africa/Cairo";
+/** When the factory clock moved to Riyadh: 00:00 on Sat 19 Dec 2026, Riyadh (the start of plan week 51). */
+export const CLOCK_CHANGE_AT = Date.UTC(2026, 11, 18, 21);
+
+/** The two zones the factory clock has read, oldest first. */
+export const FACTORY_ZONES = [OLD_FACTORY_ZONE, FACTORY_ZONE] as const;
+
+/** The factory's zone at an instant: Cairo before CLOCK_CHANGE_AT, Riyadh from it. */
+export const factoryZoneAt = (at: Date | number): (typeof FACTORY_ZONES)[number] => (Number(at) < CLOCK_CHANGE_AT ? OLD_FACTORY_ZONE : FACTORY_ZONE);
+
+// Both zones' formatters built once (a chat thread asks for the day of every message on each render).
+const CLOCK_IN = new Map(FACTORY_ZONES.map((timeZone) => [timeZone, new Intl.DateTimeFormat("en-US", {
+  timeZone, hourCycle: "h23", weekday: "short",
   year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
-});
+})]));
 
 /** The factory clock's reading at an instant, as text parts: year "2026", month "09", day "07", weekday "Mon",
  *  hour "08", minute "58", second "05". */
 export interface FactoryClock { year: string; month: string; day: string; weekday: string; hour: string; minute: string; second: string }
 export function factoryClock(at: Date | number): FactoryClock {
-  const p = Object.fromEntries(FACTORY_CLOCK.formatToParts(at).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(CLOCK_IN.get(factoryZoneAt(at))!.formatToParts(at).map((x) => [x.type, x.value]));
   return { year: p.year, month: p.month, day: p.day, weekday: p.weekday, hour: p.hour, minute: p.minute, second: p.second };
 }
 
-/** The calendar day of a moment as the factory sees it (Africa/Cairo),
+/** The calendar day of a moment as the factory sees it (factoryZoneAt),
  *  "2026-09-07" — a close at 00:30 counts on the day it was made, not on the
  *  UTC day that was still yesterday. */
 export function factoryDayISO(at: Date): string {
@@ -117,21 +130,21 @@ export function factoryDayISO(at: Date): string {
 }
 
 /** How far the factory's clock is ahead of UTC at one instant, in ms. */
-function cairoOffsetMs(t: number): number {
+function factoryOffsetMs(t: number): number {
   const p = factoryClock(t);
   return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second)) - (t - (t % 1000));
 }
 
 /** The first instant of a factory day ("2026-09-07") — the lower bound of a
  *  query over timestamps made that day, the inverse of factoryDayISO. Two
- *  passes, so a day that starts inside a daylight-saving jump still lands on
- *  its real first moment. Null for a malformed day. */
+ *  passes, so a day that starts inside a daylight-saving jump (or the clock's
+ *  move to Riyadh) still lands on its real first moment. Null for a malformed day. */
 export function factoryDayStart(iso: string): Date | null {
   const d = parseISODate(iso);
   if (!d) return null;
   const midnight = d.getTime();
-  let t = midnight - cairoOffsetMs(midnight);
-  t = midnight - cairoOffsetMs(t);
+  let t = midnight - factoryOffsetMs(midnight);
+  t = midnight - factoryOffsetMs(t);
   return new Date(t);
 }
 
@@ -147,14 +160,14 @@ export function isFridayISO(iso: string): boolean {
 }
 
 /** Today as a day-only Date (UTC midnight of the FACTORY's calendar day,
- *  Africa/Cairo) — what every "today" comparison against a stored day column
+ *  factoryZoneAt) — what every "today" comparison against a stored day column
  *  must use. `new Date()` alone is the UTC day, which is still yesterday
- *  between midnight and 02:00–03:00 Cairo, when the night shift is recorded. */
+ *  between midnight and 03:00 Riyadh, when the night shift is recorded. */
 export function factoryToday(now: Date = new Date()): Date {
   return parseISODate(factoryDayISO(now))!;
 }
 
-/** Whole factory days from one moment back to another: 0 on the same Cairo
+/** Whole factory days from one moment back to another: 0 on the same factory
  *  day, 1 for the day before it. What "Today" and "Yesterday" mean on screen —
  *  the same on the server and in a browser in any zone, so a page rendered on
  *  one and hydrated on the other agrees. */
@@ -163,7 +176,7 @@ export function factoryDaysBefore(at: Date, now: Date): number {
 }
 
 /** The factory clock's reading at an instant, to the minute, written as if it
- *  were UTC: 08:58 Cairo on 4 Oct → Date.UTC(2026, 9, 4, 8, 58). For an axis
+ *  were UTC: 08:58 at the factory on 4 Oct → Date.UTC(2026, 9, 4, 8, 58). For an axis
  *  drawn in UTC whose times are the factory's wall clock. */
 export function factoryWallClockMs(at: Date): number {
   const [h, m] = factoryClockHHMM(at).split(":").map(Number);

@@ -16,7 +16,7 @@ The owner always has it.
 
 **Caps, in US dollars** (0 = none): the plant's per factory day and per month (`AiSettings.dailyUsd` / `monthlyUsd`), and each person's own (`AiAccess.dailyUsd` / `monthlyUsd`).
 The plant's caps hold for the owner too; a person's own do not apply to the owner.
-The day counts from the factory day's start (Cairo), the month from the calendar month's first instant in UTC, as the API bills.
+The day counts from the factory day's start (the factory clock), the month from the calendar month's first instant in UTC, as the API bills.
 Spend is read off `AiUsage` on every question, so a cap the owner changes holds at once.
 
 ## Models and effort
@@ -40,7 +40,7 @@ The last step is told to answer with what it has; so is the next call once three
 A chat question has up to 740 s (`AI_ASK_TIMEOUT_MAX`; the route's `maxDuration` is 800, less a minute to save the answer), any other caller four minutes.
 The reads of one turn run at the same time; an identical read in the same turn runs once (`cacheable`), and a tool marked `serial` runs alone.
 Every tool call is checked against the tool's own schema before it runs (`checkToolInput`, `lib/domain/aiInput.ts`), and a failed read goes back to the model as an error to fix, never a crash.
-What changes with each question — who asks, when (Cairo time), the line selected, that it only reads — goes in a system message after the question (`questionContext`), and the page the question was asked from goes before it (`aiPageNote`), never in the cached system prompt.
+What changes with each question — who asks, when (factory time), the line selected, that it only reads — goes in a system message after the question (`questionContext`), and the page the question was asked from goes before it (`aiPageNote`), never in the cached system prompt.
 The page context is untrusted display data: the rules tell the model to use it for "here" and "these orders", never as a source of figures.
 
 **When the API refuses a request** (a 400), the agent asks again once without the beta features and thinking blocks, then once more with the chat before this question as its words alone (`textOnlyHistory`), so a kept chat the API will not take never fails every question.

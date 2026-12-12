@@ -17,9 +17,10 @@ RUN (cargo build --release --locked --bin nestbolt || cargo build --release --lo
     && cp target/release/nestbolt /nestbolt && (/nestbolt --version || /nestbolt --help) >/dev/null
 
 FROM ${BASE}
-# TZ (#258): the plant's clock. Every date the planner prints or stamps (a plan's issue day, today's backlog, run times)
-# is Cairo time, not UTC: a build between midnight and 02:00 printed the day before. tzdata gives the zone (and its DST)
-ENV PYTHONUNBUFFERED=1 PYTHONUTF8=1 PYTHONHASHSEED=0 ATC_HOST=0.0.0.0 ATC_PORT=8765 TZ=Africa/Cairo \
+# TZ (#258, #439 ADR 0044): the plant's clock, Riyadh. Every date the planner prints or stamps (a plan's issue day,
+# today's backlog, run times) is the plant's time, not UTC: a build between midnight and 03:00 printed the day before.
+# tzdata gives the zone
+ENV PYTHONUNBUFFERED=1 PYTHONUTF8=1 PYTHONHASHSEED=0 ATC_HOST=0.0.0.0 ATC_PORT=8765 TZ=Asia/Riyadh \
     DEBIAN_FRONTEND=noninteractive
 # LibreOffice (headless Calc) recalculates the plan Excel; fonts for the print layout
 RUN apt-get update && apt-get install -y --no-install-recommends libreoffice-calc-nogui fonts-dejavu-core fonts-liberation ca-certificates tzdata \

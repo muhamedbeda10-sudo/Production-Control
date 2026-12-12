@@ -4,7 +4,7 @@
 2. Counts: integers with a thousands separator and a unit word ("1,284 units", "pcs").
 3. kg 2 dp, mm 0 dp, hours and man-hours 1 dp (`FIELD_DP`). Percent 0 dp, no space, over 100 shown as is; empty = "—" (`formatPercent`).
 4. Screens "Sun 4 Oct" (+ year when not this year); Excel real dates `d-mmm-yyyy`; exports ISO.
-5. Factory clock Africa/Cairo, 24 h. Week = plan week Saturday to Friday, "Week 47". Shifts "Day" / "Night".
+5. Factory clock Asia/Riyadh (Africa/Cairo before 19 Dec 2026, kept for older moments; `factoryZoneAt`, ADR 0044), 24 h. Week = plan week Saturday to Friday, "Week 47". Shifts "Day" / "Night".
 6. Excel percent cells are numbers with a % format, never text.
 
 ## Enforced by
