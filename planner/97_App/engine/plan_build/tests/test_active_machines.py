@@ -103,7 +103,9 @@ def _release(tmp_path, monkeypatch, machines, bodor, prof=(), **more):
     json.dump(machines, open('machines.json', 'w'))
     g = dict(MC=MC, collections=collections, DAYS=['Sun'], V={'Sun': dict(bodor=bodor, prof=list(prof), fins=[])},
              res=collections.OrderedDict((k, []) for k in range(1, 14)), info=[], BAD=re.compile('scrap'), RAWNAME=re.compile('^$x'),
-             PULLTAG=' - pull-ahead from ', CAA=collections.Counter(), _cutlen=lambda *a: True, **{'PO': {}, 'LU': {}, **more})      # LU: the units of each part's order line (a plan split between the lasers, #550)
+             PULLTAG=' - pull-ahead from ', CAA=collections.Counter(), _cutlen=lambda *a: True,
+             _pkey=lambda p: str(p).strip().replace(' PCs', '').lower(),
+             **{'PO': {}, 'LU': {}, 'CAP': collections.Counter(), **more})      # LU: the units of each part's order line (a plan split between the lasers, #550); CAP: profile pieces cut already (ADR 0071)
     exec(_block(os.path.join(PLAN, 'release_check2.py'), 'MS = MC.load()', 'if (unk := MC.unused(MS))'), g)
     return g
 

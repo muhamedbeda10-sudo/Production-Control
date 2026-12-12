@@ -3,6 +3,7 @@
 import clroot as _CLR  # D059 portable paths
 import pandas as pd, json, math, re, collections, openpyxl, os
 import nesting
+import machines as MC      # the columns of a profile line (ADR 0071)
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter as CL
@@ -54,12 +55,12 @@ def widths(ws, w):
 # ---------------- plan data ----------------
 L['mat'] = L.mat.fillna('MS HR'); L['o'] = L.mat.map(ORDER_M)
 L = L.sort_values(['day', 'machine', 'o', 'thk', 'size', 'model', 'mo', 'assy', 'part'], key=lambda c: c.map({d: i for i, d in enumerate(WEEK_DAYS)}) if c.name == 'day' else c).reset_index(drop=True)
-PR = pd.DataFrame([x for v in O['prof'].values() for x in v]); FN = pd.DataFrame([x for v in O['fins'].values() for x in v])
+PR = pd.DataFrame(_pr := [x for v in O['prof'].values() for x in v], columns=None if _pr else MC.PROFILE_LINE); FN = pd.DataFrame([x for v in O['fins'].values() for x in v])
 def clean_size(x):
     size = re.sub(r'^\s*\d+\.\d+\s*', '', str(x['size'])).strip()
     size = re.sub(r'\s+-\s+ready-made,\s+058 drawing.*$', ' (ready-made)', size)     # D050 print: drawing file name stays in the library
     return '-' if (size == x.part.strip() or size.lower() == 'nan' or not re.search(r'\d', size)) else size
-PR['size2'] = PR.apply(clean_size, axis=1); PR['part'] = PR.part.str.replace(r'\s+PCs$', '', regex=True)
+PR['size2'] = [clean_size(x) for _, x in PR.iterrows()]; PR['part'] = PR.part.str.replace(r'\s+PCs$', '', regex=True)
 PR = PR.sort_values(['day', 'machine', 'model', 'mo', 'assy'], key=lambda c: c.map({d: i for i, d in enumerate(DAYS)}) if c.name == 'day' else c).reset_index(drop=True)
 # ---- expected nesting + pull-ahead (D032-D036): last partial sheet per day takes D+1/D+2 parts; deducted from their own day
 SORTK = ['day', 'machine', 'o', 'thk', 'size', 'model', 'mo', 'assy', 'part']

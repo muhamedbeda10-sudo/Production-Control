@@ -160,7 +160,8 @@ def week_and_backlog_order():
 
 def backlog_files():
     """D076 app contract: backlog_in.csv merged by open_demand.backlog (workbook wins, TN + TC pair, conflicts listed),
-    backlog_pieces_in.csv -> cut_ahead only for backlog units actually added."""
+    backlog_pieces_in.csv -> cut_ahead for every line (ADR 0071): the pieces are cut whichever row plans their unit;
+    those of a line this plan does not cut are counted apart (plan.py names them)."""
     import csv, tempfile, open_demand as OD
     wbk = [dict(model='M1', so='S1', mo='MO1', open={'TN': 6}, due_given=D0, kind='day', src='weekly', row=1),
            dict(model='M2', so='S2', mo='MO2', open={'CF': 10, 'CB': 10}, due_given=D0, kind='day', src='weekly', row=2),
@@ -181,6 +182,7 @@ def backlog_files():
         with open(os.path.join(t, 'backlog_pieces_in.csv'), 'w', newline='', encoding='utf-8') as f:
             w = csv.writer(f); w.writerow(['model', 'so', 'mo', 'assy', 'part_id', 'qty_cut_ahead', 'source_plan'])
             w.writerow(['M7', 'S7', 'MO7', 'TN', 'Tank side', 8, 'P47']); w.writerow(['M2', 'S2', 'MO2', 'CB', 'Base', 5, 'P48'])
+            w.writerow(['M9', 'S9', 'MO9', 'CF', 'Lug', 2, 'P40']); w.writerow(['M7', 'S7', 'MO7', 'TC', 'Lid', 0, 'P47'])
         orders, ca, info = OD.backlog(t, [dict(o) for o in wbk], D0)
         conf = list(csv.DictReader(open(os.path.join(t, 'backlog_conflicts.csv'), encoding='utf-8')))
     added = [o for o in orders if o['src'] == 'backlog']
@@ -192,12 +194,15 @@ def backlog_files():
     assert list(conf[0]) == ['plan_id', 'model', 'so', 'mo', 'assy', 'backlog_units', 'workbook_units', 'note'], conf
     assert {(c['plan_id'], c['model'], c['assy'], c['backlog_units'], c['workbook_units']) for c in conf} == {
         ('P48', 'M2', 'CB', '7', '10'), ('P48', 'M1', 'TC', '6', '0')}, conf
-    assert ca == [dict(model='M7', so='S7', mo='MO7', assy='TN', part='Tank side', pieces=8, source_plan='P47')], ca
+    assert ca == [dict(model='M2', so='S2', mo='MO2', assy='CB', part='Base', pieces=5, source_plan='P48'),          # the workbook lists the line
+                  dict(model='M7', so='S7', mo='MO7', assy='TN', part='Tank side', pieces=8, source_plan='P47'),     # the backlog added it
+                  dict(model='M9', so='S9', mo='MO9', assy='CF', part='Lug', pieces=2, source_plan='P40')], ca       # no line of this plan
+    assert info['cut_ahead_pieces'] == 13 and info['cut_ahead_not_planned'] == 2, info
     # no files -> no backlog, orders unchanged
     with tempfile.TemporaryDirectory() as t:
         o2, ca2, i2 = OD.backlog(t, [dict(o) for o in wbk], D0)
     assert o2 == wbk and ca2 == [] and i2['backlog_rows'] == 0
-    return 'backlog_in merge (added 2 orders, 1 same, 2 conflicts -> workbook), pieces cut ahead filtered'
+    return 'backlog_in merge (added 2 orders, 1 same, 2 conflicts -> workbook), pieces cut already of every line'
 
 
 def test_cutting_due_four_days_before_the_oven():

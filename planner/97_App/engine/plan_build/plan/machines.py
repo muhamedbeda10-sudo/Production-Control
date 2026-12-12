@@ -114,6 +114,10 @@ def share(weights, can):
     return asg
 
 
+# a profile / rod line of the plan (plan.py writes it by these names, other.json `prof`): the columns of the frame its
+# readers make of the lines, so a plan with no such line (its profile pieces all cut already, ADR 0071) is an empty
+# frame with the lines' columns
+PROFILE_LINE = ['day', 'machine', 'model', 'so', 'mo', 'assy', 'part', 'size', 'units', 'qty', 'conf', 'note']
 SPLIT_OVER = 0.6           # a day is split by units only while one laser holds more than this share of its work
 LINE_UNITS = 'line_units'  # #550: the column of a split plan's rows with the units the row's order line cuts that day
 

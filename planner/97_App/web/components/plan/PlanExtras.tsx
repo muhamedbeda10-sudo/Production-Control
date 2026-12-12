@@ -3,12 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, Check, GitCompareArrows, Hourglass, Info, Loader2, Shapes } from "lucide-react";
-import { api, type BacklogConflict, type BalanceTrimmed, type NestMethod, type NestValues } from "@/lib/api";
+import { api, type BacklogConflict, type BalanceTrimmed, type CutAlreadyRow, type NestMethod, type NestValues } from "@/lib/api";
 import { NEST_METHODS } from "@/components/planner/Methods";
 import { useApi, usePoll } from "@/lib/useApi";
 import { durationText } from "@kit/lib/domain/format";
 import { planHref } from "@/lib/plan";
 import { Badge, RunBadge } from "@/components/Badge";
+import { TableFrame } from "@/components/DataTable";
 import { Alert, Button, Ltr, SectionCard } from "@/components/primitives";
 import { NestWarnings, useFitWarnings } from "@/components/plan/FitDaysCard";
 import { useToast } from "@/components/Toast";
@@ -188,6 +189,41 @@ export function BalanceTrimmedTable({ path }: { path: string }) {
             </tbody>
           </table>
         </div>
+    </SectionCard>
+  );
+}
+
+/** ADR 0071 (#463): the pieces this plan does not cut because they are cut already: recorded on the cutting papers
+ *  beyond the order's complete units, or cut ahead by an older plan's nesting. Information only. */
+export function CutAlreadyTable({ rows }: { rows?: CutAlreadyRow[] }) {
+  if (!rows || rows.length === 0) return null;
+  const pcs = rows.reduce((a, r) => a + Number(r.qty), 0);
+  return (
+    <SectionCard icon={Info} title={`Cut already · ${pcs} pcs`} description="Pieces of these orders cut before this plan: recorded on the cutting papers beyond the complete units, or cut ahead by an older plan's nesting. The plan leaves them out, so a row's quantity is what is left to cut.">
+        <TableFrame dense maxHeight="300px" label="Pieces cut already">
+          <table>
+            <thead>
+              <tr>
+                <th className="start">Day</th><th>Bom</th><th>MO</th><th>Assy</th><th className="start">Part</th>
+                <th>Cut on</th><th>Pieces</th><th>From plan</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={i}>
+                  <td className="start whitespace-nowrap"><Ltr>{r.day}</Ltr></td>
+                  <td className="code font-semibold">{r.model}</td>
+                  <td className="code whitespace-nowrap">{r.mo}</td>
+                  <td className="font-bold">{r.assy}</td>
+                  <td className="start">{r.part_id}</td>
+                  <td>{r.kind === "profile" ? "Hegstar / saw" : "Laser"}</td>
+                  <td className="tabnum font-bold">{r.qty}</td>
+                  <td className="code"><Ltr>{r.source_plan || "—"}</Ltr></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableFrame>
     </SectionCard>
   );
 }

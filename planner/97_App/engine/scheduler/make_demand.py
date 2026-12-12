@@ -116,7 +116,8 @@ def main():
     json.dump(cut_ahead, open(os.path.join(RUNPLAN, 'cut_ahead.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
     print('backlog (D076): rows in', OD_INFO['backlog_rows'], '| added units', OD_INFO['added_units'], '| listed in the workbook (same)',
           OD_INFO['listed_in_workbook_same'], '| conflicts (workbook used)', OD_INFO['conflicts'],
-          '| balances cut to the open units (D186)', OD_INFO['balance_trimmed'], '| pieces cut ahead', OD_INFO['cut_ahead_pieces'])
+          '| balances cut to the open units (D186)', OD_INFO['balance_trimmed'], '| pieces cut ahead', OD_INFO['cut_ahead_pieces'],
+          '| of lines not in this plan', OD_INFO.get('cut_ahead_not_planned', 0))
 
     if len(sys.argv) > 1 and sys.argv[1] == 'rates':          # pass 1: plan.py gives sheets per unit per block
         S.write_rates(orders, RUNPLAN, mo_of); sys.exit(0)

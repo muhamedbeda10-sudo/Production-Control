@@ -89,6 +89,22 @@ class Pull(unittest.TestCase):
         self.assertEqual(self.rows()['TC'][:2], (3, 1))
         self.assertEqual(self.rows()['TN'][:2], (0, 4))
 
+    def test_the_pieces_beyond_the_units_are_saved_with_the_cuts(self):
+        # ADR 0071 (#463): after the cuts, so a row the papers just closed takes none; reading one plan alone saves none
+        units = dict(onMachines=True, units=[dict(order='MO1', assy='TN', planned=4, complete=4), dict(order='MO1', assy='TC', planned=4, complete=1)])
+        got = dict(plans={'P1': units}, orders=None, pieces=[dict(order='MO1', assy='TC', part='arm', pieces=3), dict(order='MO1', assy='TN', part='tube', pieces=2)])
+        saved = lambda: [tuple(r) for r in db.connect(self.dbp).execute('SELECT plan_id, assy, part_id, qty FROM open_demand_paper_pieces')]
+        with mock.patch.object(main_app, 'plan_units', return_value=got):
+            runner.pull_actuals(self.cfg, only='P1')
+            self.assertEqual(saved(), [])
+            runner.pull_actuals(self.cfg)
+        self.assertEqual(saved(), [('P1', 'TC', 'arm', 3)])
+        with mock.patch.object(main_app, 'plan_units', return_value=dict(plans={'P1': units}, orders=None)):
+            runner.pull_actuals(self.cfg, only='P1')
+            self.assertEqual(saved(), [('P1', 'TC', 'arm', 3)])
+            runner.pull_actuals(self.cfg)       # an answer that names no pieces (a Production Control from before them too): none is kept
+        self.assertEqual(saved(), [])
+
     def test_futures_of_a_plan_still_running(self):
         import datetime as dt, json
         _w(os.path.join(self.folder, 'app_run_params.json'), json.dumps(dict(run_id='P1')))

@@ -9,8 +9,8 @@ import { engineTracker, reportFor } from "@/lib/server/tracking";
 import { isItem } from "@/lib/domain/constants";
 import { parseISODate, toISODate, serialOf } from "@/lib/domain/dates";
 import {
-  carryFromReplaced, carryPieces, completeUnits, creditedUnits, orderKey, planLines, planMachineCode, unitKey,
-  type PlannerPlan, type ProgressLine,
+  carryFromReplaced, carryPieces, completeUnits, creditedUnits, leftoverParts, orderKey, planLines, planMachineCode, unitKey,
+  type LeftoverPart, type PlannerPlan, type ProgressLine,
 } from "@/lib/domain/cutPlan";
 import type { PlanOrderUnits } from "@/lib/domain/weekPlanCompare";
 import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
@@ -127,6 +127,7 @@ export async function importPlannerPlan(path: string, by: string | null): Promis
         credited: credited.get(o.id),
       })));
     }
+    // the pieces Planning took off the plan itself (cut already, ADR 0071) are on their lines from the start
     const { carried, ahead } = carryPieces(lines, leftover);
 
     // brought in again: open again
@@ -411,20 +412,24 @@ export interface PlanUnits {
  *  these plans' lines, the papers from the earliest plan's window start with no
  *  end, each paper once; pieces carried onto a plan from one of these plans are
  *  not counted again (that plan's own papers count). The planner shares them
- *  out, oldest plan first. */
-export async function planUnitsDone(plannerPlanIds: readonly string[]): Promise<{ plans: Record<string, PlanUnits>; orders: OrderUnits[] }> {
+ *  out, oldest plan first.
+ *  `pieces` (ADR 0071, #463): of those same lines and papers, each part's
+ *  pieces cut beyond its item's complete units (sheet and profile lines): the
+ *  planner takes them off the next plan of that order's item, so a unit short
+ *  of one part is planned again for that part only. */
+export async function planUnitsDone(plannerPlanIds: readonly string[]): Promise<{ plans: Record<string, PlanUnits>; orders: OrderUnits[]; pieces: LeftoverPart[] }> {
   const plans = await prisma.cutPlan.findMany({
     where: { plannerPlanId: { in: [...plannerPlanIds] } },
     select: {
       id: true, plannerPlanId: true, firstDay: true, importedAt: true, replacedById: true, replacedBy: { select: { firstDay: true, importedAt: true } },
-      lines: { select: { id: true, day: true, planMachine: true, model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, carriedPcs: true } },
+      lines: { select: { id: true, day: true, kind: true, planMachine: true, model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, carriedPcs: true } },
     },
   });
   const out: Record<string, PlanUnits> = Object.fromEntries(plannerPlanIds.map((id) => [id, { onMachines: false, units: [] }]));
   const feed = plans.length ? await paperFeed() : null;
   const unitsOf = (lines: readonly ProgressLine[]) =>
     [...completeUnits(lines).values()].map((u) => ({ order: orderKey(u), model: u.model, mo: u.mo, assy: u.item.toUpperCase(), planned: u.planned, complete: u.complete }));
-  if (!plans.length) return { plans: out, orders: [] };
+  if (!plans.length) return { plans: out, orders: [], pieces: [] };
   // pieces carried onto a plan from a plan also counted with it are that plan's papers: not counted again
   type Plan = (typeof plans)[number];
   const linesOf = (group: readonly Plan[], p: Plan) => {
@@ -447,8 +452,10 @@ export async function planUnitsDone(plannerPlanIds: readonly string[]): Promise<
   const { cut } = feed
     ? lineCuts(all.map((l) => ({ ...cutLineOf(l), from: l.from })), feed.rows, { ...feed.ctx, from, to: null, ownMoOnly: true })
     : { cut: new Map<number, number>() };
-  const orders = unitsOf(all.map((l) => ({ ...l, cutPcs: cut.get(l.id) ?? 0 }))).map(({ order, assy, complete }) => ({ order, assy, complete }));
-  return { plans: out, orders };
+  const done = all.map((l) => ({ ...l, cutPcs: cut.get(l.id) ?? 0 }));
+  const orders = unitsOf(done).map(({ order, assy, complete }) => ({ order, assy, complete }));
+  // the pieces beyond the same complete units as `orders` (ADR 0071)
+  return { plans: out, orders, pieces: leftoverParts(done) };
 }
 
 /** An order's item's complete units across the plans the planner asked about (planUnitsDone). */

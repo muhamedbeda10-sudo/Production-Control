@@ -626,7 +626,10 @@ def pull_actuals(cfg, only=None, conn=None):
     updated}] (only = save that plan alone; every open plan is read, since they share the papers).
     ADR 0032 (Beda 10-12): everything the papers cut for an order counts, inside or outside a plan's window: the
     order's complete units across the plans (orders) go to the plans' rows oldest plan first, so what one plan's rows
-    cannot hold (the units a later plan carried) is credited to the later plan."""
+    cannot hold (the units a later plan carried) is credited to the later plan.
+    ADR 0071 (#463): the pieces those papers recorded beyond the complete units are saved with them, per part
+    (backlog.paper_pieces), when every plan is read (not with `only`): a build takes them off the plan. They are replaced
+    at every such read, so pieces Production Control no longer names are never taken off a later plan."""
     from . import backlog, db, main_app
     if not main_app.configured():
         return None
@@ -651,6 +654,8 @@ def pull_actuals(cfg, only=None, conn=None):
             out.append(dict(plan_id=pid, on_machines=True, updated=r['updated']))
             if only:
                 break
+        if not only:      # ADR 0071: the pieces beyond the complete units, after the cuts; an answer that names none (a
+            backlog.paper_pieces(c, got.get('pieces'))           # Production Control from before them too) clears the old ones
         return [o for o in out if not only or o['plan_id'] == only]
     finally:
         if conn is None:

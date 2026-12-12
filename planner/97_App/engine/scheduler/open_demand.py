@@ -24,7 +24,10 @@
 #   2 one backlog order per (kind, model, SO, MO): its assemblies are cut as sets, TN + TC paired (D074); it is placed
 #     before the week's own demand (D069 / D075 class 0), oldest due first; its kind stays in demand_all.csv.
 #   3 backlog_pieces_in.csv -> _run/plan/cut_ahead.json: plan.py takes the pieces off those units' first day
-#     (cut_ahead_applied.json), release item 9: cut + pulled + carried ahead = demand.
+#     (cut_ahead_applied.json), release item 9: cut + pulled + carried ahead = demand. ADR 0071 (#463): for every line
+#     this plan cuts, whether the backlog brought it or the workbook lists it (a balance or the week's own units): the
+#     pieces are cut and no complete unit used them, whichever row plans the unit they belong to. Pieces of a line this
+#     plan does not cut go through as well: plan.py finds no row for them and names them in the plan's flags.
 # Outputs: balance_trimmed.csv (plan_id, model, so, mo, assy, file_balance, app_open, used, note; always written, header
 # only when none); backlog_conflicts.csv (plan_id, model, so, mo, assy, backlog_units, workbook_units, note; always written, header
 # only when none); pulled_ahead.csv (model, so, mo, assy, part_id, qty_cut_ahead, qty_needed, cut_day) is written by
@@ -113,15 +116,19 @@ def backlog(here, orders, start):
     _write(os.path.join(here, 'balance_trimmed.csv'), TRIM_COLS, trims)
     if excess: orders = _trim(orders, excess)
     bo = list(add.values())                 # file order = oldest plan first (app), kept
-    live = {(o['model'], o['so'], o['mo'], a) for o in bo for a in o['open']}
+    # ADR 0071: the lines this plan cuts, the backlog's and the workbook's own (after D186 cut a balance down)
+    live = {(o['model'], o['so'], str(o.get('mo') or ''), a) for o in bo + orders for a in o['open']}
     cut_ahead = []
     for p in _rows(os.path.join(here, 'backlog_pieces_in.csv')):
         q = int(float(p.get('qty_cut_ahead') or 0))
-        if q > 0 and (p['model'], p['so'], p['mo'], p['assy']) in live:
+        if q > 0:
             cut_ahead.append(dict(model=p['model'], so=p['so'], mo=p['mo'], assy=p['assy'], part=p['part_id'], pieces=q,
                                   source_plan=p.get('source_plan', '')))
     cut_ahead.sort(key=lambda x: (x['model'], x['so'], x['mo'], x['assy'], x['part']))
+    planned = lambda x: (x['model'], x['so'], x['mo'], x['assy']) in live
     info = dict(backlog_rows=len(B), added_units={a: sum(o['open'].get(a, 0) for o in bo) for a in ASSY},
                 listed_in_workbook_same=same, conflicts=len(conflicts),
-                balance_trimmed=len(trims), balance_trimmed_units={a: sum(t['file_balance'] - t['used'] for t in trims if t['assy'] == a) for a in ASSY}, cut_ahead_pieces=sum(x['pieces'] for x in cut_ahead))
+                balance_trimmed=len(trims), balance_trimmed_units={a: sum(t['file_balance'] - t['used'] for t in trims if t['assy'] == a) for a in ASSY},
+                cut_ahead_pieces=sum(x['pieces'] for x in cut_ahead if planned(x)),
+                cut_ahead_not_planned=sum(x['pieces'] for x in cut_ahead if not planned(x)))
     return bo + orders, cut_ahead, info

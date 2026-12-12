@@ -220,13 +220,13 @@ for day,rows in S.items():
                     flags.append((day,m,g,t,f'ERP sheet with no part on drawing ({mat} {size}, '+' + '.join(f[3:] for f in fbs)+') - not planned',round(tot,3),round(tot,3)))
                 # rounding: 2 decimals, never below the part's own area, never 0.00; row sum = ERP figure where possible
                 for x in rows_:
-                    x['sheets']=max(0.01,math.ceil(x['floor']*100-1e-6)/100,round(x['sheets'],2))
+                    x['sheets']=CT.row_sheets(x['sheets'],x['floor'])
                 if rows_:
                     target=round(max(tot,sum(x['floor'] for x in rows_)),2)
                     diff=round(target-sum(x['sheets'] for x in rows_),2)
                     for x in sorted(rows_,key=lambda x:-x['sheets']):
                         if abs(diff)<0.005: break
-                        room=x['sheets']-max(0.01,math.ceil(x['floor']*100-1e-6)/100)
+                        room=x['sheets']-CT.row_sheets(0,x['floor'])
                         step=diff if diff>0 else -min(room,-diff)
                         x['sheets']=round(x['sheets']+step,2); diff=round(diff-step,2)
                 lines.extend(rows_)
@@ -248,8 +248,8 @@ for day,rows in S.items():
             if r.machine!='Saw / manual': mach=MC.pick(mach,MS)   # #256: the other one when it is off
             q=r.qty_per_unit; qi=int(math.ceil(q-1e-9)) if r.set_group=='FF' else int(round(q))
             sz_=str(r.size_text if r.size_text==r.size_text else r.part).strip()
-            plines.append(dict(day=day,machine=mach,model=m,so=u['so'],mo=u['mo'],assy=g,part=str(r.part).strip(),size=sz_,units=n,qty=qi*n,conf=r.confidence,
-                               note='' if has_len(r.kind,sz_,r.part) else f"length not in the library: take it from drawing {str(r.drawing).replace('.dxf','')} - don't cut from this line (D047)"))
+            plines.append(dict(zip(MC.PROFILE_LINE,(day,mach,m,u['so'],u['mo'],g,str(r.part).strip(),sz_,n,qi*n,r.confidence,
+                               '' if has_len(r.kind,sz_,r.part) else f"length not in the library: take it from drawing {str(r.drawing).replace('.dxf','')} - don't cut from this line (D047)"))))
         fn=parts[parts.machine=='Fin machine (not Bodor)']
         dr=fn[fn.kind=='Fins']
         for _,r in (dr if len(dr) else fn).iterrows():
@@ -269,23 +269,54 @@ L=pd.DataFrame([x for v in out.values() for x in v])
 # cut_ahead.json from the app's backlog_pieces_in.csv) come off those units' first day here, row by row in day order; the sheets /
 # net area of the row shrink in proportion; a row cut ahead completely is dropped. cut_ahead_applied.json = the ledger
 # release item 9 adds back (cut + carried-ahead = demand).
+# ADR 0071 (#463): the pieces are those the cutting papers recorded beyond the order's complete units too (the larger of
+# the two per part), for every line of this plan, and a profile / rod part (Hegstar, saw) loses its pieces the same way
+# (ledger kind 'profile'). An order's pieces come off its own SO's rows first, then its other lines (Production Control
+# keys an order by its MO, or its BoM without one). A row that keeps pieces keeps a row's rounding (never 0.00 sheets,
+# never under its net area). The ledger (written below, once the lasers are shared) keeps each row's units, sheet and
+# machine: a line whose rows are all cut already still counts on its day (release item 6) and stays a line of the
+# Machine plan (cut_already.csv). The plan's flags name each day's pieces taken off per order's item, and the pieces no row of this
+# plan takes.
 import os as _os
 CA_IN=json.load(open('cut_ahead.json',encoding='utf-8')) if _os.path.exists('cut_ahead.json') else []
 CA=[]
+_pname=lambda p: re.sub(r'\s+PCs$','',str(p).strip())      # a profile line's part as the workbook names it
+_mat=lambda v: v if isinstance(v,str) and v else 'MS HR'   # a row with no material is mild steel (build_xlsx3)
+_rows={}                                                     # an order's item's part -> its rows, in day order
+for i,k in zip(L.index,zip(L.model,L.mo,L.assy,L.part)) if CA_IN else (): _rows.setdefault(k,[]).append(i)
 for x in CA_IN:
-    left=int(x['pieces'])
-    for i in L.index[(L.model==x['model'])&(L.so==x['so'])&(L.mo==x['mo'])&(L.assy==x['assy'])&(L.part==canon_name(x['part']))]:
+    left=int(x['pieces']); src=dict(cut_day=x.get('cut_day',''),source_plan=x.get('source_plan',''))
+    for i in sorted(_rows.get((x['model'],x['mo'],x['assy'],canon_name(x['part'])),()),key=lambda i: L.at[i,'so']!=x['so']):
         if left<=0: break
         q=int(L.at[i,'qty']); take=min(left,q)
         if take<=0: continue
         f=(q-take)/q
         for c in ('sheets','net','floor'): L.at[i,c]=L.at[i,c]*f
+        if take<q: L.at[i,'sheets']=CT.row_sheets(L.at[i,'sheets'],L.at[i,'floor'])
         L.at[i,'qty']=q-take; left-=take
-        CA.append(dict(day=L.at[i,'day'],model=x['model'],so=x['so'],mo=x['mo'],assy=x['assy'],part=L.at[i,'part'],pieces=take,
-                       cut_day=x.get('cut_day',''),source_plan=x.get('source_plan','')))
-    if left>0: flags.append(('cut ahead','',x['model'],x['assy'],x['part'],f'{left} pcs cut ahead not in this plan (D076)'))
-if CA: L=L[L.qty>0].reset_index(drop=True)
-json.dump(CA,open('cut_ahead_applied.json','w',newline='\n'),indent=1,default=str)
+        CA.append(dict(day=L.at[i,'day'],model=x['model'],so=L.at[i,'so'],mo=x['mo'],assy=x['assy'],part=L.at[i,'part'],pieces=take,
+                       units=int(L.at[i,'units']),thk=float(L.at[i,'thk']),mat=_mat(L.at[i,'mat']),size=str(L.at[i,'size']),**src))
+    # the profile lines of that part, in day order. A part this line cuts in more than one size keeps its pieces: the
+    # papers name the part, not the size, so the pieces cut cannot be told from those still to cut
+    cand=[pl for v in prof.values() for pl in v if left>0 and (pl['model'],pl['mo'],pl['assy'])==(x['model'],x['mo'],x['assy']) and _pname(pl['part'])==_pname(x['part'])]
+    cand.sort(key=lambda pl: pl['so']!=x['so'])
+    if len({str(pl.get('size') or '') for pl in cand})>1:
+        flags.append(('',x['model'],x['assy'],'',f"MO {x['mo'] or '-'}: {left} pcs of {x['part']} cut already, not taken off: this plan cuts the part in more than one size (ADR 0071)",0,0)); continue
+    for pl in cand:
+        if left<=0: break
+        take=min(left,int(pl['qty']))
+        if take<=0: continue
+        pl['qty']=int(pl['qty'])-take; left-=take
+        CA.append(dict(day=pl['day'],model=x['model'],so=pl['so'],mo=x['mo'],assy=x['assy'],part=_pname(pl['part']),pieces=take,
+                       units=int(pl['units']),machine=pl.get('machine',''),size=str(pl.get('size') or ''),kind='profile',**src))
+    if left>0: flags.append(('',x['model'],x['assy'],'',f"MO {x['mo'] or '-'}: {left} pcs of {x['part']} cut already, no row of this plan takes them (D076)",0,0))
+if CA:
+    L=L[L.qty>0].reset_index(drop=True)
+    prof=collections.OrderedDict((d,[pl for pl in v if pl['qty']>0]) for d,v in prof.items())
+    _off=collections.OrderedDict()                              # each day's order's item: the pieces and parts taken off its rows
+    for c in CA:
+        o=_off.setdefault((c['day'],c['model'],c['mo'],c['assy']),dict(pcs=0,parts=set())); o['pcs']+=c['pieces']; o['parts'].add(c['part'])
+    flags+=[(d,m,a,'',f"MO {mo or '-'}: {o['pcs']} pcs of {len(o['parts'])} part{'s'[:len(o['parts'])!=1]} cut already, taken off the rows of {d} (ADR 0071)",0,0) for (d,m,mo,a),o in _off.items()]
 # ---- Bodor assignment (machines.share): nest group = (model, thk) per day, not split; LPT by minutes, prefer machine already on that thk.
 # Only the Bodors active in Plant setup (#256, machines.py); one active Bodor takes every group. A thickness goes only on
 # a Bodor whose Plant setup range holds it (#492, ADR 0054); none does = it stays planned on the active ones, flagged,
@@ -307,7 +338,8 @@ DOWN=json.load(open('laser_down.json')) if os.path.exists('laser_down.json') els
 # (every other method, the rates pass) = whole groups, as before
 SPLIT=os.path.exists('laser_split.json')
 AHEAD={}                        # day -> the rows that lost pieces cut ahead in an older plan (D076): their group stays whole
-for x in CA: AHEAD.setdefault(x['day'],set()).add((x['model'],x['so'],x['mo'],x['assy'],x['part']))
+for x in CA:
+    if x.get('kind')!='profile': AHEAD.setdefault(x['day'],set()).add((x['model'],x['so'],x['mo'],x['assy'],x['part']))
 shared=[]
 for day,dl in L.groupby('day',sort=False):
     up=[k for k in BOD if MC.CODE[k] not in DOWN.get(day,())]
@@ -320,6 +352,16 @@ L=pd.concat(shared,ignore_index=True) if shared else L
 L['min']=[r['min:'+r.machine] for _,r in L.iterrows()]                    # the row's minutes on the Bodor it is on
 L=L.drop(columns=['min:'+k for k in BOD])
 L.to_pickle('L.pkl')
+# ADR 0071: the laser of each row with pieces cut already (the row's; a row cut already in full: its (model, thickness)
+# group's that day, else the first laser that cuts it), kept in the ledger for the Machine plan's line
+_own={}; _grp={}
+for r in L.itertuples() if CA else ():
+    _own.setdefault((r.day,r.model,r.thk,r.so,r.mo,r.assy,r.part),r.machine); _grp.setdefault((r.day,r.model,r.thk),r.machine)
+for c in CA:
+    if c.get('kind')=='profile': continue
+    k=(c['day'],c['model'],c['thk'])
+    c['machine']=_own.get(k+(c['so'],c['mo'],c['assy'],c['part'])) or _grp.get(k) or next((b for b in BOD if MC.cuts(b,c['thk'],MS)),BOD[0])
+json.dump(CA,open('cut_ahead_applied.json','w',newline='\n'),indent=1,default=str)
 if len(MADE)<len(S):      # D184: the other days of the week plan are not written by this build
     prof,fins,load=({d:x[d] for d in MADE if d in x} for x in (prof,fins,load))
     flags=[f for f in flags if f[0] not in S or f[0] in MADE]

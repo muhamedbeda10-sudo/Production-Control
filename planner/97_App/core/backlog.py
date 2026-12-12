@@ -271,6 +271,12 @@ def _order_key(r):
     return (mo if mo not in ('', '-') else 'BOM:' + r['model'], r['assy'])
 
 
+def _queue(r):
+    """a plan's rows in the order they take what the papers cut for an order (its complete units, its pieces beyond
+    them): earliest due first (decision 20)"""
+    return (r['due'] is None, r['due'] or '', r['so'], r['mo'], r['model'], r['assy'])
+
+
 def _kept(r):
     """the units a row still holds for its own plan: planned less what later plans took (carried_units, ADR 0032)"""
     return r['planned_units'] - (r.get('carried_units') or 0)
@@ -299,7 +305,7 @@ def live_cuts(rows, units, left=None):
             k = _order_key(r)
             left[k] = max(0, left.get(k, 0) - (r.get('cut_units') or 0))
     out = []
-    for r in sorted(filter(_editable, rows), key=lambda r: (r['due'] is None, r['due'] or '', r['so'], r['mo'], r['model'], r['assy'])):
+    for r in sorted(filter(_editable, rows), key=_queue):
         k = _order_key(r)
         cut = min(_kept(r), left.get(k, 0))
         left[k] = left.get(k, 0) - cut
@@ -354,8 +360,14 @@ def summary(conn, future=None):
         p['units'][r['assy']] += r['open_units']
         if r['due'] and (not p['oldest_due'] or r['due'] < p['oldest_due']):
             p['oldest_due'] = r['due']
+    # ADR 0071: the pieces of each row's open units that are cut already (what the next plan leaves out)
+    cut = {}
+    for k, n in cut_pieces(conn, rows).items():
+        cut[k[:5]] = cut.get(k[:5], 0) + n
+    for r in rows:
+        r['cut_pcs'] = cut.get((r['plan_id'],) + _key(r), 0)
     return dict(plans=list(by.values()), rows=rows, total={a: sum(p['units'][a] for p in by.values()) for a in ASSY},
-                pending=pending_actuals(conn))
+                cut_pcs=sum(cut.values()), pending=pending_actuals(conn))
 
 
 DEMAND_COLS = ['model', 'so', 'mo', 'assy', 'open_units', 'source', 'due', 'kind']
@@ -379,14 +391,26 @@ def input_rows(conn, exclude_plan=None, future=None):
     ob = open_rows(conn, exclude_plan, future)
     rows = [dict(model=b['model'], so=b['so'], mo=b['mo'], assy=b['assy'], open_units=b['open_units'], source='backlog',
                  due=b['due'] or '', kind=f'backlog {b["plan_id"]}') for b in ob + done_rows(conn, exclude_plan)]
-    # pieces already cut ahead for those units: the engine subtracts them (engine thread 03-12). Not those of a row whose
-    # plan still runs (ADR 0032): its pieces cut ahead are for the days it keeps
-    keys = {(b['plan_id'], b['model'], b['so'], b['mo'], b['assy']) for b in ob if not b['future']}
-    pcs = [dict(model=r['model'], so=r['so'], mo=r['mo'], assy=r['assy'], part_id=r['part_id'], qty_cut_ahead=r['qty_cut_ahead'],
-                source_plan=r['plan_id'])
-           for r in conn.execute('SELECT * FROM open_demand_pieces WHERE qty_cut_ahead>0 ORDER BY plan_id, model, so, mo, assy, part_id')
-           if (r['plan_id'], r['model'], r['so'], r['mo'], r['assy']) in keys]
+    pcs = [dict(model=k[1], so=k[2], mo=k[3], assy=k[4], part_id=k[5], qty_cut_ahead=n, source_plan=k[0]) for k, n in sorted(cut_pieces(conn, ob).items())]
     return rows, pcs
+
+
+def cut_pieces(conn, ob):
+    """the pieces already cut for the open rows a build reads (ob = open_rows): the engine takes them off the plan (engine
+    thread 03-12; ADR 0071, #463) -> {(plan_id, model, so, mo, assy, part_id): pieces}. Two sources, per part the larger
+    (a piece a nesting pulled ahead counts as cut until the papers say more):
+    - a nesting's pieces pulled ahead (open_demand_pieces). Not those of a row whose plan still runs (ADR 0032): they
+      were pulled for the days it keeps;
+    - the papers' pieces beyond the complete units (open_demand_paper_pieces), of every row: a unit short of one part
+      is planned again for that part only. The engine takes no more than the plan cuts of a part."""
+    nest = {(b['plan_id'],) + _key(b) for b in ob if not b['future']}
+    paper = {(b['plan_id'],) + _key(b) for b in ob}
+    qty = {}
+    for table, col, keys in (('open_demand_pieces', 'qty_cut_ahead', nest), ('open_demand_paper_pieces', 'qty', paper)):
+        for r in conn.execute(f'SELECT plan_id, model, so, mo, assy, part_id, {col} AS n FROM {table} WHERE {col}>0'):
+            k = tuple(r)[:6]            # once in each table (their primary key)
+            if k[:5] in keys: qty[k] = max(qty.get(k, 0), r['n'])
+    return qty
 
 
 def write_input(conn, folder, exclude_plan=None, future=None):
@@ -462,6 +486,44 @@ _PIECE_SQL = ('INSERT INTO open_demand_pieces (plan_id, model, so, mo, assy, par
               'VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT (plan_id, model, so, mo, assy, part_id) DO UPDATE SET '
               'qty_needed=MAX(qty_needed, excluded.qty_needed), qty_cut_ahead=qty_cut_ahead+excluded.qty_cut_ahead, '
               'cut_day=MIN(IFNULL(cut_day, excluded.cut_day), IFNULL(excluded.cut_day, cut_day))')    # one row per cut day (#429)
+
+
+def paper_pieces(conn, pieces):
+    """ADR 0071 (#463): the pieces the cutting papers recorded beyond each order's item's complete units, per part
+    (Production Control's `pieces` = [{order, assy, part, pieces}], keyed as its complete units: _order_key), put on the
+    open row whose next units they belong to: of the rows of that order's assembly with units still open, the oldest
+    plan's, earliest due first (as live_cuts shares the complete units out). Pieces of an order with no open row are
+    left out: no plan here cuts it. Not a ledger: the table is replaced by this read, and nothing is written when it is
+    the same. -> dict(rows, pieces, left_out)"""
+    first = {}
+    for r in sorted(conn.execute("SELECT * FROM open_demand WHERE status='open' AND open_units>0"), key=lambda r: (r['plan_id'],) + _queue(r)):
+        first.setdefault(_order_key(r), r)
+    want, left = {}, 0
+    for p in pieces or []:
+        part = str(p.get('part') or '').strip()
+        try: n = int(p.get('pieces') or 0)
+        except (TypeError, ValueError): n = 0
+        if n <= 0 or not part:
+            continue
+        r = first.get((str(p.get('order') or ''), str(p.get('assy') or '').upper()))
+        if r is None:
+            left += n; continue
+        k = (r['plan_id'], r['model'], r['so'], r['mo'], r['assy'], part)
+        want[k] = want.get(k, 0) + n
+    have = {tuple(r)[:6]: r[6] for r in conn.execute('SELECT plan_id, model, so, mo, assy, part_id, qty FROM open_demand_paper_pieces')}
+    if have != want:
+        ts = _now()
+        with Tx(conn):
+            conn.execute('DELETE FROM open_demand_paper_pieces')
+            conn.executemany('INSERT INTO open_demand_paper_pieces (plan_id, model, so, mo, assy, part_id, qty, read_at) VALUES (?,?,?,?,?,?,?,?)',
+                             [k + (n, ts) for k, n in sorted(want.items())])
+    return dict(rows=len(want), pieces=sum(want.values()), left_out=left)
+
+
+def cut_already(folder):
+    """ADR 0071: cut_already.csv of a build = the pieces its rows do not cut because they are cut already (day, model,
+    so, mo, assy, part_id, qty, kind sheet | profile, source_plan); [] for a build made before it"""
+    return read_csv(os.path.join(folder, 'cut_already.csv'))[1]
 
 
 def _own_pieces(conn, plan_id, folder):

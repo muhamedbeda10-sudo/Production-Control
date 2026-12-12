@@ -59,6 +59,18 @@ O = json.load(open(os.path.join(PLAN, 'other.json'), encoding='utf-8'))
 pd.DataFrame(O['flags'], columns=['day', 'model', 'assy', 'thk_mm', 'flag', 'drawing_sheets', 'erp_sheets']).drop_duplicates(
     ['model', 'assy', 'thk_mm', 'flag']).to_csv(os.path.join(HERE, f'{NAME}_{VER}_plan_flags.csv'), index=False, lineterminator='\n')
 shutil.copy(os.path.join(PLAN, 'erp_fix.csv'), os.path.join(HERE, f'{NAME}_{VER}_erp_conflicts_used.csv'))
+# ADR 0071 (#463): <plan folder>/cut_already.csv = the pieces this plan does not cut because they are cut already (the
+# papers' pieces beyond the complete units, an older plan's pieces pulled ahead), row by row of the days made: the plan
+# page lists them and Production Control counts them on its plan lines. A row cut already in full is in no sheet of the
+# workbook, so each row carries what a line of the Machine plan needs: the row's units, machine and sheet (a sheet
+# row: thickness, material, sheet size; a profile row: its cut size). Always written (header only when none).
+_CAP = os.path.join(PLAN, 'cut_ahead_applied.json')
+pd.DataFrame([dict(day=x['day'], model=x['model'], so=x['so'], mo=x['mo'], assy=x['assy'], part_id=x['part'], qty=int(x['pieces']),
+                   kind=x.get('kind') or 'sheet', source_plan=x.get('source_plan') or '', units=int(x.get('units') or 0),
+                   machine=x.get('machine') or '', thk_mm=x.get('thk', ''), material=x.get('mat') or '', size=x.get('size') or '')
+              for x in (json.load(open(_CAP, encoding='utf-8')) if os.path.exists(_CAP) else []) if x['day'] in O['prof']],
+             columns=['day', 'model', 'so', 'mo', 'assy', 'part_id', 'qty', 'kind', 'source_plan', 'units', 'machine', 'thk_mm', 'material', 'size']).to_csv(
+    os.path.join(HERE, 'cut_already.csv'), index=False, lineterminator='\n')
 # build record: code + input hashes (D035 same inputs -> same plan)
 h = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()[:16]
 rec = {os.path.relpath(p, CL): h(p) for p in sorted(glob.glob(os.path.join(SRC, 'plan', '*.py'))) + [os.path.join(SRC, f) for f in ('A.pkl', 'B.pkl')] + [os.path.join(CL, '10_TX_Library', 'tx_cut_parts.csv')]

@@ -14,7 +14,7 @@ RAW = os.path.join(os.getcwd(), 'raw_plan.xlsx')
 EXPECTED_UNITS = 396   # official W48 schedule (Plan Tracker cut quantity); D025 moves stay inside the week
 SETS_PER_DAY = 30; BODOR_H = 22
 L = pd.read_pickle('L_sorted.pkl'); S = json.load(open('sched.json')); UNITS = pd.read_pickle('UNITS.pkl'); SETS = pd.read_pickle('SETS.pkl')
-O = json.load(open('other.json')); PR = pd.DataFrame([x for v in O['prof'].values() for x in v]); FN = pd.DataFrame([x for v in O['fins'].values() for x in v])
+O = json.load(open('other.json')); PR = pd.DataFrame(_pr := [x for v in O['prof'].values() for x in v], columns=None if _pr else MC.PROFILE_LINE); FN = pd.DataFrame([x for v in O['fins'].values() for x in v])
 M = pd.read_csv(_CLR.CL + '/10_TX_Library/tx_models.csv'); GP = pd.read_csv(_CLR.CL + '/10_TX_Library/tx_gaps.csv')
 DAYS = list(S); SH = {'1220 x 2440': (1220, 2440), '1500 x 3000': (1500, 3000)}
 # D184 (Beda 04-12: a day of a build is that day of the week plan): WEEK_DAYS = the days of the plan that DAYS are days of (sched_week.json,
@@ -27,10 +27,19 @@ LB = pd.read_pickle('L_base.pkl') if os.path.exists('L_base.pkl') else L.copy()
 # sched_mode (freeze 03-12): capacity.json of make_demand; 'legacy' = the D065 scheduler (90 sheets / day, no D074 limits):
 # the D074 checks below (units per assembly per day, TN + TC same day) apply to the default mode only
 _LEGACY = (json.load(open('capacity.json', encoding='utf-8')).get('sched_mode') == 'legacy') if os.path.exists('capacity.json') else True
-# D076 rolling carry-over: pieces cut ahead in an older plan for carried units, taken off their first day by plan.py
-CAA = collections.Counter()
+# D076 rolling carry-over: pieces cut ahead in an older plan for carried units, taken off their first day by plan.py.
+# ADR 0071 (#463): the pieces the papers recorded beyond the complete units too, on Bodor rows (CAA) and on profile
+# lines (CAP, by order line with its SO, the part as item 12 names a profile part); CAS = the Bodor rows' pieces by
+# order line (with its SO); CAU = the units of a line's Bodor rows that lost pieces (a line whose rows of a day are all
+# cut already has no row left and still counts on its day, item 6)
+CAA = collections.Counter(); CAP = collections.Counter(); CAS = collections.Counter(); CAU = {}
+_pkey = lambda p: str(p).strip().replace(' PCs', '').lower()
 for x in (json.load(open('cut_ahead_applied.json', encoding='utf-8')) if os.path.exists('cut_ahead_applied.json') else []):
-    CAA[(x['day'], x['model'], x['mo'], x['assy'], x['part'])] += int(x['pieces'])
+    if x.get('kind') == 'profile': CAP[(x['day'], x['model'], x.get('so', ''), x['mo'], x['assy'], _pkey(x['part']))] += int(x['pieces'])
+    else:
+        CAA[(x['day'], x['model'], x['mo'], x['assy'], x['part'])] += int(x['pieces'])
+        CAS[(x['day'], x['model'], x.get('so', ''), x['mo'], x['assy'], x['part'])] += int(x['pieces'])
+        k = (x['day'], x['model'], x['mo'], x['assy']); CAU[k] = max(CAU.get(k, 0), int(x.get('units') or 0))
 BAD = re.compile(r'\brest\b|\bother\b|unlisted|parts listed above|not shown on drawing|scrap', re.I)
 RAWNAME = re.compile(r'\bPCs?\b|Cahnger|Su pport|\bHuck\b|Lifiting|Cuation|Birdge|^\(\d', re.I)
 def tf(t): return int(t) if float(t).is_integer() else float(t)
@@ -169,7 +178,7 @@ for d in DAYS:
         elif (why := MC.off(r[1], MS)): OFF[(d, r[1], why)] += 1
         if r[1] in ('Hegstar', 'Saw') and not _cutlen(r[7], r[6]) and not (len(r) > 11 and str(r[11] or '').strip()):
             res[3].append((d, 'profile without cut length and no note (D047)', r[2], r[6], r[7]))
-        if r[1] != 'Fin machine' and (not isinstance(r[8], int) or r[9] % r[8]): res[4].append((d, 'profile', r[6], r[8], r[9]))
+        if r[1] != 'Fin machine' and (not isinstance(r[8], int) or not r[8] or (r[9] + CAP.get((d, r[2], r[3], r[4], r[5], _pkey(r[6])), 0)) % r[8]): res[4].append((d, 'profile', r[6], r[8], r[9]))
 for (d, m, why), n in OFF.items():
     if why == MC.UNKNOWN: info.append((f'{d}: {n} rows on {m}, {why} (no plan code there)', ''))
     else: res[3].append((d, m, why, f'{n} rows'))
@@ -183,8 +192,8 @@ for _, x in L.iterrows():
     if x.L == x.L and x.W == x.W and x.L:
         a, b = (1220, 2440) if x['size'] == '1220x2440' else (1500, 3000)
         if max(x.L, x.W) > b or min(x.L, x.W) > a: res[3].append((x.day, x.model, x.part, 'does not fit', x['size']))
-# 4: qty/unit the same on every day for the same part
-q = LB.assign(qpu=LB.qty / LB.units).groupby(['model', 'assy', 'part', 'thk']).qpu.nunique()
+# 4: qty/unit the same on every day for the same part (a row's pieces cut already count with it, D076 / ADR 0071)
+q = LB.assign(qpu=(LB.qty + [CAS.get((r.day, r.model, r.so, r.mo, r.assy, r.part), 0) for r in LB.itertuples()]) / LB.units).groupby(['model', 'assy', 'part', 'thk']).qpu.nunique()
 for k, v in q[q > 1].items(): res[4].append(('qty/unit differs between days', k))
 # ---- 5 arithmetic + physical
 for d in DAYS:
@@ -227,7 +236,10 @@ def _np_rows(d):
 for k, d in enumerate(DAYS):
     c = collections.Counter()
     for u in S[d]: c[u['assy']] += u['units']
-    tab = nesting.day_units(L, d, LEDGER).groupby('assy').sum()          # D068: a unit whose pieces were all pulled ahead still counts on its day
+    tab = nesting.day_units(L, d, LEDGER)                                # D068: a unit whose pieces were all pulled ahead still counts on its day
+    _gone = [(k_[3], n_) for k_, n_ in CAU.items() if k_[0] == d and k_[1:] not in tab.index]       # ADR 0071: and a line whose rows are all cut already
+    tab = tab.groupby('assy').sum()
+    for a_, n_ in _gone: tab[a_] = int(tab.get(a_, 0)) + n_
     _shown = _np_rows(d); _want = collections.Counter()
     for u in S[d]:
         if (u['model'], u['assy']) not in _HAS6 and str(_ST6.get(u['model'], '')) != 'COMPLETE': _want[(u['model'], u['assy'])] += u['units']
@@ -344,6 +356,7 @@ for (m, mo, a, part) in sorted(keys):
     tc += XOUT[(m, mo, a, part)] - XIN[(m, mo, a, part)]
     if abs(tc - td) > 1e-9: res[9].append(('week', m, mo, a, part, 'cut', tc, 'demand', td))
 info.append((f'Carried units, pieces cut ahead in an older plan (D076): {sum(CAA.values())} pcs on {len(CAA)} rows', sorted(CAA.items())[:20]))
+if CAP: info.append((f'Profile pieces cut already, taken off (ADR 0071): {sum(CAP.values())} pcs on {len(CAP)} lines', sorted(CAP.items())[:20]))
 # every base-plan part is still cut in the week
 for (m, mo, a, part) in sorted(set(zip(*(LB[LB.day.isin(DAYS)][c_] for c_ in ('model', 'mo', 'assy', 'part'))))):      # LB = the whole plan (D184)
     if (m, mo, a, part) not in keys: res[9].append(('base part missing from the plan', m, mo, a, part))
@@ -510,7 +523,9 @@ for d in DAYS:
         for r in g_.itertuples():
             if r.kind == 'Rod/Pipe' and hasrod: continue
             needp[(d, u['model'], u['mo'], u['assy'], r.b)] += (math.ceil(r.qty_per_unit - 1e-9) if r.kind == 'Rod/Pipe' else round(r.qty_per_unit)) * u['units']
-for r in PR.itertuples(): gotp[(r.day, r.model, r.mo, r.assy, str(r.part).strip().replace(' PCs', '').lower())] += r.qty
+for r in PR.itertuples(): gotp[(r.day, r.model, r.mo, r.assy, _pkey(r.part))] += r.qty
+for k, n_ in CAP.items():
+    if k[0] in DAYS: gotp[(k[0], k[1], k[3], k[4], k[5])] += n_                                                                      # ADR 0071 profile pieces cut already
 for k in sorted(set(needp) | set(gotp)):
     if abs(needp[k] - gotp[k]) > 1e-6: res[12].append(('profile',) + k + ('BOM', needp[k], 'plan', gotp[k]))
 info.append((f'BOM completeness: {int(sum(need.values()))} Bodor pcs + {int(sum(needp.values()))} profile pcs in the library cut list for the scheduled units; plan has {int(sum(got.values()))} + {int(sum(gotp.values()))}', ''))
