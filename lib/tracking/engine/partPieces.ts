@@ -4,6 +4,7 @@ import { N, lc, str, type Cell, blank, col, eq, isNum, trimS } from "./values";
 import { bomKey, isNK, moNo, numsOf } from "./stages";
 import type { Bucket, OrderStage, PartsMap, Sums, Route, CalcNum, PcsGot, BucketState, Order, LogRow, PartsProgress, Shift, ReportDay, LogView } from "./types";
 import { PLAN } from "./layout";
+import { rowPcs } from "./pieceBuckets";
 
 export interface PiecesDoneOfDeps extends ReportDay {
   bucketState: (b: Bucket, maxSlot: number) => BucketState;
@@ -136,7 +137,7 @@ export function dayPiecesOf(ctx: DayPiecesOfDeps) {
       const b = pBuckets[bk], isD = function (i: number) { return log[i].date === RD; }, today = b.rows.filter(isD);
       if (!today.length) return;
       const q = [0, 0], nos: number[] = [];
-      today.forEach(function (i) { q[eq(log[i].shift, 'Night') ? 1 : 0] += log[i].qty as number; logX[i].partNos.forEach(function (n) { if (nos.indexOf(n) < 0) nos.push(n); }); });
+      today.forEach(function (i) { const r = log[i].qty as number; q[eq(log[i].shift, 'Night') ? 1 : 0] += rowPcs(b, i, logX[i].partNos, r); logX[i].partNos.forEach(function (n) { if (nos.indexOf(n) < 0) nos.push(n); }); });
       nos.sort(function (a, c) { return a - c; });
       const st = bucketState(b, RD * 2 + 1);
       const own = { units: doneIn(b, SHF || ''), left: dayLoose(b, SHF || '') }; const lp = own.left.reduce(function (t, x) { return t + x[1]; }, 0);

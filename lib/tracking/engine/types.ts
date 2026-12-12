@@ -79,6 +79,11 @@ export interface Effect {
 export interface Bucket {
   rows: number[]; map: PartsMap; conv?: number; fg: Cell; stage: Cell; part: Cell; line: Cell; pinMO: string; pinBOM: string; model: string; ref: string;
   last?: BucketState; mirror?: boolean;
+  /** Pieces of a row shared between buckets (ADR 0050): row -> part # -> the pieces this bucket takes of it; a row
+   *  missing here gives the bucket all its pieces. */
+  take?: Record<number, Record<number, number>>;
+  /** The order of a bucket pinned to an MO (ADR 0050: what it may still take of its BoM's no-MO pieces). */
+  order?: Order;
 }
 export interface BucketState { units: number; nums: number[]; missing: number[] }
 

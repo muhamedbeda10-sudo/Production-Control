@@ -312,6 +312,18 @@ describe("a unit is made of its key parts (ADR 0015)", () => {
     }, 30_000); // two full engine runs
   }
 
+  it("ADR 0050: pieces of one part recorded with and without the MO make one unit (the no-MO paper fills the MO's unit)", () => {
+    const at = openPart("TX");
+    expect(at).toBeDefined();
+    if (!at) return;
+    const { o, comp, stage, v, map } = at, bom = modelOf(o), half = Math.ceil(map.key.length / 2);
+    const recs = map.key.map((p, k) => record({ date: RD, shift: "Day", stage, fg: o.fg, part: comp, qty: p.pcs * N, partsNo: p.n, ...(k < half ? { mo: o.mo } : { bom }) }));
+    const out = run({ ...base, log: [...base.log, ...recs] });
+    expect(Number(cellOf(out, o.key, stage, comp)) - v).toBe(N);
+    // before the rule the two halves stayed apart: no unit (the same papers all with the MO make N)
+    expect(out.result.logChecks[base.log.length].placed).not.toMatch(/unit not complete yet/);
+  }, 30_000);
+
   // line n/a: the PSS panels have no Parts Map rows in the fixture, so a PSS paper by Parts # reads 'no parts map' and makes
   // no unit; ADR 0015 says LV follows the rule once its Parts Map has the flags.
   it("ADR 0015: the fixture's Parts Map has no PSS rows (PSS waits for its map)", () => {
