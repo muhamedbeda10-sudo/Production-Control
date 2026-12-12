@@ -5,7 +5,7 @@ import { formatFactoryMomentLong } from "@/lib/domain/format";
 
 // The assistant's system prompt: what every question needs — who it is, how it
 // works, the database, the plant's words and how it answers. It reads, answers and
-// does what the person asks — every change a card the person approves (ADR 0060). The rules of each part of the app are in that
+// does what the person asks — every change a card the person approves (ADR 0061). The rules of each part of the app are in that
 // part's guide (lib/server/ai/guides/*), which comes into a chat when a question needs it.
 
 const GUIDE_LIST = Object.entries(AI_GUIDE_TOPICS).map(([name, about]) => `  - ${name}: ${about}`).join("\n");

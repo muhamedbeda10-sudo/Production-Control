@@ -9,7 +9,7 @@ import { logDraftOf } from "@/lib/tracking/intake";
 import { papersOfDaySchema, reviewRowsSchema, stageChecksSchema } from "@/lib/schemas/intake";
 
 // Read papers' review and Confirm (components/report/ReportIntake.tsx): the checks and the recording are the one path
-// of lib/server/paperIntake.ts (the assistant's card records through it too, ADR 0060). A Confirm refused for its
+// of lib/server/paperIntake.ts (the assistant's card records through it too, ADR 0061). A Confirm refused for its
 // flagged rows answers the flags beside the sentence (`detail`, ADR 0035), so the review marks those rows.
 
 /** The strip at the top of Read papers (Beda 09-12 15:26, D208): every paper the day expects, recorded or not. */

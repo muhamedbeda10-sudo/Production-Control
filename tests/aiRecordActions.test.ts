@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The assistant's changes to the app's data (ADR 0060, #520), against the screens' own functions stubbed: a card is
+// The assistant's changes to the app's data (ADR 0061, #520), against the screens' own functions stubbed: a card is
 // prepared by the screen's review and checks (what the person did not name filled as the screen would, a refusal
 // handed back for the model to fix or ask), and, approved, saved by the screen's own write on what the card showed,
 // as the person; a card made on data that moved since is out of date.
@@ -57,6 +57,7 @@ vi.mock("@/lib/server/planLibrary", () => ({
 import { AI_ACTIONS } from "@/lib/server/ai/tools";
 import { chatDrafts } from "@/lib/server/ai/tools/recordActions";
 import type { ActionDef, Proposal, ToolCtx } from "@/lib/server/ai/tools/types";
+import { toolAllowed } from "@/lib/server/ai/tools/types";
 import type { User } from "@prisma/client";
 
 const beda = { id: 1, name: "Beda", isOwner: true } as User;
@@ -85,7 +86,7 @@ describe("rows typed in the chat", () => {
   });
 });
 
-describe("ADR 0060: propose_record_papers", () => {
+describe("ADR 0061: propose_record_papers", () => {
   const rec = action("propose_record_papers");
   const input = { production: [{ stage: "Cutting", machine: "BOD1", part: "Side plate", qty: 40, parts_no: "12", mo: "PF01/MO/49333" }] };
 
@@ -148,11 +149,11 @@ describe("propose_log_change", () => {
     const input = { kind: "void", row_ids: [5, 6], reason: "read twice" };
     const p = (await log.prepare(input, ctx)) as Proposal;
     expect(p.risk).toBe("high");
-    expect(await log.recheck(input, p.snapshot)).toBeNull();
+    expect(await log.recheck!(input, p.snapshot)).toBeNull();
     await log.execute(input, beda, p.snapshot);
     expect(h.logSaved[0]).toEqual([{ kind: "void", ids: [5, 6], reason: "read twice" }, 100, { id: 1, name: "Beda" }, "read twice"]);
     h.stamp = 101;
-    expect(await log.recheck(input, p.snapshot)).toMatch(/since/);
+    expect(await log.recheck!(input, p.snapshot)).toMatch(/since/);
   });
 });
 
@@ -170,7 +171,9 @@ describe("propose_parts_map_change", () => {
   it("is refused on a line whose maps the person may not change", async () => {
     h.mapLine = line;
     h.keys.delete("plans.import");
-    await expect(map.prepare({ kind: "edit", line: "TR", line_id: 9, set: { pcs: 4 } }, ctx)).rejects.toThrow(/Not among your rights/);
+    // the key is held per line: LV still open, TR closed, before any card is prepared
+    expect(toolAllowed(map, ctx.user, { kind: "edit", line: "TR", line_id: 9 })).toBe(false);
+    expect(toolAllowed(map, ctx.user, { kind: "edit", line: "LV", line_id: 9 })).toBe(true);
   });
   it("approved, saves the change the card showed", async () => {
     h.mapLine = line;
@@ -193,11 +196,11 @@ describe("propose_library_change", () => {
     expect(change.version).toBe("v1");
     expect(change.cells[13]).toBe("2");
     expect(change.cells.filter((c, i) => c !== row[i])).toEqual(["2"]);
-    expect(await lib.recheck(input, p.snapshot)).toBeNull();
+    expect(await lib.recheck!(input, p.snapshot)).toBeNull();
     await lib.execute(input, beda, p.snapshot);
     expect(h.libSaved).toEqual([change]);
     h.libRow = { version: "v2", cells: row };
-    expect(await lib.recheck(input, p.snapshot)).toMatch(/changed/);
+    expect(await lib.recheck!(input, p.snapshot)).toMatch(/changed/);
   });
   it("names the columns when one is not the table's", async () => {
     h.libRow = { version: "v1", cells: row };

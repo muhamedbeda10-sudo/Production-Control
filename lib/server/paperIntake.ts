@@ -1,4 +1,5 @@
 import "server-only";
+import { actorOf } from "@/lib/server/access";
 import type { User } from "@prisma/client";
 import { refuse } from "@/lib/server/action";
 import { intakeStageWarnings, recordPapers, reviewPaperFlags, trackingInputs } from "@/lib/server/tracking";
@@ -13,7 +14,7 @@ import { INTAKE_MAX_ROWS as MAX_ROWS } from "@/lib/schemas/intake";
 
 // Recording papers: the rows a person checked become Log / Attendance rows of the engine's inputs (TrackRow, origin
 // "app"). One path for every way rows come in — Read papers' Confirm (app/report/intakeActions.ts) and the assistant's
-// card (lib/server/ai/tools/recordActions.ts, ADR 0060): every row is typed and checked again here (audit AI-5), the
+// card (lib/server/ai/tools/recordActions.ts, ADR 0061): every row is typed and checked again here (audit AI-5), the
 // duplicate check runs again inside the recording's transaction under the tracking lock (LOG-8), a flagged row is
 // recorded only when "record anyway" is ticked on it (LOG-1), and a department's attendance already recorded is
 // replaced, never added to (LOG-3).
@@ -99,7 +100,7 @@ export async function recordPaperRows(rows: { log: LogDraft[]; att: AttDraft[]; 
       log: log.map((r, i) => ({ cells: logCells(r, nameOf(files, r.file, how.source), ahead[i].length ? r.ahead : undefined), file: r.file, anyway: !!r.anyway })),
       att: att.map((r) => ({ cells: attCells(r, nameOf(files, r.file, how.source)), file: r.file, anyway: !!r.anyway })),
       files: kept,
-    }, { id: user.id, name: user.name ?? user.email ?? null }, files.map((f) => f.name).filter(Boolean).join(", ") || how.source || "typed in the review");
+    }, actorOf(user), files.map((f) => f.name).filter(Boolean).join(", ") || how.source || "typed in the review");
   })().catch((e: unknown) => {
     // also a refusal from the recording itself: nothing was written, the rows can be sent again as they are
     throw new UserError(`${userMessage(e, "record the papers")}${how.retry ?? ""}`, "error");

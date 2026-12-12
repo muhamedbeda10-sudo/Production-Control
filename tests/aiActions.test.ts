@@ -150,7 +150,7 @@ describe("the person's tap", () => {
   });
 });
 
-describe("ADR 0060: the person's own rights", () => {
+describe("ADR 0061: the person's own rights", () => {
   const keyed: ActionDef<{ n: number }> = { ...def, name: "propose_record", tabs: undefined, access: "papers.record" };
   const keyedTool = proposeTool(keyed);
   const keyedDefs = new Map<string, AnyActionDef>([[keyed.name, keyed]]);

@@ -1,7 +1,7 @@
 import "server-only";
 import { mapLineOf, partsMapGaps, partsMapView, reviewMapChange, reviewPartsMap, saveMapChange, savePartsMap, NOT_LOADED } from "@/lib/server/partsMap";
 import { libraryRowOf, libraryView, reviewLibraryChange, saveLibraryChange } from "@/lib/server/planLibrary";
-import { userCan, forbiddenText } from "@/lib/server/access";
+import { actorOf, userCan, forbiddenText } from "@/lib/server/access";
 import { UserError } from "@/lib/server/errors";
 import { LIB_TABLES, libTable, type LibTableId } from "@/lib/domain/planLibrary";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
@@ -9,27 +9,20 @@ import { partsMapHref } from "@/lib/domain/links";
 import type { MapLineFields, PartsMapChange } from "@/lib/tracking/partsMap";
 import { partsMapChangeSchema } from "@/lib/schemas/partsMap";
 import { libraryChangeSchema } from "@/lib/schemas/planLibrary";
-import type { User } from "@prisma/client";
 import { proposeTool } from "../actions";
-import { movedLines, TRACKING_SCREENS } from "./recordActions";
+import { movedLines, TEXT, TRACKING_SCREENS } from "./recordActions";
 import { capped, guarded, json } from "./result";
 import type { ActionDef, ReadTool } from "./types";
 
-// A BoM's parts, as the assistant keeps them for the person (ADR 0060): the Parts maps (which part # of which
+// A BoM's parts, as the assistant keeps them for the person (ADR 0061): the Parts maps (which part # of which
 // component a paper's piece is, how many make a unit, the key parts) and the Planning library's tables (the cut parts
 // the cutting plan reads, models, gaps, cut times, laser parameters, fin rates). It reads them, and changes them on a
 // card prepared by the screens' own reviews (lib/server/partsMap.ts, lib/server/planLibrary.ts) and, approved, saved by
 // their own writes as that person — marked in Change history as the assistant's.
 
 const LINE = { type: "string", enum: [...PRODUCT_LINES], description: "TR (a BoM's map), LV (USS / PSS maps) or MB (the MB map)." } as const;
-const TEXT = (description: string, maxLength = 120) => ({ type: "string", maxLength, description }) as const;
 const TABLE_IDS = LIB_TABLES.map((t) => t.id);
 const TABLE = { type: "string", enum: TABLE_IDS, description: `The library's table: ${LIB_TABLES.map((t) => `${t.id} = ${t.title}`).join(", ")}.` } as const;
-
-/** Refused when the person may not change this line's maps (the matrix: the line's plan right). */
-function assertMapRight(user: User, line: ProductLine): void {
-  if (!userCan(user, "partsMap.edit", line)) throw new UserError(forbiddenText("partsMap.edit"), "forbidden");
-}
 
 /** A map change moves the figures the tracking screens show, and the Parts maps themselves. */
 const MAP_SCREENS = [...TRACKING_SCREENS, "/admin/library"];
@@ -76,11 +69,10 @@ const getLibraryTable: ReadTool<{ table: LibTableId; model?: string; key?: strin
 // ---------------------------------------------------------------- a BoM's map seeded from the library
 
 const seedMap: ActionDef<{ bom: string }> = {
-  name: "propose_parts_map_seed", title: "Start a BoM's parts map", access: "partsMap.edit", screens: MAP_SCREENS,
+  name: "propose_parts_map_seed", title: "Start a BoM's parts map", access: "partsMap.edit", line: () => "TR", screens: MAP_SCREENS,
   description: "PROPOSE starting a TR BoM's parts map from the Planning library's cut parts (as Parts maps → Seed from the library does): each cut part put on the component and part # its name has on the other BoMs' maps. It changes nothing by itself: it shows the person an approval card with every line; the map is saved only when they tap Approve, as them, and only while the library, the maps and the papers stay as they were. For a BoM with no map only (get_parts_map missing: true); a part the seed could not place is listed — add it after with propose_parts_map_change. A BoM with no cut parts in the library needs them first (propose_library_change on parts).",
   schema: { type: "object", additionalProperties: false, required: ["bom"], properties: { bom: TEXT("The TR BoM.") } },
-  async prepare(input, ctx) {
-    assertMapRight(ctx.user, "TR");
+  async prepare(input) {
     const r = await reviewPartsMap(input.bom);
     if ("error" in r) return r.error;
     return {
@@ -99,8 +91,7 @@ const seedMap: ActionDef<{ bom: string }> = {
     return "error" in r ? r.error : r.at === snapshot.at && r.sig === snapshot.sig ? null : "The library, the maps or the papers changed since the card was made: ask again.";
   },
   async execute(input, by, snapshot) {
-    assertMapRight(by, "TR");
-    const r = await savePartsMap(input.bom, snapshot.at as number, snapshot.sig as string, { id: by.id, name: by.name ?? by.email ?? null });
+    const r = await savePartsMap(input.bom, snapshot.at as number, snapshot.sig as string, actorOf(by));
     if ("stale" in r) throw new UserError("The parts map or the plan list changed since the card was made: ask again.");
     if ("error" in r) throw new UserError(r.error);
     return `The parts map of ${input.bom} started with ${r.lines} lines by ${by.name} through the assistant.`;
@@ -142,7 +133,7 @@ async function mapChangeOf(i: MapIn): Promise<{ change: PartsMapChange; before: 
 }
 
 const mapChange: ActionDef<MapIn> = {
-  name: "propose_parts_map_change", title: "Change a parts map line", access: "partsMap.edit", screens: MAP_SCREENS,
+  name: "propose_parts_map_change", title: "Change a parts map line", access: "partsMap.edit", line: (i) => i.line, screens: MAP_SCREENS,
   description: "PROPOSE one change to a parts map, as Parts maps makes it, on any line's map (TR BoM, LV USS / PSS, MB): edit a line (only the fields in `set` change), add a line to a map, void a line (never deleted; kept struck through and left out; needs the person's reason) or put a voided line back. It changes nothing by itself: it shows the person an approval card with the line before → after and the MOs whose figures move; it is saved only when they tap Approve, as them, and only while the maps and the papers stay as they were. The line's component must be one of the line's parts, a part # once per component on a map; a TR line's drawings are the BoM's cut parts in the library. For many lines, one card per line, one after another.",
   schema: {
     type: "object", additionalProperties: false, required: ["kind", "line"],
@@ -163,8 +154,7 @@ const mapChange: ActionDef<MapIn> = {
       reason: TEXT("Why (void: required; kept in Change history).", 300),
     },
   },
-  async prepare(input, ctx) {
-    assertMapRight(ctx.user, input.line);
+  async prepare(input) {
     const got = await mapChangeOf(input);
     if (typeof got === "string") return got;
     const { change, before } = got;
@@ -174,7 +164,7 @@ const mapChange: ActionDef<MapIn> = {
     const what = { edit: "Edit", add: "Add", void: "Void", restore: "Put back" }[change.kind];
     const after = "fields" in change ? lineWords(change.fields) : change.kind === "void" ? "voided" : lineWords(before!);
     return {
-      title: `${what} a line of the ${change.kind === "add" ? change.model : ""} parts map`.replace("the  parts", "the parts"),
+      title: `${what} a line of the ${change.kind === "add" ? `${change.model} ` : ""}parts map`,
       summary: `Saved as Parts maps saves it, by the person through the assistant. ${r.moved.length ? `${r.moved.length} MO${r.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."}`,
       changes: [
         { label: change.kind === "add" ? "New line" : `Line ${input.line_id}`, before: before && change.kind !== "add" ? (change.kind === "restore" ? "voided" : lineWords(before)) : null, after },
@@ -189,8 +179,7 @@ const mapChange: ActionDef<MapIn> = {
     return "error" in r ? r.error : r.at === snapshot.at ? null : "The parts maps or the papers changed since the card was made: ask again.";
   },
   async execute(input, by, snapshot) {
-    assertMapRight(by, input.line);
-    const r = await saveMapChange(snapshot.change as PartsMapChange, snapshot.at as number, { id: by.id, name: by.name ?? by.email ?? null }, input.reason ?? "");
+    const r = await saveMapChange(snapshot.change as PartsMapChange, snapshot.at as number, actorOf(by), input.reason ?? "");
     if ("stale" in r) throw new UserError("The parts maps or the papers changed since the card was made: ask again.");
     if ("error" in r) throw new UserError(r.error);
     return `Parts map line ${input.kind === "add" ? "added" : input.kind === "edit" ? "edited" : input.kind === "void" ? "voided" : "put back"} by ${by.name} through the assistant.`;

@@ -1,6 +1,6 @@
 import "server-only";
 
-// Changing the app's data for the person (ADR 0060): recording, the Log, a BoM's parts, the Planning library.
+// Changing the app's data for the person (ADR 0061): recording, the Log, a BoM's parts, the Planning library.
 // One of the assistant's guides (lib/domain/aiGuides.ts): it comes into a chat when a question works in this part of
 // the app, and stays for the whole chat.
 

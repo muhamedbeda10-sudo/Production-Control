@@ -1,6 +1,5 @@
 import "server-only";
 import type { User } from "@prisma/client";
-import { userCan } from "@/lib/server/access";
 import type { AiDomain } from "@/lib/domain/aiGuides";
 export { checkToolInput } from "../input";
 import { queryDatabase } from "./sql";
@@ -17,7 +16,7 @@ import { MACHINE_STOP_TOOLS } from "./machineStops";
 import { GUIDE_TOOLS } from "./guides";
 import { RECORD_TOOLS } from "./recordActions";
 import { PARTS_TOOLS } from "./partsActions";
-import { toolOpen, type AiTool, type AnyActionDef } from "./types";
+import { toolAllowed, toolOpen, type AiTool, type AnyActionDef } from "./types";
 
 // Every tool the assistant has, grouped by the part of the app it reads —
 // the one list the model's tools, the guides (lib/server/ai/guides) and the
@@ -25,7 +24,7 @@ import { toolOpen, type AiTool, type AnyActionDef } from "./types";
 // order the API sees them in (a stable order keeps the prompt cache warm).
 // The tools READ, but for the proposals (kind "propose"): each prepares an
 // approval card the person taps (lib/server/ai/actions.ts), made and saved by
-// the screens' own reviews and writes (ADR 0060). Who gets which
+// the screens' own reviews and writes (ADR 0061). Who gets which
 // is decided per person by toolsFor: a tool on a screen hidden from them is closed (its tabs, or its access action's screen).
 
 export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool[] }[] = [
@@ -50,9 +49,9 @@ export const AI_TOOLS: readonly AiTool[] = AI_TOOL_GROUPS.flatMap((g) => g.tools
 export const READ_TOOL_TITLES: Readonly<Record<string, string>> = Object.fromEntries(AI_TOOLS.filter((t) => t.kind === "read").map((t) => [t.name, t.title]));
 
 /** The tools this person's assistant gets, in the fixed order: on the screens they see, and (given `user`) needing no
- *  key of the access matrix they do not hold (ADR 0060: the person's own rights). */
+ *  key of the access matrix they do not hold (ADR 0061: the person's own rights). */
 export function toolsFor(o: { hidden: ReadonlySet<string>; actionsPaused?: boolean; user?: User }): AiTool[] {
-  return AI_TOOLS.filter((t) => toolOpen(t, o.hidden) && !(o.actionsPaused && t.kind === "propose") && !(o.user && t.access && !userCan(o.user, t.access)));
+  return AI_TOOLS.filter((t) => toolOpen(t, o.hidden) && !(o.actionsPaused && t.kind === "propose") && !(o.user && !toolAllowed(t, o.user)));
 }
 
 /** The changes the assistant may propose, by tool name — what an approved card runs. */

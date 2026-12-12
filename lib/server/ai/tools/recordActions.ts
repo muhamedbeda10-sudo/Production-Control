@@ -1,4 +1,5 @@
 import "server-only";
+import { actorOf } from "@/lib/server/access";
 import { inputsStamp, logRowCells, logView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
 import { intakeVocabInForce } from "@/lib/server/intakeVocab";
 import { checkPaperRows, paperRowFlags, recordPaperRows } from "@/lib/server/paperIntake";
@@ -16,14 +17,14 @@ import type { AiActionChange as AiActionChangeRow } from "@/lib/domain/aiActions
 import type { NumberSchema } from "@/lib/domain/aiInput";
 import type { ActionDef, ReadTool } from "./types";
 
-// Recording and the Log, as the assistant does them for the person (ADR 0060): it records papers typed in the chat and
+// Recording and the Log, as the assistant does them for the person (ADR 0061): it records papers typed in the chat and
 // fixes, voids or puts back recorded rows — each a card prepared by the screens' own checks (Read papers'
 // lib/server/paperIntake.ts, the Log's reviewLogChange) and, approved, saved by the screens' own writes as that person,
 // marked in Change history as the assistant's. It reads the lists a row is checked against and the Log's rows.
 
 const DAY = { type: "string", format: "date", description: "A day, YYYY-MM-DD (the shift's start day)." } as const;
 const SHIFT = { type: "string", enum: [...SHIFT_NAMES], description: "Day or Night." } as const;
-const TEXT = (description: string, maxLength = 120) => ({ type: "string", maxLength, description }) as const;
+export const TEXT = (description: string, maxLength = 120) => ({ type: "string", maxLength, description }) as const;
 const NUM = (description: string): NumberSchema => ({ type: ["number", "null"], minimum: 0, maximum: 100_000, description });
 
 /** The screens a recorded row's figures show on (refreshed once a card is approved). */
@@ -263,7 +264,7 @@ const logChange: ActionDef<LogIn> = {
   },
   async execute(input, by, snapshot) {
     const change = snapshot.change as LogChange;
-    const r = await saveLogChange(change, snapshot.at as number, { id: by.id, name: by.name ?? by.email ?? null }, input.reason ?? "");
+    const r = await saveLogChange(change, snapshot.at as number, actorOf(by), input.reason ?? "");
     if ("stale" in r) throw new UserError("Something was recorded since the card was made: ask again.");
     if ("error" in r) throw new UserError(r.error);
     return `${r.rows} row${r.rows === 1 ? "" : "s"} ${change.kind === "fix" ? "fixed" : change.kind === "void" ? "voided" : "put back"} by ${by.name} through the assistant.`;
