@@ -30,6 +30,18 @@ describe("engineWeeklyTracker", () => {
     expect(t.req).toBe(14);
     expect(t.covered).toBe(6);
   });
+  it("adds what earlier weeks dated and the order has not made to the Balance, marked added (ADR 0047)", () => {
+    // week 49 dated 10 and carried a 4 balance (its first sheet): 14 due before week 50; 12 painted -> 2 owed, not carried
+    const t = engineWeeklyTracker(weekly, [row("MO/1", 20, item(15, 15, 12))], 50, 46368);
+    expect(t.days.map((d) => d.label.startsWith("Balance") ? "bal" : d.iso)).toEqual(["bal", "2026-12-12"]);
+    expect(t.days[0].rows[0].items.TN).toMatchObject({ req: 2, auto: { qty: 2, from: [49] }, mos: ["MO/1"] });
+    expect(t.days[1].rows[0].items.TN!.auto).toBeUndefined();
+  });
+  it("adds nothing when the week's days only re-plan what is owed", () => {
+    // the order needs 14: week 50's 3 are the owed ones again
+    const t = engineWeeklyTracker(weekly, [row("MO/1", 14, item(12, 12, 12))], 50, 46368);
+    expect(t.days.map((d) => d.iso)).toEqual(["2026-12-12"]);
+  });
   it("shows an MO the plan list lacks at zero", () => {
     const t = engineWeeklyTracker(weekly, [], 50, 46365);
     expect(t.days[0].rows[0].items.TN).toMatchObject({ req: 3, cut: 0, finish: 0, mos: ["MO/1"] });

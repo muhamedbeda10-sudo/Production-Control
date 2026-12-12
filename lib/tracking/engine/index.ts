@@ -5,6 +5,7 @@ import { VER, computeAll, logDays } from "./core";
 export { orderPartsOf, traceFiguresOf, type TraceFigure } from "./core";
 export { moKey, partNos } from "./inputs/text";
 export { weeksInForce } from "./weeklyPlan";
+export { weekBacklogOf, type WeekBacklogLine } from "./weekBacklog";
 export { RECORD_STAGES, planStageOf } from "./layout";
 export { attendanceDepts } from "./report/att";
 import { chainCheck, monthDash, planMonths } from "./report/dashLayout";

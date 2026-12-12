@@ -331,6 +331,12 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu }: { day: WeeklyPlanDa
                 OSP {c.osp}
               </span>
             )}
+            {c.auto && (
+              // earlier weeks dated them and this week's sheet forgot to carry them (ADR 0047)
+              <span className="block text-label font-bold text-brand-ink" title={`${c.auto.qty} pcs added by the app: week ${c.auto.from.join(", ")} planned them, the order has not made them, and this week's sheet does not carry them`}>
+                ADDED {c.auto.qty} · W{c.auto.from.join(", W")}
+              </span>
+            )}
           </td>
           {madeOf[it]!.map((s) => {
             const stageWord = WEEKLY_STAGES.find((o) => o.value === s)!.label;

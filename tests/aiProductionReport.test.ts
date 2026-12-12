@@ -42,16 +42,16 @@ describe("get_production_report", () => {
     expect(r.dashboard.lines.map((l: { line: string; plannedUnits: number }) => [l.line, l.plannedUnits])).toEqual([
       ["Transformers", 1359], ["LV panels (USS / PSS)", 254], ["Meter boxes", 12000],
     ]);
-    // the TX tile of the sheet: 796 done, 563 remaining, 69 % (D221: every stage counted; the sheet read 67 %), 29 delayed MOs
-    expect(r.dashboard.lines[0]).toMatchObject({ doneUnits: 796, remainingUnits: 563, achievement: "69%", delayedMos: 29 });
+    // the TX tile: 804 done, 555 remaining, 34 delayed MOs (ADR 0047; the sheet read 796 / 563 / 29), 69 % (D221: every stage counted; the sheet read 67 %)
+    expect(r.dashboard.lines[0]).toMatchObject({ doneUnits: 804, remainingUnits: 555, achievement: "69%", delayedMos: 34 });
     expect(r.dashboard.reportDay).toMatchObject({ machinesWorked: 16, logEntries: 246, stages: { Cutting: { pieces: 7699, day: 5140, night: 2559 } } });
   });
 
   it("gives the delayed MOs, machines and departments as their screens' rows", async () => {
     const r = await run({ parts: ["delayed", "machines", "departments"] });
-    expect(r.delayed.count).toBe(29);
+    expect(r.delayed.count).toBe(34);
     expect(r.delayed.rows.more).toBeGreaterThan(0);                    // a long list says how many rows were cut
-    expect(rows(r.delayed)[1][1]).toBe("PF01/MO/48034-001");          // the MO cell's link is its text
+    expect(rows(r.delayed)[1][1]).toBe("PF01/MO/35975");              // the MO cell's link is its text (the most late, ADR 0047)
     expect(r.machines.title).toContain("Day 11650 pcs");
     expect(rows(r.departments)[2]).toEqual(expect.arrayContaining(["Cutting", "21 units + 54 pcs"]));
   });
@@ -82,7 +82,7 @@ describe("get_production_report", () => {
     expect((await as(["tracker.lv"])).dashboard.lines.map((l: { line: string }) => l.line)).toEqual(["Transformers", "Meter boxes"]);
     const tr = await as(["tracker.lv", "tracker.mb"]);
     expect(tr.dashboard.lines.map((l: { line: string }) => l.line)).toEqual(["Transformers"]);
-    expect(tr.delayed.count).toBe(29);                                  // every delayed MO of the fixture is a transformer's
+    expect(tr.delayed.count).toBe(34);                                  // every delayed MO of the fixture is a transformer's
     expect(lineCells(tr.delayed, 3)).toEqual(new Set(["TX"]));
     expect(lineCells(tr.machines, 2)).toEqual(new Set(["TX", ""]));     // a row with no line (no FG) stays for either line
     expect(tr.machines.title).toBe("6 machines / stations worked   ·   Day 2735 pcs   ·   Night 846 pcs");

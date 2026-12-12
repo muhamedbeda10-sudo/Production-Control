@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Deploy notes
+- **Rule change (#469, ADR 0047):** run the H5 live check (#206) on master as it is before this release; after it, Delayed, rank and the placement of records with no MO move on purpose (number, screen and Excel locks re-taken).
+
+### Changed
+- **Backlog first (#469, ADR 0047, TR):** what an earlier weekly sheet dated and is still not made, when the new sheet forgot to carry it (CB too), is added to the week's Balance on the Weekly view (marked ADDED with its week) and makes the MO Delayed. A TR record with no MO (BoM or FG only) goes to the MO of the oldest weekly sheet first. LV and MB: no weekly sheet; their records already go oldest plan week first.
+
 ## 2026-12-12 afternoon (dev `651c197` into master: one capacity source, old tables dropped, a plan accepted without nesting, the Riyadh clock, sheets filled from the week)
 
 ### Deploy notes
