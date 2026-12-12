@@ -32,25 +32,26 @@ export function countsOf(ctx: CountsOfDeps) {
     const k = cellKey(c.mo, c.stage, c.part), was = latest.get(k);
     if (!was || to >= was.to) latest.set(k, { qty: q, to: Math.floor(to) });
   });
-  /** The count in force on an order's stage (by the MO the plan writes), if any. */
+  /** The count in force on an order's stage (by the MO the plan writes), if any. A transformer is not counted yet: its
+   *  Cutting and Bending are one figure (the twins), which a count of one of them would split (ADR 0055). */
   function countOf(o: Order, stage: Cell, part: Cell): CountIn | undefined {
-    return latest.size ? latest.get(cellKey(col(o.row, PLAN[o.tab].mo), stage, part)) : undefined;
+    return latest.size && o.tab !== 'TX' ? latest.get(cellKey(col(o.row, PLAN[o.tab].mo), stage, part)) : undefined;
   }
   /** Put the counts on the stage rows: the opening becomes the count; a month that began on or before the count's day
-   *  still starts from the opening typed before it, so the month's work holds what the count adds. Returns the day each group (FG | stage | part) is counted to when all of its MOs are: a paper that names
-   *  no MO is spread over them, so it is in the count only then. */
+   *  still starts from the opening typed before it, so the month's work holds what the count adds. Returns, per group
+   *  (FG | stage | part) with a counted MO, the latest day its MOs are counted to: a paper of the group that names no MO,
+   *  dated on or before it, was on the floor when it was counted, so it is in the count (ADR 0055; an MO of the group
+   *  left out of the count does not take it either: count an FG's MOs together). */
   function applyCounts(calc: OrderStage[]): Record<string, number> {
-    const groupTo: Record<string, number> = {}, partial: Record<string, true> = {};
+    const groupTo: Record<string, number> = {};
     if (!latest.size) return groupTo;
     calc.forEach(function (c) {
-      const g = lc(c.groupKey), k = countOf(c.order, c.stage, c.part);
-      if (!k) { partial[g] = true; return; }
+      const k = countOf(c.order, c.stage, c.part); if (!k) return;
       if (MS !== null && MS <= k.to) c.openingAtMonth = c.openingTyped;
       c.countedTo = k.to;
       c.opening = c.openingTyped = k.qty; c.needed = Math.max(c.qty - k.qty, 0);
-      groupTo[g] = g in groupTo ? Math.min(groupTo[g], k.to) : k.to;
+      const g = lc(c.groupKey); groupTo[g] = Math.max(groupTo[g] ?? k.to, k.to);
     });
-    Object.keys(partial).forEach(function (g) { delete groupTo[g]; });
     return groupTo;
   }
   return { countOf, applyCounts };

@@ -4,6 +4,7 @@ import { ENG, type Cell, type TrackInputs, type TrackOutput } from ".";
 import { readInputsFile } from "../numberLock";
 import { balParse, moKey, partNos } from "./inputs/text";
 import { ATT_COLS, CALC_COLS, COUNT_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
+import { PLAN } from "./layout";
 import { lineGrp } from "./report/format";
 import { eq, isNum } from "./values";
 import { msnBom, near1 } from "./mtr";
@@ -469,11 +470,24 @@ describe("ADR 0055: a count on the floor replaces what came before it", () => {
     expect(cellOf(out, key, stage, part)).toBe(cellOf(baseOut, key, stage, part));
     expect(out.result.orders).toEqual(baseOut.result.orders);
   });
-  it("a paper with no MO is held only when every MO of its FG is counted at that stage and part", () => {
-    const fg = "FG-LV-B-DMB-000002", paper = record({ date: RD - 2, shift: "Day", stage, fg, part, qty: 7 });
-    const some = run(withCount(withLog(paper), count({ asOf: RD - 1, mo, qty: 100 })));
-    expect(some.logIJ[base.log.length][0]).toBe("✓");
-    const all = run(withCount(withLog(paper), ...allDmb(RD - 1)));
-    expect(all.logIJ[base.log.length][0]).toBe("✓ · in the count of 07-Dec");
+  it("a paper with no MO on or before the count's day is in the count once an MO of its FG is counted there", () => {
+    const fg = "FG-LV-B-DMB-000002", paper = (date: number) => record({ date, shift: "Day", stage, fg, part, qty: 7 });
+    const one = run(withCount(withLog(paper(RD - 2)), count({ asOf: RD - 1, mo, qty: 100 })));
+    expect(one.logIJ[base.log.length][0]).toBe("✓ · in the count of 07-Dec");
+    expect(cellOf(one, key, stage, part)).toBe(100 + onRD);
+    const other = run(withCount(withLog(record({ date: RD - 2, shift: "Day", stage, fg, part: "BODY", qty: 7 })), count({ asOf: RD - 1, mo, qty: 100 })));
+    expect(other.logIJ[base.log.length][0]).toBe("✓");
+  });
+  it("the papers after a count still fill the FG's other MOs as before", () => {
+    const fg = "FG-LV-B-DMB-000002", big = record({ date: RD, shift: "Day", stage, fg, part, qty: 5000 });
+    const out = run(withCount(withLog(big), count({ asOf: RD - 1, mo, qty: 100 })));
+    expect(out.logIJ[base.log.length][0]).toMatch(/^✓$/);
+    expect(cellOf(out, key, stage, part)).toBe(2000);
+  });
+  it("a transformer is not counted (its Cutting and Bending are one figure)", () => {
+    const txMo = String(base.plans.TX[3][PLAN.TX.mo]);
+    expect(txMo).toMatch(/MO/);
+    const out = run(withCount(base, rowOf(COUNT_COLS, { asOf: RD - 1, line: "TR", mo: txMo, stage: "Cutting", part: "Core", qty: 0 })));
+    expect(out.result.orders).toEqual(baseOut.result.orders);
   });
 });
