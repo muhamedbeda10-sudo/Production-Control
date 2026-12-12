@@ -77,7 +77,7 @@ const checkBomPartsTool: ReadTool<{ line: ProductLine; bom?: string }> = {
     const r = await bomPartsCheck(i.line, i.bom ?? null);
     if (!r) return { ok: false, text: NOT_LOADED };
     if (i.bom && !r.boms) return { ok: false, text: `${i.bom} is not an active BoM of ${i.line} (no open MO on its plans or the weekly sheet in force).` };
-    return json({ line: i.line, bomsChecked: r.boms, findings: r.issues.length, byKind: countByKind(r.issues), issues: capped(r.issues, ({ line: _l, ...x }) => x) }, [{ label: "Parts maps", href: partsMapHref(i.line, i.bom ?? null) }]);
+    return json({ line: i.line, bomsChecked: r.boms, findings: r.issues.length, byKind: countByKind(r.issues), issues: r.issues }, [{ label: "Parts maps", href: partsMapHref(i.line, i.bom ?? null) }]);
   }, "check the BoMs' parts"),
 };
 

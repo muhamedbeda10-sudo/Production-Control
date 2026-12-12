@@ -40,7 +40,8 @@ describe("checkBomParts (#529)", () => {
     expect(r[1].what).toContain("BOD1 0–16 mm");
     // every laser switched off: one finding, not one per part
     const off = checkBomParts({ line: "TR", boms: [{ bom: "B1", hasMap: false }], maps: new Map(), parts: TR_PARTS, library, lasers: [] }).filter((i) => i.kind === "thicknessNotCut");
-    expect(off.map((i) => i.map)).toEqual(["Plant setup"]);
+    expect(checkBomParts({ line: "TR", boms: [{ bom: "B1", hasMap: false }], maps: new Map(), parts: TR_PARTS, library, lasers: [] }).filter((i) => i.kind === "noActiveLaser")).toHaveLength(1);
+    expect(off).toEqual([]);
     // no laser known in Plant setup: no range to hold a thickness against
     expect(checkBomParts({ line: "TR", boms: [{ bom: "B1", hasMap: false }], maps: new Map(), parts: TR_PARTS, library, lasers: null }).map((i) => i.kind)).not.toContain("thicknessNotCut");
   });
@@ -79,7 +80,7 @@ describe("checkBomParts (#529)", () => {
     ]]]);
     const r = checkBomParts({ line: "LV", boms: [{ bom: "P1", hasMap: true }, { bom: "P2", hasMap: true }], maps, parts: ["Frame", "Door"], library: [], lasers: null });
     expect(r.map((i) => [i.map, i.card?.input.line_id])).toEqual([["USS", 2], ["USS", 3], ["USS", 4]]);
-    expect(r.every((i) => i.kind === "lineInvalid" && i.line === "LV")).toBe(true);
+    expect(r.every((i) => i.kind === "lineInvalid" && i.card?.input.line === "LV")).toBe(true);
     expect(r[0].what).toContain("Frame #1 is on this map already");
   });
 

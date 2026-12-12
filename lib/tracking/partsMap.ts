@@ -234,6 +234,12 @@ export function mapLineIssues(f: MapLineFields, parts: readonly string[], taken:
   return { issues, component };
 }
 
+/** Puts a line's part # among its component's taken ones (`mapLineIssues`' `taken`: one line per model + component +
+ *  part #). */
+export function takePartNo(taken: Map<string, Set<number>>, f: Pick<MapLineFields, "component" | "partNo">): void {
+  if (f.partNo !== null) taken.set(norm(f.component), (taken.get(norm(f.component)) ?? new Set()).add(f.partNo));
+}
+
 /** A stored row with the typed fields in place: its confidence becomes "Typed" (a person said so), its reason for Bent
  *  goes when Bent flips, its library names are the fields' (#391), its source is kept (Change history keeps the row
  *  before). */
@@ -301,7 +307,7 @@ export function libraryLinks<R extends { id: number; libNames: readonly string[]
     const mine = (p: LibraryPart) => !componentOfAssembly(p.assembly) || norm(componentOfAssembly(p.assembly)) === norm(r.component);
     const counted = r.component && found.some((p) => componentOfAssembly(p.assembly) && mine(p)) ? found.filter(mine) : found;
     if (!r.voided) for (const p of counted) taken.add(p);
-    links.set(r.id, { parts: found.map(linkedPart), unknown, libPcs: counted.length ? round3(counted.reduce((t, p) => t + (Number(p.qty_per_unit) || 0), 0)) : null });
+    links.set(r.id, { parts: found.map(linkedPart), unknown, libPcs: counted.length ? round3(counted.reduce((t, p) => t + linkedPart(p).qty, 0)) : null });
   }
   return { links, untaken: lib.filter((p) => !taken.has(p)).map(linkedPart) };
 }

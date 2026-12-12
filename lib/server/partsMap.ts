@@ -8,8 +8,9 @@ import { listsRows, PMAP_COLS, type Cell, type Grid, type TrackInputs } from "@/
 import { COUNTED, voidedCells } from "@/lib/tracking/inputs";
 import { APP_ROW0 } from "@/lib/tracking/intake";
 import { auditLineOf, rowSubject, type MovedMo } from "@/lib/tracking/recordingLog";
-import { PMAP_LINES, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, libraryChoices, libraryLinks, libraryOfModel, linkedPart, mapLineFields, mapLineIssues, mappedModels, norm, planBoms, seedPartsMap, seedSignature, typedMapCells, type LibraryChoice, type LibraryPart, type LineLink, type LinkCheck, type LinkedPart, type MapLineFields, type PartsMapChange, type SeededLine } from "@/lib/tracking/partsMap";
+import { PMAP_LINES, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, libraryChoices, libraryLinks, libraryOfModel, linkedPart, mapLineFields, mapLineIssues, mappedModels, norm, planBoms, seedPartsMap, seedSignature, takePartNo, typedMapCells, type LibraryChoice, type LibraryPart, type LineLink, type LinkCheck, type LinkedPart, type MapLineFields, type PartsMapChange, type SeededLine } from "@/lib/tracking/partsMap";
 import { groupPush, type MapLine } from "@/lib/tracking/bomMap";
+import type { CheckLine } from "@/lib/tracking/bomPartsCheck";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 
 // The Parts Map's writer (#268): a BoM with no map lines gets them seeded from the planner's cutting library
@@ -224,11 +225,7 @@ async function mapChangePlan(change: PartsMapChange): Promise<MapPlan | { error:
   /** The part numbers of a map's live lines by component, but row `except`'s. */
   const taken = (model: string, except: number | null) => {
     const out = new Map<string, Set<number>>();
-    for (const r of rows) {
-      if (r.voidedAt || r.id === except || r.model !== norm(model)) continue;
-      const f = mapLineFields(r.cells);
-      if (f.partNo !== null) out.set(norm(f.component), (out.get(norm(f.component)) ?? new Set()).add(f.partNo));
-    }
+    for (const r of rows) if (!r.voidedAt && r.id !== except && r.model === norm(model)) takePartNo(out, mapLineFields(r.cells));
     return out;
   };
   const refused = (issues: string[]) => ({ error: `The line: ${issues.join(", ")}.` });
@@ -318,10 +315,10 @@ export async function saveMapChange(change: PartsMapChange, at: number, by: { id
 
 /** A line's maps as the BoM parts check reads them (#529): each map's live lines in the engine's order, by its model
  *  (lower case), and the line's parts list. Null while the inputs are not loaded. */
-export async function liveMapsOf(line: ProductLine): Promise<{ maps: Map<string, { id: number; fields: Required<MapLineFields> }[]>; parts: string[] } | null> {
+export async function liveMapsOf(line: ProductLine): Promise<{ maps: Map<string, CheckLine[]>; parts: string[] } | null> {
   const [inp, { at, rows }] = await Promise.all([trackingInputs(), storedRows()]);
   if (!inp || at === null) return null;
-  const maps = new Map<string, { id: number; fields: Required<MapLineFields> }[]>();
+  const maps = new Map<string, CheckLine[]>();
   for (const r of rows) if (r.line === line && !r.voidedAt && r.model) groupPush(maps, r.model, { id: r.id, fields: mapLineFields(r.cells) });
   return { maps, parts: partsOf(line, inp) };
 }

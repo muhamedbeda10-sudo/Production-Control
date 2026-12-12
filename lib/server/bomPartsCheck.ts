@@ -1,6 +1,7 @@
 import "server-only";
 import { checkBomParts, type LaserRange, type PartsIssue } from "@/lib/tracking/bomPartsCheck";
 import type { ProductLine } from "@/lib/domain/lines";
+import { cellKey } from "@/lib/tracking/cells";
 import { engineActiveBoms } from "./bomMap";
 import { libraryParts, liveMapsOf } from "./partsMap";
 import { laserMachines } from "./plant";
@@ -19,10 +20,9 @@ async function activeLasers(): Promise<LaserRange[] | null> {
 /** Every finding on a line's active BoMs (`bom`: that BoM only), and how many BoMs were checked. Null while the inputs
  *  are not loaded. */
 export async function bomPartsCheck(line: ProductLine, bom?: string | null): Promise<{ boms: number; issues: PartsIssue[] } | null> {
-  const [active, maps] = await Promise.all([engineActiveBoms(line), liveMapsOf(line)]);
+  const [active, maps, lasers] = await Promise.all([engineActiveBoms(line), liveMapsOf(line), line === "TR" ? activeLasers() : null]);
   if (!active || !maps) return null;
-  const one = bom?.trim().toLowerCase();
-  const boms = active.boms.filter((b) => !one || b.bom.toLowerCase() === one);
-  const [library, lasers] = line === "TR" && boms.length ? await Promise.all([libraryParts(boms.map((b) => b.bom)), activeLasers()]) : [[], null];
+  const boms = active.boms.filter((b) => !bom?.trim() || cellKey(b.bom) === cellKey(bom));
+  const library = line === "TR" && boms.length ? await libraryParts(boms.map((b) => b.bom)) : [];
   return { boms: boms.length, issues: checkBomParts({ line, boms, maps: maps.maps, parts: maps.parts, library, lasers }) };
 }
