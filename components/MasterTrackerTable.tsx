@@ -238,6 +238,8 @@ export function MasterTrackerTable({
     return [...seen].sort((a, b) => key(b) - key(a)); // unparseable labels sort last
   }, [rows, month]);
   const hasNoMonth = useMemo(() => month === "—" || rows.some((r) => r.months.length === 0), [rows, month]);
+  // the newest plan month listed (or the one picked): its rows carry no month pill, an older month's rows do (#452)
+  const currentMonth = (month && month !== "—" ? month : months[0]) ?? "";
   // the plan's week of the month (the sheet's WEEK column) — offered once any order carries one
   const [week, setWeek] = useSavedFilter("tracker.week");
   const weeks = useMemo(() => {
@@ -369,9 +371,9 @@ export function MasterTrackerTable({
 
       <PageHead title="Plan Tracker" sub="One row per order, every stage" />
 
-      <TrackerScope filters={activeFilters} onReset={resetFilters} />
 
       <FilterBar
+        scope={<TrackerScope filters={activeFilters} onReset={resetFilters} />}
         count={sheet.rows.length}
         total={rows.length}
         onReset={resetFilters}
@@ -438,14 +440,11 @@ export function MasterTrackerTable({
           <RingCard key={it} label={it} name={ITEM_NAME[it]} color={itemColor(it)} note={doneWord} done={done} need={need} wide compact />
         ))}
       </div>
-      <TrackerLegend />
-      {(mtrTo || shotUnplaced || noMapOnly || noMapRows.length > 0) && (
-        <p className="print-keep -mt-1 mb-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-center text-xs" role="note">
-          <MtrNote mtrTo={mtrTo} papersTo={papersTo} countedTo={countedTo} />
-          <UnplacedShotNote unplaced={shotUnplaced} />
-          <NoPartsMapNote rows={noMapRows} only={noMapOnly} toggle={() => setNoMapOnly(!noMapOnly)} />
-        </p>
-      )}
+      <TrackerLegend>
+        <MtrNote mtrTo={mtrTo} papersTo={papersTo} countedTo={countedTo} />
+        <UnplacedShotNote unplaced={shotUnplaced} />
+        <NoPartsMapNote rows={noMapRows} only={noMapOnly} toggle={() => setNoMapOnly(!noMapOnly)} />
+      </TrackerLegend>
 
 
       <TableFrame card sheet={sheet} className={`print-flow print-fit print-tracker ${stageCols > 12 ? "print-tight" : ""} erp-scroll overflow-auto md:shrink md:min-h-0`} density="own">
@@ -538,7 +537,7 @@ export function MasterTrackerTable({
                     {(() => {
                       const pills = (
                         <>
-                          <MonthPill months={gMonth ? [gMonth] : []} />
+                          <MonthPill months={gMonth ? [gMonth] : []} current={currentMonth} />
                           <Badge title={`${members.length} MOs share this BOM${gMonth ? ` in ${gMonth}` : ""}`}>{members.length} MOs</Badge>
                           {urgentCount > 0 && <RowMark kind="urgent" title={`${urgentCount} urgent`} count={urgentCount} />}
                           {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this BOM is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
@@ -759,7 +758,7 @@ export function MasterTrackerTable({
                 {(() => {
                   const badges = (
                     <>
-                  <MonthPill months={r.months} />
+                  <MonthPill months={r.months} current={currentMonth} />
                   {r.priority && <Star size={12} className="shrink-0 fill-[var(--warn-fg)] text-[var(--warn-fg)]" aria-label="Priority order" />}
                   {r.months.length > 1 && (
                     <Badge title={`Carried across ${r.months.length} monthly plans: ${r.months.join(" · ")}`} tone="warning" icon={<Repeat size={10} />}>

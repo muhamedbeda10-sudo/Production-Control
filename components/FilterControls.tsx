@@ -271,6 +271,7 @@ export function MoreFilters({ active, withExport = false, children }: { active: 
 export function FilterBar({
   children,
   head,
+  scope,
   actions,
   count,
   total,
@@ -285,6 +286,8 @@ export function FilterBar({
   children: React.ReactNode;
   /** An optional first row above the filters: the view switch and search. */
   head?: React.ReactNode;
+  /** The filters picked, as chips that clear (TrackerScope): after the head, in sight on a phone too. */
+  scope?: React.ReactNode;
   /** The page's actions (export, print), at the end of the first row. */
   actions?: React.ReactNode;
   count: number;
@@ -318,6 +321,7 @@ export function FilterBar({
     return (
       <LiftedBar className="no-print toolbar toolbar-row">
         {head}
+        {scope}
         <PhoneFold active={hasActive}>
           {children}
           {reset}
@@ -335,6 +339,7 @@ export function FilterBar({
     // phones get one column — the search, then each filter the screen's
     // width, one under the other; ≥sm it flows as the usual inline bar
     <LiftedBar className="no-print toolbar toolbar-row grid grid-cols-1 items-end sm:flex sm:items-center">
+      {scope}
       {children}
       {showCount && <span className="col-span-full sm:col-span-1 sm:mr-auto">{countText}</span>}
       {hasActive && <span className={showCount ? "" : "sm:ml-auto"}>{reset}</span>}

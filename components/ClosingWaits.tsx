@@ -1,6 +1,6 @@
 "use client";
 
-// Closing's "Waiting to close" panel (owner 10-12): what the Plan Tracker shows finished since the app became the
+// Closing's "Finished, not on Closing yet" panel (owner 10-12; was "Waiting to close", renamed 12-12, #457): what the Plan Tracker shows finished since the app became the
 // system — a transformer component delivered (MTR), an LV order's units done (painted) — against what the Closing log
 // holds for it. "Add to Closing" puts the rest on the log as rows whose ERP MO the office types.
 
@@ -42,14 +42,16 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
   return (
     <details className="bg-surface border rounded-xl" open={waiting.length > 0}>
       <summary className="p-2 text-sm font-extrabold cursor-pointer">
-        Waiting to close — from the Plan Tracker{" "}
+        Finished, not on Closing yet{" "}
         <span className="text-xs font-semibold text-muted">
-          · {waiting.length ? `${waiting.length} order component(s) finished and not on the log` : "nothing finished waits"} · since {fromDay} · transformers close when delivered (MTR), LV when done (painted)
+          · {waiting.length ? `${waiting.length} order part${waiting.length === 1 ? "" : "s"} to add to the Closing log` : "nothing finished waits"} · since {fromDay}
         </span>
       </summary>
       <div className="px-2 pb-2 space-y-2">
+        {/* the panel in plain words (Beda 12-12, #457: "I don't understand what this is") */}
         <p className="text-xs text-muted">
-          What the Plan Tracker shows finished since the app became the system ({fromDay}), less what the Closing log holds for that order. The MTR is in the app up to 09-12: transformers delivered after it wait here once the daily MTR pull lands.
+          The first step of closing an order on the ERP (Odoo). A transformer part counts as finished once the MTR shows it delivered, an LV panel or meter box once it is painted.
+          Every part the Plan Tracker shows finished since {fromDay} that is not on the Closing log yet is listed here. <b>Add to Closing</b> puts it on the log below, where the office types its ERP MO and ticks it Done once it is closed.
         </p>
         <Note msg={msg} />
         {addable.length > 1 && (
@@ -66,10 +68,10 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
                   <th className="p-2 text-center">MO</th>
                   <th className="p-2 text-center">BOM</th>
                   <th className="p-2 text-center">Product</th>
-                  <th className="p-2 text-center">Finished since {fromDay}</th>
-                  <th className="p-2 text-center">On Closing</th>
-                  <th className="p-2 text-center">Closed</th>
-                  <th className="p-2 text-center">Waiting</th>
+                  <th className="p-2 text-center" title={`Finished on the Plan Tracker since ${fromDay}`}>Finished</th>
+                  <th className="p-2 text-center" title="Already on the Closing log">On the log</th>
+                  <th className="p-2 text-center" title="Ticked Done on the Closing log: closed on the ERP">Closed</th>
+                  <th className="p-2 text-center" title="Finished and not on the Closing log yet">To add</th>
                   <th className="p-2 text-center"><span className="sr-only">Add</span></th>
                 </tr>
               </thead>

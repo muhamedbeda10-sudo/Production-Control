@@ -36,11 +36,13 @@ const COLS: SheetCols<OrderRow> = {
 /** The registry of ONE product line: the sheet's plans' orders (the Plan Tracker's), read only — the orders are changed
  *  on their plans, not here. A transformer reads by its KVA, rating and colour; an LV panel by its type (LSS / USS) and
  *  its SEC item — so the middle of the table is the line's, and the rest is shared. `source` is the plan month. */
-export function OrdersTable({ rows, line = "TR", lineSwitch }: {
+export function OrdersTable({ rows, line = "TR", lineSwitch, actions }: {
   rows: OrderRow[];
   line?: ProductLine;
   /** The page's Transformers | LV Panels switch, first in the filter bar. */
   lineSwitch?: React.ReactNode;
+  /** The page's own buttons (Plan changes), at the bar's end: one bar in the top bar, never two (docs/navigation.md). */
+  actions?: React.ReactNode;
 }) {
   const lv = isBoxLine(line);
   // filters survive navigating away and back (sessionStorage per tab)
@@ -58,7 +60,7 @@ export function OrdersTable({ rows, line = "TR", lineSwitch }: {
 
   return (
     <>
-      <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} hasActive={hasActive} head={lineSwitch}>
+      <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} hasActive={hasActive} head={lineSwitch} actions={actions}>
         <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / FG…" settle />
         {months.length > 1 && (
           <SelectFilter label="Month" value={source} onChange={setSource} options={months.map((s) => ({ value: s, label: s }))} />
