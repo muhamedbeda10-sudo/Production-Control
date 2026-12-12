@@ -12,6 +12,8 @@ MACHINES = [dict(planCode='BOD1', name='Bodor 3K (B4-10)', dept='Cut', center='C
             dict(planCode='NEW1', name='New laser', dept='Cut', center='Cutting', thkMinMm=None, thkMaxMm=None, lines=['LV'], active=True),
             dict(planCode=None, name='Welding robot', dept='Welding', center='Line', lines=['TR'], active=True)]
 
+LIBRARY = []    # what the fake app answers on /api/planning/library (empty: it fails)
+
 
 def _models(n):
     import csv
@@ -35,6 +37,8 @@ def _fake_pc():
                 return self._out(200, MACHINES)
             if self.path == '/api/planning/weekly-plan':
                 return self._out(200, _week())
+            if self.path == '/api/planning/library':
+                return self._out(200, LIBRARY[0]) if LIBRARY else self._out(500, {'error': 'down'})
             self._out(404, {})
 
         def _out(self, code, body):
@@ -184,3 +188,58 @@ class KeepAliveTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class LibrarySyncTest(unittest.TestCase):
+    """ADR 0043 (#418): the planning library lives in Production Control; the planner writes the app's tables over its
+    library files before the engine reads them, only the files that differ and only the library's own five."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pc = _fake_pc()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.pc.shutdown(); cls.pc.server_close()
+
+    def setUp(self):
+        MainAppTest.setUp(self)
+        self.root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.root, '02_Machines'))
+        self.cut = os.path.join(self.root, '02_Machines', 'sheet_cut_times.csv')
+        with open(self.cut, 'wb') as f:
+            f.write(b'thk_mm,min\n1.5,9\n')
+        M._LIB.update(at=0.0, ok=None, error=None, written=[])
+
+    def tearDown(self):
+        LIBRARY.clear(); M._LIB.update(at=0.0, ok=None, error=None, written=[])
+        MainAppTest.tearDown(self)
+
+    def test_app_rows_written_over_the_files(self):
+        LIBRARY[:] = [{'files': {'02_Machines/sheet_cut_times.csv': 'thk_mm,min\n1.5,8\n', '02_Machines/fin_capacity.csv': 'band_id\nX\n',
+                                 '../outside.csv': 'no'}}]
+        self.assertTrue(M.sync_library(self.root, fresh=True))
+        self.assertEqual(open(self.cut, 'rb').read(), b'thk_mm,min\n1.5,8\n')
+        self.assertEqual(M.library_status()['written'], ['02_Machines/sheet_cut_times.csv', '02_Machines/fin_capacity.csv'])
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(self.root), 'outside.csv')))
+        # in step: nothing written again
+        self.assertTrue(M.sync_library(self.root, fresh=True)); self.assertEqual(M.library_status()['written'], [])
+
+    def test_app_failing_keeps_the_files_and_says_so(self):
+        self.assertFalse(M.sync_library(self.root, fresh=True))
+        self.assertEqual(open(self.cut, 'rb').read(), b'thk_mm,min\n1.5,9\n')
+        self.assertIn('the library files on disk are used', M.library_status()['error'])
+
+    def test_not_connected_reads_the_files(self):
+        os.environ.pop('PLANNING_SHARED_KEY')
+        self.assertIsNone(M.sync_library(self.root, fresh=True))
+
+    def test_engine_env_brings_the_library_in_step(self):
+        LIBRARY[:] = [{'files': {'02_Machines/sheet_cut_times.csv': 'thk_mm,min\n2,10\n'}}]
+        old = os.environ.get('ATC_LIBRARY_ROOT'); os.environ['ATC_LIBRARY_ROOT'] = self.root
+        try:
+            R.engine_env()
+        finally:
+            if old is None: os.environ.pop('ATC_LIBRARY_ROOT')
+            else: os.environ['ATC_LIBRARY_ROOT'] = old
+        self.assertEqual(open(self.cut, 'rb').read(), b'thk_mm,min\n2,10\n')

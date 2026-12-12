@@ -78,8 +78,10 @@ def warm_excel(cfg):
 
 
 def engine_env(**extra):
-    """the env of every engine process: UTF-8, PYTHONHASHSEED=0 (same inputs = same plan: ties between MOs of equal length
+    """the env of every engine process (and the moment the library files are brought in step with the app): UTF-8, PYTHONHASHSEED=0 (same inputs = same plan: ties between MOs of equal length
     were broken by the string hash), and none of the app's own nesting switches leaking in"""
+    from . import main_app
+    main_app.sync_library()        # ADR 0043: the library files as Production Control keeps them, before the engine reads
     env = dict(os.environ, PYTHONUTF8='1', PYTHONIOENCODING='utf-8', PYTHONHASHSEED='0', OFFICE_PIDFILE=EXCEL_PIDS, **extra)
     for k in ENGINE_SWITCHES: env.pop(k, None)
     return env

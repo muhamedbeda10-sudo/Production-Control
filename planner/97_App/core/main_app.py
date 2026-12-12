@@ -8,6 +8,10 @@ one integrated app, no duplicated data). The planner reads; it never writes ther
   GET {ATC_APP_URL}/api/planning/actuals?plan=<id>&plan=<id>   the complete units each plan's own machine records make:
                                               {plans: {<id>: {onMachines, units: [{order, assy, complete, ...}]}},
                                               orders: [{order, assy, complete}] across those plans (ADR 0032)} (spec #124)
+  GET {ATC_APP_URL}/api/planning/library      the planning library (ADR 0043): {files: {<path under the library root>: csv
+                                              text}} for the five tables kept in the app (models, cut parts, gaps, sheet cut
+                                              times, fin rates), cell for cell as the files; written over the library files
+                                              before every engine run and capacity read (sync_library)
   GET {ATC_APP_URL}/api/planning/order-parts[?mo=<MO>&mo=<MO>]  the TR plan orders still to cut (#392): {orders: [{
                                               key, so, mo, bom, month, qty, status, components: [{component, plan, cut, left, parts: [{no,
                                               name, perUnit, needed, cut, left, libNames}]}]}], countedTo}; parts only for the MOs
@@ -230,3 +234,46 @@ def _remark(r):
 
 def canonical_sha(wp):
     return hashlib.sha1(json.dumps(wp, sort_keys=True, ensure_ascii=False, default=str).encode('utf-8')).hexdigest()[:10]
+
+
+# ---------------- the planning library (ADR 0043, #418) ----------------
+# The five tables live in Production Control; the engine keeps reading its CSVs, so they are written from the app's rows
+# (the same bytes: the app's lib/domain/planLibrary.ts writes them as the files were) before a job reads them. Only these
+# files: a path the app names beyond them is left alone. Not connected or failed: the files on disk are used, and said.
+LIBRARY_FILES = ('10_TX_Library/tx_models.csv', '10_TX_Library/tx_cut_parts.csv', '10_TX_Library/tx_gaps.csv',
+                 '02_Machines/sheet_cut_times.csv', '02_Machines/fin_capacity.csv')
+_LIB = dict(at=0.0, ok=None, error=None, written=[])
+_LIB_LOCK = threading.Lock()
+
+
+def library_status():
+    """the last library sync: {ok, error, at, written} (ok None = not connected: the files on disk are the library)"""
+    return dict(_LIB)
+
+
+def sync_library(root=None, fresh=False):
+    """write the app's library tables over the library files that differ; at most once a TTL unless fresh.
+    -> True (in step with the app), False (the app failed: the files on disk are used), None (not connected)"""
+    from . import db
+    if not configured():
+        return None
+    with _LIB_LOCK:
+        now = time.time()
+        if not fresh and _LIB['ok'] is not None and now - _LIB['at'] < TTL:
+            return _LIB['ok']
+        try:
+            files = (_get('/api/planning/library', cache=False, timeout=ORDERS_TIMEOUT) or {}).get('files') or {}
+        except RuntimeError as e:
+            _LIB.update(at=now, ok=False, error=f'{e}; the library files on disk are used', written=[])
+            return False
+        root = root or db.library_root()
+        written = []
+        for rel in LIBRARY_FILES:
+            if rel not in files:
+                continue
+            path, data = os.path.join(root, rel), files[rel].encode('utf-8')
+            if db.read_bytes(path) != data:
+                db._atomic_write(path, data)
+                written.append(rel)
+        _LIB.update(at=now, ok=True, error=None, written=written)
+        return True
