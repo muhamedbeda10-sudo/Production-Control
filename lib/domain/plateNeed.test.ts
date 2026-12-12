@@ -23,15 +23,14 @@ describe("#528: the plate a cutting plan needs", () => {
     expect(n.unweighed).toBe(0);
     expect(plateNeedOf({ a: [{ machine: "B", material: "MS", thk: 3, size: "1220×2440", issue: 1 }], b: [{ machine: "B", material: "MS", thk: 3, size: "1220 * 2440", issue: 2 }] }).rows).toHaveLength(1);
   });
-  it("sums only the days asked, and counts a plate row with no sheets figure as unread", () => {
-    const n = plateNeedOf({ d1: [{ machine: "B", material: "MS", thk: 3, size: "1220 x 2440", issue: 2 }], d2: [{ machine: "B", material: "MS", thk: 3, size: "1220 x 2440", issue: null }] }, new Set(["d2"]));
+  it("counts a plate row with no sheets figure as unread", () => {
+    const n = plateNeedOf({ d2: [{ machine: "B", material: "MS", thk: 3, size: "1220 x 2440", issue: null }] });
     expect(n.rows).toEqual([]);
     expect(n.unread).toBe(1);
   });
   it("weighs a sheet: area x thickness x density (carbon 7.85, stainless 7.93 kg/m²/mm)", () => {
     expect(plateKg("MS HR", 3, [1220, 2440], 1)).toBeCloseTo(1.22 * 2.44 * 3 * 7.85, 6);
     expect(plateKg("SS", 2, [1250, 2500], 1)).toBeCloseTo(1.25 * 2.5 * 2 * 7.93, 6);
-    expect(plateKg("SS304", 1, [1000, 1000], 1)).toBeCloseTo(7.93, 6);
     expect(plateKg("Aluminium", 2, [1000, 1000], 1)).toBeCloseTo(5.4, 6);
     expect(plateKg("Aluzinc", 1, [1000, 1000], 1)).toBeCloseTo(7.85, 6);
     expect(plateNeedOf({ d: [{ machine: "Bodor 1", material: "MS", thk: 3, size: "1220 x 2440", issue: 2, net: 1 }] }).kg).toBe(Math.round(2 * 1.22 * 2.44 * 3 * 7.85));

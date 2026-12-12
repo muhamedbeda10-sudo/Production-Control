@@ -1,4 +1,5 @@
 import "server-only";
+import type { IssueRow } from "@/lib/domain/plateNeed";
 import { planner, plannerAccepted, plannerPost } from "@/lib/server/plannerApi";
 import { plannerHref } from "@/lib/domain/planning";
 import {
@@ -327,7 +328,7 @@ export const getPlannerPlans: ReadTool<{ limit?: number }> = {
 interface PlanData {
   path: string; name: string; title?: string; days: string[]; models: string[];
   finished: ({ day: string; model: string; sets: number } & Partial<Record<string, number>>)[];
-  issue: Record<string, { machine: string; material?: string; thk?: number; size?: string; issue: number | null; net: number | null }[]>;
+  issue: Record<string, IssueRow[]>;
   check?: { items?: { n: number; status: string; text: string }[]; verdict?: string | null; passed?: number; total?: number };
 }
 
