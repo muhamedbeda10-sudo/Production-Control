@@ -97,28 +97,35 @@ export function monthLabelSortKey(label: string): number {
 // The factory's clock (24 h): Asia/Riyadh, the plant's own zone (ADR 0045, #439). It read Africa/Cairo until the
 // change below; a moment before it still reads on Cairo, so a day worked out from an old timestamp (a Closing's Done
 // day, Hold since, a history's day) stays the day it was. Every reading of the clock goes through here (#287).
-export const FACTORY_ZONE = "Asia/Riyadh";
+const FACTORY_ZONE = "Asia/Riyadh";
 const OLD_FACTORY_ZONE = "Africa/Cairo";
 /** When the factory clock moved to Riyadh: 00:00 on Sat 19 Dec 2026, Riyadh (the start of plan week 51). */
 export const CLOCK_CHANGE_AT = Date.UTC(2026, 11, 18, 21);
 
 /** The two zones the factory clock has read, oldest first. */
-export const FACTORY_ZONES = [OLD_FACTORY_ZONE, FACTORY_ZONE] as const;
+const FACTORY_ZONES = [OLD_FACTORY_ZONE, FACTORY_ZONE] as const;
+type FactoryZone = (typeof FACTORY_ZONES)[number];
 
 /** The factory's zone at an instant: Cairo before CLOCK_CHANGE_AT, Riyadh from it. */
-export const factoryZoneAt = (at: Date | number): (typeof FACTORY_ZONES)[number] => (Number(at) < CLOCK_CHANGE_AT ? OLD_FACTORY_ZONE : FACTORY_ZONE);
+export const factoryZoneAt = (at: Date | number): FactoryZone => (Number(at) < CLOCK_CHANGE_AT ? OLD_FACTORY_ZONE : FACTORY_ZONE);
 
-// Both zones' formatters built once (a chat thread asks for the day of every message on each render).
-const CLOCK_IN = new Map(FACTORY_ZONES.map((timeZone) => [timeZone, new Intl.DateTimeFormat("en-US", {
+/** One thing per factory zone, made once (a chat thread asks for the day of every message on each render), and the
+ *  one for an instant: a formatter on the factory clock is `perFactoryZone((timeZone) => new Intl.DateTimeFormat(…))`. */
+export function perFactoryZone<T>(make: (timeZone: string) => T): (at: Date | number) => T {
+  const by = Object.fromEntries(FACTORY_ZONES.map((z) => [z, make(z)])) as Record<FactoryZone, T>;
+  return (at) => by[factoryZoneAt(at)];
+}
+
+const CLOCK_IN = perFactoryZone((timeZone) => new Intl.DateTimeFormat("en-US", {
   timeZone, hourCycle: "h23", weekday: "short",
   year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
-})]));
+}));
 
 /** The factory clock's reading at an instant, as text parts: year "2026", month "09", day "07", weekday "Mon",
  *  hour "08", minute "58", second "05". */
 export interface FactoryClock { year: string; month: string; day: string; weekday: string; hour: string; minute: string; second: string }
 export function factoryClock(at: Date | number): FactoryClock {
-  const p = Object.fromEntries(CLOCK_IN.get(factoryZoneAt(at))!.formatToParts(at).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(CLOCK_IN(at).formatToParts(at).map((x) => [x.type, x.value]));
   return { year: p.year, month: p.month, day: p.day, weekday: p.weekday, hour: p.hour, minute: p.minute, second: p.second };
 }
 

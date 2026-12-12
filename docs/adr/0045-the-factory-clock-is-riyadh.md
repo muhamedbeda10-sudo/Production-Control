@@ -20,4 +20,5 @@ _Rule test: `lib/domain/dates.test.ts` (ADR 0045: Riyadh from 19 Dec 2026 Riyadh
 ## Consequences
 
 - If the release that carries this goes live after 19 Dec 2026, the moments between that day and the deploy were made on Cairo's clock but read on Riyadh's: only winter moments between 21:00 and 22:00 UTC move, a day later. Moving `CLOCK_CHANGE_AT` to the deploy day in the release avoids it; a deploy before it simply keeps Cairo until then.
+- An open machine stop that spans the change is timed on the wall clock, so it reads an hour longer (as it already did across Egypt's own daylight-saving jumps).
 - In summer Cairo (UTC+3 since Egypt's daylight saving) and Riyadh agree.
