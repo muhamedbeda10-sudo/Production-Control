@@ -16,6 +16,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ### Changed
 - **Planning's Database and Settings for admins only** (#416): the Database view of Planning library leaves the menu for others, and the planner's Database and Settings screens and its `/api/db/` calls answer only an admin or the owner.
+- **Trace and the search read only today's tables** (#417, TR, LV, MB): Trace (by MO or BoM, transformers and box lines) shows the orders, stages and papers the engine counts, the weekly plans' orders (their Remark is now the plan's own) and the Close-out rows kept under the order; the search finds an order, BoM or customer in the engine's plan orders. Gone with the old daily log of before 09-12 (no longer read): Trace's *Open issues* and *Remarks* panels, the old order remarks, the ledger's *By* / *Note* columns and corrections, and who-recorded-what. No figure changes (the engine and its three locks are untouched).
+
+### Deploy notes
+- **Migration `20261215090000_closeout_order_from_ledger`** (#417): copies onto each Close-out row born of an old daily-log closing the order and item of that closing (blanks only), so Trace and Closing name its order once the old tables go (#419). Take the manual database backup before the merge into `master`.
 
 ## 2026-12-11 night (`12ea1a4`, dev into master: the parts window, one parts list, Free nesting from orders, Material removed)
 

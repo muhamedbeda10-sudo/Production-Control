@@ -55,7 +55,6 @@
     "app/profile/actions.ts": 1,
     "app/shifts/downtimeActions.ts": 2,
     "app/shifts/historyActions.ts": 2,
-    "app/trace/page.tsx": 1,
     "app/tracker/planUploadActions.ts": 1
   },
   "rules-import-nothing": {}
