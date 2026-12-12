@@ -7,6 +7,10 @@ import type { Bucket, CutKey, LogRow, OrderStage, PartsMap, SomeCuts, Trio } fro
 export function slotOf(r: LogRow): number | null { const d = r.date; return isNum(d) ? d * 2 + (eq(r.shift, 'Night') ? 1 : 0) : null; }
 // the pinned qty of some cut windows (b before, d day shift, o day, m before month, a all) of one key
 export function pinSum(pm: SomeCuts, cuts: CutKey[], k: string) { return cuts.reduce(function (t, c) { return t + sumIf(pm[c]!, k); }, 0); }
+/** The parts map a paper of this model / FG / line reads for a component: the model's (a TX BoM), else the FG's, else the line's generic rows (USS / MB papers number parts by the form legend, D100). */
+export function mapFor(pmap: Record<string, PartsMap>, model: Cell, fg: Cell, line: Cell, part: Cell): PartsMap | null {
+  return pmap[lc(str(model) + '|' + str(part))] || pmap[lc(str(fg) + '|' + str(part))] || pmap[lc(str(line) + '|' + str(part))] || null;
+}
 export function bomKey(c: OrderStage) { return c.order.bom ? lc(str(c.fg) + '|' + c.order.bom) : ''; }
 export function moNo(c: OrderStage) { return lc(trimS(str(col(c.order.row, PLAN[c.order.tab].mo)))); }
 export function at3(c: OrderStage): Trio { return [c.pcsOpening, c.pcsDayStart, c.pcsDayEnd]; } // pieces done at the opening, the day's start, its end

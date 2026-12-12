@@ -4,6 +4,13 @@ import type { LogView, Bucket, BucketState } from "./types";
 import { isNum, floor } from "./values";
 import { numsOf, slotOf } from "./stages";
 
+/** The pieces of part # n a bucket takes of row i whose qty is q: all of them unless the row is shared (ADR 0050). */
+export function takeOf(b: Bucket, i: number, n: number, q: number): number { const t = b.take && b.take[i]; return t ? t[n] || 0 : q; }
+/** A row's pieces in a bucket: the paper's qty, or for a row shared by ADR 0050 the bucket's share of it (the buckets add up to the paper). */
+export function rowPcs(b: Bucket, i: number, partNos: number[], q: number): number {
+  return b.take && b.take[i] ? partNos.reduce(function (t, n) { return t + takeOf(b, i, n, q); }, 0) / (partNos.length || 1) : q;
+}
+
 export type PieceBucketsOfDeps = Pick<LogView, 'log' | 'logX'>;
 
 export function pieceBucketsOf(ctx: PieceBucketsOfDeps) {
@@ -11,7 +18,7 @@ export function pieceBucketsOf(ctx: PieceBucketsOfDeps) {
 
   function cumThrough(b: Bucket, maxSlot: number) { // pieces per part # through maxSlot
     const o: Record<string, number> = {};
-    b.rows.forEach(function (i) { const s = slotOf(log[i]), q = log[i].qty; if (s === null || s > maxSlot || !isNum(q)) return; (b.conv ? [1] : logX[i].partNos).forEach(function (n) { o[n] = (o[n] || 0) + q; }); });
+    b.rows.forEach(function (i) { const s = slotOf(log[i]), q = log[i].qty; if (s === null || s > maxSlot || !isNum(q)) return; (b.conv ? [1] : logX[i].partNos).forEach(function (n) { o[n] = (o[n] || 0) + takeOf(b, i, n, q); }); });
     return o;
   }
   function cumWin(b: Bucket, lo: number, hi: number) { const a = cumThrough(b, hi), z = cumThrough(b, lo), o: Record<number, number> = {}; Object.keys(a).forEach(function (k) { const n = +k, d = a[n] - (z[n] || 0); if (d > 0) o[n] = d; }); return o; } // pieces in slots (lo, hi]
