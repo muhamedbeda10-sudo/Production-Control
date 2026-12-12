@@ -8,6 +8,7 @@ import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
 import { EmptyState, Kpi, KpiStrip, Note, Segmented } from "@/components/primitives";
 import { FilterBar, FilterSelect, SearchBox } from "@/components/FilterControls";
+import { DateSlicer } from "@/components/DateSlicer";
 import { TableFrame, useConfirm } from "@/components/DataTable";
 import { useAddressFilter } from "@/components/useAddressFilter";
 import { orderHref } from "@/lib/domain/links";
@@ -42,6 +43,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
   const [msg, setMsg] = useState<Msg>(null);
   const plan = data.plan;
   const days = data.days;
+  const dayKeys = useMemo(() => days.map((d) => d.day).sort(), [days]);
   const [day, setDay] = useState<string>(() => (days.some((d) => d.day === data.today) ? data.today : days[0]?.day ?? ""));
   const [machine, setMachine] = useState<string>("");
   const [state, setState] = useState<LineState | "">("");
@@ -169,18 +171,12 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
               : <>No papers read yet — the lines tick once the cutting papers are recorded.</>}
           </p>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Day">
-              <button type="button" className={`chip ${day === "" ? "chip-on" : ""}`} onClick={() => setDay("")}>All days</button>
-              {days.map((d) => (
-                <button key={d.day} type="button" className={`chip ${day === d.day ? "chip-on" : ""}`} onClick={() => { setDay(d.day); setMachine(""); }}>
-                  {d.label}{d.day === data.today ? " · today" : ""}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <FilterBar head={planPicker} actions={actions || undefined} count={shown.length} total={dayLines.length} hasActive={!!(machine || state || q)} onReset={() => { setMachine(""); setState(""); setQ(""); }}>
+          <FilterBar head={<>{planPicker}{days.length > 0 && (
+            // the plan's days: the app's one date filter (#455), the plan's days its quick picks and dots
+            <DateSlicer inline mode="day" label="Day" from={day || null} to={day || null} min={dayKeys[0]} max={dayKeys.at(-1)!}
+              presets={days.map((d) => ({ key: d.day, label: d.day === data.today ? "Today" : d.label, from: d.day, to: d.day }))}
+              allLabel="All days" marks={dayKeys} onChange={(f) => { setDay(f ?? ""); setMachine(""); }} />
+          )}</>} actions={actions || undefined} count={shown.length} total={dayLines.length} hasActive={!!(machine || state || q)} onReset={() => { setMachine(""); setState(""); setQ(""); }}>
             <FilterSelect label="Machine" value={machine} onChange={setMachine} allLabel="Every machine" options={machinesOfDay.map((m) => ({ value: m, label: m }))} />
             <Segmented label="State" value={state} onChange={setState} options={(["", "open", "part", "done"] as const).map((s) => ({ value: s, label: s ? STATE_LABEL[s] : "All" }))} />
             <SearchBox value={q} onChange={setQ} placeholder="Search MO / model / part…" />
