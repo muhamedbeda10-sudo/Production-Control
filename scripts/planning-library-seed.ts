@@ -3,7 +3,7 @@
 // Refuses a file with any issue (lib/domain/planLibrary.ts fromCsv), so the migration holds exactly the files' rows.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { LIB_TABLES, fromCsv, parseCsv } from "../lib/domain/planLibrary";
+import { LIB_TABLES, dbFields, fromCsv, parseCsv } from "../lib/domain/planLibrary";
 
 const lit = (v: unknown): string =>
   v === null || v === undefined ? "NULL"
@@ -15,10 +15,10 @@ const out: string[] = [];
 for (const spec of LIB_TABLES) {
   const { rows, issues } = fromCsv(spec, readFileSync(join("planner", spec.file), "utf8"));
   if (issues.length) throw new Error(`${spec.file}: ${issues.map((i) => `row ${i.row}: ${i.message}`).join("; ")}`);
-  const fields = [...new Set(["ord", ...spec.columns.map((c) => c.field.split(".")[0])])];
+  const fields = dbFields(spec);
   out.push(`-- ${spec.file}: ${rows.length} rows`);
   for (let i = 0; i < rows.length; i += 200) {
-    const chunk = rows.slice(i, i + 200).map((r) => `(${fields.map((f) => lit(f === "sheetsByThk" ? r[f] ?? {} : r[f])).join(", ")}, CURRENT_TIMESTAMP)`);
+    const chunk = rows.slice(i, i + 200).map((r) => `(${fields.map((f) => lit(r[f])).join(", ")}, CURRENT_TIMESTAMP)`);
     out.push(`INSERT INTO "${spec.model}" (${fields.map((f) => `"${f}"`).join(", ")}, "updatedAt") VALUES\n${chunk.join(",\n")};`);
   }
 }

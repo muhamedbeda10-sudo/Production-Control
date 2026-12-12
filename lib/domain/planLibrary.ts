@@ -3,6 +3,9 @@
 // back as its library CSVs (`GET /api/planning/library`), cell for cell as the files were, so its engine is untouched.
 // Each table is described once here: the file, its columns in the file's order, the field each is kept in, and how a
 // cell reads and is written. Import, export, the checks and the screen all read these specs.
+import { csvCell, parseCsv } from "./csv";
+
+export { parseCsv };
 
 /** How a cell is kept and written back:
  *  - `text`: as typed;
@@ -95,7 +98,8 @@ export const libTable = (id: string): LibTableSpec | undefined => LIB_TABLES.fin
  *  in `sheetsByThk` (header -> number). */
 export type LibRow = Record<string, unknown>;
 
-const NUM = { int: /^-?\d+$/, float: /^-?\d+(\.\d+)?$/, num: /^-?\d+(\.\d+)?$/ } as const;
+const DECIMAL = /^-?\d+(\.\d+)?$/;
+const NUM = { int: /^-?\d+$/, float: DECIMAL, num: DECIMAL } as const;
 
 /** One cell of the file as the app keeps it; a cell that is not of its kind is an error, never guessed. */
 export function readCell(col: LibColumn, raw: string): { value: string | number | null } | { error: string } {
@@ -107,14 +111,14 @@ export function readCell(col: LibColumn, raw: string): { value: string | number 
   return { value: v };
 }
 
-/** A value written back as the file writes it (see `LibCellKind`). */
+/** A value written back as the file writes it (see `LibCellKind`). A number is written by its own digits (a Decimal
+ *  from the database as kept, never through a double), a whole one of a float column with ".0". */
 export function writeCell(col: LibColumn, v: unknown): string {
   if (v === null || v === undefined || v === "") return "";
   if (col.kind === "text") return String(v);
-  const x = Number(v);
-  if (col.kind === "int") return String(Math.trunc(x));
-  if (col.kind === "float" && Number.isInteger(x)) return `${x}.0`;
-  return String(x);
+  const s = String(v);
+  if (col.kind === "int") return String(Math.trunc(Number(s)));
+  return col.kind === "float" && /^-?\d+$/.test(s) ? `${s}.0` : s;
 }
 
 const get = (row: LibRow, field: string): unknown => {
@@ -132,36 +136,11 @@ const put = (row: LibRow, field: string, v: unknown) => {
   if (v !== null) sub[field.slice(dot + 1)] = v;
 };
 
-/** A CSV cell as pandas / the csv module writes it: quoted only when it holds a comma, a quote or a line break. */
-const csvCell = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-
 /** The table's rows as the planner's file: the header line, then a line a row, each ending in "\n". */
 export function toCsv(spec: LibTableSpec, rows: readonly LibRow[]): string {
   const lines = [spec.columns.map((c) => csvCell(c.header)).join(",")];
   for (const r of rows) lines.push(spec.columns.map((c) => csvCell(writeCell(c, get(r, c.field)))).join(","));
   return lines.join("\n") + "\n";
-}
-
-/** Split CSV text into rows of cells (RFC 4180: quoted cells may hold commas, quotes and line breaks). */
-export function parseCsv(text: string): string[][] {
-  const out: string[][] = [];
-  let row: string[] = [], cell = "", q = false;
-  const s = text.replace(/^﻿/, "");
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (q) {
-      if (c === '"' && s[i + 1] === '"') { cell += '"'; i++; }
-      else if (c === '"') q = false;
-      else cell += c;
-    } else if (c === '"') q = true;
-    else if (c === ",") { row.push(cell); cell = ""; }
-    else if (c === "\n" || c === "\r") {
-      if (c === "\r" && s[i + 1] === "\n") i++;
-      row.push(cell); out.push(row); row = []; cell = "";
-    } else cell += c;
-  }
-  if (cell !== "" || row.length) { row.push(cell); out.push(row); }
-  return out;
 }
 
 export interface LibIssue { row: number; message: string }
@@ -195,6 +174,9 @@ export function fromCsv(spec: LibTableSpec, text: string): { rows: LibRow[]; iss
   });
   return { rows, issues };
 }
+
+/** The table's fields as the database keeps them: `ord`, then each column's field (a thickness under `sheetsByThk`). */
+export const dbFields = (spec: LibTableSpec): string[] => [...new Set(["ord", ...spec.columns.map((c) => c.field.split(".")[0])])];
 
 /** Rows that point at a model the library does not list (a part or a gap of an unknown BOM; "ALL" names every model). */
 export function unknownModels(models: Iterable<string>, rows: readonly LibRow[]): string[] {
