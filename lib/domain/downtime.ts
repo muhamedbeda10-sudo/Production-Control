@@ -127,11 +127,14 @@ export interface MachineStopRank {
 /** The machines that stood still the most — unplanned stops only, most
  *  hours first, the top `top`. A machine shared by the two lines is one
  *  machine here: a stop is recorded on the machine, never on a line. */
+/** One machine across the stops' rows and weeks (a custom asset is told apart by its department). */
+const machineKey = (m: { dept: string; machine: string }) => `${m.dept}|${m.machine}`;
+
 export function stopsByMachine(rows: readonly MachineStopRow[], top = 5): MachineStopRank[] {
   const acc = new Map<string, MachineStopRank>();
   for (const r of rows) {
     if (isPlannedCode(r.reasonCode) || !(r.hours > 0)) continue;
-    const k = `${r.dept}|${r.machine}`;
+    const k = machineKey(r);
     const cur = acc.get(k) ?? { machine: r.machine, dept: r.dept, hours: 0, stops: 0, share: 0 };
     cur.hours += r.hours;
     cur.stops += 1;
@@ -165,4 +168,45 @@ export function stopsPareto(rows: readonly (DowntimeRow & MachineStopRow)[]) {
   const { causes, unplannedH, plannedH } = downtimeByCause(rows);
   const brief = ({ code, label, hours, stops }: DowntimeCause) => ({ code, label, hours, stops });
   return { unplannedH, plannedH, unplanned: causes.filter((c) => !c.planned).map(brief), planned: causes.filter((c) => c.planned).map(brief), machines: stopsByMachine(rows) };
+}
+
+// ---------------------------------------------------------------- week on week (#532)
+
+/** How many weeks before a week its machines' stops are set against. */
+export const TREND_WEEKS = 4;
+/** A machine's stops grow week on week when they rose two weeks running, by this much at least the last week. */
+export const GROW_MIN_H = 1;
+
+export interface MachineTrend {
+  machine: string;
+  dept: string;
+  /** Its unplanned stop hours in the week. */
+  hours: number;
+  /** The same in each of the TREND_WEEKS weeks before, oldest first (0 for a week with none). */
+  before: number[];
+  /** Its usual week: the mean of `before` from its first week with a stop (a machine new to the records is not read
+   *  as stopping 0 h before it), over `usualWeeks` weeks; 0 over 0 when it had none. */
+  usual: number;
+  usualWeeks: number;
+}
+
+/** The machines' unplanned stops of a week against their own weeks before: the machine that stopped most in the week
+ *  (with its usual week), and those whose stops grew week on week (rose two weeks running, the last by GROW_MIN_H at
+ *  least), most hours first. `weeks[0]` = the week's stops, then the weeks before it, newest first. A week still running
+ *  (`cut`) is set against whole weeks, so nothing is called growing on it. */
+export function machineStopTrend(weeks: readonly (readonly MachineStopRow[])[], cut = false): { top: MachineTrend | null; growing: MachineTrend[] } {
+  const [week = [], ...earlier] = weeks;
+  const hoursBefore = earlier.map((rows) => new Map(stopsByMachine(rows, Infinity).map((m) => [machineKey(m), m.hours])));
+  const trend = (m: MachineStopRank): MachineTrend => {
+    const before = hoursBefore.map((w) => w.get(machineKey(m)) ?? 0).reverse();
+    const first = before.findIndex((h) => h > 0);
+    const since = first < 0 ? [] : before.slice(first);
+    return { machine: m.machine, dept: m.dept, hours: m.hours, before, usual: since.length ? minuteHours(since.reduce((s, h) => s + h, 0) / since.length) : 0, usualWeeks: since.length };
+  };
+  const now = stopsByMachine(week, Infinity).map(trend); // most hours first
+  const grows = (t: MachineTrend) => {
+    const w1 = t.before.at(-1), w2 = t.before.at(-2);
+    return w1 !== undefined && w2 !== undefined && t.hours >= w1 + GROW_MIN_H && w1 > w2;
+  };
+  return { top: now[0] ?? null, growing: cut ? [] : now.filter(grows) };
 }

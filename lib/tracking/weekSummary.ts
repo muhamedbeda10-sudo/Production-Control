@@ -7,13 +7,20 @@
 import { addDaysISO, weekStartISO } from "@/lib/domain/dateSlicer";
 import { formatDayShort, formatPercent, formatQty } from "@/lib/domain/format";
 import { LINE_LABEL, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
-import type { DowntimeCause, MachineStopRank } from "@/lib/domain/downtime";
+import { TREND_WEEKS, type DowntimeCause, type MachineStopRank, type MachineTrend } from "@/lib/domain/downtime";
 import type { MgmtReport } from "./managementReport";
 
 /** The factory week a day is in (Saturday to Friday), cut at `today` while it runs. */
 export function summaryWeek(dayISO: string, todayISO: string): { from: string; to: string } {
   const from = weekStartISO(dayISO), end = addDaysISO(from, 6);
   return { from, to: end < todayISO ? end : todayISO };
+}
+
+/** The windows the week's machine stops are set against (#532): the week, then the TREND_WEEKS whole factory weeks
+ *  before it, newest first; `cut` = the week is still running (its Friday is not over). */
+export function trendWeeks(from: string, to: string, todayISO: string): { windows: { from: string; to: string }[]; cut: boolean } {
+  const before = Array.from({ length: TREND_WEEKS }, (_, i) => summaryWeek(addDaysISO(from, -7 * (i + 1)), todayISO));
+  return { windows: [{ from, to }, ...before], cut: addDaysISO(from, 6) >= todayISO };
 }
 
 /** The recorded days the week's figures stand on (`days` ISO, newest first): the last one in the week (none: no paper in
@@ -51,8 +58,14 @@ export interface WeekSummary {
   /** The recorded day the figures stand on (the last one in the week), and the one before the week the units count from. */
   asOf: string | null; countedFrom: string | null;
   lines: WeekLine[];
-  /** The unplanned stops of the week by cause (most hours first) and the machines that lost the most; null when not read. */
-  stops: { hours: number; causes: Pick<DowntimeCause, "code" | "label" | "hours" | "stops">[]; machines: MachineStopRank[] } | null;
+  /** The unplanned stops of the week by cause (most hours first) and the machines that lost the most; against the weeks
+   *  before (#532): the machine that stopped most with its usual week, those whose stops grow week on week; null when not
+   *  read. */
+  stops: {
+    hours: number; causes: Pick<DowntimeCause, "code" | "label" | "hours" | "stops">[]; machines: MachineStopRank[];
+    /** `cut`: the week is still running (its top is the week so far; nothing is called growing). */
+    trend?: { top: MachineTrend | null; growing: MachineTrend[]; cut: boolean };
+  } | null;
 }
 
 const NO_NOTE = "No note";
@@ -106,8 +119,12 @@ export function weekSummaryMarkdown(s: WeekSummary, lines: readonly ProductLine[
     if (!s.stops.causes.length) out.push("- No unplanned stop recorded.");
     else {
       out.push(`- ${formatQty(s.stops.hours)} machine-hours lost: ${s.stops.causes.slice(0, 3).map((c) => `${c.label} ${formatQty(c.hours)} h`).join(" · ")}`);
-      if (s.stops.machines.length) out.push(`- Most stopped: ${s.stops.machines.slice(0, 3).map((m) => `${m.machine} ${formatQty(m.hours)} h`).join(" · ")}`);
+      // the most stopped (stopsByMachine's first) against its own usual week (#532)
+      const t = s.stops.trend, top = t?.top;
+      const usual = top && [t.cut && "so far this week", top.usualWeeks ? `usual ${formatQty(top.usual)} h a week over ${top.usualWeeks} of the ${TREND_WEEKS} weeks before` : `usual none in the ${TREND_WEEKS} weeks before`].filter(Boolean).join("; ");
+      if (s.stops.machines.length) out.push(`- Most stopped: ${s.stops.machines.slice(0, 3).map((m, i) => `${m.machine} ${formatQty(m.hours)} h${i === 0 && usual ? ` (${usual})` : ""}`).join(" · ")}`);
     }
+    for (const g of s.stops.trend?.growing ?? []) out.push(`- ${g.machine}'s stops grow week on week: ${[...g.before.slice(-2), g.hours].map((h) => `${formatQty(h)} h`).join(" → ")}.`);
   }
   return out.join("\n");
 }
