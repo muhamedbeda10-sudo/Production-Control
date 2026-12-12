@@ -1,4 +1,6 @@
 import "server-only";
+import type { User } from "@prisma/client";
+import { userCan } from "@/lib/server/access";
 import type { AiDomain } from "@/lib/domain/aiGuides";
 export { checkToolInput } from "../input";
 import { queryDatabase } from "./sql";
@@ -47,9 +49,10 @@ export const AI_TOOLS: readonly AiTool[] = AI_TOOL_GROUPS.flatMap((g) => g.tools
 /** The read tools' titles — how a look-up reads in the chat's history (a proposal shows as its card). */
 export const READ_TOOL_TITLES: Readonly<Record<string, string>> = Object.fromEntries(AI_TOOLS.filter((t) => t.kind === "read").map((t) => [t.name, t.title]));
 
-/** The tools this person's assistant gets, in the fixed order. */
-export function toolsFor(o: { hidden: ReadonlySet<string>; actionsPaused?: boolean }): AiTool[] {
-  return AI_TOOLS.filter((t) => toolOpen(t, o.hidden) && !(o.actionsPaused && t.kind === "propose"));
+/** The tools this person's assistant gets, in the fixed order: on the screens they see, and (given `user`) needing no
+ *  key of the access matrix they do not hold (ADR 0060: the person's own rights). */
+export function toolsFor(o: { hidden: ReadonlySet<string>; actionsPaused?: boolean; user?: User }): AiTool[] {
+  return AI_TOOLS.filter((t) => toolOpen(t, o.hidden) && !(o.actionsPaused && t.kind === "propose") && !(o.user && t.access && !userCan(o.user, t.access)));
 }
 
 /** The changes the assistant may propose, by tool name — what an approved card runs. */

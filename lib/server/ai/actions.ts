@@ -5,7 +5,8 @@ import { hiddenTabsOf } from "@/lib/server/auth";
 import { getAiSettings, hasApiKey } from "./access";
 import { forbiddenText, userCan } from "@/lib/server/access";
 import { runViaAi } from "@/lib/server/auditActor";
-import { userMessage } from "@/lib/server/errors";
+import { revalidatePath } from "next/cache";
+import { UserError, userMessage } from "@/lib/server/errors";
 import { actionCard, actionExpiry, actionsReport, actionStatus, DECIDED_STATUSES, STUCK_ERROR, STUCK_MS, type AiActionCard } from "@/lib/domain/aiActions";
 import { aiVisible } from "@/lib/domain/ai";
 import { checkToolInput } from "./input";
@@ -34,7 +35,9 @@ export function proposeTool<I>(def: ActionDef<I>): ReadTool<I> & { action: Actio
       try {
         proposal = await def.prepare(input, ctx);
       } catch (e) {
-        return { ok: false, text: userMessage(e, "prepare the card") };
+        // a screen's check that names each field (a library row's cells) says which, for the model to fix
+        const fields = e instanceof UserError && e.fields ? ` ${Object.entries(e.fields).map(([k, v]) => `${k}: ${v}`).join("; ")}` : "";
+        return { ok: false, text: `${userMessage(e, "prepare the card")}${fields}` };
       }
       if (typeof proposal === "string") return { ok: false, text: proposal };
       const row = await runViaAi(() => prisma.aiAction.create({
@@ -100,7 +103,8 @@ export async function decideAiAction(user: User, id: number, approve: boolean, d
   } catch (e) {
     return finish({ status: "failed", error: userMessage(e, "make the change").slice(0, 1000) });
   }
-  // the change is made: its record is tried twice, never turned into a failure
+  // the change is made: the screens it moves are refreshed, and its record is tried twice, never turned into a failure
+  for (const path of def.screens ?? []) revalidatePath(path);
   const done = { status: "executed", executedAt: new Date(), result: result.slice(0, 2000) };
   return finish(done).catch(() => finish(done));
 }

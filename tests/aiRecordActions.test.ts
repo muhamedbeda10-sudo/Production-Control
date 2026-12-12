@@ -35,7 +35,7 @@ vi.mock("@/lib/server/tracking", () => ({
 vi.mock("@/lib/server/paperIntake", () => ({
   checkPaperRows: async (log: unknown[]) => ({ ahead: h.ahead.length ? h.ahead : log.map(() => []), stages: null }),
   paperRowFlags: async () => h.flags,
-  recordPaperRows: async (rows: unknown, by: { name: string }, from: string) => { h.recorded.push({ rows, by: by.name, from }); return { log: 1, att: 0, recording: 9, replaced: 0 }; },
+  recordPaperRows: async (rows: unknown, by: { name: string }, how: unknown) => { h.recorded.push({ rows, by: by.name, how }); return { log: 1, att: 0, recording: 9, replaced: 0 }; },
 }));
 vi.mock("@/lib/server/partsMap", () => ({
   NOT_LOADED: "not loaded",
@@ -98,6 +98,17 @@ describe("ADR 0060: propose_record_papers", () => {
     expect(p.snapshot).toMatchObject({ at: 100, log: [{ date: "2026-12-12", shift: "Day", machine: "BOD1", qty: 40, partsNo: "12" }] });
     expect(h.recorded).toEqual([]);
   });
+  it("types each row as every recording path does: text trimmed, the reason capped", async () => {
+    const d = chatDrafts({ production: [{ stage: " Welding ", qty: 2, ahead_reason: "x".repeat(400) }] }, ctx.now);
+    expect(d.log[0].stage).toBe("Welding");
+    expect(d.log[0].ahead).toHaveLength(200);
+  });
+  it("keeps a yes to record anyway only on a row flagged when the card was made", async () => {
+    const two = { production: [{ ...input.production[0], record_anyway: true }, { ...input.production[0], parts_no: "13", record_anyway: true }] };
+    h.flags = { log: [{ why: ["already recorded"], hard: false, replaces: false }, null], att: [] };
+    const p = (await rec.prepare(two, ctx)) as Proposal;
+    expect((p.snapshot.log as { anyway?: boolean }[]).map((r) => !!r.anyway)).toEqual([true, false]);
+  });
   it("asks for the person's reason on a row ahead of the stage before", async () => {
     h.ahead = [["Welding ahead of Cutting"]];
     expect(await rec.prepare(input, ctx)).toMatch(/ahead_reason/);
@@ -113,7 +124,7 @@ describe("ADR 0060: propose_record_papers", () => {
   it("approved, records the rows the card showed through the one recording path, as the person", async () => {
     const p = (await rec.prepare(input, ctx)) as Proposal;
     const said = await rec.execute(input, beda, p.snapshot);
-    expect(h.recorded).toEqual([{ rows: { log: p.snapshot.log, att: [], files: [] }, by: "Beda", from: "a chat message" }]);
+    expect(h.recorded).toEqual([{ rows: { log: p.snapshot.log, att: [], files: [] }, by: "Beda", how: { source: "a chat message" } }]);
     expect(said).toContain("recording 9");
   });
 });

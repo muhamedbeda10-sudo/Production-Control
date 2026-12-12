@@ -108,6 +108,8 @@ export interface Proposal {
 export interface ActionDef<I = Record<string, unknown>> extends Omit<ToolBase<I>, "loaded"> {
   /** The card, or why the change cannot be proposed now (a sentence for the model). */
   prepare(input: I, ctx: ToolCtx): Promise<Proposal | string>;
+  /** The screens whose figures an approved change moves: refreshed once it is made (the screen's own write does the same). */
+  screens?: readonly string[];
   /** null while the data reads as the snapshot; else what changed. */
   recheck(input: I, snapshot: Record<string, unknown>): Promise<string | null>;
   /** Make the change as this person, on the data of the snapshot: what it did, in one sentence. A refusal throws. */

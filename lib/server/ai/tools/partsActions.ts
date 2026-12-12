@@ -6,13 +6,12 @@ import { UserError } from "@/lib/server/errors";
 import { LIB_TABLES, libTable, type LibTableId } from "@/lib/domain/planLibrary";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { partsMapHref } from "@/lib/domain/links";
-import type { AiActionChange } from "@/lib/domain/aiActions";
 import type { MapLineFields, PartsMapChange } from "@/lib/tracking/partsMap";
-import type { MovedMo } from "@/lib/tracking/recordingLog";
 import { partsMapChangeSchema } from "@/lib/schemas/partsMap";
 import { libraryChangeSchema } from "@/lib/schemas/planLibrary";
 import type { User } from "@prisma/client";
 import { proposeTool } from "../actions";
+import { movedLines, TRACKING_SCREENS } from "./recordActions";
 import { capped, guarded, json } from "./result";
 import type { ActionDef, ReadTool } from "./types";
 
@@ -32,7 +31,9 @@ function assertMapRight(user: User, line: ProductLine): void {
   if (!userCan(user, "partsMap.edit", line)) throw new UserError(forbiddenText("partsMap.edit"), "forbidden");
 }
 
-const movedLine = (m: MovedMo): AiActionChange => ({ label: `MO ${m.mo}`, before: `${m.was.done} done`, after: `${m.now.done} done` });
+/** A map change moves the figures the tracking screens show, and the Parts maps themselves. */
+const MAP_SCREENS = [...TRACKING_SCREENS, "/admin/library"];
+
 const lineWords = (f: MapLineFields) => `${f.component} #${f.partNo ?? "—"} ${f.name} × ${f.pcs ?? "—"}${f.key ? " · key" : ""}${f.bent ? " · bent" : ""}${f.libNames?.length ? ` · drawings: ${f.libNames.join(" / ")}` : ""}`;
 
 // ---------------------------------------------------------------- reads
@@ -41,7 +42,8 @@ const getPartsMap: ReadTool<{ line: ProductLine; model?: string; missing?: boole
   kind: "read", name: "get_parts_map", title: "Reading the parts maps", access: "partsMap.edit", cacheable: true,
   description: "A line's parts maps, as Admin › Planning library › Parts maps shows them: the maps (a TR BoM each; USS, PSS for LV; MB) with their live lines and orders, and the lines of one map — each line's id, component, part #, name, pieces a unit, key part, bent, its drawings in the Planning library (TR) and voided or not — with the line's parts list and, for a TR BoM, the library's cut parts a line can link to. missing: true lists instead the TR BoMs of the plan with no map (and how many library cut parts each has). Read it before propose_parts_map_change or propose_parts_map_seed.",
   schema: { type: "object", additionalProperties: false, required: ["line"], properties: { line: LINE, model: TEXT("The map: a TR BoM, or USS / PSS / MB. Left out: the list of maps and the first one's lines."), missing: { type: "boolean", description: "TR only: the plan's BoMs with no parts map." } } },
-  run: guarded(async (i) => {
+  run: guarded(async (i, ctx) => {
+    if (!userCan(ctx.user, "partsMap.edit", i.missing ? "TR" : i.line)) return { ok: false, text: forbiddenText("partsMap.edit") };
     if (i.missing) {
       const g = await partsMapGaps();
       return g ? json({ bomsWithNoMap: capped(g.boms, (b) => b) }) : { ok: false, text: NOT_LOADED };
@@ -74,7 +76,7 @@ const getLibraryTable: ReadTool<{ table: LibTableId; model?: string; key?: strin
 // ---------------------------------------------------------------- a BoM's map seeded from the library
 
 const seedMap: ActionDef<{ bom: string }> = {
-  name: "propose_parts_map_seed", title: "Start a BoM's parts map", access: "partsMap.edit",
+  name: "propose_parts_map_seed", title: "Start a BoM's parts map", access: "partsMap.edit", screens: MAP_SCREENS,
   description: "PROPOSE starting a TR BoM's parts map from the Planning library's cut parts (as Parts maps → Seed from the library does): each cut part put on the component and part # its name has on the other BoMs' maps. It changes nothing by itself: it shows the person an approval card with every line; the map is saved only when they tap Approve, as them, and only while the library, the maps and the papers stay as they were. For a BoM with no map only (get_parts_map missing: true); a part the seed could not place is listed — add it after with propose_parts_map_change. A BoM with no cut parts in the library needs them first (propose_library_change on parts).",
   schema: { type: "object", additionalProperties: false, required: ["bom"], properties: { bom: TEXT("The TR BoM.") } },
   async prepare(input, ctx) {
@@ -140,7 +142,7 @@ async function mapChangeOf(i: MapIn): Promise<{ change: PartsMapChange; before: 
 }
 
 const mapChange: ActionDef<MapIn> = {
-  name: "propose_parts_map_change", title: "Change a parts map line", access: "partsMap.edit",
+  name: "propose_parts_map_change", title: "Change a parts map line", access: "partsMap.edit", screens: MAP_SCREENS,
   description: "PROPOSE one change to a parts map, as Parts maps makes it, on any line's map (TR BoM, LV USS / PSS, MB): edit a line (only the fields in `set` change), add a line to a map, void a line (never deleted; kept struck through and left out; needs the person's reason) or put a voided line back. It changes nothing by itself: it shows the person an approval card with the line before → after and the MOs whose figures move; it is saved only when they tap Approve, as them, and only while the maps and the papers stay as they were. The line's component must be one of the line's parts, a part # once per component on a map; a TR line's drawings are the BoM's cut parts in the library. For many lines, one card per line, one after another.",
   schema: {
     type: "object", additionalProperties: false, required: ["kind", "line"],
@@ -176,7 +178,7 @@ const mapChange: ActionDef<MapIn> = {
       summary: `Saved as Parts maps saves it, by the person through the assistant. ${r.moved.length ? `${r.moved.length} MO${r.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."}`,
       changes: [
         { label: change.kind === "add" ? "New line" : `Line ${input.line_id}`, before: before && change.kind !== "add" ? (change.kind === "restore" ? "voided" : lineWords(before)) : null, after },
-        ...r.moved.map(movedLine), ...(input.reason ? [{ label: "Reason", after: input.reason }] : []),
+        ...movedLines(r.moved), ...(input.reason ? [{ label: "Reason", after: input.reason }] : []),
       ],
       risk: change.kind === "void" ? "high" : "low",
       snapshot: { at: r.at, change } as unknown as Record<string, unknown>,
@@ -216,7 +218,7 @@ async function libraryChangeOf(i: LibIn): Promise<{ table: LibTableId; key: stri
 }
 
 const libraryChange: ActionDef<LibIn> = {
-  name: "propose_library_change", title: "Change the planning library", access: "planLibrary.edit",
+  name: "propose_library_change", title: "Change the planning library", access: "planLibrary.edit", screens: ["/admin/library"],
   description: "PROPOSE one change to a row of the Planning library, as Admin › Planning library makes it: add a row (no key; `set` gives its columns — e.g. a BoM's cut part: part_id, model_id, plan_group, part_name, thk_mm, L_mm, W_mm, qty_per_assy, qty_per_unit …), change a row's columns (key + `set`: only those columns change), or delete a row (key + delete). It changes nothing by itself: it shows the person an approval card with each column before → after and any warning; it is saved only when they tap Approve, as them, and only while the row stays as it was. Column names as get_library_table gives them. For many rows, one card per row.",
   schema: {
     type: "object", additionalProperties: false, required: ["table"],

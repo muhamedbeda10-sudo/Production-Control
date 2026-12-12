@@ -38,7 +38,8 @@ export function paperDrafts(input: { log?: unknown; att?: unknown }, files: read
   return { log, att };
 }
 
-const nameOf = (files: readonly PaperFile[], i: number) => (i < 0 ? "" : files[i]?.name || "an uploaded file");
+/** Where a row was read from, in its note: its paper, else the source the rows came from (none: typed in the app). */
+const nameOf = (files: readonly PaperFile[], i: number, source = "") => (i < 0 ? source : files[i]?.name || "an uploaded file");
 
 /** The flags of rows under review: already recorded, a possible re-read, twice in the review, or their paper recorded
  *  before (the same check the recording makes). */
@@ -74,10 +75,13 @@ export async function checkPaperRows(log: readonly LogDraft[], att: readonly Att
   return { ahead: stages?.ahead ?? log.map((): string[] => []), stages };
 }
 
+/** How rows came in when no paper is named: `source` = where they were read from (the assistant: a chat message; none:
+ *  typed in Read papers' review), `retry` = what a failed save adds for the person (the review's "press Confirm again"). */
+export interface PaperSource { source?: string; retry?: string }
+
 /** Records checked rows as one recording, as `user`: refused (nothing written) when a row is ahead of the stage before
- *  with no reason on it, or flagged and not ticked "record anyway" — each refusal carrying what the review marks. `from`:
- *  how the rows came when no paper is named (Read papers: typed in its review). */
-export async function recordPaperRows(rows: { log: LogDraft[]; att: AttDraft[]; files: readonly PaperFile[] }, user: User, from = "typed in the review") {
+ *  with no reason on it, or flagged and not ticked "record anyway" — each refusal carrying what the review marks. */
+export async function recordPaperRows(rows: { log: LogDraft[]; att: AttDraft[]; files: readonly PaperFile[] }, user: User, how: PaperSource = {}) {
   const { log, att, files } = rows;
   const { ahead, stages } = await checkPaperRows(log, att, user);
   // a row that takes its stage past the stage before it (welding ahead of cutting) is recorded only with the reason typed
@@ -92,13 +96,13 @@ export async function recordPaperRows(rows: { log: LogDraft[]; att: AttDraft[]; 
   const saved = await (async () => {
     const kept = await Promise.all(files.map(async (f, i) => ({ ...f, url: used.has(i) && f.sha256 ? await paperUrl(f.sha256) : null })));
     return recordPapers({
-      log: log.map((r, i) => ({ cells: logCells(r, nameOf(files, r.file), ahead[i].length ? r.ahead : undefined), file: r.file, anyway: !!r.anyway })),
-      att: att.map((r) => ({ cells: attCells(r, nameOf(files, r.file)), file: r.file, anyway: !!r.anyway })),
+      log: log.map((r, i) => ({ cells: logCells(r, nameOf(files, r.file, how.source), ahead[i].length ? r.ahead : undefined), file: r.file, anyway: !!r.anyway })),
+      att: att.map((r) => ({ cells: attCells(r, nameOf(files, r.file, how.source)), file: r.file, anyway: !!r.anyway })),
       files: kept,
-    }, { id: user.id, name: user.name ?? user.email ?? null }, files.map((f) => f.name).filter(Boolean).join(", ") || from);
+    }, { id: user.id, name: user.name ?? user.email ?? null }, files.map((f) => f.name).filter(Boolean).join(", ") || how.source || "typed in the review");
   })().catch((e: unknown) => {
-    // also a refusal from the recording itself: the rows stay on screen either way
-    throw new UserError(`${userMessage(e, "record the papers")} Your rows are still here: press Confirm again.`, "error");
+    // also a refusal from the recording itself: nothing was written, the rows can be sent again as they are
+    throw new UserError(`${userMessage(e, "record the papers")}${how.retry ?? ""}`, "error");
   });
   if (!saved.ok) {
     const n = [...saved.flags.log, ...saved.flags.att].filter(Boolean).length;

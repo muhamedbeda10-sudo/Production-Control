@@ -28,14 +28,15 @@ export const duplicateChecks = action(reviewRowsSchema, { can: "papers.record" }
 
 /** A Confirm that failed on the server: the review stays on screen with its rows, and Confirm again records them once
  *  (every check runs again). A refusal (UserError) is said as it is. */
+const KEPT = " Your rows are still here: press Confirm again.";
 const rowsKept = (e: unknown): never => {
   if (e instanceof UserError) throw e;
-  throw new UserError(`${userMessage(e, "record the papers")} Your rows are still here: press Confirm again.`, "error");
+  throw new UserError(`${userMessage(e, "record the papers")}${KEPT}`, "error");
 };
 
 export const recordIntake = action(reviewRowsSchema, { can: "papers.record" }, async (input, { user }) => {
   const files = sealedPapers(input.files, user.id);
-  const out = await recordPaperRows({ ...paperDrafts(input, files), files }, user).catch(rowsKept);
+  const out = await recordPaperRows({ ...paperDrafts(input, files), files }, user, { retry: KEPT }).catch(rowsKept);
   if (!(out instanceof Refusal)) revalidatePath("/tracker"); // the Plan Tracker reads the same count
   return out;
 }, "record the papers");
