@@ -70,7 +70,7 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
   const closeoutClosed = t.closeout.filter((r) => r.done).reduce((n, r) => n + r.qty, 0);
 
   const tabs: { key: RecordTab; label: string; icon: React.ReactNode; count?: number }[] = [
-    { key: "ledger", label: "Ledger — every record of the floor", icon: <ScrollText size={14} aria-hidden />, count: t.ledgerCount },
+    { key: "ledger", label: "Ledger — every record of the floor", icon: <ScrollText size={14} aria-hidden />, count: t.ledger.length },
     ...(closeout ? [{ key: "closeout" as const, label: "On Close-out — its closing rows, waiting or closed on the ERP", icon: <Boxes size={14} aria-hidden />, count: t.closeout.length }] : []),
     { key: "orders", label: "Plan orders — the plans it was planned in", icon: <CalendarRange size={14} aria-hidden />, count: t.orders.length },
   ];
@@ -566,8 +566,8 @@ function SideCard({ title, children }: { title: string; children: React.ReactNod
 }
 
 /** A status in the domain's words (ok / warn / bad / info / muted) as the kit's badge. */
-function Chip({ tone, className = "", children }: { tone: keyof typeof STATUS_TONE; className?: string; children: React.ReactNode }) {
-  return <Badge tone={STATUS_TONE[tone]} className={className}>{children}</Badge>;
+function Chip({ tone, children }: { tone: keyof typeof STATUS_TONE; children: React.ReactNode }) {
+  return <Badge tone={STATUS_TONE[tone]}>{children}</Badge>;
 }
 
 function Prop({ k, children }: { k: string; children: React.ReactNode }) {

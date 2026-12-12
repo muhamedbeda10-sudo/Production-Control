@@ -15,7 +15,6 @@ const h = vi.hoisted(() => {
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
-vi.mock("@/lib/server/line", () => ({ getActiveLine: async () => "TR" }));
 // no engine run: no tracker rows and no paper rows
 vi.mock("@/lib/server/tracking", () => ({ engineTracker: async () => null, engineTraceLines: async () => [] }));
 

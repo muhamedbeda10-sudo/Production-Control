@@ -1,6 +1,6 @@
 import "server-only";
 import { engineOrders } from "./tracking";
-import { SEARCH_MIN, type SearchCode, type SearchOrder } from "@/lib/domain/globalSearch";
+import { SEARCH_MIN, holds, type SearchCode, type SearchOrder } from "@/lib/domain/globalSearch";
 
 // The orders' side of the search that opens from anywhere
 // (components/GlobalSearch.tsx, through app/api/search): the plan orders of
@@ -13,15 +13,15 @@ import { SEARCH_MIN, type SearchCode, type SearchOrder } from "@/lib/domain/glob
 const MAX_TEXT = 60;
 
 /** `customers`: the account may read the customer of an order (it sees the
- *  Plan Tracker or the Orders Registry) — else the text is not matched on it
+ *  Plan Tracker or the plan orders) — else the text is not matched on it
  *  and it is not sent. */
-export async function searchRegistry(
+export async function searchOrders(
   text: string,
   { customers }: { customers: boolean },
 ): Promise<{ orders: SearchOrder[]; codes: SearchCode[] }> {
   const q = text.trim().slice(0, MAX_TEXT).toLowerCase();
   if (q.length < SEARCH_MIN) return { orders: [], codes: [] };
-  const has = (v: string | null) => !!v && v.toLowerCase().includes(q);
+  const has = (v: string | null) => holds(v, q);
   const engine = await engineOrders().catch(() => []);
   const seen = new Set<string>();
   const orders: SearchOrder[] = engine

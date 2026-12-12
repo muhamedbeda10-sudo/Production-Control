@@ -80,6 +80,9 @@ function fit(value: string | null | undefined, q: string): number {
   return !v || !q ? 3 : v === q ? 0 : v.startsWith(q) ? 1 : v.includes(q) ? 2 : 3;
 }
 
+/** The value holds the text, on the same rule the ranking reads (`q` already trimmed and lower-cased). */
+export const holds = (value: string | null | undefined, q: string): boolean => fit(value, q) < 3;
+
 const lineOf = (line: string): ProductLine => lineParam(line) ?? "TR";
 
 /** The orders that answer the text, best first: the closest match on MO, SOI,

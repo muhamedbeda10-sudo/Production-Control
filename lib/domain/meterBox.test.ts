@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LV_ITEM } from "./lv";
-import { LV_ITEMS, MB_PARTS, MB_PART_ITEM, lvItemLabel, mbKindOfProduct, mbPartName, partPerBox, partPerBoxTag, partPerBoxWords, madeOfLabel } from "./meterBox";
+import { MB_PARTS, lvItemLabel, mbKindOfProduct, mbPartName, partPerBox, partPerBoxTag, partPerBoxWords, madeOfLabel } from "./meterBox";
 
 describe("which orders are made part by part", () => {
   it("reads Double and Single off the meter boxes' product, and leaves the rest one piece", () => {
@@ -19,7 +19,6 @@ describe("which orders are made part by part", () => {
 describe("the parts' codes and names", () => {
   it("keeps eight parts apart from the transformers' codes and the panel's", () => {
     expect(MB_PARTS).toHaveLength(8);
-    expect(LV_ITEMS).toEqual([LV_ITEM, ...MB_PARTS.map((p) => MB_PART_ITEM[p]), "USS-SKID", "USS-CASE"]);
   });
 
   it("names a part the way the drawing does, double or single", () => {

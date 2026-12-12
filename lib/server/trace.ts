@@ -9,6 +9,7 @@ import { toISODate, isoOf, MONTH_NAMES } from "@/lib/domain/dates";
 import { isDoneStatus } from "@/lib/domain/closeout";
 import { setsThrough, type TraceStage } from "@/lib/domain/traceSets";
 import { isShotBlastStage } from "@/lib/domain/terms";
+import { normMo } from "@/lib/domain/mo";
 
 // One project's whole life — the Trace page. Works on a single manufacturing
 // order (mo) OR a whole code (bom), over EVERY stage (Cut → Welding → Painting /
@@ -70,7 +71,6 @@ export interface TraceResult {
     /** The order the paper's row was placed on. */
     mo: string;
   }[];
-  ledgerCount: number;
   orderPlans: string[]; // labels of the plans this code was planned in
   /** The Close-out log's rows born from this order's closings (painting / shot
    *  blast) — the ERP's MO the clerk typed, the qty, and whether it is closed. */
@@ -134,13 +134,25 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
     return (monthCount.get(m) ?? 0) > 1 ? `${m} · P${n}` : m;
   };
 
-  const rows = masterRows.filter((r) => (isMo ? r.mo.toUpperCase() === mo.toUpperCase() : r.bom.toUpperCase() === bom.toUpperCase()));
+  const rows = masterRows.filter((r) => (isMo ? normMo(r.mo) === normMo(mo) : r.bom.toUpperCase() === bom.toUpperCase()));
   const resolvedBom = rows[0]?.bom ?? orders[0]?.bom ?? bom;
-  // the orders' MOs as the plans spell them (the Close-out log files a row under that spelling), and the one asked for
-  const mosInScope = [...new Set([...rows.map((r) => r.mo), ...(isMo ? [mo] : [])])];
+  // the orders' MOs, and the one asked for, as every reader compares an MO (normMo)
+  const mosInScope = [...new Set([...rows.map((r) => normMo(r.mo)), ...(isMo ? [normMo(mo)] : [])])].filter(Boolean);
   // the papers as the engine placed them on these orders, and where the rest of each figure comes from (audit LOG-5):
-  // Trace's ledger adds up to the Plan Tracker's figures, stage by stage
-  const paperRows = coreFinish(rows, await engineTraceLines(new Set(mosInScope.map((m) => m.toUpperCase())), "TX").catch(() => []));
+  // Trace's ledger adds up to the Plan Tracker's figures, stage by stage; the Close-out log's rows kept under these
+  // orders (by the order on the row, #417), read at the same time
+  const [traceLines, closeoutRows] = await Promise.all([
+    engineTraceLines(new Set(mosInScope), "TX").catch(() => []),
+    mosInScope.length && opts.closeout !== false
+      ? prisma.closeoutEntry.findMany({
+          // the plans' spelling as kept on the row, and its normal form
+          where: { orderMo: { in: [...new Set([...rows.map((r) => r.mo), ...mosInScope])] } },
+          orderBy: [{ date: "asc" }, { id: "asc" }],
+          select: { id: true, date: true, product: true, closeoutMo: true, qty: true, status: true, doneAt: true, fgCode: true, orderItem: true, recordedBy: true },
+        })
+      : [],
+  ]);
+  const paperRows = coreFinish(rows, traceLines);
 
   // ---- identity: the order(s) in scope ----
   const members = rows.map((r) => ({
@@ -185,13 +197,6 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
     : [...new Set([...masterRows.map((r) => r.bom), ...orders.map((o) => o.bom)])].filter((b) => b !== resolvedBom && groupKey(b.toUpperCase()) === fam).sort();
 
   // ---- the Close-out log's rows filed under these orders ----
-  const closeoutRows = mosInScope.length && opts.closeout !== false
-    ? await prisma.closeoutEntry.findMany({
-        where: { orderMo: { in: mosInScope } },
-        orderBy: [{ date: "asc" }, { id: "asc" }],
-        select: { id: true, date: true, product: true, closeoutMo: true, qty: true, status: true, doneAt: true, fgCode: true, orderItem: true, recordedBy: true },
-      })
-    : [];
   const closeout: TraceCloseoutRow[] = closeoutRows.map((r) => ({
     id: r.id, dateISO: toISODate(r.date), item: r.orderItem ?? "", product: r.product, closeoutMo: r.closeoutMo, qty: r.qty,
     status: r.status, done: isDoneStatus(r.status), doneAtISO: r.doneAt ? r.doneAt.toISOString() : null, fgCode: r.fgCode,
@@ -223,7 +228,6 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
     ledger: paperRows
       .map((r, i) => ({ id: i + 1, dateISO: r.day === null ? "" : isoOf(r.day), dept: r.stage, item: r.part, qty: r.qty, source: r.source, mo: r.mo }))
       .sort((a, b) => a.dateISO.localeCompare(b.dateISO)),
-    ledgerCount: paperRows.length,
     orderPlans: [...new Set(orders.map((o) => o.planNo))].sort((a, b) => a - b).map(planLabel),
     closeout,
   };

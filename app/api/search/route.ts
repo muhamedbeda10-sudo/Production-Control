@@ -1,6 +1,6 @@
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath, seesAnyTracker } from "@/lib/domain/tabs";
-import { searchRegistry } from "@/lib/server/globalSearch";
+import { searchOrders } from "@/lib/server/globalSearch";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
 import type { SearchAccess } from "@/lib/domain/globalSearch";
 import { timed, withServerTiming } from "@/lib/server/timing";
@@ -24,6 +24,6 @@ export const GET = withServerTiming(async (request: Request) => {
     tracker: PRODUCT_LINES.filter((line) => canSeePath(hidden, "/tracker", line)),
     trace: canSeePath(hidden, "/trace"),
   };
-  const found = await timed("search", () => searchRegistry(new URL(request.url).searchParams.get("q") ?? "", { customers }));
+  const found = await timed("search", () => searchOrders(new URL(request.url).searchParams.get("q") ?? "", { customers }));
   return Response.json({ ...found, can }, { headers: { "Cache-Control": "no-store" } });
 });
