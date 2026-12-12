@@ -7,7 +7,7 @@
 import { addDaysISO, weekStartISO } from "@/lib/domain/dateSlicer";
 import { formatDayShort, formatPercent, formatQty } from "@/lib/domain/format";
 import { LINE_LABEL, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
-import type { DowntimeCause, MachineStopRank } from "@/lib/domain/downtime";
+import { TREND_WEEKS, type DowntimeCause, type MachineStopRank, type MachineTrend } from "@/lib/domain/downtime";
 import type { MgmtReport } from "./managementReport";
 
 /** The factory week a day is in (Saturday to Friday), cut at `today` while it runs. */
@@ -51,8 +51,13 @@ export interface WeekSummary {
   /** The recorded day the figures stand on (the last one in the week), and the one before the week the units count from. */
   asOf: string | null; countedFrom: string | null;
   lines: WeekLine[];
-  /** The unplanned stops of the week by cause (most hours first) and the machines that lost the most; null when not read. */
-  stops: { hours: number; causes: Pick<DowntimeCause, "code" | "label" | "hours" | "stops">[]; machines: MachineStopRank[] } | null;
+  /** The unplanned stops of the week by cause (most hours first) and the machines that lost the most; against the weeks
+   *  before (#532): the machine that stopped most with its usual week, those whose stops grow week on week; null when not
+   *  read. */
+  stops: {
+    hours: number; causes: Pick<DowntimeCause, "code" | "label" | "hours" | "stops">[]; machines: MachineStopRank[];
+    trend?: { top: MachineTrend | null; growing: MachineTrend[] };
+  } | null;
 }
 
 const NO_NOTE = "No note";
@@ -108,6 +113,9 @@ export function weekSummaryMarkdown(s: WeekSummary, lines: readonly ProductLine[
       out.push(`- ${formatQty(s.stops.hours)} machine-hours lost: ${s.stops.causes.slice(0, 3).map((c) => `${c.label} ${formatQty(c.hours)} h`).join(" · ")}`);
       if (s.stops.machines.length) out.push(`- Most stopped: ${s.stops.machines.slice(0, 3).map((m) => `${m.machine} ${formatQty(m.hours)} h`).join(" · ")}`);
     }
+    const t = s.stops.trend;
+    if (t?.top) out.push(`- ${t.top.machine}, the most stopped: ${formatQty(t.top.hours)} h against its usual ${formatQty(t.top.usual)} h a week (the ${TREND_WEEKS} weeks before).`);
+    for (const g of t?.growing ?? []) out.push(`- ${g.machine}'s stops grow week on week: ${[...g.before.slice(-2), g.hours].map((h) => `${formatQty(h)} h`).join(" → ")}.`);
   }
   return out.join("\n");
 }

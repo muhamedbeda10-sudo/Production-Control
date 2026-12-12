@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clockMinutes, downtimeByCause, downtimeLabel, isDowntimeCode, stopDurationLabel, stopTiming, stopsByMachine } from "./downtime";
+import { clockMinutes, downtimeByCause, downtimeLabel, isDowntimeCode, stopDurationLabel, stopTiming, stopsByMachine, machineStopTrend } from "./downtime";
 
 describe("machine stops by cause", () => {
   it("sums the hours per code, unplanned first by hours, planned maintenance last and outside the shares", () => {
@@ -60,5 +60,26 @@ describe("the machines that stood still the most", () => {
     expect(r.map((m) => [m.machine, m.hours, m.stops])).toEqual([["B4-10", 5, 2], ["L2", 4, 1]]);
     expect(r[0].share).toBeCloseTo(5 / 9, 10);
     expect(stopsByMachine([], 3)).toEqual([]);
+  });
+});
+
+describe("machineStopTrend (#532)", () => {
+  const stop = (machine: string, hours: number, reasonCode: string | null = "MECH") => ({ machine, dept: "Cut", hours, reasonCode });
+  it("the machine that stopped most against its own 4 weeks before, and those growing two weeks running", () => {
+    const weeks = [
+      [stop("BOD1", 6), stop("BOD1", 2), stop("PUNCH", 3), stop("BOD2", 9, "PM")], // this week; planned maintenance left out
+      [stop("BOD1", 4), stop("PUNCH", 2.5)], // last week
+      [stop("BOD1", 2), stop("PUNCH", 3)],
+      [],
+      [stop("BOD1", 2)],
+    ];
+    const t = machineStopTrend(weeks);
+    expect(t.top).toEqual({ machine: "BOD1", dept: "Cut", hours: 8, before: [2, 0, 2, 4], usual: 2 });
+    // BOD1 2 -> 4 -> 8 grows; PUNCH 3 -> 2.5 -> 3 does not (no rise two weeks running), nor does a rise under GROW_MIN_H
+    expect(t.growing.map((g) => g.machine)).toEqual(["BOD1"]);
+    expect(machineStopTrend([[stop("A", 2.5)], [stop("A", 2)], [stop("A", 1)]]).growing).toEqual([]);
+    // a week still running is not called growing; no stop at all: no top
+    expect(machineStopTrend(weeks, true).growing).toEqual([]);
+    expect(machineStopTrend([[], []])).toEqual({ top: null, growing: [] });
   });
 });

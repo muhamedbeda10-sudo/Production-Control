@@ -166,3 +166,39 @@ export function stopsPareto(rows: readonly (DowntimeRow & MachineStopRow)[]) {
   const brief = ({ code, label, hours, stops }: DowntimeCause) => ({ code, label, hours, stops });
   return { unplannedH, plannedH, unplanned: causes.filter((c) => !c.planned).map(brief), planned: causes.filter((c) => c.planned).map(brief), machines: stopsByMachine(rows) };
 }
+
+// ---------------------------------------------------------------- week on week (#532)
+
+/** How many weeks before a week its machines' stops are set against. */
+export const TREND_WEEKS = 4;
+/** A machine's stops grow week on week when they rose two weeks running, by this much at least the last week. */
+export const GROW_MIN_H = 1;
+
+export interface MachineTrend {
+  machine: string;
+  dept: string;
+  /** Its unplanned stop hours in the week. */
+  hours: number;
+  /** The same in each of the TREND_WEEKS weeks before, oldest first (0 for a week with none). */
+  before: number[];
+  /** The mean of `before`: its usual week. */
+  usual: number;
+}
+
+/** The machines' unplanned stops of a week against their own weeks before: the machine that stopped most in the week
+ *  (with its usual week), and those whose stops grew week on week (rose two weeks running, the last by GROW_MIN_H at
+ *  least), most hours first. `weeks[0]` = the week's stops, then the weeks before it, newest first. A week still running
+ *  (`cut`) is set against whole weeks, so nothing is called growing on it. */
+export function machineStopTrend(weeks: readonly (readonly MachineStopRow[])[], cut = false): { top: MachineTrend | null; growing: MachineTrend[] } {
+  const per = weeks.map((rows) => new Map(stopsByMachine(rows, Infinity).map((m) => [`${m.dept}|${m.machine}`, m])));
+  const trend = (m: MachineStopRank): MachineTrend => {
+    const before = per.slice(1).map((w) => w.get(`${m.dept}|${m.machine}`)?.hours ?? 0).reverse();
+    return { machine: m.machine, dept: m.dept, hours: m.hours, before, usual: before.length ? minuteHours(before.reduce((s, h) => s + h, 0) / before.length) : 0 };
+  };
+  const now = [...(per[0]?.values() ?? [])].map(trend); // most hours first (stopsByMachine's order)
+  const grows = (t: MachineTrend) => {
+    const [w1, w2] = [t.before.at(-1) ?? 0, t.before.at(-2) ?? 0];
+    return t.before.length >= 2 && t.hours >= w1 + GROW_MIN_H && w1 > w2;
+  };
+  return { top: now[0] ?? null, growing: cut ? [] : now.filter(grows) };
+}
