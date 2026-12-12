@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { code, sourceFiles } from "./guards/ratchet";
 
-// A message from outside the browser acts as a person (ADR 0062): inside actingAs every gate and the audit log see
+// A message from outside the browser acts as a person (ADR 0063): inside actingAs every gate and the audit log see
 // that person and no session cookie is read; outside it nothing changes. Only the WhatsApp webhook, after Meta's
 // signature and the number registered on the account, may enter it.
 
@@ -16,7 +16,7 @@ const { currentAuditActor, runViaAi } = await import("@/lib/server/auditActor");
 
 const sara = { id: 7, name: "Sara", email: "s@x", isOwner: false, isAdmin: false, perms: "report.record", hiddenTabs: "", active: true };
 
-describe("ADR 0062: acting as the person a channel proved", () => {
+describe("ADR 0063: acting as the person a channel proved", () => {
   it("makes that person the current user and the audit actor, without reading a session", async () => {
     h.cookies.mockReset();
     h.findUser.mockResolvedValue(sara);
@@ -42,9 +42,9 @@ describe("ADR 0062: acting as the person a channel proved", () => {
     expect(me?.isAdmin).toBe(true);
     expect(me?.perms).toContain("report.record");
   });
-  it("is entered only by the WhatsApp webhook's handler", () => {
+  it("is entered only by the WhatsApp channel's handler, for the account carrying the sender's number", () => {
     const callers = sourceFiles(["app", "lib", "components"]).filter((f) => /\bactingAs\s*\(/.test(code(f)));
     expect(callers).toEqual(["lib/server/whatsapp/inbound.ts"]);
-    expect(readFileSync("lib/server/whatsapp/inbound.ts", "utf8")).toMatch(/whatsapp: msg\.from/);
+    expect(readFileSync("lib/server/whatsapp/inbound.ts", "utf8")).toMatch(/where: \{ whatsapp: from \}/);
   });
 });

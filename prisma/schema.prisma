@@ -90,7 +90,7 @@ model User {
   // or /uploads/avatars/<file> where there is no Blob store. Null = initials.
   avatarUrl       String?
   // The person's WhatsApp number, digits only with the country code (9665…, 2010…): a message from it reaches the
-  // assistant as this person, with their rights (ADR 0062). Set by the owner on Users; null = none.
+  // assistant as this person, with their rights (ADR 0063). Set by the owner on Users; null = none.
   whatsapp        String?            @unique
   active          Boolean            @default(true) // deactivated users cannot log in
   createdAt       DateTime           @default(now())
@@ -757,6 +757,10 @@ model AiSettings {
   // from that job, or from a page open somewhere when it is not set up.
   tickSecretHash    String    @default("")
   lastTickAt        DateTime?
+  // The factory day (YYYY-MM-DD) the morning alerts last went out for — or
+  // "day@try" while that day's run is under way: it claims the day, so a
+  // busy clock never sends them twice (lib/server/watchAlerts.ts).
+  alertsDayISO      String?
   // How long a chat is kept after it was last used, in days: 0 (the default)
   // keeps every chat until its owner deletes it. Set, the clock deletes the
   // chats untouched that long — pinned ones kept; what they cost stays in
@@ -792,7 +796,7 @@ model AiConversation {
   // the what-if this chat is working on (keep_scenario) — what the next
   // what-if starts from; null for none (the plant as it stands)
   scenario  Json?
-  // where its questions come from: "app" (the chat) | "whatsapp" (the person's WhatsApp, one chat per factory day; ADR 0062)
+  // where its questions come from: "app" (the chat) | "whatsapp" (the person's WhatsApp, one chat per factory day; ADR 0063)
   channel   String      @default("app")
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
@@ -1633,7 +1637,7 @@ model LibFinRate {
   updatedAt   DateTime @updatedAt
 }
 
-// One message the factory's WhatsApp number took from a registered person (ADR 0062): kept so a message Meta sends
+// One message the factory's WhatsApp number took from a registered person (ADR 0063): kept so a message Meta sends
 // again is answered once, and so Change history shows who reached the assistant from WhatsApp and when. A number
 // that is not on an account is not kept (it gets nothing). The words and the photo live in the chat (AiMessage, AiFile).
 model WhatsAppMessage {
@@ -1644,12 +1648,16 @@ model WhatsAppMessage {
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   // text | image | button | other
   kind           String
+  // meta (the factory number's webhook) | relay (a linked WhatsApp's relay, e.g. Hermes on the owner's own number)
+  via            String   @default("meta")
   // received | answered | ignored | failed
   status         String   @default("received")
   // the chat it went into; the card a button decided
   conversationId Int?
   actionId       Int?
   error          String?
+  // the relay's answer as sent back (string[]), so a repeated message gets the same one
+  replies        Json?
   createdAt      DateTime @default(now())
 
   @@index([userId, createdAt])

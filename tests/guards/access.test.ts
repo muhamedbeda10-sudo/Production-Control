@@ -22,15 +22,21 @@ const MATRIX_IDS = ACTION_IDS.map((a) => a.replace(".", "\\.")).join("|");
  *  key instead (`planningKeyOk`, under app/api/planning/ only; ADR 0034 addendum, Beda 11-12): the matrix is about people. */
 const ON_MATRIX = new RegExp(`from\\s+["']@/lib/(?:server|domain)/access["']|\\b(?:access|can):\\s*["'](?:${MATRIX_IDS})["']`);
 const PLANNER_ONLY = (f: string) => f.startsWith("app/api/planning/") && /\bplanningKeyOk\(/.test(code(f));
-/** Meta's WhatsApp webhook (ADR 0062): no person signed in, gated by Meta's signature over the body; the person it then
- *  acts for meets the matrix in each tool and card (actingAs, lib/server/auth.ts). */
-const META_ONLY = (f: string) => f === "app/api/whatsapp/route.ts" && /\bsignatureOk\(/.test(code(f));
+/** The WhatsApp channel's routes (ADR 0063): no person signed in, gated by the caller's own proof (Meta's signature over
+ *  the body; the relay's key); the person it then acts for meets the matrix in each tool and card (actingAs,
+ *  lib/server/auth.ts). */
+const CHANNEL_GATES: Record<string, RegExp> = {
+  "app/api/whatsapp/route.ts": /\bsignatureOk\(/,
+  "app/api/whatsapp/relay/route.ts": /\brelayKeyOk\(/,
+  "app/api/whatsapp/relay/senders/route.ts": /\brelayKeyOk\(/,
+};
+const CHANNEL_ONLY = (f: string) => CHANNEL_GATES[f]?.test(code(f)) ?? false;
 
 const check = guard("access");
 
 describe("one access matrix (docs/permissions.md)", () => {
   check("old-gates", ENTRY, OLD_GATES, "Gate an action, a route or a tool with requireCan / userCan (lib/server/access.ts) or a tool's `access`, not requirePerm, hasPerm, canSeePath or `tabs`.");
-  check("entry-off-matrix", ENTRY, (f) => (ON_MATRIX.test(code(f)) || PLANNER_ONLY(f) || META_ONLY(f) ? 0 : 1), "A new server action, route or assistant tool starts on the access matrix (lib/domain/access.ts).");
+  check("entry-off-matrix", ENTRY, (f) => (ON_MATRIX.test(code(f)) || PLANNER_ONLY(f) || CHANNEL_ONLY(f) ? 0 : 1), "A new server action, route or assistant tool starts on the access matrix (lib/domain/access.ts).");
 
   it("the scan sees the entry points (sanity)", () => {
     expect(ENTRY).toContain("app/tracker/partsMapActions.ts");

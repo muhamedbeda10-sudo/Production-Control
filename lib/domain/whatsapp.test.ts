@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  CARD_BUTTONS, WA_LIMITS, buttonId, cardMessage, cardOutcomeText, inboundMessages, normalizeWhatsapp, parseButtonId, plainAnswer, splitText,
+  CARD_BUTTONS, WA_LIMITS, buttonId, cardMessage, cardOutcomeText, cardText, parseDecision, relaySender, inboundMessages, normalizeWhatsapp, parseButtonId, plainAnswer, splitText,
   textMessages, whatsappText,
 } from "./whatsapp";
 
@@ -9,7 +9,7 @@ const hook = (messages: unknown[], to = "1234567") => ({
   entry: [{ id: "waba", changes: [{ field: "messages", value: { messaging_product: "whatsapp", metadata: { phone_number_id: to }, messages } }] }],
 });
 
-describe("ADR 0062: a WhatsApp number is the account's, written with its country code", () => {
+describe("ADR 0063: a WhatsApp number is the account's, written with its country code", () => {
   it("reads the ways an owner types a number", () => {
     expect(normalizeWhatsapp("+966 55 123 4567")).toBe("966551234567");
     expect(normalizeWhatsapp("00201001234567")).toBe("201001234567");
@@ -26,7 +26,7 @@ describe("ADR 0062: a WhatsApp number is the account's, written with its country
   });
 });
 
-describe("ADR 0062: what Meta's webhook carries", () => {
+describe("ADR 0063: what Meta's webhook carries", () => {
   it("reads a text, a photo with its caption, a card's button and anything else", () => {
     const got = inboundMessages(hook([
       { from: "966551234567", id: "wamid.1", timestamp: "1765550000", type: "text", text: { body: "BOD1 day cut 40 of part 12" } },
@@ -57,7 +57,7 @@ describe("ADR 0062: what Meta's webhook carries", () => {
   });
 });
 
-describe("ADR 0062: a card goes to WhatsApp with Confirm / Reject", () => {
+describe("ADR 0063: a card goes to WhatsApp with Confirm / Reject", () => {
   const card = { id: 42, title: "Record 3 rows: BOD1 day 12-12", summary: "Cutting, day shift, from the paper", changes: [{ label: "MO 1234 part 12", after: "40" }, { label: "MO 1235 part 3", before: "10", after: "12" }] };
   it("names the card, lists what changes, and carries the card's id on each button", () => {
     const m = cardMessage("966551234567", card);
@@ -92,6 +92,7 @@ describe("ADR 0062: a card goes to WhatsApp with Confirm / Reject", () => {
 describe("the answer as WhatsApp text", () => {
   it("makes Markdown plain: bold, headings, links, lists, table rules", () => {
     expect(plainAnswer("## Cut today\n**40** pieces, see [Trace](/trace?mo=1)\n- a\n- b\n|---|---|")).toBe("*Cut today*\n*40* pieces, see Trace\n• a\n• b");
+    expect(plainAnswer('40 قطعة.\n\n```followups\n["كام فاضل؟"]\n```')).toBe("40 قطعة.");
   });
   it("splits a long answer at paragraph ends, each within the limit, the first one quoting the message", () => {
     const text = Array.from({ length: 30 }, (_, i) => `Paragraph ${i} ${"word ".repeat(40)}`).join("\n\n");
@@ -103,5 +104,29 @@ describe("the answer as WhatsApp text", () => {
     expect(msgs).toHaveLength(2);
     expect(msgs[0].context).toEqual({ message_id: "wamid.1" });
     expect(msgs[1].context).toBeUndefined();
+  });
+});
+
+describe("ADR 0063: the relay (a linked WhatsApp with no buttons)", () => {
+  it("reads the sender's number however the relay writes it; an @lid id or a group is not one", () => {
+    expect(relaySender("966551234567@s.whatsapp.net")).toBe("966551234567");
+    expect(relaySender("+20 100 123 4567")).toBe("201001234567");
+    expect(relaySender("966551234567:12@s.whatsapp.net")).toBe("966551234567");
+    expect(relaySender("123456789012345@lid")).toBeNull();
+    expect(relaySender("120363000000000000@g.us")).toBeNull();
+  });
+  it("takes a card decided in words, with its number or not (Arabic digits too)", () => {
+    expect(parseDecision("تأكيد")).toEqual({ approve: true, actionId: null });
+    expect(parseDecision(" تاكيد 42 ")).toEqual({ approve: true, actionId: 42 });
+    expect(parseDecision("إلغاء #٤٣")).toEqual({ approve: false, actionId: 43 });
+    expect(parseDecision("Confirm")).toEqual({ approve: true, actionId: null });
+    expect(parseDecision("تأكيد الطلبية بكرة")).toBeNull();
+    expect(parseDecision("كام قطعة؟")).toBeNull();
+  });
+  it("writes a card as text that says how to confirm it", () => {
+    const t = cardText({ id: 42, title: "Record 3 rows", summary: "From the paper", changes: [{ label: "MO 1234 part 12", after: "40" }] });
+    expect(t).toContain("*Record 3 rows* (#42)");
+    expect(t).toContain("• MO 1234 part 12: 40");
+    expect(t.endsWith("اكتب «تأكيد 42» عشان يتنفذ، أو «إلغاء 42».")).toBe(true);
   });
 });

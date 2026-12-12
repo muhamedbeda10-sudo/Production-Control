@@ -109,7 +109,7 @@ const sessionUser = cache(async (): Promise<User | null> => {
   return asOwner(session.user);
 });
 
-/** The person a message from outside the browser acts for (ADR 0062): set only by a channel that has proved who sent
+/** The person a message from outside the browser acts for (ADR 0063): set only by a channel that has proved who sent
  *  it — the WhatsApp webhook, after Meta's signature and the number registered on the account (tests/guards/actingAs). */
 const acting = new AsyncLocalStorage<User>();
 

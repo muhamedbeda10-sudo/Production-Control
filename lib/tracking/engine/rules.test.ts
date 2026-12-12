@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from ".";
 import { readInputsFile } from "../numberLock";
 import { balParse, moKey, partNos } from "./inputs/text";
-import { ATT_COLS, CALC_COLS, COUNT_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
+import { ATT_COLS, CALC_COLS, LIST_COLS, COUNT_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
 import { PLAN } from "./layout";
 import { lineGrp } from "./report/format";
 import { eq, isNum } from "./values";
@@ -489,5 +489,30 @@ describe("ADR 0055: a count on the floor replaces what came before it", () => {
     expect(txMo).toMatch(/MO/);
     const out = run(withCount(base, rowOf(COUNT_COLS, { asOf: RD - 1, line: "TR", mo: txMo, stage: "Cutting", part: "Core", qty: 0 })));
     expect(out.result.orders).toEqual(baseOut.result.orders);
+  });
+});
+
+describe("ADR 0062: an open order due within three working days and projected after it is at risk", () => {
+  const os = baseOut.result.orders;
+  it("judges only open orders: a completed or finished order has no projected finish and is never at risk", () => {
+    for (const o of os) if (o.status === "Completed" || o.planStatus === "Finished") { expect(o.atRisk, String(o.mo)).toBe(false); }
+    for (const o of os) if (o.status === "Completed") expect(o.projectedFinish, String(o.mo)).toBe("");
+  });
+  it("an order at risk is In Progress, due from the report day to three working days on, and projected after its due day", () => {
+    const risky = os.filter((o) => o.atRisk);
+    expect(risky.length).toBeGreaterThan(0); // the fixture's 08-12 has TX orders due this week behind the line's queue
+    for (const o of risky) {
+      expect(o.status).toBe("In Progress");
+      expect(isNum(o.dueDate) && isNum(o.projectedFinish)).toBe(true);
+      expect(o.dueDate as number).toBeGreaterThanOrEqual(RD);
+      expect(o.dueDate as number).toBeLessThanOrEqual(RD + 3 + 2); // three working days: a weekend day or two between
+      expect(o.projectedFinish as number).toBeGreaterThan(o.dueDate as number);
+    }
+  });
+  it("no target a day for the line: nothing on it is judged", () => {
+    const noTarget = structuredClone(base);
+    noTarget.lists = base.lists.map((r, i) => (i === 0 ? r : r.map((c, j) => (j === LIST_COLS.target ? "" : c))));
+    const out = run(noTarget).result.orders;
+    expect(out.some((o) => o.atRisk)).toBe(false);
   });
 });

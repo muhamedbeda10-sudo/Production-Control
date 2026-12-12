@@ -3,7 +3,7 @@ import { inboundMessages } from "@/lib/domain/whatsapp";
 import { signatureOk, verifyTokenOk, waConfig } from "@/lib/server/whatsapp/client";
 import { handleInbound } from "@/lib/server/whatsapp/inbound";
 
-// The factory's WhatsApp number (ADR 0062, #535): Meta's webhook, with no sign-in (proxy.ts lets it through).
+// The factory's WhatsApp number (ADR 0063, #535): Meta's webhook, with no sign-in (proxy.ts lets it through).
 //   GET  — Meta's check when the webhook is set up: it sends the verify token and gets its challenge back.
 //   POST — the messages people send. Meta's signature over the raw body is checked before anything is read; the
 //          answer is 200 at once (Meta repeats a webhook that is slow or fails) and each message is answered after it,
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return new Response("Too large.", { status: 413 });
   const raw = await request.text();
   if (raw.length > MAX_BODY) return new Response("Too large.", { status: 413 });
-  // Meta's signature is this route's one gate: no person is signed in (tests/guards/access.test.ts, META_ONLY)
+  // Meta's signature is this route's one gate: no person is signed in (tests/guards/access.test.ts, CHANNEL_ONLY)
   if (!signatureOk(raw, request.headers.get("x-hub-signature-256"), cfg.appSecret)) return new Response("Not allowed.", { status: 401 });
   let payload: unknown;
   try {

@@ -71,9 +71,13 @@ _Avoid_: sheet, form (the printed blank is the form)
 _Arabic_: الورقة
 
 **Factory WhatsApp number**:
-The one official WhatsApp number of the plant (Meta's Cloud API). A person whose number is on their account writes to it one to one; the assistant answers as that person and every change comes as a card with Confirm / Reject buttons (ADR 0062).
+The one official WhatsApp number of the plant (Meta's Cloud API). A person whose number is on their account writes to it one to one; the assistant answers as that person and every change comes as a card with Confirm / Reject buttons (ADR 0063).
 _Avoid_: the bot
 _Arabic_: رقم واتساب المصنع
+
+**WhatsApp relay**:
+Until the factory number exists, Hermes on the server passes the messages registered numbers send Beda's own WhatsApp to the app and sends back its replies (ADR 0063). It answers nothing itself and writes nothing.
+_Arabic_: جسر الواتساب (هرمز)
 
 **Log**:
 Every recorded row of production and attendance, with its **Paper**. A wrong row is voided, never deleted.
@@ -128,6 +132,16 @@ _Arabic_: نسبة الإنجاز
 A TR **MO** with **Backlog** in the **Weekly plan in force**, or past one of its dates there with the component not delivered; an LV or MB **MO** past the end of its plan month.
 _Avoid_: late (alone), overdue
 _Arabic_: متأخر
+
+**At risk**:
+An open **MO** not **Delayed** yet, due within 3 working days, whose **Projected finish** falls after its due day (ADR 0062).
+_Avoid_: late, behind
+_Arabic_: معرّض للتأخير
+
+**Projected finish**:
+The day the line would finish an open **MO** at its pace: what the line still has to make up to it, by plan rank, over the line's target a day, on working days.
+_Avoid_: forecast, ETA
+_Arabic_: الانتهاء المتوقع
 
 **Delay note**:
 What is typed on a **Delayed** **MO** for management: a reason from one fixed list, a recovery plan (one line) and an expected completion date (else the engine's computed one). Kept as an MO Follow-up row, newest up to the report day wins (ADR 0060).

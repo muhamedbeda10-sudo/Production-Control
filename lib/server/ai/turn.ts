@@ -17,7 +17,7 @@ import { trimHistory } from "@/lib/domain/aiHistory";
 
 type ContentBlockParam = Anthropic.Beta.Messages.BetaContentBlockParam;
 
-// One question to the assistant, whatever it came through (ADR 0062): the app's chat streams it
+// One question to the assistant, whatever it came through (ADR 0063): the app's chat streams it
 // (app/api/ai/chat/route.ts), WhatsApp collects it (lib/server/whatsapp/inbound.ts). Both open the turn here — the
 // access and the month's caps checked before anything is spent, one question at a time per person — and run it here:
 // the same tools as that person, the same context, and the question, the answer and what it cost kept when it ends.

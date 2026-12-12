@@ -12,6 +12,8 @@ export { attendanceDepts } from "./report/att";
 import { chainCheck, monthDash, planMonths } from "./report/dashLayout";
 import { DET_GID, PCS_GID, SRC_GID } from "./report/links";
 import { fmtDM, monthLabel, monthsSort } from "./dates";
+export { isOff } from "./dates";
+export { RISK_WORKDAYS } from "./weeklyPlan";
 import { PLAN } from "./layout";
 
 export const ENG = { computeAll, PLAN, fmtDM, logDays, monthDash, monthLabel, planMonths, monthsSort, chainCheck, VER, PCS_GID, DET_GID, SRC_GID };

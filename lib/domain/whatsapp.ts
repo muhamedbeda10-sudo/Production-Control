@@ -1,11 +1,15 @@
-// The assistant on WhatsApp (ADR 0062, #535): what the factory's number takes from Meta's webhook and what it sends
+// The assistant on WhatsApp (ADR 0063, #535): what the factory's number takes from Meta's webhook and what it sends
 // back, as plain data. Pure: no fetch, no database (lib/server/whatsapp/ does those).
 //
 // Meta's Cloud API: a message a person sends reaches the app as a webhook (entry[].changes[].value.messages[]); the
 // app answers inside the 24-hour window that message opens, as free service messages (text, or a message with up to
 // three reply buttons). The app never starts a conversation (that needs paid templates; not in v1).
+// The relay (Beda 12-12, while only his own number is there): a WhatsApp linked elsewhere (Hermes on the server, on
+// Beda's own number) posts each message from a registered number to the app and sends back the replies it is given;
+// a card goes as text, confirmed by typing «تأكيد».
 
 import type { AiActionCard, AiActionStatus } from "@/lib/domain/aiActions";
+import { withoutFollowups } from "@/lib/domain/aiAnswer";
 
 /** WhatsApp's limits on what is sent (Cloud API): a text, a button message's body, a reply button's title and id. */
 export const WA_LIMITS = { text: 4096, body: 1024, buttonTitle: 20, buttonId: 256 } as const;
@@ -34,6 +38,16 @@ export const whatsappText = (digits: string): string => `+${digits}`;
 // ---- what comes in ----
 
 export type WaKind = "text" | "image" | "button" | "other";
+
+/** The way a message came: the factory number's webhook (Meta), or the relay of a linked WhatsApp. */
+export type WaVia = "meta" | "relay";
+
+/** A sender as the relay names it ("+20 100…", "20100…@s.whatsapp.net") → the digits, or null (an @lid id or a
+ *  group is not a number). */
+export function relaySender(raw: string): string | null {
+  const t = raw.trim().replace(/@s\.whatsapp\.net$/, "").replace(/:\d+$/, "").replace(/^\+/, "").replace(/[\s-]/g, "");
+  return WA_NUMBER_RE.test(t) ? t : null;
+}
 
 /** One message a person sent, as the app reads it. */
 export interface WaInbound {
@@ -114,6 +128,14 @@ export function parseButtonId(id: string): CardButton | null {
   return m ? { approve: m[1] === "approve", actionId: Number(m[2]) } : null;
 }
 
+/** A card decided in words: «تأكيد» / «إلغاء», with its number or not (then the person's one open card). */
+export function parseDecision(text: string): { approve: boolean; actionId: number | null } | null {
+  const t = text.trim().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).toLowerCase();
+  const m = /^(تأكيد|تاكيد|أكد|اكد|confirm|إلغاء|الغاء|إلغي|الغي|رفض|cancel|reject)\s*#?\s*(\d{1,10})?[.!]?$/.exec(t);
+  if (!m) return null;
+  return { approve: /^(تأكيد|تاكيد|أكد|اكد|confirm)$/.test(m[1]), actionId: m[2] ? Number(m[2]) : null };
+}
+
 // ---- what goes out ----
 
 /** A text message, as the Cloud API takes it. */
@@ -143,7 +165,7 @@ const cut = (s: string, max: number): string => (s.length <= max ? s : `${s.slic
 /** The assistant's answer as WhatsApp shows it: its Markdown made plain (WhatsApp has its own few marks), links
  *  given as their words, the follow-up block left out. */
 export function plainAnswer(markdown: string): string {
-  return markdown
+  return withoutFollowups(markdown)
     .replace(/```[\s\S]*?```/g, (b) => b.replace(/```\w*\n?/g, ""))
     .replace(/\[([^\]]+)\]\((?:[^)]+)\)/g, "$1")
     .replace(/^#{1,6}\s+(.*)$/gm, "*$1*")
@@ -181,14 +203,8 @@ export const CARD_BUTTONS = { approve: "✅ تأكيد Confirm", reject: "❌ ر
 
 /** An approval card as a WhatsApp message: what it changes in its body, Confirm / Reject under it. The body names the
  *  card's number, so a person can find it in the app's chat too. */
-export function cardMessage(to: string, card: Pick<AiActionCard, "id" | "title" | "summary" | "changes">): WaButtonsOut {
-  const lines = card.changes.map((c) => `• ${c.label}: ${c.before ? `${c.before} → ` : ""}${c.after}`);
-  const head = `*${card.title}* (#${card.id})`;
-  const summary = card.summary.trim();
-  // the changes are what the person checks: the summary gives way first
-  let body = [head, summary, lines.join("\n")].filter(Boolean).join("\n\n");
-  if (body.length > WA_LIMITS.body) body = [head, lines.join("\n")].join("\n\n");
-  const text = cut(body, WA_LIMITS.body - 40) + (body.length > WA_LIMITS.body - 40 ? "\n(the whole card is in the app's chat)" : "");
+export function cardMessage(to: string, card: CardShown): WaButtonsOut {
+  const text = cardBody(card, WA_LIMITS.body);
   return {
     messaging_product: "whatsapp", recipient_type: "individual", to, type: "interactive",
     interactive: {
@@ -202,6 +218,23 @@ export function cardMessage(to: string, card: Pick<AiActionCard, "id" | "title" 
       },
     },
   };
+}
+
+type CardShown = Pick<AiActionCard, "id" | "title" | "summary" | "changes">;
+
+/** What a card changes, in at most `max` characters: its title and number (to find it in the app's chat too), then
+ *  the changes; the summary gives way first, the changes are what the person checks. */
+function cardBody(card: CardShown, max: number): string {
+  const lines = card.changes.map((c) => `• ${c.label}: ${c.before ? `${c.before} → ` : ""}${c.after}`).join("\n");
+  const head = `*${card.title}* (#${card.id})`;
+  let body = [head, card.summary.trim(), lines].filter(Boolean).join("\n\n");
+  if (body.length > max) body = [head, lines].join("\n\n");
+  return body.length <= max - 40 ? body : `${cut(body, max - 40)}\n(the whole card is in the app's chat)`;
+}
+
+/** A card as text (the relay has no buttons): what it changes, then how to confirm it in words (parseDecision). */
+export function cardText(card: CardShown): string {
+  return `${cardBody(card, WA_LIMITS.text - 80)}\n\nاكتب «تأكيد ${card.id}» عشان يتنفذ، أو «إلغاء ${card.id}».`;
 }
 
 /** What a tap on a card did, told back in short Egyptian Arabic (the card's own result or reason after it). */
@@ -233,10 +266,20 @@ export const WA_TEXT = {
   cardNotSent: "الكارت متبعتش هنا، افتحه في شات المساعد في التطبيق.",
   partial: "⚠️ الرد ده ماكملش للآخر.",
   emptyAnswer: "مفيش رد. جرّب تكتب السؤال بشكل تاني.",
+  noOpenCard: "مفيش كارت مستني تأكيدك.",
+  whichCard: "عندك أكتر من كارت مستني. اكتب رقمه، زي «تأكيد 12».",
 } as const;
+
+/** What the assistant answers, alone, to a relayed message that is not about the factory's work: nothing is sent
+ *  (the relay is Beda's own number, his personal chats too). */
+export const WA_SILENT = "[silent]";
 
 /** The line the assistant is given about the channel: how a WhatsApp answer should look. */
 export const WA_CHANNEL_NOTE =
   "This question came from the person's WhatsApp (the factory's number), not the app. Answer short, in Egyptian Arabic, as plain text: no tables, no links, no headings; a few lines at most. " +
-  "A photo with the question is the paper to record: read its lines and propose them with propose_record_papers, as you would typed lines (the photo's file id is given below). A card you propose is sent to them on WhatsApp with Confirm / Reject buttons; say in one line what it will do. " +
+  "A photo with the question is the paper to record: read its lines and propose them with propose_record_papers, as you would typed lines (the photo's file id is given below). A card you propose is sent to them on WhatsApp to confirm there; say in one line what it will do. " +
   "Today's date and the shift running now are the default when the message names none; say which you took.";
+
+/** Added for the relay: the number is the owner's own, so his personal chats reach it too. */
+export const WA_RELAY_NOTE =
+  `This WhatsApp number is the owner's personal one, so this person may be chatting with him, not with you. If the message is not about the factory's work (production, papers, attendance, orders, plans, the app), answer exactly ${WA_SILENT} and nothing else.`;

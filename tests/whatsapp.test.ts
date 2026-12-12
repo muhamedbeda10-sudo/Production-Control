@@ -2,13 +2,14 @@ import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WaInbound } from "@/lib/domain/whatsapp";
 
-// The factory's WhatsApp number (ADR 0062, #535): the webhook's gate (Meta's signature), the settings, and one
+// The factory's WhatsApp number (ADR 0063, #535): the webhook's gate (Meta's signature), the settings, and one
 // message answered as the person whose account carries the sending number — through the same assistant turn and the
 // same card decision as the app's chat.
 
 const h = vi.hoisted(() => ({
-  user: { findUnique: vi.fn() },
-  waMsg: { create: vi.fn(), update: vi.fn() },
+  user: { findUnique: vi.fn(), findMany: vi.fn() },
+  waMsg: { create: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
+  aiAction: { findMany: vi.fn() },
   conv: { findFirst: vi.fn() },
   aiFile: { create: vi.fn() },
   flag: vi.fn(),
@@ -22,7 +23,7 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({ after: h.after }));
-vi.mock("@/lib/db", () => ({ prisma: { user: h.user, whatsAppMessage: h.waMsg, aiConversation: h.conv, aiFile: h.aiFile } }));
+vi.mock("@/lib/db", () => ({ prisma: { user: h.user, whatsAppMessage: h.waMsg, aiConversation: h.conv, aiFile: h.aiFile, aiAction: h.aiAction } }));
 vi.mock("@/lib/server/auth", () => ({ actingAs: h.acting }));
 vi.mock("@/lib/server/flags", () => ({ flag: h.flag }));
 vi.mock("@/lib/server/ai/actions", () => ({ decideAiAction: h.decide }));
@@ -32,6 +33,8 @@ vi.mock("@/lib/server/ai/turn", () => ({ openTurn: h.open, prepareTurn: h.prepar
 const { signatureOk, waConfig } = await import("@/lib/server/whatsapp/client");
 const { handleInbound } = await import("@/lib/server/whatsapp/inbound");
 const route = await import("@/app/api/whatsapp/route");
+const relayRoute = await import("@/app/api/whatsapp/relay/route");
+const sendersRoute = await import("@/app/api/whatsapp/relay/senders/route");
 
 const SECRET = "0123456789abcdef0123456789abcdef";
 const ENV = {
@@ -39,6 +42,7 @@ const ENV = {
 };
 const cfg = waConfig(ENV)!;
 const sign = (body: string) => `sha256=${createHmac("sha256", SECRET).update(body, "utf8").digest("hex")}`;
+const JPEG = [0xff, 0xd8, 0xff, 0xe0];
 const sara = { id: 7, name: "Sara", isOwner: false, active: true };
 const msg = (over: Partial<WaInbound> = {}): WaInbound => ({ waId: "wamid.1", from: "966551234567", to: "1234567", at: new Date(), kind: "text", text: "كام قطعة اتقصت النهارده؟", type: "text", ...over });
 /** What the number sent: each message's text body or button body. */
@@ -70,7 +74,7 @@ beforeEach(() => {
   h.answer.mockResolvedValue({ costUsd: 0.01, totalMs: 900, text: "**40** قطعة." });
 });
 
-describe("ADR 0062: the webhook's gate is Meta's signature", () => {
+describe("ADR 0063: the webhook's gate is Meta's signature", () => {
   it("takes only a body signed with the app's secret", () => {
     const body = JSON.stringify({ object: "whatsapp_business_account" });
     expect(signatureOk(body, sign(body), SECRET)).toBe(true);
@@ -107,7 +111,7 @@ describe("ADR 0062: the webhook's gate is Meta's signature", () => {
   });
 });
 
-describe("ADR 0062: a message is answered as the person whose account carries the number", () => {
+describe("ADR 0063: a message is answered as the person whose account carries the number", () => {
   it("gives nothing to a number on no account, a deactivated one, or one the flag is not open to", async () => {
     h.user.findUnique.mockResolvedValueOnce(null);
     await handleInbound(cfg, msg());
@@ -155,26 +159,19 @@ describe("ADR 0062: a message is answered as the person whose account carries th
     expect(h.open).not.toHaveBeenCalled();
     expect(h.sent).toEqual([]);
   });
-  it("says a voice note is not heard yet, and tells a person whose question ran past the wait to send again", async () => {
+  it("says a voice note is not heard yet, and tells a person whose question in the app is still running to wait", async () => {
     await handleInbound(cfg, msg({ kind: "other", text: "", type: "audio" }));
     expect(said()[0]).toContain("رسايل صوتية");
-    vi.useFakeTimers();
-    try {
-      h.open.mockResolvedValue({ ok: false, status: 429, error: "One question at a time" });
-      const run = handleInbound(cfg, msg({ waId: "wamid.3" }));
-      await vi.advanceTimersByTimeAsync(13 * 60_000);
-      await run;
-    } finally {
-      vi.useRealTimers();
-    }
+    h.open.mockResolvedValue({ ok: false, status: 429, error: "One question at a time" });
+    await handleInbound(cfg, msg({ waId: "wamid.3" }));
     expect(said()[1]).toContain("استنى الرد");
     expect(h.answer).not.toHaveBeenCalled();
   });
   it("hands a photo to the model and keeps it as the chat's file; refuses a type the model cannot read", async () => {
     h.fetch.mockImplementation(async (url: string | URL, init?: RequestInit) => {
       const u = String(url);
-      if (u.startsWith("https://lookaside.fbsbx.com/")) return new Response(new Uint8Array([1, 2, 3]));
-      if (u.endsWith("/1001")) return Response.json({ url: "https://lookaside.fbsbx.com/whatsapp/1001", mime_type: "image/jpeg", file_size: 3 });
+      if (u.startsWith("https://lookaside.fbsbx.com/")) return new Response(new Uint8Array(JPEG));
+      if (u.endsWith("/1001")) return Response.json({ url: "https://lookaside.fbsbx.com/whatsapp/1001", mime_type: "image/png", file_size: 4 });
       const body = init?.body ? JSON.parse(String(init.body)) : null;
       if (body && body.status !== "read") h.sent.push(body);
       return new Response("{}");
@@ -182,8 +179,9 @@ describe("ADR 0062: a message is answered as the person whose account carries th
     h.aiFile.create.mockResolvedValue({ id: 88 });
     await handleInbound(cfg, msg({ kind: "image", text: "", type: "image", image: { id: "1001", mimeType: "image/jpeg" } }));
     expect(h.open.mock.calls[0][0].question).toBe("سجّل الورقة دي.");
-    expect(h.aiFile.create.mock.calls[0][0].data).toMatchObject({ userId: 7, conversationId: 31, kind: "image", type: "image/jpeg", size: 3 });
-    expect(h.prepare.mock.calls[0][1].images).toEqual([{ fileId: 88, mediaType: "image/jpeg", base64: "AQID" }]);
+    // the type is the bytes', not what Meta said
+    expect(h.aiFile.create.mock.calls[0][0].data).toMatchObject({ userId: 7, conversationId: 31, kind: "image", type: "image/jpeg", size: 4 });
+    expect(h.prepare.mock.calls[0][1].images).toEqual([{ fileId: 88, mediaType: "image/jpeg", base64: "/9j/4A==" }]);
     h.fetch.mockImplementation(async (url: string | URL, init?: RequestInit) => {
       const u = String(url);
       if (u.endsWith("/1002")) return Response.json({ url: "https://evil.example/x", mime_type: "image/jpeg", file_size: 3 });
@@ -207,19 +205,6 @@ describe("ADR 0062: a message is answered as the person whose account carries th
     await Promise.all([a, b]);
     expect(order).toEqual(["first starts", "first ends", "second"]);
   });
-  it("waits out a question of theirs running in the app's chat instead of dropping the message", async () => {
-    vi.useFakeTimers();
-    try {
-      h.open.mockResolvedValueOnce({ ok: false, status: 429, error: "One question at a time" });
-      const run = handleInbound(cfg, msg());
-      await vi.advanceTimersByTimeAsync(6_000);
-      await run;
-      expect(h.open).toHaveBeenCalledTimes(2);
-      expect(said()).toEqual(["*40* قطعة."]);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
   it("keeps the server's own trouble from the person, says when an answer stopped early, and sends them to the app for a card Meta refused", async () => {
     h.open.mockResolvedValueOnce({ ok: false, status: 503, error: "The server has no Claude API key — set ANTHROPIC_API_KEY" });
     await handleInbound(cfg, msg({ waId: "wamid.k" }));
@@ -237,5 +222,75 @@ describe("ADR 0062: a message is answered as the person whose account carries th
     await handleInbound(cfg, msg({ waId: "wamid.p" }));
     expect(said().slice(1)).toEqual(["نص الرد\n\n⚠️ الرد ده ماكملش للآخر.", "الكارت متبعتش هنا، افتحه في شات المساعد في التطبيق."]);
     expect(h.waMsg.update).toHaveBeenLastCalledWith({ where: { id: 1 }, data: { status: "answered", conversationId: 31, error: "The answer took too long." } });
+  });
+});
+
+describe("ADR 0063: the relay of a linked WhatsApp (Hermes on the owner's own number)", () => {
+  const KEY = "k".repeat(40);
+  const relay = (body: unknown, key: string | null = KEY) =>
+    relayRoute.POST(new Request("http://atc-app:3000/api/whatsapp/relay", { method: "POST", body: JSON.stringify(body), headers: key ? { "x-whatsapp-key": key } : {} }));
+  const replies = async (r: Response) => ((await r.json()) as { replies: { text: string }[] }).replies.map((x) => x.text);
+  beforeEach(() => { process.env.WHATSAPP_INBOUND_KEY = KEY; });
+
+  it("is off with no key on the server, and takes only its key", async () => {
+    delete process.env.WHATSAPP_INBOUND_KEY;
+    expect((await relay({ messageId: "m1", from: "966551234567", text: "hi" })).status).toBe(404);
+    process.env.WHATSAPP_INBOUND_KEY = KEY;
+    expect((await relay({ messageId: "m1", from: "966551234567", text: "hi" }, null)).status).toBe(401);
+    expect((await relay({ messageId: "m1", from: "966551234567", text: "hi" }, "x".repeat(40))).status).toBe(401);
+    expect((await relay({ from: "966551234567" })).status).toBe(400);
+    expect(h.user.findUnique).not.toHaveBeenCalled();
+  });
+  it("lists the numbers it passes on: active accounts with a number the flag is open to", async () => {
+    h.user.findMany.mockResolvedValue([{ id: 7, isOwner: false, whatsapp: "966551234567" }, { id: 8, isOwner: false, whatsapp: "201001234567" }]);
+    h.flag.mockImplementation(async (u: { id: number }) => u.id === 7);
+    const r = await sendersRoute.GET(new Request("http://atc-app:3000/api/whatsapp/relay/senders", { headers: { "x-whatsapp-key": KEY } }));
+    expect(await r.json()).toEqual({ numbers: ["966551234567"] });
+    expect((await sendersRoute.GET(new Request("http://atc-app:3000/api/whatsapp/relay/senders"))).status).toBe(401);
+  });
+  it("answers as the person and hands the replies back (a card as text, confirmed in words); nothing for an unknown number", async () => {
+    h.answer.mockImplementation(async (_p: unknown, o: { events: { action: (c: object) => void } }) => {
+      o.events.action({ id: 42, title: "Record 3 rows", summary: "", changes: [{ label: "MO 1234 part 12", after: "40" }], status: "proposed" });
+      return { costUsd: 0.02, totalMs: 1000, text: "جهزت كارت." };
+    });
+    const r = await relay({ messageId: "m2", from: "966551234567@s.whatsapp.net", text: "سجل 40 قطعة" });
+    expect(await replies(r)).toEqual(["جهزت كارت.", expect.stringContaining("اكتب «تأكيد 42»")]);
+    expect(h.prepare.mock.calls[0][1].channelNote).toContain("[silent]");
+    expect(h.waMsg.create).toHaveBeenCalledWith({ data: { waId: "m2", userId: 7, kind: "text", via: "relay" }, select: { id: true } });
+    expect(h.waMsg.update.mock.calls.at(-1)![0].data.replies).toHaveLength(2);
+    h.user.findUnique.mockResolvedValueOnce(null);
+    expect(await replies(await relay({ messageId: "m3", from: "201009999999", text: "ازيك" }))).toEqual([]);
+    expect(await replies(await relay({ messageId: "m4", from: "123@lid", text: "ازيك" }))).toEqual([]);
+  });
+  it("decides the person's one open card from «تأكيد», and asks which when there are two", async () => {
+    h.aiAction.findMany.mockResolvedValueOnce([{ id: 42 }]);
+    h.decide.mockResolvedValue({ ok: true, card: { id: 42, title: "Record 3 rows", status: "executed", result: "3 rows recorded", error: null } });
+    expect(await replies(await relay({ messageId: "m5", from: "966551234567", text: "تأكيد" }))).toEqual(["✅ تم: «Record 3 rows» (#42)\n3 rows recorded"]);
+    expect(h.decide).toHaveBeenCalledWith(sara, 42, true, expect.any(Map));
+    h.aiAction.findMany.mockResolvedValueOnce([{ id: 44 }, { id: 43 }]);
+    expect(await replies(await relay({ messageId: "m6", from: "966551234567", text: "تأكيد" }))).toEqual([expect.stringContaining("أكتر من كارت")]);
+    expect(await replies(await relay({ messageId: "m7", from: "966551234567", text: "إلغاء ٤٣" }))).toHaveLength(1);
+    expect(h.decide).toHaveBeenLastCalledWith(sara, 43, false, expect.any(Map));
+    expect(h.open).not.toHaveBeenCalled();
+  });
+  it("sends nothing back for a chat that is not about the factory's work", async () => {
+    h.answer.mockResolvedValue({ costUsd: 0.001, totalMs: 300, text: "[silent]" });
+    expect(await replies(await relay({ messageId: "m8", from: "966551234567", text: "ازيك يا هندسة" }))).toEqual([]);
+    expect(h.waMsg.update).toHaveBeenLastCalledWith({ where: { id: 1 }, data: { status: "ignored", conversationId: 31, replies: [] } });
+  });
+  it("hands a repeat of a message the same replies, without asking again", async () => {
+    const { Prisma } = await import("@prisma/client");
+    h.waMsg.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("dup", { code: "P2002", clientVersion: "6" }));
+    h.waMsg.findUnique.mockResolvedValue({ replies: ["*40* قطعة."] });
+    expect(await replies(await relay({ messageId: "m2", from: "966551234567", text: "سجل 40 قطعة" }))).toEqual(["*40* قطعة."]);
+    expect(h.open).not.toHaveBeenCalled();
+  });
+  it("reads a relayed photo by its bytes", async () => {
+    h.aiFile.create.mockResolvedValue({ id: 90 });
+    const b64 = Buffer.from(JPEG).toString("base64");
+    await relay({ messageId: "m9", from: "966551234567", text: "", media: [{ mimeType: "image/png", dataBase64: b64 }] });
+    expect(h.prepare.mock.calls[0][1].images).toEqual([{ fileId: 90, mediaType: "image/jpeg", base64: b64 }]);
+    await relay({ messageId: "m10", from: "966551234567", text: "", media: [{ mimeType: "image/jpeg", dataBase64: Buffer.from("%PDF-1.4").toString("base64") }] });
+    expect(h.prepare).toHaveBeenCalledTimes(1);
   });
 });

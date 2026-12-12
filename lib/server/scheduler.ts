@@ -18,12 +18,14 @@ export function envSecret(name: string): string | null {
   return SECRET_RE.test(s) ? s : null;
 }
 
+/** Whether a sent value is this secret, compared as hashes (equal lengths, in constant time); never with no secret. */
+export function secretOk(sent: string | null, secret: string | null): boolean {
+  return !!sent && !!secret && timingSafeEqual(sha256(sent), sha256(secret));
+}
+
 /** Whether a request carries this secret ("Authorization: Bearer …"); never with no secret set. */
 export function bearerOk(authorization: string | null, secret: string | null): boolean {
-  const m = /^Bearer ([A-Za-z0-9_-]{20,200})$/.exec(authorization ?? "");
-  if (!m || !secret) return false;
-  // compared as hashes: equal lengths, in constant time
-  return timingSafeEqual(sha256(m[1]), sha256(secret));
+  return secretOk(/^Bearer ([A-Za-z0-9_-]{20,200})$/.exec(authorization ?? "")?.[1] ?? null, secret);
 }
 
 /** The tick secret the server sets (AUTOMATIONS_TICK_SECRET), when it is a usable one. */

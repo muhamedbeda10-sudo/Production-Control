@@ -13,6 +13,7 @@ import { FLOOR_READ_TOOLS } from "./floorReads";
 import { SHIFT_TOOLS } from "./shifts";
 import { PRODUCTION_REPORT_TOOLS } from "./productionReport";
 import { MACHINE_STOP_TOOLS } from "./machineStops";
+import { WATCH_TOOLS } from "./watch";
 import { GUIDE_TOOLS } from "./guides";
 import { RECORD_TOOLS } from "./recordActions";
 import { PARTS_TOOLS } from "./partsActions";
@@ -36,7 +37,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   { domain: "planner", tools: [...PLANNER_TOOLS, ...MANUAL_PLAN_TOOLS, ...PLANNER_ACTION_TOOLS] },
   {
     domain: "floor",
-    tools: [...PRODUCTION_REPORT_TOOLS, ...FLOOR_READ_TOOLS, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS],
+    tools: [...PRODUCTION_REPORT_TOOLS, ...WATCH_TOOLS, ...FLOOR_READ_TOOLS, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS],
   },
   { domain: "records", tools: [...RECORD_TOOLS, ...PARTS_TOOLS] },
 ];

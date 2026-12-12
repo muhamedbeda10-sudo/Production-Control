@@ -273,9 +273,8 @@ export function aiVisible(g: Pick<AiGate, "isOwner" | "hasKey" | "enabled" | "ac
   return g.isOwner || (g.enabled && !!g.access?.enabled);
 }
 
-/** Where a conversation's questions come from: the app's chat, or the person's WhatsApp (ADR 0062). */
-export const AI_CHANNELS = ["app", "whatsapp"] as const;
-export type AiChannel = (typeof AI_CHANNELS)[number];
+/** Where a conversation's questions come from: the app's chat, or the person's WhatsApp (ADR 0063). */
+export type AiChannel = "app" | "whatsapp";
 
 /** A conversation's name: the first line of its first question. */
 export function conversationTitle(question: string): string {
