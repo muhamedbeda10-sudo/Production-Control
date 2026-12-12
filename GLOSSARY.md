@@ -208,6 +208,11 @@ _Avoid_: toggle, setting (a Settings value is a figure the plant keeps), env swi
 
 ## Planning
 
+**Planning library**:
+The transformer models, their cut parts and gaps, the sheet cut minutes by thickness and the fin machine's rate by kVA that the planner plans with. Kept in the app's database and edited on Admin → Planning library (ADR 0043); the planner reads it back as its library files.
+_Avoid_: cutting library (the Cut parts table alone), library CSVs, planner database
+_Arabic_: مكتبة التخطيط
+
 **Plan method**:
 How the days of a plan are chosen: As file, Batch by model, Complete sets, Least scrap (automatic), or **Manual**.
 _Avoid_: objective, mode
