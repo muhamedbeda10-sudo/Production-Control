@@ -14,6 +14,9 @@ import { TraceSearch } from "@/components/TraceSearch";
 import { TraceView } from "@/components/TraceView";
 import { traceHref, trackerHref } from "@/lib/domain/links";
 import { timed } from "@/lib/server/timing";
+import { userCan } from "@/lib/server/access";
+import { engineActiveBoms } from "@/lib/server/bomMap";
+import { ActiveBomsList } from "@/components/BomMap";
 
 export const dynamic = "force-dynamic";
 
@@ -42,19 +45,26 @@ export default async function TracePage({
   // arrived from the weekly plan would be sent back to the wrong table
   const view = sp.view === "weekly" ? "weekly" : "";
 
-  // no target yet → the search-first landing
+  const me = await getCurrentUser();
+  // no target yet → the BoMs active on the line, each opening its map (#536, ADR 0065); the search for any other
+  const active = !bom && !mo && me && userCan(me, "tracker.read", line) ? await timed("trace.active", () => engineActiveBoms(line)) : null;
   if (!bom && !mo) {
     return (
-      <div className="space-y-6">
-        <PageHeader title="Trace" sub="Follow one order (MO) or code (BOM) through its whole life." />
-        <div className="rounded-2xl bg-surface border border-border/60 shadow-sm p-10 flex flex-col items-center gap-3 text-center">
-          <Search size={36} className="text-muted" aria-hidden />
-          <p className="text-sm text-muted">Type a code or an order number to trace it.</p>
-          <TraceSearch />
-        </div>
+      <div className="space-y-4">
+        <PageHeader title="Trace" sub="Every BoM active now, drawn down to each part; or follow any order (MO) or code (BOM) through its whole life.">
+          <TraceSearch line={line} />
+        </PageHeader>
+        {active ? <ActiveBomsList line={line} boms={active.boms} month={active.month} countedTo={active.countedTo} /> : (
+          <div className="rounded-2xl bg-surface border border-border/60 shadow-sm p-10 flex flex-col items-center gap-3 text-center">
+            <Search size={36} className="text-muted" aria-hidden />
+            <p className="text-sm text-muted">Type a code or an order number to trace it.</p>
+          </div>
+        )}
       </div>
     );
   }
+  // whether the person may fix the line's parts maps from the map (matrix partsMap.edit)
+  const canEditMap = !!me && userCan(me, "partsMap.edit", line);
 
   // a panel's trace is its own shape: orders on the chain and the rows that
   // moved them, not six components in a pipeline
@@ -78,11 +88,10 @@ export default async function TracePage({
         </div>
       );
     }
-    return <LvTraceView t={lt} />;
+    return <LvTraceView t={lt} canEditMap={canEditMap} />;
   }
 
   // the order's rows on the Close-out log, for whoever sees the Close-out log
-  const me = await getCurrentUser();
   const seesCloseout = canSeePath(hiddenTabsOf(me), "/closeout");
   const t = await timed("trace", () => withLine("TR", () => getTrace({ mo, bom }, { closeout: seesCloseout })));
 
@@ -107,7 +116,7 @@ export default async function TracePage({
   // a transformer BOM with no parts map (#268): its Parts # papers make no units; the panels' and boxes' papers use
   // their line's form legend
   const noPartsMap = !!t.bom && (await bomHasPartsMap(t.bom).catch(() => null)) === false;
-  return <TraceView t={t} planNo={planNo} view={view} closeout={seesCloseout} noPartsMap={noPartsMap} />;
+  return <TraceView t={t} planNo={planNo} view={view} closeout={seesCloseout} noPartsMap={noPartsMap} canEditMap={canEditMap} />;
 }
 
 /** "the panels or the meter boxes": links to the same search on the other two lines. */
