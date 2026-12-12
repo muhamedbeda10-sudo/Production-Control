@@ -1,5 +1,7 @@
 import "server-only";
 import { mapLineOf, partsMapGaps, partsMapView, reviewMapChange, reviewPartsMap, saveMapChange, savePartsMap, NOT_LOADED } from "@/lib/server/partsMap";
+import { bomPartsCheck } from "@/lib/server/bomPartsCheck";
+import { countByKind } from "@/lib/tracking/bomPartsCheck";
 import { libraryRowOf, libraryView, reviewLibraryChange, saveLibraryChange } from "@/lib/server/planLibrary";
 import { actorOf, userCan, forbiddenText } from "@/lib/server/access";
 import { UserError } from "@/lib/server/errors";
@@ -64,6 +66,19 @@ const getLibraryTable: ReadTool<{ table: LibTableId; model?: string; key?: strin
       total: v.total, rows: capped(rows, (r) => ({ key: r.key, ...Object.fromEntries(v.columns.map((c, j) => [c.header, r.cells[j]]).filter(([, x]) => x !== "")) })),
     }, [{ label: "Planning library", href: `/admin/library?table=${i.table}${v.model ? `&model=${encodeURIComponent(v.model)}` : ""}` }]);
   }, "read the planning library"),
+};
+
+const checkBomPartsTool: ReadTool<{ line: ProductLine; bom?: string }> = {
+  kind: "read", name: "check_bom_parts", title: "Checking the BoMs' parts", access: "partsMap.edit", cacheable: true,
+  description: "What is wrong with the parts of a line's active BoMs (an open MO on its plans or the weekly sheet in force), before a paper or a plan trips on it: a BoM whose papers find no map (no units made), a TR BoM with no cut parts in the Planning library (no plan cuts it), a laser cut part with no thickness or one no active laser in Plant setup cuts (the plan's release check fails), a map line the parts maps would refuse (component not on the line's parts list, a part # twice, bad pieces), a TR line linked to no cut part or to one the BoM does not have, a TR line whose pieces a unit differ from its cut parts', a cut part on no map line (never counted). Each finding has its fix in words and, when the assistant can prepare it, the card and what is known of its input (read get_parts_map / get_library_table for the rest, then one card per fix). LV and MB have no cut parts in the Planning library: only their map lines are checked. bom: one active BoM only.",
+  schema: { type: "object", additionalProperties: false, required: ["line"], properties: { line: LINE, bom: TEXT("One active BoM only.") } },
+  run: guarded(async (i, ctx) => {
+    if (!userCan(ctx.user, "partsMap.edit", i.line)) return { ok: false, text: forbiddenText("partsMap.edit") };
+    const r = await bomPartsCheck(i.line, i.bom ?? null);
+    if (!r) return { ok: false, text: NOT_LOADED };
+    if (i.bom && !r.boms) return { ok: false, text: `${i.bom} is not an active BoM of ${i.line} (no open MO on its plans or the weekly sheet in force).` };
+    return json({ line: i.line, bomsChecked: r.boms, findings: r.issues.length, byKind: countByKind(r.issues), issues: r.issues }, [{ label: "Parts maps", href: partsMapHref(i.line, i.bom ?? null) }]);
+  }, "check the BoMs' parts"),
 };
 
 // ---------------------------------------------------------------- a BoM's map seeded from the library
@@ -241,4 +256,4 @@ const libraryChange: ActionDef<LibIn> = {
   },
 };
 
-export const PARTS_TOOLS = [getPartsMap, getLibraryTable, proposeTool(seedMap), proposeTool(mapChange), proposeTool(libraryChange)] as const;
+export const PARTS_TOOLS = [getPartsMap, checkBomPartsTool, getLibraryTable, proposeTool(seedMap), proposeTool(mapChange), proposeTool(libraryChange)] as const;

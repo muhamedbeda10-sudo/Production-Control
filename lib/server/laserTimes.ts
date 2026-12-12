@@ -10,7 +10,7 @@ import { rowOrders } from "@/lib/tracking/cutPlanFeed";
 import { shiftNow } from "@/lib/tracking/intake";
 import { attDeptOf } from "@/lib/tracking/recordingLog";
 import { paperFeed } from "./cutPlan";
-import { machineInputOf, saveMachineRecord } from "./plant";
+import { laserMachines, machineInputOf, saveMachineRecord } from "./plant";
 import { plannerPost } from "./plannerApi";
 import { getRecordingSlot } from "./recordingSlot";
 import { UserError } from "./errors";
@@ -61,11 +61,7 @@ export async function laserTimes(o: { from?: string; to?: string } = {}, signal?
 
   const [feed, machines] = await Promise.all([
     paperFeed(),
-    prisma.libLaserCutParam.findMany({ distinct: ["machineCode"], select: { machineCode: true } }).then((codes) => prisma.machine.findMany({
-      where: { planCode: { in: codes.map((c) => c.machineCode) } },
-      select: { id: true, code: true, name: true, planCode: true, cutSpeedPct: true, handlingMinPerSheet: true, shiftHours: true, otHours: true, updatedAt: true },
-      orderBy: { planCode: "asc" },
-    })),
+    laserMachines({ id: true, code: true, name: true, planCode: true, cutSpeedPct: true, handlingMinPerSheet: true, shiftHours: true, otHours: true, updatedAt: true }),
   ]);
   if (!feed) return "The app has no recorded papers yet.";
   if (machines.length === 0) return "No machine in Plant setup has the plan code of a laser in the Planning library's laser cut parameters.";

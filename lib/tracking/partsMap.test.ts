@@ -192,6 +192,22 @@ describe("one parts list: a map line linked to its cut parts (#391)", () => {
     expect(links.get(1)!.libPcs).toBe(2);
   });
 
+  it("a name cut in two assemblies: the line's pieces are its own component's (#529)", () => {
+    const lugs: LibraryPart[] = [
+      { model_id: "B", assembly: "TC Top Cover", part_name: "Lifting lug", qty_per_unit: 2, in_cut_set: "Yes" },
+      { model_id: "B", assembly: "CB Cable Box", part_name: "Lifting lug", qty_per_unit: 1, in_cut_set: "Yes" },
+    ];
+    const { links } = libraryLinks([
+      { id: 1, libNames: ["Lifting lug"], component: "Top Cover", voided: null },
+      { id: 2, libNames: ["Lifting lug"], component: "Core", voided: null },
+    ], lugs);
+    expect(links.get(1)).toMatchObject({ libPcs: 2 });
+    expect(links.get(1)!.parts).toHaveLength(2); // both drawings still shown
+    expect(links.get(2)!.libPcs).toBe(3); // none of its own component: all of them, as before
+    // the Top Cover line alone takes the Top Cover's lug: the Cable Box's is on no line
+    expect(libraryLinks([{ id: 1, libNames: ["Lifting lug"], component: "Top Cover", voided: null }], lugs).untaken.map((p) => p.assembly)).toEqual(["CB Cable Box"]);
+  });
+
   it("one drawing, one line", () => {
     const fl = (libNames?: string[]): MapLineFields => ({ component: "Cable Box", partNo: 7, name: "Gland plates", pcs: 5, key: true, bent: false, libNames });
     const links = { library: null, elsewhere: new Set(["front cover"]) };
