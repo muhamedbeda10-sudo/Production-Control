@@ -6,7 +6,7 @@ import { Modal, ModalActions } from "@/components/Modal";
 import { Button, Field, IconButton, Input, Note, SectionCard, Select, Checkbox } from "@/components/primitives";
 import { TableFrame, useConfirm } from "@/components/DataTable";
 import { SHOP_LINES } from "@/lib/domain/lines";
-import { CAP_POOLS, CONFIDENCES, MEASURED_DAYS, poolLabel, type CapItemIn, type CapStepIn } from "@/lib/domain/capacity";
+import { CAP_POOLS, CONFIDENCES, MEASURED_DAYS, isFinRateStep, poolLabel, type CapItemIn, type CapStepIn } from "@/lib/domain/capacity";
 import { deleteStep, saveItem, saveLabour, saveMachineCapacity, saveStep } from "./actions";
 import type { Result } from "@/lib/domain/result";
 import type { CapacityData } from "./CapacityScreen";
@@ -121,7 +121,8 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
   );
 }
 
-function stepTime(s: CapStepIn): string {
+function stepTime(s: CapStepIn, data: CapacityData): string {
+  if (isFinRateStep(data.finMachines, data.machines, s)) return "Fin rates by kVA (Planning library)";
   if (s.ratePerDay !== null && s.ratePerDay > 0) return `${fmt(s.ratePerDay)} a machine-day`;
   const t = [s.loadMin, s.runMin, s.finishMin].reduce<number>((a, v) => a + (v ?? 0), 0);
   return s.loadMin === null && s.runMin === null && s.finishMin === null ? "—" : `${fmt(t, 2)} min`;
@@ -154,7 +155,7 @@ function ItemBlock({ item, data, canManage, pending, onSubmit, onEdit, onDelete 
           <TableFrame enlarge={false}>
             <table className="w-full text-xs border-collapse">
               <thead>
-                <tr><th className="p-1">#</th><th className="p-1">For</th><th className="p-1">Where</th><th className="p-1">Labour</th><th className="p-1 text-right">Setup</th><th className="p-1 text-right">Time</th><th className="p-1 text-right">Man-min</th><th className="p-1">Crew</th><th className="p-1">Confidence</th>{canManage && <th className="p-1" />}</tr>
+                <tr><th className="p-1">#</th><th className="p-1">For</th><th className="p-1">Where</th><th className="p-1">Labour</th><th className="p-1 text-right">Setup</th><th className="p-1 text-right">Time</th><th className="p-1 text-right">Man-min</th><th className="p-1">Crew</th><th className="p-1">Confidence</th>{canManage && <th className="p-1"><span className="sr-only">Actions</span></th>}</tr>
               </thead>
               <tbody>
                 {item.steps.map((s) => (
@@ -164,7 +165,7 @@ function ItemBlock({ item, data, canManage, pending, onSubmit, onEdit, onDelete 
                     <td className="p-1">{s.workCenterId ? `${center.get(s.workCenterId) ?? "?"}${s.machineCodes ? ` (${s.machineCodes})` : ""}` : "hand work"}</td>
                     <td className="p-1">{s.labourPool}</td>
                     <td className="p-1 text-right">{fmt(s.setupMin)}</td>
-                    <td className="p-1 text-right whitespace-nowrap">{stepTime(s)}</td>
+                    <td className="p-1 text-right whitespace-nowrap">{stepTime(s, data)}</td>
                     <td className="p-1 text-right">{fmt(s.manMin, 2)}</td>
                     <td className="p-1">{s.operators}+{s.helpers}</td>
                     <td className="p-1"><Badge tone={CONF_TONE[s.confidence] ?? "neutral"}>{s.confidence}</Badge></td>
@@ -215,7 +216,7 @@ function StepModal({ item, step, data, pending, onClose, onSave }: {
         <Field label="Load min / unit" layout="stack"><Input compact name="loadMin" inputMode="decimal" defaultValue={v(s?.loadMin)} /></Field>
         <Field label="Run min / unit" layout="stack"><Input compact name="runMin" inputMode="decimal" defaultValue={v(s?.runMin)} /></Field>
         <Field label="Finish min / unit" layout="stack"><Input compact name="finishMin" inputMode="decimal" defaultValue={v(s?.finishMin)} /></Field>
-        <Field label="Or units / machine-day" hint="Instead of the minutes: how many one machine makes in its day" layout="stack"><Input compact name="ratePerDay" inputMode="decimal" defaultValue={v(s?.ratePerDay)} /></Field>
+        <Field label="Or units / machine-day" hint={s && isFinRateStep(data.finMachines, data.machines, s) ? "On the fin machine the Planning library's fin rates by kVA count instead" : "Instead of the minutes: how many one machine makes in its day"} layout="stack"><Input compact name="ratePerDay" inputMode="decimal" defaultValue={v(s?.ratePerDay)} /></Field>
         <Field label="Man-min / unit" hint="Blank = the time × the crew" layout="stack"><Input compact name="manMin" inputMode="decimal" defaultValue={v(s?.manMin)} /></Field>
         <Field label="Operators" layout="stack"><Input compact name="operators" inputMode="numeric" defaultValue={s?.operators ?? 1} /></Field>
         <Field label="Helpers" layout="stack"><Input compact name="helpers" inputMode="numeric" defaultValue={s?.helpers ?? 0} /></Field>

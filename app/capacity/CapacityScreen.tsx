@@ -25,6 +25,8 @@ export interface CapacityData {
   machines: (CapMachineIn & { center: string; hoursPerDay: number })[];
   labour: (CapLabourIn & { hours: number; basis: LabourBasis })[];
   items: CapItemIn[];
+  /** The fin machine's codes: its rate-a-day steps are costed at the Planning library's fin rates (ADR 0043). */
+  finMachines: string[];
   scenarios: ScenarioRow[];
 }
 

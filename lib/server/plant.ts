@@ -27,6 +27,11 @@ export interface MachineDTO {
   thkMaxMm: number | null;
   productLines: string;
   note: string | null;
+  /** Its rate as the plant states it ("45-50") and in what, where from, how sure (ADR 0043; the planner reads it). */
+  rate: string | null;
+  rateUnit: string | null;
+  rateSource: string | null;
+  rateConfidence: string | null;
   active: boolean;
   sortOrder: number;
   crew: CrewDTO[];
@@ -83,6 +88,7 @@ export async function getPlant(): Promise<PlantData> {
     machines: machines.map((m) => ({
       id: m.id, code: m.code, name: m.name, dept: m.dept, center: m.center, workCenterId: m.workCenterId, planCode: m.planCode,
       thkMinMm: m.thkMinMm, thkMaxMm: m.thkMaxMm, productLines: m.productLines, note: m.note, active: m.active, sortOrder: m.sortOrder,
+      rate: m.rate, rateUnit: m.rateUnit, rateSource: m.rateSource, rateConfidence: m.rateConfidence,
       crew: m.crew
         .map((c) => ({ workerId: c.workerId, empId: c.worker.empId, name: c.worker.name, main: c.main, active: c.worker.active }))
         .sort((a, b) => Number(b.main) - Number(a.main) || a.name.localeCompare(b.name)),

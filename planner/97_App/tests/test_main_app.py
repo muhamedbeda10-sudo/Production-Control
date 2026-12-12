@@ -7,9 +7,11 @@ import app  # noqa: E402
 from core import capacity, library, main_app as M, runner as R  # noqa: E402
 
 KEY = 'test-key-123'
-MACHINES = [dict(planCode='BOD1', name='Bodor 3K (B4-10)', dept='Cut', center='Cutting', thkMinMm=1, thkMaxMm=16, lines=['TR', 'LV'], active=True),
+MACHINES = [dict(planCode='BOD1', name='Bodor 3K (B4-10)', dept='Cut', center='Cutting', thkMinMm=1, thkMaxMm=16, lines=['TR', 'LV'], active=True,
+                 rate='', rateSource=None, rateConfidence='High'),
             dict(planCode='BOD2', name='Bodor 6K', dept='Cut', center='Cutting', thkMinMm=1, thkMaxMm=20, lines=['TR'], active=False),
-            dict(planCode='NEW1', name='New laser', dept='Cut', center='Cutting', thkMinMm=None, thkMaxMm=None, lines=['LV'], active=True),
+            dict(planCode='NEW1', name='New laser', dept='Cut', center='Cutting', thkMinMm=None, thkMaxMm=None, lines=['LV'], active=True,
+                 hoursPerDay=16.5, rate='120', rateUnit='parts/day', rateSource=None),
             dict(planCode=None, name='Welding robot', dept='Welding', center='Line', lines=['TR'], active=True)]
 
 LIBRARY = []    # what the fake app answers on /api/planning/library (empty: it fails)
@@ -79,17 +81,22 @@ class MainAppTest(unittest.TestCase):
 
     def test_machines_from_plant_setup(self):
         """ADR 0014: the machine list is the app's (Plant setup, read over HTTP with PLANNING_SHARED_KEY): its names,
-        thickness range and active flag are read-only here; only the capacity (hours a day) stays the library's."""
+        thickness range and active flag are read-only here; its hours a day and rate are Plant setup's too (ADR 0043 step 5),
+        an app that sends none leaves the library's."""
         t = library.get_table(app.CFG, 'machines')
         self.assertEqual(t['source'], 'Production Control')
         by = {r['machine_id']: r for r in t['rows']}
         self.assertEqual(sorted(by), ['BOD1', 'BOD2', 'NEW1'])            # no planning code -> not a planning machine
         self.assertEqual(by['BOD1']['machine_name'], 'Bodor 3K (B4-10)')
         self.assertEqual(by['BOD1']['thickness_range_mm'], '1-16')
-        self.assertEqual(by['BOD1']['hours_per_day'], '22')                # capacity stays the library's
+        self.assertEqual(by['BOD1']['hours_per_day'], '22')                # none sent: the library's stays
+        self.assertEqual(by['NEW1']['hours_per_day'], '16.5')              # Plant setup's (ADR 0043 step 5)
+        self.assertEqual((by['NEW1']['rate_value'], by['NEW1']['rate_unit']), ('120', 'parts/day'))
+        self.assertTrue(by['BOD1']['rate_source'].startswith('Speeds in'))  # null / blank sent: the file's stays
+        self.assertEqual(by['BOD1']['confidence'], 'High')                   # sent: Plant setup's wins over the file's
         self.assertEqual(by['BOD2']['active'], 'no')
         self.assertIn('machine_name', t['readonly_columns'])
-        self.assertTrue(any('NEW1' in n for n in t['notes']))               # no capacity in the library
+        self.assertFalse(any('NEW1' in n for n in t['notes']))              # its hours come from Plant setup now
         self.assertTrue(any('left out' in n and 'HEG' in n for n in t['notes']))
 
     def test_capacity_inactive_machine_has_no_hours(self):

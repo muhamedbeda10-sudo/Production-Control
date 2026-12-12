@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   dailyCapacity, labourHoursPerDay, lvItemCode, machineHoursPerDay, parseKva, parseSimInput, routeFor, setupGaps, simulateLoad, whatIfDemands, stepRefusal, machineCapRefusal, readCapNumber, loadTone,
-  trOrderDemands, workDays, lvOrderDemand, parseMix, type CapItemIn, type CapMachineIn, type CapModel, type CapStepIn,
+  trOrderDemands, workDays, lvOrderDemand, parseMix, finRateFor, withFinRate, type CapItemIn, type CapMachineIn, type CapModel, type CapStepIn,
 } from "./capacity";
 
 const machine = (over: Partial<CapMachineIn>): CapMachineIn => ({
@@ -291,5 +291,38 @@ describe("setup checks", () => {
   });
   it("tones a load", () => {
     expect([loadTone(1.2), loadTone(0.9), loadTone(0.5), loadTone(null)]).toEqual(["over", "tight", "ok", "none"]);
+  });
+});
+
+describe("fin rates (ADR 0043 step 5: the planning library's, one figure with the planner)", () => {
+  const rates = [{ kvaMin: 0, kvaMaxExcl: 500, unitsPerDay: 37 }, { kvaMin: 500, kvaMaxExcl: 1000, unitsPerDay: 30 }, { kvaMin: 1000, kvaMaxExcl: null, unitsPerDay: 25 }];
+  const withFin = (items: CapItemIn[]): CapModel => ({ ...model(items), fin: { rates, machines: ["B5-02"] } });
+
+  it("finRateFor picks the band that holds the kVA (bottom in, top out)", () => {
+    expect([100, 499, 500, 630, 999, 1000, 4000].map((k) => finRateFor(rates, k))).toEqual([37, 37, 30, 30, 30, 25, 25]);
+    expect(finRateFor([{ kvaMin: 100, kvaMaxExcl: 200, unitsPerDay: 9 }], 50)).toBeNull();
+  });
+
+  it("a step on the fin machine takes the order's fin rate; other steps and rate-less steps stay", () => {
+    const m = withFin([]);
+    const fin = step({ workCenterId: 2, machineCodes: "B5-02", ratePerDay: 25 });
+    expect(withFinRate(m, fin, 630).ratePerDay).toBe(30);
+    expect(withFinRate(m, step({ workCenterId: 2, ratePerDay: 25 }), 630).ratePerDay).toBe(30); // whole center = the fin machine
+    const bodor = step({ workCenterId: 1, machineCodes: "B4-10", ratePerDay: 25 });
+    expect(withFinRate(m, bodor, 630)).toBe(bodor);
+    const timed = step({ workCenterId: 2, machineCodes: "B5-02", runMin: 10 });
+    expect(withFinRate(m, timed, 630)).toBe(timed);
+    expect(withFinRate(model([]), fin, 630)).toBe(fin); // no library rates: as set on the step
+    const mixed: CapModel = { ...m, machines: [...m.machines, machine({ id: 5, code: "B5-03", workCenterId: 2 })] };
+    expect(withFinRate(mixed, step({ workCenterId: 2, ratePerDay: 25 }), 630).ratePerDay).toBe(25); // a centre shared with another machine
+    expect(withFinRate(m, step({ workCenterId: 2, machineCodes: "B5-02", ratePerDay: 0, runMin: 12 }), 630).ratePerDay).toBe(0); // no rate given
+  });
+
+  it("the load of a 630 kVA order is costed at 30 fin sets a day, not its band's 25", () => {
+    const tn = item({ steps: [step({ workCenterId: 2, machineCodes: "B5-02", labourPool: "Cut", ratePerDay: 25, manMin: 0 })] });
+    const demand = [{ ref: "MO-1", line: "TR" as const, code: "TN", kva: 630, fg: null, qty: 30 }];
+    const fin = (m: CapModel) => simulateLoad(m, demand, "2026-12-05", 3).resources.find((r) => r.key.includes("2"))?.loadHours;
+    expect(fin(withFin([tn]))).toBe(22); // 30 / 30 a day = one 22 h day
+    expect(fin(model([tn]))).toBe(26.4);
   });
 });

@@ -20,6 +20,11 @@ ASSY = ('CF', 'TC', 'TN', 'CB')
 STD_AREA = 1220 * 2440
 
 
+def _machine_figures(lib):
+    """where the machines' hours and rates come from: Plant setup (ADR 0043 step 5), or the library file when not connected"""
+    return 'Plant setup' if lib.get('machine_source') == 'Production Control' else '02_Machines/machines.csv'
+
+
 def _csv(path):
     if not os.path.exists(path):
         return []
@@ -125,7 +130,7 @@ def compute(plan, lib, day_limits, bodor_load=None):
             m = lib['machines'].get(mid, {})
             cap = 0.0 if m.get('active') == 'no' else _f(m.get('hours_per_day'))
             res_add(mid, name=m.get('machine_name') or mid, kind='machine', unit='h', confidence=m.get('confidence') or '',
-                    source=f"{lib.get('machine_source') or 'library'}: machine; 02_Machines/machines.csv hours_per_day; load = " + ("the plan's Bodor minutes (same as the release check)"
+                    source=f"{_machine_figures(lib)} hours_per_day; load = " + ("the plan's Bodor minutes (same as the release check)"
                                                                                  if bodor_load is not None else 'sheets to issue x sheet_cut_times.csv minutes'))
             cells.append(dict(day=d, resource=mid, load=round(load.get(mid, 0), 2), capacity=cap))
     if miss_thk:
@@ -160,7 +165,7 @@ def compute(plan, lib, day_limits, bodor_load=None):
     heg = [r for r in plan.get('profiles') or [] if str(r.get('Machine') or '').lower().startswith('hegstar')]
     if heg and hcap:
         res_add('HEG', name=hm.get('machine_name') or 'Hegstar', kind='machine', unit='frame sets', confidence=hm.get('confidence') or '',
-                source=f"02_Machines/machines.csv HEG rate {hm.get('rate_value')} {hm.get('rate_unit') or ''} (lower figure)".strip())
+                source=f"{_machine_figures(lib)} HEG rate {hm.get('rate_value')} {hm.get('rate_unit') or ''} (lower figure)".strip())
         for d in days:
             u = {}
             for r in heg:

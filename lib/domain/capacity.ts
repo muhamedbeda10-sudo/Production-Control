@@ -110,11 +110,41 @@ export interface CapLabourIn {
   shiftHours: number;
 }
 
+/** The fin machine's rate by kVA (the planning library's Fin rates, ADR 0043): complete fin sets a day for
+ *  kvaMin <= kVA < kvaMaxExcl (null: no top). */
+export interface FinRateIn { kvaMin: number; kvaMaxExcl: number | null; unitsPerDay: number }
+
 export interface CapModel {
   centers: CapCenterIn[];
   machines: CapMachineIn[];
   items: CapItemIn[];
   labour: CapLabourIn[];
+  /** The fin rates and the codes of the fin machine (Plant setup's plan code FIN): a step on it is costed at the rate
+   *  of the order's kVA, the one figure the planner uses too (ADR 0043 step 5), not at its own band's. */
+  fin?: { rates: FinRateIn[]; machines: string[] };  // set only when the library has fin rates; codes as splitCodes gives them
+}
+
+/** The fin sets a day at this kVA (the planner's core/capacity.fin_rate), null when no band holds it. */
+export function finRateFor(rates: readonly FinRateIn[], kva: number): number | null {
+  return rates.find((r) => kva >= r.kvaMin && (r.kvaMaxExcl === null || kva < r.kvaMaxExcl))?.unitsPerDay ?? null;
+}
+
+/** A step given as a rate a day on the fin machine only (its codes, else a work centre that holds the fin machine
+ *  alone): its rate is the library's by kVA, not its own. */
+export function isFinRateStep(finMachines: readonly string[], machines: readonly Pick<CapMachineIn, "code" | "workCenterId">[], step: Pick<CapStepIn, "ratePerDay" | "machineCodes" | "workCenterId">): boolean {
+  if (!finMachines.length || step.ratePerDay === null || step.ratePerDay <= 0) return false;
+  const codes = splitCodes(step.machineCodes);
+  if (codes.length) return codes.every((c) => finMachines.includes(c));
+  // a whole-centre step: only a centre that holds the fin machine alone
+  const inCenter = splitCodes(machines.filter((m) => m.workCenterId === step.workCenterId).map((m) => m.code).join(","));
+  return inCenter.length > 0 && inCenter.every((c) => finMachines.includes(c));
+}
+
+/** A routed step on the fin machine at the fin rate of the order's kVA; any other step as it is. */
+export function withFinRate(model: CapModel, step: CapStepIn, kva: number): CapStepIn {
+  if (!model.fin || !isFinRateStep(model.fin.machines, model.machines, step)) return step;
+  const rate = finRateFor(model.fin.rates, kva);
+  return rate === null ? step : { ...step, ratePerDay: rate };
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -310,7 +340,8 @@ export function loadDemands(model: CapModel, demands: CapDemand[]): Loaded {
     if (route.usedDefaultKva) warnings.add(`${d.ref}: no kVA on the order — costed at ${DEFAULT_KVA} kVA`);
     for (const seq of route.missingSeqs) gaps.push({ ref: d.ref, item: item.code, why: `step ${seq}: no figures for ${d.fg ? `FG ${d.fg}` : "it"} and no general step` });
     if (route.steps.length === 0 && route.missingSeqs.length === 0) gaps.push({ ref: d.ref, item: item.code, why: "the item has no route" });
-    for (const step of route.steps) {
+    for (const routed of route.steps) {
+      const step = withFinRate(model, routed, d.kva ?? DEFAULT_KVA);
       const q = Math.max(0, d.qtyByPool?.[step.labourPool] ?? d.qty);
       if (q <= 0) continue;
       const group = step.workCenterId !== null ? res(machineGroup(model, step.workCenterId, splitCodes(step.machineCodes))) : null;
