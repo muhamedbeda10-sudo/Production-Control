@@ -47,6 +47,11 @@ export const saveMachineSchema = z.object({
   lines,
   sortOrder,
   note: typed(500, "note"),
+  // its rate as the plant states it (ADR 0043: Plant setup is the one capacity source; the planner reads it)
+  rate: typed(100, "rate"),
+  rateUnit: typed(200, "rate unit"),
+  rateSource: typed(300, "rate source"),
+  rateConfidence: typed(100, "rate confidence"),
 });
 export const setMachineActiveSchema = z.object({ id: id("Invalid machine."), active });
 export const saveMachineCrewSchema = z.object({ machineId: id("Invalid machine."), crew: typed(100_000, "crew list") });

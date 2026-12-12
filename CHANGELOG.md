@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Changed
+- **One capacity source: Plant setup** (#418 step 5, ADR 0043). The planner takes each machine's hours a day and rate from Plant setup (`GET /api/planning/machines` now sends `hoursPerDay`, `rate`, `rateUnit`, `rateSource`, `rateConfidence`); `machines.csv` only fills what an older app does not send. A machine's rate (what it makes a day, in what, where from, how sure) is now changed on Admin › Plant setup (the machine's window, "Its rate"; Change history), as its hours a day already were on Capacity. On the server today the figures are the same (Bodor 1 / 2, Fin, GR and Hegstar: 22 h a day, rates as in the file). The Capacity tab costs a step on the fin machine at the Planning library's fin rate of the order's kVA (the planner's figure) instead of its own kVA band, and its Setup says so. **Figures that move:** fin sets a day for 301-499 kVA 30 → 37 and for 501-999 kVA (630, 750, 800) 25 → 30; every other kVA unchanged.
+
 ## 2026-12-12 midday (dev `7957652` into master: the planning library in the app, parts maps beside the cut parts, the planner's Library and Database screens removed)
 
 ### Deploy notes

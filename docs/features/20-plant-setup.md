@@ -11,7 +11,7 @@ A place is deactivated once its work centres are; it is deleted only while it ho
 The department and kind are the `dept` and `center` every machine already carried: a machine in the centre takes both (`saveWorkCenter` writes them on its machines too), so the shift log's machine stops (`machineWorkCentre`) count a machine added here like the others — a test holds every kind of work to a centre the stops count.
 A centre is deactivated once its machines are; it is deleted only while it holds none.
 
-**Machines** (`Machine`): the plant's asset code (`B4-10`), a name, the work centre, an order, and what a plan needs to put work on it — the **plan code** (the cutting-plan library's id: `BOD1`, `PUN4`, `HEG`; unique), the **thinnest and thickest** it cuts in mm (blank = not limited) and the lines it works for — and a note.
+**Machines** (`Machine`): the plant's asset code (`B4-10`), a name, the work centre, an order, and what a plan needs to put work on it — the **plan code** (the cutting-plan library's id: `BOD1`, `PUN4`, `HEG`; unique), the **thinnest and thickest** it cuts in mm (blank = not limited) and the lines it works for — and a note; and **its rate** as the plant states it (`rate` "45-50", `rateUnit`, `rateSource`, `rateConfidence`; ADR 0043: Plant setup is the one capacity source, the planner reads it with the hours a day from `GET /api/planning/machines`).
 A machine is never deleted: it is deactivated, and leaves the shift log's lists, keeping every stop, record, queue line and sheet cut that names it.
 A machine with records keeps its department (`deptMoveRefusal`): it moves to another centre of the same department only, so its records stay where they were counted.
 The page counts the Fabrication machines with no plan code yet.
