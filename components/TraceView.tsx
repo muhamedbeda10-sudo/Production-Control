@@ -351,6 +351,7 @@ const LEDGER_COLS: SheetCols<LedgerRow> = {
   date: { get: (r) => r.dateISO, text: (v) => (typeof v === "string" ? formatDate(v) : "") },
   mo: (r) => r.mo,
   stage: { get: (r) => r.dept, text: (v) => (typeof v === "string" ? deptLabel(v) : "") },
+  machine: (r) => r.machine || null,
   item: (r) => r.item,
   partsNo: (r) => r.partsNo || null,
   pieces: (r) => r.pieces,
@@ -387,7 +388,9 @@ function Ledger({ t }: { t: TraceResult }) {
   const byOrder = t.scope === "bom";
   // papers written by Parts # (#453): the part numbers and the pieces each paper wrote, beside the units it counted
   const hasParts = t.ledger.some((l) => l.partsNo);
-  const span = 5 + (byOrder ? 1 : 0) + (hasParts ? 2 : 0);
+  // recording is per machine (#475): the machine each paper names
+  const hasMachine = t.ledger.some((l) => l.machine);
+  const span = 5 + (byOrder ? 1 : 0) + (hasParts ? 2 : 0) + (hasMachine ? 1 : 0);
   return (
     <Card title="Ledger" sub="the papers on it as the Plan Tracker counts them, with its opening and what a later stage carries: an item's rows of a stage add up to its figure">
         <TableFrame sheet={ledgerSheet} className="max-h-[34rem] overflow-y-auto">
@@ -396,7 +399,9 @@ function Ledger({ t }: { t: TraceResult }) {
               <tr className="text-left">
                 <th className="px-4 py-2 font-bold">Date<SheetButton col="date" name="Date" /></th>
                 {byOrder && <th className="px-3 py-2 font-bold">MO<SheetButton col="mo" name="MO" /></th>}
-                <th className="px-3 py-2 font-bold">Stage<SheetButton col="stage" name="Stage" /></th><th className="px-3 py-2 font-bold text-center">Item<SheetButton col="item" name="Item" /></th>
+                <th className="px-3 py-2 font-bold">Stage<SheetButton col="stage" name="Stage" /></th>
+                {hasMachine && <th className="px-3 py-2 font-bold" title="The machine the paper names">Machine<SheetButton col="machine" name="Machine" /></th>}
+                <th className="px-3 py-2 font-bold text-center">Item<SheetButton col="item" name="Item" /></th>
                 {hasParts && <th className="px-3 py-2 font-bold text-center" title="The Parts # the paper wrote">Parts #<SheetButton col="partsNo" name="Parts #" /></th>}
                 {hasParts && <th className="px-3 py-2 font-bold text-center" title="The pieces the paper wrote">Pieces<SheetButton col="pieces" name="Pieces" /></th>}
                 <th className="px-3 py-2 font-bold text-center" title="Units it counted toward the order's figure">Qty<SheetButton col="qty" name="Qty" /></th><th className="px-3 py-2 font-bold pr-4">Source<SheetButton col="source" name="Source" /></th>
@@ -415,6 +420,7 @@ function Ledger({ t }: { t: TraceResult }) {
                     </td>
                   )}
                   <td className="px-3 py-1.5">{deptLabel(l.dept)}</td>
+                  {hasMachine && <td className="px-3 py-1.5 text-xs whitespace-nowrap">{l.machine || "—"}</td>}
                   <td className="px-3 py-1.5 text-center font-bold">{l.item}</td>
                   {hasParts && <td className="px-3 py-1.5 text-center tabnum">{l.partsNo || "—"}</td>}
                   {hasParts && <td className="px-3 py-1.5 text-center tabnum">{l.partsNo && l.pieces !== null ? formatQty(l.pieces) : "—"}</td>}
