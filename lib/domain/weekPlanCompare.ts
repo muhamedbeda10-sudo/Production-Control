@@ -3,7 +3,8 @@
 // (ADR 0049 backlog), what the plan on the machines cuts, and why they differ where the app knows. The sheet side is
 // the planner's own feed (lib/domain/planningFeed.ts), the plan side the Machine plan's units per order
 // (completeUnits): nothing is planned or counted again here. TR only: the planner cuts transformers alone. Pure.
-import { FEED_ITEMS, type FeedItem, type WeeklyPlanFeed } from "./planningFeed";
+import { orderKey } from "./cutPlan";
+import { FEED_ITEMS, isFeedItem, moKeyOf, type FeedItem, type WeeklyPlanFeed } from "./planningFeed";
 
 /** What the plan on the machines holds of an order's component (the Machine plan's orders: `mo` "" = planned by BoM). */
 export interface PlanOrderUnits { model: string; mo: string; item: string; planned: number; lastDay: string }
@@ -29,9 +30,9 @@ export interface WeekCompareRow {
 
 /** What the app knows about a BoM and an order, for the reasons. */
 export interface WeekCompareFacts {
-  /** The BoMs with cut parts in the Planning library, lower case (the planner cuts only these). */
+  /** The BoMs with cut parts in the Planning library, by bomKey (the planner cuts only these). */
   libraryBoms: ReadonlySet<string>;
-  /** The BoMs with no Parts Map, lower case (their papers are not counted by part). */
+  /** The BoMs with no Parts Map, by bomKey (their papers are not counted by part). */
   noPartsMap: ReadonlySet<string>;
   /** Units of an MO's component cut to date on the Plan Tracker; null when it is not a TR order there. */
   cut: (mo: string, item: FeedItem) => number | null;
@@ -43,78 +44,62 @@ export interface WeekCompare {
   counts: Record<WeekCompareRow["kind"], number>;
 }
 
-const key = (s: string) => s.trim().toUpperCase();
-const lc = (s: string) => s.trim().toLowerCase();
-const isFeedItem = (s: string): s is FeedItem => (FEED_ITEMS as readonly string[]).includes(s.toUpperCase());
+/** A BoM's key: trimmed, spaces collapsed, lower case (as the parts maps and the library are matched). */
+export const bomKey = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
 /** Compares the weekly sheet (as the planner's feed) with the plan on the machines, per MO and component. */
 export function compareWeekPlans(feed: WeeklyPlanFeed, plan: readonly PlanOrderUnits[], facts: WeekCompareFacts): WeekCompare {
-  // the plan's units by MO + component, and by BoM + component for what it planned with no MO
-  const byMo = new Map<string, { planned: number; lastDay: string; model: string }>(), byBom = new Map<string, { left: number; lastDay: string }>();
-  const later = (a: string, b: string) => (a > b ? a : b);
+  // the plan's units by MO + component, or by BoM + component for what it planned with no MO (orderKey, #258)
+  type Planned = { mo: string; model: string; item: FeedItem; planned: number; lastDay: string };
+  const byMo = new Map<string, Planned>(), byBom = new Map<string, Planned>();
   for (const p of plan) {
-    if (!isFeedItem(p.item)) continue;
-    const it = p.item.toUpperCase(), mo = p.mo.trim();
-    if (mo && mo !== "-") {
-      const k = `${key(mo)}|${it}`, was = byMo.get(k);
-      byMo.set(k, { planned: (was?.planned ?? 0) + p.planned, lastDay: later(was?.lastDay ?? "", p.lastDay), model: p.model });
-    } else {
-      const k = `${lc(p.model)}|${it}`, was = byBom.get(k);
-      byBom.set(k, { left: (was?.left ?? 0) + p.planned, lastDay: later(was?.lastDay ?? "", p.lastDay) });
-    }
+    const it = p.item.toUpperCase();
+    if (!isFeedItem(it)) continue;
+    const noMo = orderKey(p).startsWith("BOM:"), map = noMo ? byBom : byMo;
+    const k = `${noMo ? bomKey(p.model) : moKeyOf(p.mo)}|${it}`;
+    const was = map.get(k) ?? { mo: noMo ? "" : p.mo.trim(), model: p.model, item: it, planned: 0, lastDay: "" };
+    map.set(k, { ...was, planned: was.planned + p.planned, lastDay: p.lastDay > was.lastDay ? p.lastDay : was.lastDay });
   }
-  // the sheet's units by MO + component (one MO however the sheet spells it), in the sheet's order
-  type Ask = { mo: string; model: string; item: FeedItem; sheet: number; added: number; days: Set<string> };
+  // the sheet's units by MO + component (one MO however the sheet spells it), in the sheet's order, with what the
+  // plan's own rows for it cut
+  type Ask = { mo: string; model: string; item: FeedItem; sheet: number; added: number; firstOven: string; planned: number; lastCut: string };
   const asks = new Map<string, Ask>();
   for (const r of feed.rows) {
     for (const it of FEED_ITEMS) {
-      const k = `${key(r.mo)}|${it}`;
-      const a = asks.get(k) ?? { mo: r.mo.trim(), model: r.model, item: it, sheet: 0, added: 0, days: new Set<string>() };
-      for (const [d, q] of Object.entries(r.days)) if (q[it] > 0) { a.sheet += q[it]; a.days.add(d); }
+      const k = `${moKeyOf(r.mo)}|${it}`, own = byMo.get(k);
+      const a = asks.get(k) ?? { mo: r.mo.trim(), model: r.model, item: it, sheet: 0, added: 0, firstOven: "", planned: own?.planned ?? 0, lastCut: own?.lastDay ?? "" };
+      for (const [d, q] of Object.entries(r.days)) if (q[it] > 0) { a.sheet += q[it]; if (!a.firstOven || d < a.firstOven) a.firstOven = d; }
       a.sheet += r.balance?.[it] ?? 0;
       a.added += (r.added ?? []).reduce((n, x) => n + x[it], 0);
       asks.set(k, a);
     }
   }
-  const firstOven = (a: Ask) => [...a.days].sort()[0] ?? "";
-  // what each order's own plan rows cut; an order the plan cuts by its BoM (no MO) takes the BoM's units, the order
-  // needed first first (a balance before any oven day); a pooled share has no day of its own, so no oven-day check
-  const got = new Map<string, { planned: number; lastCut: string }>();
-  for (const k of asks.keys()) got.set(k, { planned: byMo.get(k)?.planned ?? 0, lastCut: byMo.get(k)?.lastDay ?? "" });
-  const byNeed = [...asks].sort(([, a], [, b]) => (firstOven(a) || "0").localeCompare(firstOven(b) || "0"));
-  for (const [k, a] of byNeed) {
-    const pool = byBom.get(`${lc(a.model)}|${a.item}`), g = got.get(k)!, short = a.sheet + a.added - g.planned;
-    if (!pool || pool.left <= 0 || short <= 0) continue;
-    const take = Math.min(pool.left, short);
-    pool.left -= take; g.planned += take;
+  // an order the plan cuts by its BoM (no MO) takes the BoM's units, the order needed first first (a balance before
+  // any oven day); a pooled share has no cutting day of its own, so no oven-day check
+  for (const a of [...asks.values()].sort((x, y) => x.firstOven.localeCompare(y.firstOven))) {
+    const pool = byBom.get(`${bomKey(a.model)}|${a.item}`), short = a.sheet + a.added - a.planned;
+    if (!pool || pool.planned <= 0 || short <= 0) continue;
+    const take = Math.min(pool.planned, short);
+    pool.planned -= take; a.planned += take;
   }
   const rows: WeekCompareRow[] = [];
-  for (const [k, a] of asks) {
-    const g = got.get(k)!;
-    if (a.sheet + a.added === 0 && g.planned === 0) continue;
-    rows.push(rowOf({ mo: a.mo, model: a.model, item: a.item, sheet: a.sheet, added: a.added, planned: g.planned, firstOven: firstOven(a), lastCut: g.lastCut }, facts));
+  for (const a of asks.values()) {
+    if (a.sheet + a.added > 0 || a.planned > 0) rows.push(rowOf(a, facts));
   }
   // what the plan cuts that the sheet does not ask this week
-  for (const [k, p] of byMo) {
-    if (asks.has(k)) continue;
-    const [mo, it] = k.split("|") as [string, FeedItem];
-    rows.push(rowOf({ mo, model: p.model, item: it, sheet: 0, added: 0, planned: p.planned, firstOven: "", lastCut: p.lastDay }, facts));
-  }
-  for (const [k, p] of byBom) {
-    if (p.left <= 0) continue;
-    const [model, it] = k.split("|") as [string, FeedItem];
-    rows.push(rowOf({ mo: "", model, item: it, sheet: 0, added: 0, planned: p.left, firstOven: "", lastCut: p.lastDay }, facts));
-  }
+  for (const [k, p] of byMo) if (!asks.has(k)) rows.push(rowOf({ ...p, sheet: 0, added: 0, firstOven: "", lastCut: p.lastDay }, facts));
+  for (const p of byBom.values()) if (p.planned > 0) rows.push(rowOf({ ...p, sheet: 0, added: 0, firstOven: "", lastCut: p.lastDay }, facts));
   const counts = { same: 0, less: 0, more: 0, notPlanned: 0, notOnSheet: 0 };
   for (const r of rows) counts[r.kind]++;
   return { week: feed.week, rows, counts };
 }
 
-function rowOf(r: Omit<WeekCompareRow, "kind" | "why">, facts: WeekCompareFacts): WeekCompareRow {
+function rowOf(a: Omit<WeekCompareRow, "kind" | "why">, facts: WeekCompareFacts): WeekCompareRow {
+  const r: Omit<WeekCompareRow, "kind" | "why"> = { mo: a.mo, model: a.model, item: a.item, sheet: a.sheet, added: a.added, planned: a.planned, firstOven: a.firstOven, lastCut: a.lastCut };
   const asked = r.sheet + r.added;
   const kind: WeekCompareRow["kind"] = r.planned === asked ? "same" : r.planned === 0 ? "notPlanned" : asked === 0 ? "notOnSheet" : r.planned < asked ? "less" : "more";
   const why: string[] = [];
-  const bom = lc(r.model);
+  const bom = bomKey(r.model);
   if (kind === "notPlanned" || kind === "less") {
     if (!facts.libraryBoms.has(bom)) why.push("its BoM has no cut parts in the Planning library, so the planner cannot cut it");
     const cut = r.mo ? facts.cut(r.mo, r.item) : null;

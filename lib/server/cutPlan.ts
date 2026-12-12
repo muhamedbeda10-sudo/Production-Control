@@ -9,9 +9,11 @@ import { engineTracker, reportFor } from "@/lib/server/tracking";
 import { isItem } from "@/lib/domain/constants";
 import { parseISODate, toISODate, serialOf } from "@/lib/domain/dates";
 import {
-  carryFromReplaced, carryPieces, completeUnits, creditedUnits, orderKey, planLines, planMachineCode,
+  carryFromReplaced, carryPieces, completeUnits, creditedUnits, orderKey, planLines, planMachineCode, unitKey,
   type PlannerPlan, type ProgressLine,
 } from "@/lib/domain/cutPlan";
+import type { PlanOrderUnits } from "@/lib/domain/weekPlanCompare";
+import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { cutLogRows, lineCuts, partNamesOf, type CutLine, type CutLogRow, type LineCutsCtx } from "@/lib/tracking/cutPlanFeed";
 
 // The machine plan (lib/domain/cutPlan.ts): the planner's accepted plans
@@ -238,11 +240,7 @@ async function paperFeed(): Promise<PaperFeed | null> {
   return {
     rows: cutLogRows(rep.inp, rep.out),
     ctx: { planCodeOf, partNames: partNamesOf(rep.inp.pmap ?? []), bomOfMo: (mo) => orders.get(mo)?.bom ?? null },
-    trackerCut: (mo, item) => {
-      const it = item.toUpperCase();
-      const o = orders.get(mo.toLowerCase());
-      return o && isItem(it) ? o.items[it].cut : null;
-    },
+    trackerCut: trackerCutOf(t.tr),
   };
 }
 
@@ -319,6 +317,40 @@ export interface MachinePlanData {
   papers: { read: boolean; unmatched: number };
 }
 
+/** The plan Machine plan opens on: the asked one; else the active one whose days hold today; else the newest active. */
+function pickPlan<P extends { id: number; active: boolean; firstDay: string; lastDay: string }>(plans: readonly P[], planId: number | null | undefined, today: string): P | null {
+  return (planId ? plans.find((p) => p.id === planId) : null) ??
+    plans.find((p) => p.active && p.firstDay <= today && today <= p.lastDay) ??
+    plans.find((p) => p.active) ??
+    plans[0] ??
+    null;
+}
+
+/** What a Machine plan asks of each order's component (completeUnits' planned, no papers read) and the last day it
+ *  cuts it: the week plans' comparison (#527). The plan is picked as Machine plan picks it; null when there is none. */
+export async function machinePlanUnits(planId?: number | null): Promise<{ plan: { id: number; name: string; firstDay: string; lastDay: string; active: boolean }; orders: PlanOrderUnits[] } | null> {
+  const today = toISODate((await getRecordingSlot()).date);
+  const plans = (await prisma.cutPlan.findMany({ orderBy: [{ active: "desc" }, { firstDay: "desc" }], take: 30, select: { id: true, name: true, firstDay: true, lastDay: true, active: true } }))
+    .map((p) => ({ ...p, firstDay: toISODate(p.firstDay), lastDay: toISODate(p.lastDay) }));
+  const plan = pickPlan(plans, planId, today);
+  if (!plan) return null;
+  const lines = await prisma.cutPlanLine.findMany({ where: { cutPlanId: plan.id }, select: { day: true, model: true, mo: true, item: true, part: true, units: true, qtyPcs: true } });
+  const lastCut = new Map<string, string>();
+  for (const l of lines) { const k = unitKey(l), d = toISODate(l.day); if ((lastCut.get(k) ?? "") < d) lastCut.set(k, d); }
+  const orders = [...completeUnits(lines.map((l) => ({ ...l, cutPcs: 0 })))].map(([k, o]) => ({ model: o.model, mo: o.mo, item: o.item, planned: o.planned, lastDay: lastCut.get(k) ?? "" }));
+  return { plan, orders };
+}
+
+/** An MO's item cut to date on the Plan Tracker (its Fab), from the tracker's TR rows; null when not a TR order there. */
+export function trackerCutOf(tr: readonly MasterTrackerRow[]): (mo: string, item: string) => number | null {
+  const orders = new Map(tr.map((r) => [r.mo.toLowerCase(), r]));
+  return (mo, item) => {
+    const it = item.toUpperCase();
+    const o = orders.get(mo.toLowerCase());
+    return o && isItem(it) ? o.items[it].cut : null;
+  };
+}
+
 export async function getMachinePlan(planId?: number | null): Promise<MachinePlanData> {
   const today = toISODate((await getRecordingSlot()).date);
   const all = await prisma.cutPlan.findMany({
@@ -330,13 +362,7 @@ export async function getMachinePlan(planId?: number | null): Promise<MachinePla
     importedAt: p.importedAt.toISOString(), importedBy: p.importedBy, actualsSentAt: p.actualsSentAt?.toISOString() ?? null, actualsSentBy: p.actualsSentBy,
     replacedBy: p.replacedBy?.name ?? null, replacedAt: p.replacedAt?.toISOString() ?? null,
   }));
-  // the asked plan; else the active one whose days hold today; else the newest active
-  const pick =
-    (planId ? plans.find((p) => p.id === planId) : null) ??
-    plans.find((p) => p.active && p.firstDay <= today && today <= p.lastDay) ??
-    plans.find((p) => p.active) ??
-    plans[0] ??
-    null;
+  const pick = pickPlan(plans, planId, today);
   const machines = await prisma.machine.findMany({
     where: { OR: [{ planCode: { not: null } }, { dept: "Cut" }] },
     orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
