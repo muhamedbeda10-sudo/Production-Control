@@ -1,5 +1,5 @@
 // The Sources tab: the records behind each report number, per department and shift (D202; H5 S2, the grid goes to the Excel writer in S4).
-import { blank, eq, isNum, lc, padRow, str, trimS, type Cell, type Grid, type Row } from "../values";
+import { blank, eq, isNum, lc, padRow, shortName, str, trimS, type Cell, type Grid, type Row } from "../values";
 import { WEEKDAY_SHORT as DWD } from "../../../domain/rules/calendar";
 import { fmtDMY, ymd } from "../dates";
 import { msnBom } from "../mtr";
@@ -13,6 +13,8 @@ export const SRC_R0 = 4; // the first sheet row of the Sources tab's blocks
 export const SRC_KHEAD = ['Short: next unit', 'Short: all', 'Units to finish', 'MO', 'kVA', 'FG  ·  BoM', 'Per unit', 'Part', 'Reserved loose part', 'The next unit needs', 'Pieces tab'];
 /** A 0 in the parts tables reads as nothing: the cell is left empty (Beda 12-12: easy to read). */
 const blank0 = (v: number): Cell => (v > 0 ? v : '');
+/** A key part as the parts tables name it: '#4  Core clamp bridge'. */
+const partLabel = (b: Bucket, n: number): string => '#' + n + '  ' + (b.map[n].name || '');
 export const SRC_UHEAD = ['Units made', 'Cut this shift', 'Used in the units', 'MO', 'kVA', 'FG  ·  BoM', 'Per unit', 'Part', 'Reserved before', 'Used from reserved', 'Reserved after'];
 export const SRC_HEAD = ['Date', 'Shift', 'Machine', 'MO', 'kVA', 'FG  ·  BoM', 'Parts #', 'Part  (KEY = makes the unit)', 'Qty', 'Counted', 'Log row'];
 // The text says 'sets' (shown on the Sources tab as the sheet had it): a wording change re-takes the number lock, so it waits for a RULE PR.
@@ -87,20 +89,18 @@ export function sourcesReport(ctx: SourcesReportDeps) {
     const r0 = srcAt[key] = SRC_R0 + srcRows.length;
     srcPush(['T', title, '', '', '', '', 'Shown: ' + str(shown)]);
     srcPush(['W', how]);
-    if (!recs.length) { srcPush(['N', 'No record behind this number on this day']); srcEnd[r0] = SRC_R0 + srcRows.length - 1; return r0; }
-    // a stage recorded by Parts #: its parts tables say it all, the papers' rows are on the Log (Beda 12-12: not needed here);
-    // a whole component on the paper (no Parts #) is in no parts table, and a row not counted is a warning: those rows stay
-    const parted = !!(made && made.length) || !!(more && more.length), rows = parted ? recs.filter(function (x) { return blank(x[6]) || str(x[9]).slice(0, 2) === 'no'; }) : recs;
-    if (rows.length) {
+    const hasMade = !!(made && made.length), hasMore = !!(more && more.length);
+    if (!recs.length && !hasMade && !hasMore) { srcPush(['N', 'No record behind this number on this day']); srcEnd[r0] = SRC_R0 + srcRows.length - 1; return r0; }
+    if (recs.length) {
       srcPush((['H'] as Row).concat(head));
-      rows.forEach(function (x) { srcPush((['R'] as Row).concat(x)); });
+      recs.forEach(function (x) { srcPush((['R'] as Row).concat(x)); });
     }
-    if (made && made.length) { // how the units of the cell were made (Beda 09-12 09:40, D205)
+    if (hasMade) { // how the units of the cell were made (Beda 09-12 09:40, D205)
       srcPush(['N', 'HOW THE UNITS WERE MADE  ·  per MO, the units whose last KEY part was done in this shift, and per KEY part the pieces that made them: reserved pieces from earlier days first (oldest first), then this shift\'s. Used = units x pcs per unit.']);
       srcPush((['K'] as Row).concat(SRC_UHEAD));
       made.forEach(function (x) { srcPush((['U'] as Row).concat(x)); });
     }
-    if (more && more.length) { // the KEY parts still missing to make whole units of the loose pieces (Beda 09-12 08:36, D203; easy to read, 12-12)
+    if (hasMore) { // the KEY parts still missing to make whole units of the loose pieces (Beda 09-12 08:36, D203; easy to read, 12-12)
       srcPush(['N', 'TO MAKE WHOLE UNITS  ·  for each MO, its KEY parts. Reserved loose part = pieces cut for the MO and not yet in a whole unit (any day). Short = pieces still to cut: for the next unit, and for all the units its reserved loose parts start. The full parts list: Pieces tab.']);
       srcPush((['K'] as Row).concat(SRC_KHEAD));
       more.forEach(function (x) { srcPush((['G'] as Row).concat(x)); });
@@ -123,16 +123,16 @@ export function sourcesReport(ctx: SourcesReportDeps) {
       const gl = Object.keys(pg).map(function (gk) { return pg[gk]; }).filter(function (g) { return g.bks.indexOf(x.bk) >= 0; }).sort(function (a, c) { return a.c.seq - c.c.seq; });
       const c0 = gl[0] && gl[0].c, o = c0 ? c0.order : ppMO(x), r = c0 && at[lc(c0.moKey + '|' + str(c0.stage) + '|' + str(c0.part))];
       const mo = (o ? str(o.mo) || ('SOI ' + str(o.soi)) : x.ref) + (gl.length > 1 ? '  (+' + (gl.length - 1) + ')' : ''), kv = o ? str(o.product).split(' · ')[0] : '', fb = o ? fgBom(o) : str(x.model || x.fg);
-      const short = function (n: number) { return (b.map[n].name || 'Part ' + n).replace(/\s*\([^)]*\)/g, ''); }; // the short name: no '(HV / LV)' notes
+      const short = function (n: number) { return shortName(b.map[n].name || 'Part ' + n); };
       const next = nums.filter(function (n) { return have[n] < b.map[n].pcs; }).map(function (n) { return short(n) + ' ×' + (b.map[n].pcs - have[n]); }).join('  ·  ');
       const link = r ? '=HYPERLINK("' + pcsAt(r) + '","Pieces ▸")' : 'extra: MOs done';
       nums.forEach(function (n, j) {
         const p = b.map[n].pcs, h = have[n];
-        out.push([blank0(p - h), blank0(k * p - h), j ? '' : blank0(k), j ? '' : mo, j ? '' : kv, j ? '' : fb, p, '#' + n + '  ' + (b.map[n].name || ''), blank0(h), j ? '' : next, j ? '' : link]);
+        out.push([blank0(p - h), blank0(k * p - h), j ? '' : blank0(k), j ? '' : mo, j ? '' : kv, j ? '' : fb, p, partLabel(b, n), blank0(h), j ? '' : next, j ? '' : link]);
       });
       un.forEach(function (n, j) {
         const f = !nums.length && !j;
-        out.push(['', '', f ? blank0(k) : '', f ? mo : '', f ? kv : '', f ? fb : '', '', '#' + n + '  (not in this model\'s parts map: pieces only)', all[n], f ? next : '', f && r ? link : '']);
+        out.push(['', '', '', f ? mo : '', f ? kv : '', f ? fb : '', '', '#' + n + '  (not in this model\'s parts map: pieces only)', all[n], '', f && r ? link : '']); // f: no key part listed, so k = 0 and nothing is next
       });
     });
     return out;
@@ -149,7 +149,7 @@ export function sourcesReport(ctx: SourcesReportDeps) {
       const o = ppMO(x), kv = o ? str(o.product).split(' · ')[0] : '', fb = o ? fgBom(o) : str(x.model || x.fg), mo = mos.length ? mos.join(' / ') : (o ? str(o.mo) : x.ref);
       nums.forEach(function (n, j) {
         const p = b.map[n].pcs, lb = Math.max(0, (z[n] || 0) - s0 * p), cut = (all[n] || 0) - (z[n] || 0), used = u * p;
-        out.push([j ? '' : u, blank0(cut), used, j ? '' : mo, j ? '' : kv, j ? '' : fb, p, '#' + n + '  ' + (b.map[n].name || ''), blank0(lb), blank0(Math.min(lb, used)), blank0(Math.max(0, (all[n] || 0) - (s0 + u) * p))]);
+        out.push([j ? '' : u, blank0(cut), used, j ? '' : mo, j ? '' : kv, j ? '' : fb, p, partLabel(b, n), blank0(lb), blank0(Math.min(lb, used)), blank0(Math.max(0, (all[n] || 0) - (s0 + u) * p))]);
       });
     });
     const m = /^([\d,]+) units?/.exec(str(v)), cu = m ? +m[1].replace(/,/g, '') : isNum(v) ? v : 0;
@@ -173,8 +173,13 @@ export function sourcesReport(ctx: SourcesReportDeps) {
     const title = label.toUpperCase() + '  ·  ' + lines.join(' / ') + '  ·  ' + (cb ? 'Cutting = Bending' : stage) + '  ·  ' + day + '  ·  ' + srcShTxt(); // the item first, plain to see (Beda 09-12 08:36)
     const how = shot ? 'Shot blasting: whole components (pieces when Parts # are given) recorded on this day.' : (cb ? 'TX Bending = the Cutting figure (D148): the rows are the cutting records. ' : '') + SRC_HOW;
     if (cb) stage = 'Cutting';
-    const recs = srcLogRecs(srcLogRows(lines, stage, part, shot)); if (!recs.length && (v === 0 || v === '0')) return v; // a 0 with no record: no block
-    return srcLink(v, srcBlock(lines.join('|') + '|' + stage + '|' + part + '|' + (shot ? 'shot' : ''), title, v, how, SRC_HEAD, recs, shot ? null : srcMissing(lines, stage, part), shot ? null : srcMade(lines, stage, part, v)));
+    const rows = srcLogRows(lines, stage, part, shot); if (!rows.length && (v === 0 || v === '0')) return v; // a 0 with no record: no block
+    const more = shot || !rows.length ? null : srcMissing(lines, stage, part), made = shot || !rows.length ? null : srcMade(lines, stage, part, v);
+    // a stage recorded by Parts #: its parts tables say it all, the papers' rows are on the Log (Beda 12-12: not needed here);
+    // a whole component on the paper (no Parts #) is in no parts table, and a row not counted is a warning: those rows stay
+    const parted = !!(more && more.length) || !!(made && made.length);
+    const recs = srcLogRecs(parted ? rows.filter(function (i) { return !(logX[i].partNos && logX[i].partNos.length) || logIJ[i][0].charAt(0) !== '✓'; }) : rows);
+    return srcLink(v, srcBlock(lines.join('|') + '|' + stage + '|' + part + '|' + (shot ? 'shot' : ''), title, v, how, SRC_HEAD, recs, more, made));
   }
   function srcDelivery(part: Cell, label: string, v: Cell) { // the MTR lines supplied to Area 2 on the report day for one component
     const recs: Grid = [], day = rdNum ? DWD[ymd(RD)[3]] + ' ' + fmtDMY(RD) : '';
