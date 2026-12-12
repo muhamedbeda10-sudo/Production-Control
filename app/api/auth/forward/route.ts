@@ -1,6 +1,6 @@
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
-import { forwardVerdict, PLANNING_PATH } from "@/lib/domain/planning";
+import { forwardVerdict, planningRefusal, PLANNING_PATH } from "@/lib/domain/planning";
 
 // Forward auth for Planning (lib/domain/planning.ts): the server's router asks
 // here, with the browser's cookie, before it lets a request through to the
@@ -13,9 +13,12 @@ export const dynamic = "force-dynamic";
 
 async function check(request: Request): Promise<Response> {
   const user = await getCurrentUser();
+  // the request the router holds: its path decides the admin-only pages (#416)
+  const asked = new URL(request.headers.get("x-forwarded-uri") ?? PLANNING_PATH, "http://router.invalid").pathname;
+  const refusal = user ? planningRefusal({ seesPlanning: canSeePath(hiddenTabsOf(user), PLANNING_PATH), isAdmin: user.isAdmin }, asked) : null;
   const verdict = forwardVerdict({
     signedIn: !!user,
-    allowed: !!user && canSeePath(hiddenTabsOf(user), PLANNING_PATH),
+    allowed: !!user && refusal === null,
     method: request.headers.get("x-forwarded-method") ?? request.method,
     accept: request.headers.get("accept") ?? "",
   });
@@ -25,7 +28,7 @@ async function check(request: Request): Promise<Response> {
     headers.set("X-Atc-User-Id", String(user.id));
     headers.set("X-Atc-User", encodeURIComponent(user.name));
   }
-  const body = verdict.status === 403 ? "Planning is not opened for this account — ask the owner (Users & Permissions → Planning)." : null;
+  const body = verdict.status === 403 ? refusal : null;
   return new Response(body, { status: verdict.status, headers });
 }
 

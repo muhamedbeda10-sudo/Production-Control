@@ -85,34 +85,34 @@ describe("ADR 0009: session lifetime (SEC-8): 14 days unused, 30 days at most", 
 
 describe("permission checks", () => {
   it("an admin follows their ticks like everyone else", () => {
-    const admin = mkUser({ isAdmin: true, perms: "cut.edit" });
-    expect(hasPerm(admin, "cut.edit")).toBe(true);
+    const admin = mkUser({ isAdmin: true, perms: "shifts.cut" });
+    expect(hasPerm(admin, "shifts.cut")).toBe(true);
     // unticked: not allowed, admin or not
     expect(hasPerm(admin, "closeout.edit")).toBe(false);
   });
 
   it("a key outside the catalog (nothing to tick) stays admin-only", () => {
     expect(hasPerm(mkUser({ isAdmin: true, perms: "" }), "not.a.key")).toBe(true);
-    expect(hasPerm(mkUser({ perms: "cut.edit" }), "not.a.key")).toBe(false);
+    expect(hasPerm(mkUser({ perms: "shifts.cut" }), "not.a.key")).toBe(false);
   });
 
   it("a non-admin is gated strictly by their perms CSV", () => {
-    const u = mkUser({ perms: "cut.edit,plans.import" });
-    expect(hasPerm(u, "cut.edit")).toBe(true);
+    const u = mkUser({ perms: "shifts.cut,plans.import" });
+    expect(hasPerm(u, "shifts.cut")).toBe(true);
     expect(hasPerm(u, "plans.import")).toBe(true);
     expect(hasPerm(u, "closeout.edit")).toBe(false);
   });
 
-  it("an old tracker-column key holds Fabrication's merged key; a removed screen's key holds nothing", () => {
-    expect(hasPerm(mkUser({ perms: "tracker.cut" }), "cut.edit")).toBe(true);
+  it("an old key nothing checks any more holds nothing", () => {
+    // Fabrication's tick key and its old tracker-column alias left with #416
+    expect(userPerms(mkUser({ perms: "tracker.cut,cut.edit" })).size).toBe(0);
     const u = mkUser({ perms: "tracker.weld,welding.edit,tracker.status" });
-    expect(hasPerm(u, "cut.edit")).toBe(false);
     expect(hasPerm(u, "welding.edit")).toBe(false); // the Floor pages' record key is gone with them
   });
 
   it("userPerms drops unknown keys", () => {
-    const set = userPerms(mkUser({ perms: "cut.edit,bogus.key" }));
-    expect(set.has("cut.edit")).toBe(true);
+    const set = userPerms(mkUser({ perms: "shifts.cut,bogus.key" }));
+    expect(set.has("shifts.cut")).toBe(true);
     expect(set.has("bogus.key")).toBe(false);
   });
 

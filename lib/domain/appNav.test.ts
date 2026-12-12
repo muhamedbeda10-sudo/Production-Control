@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { appNav, navHere, navSearchPages, type NavAccess, type NavLocation } from "./appNav";
 import { matchPages } from "./globalSearch";
 
-const ALL_PERMS = ["cut.edit", "welding.edit", "tracker.shp", "painting.edit", "tracker.delivered", "lv.punching", "lv.bending", "lv.painting", "plant.manage", "workers.manage"];
+const ALL_PERMS = ["welding.edit", "tracker.shp", "painting.edit", "tracker.delivered", "lv.punching", "lv.bending", "lv.painting", "plant.manage", "workers.manage"];
 const owner: NavAccess = { canSee: () => true, isAdmin: true, isOwner: true, perms: ALL_PERMS };
 const at = (pathname: string, more: Partial<NavLocation> = {}): NavLocation => ({ pathname, line: "TR", ...more });
 const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.includes(href);
@@ -57,8 +57,9 @@ describe("appNav: what an account may open", () => {
   it("a non-admin holding one admin key sees that page under its own name", () => {
     const nav = appNav({ canSee: () => true, isAdmin: false, isOwner: false, perms: ["plant.manage"] }, at("/tracker"));
     const admin = nav.find((s) => s.id === "admin")!;
-    // Planning's library is open to whoever opens Planning, as before
+    // Planning's library is open to whoever opens Planning, as before; its Database is the admins' (#416)
     expect(admin.pages.map((p) => p.label)).toEqual(["Plant Setup", "Planning library"]);
+    expect(admin.pages.find((p) => p.label === "Planning library")!.views).toEqual([]);
     expect(nav.find((s) => s.id === "planning")!.pages.map((p) => p.label)).toEqual(["Plans", "Machine plan", "Capacity"]);
   });
 

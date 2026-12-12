@@ -144,11 +144,10 @@
      status pills or the brand green speak */
   --req-tint: #cdeef1;
   --req-fg: #0a5560;
-  /* the trackers' Close-out columns and the Close-out log: what the ERP has closed is not a
+  /* the Close-out log (Closing): what the ERP has closed is not a
      stage of ours, so it reads in the ERP's own plum (#714B67, its title bar) — the
      header in the plum itself, the cells in a wash of it with the plum as ink */
   --closeout-head: #714b67;
-  --closeout-head-fg: #ffffff;
   --closeout-tint: #e4d0de;
   --closeout-fg: #5e3656;
   /* the shift log's two shifts: a warm sun for the day shift (07:00–16:00),
@@ -309,7 +308,6 @@ html.dark {
   --req-tint: #183539;
   --req-fg: #8fdbe2;
   --closeout-head: #5e3c55;
-  --closeout-head-fg: #ffffff;
   --closeout-tint: #3d2737;
   --closeout-fg: #e2bfd7;
   --shift-day-bg: #3b2a1c;
