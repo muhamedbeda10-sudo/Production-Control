@@ -7,7 +7,7 @@
 // Pure: the server (lib/server/bomPartsCheck.ts) hands it the maps, the library and Plant setup's lasers.
 import type { ProductLine } from "@/lib/domain/lines";
 import { round3 } from "@/lib/domain/material";
-import { libraryLinks, libraryOfModel, mapLineIssues, norm, PMAP_LINES, type LibraryPart, type MapLineFields } from "./partsMap";
+import { componentOfAssembly, libraryLinks, libraryOfModel, mapLineIssues, norm, PMAP_LINES, type LibraryPart, type MapLineFields } from "./partsMap";
 
 /** What a finding is. */
 export type PartsIssueKind =
@@ -67,7 +67,7 @@ function libraryFindings(bom: string, lib: readonly LibraryPart[], lasers: reado
   for (const p of lib.filter(isLaserPart)) {
     const thk = thkOf(p), name = String(p.part_name ?? "").trim();
     if (thk === null) out.push({ line: "TR", map: bom, kind: "noThickness", what: `${name} (${p.part_id ?? "?"}) has no thickness: the plan cannot put it on a laser or a sheet.`, fix: "Type its thickness (thk_mm) from the drawing.", card: libCard(p) });
-    else if (lasers?.length && !anyCuts(lasers, thk)) out.push({ line: "TR", map: bom, kind: "thicknessNotCut", what: `${name} (${p.part_id ?? "?"}) is ${thk} mm: no active laser cuts it (${lasers.map(rangeWords).join(", ")}), so the plan's release check fails.`, fix: "Check its thickness on the drawing; if it is right, a laser's range in Plant setup (Thinnest / Thickest) must hold it." , card: libCard(p) });
+    else if (lasers?.length && !anyCuts(lasers, thk)) out.push({ line: "TR", map: bom, kind: "thicknessNotCut", what: `${name} (${p.part_id ?? "?"}) is ${thk} mm: no active laser cuts it (${lasers.map(rangeWords).join(", ")}), so the plan's release check fails.`, fix: "Check its thickness on the drawing; if it is right, a laser's range in Plant setup (Thinnest / Thickest) must hold it.", card: libCard(p) });
   }
   return out;
 }
@@ -86,7 +86,19 @@ function linkFindings(bom: string, lines: readonly CheckLine[], lib: readonly Li
       out.push({ line: "TR", map: bom, kind: "piecesDiffer", what: `${label(l.fields)}: ${l.fields.pcs} pieces a unit on the map, ${link.libPcs} in its cut parts.`, fix: `Set the map's pieces to ${link.libPcs} if the library is right, else correct the cut parts' quantity.`, card: edit(l, { pcs: link.libPcs }) });
     }
   }
-  for (const p of untaken) out.push({ line: "TR", map: bom, kind: "partOnNoLine", what: `Cut part ${p.name}${p.size ? ` (${p.size})` : ""} × ${p.qty} is on no line of the map: its pieces are never counted.`, fix: "Add it to the drawings of its line, or add a line for it.", card: { tool: "propose_parts_map_change", input: { kind: "add", line: "TR", map: bom, set: { name: p.name, pcs: p.qty, drawings: [p.name] } } } });
+  // one finding per drawing name and component (two sizes of one part are one line's)
+  const loose = new Map<string, { name: string; component: string; qty: number; sizes: string[] }>();
+  for (const p of untaken) {
+    const component = componentOfAssembly(p.assembly), k = `${norm(p.name)}|${norm(component)}`;
+    const g = loose.get(k) ?? { name: p.name, component, qty: 0, sizes: [] };
+    g.qty = round3(g.qty + p.qty); if (p.size) g.sizes.push(p.size);
+    loose.set(k, g);
+  }
+  for (const g of loose.values()) out.push({
+    line: "TR", map: bom, kind: "partOnNoLine", what: `Cut part ${g.name}${g.component ? ` (${g.component})` : ""}${g.sizes.length ? ` ${g.sizes.join(", ")}` : ""} × ${g.qty} is on no line of the map: its pieces are never counted.`,
+    fix: "Add it to the drawings of its component's line, or add a line for it.",
+    card: { tool: "propose_parts_map_change", input: { kind: "add", line: "TR", map: bom, set: { ...(g.component ? { component: g.component } : {}), name: g.name, pcs: g.qty, drawings: [g.name] } } },
+  });
   return out;
 }
 
@@ -94,34 +106,40 @@ function linkFindings(bom: string, lines: readonly CheckLine[], lib: readonly Li
  * Every finding on a line's active BoMs. `boms`: the active BoMs (Trace's landing list) and whether their papers find a
  * map; `maps`: each map's live lines in the engine's order, by its model (lower case); `parts`: the line's parts list;
  * `library`: the TR BoMs' cut parts in the library (any rows: the cut set is taken here); `lasers`: the active lasers'
- * ranges (null: Plant setup has none, so no thickness is checked against a range).
+ * ranges (none: no laser part is cut; null: Plant setup has no laser, so no thickness is checked against a range).
  */
 export function checkBomParts(a: {
   line: ProductLine; boms: readonly { bom: string; hasMap: boolean }[]; maps: ReadonlyMap<string, readonly CheckLine[]>;
   parts: readonly string[]; library: readonly LibraryPart[]; lasers: readonly LaserRange[] | null;
 }): PartsIssue[] {
   const out: PartsIssue[] = [], checked = new Set<string>();
+  let laserParts = false;
   const checkMap = (map: string) => {
     const k = norm(map), lines = a.maps.get(k);
     if (!lines?.length || checked.has(k)) return;
     checked.add(k);
     out.push(...lineFindings(a.line, map, lines, a.parts));
   };
+  const seen = new Set<string>();
   for (const { bom, hasMap } of a.boms) {
+    if (seen.has(norm(bom))) continue;
+    seen.add(norm(bom));
     const lib = a.line === "TR" ? libraryOfModel(a.library, bom) : [];
     if (a.line === "TR" && !lib.length) out.push({ line: "TR", map: bom, kind: "noCutParts", what: `${bom} has no cut parts in the Planning library's cut set: no cutting plan cuts it.`, fix: "Add its cut parts in Planning library › Cut parts (from its drawings)." });
     if (!hasMap) {
       out.push(a.line === "TR"
         ? { line: "TR", map: bom, kind: "noMap", what: `${bom} has no parts map: its papers by Parts # make no units.`, fix: lib.length ? "Start its map from the library's cut parts." : "Add its cut parts first, then start its map.", ...(lib.length ? { card: { tool: "propose_parts_map_seed" as const, input: { bom } } } : {}) }
-        : { line: a.line, map: bom, kind: "noMap", what: `${bom}'s papers find no map lines (its own or ${PMAP_LINES[a.line].join(" / ")}): its papers by Parts # make no units.`, fix: "Add the line's map lines.", card: { tool: "propose_parts_map_change", input: { kind: "add", line: a.line, map: PMAP_LINES[a.line][0] } } });
+        : { line: a.line, map: bom, kind: "noMap", what: `${bom}'s papers find no map lines (its own or ${PMAP_LINES[a.line].join(" / ")}): its papers by Parts # make no units.`, fix: `Add map lines to the map its papers' line names (${PMAP_LINES[a.line].join(" or ")}).`, card: { tool: "propose_parts_map_change", input: { kind: "add", line: a.line } } });
     }
     checkMap(bom);
     if (a.line === "TR") {
       out.push(...libraryFindings(bom, lib, a.lasers));
+      laserParts ||= lib.some(isLaserPart);
       const lines = a.maps.get(norm(bom));
       if (lines?.length && lib.length) out.push(...linkFindings(bom, lines, lib));
     }
   }
+  if (laserParts && a.lasers?.length === 0) out.push({ line: "TR", map: "Plant setup", kind: "thicknessNotCut", what: "No laser is active in Plant setup: no plan can put these BoMs' laser parts on a machine.", fix: "Switch a laser on in Plant setup." });
   // a box line's BoMs read their line's generic maps (the engine's last look-up)
   if (a.line !== "TR" && a.boms.length) PMAP_LINES[a.line].forEach(checkMap);
   return out;

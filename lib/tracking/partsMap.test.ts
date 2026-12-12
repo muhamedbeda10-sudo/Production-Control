@@ -204,6 +204,8 @@ describe("one parts list: a map line linked to its cut parts (#391)", () => {
     expect(links.get(1)).toMatchObject({ libPcs: 2 });
     expect(links.get(1)!.parts).toHaveLength(2); // both drawings still shown
     expect(links.get(2)!.libPcs).toBe(3); // none of its own component: all of them, as before
+    // the Top Cover line alone takes the Top Cover's lug: the Cable Box's is on no line
+    expect(libraryLinks([{ id: 1, libNames: ["Lifting lug"], component: "Top Cover", voided: null }], lugs).untaken.map((p) => p.assembly)).toEqual(["CB Cable Box"]);
   });
 
   it("one drawing, one line", () => {

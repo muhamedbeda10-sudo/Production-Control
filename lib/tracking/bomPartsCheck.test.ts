@@ -38,6 +38,9 @@ describe("checkBomParts (#529)", () => {
     const r = checkBomParts({ line: "TR", boms: [{ bom: "B1", hasMap: false }], maps: new Map(), parts: TR_PARTS, library, lasers }).filter((i) => i.kind !== "noMap");
     expect(r.map((i) => [i.kind, i.card?.input.key])).toEqual([["noThickness", "a"], ["thicknessNotCut", "b"]]);
     expect(r[1].what).toContain("BOD1 0–16 mm");
+    // every laser switched off: one finding, not one per part
+    const off = checkBomParts({ line: "TR", boms: [{ bom: "B1", hasMap: false }], maps: new Map(), parts: TR_PARTS, library, lasers: [] }).filter((i) => i.kind === "thicknessNotCut");
+    expect(off.map((i) => i.map)).toEqual(["Plant setup"]);
     // no laser known in Plant setup: no range to hold a thickness against
     expect(checkBomParts({ line: "TR", boms: [{ bom: "B1", hasMap: false }], maps: new Map(), parts: TR_PARTS, library, lasers: null }).map((i) => i.kind)).not.toContain("thicknessNotCut");
   });
@@ -52,7 +55,19 @@ describe("checkBomParts (#529)", () => {
     const r = checkBomParts({ line: "TR", boms: [{ bom: "B1", hasMap: true }], maps, parts: TR_PARTS, library, lasers: LASERS });
     expect(r.map((i) => i.kind)).toEqual(["piecesDiffer", "lineUnlinked", "unknownDrawing", "partOnNoLine", "partOnNoLine"]);
     expect(r[0].card).toEqual({ tool: "propose_parts_map_change", input: { kind: "edit", line: "TR", line_id: 1, set: { pcs: 2 } } });
-    expect(r[3].card?.input).toMatchObject({ kind: "add", map: "B1", set: { name: "Bottom", pcs: 1, drawings: ["Bottom"] } });
+    expect(r[3].card?.input).toMatchObject({ kind: "add", map: "B1", set: { component: "Tank", name: "Bottom", pcs: 1, drawings: ["Bottom"] } });
+  });
+
+  it("a name cut in two assemblies: each line counts its own, the other assembly's part left on no line is named once", () => {
+    const library = [
+      part({ part_id: "a", assembly: "TC Top Cover", part_name: "Lifting lug", qty_per_unit: 2 }),
+      part({ part_id: "b", assembly: "CB Cable Box", part_name: "Lifting lug", qty_per_unit: 1, size_text: "3thx50x40" }),
+      part({ part_id: "c", assembly: "CB Cable Box", part_name: "Lifting lug", qty_per_unit: 1, size_text: "3thx60x40" }),
+    ];
+    const maps = new Map([["b1", [line(1, { component: "Top Cover", name: "Lug", pcs: 2, libNames: ["Lifting lug"] })]]]);
+    const r = checkBomParts({ line: "TR", boms: [{ bom: "B1", hasMap: true }, { bom: "b1 ", hasMap: true }], maps, parts: TR_PARTS, library, lasers: LASERS });
+    expect(r.map((i) => i.kind)).toEqual(["partOnNoLine"]);
+    expect(r[0].what).toBe("Cut part Lifting lug (Cable Box) 3thx50x40, 3thx60x40 × 2 is on no line of the map: its pieces are never counted.");
   });
 
   it("box lines: map lines the parts maps refuse, on the line's generic maps once whatever the BoMs; a part # twice flags the later line", () => {
@@ -71,7 +86,8 @@ describe("checkBomParts (#529)", () => {
   it("a meter box BoM whose papers find no map lines is pointed at the MB map", () => {
     const r = checkBomParts({ line: "MB", boms: [{ bom: "DMB-4", hasMap: false }], maps: new Map(), parts: ["Box"], library: [], lasers: null });
     expect(r).toHaveLength(1);
-    expect(r[0]).toMatchObject({ kind: "noMap", card: { tool: "propose_parts_map_change", input: { kind: "add", line: "MB", map: "MB" } } });
+    expect(r[0]).toMatchObject({ kind: "noMap", card: { tool: "propose_parts_map_change", input: { kind: "add", line: "MB" } } });
+    expect(r[0].fix).toContain("(MB)");
     expect(countByKind(r)).toEqual({ noMap: 1 });
   });
 });

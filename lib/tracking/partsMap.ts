@@ -285,22 +285,25 @@ export const linkedPart = (p: LibraryPart): LinkedPart => {
 };
 
 /**
- * Each live line's link to the BoM's library parts (`lib`: libraryOfModel), and the library parts no live line names
- * (a gap of the one list: a drawing the papers never count). Voided lines take no part.
+ * Each live line's link to the BoM's library parts (`lib`: libraryOfModel), and the library parts no live line takes
+ * (a gap of the one list: a drawing the papers never count). A line whose component cuts one of its names takes that
+ * name's parts of its component and of none, leaving another component's to that component's line (#529: the Top
+ * Cover's lug line does not count the Cable Box's lug); else all of them. Voided lines take no part.
  */
 export function libraryLinks<R extends { id: number; libNames: readonly string[]; voided: unknown; component?: string }>(rows: readonly R[], lib: readonly LibraryPart[]): { links: Map<number, LineLink>; untaken: LinkedPart[] } {
   const byName = new Map<string, LibraryPart[]>();
   for (const p of lib) byName.set(norm(p.part_name), [...(byName.get(norm(p.part_name)) ?? []), p]);
-  const taken = new Set<string>(), links = new Map<number, LineLink>();
+  const taken = new Set<LibraryPart>(), links = new Map<number, LineLink>();
   for (const r of rows) {
-    const parts: LinkedPart[] = [], unknown: string[] = [];
-    for (const n of uniqueNames(r.libNames)) { const ps = byName.get(norm(n)); if (ps) parts.push(...ps.map(linkedPart)); else unknown.push(n); }
-    if (!r.voided) for (const p of parts) taken.add(norm(p.name));
-    const own = parts.filter((p) => !!r.component && norm(componentOfAssembly(p.assembly)) === norm(r.component));
-    const counted = own.length ? own : parts;
-    links.set(r.id, { parts, unknown, libPcs: counted.length ? round3(counted.reduce((t, p) => t + p.qty, 0)) : null });
+    const found: LibraryPart[] = [], unknown: string[] = [];
+    for (const n of uniqueNames(r.libNames)) { const ps = byName.get(norm(n)); if (ps) found.push(...ps); else unknown.push(n); }
+    // another component's parts of a name are that component's line's (a part of no known component stays with this one)
+    const mine = (p: LibraryPart) => !componentOfAssembly(p.assembly) || norm(componentOfAssembly(p.assembly)) === norm(r.component);
+    const counted = r.component && found.some((p) => componentOfAssembly(p.assembly) && mine(p)) ? found.filter(mine) : found;
+    if (!r.voided) for (const p of counted) taken.add(p);
+    links.set(r.id, { parts: found.map(linkedPart), unknown, libPcs: counted.length ? round3(counted.reduce((t, p) => t + (Number(p.qty_per_unit) || 0), 0)) : null });
   }
-  return { links, untaken: lib.filter((p) => !taken.has(norm(p.part_name))).map(linkedPart) };
+  return { links, untaken: lib.filter((p) => !taken.has(p)).map(linkedPart) };
 }
 
 /** A library name to tick on a line: a name may be several cut parts (two sizes), one tick links them all;

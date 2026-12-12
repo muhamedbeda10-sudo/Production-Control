@@ -9,11 +9,11 @@ import { laserMachines } from "./plant";
 // BoMs' cut parts in the Planning library and Plant setup's active lasers, handed to the pure check
 // (lib/tracking/bomPartsCheck.ts). Read by the assistant's `check_bom_parts`.
 
-/** The active lasers' thickness ranges; null when Plant setup has none (no range is checked then). */
+/** The active lasers' thickness ranges (none: every laser is switched off); null when Plant setup has no laser (no range
+ *  is checked then). */
 async function activeLasers(): Promise<LaserRange[] | null> {
   const ms = await laserMachines({ planCode: true, active: true, thkMinMm: true, thkMaxMm: true });
-  const on = ms.filter((m) => m.active).map((m) => ({ code: m.planCode ?? "", thkMin: m.thkMinMm, thkMax: m.thkMaxMm }));
-  return on.length ? on : null;
+  return ms.length ? ms.filter((m) => m.active).map((m) => ({ code: m.planCode ?? "", thkMin: m.thkMinMm, thkMax: m.thkMaxMm })) : null;
 }
 
 /** Every finding on a line's active BoMs (`bom`: that BoM only), and how many BoMs were checked. Null while the inputs
