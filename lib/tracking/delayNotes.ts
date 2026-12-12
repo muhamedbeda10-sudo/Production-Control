@@ -2,9 +2,20 @@
 // the recovery plan and the expected date. A note is a new row each time (never changed or deleted); the engine takes,
 // per column, the newest row up to the report day (lib/tracking/engine/weeklyPlan.ts).
 import { MOF_COLS, type Cell } from "./engine";
-import { NOTE_NONE, type DelayReason } from "@/lib/domain/delayNotes";
+import type { DelayReason } from "@/lib/domain/delayNotes";
 import { isoOf, serialOf } from "@/lib/domain/dates";
 import { cellText } from "./cells";
+import { INPUT_RANGES } from "./sheetInputs";
+
+/** What a note's cell holds where the person left it empty: the engine takes the newest cell that is not blank, so an
+ *  empty cell would let an older note show through. "-" is read as nothing typed (no typed date: the computed one shows). */
+export const NOTE_NONE = "-";
+
+/** A note's text as the report shows it: "-" and blanks are nothing. */
+export const noteText = (v: unknown): string => {
+  const t = cellText(v);
+  return t === NOTE_NONE ? "" : t;
+};
 
 /** What is typed on a delayed MO's row: its MO key (the engine's "MO | SOI"), on the report day (YYYY-MM-DD). */
 export interface DelayNote {
@@ -17,7 +28,7 @@ export interface DelayNote {
   expected: string | null;
 }
 
-const WIDTH = 6; // the MO Follow-up tab's columns (lib/tracking/sheetInputs.ts)
+const WIDTH = INPUT_RANGES.find((r) => r.key === "mof")!.cols; // the MO Follow-up tab's columns
 
 /** The MO Follow-up row of a note. An empty recovery plan or expected date is written as NOTE_NONE. */
 export function delayNoteCells(n: DelayNote): Cell[] {
@@ -34,12 +45,4 @@ export function delayNoteCells(n: DelayNote): Cell[] {
 export function delayNoteSubject(cells: readonly Cell[]): string {
   const d = cells[MOF_COLS.date];
   return `Delay note · ${cellText(cells[MOF_COLS.moKey])}${typeof d === "number" ? ` · ${isoOf(d)}` : ""}`;
-}
-
-/** Why a note cannot be saved for this day, or null: an expected date before the report day is refused. */
-export function delayNoteIssue(n: DelayNote): string | null {
-  if (serialOf(n.day) === null) return "Pick the report day.";
-  if (n.expected !== null && serialOf(n.expected) === null) return "The expected date is not a date.";
-  if (n.expected !== null && n.expected < n.day) return "The expected date is before the report day.";
-  return null;
 }

@@ -2,7 +2,6 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { CalendarClock, PenLine } from "lucide-react";
 import { FilterBar, FilterSelect, useSavedFilter } from "@/components/FilterControls";
 import { LinePicker } from "@/components/LinePicker";
@@ -15,10 +14,10 @@ import { OrderLink, Soi, pctClass } from "@/components/ui";
 import { saveDelayNoteAction } from "@/app/dashboard/management/actions";
 import { DAY_PRESETS, slicerMax, slicerMin } from "@/lib/domain/dateSlicer";
 import { DELAY_REASONS, RECOVERY_MAX, delayReasonOf, type DelayReason } from "@/lib/domain/delayNotes";
-import { formatDate, formatFigure, formatPercent } from "@/lib/domain/format";
+import { formatDate, formatPercent, formatQty } from "@/lib/domain/format";
 import { lineParam, type ProductLine } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";
-import { MGMT_STATUSES, type MgmtLine, type MgmtReport, type MgmtRow, type MgmtStatus } from "@/lib/tracking/managementReport";
+import { MGMT_STATUSES, isStatus, type MgmtLine, type MgmtReport, type MgmtRow, type MgmtStatus } from "@/lib/tracking/managementReport";
 
 // The Management report's page body (spec #511): the day, a line and a status filter, then each line on its own: its
 // headline and its MOs. Display only: every figure is the engine's (lib/tracking/managementReport.ts); the one input is a
@@ -28,7 +27,7 @@ const STATUS_TONE: Record<MgmtStatus, BadgeTone> = { Delayed: "danger", "In Prog
 const STATUS_WORD: Record<MgmtStatus, string> = { Delayed: "Delayed", "In Progress": "In progress", Completed: "Completed" };
 /** The line's name as text, in an ink of its colour that reads in both themes (the Dashboard's). */
 const lineInk = (l: ProductLine) => `var(--line-${l.toLowerCase()}-ink)`;
-const fig = (n: number | null) => (n === null ? "—" : formatFigure(n));
+const fig = formatQty;
 /** A line's Plan Tracker on its open orders ("") or all of them ("all"), every saved filter named (the Dashboard's links). */
 const trackerOf = (line: ProductLine, status: "" | "all") => `/tracker?${new URLSearchParams({ line, month: "", status, stage: "" })}`;
 /** A figure that opens the rows behind it. */
@@ -42,11 +41,10 @@ export function ManagementReportView({ report, day, days, today, canEdit }: {
   today: string;
   canEdit: boolean;
 }) {
-  const router = useRouter();
   const [lineRaw, setLine] = useSavedFilter("mgmt.line");
   const line = lineParam(lineRaw) ?? "";
   const [statusRaw, setStatus] = useSavedFilter("mgmt.status");
-  const status = (MGMT_STATUSES as readonly string[]).includes(statusRaw) ? (statusRaw as MgmtStatus) : "";
+  const status = isStatus(statusRaw) ? statusRaw : "";
   const [editing, setEditing] = useState<MgmtRow | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -72,7 +70,7 @@ export function ManagementReportView({ report, day, days, today, canEdit }: {
       </p>
       {editing && (
         <DelayNoteModal row={editing} day={day} onClose={() => setEditing(null)}
-          onSaved={() => { setMsg({ ok: true, text: `${editing.mo || editing.moKey}: the delay note is saved.` }); setEditing(null); router.refresh(); }} />
+          onSaved={() => { setMsg({ ok: true, text: `${editing.mo || editing.moKey}: the delay note is saved.` }); setEditing(null); }} />
       )}
     </>
   );
@@ -126,7 +124,7 @@ function LineReport({ l, day, filtered, canEdit, onEdit, onDelayed }: { l: MgmtL
                 <td><Badge tone={STATUS_TONE[r.status]}>{STATUS_WORD[r.status]}</Badge></td>
                 <td>
                   <span className="inline-flex flex-col items-center">
-                    {r.mo && r.mo !== "-" ? <OrderLink mo={r.mo} line={r.line} className="font-semibold" /> : <span className="text-muted">No MO</span>}
+                    {r.mo ? <OrderLink mo={r.mo} line={r.line} className="font-semibold" /> : <span className="text-muted">No MO</span>}
                     <Soi soi={r.soi} link line={r.line} className="text-muted" />
                   </span>
                 </td>
@@ -134,7 +132,7 @@ function LineReport({ l, day, filtered, canEdit, onEdit, onDelayed }: { l: MgmtL
                 <td className="tabnum">{fig(r.planned)}</td>
                 <td className="tabnum max-sm:hidden">{fig(r.dayShift)}</td>
                 <td className="tabnum max-sm:hidden">{fig(r.nightShift)}</td>
-                <td className="tabnum font-semibold">{r.mo && r.mo !== "-" ? <Go href={traceHref({ mo: r.mo, line: r.line })}>{fig(r.done)}</Go> : fig(r.done)}</td>
+                <td className="tabnum font-semibold">{r.mo ? <Go href={traceHref({ mo: r.mo, line: r.line })}>{fig(r.done)}</Go> : fig(r.done)}</td>
                 {tr && <td className="tabnum max-sm:hidden">{fig(r.suppliedOnDay)} <span className="text-muted">/ {fig(r.suppliedToDate)}</span></td>}
                 <td className="tabnum">{fig(r.remaining)}</td>
                 <td className={`tabnum ${pctClass(r.achievement)}`}>{formatPercent(r.achievement)}</td>

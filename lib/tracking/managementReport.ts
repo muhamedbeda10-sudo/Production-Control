@@ -5,8 +5,10 @@ import type { OrderFigures, TrackOutput } from "./engine";
 import { dashView, type DashLine, type DashLineView } from "./dashboard";
 import { LINE_LABEL, PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { isoOf } from "@/lib/domain/dates";
-import { noteText } from "@/lib/domain/delayNotes";
-import { cellText } from "./cells";
+import type { SheetStyleInput } from "@/lib/domain/sheetStyle";
+import type { SheetDress } from "@/lib/domain/sheetBands";
+import { noteText } from "./delayNotes";
+import { cellNumber, cellText } from "./cells";
 
 export const MGMT_STATUSES = ["Delayed", "In Progress", "Completed"] as const;
 export type MgmtStatus = (typeof MGMT_STATUSES)[number];
@@ -52,22 +54,23 @@ export interface MgmtReport { lines: MgmtLine[] }
 
 const DASH_OF: Record<ProductLine, DashLine> = { TR: "TX", LV: "LV", MB: "MB" };
 const RANK: Record<MgmtStatus, number> = { Delayed: 0, "In Progress": 1, Completed: 2 };
-const isStatus = (s: string): s is MgmtStatus => (MGMT_STATUSES as readonly string[]).includes(s);
-const numOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-const dayOrNull = (v: unknown): string | null => (typeof v === "number" && Number.isFinite(v) ? isoOf(v) : null);
+export const isStatus = (s: string): s is MgmtStatus => (MGMT_STATUSES as readonly string[]).includes(s);
+const dayOrNull = (v: unknown): string | null => { const n = cellNumber(v); return n === null ? null : isoOf(n); };
+/** The plan's MO cell: "-" (no MO yet) reads as none. */
+const moOf = (v: unknown): string => { const t = cellText(v); return t === "-" ? "" : t; };
 
 function rowOf(o: OrderFigures, line: ProductLine): MgmtRow | null {
   if (!o.showOpen || !isStatus(o.status)) return null;
-  const delayed = o.status === "Delayed", typed = numOrNull(o.expectedTyped) !== null;
+  const delayed = o.status === "Delayed", typed = cellNumber(o.expectedTyped) !== null;
   return {
     line, sub: cellText(o.lineLabel), key: `${line}|${o.key}`, moKey: o.moKey,
-    so: cellText(o.project), soi: cellText(o.soi), mo: cellText(o.mo), product: cellText(o.product), fg: cellText(o.fgCode),
+    so: cellText(o.project), soi: cellText(o.soi), mo: moOf(o.mo), product: cellText(o.product), fg: cellText(o.fgCode),
     status: o.status, planned: o.plannedQty,
     dayShift: o.finishedDayShift, nightShift: o.finishedNightShift, madeOnDay: o.finishedOnDay, done: o.done,
-    suppliedOnDay: line === "TR" ? numOrNull(o.deliveredOnDay) ?? 0 : null,
-    suppliedToDate: line === "TR" ? numOrNull(o.deliveredToDate) ?? 0 : null,
+    // the engine's "—" where the line has no delivery stage (LV, MB)
+    suppliedOnDay: cellNumber(o.deliveredOnDay), suppliedToDate: cellNumber(o.deliveredToDate),
     remaining: o.remaining,
-    achievement: numOrNull(o.achievement), shortage: numOrNull(o.achievementGap),
+    achievement: cellNumber(o.achievement), shortage: cellNumber(o.achievementGap),
     due: dayOrNull(o.dueDate), expected: dayOrNull(o.expectedDelivery), expectedTyped: typed && delayed,
     // a note is about a delay: an MO no longer delayed does not carry its old one
     reason: delayed ? noteText(o.delayReason) : "", action: delayed ? noteText(o.recoveryAction) : "",
@@ -89,7 +92,7 @@ function summaryOf(line: ProductLine, l: DashLineView, supplied: number): MgmtSu
 export function managementReport(out: TrackOutput): MgmtReport {
   const v = dashView(out, null);
   const rows = new Map<ProductLine, MgmtRow[]>(PRODUCT_LINES.map((l) => [l, []]));
-  for (const o of [...out.result.orders].sort((a, b) => a.rank - b.rank)) {
+  for (const o of out.result.orders.filter((x) => x.showOpen).sort((a, b) => a.rank - b.rank)) {
     const line = screenLineOf(o.lineLabel);
     const r = line && rowOf(o, line);
     if (r) rows.get(r.line)!.push(r);
@@ -102,21 +105,13 @@ export function managementReport(out: TrackOutput): MgmtReport {
   };
 }
 
-/** The report's MO count by status over its rows (a line, or all). */
-export function statusCounts(rows: readonly MgmtRow[]): Record<MgmtStatus, number> {
-  const n: Record<MgmtStatus, number> = { Delayed: 0, "In Progress": 0, Completed: 0 };
-  for (const r of rows) n[r.status]++;
-  return n;
-}
-
 // ---------- the Excel file (the same rows; exports keep ISO days, lib/domain/format.ts) ----------
 
-/** A sheet of the file as lib/excel/workbook.ts writes it (kept here as plain data: this layer writes no file). */
-export interface MgmtSheet {
+/** A sheet of the file as lib/excel/workbook.ts writes it (plain data: this layer writes no file). */
+export interface MgmtSheet extends SheetDress {
   name: string;
   rows: Record<string, string | number | null>[];
-  style: { title: string; subtitle: string; formats: { column: string; format: "integer" | "percent" }[]; highlight: { column: string; when: "eq"; text: string; color: "red" | "green"; row?: boolean }[]; freezeColumns: number };
-  centered: true;
+  style: SheetStyleInput;
 }
 
 const NONE = "—";

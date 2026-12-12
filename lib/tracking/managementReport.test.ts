@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { dashView } from "./dashboard";
 import { managementReport, managementSheets, type MgmtRow } from "./managementReport";
-import { delayNoteCells, delayNoteIssue, delayNoteSubject } from "./delayNotes";
+import { delayNoteCells, delayNoteSubject } from "./delayNotes";
 import { serialOf } from "@/lib/domain/dates";
 import { delayNoteSchema } from "@/lib/schemas/managementReport";
 import { workbookBytes } from "@/lib/excel/workbook";
@@ -84,9 +84,11 @@ describe("ADR 0058: a delay note is an MO Follow-up row", () => {
     expect(delayNoteCells({ day: "2026-12-08", moKey: "A | B", reason: "Drawing", action: "  ", expected: null }).slice(3, 5)).toEqual(["-", "-"]);
     expect(delayNoteSubject(delayNoteCells({ day: "2026-12-08", moKey: "A | B", reason: "Drawing", action: "", expected: null }))).toBe("Delay note · A | B · 2026-12-08");
   });
-  it("refuses an expected date before the report day", () => {
-    expect(delayNoteIssue({ day: "2026-12-08", moKey: "A", reason: "Material", action: "", expected: "2026-12-07" })).toMatch(/before the report day/);
-    expect(delayNoteIssue({ day: "2026-12-08", moKey: "A", reason: "Material", action: "", expected: "2026-12-08" })).toBeNull();
+  it("refuses an expected date before the report day, or a day that is no date", () => {
+    const n = { day: "2026-12-08", moKey: "A", reason: "Material", action: "" };
+    expect(delayNoteSchema.safeParse({ ...n, expected: "2026-12-07" }).error?.issues[0].message).toMatch(/before the report day/);
+    expect(delayNoteSchema.safeParse({ ...n, expected: "2026-12-08" }).success).toBe(true);
+    expect(delayNoteSchema.safeParse({ ...n, expected: "2026-02-30" }).success).toBe(false);
   });
   it("its schema takes the fixed reasons only and up to 140 characters of recovery plan", () => {
     const ok = { day: "2026-12-08", moKey: "A | B", reason: "Quality", action: "redo", expected: "" };

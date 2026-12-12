@@ -1,6 +1,6 @@
 import "server-only";
 import { APP_ROW0 } from "@/lib/tracking/intake";
-import { delayNoteCells, delayNoteIssue, delayNoteSubject, type DelayNote } from "@/lib/tracking/delayNotes";
+import { delayNoteCells, delayNoteSubject, type DelayNote } from "@/lib/tracking/delayNotes";
 import { managementReport, managementSheets, type MgmtReport } from "@/lib/tracking/managementReport";
 import { isoOf } from "@/lib/domain/dates";
 import { screenLineOf } from "@/lib/domain/lines";
@@ -40,12 +40,10 @@ export async function managementWorkbook(day?: string | null): Promise<{ name: s
 
 export type DelayNoteSave = { saved: true } | { error: string };
 
-/** Keeps a delayed MO's note: checked against the report day's run (the MO is Delayed that day) and written only when
+/** Keeps a delayed MO's note (its fields checked by delayNoteSchema): checked against the report day's run (the MO is Delayed that day) and written only when
  *  the inputs did not move between that check and the lock (checked again once if they did). The caller checks the
  *  person's right. */
 export async function saveDelayNote(n: DelayNote, by: { id: number | null; name: string | null }): Promise<DelayNoteSave> {
-  const issue = delayNoteIssue(n);
-  if (issue) return { error: issue };
   for (let attempt = 0; attempt < 2; attempt++) {
     const rep = await reportFor(n.day, "full");
     if (!rep?.out.result) return { error: "The tracking data is not loaded yet — try again in a minute." };
