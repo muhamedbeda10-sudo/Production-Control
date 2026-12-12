@@ -1,13 +1,14 @@
 import pandas as pd, json, math, os, re, collections
-import machines as MC
+import machines as MC, parts_source
 MS=MC.from_env()          # #256: the machines active in Plant setup (machines.json for the release check)
-P=pd.read_pickle('../P.pkl'); A=pd.read_pickle('../A.pkl'); B=pd.read_pickle('../B.pkl')
+P=parts_source.load()        # ADR 0050: the library's cut parts as the app sent them (was a frozen pickle)
+A=pd.read_pickle('../A.pkl'); B=pd.read_pickle('../B.pkl')
 MADE=list(json.load(open('sched.json')))      # the days this build makes
 # D184 (Beda 04-12: a day of a build is that day of the week plan): when the build makes only some days, make_demand also writes
 # sched_week.json = the schedule of the plan they are days of. The Bodor rows (L.pkl) are made for ALL its days, so the pieces
 # cut ahead (D076) and the pull-ahead of the nesting are those of the week plan; profiles, fins and flags only for the days made
 S=json.load(open('sched_week.json' if os.path.exists('sched_week.json') else 'sched.json'))
-GRP={'TN':'TN','MB':'TN','FF':'TN','CF':'CF','TC':'TC','AR':'TC','CB':'CB'}
+GRP=parts_source.GRP
 A['grp']=A.set_group.map(GRP)
 P['grp']=P.set_group.map(GRP)
 def canon_name(p):

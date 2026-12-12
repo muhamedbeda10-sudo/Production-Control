@@ -39,9 +39,11 @@ def models(cfg):
 
 
 def _stamp(cfg):
-    """the engine's library pickles as one stamp: a library change (Setup / Library) gives new parts"""
+    """what a model's parts are read from, as one stamp: the library's cut parts (ADR 0050: written again only when the app
+    sends other rows, main_app.sync_library) and the engine's assemblies / ERP pickles. A change gives new parts"""
     base = os.path.join(cfg['engine_dir'], 'plan_build')
-    return tuple(int(os.path.getmtime(os.path.join(base, f))) for f in ('P.pkl', 'A.pkl', 'B.pkl') if os.path.exists(os.path.join(base, f)))
+    files = [os.path.join(cfg['library_root'], '10_TX_Library', 'tx_cut_parts.csv')] + [os.path.join(base, f) for f in ('A.pkl', 'B.pkl')]
+    return tuple(os.stat(f).st_mtime_ns for f in files if os.path.exists(f))
 
 
 def parts(cfg, model):
