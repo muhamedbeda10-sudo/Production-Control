@@ -4,7 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-_Nothing yet._
+### Deploy notes
+- **Migration `20261215100000_planning_library`** (#418, ADR 0043): creates the planning library's tables (models, cut parts, gaps, sheet cut times, fin rates) seeded from the planner's files (65 / 3,350 / 145 / 10 / 3 rows), and copies `machines.csv`'s type, products and rate onto Plant setup's machines by planning code. Expand only; the planner still reads its files until #418's next step.
+
+### Changed
+- **The planning library is in the app's database** (#418 step 1, ADR 0043, TR): the planner's models, cut parts, gaps, sheet cut times and fin rates are now tables of the app (checked on the way in, every change in Change history), and machines.csv's figures sit on Plant setup's machines. Nothing reads them yet: the planner keeps its files until the next step, so no plan or figure changes.
 
 ## 2026-12-12 (dev into master: reasons for rows ahead, missing attendance, orders with no parts map, Trace on today's tables)
 

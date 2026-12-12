@@ -14,6 +14,12 @@
     "lib/server/ai/tools/tracker.ts": 1
   },
   "custom plan": {},
+  "cutting library": {
+    "components/report/PartsMapGaps.tsx": 2,
+    "components/report/PartsMaps.tsx": 7,
+    "lib/server/partsMap.ts": 2,
+    "lib/tracking/partsMap.ts": 2
+  },
   "daily log": {
     "components/CloseoutClient.tsx": 1,
     "lib/domain/audit.ts": 2,
@@ -24,6 +30,7 @@
   "env switch": {},
   "golden file": {},
   "hand plan": {},
+  "library CSVs": {},
   "mandatory part": {},
   "manual nesting": {},
   "model number": {},
@@ -32,6 +39,7 @@
   "nesting inside": {},
   "old nest": {},
   "part-in-part": {},
+  "planner database": {},
   "plate margin": {},
   "product family": {},
   "quick nest": {},

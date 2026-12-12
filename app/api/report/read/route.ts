@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/db";
+import { csvCell } from "@/lib/domain/csv";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
 import { READ_BUSY_TEXT, reserveRead } from "@/lib/server/ai/chatReservation";
@@ -47,8 +48,6 @@ function kindOf(name: string, type: string): Kind | null {
   return null;
 }
 
-/** A cell as CSV text: quoted when it holds a comma, a quote or a line break. */
-const csvCell = (t: string) => (/[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t);
 
 /** A CSV file's text: UTF-8, else the Arabic Windows code page Excel saves "CSV" in on an Arabic PC; blank lines left out. */
 function csvText(bytes: Buffer): string {

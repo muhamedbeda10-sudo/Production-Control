@@ -487,6 +487,14 @@ model Machine {
   shiftHours   Float       @default(8)
   otHours      Float       @default(3)
   availPct     Float       @default(100)
+  // The planning library's figures for it (ADR 0043; were 02_Machines/machines.csv): what it is, what it makes, its
+  // rate as the plant states it ("45-50", "315") and in what, where that comes from and how sure it is.
+  kind           String?
+  products       String?
+  rate           String?
+  rateUnit       String?
+  rateSource     String?
+  rateConfidence String?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -1736,4 +1744,109 @@ model FeatureFlag {
   note      String   @default("")
   updatedBy String?
   updatedAt DateTime @updatedAt
+}
+
+// ---- The planning library (ADR 0043, #418): the planner's transformer library, kept here and read back by the
+// planner as its files (GET /api/planning/library; lib/domain/planLibrary.ts describes every column). `ord` keeps the
+// file's row order. Numbers are Decimal: kept to the digit as the file wrote them (a double read back through Prisma loses
+// the 17th digit, and the file must come back byte for byte). Edited on Admin -> Planning library (admins), every change in Change history.
+
+/// A transformer model (BOM) the planner plans: tx_models.csv.
+model LibModel {
+  modelId            String   @id
+  ord                Int
+  kva                Decimal?
+  decQty             Int?
+  inW48              String?
+  assemblies         String?
+  bodorSheetsPerUnit Decimal?
+  // 1220x2440 sheets per unit by thickness: {"3mm": 1.414, ...} (the file's thickness columns)
+  sheetsByThk        Json     @default("{}")
+  bodorPartLines     Int?
+  profilePartLines   Int?
+  hasFins            String?
+  status             String?
+  gapCount           Int?
+  family             String?
+  rev                String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([ord])
+}
+
+/// A part a model's assembly is cut from: tx_cut_parts.csv. `modelId` names a LibModel, not enforced: the file lists
+/// parts of a model it does not list yet (shown as a gap on the screen).
+model LibCutPart {
+  partId     String   @id
+  ord        Int
+  modelId    String
+  planGroup  String
+  designCode String?
+  assembly   String?
+  partName   String
+  sizeText   String?
+  thkMm      Decimal?
+  lMm        Decimal?
+  wMm        Decimal?
+  areaMm2    Decimal?
+  material   String?
+  qtyPerAssy Decimal
+  qtyPerUnit Decimal
+  kind       String?
+  machine    String?
+  inCutSet   String?
+  source     String?
+  drawing    String?
+  confidence String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([modelId])
+  @@index([ord])
+}
+
+/// What the library still misses for a model (or "ALL"): tx_gaps.csv.
+model LibGap {
+  id          Int      @id @default(autoincrement())
+  ord         Int
+  modelId     String
+  fb          String?
+  assembly    String?
+  issue       String
+  need        String?
+  sheetsInErp Decimal?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([modelId])
+  @@index([ord])
+}
+
+/// A sheet's cutting minutes on the Bodors by thickness: sheet_cut_times.csv.
+model LibSheetCutTime {
+  thkMm        Decimal    @id
+  ord          Int
+  cutSpeedMMin Decimal
+  pierceS      Decimal
+  minPerSheet  Decimal
+  source       String?
+  confidence   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+/// The fin machine's complete fin sets a day by kVA band: fin_capacity.csv (D030).
+model LibFinRate {
+  bandId      String   @id
+  ord         Int
+  kvaMin      Int
+  kvaMaxExcl  Int?
+  unitsPerDay Int
+  unit        String?
+  source      String?
+  confidence  String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
