@@ -1,5 +1,6 @@
 import "server-only";
 import { deliveryRiskOf, type DeliveryRisk } from "@/lib/tracking/deliveryRisk";
+import { stuckWorkOf, type StuckWork } from "@/lib/tracking/stuckWork";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -802,14 +803,27 @@ export async function engineWeekBacklog(week: number): Promise<WeekBacklogLine[]
 }
 
 /** The orders at risk of missing their due day (ADR 0062, #522), judged by the engine as of today on the factory clock
- *  (the papers to date, whole day; the window starts today, not on the newest paper day), and whether today is a day
- *  off by the Lists' weekend. Null when there are no inputs. */
-export async function engineDeliveryRisk(now = new Date()): Promise<(DeliveryRisk & { dayOff: boolean }) | null> {
+ *  (the papers to date, whole day; the window starts today, not on the newest paper day). Null when there are no inputs. */
+export async function engineDeliveryRisk(now = new Date()): Promise<DeliveryRisk | null> {
   const held = await inputsInForce();
   const today = serialOf(factoryDayISO(now));
   if (!held || today === null) return null;
-  const run = runOf(held, { rd: today, shift: WHOLE_DAY });
-  return { ...deliveryRiskOf(await run.out, today), dayOff: isOff(today, listsRows(held.inp.lists)[0]?.weekend) };
+  return deliveryRiskOf(await runOf(held, { rd: today, shift: WHOLE_DAY }).out, today);
+}
+
+/** Whether a factory day is off by the Lists' weekend, as the engine counts working days. Null when there are no inputs. */
+export async function engineDayOff(now = new Date()): Promise<boolean | null> {
+  const held = await inputsInForce();
+  const today = serialOf(factoryDayISO(now));
+  return !held || today === null ? null : isOff(today, listsRows(held.inp.lists)[0]?.weekend);
+}
+
+/** The orders that stopped (#523): started, not finished, no paper placed on them on their line's last recorded days,
+ *  with the stage they wait at, all from the Plan Tracker's own run (its rows, Log and placements: one snapshot). Null
+ *  when there are no inputs. */
+export async function engineStuckWork(now = new Date()): Promise<StuckWork | null> {
+  const [t, today] = [await engineTracker(), serialOf(factoryDayISO(now))];
+  return t && today !== null ? stuckWorkOf(t, today) : null;
 }
 
 /** Every order on the Plan Tracker (the three lines) with its line, code, SOI and status, from the engine's plans: the

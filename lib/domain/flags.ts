@@ -34,6 +34,14 @@ export const FLAGS = {
     issue: 290,
     kind: "switch",
   },
+  whatsapp: {
+    label: "Assistant on WhatsApp",
+    description:
+      "Messages from the WhatsApp number on an account (Users) reach the assistant as that person, with their rights. Off: they get nothing.",
+    issue: 535,
+    kind: "rollout",
+    removeBy: "2027-06-30",
+  },
 } as const satisfies Record<string, FlagDef>;
 
 export type FlagKey = keyof typeof FLAGS;

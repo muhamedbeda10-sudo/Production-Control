@@ -6,6 +6,7 @@ import { orderHref } from "@/lib/domain/links";
 import { formatDayShort } from "@/lib/domain/format";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { cellText as text } from "./cells";
+import { emptyByLine, lineTables, type ByLine } from "./watchList";
 import { RISK_WORKDAYS, type TrackOutput } from "./engine";
 
 /** One order at risk, as the tool and the alert show it. Days are ISO. */
@@ -29,12 +30,12 @@ export interface DeliveryRisk {
   /** The day the engine judged on (ISO): today on the factory clock, the papers to date. */
   asOf: string | null;
   workdays: number;
-  byLine: Record<ProductLine, RiskOrder[]>;
+  byLine: ByLine<RiskOrder>;
 }
 
 
 export function deliveryRiskOf(out: TrackOutput, rd: number | null): DeliveryRisk {
-  const byLine = Object.fromEntries(PRODUCT_LINES.map((l) => [l, [] as RiskOrder[]])) as Record<ProductLine, RiskOrder[]>;
+  const byLine = emptyByLine<RiskOrder>();
   for (const o of out.result.orders) {
     // an order at risk has the due day it was judged on (TR's: the weekly sheet in force) and a projection
     if (!o.atRisk || typeof o.projectedFinish !== "number") continue;
@@ -51,18 +52,10 @@ export function deliveryRiskOf(out: TrackOutput, rd: number | null): DeliveryRis
   return { asOf: rd === null ? null : isoOf(rd), workdays: RISK_WORKDAYS, byLine };
 }
 
-/** How many orders are at risk on these lines (all three by default). */
-export const riskCount = (r: DeliveryRisk, lines: readonly ProductLine[] = PRODUCT_LINES) => lines.reduce((n, l) => n + r.byLine[l].length, 0);
-
-
 /** The morning alert's words (Markdown): one table per line, each MO a link to the Plan Tracker. */
-export function deliveryRiskMarkdown(r: DeliveryRisk, lines: readonly ProductLine[]): string {
-  const parts = [`These orders are due within ${r.workdays} working days and the line's pace finishes them after it${r.asOf ? ` (as of ${formatDayShort(r.asOf)})` : ""}.`];
-  for (const l of lines) {
-    if (r.byLine[l].length === 0) continue;
-    parts.push(`**${l}**`, "| MO | Due | Projected | Left |", "|---|---|---|---|",
-      ...r.byLine[l].map((o) => `| [${o.mo}](${o.href}) | ${formatDayShort(o.due)} | ${formatDayShort(o.projected)} | ${o.remaining} of ${o.planned} |`));
-  }
-  parts.push("Projected = what the line still has to make up to this order, by plan rank, over its target a day.");
-  return parts.join("\n");
-}
+export const deliveryRiskMarkdown = (r: DeliveryRisk, lines: readonly ProductLine[]): string => lineTables(r.byLine, lines, {
+  intro: `These orders are due within ${r.workdays} working days and the line's pace finishes them after it${r.asOf ? ` (as of ${formatDayShort(r.asOf)})` : ""}.`,
+  header: ["MO", "Due", "Projected", "Left"],
+  row: (o) => [`[${o.mo}](${o.href})`, formatDayShort(o.due), formatDayShort(o.projected), `${o.remaining} of ${o.planned}`],
+  note: "Projected = what the line still has to make up to this order, by plan rank, over its target a day.",
+});

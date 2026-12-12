@@ -70,6 +70,15 @@ A shift paper from the floor (production per machine, or attendance), photograph
 _Avoid_: sheet, form (the printed blank is the form)
 _Arabic_: الورقة
 
+**Factory WhatsApp number**:
+The one official WhatsApp number of the plant (Meta's Cloud API). A person whose number is on their account writes to it one to one; the assistant answers as that person and every change comes as a card with Confirm / Reject buttons (ADR 0064).
+_Avoid_: the bot
+_Arabic_: رقم واتساب المصنع
+
+**WhatsApp relay**:
+Until the factory number exists, Hermes on the server passes the messages registered numbers send Beda's own WhatsApp to the app and sends back its replies (ADR 0064). It answers nothing itself and writes nothing.
+_Arabic_: جسر الواتساب (هرمز)
+
 **Log**:
 Every recorded row of production and attendance, with its **Paper**. A wrong row is voided, never deleted.
 _Avoid_: entries, daily log
@@ -133,6 +142,11 @@ _Arabic_: متأخر
 An open **MO** not **Delayed** yet, due within 3 working days, whose **Projected finish** falls after its due day (ADR 0062).
 _Avoid_: late, behind
 _Arabic_: معرّض للتأخير
+
+**Stopped**:
+An **MO** started and not finished on which no paper was placed on its line's last 2 recorded days; it waits at its first making stage not done, or on hold (ADR 0063).
+_Avoid_: stuck (in the app's words), idle
+_Arabic_: واقف
 
 **Projected finish**:
 The day the line would finish an open **MO** at its pace: what the line still has to make up to it, by plan rank, over the line's target a day, on working days.
