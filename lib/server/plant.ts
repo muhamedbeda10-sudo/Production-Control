@@ -1,5 +1,10 @@
 import "server-only";
+import type { Machine } from "@prisma/client";
+import type { z } from "zod";
 import { prisma } from "@/lib/db";
+import { deptMoveRefusal, machineRefusal, normalizePlantCode, readHandlingMin, readPlanCode, readSpeedPct, readThickness } from "@/lib/domain/plant";
+import type { saveMachineSchema } from "@/lib/schemas/plant";
+import { UserError, isUniqueViolation, uniqueViolationTarget } from "@/lib/server/errors";
 import { parseWorkerSections } from "@/lib/domain/workers";
 import { sectionLabel } from "@/lib/domain/workerSections";
 
@@ -27,6 +32,8 @@ export interface MachineDTO {
   thkMaxMm: number | null;
   /** Its cutting speed setting, % of the parameter speed (null = 100; #493). */
   cutSpeedPct: number | null;
+  /** Its minutes to handle one 1220 x 2440 sheet (null = none; #526, ADR 0068). */
+  handlingMinPerSheet: number | null;
   productLines: string;
   note: string | null;
   /** Its rate as the plant states it ("45-50") and in what, where from, how sure (ADR 0043; the planner reads it). */
@@ -89,7 +96,7 @@ export async function getPlant(): Promise<PlantData> {
     centers: centers.map((c) => ({ id: c.id, code: c.code, name: c.name, siteId: c.siteId, dept: c.dept, center: c.center, productLines: c.productLines, active: c.active, sortOrder: c.sortOrder })),
     machines: machines.map((m) => ({
       id: m.id, code: m.code, name: m.name, dept: m.dept, center: m.center, workCenterId: m.workCenterId, planCode: m.planCode,
-      thkMinMm: m.thkMinMm, thkMaxMm: m.thkMaxMm, cutSpeedPct: m.cutSpeedPct, productLines: m.productLines, note: m.note, active: m.active, sortOrder: m.sortOrder,
+      thkMinMm: m.thkMinMm, thkMaxMm: m.thkMaxMm, cutSpeedPct: m.cutSpeedPct, handlingMinPerSheet: m.handlingMinPerSheet, productLines: m.productLines, note: m.note, active: m.active, sortOrder: m.sortOrder,
       rate: m.rate, rateUnit: m.rateUnit, rateSource: m.rateSource, rateConfidence: m.rateConfidence,
       crew: m.crew
         .map((c) => ({ workerId: c.workerId, empId: c.worker.empId, name: c.worker.name, main: c.main, active: c.worker.active }))
@@ -122,4 +129,71 @@ export async function machineRecordCount(id: number): Promise<number> {
     prisma.manualJob.count({ where: { machineId: id } }),
   ]);
   return downtime + queue + sheets + jobs;
+}
+
+// ---- the machine's save (Plant setup's form, and the assistant's laser times card, ADR 0068) ----
+
+/** A save that hit a code (or a plan code) another row already has: said by what was saved. */
+export async function noDuplicate<T>(what: string, save: () => Promise<T>): Promise<T> {
+  try {
+    return await save();
+  } catch (e) {
+    if (!isUniqueViolation(e)) throw e;
+    throw new UserError(uniqueViolationTarget(e).some((c) => c.includes("planCode")) ? "Another machine already has this plan code." : `Another ${what} already has this code.`, "conflict");
+  }
+}
+
+export const GONE = (what: string) => new UserError(`That ${what} is no longer there — reload the page.`, "stale");
+
+const isNotFound = (e: unknown) => typeof e === "object" && e !== null && (e as { code?: unknown }).code === "P2025";
+
+export type MachineInput = z.output<typeof saveMachineSchema>;
+
+/** A machine as Plant setup's form sends it back unchanged: what a change of one of its figures starts from. */
+export const machineInputOf = (m: Machine): MachineInput => {
+  const t = (v: number | null) => (v === null ? "" : String(v));
+  return {
+    id: m.id, workCenterId: m.workCenterId, code: m.code, name: m.name, planCode: m.planCode ?? "", thkMinMm: t(m.thkMinMm), thkMaxMm: t(m.thkMaxMm),
+    cutSpeedPct: t(m.cutSpeedPct), handlingMinPerSheet: t(m.handlingMinPerSheet), lines: m.productLines, sortOrder: m.sortOrder, note: m.note ?? "",
+    rate: m.rate ?? "", rateUnit: m.rateUnit ?? "", rateSource: m.rateSource ?? "", rateConfidence: m.rateConfidence ?? "",
+  };
+};
+
+/** Plant setup's save of a machine, checked as its form is: a new one, or a change of one (`ifUpdatedAt`: only while it
+ *  is as it was read, else a "stale" refusal). Every change in Change history (the audit trigger on Machine). */
+export async function saveMachineRecord(input: MachineInput, ifUpdatedAt?: Date): Promise<void> {
+  const { id, workCenterId, sortOrder } = input;
+  const fields = {
+    code: normalizePlantCode(input.code),
+    name: input.name,
+    planCode: readPlanCode(input.planCode),
+    thkMinMm: readThickness(input.thkMinMm),
+    thkMaxMm: readThickness(input.thkMaxMm),
+    cutSpeedPct: readSpeedPct(input.cutSpeedPct),
+    handlingMinPerSheet: readHandlingMin(input.handlingMinPerSheet),
+    lines: input.lines,
+  };
+  const why = machineRefusal(fields);
+  if (why) throw new UserError(why);
+  if (!workCenterId) throw new UserError("Pick the work centre it stands in.");
+  const center = await prisma.workCenter.findUnique({ where: { id: workCenterId } });
+  if (!center) throw GONE("work centre");
+
+  const data = {
+    code: fields.code, name: fields.name, planCode: fields.planCode || null, thkMinMm: fields.thkMinMm, thkMaxMm: fields.thkMaxMm,
+    cutSpeedPct: fields.cutSpeedPct, handlingMinPerSheet: fields.handlingMinPerSheet, productLines: fields.lines, note: input.note || null, sortOrder, workCenterId, dept: center.dept, center: center.center,
+    rate: input.rate || null, rateUnit: input.rateUnit || null, rateSource: input.rateSource || null, rateConfidence: input.rateConfidence || null,
+  };
+  if (id) {
+    const before = await prisma.machine.findUnique({ where: { id } });
+    if (!before) throw GONE("machine");
+    const move = deptMoveRefusal(before.dept, center.dept, before.dept === center.dept ? 0 : await machineRecordCount(id));
+    if (move) throw new UserError(move);
+    // only while it is as it was read (by the caller, else just above): a save in between is not written over
+    await noDuplicate("machine", () => prisma.machine.update({ where: { id, updatedAt: ifUpdatedAt ?? before.updatedAt }, data })).catch((e) => {
+      throw isNotFound(e) ? new UserError("The machine changed in Plant setup since it was read: ask again.", "stale") : e;
+    });
+  } else {
+    await noDuplicate("machine", () => prisma.machine.create({ data }));
+  }
 }

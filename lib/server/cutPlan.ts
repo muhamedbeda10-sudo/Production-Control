@@ -15,6 +15,7 @@ import {
 import type { PlanOrderUnits } from "@/lib/domain/weekPlanCompare";
 import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { cutLogRows, lineCuts, partNamesOf, type CutLine, type CutLogRow, type LineCutsCtx } from "@/lib/tracking/cutPlanFeed";
+import type { TrackInputs } from "@/lib/tracking/engine";
 
 // The machine plan (lib/domain/cutPlan.ts): the planner's accepted plans
 // brought in line by line onto the plant's machines (Machine.planCode), each
@@ -215,14 +216,16 @@ const daySerial = (d: Date): number => serialOf(toISODate(d)) ?? 0;
 const windowOf = (p: PlanWindow) => ({ from: daySerial(planWindowStart(p)), to: p.replacedBy ? daySerial(planWindowStart(p.replacedBy)) - 1 : null });
 
 /** What the engine gives the ticks: its valid transformer Cutting rows, its parts map, each MO's BOM on the Plan
- *  Tracker and the plan code of a machine a paper names. Null when the app has no inputs yet. */
-interface PaperFeed {
+ *  Tracker and the plan code of a machine a paper names, with the inputs they were read from (the laser times read
+ *  their attendance, lib/server/laserTimes.ts). Null when the app has no inputs yet. */
+export interface PaperFeed {
   rows: CutLogRow[];
   ctx: Omit<LineCutsCtx, "from" | "to">;
   /** The Plan Tracker's Fab of an MO's item to date; null when it is not a TR order there. */
   trackerCut: (mo: string, item: string) => number | null;
+  inp: TrackInputs;
 }
-async function paperFeed(): Promise<PaperFeed | null> {
+export async function paperFeed(): Promise<PaperFeed | null> {
   const [rep, t, machines] = await Promise.all([
     reportFor(),
     engineTracker(),
@@ -241,6 +244,7 @@ async function paperFeed(): Promise<PaperFeed | null> {
     rows: cutLogRows(rep.inp, rep.out),
     ctx: { planCodeOf, partNames: partNamesOf(rep.inp.pmap ?? []), bomOfMo: (mo) => orders.get(mo)?.bom ?? null },
     trackerCut: trackerCutOf(t.tr),
+    inp: rep.inp,
   };
 }
 

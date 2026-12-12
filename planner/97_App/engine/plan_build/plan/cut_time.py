@@ -2,10 +2,11 @@
 # The library keeps one row per laser + material class + thickness (02_Machines/laser_cut_params.csv, Production
 # Control's "Laser cut parameters" table, ADR 0043): the cut speed and the time of one pierce as the machine's Layer
 # Setting screen shows them. Plant setup keeps each machine's speed setting (%): the Bodors really run at 35 % of the
-# parameter speed (machines.speed). The ONE rule:
-#     minutes = cut length / (cut speed x speed setting) + pierces x time per pierce
-# Checked on the plant's own sheet: 21.0 m and 54 pierces of 5 mm carbon on the 6000W took 38 min; the rule gives
-# 25.0 + 0.9 min at 35 % (8.75 + 0.9 at 100 %), the rest is handling the sheet. No factor and no minutes per sheet.
+# parameter speed (machines.speed), and its handling time per sheet (machines.handling, #526, ADR 0068: learned from the
+# cutting papers, saved only once the owner approved it; none = 0). The ONE rule:
+#     minutes = cut length / (cut speed x speed setting) + pierces x time per pierce + sheets x handling per sheet
+# (sheets in 1220 x 2440 sheets). Checked on the plant's own sheet: 21.0 m and 54 pierces of 5 mm carbon on the 6000W took
+# 38 min; the rule gives 25.0 + 0.9 min at 35 % (8.75 + 0.9 at 100 %), the rest is handling the sheet. No factor.
 # A thickness with no row is read from its neighbours and said so (notes): the planner never stops on a missing row.
 # plan.py is the one caller: the rows' minutes share a day's nests between the Bodors and are the plan's Bodor hours
 # (information only, ADR 0012).
@@ -96,9 +97,15 @@ def figure(tab, code, cls, thk):
     return None, 0.0, 'no laser parameters in the library'
 
 
-def minutes(cut_mm, pierces, speed, pierce_s, setting=1.0):
-    """the rule: cut length / (cut speed x speed setting) + pierces x time per pierce, in minutes"""
-    return (cut_mm / (speed * setting) + pierces * pierce_s) / 60 if speed else 0.0
+def terms(cut_mm, pierces, speed, pierce_s, setting=1.0):
+    """the rule's cut and pierce terms, in minutes: (cut length / (cut speed x speed setting), pierces x time per pierce);
+    no speed = no parameters = (0, 0)"""
+    return (cut_mm / (speed * setting) / 60, pierces * pierce_s / 60) if speed else (0.0, 0.0)
+
+
+def minutes(cut_mm, pierces, speed, pierce_s, setting=1.0, sheets=0.0, handling=0.0):
+    """the rule: cut length / (cut speed x speed setting) + pierces x time per pierce + sheets x handling, in minutes"""
+    return sum(terms(cut_mm, pierces, speed, pierce_s, setting)) + sheets * handling
 
 
 def _contour(points):
@@ -125,10 +132,16 @@ def geometry(L):
     import nesting                 # here: the tests of the rule need no nesting engine
     lib, out = nesting.library(), []
     for _, r in L.iterrows():
-        s = lib.shape(r, nesting.group_of(r))
-        mm, n = piece(s, lib.O.get(s.get('outline')))
+        mm, n, _ = shaped(lib, r)
         out.append((mm * float(r.qty), n * float(r.qty)))
     return out
+
+
+def shaped(lib, r):
+    """(cut mm, pierces, shape) of ONE piece of a plan row by the nesting library's resolver (nesting.Library.shape)"""
+    from nesting import group_of
+    s = lib.shape(r, group_of(r))
+    return (*piece(s, lib.O.get(s.get('outline'))), s)
 
 
 class Timer:
@@ -137,15 +150,16 @@ class Timer:
     def __init__(self, ms, tab=None):
         self.ms, self.tab = ms, table() if tab is None else tab
 
-    def minutes(self, machine, mat, thk, cut_mm, pierces):
+    def minutes(self, machine, mat, thk, cut_mm, pierces, sheets=0.0):
         speed, pierce, _ = figure(self.tab, MC.CODE.get(machine), material_class(mat), float(thk))
-        return minutes(cut_mm, pierces, speed, pierce, MC.speed(machine, self.ms))
+        return minutes(cut_mm, pierces, speed, pierce, MC.speed(machine, self.ms), sheets, MC.handling(machine, self.ms))
 
     def weigh(self, L, lasers):
-        """each row's minutes on each of `lasers`, kept on the rows as the columns 'min:<laser>'"""
-        geo = geometry(L)
+        """each row's minutes on each of `lasers`, kept on the rows as the columns 'min:<laser>' (its sheets: 'std', the
+        1220 x 2440 sheets, else 'sheets')"""
+        geo, sh = geometry(L), L['std'] if 'std' in L else L['sheets'] if 'sheets' in L else [0.0] * len(L)
         for k in lasers:
-            L['min:' + k] = [self.minutes(k, r.mat, r.thk, mm, n) for r, (mm, n) in zip(L.itertuples(index=False), geo)]
+            L['min:' + k] = [self.minutes(k, r.mat, r.thk, mm, n, float(s)) for r, (mm, n), s in zip(L.itertuples(index=False), geo, sh)]
 
     def share_day(self, dl, lasers):
         """One day's laser rows (weighed, with their sheets in 'std') between `lasers`, the lasers that take work that
@@ -163,5 +177,7 @@ class Timer:
         material class, thickness) of the rows that had no row of its own. rows = (machine, material, thk) of the plan"""
         seen = sorted({(m, material_class(mat), float(t)) for m, mat, t in rows})
         est = [f'{m} {cls} {t:g} mm: {how}' for m, cls, t in seen for how in [figure(self.tab, MC.CODE.get(m), cls, t)[2]] if how]
-        return dict(source='laser cut parameters (library) x each machine\'s speed setting (Plant setup); cut and pierces only',
-                    speed_pct={m: round(MC.speed(m, self.ms) * 100, 1) for m in sorted({m for m, _, _ in seen})}, estimated=est)
+        ms = sorted({m for m, _, _ in seen})
+        return dict(source='laser cut parameters (library) x each machine\'s speed setting (Plant setup); cut, pierces and handling per sheet',
+                    speed_pct={m: round(MC.speed(m, self.ms) * 100, 1) for m in ms},
+                    handling_min={m: round(MC.handling(m, self.ms), 2) for m in ms}, estimated=est)

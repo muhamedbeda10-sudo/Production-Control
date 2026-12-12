@@ -135,11 +135,11 @@ def _plant_machines(fresh):
 def plan_machines():
     """what a plan build needs to know of each Plant setup machine (#256, #492, #493): {planCode: {active, thk:
     [thinnest, thickest] mm it cuts, None = that end is open, speed: its cutting speed setting in %, None = none typed
-    (100)}}, read past the cache (a machine switched off or a figure typed a minute ago counts); None when not
+    (100), handling: its minutes a 1220 x 2440 sheet (#526, ADR 0068), None = none}}, read past the cache (a machine switched off or a figure typed a minute ago counts); None when not
     connected. Raises RuntimeError when it fails."""
     pc = _plant_machines(fresh=True)
     return pc and {code: dict(active=bool(m.get('active', True)), thk=[_mm(m.get('thkMinMm')), _mm(m.get('thkMaxMm'))],
-                              speed=_mm(m.get('cutSpeedPct'))) for code, m in pc.items()}
+                              speed=_mm(m.get('cutSpeedPct')), handling=_mm(m.get('handlingMinPerSheet'))) for code, m in pc.items()}
 
 
 def machines():

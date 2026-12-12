@@ -1,5 +1,5 @@
 import pandas as pd, json, math, os, re, collections
-import machines as MC, parts_source, cut_time as CT
+import machines as MC, parts_source, cut_time as CT, materials
 MS=MC.from_env()          # #256: the machines active in Plant setup (machines.json for the release check)
 P=parts_source.load()        # ADR 0053: the library's cut parts as the app sent them (was a frozen pickle)
 A=pd.read_pickle('../A.pkl'); B=pd.read_pickle('../B.pkl')
@@ -45,13 +45,7 @@ def matc(d):
     return 'MS HR'
 bs['mat']=bs.material_desc.map(matc)
 bs=bs.drop_duplicates(['model','fb','thk_mm','mat','std_sheet_eq'])
-def pmat(r):
-    t=f"{r.material} {r.part}".lower()
-    if re.search(r'stainless|s\.s\b|\bss\b|non.?magnetic|sus ?304',t): return 'SS'
-    if re.search(r'g\.i\b|galv|\bgi\b',t): return 'GI'
-    if 'aluz' in t or 'iron sheet' in t: return 'Aluzinc'
-    if re.search(r'\balu\b|alumin',t): return 'Aluminium'
-    return 'MS HR'
+def pmat(r): return materials.plate(r.material,r.part)      # the one rule: materials.py
 # D022: same standard design (FB code) with conflicting ERP lines across BOMs -> use the variant whose thk matches the
 # drawing (same code = same drawing). Logged as ERP conflict.
 ERPFIX=[]

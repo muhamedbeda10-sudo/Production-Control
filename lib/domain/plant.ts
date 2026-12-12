@@ -94,9 +94,17 @@ function readBounded(raw: string, max: number, decimals: number): number | null 
  *  a thickness (0 < t ≤ 100). */
 export const readThickness = (raw: string): number | null => readBounded(raw, 100, 2);
 
+/** The highest speed setting Plant setup takes: the database's check holds the same. */
+export const MAX_SPEED_PCT = 200;
 /** A machine's cutting speed setting out of a form field, in % of its parameter speed (#493, ADR 0057): null when
  *  blank (= 100), NaN when it is not a setting (0 < p ≤ 200). */
-export const readSpeedPct = (raw: string): number | null => readBounded(raw.trim().replace(/%$/, ""), 200, 1);
+export const readSpeedPct = (raw: string): number | null => readBounded(raw.trim().replace(/%$/, ""), MAX_SPEED_PCT, 1);
+
+/** The most minutes a sheet's handling may be: the database's check holds the same. */
+export const MAX_HANDLING_MIN = 120;
+/** A laser's handling time out of a form field, in minutes a 1220 x 2440 sheet (#526, ADR 0068): null when blank (none),
+ *  NaN when it is not a time (0 < m ≤ 120). */
+export const readHandlingMin = (raw: string): number | null => readBounded(raw, MAX_HANDLING_MIN, 1);
 
 /** Why a thickness range is refused — null when it holds. */
 export function thicknessRefusal(min: number | null, max: number | null): string | null {
@@ -115,6 +123,8 @@ export interface MachineFields {
   thkMaxMm: number | null;
   /** null = none typed (100 %); NaN = typed but not a setting. */
   cutSpeedPct: number | null;
+  /** null = none typed; NaN = typed but not a time. */
+  handlingMinPerSheet: number | null;
   lines: string;
 }
 
@@ -125,6 +135,7 @@ export function machineRefusal(f: MachineFields): string | null {
   if (f.planCode === null) return "The plan code is letters, digits, - and _, up to 20 (BOD1).";
   if (!f.lines) return "Pick at least one line the machine works for.";
   if (Number.isNaN(f.cutSpeedPct)) return "The cutting speed is a percentage above 0 (up to 200); leave it blank for 100.";
+  if (Number.isNaN(f.handlingMinPerSheet)) return `The handling time is minutes a sheet above 0 (up to ${MAX_HANDLING_MIN}); leave it blank for none.`;
   return thicknessRefusal(f.thkMinMm, f.thkMaxMm);
 }
 
