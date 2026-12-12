@@ -11,7 +11,7 @@ Beda 11-12 and 12-12 (thread "Fix app nesting quality rules", W50 review, #428):
 3. **Low-use sheets merged (NR42 `low_use` = 0.40).** In a block the emptiest sheet's pieces move into the other sheets' free space while a whole sheet empties, and the sheets still under NR42 are nested again together, kept only if fewer. A repeat layout is left alone (its programs were chosen, D072 / D180).
 4. **Flagged, not pulled from next week.** A sheet still under NR42 is flagged "cut from a remnant": on the Nesting sheet's Review and in the DXF index (`use_pct`, `remnant`).
 
-The existing limits stay: the day's sheets to issue never go up (NR14), a later day's sheets never go up, nothing is cut twice, and pulls come only from later days of the week (NR18).
+The existing limits stay: the day's sheets to issue never go up (NR14; since ADR 0047 a pulled row carries at most the block's spare sheets, so a whole-sheet day is filled too), a later day's sheets never go up, nothing is cut twice, and pulls come only from later days of the week (NR18).
 
 ## Considered options
 

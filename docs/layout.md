@@ -33,4 +33,4 @@
   A row under a head starts with a `CornerDownRight` mark where it has no code of its own to show.
   The frame is the rows' own borders, so it holds on paper and on a row turned into a card; an order opened into its parts is framed again inside it (`row-frame`, `part-row`).
   A new grouped table takes these classes, not a frame or tint of its own.
-- `scripts/*` — the server clock, the owner account and the engine's lock / fuzz scripts.
+- `scripts/*` — the server clock, the owner account and the engine's lock script.

@@ -86,8 +86,13 @@ _Avoid_: supply sheet, delivery note
 _Arabic_: تقرير تسليم الخامات (MTR)
 
 **Weekly plan in force**:
-The newest weekly plan whose week (from Saturday) has started on the report day; it alone decides whether a TR **MO** is **Delayed**.
+The newest weekly plan whose week (from Saturday) has started on the report day; it alone decides whether a TR **MO** is **Delayed**, with its **Backlog**.
 _Arabic_: الخطة الأسبوعية السارية
+
+**Backlog**:
+What earlier weekly plans dated for an **MO**'s component and it has not made: the balance lines the planner writes (`BLNC FRM WEEK-xx`), plus what the app adds when a weekly plan forgot to carry it (shown in green as +qty and the week it comes from, e.g. +2 W48). It closes first: made fills the oldest week first.
+_Avoid_: carry-over, leftover
+_Arabic_: المتأخرات (الباك لوج)
 
 **Done**:
 Whole **Units** of an **MO** with every applicable **Component** at its finishing stage.
@@ -105,7 +110,7 @@ _Avoid_: progress, completion
 _Arabic_: نسبة الإنجاز
 
 **Delayed**:
-A TR **MO** past a date in the **Weekly plan in force** with the component not delivered; an LV or MB **MO** past the end of its plan month.
+A TR **MO** with **Backlog** in the **Weekly plan in force**, or past one of its dates there with the component not delivered; an LV or MB **MO** past the end of its plan month.
 _Avoid_: late (alone), overdue
 _Arabic_: متأخر
 

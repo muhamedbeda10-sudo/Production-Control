@@ -64,7 +64,7 @@ describe("the TX plan after D214 + D216", () => {
     live = rows.map((r) => d216.get(String(r[55])) ?? r);
   });
 
-  it("71 finished, 866 done (the 70 / 861 of the H2 plan + 32694-017 marked as its same-BoM orders), the list and the older orders unchanged", () => {
+  it("71 finished, 869 done (the 70 / 861 of the H2 plan + 32694-017 marked as its same-BoM orders; 866 before ADR 0049), the list and the older orders unchanged", () => {
     const run = (plan: Cell[][]) => { const P = ENG.computeAll({ ...inp, plans: { ...inp.plans, TX: plan }, calc: [...inp.calc, ...calc] }).plans.TX;
       return new Map(plan.slice(3).map((r, k) => [String(r[55]), { mo: String(r[7]).trim(), qty: Number(r[14]) || 0, done: Number(P.sum[k][1]) || 0, status: P.status[k][0] }])); };
     const before = run(rows), after = run(live);
@@ -72,7 +72,7 @@ describe("the TX plan after D214 + D216", () => {
     expect(all.length).toBe(167);
     expect(all.reduce((s, o) => s + o.qty, 0)).toBe(1639);
     expect(all.filter((o) => o.status === "Finished").length).toBe(71);
-    expect(all.reduce((s, o) => s + o.done, 0)).toBe(866);
+    expect(all.reduce((s, o) => s + o.done, 0)).toBe(869);
     const of = (mo: string) => all.find((o) => o.mo === `PF01/MO/${mo}`)!;
     expect(of("45406-001")).toMatchObject({ done: 78, status: "Finished" });
     expect(of("45406-003")).toMatchObject({ qty: 21, done: 1 });

@@ -10,6 +10,7 @@ import { msnBom, near1 } from "./mtr";
 import { txFinish } from "./stages";
 import { eomonth, monthValue } from "./dates";
 import { STAGES } from "./layout";
+import { firstSheetDayOf, weekBacklogOf } from "./weekBacklog";
 
 // H5 S2: one test per rule, named with its ADR (docs/adr/; the old D number in brackets). The rules run on the repo
 // fixture (the sheet's last state, report day 08-12) changed only where the rule needs it, so each test reads like
@@ -20,10 +21,10 @@ const RD = base.rd as number;
 const run = (inp: TrackInputs) => ENG.computeAll(structuredClone(inp));
 const baseOut = run(base);
 
-type OrderView = { key: Cell; line: Cell; soi: Cell; mo: Cell; fg: Cell; planned: Cell; planMonth: Cell; due: Cell; planStatus: Cell; done: Cell; status: Cell; achievement: Cell; remaining: Cell };
+type OrderView = { key: Cell; line: Cell; soi: Cell; mo: Cell; fg: Cell; planned: Cell; planMonth: Cell; due: Cell; planStatus: Cell; done: Cell; status: Cell; achievement: Cell; remaining: Cell; rank: number };
 const ordersOf = (out: TrackOutput): OrderView[] => out.result.orders.map((o) => ({
   key: o.key, line: o.lineLabel, soi: o.soi, mo: o.mo, fg: o.fgCode, planned: o.plannedQty, planMonth: o.planMonth, due: o.dueDate,
-  planStatus: o.planStatus, done: o.done, status: o.status, achievement: o.achievement, remaining: o.remaining,
+  planStatus: o.planStatus, done: o.done, status: o.status, achievement: o.achievement, remaining: o.remaining, rank: o.rank,
 }));
 const orderBy = (out: TrackOutput, key: Cell) => ordersOf(out).find((o) => o.key === key)!;
 
@@ -105,15 +106,99 @@ describe("placement of a record on the MOs", () => {
     expect(placedOn(doneBom)).toEqual([]); // its MOs are full: not placed, even though the other BoM has room (Beda 07-12 13:01)
   });
 
-  it("ADR 0020 (D133): records with the FG only land on the MOs of that FG in plan order, never back to an older one", () => {
+  it("ADR 0020 + 0049 (D133): records with the FG only land on the MOs of that FG oldest week first, never back to an older one", () => {
     const o = txOpen("Tank");
     const n = 12, recs = Array.from({ length: n }, () => record({ date: RD, shift: "Day", stage: "Painting", fg: o.fg, part: "Tank", qty: 1 }));
     const out = run(withLog(...recs));
-    const fgMOs = ordersOf(baseOut).filter((x) => x.line === "TX" && x.fg === o.fg).map((x) => String(x.mo));
+    const fgMOs = ordersOf(baseOut).filter((x) => x.line === "TX" && x.fg === o.fg).sort((a, b) => a.rank - b.rank).map((x) => String(x.mo));
     const landed = recs.map((_, k) => String(out.logIJ[base.log.length + k][2]).replace(/ ×\d+$/, "")).filter((m) => fgMOs.includes(m));
     expect(landed.length).toBeGreaterThan(0);
     const ranks = landed.map((m) => fgMOs.indexOf(m));
     expect(ranks).toEqual([...ranks].sort((x, y) => x - y)); // never back to an older MO once it is full
+  });
+});
+
+describe("backlog first (ADR 0049)", () => {
+  const weekly = weeklyPlanLines(base.weekly), first = firstSheetDayOf(weekly);
+
+  it("a TX order's queue is the first weekly sheet it is in (none = after them), then its plan row; LV / MB by their plan's week", () => {
+    const P = baseOut.PLAN.TX, tx = ordersOf(baseOut).filter((o) => o.line === "TX");
+    const weekOf = (o: OrderView) => first.get(moKey(o.mo)) ?? 1e9;
+    const row = new Map(base.plans.TX.map((r, i) => [r[P.key], i]));
+    const sorted = [...tx].sort((a, b) => weekOf(a) - weekOf(b) || row.get(a.key)! - row.get(b.key)!);
+    expect(tx.slice().sort((a, b) => a.rank - b.rank).map((o) => o.key)).toEqual(sorted.map((o) => o.key));
+    expect(new Set(tx.map(weekOf)).size).toBeGreaterThan(2);
+  });
+
+  it("a record that names a BoM goes to the MO of its oldest week first, whatever the plan row", () => {
+    const P = baseOut.PLAN.TX, tx = ordersOf(baseOut).filter((o) => o.line === "TX" && o.status !== "Completed");
+    const bomOf = new Map(base.plans.TX.slice(3).map((r) => [r[P.key], String(r[P.bom])]));
+    const weekOf = (o: OrderView) => first.get(moKey(o.mo)) ?? 1e9;
+    // a BoM with MOs of different weeks, each with room at a stage of a component
+    let found: { os: OrderView[]; stage: string; part: string } | undefined;
+    for (const stage of ["Painting", "Welding", "Cutting"]) for (const part of ["Tank", "Top Cover", "Core", "Cable Box"]) {
+      const room = (o: OrderView) => { const v = cellOf(baseOut, o.key, stage, part); return (v === "" || typeof v === "number") && Number(v) < Number(o.planned); };
+      const os = [...new Set(tx.map((o) => bomOf.get(o.key)!))].map((b) => tx.filter((o) => bomOf.get(o.key) === b && room(o)))
+        .find((x) => new Set(x.map(weekOf)).size > 1);
+      if (os && !found) found = { os, stage, part };
+    }
+    expect(found).toBeDefined();
+    const { os, stage, part } = found!, oldest = os.slice().sort((a, b) => a.rank - b.rank)[0];
+    expect(weekOf(oldest)).toBe(Math.min(...os.map(weekOf)));
+    const out = run(withLog(record({ date: RD, shift: "Day", stage, fg: oldest.fg, part, qty: 1, bom: bomOf.get(oldest.key) })));
+    expect(out.logIJ[base.log.length][2]).toBe(`${String(oldest.mo)} ×1`);
+  });
+
+  it("what an earlier sheet dated and the sheet in force forgot is a balance: the MO is Delayed", () => {
+    // 48311: 2 CF, TN & TC dated in week 45, carried as a balance to week 48, gone from week 49 (in force), not made
+    const o = ordersOf(baseOut).find((x) => moKey(x.mo) === moKey("PF01/MO/48311"))!;
+    expect(o.status).toBe("Delayed");
+    const inp = structuredClone(base); // the same MO with nothing dated before: never delayed (ADR 0049)
+    inp.weekly = inp.weekly.filter((_, i) => moKey(weekly[i].mo) !== moKey(o.mo));
+    expect(orderBy(run(inp), o.key).status).not.toBe("Delayed");
+  });
+});
+
+describe("weekBacklogOf (ADR 0049)", () => {
+  const sheet = weeklyPlanLines([
+    [48, "MO/1", "S1", "B1", 46355, "TN", 6, ""],
+    [48, "MO/1", "S1", "B1", 46356, "TN", 4, ""],
+    [49, "MO/1", "S1", "B1", 46363, "TN", 5, ""],
+    [48, "MO/2", "S2", "B2", 46356, "TC", 3, ""],
+    [49, "MO/2", "S2", "B2", "", "BAL", 3, "3 TC BLNC FRM WEEK-48"],
+  ]);
+  const req = (n: number) => () => n;
+
+  it("adds what earlier weeks dated and the order has not made, oldest first, from the last week that dated it", () => {
+    expect(weekBacklogOf(sheet, 49, (mo) => (mo === "mo/1" ? 7 : 0), req(20))).toEqual([
+      { week: 49, mo: "MO/1", soi: "S1", bom: "B1", component: "TN", qty: 3, from: 48, due: 46356 },
+    ]);
+  });
+  it("adds nothing a written balance carries, or days of the week that only re-plan it", () => {
+    expect(weekBacklogOf(sheet, 49, () => 0, req(10)).map((l) => l.mo)).toEqual(["MO/1"]); // MO/2 carried by its balance
+    expect(weekBacklogOf(sheet, 49, () => 7, req(10))).toEqual([]); // MO/1 needs 10: the week's 5 are the 3 owed + 2 new
+  });
+  it("reads a sheet's place in time from its oven days, so week 1 comes after week 52", () => {
+    const year = weeklyPlanLines([
+      [52, "MO/3", "S3", "B3", 46746, "CF", 4, ""], // Sat 26-12-2026
+      [1, "MO/4", "S4", "B4", 46753, "CF", 2, ""], //  Sat 02-01-2027
+    ]);
+    expect(weekBacklogOf(year, 1, () => 0, req(10)).map((l) => [l.mo, l.qty, l.from])).toEqual([["MO/3", 4, 52]]);
+    expect(weekBacklogOf(year, 52, () => 0, req(10))).toEqual([]);
+    expect([...firstSheetDayOf(year)]).toEqual([["mo/3", 46746], ["mo/4", 46753]]);
+  });
+  it("counts a balance as dated before only in the first sheet that lists the component", () => {
+    const later = weeklyPlanLines([
+      [47, "MO/5", "S5", "B5", 46348, "CF", 2, ""],
+      [48, "MO/5", "S5", "B5", "", "BAL", 4, "4 TN BLNC FRM WEEK-46"], // TN's first sheet: 4 from before
+      [48, "MO/5", "S5", "B5", 46355, "CF", 1, ""],
+      [49, "MO/5", "S5", "B5", 46362, "CF", 1, ""],
+    ]);
+    expect(weekBacklogOf(later, 49, () => 0, req(10)).map((l) => [l.component, l.qty])).toEqual([["TN", 4], ["CF", 3]]); // oldest due first
+  });
+  it("adds nothing for an order the plan does not know, or made to the end", () => {
+    expect(weekBacklogOf(sheet, 49, () => 0, () => null)).toEqual([]);
+    expect(weekBacklogOf(sheet, 49, () => 10, req(10))).toEqual([]);
   });
 });
 
@@ -268,13 +353,13 @@ describe("done, remaining, achievement, status", () => {
     }
   });
 
-  it("ADR 0022 (D118): an LV / MB order is due at the end of its plan month", () => {
+  it("ADR 0049 (D118): an LV / MB order is due at the end of its plan month", () => {
     for (const o of ordersOf(baseOut).filter((x) => x.line !== "TX" && typeof x.planMonth === "string" && /^[A-Z][a-z]{2}-\d{4}$/.test(String(x.planMonth)))) {
       expect(o.due).toBe(eomonth(monthValue(o.planMonth)!));
     }
   });
 
-  it("ADR 0022 (D122): a TX MO that is not in the weekly sheet in force is never delayed", () => {
+  it("ADR 0049 (D122): a TX MO that is in no weekly sheet is never delayed", () => {
     const late = ordersOf(baseOut).find((o) => o.line === "TX" && o.status === "Delayed")!;
     const inp = structuredClone(base), weekly = weeklyPlanLines(inp.weekly);
     inp.weekly = inp.weekly.filter((_, i) => moKey(weekly[i].mo) !== moKey(late.mo));

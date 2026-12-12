@@ -12,7 +12,8 @@ import os, re, math, json, hashlib, collections, copy, pickle
 import pandas as pd
 import nest_engine as ne
 import shapely
-from nest_dxf import size_ok, _shape as X_shape   # #430: a drawing cut as drawn is nested at its own size
+from shapely.ops import polylabel
+from nest_dxf import size_ok, _placed_shape, _shape as X_shape   # #430: a drawing cut as drawn is nested at its own size
 
 LIB = _CLR.CL + '/10_TX_Library'
 NEST = os.path.join(LIB, 'nesting')
@@ -100,6 +101,7 @@ LOW_USE = float(_NRP.get('low_use', 0.40))
 # NR41 pair_gain (#431, Beda 12-12): an angled / cut-corner part is cut in pairs (one piece turned 180 deg) wherever rectangles
 # are nested, when the pair's box is at most this share of two single boxes; 0 = never
 import nest_pairs as NPR
+import nest_tidy as NT          # #450 split-off groups of a part moved next to their main group
 PAIR_GAIN = float(_NRP.get('pair_gain', NPR.GAIN))
 def _horizon(days, di):
     return days[di + 1:] if _PH == 'week' else days[di + 1:di + 1 + int(float(_PH))]
@@ -775,14 +777,16 @@ def _pull_wide(d, di, days, dbl, W, lib, STD, load, ledger, nxt):
     (all blocks of that material + thk + sheet size, emptiest sheets first) takes parts of the same material + thk, any sheet
     size (#432, ADR 0044: in sheets of this size), from the rest of the week (D049 / NR18). Which pieces (NR31 pull_scope):
     any (ADR 0044) = standard/shared design, then the same models, then any other model, earlier day first; or
-    same_model_fillers (D167) = same model on the same sheet first, then fillers; bigger parts first. A piece moves only if it fits in the free space, the day's sheets to issue do not go up
-    (issue = max(ceil(net), drawn)), Bodor stays <= 22 h and its own day keeps >= its net area. Pulled pieces are a
-    'pull-ahead from <day>' row, deducted from their own day."""
+    same_model_fillers (D167) = same model on the same sheet first, then fillers; bigger parts first. A piece moves only if it fits in the free space, Bodor stays <= 22 h and its own day keeps >= its net area. The day's
+    sheets to issue never go up (#458, ADR 0047, Beda 12-12): the pulled row carries at most the block's spare sheets
+    (issue0 - net, 0 on a block whose plan is a whole number of sheets), its own day gives up its full share. Pulled pieces
+    are a 'pull-ahead from <day>' row, deducted from their own day."""
     Wi = W.set_index('rid')
     for b_ in dbl:
         b_['issue0'] = max(b_['issue'], len(b_['bins']))
         mins = float(Wi.loc[list(b_['rows'].rid), 'min'].sum()) if 'min' in W.columns else 0.0
         b_['mps'] = mins / max(float(b_['rows'].sheets.sum()), 1e-6)
+        b_['net_area'] = float(Wi.loc[list(b_['rows'].rid), 'net'].sum()) if 'net' in W.columns else 0.0   # #458: parts' net area (sheets)
     for m_ in set(b_['machine'] for b_ in dbl):     # day load as it will be AFTER the D039 raise (drawn sheets), so pulls never push it over 22 h
         load[(d, m_)] = sum(_final(b_['net'], len(b_['bins'])) * b_['mps'] for b_ in dbl if b_['machine'] == m_)
     c0s = {}                                        # the later days' sheets of W per material + thk: the same until a pull is kept
@@ -859,17 +863,19 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                     on_ = sheet_models(bk['bins'], lambda key: mo_.get(int(key)), lambda key: not fl_.get(int(key), True))
                     order = [i for i in order if r.model in on_[i]]
                 trial = {}; n = 0; drawn = len(bk['bins']); ld = load.get((d, bk['machine']), 0.0)
+                spare = max(0.0, round(bk['issue0'] - bk['net'], 2))                                 # #458 (ADR 0047): the pulled row carries at most the
+                                                                                                      # block's spare sheets, so the sheets to issue never go up
+                room = bk['issue0'] - bk['net_area'] if has_net else float('inf')                      # net part area still under the issue
                 rest = None                                                                           # (n, trial) to fall back to if 'take all' fails
                 pr = pair_of(s_['outline'], s_['L'], s_['W'])                                         # #431: two at a time while a pair fits
                 while n < q0:
                     if pr is not None and n + 2 > q0: pr = None
                     pw, ph, step = ne.box_of(s_['L'], s_['W'], pr)
                     ps = max(0.01, round(share * (n + step), 2), math.ceil(net_pc * (n + step) * 100 - 1e-6) / 100)
-                    net2 = round(bk['net'] + ps, 2)
-                    add = (_final(net2, drawn) - _final(bk['net'], drawn)) * bk['mps']
-                    if max(math.ceil(net2 - 1e-6), drawn) > bk['issue0'] or ld + add > BODOR_MIN + 1e-6:
+                    add = (_final(round(bk['net'] + ps, 2), drawn) - _final(bk['net'], drawn)) * bk['mps']   # hours of the share moved (as before #458)
+                    if ld + add > BODOR_MIN + 1e-6 or net_pc * (n + step) > room + 1e-9:
                         if pr is not None: pr = None; continue                                       # two too many: try one
-                        break                                                                         # sheets to issue must not go up; no hours limit (D074)
+                        break                                                                         # Bodor hours (D074); the parts' net area stays under the issue
                     if rest is None and n + step < q0 and round(sh0 - ps / rs, 2) + 1e-9 < max(0.01, net0 * (q0 - n - step)):
                         # own day would keep less than its net area: no straggler left behind - take ALL remaining pieces or stop here
                         rest = (n, {i: copy.deepcopy(b_) for i, b_ in trial.items()})
@@ -886,13 +892,14 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                     n += step
                 if rest is not None and n < q0: n, trial = rest                                     # 'take all' failed: keep the part before the straggler point
                 if not n: continue
-                ps = max(0.01, round(share * n, 2), math.ceil(net_pc * n * 100 - 1e-6) / 100)
+                ps = max(0.01, round(share * n, 2), math.ceil(net_pc * n * 100 - 1e-6) / 100)          # the plan share the source day gives up
+                pc = min(ps, spare)                                                                   # what the pulled row carries here (0 on a full block)
                 add = (_final(round(bk['net'] + ps, 2), drawn) - _final(bk['net'], drawn)) * bk['mps']
                 for i, b_ in trial.items(): bk['bins'][i] = b_
                 load[(d, bk['machine'])] = load.get((d, bk['machine']), 0.0) + add
                 load[(r.day, r.machine)] = load.get((r.day, r.machine), 0.0) - mpp * n
                 new = W.loc[i0].copy()
-                new['day'] = d; new['machine'] = bk['machine']; new['size'] = sz; new['qty'] = n; new['units'] = 0; new['sheets'] = ps
+                new['day'] = d; new['machine'] = bk['machine']; new['size'] = sz; new['qty'] = n; new['units'] = 0; new['sheets'] = pc
                 new['units_src'] = int(W.at[i0, 'units'])      # D068: units of the source row (day_units)
                 new['pull_from'] = r.day; new['rid'] = nxt; new['part'] = f'{r.part} - pull-ahead from {r.day}'
                 for c_ in ('net', 'floor', 'min', 'std'):
@@ -900,8 +907,9 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                         new[c_] = float(W.at[i0, c_]) * n / q0 * (rs if c_ in ('net', 'floor') else 1); W.at[i0, c_] = float(W.at[i0, c_]) * (q0 - n) / q0
                 W.at[i0, 'qty'] = q0 - n; W.at[i0, 'sheets'] = round(sh0 - ps / rs, 2) if q0 > n else 0.0
                 W.loc[len(W)] = new
+                if has_net: bk['net_area'] += float(new['net'])
                 ledger.append(dict(to_day=d, from_day=r.day, machine=bk['machine'], material=mt, thk_mm=t, sheet=sz, model=r.model, so=r.so, mo=r.mo,
-                                   assy=r.assy, part=r.part, pieces=n, sheets=ps, priority={1: 'standard/shared', 2: 'same model', 3: 'other model', 4: 'filler'}[k],
+                                   assy=r.assy, part=r.part, pieces=n, sheets=pc, priority={1: 'standard/shared', 2: 'same model', 3: 'other model', 4: 'filler'}[k],
                                    rid_from=int(r.rid), rid_to=nxt, units_src=int(new['units_src'])))
                 A = pd.DataFrame([W.iloc[-1]]); A['rid'] = A.rid.astype(int)
                 bk['rows'] = pd.concat([bk['rows'], pd.DataFrame([_row(lib, x, t) for x in A.itertuples()])], ignore_index=True)
@@ -949,6 +957,20 @@ def fill_free(lib, blocks, F):
 
 LEDGER_COLS = ['to_day', 'from_day', 'machine', 'material', 'thk_mm', 'sheet', 'model', 'so', 'mo', 'assy', 'part', 'pieces', 'sheets', 'priority',
                'rid_from', 'rid_to', 'units_src']      # the pull ledger of build(), also when nothing was pulled
+
+
+def tidy_blocks(blocks):
+    """#450 (Beda 12-12): on every drawn sheet, a split-off group of a part's pieces moves next to the part's main group
+    (nest_tidy: touching = common line, inside the edge, no overlap, all of the group or none; operator program pieces
+    never move). Run once the sheets are final (after pull-ahead, raise and fill). A block whose check finds more problems
+    after it keeps its sheets as they were. Sheets, pieces and use do not change."""
+    for bk in blocks:
+        new, n = [], 0
+        for b_ in bk['bins']:
+            c = copy.deepcopy(b_); m = NT.tidy(c); new.append(c if m else b_); n += m
+        if not n: continue
+        old, bad0 = bk['bins'], len(bk['bad']); bk['bins'] = new; _finish(bk)
+        if len(bk['bad']) > bad0: bk['bins'] = old; _finish(bk)
 
 
 def week_sched(S):
@@ -1019,6 +1041,7 @@ def build(L, pull=False, days=None):
                 # the drawing needed more sheets than the own plan BEFORE any pull; pull-ahead filled that space instead of a raise
                 bk['drawing_need'] = (round(bk['net_own'], 2), bk['drawn_own']); _finish(bk)
         if d in made: blocks += dbl
+    tidy_blocks(blocks)
     W = W[(W.qty > 0) & W.day.isin(made)].copy()
     ledger = [x for x in ledger if x['to_day'] in made or x['from_day'] in made]
     for c_ in ('qty', 'units', 'rid', 'units_src'): W[c_] = W[c_].astype(int)
@@ -1163,6 +1186,8 @@ def draw(bk, k, b, n, path, lib_outlines, day_label):
     ax.set_xlim(0, H); ax.set_ylim(W, 0); ax.set_aspect('equal'); ax.axis('off')
     ax.add_patch(Rectangle((0, 0), H, W, fc='#E3E3E3', ec='#333333', lw=1.6))
     RW = bk['rows'].set_index('no'); px = figw * 0.98 * 100 / H
+    cut = []                                                           # each piece's shape as drawn (#450 common line)
+    centres = [(q, shapely.Point(q.x + q.w / 2, q.y + q.h / 2)) for q in b.placed]
     for p in b.placed:
         r = RW.loc[p.key]; c = COL.get(r.grp, '#E0E0E0')
         o = lib_outlines.get(r.outline) if isinstance(r.outline, str) else None
@@ -1183,17 +1208,26 @@ def draw(bk, k, b, n, path, lib_outlines, day_label):
                 ax.add_patch(Circle((X, Y), rr * s, fc='#E3E3E3', ec='#1F1F1F', lw=0.3))
         else:
             ax.add_patch(Rectangle((p.y, p.x), p.h, p.w, fc=c, ec='#1F1F1F', lw=0.7, ls='-' if r.conf == 'High' else '--'))
+        cut.append(_placed_shape(p, o)[0])
         X, Y, w, h = p.y, p.x, p.h, p.w; wp, hp = w * px, h * px
         lab = f'#{p.key}'; dim = f'{r.L:.0f}x{r.W:.0f}'
         rot = 90 if hp > wp * 1.3 else 0; a, cc = (hp, wp) if rot else (wp, hp)
-        if a >= len(lab + '  ' + dim) * 4.4 + 4 and cc >= 11:
+        if g is not None and g.interiors and any(h.contains(c_) for h in map(shapely.Polygon, g.interiors) for q, c_ in centres if q is not p):
+            # #450: another piece sits in this piece's hole (a frame): this label goes on the solid part, not on top of it
+            q = polylabel(g, tolerance=1.0)
+            ax.text(q.y, q.x, lab, ha='center', va='center', fontsize=6, rotation=rot)
+        elif a >= len(lab + '  ' + dim) * 4.4 + 4 and cc >= 11:
             ax.text(X + w / 2, Y + h / 2, f'{lab}  {dim}', ha='center', va='center', fontsize=6.5, rotation=rot)
         elif a >= len(lab) * 4.4 + 2 and cc >= 9:
             ax.text(X + w / 2, Y + h / 2, lab, ha='center', va='center', fontsize=6, rotation=rot)
+    cl, lines = NT.common_line(cut)                                       # #450: edges two pieces share (cut once, D061)
+    for ln in lines:
+        xs, ys = ln.xy; ax.plot(ys, xs, color='#C00000', lw=1.6, solid_capstyle='butt')
     for j, (x, y, w, h) in enumerate(bk.get('rem', {}).get(k, []), 1):       # D040 offcuts (remnants), green dashed
         ax.add_patch(Rectangle((y, x), h, w, fc='none', ec='#1B7F3B', lw=1.0, ls='--'))
         if min(w, h) * px >= 14: ax.text(y + h / 2, x + w / 2, f'R{j}  {w:.0f}x{h:.0f}', ha='center', va='center', fontsize=6.5, color='#1B7F3B')
     t = f'Layout {k} of {len(bk["lay"])}   |   x {n} sheet{"s" if n > 1 else ""}   |   parts area {round(b.util() * 100)}% of sheet ({"true shapes" if b.placed and getattr(b.placed[0], "geom", None) is not None else "rectangles"})'
+    if cl: t += f'   |   common line {cl / 1000:.1f} m (red)'
     fig.text(0.012, 1 - 0.20 / fh, t, fontsize=12, fontweight='bold', va='center')
     fig.text(0.012, 1 - 0.52 / fh, f'{day_label}  -  {bk["machine"]}  -  {bk["mat"]} {bk["thk"]:g} mm  -  sheet {W} x {H}   |   EXPECTED NESTING (not a CypNest program)',
              fontsize=8.5, color='#C00000', va='center')

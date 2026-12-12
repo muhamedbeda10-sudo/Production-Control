@@ -108,6 +108,10 @@ export interface TraceEntry {
   part: string;
   mo: string;
   qty: number;
+  /** A paper's Parts # (part rows of a Parts Map) and the pieces it wrote: what the part made, as the paper says
+   *  ("" and null on a line no paper made). */
+  partsNo: string;
+  pieces: number | null;
   kind: "paper" | "opening" | "parts" | "carried" | "named";
   source: string;
   /** The Log row (its index), for a paper. */
@@ -125,7 +129,9 @@ export function traceEntries(a: EngineAllocation, log: readonly Cell[][], checks
     const r = lines[i], parts = cellText(r?.partsNo), onPaper = num(r?.qty);
     return {
       day: typeof r?.date === "number" ? r.date : null, shift: cellText(r?.shift), stage: cellText(r?.stage), part: cellText(r?.part), mo, qty, kind, i,
-      source: [cellText(r?.shift), cellText(r?.machine), parts ? `parts ${parts}` : "", onPaper !== qty ? `${formatQty(onPaper)} on the paper` : "", ...words].filter(Boolean).join(" · "),
+      partsNo: parts, pieces: onPaper,
+      // the Parts # and the pieces have their own columns (#453)
+      source: [cellText(r?.shift), cellText(r?.machine), ...words].filter(Boolean).join(" · "),
     };
   };
   const placedOn = new Set<string>();
@@ -138,7 +144,7 @@ export function traceEntries(a: EngineAllocation, log: readonly Cell[][], checks
   for (const x of extra) if (mos.has(x.mo.toUpperCase())) { placedOn.add(`${x.i}|${x.mo.toUpperCase()}`); res.push(paper(x.i, x.mo, x.qty, "paper", [])); }
   for (const f of a.figures) {
     if (!mine(f.tab, f.mo)) continue;
-    const line = (qty: number, kind: TraceEntry["kind"], source: string) => { if (qty > 0) res.push({ day: null, shift: "", stage: f.stage, part: f.part, mo: f.mo, qty, kind, source, i: null }); };
+    const line = (qty: number, kind: TraceEntry["kind"], source: string) => { if (qty > 0) res.push({ day: null, shift: "", stage: f.stage, part: f.part, mo: f.mo, qty, partsNo: "", pieces: null, kind, source, i: null }); };
     line(f.opening, "opening", "Opening balance: done before the papers");
     line(f.partUnits, "parts", "Units made of part rows (each part row lists them)");
     line(f.carried, "carried", f.stage === "Delivery" ? "Delivered per the MTR" : "Counted from a later stage: done there means done here");

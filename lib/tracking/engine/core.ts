@@ -18,6 +18,7 @@ import { stageFiguresOf } from "./stageFigures";
 import { logRecordsOf } from "./logRecords";
 import { orderStagesOf } from "./orderStages";
 import { ordersOf } from "./orders";
+import { firstSheetDayOf } from "./weekBacklog";
 import { settingsOf } from "./settings";
 import { dayPiecesOf, piecesDoneOf } from "./partPieces";
 import { cutTallyOf, cutSumsOf } from "./placement";
@@ -46,7 +47,7 @@ function computeAll(inp: TrackInputs) {
   // the input tables as typed records (inputs/tables.ts: the one place that knows the columns)
   const I = inputRecords(inp);
   const { perUnit, txParts, lvParts, mtrMap, routeOf, target, weekend } = settingsOf({ lists });
-  const { stageIn, orderByKey, newKeys, orders, fgTab } = ordersOf({ inp });
+  const { stageIn, orderByKey, newKeys, orders, fgTab } = ordersOf({ inp, firstSheetDay: firstSheetDayOf(I.weekly) });
   const { calc, txTwins, naCells } = orderStagesOf({ newKeys, orderByKey, perUnit, stageIn });
   const { eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PCS, findMO } = logRecordsOf({ ...day, I, fgTab, inp, lvParts, orders, txParts });
   const logView: LogView = { log, logIJ, logX };

@@ -38,11 +38,11 @@ describe("tracking engine: the figures of Tue 08-12-2026 (the planning sheet sho
   it("summary by line = the sheet's Daily Report (open, completed, in progress, delayed, qty, done)", () => {
     const s = (out.dr.summary as number[][]).map((r) => r.slice(0, 6));
     expect(s).toEqual([
-      [72, 64, 43, 29, 1359, 796], // TX
+      [72, 64, 38, 34, 1359, 804], // TX (the sheet: 43 in progress, 29 delayed, 796 done; ADR 0049 moved them)
       [14, 11, 14, 0, 224, 51], // USS
       [2, 0, 2, 0, 30, 0], // PSS
       [6, 0, 6, 0, 12000, 647], // MB
-      [94, 75, 65, 29, 13613, 1494], // total
+      [94, 75, 60, 34, 13613, 1502], // total
     ]);
   });
 
@@ -60,8 +60,9 @@ describe("tracking engine: the figures of Tue 08-12-2026 (the planning sheet sho
 
   it("Dashboard headline per line = Planned, Done, Remaining, Achievement, Delayed", () => {
     const tiles = (out.dash.blocks as [number, number, unknown[][]][]).slice(0, 3).map((b) => b[2][1].filter((v) => v !== ""));
-    // Achievement: D221 counts every stage (the sheet read 67 % / 20 % / 12 %); Done, Remaining and Delayed unchanged
-    expect(tiles).toEqual([[1359, 796, 563, "69%", 29], [254, 51, 203, "23%", 0], [12000, 647, 11353, "29%", 0]]);
+    // Achievement: D221 counts every stage (the sheet read 67 % / 20 % / 12 %); TX Done, Remaining and Delayed: ADR 0049
+    // (the sheet read 796 / 563 / 29: the oldest weekly sheet's MOs take records with no MO first, forgotten weeks are Delayed)
+    expect(tiles).toEqual([[1359, 804, 555, "69%", 34], [254, 51, 203, "23%", 0], [12000, 647, 11353, "29%", 0]]);
   });
 
   it("the engine's own consistency checks pass", () => {

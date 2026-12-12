@@ -4,7 +4,30 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-12 afternoon (dev `651c197` into master: one capacity source, old tables dropped, a plan accepted without nesting, the Riyadh clock, sheets filled from the week)
+## 2026-12-12 later (dev `2240cb0` into master: backlog first, the B17 engine retired, Parts # on the records, Machine output, MTR rows, one date filter, nesting keeps a part's pieces together and fills whole-sheet days)
+
+### Deploy notes
+- **Rule change (#469, ADR 0049):** Delayed, rank, the MTR spread and the placement of records with no MO move on purpose (number, screen and Excel locks re-taken). The H5 live check (#206) passed 12-12 before it.
+- No migration (app or planner): no backup needed before the merge. The planner image is rebuilt (#450, #458: nesting only; plans built before keep their nests).
+
+### Removed
+- **The frozen B17 engine (#206):** the H5 live check passed on the server 12-12 (live engine `325f4671` identical to B17 on production inputs: 21,680 rows, 7 days, 22 runs), so the oracle, `--reference` and the engine fuzz against it are gone. After a deploy that touches the engine, the live inputs' lock taken before it is checked after it (DEPLOY.md).
+
+### Changed
+- **Backlog first (#469, ADR 0049, TR):** what an earlier weekly sheet dated and is still not made, when the new sheet forgot to carry it (CB too), is added to the week's Balance on the Weekly view (in green, +qty and its week, e.g. +2 W48) and makes the MO Delayed. A TR record with no MO (BoM or FG only) goes to the MO of the oldest weekly sheet first. LV and MB: no weekly sheet; their records already go oldest plan week first.
+- Plan Tracker (TR, LV, MB): a row's plan-month pill shows only on an order of an older month than the newest listed (or the one picked); the same "Dec 26" on every row is gone (#452). The picked-filter chips ("Only: No parts map", Clear all) sit in the top bar with the filters, and the notes under the cards (the marks' key, the MTR's last day, shot blast on no order, no parts map) are one line (#457).
+- Orders: "Plan changes" moved into the filter bar, so the whole bar goes up into the top bar instead of a bar of its own under it (#457).
+- Closing: the top panel "Waiting to close" is now "Finished, not on Closing yet", with one line saying what it is (finished on the Plan Tracker, not on the Closing log; TR when delivered per the MTR, LV and MB when painted) and plainer column names (#457).
+- One date filter on every screen (#455, TR, LV, MB): quick picks (today, yesterday, this / last week, last 7 days, this / last month, last 30 days) plus a bar to drag a period; a one-day screen (Dashboard, Shifts, Machine plan) has the same button with ‹ › and a one-handle bar. The Log takes a period too (a Day column shows then, the Day summary sums the period).
+- **A part's pieces stay together on a sheet, and the common line is drawn** (#450, TR; Beda 12-12 on W50 8 mm: "why is one piece dropped far away?"): once a day's sheets are final (after pull-ahead), a group of a part's pieces split off from the rest (a piece the nest or the pull-ahead put in a far hole) moves next to its main group, touching it (common line), when every piece of that group finds a place inside the sheet edge with no overlap; an operator program's own pieces and a piece inside another piece's hole never move, angled pairs move as one, and the sheets, pieces and use stay the same. Free nesting does the same. Each drawing marks in red the edges two pieces share (cut once) and gives their length; a part with another piece inside its hole gets its label on its solid part. W50 replayed (thick + 3 mm): 80 pieces moved to their group, the same sheets, no overlap.
+- **A day whose plan is whole sheets has its free space filled too** (#458, ADR 0047, TR; Beda 12-12 on a card: "fill it, and issue only the drawn sheets"): a piece pulled ahead from a later day used to be refused when its share lifted the day's sheets to issue by any fraction (8.0 -> 8.01 = 9), so a full-plan day's strips and remnants stayed empty. Now the pulled row carries at most the block's spare sheets (0 on a whole-sheet day: it rides on sheets already issued) and its own day gives up its whole share. The day's sheets to issue still never go up. W50 replay: 3 mm 111 -> 103 sheets to issue, thick plates 40 -> 33, 0 overlaps; more pieces are cut ahead of their day (recorded as before).
+
+### Added
+- Parts # on the records (#453, TR, LV, MB): the Log's production rows, its Day summary and the Trace ledger show each paper row's Parts # and pieces; Trace has a Parts tab (the MO's or BoM's Parts window inside the page: made, left, missing per part).
+- Machine output (#454, TR, LV, MB): Log › Machine output lists what each machine made over a period, part by part (stage, Parts #, FGs, pieces, rows, days, pieces a day), with line, machine and stage filters; rows with no machine show as "<stage> (no machine)".
+- MTR rows (#456, TR): Log › MTR lists the MTR rows the hourly n8n pull brought from the MTR sheet (gone-from-the-sheet rows marked and not counted), the last read and the last 20 sync runs with their result.
+
+## 2026-12-12 afternoon (`325f467`, dev `78b18b9` into master: one capacity source, old tables dropped, a plan accepted without nesting, the Riyadh clock, sheets filled from the week)
 
 ### Deploy notes
 - **Migration `20261216090000_drop_old_app_tables`** (#419, destructive, Beda 12-12 "أيوه امسح وانشر"): drops the old app's tables `ShiftEntry`, `HandoverEntry`, `MasterOrder`, `QueueNote`, `ReturnEntry`, `ClosedBaseline`, `ClosedBaselineRun` and `CloseoutEntry.ledgerId`. Server counts 12-12 (read-only): all 0 rows. A database backup is taken right before the merge. Their past changes stay in Change history.
@@ -29,7 +52,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The old app's tables** (#419): the old Shifts roster, Daily log, order registry, worklist notes, returns and the Closed column's baseline, with Close-out's link to the old Daily log. Nothing read them since #415 / #417; an order's Change history still shows their past changes. Deleting a worker no longer checks the old shift log; deleting a recorded Shifts day removes its machine stops and totals (attendance is on the papers). A guard (`tests/guards/database.test.ts`, old-app-table) keeps reads of them from coming back.
 - **Eight unused planner library tables** (#418): assemblies, sheets per unit, ERP materials, shared designs, fin coils, products, assembly codes and the data sources log, with their CSVs and the library generator's lines that wrote them.
 
-## 2026-12-12 midday (dev `7957652` into master: the planning library in the app, parts maps beside the cut parts, the planner's Library and Database screens removed)
+## 2026-12-12 midday (`96a76f4`, dev `4a69025` into master: the planning library in the app, parts maps beside the cut parts, the planner's Library and Database screens removed)
 
 ### Deploy notes
 - **Before the deploy (#418):** in the `atc-planner` container (folder `97_App`), check that the planner's own library database holds the files in git (it was only ever written by `tools/db_write.py`): `python -c "import hashlib; from core import db; c=db.open_db(); [print(t, hashlib.sha256(db.render_table(c,t)[0]).hexdigest()) for t in ('models','parts','gaps','cut_times','fin_capacity')]"` must print models `f79e3bbd…`, parts `8351a6c6…`, gaps `b9393fb2…`, cut_times `560c2f0f…`, fin_capacity `67c976c5…` (the git files' sha256). A difference = a server-only edit: bring it into the app's rows first.
