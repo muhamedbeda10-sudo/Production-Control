@@ -117,6 +117,12 @@ def is_accepted(conn, plan_id):
     return conn.execute('SELECT 1 FROM open_demand WHERE plan_id=? LIMIT 1', (plan_id,)).fetchone() is not None
 
 
+def taken_by_later(conn, plan_id):
+    """a later accepted plan took some of the plan's rows (carried as its backlog, or closed by its workbook): what the
+    plan cut ahead is settled (#429)"""
+    return conn.execute('SELECT 1 FROM open_demand WHERE plan_id=? AND carried_to_plan IS NOT NULL LIMIT 1', (plan_id,)).fetchone() is not None
+
+
 def record_plan(conn, plan_id, folder, source_plan='', note=''):
     """the plan's units as open demand, waiting for the actual cuts (call once the build passed release). Re-recording
     the same plan is refused."""
@@ -479,8 +485,7 @@ def record_nest_pieces(conn, plan_id, nests):
     """#429 (ADR 0045): an accepted plan nested after its accept. nests = [(run id, folder, [ISO days it made])] of its done
     nesting builds, oldest first. Each day belongs to the newest nesting that made it; the pieces each pulled ahead on its
     own days (pulled_ahead.csv, one row per cut day) become the plan's pieces cut ahead (open_demand_pieces, source
-    'nest <run ids>'), in place of those an earlier link recorded (all the plan's own when it is the first of nests: it
-    was nested itself). Only rows of the plan's own open demand. -> pieces rows."""
+    'nest <run ids>'), in place of those an earlier link recorded. Only rows of the plan's own open demand. -> pieces rows."""
     owner = {}
     for rid, folder, days in nests:
         for d in days: owner[d] = rid
@@ -496,7 +501,7 @@ def record_nest_pieces(conn, plan_id, nests):
             if rid not in used: used.append(rid)
     src = ('nest ' + ' '.join(used))[:200]
     with Tx(conn):
-        conn.execute("DELETE FROM open_demand_pieces WHERE plan_id=? AND (source LIKE 'nest %' OR ?)", (plan_id, any(n[0] == plan_id for n in nests)))
+        conn.execute("DELETE FROM open_demand_pieces WHERE plan_id=? AND source LIKE 'nest %'", (plan_id,))
         for k, x in sorted(got.items()):
             conn.execute('INSERT INTO open_demand_pieces (plan_id, model, so, mo, assy, part_id, qty_needed, qty_cut_ahead, cut_day, source) '
                          'VALUES (?,?,?,?,?,?,?,?,?,?)', (plan_id,) + k + (x['qn'], x['qa'], x['day'], src))

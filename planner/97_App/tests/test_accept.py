@@ -195,7 +195,7 @@ class NestAfterAccept(unittest.TestCase):
     def test_the_nesting_answers_for_the_accepted_plan(self):
         rel = self.nest('N1', ['2026-12-12'], [])
         chk = runner.accept_check(self.cfg, rel, self.c)
-        self.assertFalse(chk['ok']); self.assertIn('nesting of plan R_PV, which is accepted', chk['reason'])
+        self.assertFalse(chk['ok']); self.assertIn('nesting of plan R_PV: accept that plan', chk['reason'])
         with self.assertRaisesRegex(ValueError, 'nesting of plan R_PV'):
             runner.accept_plan(self.cfg, rel, self.c)
         a = runner.plan_actuals(self.cfg, rel, self.c)                             # one record: the plan's actual cuts
@@ -203,25 +203,28 @@ class NestAfterAccept(unittest.TestCase):
         runner.save_actuals(self.cfg, rel, [dict(model='M1', so='S1', mo='MO1', assy='CF', cut=2)], self.c)
         self.assertEqual(self.c.execute("SELECT plan_id, cut_units FROM open_demand").fetchall()[0][:], ('R_PV', 2))
 
-    def test_a_nested_accepted_plan_nested_again_keeps_its_own_other_days(self):
-        # the old flow: the accepted plan was nested itself; nesting it again (13-12 only) replaces only that day's pieces
-        self.c.execute("DELETE FROM open_demand"); self.c.execute("DELETE FROM open_demand_pieces")
-        rel = Accept.plan(self, 'PN', True, 'RELEASE OK (8/8)'); f = os.path.join(self.root, '90_Plans', 'PN')
-        _w(os.path.join(f, 'schedule_report.json'), json.dumps(dict(per_day=[dict(day=d, date=x) for d, x in self.DAYS])))
-        _w(os.path.join(f, 'pulled_ahead.csv'), 'model,so,mo,assy,part_id,qty_cut_ahead,qty_needed,cut_day\nM1,S1,MO1,CF,Plate,3,8,2026-12-12\nM1,S1,MO1,CF,Plate,4,8,2026-12-13\n')
-        from core.common import append_row
-        append_row(self.runs, runner.RUN_COLS, dict(run_id='R_PN', nesting='yes', status='done', folder='90_Plans/PN'))
-        runner.accept_plan(self.cfg, rel, self.c)
-        self.assertEqual(self.pieces(), [('R_PN', 'Plate', 7, 8, '2026-12-12', 'pulled_ahead.csv')])
-        self.nest('N1', ['2026-12-13'], [('2026-12-13', 1)])
-        p = json.load(open(os.path.join(self.root, '90_Plans', 'N1', 'app_run_params.json'))); p['nest_of'] = 'R_PN'
-        _w(os.path.join(self.root, '90_Plans', 'N1', 'app_run_params.json'), json.dumps(p))
-        self.assertEqual(runner.link_nests(self.cfg, 'R_PN', self.c), 1)
-        self.assertEqual(self.pieces(), [('R_PN', 'Plate', 4, 8, '2026-12-12', 'nest R_PN R_N1')])
+    def test_a_nesting_is_never_accepted_itself(self):
+        # the plan is accepted, not its nesting, also while the plan is not accepted yet (later nestings link to the plan)
+        self.c.execute("DELETE FROM open_demand"); os.remove(os.path.join(self.root, '90_Plans', 'PV', runner.ACCEPTED_JSON))
+        rel = self.nest('N1', ['2026-12-12'], [])
+        with self.assertRaisesRegex(ValueError, 'accept that plan'):
+            runner.accept_plan(self.cfg, rel, self.c)
 
-    def test_the_build_links_a_done_nesting(self):
+    def test_nothing_linked_or_nested_once_a_later_plan_took_the_backlog(self):
+        self.nest('N1', ['2026-12-12'], [('2026-12-12', 3)]); runner.link_nests(self.cfg, 'R_PV', self.c)
+        self.c.execute("UPDATE open_demand SET status='carried', carried_to_plan='R_NEXT' WHERE plan_id='R_PV'")
+        self.nest('N2', ['2026-12-12'], [('2026-12-12', 9)])
+        with self.assertRaisesRegex(ValueError, 'later plan already took'):
+            runner.link_nests(self.cfg, 'R_PV', self.c)
+        self.assertEqual(self.pieces(), [('R_PV', 'Plate', 3, 8, '2026-12-12', 'nest R_N1')])     # as they were
+        with mock.patch.object(runner, '_built_params', return_value=dict(run_id='R_PV')), \
+                self.assertRaisesRegex(ValueError, 'later plan already took'):
+            runner.nest_existing(self.cfg, self.pv, db_conn=self.c)
+
+    def test_the_build_links_a_done_nesting_once_its_row_says_done(self):
         src = inspect.getsource(runner.start)
         self.assertIn('link_nests(cfg, nest_of)', src); self.assertIn("nest_of=p['run_id']", inspect.getsource(runner.nest_existing))
+        self.assertLess(src.index("dict(status=st"), src.index('link_nests(cfg, nest_of)'))   # nests_of reads done rows only
 
 
 if __name__ == '__main__':

@@ -95,12 +95,17 @@ describe("planUnitsDone", () => {
     expect(r.orders).toEqual([{ order: "MO-7", assy: "TC", complete: 0 }, { order: "MO-9", assy: "TC", complete: 0 }]);
   });
 
-  it("a planner plan brought onto the machines twice (its preview, then its nesting) answers from the newest import", async () => {
+  it("a planner plan brought onto the machines twice (its preview, then its nesting) counts every import in its own window", async () => {
     const at = (d: string) => new Date(`${d}T00:00:00Z`);
-    const nested = { id: 2, replacedById: null, plannerPlanId: "R1", firstDay: at("2026-12-02"), importedAt: new Date("2026-12-02T10:00:00Z"), replacedBy: null, lines: [line(3, "MO-9", "TC", "cover", 8, 8), line(4, "MO-9", "TC", "arm", 8, 16)] };
+    const nested = { id: 2, replacedById: null, plannerPlanId: "R1", firstDay: at("2026-12-02"), importedAt: new Date("2026-12-02T10:00:00Z"), replacedBy: null, lines: [line(3, "MO-9", "TC", "cover", 4, 4), line(4, "MO-9", "TC", "arm", 4, 8)] };
+    h.prisma.cutPlan.findMany.mockResolvedValue([nested]);
+    const alone = (await planUnitsDone(["R1"])).plans.R1.units[0];
+    // the preview's window ends where its nesting begins (2 Dec): the 3 Dec papers are the nesting's, counted once
     const preview = { id: 1, replacedById: 2, plannerPlanId: "R1", firstDay: at("2026-12-01"), importedAt: new Date("2026-12-01T08:00:00Z"), replacedBy: { firstDay: nested.firstDay, importedAt: nested.importedAt }, lines: [line(1, "MO-9", "TC", "cover", 4, 4), line(2, "MO-9", "TC", "arm", 4, 8)] };
-    h.prisma.cutPlan.findMany.mockResolvedValue([nested, preview]); // the database gives no order
-    const r = await planUnitsDone(["R1"]);
-    expect(r.plans.R1.units).toEqual([expect.objectContaining({ mo: "MO-9", planned: 8 })]);
+    h.prisma.cutPlan.findMany.mockResolvedValue([nested, preview]);
+    const both = await planUnitsDone(["R1"]);
+    expect(alone.complete).toBeGreaterThan(0);
+    expect(both.plans.R1).toEqual({ onMachines: true, units: [expect.objectContaining({ mo: "MO-9", complete: alone.complete })] });
+    expect(both.orders).toEqual([{ order: "MO-9", assy: "TC", complete: alone.complete }]);
   });
 });

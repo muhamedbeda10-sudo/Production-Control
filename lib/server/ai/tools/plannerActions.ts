@@ -87,7 +87,7 @@ const acceptPlan: ActionDef<{ path: string }> = {
     if (!p) return `There is no built plan at ${input.path} — list them with get_planner_plans.`;
     if (!p.app_run) return "Only a plan built by the planner app can be accepted.";
     if (!releasePasses(p.check)) return `Its release check does not pass in full (${p.check?.passed ?? 0}/${p.check?.total ?? 0}, ${p.check?.verdict ?? "no check"}) — it cannot be accepted. Read the failed items with get_planner_plan.`;
-    // ADR 0045: with or without nesting; the planner refuses the nesting of an accepted plan (it belongs to that plan)
+    // ADR 0045: with or without nesting; the planner refuses a nesting build itself (the plan it was made on is accepted)
     const [accepted, refused] = await Promise.all([plannerAccepted(input.path), plannerAcceptRefusal(input.path)]);
     if (accepted === true) return "This plan is already accepted.";
     if (refused) return `It cannot be accepted now: ${refused}`;

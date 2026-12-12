@@ -942,12 +942,13 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
             # D082: a nesting build is scheduled as its preview (a D211 new-batch build moves days on purpose: not compared)
             st, err, rel = finish_status(rc, xl, ck, log, os.path.join(snapshot_from, '_run', 'plan', 'sched.json') if snapshot_from and nesting else None,
                                          os.path.join(folder, '_run', 'plan', 'sched.json'))
-            if st == 'done' and nest_of:                # #429: the nesting of an accepted plan: its pieces cut ahead go on that plan
-                try: link_nests(cfg, nest_of)
-                except Exception as e: err = f'nested, but its pieces cut ahead are not recorded on plan {nest_of}: {e}'
             update_row(RUNS_CSV, RUN_COLS, 'run_id', run_id, dict(status=st, exit_code=str(rc), seconds=str(int(time.time() - t0)),
                                                                   excel=os.path.relpath(xl, cfg['library_root']) if os.path.exists(xl) else '',
                                                                   release=rel, error=err))
+            if st == 'done' and nest_of:     # #429: the nesting of an accepted plan (its row reads done now): its pieces cut ahead go on that plan
+                try: link_nests(cfg, nest_of)
+                except Exception as e:
+                    update_row(RUNS_CSV, RUN_COLS, 'run_id', run_id, dict(error=f'nested, but its pieces cut ahead are not recorded on plan {nest_of}: {e}'))
             end_excel_helper(cfg)
         threading.Thread(target=wait, daemon=True).start()
         return dict(run_id=run_id, folder=row['folder'])
@@ -1019,11 +1020,14 @@ def _accept_plan(cfg, rel, conn, rid):
         if was.get('request_id') == rid and was.get('plan_id') == p['run_id'] and isinstance(was.get('result'), dict):
             return dict(was['result'], already=True)
     src, week = _accept_guards(xl, folder, p)
-    _nest_of_accepted(conn, p)
+    _not_a_nesting(p)
     # PLN-1 (ADR 0030): another accepted plan of the same week (a second preview, or D082 another day range of the same
     # preview), or a backlog that changed since the build, is refused in the accept's own transaction
     res = backlog.after_release(conn, p['run_id'], folder, src, check=True, week=week, future=_futures_of(cfg, conn, p))
-    res['pieces'] += link_nests(cfg, p['run_id'], conn)      # #429: nestings made before the accept
+    try:            # #429: nestings made before the accept (the accept is committed: a failure here is told, not raised)
+        res['pieces'] += link_nests(cfg, p['run_id'], conn)
+    except Exception as e:
+        res['pieces_error'] = f'its nesting\'s pieces cut ahead are not recorded: {e}'
     try:            # the accept is recorded; this note only lets the same request be answered again
         _atomic_write(done, json.dumps(dict(request_id=rid, plan_id=p['run_id'], result=res, at=dt.datetime.now().isoformat(timespec='seconds')),
                                        ensure_ascii=False).encode('utf-8'))
@@ -1055,28 +1059,23 @@ def _accept_guards(xl, folder, p):
     return src, (src if sheet else None)
 
 
-def _nest_of_accepted(conn, p):
-    """#429: the nesting of an accepted plan is not accepted on its own: it belongs to that plan"""
-    from . import backlog
-    if p.get('nest_of') and backlog.is_accepted(conn, p['nest_of']):
-        raise ValueError(f"This is the nesting of plan {p['nest_of']}, which is accepted: its open units, actual cuts and pieces cut "
-                         'ahead are recorded on that plan')
+def _not_a_nesting(p):
+    """#429: a nesting made on a plan (Generate nesting) is never accepted itself: the plan is, and its nesting is linked to it"""
+    if p.get('nest_of'):
+        raise ValueError(f"This is the nesting of plan {p['nest_of']}: accept that plan (Accept plan on it); its open units, actual "
+                         'cuts and pieces cut ahead are recorded there')
 
 
 def nests_of(cfg, run_id):
     """#429: the done nesting builds of plan run_id (Generate nesting on it), oldest first -> [(run id, folder, [ISO days])].
-    When there is one and the plan was nested itself (the old flow: accepted nested), the plan comes first: its days not
-    nested again keep its own pieces cut ahead."""
-    out, own = [], None
+    A nested plan is never nested again (_built_params), so the plan itself has no pieces of its own to keep."""
+    out = []
     for r in read_csv(RUNS_CSV)[1]:
         if r.get('status') != 'done' or r.get('nesting') != 'yes' or not r.get('folder'): continue
         folder = os.path.join(cfg['library_root'], r['folder'])
-        if r['run_id'] == run_id:
-            own = (run_id, folder, [d for _, d in built_days(folder)])
-        elif (_folder_json(folder, 'app_run_params.json') or {}).get('nest_of') == run_id:
+        if (_folder_json(folder, 'app_run_params.json') or {}).get('nest_of') == run_id:
             out.append((r['run_id'], folder, [d for _, d in built_days(folder)]))
-    out.sort(key=lambda x: x[0])
-    return [own] + out if out and own else out
+    return sorted(out, key=lambda x: x[0])
 
 
 def link_nests(cfg, run_id, conn=None):
@@ -1087,6 +1086,8 @@ def link_nests(cfg, run_id, conn=None):
     try:
         if conn is None: db.migrate(c)
         if not backlog.is_accepted(c, run_id): return 0
+        if backlog.taken_by_later(c, run_id):
+            raise ValueError(f'a later plan already took the backlog of plan {run_id}: its pieces cut ahead stay as they were')
         return backlog.record_nest_pieces(c, run_id, nests_of(cfg, run_id))
     finally:
         if conn is None: c.close()
@@ -1102,7 +1103,7 @@ def accept_check(cfg, rel, conn):
         if p is None:
             raise ValueError('Only a plan built by the app can be accepted')
         week = _accept_guards(xl, folder, p)[1]
-        _nest_of_accepted(conn, p)
+        _not_a_nesting(p)
         if backlog.is_accepted(conn, p['run_id']):
             raise ValueError('This plan is already accepted')
         why = backlog.accept_refusal(conn, p['run_id'], folder, week, _futures_of(cfg, conn, p))
@@ -1177,11 +1178,10 @@ def nest_existing(cfg, rel, db_conn=None, nest_vals=None, nest_method=None, days
     pieces of any later day of the week and has lost what the earlier days take, nested or not."""
     xl = plan_file(cfg, rel)
     folder = os.path.dirname(xl); p = _built_params(folder)
-    if db_conn is not None:              # #429: an accepted plan is nested while it is being cut, not after its actual cuts
+    if db_conn is not None:              # #429: an accepted plan is nested while it is cut, not once the next plan took its backlog
         from . import backlog
-        a = backlog.actuals(db_conn, p['run_id'], folder)
-        if a['rows'] and a['entered']:
-            raise ValueError('The actual cuts of this accepted plan are in: it is cut, there is nothing left to nest')
+        if backlog.taken_by_later(db_conn, p['run_id']):
+            raise ValueError('A later plan already took the backlog of this plan: it is cut, there is nothing left to nest')
     return _rebuild(cfg, folder, p, True, nest_vals=nest_vals or p.get('nest_vals'), db_conn=db_conn,
                     nest_method=nest_method or p.get('nest_method'), build_days=_nest_days(folder, p.get('build_days'), days),
                     batch_picks=p.get('batch_picks'), nest_of=p['run_id'])
