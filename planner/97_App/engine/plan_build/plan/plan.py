@@ -304,10 +304,15 @@ L['std']=L.apply(lambda r: r.sheets*(SH[r['size']][0]*SH[r['size']][1])/(1220*24
 TM=CT.Timer(MS); TM.weigh(L,BOD)                                          # each row's minutes on each Bodor
 L['machine']=''
 load={}
+# ADR 0056: a What-if with a laser down, used in the plan: make_demand writes laser_down.json (plan day: plan codes down);
+# that day's share leaves those lasers out (every laser down = all of them, flagged, as a thickness no laser cuts)
+DOWN=json.load(open('laser_down.json')) if os.path.exists('laser_down.json') else {}
 for day,dl in L.groupby('day',sort=False):
-    L.loc[L.day==day,'machine'],mins,none=TM.share_day(dl,BOD)
+    up=[k for k in BOD if MC.CODE[k] not in DOWN.get(day,())]
+    if not up: flags.append((day,'','','','no laser up (laser down in the What-if)',0,0))
+    L.loc[L.day==day,'machine'],mins,none=TM.share_day(dl,up or BOD)
     flags+=[(day,m,'',t,'no active laser cuts this thickness in Plant setup',0,0) for m,t in none]
-    load[day]={k:float(round(mins[k]/60,1)) for k in BOD}
+    load[day]={k:float(round(mins.get(k,0.0)/60,1)) for k in BOD}
 L['min']=[r['min:'+r.machine] for _,r in L.iterrows()]                    # the row's minutes on the Bodor it is on
 L=L.drop(columns=['min:'+k for k in BOD])
 L.to_pickle('L.pkl')

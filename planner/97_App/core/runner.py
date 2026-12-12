@@ -489,9 +489,22 @@ def _write_demand(did, pv, dest):
 _SIM = dict(proc=None, id=None, folder=None, started=None)
 
 
+def sim_machines(scenario):
+    """ADR 0056: Plant setup's machines for a What-if / compare / manual plan folder, read before the folder is made.
+    A What-if with a laser down needs them (a failed read stops it, as a build); any other one runs without them when
+    Production Control does not answer (every laser, every thickness: as before ADR 0056)."""
+    try:
+        return plan_machines()
+    except ValueError:
+        if (scenario or {}).get('laser_down'):
+            raise
+        return None
+
+
 def _sim_folder(cfg, did, pv, folder, start_date, first, weights, tracker_id, scenario, lead_days, per_day_units=None,
-                plan_method=None, nest_method=None, nest_preview=None):
-    """one simulate.py work folder: input/pLAN 1.xlsx (+ weekly plan, tracker) and sched_params.json"""
+                plan_method=None, nest_method=None, nest_preview=None, nest_whatif=False, machines=None):
+    """one simulate.py work folder: input/pLAN 1.xlsx (+ weekly plan, tracker) and sched_params.json. machines =
+    sim_machines(scenario), read by the caller before its lock (None = not known)"""
     os.makedirs(os.path.join(folder, 'input'))
     _write_demand(did, pv, os.path.join(folder, 'input', 'pLAN 1.xlsx'))
     wpf = None
@@ -504,6 +517,8 @@ def _sim_folder(cfg, did, pv, folder, start_date, first, weights, tracker_id, sc
     if wpf: P['weekly_sheet'] = pv['weekly']['sheet']
     P.update(demand_id=did, tracker_id=tracker_id, nest_method=nest_method_value(nest_method))
     if nest_preview: P['nest_preview'] = nest_preview          # D081 rough nesting preview: 'all' (compare) or the method
+    P['machines'] = machines                  # ADR 0056: Plant setup's lasers and ranges, as a build gets them (None = not known)
+    if nest_whatif: P['nest_whatif'] = True   # ADR 0056: nest base and what-if (Repeat + fill, rough), asked on the What-if
     _write_backlog(cfg, folder)                # audit 03-12: the what-if takes the same open backlog as a build
     json.dump(P, open(os.path.join(folder, 'sched_params.json'), 'w', encoding='utf-8', newline='\n'), indent=1, ensure_ascii=False)
     return P
@@ -624,9 +639,11 @@ def _sim_check(cfg, did, start_date, first, sheet):
 
 
 def simulate(cfg, did, start_date, first, weights='balanced', tracker_id=None, scenario=None, lead_days=4, sheet=None, per_day_units=None,
-             plan_method=None, nest_method=None):
+             plan_method=None, nest_method=None, nest=False):
     """99_Scripts/tx/scheduler/simulate.py in 97_App/data/sims/<id>: base plan vs the what-if (urgent order, lower
-    capacity / machine down, material shortage). Writes simulation.json; nothing in the library or 90_Plans."""
+    capacity, material shortage, laser down). Writes simulation.json; nothing in the library or 90_Plans. nest (ADR 0056):
+    also nest base and what-if with Repeat + fill (the rough nesting, each day's laser), off by default."""
+    ms = sim_machines(scenario)               # a read of Production Control: before the lock
     with _LOCK:
         p = _SIM['proc']
         if _alive(p):
@@ -635,7 +652,8 @@ def simulate(cfg, did, start_date, first, weights='balanced', tracker_id=None, s
         sid = 'S' + dt.datetime.now().strftime('%Y%m%d-%H%M%S')
         folder = os.path.join(DATA_DIR, 'sims', sid)
         if plan_method == 'manual': plan_method = None    # D190: a what-if changes the demand, so it plans automatically
-        _sim_folder(cfg, did, pv, folder, start_date, first, weights, tracker_id, scenario, lead_days, per_day_units, plan_method, nest_method)
+        _sim_folder(cfg, did, pv, folder, start_date, first, weights, tracker_id, scenario, lead_days, per_day_units, plan_method, nest_method,
+                    nest_whatif=nest, machines=ms)
         proc = _sim_proc(cfg, folder)
         _SIM.update(proc=proc, id=sid, folder=folder, started=dt.datetime.now().isoformat(timespec='seconds'))
         return dict(sim_id=sid)
@@ -650,6 +668,7 @@ def compare_objectives(cfg, did, start_date, first, tracker_id=None, lead_days=4
     """The same demand planned once per plan method, the four in parallel (scheduler + fast rough nesting preview of the
     four nesting methods, no Excel): 97_App/data/compares/<id>/<plan method>/simulation.json -> 16 combinations.
     Nothing in the library or 90_Plans."""
+    ms = sim_machines(None)                   # a read of Production Control: before the lock
     with _LOCK:
         if any(p.poll() is None for p in _CMP['procs'].values()):
             raise RuntimeError('a comparison is already running')
@@ -659,7 +678,7 @@ def compare_objectives(cfg, did, start_date, first, tracker_id=None, lead_days=4
         procs = {}
         for w in OBJECTIVES:
             _sim_folder(cfg, did, pv, os.path.join(root, w), start_date, first, 'balanced', tracker_id, None, lead_days, per_day_units,
-                        w, nest_method, 'all')
+                        w, nest_method, 'all', machines=ms)
         for w in OBJECTIVES:
             procs[w] = _sim_proc(cfg, os.path.join(root, w))
         _CMP.update(id=cid, procs=procs)
