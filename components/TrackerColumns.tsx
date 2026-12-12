@@ -173,11 +173,14 @@ export const BOM_W_ALONE = 14;
 export const REQ_W = 7;
 /** The sheet's keys in words, under its cards: what the outlined cell means and where a row's actions are — said on
  *  screen, not only in the cells' tooltips, which a touch screen never shows (audit UI-22, UI-19). */
-export function TrackerLegend() {
+/** The one line of notes under the cards: the marks' key, then the screen's notes (`children`: the MTR's last day, the
+ *  shot blast on no order, the orders with no parts map), side by side (Beda 12-12, #457). */
+export function TrackerLegend({ children }: { children?: React.ReactNode }) {
   return (
-    <p className="tracker-legend no-print">
-      <span><i className="legend-bn" aria-hidden /> outlined: the stage holding the order back</span>
-      <span><b aria-hidden>⋯</b> or right-click a row: its parts, trace, history</span>
+    <p className="tracker-legend print-keep" role="note">
+      <span className="no-print"><i className="legend-bn" aria-hidden /> outlined: the stage holding the order back</span>
+      <span className="no-print"><b aria-hidden>⋯</b> or right-click a row: its parts, trace, history</span>
+      {children}
     </p>
   );
 }

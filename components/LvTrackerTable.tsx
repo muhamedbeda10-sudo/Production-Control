@@ -183,6 +183,8 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
     if (month) seen.add(month);
     return [...seen].sort((a, b) => monthKey(b) - monthKey(a));
   }, [rows, month]);
+  // the newest plan month listed (or the one picked): its rows carry no month pill, an older month's rows do (#452)
+  const currentMonth = month || (months[0] ?? "");
 
   // the weeks the plan puts the orders in — a saved pick keeps its option
   const weeks = useMemo(() => {
@@ -298,7 +300,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
     const frame = `${inGroup ? `casc-row ${lastInGroup ? "casc-end" : ""}` : ""} ${r.parts && partsOpen ? "row-frame row-frame-top" : ""}`;
     const badges = (
       <>
-        <MonthPill months={r.months} />
+        <MonthPill months={r.months} current={currentMonth} />
         {r.parts && (
           <button
             type="button"
@@ -466,9 +468,9 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
     // filters stay put and ONLY the table scrolls (its header pinned).
     <div className="tracker-view view-pinned print-flow md:flex md:flex-col md:h-[var(--page-fill)]">
       {head}
-      <TrackerScope filters={activeFilters} onReset={resetFilters} />
 
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} showReset={false} hasActive={activeFilters.length > 0} exportHere={false}
+        scope={<TrackerScope filters={activeFilters} onReset={resetFilters} />}
         head={<><LinePicker mode="route" /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / FG / SEC…" settle />{barTools}</>}
       >
         <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
@@ -570,7 +572,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
               const customers = [...new Set(members.map((m) => m.customer).filter(Boolean))];
               const marks = (
                 <>
-                  <MonthPill months={gMonth ? [gMonth] : []} />
+                  <MonthPill months={gMonth ? [gMonth] : []} current={currentMonth} />
                   {urgentN > 0 && <RowMark kind="urgent" title={`${urgentN} urgent`} count={urgentN} />}
                   {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this code is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
                 </>
