@@ -16,6 +16,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The planner reads its library from the app** (#418 step 2, ADR 0043, TR): before every plan build, what-if, nesting, DXF export and capacity read the planner writes the app's models, cut parts, gaps, sheet cut times and fin rates over its library files (`GET /api/planning/library`, planner key), the same bytes as today's files, so plans do not change. If the app cannot be reached, it plans on the files it has and says Production Control is not reachable.
 - **The planning library is in the app's database** (#418 step 1, ADR 0043, TR): the planner's models, cut parts, gaps, sheet cut times and fin rates are now tables of the app (checked on the way in, every change in Change history), and machines.csv's figures sit on Plant setup's machines. Nothing reads them yet: the planner keeps its files until the next step, so no plan or figure changes.
 
+### Removed
+- **The planner's Library and Database screens** (#418 step 4, ADR 0043): the library is read and changed on Admin › Planning library in the app; an old link to either screen opens it. The menu's *Database* view is gone with them. At start the planner's own database now syncs only its run list: the library files are the app's, written before every run, and an old database row can no longer write itself back over them. The 8 library tables nothing reads stay until their server row count and backup (#418).
+
 ## 2026-12-12 (`d214e75`, dev `1a7ef7e` into master: reasons for rows ahead, missing attendance, orders with no parts map, Trace on today's tables)
 
 ### Deploy notes

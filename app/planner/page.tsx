@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import { getCurrentUser, guardTab } from "@/lib/server/auth";
 import { timed } from "@/lib/server/timing";
 import { plannerContractNow } from "@/lib/server/plannerApi";
-import { PLANNER_PAGE, plannerFrameSrc } from "@/lib/domain/planning";
+import { redirect } from "next/navigation";
+import { PLANNER_PAGE, plannerFrameSrc, retiredPlannerPage } from "@/lib/domain/planning";
 import { PlannerFrame } from "./PlannerFrame";
 
 export const metadata = { title: "Planning — ATC" };
@@ -16,6 +17,8 @@ export const dynamic = "force-dynamic";
 export default async function PlannerPage({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
   await guardTab(PLANNER_PAGE);
   const { p } = await searchParams;
+  const moved = retiredPlannerPage(p);
+  if (moved) redirect(moved);
   const me = await getCurrentUser();
   return (
     <>
