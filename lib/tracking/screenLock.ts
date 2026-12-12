@@ -2,7 +2,7 @@
 // adapters from positions to names (and later the engine's own shape) can prove no screen changed. For every recorded
 // day (the screens' whole-day run) it hashes the Plan Tracker rows (TR and LV), the Orders rows, the Weekly view of every
 // week, Shifts' attendance, the expected-papers strip, the Delayed MOs' extra lists, the stage warnings of the day's own
-// papers, the moved MOs of the Log, the Dashboard of the day and of every plan month, the assistant's production
+// papers, the moved MOs of the Log, the Dashboard of the day and of every plan month, the Management report (#511), the assistant's production
 // report and Trace's paper list; once per inputs set, the Shifts days strip. Two locks of the same inputs must be equal.
 import { ENG, LOG_COLS, logLines, weeklyPlanLines, type Cell, type LogLine, type TrackInputs } from "./engine";
 import { canonical, diffHashes, sha } from "./numberLock";
@@ -10,6 +10,7 @@ import { attendanceDays, engineAttendance, logOf, lvTrackerRows, sheetOrderRows,
 import { engineWeeklyTracker } from "./engineWeekly";
 import { delayedExtras, expectedPapers, stageWarnings } from "./paperChecks";
 import { dashMonths, dashView } from "./dashboard";
+import { managementReport } from "./managementReport";
 import { PARTS, reportParts } from "./aiReport";
 import { movedMos } from "./recordingLog";
 import { isoOf } from "@/lib/domain/dates";
@@ -54,6 +55,7 @@ export function takeScreenLock(inp: TrackInputs): ScreenLock {
     put(d, "delayed.extras", delayedExtras(out));
     for (const m of [null, ...dashMonths(out, ENG.monthsSort)]) put(d, `dashboard.${m ?? "day"}`, dashView(out, m));
     put(d, "ai", reportParts(out, new Set(PARTS)));
+    put(d, "management", managementReport(out));
     // the day's own papers as a review would add them: stage warnings and the moved MOs of the Log
     const before = ENG.computeAll({ ...run, log: inp.log.filter((_, i) => log[i].date !== d) });
     put(d, "papers.warnings", stageWarnings(before, out, log.filter((r) => r.date === d).map(draftOf), isoOf(d)));
