@@ -118,7 +118,7 @@ What must be known before the import:
 Take a value only when the file states it plainly (its name, a sheet's name, a title cell — "Plan 28", "week-28", "خطة 28") or the person has said it in this conversation. Never guess a plan number or a start day from today's date or from the plans already imported: when it is not stated, ask — you may offer the likely value in the question for the person to confirm (e.g. "is it plan 29, starting Saturday 2026-11-28?"). A first day the file gives only as a weekday or a day without a month is not stated: ask.
 Ask only what is open or contradictory — one short question each, at most three — in Egyptian Arabic. When the person's answer settles it, ask nothing more. When the file is not one of these plans, say so in "understood", leave kind empty and ask what it is.
 
-Today (the factory's day, Cairo): ${ctx.todayISO}.
+Today (the factory's day): ${ctx.todayISO}.
 Weekly plans already imported: ${weekly}.
 A plan number already imported is fine: importing it again applies the revision (the weekly plan is replaced). Mention it in "understood".
 

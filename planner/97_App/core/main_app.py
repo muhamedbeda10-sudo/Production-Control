@@ -133,11 +133,18 @@ def machines(fresh=False):
                          type=str(m.get('center') or ''), thickness_range_mm=_thk(m.get('thkMinMm'), m.get('thkMaxMm')),
                          lines=','.join(m.get('lines') or []) if isinstance(m.get('lines'), list) else str(m.get('lines') or ''),
                          active='yes' if m.get('active', True) else 'no')
+        # ADR 0043 step 5: its hours a day and its rate are Plant setup's too (an older app sends none: the file's stay)
+        for key, col in (('hoursPerDay', 'hours_per_day'), ('rate', 'rate_value'), ('rateUnit', 'rate_unit'),
+                         ('rateSource', 'rate_source'), ('rateConfidence', 'confidence')):
+            v = m.get(key)
+            if str(v if v is not None else '').strip():
+                out[code][col] = f"{float(v):g}" if key == 'hoursPerDay' else str(v).strip()
     return out
 
 
 def merge_machines(csv_rows):
-    """the machine list = Plant setup (identity, active); machines.csv adds only the capacity columns (hours, rates).
+    """the machine list = Plant setup (identity, active, hours a day, rate: ADR 0043); machines.csv fills only what Plant
+    setup does not send.
     -> (rows, source, notes). Not connected / failed -> the library rows as they are (source 'library')."""
     try:
         pc = machines()
@@ -152,7 +159,7 @@ def merge_machines(csv_rows):
         base = lib.get(code)
         row = dict(base or {k: '' for k in (csv_rows[0].keys() if csv_rows else ())})
         row.update(ident, source='Production Control')
-        if base is None:
+        if base is None and 'hours_per_day' not in ident:
             notes.append(f'{code}: in Plant setup but no capacity in the library (machines.csv)')
         rows.append(row)
     left = sorted(set(lib) - set(pc))

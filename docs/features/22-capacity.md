@@ -34,7 +34,7 @@ LV: USS (punched on the punches, bent, painted), single and double meter boxes (
 Both read only, and take the planner's key or a session that sees the Capacity tab.
 
 ## Seed and open data
-The migration (`20261204120000_capacity`) seeded the routes from the plant's old standard times (Manpower plan, LV standard hours: Medium), the fin machine's rates (D030: High), and the meter-box rates from the LV manufacturing plans e-mail (Medium / Low).
+The migration (`20261204120000_capacity`) seeded the routes from the plant's old standard times (Manpower plan, LV standard hours: Medium), the fin machine's rates (D030: High; since #418 step 5 a rate-a-day step on the fin machine alone is costed at the Planning library's fin rate of the order's kVA, `withFinRate`, the planner's figure, and Setup says so), and the meter-box rates from the LV manufacturing plans e-mail (Medium / Low).
 What is still missing is the planning library's `02_Machines/capacity_gaps.csv`: the benders and their lines, the paint lines, real crews, setup times, the MB press, the GF and punch rates.
 
 **Change history.** Every change to the capacity tables and to a machine's shifts is in the audit log, with who made it.

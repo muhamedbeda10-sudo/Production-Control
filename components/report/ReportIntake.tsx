@@ -152,7 +152,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
   const [tab, setTab] = useState<"log" | "att">("log");
   const [flags, setFlags] = useState<Map<number, RowFlag | null>>(new Map());
   const [dayNote, setDayNote] = useState<string | null>(null);
-  // the factory's clock (Cairo), for the shifts that have not begun yet; moved on every minute while the popup is open
+  // the factory's clock, for the shifts that have not begun yet; moved on every minute while the popup is open
   const [now, setNow] = useState<FactoryNow>(() => ({ today: todayISO, hhmm: "00:00" }));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, start] = useTransition();
