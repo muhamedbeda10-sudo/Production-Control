@@ -189,3 +189,9 @@ export function firstVisiblePath(hidden: ReadonlySet<string>): string | null {
   const own = other && PRODUCT_LINES.find((l) => l !== other.line);
   return own ? hrefWithLine(pick.paths[0], own) : pick.paths[0];
 }
+
+/** Where "/" opens (ADR 0058): the assistant, the app's front door, for whom it
+ *  is open; else the first screen the person sees. */
+export function homePath(assistant: boolean, hidden: ReadonlySet<string>): string | null {
+  return assistant ? "/ai" : firstVisiblePath(hidden);
+}

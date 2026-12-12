@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canSeePath, firstVisiblePath, NEW_ACCOUNT_HIDDEN_TABS, noAccessHref, screenLabel, hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, tabForPath, TAB_KEYS, TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_TAB, TRACKER_MB_TAB, seesAnyTracker, trackerPartsSeen } from "./tabs";
+import { canSeePath, firstVisiblePath, homePath, NEW_ACCOUNT_HIDDEN_TABS, noAccessHref, screenLabel, hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, tabForPath, TAB_KEYS, TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_TAB, TRACKER_MB_TAB, seesAnyTracker, trackerPartsSeen } from "./tabs";
 import { PERM_KEYS } from "./permissions";
 
 describe("tabs — which screens an account sees", () => {
@@ -145,5 +145,12 @@ describe("ADR 0009: tabs — a new account and the No access page", () => {
   it("links the No access page with the path only, encoded", () => {
     expect(noAccessHref("/shifts?view=history")).toBe("/no-access?from=%2Fshifts");
     expect(noAccessHref("/admin/users#x")).toBe("/no-access?from=%2Fadmin%2Fusers");
+  });
+});
+
+describe("homePath: where / opens (ADR 0058)", () => {
+  it("opens the assistant for whom it is open, else the first screen", () => {
+    expect(homePath(true, new Set(["tracker"]))).toBe("/ai");
+    expect(homePath(false, new Set())).toBe("/tracker");
   });
 });

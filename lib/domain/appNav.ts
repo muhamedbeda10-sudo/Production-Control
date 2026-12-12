@@ -50,6 +50,8 @@ export interface NavPage {
   title?: string;
   /** What the search lists for it, where that is more than the page and its views. */
   search?: SearchPage[];
+  /** It shows every line at once: a link to it carries no line (the Dashboard). */
+  allLines?: boolean;
 }
 
 export interface NavSection {
@@ -183,7 +185,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   const assistantPage = page({ id: "assistant", href: "/ai", label: "AI assistant", icon: "ai", title: "Ask about any MO or part, read papers into records, plan and nest with you — every change on a card",
     open: !!a.ai, on: under("/ai") });
   // ---- Dashboard: Tracking's main page (Beda 09-12 17:23): the plant at a glance, the report's Excel file
-  const dashboardPage = page({ id: "dashboard", href: "/dashboard", label: "Dashboard", icon: "dashboard", main: true, title: "Plan status, the report day, done per stage, delayed MOs — every figure opens its rows; the Excel report",
+  const dashboardPage = page({ id: "dashboard", href: "/dashboard", label: "Dashboard", icon: "dashboard", main: true, allLines: true, title: "Plan status, the report day, done per stage, delayed MOs — every figure opens its rows; the Excel report",
     open: a.canSee("/dashboard"), on: under("/dashboard") });
   // the app's two priorities (Beda 12-12, #509): track production, plan every line — the assistant over both
   return [
