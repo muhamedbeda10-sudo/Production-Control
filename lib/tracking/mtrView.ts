@@ -2,7 +2,8 @@
 // docs/features/23-mtr-sync.md), as stored. Reshape and filter only: the engine counts them (Delivered, Supplied to
 // Area 2); a row the sheet no longer has (MTR_GONE) is shown, marked, and counted nowhere.
 import { isoOf } from "@/lib/domain/dates";
-import { MTR_COLS, type Cell } from "./engine";
+import { MTR_COLS } from "./engine/inputs/tables";
+import type { Cell } from "./engine";
 import { cellNumber, cellText } from "./cells";
 import { MTR_GONE } from "./inputs";
 
