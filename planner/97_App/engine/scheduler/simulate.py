@@ -13,7 +13,7 @@ def rates_pass(W, P):
     -> (orders, need, start, rate, mo_of, backlog info). Shared with manual_session.py (D190)."""
     SRC = os.path.join((os.environ.get('ATC_ENGINE') or os.path.join(CL, '99_Scripts', 'tx')), 'plan_build'); RUN = os.path.join(W, '_sim'); PLAN = os.path.join(RUN, 'plan')
     shutil.rmtree(RUN, ignore_errors=True); os.makedirs(PLAN)
-    for f in ('P.pkl', 'A.pkl', 'B.pkl'): shutil.copy(os.path.join(SRC, f), RUN)
+    for f in ('A.pkl', 'B.pkl'): shutil.copy(os.path.join(SRC, f), RUN)
     for f in glob.glob(os.path.join(SRC, 'plan', '*.py')): shutil.copy(f, PLAN)
     OLD = os.path.join(SRC, 'plan', 'sched.json')
     mo_of = S.mo_lookup(json.load(open(OLD)) if os.path.exists(OLD) else {})

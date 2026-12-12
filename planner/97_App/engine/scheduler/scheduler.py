@@ -787,6 +787,15 @@ def solve(orders, need, rate, start, weights, priority_first=(), cap=None, short
 
 
 # ---------------------------------------------------------------- params / rates (shared by make_demand.py + simulate.py)
+def parts_source(cl):
+    """the build's reader of the library's cut parts (plan_build/plan/parts_source.py, ADR 0053), loaded by its path: the
+    scheduler and the build live in two folders and read ONE parts list"""
+    import importlib.util
+    f = os.path.join(os.environ.get('ATC_ENGINE') or os.path.join(cl, '99_Scripts', 'tx'), 'plan_build', 'plan', 'parts_source.py')
+    spec = importlib.util.spec_from_file_location('parts_source', f); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    return m
+
+
 def load_inputs(P, here):
     """P = sched_params.json. -> orders (demand + urgent what-if orders), tracker need, start date."""
     start = dt.date.fromisoformat(P['start_date'])
@@ -799,10 +808,10 @@ def load_inputs(P, here):
                                           P.get('weekly_sheet'))
         orders = wp.pop('orders')
         # an assembly with a cut part whose quantity is missing in the library cannot be built (plan.py stops): left out, listed
-        import pandas as pd
-        LP = pd.read_pickle(os.path.join((os.environ.get('ATC_ENGINE') or os.path.join(cl, '99_Scripts', 'tx')), 'plan_build', 'P.pkl'))
-        LP = LP[LP.qty_per_unit.isna() & (LP.in_cut_set.astype(str) == 'Yes')]
-        bad = {(r.model, r.set_group): r.part for r in LP.itertuples()}
+        PS = parts_source(cl)
+        LP = PS.load(cl)
+        LP = LP[LP.qty_per_unit.isna() & LP.in_cut_set.isin(PS.CUT)]
+        bad = {(r.model, r.grp): r.part for r in LP.itertuples()}
         wp['blocked'] = []
         for o in orders:
             for a in [a for a in o['open'] if (o['model'], a) in bad]:
