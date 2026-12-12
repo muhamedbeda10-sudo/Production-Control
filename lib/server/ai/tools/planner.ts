@@ -28,7 +28,7 @@ const POLL_MAX_MS = 15_000;
 const WAIT_MAX_MS = 8 * 60_000;
 
 /** A planner tool's run: the planner down or refusing is a result in words. */
-const guardedPlanner = <I>(run: ReadTool<I>["run"]) => guarded(run, "planner");
+export const guardedPlanner = <I>(run: ReadTool<I>["run"]) => guarded(run, "planner");
 
 const DAY = { type: "string", maxLength: 20, description: "One day of the plan: its date YYYY-MM-DD (or the plan's day label, e.g. 06-Dec Sun). A day is a slice of the WEEK plan, never a plan built for that day alone. Turn tomorrow, yesterday or a weekday into its date first." } as const;
 const UNITS: Record<string, JsonSchema> = Object.fromEntries(PLAN_ASSY.map((a) => [a, { type: "integer", minimum: 0, maximum: 500 }]));
@@ -88,16 +88,18 @@ const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve) 
   signal?.addEventListener("abort", done, { once: true });
 });
 
-/** Wait while the planner says the run of this kind is going (its light /api/busy), until the question must
- *  answer or the longest wait passes; the caller then reads the run's result once. */
-async function waitWhile(kind: "sim" | "compare", ctx: ToolCtx): Promise<void> {
+/** Wait while `going` says the planner's work is still going, until the question must answer or the longest wait
+ *  passes; the caller then reads the work's result once. */
+export async function waitWhile(going: () => Promise<boolean>, ctx: ToolCtx): Promise<void> {
   const until = Math.min(Date.now() + WAIT_MAX_MS, ctx.deadline ?? Infinity);
   for (let pause = POLL_FIRST_MS; Date.now() + pause < until && !ctx.signal?.aborted; pause = Math.min(POLL_MAX_MS, pause * 1.5)) {
     await sleep(pause, ctx.signal);
-    if (ctx.signal?.aborted) return;
-    if (!(await planner<Busy>("/api/busy", { signal: ctx.signal }))[kind]) return;
+    if (ctx.signal?.aborted || !(await going())) return;
   }
 }
+
+/** The run of this kind is going on the planner (its light /api/busy). */
+const busyWith = (kind: "sim" | "compare", ctx: ToolCtx) => async () => !!(await planner<Busy>("/api/busy", { signal: ctx.signal }))[kind];
 
 /** One day of a week plan, as the tools show it. */
 const dayView = (d: PlanDay) => ({ day: d.day, date: d.date, complete_sets: d.complete_sets, units: d.units, sheets: d.issued, waste: d.waste, late_units: d.late_units, capacity: d.capacity });
@@ -163,7 +165,7 @@ export const comparePlanMethods: ReadTool<CompareInput> = {
       if (other) return { ok: false, text: other };
       id = (await plannerPost<{ compare_id: string }>("/api/compare/start", { ...body, demand_id: await weekDemand(signal) }, { timeoutMs: 120_000, signal })).compare_id;
     }
-    if (input.wait !== false) await waitWhile("compare", ctx);
+    if (input.wait !== false) await waitWhile(busyWith("compare", ctx), ctx);
     return compareText(await planner<CompareStatus>(`/api/compare/status?id=${encodeURIComponent(id)}`, { signal }), input.day);
   }),
 };
@@ -262,7 +264,7 @@ export const previewPlan: ReadTool<PreviewInput> = {
     const scenario = input.scenario ? { urgent: urgent ?? [], capacity: input.scenario.capacity ?? [], shortage: input.scenario.shortage ?? [] } : null;
     const body = { ...runBody(input, ctx), demand_id: await weekDemand(signal), plan_method: input.plan_method ?? null, nest_method: input.nest_method ?? null, scenario };
     const { sim_id } = await plannerPost<{ sim_id: string }>("/api/sim/start", body, { timeoutMs: 120_000, signal });
-    if (input.wait !== false) await waitWhile("sim", ctx);
+    if (input.wait !== false) await waitWhile(busyWith("sim", ctx), ctx);
     return simText(await planner<SimStatus>(`/api/sim/status?id=${encodeURIComponent(sim_id)}`, { signal }), input.day);
   }),
 };
@@ -370,7 +372,30 @@ export const getPlannerBacklog: ReadTool<Record<string, never>> = {
   run: guardedPlanner(async (_input, ctx) => json(await planner<Record<string, unknown>>("/api/backlog", { signal: ctx.signal }), [{ label: "Plans", href: PLANS }])),
 };
 
+// ---------------------------------------------------------------- batch sizes of a built plan (D211)
+
+interface BatchModel { model: string; units: number; best_k: number; picked?: number | null; used_k?: number | null; options: Record<string, unknown>[]; today?: Record<string, unknown> }
+interface BatchStudy { available: boolean; models?: BatchModel[]; split?: unknown[]; nested?: boolean }
+
+/** A built plan's batch study: per model the batch sizes it could take (available false: it has none). */
+export const readBatchStudy = (path: string, signal?: AbortSignal) => planner<BatchStudy>(`/api/plan/batch?path=${encodeURIComponent(path)}`, { timeoutMs: 60_000, signal });
+export const NO_BATCH_STUDY = "This plan has no batch study (it was built before D211 or by another flow): build it again to get one.";
+
+export const getPlanBatchOptions: ReadTool<{ path: string; model?: string }> = {
+  kind: "read", cacheable: true, name: "get_plan_batch_options", title: "Reading a plan's batch sizes",
+  access: "planning.plan",
+  description: "A built plan's batch study (D211): per model the batch sizes (units cut as one kit) it could take, each with its sheets, utilisation, scrap and programs, the best one, the one the plan was built with and the person's pick; and what could not go on one day. Use for 'which kit size for model X', 'why is this model cut in batches of N'. To change them, propose_batch_sizes.",
+  schema: { type: "object", additionalProperties: false, required: ["path"], properties: { path: PATH, model: { type: "string", maxLength: 40, description: "Only this model." } } },
+  run: guardedPlanner(async (input, ctx) => {
+    const b = await readBatchStudy(input.path, ctx.signal);
+    if (!b.available) return { ok: false, text: NO_BATCH_STUDY };
+    const models = (b.models ?? []).filter((m) => !input.model || m.model.toLowerCase() === input.model.toLowerCase());
+    if (!models.length) return { ok: false, text: `${input.model} is not a model of this plan.` };
+    return json({ models, split: b.split ?? [], nested: !!b.nested }, [{ label: "Plan", href: planLink(input.path) }]);
+  }),
+};
+
 export const PLANNER_TOOLS = [
   comparePlanMethods, getCompareResult, previewPlan, getPlanPreviewResult,
-  getPlannerPlans, getPlannerPlan, getPlanCapacity, getPlanNesting, getPlanActuals, getPlannerBacklog,
+  getPlannerPlans, getPlannerPlan, getPlanCapacity, getPlanNesting, getPlanActuals, getPlannerBacklog, getPlanBatchOptions,
 ] as const;

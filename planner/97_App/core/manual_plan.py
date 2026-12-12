@@ -140,12 +140,24 @@ def check(cfg, sid, layout):
         return json.load(open(lo, encoding='utf-8'))
 
 
-def save(sid, layout, note=None):
-    """the draft layout of the session (Beda leaves the page and comes back on another device)"""
+_ANY = object()
+
+
+def save(sid, layout, note=None, if_saved=_ANY):
+    """the draft layout of the session (Beda leaves the page and comes back on another device). ADR 0058: with if_saved
+    (the draft's `saved` stamp it was read at, None = no draft yet) a draft saved by someone else since is never written
+    over: RuntimeError (409). The stamp has microseconds, so two quick saves differ."""
     sid, f = _folder(sid)
     lay = layout_value(layout, allow_empty=True)
-    tmp = os.path.join(f, DRAFT + '.tmp')
-    json.dump(dict(layout=lay, saved=dt.datetime.now().isoformat(timespec='seconds'), note=note or ''), open(tmp, 'w', encoding='utf-8'), ensure_ascii=False)
-    os.replace(tmp, os.path.join(f, DRAFT))
-    return dict(session_id=sid, saved=True)
+    with _LOCK:
+        if if_saved is not _ANY:
+            d = os.path.join(f, DRAFT)
+            now = json.load(open(d, encoding='utf-8')).get('saved') if os.path.exists(d) else None
+            if now != if_saved:
+                raise RuntimeError('The Day layout was saved by someone else meanwhile: read it again')
+        tmp = os.path.join(f, DRAFT + '.tmp')
+        stamp = dt.datetime.now().isoformat(timespec='microseconds')
+        json.dump(dict(layout=lay, saved=stamp, note=note or ''), open(tmp, 'w', encoding='utf-8'), ensure_ascii=False)
+        os.replace(tmp, os.path.join(f, DRAFT))
+    return dict(session_id=sid, saved=True, stamp=stamp)
 

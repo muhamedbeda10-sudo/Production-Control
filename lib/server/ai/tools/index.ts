@@ -7,6 +7,7 @@ import { getTrackerSummary } from "./planning";
 import { CAPACITY_TOOLS } from "./capacity";
 import { PLANNER_TOOLS } from "./planner";
 import { PLANNER_ACTION_TOOLS } from "./plannerActions";
+import { MANUAL_PLAN_TOOLS } from "./manualPlan";
 import { FLOOR_READ_TOOLS } from "./floorReads";
 import { SHIFT_TOOLS } from "./shifts";
 import { PRODUCTION_REPORT_TOOLS } from "./productionReport";
@@ -28,7 +29,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
     domain: "planning",
     tools: [...TRACKER_TOOLS, getTrackerSummary, ...CAPACITY_TOOLS],
   },
-  { domain: "planner", tools: [...PLANNER_TOOLS, ...PLANNER_ACTION_TOOLS] },
+  { domain: "planner", tools: [...PLANNER_TOOLS, ...MANUAL_PLAN_TOOLS, ...PLANNER_ACTION_TOOLS] },
   {
     domain: "floor",
     tools: [...PRODUCTION_REPORT_TOOLS, ...FLOOR_READ_TOOLS, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS],

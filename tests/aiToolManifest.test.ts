@@ -44,11 +44,11 @@ describe("the tools' manifest", () => {
   it("has tools that read, and proposals that only prepare a card — each on a screen, each with what an approval runs", () => {
     for (const t of AI_TOOLS) expect(["read", "propose"], t.name).toContain(t.kind);
     const proposals = AI_TOOLS.filter((t) => t.kind === "propose");
-    expect(proposals.map((t) => t.name).sort()).toEqual(["propose_accept_plan", "propose_build_plan"]);
+    expect(proposals.map((t) => t.name).sort()).toEqual(["propose_accept_plan", "propose_batch_sizes", "propose_build_manual_plan", "propose_build_plan", "propose_nest_days"]);
     for (const t of proposals) {
       expect(t.name, t.name).toMatch(/^propose_/);
       expect(t.serial, t.name).toBe(true);
-      expect(t.tabs?.length, t.name).toBeGreaterThan(0);
+      expect(!!(t.tabs?.length || t.access), t.name).toBe(true);
       expect(AI_ACTIONS.get(t.name), t.name).toBeDefined();
       expect(t.description, t.name).toMatch(/approval card/);
     }
