@@ -26,15 +26,15 @@ def test_a_parts_row_is_its_pieces_of_the_named_part(tab):
                           dict(machine='BOD1', model=MODEL.lower(), item='TN', qty=5, names=['Tank base'])], tab=tab)
     assert one['found'] and one['cut_mm'] > 2 * (1537 + 857) * 0.9 and one['pierces'] >= 1
     speed, pierce, how = CT.figure(tab, 'BOD1', CT.CARBON, 5.0)
-    assert one['travel_min'] == pytest.approx(one['cut_mm'] / speed / 60) and one['pierce_min'] == pytest.approx(one['pierces'] * pierce / 60)
+    assert one['cut_min'] == pytest.approx(one['cut_mm'] / speed / 60) and one['pierce_min'] == pytest.approx(one['pierces'] * pierce / 60)
     assert 0.4 < one['sheets'] < 0.6 and one['how'] == []                           # 1537 x 857 on a 1220 x 2440 sheet
-    for k in ('cut_mm', 'pierces', 'travel_min', 'pierce_min', 'sheets'):
+    for k in ('cut_mm', 'pierces', 'cut_min', 'pierce_min', 'sheets'):
         assert five[k] == pytest.approx(5 * one[k])
 
 
 def test_the_lasers_own_rows_time_it(tab):
     b1, b2 = PT.timed([dict(machine=m, model=MODEL, item='TN', qty=1, names=['tankbase']) for m in ('BOD1', 'BOD2')], tab=tab)
-    assert b1['cut_mm'] == b2['cut_mm'] and b2['travel_min'] > b1['travel_min']     # the 3000W cuts 5 mm slower
+    assert b1['cut_mm'] == b2['cut_mm'] and b2['cut_min'] > b1['cut_min']     # the 3000W cuts 5 mm slower
 
 
 def test_a_whole_component_is_every_laser_part_of_it_by_its_pieces_a_unit(tab):
@@ -43,7 +43,7 @@ def test_a_whole_component_is_every_laser_part_of_it_by_its_pieces_a_unit(tab):
     per = [2, 2, 1, 1, 2, 2]
     each = PT.timed([dict(machine='BOD1', model=MODEL, item='CF', qty=2 * n, names=[x]) for x, n in zip(names, per)], tab=tab)
     assert all(e['found'] for e in each)
-    for k in ('cut_mm', 'pierces', 'travel_min', 'sheets'):
+    for k in ('cut_mm', 'pierces', 'cut_min', 'sheets'):
         assert whole[k] == pytest.approx(sum(e[k] for e in each))
 
 

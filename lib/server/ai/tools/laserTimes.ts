@@ -25,7 +25,7 @@ const laserOf = (l: LaserTimes) => ({
   handlingAtTheSetting: l.fit.handling && { min: r1(l.fit.handling.min), se: r1(l.fit.handling.se), dayLow: r1(l.fit.handling.low), dayHigh: r1(l.fit.handling.high) },
   bothFitted: l.fit.both && { speedPct: r1(l.fit.both.speedPct), seSpeedPct: r1(l.fit.both.seSpeedPct), handlingMin: r1(l.fit.both.handlingMin), seHandlingMin: r1(l.fit.both.seHandlingMin) },
   propose: l.fit.propose, why: l.fit.why,
-  perDay: l.days.map((d) => ({ day: d.day, shifts: d.shifts, workMin: d.workMin, stopMin: r1(d.stopMin), cutMinAt100: r1(d.travelMin), pierceMin: r1(d.pierceMin), sheets: r1(d.sheets), rows: d.rows, untimed: d.untimed, noAttendance: d.noAttendance })),
+  perDay: l.days.map((d) => ({ day: d.day, shifts: d.shifts, workMin: d.workMin, stopMin: r1(d.stopMin), cutMinAt100: r1(d.cutMin), pierceMin: r1(d.pierceMin), sheets: r1(d.sheets), rows: d.rows, untimed: d.untimed, noAttendance: d.noAttendance })),
 });
 
 const getLaserTimes: ReadTool<Period> = {

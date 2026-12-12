@@ -20,7 +20,7 @@ class PieceTimes(unittest.TestCase):
         cfg = dict(python=sys.executable, engine_dir=os.path.join(APP, 'engine'), library_root=os.path.normpath(os.path.join(APP, '..')))
         with mock.patch.object(T.runner, 'engine_env', lambda **e: dict(os.environ, **e)):
             got = T.timed(cfg, [ROW, {**ROW, 'names': ['zzz']}])['rows']
-        self.assertTrue(got[0]['found'] and got[0]['travel_min'] > 0 and got[0]['sheets'] > 0)
+        self.assertTrue(got[0]['found'] and got[0]['cut_min'] > 0 and got[0]['sheets'] > 0)
         self.assertFalse(got[1]['found'])
         self.assertEqual(T.timed(cfg, []), dict(rows=[]))
 

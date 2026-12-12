@@ -4,9 +4,9 @@ import { fitLaser, MIN_DAYS, type LaserDay } from "./laserTimes";
 // A laser that cuts at `pct` % of its parameter speed and handles a sheet in `h` minutes, on days of different work.
 function days(pct: number, h: number, n: number, noise = (_: number) => 0): LaserDay[] {
   return Array.from({ length: n }, (_, i) => {
-    const travel = 150 + 37 * ((i * 7) % 11), sheets = 10 + ((i * 5) % 13) * 2, pierce = 20 + i;
-    const work = travel / (pct / 100) + pierce + sheets * h + noise(i);
-    return { day: `2026-12-${String(i + 1).padStart(2, "0")}`, shifts: 2, workMin: work + 30, stopMin: 30, travelMin: travel, pierceMin: pierce, sheets, rows: 20, untimed: 1, noAttendance: 0 };
+    const cut = 150 + 37 * ((i * 7) % 11), sheets = 10 + ((i * 5) % 13) * 2, pierce = 20 + i;
+    const work = cut / (pct / 100) + pierce + sheets * h + noise(i);
+    return { day: `2026-12-${String(i + 1).padStart(2, "0")}`, shifts: 2, workMin: work + 30, stopMin: 30, cutMin: cut, pierceMin: pierce, sheets, rows: 20, untimed: 1, noAttendance: 0 };
   });
 }
 

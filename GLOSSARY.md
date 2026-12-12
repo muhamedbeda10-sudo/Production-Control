@@ -277,6 +277,11 @@ The share of its parameter speed a machine really cuts at, typed on the machine 
 _Avoid_: factor, override, correction
 _Arabic_: نسبة سرعة القص
 
+**Handling per sheet**:
+A laser's minutes to load, unload and handle one 1220 x 2440 sheet, typed on the machine in Plant setup as "Handling (min / sheet)" (blank = none). Added to a laser row's minutes as sheets x handling. Learned from the cutting papers against the hours the laser worked (the assistant's get_laser_times) and saved only once the owner approves its card (ADR 0068).
+_Avoid_: factor, sheet change time (alone), overhead
+_Arabic_: زمن تداول اللوح
+
 **Plan method**:
 How the days of a plan are chosen: As file, Batch by model, Complete sets, Least scrap, **Fit the nesting** (automatic), or **Manual**.
 _Avoid_: objective, mode

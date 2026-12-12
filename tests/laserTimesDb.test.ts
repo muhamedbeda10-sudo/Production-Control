@@ -22,7 +22,7 @@ vi.mock("@/lib/server/cutPlan", () => ({
 }));
 // a row's pieces: 50 min of cutting at 100 %, 5 min of piercing, 2.5 sheets
 vi.mock("@/lib/server/plannerApi", () => ({
-  plannerPost: async (_p: string, body: { rows: unknown[] }) => ({ rows: body.rows.map(() => ({ found: true, travel_min: 50, pierce_min: 5, sheets: 2.5, how: [] })) }),
+  plannerPost: async (_p: string, body: { rows: unknown[] }) => ({ rows: body.rows.map(() => ({ found: true, cut_min: 50, pierce_min: 5, sheets: 2.5, how: [] })) }),
 }));
 
 describe.skipIf(!URL)("#526: the lasers' real times on a real database", () => {
@@ -50,7 +50,7 @@ describe.skipIf(!URL)("#526: the lasers' real times on a real database", () => {
     if (typeof v === "string") throw new Error(v);
     const l = v.lasers.find((x) => x.code === CODE)!;
     expect(l.days.map((d) => d.day)).toEqual(DAYS);                                     // 01-08 is outside the period
-    expect(l.days[0]).toMatchObject({ shifts: 1, workMin: 660, stopMin: 0, travelMin: 200, pierceMin: 20, sheets: 10, rows: 5, untimed: 1, noAttendance: 0 });
+    expect(l.days[0]).toMatchObject({ shifts: 1, workMin: 660, stopMin: 0, cutMin: 200, pierceMin: 20, sheets: 10, rows: 5, untimed: 1, noAttendance: 0 });
     expect(l.days[1].stopMin).toBe(60);
     expect(l.days[11].noAttendance).toBe(1);
     expect(l.fit.left.map((x) => x.day)).toEqual([DAYS[0], DAYS[11]]);                // 1 of 5 rows untimed; no attendance paper

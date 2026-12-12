@@ -2,12 +2,12 @@
 # (cut_time.py) and sized like the plan (the library's parts, their outlines, the utilization the nesting learned).
 # A paper row is either a parts row (pieces of one part: the app sends the part names its parts map gives the Parts #)
 # or a whole component (units: every laser part of that component of the BOM, times its pieces a unit).
-# Per row: the cut length and pierces (cut_time.piece over the part's outline, as a plan row is timed), the travel
+# Per row: the cut length and pierces (cut_time.piece over the part's outline, as a plan row is timed), the cutting
 # minutes at the parameter speed (100 %: the app fits the speed setting), the pierce minutes, and the sheets the pieces
 # take (their area over a 1220 x 2440 sheet at the learned utilization of that plate). Nothing is fitted here.
 #   python piece_times.py <in.json> <out.json>
 #   in  = {"rows": [{"machine": "BOD1", "model": "14002E13M13", "item": "TN", "qty": 8, "names": ["tankbottom"]}]}
-#   out = {"rows": [{"found": true, "cut_mm": .., "pierces": .., "travel_min": .., "pierce_min": .., "sheets": .., "how": [..]}]}
+#   out = {"rows": [{"found": true, "cut_mm": .., "pierces": .., "cut_min": .., "pierce_min": .., "sheets": .., "how": [..]}]}
 import json, re, sys
 import cut_time as CT, materials, parts_source
 
@@ -44,7 +44,7 @@ def timed(rows, lib=None, tab=None, parts=None):
     seen = {}
 
     def one(r):
-        """(cut mm, pierces, travel min at 100 %, pierce min, sheets, how) of ONE piece of library row r on a laser"""
+        """(cut mm, pierces, cutting min at 100 %, pierce min, sheets, how) of ONE piece of library row r on a laser"""
         ck = (q['machine'], r.part_id)
         if ck not in seen:
             mat, thk = materials.plate(r.material, r.part), float(r.thk_mm)
@@ -78,7 +78,7 @@ def timed(rows, lib=None, tab=None, parts=None):
             f = one(r)
             t = [a + b * m for a, b in zip(t, f[:5])]
             if f[5]: how.add(f[5])
-        out.append(dict(found=True, cut_mm=t[0], pierces=t[1], travel_min=t[2], pierce_min=t[3], sheets=t[4], how=sorted(how)))
+        out.append(dict(found=True, cut_mm=t[0], pierces=t[1], cut_min=t[2], pierce_min=t[3], sheets=t[4], how=sorted(how)))
     return out
 
 

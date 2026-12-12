@@ -4,7 +4,7 @@
 // The cut speeds and pierce times are the machines' own (the Planning library); the speed setting and the handling per
 // sheet are Plant setup's. This sets the pieces the cutting papers recorded on a laser, timed by that rule, against the
 // hours the laser worked, one day at a time, and learns the two Plant setup figures from them:
-//     worked minutes - stops - pierce minutes = travel minutes at 100 % / setting + sheets x handling
+//     worked minutes - stops - pierce minutes = cutting minutes at 100 % / setting + sheets x handling
 // Least squares over the days, no intercept. The handling is learned with the setting held at Plant setup's figure (the
 // setting is a machine setting the owner reads off the laser); the setting is proposed only when the days, fitted for
 // both, pin it down. Nothing is saved here: a proposal goes on a card, and Plant setup changes only once approved.
@@ -20,8 +20,8 @@ export interface LaserDay {
   workMin: number;
   /** Its stops that day (Shifts › machine stops). */
   stopMin: number;
-  /** The planner's figures of the pieces it timed: travel at the parameter speed (100 %), pierces, 1220 x 2440 sheets. */
-  travelMin: number;
+  /** The planner's figures of the pieces it timed: cutting at the parameter speed (100 %), pierces, 1220 x 2440 sheets. */
+  cutMin: number;
   pierceMin: number;
   sheets: number;
   /** Paper rows on it that day, and those the planner could not time (no library part, no parts map name). */
@@ -88,7 +88,7 @@ export function fitLaser(days: readonly LaserDay[], now: LaserSetting): LaserFit
     return out;
   }
   const y = use.map((d) => d.workMin - d.stopMin - d.pierceMin);
-  const s = use.map((d) => d.sheets), t = use.map((d) => d.travelMin);
+  const s = use.map((d) => d.sheets), t = use.map((d) => d.cutMin);
   const n = use.length;
 
   // handling, the setting held at Plant setup's

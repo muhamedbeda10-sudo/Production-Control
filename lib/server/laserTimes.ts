@@ -26,7 +26,7 @@ const MAX_DAYS = 366, MAX_ROWS = 5000;
 
 /** A piece row sent to the planner (planner/97_App/core/piece_times.py). */
 interface PieceRow { machine: string; model: string; item: string; qty: number; names?: string[] }
-interface PieceTime { found: boolean; travel_min?: number; pierce_min?: number; sheets?: number; how?: string[]; why?: string }
+interface PieceTime { found: boolean; cut_min?: number; pierce_min?: number; sheets?: number; how?: string[]; why?: string }
 
 export interface LaserTimes {
   /** The laser: its plan code, asset code, name, and the figures Plant setup holds now. */
@@ -115,7 +115,7 @@ export async function laserTimes(o: { from?: string; to?: string } = {}, signal?
           day, shifts: shifts.length,
           workMin: known.reduce((a, sh) => a + minutesOfShift(m, ot.get(`${day}|${sh}`)!), 0),
           stopMin: 60 * stops.filter((x) => x.machineId === m.id).reduce((a, x) => a + downtimeHoursInRange(x, day, day, now), 0),
-          travelMin: got.reduce((a, t) => a + (t.travel_min ?? 0), 0),
+          cutMin: got.reduce((a, t) => a + (t.cut_min ?? 0), 0),
           pierceMin: got.reduce((a, t) => a + (t.pierce_min ?? 0), 0),
           sheets: got.reduce((a, t) => a + (t.sheets ?? 0), 0),
           rows: rows.length, untimed: rows.length - got.length, noAttendance: shifts.length - known.length,
