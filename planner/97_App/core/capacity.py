@@ -4,6 +4,8 @@ Resources and their day capacity (library 02_Machines, read at request time):
   Bodor 1 / Bodor 2   hours_per_day of BOD1 / BOD2 (machines.csv, 22 h = 2 x (8 + 3 OT)). Load = the engine's own Bodor
                       hours of the plan (_run/plan/other.json 'load' = build_xlsx3: minutes of every row, the same figure
                       the release check prints), so the app shows ONE number (audit 03-12, Beda: no duplicated logic).
+                      What those minutes rest on is the build's own note (other.json 'cut_time', #493, ADR 0057: the
+                      library's laser cut parameters x each machine's speed setting), shown in the notes.
                       A plan without that file (older builds): estimate = sheets to issue x minutes per sheet of the
                       thickness (sheet_cut_times.csv, 1220x2440, scaled by sheet area), flagged in the notes
   Fin machine         one day per day; a fin set of a unit uses 1 / rate of the day, rate by kVA (fin_capacity.csv, D030)
@@ -93,11 +95,24 @@ def _rate_low(v):
     return float(m.group(1)) if m else None
 
 
-def compute(plan, lib, day_limits, bodor_load=None):
+def cut_time_notes(ct):
+    """what the plan's Bodor hours rest on, in the build's own words (other.json 'cut_time'; none on a plan built
+    before #493)"""
+    if not ct:
+        return []
+    pct = ', '.join(f'{m} at {p:g} %' for m, p in sorted((ct.get('speed_pct') or {}).items()))
+    out = [f"Bodor hours: {ct.get('source')}" + (f' ({pct})' if pct else '')]
+    if ct.get('estimated'):
+        out.append('No laser parameters of their own, read from another row: ' + '; '.join(ct['estimated']))
+    return out
+
+
+def compute(plan, lib, day_limits, bodor_load=None, cut_time=None):
     """plan = plans.read_plan() result; lib = library(); day_limits = {day label: {assy: units}};
-    bodor_load = {day label: {'Bodor 1': h, 'Bodor 2': h}} of the engine (other.json), None = estimate -> capacity view."""
+    bodor_load = {day label: {'Bodor 1': h, 'Bodor 2': h}} of the engine (other.json), None = estimate; cut_time = the
+    build's note on those hours (other.json) -> capacity view."""
     days = list(plan['days'])
-    res, cells, notes = {}, [], list(lib.get('machine_notes') or [])
+    res, cells, notes = {}, [], list(lib.get('machine_notes') or []) + cut_time_notes(cut_time)
     off = sorted(m for m, r in lib['machines'].items() if r.get('active') == 'no')
     if off:
         notes.append('Not active in Plant setup (no capacity): ' + ', '.join(off))
@@ -227,13 +242,13 @@ def plan_capacity(cfg, rel):
     sr = os.path.join(folder, 'schedule_report.json')
     dates = {x['day']: x['date'] for x in json.load(open(sr, encoding='utf-8'))['per_day']} if os.path.exists(sr) else {}
     oj = os.path.join(folder, '_run', 'plan', 'other.json')
-    bl = None
+    other = {}
     if os.path.exists(oj):
         try:
-            bl = json.load(open(oj, encoding='utf-8')).get('load')
+            other = json.load(open(oj, encoding='utf-8'))
         except (OSError, ValueError):
-            bl = None
-    out = compute(plan, library(cfg), day_limits(folder, {d: dates.get(d) for d in plan['days']}), bl)
+            other = {}
+    out = compute(plan, library(cfg), day_limits(folder, {d: dates.get(d) for d in plan['days']}), other.get('load'), other.get('cut_time'))
     out['dates'] = {d: dates.get(d) for d in plan['days']}
     ov = os.path.join(folder, 'overflow.csv')
     out['overflow'] = []

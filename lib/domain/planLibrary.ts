@@ -1,5 +1,5 @@
 // The planning library's tables (ADR 0043, #418): transformer models, their cut parts and gaps, the sheet cut
-// minutes by thickness and the fin machine's rate by kVA. They live in the app's database. The planner reads them
+// minutes by thickness, each laser's cut parameters (#493, ADR 0057) and the fin machine's rate by kVA. They live in the app's database. The planner reads them
 // back as its library CSVs (`GET /api/planning/library`), cell for cell as the files were, so its engine is untouched.
 // Each table is described once here: the file, its columns in the file's order, the field each is kept in, and how a
 // cell reads and is written. Import, export, the checks and the screen all read these specs.
@@ -28,7 +28,7 @@ export interface LibColumn {
   oneOf?: readonly string[];
 }
 
-export type LibTableId = "models" | "parts" | "gaps" | "cutTimes" | "finRates";
+export type LibTableId = "models" | "parts" | "gaps" | "cutTimes" | "laserParams" | "finRates";
 
 export interface LibTableSpec {
   id: LibTableId;
@@ -36,9 +36,13 @@ export interface LibTableSpec {
   /** The planner's file, under its library root. */
   file: string;
   /** The Prisma model. */
-  model: "LibModel" | "LibCutPart" | "LibGap" | "LibSheetCutTime" | "LibFinRate";
+  model: "LibModel" | "LibCutPart" | "LibGap" | "LibSheetCutTime" | "LibLaserCutParam" | "LibFinRate";
   /** The field that names a row (null: a row is its place in the file). */
   key: string | null;
+  /** The fields that together name a row when no one field does: two rows may not hold the same values in them. */
+  unique?: readonly string[];
+  /** The field that holds a machine's plan code (Plant setup): a row naming none is warned of. */
+  machineField?: string;
   /** Read one model (BoM) at a time on the screen: its rows name one (`modelId`). */
   byModel?: boolean;
   columns: readonly LibColumn[];
@@ -49,6 +53,10 @@ export const MODEL_THICKNESSES = ["1mm", "1.5mm", "2mm", "3mm", "4mm", "5mm", "6
 
 /** A cut part's plan group: the assembly it is cut with (the planner's `parts_source.PLAN_GROUPS`, ADR 0053). */
 export const PLAN_GROUPS = ["TN", "TC", "CF", "CB"] as const;
+
+/** The material classes a laser's parameters are kept by (the planner's `cut_time.py`): stainless has its own rows,
+ *  every other material reads the carbon steel ones (Beda 12-12). */
+export const LASER_MATERIALS = ["Carbon", "Stainless"] as const;
 
 const t = (header: string, field: string, required = false): LibColumn => ({ header, field, kind: "text", required });
 const n = (header: string, field: string, kind: "int" | "float" | "num", required = false, min = 0): LibColumn => ({ header, field, kind, required, min });
@@ -86,6 +94,15 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     columns: [
       { ...n("thk_mm", "thkMm", "num", true), min: 0.1 }, n("cut_speed_m_min", "cutSpeedMMin", "num", true),
       n("pierce_s", "pierceS", "num", true), n("min_per_sheet_1220x2440", "minPerSheet", "num", true), t("source", "source"),
+      t("confidence", "confidence"),
+    ],
+  },
+  {
+    id: "laserParams", title: "Laser cut parameters", file: "02_Machines/laser_cut_params.csv", model: "LibLaserCutParam", key: null,
+    unique: ["machineCode", "material", "thkMm"], machineField: "machineCode",
+    columns: [
+      t("machine_id", "machineCode", true), { ...t("material", "material", true), oneOf: LASER_MATERIALS }, { ...n("thk_mm", "thkMm", "num", true), min: 0.1 },
+      { ...n("cut_speed_mm_s", "cutSpeedMmS", "num", true), min: 0.1 }, n("pierce_s", "pierceS", "num"), t("source", "source"),
       t("confidence", "confidence"),
     ],
   },
@@ -169,6 +186,10 @@ export function toCsv(spec: LibTableSpec, rows: readonly LibRow[]): string {
 
 export interface LibIssue { row: number; message: string }
 
+/** The text two rows share when they hold the same values in these fields (a number by its value: 5 and 5.0 are one). */
+const sameRowKey = (fields: readonly string[], row: LibRow): string =>
+  fields.map((f) => (typeof row[f] === "string" ? row[f] : String(Number(row[f])))).join("\u0000");
+
 /** The file's rows as the app keeps them, each checked; `ord` keeps the file's order. A header that is not the table's,
  *  a cell not of its kind, a missing required cell or a repeated key is an issue (the import refuses then). */
 export function fromCsv(spec: LibTableSpec, text: string): { rows: LibRow[]; issues: LibIssue[] } {
@@ -189,9 +210,10 @@ export function fromCsv(spec: LibTableSpec, text: string): { rows: LibRow[]; iss
       if ("error" in got) issues.push({ row: rowNo, message: got.error });
       else put(r, c.field, got.value);
     });
-    if (spec.key) {
-      const k = String(r[spec.key]);
-      if (keys.has(k)) issues.push({ row: rowNo, message: `${spec.key} ${k} is repeated` });
+    const named = spec.key ? [spec.key] : spec.unique;
+    if (named) {
+      const k = sameRowKey(named, r);
+      if (keys.has(k)) issues.push({ row: rowNo, message: `${named.join(" + ")} ${named.map((f) => r[f]).join(" ")} is repeated` });
       keys.add(k);
     }
     rows.push(r);
