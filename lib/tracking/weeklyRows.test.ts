@@ -49,7 +49,8 @@ describe("ADR 0029: weeklyPlanRows", () => {
 
 describe("ADR 0029: an imported week on the engine (fixture of 09-12, W31-W49)", () => {
   const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
-  // W50: MO 48311 (in the TX plan, not in W49, nothing made) promised on Sat 12-12; MO 36609 (Delayed on W49's balance) not in it
+  // W50: MO 48311 (in the TX plan, not in W49, nothing made) promised on Sat 12-12; MO 36609 (Delayed on W49's balance) not in it.
+  // Both owe what earlier sheets dated, so the sheet that forgot them carries it anyway (ADR 0049).
   const w50 = weeklyPlanRows(parseWeeklyPlan(sheet([{ bom: "B1", soi: "S01328-33", mo: "PF01/MO/48311", req: 2, days: [[0, 2, 2, 2, 2]] }])).lines, 50, 46368);
   const run = (weekly: Cell[][], rd: number) => {
     const out = ENG.computeAll({ ...inp, weekly, rd, shift: "Shift: Day + Night" });
@@ -61,15 +62,15 @@ describe("ADR 0029: an imported week on the engine (fixture of 09-12, W31-W49)",
     const r = run(inp.weekly, 46369);
     expect(r.wk).toBe(49);
     expect(r.of("PF01/MO/36609").status).toBe("Delayed");
-    expect(r.of("PF01/MO/48311").status).toBe("In Progress");
+    expect(r.of("PF01/MO/48311").status).toBe("Delayed"); // W45's 2 units, carried to W48, forgotten by W49
   });
 
-  it("with it, W50 is in force from Sat 12-12: its oven days make Delayed, an MO not in it is not", () => {
+  it("with it, W50 is in force from Sat 12-12: its oven days make Delayed, and an MO it forgot stays Delayed", () => {
     const before = run(inp.weekly, 46369), r = run([...inp.weekly, ...w50], 46369);
+    expect(before.of("PF01/MO/48311").dueDate).not.toBe(46368);
     expect(r.wk).toBe(50);
     expect(r.of("PF01/MO/48311")).toMatchObject({ status: "Delayed", dueDate: 46368 });
-    expect(r.of("PF01/MO/36609").status).toBe("In Progress");
-    expect(r.delayed).not.toBe(before.delayed);
+    expect(r.of("PF01/MO/36609").status).toBe("Delayed"); // not in W50: W49's balance is still owed
   });
 
   it("the days before W50 keep their figures (the import only adds a week)", () => {

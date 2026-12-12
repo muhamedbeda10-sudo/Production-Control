@@ -1,4 +1,4 @@
-import { moKey, weeksInForce, type WeeklyPlanLine } from "./engine";
+import { moKey, weekBacklogOf, weeksInForce, type WeeklyPlanLine } from "./engine";
 import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { SHEET_ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import type { WeeklyPlanCell, WeeklyPlanDay, WeeklyPlanMoRow, WeeklyPlanRow, WeeklyPlanTracker, WeeklyStage } from "@/lib/domain/weeklyPlanView";
@@ -12,7 +12,8 @@ import { cellText } from "./cells";
 // and the Plan Tracker's TX rows (each MO's progress per component, the engine's numbers).
 //   • A week = one plan; it opens on the week in force today (the newest whose Saturday start is on or before today),
 //     as the engine reads delay (lib/tracking/engine, D122).
-//   • A balance row (no date) carried from an earlier week sits in a "Balance" block before the week's days, due first.
+//   • A balance row (no date) carried from an earlier week sits in a "Balance" block before the week's days, due first;
+//     so does what earlier weeks dated and the sheet forgot to carry (the engine's weekBacklogOf, ADR 0049), marked added.
 //   • A week's promises are the order's LAST pieces: what the order made beyond (required − the week's promises)
 //     fills them, the balance first, then the days in order, each capped at what it asks.
 
@@ -35,6 +36,12 @@ function balanceOf(comp: string, remark: string, qty: number): Partial<Record<It
   return Object.keys(out).length ? out : { CF: qty, TC: qty, TN: qty, CB: qty };
 }
 
+/** Two cells' added balance as one (none: no key). */
+function autoOf(a?: WeeklyPlanCell["auto"], b?: WeeklyPlanCell["auto"]): Pick<WeeklyPlanCell, "auto"> {
+  if (!a && !b) return {};
+  return { auto: { qty: (a?.qty ?? 0) + (b?.qty ?? 0), from: [...new Set([...(a?.from ?? []), ...(b?.from ?? [])])].sort((x, y) => x - y) } };
+}
+
 type ItemProgress = MasterTrackerRow["items"][Item];
 /** What an order has made of a component at each stage (an outsourced one: every making stage covered). */
 function progressOf(it: Item, c: ItemProgress | undefined): Record<WeeklyStage, number> {
@@ -42,7 +49,7 @@ function progressOf(it: Item, c: ItemProgress | undefined): Record<WeeklyStage, 
   return { cut: c?.cut ?? 0, weld: c?.weld ?? 0, shb: c?.shp ?? 0, finish: isPaintExempt(it) ? c?.shp ?? 0 : c?.paint ?? 0, delivered: c?.delivered ?? 0 };
 }
 
-interface Owed { day: number; mo: string; soi: string; bom: string; item: Item; qty: number }
+interface Owed { day: number; mo: string; soi: string; bom: string; item: Item; qty: number; from?: number }
 
 /** The weekly plan's weeks, newest first, and the week in force today: the engine's (weeksInForce). */
 export function weeklyWeeks(weekly: readonly WeeklyPlanLine[], todaySerial: number): { weeks: number[]; current: number | null } {
@@ -67,9 +74,16 @@ export function engineWeeklyTracker(weekly: readonly WeeklyPlanLine[], tr: reado
       for (const [it, q] of Object.entries(balanceOf(comp, cellText(r.remark), qty))) if (q! > 0) promises.push({ ...base, day: BALANCE, item: it as Item, qty: q! });
     }
   }
+  const rowOf = new Map(tr.map((r) => [moKey(r.mo), r]));
+  // what earlier weeks dated, the order has not made and this sheet does not carry: added to the balance (ADR 0049)
+  // made as the engine reads it for Delayed: finished (painted, the core shot blasted) or delivered, as it is today
+  const madeAt = (mo: string, c: Item) => { const m = progressOf(c, rowOf.get(mo)?.items[c]); return Math.max(m.finish, m.delivered); };
+  const requiredOf = (mo: string, c: Item) => { const r = rowOf.get(mo); return r?.items[c]?.eligible ? r.required : null; };
+  for (const b of weekBacklogOf(weekly, planNo, madeAt, requiredOf)) {
+    promises.push({ mo: b.mo, soi: b.soi, bom: b.bom, day: BALANCE, item: b.component, qty: b.qty, from: b.from });
+  }
   if (!promises.length) return empty;
 
-  const rowOf = new Map(tr.map((r) => [moKey(r.mo), r]));
   // each MO + component: the week's promises in order, filled from what the order made past its earlier pieces
   const byMoItem = new Map<string, Owed[]>();
   for (const p of promises) { const k = `${moKey(p.mo)}|${p.item}`; (byMoItem.get(k) ?? byMoItem.set(k, []).get(k)!).push(p); }
@@ -85,7 +99,7 @@ export function engineWeeklyTracker(weekly: readonly WeeklyPlanLine[], tr: reado
     let left = Object.fromEntries(Object.entries(made).map(([s, v]) => [s, Math.max(0, v - Math.max(0, (row?.required ?? owed) - owed))])) as Record<WeeklyStage, number>;
     for (const p of ps) {
       const take = (s: WeeklyStage) => Math.min(p.qty, left[s]);
-      const cell: WeeklyPlanCell = { req: p.qty, na: 0, osp: osp ? p.qty : 0, over: 0, cut: take("cut"), weld: take("weld"), shb: take("shb"), finish: take("finish"), delivered: take("delivered"), mos: [p.mo] };
+      const cell: WeeklyPlanCell = { req: p.qty, na: 0, osp: osp ? p.qty : 0, over: 0, cut: take("cut"), weld: take("weld"), shb: take("shb"), finish: take("finish"), delivered: take("delivered"), mos: [p.mo], ...(p.from !== undefined ? { auto: { qty: p.qty, from: [p.from] } } : {}) };
       left = Object.fromEntries(Object.entries(left).map(([s, v]) => [s, v - cell[s as Stage | "delivered"]])) as Record<WeeklyStage, number>;
       fill.set(p, cell);
     }
@@ -94,7 +108,7 @@ export function engineWeeklyTracker(weekly: readonly WeeklyPlanLine[], tr: reado
   const add = (into: Partial<Record<Item, WeeklyPlanCell>>, it: Item, c: WeeklyPlanCell) => {
     const o = into[it];
     into[it] = o
-      ? { ...o, req: o.req + c.req, osp: o.osp + c.osp, cut: o.cut + c.cut, weld: o.weld + c.weld, shb: o.shb + c.shb, finish: o.finish + c.finish, delivered: o.delivered + c.delivered, mos: [...new Set([...o.mos, ...c.mos])].sort() }
+      ? { ...o, req: o.req + c.req, osp: o.osp + c.osp, cut: o.cut + c.cut, weld: o.weld + c.weld, shb: o.shb + c.shb, finish: o.finish + c.finish, delivered: o.delivered + c.delivered, mos: [...new Set([...o.mos, ...c.mos])].sort(), ...autoOf(o.auto, c.auto) }
       : { ...c, mos: [...c.mos] };
   };
   const byDay = new Map<number, Owed[]>();

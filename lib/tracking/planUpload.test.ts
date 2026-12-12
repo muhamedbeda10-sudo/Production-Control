@@ -79,9 +79,12 @@ describe("the Dec Rev 2.0 file on the list before D214", () => {
     const of = (m: string) => { const k = rows.findIndex((r) => mo(r) === `PF01/MO/${m}`); return { done: Number(P.sum[k][1]) || 0, status: P.status[k][0] }; };
     expect(of("45406-001")).toEqual({ done: 78, status: "Finished" });
     expect(of("45406-003").done).toBe(1);
-    // every order already in the list before keeps its row and figures, 49412 aside
-    const before = ENG.computeAll(inp).plans.TX;
-    inp.plans.TX.slice(3).forEach((r, k) => { if (mo(r) !== "PF01/MO/49412" && mo(r) !== "PF01/MO/45406-003") expect([mo(rows[k]), P.sum[k]]).toEqual([mo(r), before.sum[k]]); });
+    // every order already in the list before keeps its row and figures, 49412 aside, and the orders of an FG the file
+    // added an order to: an added MO of an older weekly sheet comes first in the FG's queue (ADR 0049)
+    const before = ENG.computeAll(inp).plans.TX, had = new Set(inp.plans.TX.slice(3).map(mo)), FG = ENG.PLAN.TX.fg;
+    const addedFgs = new Set(rows.filter((r) => !had.has(mo(r))).map((r) => String(r[FG])));
+    inp.plans.TX.slice(3).forEach((r, k) => { if (mo(r) !== "PF01/MO/49412" && mo(r) !== "PF01/MO/45406-003" && !addedFgs.has(String(r[FG]))) expect([mo(rows[k]), P.sum[k]]).toEqual([mo(r), before.sum[k]]); });
+    expect(inp.plans.TX.slice(3).filter((r) => addedFgs.has(String(r[FG]))).length).toBeLessThan(40); // the check still covers most of the list
   }, 30_000); // two full engine runs: ~5.5 s on CI
 
   it("the same file again on the list it made changes nothing", () => {
