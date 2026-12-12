@@ -269,7 +269,7 @@ class FillFromTheWeek(unittest.TestCase):
 
 class PartsFollowTheLibrary(unittest.TestCase):
     def test_the_library_is_synced_before_a_models_parts_are_read(self):
-        """ADR 0050: a model's parts are the library's cut parts, so the app's rows are brought in BEFORE the model list and
+        """ADR 0051: a model's parts are the library's cut parts, so the app's rows are brought in BEFORE the model list and
         the cache's stamp are read: an edit on Admin > Planning library gives new parts, also for a model read before it"""
         calls = []
         with mock.patch.object(F.main_app, 'sync_library', side_effect=lambda *a, **k: calls.append('sync')), \

@@ -1,4 +1,4 @@
-# The plan's parts list = the library's cut parts (ADR 0050, #462): plan.py reads 10_TX_Library/tx_cut_parts.csv through
+# The plan's parts list = the library's cut parts (ADR 0051, #462): plan.py reads 10_TX_Library/tx_cut_parts.csv through
 # parts_source.load(), the file the app's Planning library writes before every engine run, not a frozen pickle.
 #   loader     the columns the build reads, laser rows of the cut set only, the detailed group from the assembly
 #   plan       one unit of EVERY model of the library: the plan's laser pieces = the library's (release check item 12)

@@ -42,7 +42,7 @@ describe("a cell", () => {
     expect(readCell(n, "0")).toEqual({ error: "thk_mm: 0 is below 0.1" });
     expect(readCell({ header: "q", field: "q", kind: "int" }, "2.5")).toEqual({ error: 'q: "2.5" is not a whole number' });
   });
-  it("takes a cut part's plan group only from the planner's list (ADR 0050: any other text would drop the part from the plan)", () => {
+  it("takes a cut part's plan group only from the planner's list (ADR 0051: any other text would drop the part from the plan)", () => {
     const group = LIB_TABLES.find((s) => s.id === "parts")!.columns.find((c) => c.header === "plan_group")!;
     expect(readCell(group, "TN")).toEqual({ value: "TN" });
     expect(readCell(group, "tn")).toEqual({ error: 'plan_group: "tn" is not one of TN, TC, CF, CB' });

@@ -788,7 +788,7 @@ def solve(orders, need, rate, start, weights, priority_first=(), cap=None, short
 
 # ---------------------------------------------------------------- params / rates (shared by make_demand.py + simulate.py)
 def parts_source(cl):
-    """the build's reader of the library's cut parts (plan_build/plan/parts_source.py, ADR 0050), loaded by its path: the
+    """the build's reader of the library's cut parts (plan_build/plan/parts_source.py, ADR 0051), loaded by its path: the
     scheduler and the build live in two folders and read ONE parts list"""
     import importlib.util
     f = os.path.join(os.environ.get('ATC_ENGINE') or os.path.join(cl, '99_Scripts', 'tx'), 'plan_build', 'plan', 'parts_source.py')
