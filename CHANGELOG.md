@@ -59,6 +59,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Pull-ahead (TR): a part pulled twice into one block is one row, and a day that gave pieces to an earlier day takes no extra repeat sheet (D072) any more, so the release check's "duplicate row" and "pull raised sheets to issue" no longer fire on a full week (#479).
 
 ### Fixed
+- **A plan's nesting comes onto the machines after the plan** (#566, TR; Machine plan holds transformers only): since #429 a nesting of an accepted plan answers under the plan's id, and bringing it in after the plan itself failed on that id's unique index. The index is now plain (migration `20261219090000_cutplan_planner_id_not_unique`); the nesting replaces the plan as any newer plan does, and both still count for the plan. Checked on a real PostgreSQL (`tests/cutPlanNestingDb.test.ts`).
 - **An MO dated on several days was counted twice in the planner's rough figures** (#510, TR): when the weekly sheet dates one MO on more than one day, the rough nesting preview on the plan (expected sheets, utilisation, programs), the batch size study and the scheduler's sheets per unit read that MO's pieces once per date. W50 showed 466 expected sheets and 282 programs for 13,220 pieces; it now shows 374 and 225 for the plan's own 10,496 pieces (the real nest drew 376 sheets), and the day estimates read 467 sheets to issue instead of 535. The plan's days, pieces and nesting were never affected. The rates pass now writes one line per order line.
 
 ### Added
