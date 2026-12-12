@@ -13,7 +13,6 @@ type Theme = "light" | "dark" | "system";
 
 export default function Settings() {
   const ping = useApi("ping", api.ping);
-  const db = useApi("db", api.dbStatus);
   const [theme, setT] = useState<Theme>("system");
   const [origin, setOrigin] = useState("");
   useEffect(() => {
@@ -30,7 +29,6 @@ export default function Settings() {
     ["Web UI", <Ltr key="w">web v{WEB_VERSION} · Next.js 16 · React 19</Ltr>],
     ["Page address", <Ltr key="o">{origin}</Ltr>],
     ["API", <Ltr key="a">{origin}/api</Ltr>],
-    ["Database", db.data ? <Ltr>{db.data.path}</Ltr> : db.error ? <span className="text-muted">{db.error}</span> : "…"],
   ];
 
   return (

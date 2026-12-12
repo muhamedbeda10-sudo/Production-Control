@@ -156,7 +156,7 @@ export function mapRow(bom: string, line: string, l: SeededLine): Cell[] {
 /** The seed's rows as one text: a save is refused when the library or the other maps moved since the review. */
 export const seedSignature = (s: Pick<PartsMapSeed, "rows">): string => JSON.stringify(s.rows);
 
-// ---- A map's lines by hand (#386): shown, edited, added, voided / put back on Plan orders › Parts maps ----
+// ---- A map's lines by hand (#386): shown, edited, added, voided / put back on Admin › Planning library › Parts maps ----
 
 /** The Parts Map's `line` column of each product line (a row's product line is `screenLineOf` its line column): the
  *  transformers' BoM maps (TX), the LV panels' generic maps (USS, PSS: their papers number parts by the form legend,
@@ -197,8 +197,8 @@ const MAX_PART_NO = 999, MAX_PCS = 9999;
 /** The confidence of a line a person typed or edited. */
 const TYPED = "Typed";
 
-/** How a map line's library names are checked (#391): `library` = the BoM's cut parts (null: the library cannot be
- *  read, so names are not checked against it); `elsewhere` = the names the map's other live lines link; `kept` = the
+/** How a map line's library names are checked (#391): `library` = the BoM's cut parts (null: the change names none,
+ *  so nothing is checked against it); `elsewhere` = the names the map's other live lines link; `kept` = the
  *  names the line had before an edit (lower case). */
 export interface LinkCheck { library: readonly LibraryPart[] | null; elsewhere: ReadonlySet<string>; kept?: ReadonlySet<string> }
 

@@ -4,20 +4,28 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-12 midday (dev `7957652` into master: the planning library in the app, parts maps beside the cut parts, the planner's Library and Database screens removed)
+
 ### Deploy notes
 - **Before the deploy (#418):** in the `atc-planner` container (folder `97_App`), check that the planner's own library database holds the files in git (it was only ever written by `tools/db_write.py`): `python -c "import hashlib; from core import db; c=db.open_db(); [print(t, hashlib.sha256(db.render_table(c,t)[0]).hexdigest()) for t in ('models','parts','gaps','cut_times','fin_capacity')]"` must print models `f79e3bbd…`, parts `8351a6c6…`, gaps `b9393fb2…`, cut_times `560c2f0f…`, fin_capacity `67c976c5…` (the git files' sha256). A difference = a server-only edit: bring it into the app's rows first.
 - **After the deploy (#418):** build W49 (04-12) again on Planning and compare it with the original (rows, release check, capacity); they must be identical. Its nests and DXF differ on purpose (#430: parts nested at their drawing size; #431: angled parts in pairs); for a like-for-like nest comparison set NR41 `pair_gain` to 0 for that one build.
+- **Migration `20261215110000_plan_library_key`** (#418): gives every admin the new right *Planning library — edit* (`planLibrary.edit`). Others read the library on Admin › Planning library when they see Planning; tick the key for whoever else should change it.
 - **Migration `20261215100000_planning_library`** (#418, ADR 0043): creates the planning library's tables (models, cut parts, gaps, sheet cut times, fin rates) seeded from the planner's files (65 / 3,350 / 145 / 10 / 3 rows), and copies `machines.csv`'s type, products and rate onto Plant setup's machines by planning code. Expand only; the planner still reads its files until #418's next step.
 
 ### Fixed
 - **Nesting never cuts parts on top of each other** (#430, TR; W50 review): a part whose drawing is a few tenths of a mm over its plan size was nested at the plan size but cut at the drawing's, so it ran into its common-line neighbour (W50: 425 such slivers, up to 0.46 mm). Such a part is now nested at the drawing's own size; the DXF export checks the shapes it writes with the release check's rule (touching allowed, more than 0.01 mm2 shared = overlap) and writes no file for a layout that still overlaps.
 
 ### Changed
+- **Admin › Planning library in the app** (#418 step 3, ADR 0043, TR): the planning library's tables (Models, Cut parts, Gaps, Sheet cut times, Fin rates) on one page of the app: whoever sees Planning reads them (cut parts and gaps one BoM at a time, rows of a BoM not in Models flagged); the admins (key `planLibrary.edit`) add, change or delete a row, reviewed before Confirm, refused when someone changed it meanwhile, every change in Change history. The planner picks the change up at its next run.
+- **The parts maps moved beside the cut parts** (#418, TR, LV, MB): Plan orders › Parts maps is now Admin › Planning library › Parts maps, with the same right (*Plan orders* of the line) and the same review, history, seeding and drawing links (#386, #391); a person with that right and no Planning sees the maps alone. They open from the Plan Tracker's BoM row (TR) and group row (LV, MB), the MO Parts window and the "no parts map" note. Seeding and the drawing links read the app's own cut parts, so they no longer wait on the planner.
 - **Angled parts are nested in pairs** (#431, TR; W50 review: #180, #206, #208, #470): a rib triangle or a cut-corner stiffener is cut with its copy turned 180 deg against it on a common line, two pieces in one tighter box (W50's 75 x 65 rib: two in 85.8 x 65 instead of 150 x 65), in the rectangle nest, the repeat kits, the pull-ahead and the free-job filler; both keep their true shapes so the DXF cuts them as drawn (rule NR41).
 - **The planner reads its library from the app** (#418 step 2, ADR 0043, TR): before every plan build, what-if, nesting, DXF export and capacity read the planner writes the app's models, cut parts, gaps, sheet cut times and fin rates over its library files (`GET /api/planning/library`, planner key), the same bytes as today's files, so plans do not change. If the app cannot be reached, it plans on the files it has and says Production Control is not reachable.
 - **The planning library is in the app's database** (#418 step 1, ADR 0043, TR): the planner's models, cut parts, gaps, sheet cut times and fin rates are now tables of the app (checked on the way in, every change in Change history), and machines.csv's figures sit on Plant setup's machines. Nothing reads them yet: the planner keeps its files until the next step, so no plan or figure changes.
 
-## 2026-12-12 (dev into master: reasons for rows ahead, missing attendance, orders with no parts map, Trace on today's tables)
+### Removed
+- **The planner's Library and Database screens** (#418 step 4, ADR 0043): the library is read and changed on Admin › Planning library in the app; an old link to either screen opens it. The menu's *Database* view is gone with them. At start the planner's own database now syncs only its run list: the library files are the app's, written before every run, and an old database row can no longer write itself back over them. The 8 library tables nothing reads stay until their server row count and backup (#418).
+
+## 2026-12-12 (`d214e75`, dev `1a7ef7e` into master: reasons for rows ahead, missing attendance, orders with no parts map, Trace on today's tables)
 
 ### Deploy notes
 - **Migration `20261215090000_closeout_order_from_ledger`** (#417): copies onto each Close-out row born of an old daily-log closing the order and item of that closing (blanks only), so Trace and Closing name its order once the old tables go (#419). Take the manual database backup before the merge into `master`.

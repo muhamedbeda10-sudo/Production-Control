@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeftToLine, Database, FolderKanban, Library, Menu, PlusCircle, Settings, Shapes, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftToLine, FolderKanban, Menu, PlusCircle, Settings, Shapes, X, type LucideIcon } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Drawer } from "@/components/Modal";
 import { api, BASE } from "@/lib/api";
@@ -24,13 +24,6 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
       { href: "/", label: "Plans", icon: FolderKanban, hint: "The latest plan in figures and every plan", also: "/plans/" },
       { href: "/new/", label: "New plan", icon: PlusCircle, hint: "Build a plan from the week's plan" },
       { href: "/free-nest/", label: "Free nesting", icon: Shapes, hint: "Nest any parts and quantities, get the DXF files, no plan" },
-    ],
-  },
-  {
-    label: "Data",
-    items: [
-      { href: "/library/", label: "Library", icon: Library, hint: "Library tables (CSV)" },
-      { href: "/database/", label: "Database", icon: Database, hint: "Sync and change history" },
     ],
   },
   { label: "System", items: [{ href: "/settings/", label: "Settings", icon: Settings, hint: "Version, paths and appearance" }] },

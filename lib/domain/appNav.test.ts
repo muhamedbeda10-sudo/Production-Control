@@ -23,7 +23,7 @@ describe("appNav: the approved map (spec #103)", () => {
     const views = (label: string) => appNav(owner, at("/tracker")).flatMap((s) => s.pages).find((p) => p.label === label)!.views.map((v) => v.label);
     expect(views("Closing")).toEqual(["Waiting", "Closed"]);
     expect(views("Plant")).toEqual(["Machines", "Workers"]);
-    expect(views("Planning library")).toEqual(["Library", "Database"]);
+    expect(views("Planning library")).toEqual([]); // one view: the planner's Database left with ADR 0043 (#418)
     expect(views("Users")).toEqual(["Accounts", "AI assistant", "Feature flags"]);
     expect(views("Shifts")).toEqual(["Attendance", "Machine stops"]);
     expect(views("Plans")).toEqual([]);
@@ -57,14 +57,14 @@ describe("appNav: what an account may open", () => {
   it("a non-admin holding one admin key sees that page under its own name", () => {
     const nav = appNav({ canSee: () => true, isAdmin: false, isOwner: false, perms: ["plant.manage"] }, at("/tracker"));
     const admin = nav.find((s) => s.id === "admin")!;
-    // Planning's library is open to whoever opens Planning, as before; its Database is the admins' (#416)
+    // Planning's library is open to whoever opens Planning (ADR 0043)
     expect(admin.pages.map((p) => p.label)).toEqual(["Plant Setup", "Planning library"]);
     expect(admin.pages.find((p) => p.label === "Planning library")!.views).toEqual([]);
     expect(nav.find((s) => s.id === "planning")!.pages.map((p) => p.label)).toEqual(["Plans", "Machine plan", "Capacity"]);
   });
 
   it("with Planning closed to the account, its pages are gone", () => {
-    const nav = appNav({ ...owner, canSee: hiding("/planner") }, at("/tracker"));
+    const nav = appNav({ ...owner, canSee: hiding("/planner", "/admin/library") }, at("/tracker"));
     expect(nav.find((s) => s.id === "planning")!.pages.map((p) => p.label)).toEqual(["Orders", "Machine plan", "Capacity"]);
     expect(nav.find((s) => s.id === "admin")!.pages.map((p) => p.label)).toEqual(["Plant", "Users", "Change history"]);
   });
@@ -87,8 +87,7 @@ describe("navHere: the section, page and view of an address", () => {
     expect(here(at("/planner"))).toEqual(["planning", "Plans", null]);
     expect(here(at("/planner", { search: "p=/planning/new/" }))).toEqual(["planning", "Plans", null]);
     expect(here(at("/planner", { search: "p=/planning/plans/view/%3Fpath%3Dx" }))).toEqual(["planning", "Plans", null]);
-    expect(here(at("/planner", { search: "p=/planning/library/" }))).toEqual(["admin", "Planning library", "Library"]);
-    expect(here(at("/planner", { search: "p=/planning/database/" }))).toEqual(["admin", "Planning library", "Database"]);
+    expect(here(at("/admin/library"))?.slice(0, 2)).toEqual(["admin", "Planning library"]);
   });
 
   it("keeps the day and the section between the Shifts page's two views", () => {
@@ -122,7 +121,7 @@ describe("navSearchPages: every page and view by a name of its own", () => {
     expect(hrefOf("Free nesting")).toBe("/planner?p=%2Fplanning%2Ffree-nest%2F");
     expect(hrefOf("Machine stops")).toBe("/shifts?view=downtime");
     expect(hrefOf("Closed dashboard")).toBe("/dashboards/closeout");
-    expect(hrefOf("Planning database")).toBe("/planner?p=%2Fplanning%2Fdatabase%2F");
+    expect(hrefOf("Planning library")).toBe("/admin/library");
     expect(hrefOf("LV Punching")).toBeUndefined(); // the Floor left the app (Beda 09-12 17:29)
     expect(hrefOf("AI assistant settings")).toBe("/admin/ai");
   });

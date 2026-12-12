@@ -37,6 +37,8 @@ export interface LibTableSpec {
   model: "LibModel" | "LibCutPart" | "LibGap" | "LibSheetCutTime" | "LibFinRate";
   /** The field that names a row (null: a row is its place in the file). */
   key: string | null;
+  /** Read one model (BoM) at a time on the screen: its rows name one (`modelId`). */
+  byModel?: boolean;
   columns: readonly LibColumn[];
 }
 
@@ -58,7 +60,7 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     ],
   },
   {
-    id: "parts", title: "Cut parts", file: "10_TX_Library/tx_cut_parts.csv", model: "LibCutPart", key: "partId",
+    id: "parts", title: "Cut parts", file: "10_TX_Library/tx_cut_parts.csv", model: "LibCutPart", key: "partId", byModel: true,
     columns: [
       t("part_id", "partId", true), t("model_id", "modelId", true), t("plan_group", "planGroup", true), t("design_code", "designCode"),
       t("assembly", "assembly"), t("part_name", "partName", true), t("size_text", "sizeText"), n("thk_mm", "thkMm", "float"),
@@ -68,7 +70,7 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     ],
   },
   {
-    id: "gaps", title: "Gaps", file: "10_TX_Library/tx_gaps.csv", model: "LibGap", key: null,
+    id: "gaps", title: "Gaps", file: "10_TX_Library/tx_gaps.csv", model: "LibGap", key: null, byModel: true,
     columns: [
       t("BOM (model)", "modelId", true), t("fb", "fb"), t("assembly", "assembly"), t("issue", "issue", true), t("need", "need"),
       n("sheets_in_ERP", "sheetsInErp", "float"),
@@ -135,6 +137,23 @@ const put = (row: LibRow, field: string, v: unknown) => {
   const sub = (row[k] ??= {}) as Record<string, unknown>;
   if (v !== null) sub[field.slice(dot + 1)] = v;
 };
+
+/** A row's cells as the file writes them, in the columns' order (what the screen shows and edits). */
+export const cellsOf = (spec: LibTableSpec, row: LibRow): string[] => spec.columns.map((c) => writeCell(c, get(row, c.field)));
+
+/** A row's key as text (null for a table whose rows are their place: its id). */
+export const keyOf = (spec: LibTableSpec, row: LibRow): string => String(spec.key ? get(row, spec.key) : row.id);
+
+/** Typed cells read back into a row (the fields the database keeps), or the cells' issues by header. */
+export function rowOfCells(spec: LibTableSpec, cells: readonly string[]): { row: LibRow } | { issues: Record<string, string> } {
+  const row: LibRow = {}, issues: Record<string, string> = {};
+  spec.columns.forEach((c, i) => {
+    const got = readCell(c, (cells[i] ?? "").trim());
+    if ("error" in got) issues[c.header] = got.error;
+    else put(row, c.field, got.value);
+  });
+  return Object.keys(issues).length ? { issues } : { row };
+}
 
 /** The table's rows as the planner's file: the header line, then a line a row, each ending in "\n". */
 export function toCsv(spec: LibTableSpec, rows: readonly LibRow[]): string {

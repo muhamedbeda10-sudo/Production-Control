@@ -4,7 +4,7 @@ import { groupAchievement } from "@/lib/domain/achievement";
 import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { MonthPill, planMonthOf } from "@/components/MonthPill";
 import { monthLabelSortKey } from "@/lib/domain/dates";
-import { traceHref } from "@/lib/domain/links";
+import { partsMapHref, traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState } from "react";
 import { useClosedRows } from "@/components/useSetParam";
 import Link from "next/link";
@@ -28,7 +28,7 @@ import type { PartsOf } from "@/components/OrderPartsModal";
 import { Badge, IconTag } from "@/components/Badge";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { itemColor } from "@/lib/domain/productColors";
-import { ChevronRight, CornerDownRight, EyeOff, Repeat, History, Puzzle, Search, Star } from "lucide-react";
+import { ChevronRight, CornerDownRight, EyeOff, ListTree, Repeat, History, Puzzle, Search, Star } from "lucide-react";
 import { RowMenuButton, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
 import { moShort } from "@/lib/domain/mo";
@@ -263,7 +263,7 @@ export function MasterTrackerTable({
   );
   const noMapRows = useMemo(() => noPartsMapRows(listed, noMap), [listed, noMap]);
   const filtered = noMapOnly ? noMapRows : listed;
-  const noMapTag = (bom: string) => hasNoPartsMap(bom, noMap) && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${bom}: its Parts # papers are counted as pieces, never as units — seed it on Plan orders › Parts maps`} />;
+  const noMapTag = (bom: string) => hasNoPartsMap(bom, noMap) && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${bom}: its Parts # papers are counted as pieces, never as units — seed it on Admin › Planning library › Parts maps`} />;
 
   const hasActive = !!(q || month || week || scoped || hideDone || noMapOnly || (status && status !== "open"));
   const resetFilters = () => { setQ(""); setStatus(""); setMonth(""); setWeek(""); setStage(""); setHideDone(""); setNoMapOnly(false); };
@@ -322,6 +322,7 @@ export function MasterTrackerTable({
       const e: MenuEntry[] = [{ heading: `${t.bom} — ${t.members.length} MOs` }];
       e.push({ key: "parts", icon: Puzzle, label: "Parts of this BoM…", hint: "Every MO of this BoM summed, all plan months", onSelect: () => setPartsOf({ bom: t.bom }) });
       e.push({ key: "trace", icon: Search, label: "Open trace for this BOM", href: traceHref({ bom: t.bom, line: "TR" }) });
+      e.push({ key: "map", icon: ListTree, label: "Parts map", hint: "This BoM's parts map on Admin › Planning library", href: partsMapHref("TR", t.bom) });
       return e;
     }
     const r = t.row;
