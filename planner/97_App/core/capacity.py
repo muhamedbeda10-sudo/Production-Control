@@ -39,6 +39,7 @@ def library(cfg):
     """machine figures from the library (read each time: Beda edits them in the library)"""
     root = cfg['library_root']
     from . import main_app      # D085 identity + active from Production Control Plant setup, capacity from machines.csv
+    main_app.sync_library(root)  # ADR 0043: cut times, fin rates and models as Production Control keeps them
     rows, msrc, mnotes = main_app.merge_machines(_csv(os.path.join(root, '02_Machines', 'machines.csv')))
     mach = {r['machine_id']: r for r in rows}
     cut = sorted((_f(r['thk_mm']), _f(r['min_per_sheet_1220x2440']), r.get('confidence', ''))
