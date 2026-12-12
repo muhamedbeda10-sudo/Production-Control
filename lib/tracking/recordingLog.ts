@@ -170,6 +170,10 @@ export function fixedFields(before: readonly Cell[], after: readonly Cell[]): st
 /** An MO whose figures a fix or a void would move, from -> to. */
 export interface MovedMo { mo: string; line: string; was: { done: number; status: string }; now: { done: number; status: string } }
 
+/** An MO's own figures, the line's projection left out (ADR 0062): a paper on one order moves every later order's
+ *  projected finish, which is not a figure of theirs that moved. */
+const madeOf = ({ projectedFinish: _p, atRisk: _r, ...own }: OrderFigures) => own;
+
 /** Every MO whose figures differ between two runs (its complete units, status or stage figures). `status` = the plan's
  *  delivery status column, as the engine's orders have always shown here. */
 export function movedMos(before: TrackOutput, after: TrackOutput): MovedMo[] {
@@ -177,7 +181,7 @@ export function movedMos(before: TrackOutput, after: TrackOutput): MovedMo[] {
   const was = new Map(before.result.orders.map((o) => [text(o.key), o]));
   return after.result.orders.flatMap((o) => {
     const old = was.get(text(o.key));
-    if (old && JSON.stringify(old) === JSON.stringify(o)) return [];
+    if (old && JSON.stringify(madeOf(old)) === JSON.stringify(madeOf(o))) return [];
     return [{ mo: text(o.mo) || text(o.key), line: text(o.lineLabel), was: old ? fig(old) : { done: 0, status: "" }, now: fig(o) }];
   });
 }

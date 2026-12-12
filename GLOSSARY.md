@@ -124,6 +124,16 @@ A TR **MO** with **Backlog** in the **Weekly plan in force**, or past one of its
 _Avoid_: late (alone), overdue
 _Arabic_: متأخر
 
+**At risk**:
+An open **MO** not **Delayed** yet, due within 3 working days, whose **Projected finish** falls after its due day (ADR 0062).
+_Avoid_: late, behind
+_Arabic_: معرّض للتأخير
+
+**Projected finish**:
+The day the line would finish an open **MO** at its pace: what the line still has to make up to it, by plan rank, over the line's target a day, on working days.
+_Avoid_: forecast, ETA
+_Arabic_: الانتهاء المتوقع
+
 **Delay note**:
 What is typed on a **Delayed** **MO** for management: a reason from one fixed list, a recovery plan (one line) and an expected completion date (else the engine's computed one). Kept as an MO Follow-up row, newest up to the report day wins (ADR 0060).
 _Avoid_: comment, remark
