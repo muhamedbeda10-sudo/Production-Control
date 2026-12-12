@@ -12,7 +12,7 @@ import { Alert, Ltr, SectionCard } from "@/components/primitives";
 // Hours come from the laser parameters (#493) and are provisional; they never limit a day (ADR 0012).
 
 interface Row {
-  key: string; day: string; laser: string; name: string;
+  key: string; day: string; laser: string; name: string; down?: boolean;
   bSheets: number; sSheets: number; bHours: number; sHours: number; bPcs: number; sPcs: number; bNest?: number; sNest?: number;
 }
 
@@ -37,21 +37,32 @@ const pair = (b: number, s: number, digits = 1, up: "good" | "bad" = "bad") => (
   <span className="inline-flex items-baseline gap-1.5 justify-end"><span className="tabnum">{num(s, digits)}</span><DeltaChip value={s - b} up={up} digits={digits} /></span>
 );
 
-export function LaserLoad({ lasers, order, simId }: { lasers: SimLasers; order: (day: string) => string; simId: string }) {
+/** windows = the What-if's lasers down (plan code, first and last date); order(day) = the day's ISO date */
+export function LaserLoad({ lasers, order, simId, windows = [] }: {
+  lasers: SimLasers; order: (day: string) => string; simId: string; windows?: { machine: string; start: string; end: string }[];
+}) {
   if ("error" in lasers && lasers.error) return <Alert tone="bad">The work per laser could not be worked out: <span className="ltr">{lasers.error}</span></Alert>;
   if (!("base" in lasers)) return null;
-  const { base, scenario } = lasers;
-  const rows = rowsOf(base, scenario, order);
+  const { base, scenario, notes } = lasers;
+  const timed = !!notes?.params;
+  const rows = rowsOf(base, scenario, order).map((r) => ({
+    ...r, down: windows.some((w) => w.machine === r.laser && w.start <= order(r.day) && order(r.day) <= w.end),
+  }));
   const nested = !!(base.nest || scenario?.nest);
   const notCut = scenario?.not_cut ?? base.not_cut;
 
   const cols: Col<Row>[] = [
-    { key: "day", label: "Day", render: (r) => <Ltr>{r.day}</Ltr>, value: (r) => order(r.day) },
-    { key: "laser", label: "Laser", render: (r) => <span className="font-semibold">{r.name} <span className="code text-muted">({r.laser})</span></span> },
+    { key: "day", label: "Day", className: "whitespace-nowrap", render: (r) => <Ltr>{r.day}</Ltr>, value: (r) => order(r.day) },
+    { key: "laser", label: "Laser", className: "whitespace-nowrap", render: (r) => (
+      <span className="inline-flex items-center gap-1.5 font-semibold">{r.name} <span className="code text-muted">({r.laser})</span>
+        {r.down && <Badge tone="danger">Down</Badge>}</span>
+    ) },
     { key: "bSheets", label: "Sheets (base)", num: true, render: (r) => <span className="tabnum">{num(r.bSheets, 1)}</span> },
     { key: "sSheets", label: "Sheets (what-if)", num: true, render: (r) => pair(r.bSheets, r.sSheets) },
-    { key: "bHours", label: "Hours (base)", num: true, render: (r) => <span className="tabnum">{num(r.bHours, 1)}</span> },
-    { key: "sHours", label: "Hours (what-if)", num: true, render: (r) => pair(r.bHours, r.sHours) },
+    ...(timed ? [
+      { key: "bHours", label: "Hours (base)", num: true, render: (r: Row) => <span className="tabnum">{num(r.bHours, 1)}</span> },
+      { key: "sHours", label: "Hours (what-if)", num: true, render: (r: Row) => pair(r.bHours, r.sHours) },
+    ] as Col<Row>[] : []),
     { key: "sPcs", label: "Pieces (what-if)", num: true, render: (r) => <span className="tabnum">{num(r.sPcs, 0)}</span> },
     ...(nested ? [
       { key: "bNest", label: "Nested sheets (base)", num: true, render: (r: Row) => <span className="tabnum">{r.bNest ?? "–"}</span> },
@@ -70,12 +81,19 @@ export function LaserLoad({ lasers, order, simId }: { lasers: SimLasers; order: 
 
   return (
     <SectionCard icon={Cpu} title="Lasers per day" description="Each laser's sheets and hours, base vs. what-if, shared the way a build shares a day"
-      end={<Badge tone="warning" title="From the laser parameters, checked on one timed sheet only. Information, never a limit.">Hours provisional</Badge>}>
+      end={timed ? <Badge tone="warning" title="From the laser parameters, checked on one timed sheet only. Information, never a limit.">Hours provisional</Badge>
+        : <Badge tone="neutral" title="The planning library has no laser parameters: the lasers share by sheets">No hours</Badge>}>
       <div className="space-y-3">
+        {timed && notes && (
+          <p className="text-xs text-muted">
+            Hours = cut length and pierces by the laser parameters × each laser&apos;s speed setting
+            ({Object.entries(notes.speed_pct).map(([m, p]) => `${m} ${num(p, 0)}%`).join(" · ")}); no sheet handling.
+            {notes.estimated.length > 0 && <> Estimated from a nearby row: <span title={notes.estimated.join("\n")} className="underline decoration-dotted cursor-help">{notes.estimated.length} thicknesses</span>.</>}
+          </p>
+        )}
         {nested && (
           <p className="text-sm flex flex-wrap items-center gap-x-3 gap-y-1">
-            <LayoutGrid size={14} aria-hidden className="text-brand-ink" />
-            <span>Nested with Repeat + fill (rectangles; the true-shape nest is Generate nesting):</span>
+            <span><LayoutGrid size={14} aria-hidden className="text-brand-ink inline me-1.5 align-[-2px]" />Nested with Repeat + fill (rectangles; the true-shape nest is Generate nesting):</span>
             <span>Base <b className="tabnum">{nt(base)?.sheets ?? "–"}</b> sheets{nt(base) ? <> · <span className="tabnum">{num(nt(base)!.util_pct, 1)}</span>% used</> : null}</span>
             {scenario?.nest && <span>What-if <b className="tabnum">{nt(scenario)?.sheets ?? "–"}</b> sheets{nt(scenario) ? <> · <span className="tabnum">{num(nt(scenario)!.util_pct, 1)}</span>% used</> : null}</span>}
           </p>

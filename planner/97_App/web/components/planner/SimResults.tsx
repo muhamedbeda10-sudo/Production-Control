@@ -127,7 +127,7 @@ export function SimResults({ result, simId }: { result: SimResult; simId: string
         </ChartCard>
       </div>
 
-      {result.lasers && <LaserLoad lasers={result.lasers} order={(d) => dateOf(result, d)} simId={simId} />}
+      {result.lasers && <LaserLoad lasers={result.lasers} order={(d) => dateOf(result, d)} simId={simId} windows={ld?.windows} />}
 
       <div className="grid gap-4 2xl:grid-cols-2">
         <SectionCard icon={Hourglass} title="Late units" description={`Base ${base.late.length} · Scenario ${scenario.late.length} (${signed(scenario.late.length - base.late.length, 0)})`}

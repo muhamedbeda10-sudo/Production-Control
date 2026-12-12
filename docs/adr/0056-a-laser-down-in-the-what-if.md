@@ -1,6 +1,6 @@
 # A laser down in the What-if
 
-Planner audit 12-12 (#461; #496). Builds on ADR 0012 (the scheduler and its What-if), ADR 0033 (only machines active in Plant setup) and ADR 0054 (a thickness goes only on a laser that cuts it); uses the laser share and the laser time rule of #493 (ADR 0055).
+Planner audit 12-12 (#461; #496). Builds on ADR 0012 (the scheduler and its What-if), ADR 0033 (only machines active in Plant setup) and ADR 0054 (a thickness goes only on a laser that cuts it); uses the laser share and the laser time rule of #493 (ADR 0057).
 
 Beda 12-12 ("make it do that normally"): the What-if runs the plan engine with the same rules, but knows nothing of the machines. When a laser stops, the planner has to guess how many units the other laser can take and type them as a day's capacity, and the plates only that laser cuts (over 5 mm when the 3 kW Bodor is limited) are still planned on those days. The What-if process did not even receive Plant setup's machines.
 

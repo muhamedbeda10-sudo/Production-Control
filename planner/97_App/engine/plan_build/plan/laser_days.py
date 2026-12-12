@@ -1,6 +1,6 @@
 # Each laser's work per day of a schedule (#496, ADR 0056): the What-if's before / after per laser. The rates rows of the
 # plan build (L.pkl of the rates pass) are made into the day rows of a schedule (nest_preview.day_rows), and each day is
-# shared between the lasers up that day by the plan build's own share and laser time (cut_time.Timer, #493 / ADR 0055),
+# shared between the lasers up that day by the plan build's own share and laser time (cut_time.Timer, #493 / ADR 0057),
 # so the What-if shows what a build would put on each laser. A laser down that day is left out of the day's lasers.
 # Hours are information only (ADR 0012, D074) and provisional until Beda validates the laser parameters.
 import cut_time as CT
@@ -33,16 +33,12 @@ def share(D, ms, down=None):
     if not len(D):
         return D, [], [], None
     TM = CT.Timer(ms); every = MC.lasers(ms)
-    D = TM.weigh(D, every)
+    TM.weigh(D, every)
     rows, nocut = [], []
     for day, dl in D.groupby('day', sort=False):
         up = [m for m in every if MC.CODE[m] not in down.get(day, ())]
-        if up:
-            mach, mins, none = TM.share_day(dl, up)
-            D.loc[dl.index, 'machine'] = mach
-        else:
-            mins, none = {}, sorted({(m, float(t)) for m, t in zip(dl.model, dl.thk)})
-            D.loc[dl.index, 'machine'] = ''
+        mach, mins, none = TM.share_day(dl, up or every)        # every laser down: as plan.py, on all of them, flagged
+        D.loc[dl.index, 'machine'] = mach
         gone = set(none) if up else None
         for m in up:
             r = D.loc[dl.index][D.loc[dl.index, 'machine'] == m]
@@ -52,7 +48,9 @@ def share(D, ms, down=None):
             if gone is None or (m, float(t)) in gone:
                 nocut.append(dict(day=day, model=m, thk=float(t), sheets=round(float(g.sheets.sum()), 2), pieces=int(g.qty.sum()),
                                   why='no laser up' if gone is None else 'no laser up cuts this thickness in Plant setup'))
-    return D, rows, nocut, TM.notes(D)
+    notes = TM.notes(list(zip(D.machine, D.mat, D.thk)))
+    notes['params'] = bool(TM.tab)          # no laser parameters at all = the share went by sheets: no hours to show
+    return D, rows, nocut, notes
 
 
 def nest(D, method='repeat_fill'):
