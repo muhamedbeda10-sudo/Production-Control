@@ -129,6 +129,11 @@ An open **MO** not **Delayed** yet, due within 3 working days, whose **Projected
 _Avoid_: late, behind
 _Arabic_: معرّض للتأخير
 
+**Stopped**:
+An **MO** started and not finished on which no paper was placed on the last 2 recorded days; it waits at its first making stage not done, or on hold (#523).
+_Avoid_: stuck (in the app's words), idle
+_Arabic_: واقف
+
 **Projected finish**:
 The day the line would finish an open **MO** at its pace: what the line still has to make up to it, by plan rank, over the line's target a day, on working days.
 _Avoid_: forecast, ETA

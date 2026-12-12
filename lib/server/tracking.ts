@@ -1,5 +1,6 @@
 import "server-only";
 import { deliveryRiskOf, type DeliveryRisk } from "@/lib/tracking/deliveryRisk";
+import { stuckWorkOf, type StuckWork } from "@/lib/tracking/stuckWork";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -808,6 +809,13 @@ export async function engineDeliveryRisk(now = new Date()): Promise<(DeliveryRis
   if (!held || today === null) return null;
   const run = runOf(held, { rd: today, shift: WHOLE_DAY });
   return { ...deliveryRiskOf(await run.out, today), dayOff: isOff(today, listsRows(held.inp.lists)[0]?.weekend) };
+}
+
+/** The orders that stopped (#523): started, not finished, no paper placed on them on the last recorded days, with the
+ *  stage they wait at, from the Plan Tracker's own run. Null when there are no inputs. */
+export async function engineStuckWork(): Promise<StuckWork | null> {
+  const [held, t] = await Promise.all([inputsInForce(), engineTracker()]);
+  return held && t ? stuckWorkOf(t, held.days) : null;
 }
 
 /** Every order on the Plan Tracker (the three lines) with its line, code, SOI and status, from the engine's plans: the
