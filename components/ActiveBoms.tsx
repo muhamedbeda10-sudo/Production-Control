@@ -7,20 +7,18 @@ import { LinePicker } from "@/components/LinePicker";
 import { Kpi, KpiStrip } from "@/components/primitives";
 import { EmptyRow, MoreRows, SheetButton, TableEmpty, TableFrame, useRowLimit, useSheet } from "@/components/DataTable";
 import { Badge } from "@/components/Badge";
+import { PartsStateBadge } from "@/components/PartsStateBadge";
 import { Meter } from "@/components/Meter";
 import { formatDate, formatFigure, formatQty } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
-import { LINE_WORD, type ProductLine } from "@/lib/domain/lines";
+import { LINE_WORD, hasWeeklyPlan, type ProductLine } from "@/lib/domain/lines";
 import type { SheetCols } from "@/lib/domain/sheet";
-import type { ActiveBom, MapState } from "@/lib/tracking/bomMap";
+import type { ActiveBom } from "@/lib/tracking/bomMap";
 
 // Trace's landing (#536, ADR 0063): every BoM active on the line now — an open MO on its plans, or on the weekly sheet in
 // force — Delayed first, then those with parts holding the next unit back; each opens its map. Every figure is the
 // server's (lib/tracking/bomMap.ts `activeBoms`); this filters and shows.
 
-const STATE: Record<MapState, { tone: "success" | "danger" | "warning" | "neutral"; word: string }> = {
-  done: { tone: "success", word: "Done" }, missing: { tone: "danger", word: "Missing" }, started: { tone: "warning", word: "In progress" }, idle: { tone: "neutral", word: "Not started" },
-};
 const STATES = [
   { value: "delayed", label: "Delayed" }, { value: "missing", label: "Missing parts" }, { value: "started", label: "In progress" },
   { value: "idle", label: "Not started" }, { value: "nomap", label: "No parts map" },
@@ -53,7 +51,7 @@ export function ActiveBoms({ line, boms, month, countedTo }: { line: ProductLine
         </>}
       >
         <FilterSelect label="State" value={state} onChange={setState} options={STATES} />
-        <FilterSelect label="Plan" value={plan} onChange={setPlan} options={[{ value: "month", label: month }, ...(line === "TR" ? [{ value: "week", label: "Weekly sheet in force" }] : [])]} />
+        <FilterSelect label="Plan" value={plan} onChange={setPlan} options={[{ value: "month", label: month }, ...(hasWeeklyPlan(line) ? [{ value: "week", label: "Weekly sheet in force" }] : [])]} />
       </FilterBar>
 
       <KpiStrip label={`Active BoMs of the ${LINE_WORD[line]}`}>
@@ -96,7 +94,7 @@ export function ActiveBoms({ line, boms, month, countedTo }: { line: ProductLine
                 <td className={`tabnum ${b.missing ? "text-bad-fg font-semibold" : "text-muted"}`}>{formatQty(b.missing)}</td>
                 <td className={`tabnum max-sm:hidden ${b.delayed ? "text-bad-fg font-semibold" : "text-muted"}`}>{formatQty(b.delayed)}</td>
                 <td className="tabnum whitespace-nowrap max-sm:hidden">{b.due ? formatDate(b.due) : "—"}</td>
-                <td><Badge tone={b.delayed ? "danger" : STATE[b.state].tone}>{b.delayed ? "Delayed" : STATE[b.state].word}</Badge></td>
+                <td>{b.delayed ? <Badge tone="danger">Delayed</Badge> : <PartsStateBadge state={b.state} />}</td>
               </tr>
             ))}
           </tbody>

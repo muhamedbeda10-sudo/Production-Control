@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Ban, ChevronDown, ChevronRight, FileText, History, ListTree, Pencil, Plus, Scissors, X } from "lucide-react";
 import { Badge } from "@/components/Badge";
+import { PARTS_STATE_LOOK, PartsStateBadge } from "@/components/PartsStateBadge";
 import { Button, EmptyState, IconButton, Kpi, KpiStrip } from "@/components/primitives";
 import { ErrorState, TableFrame } from "@/components/DataTable";
 import { Drawer } from "@/components/Modal";
@@ -16,7 +17,7 @@ import { readPartsMap } from "@/app/tracker/partsMapActions";
 import { formatDate, formatQty } from "@/lib/domain/format";
 import { traceHref, partsMapHref } from "@/lib/domain/links";
 import type { ProductLine } from "@/lib/domain/lines";
-import type { StageWait } from "@/lib/domain/rules/stageWaits";
+import { shortWords, type StageWait } from "@/lib/domain/rules/stageWaits";
 import type { BomMap, MapComponent, MapLine, MapPart, MapState } from "@/lib/tracking/bomMap";
 import type { LinkedPart } from "@/lib/tracking/partsMap";
 import type { PartsMapView } from "@/lib/server/partsMap";
@@ -36,26 +37,24 @@ function engineStageShort(stage: string): string {
 export type MapOf = { bom: string } | { mo: string };
 type Show = "all" | "left" | "missing";
 
-const STATE: Record<MapState, { tone: "success" | "danger" | "warning" | "neutral"; word: string }> = {
-  done: { tone: "success", word: "Done" }, missing: { tone: "danger", word: "Missing" }, started: { tone: "warning", word: "In progress" }, idle: { tone: "neutral", word: "Not started" },
-};
 const stateClass = (s: MapState) => `bt-${s}`;
 const partWords = (p: { no: number | null; name: string }) => `${p.no !== null ? `#${p.no} ` : ""}${p.name || "—"}`;
 
-function StateBadge({ state }: { state: MapState }) {
-  return <Badge tone={STATE[state].tone}>{STATE[state].word}</Badge>;
-}
 
 /** A stage's wait in a few words (lib/domain/rules/stageWaits.ts). */
 function waitWords(w: StageWait): string {
   if (w.kind === "done") return "";
   if (w.kind === "ready") return `${formatQty(w.units)} ready from ${w.from}`;
-  const parts = w.parts.map((p) => `${p.no !== null ? `#${p.no}` : p.name} ×${formatQty(p.short)}`).join(", ");
+  const parts = shortWords(w.parts, formatQty);
   return `Waits on ${w.on}${parts ? `: ${parts}` : ""}`;
 }
 
 /** What the person picked on the map: a part, a component, a library cut part no line takes. */
 type Picked = { kind: "part"; component: string; part: MapPart } | { kind: "component"; component: MapComponent } | { kind: "cut"; component: string; cut: LinkedPart };
+const pickedTitle = (p: Picked) => (p.kind === "component" ? p.component.component : p.kind === "part" ? partWords(p.part) : p.cut.name);
+/** A new map line's first fields, as the map knows them. */
+type AddInitial = { partNo?: number | null; name?: string; libNames?: string[]; pcs?: number };
+type Fixes = { onFix: (kind: "edit" | "void", l: MapLine) => void; onAdd: (component: string, initial?: AddInitial) => void; onHistory: (l: MapLine) => void };
 
 export function BomMapPanel({ line, of, canEdit }: { line: ProductLine; of: MapOf; canEdit: boolean }) {
   const router = useRouter();
@@ -80,7 +79,7 @@ export function BomMapPanel({ line, of, canEdit }: { line: ProductLine; of: MapO
   }, [line, bom, mo, attempt]);
 
   /** Open a fix of the parts map: its lines are read first (the change's own form needs the line as it is now). */
-  const fix = useCallback(async (model: string | null, change: (view: PartsMapView) => MapChange | null) => {
+  const fix = async (model: string | null, change: (view: PartsMapView) => MapChange | null) => {
     setNote(null);
     if (!model) { setNote({ ok: false, text: "This BoM has no parts map to change: add its first line from Setup › Planning library › Parts maps." }); return; }
     const r = await readPartsMap({ line, model }).catch(() => ({ ok: false as const, error: "The parts map could not be read: try again." }));
@@ -88,15 +87,28 @@ export function BomMapPanel({ line, of, canEdit }: { line: ProductLine; of: MapO
     const c = change(r.data);
     if (!c) { setNote({ ok: false, text: "This line is no longer on the map: the map is read again." }); setAttempt((a) => a + 1); return; }
     setEdit({ view: r.data, change: c });
-  }, [line]);
+  };
   const saved = (what: string) => { setEdit(null); setPicked(null); setNote({ ok: true, text: what }); setData(null); setAttempt((a) => a + 1); router.refresh(); };
+
+  const words = q.trim().toLowerCase();
+  // the components as the filter shows them (Show and the search), worked out once per change of either
+  const shown = useMemo(() => {
+    if (!data || "error" in data) return [];
+    const keep = (p: MapPart) => (show === "all" || (show === "left" ? p.state !== "done" : p.state === "missing"))
+      && (!words || partWords(p).toLowerCase().includes(words) || p.line?.cut.some((c) => c.name.toLowerCase().includes(words)));
+    return data.components.map((c) => ({
+      c,
+      parts: [
+        ...c.parts.filter(keep).map((p) => ({ p, gap: undefined as string | undefined })),
+        ...(show === "all" ? c.unrecorded.filter(keep) : []).map((p) => ({ p, gap: p.state === "done" ? "Done with the component" : "Not recorded by Parts # yet" })),
+      ],
+      untaken: show === "all" && !words ? c.untaken : [],
+    }));
+  }, [data, show, words]);
 
   if (data === null) return <p className="text-muted" role="status">Drawing the map…</p>;
   if ("error" in data) return <ErrorState title="The map could not be drawn" detail={data.error} onRetry={() => { setData(null); setAttempt((a) => a + 1); }} />;
 
-  const words = q.trim().toLowerCase();
-  const keep = (p: MapPart) => (show === "all" || (show === "left" ? p.state !== "done" : p.state === "missing"))
-    && (!words || partWords(p).toLowerCase().includes(words) || p.line?.cut.some((c) => c.name.toLowerCase().includes(words)));
   const toggle = (set: ReadonlySet<string>, k: string) => { const n = new Set(set); if (n.has(k)) n.delete(k); else n.add(k); return n; };
   const allClosed = data.components.every((c) => closed.has(c.component));
 
@@ -104,10 +116,10 @@ export function BomMapPanel({ line, of, canEdit }: { line: ProductLine; of: MapO
     <section className="flex flex-col gap-3" aria-label={`Map of ${data.mo ?? data.bom}`}>
       <div className="flex flex-wrap items-center gap-2">
         <FilterSelect label="Show" value={show} onChange={(v) => setShow(v as Show)} required options={[{ value: "all", label: "Every part" }, { value: "left", label: "What is left" }, { value: "missing", label: "Missing" }]} />
-        <SearchBox value={q} onChange={setQ} placeholder="Find a part # or name…" />
+        <SearchBox value={q} onChange={setQ} placeholder="Find a part # or name…" settle />
         <Button size="sm" variant="ghost" icon={allClosed ? ChevronDown : ChevronRight} onClick={() => setClosed(allClosed ? new Set() : new Set(data.components.map((c) => c.component)))}>{allClosed ? "Open all" : "Fold all"}</Button>
         <span className="ms-auto flex flex-wrap items-center gap-1 text-fine text-muted" aria-label="Colours">
-          {(["done", "started", "missing", "idle"] as const).map((s) => <StateBadge key={s} state={s} />)}
+          {(["done", "started", "missing", "idle"] as const).map((s) => <PartsStateBadge key={s} state={s} />)}
         </span>
       </div>
       {note && <p role={note.ok ? "status" : "alert"} className={`rounded-ctl px-3 py-2 text-sm font-semibold ${note.ok ? "bg-ok-bg text-ok-fg" : "bg-bad-bg text-bad-fg"}`}>{note.text}</p>}
@@ -124,24 +136,16 @@ export function BomMapPanel({ line, of, canEdit }: { line: ProductLine; of: MapO
             <RootNode map={data} line={line} />
             {data.components.length > 0 && (
               <ul>
-                {data.components.map((c) => {
+                {shown.map(({ c, parts, untaken }) => {
                   const open = !closed.has(c.component);
-                  const parts = c.parts.filter(keep), unrecorded = show === "all" ? c.unrecorded.filter(keep) : [];
-                  const untaken = show === "all" && !words ? c.untaken : [];
                   return (
                     <li key={c.component}>
-                      <ComponentNode c={c} open={open} onToggle={() => setClosed((s) => toggle(s, c.component))} onOpen={() => setPicked({ kind: "component", component: c })} hidden={c.parts.length + c.unrecorded.length - parts.length - unrecorded.length} />
-                      {open && (parts.length + unrecorded.length + untaken.length > 0 || canEdit) && (
+                      <ComponentNode c={c} open={open} onToggle={() => setClosed((s) => toggle(s, c.component))} onOpen={() => setPicked({ kind: "component", component: c })} hidden={c.parts.length + c.unrecorded.length - parts.length} />
+                      {open && (parts.length + untaken.length > 0 || canEdit) && (
                         <ul aria-label={`${c.component}: its parts`}>
-                          {parts.map((p) => (
+                          {parts.map(({ p, gap }) => (
                             <li key={p.id}>
-                              <PartNode p={p} sel={picked?.kind === "part" && picked.part.id === p.id} onOpen={() => setPicked({ kind: "part", component: c.component, part: p })} cutOpen={cutOpen.has(p.id)} onCut={() => setCutOpen((s) => toggle(s, p.id))} />
-                              {cutOpen.has(p.id) && !!p.line?.cut.length && <CutLeaves cut={p.line.cut} />}
-                            </li>
-                          ))}
-                          {unrecorded.map((p) => (
-                            <li key={p.id}>
-                              <PartNode p={p} gap={p.state === "done" ? "Done with the component" : "Not recorded by Parts # yet"} sel={picked?.kind === "part" && picked.part.id === p.id} onOpen={() => setPicked({ kind: "part", component: c.component, part: p })} cutOpen={cutOpen.has(p.id)} onCut={() => setCutOpen((s) => toggle(s, p.id))} />
+                              <PartNode p={p} gap={gap} sel={picked?.kind === "part" && picked.part.id === p.id} onOpen={() => setPicked({ kind: "part", component: c.component, part: p })} cutOpen={cutOpen.has(p.id)} onCut={() => setCutOpen((s) => toggle(s, p.id))} />
                               {cutOpen.has(p.id) && !!p.line?.cut.length && <CutLeaves cut={p.line.cut} />}
                             </li>
                           ))}
@@ -171,10 +175,9 @@ export function BomMapPanel({ line, of, canEdit }: { line: ProductLine; of: MapO
       </div>
 
       {picked && (
-        <Drawer label={picked.kind === "component" ? picked.component.component : picked.kind === "part" ? partWords(picked.part) : picked.cut.name} onClose={() => setPicked(null)} className="no-print" panelClassName="right-0 w-full sm:w-[34rem] animate-[drawerin_0.2s_ease-out]">
+        <Drawer label={pickedTitle(picked)} onClose={() => setPicked(null)} className="no-print" panelClassName="right-0 w-full sm:w-[34rem] animate-[drawerin_0.2s_ease-out]">
           <DrawerBody picked={picked} map={data} line={line} canEdit={canEdit} onClose={() => setPicked(null)}
-            onEdit={(l) => fix(l.model, (v) => { const row = v.rows.find((r) => r.id === l.id && !r.voided); return row ? { kind: "edit", row } : null; })}
-            onVoid={(l) => fix(l.model, (v) => { const row = v.rows.find((r) => r.id === l.id && !r.voided); return row ? { kind: "void", row } : null; })}
+            onFix={(kind, l) => fix(l.model, (v) => { const row = v.rows.find((r) => r.id === l.id && !r.voided); return row ? { kind, row } : null; })}
             onAdd={(component, initial) => fix(data.model, () => ({ kind: "add", initial: { component, ...initial } }))}
             onHistory={setHistoryOf} />
         </Drawer>
@@ -193,7 +196,7 @@ function RootNode({ map, line }: { map: BomMap; line: ProductLine }) {
     <div className={`bt-node bt-wide ${stateClass(map.state)}`}>
       <div className="flex items-center justify-between gap-2">
         <b className="ltr">{map.mo ?? map.bom}</b>
-        <StateBadge state={map.state} />
+        <PartsStateBadge state={map.state} />
       </div>
       {map.mo && <div className="text-fine text-muted">BoM <Link className="text-brand-ink font-semibold hover:underline ltr" href={traceHref({ bom: map.bom, line })}>{map.bom}</Link></div>}
       <div className="mt-1 grid grid-cols-3 gap-1 text-center text-fine">
@@ -222,6 +225,11 @@ function RootNode({ map, line }: { map: BomMap; line: ProductLine }) {
   );
 }
 
+/** A stage as a chip: its short word, done of plan (or of pieces needed), coloured by its state. */
+function StageChip({ stage, state, done, of, title }: { stage: string; state: MapState; done: number; of: number; title: string }) {
+  return <span className={`bt-stage ${stateClass(state)}`} title={title}>{engineStageShort(stage)} <b>{formatQty(done)}</b>/{formatQty(of)}</span>;
+}
+
 /** A component: its state and stage pipeline (done of plan), what it waits on; opens its details. */
 function ComponentNode({ c, open, onToggle, onOpen, hidden }: { c: MapComponent; open: boolean; onToggle: () => void; onOpen: () => void; hidden: number }) {
   const wait = c.stages.map((s) => waitWords(s.wait)).find(Boolean);
@@ -231,15 +239,13 @@ function ComponentNode({ c, open, onToggle, onOpen, hidden }: { c: MapComponent;
       <div className="flex items-center justify-between gap-1">
         <button type="button" className="font-bold text-start hover:underline" onClick={onOpen} title="Its stages and what each waits on">{c.component}</button>
         <span className="flex items-center gap-1">
-          <StateBadge state={c.state} />
+          <PartsStateBadge state={c.state} />
           {count > 0 && <IconButton icon={open ? ChevronDown : ChevronRight} label={open ? `Fold ${c.component}'s parts` : `Show ${c.component}'s parts`} aria-expanded={open} onClick={onToggle} />}
         </span>
       </div>
       <div className="bt-stages">
         {c.stages.length ? c.stages.map((s) => (
-          <span key={s.stage} className={`bt-stage ${stateClass(s.state)}`} title={`${s.stage}: ${formatQty(s.done)} of ${formatQty(s.plan)} units${waitWords(s.wait) ? ` · ${waitWords(s.wait)}` : ""}`}>
-            {engineStageShort(s.stage)} <b>{formatQty(s.done)}</b>/{formatQty(s.plan)}
-          </span>
+          <StageChip key={s.stage} stage={s.stage} state={s.state} done={s.done} of={s.plan} title={`${s.stage}: ${formatQty(s.done)} of ${formatQty(s.plan)} units${s.wait.kind !== "done" ? ` · ${waitWords(s.wait)}` : ""}`} />
         )) : <span className="bt-stage bt-done">All stages done</span>}
       </div>
       {wait && <div className="mt-1 text-fine text-muted">{wait}</div>}
@@ -262,9 +268,7 @@ function PartNode({ p, gap, sel, onOpen, cutOpen, onCut }: { p: MapPart; gap?: s
         </span>
         <span className="bt-stages">
           {p.stages.map((s) => (
-            <span key={s.stage} className={`bt-stage ${s.missing && s.left > 0 ? "bt-missing" : stateClass(s.left <= 0 ? "done" : s.done > 0 ? "started" : "idle")}`} title={`${s.stage}: ${formatQty(s.done)} of ${formatQty(s.needed)} pieces`}>
-              {engineStageShort(s.stage)} <b>{formatQty(s.done)}</b>/{formatQty(s.needed)}
-            </span>
+            <StageChip key={s.stage} stage={s.stage} state={s.state} done={s.done} of={s.needed} title={`${s.stage}: ${formatQty(s.done)} of ${formatQty(s.needed)} pieces`} />
           ))}
           {gap && <span className="text-fine text-muted">{gap}</span>}
         </span>
@@ -297,11 +301,8 @@ function CutLeaves({ cut }: { cut: readonly LinkedPart[] }) {
 
 /** The drawer: a part's figures per stage, its map line and its papers; a component's stages; a library part the map
  *  lacks. The fixes for whom may change the line's parts maps. */
-function DrawerBody({ picked, map, line, canEdit, onClose, onEdit, onVoid, onAdd, onHistory }: {
-  picked: Picked; map: BomMap; line: ProductLine; canEdit: boolean; onClose: () => void;
-  onEdit: (l: MapLine) => void; onVoid: (l: MapLine) => void; onAdd: (component: string, initial?: { partNo?: number | null; name?: string; libNames?: string[]; pcs?: number }) => void; onHistory: (l: MapLine) => void;
-}) {
-  const title = picked.kind === "component" ? picked.component.component : picked.kind === "part" ? partWords(picked.part) : picked.cut.name;
+function DrawerBody({ picked, map, line, canEdit, onClose, onFix, onAdd, onHistory }: { picked: Picked; map: BomMap; line: ProductLine; canEdit: boolean; onClose: () => void } & Fixes) {
+  const title = pickedTitle(picked);
   const sub = picked.kind === "component" ? `${map.mo ?? map.bom} · component` : picked.kind === "part" ? `${picked.component} · ${map.mo ?? map.bom}` : `${picked.component} · cut part of ${map.bom} in the library`;
   return (
     <div className="flex h-full flex-col">
@@ -313,7 +314,7 @@ function DrawerBody({ picked, map, line, canEdit, onClose, onEdit, onVoid, onAdd
         <IconButton icon={X} label="Close" onClick={onClose} />
       </header>
       <div className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-4">
-        {picked.kind === "part" && <PartDetails p={picked.part} component={picked.component} map={map} line={line} canEdit={canEdit} onEdit={onEdit} onVoid={onVoid} onAdd={onAdd} onHistory={onHistory} />}
+        {picked.kind === "part" && <PartDetails p={picked.part} component={picked.component} map={map} line={line} canEdit={canEdit} onFix={onFix} onAdd={onAdd} onHistory={onHistory} />}
         {picked.kind === "component" && <ComponentDetails c={picked.component} canEdit={canEdit} onAdd={onAdd} />}
         {picked.kind === "cut" && (
           <>
@@ -326,17 +327,14 @@ function DrawerBody({ picked, map, line, canEdit, onClose, onEdit, onVoid, onAdd
   );
 }
 
-function PartDetails({ p, component, map, line, canEdit, onEdit, onVoid, onAdd, onHistory }: {
-  p: MapPart; component: string; map: BomMap; line: ProductLine; canEdit: boolean;
-  onEdit: (l: MapLine) => void; onVoid: (l: MapLine) => void; onAdd: (component: string, initial?: { partNo?: number | null; name?: string; pcs?: number }) => void; onHistory: (l: MapLine) => void;
-}) {
+function PartDetails({ p, component, map, line, canEdit, onFix, onAdd, onHistory }: { p: MapPart; component: string; map: BomMap; line: ProductLine; canEdit: boolean } & Fixes) {
   const papers = useMemo(() => map.papers.filter((x) => x.component.toLowerCase() === component.toLowerCase() && p.no !== null && x.partNos.includes(p.no)), [map.papers, component, p.no]);
   const l = p.line;
   return (
     <>
       <KpiStrip tight label="The part">
         <Kpi label="Pcs / unit" value={formatQty(p.perUnit)} />
-        <Kpi label="State" value={STATE[p.state].word} tone={p.state === "missing" ? "text-bad-fg" : ""} />
+        <Kpi label="State" value={PARTS_STATE_LOOK[p.state].word} tone={p.state === "missing" ? "text-bad-fg" : ""} />
         <Kpi label="Papers" value={formatQty(papers.length)} hint="Papers that name this Parts #" />
       </KpiStrip>
       {p.stages.length > 0 ? (
@@ -370,8 +368,8 @@ function PartDetails({ p, component, map, line, canEdit, onEdit, onVoid, onAdd, 
               </ul>
             )}
             <div className="flex flex-wrap gap-2">
-              {canEdit && <Button size="sm" variant="primary" icon={Pencil} onClick={() => onEdit(l)}>Edit the line</Button>}
-              {canEdit && <Button size="sm" variant="danger" icon={Ban} onClick={() => onVoid(l)}>Void the line</Button>}
+              {canEdit && <Button size="sm" variant="primary" icon={Pencil} onClick={() => onFix("edit", l)}>Edit the line</Button>}
+              {canEdit && <Button size="sm" variant="danger" icon={Ban} onClick={() => onFix("void", l)}>Void the line</Button>}
               <Button size="sm" variant="ghost" icon={History} onClick={() => onHistory(l)}>History</Button>
             </div>
           </>

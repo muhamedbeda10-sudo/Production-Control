@@ -38,3 +38,7 @@ export function stageWaits(stages: readonly WaitStage[]): StageWait[] {
     return ready > 0 ? { kind: "ready", units: ready, from: prev.stage } : { kind: "waits", on: prev.stage, parts: shortOf(prev) };
   });
 }
+
+/** The parts holding a unit back in a few words ("#3 ×2, #7 ×1"), as every screen and the assistant say them. */
+export const shortWords = (parts: readonly ShortPart[], qty: (n: number) => string = String): string =>
+  parts.map((p) => `${p.no !== null ? `#${p.no}` : p.name} ×${qty(p.short)}`).join(", ");

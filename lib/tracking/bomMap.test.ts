@@ -4,7 +4,7 @@ import { ENG, orderPartsOf, PMAP_COLS } from "./engine";
 import { lvTrackerRows, trTrackerRows } from "./oldTracker";
 import { activeBoms, bomMapOf, hasMapOf, lineOrders, mapPaperOf, orderDuesOf, type MapLine } from "./bomMap";
 import { partsOfBom } from "./orderParts";
-import { partsSummary } from "./orderPartsSummary";
+import { partsState, partsSummary } from "./orderPartsSummary";
 import { mapLineFields, norm, PMAP_LINES } from "./partsMap";
 import { stageWaits } from "@/lib/domain/rules/stageWaits";
 import { normMo } from "@/lib/domain/mo";
@@ -22,7 +22,7 @@ const run = { tr: trTrackerRows(out), lv: lvTrackerRows(out), parts, dues };
 const linesOf = (line: ProductLine, models: string[]): MapLine[] => inp.pmap.flatMap((cells, id) => {
   if (screenLineOf(cells[PMAP_COLS.line]) !== line || !models.map(norm).includes(norm(cells[PMAP_COLS.model]))) return [];
   const f = mapLineFields(cells);
-  return [{ id, model: String(cells[PMAP_COLS.model]), component: f.component, partNo: f.partNo, name: f.name, pcs: f.pcs, key: f.key, bent: f.bent, libNames: f.libNames, cut: [] }];
+  return [{ id, model: String(cells[PMAP_COLS.model]), component: f.component, partNo: f.partNo, name: f.name, pcs: f.pcs, key: f.key, bent: f.bent, cut: [] }];
 });
 
 function mapOf(line: ProductLine, bom: string, mo: string | null = null) {
@@ -30,7 +30,7 @@ function mapOf(line: ProductLine, bom: string, mo: string | null = null) {
   const mos = new Set(orders.map((o) => normMo(o.mo)));
   const models = line === "TR" ? [bom] : [bom, ...PMAP_LINES[line]];
   return bomMapOf({
-    line, bom, mo, countedTo: null, model: line === "TR" ? bom : PMAP_LINES[line][0],
+    line, bom, mo, countedTo: null, untaken: [], componentOf: () => "", model: line === "TR" ? bom : PMAP_LINES[line][0],
     mos: orders.map((o) => ({ ...o, week: [] })),
     blocks: parts.filter((p) => screenLineOf(p.line) === line && mos.has(normMo(p.mo))),
     lines: linesOf(line, models), papers: [],
@@ -79,7 +79,7 @@ describe("ADR 0063: bomMapOf", () => {
       expect(mc.stages.map((s) => s.wait)).toEqual(stageWaits(real));
       for (const s of real) for (const p of s.parts) {
         const mp = mc.parts.find((x) => x.no === p.no && x.perUnit === p.perUnit && (p.no !== null || x.name === p.name))!;
-        expect(mp.stages.find((x) => x.stage === s.stage)).toEqual({ stage: s.stage, needed: p.needed, done: p.done, left: Math.max(p.left, 0), next: p.next, missing: p.missing });
+        expect(mp.stages.find((x) => x.stage === s.stage)).toEqual({ stage: s.stage, needed: p.needed, done: p.done, left: Math.max(p.left, 0), next: p.next, missing: p.missing, state: partsState(p) });
       }
     }
   });
@@ -121,8 +121,8 @@ describe("ADR 0063: bomMapOf", () => {
     const bom = base.bom;
     const comp = base.components.find((c) => c.parts.some((p) => p.no !== null))!;
     const part = comp.parts.find((p) => p.no !== null)!;
-    const paper = (partsNo: string) => mapPaperOf({ day: "2026-12-08", shift: "Day", stage: "Cutting", part: comp.component, mo: base.mos[0].mo, partsNo, pieces: 4, qty: 0, machine: "BOD1", kind: "paper", source: "" });
-    const m = bomMapOf({ line: "TR", bom, model: bom, countedTo: null, mos: base.mos, blocks: parts.filter((p) => p.line === "TX" && base.mos.some((o) => normMo(o.mo) === normMo(p.mo))), lines: linesOf("TR", [bom]), papers: [paper(`${part.no}`), paper(`${part.no! - 1}-${part.no! + 1}`), paper("999")] });
+    const paper = (partsNo: string) => mapPaperOf({ day: "2026-12-08", shift: "Day", stage: "Cutting", part: comp.component, mo: base.mos[0].mo, partsNo, pieces: 4, qty: 0, machine: "BOD1", kind: "paper" });
+    const m = bomMapOf({ line: "TR", bom, model: bom, countedTo: null, untaken: [], componentOf: () => "", mos: base.mos, blocks: parts.filter((p) => p.line === "TX" && base.mos.some((o) => normMo(o.mo) === normMo(p.mo))), lines: linesOf("TR", [bom]), papers: [paper(`${part.no}`), paper(`${part.no! - 1}-${part.no! + 1}`), paper("999")] });
     expect(m.components.find((c) => c.component === comp.component)!.parts.find((p) => p.id === part.id)!.papers).toBe(2);
   });
 });

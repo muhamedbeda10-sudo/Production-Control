@@ -27,7 +27,7 @@ export type MapState = PartsState;
 /** An MO of the BoM as the server gives it: the Plan Tracker's row, the engine's status and due day, and the days of
  *  the weekly sheet in force that ask for it (TR; none on the box lines, which have no weekly sheet). */
 export interface MapMo {
-  mo: string; soi: string | null; qty: number; complete: number; open: boolean; urgent: boolean; months: string[];
+  mo: string; qty: number; complete: number; open: boolean; months: string[];
   /** The engine's status of the order: Delayed, In Progress, Completed ('' when it has no quantity). */
   status: string;
   /** Its due day (ISO) and the delay reason typed on the plan, as the engine reads them. */
@@ -38,7 +38,6 @@ export interface MapMo {
 /** A live line of the parts map that answers the BoM's papers (its own map, or its line's generic one). */
 export interface MapLine {
   id: number; model: string; component: string; partNo: number | null; name: string; pcs: number | null; key: boolean; bent: boolean;
-  libNames: string[];
   /** The library cut parts it links to (TR; none on the box lines). */
   cut: LinkedPart[];
 }
@@ -46,11 +45,11 @@ export interface MapLine {
 /** One Trace line of the BoM's MOs (a paper, or where the rest of a figure comes from). */
 export interface MapPaper {
   day: string | null; shift: string; stage: string; component: string; mo: string;
-  partNos: number[]; partsNo: string; pieces: number | null; qty: number; machine: string; kind: string; source: string;
+  partNos: number[]; partsNo: string; pieces: number | null; qty: number; machine: string; kind: string;
 }
 
 /** A part at one stage. */
-export interface MapPartStage { stage: string; needed: number; done: number; left: number; next: number | null; missing: boolean }
+export interface MapPartStage { stage: string; needed: number; done: number; left: number; next: number | null; missing: boolean; state: MapState }
 /** A Parts # (or a meter-box part counted in pieces) of a component, at every stage it is recorded by Parts #. */
 export interface MapPart {
   /** The node's key on the map (component | part # or name | pieces per unit). */
@@ -112,8 +111,8 @@ function pooled(bom: string, blocks: readonly OrderParts[]): OrderParts | null {
  *  lines of the maps that answer its papers; `papers` = Trace's lines of its MOs. */
 export function bomMapOf(a: {
   line: ProductLine; bom: string; mo?: string | null; mos: readonly MapMo[]; blocks: readonly OrderParts[];
-  lines: readonly MapLine[]; untaken?: readonly LinkedPart[]; papers: readonly MapPaper[]; model: string | null; countedTo: string | null;
-  componentOf?: (assembly: string) => string;
+  lines: readonly MapLine[]; untaken: readonly LinkedPart[]; papers: readonly MapPaper[]; model: string | null; countedTo: string | null;
+  componentOf: (assembly: string) => string;
 }): BomMap {
   const want = a.mo ? normMo(a.mo) : null;
   const mos = want ? a.mos.filter((m) => normMo(m.mo) === want) : [...a.mos];
@@ -128,9 +127,16 @@ export function bomMapOf(a: {
     if (!byPart.has(k)) byPart.set(k, l);
   }
   const lineOf = (component: string, p: { no: number | null; name: string }) => byPart.get(`${lc(component)}|${p.no ?? lc(p.name)}`) ?? null;
-  const papersOf = (component: string, no: number | null) => papers.filter((p) => lc(p.component) === lc(component) && no !== null && p.partNos.includes(no)).length;
+  // the papers counted once: by component and Parts #, and the whole-unit ones (no Parts #) by component
+  const byNo = new Map<string, number>(), whole = new Map<string, number>();
+  const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
+  for (const p of papers) {
+    if (p.partNos.length) for (const no of new Set(p.partNos)) bump(byNo, `${lc(p.component)}|${no}`);
+    else if (p.kind === "paper") bump(whole, lc(p.component));
+  }
+  const papersOf = (component: string, no: number | null) => (no === null ? 0 : byNo.get(`${lc(component)}|${no}`) ?? 0);
 
-  const seen = new Set<string>();
+  const seen = new Set<number>();
   const components: MapComponent[] = (total?.components ?? []).map((c) => {
     const real = c.stages.filter((s) => s.stage);
     const waits = stageWaits(real);
@@ -142,39 +148,39 @@ export function bomMapOf(a: {
       if (!part) {
         const line = lineOf(c.component, p);
         parts.set(id, part = { id, no: p.no, name: p.name || line?.name || "", keyPart: p.key, perUnit: p.perUnit, state: "idle", stages: [], line, papers: papersOf(c.component, p.no) });
-        if (line) seen.add(`${line.id}`);
+        if (line) seen.add(line.id);
       }
-      part.stages.push({ stage: s.stage, needed: p.needed, done: p.done, left: Math.max(p.left, 0), next: p.next, missing: p.missing });
+      part.stages.push({ stage: s.stage, needed: p.needed, done: p.done, left: Math.max(p.left, 0), next: p.next, missing: p.missing, state: partsState(p) });
     }
-    for (const p of parts.values()) p.state = stateOf(p.stages.map((s) => partsState(s)));
+    for (const p of parts.values()) p.state = stateOf(p.stages.map((s) => s.state));
     // a component done at every stage keeps its parts' figures out of the engine's blocks: it is Done
     const done = !real.length;
     return {
       component: c.component, state: done ? "done" : stateOf([...stages.map((s) => s.state), ...[...parts.values()].map((p) => p.state)]),
-      stages, parts: [...parts.values()].sort(byNo), unrecorded: [], untaken: [],
-      papers: papers.filter((p) => lc(p.component) === lc(c.component) && !p.partNos.length && p.kind === "paper").length,
+      stages, parts: [...parts.values()].sort(byPartNo), unrecorded: [], untaken: [], papers: whole.get(lc(c.component)) ?? 0,
     };
   });
 
   // the map's lines no figure names yet, under their component (one the plan does not list is added at the end)
+  const byName = new Map(components.map((c) => [lc(c.component), c]));
   const comp = (name: string) => {
-    let got = components.find((c) => lc(c.component) === lc(name));
-    if (!got) components.push(got = { component: name, state: "idle", stages: [], parts: [], unrecorded: [], untaken: [], papers: 0 });
+    let got = byName.get(lc(name));
+    if (!got) { components.push(got = { component: name, state: "idle", stages: [], parts: [], unrecorded: [], untaken: [], papers: 0 }); byName.set(lc(name), got); }
     return got;
   };
   for (const l of a.lines) {
-    if (seen.has(`${l.id}`) || lc(l.model) !== lc(a.model ?? "")) continue;
-    if (!components.some((c) => lc(c.component) === lc(l.component)) && blocks.length) continue; // another plan's component
+    if (seen.has(l.id) || lc(l.model) !== lc(a.model ?? "")) continue;
+    if (!byName.has(lc(l.component)) && blocks.length) continue; // another plan's component
     const c = comp(l.component);
     // a component done at every stage is done with all its parts
     const done = c.state === "done" && !c.stages.length;
     c.unrecorded.push({ id: partKey(l.component, { no: l.partNo, name: l.name, perUnit: l.pcs ?? 0 }), no: l.partNo, name: l.name, keyPart: l.key, perUnit: l.pcs ?? 0, state: done ? "done" : "idle", stages: [], line: l, papers: papersOf(l.component, l.partNo) });
   }
-  for (const p of a.untaken ?? []) {
-    const name = a.componentOf?.(p.assembly) ?? "";
+  for (const p of a.untaken) {
+    const name = a.componentOf(p.assembly);
     if (name) comp(name).untaken.push(p);
   }
-  for (const c of components) c.unrecorded.sort(byNo);
+  for (const c of components) c.unrecorded.sort(byPartNo);
 
   const sum = total ? partsSummary(total) : { left: 0, missing: 0, partLines: 0 };
   return {
@@ -187,14 +193,20 @@ export function bomMapOf(a: {
   };
 }
 
-const byNo = (x: MapPart, y: MapPart) => (x.no ?? Infinity) - (y.no ?? Infinity) || x.name.localeCompare(y.name);
+const byPartNo = (x: MapPart, y: MapPart) => (x.no ?? Infinity) - (y.no ?? Infinity) || x.name.localeCompare(y.name);
 
 /** Trace's lines as the map keeps them (the Parts # read the engine's way: "1, 3-5"). */
-export function mapPaperOf(e: { day: string | null; shift: string; stage: string; part: string; mo: string; partsNo: string; pieces: number | null; qty: number; machine: string; kind: string; source: string }): MapPaper {
-  return { day: e.day, shift: e.shift, stage: e.stage, component: e.part, mo: e.mo, partNos: e.partsNo ? partNos(e.partsNo) ?? [] : [], partsNo: e.partsNo, pieces: e.pieces, qty: e.qty, machine: e.machine, kind: e.kind, source: e.source };
+export function mapPaperOf(e: { day: string | null; shift: string; stage: string; part: string; mo: string; partsNo: string; pieces: number | null; qty: number; machine: string; kind: string }): MapPaper {
+  return { day: e.day, shift: e.shift, stage: e.stage, component: e.part, mo: e.mo, partNos: e.partsNo ? partNos(e.partsNo) ?? [] : [], partsNo: e.partsNo, pieces: e.pieces, qty: e.qty, machine: e.machine, kind: e.kind };
 }
 
 /* ------------------------------------------------------------------ the active BoMs */
+
+/** Add to a group of a map (one array per key, grown in place). */
+export function groupPush<T>(m: Map<string, T[]>, k: string, v: T): void {
+  const g = m.get(k);
+  if (g) g.push(v); else m.set(k, [v]);
+}
 
 /** An order of a line's plan as the active list reads it. */
 export interface ActiveOrder { bom: string; mo: string; qty: number; complete: number; open: boolean; months: string[]; status: string; due: string | null }
@@ -219,9 +231,9 @@ export function activeBoms(a: {
   orders: readonly ActiveOrder[]; blocks: readonly OrderParts[]; month: string; weekBoms: ReadonlySet<string>; hasMap: (bom: string) => boolean;
 }): ActiveBom[] {
   const by = new Map<string, ActiveOrder[]>();
-  for (const o of a.orders) { if (!o.bom.trim()) continue; const k = lc(o.bom); by.set(k, [...(by.get(k) ?? []), o]); }
+  for (const o of a.orders) if (o.bom.trim()) groupPush(by, lc(o.bom), o);
   const blocksOf = new Map<string, OrderParts[]>();
-  for (const b of a.blocks) blocksOf.set(normMo(b.mo), [...(blocksOf.get(normMo(b.mo)) ?? []), b]);
+  for (const b of a.blocks) groupPush(blocksOf, normMo(b.mo), b);
   const out: ActiveBom[] = [];
   for (const [k, os] of by) {
     const open = os.filter((o) => o.open && o.qty > 0);
@@ -264,10 +276,10 @@ export function orderDuesOf(orders: readonly Pick<OrderFigures, "mo" | "tab" | "
 
 /** The line's orders (the Plan Tracker's rows: TR, or the box line's of the LV / MB plans) with the engine's status and
  *  due day (`orderDuesOf`). */
-export function lineOrders(t: { tr: readonly MasterTrackerRow[]; lv: readonly LvTrackerRow[]; dues: ReadonlyMap<string, OrderDue> }, line: ProductLine): (ActiveOrder & Pick<MapMo, "soi" | "urgent" | "delayReason">)[] {
+export function lineOrders(t: { tr: readonly MasterTrackerRow[]; lv: readonly LvTrackerRow[]; dues: ReadonlyMap<string, OrderDue> }, line: ProductLine): (ActiveOrder & Pick<MapMo, "delayReason">)[] {
   const rows = line === "TR"
-    ? t.tr.map((r) => ({ bom: r.bom, mo: r.mo, soi: r.soi, urgent: r.urgent, qty: r.required, complete: r.complete, open: r.status === "open", months: r.months }))
-    : rowsOfLine(t.lv, line).map((r) => ({ bom: r.bom, mo: r.mo, soi: r.soi, urgent: r.urgent, qty: r.state.required, complete: r.complete, open: r.status === "open", months: r.months }));
+    ? t.tr.map((r) => ({ bom: r.bom, mo: r.mo, qty: r.required, complete: r.complete, open: r.status === "open", months: r.months }))
+    : rowsOfLine(t.lv, line).map((r) => ({ bom: r.bom, mo: r.mo, qty: r.state.required, complete: r.complete, open: r.status === "open", months: r.months }));
   return rows.map((r) => {
     const due = t.dues.get(dueKey(line, r.mo));
     return { ...r, status: due?.status ?? "", due: due?.due ?? null, delayReason: due?.delayReason ?? "" };

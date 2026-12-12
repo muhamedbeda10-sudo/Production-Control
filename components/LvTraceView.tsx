@@ -177,8 +177,7 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
           { value: "parts", label: "Parts — each part made, left and missing", icon: <Puzzle size={14} aria-hidden /> },
         ]} />
       </div>
-      {tab === "map" && <BomMapPanel key={`${t.line}|${t.scope}|${t.key}`} line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} canEdit={canEditMap} />}
-      {tab === "map" ? null : tab === "parts" ? <OrderPartsPanel line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} /> : (
+      {tab === "map" ? <BomMapPanel key={`${t.line}|${t.scope}|${t.key}`} line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} canEdit={canEditMap} /> : tab === "parts" ? <OrderPartsPanel line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} /> : (
       <section className="bg-surface border rounded-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b bg-surface-2/60">
           <h2 className="text-sm font-extrabold uppercase tracking-wide">Ledger</h2>
