@@ -148,7 +148,7 @@ for d in DAYS:
         part = str(r[9])
         if BAD.search(part) or not part.strip(): res[1].append((d, r[0], part))
         if RAWNAME.search(part): res[1].append((d, r[0], 'raw/typo name', part))
-        if not isinstance(r[12], (int, float)) or r[12] <= 0: res[2].append((d, r[0], part, r[12]))
+        if not isinstance(r[12], (int, float)) or r[12] < 0 or (r[12] == 0 and PULLTAG not in part): res[2].append((d, r[0], part, r[12]))   # #458: a pulled row may ride on issued sheets (0)
         if any(v in (None, '', '-') for v in (r[1], r[2], r[3], r[4])): res[3].append((d, r[0], 'missing thk/material/size/machine'))
         elif (why := MC.off(r[1], MS)): OFF[(d, r[1], why)] += 1
         if PULLTAG in part: continue                     # pull-ahead rows: reconciled piece by piece in item 9
@@ -186,7 +186,7 @@ for d in DAYS:
         k_ = re.match(r'(Bodor \d)  -  (.+?)  ([\d.]+) mm  -  (.+)$', name).groups(); k_ = (k_[0], k_[1], float(k_[2]), k_[3])
         if V[d]['issue'].get(k_, (None,))[0] != math.ceil(round(sub, 2) - 1e-9): res[5].append((d, name, 'issue != ceil(subtotal)', sub))
 for _, x in L.iterrows():
-    if x.sheets + 1e-9 < x.net: res[5].append((x.day, x.model, x.part, 'row sheets below net part area', round(x.sheets, 2), round(x.net, 2)))
+    if x.sheets + 1e-9 < x.net and PULLTAG not in str(x.part): res[5].append((x.day, x.model, x.part, 'row sheets below net part area', round(x.sheets, 2), round(x.net, 2)))      # #458: a pulled row carries only the block's spare sheets
 blk = L.groupby(['day', 'machine', 'mat', 'thk', 'size'])[['sheets', 'net']].sum()
 for k, v in blk.iterrows():
     if math.ceil(round(v.sheets, 2) - 1e-9) < v.net - 1e-9: res[5].append((k, 'sheets issued below net area of the parts', v.sheets, v.net))
