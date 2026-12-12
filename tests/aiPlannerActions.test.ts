@@ -89,6 +89,24 @@ describe("propose_build_plan", () => {
     expect(other.snapshot).not.toHaveProperty("fit");
     expect(await build.prepare({ plan_method: "by_model", nest_method: "repeat_fill", fit: { sheets_per_day: 80 } }, ctx)).toMatch(/fit_nesting only/);
   });
+  it("ADR 0069: the card names the orders first and the oven days typed for this plan, and builds with them", async () => {
+    const base = answer;
+    answer = (c) => (c.url === "/api/demand/preview?id=D1" ? { lines: [{ model: "44004E13M12", so: "SO-1", mo: "45409" }, { model: "14002E13M13", so: "SO-3", mo: "44773" }] }
+      : c.url === "/api/backlog" ? { rows: [] } : base(c));
+    const input = { plan_method: "fit_nesting", nest_method: "repeat_fill", fit: { orders_first: [{ mo: "44773" }], oven_days: [{ mo: "45409", day: "2026-12-16" }] } };
+    const p = (await build.prepare(input, ctx)) as Proposal;
+    expect(p.changes.find((c) => c.label === "Orders first")?.after).toMatch(/^14002E13M13 \/ SO-3 \/ 44773 \(before everything else, the backlog too/);
+    expect(p.changes.find((c) => c.label === "Oven days for this plan")?.after).toMatch(/^44004E13M12 \/ SO-1 \/ 45409 = 2026-12-16 \(this plan only/);
+    await build.execute(input, ctx.user, p.snapshot);
+    expect(calls.find((c) => c.url === "/api/run/start")?.body).toMatchObject({ fit: {
+      sheets_per_day: 90, change_min: 15, orders_first: [{ model: "14002E13M13", so: "SO-3", mo: "44773" }], oven_days: [{ model: "44004E13M12", so: "SO-1", mo: "45409", day: "2026-12-16" }],
+    } });
+    // an order that is not a line of the demand: no card, said in words
+    expect(await build.prepare({ ...input, fit: { orders_first: [{ mo: "99999" }] } }, ctx)).toMatch(/MO 99999 is not an order line/);
+    // a plan with none: no such lines on the card
+    const none = (await build.prepare({ plan_method: "fit_nesting", nest_method: "repeat_fill" }, ctx)) as Proposal;
+    expect(none.changes.some((c) => c.label === "Orders first" || c.label === "Oven days for this plan")).toBe(false);
+  });
   it("approved while another build runs, refuses with the reason", async () => {
     const p = (await build.prepare({ plan_method: "by_model", nest_method: "auto" }, ctx)) as Proposal;
     building = true;

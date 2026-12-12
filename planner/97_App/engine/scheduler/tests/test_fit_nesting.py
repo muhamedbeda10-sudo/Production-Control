@@ -171,3 +171,109 @@ def test_the_days_for_the_operator_and_the_days_that_would_nest_badly():
     assert d['06-Dec Sun']['ahead'] == {'CF': 20} and d['06-Dec Sun']['over'] == {'CF': 30} and d['07-Dec Mon']['expected'] is None and d['07-Dec Mon']['flags'] == []
     assert len(c['warnings']) == 2 and c['warnings'][0].startswith('05-Dec Sat: 12 expected sheets')
     assert FN.day_check(r, None)['warnings'] == [] and all(x['expected'] is None for x in FN.day_check(r, None)['days'])
+
+
+# ---------------------------------------------------------------- ADR 0069 (#517): the plan's own inputs on its order lines
+def picks_case():
+    """an old balance of 30 units (a day's worth), a week order of 30 due on day 3 and a small order of 10 due last"""
+    O, rate = [], {}
+    def o(m, units, due, kind='day'):
+        O.append(dict(model=m, so='S-' + m, mo='MO-' + m, open={'CF': units}, due_given=due, kind=kind, src='test', row=len(O) + 1))
+        rate[(m, 'CF')] = {BLK: 0.1}
+    o('OLD', 30, D0 - dt.timedelta(days=7), 'balance wk49')
+    o('WEEK', 30, D0 + dt.timedelta(days=2))
+    o('NEW', 10, D0 + dt.timedelta(days=9))
+    return O, rate
+
+
+def fit(O, rate, **f):
+    P = dict(plan_method='fit_nesting', fit=dict(sheets_per_day=3, **f))       # 3 sheets = the day's 30 units: nothing comes forward
+    cap, short = S.scenario_args(P)
+    return S.solve(O, {}, rate, D0, (1, 1, 1), (), cap, short, lambda m, s: '-', lambda *a: None, 4, workers=1, **S.capacity_of(P))
+
+
+NEW = dict(model='NEW', so='S-NEW', mo='MO-NEW')
+
+
+def test_an_order_picked_first_is_cut_before_the_older_backlog():
+    O, rate = picks_case()
+    b = fit(O, rate); r = fit(O, rate, orders_first=[NEW])
+    assert units(b, 'OLD')[0] == 30 and units(b, 'NEW')[0] == 0            # backlog first: the balance fills day 1
+    assert units(r, 'NEW')[0] == 10 and units(r, 'OLD')[:2] == [20, 10]    # the order first, then the balance
+    p = r['fit']['picks']
+    assert p['orders_first'] == [dict(NEW, units={'CF': 10}, first_day='05-Dec Sat', last_day='05-Dec Sat', late=0)] and p['oven_days'] == [] and p['left_out'] == []
+
+
+def test_orders_first_go_in_the_order_picked():
+    O, rate = picks_case()
+    week = dict(model='WEEK', so='S-WEEK', mo='MO-WEEK')
+    r = fit(O, rate, orders_first=[week, NEW])
+    assert units(r, 'WEEK')[0] == 30 and units(r, 'NEW')[:2] == [0, 10]    # 30 a day: the first pick fills day 1
+    r = fit(O, rate, orders_first=[NEW, week])
+    assert units(r, 'NEW')[0] == 10 and units(r, 'WEEK')[:2] == [20, 10]
+
+
+def test_an_oven_day_typed_for_the_plan_moves_the_line_and_the_sheet_keeps_its_own():
+    O, rate = picks_case(); before = [dict(o) for o in O]
+    b = fit(O, rate)
+    assert units(b, 'NEW')[:2] == [0, 0]                                   # due last: after the balance and the week order
+    day = D0 + dt.timedelta(days=5)                                        # oven Thu 10-Dec -> cutting due Sun 06-Dec (lead 4)
+    r = fit(O, rate, oven_days=[dict(NEW, day=str(day))])
+    assert sum(units(r, 'NEW')[:2]) == 10                                  # on time for the typed day
+    p = r['fit']['picks']['oven_days']
+    assert p == [dict(NEW, day='2026-12-10', units={'CF': 10}, first_day=p[0]['first_day'], last_day='06-Dec Sun', late=0, cut_due='2026-12-06',
+                      sheet_due=[str(D0 + dt.timedelta(days=9))])]
+    assert O == before                                                     # the orders (the weekly sheet's days) are not touched
+
+
+def test_a_typed_oven_day_on_a_balance_line_is_its_date_among_the_backlog():
+    O, rate = picks_case(); old = dict(model='OLD', so='S-OLD', mo='MO-OLD')
+    O.append(dict(model='OLDER', so='S-OLDER', mo='MO-OLDER', open={'CF': 30}, due_given=D0 - dt.timedelta(days=14), kind='balance wk48', src='test', row=9))
+    rate[('OLDER', 'CF')] = {BLK: 0.1}
+    b = fit(O, rate)
+    assert units(b, 'OLDER')[0] == 30 and units(b, 'OLD')[:2] == [0, 30]            # the backlog oldest first
+    r = fit(O, rate, oven_days=[dict(old, day=str(D0 - dt.timedelta(days=17)))])    # its cutting due is now the older one
+    assert units(r, 'OLD')[0] == 30 and units(r, 'OLDER')[:2] == [0, 30]
+    r = fit(O, rate, oven_days=[dict(old, day=str(D0 + dt.timedelta(days=20)))])    # a far day: still backlog, before the week's lines
+    assert units(r, 'OLD')[:2] == [0, 30] and units(r, 'WEEK')[:2] == [0, 0] and r['fit']['picks']['oven_days'][0]['late'] == 0
+
+
+def test_the_price_of_the_picks_is_listed():
+    O, rate = picks_case()
+    r = fit(O, rate, oven_days=[dict(NEW, day=str(D0 + dt.timedelta(days=4)))])    # cutting due = day 1, which the balance fills
+    p = r['fit']['picks']
+    assert p['late_units_without'] == 30                                   # the balance is past due either way
+    assert p['late_units'] == p['late_units_without'] + sum(x['late'] - x['late_without'] for x in p['later'])
+    assert all(x['late'] > x['late_without'] for x in p['later'])
+    # a promise the plan cannot keep is said on its line: the units cut after the typed day's cutting due
+    line = p['oven_days'][0]
+    assert (line['cut_due'], line['first_day'], line['late']) == (str(D0), '06-Dec Sun', 10)      # due on day 1, cut on day 2: all 10 late
+
+
+def test_without_picks_the_plan_is_the_same_and_says_nothing_of_them():
+    O, rate = picks_case()
+    a = fit(O, rate); b = fit(O, rate, orders_first=[], oven_days=[])
+    assert a['sched'] == b['sched'] and 'picks' not in a['fit'] and 'picks' not in b['fit']
+    by = solve(O, rate, 'by_model')                                        # another method never reads them
+    assert by['sched'] == solve(O, rate, 'by_model')['sched']
+
+
+def test_a_picked_line_the_plan_has_nothing_to_cut_for_is_left_out_and_named():
+    O, rate = picks_case(); gone = dict(model='GONE', so='S-GONE', mo='MO-GONE')      # cut already: the build left the order out
+    a = fit(O, rate); r = fit(O, rate, orders_first=[gone], oven_days=[dict(gone, day='2026-12-10')])
+    assert r['sched'] == a['sched']                                        # the plan is made without it
+    p = r['fit']['picks']
+    assert p['left_out'] == [gone] and p['orders_first'] == [] and p['oven_days'] == [] and p['late_units'] == p['late_units_without']
+    p = fit(O, rate, orders_first=[gone, NEW])['fit']['picks']             # the others keep their place
+    assert p['left_out'] == [gone] and [x['mo'] for x in p['orders_first']] == ['MO-NEW']
+
+
+@pytest.mark.parametrize('bad', [
+    dict(orders_first=[NEW, NEW]),                                         # twice
+    dict(oven_days=[dict(NEW, day='10/12/2026')]),                         # not a date
+    dict(oven_days=[NEW]),                                                 # no day
+    dict(orders_first='NEW'),                                              # not a list
+])
+def test_a_wrong_pick_is_refused(bad):
+    O, rate = picks_case()
+    with pytest.raises(ValueError, match='fit (orders_first|oven_days)'): fit(O, rate, **bad)

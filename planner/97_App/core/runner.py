@@ -225,11 +225,13 @@ def plan_method_value(v):
 
 
 def fit_value(cfg, plan_method, v):
-    """ADR 0067 the settings of the plan method Fit the nesting ({sheets_per_day, change_min}), read by the engine's own
-    rule (scheduler/fit_nesting.params: defaults, ranges) -> the dict kept in sched_params, None for any other method.
-    Settings sent with another method are refused: they would be silently unused."""
+    """ADR 0067 the settings of the plan method Fit the nesting ({sheets_per_day, change_min}; ADR 0069: orders_first and
+    oven_days, the plan's own inputs on its order lines), read by the engine's own rule (scheduler/fit_nesting.params:
+    defaults, ranges, the lines' shape) -> the dict kept in sched_params, None for any other method. Settings sent
+    with another method are refused: they would be silently unused. A picked line the plan has nothing to cut for is
+    left out and named by the plan (the engine reads the demand)."""
     if plan_method != FIT_METHOD:
-        if v: raise ValueError('Sheets a day and program change time go with the plan method Fit the nesting only')
+        if v: raise ValueError('Sheets a day, program change time, orders first and typed oven days go with the plan method Fit the nesting only')
         return None
     return _fit(cfg).params(v)
 
@@ -395,6 +397,19 @@ def _wp_module(cfg):
     return weekly_plan
 
 
+def _order_lines(orders):
+    """ADR 0069 the order lines (model + SO + MO) of a weekly plan's orders, as New plan offers them for the plan's own
+    inputs: the open units per assembly, the oven days the sheet gives the line and whether it carries a balance"""
+    out = {}
+    for o in orders:
+        k = (o['model'], o['so'], o['mo'])
+        r = out.setdefault(k, dict(model=k[0], so=k[1], mo=k[2], units={a: 0 for a in ASSY}, oven_days=[], balance=False))
+        for a, n in o['open'].items(): r['units'][a] += n
+        if o['kind'] == 'day': r['oven_days'] = sorted({*r['oven_days'], o['oven']})
+        else: r['balance'] = True
+    return list(out.values())
+
+
 def preview_weekly(cfg, did, lead_days=4, sheet=None):
     """Beda's weekly plan workbook (WEEK-nn sheet, D068): one row per model + SO with the units this plan will cut
     (day quantities + carried balances); rows with no day, models not in the library -> warnings (left out)."""
@@ -422,7 +437,7 @@ def preview_weekly(cfg, did, lead_days=4, sheet=None):
     if partial:
         warns.append(f'{len(set(partial))} models are PARTIAL in the library (some part sizes estimated; listed in the plan flags)')
     return dict(ok=bool(rows), errors=[] if rows else ['No plannable rows in the weekly plan'], warnings=warns, rows=rows,
-                total_sets=sum(r['sets'] for r in rows), totals={a: sum(r[a] or 0 for r in rows) for a in ASSY},
+                total_sets=sum(r['sets'] for r in rows), totals={a: sum(r[a] or 0 for r in rows) for a in ASSY}, lines=_order_lines(wp['orders']),
                 default_first=[], kind='weekly_plan', weekly=dict(sheet=wp['sheet'], sheets=wp['sheets'], week=wp['week'], oven_days=wp['oven_days'],
                 orders=len(wp['orders']), balances=len(bal), undated=wp['undated'], not_in_library=wp['not_in_library']))
 
@@ -475,6 +490,9 @@ def preview(cfg, did, sheet=None):
     total = sum(r['sets'] for r in rows)
     return dict(ok=not errors, errors=errors, warnings=warns, rows=rows, total_sets=total,
                 totals={a: sum(r[a] or 0 for r in rows) for a in ASSY},
+                # ADR 0069: a demand file has one line per row (no MO), its SO as the scheduler reads it (so_fix)
+                lines=[dict(model=r['model'], so=_fit(cfg).so_fixed(cfg.get('so_fix'), r['model'], r['so']), mo='', units={a: r[a] or 0 for a in ASSY}, oven_days=[], balance=False)
+                       for r in rows if r['sets'] and r['in_library']],
                 default_first=[m for m in cfg.get('default_priority_first', []) if m in {r['model'] for r in rows}])
 
 

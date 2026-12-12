@@ -20,26 +20,36 @@
 # brought forward only gets earlier. A day whose units were typed for its date (a holiday, a what-if) takes nothing
 # over them: that day's units are the planner's own word. Sets with no laser sheets are never taken over the units (the
 # limit is the lasers'). Deterministic: fixed order, no clock, no randomness.
+# ADR 0069 (#517) the plan's own inputs on its order lines (model + SO + MO), in the same settings:
+#   orders_first   the lines cut before everything else, the backlog included, in the order picked: a class of their own
+#                  ahead of the backlog class (scheduler.Problem.okey), so every rule of the first class holds for them
+#   oven_days      an oven loading day typed for a line, for this plan only: the line's cutting due is that day less the
+#                  lead (the weekly sheet's own rule) in place of the sheet's days of the line
+# The plan lists them and their price: the units late with them and without them (`picks` in the report). A picked
+# line the plan has nothing to cut for is left out and named, never an error.
 # This module is also read by the app (core/runner.py) for the parameters, so it imports the scheduler only inside
-# fit_days / check.
+# its functions.
 from collections import defaultdict
 
 NAME = 'fit_nesting'
 SHEETS_PER_DAY = 90        # Beda 12-12: about 90 sheets a day are really cut on the two lasers
 CHANGE_MIN = 15            # Beda 12-12: "قول 15" minutes to change a program (information: programs x minutes per day)
 LIMITS = dict(sheets_per_day=(1, 500), change_min=(0, 120))
+LINES = dict(orders_first=False, oven_days=True)      # ADR 0069: the settings that list order lines (True: each with a day)
+MAX_LINES = 60
 LOW_USE_PCT = 60.0         # a day whose expected sheets are used under this would nest badly
 OVER_LIMIT = 1.10          # ... or whose expected whole sheets pass the limit by more than a tenth
 EPS = 1e-9
 
 
 def params(v):
-    """sched_params 'fit' -> dict(sheets_per_day, change_min), the defaults for what is not given. ValueError when a
-    value is not a number in its range (sheets a day: a whole number)."""
+    """sched_params 'fit' -> dict(sheets_per_day, change_min), the defaults for what is not given, and the order lines
+    of orders_first / oven_days when any are given. ValueError when a value is not a number in its range (sheets a
+    day: a whole number) or a list is not order lines (_lines)."""
     v = dict(v or {})
-    bad = [k for k in v if k not in LIMITS]
-    if bad: raise ValueError(f'fit: unknown setting {bad} (use {list(LIMITS)})')
-    out = {}
+    bad = [k for k in v if k not in LIMITS and k not in LINES]
+    if bad: raise ValueError(f'fit: unknown setting {bad} (use {list(LIMITS) + list(LINES)})')
+    out = {k: x for k, x in ((k, _lines(v.get(k), k, day)) for k, day in LINES.items()) if x}
     for k, dflt in (('sheets_per_day', SHEETS_PER_DAY), ('change_min', CHANGE_MIN)):
         lo, hi = LIMITS[k]; x = v.get(k)
         if x in (None, ''): out[k] = dflt; continue
@@ -49,6 +59,96 @@ def params(v):
             raise ValueError(f"fit {k}: a {'whole ' if k == 'sheets_per_day' else ''}number from {lo} to {hi}, got {v.get(k)!r}")
         out[k] = int(x) if x.is_integer() else x
     return out
+
+
+def _lines(rows, name, day):
+    """ADR 0069 a list of order lines [{model, so, mo}] (day: each with an ISO `day`) -> the same, as text. ValueError:
+    not such a list, more than MAX_LINES, a line twice, a day that is no date."""
+    import datetime as dt
+    if rows in (None, ''): return []
+    if not isinstance(rows, list) or len(rows) > MAX_LINES: raise ValueError(f'fit {name}: a list of at most {MAX_LINES} order lines')
+    out, seen = [], set()
+    for r in rows:
+        if not isinstance(r, dict) or not str(r.get('model') or '').strip(): raise ValueError(f'fit {name}: every order line needs its model (and its SO and MO)')
+        x = {k: str(r.get(k) or '').strip() for k in ('model', 'so', 'mo')}; k = line_key(x)
+        if k in seen: raise ValueError(f"fit {name}: the order line {line_text(x)} is listed twice")
+        seen.add(k)
+        if day:
+            try: x['day'] = str(dt.date.fromisoformat(str(r.get('day'))))
+            except ValueError: raise ValueError(f"fit {name}: the order line {line_text(x)} needs a day (YYYY-MM-DD), got {r.get('day')!r}") from None
+        out.append(x)
+    return out
+
+
+def line_key(o):
+    """the order line of an order, a set or a picked line: model, SO, MO as text ('' = none)"""
+    return o['model'], str(o.get('so') or '').strip(), str(o.get('mo') or '').strip()
+
+
+def line_text(x):
+    """an order line as the log names it"""
+    return ' / '.join(line_key(x))
+
+
+def so_fixed(so_fix, model, so):
+    """the SO of a demand file's row as the plan reads it: config so_fix {model: {from, to}} renames one SO of a model"""
+    fx = (so_fix or {}).get(model)
+    return fx['to'] if fx and fx.get('from') == so else so
+
+
+def picks(orders, fit, lead):
+    """ADR 0069 the plan's own inputs of fit = params() on the demand's order lines -> (first {line: its place in
+    orders_first}, due {line: the cutting due of its typed oven day}); make_sets reads them. The orders are not
+    changed. A picked line the plan has nothing to cut for (cut already, its parts not in the library, another week
+    sheet: the build leaves such orders out after New plan listed them) marks nothing: the plan is made without it
+    and says so (picks_report `left_out`)."""
+    import datetime as dt
+    from tracker_due import cut_due
+    have = {line_key(o) for o in orders}
+    first = {line_key(x): i for i, x in enumerate(fit.get('orders_first') or []) if line_key(x) in have}
+    due = {line_key(x): cut_due(dt.date.fromisoformat(x['day']), lead) for x in fit.get('oven_days') or [] if line_key(x) in have}
+    return first, due
+
+
+def _late(P, days):
+    """units cut after their cutting due, per order line"""
+    import scheduler as S
+    out = defaultdict(int)
+    for d, ss in enumerate(days):
+        for s in ss:
+            x = P.S[s]; n = sum(1 for a in x['assy'] if S.late_days(x['due'][a], P.dates[d]))
+            if n: out[line_key(x)] += n
+    return out
+
+
+def picks_report(P, days, fit, marks, P0, days0):
+    """ADR 0069 what the plan says of its own inputs (marks = picks()): each line of orders_first / oven_days with its
+    units per assembly, the days it is cut on and its units cut after their cutting due (oven_days: + the cutting due of
+    the typed day, which `late` is counted against, and the cutting dues the sheet gave the line), the picked lines the
+    plan has nothing to cut for (`left_out`), and the price: the units late in this plan and in the same plan without
+    those inputs (P0, days0), with the lines that have more late now. A line with a typed oven day is late against that
+    day here and against the sheet's days in the plan without the inputs."""
+    import scheduler as S
+    at = defaultdict(list); units = defaultdict(lambda: dict.fromkeys(S.ASSY, 0))
+    for d, ss in enumerate(days):
+        for s in ss:
+            k = line_key(P.S[s]); at[k].append(d)
+            for a in P.S[s]['assy']: units[k][a] += 1
+    now, was = _late(P, days), _late(P0, days0)
+    pick, due = marks
+    asked = (fit.get('orders_first') or [], pick), (fit.get('oven_days') or [], due)
+    first, typed = ([x for x in rows if line_key(x) in m] for rows, m in asked)
+    def row(x):
+        k = line_key(x); ds = at[k]; day = lambda end: S.label(P.dates[end(ds)]) if ds else ''
+        return dict(x, units={a: n for a, n in units[k].items() if n}, first_day=day(min), last_day=day(max), late=now.get(k, 0))
+    sheet = defaultdict(set)
+    for x in P0.S: sheet[line_key(x)].update(str(v) for v in x['due'].values() if v)
+    out = {line_key(x): {k: x[k] for k in ('model', 'so', 'mo')} for rows, m in asked for x in rows if line_key(x) not in m}
+    return dict(orders_first=[row(x) for x in first],
+                oven_days=[dict(row(x), cut_due=str(due[line_key(x)]), sheet_due=sorted(sheet[line_key(x)])) for x in typed],
+                left_out=list(out.values()), late_units=sum(now.values()), late_units_without=sum(was.values()),
+                later=[dict(model=m, so=so, mo=mo, late=n, late_without=was.get((m, so, mo), 0))
+                       for (m, so, mo), n in sorted(now.items()) if n > was.get((m, so, mo), 0)])
 
 
 def _waste(load, ceil2):
@@ -168,7 +268,8 @@ def day_check(report, preview=None):
     """The plan as the operator will meet it: schedule_report.json of a fit_nesting plan + its rough nesting preview
     (nest_preview.json; None = not made) -> dict(sheets_per_day, change_min, ahead_units, later_sets, later,
     days [dict(day, date, sheets (net, the rule's), ahead {assy: units}, over {assy: units}, expected {sheets, use_pct,
-    programs, change_h} or None, flags [low_use | over_limit])], warnings [a sentence per flagged day]). The expected figures are the
+    programs, change_h} or None, flags [low_use | over_limit])], warnings [a sentence per flagged day], picks (the plan's
+    own inputs, picks_report; None = none)). The expected figures are the
     preview's own (whole sheets, programs); nothing is nested again. A day of the plan the build did not make has no
     expected figures and no flag."""
     fit = report['fit']; lim = fit['sheets_per_day']; cm = float(fit['change_min'])
@@ -192,4 +293,4 @@ def day_check(report, preview=None):
         days.append(dict(day=x['day'], date=x['date'], sheets=r['sheets'], ahead=r['ahead'], over=r['over'], expected=ex, flags=flags))
     return dict(sheets_per_day=lim, change_min=fit['change_min'], ahead_units=fit['ahead_units'],
                 later_sets=fit['later_sets'], later=fit['later'], days_before=fit['days_before'], days_after=fit['days_after'],
-                days=days, warnings=warn)
+                days=days, warnings=warn, picks=fit.get('picks'))

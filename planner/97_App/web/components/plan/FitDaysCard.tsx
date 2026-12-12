@@ -2,9 +2,11 @@
 
 import { useMemo } from "react";
 import { Check, LayoutPanelTop, TriangleAlert } from "lucide-react";
-import { api, ASSY, type Assy, type PlanFit, type PlanFitDay, type PlanFitLater } from "@/lib/api";
+import { api, ASSY, type Assy, type PlanFit, type PlanFitDay, type PlanFitLater, type PlanPicks } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { num } from "@/lib/format";
+import { lineKey } from "@/lib/manual";
+import { unitsText } from "@/lib/plan";
 import { Badge } from "@/components/Badge";
 import { DataGrid, ErrorState, type Col } from "@/components/DataTable";
 import { Alert, FieldLabel, Kpi, KpiStrip, Ltr, SectionCard } from "@/components/primitives";
@@ -18,7 +20,6 @@ import { Alert, FieldLabel, Kpi, KpiStrip, Ltr, SectionCard } from "@/components
 const TITLE = "Days for the operator's nesting";
 const FLAG: Record<PlanFitDay["flags"][number], string> = { low_use: "Low sheet use", over_limit: "Over the sheets a day" };
 
-const aheadText = (a: Partial<Record<Assy, number>> | undefined) => ASSY.filter((k) => a?.[k]).map((k) => `${k} ${a![k]}`).join(" · ");
 const aheadSum = (a: Partial<Record<Assy, number>> | undefined) => ASSY.reduce((s, k) => s + (a?.[k] ?? 0), 0);
 
 /** The days of a Fit-the-nesting plan that would nest badly, in the engine's words ([] = none, or another method);
@@ -54,9 +55,9 @@ function FitBody({ fit }: { fit: PlanFit }) {
     { key: "day", label: "Day", className: "tabnum whitespace-nowrap", pin: true },
     { key: "sheets", label: "Sheets (net)", num: true, title: "The day's net sheets, as the rule counted them against the sheets a day", render: (d) => num(d.sheets, 1) },
     { key: "ahead", label: "Cut ahead", title: "Units this day cuts earlier than Batch by model had them", value: (d) => aheadSum(d.ahead) || null,
-      render: (d) => (aheadSum(d.ahead) ? <Ltr className="tabnum">{aheadText(d.ahead)}</Ltr> : <span className="cell-dim">—</span>) },
+      render: (d) => (aheadSum(d.ahead) ? <Ltr className="tabnum">{unitsText(d.ahead)}</Ltr> : <span className="cell-dim">—</span>) },
     { key: "over", label: "Over the day limit", title: "Units over the day's units of an assembly, on purpose (this method only)", value: (d) => aheadSum(d.over) || null,
-      render: (d) => (aheadSum(d.over) ? <Ltr className="tabnum">{aheadText(d.over)}</Ltr> : <span className="cell-dim">—</span>) },
+      render: (d) => (aheadSum(d.over) ? <Ltr className="tabnum">{unitsText(d.over)}</Ltr> : <span className="cell-dim">—</span>) },
     { key: "exp", label: "Expected sheets", num: true, title: "Whole sheets by the rough nesting", value: (d) => d.expected?.sheets ?? null },
     { key: "use", label: "Use %", num: true, value: (d) => d.expected?.use_pct ?? null, render: (d) => (d.expected?.use_pct == null ? "" : num(d.expected.use_pct, 1)) },
     { key: "programs", label: "Programs", num: true, value: (d) => d.expected?.programs ?? null },
@@ -85,10 +86,11 @@ function FitBody({ fit }: { fit: PlanFit }) {
           <Kpi label="Sheets a day" value={fit.sheets_per_day ?? "—"} />
           <Kpi label="Plan days" hint="The days this plan takes; Batch by model's days beside it"
             value={<>{fit.days_after ?? days.length}{fit.days_before !== fit.days_after && <span className="text-sm font-normal text-muted"> was {fit.days_before}</span>}</>} />
-          <Kpi label="Cut ahead" value={aheadSum(fit.ahead_units)} hint={`Units cut on an earlier day than Batch by model had them${aheadText(fit.ahead_units) ? `: ${aheadText(fit.ahead_units)}` : ""}`} />
+          <Kpi label="Cut ahead" value={aheadSum(fit.ahead_units)} hint={`Units cut on an earlier day than Batch by model had them${unitsText(fit.ahead_units) ? `: ${unitsText(fit.ahead_units)}` : ""}`} />
           <Kpi label="Moved later" value={fit.later_sets ?? 0} tone={fit.later_sets ? "text-warn-fg" : ""} hint="Sets the sheets a day moved later than Batch by model had them" />
         </KpiStrip>
         <NestWarnings warnings={warnings} />
+        {fit.picks && <PicksBlock picks={fit.picks} />}
         {!nested && <Alert tone="info">The expected sheets, their use and the programs show once the plan&apos;s rough nesting is made.</Alert>}
         <DataGrid dense cards rows={days} columns={dayCols} rowKey={(d) => d.day} exportName="fit_days" maxHeight="420px" filters={false} search={false}
           label="Days for the operator's nesting" emptyTitle="No days" />
@@ -101,5 +103,75 @@ function FitBody({ fit }: { fit: PlanFit }) {
         )}
       </div>
     </SectionCard>
+  );
+}
+
+type FirstRow = PlanPicks["orders_first"][number] & { place: number };
+type OvenRow = PlanPicks["oven_days"][number];
+type LaterRow = PlanPicks["later"][number];
+const LINE_COLS = [
+  { key: "model", label: "Model", className: "code whitespace-nowrap", pin: true },
+  { key: "so", label: "SO", className: "code whitespace-nowrap" },
+  { key: "mo", label: "MO", className: "code whitespace-nowrap" },
+] as const;
+type Cut = Pick<FirstRow, "units" | "first_day" | "last_day" | "late">;
+const CUT_COLS: Col<Cut>[] = [
+  { key: "units", label: "Units", value: (r) => aheadSum(r.units), className: "whitespace-nowrap", render: (r) => <Ltr className="tabnum">{unitsText(r.units)}</Ltr> },
+  { key: "first_day", label: "First cut", className: "tabnum whitespace-nowrap" },
+  { key: "last_day", label: "Last cut", className: "tabnum whitespace-nowrap" },
+  { key: "late", label: "Late units", title: "Units of the line cut after their cutting due in this plan", value: (r) => r.late || null,
+    render: (r) => (r.late ? <Badge tone="warning" icon={<TriangleAlert size={12} />}>{r.late} late</Badge> : <Badge tone="success" icon={<Check size={12} />}>On time</Badge>) },
+];
+
+/** ADR 0069 the plan's own inputs as the plan cut them, and their price (the engine's figures: fit_nesting.picks_report). */
+function PicksBlock({ picks }: { picks: PlanPicks }) {
+  const first = useMemo<FirstRow[]>(() => picks.orders_first.map((r, i) => ({ ...r, place: i + 1 })), [picks.orders_first]);
+  const firstCols = useMemo<Col<FirstRow>[]>(() => [{ key: "place", label: "#", num: true }, ...LINE_COLS, ...CUT_COLS], []);
+  const ovenCols = useMemo<Col<OvenRow>[]>(() => [
+    ...LINE_COLS,
+    { key: "sheet_due", label: "Cutting due on the sheet", className: "tabnum", value: (r) => r.sheet_due.join(", ") },
+    { key: "day", label: "Oven day typed", className: "tabnum whitespace-nowrap" },
+    { key: "cut_due", label: "Cutting due in this plan", className: "tabnum whitespace-nowrap" },
+    ...CUT_COLS,
+  ], []);
+  const laterCols = useMemo<Col<LaterRow>[]>(() => [
+    ...LINE_COLS,
+    { key: "late", label: "Late units", num: true },
+    { key: "late_without", label: "Without them", num: true },
+  ], []);
+  const more = picks.late_units - picks.late_units_without, out = picks.left_out;
+  return (
+    <div className="space-y-2">
+      <FieldLabel>This plan&apos;s own inputs</FieldLabel>
+      <Alert tone={more > 0 ? "warn" : "info"}>
+        Units cut after their cutting due: <b className="tabnum">{picks.late_units}</b> in this plan, <b className="tabnum">{picks.late_units_without}</b> in the same plan without these inputs
+        {more > 0 ? <> (<b className="tabnum">{more}</b> more).</> : more < 0 ? <> (<b className="tabnum">{-more}</b> fewer).</> : <> (the same).</>}
+        {picks.oven_days.length > 0 && " A line with a typed oven day is counted against that day."}
+      </Alert>
+      {out.length > 0 && (
+        <Alert tone="warn">
+          <b>{out.length === 1 ? "One picked line has nothing to cut in this plan" : `${out.length} picked lines have nothing to cut in this plan`}</b> (cut already, or left out by the build), so the plan was made without {out.length === 1 ? "it" : "them"}:{" "}
+          <Ltr>{out.map((l) => [l.model, l.so, l.mo].filter(Boolean).join(" / ")).join("; ")}</Ltr>
+        </Alert>
+      )}
+      {first.length > 0 && (
+        <div className="space-y-1">
+          <FieldLabel>Orders first</FieldLabel>
+          <DataGrid dense cards rows={first} columns={firstCols} rowKey={lineKey} exportName="fit_orders_first" maxHeight="260px" filters={false} search={false} label="Orders first in this plan" />
+        </div>
+      )}
+      {picks.oven_days.length > 0 && (
+        <div className="space-y-1">
+          <FieldLabel>Oven days typed for this plan</FieldLabel>
+          <DataGrid dense cards rows={picks.oven_days} columns={ovenCols} rowKey={lineKey} exportName="fit_oven_days" maxHeight="260px" filters={false} search={false} label="Oven days typed for this plan" />
+        </div>
+      )}
+      {picks.later.length > 0 && (
+        <div className="space-y-1">
+          <FieldLabel>Order lines with more late units than without these inputs</FieldLabel>
+          <DataGrid dense cards rows={picks.later} columns={laterCols} rowKey={lineKey} exportName="fit_picks_later" maxHeight="260px" filters={false} search={false} label="Order lines with more late units" />
+        </div>
+      )}
+    </div>
   );
 }
