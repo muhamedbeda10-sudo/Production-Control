@@ -11,15 +11,14 @@ import { keysOf, lineGrp } from "./report/format";
 import type { Bucket, Effect, LogExtra, Order, OrderStage, PartsMap, TrackInputs, LogRow, CutBent, ReportDay } from "./types";
 import { pieceBucketsOf } from "./pieceBuckets";
 import type { InputRecords } from "./inputs/tables";
-import { IN_COUNT, type CountIn } from "./counts";
-import { fmtDM } from "./dates";
+import { inCountLabel } from "./counts";
 
 export interface LogRecordsOfDeps extends ReportDay {
   I: InputRecords;
   calc: OrderStage[];
   /** The count in force on an MO's stage (ADR 0055), and the day each FG | stage | part is counted to on all its MOs. */
-  countOf: (o: Order, stage: Cell, part: Cell) => CountIn | undefined;
-  countedGroupTo: Record<string, number>;
+  /** The day a paper's stage is counted to (ADR 0055; `countsOf`). */
+  heldTo: (o: Order | null | undefined, fg: Cell, stage: Cell, part: Cell) => number | undefined;
   fgTab: Record<Line, Record<string, Cell>>;
   inp: TrackInputs;
   lvParts: Record<string, 1>;
@@ -28,7 +27,7 @@ export interface LogRecordsOfDeps extends ReportDay {
 }
 
 export function logRecordsOf(ctx: LogRecordsOfDeps) {
-  const { I, RD, calc, countOf, countedGroupTo, fgTab, inp, lvParts, orders, rdNum, txParts } = ctx;
+  const { I, RD, calc, heldTo, fgTab, inp, lvParts, orders, rdNum, txParts } = ctx;
 
   // ---------- Lists E: FG list ----------
   const fgSeen: Record<string, 1> = {}; let fgList: Cell[] = [];
@@ -96,8 +95,8 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
     if (!blank(E)) Jl = isTX ? 'TX' : (fgTab.MB[lc(str(E))] !== undefined ? 'MB' : (fgTab.LV[lc(str(E))] !== undefined ? fgTab.LV[lc(str(E))] : ''));
     x.stage = planStageOf(C); x.shot = eq(C, SHOT); x.step = (ws && ws !== 'Grinding') || x.shot; // plan stage this row moves (none for an earlier weld step or shot blasting)
     if (I === '✓' && !x.step && isNum(A)) { // the stage counted on the floor after this paper (ADR 0055): its MO's, else every MO of its FG
-      const to = x.order ? countOf(x.order, x.stage, F)?.to : countedGroupTo[lc(str(E) + '|' + str(x.stage) + '|' + str(F))];
-      if (to !== undefined && A <= to) { I = '✓ · ' + IN_COUNT + fmtDM(to); x.inCount = to; } // kept, its day and machine as recorded; not added again
+      const to = heldTo(x.order, E, x.stage, F);
+      if (to !== undefined && A <= to) { I = '✓ · ' + inCountLabel(to); x.inCount = to; } // kept, its day and machine as recorded; not added again
     }
     if (I === '✓' && !x.step) {
       const bl = keysOf(boms);

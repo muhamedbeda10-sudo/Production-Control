@@ -4,6 +4,9 @@ import { N, col, eq, isNum, lc, str, type Cell } from "./values";
 import { LINES, noStage, type Line } from "./layout";
 import type { OrderStage, Order } from "./types";
 import type { StageRow } from "./inputs/tables";
+
+/** A stage group's key, FG | stage | part (the order stage's `groupKey`; a paper's group by its FG). */
+export const groupKeyOf = (fg: Cell, stage: Cell, part: Cell): string => str(fg) + '|' + str(stage) + '|' + str(part);
 export interface OrderStagesOfDeps {
   newKeys: Record<Line, [number, Cell][]>;
   orderByKey: Record<string, Order>;
@@ -40,7 +43,7 @@ export function orderStagesOf(ctx: OrderStagesOfDeps) {
     const o = orderByKey[lc(c.moKey)];
     c.order = o; c.line = o.line; c.fg = o.fg; c.qty = N(o.qtyRaw); c.seq = o.seq;
     c.opening = c.openingTyped = N(c.openingCell); c.needed = Math.max(c.qty - c.opening, 0); // Ht: the opening as typed (Hn of a TX Bending / Cutting pair becomes the larger of the two)
-    c.groupKey = str(c.fg) + '|' + str(c.stage) + '|' + str(c.part);
+    c.groupKey = groupKeyOf(c.fg, c.stage, c.part);
     c.perUnit = perUnit.hasOwnProperty(lc(str(c.line) + '|' + str(c.part))) ? perUnit[lc(str(c.line) + '|' + str(c.part))] : '';
   });
   function txTwins(f: (bend: OrderStage, cut: OrderStage) => void) { // TX Cutting / Bending rows of the same MO + component (bending = cutting, D105 + D148)

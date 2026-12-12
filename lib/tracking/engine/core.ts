@@ -50,9 +50,9 @@ function computeAll(inp: TrackInputs) {
   const { perUnit, txParts, lvParts, mtrMap, routeOf, target, weekend } = settingsOf({ lists });
   const { stageIn, orderByKey, newKeys, orders, fgTab } = ordersOf({ inp, firstSheetDay: firstSheetDayOf(I.weekly) });
   const { calc, txTwins, naCells } = orderStagesOf({ newKeys, orderByKey, perUnit, stageIn });
-  const { countOf, applyCounts } = countsOf({ ...day, MS, counts: I.count });
-  const countedGroupTo = applyCounts(calc); // the counts on the floor (ADR 0055): openings, and the papers they hold
-  const { partStages, eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PCS, findMO } = logRecordsOf({ ...day, I, calc, countOf, countedGroupTo, fgTab, inp, lvParts, orders, txParts });
+  const { applyCounts, heldTo } = countsOf({ ...day, MS, counts: I.count });
+  applyCounts(calc); // the counts on the floor (ADR 0055): openings, and the papers they hold
+  const { partStages, eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PCS, findMO } = logRecordsOf({ ...day, I, calc, heldTo, fgTab, inp, lvParts, orders, txParts });
   const logView: LogView = { log, logIJ, logX };
   const { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift } = cutSumsOf({ ...day, doneIn, eff, effBP, pBucketList, pBuckets, routeOf, tally });
   const { mtrPre, mtrPreM, mtrBefore, mtrTo, mtrMax, REV_FROM, soiBoms, bomName, mtrRev } = mtrSupplyOf({ ...day, I, MS, mtrMap, orders });
