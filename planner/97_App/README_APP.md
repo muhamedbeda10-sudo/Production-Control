@@ -31,7 +31,7 @@ Runs on the server only (Beda 10-12), inside Production-Control at https://atc.b
    check; **Accept** is in the bar. **Actual cuts** (after the week: units really cut per Bom/SO/MO/assembly; planned -
    cut = the next plan's backlog; the next plan is not built until they are entered) is a fourth tab only when the app
    is not connected to Production Control (connected, the cuts are recorded there, D086; `?tab=actuals` still opens it).
-3. Dashboard, Library, Database (sync state, conflicts, audit log), Settings. `/simulate/` now opens New plan step 5.
+3. Dashboard, Library, Database (sync state, conflicts, audit log), Settings. Database and Settings: admins only (#416).
 
 ## Audit fixes 03-12 (ATC_Planner_Full_Audit.pdf)
 - Workshop file = the days up to the week end only; what does not fit is `overflow.csv` (shown on Capacity / Actual cuts).

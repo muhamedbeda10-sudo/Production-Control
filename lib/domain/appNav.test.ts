@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { appNav, navHere, navSearchPages, type NavAccess, type NavLocation } from "./appNav";
 import { matchPages } from "./globalSearch";
 
-const ALL_PERMS = ["cut.edit", "welding.edit", "tracker.shp", "painting.edit", "tracker.delivered", "lv.punching", "lv.bending", "lv.painting", "plant.manage", "workers.manage"];
+const ALL_PERMS = ["welding.edit", "tracker.shp", "painting.edit", "tracker.delivered", "lv.punching", "lv.bending", "lv.painting", "plant.manage", "workers.manage"];
 const owner: NavAccess = { canSee: () => true, isAdmin: true, isOwner: true, perms: ALL_PERMS };
 const at = (pathname: string, more: Partial<NavLocation> = {}): NavLocation => ({ pathname, line: "TR", ...more });
 const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.includes(href);

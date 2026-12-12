@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
 import { movedUrl } from "@/proxy";
-import { forwardVerdict, framedRedirect, isAdminOnlyPlannerPath, PLANNING_PATH, plannerRequestHeaders, plannerResponseHeaders, plannerTarget } from "@/lib/domain/planning";
+import { forwardVerdict, framedRedirect, planningRefusal, PLANNING_PATH, plannerRequestHeaders, plannerResponseHeaders, plannerTarget } from "@/lib/domain/planning";
 import { planningKey } from "@/lib/server/planningKey";
 import { plannerBase } from "@/lib/server/plannerApi";
 
@@ -55,20 +55,17 @@ async function pass(request: NextRequest): Promise<Response> {
   // an old deployment still on Vercel sends every request to the server (as proxy.ts does — /planning skips it)
   if (process.env.VERCEL) return Response.redirect(movedUrl(request.nextUrl.pathname, request.nextUrl.search), 308);
   const user = await getCurrentUser();
-  // the planner's Database and Settings are the admins' (#416)
-  const adminOnly = isAdminOnlyPlannerPath(request.nextUrl.pathname) && !(user?.isAdmin || user?.isOwner);
+  const refusal = user ? planningRefusal({ seesPlanning: canSeePath(hiddenTabsOf(user), PLANNING_PATH), isAdmin: user.isAdmin }, request.nextUrl.pathname) : null;
   const verdict = forwardVerdict({
     signedIn: !!user,
-    allowed: !!user && canSeePath(hiddenTabsOf(user), PLANNING_PATH) && !adminOnly,
+    allowed: !!user && refusal === null,
     method: request.method,
     accept: request.headers.get("accept") ?? "",
   });
   if (verdict.status !== 200 || !user) {
     const headers = new Headers({ "Cache-Control": "no-store" });
     if (verdict.location) headers.set("Location", verdict.location);
-    const body = verdict.status !== 403 ? null
-      : adminOnly ? "Planning's Database and Settings are for admins."
-      : "Planning is not opened for this account — ask the owner (Users & Permissions → Planning).";
+    const body = verdict.status === 403 ? refusal : null;
     return new Response(body, { status: verdict.status, headers });
   }
 
