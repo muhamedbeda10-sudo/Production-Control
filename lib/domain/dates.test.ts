@@ -21,7 +21,7 @@ describe("excel serial dates", () => {
 });
 
 // Before 19 Dec 2026 the factory clock read Cairo time — UTC+3 in October 2026, UTC+2 in January; from it, Riyadh
-// (UTC+3 all year, ADR 0044).
+// (UTC+3 all year, ADR 0045).
 // None of these may depend on the zone the test (or a browser) runs in.
 describe("the factory clock", () => {
   it("reads a moment's time of day and day in Cairo", () => {
@@ -47,7 +47,7 @@ describe("the factory clock", () => {
   });
 });
 
-describe("ADR 0044: the factory clock moves to Riyadh, old moments keep their day", () => {
+describe("ADR 0045: the factory clock moves to Riyadh, old moments keep their day", () => {
   it("reads Riyadh from 00:00 on 19 Dec 2026 (Riyadh) and Cairo before it", () => {
     expect(new Date(CLOCK_CHANGE_AT).toISOString()).toBe("2026-12-18T21:00:00.000Z");
     expect(factoryZoneAt(CLOCK_CHANGE_AT - 1)).toBe("Africa/Cairo");

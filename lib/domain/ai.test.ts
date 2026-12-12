@@ -252,7 +252,7 @@ describe("questionContext", () => {
     expect(t).toContain("taps Approve");
     expect(t).not.toContain("You may make changes");
   });
-  it("names the factory's zone of the moment (ADR 0044)", () => {
+  it("names the factory's zone of the moment (ADR 0045)", () => {
     expect(questionContext({ askedBy: "Sara", now })).toContain("factory time (Africa/Cairo)");
     const t = questionContext({ askedBy: "Sara", now: new Date("2027-01-10T16:00:00Z") });
     expect(t).toContain("10 January 2027 at 19:00");

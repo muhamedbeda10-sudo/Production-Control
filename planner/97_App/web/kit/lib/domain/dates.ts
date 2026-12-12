@@ -94,7 +94,7 @@ export function monthLabelSortKey(label: string): number {
   return v ? Number(v.replace("-", "")) : -1;
 }
 
-// The factory's clock (24 h): Asia/Riyadh, the plant's own zone (ADR 0044, #439). It read Africa/Cairo until the
+// The factory's clock (24 h): Asia/Riyadh, the plant's own zone (ADR 0045, #439). It read Africa/Cairo until the
 // change below; a moment before it still reads on Cairo, so a day worked out from an old timestamp (a Closing's Done
 // day, Hold since, a history's day) stays the day it was. Every reading of the clock goes through here (#287).
 export const FACTORY_ZONE = "Asia/Riyadh";

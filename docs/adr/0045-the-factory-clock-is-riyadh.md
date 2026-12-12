@@ -10,7 +10,7 @@ Beda 12-12 (card): the clock becomes **Asia/Riyadh**; old records keep their day
 - The planner image runs on `TZ=Asia/Riyadh` from its next deploy (it prints dates, it does not read old moments back).
 - The assistant is told the zone of the moment it is asked in, and that a timestamp's factory day is read in the zone of its moment.
 
-_Rule test: `lib/domain/dates.test.ts` (ADR 0044: Riyadh from 19 Dec 2026 Riyadh midnight, Cairo before, each day's own midnight), `planner/97_App/tests/test_factory_time.py`._
+_Rule test: `lib/domain/dates.test.ts` (ADR 0045: Riyadh from 19 Dec 2026 Riyadh midnight, Cairo before, each day's own midnight), `planner/97_App/tests/test_factory_time.py`._
 
 ## Considered Options
 

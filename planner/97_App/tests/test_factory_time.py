@@ -1,4 +1,4 @@
-"""#258, #439 (ADR 0044): the planner's dates are the plant's (Riyadh), not UTC: a build between midnight and 03:00
+"""#258, #439 (ADR 0045): the planner's dates are the plant's (Riyadh), not UTC: a build between midnight and 03:00
 Riyadh printed the day before. The image sets TZ=Asia/Riyadh with tzdata; every date the planner and its engine print
 comes from the local clock (datetime.now / date.today), so the zone of the process decides the day."""
 import os, subprocess, sys, unittest
