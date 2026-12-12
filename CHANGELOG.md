@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Removed
+- **The frozen B17 engine (#206):** the H5 live check passed on the server 12-12 (live engine `325f4671` identical to B17 on production inputs: 21,680 rows, 7 days, 22 runs), so the oracle, `--reference` and the engine fuzz against it are gone. After a deploy that touches the engine, the live inputs' lock taken before it is checked after it (DEPLOY.md).
+
 ### Changed
 - Plan Tracker (TR, LV, MB): a row's plan-month pill shows only on an order of an older month than the newest listed (or the one picked); the same "Dec 26" on every row is gone (#452). The picked-filter chips ("Only: No parts map", Clear all) sit in the top bar with the filters, and the notes under the cards (the marks' key, the MTR's last day, shot blast on no order, no parts map) are one line (#457).
 - Orders: "Plan changes" moved into the filter bar, so the whole bar goes up into the top bar instead of a bar of its own under it (#457).
