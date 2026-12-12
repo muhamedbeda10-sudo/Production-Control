@@ -14,6 +14,7 @@ import type { LibraryChangeInput } from "@/lib/schemas/planLibrary";
 type Delegate = {
   findMany(a: object): Promise<LibRow[]>;
   findUnique(a: object): Promise<LibRow | null>;
+  groupBy(a: object): Promise<{ modelId: string; _count: { _all: number } }[]>;
   aggregate(a: object): Promise<{ _max: { ord: number | null } }>;
   create(a: object): Promise<unknown>;
   updateMany(a: object): Promise<{ count: number }>;
@@ -56,24 +57,34 @@ export interface LibraryView {
   unknownModels: string[];
 }
 
-const byModel = (spec: LibTableSpec) => spec.id === "parts" || spec.id === "gaps";
-
 /** A table for the screen: a parts list one model at a time (the first model when none is asked), the rest whole. */
 export async function libraryView(table: LibTableId, model: string | null): Promise<LibraryView> {
   const spec = libTable(table)!;
-  const keyCol = spec.columns.find((c) => c.field === spec.key) ?? null;
-  const models = (await prisma.libModel.findMany({ orderBy: { ord: "asc" }, select: { modelId: true } })).map((m) => m.modelId);
-  const unknown = byModel(spec) ? unknownModels(models, await DELEGATE[spec.model].findMany({ distinct: ["modelId"], select: { modelId: true } })) : [];
-  const shown = byModel(spec) ? model ?? (spec.id === "parts" ? models[0] ?? null : null) : null;
+  if (!spec.byModel) {
+    const rows = await libraryRows(spec);
+    return viewOf(spec, rows, { models: [], model: null, total: rows.length, unknown: [] });
+  }
+  // the models, and each model's rows in this table (unknown ones, and the table's total, from one read)
+  const [models, counts] = await Promise.all([
+    prisma.libModel.findMany({ orderBy: { ord: "asc" }, select: { modelId: true } }).then((m) => m.map((x) => x.modelId)),
+    DELEGATE[spec.model].groupBy({ by: ["modelId"], _count: { _all: true } }),
+  ]);
+  const unknown = unknownModels(models, counts);
+  const shown = model ?? (spec.id === "parts" ? models[0] ?? null : null);
   const rows = await libraryRows(spec, shown ? { modelId: shown } : {});
-  const total = shown ? await (spec.id === "parts" ? prisma.libCutPart.count() : prisma.libGap.count()) : rows.length;
-  const bad = new Set(unknown);
+  const total = counts.reduce((n, c) => n + c._count._all, 0);
+  return viewOf(spec, rows, { models: [...models, ...unknown.filter((m) => !models.includes(m))], model: shown, total, unknown });
+}
+
+function viewOf(spec: LibTableSpec, rows: readonly LibRow[], o: { models: string[]; model: string | null; total: number; unknown: string[] }): LibraryView {
+  const keyCol = spec.columns.find((c) => c.field === spec.key) ?? null;
+  const bad = new Set(o.unknown);
   return {
-    table, title: spec.title, file: spec.file, keyHeader: keyCol?.header ?? null,
+    table: spec.id, title: spec.title, file: spec.file, keyHeader: keyCol?.header ?? null,
     columns: spec.columns.map((c) => ({ header: c.header, kind: c.kind, required: !!c.required })),
-    models: [...models, ...unknown.filter((m) => !models.includes(m))], model: shown,
+    models: o.models, model: o.model,
     rows: rows.map((r) => ({ key: keyOf(spec, r), version: (r.updatedAt as Date).toISOString(), cells: cellsOf(spec, r), unknownModel: bad.has(String(r.modelId)) })),
-    total, unknownModels: unknown,
+    total: o.total, unknownModels: o.unknown,
   };
 }
 
@@ -92,6 +103,7 @@ const whereOf = (spec: LibTableSpec, key: string) => (spec.key ? { [spec.key]: k
 async function check(input: LibraryChangeInput) {
   const spec = libTable(input.table)!;
   const d = DELEGATE[spec.model];
+  if (input.key === null && input.cells === null) throw new UserError("Pick the row to delete.", "invalid");
   const was = input.key === null ? null : await d.findUnique({ where: whereOf(spec, input.key) });
   if (input.key !== null && !was) throw new UserError("This row is no longer in the library: refresh the page.", "stale");
   if (was && input.version && (was.updatedAt as Date).toISOString() !== input.version) {
@@ -113,7 +125,7 @@ async function check(input: LibraryChangeInput) {
 }
 
 const warningsOf = async (spec: LibTableSpec, row: LibRow | null): Promise<string[]> => {
-  if (!row || !byModel(spec) || row.modelId === "ALL") return [];
+  if (!row || !spec.byModel || row.modelId === "ALL") return [];
   const known = await prisma.libModel.findUnique({ where: { modelId: String(row.modelId) }, select: { modelId: true } });
   return known ? [] : [`${row.modelId} is not in Models (BOM): the planner plans no order of it until it is.`];
 };
@@ -132,6 +144,7 @@ export async function saveLibraryChange(input: LibraryChangeInput): Promise<{ sa
   const { spec, d, was, row } = await check(input);
   const same = was && { ...whereOf(spec, input.key!), updatedAt: was.updatedAt };
   if (!row) {
+    if (!same) throw new UserError("Pick the row to delete.", "invalid");
     if (!(await d.deleteMany({ where: same })).count) throw new UserError(STALE, "stale");
     return { saved: `Deleted from ${spec.title}.` };
   }

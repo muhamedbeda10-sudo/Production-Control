@@ -58,5 +58,7 @@ describe.skipIf(!URL)("the planning library in the database (#418)", () => {
     expect(made.ord).toBe((await db.libGap.aggregate({ _max: { ord: true } }))._max.ord);
     await L.saveLibraryChange({ table: "gaps", key: String(made.id), version: made.updatedAt.toISOString(), cells: null });
     expect(await db.libGap.count()).toBe(before);
+    await expect(L.saveLibraryChange({ table: "gaps", key: null, version: null, cells: null })).rejects.toThrow("Pick the row to delete.");
+    expect(await db.libGap.count()).toBe(before);
   });
 });

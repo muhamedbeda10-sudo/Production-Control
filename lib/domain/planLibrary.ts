@@ -37,6 +37,8 @@ export interface LibTableSpec {
   model: "LibModel" | "LibCutPart" | "LibGap" | "LibSheetCutTime" | "LibFinRate";
   /** The field that names a row (null: a row is its place in the file). */
   key: string | null;
+  /** Read one model (BoM) at a time on the screen: its rows name one (`modelId`). */
+  byModel?: boolean;
   columns: readonly LibColumn[];
 }
 
@@ -58,7 +60,7 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     ],
   },
   {
-    id: "parts", title: "Cut parts", file: "10_TX_Library/tx_cut_parts.csv", model: "LibCutPart", key: "partId",
+    id: "parts", title: "Cut parts", file: "10_TX_Library/tx_cut_parts.csv", model: "LibCutPart", key: "partId", byModel: true,
     columns: [
       t("part_id", "partId", true), t("model_id", "modelId", true), t("plan_group", "planGroup", true), t("design_code", "designCode"),
       t("assembly", "assembly"), t("part_name", "partName", true), t("size_text", "sizeText"), n("thk_mm", "thkMm", "float"),
@@ -68,7 +70,7 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     ],
   },
   {
-    id: "gaps", title: "Gaps", file: "10_TX_Library/tx_gaps.csv", model: "LibGap", key: null,
+    id: "gaps", title: "Gaps", file: "10_TX_Library/tx_gaps.csv", model: "LibGap", key: null, byModel: true,
     columns: [
       t("BOM (model)", "modelId", true), t("fb", "fb"), t("assembly", "assembly"), t("issue", "issue", true), t("need", "need"),
       n("sheets_in_ERP", "sheetsInErp", "float"),

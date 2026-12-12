@@ -202,10 +202,12 @@ type MapPlan = { at: number; key: string; grid: (pmap: Grid) => Grid } & (
   | { kind: "void" | "restore"; id: number; cells: Cell[] });
 
 async function mapChangePlan(change: PartsMapChange): Promise<MapPlan | { error: string }> {
-  // a TR line's drawings are checked against the library (asked beside the inputs, only when the change names some)
-  const named = change.line === "TR" && "fields" in change && !!change.fields.libNames?.length;
-  const [inp, { at, rows }, all] = await Promise.all([trackingInputs(), storedRows(), named ? libraryParts() : null]);
+  const [inp, { at, rows }] = await Promise.all([trackingInputs(), storedRows()]);
   if (!inp || at === null) return { error: NOT_LOADED };
+  // a TR line's drawings are checked against its BoM's cut parts in the library, read only when the change names some
+  const named = change.line === "TR" && "fields" in change && !!change.fields.libNames?.length;
+  const bom = change.kind === "add" ? change.model : rows.find((r) => r.id === change.id)?.model;
+  const all = named && bom ? await libraryParts([bom]) : null;
   /** The part numbers of a map's live lines by component, but row `except`'s. */
   const taken = (model: string, except: number | null) => {
     const out = new Map<string, Set<number>>();

@@ -1,17 +1,18 @@
 "use client";
 
-import { useCallback, useMemo, useState, useTransition } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useHrefWith } from "@/components/useSetParam";
+import { LinePicker } from "@/components/LinePicker";
 import dynamic from "next/dynamic";
 import { AlertTriangle, History, Pencil, Plus, Trash2 } from "lucide-react";
-import { Button, FormError, IconButton, Segmented, Tabs, type TabItem } from "@/components/primitives";
+import { Button, IconButton, Note, Tabs, type TabItem } from "@/components/primitives";
 import { FilterSelect } from "@/components/FilterControls";
 import { EmptyRow, TableFrame } from "@/components/DataTable";
 import { Badge } from "@/components/Badge";
 import type { RowChange } from "@/components/PlanLibraryRowModal";
-import { readLibrary } from "@/app/admin/library/actions";
-import { LIB_TABLES, type LibTableId } from "@/lib/domain/planLibrary";
-import { LINE_WORD, type ProductLine } from "@/lib/domain/lines";
+import { LIB_TABLES, libTable, type LibTableId } from "@/lib/domain/planLibrary";
+import type { ProductLine } from "@/lib/domain/lines";
 import type { LibraryRowView, LibraryView } from "@/lib/server/planLibrary";
 
 // Admin › Planning library (ADR 0043, #418): the tables every plan is built from, one at a time, read by whoever sees
@@ -25,9 +26,6 @@ const PartsMaps = dynamic(() => import("@/components/report/PartsMaps").then((m)
 });
 
 type TableTab = LibTableId | "maps";
-type Change = RowChange;
-
-const AUDIT_TABLE: Record<LibTableId, string> = { models: "LibModel", parts: "LibCutPart", gaps: "LibGap", cutTimes: "LibSheetCutTime", finRates: "LibFinRate" };
 
 export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine, mapModel }: {
   table: TableTab;
@@ -39,12 +37,10 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
   mapLine: ProductLine;
   mapModel: string | null;
 }) {
-  const router = useRouter(), path = usePathname(), sp = useSearchParams();
-  const go = (q: Record<string, string | null>) => {
-    const next = new URLSearchParams(sp);
-    for (const [k, v] of Object.entries(q)) if (v) next.set(k, v); else next.delete(k);
-    router.replace(`${path}?${next}`, { scroll: false });
-  };
+  const router = useRouter(), hrefWith = useHrefWith();
+  const [busy, start] = useTransition();
+  /** The address holds what is shown (table, model, line, BoM): the page reads it again. */
+  const go = (q: Record<string, string | null>) => start(() => router.replace(hrefWith(q), { scroll: false }));
   // the parts maps beside the cut parts they link to (#391)
   const tabs: TabItem[] = (canRead ? LIB_TABLES : []).flatMap((s) => [
     { id: s.id, label: s.title },
@@ -58,32 +54,23 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
       {table === "maps" ? (
         <section className="space-y-2">
           {mapLines.length > 1 && (
-            <Segmented label="Line" value={mapLine} onChange={(l) => go({ line: l, bom: null })}
-              options={mapLines.map((l) => ({ value: l, label: LINE_WORD[l] ?? l }))} />
+            <LinePicker mode="filter" all={false} lines={mapLines} value={mapLine} onChange={(l) => go({ line: l || null, bom: null })} />
           )}
           <PartsMaps key={`${mapLine}:${mapModel ?? ""}`} line={mapLine} initialModel={mapModel ?? ""} />
         </section>
-      ) : first && <LibraryTable key={first.table} first={first} canEdit={canEdit} onModel={(m) => go({ model: m || null })} />}
+      ) : first && <LibraryTable key={`${first.table}:${first.model ?? ""}`} view={first} busy={busy} canEdit={canEdit} onModel={(m) => go({ model: m || null })} onSaved={() => router.refresh()} />}
     </div>
   );
 }
 
-function LibraryTable({ first, canEdit, onModel }: { first: LibraryView; canEdit: boolean; onModel: (m: string) => void }) {
-  const [view, setView] = useState(first);
-  const [error, setError] = useState("");
+function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: LibraryView; busy: boolean; canEdit: boolean; onModel: (m: string) => void; onSaved: () => void }) {
   const [done, setDone] = useState("");
-  const [change, setChange] = useState<Change | null>(null);
+  const [change, setChange] = useState<RowChange | null>(null);
   const [historyOf, setHistoryOf] = useState<{ key: string; title: string } | null>(null);
-  const [busy, start] = useTransition();
-  const byModel = view.table === "parts" || view.table === "gaps";
+  const byModel = libTable(view.table)!.byModel;
   const keyAt = view.keyHeader ? view.columns.findIndex((c) => c.header === view.keyHeader) : -1;
 
-  const load = useCallback((model: string | null) => start(async () => {
-    const r = await readLibrary({ table: view.table, model: model ?? undefined }).catch(() => ({ ok: false as const, error: "The library could not be read: try again." }));
-    if (r.ok) { setView(r.data); setError(""); } else setError(r.error);
-  }), [view.table]);
-  const pickModel = (m: string) => { onModel(m); load(m || null); };
-  const saved = (what: string) => { setChange(null); setDone(what); load(view.model); };
+  const saved = (what: string) => { setChange(null); setDone(what); onSaved(); };
   const nameOf = (r: LibraryRowView) => (keyAt >= 0 ? r.cells[keyAt] : `row ${r.key}`);
   const modelOptions = useMemo(() => view.models.map((m) => ({ value: m, label: view.unknownModels.includes(m) ? `${m} (not in Models)` : m })), [view.models, view.unknownModels]);
 
@@ -91,7 +78,7 @@ function LibraryTable({ first, canEdit, onModel }: { first: LibraryView; canEdit
     <section className="space-y-2" aria-busy={busy}>
       <div className="flex flex-wrap items-center gap-2">
         {byModel && (
-          <FilterSelect label="Model" value={view.model ?? ""} onChange={pickModel} options={modelOptions}
+          <FilterSelect label="Model" value={view.model ?? ""} onChange={onModel} options={modelOptions}
             required={view.table === "parts"} allLabel="All models" />
         )}
         <span className="text-xs text-muted tabnum" role="status">
@@ -105,8 +92,7 @@ function LibraryTable({ first, canEdit, onModel }: { first: LibraryView; canEdit
           {view.unknownModels.join(", ")}: listed here, not in Models (BOM).
         </p>
       )}
-      {done && <p className="text-sm text-ok-fg" role="status">{done}</p>}
-      <FormError error={error} />
+      {done && <Note msg={{ ok: true, text: done }} />}
       <TableFrame card className="max-h-[70vh] overflow-auto">
         <table className="w-full text-sm border-collapse">
           <thead className="sticky top-0 z-10">
@@ -138,7 +124,7 @@ function LibraryTable({ first, canEdit, onModel }: { first: LibraryView; canEdit
         </table>
       </TableFrame>
       {change && <RowModal view={view} change={change} onClose={() => setChange(null)} onSaved={saved} />}
-      {historyOf && <HistoryModal title={historyOf.title} query={`table=${AUDIT_TABLE[view.table]}&id=${encodeURIComponent(historyOf.key)}`} onClose={() => setHistoryOf(null)} />}
+      {historyOf && <HistoryModal title={historyOf.title} query={`table=${libTable(view.table)!.model}&id=${encodeURIComponent(historyOf.key)}`} onClose={() => setHistoryOf(null)} />}
     </section>
   );
 }

@@ -7,9 +7,6 @@ import { text } from "./common";
 const TABLE_IDS = LIB_TABLES.map((s) => s.id) as [LibTableId, ...LibTableId[]];
 export const libTableId = z.enum(TABLE_IDS, { error: "Pick a table of the library." });
 
-/** A table's rows: a parts list is read one model at a time (3,000+ rows). */
-export const libraryViewSchema = z.object({ table: libTableId, model: text(60).optional().transform((m) => m || null) });
-
 /** One change to a row: added (key null), changed, or deleted; `version` = the row as read, so a row changed since is
  *  refused. The cells are the file's text in the columns' order; their kinds are the server's to check. */
 export const libraryChangeSchema = z.object({

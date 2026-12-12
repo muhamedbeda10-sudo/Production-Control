@@ -7,6 +7,7 @@ import { TableFrame } from "@/components/DataTable";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { reviewLibraryRow, saveLibraryRow } from "@/app/admin/library/actions";
+import { libTable } from "@/lib/domain/planLibrary";
 import type { LibraryReview, LibraryRowView, LibraryView } from "@/lib/server/planLibrary";
 
 // Admin › Planning library's row change (ADR 0043, #418), loaded only when a row is changed (components/PlanLibrary.tsx).
@@ -20,7 +21,7 @@ const VERB = { add: "Add a row to", edit: "Change", delete: "Delete" } as const;
 export function RowModal({ view, change, onClose, onSaved }: { view: LibraryView; change: RowChange; onClose: () => void; onSaved: (what: string) => void }) {
   const keyAt = view.keyHeader ? view.columns.findIndex((c) => c.header === view.keyHeader) : -1;
   const start0 = change.kind === "add"
-    ? view.columns.map((c) => (view.model && c.header === (view.table === "gaps" ? "BOM (model)" : "model_id") ? view.model : ""))
+    ? libTable(view.table)!.columns.map((c) => (view.model && c.field === "modelId" ? view.model : ""))
     : change.row.cells;
   const [cells, setCells] = useState<string[]>(start0);
   const [review, setReview] = useState<LibraryReview | null>(null);
