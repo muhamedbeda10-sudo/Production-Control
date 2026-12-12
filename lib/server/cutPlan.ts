@@ -73,10 +73,16 @@ export interface PlanImportResult {
  *  open plan that starts by its last day (spec #124, decision 4): those close,
  *  read-only, and the pieces they cut beyond the units Planning counted for
  *  them are carried onto this plan's lines of the same part (decision 13). A
- *  plan older than an open plan on the machines for its days is refused. */
+ *  plan older than an open plan on the machines for its days is refused, and
+ *  so is a re-plan while the plan it re-planned still keeps today (ADR 0072). */
 export async function importPlannerPlan(path: string, by: string | null): Promise<PlanImportResult> {
   const acc = await plannerActuals(path);
   if (!acc?.accepted) throw new UserError("Only a plan accepted in Planning comes onto the machines — accept it there first.");
+  // ADR 0072: a re-plan takes over the day after the one the plan it re-planned keeps. Until that day is over that plan
+  // is the one on the machines: brought in earlier, this one's window would take that day's papers from it
+  if (acc.replan && toISODate((await getRecordingSlot()).date) <= acc.replan.kept_until) {
+    throw new UserError(`This plan is a re-plan: plan ${acc.replan.of} keeps its days up to ${acc.replan.kept_until} and stays on the machines until then. Bring this one in from the day after.`);
+  }
   const plan = await planner<PlannerPlan>(`/api/plan?path=${encodeURIComponent(path)}`, { timeoutMs: 120_000 });
   const { lines, skipped } = planLines(plan, new Date());
   if (lines.length === 0) throw new UserError("The plan has no lines to cut (no day, machine or pieces on any row).");

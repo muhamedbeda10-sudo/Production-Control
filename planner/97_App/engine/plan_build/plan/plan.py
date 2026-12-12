@@ -277,6 +277,11 @@ L=pd.DataFrame([x for v in out.values() for x in v])
 # machine: a line whose rows are all cut already still counts on its day (release item 6) and stays a line of the
 # Machine plan (cut_already.csv). The plan's flags name each day's pieces taken off per order's item, and the pieces no row of this
 # plan takes.
+# ADR 0072 (#518) a re-plan: an entry of the plan it plans again may carry `held` (the units that plan still cuts on its
+# frozen day), `first` (its units owed from the days before it, which this plan cuts) and `sure` (pieces a nesting of
+# the kept days pulls ahead for this plan's units). The pieces cut beyond the complete units belong to the `first`
+# units, then to the `held` ones, then to the rest: this plan takes off the first and the last, by the pieces one unit
+# of the line takes of the part (this plan's own rows), and never less than `sure`. The frozen day's stay with it.
 import os as _os
 CA_IN=json.load(open('cut_ahead.json',encoding='utf-8')) if _os.path.exists('cut_ahead.json') else []
 CA=[]
@@ -284,8 +289,20 @@ _pname=lambda p: re.sub(r'\s+PCs$','',str(p).strip())      # a profile line's pa
 _mat=lambda v: v if isinstance(v,str) and v else 'MS HR'   # a row with no material is mild steel (build_xlsx3)
 _rows={}                                                     # an order's item's part -> its rows, in day order
 for i,k in zip(L.index,zip(L.model,L.mo,L.assy,L.part)) if CA_IN else (): _rows.setdefault(k,[]).append(i)
+_unit={}                                                     # ADR 0072: an order line's part -> [pieces, units] this plan cuts of it
+if any(x.get('held') for x in CA_IN):
+    for k,q,n in zip(zip(L.model,L.so,L.mo,L.assy,L.part),L.qty,L.units): u=_unit.setdefault(k,[0,0]); u[0]+=q; u[1]+=n
+    for pl in (pl for v in prof.values() for pl in v): u=_unit.setdefault((pl['model'],pl['so'],pl['mo'],pl['assy'],_pname(pl['part'])),[0,0]); u[0]+=pl['qty']; u[1]+=pl['units']
+def _mine(x):
+    n=int(x['pieces']); held=int(x.get('held') or 0)
+    if held:
+        k=(x['model'],x['so'],x['mo'],x['assy']); u=_unit.get(k+(canon_name(x['part']),)) or _unit.get(k+(_pname(x['part']),))
+        first=int(x.get('first') or 0); q=u[0]/u[1] if u and u[1] else 0
+        n=min(n,round(first*q))+max(0,n-round((first+held)*q)) if q else 0
+    return max(n,int(x.get('sure') or 0))
 for x in CA_IN:
-    left=int(x['pieces']); src=dict(cut_day=x.get('cut_day',''),source_plan=x.get('source_plan',''))
+    left=_mine(x); src=dict(cut_day=x.get('cut_day',''),source_plan=x.get('source_plan',''))
+    if left<int(x['pieces']): flags.append(('',x['model'],x['assy'],'',f"MO {x['mo'] or '-'}: {int(x['pieces'])-left} pcs of {x['part']} cut already stay with the day the accepted plan keeps (ADR 0072)",0,0))
     for i in sorted(_rows.get((x['model'],x['mo'],x['assy'],canon_name(x['part'])),()),key=lambda i: L.at[i,'so']!=x['so']):
         if left<=0: break
         q=int(L.at[i,'qty']); take=min(left,q)

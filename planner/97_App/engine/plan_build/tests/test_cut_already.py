@@ -93,6 +93,31 @@ def test_a_profile_part_cut_in_more_than_one_size_keeps_its_pieces(tmp_path, mon
     assert g['flags'] == [('', 'M1', 'TN', '', 'MO MO1: 3 pcs of Rod cut already, not taken off: this plan cuts the part in more than one size (ADR 0071)', 0, 0)]
 
 
+def test_a_replan_leaves_the_frozen_days_pieces_with_the_accepted_plan(tmp_path, monkeypatch):
+    """ADR 0072: the pieces cut beyond the complete units belong to the units owed from before the frozen day (first),
+    then to the units that day still cuts (held), then to the rest: the re-plan takes off the first and the last, by the
+    pieces one unit of the line takes (a wall 4, an angle 3, a rod 1), and never less than a kept day's nesting pulled
+    ahead for it (sure)"""
+    g = _plan(tmp_path, monkeypatch, [_piece('Wall', 14, first=1, held=2, sure=4),      # 4 of the unit owed + 2 past the day's 8
+                                      _piece('Angle', 5, held=1),                         # 3 are the day's, 2 past it
+                                      _piece('Rod', 1, held=2, sure=2),                   # the day's own; a nesting pulled 2 ahead
+                                      _piece('Lug', 5, held=1)])                          # no row of this plan: none taken, none flagged as left
+    assert [(r.day, r.mo, r.qty) for r in g['L'].itertuples()] == [('Sun', 'MO1', 2), ('Mon', 'MO1', 8), ('Sun', 'MO2', 4)]
+    assert {d: [(pl['part'], pl['qty']) for pl in v] for d, v in g['prof'].items()} == {'Sun': [('Angle PCs', 4)], 'Mon': [('Angle PCs', 6)]}
+    assert [(x['part'], x['pieces']) for x in g['ledger']] == [('Wall', 6), ('Angle', 2), ('Rod', 2)]
+    kept = [f[4] for f in g['flags'] if 'ADR 0072' in f[4]]
+    assert kept == ['MO MO1: 8 pcs of Wall cut already stay with the day the accepted plan keeps (ADR 0072)',
+                    'MO MO1: 3 pcs of Angle cut already stay with the day the accepted plan keeps (ADR 0072)',
+                    'MO MO1: 5 pcs of Lug cut already stay with the day the accepted plan keeps (ADR 0072)'], g['flags']
+    assert not [f for f in g['flags'] if 'no row of this plan' in f[4]]
+
+
+def test_pieces_of_a_replan_with_no_frozen_units_come_off_whole(tmp_path, monkeypatch):
+    """a line the accepted plan keeps no unit of on its frozen day: its pieces are the re-plan's, as ADR 0071"""
+    g = _plan(tmp_path, monkeypatch, [_piece('Wall', 10, first=2)])
+    assert [(r.day, r.mo, r.qty) for r in g['L'].itertuples()] == [('Mon', 'MO1', 6), ('Sun', 'MO2', 4)]
+
+
 def test_the_ledger_names_the_laser_of_each_row(tmp_path, monkeypatch):
     """the row's own laser; a row cut already in full: its (model, thickness) group's that day, else the first laser
     that cuts the thickness. The Machine plan puts the line on it"""

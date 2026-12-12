@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // approved, starts ONE nested build with the methods picked; it is out of date
 // once the week's plan changes. An accept card is offered only for an app plan
 // whose release check passes in full, and is out of date once the plan is built
-// again.
+// again. A re-plan card (ADR 0072) is made only on a plan the planner says can
+// be planned again, and the accept card of a re-plan says what it takes over.
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {} }));
@@ -17,6 +18,7 @@ import type { User } from "@prisma/client";
 const ctx: ToolCtx = { user: { id: 1, name: "Beda" } as User, hidden: new Set(), now: new Date("2026-12-04T08:00:00Z"), todayISO: "2026-12-04", conversationId: 1 };
 const build = AI_ACTIONS.get("propose_build_plan") as ActionDef<Record<string, unknown>>;
 const accept = AI_ACTIONS.get("propose_accept_plan") as ActionDef<{ path: string }>;
+const replan = AI_ACTIONS.get("propose_replan_plan") as ActionDef<{ path: string }>;
 type Call = { url: string; method: string; body: unknown };
 let calls: Call[] = [];
 let answer: (c: Call) => unknown;
@@ -164,6 +166,20 @@ describe("propose_accept_plan", () => {
     expect(await accept.prepare({ path }, ctx)).toBe(`It cannot be accepted now: ${refusal}`);
     expect(await accept.recheck!({ path }, p.snapshot)).toBe(refusal);
   });
+  it("ADR 0072: the card of a re-plan says what it takes over and what it moved, and the outcome when it comes onto the machines", async () => {
+    const base = answer;
+    const of = { plan: "R1", path: "90_Plans/a.xlsx", frozen_day: "2026-12-12", first_day: "2026-12-13", moved: { days: [], lines: [], totals: { lines: 59, sooner: 18, later: 17, more_units: 6, fewer_units: 3 } } };
+    answer = (c) => (c.url.startsWith("/api/plan/replan") ? { ok: false, reason: "Only an accepted plan is planned again: accept it first", offer: false, of } : base(c));
+    const p = (await accept.prepare({ path }, ctx)) as Proposal;
+    expect(p.changes.find((c) => c.label === "Re-plan")?.after).toBe("Plan R1 keeps 2026-12-12 and the days before it; this plan takes the rest of its units and is the one being cut from 2026-12-13");
+    expect(p.changes.find((c) => c.label === "What it moved")?.after).toBe("59 order lines against that plan's later days: 18 end sooner, 17 end later; 6 units not cut planned again, 3 cut ahead left out");
+    expect(await accept.execute({ path }, ctx.user, p.snapshot)).toMatch(/It is a re-plan: bring it onto the machines \(Machine plan → From Planning\) on 2026-12-13, its first day, not before\.$/);
+    // any other plan (the planner says it is no re-plan, or does not say): neither line, the outcome as before
+    answer = (c) => (c.url.startsWith("/api/plan/replan") ? { ok: false, reason: "x", offer: false, of: null } : base(c));
+    const plain = (await accept.prepare({ path }, ctx)) as Proposal;
+    expect(plain.changes.some((c) => c.label === "Re-plan" || c.label === "What it moved")).toBe(false);
+    expect(plain.snapshot).not.toHaveProperty("replan_first_day");
+  });
   it("is out of date once the plan was built again, and approved accepts it", async () => {
     const p = (await accept.prepare({ path }, ctx)) as Proposal;
     expect(await accept.recheck!({ path }, p.snapshot)).toBeNull();
@@ -171,5 +187,53 @@ describe("propose_accept_plan", () => {
     expect(calls.find((c) => c.url === "/api/plan/accept")?.body).toEqual({ path });
     plan.mtime = 1_700_000_500;
     expect(await accept.recheck!({ path }, p.snapshot)).toMatch(/built again/);
+  });
+});
+
+describe("propose_replan_plan (ADR 0072)", () => {
+  const path = "90_Plans/TX_APP_2026-12-10_101500_WEEK-50/Cutting_Plan_TX_WEEK-50_fit_nesting.xlsx";
+  let plan: Record<string, unknown>;
+  let state: Record<string, unknown>;
+  let building = false;
+  beforeEach(() => {
+    building = false;
+    plan = { name: "Cutting_Plan_TX_WEEK-50_fit_nesting.xlsx", path, mtime: 1_700_000_000, app_run: true, check: { passed: 13, total: 13, verdict: "RELEASE OK" } };
+    state = { ok: true, reason: null, offer: true, plan: "R1", frozen_day: "2026-12-12", first_day: "2026-12-13", units: { CF: 235, TC: 306, TN: 306, CB: 0 }, of: null };
+    answer = (c) => {
+      if (c.url === "/api/busy") return { run: building, sim: false, compare: false };
+      if (c.url === "/api/plans") return [plan];
+      if (c.url.startsWith("/api/plan/replan?")) return state;
+      if (c.url === "/api/plan/replan" && c.method === "POST") return { run_id: "R20261212-220436", folder: "x" };
+      throw new Error(c.url);
+    };
+  });
+
+  it("makes a card with the day the plan keeps, the new plan's first day and the units by the cuts last read", async () => {
+    const p = (await replan.prepare({ path }, ctx)) as Proposal;
+    expect(p).toMatchObject({ title: "Re-plan Cutting_Plan_TX_WEEK-50_fit_nesting.xlsx", risk: "low", snapshot: { path, mtime: 1_700_000_000, frozen_day: "2026-12-12" } });
+    expect(p.changes.find((c) => c.label === "It keeps")?.after).toBe("2026-12-12 and every day before it");
+    expect(p.changes.find((c) => c.label === "The new plan starts")?.after).toBe("2026-12-13");
+    expect(p.changes.find((c) => c.label === "Units to plan again")?.after).toBe("CF 235, TC 306, TN 306 by the cuts last read (they are read again at the build)");
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+  it("is not offered for a plan the planner refuses to plan again, a plan that is gone, or while a plan is being built", async () => {
+    state = { ok: false, reason: "Only a plan of the method Fit the nesting is planned again", offer: false, of: null };
+    expect(await replan.prepare({ path }, ctx)).toBe("This plan cannot be planned again now: Only a plan of the method Fit the nesting is planned again");
+    expect(await replan.prepare({ path: "90_Plans/none.xlsx" }, ctx)).toMatch(/no built plan/);
+    building = true;
+    expect(await replan.prepare({ path }, ctx)).toMatch(/being built/);
+  });
+  it("is out of date once the plan cannot be planned again or keeps another day; approved, starts ONE re-plan of that plan", async () => {
+    const p = (await replan.prepare({ path }, ctx)) as Proposal;
+    expect(await replan.recheck!({ path }, p.snapshot)).toBeNull();
+    state = { ...state, frozen_day: "2026-12-13", first_day: "2026-12-14" };          // the next day: the card's days are old
+    expect(await replan.recheck!({ path }, p.snapshot)).toMatch(/day the plan keeps changed/);
+    state = { ok: false, reason: "Plan R2 already planned this plan again: re-plan that one", offer: true, of: null };
+    expect(await replan.recheck!({ path }, p.snapshot)).toMatch(/already planned this plan again/);
+    state = { ok: true, reason: null, offer: true, plan: "R1", frozen_day: "2026-12-12", first_day: "2026-12-13", units: null, of: null };
+    expect(await replan.execute({ path }, ctx.user, p.snapshot)).toMatch(/^Re-plan R20261212-220436 started for Beda\./);
+    expect(calls.filter((c) => c.method === "POST").map((c) => [c.url, c.body])).toEqual([["/api/plan/replan", { path }]]);
+    building = true;
+    await expect(replan.execute({ path }, ctx.user, p.snapshot)).rejects.toThrow(/being built/);
   });
 });

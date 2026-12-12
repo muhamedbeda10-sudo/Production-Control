@@ -2,11 +2,11 @@
 
 import { useMemo } from "react";
 import { Check, LayoutPanelTop, TriangleAlert } from "lucide-react";
-import { api, ASSY, type Assy, type PlanFit, type PlanFitDay, type PlanFitLater, type PlanPicks } from "@/lib/api";
+import { api, type PlanFit, type PlanFitDay, type PlanFitLater, type PlanPicks } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { num } from "@/lib/format";
 import { lineKey } from "@/lib/manual";
-import { unitsText } from "@/lib/plan";
+import { unitsText, unitsTotal } from "@/lib/plan";
 import { Badge } from "@/components/Badge";
 import { DataGrid, ErrorState, type Col } from "@/components/DataTable";
 import { Alert, FieldLabel, Kpi, KpiStrip, Ltr, SectionCard } from "@/components/primitives";
@@ -20,7 +20,6 @@ import { Alert, FieldLabel, Kpi, KpiStrip, Ltr, SectionCard } from "@/components
 const TITLE = "Days for the operator's nesting";
 const FLAG: Record<PlanFitDay["flags"][number], string> = { low_use: "Low sheet use", over_limit: "Over the sheets a day" };
 
-const aheadSum = (a: Partial<Record<Assy, number>> | undefined) => ASSY.reduce((s, k) => s + (a?.[k] ?? 0), 0);
 
 /** The days of a Fit-the-nesting plan that would nest badly, in the engine's words ([] = none, or another method);
  *  read only while `on` (the Accept dialog is open). `loading` holds the Accept until they are read; `error` = the
@@ -54,10 +53,10 @@ function FitBody({ fit }: { fit: PlanFit }) {
   const dayCols = useMemo<Col<PlanFitDay>[]>(() => [
     { key: "day", label: "Day", className: "tabnum whitespace-nowrap", pin: true },
     { key: "sheets", label: "Sheets (net)", num: true, title: "The day's net sheets, as the rule counted them against the sheets a day", render: (d) => num(d.sheets, 1) },
-    { key: "ahead", label: "Cut ahead", title: "Units this day cuts earlier than Batch by model had them", value: (d) => aheadSum(d.ahead) || null,
-      render: (d) => (aheadSum(d.ahead) ? <Ltr className="tabnum">{unitsText(d.ahead)}</Ltr> : <span className="cell-dim">—</span>) },
-    { key: "over", label: "Over the day limit", title: "Units over the day's units of an assembly, on purpose (this method only)", value: (d) => aheadSum(d.over) || null,
-      render: (d) => (aheadSum(d.over) ? <Ltr className="tabnum">{unitsText(d.over)}</Ltr> : <span className="cell-dim">—</span>) },
+    { key: "ahead", label: "Cut ahead", title: "Units this day cuts earlier than Batch by model had them", value: (d) => unitsTotal(d.ahead) || null,
+      render: (d) => (unitsTotal(d.ahead) ? <Ltr className="tabnum">{unitsText(d.ahead)}</Ltr> : <span className="cell-dim">—</span>) },
+    { key: "over", label: "Over the day limit", title: "Units over the day's units of an assembly, on purpose (this method only)", value: (d) => unitsTotal(d.over) || null,
+      render: (d) => (unitsTotal(d.over) ? <Ltr className="tabnum">{unitsText(d.over)}</Ltr> : <span className="cell-dim">—</span>) },
     { key: "exp", label: "Expected sheets", num: true, title: "Whole sheets by the rough nesting", value: (d) => d.expected?.sheets ?? null },
     { key: "use", label: "Use %", num: true, value: (d) => d.expected?.use_pct ?? null, render: (d) => (d.expected?.use_pct == null ? "" : num(d.expected.use_pct, 1)) },
     { key: "programs", label: "Programs", num: true, value: (d) => d.expected?.programs ?? null },
@@ -86,7 +85,7 @@ function FitBody({ fit }: { fit: PlanFit }) {
           <Kpi label="Sheets a day" value={fit.sheets_per_day ?? "—"} />
           <Kpi label="Plan days" hint="The days this plan takes; Batch by model's days beside it"
             value={<>{fit.days_after ?? days.length}{fit.days_before !== fit.days_after && <span className="text-sm font-normal text-muted"> was {fit.days_before}</span>}</>} />
-          <Kpi label="Cut ahead" value={aheadSum(fit.ahead_units)} hint={`Units cut on an earlier day than Batch by model had them${unitsText(fit.ahead_units) ? `: ${unitsText(fit.ahead_units)}` : ""}`} />
+          <Kpi label="Cut ahead" value={unitsTotal(fit.ahead_units)} hint={`Units cut on an earlier day than Batch by model had them${unitsText(fit.ahead_units) ? `: ${unitsText(fit.ahead_units)}` : ""}`} />
           <Kpi label="Moved later" value={fit.later_sets ?? 0} tone={fit.later_sets ? "text-warn-fg" : ""} hint="Sets the sheets a day moved later than Batch by model had them" />
         </KpiStrip>
         <NestWarnings warnings={warnings} />
@@ -116,7 +115,7 @@ const LINE_COLS = [
 ] as const;
 type Cut = Pick<FirstRow, "units" | "first_day" | "last_day" | "late">;
 const CUT_COLS: Col<Cut>[] = [
-  { key: "units", label: "Units", value: (r) => aheadSum(r.units), className: "whitespace-nowrap", render: (r) => <Ltr className="tabnum">{unitsText(r.units)}</Ltr> },
+  { key: "units", label: "Units", value: (r) => unitsTotal(r.units), className: "whitespace-nowrap", render: (r) => <Ltr className="tabnum">{unitsText(r.units)}</Ltr> },
   { key: "first_day", label: "First cut", className: "tabnum whitespace-nowrap" },
   { key: "last_day", label: "Last cut", className: "tabnum whitespace-nowrap" },
   { key: "late", label: "Late units", title: "Units of the line cut after their cutting due in this plan", value: (r) => r.late || null,

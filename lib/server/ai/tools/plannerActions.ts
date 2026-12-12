@@ -1,6 +1,6 @@
 import "server-only";
 import { UserError } from "@/lib/server/errors";
-import { planner, plannerAcceptRefusal, plannerAccepted, plannerBadNestDays, plannerPost } from "@/lib/server/plannerApi";
+import { planner, plannerAcceptRefusal, plannerAccepted, plannerBadNestDays, plannerPost, plannerReplan } from "@/lib/server/plannerApi";
 import { engineDayLabel, fitRefusal, LEAD_DAYS, NEST_METHODS, NEST_METHOD_LABEL, PLAN_METHODS, PLAN_METHOD_LABEL, planLineText, releasePasses, type FitSettings } from "@/lib/domain/plannerAdvice";
 import { layoutDays, layoutKey, tidyLayout } from "@/lib/domain/dayLayout";
 import { proposeTool } from "../actions";
@@ -16,7 +16,10 @@ import { checkLayout, SESSION_ID, readSession } from "./manualPlan";
 //   - accept a built plan, only when its release check passes in full;
 //   - (#504, ADR 0058) build the plan from the person's saved Day layout (the Manual plan
 //     session the chat edits), rebuild a plan with their batch sizes, nest
-//     chosen days of a built plan.
+//     chosen days of a built plan;
+//   - (#518, ADR 0072) plan an accepted Fit-the-nesting plan again from the
+//     recorded production: the plan keeps the day being cut, a new plan is
+//     built for the rest — accepted on its own card, which says what it takes over.
 
 const TABS = ["planning"] as const;
 /** A run's inputs without the day: a build is the whole week. */
@@ -123,9 +126,13 @@ const acceptPlan: ActionDef<{ path: string }> = {
     if (!p.app_run) return "Only a plan built by the planner app can be accepted.";
     if (!releasePasses(p.check)) return `Its release check does not pass in full (${p.check?.passed ?? 0}/${p.check?.total ?? 0}, ${p.check?.verdict ?? "no check"}) — it cannot be accepted. Read the failed items with get_planner_plan.`;
     // ADR 0046: with or without nesting; the planner refuses a nesting build itself (the plan it was made on is accepted)
-    const [accepted, refused, bad] = await Promise.all([plannerAccepted(input.path), plannerAcceptRefusal(input.path), plannerBadNestDays(input.path)]);
+    const [accepted, refused, bad, rp] = await Promise.all([
+      plannerAccepted(input.path), plannerAcceptRefusal(input.path), plannerBadNestDays(input.path), plannerReplan(input.path).catch(() => null),
+    ]);
     if (accepted === true) return "This plan is already accepted.";
     if (refused) return `It cannot be accepted now: ${refused}`;
+    const of = rp?.of ?? null;      // ADR 0072: a re-plan says what it takes over and what it moved, here as on the planning screen
+    const moved = of?.moved?.totals;
     return {
       title: `Accept ${p.name}`,
       summary: "The plan becomes the plan being cut: its units are the open demand the machines record against, and the backlog it took is settled.",
@@ -134,10 +141,12 @@ const acceptPlan: ActionDef<{ path: string }> = {
         { label: "Release check", after: `${p.check?.passed}/${p.check?.total} passed — ${p.check?.verdict}` },
         // ADR 0067: a Fit-the-nesting plan's days that would nest badly are named before Accept, here as on the planning screen
         ...(bad ?? []).map((w) => ({ label: "Would nest badly", after: w })),
+        ...(of ? [{ label: "Re-plan", after: `Plan ${of.plan} keeps ${of.frozen_day} and the days before it; this plan takes the rest of its units and is the one being cut from ${of.first_day}` }] : []),
+        ...(moved ? [{ label: "What it moved", after: `${moved.lines} order lines against that plan's later days: ${moved.sooner} end sooner, ${moved.later} end later; ${moved.more_units} units not cut planned again, ${moved.fewer_units} cut ahead left out` }] : []),
         { label: "Status", before: "Built", after: "Accepted" },
       ],
       risk: "high",
-      snapshot: { path: p.path, mtime: p.mtime, verdict: p.check?.verdict ?? null },
+      snapshot: { path: p.path, mtime: p.mtime, verdict: p.check?.verdict ?? null, ...(of ? { replan_first_day: of.first_day } : {}) },
     };
   },
   async recheck(input, snapshot) {
@@ -147,10 +156,53 @@ const acceptPlan: ActionDef<{ path: string }> = {
     if (!releasePasses(p.check)) return "Its release check no longer passes in full.";
     return refused;
   },
-  async execute(input, by) {
+  async execute(input, by, snapshot) {
     const r = await plannerPost<{ recorded?: number; carried?: number; conflicts?: number }>("/api/plan/accept", { path: input.path }, { timeoutMs: 120_000 });
     const conflicts = r.conflicts ? `; ${r.conflicts} backlog conflicts wait for a choice in Planning → Plans` : "";
-    return `Accepted by ${by.name}: ${r.recorded ?? 0} rows of units recorded as the open demand, ${r.carried ?? 0} backlog rows carried${conflicts}.`;
+    // ADR 0072: a re-plan comes onto the machines on its first day, not before (the plan it re-planned keeps the day before)
+    const machines = snapshot.replan_first_day ? ` It is a re-plan: bring it onto the machines (Machine plan → From Planning) on ${String(snapshot.replan_first_day)}, its first day, not before.` : "";
+    return `Accepted by ${by.name}: ${r.recorded ?? 0} rows of units recorded as the open demand, ${r.carried ?? 0} backlog rows carried${conflicts}.${machines}`;
+  },
+};
+
+// ---------------------------------------------------------------- #518 (ADR 0072) an accepted plan planned again
+
+const replanPlan: ActionDef<{ path: string }> = {
+  name: "propose_replan_plan", title: "Re-plan from recorded production", access: "planning.plan",
+  description: "PROPOSE planning an ACCEPTED plan of the method Fit the nesting again from the recorded production (ADR 0072), as Planning → the plan → Re-plan does: the plan keeps the day being cut (or its next day when today is not one of its days) and every day before it; a NEW plan is built from the next working day for the units it has not cut and does not keep, with the same method, settings and weekly sheet, the actual cuts read again first, without nesting. It changes nothing by itself: it shows the person an approval card; the re-plan is built only when they tap Approve (a few minutes), and nothing changes on the machines until that new plan is accepted on its own card (propose_accept_plan), after reading what it moved (get_plan_replan). Use when the person says production fell behind or ran ahead of the accepted plan and asks to re-plan or re-schedule the rest. Read get_plan_replan first: it says whether the plan can be planned again and why not.",
+  schema: { type: "object", additionalProperties: false, required: ["path"], properties: { path: PATH } },
+  async prepare(input) {
+    const [busy, p] = await Promise.all([buildBusy(), builtPlan(input.path)]);
+    if (busy) return busy;
+    if (typeof p === "string") return p;
+    const r = await plannerReplan(input.path);
+    if (!r.ok || !r.frozen_day || !r.first_day) return `This plan cannot be planned again now: ${r.reason ?? "the planner refuses it"}`;
+    const units = Object.entries(r.units ?? {}).filter(([, n]) => n > 0).map(([a, n]) => `${a} ${n}`).join(", ");
+    return {
+      title: `Re-plan ${p.name}`,
+      summary: "Builds a new plan of what this plan has not cut, from the recorded production (a few minutes, no nesting). This plan keeps the day being cut and the days before it. Nothing changes until the new plan is accepted.",
+      changes: [
+        { label: "Plan", after: p.name },
+        { label: "It keeps", after: `${r.frozen_day} and every day before it` },
+        { label: "The new plan starts", after: r.first_day },
+        { label: "Units to plan again", after: units ? `${units} by the cuts last read (they are read again at the build)` : "Read at the build" },
+        { label: "Method and settings", after: "The plan's own: Fit the nesting, its sheets a day, orders first and typed oven days, the same weekly sheet" },
+      ],
+      risk: "low",
+      snapshot: { path: p.path, mtime: p.mtime, frozen_day: r.frozen_day },
+    };
+  },
+  async recheck(input, snapshot) {
+    const gone = await planUnchanged(input, snapshot);
+    if (gone) return gone;
+    const r = await plannerReplan(input.path);
+    if (!r.ok) return r.reason ?? "The planner refuses the re-plan now.";
+    return r.frozen_day === snapshot.frozen_day ? null : "The day the plan keeps changed since the card was made.";
+  },
+  async execute(input, by) {
+    await assertFree();
+    const r = await plannerPost<{ run_id: string }>("/api/plan/replan", { path: input.path }, { timeoutMs: 120_000 });
+    return `Re-plan ${r.run_id} started for ${by.name}. It takes a few minutes and shows in Planning → Plans when done; read what it moved with get_plan_replan before proposing to accept it.`;
   },
 };
 
@@ -301,4 +353,4 @@ const nestDays: ActionDef<NestInput> = {
   },
 };
 
-export const PLANNER_ACTION_TOOLS = [proposeTool(buildPlan), proposeTool(acceptPlan), proposeTool(buildManualPlan), proposeTool(batchSizes), proposeTool(nestDays)] as const;
+export const PLANNER_ACTION_TOOLS = [proposeTool(buildPlan), proposeTool(acceptPlan), proposeTool(replanPlan), proposeTool(buildManualPlan), proposeTool(batchSizes), proposeTool(nestDays)] as const;

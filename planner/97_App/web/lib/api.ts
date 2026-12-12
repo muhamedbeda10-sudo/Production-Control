@@ -224,6 +224,34 @@ export interface PlanFit {
   /** ADR 0069 the plan's own inputs and their price; null = the plan has none */
   picks?: PlanPicks | null;
 }
+export interface ReplanCut { date: string; day: string; units: number }
+/** a line whose days or units the re-plan changed: more = units the accepted plan had not cut, fewer = units cut ahead,
+ *  sooner / later = the day the line ends, days = other days with the same end; ends = the day the line ends against
+ *  the accepted plan, whatever its units (the totals' sooner / later count it) */
+export interface ReplanLine extends LineRef {
+  assy: Assy; units_before: number; units_after: number; change: "more" | "fewer" | "sooner" | "later" | "days";
+  ends: "sooner" | "later" | "same";
+  before: ReplanCut[]; after: ReplanCut[];
+}
+/** units per assembly of the accepted plan's day (before) and the re-plan's (after); date "" = past the week */
+export interface ReplanDay { date: string; day: string; before: Record<Assy, number>; after: Record<Assy, number> }
+export interface ReplanMoved {
+  days: ReplanDay[]; lines: ReplanLine[];
+  totals: { lines: number; sooner: number; later: number; more_units: number; fewer_units: number };
+}
+/** the plan a re-plan plans again: it keeps frozen_day and the days before it, the re-plan starts on first_day.
+ *  moved = null while that plan's folder is gone. */
+export interface ReplanOf { plan: string; path: string | null; frozen_day: string; first_day: string; moved: ReplanMoved | null }
+/** ADR 0072 /api/plan/replan, a plan's re-plan side: `offer` = it is an accepted plan of the method Fit the nesting,
+ *  `ok` = it can be planned again now (else `reason`), with the day it keeps (frozen_day), the re-plan's first day and
+ *  the units the re-plan would take; replaced_by = the accepted re-plan that took its later days over; of = the plan
+ *  this one plans again (it is a re-plan), else null. */
+export interface PlanReplan {
+  offer: boolean; ok: boolean; reason: string | null; plan?: string;
+  frozen_day?: string | null; first_day?: string | null; units?: Partial<Record<Assy, number>> | null;
+  replaced_by?: string; replaced_by_path?: string | null; kept_until?: string;
+  of: ReplanOf | null;
+}
 /** a line of the plan's own inputs as the plan cut it: its units per assembly, its first and last cutting day, and its
  *  units cut after their cutting due (a typed oven day: after that day's cutting due) */
 export interface PickedLine extends LineRef { units: Partial<Record<Assy, number>>; first_day: string; last_day: string; late: number }
@@ -459,6 +487,9 @@ export const api = {
   makeDxf: (path: string) => post<{ started: boolean }>("/api/plan/dxf", { path }),
   planNestPreview: (path: string) => call<NestPreview>(`/api/plan/nest_preview?path=${q(path)}`),
   planFit: (path: string) => call<PlanFit>(`/api/plan/fit?path=${q(path)}`),
+  planReplan: (path: string) => call<PlanReplan>(`/api/plan/replan?path=${q(path)}`),
+  /** ADR 0072 "Re-plan from recorded production": a new plan of the accepted plan's own inputs. 400 + message when not possible. */
+  replanPlan: (path: string) => post<{ run_id: string; folder: string }>("/api/plan/replan", { path }),
   drawNestPreview: (path: string) => post<{ redrawn: boolean; sheets?: number }>("/api/plan/nest_preview/draw", { path }),
   planBatch: (path: string) => call<PlanBatch>(`/api/plan/batch?path=${q(path)}`),
   /** D211 Beda's batch sizes {model: K} (0 = back to the best): the same plan is built again with them */

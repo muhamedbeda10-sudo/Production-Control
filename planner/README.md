@@ -68,5 +68,6 @@ opened on the planner's own port is sent there). Then Production-Control is the 
   accepted plan's complete units from its own machine records, and each part's pieces cut beyond them, which the next
   build takes off its plan, ADR 0071), at every build and when the New plan page or a plan's Actual cuts tab opens;
   nothing posts them and the Actual cuts screen is read-only. A build waits while Production Control does not answer
-  or an accepted plan is not on its machines yet.
+  or an accepted plan is not on its machines yet. A re-plan (ADR 0072) comes onto the machines there on its first day:
+  until then its cuts are read through the nearest plan of its chain that is on the machines, so a build does not wait for it.
 Without the key the planner works alone on its library files and uploads, as before.
