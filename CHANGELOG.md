@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Changed
+- Plan Tracker (TR, LV, MB): a row's plan-month pill shows only on an order of an older month than the newest listed (or the one picked); the same "Dec 26" on every row is gone (#452). The picked-filter chips ("Only: No parts map", Clear all) sit in the top bar with the filters, and the notes under the cards (the marks' key, the MTR's last day, shot blast on no order, no parts map) are one line (#457).
+- Orders: "Plan changes" moved into the filter bar, so the whole bar goes up into the top bar instead of a bar of its own under it (#457).
+- Closing: the top panel "Waiting to close" is now "Finished, not on Closing yet", with one line saying what it is (finished on the Plan Tracker, not on the Closing log; TR when delivered per the MTR, LV and MB when painted) and plainer column names (#457).
+
 ## 2026-12-12 afternoon (dev `651c197` into master: one capacity source, old tables dropped, a plan accepted without nesting, the Riyadh clock, sheets filled from the week)
 
 ### Deploy notes
