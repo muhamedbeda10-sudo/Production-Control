@@ -9,6 +9,9 @@ import { weeksInForce } from "./weeks";
 import type { OrderStage, Order, WeekMO, WeekMissing, UnitField, ReportDay } from "./types";
 import type { InputRecords, FgTransfer, MoFollowUp, WeeklyPlanLine } from "./inputs/tables";
 
+/** How many working days ahead of its due day an open order is judged at risk (ADR 0062, Beda 12-12: three). */
+export const RISK_WORKDAYS = 3;
+
 export interface WeeklyPlanOfDeps extends ReportDay {
   I: InputRecords;
   calcByKey: Record<string, OrderStage[]>;
@@ -140,13 +143,42 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
     o.activeOnDay = o.finishedOnDay > 0 || (isNum(o.deliveredOnDay) && o.deliveredOnDay > 0) || fgtToday || mofToday;
     o.showOpen = o.plannedQty > 0 && (o.activeOnDay || (o.status !== 'Completed' && o.planStatus !== 'Finished'));
   });
+  // The line's projection (what is still to make on it up to and including this order, by rank, over its target a day,
+  // on working days; an order the plan marks Finished has nothing left to make): a delayed MO's Expected delivery, and
+  // every open order's projected finish (ADR 0062).
+  // each line's queue once: its counted orders by rank, with what is left up to each rank
+  const lineKey = (l: Cell) => (isNum(l) ? 'n:' + l : 's:' + lc(str(l)));
+  const queues = new Map<string, { rank: number; upTo: number }[]>();
+  orders.filter(function (p) { return !eq(p.status, 'Completed') && p.planStatus !== 'Finished'; }).sort(function (a, b) { return a.rank - b.rank; }).forEach(function (p) {
+    const k = lineKey(p.lineLabel), q = queues.get(k) ?? [], last = q[q.length - 1];
+    if (last && last.rank === p.rank) last.upTo += p.remaining; else q.push({ rank: p.rank, upTo: (last ? last.upTo : 0) + p.remaining });
+    queues.set(k, q);
+  });
+  function queueTo(o: Order): number {
+    const q = queues.get(lineKey(o.lineLabel)) ?? [];
+    let lo = 0, hi = q.length; while (lo < hi) { const m = (lo + hi) >> 1; if (q[m].rank <= o.rank) lo = m + 1; else hi = m; }
+    return lo === 0 ? 0 : q[lo - 1].upTo;
+  }
+  function projected(o: Order): number | '' {
+    const q = queueTo(o), t = target(o.lineLabel);
+    return (t === null || !isNum(t) || t === 0 || !rdNum) ? '' : workdayIntl(RD, ceil(q / t), weekend);
+  }
+  const riskTo = rdNum ? workdayIntl(RD, RISK_WORKDAYS, weekend) : null;
+  const riskSeen = new Set<string>(); // an MO on two plan rows is judged once, on its first row (as Delayed)
   orders.forEach(function (o) {
+    // ADR 0062: an open order is at risk when its due day is within the next RISK_WORKDAYS working days and the line's
+    // projection finishes it after that day. TX's due day is the weekly sheet's in force, as for Delayed; an order with no
+    // due day or no target is not judged.
+    const open = o.status === 'In Progress' && o.planStatus !== 'Finished' && o.remaining > 0;
+    o.projectedFinish = open || o.status === 'Delayed' ? projected(o) : '';
+    const due = o.tab === 'TX' ? (o.week && isNum(o.week.due) ? o.week.due : null) : (isNum(o.dueDate) ? o.dueDate : null);
+    const mk = blank(o.mo) ? '' : o.tab + '|' + moKey(o.mo);
+    o.atRisk = open && riskTo !== null && due !== null && due >= RD && due <= riskTo && isNum(o.projectedFinish) && o.projectedFinish > due && !riskSeen.has(mk);
+    if (o.atRisk && mk !== '') riskSeen.add(mk);
     if (o.status !== 'Delayed') { o.expectedDelivery = ''; return; }
     if (isNum(o.expectedTyped)) { o.expectedDelivery = o.expectedTyped; return; }
     if (o.week && isNum(o.week.lastDay) && rdNum && o.week.lastDay >= RD) { o.expectedDelivery = o.week.lastDay; return; } // newest weekly sheet
-    let q = 0; orders.forEach(function (p) { if (eq(p.lineLabel, o.lineLabel) && p.rank <= o.rank && !eq(p.status, 'Completed')) q += p.remaining; });
-    const t = target(o.lineLabel);
-    o.expectedDelivery = (t === null || !isNum(t) || t === 0 || !rdNum) ? '' : workdayIntl(RD, ceil(q / t), weekend);
+    o.expectedDelivery = o.projectedFinish;
   });
   return { wkCur, wkCurStart, WCOMP };
 }

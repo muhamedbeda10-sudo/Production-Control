@@ -15,6 +15,7 @@
     "lib/server/ai/tools/tracker.ts": 1
   },
   "custom plan": {},
+  "cut factor": {},
   "cutting library": {
     "components/report/PartsMaps.tsx": 6,
     "lib/server/partsMap.ts": 2,
@@ -25,6 +26,13 @@
     "lib/domain/audit.ts": 2,
     "lib/server/ai/guides/core.ts": 1,
     "lib/server/ai/tools/floorReads.ts": 1
+  },
+  "daily report": {
+    "components/ShiftHistory.tsx": 2,
+    "lib/server/ai/tools/floorReads.ts": 1,
+    "lib/server/ai/tools/productionReport.ts": 1,
+    "lib/tracking/excelReport.ts": 5,
+    "lib/tracking/mtrSync.ts": 1
   },
   "delivery note": {},
   "env switch": {},
@@ -46,6 +54,11 @@
   "rule check": {},
   "self check": {},
   "set part": {},
+  "sheet cut times": {
+    "lib/domain/access.ts": 1,
+    "lib/domain/permissions.ts": 1,
+    "lib/domain/planLibrary.ts": 1
+  },
   "shot blast": {
     "components/MasterTrackerTable.tsx": 2,
     "components/MtrNote.tsx": 1,
@@ -65,6 +78,7 @@
   "sub-assembly": {},
   "supply sheet": {},
   "tail nest": {},
+  "the bot": {},
   "TX": {
     "app/capacity/SimulationPanel.tsx": 1,
     "lib/domain/workerSections.ts": 3,

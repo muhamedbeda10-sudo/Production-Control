@@ -1,15 +1,15 @@
 import pandas as pd, json, math, os, re, collections
-import machines as MC
+import machines as MC, parts_source, cut_time as CT
 MS=MC.from_env()          # #256: the machines active in Plant setup (machines.json for the release check)
-P=pd.read_pickle('../P.pkl'); A=pd.read_pickle('../A.pkl'); B=pd.read_pickle('../B.pkl')
+P=parts_source.load()        # ADR 0053: the library's cut parts as the app sent them (was a frozen pickle)
+A=pd.read_pickle('../A.pkl'); B=pd.read_pickle('../B.pkl')
 MADE=list(json.load(open('sched.json')))      # the days this build makes
 # D184 (Beda 04-12: a day of a build is that day of the week plan): when the build makes only some days, make_demand also writes
 # sched_week.json = the schedule of the plan they are days of. The Bodor rows (L.pkl) are made for ALL its days, so the pieces
 # cut ahead (D076) and the pull-ahead of the nesting are those of the week plan; profiles, fins and flags only for the days made
 S=json.load(open('sched_week.json' if os.path.exists('sched_week.json') else 'sched.json'))
-GRP={'TN':'TN','MB':'TN','FF':'TN','CF':'CF','TC':'TC','AR':'TC','CB':'CB'}
-A['grp']=A.set_group.map(GRP)
-P['grp']=P.set_group.map(GRP)
+GRP=parts_source.GRP
+A['grp']=A.set_group.map(GRP)      # P carries its plan group (grp) from the library
 def canon_name(p):
     # D073: a drawing label that starts with a rating tag '(1KV_4500A) Non magnetic plate' -> 'Non magnetic plate (1KV_4500A)'
     return re.sub(r'^\s*\((\d[^)]*)\)\s*(\S.*)$', r'\2 (\1)', str(p))
@@ -29,9 +29,6 @@ for i in B[miss].index:
     g=A[(A.model==B.at[i,'model'])&(A.fb.str[:-3]==fb[:-3])]
     B.at[i,'grp']=g.grp.iloc[0] if len(g) else None
 SH={'1220x2440':(1220,2440),'2440x1220':(1220,2440),'1500x3000':(1500,3000),'':(1220,2440)}
-MINS={1.5:9,2:10,3:12,4:8.5,5:31,6:36,8:45,10:55,12:65,16:90,20:120}   # min per 1220x2440 sheet incl. load (calibration 30-11, med-low)
-def mins(t): 
-    k=min(MINS,key=lambda x:abs(x-t)); return MINS[k]
 UTIL=0.85
 def tfmt(t): return int(t) if float(t).is_integer() else t
 # ERP sheets per unit by (model,grp,thk,size) in ACTUAL sheet size
@@ -295,48 +292,39 @@ for x in CA_IN:
     if left>0: flags.append(('cut ahead','',x['model'],x['assy'],x['part'],f'{left} pcs cut ahead not in this plan (D076)'))
 if CA: L=L[L.qty>0].reset_index(drop=True)
 json.dump(CA,open('cut_ahead_applied.json','w',newline='\n'),indent=1,default=str)
-# ---- Bodor assignment: nest group = (model, thk) per day, not split; LPT by minutes, prefer machine already on that thk.
-# Only the Bodors active in Plant setup (#256, machines.py); one active Bodor takes every group
+# ---- Bodor assignment (machines.share): nest group = (model, thk) per day, not split; LPT by minutes, prefer machine already on that thk.
+# Only the Bodors active in Plant setup (#256, machines.py); one active Bodor takes every group. A thickness goes only on
+# a Bodor whose Plant setup range holds it (#492, ADR 0054); none does = it stays planned on the active ones, flagged,
+# and release item 3 fails. A row's minutes are each laser's own (#493, ADR 0057, cut_time.py: the library's cut
+# parameters x the machine's speed setting, on the row's cut length and pierces): a group goes to the Bodor that would
+# finish it first (no parameters in the library at all: the share goes by sheets). The minutes only share the groups
+# between the Bodors that cut them, never a day or a quantity
 BOD=MC.lasers(MS)
 L['std']=L.apply(lambda r: r.sheets*(SH[r['size']][0]*SH[r['size']][1])/(1220*2440),axis=1)
-L['min']=L.apply(lambda r: r['std']*mins(r.thk),axis=1)
+TM=CT.Timer(MS); TM.weigh(L,BOD)                                          # each row's minutes on each Bodor
 L['machine']=''
 load={}
+# ADR 0056: a What-if with a laser down, used in the plan: make_demand writes laser_down.json (plan day: plan codes down);
+# that day's share leaves those lasers out (every laser down = all of them, flagged, as a thickness no laser cuts)
+DOWN=json.load(open('laser_down.json')) if os.path.exists('laser_down.json') else {}
 for day,dl in L.groupby('day',sort=False):
-    grp=dl.groupby(['model','thk'])['min'].sum().sort_values(ascending=False)
-    ld={k:0.0 for k in BOD}; th={k:set() for k in BOD}
-    for (m,t),mn in grp.items():
-        o=sorted(ld,key=lambda k:ld[k]); a,b=o[0],o[-1]
-        pick=a
-        if t in th[b] and t not in th[a] and ld[b]+mn-ld[a] < 120: pick=b
-        ld[pick]+=mn; th[pick].add(t)
-        L.loc[(L.day==day)&(L.model==m)&(L.thk==t),'machine']=pick
-    # improve balance: move or swap whole (model, thk) nest groups between the 2 Bodors while the max load drops
-    asg={k:L.loc[(L.day==day)&(L.model==k[0])&(L.thk==k[1]),'machine'].iloc[0] for k in grp.index}
-    for _ in range(200 if len(BOD)>1 else 0):
-        a_,b_=sorted(ld,key=lambda k:-ld[k]); best=None; cur=ld[a_]
-        for k1,v1 in grp.items():
-            if asg[k1]!=a_: continue
-            nm=max(ld[a_]-v1,ld[b_]+v1)
-            if nm<cur-0.5 and (best is None or nm<best[0]): best=(nm,k1,None)
-            for k2,v2 in grp.items():
-                if asg[k2]!=b_ or v2>=v1: continue
-                nm=max(ld[a_]-v1+v2,ld[b_]+v1-v2)
-                if nm<cur-0.5 and (best is None or nm<best[0]): best=(nm,k1,k2)
-        if not best: break
-        _,k1,k2=best
-        ld[a_]-=grp[k1]; ld[b_]+=grp[k1]; asg[k1]=b_
-        if k2 is not None: ld[b_]-=grp[k2]; ld[a_]+=grp[k2]; asg[k2]=a_
-    for k,mch in asg.items(): L.loc[(L.day==day)&(L.model==k[0])&(L.thk==k[1]),'machine']=mch
-    load[day]={k:float(round(v/60,1)) for k,v in ld.items()}
+    up=[k for k in BOD if MC.CODE[k] not in DOWN.get(day,())]
+    if not up: flags.append((day,'','','','no laser up (laser down in the What-if)',0,0))
+    L.loc[L.day==day,'machine'],mins,none=TM.share_day(dl,up or BOD)
+    flags+=[(day,m,'',t,'no active laser cuts this thickness in Plant setup',0,0) for m,t in none]
+    load[day]={k:float(round(mins.get(k,0.0)/60,1)) for k in BOD}
+L['min']=[r['min:'+r.machine] for _,r in L.iterrows()]                    # the row's minutes on the Bodor it is on
+L=L.drop(columns=['min:'+k for k in BOD])
 L.to_pickle('L.pkl')
 if len(MADE)<len(S):      # D184: the other days of the week plan are not written by this build
     prof,fins,load=({d:x[d] for d in MADE if d in x} for x in (prof,fins,load))
     flags=[f for f in flags if f[0] not in S or f[0] in MADE]
-json.dump(dict(prof=prof,fins=fins,load=load,flags=flags),open('other.json','w', newline='\n'),indent=1,default=str)
+# cut_time: what the Bodor hours rest on (#493): each laser's speed setting, the thicknesses read from a neighbouring row
+OTHER=dict(prof=prof,fins=fins,load=load,flags=flags,cut_time=TM.notes(zip(L.machine,L.mat,L.thk)))
+json.dump(OTHER,open('other.json','w', newline='\n'),indent=1,default=str)
 # nest_plan.py (freeze 03-12): build_xlsx3 adds flags to other.json; other_plan.json keeps plan.py's own copy so a later
 # 'Generate nesting' re-run of build_xlsx3 starts from the same input
-json.dump(dict(prof=prof,fins=fins,load=load,flags=flags),open('other_plan.json','w', newline='\n'),indent=1,default=str)
+json.dump(OTHER,open('other_plan.json','w', newline='\n'),indent=1,default=str)
 print(load)
 for f in flags: print(f)
 print(L.groupby(['day','machine','thk','size','mat']).sheets.sum().round(2))

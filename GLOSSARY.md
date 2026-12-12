@@ -70,6 +70,15 @@ A shift paper from the floor (production per machine, or attendance), photograph
 _Avoid_: sheet, form (the printed blank is the form)
 _Arabic_: الورقة
 
+**Factory WhatsApp number**:
+The one official WhatsApp number of the plant (Meta's Cloud API). A person whose number is on their account writes to it one to one; the assistant answers as that person and every change comes as a card with Confirm / Reject buttons (ADR 0064).
+_Avoid_: the bot
+_Arabic_: رقم واتساب المصنع
+
+**WhatsApp relay**:
+Until the factory number exists, Hermes on the server passes the messages registered numbers send Beda's own WhatsApp to the app and sends back its replies (ADR 0064). It answers nothing itself and writes nothing.
+_Arabic_: جسر الواتساب (هرمز)
+
 **Log**:
 Every recorded row of production and attendance, with its **Paper**. A wrong row is voided, never deleted.
 _Avoid_: entries, daily log
@@ -79,6 +88,11 @@ _Arabic_: السجل
 What was already done on an **MO** before recording began, typed once per **Stage**.
 _Avoid_: balance (a balance is what a weekly plan carries over)
 _Arabic_: الرصيد الافتتاحي
+
+**Count**:
+What was found done on the floor for an **MO**, **Stage** and part at the end of a day, in plan units. From the next day it replaces the **Opening** and every **Paper** up to that day; papers after it add on top.
+_Avoid_: correction, adjustment (nothing is changed: the papers stay in the **Log**)
+_Arabic_: الجرد
 
 **MTR**:
 The material transfer report: what was handed from the factory to the next area, per **SO** and **BoM**. A TR component supplied in the MTR is delivered.
@@ -104,6 +118,11 @@ _Arabic_: المنتهي
 _Avoid_: produced, output (alone)
 _Arabic_: المُنتَج في اليوم
 
+**Reserved loose part**:
+Pieces of a **Key part** recorded for an **MO** (or pooled onto it, ADR 0050) that are not yet in a whole **Unit**; they wait for the other key parts. The report's Sources tab lists them per MO with the pieces still short.
+_Avoid_: loose (alone), leftover, spare
+_Arabic_: قطع محجوزة سايبة
+
 **Achievement**:
 How far an **MO** is, from 0 to 100%: the average of its **Components**, each the average of its making **Stages**.
 _Avoid_: progress, completion
@@ -113,6 +132,31 @@ _Arabic_: نسبة الإنجاز
 A TR **MO** with **Backlog** in the **Weekly plan in force**, or past one of its dates there with the component not delivered; an LV or MB **MO** past the end of its plan month.
 _Avoid_: late (alone), overdue
 _Arabic_: متأخر
+
+**At risk**:
+An open **MO** not **Delayed** yet, due within 3 working days, whose **Projected finish** falls after its due day (ADR 0062).
+_Avoid_: late, behind
+_Arabic_: معرّض للتأخير
+
+**Stopped**:
+An **MO** started and not finished on which no paper was placed on its line's last 2 recorded days; it waits at its first making stage not done, or on hold (ADR 0063).
+_Avoid_: stuck (in the app's words), idle
+_Arabic_: واقف
+
+**Projected finish**:
+The day the line would finish an open **MO** at its pace: what the line still has to make up to it, by plan rank, over the line's target a day, on working days.
+_Avoid_: forecast, ETA
+_Arabic_: الانتهاء المتوقع
+
+**Delay note**:
+What is typed on a **Delayed** **MO** for management: a reason from one fixed list, a recovery plan (one line) and an expected completion date (else the engine's computed one). Kept as an MO Follow-up row, newest up to the report day wins (ADR 0060).
+_Avoid_: comment, remark
+_Arabic_: سبب التأخير وخطة التعافي
+
+**Management report**:
+The report day for management, per **MO** of the three lines: planned vs done by shift, supplied to Area 2, remaining, status, **Achievement** and shortage, expected completion and **Delay note**; Dashboard › Management report and its Excel file (ADR 0060).
+_Avoid_: daily report (the sheet's Daily Report tab is another thing)
+_Arabic_: تقرير الإدارة اليومي
 
 **Closing**:
 Confirming on the ERP (Odoo) an **MO** the factory finished: a TR component when delivered, an LV or MB order when painted.
@@ -214,9 +258,19 @@ _Avoid_: toggle, setting (a Settings value is a figure the plant keeps), env swi
 ## Planning
 
 **Planning library**:
-The transformer models, their cut parts and gaps, the sheet cut minutes by thickness and the fin machine's rate by kVA that the planner plans with. Kept in the app's database and edited on Admin → Planning library (ADR 0043); the planner reads it back as its library files.
+The transformer models, their cut parts and gaps, the sheet cut minutes by thickness, each laser's **Laser cut parameters** and the fin machine's rate by kVA that the planner plans with. Kept in the app's database and edited on Admin → Planning library (ADR 0043); the planner reads it back as its library files.
 _Avoid_: cutting library (the Cut parts table alone), library CSVs, planner database
 _Arabic_: مكتبة التخطيط
+
+**Laser cut parameters**:
+A laser's cut speed (mm/s) and time of one pierce (s) for a material class (Carbon or Stainless) and a thickness, as read off the machine. A **Planning library** table; with the machine's **Speed setting** they give the minutes of a laser row: cut length / (cut speed x speed setting) + pierces x pierce time (ADR 0057).
+_Avoid_: sheet cut times (the old minutes per sheet by thickness), cut factor
+_Arabic_: بارامترات قص الليزر
+
+**Speed setting**:
+The share of its parameter speed a machine really cuts at, typed on the machine in Plant setup as "Cutting speed (%)" (blank = 100; 35 on the two Bodors, Beda 12-12).
+_Avoid_: factor, override, correction
+_Arabic_: نسبة سرعة القص
 
 **Plan method**:
 How the days of a plan are chosen: As file, Batch by model, Complete sets, Least scrap (automatic), or **Manual**.

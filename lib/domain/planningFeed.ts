@@ -4,6 +4,9 @@
 //     Plan, PlanOrder, PlanSchedule) — the planner's demand and due dates;
 //     each MO's line, kVA, rating and quantity are the Plan Tracker's (the
 //     engine's plan rows: the old order registry is empty since 09-12);
+//   • the backlog the engine adds to the week (ADR 0049: what earlier sheets dated, is not cut and the sheet forgot to
+//     carry): written into the row's remark as balances, one per week owed, so the planner plans each like a balance
+//     the sheet wrote, oldest week first (ADR 0052);
 //   • the machines: Plant setup (app/api/planning/machines).
 // Pure: the weekly plan's rows shaped as the planner takes them.
 
@@ -25,6 +28,8 @@ export interface WeeklyPlanFeed {
     total: number;
     days: Record<string, ItemQty>;
     balance: (ItemQty & { fromWeek: number | null }) | null;
+    /** what the engine adds (ADR 0049 / 0052), one entry per week owed, oldest first; already in `remark` */
+    added?: (ItemQty & { fromWeek: number })[];
     remark: string;
   }[];
 }
@@ -39,6 +44,17 @@ export interface FeedOrderIn {
   targetQty: number;
   remark: string | null;
 }
+/** A backlog line the engine adds to the week (lib/tracking/engine/weekBacklog.ts): `fromWeek` = the oldest week still
+ *  owed, `due` = a day of that week (serial) to order the weeks across a year end. */
+export interface FeedAddedIn {
+  mo: string;
+  bom: string;
+  soi: string;
+  item: string;
+  qty: number;
+  fromWeek: number;
+  due: number;
+}
 export interface FeedScheduleIn {
   mo: string;
   item: string;
@@ -47,6 +63,7 @@ export interface FeedScheduleIn {
 }
 
 const zero = (): ItemQty => ({ CF: 0, TC: 0, TN: 0, CB: 0 });
+const moKeyOf = (mo: string) => mo.trim().toUpperCase();
 const isFeedItem = (s: string): s is FeedItem => (FEED_ITEMS as readonly string[]).includes(s);
 
 /** The week a balance remark names ("BALANCE W48", "balance from week 47"). */
@@ -55,14 +72,22 @@ export function balanceWeek(remark: string | null | undefined): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** A balance as the sheet writes it and the planner reads it (parse_balances, D069): '2 CF, 5 TN BLNC FRM WEEK-47'. */
+export function balancePhrase(b: ItemQty & { fromWeek: number }): string {
+  return `${FEED_ITEMS.filter((it) => b[it] > 0).map((it) => `${b[it]} ${it}`).join(", ")} BLNC FRM WEEK-${String(b.fromWeek).padStart(2, "0")}`;
+}
+
 /** The weekly plan as the planner takes it: one row per MO, each oven day's
  *  CF/TC/TN/CB, and the balance carried in — the planner's own figure from
- *  the remark when given, else what the week targets beyond its days. */
+ *  the remark when given, else what the week targets beyond its days — and
+ *  what the engine adds, as balance phrases in the remark (an MO the sheet
+ *  left out gets a row of its own). */
 export function weeklyPlanFeed(
   plan: { planNo: number; startISO: string },
   orders: readonly FeedOrderIn[],
   schedules: readonly FeedScheduleIn[],
   info: ReadonlyMap<string, { kva: string | null; rating: string | null; planQty: number }>,
+  added: readonly FeedAddedIn[] = [],
 ): WeeklyPlanFeed {
   const ovenDays = [...new Set(schedules.filter((s) => s.qty > 0).map((s) => s.ovenISO))].sort();
   const byMo = new Map<string, WeeklyPlanFeed["rows"][number] & { grid: ItemQty; target: ItemQty; given: ItemQty; hasGiven: Set<FeedItem>; remarks: Set<string> }>();
@@ -96,13 +121,31 @@ export function weeklyPlanFeed(
     d[s.item] += s.qty;
     r.grid[s.item] += s.qty;
   }
+  // the engine's lines join their MO's row (the sheet's and the import's spellings of an MO meet), per week owed
+  type Owed = { q: ItemQty & { fromWeek: number }; due: number };
+  const bySpelling = new Map([...byMo.values()].map((r) => [moKeyOf(r.mo), r]));
+  const owed = new Map<WeeklyPlanFeed["rows"][number], Map<number, Owed>>();
+  for (const a of added) {
+    if (!isFeedItem(a.item) || a.qty <= 0) continue;
+    const k = moKeyOf(a.mo);
+    let r = bySpelling.get(k);
+    if (!r) bySpelling.set(k, (r = rowOf({ mo: a.mo, bom: a.bom, soi: a.soi || null })));
+    let weeks = owed.get(r);
+    if (!weeks) owed.set(r, (weeks = new Map()));
+    let w = weeks.get(a.fromWeek);
+    if (!w) weeks.set(a.fromWeek, (w = { q: { ...zero(), fromWeek: a.fromWeek }, due: a.due }));
+    w.q[a.item] += a.qty;
+    w.due = Math.min(w.due, a.due);
+  }
   const rows = [...byMo.values()].map((r) => {
-    const remark = [...r.remarks].join(" · ");
+    const adds = [...(owed.get(r)?.values() ?? [])].sort((a, b) => a.due - b.due).map((w) => w.q);
+    const sheetRemark = [...r.remarks].join(" · ");
+    const remark = [sheetRemark, ...adds.map(balancePhrase)].filter(Boolean).join(" · ");
     const bal = zero();
     // per item: the planner's own figure where it gave one, else the week's target beyond its days
     for (const it of FEED_ITEMS) bal[it] = r.hasGiven.has(it) ? r.given[it] : Math.max(0, r.target[it] - r.grid[it]);
     const any = FEED_ITEMS.some((it) => bal[it] > 0);
-    return { model: r.model, so: r.so, mo: r.mo, kva: r.kva, kv: r.kv, total: r.total, days: r.days, balance: any ? { ...bal, fromWeek: balanceWeek(remark) } : null, remark };
+    return { model: r.model, so: r.so, mo: r.mo, kva: r.kva, kv: r.kv, total: r.total, days: r.days, balance: any ? { ...bal, fromWeek: balanceWeek(sheetRemark) } : null, ...(adds.length ? { added: adds } : {}), remark };
   });
   rows.sort((a, b) => a.model.localeCompare(b.model) || a.mo.localeCompare(b.mo));
   return { week: plan.planNo, start: plan.startISO, end: ovenDays[ovenDays.length - 1] ?? plan.startISO, ovenDays, rows };
@@ -116,18 +159,17 @@ export function feedInfoFromTracker(
   mos: Iterable<string>,
   tracker: { tr: readonly { mo: string; kva: string | null; rating: string | null; required: number }[]; lv: readonly { mo: string }[] } | null,
 ): { lv: Set<string>; info: Map<string, { kva: string | null; rating: string | null; planQty: number }> } {
-  const key = (mo: string) => mo.trim().toUpperCase();
-  const lvMos = new Set((tracker?.lv ?? []).map((r) => key(r.mo)));
+  const lvMos = new Set((tracker?.lv ?? []).map((r) => moKeyOf(r.mo)));
   const tr = new Map<string, { kva: string | null; rating: string | null; planQty: number }>();
   for (const r of tracker?.tr ?? []) {
-    const k = key(r.mo), was = tr.get(k);
+    const k = moKeyOf(r.mo), was = tr.get(k);
     if (!was || (!was.kva && r.kva)) tr.set(k, { kva: r.kva, rating: r.rating, planQty: Math.max(was?.planQty ?? 0, r.required) });
     else was.planQty = Math.max(was.planQty, r.required);
   }
   const lv = new Set<string>(), info = new Map<string, { kva: string | null; rating: string | null; planQty: number }>();
   for (const mo of mos) {
-    if (lvMos.has(key(mo)) && !tr.has(key(mo))) lv.add(mo);
-    const i = tr.get(key(mo));
+    if (lvMos.has(moKeyOf(mo)) && !tr.has(moKeyOf(mo))) lv.add(mo);
+    const i = tr.get(moKeyOf(mo));
     if (i) info.set(mo, i);
   }
   return { lv, info };

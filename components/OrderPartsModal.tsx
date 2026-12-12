@@ -13,6 +13,7 @@ import { formatDate, formatQty } from "@/lib/domain/format";
 import type { OrderParts, OrderPartsStage } from "@/lib/tracking/engine/types";
 import type { ProductLine } from "@/lib/domain/lines";
 import { partsMapHref } from "@/lib/domain/links";
+import { stageWaits, type StageWait } from "@/lib/domain/rules/stageWaits";
 
 // The Parts window: an MO's (#390) or a BoM's over all its MOs (#404). Each component's stages to date (plan, whole units
 // done, left) and, where a stage is recorded by Parts #, every part of the BoM's Parts Map: pieces per unit, needed, done,
@@ -34,13 +35,23 @@ function StateBadge({ of }: { of: { left: number; done: number; missing?: boolea
 
 const stageWord = (s: OrderPartsStage) => s.stage || "All stages done";
 
+/** A stage's wait in words (#475): units ready from the stage before, or the stage (and its parts) it waits on. */
+function WaitCell({ w, lead = false }: { w: StageWait; lead?: boolean }) {
+  if (w.kind === "done") return <span className="text-muted">—</span>;
+  if (w.kind === "ready") return <span className="text-ok-fg font-semibold" title={`Made at ${w.from}, not here yet: ready to work`}>{formatQty(w.units)} ready from {w.from}</span>;
+  const parts = w.parts.map((p) => `${p.no !== null ? `#${p.no}` : p.name} ×${formatQty(p.short)}`).join(", ");
+  return <span title={parts ? `${w.on}'s next unit is held back by these parts (pieces short)` : `Nothing ready from ${w.on} yet`}>{lead && "Waits on "}{w.on}{parts && <span className="text-bad-fg font-semibold">: {parts}</span>}</span>;
+}
+
 /** The rows of one block: a row per component x stage, its parts under it (only what is left when `show` is "left"). On a
- *  phone the red Next unit stands for the State column. */
+ *  phone the red Next unit stands for the State column and the wait sits under the stage's name. */
 function PartsTable({ block, show }: { block: OrderParts; show: Show }) {
   const name = block.mo || block.soi || block.fgBom;
-  const rows = block.components.flatMap((c) =>
-    c.stages.map((s) => ({ c, s, parts: show === "left" ? s.parts.filter((p) => p.left > 0) : s.parts }))
-      .filter(({ s, parts }) => show === "all" || s.left > 0 || parts.length > 0));
+  const rows = block.components.flatMap((c) => {
+    const waits = stageWaits(c.stages);
+    return c.stages.map((s, k) => ({ c, s, wait: waits[k], parts: show === "left" ? s.parts.filter((p) => p.left > 0) : s.parts }))
+      .filter(({ s, parts }) => show === "all" || s.left > 0 || parts.length > 0);
+  });
   if (!rows.length) return <EmptyState compact icon={Puzzle} title={show === "left" ? "Nothing left to make" : "No components on the plan"} />;
   return (
     <TableFrame density="own" enlarge={false}>
@@ -53,19 +64,21 @@ function PartsTable({ block, show }: { block: OrderParts; show: Show }) {
             <th scope="col" className="hidden sm:table-cell">Needed</th><th scope="col" className="hidden sm:table-cell">Done</th>
             <th scope="col" title="Pieces still to make for every unit left">Left</th>
             <th scope="col" title="Pieces still short to finish the next whole unit">Next unit</th>
+            <th scope="col" className="hidden sm:table-cell" title="Units the stage before made that this stage can work now, or the stage and the parts it waits on">Waits on</th>
             <th scope="col" className="hidden sm:table-cell">State</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ c, s, parts }) => (
+          {rows.map(({ c, s, wait, parts }) => (
             <Fragment key={`${c.component}|${s.stage}`}>
               <tr className="font-semibold">
-                <td className="log-wrap">{c.component} · {stageWord(s)}</td>
+                <td className="log-wrap">{c.component} · {stageWord(s)}{wait.kind !== "done" && <span className="sm:hidden block text-xs font-normal"><WaitCell w={wait} lead /></span>}</td>
                 <td className="hidden sm:table-cell text-muted">units</td>
                 <td className="hidden sm:table-cell tabnum">{formatQty(s.plan)}</td>
                 <td className="hidden sm:table-cell tabnum">{formatQty(s.done)}</td>
                 <td className="tabnum">{formatQty(s.left)}</td>
                 <td className="tabnum text-muted">{s.nextUnit === null ? "—" : `unit ${formatQty(s.nextUnit)}`}</td>
+                <td className="hidden sm:table-cell log-wrap text-xs font-normal"><WaitCell w={wait} /></td>
                 <td className="hidden sm:table-cell"><StateBadge of={s} /></td>
               </tr>
               {parts.map((p) => (
@@ -76,6 +89,7 @@ function PartsTable({ block, show }: { block: OrderParts; show: Show }) {
                   <td className="hidden sm:table-cell tabnum">{formatQty(p.done)}</td>
                   <td className="tabnum">{formatQty(Math.max(p.left, 0))}</td>
                   <td className={`tabnum ${p.missing ? "text-bad-fg font-semibold" : ""}`}>{p.next === null ? "—" : formatQty(p.next)}</td>
+                  <td className="hidden sm:table-cell" aria-hidden />
                   <td className="hidden sm:table-cell"><StateBadge of={p} /></td>
                 </tr>
               ))}

@@ -1,0 +1,274 @@
+import "server-only";
+import { actorOf } from "@/lib/server/access";
+import { inputsStamp, logRowCells, logView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
+import { intakeVocabInForce } from "@/lib/server/intakeVocab";
+import { checkPaperRows, paperRowFlags, recordPaperRows } from "@/lib/server/paperIntake";
+import { Refusal } from "@/lib/server/action";
+import { UserError } from "@/lib/server/errors";
+import { AHEAD_MAX, attCells, factoryNow, logCells, shiftDay, shiftNow, SHIFT_NAMES, attDraftOf, logDraftOf, type AttDraft, type LogDraft, type RowFlag } from "@/lib/tracking/intake";
+import { logFixOf, logRowWords, rowSubject, type LogFix } from "@/lib/tracking/recordingLog";
+import { logChangeSchema } from "@/lib/schemas/log";
+import { addDaysISO } from "@/lib/domain/dateSlicer";
+import type { MovedMo } from "@/lib/tracking/recordingLog";
+import type { LogChange } from "@/lib/server/tracking";
+import { proposeTool } from "../actions";
+import { capped, guarded, json } from "./result";
+import type { AiActionChange as AiActionChangeRow } from "@/lib/domain/aiActions";
+import type { NumberSchema } from "@/lib/domain/aiInput";
+import type { ActionDef, ReadTool } from "./types";
+
+// Recording and the Log, as the assistant does them for the person (ADR 0061): it records papers typed in the chat and
+// fixes, voids or puts back recorded rows — each a card prepared by the screens' own checks (Read papers'
+// lib/server/paperIntake.ts, the Log's reviewLogChange) and, approved, saved by the screens' own writes as that person,
+// marked in Change history as the assistant's. It reads the lists a row is checked against and the Log's rows.
+
+const DAY = { type: "string", format: "date", description: "A day, YYYY-MM-DD (the shift's start day)." } as const;
+const SHIFT = { type: "string", enum: [...SHIFT_NAMES], description: "Day or Night." } as const;
+export const TEXT = (description: string, maxLength = 120) => ({ type: "string", maxLength, description }) as const;
+const NUM = (description: string): NumberSchema => ({ type: ["number", "null"], minimum: 0, maximum: 100_000, description });
+
+/** The screens a recorded row's figures show on (refreshed once a card is approved). */
+export const TRACKING_SCREENS = ["/tracker", "/log", "/dashboard", "/trace", "/shifts", "/"] as const;
+
+// ---------------------------------------------------------------- reads
+
+/** The lists, narrowed to the entries holding `search` (any case). */
+const narrowed = (xs: readonly string[], search: string | undefined) => {
+  const s = search?.trim().toLowerCase();
+  return s ? xs.filter((x) => x.toLowerCase().includes(s)) : xs;
+};
+
+const getRecordingLists: ReadTool<{ search?: string }> = {
+  kind: "read", name: "get_recording_lists", title: "Reading the recording lists", access: "papers.record", cacheable: true,
+  description: "The lists a recorded row is checked against — stages, machines, departments (attendance), FGs, parts, the open MOs and BOMs — and the shift running now (its day and Day / Night). Read it before propose_record_papers or a fix with propose_log_change: a row is refused unless its stage, machine, FG, part, MO and BOM are written exactly as these lists have them. `search` narrows every list to the entries holding that text (an MO's digits, a machine's name).",
+  schema: { type: "object", additionalProperties: false, properties: { search: TEXT("Text the entries must hold, any case (e.g. 49333, BOD, core). Left out: the whole lists.", 60) } },
+  run: guarded(async (i, ctx) => {
+    const inp = await trackingInputs();
+    if (!inp) return { ok: false, text: "The report has no inputs yet." };
+    const v = await intakeVocabInForce(inp);
+    const lists = Object.fromEntries((["stages", "machines", "depts", "fgs", "parts", "mos", "boms"] as const).map((k) => [k, capped(narrowed(v[k], i.search), String)]));
+    return json({ shiftNow: shiftNow(factoryNow(ctx.now)), ...lists });
+  }, "read the recording lists"),
+};
+
+const VOIDED = ["live", "voided", "all"] as const;
+const getLogRows: ReadTool<{ from: string; to?: string; mo?: string; machine?: string; stage?: string; line?: string; rows?: (typeof VOIDED)[number] }> = {
+  kind: "read", name: "get_log_rows", title: "Reading the Log", access: "log.read", cacheable: true,
+  description: "The recorded rows of a day or a period, as the Log page lists them — production rows (id, day, shift, stage, machine, FG, part, Parts #, qty, MO, BOM, line, where the engine placed it, who recorded it and from what, voided or not) and attendance rows (id, day, shift, department, present, absent, overtime). The ids are what propose_log_change fixes, voids or puts back. At most 31 days at once; narrow with mo / machine / stage / line.",
+  schema: {
+    type: "object", additionalProperties: false, required: ["from"],
+    properties: {
+      from: DAY, to: { ...DAY, description: "The last day (default: the same day)." },
+      mo: TEXT("Only rows naming this MO, or placed on it (any part of its number)."), machine: TEXT("Only rows of this machine (any part of its name)."),
+      stage: TEXT("Only rows of this stage."), line: { type: "string", enum: ["TR", "LV", "MB"], description: "Only rows of this line." },
+      rows: { type: "string", enum: [...VOIDED], description: "live (default), voided or all." },
+    },
+  },
+  run: guarded(async (i) => {
+    const to = i.to ?? i.from;
+    if (to < i.from || addDaysISO(i.from, 30) < to) return { ok: false, text: "Pick a period of at most 31 days, from before to." };
+    const v = await logView(i.from, to);
+    if (!v) return { ok: false, text: "The report has no inputs yet." };
+    const has = (x: string, want?: string) => !want || x.toLowerCase().includes(want.toLowerCase());
+    const shown = (voided: unknown) => (i.rows ?? "live") === "all" || ((i.rows ?? "live") === "voided") === !!voided;
+    const log = v.entries.filter((e) => shown(e.voided) && (has(e.mo, i.mo) || has(e.placedMo, i.mo)) && has(e.machine, i.machine) && has(e.stage, i.stage) && (!i.line || e.line === i.line));
+    const att = i.mo || i.machine || i.stage || i.line ? [] : v.att.filter((a) => shown(a.voided));
+    return json({
+      from: v.from, to: v.to,
+      production: { count: log.length, ...capped(log, (e) => ({ id: e.id, day: e.day, shift: e.shift, stage: e.stage, machine: e.machine, fg: e.fg, part: e.part, partsNo: e.partsNo || undefined, qty: e.qty, mo: e.mo, bom: e.bom, line: e.line, placed: e.placed, note: e.note || undefined, by: e.by, source: e.source, voided: e.voided ?? undefined })) },
+      attendance: { count: att.length, ...capped(att, (a) => ({ id: a.id, day: a.day, shift: a.shift, dept: a.dept, present: a.present, absent: a.absent, overtime: a.overtime, by: a.by, voided: a.voided ?? undefined })) },
+    }, [{ label: "Log", href: `/log?day=${v.from}${v.to !== v.from ? `&to=${v.to}` : ""}` }]);
+  }, "read the Log"),
+};
+
+// ---------------------------------------------------------------- record papers
+
+interface ProdIn { date?: string; shift?: string; stage: string; machine?: string; fg?: string; part?: string; qty: number; parts_no?: string; mo?: string; bom?: string; note?: string; ahead_reason?: string; record_anyway?: boolean }
+interface AttIn { date?: string; shift?: string; dept: string; present: number; absent?: number | null; vacation?: number | null; rental?: number | null; overtime?: number | null; leadman?: number | null; note?: string; replace?: boolean }
+interface RecordIn { production?: ProdIn[]; attendance?: AttIn[] }
+
+/** What the card was made on: the rows as checked (their day and shift filled), and the inputs' stamp. */
+interface RecordSnap { at: number | null; log: LogDraft[]; att: AttDraft[] }
+
+/** Where a typed row says it came from, in its note and the recording's source. */
+const FROM_CHAT = "a chat message";
+/** The most rows one card holds: every one is shown, so the person approves only what they saw. */
+const MAX_PRODUCTION = 60, MAX_ATTENDANCE = 30, MAX_LOG_ROWS = 100;
+/** The MOs that move, listed up to this many (the rest counted). */
+const MAX_MOVED = 40;
+
+/** The rows as Read papers' review holds them, typed cell by cell as every recording path types them (audit AI-5); what
+ *  the person did not name, the shift running now. */
+export function chatDrafts(input: RecordIn, now: Date): { log: LogDraft[]; att: AttDraft[] } {
+  const clock = factoryNow(now), running = shiftNow(clock);
+  // a shift named with no day is its last one begun (a night paper typed in the morning is last night's)
+  const when = (r: { date?: string; shift?: string }) => {
+    const shift = SHIFT_NAMES.find((s) => s === r.shift);
+    if (r.date) return { date: r.date, shift: shift ?? "" };
+    return shift ? { date: shiftDay(clock.today, shift, clock), shift } : running;
+  };
+  return {
+    log: (input.production ?? []).map((r) => logDraftOf({ ...r, ...when(r), partsNo: r.parts_no, ahead: r.ahead_reason, anyway: r.record_anyway === true, sure: true, file: -1 })),
+    att: (input.attendance ?? []).map((r) => attDraftOf({ ...r, ...when(r), anyway: r.replace === true, sure: true, file: -1 })),
+  };
+}
+
+const flagWords = (f: RowFlag) => f.why.join(", ");
+const attWords = (r: AttDraft) => `${rowSubject("att", attCells(r, ""))}: ${r.present ?? 0} present${r.absent ? `, ${r.absent} absent` : ""}${r.overtime ? `, ${r.overtime} h overtime` : ""}`;
+const movedLine = (m: MovedMo): AiActionChangeRow => ({ label: `MO ${m.mo}`, before: `${m.was.done} done${m.was.status ? ` · ${m.was.status}` : ""}`, after: `${m.now.done} done${m.now.status ? ` · ${m.now.status}` : ""}` });
+/** The MOs that move, the first MAX_MOVED listed and the rest counted. */
+export const movedLines = (moved: readonly MovedMo[]): AiActionChangeRow[] =>
+  [...moved.slice(0, MAX_MOVED).map(movedLine), ...(moved.length > MAX_MOVED ? [{ label: "More MOs", after: `${moved.length - MAX_MOVED} more move` }] : [])];
+
+const ROW_FIELDS = {
+  date: { ...DAY, description: "The shift's start day, YYYY-MM-DD. Left out: the shift running now." },
+  shift: { ...SHIFT, description: "Day or Night. Left out with no date: the shift running now." },
+} as const;
+
+const recordPapers: ActionDef<RecordIn> = {
+  name: "propose_record_papers", title: "Record production", access: "papers.record", screens: TRACKING_SCREENS,
+  description: "PROPOSE recording production and / or attendance the person typed in the chat (a paper's lines, a quantity made, a department's people), as Read papers records a paper — all three lines TR, LV and MB, by machine and Parts #. It changes nothing by itself: it shows the person an approval card with every row and the MOs whose figures move; the rows are recorded only when they tap Approve, as them, checked again then. Write each field exactly as get_recording_lists has it. A row the person gave no day or shift for takes the shift running now (the card shows it). A refusal says which row and why: fix the row, or ask the person (a row ahead of the stage before needs their reason in ahead_reason; a row already recorded or a possible re-read needs their yes in record_anyway; a department's attendance already recorded is replaced only with replace).",
+  schema: {
+    type: "object", additionalProperties: false,
+    properties: {
+      production: {
+        type: "array", maxItems: MAX_PRODUCTION, description: `Production rows: one per machine, part (or Parts #) and order, as a paper's line. At most ${MAX_PRODUCTION} on a card: more go on another card.`,
+        items: {
+          type: "object", additionalProperties: false, required: ["stage", "qty"],
+          properties: {
+            ...ROW_FIELDS, stage: TEXT("The stage, as the lists have it."), machine: TEXT("The machine (needed on cutting / punching)."), fg: TEXT("The FG code."), part: TEXT("The part / component, as the lists have it."),
+            qty: { type: "number", minimum: 0, maximum: 100_000, description: "The pieces (or units) made." }, parts_no: TEXT("The Parts # as the paper writes it (1, 3-5).", 60),
+            mo: TEXT("The MO, as the lists have it."), bom: TEXT("The BOM."), note: TEXT("A note kept on the row.", 300),
+            ahead_reason: TEXT("Only when the person said why this row goes past the stage before (welding ahead of cutting).", AHEAD_MAX),
+            record_anyway: { type: "boolean", description: "Only when the person said to record a row flagged as already recorded / a possible re-read." },
+          },
+        },
+      },
+      attendance: {
+        type: "array", maxItems: MAX_ATTENDANCE, description: "Attendance rows: one per department and shift.",
+        items: {
+          type: "object", additionalProperties: false, required: ["dept", "present"],
+          properties: {
+            ...ROW_FIELDS, dept: TEXT("The department, as the lists have it (depts)."), present: { type: "number", minimum: 0, maximum: 2000, description: "People present." },
+            absent: NUM("People absent."), vacation: NUM("On vacation."), rental: NUM("Rented workers."), overtime: NUM("Overtime hours."), leadman: NUM("Leadmen."), note: TEXT("A note kept on the row.", 300),
+            replace: { type: "boolean", description: "Only when the person said to replace the department's attendance already recorded for that shift." },
+          },
+        },
+      },
+    },
+  },
+  parse: (raw) => {
+    const r = raw as RecordIn;
+    return (r.production?.length ?? 0) + (r.attendance?.length ?? 0) ? r : "Give at least one production or attendance row.";
+  },
+  async prepare(input, ctx) {
+    const { log, att } = chatDrafts(input, ctx.now);
+    const { ahead } = await checkPaperRows(log, att, ctx.user);
+    const noWhy = log.flatMap((r, i) => (ahead[i].length && !r.ahead ? [`production row ${i + 1} (${ahead[i][0]})`] : []));
+    if (noWhy.length) return `Ahead of the stage before: ${noWhy.join("; ")}. Ask the person why and send it as ahead_reason on the row, or fix the row.`;
+    const flags = await paperRowFlags(log, att, []);
+    const hard = [...(flags?.log ?? []).map((f, i) => (f?.hard ? `production row ${i + 1}: ${flagWords(f)}` : "")), ...(flags?.att ?? []).map((f, i) => (f?.hard ? `attendance row ${i + 1}: ${flagWords(f)}` : ""))].filter(Boolean);
+    if (hard.length) return `These rows cannot be recorded: ${hard.join("; ")}.`;
+    const ask = [
+      ...log.flatMap((r, i) => (flags?.log[i] && !r.anyway ? [`production row ${i + 1}: ${flagWords(flags.log[i]!)} (record_anyway)`] : [])),
+      ...att.flatMap((r, i) => (flags?.att[i] && !r.anyway ? [`attendance row ${i + 1}: ${flagWords(flags.att[i]!)} (${flags.att[i]!.replaces ? "replace" : "record_anyway"})`] : [])),
+    ];
+    if (ask.length) return `Flagged: ${ask.join("; ")}. Tell the person and ask whether to record them anyway; send their yes on the row, or leave the row out.`;
+    // a yes counts only for the flag the person was told of: a row flagged after the card refuses at the save
+    log.forEach((r, i) => { if (!flags?.log[i]) delete r.anyway; });
+    att.forEach((r, i) => { if (!flags?.att[i]) delete r.anyway; });
+    const cells = log.map((r, i) => logCells(r, FROM_CHAT, ahead[i].length ? r.ahead : undefined));
+    const review = cells.length ? await reviewInputsChange(`chat|${JSON.stringify(cells)}`, (inp) => ({ log: [...inp.log, ...cells] })) : null;
+    const rows: AiActionChangeRow[] = [
+      ...log.map((r, i) => ({ label: `Production ${i + 1}`, after: `${logRowWords(cells[i])} · ${[r.machine, r.mo || r.bom || r.fg, r.partsNo && `Parts # ${r.partsNo}`].filter(Boolean).join(" · ")}${r.anyway ? " (recorded anyway)" : ""}` })),
+      ...att.map((r, i) => ({ label: `Attendance ${i + 1}`, after: `${attWords(r)}${r.anyway ? " (replaces the recorded one)" : ""}` })),
+      ...movedLines(review?.moved ?? []),
+    ];
+    const what = [log.length && `${log.length} production row${log.length === 1 ? "" : "s"}`, att.length && `${att.length} attendance row${att.length === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
+    return {
+      title: `Record ${what}`,
+      summary: `Recorded as Read papers records a paper, typed in the chat, by ${ctx.user.name ?? "you"} through the assistant. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on the Log after.`,
+      changes: rows, risk: "low",
+      snapshot: { at: review?.at ?? (await inputsStamp()), log, att } satisfies RecordSnap as unknown as Record<string, unknown>,
+    };
+  },
+  // the rows are checked again under the tracking lock when they are recorded (duplicates, the line, the clock)
+  recheck: async () => null,
+  async execute(_input, by, snapshot) {
+    const s = snapshot as unknown as RecordSnap;
+    const out = await recordPaperRows({ log: s.log, att: s.att, files: [] }, by, { source: FROM_CHAT });
+    if (out instanceof Refusal) throw new UserError(out.error);
+    return `Recorded by ${by.name} through the assistant: ${out.log} production and ${out.att} attendance rows (recording ${out.recording}${out.replaced ? `, ${out.replaced} attendance rows replaced` : ""}).`;
+  },
+};
+
+// ---------------------------------------------------------------- the Log: fix, void, put back
+
+const KINDS = ["fix", "void", "restore"] as const;
+interface LogIn { kind: (typeof KINDS)[number]; row_ids: number[]; set?: Partial<Record<keyof LogFix, string | number | null>>; reason?: string; record_anyway_ids?: number[] }
+
+/** The fix the screen would send: the row as it is, with the fields the person named. */
+async function changeOf(input: LogIn): Promise<LogChange | string> {
+  const anyway = input.record_anyway_ids ?? [];
+  if (input.kind === "void") return { kind: "void", ids: input.row_ids, reason: input.reason ?? "" };
+  if (input.kind === "restore") return { kind: "restore", ids: input.row_ids, anyway };
+  if (input.row_ids.length !== 1) return "A fix is one row at a time: send its id alone.";
+  const id = input.row_ids[0];
+  const row = await logRowCells(id);
+  if (!row) return `Row ${id} is not a production row of the Log — read the ids with get_log_rows.`;
+  const fix = { ...logFixOf(row), ...(input.set ?? {}) };
+  const parsed = logChangeSchema.safeParse({ kind: "fix", id, fix, anyway });
+  return parsed.success ? parsed.data : parsed.error.issues.map((x) => x.message).join("; ");
+}
+
+const FIX_FIELDS = {
+  day: DAY, shift: SHIFT, stage: TEXT("The stage."), machine: TEXT("The machine."), fg: TEXT("The FG."), part: TEXT("The part."),
+  qty: NUM("The quantity."), mo: TEXT("The MO."), bom: TEXT("The BOM."),
+} as const;
+
+const logChange: ActionDef<LogIn> = {
+  name: "propose_log_change", title: "Change recorded rows", access: "papers.fix", screens: TRACKING_SCREENS,
+  description: "PROPOSE a change to rows already recorded, as the Log page makes it: fix ONE production row's fields (day, shift, stage, machine, FG, part, qty, MO, BOM — only the fields in `set` change; the Parts # and note stay), void rows (production or attendance — never deleted: kept struck through, left out of every figure; needs the person's reason), or put voided rows back. It changes nothing by itself: it shows an approval card with each row before → after and the MOs whose figures move; it is saved only when they tap Approve, as them, and only while nothing was recorded since. Read the rows' ids with get_log_rows first. A fixed or put-back row that meets one already recorded is flagged: ask the person, and send their yes in record_anyway_ids.",
+  schema: {
+    type: "object", additionalProperties: false, required: ["kind", "row_ids"],
+    properties: {
+      kind: { type: "string", enum: [...KINDS], description: "fix one production row, void rows, or restore (put back) voided rows." },
+      row_ids: { type: "array", minItems: 1, maxItems: MAX_LOG_ROWS, items: { type: "integer", minimum: 1 }, description: `The rows' ids (get_log_rows). At most ${MAX_LOG_ROWS} on a card.` },
+      set: { type: "object", additionalProperties: false, properties: FIX_FIELDS, description: "fix only: the fields that change, as the recording lists write them." },
+      reason: TEXT("Why (void: required; kept in Change history).", 300),
+      record_anyway_ids: { type: "array", maxItems: MAX_LOG_ROWS, items: { type: "integer", minimum: 1 }, description: "Rows the person said to count although flagged." },
+    },
+  },
+  async prepare(input) {
+    const change = await changeOf(input);
+    if (typeof change === "string") return change;
+    if (change.kind === "void" && !change.reason.trim()) return "A void needs the person's reason: ask why, and send it as reason.";
+    const r = await reviewLogChange(change);
+    if (!r) return "The report has no inputs yet.";
+    if ("error" in r) return r.error;
+    if (!r.rows) return "Nothing changes: the rows are already as asked.";
+    const ticked = new Set(change.kind === "void" ? [] : change.anyway);
+    const ask = r.flags.filter((f) => !ticked.has(f.id));
+    if (ask.length) return `Flagged: ${ask.map((f) => `row ${f.id} (${f.what}): ${f.why.join(", ")}`).join("; ")}. Ask the person whether to count them anyway; send their yes in record_anyway_ids.`;
+    const verb = { fix: "Fix", void: "Void", restore: "Put back" }[change.kind];
+    return {
+      title: `${verb} ${r.rows} recorded row${r.rows === 1 ? "" : "s"}`,
+      summary: `${verb === "Fix" ? "The row is fixed" : verb === "Void" ? "The rows are voided (kept struck through, left out of every figure; they can be put back)" : "The rows count again"}, as the Log does it, by the person through the assistant. ${r.moved.length ? `${r.moved.length} MO${r.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."}`,
+      changes: [...(r.lines ?? []).map((l) => ({ label: `Row ${l.id}`, before: l.before, after: l.after })), ...movedLines(r.moved), ...(input.reason ? [{ label: "Reason", after: input.reason }] : [])],
+      risk: change.kind === "fix" && r.rows === 1 ? "low" : "high",
+      snapshot: { at: r.at, change } as unknown as Record<string, unknown>,
+    };
+  },
+  async recheck(_input, snapshot) {
+    return (await inputsStamp()) === snapshot.at ? null : "Something was recorded or changed since the card was made: ask again.";
+  },
+  async execute(input, by, snapshot) {
+    const change = snapshot.change as LogChange;
+    const r = await saveLogChange(change, snapshot.at as number, actorOf(by), input.reason ?? "");
+    if ("stale" in r) throw new UserError("Something was recorded since the card was made: ask again.");
+    if ("error" in r) throw new UserError(r.error);
+    return `${r.rows} row${r.rows === 1 ? "" : "s"} ${change.kind === "fix" ? "fixed" : change.kind === "void" ? "voided" : "put back"} by ${by.name} through the assistant.`;
+  },
+};
+
+export const RECORD_TOOLS = [getRecordingLists, getLogRows, proposeTool(recordPapers), proposeTool(logChange)] as const;

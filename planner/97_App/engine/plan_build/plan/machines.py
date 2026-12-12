@@ -1,7 +1,9 @@
 # The machines a plan may put work on (#256, ADR 0033; Plant setup owns the machine list, ADR 0014). The runner reads
-# Plant setup and passes {plan code: active} as PLAN_MACHINES; plan.py keeps it in machines.json beside its rows, so the
-# later steps of the build (release_check2, a nesting re-run) read the same list. No list (Production Control not
-# connected, no plan codes in Plant setup, a build made before #256) = every machine, as before.
+# Plant setup and passes each plan code's record as PLAN_MACHINES: {plan code: {active, thk: [thinnest, thickest] mm, an
+# open end = null, speed: its cutting speed setting in %, null = 100}} (#492, ADR 0054; speed #493, ADR 0057; a build
+# made before them kept the active flag alone: {plan code: active}, still read). plan.py keeps it in machines.json beside its rows, so the later steps of the build (release_check2, a nesting
+# re-run) read the same list. No list (Production Control not connected, no plan codes in Plant setup, a build made
+# before #256) = every machine and every thickness, as before.
 import json, os
 
 CODE = {'Bodor 1': 'BOD1', 'Bodor 2': 'BOD2', 'Hegstar': 'HEG', 'Saw': 'SAW', 'Fin machine': 'FIN'}   # lib/domain/cutPlan.ts
@@ -10,13 +12,19 @@ FILE = 'machines.json'
 INACTIVE, UNKNOWN = 'inactive in Plant setup', 'not in Plant setup'
 
 
+def _records(ms):
+    """the list as every helper here reads it: one record per plan code (a build made before #492 kept the active flag
+    alone: no thickness range)"""
+    return ms and {c: v if isinstance(v, dict) else {'active': bool(v)} for c, v in ms.items()}
+
+
 def from_env():
     """PLAN_MACHINES of this build, kept in machines.json for its later steps; None = not known"""
     s = os.environ.get('PLAN_MACHINES', '').strip()
     ms = json.loads(s) if s else None
     with open(FILE, 'w', newline='\n') as f:
         json.dump(ms, f, indent=1, sort_keys=True)
-    return ms
+    return _records(ms)
 
 
 def load():
@@ -24,17 +32,33 @@ def load():
     if not os.path.exists(FILE):
         return None
     with open(FILE) as f:
-        return json.load(f)
+        return _records(json.load(f))
 
 
-def off(machine, ms):
-    """why the plan may not put work on this machine, '' when it may"""
+def cuts(machine, thk, ms):
+    """Plant setup's thickness range of the machine holds this plate thickness (#492, ADR 0054). No list, no plan code
+    there or no range typed = it does"""
+    lo, hi = (ms or {}).get(CODE.get(machine), {}).get('thk') or (None, None)
+    return (lo is None or thk >= lo) and (hi is None or thk <= hi)
+
+
+def speed(machine, ms):
+    """the share of its parameter speed the machine really cuts at: Plant setup's "Cutting speed (%)" (#493, ADR 0057).
+    No list, no plan code there or nothing typed = 1"""
+    pct = (ms or {}).get(CODE.get(machine), {}).get('speed')
+    return pct / 100 if pct else 1.0
+
+
+def off(machine, ms, thk=None):
+    """why the plan may not put work on this machine (thk = the plate thickness of a laser row), '' when it may"""
     if ms is None:
         return ''
     code = CODE.get(machine)
     if code not in ms:
         return UNKNOWN
-    return '' if ms[code] else INACTIVE
+    if not ms[code]['active']:
+        return INACTIVE
+    return '' if thk is None or cuts(machine, thk, ms) else f'does not cut {thk:g} mm in Plant setup'
 
 
 def inactive(machine, ms):
@@ -48,6 +72,39 @@ def lasers(ms):
     return [m for m in BODORS if not inactive(m, ms)] or list(BODORS)
 
 
+def share(weights, can):
+    """One day's nest groups between the lasers. weights = {laser: {group: weight}}, a (model, thk) group's weight on
+    EACH laser (its minutes there; its sheets when the library has no laser parameters), the groups in the plan's order;
+    can(thk) = the lasers a group of that thickness may go on (none = it stays planned on all of them, ADR 0054; the
+    caller flags it). The heaviest group first (ties in the given order), each
+    on the laser that would finish it first, a thickness kept on the laser that already cuts it while that costs under
+    120; then whole groups move or swap between the most and the least loaded laser while the heavier one gets lighter.
+    The weights only share the groups, never a day or a quantity. -> {group: laser}, in the order they were placed"""
+    ld = {k: 0.0 for k in weights}; th = {k: set() for k in weights}; asg = {}
+    may = lambda t: can(t) or list(weights)
+    groups = sorted(next(iter(weights.values()), {}), key=lambda g: -max(w[g] for w in weights.values()))
+    for g in groups:
+        t = g[1]
+        o = sorted(may(t), key=lambda k: ld[k] + weights[k][g]); a, b = o[0], o[-1]
+        k = b if t in th[b] and t not in th[a] and ld[b] + weights[b][g] - ld[a] < 120 else a
+        ld[k] += weights[k][g]; th[k].add(t); asg[g] = k
+    for _ in range(200 if len(weights) > 1 else 0):
+        o = sorted(ld, key=lambda k: -ld[k]); a, b = o[0], o[-1]; best = None; cur = ld[a]
+        for g1 in groups:
+            if asg[g1] != a or b not in may(g1[1]): continue
+            nm = max(ld[a] - weights[a][g1], ld[b] + weights[b][g1])
+            if nm < cur - 0.5 and (best is None or nm < best[0]): best = (nm, g1, None)
+            for g2 in groups:
+                if asg[g2] != b or weights[a][g2] >= weights[a][g1] or a not in may(g2[1]): continue
+                nm = max(ld[a] - weights[a][g1] + weights[a][g2], ld[b] + weights[b][g1] - weights[b][g2])
+                if nm < cur - 0.5 and (best is None or nm < best[0]): best = (nm, g1, g2)
+        if not best: break
+        _, g1, g2 = best
+        ld[a] -= weights[a][g1]; ld[b] += weights[b][g1]; asg[g1] = b
+        if g2 is not None: ld[b] -= weights[b][g2]; ld[a] += weights[a][g2]; asg[g2] = a
+    return asg
+
+
 def pick(machine, ms):
     """a part Hegstar or Saw can make goes to the other one when its own is inactive and the other is not"""
     other = 'Saw' if machine == 'Hegstar' else 'Hegstar'
@@ -56,4 +113,4 @@ def pick(machine, ms):
 
 def unused(ms):
     """active plan codes in Plant setup that the plan build cannot put work on yet (a new machine)"""
-    return sorted(c for c, on in (ms or {}).items() if on and c not in CODE.values())
+    return sorted(c for c, r in (ms or {}).items() if r['active'] and c not in CODE.values())

@@ -25,6 +25,7 @@ const DELEGATE: Record<LibTableSpec["model"], Delegate> = {
   LibCutPart: prisma.libCutPart as unknown as Delegate,
   LibGap: prisma.libGap as unknown as Delegate,
   LibSheetCutTime: prisma.libSheetCutTime as unknown as Delegate,
+  LibLaserCutParam: prisma.libLaserCutParam as unknown as Delegate,
   LibFinRate: prisma.libFinRate as unknown as Delegate,
 };
 const ORDER = (spec: LibTableSpec) => (spec.key ? [{ ord: "asc" }] : [{ ord: "asc" }, { id: "asc" }]);
@@ -121,14 +122,34 @@ async function check(input: LibraryChangeInput) {
   if (spec.key && !was && (await d.findUnique({ where: whereOf(spec, String(row[spec.key])) }))) {
     throw new UserError(`${row[spec.key]} is already in ${spec.title}.`, "invalid");
   }
+  if (spec.unique) {
+    // another row holding the same values in the fields that name a row (a laser + material + thickness)
+    const same = await d.findMany({ where: Object.fromEntries(spec.unique.map((f) => [f, row[f]])) });
+    if (same.some((r) => r.id !== was?.id)) {
+      throw new UserError(`${spec.unique.map((f) => row[f]).join(" ")} is already in ${spec.title}: change that row instead.`, "invalid");
+    }
+  }
   return { spec, d, was, before, after: cellsOf(spec, row), row };
 }
 
 const warningsOf = async (spec: LibTableSpec, row: LibRow | null): Promise<string[]> => {
+  if (row && spec.machineField) {
+    const code = String(row[spec.machineField]);
+    const machine = await prisma.machine.findFirst({ where: { planCode: code }, select: { id: true } });
+    return machine ? [] : [`${code} is not a machine's plan code in Plant setup: the planner reads these parameters for no machine until it is.`];
+  }
   if (!row || !spec.byModel || row.modelId === "ALL") return [];
   const known = await prisma.libModel.findUnique({ where: { modelId: String(row.modelId) }, select: { modelId: true } });
   return known ? [] : [`${row.modelId} is not in Models (BOM): the planner plans no order of it until it is.`];
 };
+
+/** A row as a change starts from it: its version and its cells in the columns' order (null: not in the table). */
+export async function libraryRowOf(table: LibTableId, key: string): Promise<{ version: string; cells: string[] } | null> {
+  const spec = libTable(table)!;
+  if (!spec.key && !/^\d+$/.test(key)) return null;
+  const r = await DELEGATE[spec.model].findUnique({ where: whereOf(spec, key) });
+  return r ? { version: (r.updatedAt as Date).toISOString(), cells: cellsOf(spec, r) } : null;
+}
 
 /** What a change does, before Confirm. */
 export async function reviewLibraryChange(input: LibraryChangeInput): Promise<LibraryReview> {

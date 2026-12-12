@@ -38,7 +38,6 @@
     "app/admin/workers/actions.ts": 1,
     "app/ai/actions.ts": 1,
     "app/ai/page.tsx": 1,
-    "app/api/ai/chat/route.ts": 1,
     "app/api/ai/plan-import/route.ts": 1,
     "app/api/automations/tick/route.ts": 1,
     "app/api/planning/machines/route.ts": 1,

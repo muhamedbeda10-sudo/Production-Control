@@ -42,7 +42,7 @@ export const ORDER_FIELDS = [
   "key", "lineLabel", "project", "soi", "mo", "moKey", "product", "fgCode", "plannedQty", "planMonth", "dueDate", "planStatus", "done",
   "finishedDayShift", "finishedNightShift", "finishedOnDay", "area", "deliveredOnDay", "deliveredToDate", "fgTransferred", "fgToTransfer",
   "status", "achievement", "achievementGap", "remaining", "rank", "delayReason", "recoveryAction", "expectedTyped", "expectedDelivery",
-  "activeOnDay", "showOpen", "looseParts", "loosePieces",
+  "activeOnDay", "showOpen", "looseParts", "loosePieces", "tab", "projectedFinish", "atRisk",
 ] as const satisfies readonly (keyof Order)[];
 /** Every MO's figures, one record each (Change history's moved MOs compare them). */
 export type OrderFigures = Pick<Order, (typeof ORDER_FIELDS)[number]>;

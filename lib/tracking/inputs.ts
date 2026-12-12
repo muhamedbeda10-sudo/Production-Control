@@ -4,7 +4,7 @@
 import type { Cell, Grid, TrackInputs } from "./engine";
 
 /** The input tabs, by the key a row is stored under. */
-export const INPUT_TABS = ["lists", "plan:TX", "plan:MB", "plan:LV", "calc", "log", "pmap", "att", "zero", "rem", "fgt", "mof", "weekly", "mtr"] as const;
+export const INPUT_TABS = ["lists", "plan:TX", "plan:MB", "plan:LV", "calc", "log", "pmap", "att", "zero", "rem", "fgt", "mof", "weekly", "mtr", "count"] as const;
 export type InputTab = (typeof INPUT_TABS)[number];
 
 /** What is not a row: the report day and shift the sheet was on, and whether the MTR import was broken. */
@@ -56,6 +56,8 @@ export function fromRows(meta: InputsMeta, rows: readonly InputRow[]): TrackInpu
     mof: grid("mof"),
     weekly: grid("weekly"),
     mtr: grid("mtr"),
+    // counts (ADR 0055) are newer than most stored inputs: absent, not empty, when there are none
+    ...(by.get("count")?.length ? { count: grid("count") } : {}),
   };
 }
 

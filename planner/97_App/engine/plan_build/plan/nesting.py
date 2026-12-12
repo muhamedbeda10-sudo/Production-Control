@@ -319,8 +319,9 @@ NEST_WORKERS = int(os.environ.get('NEST_WORKERS', NEST_WORKERS))
 SKIP_AT_BOUND = str(_NRP.get('sparrow_skip_at_bound', 'yes')).strip().lower() in ('yes', '1', 'true')
 
 
-def _nest(lib, d, mch, mt, t, sz, blk, fast=False):
-    """fast=True: rectangles only (used by the D045 cost test, which only compares the next days' sheets before / after a pull)."""
+def _nest(lib, d, mch, mt, t, sz, blk, fast=False, no_extra=False):
+    """fast=True: rectangles only (used by the D045 cost test, which only compares the next days' sheets before / after a pull).
+    no_extra=True (#479): a block that gave pieces to an earlier day takes no repeat layout over the hybrid's sheets (D072)."""
     SW, SH = [int(x) for x in sz.split('x')]
     R = pd.DataFrame([_row(lib, r, t) for r in blk.itertuples()])
     U, usrc = lib.util(mt, t, sz)
@@ -346,7 +347,7 @@ def _nest(lib, d, mch, mt, t, sz, blk, fast=False):
             note = (note + '; ' if note else '') + f'operator pattern reuse failed ({type(e).__name__}: {str(e)[:60]})'
     choice = None
     if NM_KS and not fast and not IN_LOOP:      # D072: unit-repeat layouts vs this hybrid layout (nest_mode)
-        bins, choice = _repeat(lib, d, R, SW, SH, edge, bins)
+        bins, choice = _repeat(lib, d, R, SW, SH, edge, bins, no_extra)
         if choice['sheets'] > choice['sheets_hybrid']:
             note = (note + '; ' if note else '') + f"{choice['note']}: +{choice['sheets'] - choice['sheets_hybrid']} sheet(s) over the hybrid nest for {choice['programs_hybrid'] - choice['programs']} fewer cutting programs (D072)"
         if choice.get('flag'): note = (note + '; ' if note else '') + choice['flag']
@@ -520,7 +521,7 @@ def _kit_search(lib, d, R, SW, SH, edge, base_sheets, short, err, engine=None):
     return NM.search_kit(rows, SW * SH, layout, NM_KS, **NM.search_opts(NSET, base_sheets))[1]
 
 
-def _repeat(lib, d, R, SW, SH, edge, bins):
+def _repeat(lib, d, R, SW, SH, edge, bins, no_extra=False):
     """D072 nest_mode: the hybrid layout `bins` vs the unit-repeat layouts of the block (_kit_search: fixed K of
     unit_repeat_1 / _2, or D163 the kit size searched; hybrid_repeat weighs every layout nested, nest_modes.search_opts;
     D180 + D209 repeat_first takes the hybrid when it dominates the repeat, nest_modes.dominates).
@@ -534,8 +535,10 @@ def _repeat(lib, d, R, SW, SH, edge, bins):
     except NM.NestTimeout:                       # D168: a kit that timed out may have won on an idle PC: no load-dependent
         cands = []                               # choice, the hybrid layout is kept and the block is flagged (-> Review)
         flag = 'Nestbolt safety time limit in the kit search (D168): repeat layouts dropped, re-run on an idle PC'
-    c, why = NM.choose(base, cands, dict(NSET, issue_cap=cap) if cap is not None else NSET)
+    s_ = dict(NSET, sheet_limit='zero_extra') if no_extra else NSET      # #479: a pull never lifts the day it took pieces from (D072 +1 off)
+    c, why = NM.choose(base, cands, dict(s_, issue_cap=cap) if cap is not None else s_)
     note = why or ('hybrid (kit search voided, D168)' if flag else 'hybrid' if cands else 'hybrid (no whole units to repeat)')
+    if no_extra and cands: note += ' (no D072 extra sheet: this day gave pieces to an earlier day, #479)'
     if err: note += ' [' + '; '.join(err) + ']'
     ch = dict(layout=c['name'], sheets=c['sheets'], programs=c['programs'], sheets_hybrid=base['sheets'], programs_hybrid=base['programs'],
               net_mm=c['net_mm'], net_mm_hybrid=base['net_mm'], note=note,
@@ -895,25 +898,40 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                 ps = max(0.01, round(share * n, 2), math.ceil(net_pc * n * 100 - 1e-6) / 100)          # the plan share the source day gives up
                 pc = min(ps, spare)                                                                   # what the pulled row carries here (0 on a full block)
                 add = (_final(round(bk['net'] + ps, 2), drawn) - _final(bk['net'], drawn)) * bk['mps']
+                lab = f'{r.part} - pull-ahead from {r.day}'; R = bk['rows']
+                txt = lambda v: '' if pd.isna(v) else str(v)
+                same = R.index[(R.part == lab) & (R.model == r.model) & (R.so.map(txt) == txt(r.so)) & (R.mo.map(txt) == txt(r.mo)) & (R.assy.map(txt) == txt(r.assy))]
+                rid_to = int(R.at[same[0], 'rid']) if len(same) else nxt
+                if len(same):           # the same part of the same day is already pulled into this block (its source day lists it on two rows): one row (#479)
+                    for b_ in trial.values():
+                        for p_ in b_.placed:
+                            if p_.key == nxt: p_.key = rid_to
                 for i, b_ in trial.items(): bk['bins'][i] = b_
                 load[(d, bk['machine'])] = load.get((d, bk['machine']), 0.0) + add
                 load[(r.day, r.machine)] = load.get((r.day, r.machine), 0.0) - mpp * n
                 new = W.loc[i0].copy()
                 new['day'] = d; new['machine'] = bk['machine']; new['size'] = sz; new['qty'] = n; new['units'] = 0; new['sheets'] = pc
                 new['units_src'] = int(W.at[i0, 'units'])      # D068: units of the source row (day_units)
-                new['pull_from'] = r.day; new['rid'] = nxt; new['part'] = f'{r.part} - pull-ahead from {r.day}'
-                for c_ in ('net', 'floor', 'min', 'std'):
-                    if c_ in W.columns and pd.notna(W.at[i0, c_]):
-                        new[c_] = float(W.at[i0, c_]) * n / q0 * (rs if c_ in ('net', 'floor') else 1); W.at[i0, c_] = float(W.at[i0, c_]) * (q0 - n) / q0
+                new['pull_from'] = r.day; new['rid'] = rid_to; new['part'] = lab
+                adds = [c_ for c_ in ('net', 'floor', 'min', 'std') if c_ in W.columns and pd.notna(W.at[i0, c_])]
+                for c_ in adds:
+                    new[c_] = float(W.at[i0, c_]) * n / q0 * (rs if c_ in ('net', 'floor') else 1); W.at[i0, c_] = float(W.at[i0, c_]) * (q0 - n) / q0
                 W.at[i0, 'qty'] = q0 - n; W.at[i0, 'sheets'] = round(sh0 - ps / rs, 2) if q0 > n else 0.0
-                W.loc[len(W)] = new
                 if has_net: bk['net_area'] += float(new['net'])
                 ledger.append(dict(to_day=d, from_day=r.day, machine=bk['machine'], material=mt, thk_mm=t, sheet=sz, model=r.model, so=r.so, mo=r.mo,
                                    assy=r.assy, part=r.part, pieces=n, sheets=pc, priority={1: 'standard/shared', 2: 'same model', 3: 'other model', 4: 'filler'}[k],
-                                   rid_from=int(r.rid), rid_to=nxt, units_src=int(new['units_src'])))
-                A = pd.DataFrame([W.iloc[-1]]); A['rid'] = A.rid.astype(int)
-                bk['rows'] = pd.concat([bk['rows'], pd.DataFrame([_row(lib, x, t) for x in A.itertuples()])], ignore_index=True)
-                _finish(bk); nxt += 1
+                                   rid_from=int(r.rid), rid_to=rid_to, units_src=int(new['units_src'])))
+                if len(same):           # add to that row
+                    j = W.index[W.rid == rid_to][0]
+                    W.at[j, 'qty'] = int(W.at[j, 'qty']) + n; W.at[j, 'sheets'] = round(float(W.at[j, 'sheets']) + pc, 2)
+                    W.at[j, 'units_src'] = max(int(W.at[j, 'units_src']), int(new['units_src']))
+                    for c_ in adds: W.at[j, c_] = float(W.at[j, c_]) + float(new[c_])
+                    R.at[same[0], 'qty'] = int(W.at[j, 'qty']); R.at[same[0], 'sheets'] = float(W.at[j, 'sheets'])
+                else:
+                    W.loc[len(W)] = new
+                    A = pd.DataFrame([W.iloc[-1]]); A['rid'] = A.rid.astype(int)
+                    bk['rows'] = pd.concat([R, pd.DataFrame([_row(lib, x, t) for x in A.itertuples()])], ignore_index=True); nxt += 1
+                _finish(bk)
     return nxt
 
 
@@ -963,11 +981,15 @@ def tidy_blocks(blocks):
     """#450 (Beda 12-12): on every drawn sheet, a split-off group of a part's pieces moves next to the part's main group
     (nest_tidy: touching = common line, inside the edge, no overlap, all of the group or none; operator program pieces
     never move). Run once the sheets are final (after pull-ahead, raise and fill). A block whose check finds more problems
-    after it keeps its sheets as they were. Sheets, pieces and use do not change."""
+    after it keeps its sheets as they were. Sheets, pieces and use do not change. #501: first the rectangular parts turned
+    both ways are laid out again in rows of one turn (nest_tidy.align: kept only if every piece fits and the common line grows)."""
+    O = library().O
     for bk in blocks:
         new, n = [], 0
+        out = dict(zip(bk['rows'].rid.astype(int), bk['rows'].outline)) if 'outline' in bk['rows'].columns else {}
+        cut = lambda p: _placed_shape(p, O.get(out.get(int(p.key))) if isinstance(out.get(int(p.key)), str) else None)[0]
         for b_ in bk['bins']:
-            c = copy.deepcopy(b_); m = NT.tidy(c); new.append(c if m else b_); n += m
+            c = copy.deepcopy(b_); m = NT.align(c, cut) + NT.tidy(c); new.append(c if m else b_); n += m
         if not n: continue
         old, bad0 = bk['bins'], len(bk['bad']); bk['bins'] = new; _finish(bk)
         if len(bk['bad']) > bad0: bk['bins'] = old; _finish(bk)
@@ -979,13 +1001,14 @@ def week_sched(S):
     return json.load(open('sched_week.json', encoding='utf-8')) if os.path.exists('sched_week.json') else S
 
 
-def nest_groups(lib, d, groups):
+def nest_groups(lib, d, groups, gave=frozenset()):
     """the blocks of day d's groups [((machine, o, mat, thk, size), rows)], in order: the true-shape solves first, in parallel
-    (D058, into the cache), then each block. The build nests a day through here, and so does free nesting (#378)."""
+    (D058, into the cache), then each block. The build nests a day through here, and so does free nesting (#378).
+    gave = (machine, mat, thk, size) of the blocks whose rows gave pieces to an earlier day (no D072 extra sheet, #479)."""
     _prefetch(lib, d, groups)
     out = []
     for i, ((mch, o_, mt, t, sz), blk) in enumerate(groups, 1):
-        out.append(_nest(lib, d, mch, mt, t, sz, blk)); progress(f'{d}: block {i} of {len(groups)} nested')
+        out.append(_nest(lib, d, mch, mt, t, sz, blk, no_extra=(mch, mt, round(float(t), 3), sz) in gave)); progress(f'{d}: block {i} of {len(groups)} nested')
     return out
 
 
@@ -1026,7 +1049,8 @@ def build(L, pull=False, days=None):
             keys = set(zip(later.mat, later.thk.astype(float).round(3), later['size']))
             groups = [g for g in groups if (g[0][2], round(float(g[0][3]), 3), g[0][4]) in keys]
         progress(f'day {k} of {len(walk)}, {d}: {len(groups)} blocks')
-        dbl = nest_groups(lib, d, groups)
+        src = W[(W.day == d) & W.rid.isin({x['rid_from'] for x in ledger})]      # #479: also a row that gave ALL its pieces (qty 0)
+        dbl = nest_groups(lib, d, groups, frozenset(zip(src.machine, src.mat, src.thk.astype(float).round(3), src['size'])))
         for bk in dbl: bk['net_own'], bk['drawn_own'] = bk['net'], len(bk['bins'])     # before any pull (release item 11 / review)
         if pull:
             progress(f'{d}: pull-ahead')

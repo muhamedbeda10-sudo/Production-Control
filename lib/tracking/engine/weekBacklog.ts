@@ -10,8 +10,9 @@ export const WEEK_COMPONENTS = ["CF", "TC", "TN", "CB"] as const;
 export type WeekComponent = (typeof WEEK_COMPONENTS)[number];
 
 /** One component of an MO the week's sheet does not carry: `qty` still owed from earlier sheets, `from` the last earlier
- *  week that dated it, `due` that week's last oven day of it (serial). */
-export interface WeekBacklogLine { week: number; mo: string; soi: string; bom: string; component: WeekComponent; qty: number; from: number; due: number }
+ *  week that dated it, `due` that week's last oven day of it (serial), `oldest` the oldest week still owed (made fills the
+ *  oldest weeks first) and `oldestDay` its first oven day (serial). */
+export interface WeekBacklogLine { week: number; mo: string; soi: string; bom: string; component: WeekComponent; qty: number; from: number; due: number; oldest: number; oldestDay: number }
 
 /** What one sheet holds of an MO's component: the quantity it dates (oven days) and the balance it writes. */
 interface SheetPart { dated: number; bal: number; lastDay: number | null }
@@ -62,6 +63,7 @@ export function weekBacklogOf(weekly: readonly WeeklyPlanLine[], week: number, m
   for (const [k, sheets] of by) {
     const i = k.lastIndexOf("|"), mo = k.slice(0, i), c = k.slice(i + 1) as WeekComponent;
     let dueBefore = 0, from: number | null = null, due = 0, firstSheet = true, now: SheetPart = { dated: 0, bal: 0, lastDay: null };
+    const owedBy: [number, number][] = []; // each earlier week and what was owed through it
     for (const [w, s] of sheets) {
       if (w === week) now = s;
       if (day.get(w)! >= start) continue;
@@ -69,13 +71,15 @@ export function weekBacklogOf(weekly: readonly WeeklyPlanLine[], week: number, m
       firstSheet = false;
       dueBefore += s.dated;
       if (s.dated > 0) { from = w; due = s.lastDay!; }
+      owedBy.push([w, dueBefore]);
     }
     if (from === null) continue; // nothing owed before this week
     const req = required(mo, c); if (req === null || req <= 0) continue;
     dueBefore = Math.min(dueBefore, req);
     const replanned = Math.max(0, dueBefore + now.dated - req); // its days beyond the MO's quantity re-date what is owed
-    const qty = Math.max(0, dueBefore - Math.max(0, made(mo, c))) - now.bal - replanned;
-    if (qty > 0) out.push({ week, ...head.get(mo)!, component: c, qty, from, due });
+    const done = Math.max(0, made(mo, c)), qty = Math.max(0, dueBefore - done) - now.bal - replanned;
+    const oldest = owedBy.find(([, o]) => o > done)?.[0] ?? from;
+    if (qty > 0) out.push({ week, ...head.get(mo)!, component: c, qty, from, due, oldest, oldestDay: day.get(oldest)! });
   }
   return out.sort((a, b) => a.due - b.due || a.mo.localeCompare(b.mo) || WEEK_COMPONENTS.indexOf(a.component) - WEEK_COMPONENTS.indexOf(b.component));
 }

@@ -5,10 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // it, Approve rechecks the data and runs the change as them; a card past its
 // day, a paused assistant or a screen taken away runs nothing.
 
-const h = vi.hoisted(() => ({ rows: new Map<number, Record<string, unknown>>(), nextId: 1, paused: false, visible: true, hidden: new Set<string>() }));
+const h = vi.hoisted(() => ({ rows: new Map<number, Record<string, unknown>>(), nextId: 1, paused: false, visible: true, hidden: new Set<string>(), keys: new Set<string>(), viaAi: 0, inAi: false }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/server/auditActor", () => ({ runViaAi: <T>(fn: () => Promise<T>) => fn() }));
-vi.mock("@/lib/server/auth", () => ({ hiddenTabsOf: () => h.hidden }));
+vi.mock("@/lib/server/auditActor", () => ({ runViaAi: async <T>(fn: () => Promise<T>) => { h.viaAi++; h.inAi = true; try { return await fn(); } finally { h.inAi = false; } } }));
+vi.mock("@/lib/server/auth", () => ({ hiddenTabsOf: () => h.hidden, hasPerm: (_u: unknown, k: string) => h.keys.has(k), getCurrentUser: async () => null }));
 vi.mock("@/lib/server/ai/access", () => ({ getAiSettings: async () => ({ enabled: true, actionsPaused: h.paused }), hasApiKey: () => true }));
 vi.mock("@/lib/db", () => {
   // equality, {in}, {not: null} and a moment's {lt}/{lte} — what the module asks
@@ -61,7 +61,7 @@ const def: ActionDef<{ n: number }> = {
   recheck: async (_i, snap) => (snap.data === data ? null : "The data changed."),
   execute: async (input, by) => {
     if (input.n === 4) throw new Error("The planner refused it.");
-    ran.push(`${by.name}:${input.n}`);
+    ran.push(`${by.name}:${input.n}${h.inAi ? " via ai" : ""}`);
     return `Did it ${input.n} times.`;
   },
 };
@@ -74,6 +74,8 @@ beforeEach(() => {
   h.paused = false;
   h.visible = true;
   h.hidden.clear();
+  h.keys.clear();
+  h.viaAi = 0;
   data = "v1";
   ran.length = 0;
 });
@@ -103,10 +105,10 @@ describe("the person's tap", () => {
     const id = await propose(2);
     const r = await decideAiAction(sara, id, true, defs, at);
     expect(r).toMatchObject({ ok: true, card: { status: "executed", result: "Did it 2 times." } });
-    expect(ran).toEqual(["Sara:2"]);
+    expect(ran).toEqual(["Sara:2 via ai"]);
     expect(h.rows.get(id)).toMatchObject({ status: "executed", decidedAt: at });
     expect(await decideAiAction(sara, id, true, defs, at)).toMatchObject({ ok: true, card: { status: "executed" } });
-    expect(ran).toEqual(["Sara:2"]);
+    expect(ran).toEqual(["Sara:2 via ai"]);
   });
   it("rejected, runs nothing", async () => {
     const id = await propose(2);
@@ -145,6 +147,27 @@ describe("the person's tap", () => {
     expect(await decideAiAction(sara, id, true, defs, at)).toMatchObject({ ok: false, error: expect.stringContaining("no longer has the screen") });
     expect(h.rows.get(id)?.status).toBe("proposed");
     expect(ran).toEqual([]);
+  });
+});
+
+describe("ADR 0061: the person's own rights", () => {
+  const keyed: ActionDef<{ n: number }> = { ...def, name: "propose_record", tabs: undefined, access: "papers.record" };
+  const keyedTool = proposeTool(keyed);
+  const keyedDefs = new Map<string, AnyActionDef>([[keyed.name, keyed]]);
+  it("a change whose key the person does not hold is not prepared for them", async () => {
+    const r = await keyedTool.run({ n: 2 }, ctx);
+    expect(r).toMatchObject({ ok: false, text: expect.stringContaining("Not among your rights") });
+    expect(h.rows.size).toBe(0);
+  });
+  it("prepared while they held the key, it runs nothing once they lost it", async () => {
+    h.keys.add("report.record");
+    const id = (await keyedTool.run({ n: 2 }, ctx)).action!.id;
+    h.keys.clear();
+    expect(await decideAiAction(sara, id, true, keyedDefs, new Date("2026-12-04T10:00:00Z"))).toMatchObject({ ok: false, error: expect.stringContaining("Not among your rights") });
+    expect(ran).toEqual([]);
+    h.keys.add("report.record");
+    expect(await decideAiAction(sara, id, true, keyedDefs, new Date("2026-12-04T10:00:00Z"))).toMatchObject({ ok: true, card: { status: "executed" } });
+    expect(ran).toEqual(["Sara:2 via ai"]);
   });
 });
 

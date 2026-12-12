@@ -56,7 +56,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
     name: "Planning",
     perms: [
       { key: "planning.use", label: "Planning — open the planning app", desc: "Open Planning (/planning/): upload the week's plan, build it, generate the nesting, compare the methods and accept a plan, and the plan library. Signed in with this app's own account" },
-      { key: "planLibrary.edit", label: "Planning library — edit", desc: "On Admin → Planning library: add, change and delete the transformer models, cut parts, gaps, sheet cut times and fin rates every plan is built from (ADR 0043), each change reviewed and kept in Change history. Reading the library is the Planning tab. Given to the admins" },
+      { key: "planLibrary.edit", label: "Planning library — edit", desc: "On Admin → Planning library: add, change and delete the transformer models, cut parts, gaps, sheet cut times, laser cut parameters and fin rates every plan is built from (ADR 0043), each change reviewed and kept in Change history. Reading the library is the Planning tab. Given to the admins" },
       { key: "capacity.manage", label: "Capacity — edit the setup & save simulations", desc: "On Capacity: change the machines' shifts, hours, overtime and availability, the labour pools' man-hours, the items' daily targets and their route steps (times, rates, crew, confidence, source), and save or delete a simulation. Looking at Capacity is its tab" },
       { key: "cutplan.import", label: "Machine plan — bring in & close", desc: "On the Machine plan: bring a plan accepted in Planning onto the machines (or again while nothing is cut on it), and send its actual cuts back to Planning — which closes it; the rest stays backlog for the next plan. Recording the pieces cut is Fabrication's own key" },
     ],
@@ -96,6 +96,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
     name: "Recording",
     perms: [
       { key: "report.record", label: "Read papers — record, fix & void", desc: "Read papers on the Plan Tracker bar (the AI reads the photo or file, the rows are reviewed, Confirm records them) for the lines whose Plan Tracker the person sees, and fix, void or put back a recorded row on the Log. Also types any department's attendance on Shifts. The papers kept open to whom sees the Log or records them" },
+      { key: "report.delays", label: "Management report — delay notes", desc: "On Dashboard › Management report: type a delayed MO's delay reason (fixed list), recovery plan and expected completion date, every line. Each note is kept in Change history" },
     ],
   },
   {

@@ -7,7 +7,8 @@ Beda 12-12 (thread "Fix app nesting quality rules", #428 / #458, on a card): "fi
 1. **The pulled row carries at most the block's spare sheets:** `min(share, issue0 - net)`, where `issue0 = max(ceil(net), drawn)` before the day's pulls; on a block whose plan is a whole number it carries 0. The pieces sit on sheets already issued.
 2. **Its own day gives up its full share,** as before, so the later day issues fewer sheets (or the same). A piece is taken only while the block's net part area stays under its sheets to issue, and the Bodor hours count the share moved.
 3. **Unchanged:** the day's sheets to issue never go up; a later day's sheets never go up (the pull is undone otherwise); nothing is cut twice; pulls come only from later days of the horizon (NR18); Bodor hours (D074); a line is pulled whole or leaves at least its net area.
-4. **Release check:** a pull-ahead row may carry 0 sheets and fewer sheets than its net part area. The block checks stay: issue = ceil(sum of the rows), issue >= drawn, issued sheets >= the parts' net area.
+4. **Follow-up (#479):** a second pull of the same part from the same day into the same block adds to its pull row (one row per part per block); a block whose rows gave pieces to an earlier day takes no D072 repeat layout over the hybrid's sheets (no repeat layout with more sheets than its hybrid nest; its note says so), so a pull never lifts the day it took pieces from.
+5. **Release check:** a pull-ahead row may carry 0 sheets and fewer sheets than its net part area. The block checks stay: issue = ceil(sum of the rows), issue >= drawn, issued sheets >= the parts' net area.
 
 ## Considered options
 

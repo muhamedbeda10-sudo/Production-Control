@@ -56,6 +56,8 @@ node scripts/create-owner.mjs <email> <name>
 | `ANTHROPIC_API_KEY` | المساعد الذكي وقراءة الصور |
 | `AUTOMATIONS_TICK_SECRET` | ساعة التطبيق (تحت) |
 | `MTR_SYNC_TOKEN` | مزامنة الـ MTR كل ساعة من n8n (32 حرف أو رقم أو `-` أو `_` على الأقل). n8n بيبعته في `Authorization: Bearer …` لـ `POST /api/tracking/mtr-sync`، ونفس التوكن لـ `GET` (آخر 20 تشغيلة). من غيره العنوان بيرد 503. التفاصيل في `docs/features/23-mtr-sync.md` |
+| `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN` | المساعد على رقم واتساب المصنع (ADR 0064): التوكن الدائم من System user، والـ App secret من Meta، ورقم الـ Phone number ID، وكلمة التحقق (32 حرف أو رقم أو `-` أو `_` على الأقل) اللي بتتكتب في إعداد الـ webhook (`https://atc.bedaaps.tech/api/whatsapp`). من غيرهم العنوان بيرد 404. الخطوات في `docs/features/whatsapp.md` |
+| `WHATSAPP_INBOUND_KEY` | مفتاح الجسر بين هرمز والتطبيق (ADR 0064، رقم بيدا الشخصي لحد ما يبقى فيه رقم للمصنع): نفس القيمة في `.env` بتاع هرمز. من غيره `/api/whatsapp/relay` بيرد 404 |
 | `TRUST_PROXY=1` | علشان حدّ محاولات الدخول يشوف عنوان الجهاز الحقيقي من ورا Traefik |
 | `PLANNER_INTERNAL_URL` | عنوان Planning جوه السيرفر (مثلًا `http://planner:8765`) — مش مفتوح على الإنترنت |
 | `PLANNING_SHARED_KEY` | نفس المفتاح على التطبيق وعلى Planning (40 حرف عشوائي): Planning بيقرا بيه المكن والخطة الأسبوعية واللي اتقطع فعلًا على المكن (لايف، `/api/planning/actuals`). ولما يكون متسجّل، Planning مابيردّش على أي طلب من غيره (ماعدا `/api/ping` و`/api/busy`)، فشاشاته بتتفتح من التطبيق بس |
@@ -90,7 +92,8 @@ node scripts/create-owner.mjs <email> <name>
 
 **Planning (`atc-planner`):** الكود في فولدر `planner/` من 09-12 (D206، كان ريبو Planning-). أي merge على `master` بيغيّر
 `planner/` بيشغّل `.github/workflows/planner-image.yml`: بيبني `planner/Dockerfile` ويتأكد إن Nestbolt شغال والـ health check بيرد،
-وبعدين يرفع `ghcr.io/muhamedbeda10-sudo/atc-planner:latest` و`:<sha>`. التطبيق بيتبني بس لما حاجة برا `planner/` تتغيّر، والبلانر
+وبعدين يرفع `ghcr.io/muhamedbeda10-sudo/atc-planner:latest` و`:<sha>`. **مرة واحدة لكل شجرة (ADR 0051):** الـ PR بتاع النشر بيبني الصورة ويختبرها ويرفعها
+باسم `:tree-<key>` بس (مش `:latest`)، وبعد الميرج `master` لو لقى نفس الـ tag لنفس محتوى `planner/` بيدّيها `:<sha>` و`:latest` في ثواني من غير ما يبنيها تاني؛ لو ملقاهاش بيبني زي الأول. التطبيق بيتبني بس لما حاجة برا `planner/` تتغيّر، والبلانر
 بيتبني بس لما `planner/` يتغيّر. بعد الرفع نفس الخطوة بتعمل Redeploy لـ `atc-planner` في Coolify (`COOLIFY_PLANNER_UUID`)، فبيسحب `:latest` لوحده
 (البورت بتاعه جوه السيرفر بس، فمفيش تأكيد للنسخة من GitHub: اتأكد من Coolify → `atc-planner` → Deployments). **مرة واحدة قبل أول بناء:** الـ package اتعمل
 من ريبو Planning-، فلازم GitHub → Packages → `atc-planner` → Package settings → Manage Actions access → Add repository →
@@ -110,7 +113,7 @@ node scripts/create-owner.mjs <email> <name>
 - تغييرات ملفات `.md` لوحدها مش بتعمل ديبلوي.
 - **الـ logs:** Coolify → `atc-app` → Logs. أخطاء المساعد الذكي وقراءة الصور بتتكتب هناك بالتفاصيل (الشاشة بتقول رسالة
   عامة بس)، وكمان في جدول `AiUsage` (عمود `error`).
-- الـ CI على GitHub (lint وtypes وtests) بيراجع الـ PRs اللي على `master` واللي بيتدفع على `master` بس (`.github/workflows/ci.yml`). مفيش حاجة بتشتغل لـ `dev`: قبل أي merge على `dev` شغّل `npx tsc --noEmit` و`npx eslint` و`npx vitest run` بنفسك.
+- الـ CI على GitHub (lint وtypes وtests، `.github/workflows/ci.yml`) بيراجع الـ PRs اللي على `master`، وأول job في `deploy.yml` بيناديه قبل البناء (ADR 0051): لو PR عدّى نفس الشجرة بالظبط (ميرج النشر) مش بيعيد الاختبارات (~20 ثانية)، غير كده بيشغّلها (~5 دقايق)، وفي الحالتين مفيش بناء قبل ما تبقى خضرا. مفيش حاجة بتشتغل لـ `dev`: قبل أي merge على `dev` شغّل `npx tsc --noEmit` و`npx eslint` و`npx vitest run` بنفسك.
 - **قفل الأرقام (H5):** بعد أي ديبلوي بيلمس محرك الأرقام، من جلسة ATC Server: صدّر مدخلات التتبع (read-only) كـ
   `{meta, rows}`:
   `psql -At -c "select json_build_object('meta',(select json_build_object('rd',rd,'shift',shift,'mtrError',\"mtrError\") from \"TrackMeta\" where id=1),'rows',(select json_agg(json_build_object('tab',tab,'rowNo',\"rowNo\",'cells',cells,'origin',origin,'voidedAt',\"voidedAt\") order by tab,\"rowNo\") from \"TrackRow\"))" | gzip > in.json.gz`

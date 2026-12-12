@@ -23,6 +23,8 @@ export interface LvTraceEvent {
   /** A paper's Parts # and the pieces it wrote ("" / null on a line no paper made, #453). */
   partsNo: string;
   pieces: number | null;
+  /** The machine the paper names ("" when none, #475). */
+  machine: string;
   source: string;
 }
 
@@ -71,7 +73,7 @@ export async function getLvTrace(scopeIn: { mo?: string; bom?: string }, line: B
     const dateISO = r.day === null ? "" : isoOf(r.day);
     return {
       ts: dateISO ? Date.parse(dateISO) + (r.shift === "Night" ? 12 * 3_600_000 : 0) : 0, dateISO, mo: r.mo,
-      stage: r.stage, part: r.part || null, qty: r.qty, partsNo: r.partsNo, pieces: r.pieces, source: r.source,
+      stage: r.stage, part: r.part || null, qty: r.qty, partsNo: r.partsNo, pieces: r.pieces, machine: r.machine, source: r.source,
     };
   }).sort((a, b) => b.ts - a.ts);
 

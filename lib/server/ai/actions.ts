@@ -3,18 +3,21 @@ import type { Prisma, User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { hiddenTabsOf } from "@/lib/server/auth";
 import { getAiSettings, hasApiKey } from "./access";
+import { forbiddenText } from "@/lib/server/access";
 import { runViaAi } from "@/lib/server/auditActor";
-import { userMessage } from "@/lib/server/errors";
+import { revalidatePath } from "next/cache";
+import { UserError, userMessage } from "@/lib/server/errors";
 import { actionCard, actionExpiry, actionsReport, actionStatus, DECIDED_STATUSES, STUCK_ERROR, STUCK_MS, type AiActionCard } from "@/lib/domain/aiActions";
 import { aiVisible } from "@/lib/domain/ai";
 import { checkToolInput } from "./input";
-import { toolOpen, type ActionDef, type AnyActionDef, type Proposal, type ReadResult, type ReadTool, type ToolCtx } from "./tools/types";
+import { toolAllowed, toolOpen, type ActionDef, type AnyActionDef, type Proposal, type ReadResult, type ReadTool, type ToolCtx } from "./tools/types";
 
 // The assistant's one way to change anything: a proposal. Its tool prepares a
 // card (an AiAction row, status "proposed") and changes nothing; the chat
 // shows the card under the answer. The person taps Approve or Reject; approved,
 // the app checks the data still reads as it did when the card was made, then
-// runs the change AS THAT PERSON (their permissions decide). The row is the
+// runs the change AS THAT PERSON (their permissions decide: no assistant-only
+// rights, ADR 0061) through the screen's own write, marked as the assistant's. The row is the
 // record of what it did (Change history, as "AI action"); its outcome is told
 // to the assistant at the person's next question.
 
@@ -22,15 +25,19 @@ import { toolOpen, type ActionDef, type AnyActionDef, type Proposal, type ReadRe
 export function proposeTool<I>(def: ActionDef<I>): ReadTool<I> & { action: ActionDef<I> } {
   return {
     kind: "propose", serial: true, name: def.name, title: def.title, description: def.description, schema: def.schema,
-    ...(def.tabs ? { tabs: def.tabs } : {}), ...(def.access ? { access: def.access } : {}), ...(def.parse ? { parse: def.parse } : {}),
+    ...(def.tabs ? { tabs: def.tabs } : {}), ...(def.access ? { access: def.access } : {}), ...(def.line ? { line: def.line } : {}), ...(def.parse ? { parse: def.parse } : {}),
     action: def,
     status: () => `Preparing a card: ${def.title}`,
     async run(input: I, ctx: ToolCtx): Promise<ReadResult> {
+      // the person's own rights (ADR 0061): a change they may not make is not prepared for them
+      if (def.access && !toolAllowed(def, ctx.user, input)) return { ok: false, text: `${forbiddenText(def.access)} Tell the person; the assistant cannot do it for them.` };
       let proposal: Proposal | string;
       try {
         proposal = await def.prepare(input, ctx);
       } catch (e) {
-        return { ok: false, text: userMessage(e, "prepare the card") };
+        // a screen's check that names each field (a library row's cells) says which, for the model to fix
+        const fields = e instanceof UserError && e.fields ? ` ${Object.entries(e.fields).map(([k, v]) => `${k}: ${v}`).join("; ")}` : "";
+        return { ok: false, text: `${userMessage(e, "prepare the card")}${fields}` };
       }
       if (typeof proposal === "string") return { ok: false, text: proposal };
       const row = await runViaAi(() => prisma.aiAction.create({
@@ -84,17 +91,22 @@ export async function decideAiAction(user: User, id: number, approve: boolean, d
   if (!toolOpen(def, hidden)) return { ok: false, error: "Your account no longer has the screen this change is made on." };
   const checked = checkToolInput(def, row.input);
   if (!checked.ok) return { ok: false, error: "The card no longer fits the app — ask the assistant again." };
+  if (def.access && !toolAllowed(def, user, checked.input)) return { ok: false, error: forbiddenText(def.access) };
   if (!(await claim({ status: "executing", decidedAt: now }))) return card((await find()) ?? row);
   const snapshot = (row.snapshot ?? {}) as Record<string, unknown>;
   let result: string;
   try {
-    const changed = await def.recheck(checked.input, snapshot);
+    const changed = def.recheck ? await def.recheck(checked.input, snapshot) : null;
     if (changed) return await finish({ status: "stale", error: changed.slice(0, 1000) });
-    result = await def.execute(checked.input, user, snapshot);
+    // the screen's own write, as this person, marked in Change history as made through the assistant (ADR 0061)
+    result = await runViaAi(() => def.execute(checked.input, user, snapshot));
   } catch (e) {
-    return finish({ status: "failed", error: userMessage(e, "make the change").slice(0, 1000) });
+    // the save's own stale check: the data moved since the card was made
+    const stale = e instanceof UserError && e.code === "stale";
+    return finish({ status: stale ? "stale" : "failed", error: userMessage(e, "make the change").slice(0, 1000) });
   }
-  // the change is made: its record is tried twice, never turned into a failure
+  // the change is made: the screens it moves are refreshed, and its record is tried twice, never turned into a failure
+  for (const path of def.screens ?? []) revalidatePath(path);
   const done = { status: "executed", executedAt: new Date(), result: result.slice(0, 2000) };
   return finish(done).catch(() => finish(done));
 }

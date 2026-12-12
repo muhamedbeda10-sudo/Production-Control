@@ -14,6 +14,9 @@ export function whoOf(user: User): Who {
   return { hidden: hiddenTabsOf(user), holds: (key) => hasPerm(user, key) };
 }
 
+/** Who a write names (Change history, `recordedBy`): the account and its name, else its email. */
+export const actorOf = (user: Pick<User, "id" | "name" | "email">): { id: number; name: string | null } => ({ id: user.id, name: user.name ?? user.email ?? null });
+
 /** Whether this account may do `action` (on `line`, or on any of its lines). */
 export const userCan = (user: User, action: Action, line: ProductLine | null = null): boolean => can(whoOf(user), action, line);
 

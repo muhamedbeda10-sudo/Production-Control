@@ -12,11 +12,12 @@
 # so, mo and due date) put into the free space of the job's own sheets by nesting.fill_free (its due date in `due`), nearest due date first; never a
 # new sheet. The result marks each filler part with its MO and due date, so the cutting papers record it on that MO.
 import json, os, runpy, shutil, sys, time
+import parts_source
 from contextlib import redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__)); SRC = os.path.dirname(HERE)
 DAY = 'Free'                                     # the one 'day' of a free nesting (its blocks, drawings and file names)
-ASSYS = ('TN', 'TC', 'CF', 'CB')                 # plan.py's plan groups (GRP values)
+ASSYS = parts_source.PLAN_GROUPS                 # plan.py's plan groups
 KEY = ('model', 'assy', 'part', 'thk', 'mat', 'size')
 MACHINE = 'Bodor'
 
@@ -25,7 +26,7 @@ def unit_rows(models, work):
     """the plan's own Bodor rows of ONE unit of each model, every plan group (plan.py run in `work`) -> DataFrame"""
     import pandas as pd
     os.makedirs(work, exist_ok=True)
-    for f in ('P.pkl', 'A.pkl', 'B.pkl'): shutil.copy(os.path.join(SRC, f), os.path.dirname(os.path.abspath(work)))
+    for f in ('A.pkl', 'B.pkl'): shutil.copy(os.path.join(SRC, f), os.path.dirname(os.path.abspath(work)))
     with open(os.path.join(work, 'sched.json'), 'w', encoding='utf-8', newline='\n') as f:
         json.dump({DAY: [dict(model=m, assy=a, units=1, so='FREE', mo='FREE') for m in models for a in ASSYS]}, f)
     cwd = os.getcwd(); os.chdir(work)

@@ -1,6 +1,6 @@
 ﻿# TX cutting plan from pLAN 1 (all open quantities, Thu 03-Dec to Thu 10-Dec-2026, 30 sets/day): the ONE build (99_Scripts/tx/plan_build, unchanged) in no-nesting, quantities-only mode.
 # Usage:  E:\CL\.venv\Scripts\python run_thu.py [VERSION]     (default v1)
-# 1 demand (make_demand.py)  2 fresh copy of the build code + library pickles into _run  3 plan.py  4 build_xlsx3.py via nonest.py
+# 1 demand (make_demand.py)  2 fresh copy of the build code + the assemblies / ERP pickles into _run (the cut parts are read from the library, ADR 0053)  3 plan.py  4 build_xlsx3.py via nonest.py
 # 5 recalc in Office (Excel COM / LibreOffice)  6 plan flags  7 release_check2.py via nonest.py
 import os, sys, shutil, subprocess, json, glob, hashlib, time, re
 HERE = os.path.dirname(os.path.abspath(__file__)); CL = os.path.normpath(os.path.join(HERE, '..', '..'))
@@ -9,7 +9,7 @@ VER = sys.argv[1] if len(sys.argv) > 1 else 'v1'; NAME = os.environ.get('PLAN_NA
 PY = sys.executable; T0 = time.time()
 env = dict(os.environ, CL_ROOT=CL, PLAN_VER=VER, PLAN_OUT=os.path.join(RUN, 'out'), PULL_AHEAD=os.environ.get('PULL_AHEAD', '0'), PLAN_DAYTXT=os.environ.get('PLAN_DAYTXT', 'Thu 03-Dec-2026 to Thu 10-Dec-2026'), PLAN_ISSUE='02-Dec-2026', PYTHONUTF8='1', PYTHONIOENCODING='utf-8')
 shutil.rmtree(RUN, ignore_errors=True); os.makedirs(PLAN, exist_ok=True); os.makedirs(env['PLAN_OUT'], exist_ok=True)
-for f in ('P.pkl', 'A.pkl', 'B.pkl'): shutil.copy(os.path.join(SRC, f), RUN)
+for f in ('A.pkl', 'B.pkl'): shutil.copy(os.path.join(SRC, f), RUN)
 for f in glob.glob(os.path.join(SRC, 'plan', '*.py')) + [os.path.join(SRC, 'plan', 'head.html')]: shutil.copy(f, PLAN)
 shutil.copy(os.path.join(HERE, 'nonest.py'), PLAN)
 
@@ -58,7 +58,7 @@ pd.DataFrame(O['flags'], columns=['day', 'model', 'assy', 'thk_mm', 'flag', 'dra
 shutil.copy(os.path.join(PLAN, 'erp_fix.csv'), os.path.join(HERE, f'{NAME}_{VER}_erp_conflicts_used.csv'))
 # build record: code + input hashes (D035 same inputs -> same plan)
 h = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()[:16]
-rec = {os.path.relpath(p, CL): h(p) for p in sorted(glob.glob(os.path.join(SRC, 'plan', '*.py'))) + [os.path.join(SRC, f) for f in ('P.pkl', 'A.pkl', 'B.pkl')]
+rec = {os.path.relpath(p, CL): h(p) for p in sorted(glob.glob(os.path.join(SRC, 'plan', '*.py'))) + [os.path.join(SRC, f) for f in ('A.pkl', 'B.pkl')] + [os.path.join(CL, '10_TX_Library', 'tx_cut_parts.csv')]
        + [os.path.join(HERE, 'input', 'pLAN 1.xlsx'), os.path.join(PLAN, 'sched.json'), os.path.join(HERE, 'nonest.py')]
        + [p for p in [os.path.join(PLAN, 'sched_week.json'), BK, os.path.join(PLAN, 'machines.json')] if os.path.exists(p)]}      # D184: the plan the days made are days of; #256 the machines
 rec['fingerprint'] = json.load(open(os.path.join(PLAN, 'fingerprint.json')))
