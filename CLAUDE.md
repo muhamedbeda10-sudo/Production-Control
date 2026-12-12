@@ -24,7 +24,7 @@
 ## Hosting (since 21 Nov 2026)
 - Production runs on a **Hostinger VPS** (KVM 2, Ubuntu 24.04, `srv2184387.hstgr.cloud`) under **Coolify**: the app, its PostgreSQL and n8n on the one server, at https://atc.bedaaps.tech (Coolify panel: panel.bedaaps.tech).
 - **Vercel and Supabase are no longer used.** Do not look for the app, its logs or its database there; an old Vercel deployment only redirects to atc.bedaaps.tech (`proxy.ts`).
-- Deploy: a merge to `master` builds the image on GitHub Actions (`.github/workflows/deploy.yml`), whose last step redeploys `atc-app` through Coolify's deploy endpoint (`scripts/coolify-deploy.sh`, a deploy-only token `COOLIFY_TOKEN`; ADR 0040) and waits until `/api/version` answers the commit; `planner-image.yml` does the same for `atc-planner`. No token set: Redeploy by hand. The container applies the migrations when it starts, so a migration's manual backup comes before the merge. Details in `DEPLOY.md`.
+- Deploy: a merge to `master` builds the image on GitHub Actions (`.github/workflows/deploy.yml`) once `ci.yml` is green (skipped when a PR already passed that exact tree, ADR 0051), whose last step redeploys `atc-app` through Coolify's deploy endpoint (`scripts/coolify-deploy.sh`, a deploy-only token `COOLIFY_TOKEN`; ADR 0040) and waits until `/api/version` answers the commit; `planner-image.yml` does the same for `atc-planner`. No token set: Redeploy by hand. The container applies the migrations when it starts, so a migration's manual backup comes before the merge. Details in `DEPLOY.md`.
 - On the server: uploads live in `/app/uploads` (a persistent volume), the automations' clock is `scripts/server-clock.mjs` (`AUTOMATIONS_TICK_SECRET`), and `TRUST_PROXY=1` sits behind Traefik.
 - No local run (Beda 10-12): the app and the planner run on the server only; a developer's own database is in `DEPLOY.md`.
 - The Hostinger connector reaches the VPS (`vps_*` operations); runtime logs are in Coolify.
@@ -41,7 +41,7 @@
 
 ## Planner (`planner/`, since 9 Dec 2026)
 - The planning engine and the cutting library live in `planner/` (ADR 0004; was the Planning- repo, merged with its full history; nothing is developed there any more, and it is archived once the server builds `atc-planner` from here). Before changing anything there, read `planner/CLAUDE.md`.
-- Two images, each built only when its own files change on `master`: the app (`deploy.yml`, everything outside `planner/`) and `atc-planner` (`planner-image.yml`). Details in `DEPLOY.md`.
+- Two images, each built only when its own files change on `master`: the app (`deploy.yml`, everything outside `planner/`) and `atc-planner` (`planner-image.yml`; the release PR's tested image is pushed as `:tree-<key>` and promoted on `master`, not rebuilt, ADR 0051). Details in `DEPLOY.md`.
 
 ## AI calls
 - Claude Opus 5.5 (`claude-opus-5-5`) rejects a forced `tool_choice` (`tool` / `any`) with a 400: get JSON back through `output_config.format` instead (see `app/api/report/read/route.ts`). AI reads run one at a time per person with the expected cost reserved; stopped and failed calls are charged (`lib/server/ai/meter.ts`). The assistant's SQL login (`ai_reader`) reads only tables a migration grants by name: a migration that adds a table must GRANT it or list it as private (a test fails otherwise).

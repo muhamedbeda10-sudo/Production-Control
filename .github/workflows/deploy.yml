@@ -16,6 +16,10 @@ name: Deploy
 # in; if it goes private again the server needs `docker login ghcr.io`
 # (DEPLOY.md → "النشر على السيرفر").
 #
+# Nothing is built before the tests are green (ADR 0051): the first job is
+# ci.yml, which skips the suite when a pull request already passed this exact
+# tree (the release merge: ~20 s) and runs it otherwise (~5 min).
+#
 # Markdown-only changes don't deploy, nor changes only under planner/ (they
 # build the planner image instead: planner-image.yml). Run it by hand (Actions → Deploy → Run
 # workflow, on any branch or tag) to redeploy or to roll back to an older commit.
@@ -38,8 +42,17 @@ env:
   IMAGE: ghcr.io/muhamedbeda10-sudo/production-control
 
 jobs:
+  tests:
+    name: Tests
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      statuses: write # ci.yml's pull-request step asks for it; on a deploy it only reads
+      pull-requests: read
+
   image:
     name: Build the image and point the server at it
+    needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
