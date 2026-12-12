@@ -17,13 +17,13 @@
   "not_cut_this_week": 293,
   "not_cut_old_backlog": 0,
   "delivery_cost": 11887.1,
-  "sheets_issued": 630,
-  "sheets_net": 596.64,
-  "use_pct": 94.7,
-  "sheets_per_complete_unit": 3.15,
+  "sheets_issued": 522,
+  "sheets_net": 489.11,
+  "use_pct": 93.7,
+  "sheets_per_complete_unit": 2.61,
   "blocks": 65,
-  "bodor_h_max": 83.0,
-  "bodor_days_over": 5,
+  "bodor_h_max": 68.0,
+  "bodor_days_over": 3,
   "fin_days_over": 3,
   "over_30": 0,
   "tn_tc_split": 0,
@@ -36,8 +36,8 @@
     "TC": 29,
     "TN": 30,
     "CB": 30,
-    "issued": 123,
-    "bodor_h": 52.0,
+    "issued": 107,
+    "bodor_h": 47.2,
     "fin_days": 0.89
    },
    {
@@ -47,8 +47,8 @@
     "TC": 28,
     "TN": 30,
     "CB": 30,
-    "issued": 95,
-    "bodor_h": 36.1,
+    "issued": 82,
+    "bodor_h": 31.7,
     "fin_days": 0.82
    },
    {
@@ -58,8 +58,8 @@
     "TC": 30,
     "TN": 30,
     "CB": 6,
-    "issued": 90,
-    "bodor_h": 45.7,
+    "issued": 66,
+    "bodor_h": 33.6,
     "fin_days": 0.99
    },
    {
@@ -69,8 +69,8 @@
     "TC": 27,
     "TN": 30,
     "CB": 0,
-    "issued": 102,
-    "bodor_h": 79.9,
+    "issued": 87,
+    "bodor_h": 68.0,
     "fin_days": 1.2
    },
    {
@@ -80,8 +80,8 @@
     "TC": 30,
     "TN": 30,
     "CB": 0,
-    "issued": 142,
-    "bodor_h": 83.0,
+    "issued": 118,
+    "bodor_h": 67.0,
     "fin_days": 1.15
    },
    {
@@ -91,112 +91,14 @@
     "TC": 30,
     "TN": 30,
     "CB": 0,
-    "issued": 78,
-    "bodor_h": 48.3,
+    "issued": 62,
+    "bodor_h": 37.8,
     "fin_days": 1.06
    }
   ]
  },
  "complete_sets": {
-  "seconds": 10.0,
-  "complete_units": 202,
-  "complete_avg_day": 3.41,
-  "orphan_assemblies": 62,
-  "units_with_wait": 30,
-  "wait_days": 62,
-  "cut_in_week": {
-   "CF": 180,
-   "TC": 174,
-   "TN": 180,
-   "CB": 66
-  },
-  "late_units_cut": 583,
-  "on_time_units_cut": 17,
-  "not_cut_this_week": 293,
-  "not_cut_old_backlog": 0,
-  "delivery_cost": 11894.7,
-  "sheets_issued": 620,
-  "sheets_net": 589.08,
-  "use_pct": 95.0,
-  "sheets_per_complete_unit": 3.07,
-  "blocks": 63,
-  "bodor_h_max": 83.0,
-  "bodor_days_over": 4,
-  "fin_days_over": 3,
-  "over_30": 0,
-  "tn_tc_split": 0,
-  "units_beyond_demand": 0,
-  "per_day": [
-   {
-    "date": "2026-12-12",
-    "complete": 38,
-    "CF": 30,
-    "TC": 29,
-    "TN": 30,
-    "CB": 30,
-    "issued": 122,
-    "bodor_h": 51.7,
-    "fin_days": 0.89
-   },
-   {
-    "date": "2026-12-13",
-    "complete": 38,
-    "CF": 30,
-    "TC": 28,
-    "TN": 30,
-    "CB": 30,
-    "issued": 93,
-    "bodor_h": 35.5,
-    "fin_days": 0.82
-   },
-   {
-    "date": "2026-12-14",
-    "complete": 30,
-    "CF": 30,
-    "TC": 30,
-    "TN": 30,
-    "CB": 6,
-    "issued": 93,
-    "bodor_h": 46.6,
-    "fin_days": 0.99
-   },
-   {
-    "date": "2026-12-15",
-    "complete": 30,
-    "CF": 30,
-    "TC": 27,
-    "TN": 30,
-    "CB": 0,
-    "issued": 102,
-    "bodor_h": 79.9,
-    "fin_days": 1.2
-   },
-   {
-    "date": "2026-12-16",
-    "complete": 32,
-    "CF": 30,
-    "TC": 30,
-    "TN": 30,
-    "CB": 0,
-    "issued": 142,
-    "bodor_h": 83.0,
-    "fin_days": 1.15
-   },
-   {
-    "date": "2026-12-17",
-    "complete": 34,
-    "CF": 30,
-    "TC": 30,
-    "TN": 30,
-    "CB": 0,
-    "issued": 68,
-    "bodor_h": 43.1,
-    "fin_days": 1.06
-   }
-  ]
- },
- "least_scrap": {
-  "seconds": 9.6,
+  "seconds": 11.6,
   "complete_units": 202,
   "complete_avg_day": 3.41,
   "orphan_assemblies": 62,
@@ -213,13 +115,13 @@
   "not_cut_this_week": 293,
   "not_cut_old_backlog": 0,
   "delivery_cost": 11884.7,
-  "sheets_issued": 623,
-  "sheets_net": 590.41,
-  "use_pct": 94.8,
-  "sheets_per_complete_unit": 3.08,
+  "sheets_issued": 510,
+  "sheets_net": 479.25,
+  "use_pct": 94.0,
+  "sheets_per_complete_unit": 2.52,
   "blocks": 63,
-  "bodor_h_max": 83.0,
-  "bodor_days_over": 4,
+  "bodor_h_max": 68.0,
+  "bodor_days_over": 3,
   "fin_days_over": 3,
   "over_30": 0,
   "tn_tc_split": 0,
@@ -232,8 +134,8 @@
     "TC": 29,
     "TN": 30,
     "CB": 30,
-    "issued": 123,
-    "bodor_h": 52.0,
+    "issued": 107,
+    "bodor_h": 47.2,
     "fin_days": 0.89
    },
    {
@@ -243,8 +145,8 @@
     "TC": 28,
     "TN": 30,
     "CB": 30,
-    "issued": 95,
-    "bodor_h": 36.1,
+    "issued": 82,
+    "bodor_h": 31.7,
     "fin_days": 0.82
    },
    {
@@ -254,8 +156,8 @@
     "TC": 30,
     "TN": 30,
     "CB": 6,
-    "issued": 90,
-    "bodor_h": 45.7,
+    "issued": 66,
+    "bodor_h": 33.6,
     "fin_days": 0.99
    },
    {
@@ -265,8 +167,8 @@
     "TC": 27,
     "TN": 30,
     "CB": 0,
-    "issued": 102,
-    "bodor_h": 79.9,
+    "issued": 87,
+    "bodor_h": 68.0,
     "fin_days": 1.2
    },
    {
@@ -276,8 +178,8 @@
     "TC": 30,
     "TN": 30,
     "CB": 0,
-    "issued": 142,
-    "bodor_h": 83.0,
+    "issued": 118,
+    "bodor_h": 67.0,
     "fin_days": 1.15
    },
    {
@@ -287,61 +189,159 @@
     "TC": 30,
     "TN": 30,
     "CB": 0,
-    "issued": 71,
-    "bodor_h": 42.8,
+    "issued": 50,
+    "bodor_h": 29.8,
+    "fin_days": 1.02
+   }
+  ]
+ },
+ "least_scrap": {
+  "seconds": 9.1,
+  "complete_units": 202,
+  "complete_avg_day": 3.41,
+  "orphan_assemblies": 62,
+  "units_with_wait": 30,
+  "wait_days": 62,
+  "cut_in_week": {
+   "CF": 180,
+   "TC": 174,
+   "TN": 180,
+   "CB": 66
+  },
+  "late_units_cut": 583,
+  "on_time_units_cut": 17,
+  "not_cut_this_week": 293,
+  "not_cut_old_backlog": 0,
+  "delivery_cost": 11884.7,
+  "sheets_issued": 510,
+  "sheets_net": 479.25,
+  "use_pct": 94.0,
+  "sheets_per_complete_unit": 2.52,
+  "blocks": 63,
+  "bodor_h_max": 68.0,
+  "bodor_days_over": 3,
+  "fin_days_over": 3,
+  "over_30": 0,
+  "tn_tc_split": 0,
+  "units_beyond_demand": 0,
+  "per_day": [
+   {
+    "date": "2026-12-12",
+    "complete": 38,
+    "CF": 30,
+    "TC": 29,
+    "TN": 30,
+    "CB": 30,
+    "issued": 107,
+    "bodor_h": 47.2,
+    "fin_days": 0.89
+   },
+   {
+    "date": "2026-12-13",
+    "complete": 38,
+    "CF": 30,
+    "TC": 28,
+    "TN": 30,
+    "CB": 30,
+    "issued": 82,
+    "bodor_h": 31.7,
+    "fin_days": 0.82
+   },
+   {
+    "date": "2026-12-14",
+    "complete": 30,
+    "CF": 30,
+    "TC": 30,
+    "TN": 30,
+    "CB": 6,
+    "issued": 66,
+    "bodor_h": 33.6,
+    "fin_days": 0.99
+   },
+   {
+    "date": "2026-12-15",
+    "complete": 30,
+    "CF": 30,
+    "TC": 27,
+    "TN": 30,
+    "CB": 0,
+    "issued": 87,
+    "bodor_h": 68.0,
+    "fin_days": 1.2
+   },
+   {
+    "date": "2026-12-16",
+    "complete": 32,
+    "CF": 30,
+    "TC": 30,
+    "TN": 30,
+    "CB": 0,
+    "issued": 118,
+    "bodor_h": 67.0,
+    "fin_days": 1.15
+   },
+   {
+    "date": "2026-12-17",
+    "complete": 34,
+    "CF": 30,
+    "TC": 30,
+    "TN": 30,
+    "CB": 0,
+    "issued": 50,
+    "bodor_h": 29.8,
     "fin_days": 1.02
    }
   ]
  },
  "cpsat": {
-  "seconds": 240.3,
+  "seconds": 120.7,
   "stages": [
    {
     "stage": "delivery",
     "status": "OPTIMAL",
     "value": 122731,
     "bound": 122731.0,
-    "seconds": 0.1
+    "seconds": 0.3
    },
    {
     "stage": "complete units",
     "status": "FEASIBLE",
-    "value": 1860,
-    "bound": 8600.0,
-    "seconds": 120.0
+    "value": 1857,
+    "bound": 8605.0,
+    "seconds": 60.0
    },
    {
     "stage": "sheets",
     "status": "FEASIBLE",
-    "value": 2039,
-    "bound": 1814.0,
-    "seconds": 120.0
+    "value": 1676,
+    "bound": 1437.0,
+    "seconds": 60.0
    }
   ],
-  "complete_units": 200,
+  "complete_units": 199,
   "complete_avg_day": 3.33,
   "orphan_assemblies": 30,
   "units_with_wait": 38,
-  "wait_days": 47,
+  "wait_days": 55,
   "cut_in_week": {
    "CF": 180,
-   "TC": 180,
+   "TC": 179,
    "TN": 180,
    "CB": 66
   },
-  "late_units_cut": 599,
+  "late_units_cut": 598,
   "on_time_units_cut": 7,
-  "not_cut_this_week": 287,
+  "not_cut_this_week": 288,
   "not_cut_old_backlog": 0,
-  "delivery_cost": 11811.4,
-  "sheets_issued": 614,
-  "sheets_net": 574.4,
-  "use_pct": 93.6,
-  "sheets_per_complete_unit": 3.07,
+  "delivery_cost": 11792.3,
+  "sheets_issued": 481,
+  "sheets_net": 441.77,
+  "use_pct": 91.8,
+  "sheets_per_complete_unit": 2.42,
   "blocks": 78,
-  "bodor_h_max": 72.8,
-  "bodor_days_over": 4,
-  "fin_days_over": 2,
+  "bodor_h_max": 51.9,
+  "bodor_days_over": 3,
+  "fin_days_over": 3,
   "over_30": 0,
   "tn_tc_split": 0,
   "units_beyond_demand": 0,
@@ -352,9 +352,9 @@
     "CF": 30,
     "TC": 30,
     "TN": 30,
-    "CB": 14,
-    "issued": 95,
-    "bodor_h": 43.2,
+    "CB": 16,
+    "issued": 88,
+    "bodor_h": 41.0,
     "fin_days": 0.87
    },
    {
@@ -363,104 +363,104 @@
     "CF": 30,
     "TC": 30,
     "TN": 30,
-    "CB": 6,
-    "issued": 83,
-    "bodor_h": 37.2,
-    "fin_days": 0.91
+    "CB": 8,
+    "issued": 74,
+    "bodor_h": 36.8,
+    "fin_days": 0.93
    },
    {
     "date": "2026-12-14",
-    "complete": 32,
-    "CF": 30,
-    "TC": 30,
-    "TN": 30,
-    "CB": 14,
-    "issued": 99,
-    "bodor_h": 51.5,
-    "fin_days": 0.97
-   },
-   {
-    "date": "2026-12-15",
-    "complete": 30,
-    "CF": 30,
-    "TC": 30,
-    "TN": 30,
-    "CB": 13,
-    "issued": 109,
-    "bodor_h": 67.0,
-    "fin_days": 1.09
-   },
-   {
-    "date": "2026-12-16",
-    "complete": 32,
+    "complete": 31,
     "CF": 30,
     "TC": 30,
     "TN": 30,
     "CB": 10,
-    "issued": 110,
-    "bodor_h": 54.7,
-    "fin_days": 0.98
+    "issued": 63,
+    "bodor_h": 31.9,
+    "fin_days": 0.94
    },
    {
-    "date": "2026-12-17",
+    "date": "2026-12-15",
+    "complete": 31,
+    "CF": 30,
+    "TC": 29,
+    "TN": 30,
+    "CB": 12,
+    "issued": 80,
+    "bodor_h": 47.8,
+    "fin_days": 1.09
+   },
+   {
+    "date": "2026-12-16",
     "complete": 30,
     "CF": 30,
     "TC": 30,
     "TN": 30,
-    "CB": 9,
-    "issued": 118,
-    "bodor_h": 72.8,
-    "fin_days": 1.08
+    "CB": 12,
+    "issued": 89,
+    "bodor_h": 51.9,
+    "fin_days": 1.03
+   },
+   {
+    "date": "2026-12-17",
+    "complete": 31,
+    "CF": 30,
+    "TC": 30,
+    "TN": 30,
+    "CB": 8,
+    "issued": 87,
+    "bodor_h": 51.3,
+    "fin_days": 1.02
    }
   ]
  },
  "cpsat+machines": {
-  "seconds": 360.2,
+  "seconds": 180.3,
   "stages": [
    {
     "stage": "delivery",
     "status": "FEASIBLE",
-    "value": 134293,
-    "bound": 128586.0,
-    "seconds": 120.1
+    "value": 125895,
+    "bound": 123980.0,
+    "seconds": 60.2
    },
    {
     "stage": "complete units",
     "status": "FEASIBLE",
-    "value": 1737,
-    "bound": 8466.0,
-    "seconds": 120.0
+    "value": 1813,
+    "bound": 8328.0,
+    "seconds": 60.0
    },
    {
     "stage": "sheets",
     "status": "FEASIBLE",
-    "value": 2066,
-    "bound": 1828.0,
-    "seconds": 120.0
+    "value": 1649,
+    "bound": 1420.0,
+    "seconds": 60.0
    }
   ],
   "complete_units": 203,
-  "complete_avg_day": 3.36,
-  "orphan_assemblies": 41,
-  "units_with_wait": 31,
-  "wait_days": 59,
+  "complete_avg_day": 3.41,
+  "orphan_assemblies": 21,
+  "units_with_wait": 43,
+  "wait_days": 81,
   "cut_in_week": {
-   "CF": 179,
-   "TC": 174,
-   "TN": 172,
-   "CB": 60
+   "CF": 180,
+   "TC": 179,
+   "TN": 178,
+   "CB": 66
   },
-  "late_units_cut": 575,
-  "on_time_units_cut": 10,
-  "not_cut_this_week": 308,
-  "not_cut_old_backlog": 1,
-  "delivery_cost": 11868.3,
-  "sheets_issued": 527,
-  "sheets_net": 500.42,
-  "use_pct": 95.0,
-  "sheets_per_complete_unit": 2.6,
-  "blocks": 70,
-  "bodor_h_max": 44.0,
+  "late_units_cut": 591,
+  "on_time_units_cut": 12,
+  "not_cut_this_week": 290,
+  "not_cut_old_backlog": 0,
+  "delivery_cost": 11804.0,
+  "sheets_issued": 476,
+  "sheets_net": 446.78,
+  "use_pct": 93.9,
+  "sheets_per_complete_unit": 2.34,
+  "blocks": 72,
+  "bodor_h_max": 43.9,
   "bodor_days_over": 0,
   "fin_days_over": 0,
   "over_30": 0,
@@ -469,69 +469,69 @@
   "per_day": [
    {
     "date": "2026-12-12",
-    "complete": 44,
+    "complete": 41,
     "CF": 30,
     "TC": 30,
     "TN": 30,
-    "CB": 16,
-    "issued": 97,
-    "bodor_h": 40.6,
+    "CB": 20,
+    "issued": 94,
+    "bodor_h": 42.8,
     "fin_days": 0.88
    },
    {
     "date": "2026-12-13",
-    "complete": 32,
+    "complete": 34,
     "CF": 30,
     "TC": 29,
     "TN": 30,
-    "CB": 17,
-    "issued": 100,
-    "bodor_h": 43.5,
-    "fin_days": 0.9
+    "CB": 19,
+    "issued": 85,
+    "bodor_h": 42.1,
+    "fin_days": 0.94
    },
    {
     "date": "2026-12-14",
-    "complete": 32,
+    "complete": 31,
     "CF": 30,
     "TC": 30,
     "TN": 30,
-    "CB": 15,
-    "issued": 85,
-    "bodor_h": 42.8,
-    "fin_days": 0.95
+    "CB": 20,
+    "issued": 82,
+    "bodor_h": 39.2,
+    "fin_days": 0.98
    },
    {
     "date": "2026-12-15",
-    "complete": 30,
+    "complete": 31,
     "CF": 30,
     "TC": 30,
     "TN": 30,
-    "CB": 3,
-    "issued": 85,
+    "CB": 0,
+    "issued": 64,
+    "bodor_h": 41.9,
+    "fin_days": 0.99
+   },
+   {
+    "date": "2026-12-16",
+    "complete": 29,
+    "CF": 30,
+    "TC": 30,
+    "TN": 29,
+    "CB": 0,
+    "issued": 74,
     "bodor_h": 43.6,
     "fin_days": 0.98
    },
    {
-    "date": "2026-12-16",
-    "complete": 32,
-    "CF": 29,
-    "TC": 30,
-    "TN": 30,
-    "CB": 9,
-    "issued": 85,
-    "bodor_h": 43.8,
-    "fin_days": 0.98
-   },
-   {
     "date": "2026-12-17",
-    "complete": 33,
+    "complete": 37,
     "CF": 30,
-    "TC": 25,
-    "TN": 22,
-    "CB": 0,
-    "issued": 75,
-    "bodor_h": 44.0,
-    "fin_days": 0.79
+    "TC": 30,
+    "TN": 29,
+    "CB": 7,
+    "issued": 77,
+    "bodor_h": 43.9,
+    "fin_days": 0.98
    }
   ]
  },
@@ -553,13 +553,13 @@
   "not_cut_this_week": 300,
   "not_cut_old_backlog": 0,
   "delivery_cost": 11732.6,
-  "sheets_issued": 643,
-  "sheets_net": 606.99,
-  "use_pct": 94.4,
-  "sheets_per_complete_unit": 3.3,
+  "sheets_issued": 508,
+  "sheets_net": 473.88,
+  "use_pct": 93.3,
+  "sheets_per_complete_unit": 2.61,
   "blocks": 65,
-  "bodor_h_max": 70.0,
-  "bodor_days_over": 5,
+  "bodor_h_max": 55.7,
+  "bodor_days_over": 3,
   "fin_days_over": 2,
   "over_30": 0,
   "tn_tc_split": 0,
@@ -572,8 +572,8 @@
     "TC": 29,
     "TN": 30,
     "CB": 30,
-    "issued": 121,
-    "bodor_h": 51.6,
+    "issued": 107,
+    "bodor_h": 47.2,
     "fin_days": 0.89
    },
    {
@@ -583,8 +583,8 @@
     "TC": 28,
     "TN": 30,
     "CB": 30,
-    "issued": 96,
-    "bodor_h": 34.9,
+    "issued": 80,
+    "bodor_h": 29.4,
     "fin_days": 0.82
    },
    {
@@ -594,8 +594,8 @@
     "TC": 30,
     "TN": 30,
     "CB": 6,
-    "issued": 93,
-    "bodor_h": 46.6,
+    "issued": 66,
+    "bodor_h": 33.6,
     "fin_days": 0.99
    },
    {
@@ -605,8 +605,8 @@
     "TC": 30,
     "TN": 30,
     "CB": 0,
-    "issued": 102,
-    "bodor_h": 49.9,
+    "issued": 69,
+    "bodor_h": 37.9,
     "fin_days": 0.91
    },
    {
@@ -616,8 +616,8 @@
     "TC": 28,
     "TN": 30,
     "CB": 0,
-    "issued": 104,
-    "bodor_h": 67.6,
+    "issued": 86,
+    "bodor_h": 55.7,
     "fin_days": 1.09
    },
    {
@@ -627,8 +627,8 @@
     "TC": 22,
     "TN": 30,
     "CB": 0,
-    "issued": 127,
-    "bodor_h": 70.0,
+    "issued": 100,
+    "bodor_h": 52.9,
     "fin_days": 1.13
    }
   ]
