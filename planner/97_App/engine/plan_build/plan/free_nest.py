@@ -120,7 +120,7 @@ def nest(job):
             nesting.progress('filling the free space')
             F['rid'] = range(len(W), len(W) + len(F))
             got = nesting.fill_free(nesting.library(), blocks, F)
-            F = F[F.rid.isin(got.rid)].assign(qty=F.rid.map(dict(zip(got.rid, got.qty)))) if len(got) else F.iloc[0:0]
+            F = F[F.rid.isin(got.rid)].assign(qty=F.rid.map(dict(zip(got.rid, got.qty))), size=F.rid.map(dict(zip(got.rid, got['size'])))) if len(got) else F.iloc[0:0]
         Lf = pd.concat([W, F], ignore_index=True) if len(F) else W
         blocks = nesting.number(blocks, Lf.sort_values(['machine', 'o', 'thk', 'size', 'due', 'model', 'assy', 'part']).reset_index(drop=True))
         nesting.progress('drawings and DXF files')
@@ -161,7 +161,7 @@ def result_block(bk, dxf):
     lay = []
     for k, (b, n) in enumerate(bk['lay'], 1):
         x = dxf.get((bk['tab'], k)) or {}
-        lay.append(dict(layout=k, sheets=n, pieces=len(b.placed), image=_png(bk, k), dxf=f"nest_dxf/{x['file']}" if x else None,
+        lay.append(dict(layout=k, sheets=n, pieces=len(b.placed), image=_png(bk, k), dxf=f"nest_dxf/{x['file']}" if x.get('file') else None,
                         dxf_check=int(x.get('check_pieces') or 0), dxf_check_text=x.get('check', '')))
     return dict(block=bk['tab'], i=bk['i'], material=bk['mat'], thk=bk['thk'], size=bk['size'], sheets=len(bk['bins']),
                 util_pct=round(bk['util'] * 100, 1), pieces=int(R.qty.sum()), placed=sum(got.values()), note=bk.get('engine_note') or '',

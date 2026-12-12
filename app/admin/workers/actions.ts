@@ -72,14 +72,9 @@ export const setWorkerActive = action(setWorkerActiveSchema, { perm: KEY }, asyn
   revalidateWorkers();
 }, "change the worker");
 
-/** Delete a worker outright — refused the moment a hand-out or a shift
- *  record names them: deactivating keeps those records whole. */
+/** Delete a worker outright. Attendance is read from the papers by name (TrackRow), so no record holds the worker's
+ *  row; the old shift log that did (ShiftEntry) is gone (#419). */
 export const deleteWorker = action(deleteWorkerSchema, { perm: KEY }, async ({ id }) => {
-  // the shift log's days: deleting the worker would take his rows with him
-  // (they cascade), and the day's man-hours already counted would no longer
-  // add up to the rows that are left
-  const onShifts = await prisma.shiftEntry.count({ where: { workerId: id } });
-  if (onShifts > 0) throw new UserError(`They are on ${onShifts} day(s) of the shift log — deactivate them instead of deleting, so those days keep their record.`);
   await prisma.worker.delete({ where: { id } });
   revalidateWorkers();
 }, "delete the worker");

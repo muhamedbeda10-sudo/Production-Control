@@ -19,7 +19,8 @@ describe("formatDate", () => {
 });
 
 describe("formatDateTime", () => {
-  it("writes the moment on the factory clock (Cairo)", () => {
+  it("writes the moment on the factory clock (Cairo before 19 Dec 2026, Riyadh from it)", () => {
+    expect(formatDateTime("2027-01-10T16:00:00Z", new Date("2027-01-11T00:00:00Z"))).toBe("10 Jan 19:00");
     // 05:58 UTC is 08:58 in Cairo (UTC+3 in October 2026)
     expect(formatDateTime("2026-10-04T05:58:00Z", now)).toBe("4 Oct 08:58");
   });

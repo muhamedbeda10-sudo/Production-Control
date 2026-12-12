@@ -129,13 +129,12 @@ def _nest_block(R, SW, SH, method, edge, lib=None):
         ne.MARGIN = m0
 
 
-def _pull(lib, bins, D, di, days, key, t, done):
-    """fill the free space of `bins` with pieces of the same material + thk + size from the later days of the week; D rows
+def _pull(lib, bins, D, di, days, mt, t, done):
+    """fill the free space of `bins` with pieces of the same material + thk (any sheet size, #432) from the later days of the week; D rows
     of the source days lose those pieces. Which pieces as the build (nesting.PULL_SCOPE, NR31): same_model_fillers (D167) =
     a model already on that sheet first, then fillers on any sheet, nearest day first, bigger first; any = D045 (any model,
     nearest day first, bigger first). -> {rid: pcs} placed (rid = source row)."""
-    mt, sz = key
-    src = D[D.day.isin(days[di + 1:]) & (D.mat == mt) & ((D.thk - t).abs() < 1e-6) & (D['size'] == sz) & (D.qty > 0)]
+    src = D[D.day.isin(days[di + 1:]) & (D.mat == mt) & ((D.thk - t).abs() < 1e-6) & (D.qty > 0)]
     if not len(src): return {}
     model_of = lambda key: D.at[key if key >= 0 else -1 - key, 'model']
     main = lambda key: not N.is_filler(N.group_of(D.loc[key if key >= 0 else -1 - key]), t)
@@ -150,15 +149,19 @@ def _pull(lib, bins, D, di, days, key, t, done):
     for (rank, _, _, ix), s_ in sorted(cand, key=lambda c: c[0]):
         q = int(D.at[ix, 'qty']); m_ = D.at[ix, 'model']
         order = [i for i in sorted(range(len(bins)), key=lambda i: (bins[i].used(), i)) if not N.needs_sheet(rank) or m_ in on[i]]
-        n = 0
+        n = 0; pr = N.pair_of(s_['outline'], s_['L'], s_['W'])      # #431: pairs, as the build (nesting._pull_key)
         while n < q:
+            if pr is not None and n + 2 > q: pr = None
+            pw, ph, step = ne.box_of(s_['L'], s_['W'], pr)
             placed = False
             for i in order:
-                f = bins[i].find(s_['L'] + ne.GAP, s_['W'] + ne.GAP)
+                f = bins[i].find(pw + ne.GAP, ph + ne.GAP)
                 if f:
-                    bins[i].put(-1 - ix, *f[1:]); placed = True; break
-            if not placed: break
-            n += 1
+                    bins[i].put(-1 - ix, *f[1:], pair=pr); placed = True; break
+            if not placed:
+                if pr is not None: pr = None; continue
+                break
+            n += step
         if n:
             D.at[ix, 'qty'] = q - n; D.at[ix, 'sheets'] = float(D.at[ix, 'sheets']) * (q - n) / q
             D.at[ix, 'pulled'] = int(D.at[ix, 'pulled']) + n
@@ -185,16 +188,17 @@ def preview(L, sched, method, lib=None, keep_sheets=True, rects=True, days=None)
     for di, d in N.walk_days(days, made, pull):
         G = D[(D.day == d) & (D.qty > 0)]
         for (mch, o_, mt, t, sz), blk in G.groupby(['machine', 'o', 'mat', 'thk', 'size'], sort=True):
-            if d not in made and not len(D[D.day.isin(days[di + 1:]) & (D.mat == mt) & ((D.thk - t).abs() < 1e-6) & (D['size'] == sz) & (D.qty > 0)]):
-                continue                                # a day that is not shown, and no later day has this material + thk + size: it takes nothing
+            if d not in made and not len(D[D.day.isin(days[di + 1:]) & (D.mat == mt) & ((D.thk - t).abs() < 1e-6) & (D.qty > 0)]):
+                continue                                # a day that is not shown, and no later day has this material + thk: it takes nothing
             SW, SH = [int(x) for x in sz.split('x')]
             R = _rows(lib, blk.assign(rid=blk.index, pull_from=''), t)
             edge = edge_all if edge_all is not None else N._edge_for(R, SW, SH)
             bins, lay = _nest_block(R, SW, SH, method, edge, lib)
+            if lay != 'repeat': bins = N.consolidate(bins, SW, SH, edge)      # #432: low-use sheets merged, as the build
             got = {}
             if pull:
                 m0 = ne.MARGIN; ne.MARGIN = edge
-                try: got = _pull(lib, bins, D, di, days, (mt, sz), t, None)
+                try: got = _pull(lib, bins, D, di, days, mt, t, None)
                 finally: ne.MARGIN = m0
             if d not in made: continue                  # an earlier day of the week: only what it takes from the shown days
             # contents per sheet: own rows (rid = D index) and pulled pieces (key = -1 - source index)

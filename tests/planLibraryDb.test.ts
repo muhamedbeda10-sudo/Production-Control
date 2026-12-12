@@ -39,6 +39,9 @@ describe.skipIf(!URL)("the planning library in the database (#418)", () => {
       .rejects.toMatchObject({ fields: { [view.columns[kva].header]: expect.any(String) } });
     try {
       await L.saveLibraryChange({ table: "finRates", key: row.key, version: row.version, cells: edited });
+      // in Change history under the row's own key (the table's key is bandId, not id)
+      const logged = await db.auditLog.findFirst({ where: { table: "LibFinRate", rowId: row.key }, orderBy: { id: "desc" } });
+      expect(logged).toMatchObject({ action: "update" });
       // the version read before the save is stale now
       await expect(L.saveLibraryChange({ table: "finRates", key: row.key, version: row.version, cells })).rejects.toThrow(/Someone changed this row/);
       const after = (await L.libraryView("finRates", null)).rows.find((r) => r.key === row.key)!;

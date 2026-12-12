@@ -269,16 +269,16 @@ class FillFromTheWeek(unittest.TestCase):
 
 class FillerInTheNest(unittest.TestCase):
     def test_filler_goes_only_into_free_space_nearest_due_first(self):
-        """the engine (nesting.fill_free): a free job's filler never adds a sheet, takes only its own material + thk + sheet
-        size, nearest due date first, and the result names each filler part's MO and due date"""
+        """the engine (nesting.fill_free): a free job's filler never adds a sheet, takes only its own material + thk (any
+        sheet size, #432), nearest due date first, and the result names each filler part's MO and due date"""
         from core.common import load_config
         cfg = load_config()
         with mock.patch.object(F, 'PARTS_DIR', tempfile.mkdtemp()), mock.patch.dict(F._PARTS, clear=True):
             P = F.parts(cfg, '14002E13M13')['parts']
         own = F.lines_value([F._line(r, r['per_unit'], 1) for r in P if r['assy'] == 'CB'])
         big = max((r for r in P if r['assy'] == 'CB' and (r['L'] or 0) * (r['W'] or 0) < 3e5), key=lambda r: r['L'] * r['W'])   # some fit, not 100
-        kinds = {(o['mat'], o['thk'], o['size']) for o in own}
-        other = next(r for r in P if (r['mat'], r['thk'], r['size']) not in kinds)
+        kinds = {(o['mat'], o['thk']) for o in own}
+        other = next(r for r in P if (r['mat'], r['thk']) not in kinds)
         fill = [dict(F._line(big, 50), so='S', mo='LATE', due='2026-12-20'), dict(F._line(big, 50), so='S', mo='SOON', due='2026-12-13'),
                 dict(F._line(other, 5), so='S', mo='ELSE', due='2026-12-12')]
 
@@ -292,7 +292,7 @@ class FillerInTheNest(unittest.TestCase):
         alone, filled = nest([]), nest(fill)
         self.assertEqual([b['sheets'] for b in filled['blocks']], [b['sheets'] for b in alone['blocks']])      # no sheet added
         got = {p['mo']: p['qty'] for b in filled['blocks'] for p in b['parts'] if p['due']}
-        self.assertNotIn('ELSE', got)                                       # no sheet of its material + thk + size
+        self.assertNotIn('ELSE', got)                                       # no sheet of its material + thk
         self.assertGreater(got.get('SOON', 0), 0)
         if got['SOON'] < 50: self.assertNotIn('LATE', got)                  # the same part: nearest due date first
         self.assertEqual(filled['totals']['filler'], sum(got.values()))

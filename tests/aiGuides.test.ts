@@ -62,8 +62,8 @@ describe("the system prompt", () => {
     const system = (h.stream.mock.calls[0][0] as { system: { text: string }[] }).system[0].text;
     expect(system.startsWith(CORE_RULES)).toBe(true);
     expect(system).toContain("<database_index>");
-    expect(system).toContain("MasterOrder — RETIRED (09 Dec 2026)");
-    expect(system).not.toContain("model MasterOrder {");
+    expect(system).toContain("DeptDayHours — RETIRED (09 Dec 2026)");
+    expect(system).not.toContain("model DeptDayHours {");
     expect(system).not.toContain(GUIDES.planning.slice(0, 200));
   });
 });
@@ -117,18 +117,18 @@ describe("a part's guide", () => {
 describe("a table's definition", () => {
   it("comes with the first query that reads it, once a chat, with the enums of its columns", async () => {
     h.stream
-      .mockReturnValueOnce(reply([use("a", "query_database", { sql: 'SELECT "mo" FROM "MasterOrder" m JOIN "HandoverEntry" h ON h."mo" = m."mo"' })], "tool_use"))
-      .mockReturnValueOnce(reply([use("b", "query_database", { sql: 'SELECT COUNT(*) FROM "MasterOrder"' })], "tool_use"))
+      .mockReturnValueOnce(reply([use("a", "query_database", { sql: 'SELECT "mo" FROM "DeptDayHours" m JOIN "MachineDowntime" h ON h."date" = m."date"' })], "tool_use"))
+      .mockReturnValueOnce(reply([use("b", "query_database", { sql: 'SELECT COUNT(*) FROM "DeptDayHours"' })], "tool_use"))
       .mockReturnValueOnce(done());
     await run();
     const notes = notesAfter(sentAt(1)).join("\n");
-    expect(notes).toContain('<table_definition name="MasterOrder">');
-    expect(notes).toContain('<table_definition name="HandoverEntry">');
-    expect(notes).toContain("model MasterOrder {");
+    expect(notes).toContain('<table_definition name="DeptDayHours">');
+    expect(notes).toContain('<table_definition name="MachineDowntime">');
+    expect(notes).toContain("model DeptDayHours {");
     expect(notesAfter(sentAt(2)).join("\n")).not.toContain("<table_definition");
   });
   it("names no table the query does not double-quote, and none for a failed query", () => {
-    expect(contextAfter([{ tool: { name: "query_database", domain: "core" }, input: { sql: "SELECT 1 FROM MasterOrder" } }], [])).toEqual([]);
+    expect(contextAfter([{ tool: { name: "query_database", domain: "core" }, input: { sql: "SELECT 1 FROM DeptDayHours" } }], [])).toEqual([]);
   });
 });
 
@@ -149,11 +149,11 @@ describe("load_guide", () => {
 
 describe("describe_tables", () => {
   it("gives each table's whole definition by its name in any case, and says which names are no table", async () => {
-    const r = await describeTablesTool.run({ tables: ["masterorder", '"HandoverEntry"', "Nope"] }, ctx);
+    const r = await describeTablesTool.run({ tables: ["deptdayhours", '"MachineDowntime"', "Nope"] }, ctx);
     expect(r.ok).toBe(true);
-    expect(r.text).toContain('<table_definition name="MasterOrder">');
-    expect(r.text).toContain("// Master order registry");
-    expect(r.text).toContain('<table_definition name="HandoverEntry">');
+    expect(r.text).toContain('<table_definition name="DeptDayHours">');
+    expect(r.text).toContain("// Man-hours a stage ACTUALLY worked");
+    expect(r.text).toContain('<table_definition name="MachineDowntime">');
     expect(r.text).toContain('No table of that name: "Nope"');
   });
   it("never describes a table closed to the person", async () => {

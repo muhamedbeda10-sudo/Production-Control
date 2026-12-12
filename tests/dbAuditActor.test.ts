@@ -32,14 +32,14 @@ vi.mock("@prisma/client", () => {
         }),
       });
       const client = Object.create(this) as Record<string, unknown>;
-      client.masterOrder = model("MasterOrder");
+      client.machine = model("Machine");
       client.session = model("Session");
       client.$transaction = async (arg: unknown) => {
         if (typeof arg === "function") {
           h.calls.push("itx.begin");
           const tx = {
             $executeRaw: async (_sql: TemplateStringsArray, ...values: unknown[]) => { h.calls.push(`itx.stamp:${String(values[0])}`); return 1; },
-            masterOrder: model("MasterOrder"),
+            machine: model("Machine"),
           };
           return (arg as (t: unknown) => Promise<unknown>)(tx);
         }
@@ -74,29 +74,29 @@ beforeEach(() => { h.calls.length = 0; });
 describe("a write on its own", () => {
   it("to an audited table goes in one transaction with the name before it, and hands back the write's own result", async () => {
     const { prisma } = await load(async () => MONA);
-    const res = await prisma.masterOrder.update({ where: { mo: "MO-1" } });
-    expect(res).toMatchObject({ model: "MasterOrder", operation: "update", args: { where: { mo: "MO-1" } } });
+    const res = await prisma.machine.update({ where: { mo: "MO-1" } });
+    expect(res).toMatchObject({ model: "Machine", operation: "update", args: { where: { mo: "MO-1" } } });
     // one two-statement transaction: the name, and the write
-    expect([...h.calls].sort()).toEqual(["MasterOrder.update", "base.batch:2", `base.stamp:${STAMP}`]);
+    expect([...h.calls].sort()).toEqual(["Machine.update", "base.batch:2", `base.stamp:${STAMP}`]);
   });
 
   it("goes as it always did when there is nobody to name", async () => {
     const { prisma } = await load(async () => null);
-    await prisma.masterOrder.update({});
-    expect(h.calls).toEqual(["MasterOrder.update"]);
+    await prisma.machine.update({});
+    expect(h.calls).toEqual(["Machine.update"]);
   });
 
   it("is never held back by a name that cannot be worked out", async () => {
     const { prisma } = await load(async () => { throw new Error("no session"); });
-    await prisma.masterOrder.deleteMany({});
-    expect(h.calls).toEqual(["MasterOrder.deleteMany"]);
+    await prisma.machine.deleteMany({});
+    expect(h.calls).toEqual(["Machine.deleteMany"]);
   });
 
   it("is left alone on a table that is not audited, and on a read", async () => {
     const { prisma } = await load(async () => MONA);
     await prisma.session.update({});
-    await prisma.masterOrder.findMany({});
-    expect(h.calls).toEqual(["Session.update", "MasterOrder.findMany"]);
+    await prisma.machine.findMany({});
+    expect(h.calls).toEqual(["Session.update", "Machine.findMany"]);
   });
 });
 
@@ -104,27 +104,27 @@ describe("a transaction", () => {
   it("given as a function has the name set first, and its writes are not wrapped again", async () => {
     const { db } = await load(async () => MONA);
     const out = await db.prisma.$transaction(async (tx) => {
-      await (tx as unknown as Loose).masterOrder.update({});
+      await (tx as unknown as Loose).machine.update({});
       return "done";
     });
     expect(out).toBe("done");
-    expect(h.calls).toEqual(["itx.begin", `itx.stamp:${STAMP}`, "MasterOrder.update"]);
+    expect(h.calls).toEqual(["itx.begin", `itx.stamp:${STAMP}`, "Machine.update"]);
   });
 
   it("given as a list has the name put first, and hands back the list's own results in place", async () => {
     const { db, prisma } = await load(async () => MONA);
-    const out = await db.prisma.$transaction([prisma.masterOrder.update({ a: 1 }), prisma.masterOrder.findMany({ b: 2 })] as never);
+    const out = await db.prisma.$transaction([prisma.machine.update({ a: 1 }), prisma.machine.findMany({ b: 2 })] as never);
     expect(out).toEqual([
       expect.objectContaining({ operation: "update", args: { a: 1 } }),
       expect.objectContaining({ operation: "findMany", args: { b: 2 } }),
     ]);
-    expect(h.calls).toEqual(["batch:3", `batch.stamp:${STAMP}`, "MasterOrder.update", "MasterOrder.findMany"]);
+    expect(h.calls).toEqual(["batch:3", `batch.stamp:${STAMP}`, "Machine.update", "Machine.findMany"]);
   });
 
   it("runs unchanged with nobody to name", async () => {
     const { db, prisma } = await load(async () => null);
-    await db.prisma.$transaction(async (tx) => { await (tx as unknown as Loose).masterOrder.update({}); });
-    await db.prisma.$transaction([prisma.masterOrder.update({})] as never);
-    expect(h.calls).toEqual(["itx.begin", "MasterOrder.update", "batch:1", "MasterOrder.update"]);
+    await db.prisma.$transaction(async (tx) => { await (tx as unknown as Loose).machine.update({}); });
+    await db.prisma.$transaction([prisma.machine.update({})] as never);
+    expect(h.calls).toEqual(["itx.begin", "Machine.update", "batch:1", "Machine.update"]);
   });
 });

@@ -132,97 +132,6 @@ CREATE TABLE lib_parts (
 );
 CREATE UNIQUE INDEX ux_lib_parts_ord ON lib_parts(_ord);
 
--- 10_TX_Library/tx_assemblies.csv  (key model_id + erp_fb_code is NOT unique: rowid + non-unique index)
-CREATE TABLE lib_assemblies (
-    "model_id" TEXT NOT NULL DEFAULT '',
-    "erp_fb_code" TEXT NOT NULL DEFAULT '',
-    "design_code" TEXT NOT NULL DEFAULT '',
-    "assy_code" TEXT NOT NULL DEFAULT '',
-    "assembly" TEXT NOT NULL DEFAULT '',
-    "set_group" TEXT NOT NULL DEFAULT '',
-    "plan_group" TEXT NOT NULL DEFAULT '',
-    "qty_per_unit" TEXT NOT NULL DEFAULT '',
-    "erp_desc" TEXT NOT NULL DEFAULT '',
-    _ord INTEGER NOT NULL,   -- row position in the CSV file
-    _fmt TEXT               -- NULL, or JSON {q, eol} when the row is quoted / ended unlike the file
-);
-CREATE UNIQUE INDEX ux_lib_assemblies_ord ON lib_assemblies(_ord);
-CREATE INDEX ix_lib_assemblies_key ON lib_assemblies("model_id", "erp_fb_code");
-
--- 10_TX_Library/tx_sheet_standards.csv
-CREATE TABLE lib_sheets (
-    "std_id" TEXT NOT NULL DEFAULT '',
-    "model_id" TEXT NOT NULL DEFAULT '',
-    "plan_group" TEXT NOT NULL DEFAULT '',
-    "material" TEXT NOT NULL DEFAULT '',
-    "thk_mm" TEXT NOT NULL DEFAULT '',
-    "sheet_size" TEXT NOT NULL DEFAULT '',
-    "sheets_per_unit" TEXT NOT NULL DEFAULT '',
-    "sheets_per_unit_eq_1220x2440" TEXT NOT NULL DEFAULT '',
-    "source" TEXT NOT NULL DEFAULT '',
-    "valid_from" TEXT NOT NULL DEFAULT '',
-    "actual_factor" TEXT NOT NULL DEFAULT '',
-    _ord INTEGER NOT NULL,   -- row position in the CSV file
-    _fmt TEXT,               -- NULL, or JSON {q, eol} when the row is quoted / ended unlike the file
-    PRIMARY KEY ("std_id")
-);
-CREATE UNIQUE INDEX ux_lib_sheets_ord ON lib_sheets(_ord);
-
--- 10_TX_Library/tx_materials_erp.csv  (key model_id + erp_fb_code + material_code is NOT unique: rowid + non-unique index)
-CREATE TABLE lib_materials (
-    "model_id" TEXT NOT NULL DEFAULT '',
-    "erp_fb_code" TEXT NOT NULL DEFAULT '',
-    "assy_code" TEXT NOT NULL DEFAULT '',
-    "material_code" TEXT NOT NULL DEFAULT '',
-    "material_desc" TEXT NOT NULL DEFAULT '',
-    "kind" TEXT NOT NULL DEFAULT '',
-    "thk_mm" TEXT NOT NULL DEFAULT '',
-    "sheet_size" TEXT NOT NULL DEFAULT '',
-    "qty_per_assy" TEXT NOT NULL DEFAULT '',
-    "uom" TEXT NOT NULL DEFAULT '',
-    "qty_per_unit" TEXT NOT NULL DEFAULT '',
-    "std_sheet_eq" TEXT NOT NULL DEFAULT '',
-    "machine" TEXT NOT NULL DEFAULT '',
-    _ord INTEGER NOT NULL,   -- row position in the CSV file
-    _fmt TEXT               -- NULL, or JSON {q, eol} when the row is quoted / ended unlike the file
-);
-CREATE UNIQUE INDEX ux_lib_materials_ord ON lib_materials(_ord);
-CREATE INDEX ix_lib_materials_key ON lib_materials("model_id", "erp_fb_code", "material_code");
-
--- 10_TX_Library/tx_shared_components.csv
-CREATE TABLE lib_shared (
-    "design_code" TEXT NOT NULL DEFAULT '',
-    "assembly" TEXT NOT NULL DEFAULT '',
-    "type" TEXT NOT NULL DEFAULT '',
-    "used_by_count" TEXT NOT NULL DEFAULT '',
-    "models" TEXT NOT NULL DEFAULT '',
-    "dec_units" TEXT NOT NULL DEFAULT '',
-    "part_list_status" TEXT NOT NULL DEFAULT '',
-    "erp_sheets_per_unit" TEXT NOT NULL DEFAULT '',
-    _ord INTEGER NOT NULL,   -- row position in the CSV file
-    _fmt TEXT,               -- NULL, or JSON {q, eol} when the row is quoted / ended unlike the file
-    PRIMARY KEY ("design_code")
-);
-CREATE UNIQUE INDEX ux_lib_shared_ord ON lib_shared(_ord);
-
--- 10_TX_Library/tx_fin_coils.csv
-CREATE TABLE lib_fin_coils (
-    "model_id" TEXT NOT NULL DEFAULT '',
-    "kva" TEXT NOT NULL DEFAULT '',
-    "fin_capacity_band" TEXT NOT NULL DEFAULT '',
-    "fin_units_per_day" TEXT NOT NULL DEFAULT '',
-    "coil_thk_mm" TEXT NOT NULL DEFAULT '',
-    "coil_width_mm" TEXT NOT NULL DEFAULT '',
-    "drawing_fin_length_mm" TEXT NOT NULL DEFAULT '',
-    "width_check" TEXT NOT NULL DEFAULT '',
-    "capacity_source" TEXT NOT NULL DEFAULT '',
-    "confidence" TEXT NOT NULL DEFAULT '',
-    _ord INTEGER NOT NULL,   -- row position in the CSV file
-    _fmt TEXT,               -- NULL, or JSON {q, eol} when the row is quoted / ended unlike the file
-    PRIMARY KEY ("model_id")
-);
-CREATE UNIQUE INDEX ux_lib_fin_coils_ord ON lib_fin_coils(_ord);
-
 -- 10_TX_Library/tx_gaps.csv  (key BOM (model) + fb is NOT unique: rowid + non-unique index)
 CREATE TABLE lib_gaps (
     "BOM (model)" TEXT NOT NULL DEFAULT '',
@@ -289,48 +198,6 @@ CREATE TABLE lib_fin_capacity (
 );
 CREATE UNIQUE INDEX ux_lib_fin_capacity_ord ON lib_fin_capacity(_ord);
 
--- 03_Products/products.csv
-CREATE TABLE lib_products (
-    "product_id" TEXT NOT NULL DEFAULT '',
-    "product_name" TEXT NOT NULL DEFAULT '',
-    "status" TEXT NOT NULL DEFAULT '',
-    "cutting_route" TEXT NOT NULL DEFAULT '',
-    "planning_unit" TEXT NOT NULL DEFAULT '',
-    "notes" TEXT NOT NULL DEFAULT '',
-    _ord INTEGER NOT NULL,   -- row position in the CSV file
-    _fmt TEXT,               -- NULL, or JSON {q, eol} when the row is quoted / ended unlike the file
-    PRIMARY KEY ("product_id")
-);
-CREATE UNIQUE INDEX ux_lib_products_ord ON lib_products(_ord);
-
--- 04_Codes/tx_assembly_codes.csv
-CREATE TABLE lib_assy_codes (
-    "assy_code" TEXT NOT NULL DEFAULT '',
-    "abbr" TEXT NOT NULL DEFAULT '',
-    "assembly" TEXT NOT NULL DEFAULT '',
-    "plan_group" TEXT NOT NULL DEFAULT '',
-    "in_complete_set" TEXT NOT NULL DEFAULT '',
-    "cut_machine" TEXT NOT NULL DEFAULT '',
-    "notes" TEXT NOT NULL DEFAULT '',
-    _ord INTEGER NOT NULL,   -- row position in the CSV file
-    _fmt TEXT,               -- NULL, or JSON {q, eol} when the row is quoted / ended unlike the file
-    PRIMARY KEY ("assy_code")
-);
-CREATE UNIQUE INDEX ux_lib_assy_codes_ord ON lib_assy_codes(_ord);
-
--- 80_Data_Log/data_sources_log.csv
-CREATE TABLE lib_sources (
-    "source_id" TEXT NOT NULL DEFAULT '',
-    "date_received" TEXT NOT NULL DEFAULT '',
-    "source" TEXT NOT NULL DEFAULT '',
-    "type" TEXT NOT NULL DEFAULT '',
-    "used_for" TEXT NOT NULL DEFAULT '',
-    _ord INTEGER NOT NULL,   -- row position in the CSV file
-    _fmt TEXT,               -- NULL, or JSON {q, eol} when the row is quoted / ended unlike the file
-    PRIMARY KEY ("source_id")
-);
-CREATE UNIQUE INDEX ux_lib_sources_ord ON lib_sources(_ord);
-
 -- 97_App/data/app_runs.csv
 CREATE TABLE app_runs (
     "run_id" TEXT NOT NULL DEFAULT '',
@@ -357,18 +224,10 @@ CREATE UNIQUE INDEX ux_app_runs_ord ON app_runs(_ord);
 INSERT INTO lib_tables (table_id, sql_table, csv_path, key_cols, key_unique, kind) VALUES
     ('models', 'lib_models', '10_TX_Library/tx_models.csv', '["model_id"]', 1, 'library'),
     ('parts', 'lib_parts', '10_TX_Library/tx_cut_parts.csv', '["part_id"]', 1, 'library'),
-    ('assemblies', 'lib_assemblies', '10_TX_Library/tx_assemblies.csv', '["model_id", "erp_fb_code"]', 0, 'library'),
-    ('sheets', 'lib_sheets', '10_TX_Library/tx_sheet_standards.csv', '["std_id"]', 1, 'library'),
-    ('materials', 'lib_materials', '10_TX_Library/tx_materials_erp.csv', '["model_id", "erp_fb_code", "material_code"]', 0, 'library'),
-    ('shared', 'lib_shared', '10_TX_Library/tx_shared_components.csv', '["design_code"]', 1, 'library'),
-    ('fin_coils', 'lib_fin_coils', '10_TX_Library/tx_fin_coils.csv', '["model_id"]', 1, 'library'),
     ('gaps', 'lib_gaps', '10_TX_Library/tx_gaps.csv', '["BOM (model)", "fb"]', 0, 'library'),
     ('machines', 'lib_machines', '02_Machines/machines.csv', '["machine_id"]', 1, 'library'),
     ('cut_times', 'lib_cut_times', '02_Machines/sheet_cut_times.csv', '["thk_mm"]', 1, 'library'),
     ('fin_capacity', 'lib_fin_capacity', '02_Machines/fin_capacity.csv', '["band_id"]', 1, 'library'),
-    ('products', 'lib_products', '03_Products/products.csv', '["product_id"]', 1, 'library'),
-    ('assy_codes', 'lib_assy_codes', '04_Codes/tx_assembly_codes.csv', '["assy_code"]', 1, 'library'),
-    ('sources', 'lib_sources', '80_Data_Log/data_sources_log.csv', '["source_id"]', 1, 'library'),
     ('app_runs', 'app_runs', '97_App/data/app_runs.csv', '["run_id"]', 1, 'app');
 
 CREATE TABLE open_demand (

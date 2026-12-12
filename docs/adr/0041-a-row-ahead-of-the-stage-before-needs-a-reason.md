@@ -26,3 +26,4 @@ _Rule test: `tests/recordIntakeLines.test.ts` (refused without a reason, the rea
 - The check runs at Confirm too, over every day of the rows (a whole-day run per day; the review's run is reused when the rows did not change). The live check of the review still looks at the last three days only.
 - The check runs before the tracking lock: a Confirm from another tab in between can still make a row ahead; it is then visible on Delayed MOs' "recorded below a later stage" list, as before. A reason sits in the note beside the paper's own note and file name.
 - A Log fix / void that takes a stage ahead is not asked for a reason (the Log's own review lists the MOs that move).
+- Beda 12-12 (card): the engine's floor stays (ADR 0025): a row recorded ahead with its reason still raises the stage before in the figures (cutting rises with welding), as before. No number changes; the rejected option above is about writing cutting rows, not the figure.

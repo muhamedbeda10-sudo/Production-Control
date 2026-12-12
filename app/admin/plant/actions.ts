@@ -125,6 +125,7 @@ export const saveMachine = action(saveMachineSchema, { perm: KEY }, async (input
   const data = {
     code: fields.code, name: fields.name, planCode: fields.planCode || null, thkMinMm: fields.thkMinMm, thkMaxMm: fields.thkMaxMm,
     productLines: fields.lines, note: input.note || null, sortOrder, workCenterId, dept: center.dept, center: center.center,
+    rate: input.rate || null, rateUnit: input.rateUnit || null, rateSource: input.rateSource || null, rateConfidence: input.rateConfidence || null,
   };
   if (id) {
     const before = await prisma.machine.findUnique({ where: { id } });

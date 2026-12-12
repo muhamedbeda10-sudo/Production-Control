@@ -269,6 +269,16 @@ function MachineForm({ machine, centers, sites, workers, defaultCenterId, onClos
           <div className="mt-3"><LineChecks value={machine?.productLines ?? "TR,LV"} disabled={save.pending} /></div>
           <div className="mt-3"><Field layout="block" label="Note (optional)"><Input name="note" defaultValue={machine?.note ?? ""} /></Field></div>
         </ModalSection>
+        <ModalSection title="Its rate" hint="What it makes a day, as the plant states it (45-50). The planner reads it; its hours a day come from the shifts on Capacity.">
+          <div className="grid grid-cols-1 sm:grid-cols-[6rem_1fr] gap-3">
+            <Field layout="block" label="Rate"><Input name="rate" defaultValue={machine?.rate ?? ""} placeholder="45-50" className="ltr tabnum" /></Field>
+            <Field layout="block" label="In"><Input name="rateUnit" defaultValue={machine?.rateUnit ?? ""} placeholder="frame sets/day" /></Field>
+          </div>
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-[1fr_10rem] gap-3">
+            <Field layout="block" label="Where it comes from"><Input name="rateSource" defaultValue={machine?.rateSource ?? ""} placeholder="Daily reports 23-29 Nov" /></Field>
+            <Field layout="block" label="How sure"><Input name="rateConfidence" defaultValue={machine?.rateConfidence ?? ""} placeholder="Medium" /></Field>
+          </div>
+        </ModalSection>
         <div className="modal-actions">
           <Note msg={save.msg} />
           <button type="button" className="btn btn-sm btn-ghost" onClick={onClose} disabled={save.pending}>Close</button>

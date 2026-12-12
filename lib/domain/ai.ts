@@ -5,6 +5,7 @@
 import type { AiActionCard } from "@/lib/domain/aiActions";
 import type { ProductLine } from "@/lib/domain/lines";
 import { formatFactoryMomentLong } from "@/lib/domain/format";
+import { factoryZoneAt } from "@/lib/domain/dates";
 
 /** What a model's tokens cost, in US dollars per million tokens. */
 export interface AiPrice {
@@ -322,7 +323,7 @@ export function viewedTableIn(sql: string): string | null {
 export const AI_TAB_TABLES: Record<string, readonly string[]> = {
   closeout: ["CloseoutEntry", "CloseoutNote", "ClosingCutover", "ClosingCutoverRun"],
   // the machine stops are recorded there; the attendance (TrackRow, tab att) since 09-12
-  shifts: ["ShiftEntry", "DeptDayHours", "MachineDowntime", "TrackRow"],
+  shifts: ["DeptDayHours", "MachineDowntime", "TrackRow"],
   // TrackRow holds every recorded input in one table (the Log, the attendance, the TX plans, the MTR): it is closed
   // to SQL whole as soon as one screen whose data is in it is hidden — get_production_report and get_orders read
   // what the person's screens show instead
@@ -590,7 +591,7 @@ export function questionContext(o: {
   /** The line the screen shows. */
   line?: ProductLine;
 }): string {
-  const lines = [`Asked by ${o.askedBy} on ${formatFactoryMomentLong(o.now)}, Cairo time.`];
+  const lines = [`Asked by ${o.askedBy} on ${formatFactoryMomentLong(o.now)}, factory time (${factoryZoneAt(o.now)}).`];
   if (o.line) lines.push(`The app's selected production line is ${LINE_WORDS[o.line]}. Use that line by default for this question unless the person explicitly asks for the other line or both. Filter SQL by the correct line; pass line explicitly to tools that accept it.`);
   lines.push("You read and answer. You change nothing yourself: the only change is an approval card a propose_ tool shows, made only when this person taps Approve.");
   return lines.join("\n");

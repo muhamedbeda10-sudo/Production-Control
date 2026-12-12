@@ -159,7 +159,7 @@ export default function NewPlan() {
 
   return (
     <div className="page space-y-3 sm:space-y-4">
-      <PageTitle title="New plan" sub="One workflow: demand file → inputs → preview with capacity → optional what-if → nesting. Then on the plan: release check → accept → actual cuts." />
+      <PageTitle title="New plan" sub="One workflow: demand file → inputs → preview with capacity → optional what-if. Then on the plan: release check → accept → nesting (day by day if you like) → actual cuts." />
 
       {pending.length > 0 && (
         <Alert tone="warn">
@@ -229,7 +229,7 @@ export default function NewPlan() {
       {doneRun?.excel && <NestPreviewCard path={doneRun.excel} />}
       {doneRun?.excel && <CapacitySummary path={doneRun.excel} />}
 
-      <SectionCard icon={Boxes} title="6. Nesting" description="The same plan again with sheet drawings (same inputs, same backlog, same days). Then open the plan for release, accept and actual cuts.">
+      <SectionCard icon={Boxes} title="6. Nesting" description="The same plan again with sheet drawings (same inputs, same backlog, same days). Optional here: the plan can be accepted first and nested after, from its Nesting tab.">
         <div className="space-y-3">
           <NestOptions value={nestVals} onChange={setNestVals} disabled={!doneRun?.excel} hide={NEST_HIDE} />
           <div className="run-bar pt-3 border-t flex flex-wrap items-center gap-3">

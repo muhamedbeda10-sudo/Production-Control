@@ -133,9 +133,9 @@ def start(cfg, lines, method=None, fill='week', mos=()):
     lines = lines_value(lines)
     horizon = fill_value(fill)
     _refuse_if_busy()                            # before the filler is read: Production Control + the library take a while
-    kinds = {(x['mat'], round(x['thk'], 3), x['size']) for x in lines}   # a filler line of another material, thk or sheet has no sheet to go on
+    kinds = {(x['mat'], round(x['thk'], 3)) for x in lines}   # a filler line of another material or thk has no sheet to go on (any size, #432)
     filler = fill_lines(cfg, horizon, [str(m) for m in mos] if isinstance(mos, list) else [])
-    filler['lines'] = [x for x in filler['lines'] if (x['mat'], round(float(x['thk']), 3), x['size']) in kinds]
+    filler['lines'] = [x for x in filler['lines'] if (x['mat'], round(float(x['thk']), 3)) in kinds]
     with runner._LOCK:                           # runner.start checks a running free nesting under the same lock
         _refuse_if_busy()
         jid = base = 'F' + dt.datetime.now().strftime('%Y%m%d-%H%M%S'); n = 2
@@ -384,7 +384,7 @@ def orders_lines(cfg, mos):
 
 # ---------------- filler from this week's plan (#398, ADR 0039 amendment) ----------------
 # Beda 11-12: an urgent job that leaves a sheet partly empty has the rest of that sheet filled with parts of the rest of the
-# plan, nearest due date first, of the same material + thickness + sheet size; the horizon is a parameter, this week's plan by
+# plan, nearest due date first, of the same material + thickness (any sheet size, #432 / ADR 0044); the horizon is a parameter, this week's plan by
 # default. A filler piece goes only into free space of a sheet the job's own parts open (the engine: nesting.fill_free).
 FILL = ('week', 'none')                         # the horizon: this week's plan (default) or no filling
 MAX_FILL_LINES = 3000

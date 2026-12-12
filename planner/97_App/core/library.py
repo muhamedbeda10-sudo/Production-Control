@@ -6,18 +6,10 @@ from .common import read_csv
 TABLES = [
     ('models', 'Models (BOM)', 'TX', '10_TX_Library/tx_models.csv', 'model_id'),
     ('parts', 'Cut parts', 'TX', '10_TX_Library/tx_cut_parts.csv', 'part_id'),
-    ('assemblies', 'Assemblies', 'TX', '10_TX_Library/tx_assemblies.csv', 'model_id'),
-    ('sheets', 'Sheets per unit', 'TX', '10_TX_Library/tx_sheet_standards.csv', 'std_id'),
-    ('materials', 'ERP materials', 'TX', '10_TX_Library/tx_materials_erp.csv', 'model_id'),
-    ('shared', 'Shared designs', 'TX', '10_TX_Library/tx_shared_components.csv', 'design_code'),
-    ('fin_coils', 'Fin coils', 'TX', '10_TX_Library/tx_fin_coils.csv', 'model_id'),
     ('gaps', 'Gaps', 'TX', '10_TX_Library/tx_gaps.csv', None),
     ('machines', 'Machines', 'Machines', '02_Machines/machines.csv', 'machine_id'),
     ('cut_times', 'Sheet cut times', 'Machines', '02_Machines/sheet_cut_times.csv', 'thk_mm'),
     ('fin_capacity', 'Fin machine capacity', 'Machines', '02_Machines/fin_capacity.csv', 'band_id'),
-    ('products', 'Products', 'General', '03_Products/products.csv', 'product_id'),
-    ('assy_codes', 'Assembly codes', 'General', '04_Codes/tx_assembly_codes.csv', 'assy_code'),
-    ('sources', 'Data sources log', 'General', '80_Data_Log/data_sources_log.csv', 'source_id'),
 ]
 
 
@@ -48,7 +40,7 @@ def model_ids(cfg):
 
 def _machines(cols, rows):
     """D085: the machine list, name, section, thickness and active come from Production Control Plant setup (read-only
-    here); machines.csv keeps the capacity (hours, rates) by machine_id = Plant setup planning code"""
+    here), and so do hours a day and rates when the app sends them (ADR 0043); machines.csv fills the rest by machine_id"""
     from . import main_app
     merged, src, notes = main_app.merge_machines(rows)
     cols = list(cols) + [c for c in ('lines', 'active', 'source') if c not in cols]

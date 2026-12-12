@@ -83,13 +83,12 @@ function versionOf(raw: string): Date | null {
   return raw && !Number.isNaN(d.getTime()) ? d : null;
 }
 
-/** `born`: a row that came from a painting / shot-blast record may keep an
- *  empty MO until the office fills it — it is the ledger's row, not a typed
- *  one. The FG-CODE is not asked for. */
-function validate(f: Fields, born = false): string | null {
+/** Every row saved needs its ERP MO (the old daily log's born rows, which could keep none, went with it, #419).
+ *  The FG-CODE is not asked for. */
+function validate(f: Fields): string | null {
   if (!f.date) return "Enter the date.";
   if (!f.product) return "Enter the product (Tank, Top Cover, …).";
-  if (!f.closeoutMo && !born) return "Enter the ERP MO number.";
+  if (!f.closeoutMo) return "Enter the ERP MO number.";
   if (f.qty === null || Number.isNaN(f.qty)) return "Enter the quantity.";
   if (f.qty < 0) return "Quantity cannot be negative.";
   return null;
@@ -108,15 +107,15 @@ export const updateCloseoutEntry = action(updateCloseoutEntrySchema, "signedIn",
   const { id } = input;
   const by = await guardRows([id]);
   const f = read(input);
+  const bad = validate(f);
+  if (bad) throw new UserError(bad);
 
-  const prev = await prisma.closeoutEntry.findUnique({ where: { id }, select: { status: true, doneAt: true, ledgerId: true, fgCode: true, fgGuessed: true, updatedAt: true, line: true, closeoutMo: true } });
+  const prev = await prisma.closeoutEntry.findUnique({ where: { id }, select: { status: true, doneAt: true, fgCode: true, fgGuessed: true, updatedAt: true, line: true, closeoutMo: true } });
   if (!prev) throw GONE();
   // the modal sends the row's last change as it drew it: saving a modal opened
   // before someone marked the row Done must not put it back to "to be close"
   const version = versionOf(input.version);
   if (version && version.getTime() !== prev.updatedAt.getTime()) throw stale();
-  const bad = validate(f, prev.ledgerId !== null);
-  if (bad) throw new UserError(bad);
   if (await cancelRefused([id], f.status, [prev.status])) throw new UserError(CANCEL_NEEDS_NOTE);
   const res = await prisma.$transaction(async (tx) => {
     const moved = await tx.closeoutEntry.updateMany({
@@ -154,12 +153,11 @@ export const setCloseoutMo = action(setCloseoutMoSchema, "signedIn", async (inpu
   const ids = idsOf(input);
   const by = await guardRows(ids);
   const closeoutMo = normMo(input.closeoutMo);
+  if (!closeoutMo) throw new UserError("Enter the ERP MO number.");
   // the MO typed is said on the row, with who typed it — read and written as one
   await prisma.$transaction(async (tx) => {
-    const prev = await tx.closeoutEntry.findMany({ where: { id: { in: ids } }, select: { id: true, ledgerId: true, closeoutMo: true } });
+    const prev = await tx.closeoutEntry.findMany({ where: { id: { in: ids } }, select: { id: true, closeoutMo: true } });
     if (prev.length === 0) throw GONE();
-    // a typed row must keep an MO; a born one may be emptied back to "no MO yet"
-    if (!closeoutMo && prev.some((p) => p.ledgerId === null)) throw new UserError("Enter the ERP MO number.");
     await tx.closeoutEntry.updateMany({ where: { id: { in: prev.map((p) => p.id) } }, data: { closeoutMo, recordedBy: by } });
     await noteMoTyped(tx, prev, closeoutMo, by);
   });
@@ -237,7 +235,8 @@ export const updateCloseoutGroup = action(updateCloseoutGroupSchema, "signedIn",
   const by = await guardRows(ids);
   const f = read(input);
   if (!f.product) throw new UserError("Enter the product (Tank, Top Cover, …).");
-  const prev = await prisma.closeoutEntry.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, doneAt: true, ledgerId: true, updatedAt: true, closeoutMo: true } });
+  if (!f.closeoutMo) throw new UserError("Enter the ERP MO number.");
+  const prev = await prisma.closeoutEntry.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, doneAt: true, updatedAt: true, closeoutMo: true } });
   if (prev.length === 0) throw GONE();
   if (prev.length < ids.length) throw stale();
   // the modal sends each row's last change as it drew them: saving a modal
@@ -248,7 +247,6 @@ export const updateCloseoutGroup = action(updateCloseoutGroupSchema, "signedIn",
     const seen = new Map(posted.map((id, n) => [id, versions[n]]));
     if (prev.some((p) => seen.get(p.id) !== undefined && new Date(seen.get(p.id)!).getTime() !== p.updatedAt.getTime())) throw stale();
   }
-  if (!f.closeoutMo && prev.some((p) => p.ledgerId === null)) throw new UserError("Enter the ERP MO number.");
   if (await cancelRefused(ids, f.status, prev.map((p) => p.status))) throw new UserError(CANCEL_NEEDS_NOTE);
   const now = new Date();
   // all or nothing: a row that moved between the check and the write rolls

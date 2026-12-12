@@ -83,7 +83,7 @@ export function ShiftHistory({ history, dayISO, filter, today, editableDepts, on
     if (pending || !canDelete || !dates.length) return;
     const multiple = dates.length > 1;
     const sorted = [...dates].sort();
-    if (!(await confirm({ title: multiple ? `Delete ${dates.length} recorded days?` : `Delete ${formatDate(dates[0])}?`, body: <><p>This permanently removes what was kept on Shifts for {multiple ? "all selected days" : "this day"} in the departments below: typed entries, shift notes, machine stops and man-hour totals. Attendance read from the papers stays: fix or void it on the Log page. Production output and worker profiles stay in place.</p><p className="mt-2 font-semibold">{depts.map((d) => WORKER_DEPT_LABEL[d]).join(" · ")}</p>{multiple && <details className="mt-3"><summary className="cursor-pointer font-semibold">Review {dates.length} dates: {formatDate(sorted[0])} – {formatDate(sorted[sorted.length - 1])}</summary><ul className="mt-2 grid grid-cols-2 gap-1 text-xs">{sorted.map((date) => <li key={date}>{formatDate(date)}</li>)}</ul></details>}</>, confirmLabel: multiple ? `Delete ${dates.length} days and shift data` : "Delete day and shift data", danger: true }))) return;
+    if (!(await confirm({ title: multiple ? `Delete ${dates.length} recorded days?` : `Delete ${formatDate(dates[0])}?`, body: <><p>This permanently removes what was kept on Shifts for {multiple ? "all selected days" : "this day"} in the departments below: machine stops and man-hour totals. Attendance (read from the papers or typed here) stays: fix or void it on the Log page. Production output and worker profiles stay in place.</p><p className="mt-2 font-semibold">{depts.map((d) => WORKER_DEPT_LABEL[d]).join(" · ")}</p>{multiple && <details className="mt-3"><summary className="cursor-pointer font-semibold">Review {dates.length} dates: {formatDate(sorted[0])} – {formatDate(sorted[sorted.length - 1])}</summary><ul className="mt-2 grid grid-cols-2 gap-1 text-xs">{sorted.map((date) => <li key={date}>{formatDate(date)}</li>)}</ul></details>}</>, confirmLabel: multiple ? `Delete ${dates.length} days and shift data` : "Delete day and shift data", danger: true }))) return;
     setMsg(null);
     start(async () => {
       try {
@@ -93,7 +93,7 @@ export function ShiftHistory({ history, dayISO, filter, today, editableDepts, on
         if (!result.ok) { setMsg({ ok: false, text: result.error }); return; }
         setDeleted((old) => ({ source: history, keys: new Set([...(old.source === history ? old.keys : []), ...dates.map((date) => `${filter}|${date}`)]) }));
         setSelection((old) => new Set([...old].filter((date) => !dates.includes(date))));
-        setMsg({ ok: true, text: `Deleted ${multiple ? `${dates.length} days` : formatDate(dates[0])} — ${result.data.attendance} attendance records, ${result.data.stops} machine stops and ${result.data.totals} daily totals.` });
+        setMsg({ ok: true, text: `Deleted ${multiple ? `${dates.length} days` : formatDate(dates[0])} — ${result.data.stops} machine stops and ${result.data.totals} daily totals.` });
         for (const date of dates) onDeleted(date);
         router.refresh();
       } catch { setMsg({ ok: false, text: "Could not confirm deletion. Refresh the page and check the selected days before trying again." }); }
@@ -113,7 +113,7 @@ export function ShiftHistory({ history, dayISO, filter, today, editableDepts, on
       </div>
       {msg && <p role="status" className={`text-sm font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</p>}
       {/* the day's attendance is the engine's, read from the papers: it is fixed or voided on the Log, not deleted here (D223) */}
-      <p className="text-xs text-muted">Attendance read from the papers is fixed or voided on the <Link href={`/log?day=${dayISO}&kind=att`} className="font-semibold text-brand-ink underline">Log</Link>. A day deleted here clears only what was kept on Shifts: typed entries, machine stops and man-hour totals.</p>
+      <p className="text-xs text-muted">Attendance read from the papers is fixed or voided on the <Link href={`/log?day=${dayISO}&kind=att`} className="font-semibold text-brand-ink underline">Log</Link>. A day deleted here clears only its machine stops and man-hour totals.</p>
       {!canDelete && <p className="text-xs text-muted">Deleting a full day needs recording permission for every department in this scope. Choose a line you manage to delete its records.</p>}
       <div className="flex flex-wrap items-end justify-between gap-3 no-print">
         <div className="flex flex-wrap items-end gap-2">
