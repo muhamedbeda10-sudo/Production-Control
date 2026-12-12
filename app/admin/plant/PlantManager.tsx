@@ -261,12 +261,13 @@ function MachineForm({ machine, centers, sites, workers, defaultCenterId, onClos
             </Field>
           </div>
         </ModalSection>
-        <ModalSection title="What a plan puts on it" hint="The plan code is the cutting-plan library's id for the machine (BOD1, PUN4, HEG). Thickness blank = not limited. Cutting speed = the share of its parameter speed a laser really cuts at (35); blank = 100.">
+        <ModalSection title="What a plan puts on it" hint="The plan code is the cutting-plan library's id for the machine (BOD1, PUN4, HEG). Thickness blank = not limited. Cutting speed = the share of its parameter speed a laser really cuts at (35); blank = 100. Handling = a laser's minutes to load, unload and handle one 1220 × 2440 sheet; blank = none.">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field layout="block" label="Plan code"><Input name="planCode" defaultValue={machine?.planCode ?? ""} placeholder="BOD1" className="ltr" /></Field>
             <Field layout="block" label="Thinnest (mm)"><Input name="thkMinMm" inputMode="decimal" defaultValue={machine?.thkMinMm ?? ""} placeholder="1" className="ltr tabnum" /></Field>
             <Field layout="block" label="Thickest (mm)"><Input name="thkMaxMm" inputMode="decimal" defaultValue={machine?.thkMaxMm ?? ""} placeholder="16" className="ltr tabnum" /></Field>
             <Field layout="block" label="Cutting speed (%)"><Input name="cutSpeedPct" inputMode="decimal" defaultValue={machine?.cutSpeedPct ?? ""} placeholder="100" className="ltr tabnum" /></Field>
+            <Field layout="block" label="Handling (min / sheet)"><Input name="handlingMinPerSheet" inputMode="decimal" defaultValue={machine?.handlingMinPerSheet ?? ""} placeholder="none" className="ltr tabnum" /></Field>
           </div>
           <div className="mt-3"><LineChecks value={machine?.productLines ?? "TR,LV"} disabled={save.pending} /></div>
           <div className="mt-3"><Field layout="block" label="Note (optional)"><Input name="note" defaultValue={machine?.note ?? ""} /></Field></div>
@@ -295,7 +296,10 @@ function MachineForm({ machine, centers, sites, workers, defaultCenterId, onClos
 // ---- the page ----
 
 const thkText = (m: MachineDTO) => (m.thkMinMm === null && m.thkMaxMm === null ? "" : `${m.thkMinMm ?? "…"}–${m.thkMaxMm ?? "…"} mm`);
-const speedText = (m: MachineDTO) => (m.cutSpeedPct === null ? "" : `speed ${formatFigure(m.cutSpeedPct, 1)}%`);
+const speedText = (m: MachineDTO) => [
+  m.cutSpeedPct === null ? "" : `speed ${formatFigure(m.cutSpeedPct, 1)}%`,
+  m.handlingMinPerSheet === null ? "" : `handling ${formatFigure(m.handlingMinPerSheet, 1)} min/sheet`,
+].filter(Boolean).join(" · ");
 
 function MachineRow({ m, onOpen }: { m: MachineDTO; onOpen: () => void }) {
   const main = m.crew.filter((c) => c.main).length;

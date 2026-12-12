@@ -31,6 +31,8 @@ export interface CutLogRow {
   /** The row's place in the Log. */
   at: number;
   day: number;
+  /** The shift the paper names (Day / Night). */
+  shift: string;
   machine: string;
   bom: string;
   item: Item;
@@ -57,7 +59,7 @@ export function cutLogRows(inp: Pick<TrackInputs, "log">, out: TrackOutput): Cut
     if (!ck?.check.startsWith("✓") || ck.line !== "TX") return;
     const parts = partNumbers(r.partsNo);
     if (parts === null) return; // unreadable Parts #: the engine counts it nowhere either
-    rows.push({ at, day, machine: cellText(r.machine), bom: cellText(r.bom), item, parts: parts.length ? parts : null, qty, mo: cellKey(r.mo), placed: ck.placements.flatMap(onEachMo) });
+    rows.push({ at, day, shift: cellText(r.shift), machine: cellText(r.machine), bom: cellText(r.bom), item, parts: parts.length ? parts : null, qty, mo: cellKey(r.mo), placed: ck.placements.flatMap(onEachMo) });
   });
   return rows;
 }

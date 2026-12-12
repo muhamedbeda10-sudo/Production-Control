@@ -37,6 +37,8 @@ export const ACTIONS = {
   // ---- Planning (the cutting planner, TR) ----
   "planning.plan": { label: "Plan the TR cutting week with the planner: its Manual plan (open, edit, check), and the cards that build a plan from it, change a plan's batch sizes or nest its days (the assistant's planner tools)", screen: "/planning", key: "planning.use" },
   "machinePlan.read": { label: "Read the Machine plan (the accepted TR cutting plan, ticked by the papers) how it compares with the weekly sheet and the plate it needs (the assistant's compare_week_plans, get_material_need)", screen: "/cutplan" },
+  "laserTimes.read": { label: "Read how long the lasers really take: the cutting papers against the hours each laser worked, and the speed setting and handling per sheet they give (the assistant's get_laser_times)", screen: "/admin/plant" },
+  "plant.lasers": { label: "Put a laser's speed setting and handling per sheet, as its papers give them, in Plant setup (the assistant's propose_laser_times card)", screen: "/admin/plant", key: "plant.manage" },
   // ---- the Dashboard ----
   "report.read": { label: "Read the production report (the Dashboard's figures)", screen: "/dashboard" },
   "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on the Management report", screen: "/dashboard", key: "report.delays" },

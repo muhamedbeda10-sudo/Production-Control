@@ -288,6 +288,9 @@ model Machine {
   // Its cutting speed setting, in % of the parameter speed (the Bodors really run at 35) — null = 100. The planner
   // times a laser row by the library's cut parameters x this (#493, ADR 0057).
   cutSpeedPct  Float?
+  // Its minutes to load, unload and handle one 1220 x 2440 sheet — null = none. The planner adds sheets x this to a
+  // laser row's minutes; learned from the cutting papers, saved only once approved (#526, ADR 0066).
+  handlingMinPerSheet Float?
   // The product lines it works for (CSV of TR, LV).
   productLines String      @default("TR,LV")
   note         String?

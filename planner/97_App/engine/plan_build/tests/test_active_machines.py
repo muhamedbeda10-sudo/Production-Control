@@ -37,7 +37,7 @@ class _Minutes(CT.Timer):
 
     def __init__(self, **slow): self.slow = slow
     def Timer(self, ms): self.ms = ms; return self
-    def minutes(self, machine, mat, thk, sheets, pierces):
+    def minutes(self, machine, mat, thk, sheets, pierces, _sheets=0.0):        # its own figures: no handling term
         return sheets * self.PER_SHEET[min(self.PER_SHEET, key=lambda x: abs(x - thk))] * self.slow.get(machine, 1)
 
 

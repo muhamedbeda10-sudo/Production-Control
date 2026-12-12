@@ -27,6 +27,8 @@ export interface MachineDTO {
   thkMaxMm: number | null;
   /** Its cutting speed setting, % of the parameter speed (null = 100; #493). */
   cutSpeedPct: number | null;
+  /** Its minutes to handle one 1220 x 2440 sheet (null = none; #526, ADR 0066). */
+  handlingMinPerSheet: number | null;
   productLines: string;
   note: string | null;
   /** Its rate as the plant states it ("45-50") and in what, where from, how sure (ADR 0043; the planner reads it). */
@@ -89,7 +91,7 @@ export async function getPlant(): Promise<PlantData> {
     centers: centers.map((c) => ({ id: c.id, code: c.code, name: c.name, siteId: c.siteId, dept: c.dept, center: c.center, productLines: c.productLines, active: c.active, sortOrder: c.sortOrder })),
     machines: machines.map((m) => ({
       id: m.id, code: m.code, name: m.name, dept: m.dept, center: m.center, workCenterId: m.workCenterId, planCode: m.planCode,
-      thkMinMm: m.thkMinMm, thkMaxMm: m.thkMaxMm, cutSpeedPct: m.cutSpeedPct, productLines: m.productLines, note: m.note, active: m.active, sortOrder: m.sortOrder,
+      thkMinMm: m.thkMinMm, thkMaxMm: m.thkMaxMm, cutSpeedPct: m.cutSpeedPct, handlingMinPerSheet: m.handlingMinPerSheet, productLines: m.productLines, note: m.note, active: m.active, sortOrder: m.sortOrder,
       rate: m.rate, rateUnit: m.rateUnit, rateSource: m.rateSource, rateConfidence: m.rateConfidence,
       crew: m.crew
         .map((c) => ({ workerId: c.workerId, empId: c.worker.empId, name: c.worker.name, main: c.main, active: c.worker.active }))

@@ -6,7 +6,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from core.common import APP_DIR, load_config, inside
-from core import plans, runner, nesting, db, nest_settings, trash, main_app, manual_plan, free_nest
+from core import plans, runner, nesting, db, nest_settings, trash, main_app, manual_plan, free_nest, piece_times
 
 CFG = load_config()
 _TL = threading.local()
@@ -384,6 +384,8 @@ class H(BaseHTTPRequestHandler):
             if u.path == '/api/free_nest/start':    # #378 nest a free list of parts (one at a time, in the background)
                 b = self._json()
                 return self._send(200, free_nest.start(CFG, b.get('lines'), b.get('method'), b.get('fill'), b.get('mos')))
+            if u.path == '/api/cut_time/pieces':    # #526 the laser time of pieces the cutting papers recorded (ADR 0066)
+                return self._send(200, piece_times.timed(CFG, self._json().get('rows')))
             if u.path == '/api/plan/dxf':           # #376 the DXF files of a plan nested before the export, from its nesting files
                 return self._send(200, nesting.make_dxf(CFG, self._json()['path']))
             if u.path == '/api/backlog/resolve':    # Beda chooses on a workbook-vs-backlog conflict

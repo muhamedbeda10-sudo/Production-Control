@@ -1,6 +1,7 @@
 # The machines a plan may put work on (#256, ADR 0033; Plant setup owns the machine list, ADR 0014). The runner reads
 # Plant setup and passes each plan code's record as PLAN_MACHINES: {plan code: {active, thk: [thinnest, thickest] mm, an
-# open end = null, speed: its cutting speed setting in %, null = 100}} (#492, ADR 0054; speed #493, ADR 0057; a build
+# open end = null, speed: its cutting speed setting in %, null = 100, handling: min a 1220 x 2440 sheet, null = 0}} (#492, ADR 0054;
+# speed #493, ADR 0057; handling #526, ADR 0066; a build
 # made before them kept the active flag alone: {plan code: active}, still read). plan.py keeps it in machines.json beside its rows, so the later steps of the build (release_check2, a nesting
 # re-run) read the same list. No list (Production Control not connected, no plan codes in Plant setup, a build made
 # before #256) = every machine and every thickness, as before.
@@ -47,6 +48,14 @@ def speed(machine, ms):
     No list, no plan code there or nothing typed = 1"""
     pct = (ms or {}).get(CODE.get(machine), {}).get('speed')
     return pct / 100 if pct else 1.0
+
+
+def handling(machine, ms):
+    """the minutes the machine takes to load, unload and handle one 1220 x 2440 sheet: Plant setup's "Handling (min / sheet)"
+    (#526, ADR 0066), learned from the cutting papers and saved there only once the owner approved it. No list, no plan
+    code there or nothing typed = 0 (the minutes are the cut and the pierces alone, as before)"""
+    v = (ms or {}).get(CODE.get(machine), {}).get('handling')
+    return float(v) if v else 0.0
 
 
 def off(machine, ms, thk=None):
