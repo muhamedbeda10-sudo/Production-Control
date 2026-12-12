@@ -100,6 +100,8 @@ def main():
     mode = P.get('sched_mode') or 'default'
     WKF = os.path.join(RUNPLAN, 'sched_week.json')            # D184: written below, only for a build of some days of its plan
     if os.path.exists(WKF): os.remove(WKF)                    # never an older pass's file (plan.py reads it when it is there)
+    LSF = os.path.join(RUNPLAN, 'laser_split.json')           # #550 (ADR 0070): written below, only for a plan that splits a heavy BoM
+    if os.path.exists(LSF): os.remove(LSF)                    # between the lasers; never in the rates pass (whole units, whole groups)
     if mode != 'default': sys.exit(f"sched_mode must be 'default' (the legacy scheduler was removed 10-12), got {mode!r}")
     OLD = os.path.join((os.environ.get('ATC_ENGINE') or os.path.join(CL, '99_Scripts', 'tx')), 'plan_build', 'plan', 'sched.json')
     mo_of = S.mo_lookup(json.load(open(OLD)) if os.path.exists(OLD) else {})
@@ -170,6 +172,10 @@ def main():
     if laser:
         import laser_down as LD
         json.dump(LD.down_by_day(laser.wins, {k: DATE[k] for k in rep['sched']}), open(LDF, 'w', newline='\n'), indent=1)
+    # #550 (ADR 0070): a plan whose method puts whole BoMs on a day has its heavy BoM split between the lasers by units,
+    # in plan.py's day share (no file = whole groups on one laser, as every other method)
+    splits = getattr(getattr(S, 'FN', None), 'splits_lasers', None)      # a scheduler pinned before #550 has none: whole groups (D035)
+    if splits and splits(P.get('plan_method')): json.dump(dict(by='units'), open(LSF, 'w', newline='\n'))
     # D184: a build of some days also gets the schedule of the plan they are days of (sched_week.json): plan.py makes its
     # rows, the nesting walks through it, and only the days of sched.json are written. No file = the build makes its whole plan
     week = plan_days(rep, DATE, BD, inweek)

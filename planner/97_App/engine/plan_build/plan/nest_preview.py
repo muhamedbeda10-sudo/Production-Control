@@ -46,7 +46,8 @@ def day_rows(L, sched):
                 if q <= 0: continue
                 d = r._asdict(); d.update(day=day, so=u['so'], mo=u['mo'], units=int(u['units']), qty=q,
                                           sheets=round(float(r.sheets) / r.units * u['units'], 4))
-                if 'std' in d: d['std'] = float(r.std) / r.units * u['units']         # plan.py's sheets in 1220x2440 (ADR 0056 share)
+                for c in ('std', 'floor', 'net'):      # plan.py's sheets in 1220x2440 (ADR 0056 share), and the row's own area: the
+                    if d.get(c) is not None: d[c] = float(d[c]) / r.units * u['units']      # day's too (#550: a row split between the lasers)
                 out.append(d)
     D = pd.DataFrame(out)
     if len(D):

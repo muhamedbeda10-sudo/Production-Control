@@ -317,6 +317,11 @@ An oven loading day typed for an order line in one **Fit the nesting** plan (ADR
 _Avoid_: due override, delivery override, promised date
 _Arabic_: يوم فرن مكتوب للخطة
 
+**Split by units**:
+How a **Fit the nesting** plan divides a (model, thickness) group that leaves one laser with most of the day (ADR 0070): the group's last units go to the other laser that cuts the thickness, a whole unit at a time (unit k of an order line: its pieces of that thickness on one laser). Each laser's rows carry their own units and pieces. Every other **Plan method** keeps a group whole on one laser.
+_Avoid_: split by sheets, split by order, balanced nest
+_Arabic_: تقسيم بالوحدات
+
 **Manual plan**:
 A plan whose days Beda chooses in the editor; the planner checks it and builds it like any other plan.
 _Avoid_: hand plan, custom plan

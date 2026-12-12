@@ -301,12 +301,22 @@ load={}
 # ADR 0056: a What-if with a laser down, used in the plan: make_demand writes laser_down.json (plan day: plan codes down);
 # that day's share leaves those lasers out (every laser down = all of them, flagged, as a thickness no laser cuts)
 DOWN=json.load(open('laser_down.json')) if os.path.exists('laser_down.json') else {}
+# #550 (ADR 0070): a plan of the method Fit the nesting puts a whole BoM on a day, so one (model, thk) group can be most
+# of the day; make_demand writes laser_split.json for it and such a group is then split between the lasers by units
+# (cut_time.by_units: a unit stays whole on one laser, its rows carry their own units, `line_units` the line's). No file
+# (every other method, the rates pass) = whole groups, as before
+SPLIT=os.path.exists('laser_split.json')
+AHEAD={}                        # day -> the rows that lost pieces cut ahead in an older plan (D076): their group stays whole
+for x in CA: AHEAD.setdefault(x['day'],set()).add((x['model'],x['so'],x['mo'],x['assy'],x['part']))
+shared=[]
 for day,dl in L.groupby('day',sort=False):
     up=[k for k in BOD if MC.CODE[k] not in DOWN.get(day,())]
     if not up: flags.append((day,'','','','no laser up (laser down in the What-if)',0,0))
-    L.loc[L.day==day,'machine'],mins,none=TM.share_day(dl,up or BOD)
+    dl,mins,none,cuts=TM.share_day(dl,up or BOD,SPLIT,AHEAD.get(day,())); shared.append(dl)
     flags+=[(day,m,'',t,'no active laser cuts this thickness in Plant setup',0,0) for m,t in none]
+    flags+=[(day,m,'',t,f'split between the lasers by units on {day} (ADR 0070): '+', '.join(f'{k} {n} units' for k,n in sorted(on.items())),0,0) for m,t,on in cuts]   # the day in the text: the flags file lists a text once
     load[day]={k:float(round(mins.get(k,0.0)/60,1)) for k in BOD}
+L=pd.concat(shared,ignore_index=True) if shared else L
 L['min']=[r['min:'+r.machine] for _,r in L.iterrows()]                    # the row's minutes on the Bodor it is on
 L=L.drop(columns=['min:'+k for k in BOD])
 L.to_pickle('L.pkl')

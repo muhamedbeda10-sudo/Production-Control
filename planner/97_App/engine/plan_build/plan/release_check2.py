@@ -141,9 +141,17 @@ PLG_IN = [r for r in PLG if r[0] in DAYS]                             # cut on a
 EARLY = [r for r in PLG if r[0] not in DAYS]                          # D184: pieces of a day made, cut on an earlier day not made
 LEDGER = pd.read_pickle('PULLS.pkl') if os.path.exists('PULLS.pkl') else None      # the build's ledger (units_src, item 6)
 if LEDGER is not None and 'units_src' not in LEDGER.columns: LEDGER = None             # a build made before D184: its rows carry units_src
+# 4 (#550, ADR 0070): a plan that splits a heavy BoM between the lasers by units keeps on every row the units its order line
+# cuts that day (line_units). There a part of a line can have a row on each laser, or one row left when the other was all
+# pulled ahead, and the pieces pulled out of a day are known per part: the part's rows are read together over the line's
+# units (machines.LINE_UNITS). A plan with no such column (every other method): row by row, as before
+LU = dict(zip(zip(LB.day, LB.model, LB.mo, LB.assy, LB.part), LB[MC.LINE_UNITS].astype(int))) if MC.LINE_UNITS in LB.columns else {}
 # ---- 1, 2, 3, 4 on plan rows (all BOMs)
 MS = MC.load(); OFF = collections.Counter()        # 3 (#256, #492): rows per day + machine on a machine inactive in Plant setup or that does not cut the row's thickness (not in it: information)
 for d in DAYS:
+    QT = collections.Counter()                      # the pieces left on the day's own rows of a part (LU above)
+    for r in V[d]['bodor']:
+        if PULLTAG not in str(r[9]) and isinstance(r[11], int): QT[(r[5], r[7], r[8], str(r[9]))] += r[11]
     for r in V[d]['bodor']:
         part = str(r[9])
         if BAD.search(part) or not part.strip(): res[1].append((d, r[0], part))
@@ -152,7 +160,8 @@ for d in DAYS:
         if any(v in (None, '', '-') for v in (r[1], r[2], r[3], r[4])): res[3].append((d, r[0], 'missing thk/material/size/machine'))
         elif (why := MC.off(r[1], MS, r[3])): OFF[(d, r[1], why)] += 1
         if PULLTAG in part: continue                     # pull-ahead rows: reconciled piece by piece in item 9
-        if not isinstance(r[11], int) or not isinstance(r[10], int) or (r[11] + PO.get((d, r[5], r[7], r[8], part), 0) + CAA.get((d, r[5], r[7], r[8], part), 0)) % r[10]: res[4].append((d, r[0], part, r[10], r[11]))
+        k = (r[5], r[7], r[8], part); u = LU.get((d, *k)); q, u = (QT[k], u) if u else (r[11], r[10])
+        if not isinstance(r[11], int) or not isinstance(r[10], int) or not u or (q + PO.get((d, *k), 0) + CAA.get((d, *k), 0)) % u: res[4].append((d, r[0], part, r[10], r[11]))
     for r in V[d]['prof'] + V[d]['fins']:
         if BAD.search(str(r[6])) or RAWNAME.search(str(r[6])): res[1].append((d, 'profile/fin', r[6]))
         if not isinstance(r[9], (int, float)) or r[9] <= 0: res[2].append((d, 'profile/fin', r[6], r[9]))

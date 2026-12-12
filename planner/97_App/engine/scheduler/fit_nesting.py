@@ -42,6 +42,12 @@ OVER_LIMIT = 1.10          # ... or whose expected whole sheets pass the limit b
 EPS = 1e-9
 
 
+def splits_lasers(plan_method):
+    """#550 (ADR 0070): this method puts whole BoMs on a day, so the plan build splits a BoM that is most of a day between
+    the lasers by units (plan_build cut_time.by_units). The other methods keep a (model, thk) group whole on one laser."""
+    return plan_method == NAME
+
+
 def params(v):
     """sched_params 'fit' -> dict(sheets_per_day, change_min), the defaults for what is not given, and the order lines
     of orders_first / oven_days when any are given. ValueError when a value is not a number in its range (sheets a
