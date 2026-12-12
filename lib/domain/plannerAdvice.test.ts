@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { engineDayLabel, FIT_DEFAULTS, FIT_LIMITS, MANUAL_BASE_METHODS, nextWorkDayISO, PLAN_METHOD_LABEL, releasePasses, pickDay, rankCombos, whatIfDelta, whyFirst, type CompareRow } from "./plannerAdvice";
+import { engineDayLabel, FIT_DEFAULTS, FIT_LIMITS, FIT_MAX_LINES, fitBody, MANUAL_BASE_METHODS, nextWorkDayISO, PLAN_METHOD_LABEL, releasePasses, pickDay, rankCombos, whatIfDelta, whyFirst, type CompareRow } from "./plannerAdvice";
 
 // The planner's comparison as the assistant reads it: ranked by the plant's
 // rules in code (no late, most complete sets in the week, least carried over,
@@ -99,5 +99,29 @@ describe("the settings of Fit the nesting (ADR 0067)", () => {
     const screen = readFileSync("planner/97_App/web/components/planner/Methods.tsx", "utf8");
     expect(screen).toContain(`FIT_DEFAULT: FitSettings = { sheets_per_day: ${dflt.sheets_per_day}, change_min: ${dflt.change_min} }`);
     expect(screen).toContain(`FIT_LIMITS = { sheets_per_day: [${s0}, ${s1}], change_min: [${c0}, ${c1}] }`);
+    expect(FIT_MAX_LINES).toBe(Number(rule.match(/^MAX_LINES = (\d+)/m)![1]));
+  });
+});
+
+describe("the plan's own inputs on its order lines (ADR 0069)", () => {
+  const lines = [
+    { model: "44004E13M12", so: "SO-1", mo: "PF01/MO/45409" }, { model: "44004E13M12", so: "SO-2", mo: "47604-002" },
+    { model: "14002E13M13", so: "SO-3", mo: "44773", units: 21 }, { model: "14002E13M13", so: "SO-3", mo: "44773", assy: "TC" },   // a backlog row per assembly: one line
+    { model: "A", so: "SO-9", mo: "50000" }, { model: "B", so: "SO-9", mo: "50000" },
+  ];
+  it("each order the person names becomes the planner's own line, in the order named", () => {
+    expect(fitBody("fit_nesting", { sheets_per_day: 80, orders_first: [{ mo: "44773" }, { mo: " 45409 " }], oven_days: [{ mo: "47604-002", day: "2026-12-16" }] }, lines)).toEqual({ fit: {
+      sheets_per_day: 80, change_min: 15,
+      orders_first: [{ model: "14002E13M13", so: "SO-3", mo: "44773" }, { model: "44004E13M12", so: "SO-1", mo: "PF01/MO/45409" }],   // the short MO names the plan's own
+      oven_days: [{ model: "44004E13M12", so: "SO-2", mo: "47604-002", day: "2026-12-16" }],
+    } });
+    expect(fitBody("fit_nesting", { orders_first: [], oven_days: [] }, lines)).toEqual({ fit: { sheets_per_day: 90, change_min: 15 } });   // nothing named = nothing sent
+    expect(fitBody("by_model", { orders_first: [{ mo: "45409" }] }, lines)).toEqual({});
+  });
+  it("a name that is no line, more than one line, or listed twice is refused in words", () => {
+    expect(fitBody("fit_nesting", { orders_first: [{ mo: "99999" }] }, lines)).toMatch(/MO 99999 is not an order line/);
+    expect(fitBody("fit_nesting", { orders_first: [{ mo: "50000" }] }, lines)).toMatch(/on 2 order lines \(A \/ SO-9 \/ 50000; B \/ SO-9 \/ 50000\): name its model or SO/);
+    expect(fitBody("fit_nesting", { orders_first: [{ mo: "50000", model: " b" }] }, lines)).toEqual({ fit: { sheets_per_day: 90, change_min: 15, orders_first: [{ model: "B", so: "SO-9", mo: "50000" }] } });
+    expect(fitBody("fit_nesting", { oven_days: [{ mo: "45409", day: "2026-12-16" }, { mo: "pf01/mo/45409", so: "SO-1", day: "2026-12-17" }] }, lines)).toMatch(/listed twice in the oven days/);
   });
 });

@@ -103,6 +103,42 @@ class FitCapacityTest(unittest.TestCase):
         self.assertFalse(any('Fit the nesting' in n for n in r['notes']))
         self.assertEqual(next(x for x in r['resources'] if x['id'] == 'CF')['source'], 'the plan day limit (per_day_units, D074)')
 
+class FitPicksTest(unittest.TestCase):
+    """ADR 0069 the plan's own inputs on its order lines: the orders first and the oven days typed for one plan"""
+    FIT = dict(orders_first=[TF.NEW], oven_days=[dict(TF.NEW, day='2026-12-10')])
+
+    def test_the_settings_keep_them_and_only_that_method_takes_them(self):
+        self.assertEqual(R.sched_params(CFG, *ARGS, 'fit_nesting', fit=self.FIT)['fit'], dict(self.FIT, sheets_per_day=90, change_min=15))
+        with self.assertRaises(ValueError) as e: R.sched_params(CFG, *ARGS, 'by_model', fit=self.FIT)
+        self.assertIn('orders first and typed oven days go with the plan method Fit the nesting only', str(e.exception))
+        for bad in (dict(orders_first=[TF.NEW, TF.NEW]), dict(oven_days=[TF.NEW]), dict(orders_first='NEW')):
+            with self.assertRaises(ValueError): R.sched_params(CFG, *ARGS, 'fit_nesting', fit=bad)
+
+    def test_the_order_lines_new_plan_offers(self):
+        o = lambda m, mo, open_, oven, kind='day': dict(model=m, so='S-' + m, mo=mo, open=open_, oven=oven, kind=kind)
+        got = R._order_lines([o('A', 'M1', {'TN': 5, 'TC': 5}, '2026-12-14'), o('A', 'M1', {'TN': 3, 'TC': 3}, '2026-12-12'),
+                              o('A', 'M1', {'CF': 2}, '2026-12-07', 'balance wk49'), o('B', 'M2', {'CB': 4}, '2026-12-15')])
+        self.assertEqual(got, [
+            dict(model='A', so='S-A', mo='M1', units=dict(CF=2, TC=8, TN=8, CB=0), oven_days=['2026-12-12', '2026-12-14'], balance=True),
+            dict(model='B', so='S-B', mo='M2', units=dict(CF=0, TC=0, TN=0, CB=4), oven_days=['2026-12-15'], balance=False)])
+
+    def test_the_plan_reads_its_own_inputs_and_their_price(self):
+        d = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, d, True)
+        xl = os.path.join(d, 'Cutting_Plan_TX_x_v1.xlsx'); open(xl, 'w').close()
+        O, rate = TF.picks_case()
+        def read(**f):
+            json.dump({k: v for k, v in TF.fit(O, rate, **f).items() if k != 'sched'}, open(os.path.join(d, 'schedule_report.json'), 'w'), default=str)
+            with mock.patch.object(R, 'plan_file', return_value=xl): return R.plan_fit(CFG, 'x')
+        p = read(orders_first=[TF.NEW])['picks']
+        self.assertEqual(p['orders_first'], [dict(TF.NEW, units={'CF': 10}, first_day='05-Dec Sat', last_day='05-Dec Sat', late=0)])
+        self.assertEqual((p['oven_days'], p['late_units_without']), ([], 30))
+        self.assertIsNone(read()['picks'])                                   # a plan with none says nothing of them
+
+    def test_a_demand_files_line_has_the_so_the_scheduler_reads(self):
+        fix = {'10017E11M11': {'from': 'S01328-10', 'to': 'S01360-2'}}       # one rule: scheduler.read_demand renames with it too
+        so = R._fit(CFG).so_fixed
+        self.assertEqual(so(fix, '10017E11M11', 'S01328-10'), 'S01360-2')
+        self.assertEqual((so(fix, '10017E11M11', 'S09999-1'), so(None, 'X', 'S1')), ('S09999-1', 'S1'))
 
 if __name__ == '__main__':
     unittest.main()

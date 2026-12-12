@@ -3,8 +3,8 @@ import type { IssueRow } from "@/lib/domain/plateNeed";
 import { planner, plannerAccepted, plannerPost } from "@/lib/server/plannerApi";
 import { plannerHref } from "@/lib/domain/planning";
 import {
-  FIT_DEFAULTS, FIT_LIMITS, fitBody, fitRefusal, NEST_METHODS, NEST_METHOD_LABEL, PLAN_ASSY, PLAN_METHODS, PLAN_METHOD_LABEL, RANKING_RULE, LEAD_DAYS, nextWorkDayISO, pickDay, rankCombos,
-  weekDays, whatIfDelta, whyFirst, type CompareRow, type FitSettings, type PlanDay, type PlanKpis,
+  FIT_DEFAULTS, FIT_LIMITS, FIT_MAX_LINES, fitBody, fitHasLines, fitRefusal, NEST_METHODS, NEST_METHOD_LABEL, PLAN_ASSY, PLAN_METHODS, PLAN_METHOD_LABEL, RANKING_RULE, LEAD_DAYS, nextWorkDayISO, pickDay, rankCombos,
+  weekDays, whatIfDelta, whyFirst, type CompareRow, type FitRun, type FitSettings, type PlanDay, type PlanKpis, type PlanLine,
 } from "@/lib/domain/plannerAdvice";
 import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
 import type { ReadResult, ReadTool, ToolCtx } from "./types";
@@ -42,13 +42,28 @@ export const RUN_PROPS = {
 } as const;
 
 export interface RunInput { start_date?: string; first?: string[]; lead_days?: number; per_day_units?: Record<string, number>; day?: string }
-/** ADR 0067 the settings of the plan method Fit the nesting, typed by the person (never a figure of the assistant's own). */
+/** ADR 0069 an order line as the person names it: its MO, and the model or SO only when the MO alone is not one line. */
+const LINE_PROPS = {
+  mo: { type: "string", maxLength: 40, description: "The order's MO as the weekly sheet or the planning backlog has it (the short number the person says, 45409, is enough)." },
+  model: { type: "string", maxLength: 40, description: "Its model (BoM): only when the MO alone is on more than one order line." },
+  so: { type: "string", maxLength: 40, description: "Its SO: only when the MO alone is on more than one order line." },
+} as const;
+/** ADR 0067 the settings of the plan method Fit the nesting, typed by the person (never a figure of the assistant's own);
+ *  ADR 0069 the plan's own inputs on its order lines: the orders first and the oven days typed for this plan. */
 export const FIT_PROP = {
   type: "object", additionalProperties: false,
-  description: `Only with plan_method fit_nesting: its settings. Give a figure only when the person names it; without it the planner's own apply (${FIT_DEFAULTS.sheets_per_day} sheets a day, ${FIT_DEFAULTS.change_min} minutes a program change).`,
+  description: `Only with plan_method fit_nesting: its settings. Give a figure only when the person names it; without it the planner's own apply (${FIT_DEFAULTS.sheets_per_day} sheets a day, ${FIT_DEFAULTS.change_min} minutes a program change). orders_first and oven_days are this plan's own inputs: only the orders and days the person names, never a pick of yours.`,
   properties: {
     sheets_per_day: { type: "integer", minimum: FIT_LIMITS.sheets_per_day[0], maximum: FIT_LIMITS.sheets_per_day[1], description: "The net sheets a day may hold." },
     change_min: { type: "number", minimum: FIT_LIMITS.change_min[0], maximum: FIT_LIMITS.change_min[1], description: "Minutes to change a program (information only: programs x minutes per day)." },
+    orders_first: {
+      type: "array", maxItems: FIT_MAX_LINES, description: "The orders this plan cuts FIRST: before everything else, the backlog too, in this order.",
+      items: { type: "object", additionalProperties: false, required: ["mo"], properties: LINE_PROPS },
+    },
+    oven_days: {
+      type: "array", maxItems: FIT_MAX_LINES, description: "An oven loading day the person types for an order, for THIS plan only: its cutting is due that day less the lead days, in place of the weekly sheet's days of that order. The weekly sheet and the Plan Tracker do not change.",
+      items: { type: "object", additionalProperties: false, required: ["mo", "day"], properties: { ...LINE_PROPS, day: { type: "string", format: "date" } } },
+    },
   },
 } as const;
 
@@ -58,6 +73,17 @@ export interface Busy { sim?: boolean; compare?: boolean; run?: boolean }
 export async function weekDemand(signal?: AbortSignal): Promise<string> {
   const d = await plannerPost<{ id: string }>("/api/demand/main-app", {}, { timeoutMs: 60_000, signal });
   return d.id;
+}
+
+/** ADR 0069 a run's `fit` for the planner (fitBody), or why it is refused. The orders the person named are found among
+ *  the planner's own order lines: the demand's and the backlog's its build adds, read only when any is named. */
+export async function fitFor(input: { plan_method?: string | null; fit?: FitSettings }, demandId: string, signal?: AbortSignal): Promise<{ fit?: FitRun } | string> {
+  if (input.plan_method !== "fit_nesting" || !fitHasLines(input.fit)) return fitBody(input.plan_method, input.fit);
+  const [demand, backlog] = await Promise.all([
+    planner<{ lines?: PlanLine[] }>(`/api/demand/preview?id=${encodeURIComponent(demandId)}`, { signal }),
+    planner<{ rows?: PlanLine[] }>("/api/backlog", { signal }),
+  ]);
+  return fitBody(input.plan_method, input.fit, [...(demand.lines ?? []), ...(backlog.rows ?? [])]);
 }
 
 /** The planner runs one comparison or preview at a time: what runs now, in words, or null. */
@@ -190,7 +216,11 @@ export const getCompareResult: ReadTool<{ compare_id?: string; day?: string }> =
 
 // ---------------------------------------------------------------- one method, what-if
 
-interface SimReport { kpis?: PlanKpis; per_day?: PlanDay[]; sets_plan?: { model: string; day: string; sets: number }[]; late?: { day?: string }[]; overflow?: unknown[]; laser_down?: { windows?: unknown[]; closed?: Record<string, number[]> } | null }
+interface SimReport {
+  kpis?: PlanKpis; per_day?: PlanDay[]; sets_plan?: { model: string; day: string; sets: number }[]; late?: { day?: string }[]; overflow?: unknown[]; laser_down?: { windows?: unknown[]; closed?: Record<string, number[]> } | null;
+  /** a Fit-the-nesting plan's own block; picks = its own inputs as it cut them and their price (ADR 0069; none = absent) */
+  fit?: { picks?: unknown } | null;
+}
 /** ADR 0056: each laser's day (sheets, pieces, minutes by the #493 time rule; down = left out that day), the rows no laser
  *  up cuts, and the rough nesting when asked. */
 type DayRow = { day?: unknown } & Record<string, unknown>;
@@ -230,6 +260,7 @@ function weekOf(r: SimReport, day?: string) {
     kpis: { days: k.days, late_units: k.late_units, max_late_days: k.max_late_days, sheets_estimate: k.issued, waste: k.waste, week_end: k.week_end, fits_in_week: k.fits_in_week, overflow_units: k.overflow_units },
     per_day: weekDays(days, k.week_end).map(dayRow),
     late: r.late ?? [], overflow: r.overflow ?? [],
+    ...(r.fit?.picks ? { own_inputs: r.fit.picks } : {}),      // ADR 0069: the orders first, the typed oven days and their price
   };
 }
 
@@ -301,7 +332,10 @@ export const previewPlan: ReadTool<PreviewInput> = {
     if (other) return { ok: false, text: other };
     const urgent = input.scenario?.urgent?.map((u) => ({ ...u, so: (u.so as string | undefined) || "URGENT" }));
     const scenario = input.scenario ? { urgent: urgent ?? [], capacity: input.scenario.capacity ?? [], shortage: input.scenario.shortage ?? [], laser_down: input.scenario.laser_down ?? [] } : null;
-    const body = { ...runBody(input, ctx), demand_id: await weekDemand(signal), plan_method: input.plan_method ?? null, ...fitBody(input.plan_method, input.fit), nest_method: input.nest_method ?? null, scenario, nest: !!input.nest };
+    const demand_id = await weekDemand(signal);
+    const fit = await fitFor(input, demand_id, signal);
+    if (typeof fit === "string") return { ok: false, text: fit };
+    const body = { ...runBody(input, ctx), demand_id, plan_method: input.plan_method ?? null, ...fit, nest_method: input.nest_method ?? null, scenario, nest: !!input.nest };
     const { sim_id } = await plannerPost<{ sim_id: string }>("/api/sim/start", body, { timeoutMs: 120_000, signal });
     if (input.wait !== false) await waitWhile(busyWith("sim", ctx), ctx);
     return simText(await planner<SimStatus>(`/api/sim/status?id=${encodeURIComponent(sim_id)}`, { signal }), input.day);

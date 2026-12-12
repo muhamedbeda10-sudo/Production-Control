@@ -263,6 +263,10 @@ if os.path.exists('capacity.json') and not _LEGACY:
                  f"overflow units {_CAP.get('overflow_units') or '-'} (D075)", ''))
     if _CAP.get('sheets_per_day_limit'):
         info.append((f"Fit the nesting (ADR 0067): {_CAP['sheets_per_day_limit']} sheets a day; units over the day limit on purpose {_OL or '-'}", ''))
+    _PK = _CAP.get('plan_picks')                     # ADR 0069: the plan's own inputs on its order lines (make_demand.py names them)
+    if _PK:
+        info.append((f"This plan's own inputs (ADR 0069): orders first {_PK['orders_first'] or '-'}; oven days typed for this plan {_PK['oven_days'] or '-'}; "
+                     f"picked with nothing to cut in this plan {_PK['left_out'] or '-'}; late units {_PK['late_units']} (without them {_PK['late_units_without']})", ''))
 # D025b: a move must not delay an assembly with an earlier tracker need while an item with a later need stayed movable on that day
 from tracker import need_rank, sets_by_day, need as _need
 _nd = _need(); MV = json.load(open('moves.json')); base = sets_by_day(S, _nd).set_index(['model', 'day']).sets.to_dict()
