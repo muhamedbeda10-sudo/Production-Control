@@ -80,19 +80,15 @@ async function listed(path: string): Promise<PlanListRow | null> {
 
 const acceptPlan: ActionDef<{ path: string }> = {
   name: "propose_accept_plan", title: "Accept a plan", tabs: TABS,
-  description: "PROPOSE accepting a built, nested cutting plan as the plan being cut: its units become the open demand recorded on the machines, and the backlog it took is settled. It changes nothing by itself: it shows the person an approval card; the plan is accepted only when they tap Approve, and only while the plan stays as it is. Offered only for a plan the app built whose release check passes in full — otherwise say which items fail (get_planner_plan).",
+  description: "PROPOSE accepting a built cutting plan, with or without its nesting (ADR 0046: the plan first, the nesting after it), as the plan being cut: its units become the open demand recorded on the machines, and the backlog it took is settled. It changes nothing by itself: it shows the person an approval card; the plan is accepted only when they tap Approve, and only while the plan stays as it is. Offered only for a plan the app built whose release check passes in full — otherwise say which items fail (get_planner_plan).",
   schema: { type: "object", additionalProperties: false, required: ["path"], properties: { path: PATH } },
   async prepare(input) {
     const p = await listed(input.path);
     if (!p) return `There is no built plan at ${input.path} — list them with get_planner_plans.`;
     if (!p.app_run) return "Only a plan built by the planner app can be accepted.";
     if (!releasePasses(p.check)) return `Its release check does not pass in full (${p.check?.passed ?? 0}/${p.check?.total ?? 0}, ${p.check?.verdict ?? "no check"}) — it cannot be accepted. Read the failed items with get_planner_plan.`;
-    // a plan without nesting is a preview and is never accepted (the planner's rule) — known from its build's row
-    const [status, accepted, refused] = await Promise.all([
-      planner<{ runs?: { excel?: string; nesting?: string }[] }>("/api/run/status"), plannerAccepted(input.path), plannerAcceptRefusal(input.path),
-    ]);
-    const run = status.runs?.find((r) => r.excel === input.path);
-    if (run && run.nesting !== "yes") return "This plan has no nesting yet — it is a preview and cannot be accepted. Propose building it with its nesting (propose_build_plan), or Generate nesting on it in Planning → Plans.";
+    // ADR 0046: with or without nesting; the planner refuses a nesting build itself (the plan it was made on is accepted)
+    const [accepted, refused] = await Promise.all([plannerAccepted(input.path), plannerAcceptRefusal(input.path)]);
     if (accepted === true) return "This plan is already accepted.";
     if (refused) return `It cannot be accepted now: ${refused}`;
     return {
