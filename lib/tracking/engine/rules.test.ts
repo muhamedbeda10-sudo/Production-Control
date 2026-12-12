@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from ".";
 import { readInputsFile } from "../numberLock";
 import { balParse, moKey, partNos } from "./inputs/text";
-import { ATT_COLS, CALC_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
+import { ATT_COLS, CALC_COLS, COUNT_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
 import { lineGrp } from "./report/format";
 import { eq, isNum } from "./values";
 import { msnBom, near1 } from "./mtr";
@@ -437,5 +437,43 @@ describe("what people type", () => {
     expect(balParse("13 CF & 32 TN BLNCE FRM WEEK-47", 5)).toEqual({ comp: { CF: 13, TN: 32 }, from: "W47" });
     expect(balParse("BALANCE", 4)).toEqual({ comp: { CF: 4, TC: 4, TN: 4, CB: 4 }, from: "" });
     expect(balParse("urgent", 4)).toBeNull();
+  });
+});
+
+describe("ADR 0055: a count on the floor replaces what came before it", () => {
+  const mo = "SF01/MO/16637", key = "LV-5", part = "M. D.", stage = "Painting";
+  const count = (f: Partial<Record<keyof typeof COUNT_COLS, Cell>>) => rowOf(COUNT_COLS, { line: "MB", stage, part, ...f });
+  const withCount = (inp: TrackInputs, ...rows: Cell[][]): TrackInputs => ({ ...inp, count: rows });
+  const dmb = ["SF01/MO/16637", "SF01/MO/16639", "SF01/MO/16640", "SF01/MO/16643", "SF01/MO/16645"];
+  /** The whole DMB FG counted at the stage (its papers name no MO), 16637 at 100. */
+  const allDmb = (asOf: number) => dmb.map((m) => count({ asOf, mo: m, qty: m === mo ? 100 : 0 }));
+  /** The papers of the report day on the counted stage (the ones the count does not hold): FG-only papers, which go to
+   *  the oldest MO of the FG with room, 16637. */
+  const onRD = base.log.filter((r) => r[LOG_COLS.date] === RD && r[LOG_COLS.fg] === "FG-LV-B-DMB-000002" && r[LOG_COLS.stage] === stage && r[LOG_COLS.part] === part)
+    .reduce((t, r) => t + Number(r[LOG_COLS.qty]), 0);
+
+  it("from the next day on, the figure is the count plus the papers after it", () => {
+    const out = run(withCount(base, ...allDmb(RD - 1)));
+    expect(onRD).toBeGreaterThan(0);
+    expect(cellOf(out, key, stage, part)).toBe(100 + onRD);
+    expect(cellOf(out, key, stage, part)).not.toBe(cellOf(baseOut, key, stage, part));
+  });
+  it("a paper on or before the count's day stays in the Log and is not added again", () => {
+    const out = run(withCount(withLog(record({ date: RD - 2, shift: "Day", stage, fg: "FG-LV-B-DMB-000002", part, qty: 7, mo })), ...allDmb(RD - 1)));
+    expect(out.logIJ[base.log.length][0]).toBe("✓ · in the count of 07-Dec");
+    expect(out.logIJ[base.log.length][2]).toBe("in the count of 07-Dec · not added again");
+    expect(cellOf(out, key, stage, part)).toBe(100 + onRD);
+  });
+  it("a report day up to the count's own day reads as before", () => {
+    const out = run(withCount(base, ...allDmb(RD)));
+    expect(cellOf(out, key, stage, part)).toBe(cellOf(baseOut, key, stage, part));
+    expect(out.result.orders).toEqual(baseOut.result.orders);
+  });
+  it("a paper with no MO is held only when every MO of its FG is counted at that stage and part", () => {
+    const fg = "FG-LV-B-DMB-000002", paper = record({ date: RD - 2, shift: "Day", stage, fg, part, qty: 7 });
+    const some = run(withCount(withLog(paper), count({ asOf: RD - 1, mo, qty: 100 })));
+    expect(some.logIJ[base.log.length][0]).toBe("✓");
+    const all = run(withCount(withLog(paper), ...allDmb(RD - 1)));
+    expect(all.logIJ[base.log.length][0]).toBe("✓ · in the count of 07-Dec");
   });
 });

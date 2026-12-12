@@ -2,6 +2,8 @@
 // (RULE 3), pieces done with the floors along the route (D136, D131, D148), whole units, the report day's figures (RULE 4)
 // (H5 S2).
 import { N, blank, col, eq, isNum, lc, str, floor, fmtInt, sumIf, type Cell } from "./values";
+import { fmtDM } from "./dates";
+import { IN_COUNT } from "./counts";
 import { PLAN, STAGES } from "./layout";
 import { mtrFill } from "./mtr";
 import { at3, bomKey, moNo, pinSum, fillUnits, txFinish } from "./stages";
@@ -135,6 +137,7 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
       if (isOk(i) && isNum(r.qty)) {
         if (x.step) t = x.shot ? 'shot blasting · not on the plan' : 'weld step · not on the plan';
         else if (logIJ[i][0].indexOf(PCS_ONLY) === 0) t = 'pieces only · not on the plan';
+        else if (x.inCount !== undefined) t = IN_COUNT + fmtDM(x.inCount) + ' · not added again';
         else if (!g && x.countedByCut) t = 'TX bending = cutting: production counts by the cutting paper; on the plan it counts only where it shows more than the cutting papers';
         else if (g) {
           const per = x.partNos.length ? ' units' : (x.pcsPerUnit ? ' units (' + x.pcsPerUnit + ' pcs each)' : '');
@@ -167,7 +170,7 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
     // date; QE / RE = Q / R with part-level work as the day's own units; PM before the report month
     c.pcsOpening = Math.max(c.opening, N(c.mtrPreTracking));
     c.pcsDayStart = c.opening + c.placedBefore; c.pcsDayShift = c.opening + c.placedDayShift; c.pcsDayEnd = c.opening + c.placedDay; c.pcsToDate = c.opening + c.placedAll;
-    c.pcsDayShiftInclParts = c.pcsDayShiftRec = c.opening + c.placedDayShiftUnits; c.pcsDayEndInclParts = c.pcsDayEndRec = c.opening + c.placedDayUnits; c.pcsMonthStart = c.opening + (c.placedBeforeMonth || 0); // QF / RF: by record (RULE 4), see the roll-back
+    c.pcsDayShiftInclParts = c.pcsDayShiftRec = c.opening + c.placedDayShiftUnits; c.pcsDayEndInclParts = c.pcsDayEndRec = c.opening + c.placedDayUnits; c.pcsMonthStart = (c.openingAtMonth ?? c.opening) + (c.placedBeforeMonth || 0); // QF / RF: by record (RULE 4), see the roll-back
     c.todayDayShift = c.placedDayShiftUnits - c.placedBefore; c.todayNightShift = c.placedDayUnits - c.placedDayShiftUnits; c.todayPieces = c.placedDayUnits - c.placedBefore; // report day = the day's own units (Beda 06-12)
     if (c.bendPapers) { // a TX Bending row: never less than its bending papers show (D152); Cutting follows in the roll-back
       (['pcsDayStart', 'pcsDayShift', 'pcsDayEnd', 'pcsToDate', 'pcsMonthStart'] satisfies (keyof BendFloor)[]).forEach(function (f) { c[f] = Math.max(c[f], c.bendPapers![f]); });

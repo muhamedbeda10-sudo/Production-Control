@@ -17,6 +17,7 @@ import { planCellsOf, fillPlanRows } from "./planCells";
 import { stageFiguresOf } from "./stageFigures";
 import { logRecordsOf } from "./logRecords";
 import { orderStagesOf } from "./orderStages";
+import { countsOf } from "./counts";
 import { ordersOf } from "./orders";
 import { firstSheetDayOf } from "./weekBacklog";
 import { settingsOf } from "./settings";
@@ -36,7 +37,7 @@ import { mtrReport } from "./report/mtrTab";
 
 // The rules' version: stamped on every stored day (raw.v). A stored day of another version is computed again before a
 // month adds it up (Report.gs rsMonths_). Raise it whenever a rule changes what a day's numbers mean.
-const VER = '2026-12-12 B18';
+const VER = '2026-12-12 B19';
 // ---------- main: the steps of one run, in order ----------
 function computeAll(inp: TrackInputs) {
   const RD = inp.rd as number, rdNum = isNum(RD); // RD is '' when there is no report day: every use below is guarded by rdNum
@@ -49,7 +50,9 @@ function computeAll(inp: TrackInputs) {
   const { perUnit, txParts, lvParts, mtrMap, routeOf, target, weekend } = settingsOf({ lists });
   const { stageIn, orderByKey, newKeys, orders, fgTab } = ordersOf({ inp, firstSheetDay: firstSheetDayOf(I.weekly) });
   const { calc, txTwins, naCells } = orderStagesOf({ newKeys, orderByKey, perUnit, stageIn });
-  const { partStages, eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PCS, findMO } = logRecordsOf({ ...day, I, calc, fgTab, inp, lvParts, orders, txParts });
+  const { countOf, applyCounts } = countsOf({ ...day, MS, counts: I.count });
+  const countedGroupTo = applyCounts(calc); // the counts on the floor (ADR 0055): openings, and the papers they hold
+  const { partStages, eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PCS, findMO } = logRecordsOf({ ...day, I, calc, countOf, countedGroupTo, fgTab, inp, lvParts, orders, txParts });
   const logView: LogView = { log, logIJ, logX };
   const { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift } = cutSumsOf({ ...day, doneIn, eff, effBP, pBucketList, pBuckets, routeOf, tally });
   const { mtrPre, mtrPreM, mtrBefore, mtrTo, mtrMax, REV_FROM, soiBoms, bomName, mtrRev } = mtrSupplyOf({ ...day, I, MS, mtrMap, orders });
@@ -269,11 +272,11 @@ function computeAll(inp: TrackInputs) {
   ORDER_PARTS.set(out, orderParts());
   return out;
 }
-/** One MO x component x stage for Trace: where its plan cell is, the opening typed, the units the papers placed on it
+/** One MO x component x stage for Trace: where its plan cell is, the opening typed (or the count, and its day), the units the papers placed on it
  *  give (all of them, every day) and the units done to date. */
 function traceFigureOf(c: OrderStage) {
   const o = c.order;
-  return { tab: o.tab, rowIdx: o.rowIdx, key: o.key, mo: o.mo, soi: o.soi, planCol: c.planCol, stage: c.stage, part: c.part, qty: c.qty, opening: c.opening, papers: c.placedAll, done: c.pcsToDate };
+  return { tab: o.tab, rowIdx: o.rowIdx, key: o.key, mo: o.mo, soi: o.soi, planCol: c.planCol, stage: c.stage, part: c.part, qty: c.qty, opening: c.opening, countedTo: c.countedTo ?? null, papers: c.placedAll, done: c.pcsToDate };
 }
 export type TraceFigure = ReturnType<typeof traceFigureOf>;
 
