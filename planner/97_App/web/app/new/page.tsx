@@ -15,8 +15,9 @@ import { NestOptions } from "@/components/NestSettingsCard";
 import type { NestValues } from "@/lib/api";
 import { DayLimit, dayUnitsBody, dayUnitsValid, defaultDayUnits, DemandPicker, DemandPreviewView, LeadDays, leadValid, PriorityPicker, StartDate, TrackerPicker, WeekSheetPicker, WeeklyPlanNote, weightsValid } from "@/components/planner/Inputs";
 import { MethodCompare } from "@/components/planner/ObjectiveCompare";
-import { BuildDaysPicker, buildDaysValid, NestMethodPicker, PlanMethodPicker } from "@/components/planner/Methods";
+import { BuildDaysPicker, buildDaysValid, FIT_DEFAULT, FIT_INVALID, FitSettingsPicker, fitValid, NestMethodPicker, PlanMethodPicker } from "@/components/planner/Methods";
 import { NestPreviewCard } from "@/components/plan/NestPreviewCard";
+import { FitDaysCard } from "@/components/plan/FitDaysCard";
 import { PlanPreview, type PreviewState } from "@/components/planner/PlanPreview";
 import { BacklogCard } from "@/components/planner/BacklogCard";
 import { ManualPlan } from "@/components/planner/ManualPlan";
@@ -42,6 +43,9 @@ export default function NewPlan() {
     if (new URLSearchParams(window.location.search).get("method") === "manual") setPlanMethod("manual");
   }, []);
   const [nestMethod, setNestMethod] = useState<NestMethod>("repeat_fill");
+  // ADR 0067: the settings of Fit the nesting go with that method only (the server refuses them with another)
+  const [fit, setFit] = useState(FIT_DEFAULT);
+  const fitOn = planMethod === "fit_nesting";
   const [buildDays, setBuildDays] = useState<BuildDays>({ mode: "week" });
   const pickMethods = (p: PlanMethod, n: NestMethod) => { setPlanMethod(p); setNestMethod(n); };
   const NEST_HIDE = NEST_HIDDEN;
@@ -83,6 +87,7 @@ export default function NewPlan() {
     fri && "The first day cannot be a Friday",
     !weightsValid(weights) && "All custom objective weights are zero",
     !buildDaysValid(buildDays) && "Days to build: 1–31",
+    fitOn && !fitValid(fit) && FIT_INVALID,
     !leadValid(leadDays) && "Cutting lead must be 0–30 days",
     !dayUnitsValid(dayUnits) && "Day limit: whole numbers, at least one above zero",
     pending.length > 0 && waitFor,
@@ -102,9 +107,9 @@ export default function NewPlan() {
   const manualDays = planMethod === "manual" && manual?.key === manualFor ? manual.layout : null;
   const body = { demand_id: demandId, start_date: start, first, weights, tracker_id: trackerId || null, lead_days: leadDays, sheet: sheet || null,
     per_day_units: dayUnitsBody(dayUnits), plan_method: planMethod, nest_method: nestMethod, build_days: buildDays,
-    ...(manualDays ? { manual_days: manualDays } : {}) };
+    ...(manualDays ? { manual_days: manualDays } : {}), ...(fitOn ? { fit } : {}) };
   const autoKey = demandId && preview.data?.ok && start && !fri && leadValid(leadDays) && dayUnitsValid(dayUnits) && weightsValid(weights) && buildDaysValid(buildDays) && !pending.length
-    && (planMethod !== "manual" || manualDays) ? JSON.stringify([body, applied]) : null;
+    && (planMethod !== "manual" || manualDays) && (!fitOn || fitValid(fit)) ? JSON.stringify([body, applied]) : null;
   const [auto, setAuto] = useState<{ key: string; runId: string | null; error: string | null; tries: number } | null>(null);
   if (autoKey && auto?.key !== autoKey) setAuto({ key: autoKey, runId: null, error: null, tries: 0 });
   const fireRef = useRef<() => void>(() => {});
@@ -155,7 +160,8 @@ export default function NewPlan() {
 
   const doneRun = previewState.kind === "done" ? previewState.run : null;
   const simBlocked = !demandId ? "Select a demand file first" : preview.data && !preview.data.ok ? "The demand file has errors" : fri ? "The first day cannot be a Friday"
-    : !leadValid(leadDays) ? "Cutting lead must be 0–30 whole days" : !dayUnitsValid(dayUnits) ? "Day limit: whole numbers, at least one above zero" : null;
+    : !leadValid(leadDays) ? "Cutting lead must be 0–30 whole days" : !dayUnitsValid(dayUnits) ? "Day limit: whole numbers, at least one above zero"
+    : fitOn && !fitValid(fit) ? FIT_INVALID : null;
 
   return (
     <div className="page space-y-3 sm:space-y-4">
@@ -182,14 +188,15 @@ export default function NewPlan() {
       </SectionCard>
 
       <div className="grid gap-3 sm:gap-4 xl:grid-cols-2 items-start">
-        <SectionCard icon={Target} title="2. Plan method, nesting method and days" description="Every method keeps the hard rules: 30 of each assembly per day, nothing after its due day, TN + TC of one MO on the same day, one week, backlog first">
+        <SectionCard icon={Target} title="2. Plan method, nesting method and days" description="Every method keeps the hard rules: 30 of each assembly per day, nothing after its due day, TN + TC of one MO on the same day, one week, backlog first. Fit the nesting is the one exception: it cuts later units ahead over the 30, and its sheets a day can move a set later (both listed on the plan).">
           <div className="space-y-3">
             <PlanMethodPicker value={planMethod} onChange={setPlanMethod} />
+            {fitOn && <FitSettingsPicker value={fit} onChange={setFit} />}
             <NestMethodPicker value={nestMethod} onChange={setNestMethod} />
             <BuildDaysPicker value={buildDays} onChange={setBuildDays} />
             <MethodCompare plan={planMethod} nest={nestMethod} onPick={pickMethods}
               blocked={simBlocked}
-              body={demandId && preview.data?.ok && dayUnitsValid(dayUnits) ? { demand_id: demandId, start_date: start, first, tracker_id: trackerId || null, lead_days: leadDays, sheet: sheet || null, per_day_units: dayUnitsBody(dayUnits), nest_method: nestMethod } : null} />
+              body={demandId && preview.data?.ok && dayUnitsValid(dayUnits) ? { demand_id: demandId, start_date: start, first, tracker_id: trackerId || null, lead_days: leadDays, sheet: sheet || null, per_day_units: dayUnitsBody(dayUnits), nest_method: nestMethod, ...(fitValid(fit) ? { fit } : {}) } : null} />
           </div>
         </SectionCard>
         <div className="flex flex-col gap-3 sm:gap-4 min-w-0">
@@ -226,6 +233,7 @@ export default function NewPlan() {
       </div>
 
       <PlanPreview state={previewState} />
+      {doneRun?.excel && <FitDaysCard path={doneRun.excel} />}
       {doneRun?.excel && <NestPreviewCard path={doneRun.excel} />}
       {doneRun?.excel && <CapacitySummary path={doneRun.excel} />}
 

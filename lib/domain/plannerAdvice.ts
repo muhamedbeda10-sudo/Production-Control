@@ -9,17 +9,34 @@ import { SHEET_ITEMS } from "@/lib/domain/constants";
 import { dateFromDayNumber, dayNumber, factoryToday, isFridayISO, parseISODate, toISODate, MONTH_SHORT, WEEKDAY_SHORT } from "@/lib/domain/dates";
 
 /** The engine's methods (97_App/core/runner.py PLAN_METHODS / NEST_METHODS), in its order. */
-export const PLAN_METHODS = ["as_file", "by_model", "complete_sets", "least_scrap"] as const;
+export const PLAN_METHODS = ["as_file", "by_model", "complete_sets", "least_scrap", "fit_nesting"] as const;
+/** The methods the Manual plan session plans beside the person's Day layout (the engine's four; Fit the nesting is not
+ *  one of them: its days may pass the day's units, ADR 0067). */
+export const MANUAL_BASE_METHODS = PLAN_METHODS.filter((m) => m !== "fit_nesting");
 export const NEST_METHODS = ["operator", "repeat_fill", "hybrid", "auto"] as const;
 type PlanMethod = (typeof PLAN_METHODS)[number];
 type NestMethod = (typeof NEST_METHODS)[number];
 /** Cutting is due this many days before the oven day (the plant's rule, D067). */
 export const LEAD_DAYS = 4;
+/** The settings of the plan method Fit the nesting as the planner defaults them (ADR 0067; its rule holds them,
+ *  planner fit_nesting.py): the net sheets a day may hold, and the minutes to change a program (information).
+ *  The defaults and the ranges are held equal to the rule's and the planner screen's by plannerAdvice.test.ts. */
+export const FIT_DEFAULTS = { sheets_per_day: 90, change_min: 15 } as const;
+export const FIT_LIMITS = { sheets_per_day: [1, 500], change_min: [0, 120] } as const;
+export interface FitSettings { sheets_per_day?: number; change_min?: number }
+/** A run's `fit` for the planner: the settings made explicit with Fit the nesting, nothing with any other method
+ *  (the planner takes them with that method only). */
+export const fitBody = (planMethod: string | null | undefined, fit?: FitSettings): { fit?: Required<FitSettings> } =>
+  (planMethod === "fit_nesting" ? { fit: { ...FIT_DEFAULTS, ...fit } } : {});
+/** Why a run's `fit` is refused, or null: the settings go with Fit the nesting only. */
+export const fitRefusal = (planMethod: string | null | undefined, fit?: FitSettings): string | null =>
+  (fit && planMethod !== "fit_nesting" ? "Sheets a day and the program change time go with the plan method fit_nesting only." : null);
 /** The assemblies the cutting plan schedules (engine ASSY) — the four sheet items. */
 export const PLAN_ASSY = SHEET_ITEMS;
 
 export const PLAN_METHOD_LABEL: Readonly<Record<string, string>> = {
   as_file: "As file (oven order)", by_model: "By model", complete_sets: "Complete sets first", least_scrap: "Least scrap",
+  fit_nesting: "Fit the nesting (sheets a day)",
 };
 export const NEST_METHOD_LABEL: Readonly<Record<NestMethod, string>> = {
   operator: "Operator", repeat_fill: "Repeat + fill gaps (default)", hybrid: "Full mixed hybrid", auto: "Auto",

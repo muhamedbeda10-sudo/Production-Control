@@ -1,11 +1,11 @@
 import "server-only";
 import { UserError } from "@/lib/server/errors";
-import { planner, plannerAcceptRefusal, plannerAccepted, plannerPost } from "@/lib/server/plannerApi";
-import { engineDayLabel, LEAD_DAYS, NEST_METHODS, NEST_METHOD_LABEL, PLAN_METHODS, PLAN_METHOD_LABEL, releasePasses } from "@/lib/domain/plannerAdvice";
+import { planner, plannerAcceptRefusal, plannerAccepted, plannerBadNestDays, plannerPost } from "@/lib/server/plannerApi";
+import { engineDayLabel, fitBody, fitRefusal, LEAD_DAYS, NEST_METHODS, NEST_METHOD_LABEL, PLAN_METHODS, PLAN_METHOD_LABEL, releasePasses, type FitSettings } from "@/lib/domain/plannerAdvice";
 import { layoutDays, layoutKey, tidyLayout } from "@/lib/domain/dayLayout";
 import { proposeTool } from "../actions";
 import type { ActionDef } from "./types";
-import { NO_BATCH_STUDY, PATH, readBatchStudy, RUN_PROPS, runBody, weekDemand, type Busy, type PlanListRow, type RunInput } from "./planner";
+import { FIT_PROP, NO_BATCH_STUDY, PATH, readBatchStudy, RUN_PROPS, runBody, weekDemand, type Busy, type PlanListRow, type RunInput } from "./planner";
 import { checkLayout, SESSION_ID, readSession } from "./manualPlan";
 
 // The planner's changes the assistant may propose — each a card the person
@@ -22,7 +22,7 @@ const TABS = ["planning"] as const;
 /** A run's inputs without the day: a build is the whole week. */
 const BUILD_PROPS = Object.fromEntries(Object.entries(RUN_PROPS).filter(([k]) => k !== "day"));
 
-interface BuildInput extends Omit<RunInput, "day"> { plan_method: (typeof PLAN_METHODS)[number]; nest_method: (typeof NEST_METHODS)[number] }
+interface BuildInput extends Omit<RunInput, "day"> { plan_method: (typeof PLAN_METHODS)[number]; nest_method: (typeof NEST_METHODS)[number]; fit?: FitSettings }
 
 const unitsText = (u: Record<string, number> | null) => (u ? Object.entries(u).map(([k, v]) => `${k} ${v}`).join(", ") : "30 complete units of each assembly (the plant's rule)");
 
@@ -48,20 +48,27 @@ const buildPlan: ActionDef<BuildInput> = {
     type: "object", additionalProperties: false, required: ["plan_method", "nest_method"],
     properties: {
       plan_method: { type: "string", enum: [...PLAN_METHODS], description: "The plan method." },
+      fit: FIT_PROP,
       nest_method: { type: "string", enum: [...NEST_METHODS], description: "The nesting method." },
       ...BUILD_PROPS,
     },
   },
   async prepare(input, ctx) {
+    const wrong = fitRefusal(input.plan_method, input.fit);
+    if (wrong) return wrong;
     const busy = await buildBusy();
     if (busy) return busy;
-    const body = runBody(input, ctx);
+    const body = { ...runBody(input, ctx), ...fitBody(input.plan_method, input.fit) };   // ADR 0067: the card shows the sheets a day it builds with
     const demand_id = await weekDemand(ctx.signal);
     return {
       title: `Build the week plan — ${PLAN_METHOD_LABEL[input.plan_method]} + ${NEST_METHOD_LABEL[input.nest_method]}`,
       summary: "Builds the cutting plan of the week's plan in Orders on the planner, with its nesting, in one run (a few minutes). It is not accepted: accepting is a separate card once its release check passes.",
       changes: [
         { label: "Plan method", after: PLAN_METHOD_LABEL[input.plan_method] },
+        ...(body.fit ? [
+          { label: "Sheets a day", after: `${body.fit.sheets_per_day} net sheets; a day under them cuts later units ahead, over the units per day` },
+          { label: "Program change", after: `${body.fit.change_min} minutes (shown per day, it limits nothing)` },
+        ] : []),
         { label: "Nesting method", after: NEST_METHOD_LABEL[input.nest_method] },
         { label: "First cutting day", after: body.start_date },
         { label: "Models first", after: body.first.length ? body.first.join(", ") : "none" },
@@ -112,7 +119,7 @@ const acceptPlan: ActionDef<{ path: string }> = {
     if (!p.app_run) return "Only a plan built by the planner app can be accepted.";
     if (!releasePasses(p.check)) return `Its release check does not pass in full (${p.check?.passed ?? 0}/${p.check?.total ?? 0}, ${p.check?.verdict ?? "no check"}) — it cannot be accepted. Read the failed items with get_planner_plan.`;
     // ADR 0046: with or without nesting; the planner refuses a nesting build itself (the plan it was made on is accepted)
-    const [accepted, refused] = await Promise.all([plannerAccepted(input.path), plannerAcceptRefusal(input.path)]);
+    const [accepted, refused, bad] = await Promise.all([plannerAccepted(input.path), plannerAcceptRefusal(input.path), plannerBadNestDays(input.path)]);
     if (accepted === true) return "This plan is already accepted.";
     if (refused) return `It cannot be accepted now: ${refused}`;
     return {
@@ -121,6 +128,8 @@ const acceptPlan: ActionDef<{ path: string }> = {
       changes: [
         { label: "Plan", after: p.name },
         { label: "Release check", after: `${p.check?.passed}/${p.check?.total} passed — ${p.check?.verdict}` },
+        // ADR 0067: a Fit-the-nesting plan's days that would nest badly are named before Accept, here as on the planning screen
+        ...(bad ?? []).map((w) => ({ label: "Would nest badly", after: w })),
         { label: "Status", before: "Built", after: "Accepted" },
       ],
       risk: "high",

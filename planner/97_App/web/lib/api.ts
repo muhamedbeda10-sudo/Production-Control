@@ -125,8 +125,14 @@ export interface Scenario { urgent?: UrgentOrder[]; capacity?: CapacityChange[];
 
 // ---------------------------------------------------------------- D079-D082 plan / nesting methods, build days
 export type AutoPlanMethod = "as_file" | "by_model" | "complete_sets" | "least_scrap";
+/** ADR 0067: by_model's plan, each day held to the sheets a day and filled with whole later BoMs (its settings: FitSettings) */
+export type FitPlanMethod = "fit_nesting";
+/** the plan methods a comparison plans side by side */
+export type ComparePlanMethod = AutoPlanMethod | FitPlanMethod;
 /** D190: manual = Beda's own layout (manual_days), checked by the engine like a method's plan */
-export type PlanMethod = AutoPlanMethod | "manual";
+export type PlanMethod = ComparePlanMethod | "manual";
+/** ADR 0067 the settings of Fit the nesting: net sheets a day (whole, 1-500) and minutes to change a program (0-120) */
+export interface FitSettings { sheets_per_day: number; change_min: number }
 export type NestMethod = "operator" | "repeat_fill" | "hybrid" | "auto";
 
 // #378 Free nesting: a free list of Bodor parts nested with the plan's own engine, no plan (ADR 0039)
@@ -181,6 +187,24 @@ export interface NestPreview {
   pictures?: boolean; can_draw?: boolean;
 }
 
+/** ADR 0067 one day of a Fit-the-nesting plan as the operator will meet it. sheets = the rule's net sheets; expected =
+ *  the rough nesting's own figures for a day the build made (null = a day it did not make, or no rough nesting yet). */
+export interface PlanFitDay {
+  day: string; date: string; sheets: number;
+  /** units cut on this day earlier than Batch by model had them, and units over the day limit (on purpose) */
+  ahead: Partial<Record<Assy, number>>; over: Partial<Record<Assy, number>>;
+  expected: { sheets: number; use_pct: number | null; programs: number; change_h: number } | null;
+  flags: ("low_use" | "over_limit")[];
+}
+/** a set the sheets limit moved later than Batch by model had it */
+export interface PlanFitLater { model: string; so: string; mo: string; assy: string; units: number; was: string; now: string }
+/** ADR 0067 /api/plan/fit: available false = a plan of another method */
+export interface PlanFit {
+  available: boolean; sheets_per_day?: number; change_min?: number;
+  ahead_units?: Partial<Record<Assy, number>>; later_sets?: number; later?: PlanFitLater[]; days_before?: number; days_after?: number;
+  days?: PlanFitDay[]; warnings?: string[];
+}
+
 export interface RunStartBody {
   demand_id: string; mode: "auto" | "sets"; per_day?: number; start_date: string; first: string[];
   per_day_units?: DayUnits | null;
@@ -194,6 +218,8 @@ export interface RunStartBody {
   plan_method?: PlanMethod; nest_method?: NestMethod; build_days?: BuildDays;
   /** D190 plan_method manual: Beda's layout */
   manual_days?: Layout | null;
+  /** ADR 0067 plan_method fit_nesting only (the server refuses it with another method) */
+  fit?: FitSettings | null;
 }
 
 // ---------------------------------------------------------------- D190 manual plan
@@ -229,7 +255,11 @@ export interface SimKpis {
   /** ADR 0056: the What-if's lasers down and the plate thicknesses no laser up cuts per date */
   laser_down?: { windows: { machine: string; start: string; end: string }[]; closed: Record<string, number[]> } | null;
 }
-export interface SimDay { day: string; date: string; sets: number; issued: number; net: number; blocks: number; waste: number; late_units: number; capacity: number }
+export interface SimDay {
+  day: string; date: string; sets: number; issued: number; net: number; blocks: number; waste: number; late_units: number; capacity: number;
+  /** ADR 0067 (Fit the nesting): the units of later days this day cuts over its day limit, per assembly */
+  ahead?: Partial<Record<Assy, number>>;
+}
 export interface SimLate { day: string; model: string; so: string; assy: string; set_k: number; due: string; late_days: number }
 export interface SimPlan { kpis: SimKpis; per_day: SimDay[]; sets_plan: { model: string; day: string; sets: number }[]; late: SimLate[]; seed: string; score: number; weights?: number[] }
 export interface SimMoved { model: string; so: string; assy: string; day: string; base: number; scenario: number }
@@ -250,16 +280,16 @@ export interface SimParams {
   scenario: Scenario; demand_id?: string; tracker_id?: string | null;
 }
 export interface SimStatus { sim_id: string | null; running: boolean; result?: SimResult; params?: SimParams; error?: string }
-export interface SimStartBody { demand_id: string; start_date: string; first: string[]; weights: Weights; tracker_id?: string | null; scenario?: Scenario | null; lead_days?: number; sheet?: string | null; per_day_units?: DayUnits | null; nest?: boolean }
+export interface SimStartBody { demand_id: string; start_date: string; first: string[]; weights: Weights; tracker_id?: string | null; scenario?: Scenario | null; lead_days?: number; sheet?: string | null; per_day_units?: DayUnits | null; nest?: boolean; fit?: FitSettings | null }
 
 export interface CompareKpis extends SimKpis { complete_sets_total?: number; complete_sets_per_day?: number; due_infeasible_sets?: number }
 export interface CompareRow {
-  objective: AutoPlanMethod; plan_method: AutoPlanMethod; running: boolean; kpis?: CompareKpis; per_day?: SimDay[]; score?: number; seed?: string; error?: string;
+  objective: ComparePlanMethod; plan_method: ComparePlanMethod; running: boolean; kpis?: CompareKpis; per_day?: SimDay[]; score?: number; seed?: string; error?: string;
   /** D081 rough nesting preview of the four nesting methods on this plan */
   nest?: Record<NestMethod, NestTotals> | null; seconds?: number; nest_seconds?: number;
 }
 export interface CompareStatus { compare_id: string | null; running: boolean; rows: CompareRow[]; params?: SimParams | null }
-export interface CompareStartBody { demand_id: string; start_date: string; first: string[]; tracker_id?: string | null; lead_days?: number; sheet?: string | null; per_day_units?: DayUnits | null; nest_method?: NestMethod }
+export interface CompareStartBody { demand_id: string; start_date: string; first: string[]; tracker_id?: string | null; lead_days?: number; sheet?: string | null; per_day_units?: DayUnits | null; nest_method?: NestMethod; fit?: FitSettings | null }
 
 // ---------------------------------------------------------------- backlog (Beda 03-12: rolling carry-over)
 /** open units of released plans that the next plan takes first */
@@ -391,6 +421,7 @@ export const api = {
   /** #376 the DXF files of a plan nested before the DXF export (or whose export failed), from its own nesting files */
   makeDxf: (path: string) => post<{ started: boolean }>("/api/plan/dxf", { path }),
   planNestPreview: (path: string) => call<NestPreview>(`/api/plan/nest_preview?path=${q(path)}`),
+  planFit: (path: string) => call<PlanFit>(`/api/plan/fit?path=${q(path)}`),
   drawNestPreview: (path: string) => post<{ redrawn: boolean; sheets?: number }>("/api/plan/nest_preview/draw", { path }),
   planBatch: (path: string) => call<PlanBatch>(`/api/plan/batch?path=${q(path)}`),
   /** D211 Beda's batch sizes {model: K} (0 = back to the best): the same plan is built again with them */

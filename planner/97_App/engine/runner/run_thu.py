@@ -25,8 +25,9 @@ shutil.copy(os.path.join(PLAN, 'L.pkl'), os.path.join(PLAN, 'L_rates.pkl'))   # 
 BK = os.path.join(HERE, 'batch_k.json')
 if os.path.exists(BK): os.remove(BK)                                          # never an older run's batch sizes
 _SP = json.load(open(os.path.join(HERE, 'sched_params.json'), encoding='utf-8-sig')) if os.path.exists(os.path.join(HERE, 'sched_params.json')) else None
-if _SP is not None and _SP.get('plan_method') != 'manual' and os.environ.get('BATCH_STUDY', '1') != '0':
-    # D211 batch per model (scheduler plans; a manual plan, D190, keeps Beda's own days): the options of every model's batch size K on all its thicknesses, Beda's pick
+_FIT = (_SP or {}).get('plan_method') == 'fit_nesting'                         # ADR 0067
+if _SP is not None and not _FIT and _SP.get('plan_method') != 'manual' and os.environ.get('BATCH_STUDY', '1') != '0':
+    # D211 batch per model (scheduler plans; a manual plan, D190, keeps Beda's own days and a fit_nesting plan, ADR 0067, moves whole BoMs by sheets a day): the options of every model's batch size K on all its thicknesses, Beda's pick
     # (batch_picks.json) else the best K -> batch_k.json: the scheduler puts whole batches on a day, the nesting cuts kits of K
     with open(os.path.join(HERE, 'batch_study.log'), 'w', encoding='utf-8', newline='\n') as f:
         if run(['batch_study.py', os.path.join(PLAN, 'L_rates.pkl'), os.path.join(PLAN, 'sched.json'), os.path.join(HERE, 'batch_study.json'),
@@ -37,7 +38,9 @@ with open(os.path.join(HERE, f'{NAME}_{VER}_day_grouping.txt'), 'w', encoding='u
     if run([os.path.join(HERE, 'make_demand.py')], cwd=HERE, out=f): sys.exit('demand failed')
 print(open(os.path.join(HERE, f'{NAME}_{VER}_day_grouping.txt'), encoding='utf-8').read())
 if run(['plan.py']): sys.exit('plan.py failed')
-if os.environ.get('NEST', '0') != '1':          # D081 preview build: fast rough nesting per expected sheet (no drawing)
+# D081 preview build: fast rough nesting per expected sheet (no drawing). ADR 0067: a fit_nesting plan's days are checked
+# on it for the operator's own nesting (plan_fit, the warning before Accept), so that plan gets it with its nesting too
+if os.environ.get('NEST', '0') != '1' or _FIT:
     with open(os.path.join(HERE, 'nest_preview.log'), 'w', encoding='utf-8', newline='\n') as f:
         if run(['nest_preview.py', os.path.join(PLAN, 'L_rates.pkl'), os.path.join(PLAN, 'sched.json'),
                 os.environ.get('NEST_METHOD') or 'repeat_fill', os.path.join(HERE, 'nest_preview.json')], out=f):

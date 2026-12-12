@@ -21,6 +21,7 @@ import { CheckList } from "@/components/plan/CheckList";
 import { AcceptPlan, BacklogConflicts, BalanceTrimmedTable } from "@/components/plan/PlanExtras";
 import { PlanCapacity } from "@/components/plan/PlanCapacity";
 import { PlanActuals } from "@/components/plan/PlanActuals";
+import { FitDaysCard } from "@/components/plan/FitDaysCard";
 
 // D178 a plan in three tabs: Overview (with the plan's capacity under it), Days and Nesting. The release check opens
 // from its badge, and Actual cuts is a tab only where the cuts are typed here: connected to Production Control they are
@@ -105,6 +106,7 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
         {tab === "overview" && (
           <div className="space-y-3 sm:space-y-4">
             <PlanOverview plan={p} onDay={openDay} />
+            <FitDaysCard path={p.path} />
             <PageSection title="Capacity" description="The library's machines against this plan's load, day by day">
               <PlanCapacity path={p.path} />
             </PageSection>

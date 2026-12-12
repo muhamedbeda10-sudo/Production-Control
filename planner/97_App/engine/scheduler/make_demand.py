@@ -127,7 +127,7 @@ def main():
     BK = os.path.join(HERE, 'batch_k.json')                       # D211: batch per model, written by run_thu.py (batch_study.py)
     if os.path.exists(BK): P['batch_k'] = json.load(open(BK, encoding='utf-8'))
     CAP = S.capacity_of(P)
-    print('day capacity (D074, the only limit): units per assembly', CAP['per_day_units'], '| overrides:', {str(k): v for k, v in sorted(cap.items())} or '-', '| no sheets / hours limit', '| order (D075):', CAP['week_priority'], '| CB own days:', CAP['cb_own'])
+    print('day capacity (D074, the only limit): units per assembly', CAP['per_day_units'], '| overrides:', {str(k): v for k, v in sorted(cap.items())} or '-', ('| sheets a day (ADR 0067) ' + str(CAP['fit'].get('sheets_per_day') or 'default') + ', no hours limit') if CAP.get('fit') is not None else '| no sheets / hours limit', '| order (D075):', CAP['week_priority'], '| CB own days:', CAP['cb_own'])
     INP = inputs_fingerprint(P, RUNPLAN)
     # ADR 0056: a What-if's laser down used in the plan (a scheduler pinned by a preview made before it has none)
     laser = S.laser_of(P, RUNPLAN, start) if hasattr(S, 'laser_of') else None
@@ -135,10 +135,15 @@ def main():
     rep = S.solve(orders, need, rate, start, W, P.get('priority_first') or [], cap, short, mo_of, lead_days=int(P.get('lead_days', S.LEAD_DAYS)),
                   **({'laser': laser} if laser else {}), **CAP)
     rep['inputs'] = INP
+    FITR = rep.get('fit')                   # ADR 0067: a fit_nesting plan's own block (None for every other method)
+    if FITR: print('fit_nesting (ADR 0067): sheets a day', FITR['sheets_per_day'], '| units cut ahead', FITR['ahead_units'], '| units over the day limit', FITR['over_units'],
+                   '| sets moved later by the sheets limit', FITR['later_sets'], '| days', FITR['days_before'], '->', FITR['days_after'])
     # Build info (build_xlsx3.py reads _run/plan/capacity.json): the day limits this plan was made with
     json.dump(dict(per_day_units=CAP['per_day_units'], capacity_overrides=[dict(date=str(k), units=v) for k, v in sorted(cap.items())],
-                   sched_mode='default', tn_tc_same_day=True, week_priority=CAP['week_priority'], cb_own_days=CAP['cb_own'], sheets_per_day_limit=None, bodor_hours_limit=None, inputs_fingerprint=INP['fingerprint'],
-                   week_end=rep['kpis'].get('week_end'), week_capacity=rep['kpis'].get('week_capacity'), overflow_units=rep['kpis'].get('overflow_units'), build_days=build_days_of(P)),
+                   sched_mode='default', tn_tc_same_day=True, week_priority=CAP['week_priority'], cb_own_days=CAP['cb_own'], sheets_per_day_limit=FITR['sheets_per_day'] if FITR else None, bodor_hours_limit=None, inputs_fingerprint=INP['fingerprint'],
+                   week_end=rep['kpis'].get('week_end'), week_capacity=rep['kpis'].get('week_capacity'), overflow_units=rep['kpis'].get('overflow_units'), build_days=build_days_of(P),
+                   # ADR 0067: the units a fit_nesting day holds over its day limit on purpose, per day and assembly
+                   **({'units_over_limit': {x['day']: x['over'] for x in rep['per_day'] if x.get('over')}} if FITR else {})),
               open(os.path.join(RUNPLAN, 'capacity.json'), 'w', newline='\n'), indent=1)
     os.makedirs(RUNPLAN, exist_ok=True)
     # audit 03-12 (Beda: overflow stays OUT of the workshop file): the build gets only the days up to the week end; the

@@ -9,7 +9,8 @@ import { useApi, usePoll } from "@/lib/useApi";
 import { durationText } from "@kit/lib/domain/format";
 import { planHref } from "@/lib/plan";
 import { Badge, RunBadge } from "@/components/Badge";
-import { Button, Ltr, SectionCard } from "@/components/primitives";
+import { Alert, Button, Ltr, SectionCard } from "@/components/primitives";
+import { NestWarnings, useFitWarnings } from "@/components/plan/FitDaysCard";
 import { useToast } from "@/components/Toast";
 import { Modal, ModalActions } from "@/components/Modal";
 
@@ -112,6 +113,7 @@ export function AcceptPlan({ path, releaseOk, cutsHere = true, onAccepted }: {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const fit = useFitWarnings(path, open);        // ADR 0067: a Fit-the-nesting plan's days that would nest badly, read when asked
   if (act.data?.accepted) {
     const state = act.data.entered ? { tone: "success" as const, Icon: BadgeCheck, short: "cuts in", cuts: "actual cuts entered" }
       : { tone: "warning" as const, Icon: Hourglass, short: "cuts due", cuts: cutsHere ? "actual cuts to enter" : "actual cuts not recorded yet" };
@@ -136,6 +138,8 @@ export function AcceptPlan({ path, releaseOk, cutsHere = true, onAccepted }: {
       {open && (
         <Modal title="Accept this plan?" icon={BadgeCheck} width="max-w-md" busy={busy} onClose={() => setOpen(false)}>
           <div className="space-y-2 text-sm">
+            <NestWarnings warnings={fit.warnings} after="The plan can still be accepted." />
+            {fit.error && <Alert tone="warn">The check of the days for nesting could not be read (<Ltr>{fit.error}</Ltr>). The plan can still be accepted.</Alert>}
             <p>This plan becomes the one being cut. Its units are recorded as open.</p>
             <p>Nesting comes after, day by day (Generate nesting). It changes no day and no quantity; the pieces it cuts ahead are recorded on this plan.</p>
             {cutsHere
@@ -145,7 +149,7 @@ export function AcceptPlan({ path, releaseOk, cutsHere = true, onAccepted }: {
           </div>
           <ModalActions>
             <Button onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
-            <Button variant="primary" icon={<BadgeCheck size={15} aria-hidden />} busy={busy} onClick={go}>Accept</Button>
+            <Button variant="primary" icon={<BadgeCheck size={15} aria-hidden />} busy={busy} disabled={fit.loading} onClick={go}>Accept</Button>
           </ModalActions>
         </Modal>
       )}

@@ -153,6 +153,13 @@ export function plannerAcceptRefusal(path: string): Promise<string | null> {
     .then((r) => (r.ok ? null : r.reason ?? "the planner refuses it"), () => null);
 }
 
+/** The days of a Fit-the-nesting plan that would nest badly, in the planner's own words (ADR 0067; [] = none, or a
+ *  plan of another method) — null when the planner did not say. */
+export function plannerBadNestDays(path: string): Promise<string[] | null> {
+  return planner<{ available?: boolean; warnings?: string[] }>(`/api/plan/fit?path=${encodeURIComponent(path)}`, { timeoutMs: 15_000 })
+    .then((f) => (f.available ? f.warnings ?? [] : []), () => null);
+}
+
 /** Whether a plan is accepted in the planner (its units are the open demand
  *  being cut) — null when the planner did not say. */
 export function plannerAccepted(path: string): Promise<boolean | null> {

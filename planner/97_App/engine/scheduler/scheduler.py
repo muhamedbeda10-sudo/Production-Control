@@ -23,6 +23,7 @@
 import bisect, datetime as dt, functools, hashlib, json, math, os, struct
 from collections import defaultdict
 from tracker_due import read_tracker, unit_dues, LEAD_DAYS
+import fit_nesting as FN
 
 ASSY = ['CF', 'TC', 'TN', 'CB']
 WEEK_PRIORITY = ('backlog_first', 'week_first')         # D075 sched_params week_priority (default backlog_first, D069)
@@ -48,6 +49,10 @@ PRESETS = {'balanced': (1, 1, 1), 'delivery': (1, .01, .01), 'sets': (.01, 1, .0
 #                   wins or ties on its own measure against the other three methods
 # No plan_method = the D075 scheduler as before (reproduces older plan folders).
 PLAN_METHODS = ('as_file', 'by_model', 'complete_sets', 'least_scrap')
+# ADR 0067 (Beda 12-12, #516): plan_method = fit_nesting is by_model's plan and then one step, fit_nesting.fit_days: the
+# days by sheets a day, whole later BoMs brought forward onto a light day. Its own name, not one of the four above: the
+# manual session and verify_plan compare those four, and a fit_nesting day may hold more than the day's units.
+FIT = FN.NAME
 # D190 (Beda 04-12): plan_method = manual takes Beda's own layout (sched_params manual_days) instead of a method; manual.py
 METHOD_WEIGHTS = {'complete_sets': 'sets', 'least_scrap': 'sheets'}
 
@@ -773,7 +778,7 @@ def batch_days(P, days, batch):
 
 def solve(orders, need, rate, start, weights, priority_first=(), cap=None, shortage=None, mo_of=lambda m, s: '-', log=print,
           lead_days=LEAD_DAYS, per_day_units=None, workers=None, week_end=None, week_priority='backlog_first', cb_own=True,
-          plan_method=None, manual_days=None, batch=None, laser=None):
+          plan_method=None, manual_days=None, batch=None, laser=None, fit=None):
     if plan_method == 'manual':          # D190: Beda's own layout, checked and reported like a method's plan (manual.py)
         import manual
         return manual.solve_manual(orders, need, rate, start, weights, priority_first, cap, shortage, mo_of, log, lead_days,
@@ -781,15 +786,21 @@ def solve(orders, need, rate, start, weights, priority_first=(), cap=None, short
     sets = make_sets(orders, need, priority_first, lead_days, cb_own)
     vec = set_vectors(sets, rate)
     P = Problem(sets, vec, start, weights, cap, shortage, per_day_units=per_day_units, week_end=week_end, week_priority=week_priority,
-                method=plan_method, laser=laser)
+                method='by_model' if plan_method == FIT else plan_method, laser=laser)
     res = optimise(P, log, workers)
-    days, brep = batch_days(P, res['days'], batch)            # D211: whole batches of a model on one day
-    hard_checks(P, days)
+    brep = frep = None
+    if plan_method == FIT:                                    # ADR 0067: by_model's days by sheets a day, whole BoMs brought forward
+        days, frep = FN.fit_days(P, res['days'], FN.params(fit))        # no D211 batch step: a BoM moves whole
+        FN.check(P, days, frep)
+    else:
+        days, brep = batch_days(P, res['days'], batch)        # D211: whole batches of a model on one day
+        hard_checks(P, days)
     obj, score = res['obj'], res['score']
-    if brep: obj = P.objectives(days); score = _weighted(P.W, obj, res['ref'])      # of the days after the batches
+    if brep or frep: obj = P.objectives(days); score = _weighted(P.W, obj, res['ref'])      # of the days after the step
     rep = report(P, days, orders, obj, mo_of)
     rep.update(seed=res['seed'], score=round(score, 4), weights=list(weights))
     if brep: rep['batch'] = brep
+    if frep: FN.into_report(rep, frep)
     # check: every open unit planned exactly once
     got = defaultdict(int)
     for v in rep['sched'].values():
@@ -939,6 +950,7 @@ def capacity_of(P):
                 week_priority=P.get('week_priority') or 'backlog_first', cb_own=bool(P.get('cb_own_days', True)),
                 plan_method=P.get('plan_method') or None,
                 **({'batch': P['batch_k']} if P.get('batch_k') else {}),     # D211 batch_k.json (run_thu.py: none for a manual plan)
+                **({'fit': P.get('fit') or {}} if P.get('plan_method') == FIT else {}),      # ADR 0067: sheets a day, change minutes
                 **({'manual_days': P.get('manual_days') or {}} if P.get('plan_method') == 'manual' else {}))   # D190
 
 
