@@ -45,10 +45,11 @@ interface ManualStatus { session_id: string; running: boolean; ready: boolean; e
 export const readSession = (id: string, signal?: AbortSignal) => planner<ManualSession>(`/api/manual/session?id=${encodeURIComponent(id)}`, { timeoutMs: 60_000, signal });
 export const checkLayout = (id: string, layout: Layout, signal?: AbortSignal) => plannerPost<ManualCheck>("/api/manual/check", { session_id: id, layout }, { timeoutMs: 150_000, signal });
 
-/** The layout an edit starts from: the saved Day layout (else the best automatic method), a named method, or nothing. */
-export function baseLayout(s: ManualSession, base: string | undefined): { layout: Layout; from: string } {
+/** The layout an edit starts from: the saved Day layout (else the best automatic method), a named method, or nothing;
+ *  a method the session did not plan is said in words. */
+export function baseLayout(s: ManualSession, base: string | undefined): { layout: Layout; from: string } | string {
   if (base === "empty") return { layout: {}, from: "empty" };
-  if (base && base !== "saved") return { layout: s.methods[base]?.layout ?? {}, from: base };
+  if (base && base !== "saved") return s.methods[base] ? { layout: s.methods[base].layout, from: base } : `This Manual plan has no ${base} plan to start from (it has ${Object.keys(s.methods).join(", ")}).`;
   return s.draft ? { layout: s.draft.layout, from: "the saved Day layout" } : { layout: s.methods[s.best]?.layout ?? {}, from: `${s.best} (no Day layout saved yet)` };
 }
 
@@ -68,14 +69,16 @@ export function checkView(c: ManualCheck) {
 
 interface OpenInput extends Omit<RunInput, "day"> { day?: string }
 
-/** The session's inputs as the planner keys them: the same inputs find the same session in the editor. */
-const sessionBody = (input: OpenInput, ctx: ToolCtx, demand_id: string) => {
+/** The session's inputs as the planner keys them, with the editor's defaults (its models first come from the demand's
+ *  preview): the same inputs find the same session in the editor. */
+async function sessionBody(input: OpenInput, ctx: ToolCtx, demand_id: string) {
   const b = runBody(input, ctx);
-  return { demand_id, start_date: b.start_date, first: b.first, tracker_id: null, lead_days: b.lead_days, sheet: null, per_day_units: b.per_day_units, scenario: null };
-};
+  const first = input.first ?? (await planner<{ default_first?: string[] }>(`/api/demand/preview?id=${encodeURIComponent(demand_id)}`, { timeoutMs: 60_000, signal: ctx.signal })).default_first ?? [];
+  return { demand_id, start_date: b.start_date, first, tracker_id: null, lead_days: b.lead_days, sheet: null, per_day_units: b.per_day_units, scenario: null };
+}
 
 function openView(s: ManualSession, day?: string): ReadResult {
-  const { layout, from } = baseLayout(s, "saved");
+  const { layout, from } = baseLayout(s, "saved") as { layout: Layout; from: string };
   return json({
     session_id: s.session_id,
     inputs: { start_date: s.params.start_date, week_end: s.params.week_end, lead_days: s.inputs.lead_days, per_day_units: s.inputs.per_day_units ?? "30 of each assembly", models_first: s.inputs.priority_first ?? [] },
@@ -98,7 +101,7 @@ export const openManualPlan: ReadTool<OpenInput> = {
   schema: { type: "object", additionalProperties: false, properties: { ...Object.fromEntries(Object.entries(RUN_PROPS).filter(([k]) => k !== "day")), day: { type: "string", format: "date", description: "Show this day's rows of the Day layout." } } } as ObjectSchema,
   run: guardedPlanner(async (input, ctx) => {
     const signal = ctx.signal;
-    const body = sessionBody(input, ctx, await weekDemand(signal));
+    const body = await sessionBody(input, ctx, await weekDemand(signal));
     const found = await plannerPost<{ session_id: string | null }>("/api/manual/find", body, { signal });
     const id = found.session_id ?? (await plannerPost<{ session_id: string }>("/api/manual/start", body, { timeoutMs: 120_000, signal })).session_id;
     const status = () => planner<ManualStatus>(`/api/manual/status?id=${encodeURIComponent(id)}`, { signal });
@@ -135,6 +138,12 @@ const EDIT_ITEM = {
   },
 } as const;
 
+/** The fields each edit takes: any other is refused, never dropped without a word. */
+const LINE = ["model", "so", "mo"];
+const EDIT_FIELDS: Record<LayoutEdit["op"], string[]> = {
+  move: [...LINE, "from", "to", "units", "assy"], set: [...LINE, "day", ...PLAN_ASSY], move_day: ["from", "to"], first: [...LINE, "day"],
+};
+
 interface EditInput { session_id: string; base?: string; edits: LayoutEdit[]; note?: string; day?: string }
 
 /** The raw edits as typed edits, or what is missing in words. */
@@ -146,6 +155,8 @@ function parseEdits(raw: Record<string, unknown>[]): LayoutEdit[] | string {
     const line = { model: e.model as string, so: e.so as string | undefined, mo: e.mo as string | undefined };
     const missing = e.op === "move_day" ? need("from", "to") : e.op === "move" ? need("model", "from", "to") : need("model", "day");
     if (missing.length) return `${at} needs ${missing.join(", ")}.`;
+    const extra = Object.keys(e).filter((k) => k !== "op" && !EDIT_FIELDS[e.op as LayoutEdit["op"]].includes(k));
+    if (extra.length) return `${at} does not take ${extra.join(", ")} (it takes ${EDIT_FIELDS[e.op as LayoutEdit["op"]].join(", ")}).`;
     if (e.op === "move_day") out.push({ op: "move_day", from: e.from as string, to: e.to as string });
     else if (e.op === "move") out.push({ op: "move", line, from: e.from as string, to: e.to as string, ...(e.units !== undefined ? { units: e.units as number } : {}), ...(e.assy ? { assy: e.assy as Assy } : {}) });
     else if (e.op === "first") out.push({ op: "first", line, day: e.day as string });
@@ -179,10 +190,16 @@ export const editDayLayout: ReadTool<EditInput> = {
   },
   run: guardedPlanner(async (input, ctx) => {
     const s = await readSession(input.session_id, ctx.signal);
-    const { layout: start, from } = baseLayout(s, input.base);
-    const r = applyLayoutEdits(start, input.edits, s.lines, s.days.map((d) => d.date));
+    const base = baseLayout(s, input.base);
+    if (typeof base === "string") return { ok: false, text: `Nothing changed: ${base}` };
+    const r = applyLayoutEdits(base.layout, input.edits, s.lines, s.days.map((d) => d.date));
     if ("error" in r) return { ok: false, text: `Nothing changed: ${r.error}` };
+    const from = base.from;
     const check = await checkLayout(s.session_id, r.layout, ctx.signal);
+    // a layout saved in the editor while the check ran is the person's: it is never written over
+    if ((await readSession(s.session_id, ctx.signal)).draft?.saved !== s.draft?.saved) {
+      return { ok: false, text: "Nothing saved: the Day layout was saved in the Manual editor while this edit was checked. Open it again (open_manual_plan) and redo the edit on it." };
+    }
     await plannerPost("/api/manual/save", { session_id: s.session_id, layout: r.layout, note: input.note ?? s.draft?.note ?? "" }, { signal: ctx.signal });
     return json({
       session_id: s.session_id, started_from: from, edits_applied: input.edits.length, saved: true,

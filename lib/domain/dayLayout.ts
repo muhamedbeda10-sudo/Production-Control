@@ -69,7 +69,7 @@ function rowOn(l: Layout, day: string, line: { model: string; so: string; mo: st
 }
 
 /** Rows with no units leave their day, and days with no rows leave the layout. */
-function tidy(l: Layout): Layout {
+export function tidyLayout(l: Layout): Layout {
   const out: Layout = {};
   for (const d of Object.keys(l).sort()) {
     const rows = l[d].filter((r) => rowUnits(r) > 0);
@@ -140,7 +140,7 @@ export function applyLayoutEdits(base: Layout, edits: readonly LayoutEdit[], lin
     const err = apply(l, e, lines, open);
     if (err) return { error: edits.length > 1 ? `Edit ${i + 1} (${e.op}): ${err}` : err };
   }
-  return { layout: tidy(l) };
+  return { layout: tidyLayout(l) };
 }
 
 /** One day of a layout as the assistant shows it: its rows in order, with each line's units. */

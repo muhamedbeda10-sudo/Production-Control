@@ -2,7 +2,7 @@ import "server-only";
 import { UserError } from "@/lib/server/errors";
 import { planner, plannerAcceptRefusal, plannerAccepted, plannerPost } from "@/lib/server/plannerApi";
 import { engineDayLabel, NEST_METHODS, NEST_METHOD_LABEL, PLAN_METHODS, PLAN_METHOD_LABEL, releasePasses } from "@/lib/domain/plannerAdvice";
-import { layoutDays, layoutKey } from "@/lib/domain/dayLayout";
+import { layoutDays, layoutKey, tidyLayout } from "@/lib/domain/dayLayout";
 import { proposeTool } from "../actions";
 import type { ActionDef } from "./types";
 import { PATH, RUN_PROPS, runBody, weekDemand, type Busy, type PlanListRow, type RunInput } from "./planner";
@@ -128,10 +128,13 @@ const NEST_METHOD = { type: "string", enum: [...NEST_METHODS], description: "The
 
 interface DraftBuildInput { session_id: string; nesting?: boolean; nest_method?: (typeof NEST_METHODS)[number] }
 
-/** The saved Day layout of a session, as a card is made on it and run: the layout, when it was saved and its key. */
+/** The saved Day layout of a session, as a card is made on it and run: the layout and its key (a save of the same
+ *  layout, a check with no edit, leaves the card valid). */
 async function savedLayout(id: string) {
   const s = await readSession(id);
-  return s.draft ? { s, layout: s.draft.layout, saved: s.draft.saved, key: layoutKey(s.draft.layout) } : null;
+  if (!s.draft) return null;
+  const layout = tidyLayout(s.draft.layout); // the editor may keep empty days and rows: the card counts what is cut
+  return { s, layout, key: layoutKey(layout) };
 }
 
 const buildManualPlan: ActionDef<DraftBuildInput> = {
@@ -165,12 +168,12 @@ const buildManualPlan: ActionDef<DraftBuildInput> = {
         { label: "Nesting", after: nest ? NEST_METHOD_LABEL[input.nest_method ?? "repeat_fill"] : "Later, day by day" },
       ],
       risk: "low",
-      snapshot: { session_id: d.s.session_id, saved: d.saved, key: d.key, demand_id: d.s.inputs.demand_id },
+      snapshot: { session_id: d.s.session_id, key: d.key, demand_id: d.s.inputs.demand_id },
     };
   },
   async recheck(input, snapshot) {
     const d = await savedLayout(input.session_id);
-    if (!d || d.saved !== snapshot.saved || d.key !== snapshot.key) return "The Day layout changed since the card was made.";
+    if (!d || d.key !== snapshot.key) return "The Day layout changed since the card was made.";
     return (await weekDemand()) === snapshot.demand_id ? null : "The week's plan in Orders changed since the card was made.";
   },
   async execute(input, by, snapshot) {

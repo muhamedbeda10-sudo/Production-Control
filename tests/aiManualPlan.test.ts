@@ -61,6 +61,7 @@ describe("ADR 0058: open_manual_plan", () => {
     running = false;
     answer = (c) => {
       if (c.url === "/api/demand/main-app") return { id: "D1" };
+      if (c.url.startsWith("/api/demand/preview")) return { default_first: ["B200"] };
       if (c.url === "/api/manual/find") return { session_id: found };
       if (c.url === "/api/manual/start") return { session_id: SID };
       if (c.url.startsWith("/api/manual/status")) return { session_id: SID, running, ready: !running };
@@ -76,6 +77,11 @@ describe("ADR 0058: open_manual_plan", () => {
     const o = JSON.parse(r.text);
     expect(o).toMatchObject({ session_id: SID, best_method: "by_model", draft: null, methods: { complete_sets: { complete_sets_week: 18 } } });
     expect(o.order_lines[0]).toMatchObject({ model: "A100", backlog: true });
+    expect(calls.some((c) => c.url.startsWith("/api/demand/preview"))).toBe(false);
+  });
+  it("takes the editor's models first from the demand when none are asked, so the editor finds the same session", async () => {
+    await tool("open_manual_plan").run({}, ctx);
+    expect(calls.find((c) => c.url === "/api/manual/find")?.body).toMatchObject({ first: ["B200"] });
   });
   it("finds the session already made, and shows a day of the best method while nothing is saved", async () => {
     found = SID;
@@ -124,6 +130,22 @@ describe("edit_day_layout", () => {
     calls = [];
     expect(JSON.parse((await edit.run(parsed({ session_id: SID, base: "complete_sets" }), ctx)).text).started_from).toBe("complete_sets");
   });
+  it("never writes over a layout the editor saved while the edit was checked", async () => {
+    let reads = 0;
+    answer = (c) => {
+      if (c.url.startsWith("/api/manual/session")) return session(reads++ ? { layout: {}, saved: "2026-12-12T10:05:00", note: "" } : null);
+      if (c.url === "/api/manual/check") return check();
+      throw new Error(c.url);
+    };
+    const r = await edit.run(parsed({ session_id: SID, edits: [{ op: "move_day", from: "2026-12-13", to: "2026-12-14" }] }), ctx);
+    expect(r.ok).toBe(false);
+    expect(r.text).toMatch(/saved in the Manual editor/);
+    expect(calls.some((c) => c.url === "/api/manual/save")).toBe(false);
+  });
+  it("refuses a method the session did not plan, and a field the edit does not take", async () => {
+    expect((await edit.run(parsed({ session_id: SID, base: "least_scrap" }), ctx)).text).toBe("Nothing changed: This Manual plan has no least_scrap plan to start from (it has by_model, complete_sets).");
+    expect(checkToolInput(edit, { session_id: SID, edits: [{ op: "set", model: "A100", day: "2026-12-13", units: 5, CF: 2 }] })).toEqual({ ok: false, error: "Edit 1 (set) does not take units (it takes model, so, mo, day, CF, TC, TN, CB)." });
+  });
   it("refuses an edit that cannot apply, or one missing its fields, and sends nothing", async () => {
     const r = await edit.run(parsed({ session_id: SID, edits: [{ op: "move", model: "A100", from: "2026-12-13", to: "2026-12-14", units: 30 }] }), ctx);
     expect(r).toEqual({ ok: false, text: "Nothing changed: A100 SO S1 MO M1 has only 10 TC, 10 TN on 2026-12-13, not 30." });
@@ -163,12 +185,14 @@ describe("propose_build_manual_plan", () => {
     errors = 2;
     expect(await build.prepare({ session_id: SID }, ctx)).toBe("The Day layout breaks 2 hard rule(s), so it cannot be built: missing 0 | missing 1");
   });
-  it("makes a card on the check's numbers, out of date once the layout is saved again", async () => {
+  it("makes a card on the check's numbers, valid while the layout is the same, out of date once it changed", async () => {
+    draft = { layout: { ...layout, "2026-12-15": [row("B200", "S2", "M2", { CF: 0 })] }, saved: "2026-12-12T10:00:00", note: "" };
     const p = (await build.prepare({ session_id: SID }, ctx)) as Proposal;
     expect(p.title).toBe("Build the plan from your Day layout — 2 days");
     expect(p.changes.find((c) => c.label === "Sheets (estimate)")?.after).toBe("90");
-    expect(await build.recheck({ session_id: SID }, p.snapshot)).toBeNull();
     draft = { layout, saved: "2026-12-12T11:00:00", note: "" };
+    expect(await build.recheck({ session_id: SID }, p.snapshot)).toBeNull();
+    draft = { layout: { "2026-12-13": layout["2026-12-13"] }, saved: "2026-12-12T11:05:00", note: "" };
     expect(await build.recheck({ session_id: SID }, p.snapshot)).toMatch(/changed/);
   });
   it("approved, starts one Manual build on the session's inputs with the layout, without nesting", async () => {
