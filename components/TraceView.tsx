@@ -6,7 +6,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  RotateCw, PanelRightClose, PanelRightOpen, StickyNote, Undo2, Star, FileText,
+  RotateCw, PanelRightClose, PanelRightOpen, Star, FileText,
   ScrollText, Boxes, CalendarRange, ArrowLeft, Layers,
 } from "lucide-react";
 import { IconTag, Badge, STATUS_TONE } from "@/components/Badge";
@@ -64,13 +64,10 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
   const trace = (target: { mo?: string | null; bom?: string | null }) => traceHref({ ...target, line: "TR" }, planNo, view);
 
   const remaining = Math.max(0, t.requiredSets - t.completeSets);
-  const openIssues = t.openReturns + t.openNotes;
   const openOrders = t.members.filter((m) => m.status === "open").length;
   const monthsAll = [...new Set(t.members.flatMap((m) => m.months))];
   const closeoutQty = t.closeout.filter((r) => !isCancelledStatus(r.status)).reduce((n, r) => n + r.qty, 0);
   const closeoutClosed = t.closeout.filter((r) => r.done).reduce((n, r) => n + r.qty, 0);
-  const notes = t.timeline.filter((e) => e.kind === "note").slice(0, 2);
-  const remarks = t.scope === "mo" ? t.members[0]?.remarks : "";
 
   const tabs: { key: RecordTab; label: string; icon: React.ReactNode; count?: number }[] = [
     { key: "ledger", label: "Ledger — every record of the floor", icon: <ScrollText size={14} aria-hidden />, count: t.ledgerCount },
@@ -109,7 +106,6 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
         <TraceStat label="Delivered" value={t.deliveredSets} of={t.requiredSets} sub="every item handed on" />
         <TraceStat label="Remaining" value={remaining} sub="sets to complete" tone={remaining > 0 ? "text-warn-fg" : "text-ok-fg"} />
         {t.closeout.length > 0 && <TraceStat label="On Close-out" value={closeoutClosed} of={closeoutQty} sub="pieces closed" />}
-        {openIssues > 0 && <TraceStat label="Open issues" value={openIssues} sub={`${t.openReturns} returns · ${t.openNotes} notes`} tone="text-bad-fg" />}
       </div>
 
       {/* ================= body: main | details ================= */}
@@ -170,38 +166,12 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
                       </div>
                       {m.soi && <div className="mt-0.5 text-label text-muted ltr">{m.soi}</div>}
                       {m.status !== "closed" && <TraceBar pct={pctOf(m.complete, m.planQty)} className="mt-1" />}
-                      {m.remarks && <div className="mt-1 text-label text-muted line-clamp-2"><StickyNote size={11} className="inline -mt-0.5 me-1" aria-hidden />{m.remarks}</div>}
                     </li>
                   ))}
                 </ul>
               </SideCard>
             )}
 
-            {openIssues > 0 && (
-              <SideCard title="Issues">
-                <div className="px-3 py-2 space-y-1.5 text-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-muted"><Undo2 size={13} aria-hidden /> Open returns</span>
-                    <b className={`tabnum ${t.openReturns > 0 ? "text-bad-fg" : ""}`}>{t.openReturns}</b>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-muted"><StickyNote size={13} aria-hidden /> Open notes</span>
-                    <b className={`tabnum ${t.openNotes > 0 ? "text-warn-fg" : ""}`}>{t.openNotes}</b>
-                  </div>
-                  {notes.map((n, i) => (
-                    <div key={i} className="rounded-card bg-brand-light/25 px-2.5 py-1.5 text-label leading-snug">
-                      <span className="font-bold">{n.item}</span> · {n.text ? (n.text.length > 90 ? n.text.slice(0, 90) + "…" : n.text) : "photo note"}
-                    </div>
-                  ))}
-                </div>
-              </SideCard>
-            )}
-
-            {remarks && (
-              <SideCard title="Remarks">
-                <p className="px-3 py-2 text-sm whitespace-pre-wrap leading-relaxed">{remarks}</p>
-              </SideCard>
-            )}
           </aside>
         )}
       </div>
@@ -381,7 +351,6 @@ const LEDGER_COLS: SheetCols<LedgerRow> = {
   item: (r) => r.item,
   qty: (r) => r.qty,
   source: (r) => r.source,
-  by: (r) => r.by,
 };
 const ORDER_COLS: SheetCols<PlanOrderRow> = {
   plan: (r) => r.planLabel,
@@ -420,20 +389,19 @@ function Ledger({ t }: { t: TraceResult }) {
                 <th className="px-4 py-2 font-bold">Date<SheetButton col="date" name="Date" /></th>
                 {byOrder && <th className="px-3 py-2 font-bold">MO<SheetButton col="mo" name="MO" /></th>}
                 <th className="px-3 py-2 font-bold">Stage<SheetButton col="stage" name="Stage" /></th><th className="px-3 py-2 font-bold text-center">Item<SheetButton col="item" name="Item" /></th>
-                <th className="px-3 py-2 font-bold text-center">Qty<SheetButton col="qty" name="Qty" /></th><th className="px-3 py-2 font-bold">Source<SheetButton col="source" name="Source" /></th>
-                <th className="px-3 py-2 font-bold pr-4">By<SheetButton col="by" name="By" /></th>
+                <th className="px-3 py-2 font-bold text-center">Qty<SheetButton col="qty" name="Qty" /></th><th className="px-3 py-2 font-bold pr-4">Source<SheetButton col="source" name="Source" /></th>
               </tr>
             </thead>
             <tbody>
               {ledger.length === 0 && (
-                <tr><td colSpan={byOrder ? 7 : 6} className="p-8 text-center text-muted"><div className="dt-note">No records yet.</div></td></tr>
+                <tr><td colSpan={byOrder ? 6 : 5} className="p-8 text-center text-muted"><div className="dt-note">No records yet.</div></td></tr>
               )}
               {ledgerSheet.rows.map((l, i) => (
                 <tr key={l.id} className={`border-b border-border/30 last:border-0 hover:bg-brand-light/25 transition-colors ${i % 2 ? "bg-brand-light/[0.06]" : ""}`}>
                   <td className="px-4 py-1.5 whitespace-nowrap tabnum text-muted">{formatDate(l.dateISO)}</td>
                   {byOrder && (
                     <td className="px-3 py-1.5 text-xs whitespace-nowrap ltr">
-                      {l.mo ? <Link href={traceHref({ mo: l.mo, line: "TR" })} className="text-brand-ink hover:underline">{l.mo}</Link> : <span className="text-muted">—</span>}
+                      <Link href={traceHref({ mo: l.mo, line: "TR" })} className="text-brand-ink hover:underline">{l.mo}</Link>
                     </td>
                   )}
                   <td className="px-3 py-1.5">{deptLabel(l.dept)}</td>
@@ -443,13 +411,7 @@ function Ledger({ t }: { t: TraceResult }) {
                       {l.qty > 0 ? `+${l.qty}` : l.qty}
                     </span>
                   </td>
-                  <td className="px-3 py-1.5 text-xs text-muted">
-                    {l.source}
-                    {l.corrected && <Chip tone="ok" className="ml-1">fixed</Chip>}
-                  </td>
-                  <td className="px-3 py-1.5 pr-4 text-xs whitespace-nowrap">
-                    {l.by ?? <span className="text-muted">—</span>}
-                  </td>
+                  <td className="px-3 py-1.5 pr-4 text-xs text-muted">{l.source}</td>
                 </tr>
               ))}
             </tbody>

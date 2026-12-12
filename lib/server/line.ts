@@ -1,10 +1,9 @@
 import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { headers } from "next/headers";
-import { DEFAULT_LINE, LINE_HEADER, isBoxLine, lineParam, type ProductLine } from "@/lib/domain/lines";
+import { DEFAULT_LINE, LINE_HEADER, lineParam, type ProductLine } from "@/lib/domain/lines";
 import { defaultLineOf, lineKeysOf } from "@/lib/domain/permissions";
 import type { User } from "@prisma/client";
-import { LV_ITEMS } from "@/lib/domain/meterBox";
 import { getCurrentUser } from "./auth";
 // Which product line the screens are showing — transformers, LV panels or meter boxes.
 //
@@ -61,11 +60,4 @@ export function ownLine(user: User | null): ProductLine {
  *  says — how one screen shows both lines at once. */
 export function withLine<T>(line: ProductLine, fn: () => Promise<T>): Promise<T> {
   return override.run(line, fn);
-}
-
-/** The ledger rows that belong to a line, as a Prisma `where` fragment. The
- *  ledger carries no line of its own: a panel's rows are the ones under the
- *  panel's item code and the parts' (LV panels and meter boxes alike), a transformer's every other. */
-export function ledgerItemWhere(line: ProductLine): { item: { in: string[] } } | { item: { notIn: string[] } } {
-  return isBoxLine(line) ? { item: { in: [...LV_ITEMS] } } : { item: { notIn: [...LV_ITEMS] } };
 }

@@ -40,9 +40,7 @@ const EVENT_COLS: SheetCols<LvTraceEvent> = {
   part: (r) => r.part,
   mo: (r) => r.mo,
   qty: (r) => r.qty,
-  by: (r) => r.by,
   source: (r) => r.source,
-  note: (r) => r.note,
 };
 
 export function LvTraceView({ t }: { t: LvTraceResult }) {
@@ -110,7 +108,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
             </tr>
           </thead>
           <tbody>
-            {t.members.length === 0 && <tr><td colSpan={13} className="p-4 text-center text-muted"><div className="dt-note">No panel order carries this code — only ledger rows.</div></td></tr>}
+            {t.members.length === 0 && <tr><td colSpan={13} className="p-4 text-center text-muted"><div className="dt-note">No panel order carries this code — only recorded papers.</div></td></tr>}
             {members.rows.map((m) => (
               <Fragment key={m.mo}>
               <tr className={`border-t ${m.status === "closed" ? "opacity-60" : ""}`}>
@@ -162,7 +160,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
       <section className="bg-surface border rounded-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b bg-surface-2/60">
           <h2 className="text-sm font-extrabold uppercase tracking-wide">Ledger</h2>
-          <span className="text-xs text-muted tabnum">{t.ledgerCount} row{t.ledgerCount === 1 ? "" : "s"}</span>
+          <span className="text-xs text-muted tabnum">{t.timeline.length} row{t.timeline.length === 1 ? "" : "s"}</span>
         </div>
         {t.timeline.length === 0 ? (
           <p className="text-sm text-muted p-4">Nothing recorded on this yet.</p>
@@ -176,22 +174,18 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
                   {hasParts && <th className="p-2">Part<SheetButton col="part" name="Part" /></th>}
                   <th className="p-2">MO<SheetButton col="mo" name="MO" /></th>
                   <th className="p-2 text-center">Qty<SheetButton col="qty" name="Qty" /></th>
-                  <th className="p-2">By<SheetButton col="by" name="By" /></th>
                   <th className="p-2">From<SheetButton col="source" name="From" /></th>
-                  <th className="p-2">Note<SheetButton col="note" name="Note" /></th>
                 </tr>
               </thead>
               <tbody>
                 {events.rows.map((e, i) => (
-                  <tr key={i} className={`border-t ${e.kind === "correction" ? "text-bad-fg" : ""}`}>
+                  <tr key={i} className="border-t">
                     <td className="p-2 tabnum ltr whitespace-nowrap"><DayText day={e.dateISO} /></td>
                     <td className="p-2 font-semibold">{e.stage}</td>
                     {hasParts && <td className="p-2 text-xs whitespace-nowrap">{e.part ?? "—"}</td>}
                     <td className="p-2 text-xs whitespace-nowrap">{e.mo ?? "—"}</td>
                     <td className="p-2 text-center font-bold tabnum">{e.qty > 0 ? `+${e.qty}` : e.qty}</td>
-                    <td className="p-2 text-xs">{e.by ?? "—"}</td>
                     <td className="p-2 text-xs text-muted">{e.source}</td>
-                    <td className="p-2 text-xs text-muted">{e.note ?? ""}</td>
                   </tr>
                 ))}
               </tbody>

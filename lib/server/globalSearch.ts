@@ -1,24 +1,16 @@
 import "server-only";
-import { prisma } from "@/lib/db";
 import { engineOrders } from "./tracking";
 import { SEARCH_MIN, type SearchCode, type SearchOrder } from "@/lib/domain/globalSearch";
 
-// The registry's side of the search that opens from anywhere
-// (components/GlobalSearch.tsx, through app/api/search): the orders that hold
-// the text in their MO, SOI, BOM — and customer, for whoever may read it —
-// and how many orders carry each code that holds it. Read-only, every line.
+// The orders' side of the search that opens from anywhere
+// (components/GlobalSearch.tsx, through app/api/search): the plan orders of
+// every line (the Plan Tracker's own rows, the engine's) that hold the text in
+// their MO, SOI, BOM — and customer, for whoever may read it — and how many
+// orders carry each code that holds it. Read-only. The old app's order
+// registry (MasterOrder, emptied 09-12) is not read since #417.
 
 /** The longest text the search reads — a code or an MO is far shorter. */
 const MAX_TEXT = 60;
-/** The orders read that START with the text, and the ones that only hold it. */
-const READ_STARTS = 30;
-const READ_HOLDS = 40;
-/** The code × line × status groups read for the Codes list. */
-const READ_CODES = 200;
-
-const SELECT = { mo: true, bom: true, soi: true, customer: true, status: true, line: true } as const;
-// open orders first ("open" sorts after "closed"), the newest of them first
-const ORDER = [{ status: "desc" as const }, { id: "desc" as const }];
 
 /** `customers`: the account may read the customer of an order (it sees the
  *  Plan Tracker or the Orders Registry) — else the text is not matched on it
@@ -27,41 +19,22 @@ export async function searchRegistry(
   text: string,
   { customers }: { customers: boolean },
 ): Promise<{ orders: SearchOrder[]; codes: SearchCode[] }> {
-  const q = text.trim().slice(0, MAX_TEXT);
+  const q = text.trim().slice(0, MAX_TEXT).toLowerCase();
   if (q.length < SEARCH_MIN) return { orders: [], codes: [] };
-  const holds = { contains: q, mode: "insensitive" as const };
-  const fields = customers ? (["mo", "soi", "bom", "customer"] as const) : (["mo", "soi", "bom"] as const);
-  const by = (how: "startsWith" | "contains") => fields.map((f) => ({ [f]: { [how]: q, mode: "insensitive" as const } }));
-  // the closest matches are read on their own: a short text that hundreds of
-  // orders hold must not push the one order it names off the end of the read
-  const [engine, starts, rest, groups] = await Promise.all([
-    // the Plan Tracker's own orders (the sheet's plans counted by the engine, 09-12); the old registry is empty since
-    engineOrders().catch(() => []),
-    prisma.masterOrder.findMany({ where: { OR: by("startsWith") }, select: SELECT, orderBy: ORDER, take: READ_STARTS }),
-    prisma.masterOrder.findMany({ where: { OR: by("contains") }, select: SELECT, orderBy: ORDER, take: READ_HOLDS }),
-    prisma.masterOrder.groupBy({
-      by: ["bom", "line", "status"],
-      where: { bom: holds },
-      _count: { _all: true },
-      orderBy: { bom: "asc" },
-      take: READ_CODES,
-    }),
-  ]);
-  const low = q.toLowerCase(), has = (v: string | null) => !!v && v.toLowerCase().includes(low);
-  const sheet = engine.filter((o) => has(o.mo) || has(o.soi) || has(o.bom)).map((o) => ({ ...o, customer: null }));
-  const sheetCodes = new Map<string, SearchCode>();
+  const has = (v: string | null) => !!v && v.toLowerCase().includes(q);
+  const engine = await engineOrders().catch(() => []);
+  const seen = new Set<string>();
+  const orders: SearchOrder[] = engine
+    .filter((o) => has(o.mo) || has(o.soi) || has(o.bom) || (customers && has(o.customer)))
+    // an MO planned in two months is one order
+    .filter((o) => !seen.has(o.mo) && !!seen.add(o.mo))
+    .map((o) => ({ mo: o.mo, bom: o.bom, soi: o.soi, customer: customers ? o.customer : null, status: o.status, line: o.line }));
+  const codes = new Map<string, SearchCode>();
   for (const o of engine) {
     if (!has(o.bom)) continue;
     const k = `${o.bom}|${o.line}|${o.status}`;
-    const c = sheetCodes.get(k) ?? sheetCodes.set(k, { bom: o.bom, line: o.line, status: o.status, count: 0 }).get(k)!;
+    const c = codes.get(k) ?? codes.set(k, { bom: o.bom, line: o.line, status: o.status, count: 0 }).get(k)!;
     c.count++;
   }
-  const seen = new Set<string>();
-  const orders = [...sheet, ...starts, ...rest]
-    .filter((o) => !seen.has(o.mo) && !!seen.add(o.mo))
-    .map((o) => (customers ? o : { ...o, customer: null }));
-  return {
-    orders,
-    codes: [...sheetCodes.values(), ...groups.map((g) => ({ bom: g.bom, line: g.line, status: g.status, count: g._count._all }))],
-  };
+  return { orders, codes: [...codes.values()] };
 }

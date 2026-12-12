@@ -5,7 +5,6 @@ import { canSeePath } from "@/lib/domain/tabs";
 import { getTrace } from "@/lib/server/trace";
 import { bomHasPartsMap } from "@/lib/server/partsMap";
 import { getActiveLine, withLine } from "@/lib/server/line";
-import { prisma } from "@/lib/db";
 import { engineOrders } from "@/lib/server/tracking";
 import { LINE_UNIT, LINE_WORD, PRODUCT_LINES, isBoxLine, lineParam, type ProductLine } from "@/lib/domain/lines";
 import { getLvTrace } from "@/lib/server/lvTrace";
@@ -33,11 +32,9 @@ export default async function TracePage({
   // an order's own line — an MO belongs to one, so a trace of it opens on the
   // right side from any screen; else the line the link named (a code, or an MO
   // only in the log); else the line on screen
-  // (the plans and the registry read side by side, #291)
-  const [orders, master] = mo
-    ? await Promise.all([engineOrders().catch(() => []), prisma.masterOrder.findUnique({ where: { mo }, select: { line: true } }).catch(() => null)])
-    : [[], null];
-  const line: ProductLine = (mo ? orders.find((o) => o.mo.toUpperCase() === mo.toUpperCase())?.line ?? lineParam(master?.line) : null)
+  // (the plan orders alone: the old registry is not read since #417)
+  const orders = mo ? await engineOrders().catch(() => []) : [];
+  const line: ProductLine = (mo ? orders.find((o) => o.mo.toUpperCase() === mo.toUpperCase())?.line : null)
     ?? lineParam(sp.line)
     ?? await getActiveLine();
   // which tracker view the visitor came from — `plan` alone can't say, and the
@@ -92,7 +89,7 @@ export default async function TracePage({
   if (!t.exists) {
     return (
       <div className="space-y-6">
-        <PageHeader title={`Trace — ${t.key}`} sub="This code or order does not appear in any plan, the registry, or the log yet.">
+        <PageHeader title={`Trace — ${t.key}`} sub="This code or order does not appear in any plan or recorded paper yet.">
           <Link href={trackerHref(planNo, view, "TR")} className="text-brand-ink text-sm font-semibold">→ Back to tracker</Link>
         </PageHeader>
         <div className="rounded-2xl bg-surface border border-border/60 shadow-sm p-10 flex flex-col items-center gap-3 text-center">

@@ -1312,10 +1312,9 @@ model CloseoutEntry {
   // against the panel's closing — and it leaves the log with the row it was
   // made beside.
   skidOfId    Int?
-  // A Done row whose daily-log closing was deleted after the ERP closed its MO
-  // (ledgerId is null again): the order (PF01/MO/…) and the item (TN, CF …)
-  // that closing was recorded on, so the row still names its order. Null on
-  // every other row.
+  // The order (PF01/MO/…) and the item (TN, CF …) the row closes: kept on a row added from the Plan Tracker, copied
+  // from its daily-log closing onto a row born of one (#417), and kept on a Done row whose closing was deleted.
+  // Trace and Closing read these, never the old daily log.
   orderMo     String?
   orderItem   String?
   // The plan month of that order (lib/tracking/closingFeed.ts closingKey, #275): a row added from the Plan Tracker

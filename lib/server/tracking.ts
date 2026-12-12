@@ -791,12 +791,12 @@ export async function engineWeekly(week: number | null): Promise<WeeklyPlanTrack
 
 /** Every order on the Plan Tracker (the three lines) with its line, code, SOI and status, from the engine's plans: the
  *  order links and Trace find an order here (the old registry is empty since 09-12). */
-export async function engineOrders(): Promise<{ line: ProductLine; mo: string; bom: string; soi: string | null; status: string }[]> {
+export async function engineOrders(): Promise<{ line: ProductLine; mo: string; bom: string; soi: string | null; customer: string | null; status: string }[]> {
   const t = await engineTracker();
   if (!t) return [];
   return [
-    ...t.tr.map((r) => ({ line: "TR" as const, mo: r.mo, bom: r.bom, soi: r.soi, status: r.status })),
-    ...t.lv.map((r) => ({ line: boxLineOf(r.family), mo: r.mo, bom: r.bom, soi: r.soi, status: r.status })),
+    ...t.tr.map((r) => ({ line: "TR" as const, mo: r.mo, bom: r.bom, soi: r.soi, customer: r.customer, status: r.status })),
+    ...t.lv.map((r) => ({ line: boxLineOf(r.family), mo: r.mo, bom: r.bom, soi: r.soi, customer: r.customer, status: r.status })),
   ];
 }
 

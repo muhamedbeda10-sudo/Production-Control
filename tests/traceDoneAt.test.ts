@@ -8,16 +8,15 @@ const h = vi.hoisted(() => {
   const fn = () => vi.fn();
   return {
     prisma: {
-      planOrder: { findMany: fn(), groupBy: fn() }, handoverEntry: { findMany: fn() }, masterOrder: { findMany: fn() },
-      plan: { findMany: fn() }, queueNote: { findMany: fn() }, returnEntry: { findMany: fn() }, closeoutEntry: { findMany: fn() },
+      planOrder: { findMany: fn() }, plan: { findMany: fn() }, closeoutEntry: { findMany: fn() },
     },
   };
 });
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
-vi.mock("@/lib/server/line", () => ({ getActiveLine: async () => "TR", ledgerItemWhere: () => ({ item: { not: "PNL" } }) }));
-// no sheet inputs: the trace falls back to the old tracker and has no paper rows
+vi.mock("@/lib/server/line", () => ({ getActiveLine: async () => "TR" }));
+// no engine run: no tracker rows and no paper rows
 vi.mock("@/lib/server/tracking", () => ({ engineTracker: async () => null, engineTraceLines: async () => [] }));
 
 import { getTrace } from "@/lib/server/trace";
@@ -28,13 +27,9 @@ const now = new Date("2026-08-20T08:00:00Z");
 
 describe("getTrace → closeout rows", () => {
   it("carries the closing as an instant, so it reads the same stamp as the Closing page", async () => {
-    for (const m of [h.prisma.planOrder, h.prisma.masterOrder, h.prisma.plan, h.prisma.queueNote, h.prisma.returnEntry]) m.findMany.mockResolvedValue([]);
-    h.prisma.handoverEntry.findMany.mockResolvedValue([{
-      id: 7, date: new Date("2026-08-01T00:00:00Z"), planNo: 3, dept: "Painting", bom: "B1", bomRaw: "B1", mo: "MO-1", item: "TN", qty: 1,
-      source: "worklist", createdBy: "Ali",
-    }]);
+    for (const m of [h.prisma.planOrder, h.prisma.plan]) m.findMany.mockResolvedValue([]);
     h.prisma.closeoutEntry.findMany.mockResolvedValue([{
-      id: 1, date: new Date("2026-08-01T00:00:00Z"), product: "P", closeoutMo: "PF01/MO/1", qty: 1, status: "Done", doneAt: closedAt, fgCode: "", recordedBy: "Ali", ledgerId: 7,
+      id: 1, date: new Date("2026-08-01T00:00:00Z"), product: "P", closeoutMo: "PF01/MO/1", qty: 1, status: "Done", doneAt: closedAt, fgCode: "", recordedBy: "Ali", orderItem: "TN",
     }]);
     const t = await getTrace({ mo: "MO-1" });
     expect(t.closeout).toHaveLength(1);
@@ -44,12 +39,14 @@ describe("getTrace → closeout rows", () => {
     expect(traceStamp).toBe(formatDateTime(closedAt.toISOString(), now));
     expect(traceStamp).toBe("2 Aug 13:00");
     expect(t.closeout[0].dateISO).toBe("2026-08-01");
+    expect(t.closeout[0].item).toBe("TN");
+    // the rows are found by the order kept on them, never through the old daily log (#417)
+    expect(h.prisma.closeoutEntry.findMany.mock.calls[0][0].where).toEqual({ orderMo: { in: ["MO-1"] } });
   });
 
   it("leaves an open row without a stamp", async () => {
-    for (const m of [h.prisma.planOrder, h.prisma.masterOrder, h.prisma.plan, h.prisma.queueNote, h.prisma.returnEntry]) m.findMany.mockResolvedValue([]);
-    h.prisma.handoverEntry.findMany.mockResolvedValue([{ id: 8, date: closedAt, planNo: 3, dept: "Painting", bom: "B1", bomRaw: "B1", mo: "MO-1", item: "TN", qty: 1, source: "worklist", createdBy: null }]);
-    h.prisma.closeoutEntry.findMany.mockResolvedValue([{ id: 2, date: closedAt, product: "P", closeoutMo: "", qty: 1, status: "Pending", doneAt: null, fgCode: "", recordedBy: null, ledgerId: 8 }]);
+    for (const m of [h.prisma.planOrder, h.prisma.plan]) m.findMany.mockResolvedValue([]);
+    h.prisma.closeoutEntry.findMany.mockResolvedValue([{ id: 2, date: closedAt, product: "P", closeoutMo: "", qty: 1, status: "Pending", doneAt: null, fgCode: "", recordedBy: null, orderItem: "TN" }]);
     const t = await getTrace({ mo: "MO-1" });
     expect(t.closeout[0].doneAtISO).toBeNull();
     expect(formatDateTime(t.closeout[0].doneAtISO, now)).toBe("—");

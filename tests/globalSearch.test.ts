@@ -1,51 +1,50 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// The registry's side of the search that opens from anywhere: what it asks the
-// database for, how it merges the two reads, and who gets an order's customer.
+// The orders' side of the search that opens from anywhere: the engine's plan orders of every line (#417: the old
+// MasterOrder registry is not read), who gets an order's customer, and the codes counted.
 
-const h = vi.hoisted(() => ({ prisma: { masterOrder: { findMany: vi.fn(), groupBy: vi.fn() } } }));
+const h = vi.hoisted(() => ({ orders: vi.fn() }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
+vi.mock("@/lib/server/tracking", () => ({ engineOrders: h.orders }));
 
 import { searchRegistry } from "@/lib/server/globalSearch";
 
-const row = (mo: string, customer: string | null = "SEC") => ({ mo, bom: "14003E11M11", soi: "S01001", customer, status: "open", line: "TR" });
+const row = (mo: string, extra: Partial<{ bom: string; customer: string | null; status: string; line: string }> = {}) =>
+  ({ mo, bom: "14003E11M11", soi: "S01001", customer: "SEC", status: "open", line: "TR", ...extra });
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.prisma.masterOrder.findMany.mockResolvedValue([]);
-  h.prisma.masterOrder.groupBy.mockResolvedValue([]);
+  h.orders.mockResolvedValue([]);
 });
 
 describe("searchRegistry", () => {
   it("asks nothing for a text under two letters", async () => {
     expect(await searchRegistry(" 9 ", { customers: true })).toEqual({ orders: [], codes: [] });
-    expect(h.prisma.masterOrder.findMany).not.toHaveBeenCalled();
+    expect(h.orders).not.toHaveBeenCalled();
   });
 
-  it("reads the orders that start with the text before the ones that hold it, each once", async () => {
-    h.prisma.masterOrder.findMany.mockResolvedValueOnce([row("AB1")]).mockResolvedValueOnce([row("ZAB1"), row("AB1")]);
+  it("finds the plan orders that hold the text, each MO once", async () => {
+    h.orders.mockResolvedValue([row("AB1"), row("ZAB1"), row("AB1"), row("CD2", { bom: "X" })]);
     const { orders } = await searchRegistry("ab1", { customers: true });
     expect(orders.map((o) => o.mo)).toEqual(["AB1", "ZAB1"]);
-    const [starts, holds] = h.prisma.masterOrder.findMany.mock.calls.map((c) => c[0].where.OR);
-    expect(starts).toContainEqual({ mo: { startsWith: "ab1", mode: "insensitive" } });
-    expect(holds).toContainEqual({ customer: { contains: "ab1", mode: "insensitive" } });
   });
 
   it("neither matches nor sends the customer for an account that may not read it", async () => {
-    h.prisma.masterOrder.findMany.mockResolvedValue([row("AB1", "SEC")]);
-    const { orders } = await searchRegistry("sec", { customers: false });
-    expect(orders).toEqual([{ ...row("AB1"), customer: null }]);
-    for (const call of h.prisma.masterOrder.findMany.mock.calls) {
-      expect(JSON.stringify(call[0].where)).not.toContain("customer");
-    }
+    h.orders.mockResolvedValue([row("AB1", { bom: "Y" })]);
+    expect((await searchRegistry("sec", { customers: false })).orders).toEqual([]);
+    expect((await searchRegistry("ab1", { customers: false })).orders).toEqual([{ ...row("AB1", { bom: "Y" }), customer: null }]);
+    expect((await searchRegistry("sec", { customers: true })).orders.map((o) => o.customer)).toEqual(["SEC"]);
   });
 
   it("counts the orders of each code by line and status, and caps the text", async () => {
-    h.prisma.masterOrder.groupBy.mockResolvedValue([{ bom: "14003E11M11", line: "TR", status: "closed", _count: { _all: 160 } }]);
-    const { codes } = await searchRegistry("x".repeat(200), { customers: true });
-    expect(codes).toEqual([{ bom: "14003E11M11", line: "TR", status: "closed", count: 160 }]);
-    expect(h.prisma.masterOrder.groupBy.mock.calls[0][0].where.bom.contains).toHaveLength(60);
+    h.orders.mockResolvedValue([row("A"), row("B"), row("C", { status: "closed" }), row("D", { line: "LV" })]);
+    const { codes } = await searchRegistry("14003e11", { customers: true });
+    expect(codes).toEqual([
+      { bom: "14003E11M11", line: "TR", status: "open", count: 2 },
+      { bom: "14003E11M11", line: "TR", status: "closed", count: 1 },
+      { bom: "14003E11M11", line: "LV", status: "open", count: 1 },
+    ]);
+    expect((await searchRegistry("x".repeat(200), { customers: true })).orders).toEqual([]);
   });
 });
