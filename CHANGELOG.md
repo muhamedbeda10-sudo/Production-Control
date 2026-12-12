@@ -4,6 +4,14 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+_Nothing yet._
+
+## 2026-12-12 (dev into master: reasons for rows ahead, missing attendance, orders with no parts map, Trace on today's tables)
+
+### Deploy notes
+- **Migration `20261215090000_closeout_order_from_ledger`** (#417): copies onto each Close-out row born of an old daily-log closing the order and item of that closing (blanks only), so Trace and Closing name its order once the old tables go (#419). Take the manual database backup before the merge into `master`.
+- The planner's web changed (#416): `atc-planner` rebuilds and redeploys by itself as well as the app (ADR 0040). Removed rights and screen switches stay harmlessly on the accounts that stored them.
+
 ### Added
 - **A row ahead of the stage before needs a reason** (#401, TR, LV, MB): on Read papers, a production row that takes its stage past the stage before it (welding ahead of cutting) is no longer only a warning: it is recorded only with a reason typed on the row, checked again at Confirm, and the reason is kept in the row's note (Log, Change history). Cutting is never raised by it.
 - **Missing attendance shown** (#402, TR, LV, MB): Shifts says per department and shift where its attendance comes from (papers, typed, carried from an old day) or warns, in red, when the shift recorded production with no attendance paper (counted as 0 people); the Dashboard's Workers present tile counts those shifts and opens Shifts. ADR 0042 replaces ADR 0023: nothing is carried since 09-12.
@@ -17,9 +25,6 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ### Changed
 - **Planning's Database and Settings for admins only** (#416): the Database view of Planning library leaves the menu for others, and the planner's Database and Settings screens and its `/api/db/` calls answer only an admin or the owner.
 - **Trace and the search read only today's tables** (#417, TR, LV, MB): Trace (by MO or BoM, transformers and box lines) shows the orders, stages and papers the engine counts, the weekly plans' orders (their Remark is now the plan's own) and the Close-out rows kept under the order; the search finds an order, BoM or customer in the engine's plan orders. Gone with the old daily log of before 09-12 (no longer read): Trace's *Open issues* and *Remarks* panels, the old order remarks, the ledger's *By* / *Note* columns and corrections, and who-recorded-what. No figure changes (the engine and its three locks are untouched).
-
-### Deploy notes
-- **Migration `20261215090000_closeout_order_from_ledger`** (#417): copies onto each Close-out row born of an old daily-log closing the order and item of that closing (blanks only), so Trace and Closing name its order once the old tables go (#419). Take the manual database backup before the merge into `master`.
 
 ## 2026-12-11 night (`12ea1a4`, dev into master: the parts window, one parts list, Free nesting from orders, Material removed)
 
