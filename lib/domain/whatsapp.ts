@@ -1,4 +1,4 @@
-// The assistant on WhatsApp (ADR 0063, #535): what the factory's number takes from Meta's webhook and what it sends
+// The assistant on WhatsApp (ADR 0064, #535): what the factory's number takes from Meta's webhook and what it sends
 // back, as plain data. Pure: no fetch, no database (lib/server/whatsapp/ does those).
 //
 // Meta's Cloud API: a message a person sends reaches the app as a webhook (entry[].changes[].value.messages[]); the

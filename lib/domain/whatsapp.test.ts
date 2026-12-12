@@ -9,7 +9,7 @@ const hook = (messages: unknown[], to = "1234567") => ({
   entry: [{ id: "waba", changes: [{ field: "messages", value: { messaging_product: "whatsapp", metadata: { phone_number_id: to }, messages } }] }],
 });
 
-describe("ADR 0063: a WhatsApp number is the account's, written with its country code", () => {
+describe("ADR 0064: a WhatsApp number is the account's, written with its country code", () => {
   it("reads the ways an owner types a number", () => {
     expect(normalizeWhatsapp("+966 55 123 4567")).toBe("966551234567");
     expect(normalizeWhatsapp("00201001234567")).toBe("201001234567");
@@ -26,7 +26,7 @@ describe("ADR 0063: a WhatsApp number is the account's, written with its country
   });
 });
 
-describe("ADR 0063: what Meta's webhook carries", () => {
+describe("ADR 0064: what Meta's webhook carries", () => {
   it("reads a text, a photo with its caption, a card's button and anything else", () => {
     const got = inboundMessages(hook([
       { from: "966551234567", id: "wamid.1", timestamp: "1765550000", type: "text", text: { body: "BOD1 day cut 40 of part 12" } },
@@ -57,7 +57,7 @@ describe("ADR 0063: what Meta's webhook carries", () => {
   });
 });
 
-describe("ADR 0063: a card goes to WhatsApp with Confirm / Reject", () => {
+describe("ADR 0064: a card goes to WhatsApp with Confirm / Reject", () => {
   const card = { id: 42, title: "Record 3 rows: BOD1 day 12-12", summary: "Cutting, day shift, from the paper", changes: [{ label: "MO 1234 part 12", after: "40" }, { label: "MO 1235 part 3", before: "10", after: "12" }] };
   it("names the card, lists what changes, and carries the card's id on each button", () => {
     const m = cardMessage("966551234567", card);
@@ -107,7 +107,7 @@ describe("the answer as WhatsApp text", () => {
   });
 });
 
-describe("ADR 0063: the relay (a linked WhatsApp with no buttons)", () => {
+describe("ADR 0064: the relay (a linked WhatsApp with no buttons)", () => {
   it("reads the sender's number however the relay writes it; an @lid id or a group is not one", () => {
     expect(relaySender("966551234567@s.whatsapp.net")).toBe("966551234567");
     expect(relaySender("+20 100 123 4567")).toBe("201001234567");

@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WaInbound } from "@/lib/domain/whatsapp";
 
-// The factory's WhatsApp number (ADR 0063, #535): the webhook's gate (Meta's signature), the settings, and one
+// The factory's WhatsApp number (ADR 0064, #535): the webhook's gate (Meta's signature), the settings, and one
 // message answered as the person whose account carries the sending number — through the same assistant turn and the
 // same card decision as the app's chat.
 
@@ -74,7 +74,7 @@ beforeEach(() => {
   h.answer.mockResolvedValue({ costUsd: 0.01, totalMs: 900, text: "**40** قطعة." });
 });
 
-describe("ADR 0063: the webhook's gate is Meta's signature", () => {
+describe("ADR 0064: the webhook's gate is Meta's signature", () => {
   it("takes only a body signed with the app's secret", () => {
     const body = JSON.stringify({ object: "whatsapp_business_account" });
     expect(signatureOk(body, sign(body), SECRET)).toBe(true);
@@ -111,7 +111,7 @@ describe("ADR 0063: the webhook's gate is Meta's signature", () => {
   });
 });
 
-describe("ADR 0063: a message is answered as the person whose account carries the number", () => {
+describe("ADR 0064: a message is answered as the person whose account carries the number", () => {
   it("gives nothing to a number on no account, a deactivated one, or one the flag is not open to", async () => {
     h.user.findUnique.mockResolvedValueOnce(null);
     await handleInbound(cfg, msg());
@@ -225,7 +225,7 @@ describe("ADR 0063: a message is answered as the person whose account carries th
   });
 });
 
-describe("ADR 0063: the relay of a linked WhatsApp (Hermes on the owner's own number)", () => {
+describe("ADR 0064: the relay of a linked WhatsApp (Hermes on the owner's own number)", () => {
   const KEY = "k".repeat(40);
   const relay = (body: unknown, key: string | null = KEY) =>
     relayRoute.POST(new Request("http://atc-app:3000/api/whatsapp/relay", { method: "POST", body: JSON.stringify(body), headers: key ? { "x-whatsapp-key": key } : {} }));

@@ -10,7 +10,7 @@ import { VIA_RESTORE } from "@/lib/domain/audit";
 //   1. the app itself, inside runAsSystem — its clock's jobs run on the back
 //      of whichever page happened to tick, and must not be signed with that
 //      person's name;
-//   2. the person a channel acts for (actingAs: WhatsApp, ADR 0063), else the signed-in person;
+//   2. the person a channel acts for (actingAs: WhatsApp, ADR 0064), else the signed-in person;
 //   3. nobody, outside a request (a script, a console).
 
 const system = new AsyncLocalStorage<string>();

@@ -19,7 +19,7 @@ import {
 } from "@/lib/domain/whatsapp";
 import { fetchMedia, markReadTyping, sendMessage, type FetchedMedia, type WaConfig } from "./client";
 
-// One message a WhatsApp number took (ADR 0063, #535), answered as the person whose account carries the sending
+// One message a WhatsApp number took (ADR 0064, #535), answered as the person whose account carries the sending
 // number: a question or a paper goes to the assistant (the same turn as the app's chat, lib/server/ai/turn.ts) and its
 // answer and cards go back; a card is decided by a tap on its button or in words («تأكيد 12»), as in the app
 // (decideAiAction). It came either from Meta's webhook (the factory number; answers sent through Meta's API) or from

@@ -35,7 +35,7 @@ interface Row {
   hiddenTabs: string;
   active: boolean;
   createdAt: Date;
-  /** Their WhatsApp number (digits with the country code): its messages reach the assistant as them (ADR 0063). */
+  /** Their WhatsApp number (digits with the country code): its messages reach the assistant as them (ADR 0064). */
   whatsapp: string | null;
   /** The AI assistant: may they use it, their monthly allowance, this month's spend. */
   ai: { enabled: boolean; monthlyUsd: number; spent: number };
@@ -240,7 +240,7 @@ function AiNote({ ai, owner }: { ai: Row["ai"] | null; owner?: boolean }) {
 }
 
 /** The account's WhatsApp number: a message from it to the factory's number reaches the assistant as this person,
- *  with their rights (ADR 0063). Saved with the permissions. */
+ *  with their rights (ADR 0064). Saved with the permissions. */
 function WhatsappField({ number }: { number: string | null }) {
   return (
     <label className="block text-sm min-w-52 max-w-xs">

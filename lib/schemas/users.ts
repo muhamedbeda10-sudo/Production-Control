@@ -22,7 +22,7 @@ const access = {
   aiForm: formText(5),
   aiEnabled: formTick(),
   aiUsd: formText(20),
-  /** The account's WhatsApp number as typed (empty = none; judged by normalizeWhatsapp, ADR 0063). */
+  /** The account's WhatsApp number as typed (empty = none; judged by normalizeWhatsapp, ADR 0064). */
   whatsapp: typed(40, "WhatsApp number"),
 };
 

@@ -1,7 +1,7 @@
 import { relayMessageSchema, RELAY_MAX_BASE64 } from "@/lib/schemas/whatsapp";
 import { relayKey, relayKeyOk, relayMessage } from "@/lib/server/whatsapp/relay";
 
-// The relay of a linked WhatsApp (ADR 0063): Hermes on the server posts each message a registered number sent Beda's
+// The relay of a linked WhatsApp (ADR 0064): Hermes on the server posts each message a registered number sent Beda's
 // own WhatsApp; the answer is the replies to send back ({"replies":[{"text"}]}, empty = nothing). No person is signed
 // in (proxy.ts lets /api/whatsapp through): the relay's key is this route's one gate (tests/guards/access.test.ts,
 // CHANNEL_ONLY); the person it then acts as is the account carrying the sender's number (lib/server/whatsapp/inbound.ts).

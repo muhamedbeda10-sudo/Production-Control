@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { WA_LIMITS } from "@/lib/domain/whatsapp";
 
-// The relay of a linked WhatsApp (ADR 0063; Hermes on Beda's own number): one message a registered number sent, as the
+// The relay of a linked WhatsApp (ADR 0064; Hermes on Beda's own number): one message a registered number sent, as the
 // relay posts it to app/api/whatsapp/relay. The sender is judged by relaySender, a photo's type by its bytes.
 
 /** The largest photo taken as base64: 3.5 MB of file (the Claude API's 5 MB of base64, lib/server/whatsapp/client.ts). */

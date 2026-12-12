@@ -1,6 +1,6 @@
 # The assistant on WhatsApp
 
-ADR 0063, issue #535. A supervisor sends the shift paper (a photo, or typed) or a question to the factory's WhatsApp number; the assistant answers as them, with their rights, and every change comes as a card with **Confirm / Reject** buttons.
+ADR 0064, issue #535. A supervisor sends the shift paper (a photo, or typed) or a question to the factory's WhatsApp number; the assistant answers as them, with their rights, and every change comes as a card with **Confirm / Reject** buttons.
 
 ## How it works
 - `app/api/whatsapp/route.ts`: Meta's webhook (GET = set-up check, POST = messages; Meta's signature checked first; 200 at once, the work after).
@@ -10,7 +10,7 @@ ADR 0063, issue #535. A supervisor sends the shift paper (a photo, or typed) or 
 - `app/api/whatsapp/relay/route.ts` + `relay/senders/route.ts`, `lib/server/whatsapp/relay.ts`: the relay of a linked WhatsApp (Hermes on Beda's own number, below).
 - `WhatsAppMessage`: each message taken (answered once; `via` meta / relay; status received / answered / ignored / failed; the relay's replies); in Change history.
 
-## Now: Beda's own number through Hermes (the relay, ADR 0063 item 9)
+## Now: Beda's own number through Hermes (the relay, ADR 0064 item 9)
 Until the factory has its own SIM. Hermes on the server holds Beda's WhatsApp as a linked device; its bridge (patched on the server, `/srv/atc-ops`) passes on one-to-one messages from the numbers the app lists and sends back the app's replies. Hermes's own agent never sees them; every other chat stays Beda's.
 1. **Coolify** → `atc-app` → Environment variables: `WHATSAPP_INBOUND_KEY` = a secret of 32+ letters, digits, `-` or `_`; Redeploy. The same value in Hermes's `.env`. Never in a chat.
 2. The bridge, inside the server's network (`http://atc-app:3000`), header `X-WhatsApp-Key`:

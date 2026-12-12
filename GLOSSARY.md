@@ -71,12 +71,12 @@ _Avoid_: sheet, form (the printed blank is the form)
 _Arabic_: الورقة
 
 **Factory WhatsApp number**:
-The one official WhatsApp number of the plant (Meta's Cloud API). A person whose number is on their account writes to it one to one; the assistant answers as that person and every change comes as a card with Confirm / Reject buttons (ADR 0063).
+The one official WhatsApp number of the plant (Meta's Cloud API). A person whose number is on their account writes to it one to one; the assistant answers as that person and every change comes as a card with Confirm / Reject buttons (ADR 0064).
 _Avoid_: the bot
 _Arabic_: رقم واتساب المصنع
 
 **WhatsApp relay**:
-Until the factory number exists, Hermes on the server passes the messages registered numbers send Beda's own WhatsApp to the app and sends back its replies (ADR 0063). It answers nothing itself and writes nothing.
+Until the factory number exists, Hermes on the server passes the messages registered numbers send Beda's own WhatsApp to the app and sends back its replies (ADR 0064). It answers nothing itself and writes nothing.
 _Arabic_: جسر الواتساب (هرمز)
 
 **Log**:

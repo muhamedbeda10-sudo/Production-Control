@@ -22,7 +22,7 @@ const MATRIX_IDS = ACTION_IDS.map((a) => a.replace(".", "\\.")).join("|");
  *  key instead (`planningKeyOk`, under app/api/planning/ only; ADR 0034 addendum, Beda 11-12): the matrix is about people. */
 const ON_MATRIX = new RegExp(`from\\s+["']@/lib/(?:server|domain)/access["']|\\b(?:access|can):\\s*["'](?:${MATRIX_IDS})["']`);
 const PLANNER_ONLY = (f: string) => f.startsWith("app/api/planning/") && /\bplanningKeyOk\(/.test(code(f));
-/** The WhatsApp channel's routes (ADR 0063): no person signed in, gated by the caller's own proof (Meta's signature over
+/** The WhatsApp channel's routes (ADR 0064): no person signed in, gated by the caller's own proof (Meta's signature over
  *  the body; the relay's key); the person it then acts for meets the matrix in each tool and card (actingAs,
  *  lib/server/auth.ts). */
 const CHANNEL_GATES: Record<string, RegExp> = {
