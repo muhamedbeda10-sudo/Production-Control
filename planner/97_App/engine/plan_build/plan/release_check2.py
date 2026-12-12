@@ -165,8 +165,9 @@ for (d, m, why), n in OFF.items():
     if why == MC.INACTIVE: res[3].append((d, m, why, f'{n} rows'))
     else: info.append((f'{d}: {n} rows on {m}, {why} (no plan code there)', ''))
 if (unk := MC.unused(MS)): info.append(('Active in Plant setup, not used by the plan build yet: ' + ', '.join(unk), ''))
-# duplicates: same model/assy/thk part listed twice in the same machine block (D045: a pulled line may be split over the two Bodors' blocks)
-dup = L[L.duplicated(['day', 'machine', 'model', 'mo', 'assy', 'thk', 'part'], keep=False)]
+# duplicates: same model/assy/thk part listed twice in the same machine block (D045: a pulled line may be split over the two Bodors' blocks;
+# #432: or over two sheet sizes of one Bodor, each its own block; #479)
+dup = L[L.duplicated(['day', 'machine', 'model', 'mo', 'assy', 'thk', 'size', 'part'], keep=False)]
 for _, x in dup.iterrows(): res[1].append(('duplicate row', x.day, x.model, x.assy, x.part))
 # 3: sheet must fit the part
 for _, x in L.iterrows():
