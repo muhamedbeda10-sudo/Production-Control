@@ -70,6 +70,11 @@ A shift paper from the floor (production per machine, or attendance), photograph
 _Avoid_: sheet, form (the printed blank is the form)
 _Arabic_: الورقة
 
+**Factory WhatsApp number**:
+The one official WhatsApp number of the plant (Meta's Cloud API). A person whose number is on their account writes to it one to one; the assistant answers as that person and every change comes as a card with Confirm / Reject buttons (ADR 0061).
+_Avoid_: the bot
+_Arabic_: رقم واتساب المصنع
+
 **Log**:
 Every recorded row of production and attendance, with its **Paper**. A wrong row is voided, never deleted.
 _Avoid_: entries, daily log

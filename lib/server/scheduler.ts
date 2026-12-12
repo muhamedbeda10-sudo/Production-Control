@@ -9,10 +9,13 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest();
 
+/** What a usable secret looks like: 32 to 200 letters, digits, - or _. */
+export const SECRET_RE = /^[A-Za-z0-9_-]{32,200}$/;
+
 /** A server secret from the environment, when it is a usable one (32+ letters, digits, - or _). */
 export function envSecret(name: string): string | null {
   const s = process.env[name] ?? "";
-  return /^[A-Za-z0-9_-]{32,200}$/.test(s) ? s : null;
+  return SECRET_RE.test(s) ? s : null;
 }
 
 /** Whether a request carries this secret ("Authorization: Bearer …"); never with no secret set. */

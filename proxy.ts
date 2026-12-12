@@ -54,9 +54,10 @@ export const config = {
   // everything except static assets and Next internals — and the clock's
   // tick, which the server's cron calls with its own secret (no session); the
   // route itself checks the secret, or a session for a page's tick — n8n's
-  // hourly MTR sync (its own secret, MTR_SYNC_TOKEN, checked by the route) — and
+  // hourly MTR sync (its own secret, MTR_SYNC_TOKEN, checked by the route) — Meta's WhatsApp webhook (its signature,
+  // checked by the route, ADR 0061) — and
   // Planning's own address (app/planning checks the session itself): a body
   // passing through here is cut at 10 MB, and the planner takes uploads
   // bigger than that
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|icons/|manifest.webmanifest|notify-sw.js|api/automations/tick|api/version|api/tracking/warm|api/tracking/mtr-sync|api/auth/forward|api/planning/|planning/).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|icons/|manifest.webmanifest|notify-sw.js|api/automations/tick|api/version|api/tracking/warm|api/tracking/mtr-sync|api/whatsapp|api/auth/forward|api/planning/|planning/).*)"],
 };

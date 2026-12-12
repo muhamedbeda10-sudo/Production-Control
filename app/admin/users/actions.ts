@@ -7,6 +7,7 @@ import { action } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
 import { saveAiAccess } from "@/lib/server/ai/access";
 import { serializePerms } from "@/lib/domain/permissions";
+import { normalizeWhatsapp } from "@/lib/domain/whatsapp";
 import { NEW_ACCOUNT_HIDDEN_TABS, hiddenFromTicked } from "@/lib/domain/tabs";
 import {
   createUserSchema, deleteUserSchema, resetUserPasswordSchema, setUserActiveSchema, updateUserPermsSchema, type UserAccessInput,
@@ -29,6 +30,20 @@ async function saveAi(userId: number, ai: { enabled: boolean; monthlyUsd: number
 /** The screens left UNticked are the hidden ones. A form without the screens section leaves them as they were (undefined). */
 const hiddenScreensOf = (input: UserAccessInput) => (input.tabsForm === "1" ? hiddenFromTicked(input.tabs) : undefined);
 
+/** The WhatsApp number from the form, as kept (digits with the country code; null = none), or why it is not one. */
+async function whatsappOf(input: UserAccessInput, userId: number | null): Promise<string | null> {
+  let number: string | null;
+  try {
+    number = normalizeWhatsapp(input.whatsapp);
+  } catch (e) {
+    throw new UserError((e as Error).message, "invalid", { whatsapp: (e as Error).message });
+  }
+  // one account per number: a message from it is that person's (ADR 0061)
+  const other = number ? await prisma.user.findFirst({ where: { whatsapp: number, ...(userId ? { id: { not: userId } } : {}) }, select: { name: true } }) : null;
+  if (other) throw new UserError(`That WhatsApp number is already on ${other.name}'s account.`, "conflict", { whatsapp: "On another account." });
+  return number;
+}
+
 async function userOf(id: number) {
   const target = await prisma.user.findUnique({ where: { id } });
   if (!target) throw new UserError("User not found.");
@@ -39,8 +54,9 @@ export const createUser = action(createUserSchema, "owner", async (input) => {
   const { email, name, password, isAdmin } = input;
   if (await prisma.user.findUnique({ where: { email } })) throw new UserError("An account with this email already exists.", "conflict", { email: "Already taken." });
   const ai = aiOf(input);
+  const whatsapp = await whatsappOf(input, null);
   const created = await prisma.user.create({
-    data: { email, name, passwordHash: await hashPassword(password), isAdmin, perms: serializePerms(input.perms), hiddenTabs: hiddenScreensOf(input) ?? NEW_ACCOUNT_HIDDEN_TABS() },
+    data: { email, name, passwordHash: await hashPassword(password), isAdmin, perms: serializePerms(input.perms), hiddenTabs: hiddenScreensOf(input) ?? NEW_ACCOUNT_HIDDEN_TABS(), whatsapp },
   });
   await saveAi(created.id, ai);
   revalidatePath("/admin/users");
@@ -52,7 +68,8 @@ export const updateUserPerms = action(updateUserPermsSchema, "owner", async (inp
   const isAdmin = target.isOwner ? target.isAdmin : input.isAdmin;
   // the owner always has the assistant — nothing of theirs to save there
   const ai = target.isOwner ? undefined : aiOf(input);
-  await prisma.user.update({ where: { id: target.id }, data: { isAdmin, perms: serializePerms(input.perms), hiddenTabs: hiddenScreensOf(input) } });
+  const whatsapp = await whatsappOf(input, target.id);
+  await prisma.user.update({ where: { id: target.id }, data: { isAdmin, perms: serializePerms(input.perms), hiddenTabs: hiddenScreensOf(input), whatsapp } });
   await saveAi(target.id, ai);
   revalidatePath("/admin/users");
   revalidatePath("/admin/ai");

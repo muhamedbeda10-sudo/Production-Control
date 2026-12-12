@@ -12,8 +12,8 @@ const userId = id("Invalid user.");
 /** A password as typed (never trimmed). */
 const password = z.preprocess((v) => v ?? "", z.string().min(MIN_PASSWORD, { error: `Password must be at least ${MIN_PASSWORD} characters.` }).max(200, { error: "The password is longer than 200 characters." }));
 
-/** The keys ticked, the screens ticked (`tabsForm` = the form has that section) and the assistant's section
- *  (`aiForm`: its tick and the monthly allowance in dollars). */
+/** The keys ticked, the screens ticked (`tabsForm` = the form has that section), the assistant's section
+ *  (`aiForm`: its tick and the monthly allowance in dollars) and the account's WhatsApp number. */
 const access = {
   isAdmin: formTick(),
   perms: formList,
@@ -22,6 +22,8 @@ const access = {
   aiForm: formText(5),
   aiEnabled: formTick(),
   aiUsd: formText(20),
+  /** The account's WhatsApp number as typed (empty = none; judged by normalizeWhatsapp, ADR 0061). */
+  whatsapp: typed(40, "WhatsApp number"),
 };
 
 export const createUserSchema = z.object({

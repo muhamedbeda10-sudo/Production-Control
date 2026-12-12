@@ -89,6 +89,9 @@ model User {
   // The person's own photo, in the bar's round button — a Vercel Blob URL,
   // or /uploads/avatars/<file> where there is no Blob store. Null = initials.
   avatarUrl       String?
+  // The person's WhatsApp number, digits only with the country code (9665…, 2010…): a message from it reaches the
+  // assistant as this person, with their rights (ADR 0061). Set by the owner on Users; null = none.
+  whatsapp        String?            @unique
   active          Boolean            @default(true) // deactivated users cannot log in
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
@@ -103,6 +106,7 @@ model User {
   pushDevices     PushSubscription[]
   aiFiles         AiFile[]
   aiFeedback      AiFeedback[]
+  waMessages      WhatsAppMessage[]
 }
 
 // A person's own view settings — the Plan Tracker's columns, folded and
@@ -788,6 +792,8 @@ model AiConversation {
   // the what-if this chat is working on (keep_scenario) — what the next
   // what-if starts from; null for none (the plant as it stands)
   scenario  Json?
+  // where its questions come from: "app" (the chat) | "whatsapp" (the person's WhatsApp, one chat per factory day; ADR 0061)
+  channel   String      @default("app")
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
   messages  AiMessage[]
@@ -1625,4 +1631,26 @@ model LibFinRate {
   notes       String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
+
+// One message the factory's WhatsApp number took from a registered person (ADR 0061): kept so a message Meta sends
+// again is answered once, and so Change history shows who reached the assistant from WhatsApp and when. A number
+// that is not on an account is not kept (it gets nothing). The words and the photo live in the chat (AiMessage, AiFile).
+model WhatsAppMessage {
+  id             Int      @id @default(autoincrement())
+  // Meta's id of the message ("wamid…"): one row per message, whatever Meta repeats
+  waId           String   @unique
+  userId         Int
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // text | image | button | other
+  kind           String
+  // received | answered | ignored | failed
+  status         String   @default("received")
+  // the chat it went into; the card a button decided
+  conversationId Int?
+  actionId       Int?
+  error          String?
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt])
 }

@@ -2,7 +2,7 @@ import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { cookies } from "next/headers";
 import type { AuditActor } from "@/lib/db";
-import { getCurrentUser } from "@/lib/server/auth";
+import { actingUser, getCurrentUser } from "@/lib/server/auth";
 import { VIA_RESTORE } from "@/lib/domain/audit";
 
 // Who the audit log names for a write made now (lib/db.ts asks before every
@@ -10,7 +10,7 @@ import { VIA_RESTORE } from "@/lib/domain/audit";
 //   1. the app itself, inside runAsSystem — its clock's jobs run on the back
 //      of whichever page happened to tick, and must not be signed with that
 //      person's name;
-//   2. the signed-in person;
+//   2. the person a channel acts for (actingAs: WhatsApp, ADR 0061), else the signed-in person;
 //   3. nobody, outside a request (a script, a console).
 
 const system = new AsyncLocalStorage<string>();
@@ -43,6 +43,8 @@ export function runViaAi<T>(fn: () => Promise<T>): Promise<T> {
 const perRequest = new WeakMap<object, Promise<AuditActor | null>>();
 
 async function signedIn(): Promise<AuditActor | null> {
+  const as = actingUser();
+  if (as) return { id: as.id, name: as.name, via: null };
   const store = await cookies();
   let found = perRequest.get(store);
   if (!found) {

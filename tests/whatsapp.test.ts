@@ -1,0 +1,191 @@
+import { createHmac } from "node:crypto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { WaInbound } from "@/lib/domain/whatsapp";
+
+// The factory's WhatsApp number (ADR 0061, #535): the webhook's gate (Meta's signature), the settings, and one
+// message answered as the person whose account carries the sending number — through the same assistant turn and the
+// same card decision as the app's chat.
+
+const h = vi.hoisted(() => ({
+  user: { findUnique: vi.fn() },
+  waMsg: { create: vi.fn(), update: vi.fn() },
+  conv: { findFirst: vi.fn() },
+  aiFile: { create: vi.fn() },
+  flag: vi.fn(),
+  acting: vi.fn(),
+  decide: vi.fn(),
+  open: vi.fn(), prepare: vi.fn(), answer: vi.fn(), abandon: vi.fn(),
+  sent: [] as unknown[],
+  after: vi.fn(),
+  fetch: vi.fn(),
+  errors: [] as string[],
+}));
+vi.mock("server-only", () => ({}));
+vi.mock("next/server", () => ({ after: h.after }));
+vi.mock("@/lib/db", () => ({ prisma: { user: h.user, whatsAppMessage: h.waMsg, aiConversation: h.conv, aiFile: h.aiFile } }));
+vi.mock("@/lib/server/auth", () => ({ actingAs: h.acting }));
+vi.mock("@/lib/server/flags", () => ({ flag: h.flag }));
+vi.mock("@/lib/server/ai/actions", () => ({ decideAiAction: h.decide }));
+vi.mock("@/lib/server/ai/tools", () => ({ AI_ACTIONS: new Map([["propose_record_papers", {}]]) }));
+vi.mock("@/lib/server/ai/turn", () => ({ openTurn: h.open, prepareTurn: h.prepare, answerTurn: h.answer, abandonTurn: h.abandon }));
+
+const { signatureOk, waConfig } = await import("@/lib/server/whatsapp/client");
+const { handleInbound } = await import("@/lib/server/whatsapp/inbound");
+const route = await import("@/app/api/whatsapp/route");
+
+const SECRET = "0123456789abcdef0123456789abcdef";
+const ENV = {
+  WHATSAPP_ACCESS_TOKEN: `EAA${"x".repeat(60)}`, WHATSAPP_APP_SECRET: SECRET, WHATSAPP_VERIFY_TOKEN: "v".repeat(32), WHATSAPP_PHONE_NUMBER_ID: "1234567",
+};
+const cfg = waConfig(ENV)!;
+const sign = (body: string) => `sha256=${createHmac("sha256", SECRET).update(body, "utf8").digest("hex")}`;
+const sara = { id: 7, name: "Sara", isOwner: false, active: true };
+const msg = (over: Partial<WaInbound> = {}): WaInbound => ({ waId: "wamid.1", from: "966551234567", to: "1234567", at: new Date(), kind: "text", text: "كام قطعة اتقصت النهارده؟", type: "text", ...over });
+/** What the number sent: each message's text body or button body. */
+const said = () => h.sent.map((m) => (m as { text?: { body: string }; interactive?: { body: { text: string } } }).text?.body ?? (m as { interactive: { body: { text: string } } }).interactive?.body.text);
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  h.sent = [];
+  h.errors = [];
+  Object.assign(process.env, ENV);
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => { h.errors.push(a.map(String).join(" ")); });
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  // Meta's Graph API: every message sent is recorded; a read mark answers ok
+  h.fetch.mockImplementation(async (_url: string, init?: RequestInit) => {
+    const body = init?.body ? JSON.parse(String(init.body)) : null;
+    if (body && body.status !== "read") h.sent.push(body);
+    return new Response("{}", { status: 200 });
+  });
+  vi.stubGlobal("fetch", h.fetch);
+  h.user.findUnique.mockResolvedValue(sara);
+  h.flag.mockResolvedValue(true);
+  h.acting.mockImplementation(async (_id: number, fn: (u: unknown) => Promise<unknown>) => fn(sara));
+  h.waMsg.create.mockResolvedValue({ id: 1 });
+  h.waMsg.update.mockResolvedValue({});
+  h.conv.findFirst.mockResolvedValue({ id: 31 });
+  h.open.mockResolvedValue({ ok: true, conversation: { id: 31 }, usage: { id: 5 } });
+  h.prepare.mockResolvedValue({ prepared: true });
+  h.answer.mockResolvedValue({ costUsd: 0.01, totalMs: 900, text: "**40** قطعة." });
+});
+
+describe("ADR 0061: the webhook's gate is Meta's signature", () => {
+  it("takes only a body signed with the app's secret", () => {
+    const body = JSON.stringify({ object: "whatsapp_business_account" });
+    expect(signatureOk(body, sign(body), SECRET)).toBe(true);
+    expect(signatureOk(`${body} `, sign(body), SECRET)).toBe(false);
+    expect(signatureOk(body, sign(body).replace("sha256=", "sha1="), SECRET)).toBe(false);
+    expect(signatureOk(body, null, SECRET)).toBe(false);
+  });
+  it("is off until the four settings are on the server, and each looks right", () => {
+    expect(waConfig(ENV)).toEqual({ token: ENV.WHATSAPP_ACCESS_TOKEN, appSecret: SECRET, verifyToken: ENV.WHATSAPP_VERIFY_TOKEN, phoneNumberId: "1234567" });
+    for (const k of Object.keys(ENV)) expect(waConfig({ ...ENV, [k]: "" }), k).toBeNull();
+    expect(waConfig({ ...ENV, WHATSAPP_VERIFY_TOKEN: "short" })).toBeNull();
+  });
+  it("answers Meta's set-up check with the challenge only for the verify token", async () => {
+    const url = (token: string) => `https://atc.example/api/whatsapp?hub.mode=subscribe&hub.verify_token=${token}&hub.challenge=777`;
+    const ok = await route.GET(new Request(url(ENV.WHATSAPP_VERIFY_TOKEN)));
+    expect([ok.status, await ok.text()]).toEqual([200, "777"]);
+    expect((await route.GET(new Request(url("wrong")))).status).toBe(403);
+  });
+  it("refuses an unsigned or wrongly signed body before reading it, and answers a signed one at once, the work after", async () => {
+    const body = JSON.stringify({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: { metadata: { phone_number_id: "1234567" }, messages: [{ from: "966551234567", id: "wamid.9", type: "text", text: { body: "hi" } }] } }] }] });
+    const post = (sig: string | null) => route.POST(new Request("https://atc.example/api/whatsapp", { method: "POST", body, headers: sig ? { "x-hub-signature-256": sig } : {} }));
+    expect((await post(null)).status).toBe(401);
+    expect((await post(sign("other"))).status).toBe(401);
+    expect(h.after).not.toHaveBeenCalled();
+    expect((await post(sign(body))).status).toBe(200);
+    expect(h.after).toHaveBeenCalledTimes(1);
+    await h.after.mock.calls[0][0]();
+    expect(h.user.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { whatsapp: "966551234567" } }));
+  });
+  it("is not there at all while the channel is not set up", async () => {
+    delete process.env.WHATSAPP_APP_SECRET;
+    expect((await route.POST(new Request("https://atc.example/api/whatsapp", { method: "POST", body: "{}" }))).status).toBe(404);
+    expect((await route.GET(new Request("https://atc.example/api/whatsapp"))).status).toBe(404);
+  });
+});
+
+describe("ADR 0061: a message is answered as the person whose account carries the number", () => {
+  it("gives nothing to a number on no account, a deactivated one, or one the flag is not open to", async () => {
+    h.user.findUnique.mockResolvedValueOnce(null);
+    await handleInbound(cfg, msg());
+    h.user.findUnique.mockResolvedValueOnce({ ...sara, active: false });
+    await handleInbound(cfg, msg());
+    h.flag.mockResolvedValueOnce(false);
+    await handleInbound(cfg, msg());
+    expect(h.acting).not.toHaveBeenCalled();
+    expect(h.sent).toEqual([]);
+    expect(h.waMsg.create).not.toHaveBeenCalled();
+  });
+  it("asks the assistant as that person on today's WhatsApp chat, and sends the answer plain, quoting the message", async () => {
+    await handleInbound(cfg, msg());
+    expect(h.errors).toEqual([]);
+    expect(h.acting).toHaveBeenCalledWith(7, expect.any(Function));
+    expect(h.open).toHaveBeenCalledWith({ user: sara, conversationId: 31, question: "كام قطعة اتقصت النهارده؟", channel: "whatsapp" });
+    expect(h.prepare.mock.calls[0][1]).toMatchObject({ channelNote: expect.stringContaining("WhatsApp"), images: [] });
+    expect(said()).toEqual(["*40* قطعة."]);
+    expect((h.sent[0] as { context: unknown }).context).toEqual({ message_id: "wamid.1" });
+    expect(h.waMsg.update).toHaveBeenCalledWith({ where: { id: 1 }, data: { status: "answered", conversationId: 31 } });
+  });
+  it("sends each card the answer proposed with its Confirm / Reject buttons", async () => {
+    h.answer.mockImplementation(async (_p: unknown, o: { events: { action: (c: object) => void } }) => {
+      o.events.action({ id: 42, title: "Record 3 rows", summary: "From the paper", changes: [{ label: "MO 1234 part 12", after: "40" }], status: "proposed" });
+      return { costUsd: 0.02, totalMs: 1000, text: "جهزت كارت بـ 3 صفوف." };
+    });
+    await handleInbound(cfg, msg());
+    expect(h.sent).toHaveLength(2);
+    expect(h.sent[1]).toMatchObject({ type: "interactive", interactive: { action: { buttons: [{ reply: { id: "ai:approve:42" } }, { reply: { id: "ai:reject:42" } }] } } });
+  });
+  it("decides a card from its button as that person, and tells the outcome", async () => {
+    h.decide.mockResolvedValue({ ok: true, card: { id: 42, title: "Record 3 rows", status: "executed", result: "3 rows recorded", error: null } });
+    await handleInbound(cfg, msg({ kind: "button", text: "", type: "interactive", button: { approve: true, actionId: 42 } }));
+    expect(h.decide).toHaveBeenCalledWith(sara, 42, true, expect.any(Map));
+    expect(h.open).not.toHaveBeenCalled();
+    expect(said()).toEqual(["✅ تم: «Record 3 rows» (#42)\n3 rows recorded"]);
+    h.decide.mockResolvedValue({ ok: false, error: "That card is not there any more." });
+    await handleInbound(cfg, msg({ waId: "wamid.2", kind: "button", text: "", type: "interactive", button: { approve: false, actionId: 99 } }));
+    expect(said()[1]).toBe("That card is not there any more.");
+  });
+  it("answers a message Meta repeats once", async () => {
+    const { Prisma } = await import("@prisma/client");
+    h.waMsg.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("dup", { code: "P2002", clientVersion: "6" }));
+    await handleInbound(cfg, msg());
+    expect(h.open).not.toHaveBeenCalled();
+    expect(h.sent).toEqual([]);
+  });
+  it("says a voice note is not heard yet, and tells a person who is still waiting to wait", async () => {
+    await handleInbound(cfg, msg({ kind: "other", text: "", type: "audio" }));
+    expect(said()[0]).toContain("رسايل صوتية");
+    h.open.mockResolvedValueOnce({ ok: false, status: 429, error: "One question at a time" });
+    await handleInbound(cfg, msg({ waId: "wamid.3" }));
+    expect(said()[1]).toContain("استنى الرد");
+    expect(h.answer).not.toHaveBeenCalled();
+  });
+  it("hands a photo to the model and keeps it as the chat's file; refuses a type the model cannot read", async () => {
+    h.fetch.mockImplementation(async (url: string | URL, init?: RequestInit) => {
+      const u = String(url);
+      if (u.startsWith("https://lookaside.fbsbx.com/")) return new Response(new Uint8Array([1, 2, 3]));
+      if (u.endsWith("/1001")) return Response.json({ url: "https://lookaside.fbsbx.com/whatsapp/1001", mime_type: "image/jpeg", file_size: 3 });
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      if (body && body.status !== "read") h.sent.push(body);
+      return new Response("{}");
+    });
+    h.aiFile.create.mockResolvedValue({ id: 88 });
+    await handleInbound(cfg, msg({ kind: "image", text: "", type: "image", image: { id: "1001", mimeType: "image/jpeg" } }));
+    expect(h.open.mock.calls[0][0].question).toBe("سجّل الورقة دي.");
+    expect(h.aiFile.create.mock.calls[0][0].data).toMatchObject({ userId: 7, conversationId: 31, kind: "image", type: "image/jpeg", size: 3 });
+    expect(h.prepare.mock.calls[0][1].images).toEqual([{ fileId: 88, mediaType: "image/jpeg", base64: "AQID" }]);
+    h.fetch.mockImplementation(async (url: string | URL, init?: RequestInit) => {
+      const u = String(url);
+      if (u.endsWith("/1002")) return Response.json({ url: "https://evil.example/x", mime_type: "image/jpeg", file_size: 3 });
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      if (body && body.status !== "read") h.sent.push(body);
+      return new Response("{}");
+    });
+    await handleInbound(cfg, msg({ waId: "wamid.4", kind: "image", text: "", type: "image", image: { id: "1002", mimeType: "image/jpeg" } }));
+    expect(h.abandon).toHaveBeenCalled();
+    expect(h.prepare).toHaveBeenCalledTimes(1);
+  });
+});
