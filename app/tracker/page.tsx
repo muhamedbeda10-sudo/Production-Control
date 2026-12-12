@@ -10,7 +10,7 @@ import { PageHead } from "@/components/ui";
 import { LvTrackerTable } from "@/components/LvTrackerTable";
 import { getActiveLine } from "@/lib/server/line";
 import { redirect } from "next/navigation";
-import { LINE_LABEL, LINE_UNIT, hrefWithLine, isBoxLine, trackerFamilyHref, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, LINE_UNIT, hasWeeklyPlan, hrefWithLine, isBoxLine, trackerFamilyHref, type ProductLine } from "@/lib/domain/lines";
 import { rowsOfLine } from "@/lib/domain/lv";
 import { engineTracker, engineWeekly } from "@/lib/server/tracking";
 import { userCan } from "@/lib/server/access";
@@ -81,7 +81,7 @@ export default async function TrackerPage({
   // the transformers' alone (their plans carry no week), so these lines have no
   // Weekly view: an old link or a line switch from the transformers' Weekly lands
   // on the line's monthly sheet (#415; was an empty page, audit UI-1).
-  if (isBoxLine(line) && sp.view === "weekly") redirect(hrefWithLine("/tracker", line));
+  if (!hasWeeklyPlan(line) && sp.view === "weekly") redirect(hrefWithLine("/tracker", line));
 
   if (isBoxLine(line)) {
     const user = await getCurrentUser(); // already read by guardTab — cached

@@ -306,8 +306,8 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
   // who recorded the closing — a row's own recordedBy is whoever changed it last
   const byOfLedger = new Map(handover.map((h) => [h.id, h.createdBy]));
   // with the rows filed under these orders with no closing behind them: a
-  // Closed quantity typed on the Plan Tracker's Edit order, a Done row kept
-  // after its closing was deleted — the Plan Tracker's Closed column counts them too
+  // Closed quantity typed on the old Plan Tracker's Edit order, a Done row kept
+  // after its closing was deleted
   const mosInScope = [...new Set(masters.map((m) => m.mo))];
   const closeoutRows = (handover.length || mosInScope.length) && opts.closeout !== false
     ? await prisma.closeoutEntry.findMany({

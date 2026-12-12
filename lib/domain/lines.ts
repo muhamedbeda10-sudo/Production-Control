@@ -74,11 +74,14 @@ export function hrefWithLine(href: string, line: ProductLine): string {
   return `${path}?${params}${frag}`;
 }
 
+/** The weekly plan is the transformers' alone: the box lines' plans carry no week, so their Plan Tracker has no
+ *  Weekly view (#415). */
+export const hasWeeklyPlan = (l: ProductLine): boolean => !isBoxLine(l);
+
 /** Where the line switch goes for `line` from the page at `path`: that page on
- *  the other line, fresh, but the Plan Tracker keeps its Weekly view on the
- *  transformers' (the only line with a weekly plan, #415; the box lines open their monthly sheet). */
+ *  the other line, fresh, but the Plan Tracker keeps its Weekly view on a line that has one. */
 export function lineSwitchHref(path: string, line: ProductLine, view: string | null): string {
-  return hrefWithLine(path === "/tracker" && view === "weekly" && !isBoxLine(line) ? `${path}?view=weekly` : path, line);
+  return hrefWithLine(path === "/tracker" && view === "weekly" && hasWeeklyPlan(line) ? `${path}?view=weekly` : path, line);
 }
 
 /** Where an old Plan Tracker link that picked a box plan with `family` (before ADR 0026 made the meter boxes a line)
@@ -91,6 +94,8 @@ export function trackerFamilyHref(sp: Readonly<Record<string, string | string[] 
     if (one !== undefined && k !== "family") params.set(k, one);
   }
   const fam = Array.isArray(sp.family) ? sp.family[0] : sp.family;
+  // a box line: no Weekly view to keep (#415)
+  params.delete("view");
   params.set(LINE_PARAM, String(fam ?? "").toUpperCase() === "MB" ? "MB" : "LV");
   return `/tracker?${params}`;
 }

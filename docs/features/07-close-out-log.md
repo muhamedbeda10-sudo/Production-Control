@@ -60,4 +60,4 @@ Everyone who sees the tab reads it.
 
 ## On the Plan Tracker
 
-The tracker's Close-out column shows, per order and component, how much is marked Done on the log against the order's quantity, so what is closed and what is left reads at a glance.
+Nothing since 12-12 (#415): the Plan Tracker's Closed column left the app. What is closed per order reads here and on Trace.

@@ -74,8 +74,8 @@ const COMPONENT_END = "border-r border-border-strong";
 type ColKey = "mo" | "soi" | "customer" | "kva" | "color" | "crc" | "sfm" | "required" | "fins" | "achv" | "status";
 const COL_KEYS: ColKey[] = ["mo", "soi", "customer", "kva", "color", "crc", "sfm", "required", "fins", "achv", "status"];
 /** The heads sort and filter the rows like a spreadsheet's (components/SheetHead.tsx):
- *  a column per field, a Made % per component, and one per component stage
- *  and its Close-out closings. A stage's figure is what the tracker shows in the
+ *  a column per field, a Made % per component, and one per component stage.
+ *  A stage's figure is what the tracker shows in the
  *  cell; a component the order does not need reads blank. */
 const SHEET_COLS: SheetCols<MasterTrackerRow> = {
   mo: (r) => r.mo,
@@ -225,7 +225,6 @@ export function MasterTrackerTable({
     />
   );
   // the cards talk about ONE stage: the furthest (most downstream) picked one
-  // (Close-out picked alone leaves them at the final stage)
   const cardStage = stages.at(-1) ?? "";
   const holdCount = useMemo(() => rows.filter((r) => r.hold.onHold).length, [rows]);
 
@@ -400,9 +399,7 @@ export function MasterTrackerTable({
         <div className="col-span-full flex min-w-0 flex-col gap-1 text-sm sm:col-span-1 sm:flex-row sm:items-center sm:gap-1.5">
           <span className="filter-label max-sm:hidden">Dept</span>
           <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">
-            {stageOpts.filter((o) => o.value !== DELIVERED_STAGE).map(deptToggle)}
-            {/* Close-out sits where its column does: after the making stages, before Delivered */}
-            {stageOpts.filter((o) => o.value === DELIVERED_STAGE).map(deptToggle)}
+            {stageOpts.map(deptToggle)}
           </div>
         </div>
         <IconToggle
@@ -867,7 +864,7 @@ export function MasterTrackerTable({
                   }
                   if (folded(it)) return <Fragment key={it}>{shareCell(itemFinishShare(r.required, it, c), it, r.mo)}</Fragment>;
                   // the component's stage columns — the picked ones, or its own
-                  // chain; then Close-out, then Delivered — the last closes its border
+                  // chain, then Delivered — the last closes its border
                   return (
                     <Fragment key={it}>
                       {madeStagesOf(it).map((s) => (

@@ -148,8 +148,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeDelivered = true }
         <div className="col-span-full flex min-w-0 flex-col gap-1 text-sm sm:col-span-1 sm:flex-row sm:items-center sm:gap-1.5">
           <span className="filter-label max-sm:hidden">Dept</span>
           <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">
-            {stageOpts.filter((o) => o.value !== "delivered").map(deptToggle)}
-            {stageOpts.filter((o) => o.value === "delivered").map(deptToggle)}
+            {stageOpts.map(deptToggle)}
           </div>
         </div>
         <IconToggle label={`Hide finished — the rows ${metricLabel} has finished, and in the rows left the components it has finished`} icon={EyeOff} pressed={hideDone === "1"} onClick={() => setHideDone(hideDone === "1" ? "" : "1")} />
