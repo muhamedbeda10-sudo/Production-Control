@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { serialToUtcMs, utcMsToSerial, calendarDate, parseISODate, dayNumber, factoryClockHHMM, factoryDayISO, factoryDaysBefore, factoryWallClockMs, factoryToday, pastDayOr, MONTH_SHORT, WEEKDAY_SHORT, factoryClock, isoOf, serialOf } from "./dates";
+import { serialToUtcMs, utcMsToSerial, calendarDate, parseISODate, dayNumber, factoryClockHHMM, factoryDayISO, factoryDaysBefore, factoryWallClockMs, factoryToday, pastDayOr, MONTH_SHORT, WEEKDAY_SHORT, factoryClock, isoOf, serialOf, factoryDayStart, factoryZoneAt, CLOCK_CHANGE_AT } from "./dates";
 import { serialOfYmd } from "./rules/calendar";
 
 describe("excel serial dates", () => {
@@ -20,7 +20,8 @@ describe("excel serial dates", () => {
   });
 });
 
-// The factory runs on Cairo time — UTC+3 in October 2026, UTC+2 in January.
+// Before 19 Dec 2026 the factory clock read Cairo time — UTC+3 in October 2026, UTC+2 in January; from it, Riyadh
+// (UTC+3 all year, ADR 0045).
 // None of these may depend on the zone the test (or a browser) runs in.
 describe("the factory clock", () => {
   it("reads a moment's time of day and day in Cairo", () => {
@@ -43,6 +44,37 @@ describe("the factory clock", () => {
   it("writes the factory's wall clock as a UTC instant, to the minute", () => {
     expect(factoryWallClockMs(new Date("2026-10-04T05:58:41Z"))).toBe(Date.UTC(2026, 9, 4, 8, 58));
     expect(factoryWallClockMs(new Date("2026-10-04T22:30:00Z"))).toBe(Date.UTC(2026, 9, 5, 1, 30));
+  });
+});
+
+describe("ADR 0045: the factory clock moves to Riyadh, old moments keep their day", () => {
+  it("reads Riyadh from 00:00 on 19 Dec 2026 (Riyadh) and Cairo before it", () => {
+    expect(new Date(CLOCK_CHANGE_AT).toISOString()).toBe("2026-12-18T21:00:00.000Z");
+    expect(factoryZoneAt(CLOCK_CHANGE_AT - 1)).toBe("Africa/Cairo");
+    expect(factoryZoneAt(new Date(CLOCK_CHANGE_AT))).toBe("Asia/Riyadh");
+    // the last moment on Cairo: 22:59 on the 18th; the first on Riyadh: 00:00 on the 19th
+    expect(factoryClockHHMM(new Date(CLOCK_CHANGE_AT - 60_000))).toBe("22:59");
+    expect(factoryDayISO(new Date(CLOCK_CHANGE_AT - 60_000))).toBe("2026-12-18");
+    expect(factoryClockHHMM(new Date(CLOCK_CHANGE_AT))).toBe("00:00");
+    expect(factoryDayISO(new Date(CLOCK_CHANGE_AT))).toBe("2026-12-19");
+  });
+
+  it("puts a winter night after 21:00 UTC on the next day from the change, and an older one where it was", () => {
+    // 21:30 UTC on 10 Dec 2026 was 23:30 in Cairo: it stays on the 10th
+    expect(factoryDayISO(new Date("2026-12-10T21:30:00Z"))).toBe("2026-12-10");
+    // 21:30 UTC on 10 Jan 2027 is 00:30 on the 11th in Riyadh
+    expect(factoryDayISO(new Date("2027-01-10T21:30:00Z"))).toBe("2027-01-11");
+    expect(factoryClockHHMM(new Date("2027-01-10T16:00:00Z"))).toBe("19:00"); // the Night shift begins at 19:00 Riyadh
+  });
+
+  it("starts each day at its own midnight, the day of the change an hour short", () => {
+    expect(factoryDayStart("2026-12-18")?.toISOString()).toBe("2026-12-17T22:00:00.000Z");
+    expect(factoryDayStart("2026-12-19")?.toISOString()).toBe("2026-12-18T21:00:00.000Z");
+    expect(factoryDayStart("2027-01-10")?.toISOString()).toBe("2027-01-09T21:00:00.000Z");
+  });
+
+  it("counts whole days back across the change", () => {
+    expect(factoryDaysBefore(new Date("2026-12-18T20:30:00Z"), new Date("2026-12-18T21:30:00Z"))).toBe(1);
   });
 });
 

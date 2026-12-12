@@ -26,7 +26,7 @@ export type ShiftName = (typeof SHIFT_NAMES)[number];
 
 /** When each shift starts on the factory's clock (the plant's shift times: day 07:00, night 19:00). */
 export const SHIFT_START: Record<ShiftName, string> = { Day: ATTENDANCE_TIME.day.slice(0, 5), Night: ATTENDANCE_TIME.night.slice(0, 5) };
-/** The factory's "now" (Africa/Cairo): its day and its clock, "HH:MM". */
+/** The factory's "now" on its clock (factoryZoneAt): its day and its clock, "HH:MM". */
 export interface FactoryNow { today: string; hhmm: string }
 export const factoryNow = (at: Date): FactoryNow => ({ today: factoryDayISO(at), hhmm: factoryClockHHMM(at) });
 /** The day before an ISO day. */

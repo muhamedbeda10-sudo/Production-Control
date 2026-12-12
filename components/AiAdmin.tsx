@@ -426,7 +426,7 @@ function LimitsCard({ data }: { data: AiAdminData }) {
           r.run(() => setAiLimits(fd({ dailyUsd: daily, monthlyUsd: monthly, maxCalls: calls })));
         }}
       >
-        <SettingRow title="Daily cap" hint={<>{usdText(data.plantSpentToday)} spent today · a Cairo day, from midnight</>}>
+        <SettingRow title="Daily cap" hint={<>{usdText(data.plantSpentToday)} spent today · a factory day, from midnight</>}>
           <UsdInput value={daily} onChange={setDaily} label="Daily cap in dollars" />
         </SettingRow>
         <SettingRow title="Monthly cap" hint={<>{usdText(data.plantSpent)} spent this month · from the 1st</>}>

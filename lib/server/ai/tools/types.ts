@@ -24,7 +24,7 @@ export interface ToolCtx {
   /** The screens hidden from them (tab ids). A tool on one of them is closed. */
   hidden: ReadonlySet<string>;
   now: Date;
-  /** The factory's working day, Cairo time (YYYY-MM-DD). */
+  /** The factory's working day on the factory clock (YYYY-MM-DD). */
   todayISO: string;
   conversationId: number | null;
   line?: ProductLine;
