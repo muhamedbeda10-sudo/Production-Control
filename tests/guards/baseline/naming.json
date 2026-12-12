@@ -78,6 +78,7 @@
   "sub-assembly": {},
   "supply sheet": {},
   "tail nest": {},
+  "the bot": {},
   "TX": {
     "app/capacity/SimulationPanel.tsx": 1,
     "lib/domain/workerSections.ts": 3,

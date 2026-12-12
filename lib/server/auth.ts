@@ -3,6 +3,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { randomBytes, scrypt, timingSafeEqual, createHash } from "node:crypto";
 import { promisify } from "node:util";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { prisma } from "@/lib/db";
 import { parsePerms, PERM_KEYS, SEALED_PERM_KEYS, ACCESS_PERM_KEYS } from "@/lib/domain/permissions";
 import type { User } from "@prisma/client";
@@ -108,9 +109,25 @@ const sessionUser = cache(async (): Promise<User | null> => {
   return asOwner(session.user);
 });
 
-/** The logged-in user, or null. */
+/** The person a message from outside the browser acts for (ADR 0064): set only by a channel that has proved who sent
+ *  it — the WhatsApp webhook, after Meta's signature and the number registered on the account (tests/guards/actingAs). */
+const acting = new AsyncLocalStorage<User>();
+
+/** Run `fn` as this person: every gate (getCurrentUser, requireCan, the tools' access) and the audit log see them, and
+ *  no session cookie is read. The account is read again first: a deactivated one runs nothing. */
+export async function actingAs<T>(userId: number, fn: (user: User) => Promise<T>): Promise<T | null> {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user?.active) return null;
+  const as = asOwner(user);
+  return acting.run(as, () => fn(as));
+}
+
+/** The person `actingAs` runs for now, or null. */
+export const actingUser = (): User | null => acting.getStore() ?? null;
+
+/** The logged-in user (or the one a channel acts for), or null. */
 export async function getCurrentUser(): Promise<User | null> {
-  return sessionUser();
+  return acting.getStore() ?? sessionUser();
 }
 
 /** The owner holds every right: every admin gate and every access tick pass.

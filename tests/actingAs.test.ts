@@ -1,0 +1,50 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { code, sourceFiles } from "./guards/ratchet";
+
+// A message from outside the browser acts as a person (ADR 0064): inside actingAs every gate and the audit log see
+// that person and no session cookie is read; outside it nothing changes. Only the WhatsApp webhook, after Meta's
+// signature and the number registered on the account, may enter it.
+
+const h = vi.hoisted(() => ({ findUser: vi.fn(), cookies: vi.fn() }));
+vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ cookies: h.cookies }));
+vi.mock("@/lib/db", () => ({ prisma: { user: { findUnique: h.findUser }, session: { findUnique: vi.fn(async () => null) } } }));
+
+const { actingAs, actingUser, getCurrentUser } = await import("@/lib/server/auth");
+const { currentAuditActor, runViaAi } = await import("@/lib/server/auditActor");
+
+const sara = { id: 7, name: "Sara", email: "s@x", isOwner: false, isAdmin: false, perms: "report.record", hiddenTabs: "", active: true };
+
+describe("ADR 0064: acting as the person a channel proved", () => {
+  it("makes that person the current user and the audit actor, without reading a session", async () => {
+    h.cookies.mockReset();
+    h.findUser.mockResolvedValue(sara);
+    const seen = await actingAs(7, async (u) => ({ me: await getCurrentUser(), actor: await currentAuditActor(), viaAi: await runViaAi(currentAuditActor), u }));
+    expect(seen?.me).toMatchObject({ id: 7, name: "Sara" });
+    expect(seen?.u.id).toBe(7);
+    expect(seen?.actor).toEqual({ id: 7, name: "Sara", via: null });
+    expect(seen?.viaAi).toEqual({ id: 7, name: "Sara", via: "ai" });
+    expect(h.cookies).not.toHaveBeenCalled();
+    expect(actingUser()).toBeNull();
+  });
+  it("runs nothing for an account that is gone or deactivated", async () => {
+    const fn = vi.fn();
+    h.findUser.mockResolvedValueOnce(null);
+    expect(await actingAs(7, fn)).toBeNull();
+    h.findUser.mockResolvedValueOnce({ ...sara, active: false });
+    expect(await actingAs(7, fn)).toBeNull();
+    expect(fn).not.toHaveBeenCalled();
+  });
+  it("gives the owner every right, as a signed-in owner has", async () => {
+    h.findUser.mockResolvedValue({ ...sara, isOwner: true, perms: "" });
+    const me = await actingAs(1, async () => getCurrentUser());
+    expect(me?.isAdmin).toBe(true);
+    expect(me?.perms).toContain("report.record");
+  });
+  it("is entered only by the WhatsApp channel's handler, for the account carrying the sender's number", () => {
+    const callers = sourceFiles(["app", "lib", "components"]).filter((f) => /\bactingAs\s*\(/.test(code(f)));
+    expect(callers).toEqual(["lib/server/whatsapp/inbound.ts"]);
+    expect(readFileSync("lib/server/whatsapp/inbound.ts", "utf8")).toMatch(/where: \{ whatsapp: from \}/);
+  });
+});

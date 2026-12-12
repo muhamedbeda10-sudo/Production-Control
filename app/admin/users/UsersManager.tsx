@@ -14,6 +14,7 @@ import { useConfirm } from "@/components/dialogs";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { Avatar } from "@/components/UserMenu";
 import { usdText } from "@/lib/domain/ai";
+import { whatsappText } from "@/lib/domain/whatsapp";
 import { formatDate } from "@/lib/domain/format";
 import { Badge, IconTag } from "@/components/Badge";
 
@@ -34,6 +35,8 @@ interface Row {
   hiddenTabs: string;
   active: boolean;
   createdAt: Date;
+  /** Their WhatsApp number (digits with the country code): its messages reach the assistant as them (ADR 0064). */
+  whatsapp: string | null;
   /** The AI assistant: may they use it, their monthly allowance, this month's spend. */
   ai: { enabled: boolean; monthlyUsd: number; spent: number };
 }
@@ -64,7 +67,7 @@ const USER_COLS: SheetCols<Row> = {
   rights: { get: rightsOf, text: (v) => `${v}` },
   status: (u) => (u.active ? "Active" : "Deactivated"),
   screens: { get: hiddenOf, text: (v) => (v ? `${v} hidden` : "All") },
-  ai: (u) => (u.isOwner ? "Always" : u.ai.enabled ? "On" : "Off"),
+  ai: (u) => `${u.isOwner ? "Always" : u.ai.enabled ? "On" : "Off"}${u.whatsapp ? " · WhatsApp" : ""}`,
   added: { get: (u) => u.createdAt, text: (v) => (v instanceof Date ? formatDate(v) : "") },
 };
 
@@ -145,8 +148,10 @@ function FormFooter({ msg, children }: { msg: { ok: boolean; text: string } | nu
 /** An account's whole access on its form: Admin and the assistant on one
  *  row with "Copy from" (another account's rights and screens as a start),
  *  then a card per area and the notifications. */
-function AccessFields({ initial, others, owner, ai, admin: adminDefault = false }: {
+function AccessFields({ initial, others, owner, ai, whatsapp, admin: adminDefault = false }: {
   initial: Access;
+  /** The account's WhatsApp number as kept (null = none). */
+  whatsapp: string | null;
   /** The other accounts, to copy rights and screens from. */
   others: Row[];
   owner?: boolean;
@@ -198,6 +203,7 @@ function AccessFields({ initial, others, owner, ai, admin: adminDefault = false 
           </>
         )}
         <AiNote ai={ai} owner={owner} />
+        <WhatsappField number={whatsapp} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="text-muted tabnum">
@@ -230,6 +236,26 @@ function AiNote({ ai, owner }: { ai: Row["ai"] | null; owner?: boolean }) {
         <a href="/admin/ai#people" className="underline text-brand-ink font-semibold">Manage on AI settings</a>
       </div>
     </div>
+  );
+}
+
+/** The account's WhatsApp number: a message from it to the factory's number reaches the assistant as this person,
+ *  with their rights (ADR 0064). Saved with the permissions. */
+function WhatsappField({ number }: { number: string | null }) {
+  return (
+    <label className="block text-sm min-w-52 max-w-xs">
+      <span className="field-label">WhatsApp number</span>
+      <Input
+        name="whatsapp"
+        type="tel"
+        inputMode="tel"
+        autoComplete="off"
+        defaultValue={number ? whatsappText(number) : ""}
+        placeholder="+966 5x xxx xxxx"
+        className="ltr"
+        title="With the country code. Their messages to the factory's WhatsApp number reach the assistant as them, with their rights. Empty = none."
+      />
+    </label>
   );
 }
 
@@ -331,6 +357,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
           ) : (
             <span className="text-muted">Off</span>
           )}
+          {user.whatsapp && <span className="block text-xs text-muted ltr" title="Their WhatsApp messages reach the assistant as them">WhatsApp {whatsappText(user.whatsapp)}</span>}
         </td>
         <td data-label="Status">{user.active ? <Badge tone="success">Active</Badge> : <Badge tone="danger">Deactivated</Badge>}</td>
         <td data-label="Added" className="text-sm text-muted tabnum whitespace-nowrap">{formatDate(user.createdAt)}</td>
@@ -392,7 +419,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
             <input type="hidden" name="id" value={user.id} />
             {/* read as the server reads them: an old key shows as the one it became */}
             <ModalSection title="What they see and may change">
-            <AccessFields initial={fromStored(user)} others={others} owner={user.isOwner} ai={user.ai} admin={user.isAdmin} />
+            <AccessFields initial={fromStored(user)} others={others} owner={user.isOwner} ai={user.ai} whatsapp={user.whatsapp} admin={user.isAdmin} />
             </ModalSection>
             <FormFooter msg={perms.msg}>
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setExpanded(false)} disabled={perms.pending}>Close</button>
@@ -455,7 +482,7 @@ export function UsersManager({ users, myId }: { users: Row[]; myId: number }) {
               title="What they see and may change"
               hint="A new account starts closed: every screen off and no rights. Tick the screens and rights this person needs (or copy them from another account); with none ticked they see only a “No screens open to your account” page."
             >
-            <AccessFields initial={{ perms: new Set(), hidden: new Set(TABS.map((t) => t.id)) }} others={users} ai={null} />
+            <AccessFields initial={{ perms: new Set(), hidden: new Set(TABS.map((t) => t.id)) }} others={users} ai={null} whatsapp={null} />
             </ModalSection>
             <FormFooter msg={create.msg}>
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setShowCreate(false)} disabled={create.pending}>Cancel</button>

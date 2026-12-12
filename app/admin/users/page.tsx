@@ -16,7 +16,7 @@ export default async function UsersPage() {
   const [users, access, spent] = await Promise.all([
     prisma.user.findMany({
       orderBy: [{ isOwner: "desc" }, { isAdmin: "desc" }, { name: "asc" }],
-      select: { id: true, email: true, name: true, isAdmin: true, isOwner: true, perms: true, hiddenTabs: true, active: true, createdAt: true },
+      select: { id: true, email: true, name: true, isAdmin: true, isOwner: true, perms: true, hiddenTabs: true, active: true, createdAt: true, whatsapp: true },
     }),
     prisma.aiAccess.findMany(),
     prisma.aiUsage.groupBy({ by: ["userId"], where: { at: { gte: monthStart(new Date()) } }, _sum: { costUsd: true } }),

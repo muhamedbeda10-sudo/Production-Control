@@ -1,7 +1,7 @@
 import "server-only";
 import type { AiConversation, AiUsage } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { conversationTitle, type AiDeny } from "@/lib/domain/ai";
+import { conversationTitle, type AiChannel, type AiDeny } from "@/lib/domain/ai";
 
 /** One advisory lock per person, for every AI run they start: it covers the check AND the reservation across tabs and
  *  app instances. */
@@ -12,6 +12,8 @@ const lockFor = (tx: { $queryRaw: typeof prisma.$queryRaw }, userId: number) =>
 export async function reserveChatTurn(o: {
   userId: number; question: string; model: string; existing: Pick<AiConversation, "id" | "title" | "model"> | null;
   now: Date; runningWindowMs: number;
+  /** A new conversation's channel (the app's chat unless said). */
+  channel?: AiChannel;
 }) {
   return prisma.$transaction(async (tx) => {
     await lockFor(tx, o.userId);
@@ -22,7 +24,7 @@ export async function reserveChatTurn(o: {
     if (running > 0) return null;
     // the chat goes on with this question's model (each question runs on the model picked for it)
     const conversation = !o.existing
-      ? await tx.aiConversation.create({ data: { userId: o.userId, title: conversationTitle(o.question), model: o.model } })
+      ? await tx.aiConversation.create({ data: { userId: o.userId, title: conversationTitle(o.question), model: o.model, ...(o.channel && o.channel !== "app" ? { channel: o.channel } : {}) } })
       : o.existing.model === o.model ? o.existing : await tx.aiConversation.update({ where: { id: o.existing.id }, data: { model: o.model } });
     const usage = await tx.aiUsage.create({ data: {
       userId: o.userId, conversationId: conversation.id, model: o.model, question: o.question.slice(0, 500),
