@@ -4,6 +4,18 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Deploy notes
+- **Migration `20261215100000_planning_library`** (#418, ADR 0043): creates the planning library's tables (models, cut parts, gaps, sheet cut times, fin rates) seeded from the planner's files (65 / 3,350 / 145 / 10 / 3 rows), and copies `machines.csv`'s type, products and rate onto Plant setup's machines by planning code. Expand only; the planner still reads its files until #418's next step.
+
+### Changed
+- **The planning library is in the app's database** (#418 step 1, ADR 0043, TR): the planner's models, cut parts, gaps, sheet cut times and fin rates are now tables of the app (checked on the way in, every change in Change history), and machines.csv's figures sit on Plant setup's machines. Nothing reads them yet: the planner keeps its files until the next step, so no plan or figure changes.
+
+## 2026-12-12 (dev into master: reasons for rows ahead, missing attendance, orders with no parts map, Trace on today's tables)
+
+### Deploy notes
+- **Migration `20261215090000_closeout_order_from_ledger`** (#417): copies onto each Close-out row born of an old daily-log closing the order and item of that closing (blanks only), so Trace and Closing name its order once the old tables go (#419). Take the manual database backup before the merge into `master`.
+- The planner's web changed (#416): `atc-planner` rebuilds and redeploys by itself as well as the app (ADR 0040). Removed rights and screen switches stay harmlessly on the accounts that stored them.
+
 ### Added
 - **A row ahead of the stage before needs a reason** (#401, TR, LV, MB): on Read papers, a production row that takes its stage past the stage before it (welding ahead of cutting) is no longer only a warning: it is recorded only with a reason typed on the row, checked again at Confirm, and the reason is kept in the row's note (Log, Change history). Cutting is never raised by it.
 - **Missing attendance shown** (#402, TR, LV, MB): Shifts says per department and shift where its attendance comes from (papers, typed, carried from an old day) or warns, in red, when the shift recorded production with no attendance paper (counted as 0 people); the Dashboard's Workers present tile counts those shifts and opens Shifts. ADR 0042 replaces ADR 0023: nothing is carried since 09-12.
@@ -15,13 +27,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **Dead pages and an unused key** (#416): the `/import` page (an old link still opens Orders), the planner's `/plans` and `/simulate` pages (they only sent you on; a plan still opens at `/plans/view`), and the right *Fabrication — tick the pieces cut* (`cut.edit`, with its old alias `tracker.cut`), which nothing checked; an account that stores it keeps it harmlessly.
 
 ### Changed
-- **The planning library is in the app's database** (#418 step 1, ADR 0043, TR): the planner's models, cut parts, gaps, sheet cut times and fin rates are now tables of the app (checked on the way in, every change in Change history), and machines.csv's figures sit on Plant setup's machines. Nothing reads them yet: the planner keeps its files until the next step, so no plan or figure changes.
 - **Planning's Database and Settings for admins only** (#416): the Database view of Planning library leaves the menu for others, and the planner's Database and Settings screens and its `/api/db/` calls answer only an admin or the owner.
 - **Trace and the search read only today's tables** (#417, TR, LV, MB): Trace (by MO or BoM, transformers and box lines) shows the orders, stages and papers the engine counts, the weekly plans' orders (their Remark is now the plan's own) and the Close-out rows kept under the order; the search finds an order, BoM or customer in the engine's plan orders. Gone with the old daily log of before 09-12 (no longer read): Trace's *Open issues* and *Remarks* panels, the old order remarks, the ledger's *By* / *Note* columns and corrections, and who-recorded-what. No figure changes (the engine and its three locks are untouched).
-
-### Deploy notes
-- **Migration `20261215100000_planning_library`** (#418, ADR 0043): creates the planning library's tables (models, cut parts, gaps, sheet cut times, fin rates) seeded from the planner's files (65 / 3,350 / 145 / 10 / 3 rows), and copies `machines.csv`'s type, products and rate onto Plant setup's machines by planning code. Expand only; the planner still reads its files until #418's next step.
-- **Migration `20261215090000_closeout_order_from_ledger`** (#417): copies onto each Close-out row born of an old daily-log closing the order and item of that closing (blanks only), so Trace and Closing name its order once the old tables go (#419). Take the manual database backup before the merge into `master`.
 
 ## 2026-12-11 night (`12ea1a4`, dev into master: the parts window, one parts list, Free nesting from orders, Material removed)
 
