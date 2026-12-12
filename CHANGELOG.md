@@ -13,7 +13,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The planner reads its library from the app** (#418 step 2, ADR 0043, TR): before every plan build, what-if, nesting, DXF export and capacity read the planner writes the app's models, cut parts, gaps, sheet cut times and fin rates over its library files (`GET /api/planning/library`, planner key), the same bytes as today's files, so plans do not change. If the app cannot be reached, it plans on the files it has and says Production Control is not reachable.
 - **The planning library is in the app's database** (#418 step 1, ADR 0043, TR): the planner's models, cut parts, gaps, sheet cut times and fin rates are now tables of the app (checked on the way in, every change in Change history), and machines.csv's figures sit on Plant setup's machines. Nothing reads them yet: the planner keeps its files until the next step, so no plan or figure changes.
 
-## 2026-12-12 (dev into master: reasons for rows ahead, missing attendance, orders with no parts map, Trace on today's tables)
+## 2026-12-12 (`d214e75`, dev `1a7ef7e` into master: reasons for rows ahead, missing attendance, orders with no parts map, Trace on today's tables)
 
 ### Deploy notes
 - **Migration `20261215090000_closeout_order_from_ledger`** (#417): copies onto each Close-out row born of an old daily-log closing the order and item of that closing (blanks only), so Trace and Closing name its order once the old tables go (#419). Take the manual database backup before the merge into `master`.
