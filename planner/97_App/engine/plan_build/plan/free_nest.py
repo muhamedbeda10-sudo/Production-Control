@@ -121,6 +121,7 @@ def nest(job):
             F['rid'] = range(len(W), len(W) + len(F))
             got = nesting.fill_free(nesting.library(), blocks, F)
             F = F[F.rid.isin(got.rid)].assign(qty=F.rid.map(dict(zip(got.rid, got.qty))), size=F.rid.map(dict(zip(got.rid, got['size'])))) if len(got) else F.iloc[0:0]
+        nesting.tidy_blocks(blocks)                  # #450: a part's pieces kept together, as in the plan's nests
         Lf = pd.concat([W, F], ignore_index=True) if len(F) else W
         blocks = nesting.number(blocks, Lf.sort_values(['machine', 'o', 'thk', 'size', 'due', 'model', 'assy', 'part']).reset_index(drop=True))
         nesting.progress('drawings and DXF files')
