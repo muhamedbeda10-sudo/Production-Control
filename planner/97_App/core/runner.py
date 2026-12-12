@@ -490,7 +490,7 @@ _SIM = dict(proc=None, id=None, folder=None, started=None)
 
 
 def _sim_folder(cfg, did, pv, folder, start_date, first, weights, tracker_id, scenario, lead_days, per_day_units=None,
-                plan_method=None, nest_method=None, nest_preview=None):
+                plan_method=None, nest_method=None, nest_preview=None, nest_whatif=False):
     """one simulate.py work folder: input/pLAN 1.xlsx (+ weekly plan, tracker) and sched_params.json"""
     os.makedirs(os.path.join(folder, 'input'))
     _write_demand(did, pv, os.path.join(folder, 'input', 'pLAN 1.xlsx'))
@@ -505,6 +505,7 @@ def _sim_folder(cfg, did, pv, folder, start_date, first, weights, tracker_id, sc
     P.update(demand_id=did, tracker_id=tracker_id, nest_method=nest_method_value(nest_method))
     if nest_preview: P['nest_preview'] = nest_preview          # D081 rough nesting preview: 'all' (compare) or the method
     P['machines'] = plan_machines()           # ADR 0056: Plant setup's lasers and ranges, as a build gets them (None = not known)
+    if nest_whatif: P['nest_whatif'] = True   # ADR 0056: nest base and what-if (Repeat + fill, rough), asked on the What-if
     _write_backlog(cfg, folder)                # audit 03-12: the what-if takes the same open backlog as a build
     json.dump(P, open(os.path.join(folder, 'sched_params.json'), 'w', encoding='utf-8', newline='\n'), indent=1, ensure_ascii=False)
     return P
@@ -625,9 +626,10 @@ def _sim_check(cfg, did, start_date, first, sheet):
 
 
 def simulate(cfg, did, start_date, first, weights='balanced', tracker_id=None, scenario=None, lead_days=4, sheet=None, per_day_units=None,
-             plan_method=None, nest_method=None):
+             plan_method=None, nest_method=None, nest=False):
     """99_Scripts/tx/scheduler/simulate.py in 97_App/data/sims/<id>: base plan vs the what-if (urgent order, lower
-    capacity / machine down, material shortage). Writes simulation.json; nothing in the library or 90_Plans."""
+    capacity, material shortage, laser down). Writes simulation.json; nothing in the library or 90_Plans. nest (ADR 0056):
+    also nest base and what-if with Repeat + fill (the rough nesting, each day's laser), off by default."""
     with _LOCK:
         p = _SIM['proc']
         if _alive(p):
@@ -636,7 +638,8 @@ def simulate(cfg, did, start_date, first, weights='balanced', tracker_id=None, s
         sid = 'S' + dt.datetime.now().strftime('%Y%m%d-%H%M%S')
         folder = os.path.join(DATA_DIR, 'sims', sid)
         if plan_method == 'manual': plan_method = None    # D190: a what-if changes the demand, so it plans automatically
-        _sim_folder(cfg, did, pv, folder, start_date, first, weights, tracker_id, scenario, lead_days, per_day_units, plan_method, nest_method)
+        _sim_folder(cfg, did, pv, folder, start_date, first, weights, tracker_id, scenario, lead_days, per_day_units, plan_method, nest_method,
+                    nest_whatif=nest)
         proc = _sim_proc(cfg, folder)
         _SIM.update(proc=proc, id=sid, folder=folder, started=dt.datetime.now().isoformat(timespec='seconds'))
         return dict(sim_id=sid)

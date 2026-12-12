@@ -169,15 +169,16 @@ def _pull(lib, bins, D, di, days, mt, t, done):
     return got
 
 
-def preview(L, sched, method, lib=None, keep_sheets=True, rects=True, days=None):
+def preview(L, sched, method, lib=None, keep_sheets=True, rects=True, days=None, rows=None):
     """-> dict(method, totals, sheets [...], blocks [...]) for the schedule `sched` and nesting method `method`; rects = the
     piece rectangles per sheet for its picture (a plan's own preview; not needed by simulate / compare).
     days (D184) = the days to show when `sched` is the whole week: each as the week makes it (nesting.build): it takes
-    pieces of any later day of the week and has lost what the earlier days took. None = every day of `sched`."""
+    pieces of any later day of the week and has lost what the earlier days took. None = every day of `sched`.
+    rows = day rows already made (day_rows, e.g. with each day's laser set by the What-if, ADR 0056) instead of L + sched."""
     rects_on = keep_sheets and rects
     if method not in METHODS: raise ValueError(f'nest method {method!r}: not one of {METHODS}')
     lib = lib if isinstance(lib, _Lib) else _Lib(lib)
-    D = day_rows(L, sched)
+    D = day_rows(L, sched) if rows is None else rows.reset_index(drop=True)
     if not len(D):
         return dict(method=method, totals=dict(sheets=0, lower_bound=0, scrap_pct=0.0, programs=0, pulled_pcs=0, operator_sheets=0), sheets=[], blocks=[], warnings=[])
     D['pulled'] = 0

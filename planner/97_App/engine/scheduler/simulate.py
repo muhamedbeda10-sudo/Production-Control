@@ -2,7 +2,7 @@
 # then the scheduler for the base case and for the scenario. Usage:  python simulate.py <work folder>
 # <work folder>/sched_params.json: demand_file, tracker_file, start_date, weights, priority_first, so_fix, scenario.
 # Writes <work folder>/simulation.json = {base: report, scenario: report or null}.
-import glob, json, os, shutil, subprocess, sys, time
+import datetime as dt, glob, json, os, shutil, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); CL = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
 sys.path.insert(0, HERE)
 import scheduler as S
@@ -29,6 +29,28 @@ def rates_pass(W, P):
     return orders, need, start, S.read_rates(PLAN), mo_of, od_info
 
 
+def laser_view(P, PLAN, out, laser):
+    """ADR 0056: each laser's sheets, pieces and minutes per day, base and what-if (the plan build's share and laser time,
+    a laser down left out of its days), the rows no laser up cuts, and - when asked (nest_whatif) - the rough Repeat + fill
+    nesting of both. An error is shown on the What-if, its schedule still is."""
+    import laser_down as LD
+    cwd = os.getcwd(); os.environ['CL_ROOT'] = CL
+    if PLAN not in sys.path: sys.path.insert(0, PLAN)
+    os.chdir(PLAN)
+    try:
+        import pandas as pd, laser_days as LY
+        down = {}
+        if laser is not None and out['scenario']:
+            down = {x['day']: sorted(LD.down_on(laser.wins, dt.date.fromisoformat(x['date']))) for x in out['scenario']['per_day']}
+        return LY.what_if(pd.read_pickle(os.path.join(PLAN, 'L.pkl')),
+                          dict(base=out['base']['sched'], scenario=out['scenario']['sched'] if out['scenario'] else None),
+                          LD.plant(P), down, bool(P.get('nest_whatif')))
+    except Exception as e:          # noqa: BLE001 - the What-if's schedule stands; the screen says what failed
+        return dict(error=f'{type(e).__name__}: {e}')
+    finally:
+        os.chdir(cwd)
+
+
 def main():
     W = os.path.abspath(sys.argv[1]); T0 = time.time()
     P = json.load(open(os.path.join(W, 'sched_params.json'), encoding='utf-8-sig'))
@@ -52,6 +74,7 @@ def main():
         s = {(u['model'], u['so'], u['assy'], d): u['units'] for d, v in out['scenario']['sched'].items() for u in v}
         out['moved'] = [dict(model=k[0], so=k[1], assy=k[2], day=k[3], base=b.get(k, 0), scenario=s.get(k, 0))
                         for k in sorted(set(b) | set(s), key=lambda k: (k[3][3:6], k[3][:2], k[0], k[2])) if b.get(k, 0) != s.get(k, 0)]
+    out['lasers'] = laser_view(P, PLAN, out, laser)
     # D081 fast rough nesting preview of the base schedule (rectangles, seconds): sched_params nest_preview = 'all' -> totals of
     # the four nesting methods (compare) + the sheets of nest_method; = a method name -> that method only
     NPV = P.get('nest_preview')

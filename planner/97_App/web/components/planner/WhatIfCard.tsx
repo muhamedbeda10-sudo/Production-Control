@@ -25,6 +25,7 @@ export function WhatIfCard({ base, blocked, models, start, dayUnits, applied, on
   const [simErr, setSimErr] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [triedFor, setTriedFor] = useState("");
+  const [nest, setNest] = useState(false);       // ADR 0056: nest the result too (Repeat + fill, slower)
   const running = !!sim?.running;
   const load = () => {
     if (!sim?.sim_id) return;
@@ -41,7 +42,7 @@ export function WhatIfCard({ base, blocked, models, start, dayUnits, applied, on
     if (!base || problems.length) return;
     setStarting(true);
     try {
-      const r = await api.simStart({ ...base, scenario: toScenario(draft) });
+      const r = await api.simStart({ ...base, scenario: toScenario(draft), nest });
       setSim({ sim_id: r.sim_id, running: true }); setTriedFor(draftKey);
     } catch (e) { toast((e as Error).message, true); }
     setStarting(false);
@@ -67,7 +68,10 @@ export function WhatIfCard({ base, blocked, models, start, dayUnits, applied, on
             title={tried ? "Rebuild the plan preview with these changes" : "Try the changes first"}>
             {isApplied ? <Check size={15} aria-hidden /> : <Wand2 size={15} aria-hidden />}{isApplied ? "Used in the plan" : "Use in the plan"}
           </button>
-          <span className="text-sm text-muted min-w-0 flex-1">{problems.length ? <span className="text-warn-fg font-semibold">{problems.slice(0, 3).join(" · ")}</span> : "About a minute. Nothing is saved until you use it in the plan."}</span>
+          <label className="inline-flex items-center gap-2 text-sm" title="Nest base and what-if with Repeat + fill (rectangles): sheets per day and laser. Takes longer.">
+            <input type="checkbox" checked={nest} onChange={(e) => setNest(e.target.checked)} />Nest the result
+          </label>
+          <span className="text-sm text-muted min-w-0 flex-1">{problems.length ? <span className="text-warn-fg font-semibold">{problems.slice(0, 3).join(" · ")}</span> : `About a minute${nest ? ", a few more with nesting" : ""}. Nothing is saved until you use it in the plan.`}</span>
         </div>
         {simErr ? <ErrorState detail={simErr} onRetry={load} />
           : !sim ? null

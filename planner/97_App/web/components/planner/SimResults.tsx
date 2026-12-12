@@ -8,6 +8,7 @@ import { num, signed } from "@/lib/format";
 import { ChartCard, DeltaChip, Legend, rechartsTip } from "@/components/charts/kit";
 import { DataGrid, type Col } from "@/components/DataTable";
 import { Alert, Ltr, SectionCard, Segmented } from "@/components/primitives";
+import { LaserLoad } from "@/components/planner/LaserLoad";
 
 const BASE = "var(--viz-other)";
 const SCEN = "var(--viz-1)";
@@ -125,6 +126,8 @@ export function SimResults({ result, simId }: { result: SimResult; simId: string
           </div>
         </ChartCard>
       </div>
+
+      {result.lasers && <LaserLoad lasers={result.lasers} order={(d) => dateOf(result, d)} simId={simId} />}
 
       <div className="grid gap-4 2xl:grid-cols-2">
         <SectionCard icon={Hourglass} title="Late units" description={`Base ${base.late.length} · Scenario ${scenario.late.length} (${signed(scenario.late.length - base.late.length, 0)})`}

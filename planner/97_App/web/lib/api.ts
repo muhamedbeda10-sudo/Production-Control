@@ -233,13 +233,22 @@ export interface SimDay { day: string; date: string; sets: number; issued: numbe
 export interface SimLate { day: string; model: string; so: string; assy: string; set_k: number; due: string; late_days: number }
 export interface SimPlan { kpis: SimKpis; per_day: SimDay[]; sets_plan: { model: string; day: string; sets: number }[]; late: SimLate[]; seed: string; score: number; weights?: number[] }
 export interface SimMoved { model: string; so: string; assy: string; day: string; base: number; scenario: number }
-export interface SimResult { base: SimPlan; scenario: SimPlan; moved: SimMoved[]; seconds: number; need_rows?: number }
+/** ADR 0056: one laser's work on one day (minutes by the laser parameters, provisional) */
+export interface SimLaserDay { day: string; laser: string; name: string; sheets: number; pieces: number; minutes: number }
+export interface SimNotCut { day: string; model: string; thk: number; sheets: number; pieces: number; why: string }
+export interface SimLaserPlan {
+  lasers: SimLaserDay[]; not_cut: SimNotCut[];
+  /** only when the What-if was asked to nest (Repeat + fill, rectangles) */
+  nest?: { totals: { sheets: number; util_pct: number; scrap_pct: number } | null; by_day: { day: string; laser: string; sheets: number }[] };
+}
+export type SimLasers = { base: SimLaserPlan; scenario?: SimLaserPlan; notes?: unknown; error?: undefined } | { error: string };
+export interface SimResult { base: SimPlan; scenario: SimPlan; moved: SimMoved[]; seconds: number; need_rows?: number; lasers?: SimLasers }
 export interface SimParams {
   demand_file: string; tracker_file: string | null; start_date: string; weights: Weights; priority_first: string[];
   scenario: Scenario; demand_id?: string; tracker_id?: string | null;
 }
 export interface SimStatus { sim_id: string | null; running: boolean; result?: SimResult; params?: SimParams; error?: string }
-export interface SimStartBody { demand_id: string; start_date: string; first: string[]; weights: Weights; tracker_id?: string | null; scenario?: Scenario | null; lead_days?: number; sheet?: string | null; per_day_units?: DayUnits | null }
+export interface SimStartBody { demand_id: string; start_date: string; first: string[]; weights: Weights; tracker_id?: string | null; scenario?: Scenario | null; lead_days?: number; sheet?: string | null; per_day_units?: DayUnits | null; nest?: boolean }
 
 export interface CompareKpis extends SimKpis { complete_sets_total?: number; complete_sets_per_day?: number; due_infeasible_sets?: number }
 export interface CompareRow {
