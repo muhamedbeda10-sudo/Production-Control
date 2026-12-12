@@ -21,24 +21,37 @@ export const MEASURED_WINDOW_DAYS = 45;
  *  overtime hours, Settings), its department put in its pool as Shifts' roster does (ATT_ROSTER). A department with no
  *  pool (forklift, material handler, LV welding) counts nowhere. A voided row reaches here blank (H4), so it counts nothing. */
 export function measuredManHours(att: readonly (readonly Cell[])[], hrs: { short: number; overtime: number }, todaySerial: number, windowDays = MEASURED_WINDOW_DAYS): Map<CapPool, number> {
+  const out = new Map<CapPool, number>();
+  for (const [pool, days] of poolManHoursByDay(att, hrs, todaySerial - windowDays + 1, todaySerial)) {
+    const last = [...days.entries()].filter(([, h]) => h > 0).sort((a, b) => b[0] - a[0]).slice(0, MEASURED_DAYS).map(([, h]) => h);
+    if (last.length) out.set(pool, Math.round((last.reduce((s, x) => s + x, 0) / last.length) * 10) / 10);
+  }
+  return out;
+}
+
+/** Each labour pool's man-hours on one day (#531: Capacity against the day's own attendance), counted as
+ *  measuredManHours counts a day; a pool with no attendance row that day is not in it (not recorded is not nobody). */
+export function dayManHours(att: readonly (readonly Cell[])[], hrs: { short: number; overtime: number }, daySerial: number): Map<CapPool, number> {
+  const out = new Map<CapPool, number>();
+  for (const [pool, days] of poolManHoursByDay(att, hrs, daySerial, daySerial)) out.set(pool, Math.round((days.get(daySerial) ?? 0) * 10) / 10);
+  return out;
+}
+
+/** The attendance's man-hours per pool and day (serial), days `from`..`to`. */
+function poolManHoursByDay(att: readonly (readonly Cell[])[], hrs: { short: number; overtime: number }, from: number, to: number): Map<CapPool, Map<number, number>> {
   const pools = new Set<string>(CAP_POOLS);
   const byDay = new Map<CapPool, Map<number, number>>();
   for (const r of attendanceRecords(att as Cell[][])) {
     const day = r.date, pool = ATT_ROSTER[cellKey(r.dept)];
     if (typeof day !== "number" || !pool || !pools.has(pool)) continue;
     const d = Math.floor(day);
-    if (d > todaySerial || d <= todaySerial - windowDays) continue;
+    if (d > to || d < from) continue;
     const h = manHours({ present: num(r.present), overtime: num(r.overtime) }, hrs.short, hrs.overtime);
     const days = byDay.get(pool as CapPool) ?? new Map<number, number>();
     days.set(d, (days.get(d) ?? 0) + h);
     byDay.set(pool as CapPool, days);
   }
-  const out = new Map<CapPool, number>();
-  for (const [pool, days] of byDay) {
-    const last = [...days.entries()].filter(([, h]) => h > 0).sort((a, b) => b[0] - a[0]).slice(0, MEASURED_DAYS).map(([, h]) => h);
-    if (last.length) out.set(pool, Math.round((last.reduce((s, x) => s + x, 0) / last.length) * 10) / 10);
-  }
-  return out;
+  return byDay;
 }
 
 /** A transformer order of the Plan Tracker as Capacity loads it: each assembly the order makes (the four the unit needs, not

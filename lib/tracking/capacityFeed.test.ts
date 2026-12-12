@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
 import { lvTrackerRows, trTrackerRows } from "./oldTracker";
-import { commonKvaOf, lvCapacityOrder, measuredManHours, trCapacityOrder, weeklyKey, weeklyOfMos } from "./capacityFeed";
+import { commonKvaOf, dayManHours, lvCapacityOrder, measuredManHours, trCapacityOrder, weeklyKey, weeklyOfMos } from "./capacityFeed";
 import { lvOrderDemand, trOrderDemands } from "@/lib/domain/capacity";
 import { serialOf } from "@/lib/domain/dates";
 
@@ -75,6 +75,11 @@ describe("measured man-hours from the engine's attendance", () => {
     const m = measuredManHours(att, hrs, 46365);
     expect(m.get("Cut")).toBe(((4 * 8 + 3) + 2 * 8 + 2 * 8) / 2); // 46360: 35 + 16 = 51; 46361: 16
     expect(m.has("PaintingLV")).toBe(false);
+    // one day's own: that day's rows only; a pool with no row that day is not in it, a blank (voided) row counts 0
+    const d = dayManHours(att, hrs, 46361);
+    expect(d.get("Cut")).toBe(16);
+    expect(d.get("PaintingLV")).toBe(0);
+    expect(d.has("Welding")).toBe(false);
   });
   it("on the shipped inputs every pool with a paper has a figure", () => {
     const m = measuredManHours(inp.att, hrs, serialOf("2026-12-09")!);

@@ -1,4 +1,5 @@
 import "server-only";
+import { parseISODate } from "@/lib/domain/dates";
 import { getDailyView, runSimulation } from "@/lib/server/capacity";
 import { MAX_SIM_DAYS, parseMix, parseSimInput } from "@/lib/domain/capacity";
 import { PRODUCT_LINES, SHOP_LINES } from "@/lib/domain/lines";
@@ -27,21 +28,23 @@ const ITEM = {
 } as const;
 type MixIn = { line: string; code: string; qty: number; fg?: string };
 
-export const getCapacityDay: ReadTool<{ mix?: MixIn[]; kva?: number }> = {
+export const getCapacityDay: ReadTool<{ mix?: MixIn[]; kva?: number; day?: string }> = {
   kind: "read", cacheable: true, name: "get_capacity_day", title: "Reading the plant's daily capacity",
   tabs: TABS,
-  description: "The plant's capacity for one day (both lines): each machine group's and labour pool's load against what it can do for the day's mix (by default each item's daily target as set on the Capacity screen — read them in the result's mix), the bottleneck (highest load / capacity), the expected output per item, complete units per line, and the setup's gaps (figures still a placeholder). Give mix to ask 'can we make X a day': the mix is the WHOLE day, items left out count as 0 — to add to the targets, read the targets first and send them with the change. kva = the transformers' size. Use for 'what is our bottleneck', 'can we make 40 TX a day', 'how much can painting do'.",
+  description: "The plant's capacity for one day (both lines): each machine group's and labour pool's load against what it can do for the day's mix (by default each item's daily target as set on the Capacity screen — read them in the result's mix), the bottleneck (highest load / capacity), the expected output per item, complete units per line, and the setup's gaps (figures still a placeholder). Give mix to ask 'can we make X a day': the mix is the WHOLE day, items left out count as 0 — to add to the targets, read the targets first and send them with the change. kva = the transformers' size. Use for 'what is our bottleneck', 'can we make 40 TX a day', 'how much can painting do'. day = a recorded day: each department's man-hours are that day's attendance (people present × the shift + overtime, both shifts, as Shifts counts them) instead of its usual figure, so the load against them shows where the day's crews squeeze the plan (both shops: TR and the box shop LV + MB); `attendance` lists each pool's man-hours that day and the pools with no attendance row that day (they keep their usual figure). Use for 'do we have enough people today', 'where does today's attendance squeeze us'.",
   schema: {
     type: "object", additionalProperties: false,
     properties: {
       mix: { type: "array", maxItems: 100, items: ITEM, description: "The day's mix; omitted = the daily targets." },
       kva: { type: "number", minimum: 0, maximum: 100000, description: "The transformers' kVA. Default: the most common open kVA." },
+      day: { type: "string", format: "date", description: "A day (YYYY-MM-DD, not after today): its attendance's man-hours replace each department's usual figure." },
     },
   },
-  run: guarded(async (input) => {
+  run: guarded(async (input, ctx) => {
     const m = parseMix(input.mix ?? null, input.kva ?? null);
     if (typeof m === "string") return { ok: false, text: m };
-    return json(await getDailyView(m.mix, m.kva), LINK);
+    if (input.day !== undefined && (parseISODate(input.day) === null || input.day > ctx.todayISO)) return { ok: false, text: "day is a day not after today, YYYY-MM-DD." };
+    return json(await getDailyView(m.mix, m.kva, input.day ?? null), LINK);
   }, "read the capacity"),
 };
 
