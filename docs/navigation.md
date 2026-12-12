@@ -2,7 +2,7 @@
 
 **The shell** (`components/AppNav.tsx`, `.app-side` / `.app-top` in `app/globals.css`) is an enterprise one: a deep slate **sidebar** down the left and a white **top bar** over the page.
 **Three levels, one home each** (Beda, 3 Dec 2026, spec #103; the model is `lib/domain/appNav.ts`, tested — the sidebar, the top bar, the phone's bar and drawer and the search all draw it):
-- a **section** is an entry of the sidebar and a tab of the phone's bar, in the app's two priorities with the assistant first (ADR 0058, #513): **Assistant** · **Tracking** · **Planning**, and **Setup** for whoever has tools; `/` opens the assistant for whom it is open, else the first screen they see;
+- a **section** is an entry of the sidebar and a tab of the phone's bar, in the app's two priorities with the assistant first (ADR 0059, #513): **Assistant** · **Tracking** · **Planning**, and **Setup** for whoever has tools; `/` opens the assistant for whom it is open, else the first screen they see;
 - a **page** is named at the start of the top bar (`components/TopPlace.tsx`); pressing the name lists the section's pages: Assistant, Tracking [Dashboard · Plan Tracker · Trace · Log · Shifts · Closing], Planning [Orders · Plans · Machine plan · Capacity], Setup [Plant · Planning library · Users · Change history];
 - a **view** is a screen of one page, on the switch after the name: Closing [Waiting · Closed], Shifts [Attendance · Machine stops], Plant [Machines · Workers], Users [Accounts · AI assistant · Feature flags] (a picker when there are more than three views).
 A page left with one view an account may open is that view under its own name, and one left with none is not listed.

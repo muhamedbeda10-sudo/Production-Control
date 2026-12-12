@@ -148,7 +148,7 @@ describe("ADR 0009: tabs — a new account and the No access page", () => {
   });
 });
 
-describe("homePath: where / opens (ADR 0058)", () => {
+describe("homePath: where / opens (ADR 0059)", () => {
   it("opens the assistant for whom it is open, else the first screen", () => {
     expect(homePath(true, new Set(["tracker"]))).toBe("/ai");
     expect(homePath(false, new Set())).toBe("/tracker");

@@ -24,7 +24,7 @@ import { signOut } from "@/lib/signOut";
 import { Drawer } from "@/components/Modal";
 import { toneAt } from "@/lib/domain/tones";
 
-/** The phone's bottom bar, in its order (ADR 0058); Setup is behind More. */
+/** The phone's bottom bar, in its order (ADR 0059); Setup is behind More. */
 const BOTTOM_SECTIONS: readonly SectionId[] = ["assistant", "tracking", "planning"];
 /** The sections whose pages show either line: a link between them keeps the line on screen. */
 const LINE_SECTIONS: ReadonlySet<SectionId> = new Set(["tracking"]);

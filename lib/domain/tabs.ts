@@ -190,7 +190,7 @@ export function firstVisiblePath(hidden: ReadonlySet<string>): string | null {
   return own ? hrefWithLine(pick.paths[0], own) : pick.paths[0];
 }
 
-/** Where "/" opens (ADR 0058): the assistant, the app's front door, for whom it
+/** Where "/" opens (ADR 0059): the assistant, the app's front door, for whom it
  *  is open; else the first screen the person sees. */
 export function homePath(assistant: boolean, hidden: ReadonlySet<string>): string | null {
   return assistant ? "/ai" : firstVisiblePath(hidden);

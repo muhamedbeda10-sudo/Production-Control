@@ -5,7 +5,7 @@ import { homePath } from "@/lib/domain/tabs";
 
 export const dynamic = "force-dynamic";
 
-// The home page has no screen of its own (lib/domain/tabs homePath, ADR 0058): the
+// The home page has no screen of its own (lib/domain/tabs homePath, ADR 0059): the
 // assistant while the server has its key (the owner sees it without one, to set
 // it up, but does not land there), else the first screen the person sees.
 export default async function Home() {

@@ -1,6 +1,6 @@
 // The app's one menu (spec #103, Beda 3 Dec 2026): three levels, the same on a
 // phone and a laptop. Its sections follow the app's two priorities with the
-// assistant first (ADR 0058, epic #509): AI assistant, Tracking, Planning, Setup.
+// assistant first (ADR 0059, epic #509): AI assistant, Tracking, Planning, Setup.
 //   SECTION  the sidebar and the phone's bottom bar — a question of the plant
 //   PAGE     the name in the top bar; pressing it lists the section's pages
 //   VIEW     a switch after the name — the screens that are one page's faces
@@ -181,7 +181,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     const open = pages.filter((p): p is NavPage => p !== null);
     return open.length ? { id, label, icon, on: open.some((p) => p.on), pages: open } : null;
   };
-  // ---- the assistant: the front door (ADR 0058) — records papers, answers where an MO or a part is, plans with you
+  // ---- the assistant: the front door (ADR 0059) — records papers, answers where an MO or a part is, plans with you
   const assistantPage = page({ id: "assistant", href: "/ai", label: "AI assistant", icon: "ai", title: "Ask about any MO or part, read papers into records, plan and nest with you — every change on a card",
     open: !!a.ai, on: under("/ai") });
   // ---- Dashboard: Tracking's main page (Beda 09-12 17:23): the plant at a glance, the report's Excel file

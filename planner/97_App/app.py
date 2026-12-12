@@ -366,7 +366,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, manual_plan.check(CFG, b['session_id'], b.get('layout')))
             if u.path == '/api/manual/save':            # D190 the draft layout of a session
                 b = self._json()
-                return self._send(200, manual_plan.save(b['session_id'], b.get('layout'), b.get('note')))
+                return self._send(200, manual_plan.save(b['session_id'], b.get('layout'), b.get('note'),
+                                                        **({'if_saved': b['if_saved']} if 'if_saved' in b else {})))
             if u.path == '/api/compare/start':
                 b = self._json()
                 return self._send(200, runner.compare_objectives(CFG, b['demand_id'], b['start_date'], b.get('first') or [],
