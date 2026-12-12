@@ -187,13 +187,11 @@ export async function saveMachineRecord(input: MachineInput, ifUpdatedAt?: Date)
   if (id) {
     const before = await prisma.machine.findUnique({ where: { id } });
     if (!before) throw GONE("machine");
-    if (ifUpdatedAt && before.updatedAt.getTime() !== ifUpdatedAt.getTime()) throw new UserError("The machine changed in Plant setup since it was read: ask again.", "stale");
     const move = deptMoveRefusal(before.dept, center.dept, before.dept === center.dept ? 0 : await machineRecordCount(id));
     if (move) throw new UserError(move);
-    // where updatedAt too: a save between the read above and this one is not written over
-    await noDuplicate("machine", () => prisma.machine.update({ where: { id, updatedAt: before.updatedAt }, data })).catch((e) => {
-      if (isNotFound(e)) throw new UserError("The machine changed in Plant setup since it was read: ask again.", "stale");
-      throw e;
+    // only while it is as it was read (by the caller, else just above): a save in between is not written over
+    await noDuplicate("machine", () => prisma.machine.update({ where: { id, updatedAt: ifUpdatedAt ?? before.updatedAt }, data })).catch((e) => {
+      throw isNotFound(e) ? new UserError("The machine changed in Plant setup since it was read: ask again.", "stale") : e;
     });
   } else {
     await noDuplicate("machine", () => prisma.machine.create({ data }));

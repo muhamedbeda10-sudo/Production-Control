@@ -1,6 +1,7 @@
 import "server-only";
 import { formatFigure } from "@/lib/domain/format";
 import { MIN_DAYS } from "@/lib/domain/laserTimes";
+import { round1 as r1 } from "@/lib/domain/shifts";
 import { laserTimes, saveLaserFigures, type LaserTimes } from "@/lib/server/laserTimes";
 import { proposeTool } from "../actions";
 import { guarded, json } from "./result";
@@ -16,7 +17,6 @@ const PERIOD = { from: { ...DATE, description: "First day (default: 60 days befo
 
 const pct = (v: number | null) => (v === null ? "none (100 %)" : `${formatFigure(v, 1)} %`);
 const min = (v: number | null) => (v === null ? "none" : `${formatFigure(v, 1)} min a sheet`);
-const r1 = (v: number) => Math.round(v * 10) / 10;
 
 const laserOf = (l: LaserTimes) => ({
   laser: l.code, machine: `${l.machine.name} (${l.machine.code})`, plantSetup: { speedPct: l.now.speedPct, handlingMin: l.now.handlingMin },

@@ -296,7 +296,7 @@ function MachineForm({ machine, centers, sites, workers, defaultCenterId, onClos
 // ---- the page ----
 
 const thkText = (m: MachineDTO) => (m.thkMinMm === null && m.thkMaxMm === null ? "" : `${m.thkMinMm ?? "…"}–${m.thkMaxMm ?? "…"} mm`);
-const speedText = (m: MachineDTO) => [
+const planFiguresText = (m: MachineDTO) => [
   m.cutSpeedPct === null ? "" : `speed ${formatFigure(m.cutSpeedPct, 1)}%`,
   m.handlingMinPerSheet === null ? "" : `handling ${formatFigure(m.handlingMinPerSheet, 1)} min/sheet`,
 ].filter(Boolean).join(" · ");
@@ -311,7 +311,7 @@ function MachineRow({ m, onOpen }: { m: MachineDTO; onOpen: () => void }) {
           {m.planCode && <Badge tone="info" className="ltr">{m.planCode}</Badge>}
         </span>
         <span className="block text-xs text-muted ltr tabnum">
-          {[m.code, thkText(m), speedText(m), parsePlantLines(m.productLines).length === 1 ? SHOP_LABEL[parsePlantLines(m.productLines)[0]] : ""].filter(Boolean).join(" · ")}
+          {[m.code, thkText(m), planFiguresText(m), parsePlantLines(m.productLines).length === 1 ? SHOP_LABEL[parsePlantLines(m.productLines)[0]] : ""].filter(Boolean).join(" · ")}
         </span>
         <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted">
           <Users size={12} aria-hidden /> {m.crew.length === 0 ? "No crew" : `${m.crew.length} worker${m.crew.length === 1 ? "" : "s"}${main ? ` · ${main} main` : ""}`}

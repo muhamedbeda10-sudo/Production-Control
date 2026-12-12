@@ -29,4 +29,4 @@ ADR 0057's rule times the cut and the pierces only: the plant's one timed sheet 
 - Every plan built after an approval has longer Bodor hours (sheets x handling) and the day's share between the Bodors weighs it; days, quantities and pull-aheads do not change (hours are information).
 - The What-if's laser days and the Capacity notes name the handling per laser beside the speed setting.
 - The planner API number goes 1 -> 2 (the new call and the machine record's `handling`): an app and a planner out of step say so on Planning.
-- A shift's hours are Plant setup's (8 + 3 overtime); a plant change of the shifts there moves the fit with it.
+- A shift's hours are the machine's own in Plant setup (its Capacity figures `shiftHours` + `otHours`, 8 + 3 on the Bodors), not the Shifts settings' man-hour figures; a change there moves the fit with it. A stop's shift is read by the factory's shift times (`shiftNow`, the attendance papers' 07:00 / 19:00).

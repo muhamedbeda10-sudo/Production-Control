@@ -97,9 +97,15 @@ def figure(tab, code, cls, thk):
     return None, 0.0, 'no laser parameters in the library'
 
 
+def terms(cut_mm, pierces, speed, pierce_s, setting=1.0):
+    """the rule's cut and pierce terms, in minutes: (cut length / (cut speed x speed setting), pierces x time per pierce);
+    no speed = no parameters = (0, 0)"""
+    return (cut_mm / (speed * setting) / 60, pierces * pierce_s / 60) if speed else (0.0, 0.0)
+
+
 def minutes(cut_mm, pierces, speed, pierce_s, setting=1.0, sheets=0.0, handling=0.0):
     """the rule: cut length / (cut speed x speed setting) + pierces x time per pierce + sheets x handling, in minutes"""
-    return ((cut_mm / (speed * setting) + pierces * pierce_s) / 60 if speed else 0.0) + sheets * handling
+    return sum(terms(cut_mm, pierces, speed, pierce_s, setting)) + sheets * handling
 
 
 def _contour(points):
@@ -126,10 +132,16 @@ def geometry(L):
     import nesting                 # here: the tests of the rule need no nesting engine
     lib, out = nesting.library(), []
     for _, r in L.iterrows():
-        s = lib.shape(r, nesting.group_of(r))
-        mm, n = piece(s, lib.O.get(s.get('outline')))
+        mm, n, _ = shaped(lib, r)
         out.append((mm * float(r.qty), n * float(r.qty)))
     return out
+
+
+def shaped(lib, r):
+    """(cut mm, pierces, shape) of ONE piece of a plan row by the nesting library's resolver (nesting.Library.shape)"""
+    from nesting import group_of
+    s = lib.shape(r, group_of(r))
+    return (*piece(s, lib.O.get(s.get('outline'))), s)
 
 
 class Timer:

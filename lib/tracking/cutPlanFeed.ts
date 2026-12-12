@@ -17,6 +17,13 @@ import type { Item } from "@/lib/domain/constants";
 import { cellKey, cellText } from "./cells";
 import { TX_ITEM } from "./oldTracker";
 
+/** The MOs a paper row is for (where the engine placed it, and the one it names) and its BoM: the row's own, else the
+ *  BoM of the first of those MOs on the Plan Tracker ("" when none). */
+export function rowOrders(r: Pick<CutLogRow, "placed" | "mo" | "bom">, bomOfMo: (mo: string) => string | null): { mos: string[]; bom: string } {
+  const mos = [...new Set([...r.placed.map((p) => p.mo), ...(r.mo ? [r.mo] : [])])];
+  return { mos, bom: r.bom || mos.map(bomOfMo).find(Boolean) || "" };
+}
+
 /** A part name compared: letters and digits only. */
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -135,8 +142,8 @@ export function lineCuts(lines: readonly CutLine[], rows: readonly CutLogRow[], 
   let unmatched = 0;
   const inWindow = rows.filter((r) => r.day >= ctx.from && (ctx.to === null || r.day <= ctx.to)).sort((a, b) => a.day - b.day || a.at - b.at);
   for (const r of inWindow) {
-    const mos = [...new Set([...r.placed.map((p) => p.mo), ...(r.mo ? [r.mo] : [])])];
-    const bom = (r.bom || mos.map(ctx.bomOfMo).find(Boolean) || "").toLowerCase();
+    const { mos, bom: rowBom } = rowOrders(r, ctx.bomOfMo);
+    const bom = rowBom.toLowerCase();
     const fits = bom ? lines.filter((l) => l.item.toUpperCase() === r.item && cellKey(l.model) === bom && (l.from ?? r.day) <= r.day) : [];
     if (!fits.length) continue; // not a component of this plan's
     if (ctx.ownMoOnly && mos.length && !fits.some((l) => mos.includes(cellKey(l.mo)))) { unmatched += r.qty; continue; }

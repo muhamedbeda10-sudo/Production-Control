@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitLaser, MIN_DAYS, stopShiftOf, type LaserDay } from "./laserTimes";
+import { fitLaser, MIN_DAYS, type LaserDay } from "./laserTimes";
 
 // A laser that cuts at `pct` % of its parameter speed and handles a sheet in `h` minutes, on days of different work.
 function days(pct: number, h: number, n: number, noise = (_: number) => 0): LaserDay[] {
@@ -53,11 +53,3 @@ describe("how long the lasers really take (#526, ADR 0068)", () => {
   });
 });
 
-describe("ADR 0068: a stop counts in the shift it started in", () => {
-  it("books a stop by its start time on the factory clock", () => {
-    expect(stopShiftOf("2026-12-05", "09:30")).toEqual({ day: "2026-12-05", shift: "day" });
-    expect(stopShiftOf("2026-12-05", "19:00")).toEqual({ day: "2026-12-05", shift: "night" });
-    expect(stopShiftOf("2026-12-05", "02:15")).toEqual({ day: "2026-12-04", shift: "night" }); // after midnight: the night before
-    expect(stopShiftOf("2026-12-05", null)).toBeNull();
-  });
-});

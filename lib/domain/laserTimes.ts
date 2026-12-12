@@ -9,8 +9,6 @@
 // setting is a machine setting the owner reads off the laser); the setting is proposed only when the days, fitted for
 // both, pin it down. Nothing is saved here: a proposal goes on a card, and Plant setup changes only once approved.
 // Pure: no server, no database.
-import { addDaysISO } from "./dateSlicer";
-import { clockMinutes } from "./downtime";
 import { MAX_HANDLING_MIN, MAX_SPEED_PCT } from "./plant";
 
 /** One laser's day as the papers and the shifts give it. */
@@ -52,19 +50,6 @@ export interface LaserFit {
   /** The figures to put in Plant setup, or null when the days do not say enough (why). */
   propose: LaserSetting | null;
   why: string;
-}
-
-/** Where the shifts turn on the factory clock: the day shift from 07:00, the night shift from 19:00 to 07:00 the next
- *  morning (the attendance papers' 07:00–16:00 and 19:00–04:00, each with its overtime after it). */
-const DAY_FROM = 7 * 60, NIGHT_FROM = 19 * 60;
-
-/** The shift a stop that started at `startTime` on `dateISO` is in: its day and "day" / "night" (a night stop after
- *  midnight is the night shift of the day before). null when the stop has no start time (an old duration-only one). */
-export function stopShiftOf(dateISO: string, startTime: string | null): { day: string; shift: "day" | "night" } | null {
-  const m = startTime ? clockMinutes(startTime) : null;
-  if (m === null) return null;
-  if (m < DAY_FROM) return { day: addDaysISO(dateISO, -1), shift: "night" };
-  return { day: dateISO, shift: m < NIGHT_FROM ? "day" : "night" };
 }
 
 /** The fewest usable days a proposal rests on. */
@@ -132,21 +117,24 @@ export function fitLaser(days: readonly LaserDay[], now: LaserSetting): LaserFit
   const b = out.both;
   const speedHolds = b && b.handlingMin > 0 && b.speedPct <= MAX_SPEED_PCT && b.seSpeedPct <= MAX_REL_SE_SPEED * b.speedPct
     && b.seHandlingMin <= MAX_REL_SE_HANDLING * b.handlingMin && Math.abs(b.speedPct - (now.speedPct ?? 100)) >= MIN_SPEED_STEP;
-  const pick: LaserSetting | null = speedHolds
-    ? { speedPct: round(b.speedPct, 1), handlingMin: round(b.handlingMin, 0.5) }
-    : h > 0 && seH <= MAX_REL_SE_HANDLING * h ? { speedPct: now.speedPct, handlingMin: round(h, 0.5) } : null;
-  if (!pick || !(pick.handlingMin! > 0)) {
-    out.why = h <= 0
-      ? "At the speed setting in Plant setup the pieces alone take the whole day: no time is left for handling. The setting, the papers or the shift hours read wrong."
-      : pick ? `The days give ${round(h, 0.05)} min a sheet: under half a minute, nothing to put in Plant setup.`
-      : `The days disagree too much (handling ${round(h, 0.5)} ± ${round(seH, 0.5)} min a sheet): more days are needed.`;
+  if (!speedHolds && h <= 0) {
+    out.why = "At the speed setting in Plant setup the pieces alone take the whole day: no time is left for handling. The setting, the papers or the shift hours read wrong.";
     return out;
   }
-  if (pick.handlingMin! > MAX_HANDLING_MIN) {
+  if (!speedHolds && seH > MAX_REL_SE_HANDLING * h) {
+    out.why = `The days disagree too much (handling ${round(h, 0.5)} ± ${round(seH, 0.5)} min a sheet): more days are needed.`;
+    return out;
+  }
+  const pick = speedHolds ? { speedPct: round(b.speedPct, 1), handlingMin: round(b.handlingMin, 0.5) } : { speedPct: now.speedPct, handlingMin: round(h, 0.5) };
+  if (pick.handlingMin <= 0) {
+    out.why = `The days give ${round(speedHolds ? b.handlingMin : h, 0.05)} min a sheet: under half a minute, nothing to put in Plant setup.`;
+    return out;
+  }
+  if (pick.handlingMin > MAX_HANDLING_MIN) {
     out.why = `${pick.handlingMin} min a sheet is more than Plant setup takes (${MAX_HANDLING_MIN}): the papers or the shift hours read wrong.`;
     return out;
   }
-  if (pick.speedPct === now.speedPct && now.handlingMin !== null && Math.abs(pick.handlingMin! - now.handlingMin) < 0.5) {
+  if (pick.speedPct === now.speedPct && now.handlingMin !== null && Math.abs(pick.handlingMin - now.handlingMin) < 0.5) {
     out.why = "Plant setup already holds what the days say.";
     return out;
   }
