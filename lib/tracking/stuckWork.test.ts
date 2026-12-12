@@ -1,10 +1,10 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ENG, LOG_COLS, type Cell, type LogCheck } from "./engine";
+import { ENG, LOG_COLS, moKey, type Cell, type LogCheck } from "./engine";
 import { readInputsFile } from "./numberLock";
 import { lvTrackerRows, trTrackerRows } from "./oldTracker";
-import { STUCK_PAPER_DAYS, papersByMo, stuckCount, stuckWorkMarkdown, stuckWorkOf } from "./stuckWork";
-import { cellKey } from "./cells";
+import { STUCK_PAPER_DAYS, papersByMo, stuckWorkMarkdown, stuckWorkOf } from "./stuckWork";
+import { countOn } from "./watchList";
 import { isoOf } from "@/lib/domain/dates";
 
 const base = readInputsFile(fileURLToPath(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url)));
@@ -18,23 +18,23 @@ describe("ADR 0063: an order has stopped when its line recorded papers and none 
   const { last, days: lineDays } = papersByMo(run.log, run.checks, today);
   const since = lineDays.TR[STUCK_PAPER_DAYS - 1];
   it("lists only open, started orders with something left and no paper on the last recorded days", () => {
-    expect(stuckCount(s)).toBeGreaterThan(0); // the fixture's 08-12 has TR orders started before the app and not moved since
+    expect(countOn(s.byLine)).toBeGreaterThan(0); // the fixture's 08-12 has TR orders started before the app and not moved since
     for (const o of [...s.byLine.TR, ...s.byLine.LV, ...s.byLine.MB]) {
       expect(o.remaining).toBeGreaterThan(0);
-      for (const mo of o.mo.split("+")) expect(last.get(cellKey(mo)) ?? -1).toBeLessThan(lineDays[o.line][STUCK_PAPER_DAYS - 1]);
+      for (const mo of o.mo.split(/\s*\+\s*/)) expect(last.get(moKey(mo)) ?? -1).toBeLessThan(lineDays[o.line][STUCK_PAPER_DAYS - 1]);
       expect(o.waitsAt).not.toBe("");
     }
   });
   it("leaves out an order a paper moved on the last recorded days", () => {
-    const moved = run.tr.find((r) => r.status !== "closed" && r.remaining > 0 && (last.get(cellKey(r.mo)) ?? -1) >= since);
+    const moved = run.tr.find((r) => r.status !== "closed" && r.remaining > 0 && (last.get(moKey(r.mo)) ?? -1) >= since);
     expect(moved).toBeDefined();
     expect(s.byLine.TR.some((o) => o.mo === moved!.mo)).toBe(false);
   });
   it("puts a TR order at its first making stage not done, by component", () => {
-    for (const o of s.byLine.TR.filter((x) => !x.onHold)) expect(o.waitsAt).toMatch(/ · (Cutting|Welding|Shot blasting|Painting)$/);
+    for (const o of s.byLine.TR.filter((x) => !x.onHold)) expect(o.waitsAt).toMatch(/ · (Fabrication|Welding|Shot Blast|Painting)$/);
   });
   it("judges nothing before a line has enough recorded days, and a paper dated after today is no recorded day", () => {
-    expect(stuckCount(stuckWorkOf(run, Math.min(...days) - 1))).toBe(0);
+    expect(countOn(stuckWorkOf(run, Math.min(...days) - 1).byLine)).toBe(0);
   });
   it("judges each line on its own recorded days", () => {
     for (const l of ["TR", "LV", "MB"] as const) expect(s.paperDays[l]).toEqual(lineDays[l].slice(0, STUCK_PAPER_DAYS).map(isoOf));
