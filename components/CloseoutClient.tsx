@@ -330,7 +330,7 @@ function Row({ e, day, knownSois, canEdit, inGroup }: {
       onSelect: async () => {
         const ok = await confirmDelete({
           title: "Delete this Close-out row?",
-          body: <>The row leaves the log. What the Plan Tracker shows finished for it waits again under Waiting to close.</>,
+          body: <>The row leaves the log. What the Plan Tracker shows finished for it waits again under Finished, not on Closing yet.</>,
           items: [`${what} · ${e.product} ×${e.qty}${e.soi ? ` · ${e.soi}` : ""}`],
           confirmLabel: "Delete row",
           danger: true,
@@ -452,7 +452,7 @@ function MergedRow({ g, day, knownSois, canEdit }: {
       onSelect: async () => {
         const ok = await confirmDelete({
           title: `Delete the ${g.rows.length} rows of this line?`,
-          body: <>The rows leave the log. What the Plan Tracker shows finished for them waits again under Waiting to close.</>,
+          body: <>The rows leave the log. What the Plan Tracker shows finished for them waits again under Finished, not on Closing yet.</>,
           items: g.rows.map((r) => `${r.closeoutMo || r.product} · ${formatDate(r.dateISO)} · ×${r.qty}${r.soi ? ` · ${r.soi}` : ""}`),
           confirmLabel: `Delete ${g.rows.length} rows`,
           danger: true,
@@ -671,7 +671,7 @@ export function CloseoutClient({
         {entries.length === 0 ? (
           <TableEmpty
             title={day === "all" ? "Nothing is waiting to be closed" : singleDayOf(day) ? `Nothing waiting from ${formatDate(singleDayOf(day))}` : `Nothing waiting ${closeoutScopeLabel(day)}`}
-            hint="Rows come in from Waiting to close above (transformers: delivered · LV: done) and leave for the Closed dashboard once they are ticked Done."
+            hint="Rows come in from Finished, not on Closing yet above (transformers: delivered · LV: done) and leave for the Closed dashboard once they are ticked Done."
             action={elsewhereLink || undefined}
           />
         ) : picked.length === 0 ? (

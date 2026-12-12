@@ -468,9 +468,9 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
     // filters stay put and ONLY the table scrolls (its header pinned).
     <div className="tracker-view view-pinned print-flow md:flex md:flex-col md:h-[var(--page-fill)]">
       {head}
-      <TrackerScope filters={activeFilters} onReset={resetFilters} />
 
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} showReset={false} hasActive={activeFilters.length > 0} exportHere={false}
+        scope={<TrackerScope filters={activeFilters} onReset={resetFilters} />}
         head={<><LinePicker mode="route" /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / FG / SEC…" settle />{barTools}</>}
       >
         <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />

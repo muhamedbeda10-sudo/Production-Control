@@ -9,7 +9,8 @@ export interface TrackerFilter {
   onClear: () => void;
 }
 
-/** The tracker's active filters as chips, each cleared on a click — in sight
+/** The tracker's active filters as chips, each cleared on a click — in the
+ *  top bar with the filters (FilterBar's `scope`, Beda 12-12, #457), in sight
  *  even when a phone's filter controls are folded. Nothing when none is set:
  *  the filter bar already counts the rows. */
 export function TrackerScope({ filters, onReset }: {
@@ -18,7 +19,7 @@ export function TrackerScope({ filters, onReset }: {
 }) {
   if (filters.length === 0) return null;
   return (
-    <div role="group" aria-label="Active tracker filters" className="tracker-scope no-print mb-2 flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+    <div role="group" aria-label="Active tracker filters" className="tracker-scope no-print flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
       {filters.map((filter) => (
         <button
           key={filter.key} type="button" className="tracker-filter"
