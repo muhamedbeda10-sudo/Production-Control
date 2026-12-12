@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PLAN_IMPORT_MAX_BYTES } from "@/lib/domain/planImport";
 import { lineParam } from "@/lib/domain/lines";
+import { serialOf } from "@/lib/domain/dates";
 
 // The pieces the server actions' schemas are built from (ADR 0035, #288). A schema lives in lib/schemas/<screen>.ts,
 // beside the others of its screen; a message written here is a sentence for the person (it reaches the screen as the
@@ -27,6 +28,9 @@ export const typed = (max: number, what: string) => formText(max, `The ${what} i
 
 /** Whatever was sent, as text (absent: ""), untrimmed: the reader that takes it judges it. */
 export const anyText = z.preprocess((v) => String(v ?? ""), z.string());
+
+/** A calendar day as YYYY-MM-DD (a real date), refused with `message`. */
+export const isoDay = (message: string) => z.string({ error: message }).refine((s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && serialOf(s) !== null, { error: message });
 
 /** A file picked in a form. */
 export const file = (message: string) => z.instanceof(File, { error: message });

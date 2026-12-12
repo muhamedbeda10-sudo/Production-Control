@@ -27,6 +27,13 @@
     "lib/server/ai/guides/core.ts": 1,
     "lib/server/ai/tools/floorReads.ts": 1
   },
+  "daily report": {
+    "components/ShiftHistory.tsx": 2,
+    "lib/server/ai/tools/floorReads.ts": 1,
+    "lib/server/ai/tools/productionReport.ts": 1,
+    "lib/tracking/excelReport.ts": 5,
+    "lib/tracking/mtrSync.ts": 1
+  },
   "delivery note": {},
   "env switch": {},
   "golden file": {},

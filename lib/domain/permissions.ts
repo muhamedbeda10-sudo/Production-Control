@@ -96,6 +96,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
     name: "Recording",
     perms: [
       { key: "report.record", label: "Read papers — record, fix & void", desc: "Read papers on the Plan Tracker bar (the AI reads the photo or file, the rows are reviewed, Confirm records them) for the lines whose Plan Tracker the person sees, and fix, void or put back a recorded row on the Log. Also types any department's attendance on Shifts. The papers kept open to whom sees the Log or records them" },
+      { key: "report.delays", label: "Management report — delay notes", desc: "On Dashboard › Management report: type a delayed MO's delay reason (fixed list), recovery plan and expected completion date, every line. Each note is kept in Change history" },
     ],
   },
   {
