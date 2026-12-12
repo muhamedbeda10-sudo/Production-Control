@@ -3,23 +3,25 @@ import { describe, expect, it } from "vitest";
 import { ENG, LOG_COLS, type Cell, type LogCheck } from "./engine";
 import { readInputsFile } from "./numberLock";
 import { lvTrackerRows, trTrackerRows } from "./oldTracker";
-import { STUCK_PAPER_DAYS, lastPaperByMo, stuckCount, stuckWorkMarkdown, stuckWorkOf } from "./stuckWork";
+import { STUCK_PAPER_DAYS, papersByMo, stuckCount, stuckWorkMarkdown, stuckWorkOf } from "./stuckWork";
 import { cellKey } from "./cells";
+import { isoOf } from "@/lib/domain/dates";
 
 const base = readInputsFile(fileURLToPath(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url)));
 const days = ENG.logDays(base, undefined, 1e9);
 const out = ENG.computeAll({ ...structuredClone(base), rd: days[0], shift: "Shift: Day + Night" });
 const run = { tr: trTrackerRows(out), lv: lvTrackerRows(out), log: base.log, checks: out.result.logChecks };
 
-describe("the work that stopped (#523)", () => {
-  const s = stuckWorkOf(run, days);
-  const last = lastPaperByMo(run.log, run.checks);
-  const since = days[STUCK_PAPER_DAYS - 1];
+describe("ADR 0063: an order has stopped when its line recorded papers and none were on it (#523)", () => {
+  const today = days[0];
+  const s = stuckWorkOf(run, today);
+  const { last, days: lineDays } = papersByMo(run.log, run.checks, today);
+  const since = lineDays.TR[STUCK_PAPER_DAYS - 1];
   it("lists only open, started orders with something left and no paper on the last recorded days", () => {
     expect(stuckCount(s)).toBeGreaterThan(0); // the fixture's 08-12 has TR orders started before the app and not moved since
     for (const o of [...s.byLine.TR, ...s.byLine.LV, ...s.byLine.MB]) {
       expect(o.remaining).toBeGreaterThan(0);
-      for (const mo of o.mo.split("+")) expect(last.get(cellKey(mo)) ?? -1).toBeLessThan(since);
+      for (const mo of o.mo.split("+")) expect(last.get(cellKey(mo)) ?? -1).toBeLessThan(lineDays[o.line][STUCK_PAPER_DAYS - 1]);
       expect(o.waitsAt).not.toBe("");
     }
   });
@@ -31,14 +33,18 @@ describe("the work that stopped (#523)", () => {
   it("puts a TR order at its first making stage not done, by component", () => {
     for (const o of s.byLine.TR.filter((x) => !x.onHold)) expect(o.waitsAt).toMatch(/ · (Cutting|Welding|Shot blasting|Painting)$/);
   });
-  it("judges nothing before there are enough recorded days", () => {
-    expect(stuckCount(stuckWorkOf(run, days.slice(0, STUCK_PAPER_DAYS - 1)))).toBe(0);
+  it("judges nothing before a line has enough recorded days, and a paper dated after today is no recorded day", () => {
+    expect(stuckCount(stuckWorkOf(run, Math.min(...days) - 1))).toBe(0);
+  });
+  it("judges each line on its own recorded days", () => {
+    for (const l of ["TR", "LV", "MB"] as const) expect(s.paperDays[l]).toEqual(lineDays[l].slice(0, STUCK_PAPER_DAYS).map(isoOf));
   });
   it("reads the last paper off where the engine placed it, valid rows only", () => {
     const row = (day: number): Cell[] => { const c: Cell[] = Array(20).fill(""); c[LOG_COLS.date] = day; return c; };
     const ck = (check: string, mos: string[]): LogCheck => ({ check, line: "TX", placed: "", placements: [{ mo: mos.join(" + "), mos, units: 1 }], byUnits: false });
-    const got = lastPaperByMo([row(46360), row(46362)], [ck("✓", ["A"]), ck("not placed", ["A"])]);
-    expect(got.get("a")).toBe(46360);
+    const got = papersByMo([row(46360), row(46362), row(46399)], [ck("✓", ["A"]), ck("not placed", ["A"]), ck("✓", ["A"])], 46365);
+    expect(got.last.get("a")).toBe(46360);
+    expect(got.days).toEqual({ TR: [46360], LV: [], MB: [] });
   });
   it("words the alert per line, only the lines asked, each MO a link", () => {
     const md = stuckWorkMarkdown(s, ["TR"]);

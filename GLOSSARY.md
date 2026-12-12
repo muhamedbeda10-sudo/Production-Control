@@ -130,7 +130,7 @@ _Avoid_: late, behind
 _Arabic_: معرّض للتأخير
 
 **Stopped**:
-An **MO** started and not finished on which no paper was placed on the last 2 recorded days; it waits at its first making stage not done, or on hold (#523).
+An **MO** started and not finished on which no paper was placed on its line's last 2 recorded days; it waits at its first making stage not done, or on hold (ADR 0063).
 _Avoid_: stuck (in the app's words), idle
 _Arabic_: واقف
 

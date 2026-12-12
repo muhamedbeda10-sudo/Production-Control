@@ -52,7 +52,7 @@ export const getStuckWork: ReadTool<LineInput> = {
   cacheable: true,
   title: "Checking the work that stopped",
   description:
-    `The orders that stopped and where each waits: started, not finished, and no paper placed on them on the last ${STUCK_PAPER_DAYS} recorded days (a day off has no papers, so it never makes an order look stopped). waitsAt = the first making stage not done (TR: the component and stage, e.g. "Tank · Welding"; LV / MB: Punching, Bending or Painting), or "On hold" with the planner's note. lastPaper = the last day a paper was placed on it (null = none since the app records: it sits from before). An order not started yet is not here. Per line TR, LV, MB, each with a link to the Plan Tracker. Only the lines whose Plan Tracker the person sees. For why an order is late use get_production_report parts delayed; for one order's parts get its Parts window.`,
+    `The orders that stopped and where each waits: started, not finished, and no paper placed on them on their line's last ${STUCK_PAPER_DAYS} recorded days (a day off has no papers, so it never makes an order look stopped). waitsAt = the first making stage not done (TR: the component and stage, e.g. "Tank · Welding"; LV / MB: Punching, Bending or Painting), or "On hold" with the planner's note. lastPaper = the last day a paper was placed on it (null = none since the app records: it sits from before). An order not started yet is not here. Per line TR, LV, MB, each with a link to the Plan Tracker. Only the lines whose Plan Tracker the person sees. For why an order is late use get_production_report parts delayed; for one order's parts get its Parts window.`,
   ...LINE_INPUT,
   run: guarded(async (i, ctx) => {
     const lines = linesSeen(i.line, ctx.hidden);
@@ -61,7 +61,7 @@ export const getStuckWork: ReadTool<LineInput> = {
     if (!s) return { ok: true, text: "No production is recorded in the app yet." };
     const n = stuckCount(s, lines);
     return json(
-      { judgedOnPaperDays: s.paperDays, stopped: n, byLine: Object.fromEntries(lines.map((l) => [l, s.byLine[l]])) },
+      { judgedOnPaperDays: Object.fromEntries(lines.map((l) => [l, s.paperDays[l]])), stopped: n, byLine: Object.fromEntries(lines.map((l) => [l, s.byLine[l]])) },
       lines.flatMap((l) => s.byLine[l]).slice(0, 20).map((o) => ({ label: `${o.line} ${o.mo}`, href: o.href })),
     );
   }, "check the work that stopped"),

@@ -8,7 +8,7 @@ import { deliveryRiskMarkdown, riskCount } from "@/lib/tracking/deliveryRisk";
 import { stuckCount, stuckWorkMarkdown } from "@/lib/tracking/stuckWork";
 import { hiddenTabsOf } from "./auth";
 import { pushTo } from "./push";
-import { engineDeliveryRisk, engineStuckWork } from "./tracking";
+import { engineDayOff, engineDeliveryRisk, engineStuckWork } from "./tracking";
 
 // The app's own morning alerts (#509, the assistant's ideas list: #522 orders at risk, #523 work that stopped), sent
 // by the clock (lib/server/clock.ts) into the inbox, with a push: the engine's judgement, never a figure of the alert's own. Each goes to whom sees the line's Plan
@@ -54,15 +54,19 @@ export async function morningAlerts(now: Date): Promise<void> {
 }
 
 async function sendMorningAlerts(day: string, now: Date): Promise<void> {
-  const [risk, stuck] = await Promise.all([engineDeliveryRisk(now), engineStuckWork()]);
-  if (!risk || risk.dayOff) return;
+  if ((await engineDayOff(now)) !== false) return; // a day off, or nothing recorded yet
+  // each alert stands on its own read: one that fails never holds back the other
+  const [riskRead, stuckRead] = await Promise.allSettled([engineDeliveryRisk(now), engineStuckWork(now)]);
+  for (const r of [riskRead, stuckRead]) if (r.status === "rejected") console.error("alerts: a morning read failed", r.reason);
+  const risk = riskRead.status === "fulfilled" ? riskRead.value : null, stuck = stuckRead.status === "fulfilled" ? stuckRead.value : null;
+  if (!risk && !stuck) return;
   for (const u of await prisma.user.findMany({ where: { active: true } })) {
     const hidden = hiddenTabsOf(u);
     if (!canSee(hidden, "report.read")) continue;
     const seen = PRODUCT_LINES.filter((l) => canSee(hidden, "tracker.read", l));
     const alerts: Alert[] = [];
-    const riskLines = seen.filter((l) => risk.byLine[l].length > 0);
-    if (riskLines.length) {
+    const riskLines = risk ? seen.filter((l) => risk.byLine[l].length > 0) : [];
+    if (risk && riskLines.length) {
       const n = riskCount(risk, riskLines);
       alerts.push({ title: riskTitle(day), body: deliveryRiskMarkdown(risk, riskLines), tag: "delivery-risk", push: `${n} order${n === 1 ? "" : "s"} (${riskLines.join(", ")}) will miss the due day at the line's pace.` });
     }
