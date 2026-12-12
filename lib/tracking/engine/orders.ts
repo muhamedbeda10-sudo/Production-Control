@@ -7,12 +7,14 @@ import type { Order, TrackInputs } from "./types";
 
 export interface OrdersOfDeps {
   inp: TrackInputs;
-  /** The first weekly sheet each MO appears in (weekBacklog.ts firstWeekOf). */
-  firstWeek: ReadonlyMap<string, number>;
+  /** The first oven day of the first weekly sheet each MO appears in (weekBacklog.ts firstSheetDayOf). */
+  firstSheetDay: ReadonlyMap<string, number>;
 }
 
+const NO_SHEET = 99999; // an MO in no weekly sheet: after every sheet's day
+
 export function ordersOf(ctx: OrdersOfDeps) {
-  const { inp, firstWeek } = ctx;
+  const { inp, firstSheetDay } = ctx;
   // ---------- plan rows -> orders ----------
   const orders: Order[] = [], orderByKey: Record<string, Order> = {}, newKeys: Record<Line, [number, Cell][]> = { TX: [], MB: [], LV: [] }, fgTab: Record<Line, Record<string, Cell>> = { TX: {}, MB: {}, LV: {} };
   const stageIn = stageRows(inp.calc), usedKeys: Record<string, 1> = {}; stageIn.forEach(function (c) { usedKeys[lc(c.moKey)] = 1; });
@@ -30,8 +32,9 @@ export function ordersOf(ctx: OrdersOfDeps) {
       }
       const o = { key: k as string | number, tab: tab, rowIdx: r, row: row, fg: fg, qtyRaw: col(row, P.qty) } as Order;
       o.line = tab === 'LV' ? col(row, P.line as number) : tab;
-      // oldest week first (ADR 0047): TX by the first weekly sheet the MO is in (none = 99), LV / MB by their plan's week
-      o.seq = tab === 'TX' ? (firstWeek.get(moKey(col(row, P.mo))) ?? 99) * 100000 + (r + 1) + P.orderAdd : weekNo(col(row, P.week as number)) * 1000 + (r + 1) + P.orderAdd;
+      // oldest week first (ADR 0047): TX by the first weekly sheet the MO is in (its first oven day; none = after them), LV / MB
+      // by their plan's week; then the plan row
+      o.seq = tab === 'TX' ? (firstSheetDay.get(moKey(col(row, P.mo))) ?? NO_SHEET) * 10000 + (r + 1) + P.orderAdd : weekNo(col(row, P.week as number)) * 1000 + (r + 1) + P.orderAdd;
       orders.push(o); orderByKey[lc(k)] = o;
       if (!blank(fg)) fgTab[tab][lc(fg)] = o.line;
     }

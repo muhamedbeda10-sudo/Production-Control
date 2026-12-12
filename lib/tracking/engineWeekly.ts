@@ -77,7 +77,8 @@ export function engineWeeklyTracker(weekly: readonly WeeklyPlanLine[], tr: reado
   const rowOf = new Map(tr.map((r) => [moKey(r.mo), r]));
   // what earlier weeks dated, the order has not made and this sheet does not carry: added to the balance (ADR 0047)
   const isItem = (c: string): c is Item => (SHEET_ITEMS as readonly string[]).includes(c);
-  const madeAt = (mo: string, c: string) => (isItem(c) ? progressOf(c, rowOf.get(mo)?.items[c]).finish : 0);
+  // made as the engine reads it for Delayed: finished (painted, the core shot blasted) or delivered, as it is today
+  const madeAt = (mo: string, c: string) => { if (!isItem(c)) return 0; const m = progressOf(c, rowOf.get(mo)?.items[c]); return Math.max(m.finish, m.delivered); };
   const requiredOf = (mo: string, c: string) => { const r = rowOf.get(mo); return r && isItem(c) && r.items[c]?.eligible ? r.required : null; };
   for (const b of weekBacklogOf(weekly, planNo, madeAt, requiredOf)) {
     promises.push({ mo: b.mo, soi: b.soi, bom: b.bom, day: BALANCE, item: b.component as Item, qty: b.qty, from: b.from });

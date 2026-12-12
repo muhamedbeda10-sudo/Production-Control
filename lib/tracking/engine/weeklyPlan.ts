@@ -80,10 +80,13 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
     });
     return { req: rd || rp, made: Math.max(dl, pt) };
   }
-  const txOf: Record<string, Order> = {}; // an MO's first TX plan row (the one it is delayed on)
-  orders.forEach(function (o) { const k = moKey(o.mo); if (o.tab === 'TX' && k !== '' && !txOf[k]) txOf[k] = o; });
+  const txOf: Record<string, Order[]> = {}; // an MO's TX plan rows (two when it was carried to the next month)
+  orders.forEach(function (o) { const k = moKey(o.mo); if (o.tab === 'TX' && k !== '') (txOf[k] = txOf[k] || []).push(o); });
+  function moFinish(mo: string, c: string) {
+    return (txOf[mo] || []).reduce(function (t, o) { const f = finishOf(o, c); return { req: t.req + f.req, made: t.made + f.made }; }, { req: 0, made: 0 });
+  }
   // what earlier sheets dated and the sheet in force does not carry is its balance too (ADR 0047)
-  if (wkCur !== null) weekBacklogOf(I.weekly, wkCur, function (mo, c) { return finishOf(txOf[mo], c).made; }, function (mo, c) { return txOf[mo] ? finishOf(txOf[mo], c).req : null; }).forEach(function (b) {
+  if (wkCur !== null) weekBacklogOf(I.weekly, wkCur, function (mo, c) { return moFinish(mo, c).made; }, function (mo, c) { return txOf[mo] ? moFinish(mo, c).req : null; }).forEach(function (b) {
     const k = moKey(b.mo), m: WeekMO = (wkBy[k] = wkBy[k] || { comp: {}, lastDay: null, mo: b.mo, soi: b.soi, bom: b.bom, lastQty: 0 });
     wc(m, b.component).bal = true;
   });
