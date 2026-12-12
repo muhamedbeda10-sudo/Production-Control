@@ -27,6 +27,7 @@
 | `planLibrary.edit` | Change the planning library: add, change or delete a row of its tables (Admin › Planning library) | `/admin/library` | `planLibrary.edit` | TR, LV, MB |
 | `partsMap.edit` | Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Admin › Planning library › Parts maps) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
 | `planning.plan` | Plan the TR cutting week with the planner: its Manual plan (open, edit, check), and the cards that build a plan from it, change a plan's batch sizes or nest its days (the assistant's planner tools) | `/planning` | `planning.use` | TR, LV, MB |
+| `machinePlan.read` | Read the Machine plan (the accepted TR cutting plan, ticked by the papers) and how it compares with the weekly sheet (the assistant's compare_week_plans) | `/cutplan` | none | TR, LV, MB |
 | `report.read` | Read the production report (the Dashboard's figures) | `/dashboard` | none | TR, LV, MB |
 | `report.delays` | Type a delayed MO's delay reason, recovery plan and expected date on the Management report | `/dashboard` | `report.delays` | TR, LV, MB |
 <!-- end of the access matrix -->

@@ -52,6 +52,12 @@ export async function bomsWithNoPartsMap(boms: readonly string[]): Promise<strin
   return inp ? bomsWithoutMap(inp.pmap, boms).map((b) => b.toLowerCase()) : [];
 }
 
+/** The BoMs (of `boms`) with cut parts in the library's cut set, the planner's parts list (libraryOfModel), as given. */
+export async function bomsInCutSet(boms: readonly string[]): Promise<string[]> {
+  const parts = boms.length ? await libraryParts(boms) : [];
+  return boms.filter((b) => libraryOfModel(parts, b).length > 0);
+}
+
 /** Whether a TX BoM has map lines (Trace's badge); null when the inputs are not loaded. */
 export async function bomHasPartsMap(bom: string): Promise<boolean | null> {
   const inp = await trackingInputs();
