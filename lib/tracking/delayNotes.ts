@@ -23,7 +23,7 @@ const WIDTH = 6; // the MO Follow-up tab's columns (lib/tracking/sheetInputs.ts)
 export function delayNoteCells(n: DelayNote): Cell[] {
   const c: Cell[] = Array.from({ length: WIDTH }, () => "");
   c[MOF_COLS.date] = serialOf(n.day) ?? "";
-  c[MOF_COLS.moKey] = n.moKey.trim();
+  c[MOF_COLS.moKey] = n.moKey; // as the engine writes it: it matches the note on it
   c[MOF_COLS.delayReason] = n.reason;
   c[MOF_COLS.action] = n.action.trim() || NOTE_NONE;
   c[MOF_COLS.expectedDelivery] = (n.expected && serialOf(n.expected)) || NOTE_NONE;

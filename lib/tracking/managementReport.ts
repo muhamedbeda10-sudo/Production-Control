@@ -16,7 +16,9 @@ export interface MgmtRow {
   line: ProductLine;
   /** The plan's own line word: TX, USS, PSS, MB. */
   sub: string;
-  /** The engine's MO key ("MO | SOI"): what a delay note is kept by. */
+  /** The plan row's own key (unique on the report). */
+  key: string;
+  /** The engine's MO key ("MO | SOI"): what a delay note is kept by; "" for a row with no FG (it takes no note). */
   moKey: string;
   so: string; soi: string; mo: string; product: string; fg: string;
   status: MgmtStatus;
@@ -56,9 +58,9 @@ const dayOrNull = (v: unknown): string | null => (typeof v === "number" && Numbe
 
 function rowOf(o: OrderFigures, line: ProductLine): MgmtRow | null {
   if (!o.showOpen || !isStatus(o.status)) return null;
-  const typed = numOrNull(o.expectedTyped) !== null;
+  const delayed = o.status === "Delayed", typed = numOrNull(o.expectedTyped) !== null;
   return {
-    line, sub: cellText(o.lineLabel), moKey: o.moKey,
+    line, sub: cellText(o.lineLabel), key: `${line}|${o.key}`, moKey: o.moKey,
     so: cellText(o.project), soi: cellText(o.soi), mo: cellText(o.mo), product: cellText(o.product), fg: cellText(o.fgCode),
     status: o.status, planned: o.plannedQty,
     dayShift: o.finishedDayShift, nightShift: o.finishedNightShift, madeOnDay: o.finishedOnDay, done: o.done,
@@ -66,8 +68,9 @@ function rowOf(o: OrderFigures, line: ProductLine): MgmtRow | null {
     suppliedToDate: line === "TR" ? numOrNull(o.deliveredToDate) ?? 0 : null,
     remaining: o.remaining,
     achievement: numOrNull(o.achievement), shortage: numOrNull(o.achievementGap),
-    due: dayOrNull(o.dueDate), expected: dayOrNull(o.expectedDelivery), expectedTyped: typed && o.status === "Delayed",
-    reason: noteText(o.delayReason), action: noteText(o.recoveryAction),
+    due: dayOrNull(o.dueDate), expected: dayOrNull(o.expectedDelivery), expectedTyped: typed && delayed,
+    // a note is about a delay: an MO no longer delayed does not carry its old one
+    reason: delayed ? noteText(o.delayReason) : "", action: delayed ? noteText(o.recoveryAction) : "",
   };
 }
 
@@ -151,7 +154,7 @@ export function managementSheets(rep: MgmtReport, day: string, made: string): Mg
       "Supplied on the day": s.suppliedOnDay ?? NONE, "MOs on this report": rows.length,
     })),
     style: {
-      title: "Daily production report — Steel Fabrication", subtitle: sub,
+      title: "Management report — Steel Fabrication", subtitle: sub,
       formats: [...ints(["Plan MOs", "Completed", "In progress", "Delayed", "Planned", "Done to date", "Remaining", "Made on the day", "Day shift", "Night shift", "MOs on this report"]), { column: "Achievement", format: "percent" }],
       highlight: [], freezeColumns: 1,
     },
@@ -161,7 +164,7 @@ export function managementSheets(rep: MgmtReport, day: string, made: string): Mg
     name: s.name,
     rows: rows.length ? rows.map(rowCells) : [noRows()],
     style: {
-      title: `${s.name} — daily production report`, subtitle: sub,
+      title: `Management report — ${s.name}`, subtitle: sub,
       formats: [...ints(["Planned", "Day shift", "Night shift", "Made on the day", "Done to date", "Supplied on the day", "Supplied to date", "Remaining"]), ...PCT.map((column) => ({ column, format: "percent" as const }))],
       highlight: [{ column: "Status", when: "eq", text: "Delayed", color: "red" }, { column: "Status", when: "eq", text: "Completed", color: "green" }],
       freezeColumns: 4,

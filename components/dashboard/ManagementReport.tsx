@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CalendarClock, PenLine } from "lucide-react";
 import { FilterBar, FilterSelect, useSavedFilter } from "@/components/FilterControls";
@@ -16,6 +17,7 @@ import { DAY_PRESETS, slicerMax, slicerMin } from "@/lib/domain/dateSlicer";
 import { DELAY_REASONS, RECOVERY_MAX, delayReasonOf, type DelayReason } from "@/lib/domain/delayNotes";
 import { formatDate, formatFigure, formatPercent } from "@/lib/domain/format";
 import { lineParam, type ProductLine } from "@/lib/domain/lines";
+import { traceHref } from "@/lib/domain/links";
 import { MGMT_STATUSES, type MgmtLine, type MgmtReport, type MgmtRow, type MgmtStatus } from "@/lib/tracking/managementReport";
 
 // The Management report's page body (spec #511): the day, a line and a status filter, then each line on its own: its
@@ -27,6 +29,10 @@ const STATUS_WORD: Record<MgmtStatus, string> = { Delayed: "Delayed", "In Progre
 /** The line's name as text, in an ink of its colour that reads in both themes (the Dashboard's). */
 const lineInk = (l: ProductLine) => `var(--line-${l.toLowerCase()}-ink)`;
 const fig = (n: number | null) => (n === null ? "—" : formatFigure(n));
+/** A line's Plan Tracker on its open orders ("") or all of them ("all"), every saved filter named (the Dashboard's links). */
+const trackerOf = (line: ProductLine, status: "" | "all") => `/tracker?${new URLSearchParams({ line, month: "", status, stage: "" })}`;
+/** A figure that opens the rows behind it. */
+const Go = ({ href, children }: { href: string; children: React.ReactNode }) => <Link prefetch={false} href={href} className="hover:underline">{children}</Link>;
 
 export function ManagementReportView({ report, day, days, today, canEdit }: {
   report: MgmtReport;
@@ -59,7 +65,8 @@ export function ManagementReportView({ report, day, days, today, canEdit }: {
         <FilterSelect label="Status" value={status} onChange={setStatus} options={MGMT_STATUSES.map((s) => ({ value: s, label: STATUS_WORD[s] }))} />
       </FilterBar>
       <Note msg={msg} />
-      {shown.map((l) => <LineReport key={l.summary.line} l={l} day={day} filtered={!!status} canEdit={canEdit} onEdit={(r) => { setMsg(null); setEditing(r); }} />)}
+      {shown.map((l) => <LineReport key={l.summary.line} l={l} day={day} filtered={!!status} canEdit={canEdit} onEdit={(r) => { setMsg(null); setEditing(r); }}
+        onDelayed={() => { setLine(l.summary.line); setStatus("Delayed"); }} />)}
       <p className="text-xs text-muted text-center">
         Every figure is the engine&apos;s, from the recorded papers and the MTR, whole day (day + night shift) of {formatDate(day)}. The rows: the MOs open on the day and those worked or noted on it, delayed first.
       </p>
@@ -71,7 +78,7 @@ export function ManagementReportView({ report, day, days, today, canEdit }: {
   );
 }
 
-function LineReport({ l, day, filtered, canEdit, onEdit }: { l: MgmtLine; day: string; filtered: boolean; canEdit: boolean; onEdit: (r: MgmtRow) => void }) {
+function LineReport({ l, day, filtered, canEdit, onEdit, onDelayed }: { l: MgmtLine; day: string; filtered: boolean; canEdit: boolean; onEdit: (r: MgmtRow) => void; onDelayed: () => void }) {
   const s = l.summary, tr = s.suppliedOnDay !== null, id = `mgmt-${s.line}`;
   const cols = tr ? 14 : 13;
   return (
@@ -81,13 +88,14 @@ function LineReport({ l, day, filtered, canEdit, onEdit }: { l: MgmtLine; day: s
       </h2>
       {s.none ? <p className="text-sm text-muted">No {s.name.toLowerCase()} planned.</p> : (
         <KpiStrip tight label={`${s.name} on ${formatDate(day)}`}>
-          <Kpi label="Plan MOs" value={s.mos} sub={`${fig(s.completed)} completed · ${fig(s.inProgress)} in progress`} />
-          <Kpi label="Delayed" value={s.delayed} tone={s.delayed ? "text-bad-fg" : ""} sub="MOs past their plan day" />
-          <Kpi label="Made on the day" value={s.madeOnDay} sub={`Day ${fig(s.madeDay)} · Night ${fig(s.madeNight)}`} />
-          {tr && <Kpi label="Supplied to Area 2" value={s.suppliedOnDay ?? 0} sub="units on the MTR that day" />}
-          <Kpi label="Done to date" value={s.done} sub={`of ${fig(s.planned)} planned`} />
-          <Kpi label="Remaining" value={s.remaining} sub="planned − done" />
-          <Kpi label="Achievement" value={formatPercent(s.achievement)} sub="average progress of all components" />
+          <Kpi label="Plan MOs" value={<Go href={trackerOf(s.line, "all")}>{fig(s.mos)}</Go>} sub={`${fig(s.completed)} completed · ${fig(s.inProgress)} in progress`} />
+          <Kpi label="Delayed" tone={s.delayed ? "text-bad-fg" : ""} sub="MOs past their plan day: the list below"
+            value={s.delayed ? <button type="button" className="hover:underline" onClick={onDelayed}>{fig(s.delayed)}</button> : fig(0)} />
+          <Kpi label="Made on the day" value={<Go href={`/log?${new URLSearchParams({ day })}`}>{fig(s.madeOnDay)}</Go>} sub={`Day ${fig(s.madeDay)} · Night ${fig(s.madeNight)}`} />
+          {tr && <Kpi label="Supplied to Area 2" value={<Go href={`/log/mtr?${new URLSearchParams({ from: day, to: day })}`}>{fig(s.suppliedOnDay)}</Go>} sub="units on the MTR that day" />}
+          <Kpi label="Done to date" value={<Go href={trackerOf(s.line, "all")}>{fig(s.done)}</Go>} sub={`of ${fig(s.planned)} planned`} />
+          <Kpi label="Remaining" value={<Go href={trackerOf(s.line, "")}>{fig(s.remaining)}</Go>} sub="planned − done" />
+          <Kpi label="Achievement" value={<Go href={trackerOf(s.line, "all")}>{formatPercent(s.achievement)}</Go>} sub="average progress of all components" />
         </KpiStrip>
       )}
       <TableFrame card>
@@ -114,7 +122,7 @@ function LineReport({ l, day, filtered, canEdit, onEdit }: { l: MgmtLine; day: s
           <tbody>
             {l.rows.length === 0 && <EmptyRow span={cols}><TableEmpty title={filtered ? "No MO of this status" : "No open MO on this day"} /></EmptyRow>}
             {l.rows.map((r) => (
-              <tr key={r.moKey}>
+              <tr key={r.key}>
                 <td><Badge tone={STATUS_TONE[r.status]}>{STATUS_WORD[r.status]}</Badge></td>
                 <td>
                   <span className="inline-flex flex-col items-center">
@@ -126,7 +134,7 @@ function LineReport({ l, day, filtered, canEdit, onEdit }: { l: MgmtLine; day: s
                 <td className="tabnum">{fig(r.planned)}</td>
                 <td className="tabnum max-sm:hidden">{fig(r.dayShift)}</td>
                 <td className="tabnum max-sm:hidden">{fig(r.nightShift)}</td>
-                <td className="tabnum font-semibold">{fig(r.done)}</td>
+                <td className="tabnum font-semibold">{r.mo && r.mo !== "-" ? <Go href={traceHref({ mo: r.mo, line: r.line })}>{fig(r.done)}</Go> : fig(r.done)}</td>
                 {tr && <td className="tabnum max-sm:hidden">{fig(r.suppliedOnDay)} <span className="text-muted">/ {fig(r.suppliedToDate)}</span></td>}
                 <td className="tabnum">{fig(r.remaining)}</td>
                 <td className={`tabnum ${pctClass(r.achievement)}`}>{formatPercent(r.achievement)}</td>
@@ -143,7 +151,7 @@ function LineReport({ l, day, filtered, canEdit, onEdit }: { l: MgmtLine; day: s
                       {r.reason ? <b>{r.reason}</b> : r.status === "Delayed" ? <span className="text-bad-fg">No reason yet</span> : <span className="text-muted">—</span>}
                       {r.action && <span className="block" dir="auto">{r.action}</span>}
                     </span>
-                    {canEdit && r.status === "Delayed" && (
+                    {canEdit && r.status === "Delayed" && r.moKey && (
                       <IconButton icon={PenLine} label={`Delay note of ${r.mo || r.moKey}`} title="Type the delay reason, recovery plan and expected date" onClick={() => onEdit(r)} />
                     )}
                   </span>

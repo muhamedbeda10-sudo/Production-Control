@@ -79,8 +79,8 @@ describe("ADR 0058: the Management report reads the engine", () => {
 
 describe("ADR 0058: a delay note is an MO Follow-up row", () => {
   it("is the MO Follow-up row: day, MO key, reason, action, expected; blanks written as '-'", () => {
-    expect(delayNoteCells({ day: "2026-12-08", moKey: " A | B ", reason: "Drawing", action: " fix ", expected: "2026-12-10" }))
-      .toEqual([serialOf("2026-12-08"), "A | B", "Drawing", "fix", serialOf("2026-12-10"), ""]);
+    expect(delayNoteCells({ day: "2026-12-08", moKey: "A | B ", reason: "Drawing", action: " fix ", expected: "2026-12-10" }))
+      .toEqual([serialOf("2026-12-08"), "A | B ", "Drawing", "fix", serialOf("2026-12-10"), ""]); // the key as the engine has it
     expect(delayNoteCells({ day: "2026-12-08", moKey: "A | B", reason: "Drawing", action: "  ", expected: null }).slice(3, 5)).toEqual(["-", "-"]);
     expect(delayNoteSubject(delayNoteCells({ day: "2026-12-08", moKey: "A | B", reason: "Drawing", action: "", expected: null }))).toBe("Delay note · A | B · 2026-12-08");
   });
