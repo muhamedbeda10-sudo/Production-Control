@@ -7,8 +7,6 @@
     "AppEvent": 1,
     "AuditLog": 1,
     "CapLabour": 1,
-    "ClosedBaseline": 1,
-    "ClosedBaselineRun": 1,
     "CloseoutNote": 1,
     "ClosingCutover": 1,
     "ClosingCutoverRun": 1,
@@ -30,13 +28,13 @@
     "PlanSchedule": 1,
     "Settings": 1,
     "SheetCutLog": 1,
-    "ShiftEntry": 1,
     "TrackMeta": 1,
     "TrackRecording": 1,
     "TrackRow": 1,
     "UserPref": 1,
     "WorklistMachine": 1
   },
+  "old-app-table": {},
   "relation-without-onDelete": {
     "TrackRow": 1
   },

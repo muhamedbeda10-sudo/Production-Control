@@ -91,7 +91,7 @@ The rows recorded on the two parts while they were counted one a box were sets: 
 The box stands where its slowest part does and is delivered whole (`PNL`, Delivered).
 A `PNL` row on such an order is the whole box — every part at once — so what was recorded before the split counts for each part, and the tracker's box row and a merged BOM row still record that way.
 The tracker opens a box (DM ×8 / SM ×8) into its parts, and the panels' output and hours count a box's worth of a part as an eighth of a box — a hinge cover a third of that, a door glass holder half.
-The planner can set an order Double, Single or one piece from the tracker's right-click menu (`MasterOrder.mbKind`); an order whose parts carry records cannot go back to one piece.
+The planner can set an order Double, Single or one piece from the tracker's right-click menu (`mbKind`); an order whose parts carry records cannot go back to one piece.
 **The press** (`LV_PRESS` in `lib/domain/lv.ts`): the Box assy and the Bottom cover assy are pressed after their punch, so punching is two steps on them — the punch, then the press — and their chain reads bent ≤ pressed ≤ punched ≤ order.
 Their state carries both figures (`LvState.punched` the punched, `punch` the pressed — what bending can take), and on the tracker they carry a figure in Punch and one in the Press column beside it; every other row is hatched in Press.
 The two halves are drawn as two boxes of their own (`.stage-split`, `.stage-half` in `app/globals.css`): each step's name on a head strip in the table head's colours, its figure under it — a 0 while there is none — and a firm rule between them, so a total is never typed into the wrong step.

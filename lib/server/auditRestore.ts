@@ -64,15 +64,7 @@ async function putCloseoutRowsBack(tx: Tx, at: Date, rows: readonly Logged[]): P
   for (const before of rows) {
     const id = int(before.id);
     if (id === null || (await tx.closeoutEntry.findUnique({ where: { id }, select: { id: true } }))) continue;
-    const data = dataOf("CloseoutEntry", before);
-    const ledgerId = int(before.ledgerId);
-    if (ledgerId !== null) {
-      const [ledger, holder] = await Promise.all([
-        tx.handoverEntry.findUnique({ where: { id: ledgerId }, select: { id: true } }),
-        tx.closeoutEntry.findUnique({ where: { ledgerId }, select: { id: true } }),
-      ]);
-      if (!ledger || holder) data.ledgerId = null;
-    }
+    const data = dataOf("CloseoutEntry", before); // only today's columns: an old row's ledgerId is left behind (#419)
     await tx.closeoutEntry.create({ data: data as Prisma.CloseoutEntryUncheckedCreateInput });
     back.push(id);
   }

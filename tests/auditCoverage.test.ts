@@ -41,12 +41,9 @@ const NOT_AUDITED: Record<string, string> = {
   MaterialRevision: "the material table's own history, line by line",
   MoMaterialBom: "an order's BOM from the material sheet, replaced by its upload (MaterialRevision)",
   MoMaterialBomLine: "the lines of an order's BOM, kept with it",
-  ClosedBaseline: "Closing's frozen starting figures, taken once by a migration",
-  ClosedBaselineRun: "when Closing's baseline was taken",
   ClosingCutover: "Closing's cutover figures, frozen once (#275)",
   ClosingCutoverRun: "when Closing's cutover was frozen",
   // the retired worklists' tables: nothing writes them any more
-  QueueNote: "retired with the worklists: no write left",
   WorklistMachine: "retired with the worklists: no write left",
   ManualJob: "retired with the fabrication board: no write left",
   SheetCutLog: "retired with the fabrication board: no write left",

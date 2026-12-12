@@ -52,7 +52,7 @@ export const describeTablesTool: ReadTool<{ tables: string[] }> = {
       tables: {
         type: "array", minItems: 1, maxItems: MAX_TABLES,
         items: { type: "string", minLength: 1, maxLength: 80 },
-        description: "Table names as the database index gives them (\"MasterOrder\", \"HandoverEntry\").",
+        description: "Table names as the database index gives them (\"TrackRow\", \"Machine\").",
       },
     },
     required: ["tables"],

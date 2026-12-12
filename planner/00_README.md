@@ -18,7 +18,7 @@ LIBRARY  ->  TRIAL PLAN  ->  WORKSHOP TEST  ->  BEDA'S CORRECTIONS  ->  UPDATE L
 2. Beda tests the plan in the workshop and comes back with corrections.
 3. Each correction becomes a change in the library: the data, a rule, or both.
 4. A change that sets a lasting rule gets an ADR in the repo's `docs/adr/`; the work itself is a GitHub issue.
-5. Every new file Beda sends (daily reports, plans, drawings, trackers) is examined and used to add to or correct the library. Each one is logged in `80_Data_Log/data_sources_log.csv`.
+5. Every new file Beda sends (daily reports, plans, drawings, trackers) is examined and used to add to or correct the library. Each one is noted on its GitHub issue (the data sources log left the library 12-12, #418).
 
 ---
 
@@ -40,7 +40,7 @@ LIBRARY  ->  TRIAL PLAN  ->  WORKSHOP TEST  ->  BEDA'S CORRECTIONS  ->  UPDATE L
 | 11 | **Automatic day planning** (demand-file plans): the scheduler decides the complete sets of each day by a weighted score of delivery (late days vs Plan Tracker due dates - 4 days, D067), complete sets early, and sheet use; presets balanced (default) / delivery / sets / sheets or any mix; same inputs -> same plan. Day limit (D074): 30 units of EACH assembly per day (sched_params per_day_units, per assembly; capacity_overrides per date, 0 = holiday), complete sets, balances first; no sheets or hours limit. The tank (TN) and its top cover (TC) of one unit are cut on the same day (joined per model + SO + MO line, the later one pulled forward). Horizon (D075): one week; order = backlog oldest first, then due date (due dates set the order, never the day; sched_params week_priority backlog_first (default) | week_first); the cable box (CB) fills free CB capacity on its own days (CF / TC / TN of a unit stay together); days packed full from the first day; what does not fit by the week's last working day is listed as overflow (MO, assembly, units). Calendar: Friday off; holidays as capacity_overrides. Carry-over (D076): the unfinished remainder of older plans is backlog of the new plan (the app writes backlog_in.csv + backlog_pieces_in.csv into the plan folder; workbook wins on a conflict, listed in backlog_conflicts.csv; D185: where the workbook gives the line + assembly a balance, the backlog is compared with that balance only, not with the row's new-week days; D186: a balance larger than the app's open units (cut after the workbook was issued; 0 for a line the latest plan's actual cuts closed) is cut down to them, TN and TC each by its own units, the smaller is planned, listed in balance_trimmed.csv and on the plan page); pieces already cut ahead for backlog units are taken off; this plan's pull-ahead pieces go to pulled_ahead.csv for the app. The plan folder pins the scheduler code (_scheduler/) and schedule_report.json carries an inputs fingerprint. What-if: urgent order, units per date (machine down), material shortage. Release item 6: units per assembly per day <= per_day_units; TN day = TC day per unit. | D065, D074, D075, D076, D185, D186 |
 | 11m | **Manual plan method** (D190): Beda places the units of each order line on the days in the New plan editor; the engine checks it (hard: 30 of each assembly per day, TN + TC on one day, every unit once, working days; warnings: late, backlog not first), compares it with the four methods and builds it like any plan (Excel, release check, nesting unchanged). | D190 |
 
-**Sheets per unit** come from the ERP BOM. They are stored in `tx_sheet_standards.csv` as sheets of the actual size, plus a 1220x2440 equivalent.
+**Sheets per unit** come from the ERP BOM. They were stored in `tx_sheet_standards.csv` (gone 12-12, #418: nothing read it; in git history); each model's total stays in `tx_models.csv` (`bodor_sheets_per_unit_eq`).
 
 In a plan, every sheet goes to a NAMED BOM part (D020). There is no "Rest of nest" row and no part without sheets:
 - Parts with a size share the ERP figure of their (model, group, thickness) nest by area (nest scrap spread over them).
@@ -80,7 +80,7 @@ Scheduling (Beda 2026-12-01, D025; D074 03-12): 30 units of each assembly per da
 
 Fins and Hegstar angles (Beda 2026-12-01, D027-D030):
 - **Day before the tank (D027, D029):** tank fins (fin machine) and tank (TN) angles (Hegstar) are done one day before the TN cutting day of the same units. If that day is already past, they go on the first plan day and are marked "Late".
-- **Coil width (D028):** the last number of the fin size (e.g. 25x1.2x180x**700**@40) is the coil width and matches the ERP coil (C-CRC 1.2x700). Fins of different tanks with the same coil width run on the same day back-to-back to save setup. The day fin list is sorted by coil width and has a coil width column. Per-model widths: `10_TX_Library/tx_fin_coils.csv`.
+- **Coil width (D028):** the last number of the fin size (e.g. 25x1.2x180x**700**@40) is the coil width and matches the ERP coil (C-CRC 1.2x700). Fins of different tanks with the same coil width run on the same day back-to-back to save setup. The day fin list is sorted by coil width and has a coil width column. Per-model widths: `10_TX_Library/tx_fin_coils.csv` (in git history; gone 12-12, #418).
 - **Fin machine capacity (D030):** per day, 1000 kVA = 25, 500 kVA = 30, below 500 kVA = 37 complete fin sets of one transformer (`02_Machines/fin_capacity.csv`); 630/800 kVA = 30, above 1000 kVA = 25 (D031). A mixed day: each unit uses 1/rate of the day. Over capacity moves fins to an earlier day, never after the day before the tank.
 - Fin order inside a day: need date (TN day) first, then coil width groups.
 
@@ -122,20 +122,13 @@ Nesting and pull-ahead (Beda 2026-12-01/02, D032-D048):
 | `02_Machines/sheet_cut_times.csv` | Bodor speed and minutes per sheet by thickness | thk_mm |
 | `02_Machines/fin_capacity.csv` | Fin machine units/day by kVA band (D030) | band_id |
 | `02_Machines/capacity_gaps.csv` | Open data the capacity planner needs (D188): what is missing, its placeholder and confidence | gap_id |
-| `03_Products/products.csv` | Products, status (active or excluded) and cutting route | product_id |
-| `04_Codes/tx_assembly_codes.csv` | TX assembly codes (022 TN ...), plan group and machine | assy_code |
+| (gone 12-12, #418) | Assemblies, ERP materials, shared designs, sheets per unit, fin coils, products, assembly codes and the data sources log: nothing read them; in git history | - |
 | `10_TX_Library/tx_models.csv` | One row per BOM: kVA, assemblies, sheets/unit by thickness, status | model_id |
-| `10_TX_Library/tx_assemblies.csv` | BOM structure: model, ERP FB code, design code, plan group | model_id + erp_fb_code |
-| `10_TX_Library/tx_materials_erp.csv` | ERP materials per assembly (sheets, angles, flat bar, rod, coil) | model_id + erp_fb_code + material_code |
 | `10_TX_Library/tx_cut_parts.csv` | Fixed cut-part list per BOM: name, thickness, size, qty/unit, machine, source, confidence | part_id |
-| `10_TX_Library/tx_shared_components.csv` | Designs used by 2+ BOMs and their part-list status | design_code |
-| `10_TX_Library/tx_sheet_standards.csv` | Standard sheets/unit per model x group x material x thickness x size | std_id |
-| `10_TX_Library/tx_fin_coils.csv` | Fin coil thickness + width per model, check vs drawing fin size, fin capacity band | model_id |
 | `10_TX_Library/nesting/index/` | Permanent index of the operators' Bodor nests (D057): tx_nest_files / tx_nests / tx_nest_parts + alias overrides; built once from the operators' nests (the builder script is no longer in the repo) | README_nest_index.md |
 | `10_TX_Library/nesting/` | Co-nest groups, utilization, true part areas + outlines (786 parts), real layouts, expected-sheets rule (`tx_nest_rules.csv`), operator pattern library (`patterns/`, D169) | see tx_nest_rules.csv |
 | `10_TX_Library/tx_gaps.csv` | What is missing per model, and what is needed to close it | model + fb |
 | `10_TX_Library/TX_Component_Master_v1.xlsx` | Human-readable view of the TX library | - |
-| `80_Data_Log/data_sources_log.csv` | Every file received and what it was used for | source_id |
 | `80_Data_Log/report_gaps.csv` | Open data the management daily report needs: what is missing and its stand-in | gap_id |
 | `90_Plans/<PRODUCT>_<period>/` | Plans built from the library (outputs and examples) | - |
 | `98_Backup/<date>_<reason>/` | Copy of the library + scripts before a big change | - |
@@ -151,7 +144,7 @@ Future sections follow the same pattern: `20_LV_Library/`, `30_MeterBox_Library/
 
 - CSV, UTF-8, fixed columns, one header row, no merged cells. Excel files are only a view of the CSVs.
 - **The library lives in Production Control (ADR 0043, #418, replaces ADR 0010 for these):** models, cut parts, gaps, sheet cut times and fin rates are the app's tables, edited on its Admin › Planning library; `core/main_app.sync_library` writes them over `tx_models.csv`, `tx_cut_parts.csv`, `tx_gaps.csv`, `sheet_cut_times.csv`, `fin_capacity.csv` before every run (never edit those files, nor their rows in `atc.db`: the app's rows win); machines come from Plant setup. The planner's own Library and Database screens are gone, and at start `atc.db` syncs only `app_runs`. What follows is the old rule, still true for the tables not yet moved or removed:
-  `97_App/data/atc.db` was the ONLY store of the library tables (tx_models, tx_cut_parts, tx_assemblies, tx_sheet_standards, tx_materials_erp, tx_shared_components, tx_fin_coils, tx_gaps, machines, sheet_cut_times, fin_capacity, products, tx_assembly_codes, data_sources_log). Write only through the database: the app, or `97_App/tools/db_write.py` (upsert / insert / delete / batch / replace, each with `--actor` and `--note` incl. the issue or ADR; audit_log keeps before/after). Those CSVs are generated, **read-only** exports the build keeps reading; never edit them. A whole-table generator (lib.py) writes its output to a work file and runs `db_write.py replace`. Backup before a batch of writes: `db_write.py backup --topic <topic>`. Data-source rows: `db_write.py insert sources`.
+  `97_App/data/atc.db` was the ONLY store of the library tables (tx_models, tx_cut_parts, tx_gaps, machines, sheet_cut_times, fin_capacity; the eight others nothing read left 12-12, #418, migration 0008). Write only through the database: the app, or `97_App/tools/db_write.py` (upsert / insert / delete / batch / replace, each with `--actor` and `--note` incl. the issue or ADR; audit_log keeps before/after). Those CSVs are generated, **read-only** exports the build keeps reading; never edit them. A whole-table generator (lib.py) writes its output to a work file and runs `db_write.py replace`. Backup before a batch of writes: `db_write.py backup --topic <topic>`. 
 - **IDs**
   - model_id = BOM ref (`12006E18M15`).
   - design_code = drawing code (`024-00003D11`).
@@ -172,12 +165,12 @@ Future sections follow the same pattern: `20_LV_Library/`, `30_MeterBox_Library/
 - Fully missing part lists: 8 dry-type enclosures (059), core frame 058-40014E14M13, MB 052-00004M12 (no drawing).
 - 1 missing: 14007E14M14 has no design folder.
 - Standard CB 024-000xx: all 13 codes now have part lists inferred from their DXF (D018). See `tx_cut_parts.csv` source/confidence.
-- Shared designs: 26 codes. See `tx_gaps.csv` and `tx_shared_components.csv`.
+- Shared designs: 26 codes. See `tx_gaps.csv` (and `tx_shared_components.csv` in git history, gone 12-12).
 
 **Open data items**
 - Fin machine rate: set and confirmed by Beda per kVA (D030, D031).
 - kVA from monthly plan 11-2026 (S012): 12007E15M13 / 12007E17M15 = 300, 12013E13M13 = 200. 14007E14M13 is not in that plan: 500 kVA taken from 14007E14M14 (Medium).
-- Fin coil width follows the ERP when the drawing differs (D031; 44003E19M13 = 700). 4 models have no ERP coil line and 6 have no drawing fin size (`tx_fin_coils.csv`).
+- Fin coil width follows the ERP when the drawing differs (D031; 44003E19M13 = 700). 4 models have no ERP coil line and 6 have no drawing fin size (`tx_fin_coils.csv`, in git history since 12-12).
 - Punch use for TX: no TX punch programs were found.
 - PSS status: not confirmed.
 

@@ -6,18 +6,10 @@ from .common import read_csv
 TABLES = [
     ('models', 'Models (BOM)', 'TX', '10_TX_Library/tx_models.csv', 'model_id'),
     ('parts', 'Cut parts', 'TX', '10_TX_Library/tx_cut_parts.csv', 'part_id'),
-    ('assemblies', 'Assemblies', 'TX', '10_TX_Library/tx_assemblies.csv', 'model_id'),
-    ('sheets', 'Sheets per unit', 'TX', '10_TX_Library/tx_sheet_standards.csv', 'std_id'),
-    ('materials', 'ERP materials', 'TX', '10_TX_Library/tx_materials_erp.csv', 'model_id'),
-    ('shared', 'Shared designs', 'TX', '10_TX_Library/tx_shared_components.csv', 'design_code'),
-    ('fin_coils', 'Fin coils', 'TX', '10_TX_Library/tx_fin_coils.csv', 'model_id'),
     ('gaps', 'Gaps', 'TX', '10_TX_Library/tx_gaps.csv', None),
     ('machines', 'Machines', 'Machines', '02_Machines/machines.csv', 'machine_id'),
     ('cut_times', 'Sheet cut times', 'Machines', '02_Machines/sheet_cut_times.csv', 'thk_mm'),
     ('fin_capacity', 'Fin machine capacity', 'Machines', '02_Machines/fin_capacity.csv', 'band_id'),
-    ('products', 'Products', 'General', '03_Products/products.csv', 'product_id'),
-    ('assy_codes', 'Assembly codes', 'General', '04_Codes/tx_assembly_codes.csv', 'assy_code'),
-    ('sources', 'Data sources log', 'General', '80_Data_Log/data_sources_log.csv', 'source_id'),
 ]
 
 

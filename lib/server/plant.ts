@@ -113,13 +113,11 @@ export async function getWorkerMachines(): Promise<Map<number, { code: string; n
 
 /** How many records name a machine — what keeps it in its department. */
 export async function machineRecordCount(id: number): Promise<number> {
-  const [downtime, output, queue, sheets, jobs, shifts] = await Promise.all([
+  const [downtime, queue, sheets, jobs] = await Promise.all([
     prisma.machineDowntime.count({ where: { machineId: id } }),
-    prisma.handoverEntry.count({ where: { machineId: id } }),
     prisma.worklistMachine.count({ where: { machineId: id } }),
     prisma.sheetCutLog.count({ where: { machineId: id } }),
     prisma.manualJob.count({ where: { machineId: id } }),
-    prisma.shiftEntry.count({ where: { machineId: id } }),
   ]);
-  return downtime + output + queue + sheets + jobs + shifts;
+  return downtime + queue + sheets + jobs;
 }

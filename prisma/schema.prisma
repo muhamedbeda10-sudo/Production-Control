@@ -67,202 +67,9 @@ model PlanSchedule {
   @@index([ovenDate])
 }
 
-// Shop-floor handover log (Daily Handover sheet, cols A:F).
-// "Done" everywhere = Welding output. Cut gates Welding.
-// Rows are IMMUTABLE once written for reallocation purposes; edits are audited.
-model HandoverEntry {
-  id     Int      @id @default(autoincrement())
-  date   DateTime // work date (day-only granularity)
-  // The shift the pieces were made on: S9 day | S11 night. The supervisor
-  // picks it on every production record (spec #130, lib/domain/recordingSlot.ts);
-  // null on deliveries, transfers, the machine plan's catch-up and the rows
-  // recorded before it was asked (a photo's or a report's lines carry the pick).
-  shift  String?
-  dept   String // Cut | Welding
-  bom    String // raw as entered (may be auto-corrected at entry time)
-  bomRaw String? // original text before normalization, if corrected
-  mo     String? // manufacturing order, when recorded per-MO (execution sheet)
-  item   String // CF | TC | TN | CB
-  qty    Float
-  planNo Int
 
-  // The machine the pieces were finished on, when the record came off a
-  // machine card — nothing else can say it. It is what lets the app MEASURE
-  // how long an item really takes on a machine, against the hours the shift
-  // log put on it, instead of only holding the figure somebody typed.
-  machineId Int?
-  machine   Machine? @relation(fields: [machineId], references: [id], onDelete: SetNull)
 
-  // the machine plan that wrote it (source "cutplan"): its complete units,
-  // taken back or carried by that plan alone (lib/server/cutPlan.ts)
-  cutPlanId Int?
-  cutPlan   CutPlan? @relation(fields: [cutPlanId], references: [id], onDelete: SetNull)
 
-  // audit
-  source    String   @default("manual") // manual | import | seed | reallocation | desk | opening
-  note      String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  createdBy String?
-
-  @@index([planNo])
-  @@index([date])
-  @@index([bom])
-  @@index([dept])
-  // the chain check, the tracker's totals and the trace all read one order's
-  // item at one stage
-  @@index([mo, item, dept])
-  @@index([machineId])
-  @@index([cutPlanId])
-}
-
-// Master order registry — fed by the MONTHLY plan. Import upserts by MO:
-// existing MOs are left untouched, new MOs are added. This is the general
-// orders list; weekly plans only contribute delivery schedules.
-model MasterOrder {
-  id               Int       @id @default(autoincrement())
-  mo               String    @unique
-  // Which of the plant's two products this order is — a transformer (TR) or
-  // an LV panel (LV). Stamped by the plan import it came from and never
-  // inferred from the order's shape. Every screen shows ONE line at a time.
-  line             String    @default("TR")
-  soi              String?
-  urgent           Boolean   @default(false)
-  customer         String?
-  fgCode           String?
-  bom              String
-  kva              String?
-  rating           String?
-  secItem          String?
-  // The LV plan's own columns. `product` is the panel type (LSS / USS);
-  // `ospEncloser` the enclosures bought outside rather than made here;
-  // `materialsRemarks` the sheet's second remarks column, about parts.
-  product          String?
-  ospEncloser      Float     @default(0)
-  materialsRemarks String?
-  // The week of its month the planner puts the order in — the monthly
-  // sheet's WEEK column, as written ("WEEK 3", "WEEK 1-3", "DEC" for the
-  // next month); null when the sheet leaves it blank or "-". Read on both
-  // lines' sheets; the plan tracker filters by it (lib/domain/planWeek.ts).
-  planWeek         String?
-  // Which of the line's plans brought the order: "" the line's main plan
-  // (transformers / LV panels), "MB" the LV meter boxes' own sheet. A plan's
-  // import revises and takes off the month only the orders of its own plan.
-  family           String    @default("")
-  // A meter box made part by part (lib/domain/meterBox.ts): the planner's
-  // say over what the product names — "D" double, "S" single, "N" one
-  // piece like a panel. Null leaves it to the product (DMB / SMB).
-  mbKind           String?
-  planQty          Float     @default(0)
-  // A plan import that brings a DIFFERENT qty for an order already in the
-  // registry never overwrites planQty: the sheet's figure waits here, with the
-  // plan that brought it, until the planner uses it or keeps the old one.
-  pendingPlanQty   Float?
-  pendingQtyMonth  String?
-  pendingQtyAt     DateTime?
-  // The order's spec columns, shown on the tracker. NONE of them is imported:
-  // the monthly sheet does not carry them in a form the import can trust, so
-  // the planner types them on the tracker and a re-import leaves them alone.
-  // Fins sits beside the components (it is one of them, welded on the tank);
-  // the rest sit beside KVA.
-  fins             String?
-  crcSize          String? // "CRC Size" — 900, "-", …
-  colorRal         String?
-  sfm              String?
-  remarks          String?
-  source           String? // which monthly plan (month label) FIRST added it
-  // Where the order sits in the monthly sheet: the plan (month label) and the
-  // 1-based row it was read from. The tracker and the worklists list the
-  // orders in the sheet's own order, the oldest plan month first, so the
-  // floor is filled in that order (lib/domain/sheetOrder.ts). Set
-  // by the plan import from the OLDEST month's sheet imported; null on an
-  // order no sheet placed yet, which then follows its month's placed rows.
-  sheetMonth       String?
-  sheetRow         Int?
-  // EVERY monthly plan the MO appeared in (CSV of month labels) — a carried-over
-  // order shows under each of its months in the tracker filter, with a badge
-  months           String    @default("")
-  // The order's due date as typed on the opening balance (Daily log →
-  // Opening): after the weekly plans, the desk fills the oldest due first.
-  dueDate          DateTime?
-  status           String    @default("open") // open | closed
-  // OSP — quantities outsourced per component (made outside, not by our depts).
-  // They never appear in the dept worklists and count as covered in the tracker.
-  ospCF            Float     @default(0)
-  ospTC            Float     @default(0)
-  ospTN            Float     @default(0)
-  ospCB            Float     @default(0)
-  // Components this order does NOT need at all (CSV of CF/TC/TN/CB). The plan
-  // sheets can't express this — it is set manually on the tracker.
-  excludedItems    String?
-  // Components this order needs although the KVA/rating rule says otherwise
-  // (CSV, in practice AR/MB). The planner's own say over the rule: together
-  // with excludedItems, the six components are his to switch on or off.
-  includedItems    String?
-  // Marked IMPORTANT by the admin: shows in a dedicated priority table on top
-  // of every dept worklist until its work is done.
-  priority         Boolean   @default(false)
-  // ON HOLD — the planner paused this order: it stays open on the tracker
-  // (tinted, with the reason) but leaves every worklist queue and the ETA
-  // until released. `holdAt` set = on hold.
-  holdAt           DateTime?
-  holdNote         String?
-  holdBy           String?
-  closedAt         DateTime?
-  // reopened by hand after it closed by itself: it no longer closes by itself
-  // — until someone closes it again
-  autoCloseOff     Boolean   @default(false)
-  // when it closed by itself (kept from the auto-close that is no longer
-  // run); null when a person or an import closed it
-  autoClosedAt     DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
-
-  @@index([bom])
-  @@index([status])
-  @@index([line])
-}
-
-// A piece sent back UPSTREAM: e.g. Welding discovers a "finished" cut piece is
-// incomplete and returns it to Cut. The quantity is deducted from the upstream
-// department's ledger via a linked negative HandoverEntry (source "return"),
-// and the row stays in the upstream dept's Returns table until re-delivered.
-model ReturnEntry {
-  id         Int      @id @default(autoincrement())
-  date       DateTime
-  fromDept   String // who returned it (Welding | Painting)
-  toDept     String // who gets it back (Cut | Welding)
-  bom        String
-  mo         String?
-  item       String // CF | TC | TN | CB
-  qty        Float
-  reason     String
-  status     String   @default("open") // open | resolved (re-delivered)
-  handoverId Int? // the linked negative ledger entry
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-
-  @@index([toDept, status])
-}
-
-// Shop-floor note on a queue line (welding/painting worklists): free text +
-// photos documenting the real state of an order — missing parts, defects,
-// disputed "done" claims. Photos live under public/uploads/notes.
-model QueueNote {
-  id        Int      @id @default(autoincrement())
-  bom       String
-  mo        String? // null for BOM-level legacy lines
-  item      String // CF | TC | TN | CB
-  dept      String // Welding | Painting — where the note was raised
-  text      String
-  photos    String? // JSON array of public URL paths
-  status    String   @default("open") // open | resolved
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([bom, mo, item])
-  @@index([status])
-}
 
 // Application account. Admin manages accounts and assigns granular permission
 // keys (see lib/domain/permissions.ts) from the in-app Users page.
@@ -381,7 +188,7 @@ model Settings {
 }
 
 // Man-hours a stage ACTUALLY worked on one day (people who showed up × their
-// hours), summed from the shift log's roster.
+// hours), summed from the old shift log's roster (dropped, #419).
 model DeptDayHours {
   id         Int      @id @default(autoincrement())
   date       DateTime // day-only granularity
@@ -498,10 +305,8 @@ model Machine {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
-  shifts      ShiftEntry[]
   downtimes   MachineDowntime[]
   lines       WorklistMachine[]
-  output      HandoverEntry[]
   manualJobs  ManualJob[]
   sheetCuts   SheetCutLog[]
   crew        WorkerMachine[]
@@ -529,37 +334,6 @@ model WorkerMachine {
   @@index([machineId])
 }
 
-// One worker's day in one department, as the supervisor records it: present
-// or not, which shift (day or night), overtime on the day shift, and the machine they
-// were on. A worker with no row for a day is NOT SET yet — neither present nor
-// absent; the Shifts tab saves a department's day only once every worker on it
-// has a row (S9 day 07:00–16:00, S11 night 19:00–04:00, optional OT 04:00–07:00, or absent). The
-// day's man-hours per department are summed into DeptDayHours from here.
-model ShiftEntry {
-  id         Int      @id @default(autoincrement())
-  date       DateTime // day-only granularity
-  dept       String // Cut | Welding | ShotBlast | Painting
-  workerId   Int
-  worker     Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
-  present    Boolean  @default(true)
-  shift      String   @default("S9") // S9 | S11
-  overtimeH  Float    @default(0)
-  machineId  Int?
-  machine    Machine? @relation(fields: [machineId], references: [id], onDelete: SetNull)
-  // The work centre the worker was on that day, where the department has more
-  // than one (Fabrication: Cutting | Bending | Fins — lib/domain/shifts.ts
-  // WORK_CENTRES). The roster offers his section's centre and saves the one
-  // shown; null on other departments and on rows from before centres.
-  center     String?
-  note       String?
-  recordedBy String?
-  updatedAt  DateTime @default(now()) @updatedAt
-
-  @@unique([date, dept, workerId])
-  @@index([date, dept])
-  @@index([workerId])
-  @@index([machineId])
-}
 
 // Hours a machine stood still on a day, and why — the planner's reason a
 // day's load did not land, and the capacity a machine really had.
@@ -665,7 +439,6 @@ model Worker {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  shifts   ShiftEntry[]
   machines WorkerMachine[]
 
   @@index([active])
@@ -1301,19 +1074,16 @@ model CloseoutEntry {
   status      String    @default("MO to be close") // MO to be close | Pending | Done | Blocked | Cancelled …
   doneAt      DateTime? // when the status was moved to Done; null while it is not
   recordedBy  String?
-  // Where the row came from: typed (manual), the office's sheet (import), or
-  // born from a closing in the ledger — a transformer's delivery (delivered),
-  // an LV painting (painting); before 24 Nov 2026 a transformer's painting
-  // (painting) or the core's shot blast (shotblast). A born row carries its ledger entry's id
-  // and an EMPTY closeoutMo: the ERP's number is not ours to know, the clerk types it.
+  // Where the row came from: typed (manual), the office's sheet (import), the Plan Tracker, or (before 09-12) born
+  // from a closing in the old daily log — a transformer's delivery (delivered), an LV painting (painting). The daily
+  // log's link (ledgerId) went with it (#419); the order is in orderMo.
   source      String    @default("manual")
-  ledgerId    Int?      @unique
   // The FG-CODE was composed (part code + BOM) rather than copied from an
   // earlier row of the same SOI and product — worth a look before it is booked.
   fgGuessed   Boolean   @default(false)
   // The row this one was split off when its MO closed on the ERP with less than
   // the row's quantity: the parent keeps the
-  // closing's link (ledgerId), this one carries the rest. The tracker counts
+  // closing, this one carries the rest. The tracker counts
   // it against the parent's closing.
   splitFromId Int?
   // The LV panel row this skid base row was made beside: the skid's close-out only — the tracker never counts it
@@ -1342,22 +1112,7 @@ model CloseoutEntry {
   @@index([orderMo])
 }
 
-/// What the Plan Tracker's Closed column started from (each order's Delivered
-/// per component when the column was opened). The column left the app 12-12
-/// (#415): nothing reads it; dropped with the old tables (#419).
-model ClosedBaseline {
-  mo   String
-  item String
-  qty  Float
 
-  @@id([mo, item])
-}
-
-/// When ClosedBaseline was taken — one row. Nothing reads it since #415; dropped with #419.
-model ClosedBaselineRun {
-  id      Int      @id @default(1)
-  takenAt DateTime @default(now())
-}
 
 // Closing's cutover (#275, lib/tracking/closingFeed.ts): what the Plan Tracker showed finished when the app became the
 // system (CLOSING_FROM), per order's component and plan month, frozen the first time Closing asks — from the papers
@@ -1473,7 +1228,6 @@ model CutPlan {
   carriedLogged Json            @default("{}")
   updatedAt     DateTime        @updatedAt
   lines         CutPlanLine[]
-  dailyLogRows  HandoverEntry[]
 
   @@index([active, firstDay])
   @@index([replacedById])

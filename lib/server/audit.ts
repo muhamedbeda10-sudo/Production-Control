@@ -63,6 +63,8 @@ export async function presentAuditRows(rows: Stored[], access: HistoryAccess): P
 
 /** The log, the newest first. */
 export const NEWEST_AUDIT = [{ at: "desc" as const }, { id: "desc" as const }];
+/** The old app's tables whose logged changes name an order (dropped #419; their log stays). */
+const OLD_ORDER_TABLES = ["MasterOrder", "HandoverEntry", "ReturnEntry"] as const;
 const ids = (rows: Stored[], table: string) => [...new Set(rows.filter((r) => r.table === table).map((r) => r.rowId))];
 
 /** The recorded rows' history of a kind (H4): a day's attendance ("Attendance 2026-12-08"), or the plan orders ("Plan "):
@@ -81,26 +83,17 @@ export async function orderHistory(mo: string, access: HistoryAccess): Promise<A
   const key = mo.trim();
   if (!key) return [];
   const own = await prisma.auditLog.findMany({
-    where: { subject: key, table: { in: ["MasterOrder", "HandoverEntry", "ReturnEntry"] } },
+    where: { subject: key, table: { in: [...OLD_ORDER_TABLES] } },
     orderBy: NEWEST_AUDIT,
     take: READ,
   });
-  const ledgerIds = ids(own, "HandoverEntry");
-  const returnIds = ids(own, "ReturnEntry");
-  // the Close-out rows born from the order's records
+  // the Close-out rows that close the order (#417: orderMo)
   const closeoutIds = access.closeout
-    ? (await prisma.closeoutEntry.findMany({
-        where: { OR: [{ orderMo: key }, { ledgerId: { in: [...new Set([...ledgerIds.map(Number), ...(await prisma.handoverEntry.findMany({ where: { mo: key }, select: { id: true } })).map((l) => l.id)])] } }] },
-        select: { id: true },
-      })).map((e) => String(e.id))
+    ? (await prisma.closeoutEntry.findMany({ where: { orderMo: key }, select: { id: true } })).map((e) => String(e.id))
     : [];
-  // the order's own row by its id too: its changes from before an MO rename
-  // were logged under the old MO
-  const order = await prisma.masterOrder.findUnique({ where: { mo: key }, select: { id: true } });
   const linked = [
-    ...(order ? [{ table: "MasterOrder", rowId: String(order.id) }] : []),
-    ...(ledgerIds.length ? [{ table: "HandoverEntry", rowId: { in: ledgerIds } }] : []),
-    ...(returnIds.length ? [{ table: "ReturnEntry", rowId: { in: returnIds } }] : []),
+    // the old app's rows (#419: their tables are gone, their history stays), followed by the ids the log names
+    ...OLD_ORDER_TABLES.map((table) => ({ table, rowId: { in: ids(own, table) } })).filter((t) => t.rowId.in.length),
     ...(closeoutIds.length ? [{ table: "CloseoutEntry", rowId: { in: closeoutIds } }] : []),
     // the recorded rows (H4): the papers' rows naming the MO, and its plan order's uploads and edits
     { table: "TrackRow", subject: key },
