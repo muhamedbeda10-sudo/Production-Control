@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Ban, ChevronDown, ChevronRight, FileText, History, ListTree, Pencil, Plus, Scissors, X } from "lucide-react";
 import { Badge } from "@/components/Badge";
-import { Button, EmptyState, IconButton, Kpi, KpiStrip, Segmented } from "@/components/primitives";
+import { Button, EmptyState, IconButton, Kpi, KpiStrip } from "@/components/primitives";
 import { ErrorState, TableFrame } from "@/components/DataTable";
 import { Drawer } from "@/components/Modal";
-import { SearchBox } from "@/components/FilterControls";
+import { FilterSelect, SearchBox } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
 import { MapChangeModal, type MapChange } from "@/components/report/PartsMaps";
 import { bomMapAction } from "@/app/trace/bomMapActions";
@@ -103,7 +103,7 @@ export function BomMapPanel({ line, of, canEdit }: { line: ProductLine; of: MapO
   return (
     <section className="flex flex-col gap-3" aria-label={`Map of ${data.mo ?? data.bom}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented<Show> label="Show" value={show} onChange={setShow} options={[{ value: "all", label: "Every part" }, { value: "left", label: "What is left" }, { value: "missing", label: "Missing" }]} />
+        <FilterSelect label="Show" value={show} onChange={(v) => setShow(v as Show)} required options={[{ value: "all", label: "Every part" }, { value: "left", label: "What is left" }, { value: "missing", label: "Missing" }]} />
         <SearchBox value={q} onChange={setQ} placeholder="Find a part # or name…" />
         <Button size="sm" variant="ghost" icon={allClosed ? ChevronDown : ChevronRight} onClick={() => setClosed(allClosed ? new Set() : new Set(data.components.map((c) => c.component)))}>{allClosed ? "Open all" : "Fold all"}</Button>
         <span className="ms-auto flex flex-wrap items-center gap-1 text-fine text-muted" aria-label="Colours">
@@ -299,7 +299,7 @@ function CutLeaves({ cut }: { cut: readonly LinkedPart[] }) {
  *  lacks. The fixes for whom may change the line's parts maps. */
 function DrawerBody({ picked, map, line, canEdit, onClose, onEdit, onVoid, onAdd, onHistory }: {
   picked: Picked; map: BomMap; line: ProductLine; canEdit: boolean; onClose: () => void;
-  onEdit: (l: MapLine) => void; onVoid: (l: MapLine) => void; onAdd: (component: string, initial?: { name?: string; libNames?: string[]; pcs?: number }) => void; onHistory: (l: MapLine) => void;
+  onEdit: (l: MapLine) => void; onVoid: (l: MapLine) => void; onAdd: (component: string, initial?: { partNo?: number | null; name?: string; libNames?: string[]; pcs?: number }) => void; onHistory: (l: MapLine) => void;
 }) {
   const title = picked.kind === "component" ? picked.component.component : picked.kind === "part" ? partWords(picked.part) : picked.cut.name;
   const sub = picked.kind === "component" ? `${map.mo ?? map.bom} · component` : picked.kind === "part" ? `${picked.component} · ${map.mo ?? map.bom}` : `${picked.component} · cut part of ${map.bom} in the library`;
@@ -328,7 +328,7 @@ function DrawerBody({ picked, map, line, canEdit, onClose, onEdit, onVoid, onAdd
 
 function PartDetails({ p, component, map, line, canEdit, onEdit, onVoid, onAdd, onHistory }: {
   p: MapPart; component: string; map: BomMap; line: ProductLine; canEdit: boolean;
-  onEdit: (l: MapLine) => void; onVoid: (l: MapLine) => void; onAdd: (component: string, initial?: { name?: string; pcs?: number }) => void; onHistory: (l: MapLine) => void;
+  onEdit: (l: MapLine) => void; onVoid: (l: MapLine) => void; onAdd: (component: string, initial?: { partNo?: number | null; name?: string; pcs?: number }) => void; onHistory: (l: MapLine) => void;
 }) {
   const papers = useMemo(() => map.papers.filter((x) => x.component.toLowerCase() === component.toLowerCase() && p.no !== null && x.partNos.includes(p.no)), [map.papers, component, p.no]);
   const l = p.line;
@@ -378,7 +378,7 @@ function PartDetails({ p, component, map, line, canEdit, onEdit, onVoid, onAdd, 
         ) : (
           <>
             <p className="text-sm text-muted">The papers name this part, but no live line of the map has it.</p>
-            {canEdit && <Button size="sm" variant="primary" icon={Plus} onClick={() => onAdd(component, { name: p.name, pcs: p.perUnit || 1 })}>Add it to the parts map</Button>}
+            {canEdit && <Button size="sm" variant="primary" icon={Plus} onClick={() => onAdd(component, { partNo: p.no, name: p.name, pcs: p.perUnit || 1 })}>Add it to the parts map</Button>}
           </>
         )}
       </section>

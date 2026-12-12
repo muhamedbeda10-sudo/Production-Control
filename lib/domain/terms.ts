@@ -31,4 +31,3 @@ export const STAGE_DONE_WORD: Record<TrackerStage, string> = { Cut: "fabricated"
 
 /** Whether a paper's stage is the shot blasting (the engine's "Shot Blasting", a paper's "Shot blast", any case). */
 export const isShotBlastStage = (stage: string): boolean => /^shot blast/i.test(stage);
-

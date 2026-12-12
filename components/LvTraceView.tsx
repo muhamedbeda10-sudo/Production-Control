@@ -61,7 +61,8 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
   const hasMachine = t.timeline.some((e) => e.machine);
   const members = useSheet(t.members, MEMBER_COLS);
   const events = useSheet(t.timeline, EVENT_COLS);
-  const [tab, setTab] = useState<"map" | "ledger" | "parts">("map");
+  // the Map draws an order of the plans only: one known from the papers alone opens on its Ledger
+  const [tab, setTab] = useState<"map" | "ledger" | "parts">(t.members.length ? "map" : "ledger");
 
   return (
     <div className="space-y-3">
@@ -176,7 +177,7 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
           { value: "parts", label: "Parts — each part made, left and missing", icon: <Puzzle size={14} aria-hidden /> },
         ]} />
       </div>
-      {tab === "map" && <BomMapPanel line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} canEdit={canEditMap} />}
+      {tab === "map" && <BomMapPanel key={`${t.line}|${t.scope}|${t.key}`} line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} canEdit={canEditMap} />}
       {tab === "map" ? null : tab === "parts" ? <OrderPartsPanel line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} /> : (
       <section className="bg-surface border rounded-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b bg-surface-2/60">

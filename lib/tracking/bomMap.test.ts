@@ -2,12 +2,11 @@ import { describe, expect, it } from "vitest";
 import { readInputsFile } from "./numberLock";
 import { ENG, orderPartsOf, PMAP_COLS } from "./engine";
 import { lvTrackerRows, trTrackerRows } from "./oldTracker";
-import { activeBoms, bomMapOf, hasMapOf, lineOrders, mapPaperOf, type MapLine } from "./bomMap";
+import { activeBoms, bomMapOf, hasMapOf, lineOrders, mapPaperOf, orderDuesOf, type MapLine } from "./bomMap";
 import { partsOfBom } from "./orderParts";
 import { partsSummary } from "./orderPartsSummary";
 import { mapLineFields, norm, PMAP_LINES } from "./partsMap";
 import { stageWaits } from "@/lib/domain/rules/stageWaits";
-import { isoOf } from "@/lib/domain/dates";
 import { normMo } from "@/lib/domain/mo";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 
@@ -16,7 +15,7 @@ import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/line
 const inp = readInputsFile("tests/fixtures/tracking/inputs-2026-12-09.json.gz");
 const out = ENG.computeAll({ ...inp, rd: ENG.logDays(inp)[0], shift: "" });
 const parts = orderPartsOf(out);
-const dues = new Map(out.result.orders.map((o) => [String(o.key), { status: o.status, due: typeof o.dueDate === "number" ? isoOf(o.dueDate) : null, delayReason: "" }]));
+const dues = orderDuesOf(out.result.orders);
 const run = { tr: trTrackerRows(out), lv: lvTrackerRows(out), parts, dues };
 
 /** The live map lines of a line's models, as the server hands them over (no library links in the fixture). */
@@ -57,6 +56,14 @@ describe("activeBoms", () => {
       }
     });
   }
+  it("gives every order on the line's plans the engine's own status, Delayed included", () => {
+    for (const line of PRODUCT_LINES) {
+      const delayed = new Set(out.result.orders.filter((o) => screenLineOf(o.tab) === line && o.status === "Delayed").map((o) => normMo(String(o.mo))));
+      const shown = lineOrders(run, line).filter((o) => o.status === "Delayed").map((o) => normMo(o.mo));
+      for (const mo of shown) expect(delayed.has(mo)).toBe(true);
+      expect(new Set(shown).size).toBe(new Set([...delayed].filter((mo) => lineOrders(run, line).some((o) => normMo(o.mo) === mo))).size);
+    }
+  });
 });
 
 describe("ADR 0063: bomMapOf", () => {

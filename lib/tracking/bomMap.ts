@@ -13,11 +13,12 @@ import { partsState, partsSummary, type PartsState } from "./orderPartsSummary";
 import type { LinkedPart } from "./partsMap";
 import { stageWaits, type StageWait } from "@/lib/domain/rules/stageWaits";
 import { normMo } from "@/lib/domain/mo";
-import { cellKey as lc } from "./cells";
+import { cellKey as lc, cellText } from "./cells";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { rowsOfLine } from "@/lib/domain/lv";
 import { mappedModels, norm, PMAP_LINES } from "./partsMap";
-import type { Grid } from "./engine";
+import type { Grid, OrderFigures } from "./engine";
+import { isoOf } from "@/lib/domain/dates";
 import type { LvTrackerRow, MasterTrackerRow } from "./trackerRows";
 
 /** A node's state on the map: Done, Missing (holds the next whole unit back), In progress, Not started. */
@@ -178,7 +179,7 @@ export function bomMapOf(a: {
   const sum = total ? partsSummary(total) : { left: 0, missing: 0, partLines: 0 };
   return {
     line: a.line, bom: a.bom, mo: a.mo ?? null, mos,
-    plan: mos.reduce((n, m) => n + m.qty, 0), complete: mos.reduce((n, m) => n + m.complete, 0),
+    plan: mos.reduce((n, m) => n + m.qty, 0), complete: mos.reduce((n, m) => n + Math.min(m.complete, m.qty), 0),
     delayed: mos.filter((m) => m.status === "Delayed").length, missing: sum.missing, left: sum.left,
     state: mos.length && mos.every((m) => !m.open || m.complete >= m.qty) ? "done" : stateOf(components.map((c) => c.state)),
     components, papers: [...papers].sort((x, y) => (y.day ?? "").localeCompare(x.day ?? "")),
@@ -244,18 +245,31 @@ export function activeBoms(a: {
   return out.sort((x, y) => rank(x) - rank(y) || (x.due ?? "9").localeCompare(y.due ?? "9") || x.bom.localeCompare(y.bom));
 }
 
-/** A line's orders as the map reads them: the Plan Tracker's rows (TR's, or the box shop's of LV or MB) with the
- *  engine's status and due day by the order's plan key (`dues`). */
-export function lineOrders(t: { tr: readonly MasterTrackerRow[]; lv: readonly LvTrackerRow[]; parts: readonly OrderParts[]; dues: ReadonlyMap<string, { status: string; due: string | null; delayReason: string }> }, line: ProductLine): (ActiveOrder & Pick<MapMo, "soi" | "urgent" | "delayReason">)[] {
-  // an MO planned on two months has a block (a plan key) per plan row: its status is the Delayed one, if any
-  const keysOf = new Map<string, string[]>();
-  for (const p of t.parts) if (screenLineOf(p.line) === line) keysOf.set(normMo(p.mo), [...(keysOf.get(normMo(p.mo)) ?? []), String(p.key)]);
+/** An order's status and due day as the engine gives them (`out.result.orders`), keyed by line and MO (`dueKey`): an MO
+ *  planned on two months has a record per plan row, the Delayed one wins. Read by every order on the line's plans, so
+ *  an order with no Parts-window block keeps its status too. */
+export type OrderDue = { status: string; due: string | null; delayReason: string };
+const dueKey = (line: ProductLine, mo: string) => `${line}|${normMo(mo)}`;
+export function orderDuesOf(orders: readonly Pick<OrderFigures, "mo" | "tab" | "status" | "dueDate" | "delayReason">[]): Map<string, OrderDue> {
+  const dues = new Map<string, OrderDue>();
+  for (const o of orders) {
+    const line = screenLineOf(o.tab), mo = cellText(o.mo);
+    if (!line || !mo) continue;
+    const k = dueKey(line, mo);
+    if (dues.get(k)?.status === "Delayed") continue;
+    dues.set(k, { status: o.status, due: typeof o.dueDate === "number" ? isoOf(o.dueDate) : null, delayReason: cellText(o.delayReason) });
+  }
+  return dues;
+}
+
+/** The line's orders (the Plan Tracker's rows: TR, or the box line's of the LV / MB plans) with the engine's status and
+ *  due day (`orderDuesOf`). */
+export function lineOrders(t: { tr: readonly MasterTrackerRow[]; lv: readonly LvTrackerRow[]; dues: ReadonlyMap<string, OrderDue> }, line: ProductLine): (ActiveOrder & Pick<MapMo, "soi" | "urgent" | "delayReason">)[] {
   const rows = line === "TR"
     ? t.tr.map((r) => ({ bom: r.bom, mo: r.mo, soi: r.soi, urgent: r.urgent, qty: r.required, complete: r.complete, open: r.status === "open", months: r.months }))
     : rowsOfLine(t.lv, line).map((r) => ({ bom: r.bom, mo: r.mo, soi: r.soi, urgent: r.urgent, qty: r.state.required, complete: r.complete, open: r.status === "open", months: r.months }));
   return rows.map((r) => {
-    const dues = (keysOf.get(normMo(r.mo)) ?? []).map((k) => t.dues.get(k)).filter((d) => !!d);
-    const due = dues.find((d) => d.status === "Delayed") ?? dues[0];
+    const due = t.dues.get(dueKey(line, r.mo));
     return { ...r, status: due?.status ?? "", due: due?.due ?? null, delayReason: due?.delayReason ?? "" };
   });
 }

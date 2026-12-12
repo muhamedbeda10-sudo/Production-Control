@@ -61,7 +61,8 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
   // it, until a tab is picked here
   const hash = useSyncExternalStore(onHash, () => window.location.hash, () => "");
   const [picked, setTab] = useState<RecordTab | null>(null);
-  const tab: RecordTab = picked ?? (hash === "#on-closeout" && closeout ? "closeout" : "map");
+  // the Map draws an order of the plans only: one known from the papers or a weekly sheet alone opens on its Ledger
+  const tab: RecordTab = picked ?? (hash === "#on-closeout" && closeout ? "closeout" : t.members.length ? "map" : "ledger");
 
   // every link out of here keeps the origin, so hopping BOM → sibling → MO and
   // then back still lands on the tracker table the reader started from
@@ -123,7 +124,7 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
             <Segmented label="Records" value={tab} onChange={setTab} options={tabs.map((x) => ({ value: x.key, label: x.label, icon: x.icon, count: x.count }))} />
             <span className="text-xs text-muted">{tabs.find((x) => x.key === tab)?.label}</span>
           </div>
-          {tab === "map" && <BomMapPanel line="TR" of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} canEdit={canEditMap} />}
+          {tab === "map" && <BomMapPanel key={`TR|${t.scope}|${t.key}`} line="TR" of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} canEdit={canEditMap} />}
           {tab === "ledger" && <Ledger t={t} />}
           {tab === "parts" && <OrderPartsPanel line="TR" of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} />}
           {tab === "closeout" && <OnCloseout rows={t.closeout} />}
