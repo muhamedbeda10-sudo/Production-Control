@@ -4,6 +4,7 @@
 // time. It judges nothing: the engine's check (the session's check on the
 // planner) is the only judge of a layout's rules and numbers.
 
+import { parseISODate } from "@/lib/domain/dates";
 import { PLAN_ASSY } from "@/lib/domain/plannerAdvice";
 
 export type Assy = (typeof PLAN_ASSY)[number];
@@ -17,26 +18,46 @@ export interface OrderLine { model: string; so: string; mo: string; backlog?: bo
 /** Which Order line an edit means: the model, with SO / MO when the model has more than one line. */
 export interface OrderLineRef { model: string; so?: string; mo?: string }
 
+/** One edit, flat as the assistant sends it (the fields each op takes: LAYOUT_EDITS). */
 export type LayoutEdit =
   /** Units of a line from one day to another: `units` of each assembly it has that day (all of them when not given). */
-  | { op: "move"; line: OrderLineRef; from: string; to: string; units?: number; assy?: Assy }
-  /** A line's exact units on a day (0 takes it off the day). */
-  | { op: "set"; line: OrderLineRef; day: string; units: Partial<Record<Assy, number>> }
+  | ({ op: "move"; from: string; to: string; units?: number; assy?: Assy } & OrderLineRef)
+  /** A line's exact units on a day for the assemblies given (0 takes it off the day). */
+  | ({ op: "set"; day: string } & OrderLineRef & Partial<Record<Assy, number>>)
   /** Every row of a day onto another day (a day freed). */
   | { op: "move_day"; from: string; to: string }
   /** A line to the top of its day. */
-  | { op: "first"; line: OrderLineRef; day: string };
+  | ({ op: "first"; day: string } & OrderLineRef);
 
-export const LAYOUT_EDIT_OPS = ["move", "set", "move_day", "first"] as const;
+const LINE = ["model", "so", "mo"] as const;
+/** Each edit's fields: those it needs, and all it takes (any other is refused, never dropped without a word). */
+export const LAYOUT_EDITS = {
+  move: { need: ["model", "from", "to"], take: [...LINE, "from", "to", "units", "assy"] },
+  set: { need: ["model", "day"], take: [...LINE, "day", ...PLAN_ASSY] },
+  move_day: { need: ["from", "to"], take: ["from", "to"] },
+  first: { need: ["model", "day"], take: [...LINE, "day"] },
+} as const satisfies Record<LayoutEdit["op"], { need: readonly string[]; take: readonly string[] }>;
+export const LAYOUT_EDIT_OPS = Object.keys(LAYOUT_EDITS) as LayoutEdit["op"][];
 
-const ISO = /^\d{4}-\d{2}-\d{2}$/;
+/** What is wrong with a raw edit's fields, in words, or null: it is then a LayoutEdit. */
+export function editFieldsProblem(e: Record<string, unknown>): string | null {
+  const spec = LAYOUT_EDITS[e.op as LayoutEdit["op"]];
+  if (!spec) return `${String(e.op)} is not an edit (${LAYOUT_EDIT_OPS.join(", ")}).`;
+  const missing = spec.need.filter((k) => e[k] === undefined);
+  if (missing.length) return `needs ${missing.join(", ")}.`;
+  const extra = Object.keys(e).filter((k) => k !== "op" && !(spec.take as readonly string[]).includes(k));
+  if (extra.length) return `does not take ${extra.join(", ")} (it takes ${spec.take.join(", ")}).`;
+  if (e.op === "set" && !PLAN_ASSY.some((a) => e[a] !== undefined)) return `needs the units of at least one of ${PLAN_ASSY.join(", ")}.`;
+  return null;
+}
+
 const key = (r: { model: string; so: string; mo: string }) => `${r.model}\u0000${r.so}\u0000${r.mo}`;
 const lineName = (r: { model: string; so: string; mo: string }) => `${r.model} SO ${r.so || "-"} MO ${r.mo || "-"}`;
 const emptyRow = (l: { model: string; so: string; mo: string }): LayoutRow => ({ model: l.model, so: l.so, mo: l.mo, CF: 0, TC: 0, TN: 0, CB: 0 });
 const rowUnits = (r: LayoutRow) => PLAN_ASSY.reduce((s, a) => s + (r[a] || 0), 0);
 
 /** A deep copy of a layout with every row's assemblies as whole numbers (missing = 0). */
-export function copyLayout(l: Layout | null | undefined): Layout {
+function copyLayout(l: Layout | null | undefined): Layout {
   const out: Layout = {};
   for (const [d, rows] of Object.entries(l ?? {})) out[d] = rows.map((r) => ({ ...emptyRow(r), ...Object.fromEntries(PLAN_ASSY.map((a) => [a, Number(r[a]) || 0])) }));
   return out;
@@ -56,7 +77,7 @@ export function findLine(ref: OrderLineRef, lines: readonly OrderLine[], layout:
 }
 
 function dayOk(d: string, days: ReadonlySet<string>): string | null {
-  if (!ISO.test(d)) return `${d} is not a date (YYYY-MM-DD).`;
+  if (!parseISODate(d)) return `${d} is not a date (YYYY-MM-DD).`;
   return days.has(d) ? null : `${d} is not a day of this plan (its days: ${[...days].join(", ")}).`;
 }
 
@@ -90,14 +111,16 @@ function apply(l: Layout, e: LayoutEdit, lines: readonly OrderLine[], days: Read
     delete l[e.from];
     return null;
   }
-  const line = findLine(e.line, lines, l);
+  const line = findLine(e, lines, l);
   if (typeof line === "string") return line;
   const name = lineName(line);
   if (e.op === "set") {
     const bad = dayOk(e.day, days);
     if (bad) return bad;
     const r = rowOn(l, e.day, line);
-    for (const [a, n] of Object.entries(e.units) as [Assy, number][]) {
+    for (const a of PLAN_ASSY) {
+      const n = e[a];
+      if (n === undefined) continue;
       if (!Number.isInteger(n) || n < 0) return `${name} ${a} on ${e.day}: units must be a whole number ≥ 0.`;
       r[a] = n;
     }
@@ -143,15 +166,18 @@ export function applyLayoutEdits(base: Layout, edits: readonly LayoutEdit[], lin
   return { layout: tidyLayout(l) };
 }
 
+/** The units of each assembly in some rows. */
+const unitsOf = (rows: readonly LayoutRow[]) => Object.fromEntries(PLAN_ASSY.map((a) => [a, rows.reduce((s, r) => s + r[a], 0)])) as Record<Assy, number>;
+
 /** One day of a layout as the assistant shows it: its rows in order, with each line's units. */
 export function layoutDay(l: Layout, day: string) {
   const rows = l[day] ?? [];
-  return { date: day, rows: rows.map((r) => ({ model: r.model, so: r.so, mo: r.mo, ...Object.fromEntries(PLAN_ASSY.filter((a) => r[a]).map((a) => [a, r[a]])) })), units: Object.fromEntries(PLAN_ASSY.map((a) => [a, rows.reduce((s, r) => s + r[a], 0)])) };
+  return { date: day, rows: rows.map((r) => ({ model: r.model, so: r.so, mo: r.mo, ...Object.fromEntries(PLAN_ASSY.filter((a) => r[a]).map((a) => [a, r[a]])) })), units: unitsOf(rows) };
 }
 
 /** A layout's units per day and assembly (what each day holds, in short). */
 export function layoutDays(l: Layout) {
-  return Object.keys(l).sort().map((d) => ({ date: d, lines: l[d].length, ...layoutDay(l, d).units }));
+  return Object.keys(l).sort().map((d) => ({ date: d, lines: l[d].length, ...unitsOf(l[d]) }));
 }
 
 /** A short fingerprint of a layout: the same layout, the same text (a card is made on it). */

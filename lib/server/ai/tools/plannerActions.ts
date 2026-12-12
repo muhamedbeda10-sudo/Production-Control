@@ -1,12 +1,12 @@
 import "server-only";
 import { UserError } from "@/lib/server/errors";
 import { planner, plannerAcceptRefusal, plannerAccepted, plannerPost } from "@/lib/server/plannerApi";
-import { engineDayLabel, NEST_METHODS, NEST_METHOD_LABEL, PLAN_METHODS, PLAN_METHOD_LABEL, releasePasses } from "@/lib/domain/plannerAdvice";
+import { engineDayLabel, LEAD_DAYS, NEST_METHODS, NEST_METHOD_LABEL, PLAN_METHODS, PLAN_METHOD_LABEL, releasePasses } from "@/lib/domain/plannerAdvice";
 import { layoutDays, layoutKey, tidyLayout } from "@/lib/domain/dayLayout";
 import { proposeTool } from "../actions";
 import type { ActionDef } from "./types";
-import { PATH, RUN_PROPS, runBody, weekDemand, type Busy, type PlanListRow, type RunInput } from "./planner";
-import { checkLayout, SESSION_ID, readSession, type BatchStudy } from "./manualPlan";
+import { NO_BATCH_STUDY, PATH, readBatchStudy, RUN_PROPS, runBody, weekDemand, type Busy, type PlanListRow, type RunInput } from "./planner";
+import { checkLayout, SESSION_ID, readSession } from "./manualPlan";
 
 // The planner's changes the assistant may propose — each a card the person
 // approves (lib/server/ai/actions.ts), run on the planner as the planning
@@ -31,6 +31,15 @@ async function buildBusy(): Promise<string | null> {
   const b = await planner<Busy>("/api/busy");
   return b.run ? "A plan is being built on the planner now — wait until it finishes, then propose again." : null;
 }
+
+/** Approved while another build runs: refused with the reason. */
+async function assertFree(): Promise<void> {
+  const busy = await buildBusy();
+  if (busy) throw new UserError(busy);
+}
+
+/** The run's fixed settings, as the planning screen starts a build (one weekly plan, the scheduler decides the days). */
+const RUN_FIXED = { mode: "auto", per_day: 0, weights: "balanced", nest_settings: null } as const;
 
 const buildPlan: ActionDef<BuildInput> = {
   name: "propose_build_plan", title: "Build the week plan", tabs: TABS,
@@ -68,10 +77,9 @@ const buildPlan: ActionDef<BuildInput> = {
     return (await weekDemand()) === snapshot.demand_id ? null : "The week's plan in Orders changed since the card was made.";
   },
   async execute(input, by, snapshot) {
-    const busy = await buildBusy();
-    if (busy) throw new UserError(busy);
+    await assertFree();
     const r = await plannerPost<{ run_id: string }>("/api/run/start", {
-      ...snapshot, mode: "auto", per_day: 0, nesting: true, weights: "balanced", scenario: null, nest_settings: null,
+      ...snapshot, ...RUN_FIXED, nesting: true, scenario: null,
       plan_method: input.plan_method, nest_method: input.nest_method,
     }, { timeoutMs: 120_000 });
     return `Plan build ${r.run_id} started for ${by.name} (${PLAN_METHOD_LABEL[input.plan_method]} + ${NEST_METHOD_LABEL[input.nest_method]}, nested). It takes a few minutes; it shows in Planning → Plans when done.`;
@@ -81,6 +89,17 @@ const buildPlan: ActionDef<BuildInput> = {
 /** A built plan as the planner lists it, or null. */
 async function listed(path: string): Promise<PlanListRow | null> {
   return (await planner<PlanListRow[]>("/api/plans")).find((p) => p.path === path) ?? null;
+}
+
+/** A built plan, or why a card cannot be made on it. */
+async function builtPlan(path: string): Promise<PlanListRow | string> {
+  return (await listed(path)) ?? `There is no built plan at ${path} — list them with get_planner_plans.`;
+}
+
+/** A card made on a built plan: out of date once the plan is gone or built again. */
+async function planUnchanged(input: { path: string }, snapshot: Record<string, unknown>): Promise<string | null> {
+  const p = await listed(input.path);
+  return !p ? "The plan is not there any more." : p.mtime !== snapshot.mtime ? "The plan was built again since the card was made." : null;
 }
 
 const acceptPlan: ActionDef<{ path: string }> = {
@@ -145,11 +164,10 @@ const buildManualPlan: ActionDef<DraftBuildInput> = {
     properties: { session_id: SESSION_ID, nesting: { type: "boolean", description: "true = nest every day in the same run (minutes per day). Default false." }, nest_method: NEST_METHOD },
   },
   async prepare(input) {
-    const busy = await buildBusy();
+    const [busy, d, demand] = await Promise.all([buildBusy(), savedLayout(input.session_id), weekDemand()]);
     if (busy) return busy;
-    const d = await savedLayout(input.session_id);
     if (!d) return "There is no saved Day layout yet: change it with edit_day_layout first (that saves it).";
-    if ((await weekDemand()) !== d.s.inputs.demand_id) return "The week's plan in Orders changed since this Manual plan was made: open it again with open_manual_plan.";
+    if (demand !== d.s.inputs.demand_id) return "The week's plan in Orders changed since this Manual plan was made: open it again with open_manual_plan.";
     const c = await checkLayout(d.s.session_id, d.layout);
     if (!c.ok) return `The Day layout breaks ${c.errors} hard rule(s), so it cannot be built: ${c.issues.filter((i) => i.level === "error").slice(0, 8).map((i) => i.text).join(" | ")}`;
     const days = layoutDays(d.layout);
@@ -172,20 +190,19 @@ const buildManualPlan: ActionDef<DraftBuildInput> = {
     };
   },
   async recheck(input, snapshot) {
-    const d = await savedLayout(input.session_id);
+    const [d, demand] = await Promise.all([savedLayout(input.session_id), weekDemand()]);
     if (!d || d.key !== snapshot.key) return "The Day layout changed since the card was made.";
-    return (await weekDemand()) === snapshot.demand_id ? null : "The week's plan in Orders changed since the card was made.";
+    return demand === snapshot.demand_id ? null : "The week's plan in Orders changed since the card was made.";
   },
   async execute(input, by, snapshot) {
-    const busy = await buildBusy();
-    if (busy) throw new UserError(busy);
+    await assertFree();
     const d = await savedLayout(input.session_id);
     if (!d || d.key !== snapshot.key) throw new UserError("The Day layout changed since the card was made.");
     const i = d.s.inputs;
     const r = await plannerPost<{ run_id: string }>("/api/run/start", {
-      demand_id: i.demand_id, mode: "auto", per_day: 0, start_date: i.start_date, first: i.priority_first ?? [], weights: "balanced",
-      tracker_id: i.tracker_id ?? null, lead_days: i.lead_days ?? 4, sheet: i.weekly_sheet ?? null, per_day_units: i.per_day_units ?? null,
-      scenario: i.scenario ?? null, nest_settings: null, nesting: !!input.nesting, plan_method: "manual",
+      ...RUN_FIXED, demand_id: i.demand_id, start_date: i.start_date, first: i.priority_first ?? [], tracker_id: i.tracker_id ?? null,
+      lead_days: i.lead_days ?? LEAD_DAYS, sheet: i.weekly_sheet ?? null, per_day_units: i.per_day_units ?? null,
+      scenario: i.scenario ?? null, nesting: !!input.nesting, plan_method: "manual",
       nest_method: input.nest_method ?? "repeat_fill", manual_days: d.layout,
     }, { timeoutMs: 120_000 });
     return `Plan build ${r.run_id} started for ${by.name} from the Day layout (Manual${input.nesting ? ", nested" : ""}). It shows in Planning → Plans when done.`;
@@ -205,12 +222,10 @@ const batchSizes: ActionDef<BatchInput> = {
     },
   },
   async prepare(input) {
-    const busy = await buildBusy();
+    const [busy, p, b] = await Promise.all([buildBusy(), builtPlan(input.path), readBatchStudy(input.path)]);
     if (busy) return busy;
-    const p = await listed(input.path);
-    if (!p) return `There is no built plan at ${input.path} — list them with get_planner_plans.`;
-    const b = await planner<BatchStudy>(`/api/plan/batch?path=${encodeURIComponent(input.path)}`, { timeoutMs: 60_000 });
-    if (!b.available) return "This plan has no batch study: build it again to get one.";
+    if (typeof p === "string") return p;
+    if (!b.available) return NO_BATCH_STUDY;
     const byModel = new Map((b.models ?? []).map((m) => [m.model, m]));
     const changes = [];
     for (const pick of input.picks) {
@@ -226,13 +241,9 @@ const batchSizes: ActionDef<BatchInput> = {
       changes, risk: "low", snapshot: { path: p.path, mtime: p.mtime },
     };
   },
-  async recheck(input, snapshot) {
-    const p = await listed(input.path);
-    return !p ? "The plan is not there any more." : p.mtime !== snapshot.mtime ? "The plan was built again since the card was made." : null;
-  },
+  recheck: planUnchanged,
   async execute(input, by) {
-    const busy = await buildBusy();
-    if (busy) throw new UserError(busy);
+    await assertFree();
     const r = await plannerPost<{ run_id: string }>("/api/plan/batch", { path: input.path, picks: Object.fromEntries(input.picks.map((x) => [x.model, x.k])) }, { timeoutMs: 120_000 });
     return `Plan build ${r.run_id} started for ${by.name} with the new batch sizes. It shows in Planning → Plans when done.`;
   },
@@ -250,10 +261,9 @@ const nestDays: ActionDef<NestInput> = {
     properties: { path: PATH, days: { type: "array", minItems: 1, maxItems: 14, items: { type: "string", format: "date" }, description: "The plan's days to nest (YYYY-MM-DD)." }, nest_method: NEST_METHOD },
   },
   async prepare(input) {
-    const busy = await buildBusy();
+    const [busy, p] = await Promise.all([buildBusy(), builtPlan(input.path)]);
     if (busy) return busy;
-    const p = await listed(input.path);
-    if (!p) return `There is no built plan at ${input.path} — list them with get_planner_plans.`;
+    if (typeof p === "string") return p;
     if (!p.app_run) return "Only a plan built by the planner app can be nested here.";
     const plan = await planner<PlanDays>(`/api/plan?path=${encodeURIComponent(input.path)}`, { timeoutMs: 120_000 });
     const missing = (input.days ?? []).filter((d) => !plan.days.includes(engineDayLabel(d) ?? d));
@@ -270,13 +280,9 @@ const nestDays: ActionDef<NestInput> = {
       snapshot: { path: p.path, mtime: p.mtime },
     };
   },
-  async recheck(input, snapshot) {
-    const p = await listed(input.path);
-    return !p ? "The plan is not there any more." : p.mtime !== snapshot.mtime ? "The plan was built again since the card was made." : null;
-  },
+  recheck: planUnchanged,
   async execute(input, by) {
-    const busy = await buildBusy();
-    if (busy) throw new UserError(busy);
+    await assertFree();
     const r = await plannerPost<{ run_id: string }>("/api/plan/nest", { path: input.path, days: input.days ?? null, nest_method: input.nest_method ?? null }, { timeoutMs: 120_000 });
     return `Nesting ${r.run_id} started for ${by.name}${input.days?.length ? ` (${input.days.join(", ")})` : ""}. It shows in Planning → Plans when done.`;
   },

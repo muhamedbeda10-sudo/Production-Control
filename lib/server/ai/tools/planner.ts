@@ -21,7 +21,7 @@ import { guarded, json } from "./result";
 
 const TABS = ["planning"] as const;
 const PLANS = plannerHref("/planning/");
-export const planLink = (path: string) => plannerHref(`/planning/plans/view/?path=${encodeURIComponent(path)}`);
+const planLink = (path: string) => plannerHref(`/planning/plans/view/?path=${encodeURIComponent(path)}`);
 /** A waiting run is asked about after 3 s, then less often (up to every 15 s); one question waits 8 minutes at most. */
 const POLL_FIRST_MS = 3_000;
 const POLL_MAX_MS = 15_000;
@@ -372,7 +372,30 @@ export const getPlannerBacklog: ReadTool<Record<string, never>> = {
   run: guardedPlanner(async (_input, ctx) => json(await planner<Record<string, unknown>>("/api/backlog", { signal: ctx.signal }), [{ label: "Plans", href: PLANS }])),
 };
 
+// ---------------------------------------------------------------- batch sizes of a built plan (D211)
+
+interface BatchModel { model: string; units: number; best_k: number; picked?: number | null; used_k?: number | null; options: Record<string, unknown>[]; today?: Record<string, unknown> }
+interface BatchStudy { available: boolean; models?: BatchModel[]; split?: unknown[]; nested?: boolean }
+
+/** A built plan's batch study: per model the batch sizes it could take (available false: it has none). */
+export const readBatchStudy = (path: string, signal?: AbortSignal) => planner<BatchStudy>(`/api/plan/batch?path=${encodeURIComponent(path)}`, { timeoutMs: 60_000, signal });
+export const NO_BATCH_STUDY = "This plan has no batch study (it was built before D211 or by another flow): build it again to get one.";
+
+export const getPlanBatchOptions: ReadTool<{ path: string; model?: string }> = {
+  kind: "read", cacheable: true, name: "get_plan_batch_options", title: "Reading a plan's batch sizes",
+  access: "planning.plan",
+  description: "A built plan's batch study (D211): per model the batch sizes (units cut as one kit) it could take, each with its sheets, utilisation, scrap and programs, the best one, the one the plan was built with and the person's pick; and what could not go on one day. Use for 'which kit size for model X', 'why is this model cut in batches of N'. To change them, propose_batch_sizes.",
+  schema: { type: "object", additionalProperties: false, required: ["path"], properties: { path: PATH, model: { type: "string", maxLength: 40, description: "Only this model." } } },
+  run: guardedPlanner(async (input, ctx) => {
+    const b = await readBatchStudy(input.path, ctx.signal);
+    if (!b.available) return { ok: false, text: NO_BATCH_STUDY };
+    const models = (b.models ?? []).filter((m) => !input.model || m.model.toLowerCase() === input.model.toLowerCase());
+    if (!models.length) return { ok: false, text: `${input.model} is not a model of this plan.` };
+    return json({ models, split: b.split ?? [], nested: !!b.nested }, [{ label: "Plan", href: planLink(input.path) }]);
+  }),
+};
+
 export const PLANNER_TOOLS = [
   comparePlanMethods, getCompareResult, previewPlan, getPlanPreviewResult,
-  getPlannerPlans, getPlannerPlan, getPlanCapacity, getPlanNesting, getPlanActuals, getPlannerBacklog,
+  getPlannerPlans, getPlannerPlan, getPlanCapacity, getPlanNesting, getPlanActuals, getPlannerBacklog, getPlanBatchOptions,
 ] as const;

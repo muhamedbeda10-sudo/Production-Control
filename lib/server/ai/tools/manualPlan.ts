@@ -1,12 +1,13 @@
 import "server-only";
+import { UserError } from "@/lib/server/errors";
 import { planner, plannerPost } from "@/lib/server/plannerApi";
 import { plannerHref } from "@/lib/domain/planning";
 import { PLAN_ASSY, PLAN_METHODS } from "@/lib/domain/plannerAdvice";
-import { applyLayoutEdits, LAYOUT_EDIT_OPS, layoutDay, layoutDays, type Assy, type LayoutEdit, type OrderLine, type Layout } from "@/lib/domain/dayLayout";
+import { applyLayoutEdits, editFieldsProblem, LAYOUT_EDIT_OPS, layoutDay, layoutDays, type LayoutEdit, type OrderLine, type Layout } from "@/lib/domain/dayLayout";
 import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
 import type { ReadResult, ReadTool, ToolCtx } from "./types";
 import { json } from "./result";
-import { guardedPlanner, PATH, planLink, RUN_PROPS, runBody, waitWhile, weekDemand, type RunInput } from "./planner";
+import { guardedPlanner, RUN_PROPS, runBody, waitWhile, weekDemand, type RunInput } from "./planner";
 
 // Planning the week WITH the person (#504, ADR 0058): the assistant works on the
 // planner's Manual plan session (D190), the same Day layout the Manual editor of New
@@ -23,38 +24,42 @@ export const SESSION_ID = { type: "string", pattern: "^M[0-9]{8}-[0-9]{6}$", des
 /** Issues shown to the model: the errors first, then the warnings, at most this many. */
 const ISSUES_MAX = 30;
 
-export interface ManualSummary { complete_sets_week: number; complete_sets_total: number; late_units: number; late_unit_days: number; issued: number; waste: number; overflow_units: number; days: number }
-interface ManualIssue { level: "error" | "warning"; rule: string; text: string }
-export interface ManualCheck {
+interface ManualSummary { complete_sets_week: number; complete_sets_total: number; late_units: number; late_unit_days: number; issued: number; waste: number; overflow_units: number; days: number }
+interface ManualIssue { level: "error" | "warning"; text: string }
+interface ManualCheck {
   ok: boolean; errors: number; warnings: number; issues: ManualIssue[]; summary: ManualSummary;
-  per_day: { day: string; date: string; complete_sets?: number; units?: Record<string, number>; issued?: number; late_units?: number }[];
+  per_day: { date: string; complete_sets?: number; units?: Record<string, number>; issued?: number; late_units?: number }[];
   compare: { best: string; rows: { measure: string; manual: number; best: number; delta: number; better: string }[] };
 }
-export interface ManualSession {
+interface ManualSession {
   session_id: string; best: string;
   days: { date: string; label: string; limit: Record<string, number>; in_week: boolean }[];
   lines: OrderLine[];
   methods: Record<string, { layout: Layout; summary: ManualSummary }>;
   draft: { layout: Layout; saved: string; note: string } | null;
-  params: { start_date: string; week_end: string | null; lead_days?: number; per_day_units?: Record<string, number> };
+  params: { start_date: string; week_end: string | null };
   inputs: { demand_id: string; start_date: string; priority_first?: string[]; lead_days?: number; per_day_units?: Record<string, number> | null; tracker_id?: string | null; weekly_sheet?: string | null; scenario?: unknown };
   weekly_plan?: { blocked?: unknown[]; warnings?: string[] };
 }
-interface ManualStatus { session_id: string; running: boolean; ready: boolean; error?: string }
+interface ManualStatus { running: boolean; ready: boolean; error?: string }
 
 export const readSession = (id: string, signal?: AbortSignal) => planner<ManualSession>(`/api/manual/session?id=${encodeURIComponent(id)}`, { timeoutMs: 60_000, signal });
 export const checkLayout = (id: string, layout: Layout, signal?: AbortSignal) => plannerPost<ManualCheck>("/api/manual/check", { session_id: id, layout }, { timeoutMs: 150_000, signal });
 
-/** The layout an edit starts from: the saved Day layout (else the best automatic method), a named method, or nothing;
- *  a method the session did not plan is said in words. */
-export function baseLayout(s: ManualSession, base: string | undefined): { layout: Layout; from: string } | string {
+/** The saved Day layout, else the best automatic method's. */
+const savedOrBest = (s: ManualSession) =>
+  s.draft ? { layout: s.draft.layout, from: "the saved Day layout" } : { layout: s.methods[s.best]?.layout ?? {}, from: `${s.best} (no Day layout saved yet)` };
+
+/** The layout an edit starts from: saved (else the best method), a named method, or nothing; a method the session did
+ *  not plan is said in words. */
+function baseLayout(s: ManualSession, base: string | undefined): { layout: Layout; from: string } | string {
   if (base === "empty") return { layout: {}, from: "empty" };
-  if (base && base !== "saved") return s.methods[base] ? { layout: s.methods[base].layout, from: base } : `This Manual plan has no ${base} plan to start from (it has ${Object.keys(s.methods).join(", ")}).`;
-  return s.draft ? { layout: s.draft.layout, from: "the saved Day layout" } : { layout: s.methods[s.best]?.layout ?? {}, from: `${s.best} (no Day layout saved yet)` };
+  if (!base || base === "saved") return savedOrBest(s);
+  return s.methods[base] ? { layout: s.methods[base].layout, from: base } : `This Manual plan has no ${base} plan to start from (it has ${Object.keys(s.methods).join(", ")}).`;
 }
 
 /** A check in short for the model: the numbers, the comparison with the best method and the issues, errors first. */
-export function checkView(c: ManualCheck) {
+function checkView(c: ManualCheck) {
   const issues = [...c.issues].sort((a, b) => (a.level === b.level ? 0 : a.level === "error" ? -1 : 1));
   return {
     ok: c.ok, errors: c.errors, warnings: c.warnings,
@@ -69,16 +74,15 @@ export function checkView(c: ManualCheck) {
 
 interface OpenInput extends Omit<RunInput, "day"> { day?: string }
 
-/** The session's inputs as the planner keys them, with the editor's defaults (its models first come from the demand's
- *  preview): the same inputs find the same session in the editor. */
-async function sessionBody(input: OpenInput, ctx: ToolCtx, demand_id: string) {
+/** The session's inputs as the planner keys them, with the editor's defaults (no tracker, the newest sheet, no
+ *  scenario; models first none, as the editor's preview of a weekly plan gives): the same inputs find the same session. */
+function sessionBody(input: OpenInput, ctx: ToolCtx, demand_id: string) {
   const b = runBody(input, ctx);
-  const first = input.first ?? (await planner<{ default_first?: string[] }>(`/api/demand/preview?id=${encodeURIComponent(demand_id)}`, { timeoutMs: 60_000, signal: ctx.signal })).default_first ?? [];
-  return { demand_id, start_date: b.start_date, first, tracker_id: null, lead_days: b.lead_days, sheet: null, per_day_units: b.per_day_units, scenario: null };
+  return { demand_id, start_date: b.start_date, first: b.first, tracker_id: null, lead_days: b.lead_days, sheet: null, per_day_units: b.per_day_units, scenario: null };
 }
 
 function openView(s: ManualSession, day?: string): ReadResult {
-  const { layout, from } = baseLayout(s, "saved") as { layout: Layout; from: string };
+  const { layout, from } = savedOrBest(s);
   return json({
     session_id: s.session_id,
     inputs: { start_date: s.params.start_date, week_end: s.params.week_end, lead_days: s.inputs.lead_days, per_day_units: s.inputs.per_day_units ?? "30 of each assembly", models_first: s.inputs.priority_first ?? [] },
@@ -101,15 +105,12 @@ export const openManualPlan: ReadTool<OpenInput> = {
   schema: { type: "object", additionalProperties: false, properties: { ...Object.fromEntries(Object.entries(RUN_PROPS).filter(([k]) => k !== "day")), day: { type: "string", format: "date", description: "Show this day's rows of the Day layout." } } } as ObjectSchema,
   run: guardedPlanner(async (input, ctx) => {
     const signal = ctx.signal;
-    const body = await sessionBody(input, ctx, await weekDemand(signal));
+    const body = sessionBody(input, ctx, await weekDemand(signal));
     const found = await plannerPost<{ session_id: string | null }>("/api/manual/find", body, { signal });
     const id = found.session_id ?? (await plannerPost<{ session_id: string }>("/api/manual/start", body, { timeoutMs: 120_000, signal })).session_id;
     const status = () => planner<ManualStatus>(`/api/manual/status?id=${encodeURIComponent(id)}`, { signal });
     let st = await status();
-    if (st.running) {
-      await waitWhile(async () => (await status()).running, ctx);
-      st = await status();
-    }
+    if (st.running) await waitWhile(async () => (st = await status()).running, ctx);
     if (st.error) return { ok: false, text: `The Manual plan could not be prepared: ${st.error.slice(-500)}` };
     if (!st.ready) return json({ session_id: id, preparing: true, note: "Still being prepared on the planner. Open it again with open_manual_plan in a minute; do not start another." });
     return openView(await readSession(id, signal), input.day);
@@ -138,36 +139,7 @@ const EDIT_ITEM = {
   },
 } as const;
 
-/** The fields each edit takes: any other is refused, never dropped without a word. */
-const LINE = ["model", "so", "mo"];
-const EDIT_FIELDS: Record<LayoutEdit["op"], string[]> = {
-  move: [...LINE, "from", "to", "units", "assy"], set: [...LINE, "day", ...PLAN_ASSY], move_day: ["from", "to"], first: [...LINE, "day"],
-};
-
 interface EditInput { session_id: string; base?: string; edits: LayoutEdit[]; note?: string; day?: string }
-
-/** The raw edits as typed edits, or what is missing in words. */
-function parseEdits(raw: Record<string, unknown>[]): LayoutEdit[] | string {
-  const out: LayoutEdit[] = [];
-  for (const [i, e] of raw.entries()) {
-    const at = `Edit ${i + 1} (${String(e.op)})`;
-    const need = (...k: string[]) => k.filter((x) => e[x] === undefined);
-    const line = { model: e.model as string, so: e.so as string | undefined, mo: e.mo as string | undefined };
-    const missing = e.op === "move_day" ? need("from", "to") : e.op === "move" ? need("model", "from", "to") : need("model", "day");
-    if (missing.length) return `${at} needs ${missing.join(", ")}.`;
-    const extra = Object.keys(e).filter((k) => k !== "op" && !EDIT_FIELDS[e.op as LayoutEdit["op"]].includes(k));
-    if (extra.length) return `${at} does not take ${extra.join(", ")} (it takes ${EDIT_FIELDS[e.op as LayoutEdit["op"]].join(", ")}).`;
-    if (e.op === "move_day") out.push({ op: "move_day", from: e.from as string, to: e.to as string });
-    else if (e.op === "move") out.push({ op: "move", line, from: e.from as string, to: e.to as string, ...(e.units !== undefined ? { units: e.units as number } : {}), ...(e.assy ? { assy: e.assy as Assy } : {}) });
-    else if (e.op === "first") out.push({ op: "first", line, day: e.day as string });
-    else {
-      const units = Object.fromEntries(PLAN_ASSY.filter((a) => e[a] !== undefined).map((a) => [a, e[a] as number]));
-      if (!Object.keys(units).length) return `${at} needs the units of at least one of ${PLAN_ASSY.join(", ")}.`;
-      out.push({ op: "set", line, day: e.day as string, units });
-    }
-  }
-  return out;
-}
 
 export const editDayLayout: ReadTool<EditInput> = {
   kind: "read", serial: true, name: "edit_day_layout", title: "Changing the Day layout",
@@ -185,8 +157,12 @@ export const editDayLayout: ReadTool<EditInput> = {
     },
   } as ObjectSchema,
   parse(raw) {
-    const edits = parseEdits((raw.edits as Record<string, unknown>[] | undefined) ?? []);
-    return typeof edits === "string" ? edits : { ...(raw as Omit<EditInput, "edits">), edits };
+    const edits = (raw.edits as Record<string, unknown>[] | undefined) ?? [];
+    for (const [i, e] of edits.entries()) {
+      const problem = editFieldsProblem(e);
+      if (problem) return `Edit ${i + 1} (${String(e.op)}) ${problem}`;
+    }
+    return { ...(raw as Omit<EditInput, "edits">), edits: edits as LayoutEdit[] };
   },
   run: guardedPlanner(async (input, ctx) => {
     const s = await readSession(input.session_id, ctx.signal);
@@ -194,39 +170,21 @@ export const editDayLayout: ReadTool<EditInput> = {
     if (typeof base === "string") return { ok: false, text: `Nothing changed: ${base}` };
     const r = applyLayoutEdits(base.layout, input.edits, s.lines, s.days.map((d) => d.date));
     if ("error" in r) return { ok: false, text: `Nothing changed: ${r.error}` };
-    const from = base.from;
     const check = await checkLayout(s.session_id, r.layout, ctx.signal);
-    // a layout saved in the editor while the check ran is the person's: it is never written over
-    if ((await readSession(s.session_id, ctx.signal)).draft?.saved !== s.draft?.saved) {
-      return { ok: false, text: "Nothing saved: the Day layout was saved in the Manual editor while this edit was checked. Open it again (open_manual_plan) and redo the edit on it." };
+    // saved on the stamp it was read at: a layout the editor saved meanwhile is the person's, never written over (409)
+    try {
+      await plannerPost("/api/manual/save", { session_id: s.session_id, layout: r.layout, note: input.note ?? s.draft?.note ?? "", if_saved: s.draft?.saved ?? null }, { signal: ctx.signal });
+    } catch (e) {
+      if (e instanceof UserError && /saved by someone else/.test(e.message)) return { ok: false, text: "Nothing saved: the Day layout was saved in the Manual editor while this edit was checked. Open it again (open_manual_plan) and redo the edit on it." };
+      throw e;
     }
-    await plannerPost("/api/manual/save", { session_id: s.session_id, layout: r.layout, note: input.note ?? s.draft?.note ?? "" }, { signal: ctx.signal });
     return json({
-      session_id: s.session_id, started_from: from, edits_applied: input.edits.length, saved: true,
-      check: checkView(check), days: layoutDays(r.layout),
+      session_id: s.session_id, started_from: base.from, edits_applied: input.edits.length, saved: true,
+      check: checkView(check),
       ...(input.day ? { day: layoutDay(r.layout, input.day) } : {}),
       note: check.ok ? "The Day layout keeps every hard rule: it can be built (propose_build_manual_plan) once the person wants it." : "The Day layout breaks hard rules (errors): it cannot be built until they are fixed — propose edits that fix them.",
     }, [{ label: "New plan (Manual)", href: NEW_PLAN }]);
   }),
 };
 
-// ---------------------------------------------------------------- batch sizes of a built plan
-
-interface BatchModel { model: string; units: number; best_k: number; picked?: number | null; used_k?: number | null; options: Record<string, unknown>[]; today?: Record<string, unknown> }
-export interface BatchStudy { available: boolean; models?: BatchModel[]; split?: unknown[]; nested?: boolean }
-
-export const getPlanBatchOptions: ReadTool<{ path: string; model?: string }> = {
-  kind: "read", cacheable: true, name: "get_plan_batch_options", title: "Reading a plan's batch sizes",
-  access: "planning.plan",
-  description: "A built plan's batch study (D211): per model the batch sizes (units cut as one kit) it could take, each with its sheets, utilisation, scrap and programs, the best one, the one the plan was built with and the person's pick; and what could not go on one day. Use for 'which kit size for model X', 'why is this model cut in batches of N'. To change them, propose_batch_sizes.",
-  schema: { type: "object", additionalProperties: false, required: ["path"], properties: { path: PATH, model: { type: "string", maxLength: 40, description: "Only this model." } } },
-  run: guardedPlanner(async (input, ctx) => {
-    const b = await planner<BatchStudy>(`/api/plan/batch?path=${encodeURIComponent(input.path)}`, { timeoutMs: 60_000, signal: ctx.signal });
-    if (!b.available) return { ok: false, text: "This plan has no batch study (it was built before D211 or by another flow): build it again to get one." };
-    const models = (b.models ?? []).filter((m) => !input.model || m.model.toLowerCase() === input.model.toLowerCase());
-    if (!models.length) return { ok: false, text: `${input.model} is not a model of this plan.` };
-    return json({ models, split: b.split ?? [], nested: !!b.nested }, [{ label: "Plan", href: planLink(input.path) }]);
-  }),
-};
-
-export const MANUAL_PLAN_TOOLS = [openManualPlan, editDayLayout, getPlanBatchOptions] as const;
+export const MANUAL_PLAN_TOOLS = [openManualPlan, editDayLayout] as const;

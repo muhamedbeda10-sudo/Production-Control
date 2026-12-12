@@ -16,7 +16,7 @@ Beda 12-12 (#504, on a card): he wants to plan the transformer cutting week by t
 
 ## Consequences
 
-- An edit made in the chat and one made in the Manual editor land on the same saved Day layout; an edit from the chat is not saved when the editor saved the layout while it was being checked, and the next edit starts from the editor's.
+- An edit made in the chat and one made in the Manual editor land on the same saved Day layout; an edit from the chat is saved on the stamp it read (the planner refuses a save over a newer one), so a layout the editor saved meanwhile is never lost, and the next edit starts from it.
 - A build card is made on the layout's contents, not its save time: a check with no edit leaves it valid.
 - The planner keeps its newest 20 Manual plan sessions (D190): opening one for other inputs (another first day, other models first) makes a new session and can retire an old one with its saved layout.
 - Transformers only: LV and MB have no cutting planner (ADR 0026); the assistant discusses their priorities from the Plan Tracker.

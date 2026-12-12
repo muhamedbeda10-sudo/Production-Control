@@ -27,7 +27,8 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const c = { url: url.replace(/^https?:\/\/[^/]+\/planning/, ""), method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null };
     calls.push(c);
-    return new Response(JSON.stringify(answer(c)));
+    const a = answer(c);
+    return a instanceof Response ? a : new Response(JSON.stringify(a));
   }));
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -61,7 +62,6 @@ describe("ADR 0058: open_manual_plan", () => {
     running = false;
     answer = (c) => {
       if (c.url === "/api/demand/main-app") return { id: "D1" };
-      if (c.url.startsWith("/api/demand/preview")) return { default_first: ["B200"] };
       if (c.url === "/api/manual/find") return { session_id: found };
       if (c.url === "/api/manual/start") return { session_id: SID };
       if (c.url.startsWith("/api/manual/status")) return { session_id: SID, running, ready: !running };
@@ -77,12 +77,8 @@ describe("ADR 0058: open_manual_plan", () => {
     const o = JSON.parse(r.text);
     expect(o).toMatchObject({ session_id: SID, best_method: "by_model", draft: null, methods: { complete_sets: { complete_sets_week: 18 } } });
     expect(o.order_lines[0]).toMatchObject({ model: "A100", backlog: true });
-    expect(calls.some((c) => c.url.startsWith("/api/demand/preview"))).toBe(false);
   });
-  it("takes the editor's models first from the demand when none are asked, so the editor finds the same session", async () => {
-    await tool("open_manual_plan").run({}, ctx);
-    expect(calls.find((c) => c.url === "/api/manual/find")?.body).toMatchObject({ first: ["B200"] });
-  });
+
   it("finds the session already made, and shows a day of the best method while nothing is saved", async () => {
     found = SID;
     const o = JSON.parse((await tool("open_manual_plan").run({ day: "2026-12-14" }, ctx)).text);
@@ -119,7 +115,7 @@ describe("edit_day_layout", () => {
     const o = JSON.parse((await edit.run(input, ctx)).text);
     const sent = calls.find((c) => c.url === "/api/manual/check")?.body as { layout: Record<string, unknown[]> };
     expect(sent.layout["2026-12-14"]).toEqual([row("B200", "S2", "M2", { CF: 5 }), row("A100", "S1", "M1", { TN: 4, TC: 4 })]);
-    expect(calls.find((c) => c.url === "/api/manual/save")?.body).toEqual({ session_id: SID, layout: sent.layout, note: "A100 split" });
+    expect(calls.find((c) => c.url === "/api/manual/save")?.body).toEqual({ session_id: SID, layout: sent.layout, note: "A100 split", if_saved: null });
     expect(o).toMatchObject({ started_from: "by_model (no Day layout saved yet)", saved: true, check: { ok: true, warnings: 1, issues: ["warning: late one"] } });
   });
   it("starts from the saved Day layout, or from a method when asked", async () => {
@@ -130,17 +126,17 @@ describe("edit_day_layout", () => {
     calls = [];
     expect(JSON.parse((await edit.run(parsed({ session_id: SID, base: "complete_sets" }), ctx)).text).started_from).toBe("complete_sets");
   });
-  it("never writes over a layout the editor saved while the edit was checked", async () => {
-    let reads = 0;
+  it("saves on the stamp it read, and says so when the editor saved meanwhile (the planner refuses)", async () => {
+    draft = { layout: {}, saved: "2026-12-12T10:00:00.000001", note: "" };
     answer = (c) => {
-      if (c.url.startsWith("/api/manual/session")) return session(reads++ ? { layout: {}, saved: "2026-12-12T10:05:00", note: "" } : null);
+      if (c.url.startsWith("/api/manual/session")) return session(draft);
       if (c.url === "/api/manual/check") return check();
+      if (c.url === "/api/manual/save") return new Response(JSON.stringify({ error: "The Day layout was saved by someone else meanwhile: read it again" }), { status: 409 });
       throw new Error(c.url);
     };
-    const r = await edit.run(parsed({ session_id: SID, edits: [{ op: "move_day", from: "2026-12-13", to: "2026-12-14" }] }), ctx);
-    expect(r.ok).toBe(false);
-    expect(r.text).toMatch(/saved in the Manual editor/);
-    expect(calls.some((c) => c.url === "/api/manual/save")).toBe(false);
+    const r = await edit.run(parsed({ session_id: SID, edits: [{ op: "set", model: "A100", day: "2026-12-13", TN: 1 }] }), ctx);
+    expect(calls.find((c) => c.url === "/api/manual/save")?.body).toMatchObject({ if_saved: "2026-12-12T10:00:00.000001" });
+    expect(r).toEqual({ ok: false, text: expect.stringMatching(/^Nothing saved: the Day layout was saved in the Manual editor/) });
   });
   it("refuses a method the session did not plan, and a field the edit does not take", async () => {
     expect((await edit.run(parsed({ session_id: SID, base: "least_scrap" }), ctx)).text).toBe("Nothing changed: This Manual plan has no least_scrap plan to start from (it has by_model, complete_sets).");
