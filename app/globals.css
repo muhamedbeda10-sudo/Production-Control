@@ -3151,10 +3151,6 @@ main table thead th[data-col-selected] {
 .side-logo-full { height: 24px; width: auto; flex: none; }
 .side-logo-mark { display: none; height: 16px; width: auto; flex: none; }
 .side-nav { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px 10px 12px; width: var(--side-open); scrollbar-color: #2e3946 transparent; }
-.side-label {
-  padding: 16px 10px 6px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em;
-  text-transform: uppercase; color: var(--nav-dim); white-space: nowrap;
-}
 .side-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .side-item {
   position: relative; display: flex; align-items: center; gap: 13px; width: 100%; height: 38px;
@@ -3207,7 +3203,6 @@ main table thead th[data-col-selected] {
 .app-side:not([data-open]) .side-logo-mark { display: block; }
 .app-side:not([data-open]) .side-nav { width: var(--side-mini); scrollbar-width: none; }
 .app-side:not([data-open]) .side-text { display: none; }
-.app-side:not([data-open]) .side-label { height: 1px; margin: 12px 4px; padding: 0; overflow: hidden; color: transparent; background: var(--nav-border); }
 
 /* the top bar: white over the page — the page's name, its views and its own bar in it */
 .app-top {

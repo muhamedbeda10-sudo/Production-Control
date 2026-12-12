@@ -1,5 +1,6 @@
 // The app's one menu (spec #103, Beda 3 Dec 2026): three levels, the same on a
-// phone and a laptop.
+// phone and a laptop. Its sections follow the app's two priorities with the
+// assistant first (ADR 0059, epic #509): AI assistant, Tracking, Planning, Setup.
 //   SECTION  the sidebar and the phone's bottom bar — a question of the plant
 //   PAGE     the name in the top bar; pressing it lists the section's pages
 //   VIEW     a switch after the name — the screens that are one page's faces
@@ -19,7 +20,7 @@ export type NavIcon =
   | "shifts" | "attendance" | "stops"
   | "admin" | "plant" | "workers" | "library" | "database" | "users" | "ai" | "flags" | "history";
 
-export type SectionId = "dashboard" | "planning" | "tracking" | "shifts" | "admin";
+export type SectionId = "assistant" | "tracking" | "planning" | "setup";
 
 /** One face of a page — a screen of its own, picked in the top bar after the page's name. */
 export interface NavView {
@@ -49,6 +50,8 @@ export interface NavPage {
   title?: string;
   /** What the search lists for it, where that is more than the page and its views. */
   search?: SearchPage[];
+  /** It shows every line at once: a link to it carries no line (the Dashboard). */
+  allLines?: boolean;
 }
 
 export interface NavSection {
@@ -66,6 +69,8 @@ export interface NavAccess {
   isAdmin: boolean;
   isOwner: boolean;
   perms: readonly string[];
+  /** The AI assistant is open to the account (lib/server/ai/access aiVisibleFor). */
+  ai?: boolean;
 }
 
 /** The address on screen: its path, its query (the planner's page in the
@@ -123,10 +128,6 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   const trackingPages = [
     page({ id: "tracker", href: trackerTo ?? "/tracker", label: "Plan Tracker", icon: "tracker", title: "One row per order, every stage", open: trackerTo !== null, on: under("/tracker") }),
     // Daily log (Record, Opening, Entries, Report) removed (Beda 09-12 16:04): recording = Read papers on the Plan Tracker
-    page({ id: "closing", label: "Closing", icon: "closing", views: [
-      { href: "/closeout", label: "Waiting", full: "Closing", icon: "closing", title: "What still waits to be closed on the ERP (Odoo)", open: a.canSee("/closeout"), on: under("/closeout") },
-      { href: "/dashboards/closeout", label: "Closed", full: "Closed dashboard", icon: "closed", title: "What was closed on the ERP, day by day per product", open: a.canSee("/dashboards/closeout"), on: under("/dashboards/closeout") },
-    ] }),
     page({ id: "trace", href: "/trace", label: "Trace", icon: "trace", title: "An order or a code, stage by stage", open: a.canSee("/trace"), on: under("/trace") }),
     // the Log's three views (#454, #456): the papers day by day, what each machine made part by part, the MTR rows
     page({ id: "log", label: "Log", icon: "log", views: [
@@ -151,7 +152,13 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     { href: shiftsHref("downtime"), label: "Machine stops", full: "Machine stops", icon: "stops", title: "The day's machine stops and why", open: a.canSee("/shifts"), on: onShifts && stops },
   ] });
 
-  // ---- Administration: the plant and its people, Planning's data, the accounts, the change history.
+  // Closing: what waits for the ERP and what was closed — the last step of tracking
+  const closingPage = page({ id: "closing", label: "Closing", icon: "closing", views: [
+    { href: "/closeout", label: "Waiting", full: "Closing", icon: "closing", title: "What still waits to be closed on the ERP (Odoo)", open: a.canSee("/closeout"), on: under("/closeout") },
+    { href: "/dashboards/closeout", label: "Closed", full: "Closed dashboard", icon: "closed", title: "What was closed on the ERP, day by day per product", open: a.canSee("/dashboards/closeout"), on: under("/dashboards/closeout") },
+  ] });
+
+  // ---- Setup (was Administration): the plant and its people, Planning's data, the accounts, the change history.
   // A link with its own key follows the tick, admins included; one without is an admin page.
   const adminOpen = (href: string, perm?: string) => a.canSee(href) && (perm ? a.perms.includes(perm) : a.isAdmin);
   const adminPages = [
@@ -174,20 +181,22 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     const open = pages.filter((p): p is NavPage => p !== null);
     return open.length ? { id, label, icon, on: open.some((p) => p.on), pages: open } : null;
   };
-  // the plant's day in the order it is read: the plan built, the plan tracked, the floor, who worked
-  // ---- Dashboard: a page of its own, first (Beda 09-12 17:23): the plant at a glance, the report's Excel file
-  const dashboardPage = page({ id: "dashboard", href: "/dashboard", label: "Dashboard", icon: "dashboard", title: "Plan status, the report day, done per stage, delayed MOs — every figure opens its rows; the Excel report",
+  // ---- the assistant: the front door (ADR 0059) — records papers, answers where an MO or a part is, plans with you
+  const assistantPage = page({ id: "assistant", href: "/ai", label: "AI assistant", icon: "ai", title: "Ask about any MO or part, read papers into records, plan and nest with you — every change on a card",
+    open: !!a.ai, on: under("/ai") });
+  // ---- Dashboard: Tracking's main page (Beda 09-12 17:23): the plant at a glance, the report's Excel file
+  const dashboardPage = page({ id: "dashboard", href: "/dashboard", label: "Dashboard", icon: "dashboard", main: true, allLines: true, title: "Plan status, the report day, done per stage, delayed MOs — every figure opens its rows; the Excel report",
     open: a.canSee("/dashboard"), on: under("/dashboard") });
+  // the app's two priorities (Beda 12-12, #509): track production, plan every line — the assistant over both
   return [
-    section("dashboard", "Dashboard", "dashboard", [dashboardPage]),
+    section("assistant", "Assistant", "ai", [assistantPage]),
+    section("tracking", "Tracking", "tracking", [dashboardPage, ...trackingPages, shiftsPage, closingPage]),
     section("planning", "Planning", "planning", planningPages),
-    section("tracking", "Tracking", "tracking", trackingPages),
-    section("shifts", "Shifts", "shifts", [shiftsPage]),
-    section("admin", "Administration", "admin", adminPages),
+    section("setup", "Setup", "admin", adminPages),
   ].filter((s): s is NavSection => s !== null);
 }
 
-/** Where the address on screen is: its section, its page, and the view of it — null off the menu (the inbox, the assistant). */
+/** Where the address on screen is: its section, its page, and the view of it — null off the menu (the inbox). */
 export type NavHere = { section: NavSection; page: NavPage; view: NavView | null } | null;
 export function navHere(sections: readonly NavSection[]): NavHere {
   for (const section of sections) {
