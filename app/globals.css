@@ -3500,6 +3500,7 @@ a.log-file:hover > span { text-decoration: underline; }
 .bom-tree li > ul > li:first-child::after { top: var(--bt-mid); }
 .bom-tree li > ul > li:last-child::after { bottom: auto; height: calc(var(--bt-mid) + 4px); top: -4px; }
 .bom-tree li > ul > li:first-child:last-child::after { display: none; }
+.bom-tree .bt-node li { display: block; }  /* a list inside a node (the root's MOs) is not a branch of the tree */
 .bt-node { position: relative; flex: none; width: 15.5rem; border: 1px solid var(--border); border-left-width: 4px; border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-sm); padding: 6px 8px; text-align: start; font-size: var(--fs-body); }
 .bt-node.bt-wide { width: 17.5rem; }
 .bt-node.bt-leaf { width: 14rem; padding: 4px 8px; font-size: var(--fs-sm); box-shadow: none; }
