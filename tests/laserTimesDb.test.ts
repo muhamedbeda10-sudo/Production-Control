@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-// How long the lasers really take (#526, ADR 0066) on a real PostgreSQL: a laser's paper rows per day, its shift hours
+// How long the lasers really take (#526, ADR 0068) on a real PostgreSQL: a laser's paper rows per day, its shift hours
 // (overtime from its crew's attendance paper), its stops, the fit, and the card's write to Plant setup. The papers and
 // the planner's timing are mocked. Runs only with TRACKING_TEST_DATABASE_URL set to a migrated database: skipped
 // otherwise. It writes and removes its own machine and laser parameter rows only.
@@ -30,6 +30,8 @@ describe.skipIf(!URL)("#526: the lasers' real times on a real database", () => {
   let db: typeof import("@/lib/db").prisma;
   const clean = async () => {
     await db.machine.deleteMany({ where: { code: ASSET } });
+    await db.workCenter.deleteMany({ where: { code: ASSET } });
+    await db.site.deleteMany({ where: { code: ASSET } });
     await db.libLaserCutParam.deleteMany({ where: { machineCode: CODE } });
   };
 
@@ -39,9 +41,12 @@ describe.skipIf(!URL)("#526: the lasers' real times on a real database", () => {
     db = (await import("@/lib/db")).prisma;
     await clean();
     await db.libLaserCutParam.create({ data: { ord: 9526, machineCode: CODE, material: "Carbon", thkMm: 5, cutSpeedMmS: 40 } });
-    const m = await db.machine.create({ data: { code: ASSET, name: "Laser T", dept: "Cut", planCode: CODE, cutSpeedPct: 35 } });
-    // a 1-hour stop on the second day
+    const site = await db.site.create({ data: { code: ASSET, name: "Hall T" } });
+    const wc = await db.workCenter.create({ data: { code: ASSET, name: "Lasers T", siteId: site.id, dept: "Cut", center: "Cutting", productLines: "TR" } });
+    const m = await db.machine.create({ data: { code: ASSET, name: "Laser T", dept: "Cut", center: "Cutting", workCenterId: wc.id, productLines: "TR", planCode: CODE, cutSpeedPct: 35 } });
+    // a 1-hour stop on the second day (no start time: booked to its day), and one in a night shift the laser had no paper in
     await db.machineDowntime.create({ data: { date: new Date(`${DAYS[1]}T00:00:00Z`), machineId: m.id, hours: 1, reasonCode: "MECH" } });
+    await db.machineDowntime.create({ data: { date: new Date(`${DAYS[3]}T00:00:00Z`), machineId: m.id, hours: 2, startTime: "21:00", endTime: "23:00", reasonCode: "PM" } });
   });
   afterAll(async () => { if (db) { await clean(); await db.$disconnect(); } });
 
@@ -52,6 +57,7 @@ describe.skipIf(!URL)("#526: the lasers' real times on a real database", () => {
     expect(l.days.map((d) => d.day)).toEqual(DAYS);                                     // 01-08 is outside the period
     expect(l.days[0]).toMatchObject({ shifts: 1, workMin: 660, stopMin: 0, cutMin: 200, pierceMin: 20, sheets: 10, rows: 5, untimed: 1, noAttendance: 0 });
     expect(l.days[1].stopMin).toBe(60);
+    expect(l.days[3].stopMin).toBe(0);                                                  // the night it did not cut
     expect(l.days[11].noAttendance).toBe(1);
     expect(l.fit.left.map((x) => x.day)).toEqual([DAYS[0], DAYS[11]]);                // 1 of 5 rows untimed; no attendance paper
     // (660 - 20 - 200 / 0.35) / 10 = 6.86 min a sheet a full day, 0.86 the day of the stop: 6.26 over the ten, to the half minute
@@ -59,12 +65,13 @@ describe.skipIf(!URL)("#526: the lasers' real times on a real database", () => {
     expect(l.fit.propose).toEqual({ speedPct: 35, handlingMin: 6.5 });
   });
 
-  it("puts the figures in Plant setup only while the machine is as it was read", async () => {
+  it("puts the figures in Plant setup by its own save, only while the machine is as it was read", async () => {
     const m = (await db.machine.findUnique({ where: { code: ASSET } }))!;
-    expect(await L.setLaserFigures(m.id, { speedPct: 35, handlingMin: 6.5 }, new Date(0).toISOString())).toBe("stale");
-    expect(await L.setLaserFigures(m.id, { speedPct: 35, handlingMin: 6.5 }, m.updatedAt.toISOString())).toBeNull();
-    expect((await db.machine.findUnique({ where: { id: m.id } }))!.handlingMinPerSheet).toBe(6.5);
-    // past Plant setup's bounds: the database's check refuses it
-    await expect(L.setLaserFigures(m.id, { speedPct: 35, handlingMin: 500 }, (await db.machine.findUnique({ where: { id: m.id } }))!.updatedAt.toISOString())).rejects.toThrow();
+    await expect(L.saveLaserFigures(m.id, { speedPct: 35, handlingMin: 6.5 }, new Date(0).toISOString())).rejects.toMatchObject({ code: "stale" });
+    await L.saveLaserFigures(m.id, { speedPct: 35, handlingMin: 6.5 }, m.updatedAt.toISOString());
+    const after = (await db.machine.findUnique({ where: { id: m.id } }))!;
+    expect([after.cutSpeedPct, after.handlingMinPerSheet, after.code, after.planCode, after.workCenterId]).toEqual([35, 6.5, ASSET, CODE, m.workCenterId]);
+    // past Plant setup's bounds: refused as its form refuses it
+    await expect(L.saveLaserFigures(m.id, { speedPct: 35, handlingMin: 500 }, after.updatedAt.toISOString())).rejects.toThrow(/handling/i);
   });
 });

@@ -5,7 +5,7 @@
 // Bump PLANNER_API together with the planner's API_VERSION (plannerContract.test.ts holds them equal) whenever a call
 // this app makes (lib/server/plannerApi.ts callers, the planner's reads of /api/planning/*) changes shape.
 
-export const PLANNER_API = 1;
+export const PLANNER_API = 2; // 2: POST /api/cut_time/pieces and the machine record's handling (#526, ADR 0068)
 
 /** What the planner's /api/ping answered (the fields this check reads). */
 export interface PlannerPing {

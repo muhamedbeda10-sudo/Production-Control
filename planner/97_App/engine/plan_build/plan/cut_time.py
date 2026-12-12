@@ -2,7 +2,7 @@
 # The library keeps one row per laser + material class + thickness (02_Machines/laser_cut_params.csv, Production
 # Control's "Laser cut parameters" table, ADR 0043): the cut speed and the time of one pierce as the machine's Layer
 # Setting screen shows them. Plant setup keeps each machine's speed setting (%): the Bodors really run at 35 % of the
-# parameter speed (machines.speed), and its handling time per sheet (machines.handling, #526, ADR 0066: learned from the
+# parameter speed (machines.speed), and its handling time per sheet (machines.handling, #526, ADR 0068: learned from the
 # cutting papers, saved only once the owner approved it; none = 0). The ONE rule:
 #     minutes = cut length / (cut speed x speed setting) + pierces x time per pierce + sheets x handling per sheet
 # (sheets in 1220 x 2440 sheets). Checked on the plant's own sheet: 21.0 m and 54 pierces of 5 mm carbon on the 6000W took

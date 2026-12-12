@@ -102,7 +102,7 @@ export const readSpeedPct = (raw: string): number | null => readBounded(raw.trim
 
 /** The most minutes a sheet's handling may be: the database's check holds the same. */
 export const MAX_HANDLING_MIN = 120;
-/** A laser's handling time out of a form field, in minutes a 1220 x 2440 sheet (#526, ADR 0066): null when blank (none),
+/** A laser's handling time out of a form field, in minutes a 1220 x 2440 sheet (#526, ADR 0068): null when blank (none),
  *  NaN when it is not a time (0 < m ≤ 120). */
 export const readHandlingMin = (raw: string): number | null => readBounded(raw, MAX_HANDLING_MIN, 1);
 

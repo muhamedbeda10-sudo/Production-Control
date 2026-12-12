@@ -1,4 +1,4 @@
--- A laser's handling time per sheet (#526, ADR 0066; Beda 12-12 card: "Separate handling time per laser").
+-- A laser's handling time per sheet (#526, ADR 0068; Beda 12-12 card: "Separate handling time per laser").
 -- The minutes to load, unload and handle one 1220 x 2440 sheet, beside the cutting speed setting in Plant setup; the
 -- planner adds sheets x it to a laser row's minutes (cut_time.py). Learned from the cutting papers and proposed by the
 -- assistant on a card; saved only once approved, else typed on Plant setup. NULL = none (0), as before.

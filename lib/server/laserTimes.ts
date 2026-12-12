@@ -3,17 +3,17 @@ import { prisma } from "@/lib/db";
 import { isoOf, serialOf, toISODate } from "@/lib/domain/dates";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { downtimeHoursInRange, downtimeWindowWhere } from "@/lib/domain/downtimePeriods";
-import { fitLaser, type LaserDay, type LaserFit, type LaserSetting } from "@/lib/domain/laserTimes";
-import { machineRefusal } from "@/lib/domain/plant";
+import { fitLaser, stopShiftOf, type LaserDay, type LaserFit, type LaserSetting } from "@/lib/domain/laserTimes";
 import { attendanceRecords } from "@/lib/tracking/engine";
 import { cellKey, cellNum } from "@/lib/tracking/cells";
 import { attDeptOf } from "@/lib/tracking/recordingLog";
 import { paperFeed } from "./cutPlan";
+import { machineInputOf, saveMachineRecord } from "./plant";
 import { plannerPost } from "./plannerApi";
 import { getRecordingSlot } from "./recordingSlot";
 import { UserError } from "./errors";
 
-// How long the lasers really take (#526, ADR 0066): the TR cutting papers of each laser, timed by the planner's one rule
+// How long the lasers really take (#526, ADR 0068): the TR cutting papers of each laser, timed by the planner's one rule
 // (POST /api/cut_time/pieces), set against the hours it worked day by day, and the Plant setup figures that fit them
 // (lib/domain/laserTimes.ts). Read by the assistant (get_laser_times); its card (propose_laser_times) writes the fit's
 // figures to Plant setup through setLaserFigures, nothing else.
@@ -95,11 +95,12 @@ export async function laserTimes(o: { from?: string; to?: string } = {}, signal?
     if (cellKey(a.dept) !== LASER_DEPT || typeof a.date !== "number") continue;
     ot.set(`${isoOf(a.date)}|${cellKey(a.shift)}`, (cellNum(a.overtime) ?? 0) > 0);
   }
-  const stops = await prisma.machineDowntime.findMany({
-    where: { machineId: { in: machines.map((m) => m.id) }, ...downtimeWindowWhere(from, to) },
-    select: { machineId: true, date: true, hours: true, startTime: true, endTime: true, endsNextDay: true, isOpen: true, endDate: true },
-  });
+  // a stop counts whole in the shift it started in (a stop with no start time: on its day), and only in a shift counted
   const now = new Date();
+  const stops = (await prisma.machineDowntime.findMany({
+    where: { machineId: { in: machines.map((m) => m.id) }, ...downtimeWindowWhere(addDaysISO(from, -1), to) },
+    select: { machineId: true, date: true, hours: true, startTime: true, endTime: true, endsNextDay: true, isOpen: true, endDate: true },
+  })).map((x) => ({ machineId: x.machineId, day: toISODate(x.date), at: stopShiftOf(toISODate(x.date), x.startTime), min: 60 * downtimeHoursInRange(x, addDaysISO(from, -1), to, now) }));
 
   return {
     from, to, estimated,
@@ -114,7 +115,7 @@ export async function laserTimes(o: { from?: string; to?: string } = {}, signal?
         return {
           day, shifts: shifts.length,
           workMin: known.reduce((a, sh) => a + minutesOfShift(m, ot.get(`${day}|${sh}`)!), 0),
-          stopMin: 60 * stops.filter((x) => x.machineId === m.id).reduce((a, x) => a + downtimeHoursInRange(x, day, day, now), 0),
+          stopMin: stops.filter((x) => x.machineId === m.id && (x.at ? x.at.day === day && known.includes(x.at.shift) : x.day === day && known.length > 0)).reduce((a, x) => a + x.min, 0),
           cutMin: got.reduce((a, t) => a + (t.cut_min ?? 0), 0),
           pierceMin: got.reduce((a, t) => a + (t.pierce_min ?? 0), 0),
           sheets: got.reduce((a, t) => a + (t.sheets ?? 0), 0),
@@ -127,14 +128,12 @@ export async function laserTimes(o: { from?: string; to?: string } = {}, signal?
   };
 }
 
-/** A laser's speed setting and handling per sheet put in Plant setup (the card's approved figures), only while the
- *  machine is as it was read (`updatedAt`); checked as Plant setup checks them. The audit trigger on Machine keeps the
- *  change in Change history, by the person the assistant acts for. */
-export async function setLaserFigures(id: number, to: LaserSetting, updatedAt: string): Promise<"stale" | null> {
+/** A laser's speed setting and handling per sheet put in Plant setup (the card's approved figures) by Plant setup's own
+ *  save, checked as its form checks them, only while the machine is as it was read (`updatedAt`, else a "stale"
+ *  refusal). The audit trigger on Machine keeps it in Change history, by the person the assistant acts for. */
+export async function saveLaserFigures(id: number, to: LaserSetting, updatedAt: string): Promise<void> {
   const m = await prisma.machine.findUnique({ where: { id } });
-  if (!m || m.updatedAt.toISOString() !== updatedAt) return "stale";
-  const why = machineRefusal({ code: m.code, name: m.name, planCode: m.planCode ?? "", thkMinMm: m.thkMinMm, thkMaxMm: m.thkMaxMm, cutSpeedPct: to.speedPct, handlingMinPerSheet: to.handlingMin, lines: m.productLines });
-  if (why) throw new UserError(why);
-  const done = await prisma.machine.updateMany({ where: { id, updatedAt: m.updatedAt }, data: { cutSpeedPct: to.speedPct, handlingMinPerSheet: to.handlingMin } });
-  return done.count ? null : "stale";
+  if (!m) throw new UserError("That machine is no longer in Plant setup.", "stale");
+  const t = (v: number | null) => (v === null ? "" : String(v));
+  await saveMachineRecord({ ...machineInputOf(m), cutSpeedPct: t(to.speedPct), handlingMinPerSheet: t(to.handlingMin) }, new Date(updatedAt));
 }

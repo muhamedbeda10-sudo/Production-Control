@@ -1,4 +1,4 @@
-"""#526 (ADR 0066): the laser time of pieces the cutting papers recorded, for Production Control to set against the hours
+"""#526 (ADR 0068): the laser time of pieces the cutting papers recorded, for Production Control to set against the hours
 a laser worked. The engine times them by its one rule (engine/plan_build/plan/piece_times.py over cut_time.py); this
 checks the rows, runs it in a folder of its own and answers its figures. Nothing is kept and nothing is fitted here."""
 import json, os, shutil, subprocess, tempfile

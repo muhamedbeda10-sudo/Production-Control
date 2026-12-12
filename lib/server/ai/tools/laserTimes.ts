@@ -1,13 +1,12 @@
 import "server-only";
 import { formatFigure } from "@/lib/domain/format";
 import { MIN_DAYS } from "@/lib/domain/laserTimes";
-import { laserTimes, setLaserFigures, type LaserTimes } from "@/lib/server/laserTimes";
-import { UserError } from "@/lib/server/errors";
+import { laserTimes, saveLaserFigures, type LaserTimes } from "@/lib/server/laserTimes";
 import { proposeTool } from "../actions";
 import { guarded, json } from "./result";
 import type { ActionDef, ReadTool } from "./types";
 
-// How long the lasers really take (#526, ADR 0066): the cutting papers set against the hours each laser worked, and the
+// How long the lasers really take (#526, ADR 0068): the cutting papers set against the hours each laser worked, and the
 // Plant setup figures the planner's time rule needs (speed setting, handling per sheet). Read here; the figures go into
 // Plant setup only on an approved card, and only the figures the papers gave (never one the model makes up).
 
@@ -71,7 +70,7 @@ const proposeLaserTimes: ActionDef<ProposeIn> = {
   },
   async execute(_i, by, snapshot) {
     const to = snapshot.to as LaserTimes["now"];
-    if (await setLaserFigures(snapshot.id as number, to, snapshot.updatedAt as string)) throw new UserError("The machine changed in Plant setup since the card was made: ask again.", "stale");
+    await saveLaserFigures(snapshot.id as number, to, snapshot.updatedAt as string);
     return `Plant setup: cutting speed ${pct(to.speedPct)}, handling ${min(to.handlingMin)}, by ${by.name} through the assistant.`;
   },
 };

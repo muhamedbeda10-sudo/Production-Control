@@ -64,7 +64,7 @@ describe("cutting speed setting (#493, ADR 0057)", () => {
   });
 });
 
-describe("handling time per sheet (#526, ADR 0066)", () => {
+describe("handling time per sheet (#526, ADR 0068)", () => {
   it("reads minutes, blank as null (= none), nonsense as NaN", () => {
     expect(readHandlingMin("")).toBeNull();
     expect(readHandlingMin("6.5")).toBe(6.5);

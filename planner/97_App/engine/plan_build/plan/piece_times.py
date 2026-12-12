@@ -1,4 +1,4 @@
-# The laser time of pieces cut (#526, ADR 0066): what the app's cutting papers made on a laser, timed by the ONE rule
+# The laser time of pieces cut (#526, ADR 0068): what the app's cutting papers made on a laser, timed by the ONE rule
 # (cut_time.py) and sized like the plan (the library's parts, their outlines, the utilization the nesting learned).
 # A paper row is either a parts row (pieces of one part: the app sends the part names its parts map gives the Parts #)
 # or a whole component (units: every laser part of that component of the BOM, times its pieces a unit).

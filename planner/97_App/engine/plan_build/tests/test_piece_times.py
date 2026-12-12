@@ -1,4 +1,4 @@
-# #526 (ADR 0066): the pieces a cutting paper recorded, timed by the ONE rule (cut_time.py) and sized like the plan, for
+# #526 (ADR 0068): the pieces a cutting paper recorded, timed by the ONE rule (cut_time.py) and sized like the plan, for
 # the app to set against the hours the laser worked. A plate's material is read by one rule (materials.py) for both.
 #   python -m pytest engine/plan_build/tests/test_piece_times.py
 import os, sys

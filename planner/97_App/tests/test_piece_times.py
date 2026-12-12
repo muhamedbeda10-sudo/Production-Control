@@ -1,4 +1,4 @@
-"""core/piece_times.py (#526, ADR 0066): the rows the app sends are checked, the engine times them in a folder of its own."""
+"""core/piece_times.py (#526, ADR 0068): the rows the app sends are checked, the engine times them in a folder of its own."""
 import os, sys, unittest
 from unittest import mock
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
