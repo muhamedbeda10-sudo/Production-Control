@@ -1219,7 +1219,9 @@ model ImportFile {
 model CutPlan {
   id            Int             @id @default(autoincrement())
   plannerPath   String          @unique // the plan's Excel in the planner (90_Plans/…/Cutting_Plan_TX_….xlsx)
-  plannerPlanId String?         @unique // the planner's id of the accepted plan (its run): what it asks the actual cuts by
+  // the planner's id of the accepted plan (its run): what it asks the actual cuts by. Not unique: the plan and then its
+  // nestings come in under the plan's id (ADR 0046, #429), each a row, the newest replacing the one before (#566)
+  plannerPlanId String?
   name          String
   title         String?
   verdict       String? // the planner's release check line ("RELEASE OK …")
@@ -1247,6 +1249,7 @@ model CutPlan {
 
   @@index([active, firstDay])
   @@index([replacedById])
+  @@index([plannerPlanId])
 }
 
 // One line of a machine's day: the pieces of one part of an order's item,
