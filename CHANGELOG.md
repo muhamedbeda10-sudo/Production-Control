@@ -4,8 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-12 later (dev `2240cb0` into master: backlog first, the B17 engine retired, Parts # on the records, Machine output, MTR rows, one date filter, nesting keeps a part's pieces together and fills whole-sheet days)
+
 ### Deploy notes
 - **Rule change (#469, ADR 0049):** Delayed, rank, the MTR spread and the placement of records with no MO move on purpose (number, screen and Excel locks re-taken). The H5 live check (#206) passed 12-12 before it.
+- No migration (app or planner): no backup needed before the merge. The planner image is rebuilt (#450, #458: nesting only; plans built before keep their nests).
 
 ### Removed
 - **The frozen B17 engine (#206):** the H5 live check passed on the server 12-12 (live engine `325f4671` identical to B17 on production inputs: 21,680 rows, 7 days, 22 runs), so the oracle, `--reference` and the engine fuzz against it are gone. After a deploy that touches the engine, the live inputs' lock taken before it is checked after it (DEPLOY.md).
