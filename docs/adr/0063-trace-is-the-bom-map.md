@@ -15,10 +15,11 @@ Following one BoM meant five screens: the Plan Tracker (monthly, weekly), the Pa
 
 - **A new "BoM map" screen under Tracking.** Rejected: a second Trace; two screens explaining one BoM would drift.
 - **The drawing inside the Parts window only.** Rejected: a popup is too small for a tree of 30-80 parts, and it cannot list the BoMs active now.
-- **A graph library (React Flow, ELK).** Rejected: the tree is three to four fixed levels; CSS columns with drawn connectors carry it without a new dependency or a bundle-budget raise.
+- **A graph library (React Flow, ELK).** Rejected: the tree is three to four fixed levels; CSS columns with drawn connectors carry it without a new dependency.
 
 ## Consequences
 
 - Trace's landing is a list, not an empty search box (the search stays on top).
 - A BoM with no parts map shows its components and stages, and says that its Parts # papers make no units until the map is added (from the map itself).
 - LV and MB parts come from their line's generic map (USS, PSS, MB) and have no library cut parts; the map says so.
+- First-load JS: the Map tab and the landing's list load after Trace's own script (`components/BomMap.tsx`), so Trace stays at about 240 kB of its 250. The landing's filters in the address (`FILTER_PARAMS.trace`, a module every screen shares) add 0.1 kB to every route; `/admin/history`, an exception already at its limit, has its figure raised by 0.1 kB to 253.7 (`tests/guards/baseline/bundleBudget.json`; docs/performance.md 5 asks this raise to be named here).

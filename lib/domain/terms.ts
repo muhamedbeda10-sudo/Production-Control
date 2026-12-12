@@ -32,9 +32,3 @@ export const STAGE_DONE_WORD: Record<TrackerStage, string> = { Cut: "fabricated"
 /** Whether a paper's stage is the shot blasting (the engine's "Shot Blasting", a paper's "Shot blast", any case). */
 export const isShotBlastStage = (stage: string): boolean => /^shot blast/i.test(stage);
 
-/** An engine stage's short word where space is tight (the BoM map's stage chips, #536): Cutting -> Cut … Delivery ->
- *  Dlvd; a stage without one (a meter box's welding steps) as it is. */
-export function engineStageShort(stage: string): string {
-  if (isShotBlastStage(stage)) return "SHB";
-  return ({ cutting: "Cut", bending: "Bend", welding: "Weld", painting: "Paint", delivery: "Dlvd", punching: "Punch" } as Record<string, string>)[stage.trim().toLowerCase()] ?? stage;
-}

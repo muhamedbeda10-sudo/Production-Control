@@ -13,7 +13,7 @@ import type { ToolCtx } from "@/lib/server/ai/tools/types";
 import { getActiveBomsTool, getBomMapTool } from "@/lib/server/ai/tools/bomMap";
 import type { BomMap } from "@/lib/tracking/bomMap";
 
-const ctx: ToolCtx = { user: { id: 1, name: "Sara", isAdmin: false, isOwner: false } as User, hidden: new Set(), now: new Date("2026-12-12T08:00:00Z"), todayISO: "2026-12-12", conversationId: 1 };
+const ctx: ToolCtx = { user: { id: 1, name: "Sara", isAdmin: false, isOwner: false, hiddenTabs: "", perms: "" } as unknown as User, hidden: new Set(), now: new Date("2026-12-12T08:00:00Z"), todayISO: "2026-12-12", conversationId: 1 };
 const part = (no: number, state: "done" | "missing", done: number) => ({ id: `tank|#${no}|2`, no, name: `P${no}`, keyPart: true, perUnit: 2, state, papers: 1, line: null, stages: [{ stage: "Cutting", needed: 20, done, left: 20 - done, next: state === "missing" ? 2 : null, missing: state === "missing" }] });
 const map: BomMap = {
   line: "TR", bom: "14006E17M17", mo: null, plan: 10, complete: 4, delayed: 1, missing: 1, left: 12, state: "missing", hasMap: true, countedTo: "2026-12-11", model: "14006E17M17",
@@ -44,8 +44,8 @@ describe("get_bom_map", () => {
 
   it("reads no line whose Plan Tracker is hidden from the person", async () => {
     h.map.mockResolvedValue(map);
-    expect(await getBomMapTool.run({ bom: "X", line: "LV" }, { ...ctx, hidden: new Set(["tracker.lv"]) })).toEqual({ ok: false, text: "The LV Panels Plan Tracker is not opened for this person." });
-    expect(await getActiveBomsTool.run({ line: "TR" }, { ...ctx, hidden: new Set(["tracker"]) })).toEqual({ ok: false, text: "The Transformers Plan Tracker is not opened for this person." });
+    expect(await getBomMapTool.run({ bom: "X", line: "LV" }, { ...ctx, user: { ...ctx.user, hiddenTabs: "tracker.lv" } })).toEqual({ ok: false, text: "The LV Panels Plan Tracker is not opened for this person." });
+    expect(await getActiveBomsTool.run({ line: "TR" }, { ...ctx, user: { ...ctx.user, hiddenTabs: "tracker" } })).toEqual({ ok: false, text: "The Transformers Plan Tracker is not opened for this person." });
     expect(h.map).not.toHaveBeenCalled();
     expect(h.active).not.toHaveBeenCalled();
   });

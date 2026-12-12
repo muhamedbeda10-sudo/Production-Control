@@ -59,7 +59,7 @@ describe("activeBoms", () => {
   }
 });
 
-describe("bomMapOf", () => {
+describe("ADR 0063: bomMapOf", () => {
   it("gives one MO's parts at every stage figure for figure as the engine's block", () => {
     const block = parts.find((b) => b.line === "TX" && b.bom && b.components.some((c) => c.stages.some((s) => s.parts.length)) && parts.filter((x) => normMo(x.mo) === normMo(b.mo)).length === 1)!;
     const bom = run.tr.find((r) => normMo(r.mo) === normMo(block.mo))!.bom;

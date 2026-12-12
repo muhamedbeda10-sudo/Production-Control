@@ -1,11 +1,11 @@
 import "server-only";
 import { engineActiveBoms, engineBomMap } from "@/lib/server/bomMap";
-import { canSeePath } from "@/lib/domain/tabs";
+import { userCan } from "@/lib/server/access";
 import { LINE_LABEL, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";
 import type { BomMap, MapPart } from "@/lib/tracking/bomMap";
 import { capped } from "./result";
-import type { ReadTool } from "./types";
+import type { ReadTool, ToolCtx } from "./types";
 
 // The BoM map (#536, ADR 0063) as the assistant reads it: the same two server functions Trace draws from, so "where is
 // BoM X", "what holds MO Y back", "which parts are missing" have the screen's answer. Reading alone; a fix of a parts
@@ -14,9 +14,9 @@ import type { ReadTool } from "./types";
 const LINE = { type: "string", enum: [...PRODUCT_LINES], description: "TR transformers, LV panels (USS / PSS) or MB meter boxes; defaults to the line selected beside this chat." } as const;
 
 /** The line asked, if this person sees its Plan Tracker. */
-function lineOf(i: { line?: ProductLine }, ctx: { line?: ProductLine | null; hidden: ReadonlySet<string> }): ProductLine | string {
+function lineOf(i: { line?: ProductLine }, ctx: ToolCtx): ProductLine | string {
   const line = i.line ?? ctx.line ?? "TR";
-  return canSeePath(ctx.hidden, "/tracker", line) ? line : `The ${LINE_LABEL[line]} Plan Tracker is not opened for this person.`;
+  return userCan(ctx.user, "tracker.read", line) ? line : `The ${LINE_LABEL[line]} Plan Tracker is not opened for this person.`;
 }
 
 export const getActiveBomsTool: ReadTool<{ line?: ProductLine; delayedOnly?: boolean }> = {

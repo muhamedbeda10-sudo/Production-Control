@@ -16,7 +16,7 @@ import { traceHref, trackerHref } from "@/lib/domain/links";
 import { timed } from "@/lib/server/timing";
 import { userCan } from "@/lib/server/access";
 import { engineActiveBoms } from "@/lib/server/bomMap";
-import { ActiveBoms } from "@/components/ActiveBoms";
+import { ActiveBomsList } from "@/components/BomMap";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +54,7 @@ export default async function TracePage({
         <PageHeader title="Trace" sub="Every BoM active now, drawn down to each part; or follow any order (MO) or code (BOM) through its whole life.">
           <TraceSearch line={line} />
         </PageHeader>
-        {active ? <ActiveBoms line={line} boms={active.boms} month={active.month} countedTo={active.countedTo} /> : (
+        {active ? <ActiveBomsList line={line} boms={active.boms} month={active.month} countedTo={active.countedTo} /> : (
           <div className="rounded-2xl bg-surface border border-border/60 shadow-sm p-10 flex flex-col items-center gap-3 text-center">
             <Search size={36} className="text-muted" aria-hidden />
             <p className="text-sm text-muted">Type a code or an order number to trace it.</p>

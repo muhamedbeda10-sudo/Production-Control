@@ -24,7 +24,7 @@ export const FILTER_PARAMS = {
   machines: { q: "q", line: "lineOf", machine: "machine", stage: "stage" },
   mtr: { q: "q", gone: "gone" },
   // Trace's landing: the active BoMs (#536)
-  trace: { q: "q", state: "state", plan: "plan" },
+  trace: { q: "q", state: "state", plan: "in" },
   // the Dashboard's Management report (#511); its day is ?day= (the date filter's own)
   mgmt: { line: "lineOf", status: "status" },
 } as const satisfies Record<string, Record<string, string>>;

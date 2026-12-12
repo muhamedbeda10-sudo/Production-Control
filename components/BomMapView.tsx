@@ -15,12 +15,17 @@ import { bomMapAction } from "@/app/trace/bomMapActions";
 import { readPartsMap } from "@/app/tracker/partsMapActions";
 import { formatDate, formatQty } from "@/lib/domain/format";
 import { traceHref, partsMapHref } from "@/lib/domain/links";
-import { engineStageShort } from "@/lib/domain/terms";
 import type { ProductLine } from "@/lib/domain/lines";
 import type { StageWait } from "@/lib/domain/rules/stageWaits";
 import type { BomMap, MapComponent, MapLine, MapPart, MapState } from "@/lib/tracking/bomMap";
 import type { LinkedPart } from "@/lib/tracking/partsMap";
 import type { PartsMapView } from "@/lib/server/partsMap";
+
+/** An engine stage's short word where space is tight (the map's stage chips): Cutting -> Cut … Delivery ->
+ *  Dlvd; a stage without one (a meter box's welding steps) as it is. */
+function engineStageShort(stage: string): string {
+  return ({ cutting: "Cut", "shot blasting": "SHB", bending: "Bend", welding: "Weld", painting: "Paint", delivery: "Dlvd", punching: "Punch" } as Record<string, string>)[stage.trim().toLowerCase()] ?? stage;
+}
 
 // Trace's Map tab (#536, ADR 0063): a BoM (or one of its MOs) drawn left to right — the BoM and its MOs, each component
 // with its stage pipeline and what it waits on, each Parts # at every stage, the library's cut parts it is cut from —
@@ -266,7 +271,7 @@ function PartNode({ p, gap, sel, onOpen, cutOpen, onCut }: { p: MapPart; gap?: s
         {next && (next.next ?? 0) > 0 && <span className={`block text-fine ${next.missing ? "text-bad-fg font-semibold" : "text-muted"}`}>{formatQty(next.next ?? 0)} short for the next unit at {engineStageShort(next.stage)}</span>}
       </button>
       {cut > 0 && (
-        <button type="button" className="bt-cut" aria-expanded={cutOpen} onClick={onCut} title="The cutting library's parts it is cut from">
+        <button type="button" className="bt-cut" aria-expanded={cutOpen} onClick={onCut} title="The Planning library's cut parts it is cut from">
           <Scissors size={11} aria-hidden /> {cut} cut part{cut === 1 ? "" : "s"} {cutOpen ? <ChevronDown size={11} aria-hidden /> : <ChevronRight size={11} aria-hidden />}
         </button>
       )}
