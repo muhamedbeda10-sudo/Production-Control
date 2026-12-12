@@ -394,7 +394,9 @@ export async function planUnitsDone(plannerPlanIds: readonly string[]): Promise<
   const feed = plans.length ? await paperFeed() : null;
   const unitsOf = (lines: readonly ProgressLine[]) =>
     [...completeUnits(lines).values()].map((u) => ({ order: orderKey(u), model: u.model, mo: u.mo, assy: u.item.toUpperCase(), planned: u.planned, complete: u.complete }));
-  for (const p of plans) out[p.plannerPlanId!] = { onMachines: true, units: unitsOf(withPapers(feed, p, p.lines)) };
+  // a planner plan brought onto the machines twice (its preview, then its nesting, ADR 0045): the newest import answers
+  for (const p of [...plans].sort((a, b) => a.importedAt.getTime() - b.importedAt.getTime()))
+    out[p.plannerPlanId!] = { onMachines: true, units: unitsOf(withPapers(feed, p, p.lines)) };
   if (!plans.length) return { plans: out, orders: [] };
   // each line from its own plan's start (a later plan's workbook already took off what was cut before it); a paper for
   // an MO on none of these plans stays out

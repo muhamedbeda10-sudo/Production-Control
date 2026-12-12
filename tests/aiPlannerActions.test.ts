@@ -106,15 +106,15 @@ describe("propose_accept_plan", () => {
     const p = (await accept.prepare({ path }, ctx)) as Proposal;
     expect(p).toMatchObject({ title: "Accept Cutting_Plan_TX_W49.xlsx", risk: "high", snapshot: { path, mtime: 1_700_000_000 } });
   });
-  it("is not offered for a plan whose check does not pass in full, one not built by the app, one without nesting, or one already accepted", async () => {
+  it("is not offered for a plan whose check does not pass in full, one not built by the app, or one already accepted (with or without nesting, ADR 0045)", async () => {
     plan.check = { passed: 11, total: 12, verdict: "RELEASE BLOCKED (item 6)" };
     expect(await accept.prepare({ path }, ctx)).toMatch(/does not pass in full \(11\/12/);
     plan.check = { passed: 12, total: 12, verdict: "RELEASE OK" };
     plan.app_run = false;
     expect(await accept.prepare({ path }, ctx)).toMatch(/built by the planner app/);
     plan.app_run = true;
-    nesting = "no";
-    expect(await accept.prepare({ path }, ctx)).toMatch(/no nesting yet/);
+    nesting = "no";                                           // ADR 0045: a plan without nesting is accepted too
+    expect(await accept.prepare({ path }, ctx)).toMatchObject({ title: "Accept Cutting_Plan_TX_W49.xlsx" });
     nesting = "yes";
     accepted = true;
     expect(await accept.prepare({ path }, ctx)).toBe("This plan is already accepted.");
