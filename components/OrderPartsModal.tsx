@@ -1,7 +1,8 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
-import { Puzzle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ListTree, Puzzle } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { Button, EmptyState, Kpi, KpiStrip, Segmented } from "@/components/primitives";
 import { ErrorState, TableFrame } from "@/components/DataTable";
@@ -11,6 +12,7 @@ import { partsState, partsSummary, type PartsState } from "@/lib/tracking/orderP
 import { formatDate, formatQty } from "@/lib/domain/format";
 import type { OrderParts, OrderPartsStage } from "@/lib/tracking/engine/types";
 import type { ProductLine } from "@/lib/domain/lines";
+import { partsMapHref } from "@/lib/domain/links";
 
 // The Parts window: an MO's (#390) or a BoM's over all its MOs (#404). Each component's stages to date (plan, whole units
 // done, left) and, where a stage is recorded by Parts #, every part of the BoM's Parts Map: pieces per unit, needed, done,
@@ -104,13 +106,15 @@ function BlockHead({ b, t, label, mos }: Summed & { label: string; mos?: number 
 const NO_PARTS_NOTE = "No stage here is recorded by Parts # yet: its parts show once a paper names them, or once its BoM has a parts map.";
 
 /** An MO's blocks (one per plan month), with the way to its BoM's window. */
-function MoParts({ blocks, bom, show, showPick, onBom }: { blocks: Summed[]; bom: string | null; show: Show; showPick: React.ReactNode; onBom: (bom: string) => void }) {
+function MoParts({ line, blocks, bom, show, showPick, onBom }: { line: ProductLine; blocks: Summed[]; bom: string | null; show: Show; showPick: React.ReactNode; onBom: (bom: string) => void }) {
+  const router = useRouter();
   if (!blocks.length) return <EmptyState icon={Puzzle} title="This MO is not on the plan" hint="Only an MO of this line's plan has parts to show." />;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         {showPick}
         {bom && <Button size="sm" variant="ghost" icon={Puzzle} onClick={() => onBom(bom)} title="The parts of every MO of this BoM, summed">Whole BoM</Button>}
+        {bom && <Button size="sm" variant="ghost" icon={ListTree} onClick={() => router.push(partsMapHref(line, bom))} title="This BoM's parts map on Admin › Planning library">Parts map</Button>}
       </div>
       {blocks.map(({ b, t }) => (
         <section key={b.key} className="flex flex-col gap-2" aria-label={`${b.month} plan`}>
@@ -193,7 +197,7 @@ export function OrderPartsModal({ line, of: start, onClose }: { line: ProductLin
     <Modal title={isMo ? `Parts — ${target}` : `BoM parts — ${target}`} sub={sub || undefined} icon={Puzzle} onClose={onClose} width="max-w-5xl" focusField={false}>
       {data === null ? <p className="text-muted" role="status">Reading the parts…</p>
         : "error" in data ? <ErrorState title="The parts could not be read" detail={data.error} onRetry={() => { setData(null); setAttempt((a) => a + 1); }} />
-        : data.kind === "mo" ? <MoParts blocks={data.blocks} bom={data.bom} show={show} showPick={showPick} onBom={(bom) => go({ bom })} />
+        : data.kind === "mo" ? <MoParts line={line} blocks={data.blocks} bom={data.bom} show={show} showPick={showPick} onBom={(bom) => go({ bom })} />
         : <BomParts total={data.total} blocks={data.blocks} show={show} showPick={showPick} onMo={(mo) => go({ mo })} />}
     </Modal>
   );

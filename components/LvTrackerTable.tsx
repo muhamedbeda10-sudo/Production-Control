@@ -4,10 +4,10 @@ import { groupAchievement } from "@/lib/domain/achievement";
 import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { MonthPill, planMonthOf } from "@/components/MonthPill";
 import { LinePicker } from "@/components/LinePicker";
-import { traceHref } from "@/lib/domain/links";
+import { partsMapHref, traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, CornerDownRight, History, Puzzle, Search, EyeOff } from "lucide-react";
+import { ChevronRight, CornerDownRight, History, ListTree, Puzzle, Search, EyeOff } from "lucide-react";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, MoreFilters, useSavedFilter } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { useClosedRows } from "@/components/useSetParam";
@@ -271,6 +271,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
       const e: MenuEntry[] = [{ heading: `${t.bom} — ${t.members.length} MOs` }];
       e.push({ key: "parts", icon: Puzzle, label: "Parts of this BoM…", hint: "Every MO of this BoM summed, all plan months", onSelect: () => setPartsOf({ bom: t.bom }) });
       e.push({ key: "trace", icon: Search, label: "Open trace for this code", href: traceHref({ bom: t.bom, line }) });
+      e.push({ key: "map", icon: ListTree, label: "Parts map", hint: "The line's parts maps on Admin › Planning library", href: partsMapHref(line) });
       return e;
     }
     const r = t.row;

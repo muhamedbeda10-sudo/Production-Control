@@ -1,3 +1,4 @@
+import { parseCsv } from "@/lib/domain/csv";
 import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -14,19 +15,7 @@ beforeAll(() => { inp = JSON.parse(gunzipSync(readFileSync(new URL("tests/fixtur
 
 /** The library's cut parts of the repo (planner/10_TX_Library/tx_cut_parts.csv), as the planner's API serves them. */
 function repoLibrary(): LibraryPart[] {
-  const text = readFileSync(new URL("planner/10_TX_Library/tx_cut_parts.csv", root), "utf8").replace(/^﻿/, "");
-  const rows: string[][] = [];
-  let row: string[] = [], cell = "", q = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (q) { if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch; }
-    else if (ch === '"') q = true;
-    else if (ch === ",") { row.push(cell); cell = ""; }
-    else if (ch === "\n") { row.push(cell.replace(/\r$/, "")); rows.push(row); row = []; cell = ""; }
-    else cell += ch;
-  }
-  if (cell || row.length) { row.push(cell); rows.push(row); }
-  const [head, ...body] = rows;
+  const [head, ...body] = parseCsv(readFileSync(new URL("planner/10_TX_Library/tx_cut_parts.csv", root), "utf8"));
   return body.filter((r) => r.length === head.length).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i]])) as unknown as LibraryPart);
 }
 

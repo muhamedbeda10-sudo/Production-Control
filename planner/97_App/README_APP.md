@@ -8,9 +8,8 @@ Runs on the server only (Beda 10-12), inside Production-Control at https://atc.b
   `library.py` (library CSV tables), `db.py` (SQLite, D066), `common.py`.
 - **Planner** `99_Scripts/tx/scheduler` (D065): `make_demand.py` adapter is copied into each 'auto' plan folder;
   `simulate.py` runs what-ifs in `data/sims/<id>`.
-- **Database** `data/atc.db` (D066, D171): `db/migrations/*.sql`; at start every library CSV is synced (taken in if it
-  changed alone, e.g. a git pull; export after app edits in the exact CSV format; same rows = in sync, line endings are
-  not a change; a table changed in both places with different rows = conflict for Beda). CLI
+- **Database** `data/atc.db` (D066, D171): `db/migrations/*.sql`; at start only `app_runs` is synced with its CSV
+  (the library is Production Control's since ADR 0043, written over its files by `core/main_app.sync_library`). CLI
   `tools/db_sync.py status|sync|export`. Tests `tests/test_db.py`, `tests/test_nesting.py`.
 - `tools/nest_bench/`: nesting bench, re-nests every operator CypNest program and compares sheets (read-only; see its README).
 - **UI** `web/` (Next.js static export, design + components from Beda's repo, read-only reference clone in
@@ -31,7 +30,8 @@ Runs on the server only (Beda 10-12), inside Production-Control at https://atc.b
    check; **Accept** is in the bar. **Actual cuts** (after the week: units really cut per Bom/SO/MO/assembly; planned -
    cut = the next plan's backlog; the next plan is not built until they are entered) is a fourth tab only when the app
    is not connected to Production Control (connected, the cuts are recorded there, D086; `?tab=actuals` still opens it).
-3. Dashboard, Library, Database (sync state, conflicts, audit log), Settings. Database and Settings: admins only (#416).
+3. Dashboard, Settings (admins only, #416). The library is read and changed in Production Control (Admin › Planning
+   library, ADR 0043); the Library and Database screens were removed (#418).
 
 ## Audit fixes 03-12 (ATC_Planner_Full_Audit.pdf)
 - Workshop file = the days up to the week end only; what does not fit is `overflow.csv` (shown on Capacity / Actual cuts).

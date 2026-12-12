@@ -81,7 +81,7 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
         chips={<>
           {t.members.length > 0 && (openOrders > 0 ? <Chip tone="ok">Open</Chip> : <Chip tone="muted">Closed</Chip>)}
           {t.anyUrgent && <IconTag kind="urgent" />}
-          {noPartsMap && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${t.bom}: its Parts # papers are counted as pieces, never as units — seed it on the Plan Tracker's Plan orders › Parts maps`} />}
+          {noPartsMap && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${t.bom}: its Parts # papers are counted as pieces, never as units — seed it on Admin › Planning library › Parts maps`} />}
           {t.members.some((m) => m.priority) && <Badge tone="warning" icon={<Star size={11} />}>Priority</Badge>}
         </>}
         end={<>

@@ -69,7 +69,7 @@ export const TABS: TabDef[] = [
   { id: "workers", label: "Production workers", paths: ["/admin/workers"] },
   { id: "plant", label: "Plant setup", paths: ["/admin/plant"] },
   // the cutting-plan app, opened under this app's address (lib/domain/planning.ts)
-  { id: "planning", label: "Planning", paths: ["/planning", "/planner"] },
+  { id: "planning", label: "Planning", paths: ["/planning", "/planner", "/admin/library"] },
   // the accepted plan on the machines: day × machine × order × part, ticked as it is cut (lib/domain/cutPlan.ts)
   { id: "cutplan", label: "Machine plan", paths: ["/cutplan"] },
   // what each stage can make a day, the bottleneck, and open orders loaded before promising (lib/domain/capacity.ts)

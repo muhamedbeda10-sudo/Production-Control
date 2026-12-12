@@ -1,0 +1,52 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { LIB_TABLES, fromCsv, toCsv, readCell, writeCell, unknownModels, parseCsv } from "./planLibrary";
+
+// ADR 0043 (#418): the library moves into the app's database, and the planner reads it back as its files. The files
+// written back must be the files that came in, byte for byte, or a plan built on them could differ.
+const file = (rel: string) => readFileSync(join(process.cwd(), "planner", rel), "utf8");
+
+describe("ADR 0043: the planning library's files, in and out", () => {
+  for (const spec of LIB_TABLES) {
+    it(`${spec.file}: every row reads, and is written back as it was`, () => {
+      const text = file(spec.file);
+      const { rows, issues } = fromCsv(spec, text);
+      expect(issues).toEqual([]);
+      expect(rows.length).toBe(parseCsv(text).length - 1);
+      expect(toCsv(spec, rows)).toBe(text);
+    });
+  }
+
+  it("names the parts and gaps of models the library does not list (the file's own gaps, kept as they are)", () => {
+    const models = fromCsv(LIB_TABLES[0], file(LIB_TABLES[0].file)).rows.map((r) => String(r.modelId));
+    const parts = fromCsv(LIB_TABLES[1], file(LIB_TABLES[1].file)).rows;
+    const gaps = fromCsv(LIB_TABLES[2], file(LIB_TABLES[2].file)).rows;
+    expect(unknownModels(models, parts)).toEqual(["14007E14M13"]);
+    expect(unknownModels(models, gaps)).toEqual([]);
+  });
+});
+
+describe("a cell", () => {
+  const f = { header: "kva", field: "kva", kind: "float" as const, min: 0 };
+  const n = { header: "thk_mm", field: "thkMm", kind: "num" as const, required: true, min: 0.1 };
+  it("writes a float column's whole number as pandas does, a hand-written number as short as it reads", () => {
+    expect(writeCell(f, 1500)).toBe("1500.0");
+    expect(writeCell(f, 1.414)).toBe("1.414");
+    expect(writeCell(n, 2)).toBe("2");
+    expect(writeCell(n, null)).toBe("");
+  });
+  it("refuses what is not of its kind, a blank required cell and a value below its floor", () => {
+    expect(readCell(f, "abc")).toEqual({ error: 'kva: "abc" is not a number' });
+    expect(readCell(n, "")).toEqual({ error: "thk_mm is empty" });
+    expect(readCell(n, "0")).toEqual({ error: "thk_mm: 0 is below 0.1" });
+    expect(readCell({ header: "q", field: "q", kind: "int" }, "2.5")).toEqual({ error: 'q: "2.5" is not a whole number' });
+  });
+  it("refuses a file whose header is not the table's, and a repeated key", () => {
+    const spec = LIB_TABLES.find((s) => s.id === "finRates")!;
+    expect(fromCsv(spec, "band,x\n").issues[0].message).toMatch(/header/);
+    const head = spec.columns.map((c) => c.header).join(",");
+    const { issues } = fromCsv(spec, `${head}\nA,1,,2,,,,\nA,3,,4,,,,\n`);
+    expect(issues).toEqual([{ row: 3, message: "bandId A is repeated" }]);
+  });
+});
