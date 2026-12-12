@@ -24,10 +24,10 @@ import { signOut } from "@/lib/signOut";
 import { Drawer } from "@/components/Modal";
 import { toneAt } from "@/lib/domain/tones";
 
-/** The phone's bottom bar, in its order; the rest of the menu is behind More. */
-const BOTTOM_SECTIONS: readonly SectionId[] = ["dashboard", "planning", "tracking", "shifts"];
+/** The phone's bottom bar, in its order (ADR 0058); Setup is behind More. */
+const BOTTOM_SECTIONS: readonly SectionId[] = ["assistant", "tracking", "planning"];
 /** The sections whose pages show either line: a link between them keeps the line on screen. */
-const LINE_SECTIONS: ReadonlySet<SectionId> = new Set(["tracking", "shifts"]);
+const LINE_SECTIONS: ReadonlySet<SectionId> = new Set(["tracking"]);
 
 export interface NavUser {
   id: number;
@@ -58,7 +58,6 @@ function PageRows({ pages, go, views = false }: { pages: NavPage[]; go: (href: s
 
 /** The pages that sit in no section: named in the top bar, and found by the search. */
 const INBOX: SearchPage = { href: "/inbox", label: "Inbox" };
-const AI_PAGE: SearchPage = { href: "/ai", label: "AI assistant" };
 
 export function AppNav({
   user,
@@ -91,7 +90,7 @@ export function AppNav({
   const canSee = useCanSee();
   // the one menu (lib/domain/appNav): sections, their pages, a page's views — and what the address lights
   const sections = appNav(
-    { canSee, isAdmin: user.isAdmin, isOwner: !!user.isOwner, perms: user.perms },
+    { canSee, isAdmin: user.isAdmin, isOwner: !!user.isOwner, perms: user.perms, ai },
     { pathname, search: searchParams.toString(), line },
   );
   const here = navHere(sections);
@@ -170,18 +169,17 @@ export function AppNav({
   const go = (s: NavSection) => (href: string) => (s.on && LINE_SECTIONS.has(s.id) ? carryLine(href) : href);
   const onInbox = pathname === "/inbox" || pathname.startsWith("/inbox/");
 
-  const opsSections = sections.filter((s) => s.id !== "admin");
-  const adminSection = sections.find((s) => s.id === "admin") ?? null;
+  const opsSections = sections.filter((s) => s.id !== "setup");
+  const setupSection = sections.find((s) => s.id === "setup") ?? null;
   // the pages the search (Ctrl+K) offers: every page and view of the menu under a name of its own
   const searchPages: SearchPage[] = [
     ...navSearchPages(opsSections),
     INBOX,
-    ...(ai ? [AI_PAGE] : []),
-    ...navSearchPages(adminSection ? [adminSection] : []),
+    ...navSearchPages(setupSection ? [setupSection] : []),
   ];
   const search = useGlobalSearch(searchPages, user.id);
 
-  // the phone's bottom bar: the four questions a thumb reaches, then More (the drawer)
+  // the phone's bottom bar: the assistant and the two priorities a thumb reaches, then More (the drawer)
   const bottomSections = BOTTOM_SECTIONS.map((id) => sections.find((s) => s.id === id)).filter((s): s is NavSection => !!s);
   const sheetSection = sheet ? bottomSections.find((s) => s.id === sheet) ?? null : null;
   /** A section's entry in the sidebar: a link to the page it opens on, and under it — while the sidebar is open —
@@ -265,25 +263,16 @@ export function AppNav({
         <img src="/brand/atc_white.svg" alt="" aria-hidden className="side-logo-mark" />
       </Link>
       <nav className="side-nav" aria-label="Pages">
-        <p className="side-label">Operations</p>
         <ul className="side-list">
-          {opsSections.map(sideEntry)}
+          {sections.map(sideEntry)}
         </ul>
-        {adminSection && (
-          <>
-            <p className="side-label">Administration</p>
-            <ul className="side-list">
-              {sideEntry(adminSection)}
-            </ul>
-          </>
-        )}
       </nav>
     </aside>
 
     {/* ===== the top bar: where you are, search, the assistant, the inbox, the account ===== */}
     <header className="app-top no-print">
       {/* where you are: the page's name, then its views (their lists are in the sidebar) */}
-      <TopPlace here={here} name={onInbox ? INBOX.label : aiPage ? AI_PAGE.label : undefined} go={here ? go(here.section) : (h) => h} />
+      <TopPlace here={here} name={onInbox ? INBOX.label : undefined} go={here ? go(here.section) : (h) => h} />
       {/* the page's own bar of filters and tools moves up here (components/LiftedBar):
           beside the name while it fits on the line, else on a second row of this bar */}
       <div id="top-slot" className="top-slot" />
@@ -352,21 +341,6 @@ export function AppNav({
                 <PageRows pages={s.pages} go={go(s)} views />
               </div>
             ))}
-            {ai && (
-              <div className="drawer-solo">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDrawer(false);
-                    if (panel) panel.openTab("chat");
-                  }}
-                  className={`menu-row drawer-link ${toneAt(1)} ${aiOn ? "menu-row-on" : ""}`}
-                >
-                  <span className="tone-tile" aria-hidden><Bot size={16} /></span>
-                  AI assistant
-                </button>
-              </div>
-            )}
           </nav>
 
           {/* drawer foot */}
@@ -385,7 +359,7 @@ export function AppNav({
       {search.modal}
     </header>
 
-    {/* ===== the phone's bottom bar (below a laptop): Planning, Tracking, Floor, Shifts, and More (the drawer) ===== */}
+    {/* ===== the phone's bottom bar (below a laptop): the assistant, Tracking, Planning, and More (the drawer) ===== */}
     <nav className="app-bottom no-print" aria-label="Sections">
       {bottomSections.map((s) => {
         const tap = tabTap(s.pages, s.on);
