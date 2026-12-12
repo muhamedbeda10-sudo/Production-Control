@@ -19,6 +19,10 @@ const h = vi.hoisted(() => ({
   mapSaved: [] as unknown[],
   libRow: null as null | { version: string; cells: string[] },
   libSaved: [] as unknown[],
+  photo: null as null | { id: number; name: string; size: number; sha256: string; type: string; data: Uint8Array },
+  photoAsked: [] as unknown[],
+  flagFiles: [] as unknown[],
+  stored: [] as unknown[],
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/server/auth", () => ({ hiddenTabsOf: () => new Set(), hasPerm: (_u: unknown, k: string) => h.keys.has(k), getCurrentUser: async () => null }));
@@ -34,9 +38,12 @@ vi.mock("@/lib/server/tracking", () => ({
 }));
 vi.mock("@/lib/server/paperIntake", () => ({
   checkPaperRows: async (log: unknown[]) => ({ ahead: h.ahead.length ? h.ahead : log.map(() => []), stages: null }),
-  paperRowFlags: async () => h.flags,
+  paperRowFlags: async (_l: unknown, _a: unknown, files: unknown) => { h.flagFiles.push(files); return h.flags; },
+  paperSourceOf: (files: { name: string }[], i: number, source = "") => (i < 0 ? source : files[i]?.name || "an uploaded file"),
   recordPaperRows: async (rows: unknown, by: { name: string }, how: unknown) => { h.recorded.push({ rows, by: by.name, how }); return { log: 1, att: 0, recording: 9, replaced: 0 }; },
 }));
+vi.mock("@/lib/server/ai/chatPhotos", () => ({ keptPhoto: async (...a: unknown[]) => { h.photoAsked.push(a); return h.photo; } }));
+vi.mock("@/lib/server/uploads", () => ({ storePaper: async (...a: unknown[]) => { h.stored.push(a); return "/uploads/papers/x.png"; } }));
 vi.mock("@/lib/server/partsMap", () => ({
   NOT_LOADED: "not loaded",
   mapLineOf: async () => h.mapLine,
@@ -73,6 +80,10 @@ beforeEach(() => {
   h.logSaved = [];
   h.mapSaved = [];
   h.libSaved = [];
+  h.photo = null;
+  h.photoAsked = [];
+  h.flagFiles = [];
+  h.stored = [];
   h.keys = new Set(["report.record", "planLibrary.edit", "plans.import", "lv.plans"]);
 });
 
@@ -127,6 +138,24 @@ describe("ADR 0061: propose_record_papers", () => {
     const said = await rec.execute(input, beda, p.snapshot);
     expect(h.recorded).toEqual([{ rows: { log: p.snapshot.log, att: [], files: [] }, by: "Beda", how: { source: "a chat message" } }]);
     expect(said).toContain("recording 9");
+  });
+  it("keeps the photo of the paper as Read papers keeps one, and records it as the rows' paper", async () => {
+    h.photo = { id: 7, name: "chat-abc.png", size: 900, sha256: "a".repeat(64), type: "image/png", data: new Uint8Array([1, 2, 3]) };
+    const withPhoto = { ...input, photo_file_id: 7 };
+    const paper = { sha256: "a".repeat(64), name: "chat-abc.png", size: 900 };
+    const p = (await rec.prepare(withPhoto, ctx)) as Proposal;
+    // only a photo of this person's chat, flagged by its hash like a paper read twice
+    expect(h.photoAsked).toEqual([[1, 7, { conversationId: 1, bytes: true }]]);
+    expect(h.flagFiles).toEqual([[paper]]);
+    expect(h.stored).toEqual([["a".repeat(64), ".png", Buffer.from([1, 2, 3])]]);
+    expect(p.snapshot).toMatchObject({ files: [paper], log: [{ file: 0 }] });
+    expect(p.changes.at(-1)).toMatchObject({ label: "Paper", after: expect.stringContaining("chat-abc.png") });
+    await rec.execute(withPhoto, beda, p.snapshot);
+    expect((h.recorded[0] as { rows: { files: unknown[] } }).rows.files).toEqual([paper]);
+  });
+  it("refuses a file # that is not a photo of this chat", async () => {
+    expect(await rec.prepare({ ...input, photo_file_id: 8 }, ctx)).toMatch(/not a photo sent in this chat/);
+    expect(h.stored).toEqual([]);
   });
 });
 

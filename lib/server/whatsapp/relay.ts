@@ -2,7 +2,8 @@ import "server-only";
 import { envSecret, secretOk } from "@/lib/server/scheduler";
 import { cardText, relaySender, splitText, type WaKind } from "@/lib/domain/whatsapp";
 import type { RelayMessage } from "@/lib/schemas/whatsapp";
-import { MAX_IMAGE_BYTES, type FetchedMedia } from "./client";
+import { type FetchedMedia } from "./client";
+import { AI_PHOTO_MAX_BYTES } from "@/lib/domain/photoOutput";
 import { receive, type Outbox } from "./inbound";
 
 // The relay of a linked WhatsApp (ADR 0064; Beda 12-12, while only his own number is there): Hermes, beside the app
@@ -39,6 +40,6 @@ export async function relayMessage(m: RelayMessage): Promise<string[]> {
 
 function photoOf(base64: string): FetchedMedia {
   const bytes = Buffer.from(base64, "base64");
-  if (bytes.length > MAX_IMAGE_BYTES) return { ok: false, reason: "size" };
+  if (bytes.length > AI_PHOTO_MAX_BYTES) return { ok: false, reason: "size" };
   return { ok: true, bytes, mimeType: "" };
 }

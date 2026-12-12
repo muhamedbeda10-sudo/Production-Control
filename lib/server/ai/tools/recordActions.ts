@@ -2,10 +2,13 @@ import "server-only";
 import { actorOf } from "@/lib/server/access";
 import { inputsStamp, logRowCells, logView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
 import { intakeVocabInForce } from "@/lib/server/intakeVocab";
-import { checkPaperRows, paperRowFlags, recordPaperRows } from "@/lib/server/paperIntake";
+import { checkPaperRows, paperRowFlags, paperSourceOf, recordPaperRows, type PaperFile } from "@/lib/server/paperIntake";
+import { keptPhoto } from "@/lib/server/ai/chatPhotos";
+import { storePaper } from "@/lib/server/uploads";
+import { photoExt } from "@/lib/domain/uploadFiles";
 import { Refusal } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
-import { AHEAD_MAX, attCells, factoryNow, logCells, shiftDay, shiftNow, SHIFT_NAMES, attDraftOf, logDraftOf, type AttDraft, type LogDraft, type RowFlag } from "@/lib/tracking/intake";
+import { AHEAD_MAX, paperReadingRules, attCells, factoryNow, logCells, shiftDay, shiftNow, SHIFT_NAMES, attDraftOf, logDraftOf, type AttDraft, type LogDraft, type RowFlag } from "@/lib/tracking/intake";
 import { logFixOf, logRowWords, rowSubject, type LogFix } from "@/lib/tracking/recordingLog";
 import { logChangeSchema } from "@/lib/schemas/log";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
@@ -38,16 +41,22 @@ const narrowed = (xs: readonly string[], search: string | undefined) => {
   return s ? xs.filter((x) => x.toLowerCase().includes(s)) : xs;
 };
 
-const getRecordingLists: ReadTool<{ search?: string }> = {
+/** The reader's rules name Read papers' fields: what they are on propose_record_papers. */
+const READ_AS_TOOL = "These rules are written for Read papers' reader: its partsNo is parts_no here; where a rule says sure = false or to say something in note, tell the person in your answer instead.";
+
+const getRecordingLists: ReadTool<{ search?: string; reading_rules?: boolean }> = {
   kind: "read", name: "get_recording_lists", title: "Reading the recording lists", access: "papers.record", cacheable: true,
-  description: "The lists a recorded row is checked against — stages, machines, departments (attendance), FGs, parts, the open MOs and BOMs — and the shift running now (its day and Day / Night). Read it before propose_record_papers or a fix with propose_log_change: a row is refused unless its stage, machine, FG, part, MO and BOM are written exactly as these lists have them. `search` narrows every list to the entries holding that text (an MO's digits, a machine's name).",
-  schema: { type: "object", additionalProperties: false, properties: { search: TEXT("Text the entries must hold, any case (e.g. 49333, BOD, core). Left out: the whole lists.", 60) } },
+  description: "The lists a recorded row is checked against — stages, machines, departments (attendance), FGs, parts, the open MOs and BOMs — and the shift running now (its day and Day / Night). Read it before propose_record_papers or a fix with propose_log_change: a row is refused unless its stage, machine, FG, part, MO and BOM are written exactly as these lists have them. `search` narrows every list to the entries holding that text (an MO's digits, a machine's name). reading_rules: true adds the factory's rules for reading its papers, as Read papers' reader has them — read them before reading a photo of a paper.",
+  schema: { type: "object", additionalProperties: false, properties: { search: TEXT("Text the entries must hold, any case (e.g. 49333, BOD, core). Left out: the whole lists.", 60), reading_rules: { type: "boolean", description: "Add the rules for reading a paper (a photo sent in the chat)." } } },
   run: guarded(async (i, ctx) => {
     const inp = await trackingInputs();
     if (!inp) return { ok: false, text: "The report has no inputs yet." };
     const v = await intakeVocabInForce(inp);
     const lists = Object.fromEntries((["stages", "machines", "depts", "fgs", "parts", "mos", "boms"] as const).map((k) => [k, capped(narrowed(v[k], i.search), String)]));
-    return json({ shiftNow: shiftNow(factoryNow(ctx.now)), ...lists });
+    const running = shiftNow(factoryNow(ctx.now));
+    // Read papers' reader's own rules: a paper with no day is the running shift's day, one with no shift a Day paper, as
+    // Read papers takes it (its fields: partsNo = parts_no; "sure" and "note" = say it in the answer)
+    return json({ shiftNow: running, ...lists, ...(i.reading_rules ? { readingRules: [READ_AS_TOOL, ...paperReadingRules({ dayISO: running.date, shift: "" })] } : {}) });
   }, "read the recording lists"),
 };
 
@@ -85,10 +94,11 @@ const getLogRows: ReadTool<{ from: string; to?: string; mo?: string; machine?: s
 
 interface ProdIn { date?: string; shift?: string; stage: string; machine?: string; fg?: string; part?: string; qty: number; parts_no?: string; mo?: string; bom?: string; note?: string; ahead_reason?: string; record_anyway?: boolean }
 interface AttIn { date?: string; shift?: string; dept: string; present: number; absent?: number | null; vacation?: number | null; rental?: number | null; overtime?: number | null; leadman?: number | null; note?: string; replace?: boolean }
-interface RecordIn { production?: ProdIn[]; attendance?: AttIn[] }
+interface RecordIn { production?: ProdIn[]; attendance?: AttIn[]; photo_file_id?: number }
 
-/** What the card was made on: the rows as checked (their day and shift filled), and the inputs' stamp. */
-interface RecordSnap { at: number | null; log: LogDraft[]; att: AttDraft[] }
+/** What the card was made on: the rows as checked (their day and shift filled), the inputs' stamp, and the paper they
+ *  were read from (a photo sent in the chat, kept as Read papers keeps a paper it read). */
+interface RecordSnap { at: number | null; log: LogDraft[]; att: AttDraft[]; files: PaperFile[] }
 
 /** Where a typed row says it came from, in its note and the recording's source. */
 const FROM_CHAT = "a chat message";
@@ -100,6 +110,8 @@ const MAX_MOVED = 40;
 /** The rows as Read papers' review holds them, typed cell by cell as every recording path types them (audit AI-5); what
  *  the person did not name, the shift running now. */
 export function chatDrafts(input: RecordIn, now: Date): { log: LogDraft[]; att: AttDraft[] } {
+  // the rows of a photo name it as their paper (the recording's one file)
+  const file = input.photo_file_id ? 0 : -1;
   const clock = factoryNow(now), running = shiftNow(clock);
   // a shift named with no day is its last one begun (a night paper typed in the morning is last night's)
   const when = (r: { date?: string; shift?: string }) => {
@@ -108,8 +120,8 @@ export function chatDrafts(input: RecordIn, now: Date): { log: LogDraft[]; att: 
     return shift ? { date: shiftDay(clock.today, shift, clock), shift } : running;
   };
   return {
-    log: (input.production ?? []).map((r) => logDraftOf({ ...r, ...when(r), partsNo: r.parts_no, ahead: r.ahead_reason, anyway: r.record_anyway === true, sure: true, file: -1 })),
-    att: (input.attendance ?? []).map((r) => attDraftOf({ ...r, ...when(r), anyway: r.replace === true, sure: true, file: -1 })),
+    log: (input.production ?? []).map((r) => logDraftOf({ ...r, ...when(r), partsNo: r.parts_no, ahead: r.ahead_reason, anyway: r.record_anyway === true, sure: true, file })),
+    att: (input.attendance ?? []).map((r) => attDraftOf({ ...r, ...when(r), anyway: r.replace === true, sure: true, file })),
   };
 }
 
@@ -155,6 +167,7 @@ const recordPapers: ActionDef<RecordIn> = {
           },
         },
       },
+      photo_file_id: { type: "integer", minimum: 1, description: "When the rows were read off a photo sent in this chat: its file # (\"kept as the chat's file #N\"). The photo is kept with the recording as its paper, and a paper recorded before is flagged." },
     },
   },
   parse: (raw) => {
@@ -162,11 +175,16 @@ const recordPapers: ActionDef<RecordIn> = {
     return (r.production?.length ?? 0) + (r.attendance?.length ?? 0) ? r : "Give at least one production or attendance row.";
   },
   async prepare(input, ctx) {
+    const photo = input.photo_file_id ? await keptPhoto(ctx.user.id, input.photo_file_id, { conversationId: ctx.conversationId, bytes: true }) : null;
+    if (input.photo_file_id && !photo) return `File #${input.photo_file_id} is not a photo sent in this chat: send the file # the chat named, or leave photo_file_id out.`;
+    // the photo kept where Read papers keeps the papers it reads, under its hash (kept once, whatever the card becomes)
+    if (photo) await storePaper(photo.sha256, photoExt(photo.type), Buffer.from(photo.data));
+    const files: PaperFile[] = photo ? [{ sha256: photo.sha256, name: photo.name, size: photo.size }] : [];
     const { log, att } = chatDrafts(input, ctx.now);
     const { ahead } = await checkPaperRows(log, att, ctx.user);
     const noWhy = log.flatMap((r, i) => (ahead[i].length && !r.ahead ? [`production row ${i + 1} (${ahead[i][0]})`] : []));
     if (noWhy.length) return `Ahead of the stage before: ${noWhy.join("; ")}. Ask the person why and send it as ahead_reason on the row, or fix the row.`;
-    const flags = await paperRowFlags(log, att, []);
+    const flags = await paperRowFlags(log, att, files);
     const hard = [...(flags?.log ?? []).map((f, i) => (f?.hard ? `production row ${i + 1}: ${flagWords(f)}` : "")), ...(flags?.att ?? []).map((f, i) => (f?.hard ? `attendance row ${i + 1}: ${flagWords(f)}` : ""))].filter(Boolean);
     if (hard.length) return `These rows cannot be recorded: ${hard.join("; ")}.`;
     const ask = [
@@ -177,26 +195,27 @@ const recordPapers: ActionDef<RecordIn> = {
     // a yes counts only for the flag the person was told of: a row flagged after the card refuses at the save
     log.forEach((r, i) => { if (!flags?.log[i]) delete r.anyway; });
     att.forEach((r, i) => { if (!flags?.att[i]) delete r.anyway; });
-    const cells = log.map((r, i) => logCells(r, FROM_CHAT, ahead[i].length ? r.ahead : undefined));
+    const cells = log.map((r, i) => logCells(r, paperSourceOf(files, r.file, FROM_CHAT), ahead[i].length ? r.ahead : undefined));
     const review = cells.length ? await reviewInputsChange(`chat|${JSON.stringify(cells)}`, (inp) => ({ log: [...inp.log, ...cells] })) : null;
     const rows: AiActionChangeRow[] = [
       ...log.map((r, i) => ({ label: `Production ${i + 1}`, after: `${logRowWords(cells[i])} · ${[r.machine, r.mo || r.bom || r.fg, r.partsNo && `Parts # ${r.partsNo}`].filter(Boolean).join(" · ")}${r.anyway ? " (recorded anyway)" : ""}` })),
       ...att.map((r, i) => ({ label: `Attendance ${i + 1}`, after: `${attWords(r)}${r.anyway ? " (replaces the recorded one)" : ""}` })),
       ...movedLines(review?.moved ?? []),
+      ...(photo ? [{ label: "Paper", after: `The photo ${photo.name}, kept with the recording` }] : []),
     ];
     const what = [log.length && `${log.length} production row${log.length === 1 ? "" : "s"}`, att.length && `${att.length} attendance row${att.length === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
     return {
       title: `Record ${what}`,
-      summary: `Recorded as Read papers records a paper, typed in the chat, by ${ctx.user.name ?? "you"} through the assistant. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on the Log after.`,
+      summary: `Recorded as Read papers records a paper, ${photo ? "read off the photo sent in the chat" : "typed in the chat"}, by ${ctx.user.name ?? "you"} through the assistant. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on the Log after.`,
       changes: rows, risk: "low",
-      snapshot: { at: review?.at ?? (await inputsStamp()), log, att } satisfies RecordSnap as unknown as Record<string, unknown>,
+      snapshot: { at: review?.at ?? (await inputsStamp()), log, att, files } satisfies RecordSnap as unknown as Record<string, unknown>,
     };
   },
   // the rows are checked again under the tracking lock when they are recorded (duplicates, the line, the clock)
   recheck: async () => null,
   async execute(_input, by, snapshot) {
     const s = snapshot as unknown as RecordSnap;
-    const out = await recordPaperRows({ log: s.log, att: s.att, files: [] }, by, { source: FROM_CHAT });
+    const out = await recordPaperRows({ log: s.log, att: s.att, files: s.files ?? [] }, by, { source: FROM_CHAT });
     if (out instanceof Refusal) throw new UserError(out.error);
     return `Recorded by ${by.name} through the assistant: ${out.log} production and ${out.att} attendance rows (recording ${out.recording}${out.replaced ? `, ${out.replaced} attendance rows replaced` : ""}).`;
   },
