@@ -15,7 +15,7 @@
 # Expected gap vs the final nest: the true-area lower bound per block (ceil(true area / sheet area)) is reported next to the
 # preview sheets; the final true-shape nest falls between the two (median sheet gap of rectangles vs true shapes ~5.5%).
 # Deterministic: fixed row order, no clock, no randomness.
-import copy, math, os, types
+import copy, math, os
 import pandas as pd
 import nesting as N
 import nest_engine as ne
@@ -150,10 +150,10 @@ def _pull(lib, bins, D, di, days, key, t, done):
     for (rank, _, _, ix), s_ in sorted(cand, key=lambda c: c[0]):
         q = int(D.at[ix, 'qty']); m_ = D.at[ix, 'model']
         order = [i for i in sorted(range(len(bins)), key=lambda i: (bins[i].used(), i)) if not N.needs_sheet(rank) or m_ in on[i]]
-        n = 0; pr = N.pair_of(types.SimpleNamespace(**s_))          # #431: pairs, as the build (nesting._pull_key)
+        n = 0; pr = N.pair_of(s_['outline'], s_['L'], s_['W'])      # #431: pairs, as the build (nesting._pull_key)
         while n < q:
             if pr is not None and n + 2 > q: pr = None
-            pw, ph = (pr.w, pr.h) if pr is not None else (s_['L'], s_['W'])
+            pw, ph, step = ne.box_of(s_['L'], s_['W'], pr)
             placed = False
             for i in order:
                 f = bins[i].find(pw + ne.GAP, ph + ne.GAP)
@@ -162,7 +162,7 @@ def _pull(lib, bins, D, di, days, key, t, done):
             if not placed:
                 if pr is not None: pr = None; continue
                 break
-            n += 2 if pr is not None else 1
+            n += step
         if n:
             D.at[ix, 'qty'] = q - n; D.at[ix, 'sheets'] = float(D.at[ix, 'sheets']) * (q - n) / q
             D.at[ix, 'pulled'] = int(D.at[ix, 'pulled']) + n

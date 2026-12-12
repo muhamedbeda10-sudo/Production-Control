@@ -47,7 +47,7 @@ def _shape(o, f, s=1.0):
     return g, [(*f([(cx, cy)])[0], float(r) * s) for cx, cy, r in (o.get('circles') or [])]
 
 
-def _size_ok(o, L, W):
+def size_ok(o, L, W):     # #430: also nesting.cut_size (a part cut as drawn is nested at the drawing's size)
     """the drawing's bbox is the plan size L x W (either way round) within SIZE_TOL_MM."""
     bw, bh = (float(v) for v in o['bbox'])
     a, b = sorted((bw, bh), reverse=True); A, B = sorted((float(L), float(W)), reverse=True)
@@ -107,14 +107,14 @@ def piece(p, row, O):
     key = row.outline if isinstance(row.outline, str) and row.outline else None
     o = O.get(key) if key else None
     P0 = _poly(o)
+    nested = _placed_shape(p, o)                     # the shape the nest placed (what a CHECK piece is drawn as)
     def check(reason):
-        g, circ = _placed_shape(p, o)
-        return dict(exact=False, reason=reason, poly=g, circles=circ, placed=p, o=o)
+        return dict(exact=False, reason=reason, poly=nested[0], circles=nested[1], nested=nested)
     if P0 is None: return check('no drawing outline: rectangle of the plan size')
     if not key.startswith('geo:'): return check('outline learned from a CypNest program, not the drawing')
     gc = getattr(row, 'geo_conf', None)
     if isinstance(gc, str) and gc and gc != 'High': return check(f'drawing geometry of {gc} confidence: check the drawing')
-    if not _size_ok(o, row.L, row.W):
+    if not size_ok(o, row.L, row.W):
         bw, bh = (float(v) for v in o['bbox'])
         return check(f'drawing {bw:g} x {bh:g} is not the plan size {float(row.L):g} x {float(row.W):g}')
     g = getattr(p, 'geom', None)
@@ -125,12 +125,13 @@ def piece(p, row, O):
     else:
         f = _xf_rigid(o, p)
     poly, circ = _shape(o, f)
-    return dict(exact=True, reason='', poly=poly, circles=circ, placed=p, o=o)
+    return dict(exact=True, reason='', poly=poly, circles=circ, nested=nested)
 
 
-def layout(bk, b, O, RW=None):
+def layout(bk, b, O, RW=None, left=None):
     """the pieces of one layout sheet b -> [(row no, piece dict)] in a fixed order, with the sheet checks applied:
-    an exact piece outside the sheet or overlapping another piece becomes CHECK. RW = bk['rows'] by 'no' (built once per block)."""
+    an exact piece outside the sheet or overlapping another piece becomes CHECK. RW = bk['rows'] by 'no' (built once per block).
+    left (a list): gets the overlaps that remain (the nest itself overlaps; write_all writes no file then)."""
     if RW is None: RW = bk['rows'].set_index('no')
     out = [(int(p.key), piece(p, RW.loc[p.key], O)) for p in sorted(b.placed, key=lambda q: (int(q.key), round(q.x, 3), round(q.y, 3)))]
     sheet = box(-0.05, -0.05, bk['W'] + 0.05, bk['H'] + 0.05)
@@ -140,22 +141,23 @@ def layout(bk, b, O, RW=None):
     # That changes its shape, so the overlaps are looked for again until none is left among exact pieces; overlaps() is
     # the last word on the layout (write_all refuses one).
     while True:
-        pairs = [(i, j) for i, j in overlaps([x for _, x in out], getattr(b, 'hairline', 0.0)) if out[i][1]['exact'] or out[j][1]['exact']]
-        if not pairs: return out
+        bad = overlaps([x for _, x in out], getattr(b, 'hairline', 0.0))
+        pairs = [(i, j) for i, j in bad if out[i][1]['exact'] or out[j][1]['exact']]
+        if not pairs:
+            if left is not None: left[:] = bad
+            return out
         i, j = pairs[0]                    # one piece at a time: the one whose drawing leaves the place the nest gave it
-        x = min((out[q][1] for q in (i, j) if out[q][1]['exact']), key=lambda x: -_outside(x))
-        _as_nested(x, 'drawing outline overlaps another piece')
+        _as_nested(max((out[q][1] for q in (i, j) if out[q][1]['exact']), key=_outside), 'drawing outline overlaps another piece')
 
 
 def _outside(x):
     """area of piece x's cut shape outside the shape the nest placed"""
-    return x['poly'].difference(_placed_shape(x['placed'], x['o'])[0]).area
+    return x['poly'].difference(x['nested'][0]).area
 
 
 def _as_nested(x, reason):
     """piece x goes to CHECK, drawn as the nest placed it (the shape the nest checked against its neighbours and the sheet)."""
-    g, circ = _placed_shape(x['placed'], x['o'])
-    x.update(exact=False, reason=reason, poly=g, circles=circ)
+    x.update(exact=False, reason=reason, poly=x['nested'][0], circles=x['nested'][1])
 
 
 def overlaps(pieces, hairline=0.0):
@@ -214,8 +216,7 @@ def write_all(blocks, out_dir, O, day_labels=None):
         dl = day_labels.get(bk['day'], bk['day']); dz = safe(dl) + '_DXF.zip'
         RW = bk['rows'].set_index('no')
         for k, (b, n) in enumerate(bk['lay'], 1):
-            pcs = layout(bk, b, O, RW)
-            bad = overlaps([x for _, x in pcs], getattr(b, 'hairline', 0.0))
+            bad = []; pcs = layout(bk, b, O, RW, bad)
             chk = [(no, x['reason']) for no, x in pcs if not x['exact']]
             name = safe(f"{dl}_{bk['machine']}_{bk['mat']}_{bk['thk']:g}mm_{bk['size']}_N{bk['i']:02d}_L{k:02d}_x{n}") + ('_CHECK' if chk else '') + '.dxf'
             if bad:                        # #430: never a cut file with an overlap (the nest itself overlaps: a nest bug).

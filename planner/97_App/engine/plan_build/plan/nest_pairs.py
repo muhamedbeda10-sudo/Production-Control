@@ -19,6 +19,8 @@ class Pair:
     h: float
     shapes: tuple   # the two pieces' shapes (outer + holes) inside the box [0, w] x [0, h]: piece as drawn, piece turned 180
 
+    def __deepcopy__(self, memo): return self      # never changed: copies of a sheet share it
+
     def placed(self, x, y, rot):
         """the two shapes in the sheet frame: the box's corner at (x, y), turned 90 deg when rot (box h along x)."""
         out = []
@@ -56,6 +58,7 @@ def pair_of(poly, gap=0.0, gain=GAIN):
     x0, y0, x1, y1 = poly.bounds
     A = affinity.translate(poly, -x0, -y0); w, h = x1 - x0, y1 - y0
     if w <= 0 or h <= 0: return None
+    if 2 * Polygon(poly.exterior).area > gain * 2 * w * h: return None     # two pieces can never fit the box: no search
     best = None
     for turn in (0, 90):            # slide along the box's x, then along its y (turn the part, find, turn back)
         P = affinity.rotate(A, turn, origin=(0, 0)) if turn else A

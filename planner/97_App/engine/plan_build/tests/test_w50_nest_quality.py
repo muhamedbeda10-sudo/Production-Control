@@ -70,7 +70,7 @@ class Pairs431(unittest.TestCase):
                                         ('14006E16M16', 'Lower Pressing Beam Stiffener', 147, 140, 0.8),           # #208
                                         ('14006E15M16', 'Lower Pressing Beam Stiffener', 150, 147, 0.75)]:         # #180
             R = rows(self.lib, [(model, 'CF', part, L, W, 2, 1)])
-            pr = N.pair_of(next(R.itertuples()))
+            x = next(R.itertuples()); pr = N.pair_of(x.outline, x.L, x.W)
             self.assertIsNotNone(pr, part)
             self.assertLessEqual(pr.w * pr.h, most * 2 * L * W, part)
             a, b = pr.shapes
@@ -78,7 +78,7 @@ class Pairs431(unittest.TestCase):
 
     def test_a_rectangular_part_is_not_paired(self):
         R = rows(self.lib, [('14003E16M17', 'TN', 'Base channel outer short side', 1132, 348, 2, 1)])
-        self.assertIsNone(N.pair_of(next(R.itertuples())))
+        x = next(R.itertuples()); self.assertIsNone(N.pair_of(x.outline, x.L, x.W))
 
     def test_w50_ribs_nest_in_pairs_and_cut_exact(self):
         # 89 #470 ribs (12-12 N17: one per 75 x 65 box, 88 boxes) -> 44 pairs + 1 alone, true shapes, no overlap, all exact

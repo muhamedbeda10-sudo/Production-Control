@@ -83,14 +83,14 @@ class Bin:
         self.free = new
         if pair is None:
             self.placed.append(Placed(key, x + self.m, y + self.m, w - GAP, h - GAP, rot)); return
-        tag = (pair, rot)                                           # #431: a pair = its two pieces, each with its true shape;
+        tag = [pair]                                                # #431: a pair = its two pieces, each with its true shape;
         for g in pair.placed(x + self.m, y + self.m, rot):          # both carry the same tag (unplace puts them back as one)
             gx0, gy0, gx1, gy1 = g.bounds
-            q = Placed(key, gx0, gy0, gx1 - gx0, gy1 - gy0, rot); q.geom = g; q.pair = tag
+            q = Placed(key, gx0, gy0, gx1 - gx0, gy1 - gy0, rot); q.geom = g; q.area = g.area; q.pair = tag
             self.placed.append(q)
 
     def used(self):
-        return sum((p.geom.area if getattr(p, 'geom', None) is not None else p.w * p.h) for p in self.placed)
+        return sum(getattr(p, 'area', None) or (p.geom.area if getattr(p, 'geom', None) is not None else p.w * p.h) for p in self.placed)
 
     def util(self):
         return self.used() / (self.W * self.H)
@@ -190,6 +190,11 @@ def unplace(placed):
     return out
 
 
+def box_of(w, h, pair):
+    """the box one placement takes: the pair's (two pieces) or the part's own (one piece) -> (w, h, pieces)"""
+    return (pair.w, pair.h, 2) if pair is not None else (w, h, 1)
+
+
 def pieces(key, w, h, n, pair=None):
     """n pieces of a part: as pairs (#431) when it has one, an odd piece alone"""
     if pair is None: return [Piece(key, w, h) for _ in range(n)]
@@ -215,10 +220,10 @@ def check(bins, need):
 
 def pack_kit(rows, units, W, H, kmax=12):
     """Repeat layout for one kit (parts of one model cut for the same number of units).
-    rows = [(key, w, h, qty_per_unit[, pair])] (#431: pieces of a part with a pair are cut in pairs). Tries a pattern of k units (k = 1..kmax), repeats it, nests the remainder units
+    rows = [(key, w, h, qty_per_unit, pair or None)] (#431: pieces of a part with a pair are cut in pairs). Tries a pattern of k units (k = 1..kmax), repeats it, nests the remainder units
     apart; keeps the k with the fewest sheets (then the fewest different layouts)."""
     import copy
-    def pcs(n): return [x for r in rows for x in pieces(r[0], r[1], r[2], int(r[3]) * n, r[4] if len(r) > 4 else None)]
+    def pcs(n): return [x for k, w, h, q, pr in rows for x in pieces(k, w, h, int(q) * n, pr)]
     best = None
     for k in range(1, min(units, kmax) + 1):
         pat = pack(pcs(k), W, H); reps, rem = divmod(units, k)
