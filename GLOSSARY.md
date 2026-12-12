@@ -70,6 +70,15 @@ A shift paper from the floor (production per machine, or attendance), photograph
 _Avoid_: sheet, form (the printed blank is the form)
 _Arabic_: الورقة
 
+**Factory WhatsApp number**:
+The one official WhatsApp number of the plant (Meta's Cloud API). A person whose number is on their account writes to it one to one; the assistant answers as that person and every change comes as a card with Confirm / Reject buttons (ADR 0064).
+_Avoid_: the bot
+_Arabic_: رقم واتساب المصنع
+
+**WhatsApp relay**:
+Until the factory number exists, Hermes on the server passes the messages registered numbers send Beda's own WhatsApp to the app and sends back its replies (ADR 0064). It answers nothing itself and writes nothing.
+_Arabic_: جسر الواتساب (هرمز)
+
 **Log**:
 Every recorded row of production and attendance, with its **Paper**. A wrong row is voided, never deleted.
 _Avoid_: entries, daily log
@@ -108,6 +117,11 @@ _Arabic_: المنتهي
 **Units** whose last missing piece was recorded that day or shift.
 _Avoid_: produced, output (alone)
 _Arabic_: المُنتَج في اليوم
+
+**BoM map**:
+Trace's drawing of one **BoM** (or one **MO**) down to each part: its MOs, each component's stages and what each waits on, each **Parts #** at every stage, the **Planning library**'s cut parts; its landing lists the **Active BoMs**: those with an open MO on the plans or on the weekly sheet in force (ADR 0065).
+_Avoid_: BOM tree (alone), routing map
+_Arabic_: خريطة البوم
 
 **Reserved loose part**:
 Pieces of a **Key part** recorded for an **MO** (or pooled onto it, ADR 0050) that are not yet in a whole **Unit**; they wait for the other key parts. The report's Sources tab lists them per MO with the pieces still short.

@@ -273,6 +273,9 @@ export function aiVisible(g: Pick<AiGate, "isOwner" | "hasKey" | "enabled" | "ac
   return g.isOwner || (g.enabled && !!g.access?.enabled);
 }
 
+/** Where a conversation's questions come from: the app's chat, or the person's WhatsApp (ADR 0064). */
+export type AiChannel = "app" | "whatsapp";
+
 /** A conversation's name: the first line of its first question. */
 export function conversationTitle(question: string): string {
   const line = question.trim().split(/\r?\n/)[0].replace(/\s+/g, " ");
@@ -289,7 +292,7 @@ export const AI_PRIVATE_TABLES = [
   "AiInboxItem", "PushSubscription", "PushKeys", "AiFile",
   "AppEvent", "AiFeedback",
   "MaterialImport", "MaterialRevision", "AuditLog",
-  "MtrSyncRun", "FeatureFlag",
+  "MtrSyncRun", "FeatureFlag", "WhatsAppMessage",
 ] as const;
 export const AI_USER_COLUMNS = ["id", "name", "active"] as const;
 

@@ -4,6 +4,7 @@ import type { AiDomain } from "@/lib/domain/aiGuides";
 export { checkToolInput } from "../input";
 import { queryDatabase } from "./sql";
 import { TRACKER_TOOLS } from "./tracker";
+import { BOM_MAP_TOOLS } from "./bomMap";
 import { getTrackerSummary } from "./planning";
 import { CAPACITY_TOOLS } from "./capacity";
 import { PLANNER_TOOLS } from "./planner";
@@ -33,7 +34,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   { domain: "core", tools: [queryDatabase, ...GUIDE_TOOLS] },
   {
     domain: "planning",
-    tools: [...TRACKER_TOOLS, getTrackerSummary, ...CAPACITY_TOOLS, ...WEEK_PLAN_TOOLS],
+    tools: [...TRACKER_TOOLS, ...BOM_MAP_TOOLS, getTrackerSummary, ...CAPACITY_TOOLS, ...WEEK_PLAN_TOOLS],
   },
   { domain: "planner", tools: [...PLANNER_TOOLS, ...MANUAL_PLAN_TOOLS, ...PLANNER_ACTION_TOOLS] },
   {

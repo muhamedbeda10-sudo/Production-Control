@@ -9,6 +9,7 @@ import { COUNTED, voidedCells } from "@/lib/tracking/inputs";
 import { APP_ROW0 } from "@/lib/tracking/intake";
 import { auditLineOf, rowSubject, type MovedMo } from "@/lib/tracking/recordingLog";
 import { PMAP_LINES, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, libraryChoices, libraryLinks, libraryOfModel, linkedPart, mapLineFields, mapLineIssues, mappedModels, norm, planBoms, seedPartsMap, seedSignature, typedMapCells, type LibraryChoice, type LibraryPart, type LineLink, type LinkCheck, type LinkedPart, type MapLineFields, type PartsMapChange, type SeededLine } from "@/lib/tracking/partsMap";
+import type { MapLine } from "@/lib/tracking/bomMap";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 
 // The Parts Map's writer (#268): a BoM with no map lines gets them seeded from the planner's cutting library
@@ -322,4 +323,26 @@ export async function partsMapRowLine(id: number): Promise<ProductLine | null> {
   // every origin: only the row's tab and line are read
   const r = await prisma.trackRow.findUnique({ where: { id }, select: { tab: true, cells: true } });
   return r?.tab === "pmap" ? screenLineOf((r.cells as Cell[])[PMAP_COLS.line]) : null;
+}
+
+/** The live lines of the maps that answer a BoM's papers (#536, the BoM map): the BoM's own map and (LV, MB) its line's
+ *  generic ones, each TR line with its library cut parts, the BoM's cut parts no live line takes (TR), and the model a
+ *  new line goes on (the BoM's own map; on a box line the generic map that has lines, else the line's first). Null while
+ *  the inputs are not loaded. */
+export async function mapLinesOfBom(line: ProductLine, bom: string): Promise<{ lines: MapLine[]; untaken: LinkedPart[]; model: string | null } | null> {
+  const [{ at, rows }, library] = await Promise.all([storedRows(), line === "TR" && bom.trim() ? libraryParts([bom]) : null]);
+  if (at === null) return null;
+  const models = new Set([norm(bom), ...(line === "TR" ? [] : PMAP_LINES[line].map(norm))].filter(Boolean));
+  const stored = rows.filter((r) => r.line === line && models.has(r.model) && !r.voidedAt);
+  const mine = stored.map(rowView);
+  const shownModel = new Map(stored.map((r) => [r.id, String(r.cells[PMAP_COLS.model] ?? "").trim()]));
+  const lib = library && libraryOfModel(library, bom);
+  const linking = lib && libraryLinks(mine, lib);
+  const own = stored.some((r) => r.model === norm(bom));
+  const generic = line === "TR" ? null : PMAP_LINES[line].find((m) => stored.some((r) => r.model === norm(m))) ?? PMAP_LINES[line][0];
+  return {
+    lines: mine.map((r) => ({ id: r.id, model: shownModel.get(r.id) ?? "", component: r.component, partNo: r.partNo, name: r.name, pcs: r.pcs, key: r.key, bent: r.bent, cut: linking?.links.get(r.id)?.parts ?? [] })),
+    untaken: linking?.untaken ?? [],
+    model: line === "TR" || own ? bom.trim() || null : generic,
+  };
 }
