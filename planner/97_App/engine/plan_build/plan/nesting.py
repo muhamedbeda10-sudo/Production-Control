@@ -981,11 +981,15 @@ def tidy_blocks(blocks):
     """#450 (Beda 12-12): on every drawn sheet, a split-off group of a part's pieces moves next to the part's main group
     (nest_tidy: touching = common line, inside the edge, no overlap, all of the group or none; operator program pieces
     never move). Run once the sheets are final (after pull-ahead, raise and fill). A block whose check finds more problems
-    after it keeps its sheets as they were. Sheets, pieces and use do not change."""
+    after it keeps its sheets as they were. Sheets, pieces and use do not change. #501: first the rectangular parts turned
+    both ways are laid out again in rows of one turn (nest_tidy.align: kept only if every piece fits and the common line grows)."""
+    O = library().O
     for bk in blocks:
         new, n = [], 0
+        out = dict(zip(bk['rows'].rid.astype(int), bk['rows'].outline)) if 'outline' in bk['rows'].columns else {}
+        cut = lambda p: _placed_shape(p, O.get(out.get(int(p.key))) if isinstance(out.get(int(p.key)), str) else None)[0]
         for b_ in bk['bins']:
-            c = copy.deepcopy(b_); m = NT.tidy(c); new.append(c if m else b_); n += m
+            c = copy.deepcopy(b_); m = NT.align(c, cut) + NT.tidy(c); new.append(c if m else b_); n += m
         if not n: continue
         old, bad0 = bk['bins'], len(bk['bad']); bk['bins'] = new; _finish(bk)
         if len(bk['bad']) > bad0: bk['bins'] = old; _finish(bk)
