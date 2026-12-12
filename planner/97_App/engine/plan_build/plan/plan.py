@@ -9,8 +9,7 @@ MADE=list(json.load(open('sched.json')))      # the days this build makes
 # cut ahead (D076) and the pull-ahead of the nesting are those of the week plan; profiles, fins and flags only for the days made
 S=json.load(open('sched_week.json' if os.path.exists('sched_week.json') else 'sched.json'))
 GRP=parts_source.GRP
-A['grp']=A.set_group.map(GRP)
-P['grp']=P.set_group.map(GRP)
+A['grp']=A.set_group.map(GRP)      # P carries its plan group (grp) from the library
 def canon_name(p):
     # D073: a drawing label that starts with a rating tag '(1KV_4500A) Non magnetic plate' -> 'Non magnetic plate (1KV_4500A)'
     return re.sub(r'^\s*\((\d[^)]*)\)\s*(\S.*)$', r'\2 (\1)', str(p))

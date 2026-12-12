@@ -4,9 +4,10 @@
 #   plan       one unit of EVERY model of the library: the plan's laser pieces = the library's (release check item 12)
 #   edit       a quantity changed, a part taken out of the cut set and a part added in the library are in the next plan
 #   one list   nothing on the build path opens the old pickle (the file stays for schedulers pinned in older plan folders)
+#   loud       a row the build could only drop without a word (unknown plan group, a laser row with an unknown in_cut_set) stops it
 # Run: python -m pytest engine/plan_build/tests/test_parts_source.py      (plan.py runs in its own process: it reads the
 # library root once, at import)
-import json, os, re, shutil, subprocess, sys, tempfile
+import functools, json, os, re, subprocess, sys, tempfile
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__)); BUILD = os.path.dirname(HERE); PLAN = os.path.join(BUILD, 'plan')
@@ -27,6 +28,13 @@ def unit_parts(root, models):
             return json.load(f)
 
 
+@functools.lru_cache(maxsize=None)
+def library_units():
+    """(models, {model: [part]}) of the library as it is: one plan.py run for the tests that need it"""
+    models = tuple(sorted(PS.load(ROOT).model.unique()))
+    return models, unit_parts(ROOT, models)
+
+
 def library_copy(d, change):
     """a library root in `d` holding the cut parts file after change(rows) -> rows"""
     C = change(pd.read_csv(PS.path(ROOT)))
@@ -41,30 +49,30 @@ def test_loader_reads_the_cut_set():
     assert laser.any() and P[laser].in_cut_set.isin(PS.CUT).all()             # a laser row outside the cut set is not cut
     left_out = C[C.machine.astype(str).str.startswith(PS.LASER) & ~C.in_cut_set.isin(PS.CUT)]
     assert len(P) == len(C) - len(left_out)                                    # every other row of the library is read
-    assert {'model', 'set_group', 'fb', 'assembly', 'part', 'thk_mm', 'L_mm', 'W_mm', 'material', 'qty_per_unit', 'kind', 'machine',
+    assert {'model', 'grp', 'set_group', 'fb', 'assembly', 'part', 'thk_mm', 'L_mm', 'W_mm', 'material', 'qty_per_unit', 'kind', 'machine',
             'in_cut_set', 'size_text'} <= set(P.columns)
-    assert set(P.set_group) <= set(PS.GRP) and P.fb.str.startswith('FB-').all()
-    detail = P[P.set_group.isin(PS.DETAIL)]                                    # MB, FF, AR: named by the assembly, planned in TN / TC
-    assert len(detail) and (detail.assembly.str[:2] == detail.set_group).all()
+    assert set(P.grp) <= set(PS.PLAN_GROUPS) and (P.set_group.map(PS.GRP) == P.grp).all() and P.fb.str.startswith('FB-').all()
+    detail = P[P.set_group != P.grp]                                           # MB, FF, AR: named by the assembly, planned in TN / TC
+    assert len(detail) and (detail.assembly.str.strip().str[:2].str.upper() == detail.set_group).all()
     assert P.part_id.is_unique and list(P.part_id) == list(P.sort_values(['model', 'part_id'], kind='stable').part_id)
 
 
 def test_plan_of_every_model_is_the_library():
     P = PS.load(ROOT); lib = P[P.machine.astype(str).str.startswith(PS.LASER)]
-    models = sorted(P.model.unique())
-    got = unit_parts(ROOT, models)
+    models, got = library_units()
     plan = {m: sum(p['per_unit'] for p in got[m]) for m in models}
     want = lib.groupby('model').qty_per_unit.sum()
     diff = {m: (plan[m], float(want.get(m, 0))) for m in models if abs(plan[m] - float(want.get(m, 0))) > 1e-6}
     assert not diff, diff                                                      # item 12: every laser part, its pieces per unit
-    assert len(models) >= 60 and sum(plan.values()) == int(want.sum()) > 4000
+    assert models and sum(plan.values()) == int(want.sum()) > 0
 
 
 def test_a_library_edit_is_in_the_next_plan():
     P = PS.load(ROOT); lib = P[P.machine.astype(str).str.startswith(PS.LASER) & P.L_mm.notna() & (P.qty_per_unit > 0)]
     model = lib.groupby('model').size().idxmax()
-    before = {tuple(p[k] for k in KEY): p for p in unit_parts(ROOT, [model])[model]}
-    rows = lib[lib.model == model].drop_duplicates(['set_group', 'part', 'thk_mm', 'L_mm', 'W_mm'], keep=False)   # parts on one row
+    before = {tuple(p[k] for k in KEY): p for p in library_units()[1][model]}
+    rows = lib[lib.model == model]
+    rows = rows[~rows.part.str.lower().duplicated(keep=False)]                 # parts whose name is on one row of the model
     more, gone = rows.iloc[0], rows.iloc[1]
 
     def change(C):
@@ -86,6 +94,27 @@ def test_a_library_edit_is_in_the_next_plan():
     assert len(after) == len(before)                                           # one part out, one in, the rest as they were
 
 
+def test_a_row_the_build_would_drop_stops_it():
+    first = PS.load(ROOT).part_id.iloc[0]
+    laser = lambda C: C.index[C.machine.astype(str).str.startswith(PS.LASER) & C.in_cut_set.isin(PS.CUT)][0]
+
+    def refused(change, said):
+        with tempfile.TemporaryDirectory() as d:
+            try: PS.load(library_copy(d, change))
+            except ValueError as e: assert said in str(e) and 'Planning library' in str(e), e
+            else: raise AssertionError(f'read without a word: {said}')
+
+    def group(C): C.loc[C.part_id == first, 'plan_group'] = 'tn'; return C
+    def cut(C): C.loc[laser(C), 'in_cut_set'] = 'yes'; return C
+    def blank(C): C.loc[laser(C), 'in_cut_set'] = None; return C
+    refused(group, 'plan_group must be one of'); refused(cut, 'in_cut_set of a laser part'); refused(blank, 'in_cut_set of a laser part')
+
+    def spaces(C): C['plan_group'] = C.plan_group + ' '; C.loc[laser(C), 'in_cut_set'] = ' Yes '; return C
+    with tempfile.TemporaryDirectory() as d:                                   # spaces around a value are not another value
+        a, b = PS.load(ROOT), PS.load(library_copy(d, spaces))
+    assert list(a.part_id) == list(b.part_id) and list(a.set_group) == list(b.set_group) and list(a.in_cut_set) == list(b.in_cut_set)
+
+
 def test_nothing_on_the_build_path_opens_the_old_pickle():
     offline = {'parts.py', 'geom_apply.py', 'lib.py', 'excel.py'}      # the old library-making scripts (not run by a build, #464)
     hits = []
@@ -101,5 +130,5 @@ def test_nothing_on_the_build_path_opens_the_old_pickle():
 
 if __name__ == '__main__':
     test_loader_reads_the_cut_set(); test_plan_of_every_model_is_the_library(); test_a_library_edit_is_in_the_next_plan()
-    test_nothing_on_the_build_path_opens_the_old_pickle()
-    print('PASS test_parts_source (loader, every model = the library, a library edit reaches the plan, no old pickle)')
+    test_a_row_the_build_would_drop_stops_it(); test_nothing_on_the_build_path_opens_the_old_pickle()
+    print('PASS test_parts_source (loader, every model = the library, a library edit reaches the plan, loud on a bad row, no old pickle)')

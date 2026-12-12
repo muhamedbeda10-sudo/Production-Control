@@ -267,6 +267,19 @@ class FillFromTheWeek(unittest.TestCase):
         self.assertEqual((J['fill']['horizon'], [x['mo'] for x in J['fill']['lines']]), ('week', ['MO2']))   # no sheet of stainless: not offered
 
 
+class PartsFollowTheLibrary(unittest.TestCase):
+    def test_the_library_is_synced_before_a_models_parts_are_read(self):
+        """ADR 0050: a model's parts are the library's cut parts, so the app's rows are brought in BEFORE the model list and
+        the cache's stamp are read: an edit on Admin > Planning library gives new parts, also for a model read before it"""
+        calls = []
+        with mock.patch.object(F.main_app, 'sync_library', side_effect=lambda *a, **k: calls.append('sync')), \
+             mock.patch.object(F, 'model_ids', side_effect=lambda cfg: calls.append('models') or {'M1': {}}), \
+             mock.patch.object(F, '_stamp', side_effect=lambda cfg: calls.append('stamp') or ('s',)), \
+             mock.patch.dict(F._PARTS, {('M1', ('s',)): [dict(part='x')]}, clear=True):
+            self.assertEqual(F.parts({}, 'M1'), dict(model='M1', parts=[dict(part='x')]))
+        self.assertEqual(calls, ['sync', 'models', 'stamp'])
+
+
 class FillerInTheNest(unittest.TestCase):
     def test_filler_goes_only_into_free_space_nearest_due_first(self):
         """the engine (nesting.fill_free): a free job's filler never adds a sheet, takes only its own material + thk (any

@@ -810,8 +810,8 @@ def load_inputs(P, here):
         # an assembly with a cut part whose quantity is missing in the library cannot be built (plan.py stops): left out, listed
         PS = parts_source(cl)
         LP = PS.load(cl)
-        LP = LP[LP.qty_per_unit.isna() & (LP.in_cut_set.astype(str) == 'Yes')]
-        bad = {(r.model, PS.GRP.get(r.set_group, r.set_group)): r.part for r in LP.itertuples()}
+        LP = LP[LP.qty_per_unit.isna() & LP.in_cut_set.isin(PS.CUT)]
+        bad = {(r.model, r.grp): r.part for r in LP.itertuples()}
         wp['blocked'] = []
         for o in orders:
             for a in [a for a in o['open'] if (o['model'], a) in bad]:

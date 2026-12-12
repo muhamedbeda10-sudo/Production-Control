@@ -24,6 +24,8 @@ export interface LibColumn {
   required?: boolean;
   /** The smallest value a number may take. */
   min?: number;
+  /** The only texts the cell may hold (the planner reads them as written and would drop a row with any other). */
+  oneOf?: readonly string[];
 }
 
 export type LibTableId = "models" | "parts" | "gaps" | "cutTimes" | "finRates";
@@ -45,6 +47,9 @@ export interface LibTableSpec {
 /** The models' sheets per unit by thickness (1220x2440 equivalents): one column a thickness in the file, one map here. */
 export const MODEL_THICKNESSES = ["1mm", "1.5mm", "2mm", "3mm", "4mm", "5mm", "6mm", "8mm", "10mm", "16mm", "20mm"] as const;
 
+/** A cut part's plan group: the assembly it is cut with (the planner's `parts_source.PLAN_GROUPS`, ADR 0050). */
+export const PLAN_GROUPS = ["TN", "TC", "CF", "CB"] as const;
+
 const t = (header: string, field: string, required = false): LibColumn => ({ header, field, kind: "text", required });
 const n = (header: string, field: string, kind: "int" | "float" | "num", required = false, min = 0): LibColumn => ({ header, field, kind, required, min });
 
@@ -62,7 +67,7 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
   {
     id: "parts", title: "Cut parts", file: "10_TX_Library/tx_cut_parts.csv", model: "LibCutPart", key: "partId", byModel: true,
     columns: [
-      t("part_id", "partId", true), t("model_id", "modelId", true), t("plan_group", "planGroup", true), t("design_code", "designCode"),
+      t("part_id", "partId", true), t("model_id", "modelId", true), { ...t("plan_group", "planGroup", true), oneOf: PLAN_GROUPS }, t("design_code", "designCode"),
       t("assembly", "assembly"), t("part_name", "partName", true), t("size_text", "sizeText"), n("thk_mm", "thkMm", "float"),
       n("L_mm", "lMm", "float"), n("W_mm", "wMm", "float"), n("area_mm2", "areaMm2", "float"), t("material", "material"),
       n("qty_per_assy", "qtyPerAssy", "float", true), n("qty_per_unit", "qtyPerUnit", "float", true), t("kind", "kind"),
@@ -106,7 +111,7 @@ const NUM = { int: /^-?\d+$/, float: DECIMAL, num: DECIMAL } as const;
 /** One cell of the file as the app keeps it; a cell that is not of its kind is an error, never guessed. */
 export function readCell(col: LibColumn, raw: string): { value: string | number | null } | { error: string } {
   if (raw === "") return col.required ? { error: `${col.header} is empty` } : { value: null };
-  if (col.kind === "text") return { value: raw };
+  if (col.kind === "text") return col.oneOf && !col.oneOf.includes(raw) ? { error: `${col.header}: "${raw}" is not one of ${col.oneOf.join(", ")}` } : { value: raw };
   if (!NUM[col.kind].test(raw.trim())) return { error: `${col.header}: "${raw}" is not ${col.kind === "int" ? "a whole number" : "a number"}` };
   const v = Number(raw);
   if (col.min !== undefined && v < col.min) return { error: `${col.header}: ${raw} is below ${col.min}` };

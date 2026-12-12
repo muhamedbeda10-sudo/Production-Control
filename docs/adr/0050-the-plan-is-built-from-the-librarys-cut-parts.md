@@ -4,12 +4,14 @@ Planner audit 12-12 (#461, G1; #462). The planning library lives in the app (ADR
 
 ## Decision
 
-1. **One reader of the parts list:** `plan_build/plan/parts_source.py`, `load()`. It reads `10_TX_Library/tx_cut_parts.csv` and gives the build the rows it had before: `model`, `part`, `fb` (`FB-` + design code) and `set_group`, the detailed group (`MB`, `FF`, `AR` named by the row's assembly, else the plan group; `GRP` maps them to the plan groups TN / TC / CF / CB).
+1. **One reader of the parts list:** `plan_build/plan/parts_source.py`, `load()`. It reads `10_TX_Library/tx_cut_parts.csv` and gives the build the rows it had before: `model`, `part`, `fb` (`FB-` + design code), `grp` (the plan group TN / TC / CF / CB) and `set_group`, the detailed group (`MB`, `FF`, `AR` named by the row's assembly when that group belongs to the row's plan group, else the plan group; `GRP` maps them back).
 2. **The cut set is the library's:** a laser row is read only when `in_cut_set` is `Yes` or `Yes (size TBD)`, the rule of release check item 12. A part taken out of the cut set in the app is not planned, whatever its machine says. Profile, fin and bought rows are read as they are.
 3. **Row order is the part id** (model, then part id), so the order of the file's rows never changes a plan.
-4. **Every script that needs the parts calls it:** `plan.py`, and the scheduler's check for a cut part with no quantity (now keyed by the plan group, so an MB / FF / AR part blocks its TN / TC assembly as `plan.py` would). Nothing on the build path opens `P.pkl` any more (a test holds it); the build record and the schedule's fingerprint hash the cut parts file in its place; Free nesting's parts cache follows the file.
+4. **Every script that needs the parts calls it:** `plan.py`, and the scheduler's check for a cut part with no quantity (now keyed by the plan group, so an MB / FF / AR part blocks its TN / TC assembly as `plan.py` would). Nothing on the build path opens `P.pkl` any more (a test holds it); the build record (a plan's and its nesting's) and the schedule's fingerprint hash the cut parts file in its place.
 5. **The file `P.pkl` stays in the folder, unread, for one reason:** a plan folder pins the scheduler it was built with (`_scheduler/`, D074), and "Generate nesting" of a plan built before this runs that pinned copy, which opens `P.pkl` for its missing-quantity check. It goes with the dead scripts of #464, once no plan built before this deploy waits for its nesting.
 6. **Assemblies and ERP sheet lines stay in `A.pkl` / `B.pkl`** until they are library tables too (#466).
+7. **A row the build could only drop without a word stops it:** a plan group that is not TN, TC, CF or CB, or a laser row whose `in_cut_set` is neither of the two cut values nor a `No ...`, raises in `load()` with the part ids and where to correct them. The app's Cut parts table takes a plan group only from the same four values (`PLAN_GROUPS` on both sides, a test keeps the two lists equal), so the typo is refused where it is typed. Spaces around either value are not another value.
+8. **Free nesting brings the library in before it reads a model's parts** (its part list and its fill from orders), once per request: the parts cache follows the file, and the file follows the app.
 
 ## Considered options
 

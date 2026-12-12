@@ -78,7 +78,7 @@ if PREVIEW:            # every sheet title says PREVIEW
         if ws.title in ('Summary', 'Build info'): ws.insert_rows(1); ws['A1'] = 'PREVIEW - rectangles only (MaxRects estimate), not the nesting of record; never released'
     wb.save(XL)
 h = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()[:16]
-rec = {os.path.relpath(p, CL): h(p) for p in sorted(glob.glob(os.path.join(PLAN, '*.py'))) + [os.path.join(RUN, f) for f in ('A.pkl', 'B.pkl')]
+rec = {os.path.relpath(p, CL): h(p) for p in sorted(glob.glob(os.path.join(PLAN, '*.py'))) + [os.path.join(RUN, f) for f in ('A.pkl', 'B.pkl')] + [os.path.join(CL, '10_TX_Library', 'tx_cut_parts.csv')]
        + [os.path.join(PLAN, 'sched.json'), os.path.join(PLAN, 'sched_week.json'), os.path.join(PLAN, 'L.pkl')] + ([NS] if os.path.exists(NS) else []) if os.path.exists(p)}
 rec['fingerprint'] = json.load(open(os.path.join(PLAN, 'fingerprint.json')))
 rec['mode'] = 'PREVIEW (MaxRects)' if PREVIEW else 'nesting of record'
