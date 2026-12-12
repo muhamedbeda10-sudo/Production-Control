@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 
-import { comparePlanMethods, getPlannerPlan, previewPlan } from "@/lib/server/ai/tools/planner";
+import { comparePlanMethods, getPlannerPlan, getPlanReplan, previewPlan } from "@/lib/server/ai/tools/planner";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
 
 const ctx = (deadline = Date.now() + 600_000): ToolCtx => ({ user: {} as ToolCtx["user"], hidden: new Set(), now: new Date(), todayISO: "2026-12-04", conversationId: 1, deadline });
@@ -223,5 +223,20 @@ describe("get_planner_plan", () => {
     const o = JSON.parse(r.text);
     expect(o).toMatchObject({ day: "06-Dec Sun", complete_sets: 5, models: [{ model: "B1", sets: 5, CF: 5, TC: 5, TN: 0, CB: 0 }], sheets_total: { issue: 4 } });
     expect(o.sheets).toHaveLength(1);
+  });
+});
+
+describe("get_plan_replan (ADR 0072)", () => {
+  it("lists the first changed lines in the planner's order and counts the rest", async () => {
+    const line = (i: number, change: string, ends: string) => ({ model: `B${i}`, so: "S", mo: `M${i}`, assy: "CF", units_before: 2, units_after: change === "more" ? 3 : 2, change, ends, before: [], after: [] });
+    const lines = [line(0, "more", "later"), line(1, "later", "later"), line(2, "more", "same"), ...Array.from({ length: 41 }, (_, i) => line(i + 3, "sooner", "sooner"))];
+    answer = () => ({
+      ok: false, reason: "Only an accepted plan is planned again: accept it first", offer: false, plan: "R2",
+      of: { plan: "R1", path: "90_Plans/a/Cutting_Plan.xlsx", frozen_day: "2026-12-12", first_day: "2026-12-13", moved: { days: [], lines, totals: { lines: 44, sooner: 41, later: 2, more_units: 2, fewer_units: 0 } } },
+    });
+    const o = JSON.parse((await getPlanReplan.run({ path: "90_Plans/b/Cutting_Plan.xlsx" }, ctx())).text);
+    expect(o.of.moved.lines.rows.map((l: { model: string }) => l.model)).toEqual(lines.slice(0, 40).map((l) => l.model));
+    expect(o.of.moved.lines.more).toBe(4);
+    expect(o.of.moved.totals.later).toBe(2);
   });
 });

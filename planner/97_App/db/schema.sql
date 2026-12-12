@@ -283,3 +283,12 @@ CREATE TABLE open_demand_paper_pieces (
     PRIMARY KEY (plan_id, model, so, mo, assy, part_id),
     FOREIGN KEY (plan_id, model, so, mo, assy) REFERENCES open_demand (plan_id, model, so, mo, assy) ON DELETE CASCADE
 );
+
+-- 0010 (ADR 0072): an accepted plan a re-plan took over: it keeps its days up to kept_until (its frozen day), the
+-- re-plan (replaced_by) holds the rest.
+CREATE TABLE plan_replans (
+    plan_id         TEXT PRIMARY KEY,               -- the accepted plan that was re-planned
+    replaced_by     TEXT NOT NULL,                  -- the accepted re-plan
+    kept_until      TEXT NOT NULL,                  -- ISO date: the last day the plan keeps (its frozen day)
+    at              TEXT NOT NULL                   -- UTC ISO
+);

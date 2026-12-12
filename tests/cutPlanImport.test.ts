@@ -37,6 +37,7 @@ vi.mock("@/lib/server/recordingSlot", () => ({ getRecordingSlot: vi.fn() }));
 vi.mock("@/lib/server/tracking", () => ({ reportFor: h.report, engineTracker: async () => ({ tr: [], lv: [] }) }));
 
 import { importPlannerPlan, removeMachinePlan } from "@/lib/server/cutPlan";
+import { getRecordingSlot } from "@/lib/server/recordingSlot";
 
 const row = (day: string, part: string, units: number, qty: number) => ({
   Day: day, Machine: "Bodor 1", "Model (BOM)": "B-1", MO: "MO-1", Assy: "TC", Part: part, Units: units, "Qty (pcs)": qty,
@@ -134,6 +135,17 @@ describe("importPlannerPlan", () => {
   it("a plan not accepted in Planning does not come in", async () => {
     h.planner.mockResolvedValue({ accepted: false });
     await expect(importPlannerPlan(PLAN.path, null)).rejects.toThrow(/accept it there first/);
+  });
+
+  it("ADR 0072: a re-plan comes in only after the day the plan it re-planned keeps", async () => {
+    h.planner.mockImplementation(async (url: string) =>
+      (url.startsWith("/api/plan/actuals") ? { accepted: true, plan_id: "R9", rows: [], replan: { of: "R8", kept_until: "2026-12-07" } } : PLAN));
+    const today = (dayISO: string) => vi.mocked(getRecordingSlot).mockResolvedValue({ dayISO, date: new Date(`${dayISO}T00:00:00Z`) } as Awaited<ReturnType<typeof getRecordingSlot>>);
+    today("2026-12-07");      // the kept day is being cut: that plan stays on the machines
+    await expect(importPlannerPlan(PLAN.path, null)).rejects.toThrow(/re-plan: plan R8 keeps its days up to 2026-12-07 .* Bring this one in from the day after/);
+    expect(h.prisma.$transaction).not.toHaveBeenCalled();
+    today("2026-12-08");      // its first day
+    expect(await importPlannerPlan(PLAN.path, null)).toMatchObject({ id: 9, lines: 2 });
   });
 });
 

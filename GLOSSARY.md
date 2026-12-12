@@ -327,6 +327,16 @@ The pieces of an order's item a new cutting plan leaves out because they are cut
 _Avoid_: pre-cut stock, piece credit
 _Arabic_: اتقص قبل كده
 
+**Re-plan**:
+A new cutting plan of an accepted **Fit the nesting** plan, built from the recorded production (ADR 0072): the accepted plan keeps its **Frozen day** and the days before it, and the re-plan plans, from the next working day, the units that plan has not cut and does not keep, with the same method, settings and weekly sheet. A plan of its own (release check, Accept, nesting) that shows what it moved before Accept; a re-plan can be planned again. Not a **What-if** (nothing is built there), and not Generate nesting (the same days and units, nested).
+_Avoid_: plan repair, rolling plan, plan update
+_Arabic_: إعادة تخطيط
+
+**Frozen day**:
+The day an accepted plan keeps whole when it is planned again (ADR 0072): its first day still to come when the **Re-plan** is built, today when the plan cuts today. With every day before it, the plan's kept days: their rows, nesting and issue lists do not change, and their pieces stay theirs. The re-plan starts the working day after it.
+_Avoid_: locked day, freeze day
+_Arabic_: اليوم المثبَّت
+
 **Manual plan**:
 A plan whose days Beda chooses in the editor; the planner checks it and builds it like any other plan.
 _Avoid_: hand plan, custom plan

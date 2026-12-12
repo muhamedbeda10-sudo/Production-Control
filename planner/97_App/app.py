@@ -39,7 +39,8 @@ VERSION = '2.0'
 # and PLANNER_API in lib/domain/plannerContract.ts with it (a test holds both equal), when a call the app makes changes
 # shape. The app reads it on /api/ping and warns its admins when the planner running beside it answers another number.
 # 2: POST /api/cut_time/pieces and the machine record's handling (#526, ADR 0068)
-API_VERSION = 2
+# 3: GET / POST /api/plan/replan and `replan` in /api/plan/actuals (#518, ADR 0072)
+API_VERSION = 3
 # the commit the server image was built from (planner/Dockerfile ARG ATC_BUILD); empty on a PC
 BUILD = (os.environ.get('ATC_BUILD') or '').strip()[:40]
 
@@ -306,6 +307,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, s_)
             if u.path == '/api/plan/fit':                # ADR 0067 a Fit-the-nesting plan's days for the operator + its warnings
                 return self._send(200, runner.plan_fit(CFG, q['path']))
+            if u.path == '/api/plan/replan':             # ADR 0072 a plan's re-plan side: can it be planned again / what its re-plan moved
+                return self._send(200, runner.plan_replan(CFG, q['path'], conn()))
             if u.path == '/api/plan/nest_preview':       # D081 rough nesting preview of a plan (no drawing)
                 return self._send(200, runner.plan_nest_preview(CFG, q['path']))
             if u.path == '/api/compares':
@@ -382,6 +385,8 @@ class H(BaseHTTPRequestHandler):
             if u.path == '/api/plan/nest':          # Beda 03-12: plan first, then 'Generate nesting' on it
                 b = self._json()
                 return self._send(200, runner.nest_existing(CFG, b['path'], conn(), b.get('nest_settings'), b.get('nest_method'), b.get('days')))
+            if u.path == '/api/plan/replan':        # ADR 0072 "Re-plan from recorded production" on an accepted Fit-the-nesting plan
+                return self._send(200, runner.replan_plan(CFG, self._json()['path'], conn()))
             if u.path == '/api/free_nest/from_orders':   # #392 the picked MOs' pieces left to cut, as free nesting lines
                 return self._send(200, free_nest.orders_lines(CFG, self._json().get('mos')))
             if u.path == '/api/free_nest/start':    # #378 nest a free list of parts (one at a time, in the background)

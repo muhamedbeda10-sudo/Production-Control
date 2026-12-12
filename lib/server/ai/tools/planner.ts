@@ -1,6 +1,6 @@
 import "server-only";
 import type { IssueRow } from "@/lib/domain/plateNeed";
-import { planner, plannerAccepted, plannerPost } from "@/lib/server/plannerApi";
+import { planner, plannerAccepted, plannerPost, plannerReplan } from "@/lib/server/plannerApi";
 import { plannerHref } from "@/lib/domain/planning";
 import {
   FIT_DEFAULTS, FIT_LIMITS, FIT_MAX_LINES, fitBody, fitHasLines, fitRefusal, NEST_METHODS, NEST_METHOD_LABEL, PLAN_ASSY, PLAN_METHODS, PLAN_METHOD_LABEL, RANKING_RULE, LEAD_DAYS, nextWorkDayISO, pickDay, rankCombos,
@@ -8,7 +8,7 @@ import {
 } from "@/lib/domain/plannerAdvice";
 import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
 import type { ReadResult, ReadTool, ToolCtx } from "./types";
-import { guarded, json } from "./result";
+import { capped, guarded, json } from "./result";
 
 // The planner (the cutting-planning app beside this one) for the assistant:
 // its plans, one day of a week plan, the backlog, a plan's capacity, nesting
@@ -437,6 +437,22 @@ export const getPlanActuals = passThrough(
   (p) => `/api/plan/actuals?path=${encodeURIComponent(p)}`,
 );
 
+/** The changed order lines a re-plan's read lists, in the planner's order (the lines that end later first); the rest
+ *  are counted (`more`) and in its totals. */
+const REPLAN_LINES = 40;
+
+export const getPlanReplan: ReadTool<{ path: string }> = {
+  kind: "read", cacheable: true, name: "get_plan_replan", title: "Reading a plan's re-plan",
+  access: "planning.plan",
+  description: "The re-plan side of a built plan (ADR 0072): whether it can be planned again now from the recorded production (ok; only an ACCEPTED plan of the method Fit the nesting, offer) with the day it keeps (frozen_day: the day being cut, or its next day), the re-plan's first day and the units it would take by the cuts last read, else the reason; the accepted re-plan that took its later days over (replaced_by, kept_until); and for a plan that is itself a re-plan (of): the plan it plans again and what moved against that plan's later days — the units per day before / after, the order lines whose days or units changed (change: more = units not cut planned again, fewer = units cut ahead left out, else sooner / later by the day the line ends; ends = sooner / later / same, the day the line ends whatever its units; lines.rows = the first 40, the lines that end later first, lines.more = how many are not listed) and their totals (sooner / later count every changed line by ends). Use for 'can we re-plan the rest of the week', 'what did the re-plan move', before propose_replan_plan and before accepting a re-plan.",
+  schema: { type: "object", additionalProperties: false, required: ["path"], properties: { path: PATH } },
+  run: guardedPlanner(async (input, ctx) => {
+    const r = await plannerReplan(input.path, ctx.signal);
+    const mv = r.of?.moved;
+    return json({ ...r, of: r.of && { ...r.of, moved: mv && { ...mv, lines: capped(mv.lines, (l) => l, REPLAN_LINES) } } }, [{ label: "Plan", href: planLink(input.path) }]);
+  }),
+};
+
 export const getPlannerBacklog: ReadTool<Record<string, never>> = {
   kind: "read", cacheable: true, name: "get_planner_backlog", title: "Reading the planning backlog",
   tabs: TABS,
@@ -470,5 +486,5 @@ export const getPlanBatchOptions: ReadTool<{ path: string; model?: string }> = {
 
 export const PLANNER_TOOLS = [
   comparePlanMethods, getCompareResult, previewPlan, getPlanPreviewResult,
-  getPlannerPlans, getPlannerPlan, getPlanCapacity, getPlanNesting, getPlanActuals, getPlannerBacklog, getPlanBatchOptions,
+  getPlannerPlans, getPlannerPlan, getPlanCapacity, getPlanNesting, getPlanActuals, getPlanReplan, getPlannerBacklog, getPlanBatchOptions,
 ] as const;

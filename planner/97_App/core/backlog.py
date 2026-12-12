@@ -12,7 +12,11 @@ Tables: db/migrations/0002_open_demand.sql. Rules:
 - A plan still running (days of its workshop file still to come, PLN-2 / ADR 0032) keeps the units of those days: a
   plan built meanwhile takes only what it owes for its past days (`future`: {plan_id: {key: units}}, as of the build
   day). The row stays open with those units as carried_units, so its later cuts are still credited to it.
-- Accepting a plan is ONE transaction (record + carry + pieces): a failure leaves nothing half-written, so a retry works."""
+- Accepting a plan is ONE transaction (record + carry + pieces): a failure leaves nothing half-written, so a retry works.
+- A re-plan (ADR 0072, #518) plans again what an accepted plan has not cut and does not keep: the plan keeps the day
+  being cut (its frozen day, frozen_units) and every day before it; the re-plan takes the rest of its rows' open units
+  (rows of kind 'replan <plan>' in backlog_in.csv: the engine cuts the workbook's lines down to them). Its accept marks
+  the plan re-planned (plan_replans): after its frozen day it keeps nothing."""
 import csv, datetime as dt, os
 from .common import read_csv
 
@@ -83,28 +87,96 @@ def plan_rows(folder):
     return out
 
 
-def scheduled_before(folder, as_of, near=None):
-    """units of each key the plan's WORKSHOP file schedules on days before as_of (demand_days.csv = days up to the week
-    end; overflow is not in it)"""
-    p = os.path.join(folder, 'demand_days.csv')
-    if not os.path.exists(p):
-        return {}
-    _, rows = read_csv(p)
+def _scheduled(folder, near, when):
+    """units of each key the plan's WORKSHOP file (demand_days.csv = days up to the week end; overflow is not in it)
+    schedules on the days `when(date)` holds; {} for a folder with no such file"""
     out = {}
-    for r in rows:
-        if _row_date(r, near or as_of) < as_of:
+    for r in read_csv(os.path.join(folder, 'demand_days.csv'))[1]:
+        if when(_row_date(r, near)):
             out[_key(r)] = out.get(_key(r), 0) + int(float(r.get('units') or 0))
     return out
 
 
-def future_units(folder, as_of):
-    """units of each key the plan's workshop file schedules on as_of or later (the days the plan still has)"""
-    _, rows = read_csv(os.path.join(folder, 'demand_days.csv'))
-    out = {}
-    for r in rows:
-        if _row_date(r, as_of) >= as_of:
-            out[_key(r)] = out.get(_key(r), 0) + int(float(r.get('units') or 0))
+def scheduled_before(folder, as_of, near=None):
+    """units of each key the plan's workshop file schedules on days before as_of"""
+    return _scheduled(folder, near or as_of, lambda d: d < as_of)
+
+
+def future_units(folder, as_of, until=None):
+    """units of each key the plan's workshop file schedules on as_of or later (the days the plan still has). until
+    (ADR 0072) = the last day a re-planned plan keeps: its later days are the re-plan's"""
+    out = _scheduled(folder, as_of, lambda d: d >= as_of and (until is None or d <= until))
     return {k: n for k, n in out.items() if n > 0}
+
+
+def frozen_day(folder, as_of):
+    """ADR 0072: the day a re-plan of this plan freezes = its first workshop day on as_of or later (the day being cut
+    when the plan cuts today), None when it has no day to come"""
+    days = {_row_date(r, as_of) for r in read_csv(os.path.join(folder, 'demand_days.csv'))[1]}
+    return min((d for d in days if d >= as_of), default=None)
+
+
+def frozen_split(conn, plan_id, folder, day):
+    """ADR 0072: an accepted plan's units around `day`, the day its re-plan freezes -> (first, held), each {key: units}.
+    What the papers cut fills the plan's days in their order, so:
+    - first = the units of the days before the frozen day that are not cut (the re-plan takes them; the papers' pieces
+      beyond the complete units belong to them first);
+    - held = the units the plan still has to cut on the frozen day: the day's units of its workshop file less what was
+      cut beyond the days before it. A day cut in part while the re-plan is built or accepted gives the same units."""
+    before = scheduled_before(folder, day); on = _scheduled(folder, day, lambda d: d == day)
+    first, held = {}, {}
+    for k, cut in _cut_units(conn, plan_id).items():
+        b = before.get(k, 0); h = on.get(k, 0) - max(0, cut - b)
+        if b > cut: first[k] = b - cut
+        if h > 0: held[k] = h
+    return first, held
+
+
+def frozen_units(conn, plan_id, folder, day):
+    """ADR 0072: the units an accepted plan still has to cut on `day`, the day its re-plan freezes (frozen_split's held)"""
+    return frozen_split(conn, plan_id, folder, day)[1]
+
+
+def _cut_units(conn, plan_id):
+    """{key: the complete units cut} of an accepted plan's rows"""
+    return {tuple(r)[:4]: r[4] for r in conn.execute('SELECT model, so, mo, assy, cut_units FROM open_demand WHERE plan_id=?', (plan_id,))}
+
+
+def replanned(conn):
+    """ADR 0072: {plan id: the last day it keeps} of the accepted plans a re-plan took over"""
+    return {r['plan_id']: dt.date.fromisoformat(r['kept_until']) for r in conn.execute('SELECT plan_id, kept_until FROM plan_replans')}
+
+
+def replan_chain(conn, plan_id):
+    """ADR 0072: the plan and the plans it re-planned itself (and those they re-planned), itself first: a re-plan of it
+    reads the open rows of them all as one plan's"""
+    out = [plan_id]
+    for p in out:
+        out += [r[0] for r in conn.execute('SELECT plan_id FROM plan_replans WHERE replaced_by=? ORDER BY plan_id', (p,)) if r[0] not in out]
+    return out
+
+
+def replan_of(conn, plan_id, folder, day, nests):
+    """ADR 0072: what a re-plan of the accepted plan `plan_id` (its folder, frozen day `day`) reads beside the backlog ->
+    dict(plan, day, chain, first, sure, nests):
+    - chain = replan_chain: their rows are written as kind 'replan <plan>';
+    - first = frozen_split's: the papers' pieces beyond the complete units belong to them first, then to the frozen
+      day's units, then to the units after it (the engine takes off the first and the last);
+    - sure = {(plan, model, so, mo, assy, part): pieces} a nesting of the kept days pulls ahead from a day after the
+      frozen one (nests = [(run id, folder, [ISO days])] of the plan's done nestings, oldest first, or the plan itself
+      when it was built nested; each day is the newest nesting's): cut on a kept day for units the re-plan takes.
+    ValueError when a nesting of the kept days names no day for its pulled pieces (made before ADR 0072)."""
+    first = frozen_split(conn, plan_id, folder, day)[0]
+    sure, iso = {}, day.isoformat()
+    for rid, k, _, qa, cut_day, from_day in _nest_pieces(conn, plan_id, nests):
+        if cut_day > iso or qa <= 0:
+            continue
+        if not from_day:
+            raise ValueError(f'The nesting {rid} of {cut_day} was made before a re-plan could read it (its pieces cut ahead name no day of '
+                             'their own), so this plan cannot be re-planned')
+        if from_day > iso:
+            sure[(plan_id,) + k] = sure.get((plan_id,) + k, 0) + qa
+    return dict(plan=plan_id, day=day, chain=replan_chain(conn, plan_id), first=first, sure=sure, nests=nests)
 
 
 def workshop_units(folder):
@@ -372,6 +444,8 @@ def summary(conn, future=None):
 
 DEMAND_COLS = ['model', 'so', 'mo', 'assy', 'open_units', 'source', 'due', 'kind']
 PIECE_COLS = ['model', 'so', 'mo', 'assy', 'part_id', 'qty_cut_ahead', 'source_plan']
+REPLAN_COLS = ['units_first', 'units_held', 'qty_sure']      # ADR 0072: more columns of a re-plan's pieces file
+PIECE_NUMS = ('qty_cut_ahead', *REPLAN_COLS)
 
 
 def write_csv(rows, path, cols=DEMAND_COLS):
@@ -380,30 +454,52 @@ def write_csv(rows, path, cols=DEMAND_COLS):
         w = csv.DictWriter(f, fieldnames=cols, extrasaction='ignore'); w.writeheader(); w.writerows(rows)
 
 
-def input_rows(conn, exclude_plan=None, future=None):
+def input_rows(conn, exclude_plan=None, future=None, replan=None):
     """the backlog a build reads now -> (rows of backlog_in.csv, rows of backlog_pieces_in.csv). Refused while an
-    accepted plan waits for its actual cuts (its open units are not known yet). future: open_rows."""
+    accepted plan waits for its actual cuts (its open units are not known yet). future: open_rows.
+    replan (ADR 0072, replan_of) = the build is a re-plan: every row of the plans it re-plans is written, as kind
+    'replan <plan>' with the units the re-plan takes (0 = none: cut, or kept on the frozen day), so the engine cuts the
+    workbook's lines down to them. The pieces of the re-planned plan's rows carry the units that take them first
+    (units_first), the frozen day's units that take them next (units_held) and the pieces its kept days' nestings pull
+    ahead for the re-plan's units (qty_sure, in place of the plan's recorded pulled pieces)."""
     wait = pending_actuals(conn, exclude_plan)
     if wait:
         raise PendingActuals([w['plan_id'] for w in wait], 'Enter the actual cuts of the accepted plan' + ('s ' if len(wait) > 1 else ' ') +
                              ', '.join(w['plan_id'] for w in wait) + ' first (Plans -> the plan -> Actual cuts): its open units are the '
                              "next plan's backlog")
     ob = open_rows(conn, exclude_plan, future)
+    zero = done_rows(conn, exclude_plan)
+    held = {(b['plan_id'],) + _key(b): b['future'] for b in ob}      # each open row, with the units its plan still keeps
+    chain = replan['chain'] if replan else ()
+    if chain:
+        zero = [z for z in zero if z['plan_id'] not in chain]
+        for pid in chain:
+            zero += [dict(r, open_units=0) for r in map(dict, conn.execute('SELECT * FROM open_demand WHERE plan_id=? ORDER BY model, so, mo, assy', (pid,)))
+                     if (pid,) + _key(r) not in held]
     rows = [dict(model=b['model'], so=b['so'], mo=b['mo'], assy=b['assy'], open_units=b['open_units'], source='backlog',
-                 due=b['due'] or '', kind=f'backlog {b["plan_id"]}') for b in ob + done_rows(conn, exclude_plan)]
-    pcs = [dict(model=k[1], so=k[2], mo=k[3], assy=k[4], part_id=k[5], qty_cut_ahead=n, source_plan=k[0]) for k, n in sorted(cut_pieces(conn, ob).items())]
+                 due=b['due'] or '', kind=('replan ' if b['plan_id'] in chain else 'backlog ') + b['plan_id']) for b in ob + zero]
+    own = replan['plan'] if replan else None
+    cut = cut_pieces(conn, ob, own)
+    sure = {k: n for k, n in replan['sure'].items() if k[:5] in held} if replan else {}
+    pcs = []
+    for k in sorted({*cut, *sure}):
+        x = dict(model=k[1], so=k[2], mo=k[3], assy=k[4], part_id=k[5], qty_cut_ahead=cut.get(k, 0), source_plan=k[0])
+        if k[0] == own:
+            x.update(units_first=replan['first'].get(k[1:5], 0), units_held=held.get(k[:5], 0), qty_sure=sure.get(k, 0))
+        pcs.append(x)
     return rows, pcs
 
 
-def cut_pieces(conn, ob):
+def cut_pieces(conn, ob, own=None):
     """the pieces already cut for the open rows a build reads (ob = open_rows): the engine takes them off the plan (engine
     thread 03-12; ADR 0071, #463) -> {(plan_id, model, so, mo, assy, part_id): pieces}. Two sources, per part the larger
     (a piece a nesting pulled ahead counts as cut until the papers say more):
     - a nesting's pieces pulled ahead (open_demand_pieces). Not those of a row whose plan still runs (ADR 0032): they
-      were pulled for the days it keeps;
+      were pulled for the days it keeps; nor those of the plan a re-plan is built for (own, ADR 0072: its nestings
+      of the kept days are read apart, replan_of 'sure');
     - the papers' pieces beyond the complete units (open_demand_paper_pieces), of every row: a unit short of one part
       is planned again for that part only. The engine takes no more than the plan cuts of a part."""
-    nest = {(b['plan_id'],) + _key(b) for b in ob if not b['future']}
+    nest = {(b['plan_id'],) + _key(b) for b in ob if not b['future'] and b['plan_id'] != own}
     paper = {(b['plan_id'],) + _key(b) for b in ob}
     qty = {}
     for table, col, keys in (('open_demand_pieces', 'qty_cut_ahead', nest), ('open_demand_paper_pieces', 'qty', paper)):
@@ -413,13 +509,15 @@ def cut_pieces(conn, ob):
     return qty
 
 
-def write_input(conn, folder, exclude_plan=None, future=None):
+def write_input(conn, folder, exclude_plan=None, future=None, replan=None):
     """before a build: the open backlog as backlog_in.csv in the plan folder (demand_all layout, kind 'backlog <plan>')
     and the pieces cut ahead for it as backlog_pieces_in.csv. The engine adds the rows whose SO/MO/assembly the workbook
-    does not list (TN+TC as a pair)."""
-    rows, pcs = input_rows(conn, exclude_plan, future)
+    does not list (TN+TC as a pair). replan: input_rows; ValueError when the plans it plans again leave it no unit."""
+    rows, pcs = input_rows(conn, exclude_plan, future, replan)
+    if replan and not any(r['open_units'] > 0 for r in rows if r['kind'].startswith('replan ')):
+        raise ValueError('Nothing is left to plan again: every unit of the plan is cut, or is on the day it keeps')
     write_csv(rows, os.path.join(folder, 'backlog_in.csv'))
-    write_csv(pcs, os.path.join(folder, 'backlog_pieces_in.csv'), PIECE_COLS)
+    write_csv(pcs, os.path.join(folder, 'backlog_pieces_in.csv'), PIECE_COLS + (REPLAN_COLS if replan else []))
     return len(rows)
 
 
@@ -430,28 +528,30 @@ def _same_rows(have, now, cols, nums):
     return sorted(map(norm, have)) == sorted(map(norm, now))
 
 
-def accept_refusal(conn, plan_id, folder, week=None, future=None):
+def accept_refusal(conn, plan_id, folder, week=None, future=None, replan=None):
     """PLN-1 (review 10-12): why accepting this plan would plan parts twice or leave some out, else None.
     - another accepted plan of the same week = the same source_plan (demand file / week sheet; given only when the week
       sheet is known: a demand file without one may keep its name every week): its units are open demand already;
     - the backlog changed since the build (backlog_in.csv / backlog_pieces_in.csv differ from the backlog now): another plan
-      was accepted, or actual cuts came in, after this plan read it."""
+      was accepted, or actual cuts came in, after this plan read it.
+    replan (ADR 0072, replan_of) = this plan is a re-plan: the plan it re-plans, and the plans that one re-planned, are
+    of the same week on purpose (it takes their units over); the backlog is read as the re-plan read it."""
     if week:
-        other = conn.execute('SELECT DISTINCT plan_id FROM open_demand WHERE source_plan=? AND plan_id!=? ORDER BY plan_id',
-                             (week, plan_id)).fetchall()
+        mine = {plan_id, *(replan['chain'] if replan else ())}
+        other = [r[0] for r in conn.execute('SELECT DISTINCT plan_id FROM open_demand WHERE source_plan=? ORDER BY plan_id', (week,)) if r[0] not in mine]
         if other:
-            return (f'Plan {", ".join(r[0] for r in other)} of the same week plan ({week}) is already accepted: '
+            return (f'Plan {", ".join(other)} of the same week plan ({week}) is already accepted: '
                     'accepting this one too would plan the same parts twice')
     rebuild = ('build the plan again from New plan, so it plans from the backlog as it is now (no part planned twice or left out); '
                'Generate nesting on the old preview reuses its old backlog')
     if not os.path.exists(os.path.join(folder, 'backlog_in.csv')):
         return 'This plan has no record of the backlog it was built from: ' + rebuild
     try:
-        rows, pcs = input_rows(conn, plan_id, future)
+        rows, pcs = input_rows(conn, plan_id, future, replan)
     except PendingActuals as e:
         return f'Plan {", ".join(e.plans)} was accepted after this plan read the backlog, so the backlog changed: ' + rebuild
     same = (_same_rows(read_csv(os.path.join(folder, 'backlog_in.csv'))[1], rows, DEMAND_COLS, ('open_units',)) and
-            _same_rows(read_csv(os.path.join(folder, 'backlog_pieces_in.csv'))[1], pcs, PIECE_COLS, ('qty_cut_ahead',)))
+            _same_rows(read_csv(os.path.join(folder, 'backlog_pieces_in.csv'))[1], pcs, PIECE_COLS + REPLAN_COLS, PIECE_NUMS))
     return None if same else 'The backlog changed since this plan was built (a plan was accepted or actual cuts came in): ' + rebuild
 
 
@@ -527,7 +627,8 @@ def cut_already(folder):
 
 
 def _own_pieces(conn, plan_id, folder):
-    """the rows of a build's pulled_ahead.csv for the plan's own open demand -> [(key + part, qty needed, qty cut ahead, cut day)]"""
+    """the rows of a build's pulled_ahead.csv for the plan's own open demand -> [(key + part, qty needed, qty cut ahead, cut
+    day, the day the pieces belong to: '' in a file written before ADR 0072)]"""
     p = os.path.join(folder, 'pulled_ahead.csv')
     if not os.path.exists(p):
         return []
@@ -538,7 +639,7 @@ def _own_pieces(conn, plan_id, folder):
         if k not in own or not r.get('part_id'):
             continue
         qa = int(float(r.get('qty_cut_ahead') or r.get('qty') or 0))
-        out.append((k + (r['part_id'],), int(float(r.get('qty_needed') or qa)), qa, r.get('cut_day') or r.get('day') or None))
+        out.append((k + (r['part_id'],), int(float(r.get('qty_needed') or qa)), qa, r.get('cut_day') or r.get('day') or None, r.get('from_day') or ''))
     return out
 
 
@@ -546,34 +647,52 @@ def record_pieces(conn, plan_id, folder):
     """the plan's parts pulled ahead (engine's pulled_ahead.csv) -> open_demand_pieces of its own rows"""
     rows = _own_pieces(conn, plan_id, folder)
     with Tx(conn):
-        for k, qn, qa, day in rows:
+        for k, qn, qa, day, _ in rows:
             conn.execute(_PIECE_SQL, (plan_id,) + k + (qn, qa, day, 'pulled_ahead.csv'))
     return len(rows)
 
 
-def record_nest_pieces(conn, plan_id, nests):
+def _nest_pieces(conn, plan_id, nests):
+    """the pieces a plan's nestings pulled ahead on their own days -> (run id, key + part, qty needed, qty cut ahead, cut
+    day, the day the pieces belong to). nests = [(run id, folder, [ISO days it made])], oldest first: a day belongs to
+    the newest nesting that made it, so an older nesting's rows of that day are left out."""
+    owner = {d: rid for rid, _, days in nests for d in days}
+    for rid, folder, _ in nests:
+        if rid in owner.values():
+            for x in _own_pieces(conn, plan_id, folder):
+                if owner.get(x[3]) == rid:
+                    yield (rid,) + x
+
+
+def record_nest_pieces(conn, plan_id, nests, until=None):
     """#429 (ADR 0046): an accepted plan nested after its accept. nests = [(run id, folder, [ISO days it made])] of its done
     nesting builds, oldest first. Each day belongs to the newest nesting that made it; the pieces each pulled ahead on its
-    own days (pulled_ahead.csv, one row per cut day) become the plan's pieces cut ahead (open_demand_pieces, source
-    'nest <run ids>'), in place of those an earlier link recorded. Only rows of the plan's own open demand. -> pieces rows."""
-    owner = {d: rid for rid, _, days in nests for d in days}
-    rows = [(rid, x) for rid, folder, _ in nests if rid in owner.values()
-            for x in _own_pieces(conn, plan_id, folder) if owner.get(x[3]) == rid]
-    src = ('nest ' + ' '.join(dict.fromkeys(rid for rid, _ in rows)))[:200]
+    own days (pulled_ahead.csv, one row per cut day and day they belong to) become the plan's pieces cut ahead
+    (open_demand_pieces, source 'nest <run ids>'), in place of those an earlier link recorded. Only rows of the plan's own
+    open demand. until (ADR 0072, an ISO day) = the plan was re-planned and keeps its days up to it: of all its recorded
+    pieces (nests = replan_of's: its own build's too) only those cut and owed on those days stay; the rest went to the
+    re-plan, or their days are no longer its own. -> pieces rows."""
+    rows = [(rid, k, qn, qa, day) for rid, k, qn, qa, day, owed in _nest_pieces(conn, plan_id, nests) if until is None or max(day, owed) <= until]
+    src = ('nest ' + ' '.join(dict.fromkeys(r[0] for r in rows)))[:200]
     with Tx(conn):
-        conn.execute("DELETE FROM open_demand_pieces WHERE plan_id=? AND source LIKE 'nest %'", (plan_id,))
-        for _, (k, qn, qa, day) in rows:
+        conn.execute('DELETE FROM open_demand_pieces WHERE plan_id=?' + ('' if until else " AND source LIKE 'nest %'"), (plan_id,))
+        for _, k, qn, qa, day in rows:
             conn.execute(_PIECE_SQL, (plan_id,) + k + (qn, qa, day, src))
-    return len({x[0] for _, x in rows})
+    return len({r[1] for r in rows})
 
 
-def after_release(conn, plan_id, folder, source_plan='', check=False, week=None, future=None):
+def after_release(conn, plan_id, folder, source_plan='', check=False, week=None, future=None, replan=None):
     """a build passed release: record its units, then settle the backlog it saw. A backlog row the plan lists as
     kind 'backlog <plan>' -> carried; one its workbook lists itself -> closed ('workbook'); of a plan still running
     (future, as the build read it) only its past days' units (carry part). check (the app's accept) =
     refuse what accept_refusal(week) names (ValueError), read in the same write transaction as the record.
     ONE transaction (audit 03-12: a data error after record_plan left the plan recorded and the old backlog changed, and
-    the retry was refused as "already recorded"): everything or nothing, so a retry after a fix works."""
+    the retry was refused as "already recorded"): everything or nothing, so a retry after a fix works.
+    replan (ADR 0072, replan_of) = the build is a re-plan, with `future` holding the re-planned plan's frozen day's
+    units: the rows of the plans it plans again that it lists are carried to it, whatever kind its workbook gives the
+    line (those that keep units of the frozen day give the rest, the carry part), and the plan is marked re-planned
+    (plan_replans: after its frozen day it keeps nothing); its recorded pulled pieces are cut down to those of the
+    days it keeps."""
     used = {}
     for r in read_csv(os.path.join(folder, 'demand_all.csv'))[1]:
         used.setdefault(_key(r), set()).add(r.get('kind') or '')
@@ -581,15 +700,16 @@ def after_release(conn, plan_id, folder, source_plan='', check=False, week=None,
     conf = _conflict_keys(folder)
     with Tx(conn):
         if check and not is_accepted(conn, plan_id):
-            why = accept_refusal(conn, plan_id, folder, week, future)
+            why = accept_refusal(conn, plan_id, folder, week, future, replan)
             if why:
                 raise ValueError(why)
         carried, listed, held, part = [], [], [], {}
+        chain = replan['chain'] if replan else ()
         for b in open_rows(conn, plan_id, future):
             k = (b['model'], b['so'], b['mo'], b['assy']); pk = (b['plan_id'],) + k
             if b['future']:
                 part[pk] = b['open_units']
-            if f'backlog {b["plan_id"]}' in used.get(k, ()):
+            if f'backlog {b["plan_id"]}' in used.get(k, ()) or (b['plan_id'] in chain and k in used and pk not in conf):
                 carried.append(pk)
             elif pk in conf or k in conf:
                 held.append(pk)               # workbook and backlog disagree: stays open until Beda chooses (resolve())
@@ -603,6 +723,11 @@ def after_release(conn, plan_id, folder, source_plan='', check=False, week=None,
                 conn.execute("UPDATE open_demand SET note=?, updated_at=? WHERE plan_id=? AND model=? AND so=? AND mo=? AND assy=?",
                              (f'conflict with plan {plan_id}: workbook and backlog units differ (see backlog_conflicts.csv)', ts) + tuple(pk))
         pcs = record_pieces(conn, plan_id, folder)
+        if replan:
+            old = replan['plan']; day = replan['day'].isoformat()
+            conn.execute('INSERT INTO plan_replans (plan_id, replaced_by, kept_until, at) VALUES (?,?,?,?)', (old, plan_id, day, _now()))
+            _audit(conn, (old,), 'update', None, dict(replaced_by=plan_id, kept_until=day), 're-planned: it keeps its days up to this one')
+            record_nest_pieces(conn, old, replan['nests'], until=day)
     return dict(recorded=n, carried=len(carried), workbook=len(listed), conflicts=len(held), pieces=pcs)
 
 
