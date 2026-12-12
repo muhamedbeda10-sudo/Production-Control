@@ -8,7 +8,7 @@ import { attendanceRecords } from "@/lib/tracking/engine";
 import { cellKey, cellNum } from "@/lib/tracking/cells";
 import { rowOrders } from "@/lib/tracking/cutPlanFeed";
 import { shiftNow } from "@/lib/tracking/intake";
-import { TR_CUTTING_DEPT } from "@/lib/tracking/recordingLog";
+import { attDeptOf } from "@/lib/tracking/recordingLog";
 import { paperFeed } from "./cutPlan";
 import { machineInputOf, saveMachineRecord } from "./plant";
 import { plannerPost } from "./plannerApi";
@@ -20,8 +20,9 @@ import { UserError } from "./errors";
 // (lib/domain/laserTimes.ts). Read by the assistant (get_laser_times); its card (propose_laser_times) writes the fit's
 // figures to Plant setup through setLaserFigures, nothing else.
 
-/** The attendance department of the lasers' crews, compared as attendance rows are read (lower case, spaces as one). */
-const LASER_DEPT = TR_CUTTING_DEPT.toLowerCase();
+/** The attendance department of the lasers' crews (the Log's reading of a TR Cutting row), compared as attendance rows
+ *  are read (lower case, spaces as one). */
+const LASER_DEPT = attDeptOf({ stage: "Cutting", machine: "", line: "TR", part: "" }).toLowerCase();
 /** The default period, and the most the planner is asked to time at once. */
 export const DEFAULT_DAYS = 60;
 const MAX_DAYS = 366, MAX_ROWS = 5000;

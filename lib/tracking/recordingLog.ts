@@ -303,15 +303,12 @@ export function zeroEntries(rows: readonly LogSourceRow[]): ZeroEntry[] {
   });
 }
 
-/** The attendance department of the transformer cutting crews (the Bodors' operators). */
-export const TR_CUTTING_DEPT = "Laser Cutting TX";
-
 /** The attendance department a production row's work belongs to (the Attendance tab's names), by its stage, line and
  *  machine; "" when none fits (the row still shows, under its stage). */
 export function attDeptOf(e: Pick<LogEntry, "stage" | "machine" | "line" | "part">): string {
   const s = e.stage.toLowerCase(), m = e.machine.toLowerCase();
   if (e.line === "TR") {
-    if (s.includes("cut")) return TR_CUTTING_DEPT;
+    if (s.includes("cut")) return "Laser Cutting TX";
     if (s.includes("bend")) return "Bending TX";
     if (s.includes("shot")) return "Shot Blasting";
     if (s.includes("paint")) return "Transformer Painting";
