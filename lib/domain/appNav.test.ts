@@ -64,7 +64,7 @@ describe("appNav: what an account may open", () => {
   });
 
   it("with Planning closed to the account, its pages are gone", () => {
-    const nav = appNav({ ...owner, canSee: hiding("/planner") }, at("/tracker"));
+    const nav = appNav({ ...owner, canSee: hiding("/planner", "/admin/library") }, at("/tracker"));
     expect(nav.find((s) => s.id === "planning")!.pages.map((p) => p.label)).toEqual(["Orders", "Machine plan", "Capacity"]);
     expect(nav.find((s) => s.id === "admin")!.pages.map((p) => p.label)).toEqual(["Plant", "Users", "Change history"]);
   });

@@ -7,7 +7,7 @@ import { Badge } from "@/components/Badge";
 import { listPartsMapGaps, reviewBomPartsMap, saveBomPartsMap } from "@/app/tracker/partsMapActions";
 import type { PartsMapReview } from "@/lib/server/partsMap";
 
-// Plan orders › Parts maps (#268): the transformer BoMs with no Parts Map lines — their "Parts #" papers never become
+// Admin › Planning library › Parts maps (#268, ADR 0043): the transformer BoMs with no Parts Map lines — their "Parts #" papers never become
 // units (ADR 0015) — and, for one of them, the map seeded from the planner's cutting library: reviewed here, then saved.
 
 type Gaps = Extract<Awaited<ReturnType<typeof listPartsMapGaps>>, { ok: true }>["data"];
@@ -70,7 +70,6 @@ export function PartsMapGaps({ extra = [], compact = false, onSaved }: { extra?:
       </h3>
       {error && <p role="alert" className="border-t bg-bad-bg px-3 py-2 text-sm font-semibold text-bad-fg">{error}</p>}
       {done && <p role="status" className="border-t bg-ok-bg px-3 py-2 text-sm font-semibold text-ok-fg">{done}</p>}
-      {gaps && !gaps.library && <p className="border-t px-3 py-2 text-xs text-warn-fg">Planning is not reachable: the cutting library cannot be read now.</p>}
       {!review && gaps && (gaps.boms.length ? (
         <TableFrame><table className="w-full min-w-[480px] border-collapse text-center text-sm">
           <thead className="bg-brand-fill text-xs text-white"><tr><th scope="col" className="p-2">BOM</th><th scope="col" className="p-2">Orders</th><th scope="col" className="p-2">Cut parts in the library</th><th scope="col" className="p-2">Parts map</th></tr></thead>
@@ -78,10 +77,10 @@ export function PartsMapGaps({ extra = [], compact = false, onSaved }: { extra?:
             <tr key={b.bom} className="border-t">
               <td className="p-2 font-semibold">{b.bom}</td>
               <td className="p-2 tabnum">{b.orders || "new"}</td>
-              <td className="p-2 tabnum">{b.libraryParts ?? "—"}</td>
+              <td className="p-2 tabnum">{b.libraryParts}</td>
               <td className="p-2">{b.libraryParts
                 ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => seed(b.bom)} disabled={busy}>Seed from the library</button>
-                : <Badge tone="warning" icon={<Unlink size={10} />} title="Add the BOM to the cutting library (Planning) first">{b.libraryParts === 0 ? "not in the library" : "library not read"}</Badge>}</td>
+                : <Badge tone="warning" icon={<Unlink size={10} />} title="Add the BOM's cut parts to the library (Admin › Planning library) first">not in the library</Badge>}</td>
             </tr>))}</tbody>
         </table></TableFrame>
       ) : <p className="border-t px-3 py-2 text-sm text-ok-fg">Every BOM of the plan has a parts map.</p>)}
