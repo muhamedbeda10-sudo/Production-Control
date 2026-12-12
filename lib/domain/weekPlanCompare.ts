@@ -19,7 +19,7 @@ export interface WeekCompareRow {
   added: number;
   /** The units the plan on the machines cuts of it (an order planned by BoM takes its share of the BoM's units). */
   planned: number;
-  /** The sheet's first oven day of it, and the plan's last cutting day (ISO; "" when none). */
+  /** The sheet's first oven day of it, and the last cutting day of its own plan rows (ISO; "" when none, or cut by BoM). */
   firstOven: string;
   lastCut: string;
   kind: "same" | "less" | "more" | "notPlanned" | "notOnSheet";
@@ -51,43 +51,52 @@ const isFeedItem = (s: string): s is FeedItem => (FEED_ITEMS as readonly string[
 export function compareWeekPlans(feed: WeeklyPlanFeed, plan: readonly PlanOrderUnits[], facts: WeekCompareFacts): WeekCompare {
   // the plan's units by MO + component, and by BoM + component for what it planned with no MO
   const byMo = new Map<string, { planned: number; lastDay: string; model: string }>(), byBom = new Map<string, { left: number; lastDay: string }>();
+  const later = (a: string, b: string) => (a > b ? a : b);
   for (const p of plan) {
     if (!isFeedItem(p.item)) continue;
     const it = p.item.toUpperCase(), mo = p.mo.trim();
-    const map = mo && mo !== "-" ? byMo : null;
-    const k = map ? `${key(mo)}|${it}` : `${lc(p.model)}|${it}`;
-    if (map) {
-      const was = map.get(k);
-      map.set(k, { planned: (was?.planned ?? 0) + p.planned, lastDay: [was?.lastDay ?? "", p.lastDay].sort().at(-1)!, model: p.model });
+    if (mo && mo !== "-") {
+      const k = `${key(mo)}|${it}`, was = byMo.get(k);
+      byMo.set(k, { planned: (was?.planned ?? 0) + p.planned, lastDay: later(was?.lastDay ?? "", p.lastDay), model: p.model });
     } else {
-      const was = byBom.get(k);
-      byBom.set(k, { left: (was?.left ?? 0) + p.planned, lastDay: [was?.lastDay ?? "", p.lastDay].sort().at(-1)! });
+      const k = `${lc(p.model)}|${it}`, was = byBom.get(k);
+      byBom.set(k, { left: (was?.left ?? 0) + p.planned, lastDay: later(was?.lastDay ?? "", p.lastDay) });
     }
   }
-  const rows: WeekCompareRow[] = [];
-  const seen = new Set<string>();
+  // the sheet's units by MO + component (one MO however the sheet spells it), in the sheet's order
+  type Ask = { mo: string; model: string; item: FeedItem; sheet: number; added: number; days: Set<string> };
+  const asks = new Map<string, Ask>();
   for (const r of feed.rows) {
     for (const it of FEED_ITEMS) {
-      const days = Object.entries(r.days).filter(([, q]) => q[it] > 0).map(([d]) => d).sort();
-      const sheet = days.reduce((n, d) => n + r.days[d][it], 0) + (r.balance?.[it] ?? 0);
-      const added = (r.added ?? []).reduce((n, a) => n + a[it], 0);
       const k = `${key(r.mo)}|${it}`;
-      const own = byMo.get(k);
-      let planned = own?.planned ?? 0, lastCut = own?.lastDay ?? "";
-      // an order the plan cuts by its BoM (no MO) takes the BoM's units in the sheet's order
-      const pool = byBom.get(`${lc(r.model)}|${it}`);
-      if (pool && pool.left > 0 && planned < sheet + added) {
-        const take = Math.min(pool.left, sheet + added - planned);
-        pool.left -= take; planned += take; lastCut = [lastCut, pool.lastDay].sort().at(-1)!;
-      }
-      if (sheet + added === 0 && planned === 0) continue;
-      seen.add(k);
-      rows.push(rowOf({ mo: r.mo, model: r.model, item: it, sheet, added, planned, firstOven: days[0] ?? "", lastCut }, facts));
+      const a = asks.get(k) ?? { mo: r.mo.trim(), model: r.model, item: it, sheet: 0, added: 0, days: new Set<string>() };
+      for (const [d, q] of Object.entries(r.days)) if (q[it] > 0) { a.sheet += q[it]; a.days.add(d); }
+      a.sheet += r.balance?.[it] ?? 0;
+      a.added += (r.added ?? []).reduce((n, x) => n + x[it], 0);
+      asks.set(k, a);
     }
+  }
+  const firstOven = (a: Ask) => [...a.days].sort()[0] ?? "";
+  // what each order's own plan rows cut; an order the plan cuts by its BoM (no MO) takes the BoM's units, the order
+  // needed first first (a balance before any oven day); a pooled share has no day of its own, so no oven-day check
+  const got = new Map<string, { planned: number; lastCut: string }>();
+  for (const k of asks.keys()) got.set(k, { planned: byMo.get(k)?.planned ?? 0, lastCut: byMo.get(k)?.lastDay ?? "" });
+  const byNeed = [...asks].sort(([, a], [, b]) => (firstOven(a) || "0").localeCompare(firstOven(b) || "0"));
+  for (const [k, a] of byNeed) {
+    const pool = byBom.get(`${lc(a.model)}|${a.item}`), g = got.get(k)!, short = a.sheet + a.added - g.planned;
+    if (!pool || pool.left <= 0 || short <= 0) continue;
+    const take = Math.min(pool.left, short);
+    pool.left -= take; g.planned += take;
+  }
+  const rows: WeekCompareRow[] = [];
+  for (const [k, a] of asks) {
+    const g = got.get(k)!;
+    if (a.sheet + a.added === 0 && g.planned === 0) continue;
+    rows.push(rowOf({ mo: a.mo, model: a.model, item: a.item, sheet: a.sheet, added: a.added, planned: g.planned, firstOven: firstOven(a), lastCut: g.lastCut }, facts));
   }
   // what the plan cuts that the sheet does not ask this week
   for (const [k, p] of byMo) {
-    if (seen.has(k)) continue;
+    if (asks.has(k)) continue;
     const [mo, it] = k.split("|") as [string, FeedItem];
     rows.push(rowOf({ mo, model: p.model, item: it, sheet: 0, added: 0, planned: p.planned, firstOven: "", lastCut: p.lastDay }, facts));
   }
@@ -111,9 +120,8 @@ function rowOf(r: Omit<WeekCompareRow, "kind" | "why">, facts: WeekCompareFacts)
     const cut = r.mo ? facts.cut(r.mo, r.item) : null;
     if (cut) why.push(`${cut} already cut to date on the Plan Tracker (the planner plans only what is left)`);
   }
-  if ((kind === "more" || kind === "notOnSheet") && r.added > 0) why.push(`${r.added} is backlog earlier weekly sheets dated and the app adds (ADR 0049)`);
   if (kind === "notOnSheet") why.push("not on this week's sheet: backlog the planner carries, or cut ahead of a later week");
-  if (r.added > 0 && kind !== "more" && kind !== "notOnSheet") why.push(`${r.added} of it is backlog the app adds from earlier weeks (ADR 0049)`);
+  if (r.added > 0) why.push(`${r.added} of what is asked is backlog the app adds from earlier weeks (ADR 0049)`);
   if (r.lastCut && r.firstOven && r.lastCut >= r.firstOven) why.push(`cut on ${r.lastCut}, not before its first oven day ${r.firstOven}`);
   if (r.mo && facts.noPartsMap.has(bom)) why.push("its BoM has no Parts Map, so its cutting papers by Parts # are not counted");
   return { ...r, kind, why };

@@ -29,13 +29,25 @@ describe("#527: the week's cutting plan against the weekly sheet", () => {
     const feed = feedOf([row("MO-1", "B1", { "2026-12-08": q(2) }, { added: [{ ...q(1), fromWeek: 48 }] })]);
     const c = compareWeekPlans(feed, [p("MO-1", "B1", "CF", 3), p("MO-7", "B2", "TC", 5)], facts());
     expect(c.rows[0]).toMatchObject({ sheet: 2, added: 1, planned: 3, kind: "same" });
-    expect(c.rows[0].why.join()).toMatch(/1 of it is backlog/);
+    expect(c.rows[0].why.join()).toMatch(/1 of what is asked is backlog/);
     expect(c.rows[1]).toMatchObject({ mo: "MO-7", item: "TC", kind: "notOnSheet", planned: 5 });
   });
   it("gives an order planned by its BoM (no MO) the BoM's units in the sheet's order, the rest not on the sheet", () => {
     const feed = feedOf([row("MO-1", "B1", { "2026-12-08": q(2) }), row("MO-2", "B1", { "2026-12-10": q(2) })]);
     const c = compareWeekPlans(feed, [p("-", "B1", "CF", 5)], facts());
-    expect(c.rows.map((r) => [r.mo, r.planned, r.kind])).toEqual([["MO-1", 2, "same"], ["MO-2", 2, "same"], ["", 1, "notOnSheet"]]);
+    expect(c.rows.map((r) => [r.mo, r.planned, r.kind, r.lastCut])).toEqual([["MO-1", 2, "same", ""], ["MO-2", 2, "same", ""], ["", 1, "notOnSheet", "2026-12-07"]]);
+  });
+  it("gives a short BoM pool to the order the sheet needs first", () => {
+    const feed = feedOf([row("MO-A", "B1", { "2026-12-10": q(2) }), row("MO-B", "B1", { "2026-12-08": q(2) })]);
+    const c = compareWeekPlans(feed, [p("", "B1", "CF", 2)], facts());
+    expect(c.rows.map((r) => [r.mo, r.kind])).toEqual([["MO-A", "notPlanned"], ["MO-B", "same"]]);
+  });
+  it("takes an MO the sheet spells two ways as one, and gives no backlog reason to units beyond it", () => {
+    const feed = feedOf([row("MO-1", "B1", { "2026-12-08": q(2) }), row("mo-1 ", "B1", { "2026-12-10": q(2) }, { added: [{ ...q(1), fromWeek: 48 }] })]);
+    const c = compareWeekPlans(feed, [p("MO-1", "B1", "CF", 7)], facts());
+    expect(c.rows).toHaveLength(1);
+    expect(c.rows[0]).toMatchObject({ sheet: 4, added: 1, planned: 7, kind: "more", firstOven: "2026-12-08" });
+    expect(c.rows[0].why).toEqual(["1 of what is asked is backlog the app adds from earlier weeks (ADR 0049)"]);
   });
   it("flags a component cut on or after its first oven day, and a BoM with no Parts Map", () => {
     const feed = feedOf([row("MO-1", "B1", { "2026-12-08": q(2) })]);
