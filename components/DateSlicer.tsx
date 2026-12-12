@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CalendarRange, Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { addDaysISO, clampISO, daysBetweenISO, fitSlicerTicks, slicerTicks, type SlicerPreset } from "@/lib/domain/dateSlicer";
-import { formatDate, formatPeriod } from "@/lib/domain/format";
+import { addDaysISO, clampISO, daysBetweenISO, fitSlicerTicks, slicerTicks, type SlicerPreset, formatPeriod } from "@/lib/domain/dateSlicer";
+import { formatDate } from "@/lib/domain/format";
 import { TableExport } from "@/components/TableExport";
 import { PhoneFold } from "@/components/FilterControls";
 import { LiftedBar } from "@/components/LiftedBar";

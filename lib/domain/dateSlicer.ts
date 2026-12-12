@@ -1,6 +1,7 @@
 // The date slicer's arithmetic — pure, shared by every page that filters by
 // date, so "Last 7 days" means the same seven days everywhere.
 import { MONTH_SHORT, parseISODate } from "./dates";
+import { formatDate } from "./format";
 
 const DAY_MS = 86_400_000;
 // fixed names (MONTH_SHORT), not the locale's — the server and the browser must print the same text
@@ -84,6 +85,9 @@ export function slicerMin(keys: readonly PresetKey[], todayISO: string, ...days:
   const picks = slicerPresets(keys.filter((k) => k !== "overdue"), todayISO).map((p) => p.from);
   return [todayISO, ...picks, ...days].filter((d): d is string => !!d).sort()[0];
 }
+
+/** A period as the date filter writes it: "Tue 8 Dec", or "Sun 6 Dec → Tue 8 Dec". */
+export const formatPeriod = (from: string, to: string): string => (from === to ? formatDate(from) : `${formatDate(from)} → ${formatDate(to)}`);
 
 /** Where a slicer's strip ends: the latest of today and each day given (the newest with data, the day picked). */
 export function slicerMax(todayISO: string, ...days: (string | null | undefined)[]): string {
