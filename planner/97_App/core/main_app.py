@@ -259,21 +259,20 @@ def sync_library(root=None, fresh=False):
         return None
     with _LIB_LOCK:
         now = time.time()
-        if not fresh and _LIB['ok'] is not None and now - _LIB['at'] < TTL:
-            return _LIB['ok']
+        if not fresh and _LIB['ok'] and now - _LIB['at'] < TTL:      # only a success is reused: a failure tries again
+            return True
+        root, written = root or db.library_root(), []
         try:
             files = (_get('/api/planning/library', cache=False, timeout=ORDERS_TIMEOUT) or {}).get('files') or {}
-        except RuntimeError as e:
-            _LIB.update(at=now, ok=False, error=f'{e}; the library files on disk are used', written=[])
+            for rel in LIBRARY_FILES:
+                if not isinstance(files.get(rel), str):
+                    continue
+                path, data = os.path.join(root, rel), files[rel].encode('utf-8')
+                if db.read_bytes(path) != data:
+                    db._atomic_write(path, data)
+                    written.append(rel)
+        except Exception as e:      # never stops a build: it plans on the files on disk, and says so
+            _LIB.update(at=now, ok=False, error=f'{e}; the library files on disk are used', written=written)
             return False
-        root = root or db.library_root()
-        written = []
-        for rel in LIBRARY_FILES:
-            if rel not in files:
-                continue
-            path, data = os.path.join(root, rel), files[rel].encode('utf-8')
-            if db.read_bytes(path) != data:
-                db._atomic_write(path, data)
-                written.append(rel)
         _LIB.update(at=now, ok=True, error=None, written=written)
         return True

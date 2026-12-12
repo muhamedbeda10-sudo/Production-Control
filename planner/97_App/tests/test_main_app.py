@@ -229,6 +229,15 @@ class LibrarySyncTest(unittest.TestCase):
         self.assertFalse(M.sync_library(self.root, fresh=True))
         self.assertEqual(open(self.cut, 'rb').read(), b'thk_mm,min\n1.5,9\n')
         self.assertIn('the library files on disk are used', M.library_status()['error'])
+        # a failure is not kept: once the app answers, the next run is in step
+        LIBRARY[:] = [{'files': {'02_Machines/sheet_cut_times.csv': 'thk_mm,min\n1.5,7\n'}}]
+        self.assertTrue(M.sync_library(self.root))
+        self.assertEqual(open(self.cut, 'rb').read(), b'thk_mm,min\n1.5,7\n')
+
+    def test_an_answer_not_of_files_never_stops_a_build(self):
+        LIBRARY[:] = [{'files': ['not', 'a', 'map']}]
+        self.assertFalse(M.sync_library(self.root, fresh=True))
+        self.assertEqual(open(self.cut, 'rb').read(), b'thk_mm,min\n1.5,9\n')
 
     def test_not_connected_reads_the_files(self):
         os.environ.pop('PLANNING_SHARED_KEY')
