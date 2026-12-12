@@ -119,7 +119,9 @@ export type DayUnits = Partial<Record<"default" | Assy, number>>;
 /** one day's own limit (holiday = 0, short day = 15) */
 export interface CapacityChange { date: string; units: Partial<Record<Assy, number>> }
 export interface Shortage { material: string; thk: number; size: string; until: string }
-export interface Scenario { urgent?: UrgentOrder[]; capacity?: CapacityChange[]; shortage?: Shortage[] }
+/** ADR 0056: a laser (plan code BOD1 / BOD2) down from a day to a day, both included */
+export interface LaserDown { machine: string; from: string; to: string }
+export interface Scenario { urgent?: UrgentOrder[]; capacity?: CapacityChange[]; shortage?: Shortage[]; laser_down?: LaserDown[] }
 
 // ---------------------------------------------------------------- D079-D082 plan / nesting methods, build days
 export type AutoPlanMethod = "as_file" | "by_model" | "complete_sets" | "least_scrap";
@@ -224,6 +226,8 @@ export interface SimKpis {
   days: number; sets: number; issued: number; net: number; waste: number; blocks: number; late_units: number;
   late_unit_days: number; max_late_days: number; units_with_due: number; units_without_due: number; avg_set_day: number;
   obj_delivery: number; obj_sets: number; obj_sheets: number;
+  /** ADR 0056: the What-if's lasers down and the plate thicknesses no laser up cuts per date */
+  laser_down?: { windows: { machine: string; start: string; end: string }[]; closed: Record<string, number[]> } | null;
 }
 export interface SimDay { day: string; date: string; sets: number; issued: number; net: number; blocks: number; waste: number; late_units: number; capacity: number }
 export interface SimLate { day: string; model: string; so: string; assy: string; set_k: number; due: string; late_days: number }

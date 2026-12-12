@@ -5,7 +5,7 @@
 # D074 (D035 same inputs = same plan): the scheduler code is PINNED in the plan folder (_scheduler/, copied from
 # 99_Scripts/tx/scheduler on the folder's first run), so a later code change cannot change a re-run of this folder; the
 # code + input hashes are written to schedule_report.json 'inputs' (fingerprint) for every run.
-import glob, hashlib, json, os, shutil, sys
+import datetime as dt, glob, hashlib, json, os, shutil, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); CL = os.path.normpath(os.path.join(HERE, '..', '..'))
 PIN = os.path.join(HERE, '_scheduler')
 if not os.path.isdir(PIN):
@@ -129,7 +129,10 @@ def main():
     CAP = S.capacity_of(P)
     print('day capacity (D074, the only limit): units per assembly', CAP['per_day_units'], '| overrides:', {str(k): v for k, v in sorted(cap.items())} or '-', '| no sheets / hours limit', '| order (D075):', CAP['week_priority'], '| CB own days:', CAP['cb_own'])
     INP = inputs_fingerprint(P, RUNPLAN)
-    rep = S.solve(orders, need, rate, start, W, P.get('priority_first') or [], cap, short, mo_of, lead_days=int(P.get('lead_days', S.LEAD_DAYS)), **CAP)
+    laser = S.laser_of(P, RUNPLAN, start)                         # ADR 0056: a What-if's laser down used in the plan
+    if laser: print('laser down (ADR 0056):', json.dumps(laser.info()))
+    rep = S.solve(orders, need, rate, start, W, P.get('priority_first') or [], cap, short, mo_of, lead_days=int(P.get('lead_days', S.LEAD_DAYS)),
+                  laser=laser, **CAP)
     rep['inputs'] = INP
     # Build info (build_xlsx3.py reads _run/plan/capacity.json): the day limits this plan was made with
     json.dump(dict(per_day_units=CAP['per_day_units'], capacity_overrides=[dict(date=str(k), units=v) for k, v in sorted(cap.items())],
@@ -149,6 +152,13 @@ def main():
         os.path.join(HERE, 'overflow.csv'), index=False, lineterminator='\n')
     rep['build_days'] = BD
     json.dump({d: rep['sched'][d] for d in inweek}, open(os.path.join(RUNPLAN, 'sched.json'), 'w', newline='\n'), indent=1)
+    # ADR 0056: the lasers down per plan day, for the day's laser share in plan.py (no file = every laser up)
+    LDF = os.path.join(RUNPLAN, 'laser_down.json')
+    if os.path.exists(LDF): os.remove(LDF)
+    if laser:
+        import laser_down as LD
+        down = {k: sorted(LD.down_on(laser.wins, dt.date.fromisoformat(DATE[k]))) for k in rep['sched']}
+        json.dump({k: v for k, v in down.items() if v}, open(LDF, 'w', newline='\n'), indent=1)
     # D184: a build of some days also gets the schedule of the plan they are days of (sched_week.json): plan.py makes its
     # rows, the nesting walks through it, and only the days of sched.json are written. No file = the build makes its whole plan
     week = plan_days(rep, DATE, BD, inweek)

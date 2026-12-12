@@ -23,6 +23,7 @@ def rates_pass(W, P):
     orders, _cut_ahead, od_info = OD.backlog(W, orders, start)
     S.write_rates(orders, PLAN, mo_of)
     env = dict(os.environ, CL_ROOT=CL, PYTHONUTF8='1', PYTHONIOENCODING='utf-8')
+    if P.get('machines'): env['PLAN_MACHINES'] = json.dumps(P['machines'], sort_keys=True)     # ADR 0056: as a build
     r = subprocess.run([sys.executable, 'plan.py'], cwd=PLAN, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     if r.returncode: sys.exit('plan.py (rates) failed: ' + r.stderr[-800:])
     return orders, need, start, S.read_rates(PLAN), mo_of, od_info
@@ -37,13 +38,14 @@ def main():
     base_orders = [o for o in orders if o['src'] != 'what-if']
     out = {}
     sc = P.get('scenario') or {}
-    has_sc = any(sc.get(k) for k in ('urgent', 'capacity', 'shortage'))
+    has_sc = any(sc.get(k) for k in ('urgent', 'capacity', 'shortage', 'laser_down'))
     cap, short = S.scenario_args(P)
+    laser = S.laser_of(P, PLAN, start)                      # ADR 0056: the scenario's lasers down (the base has none)
     from concurrent.futures import ThreadPoolExecutor        # each solve runs its seeds in its own processes
     with ThreadPoolExecutor(2) as ex:
         ld = int(P.get('lead_days', S.LEAD_DAYS))      # D067 cutting lead before the weekly plan date
         fb = ex.submit(S.solve, base_orders, need, rate, start, Wt, pf, None, None, mo_of, lambda *a: None, ld, **S.capacity_of(P))
-        fs = ex.submit(S.solve, orders, need, rate, start, Wt, pf, cap, short, mo_of, lambda *a: None, ld, **S.capacity_of(P)) if has_sc else None
+        fs = ex.submit(S.solve, orders, need, rate, start, Wt, pf, cap, short, mo_of, lambda *a: None, ld, laser=laser, **S.capacity_of(P)) if has_sc else None
         out['base'] = fb.result(); out['scenario'] = fs.result() if fs else None
     if out['scenario']:
         b = {(u['model'], u['so'], u['assy'], d): u['units'] for d, v in out['base']['sched'].items() for u in v}

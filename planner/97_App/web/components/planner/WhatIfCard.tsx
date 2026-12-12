@@ -8,7 +8,7 @@ import type { Assy } from "@/lib/api";
 import { ErrorState } from "@/components/DataTable";
 import { Alert, EmptyState, SectionCard } from "@/components/primitives";
 import { useToast } from "@/components/Toast";
-import { emptyScenario, ScenarioEditor, scenarioProblems, toScenario, type ScenarioDraft } from "@/components/planner/ScenarioEditor";
+import { emptyScenario, ScenarioEditor, scenarioProblems, scenarioSize, toScenario, type ScenarioDraft } from "@/components/planner/ScenarioEditor";
 import { SimResults } from "@/components/planner/SimResults";
 
 // What-if inside the one New-plan workflow (Beda 03-12: no duplicate screens). Same inputs as the plan above; the
@@ -33,7 +33,7 @@ export function WhatIfCard({ base, blocked, models, start, dayUnits, applied, on
   usePoll(load, 3000, running);
 
   const probs = scenarioProblems(draft);
-  const has = draft.urgent.length + draft.capacity.length + draft.shortage.length > 0;
+  const has = scenarioSize(draft) > 0;
   const draftKey = JSON.stringify(toScenario(draft));
   const problems = [blocked, !has && "Add at least one change", ...probs, running && "A what-if is running"].filter(Boolean) as string[];
 
@@ -50,11 +50,11 @@ export function WhatIfCard({ base, blocked, models, start, dayUnits, applied, on
   const isApplied = applied !== null && JSON.stringify(applied) === draftKey;
 
   return (
-    <SectionCard icon={FlaskConical} title="5. What-if (optional)" description="Try an urgent order, a day with less cutting, or a material shortage on this plan before you build with it">
+    <SectionCard icon={FlaskConical} title="5. What-if (optional)" description="Try an urgent order, a day with less cutting, a material shortage or a laser down on this plan before you build with it">
       <div className="space-y-4">
         {applied && (
           <Alert tone="info">
-            The plan preview is built <b>with changes</b> ({applied.urgent?.length ?? 0} urgent · {applied.capacity?.length ?? 0} capacity · {applied.shortage?.length ?? 0} shortage).
+            The plan preview is built <b>with changes</b> ({applied.urgent?.length ?? 0} urgent · {applied.capacity?.length ?? 0} capacity · {applied.shortage?.length ?? 0} shortage · {applied.laser_down?.length ?? 0} laser down).
             <button type="button" className="btn btn-ghost btn-sm ms-2" onClick={() => onApply(null)}><Undo2 size={13} aria-hidden />Build without them</button>
           </Alert>
         )}

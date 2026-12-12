@@ -9,8 +9,8 @@
 # Default weights balanced 1 / 1 / 1; one objective = 1 / 0.01 / 0.01; or any mix.
 # Day capacity (D074, Beda 03-12 07:53): the ONLY limit is 30 units of EACH assembly per day (per_day_units, per assembly;
 # capacity_overrides per date, 0 = holiday). No sheets-per-day or Bodor-hours limit until Beda adds machine parameters
-# (sheet use stays an objective, hours stay information). What-if: urgent orders, units per date (machine down), material
-# shortage (block not available before a date).
+# (sheet use stays an objective, hours stay information). What-if: urgent orders, units per date, material shortage (block
+# not available before a date), a laser down (laser_down.py, ADR 0056: a plate no laser up cuts waits for another day).
 # Horizon (D075, Beda 03-12 08:05): ONE WEEK. Order = backlog first (oldest plan / week first, D069), then due date; due
 # dates set the ORDER only, never the day (the search may reorder sets of the same class + due, e.g. for sheet use). Days are
 # packed full from the first day (30 of each assembly). What does not fit by the week's last working day (week_end) is
@@ -186,9 +186,10 @@ def set_vectors(sets, rate):
 # ---------------------------------------------------------------- core
 class Problem:
     def __init__(self, sets, vec, start, weights, cap=None, shortage=None, max_days=200, per_day_units=None, week_end=None,
-                 week_priority='backlog_first', method=None):
+                 week_priority='backlog_first', method=None, laser=None):
         """cap = capacity_overrides {date: {assy: units}} (0 = holiday; an omitted assembly uses per_day_units).
-        per_day_units = {assy: units} (D074: the ONLY day limit, 30 of each assembly; no sheets / hours limit)."""
+        per_day_units = {assy: units} (D074: the ONLY day limit, 30 of each assembly; no sheets / hours limit).
+        laser = laser_down.LaserDown (ADR 0056): a set with a laser plate of a thickness closed on a date is not cut then."""
         self.S, self.V, self.start, self.max_days = sets, vec, start, max_days
         self.U = per_day_units_of(per_day_units)
         self.SA = [tuple(s['assy']) for s in sets]
@@ -205,6 +206,14 @@ class Problem:
         self.cap = cap or {}                     # date -> {assy: units} for that day (what-if / holiday)
         self.short = shortage or []              # [(block, available_from_date)]
         self.dates = work_days_from(start, max_days)
+        self.laser = laser
+        self._lblock = {}                        # day index -> the sets a laser down keeps off that day (ADR 0056)
+        if laser is not None and laser.closed:
+            lt = [laser.of_set(s) for s in sets]
+            for d, dd in enumerate(self.dates):
+                c = laser.closed.get(dd)
+                if c: self._lblock[d] = frozenset(s for s in range(len(sets)) if lt[s] & c)
+        self._restricted = bool(self.short or self._lblock)       # the fill asks allowed() only then
         if method is not None and method not in PLAN_METHODS: raise SystemExit(f'plan_method must be one of {PLAN_METHODS}, got {method!r}')
         self.method = method
         # a Problem is not changed after it is made: these keep what the search asks for thousands of times
@@ -232,7 +241,11 @@ class Problem:
 
     def allowed(self, s, d):
         dd = self.dates[d]
-        return not any(b in self.V[s] and dd < frm for b, frm in self.short)
+        return not any(b in self.V[s] and dd < frm for b, frm in self.short) and not self.laser_closed(s, d)
+
+    def laser_closed(self, s, d):
+        """ADR 0056: on day d no laser up cuts a laser plate of set s"""
+        return s in self._lblock.get(d, ())
 
     # ------------------------------------------------ D079 plan methods: latest feasible day + guarded fill
     def due_index(self, due):
@@ -327,7 +340,7 @@ class Problem:
         carry = those of the days before; tiers = the lists of tiers 2, 3, 4 (what is left of them). masks gets the
         assemblies that are full (bit k = ASSY[k]) before each tier is read: what the search needs to know from which
         day a moved set can change the plan."""
-        U, ai, am, short, every = self._units[d], self._ai, self._am, self.short, self._all
+        U, ai, am, short, every = self._units[d], self._ai, self._am, self._restricted, self._all
         cnt = [0] * len(U); took, wait, full = [], [], 0
         for k, u in enumerate(U):
             if u <= 0: full |= 1 << k
@@ -671,7 +684,8 @@ def report(P, days, orders, obj, mo_of):
              avg_set_day=round(sum((d + 1) * len(ss) for d, ss in enumerate(days)) / max(1, len(S)), 2),
              obj_delivery=round(obj[0], 2), obj_sets=round(obj[1], 2), obj_sheets=round(obj[2], 2),
              week_priority=P.week_priority, plan_method=P.method or 'legacy (D075)',
-             due_infeasible_sets=len(getattr(P, 'alap_late', []) or []), per_day_units=P.U, capacity_overrides={str(k): v for k, v in sorted(P.cap.items())}, tn_tc_joined=sum(s.get('paired', 0) for s in S))
+             due_infeasible_sets=len(getattr(P, 'alap_late', []) or []), per_day_units=P.U,
+             laser_down=P.laser.info() if P.laser is not None else None, capacity_overrides={str(k): v for k, v in sorted(P.cap.items())}, tn_tc_joined=sum(s.get('paired', 0) for s in S))
     k.update(week_report(P, days))
     ov = defaultdict(int)
     if P.week_end:
@@ -758,15 +772,15 @@ def batch_days(P, days, batch):
 
 def solve(orders, need, rate, start, weights, priority_first=(), cap=None, shortage=None, mo_of=lambda m, s: '-', log=print,
           lead_days=LEAD_DAYS, per_day_units=None, workers=None, week_end=None, week_priority='backlog_first', cb_own=True,
-          plan_method=None, manual_days=None, batch=None):
+          plan_method=None, manual_days=None, batch=None, laser=None):
     if plan_method == 'manual':          # D190: Beda's own layout, checked and reported like a method's plan (manual.py)
         import manual
         return manual.solve_manual(orders, need, rate, start, weights, priority_first, cap, shortage, mo_of, log, lead_days,
-                                   per_day_units, week_end, week_priority, cb_own, manual_days)
+                                   per_day_units, week_end, week_priority, cb_own, manual_days, laser)
     sets = make_sets(orders, need, priority_first, lead_days, cb_own)
     vec = set_vectors(sets, rate)
     P = Problem(sets, vec, start, weights, cap, shortage, per_day_units=per_day_units, week_end=week_end, week_priority=week_priority,
-                method=plan_method)
+                method=plan_method, laser=laser)
     res = optimise(P, log, workers)
     days, brep = batch_days(P, res['days'], batch)            # D211: whole batches of a model on one day
     hard_checks(P, days)
@@ -843,6 +857,15 @@ def read_rates(runplan):
     LR = pd.read_pickle(os.path.join(runplan, 'L.pkl'))
     LR = LR.assign(blk=LR.mat.fillna('MS HR') + '|' + LR.thk.astype(str) + '|' + LR['size'])
     return rates_of(LR)
+
+
+def laser_of(P, runplan, start, max_days=200):
+    """ADR 0056: the What-if's lasers down (sched_params scenario laser_down) as the Problem reads them, from the rates
+    pass rows (<runplan>/L.pkl) and Plant setup (PLAN_MACHINES). None = no laser down."""
+    import laser_down as LD
+    if not LD.windows(P.get('scenario')): return None
+    import pandas as pd
+    return LD.of_params(P, pd.read_pickle(os.path.join(runplan, 'L.pkl')), work_days_from(start, max_days))
 
 
 def rates_of(LR):

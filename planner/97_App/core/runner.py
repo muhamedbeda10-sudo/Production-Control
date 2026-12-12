@@ -504,6 +504,7 @@ def _sim_folder(cfg, did, pv, folder, start_date, first, weights, tracker_id, sc
     if wpf: P['weekly_sheet'] = pv['weekly']['sheet']
     P.update(demand_id=did, tracker_id=tracker_id, nest_method=nest_method_value(nest_method))
     if nest_preview: P['nest_preview'] = nest_preview          # D081 rough nesting preview: 'all' (compare) or the method
+    P['machines'] = plan_machines()           # ADR 0056: Plant setup's lasers and ranges, as a build gets them (None = not known)
     _write_backlog(cfg, folder)                # audit 03-12: the what-if takes the same open backlog as a build
     json.dump(P, open(os.path.join(folder, 'sched_params.json'), 'w', encoding='utf-8', newline='\n'), indent=1, ensure_ascii=False)
     return P
