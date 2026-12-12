@@ -136,6 +136,23 @@ const put = (row: LibRow, field: string, v: unknown) => {
   if (v !== null) sub[field.slice(dot + 1)] = v;
 };
 
+/** A row's cells as the file writes them, in the columns' order (what the screen shows and edits). */
+export const cellsOf = (spec: LibTableSpec, row: LibRow): string[] => spec.columns.map((c) => writeCell(c, get(row, c.field)));
+
+/** A row's key as text (null for a table whose rows are their place: its id). */
+export const keyOf = (spec: LibTableSpec, row: LibRow): string => String(spec.key ? get(row, spec.key) : row.id);
+
+/** Typed cells read back into a row (the fields the database keeps), or the cells' issues by header. */
+export function rowOfCells(spec: LibTableSpec, cells: readonly string[]): { row: LibRow } | { issues: Record<string, string> } {
+  const row: LibRow = {}, issues: Record<string, string> = {};
+  spec.columns.forEach((c, i) => {
+    const got = readCell(c, (cells[i] ?? "").trim());
+    if ("error" in got) issues[c.header] = got.error;
+    else put(row, c.field, got.value);
+  });
+  return Object.keys(issues).length ? { issues } : { row };
+}
+
 /** The table's rows as the planner's file: the header line, then a line a row, each ending in "\n". */
 export function toCsv(spec: LibTableSpec, rows: readonly LibRow[]): string {
   const lines = [spec.columns.map((c) => csvCell(c.header)).join(",")];

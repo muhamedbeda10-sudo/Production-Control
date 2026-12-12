@@ -18,7 +18,7 @@ import { TYPED_SOURCE, type MapLineFields, type PartsMapChange } from "@/lib/tra
 import type { MapLibrary, MapRowView, PartsMapView } from "@/lib/server/partsMap";
 import { norm, partWords, type LibraryChoice, type LinkedPart } from "@/lib/tracking/partsMap";
 
-// Plan orders › Parts maps (#386): any map of the line — a transformer BOM's, or the LV panels' / meter boxes' generic
+// Admin › Planning library › Parts maps (#386; moved from Plan orders by ADR 0043): any map of the line — a transformer BOM's, or the LV panels' / meter boxes' generic
 // map their papers number parts by — with its lines; each line edited, voided (kept, struck through) or put back, and a
 // line added, one change at a time: the form, then the review (every MO whose figures move), then Confirm, kept in
 // Change history. The transformers' BOMs with no map, seeded from the cutting library, stay below (#268).
@@ -29,8 +29,8 @@ type Reviewed = Extract<Awaited<ReturnType<typeof reviewMapLine>>, { ok: true }>
 const lineWords = (r: { component: string; partNo: number | null; name: string }) => `${r.component} #${r.partNo ?? "?"} ${r.name}`.trim();
 const fromOf = (r: MapRowView) => (!r.app ? "Sheet" : r.source === TYPED_SOURCE ? "Typed" : "Library");
 
-export function PartsMaps({ line }: { line: ProductLine }) {
-  const [model, setModel] = useState("");
+export function PartsMaps({ line, initialModel = "" }: { line: ProductLine; initialModel?: string }) {
+  const [model, setModel] = useState(initialModel);
   const [view, setView] = useState<PartsMapView | null>(null);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
@@ -57,7 +57,7 @@ export function PartsMaps({ line }: { line: ProductLine }) {
     group: m.lines ? "With a map" : "No map yet",
   }));
   const saved = (what: string) => { setChange(null); setDone(what); load(model); };
-  const withLib = !!view?.library?.reachable; // a TR map, the library read: each line beside its drawings (#391)
+  const withLib = !!view?.library; // a TR map: each line beside its drawings (#391)
   const open = (c: Change) => { setDone(""); setChange(c); };
 
   return (
@@ -120,7 +120,7 @@ export function PartsMaps({ line }: { line: ProductLine }) {
         {view?.library && <LibraryGaps library={view.library} />}
       </section>
       {line === "TR" && <PartsMapGaps onSaved={() => load(model)} />}
-      {change && view?.model && <MapChangeModal line={line} model={view.model} parts={view.parts} library={view.library?.reachable ? view.library.parts : null} change={change} onClose={() => setChange(null)} onSaved={saved} />}
+      {change && view?.model && <MapChangeModal line={line} model={view.model} parts={view.parts} library={view.library?.parts ?? null} change={change} onClose={() => setChange(null)} onSaved={saved} />}
       {historyOf && <HistoryModal title={historyOf.title} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
     </div>
   );
@@ -246,10 +246,9 @@ function LineLinks({ row }: { row: MapRowView }) {
   );
 }
 
-/** The BOM's cut parts no live line takes (a drawing the papers never count), or why the links cannot be shown. */
+/** The BOM's cut parts no live line takes (a drawing the papers never count). */
 function LibraryGaps({ library }: { library: MapLibrary }) {
-  if (!library.reachable) return <p className="border-t px-3 py-2 text-sm text-muted" role="status">The cutting library could not be read just now: the lines&apos; drawings are not shown.</p>;
-  if (!library.parts.length) return <p className="border-t px-3 py-2 text-sm text-muted">The cutting library has no cut parts for this BOM: add it to the library (Planning) to link its drawings.</p>;
+  if (!library.parts.length) return <p className="border-t px-3 py-2 text-sm text-muted">The cutting library has no cut parts for this BOM: add them under Cut parts to link its drawings.</p>;
   if (!library.untaken.length) return <p className="border-t px-3 py-2 text-sm text-ok-fg">Every cut part of this BOM in the library is on a line.</p>;
   return (
     <div className="border-t px-3 py-2 text-sm">

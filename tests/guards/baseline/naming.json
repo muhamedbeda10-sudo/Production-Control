@@ -15,8 +15,7 @@
   },
   "custom plan": {},
   "cutting library": {
-    "components/report/PartsMapGaps.tsx": 2,
-    "components/report/PartsMaps.tsx": 7,
+    "components/report/PartsMaps.tsx": 6,
     "lib/server/partsMap.ts": 2,
     "lib/tracking/partsMap.ts": 2
   },

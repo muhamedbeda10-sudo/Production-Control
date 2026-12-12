@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { partsMapHref } from "@/lib/domain/links";
 import { Select, Checkbox, Segmented } from "@/components/primitives";
 import { TableFrame } from "@/components/DataTable";
 import { useRef, useState, useTransition } from "react";
@@ -15,10 +17,10 @@ import { moShort } from "@/lib/domain/mo";
 import { formatFigure } from "@/lib/domain/format";
 import { screenLineOf } from "@/lib/domain/lines";
 
-// the parts maps load when they are shown (#386): a plan review's "no parts map" list, the Parts maps tab; the Plan
+// the parts maps load when they are shown (#386): a plan review's "no parts map" list (the maps themselves are on Admin ›
+// Planning library, ADR 0043); the Plan
 // Tracker's first load stays within its budget
 const PartsMapGaps = dynamic(() => import("./PartsMapGaps").then((m) => m.PartsMapGaps));
-const PartsMaps = dynamic(() => import("./PartsMaps").then((m) => m.PartsMaps), { loading: () => <p className="text-sm text-muted" role="status">Reading the parts maps…</p> });
 
 // "Plan orders" on the Plan Tracker (Beda 09-12 18:01, D219 + D220; LV / MB #243): a monthly plan file (MM-YYYY
 // sheet) — the transformers', the LV panels' (Sub-Station) or the meter boxes' — or one order added / changed by hand,
@@ -156,7 +158,7 @@ function ReviewView({ review, fix }: { review: PlanReview; fix?: { ticked: Reado
   );
 }
 
-type Mode = "file" | "order" | "maps";
+type Mode = "file" | "order";
 const BLANK: TypedOrder = { month: "", mo: "", bom: "", qty: 0, fg: "", soi: "", kva: null, kv: "", type: "", remark: "", coreOsp: false, tankOsp: false };
 const BOX_BLANK: TypedBoxOrder = { month: "", mo: "", product: "", fg: "", soi: "", design: "", sec: "", qty: 0, osp: false };
 
@@ -360,8 +362,10 @@ export function PlanOrders({ plans, onClose }: { plans: readonly PlanKind[]; onC
               <Segmented className="self-start" label="What to change" value={mode} onChange={toMode} disabled={busy} options={[
                 { value: "file", label: "Monthly file" },
                 { value: "order", label: "One order" },
-                { value: "maps", label: "Parts maps" },
               ]} />
+            )}
+            {editing && (
+              <p className="text-xs text-muted">The parts maps are on <Link className="underline" href={partsMapHref(screenLineOf(plan) ?? "TR")}>Admin › Planning library › Parts maps</Link>.</p>
             )}
             {editing && mode === "file" && (
               <div className="flex flex-wrap items-center gap-3">
@@ -369,7 +373,6 @@ export function PlanOrders({ plans, onClose }: { plans: readonly PlanKind[]; onC
                 <span className="text-xs text-muted">{FILE_HINT[plan]}</span>
               </div>
             )}
-            {editing && mode === "maps" && <PartsMaps key={plan} line={screenLineOf(plan)!} />}
             {editing && mode === "order" && (plan === "TX"
               ? <OrderForm order={order} setOrder={(o) => { if (o.mo !== order.mo) { setFound(null); setSplit([]); } setOrder(o); setError(null); }} months={months} found={found} split={split} onMonth={find} onFind={() => find()} busy={busy} />
               : <BoxOrderForm plan={plan} order={box} setOrder={(o) => { if (o.mo !== box.mo) { setFound(null); setSplit([]); } setBox(o); setError(null); }} months={months} found={found} split={split} onMonth={find} onFind={() => find()} busy={busy} />)}
@@ -399,8 +402,8 @@ export function PlanOrders({ plans, onClose }: { plans: readonly PlanKind[]; onC
           <ModalActions>
             <button type="button" className="btn btn-ghost" onClick={close} disabled={busy}>{review ? "Cancel" : "Close"}</button>
             {(review || done) && <button type="button" className="btn btn-ghost" onClick={() => toMode(mode)} disabled={busy}>{mode === "file" ? "Another file" : "Another order"}</button>}
-            {editing && mode !== "maps" && aiCols && <button type="button" className="btn btn-primary" onClick={() => read()} disabled={busy}>{busy ? "Checking…" : "Use these columns"}</button>}
-            {editing && mode !== "maps" && !aiCols && <button type="button" className="btn btn-primary" onClick={() => read()} disabled={busy || (mode === "file" ? !file : !mo.trim())}>{busy ? "Checking…" : "Review"}</button>}
+            {editing && aiCols && <button type="button" className="btn btn-primary" onClick={() => read()} disabled={busy}>{busy ? "Checking…" : "Use these columns"}</button>}
+            {editing && !aiCols && <button type="button" className="btn btn-primary" onClick={() => read()} disabled={busy || (mode === "file" ? !file : !mo.trim())}>{busy ? "Checking…" : "Review"}</button>}
             {review && changes > 0 && <button type="button" className="btn btn-primary" onClick={confirm} disabled={busy || (!!why && !reason.trim())}>{busy ? "Saving…" : `Confirm ${changes} change${changes === 1 ? "" : "s"}`}</button>}
           </ModalActions>
         </Modal>

@@ -155,7 +155,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
       { href: "/admin/workers", label: "Workers", full: "Production Workers", icon: "workers", title: "The shop-floor people of every department", open: adminOpen("/admin/workers", "workers.manage"), on: under("/admin/workers") },
     ] }),
     page({ id: "library", label: "Planning library", icon: "library", views: [
-      { href: plannerHref(PLANNER_LIBRARY), label: "Library", full: "Planning library", icon: "library", title: "The tables every plan is built from", open: planning, on: framed === PLANNER_LIBRARY },
+      { href: "/admin/library", label: "Library", full: "Planning library", icon: "library", title: "The tables every plan is built from, and the parts maps (ADR 0043)", open: a.canSee("/admin/library"), on: under("/admin/library") || framed === PLANNER_LIBRARY },
       { href: plannerHref(PLANNER_DATABASE), label: "Database", full: "Planning database", icon: "database", title: "The library's database and its files, kept in step", open: planning && a.isAdmin, on: framed === PLANNER_DATABASE },
     ] }),
     page({ id: "users", label: "Users", icon: "users", views: [

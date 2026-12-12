@@ -1,23 +1,146 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { LIB_TABLES, toCsv, type LibRow, type LibTableSpec } from "@/lib/domain/planLibrary";
+import { UserError } from "@/lib/server/errors";
+import {
+  LIB_TABLES, cellsOf, keyOf, libTable, rowOfCells, toCsv, unknownModels,
+  type LibCellKind, type LibRow, type LibTableId, type LibTableSpec,
+} from "@/lib/domain/planLibrary";
+import type { LibraryChangeInput } from "@/lib/schemas/planLibrary";
 
-// The planning library as the app keeps it (ADR 0043, #418): a table's rows in the file's order, and the table as the
-// planner's file (the planner reads it back through GET /api/planning/library, #418 phase 2).
+// The planning library as the app keeps it (ADR 0043, #418): a table's rows in the file's order, the tables as the
+// planner's files (GET /api/planning/library), and Admin › Planning library's reads and changes (each reviewed, then
+// confirmed; the audit triggers keep who, when, old and new in Change history).
 
-const reader: Record<LibTableSpec["model"], () => Promise<LibRow[]>> = {
-  LibModel: () => prisma.libModel.findMany({ orderBy: { ord: "asc" } }),
-  LibCutPart: () => prisma.libCutPart.findMany({ orderBy: { ord: "asc" } }),
-  LibGap: () => prisma.libGap.findMany({ orderBy: [{ ord: "asc" }, { id: "asc" }] }),
-  LibSheetCutTime: () => prisma.libSheetCutTime.findMany({ orderBy: { ord: "asc" } }),
-  LibFinRate: () => prisma.libFinRate.findMany({ orderBy: { ord: "asc" } }),
+type Delegate = {
+  findMany(a: object): Promise<LibRow[]>;
+  findUnique(a: object): Promise<LibRow | null>;
+  aggregate(a: object): Promise<{ _max: { ord: number | null } }>;
+  create(a: object): Promise<unknown>;
+  updateMany(a: object): Promise<{ count: number }>;
+  deleteMany(a: object): Promise<{ count: number }>;
 };
+const DELEGATE: Record<LibTableSpec["model"], Delegate> = {
+  LibModel: prisma.libModel as unknown as Delegate,
+  LibCutPart: prisma.libCutPart as unknown as Delegate,
+  LibGap: prisma.libGap as unknown as Delegate,
+  LibSheetCutTime: prisma.libSheetCutTime as unknown as Delegate,
+  LibFinRate: prisma.libFinRate as unknown as Delegate,
+};
+const ORDER = (spec: LibTableSpec) => (spec.key ? [{ ord: "asc" }] : [{ ord: "asc" }, { id: "asc" }]);
 
 /** A table's rows, in the file's order. */
-export const libraryRows = (spec: LibTableSpec): Promise<LibRow[]> => reader[spec.model]();
+export const libraryRows = (spec: LibTableSpec, where: object = {}): Promise<LibRow[]> =>
+  DELEGATE[spec.model].findMany({ where, orderBy: ORDER(spec) });
 
 /** Every table as the planner's file: { file: csv text }. */
 export async function libraryFiles(): Promise<Record<string, string>> {
   const files = await Promise.all(LIB_TABLES.map(async (s) => [s.file, toCsv(s, await libraryRows(s))] as const));
   return Object.fromEntries(files);
+}
+
+export interface LibraryRowView { key: string; version: string; cells: string[]; unknownModel: boolean }
+export interface LibraryView {
+  table: LibTableId;
+  title: string;
+  file: string;
+  /** The column that names a row (not changed once the row is there), null: rows are their place. */
+  keyHeader: string | null;
+  columns: { header: string; kind: LibCellKind; required: boolean }[];
+  /** The models a parts list or a gap list may be read by; the one shown. */
+  models: string[];
+  model: string | null;
+  rows: LibraryRowView[];
+  /** Rows of this table (all of them, not only the model shown). */
+  total: number;
+  /** Parts / gaps naming a model the Models table does not list. */
+  unknownModels: string[];
+}
+
+const byModel = (spec: LibTableSpec) => spec.id === "parts" || spec.id === "gaps";
+
+/** A table for the screen: a parts list one model at a time (the first model when none is asked), the rest whole. */
+export async function libraryView(table: LibTableId, model: string | null): Promise<LibraryView> {
+  const spec = libTable(table)!;
+  const keyCol = spec.columns.find((c) => c.field === spec.key) ?? null;
+  const models = (await prisma.libModel.findMany({ orderBy: { ord: "asc" }, select: { modelId: true } })).map((m) => m.modelId);
+  const unknown = byModel(spec) ? unknownModels(models, await DELEGATE[spec.model].findMany({ distinct: ["modelId"], select: { modelId: true } })) : [];
+  const shown = byModel(spec) ? model ?? (spec.id === "parts" ? models[0] ?? null : null) : null;
+  const rows = await libraryRows(spec, shown ? { modelId: shown } : {});
+  const total = shown ? await (spec.id === "parts" ? prisma.libCutPart.count() : prisma.libGap.count()) : rows.length;
+  const bad = new Set(unknown);
+  return {
+    table, title: spec.title, file: spec.file, keyHeader: keyCol?.header ?? null,
+    columns: spec.columns.map((c) => ({ header: c.header, kind: c.kind, required: !!c.required })),
+    models: [...models, ...unknown.filter((m) => !models.includes(m))], model: shown,
+    rows: rows.map((r) => ({ key: keyOf(spec, r), version: (r.updatedAt as Date).toISOString(), cells: cellsOf(spec, r), unknownModel: bad.has(String(r.modelId)) })),
+    total, unknownModels: unknown,
+  };
+}
+
+export interface LibraryReview {
+  /** What changes, cell by cell (an added row: every filled cell; a deleted row: every cell, to blank). */
+  changes: { header: string; from: string; to: string }[];
+  /** Said before Confirm, never refusing: a part or gap of a model the library does not list. */
+  warnings: string[];
+}
+
+const STALE = "Someone changed this row since you opened it: refresh the page and do it again.";
+
+const whereOf = (spec: LibTableSpec, key: string) => (spec.key ? { [spec.key]: key } : { id: Number(key) });
+
+/** A change checked against the rules and the row as it is now; refuses with the cells' issues by header. */
+async function check(input: LibraryChangeInput) {
+  const spec = libTable(input.table)!;
+  const d = DELEGATE[spec.model];
+  const was = input.key === null ? null : await d.findUnique({ where: whereOf(spec, input.key) });
+  if (input.key !== null && !was) throw new UserError("This row is no longer in the library: refresh the page.", "stale");
+  if (was && input.version && (was.updatedAt as Date).toISOString() !== input.version) {
+    throw new UserError(STALE, "stale");
+  }
+  const before = was ? cellsOf(spec, was) : spec.columns.map(() => "");
+  if (input.cells === null) return { spec, d, was, before, after: spec.columns.map(() => ""), row: null };
+  if (input.cells.length !== spec.columns.length) throw new UserError("Some of what was sent is not valid: refresh the page and try again.", "invalid");
+  const got = rowOfCells(spec, input.cells);
+  if ("issues" in got) throw new UserError("Some cells are not right: see each one.", "invalid", got.issues);
+  const row = got.row;
+  if (spec.key && was && String(row[spec.key]) !== input.key) {
+    throw new UserError(`The ${spec.columns.find((c) => c.field === spec.key)!.header} names the row and is not changed: add a new row instead.`, "invalid");
+  }
+  if (spec.key && !was && (await d.findUnique({ where: whereOf(spec, String(row[spec.key])) }))) {
+    throw new UserError(`${row[spec.key]} is already in ${spec.title}.`, "invalid");
+  }
+  return { spec, d, was, before, after: cellsOf(spec, row), row };
+}
+
+const warningsOf = async (spec: LibTableSpec, row: LibRow | null): Promise<string[]> => {
+  if (!row || !byModel(spec) || row.modelId === "ALL") return [];
+  const known = await prisma.libModel.findUnique({ where: { modelId: String(row.modelId) }, select: { modelId: true } });
+  return known ? [] : [`${row.modelId} is not in Models (BOM): the planner plans no order of it until it is.`];
+};
+
+/** What a change does, before Confirm. */
+export async function reviewLibraryChange(input: LibraryChangeInput): Promise<LibraryReview> {
+  const { spec, before, after, row } = await check(input);
+  const changes = spec.columns.map((c, i) => ({ header: c.header, from: before[i], to: after[i] })).filter((c) => c.from !== c.to);
+  if (!changes.length) throw new UserError("Nothing changed.", "invalid");
+  return { changes, warnings: await warningsOf(spec, row) };
+}
+
+/** The change saved (the audit trigger keeps it in Change history, by the person asking). A changed or deleted row is
+ *  written only while it is still the row checked (its updatedAt), so a change in between is refused, not overwritten. */
+export async function saveLibraryChange(input: LibraryChangeInput): Promise<{ saved: string }> {
+  const { spec, d, was, row } = await check(input);
+  const same = was && { ...whereOf(spec, input.key!), updatedAt: was.updatedAt };
+  if (!row) {
+    if (!(await d.deleteMany({ where: same })).count) throw new UserError(STALE, "stale");
+    return { saved: `Deleted from ${spec.title}.` };
+  }
+  const data = Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v === null && k === "sheetsByThk" ? {} : v]));
+  if (same) {
+    if (!(await d.updateMany({ where: same, data })).count) throw new UserError(STALE, "stale");
+    return { saved: `Saved in ${spec.title}.` };
+  }
+  const ord = ((await d.aggregate({ _max: { ord: true } }))._max.ord ?? 0) + 1;
+  await d.create({ data: { ...data, ord } });
+  return { saved: `Added to ${spec.title}.` };
 }
