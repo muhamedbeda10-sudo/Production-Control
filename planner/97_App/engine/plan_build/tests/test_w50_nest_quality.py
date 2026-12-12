@@ -4,6 +4,9 @@
 #        plan 1132 x 348).
 #   #431 pairs: angled / cut-corner parts placed one per box, all the same way (12-12 N17 8 mm: #470 rib of 44004E13M12;
 #        #206 rib and #208 stiffener of 14006E16M16; #180 stiffener of 14006E15M16).
+#   #432 fill / merge / flag: thick sheets nearly empty (12-12 16 mm at 4%, 17-12 20 mm at 5%) because a sheet took later
+#        pieces of its own model only (D167) and of its own sheet size only. Fixture L_base_W50_v1_thick.pkl = the v1 plan rows
+#        of 8 / 10 / 16 / 20 mm before pull-ahead (Data_Bodor with the pulled pieces put back on their day, Data_Pull).
 import os, sys, tempfile, types, unittest
 PLAN = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'plan')
 sys.path.insert(0, PLAN)
@@ -102,6 +105,93 @@ class Pairs431(unittest.TestCase):
         bins = N._rect_solve(R, 1220, 2440)
         again = N.ne.unplace([p for b in bins for p in b.placed])
         self.assertEqual(sorted(p.pair is not None for p in again), [False, True, True])
+
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+class FillMergeFlag432(unittest.TestCase):
+    """the thick plates of W50, nested with rectangles (the pull logic is the same, the test runs in seconds), pull-ahead on.
+    Before #432 (D167, same sheet size): 44 sheets drawn, 13 under 40% (16 mm 4%, 20 mm 5%)."""
+    @classmethod
+    def setUpClass(cls):
+        cls.L = pd.read_pickle(os.path.join(HERE, 'fixtures', 'L_base_W50_v1_thick.pkl'))
+        keep = (N.TRUE_SHAPES, N.PULL_SCOPE); N.TRUE_SHAPES, N.PULL_SCOPE = False, 'any'
+        try:
+            cls.bl, cls.W, cls.LG = N.build(cls.L, pull=True)
+        finally:
+            N.TRUE_SHAPES, N.PULL_SCOPE = keep
+
+    def sheets(self, **k):
+        return [b.used() / (bk['W'] * bk['H']) for bk in self.bl if all(bk[c] == v for c, v in k.items()) for b in bk['bins']]
+
+    def test_w50_thick_sheets_filled(self):
+        self.assertEqual(N.PULL_SCOPE, 'any')                                  # NR31 (ADR 0044)
+        self.assertLessEqual(sum(len(bk['bins']) for bk in self.bl), 34)      # was 44
+        self.assertTrue(all(u >= N.LOW_USE for u in self.sheets(day='12-Dec Sat', thk=16.0)), self.sheets(day='12-Dec Sat', thk=16.0))
+        self.assertEqual(len(self.sheets(thk=20.0)), 2)                        # was 3, the last at 5%
+        self.assertLessEqual(sum(u < N.LOW_USE for u in self.sheets()), 3)     # was 13
+        self.assertIn('other model', set(self.LG.priority))                    # any model, not one model per sheet (D167)
+
+    def test_a_piece_may_fill_another_sheet_size(self):
+        # 8 mm: pieces of 1220 x 2440 rows of later days fill 1500 x 3000 sheets of 12-12; the pull row takes the sheet's size
+        # and its share of sheets in sheets of that size
+        L = self.L.reset_index(drop=True)
+        x = self.LG[[L.at[r, 'size'] != s for r, s in zip(self.LG.rid_from, self.LG.sheet)]]
+        self.assertTrue(len(x))
+        for r in x.itertuples():
+            w = self.W[self.W.rid == r.rid_to].iloc[0]
+            self.assertEqual(w['size'], r.sheet)
+            self.assertAlmostEqual(w.sheets, r.sheets)
+
+    def test_nothing_cut_twice_and_pulls_only_ahead(self):
+        base = lambda p: p.split(N.PULLTAG)[0]
+        K = ['model', 'mo', 'assy']
+        self.assertEqual(self.L.groupby(K + ['part']).qty.sum().to_dict(), self.W.assign(part=self.W.part.map(base)).groupby(K + ['part']).qty.sum().to_dict())
+        days = list(dict.fromkeys(self.L.day))
+        self.assertTrue(all(days.index(a) < days.index(b) for a, b in zip(self.LG.to_day, self.LG.from_day)))
+        self.assertTrue(((self.W.pull_from == '') | (self.W.units == 0)).all())
+        for bk in self.bl:
+            self.assertEqual(bk['bad'], [], bk['day'])
+            self.assertGreaterEqual(bk['issue'], len(bk['bins']), bk['day'])
+
+    def test_a_sheet_still_low_is_cut_from_a_remnant(self):
+        low = [(bk, k) for bk in self.bl for k, (b, _) in enumerate(bk['lay'], 1) if b.used() / (bk['W'] * bk['H']) < N.LOW_USE]
+        self.assertTrue(low)                                                   # 17-12 is the week's last day: nothing to pull
+        for bk, k in low:
+            self.assertIn(k, bk['low_use'])
+            self.assertTrue(any(f'layout {k} uses' in r and 'cut from a remnant' in r for r in bk['review']), bk['review'])
+        bk, k = low[0]
+        N.number(self.bl, self.W)
+        with tempfile.TemporaryDirectory() as d:
+            rows = [r for r in X.write_all([bk], d, N.library().O) if r['layout'] == k]
+        self.assertEqual(rows[0]['remnant'], 'cut from a remnant')
+        self.assertLess(rows[0]['use_pct'], 100 * N.LOW_USE)
+
+
+class Consolidate432(unittest.TestCase):
+    def test_the_emptiest_sheet_goes_into_the_free_space(self):
+        # 3 sheets: two half full, one with a small piece -> the small piece fits beside the others: 2 sheets
+        bins = N.ne.first_fit([N.ne.Piece(1, 1200, 1200)], 1220, 2440) + N.ne.first_fit([N.ne.Piece(2, 1200, 1200)], 1220, 2440) \
+            + N.ne.first_fit([N.ne.Piece(3, 300, 200)], 1220, 2440)
+        out = N.consolidate(bins, 1220, 2440, 5.0)
+        self.assertEqual(len(out), 2)
+        self.assertEqual(sorted(p.key for b in out for p in b.placed), [1, 2, 3])
+        self.assertEqual(N.ne.check(out, {1: 1, 2: 1, 3: 1}), [])
+
+    def test_low_sheets_nested_again_together(self):
+        # two sheets, each with one 1200 x 950 plate (38%) placed in the middle (as a true-shape engine may leave it): neither
+        # fits in the other's free space, nested again together they share one sheet
+        def mid(k):
+            b = N.ne.Bin(1220, 2440, m=5.0); b.put(k, 0, 700, 1200 + N.ne.GAP, 950 + N.ne.GAP, False); return b
+        out = N.consolidate([mid(1), mid(2)], 1220, 2440, 5.0)
+        self.assertEqual(len(out), 1)
+        self.assertEqual(sorted(p.key for p in out[0].placed), [1, 2])
+        self.assertEqual(N.ne.check(out, {1: 1, 2: 1}), [])
+
+    def test_nothing_gained_nothing_changed(self):
+        bins = [N.ne.first_fit([N.ne.Piece(k, 1200, 2400)], 1220, 2440)[0] for k in (1, 2)]
+        self.assertIs(N.consolidate(bins, 1220, 2440, 5.0), bins)
 
 
 if __name__ == '__main__':

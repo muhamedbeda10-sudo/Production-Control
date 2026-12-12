@@ -90,10 +90,13 @@ _CAPJ = json.load(open('capacity.json', encoding='utf-8')) if os.path.exists('ca
 BODOR_MIN = 22 * 60 if _CAPJ.get('sched_mode') == 'legacy' else float('inf')
 # NR18 pull_horizon (D049, Beda 02-12): pull-ahead takes parts from the REST OF THE WEEK's plan ('week'), or from the next N days
 _PH = str(_NRP.get('pull_horizon', 'week')).strip().lower()
-# NR31 pull_scope (D167, Beda 03-12 'same model, then fillers only'): same_model_fillers = a sheet's free space takes later-day
-# pieces of a model already on THAT sheet first, then fillers (is_filler) on any sheet; no other model (one model per sheet,
-# like the operator). any = the D045 order (standard/shared, same model, any other model).
-PULL_SCOPE = str(_NRP.get('pull_scope', 'same_model_fillers')).strip().lower()
+# NR31 pull_scope: any (#432, ADR 0044, Beda 11-12 + 12-12) = a sheet's free space takes later-day pieces of ANY model of the
+# same material + thk, nearest day first (standard/shared design, same model, any other model; bigger parts first).
+# same_model_fillers (D167, 03-12, was the default) = a model already on THAT sheet, then fillers (is_filler) on any sheet.
+PULL_SCOPE = str(_NRP.get('pull_scope', 'any')).strip().lower()
+# NR42 low_use (#432, ADR 0044): a drawn sheet under this share of its area is first merged with the block's other sheets
+# (consolidate), and if it stays under it, flagged 'cut from a remnant' (nothing is pulled from next week)
+LOW_USE = float(_NRP.get('low_use', 0.40))
 # NR41 pair_gain (#431, Beda 12-12): an angled / cut-corner part is cut in pairs (one piece turned 180 deg) wherever rectangles
 # are nested, when the pair's box is at most this share of two single boxes; 0 = never
 import nest_pairs as NPR
@@ -293,9 +296,11 @@ def _finish(bk):
     elif issue - exp > max(1, 0.10 * exp): rev.append(f'plan {issue} above expected {exp} by more than 10%: check ERP sheets/unit')
     if bk.get('cap_exceeded'): rev.append(f"SHEET LIMIT zero_extra: the drawing needs {bk['cap_exceeded'][1]} sheets, the issue stays {bk['cap_exceeded'][0]} - not releasable (hard cap)")
     elif len(bins) > issue: rev.append(f'DRAWING {len(bins)} > ISSUE {issue}')
-    if net <= 0.10: rev.append(f'small block ({net:.2f} sheet): cut from a remnant if one is in stock')
+    low = {k: b_.used() / (SW * SH) for k, (b_, _) in enumerate(lay.values(), 1) if b_.used() / (SW * SH) < LOW_USE}
+    for k, u in low.items(): rev.append(f'layout {k} uses {u:.0%} of the sheet: cut from a remnant (NR42)')
+    if net <= 0.10 and not low: rev.append(f'small block ({net:.2f} sheet): cut from a remnant if one is in stock')
     if bk.get('engine_note'): rev.append(bk['engine_note'])
-    bk.update(lay=list(lay.values()), net=net, patterns=NP.programs_in(bins), issue=issue, expected=exp, by_area=by_area, one_per_sheet=one, review=rev,
+    bk.update(lay=list(lay.values()), low_use=low, net=net, patterns=NP.programs_in(bins), issue=issue, expected=exp, by_area=by_area, one_per_sheet=one, review=rev,
               bad=(nsa.check if any(getattr(p_, 'geom', None) is not None for b_ in bins for p_ in b_.placed) else ne.check)(bins, {int(x.rid): int(x.qty) for x in R.itertuples()}),
               util=(sum(b_.used() for b_ in bins) / (len(bins) * SW * SH)) if bins else 0.0, true_area=float((R.area * R.qty).sum()))
     return bk
@@ -344,6 +349,9 @@ def _nest(lib, d, mch, mt, t, sz, blk, fast=False):
             note = (note + '; ' if note else '') + f"{choice['note']}: +{choice['sheets'] - choice['sheets_hybrid']} sheet(s) over the hybrid nest for {choice['programs_hybrid'] - choice['programs']} fewer cutting programs (D072)"
         if choice.get('flag'): note = (note + '; ' if note else '') + choice['flag']
     if edge != ne.MARGIN: note = (note + '; ' if note else '') + f'sheet edge {edge:g} mm (NR23): a part does not fit with {ne.MARGIN:g} mm (D061)'
+    if not fast and not (choice or {}).get('layout', '').startswith('unit_repeat_'):   # a repeat layout keeps its programs (D072 / D180)
+        n0 = len(bins); bins = consolidate(bins, SW, SH, edge)
+        if len(bins) < n0: note = (note + '; ' if note else '') + f'low-use sheets merged: {n0} -> {len(bins)} sheets (NR42)'
     return _finish(dict(day=d, machine=mch, mat=mt, thk=float(t), size=sz, W=SW, H=SH, rows=R, bins=bins, U=U, usrc=usrc, engine_note=note, edge=edge, nest_choice=choice))
 
 
@@ -374,6 +382,35 @@ def _solve(lib, d, S, SW, SH, edge, engine=None):
     needs no more sheets."""
     eng = lambda X: (engine or _engine)(lib, d, X, SW, SH, edge)
     return _patterns_first(lib, S, SW, SH, edge, eng(S), eng)
+
+
+def _put_any(bins, p):
+    """place piece p (nest_engine.Piece) in the first sheet of bins with room for it -> True, or False"""
+    for b_ in bins:
+        f = b_.find(p.w + ne.GAP, p.h + ne.GAP)
+        if f: b_.put(p.key, *f[1:], pair=p.pair); return True
+    return False
+
+
+def consolidate(bins, SW, SH, edge):
+    """#432 (NR42, ADR 0044): fewer drawn sheets in a block. (1) the emptiest sheet's pieces go into the free space of the
+    other sheets (biggest first), repeated while a whole sheet empties; (2) the pieces of the sheets still under LOW_USE are
+    nested again together, kept only if that needs fewer sheets. Pieces keep their part size (a pair stays a pair, #431); a
+    piece moved off a true-shape sheet is placed as its rectangle. -> the bins (the same list when nothing is gained)."""
+    m0 = ne.MARGIN; ne.MARGIN = edge                    # new sheets keep the block's edge (D061)
+    try:
+        while len(bins) > 1:
+            e = min(range(len(bins)), key=lambda i: (bins[i].used(), -i))
+            rest = [copy.deepcopy(b_) for j, b_ in enumerate(bins) if j != e]
+            if not all(_put_any(rest, p) for p in sorted(ne.unplace(bins[e].placed), key=ne.SORTS['area'])): break
+            bins = rest
+        low = [i for i, b_ in enumerate(bins) if b_.used() / (SW * SH) < LOW_USE]
+        if len(low) > 1:
+            new = ne.pack(ne.unplace([p for i in low for p in bins[i].placed]), SW, SH)
+            if len(new) < len(low): bins = [b_ for i, b_ in enumerate(bins) if i not in low] + new
+    finally:
+        ne.MARGIN = m0
+    return bins
 
 
 def _covered(lib, R, SW, SH, edge, min_fill=0.0):
@@ -725,9 +762,10 @@ def _final(net, drawn):
 
 def _pull_wide(d, di, days, dbl, W, lib, STD, load, ledger, nxt):
     """D045 (Beda 01-12, replaces the 'last sheet only' part of D036): the FREE SPACE of every drawn sheet of the day
-    (all blocks of that material + thk + sheet size, emptiest sheets first) takes parts of the same material + thk + sheet
-    size from the rest of the week (D049 / NR18). Which pieces (NR31 pull_scope, D167): same model on the same sheet first,
-    then fillers; or (any) standard/shared design, then the same models, then any other model, earlier day first; bigger parts first. A piece moves only if it fits in the free space, the day's sheets to issue do not go up
+    (all blocks of that material + thk + sheet size, emptiest sheets first) takes parts of the same material + thk, any sheet
+    size (#432, ADR 0044: in sheets of this size), from the rest of the week (D049 / NR18). Which pieces (NR31 pull_scope):
+    any (ADR 0044) = standard/shared design, then the same models, then any other model, earlier day first; or
+    same_model_fillers (D167) = same model on the same sheet first, then fillers; bigger parts first. A piece moves only if it fits in the free space, the day's sheets to issue do not go up
     (issue = max(ceil(net), drawn)), Bodor stays <= 22 h and its own day keeps >= its net area. Pulled pieces are a
     'pull-ahead from <day>' row, deducted from their own day."""
     Wi = W.set_index('rid')
@@ -744,16 +782,21 @@ def _pull_wide(d, di, days, dbl, W, lib, STD, load, ledger, nxt):
         Wc = W.copy(); grpc = [copy.deepcopy(dbl[i]) for i in ix]; loadc = dict(load); ledc = []
         nxt2 = _pull_key(d, di, days, mt, t, sz, grpc, Wc, lib, STD, loadc, ledc, nxt)
         if not ledc: continue
-        def cost(X):
-            c = 0
-            for (dd, mch), blk in X[X.day.isin(_horizon(days, di)) & (X.mat == mt) & ((X.thk - t).abs() < 1e-6) & (X['size'] == sz) & (X.qty > 0)].groupby(['day', 'machine'], sort=True):
-                b_ = _nest(lib, dd, mch, mt, t, sz, blk, fast=True); c += max(b_['issue'], len(b_['bins']))
+        def cost(X):                             # sheets of the later days per sheet size (#432: a pull may come from any size)
+            c = collections.Counter()
+            for (dd, mch, sz_), blk in X[X.day.isin(_horizon(days, di)) & (X.mat == mt) & ((X.thk - t).abs() < 1e-6) & (X.qty > 0)].groupby(['day', 'machine', 'size'], sort=True):
+                b_ = _nest(lib, dd, mch, mt, t, sz_, blk, fast=True); c[sz_] += max(b_['issue'], len(b_['bins']))
             return c
-        if cost(Wc) > cost(W): continue
+        c0 = cost(W)
+        if any(v > c0[k] for k, v in cost(Wc).items()): continue
         W = Wc
         for i, b_ in zip(ix, grpc): dbl[i] = b_
         load.clear(); load.update(loadc); ledger.extend(ledc); nxt = nxt2
     return nxt, W
+
+
+def _area(sz):
+    a, b = sz.split('x'); return float(a) * float(b)
 
 
 def pull_rank(model, grp, t, block_models, std=False):
@@ -777,7 +820,9 @@ def sheet_models(bins, model_of, main):
 def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
     if True:
         models = set(m for b_ in grp for m in b_['rows'][b_['rows'].pull_from == ''].model)
-        src = W[W.day.isin(_horizon(days, di)) & (W.mat == mt) & ((W.thk - t).abs() < 1e-6) & (W['size'] == sz) & (W.pull_from == '') & (W.qty > 0)]
+        # #432 (ADR 0044): pieces of the same material + thk on ANY sheet size (a piece that fits this sheet's free space)
+        src = W[W.day.isin(_horizon(days, di)) & (W.mat == mt) & ((W.thk - t).abs() < 1e-6) & (W.pull_from == '') & (W.qty > 0)]
+        A0 = _area(sz)
         cl = []
         for r in src.itertuples():
             g_ = group_of(r)
@@ -791,8 +836,10 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
             for bk in sorted(grp, key=lambda b_: (-sum(b_['W'] * b_['H'] - x.used() for x in b_['bins']), b_['machine'])):
                 i0 = W.index[W.rid == r.rid][0]; q0 = int(W.at[i0, 'qty'])
                 if q0 <= 0: break
-                sh0 = float(W.at[i0, 'sheets']); share = sh0 / q0; mpp = float(W.at[i0, 'min'] or 0) / q0 if 'min' in W.columns else 0.0
-                has_net = 'net' in W.columns and pd.notna(W.at[i0, 'net']); net_pc = float(W.at[i0, 'net']) / q0 if has_net else 0.0
+                sh0 = float(W.at[i0, 'sheets']); mpp = float(W.at[i0, 'min'] or 0) / q0 if 'min' in W.columns else 0.0
+                rs = _area(r.size) / A0                                                               # its sheets in sheets of this size
+                share = sh0 / q0 * rs
+                has_net = 'net' in W.columns and pd.notna(W.at[i0, 'net']); net_pc = float(W.at[i0, 'net']) / q0 * rs if has_net else 0.0
                 order = sorted(range(len(bk['bins'])), key=lambda i: (bk['bins'][i].used(), i))
                 if needs_sheet(k):                   # D167: only the sheets that hold this model
                     R_ = bk['rows']; mo_ = dict(zip(R_.rid.astype(int), R_.model)); fl_ = dict(zip(R_.rid.astype(int), R_.filler))
@@ -810,7 +857,7 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                     if max(math.ceil(net2 - 1e-6), drawn) > bk['issue0'] or ld + add > BODOR_MIN + 1e-6:
                         if pr is not None: pr = None; continue                                       # two too many: try one
                         break                                                                         # sheets to issue must not go up; no hours limit (D074)
-                    if rest is None and n + step < q0 and round(sh0 - ps, 2) + 1e-9 < max(0.01, net_pc * (q0 - n - step)):
+                    if rest is None and n + step < q0 and round(sh0 - ps / rs, 2) + 1e-9 < max(0.01, net_pc / rs * (q0 - n - step)):
                         # own day would keep less than its net area: no straggler left behind - take ALL remaining pieces or stop here
                         rest = (n, {i: copy.deepcopy(b_) for i, b_ in trial.items()})
                     placed = False
@@ -832,13 +879,13 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                 load[(d, bk['machine'])] = load.get((d, bk['machine']), 0.0) + add
                 load[(r.day, r.machine)] = load.get((r.day, r.machine), 0.0) - mpp * n
                 new = W.loc[i0].copy()
-                new['day'] = d; new['machine'] = bk['machine']; new['qty'] = n; new['units'] = 0; new['sheets'] = ps
+                new['day'] = d; new['machine'] = bk['machine']; new['size'] = sz; new['qty'] = n; new['units'] = 0; new['sheets'] = ps
                 new['units_src'] = int(W.at[i0, 'units'])      # D068: units of the source row (day_units)
                 new['pull_from'] = r.day; new['rid'] = nxt; new['part'] = f'{r.part} - pull-ahead from {r.day}'
                 for c_ in ('net', 'floor', 'min', 'std'):
                     if c_ in W.columns and pd.notna(W.at[i0, c_]):
-                        new[c_] = float(W.at[i0, c_]) * n / q0; W.at[i0, c_] = float(W.at[i0, c_]) * (q0 - n) / q0
-                W.at[i0, 'qty'] = q0 - n; W.at[i0, 'sheets'] = round(sh0 - ps, 2) if q0 > n else 0.0
+                        new[c_] = float(W.at[i0, c_]) * n / q0 * (1 if c_ == 'min' else rs); W.at[i0, c_] = float(W.at[i0, c_]) * (q0 - n) / q0
+                W.at[i0, 'qty'] = q0 - n; W.at[i0, 'sheets'] = round(sh0 - ps / rs, 2) if q0 > n else 0.0
                 W.loc[len(W)] = new
                 ledger.append(dict(to_day=d, from_day=r.day, machine=bk['machine'], material=mt, thk_mm=t, sheet=sz, model=r.model, so=r.so, mo=r.mo,
                                    assy=r.assy, part=r.part, pieces=n, sheets=ps, priority={1: 'standard/shared', 2: 'same model', 3: 'other model', 4: 'filler'}[k],
@@ -851,33 +898,37 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
 
 def fill_free(lib, blocks, F):
     """#398 (ADR 0039 amendment, Beda 11-12): a free nesting's filler. F = candidate rows of the rest of the plan (a row as
-    the nest takes it, its rid set, `due` = its due date): each piece goes into the FREE SPACE of a drawn sheet of the block
-    of its material + thk + sheet size, the emptiest sheet first, as the plan's pull-ahead places a piece (_pull_key); nearest
-    due date first, then bigger parts first. No sheet is added (nor to the sheets to issue: a filler row carries 0 sheets) and
-    a block with no sheet takes nothing. The pieces placed become rows of their block (qty = the pieces placed, `due` kept)
-    -> DataFrame of those rows (the block rows' columns + due)."""
-    by = {(bk['mat'], round(float(bk['thk']), 3), bk['size']): bk for bk in blocks if bk['bins']}
+    the nest takes it, its rid set, `due` = its due date): its pieces go into the FREE SPACE of the drawn sheets of ONE block of
+    its material + thk (#432, ADR 0044: any sheet size, its own size first; the first block with room), the emptiest sheet first, as the plan's
+    pull-ahead places a piece (_pull_key); nearest due date first, then bigger parts first. No sheet is added (nor to the
+    sheets to issue: a filler row carries 0 sheets) and a block with no sheet takes nothing. The pieces placed become rows of
+    their block (qty = the pieces placed, `due` and the block's `size` kept) -> DataFrame of those rows (the block rows' columns
+    + due + size)."""
+    by = {}
+    for bk in blocks:
+        if bk['bins']: by.setdefault((bk['mat'], round(float(bk['thk']), 3)), []).append(bk)
     cl = []
     for r in F.itertuples():
-        bk = by.get((r.mat, round(float(r.thk), 3), r.size))
-        if bk is not None:
-            sh = lib.shape(r, group_of(r)); cl.append(((str(r.due), -(sh['L'] * sh['W']), int(r.rid)), r, bk, sh))
+        bl = by.get((r.mat, round(float(r.thk), 3)))
+        if bl:
+            sh = lib.shape(r, group_of(r)); cl.append(((str(r.due), -(sh['L'] * sh['W']), int(r.rid)), r, sorted(bl, key=lambda b_: b_['size'] != r.size), sh))
     got, new = [], {}
-    for _, r, bk, sh in sorted(cl, key=lambda x: x[0]):
-        n = 0; pr = pair_of(sh['outline'], sh['L'], sh['W'])          # #431: two at a time while a pair fits
-        while n < int(r.qty):
-            if pr is not None and n + 2 > int(r.qty): pr = None
-            pw, ph, step = ne.box_of(sh['L'], sh['W'], pr)
-            for b_ in sorted(bk['bins'], key=lambda b: b.used()):
-                f = b_.find(pw + ne.GAP, ph + ne.GAP)
-                if f: b_.put(int(r.rid), *f[1:], pair=pr); break
-            else:
-                if pr is not None: pr = None; continue
-                break
-            n += step
-        if n:
-            x = dict(_row(lib, r._replace(qty=n, sheets=0.0), bk['thk']), due=r.due)    # on sheets already drawn: no share of the sheets to issue
-            new.setdefault(id(bk), (bk, []))[1].append(x); got.append(x)
+    for _, r, bl, sh in sorted(cl, key=lambda x: x[0]):
+        for bk in bl:
+            n = 0; pr = pair_of(sh['outline'], sh['L'], sh['W'])          # #431: two at a time while a pair fits
+            while n < int(r.qty):
+                if pr is not None and n + 2 > int(r.qty): pr = None
+                pw, ph, step = ne.box_of(sh['L'], sh['W'], pr)
+                for b_ in sorted(bk['bins'], key=lambda b: b.used()):
+                    f = b_.find(pw + ne.GAP, ph + ne.GAP)
+                    if f: b_.put(int(r.rid), *f[1:], pair=pr); break
+                else:
+                    if pr is not None: pr = None; continue
+                    break
+                n += step
+            if n:
+                x = dict(_row(lib, r._replace(qty=n, sheets=0.0), bk['thk']), due=r.due, size=bk['size'])    # on sheets already drawn: no share of the sheets to issue
+                new.setdefault(id(bk), (bk, []))[1].append(x); got.append(x); break
     for bk, rows in new.values():
         bk['rows'] = pd.concat([bk['rows'], pd.DataFrame(rows)], ignore_index=True); _finish(bk)
     return pd.DataFrame(got)
@@ -918,7 +969,7 @@ def build(L, pull=False, days=None):
     the blocks and rows of `days` only, and the ledger rows that touch them (a row whose to_day is outside `days` = pieces of
     a made day that an earlier day cuts). Without pull-ahead a day depends on its own rows only: the other days are skipped.
     pull=True: D045 wide pull-ahead (see _pull_wide): the free space of every drawn sheet of the day takes parts of the same
-    material + thk + sheet size from the later days of the week (D049, nearest first); a pull is kept only if the day's sheets to issue, Bodor <= 22 h and the
+    material + thk (any sheet size, #432) from the later days of the week (D049, nearest first); a pull is kept only if the day's sheets to issue, Bodor <= 22 h and the
     next days' sheets do not go up. Then D039: a block whose drawing needs more sheets than issued is raised to its drawing.
     Pulled pieces become a 'pull-ahead' row on day D and are deducted from their own day (nothing is cut twice).
     D068: a pull-ahead row carries 0 units (the unit stays on its scheduled day) and units_src = the units of its source row;
@@ -1013,8 +1064,8 @@ def placements(blocks):
                                 # NR40 hairline (b.hairline) after a pull-ahead added pieces, and release check item 11 goes by this
                                 operator_program=getattr(b, 'program', None) or '', angle_deg=getattr(p, 'angle', '')))
     df = pd.DataFrame(out)
-    if TRUE_SHAPES or (len(df) and df.geom_wkt.astype(bool).any()): return df      # #431: rectangles with pairs keep their shapes
-    return df.drop(columns=['geom_wkt', 'operator_program', 'angle_deg'], errors='ignore')   # rectangles: file unchanged
+    if TRUE_SHAPES or PAIR_GAIN > 0: return df      # #431: rectangles with pairs keep their shapes (by the settings, so every
+    return df.drop(columns=['geom_wkt', 'operator_program', 'angle_deg'], errors='ignore')   # day of a build has the same columns)
 
 
 def remnants(blocks, min_side=None):
@@ -1179,7 +1230,7 @@ def add_to_workbook(wb, blocks, img_dir, day_labels, fonts, pulls=None, remnants
             put(ix, r, [day_labels.get(x.to_day, x.to_day), day_labels.get(x.from_day, x.from_day), x.machine, x.material, x.thk_mm, x.sheet.replace('x', ' x '),
                         x.model, x.mo, x.assy, x.part, int(x.pieces), float(x.sheets), x.priority], left=(9,), fill=fill); r += 1
         put(ix, r, ['Total', '', '', '', '', '', '', '', '', '', int(rows.pieces.sum()), round(float(rows.sheets.sum()), 2), ''], font=B, fill=TOT); return r + 2
-    r = pull_table(r, 'Pull-ahead (D045): parts of later days of the week (D049) cut in the free space of the drawn sheets of the day (same material + thk + sheet size), emptiest sheets first', pulls)
+    r = pull_table(r, 'Pull-ahead (D045): parts of later days of the week (D049) cut in the free space of the drawn sheets of the day (same material + thk, any sheet size), emptiest sheets first', pulls)
     if early is not None and len(early):      # D184: a file of some days of the week plan
         r = pull_table(r, 'NOT in this file (D184): pieces of these days that an earlier day of the week plan cuts (pull-ahead). Cut them with that day.', early, WARN)
     for t in ['Expected sheets (R3) = max( ceil( sum(true part area x qty) / (sheet area x utilization) ), pieces that fit only once and are bigger than half the sheet ).',

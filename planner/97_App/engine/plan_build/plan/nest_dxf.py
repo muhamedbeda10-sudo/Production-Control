@@ -26,7 +26,7 @@ OVERLAP_MM2 = 0.01       # #430 (D068 / release item 11): two pieces may touch (
 L_CUT, L_CHECK, L_SHEET = 'CUT', 'CHECK', 'SHEET'
 _ZIP_DATE = (2026, 1, 1, 0, 0, 0)
 INDEX_COLS = ['file', 'day', 'nest_day', 'block', 'machine', 'material', 'thk_mm', 'sheet', 'layout', 'repeat', 'pieces', 'check_pieces',
-              'parts', 'check', 'day_zip']
+              'parts', 'check', 'day_zip', 'use_pct', 'remnant']
 
 
 def safe(s):
@@ -230,7 +230,9 @@ def write_all(blocks, out_dir, O, day_labels=None):
             rows.append(dict(file=name, day=dl, nest_day=bk['day'], block=bk['tab'], machine=bk['machine'], material=bk['mat'], thk_mm=bk['thk'],
                              sheet=bk['size'], layout=k, repeat=n, pieces=len(pcs), check_pieces=len(chk),
                              parts='; '.join(f"#{no} {RW.at[no, 'model']} {RW.at[no, 'assy']} {RW.at[no, 'part']} x{c}" for no, c in sorted(cnt.items())),
-                             check='; '.join(f'#{no}: {r}' for no, r in sorted(why.items())), day_zip=dz))
+                             check='; '.join(f'#{no}: {r}' for no, r in sorted(why.items())), day_zip=dz,
+                             use_pct=round(100 * b.used() / (bk['W'] * bk['H'])),          # #432: under NR42 = cut from a remnant
+                             remnant='cut from a remnant' if k in bk.get('low_use', {}) else ''))
     def index(rs):
         s = io.StringIO(); w = csv.DictWriter(s, INDEX_COLS, lineterminator='\n'); w.writeheader(); w.writerows(rs); return s.getvalue()
     with open(os.path.join(out_dir, 'index.csv'), 'w', encoding='utf-8', newline='') as f: f.write(index(rows))
