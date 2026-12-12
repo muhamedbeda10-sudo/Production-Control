@@ -6,7 +6,27 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 _Nothing yet._
 
-## 2026-12-11 night (dev into master: the parts window, one parts list, Free nesting from orders, Material removed)
+## 2026-12-12 (dev into master: reasons for rows ahead, missing attendance, orders with no parts map, Trace on today's tables)
+
+### Deploy notes
+- **Migration `20261215090000_closeout_order_from_ledger`** (#417): copies onto each Close-out row born of an old daily-log closing the order and item of that closing (blanks only), so Trace and Closing name its order once the old tables go (#419). Take the manual database backup before the merge into `master`.
+- The planner's web changed (#416): `atc-planner` rebuilds and redeploys by itself as well as the app (ADR 0040). Removed rights and screen switches stay harmlessly on the accounts that stored them.
+
+### Added
+- **A row ahead of the stage before needs a reason** (#401, TR, LV, MB): on Read papers, a production row that takes its stage past the stage before it (welding ahead of cutting) is no longer only a warning: it is recorded only with a reason typed on the row, checked again at Confirm, and the reason is kept in the row's note (Log, Change history). Cutting is never raised by it.
+- **Missing attendance shown** (#402, TR, LV, MB): Shifts says per department and shift where its attendance comes from (papers, typed, carried from an old day) or warns, in red, when the shift recorded production with no attendance paper (counted as 0 people); the Dashboard's Workers present tile counts those shifts and opens Shifts. ADR 0042 replaces ADR 0023: nothing is carried since 09-12.
+- **Orders with no parts map on the Plan Tracker** (#403, TR): under the cards, how many open orders (and BoMs) have no Parts Map, so their Parts # papers make no units, with **Show them** to list those orders alone (a filter chip, kept in the address); the count is over the orders the filters list. LV / MB: their maps are per product line, every order has one: nothing to flag.
+
+### Removed
+- **The Plan Tracker's Closed column** (#415, TR, LV, MB): the column (monthly, weekly, LV, MB), its pick in the Dept filter and its three screen switches on Users & Permissions (*Closed column*). It had shown nothing since 09-12 (it read the old ERP closings). The closings themselves stay on Closing and Trace. An account that stored one of those switches keeps it harmlessly.
+- **Weekly on the LV and MB Plan Tracker** (#415): the weekly plan is the transformers' alone, so the box lines no longer show the Monthly / Weekly switch; an old `?view=weekly` link, or the line switch from the transformers' Weekly, opens their monthly sheet.
+- **Dead pages and an unused key** (#416): the `/import` page (an old link still opens Orders), the planner's `/plans` and `/simulate` pages (they only sent you on; a plan still opens at `/plans/view`), and the right *Fabrication — tick the pieces cut* (`cut.edit`, with its old alias `tracker.cut`), which nothing checked; an account that stores it keeps it harmlessly.
+
+### Changed
+- **Planning's Database and Settings for admins only** (#416): the Database view of Planning library leaves the menu for others, and the planner's Database and Settings screens and its `/api/db/` calls answer only an admin or the owner.
+- **Trace and the search read only today's tables** (#417, TR, LV, MB): Trace (by MO or BoM, transformers and box lines) shows the orders, stages and papers the engine counts, the weekly plans' orders (their Remark is now the plan's own) and the Close-out rows kept under the order; the search finds an order, BoM or customer in the engine's plan orders. Gone with the old daily log of before 09-12 (no longer read): Trace's *Open issues* and *Remarks* panels, the old order remarks, the ledger's *By* / *Note* columns and corrections, and who-recorded-what. No figure changes (the engine and its three locks are untouched).
+
+## 2026-12-11 night (`12ea1a4`, dev into master: the parts window, one parts list, Free nesting from orders, Material removed)
 
 ### Deploy notes
 - No migration and no data change at start: the app and `atc-planner` redeploy by themselves once their images are built (ADR 0040). Removed rights and the Material tables stay in the database untouched.

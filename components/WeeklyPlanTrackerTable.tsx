@@ -7,7 +7,7 @@ import { HistoryModal } from "@/components/HistoryModal";
 import { OrderPartsModal } from "@/components/OrderParts";
 import Link from "next/link";
 import { MoCode, pctClass, Soi } from "@/components/ui";
-import { SearchBox, FilterBar, IconToggle, CloseoutPick, useSavedFilter } from "@/components/FilterControls";
+import { SearchBox, FilterBar, IconToggle, useSavedFilter } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { CornerDownRight, EyeOff } from "lucide-react";
 import { PlanViewToggle, WeekPlanPicker } from "@/components/PlanViewToggle";
@@ -17,8 +17,6 @@ import { WEEKLY_STAGES, filterWeeklyDays, owedOf, weeklyCoverage, weeklyMetricOf
 import { itemColor } from "@/lib/domain/productColors";
 import { ITEMS, ITEM_NAME, isPaintExempt, type Item } from "@/lib/domain/constants";
 import { orderHref, traceHref } from "@/lib/domain/links";
-import { showsCloseoutColumns } from "@/lib/domain/trackerSummary";
-import { CloseoutCell } from "@/components/TrackerColumns";
 import { SheetButton, SheetEmpty, SheetProvider, useSheet, TableEmpty, TableFrame } from "@/components/DataTable";
 import { IconTag } from "@/components/Badge";
 import type { SheetCols } from "@/lib/domain/sheet";
@@ -49,11 +47,9 @@ const doneWord = (metric: WeeklyStage, it: Item): string =>
   : metric === "delivered" ? "delivered"
   : isPaintExempt(it) ? "shot blasted" : "painted";
 
-export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, seeDelivered = true }: {
+export function WeeklyPlanTrackerTable({ data, lineSwitch, seeDelivered = true }: {
   data: WeeklyPlanTracker;
-  /** The Close-out and the Delivered columns, each switched off per account on
-   *  Users & Permissions (lib/domain/tabs.ts — TRACKER_PARTS). */
-  seeCloseout?: boolean;
+  /** The Delivered column, switched off per account on Users & Permissions (lib/domain/tabs.ts). */
   seeDelivered?: boolean;
   /** The Plan Tracker's Transformers | LV Panels switch, first in the filter bar. */
   lineSwitch?: React.ReactNode;
@@ -83,15 +79,6 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
     setStage(stageOpts.map((o) => o.value).filter((x) => sel.has(x)).join(","));
   };
 
-  // Close-out is one more pick of the Dept filter: its columns show with nothing
-  // picked, and once anything is picked only when Close-out is picked too
-  const [closeoutSaved, setCloseoutPick] = useSavedFilter("wtracker.closeout"); // "1" = picked
-  const closeoutPicked = seeCloseout && closeoutSaved === "1";
-  const showCloseout = showsCloseoutColumns(seeCloseout, !!stage || closeoutPicked, closeoutPicked);
-  // the stage columns shown: the picked ones, every one with nothing picked, none with the ERP picked alone
-  const colStages = useMemo((): WeeklyStage[] => (!stage && closeoutPicked ? [] : stages), [stage, closeoutPicked, stages]);
-
-  // (Close-out picked alone leaves the measure at finishing)
   const metric = weeklyMetricOf(stages, !!stage);
 
   // the rail totals follow the SAME stage and the SAME rows as the table, so
@@ -117,8 +104,8 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
 
   const shown = days.reduce((s, d) => s + d.rows.length, 0);
   const total = data.days.reduce((s, d) => s + d.rows.length, 0);
-  const hasActive = !!q || !!stage || closeoutPicked || hideDone === "1";
-  const resetFilters = () => { setQ(""); setStage(""); setCloseoutPick(""); setHideDone(""); };
+  const hasActive = !!q || !!stage || hideDone === "1";
+  const resetFilters = () => { setQ(""); setStage(""); setHideDone(""); };
 
   const metricLabel = WEEKLY_STAGES.find((o) => o.value === metric)!.label;
   const deptToggle = (o: (typeof WEEKLY_STAGES)[number]) => (
@@ -141,7 +128,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
       <PrintScope
         parts={[
           `Measured at: ${metricLabel}`,
-          (!!stage || closeoutPicked) && `Departments: ${[...WEEKLY_STAGES.filter((o) => colStages.includes(o.value)).map((o) => o.short), ...(closeoutPicked ? ["Closed"] : [])].join(", ")}`,
+          !!stage && `Departments: ${WEEKLY_STAGES.filter((o) => stages.includes(o.value)).map((o) => o.short).join(", ")}`,
           !!q && `Search: "${q}"`,
           hideDone === "1" && "Finished rows and components hidden",
           `${shown} of ${total} rows`,
@@ -161,10 +148,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
         <div className="col-span-full flex min-w-0 flex-col gap-1 text-sm sm:col-span-1 sm:flex-row sm:items-center sm:gap-1.5">
           <span className="filter-label max-sm:hidden">Dept</span>
           <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">
-            {stageOpts.filter((o) => o.value !== "delivered").map(deptToggle)}
-            {/* Close-out sits where its column does: after the making stages, before Delivered */}
-            {seeCloseout && <CloseoutPick pressed={closeoutPicked} onToggle={() => setCloseoutPick(closeoutPicked ? "" : "1")} />}
-            {stageOpts.filter((o) => o.value === "delivered").map(deptToggle)}
+            {stageOpts.map(deptToggle)}
           </div>
         </div>
         <IconToggle label={`Hide finished — the rows ${metricLabel} has finished, and in the rows left the components it has finished`} icon={EyeOff} pressed={hideDone === "1"} onClick={() => setHideDone(hideDone === "1" ? "" : "1")} />
@@ -186,7 +170,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
       ) : (
         <TableFrame card className="print-flow print-fit print-tracker overflow-auto md:shrink md:min-h-0" density="own">
           <table className="w-full text-sm border-collapse" data-cols-named>
-            {days.map((d) => <DayBlock key={d.iso} day={d} stages={colStages} metric={metric} q={q} seeCloseout={showCloseout} onMoMenu={rowMenu.open} />)}
+            {days.map((d) => <DayBlock key={d.iso} day={d} stages={stages} metric={metric} q={q} onMoMenu={rowMenu.open} />)}
           </table>
         </TableFrame>
       )}
@@ -241,19 +225,19 @@ function MonthCells({ month, items, stage }: { month: WeeklyPlanRow["month"]; it
 /** One delivery day: its date as a vertical rail down the left, its own header
  *  row, then a row per project. Each day is its own <tbody> so the rail can
  *  span exactly that day's rows. */
-function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu }: { day: WeeklyPlanDay; stages: readonly WeeklyStage[]; metric: WeeklyStage; q?: string; seeCloseout?: boolean; onMoMenu?: (e: React.MouseEvent, mo: string) => void }) {
-  // each component: Req, the stages it is made through, Close-out, then Delivered
+function DayBlock({ day, stages, metric, q = "", onMoMenu }: { day: WeeklyPlanDay; stages: readonly WeeklyStage[]; metric: WeeklyStage; q?: string; onMoMenu?: (e: React.MouseEvent, mo: string) => void }) {
+  // each component: Req, the stages it is made through, then Delivered
   // — the core frame has no finishing column, its shot blast is its last stage
   const madeOf = useMemo(() => Object.fromEntries(day.items.map((it) => [it, weeklyStagesFor(it, stages).filter((s): s is MadeStage => s !== "delivered")])) as Partial<Record<Item, MadeStage[]>>, [day.items, stages]);
   const showsDelivered = stages.includes("delivered");
-  const spanOf = (it: Item) => 1 + madeOf[it]!.length + (showsDelivered ? 1 : 0) + (seeCloseout ? 1 : 0);
+  const spanOf = (it: Item) => 1 + madeOf[it]!.length + (showsDelivered ? 1 : 0);
   const metricLabel = WEEKLY_STAGES.find((o) => o.value === metric)!;
   const pct = day.req > 0 ? day.covered / day.req : null;
   const late = day.isPast && (pct ?? 1) < 1; // the delivery date passed unfinished
 
   // the day's heads sort and filter its own projects like a spreadsheet's
   // (components/SheetHead.tsx): a column per field, and per component its
-  // promise, each stage and its Close-out closings; a component the project owes
+  // promise and each stage; a component the project owes
   // nothing of today reads blank
   const sheetCols = useMemo((): SheetCols<WeeklyPlanRow> => ({
     bom: (r) => r.bom,
@@ -265,7 +249,6 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu }:
     ...Object.fromEntries(day.items.flatMap((it) => [
       [`${it}:req`, (r: WeeklyPlanRow) => r.items[it]?.req ?? null],
       ...[...madeOf[it]!, ...(showsDelivered ? ["delivered" as const] : [])].map((st) => [`${it}:${st}`, (r: WeeklyPlanRow) => (r.items[it] && owedOf(r.items[it]) > 0 ? r.items[it][st] : null)]),
-      [`${it}:closeout`, (r: WeeklyPlanRow) => (r.items[it] && owedOf(r.items[it]) > 0 ? r.items[it].closeout ?? null : null)],
     ])),
   }), [day.items, madeOf, showsDelivered, metric]);
   const sheet = useSheet(day.rows, sheetCols);
@@ -358,15 +341,7 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu }:
               </td>
             );
           })}
-          {seeCloseout && (
-            <CloseoutCell
-              className="px-1 py-1 text-xs"
-              value={c.closeout ?? 0}
-              of={c.closeoutOf ?? owed}
-              label={`${r.bom} · ${it}${(c.closeoutOf ?? owed) < owed ? " (the orders' own pieces; those with no MO are no order's to close)" : ""}`}
-            />
-          )}
-          {/* Delivered comes after Closed: made, closed on the ERP, then handed over */}
+          {/* Delivered: made, then handed over */}
           {showsDelivered && (
             <td className={`px-1 py-1 tabnum text-xs ${c.delivered >= owed ? "font-bold" : ""}`} style={{ background: TINT.delivered }}>
               {c.delivered || <span className="text-muted opacity-40">—</span>}
@@ -425,7 +400,6 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu }:
                 <SheetButton col={`${it}:${s}`} name={`${ITEM_NAME[it]} ${WEEKLY_STAGES.find((o) => o.value === s)!.label.toLowerCase()}`} />
               </th>
             ))}
-            {seeCloseout && <th data-col={`${it}:closeout`} className="closeout-col px-1 py-0.5 font-medium" title="Closed — the day's orders' Delivered when this column was opened, plus their Closing rows ticked Done since, each on the MO it was recorded against, filling the earliest promise first">Closed<SheetButton col={`${it}:closeout`} name={`${ITEM_NAME[it]} closed`} /></th>}
             {showsDelivered && (
               <th data-col={`${it}:delivered`} className="px-1 py-0.5 font-medium" title="Delivered — what was handed over to PF01, typed on the monthly Plan Tracker">
                 {WEEKLY_STAGES.find((o) => o.value === "delivered")!.short}<SheetButton col={`${it}:delivered`} name={`${ITEM_NAME[it]} delivered`} />

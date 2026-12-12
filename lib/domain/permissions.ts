@@ -40,7 +40,6 @@ export const PERM_CATEGORIES: PermCategory[] = [
   {
     name: "Departments",
     perms: [
-      { key: "cut.edit", label: "Fabrication — tick the pieces cut", desc: "Tick the pieces cut on the Machine plan (day × machine × order × part)" },
       { key: "shifts.cut", label: "Shift log — Fabrication", desc: "On Shifts: type Fabrication's attendance of a day (present, absent, overtime) and record its machine downtime" },
       { key: "shifts.welding", label: "Shift log — Welding", desc: "On Shifts: type Welding's attendance of a day (present, absent, overtime) and record its downtime" },
       { key: "shifts.shotblast", label: `Shift log — ${SHOT_BLAST}`, desc: `On Shifts: type ${SHOT_BLAST}'s attendance of a day (present, absent, overtime) and record its downtime` },
@@ -120,13 +119,6 @@ export const SEALED_PERM_KEYS: ReadonlySet<string> = new Set<string>();
  *  starts ticked with, and what the owner holds without ticking. */
 export const ACCESS_PERM_KEYS = PERMISSIONS.filter((p) => !p.notify && !p.optIn).map((p) => p.key);
 
-/** Retired keys auto-expand to their granular successors, so accounts created
- *  before the split keep working without touching the database. */
-const LEGACY: Record<string, string[]> = {
-  // Fabrication's tracker column and its worklist were two keys: either one now holds the merged key
-  "tracker.cut": ["cut.edit"],
-};
-
 /** The right to record papers: Read papers on the Plan Tracker, and the Log's fix / void / put back. */
 export const RECORD_PERM = "report.record";
 
@@ -153,9 +145,8 @@ export function parsePerms(csv: string): Set<string> {
   const out = new Set<string>();
   for (const raw of csv.split(",")) {
     const key = raw.trim();
+    // a key of a screen gone, or that nothing checks any more (cut.edit, tracker.cut: #416), is dropped
     if (PERM_KEYS.has(key)) out.add(key);
-    // a key of a screen gone is dropped (it switches nothing); a merged one becomes its successor
-    for (const expanded of LEGACY[key] ?? []) if (PERM_KEYS.has(expanded)) out.add(expanded);
   }
   return out;
 }

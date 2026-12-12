@@ -10,7 +10,7 @@
 // want of a box. The notifications are in their own card (PERM_ALERTS).
 
 import { ACCESS_PERM_KEYS, permDef } from "./permissions";
-import { TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MB_CLOSEOUT_TAB, TRACKER_MB_TAB, TRACKER_CLOSEOUT_TAB } from "./tabs";
+import { TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_TAB, TRACKER_MB_TAB } from "./tabs";
 import { SHOT_BLAST } from "./terms";
 
 /** One box of a card: a screen's id or a key, under the short name the
@@ -37,19 +37,19 @@ export const ACCESS_AREAS: AccessArea[] = [
   {
     id: "tracker-tr",
     title: "Plan Tracker — Transformers",
-    see: [s("tracker", "Sheet (monthly & weekly)"), s(TRACKER_CLOSEOUT_TAB, "Closed column"), s(TRACKER_DELIVERED_TAB, "Delivered column")],
+    see: [s("tracker", "Sheet (monthly & weekly)"), s(TRACKER_DELIVERED_TAB, "Delivered column")],
     edit: [s("plans.import", "Plan orders — bring in")],
   },
   {
     id: "tracker-lv",
     title: "Plan Tracker — LV Panels",
-    see: [s(TRACKER_LV_TAB, "Sheet"), s(TRACKER_LV_CLOSEOUT_TAB, "Closed column")],
+    see: [s(TRACKER_LV_TAB, "Sheet")],
     edit: [s("lv.plans", "Plan orders — bring in")],
   },
   {
     id: "tracker-mb",
     title: "Plan Tracker — Meter Boxes",
-    see: [s(TRACKER_MB_TAB, "Sheet"), s(TRACKER_MB_CLOSEOUT_TAB, "Closed column")],
+    see: [s(TRACKER_MB_TAB, "Sheet")],
     edit: [s("mb.plans", "Plan orders — bring in")],
   },
   {
@@ -74,7 +74,7 @@ export const ACCESS_AREAS: AccessArea[] = [
     title: "Planning",
     hint: "The cutting-plan app inside this one: the week's plan built, nested and accepted — then on the machines, ticked as it is cut.",
     see: [s("planning", "Planning"), s("cutplan", "Machine plan"), s("capacity", "Capacity")],
-    edit: [s("planning.use", "Open Planning — build, nest and accept plans"), s("cutplan.import", "Machine plan — bring in & close"), s("cut.edit", "Machine plan — tick the pieces cut"), s("capacity.manage", "Capacity — edit the setup & save simulations")],
+    edit: [s("planning.use", "Open Planning — build, nest and accept plans"), s("cutplan.import", "Machine plan — bring in & close"), s("capacity.manage", "Capacity — edit the setup & save simulations")],
   },
   {
     id: "admin",

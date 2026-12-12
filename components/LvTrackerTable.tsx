@@ -4,12 +4,11 @@ import { groupAchievement } from "@/lib/domain/achievement";
 import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { MonthPill, planMonthOf } from "@/components/MonthPill";
 import { LinePicker } from "@/components/LinePicker";
-import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, CornerDownRight, History, Puzzle, Search, EyeOff } from "lucide-react";
-import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter } from "@/components/FilterControls";
+import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, MoreFilters, useSavedFilter } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { useClosedRows } from "@/components/useSetParam";
 import { Num, Soi } from "@/components/ui";
@@ -18,7 +17,7 @@ import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { RowMenuButton, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { Badge, IconTag, badgeClass } from "@/components/Badge";
 import { moShort } from "@/lib/domain/mo";
-import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, TrackerLegend, useColumns } from "@/components/TrackerColumns";
+import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, TrackerLegend, useColumns } from "@/components/TrackerColumns";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
 import { OrderPartsModal } from "@/components/OrderParts";
@@ -27,7 +26,7 @@ import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/Contex
 import { LV_DELIVERED, LV_PRESS, LV_STAGES, LV_STAGE_LABEL, LV_STAGE_SHORT, lvComplete, lvStageOf, type LvStep } from "@/lib/domain/lv";
 import { PartPerBoxTag } from "@/components/PartPerBoxTag";
 import { MB_KIND_TAG, madeOfLabel, mbPartName, type MbPartState } from "@/lib/domain/meterBox";
-import { filterLvTracker, isCancelledRow, lvDoneAt, orderStatusText, lvStageStats, lvStagesOf, lvWeldStats, showsCloseoutColumns } from "@/lib/domain/trackerSummary";
+import { filterLvTracker, isCancelledRow, lvDoneAt, orderStatusText, lvStageStats, lvStagesOf, lvWeldStats } from "@/lib/domain/trackerSummary";
 import { lvBottleneck } from "@/lib/domain/trackerView";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
 import type { LvTrackerRow } from "@/lib/tracking/trackerRows";
@@ -48,7 +47,6 @@ const SHEET_COLS: SheetCols<LvTrackerRow> = {
   week: (r) => r.planWeek,
   required: (r) => r.state.required,
   ...Object.fromEntries(LV_STAGES.map((st) => [`stage:${st}`, (r: LvTrackerRow) => lvStageOf(r.state, st)])),
-  closeout: (r) => r.closeoutClosed ?? null,
   left: (r) => r.remaining,
   pct: { get: (r) => r.achievement, text: (v) => (typeof v === "number" ? formatPercent(v) : "") },
   status: (r) => orderStatusText(r, r.state.required),
@@ -103,14 +101,11 @@ const ALWAYS_COLS: ColKey[] = ["required", "pct", "status"];
 
 type MenuTarget = { kind: "mo"; row: LvTrackerRow } | { kind: "group"; bom: string; members: LvTrackerRow[] };
 
-export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {}, head, seeCloseout = true, barTools = null }: {
+export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {}, head, barTools = null }: {
   /** The box line on screen: the LV panels' plan or the meter boxes' (ADR 0026); `rows` are that line's alone. */
   line: BoxLine;
   /** The filter bar's tools: Read papers, for whom it is open (app/tracker/page.tsx). */
   barTools?: React.ReactNode;
-  /** The Closed column, switched off per account on Users & Permissions
-   *  (lib/domain/tabs.ts — TRACKER_PARTS). */
-  seeCloseout?: boolean;
   rows: LvTrackerRow[];
   /** Whether `rows` carries the closed orders too (asked for with ?closed=1). */
   hasClosed: boolean;
@@ -151,9 +146,6 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
   // the Weld column (read only) rides with Bending, where the sheet's plans carry a Weld cell
   const anyWeld = useMemo(() => rows.some((r) => r.state.weld !== undefined), [rows]);
   const showWeld = stages.includes("Bending") && anyWeld;
-  const [closeoutSaved, setCloseoutPick] = useSavedFilter("lvtracker.closeoutCol");
-  const closeoutPicked = seeCloseout && closeoutSaved === "1";
-  const showCloseout = showsCloseoutColumns(seeCloseout, picked.length > 0 || closeoutPicked, closeoutPicked);
   const [hideDoneSaved, setHideDone] = useSavedFilter("lvtracker.hideDone");
   const hideDone = hideDoneSaved === "1";
   const toggleStage = (v: string) => {
@@ -175,7 +167,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
     left += bomW;
     return { at, req: stickAt(left, REQ_W) };
   })();
-  const tableCols = 1 + COL_KEYS.filter(show).length + stages.length + (stages.includes("Punching") ? 1 : 0) + (showWeld ? 1 : 0) + (showCloseout ? 1 : 0); // + Press, Weld, Close-out
+  const tableCols = 1 + COL_KEYS.filter(show).length + stages.length + (stages.includes("Punching") ? 1 : 0) + (showWeld ? 1 : 0); // + Press, Weld
 
   const products = useMemo(() => [...new Set(rows.map((r) => r.product ?? ""))].filter(Boolean).sort(), [rows]);
   // "September 2026" → a sortable key, newest month first in the picker
@@ -207,7 +199,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
     [rows, q, month, product, status, week, hideDone, picked]
   );
 
-  const resetFilters = () => { setQ(""); setProduct(""); setStatus(""); setMonth(""); setWeek(""); setStagePick(""); setCloseoutPick(""); setHideDone(""); };
+  const resetFilters = () => { setQ(""); setProduct(""); setStatus(""); setMonth(""); setWeek(""); setStagePick(""); setHideDone(""); };
   const activeFilters: TrackerFilter[] = [];
   if (q) activeFilters.push({ key: "q", label: "Search", value: q, onClear: () => setQ("") });
   if (month) activeFilters.push({ key: "month", label: "Plan month", value: month, onClear: () => setMonth("") });
@@ -215,7 +207,6 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
   if (product) activeFilters.push({ key: "product", label: "Product", value: product, onClear: () => setProduct("") });
   if (status && status !== "open") activeFilters.push({ key: "status", label: "Status", value: status === "hold" ? "On hold" : status === "closed" ? "Closed" : "All", onClear: () => setStatus("") });
   for (const st of picked) activeFilters.push({ key: st, label: "Dept", value: LV_STAGE_LABEL[st], onClear: () => toggleStage(st) });
-  if (closeoutPicked) activeFilters.push({ key: "closeout", label: "Dept", value: "Closed", onClear: () => setCloseoutPick("") });
   if (hideDone) activeFilters.push({ key: "hideDone", label: "Hide finished", value: picked.length ? picked.map((st) => LV_STAGE_LABEL[st]).join(", ") : "Painted", onClear: () => setHideDone("") });
 
   // The cards report exactly the orders currently shown in the table — the picked stages' alone.
@@ -268,18 +259,6 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
       <td key={key} className={`stage-cell ${stageState(value, target, held)} ${meter ? "stage-meter" : ""} p-1 text-center tabnum`} style={meter} title={`Welding: ${stageWords(value, target)} · as the plan counts it`}>
         {value > 0 ? value : ""}
       </td>
-    );
-  }
-
-  /** The Closed column, read-only: an order's — or a merged BOM's MOs' summed. */
-  function closeoutCell(members: LvTrackerRow[], label: string) {
-    return (
-      <CloseoutCell
-        className="p-1"
-        value={members.reduce((s, m) => s + (m.closeoutClosed ?? 0), 0)}
-        of={members.reduce((s, m) => s + m.state.required, 0)}
-        label={label}
-      />
     );
   }
 
@@ -396,7 +375,6 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
             {stage === "Bending" && showWeld && weldCell(`${r.mo}|weld`, (r.avg ?? r.state).weld, r.state.required, held)}
           </Fragment>
         ))}
-        {showCloseout && closeoutCell([r], r.mo)}
         {show("left") && (
           <td className="p-2 text-center font-semibold tabnum border-l border-border-strong" style={{ color: r.remaining > 0 ? undefined : "var(--ok-fg)" }}>{r.remaining}</td>
         )}
@@ -463,7 +441,6 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
             </Fragment>
           );
         })}
-        {showCloseout && <td className="p-1.5" />}
         {show("left") && <td className="p-1.5 text-center tabnum border-l border-border-strong text-muted">{left}</td>}
         {show("pct") && <AchCell ach={p.state.required > 0 ? done / p.state.required : null} />}
         {show("status") && <td className="p-1.5 no-print" />}
@@ -491,7 +468,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
       <TrackerScope filters={activeFilters} onReset={resetFilters} />
 
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} showReset={false} hasActive={activeFilters.length > 0} exportHere={false}
-        head={<><LinePicker mode="route" /><PlanViewToggle value="monthly" /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / FG / SEC…" settle />{barTools}</>}
+        head={<><LinePicker mode="route" /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / FG / SEC…" settle />{barTools}</>}
       >
         <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
         {products.length > 1 && <SelectFilter label="Product" value={product} onChange={setProduct} options={products.map((p) => ({ value: p, label: p }))} />}
@@ -502,7 +479,6 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
             {LV_STAGES.map((st) => (
               <IconToggle key={st} icon={STAGE_ICON[st] ?? STAGE_ICON.Painting} pressed={picked.includes(st)} onClick={() => toggleStage(st)} label={`${LV_STAGE_LABEL[st]}${st === "Punching" ? " (with Press)" : ""} — pick one or more stages; the table and the cards scope to them`} short={LV_STAGE_SHORT[st]} />
             ))}
-            {seeCloseout && <CloseoutPick pressed={closeoutPicked} onToggle={() => setCloseoutPick(closeoutPicked ? "" : "1")} />}
           </div>
         </div>
         <IconToggle
@@ -560,7 +536,6 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
                 {s === "Punching" && <th className="p-2" title={`${LV_STAGE_LABEL[LV_PRESS]} — only a meter box's Box assy and Bottom cover assy are pressed after their punch; bending takes what is pressed. Every other row is hatched`}>{LV_STAGE_SHORT[LV_PRESS]}</th>}
                 </Fragment>
               ))}
-              {showCloseout && <th className="p-2 closeout-col" title="Closed — each order's Delivered when this column was opened, plus the Closing rows born from its paintings and ticked Done since">Closed<SheetButton col="closeout" name="Closed" /></th>}
               {show("left") && <th className="p-2 border-l border-border-strong" title="Required − painted">Left<SheetButton col="left" name="Left" /></th>}
               {show("pct") && (
                 <th className="p-1" title="Painted ÷ required">
@@ -646,7 +621,6 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
                       })()}
                       </Fragment>
                     ))}
-                    {showCloseout && closeoutCell(members, bom)}
                     {show("left") && <td className="p-2 text-center font-semibold border-l border-border-strong" style={{ color: gReq - gComplete > 0 ? undefined : "var(--ok-fg)" }}><Num v={Math.max(0, gReq - gComplete)} /></td>}
                     {show("pct") && <AchCell ach={groupAchievement(members.map((m) => ({ required: m.state.required, complete: m.complete, achievement: m.achievement })))} />}
                     {show("status") && (() => {

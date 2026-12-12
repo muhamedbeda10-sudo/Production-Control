@@ -26,7 +26,7 @@ const row = (mo: string, required: number, paint: number, extra: Partial<LvTrack
   state: { required, punch: required, bend: required, paint, delivered: 0 },
   complete: paint, remaining: required - paint, achievement: paint / required, status: "open",
   hold: { onHold: false, holdNote: null, holdSinceISO: null, holdBy: null },
-  priority: false, months: ["October 2026"], closeoutClosed: 0, mbKind: null, mbKindSet: null, parts: null, ...extra,
+  priority: false, months: ["October 2026"], mbKind: null, mbKindSet: null, parts: null, ...extra,
 });
 const rows = [
   row("A", 10, 5, { urgent: true }),
@@ -47,21 +47,12 @@ beforeEach(() => {
 });
 
 describe("LV tracker view", () => {
-  it("ends the stages with a Closed column in plum, every order counted whatever its plan month", () => {
-    const counted = [row("N", 10, 6, { closeoutClosed: 4 }), row("O", 10, 6, { months: ["September 2026"], closeoutClosed: 2 })];
-    const html = renderToStaticMarkup(createElement(LvTrackerTable, { line: "LV", rows: counted, hasClosed: false, closedTotal: 0 }));
-    // the head carries the sheet's ▾ after its name (components/SheetHead.tsx)
-    expect(html).toMatch(/<th class="p-2 closeout-col"[^>]*>Closed<button[^>]*aria-label="Sort or filter Closed"/);
-    expect(html).toContain('title="Closed · N: 4 of 10 — 6 left"');
-    expect(html).toContain('title="Closed · O: 2 of 10 — 8 left"');
+  it("ends the stages with no Closed column (#415) and no Delivered column", () => {
+    const html = render();
+    expect(html).not.toContain("closeout-col");
+    expect(html).not.toMatch(/>Closed<button/);
     // the panels' sheet has no Delivered column
     expect(html).not.toMatch(/>Dlvd</);
-  });
-
-  it("drops the Close-out column for whom it is switched off", () => {
-    const html = renderToStaticMarkup(createElement(LvTrackerTable, { line: "LV", rows, hasClosed: false, closedTotal: 0, seeCloseout: false }));
-    expect(html).not.toContain("closeout-col");
-    expect(html).not.toMatch(/Closed in the ERP/);
   });
 
   it("keeps selected filters visible outside the phone's folded toolbar", () => {

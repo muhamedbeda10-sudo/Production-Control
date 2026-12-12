@@ -12,10 +12,10 @@ import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { Num, PageHead, Soi } from "@/components/ui";
 import { LinePicker } from "@/components/LinePicker";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
-import { MtrNote, UnplacedShotNote } from "@/components/MtrNote";
+import { MtrNote, NoPartsMapNote, UnplacedShotNote } from "@/components/MtrNote";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { PrintScope } from "@/components/PrintHeader";
-import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter } from "@/components/FilterControls";
+import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, MoreFilters, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { STAGE_SHORT, deptLabel } from "@/lib/domain/terms";
@@ -32,12 +32,12 @@ import { ChevronRight, CornerDownRight, EyeOff, Repeat, History, Puzzle, Search,
 import { RowMenuButton, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
 import { moShort } from "@/lib/domain/mo";
-import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stickAt, TrackerLegend, useAccountSet, useColumns } from "@/components/TrackerColumns";
+import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stickAt, TrackerLegend, useAccountSet, useColumns } from "@/components/TrackerColumns";
 import { itemFinishShare, rowBottleneck } from "@/lib/domain/trackerView";
 import type { SheetCols } from "@/lib/domain/sheet";
 
 import { NO_WEEK, planWeekOptions } from "@/lib/domain/planWeek";
-import { filterMasterTracker, isCancelledRow, masterDoneAt, orderStatusText, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
+import { filterMasterTracker, hasNoPartsMap, isCancelledRow, noPartsMapRows, masterDoneAt, orderStatusText, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
 import { formatFigure, formatPercent } from "@/lib/domain/format";
 
 /** The order's spec columns. Every one of them is the planner's own — the
@@ -65,10 +65,8 @@ const ID_W: Record<"mo" | "soi" | "customer", number> = { mo: 11.5, soi: 6.75, c
  *  figure every stage is measured against, found without counting across. */
 const REQ_CLS = "stick stick-end req-col";
 /** The last column of a component carries the component's border after it:
- *  Delivered when it is shown (it comes after Close-out — made, closed on the ERP,
- *  then handed over), else the Close-out column, else its last making stage. */
+ *  Delivered when it is shown, else its last making stage. */
 const COMPONENT_END = "border-r border-border-strong";
-const CLOSEOUT_CELL = "p-1";
 
 /** The sheet's optional columns. MO, SOI and Customer fold away behind
  *  BOM's arrow, KVA to SFM behind Required's; the rest always draw — the
@@ -76,8 +74,8 @@ const CLOSEOUT_CELL = "p-1";
 type ColKey = "mo" | "soi" | "customer" | "kva" | "color" | "crc" | "sfm" | "required" | "fins" | "achv" | "status";
 const COL_KEYS: ColKey[] = ["mo", "soi", "customer", "kva", "color", "crc", "sfm", "required", "fins", "achv", "status"];
 /** The heads sort and filter the rows like a spreadsheet's (components/SheetHead.tsx):
- *  a column per field, a Made % per component, and one per component stage
- *  and its Close-out closings. A stage's figure is what the tracker shows in the
+ *  a column per field, a Made % per component, and one per component stage.
+ *  A stage's figure is what the tracker shows in the
  *  cell; a component the order does not need reads blank. */
 const SHEET_COLS: SheetCols<MasterTrackerRow> = {
   mo: (r) => r.mo,
@@ -97,7 +95,6 @@ const SHEET_COLS: SheetCols<MasterTrackerRow> = {
     return [
       [`${it}:made`, { get: (r: MasterTrackerRow) => (needed(r) ? itemFinishShare(r.required, it, r.items[it]) : null), text: (v) => (typeof v === "number" ? formatPercent(v) : "") }],
       ...DEPTS.map((st) => [`${it}:${st}`, (r: MasterTrackerRow) => (needed(r) && !(st === "Painting" && isPaintExempt(it)) ? stageValue(r.items[it], st) : null)]),
-      [`${it}:closeout`, (r: MasterTrackerRow) => (needed(r) ? r.items[it].closeoutClosed ?? 0 : null)],
       [`${it}:${DELIVERED_STAGE}`, (r: MasterTrackerRow) => (needed(r) ? stageValue(r.items[it], DELIVERED_STAGE) : null)],
     ];
   })),
@@ -130,14 +127,13 @@ const STAGE_OPTS = TRACKER_STAGE_ORDER.map((value) => ({ value, label: deptLabel
 /** What a right-click landed on: one MO's row, or a merged BOM's. */
 type MenuTarget = { kind: "mo"; row: MasterTrackerRow } | { kind: "group"; bom: string; members: MasterTrackerRow[] };
 
+const NO_BOMS: readonly string[] = [];
 export function MasterTrackerTable({
   rows,
   hasClosed,
   closedTotal,
-  noPartsMap = [],
+  noPartsMap = NO_BOMS,
   prefs = {},
-  seeCloseout = true,
-  closeoutLog = false,
   seeDelivered = true,
   barTools = null,
   mtrTo = null,
@@ -154,12 +150,7 @@ export function MasterTrackerTable({
   shotUnplaced?: Partial<Record<Item, number>> | null;
   /** The filter bar's tools — Read papers and the plan orders (app/tracker/page.tsx). */
   barTools?: React.ReactNode;
-  /** The sheet's parts switched off for this account on Users & Permissions
-   *  (lib/domain/tabs.ts — TRACKER_PARTS): the Close-out column and the Delivered
-   *  column. */
-  seeCloseout?: boolean;
-  /** A close-out figure links to the order's rows on the Close-out log — for whom that tab is on. */
-  closeoutLog?: boolean;
+  /** The sheet's Delivered column, switched off for this account on Users & Permissions (lib/domain/tabs.ts). */
   seeDelivered?: boolean;
   /** This person's saved view settings (columns, folded / hidden components). */
   prefs?: UserPrefs;
@@ -215,14 +206,8 @@ export function MasterTrackerTable({
   // pipeline order, whatever the click order was — Delivered never, for whom its column is switched off
   const stages = useMemo(() => trackerStagesOf(stage).filter((s) => seeDelivered || s !== DELIVERED_STAGE), [stage, seeDelivered]);
   const stageOpts = seeDelivered ? STAGE_OPTS : STAGE_OPTS.filter((o) => o.value !== DELIVERED_STAGE);
-  // Close-out is one more pick of the Dept filter: its columns show with nothing
-  // picked, and once anything is picked only when Close-out is picked too
-  const [closeoutSaved, setCloseoutPick] = useSavedFilter("tracker.closeoutCol"); // "1" = picked
-  const closeoutPicked = seeCloseout && closeoutSaved === "1";
-  // a department's view has no Achv.; Close-out picked alone keeps it
-  const deptScoped = stages.length > 0;
-  const scoped = deptScoped || closeoutPicked;
-  const showCloseout = showsCloseoutColumns(seeCloseout, scoped, closeoutPicked);
+  // a department's view has no Achv.
+  const scoped = stages.length > 0;
   const toggleStage = (v: string) => {
     const sel = new Set(stage.split(",").filter(Boolean));
     if (sel.has(v)) sel.delete(v);
@@ -240,7 +225,6 @@ export function MasterTrackerTable({
     />
   );
   // the cards talk about ONE stage: the furthest (most downstream) picked one
-  // (Close-out picked alone leaves them at the final stage)
   const cardStage = stages.at(-1) ?? "";
   const holdCount = useMemo(() => rows.filter((r) => r.hold.onHold).length, [rows]);
 
@@ -265,49 +249,51 @@ export function MasterTrackerTable({
   // picked, finished) leave the sheet — a department reads only what it owes
   const [hideDoneSaved, setHideDone] = useSavedFilter("tracker.hideDone");
   const hideDone = hideDoneSaved === "1";
+  // the orders whose BoM has no Parts Map (#403): counted over the orders the filters list, shown alone on a click
+  const noMap = useMemo(() => new Set(noPartsMap), [noPartsMap]);
+  const [noMapOnly, setNoMapOnly] = useSavedToggle("tracker.noMap");
   // the picked departments, Delivered with them: done there means delivered in full
   const madeStages = stages;
-  const filtered = useMemo(
+  const listed = useMemo(
     () => {
       const base = filterMasterTracker(rows, { q, month, status, week });
       return hideDone ? base.filter((r) => !masterDoneAt(r, madeStages)) : base;
     },
     [rows, q, month, status, week, hideDone, madeStages]
   );
-  const noMap = useMemo(() => new Set(noPartsMap), [noPartsMap]);
-  const noMapTag = (bom: string) => noMap.has(bom.trim().toLowerCase()) && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${bom}: its Parts # papers are counted as pieces, never as units — seed it on Plan orders › Parts maps`} />;
+  const noMapRows = useMemo(() => noPartsMapRows(listed, noMap), [listed, noMap]);
+  const filtered = noMapOnly ? noMapRows : listed;
+  const noMapTag = (bom: string) => hasNoPartsMap(bom, noMap) && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${bom}: its Parts # papers are counted as pieces, never as units — seed it on Plan orders › Parts maps`} />;
 
-  const hasActive = !!(q || month || week || scoped || hideDone || (status && status !== "open"));
-  const resetFilters = () => { setQ(""); setStatus(""); setMonth(""); setWeek(""); setStage(""); setCloseoutPick(""); setHideDone(""); };
+  const hasActive = !!(q || month || week || scoped || hideDone || noMapOnly || (status && status !== "open"));
+  const resetFilters = () => { setQ(""); setStatus(""); setMonth(""); setWeek(""); setStage(""); setHideDone(""); setNoMapOnly(false); };
   const activeFilters: TrackerFilter[] = [];
   if (q) activeFilters.push({ key: "q", label: "Search", value: q, onClear: () => setQ("") });
   if (month) activeFilters.push({ key: "month", label: "Plan month", value: month === "—" ? "No month" : month, onClear: () => setMonth("") });
   if (week) activeFilters.push({ key: "week", label: "Week", value: weeks.find((o) => o.value === week)?.label ?? week, onClear: () => setWeek("") });
   if (status && status !== "open") activeFilters.push({ key: "status", label: "Status", value: status === "hold" ? "On hold" : status === "closed" ? "Closed" : "All", onClear: () => setStatus("") });
   for (const s of stageOpts.filter((o) => stages.includes(o.value))) activeFilters.push({ key: s.value, label: "Dept", value: s.label, onClear: () => toggleStage(s.value) });
-  if (closeoutPicked) activeFilters.push({ key: "closeout", label: "Dept", value: "Closed", onClear: () => setCloseoutPick("") });
+  if (noMapOnly) activeFilters.push({ key: "noMap", label: "Only", value: "No parts map", onClear: () => setNoMapOnly(false) });
   if (hideDone) activeFilters.push({ key: "hideDone", label: "Hide finished", value: madeStages.length ? madeStages.map(deptLabel).join(", ") : "Finished", onClear: () => setHideDone("") });
 
   // table shape under the stage filter: only the picked columns per item, no Achv.
   // MO, SOI, BOM, KVA, Required lead the row before the per-item stage columns
   // MO · SOI · Customer · BOM · KVA · Fins · Color · CRC · SFM · Required, then the items
-  // an unfolded component ends with its Close-out column, then Delivered
+  // an unfolded component ends with Delivered
   // the stage columns a component shows: the picked ones, or its own chain
   // (the core frame's has no Painting)
   const stagesOf = (it: Item): readonly string[] => (scoped ? stages : trackerStagesFor(it).filter((s) => seeDelivered || s !== DELIVERED_STAGE));
-  // a component's columns in order: the stages it is made through, Close-out, then Delivered
+  // a component's columns in order: the stages it is made through, then Delivered
   const madeStagesOf = (it: Item): readonly string[] => stagesOf(it).filter((s) => s !== DELIVERED_STAGE);
   const showsDelivered = (it: Item) => stagesOf(it).includes(DELIVERED_STAGE);
-  const closeoutEnd = (it: Item) => (showsDelivered(it) ? "" : COMPONENT_END);
-  const closeoutCols = showCloseout ? 1 : 0;
   /** The border after a component, on a stage's cell when it is the component's last column. */
   const stageEnd = (it: Item, s: string) => {
     if (s === DELIVERED_STAGE) return COMPONENT_END;
-    return !showCloseout && !showsDelivered(it) && madeStagesOf(it).at(-1) === s ? COMPONENT_END : "";
+    return !showsDelivered(it) && madeStagesOf(it).at(-1) === s ? COMPONENT_END : "";
   };
-  const itemColsOf = (it: Item) => (folded(it) ? 1 : stagesOf(it).length + closeoutCols);
+  const itemColsOf = (it: Item) => (folded(it) ? 1 : stagesOf(it).length);
   const tableCols =
-    1 + COL_KEYS.filter((k) => show(k) && !(deptScoped && k === "achv")).length +
+    1 + COL_KEYS.filter((k) => show(k) && !(scoped && k === "achv")).length +
     ITEMS.reduce((n, it) => n + itemColsOf(it), 0);
 
   // shared BOMs: one summary row per BOM, expandable to its MOs
@@ -361,7 +347,7 @@ export function MasterTrackerTable({
   // the printed sheet is very wide unfiltered (six components × four stages);
   // it only fits A4 landscape at the tighter `print-tight` step. A dept-scoped
   // view has far fewer columns and keeps the roomier size.
-  const stageCols = ITEMS.reduce((n, it) => n + stagesOf(it).length + closeoutCols, 0);
+  const stageCols = ITEMS.reduce((n, it) => n + stagesOf(it).length, 0);
 
   return (
     // On desktop the page fills the viewport below the nav so the cards +
@@ -372,7 +358,7 @@ export function MasterTrackerTable({
       {/* what the sheet is showing — filters don't survive onto paper otherwise */}
       <PrintScope
         parts={[
-          scoped && `Departments: ${[...stages.map(deptLabel), ...(closeoutPicked ? ["Closed"] : [])].join(", ")}`,
+          scoped && `Departments: ${stages.map(deptLabel).join(", ")}`,
           !!month && `Plan month: ${month}`,
           `Status: ${status === "closed" ? "Closed" : status === "open" ? "Open" : "All"}`,
           !!q && `Search: "${q}"`,
@@ -413,10 +399,7 @@ export function MasterTrackerTable({
         <div className="col-span-full flex min-w-0 flex-col gap-1 text-sm sm:col-span-1 sm:flex-row sm:items-center sm:gap-1.5">
           <span className="filter-label max-sm:hidden">Dept</span>
           <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">
-            {stageOpts.filter((o) => o.value !== DELIVERED_STAGE).map(deptToggle)}
-            {/* Close-out sits where its column does: after the making stages, before Delivered */}
-            {seeCloseout && <CloseoutPick pressed={closeoutPicked} onToggle={() => setCloseoutPick(closeoutPicked ? "" : "1")} />}
-            {stageOpts.filter((o) => o.value === DELIVERED_STAGE).map(deptToggle)}
+            {stageOpts.map(deptToggle)}
           </div>
         </div>
         <IconToggle
@@ -455,10 +438,11 @@ export function MasterTrackerTable({
         ))}
       </div>
       <TrackerLegend />
-      {(mtrTo || shotUnplaced) && (
+      {(mtrTo || shotUnplaced || noMapOnly || noMapRows.length > 0) && (
         <p className="print-keep -mt-1 mb-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-center text-xs" role="note">
           <MtrNote mtrTo={mtrTo} papersTo={papersTo} countedTo={countedTo} />
           <UnplacedShotNote unplaced={shotUnplaced} />
+          <NoPartsMapNote rows={noMapRows} only={noMapOnly} toggle={() => setNoMapOnly(!noMapOnly)} />
         </p>
       )}
 
@@ -503,7 +487,7 @@ export function MasterTrackerTable({
                   </button>
                 </th>
               ))}
-              {!deptScoped && show("achv") && <th rowSpan={2} className="p-2">Achv.<SheetButton col="achv" name="Achievement" /></th>}
+              {!scoped && show("achv") && <th rowSpan={2} className="p-2">Achv.<SheetButton col="achv" name="Achievement" /></th>}
               {show("status") && <th rowSpan={2} className="p-2 no-print">Status<SheetButton col="status" name="Status" /></th>}
             </tr>
             <tr>
@@ -512,7 +496,6 @@ export function MasterTrackerTable({
                   {folded(it) ? <th data-col={`${it}:made`} className="p-1 font-semibold on-tint border-r border-border-strong" title={`${ITEM_NAME[it]} made through its final stage`}>Made %<SheetButton col={`${it}:made`} name={`${ITEM_NAME[it]} made %`} /></th>
                     : <>
                       {madeStagesOf(it).map((s) => <StageHead key={s} stage={s} item={it} end={!!stageEnd(it, s)} />)}
-                      {showCloseout && <th data-col={`${it}:closeout`} className={`p-1 font-semibold closeout-col ${closeoutEnd(it)}`} title="Closed — each order's Delivered when this column was opened, plus the Closing rows ticked Done since, each on the MO it was recorded against">Closed<SheetButton col={`${it}:closeout`} name={`${ITEM_NAME[it]} closed`} /></th>}
                       {showsDelivered(it) && <StageHead stage={DELIVERED_STAGE} item={it} end />}
                     </>}
                 </Fragment>
@@ -603,12 +586,11 @@ export function MasterTrackerTable({
                           {madeStagesOf(it).map((s) => (
                             <Fragment key={s}>{s === "Painting" && isPaintExempt(it) ? notPaintedCell(it) : groupCell(gBom, members, it, s)}</Fragment>
                           ))}
-                          {showCloseout && groupCloseoutCell(gBom, members, it)}
                           {showsDelivered(it) && groupCell(gBom, members, it, DELIVERED_STAGE)}
                         </Fragment>
                       )
                     )}
-                    {!deptScoped && show("achv") && <AchCell ach={gAch} />}
+                    {!scoped && show("achv") && <AchCell ach={gAch} />}
                     {show("status") && (() => {
                       // the MO rows' status cell, for all of them
                       const closedN = members.filter((m) => m.status === "closed").length;
@@ -729,34 +711,6 @@ export function MasterTrackerTable({
    *  Dept filter: it is shot blasted, never painted. */
   function notPaintedCell(it: Item) {
     return <td className={`na-cell ${stageEnd(it, "Painting")}`} title={`${ITEM_NAME[it]} is shot blasted, never painted`} aria-label={`${it} not painted`} />;
-  }
-
-  /** The Close-out log searched for an order or a BOM — every day, both lines' rows. */
-  function closeoutLogHref(q: string) {
-    return closeoutLog ? `/closeout?day=all&q=${encodeURIComponent(q)}` : undefined;
-  }
-
-  /** An order's Closed figure of one component — its Delivered when the column
-   *  was opened plus the Close-out log rows ticked Done since on its MO,
-   *  read-only — a click opens its rows on the Close-out log. */
-  function closeoutCell(r: MasterTrackerRow, it: Item) {
-    const cls = `${CLOSEOUT_CELL} ${closeoutEnd(it)}`;
-    return <CloseoutCell className={cls} value={r.items[it].closeoutClosed ?? 0} of={Math.max(0, r.required - r.items[it].osp)} label={`${r.mo} · ${it}`} href={closeoutLogHref(r.mo)} />;
-  }
-  /** The same on a merged BOM row: the sum over the MOs that need it. */
-  function groupCloseoutCell(gBom: string, members: MasterTrackerRow[], it: Item) {
-    const needed = members.filter((m) => m.items[it].eligible && !m.items[it].excluded);
-    const cls = `${CLOSEOUT_CELL} ${closeoutEnd(it)}`;
-    if (needed.length === 0) {
-      return <td className={`na-cell ${closeoutEnd(it)}`} title={`${it} is not required for any of these ${members.length} MOs`} aria-label={`${it} not required`} />;
-    }
-    const value = needed.reduce((s, m) => s + (m.items[it].closeoutClosed ?? 0), 0);
-    const target = needed.reduce((s, m) => s + Math.max(0, m.required - m.items[it].osp), 0);
-    // every piece bought out (OSP): hatched, like the stage cells beside it
-    if (target === 0 && value === 0 && needed.some((m) => m.items[it].osp > 0)) {
-      return <td className={`na-cell ${closeoutEnd(it)}`} title={`${it}: all outsourced (OSP) — nothing to close in the ERP`} aria-label={`${it} outsourced`} />;
-    }
-    return <CloseoutCell className={cls} value={value} of={target} label={`${gBom} · ${it}`} href={closeoutLogHref(gBom)} />;
   }
 
   /** A folded component: how much of it is made through its last stage. */
@@ -910,7 +864,7 @@ export function MasterTrackerTable({
                   }
                   if (folded(it)) return <Fragment key={it}>{shareCell(itemFinishShare(r.required, it, c), it, r.mo)}</Fragment>;
                   // the component's stage columns — the picked ones, or its own
-                  // chain; then Close-out, then Delivered — the last closes its border
+                  // chain, then Delivered — the last closes its border
                   return (
                     <Fragment key={it}>
                       {madeStagesOf(it).map((s) => (
@@ -918,12 +872,11 @@ export function MasterTrackerTable({
                           {s === "Painting" && isPaintExempt(it) ? notPaintedCell(it) : stageCell(r, it, s, stageValue(c, s), isBn(it, s))}
                         </Fragment>
                       ))}
-                      {showCloseout && closeoutCell(r, it)}
                       {showsDelivered(it) && stageCell(r, it, DELIVERED_STAGE, c.delivered, isBn(it, DELIVERED_STAGE))}
                     </Fragment>
                   );
                 })}
-                {!deptScoped && show("achv") && <AchCell ach={r.achievement} />}
+                {!scoped && show("achv") && <AchCell ach={r.achievement} />}
                 {show("status") && <StatusCell closed={r.status === "closed"} cancelled={isCancelledRow(r, r.required)} />}
               </tr>
       </Fragment>

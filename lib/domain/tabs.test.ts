@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canSeePath, firstVisiblePath, NEW_ACCOUNT_HIDDEN_TABS, noAccessHref, screenLabel, hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, tabForPath, TAB_KEYS, TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MB_CLOSEOUT_TAB, TRACKER_MB_TAB, TRACKER_CLOSEOUT_TAB, seesAnyTracker, trackerPartsSeen } from "./tabs";
+import { canSeePath, firstVisiblePath, NEW_ACCOUNT_HIDDEN_TABS, noAccessHref, screenLabel, hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, tabForPath, TAB_KEYS, TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_TAB, TRACKER_MB_TAB, seesAnyTracker, trackerPartsSeen } from "./tabs";
 import { PERM_KEYS } from "./permissions";
 
 describe("tabs — which screens an account sees", () => {
@@ -7,8 +7,7 @@ describe("tabs — which screens an account sees", () => {
     expect(tabForPath("/")).toBeNull();
     expect(tabForPath("/tracker")?.id).toBe("tracker");
     // the removed screens (Floor pages, 3D Floor, Daily log, daily report) are no screen of the catalogue any more
-    for (const path of ["/worklist/cut", "/floor", "/handover", "/dashboards/daily"]) expect(tabForPath(path), path).toBeNull();
-    expect(tabForPath("/import")?.id).toBe("orders");
+    for (const path of ["/worklist/cut", "/floor", "/handover", "/dashboards/daily", "/import"]) expect(tabForPath(path), path).toBeNull();
     expect(tabForPath("/closeout?day=all")?.id).toBe("closeout");
     expect(tabForPath("/trace?mo=SF01%2FMO%2F1")?.id).toBe("trace");
     expect(tabForPath("/admin/users")).toBeNull();
@@ -43,14 +42,15 @@ describe("tabs — which screens an account sees", () => {
     expect(tabForPath("/admin/standard-times")).toBeNull();
   });
   it("switches the Plan Tracker's parts off one by one, the tracker itself staying open", () => {
-    expect(trackerPartsSeen(new Set())).toEqual({ closeout: true, delivered: true });
-    // the 🧱 material's switch left the app (11-12, #397): an old saved id is ignored
-    const hidden = parseHiddenTabs(`${TRACKER_CLOSEOUT_TAB},tracker.material`);
-    expect(trackerPartsSeen(hidden)).toEqual({ closeout: false, delivered: true });
-    expect(trackerPartsSeen(parseHiddenTabs(TRACKER_DELIVERED_TAB)).delivered).toBe(false);
-    expect(canSeePath(hidden, "/tracker")).toBe(true);
-    // no screen of their own: never a place to land
-    expect(firstVisiblePath(new Set(TABS.filter((t) => t.id !== TRACKER_CLOSEOUT_TAB).map((t) => t.id)))).toBeNull();
+    expect(trackerPartsSeen(new Set())).toEqual({ delivered: true });
+    // the 🧱 material's switch (11-12, #397) and the Closed columns' (12-12, #415) left the app: an old saved id is ignored
+    const hidden = parseHiddenTabs("tracker.closeout-col,tracker.lv-closeout-col,tracker.mb-closeout-col,tracker.material");
+    expect(hidden.size).toBe(0);
+    const noDelivered = parseHiddenTabs(TRACKER_DELIVERED_TAB);
+    expect(trackerPartsSeen(noDelivered).delivered).toBe(false);
+    expect(canSeePath(noDelivered, "/tracker")).toBe(true);
+    // no screen of its own: never a place to land
+    expect(firstVisiblePath(new Set(TABS.filter((t) => t.id !== TRACKER_DELIVERED_TAB).map((t) => t.id)))).toBeNull();
   });
   it("keeps each line's Plan Tracker a screen of its own on the one route", () => {
     expect(tabForPath("/tracker")?.id).toBe("tracker");
@@ -73,20 +73,17 @@ describe("tabs — which screens an account sees", () => {
     const mbOff = parseHiddenTabs(TRACKER_MB_TAB);
     expect(canSeePath(mbOff, "/tracker", "MB")).toBe(false);
     expect(canSeePath(mbOff, "/tracker", "LV")).toBe(true);
-    expect(trackerPartsSeen(parseHiddenTabs(TRACKER_MB_CLOSEOUT_TAB), "MB").closeout).toBe(false);
-    expect(trackerPartsSeen(new Set(), "MB").closeout).toBe(true);
     // the landing address names the line, so it cannot open on the one switched off
     expect(firstVisiblePath(lvOff)).toBe("/tracker?line=TR");
     expect(firstVisiblePath(trOff)).toBe("/tracker?line=LV");
     expect(firstVisiblePath(new Set())).toBe("/tracker");
   });
-  it("switches each line's Close-out and Delivered columns apart", () => {
-    const hidden = parseHiddenTabs(`${TRACKER_LV_CLOSEOUT_TAB},${TRACKER_DELIVERED_TAB}`);
-    expect(trackerPartsSeen(hidden, "LV")).toEqual({ closeout: false, delivered: true });
-    expect(trackerPartsSeen(hidden, "TR")).toEqual({ closeout: true, delivered: false });
+  it("switches the transformers' Delivered column alone: the box lines keep none", () => {
+    const hidden = parseHiddenTabs(TRACKER_DELIVERED_TAB);
+    expect(trackerPartsSeen(hidden, "LV")).toEqual({ delivered: true });
+    expect(trackerPartsSeen(hidden, "MB")).toEqual({ delivered: true });
+    expect(trackerPartsSeen(hidden, "TR")).toEqual({ delivered: false });
     expect(trackerPartsSeen(parseHiddenTabs("tracker.lv-dlvd-col"), "LV").delivered).toBe(true); // the panels' Delivered column is gone; an old saved id is ignored
-    // no screen of their own
-    for (const id of [TRACKER_LV_CLOSEOUT_TAB]) expect(TABS.find((t) => t.id === id)).toMatchObject({ paths: [] });
   });
   it("keeps the panels' Plan Tracker apart from the transformers' on the same route", () => {
     expect(tabForPath("/tracker?line=lv")?.id).toBe(TRACKER_LV_TAB);

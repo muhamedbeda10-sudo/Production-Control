@@ -13,6 +13,8 @@ export const N = (x: unknown): number => (isNum(x) ? x : x === true ? 1 : 0);
 export const num0 = (x: unknown): number => (isNum(x) ? x : 0);
 export const blank = (x: unknown): x is "" | null | undefined => x === "" || x === null || x === undefined;
 export const lc = (x: unknown): string => String(x).toLowerCase();
+/** An attendance row carried from an earlier day by the sheet's att_carry.py (D127, ADR 0042): its note, and the day. */
+export const CARRIED_NOTE = /carried from (\d\d-\d\d-\d{4})/;
 /** A value as text: blank = '', a number without float noise, TRUE / FALSE. */
 export function str(x: unknown): string {
   if (blank(x)) return "";

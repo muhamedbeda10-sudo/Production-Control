@@ -51,10 +51,6 @@ export const MB_PART_ITEM: Record<MbPart, string> = {
   SKID: "USS-SKID", CASE: "USS-CASE",
 };
 
-/** Every part's item code, meter boxes' and USS panels' alike. */
-export const LV_PART_ITEMS: readonly string[] = LV_PARTS.map((p) => MB_PART_ITEM[p]);
-/** Every item code the LV line writes to the ledger: the panel's and the parts'. */
-export const LV_ITEMS: readonly string[] = [LV_ITEM, ...LV_PART_ITEMS];
 export function mbPartOfItem(item: string): MbPart | null {
   return LV_PARTS.find((p) => MB_PART_ITEM[p] === item) ?? null;
 }

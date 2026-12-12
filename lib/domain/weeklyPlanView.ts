@@ -20,14 +20,6 @@ export interface WeeklyPlanCell {
   shb: number; // Shot Blast — every component's, the core's last stage — plus outsourced qty
   finish: number; // Painting, or SHOT BLAST for the core — plus outsourced qty
   delivered: number;
-  // the Closed column: the day's orders' Closed figures (each order's Delivered
-  // when the column was opened plus its Close-out rows ticked Done since),
-  // waterfalled and capped like the stages — undefined when the view did not
-  // read them (the Cut worklist's, the KPIs')
-  closeout?: number;
-  // what `closeout` is measured against when it is less than the cell's
-  // promise: the orders' own (pieces with no MO are no order's to close)
-  closeoutOf?: number;
   // made PAST everything this plan asks of the day's orders, per stage —
   // shown beside the order's last promise of the plan; it fills the order's
   // next weekly plan. Absent when nothing was made ahead.

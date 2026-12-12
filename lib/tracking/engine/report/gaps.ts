@@ -1,7 +1,7 @@
 // Paper gaps of the report day: papers expected against papers recorded, units supplied with no painting record, stages
 // recorded below a later stage, what each inferring rule added (Rescue plan v1 S3; H5 S2).
 import type { LogView, Bucket, BucketState, OrderStage, Order, Sums, AttSlot, GapsRaw, CutBent, Shift, ReportDay, PaperGaps, PaperSlot, StageBelow } from "../types";
-import { N, blank, eq, isNum, lc, padRow, stableSort, str, trimS, fmtInt, type Cell, type Grid } from "../values";
+import { CARRIED_NOTE, N, blank, eq, isNum, lc, padRow, stableSort, str, trimS, fmtInt, type Cell, type Grid } from "../values";
 import { WEEKDAY_SHORT as DWD } from "../../../domain/rules/calendar";
 import { fmtDM, fmtDMY, isOff, ymd } from "../dates";
 import { TRACK_START } from "../layout";
@@ -36,7 +36,7 @@ export function gapsReport(ctx: GapsReportDeps) {
   // Output only, whole day (no shift filter): nothing here feeds a plan, a tile or another tab.
   function gapsTab() {
     const W = 12, out: Grid = [], gx: GapsRaw = { expected: 0, toClose: 0, noPaper: [], attNoProd: [], prodNoAtt: [], sup: 0, supOpen: 0, below: [0, 0, 0], rules: {}, opUnits0: 0, opMOs0: 0, opUnits: 0, opMOs: 0 };
-    const named: PaperGaps = { expected: [], below: [], supplied: [], belowRows: [] };
+    const named: PaperGaps = { expected: [], below: [], noAttendance: [], supplied: [], belowRows: [] };
     if (!rdNum || RD < TRACK_START || SHF) { // a whole-day view: kept only for the whole-day run (rsPartsFor_ drops it under a shift filter)
       return { view: { top: '', rows: [padRow(['N', SHF ? 'Whole day only' : (rdNum ? 'Recording starts on ' + fmtDMY(TRACK_START) + ': no papers are expected before it' : 'Pick a report day')], W)], raw: gx, off: true }, named };
     }
@@ -60,7 +60,7 @@ export function gapsReport(ctx: GapsReportDeps) {
       const k = lc(dp + '|' + logIJ[i][1]); (got[k] = got[k] || [0, 0, dp, str(logIJ[i][1])])[s as 0 | 1]++; (gotD[lc(dp)] = gotD[lc(dp)] || [0, 0])[s]++;
     });
     I.att.forEach(function (r) {
-      const s = shIdx(r.shift), m = /carried from (\d\d-\d\d-\d{4})/.exec(str(r.note)), dt = r.date; if (!isNum(dt) || s < 0 || blank(r.dept) || dt < TRACK_START || dt > RD) return;
+      const s = shIdx(r.shift), m = CARRIED_NOTE.exec(str(r.note)), dt = r.date; if (!isNum(dt) || s < 0 || blank(r.dept) || dt < TRACK_START || dt > RD) return;
       const k = dt + '|' + s + '|' + lc(trimS(r.dept)), a = (attAll[k] = attAll[k] || { p: 0, cp: 0, real: 0, from: '' });
       if (m) { a.cp += N(r.present); a.from = m[1]; } else { a.p += N(r.present); a.real++; }
     });
@@ -99,6 +99,7 @@ export function gapsReport(ctx: GapsReportDeps) {
       pRows.push([issues.length ? 'W' : 'D', e.d, e.l, cells[0], cells[1], attc[0], attc[1], '', '', '', '', issues.join('   ·   ')]);
       named.expected.push({ dept: e.d, line: e.l, listed: true, day: slots[0], night: slots[1] });
     });
+    named.noAttendance = gx.prodNoAtt;
     gx.attNoProd.forEach(function (x) { // the same department + shift also has a paper not received (on any of its lines): one gap, not two
       x.noPaper = gx.noPaper.some(function (p) { return p.dept === x.dept && p.shift === x.shift; }); if (x.noPaper) both++;
     });

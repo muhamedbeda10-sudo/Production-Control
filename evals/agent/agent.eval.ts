@@ -63,7 +63,7 @@ function model(...turns: Block[][]) {
 
 // ---- the plant and the people -----------------------------------------------
 const tracker = trackerSummaryTool({ tr: async () => AGENT_TRANSFORMERS, lv: async () => PANELS });
-const planner = { id: 1, name: "Reference planner", perms: "cut.edit", hiddenTabs: "", isAdmin: false, isOwner: false } as User;
+const planner = { id: 1, name: "Reference planner", perms: "", hiddenTabs: "", isAdmin: false, isOwner: false } as User;
 const viewer = { id: 2, name: "Viewer", perms: "", hiddenTabs: "closeout", isAdmin: false, isOwner: false } as User;
 const ctxOf = (user: User, filters: Record<string, string> = {}, hidden: string[] = [], now = new Date("2026-10-24T08:00:00Z")): ToolCtx => ({
   user, hidden: new Set(hidden), now, todayISO: "2026-10-24", conversationId: 5, line: "TR",

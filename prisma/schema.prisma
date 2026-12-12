@@ -1312,10 +1312,9 @@ model CloseoutEntry {
   // against the panel's closing — and it leaves the log with the row it was
   // made beside.
   skidOfId    Int?
-  // A Done row whose daily-log closing was deleted after the ERP closed its MO
-  // (ledgerId is null again): the order (PF01/MO/…) and the item (TN, CF …)
-  // that closing was recorded on, so the Plan Tracker's Close-out column still
-  // counts what the ERP closed. Null on every other row.
+  // The order (PF01/MO/…) and the item (TN, CF …) the row closes: kept on a row added from the Plan Tracker, copied
+  // from its daily-log closing onto a row born of one (#417), and kept on a Done row whose closing was deleted.
+  // Trace and Closing read these, never the old daily log.
   orderMo     String?
   orderItem   String?
   // The plan month of that order (lib/tracking/closingFeed.ts closingKey, #275): a row added from the Plan Tracker
@@ -1335,10 +1334,9 @@ model CloseoutEntry {
   @@index([orderMo])
 }
 
-/// The Plan Tracker's Closed column starts from here: each order's Delivered
-/// per component (a panel's under PNL) as it stood when the column was opened
-/// (the migration that made this table), and every Close-out row ticked Done
-/// from ClosedBaselineRun.takenAt on is added to it (lib/server/closeoutClosings.ts).
+/// What the Plan Tracker's Closed column started from (each order's Delivered
+/// per component when the column was opened). The column left the app 12-12
+/// (#415): nothing reads it; dropped with the old tables (#419).
 model ClosedBaseline {
   mo   String
   item String
@@ -1347,8 +1345,7 @@ model ClosedBaseline {
   @@id([mo, item])
 }
 
-/// When ClosedBaseline was taken — one row. A Close-out row Done from then on
-/// adds to the Closed column; one Done before is already in the baseline.
+/// When ClosedBaseline was taken — one row. Nothing reads it since #415; dropped with #419.
 model ClosedBaselineRun {
   id      Int      @id @default(1)
   takenAt DateTime @default(now())

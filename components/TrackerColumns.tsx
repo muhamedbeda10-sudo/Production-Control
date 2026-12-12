@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { Badge, IconTag } from "@/components/Badge";
 import { IconButton } from "@/components/primitives";
@@ -157,23 +156,6 @@ export function AchCell({ ach }: { ach: number | null }) {
   return (
     <td className="p-2 text-center font-semibold tabnum" style={{ color }}>
       {formatPercent(ach)}
-    </td>
-  );
-}
-
-/** A Closed column's cell, read-only, in plum (.closeout-col): what is closed
- *  of `of`, a hairline under it, empty at 0; with `href`, a link to the
- *  order's rows on the Close-out log. The trackers' three Closed columns —
- *  monthly, LV, weekly — all draw it here. */
-export function CloseoutCell({ value, of, label, href, className = "" }: { value: number; of: number; label: string; href?: string; className?: string }) {
-  const meter = meterStyle(value, of);
-  const over = value > of ? ` — ${value - of} more than the plan` : "";
-  const words = `Closed · ${label}: ${stageWords(value, of)}${over}`;
-  return (
-    <td className={`stage-cell closeout-col ${of > 0 && value >= of ? "closeout-full" : ""} ${meter ? "stage-meter" : ""} text-center tabnum ${className}`} style={meter} title={words}>
-      {value <= 0 ? "" : href ? (
-        <Link href={href} onClick={(e) => e.stopPropagation()} className="print-as-text hover:underline" aria-label={words}>{value}</Link>
-      ) : value}
     </td>
   );
 }

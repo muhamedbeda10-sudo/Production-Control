@@ -2,20 +2,16 @@ import { MasterTrackerTable } from "@/components/MasterTrackerTable";
 import { WeeklyPlanTrackerTable } from "@/components/WeeklyPlanTrackerTable";
 import { PrintHeader } from "@/components/PrintHeader";
 import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
-import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
+import { trackerPartsSeen } from "@/lib/domain/tabs";
 import { planPermKey } from "@/lib/domain/permissions";
 import { LinePicker } from "@/components/LinePicker";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
-import { TableEmpty } from "@/components/DataTable";
 import { PageHead } from "@/components/ui";
 import { LvTrackerTable } from "@/components/LvTrackerTable";
-import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { getActiveLine } from "@/lib/server/line";
 import { redirect } from "next/navigation";
-import { LINE_LABEL, LINE_UNIT, LINE_WORD, isBoxLine, trackerFamilyHref, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, LINE_UNIT, hasWeeklyPlan, hrefWithLine, isBoxLine, trackerFamilyHref, type ProductLine } from "@/lib/domain/lines";
 import { rowsOfLine } from "@/lib/domain/lv";
-import { lvClosedUnits } from "@/lib/tracking/trackerRows";
-import { closedOf } from "@/lib/server/closeoutClosings";
 import { engineTracker, engineWeekly } from "@/lib/server/tracking";
 import { userCan } from "@/lib/server/access";
 import { ReportIntake } from "@/components/report/ReportIntake";
@@ -76,43 +72,22 @@ export default async function TrackerPage({
   // each line's Plan Tracker is a screen of its own, switched on and off apart
   const line = await getActiveLine();
   await guardTab("/tracker", line);
-  // the line's sheets' parts switched off for this account: the Close-out column
-  // and the Delivered column — the ERP's closings are not even read for whom it is off
+  // the line's sheets' parts switched off for this account: the Delivered column
   const hidden = hiddenTabsOf(await getCurrentUser());
-  // no Closed column: the sheet carries no ERP closings (the old ones were deleted 09-12), so it would only read empty
-  const sees = { ...trackerPartsSeen(hidden, line), closeout: false };
+  const sees = trackerPartsSeen(hidden, line);
 
-  // The LV panels' side: one panel per row and its three stages (with the
-  // press, on the parts pressed after their punch) — no Delivered column. It
-  // only reads: every stage is recorded through Read papers.
-  if (isBoxLine(line) && sp.view === "weekly") {
-    // the Weekly Plan holds transformer weeks only: the engine's MB and LV
-    // plans carry no week (D219 — their plans come later). The view is still
-    // here, so the switch and a link never land on the monthly sheet unasked
-    // (audit UI-1), and it says plainly why it is empty.
-    return (
-      <>
-        <RememberLastVisit storageKey={WEEKLY_MEMORY} view="weekly" forget={["plan"]} />
-        <PrintHeader title={`Plan Tracker — ${LINE_LABEL[line]}, Weekly`} />
-        {/* the switches in the top bar, where the other Plan Tracker views have them */}
-        <PageHead title="Plan Tracker" sub="Weekly plan, day by day">
-          <LinePicker mode="route" />
-          <PlanViewToggle value="weekly" />
-        </PageHead>
-        <TableEmpty framed title={`No weekly plan for ${LINE_WORD[line]} yet`} hint="The Weekly Plan holds transformer weeks only. Their orders are on the Monthly view." />
-      </>
-    );
-  }
+  // The LV panels' and meter boxes' side: one order per row and its stages. It
+  // only reads: every stage is recorded through Read papers. The weekly plan is
+  // the transformers' alone (their plans carry no week), so these lines have no
+  // Weekly view: an old link or a line switch from the transformers' Weekly lands
+  // on the line's monthly sheet (#415; was an empty page, audit UI-1).
+  if (!hasWeeklyPlan(line) && sp.view === "weekly") redirect(hrefWithLine("/tracker", line));
 
   if (isBoxLine(line)) {
     const user = await getCurrentUser(); // already read by guardTab — cached
-    // the rows are the tracking engine's LV or MB plan (lib/tracking/oldTracker.ts); the Closed column the ERP's closings
+    // the rows are the tracking engine's LV or MB plan (lib/tracking/oldTracker.ts)
     const [eng, lvPrefs, barTools] = await Promise.all([engineTracker(), getUserPrefs(user?.id, LV_TRACKER_PREF_KEYS), barToolsFor(user, line)]);
-    let lvRows = rowsOfLine(eng?.lv ?? [], line);
-    if (sees.closeout) {
-      const closed = await closedOf(lvRows.map((r) => r.mo), line);
-      lvRows = lvRows.map((r) => ({ ...r, closeoutClosed: lvClosedUnits(closed, r.mo, r.parts) }));
-    }
+    const lvRows = rowsOfLine(eng?.lv ?? [], line);
     const lvView = openFirst(lvRows, sp.closed === "1");
     return (
       <>
@@ -121,7 +96,6 @@ export default async function TrackerPage({
         <LvTrackerTable
           line={line}
           {...lvView}
-          seeCloseout={sees.closeout}
           prefs={lvPrefs}
           // the numbers are the engine's: recorded through Read papers only (Beda 09-12, the one count), never typed here
           barTools={barTools}
@@ -146,7 +120,6 @@ export default async function TrackerPage({
         <WeeklyPlanTrackerTable
           data={data}
           lineSwitch={<LinePicker mode="route" />}
-          seeCloseout={sees.closeout}
           seeDelivered={sees.delivered}
         />
       </>
@@ -155,14 +128,9 @@ export default async function TrackerPage({
 
   const user = await getCurrentUser(); // already read by guardTab — cached
   // this person's own sheet (columns, folded and hidden components) beside the sheet's data
-  // the rows are the tracking engine's TX plan (lib/tracking/oldTracker.ts); the Closed column the ERP's closings
+  // the rows are the tracking engine's TX plan (lib/tracking/oldTracker.ts)
   const [eng, prefs, barTools] = await Promise.all([engineTracker(), getUserPrefs(user?.id, TRACKER_PREF_KEYS), barToolsFor(user, "TR")]);
-  let trRows = eng?.tr ?? [];
-  if (sees.closeout) {
-    const closed = await closedOf(trRows.map((r) => r.mo), "TR");
-    trRows = trRows.map((r) => ({ ...r, items: Object.fromEntries(Object.entries(r.items).map(([it, c]) => [it, { ...c, closeoutClosed: c.eligible ? closed(r.mo, it) : 0 }])) as typeof r.items }));
-  }
-  const view = openFirst(trRows, sp.closed === "1");
+  const view = openFirst(eng?.tr ?? [], sp.closed === "1");
   // the BOMs with no parts map (#268): their Parts # papers make no units
   const noPartsMap = await bomsWithNoPartsMap(view.rows.map((r) => r.bom)).catch(() => []);
   return (
@@ -173,8 +141,6 @@ export default async function TrackerPage({
         {...view}
         noPartsMap={noPartsMap}
         prefs={prefs}
-        seeCloseout={sees.closeout}
-        closeoutLog={canSeePath(hidden, "/closeout")}
         seeDelivered={sees.delivered}
         barTools={barTools}
         // Delivered / Finished go by the MTR (audit LOG-6); the shot blasting no order could take (LOG-7)

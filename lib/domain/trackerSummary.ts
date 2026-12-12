@@ -73,6 +73,14 @@ export function openFirst<T extends { status: string }>(sheet: T[], withClosed: 
   return { rows: withClosed ? sheet : open, hasClosed: withClosed, closedTotal: sheet.length - open.length };
 }
 
+/** A BoM as the no-parts-map list names it (lower case, as lib/server/partsMap.ts sends it). */
+export const partsMapKey = (bom: string) => bom.trim().toLowerCase();
+/** Whether a BoM is on the no-parts-map list: its Parts # papers make no units (#268, #403). */
+export const hasNoPartsMap = (bom: string, noMap: ReadonlySet<string>) => noMap.size > 0 && noMap.has(partsMapKey(bom));
+/** The rows whose BoM has no Parts Map. */
+export const noPartsMapRows = <T extends { bom: string }>(rows: readonly T[], noMap: ReadonlySet<string>): T[] =>
+  noMap.size ? rows.filter((r) => hasNoPartsMap(r.bom, noMap)) : [];
+
 /** Shared by the UI and the assistant: neither reinterprets the other's filters. */
 export function filterMasterTracker<T extends MasterSummaryRow>(rows: readonly T[], f: TrackerFilters): T[] {
   const needle = (f.q ?? "").trim().toUpperCase();
@@ -114,15 +122,6 @@ export function trackerStagesOf(picked = ""): string[] {
   const selected = new Set(picked.split(","));
   return TRACKER_STAGE_ORDER.filter((stage) => selected.has(stage));
 }
-/** The Close-out columns under the tracker's Dept filter (monthly and weekly):
- *  Close-out is one more pick of it. With nothing picked every column shows; once
- *  anything is picked, the ERP's show only when Close-out is picked too. Never for
- *  whom the column is switched off (`see`). */
-export function showsCloseoutColumns(see: boolean, anyPicked: boolean, closeoutPicked: boolean): boolean {
-  return see && (!anyPicked || closeoutPicked);
-}
-/** The Close-out pick's tooltip in the Dept filter. */
-export const CLOSEOUT_PICK_LABEL = "Closed — the Closed columns; pick it alone or with departments to narrow the columns";
 export function summaryStage(picked = ""): string {
   return trackerStagesOf(picked).at(-1) ?? "";
 }

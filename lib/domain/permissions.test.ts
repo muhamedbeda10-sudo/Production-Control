@@ -16,7 +16,7 @@ describe("the keys of removed screens", () => {
   });
   it("are dropped harmlessly from an account that still stores them", () => {
     expect([...parsePerms(RETIRED.join(","))]).toEqual([]);
-    expect([...parsePerms("lv.punching,tracker.status,cut.edit,lv.prep,lv.plans")]).toEqual(["cut.edit", "lv.plans"]);
+    expect([...parsePerms("lv.punching,tracker.status,cut.edit,lv.prep,lv.plans")]).toEqual(["lv.plans"]);
     expect(serializePerms(parsePerms("tracker.qty,closeout.edit"))).toBe("closeout.edit");
     // an old merged key whose successor is gone with its screen adds nothing
     expect([...parsePerms("tracker.weld,tracker.paint,lv.tracker.punch,tracker.edit")]).toEqual([]);
@@ -69,15 +69,15 @@ describe("admins follow their ticks", () => {
 describe("the assistant has no keys of its own", () => {
   it("registers no ai.* key, and drops one still stored on an account", () => {
     expect([...PERM_KEYS].filter((k) => k.startsWith("ai."))).toEqual([]);
-    expect([...parsePerms("cut.edit,ai.act.tracker,ai.automations,ai.off.cut.edit,ai.suggestions")]).toEqual(["cut.edit"]);
+    expect([...parsePerms("shifts.cut,ai.act.tracker,ai.automations,ai.off.cut.edit,ai.suggestions")]).toEqual(["shifts.cut"]);
   });
 });
 
-describe("Fabrication's key", () => {
-  it("is what an account that held the old tracker column key holds", () => {
-    expect([...parsePerms("tracker.cut")]).toEqual(["cut.edit"]);
-    expect(serializePerms(parsePerms("tracker.cut,cut.edit,lv.plans"))).toBe("cut.edit,lv.plans");
+describe("Fabrication's old tick key", () => {
+  it("is gone with its alias: nothing checked it (#416)", () => {
+    expect(PERM_KEYS.has("cut.edit")).toBe(false);
     expect(PERM_KEYS.has("tracker.cut")).toBe(false);
+    expect(serializePerms(parsePerms("tracker.cut,cut.edit,lv.plans"))).toBe("lv.plans");
   });
 });
 
@@ -134,16 +134,16 @@ describe("the line a screen opens on for a person", () => {
 });
 
 describe("accessStamp — when an open page redraws its bar", () => {
-  const base = { isAdmin: false, isOwner: false, perms: "cut.edit,lv.plans", hiddenTabs: "orders,shifts" };
+  const base = { isAdmin: false, isOwner: false, perms: "shifts.cut,lv.plans", hiddenTabs: "orders,shifts" };
   it("reads the same for the same access, whatever the order it is stored in", () => {
-    expect(accessStamp(base)).toBe(accessStamp({ ...base, perms: "lv.plans,cut.edit", hiddenTabs: "shifts,orders" }));
-    // an old key reads as the one it became; a removed screen's key or screen changes nothing
-    expect(accessStamp({ ...base, perms: "tracker.cut,lv.plans" })).toBe(accessStamp(base));
-    expect(accessStamp({ ...base, perms: "cut.edit,lv.plans,tracker.push", hiddenTabs: "orders,shifts,handover,worklist.cut" })).toBe(accessStamp(base));
+    expect(accessStamp(base)).toBe(accessStamp({ ...base, perms: "lv.plans,shifts.cut", hiddenTabs: "shifts,orders" }));
+    // a removed key or screen changes nothing
+    expect(accessStamp({ ...base, perms: "tracker.cut,shifts.cut,lv.plans" })).toBe(accessStamp(base));
+    expect(accessStamp({ ...base, perms: "shifts.cut,lv.plans,tracker.push", hiddenTabs: "orders,shifts,handover,worklist.cut" })).toBe(accessStamp(base));
   });
   it("changes with a key, a screen or the standing", () => {
     const s = accessStamp(base);
-    expect(accessStamp({ ...base, perms: "cut.edit" })).not.toBe(s);
+    expect(accessStamp({ ...base, perms: "shifts.cut" })).not.toBe(s);
     expect(accessStamp({ ...base, hiddenTabs: "orders" })).not.toBe(s);
     expect(accessStamp({ ...base, isAdmin: true })).not.toBe(s);
   });

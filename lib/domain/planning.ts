@@ -29,6 +29,23 @@ export const PLANNER_LIBRARY = "/planning/library/";
 export const PLANNER_DATABASE = "/planning/database/";
 const PLANNER_SECTIONS: readonly string[] = [PLANNER_LIBRARY, PLANNER_DATABASE];
 
+/** Planning's pages and calls for admins alone (#416): its Database screen (the library's sync and change history,
+ *  and the `/api/db/` calls behind it) and its Settings screen (version, paths). */
+const ADMIN_ONLY_PLANNER = [PLANNER_DATABASE, `${PLANNING_PATH}/settings/`, `${PLANNING_PATH}/api/db/`];
+
+/** A request under /planning only an admin (the owner is one) may make. */
+export function isAdminOnlyPlannerPath(pathname: string): boolean {
+  const path = pathname.endsWith("/") ? pathname : `${pathname}/`;
+  return ADMIN_ONLY_PLANNER.some((p) => path.startsWith(p));
+}
+
+/** Why a signed-in account may not make this request under /planning — null: it may. One answer for the
+ *  router's forward auth (app/api/auth/forward) and this app's own pass-through (app/planning). */
+export function planningRefusal(a: { seesPlanning: boolean; isAdmin: boolean }, pathname: string): string | null {
+  if (!a.seesPlanning) return "Planning is not opened for this account — ask the owner (Users & Permissions → Planning).";
+  return isAdminOnlyPlannerPath(pathname) && !a.isAdmin ? "Planning's Database and Settings are for admins." : null;
+}
+
 /** This app's link to a page of Planning: the page with the frame, opened on it. */
 export const plannerHref = (path: string): string => (path === PLANNING_HREF ? PLANNER_PAGE : `${PLANNER_PAGE}?p=${encodeURIComponent(path)}`);
 

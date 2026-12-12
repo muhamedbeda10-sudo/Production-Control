@@ -138,7 +138,7 @@ export const STAGE_ICON: Record<string, ComponentType<{ size?: number; className
   ShotBlast: Sparkles,
   Painting: PowderCoatIcon,
   Delivered: Truck,
-  // the Close-out columns' pick in the Plan Tracker's Dept filter — the Close-out log's icon
+  // Closing (the Close-out log) and its rows on Trace
   Closeout: Boxes,
   // the LV panels' stages: punching and bending are its sheet work, like the transformers' fabrication
   Punching: LaserCutterIcon,

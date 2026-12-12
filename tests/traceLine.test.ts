@@ -5,10 +5,9 @@ const h = vi.hoisted(() => ({ guard: vi.fn(), line: vi.fn(), withLine: vi.fn(), 
 vi.mock("@/lib/server/auth", () => ({ guardTab: h.guard, getCurrentUser: h.me, hiddenTabsOf: (u: { hiddenTabs?: string } | null) => new Set((u?.hiddenTabs ?? "").split(",").filter(Boolean)) }));
 vi.mock("@/lib/server/line", () => ({ getActiveLine: h.line, withLine: h.withLine }));
 vi.mock("@/lib/server/trace", () => ({ getTrace: h.tr }));
-vi.mock("@/lib/db", () => ({ prisma: { masterOrder: { findUnique: h.order } } }));
 vi.mock("@/lib/server/lvTrace", () => ({ getLvTrace: h.lv }));
 vi.mock("@/lib/server/partsMap", () => ({ bomHasPartsMap: async () => true }));
-// an order's line comes from the Plan Tracker's orders (the engine's plans, audit fix 1) — here the same mock as the old registry
+// an order's line comes from the Plan Tracker's orders (the engine's plans, audit fix 1; the old registry is not read, #417)
 vi.mock("@/lib/server/tracking", () => ({ engineOrders: async () => { const r = await h.order(); return r ? [{ mo: "LV-A", line: r.line }] : []; } }));
 vi.mock("@/components/LvTraceView", () => ({ LvTraceView: () => null }));
 vi.mock("@/components/TraceView", () => ({ TraceView: () => null }));

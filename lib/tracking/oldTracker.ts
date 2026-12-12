@@ -4,7 +4,9 @@
 // screen show one count. Pure: the engine's inputs and result in, the old rows out.
 import { LOG_COLS, MTR_COLS, TX_PART, attendanceRecords, logLines, productionRecords, type Cell, type LogLine, type PlanCell, type PlanOrderLine, type PlanStage, type TrackInputs, type TrackOutput } from "./engine";
 import { isoOf, MONTH_NAMES, MONTH_SHORT } from "@/lib/domain/dates";
-import { TYPED_NOTE } from "./intake";
+import { SHIFT_NAMES, TYPED_NOTE, type ShiftName } from "./intake";
+import { CARRIED_NOTE, lc, trimS } from "./engine/values";
+import { noAttendanceOf } from "./paperChecks";
 import { ITEMS, type Item } from "@/lib/domain/constants";
 import type { HoldView } from "@/lib/domain/hold";
 import { rowsOfLine, type LvState } from "@/lib/domain/lv";
@@ -17,7 +19,7 @@ import { mbBoxAverage, mbBoxState, mbKindOfProduct, MB_PART_ITEM, type MbKind, t
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { OrderRow } from "@/lib/domain/registryView";
-import { cellText } from "./cells";
+import { cellKey, cellText } from "./cells";
 import { isShotBlastStage } from "@/lib/domain/terms";
 
 const orNull = (c: Cell | null | undefined) => { const s = cellText(c); return s && s !== "-" ? s : null; };
@@ -183,8 +185,22 @@ export function sheetOrderRows(tracker: { tr: MasterTrackerRow[]; lv: LvTrackerR
 
 // ---------- the old Shifts screen's attendance, from the engine (Beda 09-12 15:48) ----------
 
-/** One department's day as the engine's Daily Report counts it (its carry and forklift rules applied). */
-export interface EngineAttRow { dept: string; total: number; present: number; absent: number; overtime: number; recorded: boolean; typed: boolean }
+/** Where a department's attendance of one shift comes from (#402): read from the papers, typed on Shifts, carried from
+ *  an earlier day (`from`, the sheet's old carried rows; the app carries nothing since 09-12), or none although the shift
+ *  recorded production ("noPaper": counted 0 people). A shift with neither attendance nor production is left out. */
+export interface AttShiftState { shift: ShiftName; state: "papers" | "typed" | "carried" | "noPaper"; from?: string }
+const SHIFT_WORDS: Record<AttShiftState["state"], (s: AttShiftState) => string> = {
+  papers: () => "from the papers",
+  typed: () => "typed on Shifts",
+  carried: (s) => `carried from ${s.from}`,
+  noPaper: () => "production recorded, no attendance paper (counted 0)",
+};
+/** A shift's state in words, as Shifts and the assistant say it. */
+export const attShiftText = (s: AttShiftState) => `${s.shift}: ${SHIFT_WORDS[s.state](s)}`;
+/** What a department with no shift listed says: no row of its own and no production. */
+export const NO_ATT_ROW = "No attendance row · fixed count or none";
+/** One department's day as the engine's Daily Report counts it (its carry and forklift rules applied), and its shifts. */
+export interface EngineAttRow { dept: string; total: number; present: number; absent: number; overtime: number; shifts: AttShiftState[] }
 
 /** The sheet's attendance departments as the old roster's (Shifts' line / section filter and its 30-day strip); a
  *  department the old roster has no row for (forklift, material handler, LV welding) has none. */
@@ -194,16 +210,31 @@ export const ATT_ROSTER: Record<string, RosterDept> = {
   "bending lv/mb": "Bending", "uss/mb painting": "PaintingLV",
 };
 
-/** The day's attendance by line, as the engine counts it for the report day (`out`: a whole-day run of `rd`).
- *  `recorded`: the day has its own row for the department (else the engine carried the last one, or it is the fixed
- *  forklift count); `typed`: that row was typed on Shifts. */
+/** A department as the engine matches it (trimmed, inner spaces collapsed, any case); a shift by its name, any case. */
+const deptKey = (c: Cell | undefined) => lc(trimS(c));
+const shiftOfCell = (c: Cell | undefined) => SHIFT_NAMES.find((s) => s.toLowerCase() === cellKey(c));
+
+/** The day's attendance by line, as the engine counts it for the report day (`out`: a whole-day run of `rd`), with each
+ *  department's shifts: where its attendance comes from, or production with no attendance sheet (the engine's Paper gaps,
+ *  `noAttendance`). A department with no shift listed has no row of its own (the fixed forklift count, or nobody). */
 export function engineAttendance(inp: TrackInputs, out: TrackOutput, rd: number): { line: "TR" | "LV"; rows: EngineAttRow[] }[] {
-  const day = attendanceRecords(inp.att).filter((r) => r.date === rd);
-  const own = new Set(day.map((r) => low(r.dept))), typed = new Set(day.filter((r) => r.note === TYPED_NOTE).map((r) => low(r.dept)));
+  const seen = new Map<string, AttShiftState>(); // dept|shift -> its state; a real row wins over a carried one (D127)
+  for (const r of attendanceRecords(inp.att)) {
+    const shift = r.date === rd ? shiftOfCell(r.shift) : undefined;
+    if (!shift) continue;
+    const k = `${deptKey(r.dept)}|${shift}`, carried = CARRIED_NOTE.exec(cellText(r.note));
+    if (carried) { if (!seen.has(k)) seen.set(k, { shift, state: "carried", from: carried[1] }); }
+    else if (seen.get(k)?.state !== "papers") seen.set(k, { shift, state: r.note === TYPED_NOTE ? "typed" : "papers" });
+  }
+  for (const g of noAttendanceOf(out)) {
+    const shift = shiftOfCell(g.shift), k = `${deptKey(g.dept)}|${shift}`;
+    if (shift && !seen.has(k)) seen.set(k, { shift, state: "noPaper" });
+  }
   return out.result.attendance
     .map(({ area, depts }) => ({ line: area, rows: depts.map((d): EngineAttRow => {
-      const dept = cellText(d.dept);
-      return { dept, total: d.total, present: d.present, absent: d.absent, overtime: d.overtime, recorded: own.has(low(dept)), typed: typed.has(low(dept)) };
+      const dept = cellText(d.dept), key = deptKey(dept);
+      const shifts = SHIFT_NAMES.flatMap((s) => seen.get(`${key}|${s}`) ?? []);
+      return { dept, total: d.total, present: d.present, absent: d.absent, overtime: d.overtime, shifts };
     }) }))
     .filter((g) => g.rows.length);
 }

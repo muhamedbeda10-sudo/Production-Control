@@ -14,7 +14,7 @@ import type { ToolCtx } from "@/lib/server/ai/tools/types";
 import { getShiftDayTool } from "@/lib/server/ai/tools/shifts";
 
 const ctx: ToolCtx = { user: { id: 1, name: "Sara", isAdmin: false, isOwner: false } as User, hidden: new Set(), now: new Date("2026-10-12T08:00:00Z"), todayISO: "2026-10-12", conversationId: 1 };
-const row = (o: Record<string, unknown>) => ({ dept: "Welding TX", total: 0, present: 0, absent: 0, overtime: 0, recorded: false, typed: false, ...o });
+const row = (o: Record<string, unknown>) => ({ dept: "Welding TX", total: 0, present: 0, absent: 0, overtime: 0, shifts: [], ...o });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -25,7 +25,7 @@ describe("get_shift_day", () => {
   it("reads the engine's attendance by line and department, as the Shifts tab shows it", async () => {
     h.shifts.mockResolvedValue({
       groups: [
-        { line: "TR", rows: [row({ total: 36, present: 34, absent: 2, overtime: 30, recorded: true }), row({ dept: "Shot blasting", total: 5, present: 5, recorded: true, typed: true })] },
+        { line: "TR", rows: [row({ total: 36, present: 34, absent: 2, overtime: 30, shifts: [{ shift: "Day", state: "papers" }, { shift: "Night", state: "noPaper" }] }), row({ dept: "Shot blasting", total: 5, present: 5, shifts: [{ shift: "Day", state: "typed" }] })] },
         { line: "LV", rows: [row({ dept: "Bending LV/MB", total: 9, present: 8, absent: 1 })] },
       ],
       days: new Map(),
@@ -34,8 +34,8 @@ describe("get_shift_day", () => {
     const data = JSON.parse((out as { text: string }).text);
     expect(data.lines).toHaveLength(1);
     expect(data.lines[0].departments).toEqual([
-      { dept: "Welding TX", roster: 36, present: 34, absent: 2, overtimePeople: 30, manHours: 362, recorded: "from the papers" },
-      { dept: "Shot blasting", roster: 5, present: 5, absent: 0, overtimePeople: 0, manHours: 40, recorded: "typed on Shifts" },
+      { dept: "Welding TX", roster: 36, present: 34, absent: 2, overtimePeople: 30, manHours: 362, shifts: ["Day: from the papers", "Night: production recorded, no attendance paper (counted 0)"] },
+      { dept: "Shot blasting", roster: 5, present: 5, absent: 0, overtimePeople: 0, manHours: 40, shifts: ["Day: typed on Shifts"] },
     ]);
     expect(h.shifts).toHaveBeenCalledWith("2026-10-12");
   });
