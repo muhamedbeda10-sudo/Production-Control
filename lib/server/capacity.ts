@@ -10,7 +10,7 @@ import {
 import { canSeePath } from "@/lib/domain/tabs";
 import { planWeekNumbers } from "@/lib/domain/planWeek";
 import { madeOfLabel } from "@/lib/domain/meterBox";
-import { commonKvaOf, dayManHours, lvCapacityOrder, measuredManHours, trCapacityOrder, weeklyKey, weeklyOfMos } from "@/lib/tracking/capacityFeed";
+import { commonKvaOf, dayManHours, type DayLabour, lvCapacityOrder, measuredManHours, trCapacityOrder, weeklyKey, weeklyOfMos } from "@/lib/tracking/capacityFeed";
 import { boxLineOf } from "@/lib/domain/lv";
 import { getCurrentUser, hiddenTabsOf } from "./auth";
 import { getSettings, getShiftHours } from "./data";
@@ -89,28 +89,36 @@ export interface DailyView {
   mix: MixLine[];
   trKva: number;
   gaps: ReturnType<typeof setupGaps>;
-  /** Read for one day's attendance (#531): the day, each pool's man-hours that day, and the pools it has no row for
-   *  (their usual figure stays). */
-  attendance?: { day: string; manHours: Record<string, number>; notRecorded: string[] };
+  /** Read for one day's attendance (#531): the day, each pool's man-hours that day (by its label), and the pools that
+   *  kept their usual figure (no row that day, or a department's papers not in yet, named). */
+  attendance?: { day: string; manHours: Record<string, number>; usualKept: string[] };
 }
 
-/** Each pool's man-hours on a day (ISO), from the engine's attendance; null when no inputs are loaded. */
-async function dayLabour(dayISO: string): Promise<Map<string, number> | null> {
+/** The day's attendance by pool (ISO day), from the engine's inputs; null when none are loaded. */
+async function dayLabour(dayISO: string): Promise<DayLabour | null> {
   const [inp, hrs] = await Promise.all([trackingInputs(), getShiftHours()]);
   const day = serialOf(dayISO);
   return inp && day !== null ? dayManHours(inp.att ?? [], hrs, day) : null;
+}
+
+function attendanceOf(day: string, d: DayLabour): NonNullable<DailyView["attendance"]> {
+  return {
+    day,
+    manHours: Object.fromEntries([...d.hours].map(([p, h]) => [poolLabel(p), h])),
+    usualKept: CAP_POOLS.filter((p) => !d.hours.has(p)).map((p) => (d.missing.has(p) ? `${poolLabel(p)} (no paper yet for ${d.missing.get(p)!.join(", ")})` : poolLabel(p))),
+  };
 }
 
 /** The day's capacity for a mix (the daily targets when none); `dayISO`: the labour pools' man-hours are that day's
  *  attendance (a pool with no row that day keeps its usual figure). */
 export async function getDailyView(mixIn?: MixLine[] | null, kvaIn?: number | null, dayISO?: string | null): Promise<DailyView> {
   const [base, common, onDay] = await Promise.all([loadCapacityModel(), kvaIn ?? commonKva(), dayISO ? dayLabour(dayISO) : null]);
-  const model = onDay ? { ...base, labour: base.labour.map((l) => ({ ...l, day: onDay.get(l.pool as CapPool) ?? null })) } : base;
+  const model = onDay ? { ...base, labour: base.labour.map((l) => ({ ...l, day: onDay.hours.get(l.pool as CapPool) ?? null })) } : base;
   const trKva = common ?? DEFAULT_KVA;
   const mix = mixIn?.length ? mixIn.map((m) => ({ ...m, kva: m.line === "TR" ? (m.kva ?? trKva) : (m.kva ?? null) })) : defaultMix(model, trKva);
   return {
     result: dailyCapacity(model, mix), mix, trKva, gaps: setupGaps(model),
-    ...(dayISO && onDay ? { attendance: { day: dayISO, manHours: Object.fromEntries(onDay), notRecorded: CAP_POOLS.filter((p) => !onDay.has(p)).map(poolLabel) } } : {}),
+    ...(dayISO && onDay ? { attendance: attendanceOf(dayISO, onDay) } : {}),
   };
 }
 
