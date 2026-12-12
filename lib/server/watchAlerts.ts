@@ -7,8 +7,13 @@ import { hiddenTabsOf } from "./auth";
 import { pushTo } from "./push";
 import { engineDayOff } from "./tracking";
 import { WATCHES, linesSeen } from "./watches";
+import { weekSummary } from "./weekSummary";
+import { presetRange, weekStartISO } from "@/lib/domain/dateSlicer";
+import { formatDayShort } from "@/lib/domain/format";
+import { weekSummaryMarkdown, type WeekSummary } from "@/lib/tracking/weekSummary";
 
-// The app's own morning alerts: every watch of lib/server/watches.ts (#522 orders at risk, #523 work that stopped, ...),
+// The app's own morning alerts: every watch of lib/server/watches.ts (#522 orders at risk, #523 work that stopped, ...)
+// and on Saturdays the summary of the week before (#530, lib/server/weekSummary.ts),
 // sent by the clock (lib/server/clock.ts) into the inbox with a push: the engine's judgement, never a figure of the
 // alert's own. Each goes to whom sees the line's Plan Tracker and the Dashboard (the people who run the floor, not every
 // clerk), once a factory day (the day is claimed in AiSettings.alertsDayISO, so a busy clock, a second tick or a deleted
@@ -47,28 +52,43 @@ export async function morningAlerts(now: Date): Promise<void> {
 async function sendMorningAlerts(day: string, now: Date): Promise<void> {
   if ((await engineDayOff(now)) !== false) return; // a day off, or nothing recorded yet
   // each watch stands on its own read: one that fails never holds back the others
-  const reads = await Promise.allSettled(WATCHES.map((w) => w.read(now)));
+  const [reads, week] = await Promise.all([Promise.allSettled(WATCHES.map((w) => w.read(now))), saturdaySummary(day, now)]);
   const ready = WATCHES.flatMap((w, i) => {
     const r = reads[i];
     if (r.status === "rejected") console.error(`alerts: the ${w.tag} read failed`, r.reason);
     return r.status === "fulfilled" && r.value ? [{ w, data: r.value, byLine: w.byLine(r.value) }] : [];
   });
-  if (ready.length === 0) return;
+  if (ready.length === 0 && !week) return;
   for (const u of await prisma.user.findMany({ where: { active: true } })) {
     const hidden = hiddenTabsOf(u);
     if (!canSee(hidden, "report.read")) continue;
     const seen = linesSeen(hidden);
+    if (week && seen.length) await send(u.id, WEEK_TAG, week.title, weekSummaryMarkdown(hidden.has("shifts") ? { ...week.s, stops: null } : week.s, seen), `Last week's summary (${seen.join(", ")}) is in your inbox.`);
     for (const { w, data, byLine } of ready) {
       const lines = seen.filter((l) => byLine[l].length > 0);
       if (lines.length === 0) continue;
-      const title = w.title(day);
-      // one person's failed write never stops the others' (the day is then taken: nobody gets it twice)
-      try {
-        await prisma.aiInboxItem.create({ data: { userId: u.id, kind: "message", title, body: w.markdown(data, lines), fromName: "The app" } });
-        await pushTo(u.id, { title, body: w.push(countOn(byLine, lines), lines), url: "/inbox", tag: w.tag });
-      } catch (e) {
-        console.error(`alerts: the ${w.tag} alert to user ${u.id} failed`, e);
-      }
+      await send(u.id, w.tag, w.title(day), w.markdown(data, lines), w.push(countOn(byLine, lines), lines));
     }
   }
+}
+
+/** One alert into a person's inbox, with its push. One person's failed write never stops the others' (the day is then
+ *  taken: nobody gets it twice). */
+async function send(userId: number, tag: string, title: string, body: string, push: string): Promise<void> {
+  try {
+    await prisma.aiInboxItem.create({ data: { userId, kind: "message", title, body, fromName: "The app" } });
+    await pushTo(userId, { title, body: push, url: "/inbox", tag });
+  } catch (e) {
+    console.error(`alerts: the ${tag} alert to user ${userId} failed`, e);
+  }
+}
+
+const WEEK_TAG = "week-summary";
+/** On a Saturday, the summary of the factory week that ended the day before (#530); null on other days. Read before
+ *  anything is sent: a failed read throws, the day is given back and the next tick of the hour tries the whole run again. */
+async function saturdaySummary(day: string, now: Date): Promise<{ title: string; s: WeekSummary } | null> {
+  if (weekStartISO(day) !== day) return null;
+  const { from, to } = presetRange("lastWeek", day);
+  const s = await weekSummary(from, to, now);
+  return s && { title: `Last week's summary · ${formatDayShort(from)} – ${formatDayShort(to)}`, s };
 }
