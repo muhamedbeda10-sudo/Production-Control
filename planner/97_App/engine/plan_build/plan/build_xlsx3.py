@@ -404,7 +404,8 @@ if os.path.exists('capacity.json'):
     _ca = json.load(open('cut_ahead_applied.json', encoding='utf-8')) if os.path.exists('cut_ahead_applied.json') else []
     for k_, v_ in [('Day limit (D074): units per assembly per day', json.dumps(_cap.get('per_day_units'))),
                    ('Capacity overrides per date (D074; 0 = holiday)', json.dumps(_cap.get('capacity_overrides') or []) or '-'),
-                   ('Sheets per day limit / Bodor hours limit (D074)', 'none / none (information only)'),
+                   ('Sheets per day limit / Bodor hours limit (D074)', (f"{_cap['sheets_per_day_limit']} sheets a day (plan method Fit the nesting, ADR 0067)" if _cap.get('sheets_per_day_limit') else 'none') + ' / none (information only)'),
+                   *([('Units over the day limit on purpose (ADR 0067)', json.dumps(_cap.get('units_over_limit') or {}))] if _cap.get('sheets_per_day_limit') else []),
                    ('TN + TC of one unit on the same day (D074)', 'yes' if _cap.get('tn_tc_same_day') else 'no'),
                    ('Order (D075): backlog_first / week_first; CB on its own days', f"{_cap.get('week_priority') or 'backlog_first'}; CB own days {'yes' if _cap.get('cb_own_days', True) else 'no'}"),
                    ('Week end / capacity per assembly (D075)', f"{_cap.get('week_end') or '-'} / {json.dumps(_cap.get('week_capacity'))}"),

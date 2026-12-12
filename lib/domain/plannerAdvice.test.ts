@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { engineDayLabel, nextWorkDayISO, releasePasses, pickDay, rankCombos, whatIfDelta, whyFirst, type CompareRow } from "./plannerAdvice";
+import { engineDayLabel, FIT_DEFAULTS, FIT_LIMITS, MANUAL_BASE_METHODS, nextWorkDayISO, PLAN_METHOD_LABEL, releasePasses, pickDay, rankCombos, whatIfDelta, whyFirst, type CompareRow } from "./plannerAdvice";
 
 // The planner's comparison as the assistant reads it: ranked by the plant's
 // rules in code (no late, most complete sets in the week, least carried over,
@@ -42,6 +43,13 @@ describe("rankCombos", () => {
     expect(r.map((c) => `${c.plan_method}/${c.nest_method}`)).toEqual(["least_scrap/auto", "as_file/null"]);
     expect(r[1]).toMatchObject({ sheets: null, programs: null });
   });
+  it("ranks Fit the nesting beside the four, and keeps it out of the Manual plan's starting methods (ADR 0067)", () => {
+    const r = rankCombos([row("by_model", { sets: [30, 20] }), row("fit_nesting", { sets: [45, 40] })]);
+    expect(r.map((c) => c.plan_method)).toEqual(["fit_nesting", "by_model"]);
+    expect(whyFirst(r[0], r[1])).toBe("more complete sets in the week (85 vs 50)");
+    expect(PLAN_METHOD_LABEL.fit_nesting).toBe("Fit the nesting (sheets a day)");
+    expect(MANUAL_BASE_METHODS).toEqual(["as_file", "by_model", "complete_sets", "least_scrap"]);
+  });
   it("names the earlier finish when only the average set day differs", () => {
     const a = { rank: 1, plan_method: "by_model", nest_method: "auto", week_complete_sets: 1, late_units: 0, overflow_units: 0, sheets: 1, scrap_pct: 1, programs: 1, avg_set_day: 2.1 } as const;
     expect(whyFirst(a, { ...a, avg_set_day: 2.4 })).toMatch(/earlier/);
@@ -78,5 +86,18 @@ describe("releasePasses", () => {
     expect(releasePasses({ passed: 0, total: 0, verdict: "RELEASE OK" })).toBe(false);
     expect(releasePasses({ passed: 12, total: 12, verdict: null })).toBe(false);
     expect(releasePasses(null)).toBe(false);
+  });
+});
+
+describe("the settings of Fit the nesting (ADR 0067)", () => {
+  it("are the rule's own defaults and ranges, for the assistant and on the planner's screen", () => {
+    const rule = readFileSync("planner/97_App/engine/scheduler/fit_nesting.py", "utf8");
+    const dflt = { sheets_per_day: Number(rule.match(/^SHEETS_PER_DAY = (\d+)/m)![1]), change_min: Number(rule.match(/^CHANGE_MIN = (\d+)/m)![1]) };
+    const [s0, s1, c0, c1] = rule.match(/^LIMITS = dict\(sheets_per_day=\((\d+), (\d+)\), change_min=\((\d+), (\d+)\)\)/m)!.slice(1).map(Number);
+    expect(FIT_DEFAULTS).toEqual(dflt);
+    expect(FIT_LIMITS).toEqual({ sheets_per_day: [s0, s1], change_min: [c0, c1] });
+    const screen = readFileSync("planner/97_App/web/components/planner/Methods.tsx", "utf8");
+    expect(screen).toContain(`FIT_DEFAULT: FitSettings = { sheets_per_day: ${dflt.sheets_per_day}, change_min: ${dflt.change_min} }`);
+    expect(screen).toContain(`FIT_LIMITS = { sheets_per_day: [${s0}, ${s1}], change_min: [${c0}, ${c1}] }`);
   });
 });

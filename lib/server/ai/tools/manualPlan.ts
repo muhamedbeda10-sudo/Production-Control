@@ -2,7 +2,7 @@ import "server-only";
 import { UserError } from "@/lib/server/errors";
 import { planner, plannerPost } from "@/lib/server/plannerApi";
 import { plannerHref } from "@/lib/domain/planning";
-import { PLAN_ASSY, PLAN_METHODS } from "@/lib/domain/plannerAdvice";
+import { MANUAL_BASE_METHODS, PLAN_ASSY } from "@/lib/domain/plannerAdvice";
 import { applyLayoutEdits, editFieldsProblem, LAYOUT_EDIT_OPS, layoutDay, layoutDays, type LayoutEdit, type OrderLine, type Layout } from "@/lib/domain/dayLayout";
 import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
 import type { ReadResult, ReadTool, ToolCtx } from "./types";
@@ -150,7 +150,7 @@ export const editDayLayout: ReadTool<EditInput> = {
     type: "object", additionalProperties: false, required: ["session_id"],
     properties: {
       session_id: SESSION_ID,
-      base: { type: "string", enum: ["saved", "empty", ...PLAN_METHODS], description: "What the edits start from. Default saved." },
+      base: { type: "string", enum: ["saved", "empty", ...MANUAL_BASE_METHODS], description: "What the edits start from. Default saved." },
       edits: { type: "array", maxItems: 40, items: EDIT_ITEM, description: "In order. Leave out to check the Day layout as it is." },
       note: { type: "string", maxLength: 300, description: "A short note kept with the Day layout (what the person asked)." },
       day: { type: "string", format: "date", description: "Show this day's rows of the new Day layout." },
