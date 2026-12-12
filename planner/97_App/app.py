@@ -401,7 +401,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, runner.redraw_nest_preview(CFG, b['path']))
             if u.path == '/api/demand/main-app':    # D087 the week's plan from Production Control as a demand file
                 return self._send(200, runner.demand_from_main_app(CFG, self._json().get('week')))   # #257 a chosen week
-            if u.path == '/api/plan/accept':        # Beda accepts a nested, released plan: its open units become backlog
+            if u.path == '/api/plan/accept':        # Beda accepts a released plan (nested or not, #429): its open units become backlog
                 # Idempotency-Key (Production Control, DEBT-22): the same call sent again after its answer was lost gets the
                 # first answer back (already=True) instead of 'already accepted'
                 b = self._json()

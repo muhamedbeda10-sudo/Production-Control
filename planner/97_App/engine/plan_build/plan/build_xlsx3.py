@@ -437,15 +437,16 @@ L.to_pickle('L_sorted.pkl'); PULLS.to_pickle('PULLS.pkl'); ISS.to_pickle('ISS.pk
 # D076 carry-over (app contract 03-12): this plan's pieces pulled ahead -> <plan folder>/pulled_ahead.csv, recorded by the
 # app after RELEASE OK (open_demand_pieces). One row per model + SO + MO + assembly + part: part_id = the plan's part label,
 # qty_cut_ahead = pieces cut on an earlier day than their units, qty_needed = pieces of that part the plan needs for that line
-# (all days), cut_day = earliest cut date (schedule_report.json). Always written (header only when nothing was pulled).
+# (all days), cut_day = the cut date (schedule_report.json): one row per cut day (#429: a nesting of an accepted plan made day
+# by day is recorded per day, runner.link_nests). Always written (header only when nothing was pulled).
 _PAC = ['model', 'so', 'mo', 'assy', 'part_id', 'qty_cut_ahead', 'qty_needed', 'cut_day']
 _SRJ = os.path.join('..', '..', 'schedule_report.json')
 _DD = {x['day']: x['date'] for x in json.load(open(_SRJ, encoding='utf-8'))['per_day']} if os.path.exists(_SRJ) else {}
 if len(CUTS):      # D184: only what this build cuts (a day made); L_base = the rows of the whole plan of these days
     _K = ['model', 'so', 'mo', 'assy', 'part']
-    _PA = CUTS.assign(cut_day=CUTS.to_day.map(lambda d: _DD.get(d, d))).groupby(_K, as_index=False).agg(qty_cut_ahead=('pieces', 'sum'), cut_day=('cut_day', 'min'))
+    _PA = CUTS.assign(cut_day=CUTS.to_day.map(lambda d: _DD.get(d, d))).groupby(_K + ['cut_day'], as_index=False).agg(qty_cut_ahead=('pieces', 'sum'))
     _PA = _PA.merge(L_base.groupby(_K, as_index=False).qty.sum().rename(columns={'qty': 'qty_needed'}), on=_K, how='left')
-    _PA = _PA.fillna({'qty_needed': 0}).rename(columns={'part': 'part_id'}).astype({'qty_cut_ahead': int, 'qty_needed': int})[_PAC].sort_values(_PAC[:5])
+    _PA = _PA.fillna({'qty_needed': 0}).rename(columns={'part': 'part_id'}).astype({'qty_cut_ahead': int, 'qty_needed': int})[_PAC].sort_values(_PAC[:5] + ['cut_day'])
 else:
     _PA = pd.DataFrame(columns=_PAC)
 _PA.to_csv(os.path.join('..', '..', 'pulled_ahead.csv'), index=False, lineterminator=chr(10))

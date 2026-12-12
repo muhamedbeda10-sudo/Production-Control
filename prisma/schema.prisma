@@ -709,7 +709,7 @@ model AiSettings {
   autoEffort        String    @default("medium")
   // The plant's spend cap for a calendar month, in US dollars (0 = none).
   monthlyUsd        Float     @default(0)
-  // …and for a factory day (Cairo), in US dollars (0 = none).
+  // …and for a factory day (the factory clock, lib/domain/dates.ts), in US dollars (0 = none).
   dailyUsd          Float     @default(0)
   // Model calls one question (or one automation run) may take.
   maxCalls          Int       @default(14)

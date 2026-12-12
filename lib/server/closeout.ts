@@ -179,7 +179,7 @@ export async function getOpenCloseoutRows(kind: "needsMo" | "toClose"): Promise<
 /** The rows added here from the Plan Tracker. */
 export const PLAN_SOURCE = "plan";
 
-/** The moment the app became the system: the factory's day CLOSING_FROM starts (Cairo), not UTC's. */
+/** The moment the app became the system: the factory's day CLOSING_FROM starts (factory clock), not UTC's. */
 const CUTOVER_AT = factoryDayStart(CLOSING_FROM)!;
 
 /** What the Plan Tracker showed finished when the app became the system, frozen (#275): the stored cutover, or —
@@ -302,7 +302,7 @@ export async function addClosingRows(keys: readonly string[], lines: readonly st
 export async function getClosedDashboard(period: ClosedPeriod, basis: ClosedBasis = "closed"): Promise<ClosedDashboardData> {
   const prev = previousPeriod(period);
   const fromISO = prev?.fromISO ?? period.fromISO;
-  // a day's bounds in UTC, a day wider each side: the factory's day (Cairo)
+  // a day's bounds in UTC, a day wider each side: the factory's day
   // is judged per row below
   const lo = fromISO ? parseISODate(addDaysISO(fromISO, -1)) : null;
   const hi = parseISODate(addDaysISO(period.toISO, 2))!;

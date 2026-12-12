@@ -99,15 +99,15 @@ function NestingRun({ runId }: { runId: string }) {
   );
 }
 
-/** Shown on a plan that has nesting and passed release. Accepting records the plan's open units as backlog for the
- *  next plan (server: 400 + message when it can't be accepted, 409 when already accepted). */
+/** Shown on a plan that passed release, nested or not (#429, ADR 0046: the plan first, its nesting after, day by day).
+ *  Accepting records the plan's open units as backlog for the next plan (server: 400 + message when it can't be
+ *  accepted, 409 when already accepted). */
 export function AcceptPlan({ path, releaseOk, cutsHere = true, onAccepted }: {
   path: string; releaseOk: boolean;
   /** The actual cuts are typed in this app (its Actual cuts tab); false when Production Control records them (D086). */
   cutsHere?: boolean;
   onAccepted?: () => void;
 }) {
-  const nest = useApi(`nest:${path}`, () => api.nesting(path));
   const act = useApi(`act:${path}`, () => api.planActuals(path));
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -117,7 +117,7 @@ export function AcceptPlan({ path, releaseOk, cutsHere = true, onAccepted }: {
       : { tone: "warning" as const, Icon: Hourglass, short: "cuts due", cuts: cutsHere ? "actual cuts to enter" : "actual cuts not recorded yet" };
     return <span role="status"><Badge tone={state.tone} icon={<state.Icon size={12} />} title={`Accepted · ${state.cuts}`}>Accepted · {state.short}</Badge></span>;
   }
-  if (!releaseOk || !nest.data?.available) return null;
+  if (!releaseOk) return null;
   const go = async () => {
     setBusy(true);
     try {
@@ -137,6 +137,7 @@ export function AcceptPlan({ path, releaseOk, cutsHere = true, onAccepted }: {
         <Modal title="Accept this plan?" icon={BadgeCheck} width="max-w-md" busy={busy} onClose={() => setOpen(false)}>
           <div className="space-y-2 text-sm">
             <p>This plan becomes the one being cut. Its units are recorded as open.</p>
+            <p>Nesting comes after, day by day (Generate nesting). It changes no day and no quantity; the pieces it cuts ahead are recorded on this plan.</p>
             {cutsHere
               ? <p>After the week, enter the <b>actual cuts</b> (tab Actual cuts): what was not cut becomes <b>backlog</b>, and the next plan cuts it first. The next plan waits for these figures.</p>
               : <p>The <b>actual cuts</b> are recorded on the machines in Production Control and arrive here by themselves: what was not cut becomes <b>backlog</b>, and the next plan cuts it first.</p>}

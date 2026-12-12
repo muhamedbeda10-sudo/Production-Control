@@ -23,7 +23,7 @@ export function PlanActuals({ path }: { path: string }) {
   if (a.error) return <ErrorState title="Could not read the actual cuts" detail={a.error} onRetry={a.reload} />;
   if (!a.data) return <TableSkeleton rows={6} cols={8} />;
   if (!a.data.accepted) {
-    return <div className="card"><EmptyState icon={Inbox} title="Not accepted yet" hint="Accept the plan (nested, release OK) first. After the week, enter here what was really cut." /></div>;
+    return <div className="card"><EmptyState icon={Inbox} title="Not accepted yet" hint="Accept the plan (release OK) first; nesting can come after. After the week, enter here what was really cut." /></div>;
   }
   return <ActualsForm path={path} data={a.data} onSaved={a.reload} />;
 }

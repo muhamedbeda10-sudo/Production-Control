@@ -1,5 +1,7 @@
-"""Only an accepted, nested, released app plan becomes open demand: a preview / auto build never records (UI thread 03-12)."""
+"""Only an accepted, released app plan becomes open demand; a build never records by itself (UI thread 03-12). #429 (ADR 0046):
+the plan is accepted with or without nesting; a nesting made on it after the accept is linked to it (nest_of)."""
 import inspect, json, os, sys, tempfile, unittest
+from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core import db, runner
 
@@ -27,11 +29,12 @@ class Accept(unittest.TestCase):
     def rows(self):
         return self.c.execute('SELECT COUNT(*) FROM open_demand').fetchone()[0] + self.c.execute('SELECT COUNT(*) FROM open_demand_pieces').fetchone()[0]
 
-    def test_preview_never_records(self):
+    def test_plan_without_nesting_is_accepted(self):
+        # #429 (Beda 12-12 card): the plan first, the nesting after it
         rel = self.plan('PREV', False, 'RELEASE OK (8/8)')
-        with self.assertRaises(ValueError):
-            runner.accept_plan(self.cfg, rel, self.c)
-        self.assertEqual(self.rows(), 0)
+        self.assertEqual(runner.accept_check(self.cfg, rel, self.c), dict(ok=True, reason=None))
+        self.assertEqual(runner.accept_plan(self.cfg, rel, self.c)['recorded'], 1)
+        self.assertEqual(self.c.execute('SELECT plan_id FROM open_demand').fetchone()[0], 'R_PREV')
 
     def test_build_end_does_not_record(self):
         src = inspect.getsource(runner.start)                      # the build's wait() must not touch the backlog
@@ -140,6 +143,88 @@ class Accept(unittest.TestCase):
         os.remove(os.path.join(self.root, '90_Plans', 'OLD', 'backlog_in.csv'))
         with self.assertRaisesRegex(ValueError, 'no record of the backlog'):
             runner.accept_plan(self.cfg, rel, self.c)
+
+
+class NestAfterAccept(unittest.TestCase):
+    """#429: Generate nesting on an accepted plan makes a new build linked to it (nest_of); its days and units are the plan's,
+    its pieces cut ahead are recorded on the plan per day (the newest nesting of a day counts), its actual cuts are the plan's."""
+    DAYS = [('Sat 12-Dec', '2026-12-12'), ('Sun 13-Dec', '2026-12-13')]
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(); self.cfg = dict(library_root=self.root)
+        self.c = db.connect(':memory:'); db.migrate(self.c)
+        self.runs = os.path.join(self.root, 'app_runs.csv')
+        p = mock.patch.object(runner, 'RUNS_CSV', self.runs); p.start(); self.addCleanup(p.stop)
+        self.pv = Accept.plan(self, 'PV', False, 'RELEASE OK (8/8)')
+        runner.accept_plan(self.cfg, self.pv, self.c)
+
+    def nest(self, name, days, pulled):
+        """a done nesting of plan R_PV: its days and the pieces it pulled ahead (cut_day, pieces)"""
+        rel = Accept.plan(self, name, True, 'RELEASE OK (8/8)')
+        f = os.path.join(self.root, '90_Plans', name)
+        _w(os.path.join(f, 'app_run_params.json'), json.dumps(dict(run_id=f'R_{name}', demand='WEEK.xlsx', mode='auto', nesting=True, sheet='WEEK-49',
+                                                                   nest_of='R_PV', snapshot_from='90_Plans/PV')))
+        _w(os.path.join(f, 'schedule_report.json'), json.dumps(dict(per_day=[dict(day=d, date=x) for d, x in self.DAYS], workshop_days=[d for d, x in self.DAYS if x in days])))
+        _w(os.path.join(f, 'pulled_ahead.csv'), 'model,so,mo,assy,part_id,qty_cut_ahead,qty_needed,cut_day\n' +
+           ''.join(f'M1,S1,MO1,CF,Plate,{n},8,{d}\n' for d, n in pulled))
+        from core.common import append_row
+        append_row(self.runs, runner.RUN_COLS, dict(run_id=f'R_{name}', nesting='yes', status='done', folder=f'90_Plans/{name}'))
+        return rel
+
+    def pieces(self):
+        return [tuple(r) for r in self.c.execute('SELECT plan_id, part_id, qty_cut_ahead, qty_needed, cut_day, source FROM open_demand_pieces')]
+
+    def test_nesting_day_by_day_records_its_pieces_on_the_plan(self):
+        self.nest('N1', ['2026-12-12'], [('2026-12-12', 3)])
+        self.assertEqual(runner.link_nests(self.cfg, 'R_PV', self.c), 1)
+        self.assertEqual(self.pieces(), [('R_PV', 'Plate', 3, 8, '2026-12-12', 'nest R_N1')])
+        self.nest('N2', ['2026-12-13'], [('2026-12-12', 9), ('2026-12-13', 2)])    # its 12-12 is not its own day: N1's counts
+        runner.link_nests(self.cfg, 'R_PV', self.c)
+        self.assertEqual(self.pieces(), [('R_PV', 'Plate', 5, 8, '2026-12-12', 'nest R_N1 R_N2')])
+        self.nest('N3', ['2026-12-12', '2026-12-13'], [('2026-12-12', 1)])         # nested again, both days: the newest counts
+        runner.link_nests(self.cfg, 'R_PV', self.c)
+        self.assertEqual(self.pieces(), [('R_PV', 'Plate', 1, 8, '2026-12-12', 'nest R_N3')])
+
+    def test_nesting_made_before_the_accept_is_linked_by_it(self):
+        self.c.execute("DELETE FROM open_demand"); os.remove(os.path.join(self.root, '90_Plans', 'PV', runner.ACCEPTED_JSON))
+        self.nest('N1', ['2026-12-12'], [('2026-12-12', 4)])
+        self.assertEqual(runner.link_nests(self.cfg, 'R_PV', self.c), 0)            # not accepted: nothing
+        self.assertEqual(runner.accept_plan(self.cfg, self.pv, self.c)['pieces'], 1)
+        self.assertEqual(self.pieces()[0][2], 4)
+
+    def test_the_nesting_answers_for_the_accepted_plan(self):
+        rel = self.nest('N1', ['2026-12-12'], [])
+        chk = runner.accept_check(self.cfg, rel, self.c)
+        self.assertFalse(chk['ok']); self.assertIn('nesting of plan R_PV: accept that plan', chk['reason'])
+        with self.assertRaisesRegex(ValueError, 'nesting of plan R_PV'):
+            runner.accept_plan(self.cfg, rel, self.c)
+        a = runner.plan_actuals(self.cfg, rel, self.c)                             # one record: the plan's actual cuts
+        self.assertTrue(a['accepted']); self.assertEqual(a['plan_id'], 'R_PV')
+        runner.save_actuals(self.cfg, rel, [dict(model='M1', so='S1', mo='MO1', assy='CF', cut=2)], self.c)
+        self.assertEqual(self.c.execute("SELECT plan_id, cut_units FROM open_demand").fetchall()[0][:], ('R_PV', 2))
+
+    def test_a_nesting_is_never_accepted_itself(self):
+        # the plan is accepted, not its nesting, also while the plan is not accepted yet (later nestings link to the plan)
+        self.c.execute("DELETE FROM open_demand"); os.remove(os.path.join(self.root, '90_Plans', 'PV', runner.ACCEPTED_JSON))
+        rel = self.nest('N1', ['2026-12-12'], [])
+        with self.assertRaisesRegex(ValueError, 'accept that plan'):
+            runner.accept_plan(self.cfg, rel, self.c)
+
+    def test_nothing_linked_or_nested_once_a_later_plan_took_the_backlog(self):
+        self.nest('N1', ['2026-12-12'], [('2026-12-12', 3)]); runner.link_nests(self.cfg, 'R_PV', self.c)
+        self.c.execute("UPDATE open_demand SET status='carried', carried_to_plan='R_NEXT' WHERE plan_id='R_PV'")
+        self.nest('N2', ['2026-12-12'], [('2026-12-12', 9)])
+        with self.assertRaisesRegex(ValueError, 'later plan already took'):
+            runner.link_nests(self.cfg, 'R_PV', self.c)
+        self.assertEqual(self.pieces(), [('R_PV', 'Plate', 3, 8, '2026-12-12', 'nest R_N1')])     # as they were
+        with mock.patch.object(runner, '_built_params', return_value=dict(run_id='R_PV')), \
+                self.assertRaisesRegex(ValueError, 'later plan already took'):
+            runner.nest_existing(self.cfg, self.pv, db_conn=self.c)
+
+    def test_the_build_links_a_done_nesting_once_its_row_says_done(self):
+        src = inspect.getsource(runner.start)
+        self.assertIn('link_nests(cfg, nest_of)', src); self.assertIn("nest_of=p['run_id']", inspect.getsource(runner.nest_existing))
+        self.assertLess(src.index("dict(status=st"), src.index('link_nests(cfg, nest_of)'))   # nests_of reads done rows only
 
 
 if __name__ == '__main__':
