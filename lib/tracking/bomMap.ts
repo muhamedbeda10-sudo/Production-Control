@@ -1,0 +1,269 @@
+// The BoM map (#536, ADR 0063): every BoM active now, and one BoM drawn down to each part: its MOs -> components with
+// their stage pipeline and what each stage waits on -> each Parts # of its parts map, done at every stage -> the cut parts
+// of the Planning library the line links to -> the papers that made them. A feed (docs/architecture.md): it reshapes
+// what the engine and its shared rules already give (the Parts window's blocks, `orderPartsOf` / `partsOfBom`; the
+// stage waits, lib/domain/rules/stageWaits.ts; Trace's lines; the parts map's lines; the orders' status and due day) and
+// adds no figure of its own: sums, filters and a state word only. Pure, server side; the screen and the assistant read
+// the same model.
+import type { OrderParts, OrderPartsStage } from "./engine/types";
+import { partNos } from "./engine/inputs/text";
+import { STAGE_ORDER } from "./engine/layout";
+import { partsOfBom } from "./orderParts";
+import { partsState, partsSummary, type PartsState } from "./orderPartsSummary";
+import type { LinkedPart } from "./partsMap";
+import { stageWaits, type StageWait } from "@/lib/domain/rules/stageWaits";
+import { normMo } from "@/lib/domain/mo";
+import { cellKey as lc } from "./cells";
+import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
+import { rowsOfLine } from "@/lib/domain/lv";
+import { mappedModels, norm, PMAP_LINES } from "./partsMap";
+import type { Grid } from "./engine";
+import type { LvTrackerRow, MasterTrackerRow } from "./trackerRows";
+
+/** A node's state on the map: Done, Missing (holds the next whole unit back), In progress, Not started. */
+export type MapState = PartsState;
+
+/** An MO of the BoM as the server gives it: the Plan Tracker's row, the engine's status and due day, and the days of
+ *  the weekly sheet in force that ask for it (TR; none on the box lines, which have no weekly sheet). */
+export interface MapMo {
+  mo: string; soi: string | null; qty: number; complete: number; open: boolean; urgent: boolean; months: string[];
+  /** The engine's status of the order: Delayed, In Progress, Completed ('' when it has no quantity). */
+  status: string;
+  /** Its due day (ISO) and the delay reason typed on the plan, as the engine reads them. */
+  due: string | null; delayReason: string;
+  week: { iso: string; label: string; items: string[]; req: number }[];
+}
+
+/** A live line of the parts map that answers the BoM's papers (its own map, or its line's generic one). */
+export interface MapLine {
+  id: number; model: string; component: string; partNo: number | null; name: string; pcs: number | null; key: boolean; bent: boolean;
+  libNames: string[];
+  /** The library cut parts it links to (TR; none on the box lines). */
+  cut: LinkedPart[];
+}
+
+/** One Trace line of the BoM's MOs (a paper, or where the rest of a figure comes from). */
+export interface MapPaper {
+  day: string | null; shift: string; stage: string; component: string; mo: string;
+  partNos: number[]; partsNo: string; pieces: number | null; qty: number; machine: string; kind: string; source: string;
+}
+
+/** A part at one stage. */
+export interface MapPartStage { stage: string; needed: number; done: number; left: number; next: number | null; missing: boolean }
+/** A Parts # (or a meter-box part counted in pieces) of a component, at every stage it is recorded by Parts #. */
+export interface MapPart {
+  /** The node's key on the map (component | part # or name | pieces per unit). */
+  id: string;
+  no: number | null; name: string; keyPart: boolean; perUnit: number;
+  state: MapState;
+  stages: MapPartStage[];
+  /** Its parts map line (null when the figures name a part no live line of the map has). */
+  line: MapLine | null;
+  /** Papers (Trace lines with a Parts #) that name it. */
+  papers: number;
+}
+export interface MapStage { stage: string; plan: number; done: number; left: number; state: MapState; wait: StageWait }
+export interface MapComponent {
+  component: string; state: MapState;
+  /** Its stages in route order; none when every stage is done (the engine's "All stages done" line). */
+  stages: MapStage[];
+  parts: MapPart[];
+  /** Map lines of this component that no stage is recorded by yet (no paper names them). */
+  unrecorded: MapPart[];
+  /** Library cut parts of the BoM that no live map line takes, on this component (TR): papers never count them. */
+  untaken: LinkedPart[];
+  /** Papers of the component with no Parts # (whole components). */
+  papers: number;
+}
+export interface BomMap {
+  line: ProductLine; bom: string;
+  /** The MO the map is narrowed to, or null for the BoM over all its MOs. */
+  mo: string | null;
+  mos: MapMo[];
+  plan: number; complete: number;
+  delayed: number; missing: number; left: number;
+  state: MapState;
+  components: MapComponent[];
+  papers: MapPaper[];
+  /** The parts map model a new line goes on (TR: the BoM; LV / MB: the line's generic map its lines are on); null when
+   *  the BoM has no map at all. */
+  model: string | null;
+  hasMap: boolean;
+  countedTo: string | null;
+}
+
+/** A part's node key. */
+const partKey = (component: string, p: { no: number | null; name: string; perUnit: number }) => `${lc(component)}|${p.no !== null ? `#${p.no}` : lc(p.name)}|${p.perUnit}`;
+/** The state of a node made of others: Done when all are, Missing when one is, In progress once one moved. */
+function stateOf(states: readonly MapState[]): MapState {
+  if (!states.length || states.every((s) => s === "done")) return "done";
+  if (states.includes("missing")) return "missing";
+  return states.some((s) => s !== "idle") ? "started" : "idle";
+}
+
+/** The blocks' parts as one: an MO on one plan row is its block as the engine gave it; anything else is pooled by the
+ *  Parts window's own BoM sum (`partsOfBom`). */
+function pooled(bom: string, blocks: readonly OrderParts[]): OrderParts | null {
+  return blocks.length === 1 ? blocks[0] : partsOfBom(bom, blocks);
+}
+
+/** The map of one BoM (or of one of its MOs: `mo`). `blocks` = the Parts window's blocks of those MOs; `lines` = the live
+ *  lines of the maps that answer its papers; `papers` = Trace's lines of its MOs. */
+export function bomMapOf(a: {
+  line: ProductLine; bom: string; mo?: string | null; mos: readonly MapMo[]; blocks: readonly OrderParts[];
+  lines: readonly MapLine[]; untaken?: readonly LinkedPart[]; papers: readonly MapPaper[]; model: string | null; countedTo: string | null;
+  componentOf?: (assembly: string) => string;
+}): BomMap {
+  const want = a.mo ? normMo(a.mo) : null;
+  const mos = want ? a.mos.filter((m) => normMo(m.mo) === want) : [...a.mos];
+  const blocks = want ? a.blocks.filter((b) => normMo(b.mo) === want) : [...a.blocks];
+  const papers = want ? a.papers.filter((p) => normMo(p.mo) === want) : [...a.papers];
+  const total = pooled(a.bom, blocks);
+
+  // the map's lines by component and part #, its own model's first (a BoM's map answers before its line's generic one)
+  const byPart = new Map<string, MapLine>();
+  for (const l of [...a.lines].sort((x, y) => Number(lc(y.model) === lc(a.bom)) - Number(lc(x.model) === lc(a.bom)))) {
+    const k = `${lc(l.component)}|${l.partNo ?? lc(l.name)}`;
+    if (!byPart.has(k)) byPart.set(k, l);
+  }
+  const lineOf = (component: string, p: { no: number | null; name: string }) => byPart.get(`${lc(component)}|${p.no ?? lc(p.name)}`) ?? null;
+  const papersOf = (component: string, no: number | null) => papers.filter((p) => lc(p.component) === lc(component) && no !== null && p.partNos.includes(no)).length;
+
+  const seen = new Set<string>();
+  const components: MapComponent[] = (total?.components ?? []).map((c) => {
+    const real = c.stages.filter((s) => s.stage);
+    const waits = stageWaits(real);
+    const stages: MapStage[] = real.map((s, k) => ({ stage: s.stage, plan: s.plan, done: s.done, left: s.left, state: partsState(s), wait: waits[k] }));
+    const parts = new Map<string, MapPart>();
+    for (const s of real as OrderPartsStage[]) for (const p of s.parts) {
+      const id = partKey(c.component, p);
+      let part = parts.get(id);
+      if (!part) {
+        const line = lineOf(c.component, p);
+        parts.set(id, part = { id, no: p.no, name: p.name || line?.name || "", keyPart: p.key, perUnit: p.perUnit, state: "idle", stages: [], line, papers: papersOf(c.component, p.no) });
+        if (line) seen.add(`${line.id}`);
+      }
+      part.stages.push({ stage: s.stage, needed: p.needed, done: p.done, left: Math.max(p.left, 0), next: p.next, missing: p.missing });
+    }
+    for (const p of parts.values()) p.state = stateOf(p.stages.map((s) => partsState(s)));
+    // a component done at every stage keeps its parts' figures out of the engine's blocks: it is Done
+    const done = !real.length;
+    return {
+      component: c.component, state: done ? "done" : stateOf([...stages.map((s) => s.state), ...[...parts.values()].map((p) => p.state)]),
+      stages, parts: [...parts.values()].sort(byNo), unrecorded: [], untaken: [],
+      papers: papers.filter((p) => lc(p.component) === lc(c.component) && !p.partNos.length && p.kind === "paper").length,
+    };
+  });
+
+  // the map's lines no figure names yet, under their component (one the plan does not list is added at the end)
+  const comp = (name: string) => {
+    let got = components.find((c) => lc(c.component) === lc(name));
+    if (!got) components.push(got = { component: name, state: "idle", stages: [], parts: [], unrecorded: [], untaken: [], papers: 0 });
+    return got;
+  };
+  for (const l of a.lines) {
+    if (seen.has(`${l.id}`) || lc(l.model) !== lc(a.model ?? "")) continue;
+    if (!components.some((c) => lc(c.component) === lc(l.component)) && blocks.length) continue; // another plan's component
+    const c = comp(l.component);
+    // a component done at every stage is done with all its parts
+    const done = c.state === "done" && !c.stages.length;
+    c.unrecorded.push({ id: partKey(l.component, { no: l.partNo, name: l.name, perUnit: l.pcs ?? 0 }), no: l.partNo, name: l.name, keyPart: l.key, perUnit: l.pcs ?? 0, state: done ? "done" : "idle", stages: [], line: l, papers: papersOf(l.component, l.partNo) });
+  }
+  for (const p of a.untaken ?? []) {
+    const name = a.componentOf?.(p.assembly) ?? "";
+    if (name) comp(name).untaken.push(p);
+  }
+  for (const c of components) c.unrecorded.sort(byNo);
+
+  const sum = total ? partsSummary(total) : { left: 0, missing: 0, partLines: 0 };
+  return {
+    line: a.line, bom: a.bom, mo: a.mo ?? null, mos,
+    plan: mos.reduce((n, m) => n + m.qty, 0), complete: mos.reduce((n, m) => n + m.complete, 0),
+    delayed: mos.filter((m) => m.status === "Delayed").length, missing: sum.missing, left: sum.left,
+    state: mos.length && mos.every((m) => !m.open || m.complete >= m.qty) ? "done" : stateOf(components.map((c) => c.state)),
+    components, papers: [...papers].sort((x, y) => (y.day ?? "").localeCompare(x.day ?? "")),
+    model: a.model, hasMap: a.lines.length > 0, countedTo: a.countedTo,
+  };
+}
+
+const byNo = (x: MapPart, y: MapPart) => (x.no ?? Infinity) - (y.no ?? Infinity) || x.name.localeCompare(y.name);
+
+/** Trace's lines as the map keeps them (the Parts # read the engine's way: "1, 3-5"). */
+export function mapPaperOf(e: { day: string | null; shift: string; stage: string; part: string; mo: string; partsNo: string; pieces: number | null; qty: number; machine: string; kind: string; source: string }): MapPaper {
+  return { day: e.day, shift: e.shift, stage: e.stage, component: e.part, mo: e.mo, partNos: e.partsNo ? partNos(e.partsNo) ?? [] : [], partsNo: e.partsNo, pieces: e.pieces, qty: e.qty, machine: e.machine, kind: e.kind, source: e.source };
+}
+
+/* ------------------------------------------------------------------ the active BoMs */
+
+/** An order of a line's plan as the active list reads it. */
+export interface ActiveOrder { bom: string; mo: string; qty: number; complete: number; open: boolean; months: string[]; status: string; due: string | null }
+/** One BoM on the active list. */
+export interface ActiveBom {
+  bom: string; mos: number; openMos: number; qty: number; complete: number;
+  delayed: number; missing: number; left: number;
+  /** The earliest stage with work left over its components (where it is held now), '' when none is left. */
+  at: string;
+  /** Its MOs are on the plan month in force / on the weekly sheet in force. */
+  inMonth: boolean; inWeek: boolean;
+  hasMap: boolean;
+  /** The earliest due day of its open MOs (ISO). */
+  due: string | null;
+  state: MapState;
+}
+
+/** Every BoM with an open MO on the line's plans, or on the weekly sheet in force: its MOs and figures, the parts holding
+ *  its next units back and the earliest stage with work left (the Parts window's own sums), most urgent first (Delayed,
+ *  then Missing, then the earliest due). */
+export function activeBoms(a: {
+  orders: readonly ActiveOrder[]; blocks: readonly OrderParts[]; month: string; weekBoms: ReadonlySet<string>; hasMap: (bom: string) => boolean;
+}): ActiveBom[] {
+  const by = new Map<string, ActiveOrder[]>();
+  for (const o of a.orders) { if (!o.bom.trim()) continue; const k = lc(o.bom); by.set(k, [...(by.get(k) ?? []), o]); }
+  const blocksOf = new Map<string, OrderParts[]>();
+  for (const b of a.blocks) blocksOf.set(normMo(b.mo), [...(blocksOf.get(normMo(b.mo)) ?? []), b]);
+  const out: ActiveBom[] = [];
+  for (const [k, os] of by) {
+    const open = os.filter((o) => o.open && o.qty > 0);
+    const inWeek = a.weekBoms.has(k);
+    if (!open.length && !inWeek) continue;
+    const blocks = open.flatMap((o) => blocksOf.get(normMo(o.mo)) ?? []);
+    const total = pooled(os[0].bom, blocks);
+    const sum = total ? partsSummary(total) : { left: 0, missing: 0 };
+    const leftStages = (total?.components ?? []).flatMap((c) => c.stages.filter((s) => s.stage && s.left > 0).map((s) => s.stage));
+    const at = [...STAGE_ORDER, ...leftStages].find((s) => leftStages.includes(s)) ?? "";
+    const dues = open.map((o) => o.due).filter((d): d is string => !!d).sort();
+    const qty = open.reduce((n, o) => n + o.qty, 0), complete = open.reduce((n, o) => n + Math.min(o.complete, o.qty), 0);
+    const delayed = open.filter((o) => o.status === "Delayed").length;
+    out.push({
+      bom: os[0].bom.trim(), mos: os.length, openMos: open.length, qty, complete, delayed, missing: sum.missing, left: sum.left, at,
+      inMonth: open.some((o) => o.months.includes(a.month)), inWeek, hasMap: a.hasMap(os[0].bom), due: dues[0] ?? null,
+      state: qty > 0 && complete >= qty ? "done" : sum.missing ? "missing" : blocks.some((b) => b.components.some((c) => c.stages.some((s) => s.done > 0))) ? "started" : "idle",
+    });
+  }
+  const rank = (b: ActiveBom) => (b.delayed ? 0 : b.missing ? 1 : 2);
+  return out.sort((x, y) => rank(x) - rank(y) || (x.due ?? "9").localeCompare(y.due ?? "9") || x.bom.localeCompare(y.bom));
+}
+
+/** A line's orders as the map reads them: the Plan Tracker's rows (TR's, or the box shop's of LV or MB) with the
+ *  engine's status and due day by the order's plan key (`dues`). */
+export function lineOrders(t: { tr: readonly MasterTrackerRow[]; lv: readonly LvTrackerRow[]; parts: readonly OrderParts[]; dues: ReadonlyMap<string, { status: string; due: string | null; delayReason: string }> }, line: ProductLine): (ActiveOrder & Pick<MapMo, "soi" | "urgent" | "delayReason">)[] {
+  // an MO planned on two months has a block (a plan key) per plan row: its status is the Delayed one, if any
+  const keysOf = new Map<string, string[]>();
+  for (const p of t.parts) if (screenLineOf(p.line) === line) keysOf.set(normMo(p.mo), [...(keysOf.get(normMo(p.mo)) ?? []), String(p.key)]);
+  const rows = line === "TR"
+    ? t.tr.map((r) => ({ bom: r.bom, mo: r.mo, soi: r.soi, urgent: r.urgent, qty: r.required, complete: r.complete, open: r.status === "open", months: r.months }))
+    : rowsOfLine(t.lv, line).map((r) => ({ bom: r.bom, mo: r.mo, soi: r.soi, urgent: r.urgent, qty: r.state.required, complete: r.complete, open: r.status === "open", months: r.months }));
+  return rows.map((r) => {
+    const dues = (keysOf.get(normMo(r.mo)) ?? []).map((k) => t.dues.get(k)).filter((d) => !!d);
+    const due = dues.find((d) => d.status === "Delayed") ?? dues[0];
+    return { ...r, status: due?.status ?? "", due: due?.due ?? null, delayReason: due?.delayReason ?? "" };
+  });
+}
+
+/** Whether a BoM's papers find a parts map: its own, or on a box line its line's generic one (the engine's look-up,
+ *  `hasPartsMap`). */
+export function hasMapOf(pmap: Grid, line: ProductLine): (bom: string) => boolean {
+  const models = mappedModels(pmap);
+  const generic = line !== "TR" && PMAP_LINES[line].some((m) => models.has(norm(m)));
+  return (bom) => generic || models.has(norm(bom));
+}

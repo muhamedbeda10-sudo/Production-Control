@@ -109,6 +109,11 @@ _Arabic_: المنتهي
 _Avoid_: produced, output (alone)
 _Arabic_: المُنتَج في اليوم
 
+**BoM map**:
+Trace's drawing of one **BoM** (or one **MO**) down to each part: its MOs, each component's stages and what each waits on, each **Parts #** at every stage, the cutting library's cut parts; its landing lists the **Active BoMs**: those with an open MO on the plans or on the weekly sheet in force (ADR 0063).
+_Avoid_: BOM tree (alone), routing map
+_Arabic_: خريطة البوم
+
 **Reserved loose part**:
 Pieces of a **Key part** recorded for an **MO** (or pooled onto it, ADR 0050) that are not yet in a whole **Unit**; they wait for the other key parts. The report's Sources tab lists them per MO with the pieces still short.
 _Avoid_: loose (alone), leftover, spare

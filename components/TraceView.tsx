@@ -7,11 +7,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   RotateCw, PanelRightClose, PanelRightOpen, Star, FileText,
-  ScrollText, Boxes, CalendarRange, ArrowLeft, Layers, Puzzle,
+  ScrollText, Boxes, CalendarRange, ArrowLeft, Layers, Puzzle, ListTree,
 } from "lucide-react";
 import { IconTag, Badge, STATUS_TONE } from "@/components/Badge";
 import { OrderPartsButton } from "@/components/OrderPartsButton";
 import { OrderPartsPanel } from "@/components/OrderParts";
+import { BomMapPanel } from "@/components/BomMap";
 import { isCancelledStatus } from "@/lib/domain/closeout";
 import type { TraceResult, TracePipelineRow, TraceCloseoutRow } from "@/lib/server/trace";
 import { trackerHref, traceHref } from "@/lib/domain/links";
@@ -39,15 +40,17 @@ import { Segmented } from "@/components/primitives";
 
 const pctOf = (v: number, req: number) => (req > 0 ? Math.round((v / req) * 100) : 0);
 
-type RecordTab = "ledger" | "parts" | "closeout" | "orders";
+type RecordTab = "map" | "ledger" | "parts" | "closeout" | "orders";
 
 function onHash(cb: () => void) {
   window.addEventListener("hashchange", cb);
   return () => window.removeEventListener("hashchange", cb);
 }
 
-export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = false }: {
+export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = false, canEditMap = false }: {
   t: TraceResult; planNo: number; view?: string;
+  /** The person may fix the line's parts maps from the Map tab (matrix partsMap.edit, #536). */
+  canEditMap?: boolean;
   /** The BOM has no Parts Map lines: its Parts # papers make no units (#268). */
   noPartsMap?: boolean;
   /** Whether the person sees the Close-out log — its tab is theirs only then. */
@@ -58,7 +61,7 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
   // it, until a tab is picked here
   const hash = useSyncExternalStore(onHash, () => window.location.hash, () => "");
   const [picked, setTab] = useState<RecordTab | null>(null);
-  const tab: RecordTab = picked ?? (hash === "#on-closeout" && closeout ? "closeout" : "ledger");
+  const tab: RecordTab = picked ?? (hash === "#on-closeout" && closeout ? "closeout" : "map");
 
   // every link out of here keeps the origin, so hopping BOM → sibling → MO and
   // then back still lands on the tracker table the reader started from
@@ -71,6 +74,7 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
   const closeoutClosed = t.closeout.filter((r) => r.done).reduce((n, r) => n + r.qty, 0);
 
   const tabs: { key: RecordTab; label: string; icon: React.ReactNode; count?: number }[] = [
+    { key: "map", label: "Map — the BoM drawn down to each part", icon: <ListTree size={14} aria-hidden /> },
     { key: "ledger", label: "Ledger — every record of the floor", icon: <ScrollText size={14} aria-hidden />, count: t.ledger.length },
     { key: "parts", label: "Parts — each part made, left and missing", icon: <Puzzle size={14} aria-hidden /> },
     ...(closeout ? [{ key: "closeout" as const, label: "On Close-out — its closing rows, waiting or closed on the ERP", icon: <Boxes size={14} aria-hidden />, count: t.closeout.length }] : []),
@@ -119,6 +123,7 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
             <Segmented label="Records" value={tab} onChange={setTab} options={tabs.map((x) => ({ value: x.key, label: x.label, icon: x.icon, count: x.count }))} />
             <span className="text-xs text-muted">{tabs.find((x) => x.key === tab)?.label}</span>
           </div>
+          {tab === "map" && <BomMapPanel line="TR" of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} canEdit={canEditMap} />}
           {tab === "ledger" && <Ledger t={t} />}
           {tab === "parts" && <OrderPartsPanel line="TR" of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} />}
           {tab === "closeout" && <OnCloseout rows={t.closeout} />}
