@@ -36,6 +36,7 @@ export const ACTIONS = {
   "partsMap.edit": { label: "Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Admin › Planning library › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
   // ---- the Dashboard ----
   "report.read": { label: "Read the production report (the Dashboard's figures)", screen: "/dashboard" },
+  "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on the Management report", screen: "/dashboard", key: "report.delays" },
 } as const satisfies Record<string, ActionDef>;
 
 export type Action = keyof typeof ACTIONS;

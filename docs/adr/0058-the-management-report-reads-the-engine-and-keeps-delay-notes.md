@@ -1,0 +1,23 @@
+# The Management report reads the engine; a delay note is an MO Follow-up row
+
+Builds on ADR 0003 (one engine, the locks), ADR 0007 (never delete a recorded row), ADR 0034 (the access matrix) and ADR 0026 (three lines). Replaces the Daily-log design of #130 / #135 (spec #511).
+
+Beda 12-12 14:00 (cards): management wants a daily production report per MO, now. He chose a screen plus an Excel file of the same rows, the delay reason and recovery plan typed on the delayed MO's row, and the file downloaded and sent by him (an automatic email later).
+
+## Decision
+
+1. **Every figure is the engine's.** The report reads `out.result.orders` (per MO: SO, SOI, MO, product, FG, planned, finished on the day and per shift, done, supplied to Area 2 on the day and to date, remaining, status, achievement and its gap, due, expected completion, the notes) and the Dashboard's line figures (`dashView`), by name, in one feed: `lib/tracking/managementReport.ts` (sums and filters only). Its rows are the MOs the engine shows as open on the report day (`showOpen`), delayed first. No rule is added, the number lock does not move.
+2. **One screen, one file:** Dashboard › Management report (`/dashboard/management`, a view of the Dashboard, its sight). The Excel file (`/api/report/management`) is the feed's rows written in the house style (Summary + one sheet per line, A4 landscape), not the big sheet-shaped report file.
+3. **A delay note is the engine's MO Follow-up row** (tab `mof`, `MOF_COLS`: date, MO key, reason, action, expected), which the engine already reads (the newest non-blank cell per column up to the report day). The app writes a new row each time, under the tracking lock, audited, dated the report day; it never changes or deletes one. An empty recovery plan or expected date is written as `-`, so an older one does not show through; the engine reads `-` as no typed date and shows its computed one.
+4. **Only a delayed MO takes a note**, checked on the report day's run. The reason is one of a fixed list (`DELAY_REASONS` in `lib/domain/delayNotes.ts`: Material, Machine breakdown, Manpower, Drawing, Quality, Plan change); the recovery plan is one line (≤ 140).
+5. **Right:** `report.delays` (matrix action `report.delays`, screen `/dashboard`). The owner holds it; nobody else until ticked.
+
+## Considered Options
+
+- **A tab in the big Excel report:** Beda chose a screen (he reviews and types the notes before sending) and a file of its own.
+- **A table of its own for delay notes:** the engine already reads MO Follow-up, the Delayed MOs tab and the assistant's report show it; a second store would split the one source.
+- **Change or void the older note:** a past day's report would lose what was known that day. A new row each time keeps every day's report as it was.
+
+## Consequences
+
+The engine is untouched (only `MOF_COLS` is exported). The automatic daily email and an AI-written summary on top are later issues, built on the same feed.

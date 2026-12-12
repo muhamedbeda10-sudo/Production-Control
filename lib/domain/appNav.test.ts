@@ -103,7 +103,8 @@ describe("navHere: the section, page and view of an address", () => {
     expect(here(at("/tracker/find"))).toEqual(["tracking", "Plan Tracker", null]);
     expect(here(at("/shifts"))).toEqual(["shifts", "Shifts", "Attendance"]);
     expect(here(at("/shifts", { search: "view=downtime" }))).toEqual(["shifts", "Shifts", "Machine stops"]);
-    expect(here(at("/dashboard"))).toEqual(["dashboard", "Dashboard", null]);
+    expect(here(at("/dashboard"))).toEqual(["dashboard", "Dashboard", "Overview"]);
+    expect(here(at("/dashboard/management"))).toEqual(["dashboard", "Dashboard", "Management report"]);
     expect(here(at("/inbox"))).toBeNull();
     expect(here(at("/"))).toBeNull();
   });

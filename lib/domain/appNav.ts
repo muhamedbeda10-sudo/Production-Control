@@ -15,11 +15,14 @@ import type { SearchPage } from "./globalSearch";
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
   | "dashboard" | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
-  | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "machineOutput" | "mtr"
+  | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "machineOutput" | "mtr" | "management"
   | "shifts" | "attendance" | "stops"
   | "admin" | "plant" | "workers" | "library" | "database" | "users" | "ai" | "flags" | "history";
 
 export type SectionId = "dashboard" | "planning" | "tracking" | "shifts" | "admin";
+
+/** The Management report (#511), a view of the Dashboard. */
+export const MANAGEMENT_PAGE = "/dashboard/management";
 
 /** One face of a page — a screen of its own, picked in the top bar after the page's name. */
 export interface NavView {
@@ -175,9 +178,14 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     return open.length ? { id, label, icon, on: open.some((p) => p.on), pages: open } : null;
   };
   // the plant's day in the order it is read: the plan built, the plan tracked, the floor, who worked
-  // ---- Dashboard: a page of its own, first (Beda 09-12 17:23): the plant at a glance, the report's Excel file
-  const dashboardPage = page({ id: "dashboard", href: "/dashboard", label: "Dashboard", icon: "dashboard", title: "Plan status, the report day, done per stage, delayed MOs — every figure opens its rows; the Excel report",
-    open: a.canSee("/dashboard"), on: under("/dashboard") });
+  // ---- Dashboard: a page of its own, first (Beda 09-12 17:23): the plant at a glance, the report's Excel file; beside it
+  // the Management report (#511): the report day per MO as management asks for it, its Excel file
+  const dashboardPage = page({ id: "dashboard", label: "Dashboard", icon: "dashboard", views: [
+    { href: "/dashboard", label: "Overview", full: "Dashboard", icon: "dashboard", title: "Plan status, the report day, done per stage, delayed MOs — every figure opens its rows; the Excel report",
+      open: a.canSee("/dashboard"), on: under("/dashboard") && !under(MANAGEMENT_PAGE) },
+    { href: MANAGEMENT_PAGE, label: "Management report", full: "Management report", icon: "management", title: "The report day per MO for management: planned vs actual by shift, supply, status, delays and their reasons; as Excel",
+      open: a.canSee("/dashboard"), on: under(MANAGEMENT_PAGE) },
+  ] });
   return [
     section("dashboard", "Dashboard", "dashboard", [dashboardPage]),
     section("planning", "Planning", "planning", planningPages),

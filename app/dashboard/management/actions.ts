@@ -1,0 +1,17 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { action } from "@/lib/server/action";
+import { UserError } from "@/lib/server/errors";
+import { saveDelayNote } from "@/lib/server/managementReport";
+import { delayNoteSchema } from "@/lib/schemas/managementReport";
+
+// The Management report's one write (spec #511): a delayed MO's delay reason, recovery plan and expected date, kept as
+// the engine's MO Follow-up row. Right: report.delays (the access matrix).
+
+export const saveDelayNoteAction = action(delayNoteSchema, { can: "report.delays" }, async (n, { user }) => {
+  const res = await saveDelayNote(n, { id: user.id, name: user.name ?? user.email ?? null });
+  if ("error" in res) throw new UserError(res.error);
+  for (const p of ["/dashboard/management", "/dashboard"]) revalidatePath(p);
+  return true;
+}, "save the delay note");
