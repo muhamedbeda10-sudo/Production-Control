@@ -74,6 +74,21 @@ describe("propose_build_plan", () => {
     expect(said).toContain("R20261204-101500");
     expect(calls.some((c) => c.url.includes("accept"))).toBe(false);
   });
+  it("ADR 0067: Fit the nesting builds with the sheets a day the card shows, the person's figure or the planner's own", async () => {
+    const own = (await build.prepare({ plan_method: "fit_nesting", nest_method: "repeat_fill" }, ctx)) as Proposal;
+    expect(own.changes.find((c) => c.label === "Sheets a day")?.after).toMatch(/^90 net sheets/);
+    expect(own.snapshot.fit).toEqual({ sheets_per_day: 90, change_min: 15 });
+    const input = { plan_method: "fit_nesting", nest_method: "repeat_fill", fit: { sheets_per_day: 80 } };
+    const p = (await build.prepare(input, ctx)) as Proposal;
+    expect(p.changes.find((c) => c.label === "Sheets a day")?.after).toMatch(/^80 net sheets/);
+    await build.execute(input, ctx.user, p.snapshot);
+    expect(calls.find((c) => c.url === "/api/run/start")?.body).toMatchObject({ plan_method: "fit_nesting", fit: { sheets_per_day: 80, change_min: 15 } });
+    // every other method: no sheets a day on the card or in the build, and the settings are refused in words
+    const other = (await build.prepare({ plan_method: "by_model", nest_method: "repeat_fill" }, ctx)) as Proposal;
+    expect(other.changes.some((c) => c.label === "Sheets a day")).toBe(false);
+    expect(other.snapshot).not.toHaveProperty("fit");
+    expect(await build.prepare({ plan_method: "by_model", nest_method: "repeat_fill", fit: { sheets_per_day: 80 } }, ctx)).toMatch(/fit_nesting only/);
+  });
   it("approved while another build runs, refuses with the reason", async () => {
     const p = (await build.prepare({ plan_method: "by_model", nest_method: "auto" }, ctx)) as Proposal;
     building = true;
@@ -103,6 +118,16 @@ describe("propose_accept_plan", () => {
   it("makes a card for an app plan whose release check passes in full", async () => {
     const p = (await accept.prepare({ path }, ctx)) as Proposal;
     expect(p).toMatchObject({ title: "Accept Cutting_Plan_TX_W49.xlsx", risk: "high", snapshot: { path, mtime: 1_700_000_000 } });
+    expect(p.changes.some((c) => c.label === "Would nest badly")).toBe(false);      // a planner that does not say: no line
+  });
+  it("ADR 0067: names the days of a Fit-the-nesting plan that would nest badly, as the planning screen does before Accept", async () => {
+    const base = answer;
+    const warnings = ["12-Dec Sat: 72 expected sheets, more than a tenth over the 60 a day", "17-Dec Thu: the expected sheets are used 40.4% (under 60%)"];
+    answer = (c) => (c.url.startsWith("/api/plan/fit") ? { available: true, warnings } : base(c));
+    const p = (await accept.prepare({ path }, ctx)) as Proposal;
+    expect(p.changes.filter((c) => c.label === "Would nest badly").map((c) => c.after)).toEqual(warnings);
+    answer = (c) => (c.url.startsWith("/api/plan/fit") ? { available: false } : base(c));       // a plan of another method
+    expect(((await accept.prepare({ path }, ctx)) as Proposal).changes.some((c) => c.label === "Would nest badly")).toBe(false);
   });
   it("is not offered for a plan whose check does not pass in full, one not built by the app, or one already accepted (with or without nesting, ADR 0046)", async () => {
     plan.check = { passed: 11, total: 12, verdict: "RELEASE BLOCKED (item 6)" };

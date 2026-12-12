@@ -278,9 +278,29 @@ _Avoid_: factor, override, correction
 _Arabic_: نسبة سرعة القص
 
 **Plan method**:
-How the days of a plan are chosen: As file, Batch by model, Complete sets, Least scrap (automatic), or **Manual**.
+How the days of a plan are chosen: As file, Batch by model, Complete sets, Least scrap, **Fit the nesting** (automatic), or **Manual**.
 _Avoid_: objective, mode
 _Arabic_: طريقة التخطيط
+
+**Fit the nesting**:
+The **Plan method** made for the operator's nesting (ADR 0067): Batch by model's plan, each day held to the **Sheets a day** and a light day filled with whole later BoMs (**Units cut ahead**). Opt-in; the only method whose day may pass the 30 units of an assembly.
+_Avoid_: nesting plan, smart plan, levelled plan
+_Arabic_: خطة تناسب النستينج
+
+**Sheets a day**:
+The net sheets a day of a **Fit the nesting** plan may hold (default 90, what the two lasers really cut; typed on New plan). A limit only in that method; everywhere else sheets per day are information.
+_Avoid_: sheet capacity, sheets cap
+_Arabic_: ألواح اليوم
+
+**Units cut ahead**:
+The units a **Fit the nesting** day cuts earlier than Batch by model had them, a whole BoM at a time; shown per day and assembly. Not the nesting's **pull-ahead** (pieces moved between days to fill a sheet), and not the same figure as the **Units over the day limit**.
+_Avoid_: pulled units, extra units, overflow
+_Arabic_: وحدات مقدَّمة
+
+**Units over the day limit**:
+The units of an assembly a **Fit the nesting** day holds above its day limit (30), on purpose: the release check and the capacity view read them as part of that day. No other **Plan method** has any.
+_Avoid_: brought-forward units, allowance
+_Arabic_: وحدات فوق حد اليوم
 
 **Manual plan**:
 A plan whose days Beda chooses in the editor; the planner checks it and builds it like any other plan.

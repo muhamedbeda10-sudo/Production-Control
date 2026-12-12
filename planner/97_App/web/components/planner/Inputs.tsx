@@ -326,7 +326,7 @@ export function DayLimit({ value, onChange }: { value: Record<Assy, number>; onC
           </label>
         ))}
       </div>
-      <span className="text-xs text-muted leading-snug block mt-1">From any models. TN and TC are cut on the same day as a pair. No sheet or hour limit.</span>
+      <span className="text-xs text-muted leading-snug block mt-1">From any models. TN and TC are cut on the same day as a pair. No hour limit, and no sheet limit except the sheets a day of Fit the nesting.</span>
     </fieldset>
   );
 }

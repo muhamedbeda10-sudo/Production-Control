@@ -255,11 +255,14 @@ if os.path.exists('capacity.json') and not _LEGACY:
     _OV = {o['date']: o['units'] for o in (_CAP.get('capacity_overrides') or [])}
     _SR = '../../schedule_report.json'
     _DT = {x['day']: x['date'] for x in json.load(open(_SR, encoding='utf-8'))['per_day']} if os.path.exists(_SR) else {}
+    _OL = _CAP.get('units_over_limit') or {}         # ADR 0067: a fit_nesting day's units over the limit on purpose
     for (d_, a_), n_ in UNITS.groupby(['day', 'assy']).units.sum().items():
-        lim_ = int(_OV.get(_DT.get(d_), {}).get(a_, _PU.get(a_, 30)))
-        if n_ > lim_: res[6].append((d_, a_, 'units', int(n_), '> per_day_units (D074)', lim_))
+        lim_ = int(_OV.get(_DT.get(d_), {}).get(a_, _PU.get(a_, 30))) + int((_OL.get(d_) or {}).get(a_, 0))
+        if n_ > lim_: res[6].append((d_, a_, 'units', int(n_), '> per_day_units (D074)' + (' + the units over it on purpose (ADR 0067)' if _OL else ''), lim_))
     info.append((f"Day limit (D074): {_PU} units per assembly per day; overrides {_OV or '-'}; week end {_CAP.get('week_end') or '-'}, "
                  f"overflow units {_CAP.get('overflow_units') or '-'} (D075)", ''))
+    if _CAP.get('sheets_per_day_limit'):
+        info.append((f"Fit the nesting (ADR 0067): {_CAP['sheets_per_day_limit']} sheets a day; units over the day limit on purpose {_OL or '-'}", ''))
 # D025b: a move must not delay an assembly with an earlier tracker need while an item with a later need stayed movable on that day
 from tracker import need_rank, sets_by_day, need as _need
 _nd = _need(); MV = json.load(open('moves.json')); base = sets_by_day(S, _nd).set_index(['model', 'day']).sets.to_dict()

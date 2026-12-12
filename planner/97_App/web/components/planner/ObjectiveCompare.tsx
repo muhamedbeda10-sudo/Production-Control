@@ -2,15 +2,16 @@
 
 import { useState } from "react";
 import { Check, GitCompareArrows, Loader2 } from "lucide-react";
-import { api, type CompareKpis, type CompareStartBody, type CompareStatus, type NestMethod, type PlanMethod } from "@/lib/api";
+import { api, type CompareKpis, type CompareStartBody, type CompareStatus, type ComparePlanMethod, type NestMethod, type PlanMethod } from "@/lib/api";
 import { usePoll } from "@/lib/useApi";
 import { num } from "@/lib/format";
 import { Alert } from "@/components/primitives";
 import { useToast } from "@/components/Toast";
-import { NEST_METHODS, PLAN_METHODS } from "@/components/planner/Methods";
+import { COMPARE_METHODS, NEST_METHODS } from "@/components/planner/Methods";
 
-// Compare the methods (Beda 03-12, D079-D081): the same demand planned once per plan method (the four in parallel,
-// scheduler only), each with the fast rough nesting preview of the four nesting methods = 16 combinations.
+// Compare the methods (Beda 03-12, D079-D081): the same demand planned once per plan method (in parallel, scheduler
+// only; the four and Fit the nesting, ADR 0067, with the sheets a day typed on this page), each with the fast rough
+// nesting preview of the four nesting methods. A comparison made before ADR 0067 has no Fit the nesting row.
 // Sheets are the rectangle preview before the true-shape nesting. Click a cell to use that plan + nesting method.
 
 type PlanCol = { label: string; hint?: string; get: (k: CompareKpis) => number | null | undefined; better: "low" | "high"; digits?: number };
@@ -40,7 +41,7 @@ export function MethodCompare({ body, blocked, plan, nest, onPick }: {
   };
 
   const rows = st?.rows ?? [];
-  const row = (p: PlanMethod) => rows.find((x) => (x.plan_method ?? x.objective) === p);
+  const row = (p: ComparePlanMethod) => rows.find((x) => (x.plan_method ?? x.objective) === p);
   const all = rows.flatMap((r) => (r.nest ? Object.values(r.nest).map((t) => t.sheets) : []));
   const bestSheets = all.length ? Math.min(...all) : null;
   const bestCol = (c: PlanCol) => {
@@ -54,7 +55,7 @@ export function MethodCompare({ body, blocked, plan, nest, onPick }: {
         <button type="button" className="btn btn-secondary btn-sm" onClick={start} disabled={!body || !!blocked || running || starting}
           title="Plans the same demand once per plan method, in parallel, each with the rough nesting of the four nesting methods">
           {running || starting ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <GitCompareArrows size={14} aria-hidden />}
-          {running ? "Comparing…" : "Compare methods (4 × 4)"}
+          {running ? "Comparing…" : "Compare methods"}
         </button>
         <span className="text-xs text-muted">{blocked ?? "Scheduler + rough nesting, about 1–3 minutes. Sheets before the true-shape nesting."}</span>
       </div>
@@ -73,8 +74,9 @@ export function MethodCompare({ body, blocked, plan, nest, onPick }: {
               </tr>
             </thead>
             <tbody>
-              {PLAN_METHODS.map((p) => {
+              {COMPARE_METHODS.map((p) => {
                 const r = row(p.id);
+                if (!r) return null;                     // a comparison made before this method was one
                 return (
                   <tr key={p.id}>
                     <th scope="row" className="start font-semibold" title={p.hint}>

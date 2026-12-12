@@ -303,6 +303,8 @@ class H(BaseHTTPRequestHandler):
                 s_ = backlog.summary(conn(), fut); s_['live_error'] = live_error
                 for w_ in s_['pending']: w_['excel'] = runner.excel_of_run(CFG, w_['plan_id'])      # link to the plan's Actual cuts
                 return self._send(200, s_)
+            if u.path == '/api/plan/fit':                # ADR 0067 a Fit-the-nesting plan's days for the operator + its warnings
+                return self._send(200, runner.plan_fit(CFG, q['path']))
             if u.path == '/api/plan/nest_preview':       # D081 rough nesting preview of a plan (no drawing)
                 return self._send(200, runner.plan_nest_preview(CFG, q['path']))
             if u.path == '/api/compares':
@@ -340,7 +342,7 @@ class H(BaseHTTPRequestHandler):
                                                     b.get('tracker_id'), b.get('scenario'), b.get('nest_settings'), conn(),
                                                     b.get('lead_days', 4), b.get('sheet'), b.get('per_day_units'),
                                                     plan_method=b.get('plan_method'), nest_method=b.get('nest_method'),
-                                                    build_days=b.get('build_days'), manual_days=b.get('manual_days')))
+                                                    build_days=b.get('build_days'), manual_days=b.get('manual_days'), fit=b.get('fit')))
             if u.path == '/api/nest_settings':
                 b = self._json()
                 return self._send(200, nest_settings.save(CFG, b.get('values') or {}, busy=runner.status()['running'], conn=conn()))
@@ -352,7 +354,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, runner.simulate(CFG, b['demand_id'], b['start_date'], b.get('first') or [],
                                                        b.get('weights') or 'balanced', b.get('tracker_id'), b.get('scenario'),
                                                        b.get('lead_days', 4), b.get('sheet'), b.get('per_day_units'),
-                                                       b.get('plan_method'), b.get('nest_method'), bool(b.get('nest'))))
+                                                       b.get('plan_method'), b.get('nest_method'), bool(b.get('nest')), fit=b.get('fit')))
             if u.path == '/api/manual/start':           # D190 a manual plan session for the inputs of New plan
                 b = self._json()
                 return self._send(200, manual_plan.start(CFG, b['demand_id'], b['start_date'], b.get('first') or [], b.get('tracker_id'),
@@ -372,7 +374,7 @@ class H(BaseHTTPRequestHandler):
                 b = self._json()
                 return self._send(200, runner.compare_objectives(CFG, b['demand_id'], b['start_date'], b.get('first') or [],
                                                                  b.get('tracker_id'), b.get('lead_days', 4), b.get('sheet'), b.get('per_day_units'),
-                                                                 b.get('nest_method')))
+                                                                 b.get('nest_method'), fit=b.get('fit')))
             if u.path == '/api/plan/batch':         # D211 Beda's batch sizes -> the plan built again with them
                 b = self._json()
                 return self._send(200, runner.rebatch(CFG, b['path'], b.get('picks') or {}))

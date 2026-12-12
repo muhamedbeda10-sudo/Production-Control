@@ -1,4 +1,5 @@
 {
+  "brought-forward units": {},
   "carry-over": {},
   "close-out": {
     "components/CloseoutClient.tsx": 2,
@@ -36,8 +37,10 @@
   },
   "delivery note": {},
   "env switch": {},
+  "extra units": {},
   "golden file": {},
   "hand plan": {},
+  "levelled plan": {},
   "library CSVs": {},
   "mandatory part": {},
   "manual nesting": {},
@@ -45,21 +48,25 @@
   "nest library": {},
   "nest result": {},
   "nesting inside": {},
+  "nesting plan": {},
   "old nest": {},
   "part-in-part": {},
   "planner database": {},
   "plate margin": {},
   "product family": {},
+  "pulled units": {},
   "quick nest": {},
   "routing map": {},
   "rule check": {},
   "self check": {},
   "set part": {},
+  "sheet capacity": {},
   "sheet cut times": {
     "lib/domain/access.ts": 1,
     "lib/domain/permissions.ts": 1,
     "lib/domain/planLibrary.ts": 1
   },
+  "sheets cap": {},
   "shot blast": {
     "components/MasterTrackerTable.tsx": 2,
     "components/MtrNote.tsx": 1,
@@ -76,6 +83,7 @@
     "lib/server/ai/tools/machineStops.ts": 1,
     "lib/server/ai/tools/planning.ts": 2
   },
+  "smart plan": {},
   "sub-assembly": {},
   "supply sheet": {},
   "tail nest": {},

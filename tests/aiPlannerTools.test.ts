@@ -136,6 +136,26 @@ describe("preview_plan", () => {
     expect(o.changes).toEqual([{ kpi: "late_units", base: 0, scenario: 4 }]);
     expect(o.moved).toHaveLength(1);
   });
+  it("ADR 0067: sends the sheets a day with Fit the nesting only, the planner's own unless the person names one", async () => {
+    const report = { kpis, per_day: perDay, sets_plan: [], late: [], overflow: [] };
+    answer = (c) => {
+      if (c.url === "/api/busy") return { sim: false, compare: false };
+      if (c.url === "/api/demand/main-app") return { id: "D1" };
+      if (c.url === "/api/sim/start") return { sim_id: "S20261204-103000" };
+      return { sim_id: "S20261204-103000", running: false, result: { base: report }, params: { plan_method: "fit_nesting" } };
+    };
+    const start = async (input: Parameters<typeof previewPlan.run>[0]) => {
+      calls.length = 0;
+      const p = previewPlan.run(input, ctx());
+      await vi.runAllTimersAsync();
+      return { r: await p, body: calls.find((c) => c.url === "/api/sim/start")?.body as Record<string, unknown> | undefined };
+    };
+    expect((await start({ plan_method: "fit_nesting", fit: { sheets_per_day: 80 } })).body).toMatchObject({ plan_method: "fit_nesting", fit: { sheets_per_day: 80, change_min: 15 } });
+    expect((await start({ plan_method: "fit_nesting" })).body).toMatchObject({ fit: { sheets_per_day: 90, change_min: 15 } });
+    expect((await start({ plan_method: "by_model" })).body).not.toHaveProperty("fit");
+    const wrong = await start({ fit: { sheets_per_day: 80 } });                  // no method = by_model: refused before any run
+    expect(wrong.r).toMatchObject({ ok: false }); expect(wrong.r.text).toMatch(/fit_nesting only/); expect(wrong.body).toBeUndefined();
+  });
   it("ADR 0056: sends a laser down and the nest tick, and gives each laser's day in hours and the closed thicknesses", async () => {
     const report = { kpis, per_day: perDay, sets_plan: [], late: [], overflow: [] };
     const side = (down: boolean) => ({
