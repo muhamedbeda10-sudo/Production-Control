@@ -25,9 +25,10 @@ export interface WeekLine {
   none: boolean;
   /** Its plan to date (every MO of its plans): planned, done, remaining, achievement (the Dashboard's). */
   planned: number; done: number; remaining: number; achievement: number | null;
-  /** Whole units finished in the week (null when no day before the week is recorded to count from). */
+  /** Whole units finished in the week (null when no day before the week is recorded to count from; below 0 when the
+   *  done to date fell: a paper voided, an order cancelled or a count recorded in the week). */
   madeInWeek: number | null;
-  /** TR: the weekly sheet of the week: its number, the pieces it promised and those whose last stage is done. */
+  /** TR: the weekly sheet of the week: its number, the pieces it promised and those whose last stage is done to date. */
   sheet: { planNo: number; req: number; covered: number } | null;
   delayed: WeekDelayed[];
   /** The Delayed MOs' typed reasons, most first ("No note" for those with none). */
@@ -65,7 +66,7 @@ export function weekSummaryOf(a: {
       const before = doneBefore.get(s.line);
       return {
         line: s.line, none: s.none, planned: s.planned, done: s.done, remaining: s.remaining, achievement: s.achievement,
-        madeInWeek: before === undefined ? null : Math.max(0, s.done - before),
+        madeInWeek: before === undefined ? null : s.done - before,
         sheet: s.line === "TR" ? a.sheet : null, delayed, reasons: reasonsOf(delayed),
       };
     }),
@@ -77,11 +78,12 @@ const share = (part: number, whole: number) => (whole > 0 ? formatPercent(part /
 /** The summary in words for the lines a person sees (the Saturday inbox report). */
 export function weekSummaryMarkdown(s: WeekSummary, lines: readonly ProductLine[] = PRODUCT_LINES): string {
   const out: string[] = [`**Week ${formatDayShort(s.from)} – ${formatDayShort(s.to)}**${s.asOf ? ` · papers to ${formatDayShort(s.asOf)}` : " · no paper recorded in the week"}`];
+  if (!s.lines.length) out.push("", "No paper is recorded in the app up to this week.");
   for (const l of s.lines.filter((x) => lines.includes(x.line))) {
     out.push("", `**${LINE_LABEL[l.line]}**`);
     if (l.none) { out.push("- No plan quantity."); continue; }
-    if (l.sheet) out.push(`- Weekly sheet W${l.sheet.planNo}: ${formatQty(l.sheet.covered)} of ${formatQty(l.sheet.req)} pieces done (${share(l.sheet.covered, l.sheet.req)}).`);
-    out.push(`- Made this week: ${l.madeInWeek === null ? "not known (no day before the week is recorded)" : `${formatQty(l.madeInWeek)} units`}.`);
+    if (l.sheet) out.push(`- Weekly sheet W${l.sheet.planNo}: ${formatQty(l.sheet.covered)} of ${formatQty(l.sheet.req)} pieces done to date (${share(l.sheet.covered, l.sheet.req)}).`);
+    out.push(`- Made this week: ${l.madeInWeek === null ? "not known (no day before the week is recorded)" : l.madeInWeek < 0 ? `the done to date fell by ${formatQty(-l.madeInWeek)} units (a paper voided, an order cancelled or a count): check the Log` : `${formatQty(l.madeInWeek)} units`}.`);
     out.push(`- Plan to date: ${formatQty(l.done)} of ${formatQty(l.planned)} units (${l.achievement === null ? "—" : formatPercent(l.achievement)}), ${formatQty(l.remaining)} left.`);
     if (!l.delayed.length) { out.push("- No Delayed MO."); continue; }
     out.push(`- Delayed MOs: ${l.delayed.length} · ${l.reasons.map((r) => `${r.reason} ${r.mos}`).join(" · ")}`);

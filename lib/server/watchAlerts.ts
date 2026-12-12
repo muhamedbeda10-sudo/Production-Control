@@ -85,11 +85,11 @@ async function send(userId: number, tag: string, title: string, body: string, pu
 }
 
 const WEEK_TAG = "week-summary";
-/** On a Saturday, the summary of the factory week that ended the day before (#530); null on other days or when it
- *  cannot be read (the watches still go out). */
+/** On a Saturday, the summary of the factory week that ended the day before (#530); null on other days. Read before
+ *  anything is sent: a failed read throws, the day is given back and the next tick of the hour tries the whole run again. */
 async function saturdaySummary(day: string, now: Date): Promise<{ title: string; s: WeekSummary } | null> {
   if (new Date(`${day}T00:00:00Z`).getUTCDay() !== 6) return null;
   const { from, to } = summaryWeek(addDaysISO(day, -1), day);
-  const s = await weekSummary(from, to, now).catch((e) => { console.error("alerts: the week summary read failed", e); return null; });
+  const s = await weekSummary(from, to, now);
   return s && { title: `Last week's summary · ${formatDayShort(from)} – ${formatDayShort(to)}`, s };
 }

@@ -34,12 +34,20 @@ describe("the week's summary (#530)", () => {
     expect(s.lines[0].madeInWeek).toBeNull();
   });
 
+  it("a done to date that fell in the week is said, not shown as nothing made; no paper up to the week: no figures", () => {
+    const s = weekSummaryOf({ from: "2026-12-05", to: "2026-12-11", asOf: "2026-12-10", countedFrom: "2026-12-04", end: report([["MB", 35]]), before: report([["MB", 40]]), sheet: null, stops: null });
+    expect(s.lines[0].madeInWeek).toBe(-5);
+    expect(weekSummaryMarkdown(s)).toContain("the done to date fell by 5 units");
+    const none = weekSummaryOf({ from: "2026-11-07", to: "2026-11-13", asOf: null, countedFrom: null, end: { lines: [] }, before: null, sheet: null, stops: null });
+    expect(weekSummaryMarkdown(none)).toContain("No paper is recorded in the app up to this week.");
+  });
+
   it("says it in words for the lines a person sees, stops only when read", () => {
     const end = report([["TR", 60, [row("M1", "Delayed", "Material")]], ["LV", 30], ["MB", 0]]);
     const stops = { hours: 12.5, causes: [{ code: "BRK", label: "Breakdown", hours: 8, stops: 2 }, { code: "MAT", label: "No material", hours: 4.5, stops: 1 }], machines: [{ machine: "BOD1", dept: "Cut", hours: 8, stops: 2, share: 0.64 }] };
     const s = weekSummaryOf({ from: "2026-12-05", to: "2026-12-11", asOf: "2026-12-10", countedFrom: "2026-12-04", end, before: report([["TR", 50], ["LV", 30], ["MB", 0]]), sheet: { planNo: 50, req: 400, covered: 300 }, stops });
     const md = weekSummaryMarkdown(s, ["TR"]);
-    expect(md).toContain("Weekly sheet W50: 300 of 400 pieces done (75%)");
+    expect(md).toContain("Weekly sheet W50: 300 of 400 pieces done to date (75%)");
     expect(md).toContain("Made this week: 10 units");
     expect(md).toContain("Delayed MOs: 1 · Material 1");
     expect(md).toContain("Breakdown 8 h");

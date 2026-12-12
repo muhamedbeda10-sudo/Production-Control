@@ -48,12 +48,15 @@ export const getStuckWork = watchTool(STUCK_WATCH, {
   extra: (s, lines) => ({ judgedOnPaperDays: Object.fromEntries(lines.map((x) => [x, s.paperDays[x]])) }),
 });
 
+/** A real calendar day written YYYY-MM-DD (2026-02-31 is not). */
+const isRealDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+
 export const getWeekSummary: ReadTool<{ week_of?: string; line?: ProductLine }> = {
   kind: "read", name: "get_week_summary", title: "Reading the week's summary", cacheable: true, access: "report.read",
   description:
-    "The factory week's summary (Saturday to Friday; the week of week_of, default this week to today; the Saturday inbox report sends the week before): per line TR, LV, MB the units made in the week (whole units, the engine's done on the week's last recorded day minus the day before the week), the plan to date (planned, done, remaining, achievement: the Dashboard's, every MO of the line's plans), TR's weekly sheet of the week (pieces promised and done at their last stage), the Delayed MOs with their typed reasons (Management report notes) ranked, and the week's unplanned machine stops by cause and the machines that lost most (only when the person sees Shifts). `markdown` is the summary in words: say it, then answer what was asked. Only the lines whose Plan Tracker the person sees.",
+    "The factory week's summary (Saturday to Friday; the week of week_of, default this week to today; the Saturday inbox report sends the week before): per line TR, LV, MB the units made in the week (whole units, the engine's done on the week's last recorded day minus the day before the week), the plan to date (planned, done, remaining, achievement: the Dashboard's, every MO of the line's plans), TR's weekly sheet of the week (pieces promised and done at their last stage, to date), the Delayed MOs with their typed reasons (Management report notes) ranked, and the week's unplanned machine stops by cause and the machines that lost most (only when the person sees Shifts). `markdown` is the summary in words: say it, then answer what was asked. Only the lines whose Plan Tracker the person sees.",
   schema: { type: "object", additionalProperties: false, properties: { week_of: { type: "string", format: "date", description: "Any day of the week (YYYY-MM-DD); today when left out." }, line: { type: "string", enum: [...PRODUCT_LINES], description: "One line; all the person sees when left out." } } },
-  parse: (raw) => (raw.line !== undefined && !isProductLine(raw.line)) ? "line is TR, LV or MB" : raw.week_of !== undefined && (typeof raw.week_of !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw.week_of)) ? "week_of is a day, YYYY-MM-DD" : { week_of: raw.week_of as string | undefined, line: raw.line as ProductLine | undefined },
+  parse: (raw) => (raw.line !== undefined && !isProductLine(raw.line)) ? "line is TR, LV or MB" : raw.week_of !== undefined && !isRealDay(raw.week_of) ? "week_of is a day, YYYY-MM-DD" : { week_of: raw.week_of as string | undefined, line: raw.line as ProductLine | undefined },
   run: guarded(async (i, ctx) => {
     const lines = linesSeen(ctx.hidden, i.line);
     if (lines.length === 0) return { ok: false, text: i.line ? `The ${i.line} Plan Tracker is not opened for this person.` : "No line's Plan Tracker is opened for this person." };

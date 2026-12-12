@@ -21,17 +21,18 @@ export async function weekSummary(from: string, to: string, now: Date, o: { stop
   // the recorded days are newest first: the last one in the week, and the last one before it
   const endDay = any.days.find((d) => hi !== null && d <= hi && lo !== null && d >= lo) ?? null;
   const beforeDay = any.days.find((d) => lo !== null && d < lo) ?? null;
+  // no paper in the week: the figures stand on the day before it (nothing made); none before it either: no figures
+  const standOn = endDay ?? beforeDay;
   const [end, before, sheet, stops] = await Promise.all([
-    endDay === null ? (beforeDay === null ? any : reportFor(isoOf(beforeDay), "full")) : reportFor(isoOf(endDay), "full"),
+    standOn === null ? null : reportFor(isoOf(standOn), "full"),
     beforeDay === null ? null : reportFor(isoOf(beforeDay), "full"),
-    engineWeekly(null, to).catch(() => null),
+    engineWeekly(null, to).catch((e) => { console.error("week summary: the weekly view failed", e); return null; }),
     o.stops === false ? null : stopHoursIn(from, to, now),
   ]);
-  if (!end) return null;
   const unplanned = stops && downtimeByCause(stops);
   return weekSummaryOf({
     from, to, asOf: endDay === null ? null : isoOf(endDay), countedFrom: beforeDay === null ? null : isoOf(beforeDay),
-    end: managementReport(end.out), before: before ? managementReport(before.out) : null,
+    end: end ? managementReport(end.out) : { lines: [] }, before: before ? managementReport(before.out) : null,
     // the sheet whose days the week holds (a week with no sheet of its own reads none)
     sheet: sheet?.planNo != null && sheet.days.some((d) => d.iso >= from && d.iso <= to) ? { planNo: sheet.planNo, req: sheet.req, covered: sheet.covered } : null,
     stops: stops && unplanned ? {
