@@ -12,6 +12,7 @@ import os, re, math, json, hashlib, collections, copy, pickle
 import pandas as pd
 import nest_engine as ne
 import shapely
+from nest_dxf import SIZE_TOL_MM   # #430: within it a drawing is cut (and so nested) at its own size
 
 LIB = _CLR.CL + '/10_TX_Library'
 NEST = os.path.join(LIB, 'nesting')
@@ -192,10 +193,10 @@ class Library:
             a, b = max(r.L, r.W), min(r.L, r.W); G = self.G
             g_ = G[(G.model_id == r.model) & (G.n == nm) & ((G.a - a).abs() <= max(3.0, 0.02 * a)) & ((G.b - b).abs() <= max(3.0, 0.02 * b))]
             if len(g_):
-                x = g_.iloc[0]; k = f'geo:{x.geom_id}'; o = self.O[k]; bw, bh = o['bbox']
-                area = float(o['true_area_mm2'] or r.L * r.W) * (r.L * r.W) / max(bw * bh, 1)
-                if 0 < area <= r.L * r.W + 1e-6:
-                    return dict(L=float(r.L), W=float(r.W), area=area, outline=k, conf='High', src=f'drawing geometry {x.geom_id} (D042)',
+                x = g_.iloc[0]; k = f'geo:{x.geom_id}'; o = self.O[k]; L_, W_ = cut_size(o, r.L, r.W)
+                area = float(o['true_area_mm2'] or L_ * W_) * (L_ * W_) / max(o['bbox'][0] * o['bbox'][1], 1)
+                if 0 < area <= L_ * W_ + 1e-6:
+                    return dict(L=L_, W=W_, area=area, outline=k, conf='High', src=f'drawing geometry {x.geom_id} (D042)',
                                 geo_conf=str(x.geometry_confidence).split(' ')[0])     # D196: Medium -> DXF CHECK layer
         cands.append((S[(S.model == r.model) & (S.n == nm)], 'Medium', 'real outline (same model + part name)'))
         for c, conf, src in cands:
@@ -235,6 +236,17 @@ class Library:
 
 
 _LIB = []
+
+
+def cut_size(o, L, W):
+    """#430: the size a part with drawing outline o is nested at. A drawing within nest_dxf.SIZE_TOL_MM of the plan size
+    L x W is cut as drawn (DXF layer CUT), so it is nested at the drawing's own size, turned like the plan: the nest and the
+    cut are one shape and a drawing 0.3 mm over the plan size cannot reach its gap-0 neighbour. Further off, the plan
+    size (D073; the DXF puts the piece on CHECK, drawn as nested)."""
+    bw, bh = (float(v) for v in o['bbox'])
+    if (bw >= bh) != (L >= W): bw, bh = bh, bw
+    if abs(bw - L) <= SIZE_TOL_MM and abs(bh - W) <= SIZE_TOL_MM: return bw, bh
+    return float(L), float(W)
 
 
 def library():

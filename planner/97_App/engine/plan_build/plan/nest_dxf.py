@@ -19,9 +19,10 @@ from shapely.geometry import Polygon, box
 
 SIZE_TOL_MM = 0.5        # drawing bbox vs plan L x W: within this the drawing is cut as drawn (else CHECK)
 MATCH_MM = 1.0           # drawing outline placed over the nested shape: max Hausdorff distance (nest outlines are simplified 0.2 mm)
-OVERLAP_MM = 0.25        # two exact pieces that still overlap when each is shrunk by this -> both CHECK. Gap 0 common lines
-                         # touch, and a drawing up to SIZE_TOL_MM over the plan size may overlap its neighbour by a sliver
-                         # thinner than the laser kerf: that is not an overlap
+OVERLAP_MM2 = 0.01       # #430 (D068 / release item 11): two pieces may touch (gap 0 common line, D061); a shared area above
+                         # this is an overlap, however thin. The nest places an exact piece at its drawing size
+                         # (nesting.cut_size), so the drawing cannot reach its neighbour. Only an operator program sheet
+                         # (D164) lets its pieces enter each other by its NR40 hairline (D175).
 L_CUT, L_CHECK, L_SHEET = 'CUT', 'CHECK', 'SHEET'
 _ZIP_DATE = (2026, 1, 1, 0, 0, 0)
 INDEX_COLS = ['file', 'day', 'nest_day', 'block', 'machine', 'material', 'thk_mm', 'sheet', 'layout', 'repeat', 'pieces', 'check_pieces',
@@ -108,7 +109,7 @@ def piece(p, row, O):
     P0 = _poly(o)
     def check(reason):
         g, circ = _placed_shape(p, o)
-        return dict(exact=False, reason=reason, poly=g, circles=circ)
+        return dict(exact=False, reason=reason, poly=g, circles=circ, placed=p, o=o)
     if P0 is None: return check('no drawing outline: rectangle of the plan size')
     if not key.startswith('geo:'): return check('outline learned from a CypNest program, not the drawing')
     gc = getattr(row, 'geo_conf', None)
@@ -124,7 +125,7 @@ def piece(p, row, O):
     else:
         f = _xf_rigid(o, p)
     poly, circ = _shape(o, f)
-    return dict(exact=True, reason='', poly=poly, circles=circ)
+    return dict(exact=True, reason='', poly=poly, circles=circ, placed=p, o=o)
 
 
 def layout(bk, b, O, RW=None):
@@ -134,13 +135,37 @@ def layout(bk, b, O, RW=None):
     out = [(int(p.key), piece(p, RW.loc[p.key], O)) for p in sorted(b.placed, key=lambda q: (int(q.key), round(q.x, 3), round(q.y, 3)))]
     sheet = box(-0.05, -0.05, bk['W'] + 0.05, bk['H'] + 0.05)
     for _, x in out:
-        if x['exact'] and not sheet.contains(x['poly']): x.update(exact=False, reason='drawing outline leaves the sheet')
-    # an exact piece whose drawing overlaps any other piece (exact, or a CHECK piece as nested) -> CHECK. One pass is
-    # enough: turning a piece to CHECK does not change its shape, so it cannot make or remove another overlap.
-    core = [x['poly'].buffer(-OVERLAP_MM, join_style='mitre') for _, x in out]
-    tree = shapely.STRtree(core)
-    bad = [i for i, (_, x) in enumerate(out) if x['exact'] and any(j != i for j in tree.query(core[i], predicate='intersects'))]
-    for i in bad: out[i][1].update(exact=False, reason='drawing outline overlaps another piece')
+        if x['exact'] and not sheet.contains(x['poly']): _as_nested(x, 'drawing outline leaves the sheet')
+    # an exact piece whose drawing overlaps any other piece (exact, or a CHECK piece as nested) -> CHECK, drawn as nested.
+    # That changes its shape, so the overlaps are looked for again until none is left among exact pieces; overlaps() is
+    # the last word on the layout (write_all refuses one).
+    while True:
+        pairs = [(i, j) for i, j in overlaps([x for _, x in out], getattr(b, 'hairline', 0.0)) if out[i][1]['exact'] or out[j][1]['exact']]
+        if not pairs: return out
+        i, j = pairs[0]                    # one piece at a time: the one whose drawing leaves the place the nest gave it
+        x = min((out[q][1] for q in (i, j) if out[q][1]['exact']), key=lambda x: -_outside(x))
+        _as_nested(x, 'drawing outline overlaps another piece')
+
+
+def _outside(x):
+    """area of piece x's cut shape outside the shape the nest placed"""
+    return x['poly'].difference(_placed_shape(x['placed'], x['o'])[0]).area
+
+
+def _as_nested(x, reason):
+    """piece x goes to CHECK, drawn as the nest placed it (the shape the nest checked against its neighbours and the sheet)."""
+    g, circ = _placed_shape(x['placed'], x['o'])
+    x.update(exact=False, reason=reason, poly=g, circles=circ)
+
+
+def overlaps(pieces, hairline=0.0):
+    """pairs (i, j) of pieces whose shapes share more than OVERLAP_MM2 (touching is fine). hairline > 0 (an operator program
+    sheet, NR40): each piece shrunk by it first."""
+    core = [x['poly'].buffer(-hairline, join_style='mitre') if hairline > 0 else x['poly'] for x in pieces]
+    tree = shapely.STRtree(core); out = []
+    for i, g in enumerate(core):
+        for j in tree.query(g, predicate='intersects'):
+            if j > i and g.intersection(core[j]).area > OVERLAP_MM2: out.append((i, int(j)))
     return out
 
 
@@ -190,6 +215,9 @@ def write_all(blocks, out_dir, O, day_labels=None):
         RW = bk['rows'].set_index('no')
         for k, (b, n) in enumerate(bk['lay'], 1):
             pcs = layout(bk, b, O, RW)
+            bad = overlaps([x for _, x in pcs], getattr(b, 'hairline', 0.0))
+            if bad:                        # #430: never a cut file with an overlap (the nest itself overlaps: a nest bug)
+                raise ValueError(f"{bk['tab']} layout {k}: pieces " + ', '.join(f'#{pcs[i][0]} / #{pcs[j][0]}' for i, j in bad[:5]) + ' overlap')
             chk = [(no, x['reason']) for no, x in pcs if not x['exact']]
             name = safe(f"{dl}_{bk['machine']}_{bk['mat']}_{bk['thk']:g}mm_{bk['size']}_N{bk['i']:02d}_L{k:02d}_x{n}") + ('_CHECK' if chk else '') + '.dxf'
             with open(os.path.join(out_dir, name), 'w', encoding='utf-8', newline='\n') as f: f.write(to_dxf(bk, pcs))
@@ -245,6 +273,11 @@ def geo_confidence(path):
 PLACED_COLS = ('block', 'layout', 'repeat', 'plan_row', 'model_id', 'assy', 'part', 'L_mm', 'W_mm', 'x_mm', 'y_mm', 'w_mm', 'h_mm')
 
 
+def _hairline():
+    import nest_patterns
+    return nest_patterns.HAIRLINE_MM
+
+
 def from_outputs(out_dir, conf):
     """the blocks of a finished nesting (out_dir = the build's PLAN_OUT), in the shape write_all takes. conf = geo_confidence()."""
     import pandas as pd
@@ -270,6 +303,7 @@ def from_outputs(out_dir, conf):
                 gc = conf.get((p.model_id, ok[4:]), conf.get(ok[4:])) if ok and ok.startswith('geo:') else None
                 rows[no] = dict(no=no, model=p.model_id, assy=p.assy, part=p.part, outline=ok, L=float(p.L_mm), W=float(p.W_mm), geo_conf=gc)
             sheet = lay.setdefault(int(p.layout), (ne.Bin(W, H), int(p.repeat)))[0]
+            if getattr(p, 'operator_program', ''): sheet.hairline = _hairline()
             pc = ne.Placed(no, float(p.x_mm), float(p.y_mm), float(p.w_mm), float(p.h_mm), False)
             if p.geom_wkt: pc.geom = shapely.from_wkt(p.geom_wkt)
             sheet.placed.append(pc)
