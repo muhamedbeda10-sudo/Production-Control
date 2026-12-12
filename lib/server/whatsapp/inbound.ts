@@ -5,13 +5,12 @@ import { actingAs } from "@/lib/server/auth";
 import { flag } from "@/lib/server/flags";
 import { ownLine, withLine } from "@/lib/server/line";
 import { isUniqueViolation } from "@/lib/server/errors";
-import { sha256Hex } from "@/lib/server/importFiles";
 import { decideAiAction } from "@/lib/server/ai/actions";
 import { AI_ACTIONS } from "@/lib/server/ai/tools";
-import { abandonTurn, answerTurn, openTurn, prepareTurn, type TurnImage } from "@/lib/server/ai/turn";
+import { abandonTurn, answerTurn, openTurn, prepareTurn } from "@/lib/server/ai/turn";
+import { keepTurnPhoto, type TurnImage } from "@/lib/server/ai/chatPhotos";
+import { AI_PHOTO_QUESTION } from "@/lib/domain/ai";
 import { factoryDayISO, factoryDayStart } from "@/lib/domain/dates";
-import { isPhotoMediaType } from "@/lib/domain/photoOutput";
-import { sniffImage } from "@/lib/domain/uploadFiles";
 import type { AiActionCard } from "@/lib/domain/aiActions";
 import {
   WA_CHANNEL_NOTE, WA_RELAY_NOTE, WA_SILENT, WA_TEXT, cardMessage, cardOutcomeText, parseDecision, plainAnswer, textMessages,
@@ -53,8 +52,6 @@ export interface Outbox {
   said?: string[];
 }
 
-/** What the question is when a photo comes with no words. */
-const PHOTO_QUESTION = "سجّل الورقة دي.";
 
 /** A number in the server's log: its last four digits only. */
 const masked = (n: string) => `…${n.slice(-4)}`;
@@ -179,7 +176,7 @@ async function todaysChat(userId: number, now = new Date()): Promise<number | nu
 }
 
 async function ask(user: User, msg: Incoming, out: Outbox, done: Done): Promise<void> {
-  const question = msg.text.trim() || PHOTO_QUESTION;
+  const question = msg.text.trim() || AI_PHOTO_QUESTION;
   const opened = await openTurn({ user, conversationId: await todaysChat(user.id), question, channel: "whatsapp" });
   if (!opened.ok) {
     // the person is told what they can act on (a question of theirs still being answered, no assistant); the
@@ -201,7 +198,7 @@ async function ask(user: User, msg: Incoming, out: Outbox, done: Done): Promise<
       }
       image = photo;
     }
-    const notes = [WA_CHANNEL_NOTE, msg.via === "relay" ? WA_RELAY_NOTE : "", image ? `The photo with this question is kept as the chat's file #${image.fileId}.` : ""];
+    const notes = [WA_CHANNEL_NOTE, msg.via === "relay" ? WA_RELAY_NOTE : ""];
     prepared = await prepareTurn(opened, { question, channelNote: notes.filter(Boolean).join("\n"), images: image ? [image] : [] });
   } catch (e) {
     await abandonTurn(opened, e);
@@ -229,19 +226,11 @@ async function ask(user: User, msg: Incoming, out: Outbox, done: Done): Promise<
   await done(outcome.error && !words ? "failed" : "answered", { conversationId, ...(outcome.error ? { error: outcome.error } : {}) });
 }
 
-/** The photo kept as the chat's file (as a photo sent in the app is), and as the model sees it; or why not. Its type
- *  is read from its bytes, never taken from the sender. */
+/** The photo kept as the chat's file (as a photo sent in the app is), and as the model sees it; or why not. */
 async function keepPhoto(user: User, conversationId: number, media: FetchedMedia): Promise<TurnImage | "imageSize" | "imageType" | "failed"> {
   if (!media.ok) {
     if (media.error) console.warn(`whatsapp: photo not fetched: ${media.error}`);
     return media.reason === "size" ? "imageSize" : "failed";
   }
-  const type = sniffImage(media.bytes);
-  if (!isPhotoMediaType(type)) return "imageType";
-  const sha256 = sha256Hex(media.bytes);
-  const file = await prisma.aiFile.create({
-    data: { userId: user.id, conversationId, name: `whatsapp-${sha256.slice(0, 12)}.${type.split("/")[1]}`, kind: "image", type, size: media.bytes.length, sha256, data: new Uint8Array(media.bytes) },
-    select: { id: true },
-  });
-  return { fileId: file.id, mediaType: type, base64: media.bytes.toString("base64") };
+  return (await keepTurnPhoto(user, conversationId, media.bytes, "whatsapp")) ?? "imageType";
 }

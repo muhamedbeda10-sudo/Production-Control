@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
-  AlertCircle, ArrowDown, BarChart3, Bot, Boxes, Check, ChevronRight, Clock, Copy, CornerDownRight, Factory,
+  AlertCircle, ArrowDown, BarChart3, Bot, Boxes, Camera, Check, ChevronRight, Clock, Copy, CornerDownRight, Factory,
   Layers, ListChecks, Loader2, MessageCircleQuestion, Mic, MicOff, MousePointerClick, RotateCcw, Search, Send, Sparkles, Square, X,
 } from "lucide-react";
 import { AiMarkdown } from "@/components/AiMarkdown";
@@ -14,7 +14,7 @@ import { deleteAiConversations, loadAiConversation, pinAiConversations, renameAi
 import { loadAiChat } from "@/app/ai/panel/actions";
 import { useSpeechInput } from "@/lib/speechInput";
 import { useAutoGrow } from "@/lib/autoGrow";
-import { AI_MAX_QUESTION, aiModel, usdText, type AiChatTurn, type AiStep } from "@/lib/domain/ai";
+import { AI_MAX_QUESTION, AI_PHOTO_QUESTION, aiModel, usdText, type AiChatTurn, type AiStep } from "@/lib/domain/ai";
 import { AI_CONVERSATION_TITLE_MAX, followupsOf, hasPageSuggestions, questionsOf, suggestionsFor, withoutFollowups } from "@/lib/domain/aiAnswer";
 import { durationText } from "@/lib/domain/format";
 import { onHandedQuestion, takeHandedQuestion, type HandedAbout } from "@/lib/aiAsk";
@@ -59,6 +59,8 @@ interface Turn extends AiChatTurn {
   stopped?: boolean;
   /** When the question went — the live line counts from it. */
   startedAt?: number;
+  /** The photo sent with a live question, as the box showed it. */
+  photoUrl?: string;
 }
 
 export interface Conv {
@@ -132,6 +134,11 @@ export function AiChat({
   const [loadErr, setLoadErr] = useState<string | null>(null);
   // what went wrong with the box itself (a dictation, a question too long)
   const [boxErr, setBoxErr] = useState<string | null>(null);
+  // a photo going with the next question (a paper to record, a part, a screen): shrunk as Read papers shrinks one
+  const [photo, setPhoto] = useState<{ name: string; data: string; url: string } | null>(null);
+  // a photo being shrunk: the question waits for it
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const photoInput = useRef<HTMLInputElement>(null);
   // dictating a question: the browser's own speech recognition, in the plant's Arabic
   const speech = useSpeechInput({ onText: (update) => setInput(update), onError: setBoxErr });
   const scroller = useRef<HTMLDivElement>(null);
@@ -239,6 +246,7 @@ export function AiChat({
         return;
       }
       setActiveId(id);
+      setPhoto(null);
       following.current = true;
       setShowLatest(false);
       setTurns(r.data);
@@ -250,6 +258,7 @@ export function AiChat({
   const newChat = useCallback(() => {
     if (busy) return;
     setActiveId(null);
+    setPhoto(null);
     following.current = true;
     setShowLatest(false);
     setTurns([]);
@@ -372,8 +381,9 @@ export function AiChat({
    *  "Ask AI" was picked on. */
   async function askQuestion(text: string, on?: HandedAbout | null) {
     // an "Ask AI": the person's words first, then what they clicked
-    const question = on ? explainQuestion(on.target, on.page, text) : text.trim();
-    if (!question || busy || sending.current || !canAsk) return;
+    const sentPhoto = photo;
+    const question = on ? explainQuestion(on.target, on.page, text) : text.trim() || (sentPhoto ? AI_PHOTO_QUESTION : "");
+    if (!question || busy || photoBusy || sending.current || !canAsk) return;
     // words past the share kept for them would be cut without a word
     if (on && text.trim().length > AI_ASK_MAX) {
       setBoxErr(`With what you clicked, a question takes at most ${AI_ASK_MAX} characters — shorten it, or remove the chip.`);
@@ -385,13 +395,14 @@ export function AiChat({
     following.current = true;
     setShowLatest(false);
     setInput("");
+    setPhoto(null);
     if (on) setAbout(null);
     setBoxErr(null);
     setBusy(true);
     setLive("Reading the question");
     setTurns((all) => [
       ...all,
-      { role: "user", text: question, lookups: [] },
+      { role: "user", text: question, lookups: [], ...(sentPhoto ? { photoUrl: sentPhoto.url } : {}) },
       { role: "assistant", text: "", lookups: [], steps: [], startedAt: Date.now() },
     ]);
     const controller = new AbortController();
@@ -404,12 +415,13 @@ export function AiChat({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        body: JSON.stringify({ conversationId: activeId, question, page: captureAiPage(pathname, line, window.location.search) }),
+        body: JSON.stringify({ conversationId: activeId, question, page: captureAiPage(pathname, line, window.location.search), ...(sentPhoto ? { photo: sentPhoto.data } : {}) }),
       });
       if (!res.ok || !res.body) {
         // refused before it began: the question waits in the box for the next try
         if (on) setAbout((cur) => cur ?? on);
-        setInput((draft) => draft || (on ? text.trim() : question));
+        setInput((draft) => draft || (on ? text.trim() : question === AI_PHOTO_QUESTION && sentPhoto ? "" : question));
+        if (sentPhoto) setPhoto((cur) => cur ?? sentPhoto);
         const j = (await res.json().catch(() => null)) as { error?: string } | null;
         throw new Error(j?.error ?? `The request failed (${res.status}).`);
       }
@@ -459,6 +471,7 @@ export function AiChat({
               {turns.map((t, i) =>
                 t.role === "user" ? (
                   <div key={i} className="ai-turn flex flex-col items-end gap-1.5">
+                    {(t.photoUrl || t.photo) && <SentPhoto url={t.photoUrl} file={t.photo} />}
                     <Asked text={t.text} />
                   </div>
                 ) : (
@@ -507,14 +520,15 @@ export function AiChat({
             )}
             <div className={`composer ${!canAsk ? "opacity-60" : ""} ${busy ? "composer-busy" : ""}`}>
               {about && (
-                <div className="flex px-2 pt-2">
-                  <span className={`${badgeClass("neutral")} max-w-full`} dir="auto" title="What you clicked goes with your question, as the screen shows it">
-                    <MousePointerClick size={12} aria-hidden className="shrink-0" /> <span id="ai-about-chip" className="truncate"><span className="sr-only">Asking about: </span>{targetLabel(about.target)}</span>
-                    <button type="button" onClick={() => { setAbout(null); box.current?.focus(); }} disabled={busy} className="-me-1 p-0.5 rounded hover:bg-surface-3" aria-label="Remove what you clicked" title="Remove">
-                      <X size={11} />
-                    </button>
-                  </span>
-                </div>
+                <BoxChip id="ai-about-chip" title="What you clicked goes with your question, as the screen shows it" said="Asking about: " what="what you clicked" busy={busy} onRemove={() => { setAbout(null); box.current?.focus(); }}>
+                  <MousePointerClick size={12} aria-hidden className="inline align-[-2px]" /> {targetLabel(about.target)}
+                </BoxChip>
+              )}
+              {photo && (
+                <BoxChip id="ai-photo-chip" title="This photo goes with your question" said="Photo: " what="the photo" busy={busy} onRemove={() => { setPhoto(null); box.current?.focus(); }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a local preview, not a served image */}
+                  <img src={photo.url} alt="" className="inline h-5 w-5 rounded object-cover align-middle" /> {photo.name}
+                </BoxChip>
               )}
               <textarea
                 ref={box}
@@ -535,7 +549,7 @@ export function AiChat({
                 }}
                 rows={1}
                 maxLength={about ? AI_ASK_MAX : AI_MAX_QUESTION}
-                aria-describedby={about ? "ai-about-chip" : undefined}
+                aria-describedby={[about && "ai-about-chip", photo && "ai-photo-chip"].filter(Boolean).join(" ") || undefined}
                 dir="auto"
                 aria-label="Ask the AI assistant"
                 enterKeyHint="send"
@@ -558,6 +572,34 @@ export function AiChat({
                     {speech.listening ? <MicOff size={16} /> : <Mic size={16} />}
                   </button>
                 )}
+                <input
+                  ref={photoInput}
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  tabIndex={-1}
+                  aria-hidden
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!f) return;
+                    setBoxErr(null);
+                    setPhotoBusy(true);
+                    import("@/lib/photoShrink").then((m) => m.shrinkPhoto(f, m.PAPER_PHOTO_SIDE, m.PAPER_PHOTO_QUALITY))
+                      .then((x) => setPhoto({ name: f.name, data: x.data, url: `data:${x.mediaType};base64,${x.data}` }), (err: unknown) => setBoxErr(err instanceof Error ? err.message : "The photo could not be opened."))
+                      .finally(() => setPhotoBusy(false));
+                  }}
+                />
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => photoInput.current?.click()}
+                  disabled={!canAsk || busy}
+                  aria-label="Send a photo"
+                  title="Send a photo with the question — a paper to record, a part, a screen"
+                >
+                  <Camera size={16} />
+                </button>
                 <div className="flex-1 min-w-0 flex flex-wrap items-center gap-1.5">
                   {boxErr && <span role="alert" className="text-xs font-semibold text-bad-fg" dir="auto">{boxErr}</span>}
                 </div>
@@ -566,7 +608,7 @@ export function AiChat({
                     <Square size={14} fill="currentColor" />
                   </button>
                 ) : (
-                  <button type="submit" className="composer-send shrink-0" disabled={!canAsk || (!input.trim() && !about)} aria-label="Send" title="Send (Enter)">
+                  <button type="submit" className="composer-send shrink-0" disabled={!canAsk || photoBusy || (!input.trim() && !about && !photo)} aria-label="Send" title="Send (Enter)">
                     <Send size={16} />
                   </button>
                 )}
@@ -577,6 +619,29 @@ export function AiChat({
       </section>
     </div>
   );
+}
+
+/** What goes with the next question, over the box (what was clicked, a photo), with its remove button. */
+function BoxChip({ id, title, said, what, busy, onRemove, children }: { id: string; title: string; said: string; what: string; busy: boolean; onRemove: () => void; children: React.ReactNode }) {
+  return (
+    <div className="flex px-2 pt-2">
+      <span className={`${badgeClass("neutral")} max-w-full`} dir="auto" title={title}>
+        <span id={id} className="truncate"><span className="sr-only">{said}</span>{children}</span>
+        <button type="button" onClick={onRemove} disabled={busy} className="-me-1 p-0.5 rounded hover:bg-surface-3" aria-label={`Remove ${what}`} title="Remove">
+          <X size={11} />
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** The photo a question went with: the one just sent as the box showed it; a kept one by its file #. */
+function SentPhoto({ url, file }: { url?: string; file?: number }) {
+  if (url) {
+    // eslint-disable-next-line @next/next/no-img-element -- the photo as it was sent, from this page
+    return <img src={url} alt="The photo sent with the question" className="max-h-48 max-w-[60%] rounded-lg border object-contain" />;
+  }
+  return <span className={badgeClass("neutral")}><Camera size={12} aria-hidden /> Photo (file #{file})</span>;
 }
 
 /** A question as the person asked it. An "Ask AI" shows their own words (or

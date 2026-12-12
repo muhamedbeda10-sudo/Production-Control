@@ -26,6 +26,9 @@ const RIFF = [0x52, 0x49, 0x46, 0x46]; // "RIFF" … "WEBP"
 const WEBP = [0x57, 0x45, 0x42, 0x50];
 const BMP = [0x42, 0x4d]; // "BM"
 
+/** The extension a photo of this media type is kept under (".jpg" for a JPEG). */
+export const photoExt = (mediaType: string): string => (mediaType === "image/jpeg" ? ".jpg" : `.${mediaType.split("/")[1]}`);
+
 /** The image type these bytes are, or null. */
 export function sniffImage(head: Uint8Array): string | null {
   if (sig(head, PNG)) return "image/png";

@@ -2,6 +2,7 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { SECRET_RE, secretOk } from "@/lib/server/scheduler";
 import type { WaOut } from "@/lib/domain/whatsapp";
+import { AI_PHOTO_MAX_BYTES } from "@/lib/domain/ai";
 
 // The factory's WhatsApp number on Meta's Cloud API (ADR 0064): its settings from the server's environment, the
 // webhook's signature check, and the three calls the app makes (send a message, mark one read, fetch a photo).
@@ -75,8 +76,6 @@ export async function markReadTyping(cfg: WaConfig, waId: string): Promise<void>
   }).catch(() => undefined);
 }
 
-/** The largest photo taken: the Claude API's limit for one image is 5 MB as base64, which is 4/3 of the file. */
-export const MAX_IMAGE_BYTES = Math.floor((5 * 1024 * 1024 * 3) / 4);
 
 export type FetchedMedia = { ok: true; bytes: Buffer; mimeType: string } | { ok: false; reason: "size" | "failed"; error?: string };
 
@@ -87,13 +86,13 @@ export async function fetchMedia(cfg: WaConfig, mediaId: string): Promise<Fetche
   const meta = await graph(cfg, mediaId);
   if (!meta.ok) return { ok: false, reason: "failed", error: await refusal(meta) };
   const info = (await meta.json()) as { url?: string; mime_type?: string; file_size?: number };
-  if ((info.file_size ?? 0) > MAX_IMAGE_BYTES) return { ok: false, reason: "size" };
+  if ((info.file_size ?? 0) > AI_PHOTO_MAX_BYTES) return { ok: false, reason: "size" };
   // the file is only ever on Meta's own media host
   const url = new URL(info.url ?? "");
   if (url.protocol !== "https:" || !/(^|\.)(fbcdn\.net|whatsapp\.net|facebook\.com|fbsbx\.com)$/.test(url.hostname)) return { ok: false, reason: "failed", error: "media URL not on Meta's host" };
   const file = await fetch(url, { headers: { Authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!file.ok) return { ok: false, reason: "failed", error: `media download ${file.status}` };
   const bytes = Buffer.from(await file.arrayBuffer());
-  if (bytes.length > MAX_IMAGE_BYTES) return { ok: false, reason: "size" };
+  if (bytes.length > AI_PHOTO_MAX_BYTES) return { ok: false, reason: "size" };
   return { ok: true, bytes, mimeType: (info.mime_type ?? "").split(";")[0].trim() };
 }
