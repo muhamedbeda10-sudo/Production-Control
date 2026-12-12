@@ -150,15 +150,19 @@ def _pull(lib, bins, D, di, days, key, t, done):
     for (rank, _, _, ix), s_ in sorted(cand, key=lambda c: c[0]):
         q = int(D.at[ix, 'qty']); m_ = D.at[ix, 'model']
         order = [i for i in sorted(range(len(bins)), key=lambda i: (bins[i].used(), i)) if not N.needs_sheet(rank) or m_ in on[i]]
-        n = 0
+        n = 0; pr = N.pair_of(s_['outline'], s_['L'], s_['W'])      # #431: pairs, as the build (nesting._pull_key)
         while n < q:
+            if pr is not None and n + 2 > q: pr = None
+            pw, ph, step = ne.box_of(s_['L'], s_['W'], pr)
             placed = False
             for i in order:
-                f = bins[i].find(s_['L'] + ne.GAP, s_['W'] + ne.GAP)
+                f = bins[i].find(pw + ne.GAP, ph + ne.GAP)
                 if f:
-                    bins[i].put(-1 - ix, *f[1:]); placed = True; break
-            if not placed: break
-            n += 1
+                    bins[i].put(-1 - ix, *f[1:], pair=pr); placed = True; break
+            if not placed:
+                if pr is not None: pr = None; continue
+                break
+            n += step
         if n:
             D.at[ix, 'qty'] = q - n; D.at[ix, 'sheets'] = float(D.at[ix, 'sheets']) * (q - n) / q
             D.at[ix, 'pulled'] = int(D.at[ix, 'pulled']) + n

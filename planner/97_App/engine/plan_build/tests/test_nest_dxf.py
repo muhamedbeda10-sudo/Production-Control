@@ -111,13 +111,35 @@ class Check(unittest.TestCase):
         pcs = X.layout(bk, bk['lay'][0][0], O)
         self.assertEqual([x['reason'] for _, x in pcs], ['drawing outline overlaps another piece'] * 2)
 
-    def test_kerf_thin_sliver_is_not_an_overlap(self):
-        # a drawing 0.1 mm over its plan size beside a gap-0 neighbour: centred in its rectangle, a 0.05 mm sliver, not an overlap
+    def test_thin_sliver_is_an_overlap(self):
+        # #430 (W50 17-12 N05: a base channel drawing 1132.16 x 348.32 nested at its plan size 1132 x 348): a drawing 0.1 mm over
+        # the rectangle the nest gave it, beside a gap-0 neighbour, overlaps it by a 0.05 mm sliver. Only that piece goes to
+        # CHECK, drawn as nested, and the file holds no overlap at all.
         O2 = dict(O, **{'geo:GBIG': dict(PLATE, bbox=[320.0, 120.1], outer=[[0, 0], [320, 0], [320, 120.1], [0, 120.1], [0, 0]], circles=[])})
         bk = block([P(1, 3, 3, 320, 120), P(2, 3, 123, 320, 120)], [dict(no=1, outline='geo:GBIG'), dict(no=2)])
         pcs = X.layout(bk, bk['lay'][0][0], O2)
-        self.assertTrue(all(x['exact'] for _, x in pcs), [x['reason'] for _, x in pcs])
-        self.assertAlmostEqual(pcs[0][1]['poly'].bounds[1], 2.95, places=6)
+        self.assertEqual([x['reason'] for _, x in pcs], ['drawing outline overlaps another piece', ''])
+        self.assertEqual(X.overlaps([x for _, x in pcs]), [])
+
+    def test_operator_program_sheet_keeps_its_hairline(self):
+        # D175: on an operator program sheet (NR40) pieces may enter each other by the hairline; elsewhere never
+        bk = block([P(1, 3, 3, 320, 120), P(2, 322.96, 3, 320, 120)], [dict(no=1), dict(no=2)])
+        b = bk['lay'][0][0]
+        self.assertEqual([x['exact'] for _, x in X.layout(bk, b, O)], [False, False])
+        b.hairline = 0.05
+        self.assertEqual([x['exact'] for _, x in X.layout(bk, b, O)], [True, True])
+
+    def test_a_nest_that_overlaps_writes_no_file(self):
+        # two CHECK pieces (no outline: drawn as nested) on top of each other: the nest itself is wrong -> that layout gets no
+        # file and its index row says why; the other layouts are written as usual
+        bad = block([P(1, 3, 3, 320, 120), P(2, 103, 3, 320, 120)], [dict(no=1, outline=None), dict(no=2, outline=None)])
+        good = block([P(1, 3, 3, 320, 120)], [{}])
+        with tempfile.TemporaryDirectory() as d:
+            rs = X.write_all([bad, good], d, O)
+            self.assertEqual(rs[0]['file'], ''); self.assertIn('NOT WRITTEN: overlaps #2', rs[0]['check'])
+            self.assertTrue(os.path.exists(os.path.join(d, rs[1]['file'])))
+            self.assertEqual(sorted(f for f in os.listdir(d) if f.endswith('.dxf')), [rs[1]['file']])
+            with zipfile.ZipFile(os.path.join(d, 'ALL_DXF.zip')) as z: self.assertEqual(sorted(z.namelist()), sorted([rs[1]['file'], 'index.csv']))
 
     def test_exact_piece_over_a_check_piece_goes_to_check(self):
         # piece 2 has no outline (CHECK, drawn as its rectangle); piece 1's drawing runs 100 mm into it

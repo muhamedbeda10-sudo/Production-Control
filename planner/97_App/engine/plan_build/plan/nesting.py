@@ -12,6 +12,7 @@ import os, re, math, json, hashlib, collections, copy, pickle
 import pandas as pd
 import nest_engine as ne
 import shapely
+from nest_dxf import size_ok, _shape as X_shape   # #430: a drawing cut as drawn is nested at its own size
 
 LIB = _CLR.CL + '/10_TX_Library'
 NEST = os.path.join(LIB, 'nesting')
@@ -93,6 +94,10 @@ _PH = str(_NRP.get('pull_horizon', 'week')).strip().lower()
 # pieces of a model already on THAT sheet first, then fillers (is_filler) on any sheet; no other model (one model per sheet,
 # like the operator). any = the D045 order (standard/shared, same model, any other model).
 PULL_SCOPE = str(_NRP.get('pull_scope', 'same_model_fillers')).strip().lower()
+# NR41 pair_gain (#431, Beda 12-12): an angled / cut-corner part is cut in pairs (one piece turned 180 deg) wherever rectangles
+# are nested, when the pair's box is at most this share of two single boxes; 0 = never
+import nest_pairs as NPR
+PAIR_GAIN = float(_NRP.get('pair_gain', NPR.GAIN))
 def _horizon(days, di):
     return days[di + 1:] if _PH == 'week' else days[di + 1:di + 1 + int(float(_PH))]
 
@@ -192,10 +197,10 @@ class Library:
             a, b = max(r.L, r.W), min(r.L, r.W); G = self.G
             g_ = G[(G.model_id == r.model) & (G.n == nm) & ((G.a - a).abs() <= max(3.0, 0.02 * a)) & ((G.b - b).abs() <= max(3.0, 0.02 * b))]
             if len(g_):
-                x = g_.iloc[0]; k = f'geo:{x.geom_id}'; o = self.O[k]; bw, bh = o['bbox']
-                area = float(o['true_area_mm2'] or r.L * r.W) * (r.L * r.W) / max(bw * bh, 1)
-                if 0 < area <= r.L * r.W + 1e-6:
-                    return dict(L=float(r.L), W=float(r.W), area=area, outline=k, conf='High', src=f'drawing geometry {x.geom_id} (D042)',
+                x = g_.iloc[0]; k = f'geo:{x.geom_id}'; o = self.O[k]; L_, W_ = cut_size(o, r.L, r.W)
+                area = float(o['true_area_mm2'] or L_ * W_) * (L_ * W_) / max(o['bbox'][0] * o['bbox'][1], 1)
+                if 0 < area <= L_ * W_ + 1e-6:
+                    return dict(L=L_, W=W_, area=area, outline=k, conf='High', src=f'drawing geometry {x.geom_id} (D042)',
                                 geo_conf=str(x.geometry_confidence).split(' ')[0])     # D196: Medium -> DXF CHECK layer
         cands.append((S[(S.model == r.model) & (S.n == nm)], 'Medium', 'real outline (same model + part name)'))
         for c, conf, src in cands:
@@ -234,7 +239,17 @@ class Library:
         W_ = max(20, int(round(math.sqrt(area / 2)))); return dict(L=2 * W_, W=W_, area=area, outline=None, conf=conf, src=src)
 
 
-_LIB = []
+_LIB = []          # emptied by a tool that rewrites the library files; pair_of's memo (_PAIRS) goes with it
+
+
+def cut_size(o, L, W):
+    """#430: the size a part with drawing outline o is nested at. A drawing within nest_dxf.SIZE_TOL_MM of the plan size
+    L x W is cut as drawn (DXF layer CUT), so it is nested at the drawing's own size, turned like the plan: the nest and the
+    cut are one shape and a drawing 0.3 mm over the plan size cannot reach its gap-0 neighbour. Further off, the plan
+    size (D073; the DXF puts the piece on CHECK, drawn as nested)."""
+    if not size_ok(o, L, W): return float(L), float(W)
+    bw, bh = (float(v) for v in o['bbox'])
+    return (bh, bw) if (bw >= bh) != (L >= W) else (bw, bh)
 
 
 def library():
@@ -495,7 +510,7 @@ def _rect(R, SW, SH):
     block nest, repeat layouts, pull-ahead cost tests) and the release check builds twice; the rectangle engine is a pure
     function of the key (rows in order, sheet, gap, edge). Every call gets its own copy of the sheets (callers add pieces
     to them). Nothing is kept between processes: the release check's re-run (item 10) nests again."""
-    k = (tuple(R[['rid', 'model', 'L', 'W', 'qty', 'units', 'filler']].itertuples(index=False, name=None)), SW, SH, ne.GAP, ne.MARGIN)
+    k = (tuple(R[['rid', 'model', 'L', 'W', 'qty', 'units', 'filler', 'outline']].itertuples(index=False, name=None)), SW, SH, ne.GAP, ne.MARGIN, PAIR_GAIN)
     if k not in _RECTS: _RECTS[k] = pickle.dumps(_rect_solve(R, SW, SH))
     return pickle.loads(_RECTS[k])               # pickle: several times faster than copy.deepcopy on sheets
 
@@ -503,18 +518,36 @@ def _rect(R, SW, SH):
 def _rect_solve(R, SW, SH):
     """Rectangle engine (MaxRects): kits by model, part units loose, fillers last; all-mixed kept if fewer sheets."""
     whole = (~R.filler) & (R.units > 0) & (R.qty % R.units.clip(lower=1) == 0)
-    kits = [([(int(x.rid), x.L, x.W, x.qty // x.units) for x in gm.itertuples()], int(u))
+    kits = [([(int(x.rid), x.L, x.W, x.qty // x.units, pair_of(x.outline, x.L, x.W)) for x in gm.itertuples()], int(u))
             for (_, u), gm in R[whole].groupby(['model', 'units'], sort=False)]
     bins = ne.nest_block(kits, SW, SH) if kits else []
-    loose = [ne.Piece(int(x.rid), x.L, x.W) for x in R[(~whole) & (~R.filler)].itertuples() for _ in range(int(x.qty))]
+    pcs = lambda S: [q for x in S.itertuples() for q in ne.pieces(int(x.rid), x.L, x.W, int(x.qty), pair_of(x.outline, x.L, x.W))]   # #431 pairs
+    loose = pcs(R[(~whole) & (~R.filler)])
     bins = ne.add_fillers(bins, loose, SW, SH)                 # part units (after a pull-ahead) are placed loose
-    fill = [ne.Piece(int(x.rid), x.L, x.W) for x in R[R.filler].itertuples() for _ in range(int(x.qty))]
+    fill = pcs(R[R.filler])
     bins = ne.add_fillers(bins, fill, SW, SH)                  # R2: fillers last, into free space first
     if kits:                                                   # all main parts mixed (no kit repeat) if that needs fewer sheets
-        mixed = [ne.Piece(int(x.rid), x.L, x.W) for x in R[~R.filler].itertuples() for _ in range(int(x.qty))]
+        mixed = pcs(R[~R.filler])
         alt = ne.add_fillers(ne.pack(mixed, SW, SH), fill, SW, SH)
         if len(alt) < len(bins): bins = alt
     return bins
+
+
+_PAIRS, _PAIRS_LIB = {}, [None]
+
+
+def pair_of(outline, L, W):
+    """#431: the Pair (nest_pairs) of a part nested at L x W (L along the sheet's x) with this outline key, or None: no
+    outline, not worth it (NR41), or pairs off. Worked out once per outline + size (and again for a new library)."""
+    if not PAIR_GAIN or not isinstance(outline, str) or not outline: return None
+    lib = library()
+    if _PAIRS_LIB[0] is not lib: _PAIRS.clear(); _PAIRS_LIB[0] = lib
+    k = (outline, round(float(L), 3), round(float(W), 3), ne.GAP, PAIR_GAIN)
+    if k not in _PAIRS:
+        ol = lib.O.get(outline)
+        g = X_shape(ol, _xf(ol, 0.0, 0.0, float(L), float(W))[0])[0] if ol and len(ol.get('outer') or []) > 2 else None
+        _PAIRS[k] = NPR.pair_of(g, ne.GAP, PAIR_GAIN) if g is not None else None
+    return _PAIRS[k]
 
 
 def _want_sparrow(d, R, SW, SH, n_rect, fast=False):
@@ -767,24 +800,30 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                     order = [i for i in order if r.model in on_[i]]
                 trial = {}; n = 0; drawn = len(bk['bins']); ld = load.get((d, bk['machine']), 0.0)
                 rest = None                                                                           # (n, trial) to fall back to if 'take all' fails
+                pr = pair_of(s_['outline'], s_['L'], s_['W'])                                         # #431: two at a time while a pair fits
                 while n < q0:
-                    ps = max(0.01, round(share * (n + 1), 2), math.ceil(net_pc * (n + 1) * 100 - 1e-6) / 100)
+                    if pr is not None and n + 2 > q0: pr = None
+                    pw, ph, step = ne.box_of(s_['L'], s_['W'], pr)
+                    ps = max(0.01, round(share * (n + step), 2), math.ceil(net_pc * (n + step) * 100 - 1e-6) / 100)
                     net2 = round(bk['net'] + ps, 2)
-                    if max(math.ceil(net2 - 1e-6), drawn) > bk['issue0']: break                       # sheets to issue must not go up
                     add = (_final(net2, drawn) - _final(bk['net'], drawn)) * bk['mps']
-                    if ld + add > BODOR_MIN + 1e-6: break                                             # no hours limit (D074)
-                    if rest is None and n + 1 < q0 and round(sh0 - ps, 2) + 1e-9 < max(0.01, net_pc * (q0 - n - 1)):
+                    if max(math.ceil(net2 - 1e-6), drawn) > bk['issue0'] or ld + add > BODOR_MIN + 1e-6:
+                        if pr is not None: pr = None; continue                                       # two too many: try one
+                        break                                                                         # sheets to issue must not go up; no hours limit (D074)
+                    if rest is None and n + step < q0 and round(sh0 - ps, 2) + 1e-9 < max(0.01, net_pc * (q0 - n - step)):
                         # own day would keep less than its net area: no straggler left behind - take ALL remaining pieces or stop here
                         rest = (n, {i: copy.deepcopy(b_) for i, b_ in trial.items()})
                     placed = False
                     for i in order:
                         b_ = trial.get(i) or bk['bins'][i]
-                        f = b_.find(s_['L'] + ne.GAP, s_['W'] + ne.GAP)
+                        f = b_.find(pw + ne.GAP, ph + ne.GAP)
                         if f:
                             if i not in trial: trial[i] = copy.deepcopy(bk['bins'][i]); b_ = trial[i]
-                            b_.put(nxt, *f[1:]); placed = True; break
-                    if not placed: break
-                    n += 1
+                            b_.put(nxt, *f[1:], pair=pr); placed = True; break
+                    if not placed:
+                        if pr is not None: pr = None; continue                                       # no room for a pair: single pieces
+                        break
+                    n += step
                 if rest is not None and n < q0: n, trial = rest                                     # 'take all' failed: keep the part before the straggler point
                 if not n: continue
                 ps = max(0.01, round(share * n, 2), math.ceil(net_pc * n * 100 - 1e-6) / 100)
@@ -825,13 +864,17 @@ def fill_free(lib, blocks, F):
             sh = lib.shape(r, group_of(r)); cl.append(((str(r.due), -(sh['L'] * sh['W']), int(r.rid)), r, bk, sh))
     got, new = [], {}
     for _, r, bk, sh in sorted(cl, key=lambda x: x[0]):
-        n = 0
+        n = 0; pr = pair_of(sh['outline'], sh['L'], sh['W'])          # #431: two at a time while a pair fits
         while n < int(r.qty):
+            if pr is not None and n + 2 > int(r.qty): pr = None
+            pw, ph, step = ne.box_of(sh['L'], sh['W'], pr)
             for b_ in sorted(bk['bins'], key=lambda b: b.used()):
-                f = b_.find(sh['L'] + ne.GAP, sh['W'] + ne.GAP)
-                if f: b_.put(int(r.rid), *f[1:]); break
-            else: break
-            n += 1
+                f = b_.find(pw + ne.GAP, ph + ne.GAP)
+                if f: b_.put(int(r.rid), *f[1:], pair=pr); break
+            else:
+                if pr is not None: pr = None; continue
+                break
+            n += step
         if n:
             x = dict(_row(lib, r._replace(qty=n, sheets=0.0), bk['thk']), due=r.due)    # on sheets already drawn: no share of the sheets to issue
             new.setdefault(id(bk), (bk, []))[1].append(x); got.append(x)
@@ -970,7 +1013,8 @@ def placements(blocks):
                                 # NR40 hairline (b.hairline) after a pull-ahead added pieces, and release check item 11 goes by this
                                 operator_program=getattr(b, 'program', None) or '', angle_deg=getattr(p, 'angle', '')))
     df = pd.DataFrame(out)
-    return df if TRUE_SHAPES else df.drop(columns=['geom_wkt', 'operator_program', 'angle_deg'], errors='ignore')   # rectangles: file unchanged
+    if TRUE_SHAPES or (len(df) and df.geom_wkt.astype(bool).any()): return df      # #431: rectangles with pairs keep their shapes
+    return df.drop(columns=['geom_wkt', 'operator_program', 'angle_deg'], errors='ignore')   # rectangles: file unchanged
 
 
 def remnants(blocks, min_side=None):
