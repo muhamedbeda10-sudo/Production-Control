@@ -42,33 +42,32 @@ export function measuredManHours(att: readonly (readonly Cell[])[], hrs: { short
 export interface DayLabour { hours: Map<CapPool, number>; missing: Map<CapPool, string[]> }
 
 export function dayManHours(att: readonly (readonly Cell[])[], hrs: { short: number; overtime: number }, daySerial: number, windowDays = MEASURED_WINDOW_DAYS): DayLabour {
-  const sum = new Map<CapPool, number>(), on = new Map<CapPool, Set<string>>(), seen = new Map<CapPool, Map<string, string>>();
+  // per pool, each department seen in the window: its name and its man-hours that day (null = no row that day)
+  const depts = new Map<CapPool, Map<string, { name: string; h: number | null }>>();
   for (const r of poolRows(att, hrs, daySerial - windowDays + 1, daySerial)) {
-    const names = seen.get(r.pool) ?? new Map<string, string>();
-    names.set(r.deptKey, r.dept);
-    seen.set(r.pool, names);
-    if (r.day !== daySerial) continue;
-    sum.set(r.pool, (sum.get(r.pool) ?? 0) + r.h);
-    on.set(r.pool, (on.get(r.pool) ?? new Set<string>()).add(r.deptKey));
+    const of = depts.get(r.pool) ?? new Map<string, { name: string; h: number | null }>();
+    const d = of.get(r.deptKey) ?? { name: cellText(r.dept), h: null };
+    if (r.day === daySerial) d.h = (d.h ?? 0) + r.h;
+    depts.set(r.pool, of.set(r.deptKey, d));
   }
   const hours = new Map<CapPool, number>(), missing = new Map<CapPool, string[]>();
-  for (const [pool, names] of seen) {
-    const absent = [...names].filter(([k]) => !on.get(pool)?.has(k)).map(([, name]) => name);
+  for (const [pool, of] of depts) {
+    const absent = [...of.values()].filter((d) => d.h === null).map((d) => d.name);
     if (absent.length) missing.set(pool, absent);
-    else hours.set(pool, Math.round((sum.get(pool) ?? 0) * 10) / 10);
+    else hours.set(pool, Math.round([...of.values()].reduce((s, d) => s + (d.h ?? 0), 0) * 10) / 10);
   }
   return { hours, missing };
 }
 
 /** The attendance rows of days `from`..`to` (serials) that land in a labour pool, each with its man-hours. */
+const POOLS = new Set<string>(CAP_POOLS);
 function* poolRows(att: readonly (readonly Cell[])[], hrs: { short: number; overtime: number }, from: number, to: number) {
-  const pools = new Set<string>(CAP_POOLS);
   for (const r of attendanceRecords(att as Cell[][])) {
     const deptKey = cellKey(r.dept), pool = ATT_ROSTER[deptKey];
-    if (typeof r.date !== "number" || !pool || !pools.has(pool)) continue;
+    if (typeof r.date !== "number" || !pool || !POOLS.has(pool)) continue;
     const day = Math.floor(r.date);
     if (day > to || day < from) continue;
-    yield { pool: pool as CapPool, deptKey, dept: cellText(r.dept), day, h: manHours({ present: num(r.present), overtime: num(r.overtime) }, hrs.short, hrs.overtime) };
+    yield { pool: pool as CapPool, deptKey, dept: r.dept, day, h: manHours({ present: num(r.present), overtime: num(r.overtime) }, hrs.short, hrs.overtime) };
   }
 }
 
