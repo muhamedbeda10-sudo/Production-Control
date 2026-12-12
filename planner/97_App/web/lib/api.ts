@@ -295,34 +295,6 @@ export interface BacklogConflict { plan_id: string; model: string; so: string; m
 export interface BalanceTrimmed { plan_id: string; model: string; so: string; mo: string; assy: string; file_balance: string; app_open: string; used: string; note: string }
 export interface BacklogResolveBody { plan_id: string; model: string; so: string; mo: string; assy: string; keep: "workbook" | "backlog" }
 
-// ---------------------------------------------------------------- library
-export interface TableInfo { id: string; title: string; group: string; path: string }
-export interface LibTable {
-  id: string; title: string; path: string; key: string | null; columns: string[]; rows: Record<string, string>[];
-  /** D085 machines: where the list comes from, what to know, and the columns Production Control owns (read-only) */
-  source?: string; notes?: string[]; readonly_columns?: string[];
-}
-
-// ---------------------------------------------------------------- database
-/** D171 core/db.py table_state: the database and its CSV meet by themselves; only a conflict (both changed) waits for a choice */
-export type DbState = "unchanged" | "csv_changed" | "db_changed" | "conflict" | "csv_missing" | "missing";
-export interface DbTableState {
-  table: string; csv_path: string; csv_sha256: string | null; synced_sha256: string | null; db_changes: number; first: boolean;
-  state: DbState; rows: number; last_import_ts: string | null; last_export_ts: string | null;
-  /** db_changed: the file went back to a content the database already replaced, so it is written again */
-  csv_older?: boolean;
-}
-export interface DbSyncInfo extends Partial<DbTableState> { table: string; inserted?: number; updated?: number; deleted?: number }
-export interface DbSyncResult {
-  imported: DbSyncInfo[]; exported: DbSyncInfo[]; unchanged: string[]; missing: string[]; conflicts: DbSyncInfo[];
-  errors: { table: string; error: string }[];
-}
-export interface DbStatus { status: DbTableState[]; last_sync: DbSyncResult | null; path: string }
-export interface AuditRow {
-  id: number; ts: string; actor: string; table_name: string; row_key: string; op: string;
-  before_json: string | null; after_json: string | null; source: string; note: string | null;
-}
-
 // ---------------------------------------------------------------- the calls
 export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
@@ -427,12 +399,6 @@ export const api = {
   manualSave: (id: string, layout: Layout, note?: string) => post<{ saved: boolean }>("/api/manual/save", { session_id: id, layout, note }),
   compareStart: (b: CompareStartBody) => post<{ compare_id: string }>("/api/compare/start", b),
   compareStatus: (id?: string) => call<CompareStatus>(`/api/compare/status${id ? `?id=${q(id)}` : ""}`),
-  tables: () => call<TableInfo[]>("/api/tables"),
-  table: (id: string) => call<LibTable>(`/api/table?id=${q(id)}`),
-  dbStatus: () => call<DbStatus>("/api/db/status"),
-  dbAudit: (table?: string, limit = 200) => call<AuditRow[]>(`/api/db/audit?limit=${limit}${table ? `&table=${q(table)}` : ""}`),
-  dbSync: () => post<DbSyncResult>("/api/db/sync", {}),
-  dbResolve: (table: string, keep: "csv" | "db") => post<Record<string, unknown>>("/api/db/resolve", { table, keep }),
   nestSettings: () => call<NestSettings>("/api/nest_settings"),
   saveNestSettings: (values: NestValues) => post<NestSettings>("/api/nest_settings", { values }),
 };

@@ -21,17 +21,18 @@ export function isPlanningHref(href: string): boolean {
   return href === PLANNING_PATH || href.startsWith(`${PLANNING_PATH}/`) || href.startsWith(`${PLANNING_PATH}?`);
 }
 
-/** Planning's own pages this app's menu knows apart (lib/domain/appNav; the
- *  planner hides its own menu in the frame): the library and the database,
- *  views of one page of Administration. Every other page of it — a plan, a
- *  new one, What-if, its settings — is under its home, the Plans page. */
-export const PLANNER_LIBRARY = "/planning/library/";
-export const PLANNER_DATABASE = "/planning/database/";
-const PLANNER_SECTIONS: readonly string[] = [PLANNER_LIBRARY, PLANNER_DATABASE];
+/** The planner's Library and Database pages, gone since the library is this app's (ADR 0043, #418): an old link to
+ *  either opens Admin › Planning library. */
+const RETIRED_PLANNER = ["/planning/library/", "/planning/database/"];
+export const PLAN_LIBRARY_PAGE = "/admin/library";
+/** Where an old link to a retired page of Planning goes now (null: the page is still the planner's). */
+export function retiredPlannerPage(p: string | null | undefined): string | null {
+  const path = `${(p ?? "").split("?")[0].replace(/\/+$/, "")}/`;
+  return RETIRED_PLANNER.some((r) => path.startsWith(r)) ? PLAN_LIBRARY_PAGE : null;
+}
 
-/** Planning's pages and calls for admins alone (#416): its Database screen (the library's sync and change history,
- *  and the `/api/db/` calls behind it) and its Settings screen (version, paths). */
-const ADMIN_ONLY_PLANNER = [PLANNER_DATABASE, `${PLANNING_PATH}/settings/`, `${PLANNING_PATH}/api/db/`];
+/** Planning's pages for admins alone (#416): its Settings screen (version, paths). */
+const ADMIN_ONLY_PLANNER = [`${PLANNING_PATH}/settings/`];
 
 /** A request under /planning only an admin (the owner is one) may make. */
 export function isAdminOnlyPlannerPath(pathname: string): boolean {
@@ -43,17 +44,11 @@ export function isAdminOnlyPlannerPath(pathname: string): boolean {
  *  router's forward auth (app/api/auth/forward) and this app's own pass-through (app/planning). */
 export function planningRefusal(a: { seesPlanning: boolean; isAdmin: boolean }, pathname: string): string | null {
   if (!a.seesPlanning) return "Planning is not opened for this account — ask the owner (Users & Permissions → Planning).";
-  return isAdminOnlyPlannerPath(pathname) && !a.isAdmin ? "Planning's Database and Settings are for admins." : null;
+  return isAdminOnlyPlannerPath(pathname) && !a.isAdmin ? "Planning's Settings are for admins." : null;
 }
 
 /** This app's link to a page of Planning: the page with the frame, opened on it. */
 export const plannerHref = (path: string): string => (path === PLANNING_HREF ? PLANNER_PAGE : `${PLANNER_PAGE}?p=${encodeURIComponent(path)}`);
-
-/** The section a page of Planning belongs to (no section's path holds another's, home aside). */
-export function plannerSectionOf(p: string | null | undefined): string {
-  const path = (p || PLANNING_HREF).split("?")[0];
-  return PLANNER_SECTIONS.find((s) => path.startsWith(s)) ?? PLANNING_HREF;
-}
 
 /** What the frame opens: a page of the planner the address names (?p=), else its home. */
 export function plannerFrameSrc(p: string | null | undefined): string {

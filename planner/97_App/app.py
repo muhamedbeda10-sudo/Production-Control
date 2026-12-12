@@ -6,7 +6,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from core.common import APP_DIR, load_config, inside
-from core import library, plans, runner, nesting, db, nest_settings, trash, main_app, manual_plan, free_nest
+from core import plans, runner, nesting, db, nest_settings, trash, main_app, manual_plan, free_nest
 
 CFG = load_config()
 _TL = threading.local()
@@ -22,8 +22,11 @@ def conn():
 
 
 def db_sync():
+    """At start: the app's own files (app_runs) meet the database. The library tables are Production Control's since
+    ADR 0043 (#418): main_app.sync_library writes their files from the app, so the database neither takes them in nor
+    writes them back (an old database row must never overwrite what the app sent)."""
     try:
-        SYNC['result'] = db.sync_all(conn())
+        SYNC['result'] = db.sync_all(conn(), only=db.CSV_OWNED)
     except Exception as e:      # the app still works on the CSVs if the DB cannot sync
         traceback.print_exc(); SYNC['result'] = dict(errors=[str(e)])
     return SYNC['result']
@@ -235,10 +238,6 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, runner.busy())
             if u.path == '/api/main-app':
                 return self._send(200, main_app.status())
-            if u.path == '/api/tables':
-                return self._send(200, library.list_tables(CFG))
-            if u.path == '/api/table':
-                return self._send(200, library.get_table(CFG, q['id']))
             if u.path == '/api/plans':
                 return self._send(200, plans.list_plans(CFG))
             if u.path == '/api/plan':
@@ -249,11 +248,6 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, runner.preview(CFG, q['id'], q.get('sheet')))
             if u.path == '/api/run/status':
                 return self._send(200, runner.status())
-            if u.path == '/api/db/status':
-                # settle: a CSV a git pull changed while the app runs is taken in before the page asks about it (D171)
-                return self._send(200, dict(status=db.status(conn(), settle=True), last_sync=SYNC['result'], path=db.db_path()))
-            if u.path == '/api/db/audit':
-                return self._send(200, db.audit(conn(), q.get('table'), int(q.get('limit') or 200)))
             if u.path == '/api/nest_settings':
                 return self._send(200, nest_settings.read(CFG))
             if u.path == '/api/nesting':
@@ -350,11 +344,6 @@ class H(BaseHTTPRequestHandler):
             if u.path == '/api/nest_settings':
                 b = self._json()
                 return self._send(200, nest_settings.save(CFG, b.get('values') or {}, busy=runner.status()['running'], conn=conn()))
-            if u.path == '/api/db/sync':
-                return self._send(200, db_sync())
-            if u.path == '/api/db/resolve':        # Beda picks which side wins for a table changed in both places
-                b = self._json()
-                return self._send(200, db.resolve_conflict(conn(), b['table'], b['keep'], 'Beda (app)', b.get('note', '')))
             if u.path == '/api/tracker/upload':
                 name = urllib.parse.unquote(self.headers.get('X-Filename') or 'tracker.xlsx')
                 return self._send(200, dict(id=runner.save_tracker(CFG, name, self._body())))
@@ -491,14 +480,11 @@ def main():
         print('PLANNING_SHARED_KEY is under 20 characters: Production Control will not send it, so every call is refused. Use a longer key on both.')
     print(f'Database: {db.db_path()}  sync: ' + ', '.join(f'{k} {len(v)}' for k, v in r.items() if isinstance(v, (list, dict))))
     names = lambda xs: ', '.join(str(x.get('table', x)) if isinstance(x, dict) else str(x) for x in xs)
-    pulled = [x for x in r.get('imported') or [] if not x['first'] and x['table'] not in db.CSV_OWNED]
-    if pulled:
-        print('  Library CSVs taken into the database (git pull):', names(pulled))
     older = [x for x in r.get('exported') or [] if x.get('csv_older')]
     if older:
         print('  CSV went back to an older content; the database kept its rows and wrote the file again:', names(older))
     if r.get('conflicts'):
-        print('  BOTH THE DATABASE AND THE CSV CHANGED (nothing taken in; choose in the Database page):', names(r['conflicts']))
+        print('  BOTH THE DATABASE AND THE CSV CHANGED (nothing taken in; settle it with core.db.resolve_conflict on the server):', names(r['conflicts']))
     if r.get('errors'):
         print('  DATABASE SYNC ERRORS:', '; '.join(f"{x.get('table')}: {x.get('error')}" if isinstance(x, dict) else str(x) for x in r['errors']))
     print(f'ATC planning app v{VERSION} -> {url}   (keep this window open while you work)')

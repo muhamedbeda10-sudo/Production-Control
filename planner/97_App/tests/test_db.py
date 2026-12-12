@@ -168,6 +168,20 @@ class DbTest(unittest.TestCase):
             db.upsert_row(self.conn, 'assemblies', {'model_id': '14005E18M15', 'erp_fb_code': 'FB-068-00003D11'},
                           {'erp_desc': 'x'}, 'test')
 
+    def test_start_sync_leaves_the_apps_library_alone(self):
+        """ADR 0043 (#418): the library's files are written by Production Control (main_app.sync_library); the start's
+        sync (app.db_sync, only CSV_OWNED) neither takes them in nor writes a database row back over them."""
+        e = eol(self.orig['models'])
+        sent = self.orig['models'].replace(e, b' (from the app)' + e, 2).replace(b' (from the app)' + e, e, 1)
+        wr(self.path('models'), sent)
+        cols, rows = db.get_rows(self.conn, 'products')
+        db.upsert_row(self.conn, 'products', {'product_id': rows[0]['product_id']}, {cols[1]: 'db side'}, 'test', export=False)
+        r = db.sync_all(self.conn, only=db.CSV_OWNED)
+        self.assertEqual((r['imported'], r['exported'], r['conflicts'], r['errors']), ([], [], [], []))
+        self.assertEqual(r['unchanged'], ['app_runs'])
+        self.assertEqual(rd(self.path('models')), sent)
+        self.assertEqual(rd(self.path('products')), self.orig['products'])
+
     def test_csv_changed_by_a_pull_is_taken_in(self):
         """ADR 0010 (D171): the CSV in git is how a library change reaches another machine: a pulled CSV is taken into the
         database once, audited as a csv-import, and the file stays a read-only export."""

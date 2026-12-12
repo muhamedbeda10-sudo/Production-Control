@@ -541,11 +541,13 @@ def _settle(conn, table):
             raise ConflictError(f'{info["csv_path"]}: {info["state"]}; resolve it first (keep db or csv)')
 
 
-def sync_all(conn):
-    """App startup: sync every table. Returns dict(imported, exported, unchanged, missing, conflicts, errors);
-    a conflict or error leaves that table untouched (never chooses silently)."""
+def sync_all(conn, only=None):
+    """App startup: sync every table (or those in `only`). Returns dict(imported, exported, unchanged, missing,
+    conflicts, errors); a conflict or error leaves that table untouched (never chooses silently)."""
     res = dict(imported=[], exported=[], unchanged=[], missing=[], conflicts=[], errors=[])
     for table in tables(conn):
+        if only is not None and table not in only:
+            continue
         try:
             action, info = _sync_table(conn, table)
             if action in ('imported', 'exported', 'conflict'):

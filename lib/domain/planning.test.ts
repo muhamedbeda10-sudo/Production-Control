@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { forwardVerdict, framedRedirect, isPlanningHref, isAdminOnlyPlannerPath, planningRefusal, plannerFrameSrc, plannerHref, plannerRequestHeaders, plannerResponseHeaders, plannerSectionOf, plannerTarget, PLANNING_HREF, stripTrailingSlash } from "./planning";
+import { forwardVerdict, framedRedirect, isPlanningHref, isAdminOnlyPlannerPath, planningRefusal, plannerFrameSrc, plannerHref, plannerRequestHeaders, plannerResponseHeaders, retiredPlannerPage, plannerTarget, PLANNING_HREF, stripTrailingSlash } from "./planning";
 import { canSeePath, hiddenWithKeys } from "./tabs";
 
 describe("planning links", () => {
@@ -117,14 +117,14 @@ describe("Planning in this app's frame", () => {
 });
 
 describe("Planning's admin-only pages (#416)", () => {
-  it("keeps the Database and Settings screens and the database calls for admins", () => {
-    for (const p of ["/planning/database/", "/planning/database", "/planning/settings/", "/planning/settings/?x=1", "/planning/api/db/sync", "/planning/api/db/status"]) expect(isAdminOnlyPlannerPath(p), p).toBe(true);
-    for (const p of ["/planning/", "/planning/library/", "/planning/new/", "/planning/api/table", "/planning/api/dbx", "/planning/databases/"]) expect(isAdminOnlyPlannerPath(p), p).toBe(false);
+  it("keeps the Settings screen for admins", () => {
+    for (const p of ["/planning/settings/", "/planning/settings", "/planning/settings/?x=1"]) expect(isAdminOnlyPlannerPath(p), p).toBe(true);
+    for (const p of ["/planning/", "/planning/new/", "/planning/settingsx/"]) expect(isAdminOnlyPlannerPath(p), p).toBe(false);
   });
   it("answers the same refusal to the router and to this app's pass-through", () => {
     expect(planningRefusal({ seesPlanning: true, isAdmin: false }, "/planning/new/")).toBeNull();
-    expect(planningRefusal({ seesPlanning: true, isAdmin: false }, "/planning/database/")).toMatch(/for admins/);
-    expect(planningRefusal({ seesPlanning: true, isAdmin: true }, "/planning/api/db/sync")).toBeNull();
+    expect(planningRefusal({ seesPlanning: true, isAdmin: false }, "/planning/settings/")).toMatch(/for admins/);
+    expect(planningRefusal({ seesPlanning: true, isAdmin: true }, "/planning/settings/")).toBeNull();
     expect(planningRefusal({ seesPlanning: false, isAdmin: true }, "/planning/")).toMatch(/not opened/);
   });
 });
@@ -134,11 +134,8 @@ describe("Planning's pages in this app's menu", () => {
     expect(plannerHref("/planning/")).toBe("/planner");
     expect(plannerHref("/planning/library/")).toBe("/planner?p=%2Fplanning%2Flibrary%2F");
   });
-  it("lights the section the frame is on", () => {
-    expect(plannerSectionOf(null)).toBe("/planning/");
-    expect(plannerSectionOf("/planning/plans/view/?path=x")).toBe("/planning/");
-    expect(plannerSectionOf("/planning/settings/")).toBe("/planning/");
-    expect(plannerSectionOf("/planning/library/")).toBe("/planning/library/");
-    expect(plannerSectionOf("/planning/unknown/")).toBe("/planning/");
+  it("sends an old link to the planner's Library or Database to Admin › Planning library (ADR 0043)", () => {
+    for (const p of ["/planning/library/", "/planning/library", "/planning/database/?x=1"]) expect(retiredPlannerPage(p), p).toBe("/admin/library");
+    for (const p of [null, "/planning/", "/planning/plans/view/?path=x", "/planning/libraryx/"]) expect(retiredPlannerPage(p), String(p)).toBeNull();
   });
 });
