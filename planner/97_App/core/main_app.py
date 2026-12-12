@@ -9,8 +9,8 @@ one integrated app, no duplicated data). The planner reads; it never writes ther
                                               {plans: {<id>: {onMachines, units: [{order, assy, complete, ...}]}},
                                               orders: [{order, assy, complete}] across those plans (ADR 0032)} (spec #124)
   GET {ATC_APP_URL}/api/planning/library      the planning library (ADR 0043): {files: {<path under the library root>: csv
-                                              text}} for the five tables kept in the app (models, cut parts, gaps, sheet cut
-                                              times, fin rates), cell for cell as the files; written over the library files
+                                              text}} for the tables kept in the app (models, cut parts, gaps, sheet cut
+                                              times, laser cut parameters, fin rates), cell for cell as the files; written over the library files
                                               before every engine run and capacity read (sync_library)
   GET {ATC_APP_URL}/api/planning/order-parts[?mo=<MO>&mo=<MO>]  the TR plan orders still to cut (#392): {orders: [{
                                               key, so, mo, bom, month, qty, status, components: [{component, plan, cut, left, parts: [{no,
@@ -110,7 +110,7 @@ IDENTITY = ('machine_name', 'section', 'type', 'thickness_range_mm', 'lines', 'a
 
 
 def _mm(v):
-    """a thickness as Plant setup sends it (a number or none), in mm; None = none sent"""
+    """a figure as Plant setup sends it (a thickness in mm, a speed setting in %: a number or none); None = none sent"""
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
@@ -133,11 +133,13 @@ def _plant_machines(fresh):
 
 
 def plan_machines():
-    """what a plan build needs to know of each Plant setup machine (#256, #492): {planCode: {active, thk: [thinnest,
-    thickest] mm it cuts, None = that end is open}}, read past the cache (a machine switched off or a range typed a
-    minute ago counts); None when not connected. Raises RuntimeError when it fails."""
+    """what a plan build needs to know of each Plant setup machine (#256, #492, #493): {planCode: {active, thk:
+    [thinnest, thickest] mm it cuts, None = that end is open, speed: its cutting speed setting in %, None = none typed
+    (100)}}, read past the cache (a machine switched off or a figure typed a minute ago counts); None when not
+    connected. Raises RuntimeError when it fails."""
     pc = _plant_machines(fresh=True)
-    return pc and {code: dict(active=bool(m.get('active', True)), thk=[_mm(m.get('thkMinMm')), _mm(m.get('thkMaxMm'))]) for code, m in pc.items()}
+    return pc and {code: dict(active=bool(m.get('active', True)), thk=[_mm(m.get('thkMinMm')), _mm(m.get('thkMaxMm'))],
+                              speed=_mm(m.get('cutSpeedPct'))) for code, m in pc.items()}
 
 
 def machines():
@@ -262,11 +264,11 @@ def canonical_sha(wp):
 
 
 # ---------------- the planning library (ADR 0043, #418) ----------------
-# The five tables live in Production Control; the engine keeps reading its CSVs, so they are written from the app's rows
+# The library's tables live in Production Control; the engine keeps reading its CSVs, so they are written from the app's rows
 # (the same bytes: the app's lib/domain/planLibrary.ts writes them as the files were) before a job reads them. Only these
 # files: a path the app names beyond them is left alone. Not connected or failed: the files on disk are used, and said.
 LIBRARY_FILES = ('10_TX_Library/tx_models.csv', '10_TX_Library/tx_cut_parts.csv', '10_TX_Library/tx_gaps.csv',
-                 '02_Machines/sheet_cut_times.csv', '02_Machines/fin_capacity.csv')
+                 '02_Machines/sheet_cut_times.csv', '02_Machines/laser_cut_params.csv', '02_Machines/fin_capacity.csv')
 _LIB = dict(at=0.0, ok=None, error=None, written=[])
 _LIB_LOCK = threading.Lock()
 

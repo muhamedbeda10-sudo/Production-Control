@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { LIB_TABLES, PLAN_GROUPS, fromCsv, toCsv, readCell, writeCell, unknownModels, parseCsv } from "./planLibrary";
+import { LASER_MATERIALS, LIB_TABLES, PLAN_GROUPS, fromCsv, toCsv, readCell, writeCell, unknownModels, parseCsv } from "./planLibrary";
 
 // ADR 0043 (#418): the library moves into the app's database, and the planner reads it back as its files. The files
 // written back must be the files that came in, byte for byte, or a plan built on them could differ.
@@ -55,5 +55,17 @@ describe("a cell", () => {
     const head = spec.columns.map((c) => c.header).join(",");
     const { issues } = fromCsv(spec, `${head}\nA,1,,2,,,,\nA,3,,4,,,,\n`);
     expect(issues).toEqual([{ row: 3, message: "bandId A is repeated" }]);
+  });
+  it("keeps a laser's parameters one row per machine + material + thickness, the material Carbon or Stainless (#493, ADR 0057)", () => {
+    const spec = LIB_TABLES.find((s) => s.id === "laserParams")!;
+    const head = spec.columns.map((c) => c.header).join(",");
+    expect(fromCsv(spec, `${head}\nBOD1,Carbon,5,40,1,,\nBOD2,Carbon,5,26,0.33,,\nBOD1,Stainless,5,75,,,\n`).issues).toEqual([]);
+    expect(fromCsv(spec, `${head}\nBOD1,Carbon,5,40,1,,\nBOD1,Carbon,5.0,38,,,\n`).issues)
+      .toEqual([{ row: 3, message: "machineCode + material + thkMm BOD1 Carbon 5 is repeated" }]);
+    expect(fromCsv(spec, `${head}\nBOD1,Mild,5,40,1,,\n`).issues).toEqual([{ row: 2, message: 'material: "Mild" is not one of Carbon, Stainless' }]);
+    expect(fromCsv(spec, `${head}\nBOD1,Carbon,5,0,1,,\n`).issues).toEqual([{ row: 2, message: "cut_speed_mm_s: 0 is below 0.1" }]);
+    // the planner reads the same two classes (cut_time.py)
+    const planner = readFileSync("planner/97_App/engine/plan_build/plan/cut_time.py", "utf8").match(/^CARBON, STAINLESS = '(\w+)', '(\w+)'/m)!;
+    expect([planner[1], planner[2]]).toEqual([...LASER_MATERIALS]);
   });
 });

@@ -15,6 +15,7 @@
     "lib/server/ai/tools/tracker.ts": 1
   },
   "custom plan": {},
+  "cut factor": {},
   "cutting library": {
     "components/report/PartsMaps.tsx": 6,
     "lib/server/partsMap.ts": 2,
@@ -46,6 +47,11 @@
   "rule check": {},
   "self check": {},
   "set part": {},
+  "sheet cut times": {
+    "lib/domain/access.ts": 1,
+    "lib/domain/permissions.ts": 1,
+    "lib/domain/planLibrary.ts": 1
+  },
   "shot blast": {
     "components/MasterTrackerTable.tsx": 2,
     "components/MtrNote.tsx": 1,

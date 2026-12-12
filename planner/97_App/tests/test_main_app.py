@@ -9,7 +9,7 @@ from core import capacity, library, main_app as M, runner as R  # noqa: E402
 KEY = 'test-key-123'
 MACHINES = [dict(planCode='BOD1', name='Bodor 3K (B4-10)', dept='Cut', center='Cutting', thkMinMm=1, thkMaxMm=16, lines=['TR', 'LV'], active=True,
                  rate='', rateSource=None, rateConfidence='High'),
-            dict(planCode='BOD2', name='Bodor 6K', dept='Cut', center='Cutting', thkMinMm=1, thkMaxMm=20, lines=['TR'], active=False),
+            dict(planCode='BOD2', name='Bodor 6K', dept='Cut', center='Cutting', thkMinMm=1, thkMaxMm=20, lines=['TR'], active=False, cutSpeedPct=35),
             dict(planCode='NEW1', name='New laser', dept='Cut', center='Cutting', thkMinMm=None, thkMaxMm=None, lines=['LV'], active=True,
                  hoursPerDay=16.5, rate='120', rateUnit='parts/day', rateSource=None),
             dict(planCode=None, name='Welding robot', dept='Welding', center='Line', lines=['TR'], active=True)]
@@ -99,10 +99,11 @@ class MainAppTest(unittest.TestCase):
         self.assertFalse(any('NEW1' in n for n in t['notes']))              # its hours come from Plant setup now
         self.assertTrue(any('left out' in n and 'HEG' in n for n in t['notes']))
 
-    def test_a_plan_build_gets_each_machines_active_flag_and_thickness_range(self):
-        """#256, #492 (ADR 0033, ADR 0054): what a build knows of Plant setup's machines, by plan code; a range not typed is open"""
-        self.assertEqual(M.plan_machines(), dict(BOD1=dict(active=True, thk=[1, 16]), BOD2=dict(active=False, thk=[1, 20]),
-                                                 NEW1=dict(active=True, thk=[None, None])))
+    def test_a_plan_build_gets_each_machines_active_flag_thickness_range_and_speed_setting(self):
+        """#256, #492, #493 (ADR 0033, 0054, 0057): what a build knows of Plant setup's machines, by plan code; a range
+        not typed is open, a speed setting not typed (or an app that sends none yet) is none"""
+        self.assertEqual(M.plan_machines(), dict(BOD1=dict(active=True, thk=[1, 16], speed=None), BOD2=dict(active=False, thk=[1, 20], speed=35),
+                                                 NEW1=dict(active=True, thk=[None, None], speed=None)))
 
     def test_capacity_inactive_machine_has_no_hours(self):
         lib = capacity.library(app.CFG)
