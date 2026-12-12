@@ -195,7 +195,8 @@ class FromOutputs(unittest.TestCase):
         try: PL = N.placements([bk])
         finally: N.TRUE_SHAPES = keep
         PL.to_csv(os.path.join(d, 'nest_placements.csv'), index=False, lineterminator='\n')
-        pd.DataFrame([dict(day=bk['day'], block=bk['tab'], machine=bk['machine'], material=bk['mat'], thk_mm=bk['thk'], sheet=bk['size'])]).to_csv(
+        pd.DataFrame([dict(day=bk['day'], block=bk['tab'], machine=bk['machine'], material=bk['mat'], thk_mm=bk['thk'], sheet=bk['size'],
+                           remnant_layouts=';'.join(str(k) for k in bk.get('low_use', {})))]).to_csv(
             os.path.join(d, 'nest_blocks.csv'), index=False, lineterminator='\n')
         with open(os.path.join(d, 'geo.csv'), 'w') as f:
             f.write('model_id,geom_id,geometry_confidence\nM,GPLATE,High (cut size)\nM,GMED,Medium\n')
@@ -206,12 +207,14 @@ class FromOutputs(unittest.TestCase):
         bk = block([P(1, 3, 3, 320, 120), P(2, 3, 130, 320, 120), P(3, 3, 260, 320, 120),
                     P(4, 0, 0, 1, 1, geom=plate_at(90, 900, 600))], [dict(r, grp='TC', filler=False) for r in rows], n=2)
         b2 = ne.Bin(1220, 2440, m=3.0); b2.placed = [P(1, 3, 3, 120, 320)]; bk['lay'].append((b2, 5))
+        bk['low_use'] = {2: 0.01}                                                       # #432: layout 2 is cut from a remnant
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
             want = X.write_all([bk], os.path.join(a, 'nest_dxf'), O2, {bk['day']: X.day_label(bk['day'])})
             self.outputs(b, bk)
             got = X.write_from_outputs(b, O2, os.path.join(b, 'geo.csv'))
             self.assertEqual(got, want)
             self.assertEqual([r['check_pieces'] for r in got], [2, 0])                       # no outline + Medium: CHECK
+            self.assertEqual([r['remnant'] for r in got], ['', 'cut from a remnant'])        # the build's flag, read back
             for f in os.listdir(os.path.join(a, 'nest_dxf')):
                 self.assertEqual(open(os.path.join(b, 'nest_dxf', f), 'rb').read(), open(os.path.join(a, 'nest_dxf', f), 'rb').read(), f)
             self.assertEqual(got[0]['file'], 'Thu_10-Dec-2026_Bodor_1_MS_3mm_1220x2440_N02_L01_x2_CHECK.dxf')     # the build's day label

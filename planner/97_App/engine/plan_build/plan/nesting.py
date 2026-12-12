@@ -351,7 +351,9 @@ def _nest(lib, d, mch, mt, t, sz, blk, fast=False):
     if edge != ne.MARGIN: note = (note + '; ' if note else '') + f'sheet edge {edge:g} mm (NR23): a part does not fit with {ne.MARGIN:g} mm (D061)'
     if not fast and not (choice or {}).get('layout', '').startswith('unit_repeat_'):   # a repeat layout keeps its programs (D072 / D180)
         n0 = len(bins); bins = consolidate(bins, SW, SH, edge)
-        if len(bins) < n0: note = (note + '; ' if note else '') + f'low-use sheets merged: {n0} -> {len(bins)} sheets (NR42)'
+        if len(bins) < n0:
+            note = (note + '; ' if note else '') + f'low-use sheets merged: {n0} -> {len(bins)} sheets (NR42)'
+            if choice: choice['sheets'] = len(bins)
     return _finish(dict(day=d, machine=mch, mat=mt, thk=float(t), size=sz, W=SW, H=SH, rows=R, bins=bins, U=U, usrc=usrc, engine_note=note, edge=edge, nest_choice=choice))
 
 
@@ -396,7 +398,9 @@ def consolidate(bins, SW, SH, edge):
     """#432 (NR42, ADR 0044): fewer drawn sheets in a block. (1) the emptiest sheet's pieces go into the free space of the
     other sheets (biggest first), repeated while a whole sheet empties; (2) the pieces of the sheets still under LOW_USE are
     nested again together, kept only if that needs fewer sheets. Pieces keep their part size (a pair stays a pair, #431); a
-    piece moved off a true-shape sheet is placed as its rectangle. -> the bins (the same list when nothing is gained)."""
+    piece moved off a true-shape sheet is placed as its rectangle. NR42 = 0: off. -> the bins (the same list when nothing is
+    gained)."""
+    if LOW_USE <= 0: return bins
     m0 = ne.MARGIN; ne.MARGIN = edge                    # new sheets keep the block's edge (D061)
     try:
         while len(bins) > 1:
@@ -406,7 +410,10 @@ def consolidate(bins, SW, SH, edge):
             bins = rest
         low = [i for i, b_ in enumerate(bins) if b_.used() / (SW * SH) < LOW_USE]
         if len(low) > 1:
-            new = ne.pack(ne.unplace([p for i in low for p in bins[i].placed]), SW, SH)
+            try:
+                new = ne.pack(ne.unplace([p for i in low for p in bins[i].placed]), SW, SH)
+            except ValueError:                          # a piece a hair over a fresh sheet (an operator hairline sheet): keep them
+                new = low
             if len(new) < len(low): bins = [b_ for i, b_ in enumerate(bins) if i not in low] + new
     finally:
         ne.MARGIN = m0
@@ -884,7 +891,7 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                 new['pull_from'] = r.day; new['rid'] = nxt; new['part'] = f'{r.part} - pull-ahead from {r.day}'
                 for c_ in ('net', 'floor', 'min', 'std'):
                     if c_ in W.columns and pd.notna(W.at[i0, c_]):
-                        new[c_] = float(W.at[i0, c_]) * n / q0 * (1 if c_ == 'min' else rs); W.at[i0, c_] = float(W.at[i0, c_]) * (q0 - n) / q0
+                        new[c_] = float(W.at[i0, c_]) * n / q0 * (rs if c_ in ('net', 'floor') else 1); W.at[i0, c_] = float(W.at[i0, c_]) * (q0 - n) / q0
                 W.at[i0, 'qty'] = q0 - n; W.at[i0, 'sheets'] = round(sh0 - ps / rs, 2) if q0 > n else 0.0
                 W.loc[len(W)] = new
                 ledger.append(dict(to_day=d, from_day=r.day, machine=bk['machine'], material=mt, thk_mm=t, sheet=sz, model=r.model, so=r.so, mo=r.mo,
@@ -1109,6 +1116,7 @@ def summary(blocks):
                               programs=(b.get('nest_choice') or {}).get('programs', ''), sheets_hybrid=(b.get('nest_choice') or {}).get('sheets_hybrid', ''),
                               programs_hybrid=(b.get('nest_choice') or {}).get('programs_hybrid', ''), nest_choice=(b.get('nest_choice') or {}).get('note', ''),
                               operator_programs='; '.join(b.get('patterns') or []),      # D164 operator programs reused
+                              remnant_layouts=';'.join(str(k) for k in b.get('low_use', {})),   # #432: cut from a remnant (NR42)
                               review='; '.join(b['review'])) for b in blocks])
 
 

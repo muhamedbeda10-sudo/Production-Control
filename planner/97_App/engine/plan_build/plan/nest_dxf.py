@@ -314,7 +314,8 @@ def from_outputs(out_dir, conf):
             sheet.placed.append(pc)
         out.append(dict(day=b.day, machine=b.machine, mat=b.material, thk=float(b.thk_mm), size=b.sheet, W=W, H=H,
                         i=int(m.group(1)) if m else len(out) + 1, tab=b.block, rows=pd.DataFrame(list(rows.values())),
-                        lay=[lay[k] for k in sorted(lay)]))
+                        lay=[lay[k] for k in sorted(lay)],
+                        low_use={int(k): None for k in str(getattr(b, 'remnant_layouts', '') or '').split(';') if k}))   # #432, as the build
     return out
 
 
