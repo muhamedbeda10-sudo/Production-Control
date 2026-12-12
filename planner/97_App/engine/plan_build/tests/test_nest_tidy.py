@@ -71,6 +71,21 @@ class Tidy450(unittest.TestCase):
         NT.tidy(b); NT.tidy(c)
         self.assertEqual(b.signature(), c.signature())
 
+    def test_part_gap_kept_and_it_ends(self):
+        ne.GAP = 5.0
+        b = sheet([('A', 3, 3, 100, 50), ('A', 108, 3, 100, 50), ('A', 800, 400, 100, 50)])
+        self.assertEqual(NT.tidy(b), 1)
+        S = shapes(b)
+        self.assertAlmostEqual(min(S[2].distance(S[0]), S[2].distance(S[1])), 5.0, delta=0.1)
+
+    def test_group_that_cannot_all_move_is_put_back_whole(self):
+        # a stray pair of A: one free place beside the row (103, 3), none for the second piece -> neither moves
+        b = sheet([('A', 3, 3, 100, 50), ('A', 3, 53, 100, 50), ('E', 203, 3, 794, 50), ('C', 103, 53, 894, 50),
+                   ('D', 3, 103, 994, 300), ('A', 800, 420, 100, 50), ('A', 700, 420, 100, 50)], W=1000, H=500)
+        before = [(p.x, p.y, p.w, p.h, hasattr(p, 'geom')) for p in b.placed]
+        self.assertEqual(NT.tidy(b), 0)
+        self.assertEqual([(p.x, p.y, p.w, p.h, hasattr(p, 'geom')) for p in b.placed], before)
+
     def test_common_line_length(self):
         b = sheet([('A', 3, 3, 100, 50), ('A', 103, 3, 100, 50), ('B', 3, 53, 200, 40)])
         self.assertAlmostEqual(NT.common_line(b)[0], 50 + 200, delta=1)

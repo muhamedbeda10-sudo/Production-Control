@@ -1182,19 +1182,20 @@ def draw(bk, k, b, n, path, lib_outlines, day_label):
     ax.set_xlim(0, H); ax.set_ylim(W, 0); ax.set_aspect('equal'); ax.axis('off')
     ax.add_patch(Rectangle((0, 0), H, W, fc='#E3E3E3', ec='#333333', lw=1.6))
     RW = bk['rows'].set_index('no'); px = figw * 0.98 * 100 / H
+    cut = []                                                           # each piece's shape as drawn (#450 common line)
     for p in b.placed:
         r = RW.loc[p.key]; c = COL.get(r.grp, '#E0E0E0')
         o = lib_outlines.get(r.outline) if isinstance(r.outline, str) else None
         g = getattr(p, 'geom', None)
         if g is not None:                                              # true shape as nested (sparrow engine)
             sw = lambda pts: [(yy, xx) for xx, yy in pts]          # sheet (x, y) -> drawing (X=y, Y=x)
-            ax.add_patch(Polygon(sw(g.exterior.coords), closed=True, fc=c, ec='#1F1F1F', lw=0.6, ls='-' if o else '--'))
+            ax.add_patch(Polygon(sw(g.exterior.coords), closed=True, fc=c, ec='#1F1F1F', lw=0.6, ls='-' if o else '--')); cut.append(g)
             for hh in g.interiors:
                 ax.add_patch(Polygon(sw(hh.coords), closed=True, fc='#E3E3E3', ec='#1F1F1F', lw=0.3))
         elif o and len(o.get('outer', [])) > 2:
             f, _ = _xf(o, p.x, p.y, p.w, p.h)
             sw = lambda pts: [(yy, xx) for xx, yy in f(pts)]          # sheet (x, y) -> drawing (X=y, Y=x)
-            ax.add_patch(Polygon(sw(o['outer']), closed=True, fc=c, ec='#1F1F1F', lw=0.6))
+            ax.add_patch(Polygon(sw(o['outer']), closed=True, fc=c, ec='#1F1F1F', lw=0.6)); cut.append(shapely.Polygon(f(o['outer'])).buffer(0))
             for hpts in o.get('holes', []):
                 if len(hpts) > 2: ax.add_patch(Polygon(sw(hpts), closed=True, fc='#E3E3E3', ec='#1F1F1F', lw=0.3))
             for cx, cy, rr in o.get('circles', []):
@@ -1202,6 +1203,7 @@ def draw(bk, k, b, n, path, lib_outlines, day_label):
                 ax.add_patch(Circle((X, Y), rr * s, fc='#E3E3E3', ec='#1F1F1F', lw=0.3))
         else:
             ax.add_patch(Rectangle((p.y, p.x), p.h, p.w, fc=c, ec='#1F1F1F', lw=0.7, ls='-' if r.conf == 'High' else '--'))
+            cut.append(shapely.box(p.x, p.y, p.x + p.w, p.y + p.h))
         X, Y, w, h = p.y, p.x, p.h, p.w; wp, hp = w * px, h * px
         lab = f'#{p.key}'; dim = f'{r.L:.0f}x{r.W:.0f}'
         rot = 90 if hp > wp * 1.3 else 0; a, cc = (hp, wp) if rot else (wp, hp)
@@ -1214,7 +1216,7 @@ def draw(bk, k, b, n, path, lib_outlines, day_label):
             ax.text(X + w / 2, Y + h / 2, f'{lab}  {dim}', ha='center', va='center', fontsize=6.5, rotation=rot)
         elif a >= len(lab) * 4.4 + 2 and cc >= 9:
             ax.text(X + w / 2, Y + h / 2, lab, ha='center', va='center', fontsize=6, rotation=rot)
-    cl, lines = NT.common_line(b)                                         # #450: edges two pieces share (cut once, D061)
+    cl, lines = NT.common_line(b, cut)                                    # #450: edges two pieces share (cut once, D061)
     for ln in lines:
         xs, ys = ln.xy; ax.plot(ys, xs, color='#C00000', lw=1.6, solid_capstyle='butt')
     for j, (x, y, w, h) in enumerate(bk.get('rem', {}).get(k, []), 1):       # D040 offcuts (remnants), green dashed
