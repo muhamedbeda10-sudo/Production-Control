@@ -26,6 +26,7 @@ export default async function CapacityPage() {
     machines: model.machines.map((m) => ({ ...m, center: m.workCenterId ? (centerName.get(m.workCenterId) ?? "") : "Not placed", hoursPerDay: machineHoursPerDay(m) })),
     labour: model.labour.map((l) => ({ ...l, ...labourHoursPerDay(l) })),
     items: model.items,
+    finMachines: model.fin?.machines ?? [],
     scenarios: scenarios.map((s) => {
       const r = (s.result ?? {}) as Partial<SimResult>;
       return {

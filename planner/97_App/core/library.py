@@ -48,7 +48,7 @@ def model_ids(cfg):
 
 def _machines(cols, rows):
     """D085: the machine list, name, section, thickness and active come from Production Control Plant setup (read-only
-    here); machines.csv keeps the capacity (hours, rates) by machine_id = Plant setup planning code"""
+    here), and so do hours a day and rates when the app sends them (ADR 0043); machines.csv fills the rest by machine_id"""
     from . import main_app
     merged, src, notes = main_app.merge_machines(rows)
     cols = list(cols) + [c for c in ('lines', 'active', 'source') if c not in cols]

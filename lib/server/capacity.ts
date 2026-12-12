@@ -4,7 +4,7 @@ import { cache } from "react";
 import { factoryDayISO, factoryToday, serialOf } from "@/lib/domain/dates";
 import { parseWorkerSections, workerDepts } from "@/lib/domain/workers";
 import {
-  CAP_POOLS, DEFAULT_KVA, dailyCapacity, lvOrderDemand, setupGaps, simulateLoad, trOrderDemands, whatIfDemands,
+  CAP_POOLS, DEFAULT_KVA, dailyCapacity, lvOrderDemand, setupGaps, simulateLoad, splitCodes, trOrderDemands, whatIfDemands,
   type CapDemand, type CapModel, type DailyResult, type MixLine, type SimInput, type SimResult,
 } from "@/lib/domain/capacity";
 import { canSeePath } from "@/lib/domain/tabs";
@@ -45,7 +45,7 @@ async function measured(): Promise<Map<string, number>> {
 /** Request-cached: the page and its daily view read it once. */
 export const loadCapacityModel = cache(async (): Promise<CapModel> => {
   const today = factoryToday();
-  const [centers, machines, items, labourRows, heads, meas, settings] = await Promise.all([
+  const [centers, machines, items, labourRows, heads, meas, settings, finRates] = await Promise.all([
     prisma.workCenter.findMany({ orderBy: [{ sortOrder: "asc" }, { id: "asc" }], select: { id: true, code: true, name: true, dept: true } }),
     prisma.machine.findMany({ orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     prisma.capItem.findMany({ orderBy: [{ line: "desc" }, { sortOrder: "asc" }, { id: "asc" }], include: { steps: { orderBy: [{ seq: "asc" }, { id: "asc" }] } } }),
@@ -53,6 +53,7 @@ export const loadCapacityModel = cache(async (): Promise<CapModel> => {
     headcounts(today),
     measured(),
     getSettings(),
+    prisma.libFinRate.findMany({ orderBy: { ord: "asc" } }),
   ]);
   return {
     centers,
@@ -65,6 +66,11 @@ export const loadCapacityModel = cache(async (): Promise<CapModel> => {
       headcount: heads.get(pool) ?? 0,
       shiftHours: settings.shiftShortH,
     })),
+    // ADR 0043 step 5: the fin machine's rate by kVA is the planning library's, as the planner reads it
+    fin: finRates.length ? {
+      rates: finRates.map((r) => ({ kvaMin: Number(r.kvaMin), kvaMaxExcl: r.kvaMaxExcl === null ? null : Number(r.kvaMaxExcl), unitsPerDay: Number(r.unitsPerDay) })),
+      machines: splitCodes(machines.filter((m) => m.planCode === "FIN").map((m) => m.code).join(",")),
+    } : undefined,
   };
 });
 
