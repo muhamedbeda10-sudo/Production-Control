@@ -1,5 +1,5 @@
 import "server-only";
-import type { Machine } from "@prisma/client";
+import type { Machine, Prisma } from "@prisma/client";
 import type { z } from "zod";
 import { prisma } from "@/lib/db";
 import { deptMoveRefusal, machineRefusal, normalizePlantCode, readHandlingMin, readPlanCode, readSpeedPct, readThickness } from "@/lib/domain/plant";
@@ -196,4 +196,10 @@ export async function saveMachineRecord(input: MachineInput, ifUpdatedAt?: Date)
   } else {
     await noDuplicate("machine", () => prisma.machine.create({ data }));
   }
+}
+
+/** The plant's lasers: the machines whose plan code has cut parameters in the Planning library (#526), by plan code. */
+export async function laserMachines<S extends Prisma.MachineSelect>(select: S): Promise<Prisma.MachineGetPayload<{ select: S }>[]> {
+  const codes = await prisma.libLaserCutParam.findMany({ distinct: ["machineCode"], select: { machineCode: true } });
+  return prisma.machine.findMany({ where: { planCode: { in: codes.map((c) => c.machineCode) } }, select, orderBy: { planCode: "asc" } }) as Promise<Prisma.MachineGetPayload<{ select: S }>[]>;
 }

@@ -22,6 +22,9 @@ export interface LibraryPart {
   size_text?: string;
   thk_mm?: string | number;
   material?: string;
+  /** The row's key and the machine that cuts it ("Bodor laser …" for a laser part; #529). */
+  part_id?: string;
+  machine?: string;
 }
 
 const WIDTH = 12;
@@ -264,7 +267,8 @@ export function changedMapFields(before: readonly Cell[], after: readonly Cell[]
 /** A library cut part as the Parts maps window shows it beside a line. */
 export interface LinkedPart { name: string; assembly: string; size: string; thk: number | null; material: string; qty: number }
 /** A map line's link: its library parts found, the names the library does not have (for this BoM), and the pieces per
- *  unit they add up to (null when none is found). */
+ *  unit they add up to (null when none is found): of the line's own component's parts when a name is cut in several
+ *  assemblies ("Lifting lug" on the Top Cover and the Cable Box: the line counts its own, #529). */
 export interface LineLink { parts: LinkedPart[]; unknown: string[]; libPcs: number | null }
 
 /** The BoM's cut parts in the library (the cut set). A name may be several cut parts (two sizes of one part): a link by
@@ -284,7 +288,7 @@ export const linkedPart = (p: LibraryPart): LinkedPart => {
  * Each live line's link to the BoM's library parts (`lib`: libraryOfModel), and the library parts no live line names
  * (a gap of the one list: a drawing the papers never count). Voided lines take no part.
  */
-export function libraryLinks<R extends { id: number; libNames: readonly string[]; voided: unknown }>(rows: readonly R[], lib: readonly LibraryPart[]): { links: Map<number, LineLink>; untaken: LinkedPart[] } {
+export function libraryLinks<R extends { id: number; libNames: readonly string[]; voided: unknown; component?: string }>(rows: readonly R[], lib: readonly LibraryPart[]): { links: Map<number, LineLink>; untaken: LinkedPart[] } {
   const byName = new Map<string, LibraryPart[]>();
   for (const p of lib) byName.set(norm(p.part_name), [...(byName.get(norm(p.part_name)) ?? []), p]);
   const taken = new Set<string>(), links = new Map<number, LineLink>();
@@ -292,7 +296,9 @@ export function libraryLinks<R extends { id: number; libNames: readonly string[]
     const parts: LinkedPart[] = [], unknown: string[] = [];
     for (const n of uniqueNames(r.libNames)) { const ps = byName.get(norm(n)); if (ps) parts.push(...ps.map(linkedPart)); else unknown.push(n); }
     if (!r.voided) for (const p of parts) taken.add(norm(p.name));
-    links.set(r.id, { parts, unknown, libPcs: parts.length ? round3(parts.reduce((t, p) => t + p.qty, 0)) : null });
+    const own = parts.filter((p) => !!r.component && norm(componentOfAssembly(p.assembly)) === norm(r.component));
+    const counted = own.length ? own : parts;
+    links.set(r.id, { parts, unknown, libPcs: counted.length ? round3(counted.reduce((t, p) => t + p.qty, 0)) : null });
   }
   return { links, untaken: lib.filter((p) => !taken.has(norm(p.part_name))).map(linkedPart) };
 }
