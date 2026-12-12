@@ -993,7 +993,7 @@ ACCEPTED_JSON = 'accepted.json'      # in the plan folder: who asked (request_id
 
 def accept_plan(cfg, rel, conn, request_id=None):
     """Beda accepts a plan as the one being cut: its units become open demand and the backlog it took is settled.
-    An app plan (scheduler, auto) whose release check is OK, with or without nesting (#429, ADR 0045: the plan first, the
+    An app plan (scheduler, auto) whose release check is OK, with or without nesting (#429, ADR 0046: the plan first, the
     nesting after it, linked to it by nest_of). One accepted record per plan.
     request_id (the Idempotency-Key Production Control sends, audit DEBT-22): the same request sent again, after its
     answer was lost to a timeout, gets the first answer back with already=True; any other second accept is refused."""
@@ -1074,7 +1074,7 @@ def nests_of(cfg, run_id):
 
 
 def link_nests(cfg, run_id, conn=None):
-    """#429 (ADR 0045): an accepted plan's done nestings -> its pieces cut ahead (backlog.record_nest_pieces). Nothing when the
+    """#429 (ADR 0046): an accepted plan's done nestings -> its pieces cut ahead (backlog.record_nest_pieces). Nothing when the
     plan is not accepted (its accept links them). -> pieces rows recorded"""
     from . import backlog, db
     c = conn or db.connect()

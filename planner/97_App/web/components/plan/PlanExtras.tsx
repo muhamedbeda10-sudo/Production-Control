@@ -99,7 +99,7 @@ function NestingRun({ runId }: { runId: string }) {
   );
 }
 
-/** Shown on a plan that passed release, nested or not (#429, ADR 0045: the plan first, its nesting after, day by day).
+/** Shown on a plan that passed release, nested or not (#429, ADR 0046: the plan first, its nesting after, day by day).
  *  Accepting records the plan's open units as backlog for the next plan (server: 400 + message when it can't be
  *  accepted, 409 when already accepted). */
 export function AcceptPlan({ path, releaseOk, cutsHere = true, onAccepted }: {

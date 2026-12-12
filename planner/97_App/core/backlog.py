@@ -490,7 +490,7 @@ def record_pieces(conn, plan_id, folder):
 
 
 def record_nest_pieces(conn, plan_id, nests):
-    """#429 (ADR 0045): an accepted plan nested after its accept. nests = [(run id, folder, [ISO days it made])] of its done
+    """#429 (ADR 0046): an accepted plan nested after its accept. nests = [(run id, folder, [ISO days it made])] of its done
     nesting builds, oldest first. Each day belongs to the newest nesting that made it; the pieces each pulled ahead on its
     own days (pulled_ahead.csv, one row per cut day) become the plan's pieces cut ahead (open_demand_pieces, source
     'nest <run ids>'), in place of those an earlier link recorded. Only rows of the plan's own open demand. -> pieces rows."""

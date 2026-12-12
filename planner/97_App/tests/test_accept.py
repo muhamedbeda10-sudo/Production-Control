@@ -1,4 +1,4 @@
-"""Only an accepted, released app plan becomes open demand; a build never records by itself (UI thread 03-12). #429 (ADR 0045):
+"""Only an accepted, released app plan becomes open demand; a build never records by itself (UI thread 03-12). #429 (ADR 0046):
 the plan is accepted with or without nesting; a nesting made on it after the accept is linked to it (nest_of)."""
 import inspect, json, os, sys, tempfile, unittest
 from unittest import mock

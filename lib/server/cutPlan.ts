@@ -401,7 +401,7 @@ export async function planUnitsDone(plannerPlanIds: readonly string[]): Promise<
     const counted = group.some((g) => g.replacedById === p.id);
     return p.lines.map((l) => ({ ...l, carriedPcs: counted ? 0 : l.carriedPcs }));
   };
-  // a planner plan brought onto the machines more than once (its preview, then its nestings day by day, ADR 0045):
+  // a planner plan brought onto the machines more than once (its preview, then its nestings day by day, ADR 0046):
   // every import in its own window
   for (const id of plannerPlanIds) {
     const own = plans.filter((p) => p.plannerPlanId === id);

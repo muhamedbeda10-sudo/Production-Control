@@ -92,7 +92,7 @@ describe("propose_accept_plan", () => {
     plan = { name: "Cutting_Plan_TX_W49.xlsx", path, mtime: 1_700_000_000, app_run: true, check: { passed: 12, total: 12, verdict: "RELEASE OK" } };
     answer = (c) => {
       if (c.url === "/api/plans") return [plan];
-      // no /api/run/status: whether the plan is nested does not matter (ADR 0045), an unknown call throws
+      // no /api/run/status: whether the plan is nested does not matter (ADR 0046), an unknown call throws
       if (c.url.startsWith("/api/plan/actuals")) return { accepted, rows: accepted ? [{}] : [] };
       if (c.url.startsWith("/api/plan/accept_check")) return { ok: !refusal, reason: refusal };
       if (c.url === "/api/plan/accept") return { recorded: 48, carried: 3, workbook: 0, conflicts: 1, pieces: 900 };
@@ -104,7 +104,7 @@ describe("propose_accept_plan", () => {
     const p = (await accept.prepare({ path }, ctx)) as Proposal;
     expect(p).toMatchObject({ title: "Accept Cutting_Plan_TX_W49.xlsx", risk: "high", snapshot: { path, mtime: 1_700_000_000 } });
   });
-  it("is not offered for a plan whose check does not pass in full, one not built by the app, or one already accepted (with or without nesting, ADR 0045)", async () => {
+  it("is not offered for a plan whose check does not pass in full, one not built by the app, or one already accepted (with or without nesting, ADR 0046)", async () => {
     plan.check = { passed: 11, total: 12, verdict: "RELEASE BLOCKED (item 6)" };
     expect(await accept.prepare({ path }, ctx)).toMatch(/does not pass in full \(11\/12/);
     plan.check = { passed: 12, total: 12, verdict: "RELEASE OK" };
