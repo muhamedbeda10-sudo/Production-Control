@@ -167,7 +167,7 @@ for (d, m, why), n in OFF.items():
 if (unk := MC.unused(MS)): info.append(('Active in Plant setup, not used by the plan build yet: ' + ', '.join(unk), ''))
 # duplicates: same model/assy/thk part listed twice in the same machine block (D045: a pulled line may be split over the two Bodors' blocks;
 # #432: or over two sheet sizes of one Bodor, each its own block; #479)
-dup = L[L.duplicated(['day', 'machine', 'model', 'mo', 'assy', 'thk', 'size', 'part'], keep=False)]
+dup = L[L.assign(blk_size=L['size'].where(L.part.astype(str).str.contains(PULLTAG, regex=False), '')).duplicated(['day', 'machine', 'model', 'mo', 'assy', 'thk', 'blk_size', 'part'], keep=False)]   # own rows: any size
 for _, x in dup.iterrows(): res[1].append(('duplicate row', x.day, x.model, x.assy, x.part))
 # 3: sheet must fit the part
 for _, x in L.iterrows():

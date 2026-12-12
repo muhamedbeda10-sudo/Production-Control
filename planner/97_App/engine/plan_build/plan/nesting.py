@@ -538,6 +538,7 @@ def _repeat(lib, d, R, SW, SH, edge, bins, no_extra=False):
     s_ = dict(NSET, sheet_limit='zero_extra') if no_extra else NSET      # #479: a pull never lifts the day it took pieces from (D072 +1 off)
     c, why = NM.choose(base, cands, dict(s_, issue_cap=cap) if cap is not None else s_)
     note = why or ('hybrid (kit search voided, D168)' if flag else 'hybrid' if cands else 'hybrid (no whole units to repeat)')
+    if no_extra and cands: note += ' (no D072 extra sheet: this day gave pieces to an earlier day, #479)'
     if err: note += ' [' + '; '.join(err) + ']'
     ch = dict(layout=c['name'], sheets=c['sheets'], programs=c['programs'], sheets_hybrid=base['sheets'], programs_hybrid=base['programs'],
               net_mm=c['net_mm'], net_mm_hybrid=base['net_mm'], note=note,
@@ -898,7 +899,8 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                 pc = min(ps, spare)                                                                   # what the pulled row carries here (0 on a full block)
                 add = (_final(round(bk['net'] + ps, 2), drawn) - _final(bk['net'], drawn)) * bk['mps']
                 lab = f'{r.part} - pull-ahead from {r.day}'; R = bk['rows']
-                same = R.index[(R.part == lab) & (R.model == r.model) & (R.mo == r.mo) & (R.assy == r.assy)]
+                txt = lambda v: '' if pd.isna(v) else str(v)
+                same = R.index[(R.part == lab) & (R.model == r.model) & (R.so.map(txt) == txt(r.so)) & (R.mo.map(txt) == txt(r.mo)) & (R.assy.map(txt) == txt(r.assy))]
                 rid_to = int(R.at[same[0], 'rid']) if len(same) else nxt
                 if len(same):           # the same part of the same day is already pulled into this block (its source day lists it on two rows): one row (#479)
                     for b_ in trial.values():
@@ -998,11 +1000,11 @@ def week_sched(S):
 def nest_groups(lib, d, groups, gave=frozenset()):
     """the blocks of day d's groups [((machine, o, mat, thk, size), rows)], in order: the true-shape solves first, in parallel
     (D058, into the cache), then each block. The build nests a day through here, and so does free nesting (#378).
-    gave = rids of rows that gave pieces to an earlier day (no D072 extra sheet on their blocks, #479)."""
+    gave = (machine, mat, thk, size) of the blocks whose rows gave pieces to an earlier day (no D072 extra sheet, #479)."""
     _prefetch(lib, d, groups)
     out = []
     for i, ((mch, o_, mt, t, sz), blk) in enumerate(groups, 1):
-        out.append(_nest(lib, d, mch, mt, t, sz, blk, no_extra=bool(gave) and blk.rid.isin(gave).any())); progress(f'{d}: block {i} of {len(groups)} nested')
+        out.append(_nest(lib, d, mch, mt, t, sz, blk, no_extra=(mch, mt, round(float(t), 3), sz) in gave)); progress(f'{d}: block {i} of {len(groups)} nested')
     return out
 
 
@@ -1043,7 +1045,8 @@ def build(L, pull=False, days=None):
             keys = set(zip(later.mat, later.thk.astype(float).round(3), later['size']))
             groups = [g for g in groups if (g[0][2], round(float(g[0][3]), 3), g[0][4]) in keys]
         progress(f'day {k} of {len(walk)}, {d}: {len(groups)} blocks')
-        dbl = nest_groups(lib, d, groups, frozenset(x['rid_from'] for x in ledger))
+        src = W[(W.day == d) & W.rid.isin({x['rid_from'] for x in ledger})]      # #479: also a row that gave ALL its pieces (qty 0)
+        dbl = nest_groups(lib, d, groups, frozenset(zip(src.machine, src.mat, src.thk.astype(float).round(3), src['size'])))
         for bk in dbl: bk['net_own'], bk['drawn_own'] = bk['net'], len(bk['bins'])     # before any pull (release item 11 / review)
         if pull:
             progress(f'{d}: pull-ahead')
