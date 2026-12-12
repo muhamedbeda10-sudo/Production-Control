@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-12 · Production reporting and navigation
+
+### Changed
+- **Production reporting and navigation.** The Dashboard groups each line’s plan figures and links daily piece counts to their contributing Log rows. Log summaries follow the filters. Machine output counts each numbered part and filters individual records before grouping. Paper review shows the calculated pieces and warns about overlapping entries. The sign-in screen, navigation, tracker and assistant use revised desktop and phone layouts.
+
 ## 2026-12-12 evening (dev `216342a` into master: the assistant changes data on cards, plans the week with you and answers on WhatsApp, the 07:00 alert (orders at risk, work that stopped), the management report, the MB + LV count of 09-12, laser cut parameters and thickness ranges, the plan built from the library's cut parts)
 
 ### Deploy notes

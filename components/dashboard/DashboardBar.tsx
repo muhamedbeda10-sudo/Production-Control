@@ -1,5 +1,7 @@
 "use client";
 
+import { FilterX } from "lucide-react";
+import { Button } from "@/components/primitives";
 import { useState } from "react";
 import { useHrefWith } from "@/components/useSetParam";
 import { FilterSelect } from "@/components/FilterControls";
@@ -56,6 +58,12 @@ export function DashboardBar({ days, day, today, shift, shifts, months, month }:
       <FilterSelect label="Plan month" value={shown.month} onChange={(v) => go("month", v)}
         options={months.map((m) => ({ value: m, label: m }))}
         onOpen={() => ready(["", ...months].map((m) => hrefOf("month", m)))} onActive={restOn((m) => hrefOf("month", m))} />
+      {(shown.day !== newest || shown.shift !== shifts[0]?.id || shown.month) && (
+        <Button size="sm" variant="ghost" icon={FilterX} onClick={() => {
+          setShown({ day: newest, shift: shifts[0].id, month: "" });
+          nav(hrefWith({ day: null, shift: null, month: null }));
+        }}>Reset filters</Button>
+      )}
     </div>
   );
 }

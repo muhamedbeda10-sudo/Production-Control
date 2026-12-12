@@ -12,7 +12,7 @@ import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
-import { ATT_COLS, ENG, LOG_COLS, isOff, listsRows, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, type WeekBacklogLine, weeklyPlanLines } from "@/lib/tracking/engine";
+import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, listsRows, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, type WeekBacklogLine, weeklyPlanLines } from "@/lib/tracking/engine";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
 import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
@@ -1007,7 +1007,7 @@ const LOG_ROW_SELECT = { id: true, rowNo: true, cells: true, origin: true, recor
 /** The Log page: a day's production rows (with the MO the engine placed each on), attendance rows and "No production"
  *  ticks (Zero Papers, #335), the papers of their recordings, and the days that hold a row (newest first). The newest
  *  recorded day when none is asked; a period (`day` to `toDay`, #455) lists every day of it, newest first. */
-export async function logView(day: string | null, toDay: string | null = day): Promise<{ at: number; from: string; to: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; files: Record<number, RecordedFile[]>; live: Record<number, number[]> } | null> {
+export async function logView(day: string | null, toDay: string | null = day, output?: string): Promise<{ counted?: Record<number, number>; at: number; from: string; to: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; files: Record<number, RecordedFile[]>; live: Record<number, number[]> } | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const [rows, attRows, zeroRows, out] = await Promise.all([
@@ -1017,12 +1017,23 @@ export async function logView(day: string | null, toDay: string | null = day): P
     toDateRun(held).out,
   ]);
   const all = logEntries(rows as unknown as LogSourceRow[], out.result.logChecks);
+  // The dashboard counts pieces, while the Log keeps each paper's original quantity.
+  // Join by position BEFORE filtering or reversing. Only a dashboard link needs this run.
+  const rd = output && day && day === toDay ? serialOf(day) : null;
+  let counted: Record<number, number> | undefined;
+  if (rd !== null && held.days.includes(rd)) {
+    const result = await runOf(held, { rd, shift: WHOLE_DAY }).out;
+    counted = {};
+    for (const row of dashboardPieceRows(result)) {
+      if (row.stage === output && all[row.index]) counted[all[row.index].id] = row.pieces;
+    }
+  }
   const allAtt = attEntries(attRows as unknown as LogSourceRow[]);
   const allZero = zeroEntries(zeroRows as unknown as LogSourceRow[]);
   const days = [...new Set([...all, ...allAtt, ...allZero].map((e) => e.day).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().reverse();
-  // one day: a recorded one, else the newest; a period: as asked (a day in it with nothing recorded lists nothing)
+  // Only an unspecified day defaults to the newest. An explicit empty day must stay empty.
   const period = !!day && !!toDay && toDay > day;
-  const from = period ? day! : day && days.includes(day) ? day : days[0] ?? "", to = period ? toDay! : from;
+  const from = day && serialOf(day) !== null ? day : days[0] ?? "", to = period ? toDay! : from;
   const inPeriod = (d: string) => d >= from && d <= to;
   // newest first: by day, and in a day the latest recorded first (as one day always listed them)
   const entries = all.filter((e) => inPeriod(e.day)).reverse().sort((a, b) => b.day.localeCompare(a.day));
@@ -1034,7 +1045,7 @@ export async function logView(day: string | null, toDay: string | null = day): P
   const live: Record<number, number[]> = {};
   const ofDay = new Set(recs);
   for (const e of [...all, ...allAtt]) if (e.recording !== null && ofDay.has(e.recording) && !e.voided) (live[e.recording] ??= []).push(e.id);
-  return { at: held.at, from, to, days, entries, att, zero, files, live };
+  return { at: held.at, from, to, days, entries, att, zero, files, live, counted };
 }
 
 /** Machine output (#454): the counted production rows of a period (not voided, a number, dated), summed on the screen

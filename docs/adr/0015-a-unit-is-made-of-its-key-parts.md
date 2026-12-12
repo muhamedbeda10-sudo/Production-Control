@@ -8,3 +8,5 @@ A component counts as a whole unit when all its **key parts** are done (Parts Ma
 
 - When a model + component has no key part flagged, every part counts.
 - LV panels and meter boxes follow the same rule once their Parts Map has the flags.
+- A grouped line applies its quantity to each distinct number. Ten each of parts 1–6 contributes 60 pieces. Recording the same six numbers individually gives the same total. The original line and its quantity stay intact. A repeated number within one line counts once. Overlap across lines with the same identifiers and quantity triggers a review warning because legitimate repeat work is possible.
+- The shared parser in `lib/domain/rules/partNumbers.ts` accepts spaces between numbers, Arabic digits and ranges. Oversized lists are rejected at intake before a partial list can be recorded.

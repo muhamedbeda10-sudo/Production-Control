@@ -90,15 +90,15 @@ export function RingCard({
     const complete = pct !== null && pct >= 1;
     const title = `${label}${name ? ` · ${name}` : ""} — ${formatFigure(done)} of ${formatFigure(need)} ${note}`;
     const small = (
-        <div className="kpi w-full !py-2 !px-3" style={color ? { boxShadow: `inset 0 3px 0 ${color}` } : undefined} title={title}>
+        <div className="tracker-metric" title={title}>
           <div className="flex items-baseline gap-1.5 min-w-0">
-            <span className="kpi-code">{label}</span>
+            <span className="kpi-code">{color && <i style={{ background: color }} aria-hidden />}{label}</span>
             {name && <span className="kpi-name">{name}</span>}
             <span className="kpi-percent ms-auto text-lg font-bold leading-none tabnum" style={{ color: complete ? "var(--ok-fg)" : pct === null ? "var(--muted)" : "var(--foreground)" }}>
               {pct === null ? "—" : formatPercent(f)}
             </span>
           </div>
-          <Meter value={f} color={complete ? "var(--ok-fg)" : `var(--kpi-progress, ${ringColor(pct)})`} size="sm" className="mt-1.5" />
+          <Meter value={f} color={complete ? "var(--ok-fg)" : color ?? "var(--info-fg)"} size="sm" className="mt-1.5" />
           <div className="kpi-detail mt-1 flex items-baseline gap-2 text-label tabnum whitespace-nowrap min-w-0">
             <span className="text-muted truncate min-w-0"><b className="text-foreground font-semibold">{formatFigure(done)}</b> / {formatFigure(need)} {note}</span>
             <span className="ms-auto shrink-0 font-semibold" style={{ color: leftColor }}>{leftText}</span>
@@ -151,4 +151,4 @@ export function RingCard({
 }
 
 /** The full-width row the wide cards sit in. */
-export const RING_GRID = "grid gap-2 grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))]";
+export const RING_GRID = "tracker-progress grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))]";

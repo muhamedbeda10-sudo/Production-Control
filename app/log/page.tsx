@@ -2,6 +2,7 @@ import { getCurrentUser, guardTab } from "@/lib/server/auth";
 import { userCan } from "@/lib/server/access";
 import { logView } from "@/lib/server/tracking";
 import { PageHead } from "@/components/ui";
+import { DAY_STEPS } from "@/lib/tracking/dashboard";
 import { RecordingLog } from "@/components/RecordingLog";
 import { timed } from "@/lib/server/timing";
 import { factoryDayISO, parseISODate } from "@/lib/domain/dates";
@@ -12,20 +13,21 @@ export const dynamic = "force-dynamic";
 // The Log (H4): a day's (or a period's, #455) recordings — production and attendance, the papers they came from, who and when — with the
 // Day summary, and fix / void for whoever records papers. It replaces the old Daily log's Entries screen (D210), on the
 // engine's own inputs (TrackRow).
-export default async function LogPage({ searchParams }: { searchParams: Promise<{ day?: string; from?: string; to?: string; kind?: string }> }) {
+export default async function LogPage({ searchParams }: { searchParams: Promise<{ day?: string; from?: string; to?: string; output?: string }> }) {
   await guardTab("/log");
   const user = await getCurrentUser();
   const sp = await searchParams;
   // one day (?day=, the links of the Dashboard and Shifts) or a period (?from=&to=, the date filter, #455)
   const iso = (v?: string) => (v && parseISODate(v) ? v : null);
   const period = iso(sp.from) && iso(sp.to) && sp.from! <= sp.to! ? [sp.from!, sp.to!] as const : null;
-  const view = await timed("log", () => (period ? logView(period[0], period[1]) : logView(iso(sp.day))));
+  const output = DAY_STEPS.find(([stage]) => stage === sp.output)?.[0];
+  const view = await timed("log", () => (period ? logView(period[0], period[1]) : logView(iso(sp.day), iso(sp.day), output)));
   const today = factoryDayISO(new Date());
   return (
     <div className="space-y-3">
       <PageHead title="Log" sub="Everything recorded, day by day: the papers, the production and the attendance" />
       {view ? (
-        <RecordingLog from={view.from} to={view.to} today={today} days={view.days} entries={view.entries} att={view.att} zero={view.zero} files={view.files} live={view.live} initialKind={sp.kind === "att" ? "att" : "prod"} canFix={!!user && userCan(user, "papers.fix")} />
+        <RecordingLog from={view.from} to={view.to} today={today} days={view.days} entries={view.entries} att={view.att} zero={view.zero} files={view.files} live={view.live} counted={view.counted} canFix={!!user && userCan(user, "papers.fix")} />
       ) : (
         <p className="text-muted">Nothing is recorded yet.</p>
       )}

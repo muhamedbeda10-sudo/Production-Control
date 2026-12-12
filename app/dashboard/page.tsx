@@ -1,17 +1,20 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Cog, Info, Truck, Users } from "lucide-react";
 import { guardTab } from "@/lib/server/auth";
 import { noAttendanceOfDay, reportFor } from "@/lib/server/tracking";
 import { userMessage } from "@/lib/server/errors";
 import { ENG } from "@/lib/tracking/engine";
-import { factoryDayISO, isoOf } from "@/lib/domain/dates";
+import { factoryDayISO, isoOf, parseISODate } from "@/lib/domain/dates";
 import { SHIFTS } from "@/lib/tracking/days";
 import { DASH_STAGES, DAY_STEPS, dashMonths, dashView, delayedCount, type DashLine } from "@/lib/tracking/dashboard";
 import { lastMtrDay, monthName } from "@/lib/tracking/oldTracker";
 import { MtrNote } from "@/components/MtrNote";
 import { traceHref } from "@/lib/domain/links";
 import { PageHead, pctClass } from "@/components/ui";
+import { Badge } from "@/components/Badge";
+import { LINE_ICON, STAGE_ICON } from "@/components/icons";
+import { Kpi, KpiStrip } from "@/components/primitives";
 import { Meter } from "@/components/Meter";
 import { TableEmpty, TableFrame } from "@/components/DataTable";
 import { DashboardBar } from "@/components/dashboard/DashboardBar";
@@ -46,7 +49,7 @@ function dueText(due: string): string {
  *  (their Weld column rides with Bending, as on the tracker); none where the line has no such column. */
 function stagePick(line: DashLine, stage: string): string {
   const s = stage.toLowerCase();
-  if (line === "TX") return s.startsWith("cut") ? "Cut" : s.startsWith("weld") ? "Welding" : s.startsWith("paint") ? "Painting" : s.startsWith("deliver") ? "Delivered" : "";
+  if (line === "TX") return s.startsWith("cut") || s.startsWith("bend") ? "Cut" : s.startsWith("weld") ? "Welding" : s.startsWith("paint") ? "Painting" : s.startsWith("deliver") ? "Delivered" : "";
   return s.startsWith("cut") || s.startsWith("punch") ? "Punching" : s.startsWith("bend") || s.startsWith("weld") ? "Bending" : s.startsWith("paint") ? "Painting" : "";
 }
 
@@ -69,16 +72,33 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const day = rep.rd !== null ? isoOf(rep.rd) : "";
   const days = rep.days.map((d) => ({ iso: isoOf(d), label: dayText(d) }));
   if (rep.rd !== null && !rep.days.includes(rep.rd)) days.unshift({ iso: day, label: dayText(rep.rd) });
+  // reportFor defaults to the last recorded day. Never silently attribute that report to a different date.
+  const pickedDay = sp.day && parseISODate(sp.day) ? sp.day : day;
+  const filters = <DashboardBar days={days} day={pickedDay} today={factoryDayISO(new Date())} shift={rep.shift.id} shifts={SHIFTS} months={months} month={month ?? ""} />;
+  if (pickedDay !== day) {
+    return (
+      <DashFrame>
+        <PageHead title="Dashboard">{filters}</PageHead>
+        <TableEmpty framed title={`No production recorded on ${formatDate(pickedDay)}`}
+          hint="Choose a marked day on the timeline or return to the last recorded day."
+          action={<Link className="btn btn-primary" href={`/dashboard?${new URLSearchParams({ day, shift: rep.shift.id, month: month ?? "" })}`}>View {formatDate(day)}</Link>} />
+      </DashFrame>
+    );
+  }
   // a line's Plan Tracker on exactly the figure's rows: its plan, the picked month, open orders or all of them
   // (the address names every filter, so none saved from an earlier visit narrows it — lib/domain/filterAddress.ts)
   // a stage's figure opens the sheet on that stage's columns (its Dept pick)
   const tracker = (key: DashLine, status: "" | "all" | "closed" = "", stage = "") => `/tracker?${new URLSearchParams({
-    line: LINE_OF_DASH[key], month: month ? monthName(month) ?? month : "", status, stage: stagePick(key, stage),
+    line: LINE_OF_DASH[key], month: month ? monthName(month) ?? month : "", status, stage: stagePick(key, stage), ...(status ? { closed: "1" } : {}),
   })}`;
   // what was recorded on the report day, stage by stage: the Log page's day (its Day summary)
-  const dayLog = `/log?${new URLSearchParams({ day })}`;
+  const dayLog = (output: string, bothShifts = false) => {
+    const p = new URLSearchParams({ day, output });
+    if (!bothShifts && rep.shift.id !== "full") p.set("shift", rep.shift.label);
+    return `/log?${p}`;
+  };
   const anchored = new Set<DashLine>(); // the first delayed MO of each line carries its line's anchor
-  const scope = month ? `MOs planned in ${month}` : "all plan MOs";
+  const scope = month ? `MOs planned in ${month}` : "All plan MOs";
   const dayName = rep.rd !== null ? dayText(rep.rd) : "";
   // department shifts that recorded production with no attendance paper: they count 0 people (#402), on the shift shown
   const noAttendance = day ? await noAttendanceOfDay(day, rep.shift.id === "full" ? undefined : rep.shift.label).catch((e: unknown) => { userMessage(e, "read the day's attendance gaps"); return []; }) : [];
@@ -90,42 +110,74 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <span className="text-xs text-muted" title="When the data last changed">Updated {formatDateTime(rep.importedAt)}</span>
         <ReportExcelButton day={day} />
       </>}>
-        <DashboardBar days={days} day={day} today={factoryDayISO(new Date())} shift={rep.shift.id} shifts={SHIFTS} months={months} month={month ?? ""} />
+        {filters}
       </PageHead>
 
-      <Section title="Plan status" sub={`${scope} · units · to ${dayName}`}>
-        <div className="space-y-2">
+      <Section title="Plan status" sub={`Units · ${scope} · through ${dayName}`}>
+        <div className="grid gap-3 md:grid-cols-3">
           {v.lines.map((l) => {
-            const all = tracker(l.key, "all"), open = tracker(l.key);
+            const all = tracker(l.key, "all");
+            const Icon = LINE_ICON[LINE_OF_DASH[l.key]];
+            const delays = (
+              <Badge tone={l.delayed ? "danger" : "neutral"} icon={l.delayed ? <AlertTriangle size={12} /> : undefined}
+                title={`${l.inProgress} not late · ${l.finished} finished`}>
+                {l.none ? "—" : fmt(l.delayed)} delayed
+              </Badge>
+            );
             return (
-              <div key={l.key} className="grid gap-2 grid-cols-2 md:grid-cols-[9rem_repeat(5,minmax(0,1fr))] items-stretch">
-                <div className="col-span-2 md:col-span-1 flex items-center gap-2 font-bold" style={{ color: LINE_INK[l.key] }}>
-                  <span className="inline-block h-3 w-3 rounded-sm" style={{ background: LINE_COLOR[l.key] }} aria-hidden />{l.name}
+              <article key={l.key} className="dash-plan" aria-label={l.name}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Link prefetch={false} href={all} className="flex items-center gap-2.5">
+                    <span className="dash-icon" style={{ color: LINE_INK[l.key] }}><Icon size={22} aria-hidden /></span>
+                    <div>
+                      <h3 className="text-read font-bold">{l.name}</h3>
+                      <p className="text-fine text-muted">{fmt(l.mos)} MOs · {fmt(l.open)} open</p>
+                    </div>
+                  </Link>
+                  {l.delayed ? (
+                    <Link href={`#delayed-${l.key}`} aria-label={`${l.name} · ${fmt(l.delayed)} delayed MOs`}>{delays}</Link>
+                  ) : delays}
                 </div>
-                <Tile href={all} label="Planned" value={l.none ? "—" : fmt(l.planned)} sub={`${l.mos} MOs · ${l.open} open`} />
-                <Tile href={tracker(l.key, "closed")} label="Done" value={l.none ? "—" : fmt(l.done)} sub="all components finished" tone="ok" />
-                <Tile href={open} label="Remaining" value={l.none ? "—" : fmt(l.remaining)} sub="planned − done" />
-                <Tile href={all} label="Achievement" value={formatPercent(l.achievement)} sub="average progress of all components, every stage counted" meter={l.achievement} color={LINE_COLOR[l.key]} />
-                <Tile href={l.delayed ? `#delayed-${l.key}` : undefined} label="Delayed MOs" value={l.none ? "—" : fmt(l.delayed)} sub={`${l.inProgress} not late · ${l.finished} finished`} tone={l.delayed ? "bad" : undefined} />
-              </div>
+                <div className="dash-counts">
+                  <Link prefetch={false} href={all}>
+                    Planned<strong>{l.none ? "—" : fmt(l.planned)}</strong>
+                  </Link>
+                  <Link prefetch={false} href={all} title="Done units include partially completed orders">
+                    Done<strong className="text-ok-fg">{l.none ? "—" : fmt(l.done)}</strong>
+                  </Link>
+                  <Link prefetch={false} href={tracker(l.key)} title="Planned minus done">
+                    Remaining<strong>{l.none ? "—" : fmt(l.remaining)}</strong>
+                  </Link>
+                </div>
+                <Link prefetch={false} href={all} className="block text-fine text-muted"
+                  title="Average progress of all components, every stage counted">
+                  <span className="flex items-baseline justify-between mb-1.5">
+                    Achievement <b className="text-md tabnum" style={{ color: LINE_INK[l.key] }}>{formatPercent(l.achievement)}</b>
+                  </span>
+                  <Meter value={l.achievement ?? 0} color={LINE_COLOR[l.key]} />
+                </Link>
+              </article>
             );
           })}
-          {/* TX Done / open / finished go by the MTR: up to when it has deliveries (audit LOG-6) */}
-          {mtrTo && <p className="text-xs text-center" role="note"><MtrNote mtrTo={mtrTo} papersTo={rep.days[0] !== undefined ? isoOf(rep.days[0]) : null} countedTo={day || null} /></p>}
         </div>
+        {mtrTo && <p className="flex items-start gap-1.5 text-fine text-muted" role="note">
+          <Info size={14} className="shrink-0 mt-0.5" aria-hidden />
+          <MtrNote mtrTo={mtrTo} papersTo={rep.days[0] !== undefined ? isoOf(rep.days[0]) : null} countedTo={day || null} />
+        </p>}
       </Section>
 
-      <Section title="The report day" sub={`${dayName} · ${rep.shift.label}`}>
-        <div className="grid gap-2 grid-cols-2 sm:grid-cols-4 lg:grid-cols-7">
-          <Tile href={`/shifts?${new URLSearchParams({ day, view: "downtime" })}`} label="Machines / stations" value={fmt(v.day.machines)} sub={`${v.day.entries} log entries${v.day.issues ? ` · ${v.day.issues} with issues` : ""}`} />
-          {DAY_STEPS.map(([s, done]) => (
-            <Tile key={s} href={dayLog} label={`Pieces ${done}`} value={fmt(v.day.pcs[s] ?? 0)}
-              sub={`Day ${fmt(v.day.pcsDay[s])} · Night ${fmt(v.day.pcsNight[s])}`} />
-          ))}
-          <Tile href={tracker("TX", "all")} label="Supplied to Area 2" value={fmt(v.day.supplied)} sub={`${v.day.mtrLines} MTR lines`} />
-          <Tile href={`/shifts?${new URLSearchParams({ day })}`} label="Workers present" value={fmt(v.day.present)} sub={`TR ${v.day.presentTR} · LV/MB ${v.day.presentLV} · absent ${v.day.absent}`}
+      <Section title="Daily production" sub={`${dayName} · ${rep.shift.label} · all plan months`}>
+        <KpiStrip className="dash-day">
+          <Tile href={`/shifts?${new URLSearchParams({ day, view: "downtime" })}`} icon={<Cog size={16} />} label="Machines / stations" value={fmt(v.day.machines)} sub={`${v.day.entries} log entries${v.day.issues ? ` · ${v.day.issues} flagged` : ""}`} />
+          {DAY_STEPS.map(([s, done]) => {
+            const Stage = STAGE_ICON[s === "Cutting" ? "Cut" : s];
+            return <Tile icon={<Stage size={16} />} key={s} href={dayLog(s)} label={`Pieces ${done}`} value={fmt(v.day.pcs[s] ?? 0)}
+              sub={rep.shift.id === "full" ? `Day ${fmt(v.day.pcsDay[s])} · Night ${fmt(v.day.pcsNight[s])}` : `${rep.shift.label} shift`} />;
+          })}
+          <Tile href={`/log/mtr?${new URLSearchParams({ from: day, to: day })}`} icon={<Truck size={16} />} label="Supplied to Area 2" value={fmt(v.day.supplied)} sub={`${v.day.mtrLines} MTR rows · full day`} />
+          <Tile href={`/log?${new URLSearchParams({ day, kind: "att", ...(rep.shift.id === "full" ? {} : { shift: rep.shift.label }) })}`} icon={<Users size={16} />} label="Workers present" value={fmt(v.day.present)} sub={`TR ${v.day.presentTR} · LV/MB ${v.day.presentLV} · absent ${v.day.absent}`}
             alert={noAttendance.length ? `${noAttendance.length} shift${noAttendance.length === 1 ? "" : "s"} with production, no attendance paper` : undefined} />
-        </div>
+        </KpiStrip>
       </Section>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -152,8 +204,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </Table>
         </Section>
 
-        <Section title="Output vs target" sub={`${dayName} · complete units made`}>
-          <div className="space-y-3 rounded-card border p-3">
+        <Section title="Output vs target" sub={`${dayName} · ${rep.shift.label} vs daily target · ${scope}`}>
+          <div className="dash-chart">
             {v.lines.map((l) => {
               const f = l.target ? l.madeToday / l.target : null;
               return (
@@ -182,7 +234,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             { n: l.done, name: "Done", color: LINE_COLOR[l.key] }, { n: l.remaining, name: "Remaining", color: "var(--border-strong)" }] }))} />
         </Section>
         <Section title="Pieces per stage" sub={`${dayName} · Day vs Night`}>
-          <Bars rows={DAY_STEPS.map(([s]) => ({ label: s, href: dayLog, parts: [
+          <Bars rows={DAY_STEPS.map(([s]) => ({ label: s, href: dayLog(s, true), parts: [
             { n: v.day.pcsDay[s], name: "Day", color: "var(--viz-5)" }, { n: v.day.pcsNight[s], name: "Night", color: "var(--viz-4)" }] }))} />
         </Section>
       </div>
@@ -239,23 +291,24 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
 function Section({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
   return (
-    <section className="min-w-0 space-y-2" aria-label={title}>
-      <h2 className="flex flex-wrap items-baseline gap-x-2 text-sm font-bold">{title}{sub && <span className="text-xs font-normal text-muted">{sub}</span>}</h2>
+    <section className="dash-section min-w-0 space-y-2" aria-label={title}>
+      <h2 className="flex flex-wrap items-baseline gap-x-3">{title}{sub && <span className="text-xs font-normal text-muted">{sub}</span>}</h2>
       {children}
     </section>
   );
 }
 
-function Tile({ href, label, value, sub, tone, meter, color, alert }: { href?: string; label: string; value: string; sub: string; tone?: "ok" | "bad"; meter?: number | null; color?: string; alert?: string }) {
-  const body = <>
-    <div className="text-xs text-muted">{label}</div>
-    <div className={`kpi-value ${tone === "bad" ? "text-bad-fg" : tone === "ok" ? "text-ok-fg" : ""}`}>{value}</div>
-    {meter !== undefined && <Meter value={meter ?? 0} color={color} size="sm" className="mt-1" />}
-    <div className="mt-0.5 line-clamp-2 text-label text-muted">{sub}</div>
-    {alert && <div className="mt-0.5 flex items-start gap-1 text-label font-semibold text-bad-fg"><AlertTriangle size={12} aria-hidden className="mt-px shrink-0" />{alert}</div>}
-  </>;
-  const title = `${label}: ${value} · ${sub}${alert ? ` · ${alert}` : ""}`;
-  return href ? <Link prefetch={false} href={href} className="kpi dash-tile block" title={title}>{body}</Link> : <div className="kpi" title={title}>{body}</div>;
+function Tile({ href, icon, label, value, sub, alert }: { href: string; icon: ReactNode; label: string; value: string; sub: string; alert?: string }) {
+  return (
+    <Link prefetch={false} href={href} className="dash-tile">
+      <Kpi label={<><span aria-hidden>{icon}</span>{label}</>} value={value}>
+        <div className="mt-1 text-label text-muted tabnum">{sub}</div>
+        {alert && <div className="mt-1 flex items-start gap-1 text-label font-semibold text-bad-fg">
+          <AlertTriangle size={12} aria-hidden className="mt-px shrink-0" />{alert}
+        </div>}
+      </Kpi>
+    </Link>
+  );
 }
 
 function Table({ head, caption, children }: { head: string[]; caption?: string; children: ReactNode }) {
@@ -276,7 +329,7 @@ function Table({ head, caption, children }: { head: string[]; caption?: string; 
 function Bars({ rows }: { rows: { label: string; href?: string; parts: { n: number; name: string; color: string }[] }[] }) {
   const max = Math.max(1, ...rows.map((r) => r.parts.reduce((s, p) => s + p.n, 0)));
   return (
-    <div className="space-y-3 rounded-card border p-3">
+    <div className="dash-chart">
       {rows.map((r) => {
         const total = r.parts.reduce((s, p) => s + p.n, 0);
         return (

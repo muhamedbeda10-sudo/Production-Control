@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Eye, EyeOff, Loader2, LogIn } from "lucide-react";
-import { FormError } from "@/components/primitives";
+import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
+import { Button, FormError, IconButton, Input } from "@/components/primitives";
 import { loginAction } from "./actions";
 
 // The sign-in form: an email, a password that can be shown while it is typed,
@@ -24,46 +24,33 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4" noValidate={false}>
-      <label className="block">
-        <span className="field-label">Email</span>
-        <input
-          name="email"
-          type="email"
-          autoComplete="username"
-          required
-          autoFocus
-          className="w-full px-3 py-2.5 text-read font-semibold ltr"
-          placeholder="you@gmail.com"
-        />
-      </label>
-      <label className="block">
-        <span className="field-label">Password</span>
-        <span className="relative block">
-          <input
-            name="password"
-            type={show ? "text" : "password"}
-            autoComplete="current-password"
-            required
-            className="w-full px-3 py-2.5 pe-11 text-read font-semibold ltr"
-            placeholder="••••••••"
-          />
-          <button
-            type="button"
+    <form onSubmit={onSubmit} className="login-form">
+      <div>
+        <label htmlFor="login-email">Email address</label>
+        <div className="login-control">
+          <Mail size={18} aria-hidden />
+          <Input id="login-email" name="email" type="email" autoComplete="username"
+            required autoFocus placeholder="name@company.com" />
+        </div>
+      </div>
+      <div>
+        <label htmlFor="login-password">Password</label>
+        <div className="login-control">
+          <LockKeyhole size={18} aria-hidden />
+          <Input id="login-password" name="password" type={show ? "text" : "password"}
+            autoComplete="current-password" required placeholder="Enter your password" />
+          <IconButton
+            icon={show ? EyeOff : Eye}
+            label={show ? "Hide the password" : "Show the password"}
+            size="md"
             onClick={() => setShow((v) => !v)}
-            className="icon-btn icon-btn-md absolute end-1.5 top-1/2 -translate-y-1/2"
-            aria-label={show ? "Hide the password" : "Show the password"}
-            title={show ? "Hide the password" : "Show the password"}
-          >
-            {show ? <EyeOff size={17} /> : <Eye size={17} />}
-          </button>
-        </span>
-      </label>
+          />
+        </div>
+      </div>
       <FormError error={error} />
-      <button type="submit" disabled={pending} className="btn btn-primary w-full py-2.5 text-read">
-        {pending ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <LogIn size={16} aria-hidden />}
-        {pending ? "Signing in…" : "Sign in"}
-      </button>
+      <Button type="submit" variant="primary" busy={pending} busyLabel="Signing in…">
+        Sign in <ArrowRight size={18} aria-hidden />
+      </Button>
     </form>
   );
 }

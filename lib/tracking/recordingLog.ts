@@ -4,6 +4,7 @@
 // the engine's inner file, not its entry: the Log screen loads this file in the browser (#291)
 import type { Cell, LogCheck, OrderFigures, TrackOutput } from "./engine";
 import { ATT_COLS as ATT_COL, LOG_COLS as LOG, PMAP_COLS, WEEKLY_COLS as WEEK, ZERO_COLS as ZERO } from "./engine/inputs/tables";
+import { paperPieces, partNos } from "@/lib/domain/rules/partNumbers";
 import { isoOf } from "@/lib/domain/dates";
 import { fgLine } from "./paperLine";
 import { SHIFT_NAMES, type LogDraft } from "./intake";
@@ -336,6 +337,11 @@ export interface SummaryDept {
   machines: { machine: string; rows: LogEntry[]; qty: number }[];
 }
 
+export function recordedPieces(e: Pick<LogEntry, "qty" | "partsNo">): number | null {
+  const parts = partNos(e.partsNo);
+  return e.qty === null || parts === null ? null : paperPieces(e.qty, parts);
+}
+
 /** The day summary (Beda 10-12 04:50-04:52): everything recorded on a day (one shift or both), by line and department:
  *  who was there (the attendance rows), the shifts ticked "No production" and what each machine made (the production rows); voided rows left out. */
 export function daySummary(entries: readonly LogEntry[], att: readonly AttEntry[], shift = "", zero: readonly ZeroEntry[] = []): SummaryDept[] {
@@ -356,7 +362,7 @@ export function daySummary(entries: readonly LogEntry[], att: readonly AttEntry[
     let m = d.machines.find((x) => x.machine === name);
     if (!m) d.machines.push((m = { machine: name, rows: [], qty: 0 }));
     m.rows.push(e);
-    m.qty += e.qty ?? 0;
+    m.qty += recordedPieces(e) ?? 0;
   }
   const order = (d: SummaryDept) => (d.machines.length ? 0 : 1);
   return [...depts.values()].sort((a, b) => a.line.localeCompare(b.line) * -1 || order(a) - order(b) || a.dept.localeCompare(b.dept));

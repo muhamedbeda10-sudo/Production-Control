@@ -19,7 +19,7 @@ export const FILTER_PARAMS = {
   orders: { q: "q", source: "source" },
   "orders.weekly": { q: "q" },
   // the Log's line is not ?line=: that one is the active line of a line screen (the proxy reads it)
-  log: { q: "q", line: "lineOf", shift: "shift", stage: "stage", changed: "changed", voided: "voided" },
+  log: { kind: "kind", output: "output", q: "q", line: "lineOf", shift: "shift", stage: "stage", changed: "changed", voided: "voided" },
   // the Log's Machine output and MTR views (#454, #456); their period is ?from=&to= (the date filter's own)
   machines: { q: "q", line: "lineOf", machine: "machine", stage: "stage" },
   mtr: { q: "q", gone: "gone" },
@@ -45,7 +45,7 @@ export function filtersOnlyDiffer(from: string, to: string): boolean {
   const [fp, fq = ""] = from.split("?"), [tp, tq = ""] = to.split("?");
   if (fp !== tp) return false;
   const a = new URLSearchParams(fq), b = new URLSearchParams(tq);
-  return [...new Set([...a.keys(), ...b.keys()])].every((k) => a.get(k) === b.get(k) || ALL_PARAMS.has(k));
+  return [...new Set([...a.keys(), ...b.keys()])].every((k) => a.get(k) === b.get(k) || (k !== "output" && ALL_PARAMS.has(k)));
 }
 
 /** The query with one filter set: a value at its start is left out, so an

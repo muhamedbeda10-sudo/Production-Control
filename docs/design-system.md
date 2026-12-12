@@ -14,6 +14,12 @@ Build from these parts only; a new pattern is a PR to this file first. Kit = `co
 10. **Figures and states:** `Num`; `Badge` for every status (tone success / warning / danger / info / neutral; `STATUS_TONE` maps the domain's ok / warn / bad / info / muted; `badgeClass` for a control drawn as one), never the `pill` class by hand; `KpiStrip` + `Kpi` for a row of figures (`hint` for the hover, `children` under the figure, such as a meter); `ProgressRing`; `TableSkeleton`, `ErrorState`, `TableEmpty`.
 11. **Charts:** `ResponsiveContainer` only from `components/charts/zoom.tsx`.
 
+## Production views
+
+Group planned, done and remaining units by line. Keep achievement separate because it includes unfinished stages. State the report day, shift and plan month beside the figures they affect. A daily total covers all plan months. A missing day has an empty state and a way back to the last recorded day.
+
+Keep the paper quantity visible when showing its piece count. For a row with several part numbers, show the multiplier during review and the resulting pieces in the Log. Keep the reset action visible when phone filters fold.
+
 ## Checks
 
 - ESLint (`eslint.config.mjs`): `no-restricted-syntax` UI rules (warnings until a family reaches 0, then errors).

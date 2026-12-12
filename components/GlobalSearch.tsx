@@ -6,7 +6,7 @@ import { Boxes, ClipboardList, History, PanelsTopLeft, Route, Search, Table2, ty
 import { Modal } from "@/components/Modal";
 import { EmptyState } from "@/components/primitives";
 import {
-  DEST_LABEL, OPEN_SEARCH_EVENT, SEARCH_MIN, readRecent, searchHits, withRecent,
+  DEST_LABEL, SEARCH_MIN, readRecent, searchHits, withRecent,
   type SearchAccess, type SearchCode, type SearchDest, type SearchHit, type SearchOrder, type SearchPage, type SearchTarget,
 } from "@/lib/domain/globalSearch";
 
@@ -32,28 +32,6 @@ const recentKey = (userId: number) => `gs:recent:${userId}`;
 /** The registry is asked once typing pauses, not on every letter. */
 const SETTLE_MS = 200;
 
-export function useGlobalSearch(pages: SearchPage[], userId: number): { show: () => void; modal: React.ReactNode } {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // the key's place on the keyboard, so it answers under an Arabic layout too
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === "KeyK") {
-        e.preventDefault();
-        setOpen(true);
-      }
-    };
-    // the AI ring's Search tile asks for it by an event
-    const onAsk = () => setOpen(true);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener(OPEN_SEARCH_EVENT, onAsk);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener(OPEN_SEARCH_EVENT, onAsk);
-    };
-  }, []);
-  return { show: () => setOpen(true), modal: open ? <SearchBox pages={pages} userId={userId} onClose={() => setOpen(false)} /> : null };
-}
-
 type Found = { q: string; orders: SearchOrder[]; codes: SearchCode[]; can: SearchAccess; failed: boolean };
 const NOTHING: Found = { q: "", orders: [], codes: [], can: {}, failed: false };
 const hitsOf = (pages: SearchPage[], f: Found, q: string) => searchHits(pages, f.orders, f.codes, q, f.can);
@@ -62,7 +40,7 @@ function storedRecent(userId: number): SearchHit[] {
   try { return readRecent(localStorage.getItem(recentKey(userId))); } catch { return []; }
 }
 
-function SearchBox({ pages, userId, onClose }: { pages: SearchPage[]; userId: number; onClose: () => void }) {
+export function SearchBox({ pages, userId, onClose }: { pages: SearchPage[]; userId: number; onClose: () => void }) {
   const router = useRouter();
   const id = useId();
   const [text, setText] = useState("");
