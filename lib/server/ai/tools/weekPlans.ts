@@ -35,12 +35,12 @@ export const getMaterialNeed: ReadTool<{ plan_id?: number }> = {
   kind: "read", cacheable: true, name: "get_material_need", title: "Reading the plate the cutting plan needs",
   access: "machinePlan.read",
   description:
-    "The plate a cutting plan on the machines needs (#528), by material, thickness and sheet size: sheets to issue (the planner's own day issue tables: whole nested sheets where a day is nested, else the parts' area over the sheet at the plan's utilization), net = the parts' area in sheets, weight in kg (sheets x sheet area x thickness x 7.85 kg/m²/mm carbon, 7.93 stainless), and the plan days that use it; totals. plan_id = a Machine plan's id, else the newest plan on the machines (the coming days'). The app keeps no plate stock: compare with the store yourself and say so. Transformers only: the LV panels and meter boxes have no cutting plan yet (#507).",
+    "The plate the cutting plans on the machines still need from today on (#528), by material, thickness and sheet size: sheets to issue (the planner's own day issue tables: whole nested sheets where a day is nested, else the parts' area over the sheet at the plan's utilization), net = the planner's net sheets (parts' area), weight in kg (sheets x sheet area x thickness x density: 7.85 kg/m²/mm carbon steel incl. GI / Aluzinc, 7.93 stainless, 2.70 aluminium), and the days that use it; totals. unread > 0 = rows whose sheets the plan file did not calculate: say the need is incomplete. plan_id = one Machine plan; else every plan on the machines. Days already passed are left out. The app keeps no plate stock: compare with the store yourself and say so. Transformers only: the LV panels and meter boxes have no cutting plan yet (#507).",
   schema: { type: "object", additionalProperties: false, properties: { plan_id: { type: "integer", minimum: 1 } } },
   run: guarded(async (i, ctx) => {
     const n = await planPlateNeed(i.plan_id, ctx.signal);
     if (typeof n === "string") return { ok: false, text: n };
-    return json({ ...n, lines: "TR only" }, [{ label: `Machine plan ${n.plan.name}`, href: `/cutplan?plan=${n.plan.id}` }]);
+    return json({ ...n, lines: "TR only" }, n.plans.map((p) => ({ label: `Machine plan ${p.name}`, href: `/cutplan?plan=${p.id}` })));
   }, "read the plate the plan needs"),
 };
 
