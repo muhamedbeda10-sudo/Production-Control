@@ -8,7 +8,7 @@ import { N, blank, col, eq, isNum, lc, padRow, str, trimS, fmtInt, type Cell, ty
 import { fmtDMY, monthLabel } from "../dates";
 import { PLAN, STAGE_ORDER, type Line } from "../layout";
 import { keyMark } from "./format";
-import { isNK } from "../stages";
+import { isNK, mapFor } from "../stages";
 import { nextUnitMarks } from "../../../domain/rules/nextUnit";
 import type { OrderStage, Order, PartsMap, Placed, PlanOut, CalcNum, PcsGot, LogView, OrderPart, OrderParts, OrderPartsComponent, OrderPartsStage } from "../types";
 
@@ -25,11 +25,12 @@ export interface DetailsReportDeps extends LogView {
   placedRow: (Placed | null)[];
   planOut: Record<Line, PlanOut>;
   pmap: Record<string, PartsMap>;
+  /** plan tab | stage | component recorded by Parts # on some paper (the part-level buckets), lower case. */
+  partStages: Record<string, true>;
 }
 
 export function detailsReport(ctx: DetailsReportDeps) {
-  const { fgBom, legName, log, logIJ, logX, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, calc } = ctx;
-
+  const { fgBom, legName, log, logIJ, logX, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, calc, partStages } = ctx;
   // the same blocks by name (#390: the Parts window), built in the same pass as the tab so the two never differ
   const parts: OrderParts[] = [];
   function detailsTab() {
@@ -85,7 +86,10 @@ export function detailsReport(ctx: DetailsReportDeps) {
           const st = stageOf(c, false);
           if (o.tab === 'TX' && eq(c.stage, 'Bending')) return; // TX Bending = Cutting (D148): the parts are under Cutting
           const g = got[lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part)];
-          const map = g ? g.map : (o.tab === 'TX' && eq(c.stage, 'Cutting') && units < c.qty ? pmap[lc(str(col(o.row, PLAN.TX.bom)) + '|' + str(c.part))] : null);
+          // an open stage recorded by Parts # lists its whole map, the parts not started too (Beda 12-12, #474): TX cutting, and
+          // any stage of its line some paper records by Parts #
+          const byParts = o.tab === 'TX' && eq(c.stage, 'Cutting') || partStages[lc(o.tab + '|' + str(c.stage) + '|' + str(c.part))] === true;
+          const map = g ? g.map : (byParts && units < c.qty ? mapFor(pmap, o.bom || o.fg, o.fg, o.line, c.part) : null);
           if (!map) return;
           Object.keys(map).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
             const p = map[n].pcs, need = c.qty * p, d = pcsDone(c, map, n, units, g ? g.loose[n] : 0, 1e12), conv = !!(g && g.conv);
