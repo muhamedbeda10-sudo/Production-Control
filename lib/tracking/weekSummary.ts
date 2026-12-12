@@ -56,7 +56,8 @@ export interface WeekSummary {
    *  read. */
   stops: {
     hours: number; causes: Pick<DowntimeCause, "code" | "label" | "hours" | "stops">[]; machines: MachineStopRank[];
-    trend?: { top: MachineTrend | null; growing: MachineTrend[] };
+    /** `cut`: the week is still running (its top is the week so far; nothing is called growing). */
+    trend?: { top: MachineTrend | null; growing: MachineTrend[]; cut: boolean };
   } | null;
 }
 
@@ -111,10 +112,13 @@ export function weekSummaryMarkdown(s: WeekSummary, lines: readonly ProductLine[
     if (!s.stops.causes.length) out.push("- No unplanned stop recorded.");
     else {
       out.push(`- ${formatQty(s.stops.hours)} machine-hours lost: ${s.stops.causes.slice(0, 3).map((c) => `${c.label} ${formatQty(c.hours)} h`).join(" · ")}`);
-      if (s.stops.machines.length) out.push(`- Most stopped: ${s.stops.machines.slice(0, 3).map((m) => `${m.machine} ${formatQty(m.hours)} h`).join(" · ")}`);
+      const top = s.stops.trend?.top, so = s.stops.trend?.cut ? " so far this week" : "";
+      // the most stopped against its own usual week (#532), over the weeks it has stopped in of the TREND_WEEKS before
+      const usual = (m: MachineStopRank) => top && top.machine === m.machine && top.dept === m.dept
+        ? ` (${so ? `${so.trim()}; ` : ""}usual ${top.usualWeeks ? `${formatQty(top.usual)} h a week over ${top.usualWeeks} of the ${TREND_WEEKS} weeks before` : `none in the ${TREND_WEEKS} weeks before`})` : "";
+      if (s.stops.machines.length) out.push(`- Most stopped: ${s.stops.machines.slice(0, 3).map((m) => `${m.machine} ${formatQty(m.hours)} h${usual(m)}`).join(" · ")}`);
     }
     const t = s.stops.trend;
-    if (t?.top) out.push(`- ${t.top.machine}, the most stopped: ${formatQty(t.top.hours)} h against its usual ${formatQty(t.top.usual)} h a week (the ${TREND_WEEKS} weeks before).`);
     for (const g of t?.growing ?? []) out.push(`- ${g.machine}'s stops grow week on week: ${[...g.before.slice(-2), g.hours].map((h) => `${formatQty(h)} h`).join(" → ")}.`);
   }
   return out.join("\n");

@@ -181,8 +181,10 @@ export interface MachineTrend {
   hours: number;
   /** The same in each of the TREND_WEEKS weeks before, oldest first (0 for a week with none). */
   before: number[];
-  /** The mean of `before`: its usual week. */
+  /** Its usual week: the mean of `before` from its first week with a stop (a machine new to the records is not read
+   *  as stopping 0 h before it), over `usualWeeks` weeks; 0 over 0 when it had none. */
   usual: number;
+  usualWeeks: number;
 }
 
 /** The machines' unplanned stops of a week against their own weeks before: the machine that stopped most in the week
@@ -193,7 +195,9 @@ export function machineStopTrend(weeks: readonly (readonly MachineStopRow[])[], 
   const per = weeks.map((rows) => new Map(stopsByMachine(rows, Infinity).map((m) => [`${m.dept}|${m.machine}`, m])));
   const trend = (m: MachineStopRank): MachineTrend => {
     const before = per.slice(1).map((w) => w.get(`${m.dept}|${m.machine}`)?.hours ?? 0).reverse();
-    return { machine: m.machine, dept: m.dept, hours: m.hours, before, usual: before.length ? minuteHours(before.reduce((s, h) => s + h, 0) / before.length) : 0 };
+    const since = before.slice(Math.max(0, before.findIndex((h) => h > 0)));
+    const usualWeeks = before.some((h) => h > 0) ? since.length : 0;
+    return { machine: m.machine, dept: m.dept, hours: m.hours, before, usual: usualWeeks ? minuteHours(since.reduce((s, h) => s + h, 0) / usualWeeks) : 0, usualWeeks };
   };
   const now = [...(per[0]?.values() ?? [])].map(trend); // most hours first (stopsByMachine's order)
   const grows = (t: MachineTrend) => {

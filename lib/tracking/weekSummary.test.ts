@@ -65,9 +65,11 @@ describe("the week's summary (#530)", () => {
     expect(md).not.toContain("**LV");
     expect(weekSummaryMarkdown({ ...s, stops: null })).not.toContain("Machine stops");
     // against the weeks before (#532)
-    const trend = { top: { machine: "BOD1", dept: "Cut", hours: 8, before: [1, 2, 2, 3], usual: 2 }, growing: [{ machine: "BOD1", dept: "Cut", hours: 8, before: [1, 2, 2, 3], usual: 2 }] };
+    const bod1 = { machine: "BOD1", dept: "Cut", hours: 8, before: [1, 2, 2, 3], usual: 2, usualWeeks: 4 };
+    const trend = { top: bod1, growing: [bod1], cut: false };
     const md2 = weekSummaryMarkdown({ ...s, stops: { ...stops, trend } }, ["TR"]);
-    expect(md2).toContain("BOD1, the most stopped: 8 h against its usual 2 h a week (the 4 weeks before)");
+    expect(md2).toContain("Most stopped: BOD1 8 h (usual 2 h a week over 4 of the 4 weeks before)");
+    expect(weekSummaryMarkdown({ ...s, stops: { ...stops, trend: { top: { ...bod1, before: [0, 0, 0, 0], usual: 0, usualWeeks: 0 }, growing: [], cut: true } } }, ["TR"])).toContain("BOD1 8 h (so far this week; usual none in the 4 weeks before)");
     expect(md2).toContain("BOD1's stops grow week on week: 2 h → 3 h → 8 h");
   });
 });

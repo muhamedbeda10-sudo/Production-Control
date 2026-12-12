@@ -74,7 +74,10 @@ describe("machineStopTrend (#532)", () => {
       [stop("BOD1", 2)],
     ];
     const t = machineStopTrend(weeks);
-    expect(t.top).toEqual({ machine: "BOD1", dept: "Cut", hours: 8, before: [2, 0, 2, 4], usual: 2 });
+    expect(t.top).toEqual({ machine: "BOD1", dept: "Cut", hours: 8, before: [2, 0, 2, 4], usual: 2, usualWeeks: 4 });
+    // PUNCH first stopped 2 weeks ago: its usual week is over those 2, not 4
+    const punch = machineStopTrend([[stop("PUNCH", 3)], ...weeks.slice(1)]).top!;
+    expect([punch.before, punch.usual, punch.usualWeeks]).toEqual([[0, 0, 3, 2.5], 2.75, 2]);
     // BOD1 2 -> 4 -> 8 grows; PUNCH 3 -> 2.5 -> 3 does not (no rise two weeks running), nor does a rise under GROW_MIN_H
     expect(t.growing.map((g) => g.machine)).toEqual(["BOD1"]);
     expect(machineStopTrend([[stop("A", 2.5)], [stop("A", 2)], [stop("A", 1)]]).growing).toEqual([]);
