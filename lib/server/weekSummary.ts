@@ -1,10 +1,9 @@
 import "server-only";
 import { factoryDayISO, isoOf } from "@/lib/domain/dates";
-import { TREND_WEEKS, machineStopTrend, stopsPareto, type MachineTrend } from "@/lib/domain/downtime";
-import { addDaysISO } from "@/lib/domain/dateSlicer";
+import { machineStopTrend, stopsPareto, type MachineTrend } from "@/lib/domain/downtime";
 import { round1 } from "@/lib/domain/shifts";
 import { managementReport } from "@/lib/tracking/managementReport";
-import { sheetOfWeek, weekDays, weekSummaryOf, type WeekSummary } from "@/lib/tracking/weekSummary";
+import { sheetOfWeek, trendWeeks, weekDays, weekSummaryOf, type WeekSummary } from "@/lib/tracking/weekSummary";
 import { stopHoursByWindow } from "./downtime";
 import { engineWeekly, recordedDays, reportFor } from "./tracking";
 
@@ -28,13 +27,11 @@ const trendOf = (weeks: Parameters<typeof machineStopTrend>[0], cut: boolean) =>
 
 /** The summary of the factory week `from`..`to` (ISO; `to` at most today). Null when no inputs are loaded. */
 export async function weekSummary(from: string, to: string, now: Date): Promise<WeekSummary | null> {
-  const cut = addDaysISO(from, 6) >= factoryDayISO(now); // its Friday not over yet
-  // the week, then the TREND_WEEKS whole weeks before it, newest first (#532)
-  const weeks = [{ from, to }, ...Array.from({ length: TREND_WEEKS }, (_, i) => ({ from: addDaysISO(from, -7 * (i + 1)), to: addDaysISO(from, -7 * i - 1) }))];
+  const { windows, cut } = trendWeeks(from, to, factoryDayISO(now));
   const [days, sheet, [stops, ...earlier]] = await Promise.all([
     recordedDays(),
     engineWeekly(null, to).catch((e) => { console.error("week summary: the weekly view failed", e); return null; }),
-    stopHoursByWindow(weeks, now),
+    stopHoursByWindow(windows, now),
   ]);
   if (!days) return null;
   const { end, before } = weekDays(days.map(isoOf), from, to);

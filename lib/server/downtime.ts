@@ -73,7 +73,8 @@ export async function stopHoursIn(fromISO: string, toISO: string, now: Date) {
 /** The same for several windows from one read (the week's summary's weeks, #532): each window's stops, cut to it. */
 export async function stopHoursByWindow(windows: readonly { from: string; to: string }[], now: Date) {
   if (!windows.length) return [];
-  const from = windows.reduce((m, w) => (w.from < m ? w.from : m), windows[0].from), to = windows.reduce((m, w) => (w.to > m ? w.to : m), windows[0].to);
+  const from = windows.map((w) => w.from).sort()[0];
+  const to = windows.map((w) => w.to).sort().at(-1)!;
   const rows = await prisma.machineDowntime.findMany({
     where: downtimeWindowWhere(from, to),
     select: { date: true, hours: true, startTime: true, endTime: true, endsNextDay: true, isOpen: true, endDate: true, reasonCode: true, reason: true, customDept: true, customName: true, machine: { select: { dept: true, code: true } } },

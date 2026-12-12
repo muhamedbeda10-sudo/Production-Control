@@ -127,11 +127,14 @@ export interface MachineStopRank {
 /** The machines that stood still the most — unplanned stops only, most
  *  hours first, the top `top`. A machine shared by the two lines is one
  *  machine here: a stop is recorded on the machine, never on a line. */
+/** One machine across the stops' rows and weeks (a custom asset is told apart by its department). */
+const machineKey = (m: { dept: string; machine: string }) => `${m.dept}|${m.machine}`;
+
 export function stopsByMachine(rows: readonly MachineStopRow[], top = 5): MachineStopRank[] {
   const acc = new Map<string, MachineStopRank>();
   for (const r of rows) {
     if (isPlannedCode(r.reasonCode) || !(r.hours > 0)) continue;
-    const k = `${r.dept}|${r.machine}`;
+    const k = machineKey(r);
     const cur = acc.get(k) ?? { machine: r.machine, dept: r.dept, hours: 0, stops: 0, share: 0 };
     cur.hours += r.hours;
     cur.stops += 1;
@@ -192,17 +195,18 @@ export interface MachineTrend {
  *  least), most hours first. `weeks[0]` = the week's stops, then the weeks before it, newest first. A week still running
  *  (`cut`) is set against whole weeks, so nothing is called growing on it. */
 export function machineStopTrend(weeks: readonly (readonly MachineStopRow[])[], cut = false): { top: MachineTrend | null; growing: MachineTrend[] } {
-  const per = weeks.map((rows) => new Map(stopsByMachine(rows, Infinity).map((m) => [`${m.dept}|${m.machine}`, m])));
+  const [week = [], ...earlier] = weeks;
+  const hoursBefore = earlier.map((rows) => new Map(stopsByMachine(rows, Infinity).map((m) => [machineKey(m), m.hours])));
   const trend = (m: MachineStopRank): MachineTrend => {
-    const before = per.slice(1).map((w) => w.get(`${m.dept}|${m.machine}`)?.hours ?? 0).reverse();
-    const since = before.slice(Math.max(0, before.findIndex((h) => h > 0)));
-    const usualWeeks = before.some((h) => h > 0) ? since.length : 0;
-    return { machine: m.machine, dept: m.dept, hours: m.hours, before, usual: usualWeeks ? minuteHours(since.reduce((s, h) => s + h, 0) / usualWeeks) : 0, usualWeeks };
+    const before = hoursBefore.map((w) => w.get(machineKey(m)) ?? 0).reverse();
+    const first = before.findIndex((h) => h > 0);
+    const since = first < 0 ? [] : before.slice(first);
+    return { machine: m.machine, dept: m.dept, hours: m.hours, before, usual: since.length ? minuteHours(since.reduce((s, h) => s + h, 0) / since.length) : 0, usualWeeks: since.length };
   };
-  const now = [...(per[0]?.values() ?? [])].map(trend); // most hours first (stopsByMachine's order)
+  const now = stopsByMachine(week, Infinity).map(trend); // most hours first
   const grows = (t: MachineTrend) => {
-    const [w1, w2] = [t.before.at(-1) ?? 0, t.before.at(-2) ?? 0];
-    return t.before.length >= 2 && t.hours >= w1 + GROW_MIN_H && w1 > w2;
+    const w1 = t.before.at(-1), w2 = t.before.at(-2);
+    return w1 !== undefined && w2 !== undefined && t.hours >= w1 + GROW_MIN_H && w1 > w2;
   };
   return { top: now[0] ?? null, growing: cut ? [] : now.filter(grows) };
 }

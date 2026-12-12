@@ -16,6 +16,13 @@ export function summaryWeek(dayISO: string, todayISO: string): { from: string; t
   return { from, to: end < todayISO ? end : todayISO };
 }
 
+/** The windows the week's machine stops are set against (#532): the week, then the TREND_WEEKS whole factory weeks
+ *  before it, newest first; `cut` = the week is still running (its Friday is not over). */
+export function trendWeeks(from: string, to: string, todayISO: string): { windows: { from: string; to: string }[]; cut: boolean } {
+  const before = Array.from({ length: TREND_WEEKS }, (_, i) => summaryWeek(addDaysISO(from, -7 * (i + 1)), todayISO));
+  return { windows: [{ from, to }, ...before], cut: addDaysISO(from, 6) >= todayISO };
+}
+
 /** The recorded days the week's figures stand on (`days` ISO, newest first): the last one in the week (none: no paper in
  *  it) and the last one before it, the units counted from. */
 export function weekDays(days: readonly string[], from: string, to: string): { end: string | null; before: string | null } {
@@ -112,14 +119,12 @@ export function weekSummaryMarkdown(s: WeekSummary, lines: readonly ProductLine[
     if (!s.stops.causes.length) out.push("- No unplanned stop recorded.");
     else {
       out.push(`- ${formatQty(s.stops.hours)} machine-hours lost: ${s.stops.causes.slice(0, 3).map((c) => `${c.label} ${formatQty(c.hours)} h`).join(" · ")}`);
-      const top = s.stops.trend?.top, so = s.stops.trend?.cut ? " so far this week" : "";
-      // the most stopped against its own usual week (#532), over the weeks it has stopped in of the TREND_WEEKS before
-      const usual = (m: MachineStopRank) => top && top.machine === m.machine && top.dept === m.dept
-        ? ` (${so ? `${so.trim()}; ` : ""}usual ${top.usualWeeks ? `${formatQty(top.usual)} h a week over ${top.usualWeeks} of the ${TREND_WEEKS} weeks before` : `none in the ${TREND_WEEKS} weeks before`})` : "";
-      if (s.stops.machines.length) out.push(`- Most stopped: ${s.stops.machines.slice(0, 3).map((m) => `${m.machine} ${formatQty(m.hours)} h${usual(m)}`).join(" · ")}`);
+      // the most stopped (stopsByMachine's first) against its own usual week (#532)
+      const t = s.stops.trend, top = t?.top;
+      const usual = top && [t.cut && "so far this week", top.usualWeeks ? `usual ${formatQty(top.usual)} h a week over ${top.usualWeeks} of the ${TREND_WEEKS} weeks before` : `usual none in the ${TREND_WEEKS} weeks before`].filter(Boolean).join("; ");
+      if (s.stops.machines.length) out.push(`- Most stopped: ${s.stops.machines.slice(0, 3).map((m, i) => `${m.machine} ${formatQty(m.hours)} h${i === 0 && usual ? ` (${usual})` : ""}`).join(" · ")}`);
     }
-    const t = s.stops.trend;
-    for (const g of t?.growing ?? []) out.push(`- ${g.machine}'s stops grow week on week: ${[...g.before.slice(-2), g.hours].map((h) => `${formatQty(h)} h`).join(" → ")}.`);
+    for (const g of s.stops.trend?.growing ?? []) out.push(`- ${g.machine}'s stops grow week on week: ${[...g.before.slice(-2), g.hours].map((h) => `${formatQty(h)} h`).join(" → ")}.`);
   }
   return out.join("\n");
 }

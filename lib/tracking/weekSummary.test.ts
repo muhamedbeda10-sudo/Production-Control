@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MgmtLine, MgmtReport, MgmtRow, MgmtSummary } from "./managementReport";
-import { sheetOfWeek, summaryWeek, weekDays, weekSummaryMarkdown, weekSummaryOf } from "./weekSummary";
+import { sheetOfWeek, summaryWeek, trendWeeks, weekDays, weekSummaryMarkdown, weekSummaryOf } from "./weekSummary";
 import type { ProductLine } from "@/lib/domain/lines";
 
 const summary = (line: ProductLine, done: number, o: Partial<MgmtSummary> = {}): MgmtSummary => ({
@@ -71,5 +71,18 @@ describe("the week's summary (#530)", () => {
     expect(md2).toContain("Most stopped: BOD1 8 h (usual 2 h a week over 4 of the 4 weeks before)");
     expect(weekSummaryMarkdown({ ...s, stops: { ...stops, trend: { top: { ...bod1, before: [0, 0, 0, 0], usual: 0, usualWeeks: 0 }, growing: [], cut: true } } }, ["TR"])).toContain("BOD1 8 h (so far this week; usual none in the 4 weeks before)");
     expect(md2).toContain("BOD1's stops grow week on week: 2 h → 3 h → 8 h");
+  });
+});
+
+describe("trendWeeks (#532)", () => {
+  it("the week, then the 4 whole factory weeks before it; running while its Friday is not over", () => {
+    const t = trendWeeks("2026-12-05", "2026-12-09", "2026-12-09");
+    expect(t.windows).toEqual([
+      { from: "2026-12-05", to: "2026-12-09" }, { from: "2026-11-28", to: "2026-12-04" }, { from: "2026-11-21", to: "2026-11-27" },
+      { from: "2026-11-14", to: "2026-11-20" }, { from: "2026-11-07", to: "2026-11-13" },
+    ]);
+    expect(t.cut).toBe(true);
+    expect(trendWeeks("2026-12-05", "2026-12-11", "2026-12-11").cut).toBe(true); // Friday itself still runs
+    expect(trendWeeks("2026-12-05", "2026-12-11", "2026-12-12").cut).toBe(false);
   });
 });
