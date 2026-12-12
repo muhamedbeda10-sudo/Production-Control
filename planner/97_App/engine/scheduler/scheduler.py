@@ -832,9 +832,16 @@ def load_inputs(P, here):
 
 
 def write_rates(orders, runplan, mo_of):
+    """the rates pass's pseudo-day: every open unit, ONE entry per order line (model, SO, MO, assembly). An MO the weekly
+    sheet dates on several days is several orders of one line: as one entry each they were two blocks of rates rows
+    under one key, and what reads the rows by that key (the rough nesting preview, the batch study, rates_of) counted
+    the MO's pieces once per order (#510)."""
     os.makedirs(runplan, exist_ok=True)
-    json.dump({'RATES': [dict(model=o['model'], so=o['so'], mo=o.get('mo') or mo_of(o['model'], o['so']), assy=a, units=n)
-                         for o in orders for a, n in o['open'].items()]},
+    lines = {}
+    for o in orders:
+        for a, n in o['open'].items():
+            k = (o['model'], o['so'], o.get('mo') or mo_of(o['model'], o['so']), a); lines[k] = lines.get(k, 0) + n
+    json.dump({'RATES': [dict(model=m, so=so, mo=mo, assy=a, units=n) for (m, so, mo, a), n in lines.items()]},
               open(os.path.join(runplan, 'sched.json'), 'w', newline='\n'), indent=1)
 
 
