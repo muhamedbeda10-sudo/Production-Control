@@ -138,12 +138,18 @@ def main():
     FITR = rep.get('fit')                   # ADR 0067: a fit_nesting plan's own block (None for every other method)
     if FITR: print('fit_nesting (ADR 0067): sheets a day', FITR['sheets_per_day'], '| units cut ahead', FITR['ahead_units'], '| units over the day limit', FITR['over_units'],
                    '| sets moved later by the sheets limit', FITR['later_sets'], '| days', FITR['days_before'], '->', FITR['days_after'])
+    PICKS = (FITR or {}).get('picks')       # ADR 0069: the plan's own inputs on its order lines (None = none), as the build names them
+    PICKS = PICKS and dict(orders_first=[S.FN.line_text(x) for x in PICKS['orders_first']], oven_days=[f"{S.FN.line_text(x)} = {x['day']}" for x in PICKS['oven_days']],
+                           left_out=[S.FN.line_text(x) for x in PICKS['left_out']], late_units=PICKS['late_units'], late_units_without=PICKS['late_units_without'])
+    if PICKS: print("the plan's own inputs (ADR 0069): orders first", PICKS['orders_first'] or '-', '| oven days typed', PICKS['oven_days'] or '-',
+                    '| picked, nothing to cut in this plan', PICKS['left_out'] or '-', '| late units', PICKS['late_units'], f"(without them {PICKS['late_units_without']})")
     # Build info (build_xlsx3.py reads _run/plan/capacity.json): the day limits this plan was made with
     json.dump(dict(per_day_units=CAP['per_day_units'], capacity_overrides=[dict(date=str(k), units=v) for k, v in sorted(cap.items())],
                    sched_mode='default', tn_tc_same_day=True, week_priority=CAP['week_priority'], cb_own_days=CAP['cb_own'], sheets_per_day_limit=FITR['sheets_per_day'] if FITR else None, bodor_hours_limit=None, inputs_fingerprint=INP['fingerprint'],
                    week_end=rep['kpis'].get('week_end'), week_capacity=rep['kpis'].get('week_capacity'), overflow_units=rep['kpis'].get('overflow_units'), build_days=build_days_of(P),
                    # ADR 0067: the units a fit_nesting day holds over its day limit on purpose, per day and assembly
-                   **({'units_over_limit': {x['day']: x['over'] for x in rep['per_day'] if x.get('over')}} if FITR else {})),
+                   **({'units_over_limit': {x['day']: x['over'] for x in rep['per_day'] if x.get('over')}} if FITR else {}),
+                   **({'plan_picks': PICKS} if PICKS else {})),        # ADR 0069: shown by the release check and the workbook
               open(os.path.join(RUNPLAN, 'capacity.json'), 'w', newline='\n'), indent=1)
     os.makedirs(RUNPLAN, exist_ok=True)
     # audit 03-12 (Beda: overflow stays OUT of the workshop file): the build gets only the days up to the week end; the

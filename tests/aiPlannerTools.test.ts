@@ -156,6 +156,31 @@ describe("preview_plan", () => {
     const wrong = await start({ fit: { sheets_per_day: 80 } });                  // no method = by_model: refused before any run
     expect(wrong.r).toMatchObject({ ok: false }); expect(wrong.r.text).toMatch(/fit_nesting only/); expect(wrong.body).toBeUndefined();
   });
+  it("ADR 0069: an order the person names goes as the planner's own order line, and the preview says what it cost", async () => {
+    const picks = { orders_first: [{ model: "44004E13M12", so: "SO-1", mo: "45409", units: 13, first_day: "05-Dec Sat", last_day: "05-Dec Sat" }], oven_days: [], late_units: 12, late_units_without: 8, later: [] };
+    answer = (c) => {
+      if (c.url === "/api/busy") return { sim: false, compare: false };
+      if (c.url === "/api/demand/main-app") return { id: "D1" };
+      if (c.url === "/api/demand/preview?id=D1") return { ok: true, lines: [{ model: "44004E13M12", so: "SO-1", mo: "45409" }] };
+      if (c.url === "/api/backlog") return { rows: [{ model: "14002E13M13", so: "SO-3", mo: "44773", assy: "TN", open_units: 4 }] };
+      if (c.url === "/api/sim/start") return { sim_id: "S20261204-103000" };
+      return { sim_id: "S20261204-103000", running: false, result: { base: { kpis, per_day: perDay, sets_plan: [], late: [], overflow: [], fit: { picks } } }, params: { plan_method: "fit_nesting" } };
+    };
+    const start = async (fit: Record<string, unknown>) => {
+      calls.length = 0;
+      const p = previewPlan.run({ plan_method: "fit_nesting", fit }, ctx());
+      await vi.runAllTimersAsync();
+      return { r: await p, body: calls.find((c) => c.url === "/api/sim/start")?.body as Record<string, unknown> | undefined };
+    };
+    const ok = await start({ orders_first: [{ mo: "45409" }], oven_days: [{ mo: "44773", day: "2026-12-16" }] });      // the second is a backlog line
+    expect(ok.body).toMatchObject({ fit: { sheets_per_day: 90, change_min: 15, orders_first: [{ model: "44004E13M12", so: "SO-1", mo: "45409" }], oven_days: [{ model: "14002E13M13", so: "SO-3", mo: "44773", day: "2026-12-16" }] } });
+    expect(JSON.parse(ok.r.text).base.own_inputs).toEqual(picks);
+    const wrong = await start({ orders_first: [{ mo: "99999" }] });                // not a line of the demand: refused before any run
+    expect(wrong.r).toMatchObject({ ok: false }); expect(wrong.r.text).toMatch(/MO 99999 is not an order line/); expect(wrong.body).toBeUndefined();
+    calls.length = 0;                                                              // no order named: the planner's lines are not read
+    const p = previewPlan.run({ plan_method: "fit_nesting" }, ctx()); await vi.runAllTimersAsync(); await p;
+    expect(calls.some((c) => c.url.startsWith("/api/demand/preview") || c.url === "/api/backlog")).toBe(false);
+  });
   it("ADR 0056: sends a laser down and the nest tick, and gives each laser's day in hours and the closed thicknesses", async () => {
     const report = { kpis, per_day: perDay, sets_plan: [], late: [], overflow: [] };
     const side = (down: boolean) => ({

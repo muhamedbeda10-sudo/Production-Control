@@ -92,6 +92,8 @@ export interface DemandRow {
 export interface DemandPreview {
   ok: boolean; errors: string[]; warnings?: string[]; columns?: string[];
   rows?: DemandRow[]; total_sets?: number; totals?: Record<Assy, number>; default_first?: string[];
+  /** ADR 0069 the order lines of the demand (a demand file: one per row, no MO) */
+  lines?: OrderLine[];
   /** 'weekly_plan' = Beda's weekly plan workbook (D068): demand + due dates in one file */
   kind?: "weekly_plan" | string;
   /** sheets = every WEEK-nn sheet of the workbook, newest first */
@@ -131,8 +133,16 @@ export type FitPlanMethod = "fit_nesting";
 export type ComparePlanMethod = AutoPlanMethod | FitPlanMethod;
 /** D190: manual = Beda's own layout (manual_days), checked by the engine like a method's plan */
 export type PlanMethod = ComparePlanMethod | "manual";
-/** ADR 0067 the settings of Fit the nesting: net sheets a day (whole, 1-500) and minutes to change a program (0-120) */
-export interface FitSettings { sheets_per_day: number; change_min: number }
+/** ADR 0069 an order line: one model + SO + MO of the demand ("" = none) */
+export interface LineRef { model: string; so: string; mo: string }
+/** ADR 0069 an oven loading day typed for an order line, for one plan (ISO date) */
+export interface OvenDay extends LineRef { day: string }
+/** ADR 0069 an order line of the demand as New plan offers it: its open units, the oven days the weekly sheet gives it,
+ *  and whether it carries a balance of an earlier week */
+export interface OrderLine extends LineRef { units: Record<Assy, number>; oven_days: string[]; balance: boolean }
+/** ADR 0067 the settings of Fit the nesting: net sheets a day (whole, 1-500) and minutes to change a program (0-120);
+ *  ADR 0069 the plan's own inputs on its order lines: the orders cut first (in this order) and oven days typed for this plan */
+export interface FitSettings { sheets_per_day: number; change_min: number; orders_first?: LineRef[]; oven_days?: OvenDay[] }
 export type NestMethod = "operator" | "repeat_fill" | "hybrid" | "auto";
 
 // #378 Free nesting: a free list of Bodor parts nested with the plan's own engine, no plan (ADR 0039)
@@ -203,6 +213,23 @@ export interface PlanFit {
   available: boolean; sheets_per_day?: number; change_min?: number;
   ahead_units?: Partial<Record<Assy, number>>; later_sets?: number; later?: PlanFitLater[]; days_before?: number; days_after?: number;
   days?: PlanFitDay[]; warnings?: string[];
+  /** ADR 0069 the plan's own inputs and their price; null = the plan has none */
+  picks?: PlanPicks | null;
+}
+/** a line of the plan's own inputs as the plan cut it: its units per assembly, its first and last cutting day, and its
+ *  units cut after their cutting due (a typed oven day: after that day's cutting due) */
+export interface PickedLine extends LineRef { units: Partial<Record<Assy, number>>; first_day: string; last_day: string; late: number }
+export interface PlanPicks {
+  orders_first: PickedLine[];
+  /** day = the oven day typed, cut_due = its cutting due, sheet_due = the cutting dues the sheet gave the line */
+  oven_days: (PickedLine & { day: string; cut_due: string; sheet_due: string[] })[];
+  /** picked lines the plan has nothing to cut for (cut already, left out by the build): the plan is made without them */
+  left_out: LineRef[];
+  /** units cut after their cutting due: in this plan (a line with a typed oven day: after that day's cutting due), and in
+   *  the same plan without these inputs */
+  late_units: number; late_units_without: number;
+  /** the order lines with more late units than without these inputs */
+  later: (LineRef & { late: number; late_without: number })[];
 }
 
 export interface RunStartBody {

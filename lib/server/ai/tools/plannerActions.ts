@@ -1,11 +1,11 @@
 import "server-only";
 import { UserError } from "@/lib/server/errors";
 import { planner, plannerAcceptRefusal, plannerAccepted, plannerBadNestDays, plannerPost } from "@/lib/server/plannerApi";
-import { engineDayLabel, fitBody, fitRefusal, LEAD_DAYS, NEST_METHODS, NEST_METHOD_LABEL, PLAN_METHODS, PLAN_METHOD_LABEL, releasePasses, type FitSettings } from "@/lib/domain/plannerAdvice";
+import { engineDayLabel, fitRefusal, LEAD_DAYS, NEST_METHODS, NEST_METHOD_LABEL, PLAN_METHODS, PLAN_METHOD_LABEL, planLineText, releasePasses, type FitSettings } from "@/lib/domain/plannerAdvice";
 import { layoutDays, layoutKey, tidyLayout } from "@/lib/domain/dayLayout";
 import { proposeTool } from "../actions";
 import type { ActionDef } from "./types";
-import { FIT_PROP, NO_BATCH_STUDY, PATH, readBatchStudy, RUN_PROPS, runBody, weekDemand, type Busy, type PlanListRow, type RunInput } from "./planner";
+import { FIT_PROP, fitFor, NO_BATCH_STUDY, PATH, readBatchStudy, RUN_PROPS, runBody, weekDemand, type Busy, type PlanListRow, type RunInput } from "./planner";
 import { checkLayout, SESSION_ID, readSession } from "./manualPlan";
 
 // The planner's changes the assistant may propose — each a card the person
@@ -58,8 +58,10 @@ const buildPlan: ActionDef<BuildInput> = {
     if (wrong) return wrong;
     const busy = await buildBusy();
     if (busy) return busy;
-    const body = { ...runBody(input, ctx), ...fitBody(input.plan_method, input.fit) };   // ADR 0067: the card shows the sheets a day it builds with
     const demand_id = await weekDemand(ctx.signal);
+    const fit = await fitFor(input, demand_id, ctx.signal);       // ADR 0067: the card shows the sheets a day it builds with; ADR 0069: and the plan's own inputs
+    if (typeof fit === "string") return fit;
+    const body = { ...runBody(input, ctx), ...fit };
     return {
       title: `Build the week plan — ${PLAN_METHOD_LABEL[input.plan_method]} + ${NEST_METHOD_LABEL[input.nest_method]}`,
       summary: "Builds the cutting plan of the week's plan in Orders on the planner, with its nesting, in one run (a few minutes). It is not accepted: accepting is a separate card once its release check passes.",
@@ -68,6 +70,8 @@ const buildPlan: ActionDef<BuildInput> = {
         ...(body.fit ? [
           { label: "Sheets a day", after: `${body.fit.sheets_per_day} net sheets; a day under them cuts later units ahead, over the units per day` },
           { label: "Program change", after: `${body.fit.change_min} minutes (shown per day, it limits nothing)` },
+          ...(body.fit.orders_first ? [{ label: "Orders first", after: `${body.fit.orders_first.map(planLineText).join("; ")} (before everything else, the backlog too, in this order)` }] : []),
+          ...(body.fit.oven_days ? [{ label: "Oven days for this plan", after: `${body.fit.oven_days.map((l) => `${planLineText(l)} = ${l.day}`).join("; ")} (this plan only: the weekly sheet does not change)` }] : []),
         ] : []),
         { label: "Nesting method", after: NEST_METHOD_LABEL[input.nest_method] },
         { label: "First cutting day", after: body.start_date },

@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Boxes, CalendarClock, FileSpreadsheet, Flag, Target, Terminal } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, Boxes, CalendarClock, FileSpreadsheet, Flag, ListOrdered, Target, Terminal } from "lucide-react";
 import { api, ApiError, type BuildDays, type NestMethod, type PlanMethod, type RunRow, type RunStatus, type Scenario, type Weights } from "@/lib/api";
 import { useApi, useNextWorkDay, usePoll } from "@/lib/useApi";
 import { isFriday, modeText, stamp } from "@/lib/format";
@@ -16,6 +16,8 @@ import type { NestValues } from "@/lib/api";
 import { DayLimit, dayUnitsBody, dayUnitsValid, defaultDayUnits, DemandPicker, DemandPreviewView, LeadDays, leadValid, PriorityPicker, StartDate, TrackerPicker, WeekSheetPicker, WeeklyPlanNote, weightsValid } from "@/components/planner/Inputs";
 import { MethodCompare } from "@/components/planner/ObjectiveCompare";
 import { BuildDaysPicker, buildDaysValid, FIT_DEFAULT, FIT_INVALID, FitSettingsPicker, fitValid, NestMethodPicker, PlanMethodPicker } from "@/components/planner/Methods";
+import { FitPicksPicker } from "@/components/planner/FitPicks";
+import { fitBody, fitPicksProblem, keepPicks, orderLines } from "@/lib/fitPicks";
 import { NestPreviewCard } from "@/components/plan/NestPreviewCard";
 import { FitDaysCard } from "@/components/plan/FitDaysCard";
 import { PlanPreview, type PreviewState } from "@/components/planner/PlanPreview";
@@ -77,6 +79,12 @@ export default function NewPlan() {
   const fri = isFriday(start);
   const backlog = useApi("backlog", api.backlog);
   const pending = backlog.data?.pending ?? [];
+  // ADR 0069: the order lines the plan's own inputs pick from (the demand's + the backlog's the build adds); a pick of a
+  // line the demand no longer has (another file or week sheet) is dropped
+  const lines = useMemo(() => orderLines(preview.data?.lines ?? [], backlog.data?.rows ?? []), [preview.data, backlog.data]);
+  const kept = useMemo(() => keepPicks(fit, lines), [fit, lines]);
+  if (preview.data && backlog.data && kept !== fit) setFit(kept);
+  const fitBad = !fitOn ? null : !fitValid(fit) ? FIT_INVALID : fitPicksProblem(fit);
   // spec #124: connected to Production Control, a plan's actual cuts are read live from its machines there
   const fromPc = !!useApi("ping", api.ping).data?.connected;
   const waitFor = fromPc ? "Bring the accepted plan onto the machines in Production Control first" : "Enter the actual cuts of the accepted plan first";
@@ -87,7 +95,7 @@ export default function NewPlan() {
     fri && "The first day cannot be a Friday",
     !weightsValid(weights) && "All custom objective weights are zero",
     !buildDaysValid(buildDays) && "Days to build: 1–31",
-    fitOn && !fitValid(fit) && FIT_INVALID,
+    fitBad,
     !leadValid(leadDays) && "Cutting lead must be 0–30 days",
     !dayUnitsValid(dayUnits) && "Day limit: whole numbers, at least one above zero",
     pending.length > 0 && waitFor,
@@ -107,9 +115,9 @@ export default function NewPlan() {
   const manualDays = planMethod === "manual" && manual?.key === manualFor ? manual.layout : null;
   const body = { demand_id: demandId, start_date: start, first, weights, tracker_id: trackerId || null, lead_days: leadDays, sheet: sheet || null,
     per_day_units: dayUnitsBody(dayUnits), plan_method: planMethod, nest_method: nestMethod, build_days: buildDays,
-    ...(manualDays ? { manual_days: manualDays } : {}), ...(fitOn ? { fit } : {}) };
+    ...(manualDays ? { manual_days: manualDays } : {}), ...(fitOn ? { fit: fitBody(fit) } : {}) };
   const autoKey = demandId && preview.data?.ok && start && !fri && leadValid(leadDays) && dayUnitsValid(dayUnits) && weightsValid(weights) && buildDaysValid(buildDays) && !pending.length
-    && (planMethod !== "manual" || manualDays) && (!fitOn || fitValid(fit)) ? JSON.stringify([body, applied]) : null;
+    && (planMethod !== "manual" || manualDays) && !fitBad ? JSON.stringify([body, applied]) : null;
   const [auto, setAuto] = useState<{ key: string; runId: string | null; error: string | null; tries: number } | null>(null);
   if (autoKey && auto?.key !== autoKey) setAuto({ key: autoKey, runId: null, error: null, tries: 0 });
   const fireRef = useRef<() => void>(() => {});
@@ -161,7 +169,7 @@ export default function NewPlan() {
   const doneRun = previewState.kind === "done" ? previewState.run : null;
   const simBlocked = !demandId ? "Select a demand file first" : preview.data && !preview.data.ok ? "The demand file has errors" : fri ? "The first day cannot be a Friday"
     : !leadValid(leadDays) ? "Cutting lead must be 0–30 whole days" : !dayUnitsValid(dayUnits) ? "Day limit: whole numbers, at least one above zero"
-    : fitOn && !fitValid(fit) ? FIT_INVALID : null;
+    : fitBad;
 
   return (
     <div className="page space-y-3 sm:space-y-4">
@@ -196,7 +204,7 @@ export default function NewPlan() {
             <BuildDaysPicker value={buildDays} onChange={setBuildDays} />
             <MethodCompare plan={planMethod} nest={nestMethod} onPick={pickMethods}
               blocked={simBlocked}
-              body={demandId && preview.data?.ok && dayUnitsValid(dayUnits) ? { demand_id: demandId, start_date: start, first, tracker_id: trackerId || null, lead_days: leadDays, sheet: sheet || null, per_day_units: dayUnitsBody(dayUnits), nest_method: nestMethod, ...(fitValid(fit) ? { fit } : {}) } : null} />
+              body={demandId && preview.data?.ok && dayUnitsValid(dayUnits) ? { demand_id: demandId, start_date: start, first, tracker_id: trackerId || null, lead_days: leadDays, sheet: sheet || null, per_day_units: dayUnitsBody(dayUnits), nest_method: nestMethod, ...(fitValid(fit) ? { fit: fitBody(fit, fitOn) } : {}) } : null} />
           </div>
         </SectionCard>
         <div className="flex flex-col gap-3 sm:gap-4 min-w-0">
@@ -219,6 +227,15 @@ export default function NewPlan() {
           <BacklogCard />
         </div>
       </div>
+
+      {fitOn && (
+        <SectionCard icon={ListOrdered} title="Orders first and oven days for this plan"
+          description="Fit the nesting only, for this plan only: the weekly sheet and the Plan Tracker do not change. The plan lists them and what they cost: the units late with them and without them.">
+          {!demandId ? <p className="text-sm text-muted">Select a demand file first.</p> : !preview.data ? <div className="skel h-16" /> : (
+            <FitPicksPicker lines={lines} value={fit} onChange={setFit} />
+          )}
+        </SectionCard>
+      )}
 
       {planMethod === "manual" && (
         <SectionCard icon={Target} title="Manual plan" description="You place the units on the days. Hard rules block the build (30 of each assembly per day, TN + TC on one day, every unit once); late and backlog-not-first are warnings">

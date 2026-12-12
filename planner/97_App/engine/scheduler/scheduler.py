@@ -93,9 +93,7 @@ def read_demand(path, so_fix=None):
     out = []
     for i, r in D.iterrows():
         if r.get('Bom') != r.get('Bom') or r.get('Bom') is None: continue
-        m, so = str(r['Bom']).strip(), str(r['SO']).strip()
-        fx = (so_fix or {}).get(m)
-        if fx and fx.get('from') == so: so = fx['to']
+        m = str(r['Bom']).strip(); so = FN.so_fixed(so_fix, m, str(r['SO']).strip())
         op = {a: int(r[a]) for a in ASSY if a in D.columns and r[a] == r[a] and r[a] is not None and r[a] > 0}
         if op: out.append(dict(model=m, so=so, open=op, due_given=None, src='demand', row=i + 2))
     return out
@@ -108,29 +106,35 @@ def mo_lookup(old_sched):
     return mo_of
 
 
-def make_sets(orders, need, priority_first=(), lead=LEAD_DAYS, cb_own=True):
+def make_sets(orders, need, priority_first=(), lead=LEAD_DAYS, cb_own=True, marks=None):
     """Sets of every order; due per assembly unit from the tracker (or the urgent order's own date). cb_own (D075 b,
     03-12): the cable box (CB) of a unit is its own set, so CB fills free CB capacity (up to 30/day) on any day, in the same
-    order (class, due) as its unit; CF / TC / TN stay one set, TN + TC paired (D074)."""
+    order (class, due) as its unit; CF / TC / TN stay one set, TN + TC paired (D074). marks (ADR 0069, a fit_nesting
+    plan's own inputs, fit_nesting.picks) = (first {order line: place}, due {order line: cutting due}): a set of a line
+    in `first` carries its place (pick: its own class before the backlog, Problem.okey), a line in `due` takes that
+    cutting due in place of its own: on every unit, and as its date among the backlog when it is a balance."""
     sets, used = [], defaultdict(int)
+    pick, typed = marks or ({}, {})
     for oi, o in enumerate(orders):
-        dues = {}
+        dues = {}; ln = FN.line_key(o)
         for a, n in o['open'].items():
             if o['due_given']:
                 dues[a] = [o['due_given']] * n
             else:   # tracker need of (model, assy) is shared by the orders of that model in file order
                 allv = unit_dues(need, o['model'], a, used[(o['model'], a)] + n, lead)
                 dues[a] = allv[used[(o['model'], a)]:]; used[(o['model'], a)] += n
+            if ln in typed: dues[a] = [typed[ln]] * n            # ADR 0069: the oven day typed for this plan
         for k in range(1, max(o['open'].values()) + 1):
             asy = tuple(a for a in ASSY if o['open'].get(a, 0) >= k)
             due = {a: dues[a][k - 1] for a in asy}
             sets.append(dict(i=len(sets), order=oi, model=o['model'], so=o['so'], mo=o.get('mo'), k=k, assy=asy, due=due,
                              due_min=min([d for d in due.values() if d] or [None], key=lambda x: x or dt.date.max),
                              prio=(list(priority_first).index(o['model']) if o['model'] in priority_first else len(priority_first)),
+                             pick=pick.get(ln),                    # ADR 0069: an order first (None = not picked)
                              # D069 (Beda: balances from earlier weeks first, oldest first): class 0 = weekly-plan balance
                              # or backlog of an older plan (D076, app backlog_in.csv); a week row already past due is
                              # NOT backlog (D170): it stays a late set, in the method's order (D161)
-                             first=(0, str(o['due_given'])) if str(o.get('kind', '')).startswith(('balance', 'backlog')) else (1, '')))
+                             first=(0, str(typed.get(ln) or o['due_given'])) if str(o.get('kind', '')).startswith(('balance', 'backlog')) else (1, '')))
     sets = pair_tn_tc(sets)
     return split_cb(sets) if cb_own else sets
 
@@ -204,7 +208,9 @@ class Problem:
         # week_first (sched_params week_priority: the week's own demand first, backlog fills what is left); then due date
         if week_priority not in WEEK_PRIORITY: raise SystemExit(f'week_priority must be one of {WEEK_PRIORITY}, got {week_priority!r}')
         flip = (lambda f: f) if week_priority == 'backlog_first' else (lambda f: (1 - f[0], f[1]))
-        self.okey = [(flip(s.get('first', (1, ''))), s['due_min'] or dt.date.max) for s in sets]
+        # ADR 0069: an order first (pick = its place among the orders picked) is a class of its own before both
+        cls = lambda s: (-1, s['pick']) if s.get('pick') is not None else flip(s.get('first', (1, '')))
+        self.okey = [(cls(s), s['due_min'] or dt.date.max) for s in sets]
         self.week_priority = week_priority
         self.week_end = week_end
         self.W = weights
@@ -236,8 +242,9 @@ class Problem:
                 if s not in self.late_set: self._bucket[self.LF[s]].append(s)
 
     def is_first(self, s):
-        """the set is in the first class (D069 backlog / balances; the week's own demand with week_first)"""
-        return self.okey[s][0][0] == 0
+        """the set is in the first class (D069 backlog / balances; the week's own demand with week_first; ADR 0069 an
+        order first, ahead of them)"""
+        return self.okey[s][0][0] <= 0
 
     def day_units(self, d):
         """units per assembly on day d: the date's override, else per_day_units (D074)."""
@@ -783,15 +790,22 @@ def solve(orders, need, rate, start, weights, priority_first=(), cap=None, short
         import manual
         return manual.solve_manual(orders, need, rate, start, weights, priority_first, cap, shortage, mo_of, log, lead_days,
                                    per_day_units, week_end, week_priority, cb_own, manual_days, laser)
-    sets = make_sets(orders, need, priority_first, lead_days, cb_own)
-    vec = set_vectors(sets, rate)
-    P = Problem(sets, vec, start, weights, cap, shortage, per_day_units=per_day_units, week_end=week_end, week_priority=week_priority,
-                method='by_model' if plan_method == FIT else plan_method, laser=laser)
-    res = optimise(P, log, workers)
+    def plan(marks=None, log=log):
+        sets = make_sets(orders, need, priority_first, lead_days, cb_own, marks)
+        P = Problem(sets, set_vectors(sets, rate), start, weights, cap, shortage, per_day_units=per_day_units, week_end=week_end,
+                    week_priority=week_priority, method='by_model' if plan_method == FIT else plan_method, laser=laser)
+        return P, optimise(P, log, workers)
+    fitp = FN.params(fit) if plan_method == FIT else None
+    marks = FN.picks(orders, fitp, lead_days) if fitp else None          # ADR 0069: orders first, oven days typed for this plan
+    P, res = plan(marks)
     brep = frep = None
     if plan_method == FIT:                                    # ADR 0067: by_model's days by sheets a day, whole BoMs brought forward
-        days, frep = FN.fit_days(P, res['days'], FN.params(fit))        # no D211 batch step: a BoM moves whole
+        days, frep = FN.fit_days(P, res['days'], fitp)        # no D211 batch step: a BoM moves whole
         FN.check(P, days, frep)
+        if any(fitp.get(k) for k in FN.LINES):                # the plan's own inputs and their price: the same plan without them
+            P0, days0 = P, days
+            if any(marks): P0, res0 = plan(log=lambda *a: None); days0 = FN.fit_days(P0, res0['days'], fitp)[0]
+            frep['picks'] = FN.picks_report(P, days, fitp, marks, P0, days0)
     else:
         days, brep = batch_days(P, res['days'], batch)        # D211: whole batches of a model on one day
         hard_checks(P, days)

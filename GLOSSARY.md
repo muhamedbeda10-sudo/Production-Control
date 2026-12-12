@@ -307,6 +307,16 @@ The units of an assembly a **Fit the nesting** day holds above its day limit (30
 _Avoid_: brought-forward units, allowance
 _Arabic_: وحدات فوق حد اليوم
 
+**Orders first**:
+The order lines (model + SO + MO) a **Fit the nesting** plan cuts before everything else, the backlog too, in the order picked on New plan (ADR 0069). An input of that one plan; not the "Models to cut first" list, and not a What-if's urgent order (a new order added to the demand).
+_Avoid_: priority orders, rush orders
+_Arabic_: أوردرات أولاً
+
+**Typed oven day**:
+An oven loading day typed for an order line in one **Fit the nesting** plan (ADR 0069): the line's cutting is due that day less the lead days, for this plan only. The weekly sheet and the Plan Tracker keep their own days.
+_Avoid_: due override, delivery override, promised date
+_Arabic_: يوم فرن مكتوب للخطة
+
 **Manual plan**:
 A plan whose days Beda chooses in the editor; the planner checks it and builds it like any other plan.
 _Avoid_: hand plan, custom plan
