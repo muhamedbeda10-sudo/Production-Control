@@ -283,7 +283,7 @@ export async function addClosingRows(keys: readonly string[], lines: readonly st
       await tx.closeoutEntry.create({
         data: {
           line: w.line, date: today, soi, fgCode: fg.fgCode, product: w.product, closeoutMo: "", qty, status: MIRROR_STATUS, doneAt: null,
-          recordedBy: by, source: PLAN_SOURCE, ledgerId: null, fgGuessed: fg.guessed, orderMo: w.mo, orderItem: w.item, orderMonth: w.month,
+          recordedBy: by, source: PLAN_SOURCE, fgGuessed: fg.guessed, orderMo: w.mo, orderItem: w.item, orderMonth: w.month,
         },
       });
       added++;

@@ -22,8 +22,8 @@ const MODELS = Prisma.dmmf.datamodel.models;
 const perModel = (f: (m: (typeof MODELS)[number]) => number) => Object.fromEntries(MODELS.map((m) => [m.name, f(m)] as const).filter(([, n]) => n > 0));
 
 // recorded factory data: rows the floor or the office recorded, which a mistake voids (ADR 0007, docs/database.md)
-const RECORDED = ["TrackRow", "TrackRecording", "ShiftEntry", "MachineDowntime", "CloseoutEntry", "MoMaterialEntry", "MoMaterialEntryLine",
-  "MoMaterialSpec", "SheetCutLog", "PartRecord", "HandoverEntry", "ReturnEntry", "BomPrepEvent", "AuditLog"];
+const RECORDED = ["TrackRow", "TrackRecording", "MachineDowntime", "CloseoutEntry", "MoMaterialEntry", "MoMaterialEntryLine",
+  "MoMaterialSpec", "SheetCutLog", "PartRecord", "BomPrepEvent", "AuditLog"];
 // ... or deletes into the audit log: its delete trigger keeps the row's old values (`audit_table`, docs/audit-log.md)
 const AUDITED_DELETES = MIGRATION_AUDITED_TABLES;
 const LOSES_DATA = RECORDED.filter((t) => !AUDITED_DELETES.has(t));
@@ -62,6 +62,17 @@ describe("migrations (docs/database.md)", () => {
   });
 });
 
+// the old app's tables, dropped with #419: no read may come back (their history stays in AuditLog, read by its table name)
+const OLD_TABLE = /\b(?:prisma|tx)\s*\.\s*(?:handoverEntry|masterOrder|queueNote|returnEntry|shiftEntry|closedBaseline(?:Run)?)\b|\bFROM\s+"(?:HandoverEntry|MasterOrder|QueueNote|ReturnEntry|ShiftEntry|ClosedBaseline(?:Run)?)"/g;
+
+describe("the old app's tables (#419)", () => {
+  check("old-app-table", sourceFiles(["app", "lib", "components", "scripts"], /\.(ts|tsx|mts|mjs|js|cjs)$/), (f) => (code(f).match(OLD_TABLE) ?? []).length,
+    "The old app's tables are gone (#419): read the engine (TrackRow), Closing (CloseoutEntry.orderMo) or the audit log instead.");
+  it("the old-table scan matches (sanity)", () => {
+    expect('await prisma.handoverEntry.count(); tx.shiftEntry.findMany(); SELECT 1 FROM "MasterOrder"; prisma.machine.count()'.match(OLD_TABLE)).toHaveLength(3);
+  });
+});
+
 describe("schema conventions (docs/database.md)", () => {
   it("every model has createdAt", () => {
     ratchet("database", "model-without-createdAt", perModel((m) => (m.fields.some((f) => f.name === "createdAt") ? 0 : 1)), "Add `createdAt DateTime @default(now())`.");
@@ -88,7 +99,7 @@ describe("recorded factory data is voided or its delete audited, never lost (ADR
     expect(n('await tx.trackRow.deleteMany({}); prisma.user.delete(); $executeRaw`delete from "TrackRecording"`; tx\n  .sheetCutLog\n  .delete({})')).toBe(3);
     expect(n("// approved-delete: #341 the seed\nawait tx.trackRow.deleteMany({\n  where: {},\n});\nawait tx.trackRow.deleteMany({});")).toBe(1);
     // an audited table's delete keeps the row in the audit log
-    expect([...AUDITED_DELETES]).toEqual(expect.arrayContaining(["CloseoutEntry", "MachineDowntime", "ShiftEntry", "MoMaterialSpec"]));
+    expect([...AUDITED_DELETES]).toEqual(expect.arrayContaining(["CloseoutEntry", "MachineDowntime", "MoMaterialSpec"]));
     expect(n("await prisma.closeoutEntry.deleteMany({ where: { id } });")).toBe(0);
   });
 });

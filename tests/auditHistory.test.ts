@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Reading the audit log for a screen's History: which rows are asked for, and
 // what an account that may not read an order's customer is shown.
 
-const h = vi.hoisted(() => ({ prisma: { auditLog: { findMany: vi.fn(), findFirst: vi.fn() }, closeoutEntry: { findMany: vi.fn() }, handoverEntry: { findMany: vi.fn() }, masterOrder: { findUnique: vi.fn() } } }));
+const h = vi.hoisted(() => ({ prisma: { auditLog: { findMany: vi.fn(), findFirst: vi.fn() }, closeoutEntry: { findMany: vi.fn() } } }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
@@ -20,8 +20,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.prisma.auditLog.findMany.mockResolvedValue([]);
   h.prisma.closeoutEntry.findMany.mockResolvedValue([]);
-  h.prisma.handoverEntry.findMany.mockResolvedValue([]);
-  h.prisma.masterOrder.findUnique.mockResolvedValue(null);
 });
 
 const ALL = { customers: true, closeout: true };
@@ -39,13 +37,13 @@ describe("orderHistory", () => {
     }));
   });
 
-  it("follows the order's own row by its id, so its changes from before an MO rename stay in its history", async () => {
-    h.prisma.masterOrder.findUnique.mockResolvedValue({ id: 14 });
-    const renamed = stored({ id: 3, subject: "MO-OLD", changed: ["mo"], before: { mo: "MO-OLD" }, after: { mo: "MO-1" } });
-    h.prisma.auditLog.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([renamed]);
+  it("follows the old order row by the id its logged changes name, so its changes from before an MO rename stay in its history (#419: the table is gone, its log is not)", async () => {
+    const own = stored({ id: 4, rowId: "14" });
+    const renamed = stored({ id: 3, rowId: "14", subject: "MO-OLD", changed: ["mo"], before: { mo: "MO-OLD" }, after: { mo: "MO-1" } });
+    h.prisma.auditLog.findMany.mockResolvedValueOnce([own]).mockResolvedValueOnce([renamed]);
     const rows = await orderHistory("MO-1", ALL);
-    expect(h.prisma.auditLog.findMany.mock.calls[1][0].where).toEqual({ OR: [{ table: "MasterOrder", rowId: "14" }, ...RECORDED] });
-    expect(rows.map((r) => r.id)).toEqual([3]);
+    expect(h.prisma.auditLog.findMany.mock.calls[1][0].where).toEqual({ OR: [{ table: "MasterOrder", rowId: { in: ["14"] } }, ...RECORDED] });
+    expect(rows.map((r) => r.id)).toEqual([4, 3]);
   });
 
   it("asks nothing for no MO", async () => {
@@ -69,13 +67,12 @@ describe("orderHistory", () => {
     expect(h.prisma.auditLog.findMany.mock.calls[1][0].where).toEqual({ OR: [{ table: "HandoverEntry", rowId: { in: ["9"] } }, ...RECORDED] });
   });
 
-  it("adds the Closing page's rows of the order's records only for an account that sees the Closing page", async () => {
+  it("adds the Closing page's rows of the order only for an account that sees the Closing page", async () => {
     const rec = stored({ id: 5, table: "HandoverEntry", rowId: "9", action: "insert", changed: [], before: null, after: {} });
     h.prisma.auditLog.findMany.mockResolvedValue([rec]);
-    h.prisma.handoverEntry.findMany.mockResolvedValue([{ id: 12 }]);
     h.prisma.closeoutEntry.findMany.mockResolvedValue([{ id: 40 }]);
     await orderHistory("MO-1", ALL);
-    expect(h.prisma.closeoutEntry.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { OR: [{ orderMo: "MO-1" }, { ledgerId: { in: [9, 12] } }] } }));
+    expect(h.prisma.closeoutEntry.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { orderMo: "MO-1" } }));
     expect(h.prisma.auditLog.findMany.mock.calls[1][0].where.OR).toContainEqual({ table: "CloseoutEntry", rowId: { in: ["40"] } });
     vi.clearAllMocks();
     h.prisma.auditLog.findMany.mockResolvedValue([rec]);

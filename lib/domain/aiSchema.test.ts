@@ -9,16 +9,16 @@ const schema = readFileSync("prisma/schema.prisma", "utf8");
 describe("aiSchemaText", () => {
   it("keeps the tables and their comments, drops the private ones", () => {
     const t = aiSchemaText(schema);
-    expect(t).toContain("model MasterOrder {");
-    expect(t).toContain("// Master order registry");
+    expect(t).toContain("model DeptDayHours {");
+    expect(t).toContain("// Man-hours a stage ACTUALLY worked");
     for (const p of AI_PRIVATE_TABLES) expect(t).not.toMatch(new RegExp(`model ${p} \\{`));
     expect(t).not.toMatch(/generator client|datasource db/);
   });
   it("tells the old app's tables apart: retired, with where the figures live now", () => {
     const blocks = aiSchemaBlocks(aiSchemaText(schema));
     const of = (name: string) => blocks.find((b) => b.name === name)!;
-    expect(of("HandoverEntry").summary).toMatch(/^RETIRED \(09 Dec 2026\).*get_production_report/);
-    expect(of("MasterOrder").text).toContain("// Master order registry");
+    expect(of("PartRecord").summary).toMatch(/^RETIRED \(09 Dec 2026\).*get_production_report/);
+    expect(of("DeptDayHours").text).toContain("// Man-hours a stage ACTUALLY worked");
     expect(of("TrackRowLive").summary).not.toMatch(/RETIRED/);
     for (const name of Object.keys(AI_RETIRED_TABLES)) expect(of(name)?.summary, name).toMatch(/^RETIRED/);
   });
@@ -115,7 +115,7 @@ describe("aiSchemaBlocks and aiSchemaIndex", () => {
     const text = aiSchemaText(schema);
     const blocks = aiSchemaBlocks(text);
     expect(blocks.find((x) => x.name === "MachineDowntime")?.summary).not.toMatch(/^RETIRED/);
-    expect(blocks.find((x) => x.name === "MasterOrder")?.summary).toMatch(/^RETIRED/);
+    expect(blocks.find((x) => x.name === "DeptDayHours")?.summary).toMatch(/^RETIRED/);
     for (const p of AI_PRIVATE_TABLES) expect(blocks.some((x) => x.name === p)).toBe(false);
     const index = aiSchemaIndex(blocks);
     expect(index.length).toBeLessThan(text.length / 3);

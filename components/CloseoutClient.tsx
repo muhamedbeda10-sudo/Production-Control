@@ -64,7 +64,6 @@ function RowFields({
 }) {
   const line = useActiveLine();
   const today = factoryDayISO(new Date());
-  const born = isBorn(e);
   return (
     <>
       {!shared && (
@@ -86,7 +85,7 @@ function RowFields({
         </Field>
       )}
       <Field hint="ERP MO number (SF01/MO/…)" label="MO#" className="w-44">
-        <input type="text" name="closeoutMo" aria-label="MO#" defaultValue={e?.closeoutMo ?? ""} required={!born} disabled={disabled} placeholder="SF01/MO/…" className={`${F} ltr w-full`} />
+        <input type="text" name="closeoutMo" aria-label="MO#" defaultValue={e?.closeoutMo ?? ""} required disabled={disabled} placeholder="SF01/MO/…" className={`${F} ltr w-full`} />
       </Field>
       {!shared && (
         <Field hint="Quantity" label="QTY" className="w-20">

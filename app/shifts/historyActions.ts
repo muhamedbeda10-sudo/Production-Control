@@ -12,8 +12,8 @@ import { isRosterDept } from "@/lib/domain/shifts";
 import { downtimeScope } from "@/lib/domain/downtime";
 import { deleteShiftDaySchema, deleteShiftDaysSchema } from "@/lib/schemas/shiftHistory";
 
-/** What a deletion took: the attendance rows, the stops and the day totals. */
-export type ShiftDaysRemoved = { attendance: number; stops: number; totals: number };
+/** What a deletion took: the machine stops and the day totals (attendance is on the papers, fixed or voided on the Log). */
+export type ShiftDaysRemoved = { stops: number; totals: number };
 
 /** Both entry points validate the entire request before any write. Never turn a bulk request into a range. */
 async function removeDays(values: string[], raw: string[], single: boolean): Promise<ShiftDaysRemoved> {
@@ -33,10 +33,9 @@ async function removeDays(values: string[], raw: string[], single: boolean): Pro
   }
   try {
     const removed = await withAuditReason(`Recorded day${datesISO.length > 1 ? "s" : ""} deleted on Shifts`, () => prisma.$transaction(async (tx) => {
-      const attendance = await tx.shiftEntry.deleteMany({ where: { date, dept: { in: depts } } });
       const stops = await tx.machineDowntime.deleteMany({ where: { date, ...downtimeScope(depts) } });
       const totals = await tx.deptDayHours.deleteMany({ where: { date, dept: { in: depts } } });
-      return { attendance: attendance.count, stops: stops.count, totals: totals.count };
+      return { stops: stops.count, totals: totals.count };
     }, { isolationLevel: "Serializable" }));
     for (const path of ["/shifts", "/", "/dashboard", "/tracker"]) revalidatePath(path);
     return removed;

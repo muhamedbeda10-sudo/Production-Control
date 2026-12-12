@@ -381,7 +381,7 @@ def _shv():
 BI = wb.create_sheet('Build info')
 BI['A1'] = 'BUILD INFO  -  plans are code: the same inputs always give the same plan (D035)'; BI['A1'].font = Font(name=F, bold=True, size=13)
 hdr(BI, 3, ['Item', 'Value'])
-INPUTS = [_CLR.CL + '/10_TX_Library/tx_cut_parts.csv', _CLR.CL + '/10_TX_Library/geometry/tx_part_size_decisions.csv', _CLR.CL + '/10_TX_Library/geometry/tx_geometry.json', _CLR.CL + '/10_TX_Library/geometry/tx_part_geometry_index.csv', _CLR.CL + '/10_TX_Library/nesting/tx_nest_rules.csv', nesting.NM.settings_file(), _CLR.CL + '/10_TX_Library/tx_sheet_standards.csv',
+INPUTS = [_CLR.CL + '/10_TX_Library/tx_cut_parts.csv', _CLR.CL + '/10_TX_Library/geometry/tx_part_size_decisions.csv', _CLR.CL + '/10_TX_Library/geometry/tx_geometry.json', _CLR.CL + '/10_TX_Library/geometry/tx_part_geometry_index.csv', _CLR.CL + '/10_TX_Library/nesting/tx_nest_rules.csv', nesting.NM.settings_file(),
           _CLR.CL + '/10_TX_Library/tx_models.csv', _CLR.CL + '/10_TX_Library/tx_gaps.csv',
           _CLR.CL + '/10_TX_Library/nesting/tx_part_outlines.json', _CLR.CL + '/10_TX_Library/nesting/tx_nest_util.csv',
           _CLR.CL + '/10_TX_Library/nesting/tx_part_nest_shape.csv', _CLR.CL + '/10_TX_Library/nesting/tx_group_area_factor.csv',
