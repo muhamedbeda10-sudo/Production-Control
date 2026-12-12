@@ -36,7 +36,7 @@ export const ACTIONS = {
   "partsMap.edit": { label: "Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Admin › Planning library › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
   // ---- Planning (the cutting planner, TR) ----
   "planning.plan": { label: "Plan the TR cutting week with the planner: its Manual plan (open, edit, check), and the cards that build a plan from it, change a plan's batch sizes or nest its days (the assistant's planner tools)", screen: "/planning", key: "planning.use" },
-  "machinePlan.read": { label: "Read the Machine plan (the accepted TR cutting plan, ticked by the papers) and how it compares with the weekly sheet (the assistant's compare_week_plans)", screen: "/cutplan" },
+  "machinePlan.read": { label: "Read the Machine plan (the accepted TR cutting plan, ticked by the papers) how it compares with the weekly sheet and the plate it needs (the assistant's compare_week_plans, get_material_need)", screen: "/cutplan" },
   // ---- the Dashboard ----
   "report.read": { label: "Read the production report (the Dashboard's figures)", screen: "/dashboard" },
   "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on the Management report", screen: "/dashboard", key: "report.delays" },
