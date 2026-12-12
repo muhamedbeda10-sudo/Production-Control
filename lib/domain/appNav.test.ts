@@ -20,7 +20,7 @@ describe("appNav: the approved map (spec #103)", () => {
 
   it("leaves the assistant out for an account it is closed to, and lights it on its pages", () => {
     expect(pagesOf(owner).map(([id]) => id)).toEqual(["tracking", "planning", "setup"]);
-    const nav = appNav({ ...owner, ai: true }, at("/ai/chat/7"));
+    const nav = appNav({ ...owner, ai: true }, at("/ai", { search: "c=7" }));
     expect(navHere(nav)?.section.id).toBe("assistant");
     expect(nav[0].pages[0]).toMatchObject({ href: "/ai", views: [] });
   });

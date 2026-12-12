@@ -166,7 +166,8 @@ export function AppNav({
   useEffect(() => clearPeek, []); // no timer outlives the bar
   // inside the section on screen, a page keeps the line the address names (the pages that show either line)
   const carryLine = useCarryLine();
-  const go = (s: NavSection) => (href: string) => (s.on && LINE_SECTIONS.has(s.id) ? carryLine(href) : href);
+  // (the Dashboard shows every line at once, so its link carries none)
+  const go = (s: NavSection) => (href: string) => (s.on && LINE_SECTIONS.has(s.id) && href !== "/dashboard" ? carryLine(href) : href);
   const onInbox = pathname === "/inbox" || pathname.startsWith("/inbox/");
 
   const opsSections = sections.filter((s) => s.id !== "setup");

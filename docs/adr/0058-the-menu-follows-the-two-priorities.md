@@ -11,8 +11,8 @@ Beda set the app's two priorities on 12-12: track production, and plan every pro
    - **Tracking**: Dashboard (its main page), Plan Tracker, Trace, Log, Shifts, Closing.
    - **Planning**: Orders, Plans (its main page), Machine plan, Capacity.
    - **Setup** (was Administration): Plant, Planning library, Users, Change history.
-2. **`/` opens the assistant** for whom it is open; for anyone else, the first screen they see, as before (`firstVisiblePath`).
-3. **The phone's bottom bar** is Assistant, Tracking, Planning, then More (the drawer, Setup in it).
+2. **`/` opens the assistant** for whom it is open, while the server has its key; for anyone else, the first screen they see, as before (`firstVisiblePath`).
+3. **The phone's bottom bar** is Assistant, Tracking, Planning, then More (the drawer, Setup in it). The menu's Assistant entry (sidebar, drawer, bar) opens the assistant's page; the top bar's button still opens it as a window beside the page on screen.
 4. **Nothing else moves:** no page, address, view, name or right changes. A page's place is the menu's business only; every screen still guards itself on the server.
 5. A new screen of either priority takes its place in one of the two sections (the management report under Tracking, later plans of LV, MB and the stages after cutting under Planning). A screen outside them needs Beda's word first (#509).
 
