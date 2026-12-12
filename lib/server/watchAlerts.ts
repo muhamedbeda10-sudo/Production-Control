@@ -2,8 +2,9 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { canSee } from "@/lib/domain/access";
 import { factoryClock, factoryDayISO } from "@/lib/domain/dates";
+import { formatDayShort } from "@/lib/domain/format";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
-import { deliveryRiskMarkdown } from "@/lib/tracking/deliveryRisk";
+import { deliveryRiskMarkdown, riskCount } from "@/lib/tracking/deliveryRisk";
 import { hiddenTabsOf } from "./auth";
 import { pushTo } from "./push";
 import { engineDeliveryRisk } from "./tracking";
@@ -15,12 +16,12 @@ import { engineDeliveryRisk } from "./tracking";
 // is something to say, and not on a day off by the Lists' weekend.
 
 /** The factory hour the morning alerts go out at (Riyadh). */
-export const MORNING_HOUR = 7;
+const MORNING_HOUR = 7;
 /** A claim older than this is a run that died: the next tick takes the day again. */
 const STALE_CLAIM_MS = 10 * 60_000;
 
 /** The inbox title of one day's alert. */
-export const riskTitle = (day: string) => `Orders at risk of missing their due day · ${day.slice(8, 10)}-${day.slice(5, 7)}`;
+const riskTitle = (day: string) => `Orders at risk of missing their due day · ${formatDayShort(day)}`;
 
 /** Takes the day for this run: true when no run has sent it nor is sending it. Compare-and-set on the value read. */
 export async function claimDay(day: string, now: Date): Promise<{ was: string | null } | null> {
@@ -56,7 +57,7 @@ async function sendRiskAlerts(day: string, now: Date): Promise<void> {
     if (!canSee(hidden, "report.read")) continue;
     const lines = PRODUCT_LINES.filter((l) => canSee(hidden, "tracker.read", l) && risk.byLine[l].length > 0);
     if (lines.length === 0) continue;
-    const n = lines.reduce((s, l) => s + risk.byLine[l].length, 0);
+    const n = riskCount(risk, lines);
     // one person's failed write never stops the others' (the day is then taken: nobody gets it twice)
     try {
       await prisma.aiInboxItem.create({ data: { userId: u.id, kind: "message", title, body: deliveryRiskMarkdown(risk, lines), fromName: "The app" } });

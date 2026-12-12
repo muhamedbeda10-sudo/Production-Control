@@ -1,5 +1,6 @@
 import "server-only";
 import { engineDeliveryRisk } from "@/lib/server/tracking";
+import { riskCount } from "@/lib/tracking/deliveryRisk";
 import { canSee } from "@/lib/domain/access";
 import { PRODUCT_LINES, isProductLine, type ProductLine } from "@/lib/domain/lines";
 import { guarded, json } from "./result";
@@ -29,10 +30,10 @@ export const getDeliveryRisk: ReadTool<RiskInput> = {
     const risk = await engineDeliveryRisk();
     if (!risk) return { ok: true, text: "No production is recorded in the app yet." };
     const byLine = Object.fromEntries(lines.map((l) => [l, risk.byLine[l]]));
-    const orders = lines.flatMap((l) => risk.byLine[l]);
+    const n = riskCount(risk, lines);
     return json(
-      { asOf: risk.asOf, workdaysAhead: risk.workdays, atRisk: orders.length, byLine, note: orders.length ? "Each order's projected finish is the line's queue over its target a day; say so when you cite it." : "No open order is due within the window and projected late." },
-      orders.slice(0, 20).map((o) => ({ label: `${o.line} ${o.mo}`, href: o.href })),
+      { asOf: risk.asOf, workdaysAhead: risk.workdays, atRisk: n, byLine, note: n ? "Each order's projected finish is the line's queue over its target a day; say so when you cite it." : "No open order is due within the window and projected late." },
+      lines.flatMap((l) => risk.byLine[l]).slice(0, 20).map((o) => ({ label: `${o.line} ${o.mo}`, href: o.href })),
     );
   }, "check the orders at risk"),
 };

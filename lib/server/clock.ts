@@ -17,10 +17,11 @@ const KEEP_EVENTS_DAYS = 90;
 const KEEP_AI_FILES_DAYS = 14;
 
 export async function runClock(now = new Date()): Promise<void> {
-  // the morning alerts (lib/server/watchAlerts.ts): each tick of their hour sends what was not sent yet that day
-  await morningAlerts(now).catch((e) => console.error("clock: the morning alerts failed", e));
-  if (now.getUTCMinutes() !== 7) return;
-  await pruneOld(now).catch((e) => console.error("clock: housekeeping failed", e));
+  // the morning alerts (lib/server/watchAlerts.ts: the first tick of their hour takes the day) beside the housekeeping
+  await Promise.all([
+    morningAlerts(now).catch((e) => console.error("clock: the morning alerts failed", e)),
+    now.getUTCMinutes() === 7 ? pruneOld(now).catch((e) => console.error("clock: housekeeping failed", e)) : null,
+  ]);
 }
 
 async function pruneOld(now: Date): Promise<void> {
