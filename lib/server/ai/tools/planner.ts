@@ -20,7 +20,7 @@ import { guarded, json } from "./result";
 // Every tool is on the Planning screen: a person without it has none of them.
 
 const TABS = ["planning"] as const;
-const PLANS = plannerHref("/planning/plans/");
+const PLANS = plannerHref("/planning/");
 const planLink = (path: string) => plannerHref(`/planning/plans/view/?path=${encodeURIComponent(path)}`);
 /** A waiting run is asked about after 3 s, then less often (up to every 15 s); one question waits 8 minutes at most. */
 const POLL_FIRST_MS = 3_000;

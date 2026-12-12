@@ -64,7 +64,7 @@ export const TABS: TabDef[] = [
   // the Floor pages (worklists, 3D Floor), the Daily log and the daily production report left the app (D210, D213):
   // their ids are gone from here, and one still stored for an account is dropped when read (parseHiddenTabs)
 
-  { id: "orders", label: "Orders Registry", paths: ["/orders", "/import"] },
+  { id: "orders", label: "Orders Registry", paths: ["/orders"] },
   { id: "history", label: "Change history", paths: ["/admin/history"] },
   { id: "workers", label: "Production workers", paths: ["/admin/workers"] },
   { id: "plant", label: "Plant setup", paths: ["/admin/plant"] },

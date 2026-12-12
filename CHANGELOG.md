@@ -12,6 +12,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ### Removed
 - **The Plan Tracker's Closed column** (#415, TR, LV, MB): the column (monthly, weekly, LV, MB), its pick in the Dept filter and its three screen switches on Users & Permissions (*Closed column*). It had shown nothing since 09-12 (it read the old ERP closings). The closings themselves stay on Closing and Trace. An account that stored one of those switches keeps it harmlessly.
 - **Weekly on the LV and MB Plan Tracker** (#415): the weekly plan is the transformers' alone, so the box lines no longer show the Monthly / Weekly switch; an old `?view=weekly` link, or the line switch from the transformers' Weekly, opens their monthly sheet.
+- **Dead pages and an unused key** (#416): the `/import` page (an old link still opens Orders), the planner's `/plans` and `/simulate` pages (they only sent you on; a plan still opens at `/plans/view`), and the right *Fabrication — tick the pieces cut* (`cut.edit`, with its old alias `tracker.cut`), which nothing checked; an account that stores it keeps it harmlessly.
+
+### Changed
+- **Planning's Database and Settings for admins only** (#416): the Database view of Planning library leaves the menu for others, and the planner's Database and Settings screens and its `/api/db/` calls answer only an admin or the owner.
 
 ## 2026-12-11 night (`12ea1a4`, dev into master: the parts window, one parts list, Free nesting from orders, Material removed)
 

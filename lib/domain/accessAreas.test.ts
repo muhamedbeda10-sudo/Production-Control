@@ -43,16 +43,17 @@ describe("the access areas of Users & Permissions", () => {
     expect(area("tracker-mb").see.map((i) => i.id)).toEqual([TRACKER_MB_TAB]);
     expect(area("tracker-mb").edit.map((i) => i.id)).toEqual(["mb.plans"]);
     expect(area("closeout").edit.map((i) => i.id)).toContain("mb.closeout");
-    // the Floor's card is gone with the Floor pages (D213); Fabrication's key ticks the Machine plan
+    // the Floor's card is gone with the Floor pages (D213)
     expect(ACCESS_AREAS.some((a) => a.id === "floor")).toBe(false);
-    expect(area("planning").edit.map((i) => i.id)).toContain("cut.edit");
+    // Fabrication's old tick key left with #416: nothing checked it
+    expect(area("planning").edit.map((i) => i.id)).not.toContain("cut.edit");
   });
 
   it("counts an area's ticks and an account's rights", () => {
     const lv = area("tracker-lv");
     expect(areaCount(lv, new Set(["lv.plans", "cut.edit"]), new Set([TRACKER_LV_TAB]))).toEqual({ see: 0, edit: 1 });
     // keys the app no longer knows (the assistant's old ones, a removed screen's) are not rights of the page
-    expect(rightsHeld(new Set(["lv.plans", "cut.edit", "lv.prep", "ai.suggestions", "ai.act.tracker", "lv.qty"]))).toBe(2);
+    expect(rightsHeld(new Set(["lv.plans", "cut.edit", "lv.prep", "ai.suggestions", "ai.act.tracker", "lv.qty"]))).toBe(1);
   });
 
   it("explains a box: the key's description, the screen's full name", () => {

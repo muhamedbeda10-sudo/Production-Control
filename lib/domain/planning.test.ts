@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { forwardVerdict, framedRedirect, isPlanningHref, plannerFrameSrc, plannerHref, plannerRequestHeaders, plannerResponseHeaders, plannerSectionOf, plannerTarget, PLANNING_HREF, stripTrailingSlash } from "./planning";
+import { forwardVerdict, framedRedirect, isPlanningHref, isAdminOnlyPlannerPath, plannerFrameSrc, plannerHref, plannerRequestHeaders, plannerResponseHeaders, plannerSectionOf, plannerTarget, PLANNING_HREF, stripTrailingSlash } from "./planning";
 import { canSeePath, hiddenWithKeys } from "./tabs";
 
 describe("planning links", () => {
@@ -113,6 +113,13 @@ describe("Planning in this app's frame", () => {
     expect(plannerFrameSrc("/planning/../admin/users")).toBe("/planning/");
     expect(plannerFrameSrc("/planning/%2e%2e/planner?p=x")).toBe("/planning/");
     expect(plannerFrameSrc("/planning/library/../plans/")).toBe("/planning/library/../plans/");
+  });
+});
+
+describe("Planning's admin-only pages (#416)", () => {
+  it("keeps the Database and Settings screens and the database calls for admins", () => {
+    for (const p of ["/planning/database/", "/planning/database", "/planning/settings/", "/planning/settings/?x=1", "/planning/api/db/sync", "/planning/api/db/status"]) expect(isAdminOnlyPlannerPath(p), p).toBe(true);
+    for (const p of ["/planning/", "/planning/library/", "/planning/new/", "/planning/api/table", "/planning/api/dbx", "/planning/databases/"]) expect(isAdminOnlyPlannerPath(p), p).toBe(false);
   });
 });
 
