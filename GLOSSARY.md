@@ -80,6 +80,11 @@ What was already done on an **MO** before recording began, typed once per **Stag
 _Avoid_: balance (a balance is what a weekly plan carries over)
 _Arabic_: الرصيد الافتتاحي
 
+**Count**:
+What was found done on the floor for an **MO**, **Stage** and part at the end of a day, in plan units. From the next day it replaces the **Opening** and every **Paper** up to that day; papers after it add on top.
+_Avoid_: correction, adjustment (nothing is changed: the papers stay in the **Log**)
+_Arabic_: الجرد
+
 **MTR**:
 The material transfer report: what was handed from the factory to the next area, per **SO** and **BoM**. A TR component supplied in the MTR is delivered.
 _Avoid_: supply sheet, delivery note

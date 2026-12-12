@@ -3,7 +3,7 @@
 // and each order's done figure per part and stage split into where it comes from, so a Trace adds up to the Plan
 // Tracker's figure: opening (typed before the papers) + the papers placed on it + what a later stage or the MTR carries
 // (a later stage done means this one is done; delivered per the MTR) = done. Pure: the engine's result in.
-import { ENG, logLines, planStageOf, traceFiguresOf, type Cell, type LogCheck, type TrackOutput } from "./engine";
+import { ENG, IN_COUNT, logLines, planStageOf, traceFiguresOf, type Cell, type LogCheck, type TrackOutput } from "./engine";
 import { cellNum as num, cellText } from "./cells";
 import { formatQty } from "@/lib/domain/format";
 import { normMo } from "@/lib/domain/mo";
@@ -39,8 +39,10 @@ export interface StageFigure {
   tab: PlanTab;
   part: string;
   stage: string;
-  /** Typed as done before the papers (the opening balance). */
+  /** Typed as done before the papers (the opening balance), or the count in force (ADR 0055). */
   opening: number;
+  /** The day the count in force counts to (serial); null: the opening was typed, no count. */
+  countedTo: number | null;
   /** The papers placed on the order (rows by themselves, and units made of part rows). */
   papers: number;
   /** Of them, the units made of part rows (each row of such a unit lists the unit, so its rows never add up to it). */
@@ -91,7 +93,7 @@ export function engineAllocation(out: TrackOutput): EngineAllocation {
     const k = cellText(c.key).toLowerCase(), papers = num(c.papers), done = c.done, opening = num(c.opening);
     figures.push({
       key: k, mo: cellText(c.mo) || `SOI ${cellText(c.soi)}`, tab, part: cellText(c.part), stage: cellText(c.stage),
-      opening, papers, partUnits: Math.max(0, papers - (own.get(at(k, cellText(c.part), cellText(c.stage))) ?? 0)), carried: Math.max(0, done - opening - papers), done,
+      opening, countedTo: typeof c.countedTo === "number" ? c.countedTo : null, papers, partUnits: Math.max(0, papers - (own.get(at(k, cellText(c.part), cellText(c.stage))) ?? 0)), carried: Math.max(0, done - opening - papers), done,
     });
   }
   return { rows, figures };
@@ -147,7 +149,7 @@ export function traceEntries(a: EngineAllocation, log: readonly Cell[][], checks
   for (const f of a.figures) {
     if (!mine(f.tab, f.mo)) continue;
     const line = (qty: number, kind: TraceEntry["kind"], source: string) => { if (qty > 0) res.push({ day: null, shift: "", stage: f.stage, part: f.part, mo: f.mo, qty, partsNo: "", pieces: null, machine: "", kind, source, i: null }); };
-    line(f.opening, "opening", "Opening balance: done before the papers");
+    line(f.opening, "opening", f.countedTo === null ? "Opening balance: done before the papers" : `Count of ${ENG.fmtDM(f.countedTo)}: done by the end of that day, counted on the floor`);
     line(f.partUnits, "parts", "Units made of part rows (each part row lists them)");
     line(f.carried, "carried", f.stage === "Delivery" ? "Delivered per the MTR" : "Counted from a later stage: done there means done here");
   }
@@ -156,7 +158,7 @@ export function traceEntries(a: EngineAllocation, log: readonly Cell[][], checks
     const mo = normMo(r.mo);
     if (!mo || !mos.has(mo) || placedOn.has(`${i}|${mo}`) || typeof r.date !== "number" || typeof r.qty !== "number") return;
     const where = isShotBlastStage(cellText(r.stage)) ? "more than this order takes: on another order or not placed" : checks[i]?.placed || checks[i]?.check || "not placed";
-    res.push(paper(i, mo, 0, "named", [`names this MO, counted elsewhere: ${where}`]));
+    res.push(paper(i, mo, 0, "named", [where.startsWith(IN_COUNT) ? where : `names this MO, counted elsewhere: ${where}`]));
   });
   return res;
 }
