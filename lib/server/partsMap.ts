@@ -8,7 +8,7 @@ import { listsRows, PMAP_COLS, type Cell, type Grid, type TrackInputs } from "@/
 import { COUNTED, voidedCells } from "@/lib/tracking/inputs";
 import { APP_ROW0 } from "@/lib/tracking/intake";
 import { auditLineOf, rowSubject, type MovedMo } from "@/lib/tracking/recordingLog";
-import { PMAP_LINES, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, libraryChoices, libraryLinks, libraryOfModel, linkedPart, mapLineFields, mapLineIssues, mappedModels, norm, planBoms, seedPartsMap, seedSignature, typedMapCells, type LibraryChoice, type LibraryPart, type LineLink, type LinkCheck, type LinkedPart, type PartsMapChange, type SeededLine } from "@/lib/tracking/partsMap";
+import { PMAP_LINES, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, libraryChoices, libraryLinks, libraryOfModel, linkedPart, mapLineFields, mapLineIssues, mappedModels, norm, planBoms, seedPartsMap, seedSignature, typedMapCells, type LibraryChoice, type LibraryPart, type LineLink, type LinkCheck, type LinkedPart, type MapLineFields, type PartsMapChange, type SeededLine } from "@/lib/tracking/partsMap";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 
 // The Parts Map's writer (#268): a BoM with no map lines gets them seeded from the planner's cutting library
@@ -178,6 +178,12 @@ const rowView = (r: StoredRow): Omit<MapRowView, "link"> => ({
   app: r.origin === "app", changed: !!r.changedAt,
   voided: r.voidedAt ? { at: r.voidedAt.toISOString(), by: r.voidedBy, reason: r.voidReason } : null,
 });
+
+/** One map line as it is stored: its product line, its map and its typed fields (null: no such Parts Map line). */
+export async function mapLineOf(id: number): Promise<{ line: ProductLine | null; model: string; fields: Required<MapLineFields>; voided: boolean } | null> {
+  const r = (await storedRows()).rows.find((x) => x.id === id);
+  return r ? { line: r.line, model: String(r.cells[PMAP_COLS.model] ?? "").trim(), fields: mapLineFields(r.cells), voided: !!r.voidedAt } : null;
+}
 
 /** A line's maps, and the lines of `model` (none or not one of them: the first, the one with the most lines). */
 export async function partsMapView(line: ProductLine, model: string | null): Promise<PartsMapView | null> {

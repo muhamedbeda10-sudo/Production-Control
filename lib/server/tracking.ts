@@ -1,4 +1,5 @@
 import "server-only";
+import { deliveryRiskOf, type DeliveryRisk } from "@/lib/tracking/deliveryRisk";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -10,7 +11,7 @@ import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
-import { ATT_COLS, ENG, LOG_COLS, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, type WeekBacklogLine, weeklyPlanLines } from "@/lib/tracking/engine";
+import { ATT_COLS, ENG, LOG_COLS, isOff, listsRows, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, type WeekBacklogLine, weeklyPlanLines } from "@/lib/tracking/engine";
 import { cellText } from "@/lib/tracking/cells";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
@@ -806,6 +807,17 @@ export async function engineWeekBacklog(week: number): Promise<WeekBacklogLine[]
   return held && t ? weekAddedBacklog(weeklyPlanLines(held.inp.weekly), t.tr, week, "cut") : [];
 }
 
+/** The orders at risk of missing their due day (ADR 0062, #522), judged by the engine as of today on the factory clock
+ *  (the papers to date, whole day; the window starts today, not on the newest paper day), and whether today is a day
+ *  off by the Lists' weekend. Null when there are no inputs. */
+export async function engineDeliveryRisk(now = new Date()): Promise<(DeliveryRisk & { dayOff: boolean }) | null> {
+  const held = await inputsInForce();
+  const today = serialOf(factoryDayISO(now));
+  if (!held || today === null) return null;
+  const run = runOf(held, { rd: today, shift: WHOLE_DAY });
+  return { ...deliveryRiskOf(await run.out, today), dayOff: isOff(today, listsRows(held.inp.lists)[0]?.weekend) };
+}
+
 /** Every order on the Plan Tracker (the three lines) with its line, code, SOI and status, from the engine's plans: the
  *  order links and Trace find an order here (the old registry is empty since 09-12). */
 export async function engineOrders(): Promise<{ line: ProductLine; mo: string; bom: string; soi: string | null; customer: string | null; status: string }[]> {
@@ -1146,7 +1158,7 @@ export async function reviewInputsChange(key: string, change: (inp: TrackInputs)
 
 /** What a change would do, before it is saved: the MOs whose figures move, from -> to (the engine run with and
  *  without it, on the newest day, whole day). Nothing is written. `at` = the inputs it was reviewed on. */
-export async function reviewLogChange(change: LogChange): Promise<{ at: number; rows: number; moved: MovedMo[]; flags: LogFlag[] } | { error: string } | null> {
+export async function reviewLogChange(change: LogChange): Promise<{ at: number; rows: number; moved: MovedMo[]; flags: LogFlag[]; lines?: { id: number; before: string; after: string }[] } | { error: string } | null> {
   const plan = await logChangePlan(change);
   if ("error" in plan) return plan;
   if (!plan.rows.length) { const held = await inputsInForce(); return held && { at: held.at, rows: 0, moved: [], flags: [] }; }
@@ -1155,7 +1167,22 @@ export async function reviewLogChange(change: LogChange): Promise<{ at: number; 
     for (const x of plan.rows) (x.tab === "log" ? log : att)[x.at] = x.after;
     return { log, att };
   });
-  return r && { ...r, rows: plan.rows.length, flags: plan.flags };
+  return r && { ...r, rows: plan.rows.length, flags: plan.flags, lines: plan.rows.map((x) => ({ id: x.id, before: rowWords(x.tab, x.before), after: rowWords(x.tab, x.after) })) };
+}
+
+/** A recorded row in words, as a review lists it (a voided row's blank cells: "voided"). */
+const rowWords = (tab: RecordedTab, cells: readonly Cell[]): string => (cells.every((c) => c === "" || c === null) ? "voided" : tab === "log" ? logRowWords(cells) : rowSubject(tab, cells));
+
+/** A counted production row's cells, by its id (voided or not: a fix is refused on a voided one by its review). */
+export async function logRowCells(id: number): Promise<Cell[] | null> {
+  const r = await prisma.trackRow.findFirst({ where: { ...COUNTED, id, tab: "log" }, select: { cells: true } });
+  return r ? (r.cells as Cell[]) : null;
+}
+
+/** The stamp of the inputs in force (a review's `at`): moved by every write into them. Null before the first. */
+export async function inputsStamp(): Promise<number | null> {
+  const m = await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
+  return m?.importedAt.getTime() ?? null;
 }
 
 /** Saves a reviewed change: refused when the inputs moved since the review (`at`). Never deletes: a fix keeps the old

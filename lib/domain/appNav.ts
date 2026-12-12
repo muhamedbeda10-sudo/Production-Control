@@ -16,11 +16,14 @@ import type { SearchPage } from "./globalSearch";
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
   | "dashboard" | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
-  | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "machineOutput" | "mtr"
+  | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "machineOutput" | "mtr" | "management"
   | "shifts" | "attendance" | "stops"
   | "admin" | "plant" | "workers" | "library" | "database" | "users" | "ai" | "flags" | "history";
 
 export type SectionId = "assistant" | "tracking" | "planning" | "setup";
+
+/** The Management report (#511), a view of the Dashboard. */
+export const MANAGEMENT_PAGE = "/dashboard/management";
 
 /** One face of a page — a screen of its own, picked in the top bar after the page's name. */
 export interface NavView {
@@ -184,9 +187,14 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   // ---- the assistant: the front door (ADR 0059) — records papers, answers where an MO or a part is, plans with you
   const assistantPage = page({ id: "assistant", href: "/ai", label: "AI assistant", icon: "ai", title: "Ask about any MO or part, read papers into records, plan and nest with you — every change on a card",
     open: !!a.ai, on: under("/ai") });
-  // ---- Dashboard: Tracking's main page (Beda 09-12 17:23): the plant at a glance, the report's Excel file
-  const dashboardPage = page({ id: "dashboard", href: "/dashboard", label: "Dashboard", icon: "dashboard", main: true, allLines: true, title: "Plan status, the report day, done per stage, delayed MOs — every figure opens its rows; the Excel report",
-    open: a.canSee("/dashboard"), on: under("/dashboard") });
+  // ---- Dashboard: Tracking's main page (Beda 09-12 17:23): the plant at a glance, the report's Excel file; beside it
+  // the Management report (#511): the report day per MO as management asks for it, its Excel file
+  const dashboardPage = page({ id: "dashboard", label: "Dashboard", icon: "dashboard", main: true, allLines: true, views: [
+    { href: "/dashboard", label: "Overview", full: "Dashboard", icon: "dashboard", title: "Plan status, the report day, done per stage, delayed MOs — every figure opens its rows; the Excel report",
+      open: a.canSee("/dashboard"), on: under("/dashboard") && !under(MANAGEMENT_PAGE) },
+    { href: MANAGEMENT_PAGE, label: "Management report", full: "Management report", icon: "management", title: "The report day per MO for management: planned vs actual by shift, supply, status, delays and their reasons; as Excel",
+      open: a.canSee("/dashboard"), on: under(MANAGEMENT_PAGE) },
+  ] });
   // the app's two priorities (Beda 12-12, #509): track production, plan every line — the assistant over both
   return [
     section("assistant", "Assistant", "ai", [assistantPage]),

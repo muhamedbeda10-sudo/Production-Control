@@ -1,4 +1,5 @@
 import "server-only";
+import type { User } from "@prisma/client";
 import type { AiDomain } from "@/lib/domain/aiGuides";
 export { checkToolInput } from "../input";
 import { queryDatabase } from "./sql";
@@ -13,15 +14,19 @@ import { FLOOR_READ_TOOLS } from "./floorReads";
 import { SHIFT_TOOLS } from "./shifts";
 import { PRODUCTION_REPORT_TOOLS } from "./productionReport";
 import { MACHINE_STOP_TOOLS } from "./machineStops";
+import { WATCH_TOOLS } from "./watch";
 import { GUIDE_TOOLS } from "./guides";
-import { toolOpen, type AiTool, type AnyActionDef } from "./types";
+import { RECORD_TOOLS } from "./recordActions";
+import { PARTS_TOOLS } from "./partsActions";
+import { toolAllowed, toolOpen, type AiTool, type AnyActionDef } from "./types";
 
 // Every tool the assistant has, grouped by the part of the app it reads —
 // the one list the model's tools, the guides (lib/server/ai/guides) and the
 // checks of tests/aiToolManifest.test.ts are read from — in the one fixed
 // order the API sees them in (a stable order keeps the prompt cache warm).
 // The tools READ, but for the proposals (kind "propose"): each prepares an
-// approval card the person taps (lib/server/ai/actions.ts). Who gets which
+// approval card the person taps (lib/server/ai/actions.ts), made and saved by
+// the screens' own reviews and writes (ADR 0061). Who gets which
 // is decided per person by toolsFor: a tool on a screen hidden from them is closed (its tabs, or its access action's screen).
 
 export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool[] }[] = [
@@ -33,8 +38,9 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   { domain: "planner", tools: [...PLANNER_TOOLS, ...MANUAL_PLAN_TOOLS, ...PLANNER_ACTION_TOOLS] },
   {
     domain: "floor",
-    tools: [...PRODUCTION_REPORT_TOOLS, ...FLOOR_READ_TOOLS, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS],
+    tools: [...PRODUCTION_REPORT_TOOLS, ...WATCH_TOOLS, ...FLOOR_READ_TOOLS, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS],
   },
+  { domain: "records", tools: [...RECORD_TOOLS, ...PARTS_TOOLS] },
 ];
 
 // each tool learns its part on the object itself, so the tool every module
@@ -44,10 +50,11 @@ export const AI_TOOLS: readonly AiTool[] = AI_TOOL_GROUPS.flatMap((g) => g.tools
 /** The read tools' titles — how a look-up reads in the chat's history (a proposal shows as its card). */
 export const READ_TOOL_TITLES: Readonly<Record<string, string>> = Object.fromEntries(AI_TOOLS.filter((t) => t.kind === "read").map((t) => [t.name, t.title]));
 
-/** The tools this person's assistant gets, in the fixed order. */
-export function toolsFor(o: { hidden: ReadonlySet<string>; actionsPaused?: boolean }): AiTool[] {
-  return AI_TOOLS.filter((t) => toolOpen(t, o.hidden) && !(o.actionsPaused && t.kind === "propose"));
+/** The tools this person's assistant gets, in the fixed order: on the screens they see, and (given `user`) needing no
+ *  key of the access matrix they do not hold (ADR 0061: the person's own rights). */
+export function toolsFor(o: { hidden: ReadonlySet<string>; actionsPaused?: boolean; user?: User }): AiTool[] {
+  return AI_TOOLS.filter((t) => toolOpen(t, o.hidden) && !(o.actionsPaused && t.kind === "propose") && !(o.user && !toolAllowed(t, o.user)));
 }
 
 /** The changes the assistant may propose, by tool name — what an approved card runs. */
-export const AI_ACTIONS: ReadonlyMap<string, AnyActionDef> = new Map(PLANNER_ACTION_TOOLS.map((t) => [t.name, t.action as AnyActionDef]));
+export const AI_ACTIONS: ReadonlyMap<string, AnyActionDef> = new Map(AI_TOOLS.flatMap((t) => ("action" in t && t.action ? [[t.name, t.action as AnyActionDef] as const] : [])));

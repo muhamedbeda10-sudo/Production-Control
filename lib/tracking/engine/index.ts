@@ -12,6 +12,8 @@ export { attendanceDepts } from "./report/att";
 import { chainCheck, monthDash, planMonths } from "./report/dashLayout";
 import { DET_GID, PCS_GID, SRC_GID } from "./report/links";
 import { fmtDM, monthLabel, monthsSort } from "./dates";
+export { isOff } from "./dates";
+export { RISK_WORKDAYS } from "./weeklyPlan";
 import { PLAN } from "./layout";
 
 export const ENG = { computeAll, PLAN, fmtDM, logDays, monthDash, monthLabel, planMonths, monthsSort, chainCheck, VER, PCS_GID, DET_GID, SRC_GID };
@@ -22,6 +24,6 @@ export type { TrackInputs } from "./types";
 export type { PlanCols } from "./layout";
 export type { AreaAttendance, BoxOrderLine, DashboardResult, DashScope, DashToday, LogCheck, LogPlacement, OrderFigures, PlanCell, ConsistencyCheck, PlanOrderLine, PlanPart, TrackingResult, TxOrderLine } from "./result";
 export type { DeptAttendance } from "./report/att";
-export { ATT_COLS, CALC_COLS, COUNT_COLS, LIST_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, listsRows, TX_PART, WEEKLY_COLS, ZERO_COLS, attendanceRecords, logLines, productionRecords, weeklyPlanLines, type LogLine, type PlanStage, type ProductionRecord, type WeeklyPlanLine } from "./inputs/tables";
+export { ATT_COLS, CALC_COLS, COUNT_COLS, LIST_COLS, LOG_COLS, MOF_COLS, MTR_COLS, PMAP_COLS, listsRows, TX_PART, WEEKLY_COLS, ZERO_COLS, attendanceRecords, logLines, productionRecords, weeklyPlanLines, type LogLine, type PlanStage, type ProductionRecord, type WeeklyPlanLine } from "./inputs/tables";
 export type { ExpectedPaper, NoAttendance, OrderPart, OrderParts, OrderPartsComponent, OrderPartsStage, PaperGaps, PaperSlot, StageBelow } from "./types";
 export type { Dash, DashBlock, DashDelayedList, DashDelayedMo, DashHeatRow, DashLine, DashStageShares, DashMonth, DashRaw, DayRaw, GapsRaw, LineFigures, PiecesView, PlanLinks, PlanOut, PlanView } from "./types";

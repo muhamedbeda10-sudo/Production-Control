@@ -5,7 +5,7 @@ import { useId } from "react";
 import {
   Settings, ClipboardList, Table2, Users, ClipboardCheck, Wrench, HardHat, Factory, History, Boxes, ChartColumn, Clock, Bot,
   CalendarRange, Cog, Library, Database, Files, Route, Gauge, ScrollText, Truck,
-  LayoutDashboard, Flag,
+  LayoutDashboard, Flag, FileText,
 } from "lucide-react";
 import type { NavIcon } from "@/lib/domain/appNav";
 import { toneAt } from "@/lib/domain/tones";
@@ -15,7 +15,7 @@ export type IconType = React.ComponentType<{ size?: number; className?: string }
 /** The menu's icons by the names the navigation model gives them (lib/domain/appNav). */
 export const NAV_ICON: Record<NavIcon, IconType> = {
   dashboard: LayoutDashboard, planning: CalendarRange, orders: ClipboardList, plans: Files, machinePlan: Cog, capacity: Gauge,
-  tracking: Table2, tracker: Table2, closing: Boxes, closed: ChartColumn, trace: Route, log: ScrollText, machineOutput: Gauge, mtr: Truck,
+  tracking: Table2, tracker: Table2, closing: Boxes, closed: ChartColumn, trace: Route, log: ScrollText, machineOutput: Gauge, mtr: Truck, management: FileText,
   shifts: Clock, attendance: ClipboardCheck, stops: Wrench,
   admin: Settings, plant: Factory, workers: HardHat, library: Library, database: Database, users: Users, ai: Bot, flags: Flag, history: History,
 };

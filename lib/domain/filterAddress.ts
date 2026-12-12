@@ -25,6 +25,8 @@ export const FILTER_PARAMS = {
   mtr: { q: "q", gone: "gone" },
   // Trace's landing: the active BoMs (#536)
   trace: { q: "q", state: "state", plan: "plan" },
+  // the Dashboard's Management report (#511); its day is ?day= (the date filter's own)
+  mgmt: { line: "lineOf", status: "status" },
 } as const satisfies Record<string, Record<string, string>>;
 
 type Groups = typeof FILTER_PARAMS;
