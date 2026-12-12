@@ -183,7 +183,8 @@ export const getCompareResult: ReadTool<{ compare_id?: string; day?: string }> =
 interface SimReport { kpis?: PlanKpis; per_day?: PlanDay[]; sets_plan?: { model: string; day: string; sets: number }[]; late?: { day?: string }[]; overflow?: unknown[]; laser_down?: { windows?: unknown[]; closed?: Record<string, number[]> } | null }
 /** ADR 0056: each laser's day (sheets, pieces, minutes by the #493 time rule; down = left out that day), the rows no laser
  *  up cuts, and the rough nesting when asked. */
-interface LaserSide { lasers?: { day: string; laser: string; sheets: number; pieces: number; minutes: number; down: boolean }[]; not_cut?: unknown[]; nest?: { totals?: unknown; by_day?: unknown[] } }
+type DayRow = { day?: unknown } & Record<string, unknown>;
+interface LaserSide { lasers?: { day: string; laser: string; sheets: number; pieces: number; minutes: number; down: boolean }[]; not_cut?: DayRow[]; nest?: { totals?: unknown; by_day?: DayRow[] } }
 interface SimLasers { base?: LaserSide; scenario?: LaserSide; notes?: unknown; error?: string }
 interface SimStatus {
   sim_id: string | null; running: boolean; error?: string;
@@ -197,8 +198,8 @@ function lasersOf(side: LaserSide | undefined, day?: string) {
   const pick = <T extends { day?: unknown }>(rows: T[] | undefined) => (rows ?? []).filter((r) => !day || pickDay([{ day: String(r.day) }], day));
   return {
     per_day: pick(side.lasers).map((r) => ({ day: r.day, laser: r.laser, sheets: r.sheets, pieces: r.pieces, hours: Math.round(r.minutes / 6) / 10, ...(r.down ? { down: true } : {}) })),
-    not_cut: pick(side.not_cut as { day?: unknown }[] | undefined),
-    ...(side.nest ? { nesting: { totals: side.nest.totals, by_day: pick(side.nest.by_day as { day?: unknown }[] | undefined) } } : {}),
+    not_cut: pick(side.not_cut),
+    ...(side.nest ? { nesting: { totals: side.nest.totals, by_day: pick(side.nest.by_day) } } : {}),
   };
 }
 
