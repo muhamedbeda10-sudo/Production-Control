@@ -90,7 +90,8 @@ node scripts/create-owner.mjs <email> <name>
 
 **Planning (`atc-planner`):** الكود في فولدر `planner/` من 09-12 (D206، كان ريبو Planning-). أي merge على `master` بيغيّر
 `planner/` بيشغّل `.github/workflows/planner-image.yml`: بيبني `planner/Dockerfile` ويتأكد إن Nestbolt شغال والـ health check بيرد،
-وبعدين يرفع `ghcr.io/muhamedbeda10-sudo/atc-planner:latest` و`:<sha>`. التطبيق بيتبني بس لما حاجة برا `planner/` تتغيّر، والبلانر
+وبعدين يرفع `ghcr.io/muhamedbeda10-sudo/atc-planner:latest` و`:<sha>`. **مرة واحدة لكل شجرة (ADR 0051):** الـ PR بتاع النشر بيبني الصورة ويختبرها ويرفعها
+باسم `:tree-<key>` بس (مش `:latest`)، وبعد الميرج `master` لو لقى نفس الـ tag لنفس محتوى `planner/` بيدّيها `:<sha>` و`:latest` في ثواني من غير ما يبنيها تاني؛ لو ملقاهاش بيبني زي الأول. التطبيق بيتبني بس لما حاجة برا `planner/` تتغيّر، والبلانر
 بيتبني بس لما `planner/` يتغيّر. بعد الرفع نفس الخطوة بتعمل Redeploy لـ `atc-planner` في Coolify (`COOLIFY_PLANNER_UUID`)، فبيسحب `:latest` لوحده
 (البورت بتاعه جوه السيرفر بس، فمفيش تأكيد للنسخة من GitHub: اتأكد من Coolify → `atc-planner` → Deployments). **مرة واحدة قبل أول بناء:** الـ package اتعمل
 من ريبو Planning-، فلازم GitHub → Packages → `atc-planner` → Package settings → Manage Actions access → Add repository →
@@ -110,7 +111,7 @@ node scripts/create-owner.mjs <email> <name>
 - تغييرات ملفات `.md` لوحدها مش بتعمل ديبلوي.
 - **الـ logs:** Coolify → `atc-app` → Logs. أخطاء المساعد الذكي وقراءة الصور بتتكتب هناك بالتفاصيل (الشاشة بتقول رسالة
   عامة بس)، وكمان في جدول `AiUsage` (عمود `error`).
-- الـ CI على GitHub (lint وtypes وtests) بيراجع الـ PRs اللي على `master` واللي بيتدفع على `master` بس (`.github/workflows/ci.yml`). مفيش حاجة بتشتغل لـ `dev`: قبل أي merge على `dev` شغّل `npx tsc --noEmit` و`npx eslint` و`npx vitest run` بنفسك.
+- الـ CI على GitHub (lint وtypes وtests، `.github/workflows/ci.yml`) بيراجع الـ PRs اللي على `master`، وأول job في `deploy.yml` بيناديه قبل البناء (ADR 0051): لو PR عدّى نفس الشجرة بالظبط (ميرج النشر) مش بيعيد الاختبارات (~20 ثانية)، غير كده بيشغّلها (~5 دقايق)، وفي الحالتين مفيش بناء قبل ما تبقى خضرا. مفيش حاجة بتشتغل لـ `dev`: قبل أي merge على `dev` شغّل `npx tsc --noEmit` و`npx eslint` و`npx vitest run` بنفسك.
 - **قفل الأرقام (H5):** بعد أي ديبلوي بيلمس محرك الأرقام، من جلسة ATC Server: صدّر مدخلات التتبع (read-only) كـ
   `{meta, rows}`:
   `psql -At -c "select json_build_object('meta',(select json_build_object('rd',rd,'shift',shift,'mtrError',\"mtrError\") from \"TrackMeta\" where id=1),'rows',(select json_agg(json_build_object('tab',tab,'rowNo',\"rowNo\",'cells',cells,'origin',origin,'voidedAt',\"voidedAt\") order by tab,\"rowNo\") from \"TrackRow\"))" | gzip > in.json.gz`
