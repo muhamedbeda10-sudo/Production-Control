@@ -180,11 +180,26 @@ export const getCompareResult: ReadTool<{ compare_id?: string; day?: string }> =
 
 // ---------------------------------------------------------------- one method, what-if
 
-interface SimReport { kpis?: PlanKpis; per_day?: PlanDay[]; sets_plan?: { model: string; day: string; sets: number }[]; late?: { day?: string }[]; overflow?: unknown[] }
+interface SimReport { kpis?: PlanKpis; per_day?: PlanDay[]; sets_plan?: { model: string; day: string; sets: number }[]; late?: { day?: string }[]; overflow?: unknown[]; laser_down?: { windows?: unknown[]; closed?: Record<string, number[]> } | null }
+/** ADR 0056: each laser's day (sheets, pieces, minutes by the #493 time rule; down = left out that day), the rows no laser
+ *  up cuts, and the rough nesting when asked. */
+interface LaserSide { lasers?: { day: string; laser: string; sheets: number; pieces: number; minutes: number; down: boolean }[]; not_cut?: unknown[]; nest?: { totals?: unknown; by_day?: unknown[] } }
+interface SimLasers { base?: LaserSide; scenario?: LaserSide; notes?: unknown; error?: string }
 interface SimStatus {
   sim_id: string | null; running: boolean; error?: string;
-  result?: { base?: SimReport; scenario?: SimReport | null; moved?: unknown[]; nest_preview?: { totals?: unknown; method?: string }; seconds?: number };
+  result?: { base?: SimReport; scenario?: SimReport | null; moved?: unknown[]; nest_preview?: { totals?: unknown; method?: string }; lasers?: SimLasers | null; seconds?: number };
   params?: { start_date?: string; plan_method?: string; nest_method?: string; scenario?: unknown };
+}
+
+/** One side's lasers (base or what-if), in short: per day and laser the sheets and hours (a day asked: that day only). */
+function lasersOf(side: LaserSide | undefined, day?: string) {
+  if (!side) return null;
+  const pick = <T extends { day?: unknown }>(rows: T[] | undefined) => (rows ?? []).filter((r) => !day || pickDay([{ day: String(r.day) }], day));
+  return {
+    per_day: pick(side.lasers).map((r) => ({ day: r.day, laser: r.laser, sheets: r.sheets, pieces: r.pieces, hours: Math.round(r.minutes / 6) / 10, ...(r.down ? { down: true } : {}) })),
+    not_cut: pick(side.not_cut as { day?: unknown }[] | undefined),
+    ...(side.nest ? { nesting: { totals: side.nest.totals, by_day: pick(side.nest.by_day as { day?: unknown }[] | undefined) } } : {}),
+  };
 }
 
 /** One plan's week, or one day of it: the days, each day's models (sets), what is late and what spills past the week. */
@@ -222,6 +237,12 @@ function simText(s: SimStatus, day?: string): ReadResult {
     out.what_if = weekOf(r.scenario, day);
     out.changes = whatIfDelta(r.base!.kpis ?? {}, r.scenario.kpis ?? {});
     out.moved = r.moved ?? [];
+    if (r.scenario.laser_down) out.laser_down = r.scenario.laser_down;
+  }
+  if (r.lasers) {
+    out.lasers = r.lasers.error
+      ? { error: r.lasers.error }
+      : { base: lasersOf(r.lasers.base, day), ...(r.lasers.scenario ? { what_if: lasersOf(r.lasers.scenario, day) } : {}), note: "Hours by each laser's cut parameters and speed setting (#493): provisional, information only, never a limit." };
   }
   out.note = "A preview: nothing is built or saved. Sheets are the scheduler's estimate and the fast nesting preview; the exact nesting comes with Generate nesting on a built plan.";
   return json(out, [{ label: "Plans", href: PLANS }]);
@@ -230,7 +251,8 @@ function simText(s: SimStatus, day?: string): ReadResult {
 interface PreviewInput extends RunInput {
   plan_method?: string;
   nest_method?: string;
-  scenario?: { urgent?: Record<string, unknown>[]; capacity?: { date: string; units: Record<string, number> }[]; shortage?: { material: string; thk: number; size: string; until: string }[] };
+  scenario?: { urgent?: Record<string, unknown>[]; capacity?: { date: string; units: Record<string, number> }[]; shortage?: { material: string; thk: number; size: string; until: string }[]; laser_down?: { machine: string; from: string; to: string }[] };
+  nest?: boolean;
   wait?: boolean;
 }
 
@@ -238,7 +260,7 @@ export const previewPlan: ReadTool<PreviewInput> = {
   kind: "read", serial: true, name: "preview_plan", title: "Previewing a week plan",
   status: (i) => (i.scenario ? "Running the what-if on the planner" : "Previewing the week plan on the planner"),
   tabs: TABS,
-  description: "RUNS the planner's preview of this week's plan (demand from Orders) with ONE plan method and nesting method, optionally against a WHAT-IF: urgent orders (model, so, due, units per assembly), a day's capacity (date + units per assembly; 0 = no cutting, e.g. a machine down or a holiday) or a material shortage (material, thickness, sheet size, available from). Returns the week (or one day of it: its models and sets), late units, what spills past the week, the nesting preview, and with a what-if the changes and what moved. Use it for 'what would day X hold', 'what if order Y comes urgent', 'what if Bodor is down Tuesday', 'what if 2 mm runs out'. Writes nothing to the plans or the library. About a minute.",
+  description: "RUNS the planner's preview of this week's plan (demand from Orders) with ONE plan method and nesting method, optionally against a WHAT-IF: urgent orders (model, so, due, units per assembly), a day's capacity (date + units per assembly; 0 = no cutting, e.g. a holiday), a LASER DOWN (plan code, from, to: the sets with a plate no laser up cuts wait, the rest goes to the laser up; ADR 0056) or a material shortage (material, thickness, sheet size, available from). Returns the week (or one day of it: its models and sets), late units, what spills past the week, the nesting preview, each laser's sheets and hours per day (base and what-if), and with a what-if the changes, what moved and the thicknesses closed per date. Use it for 'what would day X hold', 'what if order Y comes urgent', 'what if Bodor 1 is down Tuesday' (laser_down, not capacity), 'what if 2 mm runs out'. Writes nothing to the plans or the library. About a minute.",
   schema: {
     type: "object", additionalProperties: false,
     properties: {
@@ -250,9 +272,11 @@ export const previewPlan: ReadTool<PreviewInput> = {
         properties: {
           urgent: { type: "array", maxItems: 20, items: { type: "object", additionalProperties: false, required: ["model"], properties: { model: { type: "string", maxLength: 40 }, so: { type: "string", maxLength: 40 }, due: { type: "string", format: "date" }, ...UNITS } } },
           capacity: { type: "array", maxItems: 31, items: { type: "object", additionalProperties: false, required: ["date", "units"], properties: { date: { type: "string", format: "date" }, units: { type: "object", additionalProperties: false, properties: UNITS } } } },
+          laser_down: { type: "array", maxItems: 10, description: "A laser stopped from a day to a day (both included): its plan code as Plant setup gives it (BOD1 = the 6 kW Bodor, BOD2 = the 3 kW). A set with a plate no laser up cuts waits, whole (ADR 0056).", items: { type: "object", additionalProperties: false, required: ["machine", "from", "to"], properties: { machine: { type: "string", pattern: "^[A-Z][A-Z0-9]{1,9}$" }, from: { type: "string", format: "date" }, to: { type: "string", format: "date" } } } },
           shortage: { type: "array", maxItems: 20, items: { type: "object", additionalProperties: false, required: ["material", "thk", "size", "until"], properties: { material: { type: "string", enum: ["MS HR", "GI", "SS", "Aluzinc"] }, thk: { type: "number", minimum: 0.5, maximum: 50 }, size: { type: "string", enum: ["1500x3000", "1220x2440"] }, until: { type: "string", format: "date" } } } },
         },
       },
+      nest: { type: "boolean", description: "true = also nest base and what-if roughly (Repeat + fill, rectangles) and give sheets per day and laser. Default false (slower)." },
       wait: { type: "boolean", description: "false = start it and return at once. Default true." },
     },
   } as ObjectSchema,
@@ -261,8 +285,8 @@ export const previewPlan: ReadTool<PreviewInput> = {
     const other = runningText(await planner<Busy>("/api/busy", { signal }));
     if (other) return { ok: false, text: other };
     const urgent = input.scenario?.urgent?.map((u) => ({ ...u, so: (u.so as string | undefined) || "URGENT" }));
-    const scenario = input.scenario ? { urgent: urgent ?? [], capacity: input.scenario.capacity ?? [], shortage: input.scenario.shortage ?? [] } : null;
-    const body = { ...runBody(input, ctx), demand_id: await weekDemand(signal), plan_method: input.plan_method ?? null, nest_method: input.nest_method ?? null, scenario };
+    const scenario = input.scenario ? { urgent: urgent ?? [], capacity: input.scenario.capacity ?? [], shortage: input.scenario.shortage ?? [], laser_down: input.scenario.laser_down ?? [] } : null;
+    const body = { ...runBody(input, ctx), demand_id: await weekDemand(signal), plan_method: input.plan_method ?? null, nest_method: input.nest_method ?? null, scenario, nest: !!input.nest };
     const { sim_id } = await plannerPost<{ sim_id: string }>("/api/sim/start", body, { timeoutMs: 120_000, signal });
     if (input.wait !== false) await waitWhile(busyWith("sim", ctx), ctx);
     return simText(await planner<SimStatus>(`/api/sim/status?id=${encodeURIComponent(sim_id)}`, { signal }), input.day);

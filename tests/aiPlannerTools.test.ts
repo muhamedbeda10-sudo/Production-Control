@@ -136,6 +136,27 @@ describe("preview_plan", () => {
     expect(o.changes).toEqual([{ kpi: "late_units", base: 0, scenario: 4 }]);
     expect(o.moved).toHaveLength(1);
   });
+  it("ADR 0056: sends a laser down and the nest tick, and gives each laser's day in hours and the closed thicknesses", async () => {
+    const report = { kpis, per_day: perDay, sets_plan: [], late: [], overflow: [] };
+    const side = (down: boolean) => ({
+      lasers: [{ day: "06-Dec Sun", laser: "BOD1", name: "Bodor 6K", sheets: 20, pieces: 400, minutes: down ? 0 : 615, down }, { day: "05-Dec Sat", laser: "BOD1", name: "Bodor 6K", sheets: 9, pieces: 100, minutes: 300, down: false }],
+      not_cut: [],
+    });
+    answer = (c) => {
+      if (c.url === "/api/busy") return { sim: false, compare: false };
+      if (c.url === "/api/demand/main-app") return { id: "D1" };
+      if (c.url === "/api/sim/start") return { sim_id: "S20261204-103000" };
+      return { sim_id: "S20261204-103000", running: false, result: { base: report, scenario: { ...report, laser_down: { windows: [], closed: { "2026-12-06": [8, 10] } } }, moved: [], lasers: { base: side(false), scenario: side(true) } } };
+    };
+    const down = [{ machine: "BOD1", from: "2026-12-06", to: "2026-12-06" }];
+    const p = previewPlan.run({ day: "2026-12-06", nest: true, scenario: { laser_down: down } }, ctx());
+    await vi.runAllTimersAsync();
+    const o = JSON.parse((await p).text);
+    expect(calls.find((c) => c.url === "/api/sim/start")!.body).toMatchObject({ nest: true, scenario: { laser_down: down, urgent: [], capacity: [], shortage: [] } });
+    expect(o.laser_down.closed).toEqual({ "2026-12-06": [8, 10] });
+    expect(o.lasers.base.per_day).toEqual([{ day: "06-Dec Sun", laser: "BOD1", sheets: 20, pieces: 400, hours: 10.3 }]);
+    expect(o.lasers.what_if.per_day).toEqual([{ day: "06-Dec Sun", laser: "BOD1", sheets: 20, pieces: 400, hours: 0, down: true }]);
+  });
   it("does not start a preview while another run is going", async () => {
     answer = () => ({ sim: false, compare: true });
     const r = await previewPlan.run({}, ctx());
