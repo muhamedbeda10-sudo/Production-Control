@@ -41,6 +41,34 @@ describe("the weekly plan as the planner reads it", () => {
     expect(f.rows[0].balance).toMatchObject({ CF: 3, TC: 4 });
   });
 
+  it("the backlog the engine adds: a balance phrase per week owed in the remark, the oldest first (ADR 0052)", () => {
+    const f = weeklyPlanFeed(plan, [
+      { bom: "B", soi: null, mo: "MO-1", item: "CF", requiredQty: 40, plannerBalance: null, targetQty: 8, remark: "26 CF BLNC FRM WEEK-48" },
+    ], [{ mo: "MO-1", item: "CF", ovenISO: "2026-12-06", qty: 8 }], info, [
+      { mo: "MO-1", bom: "B", soi: "", item: "TN", qty: 5, fromWeek: 48, due: 46350 },
+      { mo: "mo-1 ", bom: "B", soi: "", item: "CF", qty: 2, fromWeek: 47, due: 46343 },
+      { mo: "MO-1", bom: "B", soi: "", item: "TC", qty: 5, fromWeek: 48, due: 46350 },
+      { mo: "MO-1", bom: "B", soi: "", item: "AR", qty: 9, fromWeek: 48, due: 46350 },
+    ]);
+    expect(f.rows).toHaveLength(1);
+    // the sheet's own balance stays in the remark, the added ones follow it, as the planner reads them (parse_balances)
+    expect(f.rows[0].remark).toBe("26 CF BLNC FRM WEEK-48 · 2 CF BLNC FRM WEEK-47 · 5 TC, 5 TN BLNC FRM WEEK-48");
+    expect(f.rows[0].balance).toBeNull();
+    expect(f.rows[0].added).toEqual([{ CF: 2, TC: 0, TN: 0, CB: 0, fromWeek: 47 }, { CF: 0, TC: 5, TN: 5, CB: 0, fromWeek: 48 }]);
+  });
+
+  it("an MO the week's sheet left out gets a row of its own; a week owed across the year end goes first", () => {
+    const f = weeklyPlanFeed({ planNo: 1, startISO: "2027-01-02" }, [
+      { bom: "B", soi: null, mo: "MO-1", item: "CF", requiredQty: 40, plannerBalance: null, targetQty: 8, remark: null },
+    ], [{ mo: "MO-1", item: "CF", ovenISO: "2027-01-03", qty: 8 }], info, [
+      { mo: "MO-9", bom: "B9", soi: "SO-9", item: "TC", qty: 3, fromWeek: 1, due: 46390 },
+      { mo: "MO-9", bom: "B9", soi: "SO-9", item: "TN", qty: 1, fromWeek: 52, due: 46383 },
+    ]);
+    const r = f.rows.find((x) => x.mo === "MO-9")!;
+    expect(r).toMatchObject({ model: "B9", so: "SO-9", days: {}, balance: null, remark: "1 TN BLNC FRM WEEK-52 · 3 TC BLNC FRM WEEK-01" });
+    expect(f.rows.find((x) => x.mo === "MO-1")).not.toHaveProperty("added");
+  });
+
   it("reads the week a balance remark names", () => {
     expect(balanceWeek("BALANCE W48")).toBe(48);
     expect(balanceWeek("balance week-47 qty")).toBe(47);

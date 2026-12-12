@@ -1,19 +1,24 @@
 // The Log read for the plans: each production record checked against the plans (FG, MO / BoM pins, Parts #), turned into
 // effects on the MO stages (TX bending = cutting, D148; tank painted = fins welded, D131), part-level buckets for records
 // of some parts only (D098), and the review text of each record (H5 S2).
-import { blank, col, eq, isNum, lc, stableSort, str, trimS, type Cell } from "./values";
+import { addTo, blank, ceil, col, eq, isNum, lc, stableSort, str, trimS, type Cell } from "./values";
 import { MB_PRESS, PLAN, SHOT, isWStep, planStageOf, type Line } from "./layout";
 import { MB_PIECES } from "../../domain/rules/meterBoxPieces";
 import { productionRecords } from "./inputs/tables";
 import { moKey, partNos } from "./inputs/text";
-import { slotOf } from "./stages";
-import { keysOf } from "./report/format";
-import type { Bucket, Effect, LogExtra, Order, PartsMap, TrackInputs, LogRow, CutBent, ReportDay } from "./types";
+import { mapFor, numsOf, slotOf } from "./stages";
+import { keysOf, lineGrp } from "./report/format";
+import type { Bucket, Effect, LogExtra, Order, OrderStage, PartsMap, TrackInputs, LogRow, CutBent, ReportDay } from "./types";
 import { pieceBucketsOf } from "./pieceBuckets";
 import type { InputRecords } from "./inputs/tables";
+import { inCountLabel } from "./counts";
 
 export interface LogRecordsOfDeps extends ReportDay {
   I: InputRecords;
+  calc: OrderStage[];
+  /** The count in force on an MO's stage (ADR 0055), and the day each FG | stage | part is counted to on all its MOs. */
+  /** The day a paper's stage is counted to (ADR 0055; `countsOf`). */
+  heldTo: (o: Order | null | undefined, fg: Cell, stage: Cell, part: Cell) => number | undefined;
   fgTab: Record<Line, Record<string, Cell>>;
   inp: TrackInputs;
   lvParts: Record<string, 1>;
@@ -22,7 +27,7 @@ export interface LogRecordsOfDeps extends ReportDay {
 }
 
 export function logRecordsOf(ctx: LogRecordsOfDeps) {
-  const { I, RD, fgTab, inp, lvParts, orders, rdNum, txParts } = ctx;
+  const { I, RD, calc, heldTo, fgTab, inp, lvParts, orders, rdNum, txParts } = ctx;
 
   // ---------- Lists E: FG list ----------
   const fgSeen: Record<string, 1> = {}; let fgList: Cell[] = [];
@@ -89,13 +94,17 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
     }
     if (!blank(E)) Jl = isTX ? 'TX' : (fgTab.MB[lc(str(E))] !== undefined ? 'MB' : (fgTab.LV[lc(str(E))] !== undefined ? fgTab.LV[lc(str(E))] : ''));
     x.stage = planStageOf(C); x.shot = eq(C, SHOT); x.step = (ws && ws !== 'Grinding') || x.shot; // plan stage this row moves (none for an earlier weld step or shot blasting)
+    if (I === '✓' && !x.step && isNum(A)) { // the stage counted on the floor after this paper (ADR 0055): its MO's, else every MO of its FG
+      const to = heldTo(x.order, E, x.stage, F);
+      if (to !== undefined && A <= to) { I = '✓ · ' + inCountLabel(to); x.inCount = to; } // kept, its day and machine as recorded; not added again
+    }
     if (I === '✓' && !x.step) {
       const bl = keysOf(boms);
       x.model = x.bom || (x.order && x.order.bom) || (bl.length === 1 ? (boms as Record<string, string>)[bl[0]] : '') || str(E);
       if (x.order) x.pinMO = lc(x.order.key);
       else if (x.bom && bl.length > 1) x.pinBOM = lc(str(E) + '|' + x.bom);
       if (x.partNos.length) {
-        x.map = pmap[lc(x.model + '|' + str(F))] || pmap[lc(str(E) + '|' + str(F))] || pmap[lc(Jl + '|' + str(F))] || null; // last: the line's generic rows (USS / MB papers number parts by the form legend, D100)
+        x.map = mapFor(pmap, x.model, E, Jl, F);
         if (!x.map) I = '✓ · no parts map for ' + x.model + ' ' + str(F) + ': not counted in units';
         else {
           const unk = x.partNos.filter(function (n) { return !(x.map as PartsMap)[n]; });
@@ -103,7 +112,7 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
         }
         // a bucket with no parts map never makes a unit, but its pieces still show on the report day
         const bk = [x.map ? '' : 'NM', x.pinMO ? 'MO:' + x.pinMO : (x.pinBOM ? 'BOM:' + x.pinBOM : 'FG:' + lc(str(E))), lc(str(x.stage)), lc(str(F))].join('|');
-        if (!pBuckets[bk]) { pBuckets[bk] = { rows: [], map: x.map || {}, fg: E, stage: x.stage, part: F, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, model: x.model, ref: x.order ? str(col(x.order.row, PLAN[x.order.tab].mo)) : x.model }; pBucketList.push(bk); }
+        if (!pBuckets[bk]) { pBuckets[bk] = { rows: [], map: x.map || {}, fg: E, stage: x.stage, part: F, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, model: x.model, ref: x.order ? str(col(x.order.row, PLAN[x.order.tab].mo)) : x.model, ...(x.order ? { order: x.order } : {}) }; pBucketList.push(bk); }
         pBuckets[bk].rows.push(i);
       } else if (Jl === 'MB' && MB_CUT_PCS[lc(str(F))]) { // papers count pieces at every stage, the plan counts boxes (Beda 06-12: hinge covers bent / welded in pcs)
         x.pcsPerUnit = MB_CUT_PCS[lc(str(F))];
@@ -114,6 +123,56 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
     }
     logIJ.push([I, Jl]); logX.push(x);
   });
+  // a part-level bucket that makes units: not one with no parts map, nor a meter box's pieces per box, nor a TX bending
+  // paper's (kept aside for Paper gaps below, D148)
+  function makesUnits(bk: string) { const b = pBuckets[bk]; return bk.indexOf('NM|') !== 0 && !b.conv && !(b.line === 'TX' && eq(b.stage, 'Bending')); }
+  shareNoMoPieces();
+  // Pieces of one part with and without the MO make one unit (Beda 12-12 card, ADR 0050, #474): a Parts # paper that
+  // names no MO first fills what the MOs with their own papers of that component + stage (TX: of that BoM) are short for
+  // the units their most advanced key part supports, each up to its quantity less its opening and its whole-component
+  // papers; the MOs in queue order (ADR 0049), the papers oldest first, against every piece the MO ends up with; what is
+  // left stays the BoM's / FG's pieces, as before. A unit still counts in the slot its last piece was made.
+  function shareNoMoPieces() {
+    const same = function (b: Bucket) { return [lc(str(b.fg)), b.line === 'TX' ? lc(b.model) : '', lc(str(b.stage)), lc(str(b.part))].join('|'); };
+    const stageKey = function (mo: Cell, stage: Cell, part: Cell) { return [str(mo), str(stage), str(part)].join('|'); };
+    const pinned: Record<string, Bucket[]> = {};
+    pBucketList.forEach(function (bk) { const b = pBuckets[bk]; if (b.pinMO && b.order && makesUnits(bk)) (pinned[same(b)] = pinned[same(b)] || []).push(b); });
+    if (!Object.keys(pinned).length) return;
+    // the units an MO stage still has room for beyond its opening and whole-component papers (the same OrderStage rows as the stage figures)
+    const room: Record<string, number> = {};
+    calc.forEach(function (c) { room[lc(stageKey(c.moKey, c.stage, c.part))] = c.needed; });
+    eff.forEach(function (e) { if (e.pinMO) addTo(room, stageKey(e.pinMO, e.stage, e.part), isNum(e.qty) ? -e.qty : ''); });
+    interface MoFill { b: Bucket; t: Record<string, number>; most: number; room: number }
+    const fills: Record<string, MoFill[]> = {}; // per group: the MOs in queue order (ADR 0049), every piece each ends up with
+    Object.keys(pinned).forEach(function (z) {
+      fills[z] = pinned[z].sort(function (a, c) { return (a.order as Order).seq - (c.order as Order).seq; }).map(function (m) {
+        const t = cumThrough(m, Infinity);
+        return { b: m, t, room: room[lc(stageKey(m.pinMO, m.stage, m.part))] || 0, most: numsOf(m).reduce(function (x, p) { return Math.max(x, ceil((t[p] || 0) / m.map[p].pcs)); }, 0) };
+      });
+    });
+    const took = new Set<Bucket>();
+    pBucketList.forEach(function (bk) {
+      const u = pBuckets[bk], mos = !u.pinMO && makesUnits(bk) ? fills[same(u)] : undefined;
+      if (!mos) return;
+      const rows = u.rows.filter(function (i) { return isNum(log[i].qty) && slotOf(log[i]) !== null; }).map(function (i) { return [(slotOf(log[i]) as number) * 1e7 + i, i]; });
+      rows.sort(function (a, c) { return a[0] - c[0]; }).forEach(function (r) { // oldest first
+        const i = r[1], q = log[i].qty as number, left: Record<number, number> = {}; let gave = false;
+        logX[i].partNos.forEach(function (n) {
+          let a = q;
+          mos.forEach(function (f) {
+            const m = f.b; if (a <= 0 || !m.map[n]) return;
+            const give = Math.min(a, Math.min(f.most, f.room) * m.map[n].pcs - (f.t[n] || 0));
+            if (give <= 0) return;
+            m.take = m.take || {}; if (!m.take[i]) { m.take[i] = {}; m.rows.push(i); took.add(m); }
+            m.take[i][n] = give; f.t[n] = (f.t[n] || 0) + give; a -= give; gave = true;
+          });
+          left[n] = a;
+        });
+        if (gave) { u.take = u.take || {}; u.take[i] = left; }
+      });
+    });
+    took.forEach(function (m) { m.rows.sort(function (a, c) { return a - c; }); });
+  }
   // TX: bending production IS the cutting production (Beda 08-12 05:58, D148; it replaces 'the larger of bent and cut' of
   // D105): the Bending channel is a copy of the Cutting channel, whole components and part-level buckets alike, so every
   // Bending figure of a day = the Cutting figure. TX bending papers stay in the Log and on Machine Logs ('TX bending =
@@ -158,5 +217,7 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
         mirrored: !!b.mirror, rows: b.rows.filter(function (i) { return slotOf(log[i]) === s; }) }); // syn: the Log rows are placed once, by the Cutting bucket
     });
   });
-  return { eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PCS, findMO };
+  const partStages: Record<string, true> = {}; // plan tab | stage | component recorded by Parts # (#474): the Details tab lists its whole map
+  pBucketList.forEach(function (bk) { const b = pBuckets[bk]; if (bk.indexOf('NM|') !== 0 && !b.conv) partStages[lc(lineGrp(b.line) + '|' + str(b.stage) + '|' + str(b.part))] = true; });
+  return { partStages, eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PCS, findMO };
 }

@@ -39,15 +39,18 @@ def models(cfg):
 
 
 def _stamp(cfg):
-    """the engine's library pickles as one stamp: a library change (Setup / Library) gives new parts"""
+    """what a model's parts are read from, as one stamp: the library's cut parts (ADR 0053: written again only when the app
+    sends other rows, main_app.sync_library) and the engine's assemblies / ERP pickles. A change gives new parts"""
     base = os.path.join(cfg['engine_dir'], 'plan_build')
-    return tuple(int(os.path.getmtime(os.path.join(base, f))) for f in ('P.pkl', 'A.pkl', 'B.pkl') if os.path.exists(os.path.join(base, f)))
+    files = [os.path.join(cfg['library_root'], '10_TX_Library', 'tx_cut_parts.csv')] + [os.path.join(base, f) for f in ('A.pkl', 'B.pkl')]
+    return tuple(os.stat(f).st_mtime_ns for f in files if os.path.exists(f))
 
 
 def parts(cfg, model):
     """{model, parts: [{model, assy, part, thk, mat, size, per_unit, L, W}]}: the Bodor parts of ONE unit of the model, as a plan
     makes them (plan.py). Refused for a model the library does not have."""
     model = str(model or '').strip()
+    main_app.sync_library()      # the library as the app keeps it now, before its files are read: an edit there gives new parts
     if model not in model_ids(cfg): raise ValueError(f'{model or "(no model)"} is not a model of the library')
     return dict(model=model, parts=parts_of(cfg, [model])[model])
 
@@ -292,6 +295,7 @@ def _units(cfg, models):
     """{model: (rows, error)} of the orders' library models: each Bodor row of one unit with its name as the library
     writes it (_row_name) and the components that name is a part of (the library's assemblies; none known = any)"""
     comps = {}
+    main_app.sync_library()      # as in parts(): once, before the library's files and the parts cache are read
     for r in get_table(cfg, 'parts')['rows']:
         c = COMPONENT.get(str(r.get('assembly') or '').strip()[:2].upper())
         if c: comps.setdefault((_low(r.get('model_id')), _low(canon_name(r.get('part_name')))), set()).add(_comp(c))

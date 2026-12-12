@@ -12,6 +12,11 @@ name: Planner image
 #   ghcr.io/muhamedbeda10-sudo/atc-planner:<sha>   one per commit (roll back)
 # Before the first push from this repo the package needs one GitHub setting: DEPLOY.md (Planning).
 # After the push on master, Coolify → atc-planner is redeployed through its deploy endpoint (ADR 0040).
+# Built once per tree (ADR 0051): a pull request into master (the release) pushes the image it built and
+# tested as :tree-<key> (key = the planner/ tree + this file); master, finding that tag for its own tree
+# (built in the last 24 hours), only tags it :<sha> and :latest and redeploys (seconds, not ~15 min).
+# No such tag: master builds as before. A pull request's re-run of a tree already pushed builds nothing.
+#   ghcr.io/muhamedbeda10-sudo/atc-planner:tree-<key>  built and tested on a pull request, not live by itself
 # On the server it runs beside atc-app, port 8765 inside the network only,
 # with PLANNING_SHARED_KEY (same on both) and ATC_APP_URL=http://<atc-app>:3000;
 # volumes /app/97_App/data, /app/90_Plans, /app/98_Backup.
@@ -43,10 +48,57 @@ env:
   IMAGE: ghcr.io/muhamedbeda10-sudo/atc-planner
 
 jobs:
+  # which planner tree this run ships, and on master whether a pull request built and tested that tree already
+  plan:
+    name: Image of this tree built already?
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      reuse: ${{ steps.reuse.outputs.reuse }}
+    steps:
+      # trees only: the key needs no file contents
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+      - id: key
+        run: echo "key=$(git rev-parse HEAD:planner HEAD:.github/workflows/planner-image.yml | sha1sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # a tested image of this tree built in the last 24 hours: master promotes it, a pull request's re-run skips the
+      # build. Only a fresh one: the image cleanup keeps the newest versions, so an old one (a tree that came back
+      # after a revert) could be deleted with :latest on it; it is built again instead. workflow_dispatch always builds.
+      - id: reuse
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          KEY: ${{ steps.key.outputs.key }}
+        run: |
+          created=$(docker buildx imagetools inspect "$IMAGE:tree-$KEY" --format '{{json .Image.Created}}' 2> /dev/null | tr -d '"') || created=""
+          built=$(date -d "$created" +%s 2> /dev/null) || built=0
+          if [[ -n "$created" ]] && (( $(date +%s) - built < 86400 )); then
+            echo "reuse=true" >> "$GITHUB_OUTPUT"
+            echo "Planner tree ${KEY::7} was built and tested at $created: not built again." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "reuse=false" >> "$GITHUB_OUTPUT"
+            echo "No tested image of planner tree ${KEY::7} from the last 24 hours: built here." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      # master, tree built and tested on its pull request: the same image becomes :<sha> and :latest (no rebuild)
+      - name: Promote the tested image
+        if: steps.reuse.outputs.reuse == 'true' && github.event_name == 'push'
+        env:
+          KEY: ${{ steps.key.outputs.key }}
+        run: docker buildx imagetools create -t "$IMAGE:${{ github.sha }}" -t "$IMAGE:latest" "$IMAGE:tree-$KEY"
+
   # the planning screens (97_App/web): lint, types, tests, and the committed build (out/) made from this source (DEBT-24)
   web:
     name: Planner web (lint, types, tests, out/ up to date)
-    if: ${{ !github.event.pull_request.draft }}
+    needs: plan
+    if: needs.plan.outputs.reuse != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -66,11 +118,14 @@ jobs:
       - run: npm test
 
   image:
-    name: Build and push the planner image
-    if: ${{ !github.event.pull_request.draft }}
-    needs: web
+    name: Build and test the planner image
+    needs: [plan, web]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # /api/ping reports it (build): the commit the image was built from, the PR's head on a pull request
+      BUILD: ${{ github.event.pull_request.head.sha || github.sha }}
+      KEY: ${{ needs.plan.outputs.key }}
     steps:
       - uses: actions/checkout@v4
 
@@ -96,14 +151,15 @@ jobs:
           context: ./planner
           load: true
           provenance: false
-          # /api/ping reports it (build), beside the API contract number the app checks (DEBT-23)
+          # beside the API contract number the app checks (DEBT-23)
           build-args: |
-            ATC_BUILD=${{ github.sha }}
+            ATC_BUILD=${{ env.BUILD }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
           tags: |
             ${{ env.IMAGE }}:${{ github.sha }}
             ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:tree-${{ env.KEY }}
 
       - name: Check Nestbolt runs and the planner answers its health check
         run: |
@@ -111,7 +167,7 @@ jobs:
           docker run -d --name planner "$IMAGE:${{ github.sha }}"
           for i in $(seq 1 60); do
             if docker exec planner python /app/healthcheck.py; then
-              docker exec planner python -c "import json,urllib.request as u; p=json.load(u.urlopen('http://127.0.0.1:8765/planning/api/ping')); print(p); assert p['build']=='${{ github.sha }}', 'the image does not carry its commit'"
+              docker exec planner python -c "import json,urllib.request as u; p=json.load(u.urlopen('http://127.0.0.1:8765/planning/api/ping')); print(p); assert p['build']=='${BUILD}', 'the image does not carry its commit'"
               echo "planner answers"; exit 0
             fi
             sleep 2
@@ -126,24 +182,43 @@ jobs:
             pip install -q pytest && cd /app/97_App &&
             python -m pytest -q tests && python -m pytest -q engine/plan_build/tests && python -m pytest -q engine/scheduler/tests'
 
+      # the tree tag: a pull request into master (from this repository; a fork's token cannot push) pushes only this,
+      # never :latest, so master can promote it without building it again; master pushes it too beside its live tags
       - name: Push
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/master' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
         run: |
-          docker push "$IMAGE:${{ github.sha }}"
-          docker push "$IMAGE:latest"
+          docker push "$IMAGE:tree-$KEY"
+          if [[ "$GITHUB_REF" == refs/heads/master ]]; then
+            docker push "$IMAGE:${{ github.sha }}"
+            docker push "$IMAGE:latest"
+          fi
 
+  # master, once :latest is the new image (built here or promoted): clean up and redeploy
+  release:
+    name: Redeploy atc-planner
+    needs: [plan, image]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/master' && needs.plan.result == 'success' &&
+      (needs.image.result == 'success' || (github.event_name == 'push' && needs.plan.outputs.reuse == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+
+      # 20, not 10: pull requests into master push tested images too (ADR 0051), keep about ten releases back.
+      # Oldest first, by when the version was pushed: a promoted image is at most a day old (plan), so it stays.
       - name: Remove old images
-        if: github.ref == 'refs/heads/master'
         uses: actions/delete-package-versions@v5
         continue-on-error: true
         with:
           package-name: atc-planner
           package-type: container
-          min-versions-to-keep: 10
+          min-versions-to-keep: 20
 
       # Coolify → atc-planner pulls :latest (its port is inside the server's network only, so no version check from here)
       - name: Redeploy atc-planner
-        if: github.ref == 'refs/heads/master'
         env:
           COOLIFY_URL: ${{ vars.COOLIFY_URL }}
           COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}

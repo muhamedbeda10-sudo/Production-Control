@@ -80,6 +80,11 @@ What was already done on an **MO** before recording began, typed once per **Stag
 _Avoid_: balance (a balance is what a weekly plan carries over)
 _Arabic_: الرصيد الافتتاحي
 
+**Count**:
+What was found done on the floor for an **MO**, **Stage** and part at the end of a day, in plan units. From the next day it replaces the **Opening** and every **Paper** up to that day; papers after it add on top.
+_Avoid_: correction, adjustment (nothing is changed: the papers stay in the **Log**)
+_Arabic_: الجرد
+
 **MTR**:
 The material transfer report: what was handed from the factory to the next area, per **SO** and **BoM**. A TR component supplied in the MTR is delivered.
 _Avoid_: supply sheet, delivery note
@@ -103,6 +108,11 @@ _Arabic_: المنتهي
 **Units** whose last missing piece was recorded that day or shift.
 _Avoid_: produced, output (alone)
 _Arabic_: المُنتَج في اليوم
+
+**Reserved loose part**:
+Pieces of a **Key part** recorded for an **MO** (or pooled onto it, ADR 0050) that are not yet in a whole **Unit**; they wait for the other key parts. The report's Sources tab lists them per MO with the pieces still short.
+_Avoid_: loose (alone), leftover, spare
+_Arabic_: قطع محجوزة سايبة
 
 **Achievement**:
 How far an **MO** is, from 0 to 100%: the average of its **Components**, each the average of its making **Stages**.
@@ -214,9 +224,19 @@ _Avoid_: toggle, setting (a Settings value is a figure the plant keeps), env swi
 ## Planning
 
 **Planning library**:
-The transformer models, their cut parts and gaps, the sheet cut minutes by thickness and the fin machine's rate by kVA that the planner plans with. Kept in the app's database and edited on Admin → Planning library (ADR 0043); the planner reads it back as its library files.
+The transformer models, their cut parts and gaps, the sheet cut minutes by thickness, each laser's **Laser cut parameters** and the fin machine's rate by kVA that the planner plans with. Kept in the app's database and edited on Admin → Planning library (ADR 0043); the planner reads it back as its library files.
 _Avoid_: cutting library (the Cut parts table alone), library CSVs, planner database
 _Arabic_: مكتبة التخطيط
+
+**Laser cut parameters**:
+A laser's cut speed (mm/s) and time of one pierce (s) for a material class (Carbon or Stainless) and a thickness, as read off the machine. A **Planning library** table; with the machine's **Speed setting** they give the minutes of a laser row: cut length / (cut speed x speed setting) + pierces x pierce time (ADR 0057).
+_Avoid_: sheet cut times (the old minutes per sheet by thickness), cut factor
+_Arabic_: بارامترات قص الليزر
+
+**Speed setting**:
+The share of its parameter speed a machine really cuts at, typed on the machine in Plant setup as "Cutting speed (%)" (blank = 100; 35 on the two Bodors, Beda 12-12).
+_Avoid_: factor, override, correction
+_Arabic_: نسبة سرعة القص
 
 **Plan method**:
 How the days of a plan are chosen: As file, Batch by model, Complete sets, Least scrap (automatic), or **Manual**.

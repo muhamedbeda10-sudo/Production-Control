@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { action } from "@/lib/server/action";
 import { machineRecordCount } from "@/lib/server/plant";
 import { UserError, isUniqueViolation, uniqueViolationTarget } from "@/lib/server/errors";
-import { deptMoveRefusal, isPlantCenter, isPlantDept, machineRefusal, normalizePlantCode, parseCrew, readPlanCode, readThickness } from "@/lib/domain/plant";
+import { deptMoveRefusal, isPlantCenter, isPlantDept, machineRefusal, normalizePlantCode, parseCrew, readPlanCode, readSpeedPct, readThickness } from "@/lib/domain/plant";
 import {
   deleteSiteSchema, deleteWorkCenterSchema, saveMachineCrewSchema, saveMachineSchema, saveSiteSchema, saveWorkCenterSchema,
   setMachineActiveSchema, setSiteActiveSchema, setWorkCenterActiveSchema,
@@ -114,6 +114,7 @@ export const saveMachine = action(saveMachineSchema, { perm: KEY }, async (input
     planCode: readPlanCode(input.planCode),
     thkMinMm: readThickness(input.thkMinMm),
     thkMaxMm: readThickness(input.thkMaxMm),
+    cutSpeedPct: readSpeedPct(input.cutSpeedPct),
     lines: input.lines,
   };
   const why = machineRefusal(fields);
@@ -124,7 +125,7 @@ export const saveMachine = action(saveMachineSchema, { perm: KEY }, async (input
 
   const data = {
     code: fields.code, name: fields.name, planCode: fields.planCode || null, thkMinMm: fields.thkMinMm, thkMaxMm: fields.thkMaxMm,
-    productLines: fields.lines, note: input.note || null, sortOrder, workCenterId, dept: center.dept, center: center.center,
+    cutSpeedPct: fields.cutSpeedPct, productLines: fields.lines, note: input.note || null, sortOrder, workCenterId, dept: center.dept, center: center.center,
     rate: input.rate || null, rateUnit: input.rateUnit || null, rateSource: input.rateSource || null, rateConfidence: input.rateConfidence || null,
   };
   if (id) {

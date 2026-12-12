@@ -16,7 +16,7 @@ import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { WEEKLY_STAGES, filterWeeklyDays, owedOf, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, weeklyStagesOf, type WeeklyStage } from "@/lib/domain/weeklyPlanView";
 import { itemColor } from "@/lib/domain/productColors";
 import { ITEMS, ITEM_NAME, isPaintExempt, type Item } from "@/lib/domain/constants";
-import { orderHref, traceHref } from "@/lib/domain/links";
+import { traceHref } from "@/lib/domain/links";
 import { SheetButton, SheetEmpty, SheetProvider, useSheet, TableEmpty, TableFrame } from "@/components/DataTable";
 import { IconTag } from "@/components/Badge";
 import type { SheetCols } from "@/lib/domain/sheet";
@@ -59,10 +59,12 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeDelivered = true }
   const rowMenu = useContextMenu<string>();
   const [historyOf, setHistoryOf] = useState<string | null>(null);
   const [partsOf, setPartsOf] = useState<string | null>(null); // the MO whose Parts window is open (#390)
+  // Trace from this sheet keeps its plan and opens back on the Weekly view (#475)
+  const trace = (target: { mo?: string; bom?: string }) => traceHref({ ...target, line: "TR" }, data.planNo ?? 0, "weekly");
   const menuEntries = (mo: string): MenuEntry[] => [
     { heading: mo },
     { key: "parts", icon: Puzzle, label: "Parts made / left…", onSelect: () => setPartsOf(mo) },
-    { key: "trace", icon: Search, label: "Open trace", href: traceHref({ mo, line: "TR" }) },
+    { key: "trace", icon: Search, label: "Open trace", href: trace({ mo }) },
     { key: "history", icon: History, label: "History", hint: "Who changed this order and its records, and when", onSelect: () => setHistoryOf(mo) },
   ];
   const [q, setQ] = useSavedFilter("wtracker.q");
@@ -170,7 +172,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeDelivered = true }
       ) : (
         <TableFrame card className="print-flow print-fit print-tracker overflow-auto md:shrink md:min-h-0" density="own">
           <table className="w-full text-sm border-collapse" data-cols-named>
-            {days.map((d) => <DayBlock key={d.iso} day={d} stages={stages} metric={metric} q={q} onMoMenu={rowMenu.open} />)}
+            {days.map((d) => <DayBlock trace={trace} key={d.iso} day={d} stages={stages} metric={metric} q={q} onMoMenu={rowMenu.open} />)}
           </table>
         </TableFrame>
       )}
@@ -225,7 +227,7 @@ function MonthCells({ month, items, stage }: { month: WeeklyPlanRow["month"]; it
 /** One delivery day: its date as a vertical rail down the left, its own header
  *  row, then a row per project. Each day is its own <tbody> so the rail can
  *  span exactly that day's rows. */
-function DayBlock({ day, stages, metric, q = "", onMoMenu }: { day: WeeklyPlanDay; stages: readonly WeeklyStage[]; metric: WeeklyStage; q?: string; onMoMenu?: (e: React.MouseEvent, mo: string) => void }) {
+function DayBlock({ day, stages, metric, q = "", onMoMenu, trace }: { day: WeeklyPlanDay; stages: readonly WeeklyStage[]; metric: WeeklyStage; q?: string; onMoMenu?: (e: React.MouseEvent, mo: string) => void; trace: (target: { bom: string }) => string }) {
   // each component: Req, the stages it is made through, then Delivered
   // — the core frame has no finishing column, its shot blast is its last stage
   const madeOf = useMemo(() => Object.fromEntries(day.items.map((it) => [it, weeklyStagesFor(it, stages).filter((s): s is MadeStage => s !== "delivered")])) as Partial<Record<Item, MadeStage[]>>, [day.items, stages]);
@@ -432,12 +434,11 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu }: { day: WeeklyPlanDa
           >
             <td className="px-2 py-1 text-left whitespace-nowrap font-bold">
               {r.urgent && <IconTag kind="urgent" className="mr-1" />}
-              {/* the code opens its orders on the monthly Plan Tracker — only
-                  that sheet's own links open the Trace */}
+              {/* the BoM opens its Trace: every MO, stage and part (#475) */}
               <Link
-                href={orderHref({ bom: r.bom, line: "TR" })}
+                href={trace({ bom: r.bom })}
                 className="text-brand-ink hover:underline"
-                title={`${r.soi ? r.soi + " · " : ""}Open ${r.bom} on the Plan Tracker`}
+                title={`${r.soi ? r.soi + " · " : ""}Trace ${r.bom}: every MO, stage and part`}
               >
                 {r.bom}
               </Link>

@@ -58,6 +58,12 @@ export const MOF_COLS = { date: 0, moKey: 1, delayReason: 2, action: 3, expected
 export type MoFollowUp = RecordOf<typeof MOF_COLS>;
 export const moFollowUps = tableOf(MOF_COLS);
 
+/** Count (ADR 0055): what was done of an MO x component x stage by the end of a day (`asOf`, a serial), counted on the
+ *  floor; in plan units (a meter box's hinge covers and glass holders: boxes). The plan's MO as it writes it. */
+export const COUNT_COLS = { asOf: 0, line: 1, mo: 2, stage: 3, part: 4, qty: 5, note: 6 } as const;
+export type StockCount = RecordOf<typeof COUNT_COLS>;
+export const stockCounts = tableOf(COUNT_COLS);
+
 /** Lists (settings), one row of each list kept side by side on the sheet's Lists tab. Row 0 is the header. */
 export const LIST_COLS = {
   machine: 2, fg: 4,
@@ -128,7 +134,7 @@ export type LogLine = RecordOf<typeof LOG_COLS>;
 export const logLines = (rows: Grid | undefined): LogLine[] => (rows ?? []).map((r) => recordOf(LOG_COLS, r));
 
 /** The stored tables the engine reads as records (Log, Lists and Calc are read on their own: productionRecords, listsRows, stageRows). */
-export interface InputRecords { mtr: MtrLine[]; att: AttendanceRecord[]; zero: ZeroPaper[]; weekly: WeeklyPlanLine[]; pmap: PartsMapLine[]; fgt: FgTransfer[]; mof: MoFollowUp[] }
-export function inputRecords(inp: { mtr: Grid; att: Grid; zero: Grid; weekly: Grid; pmap: Grid; fgt: Grid; mof: Grid }): InputRecords {
-  return { mtr: mtrLines(inp.mtr), att: attendanceRecords(inp.att), zero: zeroPapers(inp.zero), weekly: weeklyPlanLines(inp.weekly), pmap: partsMapLines(inp.pmap), fgt: fgTransfers(inp.fgt), mof: moFollowUps(inp.mof) };
+export interface InputRecords { mtr: MtrLine[]; att: AttendanceRecord[]; zero: ZeroPaper[]; weekly: WeeklyPlanLine[]; pmap: PartsMapLine[]; fgt: FgTransfer[]; mof: MoFollowUp[]; count: StockCount[] }
+export function inputRecords(inp: { mtr: Grid; att: Grid; zero: Grid; weekly: Grid; pmap: Grid; fgt: Grid; mof: Grid; count?: Grid }): InputRecords {
+  return { mtr: mtrLines(inp.mtr), att: attendanceRecords(inp.att), zero: zeroPapers(inp.zero), weekly: weeklyPlanLines(inp.weekly), pmap: partsMapLines(inp.pmap), fgt: fgTransfers(inp.fgt), mof: moFollowUps(inp.mof), count: stockCounts(inp.count) };
 }

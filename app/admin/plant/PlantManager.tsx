@@ -8,6 +8,7 @@ import { PageHead } from "@/components/ui";
 import { Button, EmptyState, Field, Input, Kpi, KpiStrip, Note, Select, Checkbox } from "@/components/primitives";
 import { Badge, IconTag } from "@/components/Badge";
 import { SHOP_LABEL, SHOP_LINES } from "@/lib/domain/lines";
+import { formatFigure } from "@/lib/domain/format";
 import {
   PLANT_CENTERS, PLANT_CENTER_LABEL, PLANT_DEPTS, PLANT_DEPT_LABEL, isPlantDept, parsePlantLines, placeLabel, plantLinesLabel, type PlantDept,
 } from "@/lib/domain/plant";
@@ -260,11 +261,12 @@ function MachineForm({ machine, centers, sites, workers, defaultCenterId, onClos
             </Field>
           </div>
         </ModalSection>
-        <ModalSection title="What a plan puts on it" hint="The plan code is the cutting-plan library's id for the machine (BOD1, PUN4, HEG). Thickness blank = not limited.">
+        <ModalSection title="What a plan puts on it" hint="The plan code is the cutting-plan library's id for the machine (BOD1, PUN4, HEG). Thickness blank = not limited. Cutting speed = the share of its parameter speed a laser really cuts at (35); blank = 100.">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field layout="block" label="Plan code"><Input name="planCode" defaultValue={machine?.planCode ?? ""} placeholder="BOD1" className="ltr" /></Field>
             <Field layout="block" label="Thinnest (mm)"><Input name="thkMinMm" inputMode="decimal" defaultValue={machine?.thkMinMm ?? ""} placeholder="1" className="ltr tabnum" /></Field>
             <Field layout="block" label="Thickest (mm)"><Input name="thkMaxMm" inputMode="decimal" defaultValue={machine?.thkMaxMm ?? ""} placeholder="16" className="ltr tabnum" /></Field>
+            <Field layout="block" label="Cutting speed (%)"><Input name="cutSpeedPct" inputMode="decimal" defaultValue={machine?.cutSpeedPct ?? ""} placeholder="100" className="ltr tabnum" /></Field>
           </div>
           <div className="mt-3"><LineChecks value={machine?.productLines ?? "TR,LV"} disabled={save.pending} /></div>
           <div className="mt-3"><Field layout="block" label="Note (optional)"><Input name="note" defaultValue={machine?.note ?? ""} /></Field></div>
@@ -293,6 +295,7 @@ function MachineForm({ machine, centers, sites, workers, defaultCenterId, onClos
 // ---- the page ----
 
 const thkText = (m: MachineDTO) => (m.thkMinMm === null && m.thkMaxMm === null ? "" : `${m.thkMinMm ?? "…"}–${m.thkMaxMm ?? "…"} mm`);
+const speedText = (m: MachineDTO) => (m.cutSpeedPct === null ? "" : `speed ${formatFigure(m.cutSpeedPct, 1)}%`);
 
 function MachineRow({ m, onOpen }: { m: MachineDTO; onOpen: () => void }) {
   const main = m.crew.filter((c) => c.main).length;
@@ -304,7 +307,7 @@ function MachineRow({ m, onOpen }: { m: MachineDTO; onOpen: () => void }) {
           {m.planCode && <Badge tone="info" className="ltr">{m.planCode}</Badge>}
         </span>
         <span className="block text-xs text-muted ltr tabnum">
-          {[m.code, thkText(m), parsePlantLines(m.productLines).length === 1 ? SHOP_LABEL[parsePlantLines(m.productLines)[0]] : ""].filter(Boolean).join(" · ")}
+          {[m.code, thkText(m), speedText(m), parsePlantLines(m.productLines).length === 1 ? SHOP_LABEL[parsePlantLines(m.productLines)[0]] : ""].filter(Boolean).join(" · ")}
         </span>
         <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted">
           <Users size={12} aria-hidden /> {m.crew.length === 0 ? "No crew" : `${m.crew.length} worker${m.crew.length === 1 ? "" : "s"}${main ? ` · ${main} main` : ""}`}

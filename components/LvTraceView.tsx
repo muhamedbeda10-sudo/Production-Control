@@ -40,6 +40,7 @@ const MEMBER_COLS: SheetCols<MemberRow> = {
 const EVENT_COLS: SheetCols<LvTraceEvent> = {
   date: { get: (r) => r.dateISO, text: (v) => (typeof v === "string" ? formatDate(v) : "") },
   stage: (r) => r.stage,
+  machine: (r) => r.machine || null,
   part: (r) => r.part,
   partsNo: (r) => r.partsNo || null,
   pieces: (r) => r.pieces,
@@ -55,6 +56,8 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
   const hasParts = t.timeline.some((e) => e.part);
   // papers written by Parts # (#453): the part numbers and the pieces each paper wrote
   const hasPartsNo = t.timeline.some((e) => e.partsNo);
+  // recording is per machine (#475): the machine each paper names
+  const hasMachine = t.timeline.some((e) => e.machine);
   const members = useSheet(t.members, MEMBER_COLS);
   const events = useSheet(t.timeline, EVENT_COLS);
   const [tab, setTab] = useState<"ledger" | "parts">("ledger");
@@ -186,6 +189,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
                 <tr className="text-left text-muted text-xs">
                   <th className="p-2">Date<SheetButton col="date" name="Date" /></th>
                   <th className="p-2">Stage<SheetButton col="stage" name="Stage" /></th>
+                  {hasMachine && <th className="p-2" title="The machine the paper names">Machine<SheetButton col="machine" name="Machine" /></th>}
                   {hasParts && <th className="p-2">Part<SheetButton col="part" name="Part" /></th>}
                   {hasPartsNo && <th className="p-2" title="The Parts # the paper wrote">Parts #<SheetButton col="partsNo" name="Parts #" /></th>}
                   {hasPartsNo && <th className="p-2 text-center" title="The pieces the paper wrote">Pieces<SheetButton col="pieces" name="Pieces" /></th>}
@@ -199,6 +203,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
                   <tr key={i} className="border-t">
                     <td className="p-2 tabnum ltr whitespace-nowrap"><DayText day={e.dateISO} /></td>
                     <td className="p-2 font-semibold">{e.stage}</td>
+                    {hasMachine && <td className="p-2 text-xs whitespace-nowrap">{e.machine || "—"}</td>}
                     {hasParts && <td className="p-2 text-xs whitespace-nowrap">{e.part ?? "—"}</td>}
                     {hasPartsNo && <td className="p-2 text-xs tabnum whitespace-nowrap">{e.partsNo || "—"}</td>}
                     {hasPartsNo && <td className="p-2 text-center tabnum">{e.partsNo && e.pieces !== null ? formatQty(e.pieces) : "—"}</td>}

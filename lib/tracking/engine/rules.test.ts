@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from ".";
 import { readInputsFile } from "../numberLock";
 import { balParse, moKey, partNos } from "./inputs/text";
-import { ATT_COLS, CALC_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
+import { ATT_COLS, CALC_COLS, COUNT_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
+import { PLAN } from "./layout";
 import { lineGrp } from "./report/format";
 import { eq, isNum } from "./values";
 import { msnBom, near1 } from "./mtr";
@@ -171,7 +172,7 @@ describe("weekBacklogOf (ADR 0049)", () => {
 
   it("adds what earlier weeks dated and the order has not made, oldest first, from the last week that dated it", () => {
     expect(weekBacklogOf(sheet, 49, (mo) => (mo === "mo/1" ? 7 : 0), req(20))).toEqual([
-      { week: 49, mo: "MO/1", soi: "S1", bom: "B1", component: "TN", qty: 3, from: 48, due: 46356 },
+      { week: 49, mo: "MO/1", soi: "S1", bom: "B1", component: "TN", qty: 3, from: 48, due: 46356, oldest: 48, oldestDay: 46355 },
     ]);
   });
   it("adds nothing a written balance carries, or days of the week that only re-plan it", () => {
@@ -195,6 +196,9 @@ describe("weekBacklogOf (ADR 0049)", () => {
       [49, "MO/5", "S5", "B5", 46362, "CF", 1, ""],
     ]);
     expect(weekBacklogOf(later, 49, () => 0, req(10)).map((l) => [l.component, l.qty])).toEqual([["TN", 4], ["CF", 3]]); // oldest due first
+    // the oldest week still owed: made fills the oldest weeks first (ADR 0052: the planner plans from it)
+    expect(weekBacklogOf(later, 49, () => 0, req(10)).map((l) => [l.component, l.from, l.oldest])).toEqual([["TN", 48, 48], ["CF", 48, 47]]);
+    expect(weekBacklogOf(later, 49, (_mo, c) => (c === "CF" ? 2 : 0), req(10)).find((l) => l.component === "CF")).toMatchObject({ qty: 1, oldest: 48 });
   });
   it("adds nothing for an order the plan does not know, or made to the end", () => {
     expect(weekBacklogOf(sheet, 49, () => 0, () => null)).toEqual([]);
@@ -312,6 +316,18 @@ describe("a unit is made of its key parts (ADR 0015)", () => {
     }, 30_000); // two full engine runs
   }
 
+  it("ADR 0050: pieces of one part recorded with and without the MO make one unit (the no-MO paper fills the MO's unit)", () => {
+    const at = openPart("TX");
+    expect(at).toBeDefined();
+    if (!at) return;
+    const { o, comp, stage, v, map } = at, bom = modelOf(o), half = Math.ceil(map.key.length / 2);
+    const recs = map.key.map((p, k) => record({ date: RD, shift: "Day", stage, fg: o.fg, part: comp, qty: p.pcs * N, partsNo: p.n, ...(k < half ? { mo: o.mo } : { bom }) }));
+    const out = run({ ...base, log: [...base.log, ...recs] });
+    expect(Number(cellOf(out, o.key, stage, comp)) - v).toBe(N);
+    // before the rule the two halves stayed apart: no unit (the same papers all with the MO make N)
+    expect(out.result.logChecks[base.log.length].placed).not.toMatch(/unit not complete yet/);
+  }, 30_000);
+
   // line n/a: the PSS panels have no Parts Map rows in the fixture, so a PSS paper by Parts # reads 'no parts map' and makes
   // no unit; ADR 0015 says LV follows the rule once its Parts Map has the flags.
   it("ADR 0015: the fixture's Parts Map has no PSS rows (PSS waits for its map)", () => {
@@ -422,5 +438,56 @@ describe("what people type", () => {
     expect(balParse("13 CF & 32 TN BLNCE FRM WEEK-47", 5)).toEqual({ comp: { CF: 13, TN: 32 }, from: "W47" });
     expect(balParse("BALANCE", 4)).toEqual({ comp: { CF: 4, TC: 4, TN: 4, CB: 4 }, from: "" });
     expect(balParse("urgent", 4)).toBeNull();
+  });
+});
+
+describe("ADR 0055: a count on the floor replaces what came before it", () => {
+  const mo = "SF01/MO/16637", key = "LV-5", part = "M. D.", stage = "Painting";
+  const count = (f: Partial<Record<keyof typeof COUNT_COLS, Cell>>) => rowOf(COUNT_COLS, { line: "MB", stage, part, ...f });
+  const withCount = (inp: TrackInputs, ...rows: Cell[][]): TrackInputs => ({ ...inp, count: rows });
+  const dmb = ["SF01/MO/16637", "SF01/MO/16639", "SF01/MO/16640", "SF01/MO/16643", "SF01/MO/16645"];
+  /** The whole DMB FG counted at the stage (its papers name no MO), 16637 at 100. */
+  const allDmb = (asOf: number) => dmb.map((m) => count({ asOf, mo: m, qty: m === mo ? 100 : 0 }));
+  /** The papers of the report day on the counted stage (the ones the count does not hold): FG-only papers, which go to
+   *  the oldest MO of the FG with room, 16637. */
+  const onRD = base.log.filter((r) => r[LOG_COLS.date] === RD && r[LOG_COLS.fg] === "FG-LV-B-DMB-000002" && r[LOG_COLS.stage] === stage && r[LOG_COLS.part] === part)
+    .reduce((t, r) => t + Number(r[LOG_COLS.qty]), 0);
+
+  it("from the next day on, the figure is the count plus the papers after it", () => {
+    const out = run(withCount(base, ...allDmb(RD - 1)));
+    expect(onRD).toBeGreaterThan(0);
+    expect(cellOf(out, key, stage, part)).toBe(100 + onRD);
+    expect(cellOf(out, key, stage, part)).not.toBe(cellOf(baseOut, key, stage, part));
+  });
+  it("a paper on or before the count's day stays in the Log and is not added again", () => {
+    const out = run(withCount(withLog(record({ date: RD - 2, shift: "Day", stage, fg: "FG-LV-B-DMB-000002", part, qty: 7, mo })), ...allDmb(RD - 1)));
+    expect(out.logIJ[base.log.length][0]).toBe("✓ · in the count of 07-Dec");
+    expect(out.logIJ[base.log.length][2]).toBe("in the count of 07-Dec · not added again");
+    expect(cellOf(out, key, stage, part)).toBe(100 + onRD);
+  });
+  it("a report day up to the count's own day reads as before", () => {
+    const out = run(withCount(base, ...allDmb(RD)));
+    expect(cellOf(out, key, stage, part)).toBe(cellOf(baseOut, key, stage, part));
+    expect(out.result.orders).toEqual(baseOut.result.orders);
+  });
+  it("a paper with no MO on or before the count's day is in the count once an MO of its FG is counted there", () => {
+    const fg = "FG-LV-B-DMB-000002", paper = (date: number) => record({ date, shift: "Day", stage, fg, part, qty: 7 });
+    const one = run(withCount(withLog(paper(RD - 2)), count({ asOf: RD - 1, mo, qty: 100 })));
+    expect(one.logIJ[base.log.length][0]).toBe("✓ · in the count of 07-Dec");
+    expect(cellOf(one, key, stage, part)).toBe(100 + onRD);
+    const other = run(withCount(withLog(record({ date: RD - 2, shift: "Day", stage, fg, part: "BODY", qty: 7 })), count({ asOf: RD - 1, mo, qty: 100 })));
+    expect(other.logIJ[base.log.length][0]).toBe("✓");
+  });
+  it("the papers after a count still fill the FG's other MOs as before", () => {
+    const fg = "FG-LV-B-DMB-000002", big = record({ date: RD, shift: "Day", stage, fg, part, qty: 5000 });
+    const out = run(withCount(withLog(big), count({ asOf: RD - 1, mo, qty: 100 })));
+    expect(out.logIJ[base.log.length][0]).toMatch(/^✓$/);
+    expect(cellOf(out, key, stage, part)).toBe(2000);
+  });
+  it("a transformer is not counted (its Cutting and Bending are one figure)", () => {
+    const txMo = String(base.plans.TX[3][PLAN.TX.mo]);
+    expect(txMo).toMatch(/MO/);
+    const out = run(withCount(base, rowOf(COUNT_COLS, { asOf: RD - 1, line: "TR", mo: txMo, stage: "Cutting", part: "Core", qty: 0 })));
+    expect(out.result.orders).toEqual(baseOut.result.orders);
   });
 });

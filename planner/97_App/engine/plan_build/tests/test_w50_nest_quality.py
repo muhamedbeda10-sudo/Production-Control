@@ -166,7 +166,9 @@ class FillMergeFlag432(unittest.TestCase):
             self.assertEqual(bk['issue'], math.ceil(round(float(bk['rows'].sheets.sum()), 2) - 1e-6))
             self.assertLessEqual(max(bk['issue'], len(bk['bins'])), max(math.ceil(round(bk['net_own'], 2) - 1e-6), bk['drawn_own']), bk['day'])
         self.assertLess(self.W.sheets.sum(), self.L.sheets.sum())             # the pulled shares that rode on issued sheets leave the plan
-        self.assertTrue((self.LG.sheets.values == self.W.set_index('rid').loc[self.LG.rid_to, 'sheets'].values).all())
+        got = self.LG.groupby('rid_to').sheets.sum()                          # a part pulled twice into one block is one row (its ledger lines add up)
+        self.assertTrue(((got - self.W.set_index('rid').loc[got.index, 'sheets']).abs() < 0.011).all())
+        self.assertFalse(self.W.duplicated(['day', 'machine', 'model', 'mo', 'assy', 'thk', 'size', 'part']).any())
 
     def test_a_sheet_still_low_is_cut_from_a_remnant(self):
         low = [(bk, k) for bk in self.bl for k, (b, _) in enumerate(bk['lay'], 1) if b.used() / (bk['W'] * bk['H']) < N.LOW_USE]

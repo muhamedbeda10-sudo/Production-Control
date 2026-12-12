@@ -23,6 +23,8 @@ export interface TrackInputs {
   mof: Grid;
   weekly: Grid;
   mtr: Grid;
+  /** Counts (ADR 0055): what was done by the end of a day, counted on the floor; absent in inputs from before them. */
+  count?: Grid;
   mtrError: boolean;
 }
 
@@ -46,6 +48,9 @@ export interface BendFloor { pcsDayStart: number; pcsDayShift: number; pcsDayEnd
 /** One MO x component x stage (a row of the old Calc tab) with its pieces done at every point of the report day. */
 export interface OrderStage {
   moKey: Cell; planTab: Cell; planCol: Cell; stage: Cell; part: Cell; openingCell: Cell; order: Order; line: Cell; fg: Cell; qty: number; seq: number; openingTyped: number; opening: number; needed: number; groupKey: string; perUnit: Cell;
+  /** A count in force (ADR 0055): the day it counts to (serial); and the opening the report month started from when
+   *  the month began on or before that day (the one typed before the count). Absent without one. */
+  countedTo?: number; openingAtMonth?: number;
   mtrKey: string; mtrPreTracking: number | ""; mtrToDay: number | ""; mtrBeforeDay: number | ""; mtrBeforeMonth: number | "";
   placedDayShiftUnits: number; placedDayUnits: number; placedBeforeMonth: number; poolBefore: number; poolDayShift: number; poolDay: number; placedBefore: number; placedDayShift: number; placedDay: number; placedAll: number;
   bendPapers?: BendFloor;
@@ -67,6 +72,8 @@ export type PartsMap = Record<string, MapPart>;
 export interface LogExtra {
   mo: Cell; bom: string; partsNo: Cell; order: Order | null | undefined; partNos: number[]; map: PartsMap | null; model: string; pinMO: string; pinBOM: string;
   stage?: Cell; shot?: boolean; step?: boolean; pcsPerUnit?: number; countedByCut?: number;
+  /** On or before the day a count holds its stage (ADR 0055): in that count, not added again; the day it counts to. */
+  inCount?: number;
 }
 
 /** Whole components a record (or the parts of records) adds at a stage. */
@@ -79,6 +86,11 @@ export interface Effect {
 export interface Bucket {
   rows: number[]; map: PartsMap; conv?: number; fg: Cell; stage: Cell; part: Cell; line: Cell; pinMO: string; pinBOM: string; model: string; ref: string;
   last?: BucketState; mirror?: boolean;
+  /** Pieces of a row shared between buckets (ADR 0050): row -> part # -> the pieces this bucket takes of it; a row
+   *  missing here gives the bucket all its pieces. */
+  take?: Record<number, Record<number, number>>;
+  /** The order of a bucket pinned to an MO (ADR 0050: what it may still take of its BoM's no-MO pieces). */
+  order?: Order;
 }
 export interface BucketState { units: number; nums: number[]; missing: number[] }
 

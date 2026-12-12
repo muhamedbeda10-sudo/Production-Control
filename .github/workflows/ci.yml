@@ -7,23 +7,22 @@ name: CI
 #
 # No database needed: the domain tests are pure functions.
 #
-# Every run spends the account's monthly Actions minutes, so it runs once per
-# change, not twice: a PR is checked on its own pushes, and the squash commit
-# GitHub makes when it merges one — "Title (#123)", committed by web-flow, the
-# code that PR already passed — is not checked again on master. Anything else
-# pushed to master still is. Drafts are not checked, nor a push to master that
-# changes Markdown alone or only planner/ (planner-image.yml checks that).
+# Once per tree (ADR 0051): a pull request into master runs the suite on its
+# merge with master and, when green, records that tree on its head (commit
+# status `ci/tested-tree`). deploy.yml calls this workflow before it builds:
+# a commit on master whose exact tree a pull request already passed (the
+# release merge, a squash merge) is not run again, anything else is, and the
+# deploy waits for it either way. Drafts are not checked.
 #
 # Work goes to the `dev` branch until the one final merge (Beda, 03-12): CI
-# runs only on master and on PRs into master — nothing on dev, so the work in
-# progress spends no minutes; each thread runs the suite itself before merging.
+# runs only on PRs into master and before a deploy — nothing on dev, so the
+# work in progress spends no minutes; each thread runs the suite itself before
+# merging.
 on:
-  push:
-    branches: [master]
-    paths-ignore: ["**/*.md", "planner/**"]
   pull_request:
     branches: [master]
     types: [opened, synchronize, reopened, ready_for_review]
+  workflow_call:
 
 # a newer push to the same branch makes the running check pointless
 concurrency:
@@ -31,13 +30,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # before a deploy: did a pull request pass this exact tree already?
+  tested:
+    name: Tree tested already?
+    if: github.event_name != 'pull_request'
+    # a failure here is a miss, not a blocked deploy: the suite then runs
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: read
+      pull-requests: read
+    outputs:
+      hit: ${{ steps.tested.outputs.hit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci-tested.sh check "$GITHUB_SHA"
+
   quality:
     name: Lint, types and tests
-    if: >-
-      (github.event_name == 'pull_request' && !github.event.pull_request.draft) ||
-      (github.event_name == 'push' && !(github.event.head_commit.committer.username == 'web-flow' &&
-        contains(github.event.head_commit.message, ' (#')))
+    needs: tested
+    # `tested` is skipped on a pull request (no hit), so the job has to say it runs anyway
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.tested.outputs.hit != 'true' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write # record the tree this run passed
     # a stuck step must not burn the month's minutes
     timeout-minutes: 15
     steps:
@@ -89,7 +113,9 @@ jobs:
 
       # ESLint and tsc only re-check the files whose content changed since the
       # last run of this pull request: their caches are keyed on the
-      # lockfile, so new dependency versions start them cold
+      # lockfile, so new dependency versions start them cold. Master saves one
+      # only when a deploy runs the suite (ADR 0051), so a release PR's first
+      # run may start cold
       - name: Restore lint and type-check caches
         uses: actions/cache@v4
         with:
@@ -105,3 +131,14 @@ jobs:
       # output in its own group; the planner is checked by planner-image.yml
       - name: Definition of done (npm run check:premerge)
         run: node scripts/premerge.mjs --ci
+
+      # the tree this run tested (a pull request checks out its merge with master), kept on the PR's head so the
+      # deploy of that same tree does not run the suite again. A fork's token cannot write it: the deploy then runs
+      # the suite, as it would without this step.
+      - name: Record the tree this run passed
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/ci-tested.sh record "$HEAD_SHA"
