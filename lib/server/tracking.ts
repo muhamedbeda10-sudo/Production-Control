@@ -27,6 +27,8 @@ import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlan
 import { attEntries, auditLineOf, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type ZeroEntry } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, shiftOf } from "@/lib/tracking/days";
+import { isOutputRow } from "@/lib/tracking/machineOutput";
+import { mtrEntries, mtrInPeriod, type MtrEntry } from "@/lib/tracking/mtrView";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 import { boxLineOf, rowsOfLine } from "@/lib/domain/lv";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
@@ -971,8 +973,8 @@ const LOG_ROW_SELECT = { id: true, rowNo: true, cells: true, origin: true, recor
 
 /** The Log page: a day's production rows (with the MO the engine placed each on), attendance rows and "No production"
  *  ticks (Zero Papers, #335), the papers of their recordings, and the days that hold a row (newest first). The newest
- *  recorded day when none is asked. */
-export async function logView(day: string | null): Promise<{ at: number; day: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; files: Record<number, RecordedFile[]>; live: Record<number, number[]> } | null> {
+ *  recorded day when none is asked; a period (`day` to `toDay`, #455) lists every day of it, newest first. */
+export async function logView(day: string | null, toDay: string | null = day): Promise<{ at: number; day: string; from: string; to: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; files: Record<number, RecordedFile[]>; live: Record<number, number[]> } | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const [rows, attRows, zeroRows, out] = await Promise.all([
@@ -985,17 +987,59 @@ export async function logView(day: string | null): Promise<{ at: number; day: st
   const allAtt = attEntries(attRows as unknown as LogSourceRow[]);
   const allZero = zeroEntries(zeroRows as unknown as LogSourceRow[]);
   const days = [...new Set([...all, ...allAtt, ...allZero].map((e) => e.day).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().reverse();
-  const shown = day && days.includes(day) ? day : days[0] ?? "";
-  const entries = all.filter((e) => e.day === shown).reverse();
-  const att = allAtt.filter((e) => e.day === shown);
-  const zero = allZero.filter((e) => e.day === shown);
+  // one day: a recorded one, else the newest; a period: as asked (a day in it with nothing recorded lists nothing)
+  const period = !!day && !!toDay && toDay > day;
+  const from = period ? day! : day && days.includes(day) ? day : days[0] ?? "", to = period ? toDay! : from;
+  const inPeriod = (d: string) => d >= from && d <= to;
+  // newest first: by day, and in a day the latest recorded first (as one day always listed them)
+  const entries = all.filter((e) => inPeriod(e.day)).reverse().sort((a, b) => b.day.localeCompare(a.day));
+  const att = allAtt.filter((e) => inPeriod(e.day)).sort((a, b) => b.day.localeCompare(a.day));
+  const zero = allZero.filter((e) => inPeriod(e.day)).sort((a, b) => b.day.localeCompare(a.day));
   const recs = [...new Set([...entries, ...att].map((e) => e.recording).filter((x): x is number => x !== null))];
   const files = recs.length ? Object.fromEntries((await prisma.trackRecording.findMany({ where: { id: { in: recs } }, select: { id: true, files: true } })).map((r) => [r.id, r.files as unknown as RecordedFile[]])) : {};
   // each of the day's papers' rows still counted, on every day it holds (one paper may hold a night that began the day before)
   const live: Record<number, number[]> = {};
   const ofDay = new Set(recs);
   for (const e of [...all, ...allAtt]) if (e.recording !== null && ofDay.has(e.recording) && !e.voided) (live[e.recording] ??= []).push(e.id);
-  return { at: held.at, day: shown, days, entries, att, zero, files, live };
+  return { at: held.at, day: from, from, to, days, entries, att, zero, files, live };
+}
+
+/** Machine output (#454): the counted production rows of a period (not voided, a number, dated), summed on the screen
+ *  by machine and part (lib/tracking/machineOutput.ts), and the days that hold one (the date filter's dots). */
+export async function machineOutputView(from: string | null, to: string | null): Promise<{ entries: LogEntry[]; days: string[] } | null> {
+  const held = await inputsInForce();
+  if (!held) return null;
+  const rows = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: "log", voidedAt: null }, select: LOG_ROW_SELECT });
+  // no engine run: the machine, the part and the Parts # are the paper's own cells, not where the engine placed them
+  const all = logEntries(rows as unknown as LogSourceRow[], []).filter(isOutputRow);
+  return {
+    entries: all.filter((e) => (!from || e.day >= from) && (!to || e.day <= to)),
+    days: [...new Set(all.map((e) => e.day))].sort(),
+  };
+}
+
+/** The MTR page (#456): the stored MTR rows of a period, the gone ones too (marked, never counted), and the hourly
+ *  sync's last runs. */
+export async function mtrPageView(from: string | null, to: string | null): Promise<{ rows: MtrEntry[]; days: string[]; readAt: string | null; runs: MtrRunView[] }> {
+  const [stored, meta, runs] = await Promise.all([
+    // every origin: the rows the sheet no longer has are listed too, marked gone (mtrEntries), and counted nowhere
+    prisma.trackRow.findMany({ where: { tab: "mtr" }, select: { id: true, rowNo: true, cells: true, origin: true } }),
+    prisma.trackMeta.findFirst({ select: { mtrReadAt: true } }),
+    prisma.mtrSyncRun.findMany({ orderBy: { at: "desc" }, take: 20, select: { id: true, at: true, source: true, result: true, read: true, added: true, changed: true, gone: true, revived: true, missing: true, badQty: true, datesSkipped: true, tookMs: true, message: true } }),
+  ]);
+  const all = mtrEntries(stored as unknown as { id: number; rowNo: number; cells: Cell[]; origin: string }[]);
+  return {
+    rows: mtrInPeriod(all, from, to),
+    days: [...new Set(all.map((e) => e.day).filter(Boolean))].sort(),
+    readAt: meta?.mtrReadAt?.toISOString() ?? null,
+    runs: runs.map((r) => ({ ...r, at: r.at.toISOString() })),
+  };
+}
+
+/** One run of the hourly MTR sync, as the MTR page lists it. */
+export interface MtrRunView {
+  id: number; at: string; source: string; result: string; read: number | null; added: number | null; changed: number | null;
+  gone: number | null; revived: number | null; missing: number | null; badQty: number | null; datesSkipped: number | null; tookMs: number; message: string | null;
 }
 
 /** A change to recorded production rows: fix one row, void rows (one or a whole recording), or put voided rows back.

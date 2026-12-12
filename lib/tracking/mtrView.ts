@@ -1,0 +1,57 @@
+// The MTR rows on screen (Beda 12-12, #456): the supply SF01 → PF01 the hourly sync takes from the MTR sheet (ADR 0008,
+// docs/features/23-mtr-sync.md), as stored. Reshape and filter only: the engine counts them (Delivered, Supplied to
+// Area 2); a row the sheet no longer has (MTR_GONE) is shown, marked, and counted nowhere.
+import { isoOf } from "@/lib/domain/dates";
+import { MTR_COLS, type Cell } from "./engine";
+import { cellNumber, cellText } from "./cells";
+import { MTR_GONE } from "./inputs";
+
+/** One stored MTR row. */
+export interface MtrEntry {
+  id: number;
+  /** The row's day (YYYY-MM-DD) when its date is a day the engine counts; "" otherwise (`dateText` then says what the
+   *  sheet holds). */
+  day: string;
+  dateText: string;
+  soi: string;
+  msn: string;
+  product: string;
+  code: string;
+  mtrNo: string;
+  qty: number | null;
+  status: string;
+  mo: string;
+  /** The sheet no longer has it: kept, not counted. */
+  gone: boolean;
+}
+
+/** The stored MTR rows (rowNo order) as entries. */
+export function mtrEntries(rows: readonly { id: number; rowNo: number; cells: Cell[]; origin: string }[]): MtrEntry[] {
+  return [...rows].sort((a, b) => a.rowNo - b.rowNo).map((r) => {
+    const c = r.cells, d = c[MTR_COLS.date];
+    return {
+      id: r.id,
+      day: typeof d === "number" && Number.isFinite(d) ? isoOf(Math.floor(d)) : "",
+      dateText: typeof d === "number" ? "" : cellText(d),
+      soi: cellText(c[MTR_COLS.soi]),
+      msn: cellText(c[MTR_COLS.msn]),
+      product: cellText(c[MTR_COLS.item]),
+      code: cellText(c[MTR_COLS.partCode]),
+      mtrNo: cellText(c[MTR_COLS.mtrNo]),
+      // the engine counts a number only (a text quantity is held by the sync, never counted)
+      qty: cellNumber(c[MTR_COLS.qty]),
+      status: cellText(c[MTR_COLS.status]),
+      mo: cellText(c[MTR_COLS.mo]),
+      gone: r.origin === MTR_GONE,
+    };
+  });
+}
+
+/** The rows of a period (null ends open), newest first; a row with no countable day shows only with no period. */
+export function mtrInPeriod(entries: readonly MtrEntry[], from: string | null, to: string | null): MtrEntry[] {
+  const open = !from && !to;
+  return entries.filter((e) => (e.day ? (!from || e.day >= from) && (!to || e.day <= to) : open)).sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id);
+}
+
+/** The pieces the engine counts of some rows (the live ones with a day and a number). */
+export const mtrCounted = (entries: readonly MtrEntry[]): number => entries.reduce((t, e) => t + (!e.gone && e.day && e.qty !== null ? e.qty : 0), 0);

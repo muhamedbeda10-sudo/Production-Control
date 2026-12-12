@@ -10,11 +10,14 @@ import { LV_CHAIN, LV_PRESS, LV_STAGE_LABEL, LV_STAGE_SHORT, lvStageOf } from "@
 import { mbPartName } from "@/lib/domain/meterBox";
 import { PartPerBoxTag } from "@/components/PartPerBoxTag";
 import type { SheetCols } from "@/lib/domain/sheet";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
+import { Puzzle, ScrollText } from "lucide-react";
+import { Segmented } from "@/components/primitives";
 import type { LvTraceEvent, LvTraceResult } from "@/lib/server/lvTrace";
 import { Badge, IconTag } from "@/components/Badge";
 import { OrderPartsButton } from "@/components/OrderPartsButton";
-import { formatDate } from "@/lib/domain/format";
+import { OrderPartsPanel } from "@/components/OrderParts";
+import { formatDate, formatQty } from "@/lib/domain/format";
 import { DayText } from "@/components/DateText";
 
 // One LV panel order, or one panel code, through its whole life: the orders
@@ -38,6 +41,8 @@ const EVENT_COLS: SheetCols<LvTraceEvent> = {
   date: { get: (r) => r.dateISO, text: (v) => (typeof v === "string" ? formatDate(v) : "") },
   stage: (r) => r.stage,
   part: (r) => r.part,
+  partsNo: (r) => r.partsNo || null,
+  pieces: (r) => r.pieces,
   mo: (r) => r.mo,
   qty: (r) => r.qty,
   source: (r) => r.source,
@@ -48,8 +53,11 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
   const urgent = t.members.filter((m) => m.urgent).length;
   const delivered = t.pipeline.find((p) => p.stage === "Delivered")?.done ?? 0;
   const hasParts = t.timeline.some((e) => e.part);
+  // papers written by Parts # (#453): the part numbers and the pieces each paper wrote
+  const hasPartsNo = t.timeline.some((e) => e.partsNo);
   const members = useSheet(t.members, MEMBER_COLS);
   const events = useSheet(t.timeline, EVENT_COLS);
+  const [tab, setTab] = useState<"ledger" | "parts">("ledger");
 
   return (
     <div className="space-y-3">
@@ -156,7 +164,14 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
         </table>
       </TableFrame>
 
-      {/* every ledger row, newest first */}
+      {/* the records: every ledger row, newest first, or each part made and left (#453), as the transformers' Trace */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
+        <Segmented label="Records" value={tab} onChange={setTab} options={[
+          { value: "ledger", label: "Ledger — every record of the floor", icon: <ScrollText size={14} aria-hidden />, count: t.timeline.length },
+          { value: "parts", label: "Parts — each part made, left and missing", icon: <Puzzle size={14} aria-hidden /> },
+        ]} />
+      </div>
+      {tab === "parts" ? <OrderPartsPanel line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} /> : (
       <section className="bg-surface border rounded-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b bg-surface-2/60">
           <h2 className="text-sm font-extrabold uppercase tracking-wide">Ledger</h2>
@@ -172,6 +187,8 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
                   <th className="p-2">Date<SheetButton col="date" name="Date" /></th>
                   <th className="p-2">Stage<SheetButton col="stage" name="Stage" /></th>
                   {hasParts && <th className="p-2">Part<SheetButton col="part" name="Part" /></th>}
+                  {hasPartsNo && <th className="p-2" title="The Parts # the paper wrote">Parts #<SheetButton col="partsNo" name="Parts #" /></th>}
+                  {hasPartsNo && <th className="p-2 text-center" title="The pieces the paper wrote">Pieces<SheetButton col="pieces" name="Pieces" /></th>}
                   <th className="p-2">MO<SheetButton col="mo" name="MO" /></th>
                   <th className="p-2 text-center">Qty<SheetButton col="qty" name="Qty" /></th>
                   <th className="p-2">From<SheetButton col="source" name="From" /></th>
@@ -183,6 +200,8 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
                     <td className="p-2 tabnum ltr whitespace-nowrap"><DayText day={e.dateISO} /></td>
                     <td className="p-2 font-semibold">{e.stage}</td>
                     {hasParts && <td className="p-2 text-xs whitespace-nowrap">{e.part ?? "—"}</td>}
+                    {hasPartsNo && <td className="p-2 text-xs tabnum whitespace-nowrap">{e.partsNo || "—"}</td>}
+                    {hasPartsNo && <td className="p-2 text-center tabnum">{e.partsNo && e.pieces !== null ? formatQty(e.pieces) : "—"}</td>}
                     <td className="p-2 text-xs whitespace-nowrap">{e.mo ?? "—"}</td>
                     <td className="p-2 text-center font-bold tabnum">{e.qty > 0 ? `+${e.qty}` : e.qty}</td>
                     <td className="p-2 text-xs text-muted">{e.source}</td>
@@ -193,6 +212,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
           </TableFrame>
         )}
       </section>
+      )}
     </div>
   );
 }

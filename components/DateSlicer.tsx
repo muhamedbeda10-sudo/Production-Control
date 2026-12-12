@@ -8,15 +8,15 @@ import { TableExport } from "@/components/TableExport";
 import { PhoneFold } from "@/components/FilterControls";
 import { LiftedBar } from "@/components/LiftedBar";
 import { useDismiss } from "@/components/Popover";
-import { DateInput } from "@/components/primitives";
 
 // The one date filter of the app, small enough to sit in any filter bar:
 // the period as one pick list — Today, Yesterday, Last 7 days… — that opens
 // when the pointer rests on it (or on a click / tap), then a calendar button
 // that opens the timeline under it: a strip of the days with a handle at each
 // end of the period — drag one, or click the strip to move the nearer handle.
-// "day" mode (the shift log) is the day itself, typed or picked, with ‹ › to
-// step it — no quick list and no timeline.
+// "day" mode (a screen of one day: Shifts, the Dashboard) looks the same —
+// the quick list (Today, Yesterday…), the timeline with one handle — with
+// ‹ › to step a day (Beda 12-12, #455: one date filter on every screen).
 // Days that hold data carry a dot, so an empty stretch is visible before it
 // is picked. A pick on the strip is applied once the handle rests.
 
@@ -81,10 +81,11 @@ export function DateSlicer(props: DateSlicerProps) {
 }
 
 function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChange, label }: DateSlicerProps) {
+  const day = mode === "day";
   const span = Math.max(1, daysBetweenISO(min, max));
   const isAll = from === null || to === null;
   const propA = isAll ? min : clampISO(from!, min, max);
-  const propB = isAll ? max : clampISO(mode === "day" ? from! : to!, min, max);
+  const propB = isAll ? max : clampISO(day ? from! : to!, min, max);
 
   // the handles move locally while dragged; the page follows once they rest
   const [sel, setSel] = useState<[string, string]>([propA, propB]);
@@ -113,7 +114,8 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
   const days = daysBetweenISO(a, b) + 1;
   const period = a === b ? formatDate(a) : `${formatDate(a)} → ${formatDate(b)}`;
   const rangeText = showAll ? allLabel ?? "" : a === b ? period : `${period} · ${days} days`;
-  const buttonText = showAll ? allLabel : activePreset?.label ?? period;
+  // one day names its date beside a quick pick ("Today · Sat 12 Dec"): the day on screen is always read
+  const buttonText = showAll ? allLabel : activePreset ? (day ? `${activePreset.label} · ${period}` : activePreset.label) : period;
 
   // ---- the quick picks: a list that opens under the pointer
   const ids = useId();
@@ -150,6 +152,7 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
     const r = track.current?.getBoundingClientRect();
     if (!r || r.width === 0) return;
     const d = at(((clientX - r.left) / r.width) * span);
+    if (day) { move([d, d]); return; }
     if (Math.abs(idx(d) - idx(a)) <= Math.abs(idx(d) - idx(b))) move([d > b ? b : d, d > b ? d : b]);
     else move([d < a ? d : a, d < a ? a : d]);
   };
@@ -167,23 +170,12 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
   const markSet = useMemo(() => (marks ? [...new Set(marks)].filter((m) => m >= min && m <= max) : []), [marks, min, max]);
 
   return (
-    // one day (the shift log): the day itself, typed or picked, and ‹ › to step it — no quick list
-    mode === "day" ? (
-      <span className="date-period no-print inline-flex items-center gap-1 min-w-0 max-sm:flex-1 max-sm:basis-44">
+    <span ref={wrap} className="date-period no-print relative inline-flex items-center gap-1 min-w-0 max-sm:flex-1 max-sm:basis-44">
+      {day && (
         <button type="button" className="icon-btn shrink-0" onClick={() => step(-1)} disabled={a <= min} aria-label="Previous day" title="Previous day">
           <ChevronLeft size={15} />
         </button>
-        <DateInput
-          compact className="date-day max-sm:flex-1" min={min} max={max} value={a} required
-          aria-label={label ?? "Day"} title={formatDate(a)}
-          onChange={(e) => { const d = e.target.value; if (d && d >= min && d <= max) onChange(d, d); }}
-        />
-        <button type="button" className="icon-btn shrink-0" onClick={() => step(1)} disabled={b >= max} aria-label="Next day" title="Next day">
-          <ChevronRight size={15} />
-        </button>
-      </span>
-    ) :
-    <span ref={wrap} className="date-period no-print relative inline-flex items-center gap-1 min-w-0 max-sm:flex-1 max-sm:basis-44">
+      )}
       {/* the pointer opens it on a mouse only: a tap is the button's click */}
       <span
         className="relative min-w-0 max-sm:flex-1"
@@ -230,6 +222,11 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
       >
         <CalendarRange size={15} />
       </button>
+      {day && (
+        <button type="button" className="icon-btn shrink-0" onClick={() => step(1)} disabled={b >= max} aria-label="Next day" title="Next day">
+          <ChevronRight size={15} />
+        </button>
+      )}
 
       {timeline && (
         <div
@@ -246,14 +243,21 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
             {!showAll && (
               <div className="absolute top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-brand" style={{ left: `${pct(a)}%`, width: `${Math.max(0.6, pct(b) - pct(a))}%` }} />
             )}
-            <input
-              type="range" min={0} max={span} value={idx(a)} aria-label="From" aria-valuetext={formatDate(a)} className="slicer-range"
-              onChange={(e) => { const d = at(Number(e.target.value)); move([d > b ? b : d, b]); }}
-            />
-            <input
-              type="range" min={0} max={span} value={idx(b)} aria-label="To" aria-valuetext={formatDate(b)} className="slicer-range"
-              onChange={(e) => { const d = at(Number(e.target.value)); move([a, d < a ? a : d]); }}
-            />
+            {day ? (
+              <input
+                type="range" min={0} max={span} value={idx(a)} aria-label={label ?? "Day"} aria-valuetext={formatDate(a)} className="slicer-range"
+                onChange={(e) => { const d = at(Number(e.target.value)); move([d, d]); }}
+              />
+            ) : <>
+              <input
+                type="range" min={0} max={span} value={idx(a)} aria-label="From" aria-valuetext={formatDate(a)} className="slicer-range"
+                onChange={(e) => { const d = at(Number(e.target.value)); move([d > b ? b : d, b]); }}
+              />
+              <input
+                type="range" min={0} max={span} value={idx(b)} aria-label="To" aria-valuetext={formatDate(b)} className="slicer-range"
+                onChange={(e) => { const d = at(Number(e.target.value)); move([a, d < a ? a : d]); }}
+              />
+            </>}
           </div>
           <div className="relative h-3 text-label leading-3 text-muted" aria-hidden>
             {ticks.map((t) => (

@@ -8,6 +8,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Plan Tracker (TR, LV, MB): a row's plan-month pill shows only on an order of an older month than the newest listed (or the one picked); the same "Dec 26" on every row is gone (#452). The picked-filter chips ("Only: No parts map", Clear all) sit in the top bar with the filters, and the notes under the cards (the marks' key, the MTR's last day, shot blast on no order, no parts map) are one line (#457).
 - Orders: "Plan changes" moved into the filter bar, so the whole bar goes up into the top bar instead of a bar of its own under it (#457).
 - Closing: the top panel "Waiting to close" is now "Finished, not on Closing yet", with one line saying what it is (finished on the Plan Tracker, not on the Closing log; TR when delivered per the MTR, LV and MB when painted) and plainer column names (#457).
+- One date filter on every screen (#455, TR, LV, MB): quick picks (today, yesterday, this / last week, last 7 days, this / last month, last 30 days) plus a bar to drag a period; a one-day screen (Dashboard, Shifts, Machine plan) has the same button with ‹ › and a one-handle bar. The Log takes a period too (a Day column shows then, the Day summary sums the period).
+
+### Added
+- Parts # on the records (#453, TR, LV, MB): the Log's production rows, its Day summary and the Trace ledger show each paper row's Parts # and pieces; Trace has a Parts tab (the MO's or BoM's Parts window inside the page: made, left, missing per part).
+- Machine output (#454, TR, LV, MB): Log › Machine output lists what each machine made over a period, part by part (stage, Parts #, FGs, pieces, rows, days, pieces a day), with line, machine and stage filters; rows with no machine show as "<stage> (no machine)".
+- MTR rows (#456, TR): Log › MTR lists the MTR rows the hourly n8n pull brought from the MTR sheet (gone-from-the-sheet rows marked and not counted), the last read and the last 20 sync runs with their result.
 
 ## 2026-12-12 afternoon (`325f467`, dev `78b18b9` into master: one capacity source, old tables dropped, a plan accepted without nesting, the Riyadh clock, sheets filled from the week)
 

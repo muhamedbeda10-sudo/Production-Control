@@ -20,6 +20,9 @@ export const FILTER_PARAMS = {
   "orders.weekly": { q: "q" },
   // the Log's line is not ?line=: that one is the active line of a line screen (the proxy reads it)
   log: { q: "q", line: "lineOf", shift: "shift", stage: "stage", changed: "changed", voided: "voided" },
+  // the Log's Machine output and MTR views (#454, #456); their period is ?from=&to= (the date filter's own)
+  machines: { q: "q", line: "lineOf", machine: "machine", stage: "stage" },
+  mtr: { q: "q", gone: "gone" },
 } as const satisfies Record<string, Record<string, string>>;
 
 type Groups = typeof FILTER_PARAMS;

@@ -1,16 +1,17 @@
 "use client";
 
 import { LiftedBar } from "@/components/LiftedBar";
-import { formatDate, formatDateTime, formatFigure } from "@/lib/domain/format";
+import { formatDate, formatDateTime, formatFigure, formatQty } from "@/lib/domain/format";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   RotateCw, PanelRightClose, PanelRightOpen, Star, FileText,
-  ScrollText, Boxes, CalendarRange, ArrowLeft, Layers,
+  ScrollText, Boxes, CalendarRange, ArrowLeft, Layers, Puzzle,
 } from "lucide-react";
 import { IconTag, Badge, STATUS_TONE } from "@/components/Badge";
 import { OrderPartsButton } from "@/components/OrderPartsButton";
+import { OrderPartsPanel } from "@/components/OrderParts";
 import { isCancelledStatus } from "@/lib/domain/closeout";
 import type { TraceResult, TracePipelineRow, TraceCloseoutRow } from "@/lib/server/trace";
 import { trackerHref, traceHref } from "@/lib/domain/links";
@@ -38,7 +39,7 @@ import { Segmented } from "@/components/primitives";
 
 const pctOf = (v: number, req: number) => (req > 0 ? Math.round((v / req) * 100) : 0);
 
-type RecordTab = "ledger" | "closeout" | "orders";
+type RecordTab = "ledger" | "parts" | "closeout" | "orders";
 
 function onHash(cb: () => void) {
   window.addEventListener("hashchange", cb);
@@ -71,6 +72,7 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
 
   const tabs: { key: RecordTab; label: string; icon: React.ReactNode; count?: number }[] = [
     { key: "ledger", label: "Ledger — every record of the floor", icon: <ScrollText size={14} aria-hidden />, count: t.ledger.length },
+    { key: "parts", label: "Parts — each part made, left and missing", icon: <Puzzle size={14} aria-hidden /> },
     ...(closeout ? [{ key: "closeout" as const, label: "On Close-out — its closing rows, waiting or closed on the ERP", icon: <Boxes size={14} aria-hidden />, count: t.closeout.length }] : []),
     { key: "orders", label: "Plan orders — the plans it was planned in", icon: <CalendarRange size={14} aria-hidden />, count: t.orders.length },
   ];
@@ -118,6 +120,7 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
             <span className="text-xs text-muted">{tabs.find((x) => x.key === tab)?.label}</span>
           </div>
           {tab === "ledger" && <Ledger t={t} />}
+          {tab === "parts" && <OrderPartsPanel line="TR" of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} />}
           {tab === "closeout" && <OnCloseout rows={t.closeout} />}
           {tab === "orders" && <PlanOrders t={t} />}
         </div>
@@ -349,6 +352,8 @@ const LEDGER_COLS: SheetCols<LedgerRow> = {
   mo: (r) => r.mo,
   stage: { get: (r) => r.dept, text: (v) => (typeof v === "string" ? deptLabel(v) : "") },
   item: (r) => r.item,
+  partsNo: (r) => r.partsNo || null,
+  pieces: (r) => r.pieces,
   qty: (r) => r.qty,
   source: (r) => r.source,
 };
@@ -380,6 +385,9 @@ function Ledger({ t }: { t: TraceResult }) {
   const ledgerSheet = useSheet(ledger, LEDGER_COLS);
   // a code's page spans several orders: each record says which
   const byOrder = t.scope === "bom";
+  // papers written by Parts # (#453): the part numbers and the pieces each paper wrote, beside the units it counted
+  const hasParts = t.ledger.some((l) => l.partsNo);
+  const span = 5 + (byOrder ? 1 : 0) + (hasParts ? 2 : 0);
   return (
     <Card title="Ledger" sub="the papers on it as the Plan Tracker counts them, with its opening and what a later stage carries: an item's rows of a stage add up to its figure">
         <TableFrame sheet={ledgerSheet} className="max-h-[34rem] overflow-y-auto">
@@ -389,12 +397,14 @@ function Ledger({ t }: { t: TraceResult }) {
                 <th className="px-4 py-2 font-bold">Date<SheetButton col="date" name="Date" /></th>
                 {byOrder && <th className="px-3 py-2 font-bold">MO<SheetButton col="mo" name="MO" /></th>}
                 <th className="px-3 py-2 font-bold">Stage<SheetButton col="stage" name="Stage" /></th><th className="px-3 py-2 font-bold text-center">Item<SheetButton col="item" name="Item" /></th>
-                <th className="px-3 py-2 font-bold text-center">Qty<SheetButton col="qty" name="Qty" /></th><th className="px-3 py-2 font-bold pr-4">Source<SheetButton col="source" name="Source" /></th>
+                {hasParts && <th className="px-3 py-2 font-bold text-center" title="The Parts # the paper wrote">Parts #<SheetButton col="partsNo" name="Parts #" /></th>}
+                {hasParts && <th className="px-3 py-2 font-bold text-center" title="The pieces the paper wrote">Pieces<SheetButton col="pieces" name="Pieces" /></th>}
+                <th className="px-3 py-2 font-bold text-center" title="Units it counted toward the order's figure">Qty<SheetButton col="qty" name="Qty" /></th><th className="px-3 py-2 font-bold pr-4">Source<SheetButton col="source" name="Source" /></th>
               </tr>
             </thead>
             <tbody>
               {ledger.length === 0 && (
-                <tr><td colSpan={byOrder ? 6 : 5} className="p-8 text-center text-muted"><div className="dt-note">No records yet.</div></td></tr>
+                <tr><td colSpan={span} className="p-8 text-center text-muted"><div className="dt-note">No records yet.</div></td></tr>
               )}
               {ledgerSheet.rows.map((l, i) => (
                 <tr key={l.id} className={`border-b border-border/30 last:border-0 hover:bg-brand-light/25 transition-colors ${i % 2 ? "bg-brand-light/[0.06]" : ""}`}>
@@ -406,6 +416,8 @@ function Ledger({ t }: { t: TraceResult }) {
                   )}
                   <td className="px-3 py-1.5">{deptLabel(l.dept)}</td>
                   <td className="px-3 py-1.5 text-center font-bold">{l.item}</td>
+                  {hasParts && <td className="px-3 py-1.5 text-center tabnum">{l.partsNo || "—"}</td>}
+                  {hasParts && <td className="px-3 py-1.5 text-center tabnum">{l.partsNo && l.pieces !== null ? formatQty(l.pieces) : "—"}</td>}
                   <td className="px-3 py-1.5 text-center">
                     <span className={`inline-block min-w-9 rounded-md px-1.5 py-0.5 font-bold tabnum text-xs ${l.qty < 0 ? "bg-bad-bg text-bad-fg" : l.qty === 0 ? "text-muted" : "bg-brand-light text-brand-ink"}`}>
                       {l.qty > 0 ? `+${l.qty}` : l.qty}

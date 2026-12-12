@@ -5,7 +5,7 @@ import { guardTab } from "@/lib/server/auth";
 import { noAttendanceOfDay, reportFor } from "@/lib/server/tracking";
 import { userMessage } from "@/lib/server/errors";
 import { ENG } from "@/lib/tracking/engine";
-import { isoOf } from "@/lib/domain/dates";
+import { factoryDayISO, isoOf } from "@/lib/domain/dates";
 import { SHIFTS } from "@/lib/tracking/days";
 import { DASH_STAGES, DAY_STEPS, dashMonths, dashView, delayedCount, type DashLine } from "@/lib/tracking/dashboard";
 import { lastMtrDay, monthName } from "@/lib/tracking/oldTracker";
@@ -90,7 +90,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <span className="text-xs text-muted" title="When the data last changed">Updated {formatDateTime(rep.importedAt)}</span>
         <ReportExcelButton day={day} />
       </>}>
-        <DashboardBar days={days} day={day} shift={rep.shift.id} shifts={SHIFTS} months={months} month={month ?? ""} />
+        <DashboardBar days={days} day={day} today={factoryDayISO(new Date())} shift={rep.shift.id} shifts={SHIFTS} months={months} month={month ?? ""} />
       </PageHead>
 
       <Section title="Plan status" sub={`${scope} · units · to ${dayName}`}>

@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useHrefWith } from "@/components/useSetParam";
 import { FilterSelect } from "@/components/FilterControls";
+import { DateSlicer } from "@/components/DateSlicer";
+import { DAY_PRESETS, slicerMin, slicerPresets } from "@/lib/domain/dateSlicer";
 import { useAddressFilter } from "@/components/useAddressFilter";
 import { useDashGo } from "./DashFrame";
 
@@ -11,12 +13,15 @@ import { useDashGo } from "./DashFrame";
  *  computing runs nobody picks. */
 const READY_DAYS = 6;
 
-/** The Dashboard's filters, the app's own (FilterSelect): the report day (a recorded day), its shift, and the plan
+/** The Dashboard's filters, the app's own: the report day (the one date filter, DateSlicer: Today, Yesterday, the
+ *  newest recorded day, ‹ ›, the timeline; a recorded day carries a dot, #455), its shift, and the plan
  *  month ("All" = every MO of the plans). Each choice is in the address, so a link or a refresh keeps it; while a
  *  list is opened, or the pointer rests on a choice, a few of the kept choices' pages are fetched (useAddressFilter), so
  *  a pick shows at once. */
-export function DashboardBar({ days, day, shift, shifts, months, month }: {
+export function DashboardBar({ days, day, today, shift, shifts, months, month }: {
   days: { iso: string; label: string }[];
+  /** The factory's today, from the server: the quick picks count from it. */
+  today: string;
   day: string;
   shift: string;
   shifts: readonly { id: string; label: string }[];
@@ -39,9 +44,12 @@ export function DashboardBar({ days, day, shift, shifts, months, month }: {
   const some = (hrefs: (string | null)[]) => hrefs.filter((h): h is string => h !== null);
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Dashboard day, shift and plan month">
-      <FilterSelect label="Day" value={shown.day} required onChange={(v) => go("day", v)}
-        options={days.map((d) => ({ value: d.iso, label: d.label }))}
-        onOpen={() => ready(some(days.map((d) => dayHref(d.iso))))} onActive={restOn(dayHref)} />
+      <span onPointerEnter={() => ready(some(days.map((d) => dayHref(d.iso))))}>
+        <DateSlicer inline mode="day" label="Day" from={shown.day || null} to={shown.day || null}
+          min={slicerMin(DAY_PRESETS, today, days.at(-1)?.iso, shown.day)} max={[today, newest, shown.day].filter(Boolean).sort().at(-1)!}
+          presets={[...(newest && newest !== today ? [{ key: "newest", label: "Last recorded day", from: newest, to: newest }] : []), ...slicerPresets(DAY_PRESETS, today)]}
+          marks={days.map((d) => d.iso)} onChange={(f) => { if (f) go("day", f); }} />
+      </span>
       <FilterSelect label="Shift" value={shown.shift} required onChange={(v) => go("shift", v)}
         options={shifts.map((s) => ({ value: s.id, label: s.label }))}
         onOpen={() => ready(some(shifts.map((s) => shiftHref(s.id))))} onActive={restOn(shiftHref)} />

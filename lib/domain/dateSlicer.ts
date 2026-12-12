@@ -47,6 +47,11 @@ export const PRESET_LABEL: Record<PresetKey, string> = {
 
 export interface SlicerPreset { key: string; label: string; from: string; to: string }
 
+/** The quick filters of every period on the app's screens (Beda 12-12, #455: one date filter everywhere), and of a
+ *  screen that shows one day (the day picks only). */
+export const PERIOD_PRESETS: readonly PresetKey[] = ["today", "yesterday", "thisWeek", "lastWeek", "last7", "thisMonth", "lastMonth", "last30"];
+export const DAY_PRESETS: readonly PresetKey[] = ["today", "yesterday"];
+
 /** A quick filter's days. `min` is the start of the data, for "Overdue". */
 export function presetRange(key: PresetKey, todayISO: string, min: string = addDaysISO(todayISO, -365)): { from: string; to: string } {
   const monthStart = `${todayISO.slice(0, 7)}-01`;

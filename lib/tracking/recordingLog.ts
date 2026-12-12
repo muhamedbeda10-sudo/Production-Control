@@ -58,6 +58,8 @@ export interface LogEntry {
   machine: string;
   fg: string;
   part: string;
+  /** The Parts # as the paper wrote it ("1, 3-5"; "" when the row is not a part row, #453). */
+  partsNo: string;
   qty: number | null;
   mo: string;
   bom: string;
@@ -109,6 +111,7 @@ export function logEntries(rows: readonly LogSourceRow[], checks: readonly LogCh
       machine: text(c[LOG.machine]),
       fg: text(c[LOG.fg]),
       part: text(c[LOG.part]),
+      partsNo: text(c[LOG.partsNo]),
       qty: typeof qty === "number" ? qty : null,
       mo: text(c[LOG.mo]),
       bom: text(c[LOG.bom]),
