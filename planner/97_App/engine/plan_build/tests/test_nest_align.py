@@ -12,7 +12,7 @@ def turns(b, key):
     return {p.w > p.h for p in b.placed if p.key == key}
 
 
-class Align499(unittest.TestCase):
+class Align501(unittest.TestCase):
     def setUp(self):
         self.gap = ne.GAP; ne.GAP = 0.0          # D061 common line (nesting.py sets it from NR01 = 0)
 
@@ -50,7 +50,7 @@ class Align499(unittest.TestCase):
         # the standing A fills the gap between two full-width parts: lying down it cannot fit, nothing changes
         b = sheet([('A', 3, 3, 100, 50), ('A', 103, 3, 100, 50), ('C', 203, 3, 794, 50), ('B', 3, 53, 944, 444),
                    ('A', 947, 53, 50, 100), ('A', 947, 153, 50, 100)], W=1000, H=500)
-        b.placed = [p for p in b.placed]; before = [(p.x, p.y, p.w, p.h) for p in b.placed]
+        before = [(p.x, p.y, p.w, p.h) for p in b.placed]
         self.assertEqual(NT.align(b), 0)
         self.assertEqual([(p.x, p.y, p.w, p.h) for p in b.placed], before)
 

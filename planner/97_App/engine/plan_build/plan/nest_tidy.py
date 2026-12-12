@@ -250,9 +250,9 @@ def _parts(S, idx, join):
     return len({root(i) for i in range(len(B))})
 
 
-def _try(b, S, idx, by):
+def _try(b, S, idx, by, measure):
     """lay the pieces of the parts in `by` (key -> [i]) out again around every other shape -> the best new shapes (by common
-    line) with each part turned one way, or None when they do not all fit"""
+    line, measured on the shapes as cut: measure(shapes)) with each part turned one way, or None when they do not all fit"""
     ms = set(idx); keep = [g for i, g in enumerate(S) if i not in ms]
     wh = lambda i: (S[i].bounds[2] - S[i].bounds[0], S[i].bounds[3] - S[i].bounds[1])
     groups = [(k, sorted(v, key=lambda i: S[i].bounds[1::-1]), max(max(wh(i)) for i in v), max(min(wh(i)) for i in v),     # (long, short)
@@ -265,9 +265,9 @@ def _try(b, S, idx, by):
             S2 = list(S)
             for i, (x, y, w, h) in got.items():
                 g = S[i]; x0, y0, x1, y1 = g.bounds
-                if abs((x1 - x0) - w) > 1e-6: g = affinity.rotate(g, 90, origin='centroid')
+                if ((x1 - x0) > (y1 - y0)) != (w > h): g = affinity.rotate(g, 90, origin='centroid')     # turned to the slot
                 gx0, gy0 = g.bounds[:2]; S2[i] = affinity.translate(g, x - gx0, y - gy0)
-            cl = common_line(S2)[0]
+            cl = common_line(measure(S2))[0]
             if best is None or cl > best[0]: best = (cl, S2)
     return best
 
@@ -279,27 +279,35 @@ def align(b, cut=None):
     piece cut as a rectangle moves."""
     fixed = int(getattr(b, 'program_n', 0) or 0) if getattr(b, 'program', None) else 0
     S = [_shape(p) for p in b.placed]
-    C = S if cut is None else [cut(p) for p in b.placed]
-    holes = [(k, Polygon(h)) for k, g in enumerate(S) for h in getattr(g, 'interiors', [])]
+    wide = lambda i: (S[i].bounds[2] - S[i].bounds[0]) - (S[i].bounds[3] - S[i].bounds[1])
+    mixed = lambda v: any(wide(i) > 1e-6 for i in v) and any(wide(i) < -1e-6 for i in v)          # a square is neither way
+
+    def parts(ok):
+        by_ = collections.defaultdict(list)
+        for i, p in enumerate(b.placed):
+            if i >= fixed and getattr(p, 'pair', None) is None and ok(i): by_[p.key].append(i)
+        return by_
+    if not any(mixed(v) for v in parts(lambda i: _is_rect(S[i])).values()): return 0             # nothing lies both ways
+    C = S if cut is None else [cut(p) for p in b.placed]                                         # the shapes as cut
+    holes = [(k, Polygon(h)) for k, g in enumerate(C) for h in getattr(g, 'interiors', [])]
     tied = {i for i, g in enumerate(S) for k, h in holes if k != i and h.contains(g.centroid)}
     tied |= {k for k, h in holes if any(i != k and h.contains(g.centroid) for i, g in enumerate(S))}
-    mov = [i for i, p in enumerate(b.placed) if i >= fixed and i not in tied and getattr(p, 'pair', None) is None and _is_rect(C[i])]
-    by = collections.defaultdict(list)
-    for i in mov: by[b.placed[i].key].append(i)
-    wide = lambda i: (S[i].bounds[2] - S[i].bounds[0]) - (S[i].bounds[3] - S[i].bounds[1])
-    mixed = lambda v: any(wide(i) > 1e-6 for i in v) and any(wide(i) < -1e-6 for i in v)          # squares count as both
-    S0 = list(S); cl = common_line(S)[0]; inside = box(b.m - 1e-6, b.m - 1e-6, b.W - b.m + 1e-6, b.H - b.m + 1e-6)
+    by = parts(lambda i: i not in tied and _is_rect(C[i]))
+    if not any(mixed(v) for v in by.values()): return 0
+    mov = sorted(i for v in by.values() for i in v); ms = set(mov)
+    measure = lambda S_: [S_[i] if i in ms else C[i] for i in range(len(S_))]                    # rectangles as placed, the rest as cut
+    S0 = list(S); cl = common_line(measure(S))[0]; inside = box(b.m - 1e-6, b.m - 1e-6, b.W - b.m + 1e-6, b.H - b.m + 1e-6)
     join = TOUCH_MM + max(ne.GAP, 0.0)
     pieces = lambda S_, keys: sum(_parts(S_, by[k2], join) for k2 in keys)              # groups of these parts' pieces
     for _ in range(ALIGN_PASSES):
         done = False
         for k in sorted((k for k, v in by.items() if mixed(v)), key=lambda k: (-len(by[k]), str(k))):
-            if not mixed(by[k]): continue                         # (S may have changed: turned reads the current S)
+            if not mixed(by[k]): continue                         # (S may have changed since: wide reads the current S)
             hull = shapely.union_all([S[i] for i in by[k]]).buffer(join)
             near = {k} | {k2 for k2, v in by.items() if k2 != k and any(hull.intersects(S[i]) for i in v)}
-            for keys in ([k], sorted(near, key=str)):
+            for keys in ([k], sorted(near, key=str)) if len(near) > 1 else ([k],):
                 sub = {k2: by[k2] for k2 in keys}; idx = [i for v in sub.values() for i in v]
-                got = _try(b, S, idx, sub)
+                got = _try(b, S, idx, sub, measure)
                 if got is None or got[0] < cl + ALIGN_MIN_MM or pieces(got[1], keys) > pieces(S, keys): continue
                 S2 = got[1]; tree = shapely.STRtree(S2)
                 if all(inside.contains(S2[i]) and not any(j != i and NS.clash(S2[i], S2[j], ne.GAP) for j in tree.query(S2[i].buffer(max(ne.GAP, 0.0) + 0.1)))
