@@ -1,7 +1,8 @@
 // A delayed MO's note as the engine's MO Follow-up row (tab `mof`, spec #511): the report day, the MO key, the reason,
 // the recovery plan and the expected date. A note is a new row each time (never changed or deleted); the engine takes,
 // per column, the newest row up to the report day (lib/tracking/engine/weeklyPlan.ts).
-import { MOF_COLS, type Cell } from "./engine";
+import type { Cell } from "./engine";
+import { MOF_COLS } from "./engine/inputs/tables"; // the inner file: the Management report's screen reaches this one
 import type { DelayReason } from "@/lib/domain/delayNotes";
 import { isoOf, serialOf } from "@/lib/domain/dates";
 import { cellText } from "./cells";
