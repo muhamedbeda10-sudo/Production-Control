@@ -799,7 +799,7 @@ export async function engineWeekBacklog(week: number): Promise<WeekBacklogLine[]
   return held && t ? weekAddedBacklog(weeklyPlanLines(held.inp.weekly), t.tr, week, "cut") : [];
 }
 
-/** The orders at risk of missing their due day (ADR 0060, #522), judged by the engine as of today on the factory clock
+/** The orders at risk of missing their due day (ADR 0061, #522), judged by the engine as of today on the factory clock
  *  (the papers to date, whole day; the window starts today, not on the newest paper day), and whether today is a day
  *  off by the Lists' weekend. Null when there are no inputs. */
 export async function engineDeliveryRisk(now = new Date()): Promise<(DeliveryRisk & { dayOff: boolean }) | null> {

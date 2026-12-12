@@ -164,7 +164,7 @@ export function fixedFields(before: readonly Cell[], after: readonly Cell[]): st
 /** An MO whose figures a fix or a void would move, from -> to. */
 export interface MovedMo { mo: string; line: string; was: { done: number; status: string }; now: { done: number; status: string } }
 
-/** An MO's own figures, the line's projection left out (ADR 0060): a paper on one order moves every later order's
+/** An MO's own figures, the line's projection left out (ADR 0061): a paper on one order moves every later order's
  *  projected finish, which is not a figure of theirs that moved. */
 const madeOf = ({ projectedFinish: _p, atRisk: _r, ...own }: OrderFigures) => own;
 

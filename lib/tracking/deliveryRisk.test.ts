@@ -8,7 +8,7 @@ import { deliveryRiskMarkdown, deliveryRiskOf, riskCount } from "./deliveryRisk"
 const base = readInputsFile(fileURLToPath(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url)));
 const out = ENG.computeAll(structuredClone(base));
 
-describe("the orders at risk, as the tool and the morning alert list them (ADR 0060, #522)", () => {
+describe("the orders at risk, as the tool and the morning alert list them (ADR 0061, #522)", () => {
   const r = deliveryRiskOf(out, base.rd as number);
   it("lists every order the engine marks at risk, on its line, and nothing else", () => {
     expect(riskCount(r)).toBe(out.result.orders.filter((o) => o.atRisk).length);
