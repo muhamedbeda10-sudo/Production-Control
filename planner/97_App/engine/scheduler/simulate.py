@@ -42,7 +42,7 @@ def laser_view(P, PLAN, out, laser):
         down = LD.down_by_day(laser.wins, {x['day']: x['date'] for x in out['scenario']['per_day']}) if laser is not None and out['scenario'] else {}
         return LY.what_if(pd.read_pickle(os.path.join(PLAN, 'L.pkl')),
                           dict(base=out['base']['sched'], scenario=out['scenario']['sched'] if out['scenario'] else None),
-                          LD.plant(P), down, bool(P.get('nest_whatif')))
+                          LD.plant(P), down, bool(P.get('nest_whatif')), split=S.FN.splits_lasers(P.get('plan_method')))
     except Exception as e:          # noqa: BLE001 - the What-if's schedule stands; the screen says what failed
         return dict(error=f'{type(e).__name__}: {e}')
     finally:

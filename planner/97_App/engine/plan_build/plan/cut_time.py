@@ -144,6 +144,60 @@ def shaped(lib, r):
     return (*piece(s, lib.O.get(s.get('outline'))), s)
 
 
+def by_units(D, W, asg, can, by, ahead=()):
+    """#550 (ADR 0070) the day's rows D, each on its group's laser, with the groups machines.split names split by
+    units. W, asg, can = the day's weights, share and lasers per thickness (share_day); by = {laser: the rows' weight
+    column on it}. A unit of a (model, thk) group = unit k of one of its order lines (SO + MO): every row of that line
+    with at least k units (an assembly with fewer units has no unit k), so a unit's pieces of that thickness stay on one
+    laser. The rows of the units that move go to the other laser; a row with units on both comes back as two rows, each
+    with its own units, pieces, sheets and minutes (the two parts' sheets add up to the row's, each at least its net
+    area and 0.01). Every row keeps the units its order line cuts that day in machines.LINE_UNITS (what a count of the
+    day's units reads, machines.line_units). A group stays whole when its rows are not whole units or name no order
+    line, or when one of them is in `ahead`: the (model, SO, MO, assembly, part) of the day's rows that lost pieces cut
+    ahead in an older plan (D076: what is left of such a row is not its units x the pieces a unit takes).
+    -> (rows, [(model, thk, {laser: units})] the groups split)"""
+    import pandas as pd
+    rows_of = {}                # group -> its units in the plan's order, each the labels of the rows that cut it
+
+    def units(g):
+        R = D[(D.model == g[0]) & (D.thk == g[1])]
+        if not (R.units > 0).all() or (R.qty % R.units).any() or R[['so', 'mo']].isna().any().any(): return ()
+        if ahead and any(k in ahead for k in zip(R.model, R.so, R.mo, R.assy, R.part)): return ()
+        us = []
+        for _, r in R.groupby(['so', 'mo'], sort=False):
+            for k in range(1, int(r.units.max()) + 1):
+                x = r[r.units >= k]                       # the rows that cut unit k of this order line
+                us.append((list(x.index), {m: float((x[c] / x.units).sum()) for m, c in by.items()}))
+        rows_of[g] = [i for i, _ in us]
+        return [w for _, w in us]
+
+    cuts = MC.split(W, asg, units, can)
+    D = D.assign(**{MC.LINE_UNITS: D.units})
+    if not cuts: return D, []
+    go = {}                     # row label -> [the other laser, the row's units that go to it]
+    for g, (b, at) in cuts.items():
+        for i in (i for k in at for i in rows_of[g][k]): go.setdefault(i, [b, 0])[1] += 1
+    part = [c for c in D.columns if c in ('sheets', 'floor', 'net', 'std') or c.startswith('min:')]
+
+    def share(r, n, rest=None):
+        """n of the row's units: their pieces, and the row's sheets, area and minutes in proportion; rest = the sheets
+        the row's other part left it. Sheets rounded as plan.py rounds a row's: never under its net area or 0.01"""
+        x = dict(r, units=n, qty=r['qty'] // r['units'] * n, **{c: r[c] * n / r['units'] for c in part})
+        fl = x.get('floor'); fl = fl if fl == fl and fl is not None else 0.0
+        x['sheets'] = max(0.01, math.ceil(fl * 100 - 1e-6) / 100, round(x['sheets'] if rest is None else rest, 2))
+        if 'std' in x and r['sheets']: x['std'] = r['std'] * x['sheets'] / r['sheets']
+        return x
+
+    rows = []
+    for i, r in zip(D.index, D.to_dict('records')):
+        b, n = go.get(i, (None, 0))
+        if 0 < n < r['units']:
+            stay = share(r, r['units'] - n); rows += [stay, dict(share(r, n, r['sheets'] - stay['sheets']), machine=b)]
+        else: rows.append(dict(r, machine=b) if n else r)
+    return (pd.DataFrame(rows, columns=D.columns).astype(D.dtypes),
+            [(g[0], g[1], {asg[g]: len(rows_of[g]) - len(at), b: len(at)}) for g, (b, at) in cuts.items()])
+
+
 class Timer:
     """the rows' minutes on a laser, with what was read for them (the library's parameters, each machine's setting)"""
 
@@ -161,16 +215,21 @@ class Timer:
         for k in lasers:
             L['min:' + k] = [self.minutes(k, r.mat, r.thk, mm, n, float(s)) for r, (mm, n), s in zip(L.itertuples(index=False), geo, sh)]
 
-    def share_day(self, dl, lasers):
+    def share_day(self, dl, lasers, split=False, ahead=()):
         """One day's laser rows (weighed, with their sheets in 'std') between `lasers`, the lasers that take work that
         day: a (model, thk) nest group goes whole to one laser that cuts its thickness in Plant setup, by its minutes
         on each (machines.share; a library with no parameters at all: by its sheets). A thickness none of them cuts
-        stays planned on them and is listed. -> (each row's laser, {laser: its minutes}, [(model, thk)] no laser cuts)"""
+        stays planned on them and is listed. split (#550, ADR 0070): a group that leaves one laser with most of the
+        day is then split between the lasers by units (machines.split, by_units above; ahead = by_units').
+        -> (the day's rows with their laser in 'machine', {laser: its minutes}, [(model, thk)] no laser cuts,
+            [(model, thk, {laser: units})] the groups split)"""
         cut = {t: [k for k in lasers if MC.cuts(k, t, self.ms)] for t in dl.thk.unique()}
         by = {k: 'min:' + k if self.tab else 'std' for k in lasers}
-        asg = MC.share({k: dl.groupby(['model', 'thk'])[by[k]].sum().to_dict() for k in lasers}, cut.get)
-        on = [asg[g] for g in zip(dl.model, dl.thk)]
-        return on, {k: float(dl.loc[[o == k for o in on], 'min:' + k].sum()) for k in lasers}, [g for g in asg if not cut[g[1]]]
+        W = {k: dl.groupby(['model', 'thk'])[by[k]].sum().to_dict() for k in lasers}
+        asg = MC.share(W, cut.get)
+        D, cuts = dl.assign(machine=[asg[g] for g in zip(dl.model, dl.thk)]), []
+        if split: D, cuts = by_units(D, W, asg, cut.get, by, ahead)
+        return D, {k: float(D.loc[D.machine == k, 'min:' + k].sum()) for k in lasers}, [g for g in asg if not cut[g[1]]], cuts
 
     def notes(self, rows):
         """what the plan's hours rest on, for the build's record: each laser's speed setting, and every (machine,

@@ -41,16 +41,16 @@ class _Minutes(CT.Timer):
         return sheets * self.PER_SHEET[min(self.PER_SHEET, key=lambda x: abs(x - thk))] * self.slow.get(machine, 1)
 
 
-def _assign(tmp_path, monkeypatch, machines, day=DAY, timer=None):
+def _assign(tmp_path, monkeypatch, machines, day=DAY, timer=None, ca=()):
     monkeypatch.chdir(tmp_path)
     if machines is None: monkeypatch.delenv('PLAN_MACHINES', raising=False)
     else: monkeypatch.setenv('PLAN_MACHINES', json.dumps(machines))
     monkeypatch.setattr(CT, 'geometry', lambda L: [(std, 0) for std in L['std']])       # no drawings: a row's sheets
-    g = {'pd': pd, 'MC': MC, 'CT': timer or _Minutes(), 'flags': [], 'json': json, 'os': os}
+    g = {'pd': pd, 'MC': MC, 'CT': timer or _Minutes(), 'flags': [], 'json': json, 'os': os, 'CA': list(ca)}     # CA: the pieces cut ahead (D076)
     exec(next(l for l in open(os.path.join(PLAN, 'plan.py'), encoding='utf-8').read().split('\n') if l.startswith('SH=')), g)   # the real sheet sizes
     g['L'] = pd.DataFrame(dict(day, day='Sun', size='1220x2440', mat='MS HR'))
     assert '\nMS=MC.from_env()' in open(os.path.join(PLAN, 'plan.py'), encoding='utf-8').read(); exec('MS=MC.from_env()', g)
-    exec(_block(os.path.join(PLAN, 'plan.py'), 'BOD=MC.lasers(MS)', '    load[day]='), g)
+    exec(_block(os.path.join(PLAN, 'plan.py'), 'BOD=MC.lasers(MS)', 'L=pd.concat(shared'), g)
     return g
 
 
@@ -97,13 +97,13 @@ def test_a_list_kept_by_a_build_made_before_492_is_read_with_no_thickness_range(
 def _bodor(n, machine, thk=3): return [n, machine, 'MS HR', thk, '1220 x 2440', 'M1', 'SO', 'MO', 'TN', f'Plate {n}', 1, 2, 1.0, None, None]
 
 
-def _release(tmp_path, monkeypatch, machines, bodor, prof=()):
+def _release(tmp_path, monkeypatch, machines, bodor, prof=(), **more):
     """release_check2's row checks (items 1 to 4) on one day of a build made with this machine list"""
     monkeypatch.chdir(tmp_path)
     json.dump(machines, open('machines.json', 'w'))
     g = dict(MC=MC, collections=collections, DAYS=['Sun'], V={'Sun': dict(bodor=bodor, prof=list(prof), fins=[])},
              res=collections.OrderedDict((k, []) for k in range(1, 14)), info=[], BAD=re.compile('scrap'), RAWNAME=re.compile('^$x'),
-             PULLTAG=' - pull-ahead from ', PO={}, CAA=collections.Counter(), _cutlen=lambda *a: True)
+             PULLTAG=' - pull-ahead from ', CAA=collections.Counter(), _cutlen=lambda *a: True, **{'PO': {}, 'LU': {}, **more})      # LU: the units of each part's order line (a plan split between the lasers, #550)
     exec(_block(os.path.join(PLAN, 'release_check2.py'), 'MS = MC.load()', 'if (unk := MC.unused(MS))'), g)
     return g
 

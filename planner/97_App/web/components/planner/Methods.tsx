@@ -21,7 +21,7 @@ export const PLAN_METHODS: { id: AutoPlanMethod; title: string; hint: string; ic
  *  Batch by model's plan made for the operator's nesting: its days are the only ones that may pass the 30 units. */
 export const COMPARE_METHODS: { id: ComparePlanMethod; title: string; hint: string; icon: typeof Package }[] = [
   ...PLAN_METHODS,
-  { id: "fit_nesting", title: "Fit the nesting", hint: "Batch by model, then each day is held to the sheets a day and a light day cuts whole later BoMs ahead (those units go over the 30 a day)", icon: LayoutPanelTop },
+  { id: "fit_nesting", title: "Fit the nesting", hint: "Batch by model, then each day is held to the sheets a day and a light day cuts whole later BoMs ahead (those units go over the 30 a day); a heavy BoM is split between the lasers by units", icon: LayoutPanelTop },
 ];
 
 /** D190: Beda places the units on the days himself; the engine checks it and builds it like any plan */

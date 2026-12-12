@@ -114,6 +114,43 @@ def share(weights, can):
     return asg
 
 
+SPLIT_OVER = 0.6           # a day is split by units only while one laser holds more than this share of its work
+LINE_UNITS = 'line_units'  # #550: the column of a split plan's rows with the units the row's order line cuts that day
+
+
+def line_units(rows):
+    """the column of plan rows to count a day's units by: the units of the row's order line (a plan that splits a heavy
+    BoM between the lasers by units, ADR 0070, where a row's own `units` are its laser's share), else the rows' `units`"""
+    return LINE_UNITS if LINE_UNITS in rows.columns else 'units'
+
+
+def split(weights, asg, units, can):
+    """#550 (ADR 0070, Beda 12-12 "split by units"): share() gives a (model, thk) group whole to one laser, so a BoM that
+    is most of a day leaves that laser with the day. After it, while one laser holds more than SPLIT_OVER of the day's
+    weight, its heaviest group another laser cuts is split by UNITS: units(group) = the group's units in the plan's
+    order, each {laser: its weight there} (a unit = every piece of it in that thickness, so it stays whole on one
+    laser; () = the group may not be split). The units are tried from the end of that list: one goes to the least
+    loaded laser that cuts the thickness when that leaves it under the heavier laser's load (a unit too heavy to move
+    is passed over, the ones before it are still tried); the first unit stays. A group is split once.
+    -> {group: (laser, [the places in units(group) of the units that go to that laser])}"""
+    ld = {k: sum(w[g] for g, on in asg.items() if on == k) for k, w in weights.items()}
+    out, tried = {}, set()
+    while len(ld) > 1:
+        a = max(ld, key=ld.get)
+        if ld[a] <= SPLIT_OVER * sum(ld.values()): break
+        for g in sorted((g for g, on in asg.items() if on == a and g not in tried), key=lambda g: -weights[a][g]):
+            tried.add(g)
+            others = [k for k in can(g[1]) or () if k != a]; us = units(g) if others else ()
+            if len(us) > 1: break
+        else: break
+        b = min(others, key=lambda k: (ld[k], k)); moved = []
+        for i in range(len(us) - 1, 0, -1):
+            if ld[b] + us[i][b] < ld[a]:
+                ld[a] -= us[i][a]; ld[b] += us[i][b]; moved.append(i)
+        if moved: out[g] = (b, moved[::-1])
+    return out
+
+
 def pick(machine, ms):
     """a part Hegstar or Saw can make goes to the other one when its own is inactive and the other is not"""
     other = 'Saw' if machine == 'Hegstar' else 'Hegstar'
