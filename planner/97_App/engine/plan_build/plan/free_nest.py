@@ -161,7 +161,7 @@ def result_block(bk, dxf):
     lay = []
     for k, (b, n) in enumerate(bk['lay'], 1):
         x = dxf.get((bk['tab'], k)) or {}
-        lay.append(dict(layout=k, sheets=n, pieces=len(b.placed), image=_png(bk, k), dxf=f"nest_dxf/{x['file']}" if x else None,
+        lay.append(dict(layout=k, sheets=n, pieces=len(b.placed), image=_png(bk, k), dxf=f"nest_dxf/{x['file']}" if x.get('file') else None,
                         dxf_check=int(x.get('check_pieces') or 0), dxf_check_text=x.get('check', '')))
     return dict(block=bk['tab'], i=bk['i'], material=bk['mat'], thk=bk['thk'], size=bk['size'], sheets=len(bk['bins']),
                 util_pct=round(bk['util'] * 100, 1), pieces=int(R.qty.sum()), placed=sum(got.values()), note=bk.get('engine_note') or '',

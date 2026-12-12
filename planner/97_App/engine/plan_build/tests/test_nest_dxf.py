@@ -130,10 +130,16 @@ class Check(unittest.TestCase):
         self.assertEqual([x['exact'] for _, x in X.layout(bk, b, O)], [True, True])
 
     def test_a_nest_that_overlaps_writes_no_file(self):
-        # two CHECK pieces (no outline: drawn as nested) on top of each other: the nest itself is wrong -> no DXF
-        bk = block([P(1, 3, 3, 320, 120), P(2, 103, 3, 320, 120)], [dict(no=1, outline=None), dict(no=2, outline=None)])
-        with tempfile.TemporaryDirectory() as d, self.assertRaisesRegex(ValueError, 'overlap'):
-            X.write_all([bk], d, O)
+        # two CHECK pieces (no outline: drawn as nested) on top of each other: the nest itself is wrong -> that layout gets no
+        # file and its index row says why; the other layouts are written as usual
+        bad = block([P(1, 3, 3, 320, 120), P(2, 103, 3, 320, 120)], [dict(no=1, outline=None), dict(no=2, outline=None)])
+        good = block([P(1, 3, 3, 320, 120)], [{}])
+        with tempfile.TemporaryDirectory() as d:
+            rs = X.write_all([bad, good], d, O)
+            self.assertEqual(rs[0]['file'], ''); self.assertIn('NOT WRITTEN: overlaps #2', rs[0]['check'])
+            self.assertTrue(os.path.exists(os.path.join(d, rs[1]['file'])))
+            self.assertEqual(sorted(f for f in os.listdir(d) if f.endswith('.dxf')), [rs[1]['file']])
+            with zipfile.ZipFile(os.path.join(d, 'ALL_DXF.zip')) as z: self.assertEqual(sorted(z.namelist()), sorted([rs[1]['file'], 'index.csv']))
 
     def test_exact_piece_over_a_check_piece_goes_to_check(self):
         # piece 2 has no outline (CHECK, drawn as its rectangle); piece 1's drawing runs 100 mm into it

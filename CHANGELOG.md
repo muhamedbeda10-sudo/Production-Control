@@ -6,7 +6,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ### Deploy notes
 - **Before the deploy (#418):** in the `atc-planner` container (folder `97_App`), check that the planner's own library database holds the files in git (it was only ever written by `tools/db_write.py`): `python -c "import hashlib; from core import db; c=db.open_db(); [print(t, hashlib.sha256(db.render_table(c,t)[0]).hexdigest()) for t in ('models','parts','gaps','cut_times','fin_capacity')]"` must print models `f79e3bbd…`, parts `8351a6c6…`, gaps `b9393fb2…`, cut_times `560c2f0f…`, fin_capacity `67c976c5…` (the git files' sha256). A difference = a server-only edit: bring it into the app's rows first.
-- **After the deploy (#418):** build W49 (04-12) again on Planning and compare it with the original (rows, nests, DXF, release check, capacity); they must be identical.
+- **After the deploy (#418):** build W49 (04-12) again on Planning and compare it with the original (rows, release check, capacity); they must be identical. Its nests and DXF differ on purpose (#430: parts nested at their drawing size; #431: angled parts in pairs); for a like-for-like nest comparison set NR41 `pair_gain` to 0 for that one build.
 - **Migration `20261215100000_planning_library`** (#418, ADR 0043): creates the planning library's tables (models, cut parts, gaps, sheet cut times, fin rates) seeded from the planner's files (65 / 3,350 / 145 / 10 / 3 rows), and copies `machines.csv`'s type, products and rate onto Plant setup's machines by planning code. Expand only; the planner still reads its files until #418's next step.
 
 ### Fixed

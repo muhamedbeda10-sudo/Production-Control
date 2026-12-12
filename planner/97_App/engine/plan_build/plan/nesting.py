@@ -239,7 +239,7 @@ class Library:
         W_ = max(20, int(round(math.sqrt(area / 2)))); return dict(L=2 * W_, W=W_, area=area, outline=None, conf=conf, src=src)
 
 
-_LIB = []
+_LIB = []          # emptied by a tool that rewrites the library files; pair_of's memo (_PAIRS) goes with it
 
 
 def cut_size(o, L, W):
@@ -542,9 +542,11 @@ def pair_of(x):
     no outline, not worth it (NR41), or pairs off. Worked out once per outline + size."""
     o = x.outline if isinstance(getattr(x, 'outline', None), str) else None
     if not PAIR_GAIN or not o: return None
+    lib = library()
+    if _PAIRS.get('lib') is not lib: _PAIRS.clear(); _PAIRS['lib'] = lib     # a new library: new outlines
     k = (o, round(float(x.L), 3), round(float(x.W), 3), ne.GAP, PAIR_GAIN)
     if k not in _PAIRS:
-        ol = library().O.get(o); g = None
+        ol = lib.O.get(o); g = None
         if ol and len(ol.get('outer') or []) > 2:
             f, _ = _xf(ol, 0.0, 0.0, float(x.L), float(x.W))
             g = shapely.Polygon(f(ol['outer']), [f(h) for h in (ol.get('holes') or []) if len(h) > 2]).buffer(0)
@@ -808,9 +810,10 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                     step = 2 if pr is not None else 1
                     ps = max(0.01, round(share * (n + step), 2), math.ceil(net_pc * (n + step) * 100 - 1e-6) / 100)
                     net2 = round(bk['net'] + ps, 2)
-                    if max(math.ceil(net2 - 1e-6), drawn) > bk['issue0']: break                       # sheets to issue must not go up
                     add = (_final(net2, drawn) - _final(bk['net'], drawn)) * bk['mps']
-                    if ld + add > BODOR_MIN + 1e-6: break                                             # no hours limit (D074)
+                    if max(math.ceil(net2 - 1e-6), drawn) > bk['issue0'] or ld + add > BODOR_MIN + 1e-6:
+                        if pr is not None: pr = None; continue                                       # two too many: try one
+                        break                                                                         # sheets to issue must not go up; no hours limit (D074)
                     if rest is None and n + step < q0 and round(sh0 - ps, 2) + 1e-9 < max(0.01, net_pc * (q0 - n - step)):
                         # own day would keep less than its net area: no straggler left behind - take ALL remaining pieces or stop here
                         rest = (n, {i: copy.deepcopy(b_) for i, b_ in trial.items()})

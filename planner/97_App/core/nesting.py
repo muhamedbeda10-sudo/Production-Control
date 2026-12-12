@@ -272,7 +272,7 @@ def _build(root, xlsx, cands):
             p = os.path.join(img_dir, f'{d[:3]}_N{int(m.group(1)):02d}_L{L["layout"]:02d}.png') if m else None
             L['image'] = rel(p) if p and d not in clash and os.path.exists(p) else None
             x = dxf.get((tab, L['layout'])) or {}
-            f = os.path.join(dxf_dir, x['file']) if x else None
+            f = os.path.join(dxf_dir, x['file']) if x.get('file') else None      # #430: a layout with an overlap has no file
             L['dxf'] = rel(f) if f and os.path.exists(f) else None
             L['dxf_check'] = _i(x.get('check_pieces'))
             L['dxf_check_text'] = x.get('check') or ''

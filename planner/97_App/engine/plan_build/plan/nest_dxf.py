@@ -216,11 +216,13 @@ def write_all(blocks, out_dir, O, day_labels=None):
         for k, (b, n) in enumerate(bk['lay'], 1):
             pcs = layout(bk, b, O, RW)
             bad = overlaps([x for _, x in pcs], getattr(b, 'hairline', 0.0))
-            if bad:                        # #430: never a cut file with an overlap (the nest itself overlaps: a nest bug)
-                raise ValueError(f"{bk['tab']} layout {k}: pieces " + ', '.join(f'#{pcs[i][0]} / #{pcs[j][0]}' for i, j in bad[:5]) + ' overlap')
             chk = [(no, x['reason']) for no, x in pcs if not x['exact']]
             name = safe(f"{dl}_{bk['machine']}_{bk['mat']}_{bk['thk']:g}mm_{bk['size']}_N{bk['i']:02d}_L{k:02d}_x{n}") + ('_CHECK' if chk else '') + '.dxf'
-            with open(os.path.join(out_dir, name), 'w', encoding='utf-8', newline='\n') as f: f.write(to_dxf(bk, pcs))
+            if bad:                        # #430: never a cut file with an overlap (the nest itself overlaps: a nest bug).
+                name = ''                  # The layout gets no file; its index row says why, the other layouts go on.
+                chk = [(pcs[i][0], f'NOT WRITTEN: overlaps #{pcs[j][0]} (nest this block again)') for i, j in bad]
+            else:
+                with open(os.path.join(out_dir, name), 'w', encoding='utf-8', newline='\n') as f: f.write(to_dxf(bk, pcs))
             cnt = Counter(no for no, _ in pcs)
             why = {}
             for no, r in chk: why.setdefault(no, r)
@@ -233,7 +235,7 @@ def write_all(blocks, out_dir, O, day_labels=None):
     with open(os.path.join(out_dir, 'index.csv'), 'w', encoding='utf-8', newline='') as f: f.write(index(rows))
     def zipf(name, rs):            # the layouts of rs + their own index.csv
         with zipfile.ZipFile(os.path.join(out_dir, name), 'w', zipfile.ZIP_DEFLATED) as z:
-            for fn in [r['file'] for r in rs]:
+            for fn in [r['file'] for r in rs if r['file']]:
                 with open(os.path.join(out_dir, fn), 'rb') as fh: z.writestr(zipfile.ZipInfo(fn, _ZIP_DATE), fh.read(), zipfile.ZIP_DEFLATED)
             z.writestr(zipfile.ZipInfo('index.csv', _ZIP_DATE), index(rs).encode('utf-8'), zipfile.ZIP_DEFLATED)
     for dz in dict.fromkeys(r['day_zip'] for r in rows): zipf(dz, [r for r in rows if r['day_zip'] == dz])
