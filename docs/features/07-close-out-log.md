@@ -13,7 +13,7 @@ The old app's Daily log is gone, so nothing writes a closing any more. Since 10-
 - **Since the cutover:** only what is finished since the app became the system (`CLOSING_FROM` = 2026-12-09, Beda 09-12) counts: the Plan Tracker's run on the last recorded day before it is the starting point; what was finished before closed through the old log. That starting point is frozen (#275): taken once, the first time Closing asks, from the rows recorded before the cutover (a paper recorded since is left out, whatever day it is dated), and stored (`ClosingCutover` / `ClosingCutoverRun`); so a late paper or an MTR line dated before 09-12 and recorded after it waits here like any other. MTR rows keep no time of their own: those synced between 09-12 and the day the cutover was stored stay in it. The MTR is in the app up to 09-12 (deliveries dated 09-12 wait here); later ones once the daily MTR pull lands.
 - **Waiting** = finished since the cutover less the rows the log holds for that order's component since then (every row naming it, `orderMo` / `orderItem`, not cancelled); **Closed** = those ticked Done. An order's component is keyed by its plan month too (`closingKey(mo, item, month)`, the row's `orderMonth`): the same MO planned in two months is two closings; a row from before the month was kept, or a figure on a month the order has left, counts on the order's first month on the Plan Tracker.
 - **Add to Closing** (the line's Close-out key; one row, or **Add all**) puts the waiting pieces on the log as a row (`source: plan`, status "MO to be close", the order and item kept on the row, today's date, the SOI from the Plan Tracker, the FG-CODE as below); the clerk types its ERP MO as before. Adds run one at a time and read the log again, so a double click adds nothing twice. The MO opens the order on the Plan Tracker.
-- A row's BOM and the SOIs offered come from the Plan Tracker's orders; the Plan Tracker's Closed column reads the order kept on the row. A row born from an old Daily log closing that names no order still lists here, but counts in no Closed figure (its closing is not read since 10-12).
+- A row's BOM and the SOIs offered come from the Plan Tracker's orders. The Plan Tracker's Closed column left the app 12-12 (#415: it had read nothing since 09-12); the closings stay here and on Trace.
 
 ## Where the rows came from (before 10-12)
 
@@ -60,4 +60,4 @@ Everyone who sees the tab reads it.
 
 ## On the Plan Tracker
 
-The tracker's Close-out column shows, per order and component, how much is marked Done on the log against the order's quantity, so what is closed and what is left reads at a glance.
+Nothing since 12-12 (#415): the Plan Tracker's Closed column left the app. What is closed per order reads here and on Trace.

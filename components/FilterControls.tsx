@@ -4,8 +4,6 @@ import { HoverSelect } from "@/components/HoverSelect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Search, X, FilterX, SlidersHorizontal } from "lucide-react";
 import { TableExport, type ExportRows } from "@/components/TableExport";
-import { STAGE_ICON } from "@/components/icons";
-import { CLOSEOUT_PICK_LABEL } from "@/lib/domain/trackerSummary";
 import { LiftedBar } from "@/components/LiftedBar";
 import { usePopover } from "@/components/Popover";
 import { useSearchParams } from "next/navigation";
@@ -228,12 +226,6 @@ export function IconToggle({
       {count !== undefined && <span className="tabnum">{count}</span>}
     </button>
   );
-}
-
-/** the ERP's pick in the Plan Tracker's Dept filter, monthly and weekly: the
- *  Close-out log's icon, standing where the Close-out column does. */
-export function CloseoutPick({ pressed, onToggle }: { pressed: boolean; onToggle: () => void }) {
-  return <IconToggle icon={STAGE_ICON.Closeout} pressed={pressed} onClick={onToggle} label={CLOSEOUT_PICK_LABEL} short="Closed" />;
 }
 
 /** On a phone, filters fold behind one "Filters" chip so the search and the

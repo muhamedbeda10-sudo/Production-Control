@@ -1,9 +1,7 @@
 {
   "close-out": {
     "components/CloseoutClient.tsx": 2,
-    "components/MasterTrackerTable.tsx": 1,
     "components/TraceView.tsx": 3,
-    "components/TrackerColumns.tsx": 1,
     "lib/domain/aiAnswer.ts": 1,
     "lib/server/ai/guides/core.ts": 2,
     "lib/server/ai/guides/floor.ts": 1
