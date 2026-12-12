@@ -24,6 +24,6 @@ One place: `lib/tracking/engine/counts.ts` (`countsOf`: the counts in force, put
 
 ## Consequences
 
-The engine version becomes `2026-12-12 B19`. The fixture has no count, so no figure moves; the number lock moves only by the version stamp. Writing a count is, for now, a migration made from the counted file (Beda's 09-12 count: `prisma/migrations/20261217090000_count_mb_lv_09_12`); a Count file on the Plan Tracker, reviewed and confirmed like a plan file, is the next step (its own issue), so the next count needs no code.
+The engine version becomes `2026-12-12 B19`. The fixture has no count, so no figure moves; the number lock moves only by the version stamp. Writing a count is, for now, a migration made from the counted file (Beda's 09-12 count: `prisma/migrations/20261217090000_count_mb_lv_09_12`); a Count file on the Plan Tracker, reviewed and confirmed like a plan file, is the next step (#497, with the limits below), so the next count needs no code.
 
 Limits, for the Count file issue to settle before a second count: a count dated inside a month that has papers before it would start that month from the typed opening (no paper exists before 03-12, so the 09-12 count is not touched); Trace lists the MO-named papers a count holds, not the no-MO ones (the Log marks both); a count row is not on the Log yet, so a wrong one is corrected by a later count; a paper naming an uncounted MO of a full BoM can still spill onto a counted one.
