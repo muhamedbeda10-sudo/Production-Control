@@ -59,9 +59,9 @@ describe("propose_build_plan", () => {
   });
   it("is out of date once the week's plan in Orders changed", async () => {
     const p = (await build.prepare({ plan_method: "by_model", nest_method: "repeat_fill" }, ctx)) as Proposal;
-    expect(await build.recheck({}, p.snapshot)).toBeNull();
+    expect(await build.recheck!({}, p.snapshot)).toBeNull();
     demand = "D2";
-    expect(await build.recheck({}, p.snapshot)).toMatch(/changed/);
+    expect(await build.recheck!({}, p.snapshot)).toMatch(/changed/);
   });
   it("approved, starts one build WITH nesting on the card's inputs — never an accept", async () => {
     const input = { plan_method: "least_scrap", nest_method: "hybrid", first: ["14002E13M13"], per_day_units: { default: 25 } };
@@ -119,14 +119,14 @@ describe("propose_accept_plan", () => {
     const p = (await accept.prepare({ path }, ctx)) as Proposal;
     refusal = "Plan R0 of the same week plan (W49.xlsx / WEEK-49) is already accepted: accepting this one too would plan the same parts twice";
     expect(await accept.prepare({ path }, ctx)).toBe(`It cannot be accepted now: ${refusal}`);
-    expect(await accept.recheck({ path }, p.snapshot)).toBe(refusal);
+    expect(await accept.recheck!({ path }, p.snapshot)).toBe(refusal);
   });
   it("is out of date once the plan was built again, and approved accepts it", async () => {
     const p = (await accept.prepare({ path }, ctx)) as Proposal;
-    expect(await accept.recheck({ path }, p.snapshot)).toBeNull();
+    expect(await accept.recheck!({ path }, p.snapshot)).toBeNull();
     expect(await accept.execute({ path }, ctx.user, p.snapshot)).toBe("Accepted by Beda: 48 rows of units recorded as the open demand, 3 backlog rows carried; 1 backlog conflicts wait for a choice in Planning → Plans.");
     expect(calls.find((c) => c.url === "/api/plan/accept")?.body).toEqual({ path });
     plan.mtime = 1_700_000_500;
-    expect(await accept.recheck({ path }, p.snapshot)).toMatch(/built again/);
+    expect(await accept.recheck!({ path }, p.snapshot)).toMatch(/built again/);
   });
 });

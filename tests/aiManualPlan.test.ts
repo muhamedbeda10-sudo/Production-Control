@@ -187,9 +187,9 @@ describe("propose_build_manual_plan", () => {
     expect(p.title).toBe("Build the plan from your Day layout — 2 days");
     expect(p.changes.find((c) => c.label === "Sheets (estimate)")?.after).toBe("90");
     draft = { layout, saved: "2026-12-12T11:00:00", note: "" };
-    expect(await build.recheck({ session_id: SID }, p.snapshot)).toBeNull();
+    expect(await build.recheck!({ session_id: SID }, p.snapshot)).toBeNull();
     draft = { layout: { "2026-12-13": layout["2026-12-13"] }, saved: "2026-12-12T11:05:00", note: "" };
-    expect(await build.recheck({ session_id: SID }, p.snapshot)).toMatch(/changed/);
+    expect(await build.recheck!({ session_id: SID }, p.snapshot)).toMatch(/changed/);
   });
   it("approved, starts one Manual build on the session's inputs with the layout, without nesting", async () => {
     const p = (await build.prepare({ session_id: SID }, ctx)) as Proposal;
@@ -226,7 +226,7 @@ describe("propose_batch_sizes and propose_nest_days", () => {
     await batch.execute({ path, picks: [{ model: "A100", k: 5 }] }, ctx.user, p.snapshot);
     expect(calls.find((c) => c.url === "/api/plan/batch")?.body).toEqual({ path, picks: { A100: 5 } });
     mtime = 1_700_000_500;
-    expect(await batch.recheck({ path }, p.snapshot)).toMatch(/built again/);
+    expect(await batch.recheck!({ path }, p.snapshot)).toMatch(/built again/);
   });
   it("nest: only the plan's own days; approved, the days and the method go to Generate nesting", async () => {
     const nest = action("propose_nest_days");

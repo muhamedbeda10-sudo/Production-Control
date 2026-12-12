@@ -6,6 +6,7 @@ import type { AiPageContext } from "@/lib/domain/aiScreen";
 import type { ProductLine } from "@/lib/domain/lines";
 import type { AiActionCard, AiActionChange } from "@/lib/domain/aiActions";
 import { canSee, type Action } from "@/lib/domain/access";
+import { userCan } from "@/lib/server/access";
 
 // The assistant's tools, as the app defines them. Each has the JSON Schema the
 // model reads, and the app checks every call against that same schema before
@@ -60,6 +61,9 @@ interface ToolBase<I> {
   /** What it does in the access matrix (lib/domain/access.ts): a person who does not see where that lives has it
    *  closed. Tools move here from `tabs` in batches (#272). */
   access?: Action;
+  /** The product line the input works on, when `access` is held per line (a parts map's): the person's right on that
+   *  line is checked, not on any of theirs. */
+  line?(input: I): ProductLine | null;
   /** In the model's context from the first request — the tools nearly every
    *  question needs. Every other tool waits until the model finds it with the
    *  tool search (lib/server/ai/agent.ts), so its definition costs nothing
@@ -108,13 +112,21 @@ export interface Proposal {
 export interface ActionDef<I = Record<string, unknown>> extends Omit<ToolBase<I>, "loaded"> {
   /** The card, or why the change cannot be proposed now (a sentence for the model). */
   prepare(input: I, ctx: ToolCtx): Promise<Proposal | string>;
-  /** null while the data reads as the snapshot; else what changed. */
-  recheck(input: I, snapshot: Record<string, unknown>): Promise<string | null>;
-  /** Make the change as this person, on the data of the snapshot: what it did, in one sentence. A refusal throws. */
+  /** The screens whose figures an approved change moves: refreshed once it is made (the screen's own write does the same). */
+  screens?: readonly string[];
+  /** null while the data reads as the snapshot; else what changed. Left out: the save's own stale check decides. */
+  recheck?(input: I, snapshot: Record<string, unknown>): Promise<string | null>;
+  /** Make the change as this person, on the data of the snapshot: what it did, in one sentence. A refusal throws; a
+   *  UserError with code "stale" (the data moved since the card) puts the card out of date. */
   execute(input: I, by: User, snapshot: Record<string, unknown>): Promise<string>;
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyActionDef = ActionDef<any>;
+
+/** Whether the person holds the tool's key, on the line its input works on (ADR 0061: their own rights, nothing more). */
+export function toolAllowed<I>(t: Pick<ToolBase<I>, "access" | "line">, user: User, input?: I): boolean {
+  return !t.access || userCan(user, t.access, input !== undefined && t.line ? t.line(input) : null);
+}
 
 /** Whether a tool (or a proposal's change) is open to someone with these screens hidden: none of its `tabs` hidden,
  *  and where its `access` action lives seen. */

@@ -42,6 +42,13 @@ export function shiftDay(dayISO: string, shift: ShiftName | "", now: FactoryNow)
   return dayISO === now.today && !shiftStarted(dayISO, shift, now) ? dayBefore(dayISO) : dayISO;
 }
 
+/** The shift running at `now` and the day it started on: Night from its start until the Day shift begins the next
+ *  morning (a night shift is its start day's). What a row names when the person gave no day or shift. */
+export function shiftNow(now: FactoryNow): { date: string; shift: ShiftName } {
+  if (now.hhmm >= SHIFT_START.Night) return { date: now.today, shift: "Night" };
+  return now.hhmm >= SHIFT_START.Day ? { date: now.today, shift: "Day" } : { date: dayBefore(now.today), shift: "Night" };
+}
+
 /** The lists a read row is checked against. Stages, departments and parts: the engine's Lists (what it counts by);
  *  MOs, BOMs and FGs: the orders open in the plans in force when they are given (FLOW-3: the Lists tab has no writer,
  *  its MO list froze at 09-12), else the Lists'; machines: the Lists' and Plant setup's. */

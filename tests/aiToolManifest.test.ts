@@ -11,6 +11,7 @@ import { AI_ACTIONS, AI_TOOL_GROUPS, AI_TOOLS } from "@/lib/server/ai/tools";
 import { CORE_RULES, GUIDES } from "@/lib/server/ai/guides";
 import { AI_DOMAINS, AI_GUIDE_NAMES } from "@/lib/domain/aiGuides";
 import type { JsonSchema } from "@/lib/domain/aiInput";
+import { LIB_TABLES } from "@/lib/domain/planLibrary";
 
 /** Words in the rules shaped like a tool's name that are not tools. */
 const NOT_TOOLS = new Set(["tool_search_tool_bm25", "database_index", "inputs_used"]);
@@ -44,7 +45,10 @@ describe("the tools' manifest", () => {
   it("has tools that read, and proposals that only prepare a card — each on a screen, each with what an approval runs", () => {
     for (const t of AI_TOOLS) expect(["read", "propose"], t.name).toContain(t.kind);
     const proposals = AI_TOOLS.filter((t) => t.kind === "propose");
-    expect(proposals.map((t) => t.name).sort()).toEqual(["propose_accept_plan", "propose_batch_sizes", "propose_build_manual_plan", "propose_build_plan", "propose_nest_days"]);
+    expect(proposals.map((t) => t.name).sort()).toEqual([
+      "propose_accept_plan", "propose_batch_sizes", "propose_build_manual_plan", "propose_build_plan", "propose_library_change", "propose_log_change",
+      "propose_nest_days", "propose_parts_map_change", "propose_parts_map_seed", "propose_record_papers",
+    ]);
     for (const t of proposals) {
       expect(t.name, t.name).toMatch(/^propose_/);
       expect(t.serial, t.name).toBe(true);
@@ -67,7 +71,8 @@ describe("the rules and guides", () => {
   });
   it("name only tools the assistant has", () => {
     const names = new Set(AI_TOOLS.map((t) => t.name));
-    const words = new Set(AI_TOOLS.flatMap((t) => [...inputWords(t.schema)]));
+    // and the Planning library's column names, which propose_library_change takes as values (set.column)
+    const words = new Set([...AI_TOOLS.flatMap((t) => [...inputWords(t.schema)]), ...LIB_TABLES.flatMap((t) => t.columns.map((c) => c.header))]);
     for (const [where, text] of [["core", CORE_RULES], ...Object.entries(GUIDES)]) {
       for (const n of text.match(/\b[a-z]+(?:_[a-z0-9]+)+\b/g) ?? []) if (!NOT_TOOLS.has(n) && !words.has(n)) expect(names.has(n), `${where} → ${n}`).toBe(true);
     }
