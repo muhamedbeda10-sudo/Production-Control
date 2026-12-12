@@ -13,7 +13,7 @@ import pandas as pd
 import nest_engine as ne
 import shapely
 from shapely.ops import polylabel
-from nest_dxf import size_ok, _shape as X_shape   # #430: a drawing cut as drawn is nested at its own size
+from nest_dxf import size_ok, _placed_shape, _shape as X_shape   # #430: a drawing cut as drawn is nested at its own size
 
 LIB = _CLR.CL + '/10_TX_Library'
 NEST = os.path.join(LIB, 'nesting')
@@ -965,8 +965,6 @@ def tidy_blocks(blocks):
         if not n: continue
         old, bad0 = bk['bins'], len(bk['bad']); bk['bins'] = new; _finish(bk)
         if len(bk['bad']) > bad0: bk['bins'] = old; _finish(bk)
-        else: bk['tidied'] = n
-    return blocks
 
 
 def week_sched(S):
@@ -1183,19 +1181,20 @@ def draw(bk, k, b, n, path, lib_outlines, day_label):
     ax.add_patch(Rectangle((0, 0), H, W, fc='#E3E3E3', ec='#333333', lw=1.6))
     RW = bk['rows'].set_index('no'); px = figw * 0.98 * 100 / H
     cut = []                                                           # each piece's shape as drawn (#450 common line)
+    centres = [(q, shapely.Point(q.x + q.w / 2, q.y + q.h / 2)) for q in b.placed]
     for p in b.placed:
         r = RW.loc[p.key]; c = COL.get(r.grp, '#E0E0E0')
         o = lib_outlines.get(r.outline) if isinstance(r.outline, str) else None
         g = getattr(p, 'geom', None)
         if g is not None:                                              # true shape as nested (sparrow engine)
             sw = lambda pts: [(yy, xx) for xx, yy in pts]          # sheet (x, y) -> drawing (X=y, Y=x)
-            ax.add_patch(Polygon(sw(g.exterior.coords), closed=True, fc=c, ec='#1F1F1F', lw=0.6, ls='-' if o else '--')); cut.append(g)
+            ax.add_patch(Polygon(sw(g.exterior.coords), closed=True, fc=c, ec='#1F1F1F', lw=0.6, ls='-' if o else '--'))
             for hh in g.interiors:
                 ax.add_patch(Polygon(sw(hh.coords), closed=True, fc='#E3E3E3', ec='#1F1F1F', lw=0.3))
         elif o and len(o.get('outer', [])) > 2:
             f, _ = _xf(o, p.x, p.y, p.w, p.h)
             sw = lambda pts: [(yy, xx) for xx, yy in f(pts)]          # sheet (x, y) -> drawing (X=y, Y=x)
-            ax.add_patch(Polygon(sw(o['outer']), closed=True, fc=c, ec='#1F1F1F', lw=0.6)); cut.append(shapely.Polygon(f(o['outer'])).buffer(0))
+            ax.add_patch(Polygon(sw(o['outer']), closed=True, fc=c, ec='#1F1F1F', lw=0.6))
             for hpts in o.get('holes', []):
                 if len(hpts) > 2: ax.add_patch(Polygon(sw(hpts), closed=True, fc='#E3E3E3', ec='#1F1F1F', lw=0.3))
             for cx, cy, rr in o.get('circles', []):
@@ -1203,12 +1202,11 @@ def draw(bk, k, b, n, path, lib_outlines, day_label):
                 ax.add_patch(Circle((X, Y), rr * s, fc='#E3E3E3', ec='#1F1F1F', lw=0.3))
         else:
             ax.add_patch(Rectangle((p.y, p.x), p.h, p.w, fc=c, ec='#1F1F1F', lw=0.7, ls='-' if r.conf == 'High' else '--'))
-            cut.append(shapely.box(p.x, p.y, p.x + p.w, p.y + p.h))
+        cut.append(_placed_shape(p, o)[0])
         X, Y, w, h = p.y, p.x, p.h, p.w; wp, hp = w * px, h * px
         lab = f'#{p.key}'; dim = f'{r.L:.0f}x{r.W:.0f}'
         rot = 90 if hp > wp * 1.3 else 0; a, cc = (hp, wp) if rot else (wp, hp)
-        if g is not None and g.interiors and any(shapely.Polygon(hh).contains(shapely.Point(q.x + q.w / 2, q.y + q.h / 2))
-                                                 for hh in g.interiors for q in b.placed if q is not p):
+        if g is not None and g.interiors and any(h.contains(c_) for h in map(shapely.Polygon, g.interiors) for q, c_ in centres if q is not p):
             # #450: another piece sits in this piece's hole (a frame): this label goes on the solid part, not on top of it
             q = polylabel(g, tolerance=1.0)
             ax.text(q.y, q.x, lab, ha='center', va='center', fontsize=6, rotation=rot)
@@ -1216,7 +1214,7 @@ def draw(bk, k, b, n, path, lib_outlines, day_label):
             ax.text(X + w / 2, Y + h / 2, f'{lab}  {dim}', ha='center', va='center', fontsize=6.5, rotation=rot)
         elif a >= len(lab) * 4.4 + 2 and cc >= 9:
             ax.text(X + w / 2, Y + h / 2, lab, ha='center', va='center', fontsize=6, rotation=rot)
-    cl, lines = NT.common_line(b, cut)                                    # #450: edges two pieces share (cut once, D061)
+    cl, lines = NT.common_line(cut)                                       # #450: edges two pieces share (cut once, D061)
     for ln in lines:
         xs, ys = ln.xy; ax.plot(ys, xs, color='#C00000', lw=1.6, solid_capstyle='butt')
     for j, (x, y, w, h) in enumerate(bk.get('rem', {}).get(k, []), 1):       # D040 offcuts (remnants), green dashed

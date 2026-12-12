@@ -4,6 +4,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from shapely.geometry import box
 import nest_engine as ne
 import nest_tidy as NT
+import nest_sparrow as NS
 
 
 def sheet(pieces, W=1000, H=500, m=3.0):
@@ -19,7 +20,7 @@ def shapes(b):
 
 def no_overlap(b):
     S = shapes(b)
-    return all(S[i].intersection(S[j]).area <= NT.OVERLAP_MM2 for i in range(len(S)) for j in range(i + 1, len(S)))
+    return all(S[i].intersection(S[j]).area <= NS.OVERLAP_TOL for i in range(len(S)) for j in range(i + 1, len(S)))
 
 
 class Tidy450(unittest.TestCase):
@@ -37,7 +38,7 @@ class Tidy450(unittest.TestCase):
         self.assertEqual((round(a[-1].x), round(a[-1].y)), (303, 3))      # next to the row, touching (common line)
         self.assertAlmostEqual(b.used(), used)
         self.assertTrue(no_overlap(b))
-        self.assertGreater(NT.common_line(b)[0], 0)
+        self.assertGreater(NT.common_line(shapes(b))[0], 0)
         self.assertTrue(all(f[2] > 0 and f[3] > 0 for f in b.free))       # free space worked out again
 
     def test_no_room_stays_put(self):
@@ -71,6 +72,11 @@ class Tidy450(unittest.TestCase):
         NT.tidy(b); NT.tidy(c)
         self.assertEqual(b.signature(), c.signature())
 
+    def test_piece_in_a_hole_stays(self):
+        b = sheet([('A', 3, 3, 100, 50), ('A', 103, 3, 100, 50), ('F', 400, 200, 300, 250), ('A', 500, 300, 100, 50)])
+        b.placed[2].geom = box(400, 200, 700, 450).difference(box(450, 250, 650, 400))       # a frame holding the stray A
+        self.assertEqual(NT.tidy(b), 0)
+
     def test_part_gap_kept_and_it_ends(self):
         ne.GAP = 5.0
         b = sheet([('A', 3, 3, 100, 50), ('A', 108, 3, 100, 50), ('A', 800, 400, 100, 50)])
@@ -88,7 +94,7 @@ class Tidy450(unittest.TestCase):
 
     def test_common_line_length(self):
         b = sheet([('A', 3, 3, 100, 50), ('A', 103, 3, 100, 50), ('B', 3, 53, 200, 40)])
-        self.assertAlmostEqual(NT.common_line(b)[0], 50 + 200, delta=1)
+        self.assertAlmostEqual(NT.common_line(shapes(b))[0], 50 + 200, delta=1)
 
 
 if __name__ == '__main__':
