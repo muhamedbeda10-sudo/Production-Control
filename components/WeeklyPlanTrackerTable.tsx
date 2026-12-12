@@ -332,7 +332,7 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu }: { day: WeeklyPlanDa
               </span>
             )}
             {c.auto && (
-              // earlier weeks dated them and this week's sheet forgot to carry them (ADR 0048)
+              // earlier weeks dated them and this week's sheet forgot to carry them (ADR 0049)
               <span className="block whitespace-nowrap text-label font-bold text-brand-ink" title={`${c.auto.qty} pcs added by the app: week ${c.auto.from.join(", ")} planned them, the order has not made them, and this week's sheet does not carry them`}>
                 +{c.auto.qty} W{c.auto.from.join("·")}
               </span>

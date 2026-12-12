@@ -1,4 +1,4 @@
-// The week backlog (ADR 0048): what earlier weekly sheets dated for an MO's component and is still not made, beyond what
+// The week backlog (ADR 0049): what earlier weekly sheets dated for an MO's component and is still not made, beyond what
 // the week's own sheet carries, is added to that week as a balance by itself (the planner forgot to carry it). Made fills
 // the oldest weeks first. The one rule: the engine's delay (weeklyPlan.ts) and the Weekly view (engineWeekly.ts) read it.
 import { isNum, num0, str } from "./values";
@@ -81,7 +81,7 @@ export function weekBacklogOf(weekly: readonly WeeklyPlanLine[], week: number, m
 }
 
 /** The first oven day of the first weekly sheet each MO appears in (moKey -> serial): a TR order's place in the queue
- *  (ADR 0048). */
+ *  (ADR 0049). */
 export function firstSheetDayOf(weekly: readonly WeeklyPlanLine[]): Map<string, number> {
   return sheetsOf(weekly).first;
 }

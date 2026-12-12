@@ -80,7 +80,7 @@ describe("the Dec Rev 2.0 file on the list before D214", () => {
     expect(of("45406-001")).toEqual({ done: 78, status: "Finished" });
     expect(of("45406-003").done).toBe(1);
     // every order already in the list before keeps its row and figures, 49412 aside, and the orders of an FG the file
-    // added an order to: an added MO of an older weekly sheet comes first in the FG's queue (ADR 0048)
+    // added an order to: an added MO of an older weekly sheet comes first in the FG's queue (ADR 0049)
     const before = ENG.computeAll(inp).plans.TX, had = new Set(inp.plans.TX.slice(3).map(mo)), FG = ENG.PLAN.TX.fg;
     const addedFgs = new Set(rows.filter((r) => !had.has(mo(r))).map((r) => String(r[FG])));
     inp.plans.TX.slice(3).forEach((r, k) => { if (mo(r) !== "PF01/MO/49412" && mo(r) !== "PF01/MO/45406-003" && !addedFgs.has(String(r[FG]))) expect([mo(rows[k]), P.sum[k]]).toEqual([mo(r), before.sum[k]]); });

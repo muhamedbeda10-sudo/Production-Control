@@ -32,7 +32,7 @@ export function ordersOf(ctx: OrdersOfDeps) {
       }
       const o = { key: k as string | number, tab: tab, rowIdx: r, row: row, fg: fg, qtyRaw: col(row, P.qty) } as Order;
       o.line = tab === 'LV' ? col(row, P.line as number) : tab;
-      // oldest week first (ADR 0048): TX by the first weekly sheet the MO is in (its first oven day; none = after them), LV / MB
+      // oldest week first (ADR 0049): TX by the first weekly sheet the MO is in (its first oven day; none = after them), LV / MB
       // by their plan's week; then the plan row
       o.seq = tab === 'TX' ? (firstSheetDay.get(moKey(col(row, P.mo))) ?? NO_SHEET) * 10000 + (r + 1) + P.orderAdd : weekNo(col(row, P.week as number)) * 1000 + (r + 1) + P.orderAdd;
       orders.push(o); orderByKey[lc(k)] = o;

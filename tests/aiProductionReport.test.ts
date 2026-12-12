@@ -42,7 +42,7 @@ describe("get_production_report", () => {
     expect(r.dashboard.lines.map((l: { line: string; plannedUnits: number }) => [l.line, l.plannedUnits])).toEqual([
       ["Transformers", 1359], ["LV panels (USS / PSS)", 254], ["Meter boxes", 12000],
     ]);
-    // the TX tile: 804 done, 555 remaining, 34 delayed MOs (ADR 0048; the sheet read 796 / 563 / 29), 69 % (D221: every stage counted; the sheet read 67 %)
+    // the TX tile: 804 done, 555 remaining, 34 delayed MOs (ADR 0049; the sheet read 796 / 563 / 29), 69 % (D221: every stage counted; the sheet read 67 %)
     expect(r.dashboard.lines[0]).toMatchObject({ doneUnits: 804, remainingUnits: 555, achievement: "69%", delayedMos: 34 });
     expect(r.dashboard.reportDay).toMatchObject({ machinesWorked: 16, logEntries: 246, stages: { Cutting: { pieces: 7699, day: 5140, night: 2559 } } });
   });
@@ -51,7 +51,7 @@ describe("get_production_report", () => {
     const r = await run({ parts: ["delayed", "machines", "departments"] });
     expect(r.delayed.count).toBe(34);
     expect(r.delayed.rows.more).toBeGreaterThan(0);                    // a long list says how many rows were cut
-    expect(rows(r.delayed)[1][1]).toBe("PF01/MO/35975");              // the MO cell's link is its text (the most late, ADR 0048)
+    expect(rows(r.delayed)[1][1]).toBe("PF01/MO/35975");              // the MO cell's link is its text (the most late, ADR 0049)
     expect(r.machines.title).toContain("Day 11650 pcs");
     expect(rows(r.departments)[2]).toEqual(expect.arrayContaining(["Cutting", "21 units + 54 pcs"]));
   });

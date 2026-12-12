@@ -14,7 +14,7 @@ export interface WeeklyPlanCell {
   osp: number; // pcs of this day's promise covered by outsourcing (made outside)
   // pcs of a Balance promise the app added itself: earlier weeks dated them, the
   // order has not made them and this week's sheet forgot to carry them (ADR
-  // 0048), with the weeks they come from. Absent when none.
+  // 0049), with the weeks they come from. Absent when none.
   auto?: { qty: number; from: number[] };
   // pcs of `req` the sheet had ALREADY promised earlier this plan — the order
   // does not need them twice. Shown struck through, never counted as work owed.
