@@ -3,6 +3,7 @@ import type { Prisma, User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { hiddenTabsOf } from "@/lib/server/auth";
 import { getAiSettings, hasApiKey } from "./access";
+import { forbiddenText, userCan } from "@/lib/server/access";
 import { runViaAi } from "@/lib/server/auditActor";
 import { userMessage } from "@/lib/server/errors";
 import { actionCard, actionExpiry, actionsReport, actionStatus, DECIDED_STATUSES, STUCK_ERROR, STUCK_MS, type AiActionCard } from "@/lib/domain/aiActions";
@@ -14,7 +15,8 @@ import { toolOpen, type ActionDef, type AnyActionDef, type Proposal, type ReadRe
 // card (an AiAction row, status "proposed") and changes nothing; the chat
 // shows the card under the answer. The person taps Approve or Reject; approved,
 // the app checks the data still reads as it did when the card was made, then
-// runs the change AS THAT PERSON (their permissions decide). The row is the
+// runs the change AS THAT PERSON (their permissions decide: no assistant-only
+// rights, ADR 0060) through the screen's own write, marked as the assistant's. The row is the
 // record of what it did (Change history, as "AI action"); its outcome is told
 // to the assistant at the person's next question.
 
@@ -26,6 +28,8 @@ export function proposeTool<I>(def: ActionDef<I>): ReadTool<I> & { action: Actio
     action: def,
     status: () => `Preparing a card: ${def.title}`,
     async run(input: I, ctx: ToolCtx): Promise<ReadResult> {
+      // the person's own rights (ADR 0060): a change they may not make is not prepared for them
+      if (def.access && !userCan(ctx.user, def.access)) return { ok: false, text: `${forbiddenText(def.access)} Tell the person; the assistant cannot do it for them.` };
       let proposal: Proposal | string;
       try {
         proposal = await def.prepare(input, ctx);
@@ -82,6 +86,7 @@ export async function decideAiAction(user: User, id: number, approve: boolean, d
   if (!def) return { ok: false, error: "The app no longer has this change — ask the assistant again." };
   const hidden = hiddenTabsOf(user);
   if (!toolOpen(def, hidden)) return { ok: false, error: "Your account no longer has the screen this change is made on." };
+  if (def.access && !userCan(user, def.access)) return { ok: false, error: forbiddenText(def.access) };
   const checked = checkToolInput(def, row.input);
   if (!checked.ok) return { ok: false, error: "The card no longer fits the app — ask the assistant again." };
   if (!(await claim({ status: "executing", decidedAt: now }))) return card((await find()) ?? row);
@@ -90,7 +95,8 @@ export async function decideAiAction(user: User, id: number, approve: boolean, d
   try {
     const changed = await def.recheck(checked.input, snapshot);
     if (changed) return await finish({ status: "stale", error: changed.slice(0, 1000) });
-    result = await def.execute(checked.input, user, snapshot);
+    // the screen's own write, as this person, marked in Change history as made through the assistant (ADR 0060)
+    result = await runViaAi(() => def.execute(checked.input, user, snapshot));
   } catch (e) {
     return finish({ status: "failed", error: userMessage(e, "make the change").slice(0, 1000) });
   }

@@ -1,0 +1,200 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// The assistant's changes to the app's data (ADR 0060, #520), against the screens' own functions stubbed: a card is
+// prepared by the screen's review and checks (what the person did not name filled as the screen would, a refusal
+// handed back for the model to fix or ask), and, approved, saved by the screen's own write on what the card showed,
+// as the person; a card made on data that moved since is out of date.
+
+const h = vi.hoisted(() => ({
+  stamp: 100 as number | null,
+  keys: new Set<string>(["report.record", "planLibrary.edit", "plans.import", "lv.plans"]),
+  ahead: [] as string[][],
+  flags: null as null | { log: unknown[]; att: unknown[] },
+  recorded: [] as unknown[],
+  logReview: null as unknown,
+  logSaved: [] as unknown[],
+  logRow: null as unknown[] | null,
+  mapLine: null as unknown,
+  mapReview: { at: 100, moved: [] } as unknown,
+  mapSaved: [] as unknown[],
+  libRow: null as null | { version: string; cells: string[] },
+  libSaved: [] as unknown[],
+}));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/server/auth", () => ({ hiddenTabsOf: () => new Set(), hasPerm: (_u: unknown, k: string) => h.keys.has(k), getCurrentUser: async () => null }));
+vi.mock("@/lib/db", () => ({ prisma: {} }));
+vi.mock("@/lib/server/tracking", () => ({
+  inputsStamp: async () => h.stamp,
+  logRowCells: async () => h.logRow,
+  trackingInputs: async () => null,
+  logView: async () => null,
+  reviewInputsChange: async () => ({ at: h.stamp, moved: [{ mo: "PF01/MO/49333", line: "TR", was: { done: 2, status: "" }, now: { done: 3, status: "" } }] }),
+  reviewLogChange: async () => h.logReview,
+  saveLogChange: async (...a: unknown[]) => { h.logSaved.push(a); return a[1] === h.stamp ? { rows: 1 } : { stale: true }; },
+}));
+vi.mock("@/lib/server/paperIntake", () => ({
+  checkPaperRows: async (log: unknown[]) => ({ ahead: h.ahead.length ? h.ahead : log.map(() => []), stages: null }),
+  paperRowFlags: async () => h.flags,
+  recordPaperRows: async (rows: unknown, by: { name: string }, from: string) => { h.recorded.push({ rows, by: by.name, from }); return { log: 1, att: 0, recording: 9, replaced: 0 }; },
+}));
+vi.mock("@/lib/server/partsMap", () => ({
+  NOT_LOADED: "not loaded",
+  mapLineOf: async () => h.mapLine,
+  partsMapGaps: async () => null,
+  partsMapView: async () => null,
+  reviewPartsMap: async () => ({ error: "x" }),
+  savePartsMap: async () => ({ error: "x" }),
+  reviewMapChange: async () => h.mapReview,
+  saveMapChange: async (...a: unknown[]) => { h.mapSaved.push(a); return { ok: true }; },
+}));
+vi.mock("@/lib/server/planLibrary", () => ({
+  libraryRowOf: async () => h.libRow,
+  libraryView: async () => null,
+  reviewLibraryChange: async (c: { cells: string[] | null }) => ({ changes: c.cells ? [{ header: "qty_per_unit", from: "1", to: c.cells[13] }] : [{ header: "part_id", from: "P1", to: "" }], warnings: [] }),
+  saveLibraryChange: async (c: unknown) => { h.libSaved.push(c); return { saved: "Saved in Cut parts." }; },
+}));
+
+import { AI_ACTIONS } from "@/lib/server/ai/tools";
+import { chatDrafts } from "@/lib/server/ai/tools/recordActions";
+import type { ActionDef, Proposal, ToolCtx } from "@/lib/server/ai/tools/types";
+import type { User } from "@prisma/client";
+
+const beda = { id: 1, name: "Beda", isOwner: true } as User;
+// 08:00 UTC = 11:00 Riyadh: the Day shift of 12-12 is running
+const ctx: ToolCtx = { user: beda, hidden: new Set(), now: new Date("2026-12-12T08:00:00Z"), todayISO: "2026-12-12", conversationId: 1 };
+const action = (n: string) => AI_ACTIONS.get(n) as ActionDef<Record<string, unknown>>;
+
+beforeEach(() => {
+  h.stamp = 100;
+  h.ahead = [];
+  h.flags = null;
+  h.recorded = [];
+  h.logSaved = [];
+  h.mapSaved = [];
+  h.libSaved = [];
+  h.keys = new Set(["report.record", "planLibrary.edit", "plans.import", "lv.plans"]);
+});
+
+describe("rows typed in the chat", () => {
+  it("take the shift running now when the person named none; a shift named alone is its last one begun", () => {
+    const d = chatDrafts({ production: [{ stage: "Cutting", qty: 40 }, { stage: "Welding", qty: 6, shift: "Night" }], attendance: [{ dept: "Painting", present: 12, date: "2026-12-10", shift: "Day" }] }, ctx.now);
+    expect(d.log.map((r) => [r.date, r.shift])).toEqual([["2026-12-12", "Day"], ["2026-12-11", "Night"]]);
+    expect(d.att[0]).toMatchObject({ date: "2026-12-10", shift: "Day", dept: "Painting", present: 12, sure: true, file: -1 });
+    // 02:00 Riyadh: last night's shift is still running
+    expect(chatDrafts({ production: [{ stage: "Cutting", qty: 1 }] }, new Date("2026-12-11T23:00:00Z")).log[0]).toMatchObject({ date: "2026-12-11", shift: "Night" });
+  });
+});
+
+describe("ADR 0060: propose_record_papers", () => {
+  const rec = action("propose_record_papers");
+  const input = { production: [{ stage: "Cutting", machine: "BOD1", part: "Side plate", qty: 40, parts_no: "12", mo: "PF01/MO/49333" }] };
+
+  it("makes a card of the rows and the MOs that move, on the rows as checked — and records nothing", async () => {
+    const p = (await rec.prepare(input, ctx)) as Proposal;
+    expect(p.title).toBe("Record 1 production row");
+    expect(p.changes[0].label).toBe("Production 1");
+    expect(p.changes[0].after).toContain("BOD1");
+    expect(p.changes.at(-1)).toMatchObject({ label: "MO PF01/MO/49333", before: "2 done", after: "3 done" });
+    expect(p.snapshot).toMatchObject({ at: 100, log: [{ date: "2026-12-12", shift: "Day", machine: "BOD1", qty: 40, partsNo: "12" }] });
+    expect(h.recorded).toEqual([]);
+  });
+  it("asks for the person's reason on a row ahead of the stage before", async () => {
+    h.ahead = [["Welding ahead of Cutting"]];
+    expect(await rec.prepare(input, ctx)).toMatch(/ahead_reason/);
+    h.ahead = [["Welding ahead of Cutting"]];
+    expect(typeof (await rec.prepare({ production: [{ ...input.production[0], ahead_reason: "cut on the old paper" }] }, ctx))).toBe("object");
+  });
+  it("asks before recording a row flagged as already recorded, and takes the person's yes", async () => {
+    h.flags = { log: [{ why: ["already recorded"], hard: false, replaces: false }], att: [] };
+    expect(await rec.prepare(input, ctx)).toMatch(/record_anyway/);
+    const p = (await rec.prepare({ production: [{ ...input.production[0], record_anyway: true }] }, ctx)) as Proposal;
+    expect(p.changes[0].after).toContain("recorded anyway");
+  });
+  it("approved, records the rows the card showed through the one recording path, as the person", async () => {
+    const p = (await rec.prepare(input, ctx)) as Proposal;
+    const said = await rec.execute(input, beda, p.snapshot);
+    expect(h.recorded).toEqual([{ rows: { log: p.snapshot.log, att: [], files: [] }, by: "Beda", from: "a chat message" }]);
+    expect(said).toContain("recording 9");
+  });
+});
+
+describe("propose_log_change", () => {
+  const log = action("propose_log_change");
+  const cells = [46368, "Day", "Cutting", "BOD1", "", "Side plate", 40, "", "12", "PF01/MO/49333", ""];
+
+  it("fixes only the fields named, from the row as recorded", async () => {
+    h.logRow = cells;
+    h.logReview = { at: 100, rows: 1, moved: [], flags: [], lines: [{ id: 5, before: "40 × Side plate", after: "30 × Side plate" }] };
+    const p = (await log.prepare({ kind: "fix", row_ids: [5], set: { qty: 30 } }, ctx)) as Proposal;
+    expect(p.snapshot.change).toMatchObject({ kind: "fix", id: 5, fix: { day: "2026-12-12", shift: "Day", stage: "Cutting", machine: "BOD1", part: "Side plate", qty: 30, mo: "PF01/MO/49333" } });
+    expect(p.changes[0]).toEqual({ label: "Row 5", before: "40 × Side plate", after: "30 × Side plate" });
+  });
+  it("voids only with the person's reason", async () => {
+    expect(await log.prepare({ kind: "void", row_ids: [5] }, ctx)).toMatch(/reason/);
+  });
+  it("is out of date once anything was recorded since, and saves on the review's moment", async () => {
+    h.logReview = { at: 100, rows: 2, moved: [], flags: [], lines: [] };
+    const input = { kind: "void", row_ids: [5, 6], reason: "read twice" };
+    const p = (await log.prepare(input, ctx)) as Proposal;
+    expect(p.risk).toBe("high");
+    expect(await log.recheck(input, p.snapshot)).toBeNull();
+    await log.execute(input, beda, p.snapshot);
+    expect(h.logSaved[0]).toEqual([{ kind: "void", ids: [5, 6], reason: "read twice" }, 100, { id: 1, name: "Beda" }, "read twice"]);
+    h.stamp = 101;
+    expect(await log.recheck(input, p.snapshot)).toMatch(/since/);
+  });
+});
+
+describe("propose_parts_map_change", () => {
+  const map = action("propose_parts_map_change");
+  const line = { line: "TR", model: "14002E13M13", fields: { component: "Tank", partNo: 3, name: "Side", pcs: 2, key: true, bent: false, libNames: [] }, voided: false };
+
+  it("edits only the fields named, on the line's own map", async () => {
+    h.mapLine = line;
+    const p = (await map.prepare({ kind: "edit", line: "TR", line_id: 9, set: { pcs: 4 } }, ctx)) as Proposal;
+    expect(p.snapshot.change).toEqual({ kind: "edit", line: "TR", id: 9, fields: { ...line.fields, pcs: 4 } });
+    expect(p.changes[0]).toMatchObject({ label: "Line 9", before: expect.stringContaining("× 2"), after: expect.stringContaining("× 4") });
+    expect(await map.prepare({ kind: "edit", line: "LV", line_id: 9, set: { pcs: 4 } }, ctx)).toMatch(/TR map/);
+  });
+  it("is refused on a line whose maps the person may not change", async () => {
+    h.mapLine = line;
+    h.keys.delete("plans.import");
+    await expect(map.prepare({ kind: "edit", line: "TR", line_id: 9, set: { pcs: 4 } }, ctx)).rejects.toThrow(/Not among your rights/);
+  });
+  it("approved, saves the change the card showed", async () => {
+    h.mapLine = line;
+    const input = { kind: "void", line: "TR", line_id: 9, reason: "not on this BoM" };
+    const p = (await map.prepare(input, ctx)) as Proposal;
+    await map.execute(input, beda, p.snapshot);
+    expect(h.mapSaved[0]).toEqual([{ kind: "void", line: "TR", id: 9 }, 100, { id: 1, name: "Beda" }, "not on this BoM"]);
+  });
+});
+
+describe("propose_library_change", () => {
+  const lib = action("propose_library_change");
+  const row = ["P1", "14002E13M13", "TN", "", "", "Side", "", "3", "", "", "", "", "1", "1", "", "", "", "", "", ""];
+
+  it("changes only the columns named, on the row as read, and is out of date once the row changed", async () => {
+    h.libRow = { version: "v1", cells: row };
+    const input = { table: "parts", key: "P1", set: [{ column: "qty_per_unit", value: "2" }] };
+    const p = (await lib.prepare(input, ctx)) as Proposal;
+    const change = p.snapshot.change as { cells: string[]; version: string };
+    expect(change.version).toBe("v1");
+    expect(change.cells[13]).toBe("2");
+    expect(change.cells.filter((c, i) => c !== row[i])).toEqual(["2"]);
+    expect(await lib.recheck(input, p.snapshot)).toBeNull();
+    await lib.execute(input, beda, p.snapshot);
+    expect(h.libSaved).toEqual([change]);
+    h.libRow = { version: "v2", cells: row };
+    expect(await lib.recheck(input, p.snapshot)).toMatch(/changed/);
+  });
+  it("names the columns when one is not the table's", async () => {
+    h.libRow = { version: "v1", cells: row };
+    expect(await lib.prepare({ table: "parts", key: "P1", set: [{ column: "colour", value: "red" }] }, ctx)).toMatch(/not a column of Cut parts: part_id/);
+  });
+  it("deletes a row named by its key", async () => {
+    h.libRow = { version: "v1", cells: row };
+    const p = (await lib.prepare({ table: "parts", key: "P1", delete: true }, ctx)) as Proposal;
+    expect(p).toMatchObject({ title: "Delete P1 in Cut parts", risk: "high", snapshot: { change: { cells: null, version: "v1" } } });
+  });
+});

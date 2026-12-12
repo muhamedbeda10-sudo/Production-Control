@@ -1,0 +1,253 @@
+import "server-only";
+import { mapLineOf, partsMapGaps, partsMapView, reviewMapChange, reviewPartsMap, saveMapChange, savePartsMap, NOT_LOADED } from "@/lib/server/partsMap";
+import { libraryRowOf, libraryView, reviewLibraryChange, saveLibraryChange } from "@/lib/server/planLibrary";
+import { userCan, forbiddenText } from "@/lib/server/access";
+import { UserError } from "@/lib/server/errors";
+import { LIB_TABLES, libTable, type LibTableId } from "@/lib/domain/planLibrary";
+import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
+import { partsMapHref } from "@/lib/domain/links";
+import type { AiActionChange } from "@/lib/domain/aiActions";
+import type { MapLineFields, PartsMapChange } from "@/lib/tracking/partsMap";
+import type { MovedMo } from "@/lib/tracking/recordingLog";
+import { partsMapChangeSchema } from "@/lib/schemas/partsMap";
+import { libraryChangeSchema } from "@/lib/schemas/planLibrary";
+import type { User } from "@prisma/client";
+import { proposeTool } from "../actions";
+import { capped, guarded, json } from "./result";
+import type { ActionDef, ReadTool } from "./types";
+
+// A BoM's parts, as the assistant keeps them for the person (ADR 0060): the Parts maps (which part # of which
+// component a paper's piece is, how many make a unit, the key parts) and the Planning library's tables (the cut parts
+// the cutting plan reads, models, gaps, cut times, laser parameters, fin rates). It reads them, and changes them on a
+// card prepared by the screens' own reviews (lib/server/partsMap.ts, lib/server/planLibrary.ts) and, approved, saved by
+// their own writes as that person — marked in Change history as the assistant's.
+
+const LINE = { type: "string", enum: [...PRODUCT_LINES], description: "TR (a BoM's map), LV (USS / PSS maps) or MB (the MB map)." } as const;
+const TEXT = (description: string, maxLength = 120) => ({ type: "string", maxLength, description }) as const;
+const TABLE_IDS = LIB_TABLES.map((t) => t.id);
+const TABLE = { type: "string", enum: TABLE_IDS, description: `The library's table: ${LIB_TABLES.map((t) => `${t.id} = ${t.title}`).join(", ")}.` } as const;
+
+/** Refused when the person may not change this line's maps (the matrix: the line's plan right). */
+function assertMapRight(user: User, line: ProductLine): void {
+  if (!userCan(user, "partsMap.edit", line)) throw new UserError(forbiddenText("partsMap.edit"), "forbidden");
+}
+
+const movedLine = (m: MovedMo): AiActionChange => ({ label: `MO ${m.mo}`, before: `${m.was.done} done`, after: `${m.now.done} done` });
+const lineWords = (f: MapLineFields) => `${f.component} #${f.partNo ?? "—"} ${f.name} × ${f.pcs ?? "—"}${f.key ? " · key" : ""}${f.bent ? " · bent" : ""}${f.libNames?.length ? ` · drawings: ${f.libNames.join(" / ")}` : ""}`;
+
+// ---------------------------------------------------------------- reads
+
+const getPartsMap: ReadTool<{ line: ProductLine; model?: string; missing?: boolean }> = {
+  kind: "read", name: "get_parts_map", title: "Reading the parts maps", access: "partsMap.edit", cacheable: true,
+  description: "A line's parts maps, as Admin › Planning library › Parts maps shows them: the maps (a TR BoM each; USS, PSS for LV; MB) with their live lines and orders, and the lines of one map — each line's id, component, part #, name, pieces a unit, key part, bent, its drawings in the Planning library (TR) and voided or not — with the line's parts list and, for a TR BoM, the library's cut parts a line can link to. missing: true lists instead the TR BoMs of the plan with no map (and how many library cut parts each has). Read it before propose_parts_map_change or propose_parts_map_seed.",
+  schema: { type: "object", additionalProperties: false, required: ["line"], properties: { line: LINE, model: TEXT("The map: a TR BoM, or USS / PSS / MB. Left out: the list of maps and the first one's lines."), missing: { type: "boolean", description: "TR only: the plan's BoMs with no parts map." } } },
+  run: guarded(async (i) => {
+    if (i.missing) {
+      const g = await partsMapGaps();
+      return g ? json({ bomsWithNoMap: capped(g.boms, (b) => b) }) : { ok: false, text: NOT_LOADED };
+    }
+    const v = await partsMapView(i.line, i.model ?? null);
+    if (!v) return { ok: false, text: NOT_LOADED };
+    return json({
+      line: i.line, maps: capped(v.models, (m) => m), parts: v.parts, map: v.model,
+      lines: v.rows.map((r) => ({ id: r.id, component: r.component, partNo: r.partNo, name: r.name, pcs: r.pcs, key: r.key, bent: r.bent, drawings: r.libNames.length ? r.libNames : undefined, voided: r.voided ?? undefined })),
+      ...(v.library ? { libraryCutParts: capped(v.library.parts, (p) => p), notOnAnyLine: capped(v.library.untaken, (p) => p) } : {}),
+    }, [{ label: "Parts maps", href: partsMapHref(i.line, v.model) }]);
+  }, "read the parts maps"),
+};
+
+const getLibraryTable: ReadTool<{ table: LibTableId; model?: string; key?: string }> = {
+  kind: "read", name: "get_library_table", title: "Reading the planning library", access: "planLibrary.read", cacheable: true,
+  description: "A table of the Planning library (Admin › Planning library), as the screen shows it: its columns (name, kind, required), and its rows — each row's key and its cells by column. Cut parts and gaps are read one BoM (model) at a time. key: one row only. Read it before propose_library_change: a change names the columns as this answer does.",
+  schema: { type: "object", additionalProperties: false, required: ["table"], properties: { table: TABLE, model: TEXT("Cut parts / gaps: the BoM (model) whose rows to read."), key: TEXT("One row's key.") } },
+  run: guarded(async (i) => {
+    const v = await libraryView(i.table, i.model ?? null);
+    const rows = v.rows.filter((r) => !i.key || r.key === i.key);
+    return json({
+      table: v.title, keyColumn: v.keyHeader, columns: v.columns.map((c) => `${c.header}${c.required ? " (required)" : ""}: ${c.kind}`),
+      ...(v.models.length ? { models: capped(v.models, (m) => m), model: v.model } : {}),
+      total: v.total, rows: capped(rows, (r) => ({ key: r.key, ...Object.fromEntries(v.columns.map((c, j) => [c.header, r.cells[j]]).filter(([, x]) => x !== "")) })),
+    }, [{ label: "Planning library", href: `/admin/library?table=${i.table}${v.model ? `&model=${encodeURIComponent(v.model)}` : ""}` }]);
+  }, "read the planning library"),
+};
+
+// ---------------------------------------------------------------- a BoM's map seeded from the library
+
+const seedMap: ActionDef<{ bom: string }> = {
+  name: "propose_parts_map_seed", title: "Start a BoM's parts map", access: "partsMap.edit",
+  description: "PROPOSE starting a TR BoM's parts map from the Planning library's cut parts (as Parts maps → Seed from the library does): each cut part put on the component and part # its name has on the other BoMs' maps. It changes nothing by itself: it shows the person an approval card with every line; the map is saved only when they tap Approve, as them, and only while the library, the maps and the papers stay as they were. For a BoM with no map only (get_parts_map missing: true); a part the seed could not place is listed — add it after with propose_parts_map_change. A BoM with no cut parts in the library needs them first (propose_library_change on parts).",
+  schema: { type: "object", additionalProperties: false, required: ["bom"], properties: { bom: TEXT("The TR BoM.") } },
+  async prepare(input, ctx) {
+    assertMapRight(ctx.user, "TR");
+    const r = await reviewPartsMap(input.bom);
+    if ("error" in r) return r.error;
+    return {
+      title: `Start the parts map of ${r.bom}`,
+      summary: `${r.lines.length} lines seeded from the library's ${r.libraryParts} cut parts of ${r.bom}, saved as Parts maps saves a seed, by the person through the assistant.${r.unplaced.length ? ` ${r.unplaced.length} cut parts could not be placed (listed): add them by hand after.` : ""}`,
+      changes: [
+        ...r.lines.map((l) => ({ label: `${l.component} #${l.partNo}`, after: `${l.name} × ${l.pcs}${l.key ? " · key" : ""}${l.bent ? " · bent" : ""}` })),
+        ...r.unplaced.map((u) => ({ label: "Not placed", after: `${u.name} (${u.assembly}) × ${u.qty}` })),
+      ],
+      risk: "low",
+      snapshot: { at: r.at, sig: r.sig },
+    };
+  },
+  async recheck(input, snapshot) {
+    const r = await reviewPartsMap(input.bom);
+    return "error" in r ? r.error : r.at === snapshot.at && r.sig === snapshot.sig ? null : "The library, the maps or the papers changed since the card was made: ask again.";
+  },
+  async execute(input, by, snapshot) {
+    assertMapRight(by, "TR");
+    const r = await savePartsMap(input.bom, snapshot.at as number, snapshot.sig as string, { id: by.id, name: by.name ?? by.email ?? null });
+    if ("stale" in r) throw new UserError("The parts map or the plan list changed since the card was made: ask again.");
+    if ("error" in r) throw new UserError(r.error);
+    return `The parts map of ${input.bom} started with ${r.lines} lines by ${by.name} through the assistant.`;
+  },
+};
+
+// ---------------------------------------------------------------- one map line: edit, add, void, put back
+
+const KINDS = ["edit", "add", "void", "restore"] as const;
+interface MapIn {
+  kind: (typeof KINDS)[number]; line: ProductLine; line_id?: number; map?: string; reason?: string;
+  set?: { component?: string; part_no?: number | null; name?: string; pcs?: number | null; key?: boolean; bent?: boolean; drawings?: string[] };
+}
+
+/** The change the screen would send: an edit keeps every field the person did not name. */
+async function mapChangeOf(i: MapIn): Promise<{ change: PartsMapChange; before: MapLineFields | null } | string> {
+  const typed = (base: Partial<MapLineFields>): MapLineFields => {
+    const s = i.set ?? {};
+    return {
+      component: s.component ?? base.component ?? "", partNo: s.part_no !== undefined ? s.part_no : base.partNo ?? null, name: s.name ?? base.name ?? "",
+      pcs: s.pcs !== undefined ? s.pcs : base.pcs ?? null, key: s.key ?? base.key ?? false, bent: s.bent ?? base.bent ?? false,
+      ...(s.drawings ? { libNames: s.drawings } : base.libNames ? { libNames: base.libNames } : {}),
+    };
+  };
+  let raw: unknown, before: MapLineFields | null = null;
+  if (i.kind === "add") {
+    if (!i.map) return "Name the map the line goes on (map).";
+    raw = { kind: "add", line: i.line, model: i.map, fields: typed({}) };
+  } else {
+    if (!i.line_id) return "Name the map line (line_id, from get_parts_map).";
+    const row = await mapLineOf(i.line_id);
+    if (!row) return `Line ${i.line_id} is not on a parts map — read the ids with get_parts_map.`;
+    if (row.line !== i.line) return `Line ${i.line_id} is on a ${row.line ?? "other"} map, not ${i.line}.`;
+    before = row.fields;
+    raw = i.kind === "edit" ? { kind: "edit", line: i.line, id: i.line_id, fields: typed(row.fields) } : { kind: i.kind, line: i.line, id: i.line_id };
+  }
+  const parsed = partsMapChangeSchema.safeParse(raw);
+  return parsed.success ? { change: parsed.data, before } : parsed.error.issues.map((x) => x.message).join("; ");
+}
+
+const mapChange: ActionDef<MapIn> = {
+  name: "propose_parts_map_change", title: "Change a parts map line", access: "partsMap.edit",
+  description: "PROPOSE one change to a parts map, as Parts maps makes it, on any line's map (TR BoM, LV USS / PSS, MB): edit a line (only the fields in `set` change), add a line to a map, void a line (never deleted; kept struck through and left out; needs the person's reason) or put a voided line back. It changes nothing by itself: it shows the person an approval card with the line before → after and the MOs whose figures move; it is saved only when they tap Approve, as them, and only while the maps and the papers stay as they were. The line's component must be one of the line's parts, a part # once per component on a map; a TR line's drawings are the BoM's cut parts in the library. For many lines, one card per line, one after another.",
+  schema: {
+    type: "object", additionalProperties: false, required: ["kind", "line"],
+    properties: {
+      kind: { type: "string", enum: [...KINDS], description: "edit, add, void or restore (put back)." },
+      line: LINE,
+      line_id: { type: "integer", minimum: 1, description: "edit / void / restore: the map line's id (get_parts_map)." },
+      map: TEXT("add: the map (a TR BoM, or USS / PSS / MB)."),
+      set: {
+        type: "object", additionalProperties: false, description: "edit: the fields that change; add: the whole line.",
+        properties: {
+          component: TEXT("The component, one of the line's parts (get_parts_map parts)."), part_no: { type: ["integer", "null"], minimum: 1, maximum: 999, description: "The part #." },
+          name: TEXT("The part's name."), pcs: { type: ["number", "null"], minimum: 0, maximum: 9999, description: "Pieces in one unit." },
+          key: { type: "boolean", description: "A key part (a unit counts only when every key part has its pieces)." }, bent: { type: "boolean", description: "The part is bent." },
+          drawings: { type: "array", maxItems: 60, items: TEXT("A cut part's name in the library.", 300), description: "TR: the library's cut parts this line is (the whole list)." },
+        },
+      },
+      reason: TEXT("Why (void: required; kept in Change history).", 300),
+    },
+  },
+  async prepare(input, ctx) {
+    assertMapRight(ctx.user, input.line);
+    const got = await mapChangeOf(input);
+    if (typeof got === "string") return got;
+    const { change, before } = got;
+    if (change.kind === "void" && !input.reason?.trim()) return "A void needs the person's reason: ask why, and send it as reason.";
+    const r = await reviewMapChange(change);
+    if ("error" in r) return r.error;
+    const what = { edit: "Edit", add: "Add", void: "Void", restore: "Put back" }[change.kind];
+    const after = "fields" in change ? lineWords(change.fields) : change.kind === "void" ? "voided" : lineWords(before!);
+    return {
+      title: `${what} a line of the ${change.kind === "add" ? change.model : ""} parts map`.replace("the  parts", "the parts"),
+      summary: `Saved as Parts maps saves it, by the person through the assistant. ${r.moved.length ? `${r.moved.length} MO${r.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."}`,
+      changes: [
+        { label: change.kind === "add" ? "New line" : `Line ${input.line_id}`, before: before && change.kind !== "add" ? (change.kind === "restore" ? "voided" : lineWords(before)) : null, after },
+        ...r.moved.map(movedLine), ...(input.reason ? [{ label: "Reason", after: input.reason }] : []),
+      ],
+      risk: change.kind === "void" ? "high" : "low",
+      snapshot: { at: r.at, change } as unknown as Record<string, unknown>,
+    };
+  },
+  async recheck(_input, snapshot) {
+    const r = await reviewMapChange(snapshot.change as PartsMapChange);
+    return "error" in r ? r.error : r.at === snapshot.at ? null : "The parts maps or the papers changed since the card was made: ask again.";
+  },
+  async execute(input, by, snapshot) {
+    assertMapRight(by, input.line);
+    const r = await saveMapChange(snapshot.change as PartsMapChange, snapshot.at as number, { id: by.id, name: by.name ?? by.email ?? null }, input.reason ?? "");
+    if ("stale" in r) throw new UserError("The parts maps or the papers changed since the card was made: ask again.");
+    if ("error" in r) throw new UserError(r.error);
+    return `Parts map line ${input.kind === "add" ? "added" : input.kind === "edit" ? "edited" : input.kind === "void" ? "voided" : "put back"} by ${by.name} through the assistant.`;
+  },
+};
+
+// ---------------------------------------------------------------- the planning library: add, change, delete a row
+
+interface LibIn { table: LibTableId; key?: string; set?: { column: string; value: string }[]; delete?: boolean }
+
+/** The change the screen would send: the row as it is (or blank, a new row), with the columns the person named. */
+async function libraryChangeOf(i: LibIn): Promise<{ table: LibTableId; key: string | null; version: string | null; cells: string[] | null } | string> {
+  const spec = libTable(i.table)!;
+  const was = i.key ? await libraryRowOf(i.table, i.key) : null;
+  if (i.key && !was) return `${i.key} is not a row of ${spec.title} — read the keys with get_library_table.`;
+  if (i.delete) return was ? { table: i.table, key: i.key!, version: was.version, cells: null } : "Name the row to delete (key).";
+  const cells = was ? [...was.cells] : spec.columns.map(() => "");
+  for (const { column, value } of i.set ?? []) {
+    const j = spec.columns.findIndex((c) => c.header.toLowerCase() === column.trim().toLowerCase());
+    if (j < 0) return `${column} is not a column of ${spec.title}: ${spec.columns.map((c) => c.header).join(", ")}.`;
+    cells[j] = value;
+  }
+  const parsed = libraryChangeSchema.safeParse({ table: i.table, key: i.key ?? null, version: was?.version ?? null, cells });
+  return parsed.success ? parsed.data : parsed.error.issues.map((x) => x.message).join("; ");
+}
+
+const libraryChange: ActionDef<LibIn> = {
+  name: "propose_library_change", title: "Change the planning library", access: "planLibrary.edit",
+  description: "PROPOSE one change to a row of the Planning library, as Admin › Planning library makes it: add a row (no key; `set` gives its columns — e.g. a BoM's cut part: part_id, model_id, plan_group, part_name, thk_mm, L_mm, W_mm, qty_per_assy, qty_per_unit …), change a row's columns (key + `set`: only those columns change), or delete a row (key + delete). It changes nothing by itself: it shows the person an approval card with each column before → after and any warning; it is saved only when they tap Approve, as them, and only while the row stays as it was. Column names as get_library_table gives them. For many rows, one card per row.",
+  schema: {
+    type: "object", additionalProperties: false, required: ["table"],
+    properties: {
+      table: TABLE, key: TEXT("The row's key (left out: a new row)."), delete: { type: "boolean", description: "Delete the row named by key." },
+      set: { type: "array", maxItems: 40, description: "The columns that change, each by its column name.", items: { type: "object", additionalProperties: false, required: ["column", "value"], properties: { column: TEXT("The column's name."), value: TEXT("Its new value, as text (empty clears it).", 2000) } } },
+    },
+  },
+  async prepare(input) {
+    const change = await libraryChangeOf(input);
+    if (typeof change === "string") return change;
+    const r = await reviewLibraryChange(change);
+    const spec = libTable(input.table)!;
+    return {
+      title: `${change.cells === null ? "Delete" : change.key === null ? "Add" : "Change"} ${change.key ?? "a row"} in ${spec.title}`,
+      summary: `Saved as the Planning library saves it, by the person through the assistant.${r.warnings.length ? ` ${r.warnings.join(" ")}` : ""}`,
+      changes: r.changes.map((c) => ({ label: c.header, before: c.from || null, after: c.to || "(empty)" })),
+      risk: change.cells === null ? "high" : "low",
+      snapshot: { change } as unknown as Record<string, unknown>,
+    };
+  },
+  async recheck(input, snapshot) {
+    const change = snapshot.change as { key: string | null; version: string | null };
+    if (change.key === null) return null; // a new row: refused at the save when its key is taken meanwhile
+    const now = await libraryRowOf(input.table, change.key);
+    return now?.version === change.version ? null : "The row changed since the card was made: ask again.";
+  },
+  async execute(_input, _by, snapshot) {
+    const r = await saveLibraryChange(snapshot.change as Parameters<typeof saveLibraryChange>[0]);
+    return `${r.saved} (through the assistant)`;
+  },
+};
+
+export const PARTS_TOOLS = [getPartsMap, getLibraryTable, proposeTool(seedMap), proposeTool(mapChange), proposeTool(libraryChange)] as const;
