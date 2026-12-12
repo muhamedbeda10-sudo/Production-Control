@@ -17,7 +17,7 @@ import { partsMapHref } from "@/lib/domain/links";
 // The Parts window: an MO's (#390) or a BoM's over all its MOs (#404). Each component's stages to date (plan, whole units
 // done, left) and, where a stage is recorded by Parts #, every part of the BoM's Parts Map: pieces per unit, needed, done,
 // left, the pieces short for the next whole unit and the parts that hold it back. Opened from the Plan Tracker's menus
-// (monthly and weekly) and from Trace. The figures are the engine's (the Details tab's blocks by name) and a BoM's their
+// (monthly and weekly), from Trace's Parts button and as Trace's Parts tab (#453). The figures are the engine's (the Details tab's blocks by name) and a BoM's their
 // sum (lib/tracking/orderParts.ts); this only shows them.
 
 /** Whose parts the window shows. */
@@ -171,7 +171,8 @@ type Loaded =
   | { kind: "bom"; total: Summed | null; blocks: Summed[]; countedTo: string | null }
   | { error: string } | null;
 
-export function OrderPartsModal({ line, of: start, onClose }: { line: ProductLine; of: PartsOf; onClose: () => void }) {
+/** The window's content for `start` and what it heads with: an MO's or a BoM's, the way to the other kept inside. */
+function usePartsView(line: ProductLine, start: PartsOf) {
   const [of, setOf] = useState<PartsOf>(start);
   const [data, setData] = useState<Loaded>(null);
   const [attempt, setAttempt] = useState(0);
@@ -193,12 +194,29 @@ export function OrderPartsModal({ line, of: start, onClose }: { line: ProductLin
     ? [data.kind === "mo" ? head?.fgBom : "every MO of this BoM", head?.soi && `SOI ${head.soi}`, data.countedTo ? `papers to ${formatDate(data.countedTo)}` : ""].filter(Boolean).join(" · ")
     : "";
   const showPick = <Segmented<Show> label="Show" value={show} onChange={setShow} options={[{ value: "all", label: "Everything" }, { value: "left", label: "What is left" }]} />;
+  const body = data === null ? <p className="text-muted" role="status">Reading the parts…</p>
+    : "error" in data ? <ErrorState title="The parts could not be read" detail={data.error} onRetry={() => { setData(null); setAttempt((a) => a + 1); }} />
+    : data.kind === "mo" ? <MoParts line={line} blocks={data.blocks} bom={data.bom} show={show} showPick={showPick} onBom={(bom) => go({ bom })} />
+    : <BomParts total={data.total} blocks={data.blocks} show={show} showPick={showPick} onMo={(mo) => go({ mo })} />;
+  return { title: isMo ? `Parts — ${target}` : `BoM parts — ${target}`, sub, body };
+}
+
+export function OrderPartsModal({ line, of, onClose }: { line: ProductLine; of: PartsOf; onClose: () => void }) {
+  const v = usePartsView(line, of);
   return (
-    <Modal title={isMo ? `Parts — ${target}` : `BoM parts — ${target}`} sub={sub || undefined} icon={Puzzle} onClose={onClose} width="max-w-5xl" focusField={false}>
-      {data === null ? <p className="text-muted" role="status">Reading the parts…</p>
-        : "error" in data ? <ErrorState title="The parts could not be read" detail={data.error} onRetry={() => { setData(null); setAttempt((a) => a + 1); }} />
-        : data.kind === "mo" ? <MoParts line={line} blocks={data.blocks} bom={data.bom} show={show} showPick={showPick} onBom={(bom) => go({ bom })} />
-        : <BomParts total={data.total} blocks={data.blocks} show={show} showPick={showPick} onMo={(mo) => go({ mo })} />}
+    <Modal title={v.title} sub={v.sub || undefined} icon={Puzzle} onClose={onClose} width="max-w-5xl" focusField={false}>
+      {v.body}
     </Modal>
+  );
+}
+
+/** The same window as a tab of Trace (Beda 12-12, #453): each part made and left, under the ledger's tabs. */
+export function OrderPartsPanel({ line, of }: { line: ProductLine; of: PartsOf }) {
+  const v = usePartsView(line, of);
+  return (
+    <section className="bg-surface border rounded-card p-3 flex flex-col gap-3" aria-label={v.title}>
+      {v.sub && <p className="text-xs text-muted">{v.sub}</p>}
+      {v.body}
+    </section>
   );
 }

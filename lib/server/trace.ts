@@ -68,6 +68,8 @@ export interface TraceResult {
   }[];
   ledger: {
     id: number; dateISO: string; dept: string; item: string; qty: number; source: string;
+    /** A paper's Parts # and the pieces it wrote ("" / null on a line no paper made, #453). */
+    partsNo: string; pieces: number | null;
     /** The order the paper's row was placed on. */
     mo: string;
   }[];
@@ -101,7 +103,7 @@ function coreFinish(rows: readonly MasterTrackerRow[], lines: TraceEntry[]): Tra
     const mo = r.mo.toUpperCase();
     const placed = lines.filter((l) => l.mo.toUpperCase() === mo && l.part === "Core" && isShotBlastStage(l.stage)).reduce((t, l) => t + l.qty, 0);
     const rest = r.items.CF.eligible ? r.items.CF.shp - placed : 0;
-    return rest > 0 ? [{ day: null, shift: "", stage: "Shot Blasting", part: "Core", mo: r.mo, qty: rest, kind: "carried", source: "Counted from the core's plan Paint (its last plan stage)", i: null }] : [];
+    return rest > 0 ? [{ day: null, shift: "", stage: "Shot Blasting", part: "Core", mo: r.mo, qty: rest, partsNo: "", pieces: null, kind: "carried", source: "Counted from the core's plan Paint (its last plan stage)", i: null }] : [];
   });
   return [...lines, ...extra];
 }
@@ -226,7 +228,7 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
     // the papers by day (the screen shows the newest first); the lines no paper made (the opening, what a later stage
     // or the MTR carries) have no day and come first
     ledger: paperRows
-      .map((r, i) => ({ id: i + 1, dateISO: r.day === null ? "" : isoOf(r.day), dept: r.stage, item: r.part, qty: r.qty, source: r.source, mo: r.mo }))
+      .map((r, i) => ({ id: i + 1, dateISO: r.day === null ? "" : isoOf(r.day), dept: r.stage, item: r.part, qty: r.qty, partsNo: r.partsNo, pieces: r.pieces, source: r.source, mo: r.mo }))
       .sort((a, b) => a.dateISO.localeCompare(b.dateISO)),
     orderPlans: [...new Set(orders.map((o) => o.planNo))].sort((a, b) => a - b).map(planLabel),
     closeout,

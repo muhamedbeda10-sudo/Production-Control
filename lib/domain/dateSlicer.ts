@@ -1,6 +1,7 @@
 // The date slicer's arithmetic — pure, shared by every page that filters by
 // date, so "Last 7 days" means the same seven days everywhere.
-import { MONTH_SHORT } from "./dates";
+import { MONTH_SHORT, parseISODate } from "./dates";
+import { formatDate } from "./format";
 
 const DAY_MS = 86_400_000;
 // fixed names (MONTH_SHORT), not the locale's — the server and the browser must print the same text
@@ -47,6 +48,11 @@ export const PRESET_LABEL: Record<PresetKey, string> = {
 
 export interface SlicerPreset { key: string; label: string; from: string; to: string }
 
+/** The quick filters of every period on the app's screens (Beda 12-12, #455: one date filter everywhere), and of a
+ *  screen that shows one day (the day picks only). */
+export const PERIOD_PRESETS: readonly PresetKey[] = ["today", "yesterday", "thisWeek", "lastWeek", "last7", "thisMonth", "lastMonth", "last30"];
+export const DAY_PRESETS: readonly PresetKey[] = ["today", "yesterday"];
+
 /** A quick filter's days. `min` is the start of the data, for "Overdue". */
 export function presetRange(key: PresetKey, todayISO: string, min: string = addDaysISO(todayISO, -365)): { from: string; to: string } {
   const monthStart = `${todayISO.slice(0, 7)}-01`;
@@ -78,6 +84,23 @@ export function slicerPresets(keys: readonly PresetKey[], todayISO: string, min?
 export function slicerMin(keys: readonly PresetKey[], todayISO: string, ...days: (string | null | undefined)[]): string {
   const picks = slicerPresets(keys.filter((k) => k !== "overdue"), todayISO).map((p) => p.from);
   return [todayISO, ...picks, ...days].filter((d): d is string => !!d).sort()[0];
+}
+
+/** A period as the date filter writes it: "Tue 8 Dec", or "Sun 6 Dec → Tue 8 Dec". */
+export const formatPeriod = (from: string, to: string): string => (from === to ? formatDate(from) : `${formatDate(from)} → ${formatDate(to)}`);
+
+/** Where a slicer's strip ends: the latest of today and each day given (the newest with data, the day picked). */
+export function slicerMax(todayISO: string, ...days: (string | null | undefined)[]): string {
+  return [todayISO, ...days].filter((d): d is string => !!d).sort().at(-1)!;
+}
+
+/** A period from the address (`?from=&to=`, real days, from <= to), else the screen's default quick pick, with its
+ *  label (the slicer shows that pick as the default). One parse for every screen with a period (#455). */
+export function periodFromAddress(sp: { from?: string; to?: string }, fallback: PresetKey, todayISO: string): { from: string; to: string; fallback: SlicerPreset } {
+  const range = { key: fallback, label: PRESET_LABEL[fallback], ...presetRange(fallback, todayISO) };
+  const { from = "", to = "" } = sp;
+  const picked = parseISODate(from) && parseISODate(to) && from <= to;
+  return picked ? { from, to, fallback: range } : { from: range.from, to: range.to, fallback: range };
 }
 
 /** The labels along the strip: the first of every month, or — on a strip of
