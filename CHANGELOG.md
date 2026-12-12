@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Deploy notes
+- **Nests change on purpose (#432, ADR 0044):** a plan built again after this deploy fills its sheets from any model and sheet size of the same material + thickness and merges low-use sheets, so its nests, DXF and pull-ahead differ from the same plan built before. For a like-for-like comparison set NR31 `pull_scope` to `same_model_fillers` and NR42 `low_use` to 0 for that one build.
+
+### Changed
+- **Sheets are filled from the week by material + thickness** (#432, ADR 0044, TR; W50 review: 16 mm at 4 %, 20 mm at 21 %): the free space of a drawn sheet now takes later-day pieces of the week's plan of any model (was: a model already on that sheet, or fillers) and of any sheet size of the same material + thickness, nearest day first, bigger parts first; the free nesting filler does the same. A block's low-use sheets (under NR42, 40 %) are merged into the other sheets or nested again together when that saves a sheet, and a sheet still under 40 % is flagged "cut from a remnant" on the Nesting sheet and in the DXF index (`use_pct`, `remnant`). Nothing is pulled from next week; the day's sheets to issue never go up. W50 replayed: 427 sheets drawn -> 403, 35 under 40 % -> 15.
+
 ## 2026-12-12 midday (dev `7957652` into master: the planning library in the app, parts maps beside the cut parts, the planner's Library and Database screens removed)
 
 ### Deploy notes
