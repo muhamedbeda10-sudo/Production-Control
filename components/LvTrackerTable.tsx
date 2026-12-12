@@ -183,7 +183,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
     if (month) seen.add(month);
     return [...seen].sort((a, b) => monthKey(b) - monthKey(a));
   }, [rows, month]);
-  // the newest plan month listed: (or the one picked): its rows carry no month pill, an older month's rows do (#452)
+  // the newest plan month listed (or the one picked): its rows carry no month pill, an older month's rows do (#452)
   const currentMonth = month || (months[0] ?? "");
 
   // the weeks the plan puts the orders in — a saved pick keeps its option

@@ -238,7 +238,7 @@ export function MasterTrackerTable({
     return [...seen].sort((a, b) => key(b) - key(a)); // unparseable labels sort last
   }, [rows, month]);
   const hasNoMonth = useMemo(() => month === "—" || rows.some((r) => r.months.length === 0), [rows, month]);
-  // the newest plan month listed: (or the one picked): its rows carry no month pill, an older month's rows do (#452)
+  // the newest plan month listed (or the one picked): its rows carry no month pill, an older month's rows do (#452)
   const currentMonth = (month && month !== "—" ? month : months[0]) ?? "";
   // the plan's week of the month (the sheet's WEEK column) — offered once any order carries one
   const [week, setWeek] = useSavedFilter("tracker.week");
