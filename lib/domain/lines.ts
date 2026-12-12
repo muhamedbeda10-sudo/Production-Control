@@ -75,10 +75,10 @@ export function hrefWithLine(href: string, line: ProductLine): string {
 }
 
 /** Where the line switch goes for `line` from the page at `path`: that page on
- *  the other line, fresh, but the Plan Tracker keeps its Weekly view (both
- *  lines have one; audit UI-1). */
+ *  the other line, fresh, but the Plan Tracker keeps its Weekly view on the
+ *  transformers' (the only line with a weekly plan, #415; the box lines open their monthly sheet). */
 export function lineSwitchHref(path: string, line: ProductLine, view: string | null): string {
-  return hrefWithLine(path === "/tracker" && view === "weekly" ? `${path}?view=weekly` : path, line);
+  return hrefWithLine(path === "/tracker" && view === "weekly" && !isBoxLine(line) ? `${path}?view=weekly` : path, line);
 }
 
 /** Where an old Plan Tracker link that picked a box plan with `family` (before ADR 0026 made the meter boxes a line)

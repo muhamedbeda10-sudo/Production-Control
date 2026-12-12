@@ -1,6 +1,6 @@
 import type { HoldView } from "@/lib/domain/hold";
 import type { Item } from "@/lib/domain/constants";
-import { LV_ITEM, type LvState } from "@/lib/domain/lv";
+import type { LvState } from "@/lib/domain/lv";
 import type { MbKind, MbPartState } from "@/lib/domain/meterBox";
 
 // The Plan Tracker's rows, both lines. The engine's result fills them
@@ -26,10 +26,7 @@ export interface MasterTrackerRow {
   // eligible = the order needs this component by rule (base four always; AR/MB
   // only when KVA/rating match). excluded = admin marked it N/A. A component
   // gates completion only when eligible && !excluded.
-  // closeoutClosed: the Closed column — the order's Delivered when the column was opened
-  // plus the Close-out log rows of its own closings ticked Done since
-  // (lib/domain/trackerCloseout.ts closedTotals); set by the Plan Tracker screen (app/tracker/page.tsx)
-  items: Record<Item, { cut: number; weld: number; paint: number; shp: number; delivered: number; osp: number; excluded: boolean; eligible: boolean; closeoutClosed?: number }>;
+  items: Record<Item, { cut: number; weld: number; paint: number; shp: number; delivered: number; osp: number; excluded: boolean; eligible: boolean }>;
   welded: number; // MIN (weld + osp) over the REQUIRED items
   complete: number; // MIN (paint + osp) over the REQUIRED items — drives Left + Achievement
   remaining: number;
@@ -85,13 +82,4 @@ export interface LvTrackerRow {
   months: string[];
   /** The week of its month the plan puts it in (the sheet's WEEK column), or null. */
   planWeek?: string | null;
-  /** The Closed column: the order's Delivered when the column was opened plus the
-   *  Close-out log rows born from its own paintings and ticked Done since —
-   *  undefined when not read (the Plan Tracker screen sets it, app/tracker/page.tsx). */
-  closeoutClosed?: number;
 }
-
-/** The units of a panel order closed on the ERP: its whole rows, and — made part
- *  by part — its parts' paintings as well. */
-export const lvClosedUnits = (closed: (mo: string, item: string) => number, mo: string, parts: readonly { item: string }[] | null): number =>
-  closed(mo, LV_ITEM) + (parts ?? []).reduce((s, p) => s + closed(mo, p.item), 0);

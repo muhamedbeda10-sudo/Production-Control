@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { filterLvTracker, filterMasterTracker, lvDoneAt, noPartsMapRows, lvWeldStats, lvStagesOf, masterDoneAt, openFirst, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "./trackerSummary";
+import { filterLvTracker, filterMasterTracker, lvDoneAt, noPartsMapRows, lvWeldStats, lvStagesOf, masterDoneAt, openFirst, trackerItemStats, trackerStagesOf } from "./trackerSummary";
 import { trackerStagesFor } from "./constants";
 import { TRANSFORMERS } from "@/evals/planning/fixtures";
 
@@ -26,20 +26,6 @@ describe("filterMasterTracker status", () => {
     expect(mos("all")).toEqual(["MO-A", "MO-B", "MO-C", "MO-E"]);
     expect(mos("closed")).toEqual(["MO-B"]);
     expect(mos("hold")).toEqual(["MO-C"]);
-  });
-});
-
-describe("the ERP pick of the Dept filter", () => {
-  it("shows the Close-out columns with nothing picked", () => {
-    expect(showsCloseoutColumns(true, false, false)).toBe(true);
-  });
-  it("hides them once only departments are picked, and shows them when Close-out is picked too", () => {
-    expect(showsCloseoutColumns(true, true, false)).toBe(false);
-    expect(showsCloseoutColumns(true, true, true)).toBe(true);
-  });
-  it("never shows them for whom the column is switched off", () => {
-    expect(showsCloseoutColumns(false, false, false)).toBe(false);
-    expect(showsCloseoutColumns(false, true, true)).toBe(false);
   });
 });
 

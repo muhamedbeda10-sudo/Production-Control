@@ -9,6 +9,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **Missing attendance shown** (#402, TR, LV, MB): Shifts says per department and shift where its attendance comes from (papers, typed, carried from an old day) or warns, in red, when the shift recorded production with no attendance paper (counted as 0 people); the Dashboard's Workers present tile counts those shifts and opens Shifts. ADR 0042 replaces ADR 0023: nothing is carried since 09-12.
 - **Orders with no parts map on the Plan Tracker** (#403, TR): under the cards, how many open orders (and BoMs) have no Parts Map, so their Parts # papers make no units, with **Show them** to list those orders alone (a filter chip, kept in the address); the count is over the orders the filters list. LV / MB: their maps are per product line, every order has one: nothing to flag.
 
+### Removed
+- **The Plan Tracker's Closed column** (#415, TR, LV, MB): the column (monthly, weekly, LV, MB), its pick in the Dept filter and its three screen switches on Users & Permissions (*Closed column*). It had shown nothing since 09-12 (it read the old ERP closings). The closings themselves stay on Closing and Trace. An account that stored one of those switches keeps it harmlessly.
+- **Weekly on the LV and MB Plan Tracker** (#415): the weekly plan is the transformers' alone, so the box lines no longer show the Monthly / Weekly switch; an old `?view=weekly` link, or the line switch from the transformers' Weekly, opens their monthly sheet.
+
 ## 2026-12-11 night (`12ea1a4`, dev into master: the parts window, one parts list, Free nesting from orders, Material removed)
 
 ### Deploy notes

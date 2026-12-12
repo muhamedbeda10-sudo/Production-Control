@@ -63,7 +63,10 @@ describe("product lines — transformers, LV panels and meter boxes, never mixed
 });
 describe("the line switch — the other line fresh, the tracker's view kept (UI-1)", () => {
   it("keeps the Weekly view on the Plan Tracker only", () => {
-    expect(lineSwitchHref("/tracker", "LV", "weekly")).toBe("/tracker?view=weekly&line=LV");
+    expect(lineSwitchHref("/tracker", "TR", "weekly")).toBe("/tracker?view=weekly&line=TR");
+    // the box lines have no Weekly view (#415): their monthly sheet
+    expect(lineSwitchHref("/tracker", "LV", "weekly")).toBe("/tracker?line=LV");
+    expect(lineSwitchHref("/tracker", "MB", "weekly")).toBe("/tracker?line=MB");
     expect(lineSwitchHref("/tracker", "TR", null)).toBe("/tracker?line=TR");
     expect(lineSwitchHref("/tracker", "TR", "monthly")).toBe("/tracker?line=TR");
     expect(lineSwitchHref("/orders", "LV", "weekly")).toBe("/orders?line=LV");

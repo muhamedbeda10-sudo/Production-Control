@@ -22,29 +22,22 @@ export interface TabDef {
   line?: ProductLine;
 }
 
-/** Parts of the transformers' Plan Tracker sheets (monthly and weekly)
- *  switched off per account like a screen: the Close-out column and the
- *  Delivered column. (The 🧱 material, `tracker.material`, left the app 11-12, #397.) */
-export const TRACKER_CLOSEOUT_TAB = "tracker.closeout-col";
+/** A part of the transformers' Plan Tracker sheets (monthly and weekly)
+ *  switched off per account like a screen: the Delivered column. (The 🧱 material,
+ *  `tracker.material`, left the app 11-12, #397; the Closed columns, `tracker.*closeout-col`, 12-12, #415.) */
 export const TRACKER_DELIVERED_TAB = "tracker.dlvd-col";
 
 /** The LV panels' Plan Tracker is a screen of its own (the same route on
- *  `?line=LV`), switched on and off apart from the transformers', and so is
- *  its Close-out column. The panels keep no Delivered column. The
- *  meter boxes' (`?line=MB`, ADR 0026) is one more such screen, with its own
- *  Close-out column. */
+ *  `?line=LV`), switched on and off apart from the transformers'. The panels
+ *  keep no Delivered column. The meter boxes' (`?line=MB`, ADR 0026) is one
+ *  more such screen. */
 export const TRACKER_LV_TAB = "tracker.lv";
-export const TRACKER_LV_CLOSEOUT_TAB = "tracker.lv-closeout-col";
 export const TRACKER_MB_TAB = "tracker.mb";
-export const TRACKER_MB_CLOSEOUT_TAB = "tracker.mb-closeout-col";
 
-/** Which of a line's Plan Tracker parts someone sees — each line by its own
- *  switches (the transformers' when no line is given). */
-export function trackerPartsSeen(hidden: ReadonlySet<string>, line: ProductLine = "TR"): { closeout: boolean; delivered: boolean } {
+/** Which of a line's Plan Tracker parts someone sees (the transformers' when no line is given). */
+export function trackerPartsSeen(hidden: ReadonlySet<string>, line: ProductLine = "TR"): { delivered: boolean } {
   // the panels' and boxes' sheet has no Delivered column: their delivered is no part to switch off
-  if (line === "LV") return { closeout: !hidden.has(TRACKER_LV_CLOSEOUT_TAB), delivered: true };
-  if (line === "MB") return { closeout: !hidden.has(TRACKER_MB_CLOSEOUT_TAB), delivered: true };
-  return { closeout: !hidden.has(TRACKER_CLOSEOUT_TAB), delivered: !hidden.has(TRACKER_DELIVERED_TAB) };
+  return { delivered: line !== "TR" || !hidden.has(TRACKER_DELIVERED_TAB) };
 }
 
 
@@ -56,15 +49,12 @@ export const TABS: TabDef[] = [
 
   // the id stays "tracker": the transformers' sheets (monthly and weekly), and the route when the address names no line
   { id: "tracker", label: "Plan Tracker — Transformers", paths: ["/tracker"] },
-  // parts of the transformers' sheets, each switched off on its own (trackerPartsSeen) — no screen of their own
-  { id: TRACKER_CLOSEOUT_TAB, label: "Plan Tracker — the Closed column", paths: [] },
+  // a part of the transformers' sheets, switched off on its own (trackerPartsSeen) — no screen of its own
   { id: TRACKER_DELIVERED_TAB, label: "Plan Tracker — the Delivered column", paths: [] },
-  // the panels' Plan Tracker is the same route on ?line=LV — a screen of its own, with its own two columns
+  // the panels' Plan Tracker is the same route on ?line=LV — a screen of its own
   { id: TRACKER_LV_TAB, label: "Plan Tracker — LV Panels", paths: ["/tracker"], line: "LV" },
-  { id: TRACKER_LV_CLOSEOUT_TAB, label: "LV Plan Tracker — the Closed column", paths: [] },
   // the meter boxes' Plan Tracker: the same route on ?line=MB (ADR 0026)
   { id: TRACKER_MB_TAB, label: "Plan Tracker — Meter Boxes", paths: ["/tracker"], line: "MB" },
-  { id: TRACKER_MB_CLOSEOUT_TAB, label: "MB Plan Tracker — the Closed column", paths: [] },
   // the Dashboard (the engine's figures; the id stays for the rights already given). "/report" and "/report/<view>"
   // are old addresses the app sends on (next.config.ts), kept here so an old bookmark checks the same right
   { id: "report.production", label: "Dashboard", paths: ["/dashboard", "/report"] },

@@ -1822,13 +1822,6 @@ tr.row-frame-end > td.stage-bottleneck::after { bottom: 5px; }
 @layer components {
 .stage-done { background-color: transparent; color: var(--ok-fg); opacity: 0.9; font-weight: 500; } /* 0.9: still quiet, ≥ 4.5:1 on its wash in both themes */
 .stage-part { color: var(--warn-fg); font-weight: 650; }
-/* a close-out column in plum: the header in the plum itself, the cells in
-   its wash with the plum as ink, the hairline too */
-.erp-table .closeout-col, main table .closeout-col { background-color: var(--closeout-tint); color: var(--closeout-fg); }
-/* the headers' quiet grey is !important (main table thead th): white on the plum overrides it */
-.erp-table th.closeout-col, main table th.closeout-col { background-color: var(--closeout-head); color: var(--closeout-head-fg) !important; }
-.closeout-col.stage-meter { --meter-fill: var(--closeout-fg); }
-.closeout-col.closeout-full { font-weight: 700; }
 /* a row of the Floor's reminders popup: its facts on two lines, its actions at its end */
 .reminder-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-4); font-size: var(--fs-body); }
 @media (max-width: 639px) { .reminder-row { padding: var(--sp-2) var(--sp-3); } }

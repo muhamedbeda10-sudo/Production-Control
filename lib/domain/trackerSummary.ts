@@ -122,15 +122,6 @@ export function trackerStagesOf(picked = ""): string[] {
   const selected = new Set(picked.split(","));
   return TRACKER_STAGE_ORDER.filter((stage) => selected.has(stage));
 }
-/** The Close-out columns under the tracker's Dept filter (monthly and weekly):
- *  Close-out is one more pick of it. With nothing picked every column shows; once
- *  anything is picked, the ERP's show only when Close-out is picked too. Never for
- *  whom the column is switched off (`see`). */
-export function showsCloseoutColumns(see: boolean, anyPicked: boolean, closeoutPicked: boolean): boolean {
-  return see && (!anyPicked || closeoutPicked);
-}
-/** The Close-out pick's tooltip in the Dept filter. */
-export const CLOSEOUT_PICK_LABEL = "Closed — the Closed columns; pick it alone or with departments to narrow the columns";
 export function summaryStage(picked = ""): string {
   return trackerStagesOf(picked).at(-1) ?? "";
 }

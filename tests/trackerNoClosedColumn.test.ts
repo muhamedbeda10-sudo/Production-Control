@@ -24,18 +24,13 @@ const row = (mo: string, extra: Partial<MasterTrackerRow>, tank: Partial<MasterT
   achievement: 0, status: "open", hold: { onHold: false, holdNote: null, holdSinceISO: null, holdBy: null },
   priority: false, months: ["October 2026"], pendingQty: null,
   items: Object.fromEntries(ITEMS.map((it) => [it, {
-    cut: 0, weld: 0, paint: 0, shp: 0, delivered: 0, osp: 0, excluded: false, eligible: true, closeoutClosed: 0,
+    cut: 0, weld: 0, paint: 0, shp: 0, delivered: 0, osp: 0, excluded: false, eligible: true,
     ...(it === "TN" ? tank : {}),
   }])) as MasterTrackerRow["items"],
   ...extra,
 });
 
-// OLD was planned before October 2026: it reads its Closed figure like any
-// other order. NEW has 3 closed.
-const rows = [
-  row("OLD", { months: ["July 2026", "October 2026"] }, { closeoutClosed: 4 }),
-  row("NEW", {}, { closeoutClosed: 3 }),
-];
+const rows = [row("OLD", { months: ["July 2026", "October 2026"] }, { paint: 4 }), row("NEW", {}, { paint: 3 })];
 
 function render(extra: Partial<Parameters<typeof MasterTrackerTable>[0]> = {}) {
   return renderToStaticMarkup(createElement(MasterTrackerTable, { rows, hasClosed: false, closedTotal: 0, ...extra }));
@@ -45,34 +40,17 @@ beforeEach(() => {
   for (const key of Object.keys(filters)) delete filters[key];
 });
 
-describe("the Closed column on the Plan Tracker screen", () => {
-  it("each component ends with a Closed column, every order counted whatever its plan month", () => {
-    const html = render({ closeoutLog: true });
-    // each head's name is followed by the sheet's ▾ (components/SheetHead.tsx)
-    expect(html.match(/>Closed<button[^>]*aria-label="Sort or filter [A-Za-z ]+ closed"/g)).toHaveLength(ITEMS.length);
-    expect(html).not.toContain(">Close-out<button");
-    // NEW's tank: 3 of 10 closed, a link to its rows on the Close-out log
-    expect(html).toContain('title="Closed · NEW · TN: 3 of 10 — 7 left"');
-    expect(html).toContain('href="/closeout?day=all&amp;q=NEW"');
-    // OLD was planned in July: counted all the same
-    expect(html).toContain('title="Closed · OLD · TN: 4 of 10 — 6 left"');
-    expect(html).not.toContain("planned before");
-  });
-
-  it("links a figure to the Closing page only for whom that tab is on", () => {
-    expect(render()).not.toContain('href="/closeout');
-  });
-
-  it("is one more pick of the Dept filter: hidden once only departments are picked, shown when Closed is picked too", () => {
-    filters["tracker.deptStage"] = "Painting";
-    expect(render()).not.toContain("closeout-col");
-    filters["tracker.closeoutCol"] = "1";
-    expect(render()).toContain("closeout-col");
-  });
-
-  it("drops the column and its pick for whom it is switched off", () => {
-    const html = render({ seeCloseout: false });
-    expect(html).not.toContain("closeout-col");
-    expect(html).not.toContain("Closed · ");
+// The Closed column never showed after 09-12 (the ERP closings it read were deleted) and left the sheet 12-12 (#415);
+// the Closing screen keeps the closings.
+describe("the Plan Tracker has no Closed column", () => {
+  it("draws no Closed head, cell or Dept pick, whatever is picked", () => {
+    for (const stage of ["", "Painting"]) {
+      filters["tracker.deptStage"] = stage;
+      filters["tracker.closeoutCol"] = "1"; // an old saved pick is ignored
+      const html = render();
+      expect(html).not.toContain("closeout-col");
+      expect(html).not.toMatch(/>Closed<button/);
+      expect(html).not.toContain('href="/closeout');
+    }
   });
 });
