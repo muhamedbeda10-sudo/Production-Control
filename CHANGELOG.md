@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-12 afternoon (dev `651c197` into master: one capacity source, old tables dropped, a plan accepted without nesting, the Riyadh clock, sheets filled from the week)
+## 2026-12-12 afternoon (`325f467`, dev `78b18b9` into master: one capacity source, old tables dropped, a plan accepted without nesting, the Riyadh clock, sheets filled from the week)
 
 ### Deploy notes
 - **Migration `20261216090000_drop_old_app_tables`** (#419, destructive, Beda 12-12 "أيوه امسح وانشر"): drops the old app's tables `ShiftEntry`, `HandoverEntry`, `MasterOrder`, `QueueNote`, `ReturnEntry`, `ClosedBaseline`, `ClosedBaselineRun` and `CloseoutEntry.ledgerId`. Server counts 12-12 (read-only): all 0 rows. A database backup is taken right before the merge. Their past changes stay in Change history.
@@ -30,7 +30,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The old app's tables** (#419): the old Shifts roster, Daily log, order registry, worklist notes, returns and the Closed column's baseline, with Close-out's link to the old Daily log. Nothing read them since #415 / #417; an order's Change history still shows their past changes. Deleting a worker no longer checks the old shift log; deleting a recorded Shifts day removes its machine stops and totals (attendance is on the papers). A guard (`tests/guards/database.test.ts`, old-app-table) keeps reads of them from coming back.
 - **Eight unused planner library tables** (#418): assemblies, sheets per unit, ERP materials, shared designs, fin coils, products, assembly codes and the data sources log, with their CSVs and the library generator's lines that wrote them.
 
-## 2026-12-12 midday (dev `7957652` into master: the planning library in the app, parts maps beside the cut parts, the planner's Library and Database screens removed)
+## 2026-12-12 midday (`96a76f4`, dev `4a69025` into master: the planning library in the app, parts maps beside the cut parts, the planner's Library and Database screens removed)
 
 ### Deploy notes
 - **Before the deploy (#418):** in the `atc-planner` container (folder `97_App`), check that the planner's own library database holds the files in git (it was only ever written by `tools/db_write.py`): `python -c "import hashlib; from core import db; c=db.open_db(); [print(t, hashlib.sha256(db.render_table(c,t)[0]).hexdigest()) for t in ('models','parts','gaps','cut_times','fin_capacity')]"` must print models `f79e3bbd…`, parts `8351a6c6…`, gaps `b9393fb2…`, cut_times `560c2f0f…`, fin_capacity `67c976c5…` (the git files' sha256). A difference = a server-only edit: bring it into the app's rows first.
