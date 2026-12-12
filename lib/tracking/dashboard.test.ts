@@ -11,13 +11,13 @@ const sort = ENG.monthsSort as (l: string[]) => string[];
 describe("Dashboard figures (the sheet Dashboard's numbers)", () => {
   it("all MOs: the plan status tiles the sheet shows", () => {
     const v = dashView(out, null);
-    // TX done / remaining / delayed / in progress: ADR 0047 (the sheet showed 796 / 563 / 29 / 43)
+    // TX done / remaining / delayed / in progress: ADR 0048 (the sheet showed 796 / 563 / 29 / 43)
     expect(v.lines[0]).toMatchObject({ key: "TX", planned: 1359, done: 804, remaining: 555, delayed: 34, mos: 136, open: 72, finished: 64, inProgress: 38, target: 23 });
     expect(v.delayed).toHaveLength(34);
-    expect(v.delayed[0]).toMatchObject({ mo: "PF01/MO/35975", line: "TX", daysLate: 91 }); // its 5 CB of week 36, never carried (ADR 0047)
+    expect(v.delayed[0]).toMatchObject({ mo: "PF01/MO/35975", line: "TX", daysLate: 91 }); // its 5 CB of week 36, never carried (ADR 0048)
     expect(v.day).toMatchObject({ machines: 16, present: 170 });
   });
-  it("a plan month: only its MOs (December = 614 / 115 / 499 / 33% (D221) / 21 delayed, ADR 0047)", () => {
+  it("a plan month: only its MOs (December = 614 / 115 / 499 / 33% (D221) / 21 delayed, ADR 0048)", () => {
     expect(dashMonths(out, sort)).toEqual(["Dec-2026", "Nov-2026"]);
     const tx = dashView(out, "Dec-2026").lines[0];
     expect(tx).toMatchObject({ planned: 614, done: 115, remaining: 499, delayed: 21 });

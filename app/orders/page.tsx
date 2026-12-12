@@ -64,13 +64,13 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   return (
     <div className="space-y-6">
       <RememberLastVisit storageKey="orders:last" keepLine />
-      <PageHead title="Orders Registry" sub={`Monthly plans · ${rows.length} orders · ${totalQty} pcs planned`}
-        actions={<RecordedHistoryButton query="plans=1" title="Plan orders" label="Plan changes" />} />
+      <PageHead title="Orders Registry" sub={`Monthly plans · ${rows.length} orders · ${totalQty} pcs planned`} />
       <div>
         <OrdersTable
           line={line}
           lineSwitch={<><PlanViewToggle value="monthly" basePath="/orders" /><LinePicker mode="route" /></>}
           rows={rows}
+          actions={<RecordedHistoryButton query="plans=1" title="Plan orders" label="Plan changes" />}
         />
       </div>
     </div>

@@ -13,7 +13,7 @@ import { cellText } from "./cells";
 //   • A week = one plan; it opens on the week in force today (the newest whose Saturday start is on or before today),
 //     as the engine reads delay (lib/tracking/engine, D122).
 //   • A balance row (no date) carried from an earlier week sits in a "Balance" block before the week's days, due first;
-//     so does what earlier weeks dated and the sheet forgot to carry (the engine's weekBacklogOf, ADR 0047), marked added.
+//     so does what earlier weeks dated and the sheet forgot to carry (the engine's weekBacklogOf, ADR 0048), marked added.
 //   • A week's promises are the order's LAST pieces: what the order made beyond (required − the week's promises)
 //     fills them, the balance first, then the days in order, each capped at what it asks.
 
@@ -75,7 +75,7 @@ export function engineWeeklyTracker(weekly: readonly WeeklyPlanLine[], tr: reado
     }
   }
   const rowOf = new Map(tr.map((r) => [moKey(r.mo), r]));
-  // what earlier weeks dated, the order has not made and this sheet does not carry: added to the balance (ADR 0047)
+  // what earlier weeks dated, the order has not made and this sheet does not carry: added to the balance (ADR 0048)
   const isItem = (c: string): c is Item => (SHEET_ITEMS as readonly string[]).includes(c);
   // made as the engine reads it for Delayed: finished (painted, the core shot blasted) or delivered, as it is today
   const madeAt = (mo: string, c: string) => { if (!isItem(c)) return 0; const m = progressOf(c, rowOf.get(mo)?.items[c]); return Math.max(m.finish, m.delivered); };

@@ -64,7 +64,7 @@ describe("the TX plan after D214 + D216", () => {
     live = rows.map((r) => d216.get(String(r[55])) ?? r);
   });
 
-  it("71 finished, 869 done (the 70 / 861 of the H2 plan + 32694-017 marked as its same-BoM orders; 866 before ADR 0047), the list and the older orders unchanged", () => {
+  it("71 finished, 869 done (the 70 / 861 of the H2 plan + 32694-017 marked as its same-BoM orders; 866 before ADR 0048), the list and the older orders unchanged", () => {
     const run = (plan: Cell[][]) => { const P = ENG.computeAll({ ...inp, plans: { ...inp.plans, TX: plan }, calc: [...inp.calc, ...calc] }).plans.TX;
       return new Map(plan.slice(3).map((r, k) => [String(r[55]), { mo: String(r[7]).trim(), qty: Number(r[14]) || 0, done: Number(P.sum[k][1]) || 0, status: P.status[k][0] }])); };
     const before = run(rows), after = run(live);

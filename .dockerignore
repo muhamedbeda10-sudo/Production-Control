@@ -16,11 +16,8 @@ planner
 data/tracking/sheet-final-*.json.gz
 data/tracking/tx-plan-*.json
 scripts/data-changes
-# tests and their fixtures (real inputs), but the frozen B17 engine: scripts/tracking-number-lock.ts is bundled with it
-# in the build (DEPLOY.md, the number lock on the server)
+# tests and their fixtures (real inputs)
 tests/**
-!tests/fixtures/tracking/engine-reference-b17.js
-!tests/fixtures/tracking/engine-reference-b17.d.ts
 **/*.test.ts
 **/*.test.tsx
 vitest.config.mts

@@ -106,7 +106,7 @@ describe("placement of a record on the MOs", () => {
     expect(placedOn(doneBom)).toEqual([]); // its MOs are full: not placed, even though the other BoM has room (Beda 07-12 13:01)
   });
 
-  it("ADR 0020 + 0047 (D133): records with the FG only land on the MOs of that FG oldest week first, never back to an older one", () => {
+  it("ADR 0020 + 0048 (D133): records with the FG only land on the MOs of that FG oldest week first, never back to an older one", () => {
     const o = txOpen("Tank");
     const n = 12, recs = Array.from({ length: n }, () => record({ date: RD, shift: "Day", stage: "Painting", fg: o.fg, part: "Tank", qty: 1 }));
     const out = run(withLog(...recs));
@@ -118,7 +118,7 @@ describe("placement of a record on the MOs", () => {
   });
 });
 
-describe("backlog first (ADR 0047)", () => {
+describe("backlog first (ADR 0048)", () => {
   const weekly = weeklyPlanLines(base.weekly), first = firstSheetDayOf(weekly);
 
   it("a TX order's queue is the first weekly sheet it is in (none = after them), then its plan row; LV / MB by their plan's week", () => {
@@ -153,13 +153,13 @@ describe("backlog first (ADR 0047)", () => {
     // 48311: 2 CF, TN & TC dated in week 45, carried as a balance to week 48, gone from week 49 (in force), not made
     const o = ordersOf(baseOut).find((x) => moKey(x.mo) === moKey("PF01/MO/48311"))!;
     expect(o.status).toBe("Delayed");
-    const inp = structuredClone(base); // the same MO with nothing dated before: never delayed (ADR 0047)
+    const inp = structuredClone(base); // the same MO with nothing dated before: never delayed (ADR 0048)
     inp.weekly = inp.weekly.filter((_, i) => moKey(weekly[i].mo) !== moKey(o.mo));
     expect(orderBy(run(inp), o.key).status).not.toBe("Delayed");
   });
 });
 
-describe("weekBacklogOf (ADR 0047)", () => {
+describe("weekBacklogOf (ADR 0048)", () => {
   const sheet = weeklyPlanLines([
     [48, "MO/1", "S1", "B1", 46355, "TN", 6, ""],
     [48, "MO/1", "S1", "B1", 46356, "TN", 4, ""],
@@ -353,13 +353,13 @@ describe("done, remaining, achievement, status", () => {
     }
   });
 
-  it("ADR 0047 (D118): an LV / MB order is due at the end of its plan month", () => {
+  it("ADR 0048 (D118): an LV / MB order is due at the end of its plan month", () => {
     for (const o of ordersOf(baseOut).filter((x) => x.line !== "TX" && typeof x.planMonth === "string" && /^[A-Z][a-z]{2}-\d{4}$/.test(String(x.planMonth)))) {
       expect(o.due).toBe(eomonth(monthValue(o.planMonth)!));
     }
   });
 
-  it("ADR 0047 (D122): a TX MO that is in no weekly sheet is never delayed", () => {
+  it("ADR 0048 (D122): a TX MO that is in no weekly sheet is never delayed", () => {
     const late = ordersOf(baseOut).find((o) => o.line === "TX" && o.status === "Delayed")!;
     const inp = structuredClone(base), weekly = weeklyPlanLines(inp.weekly);
     inp.weekly = inp.weekly.filter((_, i) => moKey(weekly[i].mo) !== moKey(late.mo));

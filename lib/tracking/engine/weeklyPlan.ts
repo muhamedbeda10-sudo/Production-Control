@@ -1,5 +1,5 @@
 // The weekly plan in force on the report day (D122): each MO's due day per component from its last oven day, balances
-// carried from earlier weeks (written, or added by the app when the sheet forgot them, ADR 0047), Delayed when a due day
+// carried from earlier weeks (written, or added by the app when the sheet forgot them, ADR 0048), Delayed when a due day
 // has passed with the component not done (D118 for LV / MB: the end of the plan month) (H5 S2).
 import { num0, blank, eq, isNum, lc, str, ceil, type Cell } from "./values";
 import { workdayIntl, ymd } from "./dates";
@@ -46,7 +46,7 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
   // newest sheet whose week starts on or before it; WEEK 49 now). An MO is delayed only by that sheet: a balance it carries
   // from an earlier week (late already; due = its last oven day in the earlier sheets), or an oven day of that sheet that
   // passed with the component not delivered (paint done = delivery day). An MO that is not in that sheet is delayed only by
-  // what earlier sheets dated and it has not made (the sheet forgot to carry it, ADR 0047).
+  // what earlier sheets dated and it has not made (the sheet forgot to carry it, ADR 0048).
   // Expected = its last oven day in that sheet. Monthly plan wins.
   const WCOMP: Record<string, string> = { CF: 'Core', TC: 'Top Cover', TN: 'Tank', CB: 'Cable Box' };
   const { first: wkFirst, cur: wkCur, curStart: wkCurStart } = weeksInForce(I.weekly, rdNum ? RD : null);
@@ -85,7 +85,7 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
   function moFinish(mo: string, c: string) {
     return (txOf[mo] || []).reduce(function (t, o) { const f = finishOf(o, c); return { req: t.req + f.req, made: t.made + f.made }; }, { req: 0, made: 0 });
   }
-  // what earlier sheets dated and the sheet in force does not carry is its balance too (ADR 0047)
+  // what earlier sheets dated and the sheet in force does not carry is its balance too (ADR 0048)
   if (wkCur !== null) weekBacklogOf(I.weekly, wkCur, function (mo, c) { return moFinish(mo, c).made; }, function (mo, c) { return txOf[mo] ? moFinish(mo, c).req : null; }).forEach(function (b) {
     const k = moKey(b.mo), m: WeekMO = (wkBy[k] = wkBy[k] || { comp: {}, lastDay: null, mo: b.mo, soi: b.soi, bom: b.bom, lastQty: 0 });
     wc(m, b.component).bal = true;

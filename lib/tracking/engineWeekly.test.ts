@@ -30,7 +30,7 @@ describe("engineWeeklyTracker", () => {
     expect(t.req).toBe(14);
     expect(t.covered).toBe(6);
   });
-  it("adds what earlier weeks dated and the order has not made to the Balance, marked added (ADR 0047)", () => {
+  it("adds what earlier weeks dated and the order has not made to the Balance, marked added (ADR 0048)", () => {
     // week 49 dated 10 and carried a 4 balance (its first sheet): 14 due before week 50; 12 painted -> 2 owed, not carried
     const t = engineWeeklyTracker(weekly, [row("MO/1", 20, item(15, 15, 12))], 50, 46368);
     expect(t.days.map((d) => d.label.startsWith("Balance") ? "bal" : d.iso)).toEqual(["bal", "2026-12-12"]);

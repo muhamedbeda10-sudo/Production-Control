@@ -50,7 +50,7 @@ describe("ADR 0029: weeklyPlanRows", () => {
 describe("ADR 0029: an imported week on the engine (fixture of 09-12, W31-W49)", () => {
   const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
   // W50: MO 48311 (in the TX plan, not in W49, nothing made) promised on Sat 12-12; MO 36609 (Delayed on W49's balance) not in it.
-  // Both owe what earlier sheets dated, so the sheet that forgot them carries it anyway (ADR 0047).
+  // Both owe what earlier sheets dated, so the sheet that forgot them carries it anyway (ADR 0048).
   const w50 = weeklyPlanRows(parseWeeklyPlan(sheet([{ bom: "B1", soi: "S01328-33", mo: "PF01/MO/48311", req: 2, days: [[0, 2, 2, 2, 2]] }])).lines, 50, 46368);
   const run = (weekly: Cell[][], rd: number) => {
     const out = ENG.computeAll({ ...inp, weekly, rd, shift: "Shift: Day + Night" });
