@@ -134,6 +134,16 @@ The day the line would finish an open **MO** at its pace: what the line still ha
 _Avoid_: forecast, ETA
 _Arabic_: الانتهاء المتوقع
 
+**Delay note**:
+What is typed on a **Delayed** **MO** for management: a reason from one fixed list, a recovery plan (one line) and an expected completion date (else the engine's computed one). Kept as an MO Follow-up row, newest up to the report day wins (ADR 0060).
+_Avoid_: comment, remark
+_Arabic_: سبب التأخير وخطة التعافي
+
+**Management report**:
+The report day for management, per **MO** of the three lines: planned vs done by shift, supplied to Area 2, remaining, status, **Achievement** and shortage, expected completion and **Delay note**; Dashboard › Management report and its Excel file (ADR 0060).
+_Avoid_: daily report (the sheet's Daily Report tab is another thing)
+_Arabic_: تقرير الإدارة اليومي
+
 **Closing**:
 Confirming on the ERP (Odoo) an **MO** the factory finished: a TR component when delivered, an LV or MB order when painted.
 _Avoid_: close-out (the old name)
