@@ -36,11 +36,11 @@ const TABS: TabId[] = ["overview", "days", "nesting", "actuals"];
 export function PlanView({ path, initialTab, initialDay }: { path: string; initialTab?: string; initialDay?: string }) {
   const plan = useApi(`plan:${path}`, () => api.plan(path));
   const ping = useApi("ping", api.ping);
-  const replan = useApi(`replan:${path}`, () => api.planReplan(path));      // ADR 0072: read once for Accept, Re-plan and the re-plan card
+  const replan = useApi(plan.data?.app_run ? `replan:${path}` : null, () => api.planReplan(path));      // ADR 0072: read once for Accept, Re-plan and the re-plan card
   const toast = useToast();
   const router = useRouter();
   // an address of the six-tab page still opens: Capacity is on Overview, the release check is the dialog
-  const [tab, setTab] = useState<TabId>((TABS.includes(initialTab as TabId) ? initialTab : "overview") as TabId);
+  const [selected, setTab] = useState<TabId>((TABS.includes(initialTab as TabId) ? initialTab : "overview") as TabId);
   const [checks, setChecks] = useState(initialTab === "check");
   const [day, setDay] = useState<string | undefined>(initialDay);
   const [nestRun, setNestRun] = useState<string | null>(null);
@@ -56,6 +56,7 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
     );
   }
   const p = plan.data;
+  const tab = !p.app_run && selected === "actuals" ? "overview" : selected;
   const k = planKpis(p);
   const curDay = day && p.days.includes(day) ? day : p.days[0];
   const openDay = (d: string) => { setDay(d); setTab("days"); };
@@ -65,7 +66,7 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
     { id: "overview", label: "Overview", icon: LayoutGrid },
     { id: "days", label: "Days", icon: CalendarDays, count: p.days.length },
     { id: "nesting", label: "Nesting", icon: Shapes },
-    ...(cutsHere || tab === "actuals" ? [{ id: "actuals", label: "Actual cuts", icon: ClipboardList }] : []),
+    ...(p.app_run && (cutsHere || tab === "actuals") ? [{ id: "actuals", label: "Actual cuts", icon: ClipboardList }] : []),
   ];
 
   return (
@@ -73,8 +74,8 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
       <PageTitle
         title={p.title ?? p.name}
         actions={<>
-          <AcceptPlan path={p.path} releaseOk={releaseState(p.check) === "ok"} cutsHere={cutsHere} rp={replan} onAccepted={() => { if (cutsHere) setTab("actuals"); }} />
-          <ReplanAction path={p.path} rp={replan} />
+          {p.app_run && <AcceptPlan path={p.path} releaseOk={releaseState(p.check) === "ok"} cutsHere={cutsHere} rp={replan} onAccepted={() => { if (cutsHere) setTab("actuals"); }} />}
+          {p.app_run && <ReplanAction path={p.path} rp={replan} />}
           <a className="btn btn-primary" href={urls.download(p.path)} download><Download size={15} aria-hidden />Excel</a>
           {p.flags_path && <a className="btn btn-secondary" href={urls.download(p.flags_path)} download title="Plan flags (Excel)"><FileWarning size={15} aria-hidden />Flags</a>}
           {/* only where the planner runs on this computer: the server has no screen to open a folder on (open_folder_here) */}
@@ -95,7 +96,7 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
         <Ltr className="truncate min-w-0 font-semibold text-foreground"><span title={p.path}>{p.title ?? p.name}</span></Ltr>
       </nav>
 
-      <BacklogConflicts path={p.path} />
+      {p.app_run && <BacklogConflicts path={p.path} />}
       <BalanceTrimmedTable path={p.path} />
       <CutAlreadyTable rows={p.cut_already} />
       <ReplanCard rp={replan.data} />

@@ -26,6 +26,17 @@ class Accept(unittest.TestCase):
         _w(os.path.join(f, 'app_run_params.json'), json.dumps(dict(run_id=f'R_{name}', demand='WEEK.xlsx', mode='auto', nesting=nesting, sheet=sheet)))
         return f'90_Plans/{name}/Cutting_Plan_TX_{name}_v1.xlsx'
 
+    def test_plan_source_requires_run_metadata(self):
+        from core import plans
+        rel = self.plan('TX_APP_old', False, 'RELEASE OK')
+        params = os.path.join(self.root, os.path.dirname(rel), 'app_run_params.json')
+        self.assertTrue(plans.list_plans(self.cfg)[0]['app_run'])
+        for invalid in ('{}', 'bad json'):
+            _w(params, invalid)
+            self.assertFalse(plans.list_plans(self.cfg)[0]['app_run'])
+        self.plan('renamed', False, 'RELEASE OK')
+        self.assertEqual([p['folder'] for p in plans.list_plans(self.cfg) if p['app_run']], ['renamed'])
+
     def rows(self):
         return self.c.execute('SELECT COUNT(*) FROM open_demand').fetchone()[0] + self.c.execute('SELECT COUNT(*) FROM open_demand_pieces').fetchone()[0]
 
