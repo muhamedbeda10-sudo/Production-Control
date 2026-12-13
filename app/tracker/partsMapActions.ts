@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { action } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
 import type { ProductLine } from "@/lib/domain/lines";
-import { NOT_LOADED, partsMapGaps, partsMapView, reviewMapChange, reviewPartsMap, saveMapChange, savePartsMap } from "@/lib/server/partsMap";
-import { partsMapBomSchema, partsMapGapsSchema, partsMapViewSchema, reviewMapChangeSchema, saveMapChangeSchema, savePartsMapSchema } from "@/lib/schemas/partsMap";
+import { importMap, NOT_LOADED, partsMapGaps, partsMapView, reviewMapChange, reviewPartsMap, saveMapChange, savePartsMap } from "@/lib/server/partsMap";
+import { pasteMapSchema, partsMapBomSchema, partsMapGapsSchema, partsMapViewSchema, reviewMapChangeSchema, saveMapChangeSchema, savePartsMapSchema } from "@/lib/schemas/partsMap";
 
 // Parts maps on Plan orders: the transformer BoMs with no Parts Map lines and a map seeded from the cutting library,
 // reviewed, then saved (#268); any map of a line shown, and its lines edited, added, voided or put back by hand, each
@@ -14,7 +14,7 @@ import { partsMapBomSchema, partsMapGapsSchema, partsMapViewSchema, reviewMapCha
 const PLAN_RIGHT = { can: "partsMap.edit", line: (): ProductLine => "TR" } as const;
 const ON_LINE = { can: "partsMap.edit", line: (i: { line: ProductLine }) => i.line } as const;
 const ON_CHANGE = { can: "partsMap.edit", line: (i: { change: { line: ProductLine } }) => i.change.line } as const;
-const SCREENS = ["/tracker", "/trace", "/dashboard", "/"];
+const SCREENS = ["/tracker/quality", "/tracker/assembly", "/tracker", "/trace", "/dashboard", "/"];
 const byOf = (user: { id: number; name: string | null; email: string | null }) => ({ id: user.id, name: user.name ?? user.email ?? null });
 
 /** The BoMs of the transformer plan (and `extra`: the new orders of a file under review) with no parts map. */
@@ -62,3 +62,11 @@ export const saveMapLine = action(saveMapChangeSchema, ON_CHANGE, async ({ chang
   for (const p of SCREENS) revalidatePath(p);
   return true;
 }, "save the change");
+
+export const pasteBomMap = action(pasteMapSchema, PLAN_RIGHT, async ({bom,data,confirm},{user})=>{
+  const r=await importMap(bom,data,confirm,byOf(user));
+  if ("error" in r) throw new UserError(r.error ?? "Invalid map");
+  if ("stale" in r) throw new UserError("The plan, papers or map changed. Review again.","stale");
+  if ("lines" in r) for(const p of SCREENS) revalidatePath(p);
+  return r;
+},"import an approved parts map");

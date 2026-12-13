@@ -3,6 +3,7 @@
 // of some parts only (D098), and the review text of each record (H5 S2).
 import { addTo, blank, ceil, col, eq, isNum, lc, stableSort, str, trimS, type Cell } from "./values";
 import { MB_PRESS, PLAN, SHOT, isWStep, planStageOf, type Line } from "./layout";
+import { invalidComponents } from "../../domain/rules/mapIntegrity";
 import { MB_PIECES } from "../../domain/rules/meterBoxPieces";
 import { productionRecords } from "./inputs/tables";
 import { moKey, partNos } from "./inputs/text";
@@ -51,9 +52,12 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
     return moIdx.hasOwnProperty(m) ? moIdx[m] : moIdx[s];
   }
   const pmap: Record<string, PartsMap> = {}, legName: Record<string, string> = {}, legKey: Record<string, boolean> = {}; // legKey: line|component|part # -> key part on any model of the line (D200)
+  // A broken specific map must also mask a generic fallback for this component.
+  const invalid = invalidComponents(I.pmap);
+  invalid.forEach((key) => { pmap[key] = {}; });
   I.pmap.forEach(function (r) {
-    const m = trimS(r.model), c = trimS(r.component), n = r.partNo, pcs = r.pcs; if (!m || !c || !isNum(n)) return;
-    (pmap[lc(m + '|' + c)] = pmap[lc(m + '|' + c)] || {})[n as number] = { name: str(r.name), pcs: isNum(pcs) && pcs > 0 ? pcs : 1, bent: eq(r.bent, 'Yes'), key: eq(r.key, 'Yes') };
+    const m = trimS(r.model), c = trimS(r.component), n = r.partNo, pcs = r.pcs; if (!m || !c || !isNum(n) || !isNum(pcs) || invalid.has(lc(m + '|' + c))) return;
+    (pmap[lc(m + '|' + c)] = pmap[lc(m + '|' + c)] || {})[n as number] = { name: str(r.name), pcs, bent: eq(r.bent, 'Yes'), key: eq(r.key, 'Yes') };
     legName[lc(c + '|' + n)] = str(r.name);
     const lk = lc(trimS(r.line) + '|' + c + '|' + n); legKey[lk] = !!legKey[lk] || eq(r.key, 'Yes');
   });

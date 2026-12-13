@@ -8,6 +8,7 @@ import { partsMapHref, traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, CornerDownRight, History, ListTree, Puzzle, Search, EyeOff } from "lucide-react";
+import { ViewTools, matchesFocus, inFocus, quickStatuses, type FocusProps } from "./ViewTools";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, MoreFilters, useSavedFilter } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { useClosedRows } from "@/components/useSetParam";
@@ -100,7 +101,7 @@ const ALWAYS_COLS: ColKey[] = ["required", "pct", "status"];
 
 type MenuTarget = { kind: "mo"; row: LvTrackerRow } | { kind: "group"; bom: string; members: LvTrackerRow[] };
 
-export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {}, head, barTools = null }: {
+export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTotal, prefs = {}, head, barTools = null }: FocusProps & {
   /** The box line on screen: the LV panels' plan or the meter boxes' (ADR 0026); `rows` are that line's alone. */
   line: BoxLine;
   /** The filter bar's tools: Record papers, for whom it is open (app/tracker/page.tsx). */
@@ -193,10 +194,10 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
 
   const filtered = useMemo(
     () => {
-      const base = filterLvTracker(rows, { q, month, product, status, week });
+      const base = filterLvTracker(rows, { q, month, product, status: inFocus(status) ? "open" : status, week }).filter(r=>matchesFocus(r,focus,status));
       return hideDone ? base.filter((r) => !lvDoneAt(r.state, picked)) : base;
     },
-    [rows, q, month, product, status, week, hideDone, picked]
+    [focus, rows, q, month, product, status, week, hideDone, picked]
   );
 
   const extraCount = [month, week, product, picked.length, hideDone].filter(Boolean).length;
@@ -464,7 +465,8 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} hasActive={hasActive} actions={barTools} exportHere={false}
         head={<><LinePicker mode="route" /><SearchBox value={q} onChange={setQ} placeholder="Search orders…" settle /></>}
       >
-        <FilterSelect label="Status" value={status || "open"} emptyValue="open" onChange={(v) => setStatus(v === "open" ? "" : v)} options={[{ value: "open", label: "Open" }, { value: "hold", label: `On hold (${rows.filter((r) => r.hold.onHold).length})` }, { value: "closed", label: `Closed (${closedTotal})` }, { value: "all", label: "All" }]} />
+        <FilterSelect label="Status" value={status || "open"} emptyValue="open" onChange={(v) => setStatus(v === "open" ? "" : v)} options={[{ value: "open", label: "Open" }, ...quickStatuses, { value: "hold", label: `On hold (${rows.filter((r) => r.hold.onHold).length})` }, { value: "closed", label: `Closed (${closedTotal})` }, { value: "all", label: "All" }]} />
+        {account && <ViewTools account={account} line={line}/>}
         <MoreFilters withExport active={extraCount}>
           <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
           {products.length > 1 && <SelectFilter label="Product" value={product} onChange={setProduct} options={products.map((p) => ({ value: p, label: p }))} />}

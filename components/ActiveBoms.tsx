@@ -22,7 +22,7 @@ import type { ActiveBom } from "@/lib/tracking/bomMap";
 
 const STATES = [
   { value: "delayed", label: "Delayed" }, { value: "missing", label: "Missing parts" }, { value: "started", label: "In progress" },
-  { value: "idle", label: "Not started" }, { value: "done", label: "Complete" }, { value: "nomap", label: "No parts map" },
+  { value: "idle", label: "Not started" }, { value: "done", label: "Complete" }, { value: "nomap", label: "No map · open" }, { value: "weekonly", label: "Weekly only" },
 ];
 const COLS: SheetCols<ActiveBom> = {
   bom: (b) => b.bom, mos: (b) => b.openMos, done: (b) => b.complete, qty: (b) => b.qty, at: (b) => b.at || null,
@@ -37,10 +37,10 @@ export function ActiveBoms({ line, boms, month, countedTo }: { line: ProductLine
   const scope = useMemo(() => boms.filter((b) => (!needle || b.bom.toLowerCase().includes(needle))
     && (!plan || (plan === "week" ? b.inWeek : b.inMonth))), [boms, needle, plan]);
   const shown = useMemo(() => scope.filter((b) => !state || (state === "delayed" ? b.delayed > 0
-    : state === "missing" ? b.missing > 0 : state === "nomap" ? !b.hasMap : b.state === state)), [scope, state]);
+    : state === "missing" ? b.missing > 0 : state === "weekonly" ? !b.openMos : state === "nomap" ? b.openMos > 0 && !b.hasMap : b.state === state)), [scope, state]);
   const sheet = useSheet(shown, COLS);
   const limit = useRowLimit(sheet.rows);
-  const totals = useMemo(() => ({ delayed: scope.filter((b) => b.delayed).length, missing: scope.filter((b) => b.missing).length, noMap: scope.filter((b) => !b.hasMap).length }), [scope]);
+  const totals = useMemo(() => ({ delayed: scope.filter((b) => b.delayed).length, missing: scope.filter((b) => b.missing).length, noMap: scope.filter((b) => b.openMos > 0 && !b.hasMap).length }), [scope]);
   const reset = () => { sheet.clear(); setQ(""); setState(""); setPlan(""); };
   const active = sheet.filtered || !!(q || state || plan);
 
@@ -61,7 +61,7 @@ export function ActiveBoms({ line, boms, month, countedTo }: { line: ProductLine
           { id: "", label: "Active BOMs", count: scope.length, icon: Boxes, hue: "brand" },
           { id: "delayed", label: "Delayed", count: totals.delayed, icon: CalendarClock, hue: "bad" },
           { id: "missing", label: "Missing parts", count: totals.missing, icon: CircleAlert, hue: "warn" },
-          { id: "nomap", label: "No parts map", count: totals.noMap, icon: Unlink, hue: "info" },
+          { id: "nomap", label: "No map · open", count: totals.noMap, icon: Unlink, hue: "info" },
         ].map(({ id, label, count, icon: Icon, hue }) => (
           <button key={id} type="button" className="trace-stat" data-hue={hue} aria-pressed={state === id}
             onClick={() => setState(state === id ? "" : id)}>

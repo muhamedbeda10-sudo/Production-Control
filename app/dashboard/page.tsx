@@ -1,10 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AlertTriangle, Cog, Info, Truck, Users } from "lucide-react";
-import { guardTab } from "@/lib/server/auth";
+import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { noAttendanceOfDay, reportFor } from "@/lib/server/tracking";
 import { userMessage } from "@/lib/server/errors";
-import { ENG } from "@/lib/tracking/engine";
+import { ENG, orderPartsOf } from "@/lib/tracking/engine";
 import { factoryDayISO, isoOf, parseISODate } from "@/lib/domain/dates";
 import { SHIFTS } from "@/lib/tracking/days";
 import { DASH_STAGES, DAY_STEPS, dashMonths, dashView, delayedCount, type DashLine } from "@/lib/tracking/dashboard";
@@ -21,6 +21,7 @@ import { DashboardBar } from "@/components/dashboard/DashboardBar";
 import { DashFrame } from "@/components/dashboard/DashFrame";
 import { ReportExcelButton } from "@/components/report/ReportExcelButton";
 import { formatDate, formatDateTime, formatFigure, formatPercent } from "@/lib/domain/format";
+import { canSeePath } from "@/lib/domain/tabs";
 import type { ProductLine } from "@/lib/domain/lines";
 
 // The Dashboard (Beda 09-12 17:23): a page of its own. The sheet Dashboard's concept — plan status per line, the report
@@ -68,6 +69,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const months = dashMonths(rep.out, ENG.monthsSort as (l: string[]) => string[]);
   const month = sp.month && months.includes(sp.month) ? sp.month : null;
   const v = dashView(rep.out, month);
+  const hidden = hiddenTabsOf(await getCurrentUser());
+  const blocks = orderPartsOf(rep.out).filter(b=>!month || b.month===month);
+  const projected = new Map(rep.out.result.orders.map(o=>[o.key,o.projectedFinish]));
   const delayed = delayedCount(v); // the tiles' figure: the list below shows the oldest DASH_DEL of them (#274)
   const day = rep.rd !== null ? isoOf(rep.rd) : "";
   const days = rep.days.map((d) => ({ iso: isoOf(d), label: dayText(d) }));
@@ -124,6 +128,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 {l.none ? "—" : fmt(l.delayed)} delayed
               </Badge>
             );
+            const line = LINE_OF_DASH[l.key];
+            const open = blocks.filter(b=>b.line===l.key && b.status!=="Finished" && b.plannedQty>0);
+            const delaysByStage = new Map<string,Set<string>>();
+            for (const b of open) for (const c of b.components) {
+              const stage=c.stages.find(s=>s.left>0 && s.stage && s.stage!=="Delivery");
+              if (!stage) continue;
+              const mos=delaysByStage.get(stage.stage) ?? new Set<string>();
+              mos.add(b.mo);
+              delaysByStage.set(stage.stage,mos);
+            }
+            const top=[...delaysByStage].sort((a,b)=>b[1].size-a[1].size)[0];
+            const missing = new Set(open.filter(b=>b.components.some(c=>c.stages.some(s=>s.stage!=="Delivery" && s.parts.some(p=>p.missing)))).map(b=>b.mo)).size;
             return (
               <article key={l.key} className="dash-plan" aria-label={l.name}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -156,6 +172,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   </span>
                   <Meter value={l.achievement ?? 0} color={LINE_COLOR[l.key]} />
                 </Link>
+                {canSeePath(hidden,"/tracker",line) && <div className="flex justify-between gap-2 text-xs text-brand-ink font-semibold">
+                  {top && <Link prefetch={false} href={"/tracker/assembly?"+new URLSearchParams({line,stage:top[0]})}>{top[0]} · {top[1].size} MOs waiting</Link>}
+                  <Link prefetch={false} href={"/tracker/assembly?"+new URLSearchParams({line,filter:"missing"})}>{missing} MOs missing parts</Link>
+                </div>}
               </article>
             );
           })}
@@ -263,8 +283,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <Section title={`Delayed MOs · ${fmt(delayed)}`} sub={`${scope} · ${delayed > v.delayed.length ? `the ${v.delayed.length} oldest listed` : "oldest due first"} · tap an MO for its trace`}>
         {v.delayed.length === 0 ? <TableEmpty framed title="No delayed MOs" /> : (
-          <Table head={["MO", "SOI", "Line", "Planned", "Done", "Left", "Due", "Days late", "Achieved", "Why late", "Still open"]}>
+          <Table head={["MO", "SOI", "Line", "Planned", "Done", "Left", "Due", "Projected finish", "Days late", "Achieved", "Why late", "Still open"]}>
             {v.delayed.map((d, i) => {
+              const projection = blocks.filter(b=>b.line===d.key && b.mo===d.mo).map(b=>projected.get(b.key));
+              const finish=projection.length===1 ? projection[0] : null;
               const first = !anchored.has(d.key) && !!anchored.add(d.key);
               return (
                 <tr key={`${d.mo}|${i}`} id={first ? `delayed-${d.key}` : undefined} className="border-t scroll-mt-24">
@@ -275,6 +297,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   <td className="p-2 tabnum">{fmt(d.done)}</td>
                   <td className="p-2 tabnum font-semibold">{fmt(d.left)}</td>
                   <td className="p-2 whitespace-nowrap">{dueText(d.due)}</td>
+                  <td className="p-2 whitespace-nowrap">{typeof finish==="number" ? formatDate(isoOf(finish)) : "—"}</td>
                   <td className="p-2 tabnum font-bold text-bad-fg">{d.daysLate ?? "—"}</td>
                   <td className={`p-2 tabnum ${pctClass(d.achieved)}`}>{formatPercent(d.achieved)}</td>
                   <td className="p-2 text-xs whitespace-nowrap"><span className="inline-flex items-center gap-1"><AlertTriangle size={12} className="text-bad-fg" aria-hidden />{d.why}</span></td>

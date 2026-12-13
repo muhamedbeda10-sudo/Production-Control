@@ -14,6 +14,7 @@ import { LinePicker } from "@/components/LinePicker";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { MtrNote, NoPartsMapNote, UnplacedShotNote } from "@/components/MtrNote";
 import { PrintScope } from "@/components/PrintHeader";
+import { ViewTools, matchesFocus, inFocus, quickStatuses, type FocusProps } from "./ViewTools";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, MoreFilters, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
@@ -127,7 +128,7 @@ const STAGE_OPTS = TRACKER_STAGE_ORDER.map((value) => ({ value, label: deptLabel
 type MenuTarget = { kind: "mo"; row: MasterTrackerRow } | { kind: "group"; bom: string; members: MasterTrackerRow[] };
 
 const NO_BOMS: readonly string[] = [];
-export function MasterTrackerTable({
+export function MasterTrackerTable({ account, focus,
   rows,
   hasClosed,
   closedTotal,
@@ -139,7 +140,7 @@ export function MasterTrackerTable({
   papersTo = null,
   countedTo = null,
   shotUnplaced = null,
-}: {
+}: FocusProps & {
   /** The last day the MTR has a delivery on, the newest paper day and the day the figures count to (ISO): the note under
    *  the cards (MtrNote). */
   mtrTo?: string | null;
@@ -257,10 +258,10 @@ export function MasterTrackerTable({
   const madeStages = stages;
   const listed = useMemo(
     () => {
-      const base = filterMasterTracker(rows, { q, month, status, week });
+      const base = filterMasterTracker(rows, { q, month, status: inFocus(status) ? "open" : status, week }).filter(r=>matchesFocus(r,focus,status));
       return hideDone ? base.filter((r) => !masterDoneAt(r, madeStages)) : base;
     },
-    [rows, q, month, status, week, hideDone, madeStages]
+    [focus, rows, q, month, status, week, hideDone, madeStages]
   );
   const noMapRows = useMemo(() => noPartsMapRows(listed, noMap), [listed, noMap]);
   const filtered = noMapOnly ? noMapRows : listed;
@@ -383,12 +384,13 @@ export function MasterTrackerTable({
           emptyValue="open"
           onChange={(v) => setStatus(v === "open" ? "" : v)}
           options={[
-            { value: "open", label: "Open" },
+            { value: "open", label: "Open" }, ...quickStatuses,
             { value: "closed", label: `Closed (${closedTotal})` },
             { value: "hold", label: `On hold (${holdCount})` },
             { value: "all", label: "All" },
           ]}
         />
+        {account && <ViewTools account={account} line="TR"/>}
         <MoreFilters withExport active={extraCount}>
           <SelectFilter
             label="Plan month"

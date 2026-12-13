@@ -8,7 +8,7 @@ import { N, blank, col, eq, isNum, lc, padRow, str, trimS, fmtInt, type Cell, ty
 import { fmtDMY, monthLabel } from "../dates";
 import { PLAN, STAGE_ORDER, type Line } from "../layout";
 import { keyMark } from "./format";
-import { isNK, mapFor } from "../stages";
+import { numsOf, mapFor } from "../stages";
 import { nextUnitMarks } from "../../../domain/rules/nextUnit";
 import type { OrderStage, Order, PartsMap, Placed, PlanOut, CalcNum, PcsGot, LogView, OrderPart, OrderParts, OrderPartsComponent, OrderPartsStage } from "../types";
 
@@ -91,9 +91,10 @@ export function detailsReport(ctx: DetailsReportDeps) {
           const byParts = o.tab === 'TX' && eq(c.stage, 'Cutting') || partStages[lc(o.tab + '|' + str(c.stage) + '|' + str(c.part))] === true;
           const map = g ? g.map : (byParts && units < c.qty ? mapFor(pmap, o.bom || o.fg, o.fg, o.line, c.part) : null);
           if (!map) return;
+          const required = new Set(numsOf({ map, stage: c.stage }));
           Object.keys(map).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
             const p = map[n].pcs, need = c.qty * p, d = pcsDone(c, map, n, units, g ? g.loose[n] : 0, 1e12), conv = !!(g && g.conv);
-            const part: OrderPart = { no: conv ? null : n, name: conv ? str(c.part) : map[n].name || legName[lc(str(c.part) + '|' + n)] || '', key: !isNK(map, n), perUnit: p, needed: need, done: d, left: need - d, next: null, missing: false };
+            const part: OrderPart = { no: conv ? null : n, name: conv ? str(c.part) : map[n].name || legName[lc(str(c.part) + '|' + n)] || '', key: required.has(n), perUnit: p, needed: need, done: d, left: need - d, next: null, missing: false };
             push(['D', '', '', '', '', '', part.no ?? '', conv ? part.name : part.name + keyMark(map, n), p, need, d, need - d], canC(c.part));
             st.parts.push(part);
           });
