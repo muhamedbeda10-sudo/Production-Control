@@ -111,7 +111,7 @@
     "lib/server/ai/guides/planning.ts": 2,
     "lib/server/ai/tools/capacity.ts": 3,
     "lib/tracking/excelReport.ts": 1,
-    "lib/tracking/intake.ts": 6,
+    "lib/tracking/intake.ts": 5,
     "lib/tracking/planUpload.ts": 1,
     "lib/tracking/recordingLog.ts": 3,
     "lib/tracking/sheetInputs.ts": 1

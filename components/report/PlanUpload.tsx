@@ -6,13 +6,12 @@ import { Select, Checkbox, Segmented } from "@/components/primitives";
 import { TableFrame } from "@/components/DataTable";
 import { useRef, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
-import { CalendarPlus, Sparkles } from "lucide-react";
+import { CalendarPlus } from "lucide-react";
 import { Modal, ModalActions } from "@/components/Modal";
-import { confirmOrder, confirmPlanUpload, findPlanColumns, orderForm, reviewOrder, reviewPlanUpload, type AnyTypedOrder, type PlanIssues, type PlanKind } from "@/app/tracker/planUploadActions";
+import { confirmOrder, confirmPlanUpload, orderForm, reviewOrder, reviewPlanUpload, type AnyTypedOrder, type PlanIssues, type PlanKind } from "@/app/tracker/planUploadActions";
 import type { TypedOrder } from "@/lib/tracking/planUpload";
 import type { TypedBoxOrder } from "@/lib/tracking/boxPlanUpload";
 import type { PlanReview } from "@/lib/server/tracking";
-import { usdText } from "@/lib/domain/ai";
 import { moShort } from "@/lib/domain/mo";
 import { formatFigure } from "@/lib/domain/format";
 import { screenLineOf } from "@/lib/domain/lines";
@@ -51,33 +50,8 @@ function Section({ title, count, note, children }: { title: string; count: numbe
   );
 }
 
-type ColumnsFound = Extract<Awaited<ReturnType<typeof findPlanColumns>>, { ok: true }>["data"];
-/** A refusal, read for the issues (and the layout flag) it may carry as its detail (ADR 0035). */
+/** A refusal, read for the issues it may carry as its detail (ADR 0035). */
 type MayCarry = { detail?: PlanIssues };
-/** A blank cell: a dash on screen, "none" to a screen reader. */
-const None = () => <><span aria-hidden>—</span><span className="sr-only">none</span></>;
-/** The columns the AI found in a file whose layout changed (#248): checked by the server, shown before they are used. */
-function ColumnsView({ found }: { found: ColumnsFound }) {
-  return (
-    <section className="rounded-card border" aria-label="The columns the AI found">
-      <h3 className="bg-surface-2 px-3 py-2 text-sm font-bold">
-        The columns the AI found<span className="ms-2 text-xs font-normal text-muted">orders from row {found.answer.firstRow} · {usdText(found.costUsd)} · the app reads every figure itself</span>
-      </h3>
-      <TableFrame enlarge={false}>
-      <table className="w-full min-w-[420px] border-collapse text-center text-sm">
-        <thead><tr className="text-xs text-muted"><th scope="col" className="px-2 py-1">Field</th><th scope="col" className="px-2 py-1">Column</th><th scope="col" className="px-2 py-1">Its header in the file</th></tr></thead>
-        <tbody>
-          {found.view.map((v) => (
-            <tr key={v.field} className="border-t"><td className="px-2 py-1">{v.field}</td><td className="px-2 py-1 font-mono font-semibold">{v.column ?? <None />}</td><td className="px-2 py-1">{v.header || <None />}</td></tr>
-          ))}
-        </tbody>
-      </table>
-      </TableFrame>
-      {found.answer.note && <p className="border-t px-3 py-2 text-xs text-muted">{found.answer.note}</p>}
-    </section>
-  );
-}
-
 /** The units already done on an order a change moves (#400): they go elsewhere ("Orders whose figures move"). */
 const DoneNote = ({ done }: { done: number }) => (done > 0
   ? <span className="block font-semibold text-warn-fg">{formatFigure(done)} unit{done === 1 ? "" : "s"} already done on this order: see where they go under “Orders whose figures move”</span>
@@ -259,9 +233,7 @@ export function PlanOrders({ plans, onClose }: { plans: readonly PlanKind[]; onC
   /** The plan months the MO found sits in: two or more, the person picks which month's row to change (REC-7). */
   const [split, setSplit] = useState<string[]>([]);
   const [review, setReview] = useState<PlanReview | null>(null);
-  const [error, setError] = useState<{ text: string; issues?: string[]; layout?: true } | null>(null);
-  /** The AI's column map of a file refused for its layout: shown, then sent with Review and Confirm. */
-  const [aiCols, setAiCols] = useState<ColumnsFound | null>(null);
+  const [error, setError] = useState<{ text: string; issues?: string[] } | null>(null);
   const [done, setDone] = useState<string | null>(null);
   /** A file's model differences ticked to apply (#400), by MO. */
   const [fix, setFix] = useState<ReadonlySet<string>>(new Set());
@@ -270,7 +242,7 @@ export function PlanOrders({ plans, onClose }: { plans: readonly PlanKind[]; onC
   const [busy, start] = useTransition();
   const pick = useRef<HTMLInputElement>(null);
 
-  const reset = () => { setFile(null); setOrder(BLANK); setBox(BOX_BLANK); setFound(null); setSplit([]); setReview(null); setError(null); setDone(null); setAiCols(null); setFix(new Set()); setReason(""); if (pick.current) pick.current.value = ""; };
+  const reset = () => { setFile(null); setOrder(BLANK); setBox(BOX_BLANK); setFound(null); setSplit([]); setReview(null); setError(null); setDone(null); setFix(new Set()); setReason(""); if (pick.current) pick.current.value = ""; };
   const close = () => { if (!busy) onClose(); };
   const typed = (): AnyTypedOrder => (plan === "TX" ? { plan, order } : { plan, order: box });
   const mo = plan === "TX" ? order.mo : box.mo;
@@ -278,7 +250,6 @@ export function PlanOrders({ plans, onClose }: { plans: readonly PlanKind[]; onC
     const fd = new FormData();
     fd.set("plan", plan);
     if (file) fd.set("file", file);
-    if (aiCols) fd.set("columns", JSON.stringify(aiCols.answer));
     for (const mo of ticked) fd.append("fix", mo);
     for (const [k, v] of Object.entries(extra)) fd.set(k, v);
     return fd;
@@ -323,14 +294,6 @@ export function PlanOrders({ plans, onClose }: { plans: readonly PlanKind[]; onC
       else setError({ text: r.error, ...(r as MayCarry).detail });
     });
   }
-  /** The file was refused for its layout: the AI is asked which column holds each field. */
-  function askAi() {
-    start(async () => {
-      const r = await findPlanColumns(form());
-      if (r.ok) { setAiCols(r.data); setError(null); }
-      else setError({ text: r.error, issues: (r as MayCarry).detail?.issues, layout: true }); // the file is still refused: the AI may be asked again
-    });
-  }
   function confirm() {
     if (!review) return;
     setError(null);
@@ -369,7 +332,7 @@ export function PlanOrders({ plans, onClose }: { plans: readonly PlanKind[]; onC
             )}
             {editing && mode === "file" && (
               <div className="flex flex-wrap items-center gap-3">
-                <input ref={pick} type="file" accept=".xlsx,.xlsm,.xls" className="text-sm" disabled={busy} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(null); setAiCols(null); }} aria-label="The plan file" />
+                <input ref={pick} type="file" accept=".xlsx,.xlsm,.xls" className="text-sm" disabled={busy} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(null); }} aria-label="The plan file" />
                 <span className="text-xs text-muted">{FILE_HINT[plan]}</span>
               </div>
             )}
@@ -382,14 +345,6 @@ export function PlanOrders({ plans, onClose }: { plans: readonly PlanKind[]; onC
                 {error.issues && <ul className="mt-1 list-disc ps-5">{error.issues.slice(0, 12).map((i) => <li key={i}>{i}</li>)}</ul>}
               </div>
             )}
-            {error?.layout && (
-              <div className="flex flex-wrap items-center gap-3">
-                <button type="button" className="btn btn-ghost btn-sm" onClick={askAi} disabled={busy}><Sparkles size={15} aria-hidden /> {busy ? "Asking the AI…" : "Let the AI find the columns"}</button>
-                <span className="text-xs text-muted">The AI only says which column is which; the app reads the numbers, and you review them before Confirm.</span>
-              </div>
-            )}
-            {aiCols && editing && <ColumnsView found={aiCols} />}
-            {aiCols && review && <p role="status" className="text-xs text-muted">Read with the columns the AI found.</p>}
             {done && <p role="status" className="rounded-lg border bg-ok-bg p-3 text-sm font-semibold text-ok-fg">{done}</p>}
             {why && (
               <label className="flex flex-col gap-1 text-xs font-semibold">
@@ -402,8 +357,7 @@ export function PlanOrders({ plans, onClose }: { plans: readonly PlanKind[]; onC
           <ModalActions>
             <button type="button" className="btn btn-ghost" onClick={close} disabled={busy}>{review ? "Cancel" : "Close"}</button>
             {(review || done) && <button type="button" className="btn btn-ghost" onClick={() => toMode(mode)} disabled={busy}>{mode === "file" ? "Another file" : "Another order"}</button>}
-            {editing && aiCols && <button type="button" className="btn btn-primary" onClick={() => read()} disabled={busy}>{busy ? "Checking…" : "Use these columns"}</button>}
-            {editing && !aiCols && <button type="button" className="btn btn-primary" onClick={() => read()} disabled={busy || (mode === "file" ? !file : !mo.trim())}>{busy ? "Checking…" : "Review"}</button>}
+            {editing && <button type="button" className="btn btn-primary" onClick={() => read()} disabled={busy || (mode === "file" ? !file : !mo.trim())}>{busy ? "Checking…" : "Review"}</button>}
             {review && changes > 0 && <button type="button" className="btn btn-primary" onClick={confirm} disabled={busy || (!!why && !reason.trim())}>{busy ? "Saving…" : `Confirm ${changes} change${changes === 1 ? "" : "s"}`}</button>}
           </ModalActions>
         </Modal>

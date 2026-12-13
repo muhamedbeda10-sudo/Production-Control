@@ -1,7 +1,6 @@
 {
   "domain-imports-up": {
-    "lib/domain/audit.ts": 1,
-    "lib/domain/planColumns.ts": 1
+    "lib/domain/audit.ts": 1
   },
   "engine-imports-out": {},
   "engine-in-client": {},
@@ -38,7 +37,6 @@
     "app/admin/workers/actions.ts": 1,
     "app/ai/actions.ts": 1,
     "app/ai/page.tsx": 1,
-    "app/api/ai/plan-import/route.ts": 1,
     "app/api/automations/tick/route.ts": 1,
     "app/api/planning/machines/route.ts": 1,
     "app/api/report/read/route.ts": 1,
@@ -52,8 +50,7 @@
     "app/prefs/actions.ts": 1,
     "app/profile/actions.ts": 1,
     "app/shifts/downtimeActions.ts": 2,
-    "app/shifts/historyActions.ts": 2,
-    "app/tracker/planUploadActions.ts": 1
+    "app/shifts/historyActions.ts": 2
   },
   "rules-import-nothing": {}
 }
