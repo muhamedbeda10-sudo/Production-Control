@@ -3071,15 +3071,6 @@ html.dark .logo-on-dark { display: block; }
 .menu-row-danger:hover:not(:disabled) { background-color: var(--bad-bg); }
 .drawer-link { font-size: 14px; }
 
-/* ---- the AI reading a file (components/AiReadingCard.tsx) and its questions / notes as cards: the plan import,
-   the daily sheet, the photo reader ---- */
-.ai-tone-tile { --tone: var(--viz-4); --tone-ink: var(--viz-4-ink); }
-.ai-tone-ink { color: color-mix(in srgb, var(--viz-4) 72%, var(--foreground)); }
-.plan-ask-banner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--viz-4) 40%, var(--border)); background: color-mix(in srgb, var(--viz-4) 9%, var(--surface)); }
-.plan-bubble { font-size: var(--fs-body, 0.875rem); line-height: 1.6; padding: var(--sp-2) var(--sp-3); border-radius: 12px; border-start-start-radius: 4px; background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.plan-bubble-me { max-width: 85%; background: var(--brand-light); color: var(--foreground); border-start-start-radius: 12px; border-start-end-radius: 4px; }
-.plan-composer { position: sticky; bottom: calc(-1 * var(--sp-4, 16px)); margin: var(--sp-3) calc(-1 * var(--sp-4, 16px)) calc(-1 * var(--sp-4, 16px)); padding: var(--sp-3) var(--sp-4); display: grid; gap: var(--sp-2); background: var(--surface); border-top: 1px solid var(--border); }
-
 /* Planning in its frame (app/planner): the page's height less the bar and main's padding */
 .planner-frame { height: var(--page-fill); min-height: 28rem; }
 

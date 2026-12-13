@@ -20,7 +20,7 @@ export default async function UsersPage() {
       // its API tokens (ADR 0076), newest first, never their hashes
       apiTokens: { orderBy: { id: "desc" }, omit: { hash: true, userId: true } },
     },
-    });
+  });
   const now = new Date();
   const rows = users.map(({ apiTokens, ...u }) => ({
     ...u,

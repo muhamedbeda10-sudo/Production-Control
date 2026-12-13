@@ -21,7 +21,7 @@ const NEXT = path.join(ROOT, ".next");
 const BASELINE = path.join(ROOT, "tests/guards/baseline/bundleBudget.json");
 const KB = 1000;
 const BUDGET = 250;
-const WIDER = { "/tracker": 300, "/ai": 300 }; // the Plan Tracker and the assistant (docs/performance.md 3)
+const WIDER = { "/tracker": 300 }; // the Plan Tracker (docs/performance.md 3)
 const NOISE = 0.5; // kB an exception may move by with no change of its own (chunk names are hashes, gzip shifts a little)
 const write = process.argv.includes("--write");
 

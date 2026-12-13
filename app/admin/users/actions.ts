@@ -53,7 +53,6 @@ export const updateUserPerms = action(updateUserPermsSchema, "owner", async (inp
   const target = await userOf(input.id);
   // the owner's own account keeps its standing; only its subscriptions change
   const isAdmin = target.isOwner ? target.isAdmin : input.isAdmin;
-  // the owner always has the assistant — nothing of theirs to save there
   const whatsapp = await whatsappOf(input, target.id);
   await prisma.user.update({ where: { id: target.id }, data: { isAdmin, perms: serializePerms(input.perms), hiddenTabs: hiddenScreensOf(input), whatsapp } });
   revalidatePath("/admin/users");
