@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-13 morning (dev `1606cc4` into master: a meter box's door glass holders are bent)
+## 2026-12-13 morning (`cb67148`, dev `1606cc4` into master: a meter box's door glass holders are bent)
 
 Deploy notes: migration `20261220090000_mb_glass_bending` changes data only (clears the '-' in the MB orders' Glass Bending cells, adds 6 count rows), every row in the Change history; no manual backup (Beda 13-12: release at once; Coolify's 02:00 UTC nightly backup stands).
 
