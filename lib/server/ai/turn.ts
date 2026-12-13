@@ -10,6 +10,8 @@ import { toolsFor } from "@/lib/server/ai/tools";
 import { reserveChatTurn } from "@/lib/server/ai/chatReservation";
 import { AI_DENY_TEXT, AI_MAX_QUESTION, photoPlaceholder, questionContext, type AiChannel } from "@/lib/domain/ai";
 import { photoNote, type TurnImage } from "@/lib/server/ai/chatPhotos";
+import { fileNote, type TurnFile } from "@/lib/server/ai/chatFiles";
+import { filePlaceholder } from "@/lib/domain/chatFiles";
 import type { AiPageContext } from "@/lib/domain/aiScreen";
 import { getActiveLine } from "@/lib/server/line";
 import { factoryDayISO } from "@/lib/domain/dates";
@@ -81,14 +83,16 @@ export interface TurnOutcome {
   text: string;
 }
 
-/** The kept chat's messages with each photo named in place of its bytes. */
-export function withoutImages<T extends { content: ContentBlockParam[] | string }>(messages: T[], images: readonly TurnImage[]): T[] {
-  if (images.length === 0) return messages;
-  let n = 0;
-  return messages.map((m) => {
-    if (!Array.isArray(m.content) || !m.content.some((b) => b.type === "image")) return m;
-    return { ...m, content: m.content.map((b): ContentBlockParam => (b.type === "image" ? { type: "text", text: photoPlaceholder(images[n++]?.fileId ?? "?") } : b)) };
-  });
+/** The kept chat's messages with each photo and each file named in place of its bytes (in the order they were sent). */
+export function withoutImages<T extends { content: ContentBlockParam[] | string }>(messages: T[], images: readonly TurnImage[], files: readonly TurnFile[] = []): T[] {
+  if (images.length === 0 && files.length === 0) return messages;
+  let n = 0, f = 0;
+  const named = (b: ContentBlockParam): ContentBlockParam => {
+    if (b.type === "image") return { type: "text", text: photoPlaceholder(images[n++]?.fileId ?? "?") };
+    if (b.type === "document") { const file = files[f++]; return { type: "text", text: filePlaceholder(file?.fileId ?? "?", file?.name ?? "file") }; }
+    return b;
+  };
+  return messages.map((m) => (Array.isArray(m.content) && m.content.some((b) => b.type === "image" || b.type === "document") ? { ...m, content: m.content.map(named) } : m));
 }
 
 interface TurnAsk {
@@ -97,6 +101,8 @@ interface TurnAsk {
   /** A line about the channel for the model (how to shape the answer), after the app's context. */
   channelNote?: string;
   images?: readonly TurnImage[];
+  /** A PDF, a workbook or a CSV sent with the question (ADR 0075). */
+  files?: readonly TurnFile[];
 }
 
 /** An opened turn made ready to answer: the question with the app's context (and what the person decided on this
@@ -111,14 +117,15 @@ export async function prepareTurn(turn: OpenTurn, o: TurnAsk) {
   // the old look-ups' big results folded (lib/domain/aiHistory) — the chat as kept is not touched
   const kept = turn.earlier.map((m) => ({ role: m.role as AiMessageParam["role"], content: m.content as unknown as AiMessageParam["content"] }));
   const history: AiMessageParam[] = trimHistory(kept);
-  const images = o.images ?? [];
+  const images = o.images ?? [], files = o.files ?? [];
   // each photo named by its file #, so a tool can keep it (propose_record_papers' photo_file_id)
-  const context = [questionContext({ askedBy: user.name, now, line }), decided.note, [o.channelNote, ...images.map(photoNote)].filter(Boolean).join("\n")].filter(Boolean).join("\n\n");
+  const context = [questionContext({ askedBy: user.name, now, line }), decided.note, [o.channelNote, ...images.map(photoNote), ...files.map(fileNote)].filter(Boolean).join("\n")].filter(Boolean).join("\n\n");
   const question = questionMessages(o.question.trim(), context, o.page);
-  if (images.length > 0 && Array.isArray(question[0].content)) {
-    question[0] = { ...question[0], content: [...images.map((i): ContentBlockParam => ({ type: "image", source: { type: "base64", media_type: i.mediaType, data: i.base64 } })), ...question[0].content] };
+  if ((images.length > 0 || files.length > 0) && Array.isArray(question[0].content)) {
+    const sent = [...images.map((i): ContentBlockParam => ({ type: "image", source: { type: "base64", media_type: i.mediaType, data: i.base64 } })), ...files.map((x) => x.block)];
+    question[0] = { ...question[0], content: [...sent, ...question[0].content] };
   }
-  return { turn, now, hidden, line, decided, tools, history, question, images, page: o.page ?? null };
+  return { turn, now, hidden, line, decided, tools, history, question, images, files, page: o.page ?? null };
 }
 
 /** A turn that could not start: its place is given back, nothing spent. */
@@ -153,7 +160,7 @@ export async function answerTurn(p: Awaited<ReturnType<typeof prepareTurn>>, o: 
   if (!result) return { costUsd: 0, totalMs: Date.now() - startedAt, error: NOT_FINISHED, text: "" };
   // each call priced on its own, at the model that served it; a stopped call counted all the same
   const cost = result.costUsd;
-  const keep = withoutImages(result.added, p.images);
+  const keep = withoutImages(result.added, p.images, p.files);
   let finalError = result.error;
   try {
     await prisma.$transaction([

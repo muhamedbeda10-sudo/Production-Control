@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Added
+- **The assistant reads a PDF, Excel or CSV and saves a BoM's parts on one card** (#586, ADR 0075; TR: LV and MB have no cut parts in the Planning library). A paperclip beside the chat's camera sends a PDF (drawings, a parts list), a workbook or a CSV with the question, up to 10 MB. The assistant reads it (a PDF's pages and drawings, a workbook's sheets) with that question only, and the chat keeps it as a file. A BoM's whole cut-parts list is now one approval card (`propose_library_parts`, add or replace), checked as Admin › Planning library checks a row, numbered and saved in one go, every row in the Change history. With the seeded parts map that makes two cards for a BoM, not one per part. A standard part the drawings name but don't draw is copied from another BoM in the library that has it, or named as missing. WhatsApp still takes photos only.
+
 ## 2026-12-13 midday (`e6f094e`, dev `f8e71e1` into master: the Excel report's Sources tab is the sheet's again)
 
 Deploy notes: no migration, no planner change; the app only. Live 13-12 at 08:39 Riyadh (the Deploy run's `/api/version` check). Master also took #552 (merged into master 08:10, not on dev): this release merged it in, and this docs PR brings it to dev.

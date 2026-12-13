@@ -16,3 +16,12 @@ export const libraryChangeSchema = z.object({
   cells: z.array(z.string().max(2000)).max(40).nullable(),
 });
 export type LibraryChangeInput = z.infer<typeof libraryChangeSchema>;
+
+/** A BoM's cut parts at once (the assistant's propose_library_parts): added to its parts, or put in place of them all.
+ *  Each row = the file's cells in the columns' order (part_id / model_id may be blank: numbered / the model). */
+export const libraryPartsSchema = z.object({
+  model: text(120),
+  mode: z.enum(["add", "replace"]),
+  rows: z.array(z.array(z.string().max(2000)).max(40)).min(1, { error: "No parts to save." }).max(400, { error: "At most 400 parts at once." }),
+});
+export type LibraryPartsInput = z.infer<typeof libraryPartsSchema>;

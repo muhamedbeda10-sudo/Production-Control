@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { filePlaceholder } from "./chatFiles";
 import { PERM_KEYS } from "./permissions";
 import { AI_PERM_TABLES, blockedTablesForPerms, chatKeepDaysOf, aiDecision, aiEffort, aiRow, aiVisible, AI_ESTIMATE_OUT_PER_SEC, blockedTableIn, callUsage, unfinishedTokens, blockedTablesFor, conversationTitle, costUsd, displayTurns, photoPlaceholder, withModelsByTime, formatRows, jsonSafe, monthStart, prepareSql, questionContext, readerUrl, usdText, type AiGate } from "./ai";
 
@@ -191,6 +192,10 @@ describe("conversationTitle / displayTurns", () => {
   it("shows the photo a question went with by its file #, the question as asked", () => {
     const turns = displayTurns([{ role: "user", content: [{ type: "text", text: photoPlaceholder(12) }, { type: "text", text: "(ctx)" }, { type: "text", text: "سجل الورقة" }] }]);
     expect(turns).toEqual([{ role: "user", text: "سجل الورقة", lookups: [], photo: 12 }]);
+  });
+  it("shows the file a question went with by its file # and name (ADR 0075)", () => {
+    const turns = displayTurns([{ role: "user", content: [{ type: "text", text: filePlaceholder(7, "C:\\x\\001-12011 Design.pdf") }, { type: "text", text: "سجل البارتس" }] }]);
+    expect(turns).toEqual([{ role: "user", text: "سجل البارتس", lookups: [], file: { id: 7, name: "001-12011 Design.pdf" } }]);
   });
   it("reads the kept API messages back as questions and answers", () => {
     const turns = displayTurns([
