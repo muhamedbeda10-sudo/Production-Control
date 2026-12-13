@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-13 morning (dev `1606cc4` into master: a meter box's door glass holders are bent)
+
+Deploy notes: migration `20261220090000_mb_glass_bending` changes data only (clears the '-' in the MB orders' Glass Bending cells, adds 6 count rows), every row in the Change history; no manual backup (Beda 13-12: release at once; Coolify's 02:00 UTC nightly backup stands).
+
 ### Changed
 - **A meter box's door glass holders are bent** (#574, ADR 0074, MB; LV and TR have no glass part): Glass now passes Cutting, Bending and Painting (never Welding), reversing 07-12's "cut and painted only". A Glass Bending paper is recorded like any other stage (2 pieces a box), the Plan Tracker shows the glass holders' Bend, and the Dashboard, Trace, the Log, Closing, the Management report and the assistant count it. The migration `20261220090000_mb_glass_bending` clears the '-' the old rule left in every MB order's Glass Bending cell (Change history) and adds Glass Bending to the count of 09-12: 16637 = 480 pieces counted (240 boxes), the other counted MOs 0. Glass painted before counts as bent (a later stage lifts an earlier one).
 
