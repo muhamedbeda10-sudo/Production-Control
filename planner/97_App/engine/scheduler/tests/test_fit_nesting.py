@@ -29,7 +29,7 @@ def floor_case():
 def solve(O, rate, method='fit_nesting', sheets=10, **P):
     P = dict(P, plan_method=method, **({'fit': {'sheets_per_day': sheets}} if method == 'fit_nesting' else {}))
     cap, short = S.scenario_args(P)
-    return S.solve(O, {}, rate, D0, (1, 1, 1), (), cap, short, lambda m, s: '-', lambda *a: None, 4, workers=1, **S.capacity_of(P))
+    return S.solve(O, {}, rate, D0, (), cap, short, lambda m, s: '-', lambda *a: None, 4, **S.capacity_of(P))
 
 
 def units(r, model):
@@ -108,7 +108,7 @@ def test_the_other_methods_plan_as_before():
     assert 'fit' not in a and 'fit' not in a['kpis'] and all('ahead' not in x for x in a['per_day'])
     assert 'fit' not in S.capacity_of({'plan_method': 'by_model', 'fit': {'sheets_per_day': 5}})        # only the method reads it
     assert S.capacity_of({'plan_method': 'fit_nesting', 'fit': {'sheets_per_day': 5}})['fit'] == {'sheets_per_day': 5}
-    assert S.FIT not in S.PLAN_METHODS                   # the manual session and verify_plan compare the four
+    assert S.FIT not in S.PLAN_METHODS                   # the manual session and verify_plan go over PLAN_METHODS
 
 
 def test_same_inputs_same_plan():
@@ -145,7 +145,7 @@ def test_a_set_is_not_brought_onto_a_day_its_laser_is_down():
     D1 = D0 + dt.timedelta(days=1)                       # ADR 0056: no laser up cuts 5 mm on Sunday
     laser = LD.LaserDown({D1: frozenset({5.0})}, {('SML', 'CF'): frozenset({5.0})}, [('BOD1', D1, D1)])
     P = dict(plan_method='fit_nesting', fit={'sheets_per_day': 12})
-    r = S.solve(O, {}, rate, D0, (1, 1, 1), (), None, None, lambda m, s: '-', lambda *a: None, 4, workers=1, laser=laser, **S.capacity_of(P))
+    r = S.solve(O, {}, rate, D0, (), None, None, lambda m, s: '-', lambda *a: None, 4, laser=laser, **S.capacity_of(P))
     assert units(r, 'LGT')[1] == 60                      # the light BoM still comes forward onto Sunday
     assert units(r, 'SML')[:2] == [0, 0] and sum(units(r, 'SML')) == 5          # the small one does not (it did, two tests above)
 
@@ -189,7 +189,7 @@ def picks_case():
 def fit(O, rate, **f):
     P = dict(plan_method='fit_nesting', fit=dict(sheets_per_day=3, **f))       # 3 sheets = the day's 30 units: nothing comes forward
     cap, short = S.scenario_args(P)
-    return S.solve(O, {}, rate, D0, (1, 1, 1), (), cap, short, lambda m, s: '-', lambda *a: None, 4, workers=1, **S.capacity_of(P))
+    return S.solve(O, {}, rate, D0, (), cap, short, lambda m, s: '-', lambda *a: None, 4, **S.capacity_of(P))
 
 
 NEW = dict(model='NEW', so='S-NEW', mo='MO-NEW')

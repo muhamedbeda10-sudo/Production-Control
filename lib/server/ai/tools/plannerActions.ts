@@ -41,9 +41,6 @@ async function assertFree(): Promise<void> {
   if (busy) throw new UserError(busy);
 }
 
-/** The run's fixed settings, as the planning screen starts a build (one weekly plan, the scheduler decides the days). */
-const RUN_FIXED = { mode: "auto", per_day: 0, weights: "balanced", nest_settings: null } as const;
-
 const buildPlan: ActionDef<BuildInput> = {
   name: "propose_build_plan", title: "Build the week plan", tabs: TABS,
   description: "PROPOSE building the week's cutting plan from the week's plan in Orders with one plan method and one nesting method — nested in the same run, as Planning → New plan then Generate nesting would. It changes nothing by itself: it shows the person an approval card; the plan is built only when they tap Approve (the card is valid until the end of today, and only while the week's plan in Orders stays the same). The plan is NOT accepted by it — accepting is its own card (propose_accept_plan), once the release check passes. Use when the person asks to build, apply or go with a method (e.g. the winner of compare_plan_methods). A build takes several minutes on the planner.",
@@ -93,7 +90,7 @@ const buildPlan: ActionDef<BuildInput> = {
   async execute(input, by, snapshot) {
     await assertFree();
     const r = await plannerPost<{ run_id: string }>("/api/run/start", {
-      ...snapshot, ...RUN_FIXED, nesting: true, scenario: null,
+      ...snapshot, nest_settings: null, nesting: true, scenario: null,
       plan_method: input.plan_method, nest_method: input.nest_method,
     }, { timeoutMs: 120_000 });
     return `Plan build ${r.run_id} started for ${by.name} (${PLAN_METHOD_LABEL[input.plan_method]} + ${NEST_METHOD_LABEL[input.nest_method]}, nested). It takes a few minutes; it shows in Planning → Plans when done.`;
@@ -265,7 +262,7 @@ const buildManualPlan: ActionDef<DraftBuildInput> = {
     if (!d || d.key !== snapshot.key) throw new UserError("The Day layout changed since the card was made.");
     const i = d.s.inputs;
     const r = await plannerPost<{ run_id: string }>("/api/run/start", {
-      ...RUN_FIXED, demand_id: i.demand_id, start_date: i.start_date, first: i.priority_first ?? [], tracker_id: i.tracker_id ?? null,
+      nest_settings: null, demand_id: i.demand_id, start_date: i.start_date, first: i.priority_first ?? [], tracker_id: i.tracker_id ?? null,
       lead_days: i.lead_days ?? LEAD_DAYS, sheet: i.weekly_sheet ?? null, per_day_units: i.per_day_units ?? null,
       scenario: i.scenario ?? null, nesting: !!input.nesting, plan_method: "manual",
       nest_method: input.nest_method ?? "repeat_fill", manual_days: d.layout,

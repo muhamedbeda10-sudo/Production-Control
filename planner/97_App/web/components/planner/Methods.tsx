@@ -1,36 +1,33 @@
 "use client";
 
-import { CalendarDays, CalendarRange, FileSpreadsheet, Grid2x2, Hand, Infinity as InfinityIcon, Layers, LayoutPanelTop, Package, Repeat, Shapes, Sparkles, Boxes } from "lucide-react";
+import { CalendarDays, CalendarRange, Grid2x2, Hand, Infinity as InfinityIcon, LayoutPanelTop, type LucideIcon, Repeat, Shapes, Sparkles, Boxes } from "lucide-react";
 import type { AutoPlanMethod, BuildDays, ComparePlanMethod, FitSettings, NestMethod, PlanMethod } from "@/lib/api";
 import { Field, FieldLabel, Segmented } from "@/components/primitives";
 
-// D079 plan methods, D080 nesting methods, D082 build days (Beda 03-12). One fixed choice each; the engine holds the
-// logic (scheduler.PLAN_METHODS, nest_modes.NEST_METHODS). Hard rules for every plan method: 30 of each assembly per
-// day, TN + TC of one MO on the same day, one week; the automatic methods also keep due dates and backlog first, the
-// manual method (D190) only warns about late units and backlog cut after newer units.
+// The plan methods (ADR 0073: one way to plan), D080 nesting methods, D082 build days. One fixed choice each; the engine
+// holds the logic (scheduler.PLAN_METHODS, nest_modes.NEST_METHODS). Hard rules for every plan method: 30 of each
+// assembly per day, TN + TC of one MO on the same day, one week; the automatic methods also keep due dates and backlog
+// first, the manual method (D190) only warns about late units and backlog cut after newer units.
 
-/** the four automatic methods (the comparison plans these) */
-export const PLAN_METHODS: { id: AutoPlanMethod; title: string; hint: string; icon: typeof Package }[] = [
+/** the automatic plan (ADR 0073: Batch by model is the one way to plan; the manual editor starts from it) */
+export const PLAN_METHODS: { id: AutoPlanMethod; title: string; hint: string; icon: LucideIcon }[] = [
   { id: "by_model", title: "Batch by model", hint: "One model's sets together, packed full days (default)", icon: Boxes },
-  { id: "as_file", title: "As file", hint: "Each unit on its cutting due day (oven day − lead days)", icon: FileSpreadsheet },
-  { id: "complete_sets", title: "Complete sets", hint: "Most complete sets as early as possible", icon: Package },
-  { id: "least_scrap", title: "Least scrap", hint: "Days grouped for full sheets (fewest sheets)", icon: Layers },
 ];
 
-/** ADR 0067 (Beda 12-12): the four and Fit the nesting, the methods a comparison plans side by side. Fit the nesting is
- *  Batch by model's plan made for the operator's nesting: its days are the only ones that may pass the 30 units. */
-export const COMPARE_METHODS: { id: ComparePlanMethod; title: string; hint: string; icon: typeof Package }[] = [
+/** ADR 0067 (Beda 12-12): Batch by model and Fit the nesting, the methods a comparison plans side by side. Fit the nesting
+ *  is Batch by model's plan made for the operator's nesting: its days are the only ones that may pass the 30 units. */
+export const COMPARE_METHODS: { id: ComparePlanMethod; title: string; hint: string; icon: LucideIcon }[] = [
   ...PLAN_METHODS,
   { id: "fit_nesting", title: "Fit the nesting", hint: "Batch by model, then each day is held to the sheets a day and a light day cuts whole later BoMs ahead (those units go over the 30 a day); a heavy BoM is split between the lasers by units", icon: LayoutPanelTop },
 ];
 
 /** D190: Beda places the units on the days himself; the engine checks it and builds it like any plan */
-const PICK_METHODS: { id: PlanMethod; title: string; hint: string; icon: typeof Package }[] = [
+const PICK_METHODS: { id: PlanMethod; title: string; hint: string; icon: LucideIcon }[] = [
   ...COMPARE_METHODS,
-  { id: "manual", title: "Manual", hint: "You place the units on the days; the engine checks the rules and compares with the four methods", icon: Hand },
+  { id: "manual", title: "Manual", hint: "You place the units on the days; the engine checks the rules and compares with Batch by model", icon: Hand },
 ];
 
-export const NEST_METHODS: { id: NestMethod; title: string; hint: string; icon: typeof Package }[] = [
+export const NEST_METHODS: { id: NestMethod; title: string; hint: string; icon: LucideIcon }[] = [
   { id: "repeat_fill", title: "Repeat + fill", hint: "Repeat kit (units per kit chosen for fewest sheets), gaps filled with same-thickness parts of nearby days; takes the mixed layout when it needs fewer sheets and not more cutting programs (default)", icon: Repeat },
   { id: "operator", title: "Operator", hint: "Repeat kit like CypNest (units per kit chosen for fewest sheets): gap 0, edge 3 mm, no pulls; takes the mixed layout when it needs fewer sheets and not more cutting programs", icon: Grid2x2 },
   { id: "hybrid", title: "Full hybrid", hint: "Everything mixed: rectangles, true-shape fill, part in hole", icon: Shapes },
@@ -38,7 +35,7 @@ export const NEST_METHODS: { id: NestMethod; title: string; hint: string; icon: 
 ];
 
 /** One of a few methods: the app's switch, the picked one's line beside it. */
-function MethodSwitch<T extends string>({ label, items, value, onChange }: { label: string; items: { id: T; title: string; hint: string; icon: typeof Package }[]; value: T; onChange: (v: T) => void }) {
+function MethodSwitch<T extends string>({ label, items, value, onChange }: { label: string; items: { id: T; title: string; hint: string; icon: LucideIcon }[]; value: T; onChange: (v: T) => void }) {
   const on = items.find((x) => x.id === value);
   return (
     <div className="space-y-1">
@@ -92,7 +89,7 @@ export function NestMethodPicker({ value, onChange }: { value: NestMethod; onCha
 }
 
 type DayMode = "week" | "first" | "all";
-const DAY_MODES: { id: DayMode; title: string; hint: string; icon: typeof Package }[] = [
+const DAY_MODES: { id: DayMode; title: string; hint: string; icon: LucideIcon }[] = [
   { id: "week", title: "Whole week", hint: "Every day of the plan week (default)", icon: CalendarRange },
   { id: "first", title: "First days", hint: "Only the first N working days; the rest stays open demand", icon: CalendarDays },
   { id: "all", title: "Whole quantity", hint: "Every unit, also the days after the week end", icon: InfinityIcon },

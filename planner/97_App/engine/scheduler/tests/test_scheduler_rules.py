@@ -1,6 +1,5 @@
 # Tests of the D074 scheduler rules (99_Scripts/tx/scheduler/scheduler.py):
-#   determinism (D035)  the same inputs give a byte-identical schedule in separate processes, with PYTHONHASHSEED varied and
-#                       the seed search in parallel worker processes
+#   determinism (D035)  the same inputs give a byte-identical schedule in separate processes, with PYTHONHASHSEED varied
 #   TN + TC same day    a tank (TN) and its top cover (TC) of one model + SO + MO line, given on different weekly-plan days,
 #                       are cut on the same day (the later one pulled forward); never split by the day fill
 #   30 per assembly     D074: at most 30 units of each of CF / TC / TN / CB per day (the only limit; no sheets / hours),
@@ -35,14 +34,14 @@ def case():
     return O, rate
 
 
-def run(workers=1, params=None):
+def run(params=None):
     O, rate = case(); P = params or {}
     cap, short = S.scenario_args(P)
-    return S.solve(O, {}, rate, D0, (1, 1, 1), (), cap, short, lambda m, s: '-', lambda *a: None, 4, workers=workers, **S.capacity_of(P))
+    return S.solve(O, {}, rate, D0, (), cap, short, lambda m, s: '-', lambda *a: None, 4, **S.capacity_of(P))
 
 
-def emit():          # child process: schedule as canonical JSON on stdout (parallel seed search, default workers)
-    r = run(workers=None)
+def emit():          # child process: schedule as canonical JSON on stdout
+    r = run()
     print(json.dumps(dict(sched=r['sched'], per_day=r['per_day'], kpis=r['kpis'], seed=r['seed']), sort_keys=True, default=str))
 
 
@@ -89,8 +88,8 @@ def test_thirty_units_of_each_assembly_a_day():
 
 
 def test_same_inputs_same_schedule():
-    """ADR 0011: the same inputs give a byte-identical schedule in two fresh processes, with PYTHONHASHSEED varied and the
-    seed search in parallel worker processes (no random step, nothing that depends on the machine or its load)."""
+    """ADR 0011: the same inputs give a byte-identical schedule in two fresh processes, with PYTHONHASHSEED varied (no
+    random step, nothing that depends on the machine or its load)."""
     outs = []
     for seed in ('0', '4242'):
         p = subprocess.run([sys.executable, os.path.abspath(__file__), 'emit'], capture_output=True, text=True,
@@ -129,7 +128,7 @@ def week_and_backlog_order():
     O.append(dict(model='M9', so='S9', mo='MO9', open={'CF': 5, 'TC': 5, 'TN': 5, 'CB': 5}, due_given=D0 + dt.timedelta(days=20),
                   kind='backlog P_OLD', src='backlog', row=99))
     wend = S.work_days_from(D0, 2)[1]                       # 2 working days -> capacity 60 per assembly
-    r = S.solve(O, {}, rate, D0, (1, 1, 1), (), {}, [], lambda m, s: '-', lambda *a: None, 4, workers=1,
+    r = S.solve(O, {}, rate, D0, (), {}, [], lambda m, s: '-', lambda *a: None, 4,
                 per_day_units=S.per_day_units_of(None), week_end=wend)
     k = r['kpis']; U = per_day_units(r['sched']); first = list(r['sched'])[0]
     assert k['week_end'] == str(wend) and k['week_working_days'] == 2 and k['week_capacity'] == {a: 60 for a in S.ASSY}, k
@@ -149,11 +148,11 @@ def week_and_backlog_order():
     for i, dl in enumerate(labels[:-1]):
         if U[dl]['CB'] < 30: assert all(U[x]['CB'] == 0 for x in labels[i + 1:]), U
     # week_first: the week's own demand first, backlog (class 0) fills what is left -> M9 backlog passes the week
-    rw = S.solve(O, {}, rate, D0, (1, 1, 1), (), {}, [], lambda m, s: '-', lambda *a: None, 4, workers=1,
+    rw = S.solve(O, {}, rate, D0, (), {}, [], lambda m, s: '-', lambda *a: None, 4,
                  per_day_units=S.per_day_units_of(None), week_end=wend, week_priority='week_first')
     assert rw['kpis']['week_priority'] == 'week_first' and any(x['model'] == 'M9' and x['demand'] == 'backlog' for x in rw['overflow']), rw['overflow']
     try:
-        S.solve(O, {}, rate, D0, (1, 1, 1), (), {}, [], lambda m, s: '-', lambda *a: None, 4, workers=1, week_priority='due'); raise AssertionError('bad week_priority accepted')
+        S.solve(O, {}, rate, D0, (), {}, [], lambda m, s: '-', lambda *a: None, 4, week_priority='due'); raise AssertionError('bad week_priority accepted')
     except SystemExit: pass
     return f'week: capacity 60/assy, overflow {sum(k["overflow_units"].values())} units listed, backlog + balance first, CB fills free days, week_first setting'
 

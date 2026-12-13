@@ -1,6 +1,6 @@
 # What-if / preview without building the Excel: rates pass (plan.py of the ONE build, unchanged, in a working copy)
 # then the scheduler for the base case and for the scenario. Usage:  python simulate.py <work folder>
-# <work folder>/sched_params.json: demand_file, tracker_file, start_date, weights, priority_first, so_fix, scenario.
+# <work folder>/sched_params.json: demand_file, tracker_file, start_date, priority_first, so_fix, scenario.
 # Writes <work folder>/simulation.json = {base: report, scenario: report or null}.
 import contextlib, glob, json, os, shutil, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); CL = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
@@ -80,19 +80,16 @@ def main():
     P = json.load(open(os.path.join(W, 'sched_params.json'), encoding='utf-8-sig'))
     RUN = os.path.join(W, '_sim'); PLAN = os.path.join(RUN, 'plan')
     orders, need, start, rate, mo_of, od_info = rates_pass(W, P)
-    Wt = S.weights_of(P); pf = P.get('priority_first') or []
+    pf = P.get('priority_first') or []
     base_orders = [o for o in orders if o['src'] != 'what-if']
     out = {}
     sc = P.get('scenario') or {}
     has_sc = any(sc.get(k) for k in ('urgent', 'capacity', 'shortage', 'laser_down'))
     cap, short = S.scenario_args(P)
     laser = S.laser_of(P, PLAN, start)                      # ADR 0056: the scenario's lasers down (the base has none)
-    from concurrent.futures import ThreadPoolExecutor        # each solve runs its seeds in its own processes
-    with ThreadPoolExecutor(2) as ex:
-        ld = int(P.get('lead_days', S.LEAD_DAYS))      # D067 cutting lead before the weekly plan date
-        fb = ex.submit(S.solve, base_orders, need, rate, start, Wt, pf, None, None, mo_of, lambda *a: None, ld, **S.capacity_of(P))
-        fs = ex.submit(S.solve, orders, need, rate, start, Wt, pf, cap, short, mo_of, lambda *a: None, ld, laser=laser, **S.capacity_of(P)) if has_sc else None
-        out['base'] = fb.result(); out['scenario'] = fs.result() if fs else None
+    ld = int(P.get('lead_days', S.LEAD_DAYS))      # D067 cutting lead before the weekly plan date
+    out['base'] = S.solve(base_orders, need, rate, start, pf, None, None, mo_of, lambda *a: None, ld, **S.capacity_of(P))
+    out['scenario'] = S.solve(orders, need, rate, start, pf, cap, short, mo_of, lambda *a: None, ld, laser=laser, **S.capacity_of(P)) if has_sc else None
     if out['scenario']:
         b = {(u['model'], u['so'], u['assy'], d): u['units'] for d, v in out['base']['sched'].items() for u in v}
         s = {(u['model'], u['so'], u['assy'], d): u['units'] for d, v in out['scenario']['sched'].items() for u in v}
@@ -111,5 +108,5 @@ def main():
     print('done', out['seconds'], 's')
 
 
-if __name__ == '__main__':      # Windows spawns worker processes for the seed search
+if __name__ == '__main__':
     main()

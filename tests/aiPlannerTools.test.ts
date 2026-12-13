@@ -48,7 +48,7 @@ describe("compare_plan_methods", () => {
       if (c.url === "/api/busy") return { sim: false, compare: busy++ > 0 && busy <= 3 };
       if (c.url === "/api/demand/main-app") return { id: "D1" };
       if (c.url === "/api/compare/start") return { compare_id: "C20261204-103000" };
-      if (c.url === "/api/compare/status?id=C20261204-103000") return finished(["as_file", "by_model", "complete_sets", "least_scrap"]);
+      if (c.url === "/api/compare/status?id=C20261204-103000") return finished(["by_model", "fit_nesting"]);
       throw new Error(c.url);
     };
     const p = comparePlanMethods.run({ day: "2026-12-06" }, ctx());
@@ -57,8 +57,8 @@ describe("compare_plan_methods", () => {
     expect(r.ok).toBe(true);
     expect(calls.find((c) => c.url === "/api/compare/start")?.body).toEqual({ demand_id: "D1", start_date: "2026-12-05", first: [], lead_days: 4, per_day_units: null });
     const o = JSON.parse(r.text);
-    expect(o.best).toMatchObject({ plan_method: "least_scrap", nest_method: "repeat_fill", sheets: 37, why: "fewer sheets (37 vs 38)" });
-    expect(o.combinations).toHaveLength(8);
+    expect(o.best).toMatchObject({ plan_method: "fit_nesting", nest_method: "repeat_fill", sheets: 39, why: "fewer sheets (39 vs 40)" });
+    expect(o.combinations).toHaveLength(4);
     expect(o.methods[0].day).toMatchObject({ day: "06-Dec Sun", complete_sets: 25 });
     // the result is read once, after the light busy polls
     expect(calls.filter((c) => c.url.startsWith("/api/compare/status?id=")).length).toBe(1);
@@ -126,11 +126,11 @@ describe("preview_plan", () => {
       if (c.url === "/api/sim/start") return { sim_id: "S20261204-103000" };
       return { sim_id: "S20261204-103000", running: false, result: { base: report(0), scenario: report(4), moved: [{ model: "B1" }] }, params: { plan_method: "by_model" } };
     };
-    const p = previewPlan.run({ day: "06-Dec Sun", plan_method: "complete_sets", scenario: { capacity: [{ date: "2026-12-06", units: { CF: 0 } }], urgent: [{ model: "B9", CF: 2 }] } }, ctx());
+    const p = previewPlan.run({ day: "06-Dec Sun", plan_method: "fit_nesting", scenario: { capacity: [{ date: "2026-12-06", units: { CF: 0 } }], urgent: [{ model: "B9", CF: 2 }] } }, ctx());
     await vi.runAllTimersAsync();
     const r = await p;
     const start = calls.find((c) => c.url === "/api/sim/start")!.body as Record<string, unknown>;
-    expect(start).toMatchObject({ plan_method: "complete_sets", nest_method: null, scenario: { urgent: [{ model: "B9", CF: 2, so: "URGENT" }], capacity: [{ date: "2026-12-06", units: { CF: 0 } }], shortage: [] } });
+    expect(start).toMatchObject({ plan_method: "fit_nesting", nest_method: null, scenario: { urgent: [{ model: "B9", CF: 2, so: "URGENT" }], capacity: [{ date: "2026-12-06", units: { CF: 0 } }], shortage: [] } });
     const o = JSON.parse(r.text);
     expect(o.base.models.map((m: { model: string }) => m.model)).toEqual(["B2", "B1"]);
     expect(o.changes).toEqual([{ kpi: "late_units", base: 0, scenario: 4 }]);

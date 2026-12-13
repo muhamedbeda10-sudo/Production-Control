@@ -40,7 +40,9 @@ VERSION = '2.0'
 # shape. The app reads it on /api/ping and warns its admins when the planner running beside it answers another number.
 # 2: POST /api/cut_time/pieces and the machine record's handling (#526, ADR 0068)
 # 3: GET / POST /api/plan/replan and `replan` in /api/plan/actuals (#518, ADR 0072)
-API_VERSION = 3
+# 4: the plan methods are by_model, fit_nesting and manual only; mode, per_day and weights left /api/run/start and
+#    /api/sim/start (#464, ADR 0073)
+API_VERSION = 4
 # the commit the server image was built from (planner/Dockerfile ARG ATC_BUILD); empty on a PC
 BUILD = (os.environ.get('ATC_BUILD') or '').strip()[:40]
 
@@ -274,7 +276,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, runner.list_sims())
             if u.path == '/api/manual/status':          # D190 manual plan session: being prepared / ready / failed
                 return self._send(200, manual_plan.status(q['id']))
-            if u.path == '/api/manual/session':         # D190 the editor's days, lines, the four methods' layouts, the draft
+            if u.path == '/api/manual/session':         # D190 the editor's days, lines, the automatic plan's layout, the draft
                 return self._send(200, manual_plan.session(q['id']))
             if u.path == '/api/compare/status':
                 return self._send(200, runner.compare_status(q.get('id')))
@@ -341,8 +343,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, dict(id=runner.save_upload(name, self._body())))
             if u.path == '/api/run/start':
                 b = self._json()
-                return self._send(200, runner.start(CFG, b['demand_id'], b.get('mode') or 'auto', b.get('per_day'), b['start_date'],
-                                                    b.get('first') or [], bool(b.get('nesting')), b.get('weights') or 'balanced',
+                return self._send(200, runner.start(CFG, b['demand_id'], b['start_date'],
+                                                    b.get('first') or [], bool(b.get('nesting')),
                                                     b.get('tracker_id'), b.get('scenario'), b.get('nest_settings'), conn(),
                                                     b.get('lead_days', 4), b.get('sheet'), b.get('per_day_units'),
                                                     plan_method=b.get('plan_method'), nest_method=b.get('nest_method'),
@@ -356,7 +358,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == '/api/sim/start':
                 b = self._json()
                 return self._send(200, runner.simulate(CFG, b['demand_id'], b['start_date'], b.get('first') or [],
-                                                       b.get('weights') or 'balanced', b.get('tracker_id'), b.get('scenario'),
+                                                       b.get('tracker_id'), b.get('scenario'),
                                                        b.get('lead_days', 4), b.get('sheet'), b.get('per_day_units'),
                                                        b.get('plan_method'), b.get('nest_method'), bool(b.get('nest')), fit=b.get('fit')))
             if u.path == '/api/manual/start':           # D190 a manual plan session for the inputs of New plan
@@ -367,7 +369,7 @@ class H(BaseHTTPRequestHandler):
                 b = self._json()
                 return self._send(200, manual_plan.find(b['demand_id'], b['start_date'], b.get('first') or [], b.get('tracker_id'),
                                                         b.get('lead_days', 4), b.get('sheet'), b.get('per_day_units'), b.get('scenario')))
-            if u.path == '/api/manual/check':           # D190 Beda's layout: rules, numbers, comparison with the four methods
+            if u.path == '/api/manual/check':           # D190 Beda's layout: rules, numbers, comparison with the automatic plan
                 b = self._json()
                 return self._send(200, manual_plan.check(CFG, b['session_id'], b.get('layout')))
             if u.path == '/api/manual/save':            # D190 the draft layout of a session

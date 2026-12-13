@@ -11,13 +11,13 @@ from core import runner as R, capacity as C     # noqa: E402
 import test_fit_nesting as TF                   # noqa: E402
 
 CFG = dict(so_fix={}, scheduler_dir=SCHED)
-ARGS = ('2026-12-05', [], 'balanced', None, None, 4, None, None)
+ARGS = ('2026-12-05', [], None, None, 4, None, None)
 
 
 class FitSettingsTest(unittest.TestCase):
     def test_the_method_and_its_settings(self):
         self.assertEqual(R.plan_method_value('fit_nesting'), 'fit_nesting')
-        self.assertIn('fit_nesting', R.OBJECTIVES)                           # compared beside the four
+        self.assertIn('fit_nesting', R.OBJECTIVES)                           # compared beside Batch by model
         P = R.sched_params(CFG, *ARGS, 'fit_nesting', fit={'sheets_per_day': '80'})
         self.assertEqual(P['plan_method'], 'fit_nesting'); self.assertEqual(P['fit'], dict(sheets_per_day=80, change_min=15))
         self.assertEqual(R.sched_params(CFG, *ARGS, 'fit_nesting')['fit'], dict(sheets_per_day=90, change_min=15))     # the defaults are written
@@ -67,9 +67,14 @@ class FitPlanTest(unittest.TestCase):
         self.folder('by_model')
         self.assertEqual(R.plan_fit(CFG, 'x'), dict(available=False))
 
+    def test_the_app_names_the_engines_plan_methods(self):       # ADR 0073: the runner's copy of the names is the scheduler's
+        S = TF.S
+        self.assertEqual(R.AUTO_PLAN_METHODS, S.PLAN_METHODS); self.assertEqual(R.FIT_METHOD, S.FIT)
+        self.assertEqual(R.PLAN_METHODS, S.ALL_METHODS); self.assertEqual(R.DEFAULT_PLAN_METHOD, S.DEFAULT_METHOD)
+
 
 class FitCompareTest(unittest.TestCase):
-    def test_a_comparison_made_before_the_method_reads_as_its_four(self):
+    def test_a_comparison_made_before_the_method_reads_without_it(self):
         root = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, root, True)
         p = mock.patch.object(R, 'DATA_DIR', root); p.start(); self.addCleanup(p.stop)
         for cid, methods in (('C-old', R.AUTO_PLAN_METHODS), ('C-new', R.OBJECTIVES)):
