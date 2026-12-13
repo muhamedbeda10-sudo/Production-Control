@@ -3,17 +3,18 @@ import { inboundMessages } from "@/lib/domain/whatsapp";
 import { signatureOk, verifyTokenOk, waConfig } from "@/lib/server/whatsapp/client";
 import { handleInbound } from "@/lib/server/whatsapp/inbound";
 
-// The factory's WhatsApp number (ADR 0064, #535): Meta's webhook, with no sign-in (proxy.ts lets it through).
+// The factory's WhatsApp number (ADR 0079, #535): Meta's webhook, with no sign-in (proxy.ts lets it through).
 //   GET  — Meta's check when the webhook is set up: it sends the verify token and gets its challenge back.
 //   POST — the messages people send. Meta's signature over the raw body is checked before anything is read; the
-//          answer is 200 at once (Meta repeats a webhook that is slow or fails) and each message is answered after it,
-//          as the person whose account carries the sending number (lib/server/whatsapp/inbound.ts).
+//          answer is 200 at once (Meta repeats a webhook that is slow or fails) and each message is taken after it, as
+//          the person whose account carries the sending number: a paper waits for Hermes (lib/server/whatsapp/inbound.ts,
+//          ADR 0079).
 // The channel is off (404) until its four settings are on the server (docs/features/whatsapp.md), and for each
 // account until the owner opens the `whatsapp` flag to it.
 
 export const dynamic = "force-dynamic";
-// the answers run after the response: a question with look-ups can take minutes
-export const maxDuration = 800;
+// the messages are taken after the response: a photo is fetched from Meta first
+export const maxDuration = 60;
 
 /** A webhook's body is a few kilobytes; a photo comes as an id, never in the body. */
 const MAX_BODY = 512 * 1024;

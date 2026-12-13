@@ -28,9 +28,9 @@ export interface FlagDef {
 
 export const FLAGS = {
   whatsapp: {
-    label: "Assistant on WhatsApp",
+    label: "Papers on WhatsApp",
     description:
-      "Messages from the WhatsApp number on an account (Users) reach the assistant as that person, with their rights. Off: they get nothing.",
+      "Papers sent from the WhatsApp number on an account (Users) are kept as that person's, waiting to be recorded through the API. Off: they get nothing.",
     issue: 535,
     kind: "rollout",
     removeBy: "2027-06-30",
@@ -46,6 +46,21 @@ export function isFlagKey(x: unknown): x is FlagKey {
 
 export function isFlagState(x: unknown): x is FlagState {
   return typeof x === "string" && (FLAG_STATES as readonly string[]).includes(x);
+}
+
+/** A registered flag as Admin → Feature flags shows it (and the API's get_feature_flags reads it). */
+export interface FlagAdminRow {
+  key: FlagKey;
+  label: string;
+  description: string;
+  issue: number;
+  kind: "rollout" | "switch";
+  removeBy: string | null;
+  state: FlagState;
+  userIds: number[];
+  note: string;
+  updatedBy: string | null;
+  updatedAt: string | null;
 }
 
 /** A flag as it is stored. */

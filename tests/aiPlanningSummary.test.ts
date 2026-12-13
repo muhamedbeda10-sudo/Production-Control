@@ -5,8 +5,8 @@ vi.mock("@/lib/server/line", () => ({ withLine: (_line: string, run: () => unkno
 import { trackerSummaryTool } from "@/lib/server/ai/tools/planning";
 import { checkToolInput } from "@/lib/server/ai/input";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
-import { PANELS, TRANSFORMERS } from "@/evals/planning/fixtures";
-const ctx: ToolCtx = { user: { id: 1 } as User, hidden: new Set(), now: new Date(), todayISO: "2026-10-24", conversationId: 1, line: "LV", page: { path: "/tracker", filters: { product: "USS" } } };
+import { PANELS, TRANSFORMERS } from "@/tests/fixtures/planning";
+const ctx: ToolCtx = { user: { id: 1 } as User, hidden: new Set(), now: new Date(), todayISO: "2026-10-24", line: "LV", page: { path: "/tracker", filters: { product: "USS" } } };
 const setup = () => {
   const loaders = { tr: vi.fn(async () => TRANSFORMERS), lv: vi.fn(async () => PANELS) };
   return { loaders, tool: trackerSummaryTool(loaders) };

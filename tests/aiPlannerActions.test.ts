@@ -15,7 +15,7 @@ import { AI_ACTIONS } from "@/lib/server/ai/tools";
 import type { ActionDef, Proposal, ToolCtx } from "@/lib/server/ai/tools/types";
 import type { User } from "@prisma/client";
 
-const ctx: ToolCtx = { user: { id: 1, name: "Beda" } as User, hidden: new Set(), now: new Date("2026-12-04T08:00:00Z"), todayISO: "2026-12-04", conversationId: 1 };
+const ctx: ToolCtx = { user: { id: 1, name: "Beda" } as User, hidden: new Set(), now: new Date("2026-12-04T08:00:00Z"), todayISO: "2026-12-04" };
 const build = AI_ACTIONS.get("propose_build_plan") as ActionDef<Record<string, unknown>>;
 const accept = AI_ACTIONS.get("propose_accept_plan") as ActionDef<{ path: string }>;
 const replan = AI_ACTIONS.get("propose_replan_plan") as ActionDef<{ path: string }>;

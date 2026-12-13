@@ -17,8 +17,12 @@ All answers are JSON; a refusal is `{ error, code }` with its status (401 token,
 | `GET /api/v1/me` | the account, its rights, hidden screens, how many tools |
 | `GET /api/v1/tools` | the tools open to it: `name`, `kind` (`read` / `propose`), `description`, `input` (JSON Schema) |
 | `POST /api/v1/tools/<name>[?line=TR\|LV\|MB]` | run one; body = its input. A read answers `{ ok, text, data, links }` (`data` = `text` read as JSON when it is) |
-| `POST /api/v1/files` | a paper's photo (body = its bytes; JPEG, PNG, WebP, GIF; at most 3.9 MB): answers `fileId`, which `propose_record_papers` takes as `photo_file_id` and keeps with the recording as its paper |
+| `POST /api/v1/files[?name=<file name>]` | a file of the account (body = its bytes): a paper's photo (JPEG, PNG, WebP, GIF; at most 3.9 MB), which `propose_record_papers` takes as `photo_file_id`, or a plan's Excel file (.xlsx, #603), which `propose_plan_file` / `propose_weekly_plan` take as `file_id`; answers `fileId`, `kind` (`image` / `excel`), `type`, `bytes`. `name` is the file's name as the card and Change history show it |
 | `POST /api/v1/cards/<id>` | `{ "approve": true }` runs a card a `propose_*` call made (only while its data still reads the same); `false` closes it |
+| `GET /api/v1/papers[?state=waiting,question]` | the papers sent on WhatsApp (ADR 0079), oldest first, default waiting + question: sender, words, `photo` address, state, note, `recordingIds`. Needs `papers.record` |
+| `GET /api/v1/papers/<id>/image` | a waiting paper's photo as it came |
+| `GET /api/v1/reports/<kind>.xlsx[?day=YYYY-MM-DD]` | the report's Excel file (#604): `daily` (the production report, the sheet's own file; the day's month) or `management`; no `day` = the newest recorded day. The same bytes as the screens' downloads. Needs `report.read` |
+| `POST /api/v1/papers/<id>` | `{ "state": "question", "note": "…" }` / `"recorded"` (once a recording is linked) / `"not-a-paper"` (clears its photo and words) / `"waiting"` |
 
 ```bash
 # a paper photo, then the rows read off it (the card keeps the photo as the recording's paper):
@@ -30,4 +34,13 @@ curl -s -X POST https://atc.bedaaps.tech/api/v1/tools/get_log_rows -H 'content-t
 curl -s -X POST https://atc.bedaaps.tech/api/v1/cards/123 -H 'content-type: application/json' -d '{"approve":true}'
 ```
 
-A change is always a card first: call the `propose_*` tool, read its `card` (title, changes, risk), then decide it. Only cards made through the API are decided here; one made on WhatsApp waits for the person there. Every change is in Change history under the account, marked AI. Never accounts, rights, settings or flags (ADR 0061).
+**A plan's Excel file (#603):** send it to `files` (`?name=` its name), then `propose_plan_file` `{file_id, plan: "TX" | "LV" | "MB", fix?}` = the monthly plan file as Plan orders on the Plan Tracker reviews and saves it (orders added / changed / cancelled; `fix` = the MOs whose model differences are applied; right: that line's plan import key), or `propose_weekly_plan` `{file_id, plan_no, first_oven_day, sheet?, again?}` = the transformers' weekly delivery plan as the Orders Registry imports it (the card is the importer's dry run, Approve imports; an admin with `plans.import`; a file already imported goes in again only with `again`).
+
+A change is always a card first: call the `propose_*` tool, read its `card` (title, changes, risk), then decide it. Only cards made through the API are decided here. A paper sent on WhatsApp is recorded with `propose_record_papers` and its `waiting_paper_id`: the photo becomes the recording's paper and, once approved, the recording is linked to the waiting paper (`docs/features/whatsapp.md`). Every change is in Change history under the account, marked AI.
+
+**The app's own setup (ADR 0080, owner's token only):** `get_accounts` (accounts with their keys, screens, WhatsApp number, tokens in use, and the catalogue of keys and screens), `get_feature_flags`, `get_shift_hours`; cards `propose_account_create`, `propose_account_access` (admin, keys, screens, WhatsApp), `propose_account_active`, `propose_account_delete`, `propose_account_password`, `propose_feature_flag`, `propose_shift_hours` (an admin's token too). The owner's account is never closed, deleted, made no admin or given a password on a card; nobody closes their own; no card makes an owner or an API token. A password sent to a card is hashed as the card is read and never kept as typed: tell it to the person yourself.
+
+```bash
+curl -s -X POST https://atc.bedaaps.tech/api/v1/tools/propose_account_create -H 'content-type: application/json' \
+  -d '{"email":"sara@example.com","name":"Sara","password":"…","keys":["report.record"],"screens":["tracker","log"]}'
+```

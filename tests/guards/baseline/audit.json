@@ -1,11 +1,7 @@
 {
   "not-audited": {
-    "AiConversation": 1,
-    "AiFeedback": 1,
     "AiFile": 1,
     "AiInboxItem": 1,
-    "AiMessage": 1,
-    "AiUsage": 1,
     "AppEvent": 1,
     "AuditLog": 1,
     "BomPrepEvent": 1,

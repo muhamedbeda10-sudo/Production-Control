@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { randomBytes, scrypt, timingSafeEqual, createHash } from "node:crypto";
+import { randomBytes, scrypt, scryptSync, timingSafeEqual, createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { prisma } from "@/lib/db";
@@ -44,6 +44,16 @@ export async function hashPassword(password: string): Promise<string> {
   const hash = (await scryptAsync(password, salt, 64)).toString("hex");
   return `${salt}:${hash}`;
 }
+
+/** The same hash, made at once: for a card's input, hashed as it is read so the password is never kept as typed
+ *  (ADR 0080). */
+export function hashPasswordNow(password: string): string {
+  const salt = randomBytes(16).toString("hex");
+  return `${salt}:${scryptSync(password, salt, 64).toString("hex")}`;
+}
+
+/** A stored hash as hashPassword makes it (salt:hash hex). */
+export const PASSWORD_HASH_RE = /^[0-9a-f]{32}:[0-9a-f]{128}$/;
 
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [salt, hash] = stored.split(":");
@@ -109,7 +119,7 @@ const sessionUser = cache(async (): Promise<User | null> => {
   return asOwner(session.user);
 });
 
-/** The person a message from outside the browser acts for (ADR 0064): set only by a channel that has proved who sent
+/** The person a message from outside the browser acts for (ADR 0079): set only by a channel that has proved who sent
  *  it — the WhatsApp webhook, after Meta's signature and the number registered on the account (tests/guards/actingAs). */
 const acting = new AsyncLocalStorage<User>();
 

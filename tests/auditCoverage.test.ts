@@ -21,11 +21,7 @@ const NOT_AUDITED: Record<string, string> = {
   PushSubscription: "a device's push address, its owner's alone",
   PushKeys: "the server's push keys, made once",
   // the assistant's own records: append-only, private (lib/domain/ai.ts AI_PRIVATE_TABLES)
-  AiConversation: "a person's chats with the assistant, append-only",
-  AiMessage: "a chat's messages, append-only",
-  AiFile: "files attached to a chat",
-  AiUsage: "the assistant's meter: one row per call, never changed",
-  AiFeedback: "a person's thumbs on an answer",
+  AiFile: "photos sent to the API, kept 14 days",
   AiInboxItem: "the assistant's notes to a person",
   AppEvent: "the app's event feed for automations, itself a log",
   AuditLog: "the audit log itself",

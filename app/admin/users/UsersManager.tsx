@@ -35,7 +35,7 @@ interface Row {
   hiddenTabs: string;
   active: boolean;
   createdAt: Date;
-  /** Their WhatsApp number (digits with the country code): its messages reach the assistant as them (ADR 0064). */
+  /** Their WhatsApp number (digits with the country code): its papers are kept as theirs (ADR 0079). */
   whatsapp: string | null;
   /** Its API tokens (ADR 0076), newest first. */
   tokens: TokenRow[];
@@ -223,8 +223,8 @@ function AccessFields({ initial, others, owner, whatsapp, admin: adminDefault = 
   );
 }
 
-/** The account's WhatsApp number: a message from it to the factory's number reaches the assistant as this person,
- *  with their rights (ADR 0064). Saved with the permissions. */
+/** The account's WhatsApp number: a paper sent from it to the factory's number is kept as this person's, waiting to
+ *  be recorded (ADR 0079). Saved with the permissions. */
 function WhatsappField({ number }: { number: string | null }) {
   return (
     <label className="block text-sm min-w-52 max-w-xs">
@@ -237,7 +237,7 @@ function WhatsappField({ number }: { number: string | null }) {
         defaultValue={number ? whatsappText(number) : ""}
         placeholder="+966 5x xxx xxxx"
         className="ltr"
-        title="With the country code. Their messages to the factory's WhatsApp number reach the assistant as them, with their rights. Empty = none."
+        title="With the country code. Papers they send to the factory's WhatsApp number are kept as theirs, waiting to be recorded. Empty = none."
       />
     </label>
   );

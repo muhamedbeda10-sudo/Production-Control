@@ -6,7 +6,7 @@
 4. Not signed in -> 401 (`code: "auth"`, one sentence: `NOT_SIGNED_IN`); not allowed -> 403 (`code: "forbidden"`); a route answers `{ error, code }` (`deniedResponse` / `routeResult`), a server action `{ ok: false, error, code }` (built by `action()`, its access `{ can: action, line? }`; ADR 0035).
 5. Files follow the action that shows them: the kept papers open to whom may read the Log or record papers (`lib/server/paperRights.ts`, `lib/server/uploads.ts`).
 6. New accounts start with no screens; MB rights start empty (ADR 0009, ADR 0026).
-7. A route no person calls is gated by its caller's own proof instead, named in the access ratchet: the planner's shared key (`planningKeyOk`, ADR 0034), Meta's signature on the WhatsApp webhook (`signatureOk`, ADR 0064) and the relay's key on the WhatsApp relay (`relayKeyOk`, ADR 0064). Both WhatsApp routes then act as the person whose account carries the sending number (`actingAs`), so every tool and card meets this matrix as that person. The API's routes (`/api/v1`, ADR 0076) are gated by an account's token (`apiCall`) and act as that account the same way.
+7. A route no person calls is gated by its caller's own proof instead, named in the access ratchet: the planner's shared key (`planningKeyOk`, ADR 0034), Meta's signature on the WhatsApp webhook (`signatureOk`, ADR 0079) and the relay's key on the WhatsApp relay (`relayKeyOk`, ADR 0079). Both WhatsApp routes then act as the person whose account carries the sending number (`actingAs`), so every tool and card meets this matrix as that person. The API's routes (`/api/v1`, ADR 0076) are gated by an account's token (`apiCall`) and act as that account the same way.
 8. Old gates (`requirePerm`, `hasPerm`, `canSeePath`, a tool's `tabs`, …) are moved onto the matrix in batches; a new entry point starts on it.
 
 ## Enforced by
@@ -25,6 +25,8 @@
 | `tracker.read` | Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing) | `/tracker` | none | TR, LV, MB |
 | `planLibrary.read` | Read the planning library: models, cut parts, gaps, sheet cut times, laser cut parameters, fin rates (Admin › Planning library) | `/admin/library` | none | TR, LV, MB |
 | `planLibrary.edit` | Change the planning library: add, change or delete a row of its tables (Admin › Planning library) | `/admin/library` | `planLibrary.edit` | TR, LV, MB |
+| `plans.file` | Bring a line's monthly plan file into its plan: review, then save (Plan orders on the Plan Tracker; the API's propose_plan_file) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
+| `plans.weekly` | Import the TR weekly delivery plan: a dry run, then the import (Orders Registry; the API's propose_weekly_plan) | `/orders` | an admin | TR, LV, MB |
 | `partsMap.edit` | Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Admin › Planning library › Parts maps) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
 | `planning.plan` | Plan the TR cutting week with the planner: its Manual plan (open, edit, check), and the cards that build a plan from it, change a plan's batch sizes, nest its days or plan an accepted plan again (the assistant's planner tools) | `/planning` | `planning.use` | TR, LV, MB |
 | `machinePlan.read` | Read the Machine plan (the accepted TR cutting plan, ticked by the papers) how it compares with the weekly sheet and the plate it needs (the assistant's compare_week_plans, get_material_need) | `/cutplan` | none | TR, LV, MB |
@@ -32,4 +34,7 @@
 | `plant.lasers` | Put a laser's speed setting and handling per sheet, as its papers give them, in Plant setup (the assistant's propose_laser_times card) | `/admin/plant` | `plant.manage` | TR, LV, MB |
 | `report.read` | Read the production report (the Dashboard's figures) | `/dashboard` | none | TR, LV, MB |
 | `report.delays` | Type a delayed MO's delay reason, recovery plan and expected date on the Management report | `/dashboard` | `report.delays` | TR, LV, MB |
+| `accounts.manage` | Manage the accounts: make one, change its admin standing, keys, screens and WhatsApp number, deactivate, delete or set its password (Admin › Users & Permissions) | `/admin/users` | the owner only | TR, LV, MB |
+| `flags.manage` | Switch a feature flag: off, the owner only, chosen accounts or everyone (Admin › Feature flags) | `/admin/flags` | the owner only | TR, LV, MB |
+| `settings.shiftHours` | Set what the plant's shifts and their overtime are worth in hours (Production workers › Shift hours) | `/admin/workers` | an admin | TR, LV, MB |
 <!-- end of the access matrix -->

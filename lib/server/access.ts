@@ -11,7 +11,7 @@ import { NOT_SIGNED_IN } from "@/lib/domain/result";
 
 /** What the matrix needs to know about an account. */
 export function whoOf(user: User): Who {
-  return { hidden: hiddenTabsOf(user), holds: (key) => hasPerm(user, key) };
+  return { hidden: hiddenTabsOf(user), holds: (key) => hasPerm(user, key), owner: user.isOwner, admin: user.isAdmin };
 }
 
 /** Who a write names (Change history, `recordedBy`): the account and its name, else its email. */

@@ -1,9 +1,6 @@
 {
   "hard-delete-recorded": {},
   "model-without-createdAt": {
-    "AiAccess": 1,
-    "AiSettings": 1,
-    "AiUsage": 1,
     "AppEvent": 1,
     "AuditLog": 1,
     "CapLabour": 1,

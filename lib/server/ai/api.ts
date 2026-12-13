@@ -41,14 +41,9 @@ export async function apiToolList(user: User): Promise<Response> {
   return apiAnswer({ tools: open.tools.map((t) => ({ name: t.name, kind: t.kind, title: t.title, description: t.description, domain: t.domain ?? null, input: t.schema })) });
 }
 
-/** A tool's answer as the API gives it: the tool's text (read as JSON when it is JSON); a proposal's card with the
- *  API's own sentence in place of the one written for the chat's model. */
+/** A tool's answer as the API gives it: the tool's text (read as JSON when it is JSON); a proposal's card beside it. */
 function answerOf(r: ReadResult): Record<string, unknown> {
-  if (r.action) {
-    const c = r.action;
-    const text = `Card #${c.id} prepared: "${c.title}". Nothing has changed yet: POST /api/v1/cards/${c.id} with {"approve": true} runs it (today only, while its data still reads as the card shows), {"approve": false} closes it.`;
-    return { ok: r.ok, text, data: null, links: r.links ?? [], card: c };
-  }
+  if (r.action) return { ok: r.ok, text: r.text, data: null, links: r.links ?? [], card: r.action };
   let data: unknown = null;
   try {
     data = JSON.parse(r.text);
@@ -68,7 +63,7 @@ export async function apiRunTool(user: User, name: string, raw: Record<string, u
   // a key held per line (a parts map's): the account's right on the input's line
   if (!toolAllowed(tool, user, checked.input)) return apiRefusal(403, "forbidden", "Not among this account's rights on that line.");
   const now = new Date();
-  const ctx = { user, hidden: open.hidden, now, todayISO: factoryDayISO(now), conversationId: null, line: line ?? undefined, toolUseId: `${API_CARD}${randomUUID()}` };
+  const ctx = { user, hidden: open.hidden, now, todayISO: factoryDayISO(now), line: line ?? undefined, toolUseId: `${API_CARD}${randomUUID()}` };
   let r: ReadResult;
   try {
     r = await tool.run(checked.input, ctx);

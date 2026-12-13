@@ -17,7 +17,7 @@ import { toolsFor } from "@/lib/server/ai/tools";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
 
 const user = (o: Partial<User> = {}) => ({ id: 7, name: "Sara", isAdmin: false, perms: "", hiddenTabs: "", ...o }) as User;
-const ctxOf = (o: Partial<ToolCtx> = {}): ToolCtx => ({ user: user(), hidden: new Set(), now: new Date("2026-11-03T08:00:00Z"), todayISO: "2026-11-03", conversationId: 3, ...o });
+const ctxOf = (o: Partial<ToolCtx> = {}): ToolCtx => ({ user: user(), hidden: new Set(), now: new Date("2026-11-03T08:00:00Z"), todayISO: "2026-11-03", ...o });
 
 beforeEach(() => vi.clearAllMocks());
 

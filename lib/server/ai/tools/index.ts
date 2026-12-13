@@ -20,6 +20,8 @@ import { LASER_TIME_TOOLS } from "./laserTimes";
 import { GUIDE_TOOLS } from "./guides";
 import { RECORD_TOOLS } from "./recordActions";
 import { PARTS_TOOLS } from "./partsActions";
+import { ADMIN_TOOLS } from "./adminActions";
+import { PLAN_FILE_TOOLS } from "./planFileActions";
 import { toolAllowed, toolOpen, type AiTool, type AnyActionDef } from "./types";
 
 // Every tool the assistant has, grouped by the part of the app it reads —
@@ -32,7 +34,8 @@ import { toolAllowed, toolOpen, type AiTool, type AnyActionDef } from "./types";
 // is decided per person by toolsFor: a tool on a screen hidden from them is closed (its tabs, or its access action's screen).
 
 export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool[] }[] = [
-  { domain: "core", tools: [queryDatabase, ...GUIDE_TOOLS] },
+  // the app's own setup for the owner (accounts, flags, shift hours: ADR 0080) sits with the core: no guide of its own
+  { domain: "core", tools: [queryDatabase, ...GUIDE_TOOLS, ...ADMIN_TOOLS] },
   {
     domain: "planning",
     tools: [...TRACKER_TOOLS, ...BOM_MAP_TOOLS, getTrackerSummary, ...CAPACITY_TOOLS, ...WEEK_PLAN_TOOLS],
@@ -42,15 +45,12 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
     domain: "floor",
     tools: [...PRODUCTION_REPORT_TOOLS, ...WATCH_TOOLS, ...FLOOR_READ_TOOLS, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS],
   },
-  { domain: "records", tools: [...RECORD_TOOLS, ...PARTS_TOOLS] },
+  { domain: "records", tools: [...RECORD_TOOLS, ...PARTS_TOOLS, ...PLAN_FILE_TOOLS] },
 ];
 
 // each tool learns its part on the object itself, so the tool every module
 // exports and the one the registry hands out stay the same object
 export const AI_TOOLS: readonly AiTool[] = AI_TOOL_GROUPS.flatMap((g) => g.tools.map((t) => Object.assign(t, { domain: g.domain })));
-
-/** The read tools' titles — how a look-up reads in the chat's history (a proposal shows as its card). */
-export const READ_TOOL_TITLES: Readonly<Record<string, string>> = Object.fromEntries(AI_TOOLS.filter((t) => t.kind === "read").map((t) => [t.name, t.title]));
 
 /** The tools this person's assistant gets, in the fixed order: on the screens they see, and (given `user`) needing no
  *  key of the access matrix they do not hold (ADR 0061: the person's own rights). */
