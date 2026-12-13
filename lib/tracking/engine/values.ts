@@ -12,8 +12,6 @@ export const N = (x: unknown): number => (isNum(x) ? x : x === true ? 1 : 0);
 /** The number, else 0 (unlike N, true is 0 too). */
 export const num0 = (x: unknown): number => (isNum(x) ? x : 0);
 export const blank = (x: unknown): x is "" | null | undefined => x === "" || x === null || x === undefined;
-/** A part's short name: its '(HV / LV)'-style notes dropped (the Pieces and Sources tabs). */
-export const shortName = (name: string): string => name.replace(/\s*\([^)]*\)/g, "");
 export const lc = (x: unknown): string => String(x).toLowerCase();
 /** An attendance row carried from an earlier day by the sheet's att_carry.py (D127, ADR 0042): its note, and the day. */
 export const CARRIED_NOTE = /carried from (\d\d-\d\d-\d{4})/;
