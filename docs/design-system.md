@@ -15,6 +15,12 @@ Build from these parts only; a new pattern is a PR to this file first. Kit = `co
 11. **Trees:** a drawn tree (the BoM map, `components/BomMapView.tsx`) is nested lists inside `.bom-tree`, each node a `.bt-node` with its state class (`bt-done` / `bt-started` / `bt-missing` / `bt-idle`) and stage chips `.bt-stage`; the lists draw the connectors and indent on a phone. A node that opens details is a button; the details open in a `Drawer` from the right.
 12. **Charts:** `ResponsiveContainer` only from `components/charts/zoom.tsx`.
 
+## Production views
+
+Group planned, done and remaining units by line. Keep achievement separate because it includes unfinished stages. State the report day, shift and plan month beside the figures they affect. A daily total covers all plan months. A missing day has an empty state and a way back to the last recorded day.
+
+Keep the paper quantity visible when showing its piece count. For a row with several part numbers, show the multiplier during review and the resulting pieces in the Log. Keep the reset action visible when phone filters fold.
+
 ## Checks
 
 - ESLint (`eslint.config.mjs`): `no-restricted-syntax` UI rules (warnings until a family reaches 0, then errors).

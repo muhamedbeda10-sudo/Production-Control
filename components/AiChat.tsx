@@ -669,7 +669,7 @@ function Welcome({ tabId, tabLabel, onPick, disabled, compact }: { tabId: string
   const suggestions = suggestionsFor(tabId);
   const own = !!tabLabel && hasPageSuggestions(tabId);
   return (
-    <div className={`ai-welcome mx-auto ${compact ? "max-w-2xl pt-1" : "max-w-5xl pt-1 sm:pt-4"}`}>
+    <div className={`ai-welcome mx-auto ${compact ? "max-w-2xl pt-1" : "ai-welcome-full"}`}>
       <div className="ai-hero">
         <span className="ai-hero-logo" aria-hidden><Bot size={24} /></span>
         <h2 className="ai-hero-title">Ask about the plant</h2>

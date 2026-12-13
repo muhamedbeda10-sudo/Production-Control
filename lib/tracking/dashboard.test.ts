@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { ENG, type TrackInputs } from "./engine";
-import { dashMonths, dashView, delayedCount } from "./dashboard";
+import { dashboardPieceRows, ENG, LOG_COLS, type TrackInputs } from "./engine";
+import { DAY_STEPS, dashMonths, dashView, delayedCount } from "./dashboard";
 
 const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
 const out = ENG.computeAll({ ...inp, rd: 46364, shift: "Shift: Day + Night" }); // Tue 08-12, the audit's report day
@@ -27,5 +27,37 @@ describe("Dashboard figures (the sheet Dashboard's numbers)", () => {
     const { day, months } = out.result.dashboard;
     expect(delayedCount(dashView(out, null))).toBe(day.delayed.count);
     for (const m of dashMonths(out, sort)) expect(delayedCount(dashView(out, m))).toBe(months[m].delayed.count);
+  });
+});
+
+describe("Dashboard links to the production log", () => {
+  it("keeps the breakdown when a second route reads the first route's cached run", async () => {
+    vi.resetModules();
+    const other = await import("./engine");
+    expect(other.dashboardPieceRows(out).length).toBeGreaterThan(0);
+    expect(other.traceFiguresOf(out).length).toBeGreaterThan(0);
+    expect(other.orderPartsOf(out).length).toBeGreaterThan(0);
+    expect(other.dashboardPieceRows({ ...out })).toEqual([]);
+  });
+  it.each(["Day", "Night", "Day + Night"])("reconciles each %s tile with its source rows", (shift) => {
+    const report = shift === "Day + Night" ? out : ENG.computeAll({ ...inp, rd: 46364, shift: "Shift: " + shift });
+    const sources = dashboardPieceRows(report);
+    const full = dashView(out, null).day;
+    for (const [stage] of DAY_STEPS) {
+      const rows = sources.filter((s) => s.stage === stage);
+      const pieces = rows.reduce((total, r) => total + r.pieces, 0);
+      expect(pieces).toBe(dashView(report, "Dec-2026").day.pcs[stage]);
+      expect(pieces).toBe(shift === "Night" ? full.pcsNight[stage] : shift === "Day" ? full.pcsDay[stage] : full.pcsDay[stage] + full.pcsNight[stage]);
+      expect(new Set(rows.map((r) => r.index)).size).toBe(rows.length);
+      for (const { index } of rows) {
+        expect(report.result.logChecks[index].check.startsWith("✓")).toBe(true);
+        expect(inp.log[index][LOG_COLS.date]).toBe(46364);
+        if (shift !== "Day + Night") expect(inp.log[index][LOG_COLS.shift]).toBe(shift);
+      }
+    }
+    if (report === out) {
+      expect(full.pcs.Cutting).toBe(7699);
+      expect(sources.some((s) => s.stage === "Bending" && inp.log[s.index][LOG_COLS.stage] === "Cutting")).toBe(true);
+    }
   });
 });

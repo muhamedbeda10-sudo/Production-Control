@@ -1,6 +1,7 @@
 // The tracking engine: every production-tracking number of the app, computed from the inputs (plans, records, attendance,
 // MTR supply, weekly plans, settings) for one report day and shift. Typed app code (H5); it gives exactly the figures of
 // the sheet engine it replaced (the number lock, lib/tracking/numberLock.test.ts).
+import { paperPieces } from "../../domain/rules/partNumbers";
 import { N, blank, col, eq, isNum, lc, padRow, str, type Cell, type Grid } from "./values";
 import { fmtDMY, monthLabel, monthValue, ymd } from "./dates";
 import { serialOfYmd } from "../../domain/rules/calendar";
@@ -199,18 +200,24 @@ function computeAll(inp: TrackInputs) {
   raw.lines = planLines();
   // 2. the report day: what was recorded in the Log, the MTR sheet and Attendance
   const pcs: Record<string, number> = {}, pcsSh: Record<string, [number, number]> = {}, att: Record<string, [number, number]> = { TR: [0, 0], LV: [0, 0] }, deptArea: Record<string, string> = {};
+  // Record the links while counting. A single row may contribute to more than one stage.
+  const pieceRows: PieceSource[] = [];
   let logToday = 0, logIssues = 0, wSteps = 0, mtrQ = 0, mtrN = 0;
   ['Cutting', 'Bending', 'Welding', 'Painting'].forEach(function (s) { pcs[s] = 0; pcsSh[s] = [0, 0]; });
   log.forEach(function (r, i) {
     if (!rdNum || !eq(r.date, RD) || !isOk(i) || !isNum(r.qty)) return;
-    const st = str(r.stage), ws = isWStep(st), s = ws ? 'Welding' : st, q = N(r.qty) * Math.max(logX[i].partNos.length, 1);
+    const st = str(r.stage), ws = isWStep(st), s = ws ? 'Welding' : st, q = paperPieces(N(r.qty), logX[i].partNos);
     if (!pcs.hasOwnProperty(s)) return;
     const tx = logIJ[i][1] === 'TX'; if (tx && s === 'Bending') return; // TX bending = cutting (D148): its pieces come from the cutting rows
     const early = ws && ws !== 'Grinding'; // earlier meter-box weld steps: not finished welds (tile and chart alike)
     (tx && s === 'Cutting' ? ['Cutting', 'Bending'] : [s]).forEach(function (s2) {
       if (!early) pcsSh[s2][eq(r.shift, 'Night') ? 1 : 0] += q; // both shifts, for the Day vs Night chart
       if (SHF && !eq(r.shift, SHF)) return;
-      if (early) wSteps += q; else pcs[s2] += q;
+      if (early) wSteps += q;
+      else {
+        pcs[s2] += q;
+        pieceRows.push({ stage: s2, index: i, pieces: q });
+      }
     });
   });
   log.forEach(function (r, i) {
@@ -267,9 +274,10 @@ function computeAll(inp: TrackInputs) {
     dash: dash, mtr: mtrTab(), PLAN: { TX: { ...PLAN.TX }, MB: { ...PLAN.MB }, LV: { ...PLAN.LV } }, src: srcView(),
     dl: dlOut
   };
-  // Trace's explanation of each figure, beside the result and not in it: the result is what the number lock pins
-  TRACE_FIGURES.set(out, calc.map(traceFigureOf));
-  ORDER_PARTS.set(out, orderParts());
+  // Runs are cached across Next.js route bundles. A module-local WeakMap would lose the links
+  // when another route reads the same run. Keep them on the run, out of JSON and the workbook.
+  const details: RunDetails = { figures: calc.map(traceFigureOf), parts: orderParts(), pieceRows };
+  Object.defineProperty(out, DETAILS, { value: details });
   return out;
 }
 /** One MO x component x stage for Trace: where its plan cell is, the opening typed (or the count, and its day), the units the papers placed on it
@@ -280,17 +288,26 @@ function traceFigureOf(c: OrderStage) {
 }
 export type TraceFigure = ReturnType<typeof traceFigureOf>;
 
-const ORDER_PARTS = new WeakMap<object, OrderParts[]>();
-/** Every MO's components, stages and parts to date (the Details tab's blocks by name, in its order) of a run, for
- *  the Parts window (#390): output only, beside the result like Trace's figures; empty for a result this engine did not make. */
-function orderPartsOf(out: object): readonly OrderParts[] {
-  return ORDER_PARTS.get(out) ?? [];
+interface PieceSource { stage: string; index: number; pieces: number }
+const DETAILS = Symbol.for("atc.tracking.runDetails");
+interface RunDetails { figures: TraceFigure[]; parts: OrderParts[]; pieceRows: PieceSource[] }
+function detailsOf(out: object) {
+  return (out as { [DETAILS]?: RunDetails })[DETAILS];
 }
-const TRACE_FIGURES = new WeakMap<object, TraceFigure[]>();
-/** Each MO x component x stage of a run (one computeAll result) as Trace explains it (lib/tracking/placedLog.ts):
- *  output only, no rule; empty for a result this engine did not make. */
+
+/** Source positions in the same order as logChecks. */
+export function dashboardPieceRows(out: object): readonly PieceSource[] {
+  return detailsOf(out)?.pieceRows ?? [];
+}
+
+/** Every MO's components, stages and parts to date for the Parts window. */
+function orderPartsOf(out: object): readonly OrderParts[] {
+  return detailsOf(out)?.parts ?? [];
+}
+
+/** One MO x component x stage for Trace. Unrelated objects have no figures. */
 function traceFiguresOf(out: object): readonly TraceFigure[] {
-  return TRACE_FIGURES.get(out) ?? [];
+  return detailsOf(out)?.figures ?? [];
 }
 
 function logDays(inp: { log?: Grid }, today?: number, max?: number) {

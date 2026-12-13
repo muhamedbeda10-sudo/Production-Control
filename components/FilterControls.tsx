@@ -162,7 +162,9 @@ export function FilterSelect({
   const active = !required && value !== emptyValue;
   // the choices open when the mouse rests on the filter (HoverSelect)
   const all = required || options.some((o) => o.value === emptyValue) ? options : [{ value: emptyValue, label: allLabel }, ...options];
-  const current = all.find((o) => o.value === value)?.label ?? allLabel;
+  // A saved value can disappear when the period or data changes. The rows
+  // are still filtered, so show that value and leave the clear button available.
+  const current = all.find((o) => o.value === value)?.label ?? (value || allLabel);
   return (
     <span className={`filter-chip ${active ? "filter-chip-on" : ""}`} title={title}>
       <HoverSelect value={value} onChange={onChange} options={all} label={label} display={`${label}: ${current}`} onOpen={onOpen} onActive={onActive} disabled={disabled} />
@@ -254,13 +256,25 @@ export function PhoneFold({ active, children }: { active: boolean; children: Rea
  *  Closes on a click outside it or on Escape. */
 export function MoreFilters({ active, withExport = false, children }: { active: number; withExport?: boolean; children: React.ReactNode }) {
   const { open, rootProps, triggerProps } = usePopover();
+  const [alignEnd, setAlignEnd] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const button = triggerProps.ref.current;
+    const fit = () => {
+      const box = button?.getBoundingClientRect();
+      if (box) setAlignEnd(box.left > window.innerWidth - box.right);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [open, triggerProps.ref]);
   return (
     // a phone shows them in its folded "Filters" with the rest (no popover off the screen's edge)
     <div {...rootProps} className="relative max-sm:contents">
       <button {...triggerProps} className="chip-toggle inline-flex items-center gap-1.5 whitespace-nowrap max-sm:hidden" aria-pressed={active > 0}>
         <SlidersHorizontal size={13} aria-hidden />More filters{active ? ` · ${active}` : ""}
       </button>
-      <div role="group" aria-label="More filters" className={`menu-panel max-sm:contents sm:absolute sm:left-0 sm:top-[calc(100%+8px)] sm:z-40 sm:w-[24rem] sm:flex-col sm:items-start sm:gap-3 sm:rounded-xl sm:border sm:bg-surface sm:p-3 sm:text-foreground sm:shadow-xl ${open ? "sm:flex" : "sm:hidden"}`}>
+      <div role="group" aria-label="More filters" className={`menu-panel max-sm:contents sm:absolute ${alignEnd ? "sm:right-0" : "sm:left-0"} sm:top-[calc(100%+8px)] sm:z-40 sm:w-[24rem] sm:flex-col sm:items-start sm:gap-3 sm:rounded-xl sm:border sm:bg-surface sm:p-3 sm:text-foreground sm:shadow-xl ${open ? "sm:flex" : "sm:hidden"}`}>
         {children}
         {withExport && <span className="flex items-center gap-2 text-sm"><span className="filter-label">Export the table</span><TableExport /></span>}
       </div>
@@ -309,7 +323,7 @@ export function FilterBar({
     </span>
   );
   const reset = showReset && hasActive && (
-    <button type="button" onClick={onReset} className="btn btn-danger btn-sm justify-self-start">
+    <button type="button" onClick={onReset} className="btn btn-ghost btn-sm justify-self-start">
       <FilterX size={13} />
       Reset filters
     </button>
@@ -324,8 +338,8 @@ export function FilterBar({
         {scope}
         <PhoneFold active={hasActive}>
           {children}
-          {reset}
         </PhoneFold>
+        {reset}
         <span className="ms-auto flex flex-wrap items-center gap-2">
           {showCount && countText}
           {actions}

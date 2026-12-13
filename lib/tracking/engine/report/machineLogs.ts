@@ -1,4 +1,5 @@
 // The Machine Logs tab: what each machine made on the report day, by shift, down to the part # (mgmt report 05-12; H5 S2).
+import { paperPieces } from "../../../domain/rules/partNumbers";
 import { N, blank, col, eq, isNum, lc, str, type Cell, type Grid } from "../values";
 import { LINE_ORDER, MB_PRESS, PLAN, STAGE_ORDER } from "../layout";
 import { bandRows, byName, fgBomS } from "./format";
@@ -29,7 +30,7 @@ export function machineLogsReport(ctx: MachineLogsReportDeps) {
     if (mcStages.indexOf(st) < 0) mcStages.push(st);
     const g = (mcG[st] = mcG[st] || {}), mm = (g[m] = g[m] || {}), k = [logIJ[i][1], fgbOf(i), moOf(i), str(r.part), pl].join('|');
     const x: McRow = (mm[k] = mm[k] || { line: logIJ[i][1], fg: fgbOf(i), ref: moOf(i), part: r.part, pl: pl, q: [0, 0], note: [] });
-    const pc = N(r.qty) * Math.max(logX[i].partNos.length, 1); x.q[night] += pc; mcTot[night] += pc; mcMach[m] = 1; // pieces: 10 x parts 1-5 = 50
+    const pc = paperPieces(N(r.qty), logX[i].partNos); x.q[night] += pc; mcTot[night] += pc; mcMach[m] = 1; // pieces: 10 x parts 1-5 = 50
     let nt = str(r.note); if (logIJ[i][0] !== '✓') nt = (nt ? nt + ' · ' : '') + logIJ[i][0].slice(4);
     if (nt && x.note.indexOf(nt) < 0) x.note.push(nt);
   });

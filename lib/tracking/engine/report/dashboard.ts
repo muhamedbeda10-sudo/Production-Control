@@ -1,5 +1,6 @@
 // The Dashboard's figures of a day: per product line, the plan as it stands, the departments and their attendance, the
 // component progress, the fixed blocks (H5 S2; dashLayoutReport lays them out).
+import { paperPieces } from "../../../domain/rules/partNumbers";
 import { N, blank, eq, isNum, lc, stableSort, str, trimS, fmtInt, type Cell, type Grid, type Row } from "../values";
 import { fmtDM } from "../dates";
 import { LVP, MBP, MB_PRESS, SHOT, STAGES, STAGES4, TXP, planStageOf } from "../layout";
@@ -94,7 +95,7 @@ export function dashboardReport(ctx: DashboardReportDeps) {
     const shotQ: Sums = {}; // shot blasting: whole components (pieces when Parts # given) on the report day; no plan column
     log.forEach(function (r, i) {
       if (!logX[i].shot || !isOk(i) || !rdNum || r.date !== RD || !isNum(r.qty) || !eq(logIJ[i][1], 'TX') || (SHF && !eq(r.shift, SHF))) return;
-      const k = lc(str(r.part)) + (logX[i].partNos.length ? '|p' : '|u'); shotQ[k] = (shotQ[k] || 0) + N(r.qty) * Math.max(logX[i].partNos.length, 1);
+      const k = lc(str(r.part)) + (logX[i].partNos.length ? '|p' : '|u'); shotQ[k] = (shotQ[k] || 0) + paperPieces(N(r.qty), logX[i].partNos);
     });
     STAGES.slice(0, 3).concat([SHOT], STAGES.slice(3)).forEach(function (s) {
       let done = 0, need = 0;

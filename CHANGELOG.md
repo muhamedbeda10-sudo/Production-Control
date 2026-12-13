@@ -4,8 +4,17 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-13 midday (`e6f094e`, dev `f8e71e1` into master: the Excel report's Sources tab is the sheet's again)
+
+Deploy notes: no migration, no planner change; the app only. Live 13-12 at 08:39 Riyadh (the Deploy run's `/api/version` check). Master also took #552 (merged into master 08:10, not on dev): this release merged it in, and this docs PR brings it to dev.
+
 ### Changed
 - **The report's Sources tab is the sheet's again** (#578, TR, LV, MB; Beda 13-12: the Excel report exactly like the sheet's, the layout only): the Sources tab goes back to the sheet's own layout (the per-record table in every block, the TO MAKE WHOLE UNITS and HOW THE UNITS WERE MADE tables with the sheet's columns and its **Loose** column, the sheet's column widths); #499's easier tables are undone. Checked on the repo's 09-12 inputs: every tab of the app's file has the sheet's tabs, columns and look; the figures differ from the sheet's only by ADR 0049 (a forgotten carry-over makes an MO Delayed) and ADR 0050 (pieces with and without the MO make one unit), kept on Beda's card. No figure moved: the number lock changed only in the Daily Report's links to Sources rows; the Excel lock is #499's before-state.
+
+## 2026-12-13 · Production reporting and navigation
+
+### Changed
+- **Production reporting and navigation.** The Dashboard groups each line’s plan figures and links daily piece counts to their contributing Log rows. Log summaries follow the filters. Machine output counts each numbered part and filters individual records before grouping. Paper review shows the calculated pieces and warns about overlapping entries. The sign-in screen, navigation, tracker and assistant use revised desktop and phone layouts.
 
 ## 2026-12-13 morning (`cb67148`, dev `1606cc4` into master: a meter box's door glass holders are bent)
 
