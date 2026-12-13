@@ -229,3 +229,24 @@ export function unknownModels(models: Iterable<string>, rows: readonly LibRow[])
   const known = new Set(models);
   return [...new Set(rows.map((r) => String(r.modelId)).filter((m) => m !== "ALL" && !known.has(m)))].sort();
 }
+
+/** A BoM's cut parts with their part ids: a part that names one keeps it, a blank one is numbered as the library numbers
+ *  them, `<model>-<plan_group>-NNN`, after the highest number its group holds already (`taken`, the ids in use). */
+export function numberParts(model: string, parts: readonly { partId: string; planGroup: string }[], taken: Iterable<string>): string[] {
+  const used = new Set([...taken, ...parts.map((p) => p.partId).filter(Boolean)]);
+  const next = new Map<string, number>();
+  for (const id of used) {
+    const m = /^(.*)-(\d+)$/.exec(id);
+    if (m && m[1].startsWith(`${model}-`)) next.set(m[1], Math.max(next.get(m[1]) ?? 0, Number(m[2])));
+  }
+  return parts.map((p) => {
+    if (p.partId) return p.partId;
+    const head = `${model}-${p.planGroup}`;
+    let n = next.get(head) ?? 0;
+    do n += 1; while (used.has(`${head}-${String(n).padStart(3, "0")}`));
+    next.set(head, n);
+    const id = `${head}-${String(n).padStart(3, "0")}`;
+    used.add(id);
+    return id;
+  });
+}

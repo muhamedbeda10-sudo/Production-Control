@@ -2465,6 +2465,8 @@ html.ai-printing .md-table-folded .md-table tbody tr.md-row-over { display: tabl
 .ai-action-changes > div { display: contents; }
 .ai-action-changes dt { color: var(--muted); }
 .ai-action-changes dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ai-action-changes-long { max-height: 20rem; overflow-y: auto; padding-inline-end: 4px; border-radius: 6px; }
+.ai-action-changes-long:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .ai-action-note { margin: 8px 0 0; }
 .ai-action-buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 @media (max-width: 639px) { .ai-action-changes { grid-template-columns: 1fr; } .ai-action-changes dd { margin-bottom: 4px; } }

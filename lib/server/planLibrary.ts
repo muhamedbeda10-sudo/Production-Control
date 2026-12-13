@@ -1,11 +1,12 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { UserError } from "@/lib/server/errors";
 import {
-  LIB_TABLES, cellsOf, keyOf, libTable, rowOfCells, toCsv, unknownModels,
+  LIB_TABLES, cellsOf, keyOf, libTable, numberParts, rowOfCells, toCsv, unknownModels,
   type LibCellKind, type LibRow, type LibTableId, type LibTableSpec,
 } from "@/lib/domain/planLibrary";
-import type { LibraryChangeInput } from "@/lib/schemas/planLibrary";
+import type { LibraryChangeInput, LibraryPartsInput } from "@/lib/schemas/planLibrary";
 
 // The planning library as the app keeps it (ADR 0043, #418): a table's rows in the file's order, the tables as the
 // planner's files (GET /api/planning/library), and Admin › Planning library's reads and changes (each reviewed, then
@@ -177,4 +178,87 @@ export async function saveLibraryChange(input: LibraryChangeInput): Promise<{ sa
   const ord = ((await d.aggregate({ _max: { ord: true } }))._max.ord ?? 0) + 1;
   await d.create({ data: { ...data, ord } });
   return { saved: `Added to ${spec.title}.` };
+}
+
+// ---------------------------------------------------------------- a BoM's cut parts at once (ADR 0075)
+
+export interface LibraryPartsReview {
+  model: string;
+  /** The parts as they will be kept: their cells in the columns' order, numbered. */
+  rows: string[][];
+  /** The BoM's parts in the library now (replace: all of them go). */
+  had: number;
+  warnings: string[];
+  /** The BoM's parts as read (ids and versions): the save runs only while they still read so. */
+  sig: string;
+}
+
+const PARTS = () => libTable("parts")!;
+const sigOf = (rows: readonly LibRow[]) => rows.map((r) => `${r.partId}@${(r.updatedAt as Date).toISOString()}`).join("|");
+const MAX_ISSUES = 30;
+
+/** Every part checked as Admin › Planning library checks a row; refuses with each row's issues (by its part / row). */
+async function checkParts(input: LibraryPartsInput, db: Prisma.TransactionClient = prisma) {
+  const spec = PARTS();
+  const model = input.model.trim();
+  const col = (field: string) => spec.columns.findIndex((c) => c.field === field);
+  const [idAt, modelAt, groupAt] = [col("partId"), col("modelId"), col("planGroup")];
+  const issues: string[] = [];
+  const cells = input.rows.map((r, i) => {
+    if (r.length !== spec.columns.length) issues.push(`Row ${i + 1}: ${r.length} cells, the parts list has ${spec.columns.length} columns.`);
+    const c = spec.columns.map((_, j) => (r[j] ?? "").trim());
+    if (!c[modelAt]) c[modelAt] = model;
+    else if (c[modelAt] !== model) issues.push(`Row ${i + 1}: model_id ${c[modelAt]} is not ${model}.`);
+    return c;
+  });
+  const had: LibRow[] = await db.libCutPart.findMany({ where: { modelId: model }, orderBy: [{ ord: "asc" }] });
+  const mine = new Set(had.map((r) => String(r.partId)));
+  const ids = numberParts(model, cells.map((c) => ({ partId: c[idAt], planGroup: c[groupAt] })), input.mode === "add" ? mine : []);
+  cells.forEach((c, i) => { c[idAt] = ids[i]; });
+  const seen = new Set<string>();
+  const rows: LibRow[] = [];
+  cells.forEach((c, i) => {
+    const got = rowOfCells(spec, c);
+    if ("issues" in got) issues.push(`${c[idAt] || `Row ${i + 1}`}: ${Object.values(got.issues).join("; ")}`);
+    else rows.push(got.row);
+    if (seen.has(ids[i])) issues.push(`${ids[i]} is twice in the parts sent.`);
+    seen.add(ids[i]);
+  });
+  // an id another BoM holds, or (adding) one this BoM holds already
+  const taken = await db.libCutPart.findMany({ where: { partId: { in: ids } }, select: { partId: true, modelId: true } });
+  for (const t of taken) {
+    if (t.modelId !== model) issues.push(`${t.partId} is already a part of ${t.modelId}.`);
+    else if (input.mode === "add") issues.push(`${t.partId} is already a part of ${model}: change that row instead, or put the whole list in place.`);
+  }
+  if (issues.length) {
+    const more = issues.length > MAX_ISSUES ? ` … and ${issues.length - MAX_ISSUES} more.` : "";
+    throw new UserError(`Some parts are not right: ${issues.slice(0, MAX_ISSUES).join(" ")}${more}`, "invalid");
+  }
+  return { spec, model, rows, cells, had };
+}
+
+/** What a BoM's parts list does, before Confirm. */
+export async function reviewLibraryParts(input: LibraryPartsInput): Promise<LibraryPartsReview> {
+  const { model, cells, had } = await checkParts(input);
+  const known = await prisma.libModel.findUnique({ where: { modelId: model }, select: { modelId: true } });
+  const warnings = [
+    ...(known ? [] : [`${model} is not in Models (BOM): the planner plans no order of it until it is.`]),
+    ...(input.mode === "replace" && had.length ? [`The ${had.length} parts ${model} has now are taken out and these put in their place.`] : []),
+  ];
+  return { model, rows: cells, had: had.length, warnings, sig: sigOf(had) };
+}
+
+/** The parts saved in one go (the audit triggers keep every row in Change history, by the person asking), only while
+ *  the BoM's parts read as reviewed (`sig`); added after the library's last row. */
+export async function saveLibraryParts(input: LibraryPartsInput, sig: string): Promise<{ saved: string }> {
+  return prisma.$transaction(async (tx) => {
+    // one save of a BoM's parts at a time: a second waits, then finds them changed (even a BoM with none yet)
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`lib-parts:${input.model.trim()}`}))`;
+    const { model, rows, had } = await checkParts(input, tx);
+    if (sigOf(had) !== sig) throw new UserError(`${model}'s parts changed since they were reviewed: review them again.`, "stale");
+    if (input.mode === "replace") await tx.libCutPart.deleteMany({ where: { modelId: model } });
+    const ord = ((await tx.libCutPart.aggregate({ _max: { ord: true } }))._max.ord ?? 0) + 1;
+    await tx.libCutPart.createMany({ data: rows.map((r, i) => ({ ...r, ord: ord + i })) as Prisma.LibCutPartCreateManyInput[] });
+    return { saved: `${rows.length} cut parts of ${model} ${input.mode === "replace" ? `put in place of its ${had.length}` : "added"} in the Planning library.` };
+  });
 }
