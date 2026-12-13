@@ -55,8 +55,8 @@ describe("ADR 0079: what Meta's webhook carries", () => {
 
 describe("a reply as WhatsApp text", () => {
   it("tells the sender a paper came, by its number (ADR 0079)", () => {
-    expect(receivedText(12, "image")).toBe("✅ استلمت الورقة رقم 12، هتتسجل في التطبيق خلال ساعة.");
-    expect(receivedText(12, "text")).toBe("✅ استلمت رسالتك رقم 12، هتتسجل في التطبيق خلال ساعة.");
+    expect(receivedText(12, "image")).toBe("✅ استلمت الورقة رقم 12، هتتسجل في التطبيق خلال دقايق.");
+    expect(receivedText(12, "text")).toBe("✅ استلمت رسالتك رقم 12، هتتسجل في التطبيق خلال دقايق.");
     expect(receivedText(12, "image").length).toBeLessThanOrEqual(WA_LIMITS.text);
   });
   it("splits a long answer at paragraph ends, each within the limit, the first one quoting the message", () => {
