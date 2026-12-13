@@ -36,6 +36,11 @@ export async function flagsAdminView(): Promise<FlagAdminRow[]> {
   });
 }
 
+/** One registered flag as Admin → Feature flags shows it. */
+export async function flagRowOf(key: FlagKey): Promise<FlagAdminRow> {
+  return (await flagsAdminView()).find((f) => f.key === key)!;
+}
+
 /** Sets one flag: its state, the accounts it is on for (state "users") and a note. Answers the sentence to show. */
 export async function saveFeatureFlag(by: Pick<User, "name">, f: { key: FlagKey; state: FlagState; userIds: number[]; note: string }): Promise<string> {
   // only active accounts are kept (a closed one is not silently back on when it is opened again); the list is

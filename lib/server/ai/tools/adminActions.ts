@@ -3,7 +3,7 @@ import type { User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { hashPasswordNow, PASSWORD_HASH_RE } from "@/lib/server/auth";
 import { UserError } from "@/lib/server/errors";
-import { flagsAdminView, saveFeatureFlag } from "@/lib/server/flags";
+import { flagRowOf, flagsAdminView, saveFeatureFlag } from "@/lib/server/flags";
 import { getShiftHours } from "@/lib/server/data";
 import { saveShiftHours } from "@/lib/server/settings";
 import {
@@ -12,7 +12,7 @@ import {
 import { apiTokenState } from "@/lib/domain/apiTokens";
 import { FLAG_KEYS, FLAG_STATES, FLAG_STATE_LABEL, type FlagKey, type FlagState } from "@/lib/domain/flags";
 import { PERM_CATEGORIES, PERM_KEYS, parsePerms, permDef } from "@/lib/domain/permissions";
-import { hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, TAB_KEYS, TABS } from "@/lib/domain/tabs";
+import { hiddenFromTicked, hiddenWithKeys, parseHiddenTabs, TAB_KEYS, TABS } from "@/lib/domain/tabs";
 import { MIN_PASSWORD } from "@/lib/schemas/users";
 import { shiftHoursSchema, type ShiftHoursInput } from "@/lib/schemas/settings";
 import { proposeTool } from "../actions";
@@ -80,11 +80,14 @@ const getAccounts: ReadTool<{ id?: number }> = {
     });
     if (i.id && !users.length) return { ok: false, text: `There is no account #${i.id}.` };
     return json({
-      accounts: capped(users, (u) => ({
-        id: u.id, name: u.name, email: u.email, owner: u.isOwner || undefined, admin: u.isAdmin, active: u.active, whatsapp: u.whatsapp,
-        keys: [...parsePerms(u.perms)], screens: seenOf(hiddenWithKeys(u.hiddenTabs, (k) => u.isOwner || parsePerms(u.perms).has(k))), apiTokensInUse: u.apiTokens.filter((t) => apiTokenState(t, now) === "active").length,
-        since: u.createdAt.toISOString().slice(0, 10),
-      })),
+      accounts: capped(users, (u) => {
+        const keys = parsePerms(u.perms);
+        return {
+          id: u.id, name: u.name, email: u.email, owner: u.isOwner || undefined, admin: u.isAdmin, active: u.active, whatsapp: u.whatsapp,
+          keys: [...keys], screens: seenOf(hiddenWithKeys(u.hiddenTabs, (k) => u.isOwner || keys.has(k))), apiTokensInUse: u.apiTokens.filter((t) => apiTokenState(t, now) === "active").length,
+          since: u.createdAt.toISOString().slice(0, 10),
+        };
+      }),
       catalogue: {
         keys: PERM_CATEGORIES.flatMap((c) => c.perms.map((p) => ({ key: p.key, label: p.label, group: c.name }))),
         screens: TABS.map((t) => ({ id: t.id, name: t.label, ...(TAB_KEYS[t.id] ? { opensOnlyWithKey: TAB_KEYS[t.id] } : {}) })),
@@ -152,7 +155,7 @@ const createAccountCard: ActionDef<CreateIn> = {
   async execute(i, by) {
     const made = await createAccount({
       email: i.email, name: i.name, passwordHash: hashOf(i.password), isAdmin: !!i.admin, perms: i.keys ?? [],
-      hiddenTabs: i.screens ? serializeHiddenTabs(SCREEN_IDS.filter((id) => !i.screens!.includes(id))) : undefined,
+      hiddenTabs: i.screens ? hiddenFromTicked(i.screens) : undefined,
       whatsapp: await whatsappOf(i.whatsapp, null),
     });
     return `The account of ${made.name} (#${made.id}) made by ${by.name} through the assistant.`;
@@ -174,7 +177,7 @@ function accessAfter(t: User, i: AccessIn) {
   const seen = new Set(i.screens ?? seenOf(parseHiddenTabs(t.hiddenTabs)));
   for (const s of i.show_screens ?? []) seen.add(s);
   for (const s of i.hide_screens ?? []) seen.delete(s);
-  return { isAdmin: t.isOwner ? t.isAdmin : i.admin ?? t.isAdmin, keys, seen, hiddenTabs: serializeHiddenTabs(SCREEN_IDS.filter((id) => !seen.has(id))) };
+  return { isAdmin: t.isOwner ? t.isAdmin : i.admin ?? t.isAdmin, keys, seen, hiddenTabs: hiddenFromTicked(seen) };
 }
 
 const updatedStamp = (t: User) => ({ updatedAt: t.updatedAt.toISOString() });
@@ -209,24 +212,25 @@ const accessCard: ActionDef<AccessIn> = {
     const keysBefore = parsePerms(t.perms), seenBefore = new Set(seenOf(parseHiddenTabs(t.hiddenTabs)));
     const whatsapp = i.whatsapp === undefined ? t.whatsapp : await whatsappOf(i.whatsapp, t.id);
     const diff = <T>(a: Set<T>, b: Set<T>) => [...a].filter((x) => !b.has(x));
+    const added = diff(a.keys, keysBefore), removed = diff(keysBefore, a.keys), opened = diff(a.seen, seenBefore), closed = diff(seenBefore, a.seen);
     const changes = [
       ...(a.isAdmin !== t.isAdmin ? [{ label: "Admin", before: yes(t.isAdmin), after: yes(a.isAdmin) }] : []),
-      ...(diff(a.keys, keysBefore).length ? [{ label: "Keys added", after: keyWords(diff(a.keys, keysBefore)) }] : []),
-      ...(diff(keysBefore, a.keys).length ? [{ label: "Keys taken away", after: keyWords(diff(keysBefore, a.keys)) }] : []),
-      ...(diff(a.seen, seenBefore).length ? [{ label: "Screens opened", after: screenWords(diff(a.seen, seenBefore)) }] : []),
-      ...(diff(seenBefore, a.seen).length ? [{ label: "Screens closed", after: screenWords(diff(seenBefore, a.seen)) }] : []),
+      ...(added.length ? [{ label: "Keys added", after: keyWords(added) }] : []),
+      ...(removed.length ? [{ label: "Keys taken away", after: keyWords(removed) }] : []),
+      ...(opened.length ? [{ label: "Screens opened", after: screenWords(opened) }] : []),
+      ...(closed.length ? [{ label: "Screens closed", after: screenWords(closed) }] : []),
       ...(whatsapp !== t.whatsapp ? [{ label: "WhatsApp", before: t.whatsapp ?? "none", after: whatsapp ?? "none" }] : []),
     ];
     if (!changes.length) return `Nothing changes on the account of ${t.name}: it already reads so.`;
     // a screen that opens only with a key stays shut without it: said on the card, not left for the person to find
-    for (const id of diff(a.seen, seenBefore)) {
+    for (const id of opened) {
       const key = TAB_KEYS[id];
       if (key && !a.keys.has(key)) changes.push({ label: "Still closed", after: `${screenWords([id])} opens only with the key ${keyWords([key])}` });
     }
     return {
       title: `Change the access of ${t.name}`,
       summary: `${t.name}'s access (#${t.id}), saved as Users & Permissions saves it, by the person through the assistant; the rest stays.`,
-      changes, risk: a.isAdmin !== t.isAdmin || diff(keysBefore, a.keys).length || diff(a.keys, keysBefore).length ? "high" : "low", snapshot: updatedStamp(t),
+      changes, risk: a.isAdmin !== t.isAdmin || added.length || removed.length ? "high" : "low", snapshot: updatedStamp(t),
     };
   },
   recheck: (i, snapshot) => sameAccount(i.id, snapshot),
@@ -321,7 +325,7 @@ const flagCard: ActionDef<FlagIn> = {
     },
   },
   async prepare(i) {
-    const f = (await flagsAdminView()).find((x) => x.key === i.key)!;
+    const f = await flagRowOf(i.key);
     const userIds = i.user_ids ?? f.userIds;
     const names = userIds.length ? (await prisma.user.findMany({ where: { id: { in: userIds }, active: true }, select: { name: true }, orderBy: { id: "asc" } })).map((u) => u.name) : [];
     if (i.state === "users" && !names.length) return "Name at least one open account (user_ids), or pick owner.";
@@ -340,11 +344,11 @@ const flagCard: ActionDef<FlagIn> = {
     };
   },
   async recheck(i, snapshot) {
-    const f = (await flagsAdminView()).find((x) => x.key === i.key)!;
+    const f = await flagRowOf(i.key);
     return f.updatedAt === snapshot.updatedAt ? null : "The flag changed since the card was made: ask again.";
   },
   async execute(i, by) {
-    const f = (await flagsAdminView()).find((x) => x.key === i.key)!;
+    const f = await flagRowOf(i.key);
     const said = await saveFeatureFlag(by, { key: i.key, state: i.state, userIds: i.user_ids ?? f.userIds, note: i.note ?? f.note });
     return `${said} Saved by ${by.name} through the assistant.`;
   },
