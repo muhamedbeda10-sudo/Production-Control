@@ -29,8 +29,8 @@ function PartTotal({ row }: { row: LogDraft }) {
 // Nothing is recorded before Confirm. Claude records a paper through the app's API the same way.
 // The day and shift are picked inside this popup (Beda 09-12: the shift picker lives only in the popup).
 
-interface FileRead { name: string; kind: string; error: string | null; sha256: string; seal: string; size: number; prior: PriorImport[] }
-interface Answer { files: FileRead[]; log: LogDraft[]; att: AttDraft[]; flags: PaperFlags; vocab: IntakeVocab; todayISO: string }
+interface FileRead { name: string; error: string | null; sha256: string; seal: string; size: number; prior: PriorImport[] }
+interface Answer { files: FileRead[]; vocab: IntakeVocab; todayISO: string }
 type Row<T> = T & { key: number };
 
 const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf,.pdf,.xlsx,.xlsm,.xls,.csv";
@@ -282,11 +282,8 @@ export function ReportIntake({ todayISO }: { todayISO: string }) {
       const r = await fetch("/api/report/read", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ files }) });
       const j = (await r.json().catch(() => ({ error: "The answer could not be read." }))) as Answer & { error?: string };
       if (!r.ok || j.error) throw new Error(j.error ?? `The files could not be opened (${r.status}).`);
-      setAnswer(j);
-      const l = j.log.map((x) => ({ ...x, key: ++seq })), a = j.att.map((x) => ({ ...x, key: ++seq }));
-      setLog(l); setAtt(a);
-      setFlags(new Map([...flagsByKey(l.map((r) => r.key), j.flags?.log), ...flagsByKey(a.map((r) => r.key), j.flags?.att)]));
-      setTab(j.log.length || !j.att.length ? "log" : "att");
+      // the review starts empty: the rows are typed off the papers
+      setAnswer(j); setLog([]); setAtt([]); setFlags(new Map()); setTab("log");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

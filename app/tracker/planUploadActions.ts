@@ -10,7 +10,7 @@ import { reviewPlanFile, savePlanFile, trackingInputs, type PlanFile } from "@/l
 import { WorkbookRefused, gridOf, readWorkbook, type Book } from "@/lib/server/workbook";
 import { monthOfName, orderMonthsOf, orderOf, planMonthsOf, readTxPlanSheet, typedOrderFile, type TypedOrder } from "@/lib/tracking/planUpload";
 import { boxOrderMonthsOf, boxOrderOf, boxPlanMonthsOf, readBoxPlanSheet, typedBoxOrderFile, type BoxLine, type TypedBoxOrder } from "@/lib/tracking/boxPlanUpload";
-import { confirmOrderSchema, confirmPlanFileSchema, orderFormSchema, planFileSchema, typedOrderSchema } from "@/lib/schemas/planUpload";
+import { confirmOrderSchema, confirmPlanFileSchema, orderFormSchema, planFileSchema, typedOrderSchema, type MonthlyPlan } from "@/lib/schemas/planUpload";
 import type { z } from "zod";
 
 // "Plan orders" on the Plan Tracker (Beda 09-12 18:01, D219; LV / MB #243): a monthly plan file — the transformers'
@@ -20,7 +20,7 @@ import type { z } from "zod";
 // A file (or an order) the readers refuse answers what is wrong with it beside the sentence: `detail.issues`
 // (ADR 0035, refuse()). No AI reads a plan file (Beda 13-12, #591): one in another layout is refused.
 
-export type PlanKind = "TX" | BoxLine;
+export type PlanKind = MonthlyPlan;
 const NAME: Record<PlanKind, string> = { TX: "transformer", LV: "LV panel", MB: "meter box" };
 
 const NOT_LOADED = "The plan list is not loaded yet — try again in a minute.";

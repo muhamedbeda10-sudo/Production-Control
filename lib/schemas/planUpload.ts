@@ -7,6 +7,8 @@ import { excelFile, formList, text } from "./common";
 
 /** The plan: the transformers' (TX, the default of a form that names none), the LV panels' or the meter boxes'. */
 const plan = z.enum(["TX", "LV", "MB"], { error: "Pick the plan." });
+/** A monthly plan of the Plan Tracker's Plan orders. */
+export type MonthlyPlan = z.infer<typeof plan>;
 const planOfForm = z.preprocess((v) => v ?? "TX", plan);
 
 const file = excelFile("Choose the plan's Excel file.");

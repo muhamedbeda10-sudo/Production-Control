@@ -89,20 +89,20 @@ describe("LV tracker view", () => {
     expect(paintCard()).toMatchObject({ done, need });
   });
 
-  it("opens no stage cell — every stage is recorded through Read papers — and an order on hold says so", () => {
+  it("opens no stage cell — every stage is recorded through Record papers — and an order on hold says so", () => {
     const onHold = { onHold: true, holdNote: "no enclosure", holdSinceISO: "2026-11-10", holdBy: "Sara" };
     const punched = (mo: string, extra: Partial<LvTrackerRow> = {}) => row(mo, 10, 0, { state: { required: 10, punch: 4, bend: 0, paint: 0, delivered: 0 }, ...extra });
     const html = renderToStaticMarkup(createElement(LvTrackerTable, { line: "LV", rows: [punched("H", { hold: onHold }), punched("F")], hasClosed: false, closedTotal: 0 }));
-    expect(html).toContain('title="Punching: 4 of 10 — 6 left · on hold: nothing is recorded on it until the hold is released · recorded through Read papers"');
+    expect(html).toContain('title="Punching: 4 of 10 — 6 left · on hold: nothing is recorded on it until the hold is released · recorded through Record papers"');
     expect(html).not.toMatch(/type the new total/);
     expect(html).not.toMatch(/<input[^>]*type="number"/);
   });
 
   it("says on every stage where it is recorded", () => {
     const html = renderToStaticMarkup(createElement(LvTrackerTable, { line: "LV", rows: [row("F", 10, 5)], hasClosed: false, closedTotal: 0 }));
-    expect(html).toContain("recorded through Read papers");
-    expect(html).toContain("recorded through Read papers");
-    expect(html).toContain('title="Painting: 5 of 10 — 5 left · the stage holding this order back · recorded through Read papers"');
+    expect(html).toContain("recorded through Record papers");
+    expect(html).toContain("recorded through Record papers");
+    expect(html).toContain('title="Painting: 5 of 10 — 5 left · the stage holding this order back · recorded through Record papers"');
   });
 
   it("combines filters instead of adding their scopes together", () => {
