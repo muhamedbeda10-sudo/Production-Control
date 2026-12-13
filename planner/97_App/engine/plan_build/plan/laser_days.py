@@ -10,14 +10,15 @@ import nest_preview as NV
 import nesting as N
 
 
-def share(D, ms, down=None, split=False):
+def share(D, ms, down=None, split=False, ahead=None):
     """D = day_rows; down = {day label: plan codes down}; split = the plan splits a heavy group between the lasers by
-    units (#550, ADR 0070: a plan of the method Fit the nesting). Sets D.machine per day (the lasers up that day) ->
+    units (#550, ADR 0070: a plan of the method Fit the nesting); ahead = {day: the rows that lost pieces cut already,
+    cut_time.ahead_rows}: their group is not split. Sets D.machine per day (the lasers up that day) ->
     (D, per laser per day [{day, laser, name, sheets, pieces, minutes, down}], not cut [{day, model, thk, sheets, pieces,
     why}], notes). A laser down that day has its row, empty and marked down.
     Rows of a day with no laser up, or of a thickness none of them cuts in Plant setup, are "not cut": the build keeps them
     on a laser and flags them (ADR 0054), here they count on no laser."""
-    down = down or {}
+    down, ahead = down or {}, ahead or {}
     if not len(D):
         return D, [], [], None
     TM = CT.Timer(ms); every = MC.lasers(ms)
@@ -25,7 +26,7 @@ def share(D, ms, down=None, split=False):
     rows, nocut, shared = [], [], []
     for day, dl in D.groupby('day', sort=False):
         up = [m for m in every if MC.CODE[m] not in down.get(day, ())]
-        dl, _, none, _ = TM.share_day(dl, up or every, split)         # every laser down: as plan.py, on all of them, flagged
+        dl, _, none, _ = TM.share_day(dl, up or every, split, ahead.get(day, ()))      # every laser down: as plan.py, on all of them, flagged
         shared.append(dl)
         gone = set(none) if up else None
         cut = [(m, float(t)) not in (gone or ()) for m, t in zip(dl.model, dl.thk)]      # a row no laser cuts counts on none
@@ -41,6 +42,16 @@ def share(D, ms, down=None, split=False):
     notes = TM.notes(list(zip(D.machine, D.mat, D.thk)))
     notes['params'] = bool(TM.tab)          # no laser parameters at all = the share went by sheets: no hours to show
     return D, rows, nocut, notes
+
+
+def plan_rows(L, sched, ms, down=None, split=False, ahead=None):
+    """#559 the rows the rough nesting of a plan's days reads (nest_preview.preview's `rows`): the day rows of its
+    schedule. split (a plan of the method Fit the nesting, ADR 0070): each day shared between the lasers up that day as
+    the build shares it (share), a split group as two blocks; ahead = cut_time.ahead_rows of the build's ledger (the
+    pieces cut already stay in these rows, whole units; the groups the build keeps whole for them stay whole). Any
+    other plan: left on the lasers of the rates pass (one share over the whole demand), as before."""
+    D = NV.day_rows(L, sched)
+    return share(D, ms, down, True, ahead)[0] if split else D
 
 
 def nest(D, lib, method='repeat_fill'):

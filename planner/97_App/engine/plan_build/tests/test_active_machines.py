@@ -34,6 +34,7 @@ class _Minutes(CT.Timer):
     PER_SHEET = {1.5: 9, 2: 10, 3: 12, 4: 8.5, 5: 31, 6: 36, 8: 45, 10: 55, 12: 65, 16: 90, 20: 120}
 
     tab = {'BOD1': {}}                                   # the library has parameters (none: the share goes by sheets)
+    ahead_rows = staticmethod(CT.ahead_rows)             # it stands in for the module in plan.py's block: the module's own reader
 
     def __init__(self, **slow): self.slow = slow
     def Timer(self, ms): self.ms = ms; return self

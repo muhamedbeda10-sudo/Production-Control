@@ -2,7 +2,7 @@
 # then the scheduler for the base case and for the scenario. Usage:  python simulate.py <work folder>
 # <work folder>/sched_params.json: demand_file, tracker_file, start_date, weights, priority_first, so_fix, scenario.
 # Writes <work folder>/simulation.json = {base: report, scenario: report or null}.
-import glob, json, os, shutil, subprocess, sys, time
+import contextlib, glob, json, os, shutil, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); CL = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
 sys.path.insert(0, HERE)
 import scheduler as S
@@ -29,24 +29,50 @@ def rates_pass(W, P):
     return orders, need, start, S.read_rates(PLAN), mo_of, od_info
 
 
+@contextlib.contextmanager
+def _in_plan(PLAN):
+    """a step on the rates pass's working copy, run as the build runs its own: cwd = PLAN, its code importable, CL_ROOT set"""
+    cwd = os.getcwd(); os.environ['CL_ROOT'] = CL
+    if PLAN not in sys.path: sys.path.insert(0, PLAN)
+    os.chdir(PLAN)
+    try:
+        yield
+    finally:
+        os.chdir(cwd)
+
+
 def laser_view(P, PLAN, out, laser):
     """ADR 0056: each laser's sheets, pieces and minutes per day, base and what-if (the plan build's share and laser time,
     a laser down left out of its days), the rows no laser up cuts, and - when asked (nest_whatif) - the rough Repeat + fill
     nesting of both. An error is shown on the What-if, its schedule still is."""
     import laser_down as LD
-    cwd = os.getcwd(); os.environ['CL_ROOT'] = CL
-    if PLAN not in sys.path: sys.path.insert(0, PLAN)
-    os.chdir(PLAN)
-    try:
-        import pandas as pd, laser_days as LY
-        down = LD.down_by_day(laser.wins, {x['day']: x['date'] for x in out['scenario']['per_day']}) if laser is not None and out['scenario'] else {}
-        return LY.what_if(pd.read_pickle(os.path.join(PLAN, 'L.pkl')),
-                          dict(base=out['base']['sched'], scenario=out['scenario']['sched'] if out['scenario'] else None),
-                          LD.plant(P), down, bool(P.get('nest_whatif')), split=S.FN.splits_lasers(P.get('plan_method')))
-    except Exception as e:          # noqa: BLE001 - the What-if's schedule stands; the screen says what failed
-        return dict(error=f'{type(e).__name__}: {e}')
-    finally:
-        os.chdir(cwd)
+    with _in_plan(PLAN):
+        try:
+            import pandas as pd, laser_days as LY
+            down = LD.down_by_day(laser.wins, {x['day']: x['date'] for x in out['scenario']['per_day']}) if laser is not None and out['scenario'] else {}
+            return LY.what_if(pd.read_pickle(os.path.join(PLAN, 'L.pkl')),
+                              dict(base=out['base']['sched'], scenario=out['scenario']['sched'] if out['scenario'] else None),
+                              LD.plant(P), down, bool(P.get('nest_whatif')), split=S.FN.splits_lasers(P.get('plan_method')))
+        except Exception as e:          # noqa: BLE001 - the What-if's schedule stands; the screen says what failed
+            return dict(error=f'{type(e).__name__}: {e}')
+
+
+def nest_view(P, PLAN, sched):
+    """D081 the fast rough nesting preview of the base schedule `sched` (rectangles, seconds): sched_params nest_preview
+    = 'all' -> the totals of the four nesting methods (nest_compare) + the sheets of nest_method; = a method name ->
+    that method only. #559: a plan that splits by units is previewed on each day's own lasers (laser_days.plan_rows; the
+    base has every laser up). The pieces cut already are not known here (they come off at the build): whole units, and
+    a group the build keeps whole for them is split."""
+    import laser_down as LD
+    with _in_plan(PLAN):
+        import pandas as pd, nest_preview as NV, laser_days as LY
+        lib = NV.N.Library(); sel = P.get('nest_method') or NV.NM.DEFAULT_NEST_METHOD
+        rows = LY.plan_rows(pd.read_pickle(os.path.join(PLAN, 'L.pkl')), sched, LD.plant(P), split=S.FN.splits_lasers(P.get('plan_method')))
+        out = dict(nest_preview=NV.preview(None, None, sel, lib, rects=False, rows=rows))      # pictures: a plan's own preview only
+        if P['nest_preview'] == 'all':
+            out['nest_compare'] = {m: (out['nest_preview']['totals'] if m == sel else NV.preview(None, None, m, lib, keep_sheets=False, rows=rows)['totals'])
+                                   for m in NV.METHODS}
+        return out
 
 
 def main():
@@ -73,21 +99,8 @@ def main():
         out['moved'] = [dict(model=k[0], so=k[1], assy=k[2], day=k[3], base=b.get(k, 0), scenario=s.get(k, 0))
                         for k in sorted(set(b) | set(s), key=lambda k: (k[3][3:6], k[3][:2], k[0], k[2])) if b.get(k, 0) != s.get(k, 0)]
     out['lasers'] = laser_view(P, PLAN, out, laser)
-    # D081 fast rough nesting preview of the base schedule (rectangles, seconds): sched_params nest_preview = 'all' -> totals of
-    # the four nesting methods (compare) + the sheets of nest_method; = a method name -> that method only
-    NPV = P.get('nest_preview')
-    if NPV:
-        t1 = time.time(); os.environ['CL_ROOT'] = CL; sys.path.insert(0, PLAN); cwd = os.getcwd(); os.chdir(PLAN)
-        try:
-            import pandas as pd, nest_preview as NV
-            L = pd.read_pickle(os.path.join(PLAN, 'L.pkl')); lib = NV.N.Library(); sel = P.get('nest_method') or NV.NM.DEFAULT_NEST_METHOD
-            out['nest_preview'] = NV.preview(L, out['base']['sched'], sel, lib, rects=False)   # pictures: a plan's own preview only
-            if NPV == 'all':
-                out['nest_compare'] = {m: (out['nest_preview']['totals'] if m == sel else NV.preview(L, out['base']['sched'], m, lib, keep_sheets=False)['totals'])
-                                       for m in NV.METHODS}
-        finally:
-            os.chdir(cwd)
-        out['nest_preview_seconds'] = round(time.time() - t1, 1)
+    if P.get('nest_preview'):
+        t1 = time.time(); out.update(nest_view(P, PLAN, out['base']['sched'])); out['nest_preview_seconds'] = round(time.time() - t1, 1)
     for v in (out['base'], out['scenario']):
         if v: v.pop('sched', None)
     out['open_demand'] = od_info
