@@ -10,7 +10,7 @@ import { fetchMedia, markRead, sendMessage, type FetchedMedia, type WaConfig } f
 // One message a WhatsApp number took (ADR 0079, #535, #592), from a person whose account carries the
 // sending number: a paper's photo is kept as a waiting paper and the sender told its number; words sent to the
 // factory's number are kept the same way; a voice note or a file is answered with what to send instead. On the relay
-// (Beda's own number) only a photo is taken: anything else may be a personal chat, and nothing is kept or said. No model reads anything here: Hermes goes over the waiting papers every hour and records them through
+// (Beda's own number) only a photo is taken: anything else may be a personal chat, and nothing is kept or said. No model reads anything here: Hermes goes over the waiting papers every 5 minutes and records them through
 // the API (lib/server/waitingPapers.ts). It came either from Meta's webhook (the factory number; replies sent through
 // Meta's API) or from the relay of a linked WhatsApp (Hermes on Beda's own number; replies handed back in the response).
 

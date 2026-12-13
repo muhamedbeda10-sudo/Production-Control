@@ -30,12 +30,9 @@ export interface LogRecordsOfDeps extends ReportDay {
 export function logRecordsOf(ctx: LogRecordsOfDeps) {
   const { I, RD, calc, heldTo, fgTab, inp, lvParts, orders, rdNum, txParts } = ctx;
 
-  // ---------- Lists E: FG list ----------
+  // ---------- Lists E: FG list (the orders' FGs: a cancelled order's is not in the plan, ADR 0081) ----------
   const fgSeen: Record<string, 1> = {}; let fgList: Cell[] = [];
-  (['MB', 'LV', 'TX'] as const).forEach(function (tab) {
-    const P = PLAN[tab], rows = inp.plans[tab];
-    for (let r = 3; r < (P.lastData as number); r++) { const v = col(rows[r], P.fg); if (blank(v)) continue; const k = isNum(v) ? 'n' + v : 's' + str(v); if (!fgSeen[k]) { fgSeen[k] = 1; fgList.push(v); } }
-  });
+  orders.forEach(function (o) { const v = o.fg; if (blank(v)) return; const k = isNum(v) ? 'n' + v : 's' + str(v); if (!fgSeen[k]) { fgSeen[k] = 1; fgList.push(v); } });
   fgList = stableSort(fgList.map(function (v) { return [v]; }), [[0, true]]).map(function (r) { return r[0]; });
   const fgInList: Record<string, 1> = {}; fgList.forEach(function (v) { fgInList[lc(str(v))] = 1; });
 
@@ -134,7 +131,7 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
   // Pieces of one part with and without the MO make one unit (Beda 12-12 card, ADR 0050, #474): a Parts # paper that
   // names no MO first fills what the MOs with their own papers of that component + stage (TX: of that BoM) are short for
   // the units their most advanced key part supports, each up to its quantity less its opening and its whole-component
-  // papers; the MOs in queue order (ADR 0049), the papers oldest first, against every piece the MO ends up with; what is
+  // papers; the MOs in queue order (ADR 0081), the papers oldest first, against every piece the MO ends up with; what is
   // left stays the BoM's / FG's pieces, as before. A unit still counts in the slot its last piece was made.
   function shareNoMoPieces() {
     const same = function (b: Bucket) { return [lc(str(b.fg)), b.line === 'TX' ? lc(b.model) : '', lc(str(b.stage)), lc(str(b.part))].join('|'); };
@@ -147,7 +144,7 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
     calc.forEach(function (c) { room[lc(stageKey(c.moKey, c.stage, c.part))] = c.needed; });
     eff.forEach(function (e) { if (e.pinMO) addTo(room, stageKey(e.pinMO, e.stage, e.part), isNum(e.qty) ? -e.qty : ''); });
     interface MoFill { b: Bucket; t: Record<string, number>; most: number; room: number }
-    const fills: Record<string, MoFill[]> = {}; // per group: the MOs in queue order (ADR 0049), every piece each ends up with
+    const fills: Record<string, MoFill[]> = {}; // per group: the MOs in queue order (ADR 0081), every piece each ends up with
     Object.keys(pinned).forEach(function (z) {
       fills[z] = pinned[z].sort(function (a, c) { return (a.order as Order).seq - (c.order as Order).seq; }).map(function (m) {
         const t = cumThrough(m, Infinity);

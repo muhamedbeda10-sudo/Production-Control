@@ -46,6 +46,12 @@ describe("the review of a change: the MOs whose figures move", () => {
     const moved = movedMos(ENG.computeAll(base), ENG.computeAll(fixed));
     expect(moved.map((m) => m.mo)).toEqual(["SF01/MO/16503-001"]);
   }, 30_000);
+  it("a cancelled order (quantity 0) moves to nothing: it is no order any more (ADR 0081)", () => {
+    const base = inp(), cut = inp(), P = ENG.PLAN.TX;
+    const before = ENG.computeAll(base), o = before.result.orders.find((x) => x.tab === "TX" && Number(x.done) > 0)!;
+    cut.plans.TX[cut.plans.TX.findIndex((r) => r[P.key] === o.key)][P.qty] = 0;
+    expect(movedMos(before, ENG.computeAll(cut))).toContainEqual({ mo: String(o.mo), line: String(o.lineLabel), was: { done: Number(o.done), status: String(o.planStatus) }, now: { done: 0, status: "" } });
+  }, 30_000);
   it("no change, nothing moves", () => {
     const o = ENG.computeAll(inp());
     expect(movedMos(o, o)).toEqual([]);

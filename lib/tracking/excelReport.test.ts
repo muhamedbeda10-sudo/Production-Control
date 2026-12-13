@@ -51,7 +51,7 @@ describe("report Excel file", async () => {
     expect(keys).toContain("Dec-2026|Shift: Day|DASH");
     expect(keys.filter((k) => k.endsWith("|PC"))).toEqual(["Tue 08-Dec-2026|Shift: Day + Night|PC", "Mon 07-Dec-2026|Shift: Day + Night|PC"]); // whole-day views: first shift only
     // Daily Report C14 = the Cutting x Core Frame figure, a link to its Sources block; the view's formula is in every cell
-    const dr = await sheet(3), f = `<f>${esc(viewFormula({ part: "DR", r0: 12, c0: 1, w: 26 }, 0).slice(1))}</f>`;
+    const dr = await sheet(3), f = `<f>${esc(viewFormula({ part: "DR", r0: 12, c0: 1, w: 26 }).slice(1))}</f>`;
     expect(dr.cell(12, 1)).toContain(f);
     expect(dr.cell(14, 3)).toContain(f);
     expect(valueAt(dr, 14, 3)).toBe(String(linkShown(String(parts.DR[2][2]))));
@@ -64,6 +64,27 @@ describe("report Excel file", async () => {
     expect(xmlCellText(det.cell(5, 2), sst)).toBe("PF01/MO/49333");
     expect(tx.cell(4, 8)).toContain("HYPERLINK(&quot;#Details!B5:L13&quot;,&quot;PF01/MO/49333&quot;)");
     expect(xmlCellText(tx.cell(1, 5), sst)).toBe("Transformers   ·   done up to Tue 08-Dec-2026");
+  });
+
+  it("stays light: short formulas over the workbook's names, a link's text and target kept apart in the store (#616)", async () => {
+    const wb = await part("xl/workbook.xml");
+    for (const n of ["RptValues", "RptLinks", "SearchFor", "ViewDRAt", "ViewDRN", "ViewSRAt", "ViewDASHN"]) expect(wb).toContain(`<definedName name="${n}">`);
+    expect(wb).toContain(`<definedName name="RptLinks">'Report Rows'!$AB:$BA</definedName>`);
+    let xml = 0, longest = 0;
+    for (const name of Object.keys(zip.files).filter((f) => f.endsWith(".xml"))) {
+      const x = await part(name);
+      xml += x.length;
+      for (const m of x.matchAll(/<f>([^<]*)<\/f>/g)) if (/RptValues|SearchFor/.test(m[1])) longest = Math.max(longest, m[1].length);
+    }
+    expect(longest).toBeLessThan(400); // the views' and search rows' (escaped): a linked view cell was ~1,500, a search row ~700
+    expect(xml).toBeLessThan(25e6); // two days: was ~43 MB
+    // Daily Report C14's link: its text and its target side by side in the store, the view links them
+    const rr = await sheet(14), ix = await sheet(15), parts = reportParts(newest);
+    const keys = [...ix.rows.keys()].map((r) => [xmlCellText(ix.cell(r, 1), sst), r] as const);
+    const at = Number(/<v>(\d+)<\/v>/.exec(ix.cell(keys.find(([k]) => k === "Tue 08-Dec-2026|Shift: Day + Night|DR")![1], 2)!)![1]);
+    expect(xmlCellText(rr.cell(at + 2, 4), sst)).toBe(String(linkShown(String(parts.DR[2][2]))));
+    expect(xmlCellText(rr.cell(at + 2, 4 + 26), sst)).toMatch(/^#Sources!B\d+(:[A-Z]+\d+)?$/);
+    expect(viewFormula({ part: "DR", r0: 12, c0: 1, w: 26 })).toContain("HYPERLINK(INDEX(RptLinks,ViewDRAt+ROW()-12,COLUMN()),INDEX(RptValues,");
   });
 
   it("holds no shared formula that reads another sheet: Excel drops them when it repairs the file (#584)", async () => {
@@ -92,5 +113,6 @@ describe("report Excel file", async () => {
     expect(isLink('=HYPERLINK("#gid=1&range=B5:L9","x"),1)+cmd|\' /c calc\'!A1')).toBe(false);
     expect(isLink('=HYPERLINK("#gid=1&range=B5:L9","say ""hi"""&CHAR(10)&"two")')).toBe(true);
     expect(isLink('=HYPERLINK("#gid=1&range=B5:L9",12.5)')).toBe(true);
+    expect(linkShown('=HYPERLINK("#gid=1&range=B5:L9","say ""hi"""&CHAR(10)&"two")')).toBe('say "hi"\ntwo');
   });
 }, 120_000);

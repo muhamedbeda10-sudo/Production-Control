@@ -132,7 +132,7 @@ describe("ADR 0079: a message is kept as a waiting paper of the person whose acc
     const data = h.paper.create.mock.calls[0][0].data;
     expect(data).toMatchObject({ messageId: 1, senderId: 7, kind: "image", text: "الوردية الصبح", photoType: "image/jpeg", size: 4 });
     expect(data.sha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(said()).toEqual(["✅ استلمت الورقة رقم 12، هتتسجل في التطبيق خلال ساعة."]);
+    expect(said()).toEqual(["✅ استلمت الورقة رقم 12، هتتسجل في التطبيق خلال دقايق."]);
     expect((h.sent[0] as { context: unknown }).context).toEqual({ message_id: "wamid.1" });
     expect(h.waMsg.update).toHaveBeenCalledWith({ where: { id: 1 }, data: { status: "answered", error: undefined } });
   });
@@ -148,7 +148,7 @@ describe("ADR 0079: a message is kept as a waiting paper of the person whose acc
   it("keeps words sent to the factory's number as a waiting paper too, and says a voice note is not heard", async () => {
     await handleInbound(cfg, msg());
     expect(h.paper.create).toHaveBeenCalledWith({ data: { messageId: 1, senderId: 7, kind: "text", text: "BOD1 صبح 40 قطعة" }, select: { id: true } });
-    expect(said()).toEqual(["✅ استلمت رسالتك رقم 12، هتتسجل في التطبيق خلال ساعة."]);
+    expect(said()).toEqual(["✅ استلمت رسالتك رقم 12، هتتسجل في التطبيق خلال دقايق."]);
     await handleInbound(cfg, msg({ waId: "wamid.2", kind: "other", text: "", type: "audio" }));
     expect(said()[1]).toContain("رسايل صوتية");
     expect(h.paper.create).toHaveBeenCalledTimes(1);
@@ -196,7 +196,7 @@ describe("ADR 0079: the relay of a linked WhatsApp (Hermes on the owner's own nu
   it("keeps a relayed photo by its bytes and hands back the reply; keeps no words (a personal chat); nothing for an unknown number", async () => {
     const b64 = Buffer.from(JPEG).toString("base64");
     expect(await replies(await relay({ messageId: "m2", from: "966551234567@s.whatsapp.net", text: "", media: [{ mimeType: "image/png", dataBase64: b64 }] })))
-      .toEqual(["✅ استلمت الورقة رقم 12، هتتسجل في التطبيق خلال ساعة."]);
+      .toEqual(["✅ استلمت الورقة رقم 12، هتتسجل في التطبيق خلال دقايق."]);
     expect(h.paper.create.mock.calls[0][0].data).toMatchObject({ kind: "image", photoType: "image/jpeg" });
     expect(h.waMsg.create).toHaveBeenCalledWith({ data: { waId: "m2", userId: 7, kind: "image", via: "relay" }, select: { id: true } });
     expect(h.waMsg.update.mock.calls.at(-1)![0].data.replies).toHaveLength(1);
@@ -212,7 +212,7 @@ describe("ADR 0079: the relay of a linked WhatsApp (Hermes on the owner's own nu
   it("hands a repeat of a message the same replies, without keeping it again", async () => {
     const { Prisma } = await import("@prisma/client");
     h.waMsg.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("dup", { code: "P2002", clientVersion: "6" }));
-    h.waMsg.findUnique.mockResolvedValue({ replies: ["✅ استلمت الورقة رقم 12، هتتسجل في التطبيق خلال ساعة."] });
+    h.waMsg.findUnique.mockResolvedValue({ replies: ["✅ استلمت الورقة رقم 12، هتتسجل في التطبيق خلال دقايق."] });
     expect(await replies(await relay({ messageId: "m2", from: "966551234567", text: "" }))).toHaveLength(1);
     expect(h.paper.create).not.toHaveBeenCalled();
   });

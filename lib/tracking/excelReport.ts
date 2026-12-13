@@ -4,12 +4,13 @@
 // app's numbers written in: the same tabs, look, charts and pickers. As on the sheet, the report tabs are INDEX formulas
 // over a hidden store ('Report Rows' + 'Report Index') holding every recorded day of the report month x every shift, plus
 // the month's Dashboard, so the day / shift / month pickers work in Excel with nothing running (rsFormula_, xlStore_).
+// Those formulas read the store through the workbook's names, so each stays short and the file light (#616).
 // Details and the TX / MB / LV Plan tabs hold the newest day's values; the Search tab is rebuilt over the new rows.
 // The xlsx XML is edited in place (lib/tracking/xlsxSheet.ts): a library that rewrites the file would drop its charts.
 import JSZip from "jszip";
 import { ENG, type Cell, type Dash, type DashRaw, type DayRaw, type Grid, type PlanCols, type TrackInputs, type TrackOutput } from "./engine";
 import { SHIFTS, dayText } from "./days";
-import { XSheet, xmlCellText, colName, colNum, sharedStrings, textXml, unesc, type XCell } from "./xlsxSheet";
+import { XSheet, xmlCellText, colName, colNum, esc, sharedStrings, sharedXml, textXml, unesc, type XCell } from "./xlsxSheet";
 
 /** 'Dec-2026': the month a day belongs to (the engine's). */
 export const monthLabel = (d: number): string => ENG.monthLabel(d);
@@ -92,12 +93,17 @@ const LINK_RE = /^=HYPERLINK\("#gid=\d+&range=[A-Z]{1,3}\d+(?::[A-Z]{1,3}\d+)?",
 export const isLink = (v: unknown): v is string => typeof v === "string" && v.startsWith(LINK) && LINK_RE.test(v);
 /** The text (or number) a link shows. */
 export function linkShown(v: string): XCell {
-  const t = /","((?:[^"]|"")*)"\)$/.exec(v);
-  if (t) return t[1].replace(/""/g, '"');
+  const t = /","((?:[^"]|""|"&CHAR\(10\)&")*)"\)$/.exec(v);
+  if (t) return t[1].split('"&CHAR(10)&"').map((x) => x.replace(/""/g, '"')).join("\n");
   const n = /,\s*(-?[\d.]+)\)$/.exec(v);
   return n ? Number(n[1]) : v;
 }
 const linkFormula = (v: string) => v.replace(/#gid=(\d+)&range=/, (m, g) => (GID_TAB[+g] ? `#${GID_TAB[+g]}!` : m));
+/** Where a link goes: '#Details!B5:L13' (a tab the file does not know: Pieces, as the sheet's view formula did). */
+function linkTarget(v: string): string {
+  const [, gid, range] = /^=HYPERLINK\("#gid=(\d+)&range=([^"]*)"/.exec(v)!;
+  return `#${GID_TAB[+gid] ?? "Pieces"}!${range}`;
+}
 
 // ---------- the inputs of the file: every recorded day of the report month x every shift ----------
 
@@ -140,10 +146,13 @@ function bookEntries(runs: BookRun[], allDays: number[]): { entries: Entry[]; da
 
 class Book {
   zip: JSZip; sst: string[] = []; part: Record<string, string> = {}; open = new Map<string, XSheet>();
+  /** The texts this file adds to the shared strings (the store's), each once, and how many cells use them. */
+  private added = new Map<string, number>(); private addedRefs = 0; private ss = "";
   constructor(zip: JSZip) { this.zip = zip; }
   async init() {
     const t = (p: string) => this.zip.file(p)!.async("string");
     const [wb, rels, ss] = await Promise.all([t("xl/workbook.xml"), t("xl/_rels/workbook.xml.rels"), this.zip.file("xl/sharedStrings.xml")?.async("string") ?? ""]);
+    this.ss = ss;
     const target = Object.fromEntries([...rels.matchAll(/<Relationship [^>]*Id="([^"]+)"[^>]*Target="([^"]+)"/g)].map((m) => [m[1], m[2]]));
     for (const m of wb.matchAll(/<sheet [^>]*name="([^"]+)"[^>]*r:id="([^"]+)"/g)) this.part[unesc(m[1])] = "xl/" + target[m[2]].replace(/^\/?xl\//, "");
     this.sst = sharedStrings(ss);
@@ -155,7 +164,22 @@ class Book {
     return s;
   }
   text(s: XSheet, r: number, c: number) { return xmlCellText(s.cell(r, c), this.sst); }
-  save() { for (const [tab, s] of this.open) this.zip.file(this.part[tab], s.toXml()); }
+  /** A text cell kept once in the shared strings: the store repeats the same texts (MOs, parts, marks) on every day. */
+  sharedText(s: XSheet, r: number, c: number, t: string) {
+    let i = this.added.get(t);
+    if (i === undefined) { i = this.sst.length; this.sst.push(t); this.added.set(t, i); }
+    this.addedRefs++;
+    s.row(r).cells.set(c, sharedXml(colName(c) + r, i));
+  }
+  save() {
+    for (const [tab, s] of this.open) this.zip.file(this.part[tab], s.toXml());
+    if (!this.added.size) return;
+    const si = [...this.added.keys()].map((t) => `<si><t xml:space="preserve">${esc(t)}</t></si>`).join("");
+    this.zip.file("xl/sharedStrings.xml", this.ss
+      .replace(/(<sst\b[^>]*?\scount=")(\d+)"/, (_, a: string, n: string) => `${a}${+n + this.addedRefs}"`)
+      .replace(/(<sst\b[^>]*?\suniqueCount=")\d+"/, `$1${this.sst.length}"`)
+      .replace("</sst>", si + "</sst>"));
+  }
 }
 
 /** A value at a cell: a link becomes its formula, text stays text (never read as a formula), '' empties the cell. */
@@ -165,9 +189,9 @@ function rowLook(s: XSheet, r: number, c0: number, w: number): RowLook {
   return { attrs: s.rows.get(r)?.attrs ?? "", st: Array.from({ length: w }, (_, j) => s.styleAt(r, c0 + j)) };
 }
 
-function put(s: XSheet, r: number, c: number, v: Cell | null | undefined, style?: string, raw = false) {
+function put(s: XSheet, r: number, c: number, v: Cell | null | undefined, style?: string) {
   const st = style ?? s.styleAt(r, c);
-  if (!raw && isLink(v)) s.setFormula(r, c, linkFormula(v), linkShown(v), st);
+  if (isLink(v)) s.setFormula(r, c, linkFormula(v), linkShown(v), st);
   else if (typeof v === "number" || typeof v === "boolean") s.set(r, c, v, st);
   else s.row(r).cells.set(c, textXml(colName(c) + r, v == null ? "" : String(v), st));
 }
@@ -188,18 +212,29 @@ function mergedHidden(tail: string): Set<string> {
   return out;
 }
 
-/** Report.gs rsFormula_: the view formula, the same text in every cell of the view. */
-export function viewFormula(v: RsView, i: number): string {
-  const G = `'Report Index'!$I$${i + 2}`, H = `'Report Index'!$J$${i + 2}`, off = `ROW()-${v.r0}`, col = "COLUMN()" + (v.c0 > 1 ? `-${v.c0 - 1}` : "");
-  const ix = `INDEX('Report Rows'!$B:$AA,${G}+${off},${col})`;
-  let cell = ix;
-  if (LINKED.has(v.part)) {
-    const p = (LINK + ENG.PCS_GID + "&range=B").length + 1, q = `FIND(""",""",${ix})`;
-    const gd = `MID(${ix},${LINK.length + 1},${String(ENG.DET_GID).length})`;
-    const tb = `IF(${gd}="${ENG.DET_GID}","#Details!",IF(${gd}="${ENG.SRC_GID}","#Sources!","#Pieces!"))&MID(${ix},${p - 1},1)`;
-    cell = `IF(LEFT(${ix},11)="=HYPERLINK(",HYPERLINK(${tb}&MID(${ix},${p},FIND("""",${ix},${p})-${p}),MID(${ix},${q}+3,LEN(${ix})-${q}-4)),${ix})`;
-  }
-  return `=IF(${off}>=${H},"",IF(${ix}="","",${cell}))`;
+// The workbook's names: the store's values and links, each view's block (Report Index I / J of its row) and the Search
+// tab's query. Every view and search formula reads them by name, so each is short: the file's size is mostly its
+// formulas, written once per cell (#584), and the names keep it light (#616).
+const STORE_VALUES = "RptValues", STORE_LINKS = "RptLinks", FIND_TEXT = "SearchFor";
+const viewName = (v: RsView, what: "At" | "N") => `View${v.part}${what}`;
+/** A view's cell in 'Report Index' (its row = its place in RS_VIEWS + 2): I its block's first store row, J its length. */
+const indexCell = (col: "I" | "J", i: number) => `'Report Index'!$${col}$${i + 2}`;
+function workbookNames(): string {
+  const n = (name: string, ref: string) => `<definedName name="${name}">${esc(ref)}</definedName>`;
+  return [
+    n(STORE_VALUES, `'Report Rows'!$B:$${colName(RS_W + 1)}`), n(STORE_LINKS, `'Report Rows'!$${colName(RS_W + 2)}:$${colName(2 * RS_W + 1)}`),
+    n(FIND_TEXT, "Search!$C$4"),
+    ...RS_VIEWS.flatMap((v, i) => (ST_PARTS.includes(v.part) ? [n(viewName(v, "At"), indexCell("I", i)), n(viewName(v, "N"), indexCell("J", i))] : [])),
+  ].join("");
+}
+
+/** The view formula (Report.gs rsFormula_), the same text in every cell of the view: the store's value at the cell's
+ *  place in the picked block, as a link where the store holds one (a linked view's links sit to the right of the values). */
+export function viewFormula(v: RsView): string {
+  const at = `${viewName(v, "At")}+ROW()-${v.r0},COLUMN()${v.c0 > 1 ? `-${v.c0 - 1}` : ""}`;
+  const val = `INDEX(${STORE_VALUES},${at})`, link = `INDEX(${STORE_LINKS},${at})`;
+  const cell = LINKED.has(v.part) ? `IF(${link}="",${val},HYPERLINK(${link},${val}))` : val;
+  return `=IF(ROW()-${v.r0}>=${viewName(v, "N")},"",IF(${val}="","",${cell}))`;
 }
 
 const HELPERS = new Set(["Report Rows", "Report Index", "Lists", "Search Rows"]);
@@ -232,11 +267,19 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
   for (const o of entries) for (const p of ST_PARTS) {
     if (o.month && p !== "DASH") continue;
     if (WHOLE_DAY.has(p) && o.shift !== shift0) continue;
-    const rows: Grid = o.ps[p]?.length ? o.ps[p] : [[""]];
+    const rows: Grid = o.ps[p]?.length ? o.ps[p] : [[""]], linked = LINKED.has(p);
     const key = `${o.base}|${o.shift}|${p}`;
     store.set(key, { at: next, rows }); (blocks[p] ??= []).push(rows);
     for (const r of rows) {
-      for (let c = 0; c < RS_W; c++) { const v = r[c]; if (v !== "" && v !== undefined && v !== null) put(rr, next, c + 2, v, "", true); } // links stay text here
+      for (let c = 0; c < RS_W; c++) {
+        const v = r[c];
+        if (v === "" || v === undefined || v === null) continue;
+        if (linked && isLink(v)) { // a link: the text it shows, and its target to the right
+          book.sharedText(rr, next, c + 2, String(linkShown(v)));
+          book.sharedText(rr, next, c + 2 + RS_W, linkTarget(v));
+        } else if (typeof v === "string") book.sharedText(rr, next, c + 2, v); // any other link text stays text
+        else put(rr, next, c + 2, v, "");
+      }
       next++;
     }
   }
@@ -266,20 +309,20 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
   // the views: formulas as far as the longest block of the file, the rest of the template's view emptied
   for (const [i, v] of RS_VIEWS.entries()) {
     if (!v.tab || !ST_PARTS.includes(v.part) || !book.has(v.tab)) continue;
-    const s = await book.sheet(v.tab), f = viewFormula(v, i), mark = `'Report Index'!$J$${i + 2}`;
+    const s = await book.sheet(v.tab), f = viewFormula(v), mark = indexCell("J", i), ours = viewName(v, "N");
     const def = store.get(keyOf(v))?.rows;
     const shown = (r: number, c: number): XCell => {
       const k = r - v.r0, x = def && k < def.length ? def[k][c - v.c0] : "";
       if (x === "" || x === undefined || x === null) return "";
       return LINKED.has(v.part) && isLink(x) ? String(linkShown(x)) : (x as XCell);
     };
-    const isView = (r: number, c: number) => s.cell(r, c)?.includes(mark) ?? false;
+    const isView = (r: number, c: number) => { const x = s.cell(r, c); return !!x && (x.includes(mark) || x.includes(ours)); }; // the template's formula, or ours
     if (v.dash) {
       const hid = mergedHidden(s.tail), at = new Set<string>();
       for (const [r, row] of s.rows) for (const c of row.cells.keys()) if (isView(r, c)) at.add(`${r},${c}`);
       for (const b of blocks.DASH ?? []) b.forEach((row, k) => row.forEach((x, j) => {
         const r = k + 1, c = j + 1, cx = s.cell(r, c);
-        if (x === "" || hid.has(`${r},${c}`) || (r === 2 && c <= 5) || (cx && /<f[ >]/.test(cx) && !cx.includes(mark))) return;
+        if (x === "" || hid.has(`${r},${c}`) || (r === 2 && c <= 5) || (cx && /<f[ >]/.test(cx) && !isView(r, c))) return;
         at.add(`${r},${c}`);
       }));
       for (const rc of at) { const [r, c] = rc.split(",").map(Number); s.setFormula(r, c, f, shown(r, c)); }
@@ -366,7 +409,9 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
   }
 
   book.save();
-  const wb = (await zip.file("xl/workbook.xml")!.async("string")).replace(/<calcPr[^>]*\/>/, '<calcPr fullCalcOnLoad="1"/>');
+  const names = workbookNames(), wb = (await zip.file("xl/workbook.xml")!.async("string"))
+    .replace(/<calcPr[^>]*\/>/, '<calcPr fullCalcOnLoad="1"/>')
+    .replace(/<\/definedNames>|(?=<calcPr)/, (m) => (m ? names + m : `<definedNames>${names}</definedNames>`));
   zip.file("xl/workbook.xml", wb);
   return zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
 }
@@ -423,9 +468,8 @@ async function searchTabs(book: Book) {
     const cols = Math.max(...[...sh.head.matchAll(/<col [^>]*max="(\d+)"/g)].map((m) => +m[1]), 2), C = Math.min(cols, 14);
     const q = `'${n.replace(/'/g, "''")}'!`, hc = colName(i + 1), last = colName(Math.max(C, 2)), cc = 2 + i;
     hp.set(1, i + 1, 0, "");
-    for (let r = 2; r <= N + 1; r++) {
-      const cat = Array.from({ length: C }, (_, k) => `${q}$${colName(k + 1)}${r - 1}`).join('&"|"&');
-      hp.setFormula(r, i + 1, `IF(Search!$C$4="",0,${hc}${r - 1}+ISNUMBER(SEARCH(Search!$C$4,${cat})))`, 0, "");
+    for (let r = 2; r <= N + 1; r++) { // the rows found so far, + 1 when a cell of the tab's row r - 1 holds the text
+      hp.setFormula(r, i + 1, `IF(${FIND_TEXT}="",0,${hc}${r - 1}+(SUMPRODUCT(--ISNUMBER(SEARCH(${FIND_TEXT},${q}A${r - 1}:${last}${r - 1})))>0))`, 0, "");
     }
     const tot = `'Search Rows'!$${hc}$${N + 1}`, col = `'Search Rows'!$${hc}$1:$${hc}$${N + 1}`;
     s.setFormula(7, cc, `IF($C$4="","",${tot})`, "");

@@ -1780,8 +1780,7 @@ main table.table-cards[data-cards="on"] .floor-meter { margin-inline: 0; }
    the head and every row under it (.casc-row, the last one .casc-end), and
    those rows are tinted — so where a group starts and ends reads at a
    glance. The frame is the rows' own borders (the tables collapse theirs),
-   so it holds on paper and on a row turned into a card on a phone. An order
-   opened into its parts is framed again inside it (.row-frame, below). ---- */
+   so it holds on paper and on a row turned into a card on a phone. ---- */
 main table > tbody > tr.casc-head { background-color: var(--group-row); }
 main table > tbody > tr.casc-head > td { border-top: 1px solid var(--border-strong); font-weight: 600; }
 main table > tbody > tr.casc-head.is-open { border: 2px solid var(--brand); border-bottom-width: 0; }
@@ -1790,30 +1789,6 @@ main table > tbody > tr.casc-row:nth-child(even) { background-color: color-mix(i
 main table > tbody > tr:is(.casc-head, .casc-row):hover { background-color: color-mix(in srgb, var(--brand) 14%, var(--surface)); }
 main table > tbody > tr.casc-row:focus-within { background-color: var(--row-selected); }
 main table > tbody > tr.casc-end { border-bottom: 2px solid var(--brand); }
-/* ---- an order opened into its parts (TR and LV): framed again, a few pixels
-   in, in the info colour with its parts tinted, so it nests inside a BOM's
-   frame. Drawn inside the cells — a pseudo-element on each cell of its edge —
-   so it leaves the cells' own shadows alone (the hold's edge, the frozen
-   column's) and slides under the frozen columns. ---- */
-main table > tbody > tr.part-row { background-color: color-mix(in srgb, var(--info-fg) 6%, var(--surface)); }
-main table > tbody > tr.part-row:nth-child(even), main table > tbody > tr.part-row:hover { background-color: color-mix(in srgb, var(--info-fg) 10%, var(--surface)); }
-tr.row-frame { --row-frame: var(--info-fg); }
-/* each cell holds its own piece of the frame; a frozen cell is already positioned (sticky) where it is frozen */
-tr.row-frame > td:not(.stick) { position: relative; }
-@media print { tr.row-frame > td.stick { position: relative; } }
-@media screen and (max-width: 1023.98px) { tr.row-frame > td.stick:not(.stick-bom) { position: relative; } }
-tr.row-frame > td::before { content: ""; position: absolute; inset: 0; pointer-events: none; border: 0 solid var(--row-frame); }
-tr.row-frame-top > td::before { top: 2px; border-top-width: 2px; }
-tr.row-frame-end > td::before { bottom: 2px; border-bottom-width: 2px; }
-tr.row-frame > td:first-child::before { inset-inline-start: 4px; border-inline-start-width: 2px; }
-tr.row-frame > td:last-child::before { inset-inline-end: 4px; border-inline-end-width: 2px; }
-tr.row-frame-top > td:first-child::before { border-start-start-radius: var(--r-sm); }
-tr.row-frame-top > td:last-child::before { border-start-end-radius: var(--r-sm); }
-tr.row-frame-end > td:first-child::before { border-end-start-radius: var(--r-sm); }
-tr.row-frame-end > td:last-child::before { border-end-end-radius: var(--r-sm); }
-/* a cell's own outline (the stage holding the order back) keeps clear of the frame's line */
-tr.row-frame-top > td.stage-bottleneck::after { top: 5px; }
-tr.row-frame-end > td.stage-bottleneck::after { bottom: 5px; }
 
 /* ---- Plan Tracker cell states ----
    done: quiet, in the success ink · started: the warning ink, what is left in

@@ -150,6 +150,6 @@ export const WA_TEXT = {
 } as const;
 
 /** What the sender is told when a paper (its photo, or rows typed in the message) is kept: its number, and that it is
- *  recorded within the hour (Hermes goes over the waiting papers every hour). */
+ *  recorded within minutes (Hermes goes over the waiting papers every 5 minutes, day and night). */
 export const receivedText = (id: number, kind: "image" | "text"): string =>
-  `✅ استلمت ${kind === "image" ? "الورقة" : "رسالتك"} رقم ${id}، هتتسجل في التطبيق خلال ساعة.`;
+  `✅ استلمت ${kind === "image" ? "الورقة" : "رسالتك"} رقم ${id}، هتتسجل في التطبيق خلال دقايق.`;

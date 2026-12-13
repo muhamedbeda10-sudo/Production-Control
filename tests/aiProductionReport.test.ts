@@ -42,8 +42,8 @@ describe("get_production_report", () => {
     expect(r.dashboard.lines.map((l: { line: string; plannedUnits: number }) => [l.line, l.plannedUnits])).toEqual([
       ["Transformers", 1359], ["LV panels (USS / PSS)", 254], ["Meter boxes", 12000],
     ]);
-    // the TX tile: 804 done, 555 remaining, 34 delayed MOs (ADR 0049; the sheet read 796 / 563 / 29), 69 % (D221: every stage counted; the sheet read 67 %)
-    expect(r.dashboard.lines[0]).toMatchObject({ doneUnits: 804, remainingUnits: 555, achievement: "69%", delayedMos: 34 });
+    // the TX tile: 796 done, 563 remaining (as the sheet, ADR 0081), 34 delayed MOs (ADR 0049; the sheet read 29), 69 % (D221: every stage counted; the sheet read 67 %)
+    expect(r.dashboard.lines[0]).toMatchObject({ doneUnits: 796, remainingUnits: 563, achievement: "69%", delayedMos: 34 });
     expect(r.dashboard.reportDay).toMatchObject({ machinesWorked: 16, logEntries: 246, stages: { Cutting: { pieces: 7699, day: 5140, night: 2559 } } });
   });
 

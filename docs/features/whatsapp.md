@@ -1,16 +1,16 @@
 # Papers on WhatsApp
 
-ADR 0079, issues #535 and #592. A supervisor sends the shift paper (a photo) to the factory's WhatsApp number; the app keeps it as a **waiting paper** of theirs and tells them its number. No model reads it in the app: Hermes, on the server, goes over the waiting papers every hour and records them through the API (`docs/features/api.md`), as its own account.
+ADR 0079, issues #535 and #592. A supervisor sends the shift paper (a photo) to the factory's WhatsApp number; the app keeps it as a **waiting paper** of theirs and tells them its number. No model reads it in the app: Hermes, on the server, goes over the waiting papers every 5 minutes, day and night, and records them through the API (`docs/features/api.md`), as its own account.
 
 ## How it works
 - `app/api/whatsapp/route.ts`: Meta's webhook (GET = set-up check, POST = messages; Meta's signature checked first; 200 at once, the work after).
-- `lib/server/whatsapp/inbound.ts`: one message: number → account (`User.whatsapp`), the `whatsapp` flag, then as that person (`actingAs`): a photo is kept as a waiting paper and the sender told «✅ استلمت الورقة رقم N، هتتسجل في التطبيق خلال ساعة.»; words sent to the factory's number are kept the same way («استلمت رسالتك رقم N»), words on the relay are not kept; a voice note, a file that is no photo or anything else is answered with what to send.
+- `lib/server/whatsapp/inbound.ts`: one message: number → account (`User.whatsapp`), the `whatsapp` flag, then as that person (`actingAs`): a photo is kept as a waiting paper and the sender told «✅ استلمت الورقة رقم N، هتتسجل في التطبيق خلال دقايق.»; words sent to the factory's number are kept the same way («استلمت رسالتك رقم N»), words on the relay are not kept; a voice note, a file that is no photo or anything else is answered with what to send.
 - `lib/server/whatsapp/client.ts`: settings, signature, Graph API calls (send, mark read, fetch a photo).
 - `lib/domain/whatsapp.ts`: the webhook's messages, the outgoing text, numbers, the Arabic texts.
 - `app/api/whatsapp/relay/route.ts` + `relay/senders/route.ts`, `lib/server/whatsapp/relay.ts`: the relay of a linked WhatsApp (Hermes on Beda's own number, below).
 - `WhatsAppMessage`: each message taken (once; `via` meta / relay; status received / answered / ignored / failed; the relay's replies). `WaitingPaper` (`lib/server/waitingPapers.ts`): the paper kept from it (photo bytes, type, hash, size; the words; state waiting / question / recorded / not-a-paper; a note; the recordings linked). Both in Change history (the photo and the words left out).
 
-## What Hermes does every hour (through the API, with its own token)
+## What Hermes does every 5 minutes (through the API, with its own token)
 1. `GET /api/v1/papers` → the papers waiting or with a question, oldest first, 100 a page (`more`: `?after=<last id>`; `?state=recorded` etc. for others).
 2. `GET /api/v1/papers/<id>/image` → the photo; read it with the factory's reading rules (`get_recording_lists` with `reading_rules`).
 3. `POST /api/v1/tools/propose_record_papers` with the clear rows and `waiting_paper_id`: a card; `POST /api/v1/cards/<card>` `{"approve": true}` records them, keeps the photo as the recording's paper and links the recording to the waiting paper.
