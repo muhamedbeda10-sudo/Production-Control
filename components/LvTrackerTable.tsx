@@ -1,8 +1,7 @@
 "use client";
 
 import { groupAchievement } from "@/lib/domain/achievement";
-import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
-import { MonthPill, planMonthOf } from "@/components/MonthPill";
+import { firstPlanMonth, groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { LinePicker } from "@/components/LinePicker";
 import { partsMapHref, traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState } from "react";
@@ -208,8 +207,6 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
     if (month) seen.add(month);
     return [...seen].sort((a, b) => monthKey(b) - monthKey(a));
   }, [rows, month]);
-  // the newest plan month listed (or the one picked): its rows carry no month pill, an older month's rows do (#452)
-  const currentMonth = month || (months[0] ?? "");
 
   // the weeks the plan puts the orders in — a saved pick keeps its option
   const weeks = useMemo(() => {
@@ -240,7 +237,7 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
   const resetFilters = () => { sheet.clear(); setQ(""); setProduct(""); setStatus(""); setMonth(""); setWeek(""); setStagePick(""); setHideDone(""); };
   const sheetRows = sheet.rows;
   // each group's MOs in the fill order, even under a head's sort
-  const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows, planMonthOf), [sheetRows, rows]); // a group row never sums two plan months
+  const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows, (r) => firstPlanMonth({ months: r.months }) ?? ""), [sheetRows, rows]); // a group row never sums two plan months
 
   const toggleGroup = (bom: string) => setOpenGroups((s) => { const n = new Set(s); if (n.has(bom)) n.delete(bom); else n.add(bom); return n; });
 
@@ -320,7 +317,6 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
     const frame = inGroup ? `casc-row ${lastInGroup ? "casc-end" : ""}` : "";
     const badges = (
       <>
-        <MonthPill months={r.months} current={currentMonth} />
         {/* what it is made as: a Double / Single meter box, a USS panel (the parts' names on top are its kind's) */}
         {r.mbKind && <Badge title={madeOfLabel(r.mbKind, r.family) ?? undefined}>{MB_KIND_TAG[r.mbKind]}</Badge>}
         {r.urgent && <RowMark kind="urgent" title="Urgent order" />}
@@ -509,7 +505,7 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
                       : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />}
               </EmptyRow>
             )}
-            {groups.map(([bom, members, gKey, gMonth]) => {
+            {groups.map(([bom, members, gKey]) => {
               if (members.length === 1) return orderRows(members[0], false);
               const open = openGroups.has(gKey);
               const sum = (f: (r: LvTrackerRow) => number) => members.reduce((s, r) => s + f(r), 0);
@@ -521,7 +517,6 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
               const customers = [...new Set(members.map((m) => m.customer).filter(Boolean))];
               const marks = (
                 <>
-                  <MonthPill months={gMonth ? [gMonth] : []} current={currentMonth} />
                   {urgentN > 0 && <RowMark kind="urgent" title={`${urgentN} urgent`} count={urgentN} />}
                   {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this code is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
                 </>

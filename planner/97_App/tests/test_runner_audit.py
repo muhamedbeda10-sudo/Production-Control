@@ -27,6 +27,12 @@ class RunnerAudit(unittest.TestCase):
         os.remove(self.xl)
         self.assertEqual(runner.finish_status(0, self.xl, self.ck, self.log)[0], 'failed')
 
+    def test_release_must_be_unambiguous(self):
+        for verdict in ['RELEASE NOT OK', 'RELEASE OK (2/3)', 'RELEASE OK\nRELEASE BLOCKED',
+                        '1. FAIL missing cut\nRELEASE OK']:
+            _w(self.ck, verdict)
+            self.assertEqual(runner.finish_status(0, self.xl, self.ck, self.log)[0], 'release_failed')
+
     def test_nested_must_match_preview(self):
         _w(self.ck, 'RELEASE OK (12/12)\n'); a, b = os.path.join(self.d, 'a.json'), os.path.join(self.d, 'b.json')
         _w(a, '{"d1": 1}'); _w(b, '{"d1": 1}')

@@ -25,6 +25,12 @@ def _plan_files(folder, xlsx):
     return out
 
 
+def release_ok(verdict):
+    """Only the builder's affirmative verdict, including older counted reports."""
+    m = re.fullmatch(r'RELEASE OK(?: \((\d+)/(\d+)\))?', (verdict or '').strip())
+    return bool(m and (m[1] is None or (int(m[1]) == int(m[2]) > 0)))
+
+
 def parse_check(path):
     items, verdict = [], None
     if path and os.path.exists(path):
@@ -36,10 +42,13 @@ def parse_check(path):
                 cur = dict(n=int(m.group(1)), status=m.group(2), text=m.group(3).strip(), detail=[])
                 items.append(cur)
             elif line.startswith('RELEASE'):
-                verdict = line.strip(); cur = None
+                verdict = line.strip() if verdict is None else 'RELEASE BLOCKED (multiple verdicts)'
+                cur = None
             elif cur is not None and line.startswith('      ') and len(cur['detail']) < 12:
                 cur['detail'].append(line.strip())
     passed = sum(1 for i in items if i['status'] == 'PASS')
+    if passed < len(items) and release_ok(verdict):
+        verdict = 'RELEASE BLOCKED (failed checks)'
     return dict(items=items, verdict=verdict, passed=passed, total=len(items))
 
 

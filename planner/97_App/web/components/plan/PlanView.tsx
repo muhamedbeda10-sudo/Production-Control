@@ -1,5 +1,6 @@
 "use client";
 
+import { releaseState } from "@/lib/format";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -72,7 +73,7 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
       <PageTitle
         title={p.title ?? p.name}
         actions={<>
-          <AcceptPlan path={p.path} releaseOk={/OK/.test(p.check.verdict ?? "") && !/BLOCKED/.test(p.check.verdict ?? "")} cutsHere={cutsHere} rp={replan} onAccepted={() => { if (cutsHere) setTab("actuals"); }} />
+          <AcceptPlan path={p.path} releaseOk={releaseState(p.check) === "ok"} cutsHere={cutsHere} rp={replan} onAccepted={() => { if (cutsHere) setTab("actuals"); }} />
           <ReplanAction path={p.path} rp={replan} />
           <a className="btn btn-primary" href={urls.download(p.path)} download><Download size={15} aria-hidden />Excel</a>
           {p.flags_path && <a className="btn btn-secondary" href={urls.download(p.flags_path)} download title="Plan flags (Excel)"><FileWarning size={15} aria-hidden />Flags</a>}

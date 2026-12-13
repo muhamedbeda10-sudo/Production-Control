@@ -1,8 +1,7 @@
 "use client";
 
 import { groupAchievement } from "@/lib/domain/achievement";
-import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
-import { MonthPill, planMonthOf } from "@/components/MonthPill";
+import { firstPlanMonth, groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { partsMapHref, traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState } from "react";
@@ -238,8 +237,6 @@ export function MasterTrackerTable({ account, focus,
     return [...seen].sort((a, b) => key(b) - key(a)); // unparseable labels sort last
   }, [rows, month]);
   const hasNoMonth = useMemo(() => month === "—" || rows.some((r) => r.months.length === 0), [rows, month]);
-  // the newest plan month listed (or the one picked): its rows carry no month pill, an older month's rows do (#452)
-  const currentMonth = (month && month !== "—" ? month : months[0]) ?? "";
   // the plan's week of the month (the sheet's WEEK column) — offered once any order carries one
   const [week, setWeek] = useSavedFilter("tracker.week");
   const weeks = useMemo(() => {
@@ -305,7 +302,7 @@ export function MasterTrackerTable({ account, focus,
   const resetFilters = () => { sheet.clear(); setQ(""); setStatus(""); setMonth(""); setWeek(""); setStage(""); setHideDone(""); setNoMapOnly(false); };
   const sheetRows = sheet.rows;
   // each group's MOs in the fill order, even under a head's sort
-  const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows, planMonthOf), [sheetRows, rows]); // a group row never sums two plan months
+  const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows, (r) => firstPlanMonth({ months: r.months }) ?? ""), [sheetRows, rows]); // a group row never sums two plan months
 
   // the order whose history is open (right-click → History)
   const [historyOf, setHistoryOf] = useState<string | null>(null);
@@ -525,7 +522,6 @@ export function MasterTrackerTable({ account, focus,
                     {(() => {
                       const pills = (
                         <>
-                          <MonthPill months={gMonth ? [gMonth] : []} current={currentMonth} />
                           <Badge title={`${members.length} MOs share this BOM${gMonth ? ` in ${gMonth}` : ""}`}>{members.length} MOs</Badge>
                           {urgentCount > 0 && <RowMark kind="urgent" title={`${urgentCount} urgent`} count={urgentCount} />}
                           {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this BOM is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
@@ -746,7 +742,6 @@ export function MasterTrackerTable({ account, focus,
                 {(() => {
                   const badges = (
                     <>
-                  <MonthPill months={r.months} current={currentMonth} />
                   {r.priority && <Star size={12} className="shrink-0 fill-[var(--warn-fg)] text-[var(--warn-fg)]" aria-label="Priority order" />}
                   {r.months.length > 1 && (
                     <Badge title={`Carried across ${r.months.length} monthly plans: ${r.months.join(" · ")}`} tone="warning" icon={<Repeat size={10} />}>

@@ -119,8 +119,21 @@ def layout_value(layout, allow_empty=False):
         except ValueError: raise ValueError(f'Layout: {d!r} is not a date (YYYY-MM-DD)')
         if not isinstance(rows, list): raise ValueError(f'Layout {d}: a list of rows')
         if day in out: raise ValueError(f'Layout: the day {day} is given twice')
-        out[day] = [dict(model=str(r.get('model', '')), so=str(r.get('so', '')), mo=str(r.get('mo', '')),
-                            **{a: r.get(a) or 0 for a in runner.ASSY}) for r in rows if isinstance(r, dict)]
+        out[day] = []
+        for i, r in enumerate(rows, 1):
+            if not isinstance(r, dict):
+                raise ValueError(f'Layout {day}, row {i}: expected an order')
+            entry = {k: str(r.get(k, '')) for k in ('model', 'so', 'mo')}
+            for a in runner.ASSY:
+                value = r.get(a, 0)
+                if isinstance(value, str) and value.strip().isdecimal():
+                    value = int(value.strip())
+                if type(value) not in (int, float) or not 0 <= value <= 9007199254740991 or value != int(value):
+                    raise ValueError(f'Layout {day}, row {i}: {a} needs a non-negative whole quantity')
+                entry[a] = int(value)
+            out[day].append(entry)
+    if not allow_empty and not any(r[a] for rows in out.values() for r in rows for a in runner.ASSY):
+        raise ValueError('The manual layout is empty')
     return out
 
 
