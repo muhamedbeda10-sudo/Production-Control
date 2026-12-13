@@ -50,10 +50,10 @@ describe("report Excel file", async () => {
     expect(keys).toContain("Mon 07-Dec-2026|Shift: Night|SR");
     expect(keys).toContain("Dec-2026|Shift: Day|DASH");
     expect(keys.filter((k) => k.endsWith("|PC"))).toEqual(["Tue 08-Dec-2026|Shift: Day + Night|PC", "Mon 07-Dec-2026|Shift: Day + Night|PC"]); // whole-day views: first shift only
-    // Daily Report C14 = the Cutting x Core Frame figure, a link to its Sources block; the view's formula is shared from A12
-    const dr = await sheet(3), master = dr.cell(12, 1) ?? "", si = master.match(/si="(\d+)"/)?.[1];
-    expect(master).toContain(esc(viewFormula({ part: "DR", r0: 12, c0: 1, w: 26 }, 0).slice(1)));
-    expect(dr.cell(14, 3)).toContain(`<f t="shared" si="${si}"/>`);
+    // Daily Report C14 = the Cutting x Core Frame figure, a link to its Sources block; the view's formula is in every cell
+    const dr = await sheet(3), f = `<f>${esc(viewFormula({ part: "DR", r0: 12, c0: 1, w: 26 }, 0).slice(1))}</f>`;
+    expect(dr.cell(12, 1)).toContain(f);
+    expect(dr.cell(14, 3)).toContain(f);
     expect(valueAt(dr, 14, 3)).toBe(String(linkShown(String(parts.DR[2][2]))));
     expect(valueAt(dr, 14, 3)).toBe("21 units + 54 pcs");
   });
@@ -64,6 +64,13 @@ describe("report Excel file", async () => {
     expect(xmlCellText(det.cell(5, 2), sst)).toBe("PF01/MO/49333");
     expect(tx.cell(4, 8)).toContain("HYPERLINK(&quot;#Details!B5:L13&quot;,&quot;PF01/MO/49333&quot;)");
     expect(xmlCellText(tx.cell(1, 5), sst)).toBe("Transformers   ·   done up to Tue 08-Dec-2026");
+  });
+
+  it("holds no shared formula that reads another sheet: Excel drops them when it repairs the file (#584)", async () => {
+    for (const name of Object.keys(zip.files).filter((f) => /^xl\/worksheets\/sheet\d+\.xml$/.test(f))) {
+      const xml = await part(name);
+      for (const m of xml.matchAll(/<f t="shared"[^>]*>([^<]*)<\/f>/g)) expect(m[1], name).not.toContain("!");
+    }
   });
 
   it("carries no stale notes", async () => {

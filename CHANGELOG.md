@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Fixed
+- **The report's Excel file opens in Excel with its pickers working** (#584, TR, LV, MB). Excel said the file had a problem, repaired it and removed the formulas of the Daily Report, Machine Logs, Delayed MOs, MTR, MO Items, Pieces and Sources tabs, so picking another day, shift or month changed nothing there (LibreOffice opened it fine). Each of those tabs' formula was written as one shared formula over the block; Excel refuses that for a formula that reads other tabs. It is now written in every cell, as the Dashboard's already was and as the sheet's own file does. Checked in Excel on the live 12-12 file: no repair, the Daily Report's day and the Dashboard's month recompute. No figure moved (the number lock is untouched; the Excel lock changed only in those seven tabs' sheet XML).
+
 ## 2026-12-13 midday (`e6f094e`, dev `f8e71e1` into master: the Excel report's Sources tab is the sheet's again)
 
 Deploy notes: no migration, no planner change; the app only. Live 13-12 at 08:39 Riyadh (the Deploy run's `/api/version` check). Master also took #552 (merged into master 08:10, not on dev): this release merged it in, and this docs PR brings it to dev.
