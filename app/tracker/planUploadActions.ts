@@ -7,9 +7,9 @@ import { Refusal, action, refuse } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
 import { planPermKey } from "@/lib/domain/permissions";
 import { reviewPlanFile, savePlanFile, trackingInputs, type PlanFile } from "@/lib/server/tracking";
-import { WorkbookRefused, gridOf, readWorkbook, type Book } from "@/lib/server/workbook";
-import { monthOfName, orderMonthsOf, orderOf, planMonthsOf, readTxPlanSheet, typedOrderFile, type TypedOrder } from "@/lib/tracking/planUpload";
-import { boxOrderMonthsOf, boxOrderOf, boxPlanMonthsOf, readBoxPlanSheet, typedBoxOrderFile, type BoxLine, type TypedBoxOrder } from "@/lib/tracking/boxPlanUpload";
+import { readMonthlyPlanFile } from "@/lib/server/planFiles";
+import { orderMonthsOf, orderOf, planMonthsOf, typedOrderFile, type TypedOrder } from "@/lib/tracking/planUpload";
+import { boxOrderMonthsOf, boxOrderOf, boxPlanMonthsOf, typedBoxOrderFile, type BoxLine, type TypedBoxOrder } from "@/lib/tracking/boxPlanUpload";
 import { confirmOrderSchema, confirmPlanFileSchema, orderFormSchema, planFileSchema, typedOrderSchema, type MonthlyPlan } from "@/lib/schemas/planUpload";
 import type { z } from "zod";
 
@@ -37,28 +37,10 @@ function editorOf(user: User, k: PlanKind): Editor {
 }
 const notLoaded = () => new UserError(NOT_LOADED, "error");
 
-/** The plan file's sheet: the sheet of the file name's month, else the one sheet named after a month (MM-YYYY), else
- *  the only sheet — read from A1, so row 3 is the sheet's row 3. */
-async function sheetOf(f: File): Promise<{ sheet: string; grid: unknown[][] }> {
-  let book: Book;
-  try {
-    book = await readWorkbook(await f.arrayBuffer());
-  } catch (e) {
-    throw new UserError(e instanceof WorkbookRefused ? e.message : "Could not read the file — make sure it is an Excel file.");
-  }
-  const named = book.names.filter((n) => monthOfName(n)), want = monthOfName(f.name);
-  if (!book.names.length) throw new UserError("The file has no sheet.");
-  const sheet = named.find((n) => monthOfName(n) === want) ?? (named.length === 1 ? named[0] : book.names.length === 1 ? book.names[0] : null);
-  if (!sheet) throw new UserError(`The file has ${named.length > 1 ? "several month sheets" : "several sheets"} (${book.names.join(", ")}): name the file after its month (MM-YYYY) or keep one sheet.`);
-  return { sheet, grid: gridOf(book, sheet) };
-}
-
-/** The file read into plan rows by the reader's own columns. Refused with its issues. */
+/** The file read into plan rows by the reader's own columns (lib/server/planFiles.ts). Refused with its issues. */
 async function readFile({ plan: kind, file: f }: z.output<typeof planFileSchema>): Promise<PlanFile | Refusal<PlanIssues>> {
-  const { grid, sheet } = await sheetOf(f);
-  const file = kind === "TX" ? readTxPlanSheet(grid, sheet, f.name) : readBoxPlanSheet(kind, grid, sheet, f.name);
-  if (file.issues.length) return refuse("The file cannot go in as it is:", { issues: file.issues });
-  return file;
+  const read = await readMonthlyPlanFile(kind, await f.arrayBuffer(), f.name);
+  return "issues" in read ? refuse("The file cannot go in as it is:", { issues: read.issues }) : read.file;
 }
 
 /** A plan file (or a typed order as one) compared with the list: nothing is written. `fix`: the MOs whose model

@@ -5,6 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 ### Added
+- **A plan's Excel file through the API** (#603, ADR 0076; TR, LV, MB): `POST /api/v1/files` takes a plan's .xlsx too (`?name=`), and two cards bring it in with the screens' own checks and writes: `propose_plan_file` (the monthly plan file of TR, LV or MB, reviewed and saved as Plan orders does) and `propose_weekly_plan` (the transformers' weekly delivery plan, the Orders Registry's dry run on the card, the import on Approve). The weekly import's checks moved into `importWeekly` (`lib/server/planImport.ts`), the monthly file's reading into `lib/server/planFiles.ts`, used by both the screens and the cards; `apiPhotos.ts` is now `apiFiles.ts`.
 - **The report's Excel file through the API** (#604, ADR 0076; TR, LV, MB alike): `GET /api/v1/reports/daily.xlsx?day=YYYY-MM-DD` (the production report, the sheet's own file) and `GET /api/v1/reports/management.xlsx`, for a token's account that reads the report (`report.read`), the same bytes as the screens' downloads (one module `lib/server/reportFiles.ts` for both). Hermes / Claude fetch Beda's daily file this way.
 
 ### Changed

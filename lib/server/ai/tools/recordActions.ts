@@ -3,7 +3,7 @@ import { actorOf } from "@/lib/server/access";
 import { inputsStamp, logRowCells, logView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
 import { intakeVocabInForce } from "@/lib/server/intakeVocab";
 import { checkPaperRows, paperRowFlags, paperSourceOf, recordPaperRows, type PaperFile } from "@/lib/server/paperIntake";
-import { keptPhoto } from "@/lib/server/ai/apiPhotos";
+import { keptFile } from "@/lib/server/ai/apiFiles";
 import { linkWaitingRecording, openWaitingPaper, waitingPaperClosed } from "@/lib/server/waitingPapers";
 import { storePaper } from "@/lib/server/uploads";
 import { photoExt } from "@/lib/domain/uploadFiles";
@@ -140,7 +140,7 @@ export const movedLines = (moved: readonly MovedMo[]): AiActionChangeRow[] =>
 async function paperOf(input: RecordIn, ctx: { user: { id: number } }) {
   if (input.waiting_paper_id) return openWaitingPaper(input.waiting_paper_id);
   if (!input.photo_file_id) return null;
-  const photo = await keptPhoto(ctx.user.id, input.photo_file_id, { bytes: true });
+  const photo = await keptFile(ctx.user.id, input.photo_file_id, "image", { bytes: true });
   if (!photo) return `File #${input.photo_file_id} is not a photo this account sent (POST /api/v1/files): send its fileId, or leave photo_file_id out.`;
   return { sha256: photo.sha256, ext: photoExt(photo.type), name: photo.name, size: photo.size, bytes: Buffer.from(photo.data) };
 }
