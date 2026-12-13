@@ -25,6 +25,8 @@
 | `tracker.read` | Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing) | `/tracker` | none | TR, LV, MB |
 | `planLibrary.read` | Read the planning library: models, cut parts, gaps, sheet cut times, laser cut parameters, fin rates (Admin › Planning library) | `/admin/library` | none | TR, LV, MB |
 | `planLibrary.edit` | Change the planning library: add, change or delete a row of its tables (Admin › Planning library) | `/admin/library` | `planLibrary.edit` | TR, LV, MB |
+| `plans.file` | Bring a line's monthly plan file into its plan: review, then save (Plan orders on the Plan Tracker; the API's propose_plan_file) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
+| `plans.weekly` | Import the TR weekly delivery plan: a dry run, then the import (Orders Registry; the API's propose_weekly_plan) | `/orders` | an admin | TR, LV, MB |
 | `partsMap.edit` | Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Admin › Planning library › Parts maps) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
 | `planning.plan` | Plan the TR cutting week with the planner: its Manual plan (open, edit, check), and the cards that build a plan from it, change a plan's batch sizes, nest its days or plan an accepted plan again (the assistant's planner tools) | `/planning` | `planning.use` | TR, LV, MB |
 | `machinePlan.read` | Read the Machine plan (the accepted TR cutting plan, ticked by the papers) how it compares with the weekly sheet and the plate it needs (the assistant's compare_week_plans, get_material_need) | `/cutplan` | none | TR, LV, MB |

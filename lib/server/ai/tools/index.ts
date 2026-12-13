@@ -21,6 +21,7 @@ import { GUIDE_TOOLS } from "./guides";
 import { RECORD_TOOLS } from "./recordActions";
 import { PARTS_TOOLS } from "./partsActions";
 import { ADMIN_TOOLS } from "./adminActions";
+import { PLAN_FILE_TOOLS } from "./planFileActions";
 import { toolAllowed, toolOpen, type AiTool, type AnyActionDef } from "./types";
 
 // Every tool the assistant has, grouped by the part of the app it reads —
@@ -44,7 +45,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
     domain: "floor",
     tools: [...PRODUCTION_REPORT_TOOLS, ...WATCH_TOOLS, ...FLOOR_READ_TOOLS, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS],
   },
-  { domain: "records", tools: [...RECORD_TOOLS, ...PARTS_TOOLS] },
+  { domain: "records", tools: [...RECORD_TOOLS, ...PARTS_TOOLS, ...PLAN_FILE_TOOLS] },
 ];
 
 // each tool learns its part on the object itself, so the tool every module

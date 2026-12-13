@@ -47,7 +47,7 @@ vi.mock("@/lib/server/paperIntake", () => ({
   paperSourceOf: (files: { name: string }[], i: number, source = "") => (i < 0 ? source : files[i]?.name || "an uploaded file"),
   recordPaperRows: async (rows: unknown, by: { name: string }, how: unknown) => { h.recorded.push({ rows, by: by.name, how }); return { log: 1, att: 0, recording: 9, replaced: 0 }; },
 }));
-vi.mock("@/lib/server/ai/apiPhotos", () => ({ keptPhoto: async (...a: unknown[]) => { h.photoAsked.push(a); return h.photo; } }));
+vi.mock("@/lib/server/ai/apiFiles", () => ({ keptFile: async (...a: unknown[]) => { h.photoAsked.push(a); return h.photo; } }));
 vi.mock("@/lib/server/waitingPapers", () => ({
   openWaitingPaper: async () => h.waiting,
   waitingPaperClosed: async () => h.closed,
@@ -164,7 +164,7 @@ describe("ADR 0061: propose_record_papers", () => {
     const paper = { sha256: "a".repeat(64), name: "chat-abc.png", size: 900 };
     const p = (await rec.prepare(withPhoto, ctx)) as Proposal;
     // only a photo of this person's chat, flagged by its hash like a paper read twice
-    expect(h.photoAsked).toEqual([[1, 7, { bytes: true }]]);
+    expect(h.photoAsked).toEqual([[1, 7, "image", { bytes: true }]]);
     expect(h.flagFiles).toEqual([[paper]]);
     expect(h.stored).toEqual([["a".repeat(64), ".png", Buffer.from([1, 2, 3])]]);
     expect(p.snapshot).toMatchObject({ files: [paper], log: [{ file: 0 }] });
