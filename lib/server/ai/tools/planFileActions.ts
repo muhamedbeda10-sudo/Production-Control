@@ -142,7 +142,7 @@ const weeklyCard: ActionDef<WeeklyIn> = {
         { label: "Orders read", after: String(r.orderCount ?? 0) },
         { label: "Oven days read", after: String(r.scheduleCount ?? 0) },
         { label: "Plan orders replaced", after: String(r.replacedOrders ?? 0) },
-        ...(warnings.length ? [{ label: "Warnings", after: `${warnings.length}: ${listed(warnings.map((w) => JSON.stringify(w)))}` }] : []),
+        ...(warnings.length ? [{ label: "Warnings", after: `${warnings.length}: ${listed(warnings.map((w) => `row ${w.row}: ${w.message}`))}` }] : []),
       ],
       risk: "high",
       snapshot: {},

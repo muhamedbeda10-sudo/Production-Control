@@ -26,6 +26,19 @@ export async function readPlanWorkbook(buffer: ArrayBuffer): Promise<{ sheetName
   }
 }
 
+/** The plan file's sheet names, or why not in words (a UserError: refused by its size, or no workbook). */
+export async function planBook(buffer: ArrayBuffer): Promise<{ sheetNames: string[] }> {
+  let book;
+  try {
+    book = await readPlanWorkbook(buffer);
+  } catch (e) {
+    if (e instanceof WorkbookRefused) throw new UserError(e.message);
+    throw e;
+  }
+  if (!book) throw new UserError("Could not read the file — make sure it is a valid Excel file.");
+  return book;
+}
+
 export type PlanImportOutcome = { kind: "weekly"; result: ImportResult };
 
 const SCREENS = ["/orders", "/tracker", "/trace", "/capacity", "/dashboard", "/"];
@@ -52,8 +65,7 @@ export async function importWeekly(
   o: { preview: boolean; again?: boolean },
 ): Promise<PlanImportOutcome & { params: PlanImportParams; prior: string | null }> {
   if (!user.isAdmin) throw new UserError("You may not import plans.", "forbidden");
-  const book = await readPlanWorkbook(buffer);
-  if (!book) throw new UserError("Could not read the file — make sure it is a valid Excel file.");
+  const book = await planBook(buffer);
   const checked = checkPlanParams(raw, book.sheetNames, factoryDayISO(new Date()));
   if ("problems" in checked) throw new UserError(checked.problems.join(" "));
   const params = checked.params;

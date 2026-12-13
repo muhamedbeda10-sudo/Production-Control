@@ -1,7 +1,7 @@
 "use server";
 
 import { action } from "@/lib/server/action";
-import { importWeekly, readPlanWorkbook, type PlanImportOutcome } from "@/lib/server/planImport";
+import { importWeekly, planBook, type PlanImportOutcome } from "@/lib/server/planImport";
 import { UserError } from "@/lib/server/errors";
 import { priorImports, sha256Hex } from "@/lib/server/importFiles";
 import type { PriorImport } from "@/lib/domain/importGuard";
@@ -11,13 +11,6 @@ import type { User } from "@prisma/client";
 /** Importing plans is an admin's (and, per plan, its import key's). */
 function mayImport(user: User) {
   if (!user.isAdmin) throw new UserError("You may not import plans.", "forbidden");
-}
-
-/** The file read as a workbook; refused when it is not one. */
-async function bookOf(buffer: ArrayBuffer) {
-  const book = await readPlanWorkbook(buffer);
-  if (!book) throw new UserError("Could not read the file — make sure it is a valid Excel file.");
-  return book;
 }
 
 /** The weekly plan's import itself (on the Orders Registry): the file and the parameters the planner picked, through
@@ -33,7 +26,7 @@ export const runPlanImportAction = action(runPlanImportSchema, "signedIn", async
 export const planFileSheets = action(planFileSheetsSchema, "signedIn", async ({ file }, { user }): Promise<{ sheets: string[]; prior: PriorImport[] }> => {
   mayImport(user);
   const buffer = await file.arrayBuffer();
-  const book = await bookOf(buffer);
+  const book = await planBook(buffer);
   const sha256 = sha256Hex(buffer);
   return { sheets: book.sheetNames, prior: (await priorImports("plan", [sha256])).get(sha256) ?? [] };
 }, "read the file");

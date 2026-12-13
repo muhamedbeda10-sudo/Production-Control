@@ -92,6 +92,8 @@ describe("#603: the weekly delivery plan on a card", () => {
     expect(await weekly.prepare(input, { ...ctx, user: { ...BEDA, isAdmin: false } } as never)).toBe("You may not import plans.");
     expect(await weekly.prepare(input, { ...ctx, user: { ...BEDA, perms: [] } } as never)).toMatch(/ask the owner for its import key/);
     expect(await weekly.prepare({ ...input, first_oven_day: "2027-06-01" }, ctx as never)).toMatch(/بعيد قوي/);
+    h.file.mockResolvedValueOnce({ id: 5, name: "notes.xlsx", data: Buffer.from("not a workbook") });
+    expect(await weekly.prepare(input, ctx as never)).toMatch(/not an Excel workbook/);
     h.importFile.findMany.mockResolvedValue([{ id: 4, sha256: createHash("sha256").update(WEEK).digest("hex"), createdAt: new Date("2026-12-10T09:00:00Z"), by: "Ali", about: "plan 51", lines: 12, again: false }]);
     expect(await weekly.prepare(input, ctx as never)).toMatch(/already imported/);
     expect(await weekly.prepare({ ...input, again: true }, ctx as never)).toMatchObject({ summary: expect.stringContaining("Imported before") });
