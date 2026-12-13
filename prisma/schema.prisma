@@ -108,6 +108,7 @@ model User {
   aiFeedback      AiFeedback[]
   waMessages      WhatsAppMessage[]
   apiTokens       ApiToken[]
+  waitingPapers   WaitingPaper[]
 }
 
 // A person's own view settings — the Plan Tracker's columns, folded and
@@ -1674,7 +1675,7 @@ model WhatsAppMessage {
   waId           String   @unique
   userId         Int
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  // text | image | button | other
+  // text | image | other (button: a tap on a card, before ADR 0079)
   kind           String
   // meta (the factory number's webhook) | relay (a linked WhatsApp's relay, e.g. Hermes on the owner's own number)
   via            String   @default("meta")
@@ -1687,6 +1688,39 @@ model WhatsAppMessage {
   // the relay's answer as sent back (string[]), so a repeated message gets the same one
   replies        Json?
   createdAt      DateTime @default(now())
+  paper          WaitingPaper?
 
   @@index([userId, createdAt])
+}
+
+// A paper sent on WhatsApp (ADR 0079, #592): kept as it came, waiting for Hermes (or a session) to record it through
+// the API (propose_record_papers with waiting_paper_id). No model reads it in the app. One per message.
+model WaitingPaper {
+  id           Int             @id @default(autoincrement())
+  messageId    Int             @unique
+  message      WhatsAppMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  // the person whose number sent it
+  senderId     Int
+  sender       User            @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  // image | text
+  kind         String
+  // the caption, or the message's words
+  text         String          @default("")
+  // the photo as it came (JPEG, PNG, WebP or GIF, read from its bytes), its type, hash and size; the photo and the
+  // words are cleared when it is marked not a paper
+  photo        Bytes?
+  photoType    String?
+  sha256       String?
+  size         Int?
+  // waiting | question | recorded | not-a-paper
+  state        String          @default("waiting")
+  // the question on it, or why it is not a paper
+  note         String?
+  // the recordings its rows went into (TrackRecording ids)
+  recordingIds Int[]           @default([])
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([state, id])
+  @@index([senderId, createdAt])
 }

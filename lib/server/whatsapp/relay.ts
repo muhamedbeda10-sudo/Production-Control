@@ -1,15 +1,16 @@
 import "server-only";
 import { envSecret, secretOk } from "@/lib/server/scheduler";
-import { cardText, relaySender, splitText, type WaKind } from "@/lib/domain/whatsapp";
+import { relaySender, splitText, type WaKind } from "@/lib/domain/whatsapp";
 import type { RelayMessage } from "@/lib/schemas/whatsapp";
 import { type FetchedMedia } from "./client";
 import { AI_PHOTO_MAX_BYTES } from "@/lib/domain/photoOutput";
 import { receive, type Outbox } from "./inbound";
 
-// The relay of a linked WhatsApp (ADR 0064; Beda 12-12, while only his own number is there): Hermes, beside the app
+// The relay of a linked WhatsApp (ADR 0079; Beda 12-12, while only his own number is there): Hermes, beside the app
 // on the server, holds Beda's WhatsApp as a linked device and posts each message a registered number sends him to
-// app/api/whatsapp/relay; the replies go back in the response and Hermes sends them. Hermes never writes the
-// database and its own agent never sees these messages: the app answers as the person, as on the factory number.
+// app/api/whatsapp/relay; the replies go back in the response and Hermes sends them. The app keeps a paper as a
+// waiting paper, as on the factory number (ADR 0079); Hermes's agent records it later through the API, as its own
+// account.
 
 /** The relay's shared key (`WHATSAPP_INBOUND_KEY` on the server and in Hermes's settings); none = the relay is off. */
 export const relayKey = (): string | null => envSecret("WHATSAPP_INBOUND_KEY");
@@ -17,8 +18,8 @@ export const relayKey = (): string | null => envSecret("WHATSAPP_INBOUND_KEY");
 /** Whether a request carries the relay's key (`X-WhatsApp-Key`). */
 export const relayKeyOk = (sent: string | null): boolean => secretOk(sent, relayKey());
 
-/** One relayed message answered: the replies to send, in order (none = send nothing: a number the channel does not
- *  answer, or a chat that is not about the factory's work). */
+/** One relayed message taken: the replies to send, in order (none = send nothing: a number the channel does not
+ *  answer, or words kept without a reply). */
 export async function relayMessage(m: RelayMessage): Promise<string[]> {
   const from = relaySender(m.from);
   if (!from) return [];
@@ -27,7 +28,6 @@ export async function relayMessage(m: RelayMessage): Promise<string[]> {
   const said: string[] = [];
   const out: Outbox = {
     say: async (t) => { said.push(...splitText(t)); },
-    card: async (c) => { said.push(cardText(c)); },
     seen: () => undefined,
     said,
   };

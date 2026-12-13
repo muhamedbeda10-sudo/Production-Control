@@ -19,6 +19,9 @@ All answers are JSON; a refusal is `{ error, code }` with its status (401 token,
 | `POST /api/v1/tools/<name>[?line=TR\|LV\|MB]` | run one; body = its input. A read answers `{ ok, text, data, links }` (`data` = `text` read as JSON when it is) |
 | `POST /api/v1/files` | a paper's photo (body = its bytes; JPEG, PNG, WebP, GIF; at most 3.9 MB): answers `fileId`, which `propose_record_papers` takes as `photo_file_id` and keeps with the recording as its paper |
 | `POST /api/v1/cards/<id>` | `{ "approve": true }` runs a card a `propose_*` call made (only while its data still reads the same); `false` closes it |
+| `GET /api/v1/papers[?state=waiting,question]` | the papers sent on WhatsApp (ADR 0079), oldest first, default waiting + question: sender, words, `photo` address, state, note, `recordingIds`. Needs `papers.record` |
+| `GET /api/v1/papers/<id>/image` | a waiting paper's photo as it came |
+| `POST /api/v1/papers/<id>` | `{ "state": "question", "note": "…" }` / `"recorded"` (once a recording is linked) / `"not-a-paper"` (clears its photo and words) / `"waiting"` |
 
 ```bash
 # a paper photo, then the rows read off it (the card keeps the photo as the recording's paper):
@@ -30,4 +33,4 @@ curl -s -X POST https://atc.bedaaps.tech/api/v1/tools/get_log_rows -H 'content-t
 curl -s -X POST https://atc.bedaaps.tech/api/v1/cards/123 -H 'content-type: application/json' -d '{"approve":true}'
 ```
 
-A change is always a card first: call the `propose_*` tool, read its `card` (title, changes, risk), then decide it. Only cards made through the API are decided here; one made on WhatsApp waits for the person there. Every change is in Change history under the account, marked AI. Never accounts, rights, settings or flags (ADR 0061).
+A change is always a card first: call the `propose_*` tool, read its `card` (title, changes, risk), then decide it. Only cards made through the API are decided here. A paper sent on WhatsApp is recorded with `propose_record_papers` and its `waiting_paper_id`: the photo becomes the recording's paper and, once approved, the recording is linked to the waiting paper (`docs/features/whatsapp.md`). Every change is in Change history under the account, marked AI. Never accounts, rights, settings or flags (ADR 0061).

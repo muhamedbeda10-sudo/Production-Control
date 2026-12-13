@@ -28,9 +28,9 @@ export interface FlagDef {
 
 export const FLAGS = {
   whatsapp: {
-    label: "Assistant on WhatsApp",
+    label: "Papers on WhatsApp",
     description:
-      "Messages from the WhatsApp number on an account (Users) reach the assistant as that person, with their rights. Off: they get nothing.",
+      "Papers sent from the WhatsApp number on an account (Users) are kept as that person's, waiting to be recorded through the API. Off: they get nothing.",
     issue: 535,
     kind: "rollout",
     removeBy: "2027-06-30",

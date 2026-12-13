@@ -86,6 +86,7 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   AiAction: "AI action",
   TrackRow: "Recorded row",
   FeatureFlag: "Feature flag",
+  WaitingPaper: "Waiting paper (WhatsApp)",
   WhatsAppMessage: "WhatsApp message",
   LibModel: "Library model",
   LibCutPart: "Library cut part",

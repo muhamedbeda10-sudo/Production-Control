@@ -22,7 +22,7 @@ const MATRIX_IDS = ACTION_IDS.map((a) => a.replace(".", "\\.")).join("|");
  *  key instead (`planningKeyOk`, under app/api/planning/ only; ADR 0034 addendum, Beda 11-12): the matrix is about people. */
 const ON_MATRIX = new RegExp(`from\\s+["']@/lib/(?:server|domain)/access["']|\\b(?:access|can):\\s*["'](?:${MATRIX_IDS})["']`);
 const PLANNER_ONLY = (f: string) => f.startsWith("app/api/planning/") && /\bplanningKeyOk\(/.test(code(f));
-/** The WhatsApp channel's routes (ADR 0064): no person signed in, gated by the caller's own proof (Meta's signature over
+/** The WhatsApp channel's routes (ADR 0079): no person signed in, gated by the caller's own proof (Meta's signature over
  *  the body; the relay's key); the person it then acts for meets the matrix in each tool and card (actingAs,
  *  lib/server/auth.ts). */
 const CHANNEL_GATES: Record<string, RegExp> = {
@@ -35,6 +35,10 @@ const CHANNEL_GATES: Record<string, RegExp> = {
   "app/api/v1/tools/[name]/route.ts": /\bapiCall\(/,
   "app/api/v1/cards/[id]/route.ts": /\bapiCall\(/,
   "app/api/v1/files/route.ts": /\bapiCall\(/,
+  // the waiting papers (ADR 0079): the token, then papers.record in lib/server/papersApi.ts
+  "app/api/v1/papers/route.ts": /\bapiCall\(/,
+  "app/api/v1/papers/[id]/route.ts": /\bapiCall\(/,
+  "app/api/v1/papers/[id]/image/route.ts": /\bapiCall\(/,
 };
 const CHANNEL_ONLY = (f: string) => CHANNEL_GATES[f]?.test(code(f)) ?? false;
 

@@ -27,7 +27,7 @@ async function whatsappOf(input: UserAccessInput, userId: number | null): Promis
   } catch (e) {
     throw new UserError((e as Error).message, "invalid", { whatsapp: (e as Error).message });
   }
-  // one account per number: a message from it is that person's (ADR 0064)
+  // one account per number: a message from it is that person's (ADR 0079)
   const other = number ? await prisma.user.findFirst({ where: { whatsapp: number, ...(userId ? { id: { not: userId } } : {}) }, select: { name: true } }) : null;
   if (other) throw new UserError(`That WhatsApp number is already on ${other.name}'s account.`, "conflict", { whatsapp: "On another account." });
   return number;
