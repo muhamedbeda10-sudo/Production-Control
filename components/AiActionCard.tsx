@@ -15,6 +15,9 @@ const TONE: Record<AiActionStatus, BadgeTone> = {
   proposed: "info", executing: "info", executed: "success", failed: "danger", rejected: "neutral", stale: "warning", expired: "neutral", undone: "neutral",
 };
 
+/** Past this many lines a card's changes scroll inside it. */
+const LONG_CARD = 12;
+
 export function AiActionCard({ card: initial }: { card: Card }) {
   const [card, setCard] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +43,8 @@ export function AiActionCard({ card: initial }: { card: Card }) {
       </header>
       <p className="ai-action-summary" dir="auto">{card.summary}</p>
       {card.changes.length > 0 && (
-        <dl className="ai-action-changes">
+        // a long card (a BoM's whole parts list) scrolls inside, so Approve stays near; reachable by keyboard
+        <dl className={`ai-action-changes${card.changes.length > LONG_CARD ? " ai-action-changes-long" : ""}`} {...(card.changes.length > LONG_CARD ? { tabIndex: 0, role: "region", "aria-label": `${card.changes.length} changes` } : {})}>
           {card.changes.map((c) => (
             <div key={c.label}>
               <dt>{c.label}</dt>

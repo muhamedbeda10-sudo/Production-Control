@@ -252,6 +252,8 @@ export async function reviewLibraryParts(input: LibraryPartsInput): Promise<Libr
  *  the BoM's parts read as reviewed (`sig`); added after the library's last row. */
 export async function saveLibraryParts(input: LibraryPartsInput, sig: string): Promise<{ saved: string }> {
   return prisma.$transaction(async (tx) => {
+    // one save of a BoM's parts at a time: a second waits, then finds them changed (even a BoM with none yet)
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`lib-parts:${input.model.trim()}`}))`;
     const { model, rows, had } = await checkParts(input, tx);
     if (sigOf(had) !== sig) throw new UserError(`${model}'s parts changed since they were reviewed: review them again.`, "stale");
     if (input.mode === "replace") await tx.libCutPart.deleteMany({ where: { modelId: model } });
