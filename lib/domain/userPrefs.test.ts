@@ -4,7 +4,7 @@ import { LV_TRACKER_PREF_KEYS, TRACKER_PREF_KEYS, USER_PREF_MAX, isUserPrefKey, 
 describe("isUserPrefKey", () => {
   it("accepts only the settings an account keeps", () => {
     for (const k of [...TRACKER_PREF_KEYS, ...LV_TRACKER_PREF_KEYS]) expect(isUserPrefKey(k)).toBe(true);
-    expect(isUserPrefKey("lvtracker:collapsed")).toBe(false);
+    expect(isUserPrefKey("lvtracker:collapsed")).toBe(true); // the parts folded to Made % (#619)
     // the Columns ▾ menu's component and stage hiding is gone
     expect(isUserPrefKey("tracker:hiddenItems")).toBe(false);
     expect(isUserPrefKey("lvtracker:hiddenStages")).toBe(false);

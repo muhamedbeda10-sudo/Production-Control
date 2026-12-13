@@ -151,10 +151,10 @@ export function stageWords(value: number, target: number): string {
 }
 
 /** Achievement: the figure in its status colour — no filled cell. */
-export function AchCell({ ach }: { ach: number | null }) {
+export function AchCell({ ach, className = "" }: { ach: number | null; className?: string }) {
   const color = ach === null ? "var(--muted)" : ach >= 1 ? "var(--ok-fg)" : ach >= 0.5 ? "var(--foreground)" : "var(--warn-fg)";
   return (
-    <td className="p-2 text-center font-semibold tabnum" style={{ color }}>
+    <td className={`p-2 text-center font-semibold tabnum ${className}`} style={{ color }}>
       {formatPercent(ach)}
     </td>
   );
