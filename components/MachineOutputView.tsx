@@ -61,7 +61,7 @@ export function MachineOutputView({ entries, from, to, today, week, min, max, da
 
       <KpiStrip label={`Machine output · ${period}`}>
         <Kpi label="Machines" value={formatFigure(machines.length)} />
-        <Kpi label="Pieces" value={formatQty(pieces)} hint="Pieces the papers wrote, every part" />
+        <Kpi label="Pieces" value={formatQty(pieces)} hint="Quantity × distinct part numbers" />
         <Kpi label="Days with rows" value={formatFigure(daysIn)} />
         <Kpi label="Pieces a day" value={daysIn ? formatQty(Math.round(pieces / daysIn)) : "—"} hint="Pieces over the days that hold a row" />
       </KpiStrip>
@@ -73,7 +73,7 @@ export function MachineOutputView({ entries, from, to, today, week, min, max, da
             <tr>
               <th scope="col">Machine · stage</th>
               <th scope="col">Part</th>
-              <th scope="col" title="The Parts # the papers wrote">Parts #</th>
+              <th scope="col" title="One row per distinct part number">Parts #</th>
               <th scope="col" className="max-sm:hidden">FG</th>
               <th scope="col">Pieces</th>
               <th scope="col" className="max-sm:hidden" title="Production rows (papers' lines)">Rows</th>
@@ -84,7 +84,7 @@ export function MachineOutputView({ entries, from, to, today, week, min, max, da
           <tbody>
             {machines.length === 0 && <EmptyRow span={8}><TableEmpty title={`Nothing recorded in ${period}`} filtered={hasActive} onClear={reset} /></EmptyRow>}
             {machines.map((m) => {
-              const made = m.parts.reduce((s, p) => s + p.pieces, 0);
+              const made = m.pieces;
               return (
                 <Fragment key={`${m.shop}|${m.machine}`}>
                   <tr className="font-semibold bg-surface-2/60">
@@ -119,7 +119,7 @@ export function MachineOutputView({ entries, from, to, today, week, min, max, da
         </table>
       </TableFrame>
       <p className="text-xs text-muted text-center">
-        From the recorded papers (voided rows left out), pieces as each paper wrote them. A day&apos;s rows, machine by machine, are on the <Link href={logDayHref(to)} className="text-brand-ink hover:underline">Log&apos;s Day summary</Link>.
+        Each part number receives the paper quantity. For example, 10 × parts 1–6 counts as 60 pieces on one row. Voided rows are excluded. A day&apos;s rows, machine by machine, are on the <Link href={logDayHref(to)} className="text-brand-ink hover:underline">Log&apos;s Day summary</Link>.
       </p>
     </>
   );

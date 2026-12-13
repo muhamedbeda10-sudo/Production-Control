@@ -9,15 +9,7 @@ import { lc, str, type Cell } from "../values";
 //   made only when every part the Parts Map lists for that model + component is done: whole units =
 //   min over those parts of (qty / pcs per unit), per MO / BoM / FG target, cumulative by date and shift.
 //   Plans, MO Status and the dashboard use those whole units; Machine Logs and the Daily Report show the parts.
-export function partNos(v: Cell): number[] | null { // "1, 3-5" -> [1, 3, 4, 5]; null when not readable
-  const s = str(v).replace(/\s/g, ''), out: number[] = []; let ok = true; if (!s) return [];
-  s.split(/[,;\/+&]/).forEach(function (t) {
-    if (!t) return; const m = /^(\d+)(?:-(\d+))?$/.exec(t); if (!m) { ok = false; return; }
-    const a = +m[1], b = m[2] ? +m[2] : a; if (b < a || b - a > 40) { ok = false; return; }
-    for (let k = a; k <= b; k++) if (out.indexOf(k) < 0) out.push(k);
-  });
-  return ok && out.length ? out.sort(function (a, b) { return a - b; }) : null;
-}
+export { partNos } from "../../../domain/rules/partNumbers";
 export function moKey(x: unknown) { return lc(str(x)).replace(/[\s ]/g, ''); }
 // a balance remark: '13 CF & 32 TN BLNCE FRM WEEK-47' -> { CF: 13, TN: 32 }; a number holds for the components after it;
 // no component named = all four; q = the row's quantity when the remark gives no number. Not a balance remark -> null.

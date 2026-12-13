@@ -16,7 +16,7 @@ import { useCanSee } from "@/components/TabAccess";
 import { InboxBell } from "@/components/InboxBell";
 import { useAiPanel } from "@/components/AiPanel";
 import { useInboxPanel } from "@/components/InboxPanel";
-import { useGlobalSearch } from "@/components/GlobalSearch";
+import { useGlobalSearch } from "@/components/useGlobalSearch";
 import type { SearchPage } from "@/lib/domain/globalSearch";
 import { useActiveLine, useCarryLine } from "@/components/LineContext";
 import { Avatar, UserMenu } from "@/components/UserMenu";

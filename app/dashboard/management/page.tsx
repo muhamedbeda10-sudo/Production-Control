@@ -5,7 +5,8 @@ import { PageHead } from "@/components/ui";
 import { TableEmpty } from "@/components/DataTable";
 import { ReportExcelButton } from "@/components/report/ReportExcelButton";
 import { ManagementReportView } from "@/components/dashboard/ManagementReport";
-import { factoryDayISO } from "@/lib/domain/dates";
+import Link from "next/link";
+import { factoryDayISO, parseISODate } from "@/lib/domain/dates";
 import { formatDateTime } from "@/lib/domain/format";
 import { timed } from "@/lib/server/timing";
 
@@ -27,6 +28,15 @@ export default async function ManagementReportPage({ searchParams }: { searchPar
       <>
         <PageHead title="Management report" />
         <TableEmpty framed title="No production data yet" hint="The recorded production and the plans could not be loaded." />
+      </>
+    );
+  }
+  if (sp.day && parseISODate(sp.day) && view.day !== sp.day) {
+    return (
+      <>
+        <PageHead title="Management report" />
+        <TableEmpty framed title={`No production recorded on ${sp.day}`}
+          action={<Link className="btn btn-primary" href="/dashboard/management">View last recorded day</Link>} />
       </>
     );
   }

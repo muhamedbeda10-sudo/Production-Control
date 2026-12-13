@@ -6,6 +6,7 @@
 // the engine's inner files, not its entry: the Log and Read-papers screens load this file, and the entry would bring
 // the whole engine into their bundles (#291, docs/performance.md)
 import type { Cell, TrackInputs } from "./engine";
+import { partNos } from "@/lib/domain/rules/partNumbers";
 import { PLAN, RECORD_STAGES } from "./engine/layout";
 import { attendanceDepts } from "./engine/report/att";
 import { ATT_COLS as ATT, LOG_COLS as LOG, listsRows } from "./engine/inputs/tables";
@@ -414,7 +415,8 @@ export function logIssues(r: LogDraft, v: IntakeVocab, now: FactoryNow): { block
   if (r.qty === null) block.push("no quantity");
   else if (!Number.isInteger(r.qty) || r.qty <= 0) block.push("quantity must be a whole number above 0");
   else if (r.qty > MAX_QTY) block.push(`quantity above ${formatFigure(MAX_QTY)}`);
-  if (r.partsNo && !/^\s*\d+(\s*-\s*\d+)?(\s*,\s*\d+(\s*-\s*\d+)?)*\s*$/.test(r.partsNo)) block.push("parts # not readable (e.g. 1, 3-5)");
+  if (r.partsNo.length > PARTS_MAX) block.push(`parts # longer than ${PARTS_MAX} characters: use ranges or split the row`);
+  else if (r.partsNo && partNos(r.partsNo) === null) block.push("parts # not readable (e.g. 1, 3-5)");
   if (r.machine && !v.machines.includes(r.machine)) warn.push("machine not in the list");
   if (r.mo && !v.mos.includes(r.mo)) warn.push("MO not open in the plan");
   if (r.fg && !v.fgs.includes(r.fg)) warn.push("FG not on an open order");
@@ -458,7 +460,8 @@ const commonOf = (o: Record<string, unknown>) => ({
 export function logDraftOf(x: unknown): LogDraft {
   const o = objOf(x);
   const ahead = textIn(o.ahead, AHEAD_MAX);
-  return { ...commonOf(o), stage: textIn(o.stage), machine: textIn(o.machine), fg: textIn(o.fg), part: textIn(o.part), qty: numIn(o.qty), partsNo: textIn(o.partsNo, PARTS_MAX), mo: textIn(o.mo), bom: textIn(o.bom), ...(ahead ? { ahead } : {}) };
+  // Keep one extra character so logIssues rejects an oversized list instead of accepting a truncated part number.
+  return { ...commonOf(o), stage: textIn(o.stage), machine: textIn(o.machine), fg: textIn(o.fg), part: textIn(o.part), qty: numIn(o.qty), partsNo: textIn(o.partsNo, PARTS_MAX + 1), mo: textIn(o.mo), bom: textIn(o.bom), ...(ahead ? { ahead } : {}) };
 }
 
 /** An attendance row as the browser sent it, typed field by field. */
@@ -525,7 +528,14 @@ const LOG_QTY = LOG.qty;
 const ATT_KEY = [ATT.date, ATT.shift, ATT.dept] as const;
 /** An attendance row's identity: its day, shift and department (one row each is counted). */
 export const attKeyOf = (cells: readonly Cell[]) => keyOf(cells, ATT_KEY, ATT.date);
-const lineOf = (cells: readonly Cell[]) => keyOf(cells, LOG_LINE, LOG.date);
+// The same set written as a range, in another order or in Arabic digits is the same paper line.
+const lineOf = (cells: readonly Cell[]) => {
+  const parts = partNos(cells[LOG.partsNo] ?? "");
+  if (!parts?.length) return keyOf(cells, LOG_LINE, LOG.date);
+  const normalized = [...cells];
+  normalized[LOG.partsNo] = parts.join(",");
+  return keyOf(normalized, LOG_LINE, LOG.date);
+};
 const fullOf = (cells: readonly Cell[]) => `${lineOf(cells)}#${keyOf(cells, [LOG_QTY], LOG.date)}`;
 const blankCell = (c: Cell | undefined) => c === "" || c === null || c === undefined;
 
@@ -547,9 +557,23 @@ export const PAPER_AGAIN = "this paper was recorded before";
  *  Two lines of one review that differ only in quantity are two lines of a paper, never a re-read. */
 export function paperFlags(held: HeldRows, log: readonly (readonly Cell[])[], att: readonly (readonly Cell[])[], samePaper: { log: readonly boolean[]; att: readonly boolean[] } = { log: [], att: [] }): PaperFlags {
   const qtys = new Map<string, Cell[]>(), full = new Set<string>();
+  // A re-read can split a grouped paper into individual lines (or combine them). Flag overlapping
+  // numbers for the same quantity without treating distinct pieces or different shifts as repeats.
+  const partsSeen = new Map<string, Set<number>>();
+  const rememberParts = (cells: readonly Cell[]) => {
+    const numbers = partNos(cells[LOG.partsNo] ?? "");
+    if (!numbers?.length) return [];
+    const key = keyOf(cells, [...LOG_LINE.filter((i) => i !== LOG.partsNo), LOG_QTY], LOG.date);
+    const seen = partsSeen.get(key) ?? new Set<number>();
+    const overlap = numbers.filter((n) => seen.has(n));
+    numbers.forEach((n) => seen.add(n));
+    partsSeen.set(key, seen);
+    return overlap;
+  };
   for (const r of held.log) {
     if (typeof r[LOG.date] !== "number" || blankCell(r[LOG_QTY])) continue;
     full.add(fullOf(r));
+    rememberParts(r);
     const k = lineOf(r), list = qtys.get(k);
     if (list) list.push(r[LOG_QTY]); else qtys.set(k, [r[LOG_QTY]]);
   }
@@ -560,6 +584,8 @@ export function paperFlags(held: HeldRows, log: readonly (readonly Cell[])[], at
     if (full.has(f)) why.push("already recorded");
     else if (was) why.push(`possible re-read: ${was.join(" + ")} already recorded on this line`);
     if (inLog.has(f)) why.push("twice in this review");
+    const overlap = rememberParts(c);
+    if (!why.length && overlap.length) why.push(`check repeated parts # ${overlap.join(", ")} with the same quantity`);
     inLog.add(f);
     if (samePaper.log[i]) why.push(PAPER_AGAIN);
     return flag(why);
