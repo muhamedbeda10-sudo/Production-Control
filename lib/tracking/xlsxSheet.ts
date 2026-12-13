@@ -50,6 +50,9 @@ export function textXml(ref: string, t: string, s?: string): string {
   return t === "" ? `<c r="${ref}"${st}/>` : `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${esc(t)}</t></is></c>`;
 }
 
+/** A text cell kept in the shared strings: its index there. */
+export const sharedXml = (ref: string, i: number, s?: string): string => `<c r="${ref}"${s ? ` s="${s}"` : ""} t="s"><v>${i}</v></c>`;
+
 /** A sheet's XML cut at its rows: the text before them, the rows, the text after. */
 export class XSheet {
   head: string;

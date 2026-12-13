@@ -10,7 +10,7 @@
 import JSZip from "jszip";
 import { ENG, type Cell, type Dash, type DashRaw, type DayRaw, type Grid, type PlanCols, type TrackInputs, type TrackOutput } from "./engine";
 import { SHIFTS, dayText } from "./days";
-import { XSheet, xmlCellText, colName, colNum, esc, sharedStrings, textXml, unesc, type XCell } from "./xlsxSheet";
+import { XSheet, xmlCellText, colName, colNum, esc, sharedStrings, sharedXml, textXml, unesc, type XCell } from "./xlsxSheet";
 
 /** 'Dec-2026': the month a day belongs to (the engine's). */
 export const monthLabel = (d: number): string => ENG.monthLabel(d);
@@ -169,7 +169,7 @@ class Book {
     let i = this.added.get(t);
     if (i === undefined) { i = this.sst.length; this.sst.push(t); this.added.set(t, i); }
     this.addedRefs++;
-    s.row(r).cells.set(c, `<c r="${colName(c) + r}" t="s"><v>${i}</v></c>`);
+    s.row(r).cells.set(c, sharedXml(colName(c) + r, i));
   }
   save() {
     for (const [tab, s] of this.open) this.zip.file(this.part[tab], s.toXml());
@@ -189,9 +189,9 @@ function rowLook(s: XSheet, r: number, c0: number, w: number): RowLook {
   return { attrs: s.rows.get(r)?.attrs ?? "", st: Array.from({ length: w }, (_, j) => s.styleAt(r, c0 + j)) };
 }
 
-function put(s: XSheet, r: number, c: number, v: Cell | null | undefined, style?: string, raw = false) {
+function put(s: XSheet, r: number, c: number, v: Cell | null | undefined, style?: string) {
   const st = style ?? s.styleAt(r, c);
-  if (!raw && isLink(v)) s.setFormula(r, c, linkFormula(v), linkShown(v), st);
+  if (isLink(v)) s.setFormula(r, c, linkFormula(v), linkShown(v), st);
   else if (typeof v === "number" || typeof v === "boolean") s.set(r, c, v, st);
   else s.row(r).cells.set(c, textXml(colName(c) + r, v == null ? "" : String(v), st));
 }
@@ -217,13 +217,14 @@ function mergedHidden(tail: string): Set<string> {
 // formulas, written once per cell (#584), and the names keep it light (#616).
 const STORE_VALUES = "RptValues", STORE_LINKS = "RptLinks", FIND_TEXT = "SearchFor";
 const viewName = (v: RsView, what: "At" | "N") => `View${v.part}${what}`;
+/** A view's cell in 'Report Index' (its row = its place in RS_VIEWS + 2): I its block's first store row, J its length. */
+const indexCell = (col: "I" | "J", i: number) => `'Report Index'!$${col}$${i + 2}`;
 function workbookNames(): string {
   const n = (name: string, ref: string) => `<definedName name="${name}">${esc(ref)}</definedName>`;
-  const ix = (col: string, i: number) => `'Report Index'!$${col}$${i + 2}`;
   return [
     n(STORE_VALUES, `'Report Rows'!$B:$${colName(RS_W + 1)}`), n(STORE_LINKS, `'Report Rows'!$${colName(RS_W + 2)}:$${colName(2 * RS_W + 1)}`),
     n(FIND_TEXT, "Search!$C$4"),
-    ...RS_VIEWS.flatMap((v, i) => (ST_PARTS.includes(v.part) ? [n(viewName(v, "At"), ix("I", i)), n(viewName(v, "N"), ix("J", i))] : [])),
+    ...RS_VIEWS.flatMap((v, i) => (ST_PARTS.includes(v.part) ? [n(viewName(v, "At"), indexCell("I", i)), n(viewName(v, "N"), indexCell("J", i))] : [])),
   ].join("");
 }
 
@@ -266,14 +267,14 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
   for (const o of entries) for (const p of ST_PARTS) {
     if (o.month && p !== "DASH") continue;
     if (WHOLE_DAY.has(p) && o.shift !== shift0) continue;
-    const rows: Grid = o.ps[p]?.length ? o.ps[p] : [[""]];
+    const rows: Grid = o.ps[p]?.length ? o.ps[p] : [[""]], linked = LINKED.has(p);
     const key = `${o.base}|${o.shift}|${p}`;
     store.set(key, { at: next, rows }); (blocks[p] ??= []).push(rows);
     for (const r of rows) {
       for (let c = 0; c < RS_W; c++) {
         const v = r[c];
         if (v === "" || v === undefined || v === null) continue;
-        if (LINKED.has(p) && isLink(v)) { // a link: the text it shows, and its target to the right
+        if (linked && isLink(v)) { // a link: the text it shows, and its target to the right
           book.sharedText(rr, next, c + 2, String(linkShown(v)));
           book.sharedText(rr, next, c + 2 + RS_W, linkTarget(v));
         } else if (typeof v === "string") book.sharedText(rr, next, c + 2, v); // any other link text stays text
@@ -308,20 +309,20 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
   // the views: formulas as far as the longest block of the file, the rest of the template's view emptied
   for (const [i, v] of RS_VIEWS.entries()) {
     if (!v.tab || !ST_PARTS.includes(v.part) || !book.has(v.tab)) continue;
-    const s = await book.sheet(v.tab), f = viewFormula(v), mark = `'Report Index'!$J$${i + 2}`;
+    const s = await book.sheet(v.tab), f = viewFormula(v), mark = indexCell("J", i), ours = viewName(v, "N");
     const def = store.get(keyOf(v))?.rows;
     const shown = (r: number, c: number): XCell => {
       const k = r - v.r0, x = def && k < def.length ? def[k][c - v.c0] : "";
       if (x === "" || x === undefined || x === null) return "";
       return LINKED.has(v.part) && isLink(x) ? String(linkShown(x)) : (x as XCell);
     };
-    const isView = (r: number, c: number) => { const x = s.cell(r, c); return !!x && (x.includes(mark) || x.includes(viewName(v, "N"))); }; // the template's formula, or ours
+    const isView = (r: number, c: number) => { const x = s.cell(r, c); return !!x && (x.includes(mark) || x.includes(ours)); }; // the template's formula, or ours
     if (v.dash) {
       const hid = mergedHidden(s.tail), at = new Set<string>();
       for (const [r, row] of s.rows) for (const c of row.cells.keys()) if (isView(r, c)) at.add(`${r},${c}`);
       for (const b of blocks.DASH ?? []) b.forEach((row, k) => row.forEach((x, j) => {
         const r = k + 1, c = j + 1, cx = s.cell(r, c);
-        if (x === "" || hid.has(`${r},${c}`) || (r === 2 && c <= 5) || (cx && /<f[ >]/.test(cx) && !cx.includes(mark))) return;
+        if (x === "" || hid.has(`${r},${c}`) || (r === 2 && c <= 5) || (cx && /<f[ >]/.test(cx) && !isView(r, c))) return;
         at.add(`${r},${c}`);
       }));
       for (const rc of at) { const [r, c] = rc.split(",").map(Number); s.setFormula(r, c, f, shown(r, c)); }
@@ -408,9 +409,9 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
   }
 
   book.save();
-  const wb = (await zip.file("xl/workbook.xml")!.async("string"))
+  const names = workbookNames(), wb = (await zip.file("xl/workbook.xml")!.async("string"))
     .replace(/<calcPr[^>]*\/>/, '<calcPr fullCalcOnLoad="1"/>')
-    .replace(/<\/definedNames>|(?=<calcPr)/, (m) => (m ? workbookNames() + m : `<definedNames>${workbookNames()}</definedNames>`));
+    .replace(/<\/definedNames>|(?=<calcPr)/, (m) => (m ? names + m : `<definedNames>${names}</definedNames>`));
   zip.file("xl/workbook.xml", wb);
   return zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
 }
