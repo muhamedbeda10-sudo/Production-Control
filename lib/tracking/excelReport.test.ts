@@ -113,5 +113,6 @@ describe("report Excel file", async () => {
     expect(isLink('=HYPERLINK("#gid=1&range=B5:L9","x"),1)+cmd|\' /c calc\'!A1')).toBe(false);
     expect(isLink('=HYPERLINK("#gid=1&range=B5:L9","say ""hi"""&CHAR(10)&"two")')).toBe(true);
     expect(isLink('=HYPERLINK("#gid=1&range=B5:L9",12.5)')).toBe(true);
+    expect(linkShown('=HYPERLINK("#gid=1&range=B5:L9","say ""hi"""&CHAR(10)&"two")')).toBe('say "hi"\ntwo');
   });
 }, 120_000);

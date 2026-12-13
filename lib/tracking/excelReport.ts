@@ -93,14 +93,17 @@ const LINK_RE = /^=HYPERLINK\("#gid=\d+&range=[A-Z]{1,3}\d+(?::[A-Z]{1,3}\d+)?",
 export const isLink = (v: unknown): v is string => typeof v === "string" && v.startsWith(LINK) && LINK_RE.test(v);
 /** The text (or number) a link shows. */
 export function linkShown(v: string): XCell {
-  const t = /","((?:[^"]|"")*)"\)$/.exec(v);
-  if (t) return t[1].replace(/""/g, '"');
+  const t = /","((?:[^"]|""|"&CHAR\(10\)&")*)"\)$/.exec(v);
+  if (t) return t[1].split('"&CHAR(10)&"').map((x) => x.replace(/""/g, '"')).join("\n");
   const n = /,\s*(-?[\d.]+)\)$/.exec(v);
   return n ? Number(n[1]) : v;
 }
 const linkFormula = (v: string) => v.replace(/#gid=(\d+)&range=/, (m, g) => (GID_TAB[+g] ? `#${GID_TAB[+g]}!` : m));
-/** Where a link goes: '#Details!B5:L13'. */
-const linkTarget = (v: string) => /^=HYPERLINK\("([^"]*)"/.exec(linkFormula(v))![1];
+/** Where a link goes: '#Details!B5:L13' (a tab the file does not know: Pieces, as the sheet's view formula did). */
+function linkTarget(v: string): string {
+  const [, gid, range] = /^=HYPERLINK\("#gid=(\d+)&range=([^"]*)"/.exec(v)!;
+  return `#${GID_TAB[+gid] ?? "Pieces"}!${range}`;
+}
 
 // ---------- the inputs of the file: every recorded day of the report month x every shift ----------
 
@@ -312,7 +315,7 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
       if (x === "" || x === undefined || x === null) return "";
       return LINKED.has(v.part) && isLink(x) ? String(linkShown(x)) : (x as XCell);
     };
-    const isView = (r: number, c: number) => s.cell(r, c)?.includes(mark) ?? false;
+    const isView = (r: number, c: number) => { const x = s.cell(r, c); return !!x && (x.includes(mark) || x.includes(viewName(v, "N"))); }; // the template's formula, or ours
     if (v.dash) {
       const hid = mergedHidden(s.tail), at = new Set<string>();
       for (const [r, row] of s.rows) for (const c of row.cells.keys()) if (isView(r, c)) at.add(`${r},${c}`);
