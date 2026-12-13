@@ -9,10 +9,14 @@ import { PRODUCT_LINES, type ProductLine } from "./lines";
 import { linePermKey, RECORD_PERM } from "./permissions";
 import { canSeePath } from "./tabs";
 
-/** What `can` needs to know about someone: the screens hidden from them and the keys they hold. */
+/** What `can` needs to know about someone: the screens hidden from them, the keys they hold and their standing. */
 export interface Who {
   hidden: ReadonlySet<string>;
   holds(key: string): boolean;
+  /** The one account that owns the app. */
+  owner?: boolean;
+  /** An admin account (the owner's standing aside). */
+  admin?: boolean;
 }
 
 export interface ActionDef {
@@ -22,6 +26,8 @@ export interface ActionDef {
   screen: string;
   /** The key it needs (per line where each line has its own); none for a read. */
   key?: string | ((line: ProductLine) => string);
+  /** The standing it needs besides: the owner's alone (accounts, flags), or an admin's (the plant's settings). */
+  who?: "owner" | "admin";
 }
 
 export const ACTIONS = {
@@ -42,6 +48,10 @@ export const ACTIONS = {
   // ---- the Dashboard ----
   "report.read": { label: "Read the production report (the Dashboard's figures)", screen: "/dashboard" },
   "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on the Management report", screen: "/dashboard", key: "report.delays" },
+  // ---- the app's own setup (ADR 0080: the owner's Claude works these through the API too) ----
+  "accounts.manage": { label: "Manage the accounts: make one, change its admin standing, keys, screens and WhatsApp number, deactivate, delete or set its password (Admin › Users & Permissions)", screen: "/admin/users", who: "owner" },
+  "flags.manage": { label: "Switch a feature flag: off, the owner only, chosen accounts or everyone (Admin › Feature flags)", screen: "/admin/flags", who: "owner" },
+  "settings.shiftHours": { label: "Set what the plant's shifts and their overtime are worth in hours (Production workers › Shift hours)", screen: "/admin/workers", who: "admin" },
 } as const satisfies Record<string, ActionDef>;
 
 export type Action = keyof typeof ACTIONS;
@@ -60,6 +70,8 @@ export function canSee(hidden: ReadonlySet<string>, action: Action, line: Produc
 /** Whether someone may do `action`: on `line`, or on at least one of its lines when none is given. */
 export function can(who: Who, action: Action, line: ProductLine | null = null): boolean {
   const d = def(action);
+  const standing = d.who === "owner" ? !!who.owner : d.who === "admin" ? !!(who.admin || who.owner) : true;
+  if (!standing) return false;
   const on = (l: ProductLine) => canSee(who.hidden, action, l) && (!d.key || who.holds(keyOf(d, l)!));
   return line ? on(line) : PRODUCT_LINES.some(on);
 }
@@ -71,7 +83,7 @@ export const linesFor = (who: Who, action: Action): ProductLine[] => PRODUCT_LIN
 function accessTable(): string {
   const rows = ACTION_IDS.map((id) => {
     const d = def(id), lines = PRODUCT_LINES;
-    const key = !d.key ? "none" : typeof d.key === "string" ? `\`${d.key}\`` : lines.map((l) => `\`${keyOf(d, l)}\``).join(" / ");
+    const key = d.who === "owner" ? "the owner only" : d.who ? "an admin" : !d.key ? "none" : typeof d.key === "string" ? `\`${d.key}\`` : lines.map((l) => `\`${keyOf(d, l)}\``).join(" / ");
     return `| \`${id}\` | ${d.label} | \`${d.screen}\` | ${key} | ${lines.join(", ")} |`;
   });
   return ["| Action | What | Screen | Key | Lines |", "| --- | --- | --- | --- | --- |", ...rows].join("\n");

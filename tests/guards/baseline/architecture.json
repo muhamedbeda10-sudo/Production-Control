@@ -25,11 +25,8 @@
   },
   "logij-outside-engine": {},
   "prisma-in-ui": {
-    "app/admin/flags/actions.ts": 1,
     "app/admin/flags/page.tsx": 1,
     "app/admin/plant/actions.ts": 1,
-    "app/admin/settings/actions.ts": 1,
-    "app/admin/users/actions.ts": 1,
     "app/admin/users/page.tsx": 1,
     "app/admin/workers/actions.ts": 1,
     "app/api/automations/tick/route.ts": 1,
