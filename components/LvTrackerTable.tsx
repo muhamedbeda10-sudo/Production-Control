@@ -15,19 +15,19 @@ import { Num, Soi } from "@/components/ui";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { RowMenuButton, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
-import { Badge, IconTag, badgeClass } from "@/components/Badge";
+import { Badge, IconTag } from "@/components/Badge";
 import { moShort } from "@/lib/domain/mo";
-import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, TrackerLegend, useColumns } from "@/components/TrackerColumns";
+import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, TrackerLegend, useAccountSet, useColumns } from "@/components/TrackerColumns";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
 import { OrderPartsModal } from "@/components/OrderParts";
 import type { PartsOf } from "@/components/OrderPartsModal";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
-import { LV_DELIVERED, LV_PRESS, LV_STAGES, LV_STAGE_LABEL, LV_STAGE_SHORT, lvComplete, lvStageOf, type LvStep } from "@/lib/domain/lv";
+import { LV_STAGES, LV_STAGE_LABEL, LV_STAGE_SHORT, lvComplete, type LvState, type LvStep } from "@/lib/domain/lv";
 import { PartPerBoxTag } from "@/components/PartPerBoxTag";
-import { MB_KIND_TAG, madeOfLabel, mbPartName, type MbPartState } from "@/lib/domain/meterBox";
+import { MB_KIND_TAG, MB_PART_LABEL, madeOfLabel } from "@/lib/domain/meterBox";
 import { filterLvTracker, isCancelledRow, lvDoneAt, orderStatusText, lvStageStats, lvStagesOf, lvWeldStats } from "@/lib/domain/trackerSummary";
-import { lvBottleneck } from "@/lib/domain/trackerView";
+import { lvPartBottleneck, lvPartGroups, lvPartSum, lvPartValue, type LvPartCol, type LvPartGroup } from "@/lib/domain/trackerView";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
 import type { LvTrackerRow } from "@/lib/tracking/trackerRows";
 import type { BoxLine } from "@/lib/domain/lines";
@@ -36,7 +36,7 @@ import { NO_WEEK, comparePlanWeek, planWeekOptions } from "@/lib/domain/planWeek
 import { formatPercent } from "@/lib/domain/format";
 
 /** The heads sort and filter the rows like a spreadsheet's (components/SheetHead.tsx):
- *  a column per field, one per stage, the ERP closings, Left and %. */
+ *  a column per field, one per part's step (added in the table: the parts are the rows'), Left and %. */
 const SHEET_COLS: SheetCols<LvTrackerRow> = {
   mo: (r) => r.mo,
   soi: (r) => r.soi,
@@ -46,7 +46,6 @@ const SHEET_COLS: SheetCols<LvTrackerRow> = {
   sec: (r) => r.secItem,
   week: (r) => r.planWeek,
   required: (r) => r.state.required,
-  ...Object.fromEntries(LV_STAGES.map((st) => [`stage:${st}`, (r: LvTrackerRow) => lvStageOf(r.state, st)])),
   left: (r) => r.remaining,
   pct: { get: (r) => r.achievement, text: (v) => (typeof v === "number" ? formatPercent(v) : "") },
   status: (r) => orderStatusText(r, r.state.required),
@@ -61,15 +60,13 @@ const SHEET_COLS: SheetCols<LvTrackerRow> = {
 // does: frozen identifiers, quiet stage states, the stage holding an order back
 // outlined, and each person's own columns.
 //
-// A Double or Single meter box (and a USS panel: skid + case) is made part by part: its row is the box —
-// the average of its parts — and opens, like a merged BOM, into its eight parts.
-// The box assembly and the bottom cover are pressed after their punch: they
-// carry a figure in the Press column, right after Punch; every other part, and
-// a panel or a whole box, has nothing to press — its Press cell is hatched.
+// A meter box or a panel is made part by part: as the transformers' components (Beda 13-12, #619), each
+// part is a column group on top — its Punch, Press (the box assembly and the bottom cover only: they are
+// pressed after their punch), Bend, Weld where the plan counts it, and Paint — folding to one Made %;
+// the order's row carries every part's own figures, in the part's own pieces.
 //
 // What belongs together is framed (app/globals.css, "the Cascade's frames"):
-// an opened BOM with its MOs, and inside it — or on its own — an order
-// opened into its parts.
+// an opened BOM with its MOs.
 
 
 /** The frozen identifiers' widths — whichever of MO, SOI and Customer are
@@ -88,6 +85,17 @@ const bomWidth = (boms: readonly string[], floor: number) => Math.min(BOM_W_MAX,
  *  always shows. */
 /** What a stage card says its pieces are ("bent", never "bended"). */
 const LV_DONE_WORD: Record<(typeof LV_STAGES)[number], string> = { Punching: "punched", Bending: "bent", Painting: "painted" };
+
+/** The last column of a part's group carries the group's border after it, as a transformer component's does. */
+const PART_END = "border-r border-border-strong";
+/** What each step's head says on hover. */
+const STEP_TITLE: Record<LvPartCol, string> = {
+  Punching: "Punching — recorded through Record papers",
+  Pressing: "Pressing — after the punch, on the parts pressed (Box assy, Bottom cover assy); bending takes what is pressed",
+  Bending: "Bending — recorded through Record papers",
+  Welding: "Welding — as the sheet's MB and LV plans count it (their Weld cells); read only",
+  Painting: "Painting — recorded through Record papers",
+};
 
 type ColKey = "mo" | "soi" | "customer" | "product" | "sec" | "week" | "required" | "left" | "pct" | "status";
 const COL_KEYS: ColKey[] = ["mo", "soi", "customer", "product", "sec", "week", "required", "left", "pct", "status"];
@@ -126,8 +134,8 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
   // the plan's week of the month (the sheet's WEEK column)
   const [week, setWeek] = useSavedFilter("lvtracker.week");
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
-  // the meter boxes opened into their parts
-  const [openParts, setOpenParts] = useState<Set<string>>(new Set());
+  // the parts folded to one Made % column, kept on the account as the transformers' components are
+  const [collapsed, toggleCollapsed] = useAccountSet("lvtracker:collapsed", prefs["lvtracker:collapsed"]);
 
   // the sheet each person keeps on their account: the columns opened or
   // folded from their heads (any column hides from the head's chooser)
@@ -143,9 +151,20 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
   const [stagePick, setStagePick] = useSavedFilter("lvtracker.deptStage");
   const picked = useMemo(() => lvStagesOf(stagePick), [stagePick]);
   const stages = picked.length > 0 ? picked : LV_STAGES;
-  // the Weld column (read only) rides with Bending, where the sheet's plans carry a Weld cell
+  // the Weld card (read only) rides with Bending, where the sheet's plans carry a Weld cell
   const anyWeld = useMemo(() => rows.some((r) => r.state.weld !== undefined), [rows]);
   const showWeld = stages.includes("Bending") && anyWeld;
+  // the parts on top, each with the picked stages (#619); every part's every step for the heads' sort
+  const partGroups = useMemo(() => lvPartGroups(rows, stages), [rows, stages]);
+  const folded = (g: LvPartGroup) => collapsed.has(g.part);
+  const groupCols = (g: LvPartGroup) => (folded(g) ? 1 : g.cols.length);
+  const sheetCols = useMemo<SheetCols<LvTrackerRow>>(() => ({
+    ...SHEET_COLS,
+    ...Object.fromEntries(lvPartGroups(rows, LV_STAGES).flatMap((g) => g.cols.map((col) => [`${g.part}:${col}`, (r: LvTrackerRow) => {
+      const p = r.parts?.find((x) => x.part === g.part);
+      return p ? lvPartValue(p.state, col) : null;
+    }]))),
+  }), [rows]);
   const [hideDoneSaved, setHideDone] = useSavedFilter("lvtracker.hideDone");
   const hideDone = hideDoneSaved === "1";
   const toggleStage = (v: string) => {
@@ -167,7 +186,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
     left += bomW;
     return { at, req: stickAt(left, REQ_W) };
   })();
-  const tableCols = 1 + COL_KEYS.filter(show).length + stages.length + (stages.includes("Punching") ? 1 : 0) + (showWeld ? 1 : 0); // + Press, Weld
+  const tableCols = 1 + COL_KEYS.filter(show).length + partGroups.reduce((n, g) => n + groupCols(g), 0);
 
   const products = useMemo(() => [...new Set(rows.map((r) => r.product ?? ""))].filter(Boolean).sort(), [rows]);
   // "September 2026" → a sortable key, newest month first in the picker
@@ -219,25 +238,23 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
   // planner reads the transformer tracker
   // the heads' own sort and filter, on what the bar's filters leave; the
   // groups follow them, so a BOM with no row left disappears
-  const sheet = useSheet(filtered, SHEET_COLS);
+  const sheet = useSheet(filtered, sheetCols);
   const sheetRows = sheet.rows;
   // each group's MOs in the fill order, even under a head's sort
   const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows, planMonthOf), [sheetRows, rows]); // a group row never sums two plan months
 
   const toggleGroup = (bom: string) => setOpenGroups((s) => { const n = new Set(s); if (n.has(bom)) n.delete(bom); else n.add(bom); return n; });
-  const toggleParts = (mo: string) => setOpenParts((s) => { const n = new Set(s); if (n.has(mo)) n.delete(mo); else n.add(mo); return n; });
 
-  /** One stage cell — a single MO's, a part's or a merged BOM row's. It only
-   *  reads: every figure is the engine's, from the papers recorded through Record papers. */
-  function cell(key: string, value: number, target: number, look: { held: boolean; bottleneck?: boolean; whole?: boolean; slowest?: number; groupHold?: string }, stage: LvStep) {
+  /** One stage cell — an order's part or a BOM's part summed. It only reads: every figure is the engine's, from the
+   *  papers recorded through Record papers. */
+  function cell(key: string, value: number, target: number, look: { held: boolean; bottleneck?: boolean; groupHold?: string; end?: boolean }, stage: LvStep, part: string) {
     const state = stageState(value, target, look.held);
     const meter = meterStyle(value, target);
-    const page = stage === LV_DELIVERED ? null : "recorded through Record papers";
-    const words = `${LV_STAGE_LABEL[stage]}: ${stageWords(value, target)}${look.bottleneck ? " · the stage holding this order back" : ""}${look.slowest !== undefined ? ` · the average of its parts; the slowest part at ${look.slowest}` : look.whole ? " · the whole box: where its slowest part stands" : ""}${look.groupHold ? ` · ${look.groupHold}` : look.held ? ` · ${HOLD_LOCKED}` : ""}${page ? ` · ${page}` : ""}`;
+    const words = `${part} · ${LV_STAGE_LABEL[stage]}: ${stageWords(value, target)}${look.bottleneck ? " · the stage holding this order back" : ""}${look.groupHold ? ` · ${look.groupHold}` : look.held ? ` · ${HOLD_LOCKED}` : ""} · recorded through Record papers`;
     return (
       <td
         key={key}
-        className={`stage-cell ${state} ${meter ? "stage-meter" : ""} ${look.bottleneck ? "stage-bottleneck" : ""} p-1 text-center tabnum`}
+        className={`stage-cell ${state} ${meter ? "stage-meter" : ""} ${look.bottleneck ? "stage-bottleneck" : ""} ${look.end ? PART_END : ""} p-1 text-center tabnum`}
         style={meter}
         title={words}
       >
@@ -248,20 +265,27 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
     );
   }
 
-  /** The Press column's cell where nothing is pressed: hatched. */
-  function noPress(key: string, why: string) {
-    return <td key={key} className="na-cell" title={why} aria-label="Not pressed" />;
+  /** A part's cell with no such step (not pressed, no Weld on its plan, the part not on the order's plan): hatched. */
+  function none(key: string, why: string, end: boolean) {
+    return <td key={key} className={`na-cell ${end ? PART_END : ""}`} title={why} aria-label={why} />;
   }
 
-  /** The Weld cell, read only: welded as the sheet's plan counts it (no stage the app records). */
-  function weldCell(key: string, value: number | undefined, target: number, held: boolean) {
-    if (value === undefined) return <td key={key} className="na-cell" title="No welding on this order's plan" aria-label="No welding on its plan" />;
-    const meter = meterStyle(value, target);
-    return (
-      <td key={key} className={`stage-cell ${stageState(value, target, held)} ${meter ? "stage-meter" : ""} p-1 text-center tabnum`} style={meter} title={`Welding: ${stageWords(value, target)} · as the plan counts it`}>
-        {value > 0 ? value : ""}
-      </td>
-    );
+  /** One part's group of cells on a row (an order's part, or a BOM's summed): its steps, or folded, its Made %. */
+  function partCells(key: string, g: LvPartGroup, s: LvState | undefined, look: { held: boolean; groupHold?: string; outline: boolean }) {
+    const name = MB_PART_LABEL[g.part];
+    if (folded(g)) {
+      if (!s) return none(`${key}|made`, `${name} is not on this order's plan`, true);
+      return <AchCell key={`${key}|made`} ach={s.required > 0 ? lvComplete(s) / s.required : null} className={PART_END} />;
+    }
+    const bn = look.outline && s ? lvPartBottleneck(s) : null;
+    return g.cols.map((col, k) => {
+      const end = k === g.cols.length - 1, v = s ? lvPartValue(s, col) : null;
+      if (!s) return none(`${key}|${col}`, `${name} is not on this order's plan`, end);
+      if (v === null) return none(`${key}|${col}`, col === "Pressing" ? `${name} is not pressed` : `No welding of ${name} on this order's plan`, end);
+      return col === "Welding"
+        ? <td key={`${key}|${col}`} className={`stage-cell ${stageState(v, s.required, look.held)} ${meterStyle(v, s.required) ? "stage-meter" : ""} ${end ? PART_END : ""} p-1 text-center tabnum`} style={meterStyle(v, s.required)} title={`${name} · Welding: ${stageWords(v, s.required)} · as the plan counts it`}>{v > 0 ? v : ""}</td>
+        : cell(`${key}|${col}`, v, s.required, { held: look.held, groupHold: look.groupHold, bottleneck: bn === col, end }, col, name);
+    });
   }
 
   // the order whose history is open (right-click → History)
@@ -290,31 +314,16 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
     return <RowMenuButton className="row-menu-btn no-print" label={label} expanded={open} onOpen={(at) => rowMenu.open(at, t)} />;
   };
 
-  function moRow(r: LvTrackerRow, inGroup: boolean, lastInGroup = false) {
+  function orderRows(r: LvTrackerRow, inGroup: boolean, lastInGroup = false) {
     const held = r.hold.onHold;
-    const bn = held || r.status === "closed" ? null : lvBottleneck(r.state);
     const edge = held ? HOLD_EDGE : {};
-    // inside an opened BOM: the BOM's frame down its sides, its rows tinted; opened
-    // into its parts: the head of a frame of its own, drawn a few pixels in
-    const partsOpen = openParts.has(r.mo);
-    const frame = `${inGroup ? `casc-row ${lastInGroup ? "casc-end" : ""}` : ""} ${r.parts && partsOpen ? "row-frame row-frame-top" : ""}`;
+    // inside an opened BOM: the BOM's frame down its sides, its rows tinted
+    const frame = inGroup ? `casc-row ${lastInGroup ? "casc-end" : ""}` : "";
     const badges = (
       <>
         <MonthPill months={r.months} current={currentMonth} />
-        {r.parts && (
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); toggleParts(r.mo); }}
-            aria-expanded={partsOpen}
-            // the name starts with what the pill shows (WCAG 2.5.3)
-            aria-label={`${r.mbKind ? `${MB_KIND_TAG[r.mbKind]} ` : ""}×${r.parts.length}: ${partsOpen ? "hide" : "show"} the parts of ${r.mo}`}
-            className={`${badgeClass("neutral")} cursor-pointer`}
-            title={`${madeOfLabel(r.mbKind, r.family) ?? "Made part by part"} — made part by part. ${partsOpen ? "Hide" : "Show"} its ${r.parts.length} parts`}
-          >
-            <ChevronRight size={10} className={`shrink-0 transition-transform duration-150 ${partsOpen ? "rotate-90" : ""}`} aria-hidden />
-            {r.mbKind ? MB_KIND_TAG[r.mbKind] : ""} ×{r.parts.length}
-          </button>
-        )}
+        {/* what it is made as: a Double / Single meter box, a USS panel (the parts' names on top are its kind's) */}
+        {r.mbKind && <Badge title={madeOfLabel(r.mbKind, r.family) ?? undefined}>{MB_KIND_TAG[r.mbKind]}</Badge>}
         {r.urgent && <RowMark kind="urgent" title="Urgent order" />}
         {r.priority && <IconTag kind="priority" title="Priority order" />}
         {held && <HoldMark hold={r.hold} />}
@@ -371,12 +380,8 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
             {r.state.required}
           </td>
         )}
-        {stages.map((stage) => (
-          <Fragment key={stage}>
-            {cell(`${r.mo}|${stage}`, lvStageOf(r.avg ?? r.state, stage), r.state.required, { held, bottleneck: bn === stage, whole: !!r.parts, ...(r.avg ? { slowest: lvStageOf(r.state, stage) } : {}) }, stage)}
-            {stage === "Punching" && noPress(`${r.mo}|press`, r.parts ? "Pressed part by part — the Box assy and the Bottom cover assy carry it on their own rows" : "A panel is not pressed")}
-            {stage === "Bending" && showWeld && weldCell(`${r.mo}|weld`, (r.avg ?? r.state).weld, r.state.required, held)}
-          </Fragment>
+        {partGroups.map((g) => (
+          <Fragment key={g.part}>{partCells(`${r.mo}|${g.part}`, g, r.parts?.find((p) => p.part === g.part)?.state, { held, outline: !held && r.status !== "closed" })}</Fragment>
         ))}
         {show("left") && (
           <td className="p-2 text-center font-semibold tabnum border-l border-border-strong" style={{ color: r.remaining > 0 ? undefined : "var(--ok-fg)" }}>{r.remaining}</td>
@@ -384,82 +389,6 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
         {show("pct") && <AchCell ach={r.achievement} />}
         {show("status") && <StatusCell closed={r.status === "closed"} cancelled={isCancelledRow(r, r.state.required)} />}
       </tr>
-    );
-  }
-
-  /** One part of a meter box made part by part, under its order's row:
-   *  its own stages, recorded on their own — in its own pieces, the order's
-   *  boxes times what one box takes of it (×3 hinge covers, ×2 glass holders). */
-  function partRow(r: LvTrackerRow, p: MbPartState, inGroup: boolean, last: boolean, lastPart: boolean) {
-    const held = r.hold.onHold;
-    const bn = held || r.status === "closed" ? null : lvBottleneck(p.state);
-    const name = mbPartName(p.part, r.mbKind);
-    // inside its order's frame — the last part closes it — and, under a BOM, inside the BOM's too
-    const frame = `part-row row-frame ${lastPart ? "row-frame-end" : ""} ${inGroup ? `casc-row ${last ? "casc-end" : ""}` : ""}`;
-    const label = (
-      <span className={`flex items-center gap-1 text-xs font-semibold ${inGroup ? "pl-8" : "pl-5"}`}>
-        <CornerDownRight size={12} className="text-muted shrink-0" aria-hidden />
-        <span className="truncate" title={`${r.mo} · ${name}`}>{name}</span>
-        <PartPerBoxTag part={p.part} />
-      </span>
-    );
-    const done = lvComplete(p.state);
-    const left = Math.max(0, p.state.required - done);
-    return (
-      <tr key={`${r.mo}|${p.item}`} className={`${frame} ${r.status === "closed" ? "opacity-60" : ""}`} style={held ? { background: HOLD_TINT } : undefined}>
-        {moOn && <td className="p-1.5 stick" style={idLayout.at.mo}>{label}</td>}
-        {show("soi") && <td className="p-1.5 stick" style={idLayout.at.soi} />}
-        {show("customer") && <td className="p-1.5 stick" style={idLayout.at.customer} />}
-        <td className="p-1.5 stick stick-bom" style={idLayout.at.bom}>{moOn ? <span className="lg:hidden">{label}</span> : label}</td>
-        {show("product") && <td className="p-1.5" />}
-        {show("sec") && <td className="p-1.5" />}
-        {show("week") && <td className="p-1.5" />}
-        {show("required") && <td className="p-1.5 text-center tabnum text-muted stick stick-end req-col" style={idLayout.req}>{p.state.required}</td>}
-        {stages.map((stage) => {
-          const punched = p.state.punched;
-          if (stage !== "Punching") {
-            return (
-              <Fragment key={stage}>
-                {cell(`${r.mo}|${p.item}|${stage}`, lvStageOf(p.state, stage), p.state.required, { held, bottleneck: bn === stage }, stage)}
-                {stage === "Bending" && showWeld && weldCell(`${r.mo}|${p.item}|weld`, p.state.weld, p.state.required, held)}
-              </Fragment>
-            );
-          }
-          if (punched === undefined) {
-            return (
-              <Fragment key={stage}>
-                {cell(`${r.mo}|${p.item}|${stage}`, p.state.punch, p.state.required, { held, bottleneck: bn === stage }, stage)}
-                {noPress(`${r.mo}|${p.item}|press`, `${name} is not pressed`)}
-              </Fragment>
-            );
-          }
-          // pressed after its punch: Punch and Press are its two steps, each
-          // in its own column — the one still short of the order carries the outline
-          const short = bn === stage;
-          const punchShort = punched < p.state.required;
-          return (
-            <Fragment key={stage}>
-              {cell(`${r.mo}|${p.item}|${stage}`, punched, p.state.required, { held, bottleneck: short && punchShort }, stage)}
-              {cell(`${r.mo}|${p.item}|${LV_PRESS}`, p.state.punch, p.state.required, { held, bottleneck: short && !punchShort }, LV_PRESS)}
-            </Fragment>
-          );
-        })}
-        {show("left") && <td className="p-1.5 text-center tabnum border-l border-border-strong text-muted">{left}</td>}
-        {show("pct") && <AchCell ach={p.state.required > 0 ? done / p.state.required : null} />}
-        {show("status") && <td className="p-1.5 no-print" />}
-      </tr>
-    );
-  }
-
-  /** An order's row, and — opened — its meter box parts under it. */
-  function orderRows(r: LvTrackerRow, inGroup: boolean, lastInGroup = false) {
-    const parts = r.parts && openParts.has(r.mo) ? r.parts : null;
-    if (!parts) return moRow(r, inGroup, lastInGroup);
-    return (
-      <Fragment key={r.mo}>
-        {moRow(r, inGroup, false)}
-        {parts.map((p, i) => partRow(r, p, inGroup, lastInGroup && i === parts.length - 1, i === parts.length - 1))}
-      </Fragment>
     );
   }
 
@@ -516,37 +445,59 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
         <table className="erp-table grid-lines w-full border-collapse">
           <thead className="sticky top-0 z-10">
             <tr>
-              {moOn && <th className="p-2 text-left stick" style={idLayout.at.mo}>MO<SheetButton col="mo" name="MO" /></th>}
-              {show("soi") && <th className="p-2 text-left stick" style={idLayout.at.soi} title="Sales order item">SOI<SheetButton col="soi" name="SOI" /></th>}
-              {show("customer") && <th className="p-2 text-left stick" style={idLayout.at.customer}>Customer<SheetButton col="customer" name="Customer" /></th>}
-              <th className="p-1 text-left stick stick-bom" style={idLayout.at.bom}>
+              {moOn && <th rowSpan={2} className="p-2 text-left stick" style={idLayout.at.mo}>MO<SheetButton col="mo" name="MO" /></th>}
+              {show("soi") && <th rowSpan={2} className="p-2 text-left stick" style={idLayout.at.soi} title="Sales order item">SOI<SheetButton col="soi" name="SOI" /></th>}
+              {show("customer") && <th rowSpan={2} className="p-2 text-left stick" style={idLayout.at.customer}>Customer<SheetButton col="customer" name="Customer" /></th>}
+              <th rowSpan={2} className="p-1 text-left stick stick-bom" style={idLayout.at.bom}>
                 <FoldButton open={cols.anyOn(ID_GROUP)} onClick={() => cols.toggle(ID_GROUP)} label="BOM" title={cols.anyOn(ID_GROUP) ? "Fold MO, SOI and Customer away — BOM stays" : "Show MO, SOI and Customer"} />
                 <SheetButton col="bom" name="BOM" />
               </th>
-              {show("product") && <th className="p-2" title="The panel or meter box type">Product<SheetButton col="product" name="Product" /></th>}
-              {show("sec") && <th className="p-2 text-left">SEC Item<SheetButton col="sec" name="SEC Item" /></th>}
-              {show("week") && <th className="p-2" title="The week of its month the plan puts the order in — the monthly sheet's WEEK column">Week<SheetButton col="week" name="Week" /></th>}
+              {show("product") && <th rowSpan={2} className="p-2" title="The panel or meter box type">Product<SheetButton col="product" name="Product" /></th>}
+              {show("sec") && <th rowSpan={2} className="p-2 text-left">SEC Item<SheetButton col="sec" name="SEC Item" /></th>}
+              {show("week") && <th rowSpan={2} className="p-2" title="The week of its month the plan puts the order in — the monthly sheet's WEEK column">Week<SheetButton col="week" name="Week" /></th>}
               {show("required") && (
-                <th className="p-1 stick stick-end req-col" style={idLayout.req}>
+                <th rowSpan={2} className="p-1 stick stick-end req-col" style={idLayout.req}>
                   <FoldButton open={cols.anyOn(SPEC_GROUP)} onClick={() => cols.toggle(SPEC_GROUP)} label="Required" title={cols.anyOn(SPEC_GROUP) ? "Fold Product, SEC Item and Week away" : "Show Product, SEC Item and Week"} back />
                   <SheetButton col="required" name="Required" />
                 </th>
               )}
-              {stages.map((s) => (
-                <Fragment key={s}>
-                <th className="p-2" title={`${LV_STAGE_LABEL[s]} — recorded through Record papers; the LV Plan Tracker only reads${s === "Punching" ? ". A meter box's Box assy and Bottom cover assy are then pressed (Press)" : ""}`}>{LV_STAGE_SHORT[s]}<SheetButton col={`stage:${s}`} name={LV_STAGE_LABEL[s]} /></th>
-                {s === "Bending" && showWeld && <th className="p-2" title="Welding — as the sheet's MB and LV plans count it (their Weld cells); read only">Weld</th>}
-                {s === "Punching" && <th className="p-2" title={`${LV_STAGE_LABEL[LV_PRESS]} — only a meter box's Box assy and Bottom cover assy are pressed after their punch; bending takes what is pressed. Every other row is hatched`}>{LV_STAGE_SHORT[LV_PRESS]}</th>}
-                </Fragment>
+              {partGroups.map((g) => (
+                <th key={g.part} colSpan={groupCols(g)} className={`p-1 ${PART_END}`}>
+                  <button
+                    type="button"
+                    onClick={() => toggleCollapsed(g.part)}
+                    aria-expanded={!folded(g)}
+                    className="print-as-text inline-flex min-h-6 items-center gap-1 rounded px-1 hover:bg-surface-3"
+                    title={folded(g) ? `${MB_PART_LABEL[g.part]} — show its stages` : `${MB_PART_LABEL[g.part]} — fold its stages into one made % column`}
+                  >
+                    <ChevronRight size={12} className={`shrink-0 transition-transform ${folded(g) ? "" : "rotate-90"}`} aria-hidden />
+                    <span className="font-bold whitespace-nowrap">{MB_PART_LABEL[g.part]}</span>
+                    <PartPerBoxTag part={g.part} />
+                  </button>
+                </th>
               ))}
-              {show("left") && <th className="p-2 border-l border-border-strong" title="Required − painted">Left<SheetButton col="left" name="Left" /></th>}
+              {show("left") && <th rowSpan={2} className="p-2 border-l border-border-strong" title="Required − painted">Left<SheetButton col="left" name="Left" /></th>}
               {show("pct") && (
-                <th className="p-1" title="Painted ÷ required">
+                <th rowSpan={2} className="p-1" title="Painted ÷ required">
                   <FoldButton open={cols.anyOn(SUMMARY_GROUP)} onClick={() => cols.toggle(SUMMARY_GROUP)} label="%" title={cols.anyOn(SUMMARY_GROUP) ? "Fold Left away — % stays" : "Show Left beside %"} back />
                   <SheetButton col="pct" name="Painted share" />
                 </th>
               )}
-              {show("status") && <th className="p-2 no-print">Status<SheetButton col="status" name="Status" /></th>}
+              {show("status") && <th rowSpan={2} className="p-2 no-print">Status<SheetButton col="status" name="Status" /></th>}
+            </tr>
+            <tr>
+              {partGroups.map((g) => (
+                <Fragment key={g.part}>
+                  {folded(g)
+                    ? <th className={`p-1 font-semibold ${PART_END}`} title={`${MB_PART_LABEL[g.part]} painted ÷ required`}>Made %</th>
+                    : g.cols.map((col, k) => (
+                      <th key={col} className={`p-1 font-semibold ${k === g.cols.length - 1 ? PART_END : ""}`} title={`${MB_PART_LABEL[g.part]} · ${STEP_TITLE[col]}`}>
+                        {col === "Welding" ? "Weld" : LV_STAGE_SHORT[col]}
+                        <SheetButton col={`${g.part}:${col}`} name={`${MB_PART_LABEL[g.part]} ${col === "Welding" ? "Welding" : LV_STAGE_LABEL[col]}`} />
+                      </th>
+                    ))}
+                </Fragment>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -606,24 +557,10 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
                     {show("sec") && <td className="p-2 text-xs text-muted tabnum">{[...new Set(members.map((m) => m.secItem).filter(Boolean))].join(", ") || "—"}</td>}
                     {show("week") && <td className="p-2 text-xs text-center whitespace-nowrap">{[...new Set(members.map((m) => m.planWeek).filter(Boolean))].sort(comparePlanWeek).join(", ") || <span className="text-muted">—</span>}</td>}
                     {show("required") && <td className="p-2 text-center font-bold stick stick-end req-col" style={idLayout.req}><Num v={gReq} /></td>}
-                    {stages.map((stage) => (
-                      <Fragment key={stage}>
-                      {cell(
-                        `g|${bom}|${stage}`,
-                        sum((r) => lvStageOf(r.avg ?? r.state, stage)),
-                        gReq,
-                        { held: allHeld, groupHold: groupHoldWords(heldCount, members.length) },
-                        stage,
-                      )}
-                      {stage === "Punching" && noPress(`g|${bom}|press`, "Pressed part by part — open an order into its parts")}
-                      {stage === "Bending" && showWeld && (() => {
-                        // against the orders that have a Weld cell only: one without it is no welding owed
-                        let weld: number | undefined, owed = 0;
-                        for (const m of members) { const w = (m.avg ?? m.state).weld; if (w !== undefined) { weld = (weld ?? 0) + w; owed += m.state.required; } }
-                        return weldCell(`g|${bom}|weld`, weld, owed, allHeld);
-                      })()}
-                      </Fragment>
-                    ))}
+                    {partGroups.map((g) => {
+                      const states = members.flatMap((m) => m.parts?.filter((p) => p.part === g.part).map((p) => p.state) ?? []);
+                      return <Fragment key={g.part}>{partCells(`g|${gKey}|${g.part}`, g, states.length ? lvPartSum(states) : undefined, { held: allHeld, groupHold: groupHoldWords(heldCount, members.length), outline: false })}</Fragment>;
+                    })}
                     {show("left") && <td className="p-2 text-center font-semibold border-l border-border-strong" style={{ color: gReq - gComplete > 0 ? undefined : "var(--ok-fg)" }}><Num v={Math.max(0, gReq - gComplete)} /></td>}
                     {show("pct") && <AchCell ach={groupAchievement(members.map((m) => ({ required: m.state.required, complete: m.complete, achievement: m.achievement })))} />}
                     {show("status") && (() => {

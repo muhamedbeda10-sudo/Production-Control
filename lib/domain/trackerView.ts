@@ -1,4 +1,6 @@
 import { ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
+import { lvStageOf, type LvStage, type LvState } from "@/lib/domain/lv";
+import type { MbPart, MbPartState } from "@/lib/domain/meterBox";
 
 // How the Plan Tracker reads a row at a glance. Display only: the figures are
 // the tracker's own; this only says which cell to draw the eye to.
@@ -73,4 +75,51 @@ export function lvBottleneck(s: { required: number; punch: number; bend: number;
   if (!LV_MAKE.some(([, f]) => s[f] > 0)) return null;
   const at = LV_MAKE.find(([, f]) => s[f] < s.required);
   return at ? at[0] : null;
+}
+
+/** A column of a part's group on the LV / MB Plan Tracker: the part's own steps, Press only on a part pressed after its
+ *  punch, Weld only where the plan counts it (#619). */
+export type LvPartCol = "Punching" | "Pressing" | "Bending" | "Welding" | "Painting";
+export interface LvPartGroup { part: MbPart; cols: LvPartCol[] }
+
+/** The parts as column groups on top, as the transformers' components (Beda 13-12, #619): each part the rows carry, in
+ *  the plan's order, with the stages picked; Press beside Punch where a row presses the part, Weld beside Bend where a
+ *  row's plan counts it. */
+export function lvPartGroups(rows: readonly { parts: readonly MbPartState[] | null }[], stages: readonly LvStage[]): LvPartGroup[] {
+  const seen = new Map<MbPart, { pressed: boolean; welded: boolean }>();
+  for (const r of rows) for (const p of r.parts ?? []) {
+    const g = seen.get(p.part) ?? { pressed: false, welded: false };
+    seen.set(p.part, { pressed: g.pressed || p.state.punched !== undefined, welded: g.welded || p.state.weld !== undefined });
+  }
+  return [...seen].map(([part, g]) => ({
+    part,
+    cols: stages.flatMap((st): LvPartCol[] => (st === "Punching" ? (g.pressed ? ["Punching", "Pressing"] : ["Punching"]) : st === "Bending" ? (g.welded ? ["Bending", "Welding"] : ["Bending"]) : [st])),
+  }));
+}
+
+/** A part's figure in a column of its group; null where the part has no such step (not pressed, no Weld on its plan). */
+export function lvPartValue(s: LvState, col: LvPartCol): number | null {
+  if (col === "Punching") return s.punched ?? s.punch;
+  if (col === "Pressing") return s.punched === undefined ? null : s.punch;
+  if (col === "Welding") return s.weld ?? null;
+  return lvStageOf(s, col);
+}
+
+/** The column holding a part back (lvBottleneck), its punching split into Punch and Press where the part is pressed. */
+export function lvPartBottleneck(s: LvState): LvPartCol | null {
+  const at = lvBottleneck(s);
+  return at === "Punching" && s.punched !== undefined && s.punched >= s.required ? "Pressing" : at;
+}
+
+/** A part's states summed over a BoM's orders (the group row): Press and Weld only over the orders that carry them. */
+export function lvPartSum(states: readonly LvState[]): LvState {
+  const sum = (f: (s: LvState) => number | undefined) => {
+    const xs = states.map(f).filter((x): x is number => x !== undefined);
+    return xs.length ? xs.reduce((t, x) => t + x, 0) : undefined;
+  };
+  const punched = sum((s) => s.punched), weld = sum((s) => s.weld);
+  return {
+    required: sum((s) => s.required) ?? 0, punch: sum((s) => s.punch) ?? 0, bend: sum((s) => s.bend) ?? 0, paint: sum((s) => s.paint) ?? 0, delivered: sum((s) => s.delivered) ?? 0,
+    ...(punched !== undefined ? { punched } : {}), ...(weld !== undefined ? { weld } : {}),
+  };
 }
