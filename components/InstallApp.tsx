@@ -39,9 +39,6 @@ export function InstallApp({ wide = false, row = false }: { wide?: boolean; row?
   useDismiss(hint, root, hideHint, button);
 
   useEffect(() => {
-    // the app's one service worker (notifications) — registered up front so
-    // the installed app has it from the first launch
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/notify-sw.js").catch(() => undefined);
     if (standalone()) return;
     const onChange = (p: InstallPrompt | null) => setPrompt(p);
     subscribers.add(onChange);

@@ -35,8 +35,6 @@
     "app/capacity/actions.ts": 1,
     "app/capacity/page.tsx": 1,
     "app/closeout/actions.ts": 1,
-    "app/inbox/actions.ts": 1,
-    "app/inbox/page.tsx": 1,
     "app/login/actions.ts": 1,
     "app/orders/page.tsx": 1,
     "app/prefs/actions.ts": 1,
