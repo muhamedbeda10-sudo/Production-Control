@@ -50,6 +50,9 @@ export function textXml(ref: string, t: string, s?: string): string {
   return t === "" ? `<c r="${ref}"${st}/>` : `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${esc(t)}</t></is></c>`;
 }
 
+/** A text cell kept in the shared strings: its index there. */
+export const sharedXml = (ref: string, i: number, s?: string): string => `<c r="${ref}"${s ? ` s="${s}"` : ""} t="s"><v>${i}</v></c>`;
+
 /** A sheet's XML cut at its rows: the text before them, the rows, the text after. */
 export class XSheet {
   head: string;
@@ -165,7 +168,7 @@ export class XSheet {
 /** The shared strings of a workbook (xl/sharedStrings.xml): cell values written as t="s" are their index here. */
 export function sharedStrings(xml: string): string[] {
   const out: string[] = [];
-  for (const m of xml.matchAll(/<si>([\s\S]*?)<\/si>/g)) out.push(unesc([...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join("")));
+  for (const m of xml.matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)) out.push(unesc([...(m[1] ?? "").matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join(""))); // <si/>: an empty text keeps its place
   return out;
 }
 
