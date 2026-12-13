@@ -42,9 +42,13 @@ describe("ADR 0064: acting as the person a channel proved", () => {
     expect(me?.isAdmin).toBe(true);
     expect(me?.perms).toContain("report.record");
   });
-  it("is entered only by the WhatsApp channel's handler, for the account carrying the sender's number", () => {
+  it("is entered only by the WhatsApp channel's handler, for the account carrying the sender's number, and by the API, for the account of a valid token", () => {
     const callers = sourceFiles(["app", "lib", "components"]).filter((f) => /\bactingAs\s*\(/.test(code(f)));
-    expect(callers).toEqual(["lib/server/whatsapp/inbound.ts"]);
+    expect(callers).toEqual(["lib/server/apiTokens.ts", "lib/server/whatsapp/inbound.ts"]);
     expect(readFileSync("lib/server/whatsapp/inbound.ts", "utf8")).toMatch(/where: \{ whatsapp: from \}/);
+    // ADR 0076: the token's hash found, and only an active one (not revoked, not past its end) runs
+    const api = readFileSync("lib/server/apiTokens.ts", "utf8");
+    expect(api).toMatch(/where: \{ hash: hashOf\(token\) \}/);
+    expect(api).toMatch(/apiTokenState\(row, now\) !== "active"/);
   });
 });

@@ -2,13 +2,12 @@ import "server-only";
 import type { Prisma, User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { hiddenTabsOf } from "@/lib/server/auth";
-import { getAiSettings, hasApiKey } from "./access";
+import { assistantFor } from "./access";
 import { forbiddenText } from "@/lib/server/access";
 import { runViaAi } from "@/lib/server/auditActor";
 import { revalidatePath } from "next/cache";
 import { UserError, userMessage } from "@/lib/server/errors";
 import { actionCard, actionExpiry, actionsReport, actionStatus, DECIDED_STATUSES, STUCK_ERROR, STUCK_MS, type AiActionCard } from "@/lib/domain/aiActions";
-import { aiVisible } from "@/lib/domain/ai";
 import { checkToolInput } from "./input";
 import { toolAllowed, toolOpen, type ActionDef, type AnyActionDef, type Proposal, type ReadResult, type ReadTool, type ToolCtx } from "./tools/types";
 
@@ -82,8 +81,8 @@ export async function decideAiAction(user: User, id: number, approve: boolean, d
     await claim({ status: "rejected", decidedAt: now });
     return card((await find()) ?? row);
   }
-  const [settings, access] = await Promise.all([getAiSettings(), prisma.aiAccess.findUnique({ where: { userId: user.id } })]);
-  if (!aiVisible({ isOwner: user.isOwner, hasKey: hasApiKey(), enabled: settings.enabled, access })) return { ok: false, error: "Your account no longer has the assistant — nothing it prepared for you runs." };
+  const { on, settings } = await assistantFor(user);
+  if (!on) return { ok: false, error: "Your account no longer has the assistant — nothing it prepared for you runs." };
   if (settings.actionsPaused) return { ok: false, error: "The owner has paused the assistant's changes — nothing it prepares runs until they switch it back on." };
   const def = defs.get(row.tool);
   if (!def) return { ok: false, error: "The app no longer has this change — ask the assistant again." };

@@ -107,6 +107,7 @@ model User {
   aiFiles         AiFile[]
   aiFeedback      AiFeedback[]
   waMessages      WhatsAppMessage[]
+  apiTokens       ApiToken[]
 }
 
 // A person's own view settings — the Plan Tracker's columns, folded and
@@ -122,6 +123,27 @@ model UserPref {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, key])
+}
+
+// A key a program outside the browser (a Claude session, a script) uses to work the app as this account, with its
+// rights (ADR 0076): sent as `Authorization: Bearer atc_…` to /api/v1. Made by the owner on Users, shown once; only
+// its sha256 is kept, with its last four characters to tell it apart. It ends at `expiresAt`, when revoked, or with
+// the account (deactivated). Made / revoked in Change history (by hand: lastUsedAt moves on every minute of use).
+// Private — closed to the assistant.
+model ApiToken {
+  id         Int       @id @default(autoincrement())
+  userId     Int
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  hash       String    @unique
+  hint       String
+  createdAt  DateTime  @default(now())
+  createdBy  String?
+  expiresAt  DateTime
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+
+  @@index([userId])
 }
 
 // DB-backed session: id is the sha256 of the cookie token, so a DB leak never

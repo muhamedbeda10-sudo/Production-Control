@@ -1,0 +1,33 @@
+# The app's API (ADR 0076, #585)
+
+A program outside the browser (a Claude session, a script) works the app as one account, with that account's rights.
+
+## The owner, once
+
+1. **Users** → the account's plug button → *Make a token* (a name, valid 30 / 90 / 365 days) → copy it (shown once). For "all the rights", use an account ticked with all of them (the owner's own works; a separate account, e.g. "Claude", keeps its changes apart in Change history).
+2. **Claude's cloud environment** (claude.ai → Project settings → Cloud environment, e.g. "Production-Control (app access)"): its network must allow `atc.bedaaps.tech`; add a **network secret**: host `atc.bedaaps.tech`, header `Authorization`, value `Bearer atc_…`. The session's proxy adds it to every request to the app; the token is never in the repository, a file or a chat.
+3. Revoke on the same popup when a token is lost or no longer needed.
+
+## Calls
+
+All answers are JSON; a refusal is `{ error, code }` with its status (401 token, 403 a right or the assistant off for the account, 404 unknown, 400 input, 409 a card that cannot run now (paused, stale), 413 too large, 415 not a photo, 429 over 120 calls a minute, 422 a tool that could not answer). The API is the assistant's tools: the account must have the assistant on (Users, AI assistant; the owner always).
+
+| Call | What |
+|---|---|
+| `GET /api/v1/me` | the account, its rights, hidden screens, how many tools |
+| `GET /api/v1/tools` | the tools open to it: `name`, `kind` (`read` / `propose`), `description`, `input` (JSON Schema) |
+| `POST /api/v1/tools/<name>[?line=TR\|LV\|MB]` | run one; body = its input. A read answers `{ ok, text, data, links }` (`data` = `text` read as JSON when it is) |
+| `POST /api/v1/files` | a paper's photo (body = its bytes; JPEG, PNG, WebP, GIF; at most 3.9 MB): answers `fileId`, which `propose_record_papers` takes as `photo_file_id` and keeps with the recording as its paper |
+| `POST /api/v1/cards/<id>` | `{ "approve": true }` runs a card a `propose_*` call made (only while its data still reads the same); `false` closes it |
+
+```bash
+# a paper photo, then the rows read off it (the card keeps the photo as the recording's paper):
+curl -s -X POST https://atc.bedaaps.tech/api/v1/files --data-binary @paper.jpg   # → {"fileId": 42, ...}
+# from a Claude session on an environment with the network secret (no token typed):
+curl -s https://atc.bedaaps.tech/api/v1/me
+curl -s https://atc.bedaaps.tech/api/v1/tools | jq '.tools[].name'
+curl -s -X POST https://atc.bedaaps.tech/api/v1/tools/get_log_rows -H 'content-type: application/json' -d '{"day":"2026-12-12"}'
+curl -s -X POST https://atc.bedaaps.tech/api/v1/cards/123 -H 'content-type: application/json' -d '{"approve":true}'
+```
+
+A change is always a card first: call the `propose_*` tool, read its `card` (title, changes, risk), then decide it. Only cards made through the API are decided here; one made in the app's chat or on WhatsApp waits for the person there. Every change is in Change history under the account, marked AI. Never accounts, rights, settings or flags (ADR 0061).
