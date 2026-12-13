@@ -1,11 +1,11 @@
 """New plan from a demand file. The app does NOT plan anything itself: it calls the existing demand-file runner
-(90_Plans/TX_W49_Thu_2026-12-03: run_thu.py + make_demand.py + nonest.py, which run the ONE build of
+(run_thu.py + nonest.py and the scheduler's adapter make_demand.py, which run the ONE build of
 99_Scripts/tx/plan_build unchanged) in a NEW plan folder, with the run parameters Beda picks in the app:
-first plan day, sets per day or sheets per day, priority list (option B), nesting on/off.
+first plan day, plan method, priority list (option B), nesting on/off.
 Parameters are set by exact text replacements in the folder's own copy (each must match exactly once, else stop),
 the same way nonest.py patches W48 constants. When the writer thread adds the D062 switches to run_all.py,
 only this file changes."""
-import datetime as dt, functools, json, math, os, re, shutil, subprocess, threading, time
+import datetime as dt, functools, json, os, re, shutil, subprocess, threading, time
 from .common import DATA_DIR, append_row, update_row, read_csv, inside, background
 from .library import model_ids
 
@@ -26,7 +26,7 @@ def plan_file(cfg, rel):
     return xl
 
 
-ENGINE_SWITCHES = ('NEST_MODE', 'NEST_EDGE', 'REPEAT_EXTRA_MAX', 'SHEETS_PER_DAY', 'PLAN_MACHINES')   # only a nesting method / build sets these
+ENGINE_SWITCHES = ('NEST_MODE', 'NEST_EDGE', 'REPEAT_EXTRA_MAX', 'PLAN_MACHINES')   # only a nesting method / build sets these
 
 
 EXCEL_PIDS = os.path.join(DATA_DIR, 'excel_pids.txt')     # office.py: the Excel processes the engine started (PC 03-12)
@@ -36,10 +36,11 @@ _DAY_RUNS = 0          # one-day sheet exports running now (make_day.py, Excel) 
 
 
 @functools.lru_cache(maxsize=None)
-def _engine_module(engine_dir, name):
-    """an engine module of plan_build/plan (nest_modes, office), loaded once from the engine itself, never a second copy"""
+def _engine_module(engine_dir, name, sub=('plan_build', 'plan')):
+    """an engine module of plan_build/plan (nest_modes, office), loaded once from the engine itself, never a second copy
+    (sub = () reads `name` from the folder given, the scheduler's)"""
     import importlib.util, sys
-    pdir = os.path.join(engine_dir, 'plan_build', 'plan')
+    pdir = os.path.join(engine_dir, *sub)
     if pdir not in sys.path: sys.path.insert(0, pdir)
     spec = importlib.util.spec_from_file_location('_engine_' + name, os.path.join(pdir, name + '.py'))
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
@@ -208,10 +209,12 @@ def lead_value(v):
     return int(x)
 
 
-# D079 plan methods / D080 nesting methods (Beda 03-12): one fixed choice each, explicit engine logic (scheduler.py
-# PLAN_METHODS, nest_modes.NEST_METHODS); these lists are the app's copy of the names, checked against the engine at start.
-AUTO_PLAN_METHODS = ('as_file', 'by_model', 'complete_sets', 'least_scrap')
-PLAN_METHODS = AUTO_PLAN_METHODS + ('manual',)      # D190: manual = Beda's own layout (manual_days), checked by the engine
+# The plan methods (ADR 0073: one way to plan, Batch by model; the opt-in Fit the nesting; Beda's own layout) and the
+# D080 nesting methods: explicit engine logic (scheduler.py PLAN_METHODS, nest_modes.NEST_METHODS); these lists are the
+# app's copy of the names (the nesting ones checked against the engine at start, the plan ones by tests/test_fit_plan.py).
+AUTO_PLAN_METHODS = ('by_model',)
+FIT_METHOD = 'fit_nesting'                           # ADR 0067: by_model's plan by sheets a day, whole BoMs brought forward (settings: fit)
+PLAN_METHODS = AUTO_PLAN_METHODS + (FIT_METHOD, 'manual')      # D190: manual = Beda's own layout (manual_days), checked by the engine
 NEST_METHODS = ('operator', 'repeat_fill', 'hybrid', 'auto')
 DEFAULT_PLAN_METHOD, DEFAULT_NEST_METHOD = 'by_model', 'repeat_fill'
 
@@ -220,6 +223,23 @@ def plan_method_value(v):
     v = v or DEFAULT_PLAN_METHOD
     if v not in PLAN_METHODS: raise ValueError(f'Unknown plan method {v!r} (one of {", ".join(PLAN_METHODS)})')
     return v
+
+
+def fit_value(cfg, plan_method, v):
+    """ADR 0067 the settings of the plan method Fit the nesting ({sheets_per_day, change_min}; ADR 0069: orders_first and
+    oven_days, the plan's own inputs on its order lines), read by the engine's own rule (scheduler/fit_nesting.params:
+    defaults, ranges, the lines' shape) -> the dict kept in sched_params, None for any other method. Settings sent
+    with another method are refused: they would be silently unused. A picked line the plan has nothing to cut for is
+    left out and named by the plan (the engine reads the demand)."""
+    if plan_method != FIT_METHOD:
+        if v: raise ValueError('Sheets a day, program change time, orders first and typed oven days go with the plan method Fit the nesting only')
+        return None
+    return _fit(cfg).params(v)
+
+
+def _fit(cfg):
+    """the engine's own rule of the plan method Fit the nesting (scheduler/fit_nesting.py): its settings and its day check"""
+    return _engine_module(cfg['scheduler_dir'], 'fit_nesting', ())
 
 
 def nest_method_value(v):
@@ -285,29 +305,24 @@ def nest_method_env(cfg, method):
     return m.method_env(method)
 
 
-def sched_params(cfg, start_date, first, weights, tracker_file, scenario, lead_days=4, weekly_plan_file=None, per_day_units=None,
-                 plan_method=None, build_days=None, manual_days=None):
-    """sched_params.json for the scheduler (99_Scripts/tx/scheduler). weights: preset name or [delivery, sets, sheets].
-    plan_method (D079): as_file | by_model | complete_sets | least_scrap (the method sets the objective preset) | manual
-    (D190: manual_days = Beda's layout {ISO date: [{model, so, mo, CF, TC, TN, CB}]}, checked by the engine)."""
-    if isinstance(weights, str):
-        if weights not in ('balanced', 'delivery', 'sets', 'sheets'):
-            raise ValueError('unknown objective preset')
-    else:
-        weights = [float(x) for x in weights]
-        if len(weights) != 3 or min(weights) < 0 or sum(weights) <= 0:
-            raise ValueError('weights must be 3 numbers >= 0')
+def sched_params(cfg, start_date, first, tracker_file, scenario, lead_days=4, weekly_plan_file=None, per_day_units=None,
+                 plan_method=None, build_days=None, manual_days=None, fit=None):
+    """sched_params.json for the scheduler (99_Scripts/tx/scheduler). plan_method (ADR 0073): by_model | manual
+    (D190: manual_days = Beda's layout {ISO date: [{model, so, mo, CF, TC, TN, CB}]}, checked by the engine) |
+    fit_nesting (ADR 0067: fit = {sheets_per_day, change_min})."""
     lead_days = lead_value(lead_days)
     plan_method = plan_method_value(plan_method)
     if plan_method == 'manual':
         from .manual_plan import layout_value
         manual_days = layout_value(manual_days)
-    return dict(demand_file='input/pLAN 1.xlsx', tracker_file=tracker_file, start_date=start_date, weights=weights, lead_days=lead_days,
+    fit = fit_value(cfg, plan_method, fit)
+    return dict(demand_file='input/pLAN 1.xlsx', tracker_file=tracker_file, start_date=start_date, lead_days=lead_days,
                 priority_first=first, so_fix=cfg.get('so_fix') or {}, scenario=scenario or {},
                 weekly_plan_file=weekly_plan_file,       # D068: weekly plan = demand + due dates (tracker not needed)
                 plan_method=plan_method,
                 build_days=build_days_value(build_days),        # D082
                 **({'manual_days': manual_days} if plan_method == 'manual' else {}),
+                **({'fit': fit} if fit else {}),                # ADR 0067
                 **({'per_day_units': day_units(per_day_units)} if day_units(per_day_units) else {}))
 
 
@@ -375,6 +390,19 @@ def _wp_module(cfg):
     return weekly_plan
 
 
+def _order_lines(orders):
+    """ADR 0069 the order lines (model + SO + MO) of a weekly plan's orders, as New plan offers them for the plan's own
+    inputs: the open units per assembly, the oven days the sheet gives the line and whether it carries a balance"""
+    out = {}
+    for o in orders:
+        k = (o['model'], o['so'], o['mo'])
+        r = out.setdefault(k, dict(model=k[0], so=k[1], mo=k[2], units={a: 0 for a in ASSY}, oven_days=[], balance=False))
+        for a, n in o['open'].items(): r['units'][a] += n
+        if o['kind'] == 'day': r['oven_days'] = sorted({*r['oven_days'], o['oven']})
+        else: r['balance'] = True
+    return list(out.values())
+
+
 def preview_weekly(cfg, did, lead_days=4, sheet=None):
     """Beda's weekly plan workbook (WEEK-nn sheet, D068): one row per model + SO with the units this plan will cut
     (day quantities + carried balances); rows with no day, models not in the library -> warnings (left out)."""
@@ -402,7 +430,7 @@ def preview_weekly(cfg, did, lead_days=4, sheet=None):
     if partial:
         warns.append(f'{len(set(partial))} models are PARTIAL in the library (some part sizes estimated; listed in the plan flags)')
     return dict(ok=bool(rows), errors=[] if rows else ['No plannable rows in the weekly plan'], warnings=warns, rows=rows,
-                total_sets=sum(r['sets'] for r in rows), totals={a: sum(r[a] or 0 for r in rows) for a in ASSY},
+                total_sets=sum(r['sets'] for r in rows), totals={a: sum(r[a] or 0 for r in rows) for a in ASSY}, lines=_order_lines(wp['orders']),
                 default_first=[], kind='weekly_plan', weekly=dict(sheet=wp['sheet'], sheets=wp['sheets'], week=wp['week'], oven_days=wp['oven_days'],
                 orders=len(wp['orders']), balances=len(bal), undated=wp['undated'], not_in_library=wp['not_in_library']))
 
@@ -455,6 +483,9 @@ def preview(cfg, did, sheet=None):
     total = sum(r['sets'] for r in rows)
     return dict(ok=not errors, errors=errors, warnings=warns, rows=rows, total_sets=total,
                 totals={a: sum(r[a] or 0 for r in rows) for a in ASSY},
+                # ADR 0069: a demand file has one line per row (no MO), its SO as the scheduler reads it (so_fix)
+                lines=[dict(model=r['model'], so=_fit(cfg).so_fixed(cfg.get('so_fix'), r['model'], r['so']), mo='', units={a: r[a] or 0 for a in ASSY}, oven_days=[], balance=False)
+                       for r in rows if r['sets'] and r['in_library']],
                 default_first=[m for m in cfg.get('default_priority_first', []) if m in {r['model'] for r in rows}])
 
 
@@ -501,8 +532,8 @@ def sim_machines(scenario):
         return None
 
 
-def _sim_folder(cfg, did, pv, folder, start_date, first, weights, tracker_id, scenario, lead_days, per_day_units=None,
-                plan_method=None, nest_method=None, nest_preview=None, nest_whatif=False, machines=None):
+def _sim_folder(cfg, did, pv, folder, start_date, first, tracker_id, scenario, lead_days, per_day_units=None,
+                plan_method=None, nest_method=None, nest_preview=None, nest_whatif=False, machines=None, fit=None):
     """one simulate.py work folder: input/pLAN 1.xlsx (+ weekly plan, tracker) and sched_params.json. machines =
     sim_machines(scenario), read by the caller before its lock (None = not known)"""
     os.makedirs(os.path.join(folder, 'input'))
@@ -513,7 +544,7 @@ def _sim_folder(cfg, did, pv, folder, start_date, first, weights, tracker_id, sc
     tf = None
     if tracker_id:
         shutil.copy(_tracker_path(cfg, tracker_id), os.path.join(folder, 'input', 'tracker.xlsx')); tf = 'input/tracker.xlsx'
-    P = sched_params(cfg, start_date, first, weights, tf, scenario, lead_days, wpf, per_day_units, plan_method)
+    P = sched_params(cfg, start_date, first, tf, scenario, lead_days, wpf, per_day_units, plan_method, fit=fit)
     if wpf: P['weekly_sheet'] = pv['weekly']['sheet']
     P.update(demand_id=did, tracker_id=tracker_id, nest_method=nest_method_value(nest_method))
     if nest_preview: P['nest_preview'] = nest_preview          # D081 rough nesting preview: 'all' (compare) or the method
@@ -524,11 +555,12 @@ def _sim_folder(cfg, did, pv, folder, start_date, first, weights, tracker_id, sc
     return P
 
 
-def _write_backlog(cfg, folder, snapshot_from=None, as_of=None):
+def _write_backlog(cfg, folder, snapshot_from=None, as_of=None, replan=None):
     """backlog_in.csv + backlog_pieces_in.csv of a build / what-if folder. snapshot_from = an earlier folder of the same
     plan (Generate nesting): its files are copied, so the nested plan is scheduled from the same backlog as its preview
     (audit 03-12). Refused while an accepted plan waits for its actual cuts (backlog.PendingActuals). as_of = the build
-    day (default today): an accepted plan keeps the units of its days from then on (ADR 0032)."""
+    day (default today): an accepted plan keeps the units of its days from then on (ADR 0032). replan (ADR 0072) =
+    dict(of, frozen): the build plans again what the accepted plan `of` has not cut and does not keep on its frozen day."""
     if snapshot_from:
         for f in ('backlog_in.csv', 'backlog_pieces_in.csv'):
             if os.path.exists(os.path.join(snapshot_from, f)):
@@ -538,24 +570,46 @@ def _write_backlog(cfg, folder, snapshot_from=None, as_of=None):
     c = db.connect()
     try:
         db.migrate(c)
-        backlog.write_input(c, folder, future=futures(cfg, c, as_of))
+        backlog.write_input(c, folder, future=futures(cfg, c, as_of, replan), replan=_replan_ctx(cfg, c, replan))
     finally:
         c.close()
 
 
-def futures(cfg, conn, as_of=None):
+def futures(cfg, conn, as_of=None, replan=None):
     """ADR 0032: {plan_id: {key: units}} each open accepted plan's workshop file schedules on as_of or later -- the units
     of its days still to come, which stay its own (a plan built meanwhile takes only its past days' shortfall). A plan
-    whose folder is gone keeps nothing. as_of: default today."""
+    whose folder is gone keeps nothing. as_of: default today. ADR 0072: a plan a re-plan took over keeps its days up to
+    its frozen day only; for the build that re-plans a plan (replan = dict(of, frozen)) that plan keeps what it still has
+    to cut on its frozen day (backlog.frozen_units)."""
     from . import backlog
-    as_of = as_of or dt.date.today(); out = {}
+    as_of = as_of or dt.date.today(); out = {}; kept = backlog.replanned(conn)
     for (pid,) in conn.execute("SELECT DISTINCT plan_id FROM open_demand WHERE status='open'"):
-        rel = excel_of_run(cfg, pid)
-        if rel:
-            f = backlog.future_units(os.path.dirname(os.path.join(cfg['library_root'], rel)), as_of)
+        folder = _folder_of_run(cfg, pid)
+        if folder:
+            f = (backlog.frozen_units(conn, pid, folder, dt.date.fromisoformat(replan['frozen'])) if replan and pid == replan['of']
+                 else backlog.future_units(folder, as_of, kept.get(pid)))
             if f:
                 out[pid] = f
     return out
+
+
+def _folder_of_run(cfg, run_id):
+    """the plan folder of an app run, None when it is gone"""
+    rel = excel_of_run(cfg, run_id)
+    return os.path.dirname(os.path.join(cfg['library_root'], rel)) if rel else None
+
+
+def _replan_ctx(cfg, conn, replan):
+    """ADR 0072: what a re-plan reads beside the backlog (backlog.replan_of), from a build's `replan` = dict(of = the
+    accepted plan's run id, frozen = the ISO day it keeps); None for any other build"""
+    if not replan:
+        return None
+    from . import backlog
+    folder = _folder_of_run(cfg, replan['of'])
+    if not folder:
+        raise ValueError(f"Plan {replan['of']}, which this plan re-plans, is gone")
+    own = [(replan['of'], folder, [d for _, d in built_days(folder)])] if (_folder_json(folder, 'app_run_params.json') or {}).get('nesting') else []
+    return backlog.replan_of(conn, replan['of'], folder, dt.date.fromisoformat(replan['frozen']), own or nests_of(cfg, replan['of']))
 
 
 def backlog_as_of(p):
@@ -567,7 +621,7 @@ def backlog_as_of(p):
 def _futures_of(cfg, conn, p):
     """futures() as the build p read the backlog, None for a build made before ADR 0032"""
     d = backlog_as_of(p)
-    return futures(cfg, conn, d) if d else None
+    return futures(cfg, conn, d, p.get('replan')) if d else None
 
 
 def pending_actuals():
@@ -588,7 +642,14 @@ def pull_actuals(cfg, only=None, conn=None):
     updated}] (only = save that plan alone; every open plan is read, since they share the papers).
     ADR 0032 (Beda 10-12): everything the papers cut for an order counts, inside or outside a plan's window: the
     order's complete units across the plans (orders) go to the plans' rows oldest plan first, so what one plan's rows
-    cannot hold (the units a later plan carried) is credited to the later plan."""
+    cannot hold (the units a later plan carried) is credited to the later plan.
+    ADR 0071 (#463): the pieces those papers recorded beyond the complete units are saved with them, per part
+    (backlog.paper_pieces), when every plan is read (not with `only`): a build takes them off the plan. They are replaced
+    at every such read, so pieces Production Control no longer names are never taken off a later plan.
+    ADR 0072 (#518): an accepted re-plan comes onto the machines there on its first day. Until then a plan it
+    re-planned is the one on the machines (the nearest one up its chain: a re-plan of a re-plan too): those plans are
+    read with it, and what the papers cut beyond their rows is the re-plan's (0 on the day it is accepted), so the
+    re-plan does not wait for its actual cuts."""
     from . import backlog, db, main_app
     if not main_app.configured():
         return None
@@ -597,12 +658,14 @@ def pull_actuals(cfg, only=None, conn=None):
         if conn is None:
             db.migrate(c)
         ids = [r[0] for r in c.execute("SELECT DISTINCT plan_id FROM open_demand WHERE status='open' ORDER BY plan_id")]
+        ids = sorted({p for i in ids for p in backlog.replan_chain(c, i)})      # ADR 0072: with the plans each of them re-planned
         got = main_app.plan_units(ids) if ids else dict(plans={}, orders=None)
         shared = backlog.units_left(got['orders']) if got.get('orders') is not None else None
+        on = lambda pid: bool((got['plans'].get(pid) or {}).get('onMachines'))
         out = []
         for pid in ids:
             a = got['plans'].get(pid) or {}
-            if not a.get('onMachines'):
+            if not on(pid) and not (shared is not None and any(map(on, backlog.replan_chain(c, pid)[1:]))):
                 out.append(dict(plan_id=pid, on_machines=False, updated=0))
                 continue
             rows = [dict(r) for r in c.execute('SELECT * FROM open_demand WHERE plan_id=?', (pid,))]
@@ -610,9 +673,11 @@ def pull_actuals(cfg, only=None, conn=None):
             if only and pid != only:
                 continue
             r = backlog.set_actuals(c, pid, cuts, by='Production Control (machine records)')
-            out.append(dict(plan_id=pid, on_machines=True, updated=r['updated']))
+            out.append(dict(plan_id=pid, on_machines=on(pid), updated=r['updated']))
             if only:
                 break
+        if not only:      # ADR 0071: the pieces beyond the complete units, after the cuts; an answer that names none (a
+            backlog.paper_pieces(c, got.get('pieces'))           # Production Control from before them too) clears the old ones
         return [o for o in out if not only or o['plan_id'] == only]
     finally:
         if conn is None:
@@ -638,8 +703,8 @@ def _sim_check(cfg, did, start_date, first, sheet):
     return pv, [m for m in first if m in models]
 
 
-def simulate(cfg, did, start_date, first, weights='balanced', tracker_id=None, scenario=None, lead_days=4, sheet=None, per_day_units=None,
-             plan_method=None, nest_method=None, nest=False):
+def simulate(cfg, did, start_date, first, tracker_id=None, scenario=None, lead_days=4, sheet=None, per_day_units=None,
+             plan_method=None, nest_method=None, nest=False, fit=None):
     """99_Scripts/tx/scheduler/simulate.py in 97_App/data/sims/<id>: base plan vs the what-if (urgent order, lower
     capacity, material shortage, laser down). Writes simulation.json; nothing in the library or 90_Plans. nest (ADR 0056):
     also nest base and what-if with Repeat + fill (the rough nesting, each day's laser), off by default."""
@@ -651,23 +716,23 @@ def simulate(cfg, did, start_date, first, weights='balanced', tracker_id=None, s
         pv, first = _sim_check(cfg, did, start_date, first, sheet)
         sid = 'S' + dt.datetime.now().strftime('%Y%m%d-%H%M%S')
         folder = os.path.join(DATA_DIR, 'sims', sid)
-        if plan_method == 'manual': plan_method = None    # D190: a what-if changes the demand, so it plans automatically
-        _sim_folder(cfg, did, pv, folder, start_date, first, weights, tracker_id, scenario, lead_days, per_day_units, plan_method, nest_method,
-                    nest_whatif=nest, machines=ms)
+        if plan_method == 'manual': plan_method = None    # D190: a what-if changes the demand, so it plans by the default method
+        _sim_folder(cfg, did, pv, folder, start_date, first, tracker_id, scenario, lead_days, per_day_units, plan_method, nest_method,
+                    nest_whatif=nest, machines=ms, fit=fit)
         proc = _sim_proc(cfg, folder)
         _SIM.update(proc=proc, id=sid, folder=folder, started=dt.datetime.now().isoformat(timespec='seconds'))
         return dict(sim_id=sid)
 
 
-# ---------------- compare plan methods x nesting methods (Beda 03-12, D079 / D080 / D081) ----------------
-OBJECTIVES = AUTO_PLAN_METHODS   # one compare folder per plan method; each also previews the four nesting methods
+# ---------------- compare plan methods x nesting methods (Beda 03-12, D080 / D081; ADR 0073) ----------------
+OBJECTIVES = AUTO_PLAN_METHODS + (FIT_METHOD,)   # one compare folder per plan method; each also previews the four nesting methods
 _CMP = dict(id=None, procs={})
 
 
-def compare_objectives(cfg, did, start_date, first, tracker_id=None, lead_days=4, sheet=None, per_day_units=None, nest_method=None):
-    """The same demand planned once per plan method, the four in parallel (scheduler + fast rough nesting preview of the
-    four nesting methods, no Excel): 97_App/data/compares/<id>/<plan method>/simulation.json -> 16 combinations.
-    Nothing in the library or 90_Plans."""
+def compare_objectives(cfg, did, start_date, first, tracker_id=None, lead_days=4, sheet=None, per_day_units=None, nest_method=None, fit=None):
+    """The same demand planned once per plan method, in parallel (scheduler + fast rough nesting preview of the
+    four nesting methods, no Excel): 97_App/data/compares/<id>/<plan method>/simulation.json -> plan x nesting
+    combinations. fit = the settings of Fit the nesting (ADR 0067; None = its defaults). Nothing in the library or 90_Plans."""
     ms = sim_machines(None)                   # a read of Production Control: before the lock
     with _LOCK:
         if any(p.poll() is None for p in _CMP['procs'].values()):
@@ -677,8 +742,8 @@ def compare_objectives(cfg, did, start_date, first, tracker_id=None, lead_days=4
         root = os.path.join(DATA_DIR, 'compares', cid)
         procs = {}
         for w in OBJECTIVES:
-            _sim_folder(cfg, did, pv, os.path.join(root, w), start_date, first, 'balanced', tracker_id, None, lead_days, per_day_units,
-                        w, nest_method, 'all', machines=ms)
+            _sim_folder(cfg, did, pv, os.path.join(root, w), start_date, first, tracker_id, None, lead_days, per_day_units,
+                        w, nest_method, 'all', machines=ms, fit=fit if w == FIT_METHOD else None)
         for w in OBJECTIVES:
             procs[w] = _sim_proc(cfg, os.path.join(root, w))
         _CMP.update(id=cid, procs=procs)
@@ -695,6 +760,7 @@ def compare_status(cid=None):
     rows, params = [], None
     for w in OBJECTIVES:
         f = os.path.join(root, w)
+        if w == FIT_METHOD and not os.path.isdir(f): continue      # a comparison made before ADR 0067 has none of it
         p = _CMP['procs'].get(w) if _CMP['id'] == cid else None
         running = _alive(p)
         r = dict(objective=w, plan_method=w, running=running)
@@ -797,13 +863,15 @@ def progress(log):
     return m[-1].strip() if m else ''
 
 
-def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced', tracker_id=None, scenario=None,
+def start(cfg, did, start_date, first, nesting, tracker_id=None, scenario=None,
           nest_vals=None, db_conn=None, lead_days=4, sheet=None, per_day_units=None, snapshot_from=None,
-          plan_method=None, nest_method=None, build_days=None, manual_days=None, batch_picks=None, nest_of=None):
-    """mode 'auto' (default in the app) = the scheduler decides the days (delivery dates / complete sets / sheet use,
-    Beda 02-12 11:35); 'sets' / 'sheets' = the fixed per-day split of the demand-file runner. snapshot_from = the
-    preview folder whose backlog files and pinned scheduler this build reuses (Generate nesting). nest_of (#429) = the run
-    id of the plan this build nests (Generate nesting): when that plan is accepted, a done nesting is linked to it."""
+          plan_method=None, nest_method=None, build_days=None, manual_days=None, batch_picks=None, nest_of=None, fit=None,
+          replan=None):
+    """One build: the scheduler decides the days by the plan method (ADR 0073; the fixed split per day of the demand-file
+    runner is gone). snapshot_from = the preview folder whose backlog files and pinned scheduler this build reuses
+    (Generate nesting). nest_of (#429) = the run id of the plan this build nests (Generate nesting): when that plan is
+    accepted, a done nesting is linked to it.
+    replan (ADR 0072, replan_plan) = dict(of, frozen): the build is a re-plan of the accepted plan `of`."""
     with _LOCK:
         p = _STATE['proc']
         if _alive(p):
@@ -829,21 +897,19 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
         sd = dt.date.fromisoformat(start_date)
         if sd.weekday() == 4:
             raise ValueError('The first plan day is a Friday (day off). Pick another day')
-        per_day = int(per_day or 0) if mode != 'auto' else 0
-        plan_method = plan_method_value(plan_method) if mode == 'auto' else None
+        plan_method = plan_method_value(plan_method)
         nest_method = nest_method_value(nest_method)
         nenv = nest_method_env(cfg, nest_method)
-        build_days = build_days_value(build_days) if mode == 'auto' else None
+        build_days = build_days_value(build_days)
         if plan_method == 'manual':      # D190: refused before the plan folder is made
             from .manual_plan import layout_value
             manual_days = layout_value(manual_days)
+        fit = fit_value(cfg, plan_method, fit)      # ADR 0067: refused before the plan folder is made
         if snapshot_from and build_days and build_days != build_days_value(None):
             # D082: a nesting range = days the preview built (never a day the preview does not have)
             have = {d for _, d in built_days(snapshot_from)}
             if build_days['mode'] != 'dates' or not set(build_days['dates']) <= have:
                 raise ValueError('Nesting days must be days of the plan: ' + ', '.join(sorted(have)))
-        if mode not in ('auto', 'sets', 'sheets') or (mode != 'auto' and (per_day <= 0 or per_day > 1000)):
-            raise ValueError('Invalid mode or per-day number')
         models = {r['model'] for r in pv['rows'] if r['sets'] > 0}
         first = [m for m in first if m in models]
         prev = (_folder_json(snapshot_from, 'app_run_params.json') or {}) if snapshot_from else None
@@ -876,70 +942,57 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
             nn = _sub_once(nn, "if k.startswith(('Nesting engine', 'True-shape', 'Sparrow', 'spyrrow')):", "if not NEST and k.startswith(('Nesting engine', 'True-shape', 'Sparrow', 'spyrrow')):", 'engine label')   # keep the build's own engine rows
             nn = _sub_once(nn, "'nesting = old rectangle engine (MaxRects), no pull-ahead' if NEST", "'nesting = library engine (NR15 hybrid, D060), pull-ahead ' + ('on' if os.environ.get('PULL_AHEAD') == '1' else 'off') if NEST", 'mode label')
         tracker_file = None
-        if mode == 'auto':
-            if tracker_id:
-                shutil.copy(_tracker_path(cfg, tracker_id), os.path.join(folder, 'input', 'tracker.xlsx')); tracker_file = 'input/tracker.xlsx'
-            shutil.copy(os.path.join(cfg['scheduler_dir'], 'make_demand.py'), os.path.join(folder, 'make_demand.py'))   # scheduler adapter
-            wpf = None
-            if pv.get('kind') == 'weekly_plan':
-                wpf = 'input/weekly_plan.xlsx'; shutil.copy(_demand_path(did), os.path.join(folder, wpf))
-            SP = sched_params(cfg, start_date, first, weights, tracker_file, scenario, lead_days, wpf, per_day_units, plan_method, build_days,
-                              manual_days)
-            if wpf: SP['weekly_sheet'] = pv['weekly']['sheet']        # the week sheet Beda picked (D069)
-            json.dump(SP, open(os.path.join(folder, 'sched_params.json'), 'w', encoding='utf-8', newline='\n'), indent=1, ensure_ascii=False)
-            # release item 6: the day target is the scheduler's planned complete sets of that day (not a fixed 30)
-            nn = _sub_once(nn, "\"if U['SET'][2 + k] != min(SETS_PER_DAY, int(SETS.sets.sum()) - SETS_PER_DAY * k):\"",
-                           "\"if U['SET'][2 + k] != int(SETS[SETS.day == d].sets.sum()):\"", 'item 6 target')
-            nn = _sub_once(nn, "('mrow.get(m, [None] * 7)[6]', 'mrow.get(m, [None] * 99)[3 + len(DAYS)]'),",
-                           "('mrow.get(m, [None] * 7)[6]', 'mrow.get(m, [None] * 99)[3 + len(DAYS)]'),\n        (\"res[6].append((d, 'complete sets', U['SET'][2 + k], 'target', SETS_PER_DAY))\", \"res[6].append((d, 'complete sets', U['SET'][2 + k], 'target (scheduler)', int(SETS[SETS.day == d].sets.sum())))\"),",
-                           'item 6 message')
-            # the day range is known only after the scheduler ran: title text from schedule_report.json
-            rt = _sub_once(rt, "print(open(os.path.join(HERE, f'{NAME}_{VER}_day_grouping.txt'), encoding='utf-8').read())\n",
-                           "print(open(os.path.join(HERE, f'{NAME}_{VER}_day_grouping.txt'), encoding='utf-8').read())\n"
-                           "import datetime as _dt; _R = json.load(open(os.path.join(HERE, 'schedule_report.json'), encoding='utf-8')); _W = set(_R.get('workshop_days') or [x['day'] for x in _R['per_day']]); _D = [_dt.date.fromisoformat(x['date']) for x in _R['per_day'] if x['day'] in _W]\n"
-                           "env['PLAN_DAYTXT'] = f'{_D[0]:%a %d-%b-%Y}' + (f' to {_D[-1]:%a %d-%b-%Y}' if len(_D) > 1 else '')\n", 'day text')
-        else:
-            md = open(os.path.join(folder, 'make_demand.py'), encoding='utf-8').read()
-            md = _sub_once(md, re.compile(r'^SETS_PER_DAY = \d+; START = dt\.date\(\d+, \d+, \d+\)$', re.M),
-                           f'SETS_PER_DAY = {per_day if mode == "sets" else 30}; START = dt.date({sd.year}, {sd.month}, {sd.day})', 'SETS_PER_DAY / START')
-            md = _sub_once(md, re.compile(r'^FIRST = \[[^\]]*\]', re.M), 'FIRST = ' + json.dumps(first), 'FIRST')
-            open(os.path.join(folder, 'make_demand.py'), 'w', encoding='utf-8', newline='\n').write(md)
+        if tracker_id:
+            shutil.copy(_tracker_path(cfg, tracker_id), os.path.join(folder, 'input', 'tracker.xlsx')); tracker_file = 'input/tracker.xlsx'
+        shutil.copy(os.path.join(cfg['scheduler_dir'], 'make_demand.py'), os.path.join(folder, 'make_demand.py'))   # scheduler adapter
+        wpf = None
+        if pv.get('kind') == 'weekly_plan':
+            wpf = 'input/weekly_plan.xlsx'; shutil.copy(_demand_path(did), os.path.join(folder, wpf))
+        SP = sched_params(cfg, start_date, first, tracker_file, scenario, lead_days, wpf, per_day_units, plan_method, build_days,
+                          manual_days, fit)
+        if wpf: SP['weekly_sheet'] = pv['weekly']['sheet']        # the week sheet Beda picked (D069)
+        json.dump(SP, open(os.path.join(folder, 'sched_params.json'), 'w', encoding='utf-8', newline='\n'), indent=1, ensure_ascii=False)
+        # release item 6: the day target is the scheduler's planned complete sets of that day (not a fixed 30)
+        nn = _sub_once(nn, "\"if U['SET'][2 + k] != min(SETS_PER_DAY, int(SETS.sets.sum()) - SETS_PER_DAY * k):\"",
+                       "\"if U['SET'][2 + k] != int(SETS[SETS.day == d].sets.sum()):\"", 'item 6 target')
+        nn = _sub_once(nn, "('mrow.get(m, [None] * 7)[6]', 'mrow.get(m, [None] * 99)[3 + len(DAYS)]'),",
+                       "('mrow.get(m, [None] * 7)[6]', 'mrow.get(m, [None] * 99)[3 + len(DAYS)]'),\n        (\"res[6].append((d, 'complete sets', U['SET'][2 + k], 'target', SETS_PER_DAY))\", \"res[6].append((d, 'complete sets', U['SET'][2 + k], 'target (scheduler)', int(SETS[SETS.day == d].sets.sum())))\"),",
+                       'item 6 message')
+        # the day range is known only after the scheduler ran: title text from schedule_report.json
+        rt = _sub_once(rt, "print(open(os.path.join(HERE, f'{NAME}_{VER}_day_grouping.txt'), encoding='utf-8').read())\n",
+                       "print(open(os.path.join(HERE, f'{NAME}_{VER}_day_grouping.txt'), encoding='utf-8').read())\n"
+                       "import datetime as _dt; _R = json.load(open(os.path.join(HERE, 'schedule_report.json'), encoding='utf-8')); _W = set(_R.get('workshop_days') or [x['day'] for x in _R['per_day']]); _D = [_dt.date.fromisoformat(x['date']) for x in _R['per_day'] if x['day'] in _W]\n"
+                       "env['PLAN_DAYTXT'] = f'{_D[0]:%a %d-%b-%Y}' + (f' to {_D[-1]:%a %d-%b-%Y}' if len(_D) > 1 else '')\n", 'day text')
         open(os.path.join(folder, 'run_thu.py'), 'w', encoding='utf-8', newline='\n').write(rt)
         open(os.path.join(folder, 'nonest.py'), 'w', encoding='utf-8', newline='\n').write(nn)
-        if mode == 'auto':
-            daytxt = f"from {sd:%a %d-%b-%Y}"           # replaced by the scheduler's real day range during the run
-        elif mode == 'sets':
-            ndays = math.ceil(pv['total_sets'] / per_day); days = work_days(sd, ndays)
-            daytxt = f"{days[0]:%a %d-%b-%Y}" + (f" to {days[-1]:%a %d-%b-%Y}" if len(days) > 1 else '')
-        else:
-            daytxt = f"from {sd:%a %d-%b-%Y}"
-        wtag = plan_method
-        name = (f"{stem}_{wtag}-{nest_method}{build_days_tag(build_days)}" if mode == 'auto' else f"{stem}_{per_day}{'sets' if mode == 'sets' else 'sheets'}") + ('_nest' if nesting else '')
+        daytxt = f"from {sd:%a %d-%b-%Y}"               # replaced by the scheduler's real day range during the run
+        name = (f"{stem}_{plan_method}-{nest_method}{build_days_tag(build_days)}" +
+                ('_replan' if replan else '') + ('_nest' if nesting else ''))
         env = engine_env(PLAN_NAME=name, PLAN_DAYTXT=daytxt, NEST='1' if nesting else '0', PULL_AHEAD='1' if nesting else '0')
         if nesting: env.update(nenv)                   # D080: the nesting method's engine switches (env > nest_settings.json)
         if nesting and not os.environ.get('NEST_CACHE'):
             os.makedirs(NEST_CACHE_DIR, exist_ok=True); env['NEST_CACHE'] = NEST_CACHE_DIR   # D082 shared by every build
         env['NEST_METHOD'] = nest_method               # D081: the preview build's rough nest uses the same method
         env.update(_batch_setup(folder, snapshot_from, batch_picks))    # D211 batch per model
-        if mode == 'sheets':
-            env['SHEETS_PER_DAY'] = str(per_day)
         if machines:
             env['PLAN_MACHINES'] = json.dumps(machines, sort_keys=True)
         from . import nest_settings
-        json.dump(dict(run_id=run_id, demand=orig, mode=mode, per_day=per_day, nest_settings=nest_settings.read(cfg)['values'] if nesting else None, weights=weights if mode == 'auto' else None,
-                       tracker=tracker_id if mode == 'auto' else None, scenario=scenario if mode == 'auto' else None,
+        json.dump(dict(run_id=run_id, demand=orig, nest_settings=nest_settings.read(cfg)['values'] if nesting else None,
+                       tracker=tracker_id, scenario=scenario,
                        start_date=start_date, priority_first=first, nesting=bool(nesting), plan_name=name, day_text=daytxt,
                        runner_source=os.path.relpath(src_dir, cfg['library_root']), created=now.isoformat(timespec='seconds'),
                        demand_id=did, lead_days=lead_days, sheet=sheet, per_day_units=per_day_units, nest_vals=nest_vals,
                        plan_method=plan_method, nest_method=nest_method, nest_env=nenv if nesting else None, build_days=build_days,
-                       manual_days=SP.get('manual_days') if mode == 'auto' else None, batch_picks=batch_picks or None,
+                       manual_days=SP.get('manual_days'), batch_picks=batch_picks or None,
+                       **({'fit': fit} if fit else {}),               # ADR 0067: kept for a rebuild (Generate nesting, batch picks)
+                       **({'replan': replan} if replan else {}),      # ADR 0072: the accepted plan it plans again and the day that plan keeps
                        snapshot_from=os.path.relpath(snapshot_from, cfg['library_root']) if snapshot_from else None,
                        backlog_as_of=as_of and as_of.isoformat(), machines=machines, nest_of=nest_of),
                   open(os.path.join(folder, 'app_run_params.json'), 'w', encoding='utf-8', newline='\n'), indent=1, ensure_ascii=False)
         # rolling carry-over (Beda 03-12): open units of older plans. A failure stops the build (a plan without its
         # backlog would lose units); Generate nesting reuses the preview's files and pinned scheduler (audit 03-12)
         try:
-            _write_backlog(cfg, folder, snapshot_from, as_of)
+            _write_backlog(cfg, folder, snapshot_from, as_of, replan)
             if snapshot_from and os.path.isdir(os.path.join(snapshot_from, '_scheduler')):
                 shutil.copytree(os.path.join(snapshot_from, '_scheduler'), os.path.join(folder, '_scheduler'))
         except Exception:
@@ -951,7 +1004,7 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
         proc = subprocess.Popen(cmd, cwd=folder, env=env, stdout=lf, stderr=subprocess.STDOUT, **kw)
         _STATE.update(run_id=run_id, proc=proc, log=log, started=now.isoformat(timespec='seconds'), folder=folder)
         row = dict(run_id=run_id, created_at=now.isoformat(timespec='seconds'), demand_file=orig,
-                   mode=mode, per_day=per_day, start_date=start_date, priority_first=' '.join(first), nesting='yes' if nesting else 'no',
+                   mode='auto', per_day=0, start_date=start_date, priority_first=' '.join(first), nesting='yes' if nesting else 'no',
                    folder=os.path.relpath(folder, cfg['library_root']), status='running', exit_code='', seconds='', excel='')
         append_row(RUNS_CSV, RUN_COLS, row)
         xl = os.path.join(folder, f'Cutting_Plan_TX_{name}_v1.xlsx')
@@ -1042,7 +1095,8 @@ def _accept_plan(cfg, rel, conn, rid):
     src, week = _accept_guards(xl, folder, p)
     # PLN-1 (ADR 0030): another accepted plan of the same week (a second preview, or D082 another day range of the same
     # preview), or a backlog that changed since the build, is refused in the accept's own transaction
-    res = backlog.after_release(conn, p['run_id'], folder, src, check=True, week=week, future=_futures_of(cfg, conn, p))
+    res = backlog.after_release(conn, p['run_id'], folder, src, check=True, week=week, future=_futures_of(cfg, conn, p),
+                                replan=_replan_ctx(cfg, conn, p.get('replan')))
     try:            # #429: nestings made before the accept (the accept is committed: a failure here is told, not raised)
         res['pieces'] += link_nests(cfg, p['run_id'], conn)
     except Exception as e:
@@ -1055,10 +1109,15 @@ def _accept_plan(cfg, rel, conn, rid):
     return res
 
 
+def _fixed_split(p):
+    """a plan folder's parameters say it was built by the fixed split per day (removed, ADR 0073); no mode = the scheduler"""
+    return (p.get('mode') or 'auto') != 'auto'
+
+
 def _accept_guards(xl, folder, p):
     """the plan's own reasons it cannot be accepted (ValueError) -> (its source = demand file / week sheet, the same when
     the week sheet is known else None)"""
-    if (p.get('mode') or 'auto') != 'auto':
+    if _fixed_split(p):
         raise ValueError('Only a plan built by the scheduler (auto) can be accepted')
     m = re.fullmatch(r'Cutting_Plan_TX_(.+)\.xlsx', os.path.basename(xl))
     ck = os.path.join(folder, f'{m.group(1)}_release_check.txt') if m else ''
@@ -1072,8 +1131,7 @@ def _accept_guards(xl, folder, p):
         n = sum(int(float(r.get('qty') or 0)) for r in early); ds = ', '.join(sorted({r.get('cut_day') or '' for r in early}))
         raise ValueError(f'This plan is cut out of the week plan without its earlier days: {n} pieces of its units are cut on {ds} in the week plan '
                          '(pull-ahead) and are in no file. Generate nesting from the first day of the week up to these days, and accept that plan')
-    # the week sheet the build read: the one picked, else the newest the scheduler took (sched_params.json, D069)
-    sheet = p.get('sheet') or (_folder_json(folder, 'sched_params.json') or {}).get('weekly_sheet')
+    sheet = _week_sheet(folder, p)
     src = (p.get('demand') or '') + (f' / {sheet}' if sheet else '')
     if p.get('nest_of'):    # #429: a nesting made on a plan is never accepted itself: the plan is, its nesting is linked to it
         raise ValueError(f"This is the nesting of plan {p['nest_of']}: accept that plan (Accept plan on it); its open units, actual "
@@ -1120,10 +1178,15 @@ def accept_check(cfg, rel, conn):
         week = _accept_guards(xl, folder, p)[1]
         if backlog.is_accepted(conn, p['run_id']):
             raise ValueError('This plan is already accepted')
-        why = backlog.accept_refusal(conn, p['run_id'], folder, week, _futures_of(cfg, conn, p))
+        why = backlog.accept_refusal(conn, p['run_id'], folder, week, _futures_of(cfg, conn, p), _replan_ctx(cfg, conn, p.get('replan')))
     except (ValueError, KeyError, OSError) as e:      # a plan folder it cannot read is a reason too, never a 500
         why = str(e) if isinstance(e, ValueError) else f'The plan cannot be read ({e})'
     return dict(ok=not why, reason=why or None)
+
+
+def _week_sheet(folder, p):
+    """the week sheet a build read: the one picked, else the newest the scheduler took (sched_params.json, D069)"""
+    return p.get('sheet') or (_folder_json(folder, 'sched_params.json') or {}).get('weekly_sheet')
 
 
 def _accepted(cfg, rel, conn):
@@ -1175,6 +1238,9 @@ def plan_actuals(cfg, rel, conn, live=False):
     out = backlog.actuals(conn, rid, folder)
     out['accepted'] = bool(out['rows'])
     out['live_error'] = live_error
+    rp = conn.execute('SELECT plan_id, kept_until FROM plan_replans WHERE replaced_by=?', (rid,)).fetchone()
+    if rp:      # ADR 0072: Production Control brings a re-plan onto the machines from the day after the one that plan keeps
+        out['replan'] = dict(of=rp[0], kept_until=rp[1])
     return out
 
 
@@ -1210,20 +1276,143 @@ def _built_params(folder):
         raise ValueError('This plan already has nesting')
     if not p.get('demand_id'):
         raise ValueError('This plan was built before the two-step flow; build it again from New plan')
-    if (p.get('mode') or 'auto') == 'auto' and not p.get('plan_method'):
-        raise ValueError('This plan was built before the plan methods (D079); build it again from New plan')
+    if _fixed_split(p) or p.get('plan_method') not in PLAN_METHODS:      # ADR 0073
+        raise ValueError('This plan was built in a way that was removed (a fixed split per day, or a plan method other than '
+                         'Batch by model, Fit the nesting and Manual); build it again from New plan')
     return p
 
 
 def _rebuild(cfg, folder, p, nesting, **over):
     """the plan of `folder` built again from its own inputs (p = its app_run_params.json, the same backlog and pinned
-    scheduler), with nesting or not; `over` = the start() arguments that change"""
-    kw = dict(weights=p.get('weights') or 'balanced', tracker_id=p.get('tracker'), scenario=p.get('scenario'), nest_vals=p.get('nest_vals'),
+    scheduler), with nesting or not; `over` = the start() arguments that change (demand_id and start_date too)"""
+    kw = dict(tracker_id=p.get('tracker'), scenario=p.get('scenario'), nest_vals=p.get('nest_vals'),
               lead_days=p.get('lead_days', 4), sheet=p.get('sheet'), per_day_units=p.get('per_day_units'), snapshot_from=folder,
               plan_method=p.get('plan_method'), nest_method=p.get('nest_method'), manual_days=p.get('manual_days'),
-              build_days=p.get('build_days'))
+              build_days=p.get('build_days'), fit=p.get('fit'), replan=p.get('replan'))
     kw.update(over)
-    return start(cfg, p['demand_id'], p.get('mode') or 'auto', p.get('per_day'), p['start_date'], p.get('priority_first') or [], nesting, **kw)
+    return start(cfg, kw.pop('demand_id', p['demand_id']), kw.pop('start_date', p['start_date']),
+                 p.get('priority_first') or [], nesting, **kw)
+
+
+# ---------------- ADR 0072 a re-plan of an accepted plan ----------------
+def replan_check(cfg, rel, conn, today=None):
+    """ADR 0072: can the accepted plan of this path be re-planned now? -> dict(ok, reason, offer = it is an accepted plan
+    of the method Fit the nesting (the action is its own), plan, frozen_day = the day it keeps (its first day still to
+    come), first_day = the re-plan's first day (the working day after it), units = what the re-plan would take by the
+    cuts last read; replaced_by / kept_until when an accepted re-plan took its later days over). Read only; replan_plan
+    checks again."""
+    from . import backlog
+    folder, rid = _accepted(cfg, rel, conn)
+    acc = backlog.is_accepted(conn, rid); fit = (_folder_json(folder, 'app_run_params.json') or {}).get('plan_method') == FIT_METHOD
+    by = conn.execute('SELECT replaced_by, kept_until FROM plan_replans WHERE plan_id=?', (rid,)).fetchone()
+    day = backlog.frozen_day(folder, today or dt.date.today())
+    why = ('Only an accepted plan is planned again: accept it first' if not acc else
+           'Only a plan of the method Fit the nesting is planned again' if not fit else
+           f'Plan {by[0]} already planned this plan again: re-plan that one' if by else
+           'A later plan already took units of this plan: re-plan that one' if backlog.taken_by_later(conn, rid) else
+           'This plan has no day still to come: build a new plan' if day is None else None)
+    out = dict(ok=not why, reason=why, offer=acc and fit, plan=rid, frozen_day=None, first_day=None, units=None)
+    if by:
+        out.update(replaced_by=by[0], kept_until=by[1])
+    if not why:
+        rp = dict(of=rid, frozen=day.isoformat())
+        chain = backlog.replan_chain(conn, rid); units = dict.fromkeys(ASSY, 0)
+        for b in backlog.open_rows(conn, None, futures(cfg, conn, today, rp)):
+            if b['plan_id'] in chain: units[b['assy']] += b['open_units']
+        out.update(frozen_day=rp['frozen'], first_day=work_days(day + dt.timedelta(days=1), 1)[0].isoformat(), units=units)
+    return out
+
+
+def replan_plan(cfg, rel, conn):
+    """ADR 0072 "Re-plan from recorded production" on an accepted Fit-the-nesting plan: a new plan of its own inputs
+    (demand file and week sheet, method and settings; the machines as they are now) from the working day after the
+    day it keeps, of the units it has not cut and does not keep (start: the cuts are read first). No nesting: it is a
+    plan like any other (Accept, then Generate nesting)."""
+    chk = replan_check(cfg, rel, conn)
+    if not chk['ok']:
+        raise ValueError(chk['reason'])
+    folder, rid = _accepted(cfg, rel, conn)
+    p = _folder_json(folder, 'app_run_params.json')
+    try:
+        did = os.path.basename(_demand_path(p.get('demand_id') or ''))
+    except FileNotFoundError:        # the upload was deleted: the plan's own copy of it
+        with open(os.path.join(folder, 'input', p['demand']), 'rb') as f:
+            did = save_upload(p['demand'], f.read())
+    days = p.get('build_days') if (p.get('build_days') or {}).get('mode') == 'all' else None      # a range of days is the plan's own
+    return _rebuild(cfg, folder, p, False, snapshot_from=None, demand_id=did, start_date=chk['first_day'], db_conn=conn, build_days=days,
+                    sheet=_week_sheet(folder, p), replan=dict(of=rid, frozen=chk['frozen_day']))
+
+
+def _line_days(folder, after=None):
+    """{(model, so, mo, assy): {ISO day: units}} of a plan's workshop file on the days after `after` (ISO; None = all),
+    with the units it leaves past its week (overflow.csv) under ''"""
+    out = {}
+    for r in read_csv(os.path.join(folder, 'demand_days.csv'))[1]:
+        if after is None or r['date'] > after:
+            d = out.setdefault((r['model'], r['so'], r['mo'], r['assy']), {}); d[r['date']] = d.get(r['date'], 0) + int(float(r['units'] or 0))
+    for r in read_csv(os.path.join(folder, 'overflow.csv'))[1]:
+        d = out.setdefault((r['model'], r['so'], r['mo'], r['assy']), {}); d[''] = d.get('', 0) + int(float(r['units'] or 0))
+    return out
+
+
+def _day_label(iso):
+    """an ISO day as the plans name their days ('14-Dec Mon'); '' = the units a plan leaves past its week"""
+    return dt.date.fromisoformat(iso).strftime('%d-%b %a') if iso else 'Past the week'
+
+
+def replan_moved(old, new, frozen):
+    """ADR 0072 decision 8: what a re-plan (folder `new`) moved against the accepted plan (folder `old`) on its days after
+    the frozen one -> dict(days = per day the units before / after per assembly (date '' = past the week), lines = the
+    lines whose days or units changed (before / after = [{date, day, units}]; change: more = units the accepted plan had
+    not cut, fewer = units cut ahead, else sooner / later by the day the line ends, days = other days with the same end;
+    ends: sooner / later / same = the day the line ends, whatever its units; the lines that end later first, then by
+    change in that order), totals (sooner / later = the lines by `ends`: every changed line counts, a line with more or
+    fewer units too))."""
+    A, B = _line_days(old, frozen), _line_days(new)
+    days = {}
+    for side, plan in (('before', A), ('after', B)):
+        for k, ds in plan.items():
+            for d, n in ds.items():
+                x = days.setdefault(d, dict(date=d, day=_day_label(d), before={a: 0 for a in ASSY}, after={a: 0 for a in ASSY}))
+                x[side][k[3]] = x[side].get(k[3], 0) + n
+    end = lambda ds: max((d or '9999' for d, n in ds.items() if n), default='')      # past the week ends last
+    cut = lambda ds: [dict(date=d, day=_day_label(d), units=n) for d, n in sorted(ds.items(), key=lambda x: x[0] or '9999')]
+    lines, tot = [], dict(lines=0, sooner=0, later=0, more_units=0, fewer_units=0)
+    for k in sorted({*A, *B}):
+        a, b = A.get(k, {}), B.get(k, {})
+        if a == b:
+            continue
+        ua, ub = sum(a.values()), sum(b.values())
+        ends = 'sooner' if end(b) < end(a) else 'later' if end(b) > end(a) else 'same'
+        change = 'more' if ub > ua else 'fewer' if ub < ua else 'days' if ends == 'same' else ends
+        lines.append(dict(model=k[0], so=k[1], mo=k[2], assy=k[3], units_before=ua, units_after=ub, change=change, ends=ends,
+                          before=cut(a), after=cut(b)))
+        tot['lines'] += 1; tot['more_units'] += max(0, ub - ua); tot['fewer_units'] += max(0, ua - ub)
+        if ends != 'same': tot[ends] += 1
+    lines.sort(key=lambda x: -1 if x['ends'] == 'later' else ('more', 'fewer', 'sooner', 'days').index(x['change']))      # stable: by line inside
+    return dict(days=sorted(days.values(), key=lambda x: x['date'] or '9999'), lines=lines, totals=tot)
+
+
+def plan_replan(cfg, rel, conn):
+    """ADR 0072 the re-plan side of a plan page -> replan_check (can it be planned again), with
+    - replaced_by / replaced_by_path / kept_until when an accepted re-plan took its later days over;
+    - of = dict(plan, path, frozen_day, first_day, moved = replan_moved, None while that plan is gone) when the plan is
+      itself a re-plan (or the nesting of one: what moved is read from the re-plan itself, since a nesting made for some
+      of its days holds only those days), else None."""
+    here = os.path.dirname(plan_file(cfg, rel))
+    p = _folder_json(here, 'app_run_params.json') or {}
+    if p.get('nest_of') and p.get('snapshot_from'):
+        here = os.path.join(cfg['library_root'], p['snapshot_from'])
+    try:
+        out = replan_check(cfg, rel, conn)
+    except ValueError as e:         # not a plan of the app
+        return dict(ok=False, reason=str(e), offer=False, of=None)
+    if out.get('replaced_by'):
+        out['replaced_by_path'] = excel_of_run(cfg, out['replaced_by'])
+    rp = p.get('replan'); xl = excel_of_run(cfg, rp['of']) if rp else None
+    out['of'] = rp and dict(plan=rp['of'], path=xl, frozen_day=rp['frozen'], first_day=p.get('start_date'),
+                            moved=replan_moved(os.path.dirname(os.path.join(cfg['library_root'], xl)), here, rp['frozen']) if xl else None)
+    return out
 
 
 # ---------------- D211 batch per model ----------------
@@ -1381,6 +1570,19 @@ def redraw_nest_preview(cfg, rel):
         if os.path.exists(tmp):
             os.remove(tmp)
         _REDRAW.release()
+
+
+def plan_fit(cfg, rel):
+    """ADR 0067 a Fit-the-nesting plan as the operator will meet it: per day the rule's sheets, the units brought
+    forward, the rough preview's expected sheets / use / programs / change time and the days that would nest badly
+    (the engine's own reading, scheduler/fit_nesting.day_check). available False = a plan of another method."""
+    folder = os.path.dirname(plan_file(cfg, rel))
+    r = _schedule_report(folder)
+    if not r or not r.get('fit'):
+        return dict(available=False)
+    out = _fit(cfg).day_check(r, _folder_json(folder, 'nest_preview.json'))
+    out['available'] = True
+    return out
 
 
 def plan_nest_preview(cfg, rel):

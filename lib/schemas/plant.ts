@@ -45,6 +45,7 @@ export const saveMachineSchema = z.object({
   thkMinMm: formText(20),
   thkMaxMm: formText(20),
   cutSpeedPct: formText(20),
+  handlingMinPerSheet: formText(20),
   lines,
   sortOrder,
   note: typed(500, "note"),

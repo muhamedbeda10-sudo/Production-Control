@@ -86,7 +86,7 @@ class Accept(unittest.TestCase):
         self.assertEqual(runner.accept_plan(self.cfg, rel, self.c)['recorded'], 1)
 
     def test_second_plan_of_the_same_week_refused(self):
-        # PLN-1 probe A -> B -> C: two previews of one week (by_model, complete_sets) both nested before either is accepted
+        # PLN-1 probe A -> B -> C: two previews of one week both nested before either is accepted
         a, b = self.plan('A', True, 'RELEASE OK (8/8)'), self.plan('B', True, 'RELEASE OK (8/8)')
         self.assertEqual(runner.accept_check(self.cfg, b, self.c), dict(ok=True, reason=None))
         runner.accept_plan(self.cfg, a, self.c)

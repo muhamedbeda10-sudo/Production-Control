@@ -1,6 +1,7 @@
 # The machines a plan may put work on (#256, ADR 0033; Plant setup owns the machine list, ADR 0014). The runner reads
 # Plant setup and passes each plan code's record as PLAN_MACHINES: {plan code: {active, thk: [thinnest, thickest] mm, an
-# open end = null, speed: its cutting speed setting in %, null = 100}} (#492, ADR 0054; speed #493, ADR 0057; a build
+# open end = null, speed: its cutting speed setting in %, null = 100, handling: min a 1220 x 2440 sheet, null = 0}} (#492, ADR 0054;
+# speed #493, ADR 0057; handling #526, ADR 0068; a build
 # made before them kept the active flag alone: {plan code: active}, still read). plan.py keeps it in machines.json beside its rows, so the later steps of the build (release_check2, a nesting
 # re-run) read the same list. No list (Production Control not connected, no plan codes in Plant setup, a build made
 # before #256) = every machine and every thickness, as before.
@@ -47,6 +48,14 @@ def speed(machine, ms):
     No list, no plan code there or nothing typed = 1"""
     pct = (ms or {}).get(CODE.get(machine), {}).get('speed')
     return pct / 100 if pct else 1.0
+
+
+def handling(machine, ms):
+    """the minutes the machine takes to load, unload and handle one 1220 x 2440 sheet: Plant setup's "Handling (min / sheet)"
+    (#526, ADR 0068), learned from the cutting papers and saved there only once the owner approved it. No list, no plan
+    code there or nothing typed = 0 (the minutes are the cut and the pierces alone, as before)"""
+    v = (ms or {}).get(CODE.get(machine), {}).get('handling')
+    return float(v) if v else 0.0
 
 
 def off(machine, ms, thk=None):
@@ -103,6 +112,47 @@ def share(weights, can):
         ld[a] -= weights[a][g1]; ld[b] += weights[b][g1]; asg[g1] = b
         if g2 is not None: ld[b] -= weights[b][g2]; ld[a] += weights[a][g2]; asg[g2] = a
     return asg
+
+
+# a profile / rod line of the plan (plan.py writes it by these names, other.json `prof`): the columns of the frame its
+# readers make of the lines, so a plan with no such line (its profile pieces all cut already, ADR 0071) is an empty
+# frame with the lines' columns
+PROFILE_LINE = ['day', 'machine', 'model', 'so', 'mo', 'assy', 'part', 'size', 'units', 'qty', 'conf', 'note']
+SPLIT_OVER = 0.6           # a day is split by units only while one laser holds more than this share of its work
+LINE_UNITS = 'line_units'  # #550: the column of a split plan's rows with the units the row's order line cuts that day
+
+
+def line_units(rows):
+    """the column of plan rows to count a day's units by: the units of the row's order line (a plan that splits a heavy
+    BoM between the lasers by units, ADR 0070, where a row's own `units` are its laser's share), else the rows' `units`"""
+    return LINE_UNITS if LINE_UNITS in rows.columns else 'units'
+
+
+def split(weights, asg, units, can):
+    """#550 (ADR 0070, Beda 12-12 "split by units"): share() gives a (model, thk) group whole to one laser, so a BoM that
+    is most of a day leaves that laser with the day. After it, while one laser holds more than SPLIT_OVER of the day's
+    weight, its heaviest group another laser cuts is split by UNITS: units(group) = the group's units in the plan's
+    order, each {laser: its weight there} (a unit = every piece of it in that thickness, so it stays whole on one
+    laser; () = the group may not be split). The units are tried from the end of that list: one goes to the least
+    loaded laser that cuts the thickness when that leaves it under the heavier laser's load (a unit too heavy to move
+    is passed over, the ones before it are still tried); the first unit stays. A group is split once.
+    -> {group: (laser, [the places in units(group) of the units that go to that laser])}"""
+    ld = {k: sum(w[g] for g, on in asg.items() if on == k) for k, w in weights.items()}
+    out, tried = {}, set()
+    while len(ld) > 1:
+        a = max(ld, key=ld.get)
+        if ld[a] <= SPLIT_OVER * sum(ld.values()): break
+        for g in sorted((g for g, on in asg.items() if on == a and g not in tried), key=lambda g: -weights[a][g]):
+            tried.add(g)
+            others = [k for k in can(g[1]) or () if k != a]; us = units(g) if others else ()
+            if len(us) > 1: break
+        else: break
+        b = min(others, key=lambda k: (ld[k], k)); moved = []
+        for i in range(len(us) - 1, 0, -1):
+            if ld[b] + us[i][b] < ld[a]:
+                ld[a] -= us[i][a]; ld[b] += us[i][b]; moved.append(i)
+        if moved: out[g] = (b, moved[::-1])
+    return out
 
 
 def pick(machine, ms):

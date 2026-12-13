@@ -18,13 +18,12 @@ def per_day(r, model):
 
 
 def test_no_batch_same_plan():
-    for m in ('by_model', 'as_file'):
-        a = T.run(params={'plan_method': m}); b = T.run(params={'plan_method': m, 'batch_k': {}})
-        assert a['sched'] == b['sched'] and 'batch' not in a and 'batch' not in b
+    a = T.run(); b = T.run(params={'batch_k': {}})
+    assert a['sched'] == b['sched'] and 'batch' not in a and 'batch' not in b
 
 
 def test_whole_batches_on_a_day():
-    for m in ('by_model', 'as_file', 'least_scrap'):
+    for m in S.PLAN_METHODS:
         a = T.run(params={'plan_method': m}); r = T.run(params={'plan_method': m, 'batch_k': BATCH})
         assert r['batch']['batch_k'] == BATCH
         for c in T.per_day_units(r['sched']).values(): assert max(c.values()) <= 30, c      # D074 day limit kept

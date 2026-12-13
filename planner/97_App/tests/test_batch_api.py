@@ -45,9 +45,23 @@ class BatchApiTest(unittest.TestCase):
             R.rebatch({}, 'x', {'M1': '3', 'M2': 0})          # 3 was not studied: Beda may type any K
         a, kw = st.call_args.args, st.call_args.kwargs
         self.assertEqual(kw['batch_picks'], {'M1': 3}); self.assertEqual(kw['snapshot_from'], self.d)
-        self.assertFalse(a[6]); self.assertEqual(kw['plan_method'], 'by_model')       # no nesting, same method
+        self.assertFalse(a[4]); self.assertEqual(kw['plan_method'], 'by_model')       # no nesting, same method
         self.w('app_run_params.json', dict(PARAMS, nesting=True))
         with self.assertRaises(ValueError): R.rebatch({}, 'x', {'M1': 2})
+
+    def test_a_plan_built_in_a_removed_way_is_not_built_again(self):
+        # ADR 0073: a fixed split per day and the plan methods other than Batch by model, Fit the nesting and Manual are gone
+        self.w('batch_study.json', STUDY)
+        for old in (dict(mode='sets', per_day=30), dict(mode='sheets', per_day=90), dict(plan_method='least_scrap'),
+                    dict(plan_method='as_file'), dict(plan_method='complete_sets'), dict(plan_method=None)):
+            self.w('app_run_params.json', dict(PARAMS, **old))
+            for again in (lambda: R.rebatch({}, 'x', {'M1': 2}), lambda: R.nest_existing({}, 'x')):
+                with self.assertRaisesRegex(ValueError, 'removed'): again()
+        for kept in R.PLAN_METHODS:                           # a plan with no mode in its parameters is one of today's
+            self.w('app_run_params.json', {k: v for k, v in dict(PARAMS, plan_method=kept).items() if k != 'mode'})
+            self.assertEqual(R._built_params(self.d)['plan_method'], kept)
+        for gone in ('as_file', 'complete_sets', 'least_scrap'):
+            with self.assertRaises(ValueError): R.plan_method_value(gone)
 
     def test_generate_nesting_keeps_the_picks(self):
         self.w('app_run_params.json', dict(PARAMS, batch_picks={'M1': 2}))

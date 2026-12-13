@@ -4,13 +4,14 @@ import { cache } from "react";
 import { factoryDayISO, factoryToday, serialOf } from "@/lib/domain/dates";
 import { parseWorkerSections, workerDepts } from "@/lib/domain/workers";
 import {
-  CAP_POOLS, DEFAULT_KVA, dailyCapacity, lvOrderDemand, setupGaps, simulateLoad, splitCodes, trOrderDemands, whatIfDemands,
-  type CapDemand, type CapModel, type DailyResult, type MixLine, type SimInput, type SimResult,
+  CAP_POOLS, DEFAULT_KVA, dailyCapacity, poolLabel, lvOrderDemand, setupGaps, simulateLoad, splitCodes, trOrderDemands, whatIfDemands,
+  type CapDemand, type CapModel, type CapPool, type DailyResult, type MixLine, type SimInput, type SimResult,
 } from "@/lib/domain/capacity";
 import { canSeePath } from "@/lib/domain/tabs";
 import { planWeekNumbers } from "@/lib/domain/planWeek";
 import { madeOfLabel } from "@/lib/domain/meterBox";
-import { commonKvaOf, lvCapacityOrder, measuredManHours, trCapacityOrder, weeklyKey, weeklyOfMos } from "@/lib/tracking/capacityFeed";
+import type { Cell } from "@/lib/tracking/engine";
+import { commonKvaOf, dayManHours, type DayLabour, lvCapacityOrder, measuredManHours, trCapacityOrder, weeklyKey, weeklyOfMos } from "@/lib/tracking/capacityFeed";
 import { boxLineOf } from "@/lib/domain/lv";
 import { getCurrentUser, hiddenTabsOf } from "./auth";
 import { getSettings, getShiftHours } from "./data";
@@ -37,9 +38,14 @@ async function headcounts(todayStart: Date): Promise<Map<string, number>> {
 /** Each pool's measured man-hours a day: the engine's attendance (the papers read and the days typed on Shifts), the
  *  mean of its last recorded days (lib/tracking/capacityFeed.ts measuredManHours). */
 async function measured(): Promise<Map<string, number>> {
+  return (await onAttendance(factoryDayISO(new Date()), measuredManHours)) ?? new Map();
+}
+
+/** A count over the engine's attendance up to a day (ISO); null when no inputs are loaded or the day does not read. */
+async function onAttendance<T>(dayISO: string, count: (att: readonly (readonly Cell[])[], hrs: { short: number; overtime: number }, day: number) => T): Promise<T | null> {
   const [inp, hrs] = await Promise.all([trackingInputs(), getShiftHours()]);
-  const today = serialOf(factoryDayISO(new Date()));
-  return inp && today !== null ? measuredManHours(inp.att ?? [], hrs, today) : new Map();
+  const day = serialOf(dayISO);
+  return inp && day !== null ? count(inp.att ?? [], hrs, day) : null;
 }
 
 /** Request-cached: the page and its daily view read it once. */
@@ -89,13 +95,30 @@ export interface DailyView {
   mix: MixLine[];
   trKva: number;
   gaps: ReturnType<typeof setupGaps>;
+  /** Read for one day's attendance (#531): the day, each pool's man-hours that day (by its label), and the pools that
+   *  kept their usual figure (no row that day, or a department's papers not in yet, named). */
+  attendance?: { day: string; manHours: Record<string, number>; usualKept: string[] };
 }
 
-export async function getDailyView(mixIn?: MixLine[] | null, kvaIn?: number | null): Promise<DailyView> {
-  const [model, common] = await Promise.all([loadCapacityModel(), kvaIn ?? commonKva()]);
+function attendanceOf(day: string, d: DayLabour): NonNullable<DailyView["attendance"]> {
+  const kept = (p: CapPool) => {
+    const missing = d.missing.get(p);
+    return missing ? `${poolLabel(p)} (no paper yet for ${missing.join(", ")})` : poolLabel(p);
+  };
+  return { day, manHours: Object.fromEntries([...d.hours].map(([p, h]) => [poolLabel(p), h])), usualKept: CAP_POOLS.filter((p) => !d.hours.has(p)).map(kept) };
+}
+
+/** The day's capacity for a mix (the daily targets when none); `dayISO`: the labour pools' man-hours are that day's
+ *  attendance (a pool with no row that day keeps its usual figure). */
+export async function getDailyView(mixIn?: MixLine[] | null, kvaIn?: number | null, dayISO?: string | null): Promise<DailyView> {
+  const [base, common, onDay] = await Promise.all([loadCapacityModel(), kvaIn ?? commonKva(), dayISO ? onAttendance(dayISO, dayManHours) : null]);
+  const model = onDay ? { ...base, labour: base.labour.map((l) => ({ ...l, day: onDay.hours.get(l.pool as CapPool) ?? null })) } : base;
   const trKva = common ?? DEFAULT_KVA;
   const mix = mixIn?.length ? mixIn.map((m) => ({ ...m, kva: m.line === "TR" ? (m.kva ?? trKva) : (m.kva ?? null) })) : defaultMix(model, trKva);
-  return { result: dailyCapacity(model, mix), mix, trKva, gaps: setupGaps(model) };
+  return {
+    result: dailyCapacity(model, mix), mix, trKva, gaps: setupGaps(model),
+    ...(onDay && dayISO ? { attendance: attendanceOf(dayISO, onDay) } : {}),
+  };
 }
 
 /** The open orders the simulation loads, in the plant's order: the urgent first, then the plan's own order — the Plan

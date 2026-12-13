@@ -5,7 +5,7 @@
 // Bump PLANNER_API together with the planner's API_VERSION (plannerContract.test.ts holds them equal) whenever a call
 // this app makes (lib/server/plannerApi.ts callers, the planner's reads of /api/planning/*) changes shape.
 
-export const PLANNER_API = 1;
+export const PLANNER_API = 4; // 4: the plan methods are by_model, fit_nesting and manual only; no mode, per_day or weights (#464, ADR 0073)
 
 /** What the planner's /api/ping answered (the fields this check reads). */
 export interface PlannerPing {

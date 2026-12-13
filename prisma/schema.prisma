@@ -288,6 +288,9 @@ model Machine {
   // Its cutting speed setting, in % of the parameter speed (the Bodors really run at 35) — null = 100. The planner
   // times a laser row by the library's cut parameters x this (#493, ADR 0057).
   cutSpeedPct  Float?
+  // Its minutes to load, unload and handle one 1220 x 2440 sheet — null = none. The planner adds sheets x this to a
+  // laser row's minutes; learned from the cutting papers, saved only once approved (#526, ADR 0068).
+  handlingMinPerSheet Float?
   // The product lines it works for (CSV of TR, LV).
   productLines String      @default("TR,LV")
   note         String?
@@ -1216,7 +1219,9 @@ model ImportFile {
 model CutPlan {
   id            Int             @id @default(autoincrement())
   plannerPath   String          @unique // the plan's Excel in the planner (90_Plans/…/Cutting_Plan_TX_….xlsx)
-  plannerPlanId String?         @unique // the planner's id of the accepted plan (its run): what it asks the actual cuts by
+  // the planner's id of the accepted plan (its run): what it asks the actual cuts by. Not unique: the plan and then its
+  // nestings come in under the plan's id (ADR 0046, #429), each a row, the newest replacing the one before (#566)
+  plannerPlanId String?
   name          String
   title         String?
   verdict       String? // the planner's release check line ("RELEASE OK …")
@@ -1244,6 +1249,7 @@ model CutPlan {
 
   @@index([active, firstDay])
   @@index([replacedById])
+  @@index([plannerPlanId])
 }
 
 // One line of a machine's day: the pieces of one part of an order's item,

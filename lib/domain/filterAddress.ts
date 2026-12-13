@@ -23,6 +23,8 @@ export const FILTER_PARAMS = {
   // the Log's Machine output and MTR views (#454, #456); their period is ?from=&to= (the date filter's own)
   machines: { q: "q", line: "lineOf", machine: "machine", stage: "stage" },
   mtr: { q: "q", gone: "gone" },
+  // Trace's landing: the active BoMs (#536)
+  trace: { q: "q", state: "state", plan: "in" },
   // the Dashboard's Management report (#511); its day is ?day= (the date filter's own)
   mgmt: { line: "lineOf", status: "status" },
 } as const satisfies Record<string, Record<string, string>>;

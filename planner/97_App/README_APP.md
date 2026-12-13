@@ -6,7 +6,7 @@ Runs on the server only (Beda 10-12), inside Production-Control at https://atc.b
 - **Backend** `app.py` (Python stdlib server), `core/`:
   `plans.py` (reads plan Excel), `runner.py` (new plan, simulation, one-day Excel), `nesting.py` (nest outputs of a plan),
   `library.py` (library CSV tables), `db.py` (SQLite, D066), `common.py`.
-- **Planner** `99_Scripts/tx/scheduler` (D065): `make_demand.py` adapter is copied into each 'auto' plan folder;
+- **Planner** `99_Scripts/tx/scheduler` (D065): `make_demand.py` adapter is copied into each plan folder (every plan is the scheduler's, ADR 0073);
   `simulate.py` runs what-ifs in `data/sims/<id>`.
 - **Database** `data/atc.db` (D066, D171): `db/migrations/*.sql`; at start only `app_runs` is synced with its CSV
   (the library is Production Control's since ADR 0043, written over its files by `core/main_app.sync_library`). CLI
@@ -19,7 +19,7 @@ Runs on the server only (Beda 10-12), inside Production-Control at https://atc.b
   (node --test, Node 22.18+; `happy-dom`, a dev-only library, is the page for a test that reads one: `lib/pageBar.test.ts`).
 
 ## Screens (one workflow, Beda 03-12: no duplicate screens)
-1. **New plan**: demand file -> objective, dates, day limit, priority -> the **preview** builds by itself (scheduler, no
+1. **New plan**: demand file -> plan method (Batch by model; Fit the nesting; Manual), dates, day limit, priority -> the **preview** builds by itself (scheduler, no
    nesting) with its capacity bottleneck -> **What-if** (step 5, optional: urgent order / capacity / shortage / laser down tried on the
    same inputs and the same backlog, then "Use in the plan" rebuilds the preview with it) -> **Generate nesting** (step 6:
    the same plan with drawings; it reuses the preview's backlog files and pinned scheduler, so the days are the same).
@@ -50,8 +50,8 @@ Runs on the server only (Beda 10-12), inside Production-Control at https://atc.b
   `sheet_limit = zero_extra` is a hard cap on the sheets issued (flagged + release fails instead of a raise);
   an outline of another part name is used only as Medium with a note. requirements: matplotlib + pillow.
 - `/api/ping` returns the app folder, so a start script can tell this copy from another one on the port. Nestbolt is found in `engine/nestbolt` (it fell back to rectangles before).
-- P1 verification matrix: `engine/scheduler/verify_plan.py <plan folder>[::<demand file>] ...` checks every plan method x
-  order priority x backlog on a plan folder's inputs against the hard rules and each method's promise; a pass / fail table
+- P1 verification matrix: `engine/scheduler/verify_plan.py <plan folder>[::<demand file>] ...` checks the plan method
+  (`scheduler.PLAN_METHODS`) x order priority x backlog on a plan folder's inputs against the hard rules; a pass / fail table
   and `--out verify_report.json` (nothing in the plan folder changes). Heavy: run on the laptop / PC.
 - Tests: `tests/test_backlog.py`, `test_capacity.py`, `test_runner_audit.py`, `test_app_ping.py`,
   `engine/scheduler/tests/test_audit_fixes.py`, `engine/plan_build/tests/test_audit_nesting.py` (+ the existing suites).

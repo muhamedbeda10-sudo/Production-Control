@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { PERM_KEYS } from "./permissions";
-import { AI_PERM_TABLES, blockedTablesForPerms, chatKeepDaysOf, aiDecision, aiEffort, aiRow, aiVisible, AI_ESTIMATE_OUT_PER_SEC, blockedTableIn, callUsage, unfinishedTokens, blockedTablesFor, conversationTitle, costUsd, displayTurns, withModelsByTime, formatRows, jsonSafe, monthStart, prepareSql, questionContext, readerUrl, usdText, type AiGate } from "./ai";
+import { AI_PERM_TABLES, blockedTablesForPerms, chatKeepDaysOf, aiDecision, aiEffort, aiRow, aiVisible, AI_ESTIMATE_OUT_PER_SEC, blockedTableIn, callUsage, unfinishedTokens, blockedTablesFor, conversationTitle, costUsd, displayTurns, photoPlaceholder, withModelsByTime, formatRows, jsonSafe, monthStart, prepareSql, questionContext, readerUrl, usdText, type AiGate } from "./ai";
 
 const gate = (o: Partial<AiGate>): AiGate => ({
   isOwner: false, hasKey: true, enabled: true, access: { enabled: true, monthlyUsd: 0 }, userSpent: 0, plantSpent: 0, plantCap: 0, ...o,
@@ -187,6 +187,10 @@ describe("conversationTitle / displayTurns", () => {
   it("names a chat after the first line of its question", () => {
     expect(conversationTitle("  إيه الأوردرات المتأخرة؟\nوكمان…")).toBe("إيه الأوردرات المتأخرة؟");
     expect(conversationTitle("x".repeat(80))).toHaveLength(58);
+  });
+  it("shows the photo a question went with by its file #, the question as asked", () => {
+    const turns = displayTurns([{ role: "user", content: [{ type: "text", text: photoPlaceholder(12) }, { type: "text", text: "(ctx)" }, { type: "text", text: "سجل الورقة" }] }]);
+    expect(turns).toEqual([{ role: "user", text: "سجل الورقة", lookups: [], photo: 12 }]);
   });
   it("reads the kept API messages back as questions and answers", () => {
     const turns = displayTurns([

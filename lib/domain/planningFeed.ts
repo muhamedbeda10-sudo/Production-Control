@@ -63,8 +63,9 @@ export interface FeedScheduleIn {
 }
 
 const zero = (): ItemQty => ({ CF: 0, TC: 0, TN: 0, CB: 0 });
-const moKeyOf = (mo: string) => mo.trim().toUpperCase();
-const isFeedItem = (s: string): s is FeedItem => (FEED_ITEMS as readonly string[]).includes(s);
+/** One MO however it is spelt (trimmed, upper case): how the feed meets the sheet's and the import's spellings. */
+export const moKeyOf = (mo: string) => mo.trim().toUpperCase();
+export const isFeedItem = (s: string): s is FeedItem => (FEED_ITEMS as readonly string[]).includes(s);
 
 /** The week a balance remark names ("BALANCE W48", "balance from week 47"). */
 export function balanceWeek(remark: string | null | undefined): number | null {

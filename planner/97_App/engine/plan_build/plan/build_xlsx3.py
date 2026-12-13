@@ -3,6 +3,7 @@
 import clroot as _CLR  # D059 portable paths
 import pandas as pd, json, math, re, collections, openpyxl, os
 import nesting
+import machines as MC      # the columns of a profile line (ADR 0071)
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter as CL
@@ -54,12 +55,12 @@ def widths(ws, w):
 # ---------------- plan data ----------------
 L['mat'] = L.mat.fillna('MS HR'); L['o'] = L.mat.map(ORDER_M)
 L = L.sort_values(['day', 'machine', 'o', 'thk', 'size', 'model', 'mo', 'assy', 'part'], key=lambda c: c.map({d: i for i, d in enumerate(WEEK_DAYS)}) if c.name == 'day' else c).reset_index(drop=True)
-PR = pd.DataFrame([x for v in O['prof'].values() for x in v]); FN = pd.DataFrame([x for v in O['fins'].values() for x in v])
+PR = pd.DataFrame(_pr := [x for v in O['prof'].values() for x in v], columns=None if _pr else MC.PROFILE_LINE); FN = pd.DataFrame([x for v in O['fins'].values() for x in v])
 def clean_size(x):
     size = re.sub(r'^\s*\d+\.\d+\s*', '', str(x['size'])).strip()
     size = re.sub(r'\s+-\s+ready-made,\s+058 drawing.*$', ' (ready-made)', size)     # D050 print: drawing file name stays in the library
     return '-' if (size == x.part.strip() or size.lower() == 'nan' or not re.search(r'\d', size)) else size
-PR['size2'] = PR.apply(clean_size, axis=1); PR['part'] = PR.part.str.replace(r'\s+PCs$', '', regex=True)
+PR['size2'] = [clean_size(x) for _, x in PR.iterrows()]; PR['part'] = PR.part.str.replace(r'\s+PCs$', '', regex=True)
 PR = PR.sort_values(['day', 'machine', 'model', 'mo', 'assy'], key=lambda c: c.map({d: i for i, d in enumerate(DAYS)}) if c.name == 'day' else c).reset_index(drop=True)
 # ---- expected nesting + pull-ahead (D032-D036): last partial sheet per day takes D+1/D+2 parts; deducted from their own day
 SORTK = ['day', 'machine', 'o', 'thk', 'size', 'model', 'mo', 'assy', 'part']
@@ -404,7 +405,11 @@ if os.path.exists('capacity.json'):
     _ca = json.load(open('cut_ahead_applied.json', encoding='utf-8')) if os.path.exists('cut_ahead_applied.json') else []
     for k_, v_ in [('Day limit (D074): units per assembly per day', json.dumps(_cap.get('per_day_units'))),
                    ('Capacity overrides per date (D074; 0 = holiday)', json.dumps(_cap.get('capacity_overrides') or []) or '-'),
-                   ('Sheets per day limit / Bodor hours limit (D074)', 'none / none (information only)'),
+                   ('Sheets per day limit / Bodor hours limit (D074)', (f"{_cap['sheets_per_day_limit']} sheets a day (plan method Fit the nesting, ADR 0067)" if _cap.get('sheets_per_day_limit') else 'none') + ' / none (information only)'),
+                   *([('Units over the day limit on purpose (ADR 0067)', json.dumps(_cap.get('units_over_limit') or {}))] if _cap.get('sheets_per_day_limit') else []),
+                   *([('Orders first in this plan (ADR 0069)', '; '.join(_cap['plan_picks']['orders_first']) or 'none'),
+                      ('Oven days typed for this plan (ADR 0069)', '; '.join(_cap['plan_picks']['oven_days']) or 'none'),
+                      ('Picked lines with nothing to cut in this plan (ADR 0069)', '; '.join(_cap['plan_picks']['left_out']) or 'none')] if _cap.get('plan_picks') else []),
                    ('TN + TC of one unit on the same day (D074)', 'yes' if _cap.get('tn_tc_same_day') else 'no'),
                    ('Order (D075): backlog_first / week_first; CB on its own days', f"{_cap.get('week_priority') or 'backlog_first'}; CB own days {'yes' if _cap.get('cb_own_days', True) else 'no'}"),
                    ('Week end / capacity per assembly (D075)', f"{_cap.get('week_end') or '-'} / {json.dumps(_cap.get('week_capacity'))}"),
@@ -438,15 +443,16 @@ L.to_pickle('L_sorted.pkl'); PULLS.to_pickle('PULLS.pkl'); ISS.to_pickle('ISS.pk
 # app after RELEASE OK (open_demand_pieces). One row per model + SO + MO + assembly + part: part_id = the plan's part label,
 # qty_cut_ahead = pieces cut on an earlier day than their units, qty_needed = pieces of that part the plan needs for that line
 # (all days), cut_day = the cut date (schedule_report.json): one row per cut day (#429: a nesting of an accepted plan made day
-# by day is recorded per day, runner.link_nests). Always written (header only when nothing was pulled).
-_PAC = ['model', 'so', 'mo', 'assy', 'part_id', 'qty_cut_ahead', 'qty_needed', 'cut_day']
+# by day is recorded per day, runner.link_nests) and day the pieces belong to (from_day, ADR 0072: a re-plan of the plan
+# takes off the pieces a kept day cuts for a day it plans again). Always written (header only when nothing was pulled).
+_PAC = ['model', 'so', 'mo', 'assy', 'part_id', 'qty_cut_ahead', 'qty_needed', 'cut_day', 'from_day']
 _SRJ = os.path.join('..', '..', 'schedule_report.json')
 _DD = {x['day']: x['date'] for x in json.load(open(_SRJ, encoding='utf-8'))['per_day']} if os.path.exists(_SRJ) else {}
 if len(CUTS):      # D184: only what this build cuts (a day made); L_base = the rows of the whole plan of these days
     _K = ['model', 'so', 'mo', 'assy', 'part']
-    _PA = CUTS.assign(cut_day=CUTS.to_day.map(lambda d: _DD.get(d, d))).groupby(_K + ['cut_day'], as_index=False).agg(qty_cut_ahead=('pieces', 'sum'))
+    _PA = CUTS.assign(cut_day=CUTS.to_day.map(lambda d: _DD.get(d, d)), from_day=CUTS.from_day.map(lambda d: _DD.get(d, d))).groupby(_K + ['cut_day', 'from_day'], as_index=False).agg(qty_cut_ahead=('pieces', 'sum'))
     _PA = _PA.merge(L_base.groupby(_K, as_index=False).qty.sum().rename(columns={'qty': 'qty_needed'}), on=_K, how='left')
-    _PA = _PA.fillna({'qty_needed': 0}).rename(columns={'part': 'part_id'}).astype({'qty_cut_ahead': int, 'qty_needed': int})[_PAC].sort_values(_PAC[:5] + ['cut_day'])
+    _PA = _PA.fillna({'qty_needed': 0}).rename(columns={'part': 'part_id'}).astype({'qty_cut_ahead': int, 'qty_needed': int})[_PAC].sort_values(_PAC[:5] + ['cut_day', 'from_day'])
 else:
     _PA = pd.DataFrame(columns=_PAC)
 _PA.to_csv(os.path.join('..', '..', 'pulled_ahead.csv'), index=False, lineterminator=chr(10))

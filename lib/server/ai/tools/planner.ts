@@ -1,13 +1,14 @@
 import "server-only";
-import { planner, plannerAccepted, plannerPost } from "@/lib/server/plannerApi";
+import type { IssueRow } from "@/lib/domain/plateNeed";
+import { planner, plannerAccepted, plannerPost, plannerReplan } from "@/lib/server/plannerApi";
 import { plannerHref } from "@/lib/domain/planning";
 import {
-  NEST_METHODS, NEST_METHOD_LABEL, PLAN_ASSY, PLAN_METHODS, PLAN_METHOD_LABEL, RANKING_RULE, LEAD_DAYS, nextWorkDayISO, pickDay, rankCombos,
-  weekDays, whatIfDelta, whyFirst, type CompareRow, type PlanDay, type PlanKpis,
+  FIT_DEFAULTS, FIT_LIMITS, FIT_MAX_LINES, fitBody, fitHasLines, fitRefusal, NEST_METHODS, NEST_METHOD_LABEL, PLAN_ASSY, PLAN_METHODS, PLAN_METHOD_LABEL, RANKING_RULE, LEAD_DAYS, nextWorkDayISO, pickDay, rankCombos,
+  weekDays, whatIfDelta, whyFirst, type CompareRow, type FitRun, type FitSettings, type PlanDay, type PlanKpis, type PlanLine,
 } from "@/lib/domain/plannerAdvice";
 import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
 import type { ReadResult, ReadTool, ToolCtx } from "./types";
-import { guarded, json } from "./result";
+import { capped, guarded, json } from "./result";
 
 // The planner (the cutting-planning app beside this one) for the assistant:
 // its plans, one day of a week plan, the backlog, a plan's capacity, nesting
@@ -41,6 +42,30 @@ export const RUN_PROPS = {
 } as const;
 
 export interface RunInput { start_date?: string; first?: string[]; lead_days?: number; per_day_units?: Record<string, number>; day?: string }
+/** ADR 0069 an order line as the person names it: its MO, and the model or SO only when the MO alone is not one line. */
+const LINE_PROPS = {
+  mo: { type: "string", maxLength: 40, description: "The order's MO as the weekly sheet or the planning backlog has it (the short number the person says, 45409, is enough)." },
+  model: { type: "string", maxLength: 40, description: "Its model (BoM): only when the MO alone is on more than one order line." },
+  so: { type: "string", maxLength: 40, description: "Its SO: only when the MO alone is on more than one order line." },
+} as const;
+/** ADR 0067 the settings of the plan method Fit the nesting, typed by the person (never a figure of the assistant's own);
+ *  ADR 0069 the plan's own inputs on its order lines: the orders first and the oven days typed for this plan. */
+export const FIT_PROP = {
+  type: "object", additionalProperties: false,
+  description: `Only with plan_method fit_nesting: its settings. Give a figure only when the person names it; without it the planner's own apply (${FIT_DEFAULTS.sheets_per_day} sheets a day, ${FIT_DEFAULTS.change_min} minutes a program change). orders_first and oven_days are this plan's own inputs: only the orders and days the person names, never a pick of yours.`,
+  properties: {
+    sheets_per_day: { type: "integer", minimum: FIT_LIMITS.sheets_per_day[0], maximum: FIT_LIMITS.sheets_per_day[1], description: "The net sheets a day may hold." },
+    change_min: { type: "number", minimum: FIT_LIMITS.change_min[0], maximum: FIT_LIMITS.change_min[1], description: "Minutes to change a program (information only: programs x minutes per day)." },
+    orders_first: {
+      type: "array", maxItems: FIT_MAX_LINES, description: "The orders this plan cuts FIRST: before everything else, the backlog too, in this order.",
+      items: { type: "object", additionalProperties: false, required: ["mo"], properties: LINE_PROPS },
+    },
+    oven_days: {
+      type: "array", maxItems: FIT_MAX_LINES, description: "An oven loading day the person types for an order, for THIS plan only: its cutting is due that day less the lead days, in place of the weekly sheet's days of that order. The weekly sheet and the Plan Tracker do not change.",
+      items: { type: "object", additionalProperties: false, required: ["mo", "day"], properties: { ...LINE_PROPS, day: { type: "string", format: "date" } } },
+    },
+  },
+} as const;
 
 export interface Busy { sim?: boolean; compare?: boolean; run?: boolean }
 
@@ -48,6 +73,17 @@ export interface Busy { sim?: boolean; compare?: boolean; run?: boolean }
 export async function weekDemand(signal?: AbortSignal): Promise<string> {
   const d = await plannerPost<{ id: string }>("/api/demand/main-app", {}, { timeoutMs: 60_000, signal });
   return d.id;
+}
+
+/** ADR 0069 a run's `fit` for the planner (fitBody), or why it is refused. The orders the person named are found among
+ *  the planner's own order lines: the demand's and the backlog's its build adds, read only when any is named. */
+export async function fitFor(input: { plan_method?: string | null; fit?: FitSettings }, demandId: string, signal?: AbortSignal): Promise<{ fit?: FitRun } | string> {
+  if (input.plan_method !== "fit_nesting" || !fitHasLines(input.fit)) return fitBody(input.plan_method, input.fit);
+  const [demand, backlog] = await Promise.all([
+    planner<{ lines?: PlanLine[] }>(`/api/demand/preview?id=${encodeURIComponent(demandId)}`, { signal }),
+    planner<{ rows?: PlanLine[] }>("/api/backlog", { signal }),
+  ]);
+  return fitBody(input.plan_method, input.fit, [...(demand.lines ?? []), ...(backlog.rows ?? [])]);
 }
 
 /** The planner runs one comparison or preview at a time: what runs now, in words, or null. */
@@ -109,7 +145,7 @@ const dayRow = (d: PlanDay) => ({ day: d.day, date: d.date, complete_sets: d.com
 
 interface CompareStatus { compare_id: string | null; running: boolean; rows: CompareRow[]; params?: { start_date?: string; per_day_units?: unknown; lead_days?: number; priority_first?: string[] } | null }
 
-/** What the model gets of a comparison: the 16 combinations ranked, each plan method's week, and the day asked for. */
+/** What the model gets of a comparison: the plan x nesting combinations ranked, each plan method's week, and the day asked for. */
 function compareText(s: CompareStatus, day?: string): ReadResult {
   if (!s.compare_id) return { ok: false, text: "No comparison has been run yet." };
   if (s.running) {
@@ -151,7 +187,7 @@ export const comparePlanMethods: ReadTool<CompareInput> = {
   kind: "read", serial: true, name: "compare_plan_methods", title: "Comparing every plan and nesting method",
   status: () => "Running all plan methods × nesting methods on the planner",
   tabs: TABS,
-  description: "RUNS the planner on this week's demand (from Orders) once per plan method — as_file, by_model, complete_sets, least_scrap — each with the fast nesting preview of the four nesting methods (operator, repeat_fill, hybrid, auto): 16 combinations, ranked by the plant's rules (no late, most complete sets in the week, least carried over, fewest sheets, fewest programs). Use it for 'which plan / method is best, cheapest, fewest sheets, fewest late this week'. Optional day = that day's slice of each method's week plan. Writes nothing to the plans or the library (the planner's comparison folder only). Takes about one to a few minutes; when it is still running at the end it returns its id: read it with get_compare_result.",
+  description: "RUNS the planner on this week's demand (from Orders) once per plan method — by_model (the one way to plan) and fit_nesting (the opt-in method, at the planner's own sheets a day; another figure: preview_plan with fit) — each with the fast nesting preview of the four nesting methods (operator, repeat_fill, hybrid, auto): every combination, ranked by the plant's rules (no late, most complete sets in the week, least carried over, fewest sheets, fewest programs). Use it for 'which plan / method is best, cheapest, fewest sheets, fewest late this week'. Optional day = that day's slice of each method's week plan. Writes nothing to the plans or the library (the planner's comparison folder only). Takes about one to a few minutes; when it is still running at the end it returns its id: read it with get_compare_result.",
   schema: { type: "object", additionalProperties: false, properties: { ...RUN_PROPS, wait: { type: "boolean", description: "false = start it and return at once. Default true (wait for the result)." } } } as ObjectSchema,
   run: guardedPlanner(async (input, ctx) => {
     const signal = ctx.signal;
@@ -180,7 +216,11 @@ export const getCompareResult: ReadTool<{ compare_id?: string; day?: string }> =
 
 // ---------------------------------------------------------------- one method, what-if
 
-interface SimReport { kpis?: PlanKpis; per_day?: PlanDay[]; sets_plan?: { model: string; day: string; sets: number }[]; late?: { day?: string }[]; overflow?: unknown[]; laser_down?: { windows?: unknown[]; closed?: Record<string, number[]> } | null }
+interface SimReport {
+  kpis?: PlanKpis; per_day?: PlanDay[]; sets_plan?: { model: string; day: string; sets: number }[]; late?: { day?: string }[]; overflow?: unknown[]; laser_down?: { windows?: unknown[]; closed?: Record<string, number[]> } | null;
+  /** a Fit-the-nesting plan's own block; picks = its own inputs as it cut them and their price (ADR 0069; none = absent) */
+  fit?: { picks?: unknown } | null;
+}
 /** ADR 0056: each laser's day (sheets, pieces, minutes by the #493 time rule; down = left out that day), the rows no laser
  *  up cuts, and the rough nesting when asked. */
 type DayRow = { day?: unknown } & Record<string, unknown>;
@@ -220,6 +260,7 @@ function weekOf(r: SimReport, day?: string) {
     kpis: { days: k.days, late_units: k.late_units, max_late_days: k.max_late_days, sheets_estimate: k.issued, waste: k.waste, week_end: k.week_end, fits_in_week: k.fits_in_week, overflow_units: k.overflow_units },
     per_day: weekDays(days, k.week_end).map(dayRow),
     late: r.late ?? [], overflow: r.overflow ?? [],
+    ...(r.fit?.picks ? { own_inputs: r.fit.picks } : {}),      // ADR 0069: the orders first, the typed oven days and their price
   };
 }
 
@@ -251,6 +292,7 @@ function simText(s: SimStatus, day?: string): ReadResult {
 
 interface PreviewInput extends RunInput {
   plan_method?: string;
+  fit?: FitSettings;
   nest_method?: string;
   scenario?: { urgent?: Record<string, unknown>[]; capacity?: { date: string; units: Record<string, number> }[]; shortage?: { material: string; thk: number; size: string; until: string }[]; laser_down?: { machine: string; from: string; to: string }[] };
   nest?: boolean;
@@ -267,6 +309,7 @@ export const previewPlan: ReadTool<PreviewInput> = {
     properties: {
       ...RUN_PROPS,
       plan_method: { type: "string", enum: [...PLAN_METHODS], description: "Default by_model (the planner's default)." },
+      fit: FIT_PROP,
       nest_method: { type: "string", enum: [...NEST_METHODS], description: "Default repeat_fill (the planner's default)." },
       scenario: {
         type: "object", additionalProperties: false,
@@ -283,11 +326,16 @@ export const previewPlan: ReadTool<PreviewInput> = {
   } as ObjectSchema,
   run: guardedPlanner(async (input, ctx) => {
     const signal = ctx.signal;
+    const wrong = fitRefusal(input.plan_method, input.fit);
+    if (wrong) return { ok: false, text: wrong };
     const other = runningText(await planner<Busy>("/api/busy", { signal }));
     if (other) return { ok: false, text: other };
     const urgent = input.scenario?.urgent?.map((u) => ({ ...u, so: (u.so as string | undefined) || "URGENT" }));
     const scenario = input.scenario ? { urgent: urgent ?? [], capacity: input.scenario.capacity ?? [], shortage: input.scenario.shortage ?? [], laser_down: input.scenario.laser_down ?? [] } : null;
-    const body = { ...runBody(input, ctx), demand_id: await weekDemand(signal), plan_method: input.plan_method ?? null, nest_method: input.nest_method ?? null, scenario, nest: !!input.nest };
+    const demand_id = await weekDemand(signal);
+    const fit = await fitFor(input, demand_id, signal);
+    if (typeof fit === "string") return { ok: false, text: fit };
+    const body = { ...runBody(input, ctx), demand_id, plan_method: input.plan_method ?? null, ...fit, nest_method: input.nest_method ?? null, scenario, nest: !!input.nest };
     const { sim_id } = await plannerPost<{ sim_id: string }>("/api/sim/start", body, { timeoutMs: 120_000, signal });
     if (input.wait !== false) await waitWhile(busyWith("sim", ctx), ctx);
     return simText(await planner<SimStatus>(`/api/sim/status?id=${encodeURIComponent(sim_id)}`, { signal }), input.day);
@@ -327,7 +375,7 @@ export const getPlannerPlans: ReadTool<{ limit?: number }> = {
 interface PlanData {
   path: string; name: string; title?: string; days: string[]; models: string[];
   finished: ({ day: string; model: string; sets: number } & Partial<Record<string, number>>)[];
-  issue: Record<string, { machine: string; material?: string; thk?: number; size?: string; issue: number | null; net: number | null }[]>;
+  issue: Record<string, IssueRow[]>;
   check?: { items?: { n: number; status: string; text: string }[]; verdict?: string | null; passed?: number; total?: number };
 }
 
@@ -389,10 +437,26 @@ export const getPlanActuals = passThrough(
   (p) => `/api/plan/actuals?path=${encodeURIComponent(p)}`,
 );
 
+/** The changed order lines a re-plan's read lists, in the planner's order (the lines that end later first); the rest
+ *  are counted (`more`) and in its totals. */
+const REPLAN_LINES = 40;
+
+export const getPlanReplan: ReadTool<{ path: string }> = {
+  kind: "read", cacheable: true, name: "get_plan_replan", title: "Reading a plan's re-plan",
+  access: "planning.plan",
+  description: "The re-plan side of a built plan (ADR 0072): whether it can be planned again now from the recorded production (ok; only an ACCEPTED plan of the method Fit the nesting, offer) with the day it keeps (frozen_day: the day being cut, or its next day), the re-plan's first day and the units it would take by the cuts last read, else the reason; the accepted re-plan that took its later days over (replaced_by, kept_until); and for a plan that is itself a re-plan (of): the plan it plans again and what moved against that plan's later days — the units per day before / after, the order lines whose days or units changed (change: more = units not cut planned again, fewer = units cut ahead left out, else sooner / later by the day the line ends; ends = sooner / later / same, the day the line ends whatever its units; lines.rows = the first 40, the lines that end later first, lines.more = how many are not listed) and their totals (sooner / later count every changed line by ends). Use for 'can we re-plan the rest of the week', 'what did the re-plan move', before propose_replan_plan and before accepting a re-plan.",
+  schema: { type: "object", additionalProperties: false, required: ["path"], properties: { path: PATH } },
+  run: guardedPlanner(async (input, ctx) => {
+    const r = await plannerReplan(input.path, ctx.signal);
+    const mv = r.of?.moved;
+    return json({ ...r, of: r.of && { ...r.of, moved: mv && { ...mv, lines: capped(mv.lines, (l) => l, REPLAN_LINES) } } }, [{ label: "Plan", href: planLink(input.path) }]);
+  }),
+};
+
 export const getPlannerBacklog: ReadTool<Record<string, never>> = {
   kind: "read", cacheable: true, name: "get_planner_backlog", title: "Reading the planning backlog",
   tabs: TABS,
-  description: "The planning backlog: open units of accepted plans that were not cut (per plan and assembly, oldest due), each row, and accepted plans still waiting for their actual cuts (no new plan can be built until those are in). The backlog is cut first in the next plan.",
+  description: "The planning backlog: open units of accepted plans that were not cut (per plan and assembly, oldest due), each row, and accepted plans still waiting for their actual cuts (no new plan can be built until those are in). The backlog is cut first in the next plan; cut_pcs (per row and in all) = the pieces of those open units already cut (the cutting papers beyond the complete units, an older plan's nesting), which the next plan leaves out.",
   schema: { type: "object", additionalProperties: false, properties: {} },
   run: guardedPlanner(async (_input, ctx) => json(await planner<Record<string, unknown>>("/api/backlog", { signal: ctx.signal }), [{ label: "Plans", href: PLANS }])),
 };
@@ -422,5 +486,5 @@ export const getPlanBatchOptions: ReadTool<{ path: string; model?: string }> = {
 
 export const PLANNER_TOOLS = [
   comparePlanMethods, getCompareResult, previewPlan, getPlanPreviewResult,
-  getPlannerPlans, getPlannerPlan, getPlanCapacity, getPlanNesting, getPlanActuals, getPlannerBacklog, getPlanBatchOptions,
+  getPlannerPlans, getPlannerPlan, getPlanCapacity, getPlanNesting, getPlanActuals, getPlanReplan, getPlannerBacklog, getPlanBatchOptions,
 ] as const;

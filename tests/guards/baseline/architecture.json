@@ -41,7 +41,6 @@
     "app/api/ai/plan-import/route.ts": 1,
     "app/api/automations/tick/route.ts": 1,
     "app/api/planning/machines/route.ts": 1,
-    "app/api/planning/weekly-plan/route.ts": 1,
     "app/api/report/read/route.ts": 1,
     "app/capacity/actions.ts": 1,
     "app/capacity/page.tsx": 1,

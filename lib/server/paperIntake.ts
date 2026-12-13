@@ -40,7 +40,7 @@ export function paperDrafts(input: { log?: unknown; att?: unknown }, files: read
 }
 
 /** Where a row was read from, in its note: its paper, else the source the rows came from (none: typed in the app). */
-const nameOf = (files: readonly PaperFile[], i: number, source = "") => (i < 0 ? source : files[i]?.name || "an uploaded file");
+export const paperSourceOf = (files: readonly PaperFile[], i: number, source = "") => (i < 0 ? source : files[i]?.name || "an uploaded file");
 
 /** The flags of rows under review: already recorded, a possible re-read, twice in the review, or their paper recorded
  *  before (the same check the recording makes). */
@@ -97,8 +97,8 @@ export async function recordPaperRows(rows: { log: LogDraft[]; att: AttDraft[]; 
   const saved = await (async () => {
     const kept = await Promise.all(files.map(async (f, i) => ({ ...f, url: used.has(i) && f.sha256 ? await paperUrl(f.sha256) : null })));
     return recordPapers({
-      log: log.map((r, i) => ({ cells: logCells(r, nameOf(files, r.file, how.source), ahead[i].length ? r.ahead : undefined), file: r.file, anyway: !!r.anyway })),
-      att: att.map((r) => ({ cells: attCells(r, nameOf(files, r.file, how.source)), file: r.file, anyway: !!r.anyway })),
+      log: log.map((r, i) => ({ cells: logCells(r, paperSourceOf(files, r.file, how.source), ahead[i].length ? r.ahead : undefined), file: r.file, anyway: !!r.anyway })),
+      att: att.map((r) => ({ cells: attCells(r, paperSourceOf(files, r.file, how.source)), file: r.file, anyway: !!r.anyway })),
       files: kept,
     }, actorOf(user), files.map((f) => f.name).filter(Boolean).join(", ") || how.source || "typed in the review");
   })().catch((e: unknown) => {

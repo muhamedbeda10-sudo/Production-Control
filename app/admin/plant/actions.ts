@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { action } from "@/lib/server/action";
-import { machineRecordCount } from "@/lib/server/plant";
-import { UserError, isUniqueViolation, uniqueViolationTarget } from "@/lib/server/errors";
-import { deptMoveRefusal, isPlantCenter, isPlantDept, machineRefusal, normalizePlantCode, parseCrew, readPlanCode, readSpeedPct, readThickness } from "@/lib/domain/plant";
+import { GONE, machineRecordCount, noDuplicate, saveMachineRecord } from "@/lib/server/plant";
+import { UserError } from "@/lib/server/errors";
+import { deptMoveRefusal, isPlantCenter, isPlantDept, parseCrew } from "@/lib/domain/plant";
 import {
   deleteSiteSchema, deleteWorkCenterSchema, saveMachineCrewSchema, saveMachineSchema, saveSiteSchema, saveWorkCenterSchema,
   setMachineActiveSchema, setSiteActiveSchema, setWorkCenterActiveSchema,
@@ -23,18 +23,6 @@ const KEY = "plant.manage";
 function revalidatePlant() {
   for (const p of ["/admin/plant", "/admin/workers", "/shifts"]) revalidatePath(p);
 }
-
-/** A save that hit a code (or a plan code) another row already has: said by what was saved. */
-async function noDuplicate<T>(what: string, save: () => Promise<T>): Promise<T> {
-  try {
-    return await save();
-  } catch (e) {
-    if (!isUniqueViolation(e)) throw e;
-    throw new UserError(uniqueViolationTarget(e).some((c) => c.includes("planCode")) ? "Another machine already has this plan code." : `Another ${what} already has this code.`, "conflict");
-  }
-}
-
-const GONE = (what: string) => new UserError(`That ${what} is no longer there — reload the page.`, "stale");
 
 // ---- places ----
 
@@ -107,36 +95,7 @@ export const deleteWorkCenter = action(deleteWorkCenterSchema, { perm: KEY }, as
 // ---- machines ----
 
 export const saveMachine = action(saveMachineSchema, { perm: KEY }, async (input) => {
-  const { id, workCenterId, sortOrder } = input;
-  const fields = {
-    code: normalizePlantCode(input.code),
-    name: input.name,
-    planCode: readPlanCode(input.planCode),
-    thkMinMm: readThickness(input.thkMinMm),
-    thkMaxMm: readThickness(input.thkMaxMm),
-    cutSpeedPct: readSpeedPct(input.cutSpeedPct),
-    lines: input.lines,
-  };
-  const why = machineRefusal(fields);
-  if (why) throw new UserError(why);
-  if (!workCenterId) throw new UserError("Pick the work centre it stands in.");
-  const center = await prisma.workCenter.findUnique({ where: { id: workCenterId } });
-  if (!center) throw GONE("work centre");
-
-  const data = {
-    code: fields.code, name: fields.name, planCode: fields.planCode || null, thkMinMm: fields.thkMinMm, thkMaxMm: fields.thkMaxMm,
-    cutSpeedPct: fields.cutSpeedPct, productLines: fields.lines, note: input.note || null, sortOrder, workCenterId, dept: center.dept, center: center.center,
-    rate: input.rate || null, rateUnit: input.rateUnit || null, rateSource: input.rateSource || null, rateConfidence: input.rateConfidence || null,
-  };
-  if (id) {
-    const before = await prisma.machine.findUnique({ where: { id } });
-    if (!before) throw GONE("machine");
-    const move = deptMoveRefusal(before.dept, center.dept, before.dept === center.dept ? 0 : await machineRecordCount(id));
-    if (move) throw new UserError(move);
-    await noDuplicate("machine", () => prisma.machine.update({ where: { id }, data }));
-  } else {
-    await noDuplicate("machine", () => prisma.machine.create({ data }));
-  }
+  await saveMachineRecord(input);
   revalidatePlant();
 }, "save the machine");
 

@@ -12,7 +12,8 @@ Build from these parts only; a new pattern is a PR to this file first. Kit = `co
 8. **Buttons:** `Button` (variant primary, secondary, ghost, danger = a row's quiet red, danger-solid = the filled red that commits; size; `busy`) and `IconButton` (`label` required); the `.btn` classes under them.
 9. **Forms:** `Field` (`layout` inline / stack / block; its small-caps label is `FieldLabel`, also a fieldset's `legend`; `hint` is its tooltip, `note` a line under the control on screen) + `Input` / `Select` (form size, or `compact` = `.ctl`; 42 px on touch, `type` always set, ESLint checks); a tick with its words is `Checkbox` (`hint` under it; `warn` for the tick that overrides a check, "Record anyway"), a table row's tick a bare input with an `aria-label`; errors via a note + `aria-invalid`; `inputMode` on numbers; `spellCheck={false}` on codes; `autoComplete="new-password"` where a password is set.
 10. **Figures and states:** `Num`; `Badge` for every status (tone success / warning / danger / info / neutral; `STATUS_TONE` maps the domain's ok / warn / bad / info / muted; `badgeClass` for a control drawn as one), never the `pill` class by hand; `KpiStrip` + `Kpi` for a row of figures (`hint` for the hover, `children` under the figure, such as a meter); `ProgressRing`; `TableSkeleton`, `ErrorState`, `TableEmpty`.
-11. **Charts:** `ResponsiveContainer` only from `components/charts/zoom.tsx`.
+11. **Trees:** a drawn tree (the BoM map, `components/BomMapView.tsx`) is nested lists inside `.bom-tree`, each node a `.bt-node` with its state class (`bt-done` / `bt-started` / `bt-missing` / `bt-idle`) and stage chips `.bt-stage`; the lists draw the connectors and indent on a phone. A node that opens details is a button; the details open in a `Drawer` from the right.
+12. **Charts:** `ResponsiveContainer` only from `components/charts/zoom.tsx`.
 
 ## Production views
 

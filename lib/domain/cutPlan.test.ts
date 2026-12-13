@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carryPieces, completeUnits, creditedUnits, donePcs, leftoverPieces, lineState, orderKey, planDayISO, planLines, planMachineCode, sheetLabel, unitKey } from "./cutPlan";
+import { carryPieces, completeUnits, creditedUnits, donePcs, leftoverParts, leftoverPieces, lineState, orderKey, planDayISO, planLines, planMachineCode, sheetLabel, unitKey } from "./cutPlan";
 
 describe("plan days", () => {
   const near = new Date(Date.UTC(2026, 11, 3));
@@ -34,6 +34,46 @@ describe("plan lines", () => {
     expect(lines[1]).toMatchObject({ kind: "profile", planMachine: "HEG", qtyPcs: 40, sheets: null, partSize: "L50" });
     expect(lines[2]).toMatchObject({ kind: "fin", day: "2026-12-08", qtyPcs: 60 });
     expect(sheetLabel(lines[0])).toBe("3 mm · ST37 · 1500 x 3000");
+  });
+
+  // ADR 0071 (#463): Planning takes the pieces cut already off a row; the line keeps the unit's whole count
+  it("keeps the pieces Planning took off a row on its line, as pieces cut already", () => {
+    const { lines } = planLines({
+      path: "p", name: "p", days: ["07-Dec Mon"],
+      bodor: [
+        { Day: "07-Dec Mon", Machine: "BOD1", "Model (BOM)": "M", MO: "MO/1", Assy: "TN", Part: "a", Units: 30, "Qty (pcs)": 117, Sheets: 2, "Cut already (pcs)": 3 },
+        { Day: "07-Dec Mon", Machine: "BOD1", "Model (BOM)": "M", MO: "MO/1", Assy: "TN", Part: "b", Units: 30, "Qty (pcs)": 30 },
+      ],
+      profiles: [{ Day: "07-Dec Mon", Machine: "HEG", "Model (BOM)": "M", MO: "MO/1", Assy: "TN", Part: "frame", Units: 30, "Qty (pcs)": 58, "Cut already (pcs)": 2 }],
+      fins: [{ Day: "07-Dec Mon", Machine: "FIN", "Model (BOM)": "M", MO: "MO/1", Assy: "CF", Part: "fin", Units: 30, Panels: 60, "Cut already (pcs)": 9 }],
+    }, near);
+    expect(lines.map((l) => [l.part, l.qtyPcs, l.cutAlready])).toEqual([["a", 120, 3], ["b", 30, 0], ["frame", 60, 2], ["fin", 60, 0]]);
+  });
+
+  // a row cut already in full is in no sheet of the plan: without its line the part would be planned for fewer units
+  // than the item, and a replaced plan's leftover would be spread on the part's other lines
+  it("keeps a row cut already in full as a line done from the start", () => {
+    const row = { "Model (BOM)": "M", MO: "MO/1", Assy: "TN", Part: "x", Units: 5 };
+    const { lines, skipped } = planLines({
+      path: "p", name: "p", days: ["07-Dec Mon", "08-Dec Tue"],
+      bodor: [{ ...row, Day: "08-Dec Tue", Machine: "Bodor 1", "Qty (pcs)": 8, Sheets: 1, "Cut already (pcs)": 2 }],
+      cut_in_full: [
+        { ...row, kind: "sheet", Day: "07-Dec Mon", Machine: "Bodor 2", Material: "MS HR", "Thk (mm)": 3, "Sheet size": "1220 x 2440", "Qty (pcs)": 0, Sheets: 0, "Cut already (pcs)": 10 },
+        { ...row, kind: "profile", Day: "07-Dec Mon", Machine: "Saw", Part: "rod", Size: "8 x 560", "Qty (pcs)": 0, "Cut already (pcs)": 5 },
+      ],
+    }, near);
+    expect(skipped).toBe(0);
+    expect(lines.map((l) => [l.day, l.kind, l.planMachine, l.part, l.units, l.qtyPcs, l.cutAlready, l.sheets])).toEqual([
+      ["2026-12-08", "sheet", "BOD1", "x", 5, 10, 2, 1],
+      ["2026-12-07", "sheet", "BOD2", "x", 5, 10, 10, 0],
+      ["2026-12-07", "profile", "SAW", "rod", 5, 5, 5, null],
+    ]);
+    // 12 of x left by the plan it replaces: all of them are the pieces Planning took off, none spread on the open line
+    const sheet = lines.filter((l) => l.part === "x");
+    expect(carryPieces(sheet, new Map([["MO/1|TN|x", 12]]))).toEqual({ carried: [2, 10], ahead: 0 });
+    // x is planned for the item's 10 units, so its last 8 pieces complete them
+    const cut = sheet.map((l, i) => ({ ...l, cutPcs: i === 0 ? 8 : 0, carriedPcs: l.cutAlready }));
+    expect(completeUnits(cut).get("MO/1|TN")).toMatchObject({ planned: 10, complete: 10 });
   });
 });
 
@@ -114,6 +154,51 @@ describe("carry from a replaced plan", () => {
     expect([left.get("MO/1|TN|a"), left.get("MO/1|TN|b")]).toEqual([18, 2]);
     // a row Planning does not have counts nothing
     expect(leftoverPieces(lines, new Map()).get("MO/1|TN|b")).toBe(3);
+  });
+
+  it("names the leftover pieces part by part for Planning, by the order key", () => {
+    // 10 units: a = 2 a unit all cut, b = 1 a unit 3 cut → 3 complete, a leaves 14; a line with no MO is keyed by its BOM
+    expect(leftoverParts([
+      { ...base, part: "a", units: 10, qtyPcs: 20, cutPcs: 20 },
+      { ...base, part: "b", units: 10, qtyPcs: 10, cutPcs: 3 },
+      { ...base, mo: "-", item: "cf", part: "c", units: 4, qtyPcs: 4, cutPcs: 1, carriedPcs: 2 },
+      { ...base, mo: "-", item: "cf", part: "d", units: 4, qtyPcs: 4, cutPcs: 0 },
+    ])).toEqual([
+      { order: "MO/1", assy: "TN", part: "a", pieces: 14 },
+      { order: "BOM:M", assy: "CF", part: "c", pieces: 3 },
+    ]);
+    expect(leftoverParts([{ ...base, part: "a", units: 10, qtyPcs: 20, cutPcs: 20 }])).toEqual([]); // every unit complete
+    // a fin line counts in the units (one panel of two cut: one unit complete) and names no pieces of its own
+    expect(leftoverParts([
+      { ...base, part: "a", units: 2, qtyPcs: 4, cutPcs: 4 },
+      { ...base, kind: "fin", part: "fin panel", units: 2, qtyPcs: 4, cutPcs: 3 },
+    ])).toEqual([{ order: "MO/1", assy: "TN", part: "a", pieces: 2 }]);
+  });
+
+  it("counts a part's pieces pulled ahead in a nested plan with the part", () => {
+    // 2 units, a wall 4 a unit: 2 walls nested on an earlier day (a row of their own, no units), 6 on the day's row.
+    // 5 walls cut (the 2 pulled first), b short: 1 unit complete takes 4 walls, 1 is left
+    const lines = [
+      { ...base, part: "wall", units: 2, qtyPcs: 6, cutPcs: 3 },
+      { ...base, part: "wall - pull-ahead from 08-Dec Tue", units: 0, qtyPcs: 2, cutPcs: 2 },
+      { ...base, part: "b", units: 2, qtyPcs: 2, cutPcs: 1 },
+    ];
+    expect(completeUnits(lines).get("MO/1|TN")?.complete).toBe(1);
+    expect(leftoverParts(lines)).toEqual([{ order: "MO/1", assy: "TN", part: "wall", pieces: 1 }]);
+  });
+
+  it("counts a line's pieces cut already once: they come off the leftover before it is spread", () => {
+    const lines = [
+      { ...base, day: "2026-12-07", part: "a", qtyPcs: 10, cutAlready: 3 },
+      { ...base, day: "2026-12-08", part: "a", qtyPcs: 6 },
+      { ...base, day: "2026-12-07", part: "b", qtyPcs: 5, cutAlready: 2 },
+    ];
+    // the papers left 5 of a (3 of them Planning took off already): 2 more are carried; b's 2 came from a nesting's pull
+    const { carried, ahead } = carryPieces(lines, new Map([["MO/1|TN|a", 5]]));
+    expect(carried).toEqual([5, 0, 2]);
+    expect(ahead).toBe(0);
+    // more leftover than the first line holds goes on to the next day's line
+    expect(carryPieces(lines, new Map([["MO/1|TN|a", 12]])).carried).toEqual([10, 2, 2]);
   });
 
   it("spreads leftover pieces earliest day first, none past a line, the rest ahead", () => {

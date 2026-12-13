@@ -274,14 +274,10 @@ export function intakeExamples(ctx: { examples: string[]; machines?: string[] })
   ].join("\n");
 }
 
-/** What the AI is told: the factory's rules for reading its papers, and the lists to write the rows in. The examples
- *  of earlier rows go with each file, as data (intakeExamples). */
-export function intakePrompt(v: IntakeVocab, ctx: { dayISO: string; shift: ShiftName | "" }): string {
+/** The factory's rules for reading its papers, one per line: the same for Read papers' reader and the assistant reading
+ *  a photo sent in its chat (get_recording_lists). `ctx`: the day and shift a paper that shows none is taken on. */
+export function paperReadingRules(ctx: { dayISO: string; shift: ShiftName | "" }): string[] {
   return [
-    "You read production and attendance papers of a steel fabrication factory (transformer tanks = TX; LV panels, USS and meter boxes = LV/MB) and return them as rows for its production log.",
-    "The file may be a photo or scan of a handwritten form, an Excel sheet (given as CSV text), or a PDF. Read every line that reports work done or workers present. Do not invent rows: a line you cannot read at all is left out and named in the note.",
-    "",
-    "Rules:",
     `- Date = the day the shift STARTED, YYYY-MM-DD. A night paper's written date IS its start day. When the paper shows no date use ${ctx.dayISO}.`,
     `- Shift = Day or Night as on the paper${ctx.shift ? `; when the paper does not say, use ${ctx.shift}` : "; when the paper does not say, use Day (a typed machine sheet with no shift is a day sheet) and say so in note"}. Never leave it empty.`,
     "- One production row per machine + item + part. qty = the number written for that line (pieces; for TX whole components count as units). Never add lines up across machines.",
@@ -292,6 +288,18 @@ export function intakePrompt(v: IntakeVocab, ctx: { dayISO: string; shift: Shift
     "- A parts form with ticked part numbers: put the numbers in partsNo ('1, 3-5') and the component in part.",
     "- Attendance: one row per department as in the department list. A number written only in a 'PRESENT (= 8H + OT)' box means all of those worked overtime (present = overtime = that number). A machine sheet that names its operator and helper with their hours and no department: one row for the machine's department (Hegstar and the Bodors = Laser Cutting TX), present = the people named, overtime = those with more than 8 hours, sure = false. Forklift crews are added by the system: do not read them.",
     "- sure = false when any figure or code was hard to read or chosen by you; say what in note.",
+  ];
+}
+
+/** What the AI is told: the factory's rules for reading its papers, and the lists to write the rows in. The examples
+ *  of earlier rows go with each file, as data (intakeExamples). */
+export function intakePrompt(v: IntakeVocab, ctx: { dayISO: string; shift: ShiftName | "" }): string {
+  return [
+    "You read production and attendance papers of a steel fabrication factory (transformer tanks = TX; LV panels, USS and meter boxes = LV/MB) and return them as rows for its production log.",
+    "The file may be a photo or scan of a handwritten form, an Excel sheet (given as CSV text), or a PDF. Read every line that reports work done or workers present. Do not invent rows: a line you cannot read at all is left out and named in the note.",
+    "",
+    "Rules:",
+    ...paperReadingRules(ctx),
     "",
     `Stages: ${v.stages.join(" · ")}`,
     `Machines: ${v.machines.join(" · ")}`,

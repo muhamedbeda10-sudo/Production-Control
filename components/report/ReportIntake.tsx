@@ -12,7 +12,7 @@ import { AiReadingCard } from "@/components/AiReadingCard";
 import { usdText } from "@/lib/domain/ai";
 import { priorWords, type PriorImport } from "@/lib/domain/importGuard";
 import { fileSha256 } from "@/lib/fileHash";
-import { shrinkPhoto } from "@/lib/photoShrink";
+import { PAPER_PHOTO_QUALITY, PAPER_PHOTO_SIDE, shrinkPhoto } from "@/lib/photoShrink";
 import { expectedPapersOf, recordIntake } from "@/app/report/intakeActions";
 import type { IntakeStageChecks, PaperChip } from "@/lib/tracking/paperChecks";
 import { AHEAD_MAX, ATT_NUMS, SHIFT_START, aheadStops, attIssues, factoryNow, flagStops, logIssues, shiftDay, type AttDraft, type FactoryNow, type IntakeVocab, type LogDraft, type PaperFlags, type RowFlag, type ShiftName } from "@/lib/tracking/intake";
@@ -35,7 +35,6 @@ interface Answer { files: FileRead[]; log: LogDraft[]; att: AttDraft[]; flags: P
 type Row<T> = T & { key: number };
 
 const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf,.pdf,.xlsx,.xlsm,.xls,.csv";
-const MAX_SIDE = 2400;
 const MAX_FILES = 20; // as app/api/report/read takes
 const fits = (f: File) => /^image\/(jpeg|png|webp)$/.test(f.type) || /\.(pdf|xlsx|xlsm|xls|csv)$/i.test(f.name);
 let seq = 0;
@@ -49,7 +48,7 @@ function base64Of(buf: ArrayBuffer): string {
 
 async function payloadOf(f: File) {
   const isPhoto = f.type.startsWith("image/");
-  const [sha256, data] = await Promise.all([fileSha256(f), isPhoto ? shrinkPhoto(f, MAX_SIDE, 0.85).then((x) => x.data) : f.arrayBuffer().then(base64Of)]);
+  const [sha256, data] = await Promise.all([fileSha256(f), isPhoto ? shrinkPhoto(f, PAPER_PHOTO_SIDE, PAPER_PHOTO_QUALITY).then((x) => x.data) : f.arrayBuffer().then(base64Of)]);
   return { name: f.name, type: isPhoto ? "image/jpeg" : f.type, data, sha256, size: f.size };
 }
 

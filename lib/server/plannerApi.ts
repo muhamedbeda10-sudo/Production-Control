@@ -140,6 +140,8 @@ export interface PlannerActuals {
   accepted: boolean;
   plan_id?: string;
   rows: { model: string; mo: string; assy: string; cut_units: number }[];
+  /** ADR 0072: the plan is a re-plan of the accepted plan `of`, which keeps its days up to `kept_until` (ISO day). */
+  replan?: { of: string; kept_until: string };
 }
 export function plannerActuals(path: string): Promise<PlannerActuals | null> {
   return planner<PlannerActuals>(`/api/plan/actuals?path=${encodeURIComponent(path)}`, { timeoutMs: 15_000 }).catch(() => null);
@@ -151,6 +153,41 @@ export function plannerActuals(path: string): Promise<PlannerActuals | null> {
 export function plannerAcceptRefusal(path: string): Promise<string | null> {
   return planner<{ ok: boolean; reason: string | null }>(`/api/plan/accept_check?path=${encodeURIComponent(path)}`, { timeoutMs: 15_000 })
     .then((r) => (r.ok ? null : r.reason ?? "the planner refuses it"), () => null);
+}
+
+/** The days of a Fit-the-nesting plan that would nest badly, in the planner's own words (ADR 0067; [] = none, or a
+ *  plan of another method) — null when the planner did not say. */
+export function plannerBadNestDays(path: string): Promise<string[] | null> {
+  return planner<{ available?: boolean; warnings?: string[] }>(`/api/plan/fit?path=${encodeURIComponent(path)}`, { timeoutMs: 15_000 })
+    .then((f) => (f.available ? f.warnings ?? [] : []), () => null);
+}
+
+/** ADR 0072 (#518) a plan's re-plan side in the planner (core/runner.py plan_replan): whether it can be planned again
+ *  now (`ok`, else `reason`; `offer` = an accepted plan of the method Fit the nesting) with the day it would keep, the
+ *  re-plan's first day and the units it would take by the cuts last read; the accepted re-plan that took its later
+ *  days over; and, for a plan that is itself a re-plan, the plan it plans again and what it moved against it. */
+export interface PlannerReplan {
+  ok: boolean;
+  reason: string | null;
+  offer: boolean;
+  plan?: string;
+  frozen_day?: string | null;
+  first_day?: string | null;
+  units?: Record<string, number> | null;
+  replaced_by?: string;
+  replaced_by_path?: string | null;
+  kept_until?: string;
+  of: {
+    plan: string; path: string | null; frozen_day: string; first_day: string;
+    moved: {
+      days: { date: string; day: string; before: Record<string, number>; after: Record<string, number> }[];
+      lines: { model: string; so: string; mo: string; assy: string; units_before: number; units_after: number; change: string; ends: string; before: unknown[]; after: unknown[] }[];
+      totals: { lines: number; sooner: number; later: number; more_units: number; fewer_units: number };
+    } | null;
+  } | null;
+}
+export function plannerReplan(path: string, signal?: AbortSignal): Promise<PlannerReplan> {
+  return planner<PlannerReplan>(`/api/plan/replan?path=${encodeURIComponent(path)}`, { timeoutMs: 30_000, signal });
 }
 
 /** Whether a plan is accepted in the planner (its units are the open demand

@@ -100,17 +100,19 @@ def cut_time_notes(ct):
     before #493)"""
     if not ct:
         return []
-    pct = ', '.join(f'{m} at {p:g} %' for m, p in sorted((ct.get('speed_pct') or {}).items()))
+    hm = ct.get('handling_min') or {}
+    pct = ', '.join(f'{m} at {p:g} %' + (f', {hm[m]:g} min a sheet' if hm.get(m) else '') for m, p in sorted((ct.get('speed_pct') or {}).items()))
     out = [f"Bodor hours: {ct.get('source')}" + (f' ({pct})' if pct else '')]
     if ct.get('estimated'):
         out.append('No laser parameters of their own, read from another row: ' + '; '.join(ct['estimated']))
     return out
 
 
-def compute(plan, lib, day_limits, bodor_load=None, cut_time=None):
+def compute(plan, lib, day_limits, bodor_load=None, cut_time=None, over=None):
     """plan = plans.read_plan() result; lib = library(); day_limits = {day label: {assy: units}};
     bodor_load = {day label: {'Bodor 1': h, 'Bodor 2': h}} of the engine (other.json), None = estimate; cut_time = the
-    build's note on those hours (other.json) -> capacity view."""
+    build's note on those hours (other.json); over = {day label: {assy: units}} a Fit-the-nesting plan cuts over the day
+    limit on purpose (ADR 0067) -> capacity view."""
     days = list(plan['days'])
     res, cells, notes = {}, [], list(lib.get('machine_notes') or []) + cut_time_notes(cut_time)
     off = sorted(m for m, r in lib['machines'].items() if r.get('active') == 'no')
@@ -194,11 +196,21 @@ def compute(plan, lib, day_limits, bodor_load=None, cut_time=None):
     for r in plan.get('finished') or []:
         for a in ASSY:
             units[(r['day'], a)] = units.get((r['day'], a), 0) + (_f(r.get(a), 0) or 0)
+    # ADR 0067: the units a Fit-the-nesting plan cuts over the day limit on purpose are part of that day's limit here,
+    # so the day reads full, not over capacity; the source and a note say so (the week's capacity holds them too)
+    over = over or {}
+    over_on = lambda d, a: int((over.get(d) or {}).get(a, 0))
+    more = {a: sum(over_on(d, a) for d in days) for a in ASSY}
     for a in ASSY:
         res_add(a, name={'CF': 'Core frame (CF)', 'TC': 'Top cover (TC)', 'TN': 'Tank (TN)', 'CB': 'Cable box (CB)'}[a],
-                kind='assembly', unit='units', confidence='High', source='the plan day limit (per_day_units, D074)')
+                kind='assembly', unit='units', confidence='High',
+                source='the plan day limit (per_day_units, D074)' + (f' + the {more[a]} units cut over it on purpose (Fit the nesting, ADR 0067)' if more[a] else ''))
         for d in days:
-            cells.append(dict(day=d, resource=a, load=units.get((d, a), 0), capacity=(day_limits.get(d) or {}).get(a)))
+            lim = (day_limits.get(d) or {}).get(a)
+            cells.append(dict(day=d, resource=a, load=units.get((d, a), 0), capacity=None if lim is None else lim + over_on(d, a)))
+    if any(more.values()):
+        notes.append('Fit the nesting (ADR 0067): ' + ', '.join(f'{a} {n}' for a, n in more.items() if n)
+                     + " units are cut over the day limit on purpose. A day's limit here includes them, so the day reads full")
 
     for c in cells:
         cap = c['capacity']
@@ -223,13 +235,23 @@ def compute(plan, lib, day_limits, bodor_load=None, cut_time=None):
                                 util=None if worst['util'] == float('inf') else worst['util']) if worst else None)
 
 
+def _plan_capacity_json(folder):
+    """capacity.json of a plan folder (_run/plan): the day limits the plan was made with ({} = a plan with none)"""
+    p = os.path.join(folder, '_run', 'plan', 'capacity.json')
+    return json.load(open(p, encoding='utf-8')) if os.path.exists(p) else {}
+
+
 def day_limits(folder, days_dates):
     """per day label: {assy: units} of the plan (capacity.json in _run/plan; overrides per date)"""
-    p = os.path.join(folder, '_run', 'plan', 'capacity.json')
-    cap = json.load(open(p, encoding='utf-8')) if os.path.exists(p) else {}
+    cap = _plan_capacity_json(folder)
     pu = cap.get('per_day_units') or {a: 30 for a in ASSY}
     ov = {o['date']: o.get('units') or {} for o in cap.get('capacity_overrides') or []}
     return {d: {a: int(ov.get(days_dates.get(d), {}).get(a, pu.get(a, 30))) for a in ASSY} for d in days_dates}
+
+
+def units_over_limit(folder):
+    """per day label: {assy: units} a Fit-the-nesting plan cuts over the day limit on purpose (ADR 0067); {} for every other plan"""
+    return _plan_capacity_json(folder).get('units_over_limit') or {}
 
 
 def plan_capacity(cfg, rel):
@@ -248,7 +270,8 @@ def plan_capacity(cfg, rel):
             other = json.load(open(oj, encoding='utf-8'))
         except (OSError, ValueError):
             other = {}
-    out = compute(plan, library(cfg), day_limits(folder, {d: dates.get(d) for d in plan['days']}), other.get('load'), other.get('cut_time'))
+    out = compute(plan, library(cfg), day_limits(folder, {d: dates.get(d) for d in plan['days']}), other.get('load'), other.get('cut_time'),
+                  units_over_limit(folder))
     out['dates'] = {d: dates.get(d) for d in plan['days']}
     ov = os.path.join(folder, 'overflow.csv')
     out['overflow'] = []

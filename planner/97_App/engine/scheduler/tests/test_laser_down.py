@@ -78,13 +78,12 @@ def by_day(rep):
     return {d: {u['model'] for u in v} for d, v in rep['sched'].items()}
 
 
-@pytest.mark.parametrize('method', [None, 'by_model'])
-def test_the_scheduler_moves_only_the_sets_a_laser_down_cannot_cut(method):
+def test_the_scheduler_moves_only_the_sets_a_laser_down_cannot_cut():
     O, rate, thk = orders()
     laser = LD.LaserDown(LD.closed(wins(('BOD1', D0, D0)), MS, [3.0, 8.0], [D0]), thk, wins(('BOD1', D0, D0)))
-    args = (O, {}, rate, D0, (1, 1, 1), (), None, None, lambda m, s: '-', lambda *a: None, 0)
-    base = S.solve(*args, workers=1, plan_method=method)
-    down = S.solve(*args, workers=1, plan_method=method, laser=laser)
+    args = (O, {}, rate, D0, (), None, None, lambda m, s: '-', lambda *a: None, 0)
+    base = S.solve(*args)
+    down = S.solve(*args, laser=laser)
     first = S.label(D0)
     assert 'THICK' in by_day(base)[first]
     assert 'THICK' not in by_day(down).get(first, set()) and 'THIN' in by_day(down)[first]

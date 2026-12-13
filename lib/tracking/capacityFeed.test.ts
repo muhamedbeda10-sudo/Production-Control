@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
 import { lvTrackerRows, trTrackerRows } from "./oldTracker";
-import { commonKvaOf, lvCapacityOrder, measuredManHours, trCapacityOrder, weeklyKey, weeklyOfMos } from "./capacityFeed";
+import { commonKvaOf, dayManHours, lvCapacityOrder, measuredManHours, trCapacityOrder, weeklyKey, weeklyOfMos } from "./capacityFeed";
 import { lvOrderDemand, trOrderDemands } from "@/lib/domain/capacity";
 import { serialOf } from "@/lib/domain/dates";
 
@@ -75,6 +75,14 @@ describe("measured man-hours from the engine's attendance", () => {
     const m = measuredManHours(att, hrs, 46365);
     expect(m.get("Cut")).toBe(((4 * 8 + 3) + 2 * 8 + 2 * 8) / 2); // 46360: 35 + 16 = 51; 46361: 16
     expect(m.has("PaintingLV")).toBe(false);
+    // one day's own: that day's rows only, a blank (voided) row counts 0 (nobody present); a pool with a department
+    // seen before and no row that day yet is missing (keeps its usual figure), so is a pool with no row at all
+    expect(dayManHours(att, hrs, 46360).hours.get("Cut")).toBe(51);
+    const d = dayManHours(att, hrs, 46361);
+    expect(d.hours.has("Cut")).toBe(false);
+    expect(d.missing.get("Cut")).toEqual(["Bending TX"]);
+    expect(d.hours.get("PaintingLV")).toBe(0);
+    expect(d.hours.has("Welding") || d.missing.has("Welding")).toBe(false);
   });
   it("on the shipped inputs every pool with a paper has a figure", () => {
     const m = measuredManHours(inp.att, hrs, serialOf("2026-12-09")!);

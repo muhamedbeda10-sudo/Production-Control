@@ -83,7 +83,10 @@ export function LaserLoad({ lasers, order, simId }: { lasers: SimLasers; order: 
         {timed && notes && (
           <p className="text-xs text-muted">
             Hours = cut length and pierces by the laser parameters × each laser&apos;s speed setting
-            ({Object.entries(notes.speed_pct).map(([m, p]) => `${m} ${num(p, 0)}%`).join(" · ")}); no sheet handling.
+            ({Object.entries(notes.speed_pct).map(([m, p]) => `${m} ${num(p, 0)}%`).join(" · ")})
+            {Object.values(notes.handling_min ?? {}).some((h) => h > 0)
+              ? <> + sheet handling ({Object.entries(notes.handling_min!).map(([m, h]) => `${m} ${num(h, 1)} min`).join(" · ")} a sheet).</>
+              : <>; no sheet handling.</>}
             {notes.estimated.length > 0 && <> Estimated from a nearby row: <span title={notes.estimated.join("\n")} className="underline decoration-dotted cursor-help">{notes.estimated.length} thicknesses</span>.</>}
           </p>
         )}

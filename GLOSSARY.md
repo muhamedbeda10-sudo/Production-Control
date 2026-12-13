@@ -118,6 +118,11 @@ _Arabic_: المنتهي
 _Avoid_: produced, output (alone)
 _Arabic_: المُنتَج في اليوم
 
+**BoM map**:
+Trace's drawing of one **BoM** (or one **MO**) down to each part: its MOs, each component's stages and what each waits on, each **Parts #** at every stage, the **Planning library**'s cut parts; its landing lists the **Active BoMs**: those with an open MO on the plans or on the weekly sheet in force (ADR 0065).
+_Avoid_: BOM tree (alone), routing map
+_Arabic_: خريطة البوم
+
 **Reserved loose part**:
 Pieces of a **Key part** recorded for an **MO** (or pooled onto it, ADR 0050) that are not yet in a whole **Unit**; they wait for the other key parts. The report's Sources tab lists them per MO with the pieces still short.
 _Avoid_: loose (alone), leftover, spare
@@ -272,10 +277,65 @@ The share of its parameter speed a machine really cuts at, typed on the machine 
 _Avoid_: factor, override, correction
 _Arabic_: نسبة سرعة القص
 
+**Handling per sheet**:
+A laser's minutes to load, unload and handle one 1220 x 2440 sheet, typed on the machine in Plant setup as "Handling (min / sheet)" (blank = none). Added to a laser row's minutes as sheets x handling. Learned from the cutting papers against the hours the laser worked (the assistant's get_laser_times) and saved only once the owner approves its card (ADR 0068).
+_Avoid_: factor, sheet change time (alone), overhead
+_Arabic_: زمن تداول اللوح
+
 **Plan method**:
-How the days of a plan are chosen: As file, Batch by model, Complete sets, Least scrap (automatic), or **Manual**.
+How the days of a plan are chosen: **Batch by model** (the one automatic way: a model's sets together, days packed full), **Fit the nesting** (opt-in, Batch by model's plan made for the operator's nesting) or **Manual** (the person's own Day layout). As file, Complete sets, Least scrap and the fixed split per day were removed (ADR 0073).
 _Avoid_: objective, mode
 _Arabic_: طريقة التخطيط
+
+**Fit the nesting**:
+The **Plan method** made for the operator's nesting (ADR 0067): Batch by model's plan, each day held to the **Sheets a day** and a light day filled with whole later BoMs (**Units cut ahead**). Opt-in; the only method whose day may pass the 30 units of an assembly.
+_Avoid_: nesting plan, smart plan, levelled plan
+_Arabic_: خطة تناسب النستينج
+
+**Sheets a day**:
+The net sheets a day of a **Fit the nesting** plan may hold (default 90, what the two lasers really cut; typed on New plan). A limit only in that method; everywhere else sheets per day are information.
+_Avoid_: sheet capacity, sheets cap
+_Arabic_: ألواح اليوم
+
+**Units cut ahead**:
+The units a **Fit the nesting** day cuts earlier than Batch by model had them, a whole BoM at a time; shown per day and assembly. Not the nesting's **pull-ahead** (pieces moved between days to fill a sheet), and not the same figure as the **Units over the day limit**.
+_Avoid_: pulled units, extra units, overflow
+_Arabic_: وحدات مقدَّمة
+
+**Units over the day limit**:
+The units of an assembly a **Fit the nesting** day holds above its day limit (30), on purpose: the release check and the capacity view read them as part of that day. No other **Plan method** has any.
+_Avoid_: brought-forward units, allowance
+_Arabic_: وحدات فوق حد اليوم
+
+**Orders first**:
+The order lines (model + SO + MO) a **Fit the nesting** plan cuts before everything else, the backlog too, in the order picked on New plan (ADR 0069). An input of that one plan; not the "Models to cut first" list, and not a What-if's urgent order (a new order added to the demand).
+_Avoid_: priority orders, rush orders
+_Arabic_: أوردرات أولاً
+
+**Typed oven day**:
+An oven loading day typed for an order line in one **Fit the nesting** plan (ADR 0069): the line's cutting is due that day less the lead days, for this plan only. The weekly sheet and the Plan Tracker keep their own days.
+_Avoid_: due override, delivery override, promised date
+_Arabic_: يوم فرن مكتوب للخطة
+
+**Split by units**:
+How a **Fit the nesting** plan divides a (model, thickness) group that leaves one laser with most of the day (ADR 0070): the group's last units go to the other laser that cuts the thickness, a whole unit at a time (unit k of an order line: its pieces of that thickness on one laser). Each laser's rows carry their own units and pieces. Every other **Plan method** keeps a group whole on one laser.
+_Avoid_: split by sheets, split by order, balanced nest
+_Arabic_: تقسيم بالوحدات
+
+**Cut already**:
+The pieces of an order's item a new cutting plan leaves out because they are cut (ADR 0071): recorded on the cutting papers beyond the order's complete units, or cut ahead by an older plan's nesting. Counted per part; the plan's rows ask what is left, and the Machine plan shows them on the line as carried pieces (a row cut already in full is still a line there, done from the start). Not the **Units cut ahead** of Fit the nesting (whole units a day cuts early).
+_Avoid_: pre-cut stock, piece credit
+_Arabic_: اتقص قبل كده
+
+**Re-plan**:
+A new cutting plan of an accepted **Fit the nesting** plan, built from the recorded production (ADR 0072): the accepted plan keeps its **Frozen day** and the days before it, and the re-plan plans, from the next working day, the units that plan has not cut and does not keep, with the same method, settings and weekly sheet. A plan of its own (release check, Accept, nesting) that shows what it moved before Accept; a re-plan can be planned again. Not a **What-if** (nothing is built there), and not Generate nesting (the same days and units, nested).
+_Avoid_: plan repair, rolling plan, plan update
+_Arabic_: إعادة تخطيط
+
+**Frozen day**:
+The day an accepted plan keeps whole when it is planned again (ADR 0072): its first day still to come when the **Re-plan** is built, today when the plan cuts today. With every day before it, the plan's kept days: their rows, nesting and issue lists do not change, and their pieces stay theirs. The re-plan starts the working day after it.
+_Avoid_: locked day, freeze day
+_Arabic_: اليوم المثبَّت
 
 **Manual plan**:
 A plan whose days Beda chooses in the editor; the planner checks it and builds it like any other plan.

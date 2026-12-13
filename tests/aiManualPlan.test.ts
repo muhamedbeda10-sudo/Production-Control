@@ -42,7 +42,6 @@ const session = (draft: unknown = null) => ({
   lines: [{ model: "A100", so: "S1", mo: "M1", backlog: true, units: { TN: 10, TC: 10 } }, { model: "B200", so: "S2", mo: "M2", backlog: false, units: { CF: 5 } }],
   methods: {
     by_model: { layout: { "2026-12-13": [row("A100", "S1", "M1", { TN: 10, TC: 10 })], "2026-12-14": [row("B200", "S2", "M2", { CF: 5 })] }, summary },
-    complete_sets: { layout: {}, summary: { ...summary, complete_sets_week: 18 } },
   },
   draft, params: { start_date: "2026-12-13", week_end: "2026-12-17" },
   inputs: { demand_id: "D1", start_date: "2026-12-13", priority_first: [], lead_days: 4, per_day_units: null, tracker_id: null, weekly_sheet: null, scenario: null },
@@ -70,16 +69,16 @@ describe("ADR 0058: open_manual_plan", () => {
     };
   });
 
-  it("makes the session for the week's inputs as the editor keys them, then shows the days, lines and methods", async () => {
+  it("makes the session for the week's inputs as the editor keys them, then shows the days, lines and the automatic plan", async () => {
     const r = await tool("open_manual_plan").run({ first: ["A100"] }, ctx);
     const start = calls.find((c) => c.url === "/api/manual/start");
     expect(start?.body).toEqual({ demand_id: "D1", start_date: "2026-12-13", first: ["A100"], tracker_id: null, lead_days: 4, sheet: null, per_day_units: null, scenario: null });
     const o = JSON.parse(r.text);
-    expect(o).toMatchObject({ session_id: SID, best_method: "by_model", draft: null, methods: { complete_sets: { complete_sets_week: 18 } } });
+    expect(o).toMatchObject({ session_id: SID, draft: null, automatic_plan: { method: "by_model", numbers: summary } });
     expect(o.order_lines[0]).toMatchObject({ model: "A100", backlog: true });
   });
 
-  it("finds the session already made, and shows a day of the best method while nothing is saved", async () => {
+  it("finds the session already made, and shows a day of the automatic plan while nothing is saved", async () => {
     found = SID;
     const o = JSON.parse((await tool("open_manual_plan").run({ day: "2026-12-14" }, ctx)).text);
     expect(calls.some((c) => c.url === "/api/manual/start")).toBe(false);
@@ -110,7 +109,7 @@ describe("edit_day_layout", () => {
     return r.input;
   };
 
-  it("applies the edits on the best method while nothing is saved, checks and saves that layout", async () => {
+  it("applies the edits on the automatic plan while nothing is saved, checks and saves that layout", async () => {
     const input = parsed({ session_id: SID, edits: [{ op: "move", model: "A100", from: "2026-12-13", to: "2026-12-14", units: 4 }], note: "A100 split" });
     const o = JSON.parse((await edit.run(input, ctx)).text);
     const sent = calls.find((c) => c.url === "/api/manual/check")?.body as { layout: Record<string, unknown[]> };
@@ -118,13 +117,13 @@ describe("edit_day_layout", () => {
     expect(calls.find((c) => c.url === "/api/manual/save")?.body).toEqual({ session_id: SID, layout: sent.layout, note: "A100 split", if_saved: null });
     expect(o).toMatchObject({ started_from: "by_model (no Day layout saved yet)", saved: true, check: { ok: true, warnings: 1, issues: ["warning: late one"] } });
   });
-  it("starts from the saved Day layout, or from a method when asked", async () => {
+  it("starts from the saved Day layout, or from the automatic plan when asked", async () => {
     draft = { layout: { "2026-12-14": [row("A100", "S1", "M1", { TN: 10, TC: 10 }), row("B200", "S2", "M2", { CF: 5 })] }, saved: "2026-12-12T10:00:00", note: "" };
     await edit.run(parsed({ session_id: SID, edits: [{ op: "first", model: "B200", day: "2026-12-14" }] }), ctx);
     const sent = calls.find((c) => c.url === "/api/manual/check")?.body as { layout: Record<string, { model: string }[]> };
     expect(sent.layout["2026-12-14"].map((r) => r.model)).toEqual(["B200", "A100"]);
     calls = [];
-    expect(JSON.parse((await edit.run(parsed({ session_id: SID, base: "complete_sets" }), ctx)).text).started_from).toBe("complete_sets");
+    expect(JSON.parse((await edit.run(parsed({ session_id: SID, base: "by_model" }), ctx)).text).started_from).toBe("by_model");
   });
   it("saves on the stamp it read, and says so when the editor saved meanwhile (the planner refuses)", async () => {
     draft = { layout: {}, saved: "2026-12-12T10:00:00.000001", note: "" };
@@ -138,8 +137,8 @@ describe("edit_day_layout", () => {
     expect(calls.find((c) => c.url === "/api/manual/save")?.body).toMatchObject({ if_saved: "2026-12-12T10:00:00.000001" });
     expect(r).toEqual({ ok: false, text: expect.stringMatching(/^Nothing saved: the Day layout was saved in the Manual editor/) });
   });
-  it("refuses a method the session did not plan, and a field the edit does not take", async () => {
-    expect((await edit.run(parsed({ session_id: SID, base: "least_scrap" }), ctx)).text).toBe("Nothing changed: This Manual plan has no least_scrap plan to start from (it has by_model, complete_sets).");
+  it("refuses a removed method (ADR 0073), and a field the edit does not take", async () => {
+    for (const gone of ["as_file", "complete_sets", "least_scrap"]) expect(checkToolInput(edit, { session_id: SID, base: gone })).toMatchObject({ ok: false });
     expect(checkToolInput(edit, { session_id: SID, edits: [{ op: "set", model: "A100", day: "2026-12-13", units: 5, CF: 2 }] })).toEqual({ ok: false, error: "Edit 1 (set) does not take units (it takes model, so, mo, day, CF, TC, TN, CB)." });
   });
   it("refuses an edit that cannot apply, or one missing its fields, and sends nothing", async () => {
@@ -195,7 +194,7 @@ describe("propose_build_manual_plan", () => {
     const p = (await build.prepare({ session_id: SID }, ctx)) as Proposal;
     expect(await build.execute({ session_id: SID }, ctx.user, p.snapshot)).toContain("R20261212-101500");
     expect(calls.find((c) => c.url === "/api/run/start")?.body).toEqual({
-      demand_id: "D1", mode: "auto", per_day: 0, start_date: "2026-12-13", first: [], weights: "balanced", tracker_id: null, lead_days: 4, sheet: null,
+      demand_id: "D1", start_date: "2026-12-13", first: [], tracker_id: null, lead_days: 4, sheet: null,
       per_day_units: null, scenario: null, nest_settings: null, nesting: false, plan_method: "manual", nest_method: "repeat_fill", manual_days: layout,
     });
   });

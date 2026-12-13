@@ -2,6 +2,10 @@ import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { NOT_SIGNED_IN } from "@/lib/domain/result";
 import { aiPageContext } from "@/lib/domain/aiScreen";
 import { abandonTurn, answerTurn, openTurn, prepareTurn } from "@/lib/server/ai/turn";
+import { keepTurnPhoto } from "@/lib/server/ai/chatPhotos";
+import { AI_PHOTO_MAX_BYTES, isPhotoMediaType } from "@/lib/domain/photoOutput";
+import { sniffImage } from "@/lib/domain/uploadFiles";
+import { formatNumber } from "@/lib/domain/format";
 
 // One question to the AI assistant, answered as a stream of JSON lines:
 //   {type:"start", conversationId, title, model}
@@ -25,9 +29,11 @@ export const dynamic = "force-dynamic";
 // hand to save the answer (AI_ASK_TIMEOUT_MAX)
 export const maxDuration = 800; // = TURN_MAX_SECONDS (Next reads a literal here)
 
-/** The largest request read, in bytes and in characters — a question and
- *  the page's context fit well inside. */
-const MAX_BODY = 1_000_000;
+/** The largest request read, in bytes and in characters — a question, the
+ *  page's context and one photo (base64) fit inside. */
+const MAX_BODY = Math.ceil(AI_PHOTO_MAX_BYTES * 4 / 3) + 1_000_000;
+
+const NOT_A_PHOTO = "That file is not a photo the assistant can read (JPEG, PNG, WebP or GIF).";
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 
@@ -36,7 +42,7 @@ export async function POST(request: Request) {
   if (!user) return fail(401, NOT_SIGNED_IN);
 
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return fail(413, "The request is too large.");
-  let body: { conversationId?: unknown; question?: unknown; page?: unknown };
+  let body: { conversationId?: unknown; question?: unknown; page?: unknown; photo?: unknown };
   try {
     const raw = await request.text();
     if (raw.length > MAX_BODY) return fail(413, "The request is too large.");
@@ -47,11 +53,17 @@ export async function POST(request: Request) {
     return fail(400, "Bad request.");
   }
   const question = typeof body.question === "string" ? body.question.trim() : "";
+  // one photo with the question (the box's camera): its bytes, checked for what they are when kept
+  const photo = typeof body.photo === "string" && body.photo ? Buffer.from(body.photo, "base64") : null;
+  if (photo && !isPhotoMediaType(sniffImage(photo))) return fail(415, NOT_A_PHOTO);
+  if (photo && photo.length > AI_PHOTO_MAX_BYTES) return fail(413, `The photo is too large (at most ${formatNumber(AI_PHOTO_MAX_BYTES / 1_000_000, 1)} MB).`);
   const opened = await openTurn({ user, conversationId: Number(body.conversationId) || null, question });
   if (!opened.ok) return fail(opened.status, opened.error);
   let prepared: Awaited<ReturnType<typeof prepareTurn>>;
   try {
-    prepared = await prepareTurn(opened, { question, page: aiPageContext(body.page, hiddenTabsOf(user)) });
+    // the photo kept as the chat's file (its bytes already checked: a photo the API reads)
+    const image = photo ? await keepTurnPhoto(user, opened.conversation.id, photo, "chat") : null;
+    prepared = await prepareTurn(opened, { question, page: aiPageContext(body.page, hiddenTabsOf(user)), images: image ? [image] : [] });
   } catch (e) {
     await abandonTurn(opened, e);
     return fail(503, "The question could not start. Try again.");

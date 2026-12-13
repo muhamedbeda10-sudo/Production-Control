@@ -18,9 +18,11 @@ import { PlanOverview } from "@/components/plan/PlanOverview";
 import { PlanDays } from "@/components/plan/PlanDays";
 import { PlanNesting } from "@/components/plan/PlanNesting";
 import { CheckList } from "@/components/plan/CheckList";
-import { AcceptPlan, BacklogConflicts, BalanceTrimmedTable } from "@/components/plan/PlanExtras";
+import { AcceptPlan, BacklogConflicts, BalanceTrimmedTable, CutAlreadyTable } from "@/components/plan/PlanExtras";
 import { PlanCapacity } from "@/components/plan/PlanCapacity";
 import { PlanActuals } from "@/components/plan/PlanActuals";
+import { FitDaysCard } from "@/components/plan/FitDaysCard";
+import { ReplanAction, ReplanCard } from "@/components/plan/Replan";
 
 // D178 a plan in three tabs: Overview (with the plan's capacity under it), Days and Nesting. The release check opens
 // from its badge, and Actual cuts is a tab only where the cuts are typed here: connected to Production Control they are
@@ -33,6 +35,7 @@ const TABS: TabId[] = ["overview", "days", "nesting", "actuals"];
 export function PlanView({ path, initialTab, initialDay }: { path: string; initialTab?: string; initialDay?: string }) {
   const plan = useApi(`plan:${path}`, () => api.plan(path));
   const ping = useApi("ping", api.ping);
+  const replan = useApi(`replan:${path}`, () => api.planReplan(path));      // ADR 0072: read once for Accept, Re-plan and the re-plan card
   const toast = useToast();
   const router = useRouter();
   // an address of the six-tab page still opens: Capacity is on Overview, the release check is the dialog
@@ -69,7 +72,8 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
       <PageTitle
         title={p.title ?? p.name}
         actions={<>
-          <AcceptPlan path={p.path} releaseOk={/OK/.test(p.check.verdict ?? "") && !/BLOCKED/.test(p.check.verdict ?? "")} cutsHere={cutsHere} onAccepted={() => { if (cutsHere) setTab("actuals"); }} />
+          <AcceptPlan path={p.path} releaseOk={/OK/.test(p.check.verdict ?? "") && !/BLOCKED/.test(p.check.verdict ?? "")} cutsHere={cutsHere} rp={replan} onAccepted={() => { if (cutsHere) setTab("actuals"); }} />
+          <ReplanAction path={p.path} rp={replan} />
           <a className="btn btn-primary" href={urls.download(p.path)} download><Download size={15} aria-hidden />Excel</a>
           {p.flags_path && <a className="btn btn-secondary" href={urls.download(p.flags_path)} download title="Plan flags (Excel)"><FileWarning size={15} aria-hidden />Flags</a>}
           <button type="button" className="btn btn-secondary" onClick={openFolder} aria-label="Open folder" title="Open the plan folder in Windows"><FolderOpen size={15} aria-hidden /></button>
@@ -91,6 +95,8 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
 
       <BacklogConflicts path={p.path} />
       <BalanceTrimmedTable path={p.path} />
+      <CutAlreadyTable rows={p.cut_already} />
+      <ReplanCard rp={replan.data} />
 
       <KpiStrip label="Plan figures">
         <Kpi label="Working days" value={k.days} />
@@ -105,6 +111,7 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
         {tab === "overview" && (
           <div className="space-y-3 sm:space-y-4">
             <PlanOverview plan={p} onDay={openDay} />
+            <FitDaysCard path={p.path} />
             <PageSection title="Capacity" description="The library's machines against this plan's load, day by day">
               <PlanCapacity path={p.path} />
             </PageSection>
