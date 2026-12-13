@@ -42,7 +42,7 @@ beforeEach(() => {
   h.prisma.importFile.create.mockResolvedValue({ id: 9 });
 });
 
-describe("the file's sheets (action)", () => {
+describe("ADR 0077: the weekly plan file is picked by hand, no AI reads it (action)", () => {
   const form = () => { const fd = new FormData(); fd.set("file", workbook()); return fd; };
 
   it("names the sheets to pick from, and says who imported the same file before", async () => {

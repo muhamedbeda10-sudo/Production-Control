@@ -10,7 +10,6 @@
     "components/EngineAttendance.tsx": 1,
     "components/report/PlanUpload.tsx": 1,
     "lib/domain/permissions.ts": 1,
-    "lib/domain/planColumns.ts": 1,
     "lib/domain/shifts.ts": 1,
     "lib/server/tracking.ts": 2,
     "lib/tracking/boxPlanUpload.ts": 1,
