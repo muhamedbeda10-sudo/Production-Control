@@ -11,7 +11,7 @@ import type { User } from "@prisma/client";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
 import { getOrders } from "@/lib/server/ai/tools/tracker";
 
-const ctx: ToolCtx = { user: { id: 1, name: "Sara", isAdmin: false, isOwner: false } as User, hidden: new Set(), now: new Date("2026-12-09T08:00:00Z"), todayISO: "2026-12-09", conversationId: 1 };
+const ctx: ToolCtx = { user: { id: 1, name: "Sara", isAdmin: false, isOwner: false } as User, hidden: new Set(), now: new Date("2026-12-09T08:00:00Z"), todayISO: "2026-12-09" };
 const lvRow = (mo: string, done: number) => ({
   mo, bom: "FG-LV-B-DMB-000002", soi: "S1", product: "DMB", status: "Open", hold: { onHold: false }, priority: null,
   state: { required: 100, punch: done, bend: 0, paint: 0, delivered: 0 }, complete: 0, remaining: 100, months: ["Dec"],

@@ -137,10 +137,10 @@ export const movedLines = (moved: readonly MovedMo[]): AiActionChangeRow[] =>
 
 /** The paper the rows were read off: a photo sent through the API (the account's own, on no chat) or a paper waiting
  *  from WhatsApp; none, or why not. */
-async function paperOf(input: RecordIn, ctx: { user: { id: number }; conversationId: number | null }) {
+async function paperOf(input: RecordIn, ctx: { user: { id: number } }) {
   if (input.waiting_paper_id) return openWaitingPaper(input.waiting_paper_id);
   if (!input.photo_file_id) return null;
-  const photo = await keptPhoto(ctx.user.id, input.photo_file_id, { conversationId: ctx.conversationId, bytes: true });
+  const photo = await keptPhoto(ctx.user.id, input.photo_file_id, { bytes: true });
   if (!photo) return `File #${input.photo_file_id} is not a photo this account sent (POST /api/v1/files): send its fileId, or leave photo_file_id out.`;
   return { sha256: photo.sha256, ext: photoExt(photo.type), name: photo.name, size: photo.size, bytes: Buffer.from(photo.data) };
 }

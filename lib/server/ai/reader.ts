@@ -14,7 +14,7 @@ let reader: { url: string; client: PrismaClient } | null = null;
 async function readerClient(): Promise<PrismaClient> {
   const base = process.env.DATABASE_URL;
   if (!base) throw new Error("DATABASE_URL is not set.");
-  const s = await prisma.aiSettings.findUnique({ where: { id: 1 }, select: { dbPassword: true } });
+  const s = await prisma.appState.findUnique({ where: { id: 1 }, select: { dbPassword: true } });
   if (!s?.dbPassword) throw new Error("The read-only database login is not set up (run the migrations).");
   const url = readerUrl(base, s.dbPassword);
   if (reader?.url !== url) {

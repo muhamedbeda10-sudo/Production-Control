@@ -129,9 +129,9 @@ export interface AuditFilter {
 /** A page of the Change history. */
 export const AUDIT_PAGE = 200;
 /** The tables only the owner reads the history of — their pages are the
- *  owner's alone (accounts, the assistant's settings and allowances). Roles were
- *  removed from the app; the lines the log kept on them stay readable, and stay the owner's. */
-export const OWNER_AUDIT_TABLES: readonly string[] = ["User", "Role", "AiSettings", "AiAccess"];
+ *  owner's alone (accounts, the app's own state). Roles and the old chat's settings and allowances (AiSettings,
+ *  AiAccess, #593) were removed from the app; the lines the log kept on them stay readable, and stay the owner's. */
+export const OWNER_AUDIT_TABLES: readonly string[] = ["User", "Role", "AiSettings", "AiAccess", "AppState"];
 
 /** The Close-out log's tables: their lines only for an account that sees the Close-out log. */
 export const CLOSEOUT_AUDIT_TABLES: readonly string[] = ["CloseoutEntry", "CloseoutNote"];

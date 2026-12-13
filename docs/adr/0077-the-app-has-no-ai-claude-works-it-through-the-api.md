@@ -18,4 +18,4 @@ Beda 13-12: only he used the assistant inside the app. "شيل ال AI من ال
 
 ## Consequences
 
-Recording a paper in the app without Claude means typing it. The AI flag `aiImports` is gone (migration `20261221093000_no_ai_imports_flag`). The chat's tables are dropped once nothing reads them (#593), after a backup.
+Recording a paper in the app without Claude means typing it. The AI flag `aiImports` is gone (migration `20261221093000_no_ai_imports_flag`). The chat's tables are dropped once nothing reads them (#593; no manual backup, Beda 13-12 10:04, the nightly backup stands); `AiSettings` keeps the app's own state as `AppState`.

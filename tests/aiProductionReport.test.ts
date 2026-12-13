@@ -23,7 +23,7 @@ import { shownRows } from "@/lib/tracking/aiReport";
 const inp = (): TrackInputs => JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8"));
 const OUT = ENG.computeAll(inp());
 const RD = serialOf("2026-12-08")!;
-const ctx: ToolCtx = { user: { id: 1, name: "Sara", isAdmin: false, isOwner: false } as User, hidden: new Set(), now: new Date("2026-12-09T08:00:00Z"), todayISO: "2026-12-09", conversationId: 1 };
+const ctx: ToolCtx = { user: { id: 1, name: "Sara", isAdmin: false, isOwner: false } as User, hidden: new Set(), now: new Date("2026-12-09T08:00:00Z"), todayISO: "2026-12-09" };
 const run = async (i: Parameters<typeof getProductionReport.run>[0]) => JSON.parse((await getProductionReport.run(i, ctx)).text);
 // a list over the tools' cut (result.ts) comes as { rows, more }
 const rows = (x: unknown): string[][] => (Array.isArray(x) ? x : rows((x as { rows: unknown }).rows)) as string[][];

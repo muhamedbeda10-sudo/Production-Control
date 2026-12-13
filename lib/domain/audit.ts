@@ -99,8 +99,10 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   DeptDayHours: "Department day hours",
   MoMaterialSpec: "Material per unit",
   Worker: "Worker",
+  // the old chat's settings and allowances (dropped 13-12, #593): their lines stay in the history
   AiSettings: "AI settings",
   AiAccess: "AI allowance",
+  AppState: "App state",
   ApiToken: "API token",
   CapItem: "Capacity item",
   CapStep: "Capacity step",

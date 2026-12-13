@@ -116,8 +116,8 @@ describe("auditSince", () => {
 describe("auditTablesClosedTo", () => {
   it("closes the accounts' tables to all but the owner, and the Closing page's to whoever does not see it", () => {
     expect(auditTablesClosedTo(true, { closeout: true })).toEqual([]);
-    expect(auditTablesClosedTo(false, { closeout: true })).toEqual(["User", "Role", "AiSettings", "AiAccess"]);
+    expect(auditTablesClosedTo(false, { closeout: true })).toEqual(["User", "Role", "AiSettings", "AiAccess", "AppState"]);
     expect(auditTablesClosedTo(true, { closeout: false })).toEqual(["CloseoutEntry", "CloseoutNote"]);
-    expect(auditTablesClosedTo(false, { closeout: false })).toEqual(["User", "Role", "AiSettings", "AiAccess", "CloseoutEntry", "CloseoutNote"]);
+    expect(auditTablesClosedTo(false, { closeout: false })).toEqual(["User", "Role", "AiSettings", "AiAccess", "AppState", "CloseoutEntry", "CloseoutNote"]);
   });
 });

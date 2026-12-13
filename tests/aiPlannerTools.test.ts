@@ -12,7 +12,7 @@ vi.mock("@/lib/db", () => ({ prisma: {} }));
 import { comparePlanMethods, getPlannerPlan, getPlanReplan, previewPlan } from "@/lib/server/ai/tools/planner";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
 
-const ctx = (deadline = Date.now() + 600_000): ToolCtx => ({ user: {} as ToolCtx["user"], hidden: new Set(), now: new Date(), todayISO: "2026-12-04", conversationId: 1, deadline });
+const ctx = (deadline = Date.now() + 600_000): ToolCtx => ({ user: {} as ToolCtx["user"], hidden: new Set(), now: new Date(), todayISO: "2026-12-04", deadline });
 type Call = { url: string; method: string; body: unknown };
 let calls: Call[] = [];
 let answer: (c: Call) => unknown;

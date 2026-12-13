@@ -16,7 +16,7 @@ export const maxDuration = 300;
 
 /** One tick a minute: the first caller in a minute takes it. */
 async function claimMinute(now: Date): Promise<boolean> {
-  const r = await prisma.aiSettings.updateMany({
+  const r = await prisma.appState.updateMany({
     where: { id: 1, OR: [{ lastTickAt: null }, { lastTickAt: { lt: new Date(now.getTime() - 55_000) } }] },
     data: { lastTickAt: now },
   });

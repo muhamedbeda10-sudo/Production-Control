@@ -13,7 +13,7 @@ import type { User } from "@prisma/client";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
 import { getShiftDayTool } from "@/lib/server/ai/tools/shifts";
 
-const ctx: ToolCtx = { user: { id: 1, name: "Sara", isAdmin: false, isOwner: false } as User, hidden: new Set(), now: new Date("2026-10-12T08:00:00Z"), todayISO: "2026-10-12", conversationId: 1 };
+const ctx: ToolCtx = { user: { id: 1, name: "Sara", isAdmin: false, isOwner: false } as User, hidden: new Set(), now: new Date("2026-10-12T08:00:00Z"), todayISO: "2026-10-12" };
 const row = (o: Record<string, unknown>) => ({ dept: "Welding TX", total: 0, present: 0, absent: 0, overtime: 0, shifts: [], ...o });
 
 beforeEach(() => {

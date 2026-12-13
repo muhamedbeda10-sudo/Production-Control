@@ -68,7 +68,7 @@ export async function apiRunTool(user: User, name: string, raw: Record<string, u
   // a key held per line (a parts map's): the account's right on the input's line
   if (!toolAllowed(tool, user, checked.input)) return apiRefusal(403, "forbidden", "Not among this account's rights on that line.");
   const now = new Date();
-  const ctx = { user, hidden: open.hidden, now, todayISO: factoryDayISO(now), conversationId: null, line: line ?? undefined, toolUseId: `${API_CARD}${randomUUID()}` };
+  const ctx = { user, hidden: open.hidden, now, todayISO: factoryDayISO(now), line: line ?? undefined, toolUseId: `${API_CARD}${randomUUID()}` };
   let r: ReadResult;
   try {
     r = await tool.run(checked.input, ctx);

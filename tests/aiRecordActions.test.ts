@@ -83,7 +83,7 @@ import type { User } from "@prisma/client";
 
 const beda = { id: 1, name: "Beda", isOwner: true } as User;
 // 08:00 UTC = 11:00 Riyadh: the Day shift of 12-12 is running
-const ctx: ToolCtx = { user: beda, hidden: new Set(), now: new Date("2026-12-12T08:00:00Z"), todayISO: "2026-12-12", conversationId: 1 };
+const ctx: ToolCtx = { user: beda, hidden: new Set(), now: new Date("2026-12-12T08:00:00Z"), todayISO: "2026-12-12" };
 const action = (n: string) => AI_ACTIONS.get(n) as ActionDef<Record<string, unknown>>;
 
 beforeEach(() => {
@@ -164,7 +164,7 @@ describe("ADR 0061: propose_record_papers", () => {
     const paper = { sha256: "a".repeat(64), name: "chat-abc.png", size: 900 };
     const p = (await rec.prepare(withPhoto, ctx)) as Proposal;
     // only a photo of this person's chat, flagged by its hash like a paper read twice
-    expect(h.photoAsked).toEqual([[1, 7, { conversationId: 1, bytes: true }]]);
+    expect(h.photoAsked).toEqual([[1, 7, { bytes: true }]]);
     expect(h.flagFiles).toEqual([[paper]]);
     expect(h.stored).toEqual([["a".repeat(64), ".png", Buffer.from([1, 2, 3])]]);
     expect(p.snapshot).toMatchObject({ files: [paper], log: [{ file: 0 }] });

@@ -44,7 +44,7 @@ describe("ADR 0076: the API runs the assistant's tools", () => {
     h.run.mockResolvedValueOnce({ ok: true, text: '{"units":3}', links: [{ label: "Log", href: "/log" }] });
     const r = await read(await apiRunTool(user, "get_day", { day: "2026-12-12" }, "LV"));
     expect(r).toEqual({ status: 200, body: { ok: true, text: '{"units":3}', data: { units: 3 }, links: [{ label: "Log", href: "/log" }], card: null } });
-    expect(h.run.mock.calls[0][1]).toMatchObject({ user, conversationId: null, line: "LV" });
+    expect(h.run.mock.calls[0][1]).toMatchObject({ user, line: "LV" });
   });
   it("ADR 0077: is open to any account its token works as, with no assistant switch", async () => {
     expect((await apiToolList(user)).status).toBe(200);

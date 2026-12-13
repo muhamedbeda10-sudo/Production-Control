@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ tx: { $executeRawUnsafe: vi.fn(), $queryRawUnsafe: vi.fn() }, transaction: vi.fn(), settings: vi.fn() }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/db", () => ({ prisma: { aiSettings: { findUnique: h.settings } } }));
+vi.mock("@/lib/db", () => ({ prisma: { appState: { findUnique: h.settings } } }));
 vi.mock("@prisma/client", () => ({ PrismaClient: class { $transaction = h.transaction; $disconnect = async () => {}; } }));
 
 import { runAiQuery } from "@/lib/server/ai/reader";

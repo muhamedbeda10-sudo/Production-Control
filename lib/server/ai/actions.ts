@@ -6,7 +6,7 @@ import { forbiddenText } from "@/lib/server/access";
 import { runViaAi } from "@/lib/server/auditActor";
 import { revalidatePath } from "next/cache";
 import { UserError, userMessage } from "@/lib/server/errors";
-import { actionCard, actionExpiry, actionsReport, actionStatus, DECIDED_STATUSES, STUCK_ERROR, STUCK_MS, type AiActionCard } from "@/lib/domain/aiActions";
+import { actionCard, actionExpiry, actionStatus, STUCK_ERROR, type AiActionCard } from "@/lib/domain/aiActions";
 import { checkToolInput } from "./input";
 import { toolAllowed, toolOpen, type ActionDef, type AnyActionDef, type Proposal, type ReadResult, type ReadTool, type ToolCtx } from "./tools/types";
 
@@ -40,7 +40,7 @@ export function proposeTool<I>(def: ActionDef<I>): ReadTool<I> & { action: Actio
       if (typeof proposal === "string") return { ok: false, text: proposal };
       const row = await runViaAi(() => prisma.aiAction.create({
         data: {
-          userId: ctx.user.id, conversationId: ctx.conversationId, toolUseId: ctx.toolUseId ?? null, tool: def.name,
+          userId: ctx.user.id, toolUseId: ctx.toolUseId ?? null, tool: def.name,
           input: input as Prisma.InputJsonValue, title: proposal.title, summary: proposal.summary, changes: proposal.changes as unknown as Prisma.InputJsonValue,
           risk: proposal.risk, snapshot: proposal.snapshot as Prisma.InputJsonValue, expiresAt: actionExpiry(ctx.todayISO),
         },
@@ -104,29 +104,6 @@ export async function decideAiAction(user: User, id: number, approve: boolean, d
   for (const path of def.screens ?? []) revalidatePath(path);
   const done = { status: "executed", executedAt: new Date(), result: result.slice(0, 2000) };
   return finish(done).catch(() => finish(done));
-}
-
-/** The cards of a chat, by the model's call that proposed each. */
-export async function chatActions(conversationId: number, now = new Date()): Promise<Map<string, AiActionCard>> {
-  const rows = await prisma.aiAction.findMany({ where: { conversationId, toolUseId: { not: null } }, orderBy: { id: "asc" }, select: CARD_FIELDS });
-  return new Map(rows.map((r) => [r.toolUseId!, actionCard(r, now)]));
-}
-
-/** What the person decided on this chat's cards since the assistant last heard: the note for its next question, and the rows it covers. */
-export async function unreportedActions(conversationId: number, now = new Date()): Promise<{ note: string | null; ids: number[] }> {
-  // decided, or past the day untapped, or running too long — each as it stands (read-only)
-  const rows = (await prisma.aiAction.findMany({
-    where: {
-      conversationId, reportedAt: null,
-      OR: [
-        { status: { in: [...DECIDED_STATUSES] } },
-        { status: "proposed", expiresAt: { lte: now } },
-        { status: "executing", decidedAt: { lt: new Date(now.getTime() - STUCK_MS) } },
-      ],
-    },
-    orderBy: { id: "asc" }, take: 20, select: CARD_FIELDS,
-  })).map((r) => actionCard(r, now));
-  return { note: actionsReport(rows), ids: rows.map((r) => r.id) };
 }
 
 /** What a card or its report reads of a row. */

@@ -102,21 +102,3 @@ export function actionCard(a: StoredAction, now: Date): AiActionCard {
 export function actionExpiry(todayISO: string): Date {
   return factoryDayStart(addDaysISO(todayISO, 1)) ?? new Date(Date.now() + 86_400_000);
 }
-
-/** What the person decided on the assistant's cards since its last answer, for its next question — null when nothing.
- *  `status` is the card's as it stands (actionStatus). */
-export function actionsReport(rows: readonly Pick<StoredAction, "id" | "title" | "status" | "result" | "error">[]): string | null {
-  if (rows.length === 0) return null;
-  const said = (a: (typeof rows)[number]) => {
-    if (a.status === "executed") return `approved and done${a.result ? ` — ${a.result}` : ""}`;
-    if (a.status === "failed") return `approved, but it failed${a.error ? ` — ${a.error}` : ""}`;
-    if (a.status === "stale") return `not run: the data it was made on changed${a.error ? ` (${a.error})` : ""}; propose it again if it is still wanted`;
-    if (a.status === "rejected") return "rejected by the person";
-    if (a.status === "expired") return "expired without a decision";
-    return a.status;
-  };
-  return ["Since your last answer, your approval cards:", ...rows.map((a) => `- #${a.id} ${a.title}: ${said(a)}.`)].join("\n");
-}
-
-/** The statuses a person's decision ends in — told to the assistant once. */
-export const DECIDED_STATUSES: readonly AiActionStatus[] = ["executed", "failed", "rejected", "stale", "expired"];

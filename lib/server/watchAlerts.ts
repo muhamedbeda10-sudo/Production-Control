@@ -16,7 +16,7 @@ import { weekSummaryMarkdown, type WeekSummary } from "@/lib/tracking/weekSummar
 // and on Saturdays the summary of the week before (#530, lib/server/weekSummary.ts),
 // sent by the clock (lib/server/clock.ts) into the inbox with a push: the engine's judgement, never a figure of the
 // alert's own. Each goes to whom sees the line's Plan Tracker and the Dashboard (the people who run the floor, not every
-// clerk), once a factory day (the day is claimed in AiSettings.alertsDayISO, so a busy clock, a second tick or a deleted
+// clerk), once a factory day (the day is claimed in AppState.alertsDayISO, so a busy clock, a second tick or a deleted
 // inbox item never sends it twice), only when there is something to say, and not on a day off by the Lists' weekend.
 
 /** The factory hour the morning alerts go out at (Riyadh). */
@@ -26,11 +26,11 @@ const STALE_CLAIM_MS = 10 * 60_000;
 
 /** Takes the day for this run: true when no run has sent it nor is sending it. Compare-and-set on the value read. */
 export async function claimDay(day: string, now: Date): Promise<{ was: string | null } | null> {
-  const s = await prisma.aiSettings.findUnique({ where: { id: 1 }, select: { alertsDayISO: true } });
+  const s = await prisma.appState.findUnique({ where: { id: 1 }, select: { alertsDayISO: true } });
   if (!s) return null;
   const was = s.alertsDayISO;
   if (was === day || (was?.startsWith(`${day}@`) && now.getTime() - Number(was.slice(day.length + 1)) < STALE_CLAIM_MS)) return null;
-  const r = await prisma.aiSettings.updateMany({ where: { id: 1, alertsDayISO: was }, data: { alertsDayISO: `${day}@${now.getTime()}` } });
+  const r = await prisma.appState.updateMany({ where: { id: 1, alertsDayISO: was }, data: { alertsDayISO: `${day}@${now.getTime()}` } });
   return r.count === 1 ? { was } : null;
 }
 
@@ -41,10 +41,10 @@ export async function morningAlerts(now: Date): Promise<void> {
   if (!claim) return;
   try {
     await sendMorningAlerts(day, now);
-    await prisma.aiSettings.update({ where: { id: 1 }, data: { alertsDayISO: day } });
+    await prisma.appState.update({ where: { id: 1 }, data: { alertsDayISO: day } });
   } catch (e) {
     // nothing was sent (the engine or the accounts could not be read): give the day back, the next tick tries again
-    await prisma.aiSettings.update({ where: { id: 1 }, data: { alertsDayISO: claim.was } }).catch(() => {});
+    await prisma.appState.update({ where: { id: 1 }, data: { alertsDayISO: claim.was } }).catch(() => {});
     throw e;
   }
 }

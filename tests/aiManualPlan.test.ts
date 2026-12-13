@@ -15,7 +15,7 @@ import { checkToolInput } from "@/lib/server/ai/input";
 import type { ActionDef, AnyReadTool, Proposal, ToolCtx } from "@/lib/server/ai/tools/types";
 import type { User } from "@prisma/client";
 
-const ctx: ToolCtx = { user: { id: 1, name: "Beda" } as User, hidden: new Set(), now: new Date("2026-12-12T08:00:00Z"), todayISO: "2026-12-12", conversationId: 1 };
+const ctx: ToolCtx = { user: { id: 1, name: "Beda" } as User, hidden: new Set(), now: new Date("2026-12-12T08:00:00Z"), todayISO: "2026-12-12" };
 const tool = (n: string) => AI_TOOLS.find((t) => t.name === n) as AnyReadTool;
 const action = (n: string) => AI_ACTIONS.get(n) as ActionDef<Record<string, unknown>>;
 type Call = { url: string; method: string; body: unknown };

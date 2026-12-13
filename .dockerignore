@@ -21,8 +21,6 @@ tests/**
 **/*.test.ts
 **/*.test.tsx
 vitest.config.mts
-vitest.ai-eval.config.mts
-evals
 docs
 *.md
 **/*.md

@@ -63,13 +63,13 @@ describe("migrations (docs/database.md)", () => {
 });
 
 // the old app's tables, dropped with #419: no read may come back (their history stays in AuditLog, read by its table name)
-const OLD_TABLE = /\b(?:prisma|tx)\s*\.\s*(?:handoverEntry|masterOrder|queueNote|returnEntry|shiftEntry|closedBaseline(?:Run)?)\b|\bFROM\s+"(?:HandoverEntry|MasterOrder|QueueNote|ReturnEntry|ShiftEntry|ClosedBaseline(?:Run)?)"/g;
+const OLD_TABLE = /\b(?:prisma|tx)\s*\.\s*(?:handoverEntry|masterOrder|queueNote|returnEntry|shiftEntry|closedBaseline(?:Run)?|aiSettings|aiAccess|aiConversation|aiMessage|aiUsage|aiFeedback)\b|\bFROM\s+"(?:HandoverEntry|MasterOrder|QueueNote|ReturnEntry|ShiftEntry|ClosedBaseline(?:Run)?|AiSettings|AiAccess|AiConversation|AiMessage|AiUsage|AiFeedback)"/g;
 
-describe("the old app's tables (#419)", () => {
+describe("the old app's tables (#419) and the old chat's (#593)", () => {
   check("old-app-table", sourceFiles(["app", "lib", "components", "scripts"], /\.(ts|tsx|mts|mjs|js|cjs)$/), (f) => (code(f).match(OLD_TABLE) ?? []).length,
-    "The old app's tables are gone (#419): read the engine (TrackRow), Closing (CloseoutEntry.orderMo) or the audit log instead.");
+    "The old app's tables are gone (#419), and the old chat's (#593): read the engine (TrackRow), Closing (CloseoutEntry.orderMo), AppState or the audit log instead.");
   it("the old-table scan matches (sanity)", () => {
-    expect('await prisma.handoverEntry.count(); tx.shiftEntry.findMany(); SELECT 1 FROM "MasterOrder"; prisma.machine.count()'.match(OLD_TABLE)).toHaveLength(3);
+    expect('await prisma.handoverEntry.count(); tx.shiftEntry.findMany(); SELECT 1 FROM "MasterOrder"; prisma.aiConversation.findMany(); FROM "AiUsage"; prisma.machine.count()'.match(OLD_TABLE)).toHaveLength(5);
   });
 });
 

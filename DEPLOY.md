@@ -53,7 +53,6 @@ node scripts/create-owner.mjs <email> <name>
 | `DB_POOL_SIZE` (اختياري) | عدد اتصالات التطبيق بالداتابيز (الافتراضي 10؛ لو `DATABASE_URL` فيه `connection_limit` هو اللي بيمشي) |
 | `APP_URL` | عنوان الموقع (`https://atc.bedaaps.tech`) |
 | `AI_SECRET` | تشفير الأسرار المحفوظة في الداتابيز (مفاتيح الـ push وغيرها) |
-| `ANTHROPIC_API_KEY` | المساعد الذكي وقراءة الصور |
 | `AUTOMATIONS_TICK_SECRET` | ساعة التطبيق (تحت) |
 | `MTR_SYNC_TOKEN` | مزامنة الـ MTR كل ساعة من n8n (32 حرف أو رقم أو `-` أو `_` على الأقل). n8n بيبعته في `Authorization: Bearer …` لـ `POST /api/tracking/mtr-sync`، ونفس التوكن لـ `GET` (آخر 20 تشغيلة). من غيره العنوان بيرد 503. التفاصيل في `docs/features/23-mtr-sync.md` |
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN` | ورق الشيفتات على رقم واتساب المصنع (ADR 0079): التوكن الدائم من System user، والـ App secret من Meta، ورقم الـ Phone number ID، وكلمة التحقق (32 حرف أو رقم أو `-` أو `_` على الأقل) اللي بتتكتب في إعداد الـ webhook (`https://atc.bedaaps.tech/api/whatsapp`). من غيرهم العنوان بيرد 404. الخطوات في `docs/features/whatsapp.md` |
@@ -103,7 +102,7 @@ node scripts/create-owner.mjs <email> <name>
 **قبل ميرج فيه migration:** النسخة الاحتياطية اليدوية (تحت) تتاخد **قبل** الميرج على `master`، لأن النشر بقى بيبدأ لوحده.
 
 **الصورة Public** (زي الريبو)، فالسيرفر بيسحبها من غير تسجيل دخول. علشان كده `.dockerignore` بيشيل منها كل اللي مش لازم للتشغيل:
-بيانات المصنع (`data/tracking/sheet-final-*.json.gz`، ملفات الخطط)، `tests/` وfixtures بتاعتها، `docs/`، `evals/`، ملفات `.md`، و`planner/`
+بيانات المصنع (`data/tracking/sheet-final-*.json.gz`، ملفات الخطط)، `tests/` وfixtures بتاعتها، `docs/`، ملفات `.md`، و`planner/`
 (ليه صورة لوحده). الأحسن برضه تخلي الـ package Private (تحت). لو الريبو أو الـ package رجعوا Private، الديبلوي
 هيفشل في سحب الصورة والنسخة الحالية هتفضل شغالة. وقتها لازم `docker login ghcr.io` على السيرفر بتوكن صلاحيته
 `read:packages`، من Coolify → Servers → localhost → Terminal.
@@ -111,8 +110,7 @@ node scripts/create-owner.mjs <email> <name>
 - **إعادة نشر أو رجوع لنسخة أقدم:** GitHub → Actions → Deploy → Run workflow، واختار الفرع أو التاج (بيبني ويعمل Redeploy لوحده). أو من Coolify:
   Deployments → Rollback لصورة موجودة على السيرفر.
 - تغييرات ملفات `.md` لوحدها مش بتعمل ديبلوي.
-- **الـ logs:** Coolify → `atc-app` → Logs. أخطاء المساعد الذكي وقراءة الصور بتتكتب هناك بالتفاصيل (الشاشة بتقول رسالة
-  عامة بس)، وكمان في جدول `AiUsage` (عمود `error`).
+- **الـ logs:** Coolify → `atc-app` → Logs.
 - الـ CI على GitHub (lint وtypes وtests، `.github/workflows/ci.yml`) بيراجع الـ PRs اللي على `master`، وأول job في `deploy.yml` بيناديه قبل البناء (ADR 0051): لو PR عدّى نفس الشجرة بالظبط (ميرج النشر) مش بيعيد الاختبارات (~20 ثانية)، غير كده بيشغّلها (~5 دقايق)، وفي الحالتين مفيش بناء قبل ما تبقى خضرا. مفيش حاجة بتشتغل لـ `dev`: قبل أي merge على `dev` شغّل `npx tsc --noEmit` و`npx eslint` و`npx vitest run` بنفسك.
 - **قفل الأرقام (H5):** بعد أي ديبلوي بيلمس محرك الأرقام، من جلسة ATC Server: صدّر مدخلات التتبع (read-only) كـ
   `{meta, rows}`:
@@ -144,16 +142,12 @@ volume دائم في Coolify (اسمه بينتهي بـ `atc-uploads`)، فال
 - Vercel Blob مبقاش مستخدم خالص (الكود اتشال). أي صورة قديمة متسجلة بعنوان Blob (`/files/…` أو `https://…blob.vercel-storage.com`)
   مش بتتفتح، وبيظهر مكانها حروف اسم الشخص لحد ما يرفع صورة جديدة.
 
-## المساعد الذكي وساعة التطبيق (مرة واحدة، من صاحب الأبلكيشن)
-### مفتاح Claude (المساعد الذكي)
-المفتاح بيتحط على السيرفر بس، مش من الأبلكيشن: متغير `ANTHROPIC_API_KEY` (بيبدأ بـ `sk-ant-`).
-- **Coolify:** `atc-app` → Environment Variables → `ANTHROPIC_API_KEY` → Redeploy.
-- **محلي:** في ملف `.env` جنب المشروع.
-بعدها افتح **AI assistant settings** ودوس **Test** — لازم يبان «Set on the server». من غيره المساعد مقفول للكل.
+## ساعة التطبيق (مرة واحدة، من صاحب الأبلكيشن)
+التطبيق مبقاش بينادي أي موديل (ADR 0077، #593): `ANTHROPIC_API_KEY` اتشال، امسحه من Coolify بعد النشر.
 
 ### ساعة التطبيق
 على السيرفر الساعة شغالة جوّه الكونتينر نفسه: `scripts/server-clock.mjs` بينادي `/api/automations/tick` مرة كل ساعة (الدقيقة 7)،
-والتطبيق بيمسح اللي خلصت مدته: الجلسات المنتهية، رسايل الـ Inbox القديمة، وملفات المساعد القديمة.
+والتطبيق بيمسح اللي خلصت مدته: الجلسات المنتهية، رسايل الـ Inbox القديمة، وصور الـ API القديمة.
 محتاج متغير `AUTOMATIONS_TICK_SECRET` (32 حرف أو رقم أو `-` أو `_` على الأقل)، ومفيش حاجة تانية تتظبط.
 - لو المتغير مش موجود، التنظيف بيحصل بس وفيه صفحة من الأبلكيشن مفتوحة في مكان ما، والـ logs بتقول كده أول ما الكونتينر يبدأ.
 
