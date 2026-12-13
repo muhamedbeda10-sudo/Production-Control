@@ -23,11 +23,11 @@ import { HistoryModal } from "@/components/HistoryModal";
 import { OrderPartsModal } from "@/components/OrderParts";
 import type { PartsOf } from "@/components/OrderPartsModal";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
-import { LV_STAGES, LV_STAGE_LABEL, LV_STAGE_SHORT, lvComplete, type LvState, type LvStep } from "@/lib/domain/lv";
+import { LV_STAGES, LV_STAGE_LABEL, LV_STAGE_SHORT, type LvState } from "@/lib/domain/lv";
 import { PartPerBoxTag } from "@/components/PartPerBoxTag";
-import { MB_KIND_TAG, MB_PART_LABEL, madeOfLabel } from "@/lib/domain/meterBox";
+import { MB_KIND_TAG, MB_PART_LABEL, lvPartSum, madeOfLabel, type MbPart } from "@/lib/domain/meterBox";
 import { filterLvTracker, isCancelledRow, lvDoneAt, orderStatusText, lvStageStats, lvStagesOf, lvWeldStats } from "@/lib/domain/trackerSummary";
-import { lvPartGroups, lvPartSum, lvPartValue, lvRowBottleneck, type LvPartCol, type LvPartGroup } from "@/lib/domain/trackerView";
+import { lvPartGroups, lvPartMade, lvPartValue, lvRowBottleneck, type LvPartCol, type LvPartGroup } from "@/lib/domain/trackerView";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
 import type { LvTrackerRow } from "@/lib/tracking/trackerRows";
 import type { BoxLine } from "@/lib/domain/lines";
@@ -97,6 +97,9 @@ const STEP_TITLE: Record<LvPartCol, string> = {
   Painting: "Painting — recorded through Record papers",
 };
 
+/** An order's part, where its plan has it. */
+const partOf = (r: LvTrackerRow, part: MbPart) => r.parts?.find((p) => p.part === part)?.state;
+
 type ColKey = "mo" | "soi" | "customer" | "product" | "sec" | "week" | "required" | "left" | "pct" | "status";
 const COL_KEYS: ColKey[] = ["mo", "soi", "customer", "product", "sec", "week", "required", "left", "pct", "status"];
 /** What a first visit shows: BOM, the plan's Week, Required, the stages, %, Status. */
@@ -161,10 +164,9 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
   const sheetCols = useMemo<SheetCols<LvTrackerRow>>(() => ({
     ...SHEET_COLS,
     ...Object.fromEntries(lvPartGroups(rows, LV_STAGES).flatMap((g) => {
-      const of = (r: LvTrackerRow) => r.parts?.find((x) => x.part === g.part)?.state;
       return [
-        ...g.cols.map((col) => [`${g.part}:${col}`, (r: LvTrackerRow) => { const st = of(r); return st ? lvPartValue(st, col) : null; }]),
-        [`${g.part}:made`, { get: (r: LvTrackerRow) => { const st = of(r); return st && st.required > 0 ? lvComplete(st) / st.required : null; }, text: (v: unknown) => (typeof v === "number" ? formatPercent(v) : "") }],
+        ...g.cols.map((col) => [`${g.part}:${col}`, (r: LvTrackerRow) => { const st = partOf(r, g.part); return st ? lvPartValue(st, col) : null; }]),
+        [`${g.part}:made`, { get: (r: LvTrackerRow) => { const st = partOf(r, g.part); return st ? lvPartMade(st) : null; }, text: (v: unknown) => (typeof v === "number" ? formatPercent(v) : "") }],
       ];
     })),
   }), [rows]);
@@ -251,10 +253,11 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
 
   /** One stage cell — an order's part or a BOM's part summed. It only reads: every figure is the engine's, from the
    *  papers recorded through Record papers. */
-  function cell(key: string, value: number, target: number, look: { held: boolean; bottleneck?: boolean; groupHold?: string; end?: boolean }, stage: LvStep, part: string) {
+  function cell(key: string, value: number, target: number, look: { held: boolean; bottleneck?: boolean; groupHold?: string; end?: boolean }, col: LvPartCol, part: string) {
     const state = stageState(value, target, look.held);
     const meter = meterStyle(value, target);
-    const words = `${part} · ${LV_STAGE_LABEL[stage]}: ${stageWords(value, target)}${look.bottleneck ? " · the stage holding this order back" : ""}${look.groupHold ? ` · ${look.groupHold}` : look.held ? ` · ${HOLD_LOCKED}` : ""} · recorded through Record papers`;
+    const step = col === "Welding" ? "Welding" : LV_STAGE_LABEL[col];
+    const words = `${part} · ${step}: ${stageWords(value, target)}${look.bottleneck ? " · the stage holding this order back" : ""}${look.groupHold ? ` · ${look.groupHold}` : look.held ? ` · ${HOLD_LOCKED}` : ""} · ${col === "Welding" ? "as the plan counts it" : "recorded through Record papers"}`;
     return (
       <td
         key={key}
@@ -279,15 +282,13 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
     const name = MB_PART_LABEL[g.part];
     if (folded(g)) {
       if (!s) return none(`${key}|made`, `${name} is not on this order's plan`, true);
-      return <AchCell key={`${key}|made`} ach={s.required > 0 ? lvComplete(s) / s.required : null} className={PART_END} />;
+      return <AchCell key={`${key}|made`} ach={lvPartMade(s)} className={PART_END} />;
     }
     return g.cols.map((col, k) => {
       const end = k === g.cols.length - 1, v = s ? lvPartValue(s, col) : null;
       if (!s) return none(`${key}|${col}`, `${name} is not on this order's plan`, end);
       if (v === null) return none(`${key}|${col}`, col === "Pressing" ? `${name} is not pressed` : `No welding of ${name} on this order's plan`, end);
-      return col === "Welding"
-        ? <td key={`${key}|${col}`} className={`stage-cell ${stageState(v, s.required, look.held)} ${meterStyle(v, s.required) ? "stage-meter" : ""} ${end ? PART_END : ""} p-1 text-center tabnum`} style={meterStyle(v, s.required)} title={`${name} · Welding: ${stageWords(v, s.required)} · as the plan counts it`}>{v > 0 ? v : ""}</td>
-        : cell(`${key}|${col}`, v, s.required, { held: look.held, groupHold: look.groupHold, bottleneck: look.outline === col, end }, col, name);
+      return cell(`${key}|${col}`, v, s.required, { held: look.held, groupHold: look.groupHold, bottleneck: look.outline === col, end }, col, name);
     });
   }
 
@@ -386,7 +387,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
           </td>
         )}
         {partGroups.map((g) => (
-          <Fragment key={g.part}>{partCells(`${r.mo}|${g.part}`, g, r.parts?.find((p) => p.part === g.part)?.state, { held, outline: bn?.part === g.part ? bn.col : undefined })}</Fragment>
+          <Fragment key={g.part}>{partCells(`${r.mo}|${g.part}`, g, partOf(r, g.part), { held, outline: bn?.part === g.part ? bn.col : undefined })}</Fragment>
         ))}
         {show("left") && (
           <td className="p-2 text-center font-semibold tabnum border-l border-border-strong" style={{ color: r.remaining > 0 ? undefined : "var(--ok-fg)" }}>{r.remaining}</td>

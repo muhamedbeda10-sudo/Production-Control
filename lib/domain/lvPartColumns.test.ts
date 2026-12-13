@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { lvPartGroups, lvPartSum, lvPartValue, lvRowBottleneck } from "./trackerView";
+import { lvPartGroups, lvPartValue, lvRowBottleneck } from "./trackerView";
+import { lvPartSum } from "./meterBox";
 import type { LvState } from "./lv";
 import type { MbPartState } from "./meterBox";
 
