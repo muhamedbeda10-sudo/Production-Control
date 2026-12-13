@@ -4,9 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-13 evening (dev `3d6bf8d` into master: Claude works the whole app through the API (plan files, the report's Excel, accounts and flags), WhatsApp papers wait for Hermes, the chat's tables dropped)
+## 2026-12-13 evening (`7bc7e1f`, dev `3d6bf8d` into master: Claude works the whole app through the API (plan files, the report's Excel, accounts and flags), WhatsApp papers wait for Hermes, the chat's tables dropped)
 
-Deploy notes: migrations `20261222090000_waiting_papers` (a new table) and `20261223090000_drop_chat_tables` (destructive, approved on #593: drops the chat's tables, renames `AiSettings` to `AppState`); no manual backup (Beda 13-12: "ماتعملش باك اب مفيش وقت"; the tables hold chat history and usage only, no production data). After the deploy the owner deletes `ANTHROPIC_API_KEY` from Coolify.
+Deploy notes: migrations `20261222090000_waiting_papers` (a new table) and `20261223090000_drop_chat_tables` (destructive, approved on #593: drops the chat's tables, renames `AiSettings` to `AppState`); no manual backup (Beda 13-12: "ماتعملش باك اب مفيش وقت"; the tables hold chat history and usage only, no production data). After the deploy the owner deletes `ANTHROPIC_API_KEY` from Coolify. Live 13-12 at 14:55 Riyadh (the Deploy run's `/api/version` check); the app only.
 
 ### Added
 - **A plan's Excel file through the API** (#603, ADR 0076; TR, LV, MB): `POST /api/v1/files` takes a plan's .xlsx too (`?name=`), and two cards bring it in with the screens' own checks and writes: `propose_plan_file` (the monthly plan file of TR, LV or MB, reviewed and saved as Plan orders does) and `propose_weekly_plan` (the transformers' weekly delivery plan, the Orders Registry's dry run on the card, the import on Approve). The weekly import's checks moved into `importWeekly` (`lib/server/planImport.ts`), the monthly file's reading into `lib/server/planFiles.ts`, used by both the screens and the cards; `apiPhotos.ts` is now `apiFiles.ts`.
