@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-13 afternoon (dev `cde3682` into master: the app's API for Claude, papers and plan files recorded without AI, the Excel report opens in Excel with its pickers working, the assistant reads PDF / Excel files)
+
+Deploy notes: migrations `20261221090000_api_tokens` (a new table only) and `20261221093000_no_ai_imports_flag` (removes the flag's row); no manual backup (Beda 13-12: "ماتعملش باك اب مفيش وقت"; Coolify's 02:00 UTC nightly backup stands). The planner image changes only in its web build. The in-app chat's removal (#590) is not in this release.
+
 ### Added
 - **The assistant reads a PDF, Excel or CSV and saves a BoM's parts on one card** (#586, ADR 0075; TR: LV and MB have no cut parts in the Planning library). A paperclip beside the chat's camera sends a PDF (drawings, a parts list), a workbook or a CSV with the question, up to 10 MB. The assistant reads it (a PDF's pages and drawings, a workbook's sheets) with that question only, and the chat keeps it as a file. A BoM's whole cut-parts list is now one approval card (`propose_library_parts`, add or replace), checked as Admin › Planning library checks a row, numbered and saved in one go, every row in the Change history. With the seeded parts map that makes two cards for a BoM, not one per part. A standard part the drawings name but don't draw is copied from another BoM in the library that has it, or named as missing. WhatsApp still takes photos only.
 - **The app's API** (#585, ADR 0076): the owner makes an account an API token on Users (its plug button; shown once, revocable, last use listed); a program carrying it (a Claude session, through its cloud environment's network secret) runs the assistant's tools as that account at `/api/v1` (`me`, `tools`, `tools/<name>`, `cards/<id>`, `files` for a paper's photo). Migration `20261221090000_api_tokens` (a new table only). How: `docs/features/api.md`.
