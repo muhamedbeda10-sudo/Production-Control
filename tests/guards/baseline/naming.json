@@ -1,18 +1,4 @@
 {
-  "API key": {
-    "app/admin/ai/actions.ts": 1,
-    "app/api/ai/plan-import/route.ts": 1,
-    "app/api/report/read/route.ts": 1,
-    "app/tracker/page.tsx": 1,
-    "app/tracker/planUploadActions.ts": 1,
-    "components/AiAdmin.tsx": 1,
-    "lib/domain/ai.ts": 1,
-    "lib/domain/audit.ts": 1,
-    "lib/domain/photoOutput.ts": 1,
-    "lib/domain/planImport.ts": 1,
-    "lib/server/ai/agent.ts": 2,
-    "lib/server/ai/turn.ts": 1
-  },
   "balanced nest": {},
   "brought-forward units": {},
   "carry-over": {},
