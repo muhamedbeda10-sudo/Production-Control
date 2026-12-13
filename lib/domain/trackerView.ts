@@ -82,6 +82,10 @@ export function lvBottleneck(s: { required: number; punch: number; bend: number;
 export type LvPartCol = "Punching" | "Pressing" | "Bending" | "Welding" | "Painting";
 export interface LvPartGroup { part: MbPart; cols: LvPartCol[] }
 
+/** The parts in the order the sheet's MB and LV plans put them (BODY, M.D., IN.D.T, IN.D.B, BOTT, HNG COV, Glass,
+ *  Aluminum; ENCLOSURE, SKID BASE). */
+const PART_ORDER: readonly MbPart[] = ["BOX", "DOOR", "ITD", "IBD", "BTM", "HNG", "GLS", "INS", "CASE", "SKID"];
+
 /** The parts as column groups on top, as the transformers' components (Beda 13-12, #619): each part the rows carry, in
  *  the plan's order, with the stages picked; Press beside Punch where a row presses the part, Weld beside Bend where a
  *  row's plan counts it. */
@@ -91,7 +95,7 @@ export function lvPartGroups(rows: readonly { parts: readonly MbPartState[] | nu
     const g = seen.get(p.part) ?? { pressed: false, welded: false };
     seen.set(p.part, { pressed: g.pressed || p.state.punched !== undefined, welded: g.welded || p.state.weld !== undefined });
   }
-  return [...seen].map(([part, g]) => ({
+  return [...seen].sort(([a], [b]) => PART_ORDER.indexOf(a) - PART_ORDER.indexOf(b)).map(([part, g]) => ({
     part,
     cols: stages.flatMap((st): LvPartCol[] => (st === "Punching" ? (g.pressed ? ["Punching", "Pressing"] : ["Punching"]) : st === "Bending" ? (g.welded ? ["Bending", "Welding"] : ["Bending"]) : [st])),
   }));
@@ -105,19 +109,32 @@ export function lvPartValue(s: LvState, col: LvPartCol): number | null {
   return lvStageOf(s, col);
 }
 
-/** The column holding a part back (lvBottleneck), its punching split into Punch and Press where the part is pressed. */
-export function lvPartBottleneck(s: LvState): LvPartCol | null {
-  const at = lvBottleneck(s);
-  return at === "Punching" && s.punched !== undefined && s.punched >= s.required ? "Pressing" : at;
+/** The one cell holding an order back, as a transformer row's (rowBottleneck): of the parts still owed, the one least
+ *  painted, at its first step short of the order (lvBottleneck; its punching split into Punch and Press where the part
+ *  is pressed). Ties go to the earlier stage, then to the part on the left. */
+export function lvRowBottleneck(parts: readonly MbPartState[]): { part: MbPart; col: LvPartCol } | null {
+  let best: { part: MbPart; col: LvPartCol; share: number; at: number } | null = null;
+  for (const p of [...parts].sort((a, b) => PART_ORDER.indexOf(a.part) - PART_ORDER.indexOf(b.part))) {
+    const stage = lvBottleneck(p.state);
+    if (!stage) continue;
+    const share = Math.min(1, p.state.paint / p.state.required), at = LV_MAKE.findIndex(([st]) => st === stage);
+    if (best && (share > best.share || (share === best.share && at >= best.at))) continue;
+    const col: LvPartCol = stage === "Punching" && p.state.punched !== undefined && p.state.punched >= p.state.required ? "Pressing" : stage;
+    best = { part: p.part, col, share, at };
+  }
+  return best && { part: best.part, col: best.col };
 }
 
-/** A part's states summed over a BoM's orders (the group row): Press and Weld only over the orders that carry them. */
+/** A part's states summed over a BoM's orders (the group row). An order with no Press step counts its punch as pressed,
+ *  one with no Weld on its plan owes no welding (its order counted welded): the steps stay against the whole BoM. */
 export function lvPartSum(states: readonly LvState[]): LvState {
   const sum = (f: (s: LvState) => number | undefined) => {
     const xs = states.map(f).filter((x): x is number => x !== undefined);
     return xs.length ? xs.reduce((t, x) => t + x, 0) : undefined;
   };
-  const punched = sum((s) => s.punched), weld = sum((s) => s.weld);
+  const has = (f: (s: LvState) => number | undefined) => states.some((s) => f(s) !== undefined);
+  const punched = has((s) => s.punched) ? sum((s) => s.punched ?? s.punch) : undefined;
+  const weld = has((s) => s.weld) ? sum((s) => s.weld ?? s.required) : undefined;
   return {
     required: sum((s) => s.required) ?? 0, punch: sum((s) => s.punch) ?? 0, bend: sum((s) => s.bend) ?? 0, paint: sum((s) => s.paint) ?? 0, delivered: sum((s) => s.delivered) ?? 0,
     ...(punched !== undefined ? { punched } : {}), ...(weld !== undefined ? { weld } : {}),
