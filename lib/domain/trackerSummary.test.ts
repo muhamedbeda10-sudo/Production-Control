@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { filterLvTracker, filterMasterTracker, lvDoneAt, noPartsMapRows, lvWeldStats, lvStagesOf, masterDoneAt, openFirst, trackerItemStats, trackerStagesOf } from "./trackerSummary";
 import { trackerStagesFor } from "./constants";
-import { TRANSFORMERS } from "@/evals/planning/fixtures";
+import { TRANSFORMERS } from "@/tests/fixtures/planning";
 
 describe("openFirst", () => {
   const sheet = [{ id: 1, status: "open" }, { id: 2, status: "closed" }, { id: 3, status: "open" }, { id: 4, status: "closed" }];

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   prisma: {
-    aiSettings: { updateMany: vi.fn() },
+    appState: { updateMany: vi.fn() },
   },
   me: null as unknown,
   after: [] as (() => Promise<void>)[],
@@ -29,7 +29,7 @@ beforeEach(() => {
   h.after.length = 0;
   h.me = null;
   vi.stubEnv("AUTOMATIONS_TICK_SECRET", SECRET);
-  h.prisma.aiSettings.updateMany.mockResolvedValue({ count: 1 });
+  h.prisma.appState.updateMany.mockResolvedValue({ count: 1 });
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -70,7 +70,7 @@ describe("the tick route", () => {
   it("takes one tick a minute for the whole plant — a page's included", async () => {
     h.me = { id: 4 };
     vi.stubEnv("AUTOMATIONS_TICK_SECRET", "");
-    h.prisma.aiSettings.updateMany.mockResolvedValue({ count: 0 });
+    h.prisma.appState.updateMany.mockResolvedValue({ count: 0 });
     expect(await (await post()).json()).toEqual({ ok: true, ran: false, pages: true });
     expect(h.after).toHaveLength(0);
   });

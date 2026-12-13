@@ -11,7 +11,7 @@ import type { ReadTool, ToolCtx } from "./types";
 // BoM X", "what holds MO Y back", "which parts are missing" have the screen's answer. Reading alone; a fix of a parts
 // map line is the parts maps' own change.
 
-const LINE = { type: "string", enum: [...PRODUCT_LINES], description: "TR transformers, LV panels (USS / PSS) or MB meter boxes; defaults to the line selected beside this chat." } as const;
+const LINE = { type: "string", enum: [...PRODUCT_LINES], description: "TR transformers, LV panels (USS / PSS) or MB meter boxes; defaults to the line the request names (?line=)." } as const;
 
 /** The line asked, if this person sees its Plan Tracker. */
 function lineOf(i: { line?: ProductLine }, ctx: ToolCtx): ProductLine | string {

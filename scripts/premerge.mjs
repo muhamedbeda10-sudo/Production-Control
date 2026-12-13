@@ -4,8 +4,7 @@
 //
 //   1. the generated files (AI schema text, Prisma client), once;
 //   2. side by side: types, lint (errors fail, the standards' warnings do not), the unit suite (the three locks, the
-//      guards' ratchets in tests/guards, the engine time budget) and the AI reference evaluations — the package.json
-//      scripts, with --ignore-scripts so their pre-scripts do not generate the files again;
+//      guards' ratchets in tests/guards, the engine time budget) — the package.json scripts, with --ignore-scripts so their pre-scripts do not generate the files again;
 //   3. then the production build (next build) and the first-load JS budget per route (scripts/bundle-budget.mjs,
 //      docs/performance.md 3; #291), after the checks so the build does not share the CPUs with the engine budget;
 //   4. alongside 2, when the branch changes planner/ (against origin/dev, uncommitted files included): the planner's
@@ -82,7 +81,7 @@ const plannerRun = !touches("planner/") ? Promise.resolve([]) : Promise.all([
   touches(`${app}/web/`) ? runChecks([["planner web", web, { cwd: `${app}/web` }]]) : [],
 ]).then((r) => r.flat());
 
-const appResults = await runChecks(["typecheck", "lint", "test:run", "ai:eval"].map((s) => [s, `npm run -s --ignore-scripts ${s}`]));
+const appResults = await runChecks(["typecheck", "lint", "test:run"].map((s) => [s, `npm run -s --ignore-scripts ${s}`]));
 const plannerResults = await plannerRun;
 // the budget reads the build's manifests, so it runs only on a build that passed; no build when a check already failed
 const checksFailed = [...appResults, ...plannerResults].some((r) => r.code !== 0);

@@ -14,7 +14,7 @@ import { queryDatabase } from "@/lib/server/ai/tools/sql";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
 
 const user = { id: 7, name: "Sara" } as User;
-const ctx: ToolCtx = { user, hidden: new Set(), now: new Date("2026-11-13T08:00:00Z"), todayISO: "2026-11-13", conversationId: 3 };
+const ctx: ToolCtx = { user, hidden: new Set(), now: new Date("2026-11-13T08:00:00Z"), todayISO: "2026-11-13" };
 
 beforeEach(() => {
   vi.clearAllMocks();

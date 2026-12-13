@@ -44,7 +44,7 @@ export const getOrders: ReadTool<GetOrdersInput> = {
     properties: {
       mos: { ...MOS(60) },
       bom: { type: "string", minLength: 1, maxLength: 60, description: "A BOM — every order on it." },
-      line: { type: "string", enum: [...PRODUCT_LINES], description: "TR transformers, LV panels (USS / PSS) or MB meter boxes; defaults to the line selected beside this chat." },
+      line: { type: "string", enum: [...PRODUCT_LINES], description: "TR transformers, LV panels (USS / PSS) or MB meter boxes; defaults to the line the request names (?line=)." },
     },
     additionalProperties: false,
   },

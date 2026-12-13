@@ -32,7 +32,7 @@ Beda 13-12 (#592, epic #589; cards "Keep WhatsApp, I pick them up" and "Record c
 
 ## Consequences
 
-- The WhatsApp chat turn (`lib/server/ai/turn.ts`, its model calls, caps and chats) has no caller left; its code and tables go with #593.
+- The WhatsApp chat turn (`lib/server/ai/turn.ts`, its model calls, caps and chats) had no caller left; its code and tables went with #593.
 - A paper's figures land within the hour, not at once; the sender knows its number.
 - Hermes needs an account with `papers.record` on the lines it records (and the screens those rows' lines need) and a token made on Users.
 - The app has no screen of the waiting papers yet: Hermes and the API are the only way to see them.

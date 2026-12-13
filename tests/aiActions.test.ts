@@ -27,7 +27,7 @@ vi.mock("@/lib/db", () => {
     prisma: {
       aiAction: {
         create: async ({ data }: { data: Record<string, unknown> }) => {
-          const row = { id: h.nextId++, status: "proposed", result: null, error: null, toolUseId: null, reportedAt: null, decidedAt: null, ...data };
+          const row = { id: h.nextId++, status: "proposed", result: null, error: null, toolUseId: null, decidedAt: null, ...data };
           h.rows.set(row.id as number, row);
           return row;
         },
@@ -44,12 +44,12 @@ vi.mock("@/lib/db", () => {
   };
 });
 
-import { chatActions, decideAiAction, proposeTool, unreportedActions } from "@/lib/server/ai/actions";
+import { decideAiAction, proposeTool } from "@/lib/server/ai/actions";
 import type { ActionDef, AnyActionDef, ToolCtx } from "@/lib/server/ai/tools/types";
 import type { User } from "@prisma/client";
 
 const sara = { id: 7, name: "Sara" } as User;
-const ctx: ToolCtx = { user: sara, hidden: new Set(), now: new Date("2026-12-04T08:00:00Z"), todayISO: "2026-12-04", conversationId: 3, toolUseId: "toolu_1" };
+const ctx: ToolCtx = { user: sara, hidden: new Set(), now: new Date("2026-12-04T08:00:00Z"), todayISO: "2026-12-04", toolUseId: "toolu_1" };
 let data = "v1";
 const ran: string[] = [];
 const def: ActionDef<{ n: number }> = {
@@ -80,9 +80,9 @@ describe("a proposal", () => {
   it("saves a card under the model's call, valid to the end of the factory day, and does nothing else", async () => {
     const r = await tool.run({ n: 2 }, ctx);
     expect(r.ok).toBe(true);
-    expect(r.text).toContain("NOTHING has been done");
+    expect(r.text).toContain("NOTHING has changed yet: POST /api/v1/cards/1");
     expect(r.action).toMatchObject({ id: 1, toolUseId: "toolu_1", title: "Do it 2 times", status: "proposed", expiresAtISO: "2026-12-04T22:00:00.000Z" });
-    expect(h.rows.get(1)).toMatchObject({ userId: 7, conversationId: 3, tool: "propose_thing", input: { n: 2 }, snapshot: { data: "v1" } });
+    expect(h.rows.get(1)).toMatchObject({ userId: 7, tool: "propose_thing", input: { n: 2 }, snapshot: { data: "v1" } });
     expect(ran).toEqual([]);
     expect(tool).toMatchObject({ kind: "propose", serial: true, tabs: ["planning"] });
   });
@@ -158,28 +158,5 @@ describe("ADR 0061: the person's own rights", () => {
     h.keys.add("report.record");
     expect(await decideAiAction(sara, id, true, keyedDefs, new Date("2026-12-04T10:00:00Z"))).toMatchObject({ ok: true, card: { status: "executed" } });
     expect(ran).toEqual(["Sara:2 via ai"]);
-  });
-});
-
-describe("what the assistant hears at the next question", () => {
-  it("each decision once it is made — a card left past its day as expired, a run that never reported back as failed", async () => {
-    const decided = (await tool.run({ n: 2 }, ctx)).action!.id;
-    const untouched = (await tool.run({ n: 3 }, ctx)).action!.id;
-    const stuck = (await tool.run({ n: 1 }, ctx)).action!.id;
-    const waiting = (await tool.run({ n: 5 }, ctx)).action!.id;
-    await decideAiAction(sara, decided, false, defs, new Date("2026-12-04T10:00:00Z"));
-    Object.assign(h.rows.get(stuck)!, { status: "executing", decidedAt: new Date("2026-12-04T10:00:00Z") });
-    h.rows.get(waiting)!.expiresAt = new Date("2026-12-05T22:00:00Z");
-    const r = await unreportedActions(3, new Date("2026-12-05T08:00:00Z"));
-    expect(r.ids.sort()).toEqual([decided, untouched, stuck].sort());
-    expect(r.note).toContain(`#${decided} Do it 2 times: rejected by the person.`);
-    expect(r.note).toContain(`#${untouched} Do it 3 times: expired without a decision.`);
-    expect(r.note).toContain(`#${stuck} Do it 1 times: approved, but it failed — The change did not report back`);
-    expect(h.rows.get(waiting)?.status).toBe("proposed");
-  });
-  it("a reopened chat shows each card under its call, settled the same way", async () => {
-    const id = (await tool.run({ n: 2 }, ctx)).action!.id;
-    const cards = await chatActions(3, new Date("2026-12-05T08:00:00Z"));
-    expect(cards.get("toolu_1")).toMatchObject({ id, status: "expired" });
   });
 });

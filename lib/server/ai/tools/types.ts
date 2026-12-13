@@ -27,7 +27,6 @@ export interface ToolCtx {
   now: Date;
   /** The factory's working day on the factory clock (YYYY-MM-DD). */
   todayISO: string;
-  conversationId: number | null;
   line?: ProductLine;
   page?: AiPageContext | null;
   /** The time (epoch ms) a tool must return by: one that waits on a long run

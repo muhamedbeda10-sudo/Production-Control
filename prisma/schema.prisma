@@ -97,15 +97,11 @@ model User {
   updatedAt       DateTime           @updatedAt
   sessions        Session[]
   prefs           UserPref[]
-  aiAccess        AiAccess?
-  aiConversations AiConversation[]
-  aiUsage         AiUsage[]
   aiActions       AiAction[]
   aiInbox         AiInboxItem[]
   aiInboxSent     AiInboxItem[]      @relation("inboxSent")
   pushDevices     PushSubscription[]
   aiFiles         AiFile[]
-  aiFeedback      AiFeedback[]
   waMessages      WhatsAppMessage[]
   apiTokens       ApiToken[]
   waitingPapers   WaitingPaper[]
@@ -716,210 +712,57 @@ model SheetCutLog {
 // later is readable by it automatically; one holding anything private must be
 // revoked from ai_reader in the migration that creates it.
 
-// The assistant's settings — one row (id = 1), the owner's alone: the Claude
-// API key, the switch that opens it to the team, the model, and the plant's
-// monthly spend cap.
-model AiSettings {
-  id                Int       @id @default(1)
-  // On for the people the owner ticked; the owner can use it either way.
-  enabled           Boolean   @default(false)
-  // The Claude API key, AES-256-GCM encrypted (lib/server/ai/secret.ts) —
-  // never sent to a browser; the hint is its last four characters.
-  apiKeyEnc         String    @default("")
-  apiKeyHint        String    @default("")
-  // No longer read — the chat's model and effort are chatModel / chatEffort
-  // below. Kept with their data.
-  model             String    @default("claude-opus-5-5")
-  effort            String    @default("medium")
-  // The chat's model and effort, for everyone (AI assistant settings → Models).
-  chatModel         String    @default("claude-opus-5-5")
-  chatEffort        String    @default("medium")
-  // The model of a chat that still keeps a photo, a PDF or a sheet someone
-  // attached — at the chat's effort.
-  fileModel         String    @default("claude-opus-5-5")
-  // The automations' and the morning review's own model and effort.
-  autoModel         String    @default("claude-opus-5-5")
-  autoEffort        String    @default("medium")
-  // The plant's spend cap for a calendar month, in US dollars (0 = none).
-  monthlyUsd        Float     @default(0)
-  // …and for a factory day (the factory clock, lib/domain/dates.ts), in US dollars (0 = none).
-  dailyUsd          Float     @default(0)
-  // Model calls one question (or one automation run) may take.
-  maxCalls          Int       @default(14)
-  // When automations may run at all, on the factory clock: between autoFrom
-  // and autoTo ("HH:MM"; both null = any time; from > to runs over midnight),
-  // on these weekdays (0 = Sunday). A schedule that falls outside is skipped;
-  // a condition waits for the next check inside.
-  autoFrom          String?
-  autoTo            String?
-  autoWeekdays      Int[]     @default([0, 1, 2, 3, 4, 5, 6])
-  // The morning review: from this time on working days, unless paused.
-  reviewAt          String    @default("07:30")
-  reviewPaused      Boolean   @default(false)
-  // The daily planning loop, the owner's: the day's plan per department in
-  // the morning (planAt), the midday check against it (checkAt), the nightly
-  // data guard (guardAt) — each on the factory clock, off until the owner
-  // turns it on.
-  loopPaused        Boolean   @default(true)
-  planAt            String    @default("06:45")
-  checkAt           String    @default("12:30")
-  guardAt           String    @default("20:30")
-  // ai_reader's password, made by the migration that created the login and
-  // never written anywhere else.
-  dbPassword        String    @default("")
-  // The owner's brakes. actionsPaused: nothing the assistant prepares can
-  // run — no approval goes through and nothing small runs on its own.
-  // automationsPaused: no automation fires (they stay saved, and pick up
-  // again when it comes off).
-  actionsPaused     Boolean   @default(false)
-  automationsPaused Boolean   @default(false)
-  // The week (its Saturday) the assistant last suggested automation ideas
-  // for — or "week@day" while that day's try runs or after it failed: it
-  // claims the weekly round, so a busy scheduler never runs it twice.
-  ideasWeekISO      String?
-  // The automations' clock: the database's own scheduler (pg_cron) calls the
-  // tick endpoint every minute with a secret; its SHA-256 is kept here, the
-  // secret itself only in that job. lastTickAt: the last tick that ran —
-  // from that job, or from a page open somewhere when it is not set up.
-  tickSecretHash    String    @default("")
-  lastTickAt        DateTime?
-  // The factory day (YYYY-MM-DD) the morning alerts last went out for — or
-  // "day@try" while that day's run is under way: it claims the day, so a
-  // busy clock never sends them twice (lib/server/watchAlerts.ts).
-  alertsDayISO      String?
-  // How long a chat is kept after it was last used, in days: 0 (the default)
-  // keeps every chat until its owner deletes it. Set, the clock deletes the
-  // chats untouched that long — pinned ones kept; what they cost stays in
-  // AiUsage (lib/server/clock.ts).
-  chatKeepDays      Int       @default(0)
-  updatedBy         String?
-  updatedAt         DateTime  @updatedAt
+// The app's own state, one row (id = 1; was the assistant's settings until #593): the clock's claims and the
+// read-only database login's password.
+model AppState {
+  id           Int       @id @default(1)
+  // ai_reader's password (the API's query tool), made by the migration that created the login and never written
+  // anywhere else.
+  dbPassword   String    @default("")
+  // The last minute the app's clock ran (app/api/automations/tick): the first caller in a minute claims it.
+  lastTickAt   DateTime?
+  // The factory day (YYYY-MM-DD) the morning alerts last went out for — or "day@try" while that day's run is under
+  // way: it claims the day, so a busy clock never sends them twice (lib/server/watchAlerts.ts).
+  alertsDayISO String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 }
 
-// Who besides the owner may use the assistant, and how much of the month's
-// spend is theirs (0 = no cap of their own — the plant's cap still holds).
-model AiAccess {
-  userId     Int      @id
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  enabled    Boolean  @default(true)
-  monthlyUsd Float    @default(0)
-  // The person's own cap for a factory day (0 = none of their own).
-  dailyUsd   Float    @default(0)
-  updatedAt  DateTime @updatedAt
-}
 
-// One conversation with the assistant. Its messages are kept exactly as the
-// API sent and took them — tool calls, results and thinking blocks included
-// — because a conversation is only ever appended to, never rewritten.
-model AiConversation {
-  id        Int         @id @default(autoincrement())
-  userId    Int
-  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title     String
-  model     String
-  // kept at the top of the person's list
-  pinned    Boolean     @default(false)
-  // the what-if this chat is working on (keep_scenario) — what the next
-  // what-if starts from; null for none (the plant as it stands)
-  scenario  Json?
-  // where its questions come from: "app" (the chat) | "whatsapp" (the person's WhatsApp, one chat per factory day; ADR 0064)
-  channel   String      @default("app")
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
-  messages  AiMessage[]
-  actions   AiAction[]
-  files     AiFile[]
 
-  @@index([userId, updatedAt])
-}
 
-model AiMessage {
-  id             Int            @id @default(autoincrement())
-  conversationId Int
-  conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  role           String // user | assistant
-  content        Json // the API's content blocks
-  createdAt      DateTime       @default(now())
-
-  @@index([conversationId, id])
-}
-
-/// A file a person attached in the assistant's chat — a sheet the assistant
-/// reads, and the app's own importer runs on once its import is approved.
-/// The person's alone and their chat's; kept a fortnight (lib/domain/
-/// aiFiles.ts), then cleared.
+/// A paper's photo an account sent through the API (POST /api/v1/files, ADR 0076): read back by its id when
+/// propose_record_papers keeps it as the recording's paper. The account's alone; kept a fortnight, then cleared by
+/// the app's clock (lib/server/clock.ts).
 model AiFile {
   id             Int             @id @default(autoincrement())
   userId         Int
   user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  // the chat it was sent in — null until it goes with a question
-  conversationId Int?
-  conversation   AiConversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   name           String
-  kind           String // excel | csv | image | pdf
+  kind           String // image
   type           String // the media type it is kept as
   size           Int
-  // what the model counted a photo or PDF as when it was attached — how many
-  // of a chat's files go again with each question; null for a sheet, or a
-  // file that could not be counted then
-  tokens         Int?
   sha256         String
   data           Bytes
   createdAt      DateTime        @default(now())
 
   @@index([userId, createdAt])
-  @@index([conversationId])
   @@index([createdAt])
 }
 
-// Every question asked and what it cost: the tokens of all the calls it took
-// (one per database look-up) and their price in US dollars. What the monthly
-// caps are counted against; kept when a conversation or an account is deleted.
-model AiUsage {
-  id               Int       @id @default(autoincrement())
-  at               DateTime  @default(now())
-  // kept (unnamed) when the account is deleted — the month's spend stands
-  userId           Int?
-  user             User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
-  conversationId   Int?
-  model            String
-  question         String
-  calls            Int       @default(0)
-  queries          Int       @default(0)
-  inputTokens      Int       @default(0)
-  outputTokens     Int       @default(0)
-  cacheReadTokens  Int       @default(0)
-  cacheWriteTokens Int       @default(0)
-  costUsd          Float     @default(0)
-  error            String?
-  // How long the question took: until the first word of the answer reached
-  // the person (null: none did), and in all — what AI settings shows.
-  firstTokenMs     Int?
-  totalMs          Int?
-  // Null while the question is being answered: one at a time per person,
-  // so a burst of questions cannot run past the caps before they are counted.
-  finishedAt       DateTime?
-
-  @@index([at])
-  @@index([userId, at])
-  // a chat's questions read by conversation (the table goes with #593)
-  @@index([conversationId, id])
-}
 
 // One change the assistant prepared — the proposal the person approves, and
 // the record of what it did. It never writes on its own authority: approved,
 // it runs the app's own action for the change as the person it acts for, so
 // their permissions decide and the app's usual audit columns name them,
-// marked "(AI)". Kept when the chat is deleted: this is the assistant's log.
+// marked "(AI)". This is the assistant's log; since #593 every card is made through the API.
 model AiAction {
   id             Int             @id @default(autoincrement())
   createdAt      DateTime        @default(now())
   // the person it acts for — who approves it, whose permissions it runs with
   userId         Int
   user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  conversationId Int?
-  conversation   AiConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
-  // the model's tool call that proposed it — places the card in the chat
+  // the call that proposed it: "api_<uuid>" for a card made through the API (only those are decided there)
   toolUseId      String?
   tool           String
   input          Json
@@ -944,40 +787,11 @@ model AiAction {
   undo           Json?
   undoOfId       Int?
   undoneAt       DateTime?
-  // when the outcome was told to the assistant (at the person's next question)
-  reportedAt     DateTime?
 
   @@index([userId, createdAt])
-  @@index([conversationId])
   @@index([status, expiresAt])
 }
 
-// What a person thought of one of the assistant's answers: a thumbs up or
-// down, and for a down what was wrong or what the right answer is. The owner
-// reads them on AI settings → Quality and turns a lesson into a playbook rule
-// or a quality check. The question and the answer are kept as they were, so
-// the note still reads when the chat is deleted.
-model AiFeedback {
-  id             Int      @id @default(autoincrement())
-  // kept (unnamed) when the account goes
-  userId         Int?
-  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  conversationId Int?
-  // which answer of the chat: its place among the chat's answers (0 = the first)
-  turn           Int
-  rating         String // up | down
-  note           String   @default("")
-  question       String
-  answer         String
-  model          String   @default("")
-  status         String   @default("new") // new | done
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  @@unique([conversationId, turn])
-  @@index([status, createdAt])
-  @@index([userId])
-}
 
 // What the assistant sends a person: a report, a message someone sent them
 // through the assistant, a suggestion with its changes ready to approve (actionIds — the AiAction rows, the person's own to decide). The
@@ -1666,9 +1480,9 @@ model LibFinRate {
   updatedAt   DateTime @updatedAt
 }
 
-// One message the factory's WhatsApp number took from a registered person (ADR 0064): kept so a message Meta sends
-// again is answered once, and so Change history shows who reached the assistant from WhatsApp and when. A number
-// that is not on an account is not kept (it gets nothing). The words and the photo live in the chat (AiMessage, AiFile).
+// One message the factory's WhatsApp number took from a registered person (ADR 0079): kept so a message Meta sends
+// again is answered once, and so Change history shows who sent papers on WhatsApp and when. A number that is not on
+// an account is not kept (it gets nothing). The photo or the words live on its waiting paper (WaitingPaper).
 model WhatsAppMessage {
   id             Int      @id @default(autoincrement())
   // Meta's id of the message ("wamid…"): one row per message, whatever Meta repeats
@@ -1681,9 +1495,6 @@ model WhatsAppMessage {
   via            String   @default("meta")
   // received | answered | ignored | failed
   status         String   @default("received")
-  // the chat it went into; the card a button decided
-  conversationId Int?
-  actionId       Int?
   error          String?
   // the relay's answer as sent back (string[]), so a repeated message gets the same one
   replies        Json?

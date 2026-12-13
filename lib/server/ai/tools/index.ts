@@ -51,9 +51,6 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
 // exports and the one the registry hands out stay the same object
 export const AI_TOOLS: readonly AiTool[] = AI_TOOL_GROUPS.flatMap((g) => g.tools.map((t) => Object.assign(t, { domain: g.domain })));
 
-/** The read tools' titles — how a look-up reads in the chat's history (a proposal shows as its card). */
-export const READ_TOOL_TITLES: Readonly<Record<string, string>> = Object.fromEntries(AI_TOOLS.filter((t) => t.kind === "read").map((t) => [t.name, t.title]));
-
 /** The tools this person's assistant gets, in the fixed order: on the screens they see, and (given `user`) needing no
  *  key of the access matrix they do not hold (ADR 0061: the person's own rights). */
 export function toolsFor(o: { hidden: ReadonlySet<string>; user?: User }): AiTool[] {

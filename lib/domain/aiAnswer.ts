@@ -1,15 +1,7 @@
-// What an answer carries besides its words — pure, for the chat, the inbox
-// and the printout alike:
+// What an answer carries besides its words — pure, for the inbox and the printout alike:
 //
-//   followups   the next questions the assistant offers, as a fenced block
-//               in the language "followups" holding a JSON list of short
-//               strings; the chat draws them as buttons under the answer
-//               and never as text. A report or a printout drops them.
-//   questions   what the assistant needs the person to decide before it goes
-//               on, as a fenced block in the language "questions" holding a
-//               JSON list of { question, options, multi }; the chat opens
-//               them in a pop-up to pick from (or write any other answer)
-//               and sends the picks back as the person's next message.
+//   hidden      the old chat's follow-up and question blocks (fenced "followups" / "questions"), kept in older
+//               answers: never drawn as text, dropped from a printout.
 //   printable   what a printout carries by default: what was asked for —
 //               not the assistant's own warnings and tips, its notes, the
 //               scope strip or a quoted question — the suggestions only when
@@ -17,61 +9,11 @@
 //   scope       the line "Scope: …" the assistant closes a numerical answer
 //               with (the line, the period, when the data was read) — drawn
 //               as a quiet strip wherever the answer is read, never as prose.
-//   depth       how hard one question is worked: the model and its effort
-//               and the calls it may take — the owner's, for everyone
-//               (AI assistant settings → Models).
 
-import { AI_CALLS_RANGE, DEFAULT_AI_MODEL, aiModel, isAiEffort, type AiEffort } from "./ai";
 import { oneLine } from "./text";
 import { calloutOf, sectionOf, withoutLeadingEmoji } from "./aiTable";
 
-export const AI_FOLLOWUPS_MAX = 3;
-const FOLLOWUP_MAX_CHARS = 160;
-
-const FOLLOWUPS_FENCE = /```(?:followups|follow-ups|follow_ups)[ \t]*\r?\n([\s\S]*?)```[ \t]*(?:\r?\n|$)/gi;
-
-/** The follow-up questions in an answer — the LAST block wins, each a short
- *  line, at most AI_FOLLOWUPS_MAX, duplicates dropped. Anything that is not
- *  a list of strings is ignored, never trusted to be well formed. */
-export function followupsOf(text: string): string[] {
-  let last: string | null = null;
-  for (const m of text.matchAll(FOLLOWUPS_FENCE)) last = m[1];
-  if (last === null) return [];
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(last.trim());
-  } catch {
-    // one question a line is taken too — a model may skip the brackets
-    parsed = last.split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim()).filter(Boolean);
-  }
-  const list = Array.isArray(parsed) ? parsed : [];
-  const out: string[] = [];
-  for (const q of list) {
-    if (typeof q !== "string") continue;
-    const s = q.replace(/\s+/g, " ").trim().replace(/^["'“”]+|["'“”]+$/g, "").trim();
-    if (!s || s.length > FOLLOWUP_MAX_CHARS || out.some((x) => x.toLowerCase() === s.toLowerCase())) continue;
-    out.push(s);
-    if (out.length >= AI_FOLLOWUPS_MAX) break;
-  }
-  return out;
-}
-
-/** The answer without its follow-up and question blocks — what is printed,
- *  sent as a report, copied or rated. While it streams, a block still being
- *  written is cut off at its opening so the JSON never flashes as text. */
-export function withoutFollowups(text: string, streaming = false): string {
-  let out = text.replace(CHAT_FENCE, "");
-  if (streaming) out = out.replace(CHAT_OPEN, "");
-  return out.replace(/\n{3,}/g, "\n\n").trimEnd();
-}
-
-// ------------------------------------------------------------- questions
-
-/** The most questions one pop-up asks, and the most options one offers. */
-export const AI_QUESTIONS_MAX = 4;
-export const AI_QUESTION_OPTIONS_MAX = 6;
-const QUESTION_MAX_CHARS = 200;
-const OPTION_MAX_CHARS = 100;
+// ------------------------------------------------------------- hidden blocks
 
 /** A fenced block's language the answer never draws as text — the follow-ups
  *  and the questions — also while its name is still being streamed ("```follo"). */
@@ -80,83 +22,8 @@ export function isHiddenFence(lang: string): boolean {
   if (/^(?:follow[-_]?ups|questions|choices)$/.test(l)) return true;
   return (l.length > 0 && "followups".startsWith(l)) || (l.length >= 3 && ("questions".startsWith(l) || "choices".startsWith(l)));
 }
-const QUESTIONS_FENCE = /```(?:questions|choices)[ \t]*\r?\n([\s\S]*?)```[ \t]*(?:\r?\n|$)/gi;
-/** Either block — the chat's own, never text — and one still being written. */
+/** Either block — the old chat's own, never text. */
 const CHAT_FENCE = /```(?:follow[-_]?ups|questions|choices)[ \t]*\r?\n[\s\S]*?```[ \t]*(?:\r?\n|$)/gi;
-const CHAT_OPEN = /```(?:follow[-_]?ups|questions|choices)[ \t]*(?:\r?\n[\s\S]*)?$/i;
-
-export interface AiQuestion {
-  question: string;
-  /** What to pick from, the likely pick first — none: the answer is written. */
-  options: string[];
-  /** Several options may be picked. */
-  multi: boolean;
-}
-
-/** One line of a question or an option — too long is not shortened but dropped. */
-const cleanLine = (v: unknown, max: number): string | null => {
-  if (typeof v !== "string" && typeof v !== "number") return null;
-  const s = oneLine(String(v), Number.MAX_SAFE_INTEGER);
-  return s && s.length <= max ? s : null;
-};
-
-/** The questions an answer asks — the LAST block wins, at most
- *  AI_QUESTIONS_MAX, each with up to AI_QUESTION_OPTIONS_MAX distinct
- *  options. Anything not shaped as a question is dropped, never trusted. */
-export function questionsOf(text: string): AiQuestion[] {
-  let last: string | null = null;
-  for (const m of text.matchAll(QUESTIONS_FENCE)) last = m[1];
-  if (last === null) return [];
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(last.trim());
-  } catch {
-    return [];
-  }
-  const list = Array.isArray(parsed) ? parsed : parsed && typeof parsed === "object" ? [parsed] : [];
-  const out: AiQuestion[] = [];
-  for (const raw of list) {
-    if (!raw || typeof raw !== "object") continue;
-    const r = raw as Record<string, unknown>;
-    const question = cleanLine(r.question ?? r.q ?? r.text, QUESTION_MAX_CHARS);
-    if (!question || out.some((x) => x.question === question)) continue;
-    const given = Array.isArray(r.options) ? r.options : Array.isArray(r.choices) ? r.choices : [];
-    const options: string[] = [];
-    for (const o of given) {
-      const s = cleanLine(o, OPTION_MAX_CHARS);
-      if (s && !options.some((x) => x.toLowerCase() === s.toLowerCase())) options.push(s);
-      if (options.length >= AI_QUESTION_OPTIONS_MAX) break;
-    }
-    out.push({ question, options, multi: (r.multi ?? r.multiple) === true && options.length > 1 });
-    if (out.length >= AI_QUESTIONS_MAX) break;
-  }
-  return out;
-}
-
-/** What the person answered one question with: the options picked and
- *  anything they wrote themselves. */
-export interface AiQuestionAnswer {
-  picked: string[];
-  other: string;
-}
-
-/** The person's answers as the message that goes back to the assistant — one
- *  question alone as its answer, several as "question: answer" lines; the
- *  questions left unanswered left out. Empty when nothing was answered. */
-export function answersText(questions: readonly AiQuestion[], answers: readonly (AiQuestionAnswer | undefined)[]): string {
-  const lines: { q: string; a: string }[] = [];
-  questions.forEach((q, i) => {
-    const a = answers[i];
-    if (!a) return;
-    const picked = a.picked.filter((p) => q.options.includes(p));
-    const other = a.other.replace(/\s+/g, " ").trim();
-    const parts = [...picked, ...(other ? [other] : [])];
-    if (parts.length > 0) lines.push({ q: q.question, a: parts.join(", ") });
-  });
-  if (lines.length === 0) return "";
-  if (questions.length === 1) return lines[0].a;
-  return lines.map((l) => `${l.q}: ${l.a}`).join("\n");
-}
 
 // ------------------------------------------------------------- printing
 
@@ -290,24 +157,6 @@ export function scopeLineOf(line: string): string | null {
 
 // ------------------------------------------------------------- sharing
 
-/** A chat's name in the list, at most. */
-export const AI_CONVERSATION_TITLE_MAX = 80;
-
-/** The most chats one click deletes or pins. */
-export const AI_CHATS_BULK_MAX = 200;
-
-/** The chats a bulk delete or pin names: whole positive ids, each once, at
- *  most AI_CHATS_BULK_MAX — anything else from the browser is dropped. */
-export function chatIdsOf(ids: unknown): number[] {
-  if (!Array.isArray(ids)) return [];
-  const out = new Set<number>();
-  for (const id of ids) {
-    if (typeof id === "number" && Number.isInteger(id) && id > 0) out.add(id);
-    if (out.size >= AI_CHATS_BULK_MAX) break;
-  }
-  return [...out];
-}
-
 /** A link an answer may draw: an in-app path only — nothing outside the
  *  app, no protocol-relative or control characters. */
 export const safeHref = (href: string) => href.startsWith("/") && !href.startsWith("//") && !/[\\\u0000-\u001f\u007f]/.test(href) && href.length <= 500;
@@ -315,7 +164,7 @@ export const safeHref = (href: string) => href.startsWith("/") && !href.startsWi
 /** An answer as plain text (a saved report's title): no chart or follow-up
  *  blocks, the Markdown marks off, a table as lines. */
 export function chatTextOf(markdown: string): string {
-  return withoutFollowups(markdown)
+  return markdown.replace(CHAT_FENCE, "")
     .replace(/```[a-z-]*\s*\n[\s\S]*?```/gi, "")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$\n?/gm, "")
@@ -339,71 +188,6 @@ export function reportTitleOf(markdown: string): { title: string | null; body: s
   const title = m && oneLine(withoutLeadingEmoji(chatTextOf(m[1])), AI_REPORT_TITLE_MAX);
   if (!m || !title) return { title: null, body: markdown };
   return { title, body: markdown.slice(m[0].length).replace(/^\s*\n/, "") };
-}
-
-// ------------------------------------------------------------------ depth
-
-/** The chat's model and effort until the owner sets them (AI assistant
- *  settings → Models, the same for everyone): the strongest model at medium
- *  effort. */
-export const DEFAULT_CHAT_MODEL = DEFAULT_AI_MODEL;
-export const DEFAULT_CHAT_EFFORT: AiEffort = "medium";
-
-/** The model, effort and calls of one question from the chat's settings
- *  (AI assistant settings → Models; anything unknown falls back to the defaults). Extra-high and max effort
- *  get half again the calls, up to the cap: they look more things up. The
- *  chat route hands it the files' model for a chat that still keeps a file. */
-export function chatPlan(o: { model?: unknown; effort?: unknown; maxCalls: number }): { model: string; effort: AiEffort; maxCalls: number } {
-  const model = aiModel(typeof o.model === "string" ? o.model : DEFAULT_CHAT_MODEL).id;
-  const effort = isAiEffort(o.effort) ? o.effort : DEFAULT_CHAT_EFFORT;
-  const maxCalls = effort === "xhigh" || effort === "max" ? Math.min(AI_CALLS_RANGE.max, Math.ceil(o.maxCalls * 1.5)) : o.maxCalls;
-  return { model, effort, maxCalls };
-}
-
-// --------------------------------------------------------- page suggestions
-
-/** The questions offered on an empty chat, by the screen open beside it —
- *  a question the person is likely to have there, in both languages the
- *  plant writes. The default set is for any other screen. */
-export const AI_PAGE_SUGGESTIONS: Record<string, string[]> = {
-  tracker: [
-    "لخصلي الخطة الشهرية حسب الفلاتر الظاهرة، بالإنجاز والمتبقي ومصادر الأرقام",
-    "Which lines of the weekly plan are behind, and at which stage?",
-    "إيه أكتر الأوردرات اللي هتتأخر عن الـ delivery وليه؟",
-  ],
-  closeout: ["إيه الـ MOs اللي مستنية تتقفل على السيستم؟", "Which Close-out rows still need their MO typed?", "لخصلي إقفالات الشهر بالمكوّن"],
-  shifts: [
-    "ليه كفاءة اللحام قلت؟",
-    "قارن أداء TR وLV بالساعات المعيارية آخر 7 أيام",
-    "كام تانك 630 kVA اتلحم الشهر ده مقابل الخطة؟",
-    "How many USS and LSS panels were painted this month against the plan?",
-    "Which machine stops cost the most hours this week, by cause — and which machines are stopped now?",
-    "إيه الأيام اللي فيها إنتاج من غير ساعات عمالة أو العكس؟",
-    "مين غايب النهارده في كل قسم؟",
-  ],
-  orders: ["إيه الأوردرات اللي اتضافت الشهر ده ومش في أي خطة؟", "Which orders have no delivery date?"],
-};
-
-export const AI_DEFAULT_SUGGESTIONS: string[] = [
-  "لخصلي الخطة الشهرية حسب الفلاتر الظاهرة، بالإنجاز والمتبقي ومصادر الأرقام",
-  "اعملي مراجعة بداية اليوم للخط المختار واقترح أهم 3 أولويات بالأسباب",
-  "راجع جاهزية توقعات المحولات ووضح البيانات الناقصة قبل ما نعتمد عليها",
-  "إيه الـ MOs اللي مستنية تتقفل على السيستم؟",
-  "قارن إنتاج آخر 7 أيام بالفترة اللي قبلها ووضح فرص التحسين",
-];
-
-/** Whether a screen has questions of its own on an empty chat. */
-export const hasPageSuggestions = (tabId: string | null): boolean => !!tabId && (AI_PAGE_SUGGESTIONS[tabId]?.length ?? 0) > 0;
-
-/** The suggestions for a screen, then the defaults it does not repeat — up to `max`. */
-export function suggestionsFor(tabId: string | null, max = 6): string[] {
-  const own = (tabId && AI_PAGE_SUGGESTIONS[tabId]) || [];
-  const out = [...own];
-  for (const q of AI_DEFAULT_SUGGESTIONS) {
-    if (out.length >= max) break;
-    if (!out.includes(q)) out.push(q);
-  }
-  return out.slice(0, max);
 }
 
 // ── codes inside Arabic ─────────────────────────────────────────────────────

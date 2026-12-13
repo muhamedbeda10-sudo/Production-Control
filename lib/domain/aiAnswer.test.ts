@@ -1,22 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AI_CHATS_BULK_MAX, AI_QUESTIONS_MAX, AI_QUESTION_OPTIONS_MAX, AI_REPORT_TITLE_MAX, AI_DEFAULT_SUGGESTIONS, answersText, asksForSuggestions, chatIdsOf, printPartsOf, printableOf, questionsOf, chatPlan, chatTextOf, followupsOf, reportTitleOf, hasPageSuggestions, ltrRuns, scopeLineOf, safeHref, suggestionsFor, withoutFollowups } from "./aiAnswer";
-
-describe("follow-up questions in an answer", () => {
-  it("reads the JSON list of the last followups block, at most three, no duplicates", () => {
-    const text = 'Done.\n\n```followups\n["إيه اللي واقف في اللحام؟", "Which tanks failed?", "which tanks failed?", "Four", "Five"]\n```\n';
-    expect(followupsOf(text)).toEqual(["إيه اللي واقف في اللحام؟", "Which tanks failed?", "Four"]);
-  });
-  it("takes one question a line when the brackets are missing, and ignores anything else", () => {
-    expect(followupsOf("```followups\n- Why?\n2. How?\n```")).toEqual(["Why?", "How?"]);
-    expect(followupsOf('```followups\n{"a":1}\n```')).toEqual([]);
-    expect(followupsOf("no block")).toEqual([]);
-  });
-  it("strips the block from what is printed, and a half-written one while streaming", () => {
-    expect(withoutFollowups('Answer.\n\n```followups\n["A"]\n```\n')).toBe("Answer.");
-    expect(withoutFollowups("Answer.\n\n```followups\n[\"A\"", true)).toBe("Answer.");
-    expect(withoutFollowups("Answer.\n\n```chart\n{}\n```", true)).toBe("Answer.\n\n```chart\n{}\n```");
-  });
-});
+import { AI_REPORT_TITLE_MAX, asksForSuggestions, chatTextOf, printPartsOf, printableOf, reportTitleOf, ltrRuns, scopeLineOf, safeHref } from "./aiAnswer";
 
 describe("the scope line", () => {
   it("reads a Scope line, in either language, and nothing else", () => {
@@ -31,56 +14,12 @@ describe("the scope line", () => {
       expect(safeHref(bad), JSON.stringify(bad)).toBe(false);
     }
   });
-  it("drops a follow-up longer than a line", () => {
-    expect(followupsOf(`\`\`\`followups\n["${"x".repeat(161)}", "Short"]\n\`\`\``)).toEqual(["Short"]);
-  });
-});
-
-describe("the model and effort of a question", () => {
-  it("takes what the person picked, and the strongest model at high effort when nothing was", () => {
-    expect(chatPlan({ maxCalls: 14 })).toEqual({ model: "claude-opus-5-5", effort: "medium", maxCalls: 14 });
-    expect(chatPlan({ model: "claude-haiku-5-5", effort: "low", maxCalls: 14 })).toEqual({ model: "claude-haiku-5-5", effort: "low", maxCalls: 14 });
-    expect(chatPlan({ model: "claude-3-retired", effort: "ultra", maxCalls: 14 })).toEqual({ model: "claude-opus-5-5", effort: "medium", maxCalls: 14 });
-  });
-  it("extra-high and max effort get half again the calls, up to the cap", () => {
-    expect(chatPlan({ effort: "xhigh", maxCalls: 14 })).toEqual({ model: "claude-opus-5-5", effort: "xhigh", maxCalls: 21 });
-    expect(chatPlan({ effort: "max", maxCalls: 28 }).maxCalls).toBe(30);
-  });
-});
-
-describe("the suggestions on an empty chat", () => {
-  it("puts the screen's own questions first, then the defaults, six in all", () => {
-    const s = suggestionsFor("closeout");
-    expect(s[0]).toContain("MOs");
-    expect(s).toHaveLength(6);
-    expect(new Set(s).size).toBe(6);
-    expect(suggestionsFor(null)).toEqual(AI_DEFAULT_SUGGESTIONS);
-    expect(hasPageSuggestions("closeout")).toBe(true);
-    expect(hasPageSuggestions("worklist.painting")).toBe(false); // the Floor pages left the app
-    expect(hasPageSuggestions("analytics")).toBe(false);
-    expect(hasPageSuggestions(null)).toBe(false);
-    expect(suggestionsFor("nowhere", 4)).toEqual(AI_DEFAULT_SUGGESTIONS.slice(0, 4));
-  });
 });
 
 describe("an answer as plain text", () => {
   it("drops charts and follow-ups, and flattens tables and marks", () => {
     const md = "**Ten late**.\n\n| MO | Days |\n|---|---:|\n| 4471 | 3 |\n\n```chart\n{\"type\":\"kpi\"}\n```\n\n> ⚠️ Check it\n\n```followups\n[\"Why?\"]\n```";
     expect(chatTextOf(md)).toBe("Ten late.\n\nMO · Days\n4471 · 3\n\n⚠️ Check it");
-  });
-});
-
-describe("chatIdsOf", () => {
-  it("keeps whole positive ids once each and drops the rest", () => {
-    expect(chatIdsOf([3, 3, 7, 0, -2, 1.5, "4", null, Number.NaN, 9])).toEqual([3, 7, 9]);
-  });
-  it("reads nothing from what is not a list", () => {
-    expect(chatIdsOf("1,2")).toEqual([]);
-    expect(chatIdsOf(undefined)).toEqual([]);
-  });
-  it("stops at the bulk limit", () => {
-    const many = Array.from({ length: AI_CHATS_BULK_MAX + 50 }, (_, i) => i + 1);
-    expect(chatIdsOf(many)).toHaveLength(AI_CHATS_BULK_MAX);
   });
 });
 
@@ -105,36 +44,6 @@ describe("an answer's own name, for its printout", () => {
   });
   it("keeps a long name to the printout's length", () => {
     expect(reportTitleOf(`# ${"x".repeat(300)}`).title).toHaveLength(AI_REPORT_TITLE_MAX);
-  });
-});
-
-describe("questions the assistant asks", () => {
-  const text = 'I need two things first.\n\n```questions\n[{"question":"Which month?","options":["October","November","october"]},{"q":"Which lines?","choices":["TR","LV"],"multi":true},{"question":"How many?"}]\n```\n';
-  it("reads the last block: options deduplicated, multi only with options to pick", () => {
-    expect(questionsOf(text)).toEqual([
-      { question: "Which month?", options: ["October", "November"], multi: false },
-      { question: "Which lines?", options: ["TR", "LV"], multi: true },
-      { question: "How many?", options: [], multi: false },
-    ]);
-  });
-  it("caps the questions and the options, and ignores anything not shaped as a question", () => {
-    const many = Array.from({ length: 9 }, (_, i) => ({ question: `Q${i}`, options: Array.from({ length: 9 }, (_, j) => `o${j}`) }));
-    const got = questionsOf("```questions\n" + JSON.stringify(many) + "\n```");
-    expect(got).toHaveLength(AI_QUESTIONS_MAX);
-    expect(got[0].options).toHaveLength(AI_QUESTION_OPTIONS_MAX);
-    expect(questionsOf("```questions\nnot json\n```")).toEqual([]);
-    expect(questionsOf('```questions\n[1, "x", {"options":["a"]}]\n```')).toEqual([]);
-    expect(questionsOf("no block")).toEqual([]);
-  });
-  it("is never shown, copied or printed as text, even while it streams", () => {
-    expect(withoutFollowups(text)).toBe("I need two things first.");
-    expect(withoutFollowups("Which one?\n\n```questions\n[{\"quest", true)).toBe("Which one?");
-  });
-  it("sends the answers back: one question as its answer, several as lines, the unanswered left out", () => {
-    const qs = questionsOf(text);
-    expect(answersText(qs.slice(0, 1), [{ picked: ["November"], other: "" }])).toBe("November");
-    expect(answersText(qs, [{ picked: ["October"], other: "" }, { picked: ["TR", "LV", "Bogus"], other: " only  tanks " }, undefined])).toBe("Which month?: October\nWhich lines?: TR, LV, only tanks");
-    expect(answersText(qs, [{ picked: [], other: "  " }])).toBe("");
   });
 });
 

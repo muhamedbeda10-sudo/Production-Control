@@ -5,7 +5,6 @@
   "close-out": {
     "components/CloseoutClient.tsx": 2,
     "components/TraceView.tsx": 3,
-    "lib/domain/aiAnswer.ts": 1,
     "lib/server/ai/guides/core.ts": 2,
     "lib/server/ai/guides/floor.ts": 1
   },

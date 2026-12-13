@@ -1,5 +1,7 @@
 # Production-control assistant
 
+Since 13-12 the app has no chat (ADR 0077): these read tools and cards are what the project's Claude and Hermes reach through the API (`docs/features/api.md`); "the chat" below is the API's caller.
+
 The assistant supports decisions by reading the app's live data through its read-only tools — and the cutting planner's comparisons and what-ifs, which save nothing — and answering in the chat (feature 12, `docs/features/12-ai-assistant.md`).
 It can review the plan, read output, holds, shifts, machine stops and material, and explain what it finds.
 It changes nothing itself. For the cutting planner it can prepare an approval card — build the week plan with a plan and nesting method, or accept a plan whose release check passes in full — and the change runs only when the person taps Approve, as them, under the app's own permissions. Every other change the person makes on the screen it belongs to.
@@ -40,26 +42,9 @@ A read may come back as `{data, links}`: the app's own addresses of the screens 
 The model uses them when it links to a screen; it is told not to add source lists or citation anchors to an answer, and never to invent a link or a record id.
 When two reads disagree, the answer explains the difference in scope or time rather than picking a convenient number.
 
-## Reference benchmark
+## Reference cases
 
-`npm run ai:eval` (`vitest.ai-eval.config.mts`, `evals/**/*.eval.ts`) runs two suites on synthetic data, with no database and no API key; CI runs it on every update.
-`evals/planning/planning.eval.ts` checks `get_tracker_summary` on 18 reference cases: TR/LV defaults, months and carryover, search, holds, completion, urgency, LV product/family filters, OSP, excluded components and empty results.
-Expected totals are fixed reference values, not calculated by the implementation being tested.
-`evals/agent/agent.eval.ts` scripts the model's calls, so it measures everything around the model: the figures the tools hand it, a remaining quantity, two months read apart, one BOM's MOs kept apart, a missing order answered as missing, two disagreeing reads both kept, and that a person without a screen cannot read its table through SQL — and that no tool can change anything.
-The offline reports leave model accuracy and cost unset: calculation tests do not measure a language model's answers.
-
-An optional live run uses the actual agent, prompt, input validation and read-only summary tool, with synthetic loaders and no database:
-
-```sh
-AI_EVAL_LIVE=1 npm run ai:eval
-```
-
-Supply `ANTHROPIC_API_KEY` securely in the process environment; never commit it.
-Optional settings: `AI_EVAL_MODEL` (an app-supported model), `AI_EVAL_LIMIT` (1–6, default 3), `AI_EVAL_BUDGET_USD` (default 1), and `AI_EVAL_REPORT` (default `/tmp/prod-planner-ai-evaluation.json`).
-The budget stops later questions once the estimate reaches it; it is not a hard provider spending cap.
-Each question permits up to three model calls and a 60-second deadline.
-The live score checks the reference totals and that the read tool was used, and records question latency and estimated token cost from the app's price table, not a provider invoice.
-It does not benchmark production database latency, every tool, or unrestricted natural-language quality.
+`tests/aiPlanningReference.test.ts` (the unit suite) checks `get_tracker_summary` on 18 reference cases of synthetic data (`tests/fixtures/planning.ts`): TR/LV defaults, months and carryover, search, holds, completion, urgency, LV product/family filters, OSP, excluded components and empty results. Expected totals are fixed reference values, not calculated by the implementation being tested. The model-side evaluations (`npm run ai:eval`, `evals/`) left with the chat (#593): the app calls no model.
 
 ## Useful next capabilities
 

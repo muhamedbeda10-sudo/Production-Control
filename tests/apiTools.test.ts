@@ -44,13 +44,13 @@ describe("ADR 0076: the API runs the assistant's tools", () => {
     h.run.mockResolvedValueOnce({ ok: true, text: '{"units":3}', links: [{ label: "Log", href: "/log" }] });
     const r = await read(await apiRunTool(user, "get_day", { day: "2026-12-12" }, "LV"));
     expect(r).toEqual({ status: 200, body: { ok: true, text: '{"units":3}', data: { units: 3 }, links: [{ label: "Log", href: "/log" }], card: null } });
-    expect(h.run.mock.calls[0][1]).toMatchObject({ user, conversationId: null, line: "LV" });
+    expect(h.run.mock.calls[0][1]).toMatchObject({ user, line: "LV" });
   });
   it("ADR 0077: is open to any account its token works as, with no assistant switch", async () => {
     expect((await apiToolList(user)).status).toBe(200);
   });
   it("marks a call's card as the API's, and answers a fixed sentence for a thrown error", async () => {
-    h.run.mockResolvedValueOnce({ ok: true, text: "for the chat's model", action: { id: 9, title: "Void row 3" } });
+    h.run.mockResolvedValueOnce({ ok: true, text: "Card #9 prepared. POST /api/v1/cards/9 runs it.", action: { id: 9, title: "Void row 3" } });
     const r = await read(await apiRunTool(user, "get_day", { day: "2026-12-12" }, null));
     expect(h.run.mock.calls.at(-1)![1].toolUseId).toMatch(/^api_/);
     expect(r.body).toMatchObject({ card: { id: 9 }, text: expect.stringContaining("POST /api/v1/cards/9") });
