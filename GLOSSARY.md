@@ -123,11 +123,6 @@ Trace's drawing of one **BoM** (or one **MO**) down to each part: its MOs, each 
 _Avoid_: BOM tree (alone), routing map
 _Arabic_: خريطة البوم
 
-**Reserved loose part**:
-Pieces of a **Key part** recorded for an **MO** (or pooled onto it, ADR 0050) that are not yet in a whole **Unit**; they wait for the other key parts. The report's Sources tab lists them per MO with the pieces still short.
-_Avoid_: loose (alone), leftover, spare
-_Arabic_: قطع محجوزة سايبة
-
 **Achievement**:
 How far an **MO** is, from 0 to 100%: the average of its **Components**, each the average of its making **Stages**.
 _Avoid_: progress, completion

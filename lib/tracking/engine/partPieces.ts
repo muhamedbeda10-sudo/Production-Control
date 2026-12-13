@@ -1,6 +1,6 @@
 // Pieces of an MO component made of several parts (Parts #, D098, D200): pieces done per part, whole units of the key
 // parts, the loose pieces left over, the day's loose pieces (H5 S2).
-import { N, lc, str, type Cell, blank, col, eq, isNum, shortName, trimS } from "./values";
+import { N, lc, str, type Cell, blank, col, eq, isNum, trimS } from "./values";
 import { bomKey, isNK, moNo, numsOf } from "./stages";
 import type { Bucket, OrderStage, PartsMap, Sums, Route, CalcNum, PcsGot, BucketState, Order, LogRow, PartsProgress, Shift, ReportDay, LogView } from "./types";
 import { PLAN } from "./layout";
@@ -141,7 +141,7 @@ export function dayPiecesOf(ctx: DayPiecesOfDeps) {
       nos.sort(function (a, c) { return a - c; });
       const st = bucketState(b, RD * 2 + 1);
       const own = { units: doneIn(b, SHF || ''), left: dayLoose(b, SHF || '') }; const lp = own.left.reduce(function (t, x) { return t + x[1]; }, 0);
-      const raw = own.left.map(function (x) { return { q: x[1], nm: b.conv ? str(b.part) : 'Part ' + x[0] + (legName[lc(str(b.part) + '|' + x[0])] ? ' ' + shortName(legName[lc(str(b.part) + '|' + x[0])]) : '') }; }); // short name: no '(HV / LV)' notes
+      const raw = own.left.map(function (x) { return { q: x[1], nm: b.conv ? str(b.part) : 'Part ' + x[0] + (legName[lc(str(b.part) + '|' + x[0])] ? ' ' + legName[lc(str(b.part) + '|' + x[0])].replace(/\s*\([^)]*\)/g, '') : '') }; }); // short name: no '(HV / LV)' notes
       out.push({ bk: bk, line: b.line, fg: b.fg, key: b.pinMO, model: b.model, ref: b.pinMO ? 'MO ' + b.ref.replace(/^.*MO\//i, '') : b.model, part: b.part, stage: b.stage, nos: nos, q: q, unitsCum: st.units, missing: st.missing, of: st.nums.length, units: own.units, leftPcs: lp, left: raw });
     });
     return out;
