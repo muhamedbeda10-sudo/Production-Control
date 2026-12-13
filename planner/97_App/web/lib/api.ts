@@ -43,6 +43,7 @@ export interface FinRow {
   Units: number | null; Panels: number | null;
 }
 export interface Plan {
+  app_run: boolean;
   path: string;
   name: string;
   title: string | null;
