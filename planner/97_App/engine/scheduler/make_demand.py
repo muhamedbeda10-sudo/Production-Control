@@ -1,7 +1,7 @@
 # Scheduler entry for the demand-file runner (run_thu.py calls "make_demand.py rates" then "make_demand.py").
 # Copied by the app into a plan folder <CL>/90_Plans/<plan>/ next to run_thu.py + nonest.py; reads sched_params.json
-# from that folder and writes what make_demand.py wrote: _run/plan/sched.json, sets_plan.csv, demand_days.csv,
-# demand_all.csv, plus schedule_report.json (objectives, KPIs per day, late units).
+# from that folder and writes the plan: _run/plan/sched.json, sets_plan.csv, demand_days.csv, demand_all.csv and
+# schedule_report.json (the score's measures, KPIs per day, late units).
 # D074 (D035 same inputs = same plan): the scheduler code is PINNED in the plan folder (_scheduler/, copied from
 # 99_Scripts/tx/scheduler on the folder's first run), so a later code change cannot change a re-run of this folder; the
 # code + input hashes are written to schedule_report.json 'inputs' (fingerprint) for every run.
@@ -124,9 +124,7 @@ def main():
 
     rate = S.read_rates(RUNPLAN)
     cap, short = S.scenario_args(P)
-    W = S.weights_of(P)
-    print('weights (delivery, sets, sheets):', W, '| tracker:', P.get('tracker_file') or '-',
-          '| cutting due = weekly plan date -', int(P.get('lead_days', S.LEAD_DAYS)), 'days')
+    print('tracker:', P.get('tracker_file') or '-', '| cutting due = weekly plan date -', int(P.get('lead_days', S.LEAD_DAYS)), 'days')
     BK = os.path.join(HERE, 'batch_k.json')                       # D211: batch per model, written by run_thu.py (batch_study.py)
     if os.path.exists(BK): P['batch_k'] = json.load(open(BK, encoding='utf-8'))
     CAP = S.capacity_of(P)
@@ -135,7 +133,9 @@ def main():
     # ADR 0056: a What-if's laser down used in the plan (a scheduler pinned by a preview made before it has none)
     laser = S.laser_of(P, RUNPLAN, start) if hasattr(S, 'laser_of') else None
     if laser: print('laser down (ADR 0056):', json.dumps(laser.info()))
-    rep = S.solve(orders, need, rate, start, W, P.get('priority_first') or [], cap, short, mo_of, lead_days=int(P.get('lead_days', S.LEAD_DAYS)),
+    # a scheduler pinned by a preview made before ADR 0073 takes the score's weights as an argument (D035: its own code)
+    W = (S.weights_of(P),) if hasattr(S, 'weights_of') else ()
+    rep = S.solve(orders, need, rate, start, *W, P.get('priority_first') or [], cap, short, mo_of, lead_days=int(P.get('lead_days', S.LEAD_DAYS)),
                   **({'laser': laser} if laser else {}), **CAP)
     rep['inputs'] = INP
     FITR = rep.get('fit')                   # ADR 0067: a fit_nesting plan's own block (None for every other method)
@@ -206,5 +206,5 @@ def main():
     print(pd.DataFrame(rep['sets_plan']).pivot_table(index='model', columns='day', values='sets', aggfunc='sum', sort=False).fillna(0).astype(int).to_string())
 
 
-if __name__ == '__main__':      # Windows spawns worker processes for the seed search
+if __name__ == '__main__':
     main()

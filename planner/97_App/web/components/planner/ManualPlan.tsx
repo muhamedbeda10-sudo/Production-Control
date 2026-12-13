@@ -13,11 +13,11 @@ import { num, signed } from "@/lib/format";
 import { Badge } from "@/components/Badge";
 
 // D190 manual plan (Beda 04-12, grill of 14 answers on spec #54): Beda places the units of each order line on the days
-// himself. The editor opens on the best automatic plan (or any method, or empty), checks the day limits, TN + TC and the
-// totals at once in the page, and asks the engine (core/manual_plan.check) for its rules and the numbers next to the four
-// methods. Units past the week go on the days after the week end (not built). Laptop: drag a card; phone: Move.
+// himself. The editor opens on the automatic plan (Batch by model, ADR 0073; or the saved draft, or empty), checks the
+// day limits, TN + TC and the totals at once in the page, and asks the engine (core/manual_plan.check) for its rules and
+// the numbers next to that plan. Units past the week go on the days after the week end (not built). Laptop: drag a card;
+// phone: Move.
 
-const METHOD_TITLE = Object.fromEntries(PLAN_METHODS.map((m) => [m.id, m.title])) as Record<AutoPlanMethod, string>;
 const MEASURES: { key: ManualCheck["compare"]["rows"][number]["measure"]; label: string; digits?: number }[] = [
   { key: "complete_sets_week", label: "Complete sets in the week" },
   { key: "late_units", label: "Late units" },
@@ -86,7 +86,7 @@ export function ManualPlan({ base, blocked, onBuild, building }: {
         <button type="button" className="btn btn-primary" onClick={start} disabled={starting || !!blocked}>
           {starting ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <ArrowRightLeft size={15} aria-hidden />}Open the manual editor
         </button>
-        <span className="text-xs text-muted">{blocked ?? "Plans the four methods first (about 1–2 minutes), then opens on the best one."}</span>
+        <span className="text-xs text-muted">{blocked ?? "Plans the week by Batch by model first, then opens on that plan."}</span>
       </div>
       {startErr && <Alert tone="bad">{startErr}</Alert>}
     </div>
@@ -98,7 +98,7 @@ export function ManualPlan({ base, blocked, onBuild, building }: {
     </div>
   );
   if (!session.data) return session.error ? <Alert tone="bad">{session.error}</Alert> : (
-    <p className="text-sm text-muted inline-flex items-center gap-2"><Loader2 size={14} className="animate-spin" aria-hidden />Planning the four methods for the editor…</p>
+    <p className="text-sm text-muted inline-flex items-center gap-2"><Loader2 size={14} className="animate-spin" aria-hidden />Planning the week for the editor…</p>
   );
   return <Editor key={id} s={session.data} onBuild={onBuild} building={building} toast={toast} />;
 }
@@ -162,7 +162,7 @@ function Editor({ s, onBuild, building, toast }: { s: ManualSession; onBuild: (l
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-xs font-semibold text-muted flex flex-col gap-1">Start from
           <select className="ctl" value={from} onChange={(e) => startFrom(e.target.value)}>
-            {PLAN_METHODS.map((m) => <option key={m.id} value={m.id}>{m.title}{m.id === s.best ? " (best)" : ""}</option>)}
+            {PLAN_METHODS.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
             {s.draft && <option value="draft">Saved draft</option>}
             <option value="empty">Empty (place every unit yourself)</option>
           </select>
@@ -363,14 +363,14 @@ function Issues({ local, line, fresh, checking, checkErr }: {
 }
 
 function Compare({ r }: { r: ManualCheck }) {
-  const methods = PLAN_METHODS.map((m) => m.id);
+  const auto = PLAN_METHODS.find((m) => m.id === r.compare.best)?.title ?? r.compare.best;      // the automatic plan the layout is set against (ADR 0073: Batch by model)
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm tabnum">
-        <caption className="text-start text-xs text-muted pb-1">Your plan next to the four methods (sheets: estimate before nesting). Best method = {METHOD_TITLE[r.compare.best]}; green = the best value of each measure.</caption>
+        <caption className="text-start text-xs text-muted pb-1">Your plan next to the automatic plan, {auto} (sheets: estimate before nesting). Green = your plan is better, red = worse.</caption>
         <thead><tr className="text-xs text-muted">
-          <th className="text-start font-semibold p-1">Measure</th><th className="text-end p-1">Manual</th><th className="text-end p-1">vs best</th>
-          {methods.map((m) => <th key={m} className={`text-end p-1 ${m === r.compare.best ? "text-brand-ink" : ""}`}>{METHOD_TITLE[m]}</th>)}
+          <th className="text-start font-semibold p-1">Measure</th><th className="text-end p-1">Manual</th><th className="text-end p-1">Difference</th>
+          <th className="text-end p-1">{auto}</th>
         </tr></thead>
         <tbody>
           {MEASURES.map(({ key, label, digits }) => {
@@ -378,14 +378,11 @@ function Compare({ r }: { r: ManualCheck }) {
             if (!row) return null;
             const good = row.delta === 0 ? "" : (row.better === "higher") === row.delta > 0 ? "text-ok-fg" : "text-bad-fg";
             const f = (v: number) => num(v, digits ?? 0);
-            const vals = methods.map((m) => row.methods[m]);
-            const top = row.better === "higher" ? Math.max(...vals) : Math.min(...vals);     // the best automatic value of this measure
             return (
               <tr key={key} className="border-t">
                 <td className="p-1">{label}</td><td className="p-1 text-end font-semibold">{f(row.manual)}</td>
                 <td className={`p-1 text-end font-semibold ${good}`}>{signed(row.delta, digits ?? 0)}</td>
-                {methods.map((m) => <td key={m} className={`p-1 text-end ${row.methods[m] === top ? "font-semibold text-ok-fg" : "text-muted"}`}
-                  title={row.methods[m] === top ? "Best automatic value" : undefined}>{f(row.methods[m])}</td>)}
+                <td className="p-1 text-end text-muted">{f(row.best)}</td>
               </tr>
             );
           })}

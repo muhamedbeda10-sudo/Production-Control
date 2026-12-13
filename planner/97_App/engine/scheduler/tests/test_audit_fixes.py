@@ -36,7 +36,7 @@ class Audit(unittest.TestCase):
         self.assertEqual(cap[D0], dict(CF=0, TC=0, TN=0, CB=0))
         orders = [dict(model='M1', so='S1', mo='A', open=dict(CF=5, TC=5, TN=5, CB=5), due_given=D0, kind='day', src='t', row=1)]
         sets = S.make_sets(orders, {}, ())
-        Pb = S.Problem(sets, [{} for _ in sets], D0, (1, 1, 1), cap)
+        Pb = S.Problem(sets, [{} for _ in sets], D0, cap, method=S.DEFAULT_METHOD)
         days = Pb.fill(list(range(len(sets))))
         self.assertEqual(days[0], [])                        # nothing on the 0-capacity day
         self.assertEqual(sum(len(d) for d in days), len(sets))
@@ -56,7 +56,7 @@ class Audit(unittest.TestCase):
 
     def test_report_counts_units(self):
         orders = [dict(model='M1', so='S1', mo='A', open=dict(CF=2, TC=2, TN=2, CB=2), due_given=D0, kind='day', src='t', row=1)]
-        rep = S.solve(orders, {}, {}, D0, (1, 1, 1), workers=1, cb_own=True)
+        rep = S.solve(orders, {}, {}, D0, cb_own=True)
         self.assertEqual(rep['per_day'][0]['complete_sets'], 2)
         self.assertEqual(sum(x['sets'] for x in rep['sets_plan']), 2)
 

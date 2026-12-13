@@ -49,8 +49,8 @@ describe("propose_build_plan", () => {
   });
 
   it("makes a card on the week's plan with the planner's defaults made explicit", async () => {
-    const p = (await build.prepare({ plan_method: "complete_sets", nest_method: "operator" }, ctx)) as Proposal;
-    expect(p.title).toBe("Build the week plan — Complete sets first + Operator");
+    const p = (await build.prepare({ plan_method: "by_model", nest_method: "operator" }, ctx)) as Proposal;
+    expect(p.title).toBe("Build the week plan — By model + Operator");
     expect(p.snapshot).toEqual({ demand_id: "D1", start_date: "2026-12-05", first: [], lead_days: 4, per_day_units: null });
     expect(p.changes.find((c) => c.label === "First cutting day")?.after).toBe("2026-12-05");
     expect(calls.some((c) => c.url === "/api/run/start")).toBe(false);
@@ -66,12 +66,12 @@ describe("propose_build_plan", () => {
     expect(await build.recheck!({}, p.snapshot)).toMatch(/changed/);
   });
   it("approved, starts one build WITH nesting on the card's inputs — never an accept", async () => {
-    const input = { plan_method: "least_scrap", nest_method: "hybrid", first: ["14002E13M13"], per_day_units: { default: 25 } };
+    const input = { plan_method: "by_model", nest_method: "hybrid", first: ["14002E13M13"], per_day_units: { default: 25 } } as const;
     const p = (await build.prepare(input, ctx)) as Proposal;
     const said = await build.execute(input, ctx.user, p.snapshot);
     expect(calls.find((c) => c.url === "/api/run/start")?.body).toEqual({
-      demand_id: "D1", mode: "auto", per_day: 0, nesting: true, weights: "balanced", scenario: null, nest_settings: null,
-      start_date: "2026-12-05", first: ["14002E13M13"], lead_days: 4, per_day_units: { default: 25 }, plan_method: "least_scrap", nest_method: "hybrid",
+      demand_id: "D1", nesting: true, scenario: null, nest_settings: null,
+      start_date: "2026-12-05", first: ["14002E13M13"], lead_days: 4, per_day_units: { default: 25 }, plan_method: "by_model", nest_method: "hybrid",
     });
     expect(said).toContain("R20261204-101500");
     expect(calls.some((c) => c.url.includes("accept"))).toBe(false);

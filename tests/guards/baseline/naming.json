@@ -11,8 +11,8 @@
   },
   "complete sets": {
     "components/TraceView.tsx": 1,
-    "lib/domain/plannerAdvice.ts": 2,
-    "lib/server/ai/guides/planner.ts": 3,
+    "lib/domain/plannerAdvice.ts": 1,
+    "lib/server/ai/guides/planner.ts": 2,
     "lib/server/ai/tools/planner.ts": 2,
     "lib/server/ai/tools/tracker.ts": 1
   },

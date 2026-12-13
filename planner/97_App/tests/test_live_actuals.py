@@ -137,7 +137,7 @@ class Pull(unittest.TestCase):
 
 class BuildWaits(unittest.TestCase):
     def start(self):
-        return runner.start(dict(library_root=tempfile.mkdtemp()), 'd.xlsx', 'auto', 0, '2026-12-07', [], False)
+        return runner.start(dict(library_root=tempfile.mkdtemp()), 'd.xlsx', '2026-12-07', [], False)
 
     def test_connected_the_build_waits_for_the_plan_on_the_machines(self):
         with mock.patch.object(runner, 'reap_excel'), mock.patch.object(runner, 'pull_actuals', return_value=[]), \

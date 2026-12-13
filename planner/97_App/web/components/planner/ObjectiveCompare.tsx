@@ -9,9 +9,9 @@ import { Alert } from "@/components/primitives";
 import { useToast } from "@/components/Toast";
 import { COMPARE_METHODS, NEST_METHODS } from "@/components/planner/Methods";
 
-// Compare the methods (Beda 03-12, D079-D081): the same demand planned once per plan method (in parallel, scheduler
-// only; the four and Fit the nesting, ADR 0067, with the sheets a day typed on this page), each with the fast rough
-// nesting preview of the four nesting methods. A comparison made before ADR 0067 has no Fit the nesting row.
+// Compare the methods (Beda 03-12, D080-D081; ADR 0073): the same demand planned once per plan method (in parallel,
+// scheduler only; Batch by model and Fit the nesting, ADR 0067, with the sheets a day typed on this page), each with the
+// fast rough nesting preview of the four nesting methods. A comparison made before ADR 0067 has no Fit the nesting row.
 // Sheets are the rectangle preview before the true-shape nesting. Click a cell to use that plan + nesting method.
 
 type PlanCol = { label: string; hint?: string; get: (k: CompareKpis) => number | null | undefined; better: "low" | "high"; digits?: number };
@@ -98,7 +98,7 @@ export function MethodCompare({ body, blocked, plan, nest, onPick }: {
                             <button type="button" className={`btn btn-sm ${chosen ? "btn-primary" : "btn-ghost"} tabnum`} aria-pressed={chosen}
                               title={`Use ${p.title} + ${n.title}: ${t.sheets} sheets (true-area bound ${t.lower_bound}), scrap ${t.scrap_pct}%, ${t.programs} programs`}
                               onClick={() => onPick(p.id, n.id)}>
-                              {chosen && <Check size={12} aria-hidden />}{t.sheets}<span className="text-muted font-normal">· {num(t.scrap_pct, 1)}% · {t.programs}p</span>
+                              {chosen && <Check size={12} aria-hidden />}{t.sheets}<span className={chosen ? "font-normal" : "text-muted font-normal"}>· {num(t.scrap_pct, 1)}% · {t.programs}p</span>
                             </button>
                           ) : r?.error ? "" : "—"}
                         </td>

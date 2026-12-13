@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Boxes, CalendarClock, FileSpreadsheet, Flag, ListOrdered, Target, Terminal } from "lucide-react";
-import { api, ApiError, type BuildDays, type NestMethod, type PlanMethod, type RunRow, type RunStatus, type Scenario, type Weights } from "@/lib/api";
+import { api, ApiError, type BuildDays, type NestMethod, type PlanMethod, type RunRow, type RunStatus, type Scenario } from "@/lib/api";
 import { useApi, useNextWorkDay, usePoll } from "@/lib/useApi";
 import { isFriday, modeText, stamp } from "@/lib/format";
 import { planHref } from "@/lib/plan";
@@ -13,7 +13,7 @@ import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/Data
 import { Alert, Ltr, PageTitle, SectionCard, PageSection } from "@/components/primitives";
 import { NestOptions } from "@/components/NestSettingsCard";
 import type { NestValues } from "@/lib/api";
-import { DayLimit, dayUnitsBody, dayUnitsValid, defaultDayUnits, DemandPicker, DemandPreviewView, LeadDays, leadValid, PriorityPicker, StartDate, TrackerPicker, WeekSheetPicker, WeeklyPlanNote, weightsValid } from "@/components/planner/Inputs";
+import { DayLimit, dayUnitsBody, dayUnitsValid, defaultDayUnits, DemandPicker, DemandPreviewView, LeadDays, leadValid, PriorityPicker, StartDate, TrackerPicker, WeekSheetPicker, WeeklyPlanNote } from "@/components/planner/Inputs";
 import { MethodCompare } from "@/components/planner/ObjectiveCompare";
 import { BuildDaysPicker, buildDaysValid, FIT_DEFAULT, FIT_INVALID, FitSettingsPicker, fitValid, NestMethodPicker, PlanMethodPicker } from "@/components/planner/Methods";
 import { FitPicksPicker } from "@/components/planner/FitPicks";
@@ -37,7 +37,6 @@ export default function NewPlan() {
   const [sheet, setSheet] = useState(""); // weekly plan workbook: WEEK-nn sheet ("" = newest)
   const pickDemand = (id: string) => { setDemandId(id); setSheet(""); };
   const [trackerId, setTrackerId] = useState("");
-  const weights: Weights = "balanced";        // D079: the plan method sets the objective (kept for the what-if)
   const [planMethod, setPlanMethod] = useState<PlanMethod>("by_model");
   // D190: Production Control's "Manual plan" opens this page on the manual method (?method=manual)
   useEffect(() => {
@@ -93,7 +92,6 @@ export default function NewPlan() {
     demandId && preview.data && !preview.data.ok && "The demand file has errors",
     !start && "Select the first day",
     fri && "The first day cannot be a Friday",
-    !weightsValid(weights) && "All custom objective weights are zero",
     !buildDaysValid(buildDays) && "Days to build: 1–31",
     fitBad,
     !leadValid(leadDays) && "Cutting lead must be 0–30 days",
@@ -113,10 +111,10 @@ export default function NewPlan() {
   const manualFor = JSON.stringify(manualBase);
   const [manual, setManual] = useState<{ key: string; layout: Layout } | null>(null);
   const manualDays = planMethod === "manual" && manual?.key === manualFor ? manual.layout : null;
-  const body = { demand_id: demandId, start_date: start, first, weights, tracker_id: trackerId || null, lead_days: leadDays, sheet: sheet || null,
+  const body = { demand_id: demandId, start_date: start, first, tracker_id: trackerId || null, lead_days: leadDays, sheet: sheet || null,
     per_day_units: dayUnitsBody(dayUnits), plan_method: planMethod, nest_method: nestMethod, build_days: buildDays,
     ...(manualDays ? { manual_days: manualDays } : {}), ...(fitOn ? { fit: fitBody(fit) } : {}) };
-  const autoKey = demandId && preview.data?.ok && start && !fri && leadValid(leadDays) && dayUnitsValid(dayUnits) && weightsValid(weights) && buildDaysValid(buildDays) && !pending.length
+  const autoKey = demandId && preview.data?.ok && start && !fri && leadValid(leadDays) && dayUnitsValid(dayUnits) && buildDaysValid(buildDays) && !pending.length
     && (planMethod !== "manual" || manualDays) && !fitBad ? JSON.stringify([body, applied]) : null;
   const [auto, setAuto] = useState<{ key: string; runId: string | null; error: string | null; tries: number } | null>(null);
   if (autoKey && auto?.key !== autoKey) setAuto({ key: autoKey, runId: null, error: null, tries: 0 });
@@ -125,7 +123,7 @@ export default function NewPlan() {
     fireRef.current = () => {
       const key = autoKey;
       if (!key) return;
-      api.runStart({ ...body, mode: "auto", per_day: 0, nesting: false, scenario: applied, nest_settings: null }).then(
+      api.runStart({ ...body, nesting: false, scenario: applied, nest_settings: null }).then(
         (r) => { setAuto((a) => (a?.key === key ? { ...a, runId: r.run_id } : a)); loadStatus(); },
         (e: Error) => setAuto((a) => (a?.key !== key ? a
           : e instanceof ApiError && e.status === 409 ? { ...a, tries: a.tries + 1, error: a.tries + 1 >= 3 ? e.message : null }
@@ -195,7 +193,7 @@ export default function NewPlan() {
         </div>
       </SectionCard>
 
-      <div className="grid gap-3 sm:gap-4 xl:grid-cols-2 items-start">
+      <div className="grid grid-cols-1 gap-3 sm:gap-4 xl:grid-cols-2 items-start">{/* one column that cannot grow past the screen: a wide table scrolls inside its card */}
         <SectionCard icon={Target} title="2. Plan method, nesting method and days" description="Every method keeps the hard rules: 30 of each assembly per day, nothing after its due day, TN + TC of one MO on the same day, one week, backlog first. Fit the nesting is the one exception: it cuts later units ahead over the 30, and its sheets a day can move a set later (both listed on the plan).">
           <div className="space-y-3">
             <PlanMethodPicker value={planMethod} onChange={setPlanMethod} />
@@ -207,7 +205,7 @@ export default function NewPlan() {
               body={demandId && preview.data?.ok && dayUnitsValid(dayUnits) ? { demand_id: demandId, start_date: start, first, tracker_id: trackerId || null, lead_days: leadDays, sheet: sheet || null, per_day_units: dayUnitsBody(dayUnits), nest_method: nestMethod, ...(fitValid(fit) ? { fit: fitBody(fit, fitOn) } : {}) } : null} />
           </div>
         </SectionCard>
-        <div className="flex flex-col gap-3 sm:gap-4 min-w-0">
+        <div className="flex flex-col gap-3 sm:gap-4">
           <SectionCard icon={CalendarClock} title="3. Due dates, start and day limit">
             <div className="space-y-4">
               <WeeklyPlanNote preview={preview.data} />

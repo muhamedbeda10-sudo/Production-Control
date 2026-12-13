@@ -9,10 +9,11 @@ import { SHEET_ITEMS } from "@/lib/domain/constants";
 import { normMo, typedMo } from "@/lib/domain/mo";
 import { dateFromDayNumber, dayNumber, factoryToday, isFridayISO, parseISODate, toISODate, MONTH_SHORT, WEEKDAY_SHORT } from "@/lib/domain/dates";
 
-/** The engine's methods (97_App/core/runner.py PLAN_METHODS / NEST_METHODS), in its order. */
-export const PLAN_METHODS = ["as_file", "by_model", "complete_sets", "least_scrap", "fit_nesting"] as const;
-/** The methods the Manual plan session plans beside the person's Day layout (the engine's four; Fit the nesting is not
- *  one of them: its days may pass the day's units, ADR 0067). */
+/** The engine's methods the assistant plans and compares with (97_App/core/runner.py OBJECTIVES / NEST_METHODS; Manual has
+ *  its own tools), in its order. ADR 0073: one way to plan, by_model, and the opt-in Fit the nesting. */
+export const PLAN_METHODS = ["by_model", "fit_nesting"] as const;
+/** The automatic plan the Manual plan session sets beside the person's Day layout (Fit the nesting is not one: its
+ *  days may pass the day's units, ADR 0067). */
 export const MANUAL_BASE_METHODS = PLAN_METHODS.filter((m) => m !== "fit_nesting");
 export const NEST_METHODS = ["operator", "repeat_fill", "hybrid", "auto"] as const;
 type PlanMethod = (typeof PLAN_METHODS)[number];
@@ -90,8 +91,7 @@ export const fitRefusal = (planMethod: string | null | undefined, fit?: FitSetti
 export const PLAN_ASSY = SHEET_ITEMS;
 
 export const PLAN_METHOD_LABEL: Readonly<Record<string, string>> = {
-  as_file: "As file (oven order)", by_model: "By model", complete_sets: "Complete sets first", least_scrap: "Least scrap",
-  fit_nesting: "Fit the nesting (sheets a day)",
+  by_model: "By model", fit_nesting: "Fit the nesting (sheets a day)",
 };
 export const NEST_METHOD_LABEL: Readonly<Record<NestMethod, string>> = {
   operator: "Operator", repeat_fill: "Repeat + fill gaps (default)", hybrid: "Full mixed hybrid", auto: "Auto",

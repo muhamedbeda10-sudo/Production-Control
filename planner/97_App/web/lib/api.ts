@@ -109,6 +109,7 @@ export interface DemandPreview {
     undated: { model: string; mo: string; row: number }[]; not_in_library: { model: string; mo: string; row: number }[] };
 }
 export interface RunRow {
+  /** mode / per_day: every build is "auto" (ADR 0073); "sets" / "sheets" are rows of the fixed split per day, removed */
   run_id: string; created_at: string; demand_file: string; mode: "auto" | "sets" | "sheets" | string; per_day: string;
   start_date: string; priority_first: string; nesting: "yes" | "no" | string; folder: string;
   status: "running" | "done" | "release_failed" | "failed" | string; exit_code: string; seconds: string; excel: string; release: string;
@@ -121,8 +122,6 @@ export interface RunStatus {
   progress?: string; elapsed_s?: number | null;
 }
 
-export type Preset = "balanced" | "delivery" | "sets" | "sheets";
-export type Weights = Preset | [number, number, number];
 export interface UrgentOrder { model: string; so: string; TN?: number; CB?: number; TC?: number; CF?: number; due: string }
 /** complete units of each assembly cut per day (engine contract 03-12; a missing assembly uses default) */
 export type DayUnits = Partial<Record<"default" | Assy, number>>;
@@ -133,8 +132,9 @@ export interface Shortage { material: string; thk: number; size: string; until: 
 export interface LaserDown { machine: string; from: string; to: string }
 export interface Scenario { urgent?: UrgentOrder[]; capacity?: CapacityChange[]; shortage?: Shortage[]; laser_down?: LaserDown[] }
 
-// ---------------------------------------------------------------- D079-D082 plan / nesting methods, build days
-export type AutoPlanMethod = "as_file" | "by_model" | "complete_sets" | "least_scrap";
+// ---------------------------------------------------------------- plan / nesting methods (ADR 0073, D080), build days (D082)
+/** ADR 0073: Batch by model, the one automatic way to plan */
+export type AutoPlanMethod = "by_model";
 /** ADR 0067: by_model's plan, each day held to the sheets a day and filled with whole later BoMs (its settings: FitSettings) */
 export type FitPlanMethod = "fit_nesting";
 /** the plan methods a comparison plans side by side */
@@ -269,9 +269,9 @@ export interface PlanPicks {
 }
 
 export interface RunStartBody {
-  demand_id: string; mode: "auto" | "sets"; per_day?: number; start_date: string; first: string[];
+  demand_id: string; start_date: string; first: string[];
   per_day_units?: DayUnits | null;
-  nesting: boolean; weights: Weights; tracker_id?: string | null; scenario?: Scenario | null;
+  nesting: boolean; tracker_id?: string | null; scenario?: Scenario | null;
   /** nesting choices of this run, written to nest_settings.json before the build starts */
   nest_settings?: NestValues | null;
   /** D067: cutting due = weekly plan date minus this many days */
@@ -295,7 +295,7 @@ export interface ManualIssue {
   level: "error" | "warning"; rule: string; text: string; date: string | null; model: string | null; so: string | null; mo: string | null;
   assy: string | null; units: number | null;
 }
-export interface ManualCompareRow { measure: keyof ManualSummary; manual: number; best: number; delta: number; better: "higher" | "lower"; methods: Record<AutoPlanMethod, number> }
+export interface ManualCompareRow { measure: keyof ManualSummary; manual: number; best: number; delta: number; better: "higher" | "lower" }
 export interface ManualCheck {
   ok: boolean; errors: number; warnings: number; issues: ManualIssue[]; summary: ManualSummary; per_day: SimDay[];
   compare: { best: AutoPlanMethod; rows: ManualCompareRow[] };
@@ -340,11 +340,11 @@ export interface SimLaserNotes { source: string; speed_pct: Record<string, numbe
 export type SimLasers = { base: SimLaserPlan; scenario?: SimLaserPlan; notes?: SimLaserNotes | null; error?: undefined } | { error: string };
 export interface SimResult { base: SimPlan; scenario: SimPlan; moved: SimMoved[]; seconds: number; need_rows?: number; lasers?: SimLasers }
 export interface SimParams {
-  demand_file: string; tracker_file: string | null; start_date: string; weights: Weights; priority_first: string[];
+  demand_file: string; tracker_file: string | null; start_date: string; priority_first: string[];
   scenario: Scenario; demand_id?: string; tracker_id?: string | null;
 }
 export interface SimStatus { sim_id: string | null; running: boolean; result?: SimResult; params?: SimParams; error?: string }
-export interface SimStartBody { demand_id: string; start_date: string; first: string[]; weights: Weights; tracker_id?: string | null; scenario?: Scenario | null; lead_days?: number; sheet?: string | null; per_day_units?: DayUnits | null; nest?: boolean; fit?: FitSettings | null }
+export interface SimStartBody { demand_id: string; start_date: string; first: string[]; tracker_id?: string | null; scenario?: Scenario | null; lead_days?: number; sheet?: string | null; per_day_units?: DayUnits | null; nest?: boolean; fit?: FitSettings | null }
 
 export interface CompareKpis extends SimKpis { complete_sets_total?: number; complete_sets_per_day?: number; due_infeasible_sets?: number }
 export interface CompareRow {

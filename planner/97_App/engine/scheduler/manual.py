@@ -181,30 +181,29 @@ def _rules(P, days, day_of):
 
 
 def evaluate(sets, vec, start, layout, cap=None, shortage=None, per_day_units=None, week_end=None,
-             week_priority='backlog_first', mo_of=lambda m, s: '-', weights=(1, 1, 1), laser=None):
+             week_priority='backlog_first', mo_of=lambda m, s: '-', laser=None):
     """sets = make_sets output (or their units), vec = sheets per (model, assy) per block. -> the report of the layout as
-    scheduler.report gives it for an automatic method, plus 'issues' and 'ok' (no error)."""
+    scheduler.report gives it for the automatic method, plus 'issues' and 'ok' (no error)."""
     units = sets if all(len(s['assy']) == 1 and 'src_set' in s for s in sets) else unit_sets(sets, mo_of)
     V = S.set_vectors(units, vec)
-    P = S.Problem(units, V, start, tuple(weights), cap, shortage, per_day_units=per_day_units, week_end=week_end, week_priority=week_priority,
+    P = S.Problem(units, V, start, cap, shortage, per_day_units=per_day_units, week_end=week_end, week_priority=week_priority,
                   laser=laser)
     days, issues = place(P, layout)
     obj = P.objectives(days)
     rep = S.report(P, days, [], obj, mo_of)
-    rep['kpis']['plan_method'] = 'manual'
-    rep.update(seed='manual', score=None, weights=list(weights), issues=issues,
+    rep.update(seed=S.MANUAL, score=None, weights=list(S.WEIGHTS), issues=issues,
                ok=not any(i['level'] == ERROR for i in issues),
                errors=sum(1 for i in issues if i['level'] == ERROR), warnings=sum(1 for i in issues if i['level'] == WARNING))
     return rep
 
 
-def solve_manual(orders, need, rate, start, weights, priority_first=(), cap=None, shortage=None, mo_of=lambda m, s: '-', log=print,
+def solve_manual(orders, need, rate, start, priority_first=(), cap=None, shortage=None, mo_of=lambda m, s: '-', log=print,
                  lead_days=S.LEAD_DAYS, per_day_units=None, week_end=None, week_priority='backlog_first', cb_own=True, manual_days=None,
                  laser=None):
     """scheduler.solve for plan_method = manual: the layout must keep every hard rule, else the build stops."""
     if not manual_days: raise ManualPlanError('plan method manual: no layout (manual_days) in sched_params')
     sets = S.make_sets(orders, need, priority_first, lead_days, cb_own)
-    rep = evaluate(sets, rate, start, manual_days, cap, shortage, per_day_units, week_end, week_priority, mo_of, weights, laser)
+    rep = evaluate(sets, rate, start, manual_days, cap, shortage, per_day_units, week_end, week_priority, mo_of, laser)
     for i in rep['issues']: log(f"  manual {i['level']}: {i['text']}")
     if not rep['ok']:
         raise ManualPlanError(f"The manual layout breaks {rep['errors']} hard rule(s): " + ' | '.join(i['text'] for i in rep['issues'] if i['level'] == ERROR)[:2000])

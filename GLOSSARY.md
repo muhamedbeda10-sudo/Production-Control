@@ -283,7 +283,7 @@ _Avoid_: factor, sheet change time (alone), overhead
 _Arabic_: زمن تداول اللوح
 
 **Plan method**:
-How the days of a plan are chosen: As file, Batch by model, Complete sets, Least scrap, **Fit the nesting** (automatic), or **Manual**.
+How the days of a plan are chosen: **Batch by model** (the one automatic way: a model's sets together, days packed full), **Fit the nesting** (opt-in, Batch by model's plan made for the operator's nesting) or **Manual** (the person's own Day layout). As file, Complete sets, Least scrap and the fixed split per day were removed (ADR 0073).
 _Avoid_: objective, mode
 _Arabic_: طريقة التخطيط
 
