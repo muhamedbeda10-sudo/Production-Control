@@ -7,8 +7,8 @@ import { TABLE_KEY_MAX, TABLE_ORDER_MAX_CHARS, TABLE_ORDER_PREFIX } from "./colu
  *  to "Made %" ("CF,TC"). Hiding a column is the table head's own chooser
  *  now (a "tables:order:" setting). */
 export const TRACKER_PREF_KEYS = ["tracker:cols", "tracker:collapsed"] as const;
-/** The LV Panels tracker's columns ("v1|mo,product,…"). */
-export const LV_TRACKER_PREF_KEYS = ["lvtracker:cols"] as const;
+/** The LV / MB tracker's columns ("v1|mo,product,…") and its parts folded to "Made %" ("BOX,HNG", #619). */
+export const LV_TRACKER_PREF_KEYS = ["lvtracker:cols", "lvtracker:collapsed"] as const;
 /** The newest "What's new" entry this person has opened the list on — the
  *  ones after it are counted on the button. */
 const ALL_KEYS = [...TRACKER_PREF_KEYS, ...LV_TRACKER_PREF_KEYS] as const;

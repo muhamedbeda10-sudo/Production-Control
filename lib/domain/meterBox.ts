@@ -8,6 +8,10 @@ export const USS_PARTS = ["SKID", "CASE"] as const;
 /** Every part an LV order can be made of. */
 export const LV_PARTS = [...MB_PARTS, ...USS_PARTS] as const;
 export type MbPart = (typeof LV_PARTS)[number];
+/** The parts in the order the sheet's MB and LV plans put them (BODY, M.D., IN.D.T, IN.D.B, BOTT, HNG COV, Glass,
+ *  Aluminum; ENCLOSURE, SKID BASE): the Plan Tracker's columns (#619). Every part has its place. */
+const PLAN_ORDER: Record<MbPart, number> = { BOX: 0, DOOR: 1, ITD: 2, IBD: 3, BTM: 4, HNG: 5, GLS: 6, INS: 7, CASE: 8, SKID: 9 };
+export const byPlanOrder = (a: MbPart, b: MbPart) => PLAN_ORDER[a] - PLAN_ORDER[b];
 
 /** What an order made part by part is: a Double or Single meter box, or a
  *  USS panel. */
@@ -112,6 +116,16 @@ export function mbBoxState(required: number, parts: readonly MbPartState[], deli
   const welded = parts.filter((p) => p.state.weld !== undefined);
   if (welded.length) state.weld = Math.min(...welded.map((p) => boxesOf(p.part, p.state.weld!)));
   return state;
+}
+
+/** A part's states summed over a BoM's orders (the Plan Tracker's group row, #619). An order with no Press step counts
+ *  its punch as pressed, one with no Weld on its plan owes no welding: the steps stay against the whole BoM. */
+export function lvPartSum(states: readonly LvState[]): LvState {
+  const tot = (f: (s: LvState) => number) => states.reduce((t, s) => t + f(s), 0);
+  const sum: LvState = { required: tot((s) => s.required), punch: tot((s) => s.punch), bend: tot((s) => s.bend), paint: tot((s) => s.paint), delivered: tot((s) => s.delivered) };
+  if (states.some((s) => s.punched !== undefined)) sum.punched = tot((s) => s.punched ?? s.punch);
+  if (states.some((s) => s.weld !== undefined)) sum.weld = tot((s) => s.weld ?? s.required);
+  return sum;
 }
 
 /** The box at the AVERAGE of its parts, at every stage (Beda 10-12, D221: the Plan Tracker's box row and stage cards):

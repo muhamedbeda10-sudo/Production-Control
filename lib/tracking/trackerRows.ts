@@ -70,7 +70,7 @@ export interface LvTrackerRow {
   mbKind: MbKind | null;
   /** The planner's own say over the split, kept on the order (D / S / N), or null. */
   mbKindSet: string | null;
-  /** Each part's position, in the plant's order — null for one piece. */
+  /** Each part's position, in the plan's order (a PSS panel too: its case and skid, #619) — null for none. */
   parts: MbPartState[] | null;
   complete: number;
   remaining: number;

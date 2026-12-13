@@ -158,7 +158,7 @@ export function lvTrackerRows(out: TrackOutput): LvTrackerRow[] {
     return {
       mo: cellText(line.mo), bom: cellText(line.design) || cellText(line.fg), soi: orNull(line.soi), urgent: false, customer: null, product,
       family: family === "MB" ? "MB" : "", fgCode: orNull(line.fg), secItem: orNull(line.secItem), colorRal: null, ospEncloser: 0,
-      remarks: null, materialsRemarks: null, state, ...(avg ? { avg } : {}), mbKind: kind, mbKindSet: null, parts: kind || (family === "MB" && partStates.length) ? partStates : null, complete,
+      remarks: null, materialsRemarks: null, state, ...(avg ? { avg } : {}), mbKind: kind, mbKindSet: null, parts: partStates.length ? partStates : null, complete,
       remaining: remainingOr(line.remaining, complete, required), achievement: achievementOr(line.achievement, complete, required),
       // a quantity-0 order is cancelled (#400): closed
       status: isCancelledOrder(line.qty) || (required > 0 && complete >= required) ? "closed" : "open", hold: NO_HOLD, priority: false,
