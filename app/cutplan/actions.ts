@@ -8,7 +8,7 @@ import { bringInPlanSchema, machinePlanSchema } from "@/lib/schemas/cutPlan";
 
 // The Machine plan's writes: bringing a plan in, putting its lines on their
 // machines, taking it off (cutplan.import). The pieces cut are not typed here:
-// the cutting papers tick the lines (Read papers, owner 10-12). Each write
+// the cutting papers tick the lines (Record papers, owner 10-12). Each write
 // answers the sentence the screen shows.
 
 const IMPORT = { perm: "cutplan.import" };

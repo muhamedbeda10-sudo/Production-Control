@@ -130,7 +130,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   const trackerTo = a.canSee("/tracker") ? "/tracker" : PRODUCT_LINES.map((l) => hrefWithLine("/tracker", l)).find(a.canSee) ?? null;
   const trackingPages = [
     page({ id: "tracker", href: trackerTo ?? "/tracker", label: "Plan Tracker", icon: "tracker", title: "One row per order, every stage", open: trackerTo !== null, on: under("/tracker") }),
-    // Daily log (Record, Opening, Entries, Report) removed (Beda 09-12 16:04): recording = Read papers on the Plan Tracker
+    // Daily log (Record, Opening, Entries, Report) removed (Beda 09-12 16:04): recording = Record papers on the Plan Tracker
     page({ id: "trace", href: "/trace", label: "Trace", icon: "trace", title: "An order or a code, stage by stage", open: a.canSee("/trace"), on: under("/trace") }),
     // the Log's three views (#454, #456): the papers day by day, what each machine made part by part, the MTR rows
     page({ id: "log", label: "Log", icon: "log", views: [

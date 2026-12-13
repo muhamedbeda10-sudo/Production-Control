@@ -2,6 +2,7 @@
 // pick and what they cost, what one question cost, who may ask right now,
 // and what the assistant's SQL may be and how its rows go back to it.
 
+import { fileOfPlaceholder } from "@/lib/domain/chatFiles";
 import type { AiActionCard } from "@/lib/domain/aiActions";
 import type { ProductLine } from "@/lib/domain/lines";
 import { formatFactoryMomentLong } from "@/lib/domain/format";
@@ -292,7 +293,7 @@ export const AI_PRIVATE_TABLES = [
   "AiInboxItem", "PushSubscription", "PushKeys", "AiFile",
   "AppEvent", "AiFeedback",
   "MaterialImport", "MaterialRevision", "AuditLog",
-  "MtrSyncRun", "FeatureFlag", "WhatsAppMessage",
+  "MtrSyncRun", "FeatureFlag", "WhatsAppMessage", "ApiToken",
 ] as const;
 export const AI_USER_COLUMNS = ["id", "name", "active"] as const;
 
@@ -531,6 +532,8 @@ export interface AiChatTurn {
   actions?: AiActionCard[];
   /** A question's photo: the chat's file it is kept as. */
   photo?: number;
+  /** A question's PDF / workbook / CSV: the chat's file it is kept as, and its name (ADR 0075). */
+  file?: { id: number; name: string };
 }
 
 /** What the kept chat holds in place of a photo sent with a question (the bytes go to the model with that question only). */
@@ -557,7 +560,8 @@ export function displayTurns(rows: readonly { role: string; content: unknown; mo
       if (blocks.some((b) => b.type === "tool_result")) continue;
       const texts = blocks.filter((b) => b.type === "text");
       const photo = texts.map((b) => photoOfPlaceholder(b.text)).find(Boolean);
-      out.push({ role: "user", text: texts[texts.length - 1]?.text ?? "", lookups: [], ...(photo ? { photo } : {}) });
+      const file = texts.map((b) => fileOfPlaceholder(b.text)).find(Boolean);
+      out.push({ role: "user", text: texts[texts.length - 1]?.text ?? "", lookups: [], ...(photo ? { photo } : {}), ...(file ? { file } : {}) });
       continue;
     }
     let cur = out[out.length - 1];

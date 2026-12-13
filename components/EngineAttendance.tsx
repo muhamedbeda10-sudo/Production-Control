@@ -3,7 +3,7 @@ import { attendanceHours } from "@/lib/domain/attendanceFigures";
 import { NO_ATT_ROW, attShiftText, type AttShiftState, type EngineAttRow } from "@/lib/tracking/oldTracker";
 import { TableFrame } from "@/components/DataTable";
 
-// The Shifts tab's attendance as the tracking engine counts it (the papers recorded through Read papers on the Plan
+// The Shifts tab's attendance as the tracking engine counts it (the papers recorded through Record papers on the Plan
 // Tracker, Beda 09-12): the old attendance table's look (components/DeptAttendance.tsx), read only. Each department
 // says per shift where its attendance comes from: the papers, typed, carried from an earlier day (the sheet's old rows;
 // nothing is carried since 09-12), or production recorded with no attendance paper, a warning: it counts 0 people (#402).
@@ -83,7 +83,7 @@ export function EngineAttendance({ groups, hrs }: { groups: { line: "TR" | "LV";
           </TableFrame>
         );
       })}
-      <p className="text-xs text-muted">Recorded through Read papers on the Plan Tracker or typed here. Man-hours = present × {hrs.short} h + overtime people × {hrs.overtime} h.</p>
+      <p className="text-xs text-muted">Recorded through Record papers on the Plan Tracker or typed here. Man-hours = present × {hrs.short} h + overtime people × {hrs.overtime} h.</p>
     </div>
   );
 }

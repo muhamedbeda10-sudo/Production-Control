@@ -5,7 +5,7 @@ import { ENG, RECORD_STAGES, type Cell, type TrackInputs } from "./engine";
 import { lvTrackerRows, trTrackerRows } from "./oldTracker";
 import { intakeVocab, logIssues, openOrdersOf } from "./intake";
 
-// Read papers' lists from the plans in force (FLOW-3, #267): the frozen Lists tab named 169 MOs, closed ones among them,
+// Record papers' lists from the plans in force (FLOW-3, #267): the frozen Lists tab named 169 MOs, closed ones among them,
 // and never a new one; the intake now knows the orders open on the Plan Tracker, all three lines.
 const base = JSON.parse(gunzipSync(readFileSync(new URL("../../data/tracking/sheet-final-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
 const P = ENG.PLAN.TX, NEW_MO = "PF01/MO/59999", NEW_BOM = "12099E18M14";
@@ -21,7 +21,7 @@ const v = intakeVocab(inp, { open, machines: [{ code: "B4-10", name: "Bodor 3K w
 const NOW = { today: "2026-12-10", hhmm: "21:00" };
 const row = (mo: string, fg = "") => ({ date: "2026-12-09", shift: "Day" as const, stage: "Cutting", machine: "Hegstar", fg, part: "Tank", qty: 2, partsNo: "", mo, bom: "", note: "", sure: true, file: 0 });
 
-describe("FLOW-3: Read papers knows the orders open in the plans in force", () => {
+describe("FLOW-3: Record papers knows the orders open in the plans in force", () => {
   it("a December MO added to the TX plan is known, with its BOM and FG; it is not warned", () => {
     expect(intakeVocab(base).mos).not.toContain(NEW_MO); // the frozen Lists never had it
     expect(v.mos).toContain(NEW_MO);

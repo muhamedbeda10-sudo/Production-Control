@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { excelFile, formList, text, typed } from "./common";
+import { excelFile, formList, text } from "./common";
 
 // "Plan orders" on the Plan Tracker (app/tracker/planUploadActions.ts): a monthly plan file (TX, LV, MB) or one order
 // typed by hand. The file's rows and the typed order are judged by the plan readers (readTxPlanSheet,
@@ -7,13 +7,14 @@ import { excelFile, formList, text, typed } from "./common";
 
 /** The plan: the transformers' (TX, the default of a form that names none), the LV panels' or the meter boxes'. */
 const plan = z.enum(["TX", "LV", "MB"], { error: "Pick the plan." });
+/** A monthly plan of the Plan Tracker's Plan orders. */
+export type MonthlyPlan = z.infer<typeof plan>;
 const planOfForm = z.preprocess((v) => v ?? "TX", plan);
 
 const file = excelFile("Choose the plan's Excel file.");
 
-/** The plan file (and, for the AI's column map, `columns`: the map taken, as JSON; `fix`: the MOs whose model
- *  differences, BoM / FG, the person ticked to apply, #400). */
-export const planFileSchema = z.object({ plan: planOfForm, file, columns: typed(50_000, "column map"), fix: formList.pipe(z.array(z.string().max(80)).max(2000)) });
+/** The plan file (and `fix`: the MOs whose model differences, BoM / FG, the person ticked to apply, #400). */
+export const planFileSchema = z.object({ plan: planOfForm, file, fix: formList.pipe(z.array(z.string().max(80)).max(2000)) });
 /** Confirm: the file again, and the plan list's state it was reviewed against (`at`). */
 export const confirmPlanFileSchema = planFileSchema.extend({ at: z.coerce.number({ error: "Review the file again." }) });
 

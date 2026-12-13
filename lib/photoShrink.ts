@@ -1,7 +1,7 @@
 // A photo made small enough to send to the AI, in the browser: JPEG, its longest side at most maxSide
 // (a phone photo is far larger than a read needs). Used by every photo reader (Plan Tracker, production report).
 
-/** The longest side a paper's photo is sent to the AI at, and its JPEG quality (Read papers, the assistant's chat). */
+/** The longest side a paper's photo is sent to the AI at, and its JPEG quality (Record papers, the assistant's chat). */
 export const PAPER_PHOTO_SIDE = 2400, PAPER_PHOTO_QUALITY = 0.85;
 
 /** A photo as JPEG base64, its longest side at most `maxSide`. */

@@ -1,4 +1,3 @@
-import { aiImportsOn } from "@/lib/server/aiImports";
 import { getCurrentUser, guardTab, denyScreen } from "@/lib/server/auth";
 import { prisma } from "@/lib/db";
 import { weeklyRegistryRows } from "@/lib/domain/registryView";
@@ -21,7 +20,7 @@ export const dynamic = "force-dynamic";
 // The Orders Registry, read only: the monthly plans' orders of the line on
 // screen (the tracking engine's plans — they come in on the Plan Tracker), or,
 // on the Weekly view, one weekly delivery schedule day by day with the box that
-// imports it (the planner's demand and due dates; read by the AI).
+// imports it (the planner's demand and due dates).
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ view?: string; plan?: string }> }) {
   await guardTab("/orders");
   // admin-only page: invisible in the nav for others, and a direct URL bounces
@@ -31,7 +30,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
   if (sp.view === "weekly") {
     // the weekly delivery schedule is the transformers' — whatever line the page was on (read side by side, #291)
-    const [plans, current, ai] = await Promise.all([getPlanNos(), getCurrentPlanNo(), aiImportsOn(me)]);
+    const [plans, current] = await Promise.all([getPlanNos(), getCurrentPlanNo()]);
     const asked = Number(sp.plan);
     const planNo = plans.includes(asked) ? asked : current !== null && plans.includes(current) ? current : plans[0] ?? null;
     const [plan, orders, schedules] = planNo === null ? [null, [], []] : await Promise.all([
@@ -46,7 +45,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         {/* a memory of its own, so the monthly orders' filters never land here (and back) */}
         <RememberLastVisit storageKey="orders:weekly" view="weekly" />
         <PageHead title="Orders Registry" sub={planNo === null ? "Weekly plan · none imported yet" : `Weekly plan ${planNo} · ${rows.length} lines`} />
-        <PlanImportBox weeklyPlans={plans} ai={ai} />
+        <PlanImportBox weeklyPlans={plans} />
         <div>
           <WeeklyPlanRegistry rows={rows} planNo={planNo} startISO={startISO} plans={plans} current={current} />
         </div>

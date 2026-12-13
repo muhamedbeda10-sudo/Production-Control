@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { LASER_MATERIALS, LIB_TABLES, PLAN_GROUPS, fromCsv, toCsv, readCell, writeCell, unknownModels, parseCsv } from "./planLibrary";
+import { LASER_MATERIALS, LIB_TABLES, PLAN_GROUPS, fromCsv, toCsv, readCell, writeCell, unknownModels, parseCsv, numberParts } from "./planLibrary";
 
 // ADR 0043 (#418): the library moves into the app's database, and the planner reads it back as its files. The files
 // written back must be the files that came in, byte for byte, or a plan built on them could differ.
@@ -67,5 +67,10 @@ describe("a cell", () => {
     // the planner reads the same two classes (cut_time.py)
     const planner = readFileSync("planner/97_App/engine/plan_build/plan/cut_time.py", "utf8").match(/^CARBON, STAINLESS = '(\w+)', '(\w+)'/m)!;
     expect([planner[1], planner[2]]).toEqual([...LASER_MATERIALS]);
+  });
+  it("numbers a BoM's new cut parts after its group's highest number, keeping an id a part names (ADR 0075)", () => {
+    const parts = [{ partId: "", planGroup: "TN" }, { partId: "B-TN-007", planGroup: "TN" }, { partId: "", planGroup: "TN" }, { partId: "", planGroup: "CB" }];
+    expect(numberParts("B", parts, ["B-TN-002", "B-CF-010", "OTHER-TN-050"])).toEqual(["B-TN-008", "B-TN-007", "B-TN-009", "B-CB-001"]);
+    expect(numberParts("B", [{ partId: "", planGroup: "TC" }], [])).toEqual(["B-TC-001"]);
   });
 });

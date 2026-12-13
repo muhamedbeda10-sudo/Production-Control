@@ -25,8 +25,8 @@ export interface ActionDef {
 }
 
 export const ACTIONS = {
-  // ---- recording (Read papers on the Plan Tracker bar; the Log's fix / void) ----
-  "papers.record": { label: "Read papers: read, review and Confirm a line's production rows", screen: "/tracker", key: RECORD_PERM },
+  // ---- recording (Record papers on the Plan Tracker bar; the Log's fix / void) ----
+  "papers.record": { label: "Record papers: type, review and Confirm a line's production rows", screen: "/tracker", key: RECORD_PERM },
   "papers.fix": { label: "Fix, void or put back a recorded row on the Log", screen: "/log", key: RECORD_PERM },
   "log.read": { label: "Read the Log: the recorded rows and their kept papers", screen: "/log" },
   // ---- the Plan Tracker ----

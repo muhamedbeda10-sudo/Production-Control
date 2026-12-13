@@ -1,56 +1,24 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/db";
-import { WorkbookRefused, gridOf, readWorkbook, type Book } from "@/lib/server/workbook";
+import { WorkbookRefused, readWorkbook } from "@/lib/server/workbook";
 import { importWeeklyPlan, type ImportBy, type ImportResult } from "@/lib/server/import";
-import { parseWeeklyPlan } from "@/lib/domain/importPlan";
-import { factoryDayISO, parseISODate, toISODate } from "@/lib/domain/dates";
-import type { PlanImportContext, PlanImportParams, SheetDigestIn } from "@/lib/domain/planImport";
+import { parseISODate } from "@/lib/domain/dates";
+import type { PlanImportParams } from "@/lib/domain/planImport";
 
-// The plan import's server side (on the Orders Registry's Weekly view): the workbook read for the AI
-// (its sheets from A1 and what the weekly parser makes of each), what the AI is
-// told of the plans already in, and the import itself — the weekly importer, a
-// dry run first, the screens' refresh once it is for real. The monthly plans
-// come in on the Plan Tracker (app/tracker/planUploadActions.ts).
+// The weekly plan import's server side (on the Orders Registry's Weekly view): the workbook's sheets for the person
+// to pick one, and the import itself — the weekly importer, a dry run first, the screens' refresh once it is for
+// real. The monthly plans come in on the Plan Tracker (app/tracker/planUploadActions.ts).
 
-const countSafe = (f: () => number) => {
+/** The workbook's sheet names. Null when the file is a zip but no workbook; one that is no .xlsx, or opens to far
+ *  more than a plan, throws WorkbookRefused. */
+export async function readPlanWorkbook(buffer: ArrayBuffer): Promise<{ sheetNames: string[] } | null> {
   try {
-    return f();
-  } catch {
-    return 0;
-  }
-};
-
-/** The workbook as the AI reads it: each sheet's cells (dates as dates) and what the weekly parser finds in it.
- *  Null when the file is a zip but no workbook; one that is no .xlsx, or opens to far more than a plan, throws
- *  WorkbookRefused. */
-export async function readPlanWorkbook(buffer: ArrayBuffer): Promise<{ sheetNames: string[]; sheets: SheetDigestIn[] } | null> {
-  let book: Book;
-  try {
-    book = await readWorkbook(buffer);
+    const book = await readWorkbook(buffer);
+    return book.names.length === 0 ? null : { sheetNames: book.names };
   } catch (e) {
     if (e instanceof WorkbookRefused) throw e;
     return null;
   }
-  if (book.names.length === 0) return null;
-  const sheets = book.names.map((name) => {
-    const grid = gridOf(book, name);
-    return {
-      name,
-      grid: gridOf(book, name, true),
-      signals: { weeklyRows: countSafe(() => parseWeeklyPlan(grid).orders.length) },
-    };
-  });
-  return { sheetNames: book.names, sheets };
-}
-
-/** What the AI is told of the plans already in: the weekly plans, newest first. */
-export async function planImportContext(now = new Date()): Promise<PlanImportContext> {
-  const plans = await prisma.plan.findMany({ orderBy: { planNo: "desc" }, take: 8, select: { planNo: true, startDate: true } });
-  return {
-    todayISO: factoryDayISO(now),
-    weeklyPlans: plans.map((p) => ({ planNo: p.planNo, startISO: toISODate(p.startDate) })),
-  };
 }
 
 export type PlanImportOutcome = { kind: "weekly"; result: ImportResult };

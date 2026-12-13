@@ -3,7 +3,7 @@ import type { LogChange } from "@/lib/server/tracking";
 import { text } from "./common";
 
 // Fix / void / put back on the Log (app/log/actions.ts): every field checked here; the rules of a fixed row (the lists,
-// a whole quantity above 0, a machine on Cutting…) are the server's, as for Read papers (REC-4).
+// a whole quantity above 0, a machine on Cutting…) are the server's, as for Record papers (REC-4).
 
 const PICK = "Pick the rows to change.";
 const rows = z.array(z.number().int().positive(), { error: PICK }).max(500, { error: "At most 500 rows at once." });

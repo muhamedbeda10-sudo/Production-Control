@@ -1,6 +1,5 @@
 import { CALC_COLS as C, ENG, type Cell } from "./engine";
 import { markItems, markRules, notNeededItems, remarkItems } from "./planMarks";
-import type { ColumnMap } from "../domain/planColumns";
 import { MONTH_SHORT } from "@/lib/domain/dates";
 import { normMo, typedMo, isMoNumber } from "@/lib/domain/mo";
 
@@ -17,7 +16,7 @@ const TX = ENG.PLAN.TX;
 const WIDTH = TX.key + 1; // a plan row's cells, up to the Key column
 const REMARKS = 54;
 const FIRST = 3; // plan rows before this are the sheet's header rows
-/** File column (0-based) → plan column; its keys are the fields the AI maps (lib/domain/planColumns.ts). */
+/** File column (0-based) → plan column. */
 export const COLS = { soi: [1, 3], urgent: [2, 4], cust: [3, 5], fg: [4, 6], mo: [5, 7], bom: [6, 8], kva: [7, 9], kv: [8, 10], type: [9, 11], pt: [10, 12], sec: [11, 13], qty: [12, 14], fins: [13, 15], tank: [14, 16], core: [15, 17], rem: [16, REMARKS] } as const;
 const HEAD: [number, RegExp][] = [[5, /^mo$/i], [6, /^bom/i], [12, /^qty$/i], [13, /^osp$/i], [16, /^remarks$/i]];
 /** The plan cells an outsourced (OSP) component covers: Core -> Core Frame, Tank -> Tank. */
@@ -26,7 +25,6 @@ const OSP_CELLS = { core: 21, tank: 31 } as const;
 /** The file's orders as plan rows. */
 export interface TxPlanFile {
   line: "TX"; month: string; lines: Cell[][]; issues: string[]; /** one typed order, not the whole month */ partial?: true;
-  /** refused for its layout: its columns are not where the reader looks (the AI can find them, #248) */ layout?: true;
 }
 
 export const clean = (v: unknown): Cell => (typeof v === "string" ? v.replace(/ /g, " ").trim() : typeof v === "number" ? v : v === null || v === undefined ? "" : String(v));
@@ -40,24 +38,20 @@ export function monthOfName(name: string): string | null {
   return m && k >= 1 && k <= 12 ? `${MONTH_SHORT[k - 1]}-${m[2]}` : null;
 }
 
-/** The file's orders as plan rows (month, the file's columns in the plan's places, OSP cells), checked. `map` = the
- *  columns the AI found in a file whose layout changed (checked, lib/domain/planColumns.ts): read instead of A..Q. */
-export function readTxPlanSheet(grid: readonly (readonly unknown[])[], sheetName: string, fileName = "", map?: ColumnMap): TxPlanFile {
+/** The file's orders as plan rows (month, the file's columns in the plan's places, OSP cells), checked. A file whose
+ *  columns are not A..Q is refused for its layout. */
+export function readTxPlanSheet(grid: readonly (readonly unknown[])[], sheetName: string, fileName = ""): TxPlanFile {
   const issues: string[] = [];
   const month = monthOfName(sheetName) ?? monthOfName(fileName) ?? "";
   if (!month) issues.push(`the sheet "${sheetName}" names no month (MM-YYYY)`);
   const head = (grid[0] ?? []).map((v) => String(clean(v)));
-  const off = map ? [] : HEAD.filter(([c, re]) => !re.test(head[c] ?? ""));
-  if (off.length) return { line: "TX", month, lines: [], layout: true, issues: [...issues, `not the TX monthly plan layout: column ${off.map(([c]) => String.fromCharCode(65 + c)).join(", ")} should read ${off.map(([, re]) => re.source.replace(/[\^$]/g, "").replace(/\/i$/, "")).join(", ")}`] };
-  // file column -> plan column: the fixed A..Q, or the map's (a field the map has not is left blank)
-  const cols = (Object.entries(COLS) as [string, readonly [number, number]][]).flatMap(([k, [from, to]]) => {
-    const at = map ? map.cols[k] : from;
-    return at === undefined ? [] : [[at, to] as const];
-  });
+  const off = HEAD.filter(([c, re]) => !re.test(head[c] ?? ""));
+  if (off.length) return { line: "TX", month, lines: [], issues: [...issues, `not the TX monthly plan layout: column ${off.map(([c]) => String.fromCharCode(65 + c)).join(", ")} should read ${off.map(([, re]) => re.source.replace(/[\^$]/g, "").replace(/\/i$/, "")).join(", ")}`] };
+  // file column -> plan column: the fixed A..Q
+  const cols = Object.values(COLS) as (readonly [number, number])[];
   const lines: Cell[][] = [];
   const seen = new Map<string, number>();
-  const from = map ? map.first : 2;
-  for (let i = from; i < grid.length; i++) {
+  for (let i = 2; i < grid.length; i++) {
     const src = grid[i] ?? [];
     const c: Cell[] = Array(WIDTH).fill("");
     for (const [from, to] of cols) c[to] = clean(src[from]);
@@ -73,7 +67,7 @@ export function readTxPlanSheet(grid: readonly (readonly unknown[])[], sheetName
     for (const k of ["core", "tank"] as const) if (isOsp(c[COLS[k][1]])) c.fill("OSP", OSP_CELLS[k], OSP_CELLS[k] + 5);
     lines.push(c);
   }
-  if (!lines.length) issues.push(`no orders from row ${from + 1} on`);
+  if (!lines.length) issues.push(`no orders from row 3 on`);
   return { line: "TX", month, lines, issues };
 }
 

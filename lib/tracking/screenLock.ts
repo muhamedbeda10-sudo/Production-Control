@@ -23,7 +23,7 @@ const str = (c: Cell | undefined) => (c === undefined || c === null ? "" : Strin
 /** The fingerprint of the screens for one inputs set: `screens["<day serial>|<screen>"]` = sha256 (hex). */
 export interface ScreenLock { days: number[]; screens: Record<string, string> }
 
-/** A Log row as Read papers' review holds it. */
+/** A Log row as Record papers' review holds it. */
 function draftOf(r: LogLine): LogDraft {
   return {
     date: typeof r.date === "number" ? isoOf(r.date) : "", shift: str(r.shift) as LogDraft["shift"], stage: str(r.stage),

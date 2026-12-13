@@ -100,6 +100,7 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   Worker: "Worker",
   AiSettings: "AI settings",
   AiAccess: "AI allowance",
+  ApiToken: "API token",
   CapItem: "Capacity item",
   CapStep: "Capacity step",
   CapLabour: "Capacity labour",
@@ -131,6 +132,7 @@ const FIELD_LABEL: Record<string, string> = {
   autoEffort: "Automations effort", monthlyUsd: "Monthly cap (USD)", dailyUsd: "Daily cap (USD)", maxCalls: "Steps per question",
   chatKeepDays: "Chats kept (days)", updatedBy: "Changed by", apiKeyEnc: "API key", dbPassword: "Database password", tickSecretHash: "Clock secret",
   lines: "Lines", onMachines: "Lines put on a machine", orders: "Orders", ovenDays: "Oven days", startDate: "Start",
+  hint: "Token (last 4)", expiresAt: "Valid until", revokedAt: "Revoked",
 };
 
 const words = (col: string) => col.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
@@ -178,7 +180,7 @@ const RETIRED_RESTORE_TABLES: readonly string[] = ["HandoverEntry", "MasterOrder
 
 /** Why a deleted row is not put back from the log — null when it may be. */
 export function restoreRefusal(table: string, before: Record<string, unknown> | null): string | null {
-  if (RETIRED_RESTORE_TABLES.includes(table)) return "This row is the old app's (retired 09 Dec 2026) — it is no longer put back: record it again with Read papers or Plan orders.";
+  if (RETIRED_RESTORE_TABLES.includes(table)) return "This row is the old app's (retired 09 Dec 2026) — it is no longer put back: record it again with Record papers or Plan orders.";
   if (!RESTORE_TABLES.includes(table) || !before) return "This row cannot be put back from the history.";
   return null;
 }

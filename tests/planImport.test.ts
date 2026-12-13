@@ -1,25 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { xlsxOf } from "./xlsxOf";
 
-// The plan import (/import): the AI read's route (app/api/ai/plan-import) asks
-// until nothing is open and then shows the importer's DRY RUN only; the action
-// (app/orders/importActions.ts) holds whatever it is sent to the checks and the
-// kind's own import key; the import itself (lib/server/planImport.ts) raises
-// the usual events — against a stubbed database and model.
+// The weekly plan import (Orders › Weekly): the file's sheets and its imports before (planFileSheets), then the
+// action (app/orders/importActions.ts) holds the planner's picks to the checks and the import key; the import
+// itself (lib/server/planImport.ts) raises the usual events. No AI reads the file (#591). Against a stubbed database.
 
 const h = vi.hoisted(() => {
   const fn = () => vi.fn();
   return {
     prisma: {
-      aiUsage: { create: fn(), update: fn(), count: fn() },
-      $transaction: fn(),
-      plan: { findMany: fn() },
       importFile: { findMany: fn(), create: fn(), update: fn() },
-      featureFlag: { findMany: fn() },
     },
     me: fn(),
-    aiStatus: fn(),
-    create: fn(),
     importWeeklyPlan: fn(),
   };
 });
@@ -27,35 +19,13 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, hasPerm: (u: { isAdmin: boolean; perms: string[] }, k: string) => u.perms.includes(k) }));
-vi.mock("@/lib/server/ai/access", () => ({ aiStatusFor: h.aiStatus, apiKeyOf: () => "sk-test" }));
 vi.mock("@/lib/server/import", () => ({ importWeeklyPlan: h.importWeeklyPlan }));
-vi.mock("@anthropic-ai/sdk", () => {
-  class APIError extends Error { status?: number }
-  class Anthropic {
-    static APIError = APIError;
-    messages = { create: h.create };
-  }
-  return { default: Anthropic };
-});
 
-import { POST } from "@/app/api/ai/plan-import/route";
-import { runPlanImportAction } from "@/app/orders/importActions";
+import { planFileSheets, runPlanImportAction } from "@/app/orders/importActions";
 
 /** A small workbook: one sheet named "week-29". */
 const PLAN_BYTES = await xlsxOf({ "week-29": [["Weekly plan"], [], [], [], ["BOM", "SOI", "MO"], ["B1", "S1", "MO/1"]] });
 const workbook = () => new File([PLAN_BYTES], "Plan 29.xlsx");
-const reply = (o: Record<string, unknown>) => ({
-  stop_reason: "end_turn",
-  usage: { input_tokens: 100, output_tokens: 20 },
-  content: [{ type: "text", text: JSON.stringify({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28", understood: "خطة أسبوعية رقم 29", questions: [], ...o }) }],
-});
-const request = (turns: unknown[] = [], extra: Record<string, string> = {}) => {
-  const fd = new FormData();
-  fd.set("file", workbook());
-  fd.set("turns", JSON.stringify(turns));
-  for (const [k, v] of Object.entries(extra)) fd.set(k, v);
-  return new Request("http://x/api/ai/plan-import", { method: "POST", body: fd });
-};
 const ADMIN = { id: 1, name: "Beda", isAdmin: true, perms: ["plans.import"] };
 /** An earlier import of this very file (whatever hash is asked for). */
 const importedBefore = () =>
@@ -67,102 +37,25 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ now: new Date("2026-11-21T10:00:00Z"), toFake: ["Date"] });
   h.me.mockResolvedValue(ADMIN);
-  h.aiStatus.mockResolvedValue({ ok: true });
-  h.prisma.aiUsage.create.mockResolvedValue({ id: 7 });
-  h.prisma.aiUsage.count.mockResolvedValue(0);
-  // the per-person lock and the reserved read (lib/server/ai/chatReservation.ts reserveRead)
-  h.prisma.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => [], aiUsage: h.prisma.aiUsage }));
-  h.prisma.aiUsage.update.mockResolvedValue({});
-  h.prisma.plan.findMany.mockResolvedValue([{ planNo: 28, startDate: new Date("2026-11-21T00:00:00Z") }]);
   h.importWeeklyPlan.mockResolvedValue({ ok: true, preview: true, planNo: 29, orderCount: 1, scheduleCount: 0 });
   h.prisma.importFile.findMany.mockResolvedValue([]);
   h.prisma.importFile.create.mockResolvedValue({ id: 9 });
-  // the AI's read is off unless its flag is on (lib/server/aiImports.ts, ADR 0031)
-  h.prisma.featureFlag.findMany.mockResolvedValue([{ key: "aiImports", state: "all", userIds: [] }]);
 });
 
-describe("the AI read (route)", () => {
-  it("reads nothing while the AI's imports are off — the import is by hand", async () => {
-    h.prisma.featureFlag.findMany.mockResolvedValue([{ key: "aiImports", state: "off", userIds: [] }]);
-    const res = await POST(request());
-    expect(res.status).toBe(403);
-    expect((await res.json()).error).toMatch(/turned off/);
-    expect(h.create).not.toHaveBeenCalled();
-  });
+describe("ADR 0077: the weekly plan file is picked by hand, no AI reads it (action)", () => {
+  const form = () => { const fd = new FormData(); fd.set("file", workbook()); return fd; };
 
-  it("asks what is open and runs nothing", async () => {
-    h.create.mockResolvedValue(reply({ planNo: 0, questions: ["رقم الخطة كام؟"] }));
-    const res = await POST(request());
-    const body = await res.json();
-    expect(body).toMatchObject({ params: null, outcome: null, questions: ["رقم الخطة كام؟"] });
-    expect(h.importWeeklyPlan).not.toHaveBeenCalled();
-    // the digest and the plans already in go to the model; the read is counted on the person
-    const sent = h.create.mock.calls[0][0];
-    expect(sent.messages[0].content).toContain('=== Sheet "week-29"');
-    expect(sent.system).toContain("plan 28 from 2026-11-21");
-    expect(sent.output_config.format.type).toBe("json_schema");
-    expect(h.prisma.aiUsage.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 7 } }));
-  });
-
-  it("reads one file at a time per person, and charges a read that failed for what it may have used", async () => {
-    h.prisma.aiUsage.count.mockResolvedValueOnce(1);
-    const busy = await POST(request());
-    expect(busy.status).toBe(429);
-    expect(h.create).not.toHaveBeenCalled();
-    h.create.mockRejectedValue(new Error("Request timed out."));
-    await POST(request());
-    const charged = h.prisma.aiUsage.update.mock.calls.at(-1)![0].data;
-    expect(charged.costUsd).toBeGreaterThan(0);
-    expect(charged.error).toContain("timed out");
-  });
-
-  it("once nothing is open, shows the importer's dry run — never a real import", async () => {
-    h.create.mockResolvedValue(reply({}));
-    const turns = [{ role: "assistant", text: "{}" }, { role: "user", text: "دي خطة 29 وبتبدأ 28/11" }];
-    const body = await (await POST(request(turns))).json();
-    expect(body.params).toEqual({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" });
-    expect(h.importWeeklyPlan).toHaveBeenCalledTimes(1);
-    expect(h.importWeeklyPlan.mock.calls[0][4]).toBe(true); // preview
-    // the conversation goes back in order after the digest
-    expect(h.create.mock.calls[0][0].messages.slice(1)).toEqual([{ role: "assistant", content: "{}" }, { role: "user", content: "دي خطة 29 وبتبدأ 28/11" }]);
-  });
-
-  it("reads nothing for someone without the plans.import key (a line's monthly import key is not it)", async () => {
-    h.me.mockResolvedValue({ ...ADMIN, perms: ["lv.import"] });
-    h.create.mockResolvedValue(reply({}));
-    expect((await POST(request())).status).toBe(403);
-    expect(h.create).not.toHaveBeenCalled();
-    expect(h.importWeeklyPlan).not.toHaveBeenCalled();
-  });
-
-  it("refuses someone who imports no plan, a conversation out of order, and the assistant switched off", async () => {
-    h.me.mockResolvedValue({ ...ADMIN, perms: [] });
-    expect((await POST(request())).status).toBe(403);
-    h.me.mockResolvedValue(ADMIN);
-    expect((await POST(request([{ role: "user", text: "x" }]))).status).toBe(400);
-    h.aiStatus.mockResolvedValue({ ok: false, reason: "off" });
-    expect((await POST(request())).status).toBe(403);
-    expect(h.create).not.toHaveBeenCalled();
-  });
-});
-
-describe("a file already imported (route)", () => {
-  it("says who imported it and when, and asks the AI nothing", async () => {
+  it("names the sheets to pick from, and says who imported the same file before", async () => {
+    expect(await planFileSheets(form())).toEqual({ ok: true, data: { sheets: ["week-29"], prior: [] } });
     importedBefore();
-    const body = await (await POST(request())).json();
-    expect(body.duplicate).toEqual([expect.objectContaining({ id: 4, by: "Ali", lines: 12 })]);
-    expect(h.prisma.importFile.findMany.mock.calls[0][0].where).toMatchObject({ kind: "plan", sha256: { in: [expect.stringMatching(/^[0-9a-f]{64}$/)] } });
-    expect(h.create).not.toHaveBeenCalled();
-    expect(h.prisma.aiUsage.create).not.toHaveBeenCalled();
+    const r = await planFileSheets(form());
+    expect(r).toMatchObject({ ok: true, data: { prior: [expect.objectContaining({ id: 4, by: "Ali", lines: 12 })] } });
+    expect(h.prisma.importFile.findMany.mock.calls.at(-1)![0].where).toMatchObject({ kind: "plan", sha256: { in: [expect.stringMatching(/^[0-9a-f]{64}$/)] } });
   });
 
-  it("is read again once the planner chose to", async () => {
-    importedBefore();
-    h.create.mockResolvedValue(reply({}));
-    const body = await (await POST(request([], { again: "1" }))).json();
-    expect(body.duplicate).toBeUndefined();
-    expect(body.params).toMatchObject({ kind: "weekly_tr", planNo: 29 });
-    expect(h.create).toHaveBeenCalledTimes(1);
+  it("refuses someone who imports no plan", async () => {
+    h.me.mockResolvedValue({ ...ADMIN, isAdmin: false });
+    expect(await planFileSheets(form())).toEqual({ ok: false, code: "forbidden", error: "You may not import plans." });
   });
 });
 

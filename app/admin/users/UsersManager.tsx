@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { KeyRound, Plus, ShieldCheck, Trash2, UserCheck, UserX, UserPlus } from "lucide-react";
+import { KeyRound, Plug, Plus, ShieldCheck, Trash2, UserCheck, UserX, UserPlus } from "lucide-react";
 import { PERM_ALERTS, parsePerms, permDef } from "@/lib/domain/permissions";
 import { TABS, parseHiddenTabs } from "@/lib/domain/tabs";
 import { ACCESS_AREAS, AREA_PERM_KEYS, accessItemHint, areaCount, rightsHeld, unplacedArea, type AccessArea, type AccessItem } from "@/lib/domain/accessAreas";
@@ -17,6 +17,7 @@ import { usdText } from "@/lib/domain/ai";
 import { whatsappText } from "@/lib/domain/whatsapp";
 import { formatDate } from "@/lib/domain/format";
 import { Badge, IconTag } from "@/components/Badge";
+import { ApiTokensModal, type TokenRow } from "./ApiTokens";
 
 // The accounts as one table: who, their standing, the rights and screens
 // they have, the assistant, and what to do with each — the permissions (a
@@ -39,6 +40,10 @@ interface Row {
   whatsapp: string | null;
   /** The AI assistant: may they use it, their monthly allowance, this month's spend. */
   ai: { enabled: boolean; monthlyUsd: number; spent: number };
+  /** Its API tokens (ADR 0076), newest first. */
+  tokens: TokenRow[];
+  /** One of them works now. */
+  apiActive: boolean;
 }
 
 /** One account's ticks while the form is open. */
@@ -67,7 +72,7 @@ const USER_COLS: SheetCols<Row> = {
   rights: { get: rightsOf, text: (v) => `${v}` },
   status: (u) => (u.active ? "Active" : "Deactivated"),
   screens: { get: hiddenOf, text: (v) => (v ? `${v} hidden` : "All") },
-  ai: (u) => `${u.isOwner ? "Always" : u.ai.enabled ? "On" : "Off"}${u.whatsapp ? " · WhatsApp" : ""}`,
+  ai: (u) => `${u.isOwner ? "Always" : u.ai.enabled ? "On" : "Off"}${u.whatsapp ? " · WhatsApp" : ""}${u.apiActive ? " · API" : ""}`,
   added: { get: (u) => u.createdAt, text: (v) => (v instanceof Date ? formatDate(v) : "") },
 };
 
@@ -295,6 +300,7 @@ function useAction() {
 function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[] }) {
   const [expanded, setExpanded] = useState(false);
   const [showReset, setShowReset] = useState(false);
+  const [showTokens, setShowTokens] = useState(false);
   const perms = useAction();
   const pw = useAction();
   const act = useAction();
@@ -358,6 +364,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
             <span className="text-muted">Off</span>
           )}
           {user.whatsapp && <span className="block text-xs text-muted ltr" title="Their WhatsApp messages reach the assistant as them">WhatsApp {whatsappText(user.whatsapp)}</span>}
+          {user.apiActive && <span className="block text-xs text-muted" title="A program works the app as them through its API">API token</span>}
         </td>
         <td data-label="Status">{user.active ? <Badge tone="success">Active</Badge> : <Badge tone="danger">Deactivated</Badge>}</td>
         <td data-label="Added" className="text-sm text-muted tabnum whitespace-nowrap">{formatDate(user.createdAt)}</td>
@@ -368,6 +375,9 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
             </button>
             <button type="button" className="icon-btn icon-btn-md" onClick={() => setShowReset(true)} title="Reset the password" aria-label={`Reset ${user.name}'s password`}>
               <KeyRound size={16} />
+            </button>
+            <button type="button" className="icon-btn icon-btn-md" onClick={() => setShowTokens(true)} title="API tokens: a program works the app as this account" aria-label={`${user.name}'s API tokens`}>
+              <Plug size={16} />
             </button>
             {!me && (
               <button
@@ -407,6 +417,8 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
           </form>
         </Modal>
       )}
+
+      {showTokens && <ApiTokensModal user={user} tokens={user.tokens} onClose={() => setShowTokens(false)} />}
 
       {expanded && (
         <Modal icon={ShieldCheck} tone="people" title={`Permissions — ${user.name}`} sub={user.email} onClose={() => setExpanded(false)} busy={perms.pending} width="max-w-5xl">

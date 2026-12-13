@@ -301,7 +301,7 @@ export async function reviewPaperFlags(rows: Omit<PaperRows, "files"> & { hashes
 const againOf = (recorded: ReadonlySet<string>, hashOf: (file: number) => string | undefined) => (r: { file: number }): boolean =>
   r.file >= 0 && recorded.has(hashOf(r.file) ?? "");
 
-/** Confirm of Read papers (H4 + audit LOG-1, LOG-3, LOG-8, DATA-2, DATA-4, DATA-11, DATA-14), in one transaction under
+/** Confirm of Record papers (H4 + audit LOG-1, LOG-3, LOG-8, DATA-2, DATA-4, DATA-11, DATA-14), in one transaction under
  *  the tracking lock: the rows are checked again against the database as it is now (two Confirms of one paper at once:
  *  the second finds the first's rows), a flagged row the person did not tick refuses the whole Confirm (nothing written,
  *  the flags returned); else one recording (who, when, the papers kept), the rows after the last row of their tab, a
@@ -369,7 +369,7 @@ export function inputsChanged() {
   if (inNextServer) void warmTracking();
 }
 
-/** Attendance typed on the Shifts tab (Beda 09-12 18:01: manual and Read papers both). A department's rows of that day +
+/** Attendance typed on the Shifts tab (Beda 09-12 18:01: manual and Record papers both). A department's rows of that day +
  *  shift (from the sheet, a paper or an earlier typing; two of them would be counted twice) give way to one row typed
  *  here, an app row after the app's rows; a blank Present clears them. The rows given way are voided, never deleted
  *  (REC-2, ADR 0007: kept, struck through on the Log, can be put back). One transaction, a Change history row per row
@@ -447,7 +447,7 @@ type TrackState = { ver: string; cache: Held | null; loading: { at: number; got:
 const G = globalThis as { __tracking?: TrackState };
 if (G.__tracking?.ver !== ENG.VER) G.__tracking = { ver: ENG.VER, cache: null, loading: null, trackerRows: null, seeding: null, writing: Promise.resolve() };
 const S = G.__tracking!;
-const KEEP = 10; // the last runs used (a hit moves to the back): the screens' day, its day and night shifts and the Dashboard's recent days (warmed below), a Shifts day, the Read papers checks (about 7 MB each)
+const KEEP = 10; // the last runs used (a hit moves to the back): the screens' day, its day and night shifts and the Dashboard's recent days (warmed below), a Shifts day, the Record papers checks (about 7 MB each)
 
 /** The planning sheet's last state (Beda 09-12: the app is the source from now on), for a local or test copy of the
  *  app: a database that is truly empty — no inputs, no tracking rows, no recordings — takes it once, by itself. It is
@@ -900,7 +900,7 @@ export async function engineAttendanceHistory(depts: readonly RosterDept[], hrs:
   return held ? attendanceHistory(held.inp, new Set(depts), hrs) : new Map();
 }
 
-// ---------- Read papers: the day's expected papers and the stage warnings (Beda 09-12 15:25, D208) ----------
+// ---------- Record papers: the day's expected papers and the stage warnings (Beda 09-12 15:25, D208) ----------
 
 const STAGE_CHECK_DAYS = 3; // the live check: a review holds one paper day, two at most (half a second each); Confirm checks every day
 
@@ -1094,7 +1094,7 @@ export interface MtrRunView {
 }
 
 /** A change to recorded production rows: fix one row, void rows (one or a whole recording), or put voided rows back.
- *  `anyway`: the flagged rows the person ticked to count again (one tick per row, as Confirm of Read papers). */
+ *  `anyway`: the flagged rows the person ticked to count again (one tick per row, as Confirm of Record papers). */
 export type LogChange = { kind: "fix"; id: number; fix: LogFix; anyway?: number[] } | { kind: "void"; ids: number[]; reason: string } | { kind: "restore"; ids: number[]; anyway?: number[] };
 /** A row of a change that meets what is recorded (already recorded, a possible re-read, its paper recorded again). */
 export type LogFlag = { id: number; what: string; why: string[] };
@@ -1120,7 +1120,7 @@ async function logChangePlan(change: LogChange): Promise<LogPlan | { error: stri
     const { r, tab, at } = p, cells = r.cells as Cell[], voided = r.voidedAt !== null;
     if (change.kind === "fix") {
       if (voided) return { error: "Put the row back before fixing it." };
-      // the rules a row of Read papers meets (REC-4): the lists, a machine on Cutting, a whole quantity above 0…
+      // the rules a row of Record papers meets (REC-4): the lists, a machine on Cutting, a whole quantity above 0…
       const held = await inputsInForce();
       if (!held) return { error: "The report has no inputs yet." };
       const { block } = logIssues(fixDraft(cells, change.fix), intakeVocab(held.inp), factoryNow(new Date()));
@@ -1150,7 +1150,7 @@ async function logChangePlan(change: LogChange): Promise<LogPlan | { error: stri
 }
 
 /** A put-back of production rows meets what was recorded while they were voided (REC-3): each row is checked as a
- *  Confirm of Read papers checks it, against the live rows (the same line, a possible re-read) and, by its recording's
+ *  Confirm of Record papers checks it, against the live rows (the same line, a possible re-read) and, by its recording's
  *  papers, against the papers recorded since by another recording. */
 async function restoreFlags(back: readonly PlannedRow[], order: readonly { id: number; tab: string; cells: unknown; voidedAt: Date | null; recordingId: number | null }[]): Promise<LogFlag[]> {
   if (!back.length) return [];

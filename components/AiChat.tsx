@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
   AlertCircle, ArrowDown, BarChart3, Bot, Boxes, Camera, Check, ChevronRight, Clock, Copy, CornerDownRight, Factory,
-  Layers, ListChecks, Loader2, MessageCircleQuestion, Mic, MicOff, MousePointerClick, RotateCcw, Search, Send, Sparkles, Square, X,
+  Layers, ListChecks, Loader2, MessageCircleQuestion, Mic, MicOff, MousePointerClick, Paperclip, FileText, RotateCcw, Search, Send, Sparkles, Square, X,
 } from "lucide-react";
 import { AiMarkdown } from "@/components/AiMarkdown";
 import { AiPrintButton } from "@/components/AiPrint";
@@ -15,6 +15,7 @@ import { loadAiChat } from "@/app/ai/panel/actions";
 import { useSpeechInput } from "@/lib/speechInput";
 import { useAutoGrow } from "@/lib/autoGrow";
 import { AI_PHOTO_QUESTION } from "@/lib/domain/photoOutput";
+import { AI_FILE_ACCEPT, AI_FILE_MAX_BYTES, AI_FILE_QUESTION } from "@/lib/domain/chatFiles";
 import { AI_MAX_QUESTION, aiModel, usdText, type AiChatTurn, type AiStep } from "@/lib/domain/ai";
 import { AI_CONVERSATION_TITLE_MAX, followupsOf, hasPageSuggestions, questionsOf, suggestionsFor, withoutFollowups } from "@/lib/domain/aiAnswer";
 import { durationText } from "@/lib/domain/format";
@@ -63,6 +64,17 @@ interface Turn extends AiChatTurn {
   /** The photo sent with a live question, as the box showed it. */
   photoUrl?: string;
 }
+
+/** A file read off the person's device for the next question (ADR 0075): its name and its bytes as base64. */
+interface BoxFile { name: string; data: string }
+
+/** The file's bytes as base64 (what the chat route reads). */
+const fileBase64 = (f: File) => new Promise<string>((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ""));
+  r.onerror = () => reject(new Error("The file could not be opened."));
+  r.readAsDataURL(f);
+});
 
 export interface Conv {
   id: number;
@@ -135,11 +147,14 @@ export function AiChat({
   const [loadErr, setLoadErr] = useState<string | null>(null);
   // what went wrong with the box itself (a dictation, a question too long)
   const [boxErr, setBoxErr] = useState<string | null>(null);
-  // a photo going with the next question (a paper to record, a part, a screen): shrunk as Read papers shrinks one
+  // a photo going with the next question (a paper to record, a part, a screen): shrunk as Record papers shrinks one
   const [photo, setPhoto] = useState<{ name: string; data: string; url: string } | null>(null);
   // a photo being shrunk: the question waits for it
   const [photoBusy, setPhotoBusy] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
+  // a PDF, a workbook or a CSV going with the next question (drawings, a parts list)
+  const [doc, setDoc] = useState<BoxFile | null>(null);
+  const docInput = useRef<HTMLInputElement>(null);
   // dictating a question: the browser's own speech recognition, in the plant's Arabic
   const speech = useSpeechInput({ onText: (update) => setInput(update), onError: setBoxErr });
   const scroller = useRef<HTMLDivElement>(null);
@@ -382,8 +397,8 @@ export function AiChat({
    *  "Ask AI" was picked on. */
   async function askQuestion(text: string, on?: HandedAbout | null) {
     // an "Ask AI": the person's words first, then what they clicked
-    const sentPhoto = photo;
-    const question = on ? explainQuestion(on.target, on.page, text) : text.trim() || (sentPhoto ? AI_PHOTO_QUESTION : "");
+    const sentPhoto = photo, sentDoc = doc;
+    const question = on ? explainQuestion(on.target, on.page, text) : text.trim() || (sentPhoto ? AI_PHOTO_QUESTION : sentDoc ? AI_FILE_QUESTION : "");
     if (!question || busy || photoBusy || sending.current || !canAsk) return;
     // words past the share kept for them would be cut without a word
     if (on && text.trim().length > AI_ASK_MAX) {
@@ -397,13 +412,14 @@ export function AiChat({
     setShowLatest(false);
     setInput("");
     setPhoto(null);
+    setDoc(null);
     if (on) setAbout(null);
     setBoxErr(null);
     setBusy(true);
     setLive("Reading the question");
     setTurns((all) => [
       ...all,
-      { role: "user", text: question, lookups: [], ...(sentPhoto ? { photoUrl: sentPhoto.url } : {}) },
+      { role: "user", text: question, lookups: [], ...(sentPhoto ? { photoUrl: sentPhoto.url } : {}), ...(sentDoc ? { file: { id: 0, name: sentDoc.name } } : {}) },
       { role: "assistant", text: "", lookups: [], steps: [], startedAt: Date.now() },
     ]);
     const controller = new AbortController();
@@ -416,13 +432,14 @@ export function AiChat({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        body: JSON.stringify({ conversationId: activeId, question, page: captureAiPage(pathname, line, window.location.search), ...(sentPhoto ? { photo: sentPhoto.data } : {}) }),
+        body: JSON.stringify({ conversationId: activeId, question, page: captureAiPage(pathname, line, window.location.search), ...(sentPhoto ? { photo: sentPhoto.data } : {}), ...(sentDoc ? { file: sentDoc } : {}) }),
       });
       if (!res.ok || !res.body) {
         // refused before it began: the question waits in the box for the next try
         if (on) setAbout((cur) => cur ?? on);
-        setInput((draft) => draft || (on ? text.trim() : question === AI_PHOTO_QUESTION && sentPhoto ? "" : question));
+        setInput((draft) => draft || (on ? text.trim() : (question === AI_PHOTO_QUESTION && sentPhoto) || (question === AI_FILE_QUESTION && sentDoc) ? "" : question));
         if (sentPhoto) setPhoto((cur) => cur ?? sentPhoto);
+        if (sentDoc) setDoc((cur) => cur ?? sentDoc);
         const j = (await res.json().catch(() => null)) as { error?: string } | null;
         throw new Error(j?.error ?? `The request failed (${res.status}).`);
       }
@@ -473,6 +490,7 @@ export function AiChat({
                 t.role === "user" ? (
                   <div key={i} className="ai-turn flex flex-col items-end gap-1.5">
                     {(t.photoUrl || t.photo) && <SentPhoto url={t.photoUrl} file={t.photo} />}
+                    {t.file && <SentFile name={t.file.name} id={t.file.id} />}
                     <Asked text={t.text} />
                   </div>
                 ) : (
@@ -531,6 +549,11 @@ export function AiChat({
                   <img src={photo.url} alt="" className="inline h-5 w-5 rounded object-cover align-middle" /> {photo.name}
                 </BoxChip>
               )}
+              {doc && (
+                <BoxChip id="ai-file-chip" title="This file goes with your question" said="File: " what="the file" busy={busy} onRemove={() => { setDoc(null); box.current?.focus(); }}>
+                  <FileText size={12} aria-hidden className="inline align-[-2px]" /> {doc.name}
+                </BoxChip>
+              )}
               <textarea
                 ref={box}
                 value={input}
@@ -550,7 +573,7 @@ export function AiChat({
                 }}
                 rows={1}
                 maxLength={about ? AI_ASK_MAX : AI_MAX_QUESTION}
-                aria-describedby={[about && "ai-about-chip", photo && "ai-photo-chip"].filter(Boolean).join(" ") || undefined}
+                aria-describedby={[about && "ai-about-chip", photo && "ai-photo-chip", doc && "ai-file-chip"].filter(Boolean).join(" ") || undefined}
                 dir="auto"
                 aria-label="Ask the AI assistant"
                 enterKeyHint="send"
@@ -601,6 +624,35 @@ export function AiChat({
                 >
                   <Camera size={16} />
                 </button>
+                <input
+                  ref={docInput}
+                  type="file"
+                  accept={AI_FILE_ACCEPT}
+                  className="sr-only"
+                  tabIndex={-1}
+                  aria-hidden
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!f) return;
+                    setBoxErr(null);
+                    if (f.size > AI_FILE_MAX_BYTES) { setBoxErr(`The file is too large (at most ${AI_FILE_MAX_BYTES / 1_048_576} MB).`); return; }
+                    setPhotoBusy(true);
+                    fileBase64(f)
+                      .then((data) => setDoc({ name: f.name, data }), (err: unknown) => setBoxErr(err instanceof Error ? err.message : "The file could not be opened."))
+                      .finally(() => setPhotoBusy(false));
+                  }}
+                />
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => docInput.current?.click()}
+                  disabled={!canAsk || busy}
+                  aria-label="Send a file"
+                  title="Send a file with the question — a PDF (drawings, a parts list), an Excel workbook or a CSV"
+                >
+                  <Paperclip size={16} />
+                </button>
                 <div className="flex-1 min-w-0 flex flex-wrap items-center gap-1.5">
                   {boxErr && <span role="alert" className="text-xs font-semibold text-bad-fg" dir="auto">{boxErr}</span>}
                 </div>
@@ -609,7 +661,7 @@ export function AiChat({
                     <Square size={14} fill="currentColor" />
                   </button>
                 ) : (
-                  <button type="submit" className="composer-send shrink-0" disabled={!canAsk || photoBusy || (!input.trim() && !about && !photo)} aria-label="Send" title="Send (Enter)">
+                  <button type="submit" className="composer-send shrink-0" disabled={!canAsk || photoBusy || (!input.trim() && !about && !photo && !doc)} aria-label="Send" title="Send (Enter)">
                     <Send size={16} />
                   </button>
                 )}
@@ -643,6 +695,11 @@ function SentPhoto({ url, file }: { url?: string; file?: number }) {
     return <img src={url} alt="The photo sent with the question" className="max-h-48 max-w-[60%] rounded-lg border object-contain" />;
   }
   return <span className={badgeClass("neutral")}><Camera size={12} aria-hidden /> Photo (file #{file})</span>;
+}
+
+/** The file a question went with, by its name (and its file # once kept). */
+function SentFile({ name, id }: { name: string; id: number }) {
+  return <span className={badgeClass("neutral")} dir="auto"><FileText size={12} aria-hidden /> {name}{id ? ` (file #${id})` : ""}</span>;
 }
 
 /** A question as the person asked it. An "Ask AI" shows their own words (or

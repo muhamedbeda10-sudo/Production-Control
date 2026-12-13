@@ -3,7 +3,7 @@ import { requireCan } from "@/lib/server/access";
 import { routeResult } from "@/lib/server/action";
 import { timed, withServerTiming } from "@/lib/server/timing";
 
-// Read papers' live checks of the rows under review (#266, PERF-2): the flags (already recorded, a possible re-read,
+// Record papers' live checks of the rows under review (#266, PERF-2): the flags (already recorded, a possible re-read,
 // twice, the paper recorded before) and the stage warnings (a whole-day run), in one request. A route, not a server
 // action: the browser cancels a check an edit made stale (AbortController), and Confirm, a server action, never
 // queues behind one. The route asks the matrix first; each check also checks the right itself; null = not answered.

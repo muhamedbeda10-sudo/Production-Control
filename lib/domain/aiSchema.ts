@@ -15,9 +15,9 @@ const VIEWED_TYPE = new RegExp(`(?<=^\\s*\\w+\\s+)(${Object.keys(AI_TABLE_VIEWS)
 /** The old app's tables (Beda 09-12: the app is the system, its numbers the tracking engine's): still readable, but
  *  no longer where orders, production or attendance live — each is told so first, the line its index entry shows. */
 const RETIRED_NOTE = "RETIRED (09 Dec 2026): the old app's table, kept for history — not the source any more.";
-const PRODUCTION = 'Production is recorded with Read papers into the engine ("TrackRow"): read it with get_production_report.';
+const PRODUCTION = 'Production is recorded with Record papers into the engine ("TrackRow"): read it with get_production_report.';
 const WORKLISTS = "The worklists left the app with the Floor pages (D213).";
-const ATTENDANCE = "Attendance is the engine's count (Read papers, or typed on Shifts): read it with get_shift_day.";
+const ATTENDANCE = "Attendance is the engine's count (Record papers, or typed on Shifts): read it with get_shift_day.";
 export const AI_RETIRED_TABLES: Readonly<Record<string, string>> = {
   PartRecord: PRODUCTION,
   WorklistMachine: WORKLISTS,

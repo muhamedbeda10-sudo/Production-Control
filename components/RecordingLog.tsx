@@ -405,7 +405,7 @@ function DaySummary({ when, shift: selectedShift, entries, att, zero, canFix, on
 }
 
 const fixOf = (e: LogEntry): LogFix => ({ day: e.day, shift: e.shift, stage: e.stage, machine: e.machine, fg: e.fg, part: e.part, qty: e.qty, mo: e.mo, bom: e.bom });
-/** The lists a fix suggests from, as Read papers does (a datalist each). */
+/** The lists a fix suggests from, as Record papers does (a datalist each). */
 const SUGGESTED = ["machines", "fgs", "parts", "mos", "boms"] as const;
 
 /** A change's review as the server answered it. */
@@ -426,14 +426,14 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
   const { guard, dialog: leaveDialog } = useLeaveGuard(typed && (change.kind === "fix" ? "The fix typed here" : "The reason typed here"));
   const [vocab, setVocab] = useState<IntakeVocab | null>(null);
   const formId = useId(), listId = (k: string) => `${formId}-${k}`;
-  // the lists a fix picks from, fetched when the fix opens (Read papers' stages, machines, FGs, parts, MOs, BOMs)
+  // the lists a fix picks from, fetched when the fix opens (Record papers' stages, machines, FGs, parts, MOs, BOMs)
   useEffect(() => { if (change.kind === "fix") void fixVocab().then((r) => setVocab(r.ok ? r.data : null)).catch(() => setVocab(null)); }, [change.kind]);
   const input: LogChange | null = change.kind === "fix" ? (fix && { kind: "fix", id: change.row.id, fix, anyway: [...anyway] }) : change.kind === "void" ? { kind: "void", ids: change.ids, reason } : { kind: "restore", ids: change.ids, anyway: [...anyway] };
   // a flagged row (already recorded, a possible re-read, its paper recorded again) needs its own tick (REC-3)
   const undecided = review?.flags.filter((f) => !anyway.has(f.id)).length ?? 0;
   const tick = (id: number, on: boolean) => setAnyway((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
   const title = change.kind === "fix" ? "Fix a production row" : change.kind === "void" ? `Void ${change.what}` : `Put back ${change.what}`;
-  // an empty quantity is no quantity (never 0): the server says so, as for a row of Read papers (REC-4)
+  // an empty quantity is no quantity (never 0): the server says so, as for a row of Record papers (REC-4)
   const set = (k: keyof LogFix, v: string) => { setReview(null); setFix((f) => (f ? { ...f, [k]: k === "qty" ? (v === "" ? null : Number(v)) : v } : f)); };
   const submit = (e: FormEvent) => { e.preventDefault(); if (!review) doReview(); else if (!undecided) doSave(); };
 

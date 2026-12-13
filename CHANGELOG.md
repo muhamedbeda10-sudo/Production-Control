@@ -4,9 +4,23 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-13 midday (dev `f8e71e1` into master: the Excel report's Sources tab is the sheet's again)
+## 2026-12-13 afternoon (dev `cde3682` into master: the app's API for Claude, papers and plan files recorded without AI, the Excel report opens in Excel with its pickers working, the assistant reads PDF / Excel files)
 
-Deploy notes: no migration, no planner change; the app only.
+Deploy notes: migrations `20261221090000_api_tokens` (a new table only) and `20261221093000_no_ai_imports_flag` (removes the flag's row); no manual backup (Beda 13-12: "ماتعملش باك اب مفيش وقت"; Coolify's 02:00 UTC nightly backup stands). The planner image changes only in its web build. The in-app chat's removal (#590) is not in this release.
+
+### Added
+- **The assistant reads a PDF, Excel or CSV and saves a BoM's parts on one card** (#586, ADR 0075; TR: LV and MB have no cut parts in the Planning library). A paperclip beside the chat's camera sends a PDF (drawings, a parts list), a workbook or a CSV with the question, up to 10 MB. The assistant reads it (a PDF's pages and drawings, a workbook's sheets) with that question only, and the chat keeps it as a file. A BoM's whole cut-parts list is now one approval card (`propose_library_parts`, add or replace), checked as Admin › Planning library checks a row, numbered and saved in one go, every row in the Change history. With the seeded parts map that makes two cards for a BoM, not one per part. A standard part the drawings name but don't draw is copied from another BoM in the library that has it, or named as missing. WhatsApp still takes photos only.
+- **The app's API** (#585, ADR 0076): the owner makes an account an API token on Users (its plug button; shown once, revocable, last use listed); a program carrying it (a Claude session, through its cloud environment's network secret) runs the assistant's tools as that account at `/api/v1` (`me`, `tools`, `tools/<name>`, `cards/<id>`, `files` for a paper's photo). Migration `20261221090000_api_tokens` (a new table only). How: `docs/features/api.md`.
+
+### Changed
+- **No AI reads files in the app** (#591, ADR 0077, TR, LV, MB; part of removing the in-app AI, #589). Read papers is now **Record papers**: the day's photos, PDFs or Excel files are kept and shown beside the review, the rows are typed off them (a row added while a paper is open belongs to it), Confirm as before. The weekly plan file on Orders is imported by its sheet, plan number and first oven day picked by hand; a monthly plan file (TX, LV, MB) goes in by its layout only. The flag "AI reads files" is removed (migration `20261221093000_no_ai_imports_flag`). Claude records papers through the API instead.
+
+### Fixed
+- **The report's Excel file opens in Excel with its pickers working** (#584, TR, LV, MB). Excel said the file had a problem, repaired it and removed the formulas of the Daily Report, Machine Logs, Delayed MOs, MTR, MO Items, Pieces and Sources tabs, so picking another day, shift or month changed nothing there (LibreOffice opened it fine). Each of those tabs' formula was written as one shared formula over the block; Excel refuses that for a formula that reads other tabs. It is now written in every cell, as the Dashboard's already was and as the sheet's own file does. Checked in Excel on the live 12-12 file: no repair, the Daily Report's day and the Dashboard's month recompute. No figure moved (the number lock is untouched; the Excel lock changed only in those seven tabs' sheet XML).
+
+## 2026-12-13 midday (`e6f094e`, dev `f8e71e1` into master: the Excel report's Sources tab is the sheet's again)
+
+Deploy notes: no migration, no planner change; the app only. Live 13-12 at 08:39 Riyadh (the Deploy run's `/api/version` check). Master also took #552 (merged into master 08:10, not on dev): this release merged it in, and this docs PR brings it to dev.
 
 ### Changed
 - **The report's Sources tab is the sheet's again** (#578, TR, LV, MB; Beda 13-12: the Excel report exactly like the sheet's, the layout only): the Sources tab goes back to the sheet's own layout (the per-record table in every block, the TO MAKE WHOLE UNITS and HOW THE UNITS WERE MADE tables with the sheet's columns and its **Loose** column, the sheet's column widths); #499's easier tables are undone. Checked on the repo's 09-12 inputs: every tab of the app's file has the sheet's tabs, columns and look; the figures differ from the sheet's only by ADR 0049 (a forgotten carry-over makes an MO Delayed) and ADR 0050 (pieces with and without the MO make one unit), kept on Beda's card. No figure moved: the number lock changed only in the Daily Report's links to Sources rows; the Excel lock is #499's before-state.

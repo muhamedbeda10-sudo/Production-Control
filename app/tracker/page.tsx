@@ -16,8 +16,6 @@ import { engineTracker, engineWeekly } from "@/lib/server/tracking";
 import { userCan } from "@/lib/server/access";
 import { ReportIntake } from "@/components/report/ReportIntake";
 import { PlanOrdersButton } from "@/components/report/PlanOrdersButton";
-import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
-import { apiKeyOf } from "@/lib/server/ai/access";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { getUserPrefs } from "@/lib/server/userPrefs";
 import { LV_TRACKER_PREF_KEYS, TRACKER_PREF_KEYS } from "@/lib/domain/userPrefs";
@@ -28,19 +26,19 @@ import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 
 export const dynamic = "force-dynamic";
 
-/** The sheet bar's tools (Beda 09-12 15:33: the old screens, with the new ideas added): "Read papers" — production
- *  and attendance read by the AI, checked, then recorded into the tracking engine's inputs, the one count every number
+/** The sheet bar's tools (Beda 09-12 15:33: the old screens, with the new ideas added): "Record papers" — production
+ *  and attendance typed off the papers, checked, then recorded into the tracking engine's inputs, the one count every number
  *  here comes from — for whom records papers; "Plan orders" (D219, D220, #243) — a monthly plan file (TX; LV panels; meter boxes) or one
  *  order by hand, reviewed then confirmed into the plan list — for whom imports that plan. The report's Excel file is on the Dashboard only (Beda 09-12 17:23). */
 async function barToolsFor(user: User | null, line: ProductLine) {
   if (!user) return null;
-  const record = userCan(user, "papers.record", line), filesOn = record && (await aiImportsOn(user)), ai = filesOn && !!apiKeyOf();
+  const record = userCan(user, "papers.record", line);
   // the plan this line's tracker brings in: the transformers' (TX), the LV panels' or the meter boxes' (#243)
   const plans = ([line === "TR" ? "TX" : line] as const).filter((k) => hasPerm(user, planPermKey(k)));
   if (!record && !plans.length) return null;
   return (
     <>
-      {record && <ReportIntake enabled={ai} offReason={!filesOn ? AI_IMPORTS_OFF : "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app."} todayISO={factoryDayISO(new Date())} />}
+      {record && <ReportIntake todayISO={factoryDayISO(new Date())} />}
       {plans.length > 0 && <PlanOrdersButton plans={plans} />}
     </>
   );
@@ -77,7 +75,7 @@ export default async function TrackerPage({
   const sees = trackerPartsSeen(hidden, line);
 
   // The LV panels' and meter boxes' side: one order per row and its stages. It
-  // only reads: every stage is recorded through Read papers. The weekly plan is
+  // only reads: every stage is recorded through Record papers. The weekly plan is
   // the transformers' alone (their plans carry no week), so these lines have no
   // Weekly view: an old link or a line switch from the transformers' Weekly lands
   // on the line's monthly sheet (#415; was an empty page, audit UI-1).
@@ -97,7 +95,7 @@ export default async function TrackerPage({
           line={line}
           {...lvView}
           prefs={lvPrefs}
-          // the numbers are the engine's: recorded through Read papers only (Beda 09-12, the one count), never typed here
+          // the numbers are the engine's: recorded through Record papers only (Beda 09-12, the one count), never typed here
           barTools={barTools}
           head={<>
             <PageHead title="Plan Tracker" sub={`One row per ${LINE_UNIT[line]} order, every stage`} />
