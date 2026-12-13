@@ -6,11 +6,13 @@ import { hashPassword } from "@/lib/server/auth";
 import { action } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
 import { saveAiAccess } from "@/lib/server/ai/access";
+import { makeApiToken, revokeApiToken } from "@/lib/server/apiTokens";
 import { serializePerms } from "@/lib/domain/permissions";
 import { normalizeWhatsapp } from "@/lib/domain/whatsapp";
 import { NEW_ACCOUNT_HIDDEN_TABS, hiddenFromTicked } from "@/lib/domain/tabs";
 import {
-  createUserSchema, deleteUserSchema, resetUserPasswordSchema, setUserActiveSchema, updateUserPermsSchema, type UserAccessInput,
+  createUserSchema, deleteUserSchema, makeApiTokenSchema, resetUserPasswordSchema, revokeApiTokenSchema, setUserActiveSchema, updateUserPermsSchema,
+  type UserAccessInput,
 } from "@/lib/schemas/users";
 
 // Admin → Users & Permissions: the owner's alone (ADR 0035: every action built by action(), the owner's gate).
@@ -100,3 +102,15 @@ export const resetUserPassword = action(resetUserPasswordSchema, "owner", async 
   await prisma.session.deleteMany({ where: { userId: id } }); // old sessions die with the old password
   revalidatePath("/admin/users");
 }, "change the password");
+
+/** A new API token for an account (ADR 0076): answers the token itself, shown once and never again. */
+export const makeUserApiToken = action(makeApiTokenSchema, "owner", async ({ userId, name, days }, { user }) => {
+  const token = await makeApiToken(user, { userId, name, days });
+  revalidatePath("/admin/users");
+  return token;
+}, "make the API token");
+
+export const revokeUserApiToken = action(revokeApiTokenSchema, "owner", async ({ id }) => {
+  await revokeApiToken(id);
+  revalidatePath("/admin/users");
+}, "revoke the API token");

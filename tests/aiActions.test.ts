@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({ rows: new Map<number, Record<string, unknown>>(), 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/server/auditActor", () => ({ runViaAi: async <T>(fn: () => Promise<T>) => { h.viaAi++; h.inAi = true; try { return await fn(); } finally { h.inAi = false; } } }));
 vi.mock("@/lib/server/auth", () => ({ hiddenTabsOf: () => h.hidden, hasPerm: (_u: unknown, k: string) => h.keys.has(k), getCurrentUser: async () => null }));
-vi.mock("@/lib/server/ai/access", () => ({ getAiSettings: async () => ({ enabled: true, actionsPaused: h.paused }), hasApiKey: () => true }));
+vi.mock("@/lib/server/ai/access", () => ({ assistantFor: async () => ({ on: h.visible, settings: { enabled: true, actionsPaused: h.paused } }) }));
 vi.mock("@/lib/db", () => {
   // equality, {in}, {not: null} and a moment's {lt}/{lte} — what the module asks
   const one = (x: unknown, v: unknown): boolean => {
