@@ -5,8 +5,8 @@ import { ENG, RECORD_STAGES, type Cell, type TrackInputs } from "./engine";
 import { lvTrackerRows, trTrackerRows } from "./oldTracker";
 import { intakeVocab, logIssues, openOrdersOf } from "./intake";
 
-// Record papers' lists from the plans in force (FLOW-3, #267): the frozen Lists tab named 169 MOs, closed ones among them,
-// and never a new one; the intake now knows the orders open on the Plan Tracker, all three lines.
+// Recording's lists from the plans in force (FLOW-3, #267; ADR 0083): the retired Lists tab named 169 MOs, closed ones
+// among them, and never a new one; the intake knows the orders open on the Plan Tracker, all three lines.
 const base = JSON.parse(gunzipSync(readFileSync(new URL("../../data/tracking/sheet-final-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
 const P = ENG.PLAN.TX, NEW_MO = "PF01/MO/59999", NEW_BOM = "12099E18M14";
 // a December order added after the Lists froze: a copy of a December row, new MO and BOM, nothing made
@@ -23,7 +23,7 @@ const row = (mo: string, fg = "") => ({ date: "2026-12-09", shift: "Day" as cons
 
 describe("FLOW-3: Record papers knows the orders open in the plans in force", () => {
   it("a December MO added to the TX plan is known, with its BOM and FG; it is not warned", () => {
-    expect(intakeVocab(base).mos).not.toContain(NEW_MO); // the frozen Lists never had it
+    expect(intakeVocab(base).mos).toEqual([]); // no plans given: no MO is known (ADR 0083: no frozen list behind them)
     expect(v.mos).toContain(NEW_MO);
     expect(v.boms).toContain(NEW_BOM);
     expect(v.fgs).toContain(String(dec[P.fg]));
@@ -33,7 +33,6 @@ describe("FLOW-3: Record papers knows the orders open in the plans in force", ()
   it("a closed (Finished) MO is not offered, and is warned as not open", () => {
     const closed = base.plans.TX.find((r) => r[P.status] === "Finished")!;
     const mo = String(closed[P.mo]);
-    expect(intakeVocab(base).mos).toContain(mo); // the Lists offered it
     expect(tracker.tr.find((r) => r.mo === mo)?.status).toBe("closed");
     expect(v.mos).not.toContain(mo);
     expect(logIssues(row(mo), v, NOW).warn).toContain("MO not open in the plan");
@@ -47,21 +46,18 @@ describe("FLOW-3: Record papers knows the orders open in the plans in force", ()
     expect(open.every((o) => o.mo && o.bom)).toBe(true);
   });
 
-  it("stages, departments and parts are the same whatever the plans; a Plant setup machine the Lists do not name joins them", () => {
+  it("stages, departments and parts are the same whatever the plans; a Plant setup machine no paper name gives joins them", () => {
     const lists = intakeVocab(base);
     expect(v.stages).toEqual(lists.stages);
     expect(v.depts).toEqual(lists.depts);
     expect(v.parts).toEqual(lists.parts);
-    expect(v.machines).toEqual([...lists.machines, "Trumpf 5030 (B9-01)"]); // B4-10 is the Lists' "Bodor 2 (B4-10)"
+    expect(v.machines).toEqual([...lists.machines, "Trumpf 5030 (B9-01)"]); // B4-10 is the paper name "Bodor 2 (B4-10)"
   });
 });
 
 describe("#347: stages and departments from the engine's one source", () => {
-  const listCol = (c: number) => [...new Set(base.lists.slice(1).map((r) => String(r[c] ?? "").trim()).filter(Boolean))];
-
-  it("the stages are the engine's RECORD_STAGES: every stage the frozen Lists named, none lost; Pressing and Grinding offered", () => {
+  it("the stages are the engine's RECORD_STAGES; Pressing and Grinding offered", () => {
     expect(v.stages).toEqual(RECORD_STAGES);
-    expect([...v.stages].sort()).toEqual(listCol(1).sort());
     expect(v.stages).toEqual(expect.arrayContaining(["Pressing", "Grinding", "Shot Blasting"]));
     expect(logIssues({ ...row(String(dec[P.mo])), stage: "Polishing" }, v, NOW).block).toContain("stage not in the list");
   });
@@ -71,10 +67,10 @@ describe("#347: stages and departments from the engine's one source", () => {
     expect(v.depts).toEqual(expect.arrayContaining(["Laser Cutting TX", "Laser Cutting LV/MB"]));
   });
 
-  it("a Lists department with no area is not offered (the engine would not count it)", () => {
-    const lists = base.lists.map((r, i) => (i === 1 ? r.map((c, j) => (j === 29 ? "" : c)) : r));
-    const gone = String(base.lists[1][28]);
+  it("a department with no area is not offered (the engine would not count it)", () => {
+    const depts = base.settings.depts.map((d, i) => (i === 0 ? { ...d, area: "" } : d));
+    const gone = base.settings.depts[0].dept;
     expect(intakeVocab(base).depts).toContain(gone);
-    expect(intakeVocab({ ...base, lists }).depts).not.toContain(gone);
+    expect(intakeVocab({ ...base, settings: { ...base.settings, depts } }).depts).not.toContain(gone);
   });
 });

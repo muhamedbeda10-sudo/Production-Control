@@ -60,7 +60,7 @@ export function mtrReport(ctx: MtrReportDeps) {
   // Weekly plan vs supplied (Beda 06-12 13:36, rebuilt 07-12 11:23, D123): the weekly sheet in force on the report day (W49),
   // from its Saturday to the report day, per project + component: due by the day = the balance it carries from earlier
   // weeks + its oven days up to the report day (oven day = the day the component is supplied), against the MTR lines of
-  // the same days. Only plan components count (MTR products mapped in the Lists MTR part map); accessories stay in the supplied list
+  // the same days. Only plan components count (MTR items mapped in the library's MTR items); accessories stay in the supplied list
   // below. A line on several projects ('S1 & S2') fills them in order. Supplied but not in the sheet = 'Not in W49'.
   function mtrPlanVsSupplied() {
     const WC = WCOMP, CN = SOI_NAME, WG: Record<string, 1> = { core: 1, 'top cover': 1, tank: 1, 'cable box': 1 };

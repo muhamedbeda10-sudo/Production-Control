@@ -21,9 +21,9 @@ const before = run(noShot);
 const ticks = [zeroCells(day, "Day", "Shot Blasting"), zeroCells(day, "Day", "USS/MB Painting"), zeroCells(day, "Night", "Punching LV/MB")];
 /** The inputs as the app stores them, the ticks as app rows after the sheet's (voided: unticked). */
 const withTicks = (voided: boolean) => {
-  const { meta, rows } = toRows(noShot);
+  const { meta, rows, settings } = toRows(noShot);
   const zero: InputRow[] = ticks.map((cells, i) => ({ tab: "zero", rowNo: APP_ROW0 + i, cells, origin: "app", voidedAt: voided ? new Date() : null }));
-  return fromRows(meta, [...rows, ...zero]);
+  return fromRows(meta, [...rows, ...zero], settings);
 };
 
 describe("a ticked shift drops out of Paper gaps (through the engine)", () => {

@@ -17,7 +17,7 @@ import { weekSummaryMarkdown, type WeekSummary } from "@/lib/tracking/weekSummar
 // sent by the clock (lib/server/clock.ts) into the inbox with a push: the engine's judgement, never a figure of the
 // alert's own. Each goes to whom sees the line's Plan Tracker and the Dashboard (the people who run the floor, not every
 // clerk), once a factory day (the day is claimed in AppState.alertsDayISO, so a busy clock, a second tick or a deleted
-// inbox item never sends it twice), only when there is something to say, and not on a day off by the Lists' weekend.
+// inbox item never sends it twice), only when there is something to say, and not on a day off by Plant setup's off days (ADR 0083).
 
 /** The factory hour the morning alerts go out at (Riyadh). */
 const MORNING_HOUR = 7;

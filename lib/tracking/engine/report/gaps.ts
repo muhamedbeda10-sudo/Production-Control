@@ -6,7 +6,7 @@ import { WEEKDAY_SHORT as DWD } from "../../../domain/rules/calendar";
 import { fmtDM, fmtDMY, isOff, ymd } from "../dates";
 import { TRACK_START } from "../layout";
 import { deptOf, stageDept, txFinish } from "../stages";
-import type { InputRecords, ListsRow } from "../inputs/tables";
+import type { InputRecords, TrackSettings } from "../inputs/tables";
 
 export interface GapsReportDeps extends ReportDay, Pick<LogView, 'log' | 'logIJ'> {
   I: InputRecords;
@@ -16,18 +16,18 @@ export interface GapsReportDeps extends ReportDay, Pick<LogView, 'log' | 'logIJ'
   calcByKey: Record<string, OrderStage[]>;
   cutAsBent: Record<string, CutBent>;
   fgBom: (o: Order) => string;
-  lists: ListsRow[];
+  papers: TrackSettings["papers"];
   orders: Order[];
   rollGrp: Record<string, OrderStage[]>;
   weekend: Cell;
 }
 
 export function gapsReport(ctx: GapsReportDeps) {
-  const { I, RD, SHF, bucketState, calcByKey, cutAsBent, fgBom, lists, log, logIJ, orders, rdNum, rollGrp, weekend, calc } = ctx;
+  const { I, RD, SHF, bucketState, calcByKey, cutAsBent, fgBom, log, logIJ, orders, rdNum, rollGrp, weekend, calc } = ctx;
 
   // ---------- Paper gaps (Rescue plan v1, S3; Beda's cards 07-12 17:21, 17:23 and 17:31) ----------
   // What the report day's numbers rest on beyond the papers, per department, so each supervisor corrects his own paper:
-  //   1. papers expected (the Lists paper columns: department x line, day / night) against the Log rows of the day, with the attendance
+  //   1. papers expected (Plant setup's expected papers: department x line, day / night) against the Log rows of the day, with the attendance
   //      of the department beside them (present with nothing recorded, production with no attendance sheet);
   //   2. TX units supplied to Area 2 (MTR) whose painting record is missing (suppliedNoRecord on the day, doneBySupplyOnly still open);
   //   3. an MO component recorded at a stage below what a later stage records;
@@ -49,9 +49,9 @@ export function gapsReport(ctx: GapsReportDeps) {
     function fill2(f: number[]) { const open = pos(f[2] - f[0]); return [Math.min(open, pos(f[2] - f[1])), open]; } // f = at the opening, the day's start, its end -> [new on the day, open since tracking]
     // 1. papers and attendance
     const exp: { d: string; l: string; on: boolean[] }[] = [], nLine: Sums = {}, got: Record<string, [number, number, string, string]> = {}, gotD: Record<string, number[]> = {}, att: Record<string, (AttSlot | null)[]> = {}, attAll: Record<string, AttSlot> = {}, zero: Record<string, 1> = {}, carried = [0, 0, 0]; // carried: slots on the day, their workers, slots since tracking
-    for (const ls of lists) {
-      const d = trimS(ls.paperDept); if (!d) continue;
-      exp.push({ d: d, l: trimS(ls.paperLine), on: [eq(ls.paperDay, 'Yes'), eq(ls.paperNight, 'Yes')] }); nLine[lc(d)] = (nLine[lc(d)] || 0) + 1;
+    for (const p of ctx.papers) {
+      const d = trimS(p.dept); if (!d) continue;
+      exp.push({ d: d, l: trimS(p.line), on: [p.day, p.night] }); nLine[lc(d)] = (nLine[lc(d)] || 0) + 1;
     }
     log.forEach(function (r, i) {
       if (r.date !== RD || !isNum(r.qty)) return;

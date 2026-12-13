@@ -12,7 +12,7 @@ import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
-import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, listsRows, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, type WeekBacklogLine, weeklyPlanLines } from "@/lib/tracking/engine";
+import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, type WeekBacklogLine, weeklyPlanLines } from "@/lib/tracking/engine";
 import { orderDuesOf, type OrderDue } from "@/lib/tracking/bomMap";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
@@ -24,7 +24,8 @@ import { attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrac
 import { engineAllocation, traceEntries, type EngineAllocation, type TraceEntry } from "@/lib/tracking/placedLog";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
-import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
+import { COUNTED, fromRows, inputsOfFile, LISTS_TAB, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
+import { plantSettings, seedPlantSettings } from "@/lib/server/plantSettings";
 import { addedView, applyTxPlanDiff, changeKinds, doneOf, monthTotals, reasonAskedOf, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
 import { attEntries, auditLineOf, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type ZeroEntry } from "@/lib/tracking/recordingLog";
@@ -79,7 +80,7 @@ export function trackingWrite<T>(write: (tx: Tx, stamp: { prev: number | null; n
  *  'mtr' rows replace them all (gone ones too) and the watermark becomes `mtrReadAt`, when those rows were read (null:
  *  none, the next sync is taken whatever its read time). */
 export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by: string | null, opt: { replaceMtr?: boolean; mtrReadAt?: Date | null } = {}): Promise<{ rows: number; appRows: number; mtrKept: number }> {
-  const { meta, rows: all } = toRows(inp);
+  const { meta, rows: all, settings } = toRows(inp);
   const keepMtr = !opt.replaceMtr, rows = keepMtr ? all.filter((r) => r.tab !== "mtr") : all;
   let appRows = 0, mtrKept = 0;
   await prisma.$transaction(async (tx) => {
@@ -104,6 +105,8 @@ export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by:
     const m = { rd: meta.rd === "" ? null : meta.rd, shift: meta.shift, source, rows: rows.length + appRows + mtrKept, engineVer: ENG.VER, importedAt: await stampOf(tx), importedBy: by };
     // the MTR state (its rows' error flag, the watermark) is the sync's, unless its rows are replaced here
     const mtr = keepMtr ? {} : { mtrError: meta.mtrError, mtrReadAt: opt.mtrReadAt ?? null };
+    // the inputs' settings, into Plant setup and the library only while they hold none (ADR 0083)
+    await seedPlantSettings(tx, settings);
     await tx.trackMeta.upsert({ where: { id: 1 }, create: { id: 1, ...m, ...mtr }, update: { ...m, ...mtr } });
   }, { timeout: 120_000, maxWait: 30_000 }); // may wait behind a paper's Confirm on the lock
   inputsChanged();
@@ -429,8 +432,12 @@ export async function attOfDay(dayISO: string): Promise<{ at: number; depts: str
 type LoadedRow = { tab: string; rowNo: number; cells: unknown; origin: string; recordedAt: Date | null; voidedAt: Date | null };
 async function loadInputs(meta: { rd: number | null; shift: string; mtrError: boolean }, asOf: (r: LoadedRow) => LoadedRow = (r) => r): Promise<TrackInputs> {
   // the rows counted (COUNTED: an MTR row gone from the sheet is kept, not counted); fromRows blanks a voided row (H4)
-  const rows = await prisma.trackRow.findMany({ where: COUNTED, select: { tab: true, rowNo: true, cells: true, origin: true, recordedAt: true, voidedAt: true } });
-  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows.map(asOf) as unknown as InputRow[]);
+  // the stored rows (the 'lists' rows an older database still holds are not read: the settings are their own tables, ADR 0083)
+  const [rows, settings] = await Promise.all([
+    prisma.trackRow.findMany({ where: { ...COUNTED, tab: { not: LISTS_TAB } }, select: { tab: true, rowNo: true, cells: true, origin: true, recordedAt: true, voidedAt: true } }),
+    plantSettings(),
+  ]);
+  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows.map(asOf) as unknown as InputRow[], settings);
 }
 
 // The inputs in force and the engine's result for a few report days + shifts (a run takes about half a second), kept
@@ -473,7 +480,7 @@ function seedFromSheetFinal(): Promise<boolean> {
         console.error(`tracking: NOT SEEDED — the inputs' meta row (TrackMeta id 1) is missing but the database holds ${rows} tracking rows and ${recordings} recordings. Nothing was written: restore the meta row from a backup.`);
         return false;
       }
-      const inp = JSON.parse(gunzipSync(buf).toString("utf8")) as TrackInputs;
+      const inp = inputsOfFile(JSON.parse(gunzipSync(buf).toString("utf8")));
       // a database with no inputs has no MTR rows either: the state's own are taken (no watermark: the first sync is)
       const r = await saveInputs(inp, "file", "the sheet's last state (09-12)", { replaceMtr: true, mtrReadAt: null });
       console.warn(`tracking: SEEDED an empty database with the sheet's last state (09-12, ${r.rows} rows) from ${SHEET_FINAL}`);
@@ -816,11 +823,11 @@ export async function engineDeliveryRisk(now = new Date()): Promise<DeliveryRisk
   return deliveryRiskOf(await runOf(held, { rd: today, shift: WHOLE_DAY }).out, today);
 }
 
-/** Whether a factory day is off by the Lists' weekend, as the engine counts working days. Null when there are no inputs. */
+/** Whether a factory day is off by Plant setup's off days, as the engine counts working days. Null when there are no inputs. */
 export async function engineDayOff(now = new Date()): Promise<boolean | null> {
   const held = await inputsInForce();
   const today = serialOf(factoryDayISO(now));
-  return !held || today === null ? null : isOff(today, listsRows(held.inp.lists)[0]?.weekend);
+  return !held || today === null ? null : isOff(today, held.inp.settings.offDays);
 }
 
 /** The orders that stopped (#523): started, not finished, no paper placed on them on their line's last recorded days,

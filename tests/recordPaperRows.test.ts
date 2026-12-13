@@ -20,6 +20,7 @@ vi.mock("@/lib/server/errors", async (real) => ({ ...(await real<typeof import("
 
 import { recordPaperRows } from "@/lib/server/paperIntake";
 import type { LogDraft } from "@/lib/tracking/intake";
+import { NO_SETTINGS } from "@/lib/tracking/engine/inputs/tables";
 import { Refusal } from "@/lib/server/action";
 
 const plan = (n: number, at: number, mo: string) => Object.assign(Array(n).fill(""), { [at]: mo });
@@ -30,7 +31,7 @@ const rec = (me: unknown, log: LogDraft[]) => recordPaperRows({ log, att: [], fi
 beforeEach(() => {
   vi.clearAllMocks();
   h.stages.mockImplementation(async (log: unknown[]) => ({ ahead: log.map(() => []), warn: log.map(() => []) }));
-  h.inputs.mockResolvedValue({ lists: [[]], plans: { TX: [plan(10, 7, "PF01/MO/48034-001")], LV: [plan(8, 5, "PF01/MO/51000-002")], MB: [] } });
+  h.inputs.mockResolvedValue({ settings: NO_SETTINGS, plans: { TX: [plan(10, 7, "PF01/MO/48034-001")], LV: [plan(8, 5, "PF01/MO/51000-002")], MB: [] } });
 });
 
 describe("recordPaperRows", () => {

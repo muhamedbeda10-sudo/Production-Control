@@ -8,7 +8,7 @@ import type { Cell, TrackInputs } from "./engine";
 import { partNos } from "@/lib/domain/rules/partNumbers";
 import { PLAN, RECORD_STAGES } from "./engine/layout";
 import { attendanceDepts } from "./engine/report/att";
-import { ATT_COLS as ATT, LOG_COLS as LOG, listsRows } from "./engine/inputs/tables";
+import { ATT_COLS as ATT, LOG_COLS as LOG, PMAP_COLS } from "./engine/inputs/tables";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
 import { ATTENDANCE_TIME } from "@/lib/domain/shifts";
 import { RECORD_PERM } from "@/lib/domain/permissions";
@@ -48,9 +48,10 @@ export function shiftNow(now: FactoryNow): { date: string; shift: ShiftName } {
   return now.hhmm >= SHIFT_START.Day ? { date: now.today, shift: "Day" } : { date: dayBefore(now.today), shift: "Night" };
 }
 
-/** The lists a read row is checked against. Stages, departments and parts: the engine's Lists (what it counts by);
- *  MOs, BOMs and FGs: the orders open in the plans in force when they are given (FLOW-3: the Lists tab has no writer,
- *  its MO list froze at 09-12), else the Lists'; machines: the Lists' and Plant setup's. */
+/** The lists a read row is checked against (ADR 0083: none of them is the retired Lists tab). Stages: the engine's;
+ *  departments: Plant setup's (what attendance counts by); machines: Plant setup's paper machine names and its machines;
+ *  parts: the lines' components (Planning library), the parts maps' part names and the library's cut parts; MOs, BOMs
+ *  and FGs: the orders open in the plans in force (FLOW-3), none when they are not given. */
 export interface IntakeVocab {
   stages: string[];
   machines: string[];
@@ -68,21 +69,21 @@ export interface OpenOrder { mo: string; bom: string; fg: string }
 /** A machine of Plant setup: its asset code (B4-10) and name. */
 export interface PlantMachine { code: string; name: string }
 
-export function intakeVocab(inp: TrackInputs, from: { open?: readonly OpenOrder[]; machines?: readonly PlantMachine[] } = {}): IntakeVocab {
-  const lists = listsRows(inp.lists); // the Lists tab's rows (LIST_COLS), header left out
-  const col = (k: keyof (typeof lists)[number]) => uniq(lists.map((r) => String(r[k])));
-  const { open } = from, listMachines = col("machine");
-  // a Plant setup machine the Lists do not name yet, written the Lists' way: "Name (Code)" (lib/server/cutPlan.ts reads it so)
-  const named = (m: PlantMachine) => listMachines.some((l) => { const x = l.toLowerCase(), c = m.code.trim().toLowerCase(); return x === c || x.includes(`(${c})`); });
+export function intakeVocab(inp: TrackInputs, from: { open?: readonly OpenOrder[]; machines?: readonly PlantMachine[]; libParts?: readonly string[] } = {}): IntakeVocab {
+  const { settings } = inp, open = from.open ?? [];
+  const paperMachines = uniq(settings.machines);
+  // a Plant setup machine no paper name gives yet, written as papers write it: "Name (Code)" (lib/server/cutPlan.ts reads it so)
+  const named = (m: PlantMachine) => paperMachines.some((l) => { const x = l.toLowerCase(), c = m.code.trim().toLowerCase(); return x === c || x.includes(`(${c})`); });
   const plant = (from.machines ?? []).filter((m) => m.code.trim() && !named(m)).map((m) => `${m.name.trim()} (${m.code.trim()})`);
+  const mapNames = (inp.pmap ?? []).slice(1).map((r) => String(r[PMAP_COLS.name] ?? ""));
   return {
     stages: [...RECORD_STAGES], // the engine's one list (#347)
-    machines: uniq([...listMachines, ...plant]),
-    depts: uniq(attendanceDepts(lists).map((d) => String(d.dept))), // the departments the engine counts (#347)
-    fgs: open ? uniq(open.map((o) => o.fg)) : col("fg"),
-    parts: uniq([...col("txPart"), ...col("lvPart"), ...col("logPart")]),
-    mos: open ? uniq(open.map((o) => o.mo)) : col("mo"),
-    boms: open ? uniq(open.map((o) => o.bom)) : col("bom"),
+    machines: uniq([...paperMachines, ...plant]),
+    depts: uniq(attendanceDepts(settings.depts).map((d) => String(d.dept))), // the departments the engine counts (#347)
+    fgs: uniq(open.map((o) => o.fg)),
+    parts: uniq([...settings.txParts, ...settings.lvParts, ...mapNames, ...(from.libParts ?? [])]),
+    mos: uniq(open.map((o) => o.mo)),
+    boms: uniq(open.map((o) => o.bom)),
   };
 }
 

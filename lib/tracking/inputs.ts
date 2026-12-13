@@ -2,16 +2,20 @@
 // row, in its order: `rowNo` is the row's place in its tab (Log row n = the sheet's row n + 2, the row the reports cite),
 // `cells` its values exactly as the engine reads them. Pure: no database here (lib/server/tracking.ts reads and writes).
 import type { Cell, Grid, TrackInputs } from "./engine";
+import { settingsFromLists, type TrackSettings } from "./engine/inputs/tables";
 
-/** The input tabs, by the key a row is stored under. */
-export const INPUT_TABS = ["lists", "plan:TX", "plan:MB", "plan:LV", "calc", "log", "pmap", "att", "zero", "rem", "fgt", "mof", "weekly", "mtr", "count"] as const;
+/** The input tabs, by the key a row is stored under. (The plant's settings are tables of their own, ADR 0083: the
+ *  'lists' rows an older database or export holds are read only when no settings are given, LISTS_TAB.) */
+export const INPUT_TABS = ["plan:TX", "plan:MB", "plan:LV", "calc", "log", "pmap", "att", "zero", "rem", "fgt", "mof", "weekly", "mtr", "count"] as const;
 export type InputTab = (typeof INPUT_TABS)[number];
+/** The planning sheet's Lists tab, as an export from before ADR 0083 stores it: the settings then. */
+export const LISTS_TAB = "lists";
 
 /** What is not a row: the report day and shift the sheet was on, and whether the MTR import was broken. */
 export interface InputsMeta { rd: number | ""; shift: string; mtrError: boolean }
 
 /** A stored row (TrackRow or an export of it). `origin` and `voidedAt` are read when given (counted()). */
-export interface InputRow { tab: InputTab; rowNo: number; cells: Cell[]; origin?: string | null; voidedAt?: Date | string | null }
+export interface InputRow { tab: InputTab | typeof LISTS_TAB; rowNo: number; cells: Cell[]; origin?: string | null; voidedAt?: Date | string | null }
 
 /** The origin of a row kept but never counted: an MTR row the MTR sheet no longer has (D224, docs/features/23-mtr-sync.md). */
 export const MTR_GONE = "sheet-gone";
@@ -24,27 +28,28 @@ export const COUNTED = { origin: { not: MTR_GONE } } as const;
 export const counted = (r: { origin?: string | null }): boolean => r.origin !== MTR_GONE;
 
 const gridOf = (inp: TrackInputs, tab: InputTab): Grid =>
-  tab.startsWith("plan:") ? inp.plans[tab.slice(5) as "TX" | "MB" | "LV"] : (inp[tab as Exclude<InputTab, `plan:${string}`>] as Grid);
+  tab.startsWith("plan:") ? inp.plans[tab.slice(5) as "TX" | "MB" | "LV"] : (inp[tab as Exclude<InputTab, `plan:${string}`>] as Grid | undefined) ?? [];
 
-/** The inputs as rows, every tab in its order. */
-export function toRows(inp: TrackInputs): { meta: InputsMeta; rows: InputRow[] } {
+/** The inputs as rows, every tab in its order, and the plant's settings beside them (their own tables). */
+export function toRows(inp: TrackInputs): { meta: InputsMeta; rows: InputRow[]; settings: TrackSettings } {
   const rows: InputRow[] = [];
   for (const tab of INPUT_TABS) (gridOf(inp, tab) ?? []).forEach((cells, rowNo) => rows.push({ tab, rowNo, cells }));
-  return { meta: { rd: inp.rd, shift: inp.shift, mtrError: inp.mtrError }, rows };
+  return { meta: { rd: inp.rd, shift: inp.shift, mtrError: inp.mtrError }, rows, settings: inp.settings };
 }
 
 /** The rows back as the engine's inputs, as the app counts them: each tab's rows in `rowNo` order (a missing tab = no
  *  rows), a row not counted (MTR_GONE) left out, a voided row (H4) blank cells in its place. Every way to the engine
  *  goes through here (the app's loadInputs, the number lock's exports), so none counts a row another does not. */
-export function fromRows(meta: InputsMeta, rows: readonly InputRow[]): TrackInputs {
-  const by = new Map<InputTab, InputRow[]>(INPUT_TABS.map((t) => [t, []]));
+export function fromRows(meta: InputsMeta, rows: readonly InputRow[], settings?: TrackSettings): TrackInputs {
+  const by = new Map<string, InputRow[]>([...INPUT_TABS, LISTS_TAB].map((t): [string, InputRow[]] => [t, []]));
   for (const r of rows) if (counted(r)) by.get(r.tab)?.push(r.voidedAt ? { ...r, cells: voidedCells(r.cells) } : r);
-  const grid = (t: InputTab): Grid => (by.get(t) ?? []).sort((a, b) => a.rowNo - b.rowNo).map((r) => r.cells);
+  const grid = (t: InputTab | typeof LISTS_TAB): Grid => (by.get(t) ?? []).sort((a, b) => a.rowNo - b.rowNo).map((r) => r.cells);
   return {
     rd: meta.rd,
     shift: meta.shift,
     mtrError: meta.mtrError,
-    lists: grid("lists"),
+    // the settings given (the app's tables), else an old export's Lists tab
+    settings: settings ?? settingsFromLists(grid(LISTS_TAB)),
     plans: { TX: grid("plan:TX"), MB: grid("plan:MB"), LV: grid("plan:LV") },
     calc: grid("calc"),
     log: grid("log"),
@@ -64,3 +69,13 @@ export function fromRows(meta: InputsMeta, rows: readonly InputRow[]): TrackInpu
 /** A voided row in the inputs (H4): blank cells in its place, so it counts as never recorded and every other row keeps
  *  its place (the engine's row references, logIJ, stay on their rows). */
 export const voidedCells = (cells: readonly Cell[]): Cell[] => cells.map(() => "");
+
+/** An inputs file as read (an export of the engine's inputs, or of the stored rows `{ meta, rows, settings? }`) as the
+ *  engine's inputs: an export from before ADR 0083 carries the settings as its Lists tab (`lists`, or its 'lists' rows),
+ *  read as the engine read it. */
+export function inputsOfFile(raw: TrackInputs | (Omit<TrackInputs, "settings"> & { lists: Grid }) | { meta: InputsMeta; rows: InputRow[]; settings?: TrackSettings }): TrackInputs {
+  if ("rows" in raw && "meta" in raw) return fromRows({ ...raw.meta, rd: raw.meta.rd ?? "" }, raw.rows, raw.settings);
+  if ("settings" in raw) return raw;
+  const { lists, ...rest } = raw;
+  return { ...rest, settings: settingsFromLists(lists) };
+}

@@ -186,6 +186,9 @@ model Settings {
   // Editable: a roster changes (Ramadan, a second shift starting), and every
   // man-hour the app counts — the shift log, a machine's crew, the day's
   // capacity — is measured with these.
+  // The plant's off days (ADR 0083; was the Lists tab): WORKDAY.INTL's mask Monday -> Sunday, 1 = off ("0000100" =
+  // Friday). Every working-day count reads it (the due-day warning, the paper gaps, the Shifts' expected papers).
+  offDays          String @default("0000100")
   shiftShortH      Float  @default(8)
   shiftLongH       Float  @default(8)
   overtimeH        Float  @default(3)
@@ -341,6 +344,7 @@ model Machine {
   crew        WorkerMachine[]
   planLines   CutPlanLine[]
   partRecords PartRecord[]
+  paperNames  PaperMachine[]
 
   @@index([dept])
   @@index([workCenterId])
@@ -1534,4 +1538,94 @@ model WaitingPaper {
 
   @@index([state, id])
   @@index([senderId, createdAt])
+}
+
+// ---- The plant's settings the engine reads (ADR 0083, #629; were the sheet's Lists tab) ----
+
+/// A department that sends papers and attendance (Plant setup › Departments): its attendance area (TR = the
+/// transformer shop, LV = the box shop of the panels and meter boxes, SHOP_LINES) and the papers it is expected to send.
+model PlantDept {
+  id        Int              @id @default(autoincrement())
+  name      String           @unique
+  area      String // TR | LV
+  sortOrder Int              @default(0)
+  papers    PlantDeptPaper[]
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+}
+
+/// A paper a department sends for one plan line (TX, MB, USS, PSS) on the day and / or night shift (Paper gaps).
+model PlantDeptPaper {
+  id         Int       @id @default(autoincrement())
+  deptId     Int
+  dept       PlantDept @relation(fields: [deptId], references: [id], onDelete: Cascade)
+  line       String // the plan line the paper reports: TX | MB | USS | PSS
+  dayPaper   Boolean
+  nightPaper Boolean
+  sortOrder  Int       @default(0) // the order Paper gaps lists them in
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([deptId, line])
+}
+
+/// A machine name a paper may give (Plant setup › Paper machines), linked to the Plant setup machine it is when there
+/// is one (a welding station or a press has no Plant setup row of its own yet).
+model PaperMachine {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  machineId Int?
+  machine   Machine? @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([machineId])
+}
+
+/// A plan line's daily target in units (TX, MB, USS, PSS; null = none set). Phase 2 (#628) works it out from Capacity.
+model LineTarget {
+  line      String   @id
+  perDay    Float?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// A component of a plan line's unit (Planning library › Components): what papers and parts maps name, and its pieces
+/// in one unit (null = not counted per unit: the transformer's Mono Frame and Drain Valve).
+model LibComponent {
+  id        Int      @id @default(autoincrement())
+  line      String // TX | MB | USS | PSS
+  name      String
+  perUnit   Float?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([line, name])
+}
+
+/// An MTR item as the MTR sheet writes it ("cable box") and the transformer component it supplies (Cable Box).
+model LibMtrItem {
+  id        Int      @id @default(autoincrement())
+  item      String   @unique
+  component String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// A paper BoM correction (Beda's cards 07-12): what papers recorded under a BoM beyond its MOs' need of a component
+/// belongs to the MO named here (the paper wrote the wrong BoM). Only these pairs cross to another BoM.
+model LibBomRoute {
+  id        Int      @id @default(autoincrement())
+  bom       String
+  component String
+  mo        String
+  decided   String // who decided it, and when
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([bom, component, mo])
 }

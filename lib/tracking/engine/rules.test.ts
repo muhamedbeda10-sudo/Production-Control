@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from ".";
 import { readInputsFile } from "../numberLock";
 import { balParse, moKey, partNos } from "./inputs/text";
-import { ATT_COLS, CALC_COLS, LIST_COLS, COUNT_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
+import { ATT_COLS, CALC_COLS, COUNT_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
 import { PLAN } from "./layout";
 import { lineGrp } from "./report/format";
 import { eq, isNum } from "./values";
@@ -571,7 +571,7 @@ describe("ADR 0062: an open order due within three working days and projected af
   });
   it("no target a day for the line: nothing on it is judged", () => {
     const noTarget = structuredClone(base);
-    noTarget.lists = base.lists.map((r, i) => (i === 0 ? r : r.map((c, j) => (j === LIST_COLS.target ? "" : c))));
+    noTarget.settings = { ...base.settings, targets: base.settings.targets.map((t) => ({ ...t, target: "" })) };
     const out = run(noTarget).result.orders;
     expect(out.some((o) => o.atRisk)).toBe(false);
   });

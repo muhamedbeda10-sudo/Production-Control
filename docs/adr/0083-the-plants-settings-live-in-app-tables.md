@@ -1,0 +1,22 @@
+# The plant's settings live in app tables, not the Lists tab
+
+Phase 1 of the one-source-of-truth programme (#628, Beda 13-12). Issue #629.
+
+## Context
+
+The engine read its settings from the planning sheet's **Lists** tab, stored as TrackRow rows of tab `lists`: the pieces of a component in a unit, the daily target per line, the off days, the MTR item -> component map, the paper BoM corrections (Beda's cards 07-12), the departments with their attendance area and the papers each is expected to send, the parts of each line, and the machine / FG / MO / BOM / part pick lists recording checked against. The sheet stopped being the source on 09-12 and nothing writes that tab since, so every one of those settings froze, and the review of 13-12 found them behind the due-day warning, the paper gaps, the parts maps and recording's checks. The app must be the one place they are kept and changed.
+
+## Decision
+
+1. Each setting is a table of the screen that owns it, every change in Change history (database trigger, `lib/db.ts` AUDITED_TABLES):
+   - **Plant setup:** `PlantDept` (a department and its attendance area TR / LV), `PlantDeptPaper` (the papers it sends per plan line, day / night), `PaperMachine` (the machine names papers give, linked to the Plant setup machine when there is one), `LineTarget` (a plan line's daily target; Phase 2 works it out from Capacity), `Settings.offDays` (WORKDAY.INTL's mask).
+   - **Planning library:** `LibComponent` (a plan line's components, TX / MB / USS / PSS, with pieces per unit), `LibMtrItem`, `LibBomRoute` (the paper BoM corrections).
+2. The engine reads them as one typed input, `TrackInputs.settings` (`TrackSettings`, `lib/tracking/engine/inputs/tables.ts`), loaded by `lib/server/plantSettings.ts` on every load of the inputs. An old inputs export (the fixtures, a server export taken before the 'lists' rows go) still carries the Lists tab: `settingsFromLists` reads it exactly as the engine read the tab, so the number, screen and Excel locks are unchanged.
+3. Migration `20261224090000_plant_settings_from_lists` copies the Lists rows into the tables (checked against the live rows of 13-12: every list identical through the engine's own reading). Expand only: the 'lists' rows stay unread until the cleanup of Phase 4 drops them, so an image rolled back still finds them.
+4. Recording checks against what is in force, never a frozen list: parts = the lines' components + the parts maps' part names + the library's cut parts; MOs, BOMs and FGs = the orders open in the plans (none when not given; a warning, never a block); machines = the paper machine names + Plant setup's machines.
+5. Gone with the tab: the old box plan month "WEEK n" and its week ends (no plan row has used it since 07-12, D118; such a row now has no due day), the Lists' frozen MO / BOM / FG lists.
+
+## Consequences
+
+- A setting is changed on its screen (Plant setup, Planning library) or on an API card over the same write, and the engine counts it on the next load. Until those screens can edit them (the second part of #629), they hold what the Lists held on 09-12.
+- The DEPLOY.md export for the live number check carries the 'lists' rows until Phase 4; that phase adds the settings to the export before the rows are dropped.
