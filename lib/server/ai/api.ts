@@ -30,7 +30,7 @@ export async function apiMe(user: User): Promise<Response> {
   const open = toolsOf(user);
   return apiAnswer({
     id: user.id, name: user.name, email: user.email, owner: user.isOwner, admin: user.isAdmin,
-    rights: [...userPerms(user)].sort(), hiddenScreens: [...hiddenTabsOf(user)].sort(),
+    rights: [...userPerms(user)].sort(), hiddenScreens: [...open.hidden].sort(),
     tools: { read: open.tools.filter((t) => t.kind === "read").length, propose: open.tools.filter((t) => t.kind === "propose").length },
   });
 }

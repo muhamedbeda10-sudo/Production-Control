@@ -13,8 +13,8 @@ export interface TabDef {
   id: string;
   label: string;
   /** Where it lives: "/" is the home page alone; any other path covers what is
-   *  under it. None for a right with no screen of its own (the
-   *  assistant's alone) — ticking it off still closes it to the assistant. */
+   *  under it. None for a part of a screen with no route of its own (a
+   *  column) — ticking it off still hides it there and in the API's tools. */
   paths: string[];
   /** A screen that shares its route with the other line's (painting, the
    *  Plan Tracker): it covers the route only while the address names this

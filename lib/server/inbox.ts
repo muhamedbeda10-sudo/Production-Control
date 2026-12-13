@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import {
-  INBOX_POPUP_PREVIEW, INBOX_POPUP_SHOWN, INBOX_TABS, NO_INBOX_HEAD, inboxPreview, tabOfKind, type InboxHead, type InboxKind, type InboxPopupItem, type InboxTab,
+  INBOX_POPUP_PREVIEW, INBOX_POPUP_SHOWN, INBOX_TABS, NO_INBOX_HEAD, inboxPreview, tabOfKind, type InboxHead, type InboxKind, type InboxItemView, type InboxPopupItem, type InboxTab,
 } from "@/lib/domain/inbox";
 
 /** The bar's poll: the unread count and the newest unread item, in one query. */
@@ -37,20 +37,11 @@ export async function inboxState(userId: number): Promise<InboxHead & { any: boo
   }
 }
 
-export interface InboxItemView {
-  id: number;
-  kind: InboxKind;
-  title: string;
-  body: string;
-  fromName: string | null;
-  createdAt: string;
-  readAt: string | null;
-}
 
 const INBOX_SHOWN = 100;
 
 /** What is not read yet, by the inbox's tabs. */
-export async function inboxCounts(userId: number): Promise<Record<InboxTab, number>> {
+async function inboxCounts(userId: number): Promise<Record<InboxTab, number>> {
   const rows = await prisma.aiInboxItem.groupBy({ by: ["kind"], where: { userId, readAt: null }, _count: { _all: true } });
   const out = Object.fromEntries(INBOX_TABS.map((t) => [t, 0])) as Record<InboxTab, number>;
   for (const r of rows) out[tabOfKind(r.kind as InboxKind)] += r._count._all;

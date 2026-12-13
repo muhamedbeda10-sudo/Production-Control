@@ -55,7 +55,7 @@ export function ColumnOrder({ saved }: { saved: { key: string; value: string }[]
     let queue: Promise<unknown> = Promise.resolve();
     const r = new Reorderer(initial, {
       announce: setSaid,
-      openMenu: (e, moves) => openRef.current({ preventDefault: () => e.preventDefault(), clientX: e.clientX, clientY: e.clientY }, moves),
+      openMenu: (e, moves) => openRef.current(e, moves),
       save: (key, value) => { queue = queue.then(() => saveUserPref({ key, value })).catch(() => undefined); },
     });
     engine.current = r;

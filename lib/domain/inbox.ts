@@ -140,3 +140,14 @@ export function groupByFactoryDay<T>(items: readonly T[], at: (item: T) => strin
   }
   return groups;
 }
+
+/** An inbox item as its page and window show it. */
+export interface InboxItemView {
+  id: number;
+  kind: InboxKind;
+  title: string;
+  body: string;
+  fromName: string | null;
+  createdAt: string;
+  readAt: string | null;
+}

@@ -2185,7 +2185,6 @@ html.ai-modal { overflow: hidden; }
 .setting-control { display: flex; align-items: center; gap: 8px; min-width: 0; justify-self: end; }
 
 /* ---- the AI assistant ---- */
-@keyframes aipanel-in { from { transform: translateX(12px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* the app says what a thing is by its name, its figure and its state — the
    longer explanation (a card's description, the line under a figure, the
@@ -2329,9 +2328,7 @@ html.ai-printing .md-table-folded .md-table tbody tr.md-row-over { display: tabl
 .menu-row-hint { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); line-height: 1.35; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 @keyframes ai-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes ai-grow { from { transform: scaleY(0); } to { transform: none; } }
 @keyframes ai-ring { 0% { opacity: 0.9; transform: scale(0.94); } 100% { opacity: 0; transform: scale(1.18); } }
-@keyframes ai-run { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @keyframes ai-twinkle { 0%, 100% { transform: none; } 50% { transform: scale(1.2) rotate(12deg); } }
 @media (prefers-reduced-motion: reduce) {
   .ai-pop-logo-busy::after { animation: none; }

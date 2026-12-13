@@ -42,7 +42,6 @@ export interface OpenTurn {
   effort: string;
   maxCalls: number;
   apiKey: string;
-  actionsPaused: boolean;
 }
 
 /** A question's place, taken before anything is spent: the person may ask, the conversation is theirs (or a new one
@@ -70,7 +69,7 @@ export async function openTurn(o: { user: User; conversationId?: number | null; 
   if (!reservation) return fail(429, "One question at a time — wait for the answer, then ask again.");
   return {
     ok: true, user: o.user, conversation: reservation.conversation, usage: reservation.usage, earlier: existing?.messages ?? [],
-    model, effort, maxCalls, apiKey, actionsPaused: settings.actionsPaused,
+    model, effort, maxCalls, apiKey,
   };
 }
 
@@ -113,7 +112,7 @@ export async function prepareTurn(turn: OpenTurn, o: TurnAsk) {
   const now = new Date();
   const hidden = hiddenTabsOf(user);
   const [line, decided] = await Promise.all([getActiveLine(), unreportedActions(conversation.id)]);
-  const tools = toolsFor({ hidden, actionsPaused: turn.actionsPaused, user });
+  const tools = toolsFor({ hidden, user });
   // the old look-ups' big results folded (lib/domain/aiHistory) — the chat as kept is not touched
   const kept = turn.earlier.map((m) => ({ role: m.role as AiMessageParam["role"], content: m.content as unknown as AiMessageParam["content"] }));
   const history: AiMessageParam[] = trimHistory(kept);

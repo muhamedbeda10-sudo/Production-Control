@@ -2,12 +2,12 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
-// What the app's floating windows — the AI assistant and the inbox — share:
-// their state kept in this browser's storage (so each reopens as it was left,
-// after a reload too), the phone test, one window open at a time, and the
-// page behind a large window (or a phone's whole-screen one) held still.
+// What the app's floating window — the inbox — needs: its state kept in this
+// browser's storage (so it reopens as it was left, after a reload too), the
+// phone test, and the page behind a large window (or a phone's whole-screen
+// one) held still. Named, so another window can join it.
 
-export type FloatName = "ai" | "inbox";
+export type FloatName = "inbox";
 
 const PHONE = "(max-width: 767px)";
 
@@ -74,25 +74,6 @@ export function parseStored<T extends object>(raw: string): Partial<T> {
   } catch {
     return {};
   }
-}
-
-const OPENED = "float-window-opened";
-
-/** Tell the other windows this one opened — they close. */
-export function announceOpen(name: FloatName): void {
-  window.dispatchEvent(new CustomEvent<FloatName>(OPENED, { detail: name }));
-}
-
-/** Close this window when another one opens. */
-export function useCloseWhenOtherOpens(name: FloatName, open: boolean, close: () => void): void {
-  useEffect(() => {
-    if (!open) return;
-    const other = (e: Event) => {
-      if ((e as CustomEvent<FloatName>).detail !== name) close();
-    };
-    window.addEventListener(OPENED, other);
-    return () => window.removeEventListener(OPENED, other);
-  }, [name, open, close]);
 }
 
 // the windows holding the page still right now — the page scrolls again only
