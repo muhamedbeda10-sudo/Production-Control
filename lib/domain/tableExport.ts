@@ -1,4 +1,4 @@
-import { oneLine } from "./aiExplain";
+import { oneLine } from "./text";
 import { columnKind } from "./aiTable";
 import { cellNumber } from "./sheetLayout";
 

@@ -2,14 +2,12 @@
 // (components/Modal.tsx): the table heads' rule, the bars' line and the
 // section headings take it, so a page of the ERP's closing reads as its own.
 
-export type PageTone = "brand" | "closeout" | "people" | "ai" | "settings";
+export type PageTone = "brand" | "closeout" | "people" | "settings";
 
 /** Path prefixes and the tone of the pages under them — the first that matches wins. */
 const TONES: readonly [prefix: string, tone: PageTone][] = [
   ["/dashboards/closeout", "closeout"],
   ["/closeout", "closeout"],
-  ["/admin/ai", "ai"],
-  ["/ai", "ai"],
   ["/admin/users", "people"],
   ["/admin/workers", "people"],
   ["/shifts", "people"],

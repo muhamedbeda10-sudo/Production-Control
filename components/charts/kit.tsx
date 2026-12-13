@@ -2,7 +2,6 @@
 import { Badge } from "@/components/Badge";
 import { ChartAbout } from "@/components/ChartAbout";
 import { TableFrame, Th } from "@/components/DataTable";
-import { aiTargetRef } from "@/lib/aiTarget";
 import { ChartZoom } from "@/components/charts/zoom";
 import { formatFigure, formatShare } from "@/lib/domain/format";
 
@@ -12,8 +11,7 @@ import { formatFigure, formatShare } from "@/lib/domain/format";
 //    dark — slots 7 and 8 are too close to 6 for a legend to separate), then
 //    "Other" in the neutral. A series keeps its slot for the whole view.
 //  - a card that carries only its title and its chart: what it means and
-//    how it is counted (`about`) opens from its title (ChartAbout), and with
-//    its numbers (`data`) goes to the assistant on "Ask AI" (lib/aiTarget);
+//    how it is counted (`about`) opens from its title (ChartAbout);
 //  - stat tiles with a sparkline or a meter; a legend; a tooltip shell;
 //    a heatmap in one hue, light → dark; data bars for tables.
 
@@ -58,9 +56,9 @@ export function ChartCard({
   /** A short caption under the title — an AI answer's chart's own. The
    *  dashboards say nothing more on screen: what they would say is `about`. */
   sub?: React.ReactNode;
-  /** What the card shows and how it is counted, for the assistant's "Ask AI". */
+  /** What the card shows and how it is counted (its title's ⓘ). */
   about?: string;
-  /** The chart's numbers, for the assistant's "Ask AI". */
+  /** The chart's numbers (its table, `table`). */
   data?: TableRow[];
   right?: React.ReactNode;
   /** The chart's numbers (`data`) as a table under it, a click away — the
@@ -69,9 +67,8 @@ export function ChartCard({
   className?: string;
   children: React.ReactNode;
 }) {
-  const ref = aiTargetRef({ kind: "chart", title, about, rows: data });
   return (
-    <section ref={ref} className={`chart-card bg-surface border rounded-xl p-4 min-w-0 ${className}`}>
+    <section className={`chart-card bg-surface border rounded-xl p-4 min-w-0 ${className}`}>
       <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
         <div className="min-w-0">
           <h2 className="font-bold leading-tight"><ChartAbout title={title} about={about} /></h2>

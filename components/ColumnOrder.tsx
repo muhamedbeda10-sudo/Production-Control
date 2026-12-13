@@ -55,7 +55,7 @@ export function ColumnOrder({ saved }: { saved: { key: string; value: string }[]
     let queue: Promise<unknown> = Promise.resolve();
     const r = new Reorderer(initial, {
       announce: setSaid,
-      openMenu: (e, target, moves) => openRef.current({ preventDefault: () => e.preventDefault(), clientX: e.clientX, clientY: e.clientY, target }, moves),
+      openMenu: (e, moves) => openRef.current({ preventDefault: () => e.preventDefault(), clientX: e.clientX, clientY: e.clientY }, moves),
       save: (key, value) => { queue = queue.then(() => saveUserPref({ key, value })).catch(() => undefined); },
     });
     engine.current = r;
@@ -105,7 +105,7 @@ export function ColumnOrder({ saved }: { saved: { key: string; value: string }[]
   return (
     <>
       <div className="sr-only" role="status" aria-live="polite">{said}</div>
-      {menu && <ContextMenu x={menu.x} y={menu.y} entries={entries} target={menu.target} onClose={close} />}
+      {menu && <ContextMenu x={menu.x} y={menu.y} entries={entries} onClose={close} />}
       {chooser && <ColumnChooser at={chooser} onClose={closeChooser} />}
     </>
   );

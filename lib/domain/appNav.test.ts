@@ -9,20 +9,12 @@ const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.i
 const pagesOf = (a: NavAccess, loc = at("/tracker")) => appNav(a, loc).map((s) => [s.id, s.pages.map((p) => p.label)]);
 
 describe("appNav: the approved map (spec #103)", () => {
-  it("offers the owner the assistant, then the two priorities, then Setup (ADR 0059, #509)", () => {
-    expect(pagesOf({ ...owner, ai: true })).toEqual([
-      ["assistant", ["AI assistant"]],
+  it("ADR 0078: offers the owner the two priorities, then Setup, and no assistant", () => {
+    expect(pagesOf(owner)).toEqual([
       ["tracking", ["Dashboard", "Plan Tracker", "Trace", "Log", "Shifts", "Closing"]],
       ["planning", ["Orders", "Plans", "Machine plan", "Capacity"]],
       ["setup", ["Plant", "Planning library", "Users", "Change history"]],
     ]);
-  });
-
-  it("leaves the assistant out for an account it is closed to, and lights it on its pages", () => {
-    expect(pagesOf(owner).map(([id]) => id)).toEqual(["tracking", "planning", "setup"]);
-    const nav = appNav({ ...owner, ai: true }, at("/ai", { search: "c=7" }));
-    expect(navHere(nav)?.section.id).toBe("assistant");
-    expect(nav[0].pages[0]).toMatchObject({ href: "/ai", views: [] });
   });
 
   it("opens Tracking on the Dashboard", () => {
@@ -34,7 +26,7 @@ describe("appNav: the approved map (spec #103)", () => {
     expect(views("Closing")).toEqual(["Waiting", "Closed"]);
     expect(views("Plant")).toEqual(["Machines", "Workers"]);
     expect(views("Planning library")).toEqual([]); // one view: the planner's Database left with ADR 0043 (#418)
-    expect(views("Users")).toEqual(["Accounts", "AI assistant", "Feature flags"]);
+    expect(views("Users")).toEqual(["Accounts", "Feature flags"]);
     expect(views("Shifts")).toEqual(["Attendance", "Machine stops"]);
     expect(views("Plans")).toEqual([]);
   });
@@ -90,7 +82,6 @@ describe("navHere: the section, page and view of an address", () => {
     expect(here(at("/dashboards/closeout"))).toEqual(["tracking", "Closing", "Closed"]);
     expect(here(at("/closeout"))).toEqual(["tracking", "Closing", "Waiting"]);
     expect(here(at("/admin/workers"))).toEqual(["setup", "Plant", "Workers"]);
-    expect(here(at("/admin/ai"))).toEqual(["setup", "Users", "AI assistant"]);
   });
 
   it("reads the planner's page from the frame's address", () => {
@@ -134,7 +125,7 @@ describe("navSearchPages: every page and view by a name of its own", () => {
     expect(hrefOf("Closed dashboard")).toBe("/dashboards/closeout");
     expect(hrefOf("Planning library")).toBe("/admin/library");
     expect(hrefOf("LV Punching")).toBeUndefined(); // the Floor left the app (Beda 09-12 17:29)
-    expect(hrefOf("AI assistant settings")).toBe("/admin/ai");
+    expect(hrefOf("AI assistant settings")).toBeUndefined(); // the assistant left the app (ADR 0077)
   });
 
   it("finds a view by the name its page's switch shows", () => {

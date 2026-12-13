@@ -151,13 +151,11 @@ export function canSeePath(hidden: ReadonlySet<string>, pathname: string, line?:
   return !t || !hidden.has(t.id);
 }
 
-/** The pages outside the catalog that still have an owner of their own (the owner, an admin, a key, the assistant). */
+/** The pages outside the catalog that still have an owner of their own (the owner, an admin, a key). */
 const OTHER_SCREENS: readonly [string, string][] = [
   ["/admin/users", "Users & Permissions"],
-  ["/admin/ai", "AI assistant settings"],
   ["/admin/flags", "Feature flags"],
   ["/admin", "Admin"],
-  ["/ai", "AI assistant"],
   ["/inbox", "Inbox"],
 ];
 
@@ -190,8 +188,3 @@ export function firstVisiblePath(hidden: ReadonlySet<string>): string | null {
   return own ? hrefWithLine(pick.paths[0], own) : pick.paths[0];
 }
 
-/** Where "/" opens (ADR 0059): the assistant, the app's front door, for whom it
- *  is open; else the first screen the person sees. */
-export function homePath(assistant: boolean, hidden: ReadonlySet<string>): string | null {
-  return assistant ? "/ai" : firstVisiblePath(hidden);
-}

@@ -13,7 +13,7 @@ import { pushState, turnPushOff, turnPushOn, type PushState } from "@/lib/pushCl
 import { INBOX_KIND_LABEL, groupByFactoryDay, inboxPreview, type InboxKind } from "@/lib/domain/inbox";
 import { factoryClockHHMM } from "@/lib/domain/dates";
 import { formatDateTime } from "@/lib/domain/format";
-import type { InboxItemView } from "@/lib/server/ai/panel";
+import type { InboxItemView } from "@/lib/server/inbox";
 
 // The inbox: newest first. An item opens on its own, the whole of the inbox's
 // width — its Markdown (charts included) — with nothing else of the list

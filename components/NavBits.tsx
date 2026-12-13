@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useId } from "react";
 import {
-  Settings, ClipboardList, Table2, Users, ClipboardCheck, Wrench, HardHat, Factory, History, Boxes, ChartColumn, Clock, Bot,
+  Settings, ClipboardList, Table2, Users, ClipboardCheck, Wrench, HardHat, Factory, History, Boxes, ChartColumn, Clock,
   CalendarRange, Cog, Library, Database, Files, Route, Gauge, ScrollText, Truck,
   LayoutDashboard, Flag, FileText,
 } from "lucide-react";
@@ -17,7 +17,7 @@ export const NAV_ICON: Record<NavIcon, IconType> = {
   dashboard: LayoutDashboard, planning: CalendarRange, orders: ClipboardList, plans: Files, machinePlan: Cog, capacity: Gauge,
   tracking: Table2, tracker: Table2, closing: Boxes, closed: ChartColumn, trace: Route, log: ScrollText, machineOutput: Gauge, mtr: Truck, management: FileText,
   shifts: Clock, attendance: ClipboardCheck, stops: Wrench,
-  admin: Settings, plant: Factory, workers: HardHat, library: Library, database: Database, users: Users, ai: Bot, flags: Flag, history: History,
+  admin: Settings, plant: Factory, workers: HardHat, library: Library, database: Database, users: Users, flags: Flag, history: History,
 };
 
 /** A row of a menu in the assistant's tiles' look: a tile in its own

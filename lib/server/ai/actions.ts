@@ -2,7 +2,6 @@ import "server-only";
 import type { Prisma, User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { hiddenTabsOf } from "@/lib/server/auth";
-import { assistantFor } from "./access";
 import { forbiddenText } from "@/lib/server/access";
 import { runViaAi } from "@/lib/server/auditActor";
 import { revalidatePath } from "next/cache";
@@ -81,9 +80,6 @@ export async function decideAiAction(user: User, id: number, approve: boolean, d
     await claim({ status: "rejected", decidedAt: now });
     return card((await find()) ?? row);
   }
-  const { on, settings } = await assistantFor(user);
-  if (!on) return { ok: false, error: "Your account no longer has the assistant — nothing it prepared for you runs." };
-  if (settings.actionsPaused) return { ok: false, error: "The owner has paused the assistant's changes — nothing it prepares runs until they switch it back on." };
   const def = defs.get(row.tool);
   if (!def) return { ok: false, error: "The app no longer has this change — ask the assistant again." };
   const hidden = hiddenTabsOf(user);

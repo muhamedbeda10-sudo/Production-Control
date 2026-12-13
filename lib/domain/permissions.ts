@@ -11,8 +11,7 @@
 // stage keys, the daily report's). An account that still holds one keeps it
 // stored, harmlessly: parsePerms reads only the keys below. The panels line
 // keeps keys of its own. The Users page lays the keys out area by area, each
-// beside the screens it works on (lib/domain/accessAreas.ts). Who may use the
-// AI assistant is kept on AI assistant settings (AiAccess), not here.
+// beside the screens it works on (lib/domain/accessAreas.ts).
 
 import { DEFAULT_LINE, type ProductLine } from "./lines";
 import { parseHiddenTabs, serializeHiddenTabs } from "./tabs";
