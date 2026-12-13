@@ -731,16 +731,15 @@ model AppState {
 
 
 
-/// A file a person attached in the assistant's chat — a sheet the assistant
-/// reads, and the app's own importer runs on once its import is approved.
-/// The person's alone and their chat's; kept a fortnight (lib/domain/
-/// aiFiles.ts), then cleared.
+/// A paper's photo an account sent through the API (POST /api/v1/files, ADR 0076): read back by its id when
+/// propose_record_papers keeps it as the recording's paper. The account's alone; kept a fortnight, then cleared by
+/// the app's clock (lib/server/clock.ts).
 model AiFile {
   id             Int             @id @default(autoincrement())
   userId         Int
   user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   name           String
-  kind           String // excel | csv | image | pdf
+  kind           String // image (older rows: excel | csv | pdf from the old chat)
   type           String // the media type it is kept as
   size           Int
   sha256         String
@@ -756,14 +755,14 @@ model AiFile {
 // the record of what it did. It never writes on its own authority: approved,
 // it runs the app's own action for the change as the person it acts for, so
 // their permissions decide and the app's usual audit columns name them,
-// marked "(AI)". Kept when the chat is deleted: this is the assistant's log.
+// marked "(AI)". This is the assistant's log; since #593 every card is made through the API.
 model AiAction {
   id             Int             @id @default(autoincrement())
   createdAt      DateTime        @default(now())
   // the person it acts for — who approves it, whose permissions it runs with
   userId         Int
   user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  // the model's tool call that proposed it — places the card in the chat
+  // the call that proposed it: "api_<uuid>" for a card made through the API (only those are decided there)
   toolUseId      String?
   tool           String
   input          Json
