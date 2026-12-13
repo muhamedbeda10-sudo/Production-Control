@@ -25,6 +25,8 @@ const h = vi.hoisted(() => ({
   photoAsked: [] as unknown[],
   flagFiles: [] as unknown[],
   stored: [] as unknown[],
+  waiting: "" as unknown,
+  linked: [] as unknown[],
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/server/auth", () => ({ hiddenTabsOf: () => new Set(), hasPerm: (_u: unknown, k: string) => h.keys.has(k), getCurrentUser: async () => null }));
@@ -45,6 +47,10 @@ vi.mock("@/lib/server/paperIntake", () => ({
   recordPaperRows: async (rows: unknown, by: { name: string }, how: unknown) => { h.recorded.push({ rows, by: by.name, how }); return { log: 1, att: 0, recording: 9, replaced: 0 }; },
 }));
 vi.mock("@/lib/server/ai/chatPhotos", () => ({ keptPhoto: async (...a: unknown[]) => { h.photoAsked.push(a); return h.photo; } }));
+vi.mock("@/lib/server/waitingPapers", () => ({
+  openWaitingPaper: async () => h.waiting,
+  linkWaitingRecording: async (...a: unknown[]) => { h.linked.push(a); },
+}));
 vi.mock("@/lib/server/uploads", () => ({ storePaper: async (...a: unknown[]) => { h.stored.push(a); return "/uploads/papers/x.png"; } }));
 vi.mock("@/lib/server/partsMap", () => ({
   NOT_LOADED: "not loaded",
@@ -92,6 +98,8 @@ beforeEach(() => {
   h.photoAsked = [];
   h.flagFiles = [];
   h.stored = [];
+  h.waiting = "There is no waiting paper #5.";
+  h.linked = [];
   h.keys = new Set(["report.record", "planLibrary.edit", "plans.import", "lv.plans"]);
 });
 
@@ -161,9 +169,25 @@ describe("ADR 0061: propose_record_papers", () => {
     await rec.execute(withPhoto, beda, p.snapshot);
     expect((h.recorded[0] as { rows: { files: unknown[] } }).rows.files).toEqual([paper]);
   });
-  it("refuses a file # that is not a photo of this chat", async () => {
-    expect(await rec.prepare({ ...input, photo_file_id: 8 }, ctx)).toMatch(/not a photo sent in this chat/);
+  it("refuses a file # that is not a photo this account sent", async () => {
+    expect(await rec.prepare({ ...input, photo_file_id: 8 }, ctx)).toMatch(/not a photo this account sent/);
     expect(h.stored).toEqual([]);
+  });
+  it("ADR 0079: takes a waiting WhatsApp paper as the rows' paper and links the recording to it once approved", async () => {
+    expect(await rec.prepare({ ...input, waiting_paper_id: 5 }, ctx)).toBe("There is no waiting paper #5.");
+    expect(rec.parse!({ ...input, waiting_paper_id: 5, photo_file_id: 7 })).toMatch(/not both/);
+    h.waiting = { id: 5, sha256: "b".repeat(64), ext: ".jpg", name: "whatsapp-5.jpg", size: 4, bytes: Buffer.from([1, 2, 3, 4]) };
+    const withPaper = { ...input, waiting_paper_id: 5 };
+    const paper = { sha256: "b".repeat(64), name: "whatsapp-5.jpg", size: 4 };
+    const p = (await rec.prepare(withPaper, ctx)) as Proposal;
+    expect(h.photoAsked).toEqual([]);
+    expect(h.stored).toEqual([["b".repeat(64), ".jpg", Buffer.from([1, 2, 3, 4])]]);
+    expect(p.snapshot).toMatchObject({ files: [paper], log: [{ file: 0 }], waitingPaperId: 5 });
+    expect(p.summary).toContain("WhatsApp paper #5");
+    expect(h.linked).toEqual([]);
+    await rec.execute(withPaper, beda, p.snapshot);
+    expect((h.recorded[0] as { rows: { files: unknown[] } }).rows.files).toEqual([paper]);
+    expect(h.linked).toEqual([[5, 9]]);
   });
 });
 

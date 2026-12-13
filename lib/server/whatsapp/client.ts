@@ -1,10 +1,10 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { SECRET_RE, secretOk } from "@/lib/server/scheduler";
-import type { WaOut } from "@/lib/domain/whatsapp";
+import type { WaTextOut } from "@/lib/domain/whatsapp";
 import { AI_PHOTO_MAX_BYTES } from "@/lib/domain/photoOutput";
 
-// The factory's WhatsApp number on Meta's Cloud API (ADR 0064): its settings from the server's environment, the
+// The factory's WhatsApp number on Meta's Cloud API (ADR 0079): its settings from the server's environment, the
 // webhook's signature check, and the three calls the app makes (send a message, mark one read, fetch a photo).
 // The secrets live in the server's environment only (Coolify); none is ever logged or sent back.
 
@@ -62,17 +62,16 @@ async function refusal(r: Response): Promise<string> {
 }
 
 /** Send one message; throws Meta's reason when refused. */
-export async function sendMessage(cfg: WaConfig, message: WaOut): Promise<void> {
+export async function sendMessage(cfg: WaConfig, message: WaTextOut): Promise<void> {
   const r = await graph(cfg, `${cfg.phoneNumberId}/messages`, { method: "POST", body: JSON.stringify(message) });
   if (!r.ok) throw new Error(await refusal(r));
 }
 
-/** Mark a message read (blue ticks) and show "typing…" while the answer is made (up to 25 s, or until the answer).
- *  Best effort: a failure here changes nothing. */
-export async function markReadTyping(cfg: WaConfig, waId: string): Promise<void> {
+/** Mark a message read (blue ticks). Best effort: a failure here changes nothing. */
+export async function markRead(cfg: WaConfig, waId: string): Promise<void> {
   await graph(cfg, `${cfg.phoneNumberId}/messages`, {
     method: "POST",
-    body: JSON.stringify({ messaging_product: "whatsapp", status: "read", message_id: waId, typing_indicator: { type: "text" } }),
+    body: JSON.stringify({ messaging_product: "whatsapp", status: "read", message_id: waId }),
   }).catch(() => undefined);
 }
 

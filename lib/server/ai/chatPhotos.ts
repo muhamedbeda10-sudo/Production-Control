@@ -5,7 +5,7 @@ import { isPhotoMediaType } from "@/lib/domain/photoOutput";
 import { photoExt, sniffImage } from "@/lib/domain/uploadFiles";
 import { sha256Hex } from "@/lib/server/importFiles";
 
-// A photo sent to the assistant with a question (the app's chat or WhatsApp, ADR 0064): kept as the chat's file
+// A photo sent to the assistant with a question (the app's chat or WhatsApp, ADR 0079): kept as the chat's file
 // (AiFile), sent to the model with that question only, and named by its file # afterwards — a tool reads it back by
 // that number (propose_record_papers keeps it as the recording's paper, ADR 0061).
 

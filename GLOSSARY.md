@@ -70,13 +70,18 @@ A shift paper from the floor (production per machine, or attendance), photograph
 _Avoid_: sheet, form (the printed blank is the form)
 _Arabic_: الورقة
 
+**Waiting paper**:
+A paper sent on WhatsApp and kept as it came (its photo or words, the sender), until Hermes records its rows through the API or marks it: a question on it, recorded, not a paper (ADR 0079).
+_Avoid_: inbox, message
+_Arabic_: ورقة مستنية
+
 **Factory WhatsApp number**:
-The one official WhatsApp number of the plant (Meta's Cloud API). A person whose number is on their account writes to it one to one; the assistant answers as that person and every change comes as a card with Confirm / Reject buttons (ADR 0064).
+The one official WhatsApp number of the plant (Meta's Cloud API). A person whose number is on their account sends it a paper one to one; the paper is kept as theirs, waiting for Hermes to record it through the API (ADR 0079).
 _Avoid_: the bot
 _Arabic_: رقم واتساب المصنع
 
 **WhatsApp relay**:
-Until the factory number exists, Hermes on the server passes the messages registered numbers send Beda's own WhatsApp to the app and sends back its replies (ADR 0064). It answers nothing itself and writes nothing.
+Until the factory number exists, Hermes on the server passes the messages registered numbers send Beda's own WhatsApp to the app and sends back its replies (ADR 0079). Hermes then records the waiting papers through the API, as its own account.
 _Arabic_: جسر الواتساب (هرمز)
 
 **API token**:

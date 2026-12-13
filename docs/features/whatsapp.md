@@ -1,24 +1,30 @@
-# The assistant on WhatsApp
+# Papers on WhatsApp
 
-ADR 0064, issue #535. A supervisor sends the shift paper (a photo, or typed) or a question to the factory's WhatsApp number; the assistant answers as them, with their rights, and every change comes as a card with **Confirm / Reject** buttons.
+ADR 0079, issues #535 and #592. A supervisor sends the shift paper (a photo) to the factory's WhatsApp number; the app keeps it as a **waiting paper** of theirs and tells them its number. No model reads it in the app: Hermes, on the server, goes over the waiting papers every hour and records them through the API (`docs/features/api.md`), as its own account.
 
 ## How it works
 - `app/api/whatsapp/route.ts`: Meta's webhook (GET = set-up check, POST = messages; Meta's signature checked first; 200 at once, the work after).
-- `lib/server/whatsapp/inbound.ts`: one message: number → account (`User.whatsapp`), the `whatsapp` flag, then as that person (`actingAs`): a button decides its card (`decideAiAction`); a text or photo runs the assistant's turn (`lib/server/ai/turn.ts`) on today's WhatsApp chat and sends the answer and each card.
-- `lib/server/whatsapp/client.ts`: settings, signature, Graph API calls (send, read + typing, fetch a photo).
-- `lib/domain/whatsapp.ts`: the webhook's messages, the outgoing messages, numbers, button ids, the Arabic texts.
+- `lib/server/whatsapp/inbound.ts`: one message: number → account (`User.whatsapp`), the `whatsapp` flag, then as that person (`actingAs`): a photo is kept as a waiting paper and the sender told «✅ استلمت الورقة رقم N، هتتسجل في التطبيق خلال ساعة.»; words are kept the same way with no reply; a voice note, a file that is no photo or anything else is answered with what to send.
+- `lib/server/whatsapp/client.ts`: settings, signature, Graph API calls (send, mark read, fetch a photo).
+- `lib/domain/whatsapp.ts`: the webhook's messages, the outgoing text, numbers, the Arabic texts.
 - `app/api/whatsapp/relay/route.ts` + `relay/senders/route.ts`, `lib/server/whatsapp/relay.ts`: the relay of a linked WhatsApp (Hermes on Beda's own number, below).
-- `WhatsAppMessage`: each message taken (answered once; `via` meta / relay; status received / answered / ignored / failed; the relay's replies); in Change history.
+- `WhatsAppMessage`: each message taken (once; `via` meta / relay; status received / answered / ignored / failed; the relay's replies). `WaitingPaper` (`lib/server/waitingPapers.ts`): the paper kept from it (photo bytes, type, hash, size; the words; state waiting / question / recorded / not-a-paper; a note; the recordings linked). Both in Change history (the photo's bytes left out).
 
-## Now: Beda's own number through Hermes (the relay, ADR 0064 item 9)
-Until the factory has its own SIM. Hermes on the server holds Beda's WhatsApp as a linked device; its bridge (patched on the server, `/srv/atc-ops`) passes on one-to-one messages from the numbers the app lists and sends back the app's replies. Hermes's own agent never sees them; every other chat stays Beda's.
+## What Hermes does every hour (through the API, with its own token)
+1. `GET /api/v1/papers` → the papers waiting or with a question, oldest first (`?state=recorded` etc. for others).
+2. `GET /api/v1/papers/<id>/image` → the photo; read it with the factory's reading rules (`get_recording_lists` with `reading_rules`).
+3. `POST /api/v1/tools/propose_record_papers` with the clear rows and `waiting_paper_id`: a card; `POST /api/v1/cards/<card>` `{"approve": true}` records them, keeps the photo as the recording's paper and links the recording to the waiting paper.
+4. `POST /api/v1/papers/<id>`: `{"state": "recorded"}` when all its rows are in; `{"state": "question", "note": "…"}` with what is unclear (then tell Beda); `{"state": "not-a-paper"}` for a personal photo or chat (its photo and words are cleared at once).
+The account needs `papers.record` on the lines it records. Write each row's date and shift as the paper has them (a row with none takes the shift running now).
+
+## Now: Beda's own number through Hermes (the relay)
+Until the factory has its own SIM. Hermes on the server holds Beda's WhatsApp as a linked device; its bridge (patched on the server, `/srv/atc-ops`) passes on one-to-one messages from the numbers the app lists and sends back the app's replies; every other chat stays Beda's.
 1. **Coolify** → `atc-app` → Environment variables: `WHATSAPP_INBOUND_KEY` = a secret of 32+ letters, digits, `-` or `_`; Redeploy. The same value in Hermes's `.env`. Never in a chat.
 2. The bridge, inside the server's network (`http://atc-app:3000`), header `X-WhatsApp-Key`:
    - `GET /api/whatsapp/relay/senders` → `{"numbers": ["9665…", …]}` every few minutes; only these are passed on.
-   - `POST /api/whatsapp/relay` with `{"messageId", "from", "text", "timestamp", "media": [{"mimeType", "filename", "dataBase64"}], "quotedMessageId"}` → `{"replies": [{"text"}]}`, sent back in order; an empty list = send nothing. Wait up to 600 s (an answer with look-ups takes minutes); retry only on a network error, with the same `messageId` (a retry gets the same replies).
+   - `POST /api/whatsapp/relay` with `{"messageId", "from", "text", "timestamp", "media": [{"mimeType", "filename", "dataBase64"}], "quotedMessageId"}` → `{"replies": [{"text"}]}`, sent back in order; an empty list = send nothing. It answers in a second or two; retry only on a network error, with the same `messageId` (a retry gets the same replies and keeps nothing twice).
 3. Step 10 below (the number on Users, the flag).
-- A card comes as text ending «اكتب تأكيد N أو إلغاء N»; the person writes «تأكيد» (or «تأكيد N» when two are open).
-- Not about the factory's work (Beda's personal chats with the same people): nothing is sent.
+- Words from a registered number are kept with no reply (they may be a personal chat); Hermes marks those not a paper, which clears them.
 - Risk: a personal number as a linked device is WhatsApp Web, not the Business API; WhatsApp may block it if used heavily. Move to the factory number (below) once there is a SIM: remove `WHATSAPP_INBOUND_KEY` then.
 
 ## Later: the factory's own number (Meta's Cloud API)
@@ -39,12 +45,11 @@ Until the factory has its own SIM. Hermes on the server holds Beda's WhatsApp as
 
 8. WhatsApp → **Configuration** → Webhook: Callback URL `https://atc.bedaaps.tech/api/whatsapp`, Verify token = `WHATSAPP_VERIFY_TOKEN`; *Verify and save*; subscribe the **messages** field.
 9. Put the app **Live** (App mode; Meta asks for a privacy policy address).
-10. In the app: Setup › **Users** › Permissions of each supervisor → **WhatsApp number** (with the country code) → Save; Setup › Users › **Feature flags** → *Assistant on WhatsApp*: Owner only first, then chosen accounts, then everyone. Until #592 the person also needs the assistant on in the database (an `AiAccess` row; the owner always has it): the AI settings screen left the app with #590 (ADR 0077).
+10. In the app: Setup › **Users** › Permissions of each supervisor → **WhatsApp number** (with the country code) → Save; Setup › Users › **Feature flags** → *Papers on WhatsApp*: Owner only first, then chosen accounts, then everyone.
 
 Meta may ask for a payment card: replies to people's messages are free; only messages the app starts (templates) are charged, and this version sends none.
 
 ## Limits
-- One to one only (no groups). Voice notes: "send a photo or type it". A photo up to 5 MB (JPEG / PNG / WebP / GIF).
-- A card is valid until the end of the factory day; a tap on an older one says it expired.
-- One question at a time per person, as in the app: a message while the last is being answered gets "wait for the answer".
+- One to one only (no groups). Voice notes: "send a photo". A photo up to 3.9 MB (JPEG / PNG / WebP / GIF).
+- No screen of the waiting papers in the app yet: the API is the way to see them.
 - Graph API version: `GRAPH` in `lib/server/whatsapp/client.ts` (v23.0); move it before Meta retires that version.

@@ -18,7 +18,7 @@ const access = {
   perms: formList,
   tabsForm: formText(5),
   tabs: formList,
-  /** The account's WhatsApp number as typed (empty = none; judged by normalizeWhatsapp, ADR 0064). */
+  /** The account's WhatsApp number as typed (empty = none; judged by normalizeWhatsapp, ADR 0079). */
   whatsapp: typed(40, "WhatsApp number"),
 };
 

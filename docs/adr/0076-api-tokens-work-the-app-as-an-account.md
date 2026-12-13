@@ -1,6 +1,6 @@
 # API tokens: a program works the app as an account, through the assistant's tools
 
-Builds on ADR 0061 (the assistant changes data on cards, with the person's own rights) and ADR 0064 (a channel acts as the person it proved).
+Builds on ADR 0061 (the assistant changes data on cards, with the person's own rights) and ADR 0079 (a channel acts as the person it proved).
 
 Beda 13-12: Claude sessions did everything through his Chrome (signed in as him). "اعمل API للابلكيشن واديله كل الصلاحيات": they should read and write the app directly.
 
