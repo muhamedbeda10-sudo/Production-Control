@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Removed
+- **Record papers and Plan orders on the Plan Tracker** (#625, ADR 0082; TR, LV, MB alike): with the AI gone the papers and plan orders come in through the API only (Hermes records the WhatsApp papers, Claude brings the plan files in). The buttons, their review screens, `app/report/intakeActions.ts`, `app/tracker/planUploadActions.ts`, `/api/report/read`, `/api/report/checks` and the code only they used are gone; the recording and plan rules stay in `lib/server/paperIntake.ts` / `lib/server/planFiles.ts`. Shifts' attendance, No production, the Log's fixes and the Orders Registry's weekly import stay.
+
+### Added
+- **One plan order by hand through the API** (#625, ADR 0082; TR, LV, MB): card `propose_plan_order` (a new order, its quantity, a cancel = 0, a TR remark, its model corrected, the reason in Change history), the Plan orders form's fields over the same readers.
+
 ## 2026-12-13 night (`d16623d`, dev `1619eba` into master: the transformers' figures read as the sheet, LV and MB Plan Tracker parts on top, a light Excel report, WhatsApp papers within minutes)
 
 Deploy notes: no migration, no planner change; the app only. #617 is a rule change (ADR 0081, number lock re-taken in its PR). Live 13-12 at 16:05 Riyadh (the Deploy run's `/api/version` check).

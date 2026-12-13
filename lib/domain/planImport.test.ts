@@ -19,7 +19,7 @@ describe("checkPlanParams", () => {
   it("takes the only sheet when none is named, and refuses a monthly plan", () => {
     expect(checkPlanParams(read({ sheet: "" }), ["week-29"], TODAY)).toEqual({ params: { kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" } });
     const monthly = checkPlanParams({ kind: "monthly_tr", sheet: "Plan", planNo: 0, startDate: "" }, ["Plan"], TODAY);
-    expect("problems" in monthly && monthly.problems[0]).toContain("Plan Tracker");
+    expect("problems" in monthly && monthly.problems[0]).toContain("الـ API");
   });
 });
 

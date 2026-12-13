@@ -160,7 +160,7 @@ function AttendanceModes({ day, sec, rec, now }: { day: string; sec?: string; re
   return (
     <div className="flex flex-wrap items-center gap-2 no-print">
       <Segmented label="Attendance" value={rec ?? "both"} scroll={false} options={options} />
-      <span className="text-xs text-muted">Typed here or read with Record papers on the Plan Tracker — one count either way.</span>
+      <span className="text-xs text-muted">Typed here or recorded from the papers through the API — one count either way.</span>
     </div>
   );
 }

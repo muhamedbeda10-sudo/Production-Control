@@ -52,7 +52,7 @@ describe("one access matrix (docs/permissions.md)", () => {
 
   it("the scan sees the entry points (sanity)", () => {
     expect(ENTRY).toContain("app/tracker/partsMapActions.ts");
-    expect(ENTRY).toContain("app/api/report/read/route.ts");
+    expect(ENTRY).toContain("app/api/v1/files/route.ts");
     expect(ENTRY).toContain("lib/server/ai/tools/tracker.ts");
     expect(ENTRY.length).toBeGreaterThan(40);
     expect(ON_MATRIX.test(code("app/tracker/partsMapActions.ts"))).toBe(true);

@@ -79,14 +79,14 @@ export const PERM_CATEGORIES: PermCategory[] = [
     perms: [
       { key: "lv.closeout", label: "LV Closing — record", desc: "Type the ERP MO and move the status of the Closing page's LV panel rows, edit and delete them and keep their notes" },
       { key: "shifts.lv", label: "Shift log — LV panels & meter boxes", desc: "On Shifts: type the panels' and meter boxes' attendance of a day (one shared paper: laser, punching, bending, painting) and record their downtime" },
-      { key: "lv.plans", label: "LV plan — import", desc: "Bring in the LV panels' (USS / PSS) monthly plan orders on the LV Plan Tracker (Plan orders: the Sub-Station plan file or one order by hand), reviewed before Confirm" },
+      { key: "lv.plans", label: "LV plan — import", desc: "Bring in the LV panels' (USS / PSS) monthly plan orders through the API (the Sub-Station plan file or one order by hand, on an approval card)" },
     ],
   },
   {
     // A line of its own since ADR 0026: its keys start with nobody (the owner holds every key).
     name: "Meter Boxes",
     perms: [
-      { key: "mb.plans", label: "Meter box plan — import", desc: "Bring in the meter boxes' monthly plan orders on the MB Plan Tracker (Plan orders: the Meter Box plan file or one order by hand), reviewed before Confirm" },
+      { key: "mb.plans", label: "Meter box plan — import", desc: "Bring in the meter boxes' monthly plan orders through the API (the Meter Box plan file or one order by hand, on an approval card)" },
       { key: "mb.closeout", label: "MB Closing — record", desc: "Type the ERP MO and move the status of the Closing page's meter box rows, edit and delete them and keep their notes" },
     ],
   },
@@ -94,14 +94,14 @@ export const PERM_CATEGORIES: PermCategory[] = [
     // every line's papers: a line's rows only from whom sees that line's Plan Tracker (lib/server/paperRights.ts)
     name: "Recording",
     perms: [
-      { key: "report.record", label: "Record papers — record, fix & void", desc: "Record papers on the Plan Tracker bar (the papers kept, the rows typed off them and reviewed, Confirm records them) for the lines whose Plan Tracker the person sees, and fix, void or put back a recorded row on the Log. Also types any department's attendance on Shifts. The papers kept open to whom sees the Log or records them" },
+      { key: "report.record", label: "Record papers — record, fix & void", desc: "Record papers through the API (the rows typed off a paper, on an approval card; Record papers left the app 13-12) for the lines whose Plan Tracker the person sees, and fix, void or put back a recorded row on the Log. Also types any department's attendance on Shifts. The papers kept open to whom sees the Log or records them" },
       { key: "report.delays", label: "Management report — delay notes", desc: "On Dashboard › Management report: type a delayed MO's delay reason (fixed list), recovery plan and expected completion date, every line. Each note is kept in Change history" },
     ],
   },
   {
     name: "Admin",
     perms: [
-      { key: "plans.import", label: "Plans — import", desc: "Bring in the transformers' monthly plan orders on the Plan Tracker (Plan orders: a monthly file or one order by hand), and import the weekly plan on the Orders Registry's Weekly view" },
+      { key: "plans.import", label: "Plans — import", desc: "Bring in the transformers' monthly plan orders through the API (a monthly file or one order by hand, on an approval card), and import the weekly plan on the Orders Registry's Weekly view" },
     ],
   },
 ];
@@ -132,7 +132,7 @@ export function linePermKey(line: string, job: "import" | "closeout"): string {
   return { import: "plans.import", closeout: "closeout.edit" }[job];
 }
 
-/** The right to bring in a plan (Plan orders): the transformers' (TX), the LV panels' or the meter boxes'. */
+/** The right to bring in a plan (through the API's plan cards): the transformers' (TX), the LV panels' or the meter boxes'. */
 export const planPermKey = (plan: "TX" | "LV" | "MB"): string => linePermKey(plan === "TX" ? "TR" : plan, "import");
 
 /** Shift-log department -> its permission key (Cut → shifts.cut, ShotBlast →

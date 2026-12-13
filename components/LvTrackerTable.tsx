@@ -56,7 +56,7 @@ const SHEET_COLS: SheetCols<LvTrackerRow> = {
 // A panel is one thing that passes four stages in order, so its row is four
 // cells — punched, bent, painted — where a transformer's
 // is a grid. Every figure is the tracking engine's (the papers recorded through
-// Record papers): the sheet only reads. It reads the way the transformer sheet
+// the papers, recorded through the API): the sheet only reads. It reads the way the transformer sheet
 // does: frozen identifiers, quiet stage states, the stage holding an order back
 // outlined, and each person's own columns.
 //
@@ -90,11 +90,11 @@ const LV_DONE_WORD: Record<(typeof LV_STAGES)[number], string> = { Punching: "pu
 const PART_END = "border-r border-border-strong";
 /** What each step's head says on hover. */
 const STEP_TITLE: Record<LvPartCol, string> = {
-  Punching: "Punching — recorded through Record papers",
+  Punching: "Punching — recorded from the papers",
   Pressing: "Pressing — after the punch, on the parts pressed (Box assy, Bottom cover assy); bending takes what is pressed",
-  Bending: "Bending — recorded through Record papers",
+  Bending: "Bending — recorded from the papers",
   Welding: "Welding — as the sheet's MB and LV plans count it (their Weld cells); read only",
-  Painting: "Painting — recorded through Record papers",
+  Painting: "Painting — recorded from the papers",
 };
 
 /** An order's part, where its plan has it. */
@@ -112,11 +112,9 @@ const ALWAYS_COLS: ColKey[] = ["required", "pct", "status"];
 
 type MenuTarget = { kind: "mo"; row: LvTrackerRow } | { kind: "group"; bom: string; members: LvTrackerRow[] };
 
-export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {}, head, barTools = null }: {
+export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {}, head }: {
   /** The box line on screen: the LV panels' plan or the meter boxes' (ADR 0026); `rows` are that line's alone. */
   line: BoxLine;
-  /** The filter bar's tools: Record papers, for whom it is open (app/tracker/page.tsx). */
-  barTools?: React.ReactNode;
   rows: LvTrackerRow[];
   /** Whether `rows` carries the closed orders too (asked for with ?closed=1). */
   hasClosed: boolean;
@@ -252,12 +250,12 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
   const toggleGroup = (bom: string) => setOpenGroups((s) => { const n = new Set(s); if (n.has(bom)) n.delete(bom); else n.add(bom); return n; });
 
   /** One stage cell — an order's part or a BOM's part summed. It only reads: every figure is the engine's, from the
-   *  papers recorded through Record papers. */
+   *  papers recorded. */
   function cell(key: string, value: number, target: number, look: { held: boolean; bottleneck?: boolean; groupHold?: string; end?: boolean }, col: LvPartCol, part: string) {
     const state = stageState(value, target, look.held);
     const meter = meterStyle(value, target);
     const step = col === "Welding" ? "Welding" : LV_STAGE_LABEL[col];
-    const words = `${part} · ${step}: ${stageWords(value, target)}${look.bottleneck ? " · the stage holding this order back" : ""}${look.groupHold ? ` · ${look.groupHold}` : look.held ? ` · ${HOLD_LOCKED}` : ""} · ${col === "Welding" ? "as the plan counts it" : "recorded through Record papers"}`;
+    const words = `${part} · ${step}: ${stageWords(value, target)}${look.bottleneck ? " · the stage holding this order back" : ""}${look.groupHold ? ` · ${look.groupHold}` : look.held ? ` · ${HOLD_LOCKED}` : ""} · ${col === "Welding" ? "as the plan counts it" : "recorded from the papers"}`;
     return (
       <td
         key={key}
@@ -406,7 +404,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
 
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} showReset={false} hasActive={activeFilters.length > 0} exportHere={false}
         scope={<TrackerScope filters={activeFilters} onReset={resetFilters} />}
-        head={<><LinePicker mode="route" /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / FG / SEC…" settle />{barTools}</>}
+        head={<><LinePicker mode="route" /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / FG / SEC…" settle /></>}
       >
         <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
         {products.length > 1 && <SelectFilter label="Product" value={product} onChange={setProduct} options={products.map((p) => ({ value: p, label: p }))} />}

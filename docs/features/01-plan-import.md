@@ -1,7 +1,7 @@
 # Plan import
 
 Two places take a plan in, one kind each:
-- **The monthly plans come in on the Plan Tracker** (its bar's **Plan orders**, D219, D220): the transformers' monthly plan file, or one order by hand, reviewed then confirmed into the plan list the tracking engine reads (see [Plan Tracker](03-plan-tracker.md)). The LV panels' and meter boxes' monthly plans do not come in yet. The old monthly import of the Orders Registry is gone, and `/import` lands on the registry.
+- **The monthly plans come in through the API** (TR, LV, MB; #603, #625, ADR 0082): Claude sends the month's file (`propose_plan_file`) or one order by hand (`propose_plan_order`), reviewed on an approval card and saved into the plan list the tracking engine reads (see [Plan Tracker](03-plan-tracker.md)); the Plan Tracker's Plan orders left the app 13-12. The old monthly import of the Orders Registry is gone, and `/import` lands on the registry.
 - **The transformers' weekly delivery schedule is imported on the Orders Registry** (`/orders`, admins): the "Import the weekly plan" fold over the table, folded until opened.
 
 The registry lists the plan orders read only. Its bar carries a **Monthly | Weekly** switch (`?view=weekly`, `components/PlanViewToggle.tsx` with `basePath="/orders"`): Monthly lists the line's monthly plan orders (the engine's plans, with the line switch beside it); Weekly lists one weekly plan as imported (`components/WeeklyPlanRegistry.tsx`, `weeklyRegistryRows`) — each order's component with the pieces promised on each of the week's six oven days, required, the week's total and the remark — picked by plan number (this week's by default), with a link to its progress on the weekly Plan Tracker.
