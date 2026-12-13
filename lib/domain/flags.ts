@@ -48,6 +48,21 @@ export function isFlagState(x: unknown): x is FlagState {
   return typeof x === "string" && (FLAG_STATES as readonly string[]).includes(x);
 }
 
+/** A registered flag as Admin → Feature flags shows it (and the API's get_feature_flags reads it). */
+export interface FlagAdminRow {
+  key: FlagKey;
+  label: string;
+  description: string;
+  issue: number;
+  kind: "rollout" | "switch";
+  removeBy: string | null;
+  state: FlagState;
+  userIds: number[];
+  note: string;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
 /** A flag as it is stored. */
 export interface FlagRow {
   key: string;

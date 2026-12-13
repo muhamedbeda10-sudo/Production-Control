@@ -16,3 +16,4 @@ export const shiftHoursSchema = z.object({
 }).superRefine((h, ctx) => {
   for (const k of ["shiftShortH", "shiftLongH"] as const) if (h[k] <= 0) ctx.addIssue({ code: "custom", message: "A shift has to be longer than nothing.", path: [k] });
 });
+export type ShiftHoursInput = z.output<typeof shiftHoursSchema>;
