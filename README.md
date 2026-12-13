@@ -51,7 +51,7 @@ One file per feature in `docs/features/` — edit the feature's own file, one se
 6. [Material (removed 11-12)](docs/features/06-material.md)
 7. [Closing](docs/features/07-close-out-log.md)
 8. [Shift log](docs/features/08-shift-log.md)
-12. [AI assistant](docs/features/12-ai-assistant.md)
+12. [AI assistant (removed; Claude through the API)](docs/features/12-ai-assistant.md)
 15. [Audit log](docs/features/15-audit-log.md)
 20. [Plant setup — places, work centres, machines and their crews](docs/features/20-plant-setup.md)
 21. [Planning — the cutting-plan app inside this one, one sign-in; the Machine plan; what the planner reads here](docs/features/21-planning.md)

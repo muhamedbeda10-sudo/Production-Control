@@ -4,9 +4,19 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-13 afternoon (dev `cde3682` into master: the app's API for Claude, papers and plan files recorded without AI, the Excel report opens in Excel with its pickers working, the assistant reads PDF / Excel files)
+## 2026-12-13 late afternoon (dev `6885cf1` into master: the chat assistant left the app; the plan page's folder button only where it works)
 
-Deploy notes: migrations `20261221090000_api_tokens` (a new table only) and `20261221093000_no_ai_imports_flag` (removes the flag's row); no manual backup (Beda 13-12: "ماتعملش باك اب مفيش وقت"; Coolify's 02:00 UTC nightly backup stands). The planner image changes only in its web build. The in-app chat's removal (#590) is not in this release.
+Deploy notes: no migration (the AI tables stay until #593); no manual backup (Beda 13-12). The app and `atc-planner` (its web build only).
+
+### Changed
+- **The chat assistant left the app** (#590, ADR 0077, ADR 0078 supersedes 0059 and 0066; TR, LV, MB alike). Gone: the AI assistant page (`/ai`), its window and the top bar's tile, Ask AI on right-click menus and charts, the opening splash, AI assistant settings (`/admin/ai`) and the AI column and allowance on Users (now a Channels column: WhatsApp, API). The menu is Tracking, Planning, Setup; `/` opens the first screen the person sees; the phone bar is Tracking, Planning, More. The API (`/api/v1`) is open to any account its token works as, by its screens and rights (no assistant switch, allowance or pause any more); `GET /api/v1/me` no longer answers `assistant`, and `tools` is always its counts. The inbox stays. WhatsApp keeps working until #592.
+
+### Fixed
+- **The plan page's Open folder button shows only where it works** (#596, TR; LV and MB have no cutting planner): it opens the plan's folder in the file manager, which only the planning PC can do; on the server it answered 403. It now shows only when the planner says it can open a folder.
+
+## 2026-12-13 afternoon (`0d0ed8d`, dev `cde3682` into master: the app's API for Claude, papers and plan files recorded without AI, the Excel report opens in Excel with its pickers working, the assistant reads PDF / Excel files)
+
+Deploy notes: migrations `20261221090000_api_tokens` (a new table only) and `20261221093000_no_ai_imports_flag` (removes the flag's row); no manual backup (Beda 13-12: "ماتعملش باك اب مفيش وقت"; Coolify's 02:00 UTC nightly backup stands). The planner image changes only in its web build. The in-app chat's removal (#590) is not in this release. Live 13-12 at 13:34 Riyadh (the Deploy run's `/api/version` check); the planner's tested image promoted, not rebuilt.
 
 ### Added
 - **The assistant reads a PDF, Excel or CSV and saves a BoM's parts on one card** (#586, ADR 0075; TR: LV and MB have no cut parts in the Planning library). A paperclip beside the chat's camera sends a PDF (drawings, a parts list), a workbook or a CSV with the question, up to 10 MB. The assistant reads it (a PDF's pages and drawings, a workbook's sheets) with that question only, and the chat keeps it as a file. A BoM's whole cut-parts list is now one approval card (`propose_library_parts`, add or replace), checked as Admin › Planning library checks a row, numbered and saved in one go, every row in the Change history. With the seeded parts map that makes two cards for a BoM, not one per part. A standard part the drawings name but don't draw is copied from another BoM in the library that has it, or named as missing. WhatsApp still takes photos only.

@@ -13,8 +13,8 @@ export interface TabDef {
   id: string;
   label: string;
   /** Where it lives: "/" is the home page alone; any other path covers what is
-   *  under it. None for a right with no screen of its own (the
-   *  assistant's alone) — ticking it off still closes it to the assistant. */
+   *  under it. None for a part of a screen with no route of its own (a
+   *  column) — ticking it off still hides it there and in the API's tools. */
   paths: string[];
   /** A screen that shares its route with the other line's (painting, the
    *  Plan Tracker): it covers the route only while the address names this
@@ -151,13 +151,11 @@ export function canSeePath(hidden: ReadonlySet<string>, pathname: string, line?:
   return !t || !hidden.has(t.id);
 }
 
-/** The pages outside the catalog that still have an owner of their own (the owner, an admin, a key, the assistant). */
+/** The pages outside the catalog that still have an owner of their own (the owner, an admin, a key). */
 const OTHER_SCREENS: readonly [string, string][] = [
   ["/admin/users", "Users & Permissions"],
-  ["/admin/ai", "AI assistant settings"],
   ["/admin/flags", "Feature flags"],
   ["/admin", "Admin"],
-  ["/ai", "AI assistant"],
   ["/inbox", "Inbox"],
 ];
 
@@ -190,8 +188,3 @@ export function firstVisiblePath(hidden: ReadonlySet<string>): string | null {
   return own ? hrefWithLine(pick.paths[0], own) : pick.paths[0];
 }
 
-/** Where "/" opens (ADR 0059): the assistant, the app's front door, for whom it
- *  is open; else the first screen the person sees. */
-export function homePath(assistant: boolean, hidden: ReadonlySet<string>): string | null {
-  return assistant ? "/ai" : firstVisiblePath(hidden);
-}

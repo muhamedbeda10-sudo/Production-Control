@@ -3,13 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // The assistant's approval cards (lib/server/ai/actions.ts): a proposal saves
 // a card and changes nothing; the person's tap decides it once — Reject closes
 // it, Approve rechecks the data and runs the change as them; a card past its
-// day, a paused assistant or a screen taken away runs nothing.
+// day or a screen taken away runs nothing.
 
-const h = vi.hoisted(() => ({ rows: new Map<number, Record<string, unknown>>(), nextId: 1, paused: false, visible: true, hidden: new Set<string>(), keys: new Set<string>(), viaAi: 0, inAi: false }));
+const h = vi.hoisted(() => ({ rows: new Map<number, Record<string, unknown>>(), nextId: 1, hidden: new Set<string>(), keys: new Set<string>(), viaAi: 0, inAi: false }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/server/auditActor", () => ({ runViaAi: async <T>(fn: () => Promise<T>) => { h.viaAi++; h.inAi = true; try { return await fn(); } finally { h.inAi = false; } } }));
 vi.mock("@/lib/server/auth", () => ({ hiddenTabsOf: () => h.hidden, hasPerm: (_u: unknown, k: string) => h.keys.has(k), getCurrentUser: async () => null }));
-vi.mock("@/lib/server/ai/access", () => ({ assistantFor: async () => ({ on: h.visible, settings: { enabled: true, actionsPaused: h.paused } }) }));
 vi.mock("@/lib/db", () => {
   // equality, {in}, {not: null} and a moment's {lt}/{lte} — what the module asks
   const one = (x: unknown, v: unknown): boolean => {
@@ -26,7 +25,6 @@ vi.mock("@/lib/db", () => {
     Object.entries(where).every(([k, v]) => (k === "OR" ? (v as Record<string, unknown>[]).some((w) => match(r, w)) : one(r[k], v)));
   return {
     prisma: {
-      aiAccess: { findUnique: async () => (h.visible ? { enabled: true } : null) },
       aiAction: {
         create: async ({ data }: { data: Record<string, unknown> }) => {
           const row = { id: h.nextId++, status: "proposed", result: null, error: null, toolUseId: null, reportedAt: null, decidedAt: null, ...data };
@@ -71,8 +69,6 @@ const defs = new Map<string, AnyActionDef>([[def.name, def]]);
 beforeEach(() => {
   h.rows.clear();
   h.nextId = 1;
-  h.paused = false;
-  h.visible = true;
   h.hidden.clear();
   h.keys.clear();
   h.viaAi = 0;
@@ -135,14 +131,8 @@ describe("the person's tap", () => {
     const id = await propose(4);
     expect(await decideAiAction(sara, id, true, defs, at)).toMatchObject({ ok: true, card: { status: "failed", error: "The planner refused it." } });
   });
-  it("runs nothing while the owner pauses the assistant's changes, or once the person lost the screen — and the card still waits", async () => {
+  it("runs nothing once the person lost the screen — and the card still waits", async () => {
     const id = await propose(2);
-    h.paused = true;
-    expect(await decideAiAction(sara, id, true, defs, at)).toMatchObject({ ok: false, error: expect.stringContaining("paused") });
-    h.paused = false;
-    h.visible = false;
-    expect(await decideAiAction(sara, id, true, defs, at)).toMatchObject({ ok: false, error: expect.stringContaining("no longer has the assistant") });
-    h.visible = true;
     h.hidden.add("planning");
     expect(await decideAiAction(sara, id, true, defs, at)).toMatchObject({ ok: false, error: expect.stringContaining("no longer has the screen") });
     expect(h.rows.get(id)?.status).toBe("proposed");

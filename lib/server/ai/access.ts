@@ -1,5 +1,4 @@
 import "server-only";
-import { cache } from "react";
 import type { AiSettings, User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { audited } from "@/lib/server/audited";
@@ -114,26 +113,3 @@ export async function aiStatusFor(user: User): Promise<AiStatus> {
     plantDayCap: s.dailyUsd,
   };
 }
-
-/** The assistant's settings, and whether the assistant is on for this account: the gate an approved card and the
- *  API (ADR 0076) pass. */
-export async function assistantFor(user: User): Promise<{ on: boolean; settings: AiSettings }> {
-  const [settings, access] = await Promise.all([getAiSettings(), prisma.aiAccess.findUnique({ where: { userId: user.id } })]);
-  return { on: aiVisible({ isOwner: user.isOwner, hasKey: hasApiKey(), enabled: settings.enabled, access }), settings };
-}
-
-/** Whether the AI button shows in this person's menu — one small read per
- *  page, cached for the request. */
-export const aiVisibleFor = cache(async (user: User): Promise<boolean> => {
-  try {
-    const [s, access] = await Promise.all([
-      prisma.aiSettings.findUnique({ where: { id: 1 }, select: { enabled: true } }),
-      user.isOwner ? null : prisma.aiAccess.findUnique({ where: { userId: user.id }, select: { enabled: true } }),
-    ]);
-    return aiVisible({ isOwner: user.isOwner, hasKey: hasApiKey(), enabled: !!s?.enabled, access: access ? { enabled: access.enabled, monthlyUsd: 0 } : null });
-  } catch (e) {
-    // the bar on every page reads this — a failure here only hides the button
-    console.error("AI: could not read the assistant's settings", e);
-    return false;
-  }
-});

@@ -11,8 +11,7 @@ import { ChartZoom } from "@/components/charts/zoom";
 import type { AiTone } from "@/lib/domain/aiChart";
 
 // The frame every chart in an AI answer sits in — the dashboards' card, its
-// numbers with their export (and kept for a right-click's "Ask AI"), and a
-// legend under it when it carries more than one series. The tooltips' shell, and the values written on the marks,
+// numbers with their export, and a legend under it when it carries more than one series. The tooltips' shell, and the values written on the marks,
 // shared by every form.
 
 export const TICK = { fontSize: 11, fill: "var(--muted)" } as const;

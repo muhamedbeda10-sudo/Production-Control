@@ -1,6 +1,6 @@
 // The app's one menu (spec #103, Beda 3 Dec 2026): three levels, the same on a
-// phone and a laptop. Its sections follow the app's two priorities with the
-// assistant first (ADR 0059, epic #509): AI assistant, Tracking, Planning, Setup.
+// phone and a laptop. Its sections follow the app's two priorities (ADR 0078):
+// Tracking, Planning, then Setup.
 //   SECTION  the sidebar and the phone's bottom bar — a question of the plant
 //   PAGE     the name in the top bar; pressing it lists the section's pages
 //   VIEW     a switch after the name — the screens that are one page's faces
@@ -18,9 +18,9 @@ export type NavIcon =
   | "dashboard" | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
   | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "machineOutput" | "mtr" | "management"
   | "shifts" | "attendance" | "stops"
-  | "admin" | "plant" | "workers" | "library" | "database" | "users" | "ai" | "flags" | "history";
+  | "admin" | "plant" | "workers" | "library" | "database" | "users" | "flags" | "history";
 
-export type SectionId = "assistant" | "tracking" | "planning" | "setup";
+export type SectionId = "tracking" | "planning" | "setup";
 
 /** The Management report (#511), a view of the Dashboard. */
 export const MANAGEMENT_PAGE = "/dashboard/management";
@@ -72,8 +72,6 @@ export interface NavAccess {
   isAdmin: boolean;
   isOwner: boolean;
   perms: readonly string[];
-  /** The AI assistant is open to the account (lib/server/ai/access aiVisibleFor). */
-  ai?: boolean;
 }
 
 /** The address on screen: its path, its query (the planner's page in the
@@ -174,7 +172,6 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     ] }),
     page({ id: "users", label: "Users", icon: "users", views: [
       { href: "/admin/users", label: "Accounts", full: "Users & Permissions", icon: "users", title: "Accounts, passwords & what each can edit", open: a.isOwner, on: under("/admin/users") },
-      { href: "/admin/ai", label: "AI assistant", full: "AI assistant settings", icon: "ai", title: "The Claude key, who may use it & monthly limits", open: a.isOwner, on: under("/admin/ai") },
       { href: "/admin/flags", label: "Feature flags", full: "Feature flags", icon: "flags", title: "Parts of the app turned on for you, for some accounts or for everyone", open: a.isOwner, on: under("/admin/flags") },
     ] }),
     page({ id: "history", href: "/admin/history", label: "Change history", icon: "history", title: "Who changed what, and when — and deleted rows put back", open: adminOpen("/admin/history"), on: under("/admin/history") }),
@@ -184,9 +181,6 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     const open = pages.filter((p): p is NavPage => p !== null);
     return open.length ? { id, label, icon, on: open.some((p) => p.on), pages: open } : null;
   };
-  // ---- the assistant: the front door (ADR 0059) — records papers, answers where an MO or a part is, plans with you
-  const assistantPage = page({ id: "assistant", href: "/ai", label: "AI assistant", icon: "ai", title: "Ask about any MO or part, read papers into records, plan and nest with you — every change on a card",
-    open: !!a.ai, on: under("/ai") });
   // ---- Dashboard: Tracking's main page (Beda 09-12 17:23): the plant at a glance, the report's Excel file; beside it
   // the Management report (#511): the report day per MO as management asks for it, its Excel file
   const dashboardPage = page({ id: "dashboard", label: "Dashboard", icon: "dashboard", main: true, allLines: true, views: [
@@ -195,9 +189,8 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     { href: MANAGEMENT_PAGE, label: "Management report", full: "Management report", icon: "management", title: "The report day per MO for management: planned vs actual by shift, supply, status, delays and their reasons; as Excel",
       open: a.canSee("/dashboard"), on: under(MANAGEMENT_PAGE) },
   ] });
-  // the app's two priorities (Beda 12-12, #509): track production, plan every line — the assistant over both
+  // the app's two priorities (Beda 12-12, #509; ADR 0078): track production, plan every line
   return [
-    section("assistant", "Assistant", "ai", [assistantPage]),
     section("tracking", "Tracking", "tracking", [dashboardPage, ...trackingPages, shiftsPage, closingPage]),
     section("planning", "Planning", "planning", planningPages),
     section("setup", "Setup", "admin", adminPages),

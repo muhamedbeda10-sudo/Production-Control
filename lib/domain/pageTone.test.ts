@@ -7,8 +7,6 @@ describe("a page's tone", () => {
     expect(pageTone("/dashboards/closeout")).toBe("closeout");
     expect(pageTone("/admin/users")).toBe("people");
     expect(pageTone("/admin/machines")).toBe("settings");
-    expect(pageTone("/admin/ai")).toBe("ai");
-    expect(pageTone("/ai/playbook")).toBe("ai");
   });
   it("is the brand's for planning and production, and for a path that only starts like an area", () => {
     expect(pageTone("/tracker")).toBe("brand");

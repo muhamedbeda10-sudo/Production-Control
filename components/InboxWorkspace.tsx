@@ -7,7 +7,7 @@ import { DevicePush, InboxView } from "@/components/InboxView";
 import { FloatHead, HeadBtn } from "@/components/FloatDock";
 import { INBOX_CHANGED, onInboxHead } from "@/components/InboxBell";
 import { Loading, useTabData } from "@/components/useTabData";
-import { loadInbox } from "@/app/ai/panel/actions";
+import { loadInbox } from "@/app/inbox/actions";
 import { INBOX_TAB_LABEL, TAB_KINDS, type InboxTab } from "@/lib/domain/inbox";
 
 // The inbox's window: its head — what it is, how much is not read, this

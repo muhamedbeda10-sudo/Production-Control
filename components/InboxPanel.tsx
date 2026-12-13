@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
-import { announceOpen, floatStore, isPhone, parseStored, useCloseWhenOtherOpens, usePhone, useWindowChrome } from "@/components/floatWindow";
+import { floatStore, isPhone, parseStored, usePhone, useWindowChrome } from "@/components/floatWindow";
 import { FloatWindow } from "@/components/FloatDock";
 import { isInboxTab, type InboxTab } from "@/lib/domain/inbox";
 import { clampDockWidth } from "@/lib/domain/aiDock";
@@ -19,11 +19,10 @@ const InboxWorkspace = dynamic(() => import("./InboxWorkspace").then((m) => m.In
 
 // The inbox as a window of its own, opened from the bell in the bar: docked
 // down the right of the screen, top to bottom, with the app moved left of it
-// and its left edge dragged to resize (components/FloatDock) — as the
-// assistant's window is; the whole screen with Expand, and on a phone. Like
-// the assistant's window it stays as it was while the person moves between
-// pages, closes on Escape, and reopens as it was left; one of the two is open
-// at a time. On the inbox's own page it stays closed — that page is the
+// and its left edge dragged to resize (components/FloatDock); the whole
+// screen with Expand, and on a phone. It stays as it was while the person
+// moves between pages, closes on Escape, and reopens as it was left. On the
+// inbox's own page it stays closed — that page is the
 // window at full size.
 
 interface InboxState {
@@ -91,10 +90,7 @@ export function InboxPanelProvider({ children }: { children: ReactNode }) {
   const shown = state.open && !inboxPage;
   const put = useCallback(
     (next: Partial<InboxState>) => {
-      if (next.open) {
-        setOpenedNow(true);
-        if (!state.open) announceOpen("inbox");
-      }
+      if (next.open) setOpenedNow(true);
       store.write({ ...state, ...next });
     },
     [state],
@@ -102,7 +98,6 @@ export function InboxPanelProvider({ children }: { children: ReactNode }) {
   const close = useCallback(() => put({ open: false }), [put]);
 
   useWindowChrome("inbox", shown, shown && (state.large || phone), close);
-  useCloseWhenOtherOpens("inbox", shown, close);
 
   const api = useMemo<InboxApi>(
     () => ({

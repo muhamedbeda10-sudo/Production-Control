@@ -5,7 +5,6 @@ import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/server/auth";
 import { action } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
-import { saveAiAccess } from "@/lib/server/ai/access";
 import { makeApiToken, revokeApiToken } from "@/lib/server/apiTokens";
 import { serializePerms } from "@/lib/domain/permissions";
 import { normalizeWhatsapp } from "@/lib/domain/whatsapp";
@@ -16,18 +15,6 @@ import {
 } from "@/lib/schemas/users";
 
 // Admin → Users & Permissions: the owner's alone (ADR 0035: every action built by action(), the owner's gate).
-
-/** The AI assistant's tick and monthly allowance from the form — undefined for a form without that section. */
-function aiOf(input: UserAccessInput): { enabled: boolean; monthlyUsd: number } | undefined {
-  if (input.aiForm !== "1") return undefined;
-  const usd = input.aiUsd === "" ? 0 : Number(input.aiUsd);
-  if (!Number.isFinite(usd) || usd < 0 || usd > 100_000) throw new UserError("Enter the AI monthly limit in dollars (empty = none).", "invalid", { aiUsd: "Dollars, from 0 (empty = none)." });
-  return { enabled: input.aiEnabled, monthlyUsd: Math.round(usd * 100) / 100 };
-}
-
-async function saveAi(userId: number, ai: { enabled: boolean; monthlyUsd: number } | undefined): Promise<void> {
-  if (ai) await saveAiAccess(userId, ai);
-}
 
 /** The screens left UNticked are the hidden ones. A form without the screens section leaves them as they were (undefined). */
 const hiddenScreensOf = (input: UserAccessInput) => (input.tabsForm === "1" ? hiddenFromTicked(input.tabs) : undefined);
@@ -55,12 +42,10 @@ async function userOf(id: number) {
 export const createUser = action(createUserSchema, "owner", async (input) => {
   const { email, name, password, isAdmin } = input;
   if (await prisma.user.findUnique({ where: { email } })) throw new UserError("An account with this email already exists.", "conflict", { email: "Already taken." });
-  const ai = aiOf(input);
   const whatsapp = await whatsappOf(input, null);
   const created = await prisma.user.create({
     data: { email, name, passwordHash: await hashPassword(password), isAdmin, perms: serializePerms(input.perms), hiddenTabs: hiddenScreensOf(input) ?? NEW_ACCOUNT_HIDDEN_TABS(), whatsapp },
   });
-  await saveAi(created.id, ai);
   revalidatePath("/admin/users");
 }, "create the account");
 
@@ -68,13 +53,9 @@ export const updateUserPerms = action(updateUserPermsSchema, "owner", async (inp
   const target = await userOf(input.id);
   // the owner's own account keeps its standing; only its subscriptions change
   const isAdmin = target.isOwner ? target.isAdmin : input.isAdmin;
-  // the owner always has the assistant — nothing of theirs to save there
-  const ai = target.isOwner ? undefined : aiOf(input);
   const whatsapp = await whatsappOf(input, target.id);
   await prisma.user.update({ where: { id: target.id }, data: { isAdmin, perms: serializePerms(input.perms), hiddenTabs: hiddenScreensOf(input), whatsapp } });
-  await saveAi(target.id, ai);
   revalidatePath("/admin/users");
-  revalidatePath("/admin/ai");
 }, "save the permissions");
 
 export const setUserActive = action(setUserActiveSchema, "owner", async ({ id, active }, { user }) => {

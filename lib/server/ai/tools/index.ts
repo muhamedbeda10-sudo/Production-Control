@@ -54,8 +54,8 @@ export const READ_TOOL_TITLES: Readonly<Record<string, string>> = Object.fromEnt
 
 /** The tools this person's assistant gets, in the fixed order: on the screens they see, and (given `user`) needing no
  *  key of the access matrix they do not hold (ADR 0061: the person's own rights). */
-export function toolsFor(o: { hidden: ReadonlySet<string>; actionsPaused?: boolean; user?: User }): AiTool[] {
-  return AI_TOOLS.filter((t) => toolOpen(t, o.hidden) && !(o.actionsPaused && t.kind === "propose") && !(o.user && !toolAllowed(t, o.user)));
+export function toolsFor(o: { hidden: ReadonlySet<string>; user?: User }): AiTool[] {
+  return AI_TOOLS.filter((t) => toolOpen(t, o.hidden) && !(o.user && !toolAllowed(t, o.user)));
 }
 
 /** The changes the assistant may propose, by tool name — what an approved card runs. */

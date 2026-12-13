@@ -901,7 +901,7 @@ model AiUsage {
 
   @@index([at])
   @@index([userId, at])
-  // a reopened chat reads its questions' models (lib/server/ai/chatTurns.ts)
+  // a chat's questions read by conversation (the table goes with #593)
   @@index([conversationId, id])
 }
 
