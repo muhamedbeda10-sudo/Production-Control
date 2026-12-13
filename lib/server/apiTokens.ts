@@ -91,8 +91,9 @@ export async function apiCall(request: Request, fn: (user: User) => Promise<Resp
 /** The JSON body of an /api/v1 request (an object), or why it is not one. Empty = {}. */
 export async function apiBody(request: Request, maxBytes: number): Promise<Record<string, unknown> | Response> {
   if (Number(request.headers.get("content-length") ?? 0) > maxBytes) return apiRefusal(413, "invalid", "The request is too large.");
-  const raw = await request.text();
-  if (raw.length > maxBytes) return apiRefusal(413, "invalid", "The request is too large.");
+  const bytes = await request.arrayBuffer();
+  if (bytes.byteLength > maxBytes) return apiRefusal(413, "invalid", "The request is too large.");
+  const raw = new TextDecoder().decode(bytes);
   if (!raw.trim()) return {};
   try {
     const v: unknown = JSON.parse(raw);

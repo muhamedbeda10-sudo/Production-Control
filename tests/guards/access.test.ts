@@ -34,6 +34,7 @@ const CHANNEL_GATES: Record<string, RegExp> = {
   "app/api/v1/tools/route.ts": /\bapiCall\(/,
   "app/api/v1/tools/[name]/route.ts": /\bapiCall\(/,
   "app/api/v1/cards/[id]/route.ts": /\bapiCall\(/,
+  "app/api/v1/files/route.ts": /\bapiCall\(/,
 };
 const CHANNEL_ONLY = (f: string) => CHANNEL_GATES[f]?.test(code(f)) ?? false;
 

@@ -5,7 +5,7 @@ import { Copy, Plug } from "lucide-react";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { IconButton, Input, Note, Select } from "@/components/primitives";
 import { Badge } from "@/components/Badge";
-import { TableFrame } from "@/components/DataTable";
+import { TableFrame, Th } from "@/components/DataTable";
 import { useConfirm } from "@/components/dialogs";
 import { formatDate, formatDateTime } from "@/lib/domain/format";
 import { API_TOKEN_DAYS, apiTokenState, type ApiTokenState } from "@/lib/domain/apiTokens";
@@ -89,13 +89,13 @@ export function ApiTokensModal({ user, tokens, onClose }: { user: { id: number; 
             <table className="table-cards w-full text-sm">
               <thead>
                 <tr>
-                  <th className="text-start">Name</th>
-                  <th className="text-start">Token</th>
-                  <th className="text-start">Made</th>
-                  <th className="text-start">Last used</th>
-                  <th className="text-start">Valid until</th>
-                  <th className="text-start">Status</th>
-                  <th className="text-end"><span className="sr-only">Actions</span></th>
+                  <Th label="Name" />
+                  <Th label="Token" hint="Its last four characters" />
+                  <Th label="Made" />
+                  <Th label="Last used" />
+                  <Th label="Valid until" />
+                  <Th label="Status" />
+                  <th><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -104,12 +104,12 @@ export function ApiTokensModal({ user, tokens, onClose }: { user: { id: number; 
                   return (
                     <tr key={t.id}>
                       <td data-label="Name" className="font-semibold">{t.name}</td>
-                      <td data-label="Token" className="ltr font-mono text-xs" title="Its last four characters">…{t.hint}</td>
+                      <td data-label="Token" className="ltr font-mono text-xs">…{t.hint}</td>
                       <td data-label="Made" className="tabnum whitespace-nowrap" title={t.createdBy ? `By ${t.createdBy}` : undefined}>{formatDate(t.createdAt, now)}</td>
                       <td data-label="Last used" className="tabnum whitespace-nowrap">{t.lastUsedAt ? formatDateTime(t.lastUsedAt, now) : <span className="text-muted">Never</span>}</td>
                       <td data-label="Valid until" className="tabnum whitespace-nowrap">{formatDate(t.expiresAt, now)}</td>
                       <td data-label="Status"><Badge tone={STATE_BADGE[state].tone}>{STATE_BADGE[state].text}</Badge></td>
-                      <td className="text-end">
+                      <td>
                         {state === "active" && <button type="button" className="btn btn-danger btn-sm" disabled={pending} onClick={() => revoke(t)}>Revoke</button>}
                       </td>
                     </tr>

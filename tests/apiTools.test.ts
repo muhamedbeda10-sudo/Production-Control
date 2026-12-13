@@ -3,10 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 // The API is the assistant's tools (ADR 0075): only the ones open to the account, each input checked against its
 // schema, the account's right on the input's line, and a proposal answered as its card.
 
-const h = vi.hoisted(() => ({ run: vi.fn(), allowed: vi.fn(() => true), decide: vi.fn() }));
+const h = vi.hoisted(() => ({
+  run: vi.fn(), allowed: vi.fn(() => true), decide: vi.fn(), settings: { enabled: true, actionsPaused: false },
+  access: vi.fn(async (): Promise<unknown> => ({ enabled: true })), card: vi.fn(),
+}));
+vi.mock("@/lib/db", () => ({ prisma: { aiAccess: { findUnique: h.access }, aiAction: { findFirst: h.card } } }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/server/auth", () => ({ hiddenTabsOf: () => new Set<string>(), userPerms: () => new Set(["report.record"]) }));
-vi.mock("@/lib/server/ai/access", () => ({ getAiSettings: async () => ({ actionsPaused: false }) }));
+vi.mock("@/lib/server/ai/access", () => ({ getAiSettings: async () => h.settings, hasApiKey: () => true }));
 vi.mock("@/lib/server/ai/actions", () => ({ decideAiAction: h.decide }));
 vi.mock("@/lib/server/ai/tools/types", () => ({ toolAllowed: h.allowed }));
 vi.mock("@/lib/server/ai/tools", () => ({
@@ -16,7 +20,7 @@ vi.mock("@/lib/server/ai/tools", () => ({
 }));
 
 const { apiRunTool, apiToolList, apiDecide } = await import("@/lib/server/ai/api");
-const user = { id: 7, name: "Sara" } as never;
+const user = { id: 7, name: "Sara", isOwner: false } as never;
 
 describe("ADR 0075: the API runs the assistant's tools", () => {
   it("lists the tools open to the account with their input schema", async () => {
@@ -39,15 +43,36 @@ describe("ADR 0075: the API runs the assistant's tools", () => {
     expect(r).toEqual({ status: 200, body: { ok: true, text: '{"units":3}', data: { units: 3 }, links: [{ label: "Log", href: "/log" }], card: null } });
     expect(h.run.mock.calls[0][1]).toMatchObject({ user, conversationId: null, line: "LV" });
   });
-  it("answers a failed look-up as one, never a throw", async () => {
-    h.run.mockRejectedValueOnce(new Error("planner down"));
-    const r = await apiRunTool(user, "get_day", { day: "2026-12-12" }, null);
-    expect(r.status).toBe(422);
-    expect(r.body).toMatchObject({ ok: false, text: "The look-up failed: planner down" });
+  it("is closed while the assistant is off for the account", async () => {
+    h.access.mockResolvedValueOnce({ enabled: false });
+    expect((await apiToolList(user)).status).toBe(403);
+    h.access.mockResolvedValueOnce(null);
+    expect((await apiRunTool(user, "get_day", { day: "2026-12-12" }, null)).status).toBe(403);
   });
-  it("decides only through the cards' own decision", async () => {
-    h.decide.mockResolvedValueOnce({ ok: false, error: "That card is not there any more." });
-    expect(await apiDecide(user, 5, true)).toEqual({ status: 404, body: { error: "That card is not there any more.", code: "not-found" } });
+  it("marks a call's card as the API's, and answers a fixed sentence for a thrown error", async () => {
+    h.run.mockResolvedValueOnce({ ok: true, text: "for the chat's model", action: { id: 9, title: "Void row 3" } });
+    const r = await apiRunTool(user, "get_day", { day: "2026-12-12" }, null);
+    expect(h.run.mock.calls.at(-1)![1].toolUseId).toMatch(/^api_/);
+    expect(r.body).toMatchObject({ card: { id: 9 }, text: expect.stringContaining("POST /api/v1/cards/9") });
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    h.run.mockRejectedValueOnce(new Error("relation \"Secret\" does not exist"));
+    const failed = await apiRunTool(user, "get_day", { day: "2026-12-12" }, null);
+    expect(JSON.stringify(failed.body)).not.toContain("Secret");
+    err.mockRestore();
+  });
+  it("decides only the API's own cards, through the cards' own decision", async () => {
+    h.card.mockResolvedValueOnce(null);
+    expect((await apiDecide(user, 5, true)).status).toBe(404);
+    h.card.mockResolvedValueOnce({ toolUseId: "toolu_chat" });
+    expect((await apiDecide(user, 5, true)).status).toBe(403);
+    h.card.mockResolvedValueOnce({ toolUseId: "api_x" });
+    h.settings.actionsPaused = true;
+    expect((await apiDecide(user, 5, true)).status).toBe(409);
+    h.settings.actionsPaused = false;
+    expect(h.decide).not.toHaveBeenCalled();
+    h.card.mockResolvedValueOnce({ toolUseId: "api_x" });
+    h.decide.mockResolvedValueOnce({ ok: true, card: { id: 5, status: "executed" } });
+    expect(await apiDecide(user, 5, true)).toEqual({ status: 200, body: { card: { id: 5, status: "executed" } } });
     expect(h.decide).toHaveBeenCalledWith(user, 5, true, expect.any(Map));
   });
 });

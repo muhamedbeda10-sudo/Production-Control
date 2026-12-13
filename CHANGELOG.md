@@ -6,7 +6,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ### Added
 
-- **The app's API** (#585, ADR 0075): the owner makes an account an API token on Users (its plug button; shown once, revocable, last use listed); a program carrying it (a Claude session, through its cloud environment's network secret) runs the assistant's tools as that account at `/api/v1` (`me`, `tools`, `tools/<name>`, `cards/<id>`). Migration `20261221090000_api_tokens` (a new table only). How: `docs/features/api.md`.
+- **The app's API** (#585, ADR 0075): the owner makes an account an API token on Users (its plug button; shown once, revocable, last use listed); a program carrying it (a Claude session, through its cloud environment's network secret) runs the assistant's tools as that account at `/api/v1` (`me`, `tools`, `tools/<name>`, `cards/<id>`, `files` for a paper's photo). Migration `20261221090000_api_tokens` (a new table only). How: `docs/features/api.md`.
 
 ## 2026-12-13 midday (`e6f094e`, dev `f8e71e1` into master: the Excel report's Sources tab is the sheet's again)
 
