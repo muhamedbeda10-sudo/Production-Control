@@ -20,7 +20,7 @@ import { useHrefWith } from "@/components/useSetParam";
 import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { SHIFT_NAMES, TYPED_NOTE, type IntakeVocab } from "@/lib/tracking/intake";
-import { daySummary, lineOfDept, type AttEntry, type LogEntry, type LogFix, type ZeroEntry } from "@/lib/tracking/recordingLog";
+import { daySummary, recordedPieces, lineOfDept, type AttEntry, type LogEntry, type LogFix, type ZeroEntry } from "@/lib/tracking/recordingLog";
 import type { LogChange, RecordedFile } from "@/lib/server/tracking";
 import { fixVocab, reviewLog, saveLog } from "@/app/log/actions";
 import { LINE_LABEL, PRODUCT_LINES, SHOP_LABEL, lineParam, shopOf, type ProductLine } from "@/lib/domain/lines";
@@ -69,7 +69,7 @@ function Source({ e, files }: { e: { origin: string; source: string; recording: 
   );
 }
 
-export function RecordingLog({ from, to, today, days, entries, att, zero, files, live, initialKind = "prod", canFix }: {
+export function RecordingLog({ from, to, today, days, entries, att, zero, files, live, counted, canFix }: {
   /** The day shown, or the period (from < to, #455). */
   from: string;
   to: string;
@@ -83,13 +83,16 @@ export function RecordingLog({ from, to, today, days, entries, att, zero, files,
   files: Record<number, RecordedFile[]>;
   /** each paper's rows still counted, on every day it holds */
   live: Record<number, number[]>;
-  /** the view it opens on (Shifts opens the attendance) */
-  initialKind?: "prod" | "att";
+  /** The selected dashboard stage's pieces by log row ID. */
+  counted?: Record<number, number>;
   canFix: boolean;
 }) {
   const { ready } = useAddressFilter();
   const hrefWith = useHrefWith();
-  const [kind, setKind] = useState<Kind>(initialKind);
+  const [tab, setTab] = useSavedFilter("log.kind", "prod");
+  const kind: Kind = tab === "att" ? "att" : "prod";
+  const [output, setOutput] = useSavedFilter("log.output");
+  const pieceRows = kind === "prod" && output ? counted : undefined;
   // the filters are in the address (lib/domain/filterAddress.ts): a link opens the Log on a stage, Back undoes a pick
   const [lineRaw, setLine] = useSavedFilter("log.line");
   const line = lineParam(lineRaw) ?? "";
@@ -108,17 +111,17 @@ export function RecordingLog({ from, to, today, days, entries, att, zero, files,
   const stages = useMemo(() => [...new Set(entries.filter((e) => !line || e.line === line).map((e) => e.stage).filter(Boolean))].sort(), [entries, line]);
   const needle = q.trim().toLowerCase();
   const hit = (...xs: string[]) => !needle || xs.some((x) => x.toLowerCase().includes(needle));
-  const prod = entries.filter((e) => (rec === null || e.recording === rec) && (!line || e.line === line) && (!shift || e.shift === shift) && (!stage || e.stage === stage)
+  const prod = entries.filter((e) => (!pieceRows || pieceRows[e.id] !== undefined) && (rec === null || e.recording === rec) && (!line || e.line === line) && (!shift || e.shift.toLowerCase() === shift.toLowerCase()) && (!stage || e.stage === stage)
     && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && hit(e.mo, e.fg, e.bom, e.machine, e.part, e.partsNo, e.placed, e.source, e.note, e.by ?? ""));
   // 'Changed rows only' is a production toggle (attendance is fixed by typing on Shifts): it never empties this view
   const shop = line ? shopOf(line) : null;
-  const onAtt = (a: AttEntry | ZeroEntry) => (rec === null || a.recording === rec) && (!shift || a.shift === shift) && (!onlyVoided || a.voided)
+  const onAtt = (a: AttEntry | ZeroEntry) => (rec === null || a.recording === rec) && (!shift || a.shift.toLowerCase() === shift.toLowerCase()) && (!onlyVoided || a.voided)
     && (!shop || lineOfDept(a.dept) === shop) && hit(a.dept, a.source, a.by ?? "");
   const people = att.filter(onAtt), idle = zero.filter(onAtt);
   const attTotal = att.length + zero.length;
   const shown = kind === "prod" ? prod.length : people.length + idle.length, total = kind === "prod" ? entries.length : attTotal;
-  const hasActive = !!(line || shift || stage || onlyChanged || onlyVoided || q || rec !== null);
-  const reset = () => { setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setQ(""); setRec(null); };
+  const hasActive = !!(line || shift || (kind === "prod" && (stage || onlyChanged || pieceRows)) || onlyVoided || q || rec !== null);
+  const reset = () => { setOutput(""); setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setQ(""); setRec(null); };
 
   // the papers of the day: one chip a recording (one Confirm), newest first
   const recordings = useMemo(() => {
@@ -137,7 +140,7 @@ export function RecordingLog({ from, to, today, days, entries, att, zero, files,
   }, [entries, att, files, live]);
 
   // another day or period keeps the filters picked (they are in the address): one day is ?day=, a period ?from=&to=
-  const periodHref = (f: string | null, t: string | null) => (f && t && f !== t ? hrefWith({ day: null, from: f, to: t }) : hrefWith({ day: f ?? days[0] ?? null, from: null, to: null }));
+  const periodHref = (f: string | null, t: string | null) => (f && t && f !== t ? hrefWith({ day: null, from: f, to: t, output: null }) : hrefWith({ day: f ?? days[0] ?? null, from: null, to: null }));
   const isPeriod = from !== to;
   const when = formatPeriod(from, to);
   const head = (
@@ -148,7 +151,10 @@ export function RecordingLog({ from, to, today, days, entries, att, zero, files,
           presets={PERIOD_PRESETS} marks={days}
           defaultRange={days[0] && days[0] !== today ? { label: "Last recorded day", from: days[0], to: days[0] } : undefined} />
       </span>
-      <Segmented label="What was recorded" value={kind} onChange={setKind} wordsOnPhone={false} options={[
+      <Segmented label="What was recorded" value={kind} onChange={(v) => {
+        if (v === kind) return;
+        setTab(v); setOutput(""); setStage(""); setOnlyChanged(false); setQ(""); setRec(null);
+      }} wordsOnPhone={false} options={[
         { value: "prod", label: "Production rows", icon: <Factory size={15} aria-hidden />, word: "Production", count: entries.length },
         { value: "att", label: "Attendance rows", icon: <Users size={15} aria-hidden />, word: "Attendance", count: attTotal },
       ]} />
@@ -167,6 +173,13 @@ export function RecordingLog({ from, to, today, days, entries, att, zero, files,
         <SearchBox value={q} onChange={setQ} placeholder={kind === "prod" ? "Search MO, FG, BOM, machine, Parts #, paper…" : "Search department, paper…"} settle />
       </FilterBar>
 
+      {pieceRows && (
+        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-brand-light text-brand-ink rounded-card px-3 py-2 text-body">
+          <b>{output} · {formatQty(prod.reduce((sum, e) => sum + pieceRows[e.id], 0))} pieces</b>
+          <span>Dashboard contributions for the visible rows. Qty shows the original paper.</span>
+          <Button className="ms-auto" size="sm" variant="ghost" onClick={() => setOutput("")}>Clear output filter</Button>
+        </div>
+      )}
       {recordings.length > 0 && (
         <section className="log-papers" aria-label="The papers">
           {recordings.map((r) => (
@@ -192,12 +205,12 @@ export function RecordingLog({ from, to, today, days, entries, att, zero, files,
       )}
 
       {kind === "prod" ? (
-        <ProductionTable rows={prod} dated={isPeriod} files={files} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={entries.length === 0 ? { title: isPeriod ? "Nothing recorded in this period" : "Nothing recorded on this day" } : NO_MATCH} />
+        <ProductionTable counted={pieceRows} rows={prod} dated={isPeriod} files={files} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={entries.length === 0 ? { title: isPeriod ? "Nothing recorded in this period" : "Nothing recorded on this day" } : NO_MATCH} />
       ) : (
         <AttendanceTable rows={people} zero={idle} dated={isPeriod} files={files} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={attTotal === 0 ? { title: isPeriod ? "No attendance recorded in this period" : "No attendance recorded on this day" } : NO_MATCH} />
       )}
 
-      {summary && <DaySummary when={when} entries={entries} att={att} zero={zero} canFix={canFix} onClose={() => setSummary(false)} onChange={(c) => { setSummary(false); setChange(c); }} />}
+      {summary && <DaySummary when={when} entries={prod} att={people} zero={idle} shift={shift} canFix={canFix} onClose={() => setSummary(false)} onChange={(c) => { setSummary(false); setChange(c); }} />}
       {historyOf && <HistoryModal title={historyOf.title} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
       {change && <ChangeModal change={change} onClose={() => setChange(null)} />}
     </>
@@ -223,12 +236,12 @@ function RowActions({ id, title, voided, canFix, fix, what, onHistory, onChange 
   );
 }
 
-function ProductionTable({ rows, dated, files, canFix, empty, onHistory, onChange }: RowProps<LogEntry>) {
+function ProductionTable({ rows, dated, files, canFix, empty, onHistory, onChange, counted }: RowProps<LogEntry> & { counted?: Record<number, number> }) {
   return (
     <TableFrame card density="own">
       <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
         <thead>
-          <tr>{dated && <th>Day</th>}<th>Shift</th><th>Stage</th><th>Machine</th><th>FG · BOM</th><th>Part</th><th title="The Parts # the paper wrote (the parts map's part numbers)">Parts #</th><th>Qty</th><th>Placed on</th><th>Recorded from</th><th><span className="sr-only">Actions</span></th></tr>
+          <tr>{dated && <th>Day</th>}<th>Shift</th><th>Stage</th><th>Machine</th><th>FG · BOM</th><th>Part</th><th title="The Parts # the paper wrote (the parts map's part numbers)">Parts #</th><th title="Original paper quantity per part">Qty</th><th>Placed on</th><th>Recorded from</th><th><span className="sr-only">Actions</span></th></tr>
         </thead>
         <tbody>
           {rows.length === 0 && <EmptyRow span={dated ? 11 : 10}><TableEmpty {...empty} /></EmptyRow>}
@@ -243,7 +256,7 @@ function ProductionTable({ rows, dated, files, canFix, empty, onHistory, onChang
                 <td className="log-code"><span>{e.fg || "—"}</span>{e.bom && e.bom !== e.fg && <small>{e.bom}</small>}</td>
                 <td className="log-wrap">{e.part || "—"}</td>
                 <td className="tabnum log-wrap">{e.partsNo || "—"}</td>
-                <td className="tabnum font-bold">{formatQty(e.qty)}{e.changed && <IconTag kind="edited" className="ml-1" title="Fixed in the app: its history shows before and after" />}</td>
+                <td className="tabnum font-bold">{formatQty(e.qty)}{(counted || e.partsNo) && <small className="block text-brand-ink">{formatQty(counted ? counted[e.id] : recordedPieces(e))} pcs</small>}{e.changed && <IconTag kind="edited" className="ml-1" title="Fixed in the app: its history shows before and after" />}</td>
                 <td className="log-code log-wrap">
                   {!e.placed ? <span className="text-muted">{e.voided ? "not counted" : "—"}</span>
                     : e.placedMo ? <a href={traceHref({ mo: e.placedMo, line: e.line })} className={e.placedOk ? "" : "text-warn-fg"} title={e.placedOk ? "The MO the engine counted it on" : "The engine flagged this row"}>{e.placed}</a>
@@ -313,16 +326,17 @@ function byShift(att: readonly AttEntry[]) {
 }
 
 /** Everything recorded on the day, by line and department: who was there, and what each machine made. */
-function DaySummary({ when, entries, att, zero, canFix, onClose, onChange }: { when: string; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; canFix: boolean; onClose: () => void; onChange: (c: Change) => void }) {
-  const [shift, setShift] = useState("");
+function DaySummary({ when, shift: selectedShift, entries, att, zero, canFix, onClose, onChange }: { when: string; shift: string; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; canFix: boolean; onClose: () => void; onChange: (c: Change) => void }) {
+  const [shift, setShift] = useState(selectedShift);
   const [open, setOpen] = useState<string | null>(null);
   const depts = daySummary(entries, att, shift, zero);
-  const idle = zero.filter((z) => !z.voided).length;
-  const papers = new Set([...entries, ...att].filter((e) => e.recording !== null).map((e) => e.recording)).size;
+  const active = (e: LogEntry | AttEntry | ZeroEntry) => !e.voided && (!shift || e.shift.toLowerCase() === shift.toLowerCase());
+  const production = entries.filter(active), attendance = att.filter(active), idle = zero.filter(active).length;
+  const papers = new Set([...production, ...attendance].filter((e) => e.recording !== null).map((e) => e.recording)).size;
   return (
-    <Modal title={`Summary · ${when}`} sub={`${entries.filter((e) => !e.voided).length} production rows · ${att.filter((a) => !a.voided).length} attendance rows${idle ? ` · ${idle} no production` : ""} · ${papers} paper${papers === 1 ? "" : "s"}`} icon={LayoutList} width="max-w-4xl" focusField={false} onClose={onClose}>
+    <Modal title={`Summary · ${when}`} sub={`${production.length} production rows · ${attendance.length} attendance rows${idle ? ` · ${idle} no production` : ""} · ${papers} paper${papers === 1 ? "" : "s"}`} icon={LayoutList} width="max-w-4xl" focusField={false} onClose={onClose}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <FilterSelect label="Shift" value={shift} onChange={setShift} options={SHIFT_OPTIONS} allLabel="Day + Night" />
+        {selectedShift ? <b>{selectedShift} shift</b> : <FilterSelect label="Shift" value={shift} onChange={setShift} options={SHIFT_OPTIONS} allLabel="Day + Night" />}
       </div>
       {(["TR", "LV"] as const).map((l) => {
         const list = depts.filter((d) => d.line === l);
@@ -337,7 +351,7 @@ function DaySummary({ when, entries, att, zero, canFix, onClose, onChange }: { w
                   <article key={d.dept} className="sum-dept">
                     <header className="sum-head">
                       <h4>{d.dept}</h4>
-                      {d.machines.length > 0 && <span className="sum-made tabnum">{formatQty(made)} made</span>}
+                      {d.machines.length > 0 && <span className="sum-made tabnum">{formatQty(made)} pcs</span>}
                     </header>
                     <div className="sum-att">
                       {byShift(d.att).map((a) => (
@@ -362,7 +376,7 @@ function DaySummary({ when, entries, att, zero, canFix, onClose, onChange }: { w
                                   <tbody>
                                     {m.rows.map((e) => (
                                       <tr key={e.id}>
-                                        <td>{e.shift}</td><td className="log-code">{e.fg}</td><td>{e.part || "—"}{e.partsNo && <span className="text-muted tabnum"> · #{e.partsNo}</span>}</td><td className="tabnum font-bold">{formatQty(e.qty)}</td>
+                                        <td>{e.shift}</td><td className="log-code">{e.fg}</td><td>{e.part || "—"}{e.partsNo && <span className="text-muted tabnum"> · #{e.partsNo}</span>}</td><td className="tabnum font-bold">{formatQty(recordedPieces(e))} pcs</td>
                                         <td className="log-code">{e.placed || "—"}</td>
                                         {canFix && <td className="whitespace-nowrap">
                                           <IconButton icon={Pencil} label="Fix this row" title="Fix" onClick={() => onChange({ kind: "fix", row: e })} />

@@ -122,7 +122,15 @@ describe("ADR 0065: bomMapOf", () => {
     const comp = base.components.find((c) => c.parts.some((p) => p.no !== null))!;
     const part = comp.parts.find((p) => p.no !== null)!;
     const paper = (partsNo: string) => mapPaperOf({ day: "2026-12-08", shift: "Day", stage: "Cutting", part: comp.component, mo: base.mos[0].mo, partsNo, pieces: 4, qty: 0, machine: "BOD1", kind: "paper" });
-    const m = bomMapOf({ line: "TR", bom, model: bom, countedTo: null, untaken: [], componentOf: () => "", mos: base.mos, blocks: parts.filter((p) => p.line === "TX" && base.mos.some((o) => normMo(o.mo) === normMo(p.mo))), lines: linesOf("TR", [bom]), papers: [paper(`${part.no}`), paper(`${part.no! - 1}-${part.no! + 1}`), paper("999")] });
+    // Form numbers start at 1. An invalid range is neither a numbered part nor a whole component.
+    const start = Math.max(1, part.no! - 1);
+    const m = bomMapOf({
+      line: "TR", bom, model: bom, countedTo: null, untaken: [], componentOf: () => "", mos: base.mos,
+      blocks: parts.filter((p) => p.line === "TX" && base.mos.some((o) => normMo(o.mo) === normMo(p.mo))),
+      lines: linesOf("TR", [bom]),
+      papers: [paper(`${part.no}`), paper(`${start}-${start + 2}`), paper("999"), paper("0-2"), paper(""), paper("unreadable")],
+    });
+    expect(m.components.find((c) => c.component === comp.component)!.papers).toBe(1);
     expect(m.components.find((c) => c.component === comp.component)!.parts.find((p) => p.id === part.id)!.papers).toBe(2);
   });
 });

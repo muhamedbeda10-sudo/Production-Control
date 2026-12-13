@@ -19,6 +19,8 @@ describe("filters in the address (#285)", () => {
     expect(filtersOnlyDiffer("/tracker?line=TR", "/tracker?line=TR&closed=1&status=all")).toBe(false);
     expect(filtersOnlyDiffer("/tracker?line=TR", "/tracker?line=LV")).toBe(false);
     expect(filtersOnlyDiffer("/log?day=2026-12-08", "/shifts?q=x")).toBe(false);
+    expect(filtersOnlyDiffer("/log", "/log?kind=att&shift=Night")).toBe(true);
+    expect(filtersOnlyDiffer("/log", "/log?output=Cutting")).toBe(false);
   });
 
   it("sets one filter and keeps the rest of the query; a start value leaves the address", () => {

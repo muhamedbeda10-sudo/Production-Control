@@ -29,7 +29,7 @@ const STATUS_WORD: Record<MgmtStatus, string> = { Delayed: "Delayed", "In Progre
 const lineInk = (l: ProductLine) => `var(--line-${l.toLowerCase()}-ink)`;
 const fig = formatQty;
 /** A line's Plan Tracker on its open orders ("") or all of them ("all"), every saved filter named (the Dashboard's links). */
-const trackerOf = (line: ProductLine, status: "" | "all") => `/tracker?${new URLSearchParams({ line, month: "", status, stage: "" })}`;
+const trackerOf = (line: ProductLine, status: "" | "all") => `/tracker?${new URLSearchParams({ line, month: "", status, stage: "", ...(status ? { closed: "1" } : {}) })}`;
 /** A figure that opens the rows behind it. */
 const Go = ({ href, children }: { href: string; children: React.ReactNode }) => <Link prefetch={false} href={href} className="hover:underline">{children}</Link>;
 
@@ -82,14 +82,14 @@ function LineReport({ l, day, filtered, canEdit, onEdit, onDelayed }: { l: MgmtL
   return (
     <section className="space-y-2" aria-labelledby={id}>
       <h2 id={id} className="flex flex-wrap items-baseline gap-x-2 text-sm font-bold" style={{ color: lineInk(s.line) }}>
-        {s.name}<span className="text-xs font-normal text-muted">{fig(l.rows.length)} MO{l.rows.length === 1 ? "" : "s"} on this report</span>
+        {s.name}<span className="text-xs font-normal text-muted">{fig(l.rows.length)} MO{l.rows.length === 1 ? "" : "s"} {filtered ? "shown · figures below cover the entire line" : "on this report"}</span>
       </h2>
       {s.none ? <p className="text-sm text-muted">No {s.name.toLowerCase()} planned.</p> : (
         <KpiStrip tight label={`${s.name} on ${formatDate(day)}`}>
           <Kpi label="Plan MOs" value={<Go href={trackerOf(s.line, "all")}>{fig(s.mos)}</Go>} sub={`${fig(s.completed)} completed · ${fig(s.inProgress)} in progress`} />
           <Kpi label="Delayed" tone={s.delayed ? "text-bad-fg" : ""} sub="MOs past their plan day: the list below"
             value={s.delayed ? <button type="button" className="hover:underline" onClick={onDelayed}>{fig(s.delayed)}</button> : fig(0)} />
-          <Kpi label="Made on the day" value={<Go href={`/log?${new URLSearchParams({ day })}`}>{fig(s.madeOnDay)}</Go>} sub={`Day ${fig(s.madeDay)} · Night ${fig(s.madeNight)}`} />
+          <Kpi label="Made on the day" value={<Go href={`/log?${new URLSearchParams({ day, lineOf: s.line })}`}>{fig(s.madeOnDay)}</Go>} sub={`Day ${fig(s.madeDay)} · Night ${fig(s.madeNight)}`} />
           {tr && <Kpi label="Supplied to Area 2" value={<Go href={`/log/mtr?${new URLSearchParams({ from: day, to: day })}`}>{fig(s.suppliedOnDay)}</Go>} sub="units on the MTR that day" />}
           <Kpi label="Done to date" value={<Go href={trackerOf(s.line, "all")}>{fig(s.done)}</Go>} sub={`of ${fig(s.planned)} planned`} />
           <Kpi label="Remaining" value={<Go href={trackerOf(s.line, "")}>{fig(s.remaining)}</Go>} sub="planned − done" />

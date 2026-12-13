@@ -16,7 +16,14 @@ import { PAPER_PHOTO_QUALITY, PAPER_PHOTO_SIDE, shrinkPhoto } from "@/lib/photoS
 import { expectedPapersOf, recordIntake } from "@/app/report/intakeActions";
 import type { IntakeStageChecks, PaperChip } from "@/lib/tracking/paperChecks";
 import { AHEAD_MAX, ATT_NUMS, SHIFT_START, aheadStops, attIssues, factoryNow, flagStops, logIssues, shiftDay, type AttDraft, type FactoryNow, type IntakeVocab, type LogDraft, type PaperFlags, type RowFlag, type ShiftName } from "@/lib/tracking/intake";
+import { partNos, paperPieces } from "@/lib/domain/rules/partNumbers";
 import { Badge, badgeClass } from "@/components/Badge";
+
+function PartTotal({ row }: { row: LogDraft }) {
+  const numbers = partNos(row.partsNo);
+  if (!numbers?.length || !row.qty) return null;
+  return <small className="text-brand-ink font-semibold tabnum">{numbers.length} × {row.qty} = {paperPieces(row.qty, numbers)} pcs</small>;
+}
 
 // The production report's "Read papers" (Beda 09-12): photos, Excel files or PDFs go to the AI, which reads the
 // production and the attendance on them; every row comes back here for review: fix, remove or add rows, then
@@ -447,7 +454,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                                 <td><input type="text" className={`ctl w-32 ${r.stage === "Cutting" && !r.machine ? "border-bad-fg" : ""}`} {...CODE} list="ri-machines" value={r.machine} onChange={(e) => setL(r.key, { machine: e.target.value })} aria-label="Machine" aria-invalid={(r.stage === "Cutting" && !r.machine) || undefined} aria-describedby={r.stage === "Cutting" && !r.machine ? `ri-chk-l${r.key}` : undefined} /></td>
                                 <td><div className="flex flex-col gap-1"><input type="text" className="ctl w-28" {...CODE} list="ri-fgs" value={r.fg} placeholder="FG" onChange={(e) => setL(r.key, { fg: e.target.value })} aria-label="FG" /><input type="text" className="ctl w-28" {...CODE} list="ri-boms" value={r.bom} placeholder="BOM" onChange={(e) => setL(r.key, { bom: e.target.value })} aria-label="BOM" /></div></td>
                                 <td><input type="text" className="ctl w-32" {...CODE} list="ri-parts" value={r.part} onChange={(e) => setL(r.key, { part: e.target.value })} aria-label="Part" /></td>
-                                <td><div className="flex flex-col gap-1"><input type="number" min={1} step={1} inputMode="numeric" className="ctl w-20 tabnum" value={r.qty ?? ""} placeholder="Qty" onChange={(e) => setL(r.key, { qty: numIn(e.target.value) })} aria-label="Quantity" /><input type="text" className="ctl w-20" {...CODE} value={r.partsNo} placeholder="Parts #" onChange={(e) => setL(r.key, { partsNo: e.target.value })} aria-label="Parts #" /></div></td>
+                                <td><div className="flex flex-col gap-1"><input type="number" min={1} step={1} inputMode="numeric" className="ctl w-20 tabnum" value={r.qty ?? ""} placeholder="Qty" onChange={(e) => setL(r.key, { qty: numIn(e.target.value) })} aria-label="Quantity" /><input type="text" className="ctl w-20" {...CODE} value={r.partsNo} placeholder="Parts #" onChange={(e) => setL(r.key, { partsNo: e.target.value })} aria-label="Parts #" title="Quantity applies to each part number, e.g. 1-6" /><PartTotal row={r} /></div></td>
                                 <td><input type="text" className="ctl w-36" {...CODE} list="ri-mos" value={r.mo} onChange={(e) => setL(r.key, { mo: e.target.value })} aria-label="MO" /></td>
                                 <td><button type="button" className="btn btn-ghost btn-sm" onClick={() => setLog((xs) => xs.filter((x) => x.key !== r.key))} aria-label={`Remove production row ${i + 1}`}><Trash2 size={14} aria-hidden /></button></td>
                               </tr>

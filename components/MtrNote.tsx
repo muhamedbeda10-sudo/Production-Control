@@ -39,7 +39,7 @@ export function NoPartsMapNote({ rows, only, toggle }: { rows: readonly { bom: s
   if (!rows.length && !only) return null;
   const boms = new Set(rows.map((r) => partsMapKey(r.bom))).size;
   return (
-    <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5 font-semibold text-warn-fg">
+    <span className="tracker-warning font-semibold text-warn-fg">
       <IconTag kind="notLinked" label="No parts map" />
       {formatFigure(rows.length)} of the orders listed ({formatFigure(boms)} BoM{boms === 1 ? "" : "s"}) {rows.length === 1 ? "has" : "have"} no parts map: their Parts # papers make no units.
       <button type="button" className="no-print underline" aria-pressed={only} onClick={toggle}>{only ? "Show all orders" : "Show them"}</button>

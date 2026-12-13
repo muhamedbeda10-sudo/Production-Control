@@ -33,6 +33,15 @@ describe("LOG-1: two lines of one paper are two lines; a paper read again is cau
     expect(paperFlags({ log: rows, att: [] }, rows, []).log.map(why)).toEqual([["already recorded"], ["already recorded"], ["already recorded"]]);
   });
 
+  it("catches regrouped parts and keeps different shifts separate", () => {
+    const held = { log: [logCells(tx({ partsNo: "1-6" }), "p.jpg")], att: [] };
+    const next = [tx({ partsNo: "6, 7" }), tx({ partsNo: "1", shift: "Night" }), tx({ partsNo: "8" })];
+    expect(paperFlags(held, next.map((r) => logCells(r, "q.jpg")), []).log.map(why))
+      .toEqual([["check repeated parts # 6 with the same quantity"], null, null]);
+    expect(logIssues(tx({ partsNo: "١ ٢ ٣ ٤ ٥ ٦" }), v, NOW).block).toEqual([]);
+    expect(logIssues(tx({ partsNo: "9007199254740992" }), v, NOW).block).toContain("parts # not readable (e.g. 1, 3-5)");
+  });
+
   it("the same line read again with one figure read differently is a possible re-read (TR and LV)", () => {
     const held = { log: [logCells(tx({ partsNo: "1" }), "a.jpg"), logCells(lv(), "b.jpg")], att: [] };
     const f = paperFlags(held, [logCells(tx({ partsNo: "1", qty: 9 }), "a2.jpg"), logCells(lv({ qty: 3 }), "b2.jpg"), logCells(tx({ partsNo: "2", qty: 9 }), "a2.jpg")], []);
@@ -169,8 +178,8 @@ describe("REC-1: a read date that is not a day blocks its row, never lands on th
 describe("AI-5: Confirm types and checks every cell it is sent", () => {
   it("text is text (trimmed, capped), numbers numbers, the shift Day or Night, the rest empty", () => {
     const r = logDraftOf({ date: "2026-12-09", shift: "Evening", stage: "Cutting", machine: { evil: 1 }, fg: ["x"], part: "  Core  ", qty: "5", partsNo: "1".repeat(500), mo: 47000, bom: null, note: "n".repeat(5000), sure: "no", file: "0", anyway: "yes", extra: "dropped" });
-    expect(r).toEqual({ date: "2026-12-09", shift: "", stage: "Cutting", machine: "", fg: "", part: "Core", qty: null, partsNo: "1".repeat(60), mo: "", bom: "", note: "n".repeat(300), sure: true, file: -1 });
-    expect(logIssues(r, v, NOW).block).toEqual(["no shift", "no machine", "no quantity"]);
+    expect(r).toEqual({ date: "2026-12-09", shift: "", stage: "Cutting", machine: "", fg: "", part: "Core", qty: null, partsNo: "1".repeat(61), mo: "", bom: "", note: "n".repeat(300), sure: true, file: -1 });
+    expect(logIssues(r, v, NOW).block).toEqual(["no shift", "no machine", "no quantity", "parts # longer than 60 characters: use ranges or split the row"]);
     expect(logDraftOf(null)).toMatchObject({ date: "", shift: "", qty: null, file: -1 });
     expect(logDraftOf({ ...tx(), anyway: true, moved: true })).toMatchObject({ anyway: true, moved: true });
     const a = attDraftOf({ date: "2026-12-09", shift: "Night", dept: "Welding TX", present: 1e9, absent: -2, vacation: "3", overtime: 1.5, file: 2 });

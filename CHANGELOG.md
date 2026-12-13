@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-13 · Production reporting and navigation
+
+### Changed
+- **Production reporting and navigation.** The Dashboard groups each line’s plan figures and links daily piece counts to their contributing Log rows. Log summaries follow the filters. Machine output counts each numbered part and filters individual records before grouping. Paper review shows the calculated pieces and warns about overlapping entries. The sign-in screen, navigation, tracker and assistant use revised desktop and phone layouts.
+
 ## 2026-12-13 morning (dev `1606cc4` into master: a meter box's door glass holders are bent)
 
 Deploy notes: migration `20261220090000_mb_glass_bending` changes data only (clears the '-' in the MB orders' Glass Bending cells, adds 6 count rows), every row in the Change history; no manual backup (Beda 13-12: release at once; Coolify's 02:00 UTC nightly backup stands).

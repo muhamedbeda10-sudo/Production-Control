@@ -11,7 +11,7 @@ const APP = TSX.filter((f) => !KIT.has(f));
 // the assistant's floating window is window chrome (docked beside the page or modal over it), not a popup: its own dialog
 const WINDOWS = new Set(["components/FloatDock.tsx"]);
 // a picture or the web manifest carries its colours literally: an asset, not a screen
-const ASSETS = new Set(["app/login/Transformer.tsx", "app/manifest.ts"]);
+const ASSETS = new Set(["app/manifest.ts"]);
 const CSS = sourceFiles(["app", "components"], /\.css$/);
 // a short all-digit one (#243) is an issue number, not a colour
 const HEX = /(?<![\w&#])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|(?=\d*[a-fA-F])[0-9a-fA-F]{3,4})(?![\w-])/g;
