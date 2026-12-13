@@ -67,10 +67,6 @@ model PlanSchedule {
   @@index([ovenDate])
 }
 
-
-
-
-
 // Application account. Admin manages accounts and assigns granular permission
 // keys (see lib/domain/permissions.ts) from the in-app Users page.
 model User {
@@ -107,6 +103,7 @@ model User {
   aiFiles         AiFile[]
   aiFeedback      AiFeedback[]
   waMessages      WhatsAppMessage[]
+  apiTokens       ApiToken[]
 }
 
 // A person's own view settings — the Plan Tracker's columns, folded and
@@ -122,6 +119,27 @@ model UserPref {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, key])
+}
+
+// A key a program outside the browser (a Claude session, a script) uses to work the app as this account, with its
+// rights (ADR 0075): sent as `Authorization: Bearer atc_…` to /api/v1. Made by the owner on Users, shown once; only
+// its sha256 is kept, with its last four characters to tell it apart. It ends at `expiresAt`, when revoked, or with
+// the account (deactivated). Made / revoked in Change history (by hand: lastUsedAt moves on every minute of use).
+// Private — closed to the assistant.
+model ApiToken {
+  id         Int       @id @default(autoincrement())
+  userId     Int
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  hash       String    @unique
+  hint       String
+  createdAt  DateTime  @default(now())
+  createdBy  String?
+  expiresAt  DateTime
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+
+  @@index([userId])
 }
 
 // DB-backed session: id is the sha256 of the cookie token, so a DB leak never
@@ -269,51 +287,51 @@ model WorkCenter {
 // what a plan needs to put work on it: the planning library's code for it,
 // the thicknesses it cuts and the lines it works for.
 model Machine {
-  id           Int         @id @default(autoincrement())
-  code         String      @unique // the plant's asset code: B4-10
-  name         String // Bodor 3K watt
-  dept         String // Cut | Welding | ShotBlast | Painting
-  center       String      @default("") // Cutting | Fins | Tubes | RollBlank | Line
-  active       Boolean     @default(true)
-  sortOrder    Int         @default(0)
+  id                  Int         @id @default(autoincrement())
+  code                String      @unique // the plant's asset code: B4-10
+  name                String // Bodor 3K watt
+  dept                String // Cut | Welding | ShotBlast | Painting
+  center              String      @default("") // Cutting | Fins | Tubes | RollBlank | Line
+  active              Boolean     @default(true)
+  sortOrder           Int         @default(0)
   // Plant setup (null on a machine not placed yet)
-  workCenterId Int?
-  workCenter   WorkCenter? @relation(fields: [workCenterId], references: [id], onDelete: SetNull)
+  workCenterId        Int?
+  workCenter          WorkCenter? @relation(fields: [workCenterId], references: [id], onDelete: SetNull)
   // The cutting-plan library's id for it (BOD1, PUN4, HEG) — the key a plan
   // puts work on the machine by. Unique when set.
-  planCode     String?     @unique
+  planCode            String?     @unique
   // The thicknesses it cuts, in mm — null = not limited / not given.
-  thkMinMm     Float?
-  thkMaxMm     Float?
+  thkMinMm            Float?
+  thkMaxMm            Float?
   // Its cutting speed setting, in % of the parameter speed (the Bodors really run at 35) — null = 100. The planner
   // times a laser row by the library's cut parameters x this (#493, ADR 0057).
-  cutSpeedPct  Float?
+  cutSpeedPct         Float?
   // Its minutes to load, unload and handle one 1220 x 2440 sheet — null = none. The planner adds sheets x this to a
   // laser row's minutes; learned from the cutting papers, saved only once approved (#526, ADR 0068).
   handlingMinPerSheet Float?
   // The product lines it works for (CSV of TR, LV).
-  productLines String      @default("TR,LV")
-  note         String?
+  productLines        String      @default("TR,LV")
+  note                String?
   // Capacity (Planning → Capacity, spec #119): how many alike machines this
   // row stands for (the bending presses are one row), its shifts a day, the
   // hours of a shift and the overtime on each, and the share of that time it
   // is really up (100 = no stops planned). Hours a day = units × shifts ×
   // (shiftHours + otHours) × availPct / 100 — 2 × (8 + 3) = the library's 22 h.
-  units        Int         @default(1)
-  shiftsPerDay Int         @default(2)
-  shiftHours   Float       @default(8)
-  otHours      Float       @default(3)
-  availPct     Float       @default(100)
+  units               Int         @default(1)
+  shiftsPerDay        Int         @default(2)
+  shiftHours          Float       @default(8)
+  otHours             Float       @default(3)
+  availPct            Float       @default(100)
   // The planning library's figures for it (ADR 0043; were 02_Machines/machines.csv): what it is, what it makes, its
   // rate as the plant states it ("45-50", "315") and in what, where that comes from and how sure it is.
-  kind           String?
-  products       String?
-  rate           String?
-  rateUnit       String?
-  rateSource     String?
-  rateConfidence String?
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  kind                String?
+  products            String?
+  rate                String?
+  rateUnit            String?
+  rateSource          String?
+  rateConfidence      String?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
 
   downtimes   MachineDowntime[]
   lines       WorklistMachine[]
@@ -343,7 +361,6 @@ model WorkerMachine {
   @@unique([workerId, machineId])
   @@index([machineId])
 }
-
 
 // Hours a machine stood still on a day, and why — the planner's reason a
 // day's load did not land, and the capacity a machine really had.
@@ -629,30 +646,30 @@ model MoMaterialEntryLine {
 // close it sheet by sheet — and the parts are what the technician cuts from
 // them, never recorded in the plan's ledger by it.
 model ManualJob {
-  id          Int             @id @default(autoincrement())
+  id          Int       @id @default(autoincrement())
   dept        String // Cut | Welding | Painting | ShotBlast — the board it was typed on
   title       String // what it is, in the planner's words ("" on a sheet job: its sheet names it)
-  bom         String          @default("") // a BOM it belongs to, when there is one
-  item        String          @default("") // the part, when there is one (Tank, bracket…)
+  bom         String    @default("") // a BOM it belongs to, when there is one
+  item        String    @default("") // the part, when there is one (Tank, bracket…)
   // pieces wanted and done — or, on a sheet job, sheets wanted and cut,
   // to the hundredth of a sheet (2.5); pieces stay whole
   qty         Float
-  doneQty     Float           @default(0)
-  bySheet     Boolean         @default(false)
+  doneQty     Float     @default(0)
+  bySheet     Boolean   @default(false)
   // the sheet it is cut from, typed with it — the same facts the nesting
   // gives a plan line: thickness, material, sheet size, sheets for the job
-  material    String          @default("")
+  material    String    @default("")
   thicknessMm Float?
-  sheetSize   String          @default("")
+  sheetSize   String    @default("")
   sheets      Float?
   note        String?
   // the machine it was last put on — kept when it comes off, for the record
   machineId   Int?
-  machine     Machine?        @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  machine     Machine?  @relation(fields: [machineId], references: [id], onDelete: SetNull)
   createdBy   String?
-  createdAt   DateTime        @default(now())
+  createdAt   DateTime  @default(now())
   doneAt      DateTime?
-  updatedAt   DateTime        @updatedAt
+  updatedAt   DateTime  @updatedAt
 
   @@index([dept])
   @@index([machineId])
@@ -961,27 +978,27 @@ model AiFeedback {
 // app's inbox (the bell) shows them; a push reaches the person's devices.
 // Private, like the rest of the assistant's records.
 model AiInboxItem {
-  id           Int            @id @default(autoincrement())
-  userId       Int
-  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind         String // report | message | suggestion
-  title        String
-  body         String // Markdown, charts included
+  id         Int       @id @default(autoincrement())
+  userId     Int
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind       String // report | message | suggestion
+  title      String
+  body       String // Markdown, charts included
   // Who it came from, as the person reads it; kept as text, so it reads the
   // same after a rename.
-  fromName     String?
+  fromName   String?
   // who sent it by hand through the assistant (a message) — what lets them
   // take it back
-  fromUserId   Int?
-  fromUser     User?          @relation("inboxSent", fields: [fromUserId], references: [id], onDelete: SetNull)
-  actionIds    Int[]          @default([])
+  fromUserId Int?
+  fromUser   User?     @relation("inboxSent", fields: [fromUserId], references: [id], onDelete: SetNull)
+  actionIds  Int[]     @default([])
   // the files the report carries (AiFile rows — an Excel the assistant
   // built): the person may download them while they last
-  fileIds      Int[]          @default([])
-  createdAt    DateTime       @default(now())
-  readAt       DateTime?
+  fileIds    Int[]     @default([])
+  createdAt  DateTime  @default(now())
+  readAt     DateTime?
   // when a push reached at least one of the person's devices
-  pushedAt     DateTime?
+  pushedAt   DateTime?
 
   @@index([userId, createdAt])
   @@index([userId, readAt])
@@ -1128,8 +1145,6 @@ model CloseoutEntry {
   @@index([orderMo])
 }
 
-
-
 // Closing's cutover (#275, lib/tracking/closingFeed.ts): what the Plan Tracker showed finished when the app became the
 // system (CLOSING_FROM), per order's component and plan month, frozen the first time Closing asks — from the papers
 // recorded before the cutover only — so a paper or an MTR line dated before it but recorded after waits to be closed.
@@ -1141,6 +1156,7 @@ model ClosingCutover {
 
   @@id([mo, item, month])
 }
+
 model ClosingCutoverRun {
   id      Int      @id @default(1)
   takenAt DateTime @default(now())
@@ -1190,20 +1206,20 @@ model BomPrepEvent {
 /// its own bytes: the same file picked again is told so, with this row, before
 /// anything is saved twice. Rows are never changed by hand or deleted.
 model ImportFile {
-  id        Int      @id @default(autoincrement())
-  kind      String // daily-sheet | photo | plan | report (a paper the production report's AI read)
-  sha256    String // of the file's own bytes, lower-case hex
-  fileName  String   @default("")
-  size      Int      @default(0) // bytes
-  line      String? // TR | LV | MB — the line it was saved on; null: both (the daily report)
-  about     String? // what it was saved as: the report's day, the plan and its month or number
-  lines     Int      @default(0) // the lines saved from it (a plan: its orders)
+  id          Int      @id @default(autoincrement())
+  kind        String // daily-sheet | photo | plan | report (a paper the production report's AI read)
+  sha256      String // of the file's own bytes, lower-case hex
+  fileName    String   @default("")
+  size        Int      @default(0) // bytes
+  line        String? // TR | LV | MB — the line it was saved on; null: both (the daily report)
+  about       String? // what it was saved as: the report's day, the plan and its month or number
+  lines       Int      @default(0) // the lines saved from it (a plan: its orders)
   // saved although the same file was already in: its lines added on top of
   // what the day held (an admin's choice), or the plan imported again
-  again     Boolean  @default(false)
-  byId      Int?
-  by        String?
-  createdAt DateTime @default(now())
+  again       Boolean  @default(false)
+  byId        Int?
+  by          String?
+  createdAt   DateTime @default(now())
   // a paper of the production report (kind report): the TrackRecording its rows went into, written in the same
   // transaction; "recorded before" counts it only while a row of that recording is still counted (not voided)
   recordingId Int?
@@ -1217,8 +1233,8 @@ model ImportFile {
 // (lib/domain/cutPlan.ts). One per accepted plan of the planner, by the
 // plan's file there. The planner keeps the plan; this is its copy here.
 model CutPlan {
-  id            Int             @id @default(autoincrement())
-  plannerPath   String          @unique // the plan's Excel in the planner (90_Plans/…/Cutting_Plan_TX_….xlsx)
+  id            Int           @id @default(autoincrement())
+  plannerPath   String        @unique // the plan's Excel in the planner (90_Plans/…/Cutting_Plan_TX_….xlsx)
   // the planner's id of the accepted plan (its run): what it asks the actual cuts by. Not unique: the plan and then its
   // nestings come in under the plan's id (ADR 0046, #429), each a row, the newest replacing the one before (#566)
   plannerPlanId String?
@@ -1229,22 +1245,22 @@ model CutPlan {
   lastDay       DateTime
   // a plan is closed once a newer plan covering its days came in (replacedBy),
   // or (before spec #124) once its cuts were sent to Planning; it stays readable
-  active        Boolean         @default(true)
+  active        Boolean       @default(true)
   importedBy    String?
-  importedAt    DateTime        @default(now())
+  importedAt    DateTime      @default(now())
   // the actual cut units last sent back to Planning (history: there is no Send since spec #124)
   actualsSentAt DateTime?
   actualsSentBy String?
   // the newer plan that took over its days: records go on that one (decision 4)
   replacedById  Int?
-  replacedBy    CutPlan?        @relation("PlanReplaced", fields: [replacedById], references: [id], onDelete: SetNull)
-  replaces      CutPlan[]       @relation("PlanReplaced")
+  replacedBy    CutPlan?      @relation("PlanReplaced", fields: [replacedById], references: [id], onDelete: SetNull)
+  replaces      CutPlan[]     @relation("PlanReplaced")
   replacedAt    DateTime?
   // per "MO|ITEM": complete units the plans it replaced put on the Daily log
   // beyond what Planning counted when it built this one — their pieces are
   // carried here, so this plan's Daily log counts them as written (decision 13)
-  carriedLogged Json            @default("{}")
-  updatedAt     DateTime        @updatedAt
+  carriedLogged Json          @default("{}")
+  updatedAt     DateTime      @updatedAt
   lines         CutPlanLine[]
 
   @@index([active, firstDay])
@@ -1255,29 +1271,29 @@ model CutPlan {
 // One line of a machine's day: the pieces of one part of an order's item,
 // cut from one sheet (thickness, material, size) on one machine.
 model CutPlanLine {
-  id          Int             @id @default(autoincrement())
+  id          Int          @id @default(autoincrement())
   cutPlanId   Int
-  cutPlan     CutPlan         @relation(fields: [cutPlanId], references: [id], onDelete: Cascade)
+  cutPlan     CutPlan      @relation(fields: [cutPlanId], references: [id], onDelete: Cascade)
   day         DateTime // the factory day it is planned on (UTC midnight)
   dayLabel    String // as the plan names it ("07-Dec Mon")
   kind        String // sheet | profile | fin
   planMachine String // the planner's machine id (BOD1, HEG, FIN…) = Machine.planCode
   machineId   Int? // the machine of Plant setup with that plan code (null = none has it yet)
-  machine     Machine?        @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  machine     Machine?     @relation(fields: [machineId], references: [id], onDelete: SetNull)
   model       String // the BOM
-  mo          String          @default("")
+  mo          String       @default("")
   item        String // CF | TC | TN | CB …
   part        String
-  partSize    String          @default("")
-  material    String          @default("")
+  partSize    String       @default("")
+  material    String       @default("")
   thkMm       Float?
-  sheetSize   String          @default("")
-  units       Int             @default(0) // the units of the item these pieces are for
+  sheetSize   String       @default("")
+  units       Int          @default(0) // the units of the item these pieces are for
   qtyPcs      Int // pieces planned (fin panels on the fin machine)
   sheets      Float? // sheets planned (a sheet part)
   note        String?
-  cutPcs      Int             @default(0) // pieces cut so far — the sum of its records
-  carriedPcs  Int             @default(0) // pieces cut on a plan it replaced, counted here (decision 13)
+  cutPcs      Int          @default(0) // pieces cut so far — the sum of its records
+  carriedPcs  Int          @default(0) // pieces cut on a plan it replaced, counted here (decision 13)
   partRecords PartRecord[]
 
   @@index([cutPlanId, day])
@@ -1389,26 +1405,26 @@ model CapScenario {
 // production desk's rows, which go with their desk line when it is taken
 // back, and an order's opening balance, replaced when it is typed again.
 model PartRecord {
-  id            Int                @id @default(autoincrement())
+  id            Int          @id @default(autoincrement())
   date          DateTime // the factory day it was made on (UTC midnight)
   shift         String? // S9 day | S11 night, as the supervisor picked it (spec #130); null on older records
-  at            DateTime           @default(now())
+  at            DateTime     @default(now())
   stage         String // Cut | Press | Bend | Weld | ShotBlast | Paint (spec #124 decision 8; phase 1 writes Cut)
-  line          String             @default("TR") // TR | LV | MB
+  line          String       @default("TR") // TR | LV | MB
   machineId     Int?
-  machine       Machine?           @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  machine       Machine?     @relation(fields: [machineId], references: [id], onDelete: SetNull)
   model         String // the BOM
-  mo            String             @default("")
+  mo            String       @default("")
   item          String // the assembly (CF, TC, TN, CB…) or the LV product's kit
   part          String? // the part as the plan or the BOM names it; empty for a unit record (welding on)
   qty           Int // pieces; below 0 = a correction
   // good = made right; reject = scrapped (back to what's left); repair = made
   // and waiting on a repair (not done); repaired = a repair finished (done);
   // returned = sent back from a later stage (back to what's left)
-  kind          String             @default("good")
+  kind          String       @default("good")
   source        String // planLine | planSheet | operatorNest | part | migrated
   cutPlanLineId Int?
-  cutPlanLine   CutPlanLine?       @relation(fields: [cutPlanLineId], references: [id], onDelete: SetNull)
+  cutPlanLine   CutPlanLine? @relation(fields: [cutPlanLineId], references: [id], onDelete: SetNull)
   ref           String? // the plan sheet or the operator's nest Result it came from
   note          String?
   createdBy     String?
@@ -1425,26 +1441,26 @@ model PartRecord {
 // `tab` = the input (log, att, plan:TX, mtr…), `rowNo` = the row's place in it (Log row n is the sheet's row n + 2,
 // the row every report figure cites), `cells` = the row's values exactly as the engine takes them.
 model TrackRow {
-  id         Int       @id @default(autoincrement())
-  tab        String
-  rowNo      Int
-  cells      Json
+  id          Int             @id @default(autoincrement())
+  tab         String
+  rowNo       Int
+  cells       Json
   // "sheet" (taken from the planning sheet; a sync replaces these) | "app" (recorded here from a paper the AI read,
   // checked and confirmed; rowNo from APP_ROW0 on, so they come after the sheet's rows) | "sheet-gone" (an MTR row the
   // MTR sheet no longer has: kept, never deleted, left out of the engine; back in the sheet = "sheet" again)
-  origin     String    @default("sheet")
-  recordedBy String?
-  recordedAt DateTime?
-  fromFile   String? // the paper's file name(s) it was read from
+  origin      String          @default("sheet")
+  recordedBy  String?
+  recordedAt  DateTime?
+  fromFile    String? // the paper's file name(s) it was read from
   // H4: the recording (one Confirm of papers) it came in with; null on sheet rows and rows from before H4
   recordingId Int?
   recording   TrackRecording? @relation(fields: [recordingId], references: [id])
   // a row fixed in the app: when (its before / after are in AuditLog)
-  changedAt  DateTime?
+  changedAt   DateTime?
   // a voided row stays here and in the Log, struck through, and is left out of the engine's inputs (a blank row in its place)
-  voidedAt   DateTime?
-  voidedBy   String?
-  voidReason String?
+  voidedAt    DateTime?
+  voidedBy    String?
+  voidReason  String?
 
   @@unique([tab, rowNo])
   @@index([origin])
@@ -1467,14 +1483,14 @@ model TrackRecording {
 
 // The one set of inputs in force: the report day and shift it was taken with, where it came from and when.
 model TrackMeta {
-  id         Int      @id @default(1)
+  id         Int       @id @default(1)
   rd         Int? // the report day (serial, epoch 1899-12-30); null = none on the sheet
   shift      String
-  mtrError   Boolean  @default(false)
+  mtrError   Boolean   @default(false)
   source     String // "sheet" (read from the planning sheet) | "file" (an inputs file)
   rows       Int
   engineVer  String // the engine VER the inputs were taken under
-  importedAt DateTime @default(now())
+  importedAt DateTime  @default(now())
   importedBy String?
   mtrReadAt  DateTime? // the MTR sync's watermark: when the rows of the last run taken were read; a read at or before it is refused (409 stale)
 }
@@ -1598,7 +1614,7 @@ model LibGap {
 
 /// A sheet's cutting minutes on the Bodors by thickness: sheet_cut_times.csv.
 model LibSheetCutTime {
-  thkMm        Decimal    @id
+  thkMm        Decimal  @id
   ord          Int
   cutSpeedMMin Decimal
   pierceS      Decimal

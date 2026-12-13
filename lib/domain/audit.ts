@@ -100,6 +100,7 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   Worker: "Worker",
   AiSettings: "AI settings",
   AiAccess: "AI allowance",
+  ApiToken: "API token",
   CapItem: "Capacity item",
   CapStep: "Capacity step",
   CapLabour: "Capacity labour",
@@ -131,6 +132,7 @@ const FIELD_LABEL: Record<string, string> = {
   autoEffort: "Automations effort", monthlyUsd: "Monthly cap (USD)", dailyUsd: "Daily cap (USD)", maxCalls: "Steps per question",
   chatKeepDays: "Chats kept (days)", updatedBy: "Changed by", apiKeyEnc: "API key", dbPassword: "Database password", tickSecretHash: "Clock secret",
   lines: "Lines", onMachines: "Lines put on a machine", orders: "Orders", ovenDays: "Oven days", startDate: "Start",
+  hint: "Token (last 4)", expiresAt: "Valid until", revokedAt: "Revoked",
 };
 
 const words = (col: string) => col.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());

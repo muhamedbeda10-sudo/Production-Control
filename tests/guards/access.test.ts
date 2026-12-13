@@ -29,6 +29,11 @@ const CHANNEL_GATES: Record<string, RegExp> = {
   "app/api/whatsapp/route.ts": /\bsignatureOk\(/,
   "app/api/whatsapp/relay/route.ts": /\brelayKeyOk\(/,
   "app/api/whatsapp/relay/senders/route.ts": /\brelayKeyOk\(/,
+  // the API (ADR 0075): an account's token is the gate, then that account meets the matrix in each tool and card
+  "app/api/v1/me/route.ts": /\bapiCall\(/,
+  "app/api/v1/tools/route.ts": /\bapiCall\(/,
+  "app/api/v1/tools/[name]/route.ts": /\bapiCall\(/,
+  "app/api/v1/cards/[id]/route.ts": /\bapiCall\(/,
 };
 const CHANNEL_ONLY = (f: string) => CHANNEL_GATES[f]?.test(code(f)) ?? false;
 

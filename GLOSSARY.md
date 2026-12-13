@@ -79,6 +79,11 @@ _Arabic_: رقم واتساب المصنع
 Until the factory number exists, Hermes on the server passes the messages registered numbers send Beda's own WhatsApp to the app and sends back its replies (ADR 0064). It answers nothing itself and writes nothing.
 _Arabic_: جسر الواتساب (هرمز)
 
+**API token**:
+A secret key the owner makes for one account on Users: a program outside the browser (a Claude session) that carries it works the app through `/api/v1` as that account, with its rights, through the assistant's tools (ADR 0075). Shown once; ends at its date or when revoked.
+_Avoid_: API key (the server's Claude key), password
+_Arabic_: مفتاح الربط
+
 **Log**:
 Every recorded row of production and attendance, with its **Paper**. A wrong row is voided, never deleted.
 _Avoid_: entries, daily log

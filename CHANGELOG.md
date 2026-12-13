@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Added
+
+- **The app's API** (#585, ADR 0075): the owner makes an account an API token on Users (its plug button; shown once, revocable, last use listed); a program carrying it (a Claude session, through its cloud environment's network secret) runs the assistant's tools as that account at `/api/v1` (`me`, `tools`, `tools/<name>`, `cards/<id>`). Migration `20261221090000_api_tokens` (a new table only). How: `docs/features/api.md`.
+
 ## 2026-12-13 midday (`e6f094e`, dev `f8e71e1` into master: the Excel report's Sources tab is the sheet's again)
 
 Deploy notes: no migration, no planner change; the app only. Live 13-12 at 08:39 Riyadh (the Deploy run's `/api/version` check). Master also took #552 (merged into master 08:10, not on dev): this release merged it in, and this docs PR brings it to dev.
