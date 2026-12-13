@@ -3,7 +3,7 @@ import { CallWindow, apiTokenState, bearerToken, tokenHint } from "./apiTokens";
 
 const TOKEN = `atc_${"ab12".repeat(16)}`;
 
-describe("API tokens (ADR 0075)", () => {
+describe("API tokens (ADR 0076)", () => {
   it("reads only a bearer token of the app's form", () => {
     expect(bearerToken(`Bearer ${TOKEN}`)).toBe(TOKEN);
     expect(bearerToken(`bearer   ${TOKEN} `)).toBe(TOKEN);

@@ -102,16 +102,12 @@ export class XSheet {
     if (this.rows.get(r)?.cells.has(c)) this.row(r).cells.set(c, `<c r="${colName(c) + r}"${s ? ` s="${s}"` : ""}/>`);
   }
 
-  /** One formula over a block of cells (with no relative references every cell computes the same text): written once,
-   *  as a shared formula, each cell with the value it shows and its style. */
+  /** One formula over a block of cells (with no relative references every cell computes the same text): written in
+   *  every cell as its own formula, each cell with the value it shows and its style. Never as one shared formula:
+   *  Excel refuses a shared formula that reads other sheets and drops the block when it repairs the file (#584). */
   fillFormula(r1: number, c1: number, r2: number, c2: number, f: string, shown: (r: number, c: number) => XCell, style: (r: number, c: number) => string): void {
-    let si = 0;
-    for (const x of this.rows.values()) for (const cx of x.cells.values()) for (const m of cx.matchAll(/\ssi="(\d+)"/g)) si = Math.max(si, +m[1] + 1);
-    const body = esc(f.replace(/^=/, ""));
-    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) {
-      const fx = r === r1 && c === c1 ? `<f t="shared" ref="${colName(c1)}${r1}:${colName(c2)}${r2}" si="${si}">${body}</f>` : `<f t="shared" si="${si}"/>`;
-      this.row(r).cells.set(c, fCell(colName(c) + r, fx, shown(r, c), style(r, c)));
-    }
+    const fx = `<f>${esc(f.replace(/^=/, ""))}</f>`; // escaped once, the same in every cell
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) this.row(r).cells.set(c, fCell(colName(c) + r, fx, shown(r, c), style(r, c)));
   }
 
   /** Writes again the value a formula cell shows, its formula kept. */

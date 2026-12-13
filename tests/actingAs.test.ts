@@ -46,7 +46,7 @@ describe("ADR 0064: acting as the person a channel proved", () => {
     const callers = sourceFiles(["app", "lib", "components"]).filter((f) => /\bactingAs\s*\(/.test(code(f)));
     expect(callers).toEqual(["lib/server/apiTokens.ts", "lib/server/whatsapp/inbound.ts"]);
     expect(readFileSync("lib/server/whatsapp/inbound.ts", "utf8")).toMatch(/where: \{ whatsapp: from \}/);
-    // ADR 0075: the token's hash found, and only an active one (not revoked, not past its end) runs
+    // ADR 0076: the token's hash found, and only an active one (not revoked, not past its end) runs
     const api = readFileSync("lib/server/apiTokens.ts", "utf8");
     expect(api).toMatch(/where: \{ hash: hashOf\(token\) \}/);
     expect(api).toMatch(/apiTokenState\(row, now\) !== "active"/);

@@ -19,7 +19,7 @@ export default async function UsersPage() {
       orderBy: [{ isOwner: "desc" }, { isAdmin: "desc" }, { name: "asc" }],
       select: {
         id: true, email: true, name: true, isAdmin: true, isOwner: true, perms: true, hiddenTabs: true, active: true, createdAt: true, whatsapp: true,
-        // its API tokens (ADR 0075), newest first, never their hashes
+        // its API tokens (ADR 0076), newest first, never their hashes
         apiTokens: { orderBy: { id: "desc" }, omit: { hash: true, userId: true } },
       },
     }),

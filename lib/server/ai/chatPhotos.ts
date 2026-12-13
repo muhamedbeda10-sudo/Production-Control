@@ -19,7 +19,7 @@ export interface TurnImage {
 
 /** A photo sent with a question, kept as the chat's file (whatever channel it came through) and as the model sees it;
  *  null when its bytes are no photo the API reads. Its type is read from its bytes, never taken from the sender. A
- *  photo sent to the app's API (ADR 0075) is kept on no chat (`conversationId` null). */
+ *  photo sent to the app's API (ADR 0076) is kept on no chat (`conversationId` null). */
 export async function keepTurnPhoto(user: Pick<User, "id">, conversationId: number | null, bytes: Buffer, from: string): Promise<TurnImage | null> {
   const type = sniffImage(bytes);
   if (!isPhotoMediaType(type)) return null;

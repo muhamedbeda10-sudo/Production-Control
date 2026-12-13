@@ -40,7 +40,7 @@ export const setUserActiveSchema = z.object({ id: userId, active: formTick("true
 export const deleteUserSchema = z.object({ id: userId });
 export const resetUserPasswordSchema = z.object({ id: userId, password });
 
-/** An API token for an account (ADR 0075): its name, and how many days it is valid (one of API_TOKEN_DAYS). */
+/** An API token for an account (ADR 0076): its name, and how many days it is valid (one of API_TOKEN_DAYS). */
 export const makeApiTokenSchema = z.object({
   userId,
   name: typed(80, "token name").pipe(z.string().min(1, { error: "Name the token (what will use it)." })),

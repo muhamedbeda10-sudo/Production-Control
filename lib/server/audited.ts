@@ -15,7 +15,7 @@ export const AUDITED_BY_HAND = {
   TrackRow: ["TrackRow"],
   /** A person's AI allowance: keyed by userId (no `id` column for the trigger to name the row by). */
   AiAccess: ["AiAccess"],
-  /** An API token made or revoked (ADR 0075): not its last use, which moves every minute it is used. */
+  /** An API token made or revoked (ADR 0076): not its last use, which moves every minute it is used. */
   ApiToken: ["ApiToken"],
   /** A cutting plan's lines, replaced as one when the plan is brought in (their counts). */
   CutPlanLine: ["CutPlanLine"],

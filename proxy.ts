@@ -55,7 +55,7 @@ export const config = {
   // tick, which the server's cron calls with its own secret (no session); the
   // route itself checks the secret, or a session for a page's tick — n8n's
   // hourly MTR sync (its own secret, MTR_SYNC_TOKEN, checked by the route) — Meta's WhatsApp webhook (its signature,
-  // checked by the route, ADR 0064) — the API (an account's token, checked by each route's apiCall, ADR 0075) — and
+  // checked by the route, ADR 0064) — the API (an account's token, checked by each route's apiCall, ADR 0076) — and
   // Planning's own address (app/planning checks the session itself): a body
   // passing through here is cut at 10 MB, and the planner takes uploads
   // bigger than that

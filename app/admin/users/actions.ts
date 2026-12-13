@@ -103,7 +103,7 @@ export const resetUserPassword = action(resetUserPasswordSchema, "owner", async 
   revalidatePath("/admin/users");
 }, "change the password");
 
-/** A new API token for an account (ADR 0075): answers the token itself, shown once and never again. */
+/** A new API token for an account (ADR 0076): answers the token itself, shown once and never again. */
 export const makeUserApiToken = action(makeApiTokenSchema, "owner", async ({ userId, name, days }, { user }) => {
   const token = await makeApiToken(user, { userId, name, days });
   revalidatePath("/admin/users");

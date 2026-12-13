@@ -116,7 +116,7 @@ export async function aiStatusFor(user: User): Promise<AiStatus> {
 }
 
 /** The assistant's settings, and whether the assistant is on for this account: the gate an approved card and the
- *  API (ADR 0075) pass. */
+ *  API (ADR 0076) pass. */
 export async function assistantFor(user: User): Promise<{ on: boolean; settings: AiSettings }> {
   const [settings, access] = await Promise.all([getAiSettings(), prisma.aiAccess.findUnique({ where: { userId: user.id } })]);
   return { on: aiVisible({ isOwner: user.isOwner, hasKey: hasApiKey(), enabled: settings.enabled, access }), settings };

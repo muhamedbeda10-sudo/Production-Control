@@ -2,7 +2,7 @@ import "server-only";
 import { mapLineOf, partsMapGaps, partsMapView, reviewMapChange, reviewPartsMap, saveMapChange, savePartsMap, NOT_LOADED } from "@/lib/server/partsMap";
 import { bomPartsCheck } from "@/lib/server/bomPartsCheck";
 import { countByKind } from "@/lib/tracking/bomPartsCheck";
-import { libraryRowOf, libraryView, reviewLibraryChange, saveLibraryChange } from "@/lib/server/planLibrary";
+import { libraryRowOf, libraryView, reviewLibraryChange, reviewLibraryParts, saveLibraryChange, saveLibraryParts } from "@/lib/server/planLibrary";
 import { actorOf, userCan, forbiddenText } from "@/lib/server/access";
 import { UserError } from "@/lib/server/errors";
 import { LIB_TABLES, libTable, type LibTableId } from "@/lib/domain/planLibrary";
@@ -10,7 +10,7 @@ import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { partsMapHref } from "@/lib/domain/links";
 import type { MapLineFields, PartsMapChange } from "@/lib/tracking/partsMap";
 import { partsMapChangeSchema } from "@/lib/schemas/partsMap";
-import { libraryChangeSchema } from "@/lib/schemas/planLibrary";
+import { libraryChangeSchema, libraryPartsSchema, type LibraryPartsInput } from "@/lib/schemas/planLibrary";
 import { proposeTool } from "../actions";
 import { movedLines, TEXT, TRACKING_SCREENS } from "./recordActions";
 import { capped, guarded, json } from "./result";
@@ -256,4 +256,72 @@ const libraryChange: ActionDef<LibIn> = {
   },
 };
 
-export const PARTS_TOOLS = [getPartsMap, checkBomPartsTool, getLibraryTable, proposeTool(seedMap), proposeTool(mapChange), proposeTool(libraryChange)] as const;
+// ---------------------------------------------------------------- a BoM's cut parts at once (ADR 0075)
+
+const PART_COLS = libTable("parts")!.columns;
+interface PartsIn { model: string; mode: "add" | "replace"; parts: Record<string, string | number | null>[] }
+
+/** The rows the screen's file would hold: each part's cells in the columns' order, by the columns' names. */
+function partsInputOf(i: PartsIn): LibraryPartsInput | string {
+  const rows = i.parts.map((p) => {
+    const by = new Map(Object.entries(p).map(([k, v]) => [k.trim().toLowerCase(), v === null || v === undefined ? "" : String(v)]));
+    return PART_COLS.map((c) => by.get(c.header.toLowerCase()) ?? "");
+  });
+  const parsed = libraryPartsSchema.safeParse({ model: i.model, mode: i.mode, rows });
+  return parsed.success ? parsed.data : parsed.error.issues.map((x) => x.message).join("; ");
+}
+
+const cellOf = (row: string[], header: string) => row[PART_COLS.findIndex((c) => c.header === header)] ?? "";
+const partWords = (r: string[]) => {
+  const size = [cellOf(r, "thk_mm"), cellOf(r, "L_mm"), cellOf(r, "W_mm")].filter(Boolean).join(" × ");
+  return [`${cellOf(r, "part_name")}`, size || cellOf(r, "size_text"), `${cellOf(r, "qty_per_unit")} a unit`, cellOf(r, "machine"), cellOf(r, "in_cut_set") && `cut set: ${cellOf(r, "in_cut_set")}`]
+    .filter(Boolean).join(" · ");
+};
+
+const libraryParts: ActionDef<PartsIn> = {
+  name: "propose_library_parts", title: "Save a BoM's cut parts", access: "planLibrary.edit", line: () => "TR", screens: ["/admin/library"],
+  description: "PROPOSE a TR BoM's whole cut-parts list in the Planning library on ONE card (read off its drawings, a parts list, an Excel or a PDF sent in the chat): mode add puts them beside the BoM's parts, replace puts them in place of all of them. Each part by the library's column names (get_library_table table parts): part_name, plan_group (TN tank, TC top cover, CF core frame, CB cable box), qty_per_assy, qty_per_unit required; thk_mm / L_mm / W_mm for a cut piece; part_id left blank is numbered <model>-<group>-NNN; model_id is the BoM. Each part is checked as the library screen checks a row; a part another BoM holds already in the library (a standard bracket, a cable box design) is copied from there. It changes nothing by itself: it shows the person one approval card listing every part; saved only when the person taps Approve, as them, in one go, and only while the BoM's parts stay as they were. Then start its parts map with propose_parts_map_seed. Use this, not one propose_library_change per part.",
+  schema: {
+    type: "object", additionalProperties: false, required: ["model", "mode", "parts"],
+    properties: {
+      model: TEXT("The TR BoM (model_id)."),
+      mode: { type: "string", enum: ["add", "replace"], description: "add: beside its parts; replace: in place of all its parts." },
+      parts: {
+        type: "array", minItems: 1, maxItems: 400, description: "The parts, each by the library's column names.",
+        items: {
+          type: "object", additionalProperties: false, required: PART_COLS.filter((c) => c.required && c.field !== "partId" && c.field !== "modelId").map((c) => c.header),
+          properties: Object.fromEntries(PART_COLS.map((c) => [c.header, c.kind === "text"
+            ? { type: ["string", "null"] as ["string", "null"], maxLength: 2000, ...(c.oneOf ? { enum: c.oneOf } : {}), description: `Text${c.required ? " (required)" : ""}.` }
+            : { type: ["number", "null"] as ["number", "null"], minimum: 0, description: `A number${c.required ? " (required)" : ""}.` }])),
+        },
+      },
+    },
+  },
+  async prepare(input) {
+    const got = partsInputOf(input);
+    if (typeof got === "string") return got;
+    const r = await reviewLibraryParts(got);
+    return {
+      title: `${got.mode === "replace" ? "Put in place" : "Add"} ${r.rows.length} cut parts of ${r.model}`,
+      summary: `Saved in the Planning library's Cut parts in one go, as the library saves a row, by the person through the assistant.${r.warnings.length ? ` ${r.warnings.join(" ")}` : ""}`,
+      changes: r.rows.map((row) => ({ label: cellOf(row, "part_id"), after: partWords(row) })),
+      risk: got.mode === "replace" && r.had ? "high" : "low",
+      snapshot: { sig: r.sig, rows: r.rows },
+    };
+  },
+  async recheck(input, snapshot) {
+    const got = partsInputOf(input);
+    if (typeof got === "string") return got;
+    const r = await reviewLibraryParts(got).catch((e: Error) => e);
+    return r instanceof Error ? r.message : r.sig === snapshot.sig ? null : "The BoM's parts changed since the card was made: ask again.";
+  },
+  async execute(input, _by, snapshot) {
+    const got = partsInputOf(input);
+    if (typeof got === "string") throw new UserError(got);
+    // the rows the card showed (numbered then), so the ids saved are the ids approved
+    const r = await saveLibraryParts({ ...got, rows: snapshot.rows as string[][] }, snapshot.sig as string);
+    return `${r.saved} (through the assistant)`;
+  },
+};
+
+export const PARTS_TOOLS = [getPartsMap, checkBomPartsTool, getLibraryTable, proposeTool(seedMap), proposeTool(mapChange), proposeTool(libraryChange), proposeTool(libraryParts)] as const;

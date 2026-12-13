@@ -11,7 +11,7 @@ import {
   API_CALLS_PER_MINUTE, API_LAST_USED_EVERY_MS, API_MAX_BODY, API_TOKEN_PREFIX, CallWindow, apiTokenState, bearerToken, tokenHint, type ApiTokenDays,
 } from "@/lib/domain/apiTokens";
 
-// API tokens on the server (ADR 0075, #585): the owner makes and revokes them on Users; a request to /api/v1 that
+// API tokens on the server (ADR 0076, #585): the owner makes and revokes them on Users; a request to /api/v1 that
 // carries one runs as its account (actingAs), so every gate, every tool's access and the audit log see that account.
 // Only the token's sha256 is kept: a copy of the database gives no usable token.
 

@@ -1,4 +1,4 @@
-// API tokens (ADR 0075, #585): a program outside the browser — a Claude session, a script — works the app as one
+// API tokens (ADR 0076, #585): a program outside the browser — a Claude session, a script — works the app as one
 // account, with that account's rights, through /api/v1. The rules here are pure; the server's side (making, checking,
 // revoking) is lib/server/apiTokens.ts.
 
@@ -35,7 +35,7 @@ export function apiTokenState(t: { expiresAt: Date; revokedAt: Date | null }, no
 }
 
 /** A minute's window of calls per token: `take` answers whether one more call fits, counting it when it does. The
- *  window is held in the app's memory (one app container, ADR 0075); a restart starts every count again. */
+ *  window is held in the app's memory (one app container, ADR 0076); a restart starts every count again. */
 export class CallWindow {
   private readonly calls = new Map<number, number[]>();
   constructor(private readonly perMinute = API_CALLS_PER_MINUTE) {}

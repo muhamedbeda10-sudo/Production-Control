@@ -40,7 +40,7 @@ interface Row {
   whatsapp: string | null;
   /** The AI assistant: may they use it, their monthly allowance, this month's spend. */
   ai: { enabled: boolean; monthlyUsd: number; spent: number };
-  /** Its API tokens (ADR 0075), newest first. */
+  /** Its API tokens (ADR 0076), newest first. */
   tokens: TokenRow[];
   /** One of them works now. */
   apiActive: boolean;

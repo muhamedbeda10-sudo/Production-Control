@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-// The API is the assistant's tools (ADR 0075): only the ones open to the account, each input checked against its
+// The API is the assistant's tools (ADR 0076): only the ones open to the account, each input checked against its
 // schema, the account's right on the input's line, and a proposal answered as its card.
 
 const h = vi.hoisted(() => ({
@@ -27,7 +27,7 @@ vi.mock("@/lib/server/ai/tools", () => ({
 const { apiRunTool, apiToolList, apiDecide } = await import("@/lib/server/ai/api");
 const user = { id: 7, name: "Sara", isOwner: false } as never;
 
-describe("ADR 0075: the API runs the assistant's tools", () => {
+describe("ADR 0076: the API runs the assistant's tools", () => {
   it("lists the tools open to the account with their input schema", async () => {
     const r = await read(await apiToolList(user));
     expect(r.body).toEqual({ tools: [{ name: "get_day", kind: "read", title: "Day", description: "A day", domain: null, input: { type: "object" } }] });

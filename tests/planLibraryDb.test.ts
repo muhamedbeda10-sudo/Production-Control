@@ -64,4 +64,35 @@ describe.skipIf(!URL)("the planning library in the database (#418)", () => {
     await expect(L.saveLibraryChange({ table: "gaps", key: null, version: null, cells: null })).rejects.toThrow("Pick the row to delete.");
     expect(await db.libGap.count()).toBe(before);
   });
+
+  it("saves a BoM's cut parts in one go, numbered, each row in Change history, and only while its parts read as reviewed (ADR 0075)", async () => {
+    const spec = libTable("parts")!;
+    const BOM = "ZZ-TEST-PARTS";
+    const part = (name: string, group: string, thk: string) =>
+      spec.columns.map((c) => ({ partName: name, planGroup: group, thkMm: thk, qtyPerAssy: "1", qtyPerUnit: "2" } as Record<string, string>)[c.field] ?? "");
+    try {
+      const add = { model: BOM, mode: "add" as const, rows: [part("Base", "TN", "3"), part("Lug", "TC", "10")] };
+      const review = await L.reviewLibraryParts(add);
+      expect(review.rows.map((r) => [r[0], r[1]])).toEqual([[`${BOM}-TN-001`, BOM], [`${BOM}-TC-001`, BOM]]);
+      expect(review.warnings).toEqual([`${BOM} is not in Models (BOM): the planner plans no order of it until it is.`]);
+      const audited = await db.auditLog.count({ where: { table: "LibCutPart" } });
+      await L.saveLibraryParts(add, review.sig);
+      expect((await db.libCutPart.findMany({ where: { modelId: BOM }, orderBy: { ord: "asc" } })).map((r) => r.partId)).toEqual([`${BOM}-TN-001`, `${BOM}-TC-001`]);
+      expect(await db.auditLog.count({ where: { table: "LibCutPart" } })).toBe(audited + 2);
+      // the list read before that save is stale now; adding again numbers after the group's highest
+      await expect(L.saveLibraryParts(add, review.sig)).rejects.toThrow(/changed since/);
+      expect((await L.reviewLibraryParts(add)).rows.map((r) => r[0])).toEqual([`${BOM}-TN-002`, `${BOM}-TC-002`]);
+      // an id the BoM holds, or a bad cell: refused with the part named
+      await expect(L.reviewLibraryParts({ ...add, rows: [[`${BOM}-TN-001`, ...part("Base", "TN", "3").slice(1)]] })).rejects.toThrow(/already a part of/);
+      await expect(L.reviewLibraryParts({ ...add, rows: [part("Base", "XX", "3")] })).rejects.toThrow(/plan_group/);
+      // replace: the old two go, the new one is in their place, numbered from 1
+      const put = { model: BOM, mode: "replace" as const, rows: [part("Wall", "TN", "4")] };
+      const r2 = await L.reviewLibraryParts(put);
+      expect(r2.had).toBe(2);
+      await L.saveLibraryParts(put, r2.sig);
+      expect((await db.libCutPart.findMany({ where: { modelId: BOM } })).map((r) => [r.partId, r.partName])).toEqual([[`${BOM}-TN-001`, "Wall"]]);
+    } finally {
+      await db.libCutPart.deleteMany({ where: { modelId: BOM } });
+    }
+  });
 });

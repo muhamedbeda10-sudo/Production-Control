@@ -11,7 +11,7 @@ import { toolAllowed, type ReadResult } from "@/lib/server/ai/tools/types";
 import { factoryDayISO } from "@/lib/domain/dates";
 import type { ProductLine } from "@/lib/domain/lines";
 
-// The app's API (ADR 0075): the assistant's own tools, for a program that carries an account's token
+// The app's API (ADR 0076): the assistant's own tools, for a program that carries an account's token
 // (lib/server/apiTokens.ts). Nothing of its own: a read answers what the screens show (the tool's loader), a change is
 // a card prepared by the screen's own review and saved, once approved, by the screen's own write as that account
 // (ADR 0061). The same switches and rights decide as in the chat: the assistant on for the account, the tools open to
@@ -82,7 +82,7 @@ export async function apiRunTool(user: User, name: string, raw: Record<string, u
   try {
     r = await tool.run(checked.input, ctx);
   } catch (e) {
-    // the error stays in the server's log: the caller gets a fixed sentence (ADR 0075)
+    // the error stays in the server's log: the caller gets a fixed sentence (ADR 0076)
     console.error(`API: ${name} failed`, e);
     r = { ok: false, text: "The look-up failed on the server. Nothing was changed; try again, or narrow the input." };
   }

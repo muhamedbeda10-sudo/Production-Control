@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { createHash } from "node:crypto";
 
-// The API's gate (ADR 0075): a request runs as the account of a valid token, and nothing runs without one.
+// The API's gate (ADR 0076): a request runs as the account of a valid token, and nothing runs without one.
 
 const h = vi.hoisted(() => ({ findToken: vi.fn(), updateToken: vi.fn(async () => ({})), findUser: vi.fn() }));
 vi.mock("server-only", () => ({}));
@@ -27,7 +27,7 @@ beforeEach(() => {
   h.updateToken.mockClear();
 });
 
-describe("ADR 0075: the API's token", () => {
+describe("ADR 0076: the API's token", () => {
   it("refuses a request with no token, an unknown, a revoked or an ended one", async () => {
     const fn = vi.fn();
     expect((await apiCall(req(), fn)).status).toBe(401);

@@ -2,7 +2,7 @@ import { apiBody, apiCall } from "@/lib/server/apiTokens";
 import { apiRunTool } from "@/lib/server/ai/api";
 import { lineParam } from "@/lib/domain/lines";
 
-// POST /api/v1/tools/<name> — run one of the assistant's tools as the token's account (ADR 0075). The body is the
+// POST /api/v1/tools/<name> — run one of the assistant's tools as the token's account (ADR 0076). The body is the
 // tool's input (JSON); `?line=TR|LV|MB` is the line on screen for a tool that reads it. A read answers
 // `{ ok, text, data, links }`; a proposal answers its `card`, which changes nothing until POST /api/v1/cards/<id>.
 // The token is this route's gate (apiCall); the account's rights decide each tool.

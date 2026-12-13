@@ -3,7 +3,7 @@ import { keepTurnPhoto } from "@/lib/server/ai/chatPhotos";
 import { AI_PHOTO_MAX_BYTES } from "@/lib/domain/photoOutput";
 import { formatNumber } from "@/lib/domain/format";
 
-// POST /api/v1/files — a paper's photo for the token's account (ADR 0075): the body is the photo's bytes (JPEG, PNG,
+// POST /api/v1/files — a paper's photo for the token's account (ADR 0076): the body is the photo's bytes (JPEG, PNG,
 // WebP or GIF; its type read from the bytes). Kept as the assistant keeps a chat's photo, on no chat; the answer's
 // `fileId` is what propose_record_papers takes as `photo_file_id`, which keeps it with the recording as its paper.
 // The token is this route's gate (apiCall).

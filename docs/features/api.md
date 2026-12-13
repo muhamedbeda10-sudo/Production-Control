@@ -1,4 +1,4 @@
-# The app's API (ADR 0075, #585)
+# The app's API (ADR 0076, #585)
 
 A program outside the browser (a Claude session, a script) works the app as one account, with that account's rights.
 

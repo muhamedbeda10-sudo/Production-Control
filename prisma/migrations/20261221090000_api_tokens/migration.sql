@@ -1,4 +1,4 @@
--- API tokens (#585, ADR 0075; Beda 13-12): a program outside the browser (a Claude session) works the app as an
+-- API tokens (#585, ADR 0076; Beda 13-12): a program outside the browser (a Claude session) works the app as an
 -- account, with its rights, through /api/v1. Expand only: nothing is dropped or rewritten.
 CREATE TABLE "ApiToken" (
     "id" SERIAL NOT NULL,

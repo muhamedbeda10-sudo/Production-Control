@@ -3,7 +3,7 @@ import { apiDecide } from "@/lib/server/ai/api";
 
 // POST /api/v1/cards/<id> — `{ "approve": true }` runs a card the token's account made (the data still as the card
 // read it, through the screen's own write, in Change history as that account); `{ "approve": false }` closes it
-// (ADR 0075, ADR 0061). Only the account's own cards, once. The token is this route's gate (apiCall).
+// (ADR 0076, ADR 0061). Only the account's own cards, once. The token is this route's gate (apiCall).
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;

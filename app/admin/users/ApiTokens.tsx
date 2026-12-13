@@ -12,7 +12,7 @@ import { formatDate, formatDateTime } from "@/lib/domain/format";
 import { API_TOKEN_DAYS, apiTokenState, type ApiTokenState } from "@/lib/domain/apiTokens";
 import { makeUserApiToken, revokeUserApiToken } from "./actions";
 
-// An account's API tokens (ADR 0075): a program outside the browser — a Claude session, a script — works the app
+// An account's API tokens (ADR 0076): a program outside the browser — a Claude session, a script — works the app
 // through /api/v1 as this account, with its rights. The owner makes one here (shown once), sees when each was last
 // used, and revokes it. docs/features/api.md says how a session keeps it.
 
