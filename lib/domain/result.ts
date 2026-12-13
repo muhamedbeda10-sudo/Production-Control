@@ -8,7 +8,7 @@ export type ResultCode = "auth" | "forbidden" | "invalid" | "stale" | "conflict"
 /** A refusal: one sentence for the person, its code, and the fields it names (a field's own sentence, by its name). */
 export type Failed = { ok: false; error: string; code?: ResultCode; fields?: Record<string, string> };
 
-/** A refusal that carries what the screen shows beside its sentence (ADR 0035): a plan file's issues, Read papers'
+/** A refusal that carries what the screen shows beside its sentence (ADR 0035): a plan file's issues, Record papers'
  *  flags on the rows. Built by `refuse()` (lib/server/action.ts); read with `"detail" in r`. */
 export type Refused<D> = Failed & { detail: D };
 

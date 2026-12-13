@@ -279,7 +279,7 @@ export const attFiguresOf = (cells: readonly Cell[]): AttSeen => ({ present: fig
 export const sameFigures = (a: AttSeen | null, b: AttSeen | null) => (a === null || b === null ? a === b : a.present === b.present && a.absent === b.absent && a.overtime === b.overtime);
 /** The note on an attendance row typed on Shifts (what tells it apart from a paper's row). */
 export const TYPED_NOTE = "typed on Shifts";
-/** A department's attendance typed on the Shifts tab (Beda 09-12 18:01: manual and Read papers both): its Attendance row,
+/** A department's attendance typed on the Shifts tab (Beda 09-12 18:01: manual and Record papers both): its Attendance row,
  *  keeping the figures the form does not show (vacation, rental, leadman) from the row it replaces. */
 export function typedAttCells(t: TypedAtt, was?: readonly Cell[]): Cell[] {
   const keep = (i: number) => (was && was[i] !== undefined ? was[i] : "");

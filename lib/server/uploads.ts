@@ -37,7 +37,7 @@ export async function storeChecked(folder: UploadFolder, ext: string, bytes: Buf
   return storeOne(folder, ext, bytes);
 }
 
-// ---- the production papers (H4): every file Read papers reads is kept under its content's hash, so the same
+// ---- the production papers (H4): every file Record papers reads is kept under its content's hash, so the same
 // paper read twice is one file, and its recording (TrackRecording.files) links to it ----
 
 const SHEET_EXTS = [".xlsx", ".xls", ".csv"];

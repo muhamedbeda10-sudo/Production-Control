@@ -1,5 +1,5 @@
 // What the Paper gaps tab used to show, moved where Beda works (09-12 15:25, D208): the papers a day expects, as a strip
-// in Read papers; a production row whose stage would go past the stage before it, as a warning on that row; and the two
+// in Record papers; a production row whose stage would go past the stage before it, as a warning on that row; and the two
 // lists of what the papers leave open (TX supplied with no painting record, recorded below a later stage) on Delayed MOs.
 // All of it is read from the engine's own Paper gaps result by name (out.result.papers, a whole-day run): no rule of its own here.
 import type { Cell, Grid, PaperSlot, StageBelow, TrackOutput } from "./engine";

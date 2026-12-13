@@ -21,7 +21,7 @@ import type { Result } from "@/lib/domain/result";
 import { Badge, type BadgeTone } from "@/components/Badge";
 
 // The Machine plan: a day's lines machine by machine — order, part, sheet,
-// the pieces asked and cut — each ticked by the cutting papers (Read papers on
+// the pieces asked and cut — each ticked by the cutting papers (Record papers on
 // the Plan Tracker; nothing is typed here). Above, the plan's choice and its
 // actions (bring in from Planning); below, each order's item: the units
 // complete and the Plan Tracker's Fab.
@@ -167,7 +167,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
           </KpiStrip>
           <p className="text-xs text-muted">
             {data.papers.read
-              ? <>Cut = the cutting papers (Read papers on the Plan Tracker) from the plan&apos;s first day, by the machine, MO and part they name.{data.papers.unmatched > 0 && <> {formatFigure(data.papers.unmatched)} piece(s) of these models cut in that time fit no line (another MO, more than a line asks, or a part the parts map does not name).</>}</>
+              ? <>Cut = the cutting papers (Record papers on the Plan Tracker) from the plan&apos;s first day, by the machine, MO and part they name.{data.papers.unmatched > 0 && <> {formatFigure(data.papers.unmatched)} piece(s) of these models cut in that time fit no line (another MO, more than a line asks, or a part the parts map does not name).</>}</>
               : <>No papers read yet — the lines tick once the cutting papers are recorded.</>}
           </p>
 

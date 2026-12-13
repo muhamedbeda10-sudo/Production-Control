@@ -9,7 +9,7 @@ import { attKeyOf, factoryNow, intakeVocab, typedAttCells, typedAttIssue } from 
 import { typedAttSchema } from "@/lib/schemas/shifts";
 
 // The Shifts page's attendance write: the day typed into the tracking engine's
-// count (Beda 09-12 18:01: typed here or read with Read papers, one count).
+// count (Beda 09-12 18:01: typed here or read with Record papers, one count).
 // The old roster and department forms (ShiftEntry / DeptDayHours) are gone:
 // nothing reads those tables as the source any more.
 

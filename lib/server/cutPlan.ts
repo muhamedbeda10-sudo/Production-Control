@@ -19,7 +19,7 @@ import type { TrackInputs } from "@/lib/tracking/engine";
 
 // The machine plan (lib/domain/cutPlan.ts): the planner's accepted plans
 // brought in line by line onto the plant's machines (Machine.planCode), each
-// line ticked by the cutting papers (Read papers → the engine's Log; owner
+// line ticked by the cutting papers (Record papers → the engine's Log; owner
 // 10-12: nothing is typed on the plan and nothing is written from it), and
 // each plan's complete units read by Planning live for its backlog
 // (planUnitsDone). One record of what was cut — the papers — read by the

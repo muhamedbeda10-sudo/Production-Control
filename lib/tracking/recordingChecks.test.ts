@@ -10,7 +10,7 @@ import {
   typedAttIssue, PAPER_AGAIN, type AttDraft, type LogDraft,
 } from "./intake";
 
-// Recording correctness (audit 10-12: LOG-1, LOG-3, LOG-4, LOG-9, AI-5): what Read papers flags, refuses and moves,
+// Recording correctness (audit 10-12: LOG-1, LOG-3, LOG-4, LOG-9, AI-5): what Record papers flags, refuses and moves,
 // on the sheet's last state shipped with the app (data/tracking/sheet-final-2026-12-09.json.gz), both lines.
 const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../data/tracking/sheet-final-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
 const v = intakeVocab(inp);

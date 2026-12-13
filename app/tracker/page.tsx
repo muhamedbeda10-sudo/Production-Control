@@ -75,7 +75,7 @@ export default async function TrackerPage({
   const sees = trackerPartsSeen(hidden, line);
 
   // The LV panels' and meter boxes' side: one order per row and its stages. It
-  // only reads: every stage is recorded through Read papers. The weekly plan is
+  // only reads: every stage is recorded through Record papers. The weekly plan is
   // the transformers' alone (their plans carry no week), so these lines have no
   // Weekly view: an old link or a line switch from the transformers' Weekly lands
   // on the line's monthly sheet (#415; was an empty page, audit UI-1).
@@ -95,7 +95,7 @@ export default async function TrackerPage({
           line={line}
           {...lvView}
           prefs={lvPrefs}
-          // the numbers are the engine's: recorded through Read papers only (Beda 09-12, the one count), never typed here
+          // the numbers are the engine's: recorded through Record papers only (Beda 09-12, the one count), never typed here
           barTools={barTools}
           head={<>
             <PageHead title="Plan Tracker" sub={`One row per ${LINE_UNIT[line]} order, every stage`} />

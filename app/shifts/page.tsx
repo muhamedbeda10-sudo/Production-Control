@@ -51,7 +51,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
 
   const depts = rosterDepts(filter);
   const rec = sp.rec === "day" ? "Day" : sp.rec === "night" ? "Night" : null; // typing one shift's attendance
-  // attendance is the tracking engine's count (Beda 09-12): from Read papers or typed here (18:01, both). When the
+  // attendance is the tracking engine's count (Beda 09-12): from Record papers or typed here (18:01, both). When the
   // engine cannot give the day the page says so: no fallback form (the old one saved into a table nothing reads).
   const [shiftHours, history, downtime, att, typed] = await Promise.all([
     getShiftHours(), getShiftHistory(depts), getDowntimeDay(day), engineAttendanceOf(day),
@@ -160,7 +160,7 @@ function AttendanceModes({ day, sec, rec, now }: { day: string; sec?: string; re
   return (
     <div className="flex flex-wrap items-center gap-2 no-print">
       <Segmented label="Attendance" value={rec ?? "both"} scroll={false} options={options} />
-      <span className="text-xs text-muted">Typed here or read with Read papers on the Plan Tracker — one count either way.</span>
+      <span className="text-xs text-muted">Typed here or read with Record papers on the Plan Tracker — one count either way.</span>
     </div>
   );
 }

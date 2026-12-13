@@ -9,7 +9,7 @@ import type { EngineAttRow } from "@/lib/tracking/oldTracker";
 import type { AttFigures } from "@/lib/tracking/intake";
 import { TableFrame } from "@/components/DataTable";
 
-// One shift's attendance typed by hand (Beda 09-12 18:01: manual and Read papers both), in the old attendance table's
+// One shift's attendance typed by hand (Beda 09-12 18:01: manual and Record papers both), in the old attendance table's
 // look: the sheet's departments, Present / Absent / Overtime per department, saved into the same count the papers go
 // to — the report, the Dashboard and the Shifts view read it at once. A department already recorded for the shift
 // (typed or from a paper) starts from its figures; saving replaces them.
@@ -122,7 +122,7 @@ function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, msg, setMsg
       ))}
       <div className="flex flex-wrap items-center justify-end gap-3 no-print">
         <span role="status" className={`text-xs ${msg ? (msg.ok ? "font-semibold text-ok-fg" : "font-semibold text-bad-fg") : "text-muted"}`}>
-          {msg ? msg.text : "Saved into the same count as Read papers: the report, the Dashboard and this page read it at once."}
+          {msg ? msg.text : "Saved into the same count as Record papers: the report, the Dashboard and this page read it at once."}
         </span>
         <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={saving || toSave.length === 0}>
           {saving && <Loader2 size={14} className="animate-spin" aria-hidden />} Save{toSave.length ? ` ${toSave.length}` : ""}

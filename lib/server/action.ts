@@ -15,7 +15,7 @@ import { NOT_SIGNED_IN, RESULT_STATUS, type Failed, type Refused, type Result, t
 // and answers ONE shape, `Result<T>` (lib/domain/result.ts): `{ ok: true, data }` or `{ ok: false, error, code,
 // fields? }`. Nothing is thrown to the client and nothing answers `null`: a refusal written for the person is a
 // `UserError` thrown in `fn` (its code and fields kept), anything else goes through `userMessage`. A refusal that carries
-// what the screen shows beside its sentence (a plan file's issues, Read papers' flags) is `return refuse(error, detail)`.
+// what the screen shows beside its sentence (a plan file's issues, Record papers' flags) is `return refuse(error, detail)`.
 
 /** Who may run an action. `can` is the access matrix (lib/domain/access.ts) and the way forward; the others are the
  *  gates that exist today: any signed-in account on its own things, the owner, an admin, a catalogue key. `public` is

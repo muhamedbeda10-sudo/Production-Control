@@ -147,7 +147,7 @@ export function AiChat({
   const [loadErr, setLoadErr] = useState<string | null>(null);
   // what went wrong with the box itself (a dictation, a question too long)
   const [boxErr, setBoxErr] = useState<string | null>(null);
-  // a photo going with the next question (a paper to record, a part, a screen): shrunk as Read papers shrinks one
+  // a photo going with the next question (a paper to record, a part, a screen): shrunk as Record papers shrinks one
   const [photo, setPhoto] = useState<{ name: string; data: string; url: string } | null>(null);
   // a photo being shrunk: the question waits for it
   const [photoBusy, setPhotoBusy] = useState(false);

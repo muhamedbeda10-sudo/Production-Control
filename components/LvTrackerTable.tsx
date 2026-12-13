@@ -57,7 +57,7 @@ const SHEET_COLS: SheetCols<LvTrackerRow> = {
 // A panel is one thing that passes four stages in order, so its row is four
 // cells — punched, bent, painted — where a transformer's
 // is a grid. Every figure is the tracking engine's (the papers recorded through
-// Read papers): the sheet only reads. It reads the way the transformer sheet
+// Record papers): the sheet only reads. It reads the way the transformer sheet
 // does: frozen identifiers, quiet stage states, the stage holding an order back
 // outlined, and each person's own columns.
 //
@@ -104,7 +104,7 @@ type MenuTarget = { kind: "mo"; row: LvTrackerRow } | { kind: "group"; bom: stri
 export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {}, head, barTools = null }: {
   /** The box line on screen: the LV panels' plan or the meter boxes' (ADR 0026); `rows` are that line's alone. */
   line: BoxLine;
-  /** The filter bar's tools: Read papers, for whom it is open (app/tracker/page.tsx). */
+  /** The filter bar's tools: Record papers, for whom it is open (app/tracker/page.tsx). */
   barTools?: React.ReactNode;
   rows: LvTrackerRow[];
   /** Whether `rows` carries the closed orders too (asked for with ?closed=1). */
@@ -228,11 +228,11 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
   const toggleParts = (mo: string) => setOpenParts((s) => { const n = new Set(s); if (n.has(mo)) n.delete(mo); else n.add(mo); return n; });
 
   /** One stage cell — a single MO's, a part's or a merged BOM row's. It only
-   *  reads: every figure is the engine's, from the papers recorded through Read papers. */
+   *  reads: every figure is the engine's, from the papers recorded through Record papers. */
   function cell(key: string, value: number, target: number, look: { held: boolean; bottleneck?: boolean; whole?: boolean; slowest?: number; groupHold?: string }, stage: LvStep) {
     const state = stageState(value, target, look.held);
     const meter = meterStyle(value, target);
-    const page = stage === LV_DELIVERED ? null : "recorded through Read papers";
+    const page = stage === LV_DELIVERED ? null : "recorded through Record papers";
     const words = `${LV_STAGE_LABEL[stage]}: ${stageWords(value, target)}${look.bottleneck ? " · the stage holding this order back" : ""}${look.slowest !== undefined ? ` · the average of its parts; the slowest part at ${look.slowest}` : look.whole ? " · the whole box: where its slowest part stands" : ""}${look.groupHold ? ` · ${look.groupHold}` : look.held ? ` · ${HOLD_LOCKED}` : ""}${page ? ` · ${page}` : ""}`;
     return (
       <td
@@ -534,7 +534,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
               )}
               {stages.map((s) => (
                 <Fragment key={s}>
-                <th className="p-2" title={`${LV_STAGE_LABEL[s]} — recorded through Read papers; the LV Plan Tracker only reads${s === "Punching" ? ". A meter box's Box assy and Bottom cover assy are then pressed (Press)" : ""}`}>{LV_STAGE_SHORT[s]}<SheetButton col={`stage:${s}`} name={LV_STAGE_LABEL[s]} /></th>
+                <th className="p-2" title={`${LV_STAGE_LABEL[s]} — recorded through Record papers; the LV Plan Tracker only reads${s === "Punching" ? ". A meter box's Box assy and Bottom cover assy are then pressed (Press)" : ""}`}>{LV_STAGE_SHORT[s]}<SheetButton col={`stage:${s}`} name={LV_STAGE_LABEL[s]} /></th>
                 {s === "Bending" && showWeld && <th className="p-2" title="Welding — as the sheet's MB and LV plans count it (their Weld cells); read only">Weld</th>}
                 {s === "Punching" && <th className="p-2" title={`${LV_STAGE_LABEL[LV_PRESS]} — only a meter box's Box assy and Bottom cover assy are pressed after their punch; bending takes what is pressed. Every other row is hatched`}>{LV_STAGE_SHORT[LV_PRESS]}</th>}
                 </Fragment>

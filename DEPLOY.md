@@ -62,7 +62,7 @@ node scripts/create-owner.mjs <email> <name>
 | `PLANNER_INTERNAL_URL` | عنوان Planning جوه السيرفر (مثلًا `http://planner:8765`) — مش مفتوح على الإنترنت |
 | `PLANNING_SHARED_KEY` | نفس المفتاح على التطبيق وعلى Planning (40 حرف عشوائي): Planning بيقرا بيه المكن والخطة الأسبوعية واللي اتقطع فعلًا على المكن (لايف، `/api/planning/actuals`). ولما يكون متسجّل، Planning مابيردّش على أي طلب من غيره (ماعدا `/api/ping` و`/api/busy`)، فشاشاته بتتفتح من التطبيق بس |
 
-قراية الملفات بالـ AI (Read papers، ملف الخطة الأسبوعية، أعمدة ملف الخطة) مابقتش متغيّر: بقت الـ feature flag **AI reads files** في Admin → Feature flags (ADR 0031)، والـ migration بتبدأها شغّالة للكل. `AI_IMPORTS` ممكن يتشال من Coolify.
+مفيش AI بيقرا ملفات جوه التطبيق من 13-12 (ADR 0077، #591): Record papers بتتكتب بالإيد، وملف الخطة بيدخل بشكله. الـ flag **AI reads files** اتشالت (migration `20261221093000_no_ai_imports_flag`)، و`AI_IMPORTS` ممكن يتشال من Coolify.
 
 ### إزاي النسخة الجديدة بتوصل: GitHub بيبني، والسيرفر بيسحب بس
 لما السيرفر كان بيبني التطبيق بنفسه (`npm ci` و`next build`، حوالي 3 دقايق)، الأبلكيشن كان بيتقل جدًا وقت كل ديبلوي. دلوقتي:

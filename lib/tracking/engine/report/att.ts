@@ -16,7 +16,7 @@ export interface AttendanceOfDeps extends ReportDay {
 }
 
 /** The departments attendance is counted for, in the Lists' order: a Lists department with an area (TR / LV). The one
- *  reader of them (the engine's attendance, Read papers' and Shifts' departments, #347). */
+ *  reader of them (the engine's attendance, Record papers' and Shifts' departments, #347). */
 export function attendanceDepts(lists: readonly ListsRow[]): { dept: Cell; area: AttArea }[] {
   const out: { dept: Cell; area: AttArea }[] = [];
   for (const l of lists) for (const area of ["TR", "LV"] as const) if (!blank(l.dept) && eq(l.deptArea, area)) out.push({ dept: l.dept, area });

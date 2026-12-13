@@ -4,7 +4,7 @@
 // Planning). Admins follow their ticks like everyone else; isAdmin
 // itself unlocks user management, settings and the admin pages with no key.
 //
-// Production is recorded with Read papers on the Plan Tracker (D210): the
+// Production is recorded with Record papers on the Plan Tracker (D210): the
 // Floor pages, the Daily logs, the worklists and the trackers' own editing are
 // gone, and with them their keys (a department's record key, the trackers'
 // status / quantity / priority / push / edit-every-column keys, the panels'
@@ -95,7 +95,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
     // every line's papers: a line's rows only from whom sees that line's Plan Tracker (lib/server/paperRights.ts)
     name: "Recording",
     perms: [
-      { key: "report.record", label: "Read papers — record, fix & void", desc: "Read papers on the Plan Tracker bar (the AI reads the photo or file, the rows are reviewed, Confirm records them) for the lines whose Plan Tracker the person sees, and fix, void or put back a recorded row on the Log. Also types any department's attendance on Shifts. The papers kept open to whom sees the Log or records them" },
+      { key: "report.record", label: "Record papers — record, fix & void", desc: "Record papers on the Plan Tracker bar (the papers kept, the rows typed off them and reviewed, Confirm records them) for the lines whose Plan Tracker the person sees, and fix, void or put back a recorded row on the Log. Also types any department's attendance on Shifts. The papers kept open to whom sees the Log or records them" },
       { key: "report.delays", label: "Management report — delay notes", desc: "On Dashboard › Management report: type a delayed MO's delay reason (fixed list), recovery plan and expected completion date, every line. Each note is kept in Change history" },
     ],
   },
@@ -121,7 +121,7 @@ export const SEALED_PERM_KEYS: ReadonlySet<string> = new Set<string>();
  *  starts ticked with, and what the owner holds without ticking. */
 export const ACCESS_PERM_KEYS = PERMISSIONS.filter((p) => !p.notify && !p.optIn).map((p) => p.key);
 
-/** The right to record papers: Read papers on the Plan Tracker, and the Log's fix / void / put back. */
+/** The right to record papers: Record papers on the Plan Tracker, and the Log's fix / void / put back. */
 export const RECORD_PERM = "report.record";
 
 /** The line's key for the same job: importing plans, the Close-out log — one key per product line (ADR 0026: TR, LV, MB). The
