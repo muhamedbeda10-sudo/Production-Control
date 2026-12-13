@@ -492,6 +492,33 @@ describe("ADR 0055: a count on the floor replaces what came before it", () => {
   });
 });
 
+describe("ADR 0074: a meter box's door glass holders are cut, bent and painted, never welded", () => {
+  const mo = "SF01/MO/16637", key = "LV-5", fg = "FG-LV-B-DMB-000002";
+  const bendCol = planCol.get(`${key}|Bending|Glass`)!;
+  /** The MB plan with the '-' the old rule wrote into the Glass Bending cell cleared (the migration of #574 does it). */
+  const cleared = (inp: TrackInputs): TrackInputs => ({
+    ...inp, plans: { ...inp.plans, MB: inp.plans.MB.map((r) => (r[bendCol] === "-" ? r.map((c, j) => (j === bendCol ? "" : c)) : r)) },
+  });
+  const glassBent = (qty: number) => record({ date: RD, shift: "Day", stage: "Bending", fg, part: "Glass", qty, mo });
+  const clearedOut = run(cleared(base));
+
+  it("a plan cell the old rule marked '-' still reads not applicable; cleared, the stage is the MO's", () => {
+    expect(bendCol).toBe(42); // the column the migration of #574 clears
+    expect(cellOf(baseOut, key, "Bending", "Glass")).toBe("-");
+    expect(typeof cellOf(clearedOut, key, "Bending", "Glass")).toBe("number");
+  });
+  it("a Glass Bending paper counts in boxes (2 pieces a box) on its MO; Glass Welding stays not applicable", () => {
+    const before = cellOf(clearedOut, key, "Bending", "Glass") as number, out = run(cleared(withLog(glassBent(100))));
+    expect(out.logIJ[base.log.length][0]).toBe("✓");
+    expect(cellOf(out, key, "Bending", "Glass")).toBe(before + 50);
+    expect(cellOf(out, key, "Welding", "Glass")).toBe("-");
+  });
+  it("a count of Glass Bending replaces its opening, the papers after it added in boxes", () => {
+    const out = run({ ...cleared(withLog(glassBent(100))), count: [rowOf(COUNT_COLS, { asOf: RD - 1, line: "MB", mo, stage: "Bending", part: "Glass", qty: 1000 })] });
+    expect(cellOf(out, key, "Bending", "Glass")).toBe(1000 + 50); // over the glass painted (893): a later stage lifts an earlier one (ADR 0025)
+  });
+});
+
 describe("ADR 0062: an open order due within three working days and projected after it is at risk", () => {
   const os = baseOut.result.orders;
   it("judges only open orders: a completed or finished order has no projected finish and is never at risk", () => {

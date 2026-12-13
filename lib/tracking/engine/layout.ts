@@ -31,9 +31,10 @@ export const TRACK_START = 46359;
 export const TXP = ["Core", "Top Cover", "Tank", "Cable Box", "Mono Box", "Arrester Bracket", "Fins", "Mono Frame", "Drain Valve"];
 export const MBP = ["BODY", "M. D.", "IN. D. T", "IN. D. B", "BOTT", "HNG COV", "Glass", "Aluminum"];
 export const LVP = ["ENCLOSURE", "SKID BASE"];
-/** Stages a part never passes (Beda 07-12 13:01): meter-box Glass is cut and painted only, Aluminum cut, bent and painted.
- *  Such a part x stage has no component-stage row: it is in no stage set and shows '-' in its plan cell. */
-const NO_STAGE: Readonly<Record<string, readonly string[]>> = { "mb|glass": ["Bending", "Welding"], "mb|aluminum": ["Welding"] };
+/** Stages a part never passes: a meter box's Glass and Aluminum are cut, bent and painted, never welded (Beda 07-12 13:01;
+ *  Glass bent since 13-12, ADR 0074). Such a part x stage has no component-stage row: it is in no stage set and shows
+ *  '-' in its plan cell. */
+const NO_STAGE: Readonly<Record<string, readonly string[]>> = { "mb|glass": ["Welding"], "mb|aluminum": ["Welding"] };
 export function noStage(tab: unknown, part: unknown, stage: unknown): boolean {
   const a = NO_STAGE[String(tab).toLowerCase() + "|" + String(part).toLowerCase()];
   return !!a && a.indexOf(String(stage)) >= 0;
