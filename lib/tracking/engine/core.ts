@@ -20,7 +20,6 @@ import { logRecordsOf } from "./logRecords";
 import { orderStagesOf } from "./orderStages";
 import { countsOf } from "./counts";
 import { ordersOf } from "./orders";
-import { firstSheetDayOf } from "./weekBacklog";
 import { settingsOf } from "./settings";
 import { dayPiecesOf, piecesDoneOf } from "./partPieces";
 import { cutTallyOf, cutSumsOf } from "./placement";
@@ -49,7 +48,7 @@ function computeAll(inp: TrackInputs) {
   // the input tables as typed records (inputs/tables.ts: the one place that knows the columns)
   const I = inputRecords(inp);
   const { perUnit, txParts, lvParts, mtrMap, routeOf, target, weekend } = settingsOf({ lists });
-  const { stageIn, orderByKey, newKeys, orders, fgTab } = ordersOf({ inp, firstSheetDay: firstSheetDayOf(I.weekly) });
+  const { stageIn, orderByKey, newKeys, orders, fgTab } = ordersOf({ inp });
   const { calc, txTwins, naCells } = orderStagesOf({ newKeys, orderByKey, perUnit, stageIn });
   const { applyCounts, heldTo } = countsOf({ ...day, MS, counts: I.count });
   applyCounts(calc); // the counts on the floor (ADR 0055): openings, and the papers they hold

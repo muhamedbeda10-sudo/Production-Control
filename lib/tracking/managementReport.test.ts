@@ -32,7 +32,7 @@ describe("ADR 0060: the Management report reads the engine", () => {
   });
   it("its headline is the Dashboard's line figures", () => {
     const v = dashView(out, null);
-    expect(byLine.TR.summary).toMatchObject({ planned: 1359, done: 804, remaining: 555, delayed: 34, mos: 136, completed: 64, inProgress: 38 });
+    expect(byLine.TR.summary).toMatchObject({ planned: 1359, done: 796, remaining: 563, delayed: 34, mos: 136, completed: 64, inProgress: 38 });
     expect(byLine.TR.summary.suppliedOnDay).toBe(v.day.supplied);
     expect(byLine.LV.summary.suppliedOnDay).toBeNull();
     expect(byLine.MB.summary.suppliedOnDay).toBeNull();
