@@ -13,7 +13,7 @@
 /** Each group's filters: saved name → address parameter. The parameters are
  *  the ones the Dashboard's links have always used. */
 export const FILTER_PARAMS = {
-  kits: { q: "q", filter: "filter", stage: "stage" },
+  kits: { month: "month", q: "q", filter: "filter", stage: "stage" },
   tracker: { q: "q", status: "status", month: "month", deptStage: "stage", week: "week", hideDone: "hideDone", noMap: "nomap" },
   lvtracker: { q: "q", product: "product", status: "status", month: "month", week: "week", deptStage: "stage", hideDone: "hideDone" },
   wtracker: { q: "q", stage: "stage", hideDone: "hideDone" },

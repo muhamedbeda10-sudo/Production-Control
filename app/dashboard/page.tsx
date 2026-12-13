@@ -129,6 +129,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               </Badge>
             );
             const line = LINE_OF_DASH[l.key];
+            const planMonth = month ? monthName(month) ?? month : "";
             const open = blocks.filter(b=>b.line===l.key && b.status!=="Finished" && b.plannedQty>0);
             const delaysByStage = new Map<string,Set<string>>();
             for (const b of open) for (const c of b.components) {
@@ -173,8 +174,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   <Meter value={l.achievement ?? 0} color={LINE_COLOR[l.key]} />
                 </Link>
                 {canSeePath(hidden,"/tracker",line) && <div className="flex justify-between gap-2 text-xs text-brand-ink font-semibold">
-                  {top && <Link prefetch={false} href={"/tracker/assembly?"+new URLSearchParams({line,stage:top[0]})}>{top[0]} · {top[1].size} MOs waiting</Link>}
-                  <Link prefetch={false} href={"/tracker/assembly?"+new URLSearchParams({line,filter:"missing"})}>{missing} MOs missing parts</Link>
+                  {top && <Link prefetch={false} href={"/tracker/assembly?"+new URLSearchParams({line,stage:top[0],month:planMonth})}>{top[0]} · {top[1].size} MOs waiting</Link>}
+                  <Link prefetch={false} href={"/tracker/assembly?"+new URLSearchParams({line,filter:"missing",month:planMonth})}>{missing} MOs missing parts</Link>
                 </div>}
               </article>
             );

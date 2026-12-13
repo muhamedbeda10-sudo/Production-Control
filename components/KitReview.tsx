@@ -26,9 +26,10 @@ export function KitReview({ orders, papers, line, quality, canEdit, trace, count
 }) {
   const [q,setQ] = useSavedFilter("kits.q");
   const [filter,setFilter] = useSavedFilter("kits.filter");
+  const [month,setMonth] = useSavedFilter("kits.month");
   const [stage,setStage] = useSavedFilter("kits.stage");
   const [picked,setPicked] = useState<KitOrder|null>(null);
-  const search = orders.filter(o=>match([o.mo,o.bom,...o.stages.map(nameOf)].join(" "),q));
+  const search = orders.filter(o=>(!month || o.months.includes(month)) && match([o.mo,o.bom,...o.stages.map(nameOf)].join(" "),q));
   const gaps = search.filter(o=>o.open && !o.hasMap);
   const issueTypes = choices([...orders.flatMap(o=>o.issues),...papers.map(p=>p.reason)]);
   const list = search.filter(o=>!filter || (quality ? o.issues : o.filters).includes(filter))
@@ -40,15 +41,16 @@ export function KitReview({ orders, papers, line, quality, canEdit, trace, count
     ...["Invalid map","Stage ahead","Closed below plan"].map((v):[string,string,number]=>[v,v,search.filter(o=>o.issues.includes(v)).length])
   ] : [["delayed","Delayed"],["missing","Missing parts"],["started","In progress"],["idle","Not started"],["ready","Ready to close"]]
     .map(([v,label])=>[v,label,search.filter(o=>(!stage || o.stages.some(s=>s.stage===stage)) && o.filters.includes(v)).length]);
-  const clear = () => { setQ(""); setStage(""); setFilter(""); };
+  const clear = () => { setMonth(""); setQ(""); setStage(""); setFilter(""); };
   const count = list.length + records.length;
   const mapLink = (o:KitOrder) => canEdit && (!o.hasMap || o.issues.includes("Invalid map"))
     ? <Link prefetch={false} className="btn btn-ghost btn-sm" href={partsMapHref(line,o.bom)}>Review map</Link> : null;
   return <div className="kit-view grid min-w-0 gap-3">
-    <FilterBar count={count} total={orders.length+papers.length} hasActive={!!(q||filter||stage)} onReset={clear}
+    <FilterBar count={count} total={orders.length+papers.length} hasActive={!!(month||q||filter||stage)} onReset={clear}
       head={<><LinePicker mode="route"/><SearchBox settle value={q} onChange={setQ} placeholder="MO, BOM or component…"/></>}>
       {quality ? <FilterSelect label="Issue" value={filter} onChange={setFilter} options={issueTypes}/> :
         <FilterSelect label="Stage" value={stage} onChange={setStage} options={choices(orders.flatMap(o=>o.stages.map(s=>s.stage)))}/>}
+      {!quality && <FilterSelect label="Plan" value={month} onChange={setMonth} options={choices(orders.flatMap(o=>o.months))}/>}
       <ViewTools account={account} line={line}/>
     </FilterBar>
     <div className="kit-stats">
@@ -62,15 +64,16 @@ export function KitReview({ orders, papers, line, quality, canEdit, trace, count
     </div>
     {!count && <TableEmpty framed title={quality?"No matching issues":"No matching orders"} hint="Check the selected line and filters."/>}
     {!!list.length && <TableFrame card className="kit-frame">
-      <table className="kit-table"><thead><tr><th>Order / BOM</th><th>Due</th><th>Complete</th>
+      <table className="kit-table kit-orders"><thead><tr><th>Order / BOM</th><th>Due</th><th>Complete</th>
         {quality ? <><th>Review</th><th>Action</th></> : <><th>Limiting component</th><th>Ready</th><th>Waiting</th><th>Next unit</th></>}</tr></thead>
         <tbody>{list.map((o,i)=>{
-          const s = o.stages.filter(s=>!stage || s.stage===stage).sort((a,b)=>Number(b.missing)-Number(a.missing) || b.waiting-a.waiting)[0];
-          return <tr key={i}><td><button className="kit-open" onClick={()=>setPicked(o)}>{o.mo || o.bom}</button><small>{o.bom}</small></td>
+          const s = o.stages.filter(s=>stage ? s.stage===stage : s.stage!=="Delivery").sort((a,b)=>b.waiting-a.waiting || Number(b.missing)-Number(a.missing))[0];
+          return <tr key={i}><td><button className="kit-open" onClick={()=>setPicked(o)}>{o.mo || o.bom}</button><small>{o.bom}</small>
+              <small className="sm:hidden">{o.due && formatDate(o.due)}</small></td>
             <td className={o.status==="Delayed" ? "text-bad-fg":""}>{o.due?formatDate(o.due):"—"}</td>
             <td>{fmt(o.complete)} / {fmt(o.qty)}<Meter value={o.complete/o.qty}/></td>
             {quality ? <><td>{o.issues.map(v=><Badge key={v} tone="warning">{v}</Badge>)}</td><td>{mapLink(o) || <button className="kit-open" onClick={()=>setPicked(o)}>Inspect</button>}</td></> :
-              <><td>{s ? nameOf(s):"No detail"}</td><td>{s?fmt(s.ready):"—"}</td><td>{s?fmt(s.waiting):"—"}</td>
+              <><td>{s ? nameOf(s):"No production detail"}</td><td>{s?fmt(s.ready):"—"}</td><td>{s?fmt(s.waiting):"—"}</td>
                 <td>{!o.hasMap ? <Badge tone="warning">No map</Badge> : s && limits(s) ? limits(s) : "—"}</td></>}
           </tr>;
         })}</tbody>

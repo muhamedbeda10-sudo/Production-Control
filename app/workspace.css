@@ -226,5 +226,11 @@
   .kit-stats { display:flex; overflow:auto; }
   .kit-stats button { min-width:116px; flex-shrink:0; padding:9px; }
   .kit-table :is(th,td) { padding:8px; }
-  .kit-table tr > :first-child { max-width:145px; overflow-wrap:anywhere; white-space:normal; }
+  .kit-table tr > :first-child { min-width:142px; width:142px; max-width:142px; overflow-wrap:anywhere; white-space:normal; }
+  .kit-table .kit-open { display:block; width:100%; white-space:normal; overflow-wrap:anywhere; }
+  .kit-table.kit-orders tr > :nth-child(2) { display:none; }
+  .kit-table.kit-orders tr > :nth-child(3) { min-width:85px; }
+  .kit-table.kit-orders tr > :nth-child(4) { min-width:108px; max-width:138px; white-space:normal; }
+  .kit-view .kit-stats button { scroll-snap-align:start; }
+  .kit-view .kit-stats { scroll-snap-type:x proximity; }
 }
