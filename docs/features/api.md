@@ -21,6 +21,7 @@ All answers are JSON; a refusal is `{ error, code }` with its status (401 token,
 | `POST /api/v1/cards/<id>` | `{ "approve": true }` runs a card a `propose_*` call made (only while its data still reads the same); `false` closes it |
 | `GET /api/v1/papers[?state=waiting,question]` | the papers sent on WhatsApp (ADR 0079), oldest first, default waiting + question: sender, words, `photo` address, state, note, `recordingIds`. Needs `papers.record` |
 | `GET /api/v1/papers/<id>/image` | a waiting paper's photo as it came |
+| `GET /api/v1/reports/<kind>.xlsx[?day=YYYY-MM-DD]` | the report's Excel file (#604): `daily` (the production report, the sheet's own file; the day's month) or `management`; no `day` = the newest recorded day. The same bytes as the screens' downloads. Needs `report.read` |
 | `POST /api/v1/papers/<id>` | `{ "state": "question", "note": "…" }` / `"recorded"` (once a recording is linked) / `"not-a-paper"` (clears its photo and words) / `"waiting"` |
 
 ```bash

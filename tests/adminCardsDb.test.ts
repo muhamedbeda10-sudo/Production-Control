@@ -28,7 +28,7 @@ describe.skipIf(!URL)("ADR 0080: the owner's cards over accounts, flags and shif
       if (!tool) return { ok: false, text: `no tool ${name}` };
       const checked = tools.checkToolInput(tool, input);
       if (!checked.ok) return { ok: false, text: checked.error };
-      return tool.run(checked.input, { user, hidden: auth.hiddenTabsOf(user), now: new Date(), todayISO: new Date().toISOString().slice(0, 10), conversationId: null, toolUseId: `api_${tag}` });
+      return tool.run(checked.input, { user, hidden: auth.hiddenTabsOf(user), now: new Date(), todayISO: new Date().toISOString().slice(0, 10), toolUseId: `api_${tag}` });
     }))!;
   }
   async function approve(userId: number, card: number) {
