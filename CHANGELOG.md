@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-13 evening (dev `6885cf1` into master: the chat assistant left the app; the plan page's folder button only where it works)
+## 2026-12-13 late afternoon (dev `6885cf1` into master: the chat assistant left the app; the plan page's folder button only where it works)
 
 Deploy notes: no migration (the AI tables stay until #593); no manual backup (Beda 13-12). The app and `atc-planner` (its web build only).
 
