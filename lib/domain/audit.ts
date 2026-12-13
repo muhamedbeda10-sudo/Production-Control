@@ -180,7 +180,7 @@ const RETIRED_RESTORE_TABLES: readonly string[] = ["HandoverEntry", "MasterOrder
 
 /** Why a deleted row is not put back from the log — null when it may be. */
 export function restoreRefusal(table: string, before: Record<string, unknown> | null): string | null {
-  if (RETIRED_RESTORE_TABLES.includes(table)) return "This row is the old app's (retired 09 Dec 2026) — it is no longer put back: record it again with Read papers or Plan orders.";
+  if (RETIRED_RESTORE_TABLES.includes(table)) return "This row is the old app's (retired 09 Dec 2026) — it is no longer put back: record it again with Record papers or Plan orders.";
   if (!RESTORE_TABLES.includes(table) || !before) return "This row cannot be put back from the history.";
   return null;
 }

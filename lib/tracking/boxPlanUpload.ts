@@ -1,5 +1,4 @@
 import { CALC_COLS as C, ENG, type Cell } from "./engine";
-import type { ColumnMap } from "../domain/planColumns";
 import { clean, differences, doneOf, monthOfName, rowKey, sameCell, typedOr, withChanges, type MovedOrder, type PlanDiff } from "./planUpload";
 import { MONTH_SHORT } from "@/lib/domain/dates";
 import { normMo, typedMo as typedMoOf, isMoNumber } from "@/lib/domain/mo";
@@ -41,7 +40,6 @@ const ospCells = (line: BoxLine): [number, number] => (line === "LV" ? [11, 15] 
 
 export interface BoxPlanFile {
   line: BoxLine; month: string; lines: Cell[][]; issues: string[]; partial?: true;
-  /** refused for its layout: a column the reader needs has no header it knows (the AI can find it, #248) */ layout?: true;
   /** The file's orders of products the line does not track (CT MB, Remote MB …): left out, listed in the review. */
   skipped?: { mo: string; product: string; qty: Cell }[];
 }
@@ -72,20 +70,17 @@ function planRow(line: BoxLine, f: { month: string; soi: Cell; product: Cell; fg
   return c;
 }
 
-/** The file's orders as plan rows of the line, checked. `map` = the columns the AI found in a file whose layout
- *  changed (checked, lib/domain/planColumns.ts): read instead of the headers. */
-export function readBoxPlanSheet(line: BoxLine, grid: readonly (readonly unknown[])[], sheetName: string, fileName = "", map?: ColumnMap): BoxPlanFile {
+/** The file's orders as plan rows of the line, checked; its columns found by their header in row 1. */
+export function readBoxPlanSheet(line: BoxLine, grid: readonly (readonly unknown[])[], sheetName: string, fileName = ""): BoxPlanFile {
   const issues: string[] = [];
   const month = monthOfName(sheetName) ?? monthOfName(fileName) ?? "";
   if (!month) issues.push(`the sheet "${sheetName}" names no month (MM-YYYY)`);
-  const cols: Partial<Record<Field, number>> = map ? map.cols : boxColumns(grid[0] ?? [], line).cols;
-  const missing = NEEDS[line].filter((f) => cols[f] === undefined);
-  if (missing.length) return { line, month, lines: [], layout: true, issues: [...issues, `not the ${LABEL[line]} plan layout: no ${missing.map((m) => HEAD_NAME[m]).join(", ")} column in row 1`] };
+  const { cols, missing } = boxColumns(grid[0] ?? [], line);
+  if (missing.length) return { line, month, lines: [], issues: [...issues, `not the ${LABEL[line]} plan layout: no ${missing.map((m) => HEAD_NAME[m]).join(", ")} column in row 1`] };
   const at = (src: readonly unknown[], f: Field) => (cols[f] === undefined ? "" : clean(src[cols[f]!]));
   const lines: Cell[][] = [], skipped: NonNullable<BoxPlanFile["skipped"]> = [];
   const seen = new Map<string, number>();
-  const from = map ? map.first : 2;
-  for (let i = from; i < grid.length; i++) {
+  for (let i = 2; i < grid.length; i++) {
     const src = grid[i] ?? [];
     const mo = normMo(at(src, "mo"));
     if (!mo) continue;
@@ -105,7 +100,7 @@ export function readBoxPlanSheet(line: BoxLine, grid: readonly (readonly unknown
     }
     lines.push(c);
   }
-  if (!lines.length) issues.push(`no ${line === "MB" ? "DMB or SMB orders" : "orders"} from row ${from + 1} on`);
+  if (!lines.length) issues.push(`no ${line === "MB" ? "DMB or SMB orders" : "orders"} from row 3 on`);
   return { line, month, lines, issues, skipped };
 }
 

@@ -23,7 +23,7 @@ async function bookOf(buffer: ArrayBuffer) {
   return book;
 }
 
-/** The weekly plan's import itself (on the Orders Registry): the file and the parameters the AI read settled, run through the
+/** The weekly plan's import itself (on the Orders Registry): the file and the parameters the planner picked, run through the
  *  app's own importer — a dry run when `preview` is on (the page re-checks a choice with it), for real otherwise. The
  *  parameters are held to the same checks whoever sent them, and to the plans.import key.
  *  A file already imported (the same bytes, by their SHA-256 — ImportFile) is imported for real again only
@@ -54,7 +54,7 @@ export const runPlanImportAction = action(runPlanImportSchema, "signedIn", async
   return outcome;
 }, "import the plan");
 
-/** A plan file picked by hand (the AI's read is off — lib/server/aiImports.ts): its sheets, for the
+/** A plan file picked: its sheets, for the
  *  person to pick one, and its imports before (the same bytes), said before anything is run. */
 export const planFileSheets = action(planFileSheetsSchema, "signedIn", async ({ file }, { user }): Promise<{ sheets: string[]; prior: PriorImport[] }> => {
   mayImport(user);

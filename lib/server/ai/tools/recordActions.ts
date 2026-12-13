@@ -21,7 +21,7 @@ import type { NumberSchema } from "@/lib/domain/aiInput";
 import type { ActionDef, ReadTool } from "./types";
 
 // Recording and the Log, as the assistant does them for the person (ADR 0061): it records papers typed in the chat and
-// fixes, voids or puts back recorded rows — each a card prepared by the screens' own checks (Read papers'
+// fixes, voids or puts back recorded rows — each a card prepared by the screens' own checks (Record papers'
 // lib/server/paperIntake.ts, the Log's reviewLogChange) and, approved, saved by the screens' own writes as that person,
 // marked in Change history as the assistant's. It reads the lists a row is checked against and the Log's rows.
 
@@ -41,12 +41,12 @@ const narrowed = (xs: readonly string[], search: string | undefined) => {
   return s ? xs.filter((x) => x.toLowerCase().includes(s)) : xs;
 };
 
-/** The reader's rules name Read papers' fields: what they are on propose_record_papers. */
-const READ_AS_TOOL = "These rules are written for Read papers' reader: its partsNo is parts_no here; where a rule says sure = false or to say something in note, tell the person in your answer instead.";
+/** The reader's rules name Record papers' fields: what they are on propose_record_papers. */
+const READ_AS_TOOL = "These are the factory's paper-reading rules: their partsNo is parts_no here; where a rule says sure = false or to say something in note, tell the person in your answer instead.";
 
 const getRecordingLists: ReadTool<{ search?: string; reading_rules?: boolean }> = {
   kind: "read", name: "get_recording_lists", title: "Reading the recording lists", access: "papers.record", cacheable: true,
-  description: "The lists a recorded row is checked against — stages, machines, departments (attendance), FGs, parts, the open MOs and BOMs — and the shift running now (its day and Day / Night). Read it before propose_record_papers or a fix with propose_log_change: a row is refused unless its stage, machine, FG, part, MO and BOM are written exactly as these lists have them. `search` narrows every list to the entries holding that text (an MO's digits, a machine's name). reading_rules: true adds the factory's rules for reading its papers, as Read papers' reader has them — read them before reading a photo of a paper.",
+  description: "The lists a recorded row is checked against — stages, machines, departments (attendance), FGs, parts, the open MOs and BOMs — and the shift running now (its day and Day / Night). Read it before propose_record_papers or a fix with propose_log_change: a row is refused unless its stage, machine, FG, part, MO and BOM are written exactly as these lists have them. `search` narrows every list to the entries holding that text (an MO's digits, a machine's name). reading_rules: true adds the factory's rules for reading its papers, as Record papers' reader has them — read them before reading a photo of a paper.",
   schema: { type: "object", additionalProperties: false, properties: { search: TEXT("Text the entries must hold, any case (e.g. 49333, BOD, core). Left out: the whole lists.", 60), reading_rules: { type: "boolean", description: "Add the rules for reading a paper (a photo sent in the chat)." } } },
   run: guarded(async (i, ctx) => {
     const inp = await trackingInputs();
@@ -54,8 +54,8 @@ const getRecordingLists: ReadTool<{ search?: string; reading_rules?: boolean }> 
     const v = await intakeVocabInForce(inp);
     const lists = Object.fromEntries((["stages", "machines", "depts", "fgs", "parts", "mos", "boms"] as const).map((k) => [k, capped(narrowed(v[k], i.search), String)]));
     const running = shiftNow(factoryNow(ctx.now));
-    // Read papers' reader's own rules: a paper with no day is the running shift's day, one with no shift a Day paper, as
-    // Read papers takes it (its fields: partsNo = parts_no; "sure" and "note" = say it in the answer)
+    // the factory's paper-reading rules: a paper with no day is the running shift's day, one with no shift a Day paper, as
+    // Record papers takes it (its fields: partsNo = parts_no; "sure" and "note" = say it in the answer)
     return json({ shiftNow: running, ...lists, ...(i.reading_rules ? { readingRules: [READ_AS_TOOL, ...paperReadingRules({ dayISO: running.date, shift: "" })] } : {}) });
   }, "read the recording lists"),
 };
@@ -97,7 +97,7 @@ interface AttIn { date?: string; shift?: string; dept: string; present: number; 
 interface RecordIn { production?: ProdIn[]; attendance?: AttIn[]; photo_file_id?: number }
 
 /** What the card was made on: the rows as checked (their day and shift filled), the inputs' stamp, and the paper they
- *  were read from (a photo sent in the chat, kept as Read papers keeps a paper it read). */
+ *  were read from (a photo sent in the chat, kept as Record papers keeps a paper it read). */
 interface RecordSnap { at: number | null; log: LogDraft[]; att: AttDraft[]; files: PaperFile[] }
 
 /** Where a typed row says it came from, in its note and the recording's source. */
@@ -107,7 +107,7 @@ const MAX_PRODUCTION = 60, MAX_ATTENDANCE = 30, MAX_LOG_ROWS = 100;
 /** The MOs that move, listed up to this many (the rest counted). */
 const MAX_MOVED = 40;
 
-/** The rows as Read papers' review holds them, typed cell by cell as every recording path types them (audit AI-5); what
+/** The rows as Record papers' review holds them, typed cell by cell as every recording path types them (audit AI-5); what
  *  the person did not name, the shift running now. */
 export function chatDrafts(input: RecordIn, now: Date): { log: LogDraft[]; att: AttDraft[] } {
   // the rows of a photo name it as their paper (the recording's one file)
@@ -139,7 +139,7 @@ const ROW_FIELDS = {
 
 const recordPapers: ActionDef<RecordIn> = {
   name: "propose_record_papers", title: "Record production", access: "papers.record", screens: TRACKING_SCREENS,
-  description: "PROPOSE recording production and / or attendance the person typed in the chat (a paper's lines, a quantity made, a department's people), as Read papers records a paper — all three lines TR, LV and MB, by machine and Parts #. It changes nothing by itself: it shows the person an approval card with every row and the MOs whose figures move; the rows are recorded only when they tap Approve, as them, checked again then. Write each field exactly as get_recording_lists has it. A row the person gave no day or shift for takes the shift running now (the card shows it). A refusal says which row and why: fix the row, or ask the person (a row ahead of the stage before needs their reason in ahead_reason; a row already recorded or a possible re-read needs their yes in record_anyway; a department's attendance already recorded is replaced only with replace).",
+  description: "PROPOSE recording production and / or attendance the person typed in the chat (a paper's lines, a quantity made, a department's people), as Record papers records a paper — all three lines TR, LV and MB, by machine and Parts #. It changes nothing by itself: it shows the person an approval card with every row and the MOs whose figures move; the rows are recorded only when they tap Approve, as them, checked again then. Write each field exactly as get_recording_lists has it. A row the person gave no day or shift for takes the shift running now (the card shows it). A refusal says which row and why: fix the row, or ask the person (a row ahead of the stage before needs their reason in ahead_reason; a row already recorded or a possible re-read needs their yes in record_anyway; a department's attendance already recorded is replaced only with replace).",
   schema: {
     type: "object", additionalProperties: false,
     properties: {
@@ -177,7 +177,7 @@ const recordPapers: ActionDef<RecordIn> = {
   async prepare(input, ctx) {
     const photo = input.photo_file_id ? await keptPhoto(ctx.user.id, input.photo_file_id, { conversationId: ctx.conversationId, bytes: true }) : null;
     if (input.photo_file_id && !photo) return `File #${input.photo_file_id} is not a photo sent in this chat: send the file # the chat named, or leave photo_file_id out.`;
-    // the photo kept where Read papers keeps the papers it reads, under its hash (kept once, whatever the card becomes)
+    // the photo kept where Record papers keeps the papers it reads, under its hash (kept once, whatever the card becomes)
     if (photo) await storePaper(photo.sha256, photoExt(photo.type), Buffer.from(photo.data));
     const files: PaperFile[] = photo ? [{ sha256: photo.sha256, name: photo.name, size: photo.size }] : [];
     const { log, att } = chatDrafts(input, ctx.now);
@@ -206,7 +206,7 @@ const recordPapers: ActionDef<RecordIn> = {
     const what = [log.length && `${log.length} production row${log.length === 1 ? "" : "s"}`, att.length && `${att.length} attendance row${att.length === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
     return {
       title: `Record ${what}`,
-      summary: `Recorded as Read papers records a paper, ${photo ? "read off the photo sent in the chat" : "typed in the chat"}, by ${ctx.user.name ?? "you"} through the assistant. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on the Log after.`,
+      summary: `Recorded as Record papers records a paper, ${photo ? "read off the photo sent in the chat" : "typed in the chat"}, by ${ctx.user.name ?? "you"} through the assistant. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on the Log after.`,
       changes: rows, risk: "low",
       snapshot: { at: review?.at ?? (await inputsStamp()), log, att, files } satisfies RecordSnap as unknown as Record<string, unknown>,
     };

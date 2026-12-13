@@ -22,7 +22,7 @@ export const AI_GUIDE_TOPICS: Readonly<Record<Exclude<AiDomain, "core">, string>
   planner:
     "the cutting planner: its plan methods and nesting methods, comparing them on the week's demand and picking the best, a week plan and one day of it, what-ifs (urgent order, machine down, material shortage), built plans, their capacity, nesting and actual cuts, the backlog",
   floor:
-    "production (what was made per day, shift, machine and department, done against the plans, the delayed MOs), where each stage is recorded (Read papers), machine stops, shifts and attendance, workers, the Closing page (what waits to be closed on the ERP, kept by hand)",
+    "production (what was made per day, shift, machine and department, done against the plans, the delayed MOs), where each stage is recorded (Record papers), machine stops, shifts and attendance, workers, the Closing page (what waits to be closed on the ERP, kept by hand)",
   records:
     "changing the app's data for the person: recording production and attendance they type, fixing, voiding or putting back recorded rows (the Log), a BoM's parts (its cut parts read off drawings, a PDF or a workbook sent with the question and saved on one card; the parts maps, seeded from the library or line by line) and the Planning library's tables (cut parts, models, gaps, cut times, laser parameters, fin rates)",
 };

@@ -98,7 +98,7 @@ export function tickRefusal(row: NoProductionRow | undefined, shift: ShiftName):
   return null;
 }
 
-/** The expected papers of a day that holds no production row, from the Read papers strip (no row counts in it: there
+/** The expected papers of a day that holds no production row, from the Record papers strip (no row counts in it: there
  *  are none). A paper the strip shows ok on such a day is a day off or a zero paper; noProductionRows tells them apart
  *  by the Zero Papers rows. */
 export function chipsAsExpected(chips: readonly PaperChip[]): ExpectedPaper[] {

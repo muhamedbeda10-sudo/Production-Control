@@ -27,13 +27,6 @@ export interface FlagDef {
 }
 
 export const FLAGS = {
-  aiImports: {
-    label: "AI reads files",
-    description:
-      "The AI reads the papers on the Plan Tracker's Read papers (the only way production is recorded), the weekly plan's Excel on Orders, and a plan file's columns when its layout changed. Off: papers cannot be read and recorded, and the weekly plan goes in by hand.",
-    issue: 290,
-    kind: "switch",
-  },
   whatsapp: {
     label: "Assistant on WhatsApp",
     description:

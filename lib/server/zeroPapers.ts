@@ -14,14 +14,14 @@ import { audited } from "@/lib/server/audited";
 const VOID_REASON = "No production unticked on Shifts";
 
 /** The day's departments for one shift with their paper and "no production" tick, from the engine's Paper gaps result
- *  (the day's whole-day run, the one the Shifts page and Read papers already made). `at` = the inputs it was read on.
+ *  (the day's whole-day run, the one the Shifts page and Record papers already made). `at` = the inputs it was read on.
  *  Null when no inputs are loaded or the day is not a day. */
 export async function noProductionOf(dayISO: string, shift: ShiftName): Promise<{ at: number; rows: NoProductionRow[] } | null> {
   const rd = serialOf(dayISO);
   if (rd === null) return null;
   const rep = await reportFor(dayISO, "full");
   if (!rep) return null;
-  // reportFor runs a day that holds production rows; a day with none takes the strip of Read papers (its rows are 0)
+  // reportFor runs a day that holds production rows; a day with none takes the strip of Record papers (its rows are 0)
   const expected = rep.rd === rd ? rep.out.result.papers.expected : chipsAsExpected((await papersOfDay(dayISO)) ?? []);
   const zero = (await trackingInputs())?.zero ?? [];
   return { at: rep.importedAt.getTime(), rows: noProductionRows(expected, zero, rd, shift) };

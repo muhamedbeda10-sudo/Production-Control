@@ -8,8 +8,6 @@ import { Modal, ModalActions } from "@/components/Modal";
 import { DateInput, Select, Checkbox, Segmented } from "@/components/primitives";
 import { TableFrame } from "@/components/DataTable";
 import { useLeaveGuard } from "@/components/useUnsaved";
-import { AiReadingCard } from "@/components/AiReadingCard";
-import { usdText } from "@/lib/domain/ai";
 import { priorWords, type PriorImport } from "@/lib/domain/importGuard";
 import { fileSha256 } from "@/lib/fileHash";
 import { PAPER_PHOTO_QUALITY, PAPER_PHOTO_SIDE, shrinkPhoto } from "@/lib/photoShrink";
@@ -25,13 +23,14 @@ function PartTotal({ row }: { row: LogDraft }) {
   return <small className="text-brand-ink font-semibold tabnum">{numbers.length} × {row.qty} = {paperPieces(row.qty, numbers)} pcs</small>;
 }
 
-// The production report's "Read papers" (Beda 09-12): photos, Excel files or PDFs go to the AI, which reads the
-// production and the attendance on them; every row comes back here for review: fix, remove or add rows, then
-// Confirm records them (app/report/intakeActions.ts) and the report is recomputed. Nothing is recorded before Confirm.
+// The production report's "Record papers" (Beda 09-12; no AI since 13-12, #591): the photos, Excel files or PDFs of
+// the day are kept, shown beside the review, and the person types the production and attendance rows off them (Row),
+// fixes or removes them, then Confirm records them (app/report/intakeActions.ts) and the report is recomputed.
+// Nothing is recorded before Confirm. Claude records a paper through the app's API the same way.
 // The day and shift are picked inside this popup (Beda 09-12: the shift picker lives only in the popup).
 
-interface FileRead { name: string; kind: string; rows: number; note: string; error: string | null; sha256: string; seal: string; size: number; prior: PriorImport[] }
-interface Answer { files: FileRead[]; log: LogDraft[]; att: AttDraft[]; flags: PaperFlags; vocab: IntakeVocab; todayISO: string; costUsd: number }
+interface FileRead { name: string; error: string | null; sha256: string; seal: string; size: number; prior: PriorImport[] }
+interface Answer { files: FileRead[]; vocab: IntakeVocab; todayISO: string }
 type Row<T> = T & { key: number };
 
 const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf,.pdf,.xlsx,.xlsm,.xls,.csv";
@@ -107,11 +106,11 @@ function When({ date, shift, max, set, checkId }: { date: string; shift: ShiftNa
   );
 }
 
-/** What the AI said about one file, and whether the same file was recorded before. */
+/** One file's name, and whether the same file was recorded before. */
 function FileNote({ f }: { f: FileRead }) {
   return (
     <p className="!text-left text-xs text-muted">
-      <b className="text-foreground">{f.name}</b>: {f.error ? <span className="font-semibold text-bad-fg">{f.error}</span> : <>{f.rows} row{f.rows === 1 ? "" : "s"}{f.note ? ` · ${f.note}` : ""}</>}
+      <b className="text-foreground">{f.name}</b>{f.error && <>: <span className="font-semibold text-bad-fg">{f.error}</span></>}
       {f.prior.length > 0 && <span className="font-semibold text-warn-fg"> · this same file was recorded before ({priorWords(f.prior[0])})</span>}
     </p>
   );
@@ -143,10 +142,9 @@ function PaperStrip({ papers }: { papers: PaperChip[] | null }) {
   );
 }
 
-export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolean; offReason: string; todayISO: string }) {
+export function ReportIntake({ todayISO }: { todayISO: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [whyOff, setWhyOff] = useState(false); // the reason it is off, shown on a tap
   const [day, setDay] = useState(todayISO);
   const [shift, setShift] = useState<ShiftName | "">("");
   const [picked, setPicked] = useState<File[]>([]);
@@ -229,9 +227,9 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
     log: log.map((r) => logIssues(r, vocab, now)),
     att: att.map((r) => attIssues(r, vocab, now)),
   } : { log: [], att: [] }), [log, att, vocab, now]);
-  // a reviewed read (a minute or two, and paid) is never dropped by a stray Escape, a click beside the popup, Cancel or
-  // "Read other files": they ask first; closing the tab asks too (audit UI2-2)
-  const { guard, dialog: leaveDialog } = useLeaveGuard(answer && log.length + att.length > 0 && `The ${log.length + att.length} reviewed row${log.length + att.length === 1 ? "" : "s"} of this read`);
+  // the rows typed are never dropped by a stray Escape, a click beside the popup, Cancel or "Other files": they ask
+  // first; closing the tab asks too (audit UI2-2)
+  const { guard, dialog: leaveDialog } = useLeaveGuard(answer && log.length + att.length > 0 && `The ${log.length + att.length} typed row${log.length + att.length === 1 ? "" : "s"} of these papers`);
   // a row ahead of the stage before it (welding ahead of cutting) needs the reason typed on it (#401)
   // (a row's stage check counts while the row is as it was checked: once per edit of the rows, not per keystroke of a reason)
   const stageL = useMemo(() => log.map((r) => { const s = stageWarn.get(r.key); return s && s.sig === sigOf(r) ? s : NO_STAGE; }), [log, stageWarn]);
@@ -281,14 +279,11 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
     setReading(true); setError(null); setMsg(null);
     try {
       const files = await Promise.all(picked.map(payloadOf));
-      const r = await fetch("/api/report/read", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ files, day, shift }) });
+      const r = await fetch("/api/report/read", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ files }) });
       const j = (await r.json().catch(() => ({ error: "The answer could not be read." }))) as Answer & { error?: string };
-      if (!r.ok || j.error) throw new Error(j.error ?? `The read failed (${r.status}).`);
-      setAnswer(j);
-      const l = j.log.map((x) => ({ ...x, key: ++seq })), a = j.att.map((x) => ({ ...x, key: ++seq }));
-      setLog(l); setAtt(a);
-      setFlags(new Map([...flagsByKey(l.map((r) => r.key), j.flags?.log), ...flagsByKey(a.map((r) => r.key), j.flags?.att)]));
-      setTab(j.log.length || !j.att.length ? "log" : "att");
+      if (!r.ok || j.error) throw new Error(j.error ?? `The files could not be opened (${r.status}).`);
+      // the review starts empty: the rows are typed off the papers
+      setAnswer(j); setLog([]); setAtt([]); setFlags(new Map()); setTab("log");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -336,13 +331,11 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
 
   return (
     <>
-      {/* switched off, the button still takes a tap: it says why, where a tooltip never shows (UI-22) */}
-      <button type="button" className={`btn btn-primary btn-sm ${enabled ? "" : "opacity-50 cursor-not-allowed"}`} onClick={() => (enabled ? setOpen(true) : setWhyOff((v) => !v))} aria-disabled={!enabled || undefined} aria-expanded={enabled ? undefined : whyOff} title={enabled ? "Read production and attendance from photos, Excel files or PDFs" : offReason}>
-        <FileUp size={15} aria-hidden /> Read papers
+      <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpen(true)} title="Record production and attendance from photos, Excel files or PDFs">
+        <FileUp size={15} aria-hidden /> Record papers
       </button>
-      {!enabled && whyOff && <span role="status" className="text-xs text-muted max-w-[22rem]">{offReason}</span>}
       {open && (
-        <Modal title="Read papers with AI" sub="Photos, Excel files or PDFs: production and attendance, checked by you before anything is recorded." icon={FileUp} tone="ai" width="max-w-[min(1500px,96vw)]" busy={reading || saving} focusField={false} onClose={() => guard(close)}>
+        <Modal title="Record papers" sub="Photos, Excel files or PDFs kept with the production and attendance you type from them, checked before anything is recorded." icon={FileUp} width="max-w-[min(1500px,96vw)]" busy={reading || saving} focusField={false} onClose={() => guard(close)}>
           <div className="flex flex-col gap-3">
             <PaperStrip papers={papers} />
             {!answer && (
@@ -355,7 +348,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
               >
                 <FileUp size={26} aria-hidden className="text-brand-ink" />
                 <p className="text-sm font-semibold">Drop every paper of the day here: photos, PDFs, Excel files</p>
-                <p className="text-xs text-muted">or paste them (Ctrl+V), or <button type="button" className="font-semibold text-brand-ink underline" onClick={() => fileRef.current?.click()} disabled={reading}>pick files</button> · up to {MAX_FILES} at once; the rows come back sorted by day, shift and stage</p>
+                <p className="text-xs text-muted">or paste them (Ctrl+V), or <button type="button" className="font-semibold text-brand-ink underline" onClick={() => fileRef.current?.click()} disabled={reading}>pick files</button> · up to {MAX_FILES} at once</p>
                 <input ref={fileRef} type="file" className="hidden" accept={ACCEPT} multiple onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} disabled={reading} aria-label="Files" />
                 {picked.length > 0 && (
                   <ul className="flex flex-wrap justify-center gap-1.5" aria-label="Files picked">
@@ -370,7 +363,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                 )}
               </div>
               <div className="flex flex-wrap items-end justify-center gap-3">
-                <label className="flex flex-col gap-1 text-xs text-muted">Day (when the paper shows none)
+                <label className="flex flex-col gap-1 text-xs text-muted">Day
                   <DateInput compact className={dayNote ? "border-warn-fg bg-warn-bg" : undefined} value={day} max={todayISO} onChange={(e) => pick(e.target.value, shift)} disabled={reading} />
                 </label>
                 <label className="flex flex-col gap-1 text-xs text-muted">Shift
@@ -380,18 +373,10 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                     <option value="Night">Night</option>
                   </Select>
                 </label>
-                <button type="button" className="btn btn-primary" onClick={read} disabled={!picked.length || reading}>Read {picked.length > 1 ? `${picked.length} files` : "the file"}</button>
+                <button type="button" className="btn btn-primary" onClick={read} disabled={!picked.length || reading}>{reading ? "Opening…" : `Open ${picked.length > 1 ? `${picked.length} files` : "the file"}`}</button>
               </div>
               {dayNote && <p role="status" className="text-center text-xs font-semibold text-warn-fg">{dayNote}</p>}
               </div>
-            )}
-            {reading && (
-              <AiReadingCard
-                title={picked.length > 1 ? `The AI is reading your ${picked.length} files` : "The AI is reading your file"}
-                steps={["Looking at the paper", "Reading the production lines", "Reading the attendance", "Matching MOs, machines and parts"]}
-                stepSeconds={8}
-                hint="Usually one to two minutes. Rows it is not sure about come up for you to check."
-              />
             )}
             {error && <p role="alert" className="text-sm font-semibold text-bad-fg">{error}</p>}
             {msg && <p role="status" className={`text-sm font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</p>}
@@ -431,7 +416,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                       { value: "log", label: `Production (${log.length})`, extra: toFix.log > 0 && <Badge tone="danger" className="ms-1.5">{toFix.log} to fix</Badge> },
                       { value: "att", label: `Attendance (${att.length})`, extra: toFix.att > 0 && <Badge tone="danger" className="ms-1.5">{toFix.att} to fix</Badge> },
                     ]} />
-                    <button type="button" className="btn btn-ghost btn-sm ms-auto" disabled={saving} onClick={() => (tab === "log" ? setLog((xs) => [...xs, { ...blankLog(day, shift), key: ++seq }]) : setAtt((xs) => [...xs, { ...blankAtt(day, shift), key: ++seq }]))}>
+                    <button type="button" className="btn btn-ghost btn-sm ms-auto" disabled={saving} onClick={() => (tab === "log" ? setLog((xs) => [...xs, { ...blankLog(day, shift), file: active, key: ++seq }]) : setAtt((xs) => [...xs, { ...blankAtt(day, shift), file: active, key: ++seq }]))}>
                       <Plus size={14} aria-hidden /> Row
                     </button>
                   </div>
@@ -460,7 +445,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                               </tr>
                             );
                           })}
-                          {log.length === 0 && <tr><td colSpan={9} className="p-3 text-xs text-muted">No production was read. Add rows with “Row”, or try a sharper photo.</td></tr>}
+                          {log.length === 0 && <tr><td colSpan={9} className="p-3 text-xs text-muted">No production yet: type each line of the paper with “Row”.</td></tr>}
                         </tbody>
                       </table>
                     </TableFrame>
@@ -485,7 +470,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                               </tr>
                             );
                           })}
-                          {att.length === 0 && <tr><td colSpan={10} className="p-3 text-xs text-muted">No attendance was read.</td></tr>}
+                          {att.length === 0 && <tr><td colSpan={10} className="p-3 text-xs text-muted">No attendance yet: add each department with “Row”.</td></tr>}
                         </tbody>
                       </table>
                     </TableFrame>
@@ -500,9 +485,9 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
               </div>
             )}
           </div>
-          <ModalActions start={answer ? <span className="text-xs text-muted">{total} row{total === 1 ? "" : "s"}{blocked ? ` · ${blocked} to fix` : ""}{undecided ? ` · ${undecided} to decide` : ""}{blocked + undecided > 0 && <> · <button type="button" className="font-semibold text-brand-ink underline" onClick={firstToFix}>Go to the first</button></>}{aheadWhy ? ` · ${aheadWhy} ahead of the stage before, with a reason` : ""} · read for {usdText(answer.costUsd)}</span> : undefined}>
+          <ModalActions start={answer ? <span className="text-xs text-muted">{total} row{total === 1 ? "" : "s"}{blocked ? ` · ${blocked} to fix` : ""}{undecided ? ` · ${undecided} to decide` : ""}{blocked + undecided > 0 && <> · <button type="button" className="font-semibold text-brand-ink underline" onClick={firstToFix}>Go to the first</button></>}{aheadWhy ? ` · ${aheadWhy} ahead of the stage before, with a reason` : ""}</span> : undefined}>
             <button type="button" className="btn btn-ghost" onClick={() => guard(close)} disabled={reading || saving}>{answer ? "Cancel" : "Close"}</button>
-            {answer && <button type="button" className="btn btn-ghost" onClick={() => guard(reset)} disabled={saving}>Read other files</button>}
+            {answer && <button type="button" className="btn btn-ghost" onClick={() => guard(reset)} disabled={saving}>Other files</button>}
             {answer && (
               <button type="button" className="btn btn-primary" onClick={save} disabled={saving || total === 0 || blocked > 0 || undecided > 0}>
                 {saving ? "Recording..." : `Confirm and record ${total} row${total === 1 ? "" : "s"}`}

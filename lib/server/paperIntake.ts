@@ -13,7 +13,7 @@ import { moLines, paperRowLine } from "@/lib/tracking/paperLine";
 import { INTAKE_MAX_ROWS as MAX_ROWS } from "@/lib/schemas/intake";
 
 // Recording papers: the rows a person checked become Log / Attendance rows of the engine's inputs (TrackRow, origin
-// "app"). One path for every way rows come in — Read papers' Confirm (app/report/intakeActions.ts) and the assistant's
+// "app"). One path for every way rows come in — Record papers' Confirm (app/report/intakeActions.ts) and the assistant's
 // card (lib/server/ai/tools/recordActions.ts, ADR 0061): every row is typed and checked again here (audit AI-5), the
 // duplicate check runs again inside the recording's transaction under the tracking lock (LOG-8), a flagged row is
 // recorded only when "record anyway" is ticked on it (LOG-1), and a department's attendance already recorded is
@@ -77,7 +77,7 @@ export async function checkPaperRows(log: readonly LogDraft[], att: readonly Att
 }
 
 /** How rows came in when no paper is named: `source` = where they were read from (the assistant: a chat message; none:
- *  typed in Read papers' review), `retry` = what a failed save adds for the person (the review's "press Confirm again"). */
+ *  typed in Record papers' review), `retry` = what a failed save adds for the person (the review's "press Confirm again"). */
 export interface PaperSource { source?: string; retry?: string }
 
 /** Records checked rows as one recording, as `user`: refused (nothing written) when a row is ahead of the stage before

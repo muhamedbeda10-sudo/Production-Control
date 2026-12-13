@@ -118,8 +118,8 @@ const SPEC_TITLE: Record<SpecField, string> = {
 // the tracker's stage columns, in pipeline order — the Dept filter picks any
 // subset of these (the core frame has no Painting column: it is only shot blasted)
 /** A zero cell: blank, but shot blast comes off its own papers, so none recorded is "-". */
-/** Where every figure comes from: the papers recorded through Read papers, counted by the tracking engine. */
-const RECORDED_WORDS = "recorded through Read papers; it reads only here";
+/** Where every figure comes from: the papers recorded through Record papers, counted by the tracking engine. */
+const RECORDED_WORDS = "recorded through Record papers; it reads only here";
 const emptyText = (dept: string) => (dept === "ShotBlast" ? "-" : "");
 const STAGE_OPTS = TRACKER_STAGE_ORDER.map((value) => ({ value, label: deptLabel(value) }));
 
@@ -148,7 +148,7 @@ export function MasterTrackerTable({
   countedTo?: string | null;
   /** The shot blasting no order could take, per item (UnplacedShotNote). */
   shotUnplaced?: Partial<Record<Item, number>> | null;
-  /** The filter bar's tools — Read papers and the plan orders (app/tracker/page.tsx). */
+  /** The filter bar's tools — Record papers and the plan orders (app/tracker/page.tsx). */
   barTools?: React.ReactNode;
   /** The sheet's Delivered column, switched off for this account on Users & Permissions (lib/domain/tabs.ts). */
   seeDelivered?: boolean;
@@ -652,7 +652,7 @@ export function MasterTrackerTable({
     );
   }
 
-  /** One stage cell on a single-MO row: the engine's figure, read only (recorded through Read papers). */
+  /** One stage cell on a single-MO row: the engine's figure, read only (recorded through Record papers). */
   function stageCell(r: MasterTrackerRow, it: Item, dept: string, value: number, bottleneck = false) {
     const target = Math.max(0, r.required - r.items[it].osp);
     const state = stageState(value, target, r.hold.onHold);

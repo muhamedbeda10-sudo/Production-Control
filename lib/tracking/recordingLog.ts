@@ -142,7 +142,7 @@ export function logFixOf(cells: readonly Cell[]): LogFix {
   return { day: dayOf(cells[LOG.date]), shift: text(cells[LOG.shift]), stage: text(cells[LOG.stage]), machine: text(cells[LOG.machine]), fg: text(cells[LOG.fg]), part: text(cells[LOG.part]), qty: typeof qty === "number" ? qty : null, mo: text(cells[LOG.mo]), bom: text(cells[LOG.bom]) };
 }
 
-/** A fix as the Read papers checks take a row (logIssues): the parts # and note it keeps from the row's cells. */
+/** A fix as the Record papers checks take a row (logIssues): the parts # and note it keeps from the row's cells. */
 export function fixDraft(cells: readonly Cell[], fix: LogFix): LogDraft {
   return { date: fix.day, shift: SHIFT_NAMES.find((s) => s === fix.shift) ?? "", stage: fix.stage, machine: fix.machine, fg: fix.fg, part: fix.part, qty: fix.qty, partsNo: text(cells[LOG.partsNo]), mo: fix.mo, bom: fix.bom, note: text(cells[LOG.note]), sure: true, file: -1 };
 }

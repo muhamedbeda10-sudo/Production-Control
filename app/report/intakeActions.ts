@@ -8,11 +8,11 @@ import { paperDrafts, paperRowFlags, recordPaperRows, sealedPapers } from "@/lib
 import { logDraftOf } from "@/lib/tracking/intake";
 import { papersOfDaySchema, reviewRowsSchema, stageChecksSchema } from "@/lib/schemas/intake";
 
-// Read papers' review and Confirm (components/report/ReportIntake.tsx): the checks and the recording are the one path
+// Record papers' review and Confirm (components/report/ReportIntake.tsx): the checks and the recording are the one path
 // of lib/server/paperIntake.ts (the assistant's card records through it too, ADR 0061). A Confirm refused for its
 // flagged rows answers the flags beside the sentence (`detail`, ADR 0035), so the review marks those rows.
 
-/** The strip at the top of Read papers (Beda 09-12 15:26, D208): every paper the day expects, recorded or not. */
+/** The strip at the top of Record papers (Beda 09-12 15:26, D208): every paper the day expects, recorded or not. */
 export const expectedPapersOf = action(papersOfDaySchema, { can: "papers.record" }, async ({ day }) => papersOfDay(day), "read the day's papers");
 
 /** The stage checks of the rows under review (Beda 09-12 15:25, D208): a row ahead of the stage before it needs a reason

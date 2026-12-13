@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Read papers' checks on the rows under review (app/report/intakeActions.ts). Each row is typed field by field by the
+// Record papers' checks on the rows under review (app/report/intakeActions.ts). Each row is typed field by field by the
 // intake's own readers (logDraftOf / attDraftOf, lib/tracking/intake.ts); here only the lists' shape and size.
 
 export const INTAKE_MAX_ROWS = 2000;

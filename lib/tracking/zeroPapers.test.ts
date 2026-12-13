@@ -109,7 +109,7 @@ describe("the tick's cells and checks", () => {
     expect(noProductionRows(exp, [zeroCells(day, "Night", "Robot Press Machine"), zeroCells(isoOf(rd - 1), "Day", "Robot Press Machine")], rd, "Day").map((r) => r.dept)).toEqual(["Punching LV/MB"]);
   });
 
-  it("a day with no production rows reads the Read papers strip", () => {
+  it("a day with no production rows reads the Record papers strip", () => {
     expect(chipsAsExpected([{ dept: "Fin Folding", line: "TX", day: "missing", night: "ok" }])).toEqual([
       { dept: "Fin Folding", line: "TX", listed: true, day: { state: "missing", rows: 0 }, night: { state: "dayOff", rows: 0 } },
     ]);

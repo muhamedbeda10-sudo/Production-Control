@@ -21,7 +21,7 @@ npm run test:run                # unit tests
 ```
 There is no seed script.
 On its first start against an empty database the app takes the tracking data by itself: the planning sheet's last state, shipped as `data/tracking/sheet-final-2026-12-09.json.gz` (plans, the production log, attendance and MTR up to 09-12), is written once into `TrackRow` / `TrackMeta` (`seedFromSheetFinal` in `lib/server/tracking.ts`), only when the database holds no tracking row and no recording at all; the file is not in the server's image, so the server never re-seeds.
-Everything recorded after that (Read papers, typed attendance, plan orders) is the app's own.
+Everything recorded after that (Record papers, typed attendance, plan orders) is the app's own.
 `npm run db:reset` refuses unless the database is on this computer (localhost) and NODE_ENV is not production (`scripts/local-db-only.mjs`; `I_KNOW_THIS_WIPES_THE_DATABASE=1` overrides).
 Production runs on a **Hostinger VPS** (KVM 2, Ubuntu 24.04) under **Coolify**, app and PostgreSQL together, at https://atc.bedaaps.tech; a merge to `master` builds the image on GitHub, Coolify pulls it and the container applies the new migrations when it starts (see [DEPLOY.md](DEPLOY.md)). Vercel and Supabase are no longer used.
 
@@ -32,13 +32,13 @@ Every feature applies to all three lines, on every screen it touches, unless the
 - Each transformer has up to **6 components**: CF (Core Frame), TC (Top Cover), TN (Tank), CB (Cable Box) on every order, and AR (Arrester Bracket) and MB (Mono Box) only where the order's KVA / rating call for them (`ITEMS`, `itemApplies` in `lib/domain/constants.ts`).
 - Each component passes **Cut (Fabrication) → Welding → Shot Blast → Painting → Delivered**.
   The core frame is never painted: Shot Blast is its finish, and it is delivered from there.
-- Recorded from the papers (Read papers on the Plan Tracker); the Plan Tracker only reads.
+- Recorded from the papers (Record papers on the Plan Tracker); the Plan Tracker only reads.
 
 ### LV panels and meter boxes (LV)
 - A panel (USS, LSS) is one piece (`PNL`) that passes **Punching → Bending → Painting**, then is delivered (`lib/domain/lv.ts`).
 - A meter box (the MB plan) is made of parts; its Box assy and Bottom cover assy are **pressed** after the punch, before bending (`lib/domain/meterBox.ts`).
 - The app records no LV welding stage; where the sheet's plans carry a Weld cell, the LV Plan Tracker shows it read only, as the plan counts it.
-- Recorded from the papers (Read papers); the LV Plan Tracker only reads.
+- Recorded from the papers (Record papers); the LV Plan Tracker only reads.
 
 ## Navigation
 See [docs/navigation.md](docs/navigation.md).
@@ -46,7 +46,7 @@ See [docs/navigation.md](docs/navigation.md).
 ## Features
 One file per feature in `docs/features/` — edit the feature's own file, one sentence per line.
 
-1. [Plan import — the weekly plan, read by the AI](docs/features/01-plan-import.md)
+1. [Plan import — the weekly plan](docs/features/01-plan-import.md)
 3. [Plan Tracker](docs/features/03-plan-tracker.md)
 6. [Material (removed 11-12)](docs/features/06-material.md)
 7. [Closing](docs/features/07-close-out-log.md)

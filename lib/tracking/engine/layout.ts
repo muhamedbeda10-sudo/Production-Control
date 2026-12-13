@@ -17,7 +17,7 @@ export const MB_PRESS: Readonly<Record<string, 1>> = { body: 1, bott: 1 };
 /** Its own recorded stage (Beda 06-12): reported, never moves a plan column. */
 export const SHOT = "Shot Blasting";
 export const STAGE_ORDER = ["Cutting", "Bending", "Welding", ...MB_WSTEPS, SHOT, "Painting", "Delivery"];
-/** Every stage a paper records, in the order the work goes (the one list; Read papers offers these, #347): the plan
+/** Every stage a paper records, in the order the work goes (the one list; Record papers offers these, #347): the plan
  *  stages, a meter box's Pressing and welding steps, and Shot Blasting. */
 export const RECORD_STAGES = ["Cutting", "Bending", "Pressing", "Welding", ...MB_WSTEPS, SHOT, "Painting", "Delivery"];
 /** The meter-box welding step a stage names ('' when it is none). */

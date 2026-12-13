@@ -45,13 +45,10 @@ describe("readWorkbook — the one door for uploaded workbooks (SEC-1)", () => {
   });
 });
 
-describe("readPlanWorkbook — one read, dates for the AI and day numbers for the parsers", () => {
-  it("gives the AI's grid its dates and the parsers' grid its serials", async () => {
-    const due = new Date(Date.UTC(2026, 11, 9));
-    const book = await readPlanWorkbook((await xlsxOf({ "12-2026": [["Due", due, 46365, "MO-1"]] })).buffer);
-    expect(book?.sheets[0].grid[0]).toEqual(["Due", due, 46365, "MO-1"]);
-    expect(book?.sheets[0].grid[0][1]).toBeInstanceOf(Date);
-    expect(book?.sheets[0].grid[0][2]).toBe(46365);
+describe("readPlanWorkbook — the sheets a plan file offers", () => {
+  it("names every sheet, in order; no workbook = null", async () => {
+    const book = await readPlanWorkbook((await xlsxOf({ "12-2026": [["Due", 46365, "MO-1"]], Notes: [["x"]] })).buffer);
+    expect(book?.sheetNames).toEqual(["12-2026", "Notes"]);
   });
 });
 

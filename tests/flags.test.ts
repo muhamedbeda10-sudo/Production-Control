@@ -6,7 +6,7 @@ import { FLAGS, FLAG_KEYS, flagOn, resolveFlags, type FlagDef } from "@/lib/doma
 // day fails here until its flag is removed, and a flag a migration stores must be registered.
 
 const owner = { id: 1, isOwner: true }, ana = { id: 7, isOwner: false }, sam = { id: 8, isOwner: false };
-const row = (state: string, userIds: number[] = []) => ({ key: "aiImports", state, userIds });
+const row = (state: string, userIds: number[] = []) => ({ key: "whatsapp", state, userIds });
 
 describe("ADR 0031: flagOn", () => {
   it("off, or no row, is off for everyone", () => {
@@ -31,7 +31,7 @@ describe("ADR 0031: flagOn", () => {
   it("resolves every registered flag, a stored key that is not registered left out", () => {
     const got = resolveFlags([row("all"), { key: "gone", state: "all", userIds: [] }], ana);
     expect(Object.keys(got).sort()).toEqual([...FLAG_KEYS].sort());
-    expect(got.aiImports).toBe(true);
+    expect(got.whatsapp).toBe(true);
   });
 });
 
@@ -52,12 +52,14 @@ describe("ADR 0031: the registry", () => {
     });
     expect(expired).toEqual([]);
   });
-  it("every flag a migration stores is registered", () => {
+  it("every flag a migration stores is registered, unless a later migration deletes it", () => {
     const dir = "prisma/migrations";
-    const stored = readdirSync(dir, { withFileTypes: true })
-      .filter((d) => d.isDirectory())
-      .flatMap((d) => [...readFileSync(`${dir}/${d.name}/migration.sql`, "utf8").matchAll(/INSERT INTO "FeatureFlag"[^;]*?VALUES\s*\(\s*'([^']+)'/g)].map((m) => m[1]));
-    expect(stored).toContain("aiImports");
-    expect(stored.filter((k) => !(FLAG_KEYS as string[]).includes(k))).toEqual([]);
+    const sql = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort().map((n) => readFileSync(`${dir}/${n}/migration.sql`, "utf8"));
+    const kept = new Set<string>();
+    for (const text of sql) {
+      for (const m of text.matchAll(/INSERT INTO "FeatureFlag"[^;]*?VALUES\s*\(\s*'([^']+)'/g)) kept.add(m[1]);
+      for (const m of text.matchAll(/DELETE FROM "FeatureFlag" WHERE "key" = '([^']+)'/g)) kept.delete(m[1]);
+    }
+    expect([...kept].filter((k) => !(FLAG_KEYS as string[]).includes(k))).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 import { serveUpload } from "@/lib/server/uploads";
 
-// The production papers Read papers read (H4), kept in the app's own uploads folder — for whom sees the Log or records
+// The production papers Record papers read (H4), kept in the app's own uploads folder — for whom sees the Log or records
 // papers (lib/server/uploads.ts).
 
 export const dynamic = "force-dynamic";

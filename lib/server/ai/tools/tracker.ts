@@ -10,7 +10,7 @@ import { type ReadTool } from "./types";
 
 // The Plan Tracker for the assistant: the orders as the tracker computes
 // them (since D208 the tracking engine's plans, as the Plan Tracker shows them). Read only: nothing on an order is
-// changed from the tracker (its numbers are recorded with Read papers).
+// changed from the tracker (its numbers are recorded with Record papers).
 
 const MO = { type: "string", minLength: 1, maxLength: 60, description: "The MO number exactly as on the plan (e.g. PF01/MO/12345)." } as const;
 const MOS = (max: number) => ({ type: "array", items: MO, minItems: 1, maxItems: max, description: "MO numbers exactly as on the plan." }) as const;

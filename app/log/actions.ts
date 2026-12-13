@@ -30,7 +30,7 @@ export const saveLog = action(saveLogSchema, { can: "papers.fix" }, async ({ cha
   return r.rows;
 }, "save the change");
 
-/** The lists a fix picks from (stages, machines, FGs, parts, MOs, BOMs), as Read papers offers them. */
+/** The lists a fix picks from (stages, machines, FGs, parts, MOs, BOMs), as Record papers offers them. */
 export const fixVocab = action(noInput, { can: "papers.fix" }, async () => {
   const inp = await trackingInputs();
   if (!inp) throw new UserError(NO_INPUTS);
