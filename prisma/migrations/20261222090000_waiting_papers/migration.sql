@@ -20,7 +20,7 @@ CREATE TABLE "WaitingPaper" (
     CONSTRAINT "WaitingPaper_pkey" PRIMARY KEY ("id")
 );
 CREATE UNIQUE INDEX "WaitingPaper_messageId_key" ON "WaitingPaper"("messageId");
-CREATE INDEX "WaitingPaper_state_createdAt_idx" ON "WaitingPaper"("state", "createdAt");
+CREATE INDEX "WaitingPaper_state_id_idx" ON "WaitingPaper"("state", "id");
 CREATE INDEX "WaitingPaper_senderId_createdAt_idx" ON "WaitingPaper"("senderId", "createdAt");
 ALTER TABLE "WaitingPaper" ADD CONSTRAINT "WaitingPaper_messageId_fkey" FOREIGN KEY ("messageId") REFERENCES "WhatsAppMessage"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "WaitingPaper" ADD CONSTRAINT "WaitingPaper_senderId_fkey" FOREIGN KEY ("senderId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;

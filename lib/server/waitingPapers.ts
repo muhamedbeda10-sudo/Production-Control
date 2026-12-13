@@ -18,7 +18,7 @@ export async function keepWaitingPaper(m: { messageId: number; senderId: number;
   if (m.photo) {
     const type = sniffImage(m.photo);
     if (!isPhotoMediaType(type)) return "imageType";
-    photo = { photo: new Uint8Array(m.photo), photoType: type, sha256: sha256Hex(m.photo), size: m.photo.length };
+    photo = { photo: m.photo, photoType: type, sha256: sha256Hex(m.photo), size: m.photo.length };
   }
   return prisma.waitingPaper.create({
     data: { messageId: m.messageId, senderId: m.senderId, kind: m.photo ? "image" : "text", text: m.text.trim(), ...photo },
@@ -34,7 +34,7 @@ const LISTED = {
 /** A paper as the API shows it: no bytes, its photo's address. */
 const shown = ({ message, photoType, ...r }: Prisma.WaitingPaperGetPayload<{ select: typeof LISTED }>) =>
   ({ ...r, via: message.via, photo: photoType ? `/api/v1/papers/${r.id}/image` : null });
-export type WaitingPaperShown = ReturnType<typeof shown>;
+type WaitingPaperShown = ReturnType<typeof shown>;
 
 /** The papers in these states after paper `after`, oldest first, a page at a time, as the API lists them (no bytes,
  *  the photo's address); `more` when a next page follows (ask again with `after` = the last id). */
@@ -46,7 +46,7 @@ export async function listWaitingPapers(states: readonly WaitingState[], after =
 /** A paper's photo: its bytes and type, or null (none, or cleared). */
 export async function waitingPaperPhoto(id: number) {
   const p = await prisma.waitingPaper.findUnique({ where: { id }, select: { photo: true, photoType: true } });
-  return p?.photo && p.photoType ? { bytes: Buffer.from(p.photo), type: p.photoType } : null;
+  return p?.photo && p.photoType ? { bytes: p.photo, type: p.photoType } : null;
 }
 
 /** Why a paper takes no card now (none such, recorded, not a paper), or null: a paper still waiting or with a
@@ -57,14 +57,14 @@ const closedWhy = (id: number, p: { state: string } | null): string | null =>
     : `Waiting paper #${id} is ${p.state}: only a waiting paper or one with a question takes a card.`;
 
 /** A paper still to be worked, as a recording takes it: its photo, to keep under its hash as Record papers keeps a
- *  paper (none for a paper of words); or why not. */
-export async function openWaitingPaper(id: number): Promise<{ id: number; photo: { sha256: string; ext: string; name: string; size: number; bytes: Buffer } | null } | string> {
+ *  paper (null for a paper of words); or why not. */
+export async function openWaitingPaper(id: number): Promise<{ sha256: string; ext: string; name: string; size: number; bytes: Buffer } | null | string> {
   const p = await prisma.waitingPaper.findUnique({ where: { id }, select: { state: true, photo: true, photoType: true, sha256: true, size: true } });
   const why = closedWhy(id, p);
-  if (why || !p) return why ?? "";
-  if (!p.photo || !p.photoType || !p.sha256) return { id, photo: null };
+  if (why || !p) return why!;
+  if (!p.photo || !p.photoType || !p.sha256) return null;
   const ext = photoExt(p.photoType);
-  return { id, photo: { sha256: p.sha256, ext, name: `whatsapp-${id}${ext}`, size: p.size ?? p.photo.length, bytes: Buffer.from(p.photo) } };
+  return { sha256: p.sha256, ext, name: `whatsapp-${id}${ext}`, size: p.size ?? p.photo.length, bytes: Buffer.from(p.photo.buffer, p.photo.byteOffset, p.photo.byteLength) };
 }
 
 /** Why a card on this paper may not run now (it was recorded or marked not a paper since), or null. */
@@ -78,11 +78,11 @@ export async function linkWaitingRecording(id: number, recordingId: number): Pro
 }
 
 /** A paper marked: a question on it, recorded, not a paper (its photo and words cleared), or back to waiting; its
- *  note replaced when one is sent, kept otherwise. The answer: the paper as listed, or why not. */
-export async function markWaitingPaper(id: number, to: WaitingState, note?: string): Promise<WaitingPaperShown | string> {
+ *  note replaced when one is sent, kept otherwise. The answer: the paper as listed, why not, or null (no such paper). */
+export async function markWaitingPaper(id: number, to: WaitingState, note?: string): Promise<WaitingPaperShown | string | null> {
   return prisma.$transaction(async (tx) => {
     const p = await tx.waitingPaper.findUnique({ where: { id }, select: { state: true, note: true, recordingIds: true } });
-    if (!p) return `There is no waiting paper #${id}.`;
+    if (!p) return null;
     const why = waitingChangeError(p.state as WaitingState, to, note ?? p.note ?? "", p.recordingIds.length);
     if (why) return why;
     const cleared = to === "not-a-paper" ? { photo: null, photoType: null, sha256: null, size: null, text: "" } : {};

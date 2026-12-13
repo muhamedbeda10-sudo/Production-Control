@@ -112,7 +112,7 @@ const MAX_MOVED = 40;
 
 /** The rows as Record papers' review holds them, typed cell by cell as every recording path types them (audit AI-5); what
  *  the person did not name, the shift running now. */
-export function chatDrafts(input: RecordIn, now: Date, withPhoto = Boolean(input.photo_file_id)): { log: LogDraft[]; att: AttDraft[] } {
+export function chatDrafts(input: RecordIn, now: Date, withPhoto: boolean): { log: LogDraft[]; att: AttDraft[] } {
   // the rows of a photo name it as their paper (the recording's one file)
   const file = withPhoto ? 0 : -1;
   const clock = factoryNow(now), running = shiftNow(clock);
@@ -138,10 +138,7 @@ export const movedLines = (moved: readonly MovedMo[]): AiActionChangeRow[] =>
 /** The paper the rows were read off: a photo sent through the API (the account's own, on no chat) or a paper waiting
  *  from WhatsApp; none, or why not. */
 async function paperOf(input: RecordIn, ctx: { user: { id: number }; conversationId: number | null }) {
-  if (input.waiting_paper_id) {
-    const w = await openWaitingPaper(input.waiting_paper_id);
-    return typeof w === "string" ? w : w.photo;
-  }
+  if (input.waiting_paper_id) return openWaitingPaper(input.waiting_paper_id);
   if (!input.photo_file_id) return null;
   const photo = await keptPhoto(ctx.user.id, input.photo_file_id, { conversationId: ctx.conversationId, bytes: true });
   if (!photo) return `File #${input.photo_file_id} is not a photo this account sent (POST /api/v1/files): send its fileId, or leave photo_file_id out.`;
@@ -224,7 +221,7 @@ const recordPapers: ActionDef<RecordIn> = {
     const what = [log.length && `${log.length} production row${log.length === 1 ? "" : "s"}`, att.length && `${att.length} attendance row${att.length === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
     return {
       title: `Record ${what}`,
-      summary: `Recorded as Record papers records a paper, ${input.waiting_paper_id ? `read off WhatsApp paper #${input.waiting_paper_id}` : paper ? "read off the photo sent" : "typed"}, by ${ctx.user.name ?? "you"} through the API. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on the Log after.`,
+      summary: `Recorded as Record papers records a paper, ${input.waiting_paper_id ? `read off ${sourceOf(input.waiting_paper_id)}` : paper ? "read off the photo sent" : "typed"}, by ${ctx.user.name ?? "you"} through the API. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on the Log after.`,
       changes: rows, risk: "low",
       snapshot: { at: review?.at ?? (await inputsStamp()), log, att, files, waitingPaperId: input.waiting_paper_id } satisfies RecordSnap as unknown as Record<string, unknown>,
     };

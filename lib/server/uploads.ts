@@ -98,7 +98,7 @@ const INLINE = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".pdf"
  *  nothing in it allowed to run, frame or be guessed into a web page. Cached
  *  by the person's own browser only — never by a shared cache, which would
  *  hand it to someone not signed in. */
-function fileHeaders(name: string): Record<string, string> {
+export function fileHeaders(name: string): Record<string, string> {
   const ext = uploadExt(name);
   const inline = INLINE.has(ext);
   return {

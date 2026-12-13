@@ -202,6 +202,8 @@ describe("ADR 0079: the relay of a linked WhatsApp (Hermes on the owner's own nu
     expect(h.waMsg.update.mock.calls.at(-1)![0].data.replies).toHaveLength(1);
     expect(await replies(await relay({ messageId: "m3", from: "966551234567", text: "ازيك يا هندسة" }))).toEqual([]);
     expect(h.waMsg.update.mock.calls.at(-1)![0].data).toMatchObject({ status: "ignored", replies: [] });
+    // nor a voice note or a file: nothing is said back on Beda's own number
+    expect(await replies(await relay({ messageId: "m3b", from: "966551234567", text: "", type: "audio", media: [{ mimeType: "audio/ogg" }] }))).toEqual([]);
     h.user.findUnique.mockResolvedValueOnce(null);
     expect(await replies(await relay({ messageId: "m4", from: "201009999999", text: "ازيك" }))).toEqual([]);
     expect(await replies(await relay({ messageId: "m5", from: "123@lid", text: "ازيك" }))).toEqual([]);

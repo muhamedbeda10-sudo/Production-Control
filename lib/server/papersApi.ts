@@ -3,14 +3,17 @@ import type { User } from "@prisma/client";
 import { apiAnswer, apiRefusal } from "@/lib/server/apiTokens";
 import { forbiddenText, userCan } from "@/lib/server/access";
 import { listWaitingPapers, markWaitingPaper, waitingPaperPhoto } from "@/lib/server/waitingPapers";
+import { fileHeaders } from "@/lib/server/uploads";
+import { photoExt } from "@/lib/domain/uploadFiles";
 import { isWaitingState, OPEN_WAITING, WAITING_STATES, type WaitingState } from "@/lib/domain/waitingPapers";
 
 // The API's waiting papers (ADR 0079, #592): what Hermes needs to record the papers sent on WhatsApp — the list, a
 // paper's photo, and marking one. Open to an account that records papers on some line (papers.record); the rows
 // themselves are recorded by propose_record_papers, checked on each row's line.
 
-/** Why this account may not work the waiting papers, or null. */
-const refused = (user: User): Response | null => (userCan(user, "papers.record") ? null : apiRefusal(403, "forbidden", forbiddenText("papers.record")));
+/** The answer, for an account that records papers on some line; a refusal otherwise. */
+const gated = (user: User, fn: () => Promise<Response>): Promise<Response> =>
+  userCan(user, "papers.record") ? fn() : Promise.resolve(apiRefusal(403, "forbidden", forbiddenText("papers.record")));
 
 /** A paper id (a database key): a whole number from 1. */
 const asId = (raw: string | null): number | null => {
@@ -25,9 +28,7 @@ export function paperId(raw: string): number | Response {
 
 /** GET /api/v1/papers[?state=…&after=<id>]: the papers in that state (several by commas; default waiting + question),
  *  oldest first, 100 a page (`more`: ask again with `after` = the last id). */
-export async function apiWaitingPapers(user: User, url: URL): Promise<Response> {
-  const no = refused(user);
-  if (no) return no;
+export const apiWaitingPapers = (user: User, url: URL): Promise<Response> => gated(user, async () => {
   const asked = url.searchParams.get("state")?.split(",").map((s) => s.trim()).filter(Boolean);
   const bad = asked?.find((s) => !isWaitingState(s));
   if (bad) return apiRefusal(400, "invalid", `Unknown state "${bad}": one of ${WAITING_STATES.join(", ")}.`);
@@ -36,27 +37,21 @@ export async function apiWaitingPapers(user: User, url: URL): Promise<Response> 
   if (after === null) return apiRefusal(400, "invalid", "`after` is a paper's id.");
   const states = (asked?.length ? asked : OPEN_WAITING) as WaitingState[];
   return apiAnswer(await listWaitingPapers(states, after));
-}
+});
 
 /** GET /api/v1/papers/<id>/image: the paper's photo as it came. */
-export async function apiWaitingPhoto(user: User, id: number): Promise<Response> {
-  const no = refused(user);
-  if (no) return no;
+export const apiWaitingPhoto = (user: User, id: number): Promise<Response> => gated(user, async () => {
   const photo = await waitingPaperPhoto(id);
   if (!photo) return apiRefusal(404, "not-found", "That paper has no photo (none was sent, or it was marked not a paper).");
-  return new Response(new Uint8Array(photo.bytes), {
-    headers: { "Content-Type": photo.type, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox" },
-  });
-}
+  return new Response(photo.bytes, { headers: { ...fileHeaders(`whatsapp-${id}${photoExt(photo.type)}`), "Cache-Control": "private, no-store" } });
+});
 
 /** POST /api/v1/papers/<id> `{ state, note? }`: a question on the paper, recorded, not a paper, or back to waiting. */
-export async function apiMarkWaiting(user: User, id: number, body: Record<string, unknown>): Promise<Response> {
-  const no = refused(user);
-  if (no) return no;
+export const apiMarkWaiting = (user: User, id: number, body: Record<string, unknown>): Promise<Response> => gated(user, async () => {
   const { state, note } = body;
   if (!isWaitingState(state)) return apiRefusal(400, "invalid", `Send { "state": one of ${WAITING_STATES.join(", ")}, "note": "…" }.`);
   if (note !== undefined && typeof note !== "string") return apiRefusal(400, "invalid", "`note` is text.");
   const r = await markWaitingPaper(id, state, note);
-  if (typeof r !== "string") return apiAnswer({ paper: r });
-  return r.startsWith("There is no") ? apiRefusal(404, "not-found", r) : apiRefusal(409, "conflict", r);
-}
+  if (r === null) return apiRefusal(404, "not-found", `There is no waiting paper #${id}.`);
+  return typeof r === "string" ? apiRefusal(409, "conflict", r) : apiAnswer({ paper: r });
+});

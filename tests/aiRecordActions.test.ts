@@ -108,11 +108,11 @@ beforeEach(() => {
 
 describe("rows typed in the chat", () => {
   it("take the shift running now when the person named none; a shift named alone is its last one begun", () => {
-    const d = chatDrafts({ production: [{ stage: "Cutting", qty: 40 }, { stage: "Welding", qty: 6, shift: "Night" }], attendance: [{ dept: "Painting", present: 12, date: "2026-12-10", shift: "Day" }] }, ctx.now);
+    const d = chatDrafts({ production: [{ stage: "Cutting", qty: 40 }, { stage: "Welding", qty: 6, shift: "Night" }], attendance: [{ dept: "Painting", present: 12, date: "2026-12-10", shift: "Day" }] }, ctx.now, false);
     expect(d.log.map((r) => [r.date, r.shift])).toEqual([["2026-12-12", "Day"], ["2026-12-11", "Night"]]);
     expect(d.att[0]).toMatchObject({ date: "2026-12-10", shift: "Day", dept: "Painting", present: 12, sure: true, file: -1 });
     // 02:00 Riyadh: last night's shift is still running
-    expect(chatDrafts({ production: [{ stage: "Cutting", qty: 1 }] }, new Date("2026-12-11T23:00:00Z")).log[0]).toMatchObject({ date: "2026-12-11", shift: "Night" });
+    expect(chatDrafts({ production: [{ stage: "Cutting", qty: 1 }] }, new Date("2026-12-11T23:00:00Z"), false).log[0]).toMatchObject({ date: "2026-12-11", shift: "Night" });
   });
 });
 
@@ -130,7 +130,7 @@ describe("ADR 0061: propose_record_papers", () => {
     expect(h.recorded).toEqual([]);
   });
   it("types each row as every recording path does: text trimmed, the reason capped", async () => {
-    const d = chatDrafts({ production: [{ stage: " Welding ", qty: 2, ahead_reason: "x".repeat(400) }] }, ctx.now);
+    const d = chatDrafts({ production: [{ stage: " Welding ", qty: 2, ahead_reason: "x".repeat(400) }] }, ctx.now, false);
     expect(d.log[0].stage).toBe("Welding");
     expect(d.log[0].ahead).toHaveLength(200);
   });
@@ -179,7 +179,7 @@ describe("ADR 0061: propose_record_papers", () => {
   it("ADR 0079: takes a waiting WhatsApp paper as the rows' paper and links the recording to it once approved", async () => {
     expect(await rec.prepare({ ...input, waiting_paper_id: 5 }, ctx)).toBe("There is no waiting paper #5.");
     expect(rec.parse!({ ...input, waiting_paper_id: 5, photo_file_id: 7 })).toMatch(/not both/);
-    h.waiting = { id: 5, photo: { sha256: "b".repeat(64), ext: ".jpg", name: "whatsapp-5.jpg", size: 4, bytes: Buffer.from([1, 2, 3, 4]) } };
+    h.waiting = { sha256: "b".repeat(64), ext: ".jpg", name: "whatsapp-5.jpg", size: 4, bytes: Buffer.from([1, 2, 3, 4]) };
     const withPaper = { ...input, waiting_paper_id: 5 };
     const paper = { sha256: "b".repeat(64), name: "whatsapp-5.jpg", size: 4 };
     const p = (await rec.prepare(withPaper, ctx)) as Proposal;
@@ -197,7 +197,7 @@ describe("ADR 0061: propose_record_papers", () => {
     expect(h.recorded).toHaveLength(1);
   });
   it("ADR 0079: takes a paper of words with no photo: the rows are typed, the recording linked", async () => {
-    h.waiting = { id: 6, photo: null };
+    h.waiting = null;
     const p = (await rec.prepare({ ...input, waiting_paper_id: 6 }, ctx)) as Proposal;
     expect(h.stored).toEqual([]);
     expect(p.snapshot).toMatchObject({ files: [], log: [{ file: -1 }], waitingPaperId: 6 });

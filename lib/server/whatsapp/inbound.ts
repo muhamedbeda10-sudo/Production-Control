@@ -4,13 +4,13 @@ import { actingAs } from "@/lib/server/auth";
 import { flag } from "@/lib/server/flags";
 import { isUniqueViolation } from "@/lib/server/errors";
 import { keepWaitingPaper } from "@/lib/server/waitingPapers";
-import { WA_TEXT, paperReceivedText, textMessages, wordsReceivedText, type WaInbound, type WaKind, type WaVia } from "@/lib/domain/whatsapp";
+import { WA_TEXT, receivedText, textMessages, type WaInbound, type WaKind, type WaVia } from "@/lib/domain/whatsapp";
 import { fetchMedia, markRead, sendMessage, type FetchedMedia, type WaConfig } from "./client";
 
 // One message a WhatsApp number took (ADR 0079, #535, #592), from a person whose account carries the
 // sending number: a paper's photo is kept as a waiting paper and the sender told its number; words sent to the
-// factory's number are kept the same way (on the relay, Beda's own number, they may be a personal chat: nothing is
-// kept or said); a voice note or a file is answered with what to send instead. No model reads anything here: Hermes goes over the waiting papers every hour and records them through
+// factory's number are kept the same way; a voice note or a file is answered with what to send instead. On the relay
+// (Beda's own number) only a photo is taken: anything else may be a personal chat, and nothing is kept or said. No model reads anything here: Hermes goes over the waiting papers every hour and records them through
 // the API (lib/server/waitingPapers.ts). It came either from Meta's webhook (the factory number; replies sent through
 // Meta's API) or from the relay of a linked WhatsApp (Hermes on Beda's own number; replies handed back in the response).
 
@@ -107,34 +107,29 @@ async function take(userId: number, msg: Incoming, out: Outbox): Promise<void> {
     prisma.whatsAppMessage.update({ where: { id: rowId }, data: { status, error: error?.slice(0, 1000), ...(out.said ? { replies: out.said } : {}) } }).catch(() => undefined);
   out.seen();
   try {
-    if (msg.kind === "image" && msg.photo) return await keepPhoto(userId, rowId, msg, await msg.photo(), out, done);
-    if (msg.kind === "text" && msg.text.trim()) {
-      if (msg.via === "relay") return void (await done("ignored"));
-      const kept = await keepWaitingPaper({ messageId: rowId, senderId: userId, text: msg.text });
-      if (typeof kept !== "string") await out.say(wordsReceivedText(kept.id));
-      return void (await done("answered"));
+    const words = msg.kind === "text" && msg.text.trim() !== "";
+    // on the relay (Beda's own number) only a photo is the factory's: anything else may be a personal chat
+    if (msg.via === "relay" && msg.kind !== "image") return void (await done("ignored"));
+    if (!words && !(msg.kind === "image" && msg.photo)) {
+      await out.say(OTHER_TEXT[msg.type] ?? WA_TEXT.other);
+      return void (await done("ignored"));
     }
-    await out.say(OTHER_TEXT[msg.type] ?? WA_TEXT.other);
-    await done("ignored");
+    const media = msg.kind === "image" && msg.photo ? await msg.photo() : null;
+    if (media && !media.ok) {
+      if (media.error) console.warn(`whatsapp: photo not fetched: ${media.error}`);
+      await out.say(media.reason === "size" ? WA_TEXT.imageSize : WA_TEXT.failed);
+      return void (await done("failed", `photo: ${media.reason}`));
+    }
+    const kept = await keepWaitingPaper({ messageId: rowId, senderId: userId, text: msg.text, photo: media?.bytes });
+    if (kept === "imageType") {
+      await out.say(WA_TEXT.imageType);
+      return void (await done("failed", "photo: imageType"));
+    }
+    await out.say(receivedText(kept.id, media ? "image" : "text"));
+    await done("answered");
   } catch (e) {
     await out.say(WA_TEXT.failed).catch(() => undefined);
     await done("failed", e instanceof Error ? e.message : String(e));
     throw e;
   }
-}
-
-/** A paper's photo kept as a waiting paper, and the sender told its number; or why not. */
-async function keepPhoto(userId: number, rowId: number, msg: Incoming, media: FetchedMedia, out: Outbox, done: Done): Promise<void> {
-  if (!media.ok) {
-    if (media.error) console.warn(`whatsapp: photo not fetched: ${media.error}`);
-    await out.say(media.reason === "size" ? WA_TEXT.imageSize : WA_TEXT.failed);
-    return void (await done("failed", `photo: ${media.reason}`));
-  }
-  const kept = await keepWaitingPaper({ messageId: rowId, senderId: userId, text: msg.text, photo: media.bytes });
-  if (kept === "imageType") {
-    await out.say(WA_TEXT.imageType);
-    return void (await done("failed", "photo: imageType"));
-  }
-  await out.say(paperReceivedText(kept.id));
-  await done("answered");
 }
