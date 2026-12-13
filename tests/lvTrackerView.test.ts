@@ -59,15 +59,27 @@ describe("LV tracker view", () => {
     expect(html).not.toMatch(/>Dlvd</);
   });
 
-  it("keeps selected filters visible outside the phone's folded toolbar", () => {
+  it("keeps search and reset outside the folded filters and counts the extra selections once", () => {
     filters["lvtracker.q"] = "BOM-A";
     filters["lvtracker.month"] = "October 2026";
     const html = render();
-    expect(html).toContain('aria-label="Active tracker filters"');
-    expect(html).toContain('aria-label="Clear Search: BOM-A"');
-    expect(html).toContain('aria-label="Clear Plan month: October 2026"');
-    expect(html.indexOf('aria-label="Active tracker filters"')).toBeLessThan(html.indexOf('aria-expanded="false"'));
+    expect(html).toContain('value="BOM-A"');
+    expect(html).toContain('aria-label="Clear search"');
+    expect(html).toContain('aria-label="Clear Plan month"');
+    expect(html).toContain('class="filter-count">1</span>');
+    expect(html).toContain('aria-label="Reset filters"');
+    expect(html.indexOf('aria-label="Clear search"')).toBeLessThan(html.indexOf('aria-label="Clear Plan month"'));
+    expect(html.indexOf('aria-label="Reset filters"')).toBeGreaterThan(html.indexOf('aria-label="Clear Plan month"'));
   });
+
+  it("shows Status All once, with no extra chip or active secondary filters", () => {
+    filters["lvtracker.status"] = "all";
+    const html = render();
+    expect(html.match(/Status: All/g)).toHaveLength(1);
+    expect(html).not.toContain('class="filter-count"');
+    expect(html).toContain('aria-label="Clear Status"');
+  });
+
   it("shows the three making stages in the cards — a panel is not welded — and each part on top with its stages (#619)", () => {
     const html = render();
     expect(cards.mock.calls.map(([props]) => props.label)).toEqual(["Punch", "Bend", "Paint"]);

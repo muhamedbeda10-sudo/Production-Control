@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Expand, FileText, FileUp, Image as ImageIcon, Trash2, Plus, X } from "lucide-react";
+import { nextField, PasteProduction } from "./PasteProduction";
 import { PhotoViewer } from "@/components/PhotoViewer";
 import { Modal, ModalActions } from "@/components/Modal";
 import { DateInput, Select, Checkbox, Segmented } from "@/components/primitives";
@@ -421,9 +422,13 @@ export function ReportIntake({ todayISO }: { todayISO: string }) {
                     </button>
                   </div>
 
+                  {tab==="log" && <PasteProduction stages={vocab.stages} disabled={saving} add={batch=>{
+                    const added=batch.map(row=>({...blankLog(day,shift),...row,file:active,key:++seq}));
+                    setLog(xs=>[...xs,...added]);
+                  }}/>}
                   {tab === "log" ? (
                     <TableFrame {...RI_FRAME}>
-                      <table className="ri-table w-full border-collapse text-sm">
+                      <table onKeyDown={nextField} className="ri-table w-full border-collapse text-sm">
                         <thead className="sticky top-0 z-10 bg-surface-2 text-xs text-muted">
                           <tr><th>Check</th><th>Day</th><th>Stage</th><th>Machine</th><th>FG / BOM</th><th>Part</th><th>Qty / Parts #</th><th>MO</th><th><span className="sr-only">Remove</span></th></tr>
                         </thead>

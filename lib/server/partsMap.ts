@@ -1,4 +1,6 @@
 import "server-only";
+import { createHash } from "node:crypto";
+import { mapPaste } from "@/lib/tracking/paste";
 import { prisma } from "@/lib/db";
 import { audited } from "@/lib/server/audited";
 import { libraryRows } from "@/lib/server/planLibrary";
@@ -101,6 +103,26 @@ export async function savePartsMap(bom: string, at: number, sig: string, by: { i
   if ("error" in s) return s;
   if (s.at !== at || s.review.sig !== sig) return { stale: true };
   const rows = JSON.parse(sig) as Cell[][], key = s.review.bom.toLowerCase();
+  return insertMap(key,rows,at,by,FROM);
+}
+
+export async function importMap(bom:string, data:string, confirm:{at:number;sig:string}|null, by:{id:number;name:string|null}) {
+  const inp = await trackingInputs();
+  if (!inp) return {error:NOT_LOADED};
+  const model = planBoms(inp.plans.TX).find(b=>norm(b)===norm(bom));
+  if (!model || mappedModels(inp.pmap).has(norm(model))) return {error:"Choose a planned transformer BOM without a live map."};
+  const parsed = mapPaste(data,model,partsOf("TR",inp));
+  if ("error" in parsed) return {error:parsed.error};
+  const rows = parsed.rows;
+  const sig = createHash("sha256").update(JSON.stringify(rows)).digest("hex");
+  const preview = await reviewInputsChange("paste-map|"+sig, input=>({pmap:[...input.pmap,...rows]}));
+  if (!preview) return {error:NOT_LOADED};
+  if (!confirm) return {review:{...preview,sig,count:rows.length}};
+  if (confirm.at!==preview.at || confirm.sig!==sig) return {stale:true};
+  return insertMap(norm(model),rows,preview.at,by,"Approved BOM import");
+}
+
+async function insertMap(key:string,rows:Grid,at:number,by:{id:number|null;name:string|null},source:string) {
   const stale = await trackingWrite(async (tx, { prev, now }) => {
     if (prev !== at) return true;
     const have = await tx.trackRow.findMany({ where: { ...COUNTED, tab: "pmap", voidedAt: null }, select: { cells: true } });
@@ -108,13 +130,13 @@ export async function savePartsMap(bom: string, at: number, sig: string, by: { i
     // every origin: a new row's rowNo comes after every stored one
     const last = await tx.trackRow.aggregate({ where: { tab: "pmap" }, _max: { rowNo: true } });
     const from = Math.max(APP_ROW0, (last._max.rowNo ?? 0) + 1);
-    const made = await tx.trackRow.createManyAndReturn({ data: rows.map((cells, i) => ({ tab: "pmap", rowNo: from + i, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: FROM })), select: { id: true, rowNo: true } });
+    const made = await tx.trackRow.createManyAndReturn({ data: rows.map((cells, i) => ({ tab: "pmap", rowNo: from + i, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: source })), select: { id: true, rowNo: true } });
     const idAt = new Map(made.map((m) => [m.rowNo, m.id]));
-    await audited(tx, rows.map((cells, i) => ({ entity: "TrackRow", id: idAt.get(from + i)!, action: "insert", subject: rowSubject("pmap", cells), after: { cells, file: FROM }, line: auditLineOf("pmap", cells) })), by);
+    await audited(tx, rows.map((cells, i) => ({ entity: "TrackRow", id: idAt.get(from + i)!, action: "insert", subject: rowSubject("pmap", cells), after: { cells, file: source }, line: auditLineOf("pmap", cells) })), by);
     await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: rows.length } } });
     return false;
   });
-  if (stale) return { stale: true };
+  if (stale) return { stale: true } as const;
   inputsChanged();
   return { lines: rows.length };
 }

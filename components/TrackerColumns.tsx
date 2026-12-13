@@ -178,8 +178,8 @@ export const REQ_W = 7;
 export function TrackerLegend({ children }: { children?: React.ReactNode }) {
   return (
     <p className="tracker-legend print-keep" role="note">
-      <span className="no-print"><i className="legend-bn" aria-hidden /> outlined: the stage holding the order back</span>
-      <span className="no-print"><b aria-hidden>⋯</b> or right-click a row: its parts, trace, history</span>
+      <span className="no-print"><i className="legend-bn" aria-hidden /> Bottleneck stage</span>
+      <span className="no-print"><b aria-hidden>⋯</b> Row actions and history</span>
       {children}
     </p>
   );

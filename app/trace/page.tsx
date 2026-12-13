@@ -52,7 +52,7 @@ export default async function TracePage({
     return (
       <div className="space-y-4">
         <PageHeader title="Trace" sub="Every BoM active now, drawn down to each part; or follow any order (MO) or code (BOM) through its whole life.">
-          <TraceSearch line={line} />
+          {!active && <TraceSearch line={line} />}
         </PageHeader>
         {active ? <ActiveBomsList line={line} boms={active.boms} month={active.month} countedTo={active.countedTo} /> : (
           <div className="rounded-2xl bg-surface border border-border/60 shadow-sm p-10 flex flex-col items-center gap-3 text-center">

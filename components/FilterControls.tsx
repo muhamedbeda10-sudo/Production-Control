@@ -233,21 +233,19 @@ export function IconToggle({
 /** On a phone, filters fold behind one "Filters" chip so the search and the
  *  table stay in sight; from a small tablet up they show inline as before. */
 export function PhoneFold({ active, children }: { active: boolean; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
+  const { open, rootProps, triggerProps } = usePopover();
   return (
-    <>
+    <div {...rootProps} className="contents">
       <button
-        type="button"
+        {...triggerProps}
         // no chip where the page shows no filter at all (a layout that hides every one)
         className="chip-toggle sm:hidden inline-flex items-center gap-1.5 has-[+div:empty]:hidden"
-        aria-expanded={open}
         aria-pressed={open || active}
-        onClick={() => setOpen((v) => !v)}
       >
         <SlidersHorizontal size={13} aria-hidden />Filters{active ? " · on" : ""}
       </button>
-      <div className={open ? "contents" : "max-sm:hidden sm:contents"}>{children}</div>
-    </>
+      <div className={open ? "phone-filters sm:contents" : "max-sm:hidden sm:contents"}>{children}</div>
+    </div>
   );
 }
 
@@ -270,11 +268,11 @@ export function MoreFilters({ active, withExport = false, children }: { active: 
   }, [open, triggerProps.ref]);
   return (
     // a phone shows them in its folded "Filters" with the rest (no popover off the screen's edge)
-    <div {...rootProps} className="relative max-sm:contents">
+    <div {...rootProps} className="filter-menu relative max-sm:contents">
       <button {...triggerProps} className="chip-toggle inline-flex items-center gap-1.5 whitespace-nowrap max-sm:hidden" aria-pressed={active > 0}>
-        <SlidersHorizontal size={13} aria-hidden />More filters{active ? ` · ${active}` : ""}
+        <SlidersHorizontal size={13} aria-hidden />Filters{active > 0 && <span className="filter-count">{active}</span>}
       </button>
-      <div role="group" aria-label="More filters" className={`menu-panel max-sm:contents sm:absolute ${alignEnd ? "sm:right-0" : "sm:left-0"} sm:top-[calc(100%+8px)] sm:z-40 sm:w-[24rem] sm:flex-col sm:items-start sm:gap-3 sm:rounded-xl sm:border sm:bg-surface sm:p-3 sm:text-foreground sm:shadow-xl ${open ? "sm:flex" : "sm:hidden"}`}>
+      <div role="group" aria-label="More filters" className={`menu-panel filter-panel max-sm:contents sm:absolute ${alignEnd ? "sm:right-0" : "sm:left-0"} sm:top-[calc(100%+8px)] sm:z-40 sm:w-[min(21rem,calc(100vw-24px))] sm:flex-col sm:items-stretch sm:gap-3 sm:rounded-xl sm:border sm:bg-surface sm:p-3 sm:text-foreground sm:shadow-xl ${open ? "sm:flex" : "sm:hidden"}`}>
         {children}
         {withExport && <span className="flex items-center gap-2 text-sm"><span className="filter-label">Export the table</span><TableExport /></span>}
       </div>
@@ -285,7 +283,6 @@ export function MoreFilters({ active, withExport = false, children }: { active: 
 export function FilterBar({
   children,
   head,
-  scope,
   actions,
   count,
   total,
@@ -300,8 +297,6 @@ export function FilterBar({
   children: React.ReactNode;
   /** An optional first row above the filters: the view switch and search. */
   head?: React.ReactNode;
-  /** The filters picked, as chips that clear (TrackerScope): after the head, in sight on a phone too. */
-  scope?: React.ReactNode;
   /** The page's actions (export, print), at the end of the first row. */
   actions?: React.ReactNode;
   count: number;
@@ -323,9 +318,8 @@ export function FilterBar({
     </span>
   );
   const reset = showReset && hasActive && (
-    <button type="button" onClick={onReset} className="btn btn-ghost btn-sm justify-self-start">
+    <button type="button" onClick={onReset} className="btn btn-ghost btn-sm justify-self-start filter-reset" title="Reset filters" aria-label="Reset filters">
       <FilterX size={13} />
-      Reset filters
     </button>
   );
   if (head || actions) {
@@ -335,12 +329,11 @@ export function FilterBar({
     return (
       <LiftedBar className="no-print toolbar toolbar-row">
         {head}
-        {scope}
         <PhoneFold active={hasActive}>
           {children}
         </PhoneFold>
         {reset}
-        <span className="ms-auto flex flex-wrap items-center gap-2">
+        <span className="toolbar-actions ms-auto flex flex-wrap items-center gap-2">
           {showCount && countText}
           {actions}
           {exportHere && <TableExport rows={exportRows} />}
@@ -353,7 +346,6 @@ export function FilterBar({
     // phones get one column — the search, then each filter the screen's
     // width, one under the other; ≥sm it flows as the usual inline bar
     <LiftedBar className="no-print toolbar toolbar-row grid grid-cols-1 items-end sm:flex sm:items-center">
-      {scope}
       {children}
       {showCount && <span className="col-span-full sm:col-span-1 sm:mr-auto">{countText}</span>}
       {hasActive && <span className={showCount ? "" : "sm:ml-auto"}>{reset}</span>}

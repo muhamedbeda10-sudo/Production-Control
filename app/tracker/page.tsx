@@ -20,7 +20,8 @@ import { factoryDayISO } from "@/lib/domain/dates";
 import { getUserPrefs } from "@/lib/server/userPrefs";
 import { LV_TRACKER_PREF_KEYS, TRACKER_PREF_KEYS } from "@/lib/domain/userPrefs";
 import { openFirst } from "@/lib/domain/trackerSummary";
-import { bomsWithNoPartsMap } from "@/lib/server/partsMap";
+import { bomsWithoutMap } from "@/lib/tracking/partsMap";
+import { trackerFocus } from "@/lib/tracking/readiness";
 import type { User } from "@prisma/client";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 
@@ -94,6 +95,7 @@ export default async function TrackerPage({
         <LvTrackerTable
           line={line}
           {...lvView}
+          account={user?.id ?? 0} focus={trackerFocus(eng,line,sees.delivered)}
           prefs={lvPrefs}
           // the numbers are the engine's: recorded through Record papers only (Beda 09-12, the one count), never typed here
           barTools={barTools}
@@ -130,13 +132,14 @@ export default async function TrackerPage({
   const [eng, prefs, barTools] = await Promise.all([engineTracker(), getUserPrefs(user?.id, TRACKER_PREF_KEYS), barToolsFor(user, "TR")]);
   const view = openFirst(eng?.tr ?? [], sp.closed === "1");
   // the BOMs with no parts map (#268): their Parts # papers make no units
-  const noPartsMap = await bomsWithNoPartsMap(view.rows.map((r) => r.bom)).catch(() => []);
+  const noPartsMap = eng ? bomsWithoutMap(eng.pmap, view.rows.map((r) => r.bom)) : [];
   return (
     <>
       <RememberLastVisit storageKey="tracker:last" keepLine forget={SHEET_FORGETS} />
       <PrintHeader title="Plan Tracker — Monthly" />
       <MasterTrackerTable
         {...view}
+        account={user?.id ?? 0} focus={trackerFocus(eng,line,sees.delivered)}
         noPartsMap={noPartsMap}
         prefs={prefs}
         seeDelivered={sees.delivered}
