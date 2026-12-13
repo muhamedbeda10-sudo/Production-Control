@@ -11,11 +11,10 @@ const h = vi.hoisted(() => ({
     session: { deleteMany: vi.fn() },
   },
   settings: vi.fn(),
-  transaction: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/db", () => ({ prisma: { ...h.prisma, appState: { findUnique: h.settings }, $transaction: h.transaction } }));
+vi.mock("@/lib/db", () => ({ prisma: { ...h.prisma, appState: { findUnique: h.settings } } }));
 
 import { runClock } from "@/lib/server/clock";
 
@@ -26,7 +25,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   for (const d of deletes()) d.mockResolvedValue({ count: 0 });
   h.settings.mockResolvedValue(null);
-  h.transaction.mockImplementation(async (ops: unknown[]) => Promise.all(ops));
 });
 
 describe("the app's clock", () => {

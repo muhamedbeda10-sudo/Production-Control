@@ -47,7 +47,7 @@ vi.mock("@/lib/server/paperIntake", () => ({
   paperSourceOf: (files: { name: string }[], i: number, source = "") => (i < 0 ? source : files[i]?.name || "an uploaded file"),
   recordPaperRows: async (rows: unknown, by: { name: string }, how: unknown) => { h.recorded.push({ rows, by: by.name, how }); return { log: 1, att: 0, recording: 9, replaced: 0 }; },
 }));
-vi.mock("@/lib/server/ai/chatPhotos", () => ({ keptPhoto: async (...a: unknown[]) => { h.photoAsked.push(a); return h.photo; } }));
+vi.mock("@/lib/server/ai/apiPhotos", () => ({ keptPhoto: async (...a: unknown[]) => { h.photoAsked.push(a); return h.photo; } }));
 vi.mock("@/lib/server/waitingPapers", () => ({
   openWaitingPaper: async () => h.waiting,
   waitingPaperClosed: async () => h.closed,

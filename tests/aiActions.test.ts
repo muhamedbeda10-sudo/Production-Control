@@ -80,7 +80,7 @@ describe("a proposal", () => {
   it("saves a card under the model's call, valid to the end of the factory day, and does nothing else", async () => {
     const r = await tool.run({ n: 2 }, ctx);
     expect(r.ok).toBe(true);
-    expect(r.text).toContain("NOTHING has been done");
+    expect(r.text).toContain("NOTHING has changed yet: POST /api/v1/cards/1");
     expect(r.action).toMatchObject({ id: 1, toolUseId: "toolu_1", title: "Do it 2 times", status: "proposed", expiresAtISO: "2026-12-04T22:00:00.000Z" });
     expect(h.rows.get(1)).toMatchObject({ userId: 7, tool: "propose_thing", input: { n: 2 }, snapshot: { data: "v1" } });
     expect(ran).toEqual([]);

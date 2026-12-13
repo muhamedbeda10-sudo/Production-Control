@@ -1,5 +1,5 @@
 import { apiAnswer, apiBytes, apiCall, apiRefusal } from "@/lib/server/apiTokens";
-import { keepApiPhoto } from "@/lib/server/ai/chatPhotos";
+import { keepApiPhoto } from "@/lib/server/ai/apiPhotos";
 import { AI_PHOTO_MAX_BYTES } from "@/lib/domain/photoOutput";
 import { formatNumber } from "@/lib/domain/format";
 

@@ -8,9 +8,10 @@
 ALTER TABLE "AiAction" DROP CONSTRAINT "AiAction_conversationId_fkey";
 DROP INDEX "AiAction_conversationId_idx";
 ALTER TABLE "AiAction" DROP COLUMN "conversationId", DROP COLUMN "reportedAt";
--- a chat's files go with the chat: what is left is the photos sent through the API (POST /api/v1/files), the only
--- ones propose_record_papers takes (a paper recorded off a chat photo keeps its own copy under uploads/papers)
-DELETE FROM "AiFile" WHERE "conversationId" IS NOT NULL;
+-- a chat's files go with the chat (attached to a question or not): what is left is the photos sent through the API
+-- (POST /api/v1/files, named api-…), the only ones propose_record_papers takes (a paper recorded off a chat photo
+-- keeps its own copy under uploads/papers)
+DELETE FROM "AiFile" WHERE "conversationId" IS NOT NULL OR "name" NOT LIKE 'api-%';
 ALTER TABLE "AiFile" DROP CONSTRAINT "AiFile_conversationId_fkey";
 DROP INDEX "AiFile_conversationId_idx";
 ALTER TABLE "AiFile" DROP COLUMN "conversationId", DROP COLUMN "tokens";

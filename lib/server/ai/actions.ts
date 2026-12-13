@@ -47,7 +47,7 @@ export function proposeTool<I>(def: ActionDef<I>): ReadTool<I> & { action: Actio
       }));
       return {
         ok: true,
-        text: `Approval card #${row.id} is shown to the person under your answer: "${proposal.title}". NOTHING has been done yet: it runs only when they tap Approve (valid until the end of today, and only while the data it was made on stays the same). Say in a line or two what it will do and that it waits for their tap — never that it is done. Its outcome is told to you at their next question.`,
+        text: `Card #${row.id} prepared: "${proposal.title}". NOTHING has changed yet: POST /api/v1/cards/${row.id} with {"approve": true} runs it (today only, while its data still reads as the card shows), {"approve": false} closes it.`,
         action: actionCard(row, ctx.now),
       };
     },

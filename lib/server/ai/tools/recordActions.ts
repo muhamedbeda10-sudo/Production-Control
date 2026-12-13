@@ -3,7 +3,7 @@ import { actorOf } from "@/lib/server/access";
 import { inputsStamp, logRowCells, logView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
 import { intakeVocabInForce } from "@/lib/server/intakeVocab";
 import { checkPaperRows, paperRowFlags, paperSourceOf, recordPaperRows, type PaperFile } from "@/lib/server/paperIntake";
-import { keptPhoto } from "@/lib/server/ai/chatPhotos";
+import { keptPhoto } from "@/lib/server/ai/apiPhotos";
 import { linkWaitingRecording, openWaitingPaper, waitingPaperClosed } from "@/lib/server/waitingPapers";
 import { storePaper } from "@/lib/server/uploads";
 import { photoExt } from "@/lib/domain/uploadFiles";
@@ -21,7 +21,7 @@ import type { AiActionChange as AiActionChangeRow } from "@/lib/domain/aiActions
 import type { NumberSchema } from "@/lib/domain/aiInput";
 import type { ActionDef, ReadTool } from "./types";
 
-// Recording and the Log, as the assistant does them for the person (ADR 0061): it records papers typed in the chat and
+// Recording and the Log, as the assistant does them for the person (ADR 0061): it records papers typed through the API and
 // fixes, voids or puts back recorded rows — each a card prepared by the screens' own checks (Record papers'
 // lib/server/paperIntake.ts, the Log's reviewLogChange) and, approved, saved by the screens' own writes as that person,
 // marked in Change history as the assistant's. It reads the lists a row is checked against and the Log's rows.
@@ -152,7 +152,7 @@ const ROW_FIELDS = {
 
 const recordPapers: ActionDef<RecordIn> = {
   name: "propose_record_papers", title: "Record production", access: "papers.record", screens: TRACKING_SCREENS,
-  description: "PROPOSE recording production and / or attendance the person typed in the chat (a paper's lines, a quantity made, a department's people), as Record papers records a paper — all three lines TR, LV and MB, by machine and Parts #. It changes nothing by itself: it shows the person an approval card with every row and the MOs whose figures move; the rows are recorded only when they tap Approve, as them, checked again then. Write each field exactly as get_recording_lists has it. A row the person gave no day or shift for takes the shift running now (the card shows it). A refusal says which row and why: fix the row, or ask the person (a row ahead of the stage before needs their reason in ahead_reason; a row already recorded or a possible re-read needs their yes in record_anyway; a department's attendance already recorded is replaced only with replace).",
+  description: "PROPOSE recording production and / or attendance read off a paper (a paper's lines, a quantity made, a department's people), as Record papers records a paper — all three lines TR, LV and MB, by machine and Parts #. It changes nothing by itself: it shows the person an approval card with every row and the MOs whose figures move; the rows are recorded only when they tap Approve, as them, checked again then. Write each field exactly as get_recording_lists has it. A row the person gave no day or shift for takes the shift running now (the card shows it). A refusal says which row and why: fix the row, or ask the person (a row ahead of the stage before needs their reason in ahead_reason; a row already recorded or a possible re-read needs their yes in record_anyway; a department's attendance already recorded is replaced only with replace).",
   schema: {
     type: "object", additionalProperties: false,
     properties: {

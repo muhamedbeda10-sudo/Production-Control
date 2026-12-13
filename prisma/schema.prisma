@@ -739,7 +739,7 @@ model AiFile {
   userId         Int
   user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   name           String
-  kind           String // image (older rows: excel | csv | pdf from the old chat)
+  kind           String // image
   type           String // the media type it is kept as
   size           Int
   sha256         String

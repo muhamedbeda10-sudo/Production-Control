@@ -9,17 +9,6 @@ import { addDaysISO } from "@/lib/domain/dateSlicer";
 export const AI_ACTION_STATUSES = ["proposed", "executing", "executed", "failed", "rejected", "stale", "expired", "undone"] as const;
 export type AiActionStatus = (typeof AI_ACTION_STATUSES)[number];
 
-export const AI_ACTION_STATUS_LABEL: Readonly<Record<AiActionStatus, string>> = {
-  proposed: "Waiting for your approval",
-  executing: "Running",
-  executed: "Done",
-  failed: "Failed",
-  rejected: "Rejected",
-  stale: "Out of date — the data changed",
-  expired: "Expired",
-  undone: "Undone",
-};
-
 /** A status as the Change history says it happened. */
 export const AI_ACTION_DONE_WORDS: Readonly<Record<AiActionStatus, string>> = {
   proposed: "Proposed", executing: "Approved", executed: "Done", failed: "Approved, failed", rejected: "Rejected",
@@ -27,7 +16,7 @@ export const AI_ACTION_DONE_WORDS: Readonly<Record<AiActionStatus, string>> = {
 };
 
 /** A card left running past this long never reported back (a restart in the middle). */
-export const STUCK_MS = 10 * 60_000;
+const STUCK_MS = 10 * 60_000;
 export const STUCK_ERROR = "The change did not report back — check the screen it was made on before trying again.";
 
 /** One line of what a card changes: what it is now and what it becomes. */
