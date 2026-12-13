@@ -8,7 +8,7 @@ import { naturalWidth } from "@/components/AiTableBlock";
 import { useAsk } from "@/components/DataTable";
 import { PrintHeader } from "@/components/PrintHeader";
 import { AI_REPORT_TITLE_MAX, asksForSuggestions, printPartsOf, printableOf, reportTitleOf, type AiPrintMode } from "@/lib/domain/aiAnswer";
-import { oneLine } from "@/lib/domain/aiExplain";
+import { oneLine } from "@/lib/domain/text";
 import { AI_PRINT_PAGES, printFit, type AiPrintPage } from "@/lib/domain/aiPrintFit";
 
 // One AI report or answer on paper — or a PDF through the print dialog —

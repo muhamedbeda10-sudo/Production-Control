@@ -20,8 +20,8 @@ import { trimHistory } from "@/lib/domain/aiHistory";
 
 type ContentBlockParam = Anthropic.Beta.Messages.BetaContentBlockParam;
 
-// One question to the assistant, whatever it came through (ADR 0064): the app's chat streams it
-// (app/api/ai/chat/route.ts), WhatsApp collects it (lib/server/whatsapp/inbound.ts). Both open the turn here — the
+// One question to the assistant from WhatsApp (ADR 0064; the app's chat left with ADR 0077, this goes with #592):
+// WhatsApp collects it (lib/server/whatsapp/inbound.ts) and opens the turn here — the
 // access and the month's caps checked before anything is spent, one question at a time per person — and run it here:
 // the same tools as that person, the same context, and the question, the answer and what it cost kept when it ends.
 
@@ -42,7 +42,6 @@ export interface OpenTurn {
   effort: string;
   maxCalls: number;
   apiKey: string;
-  actionsPaused: boolean;
 }
 
 /** A question's place, taken before anything is spent: the person may ask, the conversation is theirs (or a new one
@@ -70,7 +69,7 @@ export async function openTurn(o: { user: User; conversationId?: number | null; 
   if (!reservation) return fail(429, "One question at a time — wait for the answer, then ask again.");
   return {
     ok: true, user: o.user, conversation: reservation.conversation, usage: reservation.usage, earlier: existing?.messages ?? [],
-    model, effort, maxCalls, apiKey, actionsPaused: settings.actionsPaused,
+    model, effort, maxCalls, apiKey,
   };
 }
 
@@ -113,7 +112,7 @@ export async function prepareTurn(turn: OpenTurn, o: TurnAsk) {
   const now = new Date();
   const hidden = hiddenTabsOf(user);
   const [line, decided] = await Promise.all([getActiveLine(), unreportedActions(conversation.id)]);
-  const tools = toolsFor({ hidden, actionsPaused: turn.actionsPaused, user });
+  const tools = toolsFor({ hidden, user });
   // the old look-ups' big results folded (lib/domain/aiHistory) — the chat as kept is not touched
   const kept = turn.earlier.map((m) => ({ role: m.role as AiMessageParam["role"], content: m.content as unknown as AiMessageParam["content"] }));
   const history: AiMessageParam[] = trimHistory(kept);

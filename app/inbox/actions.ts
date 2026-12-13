@@ -4,13 +4,16 @@ import { prisma } from "@/lib/db";
 import { action } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
 import { pushPublicKey, readSubscription } from "@/lib/server/push";
-import { inboxHead, inboxPopups } from "@/lib/server/inbox";
+import { inboxData, inboxHead, inboxPopups } from "@/lib/server/inbox";
 import { noInput } from "@/lib/schemas/common";
 import { deleteItemsSchema, markReadSchema, removeDeviceSchema, saveDeviceSchema } from "@/lib/schemas/inbox";
 
 // A person's own inbox — the reminders and messages the app sent them — and
 // the devices they turned notifications on for. Each person reads, marks
 // and clears only their own.
+
+/** The whole inbox, newest first, for its page and its window. */
+export const loadInbox = action(noInput, "signedIn", async (_, { user }) => inboxData(user.id), "open the inbox");
 
 /** The bell's number and the newest unread item — polled while the app is open. */
 export const pollInbox = action(noInput, "signedIn", async (_, { user }) => inboxHead(user.id), "read the inbox");

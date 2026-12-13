@@ -22,7 +22,7 @@
 //               (AI assistant settings → Models).
 
 import { AI_CALLS_RANGE, DEFAULT_AI_MODEL, aiModel, isAiEffort, type AiEffort } from "./ai";
-import { oneLine } from "./aiExplain";
+import { oneLine } from "./text";
 import { calloutOf, sectionOf, withoutLeadingEmoji } from "./aiTable";
 
 export const AI_FOLLOWUPS_MAX = 3;

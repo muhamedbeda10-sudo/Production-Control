@@ -5,7 +5,7 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { pageTone } from "@/lib/domain/pageTone";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Menu, X, LogOut, Search, Bot, ChevronUp, ChevronDown } from "lucide-react";
+import { Menu, X, LogOut, Search, ChevronUp, ChevronDown } from "lucide-react";
 import { appNav, navHere, navSearchPages, type NavPage, type NavSection, type SectionId } from "@/lib/domain/appNav";
 import { mainHref, tabTap } from "@/lib/domain/navBar";
 import { MenuRow, NAV_ICON } from "@/components/NavBits";
@@ -14,7 +14,6 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { InstallApp } from "@/components/InstallApp";
 import { useCanSee } from "@/components/TabAccess";
 import { InboxBell } from "@/components/InboxBell";
-import { useAiPanel } from "@/components/AiPanel";
 import { useInboxPanel } from "@/components/InboxPanel";
 import { useGlobalSearch } from "@/components/useGlobalSearch";
 import type { SearchPage } from "@/lib/domain/globalSearch";
@@ -24,8 +23,8 @@ import { signOut } from "@/lib/signOut";
 import { Drawer } from "@/components/Modal";
 import { toneAt } from "@/lib/domain/tones";
 
-/** The phone's bottom bar, in its order (ADR 0059); Setup is behind More. */
-const BOTTOM_SECTIONS: readonly SectionId[] = ["assistant", "tracking", "planning"];
+/** The phone's bottom bar, in its order (ADR 0078); Setup is behind More. */
+const BOTTOM_SECTIONS: readonly SectionId[] = ["tracking", "planning"];
 /** The sections whose pages show either line: a link between them keeps the line on screen. */
 const LINE_SECTIONS: ReadonlySet<SectionId> = new Set(["tracking"]);
 
@@ -61,12 +60,9 @@ const INBOX: SearchPage = { href: "/inbox", label: "Inbox" };
 
 export function AppNav({
   user,
-  ai = false,
   inbox = { unread: 0, any: false },
 }: {
   user: NavUser;
-  /** The AI assistant is open to this person (lib/server/ai/access). */
-  ai?: boolean;
   /** The inbox's unread count, and whether anything was ever sent to them. */
   inbox?: { unread: number; any: boolean };
 }) {
@@ -75,13 +71,6 @@ export function AppNav({
   // the page's colour, by its area — the table heads, bars and headings follow it (app/globals.css, html[data-tone])
   const tone = pageTone(pathname);
   useEffect(() => { document.documentElement.dataset.tone = tone; }, [tone]);
-  // on the assistant's own pages it is already full size: the bar's buttons go there as links
-  const aiPage = pathname === "/ai" || pathname.startsWith("/ai/");
-  const panelCtx = useAiPanel();
-  const panel = aiPage ? null : panelCtx;
-  const aiOn = aiPage || !!panel?.shown;
-  const aiTile = `nav-ai ${aiOn ? "nav-ai-on" : ""}`;
-  const aiFace = <span className="nav-ai-face"><Bot size={18} aria-hidden /></span>;
   const inboxPanel = useInboxPanel();
 
   // the line on screen — which of painting's two queues is lit
@@ -90,7 +79,7 @@ export function AppNav({
   const canSee = useCanSee();
   // the one menu (lib/domain/appNav): sections, their pages, a page's views — and what the address lights
   const sections = appNav(
-    { canSee, isAdmin: user.isAdmin, isOwner: !!user.isOwner, perms: user.perms, ai },
+    { canSee, isAdmin: user.isAdmin, isOwner: !!user.isOwner, perms: user.perms },
     { pathname, search: searchParams.toString(), line },
   );
   const here = navHere(sections);
@@ -181,7 +170,7 @@ export function AppNav({
   ];
   const search = useGlobalSearch(searchPages, user.id);
 
-  // the phone's bottom bar: the assistant and the two priorities a thumb reaches, then More (the drawer)
+  // the phone's bottom bar: the two priorities a thumb reaches, then More (the drawer)
   const bottomSections = BOTTOM_SECTIONS.map((id) => sections.find((s) => s.id === id)).filter((s): s is NavSection => !!s);
   const sheetSection = sheet ? bottomSections.find((s) => s.id === sheet) ?? null : null;
   /** A section's entry in the sidebar: a link to the page it opens on, and under it — while the sidebar is open —
@@ -271,7 +260,7 @@ export function AppNav({
       </nav>
     </aside>
 
-    {/* ===== the top bar: where you are, search, the assistant, the inbox, the account ===== */}
+    {/* ===== the top bar: where you are, search, the inbox, the account ===== */}
     <header className="app-top no-print">
       {/* where you are: the page's name, then its views (their lists are in the sidebar) */}
       <TopPlace here={here} name={onInbox ? INBOX.label : undefined} go={here ? go(here.section) : (h) => h} />
@@ -286,13 +275,6 @@ export function AppNav({
           <span className="top-search-text">Search…</span>
           <kbd className="top-kbd">Ctrl K</kbd>
         </button>
-        {/* the AI assistant, opening its window (components/AiPanel) — on its
-            own pages, where it is already full size, a link there */}
-        {ai && (panel ? (
-          <button type="button" onClick={() => panel.toggle()} className={aiTile} aria-expanded={aiOn} aria-label="AI assistant" title="AI assistant">{aiFace}</button>
-        ) : (
-          <Link href="/ai" className={aiTile} aria-current={aiPage ? "page" : undefined} aria-label="AI assistant" title="AI assistant">{aiFace}</Link>
-        ))}
         {/* the inbox — alerts and reports — for everyone. It opens as a window of its own. */}
         <InboxBell
           initial={inbox.unread}
@@ -361,7 +343,7 @@ export function AppNav({
       {search.modal}
     </header>
 
-    {/* ===== the phone's bottom bar (below a laptop): the assistant, Tracking, Planning, and More (the drawer) ===== */}
+    {/* ===== the phone's bottom bar (below a laptop): Tracking, Planning, and More (the drawer) ===== */}
     <nav className="app-bottom no-print" aria-label="Sections">
       {bottomSections.map((s) => {
         const tap = tabTap(s.pages, s.on);

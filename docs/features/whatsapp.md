@@ -39,7 +39,7 @@ Until the factory has its own SIM. Hermes on the server holds Beda's WhatsApp as
 
 8. WhatsApp → **Configuration** → Webhook: Callback URL `https://atc.bedaaps.tech/api/whatsapp`, Verify token = `WHATSAPP_VERIFY_TOKEN`; *Verify and save*; subscribe the **messages** field.
 9. Put the app **Live** (App mode; Meta asks for a privacy policy address).
-10. In the app: Setup › **Users** › Permissions of each supervisor → **WhatsApp number** (with the country code) → Save; Setup › Users › **Feature flags** → *Assistant on WhatsApp*: Owner only first, then chosen accounts, then everyone. The person also needs the assistant on (AI settings).
+10. In the app: Setup › **Users** › Permissions of each supervisor → **WhatsApp number** (with the country code) → Save; Setup › Users › **Feature flags** → *Assistant on WhatsApp*: Owner only first, then chosen accounts, then everyone. Until #592 the person also needs the assistant on in the database (an `AiAccess` row; the owner always has it): the AI settings screen left the app with #590 (ADR 0077).
 
 Meta may ask for a payment card: replies to people's messages are free; only messages the app starts (templates) are charged, and this version sends none.
 

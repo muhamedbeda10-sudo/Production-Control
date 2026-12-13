@@ -130,7 +130,7 @@ export class Reorderer {
   } = null;
 
   private announce: (text: string) => void;
-  private openMenu: (e: MouseEvent, target: Element, moves: Moves) => void;
+  private openMenu: (e: MouseEvent, moves: Moves) => void;
   private save: (key: string, value: string) => void;
   /** The heads picked with Ctrl / Shift + click, to hide together. */
   private selected: { table: HTMLTableElement; cols: Set<number>; anchor: number } | null = null;
@@ -139,7 +139,7 @@ export class Reorderer {
 
   constructor(orders: TableOrders, on: {
     announce: (text: string) => void;
-    openMenu: (e: MouseEvent, target: Element, moves: Moves) => void;
+    openMenu: (e: MouseEvent, moves: Moves) => void;
     save: (key: string, value: string) => void;
   }) {
     this.orders = orders;
@@ -638,7 +638,7 @@ export class Reorderer {
     const h = this.movableHead(e, FIELD);
     if (!h) return;
     if (this.selected && (this.selected.table !== h.table || !this.selected.cols.has(h.col))) this.clearSelection();
-    this.openMenu(e, h.th, this.moves(h.table, h.col, h.model));
+    this.openMenu(e, this.moves(h.table, h.col, h.model));
   };
 
   // ---- dragging a head ----

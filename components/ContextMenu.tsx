@@ -3,10 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { Sparkles, type LucideIcon } from "lucide-react";
-import { useAiPanel } from "@/components/AiPanel";
-import { pageName, readAiTarget } from "@/lib/aiTarget";
-import type { AiTarget } from "@/lib/domain/aiExplain";
+import type { LucideIcon } from "lucide-react";
 import { toneAt } from "@/lib/domain/tones";
 import { menuKeyTarget } from "@/lib/domain/keyNav";
 
@@ -14,9 +11,6 @@ import { menuKeyTarget } from "@/lib/domain/keyNav";
 // list of entries built at open time — so a new action is one more entry,
 // not another button squeezed into the Status cell. An entry can ask for a
 // line of text first (a reason) before it runs.
-//
-// Every menu ends with "Ask AI" for whoever has the assistant: it explains
-// the row (or whatever it was opened on) in a new chat, answered at once.
 //
 // Manners: it opens at the pointer and stays inside the viewport; Escape, a
 // click elsewhere, a scroll or a resize close it; Enter submits a prompt.
@@ -42,17 +36,15 @@ export interface MenuAt<T> {
   x: number;
   y: number;
   payload: T;
-  /** What it was opened on — read for "Ask AI" only if it is picked. */
-  target: Element | null;
 }
 
 /** The open/close state of one menu: `open(e, payload)` goes on the row's
  *  onContextMenu (or a ⋯ button's onClick), `menu` is what to render. */
 export function useContextMenu<T>() {
   const [menu, setMenu] = useState<MenuAt<T> | null>(null);
-  const open = (e: { preventDefault: () => void; clientX: number; clientY: number; target?: EventTarget | null }, payload: T) => {
+  const open = (e: { preventDefault: () => void; clientX: number; clientY: number }, payload: T) => {
     e.preventDefault();
-    setMenu({ x: e.clientX, y: e.clientY, payload, target: e.target instanceof Element ? e.target : null });
+    setMenu({ x: e.clientX, y: e.clientY, payload });
   };
   const close = useCallback(() => setMenu(null), []);
   return { menu, open, close };
@@ -63,24 +55,7 @@ const MENU_ITEM = "[role=menuitem]:not([disabled])";
 const isSep = (e: MenuEntry): e is { sep: true } => "sep" in e;
 const isHeading = (e: MenuEntry): e is { heading: string } => "heading" in e;
 
-/** "Ask AI": a new chat about what `read` finds — a chip over an empty box,
- *  for the person to type what they want to know about it and send —
- *  null for someone without the assistant, or with nothing to read. */
-export function useAskAiEntry(read: (() => AiTarget | null) | null): MenuAction | null {
-  const ai = useAiPanel();
-  if (!read || !ai?.canAsk) return null;
-  return {
-    key: "ask-ai", label: "Ask AI", icon: Sparkles, hint: "Ask about this — type your question, or send as it is to have it explained",
-    onSelect: () => {
-      const t = read();
-      if (t) ai.askAbout(t, pageName());
-    },
-  };
-}
-
-export function ContextMenu({ x, y, entries: own, target, onClose }: { x: number; y: number; entries: MenuEntry[]; target?: Element | null; onClose: () => void }) {
-  const askAi = useAskAiEntry(target ? () => readAiTarget(target) : null);
-  const entries: MenuEntry[] = askAi ? [...own, ...(own.length ? [{ sep: true } as const] : []), askAi] : own;
+export function ContextMenu({ x, y, entries, onClose }: { x: number; y: number; entries: MenuEntry[]; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
   const [asking, setAsking] = useState<MenuAction | null>(null);

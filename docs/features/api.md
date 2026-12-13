@@ -10,7 +10,7 @@ A program outside the browser (a Claude session, a script) works the app as one 
 
 ## Calls
 
-All answers are JSON; a refusal is `{ error, code }` with its status (401 token, 403 a right or the assistant off for the account, 404 unknown, 400 input, 409 a card that cannot run now (paused, stale), 413 too large, 415 not a photo, 429 over 120 calls a minute, 422 a tool that could not answer). The API is the assistant's tools: the account must have the assistant on (Users, AI assistant; the owner always).
+All answers are JSON; a refusal is `{ error, code }` with its status (401 token, 403 a right or a screen the account lacks, 404 unknown, 400 input, 409 a card that cannot run now (stale, a screen gone), 413 too large, 415 not a photo, 429 over 120 calls a minute, 422 a tool that could not answer). The API is the assistant's tools; the token is the only gate (ADR 0077: no assistant switch, allowance or pause), and the account's screens and rights decide which tools are open to it.
 
 | Call | What |
 |---|---|
@@ -30,4 +30,4 @@ curl -s -X POST https://atc.bedaaps.tech/api/v1/tools/get_log_rows -H 'content-t
 curl -s -X POST https://atc.bedaaps.tech/api/v1/cards/123 -H 'content-type: application/json' -d '{"approve":true}'
 ```
 
-A change is always a card first: call the `propose_*` tool, read its `card` (title, changes, risk), then decide it. Only cards made through the API are decided here; one made in the app's chat or on WhatsApp waits for the person there. Every change is in Change history under the account, marked AI. Never accounts, rights, settings or flags (ADR 0061).
+A change is always a card first: call the `propose_*` tool, read its `card` (title, changes, risk), then decide it. Only cards made through the API are decided here; one made on WhatsApp waits for the person there. Every change is in Change history under the account, marked AI. Never accounts, rights, settings or flags (ADR 0061).

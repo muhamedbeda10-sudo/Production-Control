@@ -13,7 +13,6 @@ import { SheetButton, TableFrame, useSheet } from "@/components/DataTable";
 import { useConfirm } from "@/components/dialogs";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { Avatar } from "@/components/UserMenu";
-import { usdText } from "@/lib/domain/ai";
 import { whatsappText } from "@/lib/domain/whatsapp";
 import { formatDate } from "@/lib/domain/format";
 import { Badge, IconTag } from "@/components/Badge";
@@ -38,8 +37,6 @@ interface Row {
   createdAt: Date;
   /** Their WhatsApp number (digits with the country code): its messages reach the assistant as them (ADR 0064). */
   whatsapp: string | null;
-  /** The AI assistant: may they use it, their monthly allowance, this month's spend. */
-  ai: { enabled: boolean; monthlyUsd: number; spent: number };
   /** Its API tokens (ADR 0076), newest first. */
   tokens: TokenRow[];
   /** One of them works now. */
@@ -72,7 +69,7 @@ const USER_COLS: SheetCols<Row> = {
   rights: { get: rightsOf, text: (v) => `${v}` },
   status: (u) => (u.active ? "Active" : "Deactivated"),
   screens: { get: hiddenOf, text: (v) => (v ? `${v} hidden` : "All") },
-  ai: (u) => `${u.isOwner ? "Always" : u.ai.enabled ? "On" : "Off"}${u.whatsapp ? " · WhatsApp" : ""}${u.apiActive ? " · API" : ""}`,
+  channels: (u) => [u.whatsapp ? "WhatsApp" : "", u.apiActive ? "API" : ""].filter(Boolean).join(" · ") || "None",
   added: { get: (u) => u.createdAt, text: (v) => (v instanceof Date ? formatDate(v) : "") },
 };
 
@@ -150,17 +147,16 @@ function FormFooter({ msg, children }: { msg: { ok: boolean; text: string } | nu
   );
 }
 
-/** An account's whole access on its form: Admin and the assistant on one
+/** An account's whole access on its form: Admin and WhatsApp on one
  *  row with "Copy from" (another account's rights and screens as a start),
  *  then a card per area and the notifications. */
-function AccessFields({ initial, others, owner, ai, whatsapp, admin: adminDefault = false }: {
+function AccessFields({ initial, others, owner, whatsapp, admin: adminDefault = false }: {
   initial: Access;
   /** The account's WhatsApp number as kept (null = none). */
   whatsapp: string | null;
   /** The other accounts, to copy rights and screens from. */
   others: Row[];
   owner?: boolean;
-  ai: Row["ai"] | null;
   admin?: boolean;
 }) {
   const [access, setAccess] = useState<Access>(initial);
@@ -207,7 +203,6 @@ function AccessFields({ initial, others, owner, ai, whatsapp, admin: adminDefaul
             )}
           </>
         )}
-        <AiNote ai={ai} owner={owner} />
         <WhatsappField number={whatsapp} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -223,22 +218,6 @@ function AccessFields({ initial, others, owner, ai, whatsapp, admin: adminDefaul
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
         {AREAS.map((area) => <AreaCard key={area.id} area={area} access={access} setAccess={setAccess} />)}
         {PERM_ALERTS.length > 0 && <AlertsCard perms={access.perms} onToggle={(k) => setAccess((a) => ({ ...a, perms: toggled(a.perms, k) }))} />}
-      </div>
-    </div>
-  );
-}
-
-/** The assistant is managed on its own page — access, caps and what it may
- *  do for this person. */
-function AiNote({ ai, owner }: { ai: Row["ai"] | null; owner?: boolean }) {
-  return (
-    <div className="text-sm">
-      <span className="field-label">AI assistant</span>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
-        <span className={ai?.enabled || owner ? "text-ok-fg font-semibold" : "text-muted"}>
-          {owner ? "Always on" : ai?.enabled ? `On${ai.monthlyUsd > 0 ? ` · ${usdText(ai.monthlyUsd)}/month` : ""}` : "Off"}
-        </span>
-        <a href="/admin/ai#people" className="underline text-brand-ink font-semibold">Manage on AI settings</a>
       </div>
     </div>
   );
@@ -355,15 +334,9 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
         <td data-label="Screens" className="text-sm tabnum whitespace-nowrap" title={hidden >= TABS.length ? "Every screen is closed: the account sees nothing until screens are ticked" : hidden ? `${hidden} screen${hidden === 1 ? "" : "s"} switched off` : "Every screen"}>
           {hidden >= TABS.length ? <span className="text-warn-fg font-semibold">None open</span> : <>{TABS.length - hidden} / {TABS.length}</>}
         </td>
-        <td data-label="AI assistant" className="text-sm whitespace-nowrap" title={user.ai.enabled && !user.isOwner ? `Spent ${usdText(user.ai.spent)} this month` : undefined}>
-          {user.isOwner ? (
-            <span className="text-muted">Always</span>
-          ) : user.ai.enabled ? (
-            <span className="text-ok-fg font-semibold">On{user.ai.monthlyUsd > 0 ? <span className="text-muted font-normal"> · {usdText(user.ai.monthlyUsd)}/mo</span> : null}</span>
-          ) : (
-            <span className="text-muted">Off</span>
-          )}
-          {user.whatsapp && <span className="block text-xs text-muted ltr" title="Their WhatsApp messages reach the assistant as them">WhatsApp {whatsappText(user.whatsapp)}</span>}
+        <td data-label="Channels" className="text-sm whitespace-nowrap">
+          {!user.whatsapp && !user.apiActive && <span className="text-muted">None</span>}
+          {user.whatsapp && <span className="block text-xs text-muted ltr" title="Their WhatsApp messages reach the app as them">WhatsApp {whatsappText(user.whatsapp)}</span>}
           {user.apiActive && <span className="block text-xs text-muted" title="A program works the app as them through its API">API token</span>}
         </td>
         <td data-label="Status">{user.active ? <Badge tone="success">Active</Badge> : <Badge tone="danger">Deactivated</Badge>}</td>
@@ -431,7 +404,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
             <input type="hidden" name="id" value={user.id} />
             {/* read as the server reads them: an old key shows as the one it became */}
             <ModalSection title="What they see and may change">
-            <AccessFields initial={fromStored(user)} others={others} owner={user.isOwner} ai={user.ai} whatsapp={user.whatsapp} admin={user.isAdmin} />
+            <AccessFields initial={fromStored(user)} others={others} owner={user.isOwner} whatsapp={user.whatsapp} admin={user.isAdmin} />
             </ModalSection>
             <FormFooter msg={perms.msg}>
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setExpanded(false)} disabled={perms.pending}>Close</button>
@@ -494,7 +467,7 @@ export function UsersManager({ users, myId }: { users: Row[]; myId: number }) {
               title="What they see and may change"
               hint="A new account starts closed: every screen off and no rights. Tick the screens and rights this person needs (or copy them from another account); with none ticked they see only a “No screens open to your account” page."
             >
-            <AccessFields initial={{ perms: new Set(), hidden: new Set(TABS.map((t) => t.id)) }} others={users} ai={null} whatsapp={null} />
+            <AccessFields initial={{ perms: new Set(), hidden: new Set(TABS.map((t) => t.id)) }} others={users} whatsapp={null} />
             </ModalSection>
             <FormFooter msg={create.msg}>
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setShowCreate(false)} disabled={create.pending}>Cancel</button>
@@ -520,7 +493,7 @@ function AccountsTable({ users, myId }: { users: Row[]; myId: number }) {
               <th className="text-start">Standing<SheetButton col="standing" name="Standing" /></th>
               <th className="text-start">Rights<SheetButton col="rights" name="Rights" /></th>
               <th className="text-start">Screens<SheetButton col="screens" name="Screens" /></th>
-              <th className="text-start">AI assistant<SheetButton col="ai" name="AI assistant" /></th>
+              <th className="text-start">Channels<SheetButton col="channels" name="Channels" /></th>
               <th className="text-start">Status<SheetButton col="status" name="Status" /></th>
               <th className="text-start">Added<SheetButton col="added" name="Added" /></th>
               <th className="text-end pe-4">Actions</th>
