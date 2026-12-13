@@ -5,6 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 ### Changed
+- **The report's Excel file is light** (#616; TR, LV, MB alike): the same tabs, look, pickers and figures, but its formulas are short (workbook names over the hidden store; a link's text and target kept side by side in the store; the search rows test each cell), and the store's texts are shared strings. A file of one day: 41 MB of XML inside, now 19 MB (1.75 MB zipped, now 1.26 MB); each day of the month adds about 1 MB, was 2. Checked in LibreOffice against the old file for every day x shift, month pick and a few searches: 0 differences. Excel lock re-taken.
 - **WhatsApp papers recorded within minutes** (#614, ADR 0079; TR, LV, MB alike): Hermes goes over the waiting papers every 5 minutes, day and night, so the supervisor's ack now says «هتتسجل في التطبيق خلال دقايق» (was «خلال ساعة»).
 
 ## 2026-12-13 evening (`7bc7e1f`, dev `3d6bf8d` into master: Claude works the whole app through the API (plan files, the report's Excel, accounts and flags), WhatsApp papers wait for Hermes, the chat's tables dropped)
