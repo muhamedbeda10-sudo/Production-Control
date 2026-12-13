@@ -4,8 +4,15 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-13 evening (dev `6885cf1` into master: the chat assistant left the app; the plan page's folder button only where it works)
+
+Deploy notes: no migration (the AI tables stay until #593); no manual backup (Beda 13-12). The app and `atc-planner` (its web build only).
+
 ### Changed
 - **The chat assistant left the app** (#590, ADR 0077, ADR 0078 supersedes 0059 and 0066; TR, LV, MB alike). Gone: the AI assistant page (`/ai`), its window and the top bar's tile, Ask AI on right-click menus and charts, the opening splash, AI assistant settings (`/admin/ai`) and the AI column and allowance on Users (now a Channels column: WhatsApp, API). The menu is Tracking, Planning, Setup; `/` opens the first screen the person sees; the phone bar is Tracking, Planning, More. The API (`/api/v1`) is open to any account its token works as, by its screens and rights (no assistant switch, allowance or pause any more); `GET /api/v1/me` no longer answers `assistant`, and `tools` is always its counts. The inbox stays. WhatsApp keeps working until #592.
+
+### Fixed
+- **The plan page's Open folder button shows only where it works** (#596, TR; LV and MB have no cutting planner): it opens the plan's folder in the file manager, which only the planning PC can do; on the server it answered 403. It now shows only when the planner says it can open a folder.
 
 ## 2026-12-13 afternoon (`0d0ed8d`, dev `cde3682` into master: the app's API for Claude, papers and plan files recorded without AI, the Excel report opens in Excel with its pickers working, the assistant reads PDF / Excel files)
 
