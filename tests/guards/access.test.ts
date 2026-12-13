@@ -39,6 +39,8 @@ const CHANNEL_GATES: Record<string, RegExp> = {
   "app/api/v1/papers/route.ts": /\bapiCall\(/,
   "app/api/v1/papers/[id]/route.ts": /\bapiCall\(/,
   "app/api/v1/papers/[id]/image/route.ts": /\bapiCall\(/,
+  // the report's Excel files (#604): the token, then report.read in lib/server/reportFiles.ts
+  "app/api/v1/reports/[file]/route.ts": /\bapiCall\(/,
 };
 const CHANNEL_ONLY = (f: string) => CHANNEL_GATES[f]?.test(code(f)) ?? false;
 
