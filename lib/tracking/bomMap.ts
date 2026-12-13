@@ -132,7 +132,7 @@ export function bomMapOf(a: {
   const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
   for (const p of papers) {
     if (p.partNos.length) for (const no of new Set(p.partNos)) bump(byNo, `${lc(p.component)}|${no}`);
-    else if (p.kind === "paper") bump(whole, lc(p.component));
+    else if (p.kind === "paper" && !p.partsNo.trim()) bump(whole, lc(p.component));
   }
   const papersOf = (component: string, no: number | null) => (no === null ? 0 : byNo.get(`${lc(component)}|${no}`) ?? 0);
 
