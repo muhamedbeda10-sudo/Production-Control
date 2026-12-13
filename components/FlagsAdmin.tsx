@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Flag, Save } from "lucide-react";
-import { FLAG_STATES, FLAG_STATE_LABEL, type FlagKey, type FlagState } from "@/lib/domain/flags";
+import { FLAG_STATES, FLAG_STATE_LABEL, type FlagAdminRow, type FlagState } from "@/lib/domain/flags";
 import { formatDateTime } from "@/lib/domain/format";
 import { setFeatureFlag } from "@/app/admin/flags/actions";
 import { Note, SectionCard, SettingRow } from "@/components/primitives";
@@ -13,20 +13,6 @@ import { LiftedBar } from "@/components/LiftedBar";
 
 // Admin → Feature flags (ADR 0031): each registered flag in a card — what it does, who it is on for (off, the owner,
 // chosen accounts, everyone), a note, and who changed it last. Saved one flag at a time; Change history keeps each.
-
-export interface FlagAdminRow {
-  key: FlagKey;
-  label: string;
-  description: string;
-  issue: number;
-  kind: "rollout" | "switch";
-  removeBy: string | null;
-  state: FlagState;
-  userIds: number[];
-  note: string;
-  updatedBy: string | null;
-  updatedAt: string | null;
-}
 
 export interface FlagAdminAccount {
   id: number;

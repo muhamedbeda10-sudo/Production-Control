@@ -20,6 +20,7 @@ import { LASER_TIME_TOOLS } from "./laserTimes";
 import { GUIDE_TOOLS } from "./guides";
 import { RECORD_TOOLS } from "./recordActions";
 import { PARTS_TOOLS } from "./partsActions";
+import { ADMIN_TOOLS } from "./adminActions";
 import { toolAllowed, toolOpen, type AiTool, type AnyActionDef } from "./types";
 
 // Every tool the assistant has, grouped by the part of the app it reads —
@@ -32,7 +33,8 @@ import { toolAllowed, toolOpen, type AiTool, type AnyActionDef } from "./types";
 // is decided per person by toolsFor: a tool on a screen hidden from them is closed (its tabs, or its access action's screen).
 
 export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool[] }[] = [
-  { domain: "core", tools: [queryDatabase, ...GUIDE_TOOLS] },
+  // the app's own setup for the owner (accounts, flags, shift hours: ADR 0080) sits with the core: no guide of its own
+  { domain: "core", tools: [queryDatabase, ...GUIDE_TOOLS, ...ADMIN_TOOLS] },
   {
     domain: "planning",
     tools: [...TRACKER_TOOLS, ...BOM_MAP_TOOLS, getTrackerSummary, ...CAPACITY_TOOLS, ...WEEK_PLAN_TOOLS],

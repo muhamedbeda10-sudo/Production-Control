@@ -3,7 +3,6 @@
     "app/admin/flags/actions.ts": 1,
     "app/admin/history/actions.ts": 1,
     "app/admin/plant/actions.ts": 1,
-    "app/admin/settings/actions.ts": 1,
     "app/admin/users/actions.ts": 1,
     "app/admin/workers/actions.ts": 1,
     "app/api/access/route.ts": 1,
@@ -44,7 +43,6 @@
   },
   "old-gates": {
     "app/admin/plant/actions.ts": 9,
-    "app/admin/settings/actions.ts": 1,
     "app/admin/workers/actions.ts": 6,
     "app/api/auth/forward/route.ts": 2,
     "app/api/history/route.ts": 2,

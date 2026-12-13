@@ -1,5 +1,5 @@
 import "server-only";
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 // A secret kept in the database (the Web Push private key, lib/server/push.ts)
 // at rest: AES-256-GCM, under a key that is not in the database — AI_SECRET
@@ -33,4 +33,13 @@ export function decryptSecret(stored: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** A text's seal under the same key: proof the app itself wrote it (a card's hashed password, ADR 0080). */
+export const sealOf = (text: string): string => createHmac("sha256", cipherKey()).update(`atc-seal:${text}`).digest("hex");
+
+/** Whether `seal` is the app's own seal of `text`. */
+export function sealed(text: string, seal: string): boolean {
+  const want = Buffer.from(sealOf(text), "hex"), got = Buffer.from(seal, "hex");
+  return got.length === want.length && timingSafeEqual(got, want);
 }
