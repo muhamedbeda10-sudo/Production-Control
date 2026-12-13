@@ -17,7 +17,7 @@ import { usdText } from "@/lib/domain/ai";
 import { whatsappText } from "@/lib/domain/whatsapp";
 import { formatDate } from "@/lib/domain/format";
 import { Badge, IconTag } from "@/components/Badge";
-import { ApiTokensModal, activeTokens, type TokenRow } from "./ApiTokens";
+import { ApiTokensModal, type TokenRow } from "./ApiTokens";
 
 // The accounts as one table: who, their standing, the rights and screens
 // they have, the assistant, and what to do with each — the permissions (a
@@ -42,6 +42,8 @@ interface Row {
   ai: { enabled: boolean; monthlyUsd: number; spent: number };
   /** Its API tokens (ADR 0075), newest first. */
   tokens: TokenRow[];
+  /** One of them works now. */
+  apiActive: boolean;
 }
 
 /** One account's ticks while the form is open. */
@@ -70,7 +72,7 @@ const USER_COLS: SheetCols<Row> = {
   rights: { get: rightsOf, text: (v) => `${v}` },
   status: (u) => (u.active ? "Active" : "Deactivated"),
   screens: { get: hiddenOf, text: (v) => (v ? `${v} hidden` : "All") },
-  ai: (u) => `${u.isOwner ? "Always" : u.ai.enabled ? "On" : "Off"}${u.whatsapp ? " · WhatsApp" : ""}${activeTokens(u.tokens) ? " · API" : ""}`,
+  ai: (u) => `${u.isOwner ? "Always" : u.ai.enabled ? "On" : "Off"}${u.whatsapp ? " · WhatsApp" : ""}${u.apiActive ? " · API" : ""}`,
   added: { get: (u) => u.createdAt, text: (v) => (v instanceof Date ? formatDate(v) : "") },
 };
 
@@ -362,7 +364,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
             <span className="text-muted">Off</span>
           )}
           {user.whatsapp && <span className="block text-xs text-muted ltr" title="Their WhatsApp messages reach the assistant as them">WhatsApp {whatsappText(user.whatsapp)}</span>}
-          {activeTokens(user.tokens) > 0 && <span className="block text-xs text-muted" title="A program works the app as them through its API">API token</span>}
+          {user.apiActive && <span className="block text-xs text-muted" title="A program works the app as them through its API">API token</span>}
         </td>
         <td data-label="Status">{user.active ? <Badge tone="success">Active</Badge> : <Badge tone="danger">Deactivated</Badge>}</td>
         <td data-label="Added" className="text-sm text-muted tabnum whitespace-nowrap">{formatDate(user.createdAt)}</td>

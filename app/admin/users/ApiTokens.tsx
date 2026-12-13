@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import type { ApiToken } from "@prisma/client";
 import { Copy, Plug } from "lucide-react";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { IconButton, Input, Note, Select } from "@/components/primitives";
-import { Badge } from "@/components/Badge";
+import { Badge, type BadgeTone } from "@/components/Badge";
 import { TableFrame, Th } from "@/components/DataTable";
 import { useConfirm } from "@/components/dialogs";
 import { formatDate, formatDateTime } from "@/lib/domain/format";
@@ -15,25 +16,14 @@ import { makeUserApiToken, revokeUserApiToken } from "./actions";
 // through /api/v1 as this account, with its rights. The owner makes one here (shown once), sees when each was last
 // used, and revokes it. docs/features/api.md says how a session keeps it.
 
-export interface TokenRow {
-  id: number;
-  name: string;
-  hint: string;
-  createdAt: Date;
-  createdBy: string | null;
-  expiresAt: Date;
-  lastUsedAt: Date | null;
-  revokedAt: Date | null;
-}
+/** A token as Users lists it: never its hash. */
+export type TokenRow = Omit<ApiToken, "hash" | "userId">;
 
-const STATE_BADGE: Record<ApiTokenState, { tone: "success" | "neutral" | "danger"; text: string }> = {
+const STATE_BADGE: Record<ApiTokenState, { tone: BadgeTone; text: string }> = {
   active: { tone: "success", text: "Active" },
   expired: { tone: "neutral", text: "Ended" },
   revoked: { tone: "danger", text: "Revoked" },
 };
-
-/** How many of these tokens work now. */
-export const activeTokens = (tokens: readonly TokenRow[], now = new Date()): number => tokens.filter((t) => apiTokenState(t, now) === "active").length;
 
 export function ApiTokensModal({ user, tokens, onClose }: { user: { id: number; name: string; email: string; active: boolean }; tokens: TokenRow[]; onClose: () => void }) {
   const [pending, startTransition] = useTransition();

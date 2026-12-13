@@ -4,7 +4,7 @@
 
 /** Every token starts so: a person (or a scanner) sees what it is. 32 random bytes as hex follow. */
 export const API_TOKEN_PREFIX = "atc_";
-const TOKEN_RE = /^atc_[0-9a-f]{64}$/;
+const TOKEN_RE = new RegExp(`^${API_TOKEN_PREFIX}[0-9a-f]{64}$`);
 
 /** How long a new token is valid, in days: the owner picks one. */
 export const API_TOKEN_DAYS = [30, 90, 365] as const;
@@ -45,7 +45,9 @@ export class CallWindow {
     const kept = (this.calls.get(tokenId) ?? []).filter((t) => t > since);
     const ok = kept.length < this.perMinute;
     if (ok) kept.push(nowMs);
-    this.calls.set(tokenId, kept);
+    // a token that went quiet leaves nothing behind
+    if (kept.length) this.calls.set(tokenId, kept);
+    else this.calls.delete(tokenId);
     return ok;
   }
 }

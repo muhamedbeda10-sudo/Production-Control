@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { cappedBody } from "@/lib/server/cappedBody";
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
 import { movedUrl } from "@/proxy";
@@ -24,32 +25,6 @@ const PLANNER = plannerBase();
 // body is read whole before it goes on, so without a cap one upload could fill the app's memory (audit SEC-7)
 const MAX_BODY = 200 * 1024 * 1024;
 const TOO_LARGE = () => new Response("The upload is larger than Planning takes (200 MB).", { status: 413, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
-
-/** The request's body, read whole up to MAX_BODY; null past it (a chunked body is counted as it comes). */
-async function cappedBody(request: NextRequest): Promise<ArrayBuffer | null> {
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return null;
-  if (!request.body) return new ArrayBuffer(0);
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  const reader = request.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_BODY) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
-    parts.push(value);
-  }
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const p of parts) {
-    out.set(p, at);
-    at += p.byteLength;
-  }
-  return out.buffer;
-}
 
 async function pass(request: NextRequest): Promise<Response> {
   // an old deployment still on Vercel sends every request to the server (as proxy.ts does — /planning skips it)
@@ -84,7 +59,7 @@ async function pass(request: NextRequest): Promise<Response> {
     // the body is read whole and sent with its length: the planner reads a
     // body by its Content-Length alone, so a streamed (chunked) one reached
     // it empty — an upload saved as 0 bytes, every POST's JSON missing
-    const body = hasBody ? await cappedBody(request) : undefined;
+    const body = hasBody ? await cappedBody(request, MAX_BODY) : undefined;
     if (body === null) return TOO_LARGE();
     res = await fetch(url, {
       method: request.method,

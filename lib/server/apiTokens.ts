@@ -1,12 +1,14 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
-import type { ApiToken, User } from "@prisma/client";
+import { randomBytes } from "node:crypto";
+import type { User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { actingAs } from "@/lib/server/auth";
 import { audited } from "@/lib/server/audited";
 import { UserError } from "@/lib/server/errors";
+import { sha256Hex } from "@/lib/server/importFiles";
+import { cappedBody } from "@/lib/server/cappedBody";
 import {
-  API_CALLS_PER_MINUTE, API_LAST_USED_EVERY_MS, API_TOKEN_PREFIX, CallWindow, apiTokenState, bearerToken, tokenHint, type ApiTokenDays,
+  API_CALLS_PER_MINUTE, API_LAST_USED_EVERY_MS, API_MAX_BODY, API_TOKEN_PREFIX, CallWindow, apiTokenState, bearerToken, tokenHint, type ApiTokenDays,
 } from "@/lib/domain/apiTokens";
 
 // API tokens on the server (ADR 0075, #585): the owner makes and revokes them on Users; a request to /api/v1 that
@@ -14,31 +16,27 @@ import {
 // Only the token's sha256 is kept: a copy of the database gives no usable token.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const hashOf = (token: string): string => createHash("sha256").update(token).digest("hex");
-
-/** A token as Users lists it: never its hash. */
-export type ApiTokenRow = Omit<ApiToken, "hash">;
+const hashOf = (token: string): string => sha256Hex(Buffer.from(token));
 
 /** What the log keeps of a token (never its hash). */
-const imageOf = (t: ApiTokenRow) => ({
+const imageOf = (t: { userId: number; name: string; hint: string; expiresAt: Date; revokedAt: Date | null }) => ({
   userId: t.userId, name: t.name, hint: t.hint, expiresAt: t.expiresAt.toISOString(), revokedAt: t.revokedAt?.toISOString() ?? null,
 });
 
-/** A new token for the account `userId`, made by the owner `by`: the token itself, shown once, and its row. */
-export async function makeApiToken(by: Pick<User, "name" | "email">, o: { userId: number; name: string; days: ApiTokenDays }, now = new Date()): Promise<{ token: string; row: ApiTokenRow }> {
+/** A new token for the account `userId`, made by the owner `by`: the token itself, shown once and never kept. */
+export async function makeApiToken(by: Pick<User, "name" | "email">, o: { userId: number; name: string; days: ApiTokenDays }, now = new Date()): Promise<string> {
   const target = await prisma.user.findUnique({ where: { id: o.userId }, select: { email: true, active: true } });
   if (!target) throw new UserError("User not found.");
   if (!target.active) throw new UserError("That account is deactivated: reactivate it before giving it a token.", "forbidden");
   const token = `${API_TOKEN_PREFIX}${randomBytes(32).toString("hex")}`;
-  const row = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     const made = await tx.apiToken.create({
       data: { userId: o.userId, name: o.name, hash: hashOf(token), hint: tokenHint(token), createdBy: by.name || by.email, expiresAt: new Date(now.getTime() + o.days * DAY_MS) },
       omit: { hash: true },
     });
     await audited(tx, { entity: "ApiToken", id: made.id, action: "insert", subject: `${target.email} · ${made.name}`, after: imageOf(made) });
-    return made;
   });
-  return { token, row };
+  return token;
 }
 
 /** The token ends now; a revoked token stays listed (and in the log). */
@@ -52,16 +50,11 @@ export async function revokeApiToken(id: number, now = new Date()): Promise<void
   });
 }
 
-/** Every account's tokens, newest first, for Users. */
-export async function apiTokenRows(): Promise<ApiTokenRow[]> {
-  return prisma.apiToken.findMany({ orderBy: { id: "desc" }, omit: { hash: true } });
-}
-
 // ---- a request to /api/v1 ----
 
 const calls = new CallWindow();
 
-const noStore = { "Cache-Control": "no-store" };
+const noStore = { "Cache-Control": "private, no-store" };
 /** An /api/v1 refusal: `{ error, code }` with its status. */
 export const apiRefusal = (status: number, code: string, error: string): Response => Response.json({ error, code }, { status, headers: noStore });
 /** An /api/v1 answer. */
@@ -76,8 +69,9 @@ export async function apiCall(request: Request, fn: (user: User) => Promise<Resp
   const row = await prisma.apiToken.findUnique({ where: { hash: hashOf(token) } });
   if (!row || apiTokenState(row, now) !== "active") return apiRefusal(401, "auth", "That API token is not valid: unknown, revoked or past its end. Ask the owner for a new one (Users).");
   if (!calls.take(row.id, now.getTime())) return apiRefusal(429, "busy", `At most ${API_CALLS_PER_MINUTE} calls a minute for one token: wait a moment.`);
+  // noted on the side, never waited for: a missed note costs only the Users page's "Last used"
   if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() >= API_LAST_USED_EVERY_MS) {
-    await prisma.apiToken.update({ where: { id: row.id }, data: { lastUsedAt: now } }).catch(() => {});
+    void prisma.apiToken.update({ where: { id: row.id }, data: { lastUsedAt: now } }).catch(() => {});
   }
   try {
     const out = await actingAs(row.userId, fn);
@@ -88,12 +82,17 @@ export async function apiCall(request: Request, fn: (user: User) => Promise<Resp
   }
 }
 
+/** The body of an /api/v1 request, at most `max` bytes, or the refusal. */
+export async function apiBytes(request: Request, max: number): Promise<Buffer | Response> {
+  const bytes = await cappedBody(request, max);
+  return bytes ? Buffer.from(bytes) : apiRefusal(413, "invalid", "The request is too large.");
+}
+
 /** The JSON body of an /api/v1 request (an object), or why it is not one. Empty = {}. */
-export async function apiBody(request: Request, maxBytes: number): Promise<Record<string, unknown> | Response> {
-  if (Number(request.headers.get("content-length") ?? 0) > maxBytes) return apiRefusal(413, "invalid", "The request is too large.");
-  const bytes = await request.arrayBuffer();
-  if (bytes.byteLength > maxBytes) return apiRefusal(413, "invalid", "The request is too large.");
-  const raw = new TextDecoder().decode(bytes);
+export async function apiBody(request: Request): Promise<Record<string, unknown> | Response> {
+  const bytes = await apiBytes(request, API_MAX_BODY);
+  if (bytes instanceof Response) return bytes;
+  const raw = bytes.toString("utf8");
   if (!raw.trim()) return {};
   try {
     const v: unknown = JSON.parse(raw);

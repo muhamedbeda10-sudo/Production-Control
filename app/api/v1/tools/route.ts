@@ -1,4 +1,4 @@
-import { apiAnswer, apiCall } from "@/lib/server/apiTokens";
+import { apiCall } from "@/lib/server/apiTokens";
 import { apiToolList } from "@/lib/server/ai/api";
 
 // GET /api/v1/tools — the assistant's tools open to the token's account: name, kind (read / propose), what it does
@@ -7,8 +7,5 @@ import { apiToolList } from "@/lib/server/ai/api";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  return apiCall(request, async (user) => {
-    const r = await apiToolList(user);
-    return apiAnswer(r.body, r.status);
-  });
+  return apiCall(request, apiToolList);
 }
