@@ -40,7 +40,7 @@ export const WEEK_START_AHEAD_DAYS = 90;
  *  `sheets`: the workbook's sheet names. Returns the parameters, or what is wrong in plain words. */
 export function checkPlanParams(p: { kind?: unknown; sheet?: unknown; planNo?: unknown; startDate?: unknown }, sheets: readonly string[], todayISO: string): { params: PlanImportParams } | { problems: string[] } {
   const problems: string[] = [];
-  if (!isPlanKind(p.kind)) return { problems: ["الملف ده الخطة الأسبوعية للمحولات؟ الخطط الشهرية مش بتدخل من هنا: خطة المحولات الشهرية بتدخل من Plan Tracker (Plan orders)."] };
+  if (!isPlanKind(p.kind)) return { problems: ["الملف ده الخطة الأسبوعية للمحولات؟ الخطط الشهرية مش بتدخل من هنا: الخطة الشهرية بتدخل عن طريق Claude (الـ API)."] };
   const sheet = typeof p.sheet === "string" ? sheets.find((s) => s.trim().toLowerCase() === p.sheet!.toString().trim().toLowerCase()) : undefined;
   const pickedSheet = sheet ?? (sheets.length === 1 ? sheets[0] : undefined);
   if (!pickedSheet) problems.push(`أنهي شيت فيهم أستورده؟ (${sheets.join("، ")})`);

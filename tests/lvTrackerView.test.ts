@@ -90,8 +90,8 @@ describe("LV tracker view", () => {
     expect(html.indexOf(">Punch<button")).toBeLessThan(html.indexOf(">Press<button"));
     expect(html.indexOf(">Press<button")).toBeLessThan(html.indexOf(">Bend<button"));
     // the punch still short of the order carries the outline, as the parts' rows did
-    expect(html).toContain('title="Box assy · Punching: 8 of 10 — 2 left · the stage holding this order back · recorded through Record papers"');
-    expect(html).toContain('title="Box assy · Pressing: 6 of 10 — 4 left · recorded through Record papers"');
+    expect(html).toContain('title="Box assy · Punching: 8 of 10 — 2 left · the stage holding this order back · recorded from the papers"');
+    expect(html).toContain('title="Box assy · Pressing: 6 of 10 — 4 left · recorded from the papers"');
     expect(html).toContain('title="Hinge cover is not on this order&#x27;s plan"');
   });
 
@@ -108,20 +108,20 @@ describe("LV tracker view", () => {
     expect(paintCard()).toMatchObject({ done, need });
   });
 
-  it("opens no stage cell — every stage is recorded through Record papers — and an order on hold says so", () => {
+  it("opens no stage cell — every stage is recorded from the papers — and an order on hold says so", () => {
     const onHold = { onHold: true, holdNote: "no enclosure", holdSinceISO: "2026-11-10", holdBy: "Sara" };
     const punched = (mo: string, extra: Partial<LvTrackerRow> = {}) => row(mo, 10, 0, { state: { required: 10, punch: 4, bend: 0, paint: 0, delivered: 0 }, ...extra });
     const html = renderToStaticMarkup(createElement(LvTrackerTable, { line: "LV", rows: [punched("H", { hold: onHold }), punched("F")], hasClosed: false, closedTotal: 0 }));
-    expect(html).toContain('title="Case · Punching: 4 of 10 — 6 left · on hold: nothing is recorded on it until the hold is released · recorded through Record papers"');
+    expect(html).toContain('title="Case · Punching: 4 of 10 — 6 left · on hold: nothing is recorded on it until the hold is released · recorded from the papers"');
     expect(html).not.toMatch(/type the new total/);
     expect(html).not.toMatch(/<input[^>]*type="number"/);
   });
 
   it("says on every stage where it is recorded", () => {
     const html = renderToStaticMarkup(createElement(LvTrackerTable, { line: "LV", rows: [row("F", 10, 5)], hasClosed: false, closedTotal: 0 }));
-    expect(html).toContain("recorded through Record papers");
-    expect(html).toContain("recorded through Record papers");
-    expect(html).toContain('title="Case · Painting: 5 of 10 — 5 left · the stage holding this order back · recorded through Record papers"');
+    expect(html).toContain("recorded from the papers");
+    expect(html).toContain("recorded from the papers");
+    expect(html).toContain('title="Case · Painting: 5 of 10 — 5 left · the stage holding this order back · recorded from the papers"');
   });
 
   it("combines filters instead of adding their scopes together", () => {

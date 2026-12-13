@@ -38,19 +38,19 @@ export const ACCESS_AREAS: AccessArea[] = [
     id: "tracker-tr",
     title: "Plan Tracker — Transformers",
     see: [s("tracker", "Sheet (monthly & weekly)"), s(TRACKER_DELIVERED_TAB, "Delivered column")],
-    edit: [s("plans.import", "Plan orders — bring in")],
+    edit: [s("plans.import", "Plan orders — bring in (through the API)")],
   },
   {
     id: "tracker-lv",
     title: "Plan Tracker — LV Panels",
     see: [s(TRACKER_LV_TAB, "Sheet")],
-    edit: [s("lv.plans", "Plan orders — bring in")],
+    edit: [s("lv.plans", "Plan orders — bring in (through the API)")],
   },
   {
     id: "tracker-mb",
     title: "Plan Tracker — Meter Boxes",
     see: [s(TRACKER_MB_TAB, "Sheet")],
-    edit: [s("mb.plans", "Plan orders — bring in")],
+    edit: [s("mb.plans", "Plan orders — bring in (through the API)")],
   },
   {
     id: "logs",

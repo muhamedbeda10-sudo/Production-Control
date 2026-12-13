@@ -209,7 +209,7 @@ const CLOSES_BY_HAND = "Open — right-click the row to close it once it is fini
 /** The Status column's cell, on an MO row and on a merged row alike: the
  *  state only. Closing and reopening live on right-click — so the cell holds no button. */
 /** What a Cancelled order's status says on hover (#400). */
-const CANCELLED_TITLE = "Quantity 0: the order is cancelled (Plan orders › One order); why is in its Change history";
+const CANCELLED_TITLE = "Quantity 0: the order is cancelled (one order by hand); why is in its Change history";
 
 export function StatusCell({ closed, cancelled = false, openLabel = "Open", openTitle = CLOSES_BY_HAND }: {
   closed: boolean; cancelled?: boolean; openLabel?: string; openTitle?: string;

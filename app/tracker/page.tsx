@@ -1,48 +1,24 @@
 import { MasterTrackerTable } from "@/components/MasterTrackerTable";
 import { WeeklyPlanTrackerTable } from "@/components/WeeklyPlanTrackerTable";
 import { PrintHeader } from "@/components/PrintHeader";
-import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
+import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { trackerPartsSeen } from "@/lib/domain/tabs";
-import { planPermKey } from "@/lib/domain/permissions";
 import { LinePicker } from "@/components/LinePicker";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { PageHead } from "@/components/ui";
 import { LvTrackerTable } from "@/components/LvTrackerTable";
 import { getActiveLine } from "@/lib/server/line";
 import { redirect } from "next/navigation";
-import { LINE_LABEL, LINE_UNIT, hasWeeklyPlan, hrefWithLine, isBoxLine, trackerFamilyHref, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, LINE_UNIT, hasWeeklyPlan, hrefWithLine, isBoxLine, trackerFamilyHref } from "@/lib/domain/lines";
 import { rowsOfLine } from "@/lib/domain/lv";
 import { engineTracker, engineWeekly } from "@/lib/server/tracking";
-import { userCan } from "@/lib/server/access";
-import { ReportIntake } from "@/components/report/ReportIntake";
-import { PlanOrdersButton } from "@/components/report/PlanOrdersButton";
-import { factoryDayISO } from "@/lib/domain/dates";
 import { getUserPrefs } from "@/lib/server/userPrefs";
 import { LV_TRACKER_PREF_KEYS, TRACKER_PREF_KEYS } from "@/lib/domain/userPrefs";
 import { openFirst } from "@/lib/domain/trackerSummary";
 import { bomsWithNoPartsMap } from "@/lib/server/partsMap";
-import type { User } from "@prisma/client";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 
 export const dynamic = "force-dynamic";
-
-/** The sheet bar's tools (Beda 09-12 15:33: the old screens, with the new ideas added): "Record papers" — production
- *  and attendance typed off the papers, checked, then recorded into the tracking engine's inputs, the one count every number
- *  here comes from — for whom records papers; "Plan orders" (D219, D220, #243) — a monthly plan file (TX; LV panels; meter boxes) or one
- *  order by hand, reviewed then confirmed into the plan list — for whom imports that plan. The report's Excel file is on the Dashboard only (Beda 09-12 17:23). */
-async function barToolsFor(user: User | null, line: ProductLine) {
-  if (!user) return null;
-  const record = userCan(user, "papers.record", line);
-  // the plan this line's tracker brings in: the transformers' (TX), the LV panels' or the meter boxes' (#243)
-  const plans = ([line === "TR" ? "TX" : line] as const).filter((k) => hasPerm(user, planPermKey(k)));
-  if (!record && !plans.length) return null;
-  return (
-    <>
-      {record && <ReportIntake todayISO={factoryDayISO(new Date())} />}
-      {plans.length > 0 && <PlanOrdersButton plans={plans} />}
-    </>
-  );
-}
 
 // The tab reopens where it was left — the line and its filters with it
 // (components/RememberLastVisit.tsx). What only a link names is not kept: the
@@ -75,7 +51,7 @@ export default async function TrackerPage({
   const sees = trackerPartsSeen(hidden, line);
 
   // The LV panels' and meter boxes' side: one order per row and its stages. It
-  // only reads: every stage is recorded through Record papers. The weekly plan is
+  // only reads: every stage is recorded from the papers through the API. The weekly plan is
   // the transformers' alone (their plans carry no week), so these lines have no
   // Weekly view: an old link or a line switch from the transformers' Weekly lands
   // on the line's monthly sheet (#415; was an empty page, audit UI-1).
@@ -84,7 +60,7 @@ export default async function TrackerPage({
   if (isBoxLine(line)) {
     const user = await getCurrentUser(); // already read by guardTab — cached
     // the rows are the tracking engine's LV or MB plan (lib/tracking/oldTracker.ts)
-    const [eng, lvPrefs, barTools] = await Promise.all([engineTracker(), getUserPrefs(user?.id, LV_TRACKER_PREF_KEYS), barToolsFor(user, line)]);
+    const [eng, lvPrefs] = await Promise.all([engineTracker(), getUserPrefs(user?.id, LV_TRACKER_PREF_KEYS)]);
     const lvRows = rowsOfLine(eng?.lv ?? [], line);
     const lvView = openFirst(lvRows, sp.closed === "1");
     return (
@@ -95,8 +71,7 @@ export default async function TrackerPage({
           line={line}
           {...lvView}
           prefs={lvPrefs}
-          // the numbers are the engine's: recorded through Record papers only (Beda 09-12, the one count), never typed here
-          barTools={barTools}
+          // the numbers are the engine's: recorded from the papers only (Beda 09-12, the one count), never typed here
           head={<>
             <PageHead title="Plan Tracker" sub={`One row per ${LINE_UNIT[line]} order, every stage`} />
           </>}
@@ -127,7 +102,7 @@ export default async function TrackerPage({
   const user = await getCurrentUser(); // already read by guardTab — cached
   // this person's own sheet (columns, folded and hidden components) beside the sheet's data
   // the rows are the tracking engine's TX plan (lib/tracking/oldTracker.ts)
-  const [eng, prefs, barTools] = await Promise.all([engineTracker(), getUserPrefs(user?.id, TRACKER_PREF_KEYS), barToolsFor(user, "TR")]);
+  const [eng, prefs] = await Promise.all([engineTracker(), getUserPrefs(user?.id, TRACKER_PREF_KEYS)]);
   const view = openFirst(eng?.tr ?? [], sp.closed === "1");
   // the BOMs with no parts map (#268): their Parts # papers make no units
   const noPartsMap = await bomsWithNoPartsMap(view.rows.map((r) => r.bom)).catch(() => []);
@@ -140,7 +115,6 @@ export default async function TrackerPage({
         noPartsMap={noPartsMap}
         prefs={prefs}
         seeDelivered={sees.delivered}
-        barTools={barTools}
         // Delivered / Finished go by the MTR (audit LOG-6); the shot blasting no order could take (LOG-7)
         mtrTo={eng?.mtrTo ?? null}
         papersTo={eng?.papersTo ?? null}

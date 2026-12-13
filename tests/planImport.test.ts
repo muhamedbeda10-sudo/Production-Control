@@ -103,9 +103,9 @@ describe("the import (action)", () => {
     expect(h.prisma.importFile.create).not.toHaveBeenCalled();
   });
 
-  it("refuses parameters the checks do not hold, a monthly plan (it comes in on the Plan Tracker), and someone without the key", async () => {
+  it("refuses parameters the checks do not hold, a monthly plan (it comes in through the API), and someone without the key", async () => {
     expect(await runPlanImportAction(form({ kind: "weekly_tr", sheet: "week-29", planNo: -3, startDate: "2026-11-28" }))).toMatchObject({ ok: false, code: "invalid" });
-    expect(await runPlanImportAction(form({ kind: "monthly_lv_panels", sheet: "week-29", month: "2026-12" }))).toEqual({ ok: false, code: "invalid", error: expect.stringContaining("Plan Tracker") });
+    expect(await runPlanImportAction(form({ kind: "monthly_lv_panels", sheet: "week-29", month: "2026-12" }))).toEqual({ ok: false, code: "invalid", error: expect.stringContaining("الـ API") });
     h.me.mockResolvedValue({ ...ADMIN, perms: ["lv.import"] });
     expect(await runPlanImportAction(form({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" }))).toEqual({ ok: false, code: "forbidden", error: expect.stringContaining("may not import") });
     h.me.mockResolvedValue({ ...ADMIN, isAdmin: false });

@@ -118,8 +118,8 @@ const SPEC_TITLE: Record<SpecField, string> = {
 // the tracker's stage columns, in pipeline order — the Dept filter picks any
 // subset of these (the core frame has no Painting column: it is only shot blasted)
 /** A zero cell: blank, but shot blast comes off its own papers, so none recorded is "-". */
-/** Where every figure comes from: the papers recorded through Record papers, counted by the tracking engine. */
-const RECORDED_WORDS = "recorded through Record papers; it reads only here";
+/** Where every figure comes from: the papers recorded, counted by the tracking engine. */
+const RECORDED_WORDS = "recorded from the papers; it reads only here";
 const emptyText = (dept: string) => (dept === "ShotBlast" ? "-" : "");
 const STAGE_OPTS = TRACKER_STAGE_ORDER.map((value) => ({ value, label: deptLabel(value) }));
 
@@ -135,7 +135,6 @@ export function MasterTrackerTable({
   noPartsMap = NO_BOMS,
   prefs = {},
   seeDelivered = true,
-  barTools = null,
   mtrTo = null,
   papersTo = null,
   countedTo = null,
@@ -148,8 +147,6 @@ export function MasterTrackerTable({
   countedTo?: string | null;
   /** The shot blasting no order could take, per item (UnplacedShotNote). */
   shotUnplaced?: Partial<Record<Item, number>> | null;
-  /** The filter bar's tools — Record papers and the plan orders (app/tracker/page.tsx). */
-  barTools?: React.ReactNode;
   /** The sheet's Delivered column, switched off for this account on Users & Permissions (lib/domain/tabs.ts). */
   seeDelivered?: boolean;
   /** This person's saved view settings (columns, folded / hidden components). */
@@ -385,7 +382,6 @@ export function MasterTrackerTable({
             <LinePicker mode="route" />
             <PlanViewToggle value="monthly" />
             <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / KVA…" settle />
-            {barTools}
           </>
         }
       >
@@ -507,7 +503,7 @@ export function MasterTrackerTable({
               <EmptyRow span={tableCols}>
                 {closedLoading ? <div className="dt-note p-4 text-center text-muted">Loading closed orders…</div>
                   : rows.length === 0 && closedTotal === 0
-                    ? <TableEmpty title="No orders yet" hint="The tracker fills from the month's plan: Plan orders on this bar brings the transformer plan in." />
+                    ? <TableEmpty title="No orders yet" hint="The tracker fills from the month's plan, brought in through the app's API." />
                     : hasActive
                       ? <TableEmpty filtered title="No row matches the filters" onClear={resetFilters} />
                       : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />}
@@ -652,7 +648,7 @@ export function MasterTrackerTable({
     );
   }
 
-  /** One stage cell on a single-MO row: the engine's figure, read only (recorded through Record papers). */
+  /** One stage cell on a single-MO row: the engine's figure, read only (recorded from the papers). */
   function stageCell(r: MasterTrackerRow, it: Item, dept: string, value: number, bottleneck = false) {
     const target = Math.max(0, r.required - r.items[it].osp);
     const state = stageState(value, target, r.hold.onHold);

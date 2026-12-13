@@ -148,7 +148,7 @@ export interface AttDraft {
   anyway?: boolean;
 }
 
-export const ATT_NUMS = ["present", "absent", "vacation", "rental", "overtime", "leadman"] as const;
+const ATT_NUMS = ["present", "absent", "vacation", "rental", "overtime", "leadman"] as const;
 
 /** The factory's rules for reading its papers, one per line: what Claude reads a paper by through the API
  *  (get_recording_lists). `ctx`: the day and shift a paper that shows none is taken on. */

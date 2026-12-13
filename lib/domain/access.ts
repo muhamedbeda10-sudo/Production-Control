@@ -32,14 +32,14 @@ export interface ActionDef {
 
 export const ACTIONS = {
   // ---- recording (Record papers on the Plan Tracker bar; the Log's fix / void) ----
-  "papers.record": { label: "Record papers: type, review and Confirm a line's production rows", screen: "/tracker", key: RECORD_PERM },
+  "papers.record": { label: "Record papers: a line's production rows typed off a paper, on an approval card (the API's propose_record_papers)", screen: "/tracker", key: RECORD_PERM },
   "papers.fix": { label: "Fix, void or put back a recorded row on the Log", screen: "/log", key: RECORD_PERM },
   "log.read": { label: "Read the Log: the recorded rows and their kept papers", screen: "/log" },
   // ---- the Plan Tracker ----
   "tracker.read": { label: "Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing)", screen: "/tracker" },
   "planLibrary.read": { label: "Read the planning library: models, cut parts, gaps, sheet cut times, laser cut parameters, fin rates (Admin › Planning library)", screen: "/admin/library" },
   "planLibrary.edit": { label: "Change the planning library: add, change or delete a row of its tables (Admin › Planning library)", screen: "/admin/library", key: "planLibrary.edit" },
-  "plans.file": { label: "Bring a line's monthly plan file into its plan: review, then save (Plan orders on the Plan Tracker; the API's propose_plan_file)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
+  "plans.file": { label: "Bring a line's monthly plan file into its plan: review, then save (the API's propose_plan_file and propose_plan_order)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
   "plans.weekly": { label: "Import the TR weekly delivery plan: a dry run, then the import (Orders Registry; the API's propose_weekly_plan)", screen: "/orders", key: "plans.import", who: "admin" },
   "partsMap.edit": { label: "Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Admin › Planning library › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
   // ---- Planning (the cutting planner, TR) ----

@@ -54,7 +54,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeDelivered = true }
   /** The Plan Tracker's Transformers | LV Panels switch, first in the filter bar. */
   lineSwitch?: React.ReactNode;
 }) {
-  // the weekly sheet records nothing (the papers are recorded through Record papers). An order's row opens a menu — its
+  // the weekly sheet records nothing (the papers are recorded through the API). An order's row opens a menu — its
   // trace, its history
   const rowMenu = useContextMenu<string>();
   const [historyOf, setHistoryOf] = useState<string | null>(null);
