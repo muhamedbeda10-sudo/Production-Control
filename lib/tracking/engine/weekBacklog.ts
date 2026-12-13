@@ -20,19 +20,17 @@ interface SheetPart { dated: number; bal: number; lastDay: number | null }
 interface Sheets {
   /** MO + component -> its sheets by week, oldest first (by first oven day: week numbers start again each year) */
   by: Map<string, [number, SheetPart][]>; head: Map<string, { mo: string; soi: string; bom: string }>;
-  first: Map<string, number>; day: Map<number, number>;
+  day: Map<number, number>;
 }
 const memo = new WeakMap<readonly WeeklyPlanLine[], Sheets>(); // one read of the weekly lines per engine run and view
 
-/** Each MO + component's sheets; and each MO's first sheet (its first oven day). A sheet with no oven day has no place
- *  in time and is left out, as the week in force leaves it out. */
+/** Each MO + component's sheets. A sheet with no oven day has no place in time and is left out, as the week in force
+ *  leaves it out. */
 function sheetsOf(weekly: readonly WeeklyPlanLine[]): Sheets {
   const hit = memo.get(weekly); if (hit) return hit;
   const day = new Map(Object.entries(weeksInForce(weekly, null).first).map(([w, d]) => [+w, d])), by = new Map<string, Map<number, SheetPart>>(), head = new Map<string, { mo: string; soi: string; bom: string }>();
-  const first = new Map<string, number>(); // the first oven day of the first sheet an MO appears in (dated or balance)
   for (const r of weekly) {
     const w = r.week, mo = moKey(r.mo); if (!isNum(w) || mo === "" || !day.has(w)) continue;
-    if (!first.has(mo) || day.get(w)! < first.get(mo)!) first.set(mo, day.get(w)!);
     head.set(mo, { mo: str(r.mo), soi: str(r.soi), bom: str(r.bom) });
     const part = (c: string) => {
       const k = mo + "|" + c, m = by.get(k) ?? by.set(k, new Map()).get(k)!;
@@ -47,7 +45,7 @@ function sheetsOf(weekly: readonly WeeklyPlanLine[]): Sheets {
     }
   }
   const sorted = new Map([...by].map(([k, m]) => [k, [...m].sort((x, y) => day.get(x[0])! - day.get(y[0])!)] as [string, [number, SheetPart][]]));
-  const out = { by: sorted, head, first, day };
+  const out = { by: sorted, head, day };
   memo.set(weekly, out);
   return out;
 }
@@ -82,10 +80,4 @@ export function weekBacklogOf(weekly: readonly WeeklyPlanLine[], week: number, m
     if (qty > 0) out.push({ week, ...head.get(mo)!, component: c, qty, from, due, oldest, oldestDay: day.get(oldest)! });
   }
   return out.sort((a, b) => a.due - b.due || a.mo.localeCompare(b.mo) || WEEK_COMPONENTS.indexOf(a.component) - WEEK_COMPONENTS.indexOf(b.component));
-}
-
-/** The first oven day of the first weekly sheet each MO appears in (moKey -> serial): a TR order's place in the queue
- *  (ADR 0049). */
-export function firstSheetDayOf(weekly: readonly WeeklyPlanLine[]): Map<string, number> {
-  return sheetsOf(weekly).first;
 }
