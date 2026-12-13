@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Changed
+- **A meter box's door glass holders are bent** (#574, ADR 0074, MB; LV and TR have no glass part): Glass now passes Cutting, Bending and Painting (never Welding), reversing 07-12's "cut and painted only". A Glass Bending paper is recorded like any other stage (2 pieces a box), the Plan Tracker shows the glass holders' Bend, and the Dashboard, Trace, the Log, Closing, the Management report and the assistant count it. The migration `20261220090000_mb_glass_bending` clears the '-' the old rule left in every MB order's Glass Bending cell (Change history) and adds Glass Bending to the count of 09-12: 16637 = 480 pieces counted (240 boxes), the other counted MOs 0. Glass painted before counts as bent (a later stage lifts an earlier one).
+
 ## 2026-12-13 early (`8888e05`, dev `09af4ae` into master: the BoM map on Trace, a paper's photo in the assistant's chat, the plan method Fit the nesting with orders first, typed oven days, the heavy BoM split between the lasers and Re-plan from recorded production, pieces cut already off the next plan, one way to plan (part 1), the week's plans compared, the plate the plan needs, the lasers' real hours, the week's summary, capacity on the day's attendance, the machine that stops most)
 
 ### Changed
