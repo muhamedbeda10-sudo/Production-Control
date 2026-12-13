@@ -72,6 +72,18 @@ def _num(v):
     return v if isinstance(v, (int, float)) else 0
 
 
+def _cut_in_full(x, kind):
+    """ADR 0071: a row of a build's cut_already.csv whose plan row is cut already in full (x, its pieces summed) as the
+    plan answers a row of its kind (Data_Bodor / Data_Profiles), with nothing left to cut"""
+    row = {'kind': kind, 'Day': x['day'], 'Machine': x.get('machine') or '', 'Model (BOM)': x['model'], 'MO': x['mo'], 'Assy': x['assy'], 'Part': x['part_id'],
+           'Units': int(float(x.get('units') or 0)), 'Qty (pcs)': 0, 'Note': 'Cut already before this plan', 'Cut already (pcs)': x['qty']}
+    if kind == 'profile':
+        return dict(row, Size=x.get('size') or '')
+    thk = float(x['thk_mm']) if x.get('thk_mm') not in (None, '') else None
+    return dict(row, Material=x.get('material') or '', **{'Thk (mm)': int(thk) if thk is not None and thk.is_integer() else thk,
+                'Sheet size': str(x.get('size') or '').replace('x', ' x '), 'Sheets': 0})
+
+
 def read_plan(cfg, rel):
     path = os.path.join(cfg['library_root'], rel)
     if not inside(os.path.join(cfg['library_root'], '90_Plans'), path) or not os.path.exists(path):
@@ -126,13 +138,29 @@ def read_plan(cfg, rel):
             x[r['Assy']] += _num(r.get('Units'))
     models = sorted({r['Model (BOM)'] for r in units + sets + bodor if r.get('Model (BOM)')})
     chkf = _plan_files(os.path.dirname(path), path)
+    # ADR 0071 (#463): the pieces a row does not cut because they are cut already (the build's cut_already.csv), on the
+    # row of their day and order line they were taken off: its Qty is what is left to cut. Pieces no row of their day
+    # holds (a row cut already in full is in no sheet of the workbook) are listed in cut_in_full, shaped as a row of
+    # their kind with nothing left to cut, so the Machine plan keeps the line
+    from . import backlog
+    done = backlog.cut_already(os.path.dirname(path)); gone = []
+    text = lambda v: str(v or '').strip()
+    for rows_, kind in ((bodor, 'sheet'), (prof, 'profile')):
+        left = {}
+        for x in done:
+            if (x.get('kind') or 'sheet') == kind:
+                e = left.setdefault((x['day'], x['model'], x['so'], x['mo'], x['assy'], text(x['part_id'])), dict(x, qty=0)); e['qty'] += int(float(x.get('qty') or 0))
+        for r in rows_:
+            r['Cut already (pcs)'] = left.pop((r.get('Day'), r.get('Model (BOM)'), text(r.get('SO')), text(r.get('MO')), r.get('Assy'), text(r.get('Part'))), {}).get('qty', 0)
+        gone += [_cut_in_full(x, kind) for x in left.values()]
     clean = lambda rows, cols: [{c: r.get(c) for c in cols} for r in rows]
     res = dict(
         path=rel, name=os.path.basename(path), title=title, days=days, models=models,
         finished=sorted(fin.values(), key=lambda x: (days.index(x['day']) if x['day'] in days else 99, -x['sets'], x['model'])),
         issue=issue,
-        bodor=clean(bodor, ['Day', 'Machine', 'Material', 'Thk (mm)', 'Sheet size', 'Model (BOM)', 'MO', 'Assy', 'Part', 'Part size (mm)', 'Units', 'Qty (pcs)', 'Sheets', 'Note']),
-        profiles=clean(prof, ['Day', 'Machine', 'Model (BOM)', 'MO', 'Assy', 'Part', 'Size', 'Units', 'Qty (pcs)', 'Note']),
+        bodor=clean(bodor, ['Day', 'Machine', 'Material', 'Thk (mm)', 'Sheet size', 'Model (BOM)', 'MO', 'Assy', 'Part', 'Part size (mm)', 'Units', 'Qty (pcs)', 'Sheets', 'Note', 'Cut already (pcs)']),
+        profiles=clean(prof, ['Day', 'Machine', 'Model (BOM)', 'MO', 'Assy', 'Part', 'Size', 'Units', 'Qty (pcs)', 'Note', 'Cut already (pcs)']),
+        cut_already=done, cut_in_full=gone,
         fins=clean(fins, ['Day', 'Machine', 'Model (BOM)', 'MO', 'Assy', 'Part', 'Size', 'Units', 'Panels']),
         check=parse_check(chkf['check']),
         check_path=os.path.relpath(chkf['check'], cfg['library_root']) if chkf['check'] else None,

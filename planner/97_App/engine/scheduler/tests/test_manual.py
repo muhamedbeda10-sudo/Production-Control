@@ -5,13 +5,11 @@ import copy, datetime as dt, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(0, HERE)
 import scheduler as S
 import manual as M
-from test_scheduler_rules import case, D0
+from test_scheduler_rules import case, run, D0
 
 
 def auto(method='by_model', params=None):
-    O, rate = case(); P = dict(params or {}, plan_method=method)
-    cap, short = S.scenario_args(P)
-    return O, rate, S.solve(O, {}, rate, D0, S.weights_of(P), (), cap, short, lambda m, s: '-', lambda *a: None, 4, workers=1, **S.capacity_of(P))
+    return (*case(), run(dict(params or {}, plan_method=method)))
 
 
 def manual(layout, params=None, O=None, rate=None):
@@ -76,7 +74,7 @@ def test_hard_rules():
     # the build stops with the reasons
     O, rate = case()
     try:
-        S.solve(O, {}, rate, D0, (1, 1, 1), (), {}, [], lambda m, s: '-', lambda *a: None, 4, workers=1, plan_method='manual', manual_days=lay)
+        S.solve(O, {}, rate, D0, (), {}, [], lambda m, s: '-', lambda *a: None, 4, plan_method='manual', manual_days=lay)
         raise AssertionError('a broken layout was built')
     except M.ManualPlanError as e:
         assert 'hard rule' in str(e)
@@ -131,7 +129,7 @@ def test_build_hook():
     _, _, a = auto()
     lay = M.layout_of(a['sched'], a['per_day']); O, rate = case()
     P = dict(plan_method='manual', manual_days=lay)
-    r = S.solve(O, {}, rate, D0, S.weights_of(P), (), {}, [], lambda m, s: '-', lambda *a: None, 4, workers=1, **S.capacity_of(P))
+    r = S.solve(O, {}, rate, D0, (), {}, [], lambda m, s: '-', lambda *a: None, 4, **S.capacity_of(P))
     assert r['ok'] and units(r['sched']) == units(a['sched']) and r['seed'] == 'manual'
     print('solve(plan_method=manual) through capacity_of: PASS')
 

@@ -7,7 +7,9 @@ one integrated app, no duplicated data). The planner reads; it never writes ther
                                               plus the balances carried from earlier weeks (shape in weekly_workbook)
   GET {ATC_APP_URL}/api/planning/actuals?plan=<id>&plan=<id>   the complete units each plan's own machine records make:
                                               {plans: {<id>: {onMachines, units: [{order, assy, complete, ...}]}},
-                                              orders: [{order, assy, complete}] across those plans (ADR 0032)} (spec #124)
+                                              orders: [{order, assy, complete}] across those plans (ADR 0032),
+                                              pieces: [{order, assy, part, pieces}] cut beyond those complete units
+                                              (ADR 0071)} (spec #124)
   GET {ATC_APP_URL}/api/planning/library      the planning library (ADR 0043): {files: {<path under the library root>: csv
                                               text}} for the tables kept in the app (models, cut parts, gaps, sheet cut
                                               times, laser cut parameters, fin rates), cell for cell as the files; written over the library files
@@ -89,9 +91,10 @@ def plan_units(plan_ids):
     the floor records move) -> {plans: {plan_id: {onMachines, units: [{order, assy, complete, ...}]}}, orders: [{order,
     assy, complete}] or None}; None when not connected. orders (ADR 0032) = every complete unit the papers made for each
     order's assembly since the earliest of these plans began, on any of their lines, each paper once; None from an older
-    Production Control that does not send it."""
+    Production Control that does not send it. pieces (ADR 0071) = [{order, assy, part, pieces}] the pieces those papers
+    recorded beyond the complete units, per part of a sheet or profile line; None from one that does not send it."""
     got = _get('/api/planning/actuals?' + urllib.parse.urlencode([('plan', p) for p in plan_ids]), fresh=True)
-    return None if got is None else dict(plans=got.get('plans') or {}, orders=got.get('orders'))
+    return None if got is None else dict(plans=got.get('plans') or {}, orders=got.get('orders'), pieces=got.get('pieces'))
 
 
 def cutting_orders(mos=()):
@@ -135,11 +138,11 @@ def _plant_machines(fresh):
 def plan_machines():
     """what a plan build needs to know of each Plant setup machine (#256, #492, #493): {planCode: {active, thk:
     [thinnest, thickest] mm it cuts, None = that end is open, speed: its cutting speed setting in %, None = none typed
-    (100)}}, read past the cache (a machine switched off or a figure typed a minute ago counts); None when not
+    (100), handling: its minutes a 1220 x 2440 sheet (#526, ADR 0068), None = none}}, read past the cache (a machine switched off or a figure typed a minute ago counts); None when not
     connected. Raises RuntimeError when it fails."""
     pc = _plant_machines(fresh=True)
     return pc and {code: dict(active=bool(m.get('active', True)), thk=[_mm(m.get('thkMinMm')), _mm(m.get('thkMaxMm'))],
-                              speed=_mm(m.get('cutSpeedPct'))) for code, m in pc.items()}
+                              speed=_mm(m.get('cutSpeedPct')), handling=_mm(m.get('handlingMinPerSheet'))) for code, m in pc.items()}
 
 
 def machines():

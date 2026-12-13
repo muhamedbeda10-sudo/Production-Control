@@ -8,7 +8,8 @@ import { ask, questionMessages, type AiMessageParam, type AskEvents } from "@/li
 import { unreportedActions } from "@/lib/server/ai/actions";
 import { toolsFor } from "@/lib/server/ai/tools";
 import { reserveChatTurn } from "@/lib/server/ai/chatReservation";
-import { AI_DENY_TEXT, AI_MAX_QUESTION, questionContext, type AiChannel } from "@/lib/domain/ai";
+import { AI_DENY_TEXT, AI_MAX_QUESTION, photoPlaceholder, questionContext, type AiChannel } from "@/lib/domain/ai";
+import { photoNote, type TurnImage } from "@/lib/server/ai/chatPhotos";
 import type { AiPageContext } from "@/lib/domain/aiScreen";
 import { getActiveLine } from "@/lib/server/line";
 import { factoryDayISO } from "@/lib/domain/dates";
@@ -21,6 +22,7 @@ type ContentBlockParam = Anthropic.Beta.Messages.BetaContentBlockParam;
 // (app/api/ai/chat/route.ts), WhatsApp collects it (lib/server/whatsapp/inbound.ts). Both open the turn here — the
 // access and the month's caps checked before anything is spent, one question at a time per person — and run it here:
 // the same tools as that person, the same context, and the question, the answer and what it cost kept when it ends.
+
 
 /** The route's limit for one question, in seconds; the agent keeps a minute in hand to save the answer. */
 export const TURN_MAX_SECONDS = 800;
@@ -70,14 +72,6 @@ export async function openTurn(o: { user: User; conversationId?: number | null; 
   };
 }
 
-/** A photo sent with the question (kept as the chat's AiFile): the model sees it with this question only; what is
- *  kept of the chat names it instead, so the kept chat never carries the picture again. */
-export interface TurnImage {
-  fileId: number;
-  mediaType: "image/jpeg" | "image/png" | "image/webp" | "image/gif";
-  base64: string;
-}
-
 export interface TurnOutcome {
   costUsd: number;
   totalMs: number;
@@ -93,7 +87,7 @@ export function withoutImages<T extends { content: ContentBlockParam[] | string 
   let n = 0;
   return messages.map((m) => {
     if (!Array.isArray(m.content) || !m.content.some((b) => b.type === "image")) return m;
-    return { ...m, content: m.content.map((b): ContentBlockParam => (b.type === "image" ? { type: "text", text: `[photo sent with this question: file #${images[n++]?.fileId ?? "?"}]` } : b)) };
+    return { ...m, content: m.content.map((b): ContentBlockParam => (b.type === "image" ? { type: "text", text: photoPlaceholder(images[n++]?.fileId ?? "?") } : b)) };
   });
 }
 
@@ -117,9 +111,10 @@ export async function prepareTurn(turn: OpenTurn, o: TurnAsk) {
   // the old look-ups' big results folded (lib/domain/aiHistory) — the chat as kept is not touched
   const kept = turn.earlier.map((m) => ({ role: m.role as AiMessageParam["role"], content: m.content as unknown as AiMessageParam["content"] }));
   const history: AiMessageParam[] = trimHistory(kept);
-  const context = [questionContext({ askedBy: user.name, now, line }), decided.note, o.channelNote].filter(Boolean).join("\n\n");
-  const question = questionMessages(o.question.trim(), context, o.page);
   const images = o.images ?? [];
+  // each photo named by its file #, so a tool can keep it (propose_record_papers' photo_file_id)
+  const context = [questionContext({ askedBy: user.name, now, line }), decided.note, [o.channelNote, ...images.map(photoNote)].filter(Boolean).join("\n")].filter(Boolean).join("\n\n");
+  const question = questionMessages(o.question.trim(), context, o.page);
   if (images.length > 0 && Array.isArray(question[0].content)) {
     question[0] = { ...question[0], content: [...images.map((i): ContentBlockParam => ({ type: "image", source: { type: "base64", media_type: i.mediaType, data: i.base64 } })), ...question[0].content] };
   }

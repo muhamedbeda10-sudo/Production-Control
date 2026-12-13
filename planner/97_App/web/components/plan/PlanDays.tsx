@@ -176,7 +176,7 @@ function BodorParts({ rows, day }: { rows: BodorRow[]; day: string }) {
                     <td className="tabnum">{r.Units ?? ""}</td>
                     <td className="tabnum font-semibold">{r["Qty (pcs)"] ?? ""}</td>
                     <td className="tabnum">{num(r.Sheets)}</td>
-                    <td className="start text-xs text-muted max-w-[22rem]">{r.Note}</td>
+                    <td className="start text-xs text-muted max-w-[22rem]">{rowNote(r)}</td>
                   </tr>
                 ))}
                 <tr className="subtotal"><td colSpan={7} className="start">Subtotal sheets</td><td className="tabnum">{num(sub)}</td><td /></tr>
@@ -190,6 +190,10 @@ function BodorParts({ rows, day }: { rows: BodorRow[]; day: string }) {
   );
 }
 
+/** A row's note, led by its pieces cut already (ADR 0071: the row's Qty is what is left to cut). */
+const rowNote = (r: { Note: string | null; "Cut already (pcs)"?: number }): string =>
+  [r["Cut already (pcs)"] ? `${r["Cut already (pcs)"]} pcs cut already` : "", r.Note ?? ""].filter(Boolean).join(" · ");
+
 function ProfilesTable({ rows, day }: { rows: ProfileRow[]; day: string }) {
   const cols: Col<ProfileRow>[] = [
     { key: "Machine", label: "Machine" },
@@ -200,7 +204,7 @@ function ProfilesTable({ rows, day }: { rows: ProfileRow[]; day: string }) {
     { key: "Size", label: "Size", className: "code" },
     { key: "Units", label: "Units", num: true },
     { key: "Qty (pcs)", label: "Qty", num: true },
-    { key: "Note", label: "Note", start: true, className: "text-xs text-muted max-w-[26rem]" },
+    { key: "Note", label: "Note", value: rowNote, start: true, className: "text-xs text-muted max-w-[26rem]" },
   ];
   if (!rows.length) return null;
   return (

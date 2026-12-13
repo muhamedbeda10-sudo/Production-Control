@@ -7,8 +7,8 @@ import type { ReadResult, ReadTool } from "./types";
 
 /** The most rows one list of a read carries. */
 export const LIST_MAX = 150;
-/** A list cut to its first LIST_MAX rows, each mapped, with how many more there are. */
-export const capped = <T, U>(rows: readonly T[], f: (r: T) => U) => ({ rows: rows.slice(0, LIST_MAX).map(f), ...(rows.length > LIST_MAX ? { more: rows.length - LIST_MAX } : {}) });
+/** A list cut to its first rows (LIST_MAX, or the fewer a read asks for), each mapped, with how many more there are. */
+export const capped = <T, U>(rows: readonly T[], f: (r: T) => U, max = LIST_MAX) => ({ rows: rows.slice(0, max).map(f), ...(rows.length > max ? { more: rows.length - max } : {}) });
 
 /** An answer with its long lists cut to their first rows, at any depth ({rows, more}). */
 function trimmed(o: unknown): unknown {

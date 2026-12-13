@@ -6,20 +6,92 @@
 // app's, never the model's, so the same results always rank the same way.
 
 import { SHEET_ITEMS } from "@/lib/domain/constants";
+import { normMo, typedMo } from "@/lib/domain/mo";
 import { dateFromDayNumber, dayNumber, factoryToday, isFridayISO, parseISODate, toISODate, MONTH_SHORT, WEEKDAY_SHORT } from "@/lib/domain/dates";
 
-/** The engine's methods (97_App/core/runner.py PLAN_METHODS / NEST_METHODS), in its order. */
-export const PLAN_METHODS = ["as_file", "by_model", "complete_sets", "least_scrap"] as const;
+/** The engine's methods the assistant plans and compares with (97_App/core/runner.py OBJECTIVES / NEST_METHODS; Manual has
+ *  its own tools), in its order. ADR 0073: one way to plan, by_model, and the opt-in Fit the nesting. */
+export const PLAN_METHODS = ["by_model", "fit_nesting"] as const;
+/** The automatic plan the Manual plan session sets beside the person's Day layout (Fit the nesting is not one: its
+ *  days may pass the day's units, ADR 0067). */
+export const MANUAL_BASE_METHODS = PLAN_METHODS.filter((m) => m !== "fit_nesting");
 export const NEST_METHODS = ["operator", "repeat_fill", "hybrid", "auto"] as const;
 type PlanMethod = (typeof PLAN_METHODS)[number];
 type NestMethod = (typeof NEST_METHODS)[number];
 /** Cutting is due this many days before the oven day (the plant's rule, D067). */
 export const LEAD_DAYS = 4;
+/** The settings of the plan method Fit the nesting as the planner defaults them (ADR 0067; its rule holds them,
+ *  planner fit_nesting.py): the net sheets a day may hold, and the minutes to change a program (information).
+ *  The defaults and the ranges are held equal to the rule's and the planner screen's by plannerAdvice.test.ts. */
+export const FIT_DEFAULTS = { sheets_per_day: 90, change_min: 15 } as const;
+export const FIT_LIMITS = { sheets_per_day: [1, 500], change_min: [0, 120] } as const;
+/** ADR 0069 the plan's own inputs on its order lines (Fit the nesting only): the most lines a list takes (the rule's MAX_LINES). */
+export const FIT_MAX_LINES = 60;
+/** An order line of the planner's demand: its model (BoM), SO and MO ("" = none). */
+export interface PlanLine { model: string; so: string; mo: string }
+/** An order line as the person names it: its MO; the model or the SO only when the MO alone is on more than one line. */
+export interface LinePick { mo: string; model?: string; so?: string }
+export interface FitSettings {
+  sheets_per_day?: number; change_min?: number;
+  /** the orders this plan cuts first, before everything else and the backlog too, in this order */
+  orders_first?: LinePick[];
+  /** an oven loading day typed for an order, for this plan only (the weekly sheet keeps its own) */
+  oven_days?: (LinePick & { day: string })[];
+}
+/** A run's `fit` as the planner takes it: the two figures, and the picked lines as the planner's own order lines. */
+export interface FitRun { sheets_per_day: number; change_min: number; orders_first?: PlanLine[]; oven_days?: (PlanLine & { day: string })[] }
+export const fitHasLines = (fit?: FitSettings): boolean => !!(fit?.orders_first?.length || fit?.oven_days?.length);
+/** An order line as the card and the chat name it. */
+export const planLineText = (l: PlanLine): string => [l.model, l.so, l.mo].filter(Boolean).join(" / ");
+const lineKey = (l: PlanLine): string => `${l.model}|${l.so}|${l.mo}`;
+
+/** The planner's order line a pick names, or why it names none or more than one. The MO is the line's own, or the
+ *  short number the screens show for it (a typed MO, lib/domain/mo.ts: "45409" names PF01/MO/45409). */
+function lineOf(p: LinePick, lines: readonly PlanLine[]): PlanLine | string {
+  const want = (given: string | undefined, has: string) => given === undefined || given.trim().toUpperCase() === has.trim().toUpperCase();
+  const mos = [normMo(p.mo), typedMo(p.mo)];
+  const hit = new Map<string, PlanLine>();
+  for (const l of lines) if (mos.includes(normMo(l.mo)) && want(p.model, l.model) && want(p.so, l.so)) hit.set(lineKey(l), { model: l.model, so: l.so, mo: l.mo });
+  const [one, ...more] = hit.values();
+  const name = `MO ${p.mo.trim() || "(none)"}`;
+  if (!one) return `${name} is not an order line of this week's demand or of the planning backlog.`;
+  return more.length ? `${name} is on ${more.length + 1} order lines (${[one, ...more].map(planLineText).join("; ")}): name its model or SO too.` : one;
+}
+
+/** A run's `fit` for the planner: the settings made explicit with Fit the nesting, nothing with any other method
+ *  (the planner takes them with that method only). `lines` = the planner's own order lines (the demand's and the
+ *  backlog's), read only when the person named any: each pick becomes the one line it names, or the answer is why not
+ *  (no such line, more than one, a line twice). */
+export function fitBody(planMethod: string | null | undefined, fit?: FitSettings, lines: readonly PlanLine[] = []): { fit?: FitRun } | string {
+  if (planMethod !== "fit_nesting") return {};
+  const { orders_first = [], oven_days = [], ...figures } = fit ?? {};
+  const found = (picks: LinePick[], what: string): PlanLine[] | string => {      // the line of each pick, in the picks' order
+    const out = new Map<string, PlanLine>();
+    for (const pick of picks) {
+      const line = lineOf(pick, lines);
+      if (typeof line === "string") return line;
+      if (out.has(lineKey(line))) return `${planLineText(line)} is listed twice in ${what}.`;
+      out.set(lineKey(line), line);
+    }
+    return [...out.values()];
+  };
+  const first = found(orders_first, "the orders first"), days = found(oven_days, "the oven days for this plan");
+  if (typeof first === "string") return first;
+  if (typeof days === "string") return days;
+  return { fit: {
+    ...FIT_DEFAULTS, ...figures,
+    ...(first.length ? { orders_first: first } : {}),
+    ...(days.length ? { oven_days: days.map((l, i) => ({ ...l, day: oven_days[i].day })) } : {}),
+  } };
+}
+/** Why a run's `fit` is refused, or null: the settings go with Fit the nesting only. */
+export const fitRefusal = (planMethod: string | null | undefined, fit?: FitSettings): string | null =>
+  (fit && planMethod !== "fit_nesting" ? "Sheets a day, the program change time, orders first and typed oven days go with the plan method fit_nesting only." : null);
 /** The assemblies the cutting plan schedules (engine ASSY) — the four sheet items. */
 export const PLAN_ASSY = SHEET_ITEMS;
 
 export const PLAN_METHOD_LABEL: Readonly<Record<string, string>> = {
-  as_file: "As file (oven order)", by_model: "By model", complete_sets: "Complete sets first", least_scrap: "Least scrap",
+  by_model: "By model", fit_nesting: "Fit the nesting (sheets a day)",
 };
 export const NEST_METHOD_LABEL: Readonly<Record<NestMethod, string>> = {
   operator: "Operator", repeat_fill: "Repeat + fill gaps (default)", hybrid: "Full mixed hybrid", auto: "Auto",

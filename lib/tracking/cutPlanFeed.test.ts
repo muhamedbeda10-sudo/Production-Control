@@ -22,7 +22,7 @@ describe("lineCuts", () => {
   const line = (id: number, part: string, qtyPcs: number, o: Partial<CutLine> = {}): CutLine =>
     ({ id, day: "2026-12-03", planMachine: "BOD1", model: "B-1", mo: "MO-1", item: "TC", part, units: 4, qtyPcs, carriedPcs: 0, ...o });
   const row = (qty: number, o: Partial<CutLogRow> = {}): CutLogRow =>
-    ({ at: 0, day: D, machine: "Bodor 1 (B4-09)", bom: "B-1", item: "TC", parts: null, qty, mo: "", placed: [], ...o });
+    ({ at: 0, day: D, shift: "Day", machine: "Bodor 1 (B4-09)", bom: "B-1", item: "TC", parts: null, qty, mo: "", placed: [], ...o });
   const ctx: LineCutsCtx = {
     planCodeOf: (m) => (m.includes("B4-09") ? "BOD1" : m.includes("B4-10") ? "BOD2" : null),
     partNames: (_b, _i, no) => (no === 1 ? ["cover"] : no === 2 ? ["arm"] : []),

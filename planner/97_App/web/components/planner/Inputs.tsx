@@ -1,21 +1,21 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { CloudDownload, FileSpreadsheet, Loader2, Scale, Truck, Package, Layers, SlidersHorizontal, Upload, X, Plus, CircleAlert } from "lucide-react";
-import { api, ASSY, type Assy, type DayUnits, type DemandPreview, type Preset, type Weights } from "@/lib/api";
+import { CloudDownload, FileSpreadsheet, Loader2, Upload, X, Plus, CircleAlert } from "lucide-react";
+import { api, ASSY, type Assy, type DayUnits, type DemandPreview } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { bytes, isFriday } from "@/lib/format";
 import { ASSY_NAME } from "@/lib/plan";
 import { Badge } from "@/components/Badge";
 import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/DataTable";
-import { Alert, Field, Kpi, KpiStrip, Ltr, Segmented } from "@/components/primitives";
+import { Alert, Field, Kpi, KpiStrip, Ltr } from "@/components/primitives";
 import { useToast } from "@/components/Toast";
 import { DeleteButton } from "@/components/ConfirmDelete";
 import type { DemandRow } from "@/lib/api";
 
 // The inputs a plan build and a what-if simulation share: the demand file and
-// its preview, the Plan Tracker (due dates), the planning objective, the
-// models cut first and the first day.
+// its preview, the Plan Tracker (due dates), the models cut first and the
+// first day.
 
 /** A file button that uploads at once. */
 function UploadButton({ label, onFile, busy }: { label: string; onFile: (f: File) => void; busy: boolean }) {
@@ -159,56 +159,6 @@ function UploadButtonSecondary({ onFile, busy }: { onFile: (f: File) => void; bu
   );
 }
 
-// ---------------------------------------------------------------- objective
-
-const PRESETS: { id: Preset; title: string; hint: string; icon: typeof Scale; mix: [number, number, number] }[] = [
-  { id: "balanced", title: "Balanced", hint: "Due dates + complete sets + sheet use", icon: Scale, mix: [1, 1, 1] },
-  { id: "delivery", title: "Due dates first", hint: "Least lateness against due dates", icon: Truck, mix: [1, 0, 0] },
-  { id: "sets", title: "Complete sets", hint: "Most sets finished early", icon: Package, mix: [0, 1, 0] },
-  { id: "sheets", title: "Sheet use", hint: "Least scrap on the sheets", icon: Layers, mix: [0, 0, 1] },
-];
-const AXES = ["Due dates", "Complete sets", "Sheet use"] as const;
-
-export function ObjectivePicker({ value, onChange }: { value: Weights; onChange: (w: Weights) => void }) {
-  const custom = Array.isArray(value);
-  const mix: [number, number, number] = custom ? value : PRESETS.find((p) => p.id === value)!.mix;
-  const sum = mix[0] + mix[1] + mix[2] || 1;
-  const on = PRESETS.find((p) => p.id === value);
-  return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <Segmented<Preset | "custom"> label="Planning objective" value={custom ? "custom" : (value as Preset)} wordsOnPhone={false}
-          onChange={(id) => onChange(id === "custom" ? (custom ? value : [...mix] as [number, number, number]) : id)}
-          options={[
-            ...PRESETS.map((p) => ({ value: p.id, label: p.title, title: `${p.title}: ${p.hint}`, icon: <p.icon size={14} aria-hidden />, word: p.title })),
-            { value: "custom" as const, label: "Custom", title: "Custom mix: a weight for each objective", icon: <SlidersHorizontal size={14} aria-hidden />, word: "Custom" },
-          ]} />
-        <span className="text-xs text-muted min-w-0">
-          {/* a phone shows the icons alone: the picked one is named here */}
-          <b className="sm:hidden font-semibold text-foreground">{on ? on.title : "Custom"} · </b>
-          {on ? <>{on.hint}{on.id === "balanced" && <> · <span className="font-semibold text-brand-ink">default</span></>}</> : "A weight for each objective"}
-        </span>
-      </div>
-      {custom && (
-        <div className="grid gap-x-4 gap-y-2 sm:grid-cols-3 rounded-md border bg-surface-2 px-3 py-2">
-          {AXES.map((a, i) => (
-            <div key={a} className="min-w-0">
-              <div className="flex items-center justify-between text-xs mb-0.5">
-                <label htmlFor={`w${i}`} className="font-semibold">{a}</label>
-                <span className="tabnum text-muted ltr">{mix[i].toFixed(1)} · {Math.round((100 * mix[i]) / sum)}%</span>
-              </div>
-              <input id={`w${i}`} type="range" min={0} max={3} step={0.1} value={mix[i]} className="w-full"
-                onChange={(e) => { const n = [...mix] as [number, number, number]; n[i] = Number(e.target.value); onChange(n); }} />
-            </div>
-          ))}
-          {mix[0] + mix[1] + mix[2] <= 0 && <Alert tone="bad" className="sm:col-span-3">At least one weight must be above zero.</Alert>}
-        </div>
-      )}
-    </div>
-  );
-}
-export const weightsValid = (w: Weights) => !Array.isArray(w) || (w.every((x) => x >= 0) && w[0] + w[1] + w[2] > 0);
-
 // ---------------------------------------------------------------- priority
 
 export function PriorityPicker({ all, value, onChange }: { all: string[]; value: string[]; onChange: (v: string[]) => void }) {
@@ -326,7 +276,7 @@ export function DayLimit({ value, onChange }: { value: Record<Assy, number>; onC
           </label>
         ))}
       </div>
-      <span className="text-xs text-muted leading-snug block mt-1">From any models. TN and TC are cut on the same day as a pair. No sheet or hour limit.</span>
+      <span className="text-xs text-muted leading-snug block mt-1">From any models. TN and TC are cut on the same day as a pair. No hour limit, and no sheet limit except the sheets a day of Fit the nesting.</span>
     </fieldset>
   );
 }

@@ -35,10 +35,10 @@ def _rows():
     return pd.concat([D, D.assign(day='Mon')], ignore_index=True).assign(std=lambda x: x.sheets)
 
 
-def _share(monkeypatch, ms, down):
+def _share(monkeypatch, ms, down, rows=None, split=False):
     monkeypatch.setattr(CT, 'geometry', lambda L: [(std, 0) for std in L['std']])
     monkeypatch.setattr(LY.CT, 'Timer', _Minutes().Timer)
-    return LY.share(_rows(), MC._records(ms), down)
+    return LY.share(_rows() if rows is None else rows, MC._records(ms), down, split)
 
 
 def test_the_what_if_day_puts_nothing_on_the_laser_down(monkeypatch):

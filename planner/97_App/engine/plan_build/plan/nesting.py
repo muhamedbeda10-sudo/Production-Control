@@ -11,6 +11,7 @@ import clroot as _CLR  # D059 portable paths
 import os, re, math, json, hashlib, collections, copy, pickle
 import pandas as pd
 import nest_engine as ne
+import machines as MC      # #550: the units of a row's order line (line_units)
 import shapely
 from shapely.ops import polylabel
 from nest_dxf import size_ok, _placed_shape, _shape as X_shape   # #430: a drawing cut as drawn is nested at its own size
@@ -911,7 +912,7 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                 load[(r.day, r.machine)] = load.get((r.day, r.machine), 0.0) - mpp * n
                 new = W.loc[i0].copy()
                 new['day'] = d; new['machine'] = bk['machine']; new['size'] = sz; new['qty'] = n; new['units'] = 0; new['sheets'] = pc
-                new['units_src'] = int(W.at[i0, 'units'])      # D068: units of the source row (day_units)
+                new['units_src'] = int(W.at[i0, MC.line_units(W)])      # D068: units of the source row's line (day_units; #550 machines.line_units)
                 new['pull_from'] = r.day; new['rid'] = rid_to; new['part'] = lab
                 adds = [c_ for c_ in ('net', 'floor', 'min', 'std') if c_ in W.columns and pd.notna(W.at[i0, c_])]
                 for c_ in adds:
@@ -1079,7 +1080,7 @@ def day_units(L, d, ledger=None):
     unit whose pieces were ALL pulled ahead to an earlier day (no own row left), the units of its source rows (pull rows of
     that unit with pull_from == d carry them in units_src). ledger (D184) = the build's pull ledger, for a build that makes
     only some days of the week: a unit all cut on an earlier day that is not made has no row in L, its ledger rows have."""
-    own = L[(L.day == d) & (L.pull_from.fillna('') == '' if 'pull_from' in L.columns else True)].groupby(['model', 'mo', 'assy']).units.max()
+    own = L[(L.day == d) & (L.pull_from.fillna('') == '' if 'pull_from' in L.columns else True)].groupby(['model', 'mo', 'assy'])[MC.line_units(L)].max()
     pulled = ledger[ledger.from_day == d] if ledger is not None else L[L.pull_from == d] if 'units_src' in L.columns and 'pull_from' in L.columns else None
     if pulled is not None:      # the ledger has every pull row of L, and the pieces cut on a day that is not made
         pl = pulled.groupby(['model', 'mo', 'assy']).units_src.max()

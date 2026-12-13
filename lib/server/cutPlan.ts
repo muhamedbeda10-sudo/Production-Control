@@ -9,10 +9,13 @@ import { engineTracker, reportFor } from "@/lib/server/tracking";
 import { isItem } from "@/lib/domain/constants";
 import { parseISODate, toISODate, serialOf } from "@/lib/domain/dates";
 import {
-  carryFromReplaced, carryPieces, completeUnits, creditedUnits, orderKey, planLines, planMachineCode,
-  type PlannerPlan, type ProgressLine,
+  carryFromReplaced, carryPieces, completeUnits, creditedUnits, leftoverParts, orderKey, planLines, planMachineCode, unitKey,
+  type LeftoverPart, type PlannerPlan, type ProgressLine,
 } from "@/lib/domain/cutPlan";
+import type { PlanOrderUnits } from "@/lib/domain/weekPlanCompare";
+import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { cutLogRows, lineCuts, partNamesOf, type CutLine, type CutLogRow, type LineCutsCtx } from "@/lib/tracking/cutPlanFeed";
+import type { TrackInputs } from "@/lib/tracking/engine";
 
 // The machine plan (lib/domain/cutPlan.ts): the planner's accepted plans
 // brought in line by line onto the plant's machines (Machine.planCode), each
@@ -70,10 +73,16 @@ export interface PlanImportResult {
  *  open plan that starts by its last day (spec #124, decision 4): those close,
  *  read-only, and the pieces they cut beyond the units Planning counted for
  *  them are carried onto this plan's lines of the same part (decision 13). A
- *  plan older than an open plan on the machines for its days is refused. */
+ *  plan older than an open plan on the machines for its days is refused, and
+ *  so is a re-plan while the plan it re-planned still keeps today (ADR 0072). */
 export async function importPlannerPlan(path: string, by: string | null): Promise<PlanImportResult> {
   const acc = await plannerActuals(path);
   if (!acc?.accepted) throw new UserError("Only a plan accepted in Planning comes onto the machines — accept it there first.");
+  // ADR 0072: a re-plan takes over the day after the one the plan it re-planned keeps. Until that day is over that plan
+  // is the one on the machines: brought in earlier, this one's window would take that day's papers from it
+  if (acc.replan && toISODate((await getRecordingSlot()).date) <= acc.replan.kept_until) {
+    throw new UserError(`This plan is a re-plan: plan ${acc.replan.of} keeps its days up to ${acc.replan.kept_until} and stays on the machines until then. Bring this one in from the day after.`);
+  }
   const plan = await planner<PlannerPlan>(`/api/plan?path=${encodeURIComponent(path)}`, { timeoutMs: 120_000 });
   const { lines, skipped } = planLines(plan, new Date());
   if (lines.length === 0) throw new UserError("The plan has no lines to cut (no day, machine or pieces on any row).");
@@ -124,6 +133,7 @@ export async function importPlannerPlan(path: string, by: string | null): Promis
         credited: credited.get(o.id),
       })));
     }
+    // the pieces Planning took off the plan itself (cut already, ADR 0071) are on their lines from the start
     const { carried, ahead } = carryPieces(lines, leftover);
 
     // brought in again: open again
@@ -213,14 +223,16 @@ const daySerial = (d: Date): number => serialOf(toISODate(d)) ?? 0;
 const windowOf = (p: PlanWindow) => ({ from: daySerial(planWindowStart(p)), to: p.replacedBy ? daySerial(planWindowStart(p.replacedBy)) - 1 : null });
 
 /** What the engine gives the ticks: its valid transformer Cutting rows, its parts map, each MO's BOM on the Plan
- *  Tracker and the plan code of a machine a paper names. Null when the app has no inputs yet. */
-interface PaperFeed {
+ *  Tracker and the plan code of a machine a paper names, with the inputs they were read from (the laser times read
+ *  their attendance, lib/server/laserTimes.ts). Null when the app has no inputs yet. */
+export interface PaperFeed {
   rows: CutLogRow[];
   ctx: Omit<LineCutsCtx, "from" | "to">;
   /** The Plan Tracker's Fab of an MO's item to date; null when it is not a TR order there. */
   trackerCut: (mo: string, item: string) => number | null;
+  inp: TrackInputs;
 }
-async function paperFeed(): Promise<PaperFeed | null> {
+export async function paperFeed(): Promise<PaperFeed | null> {
   const [rep, t, machines] = await Promise.all([
     reportFor(),
     engineTracker(),
@@ -238,11 +250,8 @@ async function paperFeed(): Promise<PaperFeed | null> {
   return {
     rows: cutLogRows(rep.inp, rep.out),
     ctx: { planCodeOf, partNames: partNamesOf(rep.inp.pmap ?? []), bomOfMo: (mo) => orders.get(mo)?.bom ?? null },
-    trackerCut: (mo, item) => {
-      const it = item.toUpperCase();
-      const o = orders.get(mo.toLowerCase());
-      return o && isItem(it) ? o.items[it].cut : null;
-    },
+    trackerCut: trackerCutOf(t.tr),
+    inp: rep.inp,
   };
 }
 
@@ -319,6 +328,40 @@ export interface MachinePlanData {
   papers: { read: boolean; unmatched: number };
 }
 
+/** The plan Machine plan opens on: the asked one; else the active one whose days hold today; else the newest active. */
+function pickPlan<P extends { id: number; active: boolean; firstDay: string; lastDay: string }>(plans: readonly P[], planId: number | null | undefined, today: string): P | null {
+  return (planId ? plans.find((p) => p.id === planId) : null) ??
+    plans.find((p) => p.active && p.firstDay <= today && today <= p.lastDay) ??
+    plans.find((p) => p.active) ??
+    plans[0] ??
+    null;
+}
+
+/** What a Machine plan asks of each order's component (completeUnits' planned, no papers read) and the last day it
+ *  cuts it: the week plans' comparison (#527). The plan is picked as Machine plan picks it; null when there is none. */
+export async function machinePlanUnits(planId?: number | null): Promise<{ plan: { id: number; name: string; firstDay: string; lastDay: string; active: boolean }; orders: PlanOrderUnits[] } | null> {
+  const today = toISODate((await getRecordingSlot()).date);
+  const plans = (await prisma.cutPlan.findMany({ orderBy: [{ active: "desc" }, { firstDay: "desc" }], take: 30, select: { id: true, name: true, firstDay: true, lastDay: true, active: true } }))
+    .map((p) => ({ ...p, firstDay: toISODate(p.firstDay), lastDay: toISODate(p.lastDay) }));
+  const plan = pickPlan(plans, planId, today);
+  if (!plan) return null;
+  const lines = await prisma.cutPlanLine.findMany({ where: { cutPlanId: plan.id }, select: { day: true, model: true, mo: true, item: true, part: true, units: true, qtyPcs: true } });
+  const lastCut = new Map<string, string>();
+  for (const l of lines) { const k = unitKey(l), d = toISODate(l.day); if ((lastCut.get(k) ?? "") < d) lastCut.set(k, d); }
+  const orders = [...completeUnits(lines.map((l) => ({ ...l, cutPcs: 0 })))].map(([k, o]) => ({ model: o.model, mo: o.mo, item: o.item, planned: o.planned, lastDay: lastCut.get(k) ?? "" }));
+  return { plan, orders };
+}
+
+/** An MO's item cut to date on the Plan Tracker (its Fab), from the tracker's TR rows; null when not a TR order there. */
+export function trackerCutOf(tr: readonly MasterTrackerRow[]): (mo: string, item: string) => number | null {
+  const orders = new Map(tr.map((r) => [r.mo.toLowerCase(), r]));
+  return (mo, item) => {
+    const it = item.toUpperCase();
+    const o = orders.get(mo.toLowerCase());
+    return o && isItem(it) ? o.items[it].cut : null;
+  };
+}
+
 export async function getMachinePlan(planId?: number | null): Promise<MachinePlanData> {
   const today = toISODate((await getRecordingSlot()).date);
   const all = await prisma.cutPlan.findMany({
@@ -330,13 +373,7 @@ export async function getMachinePlan(planId?: number | null): Promise<MachinePla
     importedAt: p.importedAt.toISOString(), importedBy: p.importedBy, actualsSentAt: p.actualsSentAt?.toISOString() ?? null, actualsSentBy: p.actualsSentBy,
     replacedBy: p.replacedBy?.name ?? null, replacedAt: p.replacedAt?.toISOString() ?? null,
   }));
-  // the asked plan; else the active one whose days hold today; else the newest active
-  const pick =
-    (planId ? plans.find((p) => p.id === planId) : null) ??
-    plans.find((p) => p.active && p.firstDay <= today && today <= p.lastDay) ??
-    plans.find((p) => p.active) ??
-    plans[0] ??
-    null;
+  const pick = pickPlan(plans, planId, today);
   const machines = await prisma.machine.findMany({
     where: { OR: [{ planCode: { not: null } }, { dept: "Cut" }] },
     orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
@@ -381,20 +418,24 @@ export interface PlanUnits {
  *  these plans' lines, the papers from the earliest plan's window start with no
  *  end, each paper once; pieces carried onto a plan from one of these plans are
  *  not counted again (that plan's own papers count). The planner shares them
- *  out, oldest plan first. */
-export async function planUnitsDone(plannerPlanIds: readonly string[]): Promise<{ plans: Record<string, PlanUnits>; orders: OrderUnits[] }> {
+ *  out, oldest plan first.
+ *  `pieces` (ADR 0071, #463): of those same lines and papers, each part's
+ *  pieces cut beyond its item's complete units (sheet and profile lines): the
+ *  planner takes them off the next plan of that order's item, so a unit short
+ *  of one part is planned again for that part only. */
+export async function planUnitsDone(plannerPlanIds: readonly string[]): Promise<{ plans: Record<string, PlanUnits>; orders: OrderUnits[]; pieces: LeftoverPart[] }> {
   const plans = await prisma.cutPlan.findMany({
     where: { plannerPlanId: { in: [...plannerPlanIds] } },
     select: {
       id: true, plannerPlanId: true, firstDay: true, importedAt: true, replacedById: true, replacedBy: { select: { firstDay: true, importedAt: true } },
-      lines: { select: { id: true, day: true, planMachine: true, model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, carriedPcs: true } },
+      lines: { select: { id: true, day: true, kind: true, planMachine: true, model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, carriedPcs: true } },
     },
   });
   const out: Record<string, PlanUnits> = Object.fromEntries(plannerPlanIds.map((id) => [id, { onMachines: false, units: [] }]));
   const feed = plans.length ? await paperFeed() : null;
   const unitsOf = (lines: readonly ProgressLine[]) =>
     [...completeUnits(lines).values()].map((u) => ({ order: orderKey(u), model: u.model, mo: u.mo, assy: u.item.toUpperCase(), planned: u.planned, complete: u.complete }));
-  if (!plans.length) return { plans: out, orders: [] };
+  if (!plans.length) return { plans: out, orders: [], pieces: [] };
   // pieces carried onto a plan from a plan also counted with it are that plan's papers: not counted again
   type Plan = (typeof plans)[number];
   const linesOf = (group: readonly Plan[], p: Plan) => {
@@ -417,8 +458,10 @@ export async function planUnitsDone(plannerPlanIds: readonly string[]): Promise<
   const { cut } = feed
     ? lineCuts(all.map((l) => ({ ...cutLineOf(l), from: l.from })), feed.rows, { ...feed.ctx, from, to: null, ownMoOnly: true })
     : { cut: new Map<number, number>() };
-  const orders = unitsOf(all.map((l) => ({ ...l, cutPcs: cut.get(l.id) ?? 0 }))).map(({ order, assy, complete }) => ({ order, assy, complete }));
-  return { plans: out, orders };
+  const done = all.map((l) => ({ ...l, cutPcs: cut.get(l.id) ?? 0 }));
+  const orders = unitsOf(done).map(({ order, assy, complete }) => ({ order, assy, complete }));
+  // the pieces beyond the same complete units as `orders` (ADR 0071)
+  return { plans: out, orders, pieces: leftoverParts(done) };
 }
 
 /** An order's item's complete units across the plans the planner asked about (planUnitsDone). */

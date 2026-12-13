@@ -82,6 +82,21 @@ describe("planUnitsDone", () => {
     expect(r.orders).toEqual([{ order: "MO-9", assy: "TC", complete: 3 }]);
   });
 
+  it("pieces: each part's pieces cut beyond the item's complete units; a fin line counts in the units and sends none (ADR 0071)", async () => {
+    const plan = (lines: object[]) =>
+      ({ id: 1, replacedById: null, plannerPlanId: "R1", firstDay: new Date("2026-12-01T00:00:00Z"), importedAt: new Date("2026-12-01T08:00:00Z"), replacedBy: null, lines });
+    // 3 covers and 8 arms (2 a unit) make 3 units: 2 arms are cut for the 4th
+    h.prisma.cutPlan.findMany.mockResolvedValue([plan([line(1, "MO-9", "TC", "cover", 4, 4), line(2, "MO-9", "TC", "arm", 4, 8)])]);
+    expect((await planUnitsDone(["R1"])).pieces).toEqual([{ order: "MO-9", assy: "TC", part: "arm", pieces: 2 }]);
+    // its fins not made yet: no unit is complete, so every piece cut is beyond them
+    h.prisma.cutPlan.findMany.mockResolvedValue([plan([line(1, "MO-9", "TC", "cover", 4, 4), line(2, "MO-9", "TC", "arm", 4, 8), { ...line(3, "MO-9", "TC", "fin", 4, 4), kind: "fin" }])]);
+    const r = await planUnitsDone(["R1"]);
+    expect(r.orders).toEqual([{ order: "MO-9", assy: "TC", complete: 0 }]);
+    expect(r.pieces).toEqual([{ order: "MO-9", assy: "TC", part: "cover", pieces: 3 }, { order: "MO-9", assy: "TC", part: "arm", pieces: 8 }]);
+    h.prisma.cutPlan.findMany.mockResolvedValue([]);
+    expect((await planUnitsDone(["R9"])).pieces).toEqual([]);
+  });
+
   it("orders: a line takes no paper before its own plan began, and a paper for an MO on none of the plans stays out", async () => {
     const plan = (id: number, firstDay: string, lines: ReturnType<typeof line>[]) =>
       ({ id, replacedById: null, plannerPlanId: `R${id}`, firstDay: new Date(`${firstDay}T00:00:00Z`), importedAt: new Date(`${firstDay}T08:00:00Z`), replacedBy: null, lines });

@@ -25,8 +25,9 @@ shutil.copy(os.path.join(PLAN, 'L.pkl'), os.path.join(PLAN, 'L_rates.pkl'))   # 
 BK = os.path.join(HERE, 'batch_k.json')
 if os.path.exists(BK): os.remove(BK)                                          # never an older run's batch sizes
 _SP = json.load(open(os.path.join(HERE, 'sched_params.json'), encoding='utf-8-sig')) if os.path.exists(os.path.join(HERE, 'sched_params.json')) else None
-if _SP is not None and _SP.get('plan_method') != 'manual' and os.environ.get('BATCH_STUDY', '1') != '0':
-    # D211 batch per model (scheduler plans; a manual plan, D190, keeps Beda's own days): the options of every model's batch size K on all its thicknesses, Beda's pick
+_FIT = (_SP or {}).get('plan_method') == 'fit_nesting'                         # ADR 0067
+if _SP is not None and not _FIT and _SP.get('plan_method') != 'manual' and os.environ.get('BATCH_STUDY', '1') != '0':
+    # D211 batch per model (scheduler plans; a manual plan, D190, keeps Beda's own days and a fit_nesting plan, ADR 0067, moves whole BoMs by sheets a day): the options of every model's batch size K on all its thicknesses, Beda's pick
     # (batch_picks.json) else the best K -> batch_k.json: the scheduler puts whole batches on a day, the nesting cuts kits of K
     with open(os.path.join(HERE, 'batch_study.log'), 'w', encoding='utf-8', newline='\n') as f:
         if run(['batch_study.py', os.path.join(PLAN, 'L_rates.pkl'), os.path.join(PLAN, 'sched.json'), os.path.join(HERE, 'batch_study.json'),
@@ -37,7 +38,9 @@ with open(os.path.join(HERE, f'{NAME}_{VER}_day_grouping.txt'), 'w', encoding='u
     if run([os.path.join(HERE, 'make_demand.py')], cwd=HERE, out=f): sys.exit('demand failed')
 print(open(os.path.join(HERE, f'{NAME}_{VER}_day_grouping.txt'), encoding='utf-8').read())
 if run(['plan.py']): sys.exit('plan.py failed')
-if os.environ.get('NEST', '0') != '1':          # D081 preview build: fast rough nesting per expected sheet (no drawing)
+# D081 preview build: fast rough nesting per expected sheet (no drawing). ADR 0067: a fit_nesting plan's days are checked
+# on it for the operator's own nesting (plan_fit, the warning before Accept), so that plan gets it with its nesting too
+if os.environ.get('NEST', '0') != '1' or _FIT:
     with open(os.path.join(HERE, 'nest_preview.log'), 'w', encoding='utf-8', newline='\n') as f:
         if run(['nest_preview.py', os.path.join(PLAN, 'L_rates.pkl'), os.path.join(PLAN, 'sched.json'),
                 os.environ.get('NEST_METHOD') or 'repeat_fill', os.path.join(HERE, 'nest_preview.json')], out=f):
@@ -56,6 +59,18 @@ O = json.load(open(os.path.join(PLAN, 'other.json'), encoding='utf-8'))
 pd.DataFrame(O['flags'], columns=['day', 'model', 'assy', 'thk_mm', 'flag', 'drawing_sheets', 'erp_sheets']).drop_duplicates(
     ['model', 'assy', 'thk_mm', 'flag']).to_csv(os.path.join(HERE, f'{NAME}_{VER}_plan_flags.csv'), index=False, lineterminator='\n')
 shutil.copy(os.path.join(PLAN, 'erp_fix.csv'), os.path.join(HERE, f'{NAME}_{VER}_erp_conflicts_used.csv'))
+# ADR 0071 (#463): <plan folder>/cut_already.csv = the pieces this plan does not cut because they are cut already (the
+# papers' pieces beyond the complete units, an older plan's pieces pulled ahead), row by row of the days made: the plan
+# page lists them and Production Control counts them on its plan lines. A row cut already in full is in no sheet of the
+# workbook, so each row carries what a line of the Machine plan needs: the row's units, machine and sheet (a sheet
+# row: thickness, material, sheet size; a profile row: its cut size). Always written (header only when none).
+_CAP = os.path.join(PLAN, 'cut_ahead_applied.json')
+pd.DataFrame([dict(day=x['day'], model=x['model'], so=x['so'], mo=x['mo'], assy=x['assy'], part_id=x['part'], qty=int(x['pieces']),
+                   kind=x.get('kind') or 'sheet', source_plan=x.get('source_plan') or '', units=int(x.get('units') or 0),
+                   machine=x.get('machine') or '', thk_mm=x.get('thk', ''), material=x.get('mat') or '', size=x.get('size') or '')
+              for x in (json.load(open(_CAP, encoding='utf-8')) if os.path.exists(_CAP) else []) if x['day'] in O['prof']],
+             columns=['day', 'model', 'so', 'mo', 'assy', 'part_id', 'qty', 'kind', 'source_plan', 'units', 'machine', 'thk_mm', 'material', 'size']).to_csv(
+    os.path.join(HERE, 'cut_already.csv'), index=False, lineterminator='\n')
 # build record: code + input hashes (D035 same inputs -> same plan)
 h = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()[:16]
 rec = {os.path.relpath(p, CL): h(p) for p in sorted(glob.glob(os.path.join(SRC, 'plan', '*.py'))) + [os.path.join(SRC, f) for f in ('A.pkl', 'B.pkl')] + [os.path.join(CL, '10_TX_Library', 'tx_cut_parts.csv')]

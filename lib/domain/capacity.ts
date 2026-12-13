@@ -108,6 +108,9 @@ export interface CapLabourIn {
   headcount: number;
   /** The day shift's hours (Settings). */
   shiftHours: number;
+  /** The man-hours of one day's attendance, when the capacity is read for that day (#531): they replace every other
+   *  figure; none = the pool's usual figure. */
+  day?: number | null;
 }
 
 /** The fin machine's rate by kVA (the planning library's Fin rates, ADR 0043): complete fin sets a day for
@@ -159,11 +162,12 @@ export function machineHoursPerDay(m: CapMachineIn): number {
   return m.active ? Math.max(0, m.units) * machineDayHours(m) : 0;
 }
 
-export type LabourBasis = "set" | "measured" | "headcount" | "none";
+export type LabourBasis = "day" | "set" | "measured" | "headcount" | "none";
 
-/** A labour pool's man-hours a day and where the figure comes from. */
+/** A labour pool's man-hours a day and where the figure comes from (a day's own attendance first, when one is read). */
 export function labourHoursPerDay(l: CapLabourIn | undefined): { hours: number; basis: LabourBasis } {
   if (!l) return { hours: 0, basis: "none" };
+  if (l.day !== undefined && l.day !== null && l.day >= 0) return { hours: l.day, basis: "day" };
   if (l.mhPerDay !== null && l.mhPerDay >= 0) return { hours: l.mhPerDay, basis: "set" };
   if (l.measured !== null && l.measured > 0) return { hours: l.measured, basis: "measured" };
   if (l.headcount > 0 && l.shiftHours > 0) return { hours: l.headcount * l.shiftHours, basis: "headcount" };

@@ -22,7 +22,7 @@ export async function GET(request: Request) {
   return Response.json(
     machines.map((m) => ({
       planCode: m.planCode, code: m.code, name: m.name, dept: m.dept, center: m.center,
-      thkMinMm: m.thkMinMm, thkMaxMm: m.thkMaxMm, cutSpeedPct: m.cutSpeedPct, lines: parsePlantLines(m.productLines), active: m.active,
+      thkMinMm: m.thkMinMm, thkMaxMm: m.thkMaxMm, cutSpeedPct: m.cutSpeedPct, handlingMinPerSheet: m.handlingMinPerSheet, lines: parsePlantLines(m.productLines), active: m.active,
       workCenter: m.workCenter ? { code: m.workCenter.code, name: m.workCenter.name } : null,
       site: m.workCenter?.site ? { code: m.workCenter.site.code, name: m.workCenter.site.name } : null,
       hoursPerDay: machineHoursPerDay(m), rate: m.rate, rateUnit: m.rateUnit, rateSource: m.rateSource, rateConfidence: m.rateConfidence,

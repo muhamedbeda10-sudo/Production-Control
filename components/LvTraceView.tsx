@@ -11,12 +11,13 @@ import { mbPartName } from "@/lib/domain/meterBox";
 import { PartPerBoxTag } from "@/components/PartPerBoxTag";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { Fragment, useState } from "react";
-import { Puzzle, ScrollText } from "lucide-react";
+import { ListTree, Puzzle, ScrollText } from "lucide-react";
 import { Segmented } from "@/components/primitives";
 import type { LvTraceEvent, LvTraceResult } from "@/lib/server/lvTrace";
 import { Badge, IconTag } from "@/components/Badge";
 import { OrderPartsButton } from "@/components/OrderPartsButton";
 import { OrderPartsPanel } from "@/components/OrderParts";
+import { BomMapPanel } from "@/components/BomMap";
 import { formatDate, formatQty } from "@/lib/domain/format";
 import { DayText } from "@/components/DateText";
 
@@ -49,7 +50,7 @@ const EVENT_COLS: SheetCols<LvTraceEvent> = {
   source: (r) => r.source,
 };
 
-export function LvTraceView({ t }: { t: LvTraceResult }) {
+export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** May fix the line's parts maps from the Map tab (#536). */ canEditMap?: boolean }) {
   const open = t.members.filter((m) => m.status === "open");
   const urgent = t.members.filter((m) => m.urgent).length;
   const delivered = t.pipeline.find((p) => p.stage === "Delivered")?.done ?? 0;
@@ -60,7 +61,8 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
   const hasMachine = t.timeline.some((e) => e.machine);
   const members = useSheet(t.members, MEMBER_COLS);
   const events = useSheet(t.timeline, EVENT_COLS);
-  const [tab, setTab] = useState<"ledger" | "parts">("ledger");
+  // the Map draws an order of the plans only: one known from the papers alone opens on its Ledger
+  const [tab, setTab] = useState<"map" | "ledger" | "parts">(t.members.length ? "map" : "ledger");
 
   return (
     <div className="space-y-3">
@@ -170,11 +172,12 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
       {/* the records: every ledger row, newest first, or each part made and left (#453), as the transformers' Trace */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
         <Segmented label="Records" value={tab} onChange={setTab} options={[
+          { value: "map", label: "Map — the BoM drawn down to each part", icon: <ListTree size={14} aria-hidden /> },
           { value: "ledger", label: "Ledger — every record of the floor", icon: <ScrollText size={14} aria-hidden />, count: t.timeline.length },
           { value: "parts", label: "Parts — each part made, left and missing", icon: <Puzzle size={14} aria-hidden /> },
         ]} />
       </div>
-      {tab === "parts" ? <OrderPartsPanel line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} /> : (
+      {tab === "map" ? <BomMapPanel key={`${t.line}|${t.scope}|${t.key}`} line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} canEdit={canEditMap} /> : tab === "parts" ? <OrderPartsPanel line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} /> : (
       <section className="bg-surface border rounded-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b bg-surface-2/60">
           <h2 className="text-sm font-extrabold uppercase tracking-wide">Ledger</h2>
