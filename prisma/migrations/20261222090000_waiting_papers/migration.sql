@@ -30,8 +30,9 @@ ALTER TABLE "WaitingPaper" ADD CONSTRAINT "WaitingPaper_check" CHECK (
     AND ("sha256" IS NULL OR "sha256" ~ '^[0-9a-f]{64}$')
 );
 
--- Every change in Change history (who marked it, what), the photo's bytes left out.
-SELECT public.audit_table('WaitingPaper', 'id', 'photo');
+-- Every change in Change history (who marked it, what), the photo and the words left out (named only): a paper
+-- marked not a paper keeps nothing of them.
+SELECT public.audit_table('WaitingPaper', 'id', 'photo,text');
 
 -- Private to the assistant's SQL login (lib/domain/ai.ts AI_PRIVATE_TABLES): no grant, said out loud.
 REVOKE ALL ON TABLE "WaitingPaper" FROM ai_reader;

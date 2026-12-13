@@ -145,12 +145,12 @@ describe("ADR 0079: a message is kept as a waiting paper of the person whose acc
     expect(said()[1]).toContain("مقدرتش أستلم");
     expect(h.paper.create).not.toHaveBeenCalled();
   });
-  it("keeps words as a waiting paper without a reply, and says a voice note is not heard", async () => {
+  it("keeps words sent to the factory's number as a waiting paper too, and says a voice note is not heard", async () => {
     await handleInbound(cfg, msg());
     expect(h.paper.create).toHaveBeenCalledWith({ data: { messageId: 1, senderId: 7, kind: "text", text: "BOD1 صبح 40 قطعة" }, select: { id: true } });
-    expect(h.sent).toEqual([]);
+    expect(said()).toEqual(["✅ استلمت رسالتك رقم 12، هتتسجل في التطبيق خلال ساعة."]);
     await handleInbound(cfg, msg({ waId: "wamid.2", kind: "other", text: "", type: "audio" }));
-    expect(said()).toEqual([expect.stringContaining("رسايل صوتية")]);
+    expect(said()[1]).toContain("رسايل صوتية");
     expect(h.paper.create).toHaveBeenCalledTimes(1);
   });
   it("takes a message Meta repeats once", async () => {
@@ -193,7 +193,7 @@ describe("ADR 0079: the relay of a linked WhatsApp (Hermes on the owner's own nu
     expect(await r.json()).toEqual({ numbers: ["966551234567"] });
     expect((await sendersRoute.GET(new Request("http://atc-app:3000/api/whatsapp/relay/senders"))).status).toBe(401);
   });
-  it("keeps a relayed photo by its bytes and hands back the reply; words kept with none; nothing for an unknown number", async () => {
+  it("keeps a relayed photo by its bytes and hands back the reply; keeps no words (a personal chat); nothing for an unknown number", async () => {
     const b64 = Buffer.from(JPEG).toString("base64");
     expect(await replies(await relay({ messageId: "m2", from: "966551234567@s.whatsapp.net", text: "", media: [{ mimeType: "image/png", dataBase64: b64 }] })))
       .toEqual(["✅ استلمت الورقة رقم 12، هتتسجل في التطبيق خلال ساعة."]);
@@ -201,11 +201,11 @@ describe("ADR 0079: the relay of a linked WhatsApp (Hermes on the owner's own nu
     expect(h.waMsg.create).toHaveBeenCalledWith({ data: { waId: "m2", userId: 7, kind: "image", via: "relay" }, select: { id: true } });
     expect(h.waMsg.update.mock.calls.at(-1)![0].data.replies).toHaveLength(1);
     expect(await replies(await relay({ messageId: "m3", from: "966551234567", text: "ازيك يا هندسة" }))).toEqual([]);
-    expect(h.paper.create.mock.calls[1][0].data).toMatchObject({ kind: "text", text: "ازيك يا هندسة" });
+    expect(h.waMsg.update.mock.calls.at(-1)![0].data).toMatchObject({ status: "ignored", replies: [] });
     h.user.findUnique.mockResolvedValueOnce(null);
     expect(await replies(await relay({ messageId: "m4", from: "201009999999", text: "ازيك" }))).toEqual([]);
     expect(await replies(await relay({ messageId: "m5", from: "123@lid", text: "ازيك" }))).toEqual([]);
-    expect(h.paper.create).toHaveBeenCalledTimes(2);
+    expect(h.paper.create).toHaveBeenCalledTimes(1);
   });
   it("hands a repeat of a message the same replies, without keeping it again", async () => {
     const { Prisma } = await import("@prisma/client");

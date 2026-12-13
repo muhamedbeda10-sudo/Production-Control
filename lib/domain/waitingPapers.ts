@@ -13,9 +13,11 @@ export const OPEN_WAITING: readonly WaitingState[] = ["waiting", "question"];
 /** The longest note kept on a paper. */
 export const WAITING_NOTE_MAX = 1000;
 
-/** A state change asked of a paper, or why it cannot be: a question needs its words, and a paper is recorded only once
- *  a recording of its rows is linked to it. */
-export function waitingChangeError(to: WaitingState, note: string, recordings: number): string | null {
+/** A state change asked of a paper, or why it cannot be: not a paper is final (its photo and words are gone), a
+ *  question needs its words (the note sent, else the one it has), and a paper is recorded only once a recording of its
+ *  rows is linked to it. */
+export function waitingChangeError(from: WaitingState, to: WaitingState, note: string, recordings: number): string | null {
+  if (from === "not-a-paper" && to !== from) return "This paper was marked not a paper: its photo and words are gone, so it cannot be worked again.";
   if (to === "question" && !note.trim()) return "A question needs its words in `note`.";
   if (to === "recorded" && recordings === 0) return "No rows of this paper are recorded yet: record them with propose_record_papers (waiting_paper_id) and approve the card first.";
   if (note.length > WAITING_NOTE_MAX) return `The note is too long (at most ${WAITING_NOTE_MAX} characters).`;

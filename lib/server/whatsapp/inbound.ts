@@ -4,13 +4,13 @@ import { actingAs } from "@/lib/server/auth";
 import { flag } from "@/lib/server/flags";
 import { isUniqueViolation } from "@/lib/server/errors";
 import { keepWaitingPaper } from "@/lib/server/waitingPapers";
-import { WA_TEXT, paperReceivedText, textMessages, type WaInbound, type WaKind, type WaVia } from "@/lib/domain/whatsapp";
+import { WA_TEXT, paperReceivedText, textMessages, wordsReceivedText, type WaInbound, type WaKind, type WaVia } from "@/lib/domain/whatsapp";
 import { fetchMedia, markRead, sendMessage, type FetchedMedia, type WaConfig } from "./client";
 
 // One message a WhatsApp number took (ADR 0079, #535, #592), from a person whose account carries the
-// sending number: a paper's photo is kept as a waiting paper and the sender told its number; words are kept the same
-// way, without a reply (on the relay they may be a personal chat); a voice note or a file is answered with what to
-// send instead. No model reads anything here: Hermes goes over the waiting papers every hour and records them through
+// sending number: a paper's photo is kept as a waiting paper and the sender told its number; words sent to the
+// factory's number are kept the same way (on the relay, Beda's own number, they may be a personal chat: nothing is
+// kept or said); a voice note or a file is answered with what to send instead. No model reads anything here: Hermes goes over the waiting papers every hour and records them through
 // the API (lib/server/waitingPapers.ts). It came either from Meta's webhook (the factory number; replies sent through
 // Meta's API) or from the relay of a linked WhatsApp (Hermes on Beda's own number; replies handed back in the response).
 
@@ -109,7 +109,9 @@ async function take(userId: number, msg: Incoming, out: Outbox): Promise<void> {
   try {
     if (msg.kind === "image" && msg.photo) return await keepPhoto(userId, rowId, msg, await msg.photo(), out, done);
     if (msg.kind === "text" && msg.text.trim()) {
-      await keepWaitingPaper({ messageId: rowId, senderId: userId, text: msg.text });
+      if (msg.via === "relay") return void (await done("ignored"));
+      const kept = await keepWaitingPaper({ messageId: rowId, senderId: userId, text: msg.text });
+      if (typeof kept !== "string") await out.say(wordsReceivedText(kept.id));
       return void (await done("answered"));
     }
     await out.say(OTHER_TEXT[msg.type] ?? WA_TEXT.other);

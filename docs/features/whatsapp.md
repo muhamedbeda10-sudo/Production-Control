@@ -4,17 +4,18 @@ ADR 0079, issues #535 and #592. A supervisor sends the shift paper (a photo) to 
 
 ## How it works
 - `app/api/whatsapp/route.ts`: Meta's webhook (GET = set-up check, POST = messages; Meta's signature checked first; 200 at once, the work after).
-- `lib/server/whatsapp/inbound.ts`: one message: number → account (`User.whatsapp`), the `whatsapp` flag, then as that person (`actingAs`): a photo is kept as a waiting paper and the sender told «✅ استلمت الورقة رقم N، هتتسجل في التطبيق خلال ساعة.»; words are kept the same way with no reply; a voice note, a file that is no photo or anything else is answered with what to send.
+- `lib/server/whatsapp/inbound.ts`: one message: number → account (`User.whatsapp`), the `whatsapp` flag, then as that person (`actingAs`): a photo is kept as a waiting paper and the sender told «✅ استلمت الورقة رقم N، هتتسجل في التطبيق خلال ساعة.»; words sent to the factory's number are kept the same way («استلمت رسالتك رقم N»), words on the relay are not kept; a voice note, a file that is no photo or anything else is answered with what to send.
 - `lib/server/whatsapp/client.ts`: settings, signature, Graph API calls (send, mark read, fetch a photo).
 - `lib/domain/whatsapp.ts`: the webhook's messages, the outgoing text, numbers, the Arabic texts.
 - `app/api/whatsapp/relay/route.ts` + `relay/senders/route.ts`, `lib/server/whatsapp/relay.ts`: the relay of a linked WhatsApp (Hermes on Beda's own number, below).
-- `WhatsAppMessage`: each message taken (once; `via` meta / relay; status received / answered / ignored / failed; the relay's replies). `WaitingPaper` (`lib/server/waitingPapers.ts`): the paper kept from it (photo bytes, type, hash, size; the words; state waiting / question / recorded / not-a-paper; a note; the recordings linked). Both in Change history (the photo's bytes left out).
+- `WhatsAppMessage`: each message taken (once; `via` meta / relay; status received / answered / ignored / failed; the relay's replies). `WaitingPaper` (`lib/server/waitingPapers.ts`): the paper kept from it (photo bytes, type, hash, size; the words; state waiting / question / recorded / not-a-paper; a note; the recordings linked). Both in Change history (the photo and the words left out).
 
 ## What Hermes does every hour (through the API, with its own token)
-1. `GET /api/v1/papers` → the papers waiting or with a question, oldest first (`?state=recorded` etc. for others).
+1. `GET /api/v1/papers` → the papers waiting or with a question, oldest first, 100 a page (`more`: `?after=<last id>`; `?state=recorded` etc. for others).
 2. `GET /api/v1/papers/<id>/image` → the photo; read it with the factory's reading rules (`get_recording_lists` with `reading_rules`).
 3. `POST /api/v1/tools/propose_record_papers` with the clear rows and `waiting_paper_id`: a card; `POST /api/v1/cards/<card>` `{"approve": true}` records them, keeps the photo as the recording's paper and links the recording to the waiting paper.
-4. `POST /api/v1/papers/<id>`: `{"state": "recorded"}` when all its rows are in; `{"state": "question", "note": "…"}` with what is unclear (then tell Beda); `{"state": "not-a-paper"}` for a personal photo or chat (its photo and words are cleared at once).
+4. `POST /api/v1/papers/<id>`: `{"state": "recorded"}` when all its rows are in; `{"state": "question", "note": "…"}` with what is unclear (then tell Beda); `{"state": "not-a-paper"}` for a personal photo (its photo and words are cleared at once; final).
+A paper of words (kind `text`) is recorded the same way with `waiting_paper_id`: its rows are typed, with no photo.
 The account needs `papers.record` on the lines it records. Write each row's date and shift as the paper has them (a row with none takes the shift running now).
 
 ## Now: Beda's own number through Hermes (the relay)
@@ -24,7 +25,7 @@ Until the factory has its own SIM. Hermes on the server holds Beda's WhatsApp as
    - `GET /api/whatsapp/relay/senders` → `{"numbers": ["9665…", …]}` every few minutes; only these are passed on.
    - `POST /api/whatsapp/relay` with `{"messageId", "from", "text", "timestamp", "media": [{"mimeType", "filename", "dataBase64"}], "quotedMessageId"}` → `{"replies": [{"text"}]}`, sent back in order; an empty list = send nothing. It answers in a second or two; retry only on a network error, with the same `messageId` (a retry gets the same replies and keeps nothing twice).
 3. Step 10 below (the number on Users, the flag).
-- Words from a registered number are kept with no reply (they may be a personal chat); Hermes marks those not a paper, which clears them.
+- Words on the relay are neither kept nor answered (they may be a personal chat): a supervisor sends the paper's photo.
 - Risk: a personal number as a linked device is WhatsApp Web, not the Business API; WhatsApp may block it if used heavily. Move to the factory number (below) once there is a SIM: remove `WHATSAPP_INBOUND_KEY` then.
 
 ## Later: the factory's own number (Meta's Cloud API)

@@ -34,13 +34,15 @@ beforeEach(() => {
 });
 
 describe("ADR 0079: what may be asked of a waiting paper", () => {
-  it("a question needs its words; recorded needs a recording; a long note is refused", () => {
-    expect(waitingChangeError("question", " ", 0)).toMatch(/needs its words/);
-    expect(waitingChangeError("question", "مين الماكينة؟", 0)).toBeNull();
-    expect(waitingChangeError("recorded", "", 0)).toMatch(/No rows of this paper are recorded/);
-    expect(waitingChangeError("recorded", "", 1)).toBeNull();
-    expect(waitingChangeError("not-a-paper", "x".repeat(1001), 0)).toMatch(/too long/);
-    expect(waitingChangeError("waiting", "", 0)).toBeNull();
+  it("a question needs its words; recorded needs a recording; not a paper is final; a long note is refused", () => {
+    expect(waitingChangeError("waiting", "question", " ", 0)).toMatch(/needs its words/);
+    expect(waitingChangeError("waiting", "question", "مين الماكينة؟", 0)).toBeNull();
+    expect(waitingChangeError("question", "recorded", "", 0)).toMatch(/No rows of this paper are recorded/);
+    expect(waitingChangeError("question", "recorded", "", 1)).toBeNull();
+    expect(waitingChangeError("waiting", "not-a-paper", "x".repeat(1001), 0)).toMatch(/too long/);
+    expect(waitingChangeError("not-a-paper", "waiting", "", 0)).toMatch(/cannot be worked again/);
+    expect(waitingChangeError("not-a-paper", "not-a-paper", "", 0)).toBeNull();
+    expect(waitingChangeError("recorded", "waiting", "", 1)).toBeNull();
   });
 });
 
@@ -53,15 +55,18 @@ describe("ADR 0079: the API's waiting papers", () => {
     expect(h.findMany).not.toHaveBeenCalled();
     expect(h.can).toHaveBeenCalledWith(user, "papers.record");
   });
-  it("lists the open ones oldest first by default, with the photo's address and no bytes", async () => {
+  it("lists the open ones oldest first by default, a page at a time, with the photo's address and no bytes", async () => {
     h.findMany.mockResolvedValue([row()]);
     const r = await read(await apiWaitingPapers(user, new URL("https://x/api/v1/papers")));
-    expect(h.findMany.mock.calls[0][0]).toMatchObject({ where: { state: { in: ["waiting", "question"] } }, orderBy: { id: "asc" } });
+    expect(h.findMany.mock.calls[0][0]).toMatchObject({ where: { state: { in: ["waiting", "question"] }, id: { gt: 0 } }, orderBy: { id: "asc" }, take: 101 });
     expect(h.findMany.mock.calls[0][0].select.photo).toBeUndefined();
-    expect(r.body.papers[0]).toMatchObject({ id: 12, via: "relay", photo: "/api/v1/papers/12/image", sender: { name: "Sara" } });
-    await apiWaitingPapers(user, new URL("https://x/api/v1/papers?state=recorded,not-a-paper"));
-    expect(h.findMany.mock.calls[1][0].where).toEqual({ state: { in: ["recorded", "not-a-paper"] } });
+    expect(r.body).toMatchObject({ more: false, papers: [{ id: 12, via: "relay", photo: "/api/v1/papers/12/image", sender: { name: "Sara" } }] });
+    h.findMany.mockResolvedValue(Array.from({ length: 101 }, (_, i) => row({ id: 13 + i })));
+    const page = await read(await apiWaitingPapers(user, new URL("https://x/api/v1/papers?state=recorded,not-a-paper&after=12")));
+    expect(h.findMany.mock.calls[1][0].where).toEqual({ state: { in: ["recorded", "not-a-paper"] }, id: { gt: 12 } });
+    expect([page.body.papers.length, page.body.more]).toEqual([100, true]);
     expect((await apiWaitingPapers(user, new URL("https://x/api/v1/papers?state=done"))).status).toBe(400);
+    expect((await apiWaitingPapers(user, new URL("https://x/api/v1/papers?after=x"))).status).toBe(400);
   });
   it("hands a photo back as it came, never run by a browser; none for a paper without one", async () => {
     h.findUnique.mockResolvedValueOnce({ photo: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), photoType: "image/jpeg" });
@@ -73,7 +78,7 @@ describe("ADR 0079: the API's waiting papers", () => {
     expect((await apiWaitingPhoto(user, 13)).status).toBe(404);
   });
   it("marks a paper, refusing what it may not be, and clears a not-a-paper's photo and words", async () => {
-    h.findUnique.mockResolvedValue({ recordingIds: [] });
+    h.findUnique.mockResolvedValue({ state: "waiting", note: null, recordingIds: [] });
     expect((await apiMarkWaiting(user, 12, { state: "done" })).status).toBe(400);
     expect((await apiMarkWaiting(user, 12, { state: "question", note: 5 })).status).toBe(400);
     expect(await read(await apiMarkWaiting(user, 12, { state: "recorded" }))).toMatchObject({ status: 409, body: { error: expect.stringContaining("waiting_paper_id") } });
@@ -85,11 +90,17 @@ describe("ADR 0079: the API's waiting papers", () => {
     h.update.mockResolvedValue(row({ state: "question", note: "مين الماكينة؟" }));
     await apiMarkWaiting(user, 12, { state: "question", note: "مين الماكينة؟" });
     expect(h.update.mock.calls[1][0].data).toEqual({ state: "question", note: "مين الماكينة؟" });
+    // a later mark with no note keeps the question's words
+    h.findUnique.mockResolvedValue({ state: "question", note: "مين الماكينة؟", recordingIds: [9] });
+    await apiMarkWaiting(user, 12, { state: "recorded" });
+    expect(h.update.mock.calls[2][0].data).toEqual({ state: "recorded" });
+    h.findUnique.mockResolvedValue({ state: "not-a-paper", note: null, recordingIds: [] });
+    expect((await apiMarkWaiting(user, 12, { state: "waiting" })).status).toBe(409);
     h.findUnique.mockResolvedValue(null);
     expect((await apiMarkWaiting(user, 99, { state: "waiting" })).status).toBe(404);
   });
   it("reads a paper's id from the address", () => {
     expect(paperId("12")).toBe(12);
-    for (const bad of ["0", "-1", "1.5", "x", ""]) expect(paperId(bad)).toBeInstanceOf(Response);
+    for (const bad of ["0", "-1", "1.5", "x", "", "99999999999"]) expect(paperId(bad)).toBeInstanceOf(Response);
   });
 });

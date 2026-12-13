@@ -4,7 +4,7 @@ import { inputsStamp, logRowCells, logView, reviewInputsChange, reviewLogChange,
 import { intakeVocabInForce } from "@/lib/server/intakeVocab";
 import { checkPaperRows, paperRowFlags, paperSourceOf, recordPaperRows, type PaperFile } from "@/lib/server/paperIntake";
 import { keptPhoto } from "@/lib/server/ai/chatPhotos";
-import { linkWaitingRecording, openWaitingPaper } from "@/lib/server/waitingPapers";
+import { linkWaitingRecording, openWaitingPaper, waitingPaperClosed } from "@/lib/server/waitingPapers";
 import { storePaper } from "@/lib/server/uploads";
 import { photoExt } from "@/lib/domain/uploadFiles";
 import { Refusal } from "@/lib/server/action";
@@ -102,8 +102,9 @@ interface RecordIn { production?: ProdIn[]; attendance?: AttIn[]; photo_file_id?
  *  paper it read). */
 interface RecordSnap { at: number | null; log: LogDraft[]; att: AttDraft[]; files: PaperFile[]; waitingPaperId?: number }
 
-/** Where a typed row says it came from, in its note and the recording's source. */
-const FROM_CHAT = "a chat message";
+/** Where a typed row says it came from, in its note and the recording's source: the waiting paper of words it was
+ *  read off, else the API. */
+const sourceOf = (waitingPaperId: number | undefined) => (waitingPaperId ? `WhatsApp paper #${waitingPaperId}` : "the API");
 /** The most rows one card holds: every one is shown, so the person approves only what they saw. */
 const MAX_PRODUCTION = 60, MAX_ATTENDANCE = 30, MAX_LOG_ROWS = 100;
 /** The MOs that move, listed up to this many (the rest counted). */
@@ -111,9 +112,9 @@ const MAX_MOVED = 40;
 
 /** The rows as Record papers' review holds them, typed cell by cell as every recording path types them (audit AI-5); what
  *  the person did not name, the shift running now. */
-export function chatDrafts(input: RecordIn, now: Date): { log: LogDraft[]; att: AttDraft[] } {
+export function chatDrafts(input: RecordIn, now: Date, withPhoto = Boolean(input.photo_file_id)): { log: LogDraft[]; att: AttDraft[] } {
   // the rows of a photo name it as their paper (the recording's one file)
-  const file = input.photo_file_id || input.waiting_paper_id ? 0 : -1;
+  const file = withPhoto ? 0 : -1;
   const clock = factoryNow(now), running = shiftNow(clock);
   // a shift named with no day is its last one begun (a night paper typed in the morning is last night's)
   const when = (r: { date?: string; shift?: string }) => {
@@ -137,7 +138,10 @@ export const movedLines = (moved: readonly MovedMo[]): AiActionChangeRow[] =>
 /** The paper the rows were read off: a photo sent through the API (the account's own, on no chat) or a paper waiting
  *  from WhatsApp; none, or why not. */
 async function paperOf(input: RecordIn, ctx: { user: { id: number }; conversationId: number | null }) {
-  if (input.waiting_paper_id) return openWaitingPaper(input.waiting_paper_id);
+  if (input.waiting_paper_id) {
+    const w = await openWaitingPaper(input.waiting_paper_id);
+    return typeof w === "string" ? w : w.photo;
+  }
   if (!input.photo_file_id) return null;
   const photo = await keptPhoto(ctx.user.id, input.photo_file_id, { conversationId: ctx.conversationId, bytes: true });
   if (!photo) return `File #${input.photo_file_id} is not a photo this account sent (POST /api/v1/files): send its fileId, or leave photo_file_id out.`;
@@ -194,7 +198,7 @@ const recordPapers: ActionDef<RecordIn> = {
     // the photo kept where Record papers keeps the papers it reads, under its hash (kept once, whatever the card becomes)
     if (paper) await storePaper(paper.sha256, paper.ext, paper.bytes);
     const files: PaperFile[] = paper ? [{ sha256: paper.sha256, name: paper.name, size: paper.size }] : [];
-    const { log, att } = chatDrafts(input, ctx.now);
+    const { log, att } = chatDrafts(input, ctx.now, paper !== null);
     const { ahead } = await checkPaperRows(log, att, ctx.user);
     const noWhy = log.flatMap((r, i) => (ahead[i].length && !r.ahead ? [`production row ${i + 1} (${ahead[i][0]})`] : []));
     if (noWhy.length) return `Ahead of the stage before: ${noWhy.join("; ")}. Ask the person why and send it as ahead_reason on the row, or fix the row.`;
@@ -209,7 +213,7 @@ const recordPapers: ActionDef<RecordIn> = {
     // a yes counts only for the flag the person was told of: a row flagged after the card refuses at the save
     log.forEach((r, i) => { if (!flags?.log[i]) delete r.anyway; });
     att.forEach((r, i) => { if (!flags?.att[i]) delete r.anyway; });
-    const cells = log.map((r, i) => logCells(r, paperSourceOf(files, r.file, FROM_CHAT), ahead[i].length ? r.ahead : undefined));
+    const cells = log.map((r, i) => logCells(r, paperSourceOf(files, r.file, sourceOf(input.waiting_paper_id)), ahead[i].length ? r.ahead : undefined));
     const review = cells.length ? await reviewInputsChange(`chat|${JSON.stringify(cells)}`, (inp) => ({ log: [...inp.log, ...cells] })) : null;
     const rows: AiActionChangeRow[] = [
       ...log.map((r, i) => ({ label: `Production ${i + 1}`, after: `${logRowWords(cells[i])} · ${[r.machine, r.mo || r.bom || r.fg, r.partsNo && `Parts # ${r.partsNo}`].filter(Boolean).join(" · ")}${r.anyway ? " (recorded anyway)" : ""}` })),
@@ -229,9 +233,13 @@ const recordPapers: ActionDef<RecordIn> = {
   recheck: async () => null,
   async execute(_input, by, snapshot) {
     const s = snapshot as unknown as RecordSnap;
-    const out = await recordPaperRows({ log: s.log, att: s.att, files: s.files ?? [] }, by, { source: FROM_CHAT });
+    // a paper recorded or marked not a paper since the card was made takes no rows
+    const closed = s.waitingPaperId ? await waitingPaperClosed(s.waitingPaperId) : null;
+    if (closed) throw new UserError(closed);
+    const out = await recordPaperRows({ log: s.log, att: s.att, files: s.files ?? [] }, by, { source: sourceOf(s.waitingPaperId) });
     if (out instanceof Refusal) throw new UserError(out.error);
-    if (s.waitingPaperId) await linkWaitingRecording(s.waitingPaperId, out.recording);
+    // the rows are in: a link that fails is logged, never reported as the card failing
+    if (s.waitingPaperId) await linkWaitingRecording(s.waitingPaperId, out.recording).catch((e) => console.error(`waiting paper #${s.waitingPaperId}: recording ${out.recording} not linked`, e));
     return `Recorded by ${by.name} through the assistant: ${out.log} production and ${out.att} attendance rows (recording ${out.recording}${out.replaced ? `, ${out.replaced} attendance rows replaced` : ""}).`;
   },
 };
