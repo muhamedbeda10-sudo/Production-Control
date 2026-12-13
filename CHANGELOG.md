@@ -5,6 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 ### Changed
+- **The transformers' figures read as the sheet "Planning"** (#617, ADR 0081 supersedes ADR 0049 item 3; all three lines, only TR moves): a cancelled order (quantity 0) is no order of the engine (no paper or MTR line stops on it; its BoM no longer keeps the project's MTR lines from its other MO), and a TR order's queue is its plan row again (records with no MO fill in plan order, not oldest weekly sheet first). On the live inputs of 12-12 the December status becomes the sheet's: 614 planned / 54 MOs / 183 done / 431 left / 46 % (was 589 / 53 / 154 / 435 / 44 % before the day's data fixes on cards: 49412 back to 25, 14 papers of 12-12 "Tank pcs" -> Tank). Number, screen and Excel locks re-taken (fixture 08-12: TX done 804 -> 796, the sheet's).
 - **WhatsApp papers recorded within minutes** (#614, ADR 0079; TR, LV, MB alike): Hermes goes over the waiting papers every 5 minutes, day and night, so the supervisor's ack now says «هتتسجل في التطبيق خلال دقايق» (was «خلال ساعة»).
 
 ## 2026-12-13 evening (`7bc7e1f`, dev `3d6bf8d` into master: Claude works the whole app through the API (plan files, the report's Excel, accounts and flags), WhatsApp papers wait for Hermes, the chat's tables dropped)

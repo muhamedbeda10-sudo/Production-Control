@@ -179,12 +179,14 @@ const madeOf = ({ projectedFinish: _p, atRisk: _r, ...own }: OrderFigures) => ow
  *  delivery status column, as the engine's orders have always shown here. */
 export function movedMos(before: TrackOutput, after: TrackOutput): MovedMo[] {
   const fig = (o: OrderFigures) => ({ done: Number(o.done) || 0, status: text(o.planStatus) });
+  const none = { done: 0, status: "" }, row = (o: OrderFigures, was: MovedMo["was"], now: MovedMo["now"]): MovedMo => ({ mo: text(o.mo) || text(o.key), line: text(o.lineLabel), was, now });
   const was = new Map(before.result.orders.map((o) => [text(o.key), o]));
-  return after.result.orders.flatMap((o) => {
-    const old = was.get(text(o.key));
-    if (old && JSON.stringify(madeOf(old)) === JSON.stringify(madeOf(o))) return [];
-    return [{ mo: text(o.mo) || text(o.key), line: text(o.lineLabel), was: old ? fig(old) : { done: 0, status: "" }, now: fig(o) }];
+  const moved = after.result.orders.flatMap((o) => {
+    const k = text(o.key), old = was.get(k); was.delete(k);
+    return old && JSON.stringify(madeOf(old)) === JSON.stringify(madeOf(o)) ? [] : [row(o, old ? fig(old) : none, fig(o))];
   });
+  // what is left had an order before and none after: cancelled by the change (quantity 0, ADR 0081), it moves to nothing
+  return [...moved, ...[...was.values()].map((o) => row(o, fig(o), none))];
 }
 
 // ---- a TrackRow's line in Change history (lib/domain/audit.ts): papers, attendance, plan rows, fixes and voids ----
