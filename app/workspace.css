@@ -234,3 +234,65 @@
   .kit-view .kit-stats button { scroll-snap-align:start; }
   .kit-view .kit-stats { scroll-snap-type:x proximity; }
 }
+
+/* Planning shares the Tracking palette and row density. Keep order identifiers visible on wide sheets. */
+@media screen {
+  .planning-space { min-width: 0; }
+  .planning-space .kpi-strip {
+    background: none;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+    gap: 10px;
+    grid-template-columns: repeat(auto-fit, minmax(min(156px, 100%), 1fr));
+    margin-bottom: 12px;
+    overflow: visible;
+  }
+  .planning-space .kpi-strip > .kpi, .planning-space .section-card, .planning-space .dt.bg-surface {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--panel-shadow);
+  }
+  .planning-space .kpi-strip > .kpi { padding: 13px 16px; }
+  .planning-space .kpi-strip .kpi-label {
+    color: var(--muted);
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 13px;
+    font-weight: 540;
+    white-space: normal;
+  }
+  .planning-space .kpi-strip .kpi-value {
+    font-size: clamp(19px, 1.5vw, 24px);
+    font-weight: 650;
+    margin-top: 6px;
+    overflow-wrap: anywhere;
+  }
+  .planning-space .section-head { gap: 10px; flex-wrap: wrap; }
+  .planning-space .section-head .btn { white-space: normal; }
+  .planning-space button.btn[aria-pressed=true] { color: var(--brand-ink); border-color: var(--brand); }
+  .planning-space .dt > table :is(td,th) { border-inline: 0; font-variant-numeric: tabular-nums; }
+  .planning-space .dt > table thead th { font-size: 12px; font-weight: 620; letter-spacing: 0; text-transform: none; }
+  .planning-space .dt > table tbody td { border-bottom: 1px solid var(--line-soft); }
+  .planning-space .dt > .plan-machine tbody th { color: var(--brand-ink); background: var(--surface-2); padding: 10px 14px; }
+  .planning-space .dt > table > tbody > tr:hover > td { background: var(--row-hover, var(--surface-2)); }
+}
+@media screen and (min-width: 640px) {
+  .planning-space .dt > .plan-register > :is(thead,tbody) > tr > :first-child:not([colspan]) {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    box-shadow: 1px 0 var(--border);
+    text-align: start;
+    padding-inline: 14px;
+  }
+  .planning-space .dt > .plan-register > thead > tr > th:first-child { z-index: 4 !important; background: var(--surface-2); }
+  .planning-space .dt > .plan-register > tbody > tr:not(:hover) > td:first-child { background: var(--surface); }
+}
+@media screen and (max-width: 639px) {
+  .planning-space .kpi-strip { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+  .planning-space .kpi-strip > .kpi { padding: 10px 12px; }
+  .planning-space .section-card :is(input:not([type=checkbox]),select) { max-width: 100%; }
+  .planning-space .section-card :is(form,fieldset) { min-width: 0; }
+}

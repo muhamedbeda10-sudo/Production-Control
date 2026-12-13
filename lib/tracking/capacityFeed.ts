@@ -105,11 +105,11 @@ export function commonKvaOf(rows: readonly Pick<MasterTrackerRow, "kva" | "requi
  *  component, qty, remark]): the first delivery day it is promised (ISO, the earliest of its dated rows — what "late"
  *  is judged against, as the Plan Tracker's Delayed reads the weekly sheet, D122) and the weeks it is in. Keyed by the
  *  MO in lower case, no spaces. */
-export function weeklyOfMos(weekly: readonly (readonly Cell[])[]): Map<string, { firstDue: string | null; weeks: Set<number> }> {
+export function weeklyOfMos(weekly: readonly (readonly Cell[])[], selectedWeek: number | null = null): Map<string, { firstDue: string | null; weeks: Set<number> }> {
   const out = new Map<string, { firstDue: number | null; weeks: Set<number> }>();
   for (const r of weeklyPlanLines(weekly as Cell[][])) {
     const mo = moKey(r.mo), week = r.week, day = r.day;
-    if (!mo || typeof week !== "number") continue;
+    if (!mo || typeof week !== "number" || (selectedWeek !== null && week !== selectedWeek)) continue;
     const m = out.get(mo) ?? { firstDue: null, weeks: new Set<number>() };
     m.weeks.add(week);
     if (typeof day === "number" && (m.firstDue === null || day < m.firstDue)) m.firstDue = day;

@@ -53,7 +53,7 @@ function toInput(f: Form) {
     startISO: f.startISO,
     days: Number(f.days),
     whatIfFirst: f.whatIfFirst,
-    whatIf: f.whatIf.map((w) => ({ line: w.line, code: w.code, qty: Number(w.qty), kva: w.kva || null, fg: w.fg || null })),
+    whatIf: f.whatIf.map((w) => ({ line: w.line, code: w.code, qty: w.qty, kva: w.kva || null, fg: w.fg || null })),
   };
 }
 
@@ -86,7 +86,12 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
   const write = useCapWrite(setMsg);
   const pending = reading || write.pending;
   const [confirm, confirmDialog] = useConfirm();
-  const set = (p: Partial<Form>) => setForm((f) => ({ ...f, ...p }));
+  const set = (p: Partial<Form>) => {
+    setForm((f) => ({ ...f, ...p }));
+    setSim(null);
+    setSaved(null);
+    setMsg(null);
+  };
   const codes = (line: string) => [...(line === "TR" ? ["TX"] : []), ...items.filter((i) => i.active && i.line === line).map((i) => i.code)];
 
   function run() {
@@ -103,14 +108,14 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
     start(async () => {
       try {
         const r = await readScenario(s); // the row names it by its id
-        if (r.ok) { setSim(r.data); setSaved(s); setMsg(null); } else setMsg({ ok: false, text: r.error });
+        if (r.ok) { setForm(fromInput(r.data.input, today)); setSim(r.data); setSaved(s); setMsg(null); } else setMsg({ ok: false, text: r.error });
       } catch {
         setMsg({ ok: false, text: "Could not reach the server — try again." });
       }
     });
   }
   function save() {
-    // the inputs of the result on screen, not the form as it may have been edited since
+    // Store the inputs used for this calculation.
     if (sim) write.run(() => saveScenario({ name, sim: sim.input }), `Saved "${name.trim()}".`, () => setName(""));
   }
   async function remove(s: ScenarioRow) {
@@ -121,6 +126,7 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
   return (
     <div className="space-y-3">
       <SectionCard icon={ListOrdered} title="What to load" description="The Plan Tracker's open orders of the lines picked, the urgent first, then the plan's order — each stage loads what the Plan Tracker shows still to do — and what-if orders to test a promise. Nothing is changed.">
+        <fieldset disabled={pending} className="min-w-0">
         <div className="flex flex-wrap items-end gap-3">
           <fieldset className="flex items-center gap-3">
             <legend className="sr-only">Lines</legend>
@@ -148,7 +154,7 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
             return (
               <div key={i} className="flex flex-wrap items-end gap-2">
                 <Field label="Line">
-                  <Select compact value={w.line} onChange={(e) => put({ line: e.target.value, code: codes(e.target.value)[0] ?? "" })}>
+                  <Select compact value={w.line} onChange={(e) => put({ line: e.target.value, code: codes(e.target.value)[0] ?? "", kva: "", fg: "" })}>
                     <option value="TR">{lineName("TR")}</option><option value="LV">{lineName("LV")}</option>
                   </Select>
                 </Field>
@@ -165,8 +171,10 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
             );
           })}
         </div>
+        </fieldset>
         <div className="mt-3 flex flex-wrap items-end gap-2">
-          <Button variant="primary" size="sm" disabled={pending} onClick={run}>{pending ? "Working…" : "Load them"}</Button>
+          <Button variant="primary" size="sm" disabled={pending} onClick={run}>{pending ? "Working…" : "Run simulation"}</Button>
+          <Button variant="ghost" size="sm" disabled={pending} onClick={() => set(fromInput({}, today))}>Reset</Button>
           {canManage && sim && !saved && (
             <>
               <Input compact className="min-w-0 flex-[0_1_16rem]" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name to save it under" aria-label="Simulation name" />
@@ -207,6 +215,11 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
 
 function SimResultView({ sim }: { sim: SimView }) {
   const n = Math.max(1, sim.days.length);
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("");
+  const term = query.trim().toLowerCase();
+  const rows = sim.orders.filter(o => (!status || (status === "late" ? o.late : o.state === status)) &&
+    [o.ref, ...o.items].some(x => x.toLowerCase().includes(term)));
   return (
     <>
       <KpiStrip label="The simulation" tight>
@@ -227,13 +240,23 @@ function SimResultView({ sim }: { sim: SimView }) {
         )}
       </SectionCard>
       <SectionCard icon={CalendarClock} title="When each order is done" description="The day its last stage reaches it, each stage working the orders in the order above. Late = after its first oven day.">
+        <div className="flex flex-wrap gap-2 items-center mb-2">
+          <Input compact type="search" aria-label="Search simulated orders" placeholder="Order or item…" value={query} onChange={e => setQuery(e.target.value)} />
+          <Select compact aria-label="Simulation state" value={status} onChange={e => setStatus(e.target.value)}>
+            <option value="">All states</option>
+            {Object.entries(STATE_BADGE).map(([key, [,label]]) => <option key={key} value={key}>{label}</option>)}
+          </Select>
+          <span className="text-xs text-muted">{rows.length} / {sim.orders.length} orders</span>
+          {(query || status) && <Button variant="ghost" size="sm" onClick={() => { setQuery(""); setStatus(""); }}>Clear</Button>}
+        </div>
         <TableFrame>
-          <table className="w-full text-sm border-collapse">
+          <table className="plan-register w-full text-sm border-collapse">
             <thead>
               <tr><th className="p-1.5">Order</th><th className="p-1.5">Items</th><th className="p-1.5">Done</th><th className="p-1.5">Oven</th><th className="p-1.5 text-right">Bottleneck h</th><th className="p-1.5">State</th></tr>
             </thead>
             <tbody>
-              {sim.orders.map((o) => (
+              {rows.length === 0 && <tr><td colSpan={6} className="p-3 text-muted">No orders match.</td></tr>}
+              {rows.map((o) => (
                 <tr key={o.ref} className="border-t">
                   <td className="p-1.5 font-semibold whitespace-nowrap">{o.ref}</td>
                   <td className="p-1.5 text-xs">{o.items.join(" ")}</td>

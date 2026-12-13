@@ -1,9 +1,11 @@
 "use client";
 
+import { monthLabelSortKey } from "@/lib/domain/dates";
+import { Kpi, KpiStrip } from "@/components/primitives";
 import { orderHref } from "@/lib/domain/links";
 import { useMemo } from "react";
 import Link from "next/link";
-import { SearchBox, SelectFilter, FilterBar, useSavedFilter } from "@/components/FilterControls";
+import { SearchBox, FilterSelect, FilterBar, useSavedFilter } from "@/components/FilterControls";
 import { SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { LINE_LABEL, isBoxLine, type ProductLine } from "@/lib/domain/lines";
@@ -49,27 +51,35 @@ export function OrdersTable({ rows, line = "TR", lineSwitch, actions }: {
   const [q, setQ] = useSavedFilter("orders.q");
   const [source, setSource] = useSavedFilter("orders.source");
 
-  const months = useMemo(() => [...new Set(rows.map((r) => r.source ?? ""))].filter(Boolean).sort(), [rows]);
+  const [priority, setPriority] = useSavedFilter("orders.urgent");
+  const urgent = priority === "yes" || priority === "no" ? priority : "";
+  const months = useMemo(() => [...new Set(rows.map((r) => r.source ?? ""))].filter(Boolean).sort((a, b) => monthLabelSortKey(b) - monthLabelSortKey(a)), [rows]);
 
-  const filtered = useMemo(() => filterOrderRows(rows, { q, source }), [rows, q, source]);
+  const filtered = useMemo(() => filterOrderRows(rows, { q, source, urgent }), [rows, q, source, urgent]);
   const sheet = useSheet(filtered, COLS);
 
-  const hasActive = !!(q || source);
-  const resetFilters = () => { setQ(""); setSource(""); };
+  const hasActive = !!(q || source || urgent || sheet.active);
+  const resetFilters = () => { setQ(""); setSource(""); setPriority(""); sheet.clear(); };
   const totalQty = sheet.rows.reduce((s, r) => s + r.planQty, 0);
 
   return (
     <>
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} hasActive={hasActive} head={lineSwitch} actions={actions}>
-        <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / FG…" settle />
-        {months.length > 1 && (
-          <SelectFilter label="Month" value={source} onChange={setSource} options={months.map((s) => ({ value: s, label: s }))} />
+        <SearchBox value={q} onChange={setQ} placeholder="MO, BOM, SOI, customer…" settle />
+        {(months.length > 1 || source) && (
+          <FilterSelect label="Month" value={source} onChange={setSource} options={(source && !months.includes(source) ? [source, ...months] : months).map((s) => ({ value: s, label: s }))} />
         )}
-        <span className="text-xs text-muted">Total qty (shown): <b className="text-foreground tabnum">{totalQty}</b></span>
+        <FilterSelect label="Priority" value={urgent} onChange={setPriority} options={[{ value: "yes", label: "Urgent" }, { value: "no", label: "Standard" }]} />
       </FilterBar>
+      <KpiStrip label="Visible orders" tight>
+        <Kpi label="Orders" value={new Set(sheet.rows.map(r => r.mo)).size} />
+        <Kpi label="BOMs" value={new Set(sheet.rows.map(r => r.bom).filter(Boolean)).size} />
+        <Kpi label="Planned pieces" value={totalQty} />
+        <Kpi label="Urgent orders" tone="text-warn-fg" value={new Set(sheet.rows.filter(r => r.urgent).map(r => r.mo)).size} />
+      </KpiStrip>
 
       <TableFrame card sheet={sheet}>
-        <table className="table-cards w-full text-sm border-collapse">
+        <table className="plan-register table-cards w-full text-sm border-collapse">
           <thead>
             <tr className="bg-brand-fill text-white text-left">
               <th className="p-2">MO<SheetButton col="mo" name="MO" /></th>

@@ -6,13 +6,13 @@ import { useRouter } from "next/navigation";
 import { Check, CloudDownload, Trash2, Wrench } from "lucide-react";
 import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
-import { EmptyState, Kpi, KpiStrip, Note, Segmented } from "@/components/primitives";
+import { EmptyState, Kpi, KpiStrip, Note } from "@/components/primitives";
 import { FilterBar, FilterSelect, SearchBox } from "@/components/FilterControls";
 import { DateSlicer } from "@/components/DateSlicer";
 import { TableFrame, useConfirm } from "@/components/DataTable";
 import { useAddressFilter } from "@/components/useAddressFilter";
 import { orderHref } from "@/lib/domain/links";
-import { donePcs, lineStateOf, sheetLabel, type LineState } from "@/lib/domain/cutPlan";
+import { donePcs, lineStateOf, sheetLabel, unitKey, machineTotals, type LineState } from "@/lib/domain/cutPlan";
 import type { MachinePlanData, MachinePlanLine } from "@/lib/server/cutPlan";
 import type { PlannerPlanRow } from "@/lib/server/cutPlan";
 import { bringInPlan, listPlannerPlans, matchMachines, removePlan } from "./actions";
@@ -46,7 +46,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
   const dayKeys = useMemo(() => days.map((d) => d.day).sort(), [days]);
   const [day, setDay] = useState<string>(() => (days.some((d) => d.day === data.today) ? data.today : days[0]?.day ?? ""));
   const [machine, setMachine] = useState<string>("");
-  const [state, setState] = useState<LineState | "">("");
+  const [state, setState] = useState<LineState | "remaining" | "">("");
   const [q, setQ] = useState("");
   const [importing, setImporting] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
@@ -65,33 +65,32 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
     const needle = q.trim().toLowerCase();
     return dayLines.filter((l) =>
       (!machine || l.planMachine === machine) &&
-      (!state || lineStateOf(l) === state) &&
-      (!needle || [l.mo, l.model, l.part, l.item, l.material].some((x) => x.toLowerCase().includes(needle))));
-  }, [dayLines, machine, state, q]);
+      (state === "remaining" ? lineStateOf(l) !== "done" : !state || lineStateOf(l) === state) &&
+      (!needle || [l.mo, l.model, l.part, l.item, l.material, l.partSize, l.sheetSize, machineName(l)].some((x) => x.toLowerCase().includes(needle))));
+  }, [dayLines, machine, state, q, machineName]);
   const groups = useMemo(() => {
     const g = new Map<string, MachinePlanLine[]>();
-    for (const l of shown) g.set(l.planMachine, [...(g.get(l.planMachine) ?? []), l]);
+    for (const l of shown) {
+      const group = g.get(l.planMachine);
+      if (group) group.push(l);
+      else g.set(l.planMachine, [l]);
+    }
     return [...g.entries()];
   }, [shown]);
 
-  const kpi = useMemo(() => {
-    const st = dayLines.map((l) => lineStateOf(l));
-    return {
-      lines: dayLines.length,
-      done: st.filter((s) => s === "done").length,
-      part: st.filter((s) => s === "part").length,
-      open: st.filter((s) => s === "open").length,
-      planned: dayLines.reduce((s, l) => s + l.qtyPcs, 0),
-      cut: dayLines.reduce((s, l) => s + Math.min(donePcs(l), l.qtyPcs), 0),
-    };
-  }, [dayLines]);
+  const kpi = useMemo(() => machineTotals(shown), [shown]);
+  // Restrict the order list, but keep the full plan's part balance for each order.
+  const orders = useMemo(() => {
+    const keys = new Set(shown.map(unitKey));
+    return data.orders.filter(o => keys.has(o.key));
+  }, [shown, data.orders]);
   const unmatched = data.lines.filter((l) => l.machineId === null).length;
   const anyCut = data.lines.some((l) => l.cutPcs > 0);
   const editable = !!plan?.active;
 
   function run(fn: () => Promise<Result<string>>) {
     start(async () => {
-      const r = await fn();
+      const r = await fn().catch(() => ({ ok: false as const, error: "Connection lost. Refresh to check the plan before retrying." }));
       setMsg(r.ok ? { ok: true, text: r.data } : { ok: false, text: r.error });
       if (r.ok) router.refresh();
     });
@@ -132,13 +131,13 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
   );
 
   return (
-    <div className="space-y-3">
+    <div className="planning-space space-y-3">
       {/* one bar a page: with a plan open its picker and actions lead and end the filter bar below */}
       <PageHead title="Machine plan" sub={plan ? `${plan.name} · ${plan.firstDay} → ${plan.lastDay}` : undefined} actions={plan ? undefined : actions || undefined}>
         {plan ? null : planPicker}
       </PageHead>
       {/* the three lines (ADR 0026): Planning cuts the transformers only so far */}
-      <p className="text-xs text-muted">Transformers only — no LV panel or meter box data here yet: Planning does not cut them.</p>
+
       <Note msg={msg} />
 
       {!plan ? (
@@ -157,17 +156,18 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
                 : <>Closed — its cuts were sent to Planning{plan.actualsSentAt ? ` on ${plan.actualsSentAt.slice(0, 10)}` : ""}{plan.actualsSentBy ? ` by ${plan.actualsSentBy}` : ""}. The rest went to the next plan.</>}
             </p>
           )}
-          <KpiStrip label="The day's lines" tight>
-            <Kpi label="Lines" value={kpi.lines} />
+          <KpiStrip label="Visible transformer lines" tight>
+            <Kpi label="TR lines" value={kpi.lines} />
             <Kpi label="Done" value={kpi.done} tone={kpi.done ? "text-ok-fg" : ""} />
             <Kpi label="Part cut" value={kpi.part} tone={kpi.part ? "text-warn-fg" : ""} />
             <Kpi label="Not cut" value={kpi.open} />
-            <Kpi label="Pieces cut" value={`${formatFigure(kpi.cut)} / ${formatFigure(kpi.planned)}`} sub="pieces cut of the pieces the day's lines ask" />
-            {unmatched > 0 && <Kpi label="No machine" value={unmatched} tone="text-bad-fg" sub="lines whose plan code no machine has on Plant setup" />}
+            <Kpi label="Covered pieces" value={`${formatFigure(kpi.cut)} / ${formatFigure(kpi.planned)}`} sub="Cut and carried pieces, up to the planned quantity per line" />
+            <Kpi label="Pieces left" value={kpi.remaining} />
+            {kpi.unmatched > 0 && <Kpi label="No machine" value={kpi.unmatched} tone="text-bad-fg" sub="lines whose plan code no machine has on Plant setup" />}
           </KpiStrip>
           <p className="text-xs text-muted">
             {data.papers.read
-              ? <>Cut = the cutting papers (Record papers on the Plan Tracker) from the plan&apos;s first day, by the machine, MO and part they name.{data.papers.unmatched > 0 && <> {formatFigure(data.papers.unmatched)} piece(s) of these models cut in that time fit no line (another MO, more than a line asks, or a part the parts map does not name).</>}</>
+              ? <>Cut includes recorded papers and carried pieces.{data.papers.unmatched > 0 && <> {formatFigure(data.papers.unmatched)} unmatched pieces across the plan.</>}</>
               : <>No papers read yet — the lines tick once the cutting papers are recorded.</>}
           </p>
 
@@ -177,8 +177,9 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
               presets={days.map((d) => ({ key: d.day, label: d.day === data.today ? "Today" : d.label, from: d.day, to: d.day }))}
               allLabel="All days" marks={dayKeys} onChange={(f) => { setDay(f ?? ""); setMachine(""); }} />
           )}</>} actions={actions || undefined} count={shown.length} total={dayLines.length} hasActive={!!(machine || state || q)} onReset={() => { setMachine(""); setState(""); setQ(""); }}>
-            <FilterSelect label="Machine" value={machine} onChange={setMachine} allLabel="Every machine" options={machinesOfDay.map((m) => ({ value: m, label: m }))} />
-            <Segmented label="State" value={state} onChange={setState} options={(["", "open", "part", "done"] as const).map((s) => ({ value: s, label: s ? STATE_LABEL[s] : "All" }))} />
+            <FilterSelect label="Machine" value={machine} onChange={setMachine} allLabel="All" options={machinesOfDay.map((m) => ({ value: m, label: m }))} />
+            <FilterSelect label="State" value={state} onChange={v => setState(v as typeof state)}
+              options={(["remaining", "open", "part", "done"] as const).map(value => ({ value, label: value === "remaining" ? "Remaining" : STATE_LABEL[value] }))} />
             <SearchBox value={q} onChange={setQ} placeholder="Search MO / model / part…" />
           </FilterBar>
 
@@ -199,7 +200,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
               ))}
             </div>
             <TableFrame card className="hidden sm:block">
-              <table className="w-full text-sm border-collapse">
+              <table className="plan-machine w-full text-sm border-collapse">
                 <thead>
                   <tr className="text-left">
                     {!day && <th className="p-2">Day</th>}
@@ -211,6 +212,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
                     <th className="p-2 text-center">Units</th>
                     <th className="p-2 text-center">Pieces</th>
                     <th className="p-2 text-center">Cut</th>
+                    <th className="p-2 text-center">Left</th>
                     <th className="p-2 text-center">State</th>
                   </tr>
                 </thead>
@@ -224,7 +226,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
             </>
           )}
 
-          <OrdersPanel data={data} />
+          <OrdersPanel orders={orders} />
         </>
       )}
 
@@ -235,7 +237,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
 }
 
 function MachineGroup({ title, lines, showDay }: { title: string; lines: MachinePlanLine[]; showDay: boolean }) {
-  const cols = 9 + (showDay ? 1 : 0);
+  const cols = 10 + (showDay ? 1 : 0);
   const done = lines.filter((l) => lineStateOf(l) === "done").length;
   return (
     <>
@@ -288,20 +290,21 @@ function LineRow({ l, showDay }: RowProps) {
         {formatFigure(donePcs(l))}
         {l.carriedPcs > 0 && <span className="block text-xs font-normal text-muted">{formatFigure(l.carriedPcs)} carried</span>}
       </td>
+      <td className="p-2 text-center tabnum">{formatFigure(Math.max(0, l.qtyPcs - donePcs(l)))}</td>
       <td className="p-2 text-center"><Badge tone={STATE_TONE[st]}>{STATE_LABEL[st]}</Badge></td>
     </tr>
   );
 }
 
-function OrdersPanel({ data }: { data: MachinePlanData }) {
-  if (data.orders.length === 0) return null;
+function OrdersPanel({ orders }: { orders: MachinePlanData["orders"] }) {
+  if (orders.length === 0) return null;
   return (
     <details className="bg-surface border rounded-card" open>
       <summary className="p-2 text-sm font-extrabold cursor-pointer">
-        Orders — complete units <span className="text-xs font-semibold text-muted">· from the pieces cut on every part of the item in this plan; the Plan Tracker&apos;s Fab counts every paper of the order</span>
+        Matching orders · complete units <span className="text-xs font-semibold text-muted">· whole plan, all parts and days</span>
       </summary>
       <TableFrame enlarge={false}>
-        <table className="w-full text-sm border-collapse">
+        <table className="plan-machine w-full text-sm border-collapse">
           <thead>
             <tr className="text-left text-xs text-muted">
               <th className="p-2">MO</th>
@@ -313,7 +316,7 @@ function OrdersPanel({ data }: { data: MachinePlanData }) {
             </tr>
           </thead>
           <tbody>
-            {data.orders.map((o) => (
+            {orders.map((o) => (
               <tr key={o.key} className="border-t">
                 <td className="p-2 font-bold text-xs whitespace-nowrap">{o.mo || "—"}</td>
                 <td className="p-2 text-xs">{o.model}</td>

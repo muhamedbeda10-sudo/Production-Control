@@ -36,7 +36,6 @@
     "app/capacity/page.tsx": 1,
     "app/closeout/actions.ts": 1,
     "app/login/actions.ts": 1,
-    "app/orders/page.tsx": 1,
     "app/prefs/actions.ts": 1,
     "app/profile/actions.ts": 1,
     "app/shifts/downtimeActions.ts": 2,
