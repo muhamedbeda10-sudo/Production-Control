@@ -203,6 +203,18 @@ def by_units(D, W, asg, can, by, ahead=()):
             [(g[0], g[1], {asg[g]: len(rows_of[g]) - len(at), b: len(at)}) for g, (b, at) in cuts.items()])
 
 
+def ahead_rows(ledger):
+    """by_units' `ahead` per day, from a build's ledger of the pieces cut already (plan.py's cut_ahead_applied.json): the
+    (model, SO, MO, assembly, part) of each day's laser rows that lost pieces and keep some (the ledger's `left`: a part
+    cut already in full has no row left in the build; a ledger older than #559 has none and is read as keeping some)
+    -> {day: {keys}}"""
+    out = {}
+    for x in ledger:
+        if x.get('kind') != 'profile' and x.get('left', 1) > 0:
+            out.setdefault(x['day'], set()).add((x['model'], x['so'], x['mo'], x['assy'], x['part']))
+    return out
+
+
 class Timer:
     """the rows' minutes on a laser, with what was read for them (the library's parameters, each machine's setting)"""
 

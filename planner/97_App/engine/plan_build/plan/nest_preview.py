@@ -262,10 +262,17 @@ def compare(L, sched, selected=None, workers=None):
 
 
 if __name__ == '__main__':          # run_thu.py (preview build): python nest_preview.py L_rates.pkl sched.json <method> <out.json>
-    import json, os, sys, time
+    import json, sys, time
+    sys.modules.setdefault('nest_preview', sys.modules[__name__])        # laser_days imports this module: the one running, not a second copy
+    import cut_time as CT, laser_days as LY, machines as MC
     t0 = time.time()
     L_ = pd.read_pickle(sys.argv[1]); S_ = json.load(open(sys.argv[2], encoding='utf-8'))
-    out = preview(L_, N.week_sched(S_), sys.argv[3], days=list(S_))      # D184: the days of sched.json, as days of their plan (cwd = the working copy)
+    kept = lambda name, none: json.load(open(name, encoding='utf-8')) if os.path.exists(name) else none
+    # #559: a plan that splits by units (laser_split.json) is previewed on each day's own lasers, as plan.py shared them
+    # (cwd = the working copy, after plan.py): its machines, its lasers down and the rows that lost pieces cut already
+    rows = LY.plan_rows(L_, N.week_sched(S_), MC.load(), kept('laser_down.json', {}), os.path.exists('laser_split.json'),
+                        CT.ahead_rows(kept('cut_ahead_applied.json', [])))
+    out = preview(None, None, sys.argv[3], days=list(S_), rows=rows)     # D184: the days of sched.json, as days of their plan
     out['seconds'] = round(time.time() - t0, 1)
     with open(sys.argv[4], 'w', encoding='utf-8', newline='\n') as f_:      # compact: the piece rectangles make it large
         json.dump(out, f_, ensure_ascii=False, separators=(',', ':'), default=str)

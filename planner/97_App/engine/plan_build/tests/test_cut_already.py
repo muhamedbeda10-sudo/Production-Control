@@ -51,6 +51,7 @@ def test_pieces_cut_already_come_off_the_sheet_rows_and_the_profile_lines(tmp_pa
         ('Sun', 'S1', 'Wall', 8, 2, None, 'P1'), ('Mon', 'S1', 'Wall', 2, 2, None, 'P1'),
         ('Sun', 'S1', 'Angle', 6, 2, 'profile', 'P1'), ('Mon', 'S1', 'Angle', 1, 2, 'profile', 'P1'), ('Sun', 'S1', 'Rod', 2, 2, 'profile', 'P1')]
     assert [(x['thk'], x['mat'], x['size']) for x in g['ledger'][:2]] == [(3.0, 'MS HR', '1220x2440')] * 2
+    assert [x.get('left') for x in g['ledger']] == [0, 6, None, None, None]      # #559: what a sheet part's rows keep that day (0 = no row left)
     assert [(x['machine'], x['size']) for x in g['ledger'][2:]] == [('Saw', '40 x 40 x 4')] * 3
     assert g['flags'] == [
         ('', 'M1', 'TN', '', 'MO MO1: 3 pcs of Rod cut already, no row of this plan takes them (D076)', 0, 0),

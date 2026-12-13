@@ -329,6 +329,9 @@ for x in CA_IN:
     if left>0: flags.append(('',x['model'],x['assy'],'',f"MO {x['mo'] or '-'}: {left} pcs of {x['part']} cut already, no row of this plan takes them (D076)",0,0))
 if CA:
     L=L[L.qty>0].reset_index(drop=True)
+    _kept=L.groupby(['day','model','so','mo','assy','part']).qty.sum().to_dict()      # #559: the pieces a part's rows keep that day (0 = cut already in full: no row left)
+    for c in CA:
+        if c.get('kind')!='profile': c['left']=int(_kept.get((c['day'],c['model'],c['so'],c['mo'],c['assy'],c['part']),0))
     prof=collections.OrderedDict((d,[pl for pl in v if pl['qty']>0]) for d,v in prof.items())
     _off=collections.OrderedDict()                              # each day's order's item: the pieces and parts taken off its rows
     for c in CA:
@@ -354,9 +357,7 @@ DOWN=json.load(open('laser_down.json')) if os.path.exists('laser_down.json') els
 # (cut_time.by_units: a unit stays whole on one laser, its rows carry their own units, `line_units` the line's). No file
 # (every other method, the rates pass) = whole groups, as before
 SPLIT=os.path.exists('laser_split.json')
-AHEAD={}                        # day -> the rows that lost pieces cut ahead in an older plan (D076): their group stays whole
-for x in CA:
-    if x.get('kind')!='profile': AHEAD.setdefault(x['day'],set()).add((x['model'],x['so'],x['mo'],x['assy'],x['part']))
+AHEAD=CT.ahead_rows(CA)         # day -> the rows that lost pieces cut ahead in an older plan (D076): their group stays whole
 shared=[]
 for day,dl in L.groupby('day',sort=False):
     up=[k for k in BOD if MC.CODE[k] not in DOWN.get(day,())]
