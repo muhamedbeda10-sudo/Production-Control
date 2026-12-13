@@ -76,7 +76,8 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
           <ReplanAction path={p.path} rp={replan} />
           <a className="btn btn-primary" href={urls.download(p.path)} download><Download size={15} aria-hidden />Excel</a>
           {p.flags_path && <a className="btn btn-secondary" href={urls.download(p.flags_path)} download title="Plan flags (Excel)"><FileWarning size={15} aria-hidden />Flags</a>}
-          <button type="button" className="btn btn-secondary" onClick={openFolder} aria-label="Open folder" title="Open the plan folder in Windows"><FolderOpen size={15} aria-hidden /></button>
+          {/* only where the planner runs on this computer: the server has no screen to open a folder on (open_folder_here) */}
+          {ping.data?.open_folder && <button type="button" className="btn btn-secondary" onClick={openFolder} aria-label="Open folder" title="Open the plan folder in Windows"><FolderOpen size={15} aria-hidden /></button>}
           <DeleteButton iconOnly what={p.name} detail="This plan file, with its release check and flags (the whole folder when it holds no other plan)." className="!h-[34px]"
             onDelete={() => api.deletePlan(p.path)} onDone={() => router.push("/")} />
         </>}
