@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-13 night (`d16623d`, dev `1619eba` into master: the transformers' figures read as the sheet, LV and MB Plan Tracker parts on top, a light Excel report, WhatsApp papers within minutes)
+
+Deploy notes: no migration, no planner change; the app only. #617 is a rule change (ADR 0081, number lock re-taken in its PR). Live 13-12 at 16:05 Riyadh (the Deploy run's `/api/version` check).
+
 ### Changed
 - **The transformers' figures read as the sheet "Planning"** (#617, ADR 0081 supersedes ADR 0049 item 3; all three lines, only TR moves): a cancelled order (quantity 0) is no order of the engine (no paper or MTR line stops on it; its BoM no longer keeps the project's MTR lines from its other MO), and a TR order's queue is its plan row again (records with no MO fill in plan order, not oldest weekly sheet first). On the live inputs of 12-12 the December status becomes the sheet's: 614 planned / 54 MOs / 183 done / 431 left / 46 % (was 589 / 53 / 154 / 435 / 44 % before the day's data fixes on cards: 49412 back to 25, 14 papers of 12-12 "Tank pcs" -> Tank). Number, screen and Excel locks re-taken (fixture 08-12: TX done 804 -> 796, the sheet's).
 - **LV and MB Plan Tracker: the parts on top, as the transformers'** (#619; LV + MB, TR already so): each part (MB: Box assy, Main doors, Inner top / bottom door, Bottom cover, Hinge cover, Door glass holder, Insulation cover; LV: Case, Skid) is a column group with its Punch, Press (the pressed parts), Bend, Weld (where the plan counts it) and Paint, folding to one Made % kept on the account; the order's row carries every part's figures and the BoM row sums them; the parts' rows under an order are gone. A PSS panel shows its case and skid too (on Trace's LV view and in the API's tracker answer as well). One cell per order is outlined, the part least painted at its first short step, as on TR. Screen lock re-taken (tracker.lv only).
