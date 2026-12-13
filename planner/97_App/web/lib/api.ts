@@ -451,7 +451,7 @@ export interface NestSettings { file: string; exists: boolean; modified: string 
 
 export const api = {
   /** main_app: served inside Production Control (D084); connected: machines, actual cuts and the weekly plan come from it (D085-D087) */
-  ping: () => call<{ app: string; version: string; main_app?: boolean; connected?: boolean }>("/api/ping"),
+  ping: () => call<{ app: string; version: string; main_app?: boolean; connected?: boolean; open_folder?: boolean }>("/api/ping"),
   mainApp: () => call<{ configured: boolean; url: string | null; ok: boolean | null; error: string | null; checked: string | null }>("/api/main-app"),
   plans: () => call<PlanListItem[]>("/api/plans"),
   plan: (path: string) => call<Plan>(`/api/plan?path=${q(path)}`),
