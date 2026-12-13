@@ -4,9 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-13 night (dev `1619eba` into master: the transformers' figures read as the sheet, LV and MB Plan Tracker parts on top, a light Excel report, WhatsApp papers within minutes)
+## 2026-12-13 night (`d16623d`, dev `1619eba` into master: the transformers' figures read as the sheet, LV and MB Plan Tracker parts on top, a light Excel report, WhatsApp papers within minutes)
 
-Deploy notes: no migration, no planner change; the app only. #617 is a rule change (ADR 0081, number lock re-taken in its PR).
+Deploy notes: no migration, no planner change; the app only. #617 is a rule change (ADR 0081, number lock re-taken in its PR). Live 13-12 at 16:05 Riyadh (the Deploy run's `/api/version` check).
 
 ### Changed
 - **The transformers' figures read as the sheet "Planning"** (#617, ADR 0081 supersedes ADR 0049 item 3; all three lines, only TR moves): a cancelled order (quantity 0) is no order of the engine (no paper or MTR line stops on it; its BoM no longer keeps the project's MTR lines from its other MO), and a TR order's queue is its plan row again (records with no MO fill in plan order, not oldest weekly sheet first). On the live inputs of 12-12 the December status becomes the sheet's: 614 planned / 54 MOs / 183 done / 431 left / 46 % (was 589 / 53 / 154 / 435 / 44 % before the day's data fixes on cards: 49412 back to 25, 14 papers of 12-12 "Tank pcs" -> Tank). Number, screen and Excel locks re-taken (fixture 08-12: TX done 804 -> 796, the sheet's).
