@@ -278,7 +278,11 @@
   .planning-space .dt > .plan-machine tbody th { color: var(--brand-ink); background: var(--surface-2); padding: 10px 14px; }
   .planning-space .dt > table > tbody > tr:hover > td { background: var(--row-hover, var(--surface-2)); }
 }
-@media screen and (min-width: 640px) {
+@media screen and (min-width: 1000px) {
+  body:has(.planning-machines) .app-top .top-slot .toolbar-row > .filter-chip:first-child .hs-trigger { max-width: clamp(138px, 11vw, 226px); }
+  body:has(.planning-machines) .app-top .top-slot .bar-search { flex: 1 1 126px; min-width: 120px; max-width: 290px; }
+}
+@media screen {
   .planning-space .dt > .plan-register > :is(thead,tbody) > tr > :first-child:not([colspan]) {
     position: sticky;
     inset-inline-start: 0;
@@ -291,6 +295,8 @@
   .planning-space .dt > .plan-register > tbody > tr:not(:hover) > td:first-child { background: var(--surface); }
 }
 @media screen and (max-width: 639px) {
+  .planning-space .dt > .plan-register.table-cards > tbody > tr > td:first-child { position: static; box-shadow: none; }
+  .planning-space .dt > .plan-register:not(.table-cards) > tbody > tr > td:first-child:not([colspan]) { max-width: 135px; white-space: normal; overflow-wrap: anywhere; }
   .planning-space .kpi-strip { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
   .planning-space .kpi-strip > .kpi { padding: 10px 12px; }
   .planning-space .section-card :is(input:not([type=checkbox]),select) { max-width: 100%; }

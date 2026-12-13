@@ -100,7 +100,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
   const planHref = (id: string) => `/cutplan?plan=${id}`;
   // a plan is always picked: no "All", no ✕
   const planPicker = data.plans.length > 0 && (
-    <FilterSelect label="Plan" value={String(plan?.id ?? planOptions[0].value)} required
+    <FilterSelect label="Plan" title={planOptions.find(o => o.value === String(plan?.id))?.label} value={String(plan?.id ?? planOptions[0].value)} required
       options={planOptions} onChange={(v) => planGo(planHref(v))} onOpen={() => planReady(planOptions.slice(0, 4).map((o) => planHref(o.value)))} />
   );
 
@@ -115,7 +115,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
         </button>
       )}
       {plan && !anyCut && (
-        <button type="button" className="btn btn-sm btn-danger" disabled={pending} title="Take this plan off the machines — only while nothing is cut on it"
+        <button type="button" className="btn btn-sm btn-danger" disabled={pending} aria-label="Remove plan" title="Remove this plan from the machines"
           onClick={async () => {
             const ok = await confirm({
               title: `Remove ${plan.name}?`,
@@ -124,20 +124,18 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
             });
             if (ok) run(() => removePlan(fd({ planId: plan.id })));
           }}>
-          <Trash2 size={14} /> Remove
+          <Trash2 size={14} />
         </button>
       )}
     </>
   );
 
   return (
-    <div className="planning-space space-y-3">
+    <div className="planning-space planning-machines space-y-3">
       {/* one bar a page: with a plan open its picker and actions lead and end the filter bar below */}
       <PageHead title="Machine plan" sub={plan ? `${plan.name} · ${plan.firstDay} → ${plan.lastDay}` : undefined} actions={plan ? undefined : actions || undefined}>
         {plan ? null : planPicker}
       </PageHead>
-      {/* the three lines (ADR 0026): Planning cuts the transformers only so far */}
-
       <Note msg={msg} />
 
       {!plan ? (
@@ -180,7 +178,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
             <FilterSelect label="Machine" value={machine} onChange={setMachine} allLabel="All" options={machinesOfDay.map((m) => ({ value: m, label: m }))} />
             <FilterSelect label="State" value={state} onChange={v => setState(v as typeof state)}
               options={(["remaining", "open", "part", "done"] as const).map(value => ({ value, label: value === "remaining" ? "Remaining" : STATE_LABEL[value] }))} />
-            <SearchBox value={q} onChange={setQ} placeholder="Search MO / model / part…" />
+            <SearchBox value={q} onChange={setQ} placeholder="MO, model, part…" />
           </FilterBar>
 
           {groups.length === 0 ? (
@@ -265,7 +263,7 @@ function LineCard({ l, showDay }: RowProps) {
       </div>
       <p className="text-xs text-muted">{showDay ? `${l.dayLabel} · ` : ""}<b className="text-foreground">{l.mo || "—"}</b> · {l.model} · {l.item} · {sheetText(l)}</p>
       {l.note && <p className="text-xs text-muted">{l.note}</p>}
-      <p className="text-sm tabnum">Cut <b>{formatFigure(donePcs(l))}</b> / {formatFigure(l.qtyPcs)}{l.carriedPcs > 0 && <span className="text-xs text-muted"> · {formatFigure(l.carriedPcs)} from the plan it replaced</span>}</p>
+      <p className="text-sm tabnum">Cut <b>{formatFigure(donePcs(l))}</b> / {formatFigure(l.qtyPcs)} · {formatFigure(Math.max(0, l.qtyPcs - donePcs(l)))} left{l.carriedPcs > 0 && <span className="text-xs text-muted"> · {formatFigure(l.carriedPcs)} from the plan it replaced</span>}</p>
     </li>
   );
 }
