@@ -1,7 +1,7 @@
 // What the planner (Planning, the cutting-plan app beside this one) reads
 // from this app instead of its own uploads — one source for each:
-//   • the week's plan: the WEEK-nn workbook imported here (Import plans →
-//     Plan, PlanOrder, PlanSchedule) — the planner's demand and due dates;
+//   • the week's plan: the WEEK-nn workbook imported here (the engine's weekly
+//     rows, ADR 0084) — the planner's demand and due dates;
 //     each MO's line, kVA, rating and quantity are the Plan Tracker's (the
 //     engine's plan rows: the old order registry is empty since 09-12);
 //   • the backlog the engine adds to the week (ADR 0049: what earlier sheets dated, is not cut and the sheet forgot to

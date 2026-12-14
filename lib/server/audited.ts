@@ -17,9 +17,9 @@ export const AUDITED_BY_HAND = {
   ApiToken: ["ApiToken"],
   /** A cutting plan's lines, replaced as one when the plan is brought in (their counts). */
   CutPlanLine: ["CutPlanLine"],
-  /** A weekly plan replaced as one by its import (its first oven day, order and oven-day counts; its rows are TrackRows,
-   *  ADR 0084). The plan tables are no longer written and go in phase 4 (#628). */
-  Plan: ["Plan", "PlanOrder", "PlanSchedule"],
+  /** A weekly plan replaced as one by its import (its first oven day, order and oven-day counts): no table of its own,
+   *  its rows are TrackRows (ADR 0084; the old plan tables were dropped in #628 phase 4). */
+  Plan: [],
 } as const satisfies Record<string, readonly string[]>;
 
 export type AuditEntity = keyof typeof AUDITED_BY_HAND;
