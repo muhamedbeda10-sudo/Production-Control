@@ -7,6 +7,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ### Added
 - **Meter boxes in 3D on Trace** (#734, ADR 0094): an MB BoM's map opens on its **3D box** (Single or Double 2.3, drawn from the design drawings): every part coloured Done / Missing / In progress / Not started from the map's live counts (all MOs or the one picked, any stage), made parts on no map line "Not on the map", bought items faded or hidden, the part list beside it, an exploded slider, a picked part lit in both and opening the map's drawer. three.js loads only with that view.
 
+### Changed
+- **A month's plan file moves an order from an earlier month into its month** (#739, Beda 14-12): an order the file lists that the plan keeps under one earlier month (Dec-2026 Rev 2.0: 39835-001 on Nov) is moved, its row, key and production with it, shown on the card as "Month Nov-2026 → Dec-2026"; one order typed for a later month (`propose_plan_order`) moves the same way. An order in two months, or in a later one, stays and is listed "Kept under another month". TR, LV and MB.
+
 ## 2026-12-14 noon (`dfe28b6`, dev `9e8368f` into master: the planner image builds in minutes)
 
 Deploy notes: no migration, nothing dropped, so no manual backup. `atc-planner` built from the new Dockerfile (same planner code); the app image again with the docs. Live 14-12 at 11:02 Riyadh (`/api/version` = `dfe28b6`).

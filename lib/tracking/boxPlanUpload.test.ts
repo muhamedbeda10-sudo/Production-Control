@@ -198,6 +198,13 @@ describe("one order by hand", () => {
     expect(on.map((c) => [c.set.map((k) => [k.field, k.now]), c.kept.length, c.next[LVp.fg]])).toEqual([[[["FG", "FG-FROM-FILE"]], 0, "FG-FROM-FILE"]]);
   });
 
+  it("an order typed for a later month moves there with its row and key; one in two months stays (#739)", () => {
+    const LV = ENG.PLAN.LV, o = boxOrderOf("LV", inp.plans.LV, "11956-003")!;
+    const d = boxPlanDiff(typedBoxOrderFile("LV", { ...o, month: "Jan-2027" }, o), inp.plans.LV, inp.calc);
+    expect(d.changed.map((x) => [x.mo, x.set.map((s) => [s.field, s.was, s.now]), x.next[LV.key] === inp.plans.LV[x.at][LV.key]])).toEqual([["SF01/MO/11956-003", [["Month", "Dec-2026", "Jan-2027"]], true]]);
+    expect([d.added, d.otherMonth]).toEqual([[], []]);
+  });
+
   it("an MO in two plan months is found in the month picked (REC-7)", () => {
     const LV = ENG.PLAN.LV, plan = inp.plans.LV.map((r) => [...r]);
     const i = plan.findIndex((r) => String(r[LV.mo]).trim() === "SF01/MO/11956-003");

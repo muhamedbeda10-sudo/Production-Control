@@ -41,13 +41,13 @@ export type AnyTypedOrder = { plan: "TX"; order: TypedOrder } | { plan: Exclude<
 
 /** The typed order as a plan file of one line, or the issues it is refused for. An order of the list (its MO, in the
  *  month typed, else its first) keeps everything but its quantity (and a TX one's remark) and its model (a
- *  correction, #400); a new one needs its month and model. */
+ *  correction, #400); typed for a later month, its one row moves there (#739); a new one needs its month and model. */
 export async function typedOrderPlanFile(t: AnyTypedOrder): Promise<{ file: PlanFile } | { issues: string[] }> {
   const inp = await trackingInputs();
   if (!inp) throw new UserError("The plan list is not loaded yet — try again in a minute.", "error");
   const { mo } = t.order, month = t.order.month || undefined;
   const file = t.plan === "TX"
-    ? typedOrderFile(t.order, mo ? orderOf(inp.plans.TX, mo, month) : null, planMonthsOf(inp.plans.TX))
-    : typedBoxOrderFile(t.plan, t.order, mo ? boxOrderOf(t.plan, inp.plans[t.plan], mo, month) : null, boxPlanMonthsOf(t.plan, inp.plans[t.plan]));
+    ? typedOrderFile(t.order, mo ? orderOf(inp.plans.TX, mo, month) ?? orderOf(inp.plans.TX, mo) : null, planMonthsOf(inp.plans.TX))
+    : typedBoxOrderFile(t.plan, t.order, mo ? boxOrderOf(t.plan, inp.plans[t.plan], mo, month) ?? boxOrderOf(t.plan, inp.plans[t.plan], mo) : null, boxPlanMonthsOf(t.plan, inp.plans[t.plan]));
   return file.issues.length ? { issues: file.issues } : { file };
 }
