@@ -40,7 +40,7 @@ type OwnFields<T> = Omit<T, Exclude<keyof PlanOrderLineBase, "mo" | "fg" | "soi"
 /** The order figures in their old grid order (the Orders grid of the sheet). */
 export const ORDER_FIELDS = [
   "key", "lineLabel", "project", "soi", "mo", "moKey", "product", "fgCode", "plannedQty", "planMonth", "dueDate", "planStatus", "done",
-  "finishedDayShift", "finishedNightShift", "finishedOnDay", "area", "deliveredOnDay", "deliveredToDate", "fgTransferred", "fgToTransfer",
+  "finishedDayShift", "finishedNightShift", "finishedOnDay", "area", "deliveredOnDay", "deliveredToDate",
   "status", "achievement", "achievementGap", "remaining", "rank", "delayReason", "recoveryAction", "expectedTyped", "expectedDelivery",
   "activeOnDay", "showOpen", "looseParts", "loosePieces", "tab", "projectedFinish", "atRisk",
 ] as const satisfies readonly (keyof Order)[];

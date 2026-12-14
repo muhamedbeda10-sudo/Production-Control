@@ -18,7 +18,7 @@ export interface OrderFiguresOfDeps {
 export function orderFiguresOf(ctx: OrderFiguresOfDeps) {
   const { I, calcByKey, minifs, orders, txDone, txStatus } = ctx;
   // ---------- orders block (Calc AK:BR) ----------
-  const { fgt, mof } = I;
+  const { mof } = I;
   const prior: Cell[][] = [['MO', 'SOI', 'FG Code']]; // header row 2 is inside COUNTIFS($AO$2:AO2,...)
   orders.forEach(function (o) {
     const P = PLAN[o.tab], row = o.row;
@@ -62,16 +62,6 @@ export function orderFiguresOf(ctx: OrderFiguresOfDeps) {
   });
   const orderByAP: Record<string, Order> = {}; orders.forEach(function (o) { if (o.moKey !== '' && !(lc(o.moKey) in orderByAP)) orderByAP[lc(o.moKey)] = o; });
   orders.forEach(function (o) { o.lineLabel = o.line; });
-  const fgtOut = fgt.map(function (r): [Cell, Cell, string] {
-    const A = r.date, B = r.moKey, C = r.qty, o = blank(B) ? null : orderByAP[lc(str(B))];
-    const F = blank(B) ? '' : (o ? o.lineLabel : ''), G = blank(B) ? '' : (o ? o.fgCode : ''); let H: string;
-    if (blank(A) && blank(B) && blank(C)) H = '';
-    else if (blank(A) || blank(B) || blank(C)) H = '⚠ Missing data';
-    else if (blank(F)) H = '⚠ MO not in plan';
-    else if (N(C) <= 0) H = '⚠ Qty must be > 0';
-    else H = '✓';
-    return [F, G, H];
-  });
   const mofOut = mof.map(function (r): [Cell, string] {
     const A = r.date, B = r.moKey, o = blank(B) ? null : orderByAP[lc(str(B))];
     const G = blank(B) ? '' : (o ? o.lineLabel : ''); let H: string;
@@ -82,5 +72,5 @@ export function orderFiguresOf(ctx: OrderFiguresOfDeps) {
     else H = '✓';
     return [G, H];
   });
-  return { fgt, fgtOut, mof, mofOut };
+  return { mof, mofOut };
 }

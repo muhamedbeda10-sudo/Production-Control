@@ -59,8 +59,8 @@ function computeAll(inp: TrackInputs) {
   const { txDone, minifs, calcByKey, compAch, pendO, placedRow, logPlaced, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver } = stageFiguresOf({ ...logView, PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU });
   const { dayLoose, pcsDone, pcsGot } = piecesDoneOf({ ...day, bucketState, byZ, cumThrough, cumWin, legKey, pBucketList, pBuckets, routeOf, wholeU });
   const { txStatus, planOut } = planCellsOf({ calc, inp, naCells });
-  const { fgt, fgtOut, mof, mofOut } = orderFiguresOf({ I, calcByKey, minifs, orders, txDone, txStatus });
-  const { wkCur, wkCurStart, WCOMP } = weeklyPlanOf({ ...day, I, calcByKey, compAch, fgt, fgtOut, minifs, mof, mofOut, orders, target, weekend });
+  const { mof, mofOut } = orderFiguresOf({ I, calcByKey, minifs, orders, txDone, txStatus });
+  const { wkCur, wkCurStart, WCOMP } = weeklyPlanOf({ ...day, I, calcByKey, compAch, minifs, mof, mofOut, orders, target, weekend });
   // ---------- Details (D160) ----------
   const { detailsTab, orderParts } = detailsReport({ ...logView, calc, fgBom, legName, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, partStages });
   const detOut = detailsTab();
@@ -105,7 +105,6 @@ function computeAll(inp: TrackInputs) {
   const drTop = { F2: 0, J2: '' };
   if (rdNum) {
     log.forEach(function (r, i) { if (eq(r.date, RD) && logIJ[i][0].charAt(0) === '⚠') drTop.F2++; });
-    fgt.forEach(function (r, i) { if (eq(r.date, RD) && fgtOut[i][2].charAt(0) === '⚠') drTop.F2++; });
     mof.forEach(function (r, i) { if (eq(r.date, RD) && mofOut[i][1].charAt(0) === '⚠') drTop.F2++; });
   }
   drTop.J2 = inp.mtrError ? 'Not linked yet' : 'Linked · last MTR ' + fmtDMY(mtrMax === null ? 0 : mtrMax);

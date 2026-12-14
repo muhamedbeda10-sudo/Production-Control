@@ -7,7 +7,7 @@ import { settingsOfTables, type PlantSettingsRows } from "./plantSettings";
 
 /** The input tabs, by the key a row is stored under. (The plant's settings are tables of their own, ADR 0083: the
  *  'lists' rows an older database or export holds are read only by inputsOfFile, LISTS_TAB.) */
-export const INPUT_TABS = ["plan:TX", "plan:MB", "plan:LV", "calc", "log", "pmap", "att", "zero", "rem", "fgt", "mof", "weekly", "mtr", "count"] as const;
+export const INPUT_TABS = ["plan:TX", "plan:MB", "plan:LV", "calc", "log", "pmap", "att", "zero", "mof", "weekly", "mtr", "count"] as const;
 export type InputTab = (typeof INPUT_TABS)[number];
 /** The planning sheet's Lists tab, as an export from before ADR 0083 stores it: the settings then. */
 export const LISTS_TAB = "lists";
@@ -57,8 +57,6 @@ export function fromRows(meta: InputsMeta, rows: readonly InputRow[], settings: 
     pmap: grid("pmap"),
     att: grid("att"),
     zero: grid("zero"),
-    rem: grid("rem"),
-    fgt: grid("fgt"),
     mof: grid("mof"),
     weekly: grid("weekly"),
     mtr: grid("mtr"),
