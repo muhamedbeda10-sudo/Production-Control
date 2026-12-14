@@ -1,7 +1,7 @@
 import "server-only";
 import { PRODUCT_LINES, isProductLine, type ProductLine } from "@/lib/domain/lines";
 import { linesSeen } from "@/lib/server/watches";
-import { engineAssemblyReadiness } from "@/lib/server/tracking";
+import { engineAssemblyReadiness, engineDelivery } from "@/lib/server/tracking";
 import { guarded, json } from "./result";
 import type { ReadTool } from "./types";
 
@@ -44,4 +44,19 @@ export const getAssemblyReadiness: ReadTool<ReadinessIn> = {
   }, "read the kits ready for assembly"),
 };
 
-export const READINESS_TOOLS = [getAssemblyReadiness] as const;
+export const getExecutiveOverview: ReadTool<{ line?: ProductLine }> = {
+  kind: "read", name: "get_executive_overview", title: "Reading the executive overview", cacheable: true, access: "tracker.read",
+  description:
+    "The Dashboard's Executive overview per line (brief phase 5, docs/kpi-dictionary.md), as of today: onTime = on-time to plan by quantity over the month to yesterday (TR: the weekly sheets' component oven days, each from the first sheet that dated it, met by the units painted or delivered by that day, oldest day first, each line capped; qtyDue, onTime, pct, lines, covered = lines met in full, unassessed = units of components with no such stage (the Core); null for LV / MB: no receipt source), overdue (open units of the Delayed orders, MOs, oldestDue), atRisk (open units due within 3 working days projected late, with unassessed = open units with no due day or no target), kits (balance due today .. riskTo against kits made and not transferred: need, ready, pct). pct null = nothing due.",
+  schema: { type: "object", additionalProperties: false, properties: { line: { type: "string", enum: [...PRODUCT_LINES], description: "One line; all the person sees when left out." } } },
+  parse: (raw) => (raw.line !== undefined && !isProductLine(raw.line) ? "line is TR, LV or MB" : { line: raw.line as ProductLine | undefined }),
+  run: guarded(async (i, ctx) => {
+    const lines = linesSeen(ctx.hidden, i.line);
+    if (lines.length === 0) return { ok: false, text: "No line's Plan Tracker is opened for this person." };
+    const d = await engineDelivery(ctx.now);
+    if (!d) return { ok: true, text: "No production is recorded in the app yet." };
+    return json({ ...d, lines: d.lines.filter((l) => lines.includes(l.line)) });
+  }, "read the executive overview"),
+};
+
+export const READINESS_TOOLS = [getAssemblyReadiness, getExecutiveOverview] as const;

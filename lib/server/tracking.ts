@@ -13,13 +13,14 @@ import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf, toISODate } from "@/lib/domain/dates";
-import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, moKey, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, type WeekBacklogLine, weeklyPlanLines } from "@/lib/tracking/engine";
+import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, moKey, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, type WeekBacklogLine, weeklyPlanLines, RISK_WORKDAYS, workdayIntl } from "@/lib/tracking/engine";
 import { dashView, type DashLineView } from "@/lib/tracking/dashboard";
 import { orderDuesOf, type OrderDue } from "@/lib/tracking/bomMap";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
 import { APP_ROW0, TYPED_NOTE, attendanceDeptNames, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
 import { assemblyReadinessOf, type AssemblyReadiness } from "@/lib/tracking/assemblyReadiness";
+import { dueDays, lineDeliveryOf, receivedKey, weekDueLines, type LineDelivery } from "@/lib/tracking/deliveryKpis";
 import { notSuppliedOf, type NotSupplied } from "@/lib/tracking/notSupplied";
 import { expectedPapers, namesOrder, noAttendanceOf, overPlanOf, stageWarnings, type IntakeStageChecks, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker, weekAddedBacklog } from "@/lib/tracking/engineWeekly";
@@ -867,6 +868,53 @@ export async function engineNotSupplied(now = new Date()): Promise<NotSupplied |
   const today = serialOf(factoryDayISO(now));
   if (!held || today === null) return null;
   return notSuppliedOf(await runOf(held, { rd: today, shift: WHOLE_DAY }).out);
+}
+
+/** What each TR MO's components had finished by each oven day: painted or delivered (the MTR fill), whichever is more, as
+ *  the weekly sheet's delay rule reads it, on a run as of that day, one run per day, kept with the inputs (a new paper or MTR row makes new runs). Runs straight on the engine,
+ *  one after another with a pause between, not through the screens' cache, so they never push the screens' runs out. */
+const receivedByDay = new WeakMap<Held, Map<string, Promise<Map<string, number>>>>();
+function receivedOf(held: Held, days: readonly number[]): Promise<Map<string, number>> {
+  const key = days.join(","), kept = receivedByDay.get(held) ?? new Map<string, Promise<Map<string, number>>>();
+  receivedByDay.set(held, kept);
+  let got = kept.get(key);
+  if (!got) {
+    got = (async () => {
+      const out = new Map<string, number>();
+      for (const d of days) {
+        await new Promise<void>((r) => setImmediate(r));
+        const run = await timed("engine-due", async () => ENG.computeAll({ ...held.inp, rd: d, shift: WHOLE_DAY }));
+        for (const o of orderPartsOf(run)) {
+          if (o.line !== "TX") continue;
+          for (const c of o.components) {
+            // the weekly sheet's own "made": painted or delivered, whichever is more (the engine's weekly delay rule)
+            const fin = c.stages.filter((x) => x.stage === "Delivery" || x.stage === "Painting");
+            const k = receivedKey(d, o.mo, c.component);
+            if (fin.length && !out.has(k)) out.set(k, Math.max(...fin.map((x) => x.done)));
+          }
+        }
+      }
+      return out;
+    })();
+    got.catch(() => kept.delete(key));
+    kept.set(key, got);
+  }
+  return got;
+}
+
+/** The Executive overview's four readings per line (brief phase 5): on-time internal delivery by quantity over the
+ *  month to today (TR: the weekly sheets' oven days against the MTR, LV / MB: not available), overdue, at risk with the
+ *  unassessed beside it, and kit readiness for the orders due in the next working days; as of today on the factory
+ *  clock. Null when there are no inputs. */
+export async function engineDelivery(now = new Date()): Promise<{ asOf: string; periodFrom: string; riskTo: string; lines: LineDelivery[] } | null> {
+  const held = await inputsInForce();
+  const todayISO = factoryDayISO(now), today = serialOf(todayISO), periodFrom = serialOf(`${todayISO.slice(0, 7)}-01`);
+  if (!held || today === null || periodFrom === null) return null;
+  const out = await runOf(held, { rd: today, shift: WHOLE_DAY }).out;
+  const due = weekDueLines(weeklyPlanLines(held.inp.weekly));
+  const received = await receivedOf(held, dueDays(due, periodFrom, today));
+  const riskTo = workdayIntl(today, RISK_WORKDAYS, held.inp.settings.offDays);
+  return { asOf: todayISO, periodFrom: isoOf(periodFrom), riskTo: isoOf(riskTo), lines: lineDeliveryOf(out.result.orders, { periodFrom, today, riskTo, due, received }) };
 }
 
 /** Every open order's assembly readiness (brief phase 3): kits made, free for transfer, the first step holding the

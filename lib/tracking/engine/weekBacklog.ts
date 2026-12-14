@@ -8,6 +8,8 @@ import type { WeeklyPlanLine } from "./inputs/tables";
 
 export const WEEK_COMPONENTS = ["CF", "TC", "TN", "CB"] as const;
 export type WeekComponent = (typeof WEEK_COMPONENTS)[number];
+/** A weekly sheet's component code as the plan's components name it. */
+export const WEEK_COMPONENT_NAME: Record<WeekComponent, string> = { CF: 'Core', TC: 'Top Cover', TN: 'Tank', CB: 'Cable Box' };
 
 /** One component of an MO the week's sheet does not carry: `qty` still owed from earlier sheets, `from` the last earlier
  *  week that dated it, `due` that week's last oven day of it (serial), `oldest` the oldest week still owed (made fills the
