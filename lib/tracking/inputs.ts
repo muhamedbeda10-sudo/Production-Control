@@ -64,3 +64,5 @@ export function fromRows(meta: InputsMeta, rows: readonly InputRow[]): TrackInpu
 /** A voided row in the inputs (H4): blank cells in its place, so it counts as never recorded and every other row keeps
  *  its place (the engine's row references, logIJ, stay on their rows). */
 export const voidedCells = (cells: readonly Cell[]): Cell[] => cells.map(() => "");
+/** Whether a row's cells are all blank (a voided row as the engine reads it). */
+export const isBlankRow = (cells: readonly Cell[]): boolean => cells.every((c) => c === "" || c === null);

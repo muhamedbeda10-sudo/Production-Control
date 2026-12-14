@@ -23,6 +23,16 @@ export function moLines(inp: Pick<TrackInputs, "plans">): Map<string, ProductLin
   return out;
 }
 
+/** The refusal's words for a row on a line the person may not record or fix on (Record papers, the Log's fixes). */
+export const OFF_LINE = "on a line whose Plan Tracker is not opened for your account";
+
+/** Whether a row whose line(s) are known lies off the person's lines (none of them theirs). A row whose line nothing
+ *  says is never off: the right on some line was asked already. */
+export function offLine(lines: ProductLine | readonly ProductLine[] | null, may: ReadonlySet<ProductLine>): boolean {
+  const ls = lines === null ? [] : typeof lines === "string" ? [lines] : lines;
+  return ls.length > 0 && !ls.some((l) => may.has(l));
+}
+
 /** The line of a row under review when it is known for sure (its MO's plan, else its FG), else null. */
 export function paperRowLine(row: { mo: string; fg: string }, mos: ReadonlyMap<string, ProductLine>): ProductLine | null {
   return mos.get(moNo(row.mo)) ?? fgLine(row.fg);

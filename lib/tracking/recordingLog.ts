@@ -9,7 +9,7 @@ import { isoOf } from "@/lib/domain/dates";
 import { fgLine, paperRowLine } from "./paperLine";
 import { SHIFT_NAMES, type LogDraft } from "./intake";
 import { mapRowSubject } from "./partsMap";
-import { screenLineOf, shopOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
+import { linesOfShop, screenLineOf, shopOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
 const dayOf = (c: Cell | undefined) => (typeof c === "number" ? isoOf(Math.floor(c)) : text(c));
@@ -38,7 +38,7 @@ export function auditLineOf(tab: string, cells: readonly Cell[]): ProductLine | 
  *  sure (its MO's plan, else its FG: paperRowLine), an attendance row's shop's lines (the box shop: LV and MB); none
  *  when nothing says (such a row needs the right on some line only, as Record papers does). */
 export function rowLines(tab: "log" | "att", cells: readonly Cell[], mos: ReadonlyMap<string, ProductLine>): ProductLine[] {
-  if (tab === "att") return lineOfDept(text(cells[ATT_COL.dept])) === "TR" ? ["TR"] : ["LV", "MB"];
+  if (tab === "att") return linesOfShop(lineOfDept(text(cells[ATT_COL.dept])));
   const line = paperRowLine({ mo: text(cells[LOG.mo]), fg: text(cells[LOG.fg]) }, mos);
   return line ? [line] : [];
 }

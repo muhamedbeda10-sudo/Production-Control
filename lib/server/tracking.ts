@@ -24,7 +24,7 @@ import { attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrac
 import { engineAllocation, traceEntries, type EngineAllocation, type TraceEntry } from "@/lib/tracking/placedLog";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
-import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
+import { COUNTED, fromRows, isBlankRow, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
 import { addedView, applyTxPlanDiff, changeKinds, doneOf, monthTotals, reasonAskedOf, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
 import { attEntries, auditLineOf, rowLines, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type ZeroEntry } from "@/lib/tracking/recordingLog";
@@ -35,7 +35,7 @@ import { mtrEntries, mtrInPeriod, type MtrEntry } from "@/lib/tracking/mtrView";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 import { boxLineOf, rowsOfLine } from "@/lib/domain/lv";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
-import { moLines } from "@/lib/tracking/paperLine";
+import { moLines, OFF_LINE, offLine } from "@/lib/tracking/paperLine";
 import { timed } from "@/lib/server/timing";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
@@ -1107,6 +1107,9 @@ type LogPlan = { rows: PlannedRow[]; flags: LogFlag[] };
 async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): Promise<LogPlan | { error: string }> {
   const ids = change.kind === "fix" ? [change.id] : change.ids;
   if (!ids.length || ids.length > 500) return { error: "Pick the rows to change." };
+  // the inputs a fix is checked against, and the plans that say a row's line (only when the person lacks a line)
+  const partial = PRODUCT_LINES.some((l) => !may.has(l));
+  const held = change.kind === "fix" || partial ? await inputsInForce() : null;
   // a fix is a production row's; a void or a put-back may also take attendance rows (the day's summary)
   const tabs: RecordedTab[] = change.kind === "fix" ? ["log"] : ["log", "att"];
   // the engine's rows (COUNTED), so a row's place here is its place in the engine's Log
@@ -1122,7 +1125,6 @@ async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): 
     if (change.kind === "fix") {
       if (voided) return { error: "Put the row back before fixing it." };
       // the rules a row of Record papers meets (REC-4): the lists, a machine on Cutting, a whole quantity above 0…
-      const held = await inputsInForce();
       if (!held) return { error: "The report has no inputs yet." };
       const { block } = logIssues(fixDraft(cells, change.fix), intakeVocab(held.inp), factoryNow(new Date()));
       if (block.length) return { error: `The row: ${block.join(", ")}.` };
@@ -1145,22 +1147,21 @@ async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): 
       if (live.has(k) || keys.has(k)) return { error: `${rowSubject("att", r.after)} is recorded again since: void that row first, or keep this one voided.` };
       keys.add(k);
     }
-    flags.push(...(await restoreFlags(rows.filter((r) => r.tab === "log"), order)));
   }
-  const off = await rowsOffLines(rows, may);
-  return off ? { error: off } : { rows, flags };
+  const off = partial ? rowsOffLines(rows, may, held ? moLines(held.inp) : new Map()) : null;
+  if (off) return { error: off };
+  if (change.kind === "restore") flags.push(...(await restoreFlags(rows.filter((r) => r.tab === "log"), order)));
+  return { rows, flags };
 }
 
 /** The refusal of rows on a line the person may not fix (#635): a row whose lines are known (its cells before and, fixed,
- *  after; a voided side is blank and says nothing) and none of them theirs. A row whose line nothing says passes: the
- *  right on some line was asked already. */
-async function rowsOffLines(rows: readonly PlannedRow[], may: ReadonlySet<ProductLine>): Promise<string | null> {
-  if (!rows.length || PRODUCT_LINES.every((l) => may.has(l))) return null;
-  const held = await inputsInForce();
-  const mos = held ? moLines(held.inp) : new Map<string, ProductLine>();
-  const sides = (r: PlannedRow) => [r.before, r.after].filter((c) => c.some((x) => x !== "" && x !== null));
-  const off = rows.filter((r) => sides(r).some((c) => { const ls = rowLines(r.tab, c, mos); return ls.length > 0 && !ls.some((l) => may.has(l)); }));
-  return off.length ? `${off.map((r) => `Row ${r.id} (${rowSubject(r.tab, sides(r)[0] ?? r.before)})`).join(", ")}: on a line whose Plan Tracker is not opened for your account. Leave ${off.length === 1 ? "it" : "them"} out, or ask the owner.` : null;
+ *  after; a voided side is blank and says nothing) and none of them theirs. */
+function rowsOffLines(rows: readonly PlannedRow[], may: ReadonlySet<ProductLine>, mos: ReadonlyMap<string, ProductLine>): string | null {
+  const off = rows.flatMap((r) => {
+    const sides = [r.before, r.after].filter((c) => !isBlankRow(c));
+    return sides.some((c) => offLine(rowLines(r.tab, c, mos), may)) ? [`Row ${r.id} (${rowSubject(r.tab, sides[0])})`] : [];
+  });
+  return off.length ? `${off.join(", ")}: ${OFF_LINE}. Leave ${off.length === 1 ? "it" : "them"} out, or ask the owner.` : null;
 }
 
 /** A put-back of production rows meets what was recorded while they were voided (REC-3): each row is checked as a
@@ -1209,7 +1210,7 @@ export async function reviewLogChange(change: LogChange, may: ReadonlySet<Produc
 }
 
 /** A recorded row in words, as a review lists it (a voided row's blank cells: "voided"). */
-const rowWords = (tab: RecordedTab, cells: readonly Cell[]): string => (cells.every((c) => c === "" || c === null) ? "voided" : tab === "log" ? logRowWords(cells) : rowSubject(tab, cells));
+const rowWords = (tab: RecordedTab, cells: readonly Cell[]): string => (isBlankRow(cells) ? "voided" : tab === "log" ? logRowWords(cells) : rowSubject(tab, cells));
 
 /** A counted production row's cells, by its id (voided or not: a fix is refused on a voided one by its review). */
 export async function logRowCells(id: number): Promise<Cell[] | null> {
@@ -1225,7 +1226,7 @@ export async function inputsStamp(): Promise<number | null> {
 
 /** Saves a reviewed change: refused when the inputs moved since the review (`at`). Never deletes: a fix keeps the old
  *  cells in Change history, a void marks the row (who, when, why) and the engine reads a blank row in its place. */
-export async function saveLogChange(change: LogChange, may: ReadonlySet<ProductLine>, at: number, by: { id: number | null; name: string | null }, reason: string): Promise<{ rows: number } | { stale: true } | { error: string }> {
+export async function saveLogChange(change: LogChange, at: number, by: { id: number | null; name: string | null }, reason: string, may: ReadonlySet<ProductLine>): Promise<{ rows: number } | { stale: true } | { error: string }> {
   const plan = await logChangePlan(change, may);
   if ("error" in plan) return plan;
   if (!plan.rows.length) return { rows: 0 };

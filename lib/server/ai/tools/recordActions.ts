@@ -304,7 +304,7 @@ const logChange: ActionDef<LogIn> = {
   },
   async execute(input, by, snapshot) {
     const change = snapshot.change as LogChange;
-    const r = await saveLogChange(change, fixLines(by), snapshot.at as number, actorOf(by), input.reason ?? "");
+    const r = await saveLogChange(change, snapshot.at as number, actorOf(by), input.reason ?? "", fixLines(by));
     if ("stale" in r) throw new UserError("Something was recorded since the card was made: ask again.");
     if ("error" in r) throw new UserError(r.error);
     return `${r.rows} row${r.rows === 1 ? "" : "s"} ${change.kind === "fix" ? "fixed" : change.kind === "void" ? "voided" : "put back"} by ${by.name} through the assistant.`;

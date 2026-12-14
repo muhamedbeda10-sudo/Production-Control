@@ -24,7 +24,7 @@ export const reviewLog = action(reviewLogSchema, { can: "papers.fix" }, async ({
 }, "review the change");
 
 export const saveLog = action(saveLogSchema, { can: "papers.fix" }, async ({ change, at, reason }, { user }) => {
-  const r = await saveLogChange(change, fixLines(user), at, { id: user.id, name: user.name ?? user.email ?? null }, reason);
+  const r = await saveLogChange(change, at, { id: user.id, name: user.name ?? user.email ?? null }, reason, fixLines(user));
   if ("stale" in r) throw new UserError("Something was recorded since the review: review it again.", "stale");
   if ("error" in r) throw new UserError(r.error);
   revalidatePath("/log");
