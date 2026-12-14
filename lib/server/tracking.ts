@@ -13,7 +13,7 @@ import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf, toISODate } from "@/lib/domain/dates";
-import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, moKey, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, type WeekBacklogLine, weeklyPlanLines, RISK_WORKDAYS, workdayIntl } from "@/lib/tracking/engine";
+import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, moKey, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, type WeekBacklogLine, weeklyPlanLines, RISK_WORKDAYS, workdayIntl, mtrDetailsOf, MTR_COLS } from "@/lib/tracking/engine";
 import { dashView, type DashLineView } from "@/lib/tracking/dashboard";
 import { orderDuesOf, type OrderDue } from "@/lib/tracking/bomMap";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
@@ -39,6 +39,7 @@ import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mt
 import { SHIFTS, shiftOf } from "@/lib/tracking/days";
 import { isOutputRow } from "@/lib/tracking/machineOutput";
 import { mtrEntries, mtrInPeriod, type MtrEntry } from "@/lib/tracking/mtrView";
+import { doneOnlyDiffs, mtrAllocationOf, mtrBalanceOf, mtrStatusSplit, type DoneOnlyDiff, type MtrAllocRow, type MtrBalance, type MtrStatusSplit } from "@/lib/tracking/mtrReconcile";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 import { boxLineOf, rowsOfLine } from "@/lib/domain/lv";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
@@ -1268,6 +1269,26 @@ export async function mtrPageView(from: string | null, to: string | null): Promi
     days: [...new Set(all.map((e) => e.day).filter(Boolean))].sort(),
     readAt: meta?.mtrReadAt?.toISOString() ?? null,
     runs: runs.map((r) => ({ ...r, at: r.at.toISOString() })),
+  };
+}
+
+/** The MTR views beside the rows (brief phase 6): the engine's allocation of the supply, its disjoint balance at the
+ *  cutoff (the screens' to-date run), the Ready / Done split over every stored row, and the TR MOs whose delivered units
+ *  would change if only Done rows counted (a what-if run: information, the counting rule is unchanged). Null when there
+ *  are no inputs. */
+export async function mtrReconcileView(): Promise<{ cutoff: string; alloc: MtrAllocRow[]; balance: MtrBalance; status: MtrStatusSplit; doneOnly: DoneOnlyDiff[] } | null> {
+  const held = await inputsInForce();
+  if (!held) return null;
+  const run = toDateRun(held), out = await run.out, d = mtrDetailsOf(out);
+  if (!d || typeof run.inp.rd !== "number") return null;
+  const stored = await prisma.trackRow.findMany({ where: { tab: "mtr" }, select: { id: true, rowNo: true, cells: true, origin: true } });
+  const entries = mtrEntries(stored as unknown as { id: number; rowNo: number; cells: Cell[]; origin: string }[]);
+  const done = run.inp.mtr.filter((r) => /^done$/i.test(String(r[MTR_COLS.status] ?? "").trim()));
+  const doneOut = await whatIfRun(held, `mtr-done-only|${run.inp.rd}`, () => ({ ...run.inp, mtr: done }));
+  const deliveredOf = (o: TrackOutput) => new Map(o.result.orders.filter((x) => x.tab === "TX" && x.mo).map((x) => [x.mo, Number(x.deliveredToDate) || 0] as const));
+  return {
+    cutoff: isoOf(run.inp.rd), alloc: mtrAllocationOf(d), balance: mtrBalanceOf(d, entries, isoOf(run.inp.rd)), status: mtrStatusSplit(entries),
+    doneOnly: doneOnlyDiffs(deliveredOf(out), deliveredOf(doneOut)),
   };
 }
 

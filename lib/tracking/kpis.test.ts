@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { managementReport, managementSheets } from "./managementReport";
-import { areaManHours, kpiPeriodOf, kpiRows, kpiSheet, lineTarget, periodStartISO, workingDays } from "./kpis";
+import { areaManHours, kpiDeliveryOf, kpiPeriodOf, kpiRows, kpiSheet, lineTarget, periodStartISO, workingDays } from "./kpis";
 import { serialOf } from "@/lib/domain/dates";
+import { LINE_LABEL } from "@/lib/domain/lines";
 import { workbookBytes } from "@/lib/excel/workbook";
 
 // ADR 0089 (#628 phase 3): one KPI module for the Management report's screen and its Excel file, read off the engine's
@@ -55,5 +56,18 @@ describe("ADR 0089: the KPIs of a period", () => {
     expect(sheet.rows).toHaveLength(4);
     const made = await workbookBytes([...managementSheets(end, "2026-12-08", "now"), sheet]);
     expect(made.ok).toBe(true);
+  });
+  it("brief phase 5: delivery now beside each period, on-time not available where there is no receipt source", () => {
+    const delivery = { TR: { onTime: 0.9, known: true, overdue: 12, kits: 0.5 }, LV: { onTime: null, known: false, overdue: 3, kits: null } };
+    const p = kpiPeriodOf({ kind: "week", from: "2026-12-05", to: "2026-12-08", workingDays: 3, asOf: "2026-12-08", countedFrom: null, end, before: null, atRisk: {}, delivery, targets, manHours: { TR: 0, LV: 0 }, stops: { hours: 0, topCause: null, topMachine: null } });
+    const row = (k: string) => kpiRows(p).find((r) => r.kpi === k)!.values;
+    expect(row("On-time delivery").TR).toBe(0.9);
+    expect(row("Overdue units").TR).toBe(12);
+    expect(row("Kits ready (due in 3 days)").TR).toBe(0.5);
+    const tr = kpiSheet([p], "x").rows.find((r) => r.Line === LINE_LABEL.TR)!;
+    expect([tr["On-time delivery"], tr["Overdue units"], tr["Kits ready"]]).toEqual([0.9, 12, 0.5]);
+    const lv = p.lines.find((l) => l.line === "LV")!;
+    if (!lv.none) expect(row("On-time delivery").LV).toBe("not available");
+    expect(kpiDeliveryOf({ line: "MB", onTime: null, overdue: { qty: 2, mos: 1, oldestDue: null }, atRisk: { qty: 0, mos: 0, unassessed: 0, unassessedMos: 0 }, kits: { need: 0, ready: 0, pct: null, orders: 0 } })).toEqual({ onTime: null, known: false, overdue: 2, kits: null });
   });
 });
