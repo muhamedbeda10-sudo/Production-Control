@@ -2,6 +2,7 @@
   "bad sheet": {},
   "balanced nest": {},
   "brought-forward units": {},
+  "cached report": {},
   "carry-over": {},
   "close-out": {
     "components/CloseoutClient.tsx": 2,
@@ -132,5 +133,6 @@
     "lib/tracking/sheetInputs.ts": 1
   },
   "unit nest": {},
-  "units per layout": {}
+  "units per layout": {},
+  "zero day": {}
 }

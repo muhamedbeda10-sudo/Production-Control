@@ -27,6 +27,20 @@ describe("report Excel file", async () => {
   const sheet = async (n: number) => new XSheet(await part(`xl/worksheets/sheet${n}.xml`));
   const valueAt = (s: XSheet, r: number, c: number) => /<v>([\s\S]*?)<\/v>/.exec(s.cell(r, c) ?? "")?.[1];
 
+  it("#785: the report day alone is the same builder over its own runs: only that day stored, no month, the same figures", async () => {
+    const one = await JSZip.loadAsync(await reportBook({ template: template(), inp, runs: runs.filter((r) => r.day === days[0]), newest, allDays: all, months: false }));
+    const at = async (n: number) => new XSheet(await one.file(`xl/worksheets/sheet${n}.xml`)!.async("string"));
+    const sst1 = sharedStrings(await one.file("xl/sharedStrings.xml")!.async("string"));
+    const ix = await at(15), lists = await at(16), dr = await at(3);
+    const keys = [...ix.rows.keys()].filter((r) => r >= 2).map((r) => xmlCellText(ix.cell(r, 1), sst1)).filter(Boolean);
+    expect(keys.length).toBeGreaterThan(0);
+    expect(keys.every((k) => k.startsWith("Tue 08-Dec-2026|"))).toBe(true);
+    expect([1, 2].map((r) => xmlCellText(lists.cell(r, 2), sst1))).toEqual(["Tue 08-Dec-2026", ""]);
+    expect([1, 2].map((r) => xmlCellText(lists.cell(r, 3), sst1))).toEqual(["Month: —", ""]);
+    const month = await sheet(3);
+    for (const [r, c] of [[14, 3], [12, 1], [20, 5]]) expect(valueAt(dr, r, c)).toBe(valueAt(month, r, c));
+  });
+
   it("checks every day x shift as the sheet's file: a failed check is caught (it goes in the file's name)", () => {
     expect(runs.every((r) => r.checks > 0)).toBe(true);
     expect(bookCheckFailed(runs)).toBe(false);

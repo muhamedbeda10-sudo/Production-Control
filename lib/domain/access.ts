@@ -61,7 +61,7 @@ export const ACTIONS = {
   "plant.lasers": { label: "Put a laser's speed setting and handling per sheet, as its papers give them, in Plant setup (the assistant's propose_laser_times card)", screen: "/admin/plant", key: "plant.manage" },
   // ---- the Dashboard ----
   "report.read": { label: "Read the production report (the Dashboard's figures)", screen: "/dashboard" },
-  "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on the Management report", screen: "/dashboard", key: "report.delays" },
+  "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on the Dashboard's orders table", screen: "/dashboard", key: "report.delays" },
   // ---- the app's own setup (ADR 0080: the owner's Claude works these through the API too) ----
   "accounts.manage": { label: "Manage the accounts: make one, change its admin standing, keys, screens and WhatsApp number, deactivate, delete or set its password (Admin › Users & Permissions)", screen: "/admin/users", who: "owner" },
   "flags.manage": { label: "Switch a feature flag: off, the owner only, chosen accounts or everyone (Admin › Feature flags)", screen: "/admin/flags", who: "owner" },

@@ -24,6 +24,8 @@ import { assemblyReadinessOf, type AssemblyReadiness } from "@/lib/tracking/asse
 import { dueDays, lineDeliveryOf, receivedKey, weekDueLines, type LineDelivery } from "@/lib/tracking/deliveryKpis";
 import { notSuppliedOf, type NotSupplied } from "@/lib/tracking/notSupplied";
 import { expectedPapers, namesOrder, noAttendanceOf, overPlanOf, stageWarnings, type IntakeStageChecks, type PaperChip } from "@/lib/tracking/paperChecks";
+import { papersOfDayOf } from "@/lib/tracking/papersNudge";
+import type { FileDayGaps, ReportRange } from "@/lib/domain/reportCopy";
 import { engineWeeklyTracker, weekAddedBacklog } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import { attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, toDateDay, trTrackerRows, txShotPlacement, type AttHistoryDay, type EngineAttRow, type ShotBlast } from "@/lib/tracking/oldTracker";
@@ -462,7 +464,7 @@ async function loadInputs(meta: { rd: number | null; shift: string; mtrError: bo
 // The inputs in force and the engine's result for a few report days + shifts (a run takes about half a second), kept
 // in memory until the inputs change (TrackMeta.importedAt): reading 20,000 input rows again per screen is the slow part.
 // A load or a run already under way is shared by the requests that arrive meanwhile.
-type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean };
+type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean; made?: Map<number, Promise<Partial<Record<ProductLine, number>>>> };
 /** The Plan Tracker's run, as engineTracker keeps it. */
 /** An order's status and due day as the engine reads them (by its plan key, as the Parts window's blocks carry it). */
 export type TrackerRun = { dashboard: DashLineView[]; tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; checks: LogCheck[]; parts: readonly OrderParts[]; dues: ReadonlyMap<string, OrderDue>; pmap: Grid; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
@@ -790,6 +792,23 @@ function whatIfRun(held: Held, change: string, inp: () => TrackInputs): Promise<
   out.catch(() => held.whatIf.delete(key));
   if (held.whatIf.size > WHAT_IF_KEEP) held.whatIf.delete(held.whatIf.keys().next().value as string);
   return out;
+}
+
+/** Each line's units made on recorded day `rd`, whole day (the Dashboard's made on the day): only these three figures
+ *  are kept per inputs, and the day's run is read from the cache when it is there, else made once and not kept, so the
+ *  Dashboard's last 7 days (#782) never push the screens' runs out of it. Null for a day with no production row. */
+export async function madeOnRecordedDay(rd: number): Promise<Partial<Record<ProductLine, number>> | null> {
+  const held = await inputsInForce();
+  if (!held?.days.includes(rd)) return null;
+  const made = (held.made ??= new Map());
+  let got = made.get(rd);
+  if (!got) {
+    const out = held.runs.get(`${rd}|${WHOLE_DAY}`) ?? timed("engine-trend", () => Promise.resolve().then(() => ENG.computeAll({ ...held.inp, rd, shift: WHOLE_DAY })));
+    got = out.then((o) => Object.fromEntries(dashView(o, null).lines.map((l) => [screenLineOf(l.key), l.madeToday])));
+    made.set(rd, got);
+    got.catch(() => made.delete(rd));
+  }
+  return got;
 }
 
 /** The recorded days, newest first (serials), without a run of the engine; null when no inputs were taken yet. */
@@ -1131,35 +1150,44 @@ const TEMPLATE = path.join(process.cwd(), "data/tracking/report-template.xlsx");
 /** A safety stop: a month of days takes about a minute (three runs of half a second a day). Days cut by it are left out
  *  of the file (its name then says 'part'), never summed short silently. */
 const BOOK_BUDGET_MS = 240_000;
-type Book = { name: string; bytes: Uint8Array; /** The report day (ISO). */ day: string };
+type Book = {
+  name: string; bytes: Uint8Array; /** The report day (ISO). */ day: string;
+  /** The inputs it was made from (TrackMeta.importedAt, ms): a report copy's data version (ADR 0102). */
+  dataAt: number;
+  /** The file's consistency check failed (a run's own check, or the day chain), and the days it holds of its month. */
+  checkFailed: boolean; days: { in: number; of: number };
+  /** Each day it holds (newest first) with its paper gaps off its whole-day run (the review, #785). */
+  dayGaps: FileDayGaps[];
+};
 /** The files built, one at a time (SCR-7: each is up to BOOK_BUDGET_MS of engine runs), kept by inputs + day. */
 const books = oneAtATime<Book | typeof INPUTS_MOVED>(3);
 /** A build stopped because the inputs changed under it: the file is asked again on the new inputs. */
 const INPUTS_MOVED = Symbol("inputs moved");
 
 /** The report file of a day (the one on screen; the newest recorded day when none or not a recorded day): every
- *  recorded day of its month x every shift, as the sheet's file was made for the day on screen (Code.gs makeReportFile_).
+ *  recorded day of its month x every shift, as the sheet's file was made for the day on screen (Code.gs makeReportFile_),
+ *  or with `range` "day" that day alone x its three shifts, without the month Dashboards (#785).
  *  Made once per day and change of the inputs, one build at a time (SCR-7), then served from memory. Null when there are no inputs. */
-export async function reportWorkbook(dayISO?: string | null): Promise<Book | null> {
+export async function reportWorkbook(dayISO?: string | null, range: ReportRange = "month"): Promise<Book | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const want = dayISO ? serialOf(dayISO) : null;
   const rd = want !== null && held.days.includes(want) ? want : held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : null);
   if (rd === null) throw new Error("No recorded day to put in the report file.");
   books.forget((k) => !k.startsWith(`${held.at}|`)); // the files of older inputs
-  const key = `${held.at}|${rd}`, got = await books.get(key, () => makeBook(held, rd));
+  const key = `${held.at}|${rd}|${range}`, got = await books.get(key, () => makeBook(held, rd, range));
   if (got !== INPUTS_MOVED) return got;
   // the inputs changed under the build: the file of the new inputs (asked again only when they truly moved on)
   books.forget((k) => k === key);
   if ((await inputsInForce())?.at === held.at) throw new Error("The data changed while the report file was made: try again.");
-  return reportWorkbook(dayISO);
+  return reportWorkbook(dayISO, range);
 }
 
-async function makeBook(held: Held, rd: number): Promise<Book | typeof INPUTS_MOVED> {
-  const days = held.days.filter((d) => monthLabel(d) === monthLabel(rd));
+async function makeBook(held: Held, rd: number, range: ReportRange): Promise<Book | typeof INPUTS_MOVED> {
+  const days = range === "day" ? [rd] : held.days.filter((d) => monthLabel(d) === monthLabel(rd));
   if (!days.includes(rd)) days.unshift(rd);
   const newest = await runOf(held, { rd, shift: WHOLE_DAY }).out; // the run the screens share
-  const runs: BookRun[] = [], t0 = Date.now();
+  const runs: BookRun[] = [], dayGaps: FileDayGaps[] = [], t0 = Date.now();
   let partial = false;
   for (const day of days) { // newest first
     if (day !== rd && Date.now() - t0 > BOOK_BUDGET_MS) { partial = true; break; }
@@ -1171,13 +1199,21 @@ async function makeBook(held: Held, rd: number): Promise<Book | typeof INPUTS_MO
       const made = held.runs.get(`${day}|${s.engine}`);
       const out = day === rd && s === SHIFTS[0] ? newest : made ? await made : ENG.computeAll({ ...held.inp, rd: day, shift: s.engine });
       runs.push(bookRun(day, s.engine, out));
+      if (s === SHIFTS[0]) {
+        const p = papersOfDayOf(isoOf(day), expectedPapers(out)), who = (g: { dept: string; shift: string }) => `${g.dept} ${g.shift}`;
+        dayGaps.push({ day: isoOf(day), expected: p.expected, missing: p.missing.map(who), noAttendance: noAttendanceOf(out).map(who) });
+      }
     }
   }
   if (partial) console.warn(`report file: ${runs.length / SHIFTS.length} of ${days.length} days of the month (time limit)`);
-  const bytes = await reportBook({ template: await readFile(TEMPLATE), inp: held.inp, runs, newest, allDays: held.days });
+  const bytes = await reportBook({ template: await readFile(TEMPLATE), inp: held.inp, runs, newest, allDays: held.days, months: range === "month" });
   const failed = bookCheckFailed(runs);
   if (failed) console.warn(`report file ${isoOf(rd)}: the consistency check failed (see the Rules check)`);
-  return { name: `ATC_Daily_Production_Report_${isoOf(rd)}${partial ? "_part" : ""}${failed ? "_CHECK_FAILED" : ""}.xlsx`, bytes, day: isoOf(rd) };
+  return {
+    name: `ATC_Daily_Production_Report_${isoOf(rd)}${range === "day" ? "_day_only" : ""}${partial ? "_part" : ""}${failed ? "_CHECK_FAILED" : ""}.xlsx`, bytes, day: isoOf(rd),
+    dataAt: held.at, checkFailed: failed, days: { in: runs.length / SHIFTS.length, of: days.length },
+    dayGaps,
+  };
 }
 
 // ---------- the recording log (H4): the Log page, and fixing / voiding a recorded row ----------

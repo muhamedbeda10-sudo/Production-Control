@@ -22,9 +22,6 @@ export type NavIcon =
 
 export type SectionId = "tracking" | "planning" | "setup";
 
-/** The Management report (#511), a view of the Dashboard. */
-export const MANAGEMENT_PAGE = "/dashboard/management";
-
 /** One face of a page — a screen of its own, picked in the top bar after the page's name. */
 export interface NavView {
   href: string;
@@ -182,14 +179,11 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     const open = pages.filter((p): p is NavPage => p !== null);
     return open.length ? { id, label, icon, on: open.some((p) => p.on), pages: open } : null;
   };
-  // ---- Dashboard: Tracking's main page (Beda 09-12 17:23): the plant at a glance, the report's Excel file; beside it
-  // the Management report (#511): the report day per MO as management asks for it, its Excel file
-  const dashboardPage = page({ id: "dashboard", label: "Dashboard", icon: "dashboard", main: true, allLines: true, views: [
-    { href: "/dashboard", label: "Overview", full: "Dashboard", icon: "dashboard", title: "Plan status, the report day, done per stage, delayed MOs — every figure opens its rows; the Excel report",
-      open: a.canSee("/dashboard"), on: under("/dashboard") && !under(MANAGEMENT_PAGE) },
-    { href: MANAGEMENT_PAGE, label: "Management report", full: "Management report", icon: "management", title: "The report day per MO for management: planned vs actual by shift, supply, status, delays and their reasons; as Excel",
-      open: a.canSee("/dashboard"), on: under(MANAGEMENT_PAGE) },
-  ] });
+  // ---- Dashboard: Tracking's main page (Beda 09-12 17:23): the plant at a glance, one screen with the Management report
+  // since #782 (the orders of the three lines, their delay notes; /dashboard/management opens it); the reports from it
+  const dashboardPage = page({ id: "dashboard", href: "/dashboard", label: "Dashboard", icon: "dashboard", main: true, allLines: true,
+    title: "The lines, the shift's production, the last 7 days, the KPIs and every MO with its delay note — every figure opens its rows; the reports",
+    open: a.canSee("/dashboard"), on: under("/dashboard") });
   // the app's two priorities (Beda 12-12, #509; ADR 0078): track production, plan every line
   return [
     section("tracking", "Tracking", "tracking", [dashboardPage, ...trackingPages.filter(p=>p?.id!=="log"), closingPage, ...trackingPages.filter(p=>p?.id==="log"), shiftsPage]),

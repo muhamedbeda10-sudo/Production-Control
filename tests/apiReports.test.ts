@@ -21,7 +21,7 @@ const bytes = new Uint8Array([80, 75, 3, 4]);
 beforeEach(() => {
   vi.clearAllMocks();
   h.can.mockReturnValue(true);
-  h.daily.mockResolvedValue({ name: "ATC Daily Production Report 2026-12-12.xlsx", bytes, day: "2026-12-12" });
+  h.daily.mockResolvedValue({ name: "ATC Daily Production Report 2026-12-12.xlsx", bytes, day: "2026-12-12", dataAt: 1, checkFailed: false, days: { in: 1, of: 1 }, dayGaps: [] });
   h.management.mockResolvedValue({ name: "Management report 2026-12-12.xlsx", bytes });
 });
 
@@ -29,7 +29,7 @@ describe("#604: the report's Excel by token", () => {
   it("gives the daily report's file for the day asked, as the screen's builder makes it", async () => {
     const r = await get("daily.xlsx", "?day=2026-12-12");
     expect(r.status).toBe(200);
-    expect(h.daily).toHaveBeenCalledWith("2026-12-12");
+    expect(h.daily).toHaveBeenCalledWith("2026-12-12", "month"); // the API gives the whole month (#785: the day alone is the Reports page's choice)
     expect(r.headers.get("content-disposition")).toContain("ATC Daily Production Report 2026-12-12.xlsx");
     expect(new Uint8Array(await r.arrayBuffer())).toEqual(bytes);
   });

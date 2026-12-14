@@ -4,7 +4,23 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-14 late night (dev `627e5e4` into master: Part group for split parts map lines, Planning library cleanup)
+## 2026-12-15 early morning (dev `52314ba` into master: one Dashboard, Reports preview and export)
+
+Deploy notes: migration `20270106090000_report_copies` adds the `ReportCopy` table (expand only); a Hostinger VPS snapshot was taken before the merge. Engine and planner unchanged (number lock as before); the screen lock was re-taken for the Dashboard's new units complete figure (#788, only its 18 Dashboard hashes moved). Bundle baseline: /log 250.6 and /shifts 253.8 kB re-taken where dev met master's #688 (ADR 0103).
+
+### Added
+- Reports: preview, check, then export (#784, ADR 0102; Beda 14-12, Excel only). Dashboard › Reports › the Management report or the production report opens a wide preview of the very file that will be downloaded (its sheets with row counts, frozen headers, find, zoom), its day, shift, lines, last paper and last MTR, and a readiness of Ready / Needs review / Blocked: a day with no papers is Blocked (never another day's figures), the day's missing papers, production without attendance, Data quality findings, delayed MOs without a reason or plan and a line without a target need review, each opening its own screen. Export gives that same file, only to the account that made it, within an hour and while no paper, plan, MTR row or note changed (else Refresh preview); the findings reviewed and the review note are kept with the export in Change history. The Dashboard's two direct Excel buttons left; the API's report files are unchanged. Migration `20270106090000_report_copies` adds the `ReportCopy` table.
+- Reports › Daily Production Report: **Whole month** (as before) or **This day only** (#785): the same builder over the picked day's day, night and whole-day runs (no month view, the day's extra work), so its figures are the month file's of that day; the month file's review also names the other days of the month short of papers or attendance.
+
+### Changed
+- Dashboard: one screen with the Management report (#782). The lines are summed up once (units complete apart from component achievement), the shift's production sits beside its run and the whole day's output vs the daily target, new interactive charts show each line's last 7 days (units made, target, difference; a day with no paper is left empty, never 0; a tap opens its papers on the Log) and why orders are late (a tap filters the orders), and every MO of the three lines is in one orders table with search and line / status / reason filters and the delay notes. The Delayed MOs list and the status bars left (the table and the summary carry them); `/dashboard/management` opens the Dashboard on the same day and filters.
+
+## 2026-12-14 late night, 23:00 Riyadh (master `a0b0263`: PR #688 merged straight into master)
+
+### Changed
+- Plans (the embedded planner) share the app's workspace look: the operations palette, table styling and KPI cards, the full width, and one top toolbar in the app's bar with plan search, source, release status, reset, CSV and actions (#688); the planner's static bundle was rebuilt. No data model or scheduling change.
+
+## 2026-12-14 late night, 22:49 Riyadh (master `1bfcb1b`, dev `627e5e4`: Part group for split parts map lines, Planning library cleanup)
 
 Deploy notes: migration `20270105090000_library_unused_columns` drops Sheet cut times and 21 Models (BOM) columns, and the planner's migration `0011_library_unused` drops its old copy of Sheet cut times (`atc-planner` is rebuilt); a Hostinger VPS snapshot was taken before the merge. Engine: Part group (number lock unchanged, no map has a group yet).
 
