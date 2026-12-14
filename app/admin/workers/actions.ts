@@ -17,7 +17,6 @@ import type { z } from "zod";
 // offered while nothing of theirs exists yet, so a record never loses the
 // name of the person on it.
 
-const KEY = "workers.manage";
 const PATHS = ["/admin/workers", "/shifts"];
 
 function revalidateWorkers() {
@@ -45,7 +44,7 @@ async function noDuplicate(empId: string, nameTaken: string, save: () => Promise
   }
 }
 
-export const createWorker = action(createWorkerSchema, { perm: KEY }, async (input) => {
+export const createWorker = action(createWorkerSchema, { can: "workers.manage" }, async (input) => {
   const data = cardOf(input);
   const NAME_TAKEN = "A worker with this name already exists.";
   if (await prisma.worker.findUnique({ where: { empId: data.empId } })) throw ID_TAKEN(data.empId);
@@ -54,7 +53,7 @@ export const createWorker = action(createWorkerSchema, { perm: KEY }, async (inp
   revalidateWorkers();
 }, "add the worker");
 
-export const updateWorker = action(updateWorkerSchema, { perm: KEY }, async ({ id, ...input }) => {
+export const updateWorker = action(updateWorkerSchema, { can: "workers.manage" }, async ({ id, ...input }) => {
   const data = cardOf(input);
   const NAME_TAKEN = "Another worker already has this name.";
   const idClash = await prisma.worker.findUnique({ where: { empId: data.empId } });
@@ -67,20 +66,20 @@ export const updateWorker = action(updateWorkerSchema, { perm: KEY }, async ({ i
 
 /** Retire / bring back a worker. Inactive workers leave every dropdown but
  *  stay on the tanks they already made. */
-export const setWorkerActive = action(setWorkerActiveSchema, { perm: KEY }, async ({ id, active }) => {
+export const setWorkerActive = action(setWorkerActiveSchema, { can: "workers.manage" }, async ({ id, active }) => {
   await prisma.worker.update({ where: { id }, data: { active } });
   revalidateWorkers();
 }, "change the worker");
 
 /** Delete a worker outright. Attendance is read from the papers by name (TrackRow), so no record holds the worker's
  *  row; the old shift log that did (ShiftEntry) is gone (#419). */
-export const deleteWorker = action(deleteWorkerSchema, { perm: KEY }, async ({ id }) => {
+export const deleteWorker = action(deleteWorkerSchema, { can: "workers.manage" }, async ({ id }) => {
   await prisma.worker.delete({ where: { id } });
   revalidateWorkers();
 }, "delete the worker");
 
 /** Send a worker on vacation until a day (inclusive), or bring him back (no day). */
-export const setWorkerVacation = action(setWorkerVacationSchema, { perm: KEY }, async ({ id, until: raw }) => {
+export const setWorkerVacation = action(setWorkerVacationSchema, { can: "workers.manage" }, async ({ id, until: raw }) => {
   const until = raw ? parseISODate(raw) : null;
   if (raw && !until) throw new UserError("Pick the day he is back.", "invalid", { until: "Pick the day he is back." });
   await prisma.worker.update({ where: { id }, data: { vacationUntil: until } });
@@ -91,7 +90,7 @@ export const setWorkerVacation = action(setWorkerVacationSchema, { perm: KEY }, 
  *  nights, so it is one save. `changes` is JSON: [{ id, shift }]. It writes
  *  the usual shift only: a day already recorded keeps the shift it was
  *  recorded under. */
-export const setUsualShifts = action(setUsualShiftsSchema, { perm: KEY }, async ({ changes }) => {
+export const setUsualShifts = action(setUsualShiftsSchema, { can: "workers.manage" }, async ({ changes }) => {
   const wanted = new Map<number, ShiftCode>(changes.map((c) => [c.id, c.shift]));
   await prisma.$transaction(async (tx) => {
     // all or nothing: a worker deleted since the list was opened saves nobody

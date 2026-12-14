@@ -3,6 +3,7 @@ import { actorOf } from "@/lib/server/access";
 import { inputsStamp, logRowCells, logView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
 import { intakeVocabInForce } from "@/lib/server/intakeVocab";
 import { checkPaperRows, paperRowFlags, paperSourceOf, recordPaperRows, type PaperFile } from "@/lib/server/paperIntake";
+import { fixLines } from "@/lib/server/paperRights";
 import { keptFile } from "@/lib/server/ai/apiFiles";
 import { linkWaitingRecording, openWaitingPaper, waitingPaperClosed } from "@/lib/server/waitingPapers";
 import { storePaper } from "@/lib/server/uploads";
@@ -278,11 +279,11 @@ const logChange: ActionDef<LogIn> = {
       record_anyway_ids: { type: "array", maxItems: MAX_LOG_ROWS, items: { type: "integer", minimum: 1 }, description: "Rows the person said to count although flagged." },
     },
   },
-  async prepare(input) {
+  async prepare(input, ctx) {
     const change = await changeOf(input);
     if (typeof change === "string") return change;
     if (change.kind === "void" && !change.reason.trim()) return "A void needs the person's reason: ask why, and send it as reason.";
-    const r = await reviewLogChange(change);
+    const r = await reviewLogChange(change, fixLines(ctx.user));
     if (!r) return "The report has no inputs yet.";
     if ("error" in r) return r.error;
     if (!r.rows) return "Nothing changes: the rows are already as asked.";
@@ -303,7 +304,7 @@ const logChange: ActionDef<LogIn> = {
   },
   async execute(input, by, snapshot) {
     const change = snapshot.change as LogChange;
-    const r = await saveLogChange(change, snapshot.at as number, actorOf(by), input.reason ?? "");
+    const r = await saveLogChange(change, snapshot.at as number, actorOf(by), input.reason ?? "", fixLines(by));
     if ("stale" in r) throw new UserError("Something was recorded since the card was made: ask again.");
     if ("error" in r) throw new UserError(r.error);
     return `${r.rows} row${r.rows === 1 ? "" : "s"} ${change.kind === "fix" ? "fixed" : change.kind === "void" ? "voided" : "put back"} by ${by.name} through the assistant.`;

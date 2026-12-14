@@ -6,10 +6,10 @@ import type { Cell, LogCheck, OrderFigures, TrackOutput } from "./engine";
 import { ATT_COLS as ATT_COL, LOG_COLS as LOG, PMAP_COLS, WEEKLY_COLS as WEEK, ZERO_COLS as ZERO } from "./engine/inputs/tables";
 import { paperPieces, partNos } from "@/lib/domain/rules/partNumbers";
 import { isoOf } from "@/lib/domain/dates";
-import { fgLine } from "./paperLine";
+import { fgLine, paperRowLine } from "./paperLine";
 import { SHIFT_NAMES, type LogDraft } from "./intake";
 import { mapRowSubject } from "./partsMap";
-import { screenLineOf, shopOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
+import { linesOfShop, screenLineOf, shopOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
 const dayOf = (c: Cell | undefined) => (typeof c === "number" ? isoOf(Math.floor(c)) : text(c));
@@ -32,6 +32,15 @@ export function auditLineOf(tab: string, cells: readonly Cell[]): ProductLine | 
   if (tab === "zero") return lineOfDept(text(cells[ZERO.dept]));
   if (tab === "pmap") return screenLineOf(cells[PMAP_COLS.line]);
   return null;
+}
+
+/** The lines a recorded row is on, for the Log's fix / void right (#635): a production row's line when it is known for
+ *  sure (its MO's plan, else its FG: paperRowLine), an attendance row's shop's lines (the box shop: LV and MB); none
+ *  when nothing says (such a row needs the right on some line only, as Record papers does). */
+export function rowLines(tab: "log" | "att", cells: readonly Cell[], mos: ReadonlyMap<string, ProductLine>): ProductLine[] {
+  if (tab === "att") return linesOfShop(lineOfDept(text(cells[ATT_COL.dept])));
+  const line = paperRowLine({ mo: text(cells[LOG.mo]), fg: text(cells[LOG.fg]) }, mos);
+  return line ? [line] : [];
 }
 
 /** A production row in words, as a flag on the Log names it: its quantity, part, stage, day and shift. */

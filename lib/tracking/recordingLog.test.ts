@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type LogCheck, type TrackInputs, type TrackOutput } from "./engine";
 import { voidedCells } from "./inputs";
-import { attDeptOf, daySummary, fixedFields, fixedLogCells, lineOfLog, logEntries, movedMos, rowSubject, trackRowChanges, trackRowSentence, zeroEntries, type LogSourceRow } from "./recordingLog";
+import { attDeptOf, daySummary, fixedFields, fixedLogCells, lineOfLog, logEntries, movedMos, rowLines, rowSubject, trackRowChanges, trackRowSentence, zeroEntries, type LogSourceRow } from "./recordingLog";
 import { zeroCells } from "./zeroPapers";
 
 // H4: the Log, fix / void. A void is a blank row in the row's place: every figure equals a run in which the row was never
@@ -84,6 +84,14 @@ describe("the Log's rows", () => {
     expect(lineOfLog(cells, "TX")).toBe("TR");
     expect(lineOfLog(["", "", "", "GF", "", "Logo plate"], "")).toBe("LV");
     expect(lineOfLog(["", "", "", "Bodor 1", "FG-10017"], "")).toBe("TR");
+  });
+  it("a row's lines for the Log's fix / void (#635): the MO's plan, else the FG; attendance by its shop; else none", () => {
+    const mos = new Map([["16503-001", "MB" as const]]);
+    expect(rowLines("log", cells, mos)).toEqual(["MB"]);                                     // its MO's plan wins
+    expect(rowLines("log", ["", "", "", "Bodor 1", "FG-10017", "", "", "", "", "SF01/MO/99999-001"], mos)).toEqual(["TR"]);
+    expect(rowLines("log", ["", "", "", "GF", "", "Logo plate"], mos)).toEqual([]);          // nothing says
+    expect(rowLines("att", [46364, "Day", "Welding TX", 7], mos)).toEqual(["TR"]);
+    expect(rowLines("att", [46364, "Night", "Welding USS/LV", 7], mos)).toEqual(["LV", "MB"]);
   });
   it("a Change history subject: the MO, else the stage and day; attendance by day, shift and department", () => {
     expect(rowSubject("log", cells)).toBe("SF01/MO/16503-001");

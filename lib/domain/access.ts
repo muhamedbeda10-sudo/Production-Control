@@ -24,6 +24,8 @@ export interface ActionDef {
   label: string;
   /** The screen it lives on (a path; a route the lines share is that line's screen). */
   screen: string;
+  /** Where its screen is one for all lines (the Log): the screen that says which lines it reaches (a line's Plan Tracker). */
+  lineScreen?: string;
   /** The key it needs (per line where each line has its own); none for a read. */
   key?: string | ((line: ProductLine) => string);
   /** The standing it needs besides: the owner's alone (accounts, flags), or an admin's (the plant's settings). */
@@ -33,7 +35,7 @@ export interface ActionDef {
 export const ACTIONS = {
   // ---- recording (Record papers on the Plan Tracker bar; the Log's fix / void) ----
   "papers.record": { label: "Record papers: a line's production rows typed off a paper, on an approval card (the API's propose_record_papers)", screen: "/tracker", key: RECORD_PERM },
-  "papers.fix": { label: "Fix, void or put back a recorded row on the Log", screen: "/log", key: RECORD_PERM },
+  "papers.fix": { label: "Fix, void or put back a recorded row on the Log, on a line whose Plan Tracker is seen (the API's propose_log_change)", screen: "/log", lineScreen: "/tracker", key: RECORD_PERM },
   "log.read": { label: "Read the Log: the recorded rows and their kept papers", screen: "/log" },
   // ---- the Plan Tracker ----
   "tracker.read": { label: "Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing)", screen: "/tracker" },
@@ -42,9 +44,15 @@ export const ACTIONS = {
   "plans.file": { label: "Bring a line's monthly plan file into its plan: review, then save (the API's propose_plan_file and propose_plan_order)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
   "plans.weekly": { label: "Import the TR weekly delivery plan: a dry run, then the import (Orders Registry; the API's propose_weekly_plan)", screen: "/orders", key: "plans.import", who: "admin" },
   "partsMap.edit": { label: "Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Admin › Planning library › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
+  "trace.read": { label: "Read Trace: an order's papers, placements and figures, explained", screen: "/trace" },
+  "orders.read": { label: "Read the Orders Registry: the plan orders and their customers", screen: "/orders" },
+  "closeout.read": { label: "Read Closing: the orders' closing status and notes (the assistant's closing reads)", screen: "/closeout" },
+  "shifts.read": { label: "Read Shifts: the attendance and the machines' stops (the assistant's shift reads)", screen: "/shifts" },
   // ---- Planning (the cutting planner, TR) ----
+  "planning.read": { label: "Open Planning (the TR cutting planner's own screens, through the app)", screen: "/planning" },
   "planning.plan": { label: "Plan the TR cutting week with the planner: its Manual plan (open, edit, check), and the cards that build a plan from it, change a plan's batch sizes, nest its days or plan an accepted plan again (the assistant's planner tools)", screen: "/planning", key: "planning.use" },
   "machinePlan.read": { label: "Read the Machine plan (the accepted TR cutting plan, ticked by the papers) how it compares with the weekly sheet and the plate it needs (the assistant's compare_week_plans, get_material_need)", screen: "/cutplan" },
+  "machinePlan.import": { label: "Bring a Planning plan into the Machine plan (TR), match its machines, or remove it", screen: "/cutplan", key: "cutplan.import" },
   "laserTimes.read": { label: "Read how long the lasers really take: the cutting papers against the hours each laser worked, and the speed setting and handling per sheet they give (the assistant's get_laser_times)", screen: "/admin/plant" },
   "plant.lasers": { label: "Put a laser's speed setting and handling per sheet, as its papers give them, in Plant setup (the assistant's propose_laser_times card)", screen: "/admin/plant", key: "plant.manage" },
   // ---- the Dashboard ----
@@ -53,6 +61,7 @@ export const ACTIONS = {
   // ---- the app's own setup (ADR 0080: the owner's Claude works these through the API too) ----
   "accounts.manage": { label: "Manage the accounts: make one, change its admin standing, keys, screens and WhatsApp number, deactivate, delete or set its password (Admin › Users & Permissions)", screen: "/admin/users", who: "owner" },
   "flags.manage": { label: "Switch a feature flag: off, the owner only, chosen accounts or everyone (Admin › Feature flags)", screen: "/admin/flags", who: "owner" },
+  "workers.manage": { label: "Manage the production workers: add, change, deactivate or delete one, their vacation and usual shifts (Production workers)", screen: "/admin/workers", key: "workers.manage" },
   "settings.shiftHours": { label: "Set what the plant's shifts and their overtime are worth in hours (Production workers › Shift hours)", screen: "/admin/workers", who: "admin" },
 } as const satisfies Record<string, ActionDef>;
 
@@ -64,8 +73,8 @@ export const keyOf = (d: ActionDef, line: ProductLine) => (typeof d.key === "fun
 
 /** Whether someone sees where `action` lives (no key asked): on `line`, or on any of its lines when none is given. */
 export function canSee(hidden: ReadonlySet<string>, action: Action, line: ProductLine | null = null): boolean {
-  const { screen } = def(action);
-  const on = (l: ProductLine) => canSeePath(hidden, screen, l);
+  const { screen, lineScreen } = def(action);
+  const on = (l: ProductLine) => canSeePath(hidden, screen, l) && (!lineScreen || canSeePath(hidden, lineScreen, l));
   return line ? on(line) : PRODUCT_LINES.some(on);
 }
 
@@ -86,7 +95,7 @@ function accessTable(): string {
   const rows = ACTION_IDS.map((id) => {
     const d = def(id), lines = PRODUCT_LINES;
     const key = d.who === "owner" ? "the owner only" : d.who ? "an admin" : !d.key ? "none" : typeof d.key === "string" ? `\`${d.key}\`` : lines.map((l) => `\`${keyOf(d, l)}\``).join(" / ");
-    return `| \`${id}\` | ${d.label} | \`${d.screen}\` | ${key} | ${lines.join(", ")} |`;
+    return `| \`${id}\` | ${d.label} | \`${d.screen}\`${d.lineScreen ? ` (lines: \`${d.lineScreen}\`)` : ""} | ${key} | ${lines.join(", ")} |`;
   });
   return ["| Action | What | Screen | Key | Lines |", "| --- | --- | --- | --- | --- |", ...rows].join("\n");
 }

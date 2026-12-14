@@ -1,9 +1,9 @@
 import type { NextRequest } from "next/server";
 import { cappedBody } from "@/lib/server/cappedBody";
-import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
-import { canSeePath } from "@/lib/domain/tabs";
+import { getCurrentUser } from "@/lib/server/auth";
+import { userCan } from "@/lib/server/access";
 import { movedUrl } from "@/proxy";
-import { forwardVerdict, framedRedirect, planningRefusal, PLANNING_PATH, plannerRequestHeaders, plannerResponseHeaders, plannerTarget } from "@/lib/domain/planning";
+import { forwardVerdict, framedRedirect, planningRefusal, plannerRequestHeaders, plannerResponseHeaders, plannerTarget } from "@/lib/domain/planning";
 import { planningKey } from "@/lib/server/planningKey";
 import { plannerBase } from "@/lib/server/plannerApi";
 
@@ -30,7 +30,7 @@ async function pass(request: NextRequest): Promise<Response> {
   // an old deployment still on Vercel sends every request to the server (as proxy.ts does — /planning skips it)
   if (process.env.VERCEL) return Response.redirect(movedUrl(request.nextUrl.pathname, request.nextUrl.search), 308);
   const user = await getCurrentUser();
-  const refusal = user ? planningRefusal({ seesPlanning: canSeePath(hiddenTabsOf(user), PLANNING_PATH), isAdmin: user.isAdmin }, request.nextUrl.pathname) : null;
+  const refusal = user ? planningRefusal({ seesPlanning: userCan(user, "planning.read"), isAdmin: user.isAdmin }, request.nextUrl.pathname) : null;
   const verdict = forwardVerdict({
     signedIn: !!user,
     allowed: !!user && refusal === null,
