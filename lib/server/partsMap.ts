@@ -5,8 +5,6 @@ import { prisma } from "@/lib/db";
 import { audited } from "@/lib/server/audited";
 import { libraryRows } from "@/lib/server/planLibrary";
 import { cellsOf, libTable } from "@/lib/domain/planLibrary";
-import { drawnPlateOf, type DrawnPlate } from "@/lib/domain/drawnShape";
-import { borrowedShapes, referenceOf, type RefPart } from "@/lib/domain/shapeReference";
 import { inputsChanged, reviewInputsChange, trackingInputs, trackingWrite } from "@/lib/server/tracking";
 import { PMAP_COLS, type Cell, type Grid, type TrackInputs } from "@/lib/tracking/engine";
 import { COUNTED, voidedCells } from "@/lib/tracking/inputs";
@@ -36,30 +34,6 @@ export async function libraryParts(models?: readonly string[]): Promise<LibraryP
     const cells = cellsOf(spec, r);
     return Object.fromEntries(spec.columns.map((c, i) => [c.header, cells[i]])) as unknown as LibraryPart;
   });
-}
-
-/** A BoM's cut parts drawn as their drawings show them (Planning library › 3D shapes, #758): each part's plates by its
- *  key, in the table's order; a row that does not read is left out. A part with none of its own takes its group's
- *  reference BoM's (#763, `lib/domain/shapeReference.ts`); `own` = the BoM's library parts. */
-async function drawnPartsOf(bom: string, own: readonly LibraryPart[]): Promise<Map<string, DrawnPlate[]>> {
-  const spec = libTable("shapes")!;
-  const platesOf = (rows: readonly Record<string, unknown>[]) => {
-    const out = new Map<string, DrawnPlate[]>();
-    for (const r of rows) { const p = drawnPlateOf(r); if (p) groupPush(out, String(r.partId), p); }
-    return out;
-  };
-  const out = platesOf(await libraryRows(spec, { modelId: { equals: bom.trim(), mode: "insensitive" } }));
-  if (!own.some((p) => p.part_id && !out.has(String(p.part_id)))) return out;
-  const [models, drawn] = await Promise.all([
-    libraryRows(libTable("models")!),
-    prisma.libShape3d.groupBy({ by: ["modelId"], _count: { _all: true } }),
-  ]);
-  const ref = referenceOf(bom, models.map((m) => ({ modelId: String(m.modelId), assemblies: String(m.assemblies ?? "") })), new Map(drawn.map((d) => [d.modelId, d._count._all])));
-  if (!ref) return out;
-  const [refParts, refRows] = await Promise.all([libraryParts([ref]), libraryRows(spec, { modelId: ref })]);
-  const refPart = (p: LibraryPart): RefPart => ({ id: String(p.part_id ?? ""), assembly: p.assembly ?? "", name: p.part_name ?? "", designCode: String(p.design_code ?? ""), size: String(p.size_text ?? ""), qty: Number(p.qty_per_unit) || 0 });
-  for (const [id, plates] of borrowedShapes(own.map(refPart), refParts.map(refPart), platesOf(refRows), ref)) if (!out.has(id)) out.set(id, plates);
-  return out;
 }
 
 /** The TX plan's BoMs (and `extra`, the new orders of a file under review) that have no map lines, with their orders
@@ -389,23 +363,12 @@ export async function partsMapRowLine(id: number): Promise<ProductLine | null> {
   return r?.tab === "pmap" ? screenLineOf((r.cells as Cell[])[PMAP_COLS.line]) : null;
 }
 
-/** The BoM's drawn library parts no live line takes (#763): the cut set's untaken and those out of the cut set (fins,
- *  stiffeners, frames, rods), each with its plates; the 3D draws them as "Not on the map". */
-function offMapOf(library: readonly LibraryPart[], bom: string, untaken: readonly LinkedPart[], cutSet: readonly LibraryPart[], drawn: ReadonlyMap<string, DrawnPlate[]> | null): LinkedPart[] {
-  if (!drawn?.size) return [];
-  const free = new Set(untaken.map((p) => p.id)), inSet = new Set(cutSet.map((p) => String(p.part_id ?? "")));
-  return library.filter((p) => norm(p.model_id) === norm(bom) && p.part_id && drawn.has(String(p.part_id)) && (!inSet.has(String(p.part_id)) || free.has(String(p.part_id))))
-    .map((p) => ({ ...linkedPart(p), drawn: drawn.get(String(p.part_id)) }));
-}
-
 /** The live lines of the maps that answer a BoM's papers (#536, the BoM map): the BoM's own map and (LV, MB) its
  *  orders' FG maps (`fgs`, #731) and its line's generic ones, each TR line with its library cut parts, the BoM's cut
  *  parts no live line takes (TR), and the model a new line goes on (the BoM's own map; on a box line the FG map that has
  *  lines, else the generic map that has lines, else the line's first). Null while the inputs are not loaded. */
-export async function mapLinesOfBom(line: ProductLine, bom: string, fgs: readonly string[] = []): Promise<{ lines: MapLine[]; untaken: LinkedPart[]; offMap: LinkedPart[]; model: string | null } | null> {
-  const tr = line === "TR" && !!bom.trim();
-  const [{ at, rows }, library] = await Promise.all([storedRows(), tr ? libraryParts([bom]) : null]);
-  const drawn = library && await drawnPartsOf(bom, library.filter((p) => norm(p.model_id) === norm(bom)));
+export async function mapLinesOfBom(line: ProductLine, bom: string, fgs: readonly string[] = []): Promise<{ lines: MapLine[]; untaken: LinkedPart[]; model: string | null } | null> {
+  const [{ at, rows }, library] = await Promise.all([storedRows(), line === "TR" && bom.trim() ? libraryParts([bom]) : null]);
   if (at === null) return null;
   const models = new Set([norm(bom), ...(line === "TR" ? [] : [...fgs, ...PMAP_LINES[line]].map(norm))].filter(Boolean));
   const stored = rows.filter((r) => r.line === line && models.has(r.model) && !r.voidedAt);
@@ -416,9 +379,8 @@ export async function mapLinesOfBom(line: ProductLine, bom: string, fgs: readonl
   const own = stored.some((r) => r.model === norm(bom));
   const generic = line === "TR" ? null : [...fgs, ...PMAP_LINES[line]].find((m) => stored.some((r) => r.model === norm(m))) ?? PMAP_LINES[line][0];
   return {
-    lines: mine.map((r) => ({ id: r.id, model: shownModel.get(r.id) ?? "", component: r.component, partNo: r.partNo, name: r.name, pcs: r.pcs, key: r.key, bent: r.bent, cut: (linking?.links.get(r.id)?.parts ?? []).map((p) => (p.id && drawn?.has(p.id) ? { ...p, drawn: drawn.get(p.id) } : p)) })),
+    lines: mine.map((r) => ({ id: r.id, model: shownModel.get(r.id) ?? "", component: r.component, partNo: r.partNo, name: r.name, pcs: r.pcs, key: r.key, bent: r.bent, cut: linking?.links.get(r.id)?.parts ?? [] })),
     untaken: linking?.untaken ?? [],
-    offMap: offMapOf(library ?? [], bom, linking?.untaken ?? [], lib ?? [], drawn),
     model: line === "TR" || own ? bom.trim() || null : generic,
   };
 }
