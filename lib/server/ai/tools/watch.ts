@@ -3,7 +3,7 @@ import { PRODUCT_LINES, isProductLine, type ProductLine } from "@/lib/domain/lin
 import { countOn, onLines } from "@/lib/tracking/watchList";
 import { STUCK_PAPER_DAYS } from "@/lib/tracking/stuckWork";
 import { NOT_SUPPLIED_WATCH, RISK_WATCH, STUCK_WATCH, linesSeen, type Watch } from "@/lib/server/watches";
-import { lastWorkingDayBefore, papersOfDay } from "@/lib/server/tracking";
+import { engineWipAging, lastWorkingDayBefore, papersOfDay } from "@/lib/server/tracking";
 import { papersOfDayOf } from "@/lib/tracking/papersNudge";
 import { weekSummary } from "@/lib/server/weekSummary";
 import { parseISODate, pastDayOr } from "@/lib/domain/dates";
@@ -99,4 +99,18 @@ export const getMissingPapers: ReadTool<{ day?: string }> = {
   }, "check the papers"),
 };
 
-export const WATCH_TOOLS = [getDeliveryRisk, getStuckWork, getWeekSummary, getNotSupplied, getMissingPapers] as const;
+export const getWipAging: ReadTool<LineInput> = {
+  kind: "read", name: "get_wip_aging", title: "Checking how long the work in progress has been open", cacheable: true, access: "tracker.read",
+  description: "The work in progress per line, oldest first (#628 phase 5): open orders with something left on which a paper was placed, each with its first paper day (the first the app has: work from before the app counts from there) and ageDays = calendar days since. With required, complete, remaining and a Plan Tracker link. For orders that stopped (no paper lately) use get_stuck_work. Only the lines whose Plan Tracker the person sees.",
+  schema: { type: "object", additionalProperties: false, properties: { line: LINE_PROP } },
+  parse: (raw) => { const line = lineOf(raw); return typeof line === "string" && !isProductLine(line) ? line : { line: line as ProductLine | undefined }; },
+  run: guarded(async (i, ctx) => {
+    const lines = linesSeen(ctx.hidden, i.line);
+    if (lines.length === 0) return { ok: false, text: notOpened(i.line) };
+    const w = await engineWipAging(ctx.now);
+    if (!w) return { ok: true, text: NOTHING_YET };
+    return json({ asOf: w.asOf, found: countOn(w.byLine, lines), byLine: onLines(w.byLine, lines) }, lines.flatMap((l) => w.byLine[l]).slice(0, 20).map((o) => ({ label: `${o.line} ${o.mo}`, href: o.href })));
+  }, "check the work in progress"),
+};
+
+export const WATCH_TOOLS = [getDeliveryRisk, getStuckWork, getWeekSummary, getNotSupplied, getMissingPapers, getWipAging] as const;
