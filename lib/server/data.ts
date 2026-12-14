@@ -5,9 +5,9 @@ import { factoryToday } from "@/lib/domain/dates";
 import { DEFAULTS } from "@/lib/domain/constants";
 import { DEFAULT_OFF_DAYS, DEFAULT_SHIFT_HOURS, type ShiftHours } from "@/lib/domain/shifts";
 import { cache } from "react";
+import { weeklyPlans } from "./weeklyPlans";
 
-// request-cached: the first caller in a request pays for the query, every later one shares the rows
-const loadPlans = cache(async () => prisma.plan.findMany({ orderBy: { planNo: "asc" } }));
+// request-cached: the first caller in a request pays for the query, every later one shares the row
 const loadSettingsRow = cache(async () => prisma.settings.findUnique({ where: { id: 1 } }));
 
 export async function getSettings() {
@@ -36,8 +36,7 @@ export async function getShiftHours(): Promise<ShiftHours> {
 }
 
 export async function getPlanWindows(): Promise<PlanWindow[]> {
-  const plans = await loadPlans();
-  return plans.map((p) => ({ planNo: p.planNo, startDate: p.startDate }));
+  return (await weeklyPlans()).map((p) => ({ planNo: p.planNo, startDate: p.startDate }));
 }
 
 /** The weekly plan of the week today falls in — what a screen or a tool
@@ -47,12 +46,6 @@ export async function getCurrentPlanNo(): Promise<number | null> {
 }
 
 export async function getPlanNos(): Promise<number[]> {
-  // planNo 0 is the synthetic "setup balances" bucket — never a pickable plan
-  const plans = await prisma.plan.findMany({
-    where: { planNo: { gt: 0 } },
-    orderBy: { planNo: "desc" },
-    select: { planNo: true },
-  });
-  return plans.map((p) => p.planNo);
+  return (await weeklyPlans()).map((p) => p.planNo).reverse();
 }
 

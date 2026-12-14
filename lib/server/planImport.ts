@@ -44,7 +44,7 @@ export type PlanImportOutcome = { kind: "weekly"; result: ImportResult };
 const SCREENS = ["/orders", "/tracker", "/trace", "/capacity", "/dashboard", "/"];
 
 /** Run the weekly import — a dry run when `preview` — through the app's own importer. A real one (who, and the file's
- *  name, in `o.by`) also writes the engine's rows of that week (ADR 0029) and refreshes the screens. */
+ *  name, in `o.by`) writes the engine's rows of that week, the plan's one store (ADR 0029, ADR 0084), and refreshes the screens. */
 export async function runPlanImport(buffer: ArrayBuffer, p: PlanImportParams, o: { preview: boolean; by?: ImportBy }): Promise<PlanImportOutcome> {
   const start = parseISODate(p.startDate);
   if (!start) return { kind: "weekly", result: { ok: false, error: "The plan's first day is not a real date." } };

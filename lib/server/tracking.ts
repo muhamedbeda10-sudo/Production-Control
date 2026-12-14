@@ -7,11 +7,12 @@ import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { audited, type AuditEntry } from "@/lib/server/audited";
+import { audited, changedKeys, type AuditEntry } from "@/lib/server/audited";
+import { weeklyPlansOf } from "@/lib/tracking/weeklyRows";
 import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
-import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
+import { factoryClockHHMM, factoryDayISO, isoOf, serialOf, toISODate } from "@/lib/domain/dates";
 import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, type WeekBacklogLine, weeklyPlanLines } from "@/lib/tracking/engine";
 import { orderDuesOf, type OrderDue } from "@/lib/tracking/bomMap";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
@@ -660,16 +661,16 @@ export async function savePlanFile(file: PlanFile, at: number, by: { id: number 
   return { added: diff.added.length, changed: set.length };
 }
 
-/** A weekly plan imported on Orders (ADR 0029: one weekly-plan store): `planWrites` (its orders and oven days) and the
- *  engine's Weekly Plan rows of that week in one transaction under the tracking lock. The week's rows in force (the
- *  sheet's or an earlier import's) are voided, kept with why, and `rows` (lib/tracking/weeklyRows.ts) go in after the
- *  last; a Change history row each, the inputs' stamp moved. No inputs yet: the plan only, null (the first start's seed
- *  brings the weeks the sheet had; the week is imported again after it). */
-export async function saveWeeklyPlan(week: number, rows: Cell[][], by: { id: number | null; name: string | null }, fromFile: string, planWrites: (tx: Tx) => Promise<unknown>): Promise<{ replaced: number; added: number } | null> {
+/** A weekly plan imported on Orders: the engine's Weekly Plan rows of that week, the plan's one store (ADR 0029, ADR
+ *  0084), in one transaction under the tracking lock. The week's rows in force (the sheet's or an earlier import's) are
+ *  voided, kept with why, and `rows` (lib/tracking/weeklyRows.ts) go in after the last; a Change history row each and
+ *  one for the plan (its first oven day, orders and oven days before and after), the inputs' stamp moved. No inputs
+ *  yet: nothing is written, null (the first start's seed brings the weeks the sheet had; the week is imported after
+ *  it). */
+export async function saveWeeklyPlan(week: number, rows: Cell[][], by: { id: number | null; name: string | null }, fromFile: string): Promise<{ replaced: number; added: number } | null> {
   const file = fromFile.slice(0, 300), subject = (c: Cell[]) => rowSubject("weekly", c);
   const out = await oneWriter(() => prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
-    await planWrites(tx);
     const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
     if (!meta) return null;
     const now = nextStamp(meta.importedAt);
@@ -685,6 +686,18 @@ export async function saveWeeklyPlan(week: number, rows: Cell[][], by: { id: num
     const first = (last._max.rowNo ?? APP_ROW0 - 1) + 1;
     const made = await tx.trackRow.createManyAndReturn({ data: rows.map((cells, i) => ({ tab: "weekly", rowNo: first + i, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: file })), select: { id: true, cells: true } });
     await audited(tx, made.map((r) => ({ entity: "TrackRow", id: r.id, action: "insert", subject: subject(r.cells as Cell[]), after: { cells: r.cells as Cell[], file }, line: "TR" })), by);
+    const plan = (cells: Cell[][]) => {
+      const p = weeklyPlansOf(cells)[0];
+      return p ? { startDate: toISODate(p.startDate), orders: p.orders.length, ovenDays: p.schedules.length } : null;
+    };
+    // a week the sheet wrote (no first oven day on its rows) is no plan of the app's: its rows are counted instead
+    const before = plan(old.map((r) => r.cells as Cell[])) ?? (old.length ? { rows: old.length } : null), after = plan(rows), changed = changedKeys(before, after);
+    await audited(tx, {
+      entity: "Plan", id: week, action: old.length ? "update" : "insert", subject: `Week ${week}`, line: "TR",
+      // the orders are replaced even when their counts are the same
+      changed: changed.length ? changed : ["orders"], before, after,
+      reason: file ? `Imported from ${file}` : "Imported",
+    }, by);
     await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: rows.length } } });
     return { replaced: old.length, added: rows.length };
   }, WRITE_TX));

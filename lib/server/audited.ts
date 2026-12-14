@@ -17,7 +17,8 @@ export const AUDITED_BY_HAND = {
   ApiToken: ["ApiToken"],
   /** A cutting plan's lines, replaced as one when the plan is brought in (their counts). */
   CutPlanLine: ["CutPlanLine"],
-  /** A weekly plan's orders and oven days, replaced as one by its import (their counts). */
+  /** A weekly plan replaced as one by its import (its first oven day, order and oven-day counts; its rows are TrackRows,
+   *  ADR 0084). The plan tables are no longer written and go in phase 4 (#628). */
   Plan: ["Plan", "PlanOrder", "PlanSchedule"],
 } as const satisfies Record<string, readonly string[]>;
 

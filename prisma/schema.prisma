@@ -12,6 +12,8 @@ datasource db {
   directUrl = env("DIRECT_URL") // migrations (direct connection)
 }
 
+// RETIRED (ADR 0084, #630): Plan / PlanOrder / PlanSchedule are no longer written or read; the weekly plan's one
+// store is the engine's weekly TrackRows (lib/tracking/weeklyRows.ts weeklyPlansOf). Dropped in phase 4 (#628).
 // Weekly plan header. startDate is ALWAYS entered by the user, never trusted
 // from the imported file (Planning copies stale dates between sheets).
 model Plan {
@@ -24,6 +26,7 @@ model Plan {
   schedules PlanSchedule[]
 }
 
+// RETIRED (ADR 0084): see Plan.
 // One row per MO x item (Plan Orders sheet, cols A:J).
 // requiredQty = full order size; targetQty = what to make THIS week
 // (balance carried in + this week's grid); plannerBalance = remark-declared balance.
@@ -47,6 +50,7 @@ model PlanOrder {
   @@index([bom])
 }
 
+// RETIRED (ADR 0084): see Plan.
 // Flat schedule (Plans sheet, cols A:H). One row per BOM/MO x item x oven date.
 // ovenDate is the OVEN loading date; process due date = ovenDate - lead days.
 model PlanSchedule {
