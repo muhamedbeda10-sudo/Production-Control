@@ -1268,6 +1268,30 @@ model LibCutPart {
   @@index([ord])
 }
 
+/// A cut part drawn as its design drawing shows it (#758): one flat plate of one piece, its outline and holes in an
+/// assembly's own frame (lib/domain/drawnShape.ts). The TR 3D view draws a line's cut parts from these rows.
+model LibShape3d {
+  id        Int      @id @default(autoincrement())
+  ord       Int
+  modelId   String
+  partId    String
+  piece     Int
+  plate     Int
+  frame     String
+  plane     String
+  at        String
+  outline   String
+  holes     String?
+  thkMm     Decimal
+  source    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([modelId, partId, piece, plate])
+  @@index([modelId])
+  @@index([ord])
+}
+
 /// What the library still misses for a model (or "ALL"): tx_gaps.csv.
 model LibGap {
   id          Int      @id @default(autoincrement())

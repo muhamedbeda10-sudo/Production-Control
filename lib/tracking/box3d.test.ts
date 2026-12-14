@@ -98,7 +98,7 @@ describe("the box models", () => {
         expect(p.shapes.length, p.code).toBeGreaterThan(0);
         for (const s of p.shapes) {
           const [x, y, z] = s.at;
-          const [w, h, d] = s.kind === "block" ? s.size : [s.r, s.h, s.r];
+          const [w, h, d] = s.kind === "block" ? s.size : s.kind === "cylinder" ? [s.r, s.h, s.r] : [0, 0, 0];
           for (const [v, len, max] of [[x, w, m.size[0]], [y, h, m.size[1]], [z, d, m.size[2]]] as const) {
             expect(v, p.code).toBeGreaterThanOrEqual(-150);
             expect(v + len, p.code).toBeLessThanOrEqual(max + 150);

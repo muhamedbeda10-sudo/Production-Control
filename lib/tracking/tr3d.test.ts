@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cutDims, trSizeOf, type TrComponent } from "@/lib/domain/trModel";
+import { drawnPlateOf } from "@/lib/domain/drawnShape";
+import { shapeBounds } from "@/lib/domain/boxModel";
 import { box3dOf, partKey, trModelOfMap } from "./box3d";
 import type { BomMap, MapComponent, MapPart, MapState } from "./bomMap";
 import type { LinkedPart } from "./partsMap";
@@ -115,5 +117,37 @@ describe("#756: every line drawn with its map count and its cut parts' sizes", (
   it("sizes a flat piece from its cut part, largest side to the template's largest", () => {
     const s = shapesOf("Pressing beam stiffeners")[0];
     expect(s.kind === "block" && [...s.size].sort((a, b) => b - a)).toEqual([110, 45, 5]);
+  });
+});
+
+describe("#758: a cut part drawn as its drawing shows it (Planning library › 3D shapes)", () => {
+  const web = drawnPlateOf({ piece: 1, plate: 1, frame: "core", plane: "xy", at: "-595 22 -106.5", outline: "0 0; 1190 0; 1190 135; 0 135", holes: "30 35 18", thkMm: 5 })!;
+  const flange = drawnPlateOf({ piece: 1, plate: 2, frame: "core", plane: "xz", at: "-595 152 -196.5", outline: "0 0; 1190 0; 1190 95; 0 95", thkMm: "5" })!;
+  const beam: LinkedPart = { ...cut("HV/LV pressing beam lower", "5thx275x1190", 1190, 275), drawn: [web, flange] };
+  const TR3 = map([...TR.components.filter((c) => c.component !== "Core"), comp("Core", "idle", [
+    part("Core", "Pressing beam lower (HV / LV)", "idle", [beam]),
+    part("Core", "Pressing beam upper (HV / LV)", "idle", [cut("HV Pressing Beam Upper Assembly", "5thx392x1320", 1320, 392)]),
+  ])]);
+  const model = trModelOfMap(TR3)!;
+  const of = (name: string) => model.parts.find((p) => p.name === name)!;
+
+  it("reads a row's cells, and refuses one that does not read", () => {
+    expect(web).toMatchObject({ plane: "xy", at: [-595, 22, -106.5], holes: [{ at: [30, 35], r: 9 }], thk: 5 });
+    expect(web.outline).toHaveLength(4);
+    expect(drawnPlateOf({ piece: 1, plate: 1, frame: "tank", plane: "xy", at: "0 0 0", outline: "0 0; 1 0; 1 1", thkMm: 5 })).toBeNull();
+    expect(drawnPlateOf({ piece: 1, plate: 1, frame: "core", plane: "xy", at: "0 0", outline: "0 0; 1 0; 1 1", thkMm: 5 })).toBeNull();
+  });
+  it("draws the drawn line's plates, the core frame's middle over the tank's, and keeps the other lines as before", () => {
+    const low = of("Pressing beam lower (HV / LV)");
+    expect(low.shapes.map((s) => s.kind)).toEqual(["plate", "plate"]);
+    expect(low.approx).toBe(false);
+    const [a, b] = low.shapes;
+    expect(a.at[0] - (-595)).toBeCloseTo(b.at[0] - (-595)); // one frame offset for both plates
+    expect(of("Pressing beam upper (HV / LV)").shapes.every((s) => s.kind === "block")).toBe(true);
+    expect(model.note).toMatch(/^1 line drawn from the design drawings/);
+  });
+  it("bounds a plate by its outline in its plane and its thickness along the third axis", () => {
+    expect(shapeBounds({ kind: "plate", at: [0, 10, 0], plane: "xz", outline: [[0, 0], [100, 0], [100, 50]], holes: [], thk: 5 })).toEqual({ lo: [0, 10, 0], hi: [100, 15, 50] });
+    expect(shapeBounds({ kind: "plate", at: [0, 0, 0], plane: "yz", outline: [[0, 0], [20, -45]], holes: [], thk: 5 })).toEqual({ lo: [0, 0, -45], hi: [5, 20, 0] });
   });
 });

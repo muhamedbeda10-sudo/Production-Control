@@ -4,6 +4,7 @@
 // name has on the other BoMs' maps (as the sheet's D157 audit did), reviewed on Plan orders, then saved as `pmap`
 // rows (lib/server/partsMap.ts). Pure: no database, no planner call. The rule (ADR 0015) is the engine's and does not
 // change: only its input grows.
+import type { DrawnPlate } from "@/lib/domain/drawnShape";
 import type { Cell, Grid } from "./engine";
 import type { BoxLine, ProductLine } from "@/lib/domain/lines";
 import { PMAP_COLS as P } from "./engine/inputs/tables";
@@ -291,6 +292,9 @@ export interface LinkedPart {
   name: string; assembly: string; size: string; thk: number | null; material: string; qty: number;
   /** Its flat length and width (mm) when the library has them: the TR 3D drawing's sizes (#742). */
   l?: number | null; w?: number | null;
+  /** Its key in the library, and its pieces as its drawing draws them (the 3D shapes table, #758). */
+  id?: string;
+  drawn?: DrawnPlate[];
 }
 /** A map line's link: its library parts found, the names the library does not have (for this BoM), and the pieces per
  *  unit they add up to (null when none is found): of the line's own component's parts when a name is cut in several
@@ -310,6 +314,7 @@ export const linkedPart = (p: LibraryPart): LinkedPart => {
   const out: LinkedPart = { name: String(p.part_name ?? "").trim(), assembly: String(p.assembly ?? "").trim(), size: String(p.size_text ?? "").trim(), thk: mm(p.thk_mm), material: String(p.material ?? "").trim(), qty: Number(p.qty_per_unit) || 0 };
   const l = mm(p.L_mm), w = mm(p.W_mm);
   if (l !== null || w !== null) { out.l = l; out.w = w; }
+  if (p.part_id) out.id = String(p.part_id);
   return out;
 };
 
