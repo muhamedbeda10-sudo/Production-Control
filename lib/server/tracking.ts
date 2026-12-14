@@ -18,6 +18,7 @@ import { orderDuesOf, type OrderDue } from "@/lib/tracking/bomMap";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
 import { APP_ROW0, TYPED_NOTE, attendanceDeptNames, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
+import { notSuppliedOf, type NotSupplied } from "@/lib/tracking/notSupplied";
 import { expectedPapers, namesOrder, noAttendanceOf, overPlanOf, stageWarnings, type IntakeStageChecks, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker, weekAddedBacklog } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
@@ -853,6 +854,25 @@ export async function engineDeliveryRisk(now = new Date()): Promise<DeliveryRisk
   const today = serialOf(factoryDayISO(now));
   if (!held || today === null) return null;
   return deliveryRiskOf(await runOf(held, { rd: today, shift: WHOLE_DAY }).out, today);
+}
+
+/** The transformer orders finished in full on the papers that the MTR has not supplied in full (#628 phase 5), as of
+ *  today on the factory clock, as `engineDeliveryRisk`. Null when there are no inputs. */
+export async function engineNotSupplied(now = new Date()): Promise<NotSupplied | null> {
+  const held = await inputsInForce();
+  const today = serialOf(factoryDayISO(now));
+  if (!held || today === null) return null;
+  return notSuppliedOf(await runOf(held, { rd: today, shift: WHOLE_DAY }).out);
+}
+
+/** The last working day before the factory day (ISO), by Plant setup's off days. Null when there are no inputs. */
+export async function lastWorkingDayBefore(now = new Date()): Promise<string | null> {
+  const held = await inputsInForce();
+  const today = serialOf(factoryDayISO(now));
+  if (!held || today === null) return null;
+  let d = today - 1;
+  for (let i = 0; i < 7 && isOff(d, held.inp.settings.offDays); i++) d--;
+  return isoOf(d);
 }
 
 /** Whether a factory day is off by Plant setup's off days, as the engine counts working days. Null when there are no inputs. */
