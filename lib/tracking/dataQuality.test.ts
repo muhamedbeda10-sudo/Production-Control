@@ -10,7 +10,7 @@ const base = (x: Partial<DqInputs> = {}): DqInputs => ({
   papers: { day: "2026-12-13", expected: 4, received: 4, missing: [] }, gaps: { expected: [], below: [], noAttendance: [], supplied: [], belowRows: [] },
   logChecks: [], log: [], checks: [{ name: "Done adds up", ok: true, what: "x" }],
   mtr: { lastRun: { at: "2026-12-14T05:30:00.000Z", result: "ok", message: null }, readAt: null, lastDay: "2026-12-13", rows: 10, textQty: 0, noMtrNo: 0, textDate: 0, identicalGroups: 0 },
-  parts: { TR: { boms: 3, issues: [] } }, ...x,
+  parts: { TR: { boms: 3, issues: [] } }, orders: [], paperFlags: [], ...x,
 });
 const mtr = (p: Partial<MtrEntry>): MtrEntry => ({ id: 1, day: "2026-12-13", dateText: "", soi: "S", msn: "M", product: "P", code: "C", mtrNo: "1", qty: 5, status: "Done", mo: "", gone: false, ...p });
 
@@ -35,9 +35,27 @@ describe("dataQualityOf", () => {
     const f = dataQualityOf(base({ mtr: { ...base().mtr, lastRun: { at: "2026-12-14T05:30:00.000Z", result: "error", message: "403" } } }));
     expect(f.sources.find((s) => s.source === "MTR")!.health).toBe("Critical");
   });
+  it("parts-map findings are counted on the Parts maps source and listed only on the Gaps tab (#714)", () => {
+    const d = dataQualityOf(base({ parts: { TR: { boms: 3, issues: [] }, LV: { boms: 2, issues: [
+      { map: "B1", kind: "noMap", what: "B1 has no parts map", fix: "seed it" }, { map: "USS", kind: "lineInvalid", what: "bad line", fix: "fix it" },
+    ] } } }));
+    expect(d.issues.filter((i) => i.source === "Parts maps")).toEqual([]);
+    expect(d.sources.find((s) => s.source === "Parts maps")).toMatchObject({ health: "Critical", issues: 2, total: 5, href: "/admin/library?table=gaps&gap=maps&line=LV" });
+  });
   it("a failed consistency check is a critical reconciliation issue", () => {
     const d = dataQualityOf(base({ checks: [{ name: "Done adds up", ok: false, what: "3 vs 4" }] }));
     expect(d.issues[0]).toMatchObject({ severity: "critical", source: "Reconciliation" });
+  });
+  it("the orders' own checks and the paper flags are issues of the one feed (#716)", () => {
+    const d = dataQualityOf(base({
+      orders: [{ line: "LV", mo: "PF01/MO/9", bom: "USS-1", open: false, qty: 10, complete: 7, due: "2026-12-10", issues: ["Closed below plan"] },
+        { line: "MB", mo: "", bom: "DMB-2", open: true, qty: 5, complete: 0, due: null, issues: ["No stage detail"] }],
+      paperFlags: [{ reason: "Possible duplicate", line: "TR", row: 4, day: "2026-12-13", mo: "PF01/MO/1", bom: "B", pieces: 6, detail: "Cutting · same as Log row 3" }],
+    }));
+    expect(d.issues.map((i) => [i.severity, i.source, i.line])).toEqual([["review", "Orders", "LV"], ["review", "Production papers", "TR"], ["info", "Orders", "MB"]]);
+    expect(d.issues[0]).toMatchObject({ what: "Closed below plan: Closed with 7 of 10 made", href: expect.stringContaining("closed=1") });
+    expect(d.issues[1]).toMatchObject({ href: "/log?day=2026-12-13", fix: "Void the copy on the Log" });
+    expect(d.sources.find((s) => s.source === "Orders")).toMatchObject({ health: "Requires review", issues: 2, total: 2 });
   });
   it("papers older than the last working day are stale", () => {
     expect(dataQualityOf(base({ paperDay: "2026-12-11" })).sources[0].health).toBe("Stale");

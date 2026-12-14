@@ -7,6 +7,7 @@
 // Pure: the server (lib/server/bomPartsCheck.ts) hands it the maps, the library and Plant setup's lasers.
 import type { ProductLine } from "@/lib/domain/lines";
 import { round3 } from "@/lib/domain/material";
+import { partsMapHref } from "@/lib/domain/links";
 import { componentOfAssembly, libraryLinks, libraryOfModel, linkedPart, mapLineIssues, norm, PMAP_LINES, takePartNo, type LibraryPart, type MapLineFields } from "./partsMap";
 
 /** What a finding is. */
@@ -151,4 +152,26 @@ export function countByKind(issues: readonly PartsIssue[]): Partial<Record<Parts
   const out: Partial<Record<PartsIssueKind, number>> = {};
   for (const i of issues) out[i.kind] = (out[i.kind] ?? 0) + 1;
   return out;
+}
+
+/** Each kind as the Gaps tab names it (#714). */
+export const PARTS_ISSUE_LABEL: Record<PartsIssueKind, string> = {
+  noMap: "No parts map", noCutParts: "No cut parts", noThickness: "No thickness", thicknessNotCut: "Thickness no laser cuts",
+  noActiveLaser: "No active laser", lineInvalid: "Invalid map line", lineUnlinked: "Line not linked", unknownDrawing: "Unknown drawing",
+  partOnNoLine: "Cut part on no line", piecesDiffer: "Pieces differ",
+};
+/** Kinds that leave an open order's papers without units (or every laser part off the plan): critical; the rest need a look. */
+const CRITICAL = new Set<PartsIssueKind>(["noMap", "noActiveLaser"]);
+export const isCriticalPartsIssue = (i: Pick<PartsIssue, "kind">): boolean => CRITICAL.has(i.kind);
+
+/** A finding as the Gaps tab lists it: its label, weight and the screen that fixes it. */
+export interface PartsGap extends PartsIssue { label: string; critical: boolean; href: string }
+const LIBRARY_KINDS = new Set<PartsIssueKind>(["noCutParts", "noThickness", "thicknessNotCut"]);
+export function partsGapsOf(line: ProductLine, issues: readonly PartsIssue[]): PartsGap[] {
+  return issues.map((i) => ({
+    ...i, label: PARTS_ISSUE_LABEL[i.kind], critical: isCriticalPartsIssue(i),
+    href: i.kind === "noActiveLaser" ? "/admin/plant"
+      : LIBRARY_KINDS.has(i.kind) && i.map ? `/admin/library?${new URLSearchParams({ table: "parts", model: i.map })}`
+      : partsMapHref(line, i.map),
+  })).sort((a, b) => Number(b.critical) - Number(a.critical) || (a.map ?? "").localeCompare(b.map ?? ""));
 }

@@ -18,11 +18,16 @@ name: CI
 # runs only on PRs into master and before a deploy — nothing on dev, so the
 # work in progress spends no minutes; each thread runs the suite itself before
 # merging.
+#
+# A pull request into master is checked once, when it is opened, reopened or marked ready (ADR 0091): a later push to it
+# (a merge into dev under an open release PR) starts nothing, and the deploy runs the suite on a tree the PR did not
+# test. To check a branch by hand: Actions -> CI -> Run workflow.
 on:
   pull_request:
     branches: [master]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, reopened, ready_for_review]
   workflow_call:
+  workflow_dispatch:
 
 # a newer push to the same branch makes the running check pointless
 concurrency:
