@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+Deploy notes: migration `20270105090000_library_unused_columns` drops Sheet cut times and 21 Models (BOM) columns: take the database backup before the merge. The planner's migration `0011_drop_cut_times` drops its old copy of Sheet cut times (`atc-planner` is rebuilt).
+
+### Removed
+- **Planning library: Sheet cut times and the unused Models (BOM) columns left** (Beda 14-12, TR): the **Sheet cut times** tab (estimated minutes per sheet by thickness, Low / Medium-Low) is gone; laser time has one source, **Laser cut parameters** (ADR 0057). The planner's Capacity tab no longer estimates Bodor hours for a plan built before the engine kept them: it shows no Bodor load and says so. **Models (BOM)** keeps model_id, kva and status, the three the build reads; Dec qty, In W48, assemblies, sheets per unit and its 11 thickness columns, part-line counts, has fins, gap count, family and rev are dropped. No plan figure moves. Migrations `20270105090000_library_unused_columns` (app) and `0011_drop_cut_times` (planner), #774
+
 ## 2026-12-14 night (`dd49bac`, dev `707b575` into master: the 3D view left the app)
 
 Deploy notes: migration `20270104090000_drop_lib_shapes_3d` drops the Planning library's 3D shapes table and its rows; a Hostinger VPS snapshot was taken before the merge. `atc-planner` rebuilt for the shared colour tokens only (#771 rebuilt its web `out/`). Live 14-12 at 22:14 Riyadh (`/api/version` = `dd49bac`).

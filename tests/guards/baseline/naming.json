@@ -91,11 +91,7 @@
   "self check": {},
   "set part": {},
   "sheet capacity": {},
-  "sheet cut times": {
-    "lib/domain/access.ts": 1,
-    "lib/domain/permissions.ts": 1,
-    "lib/domain/planLibrary.ts": 1
-  },
+  "sheet cut times": {},
   "sheets cap": {},
   "shot blast": {
     "components/MasterTrackerTable.tsx": 2,

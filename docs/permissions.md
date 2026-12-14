@@ -24,7 +24,7 @@
 | `mtr.sync` | Send the MTR sheet's rows (the API's POST /api/v1/mtr, the same sync and checks as n8n's hourly call), and read the sync's runs | `/log` | `mtr.sync` | TR, LV, MB |
 | `log.read` | Read the Log: the recorded rows and their kept papers | `/log` | none | TR, LV, MB |
 | `tracker.read` | Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing) | `/tracker` | none | TR, LV, MB |
-| `planLibrary.read` | Read the planning library: models, cut parts, gaps, sheet cut times, laser cut parameters, fin rates (Admin › Planning library) | `/admin/library` | none | TR, LV, MB |
+| `planLibrary.read` | Read the planning library: models, cut parts, gaps, laser cut parameters, fin rates (Admin › Planning library) | `/admin/library` | none | TR, LV, MB |
 | `planLibrary.edit` | Change the planning library: add, change or delete a row of its tables (Admin › Planning library) | `/admin/library` | `planLibrary.edit` | TR, LV, MB |
 | `plans.file` | Bring a line's monthly plan file into its plan: review, then save (the API's propose_plan_file and propose_plan_order) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
 | `plans.weekly` | Import the TR weekly delivery plan: a dry run, then the import (Orders Registry; the API's propose_weekly_plan) | `/orders` | an admin | TR, LV, MB |

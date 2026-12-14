@@ -27,7 +27,6 @@ const DELEGATE: Record<LibTableSpec["model"], Delegate> = {
   LibModel: prisma.libModel as unknown as Delegate,
   LibCutPart: prisma.libCutPart as unknown as Delegate,
   LibGap: prisma.libGap as unknown as Delegate,
-  LibSheetCutTime: prisma.libSheetCutTime as unknown as Delegate,
   LibLaserCutParam: prisma.libLaserCutParam as unknown as Delegate,
   LibFinRate: prisma.libFinRate as unknown as Delegate,
   PlantDept: prisma.plantDept as unknown as Delegate,
@@ -204,14 +203,13 @@ export async function saveLibraryChange(input: LibraryChangeInput): Promise<{ sa
     if (!(await d.deleteMany({ where: same })).count) throw new UserError(STALE, "stale");
     return { saved: `Deleted from ${spec.title}.` };
   }
-  const data = Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v === null && k === "sheetsByThk" ? {} : v]));
   if (same) {
-    if (!(await d.updateMany({ where: same, data })).count) throw new UserError(STALE, "stale");
+    if (!(await d.updateMany({ where: same, data: row })).count) throw new UserError(STALE, "stale");
     return { saved: `Saved in ${spec.title}.` };
   }
   const f = spec.order;
   const last = f ? (await d.aggregate({ _max: { [f]: true } }))._max[f] ?? 0 : 0;
-  await d.create({ data: { ...data, ...(f ? { [f]: last + 1 } : {}) } });
+  await d.create({ data: { ...row, ...(f ? { [f]: last + 1 } : {}) } });
   return { saved: `Added to ${spec.title}.` };
 }
 

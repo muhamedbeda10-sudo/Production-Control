@@ -220,7 +220,7 @@ class LibrarySyncTest(unittest.TestCase):
         MainAppTest.setUp(self)
         self.root = tempfile.mkdtemp()
         os.makedirs(os.path.join(self.root, '02_Machines'))
-        self.cut = os.path.join(self.root, '02_Machines', 'sheet_cut_times.csv')
+        self.cut = os.path.join(self.root, '02_Machines', 'laser_cut_params.csv')
         with open(self.cut, 'wb') as f:
             f.write(b'thk_mm,min\n1.5,9\n')
         M._LIB.update(at=0.0, ok=None, error=None, written=[])
@@ -230,11 +230,11 @@ class LibrarySyncTest(unittest.TestCase):
         MainAppTest.tearDown(self)
 
     def test_app_rows_written_over_the_files(self):
-        LIBRARY[:] = [{'files': {'02_Machines/sheet_cut_times.csv': 'thk_mm,min\n1.5,8\n', '02_Machines/fin_capacity.csv': 'band_id\nX\n',
+        LIBRARY[:] = [{'files': {'02_Machines/laser_cut_params.csv': 'thk_mm,min\n1.5,8\n', '02_Machines/fin_capacity.csv': 'band_id\nX\n',
                                  '../outside.csv': 'no'}}]
         self.assertTrue(M.sync_library(self.root, fresh=True))
         self.assertEqual(open(self.cut, 'rb').read(), b'thk_mm,min\n1.5,8\n')
-        self.assertEqual(M.library_status()['written'], ['02_Machines/sheet_cut_times.csv', '02_Machines/fin_capacity.csv'])
+        self.assertEqual(M.library_status()['written'], ['02_Machines/laser_cut_params.csv', '02_Machines/fin_capacity.csv'])
         self.assertFalse(os.path.exists(os.path.join(os.path.dirname(self.root), 'outside.csv')))
         # in step: nothing written again
         self.assertTrue(M.sync_library(self.root, fresh=True)); self.assertEqual(M.library_status()['written'], [])
@@ -244,7 +244,7 @@ class LibrarySyncTest(unittest.TestCase):
         self.assertEqual(open(self.cut, 'rb').read(), b'thk_mm,min\n1.5,9\n')
         self.assertIn('the library files on disk are used', M.library_status()['error'])
         # a failure is not kept: once the app answers, the next run is in step
-        LIBRARY[:] = [{'files': {'02_Machines/sheet_cut_times.csv': 'thk_mm,min\n1.5,7\n'}}]
+        LIBRARY[:] = [{'files': {'02_Machines/laser_cut_params.csv': 'thk_mm,min\n1.5,7\n'}}]
         self.assertTrue(M.sync_library(self.root))
         self.assertEqual(open(self.cut, 'rb').read(), b'thk_mm,min\n1.5,7\n')
 
@@ -258,7 +258,7 @@ class LibrarySyncTest(unittest.TestCase):
         self.assertIsNone(M.sync_library(self.root, fresh=True))
 
     def test_engine_env_brings_the_library_in_step(self):
-        LIBRARY[:] = [{'files': {'02_Machines/sheet_cut_times.csv': 'thk_mm,min\n2,10\n'}}]
+        LIBRARY[:] = [{'files': {'02_Machines/laser_cut_params.csv': 'thk_mm,min\n2,10\n'}}]
         old = os.environ.get('ATC_LIBRARY_ROOT'); os.environ['ATC_LIBRARY_ROOT'] = self.root
         try:
             R.engine_env()
