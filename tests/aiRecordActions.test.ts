@@ -228,7 +228,7 @@ describe("propose_log_change", () => {
     expect(p.risk).toBe("high");
     expect(await log.recheck!(input, p.snapshot)).toBeNull();
     await log.execute(input, beda, p.snapshot);
-    expect(h.logSaved[0]).toEqual([{ kind: "void", ids: [5, 6], reason: "read twice" }, 100, { id: 1, name: "Beda" }, "read twice"]);
+    expect(h.logSaved[0]).toEqual([{ kind: "void", ids: [5, 6], reason: "read twice" }, 100, { id: 1, name: "Beda" }, "read twice", expect.any(Set)]);
     h.stamp = 101;
     expect(await log.recheck!(input, p.snapshot)).toMatch(/since/);
   });

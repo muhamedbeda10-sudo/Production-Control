@@ -107,6 +107,8 @@ export const SHOP_LINES = ["TR", "LV"] as const;
 export type ShopLine = (typeof SHOP_LINES)[number];
 export const SHOP_LABEL: Record<ShopLine, string> = { TR: "Transformers", LV: "LV panels & meter boxes" };
 export const shopOf = (line: ProductLine): ShopLine => (line === "TR" ? "TR" : "LV");
+/** The lines a shop makes: the TR shop the transformers, the box shop "LV" the panels and the meter boxes. */
+export const linesOfShop = (shop: ShopLine): ProductLine[] => PRODUCT_LINES.filter((l) => shopOf(l) === shop);
 export const isShopLine = (x: unknown): x is ShopLine => typeof x === "string" && (SHOP_LINES as readonly string[]).includes(x);
 
 /** The line whose screens show an engine row (its line cell: TX, USS, PSS, LV, MB): TX on the transformers', MB on the

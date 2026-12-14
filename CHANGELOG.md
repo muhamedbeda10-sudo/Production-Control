@@ -12,6 +12,9 @@ Deploy notes: migration `20261224090000_plant_settings_from_lists` (new tables, 
 ### Removed
 - **Record papers and Plan orders on the Plan Tracker** (#625, ADR 0082; TR, LV, MB alike): with the AI gone the papers and plan orders come in through the API only (Hermes records the WhatsApp papers, Claude brings the plan files in). The buttons, their review screens, `app/report/intakeActions.ts`, `app/tracker/planUploadActions.ts`, `/api/report/read`, `/api/report/checks` and the code only they used are gone; the recording and plan rules stay in `lib/server/paperIntake.ts` / `lib/server/planFiles.ts`. Shifts' attendance, No production, the Log's fixes and the Orders Registry's weekly import stay.
 
+### Changed
+- **The Log's fix / void / put back keep to the person's lines** (#635; TR, LV, MB): a row is changed only on a line whose Plan Tracker the person sees (a production row by its MO's plan, else its FG; an attendance row by its shop, the box shop = LV or MB; a fix needs the line before and after). A row of another line is refused by name, on the Log and on the API's `propose_log_change` card. Someone who sees the Log but no Plan Tracker can no longer fix any row.
+
 ### Added
 - **One plan order by hand through the API** (#625, ADR 0082; TR, LV, MB): card `propose_plan_order` (a new order, its quantity, a cancel = 0, a TR remark, its model corrected, the reason in Change history), the Plan orders form's fields over the same readers.
 

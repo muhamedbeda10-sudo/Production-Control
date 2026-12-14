@@ -24,6 +24,8 @@ export interface ActionDef {
   label: string;
   /** The screen it lives on (a path; a route the lines share is that line's screen). */
   screen: string;
+  /** Where its screen is one for all lines (the Log): the screen that says which lines it reaches (a line's Plan Tracker). */
+  lineScreen?: string;
   /** The key it needs (per line where each line has its own); none for a read. */
   key?: string | ((line: ProductLine) => string);
   /** The standing it needs besides: the owner's alone (accounts, flags), or an admin's (the plant's settings). */
@@ -33,7 +35,7 @@ export interface ActionDef {
 export const ACTIONS = {
   // ---- recording (Record papers on the Plan Tracker bar; the Log's fix / void) ----
   "papers.record": { label: "Record papers: a line's production rows typed off a paper, on an approval card (the API's propose_record_papers)", screen: "/tracker", key: RECORD_PERM },
-  "papers.fix": { label: "Fix, void or put back a recorded row on the Log", screen: "/log", key: RECORD_PERM },
+  "papers.fix": { label: "Fix, void or put back a recorded row on the Log, on a line whose Plan Tracker is seen (the API's propose_log_change)", screen: "/log", lineScreen: "/tracker", key: RECORD_PERM },
   "log.read": { label: "Read the Log: the recorded rows and their kept papers", screen: "/log" },
   // ---- the Plan Tracker ----
   "tracker.read": { label: "Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing)", screen: "/tracker" },
@@ -64,8 +66,8 @@ export const keyOf = (d: ActionDef, line: ProductLine) => (typeof d.key === "fun
 
 /** Whether someone sees where `action` lives (no key asked): on `line`, or on any of its lines when none is given. */
 export function canSee(hidden: ReadonlySet<string>, action: Action, line: ProductLine | null = null): boolean {
-  const { screen } = def(action);
-  const on = (l: ProductLine) => canSeePath(hidden, screen, l);
+  const { screen, lineScreen } = def(action);
+  const on = (l: ProductLine) => canSeePath(hidden, screen, l) && (!lineScreen || canSeePath(hidden, lineScreen, l));
   return line ? on(line) : PRODUCT_LINES.some(on);
 }
 
@@ -86,7 +88,7 @@ function accessTable(): string {
   const rows = ACTION_IDS.map((id) => {
     const d = def(id), lines = PRODUCT_LINES;
     const key = d.who === "owner" ? "the owner only" : d.who ? "an admin" : !d.key ? "none" : typeof d.key === "string" ? `\`${d.key}\`` : lines.map((l) => `\`${keyOf(d, l)}\``).join(" / ");
-    return `| \`${id}\` | ${d.label} | \`${d.screen}\` | ${key} | ${lines.join(", ")} |`;
+    return `| \`${id}\` | ${d.label} | \`${d.screen}\`${d.lineScreen ? ` (lines: \`${d.lineScreen}\`)` : ""} | ${key} | ${lines.join(", ")} |`;
   });
   return ["| Action | What | Screen | Key | Lines |", "| --- | --- | --- | --- | --- |", ...rows].join("\n");
 }
