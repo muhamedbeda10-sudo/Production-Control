@@ -16,7 +16,7 @@ import type { BomMap } from "@/lib/tracking/bomMap";
 const ctx: ToolCtx = { user: { id: 1, name: "Sara", isAdmin: false, isOwner: false, hiddenTabs: "", perms: "" } as unknown as User, hidden: new Set(), now: new Date("2026-12-12T08:00:00Z"), todayISO: "2026-12-12" };
 const part = (no: number, state: "done" | "missing", done: number) => ({ id: `tank|#${no}|2`, no, name: `P${no}`, keyPart: true, perUnit: 2, state, papers: 1, line: null, stages: [{ stage: "Cutting", needed: 20, done, left: 20 - done, next: state === "missing" ? 2 : null, missing: state === "missing", state }] });
 const map: BomMap = {
-  line: "TR", bom: "14006E17M17", mo: null, plan: 10, complete: 4, delayed: 1, missing: 1, left: 12, state: "missing", hasMap: true, countedTo: "2026-12-11", model: "14006E17M17",
+  line: "TR", bom: "14006E17M17", mo: null, plan: 10, complete: 4, delayed: 1, missing: 1, left: 12, state: "missing", hasMap: true, countedTo: "2026-12-11", model: "14006E17M17", boxKind: null, boxVersion: null,
   mos: [{ mo: "MO-1", qty: 10, complete: 4, open: true, months: ["December 2026"], status: "Delayed", due: "2026-12-10", delayReason: "", week: [] }],
   components: [{ component: "Tank", state: "missing", stages: [{ stage: "Cutting", plan: 10, done: 4, left: 6, state: "missing", wait: { kind: "waits", on: "Cutting", parts: [{ no: 2, name: "P2", short: 2 }] } }], parts: [part(1, "done", 20), part(2, "missing", 8)], unrecorded: [], untaken: [], papers: 0 }],
   papers: [],
