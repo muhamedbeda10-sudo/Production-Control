@@ -2,8 +2,8 @@ import { z } from "zod";
 import { normalizePlantCode, serializePlantLines } from "@/lib/domain/plant";
 import { formList, formText, formTick, id, optionalId, typed } from "./common";
 
-// Admin → Plant setup (app/admin/plant/actions.ts): places, work centres, machines and a machine's crew. A machine's
-// own fields and its crew are judged by the plant's readers (machineRefusal, parseCrew) in the action.
+// Admin → Plant setup (app/admin/plant/actions.ts): places, work centres and machines. A machine's own fields are
+// judged by the plant's reader (machineRefusal) in the action.
 
 /** A code typed: letters, digits, - and _, up to 20 — upper-cased; `message` when it is not one. */
 const code = (message: string) => formText(100).transform(normalizePlantCode).pipe(z.string().min(1, { error: message }));
@@ -56,4 +56,3 @@ export const saveMachineSchema = z.object({
   rateConfidence: typed(100, "rate confidence"),
 });
 export const setMachineActiveSchema = z.object({ id: id("Invalid machine."), active });
-export const saveMachineCrewSchema = z.object({ machineId: id("Invalid machine."), crew: typed(100_000, "crew list") });

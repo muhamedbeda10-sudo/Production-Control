@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getActiveLine } from "@/lib/server/line";
 import { prisma } from "@/lib/db";
 import { requirePerm } from "@/lib/server/auth";
 import { action } from "@/lib/server/action";
@@ -11,6 +10,7 @@ import { CANCEL_NEEDS_NOTE, isCancelledStatus, isDoneStatus } from "@/lib/domain
 import { REASON_NOTES, cancelRefused, noteMoTyped } from "@/lib/server/closeoutNotes";
 import { UserError } from "@/lib/server/errors";
 import { addClosingRows } from "@/lib/server/closeout";
+import { addRowNote, changeRows, guardRows } from "@/lib/server/closeoutWrites";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { normMo } from "@/lib/domain/mo";
 import {
@@ -38,20 +38,6 @@ function revalidateCloseout() {
 // permission of the line(s) of the rows it touches. Rows are born from what the
 // floor finished (Waiting to close, from the Plan Tracker since 10-12) — never typed
 // here — so each one carries the order it is for.
-
-/** The account that may change these rows (the Closing key of each of their lines); refused: `forbidden`. */
-async function guardRows(ids: number[]) {
-  const rows = ids.length ? await prisma.closeoutEntry.findMany({ where: { id: { in: ids } }, select: { line: true } }) : [];
-  const lines = [...new Set(rows.map((r) => r.line))];
-  if (lines.length === 0) lines.push(await getActiveLine());
-  let by: string | null = null;
-  for (const l of lines) {
-    const guard = await requirePerm(linePermKey(l, "closeout"));
-    if (guard.error) throw new UserError(guard.error, "forbidden");
-    by = guard.user?.name ?? null;
-  }
-  return by;
-}
 
 const STALE = "Someone changed this row since the page was loaded — refresh and try again.";
 const stale = () => new UserError(STALE, "stale");
@@ -150,48 +136,21 @@ function idsOf(input: { ids: string; id: string }): number[] {
 
 /** Type the ERP's MO onto a row born from a closing — the clerk's one missing column, filled in place. */
 export const setCloseoutMo = action(setCloseoutMoSchema, "signedIn", async (input) => {
-  const ids = idsOf(input);
-  const by = await guardRows(ids);
-  const closeoutMo = normMo(input.closeoutMo);
-  if (!closeoutMo) throw new UserError("Enter the ERP MO number.");
-  // the MO typed is said on the row, with who typed it — read and written as one
-  await prisma.$transaction(async (tx) => {
-    const prev = await tx.closeoutEntry.findMany({ where: { id: { in: ids } }, select: { id: true, closeoutMo: true } });
-    if (prev.length === 0) throw GONE();
-    await tx.closeoutEntry.updateMany({ where: { id: { in: prev.map((p) => p.id) } }, data: { closeoutMo, recordedBy: by } });
-    await noteMoTyped(tx, prev, closeoutMo, by);
-  });
+  await changeRows(idsOf(input), { mo: input.closeoutMo });
   revalidateCloseout();
 }, "save the MO");
 
 /** Move just the Status of one row — the planner's column. */
 export const setCloseoutStatus = action(setCloseoutStatusSchema, "signedIn", async (input) => {
-  const ids = idsOf(input);
-  const by = await guardRows(ids);
-  const { status } = input;
-  if (!status) throw new UserError("Pick a status.");
-  const prev = await prisma.closeoutEntry.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, doneAt: true } });
-  if (prev.length === 0) throw GONE();
-  if (await cancelRefused(ids, status, prev.map((p) => p.status))) throw new UserError(CANCEL_NEEDS_NOTE);
-  // the planner closing a row is closing it NOW, whatever day it was logged —
-  // but a row already Done keeps the moment it was closed on
-  const now = new Date();
-  await prisma.$transaction(prev.map((p) => {
-    const doneAt = !isDoneStatus(status) ? null : isDoneStatus(p.status) && p.doneAt ? p.doneAt : now;
-    return prisma.closeoutEntry.update({ where: { id: p.id }, data: { status, doneAt, recordedBy: by } });
-  }));
+  await changeRows(idsOf(input), { status: input.status });
   revalidateCloseout();
 }, "save the status");
 
 /** Add one note to a row. Answers the note's id. */
 export const addCloseoutNote = action(addCloseoutNoteSchema, "signedIn", async ({ id, text }) => {
-  const by = await guardRows([id]);
-  if (!text) throw new UserError("Type the note first.");
-  const entry = await prisma.closeoutEntry.findUnique({ where: { id }, select: { id: true } });
-  if (!entry) throw GONE();
-  const note = await prisma.closeoutNote.create({ data: { entryId: id, text, recordedBy: by }, select: { id: true } });
+  const note = await addRowNote(id, text);
   revalidateCloseout();
-  return { id: note.id };
+  return note;
 }, "add the note");
 
 /** Rewrite one note's text — it keeps its time and author; an empty text is

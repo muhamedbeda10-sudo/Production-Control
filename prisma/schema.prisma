@@ -12,69 +12,6 @@ datasource db {
   directUrl = env("DIRECT_URL") // migrations (direct connection)
 }
 
-// RETIRED (ADR 0084, #630): Plan / PlanOrder / PlanSchedule are no longer written or read; the weekly plan's one
-// store is the engine's weekly TrackRows (lib/tracking/weeklyRows.ts weeklyPlansOf). Dropped in phase 4 (#628).
-// Weekly plan header. startDate is ALWAYS entered by the user, never trusted
-// from the imported file (Planning copies stale dates between sheets).
-model Plan {
-  planNo    Int      @id
-  startDate DateTime // real oven-week start date (day 0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  orders    PlanOrder[]
-  schedules PlanSchedule[]
-}
-
-// RETIRED (ADR 0084): see Plan.
-// One row per MO x item (Plan Orders sheet, cols A:J).
-// requiredQty = full order size; targetQty = what to make THIS week
-// (balance carried in + this week's grid); plannerBalance = remark-declared balance.
-model PlanOrder {
-  id             Int     @id @default(autoincrement())
-  planNo         Int
-  bom            String
-  soi            String?
-  mo             String
-  description    String?
-  item           String // CF | TC | TN | CB
-  requiredQty    Float   @default(0)
-  plannerBalance Float? // parsed from REMARK "...BALANCE..."; null if no balance remark
-  targetQty      Float   @default(0)
-  remark         String?
-
-  plan Plan @relation(fields: [planNo], references: [planNo], onDelete: Cascade)
-
-  @@unique([planNo, mo, item])
-  @@index([planNo])
-  @@index([bom])
-}
-
-// RETIRED (ADR 0084): see Plan.
-// Flat schedule (Plans sheet, cols A:H). One row per BOM/MO x item x oven date.
-// ovenDate is the OVEN loading date; process due date = ovenDate - lead days.
-model PlanSchedule {
-  id          Int      @id @default(autoincrement())
-  planNo      Int
-  bom         String
-  soi         String?
-  mo          String
-  description String?
-  item        String // CF | TC | TN | CB
-  ovenDate    DateTime
-  qty         Float    @default(0)
-
-  plan Plan @relation(fields: [planNo], references: [planNo], onDelete: Cascade)
-
-  @@index([planNo])
-  @@index([bom])
-  @@index([ovenDate])
-}
-
-
-
-
-
 // Application account. Admin manages accounts and assigns granular permission
 // keys (see lib/domain/permissions.ts) from the in-app Users page.
 model User {
@@ -346,31 +283,13 @@ model Machine {
   lines       WorklistMachine[]
   manualJobs  ManualJob[]
   sheetCuts   SheetCutLog[]
-  crew        WorkerMachine[]
   planLines   CutPlanLine[]
-  partRecords PartRecord[]
   paperNames  PaperMachine[]
 
   @@index([dept])
   @@index([workCenterId])
 }
 
-// Who works a machine as a rule — the standing crew the planner sets on Plant
-// setup (a day's attendance is still the shift log's). `main` = the machine
-// is the worker's own; a worker has at most one main machine.
-model WorkerMachine {
-  id        Int      @id @default(autoincrement())
-  workerId  Int
-  worker    Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
-  machineId Int
-  machine   Machine  @relation(fields: [machineId], references: [id], onDelete: Cascade)
-  main      Boolean  @default(false)
-  setBy     String?
-  createdAt DateTime @default(now())
-
-  @@unique([workerId, machineId])
-  @@index([machineId])
-}
 
 
 // Hours a machine stood still on a day, and why — the planner's reason a
@@ -445,42 +364,6 @@ model WorklistMachine {
   @@index([machineId])
 }
 
-// A shop-floor worker: counted on the shift log of his departments.
-// NOT an app account — the people on the floor rarely have logins. The admin
-// keeps this list in Admin → Workers.
-model Worker {
-  id Int @id @default(autoincrement())
-
-  // The number on the man's badge — what the shop floor TYPES to identify him.
-  // Names on this list repeat and are long to spell; the number does not, so it
-  // is the identifier everywhere and the name is only shown back to confirm it.
-  empId String @unique
-
-  name     String  @unique
-  jobTitle String? // Tank Full Welder, Welder Helper, Painter, … — as HR lists it
-  // The welder's STAMP: the letter he punches into every tank he welds. It is
-  // physically on the steel, so it is what ties a tank in the yard back to the
-  // man who made it, with or without the app.
-  stamp    String?
-
-  depts         String    @default("") // CSV of section codes (lib/domain/workerSections.ts WORKER_SECTIONS)
-  active        Boolean   @default(true) // inactive workers stay on old records, leave the dropdowns
-  // On vacation until this day (inclusive): out of the dropdowns until then,
-  // and kept absent when the shift log fills today's not-set workers in one
-  // click. Null = at work.
-  vacationUntil DateTime?
-  // The shift he usually works — S9 day | S11 night. The shift log sets a
-  // day's not-set workers to it in one click ("Usual"); the day itself is
-  // still recorded by the supervisor, and a swap for one day changes that
-  // day's row only.
-  usualShift    String    @default("S9")
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-
-  machines WorkerMachine[]
-
-  @@index([active])
-}
 
 // ---- MATERIAL — the planner's "Nesting Tracker" sheet, month by month ----
 
@@ -733,6 +616,8 @@ model AppState {
   // The factory day (YYYY-MM-DD) the morning alerts last went out for — or "day@try" while that day's run is under
   // way: it claims the day, so a busy clock never sends them twice (lib/server/watchAlerts.ts).
   alertsDayISO String?
+  // The same claim for the 10:00 missing-papers nudge (#628 phase 5).
+  nudgeDayISO  String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 }
@@ -1124,7 +1009,6 @@ model CutPlanLine {
   note        String?
   cutPcs      Int             @default(0) // pieces cut so far — the sum of its records
   carriedPcs  Int             @default(0) // pieces cut on a plan it replaced, counted here (decision 13)
-  partRecords PartRecord[]
 
   @@index([cutPlanId, day])
   @@index([machineId, day])
@@ -1148,10 +1032,6 @@ model CapItem {
   name         String
   active       Boolean   @default(true)
   sortOrder    Int       @default(0)
-  // What the plant wants of it a day — the Daily view's default mix (Beda
-  // 4 Dec 2026: 30 of every transformer assembly at every stage, 10 USS, 300
-  // meter boxes in any mix of single and double).
-  targetPerDay Float     @default(0)
   note         String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -1226,46 +1106,6 @@ model CapScenario {
   @@index([createdAt])
 }
 
-// The ONE record of what a machine made, part by part (spec #124, phase 1:
-// cutting, the meter boxes' press, bending). Every way the floor records —
-// a plan line's pieces, a plan sheet ticked, the operator's own nest, a part
-// typed by hand — writes rows here; the machine plan, the trackers, the
-// reports and the planner's what's-left all read them, nothing is copied.
-// Never deleted: a correction is a row of minus the pieces — but for the
-// production desk's rows, which go with their desk line when it is taken
-// back, and an order's opening balance, replaced when it is typed again.
-model PartRecord {
-  id            Int                @id @default(autoincrement())
-  date          DateTime // the factory day it was made on (UTC midnight)
-  shift         String? // S9 day | S11 night, as the supervisor picked it (spec #130); null on older records
-  at            DateTime           @default(now())
-  stage         String // Cut | Press | Bend | Weld | ShotBlast | Paint (spec #124 decision 8; phase 1 writes Cut)
-  line          String             @default("TR") // TR | LV | MB
-  machineId     Int?
-  machine       Machine?           @relation(fields: [machineId], references: [id], onDelete: SetNull)
-  model         String // the BOM
-  mo            String             @default("")
-  item          String // the assembly (CF, TC, TN, CB…) or the LV product's kit
-  part          String? // the part as the plan or the BOM names it; empty for a unit record (welding on)
-  qty           Int // pieces; below 0 = a correction
-  // good = made right; reject = scrapped (back to what's left); repair = made
-  // and waiting on a repair (not done); repaired = a repair finished (done);
-  // returned = sent back from a later stage (back to what's left)
-  kind          String             @default("good")
-  source        String // planLine | planSheet | operatorNest | part | migrated
-  cutPlanLineId Int?
-  cutPlanLine   CutPlanLine?       @relation(fields: [cutPlanLineId], references: [id], onDelete: SetNull)
-  ref           String? // the plan sheet or the operator's nest Result it came from
-  note          String?
-  createdBy     String?
-
-  @@index([mo, item, stage])
-  @@index([machineId, date])
-  @@index([date])
-  @@index([cutPlanLineId])
-  @@index([model, item, part])
-}
-
 // The planning sheet's input tabs, row by row (app cutover from the sheet, 09-12, S1). The tracking engine
 // (lib/tracking/engine/, typed app code since H5) reads them as the sheet handed them (lib/tracking/inputs.ts):
 // `tab` = the input (log, att, plan:TX, mtr…), `rowNo` = the row's place in it (Log row n is the sheet's row n + 2,
@@ -1306,6 +1146,8 @@ model TrackRecording {
   byName String?
   // [{ name, url, size }]: url null when the file was not kept
   files  Json       @default("[]")
+  // the words the rows were read from (a supervisor's message, the caption sent with the photo), as sent; null: none (#673)
+  text   String?
   rows   TrackRow[]
 
   @@index([at])
@@ -1330,7 +1172,8 @@ model TrackMeta {
 model MtrSyncRun {
   id                 Int      @id @default(autoincrement())
   at                 DateTime @default(now())
-  source             String // "sheet" (the app read the MTR sheet) | "body" (the rows n8n sent)
+  source             String // "sheet" (the app read the MTR sheet) | "body" (the rows n8n sent) | "api" (the rows an API account sent, ADR 0086)
+  by                 String? // the API account that called (its rows, "api", or its call for the app's own read, "sheet")
   result             String // ok | unchanged | rejected:<reason> | error
   read               Int? // MTR rows the sheet gave
   stored             Int? // MTR rows held from the sheet before the run

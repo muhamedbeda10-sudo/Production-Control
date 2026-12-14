@@ -13,16 +13,19 @@
 /** Each group's filters: saved name → address parameter. The parameters are
  *  the ones the Dashboard's links have always used. */
 export const FILTER_PARAMS = {
+  kits: { month: "month", q: "q", filter: "filter", stage: "stage" },
   tracker: { q: "q", status: "status", month: "month", deptStage: "stage", week: "week", hideDone: "hideDone", noMap: "nomap" },
   lvtracker: { q: "q", product: "product", status: "status", month: "month", week: "week", deptStage: "stage", hideDone: "hideDone" },
   wtracker: { q: "q", stage: "stage", hideDone: "hideDone" },
-  orders: { q: "q", source: "source" },
+  orders: { q: "q", source: "source", urgent: "urgent" },
   "orders.weekly": { q: "q" },
   // the Log's line is not ?line=: that one is the active line of a line screen (the proxy reads it)
   log: { kind: "kind", output: "output", q: "q", line: "lineOf", shift: "shift", stage: "stage", changed: "changed", voided: "voided" },
   // the Log's Machine output and MTR views (#454, #456); their period is ?from=&to= (the date filter's own)
   machines: { q: "q", line: "lineOf", machine: "machine", stage: "stage" },
   mtr: { q: "q", gone: "gone" },
+  // the Log's Data quality view (brief phase 4); its view is ?view=
+  quality: { q: "q", source: "source", severity: "severity", line: "lineOf" },
   // Trace's landing: the active BoMs (#536)
   trace: { q: "q", state: "state", plan: "in" },
   // the Dashboard's Management report (#511); its day is ?day= (the date filter's own)

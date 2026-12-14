@@ -7,6 +7,7 @@ the engine's, unchanged (ADR 0073: every rule of the build is the scripts' own t
 import datetime as dt, functools, json, os, re, shutil, subprocess, threading, time
 from .common import DATA_DIR, append_row, update_row, read_csv, inside, background
 from .library import model_ids
+from .plans import parse_check, release_ok
 
 RUNS_CSV = os.path.join(DATA_DIR, 'app_runs.csv')
 RUN_COLS = ['run_id', 'created_at', 'demand_file', 'mode', 'per_day', 'start_date', 'priority_first', 'nesting',
@@ -1009,7 +1010,7 @@ def finish_status(rc, xl, ck, log, preview_sched=None, own_sched=None):
     """-> (status, error, release line) of a finished build (audit 03-12: a release check that stopped left 'done').
     done = plan file + a release verdict that is OK; release_failed = the verdict is not OK, or the check gave none;
     failed = the build stopped. A nesting build whose schedule differs from its preview is release_failed too."""
-    rel = next((l.strip() for l in open(ck, encoding='utf-8', errors='replace') if l.startswith('RELEASE')), '') if os.path.exists(ck) else ''
+    rel = parse_check(ck)['verdict'] or ''
     tail = ''
     if log and os.path.exists(log):
         tail = ' | '.join(x.strip() for x in open(log, encoding='utf-8', errors='replace').read().splitlines()[-6:] if x.strip())[-600:]
@@ -1017,7 +1018,7 @@ def finish_status(rc, xl, ck, log, preview_sched=None, own_sched=None):
         return 'failed', f'build stopped (exit {rc}): {tail}', rel
     if not rel:
         return 'release_failed', f'the release check gave no verdict: {tail}', ''
-    if 'OK' not in rel or 'BLOCKED' in rel:
+    if not release_ok(rel):
         return 'release_failed', rel, rel
     if preview_sched and _sha(preview_sched) and not _same_days(preview_sched, own_sched):
         return 'release_failed', 'the nested plan is not scheduled like its preview (same inputs must give the same days)', rel
@@ -1085,8 +1086,8 @@ def _accept_guards(xl, folder, p):
         raise ValueError('Only a plan built by the scheduler (auto) can be accepted')
     m = re.fullmatch(r'Cutting_Plan_TX_(.+)\.xlsx', os.path.basename(xl))
     ck = os.path.join(folder, f'{m.group(1)}_release_check.txt') if m else ''
-    rel_line = next((l.strip() for l in open(ck, encoding='utf-8', errors='replace') if l.startswith('RELEASE')), '') if ck and os.path.exists(ck) else ''
-    if 'OK' not in rel_line or 'BLOCKED' in rel_line:
+    rel_line = parse_check(ck)['verdict'] or ''
+    if not release_ok(rel_line):
         raise ValueError(f'The release check is not OK ({rel_line or "no check"})')
     # D184: a build of later days of the week without the days before them: the pieces those days cut for its units are in no
     # file (cut_on_earlier_day.csv of the build), so cutting from it alone would leave the units short

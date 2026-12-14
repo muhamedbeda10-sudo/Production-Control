@@ -44,6 +44,8 @@ const GATED_ELSEWHERE: Record<string, { test(src: string): boolean }> = {
   "app/api/v1/papers/[id]/image/route.ts": /\bapiCall\(/,
   // the report's Excel files (#604): the token, then report.read in lib/server/reportFiles.ts
   "app/api/v1/reports/[file]/route.ts": /\bapiCall\(/,
+  // a kept paper (#651): the token, then serveUpload's MAY_OPEN (log.read or papers.record) as that account
+  "app/api/v1/uploads/papers/[name]/route.ts": /\bapiCall\(/,
   // ---- gates of their own, on purpose (#634) ----
   // the account's own things: its preferences, its photo, its inbox
   "app/prefs/actions.ts": ALL_SIGNED_IN,

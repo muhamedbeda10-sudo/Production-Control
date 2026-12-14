@@ -4,7 +4,7 @@
 import { num0, blank, eq, isNum, lc, str, ceil, type Cell } from "./values";
 import { workdayIntl } from "./dates";
 import { moKey, weeklyBalance } from "./inputs/text";
-import { weekBacklogOf } from "./weekBacklog";
+import { WEEK_COMPONENT_NAME, weekBacklogOf } from "./weekBacklog";
 import { weeksInForce } from "./weeks";
 import type { OrderStage, Order, WeekMO, WeekMissing, UnitField, ReportDay } from "./types";
 import type { InputRecords, MoFollowUp, WeeklyPlanLine } from "./inputs/tables";
@@ -32,7 +32,7 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
   // passed with the component not delivered (paint done = delivery day). An MO that is not in that sheet is delayed only by
   // what earlier sheets dated and it has not made (the sheet forgot to carry it, ADR 0049).
   // Expected = its last oven day in that sheet. Monthly plan wins.
-  const WCOMP: Record<string, string> = { CF: 'Core', TC: 'Top Cover', TN: 'Tank', CB: 'Cable Box' };
+  const WCOMP: Record<string, string> = WEEK_COMPONENT_NAME;
   const { first: wkFirst, cur: wkCur, curStart: wkCurStart } = weeksInForce(I.weekly, rdNum ? RD : null);
   const wkBy: Record<string, WeekMO> = {}, wkIn: Record<string, Cell[]> = {}, wkPrev: Record<string, number> = {};
   function wc(m: WeekMO, cc: string) { return (m.comp[cc] = m.comp[cc] || { due: null, bal: false, balDue: null, days: [] }); }
@@ -162,7 +162,7 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
     // due day or no target is not judged.
     const open = o.status === 'In Progress' && o.planStatus !== 'Finished' && o.remaining > 0;
     o.projectedFinish = open || o.status === 'Delayed' ? projected(o) : '';
-    const due = o.tab === 'TX' ? (o.week && isNum(o.week.due) ? o.week.due : null) : (isNum(o.dueDate) ? o.dueDate : null);
+    const due = o.dueDay = o.tab === 'TX' ? (o.week && isNum(o.week.due) ? o.week.due : null) : (isNum(o.dueDate) ? o.dueDate : null);
     const mk = blank(o.mo) ? '' : o.tab + '|' + moKey(o.mo);
     o.atRisk = open && riskTo !== null && due !== null && due >= RD && due <= riskTo && isNum(o.projectedFinish) && o.projectedFinish > due && !riskSeen.has(mk);
     if (o.atRisk && mk !== '') riskSeen.add(mk);

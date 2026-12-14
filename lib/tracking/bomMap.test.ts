@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { reconciliation } from "./readiness";
+import { dashView } from "./dashboard";
 import { readInputsFile } from "./numberLock";
 import { ENG, orderPartsOf, PMAP_COLS } from "./engine";
 import { lvTrackerRows, trTrackerRows } from "./oldTracker";
@@ -133,4 +135,13 @@ describe("ADR 0065: bomMapOf", () => {
     expect(m.components.find((c) => c.component === comp.component)!.papers).toBe(1);
     expect(m.components.find((c) => c.component === comp.component)!.parts.find((p) => p.id === part.id)!.papers).toBe(2);
   });
+});
+
+it("reconciles all planned and completed units on each line with Trace and Dashboard",()=>{
+  for (const d of dashView(out,null).lines) {
+    const runWithMap={...run,pmap:inp.pmap};
+    const line=d.key==="TX"?"TR":d.key;
+    expect(reconciliation(runWithMap,line,d)).toEqual([]);
+    expect(reconciliation(runWithMap,line,{...d,done:d.done+1})).toHaveLength(1);
+  }
 });

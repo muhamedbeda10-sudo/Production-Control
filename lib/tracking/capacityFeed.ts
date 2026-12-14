@@ -4,7 +4,6 @@
 import type { Cell } from "./engine";
 import { cellKey, cellNum as num, cellText } from "./cells";
 import { ATT_ROSTER } from "./oldTracker";
-import { isoOf } from "@/lib/domain/dates";
 import { manHours } from "@/lib/domain/attendanceFigures";
 import { SHEET_ITEMS, isPaintExempt } from "@/lib/domain/constants";
 import { CAP_POOLS, MEASURED_DAYS, parseKva, type CapPool, type TrItemDone } from "@/lib/domain/capacity";
@@ -101,21 +100,18 @@ export function commonKvaOf(rows: readonly Pick<MasterTrackerRow, "kva" | "requi
 }
 
 
-/** Each MO's weekly plans in the engine's Weekly Plan tab (rows [week, MO, SOI, BoM, delivery day or '' for a balance,
- *  component, qty, remark]): the first delivery day it is promised (ISO, the earliest of its dated rows — what "late"
- *  is judged against, as the Plan Tracker's Delayed reads the weekly sheet, D122) and the weeks it is in. Keyed by the
- *  MO in lower case, no spaces. */
-export function weeklyOfMos(weekly: readonly (readonly Cell[])[]): Map<string, { firstDue: string | null; weeks: Set<number> }> {
-  const out = new Map<string, { firstDue: number | null; weeks: Set<number> }>();
+/** Each MO's weekly plans in the engine's Weekly Plan tab: the weeks it is in (Capacity's plan-week pick; its due day is
+ *  the engine's `dueDay`, #628 phase 2), of one week when `selectedWeek` is given. Keyed by the MO in lower case, no spaces. */
+export function weeklyOfMos(weekly: readonly (readonly Cell[])[], selectedWeek: number | null = null): Map<string, { weeks: Set<number> }> {
+  const out = new Map<string, { weeks: Set<number> }>();
   for (const r of weeklyPlanLines(weekly as Cell[][])) {
-    const mo = moKey(r.mo), week = r.week, day = r.day;
-    if (!mo || typeof week !== "number") continue;
-    const m = out.get(mo) ?? { firstDue: null, weeks: new Set<number>() };
+    const mo = moKey(r.mo), week = r.week;
+    if (!mo || typeof week !== "number" || (selectedWeek !== null && week !== selectedWeek)) continue;
+    const m = out.get(mo) ?? { weeks: new Set<number>() };
     m.weeks.add(week);
-    if (typeof day === "number" && (m.firstDue === null || day < m.firstDue)) m.firstDue = day;
     out.set(mo, m);
   }
-  return new Map([...out].map(([mo, m]) => [mo, { firstDue: m.firstDue === null ? null : isoOf(m.firstDue), weeks: m.weeks }]));
+  return out;
 }
 
 /** The key weeklyOfMos files an MO under. */

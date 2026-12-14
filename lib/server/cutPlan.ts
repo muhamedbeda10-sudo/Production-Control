@@ -35,7 +35,7 @@ export interface PlannerPlanRow {
   /** Accepted in Planning: its units are the open demand being cut. */
   accepted: boolean;
   /** Already brought in here: the machine plan's id. */
-  imported: { id: number; active: boolean; records: number } | null;
+  imported: { id: number; active: boolean } | null;
 }
 
 /** The planner's app-built plans, newest first, each marked accepted or not
@@ -48,9 +48,9 @@ export async function plannerPlans(limit = 12): Promise<PlannerPlanRow[]> {
   );
   const have = await prisma.cutPlan.findMany({
     where: { plannerPath: { in: mine.map((p) => p.path) } },
-    select: { id: true, plannerPath: true, active: true, lines: { select: { _count: { select: { partRecords: true } } } } },
+    select: { id: true, plannerPath: true, active: true },
   });
-  const by = new Map(have.map((h) => [h.plannerPath, { id: h.id, active: h.active, records: h.lines.reduce((s, l) => s + l._count.partRecords, 0) }]));
+  const by = new Map(have.map((h) => [h.plannerPath, { id: h.id, active: h.active }]));
   return mine.map((p, i) => ({ path: p.path, name: p.name, mtime: p.mtime, verdict: p.check?.verdict ?? null, accepted: accepted[i], imported: by.get(p.path) ?? null }));
 }
 
@@ -75,6 +75,18 @@ export interface PlanImportResult {
  *  them are carried onto this plan's lines of the same part (decision 13). A
  *  plan older than an open plan on the machines for its days is refused, and
  *  so is a re-plan while the plan it re-planned still keeps today (ADR 0072). */
+/** A plan brought in, in the words the Machine plan and the API's card show. */
+export function planImportText(r: PlanImportResult): string {
+  const parts = [`${r.lines} line(s) on the machines`];
+  if (r.skipped) parts.push(`${r.skipped} row(s) without a day, machine or pieces left out`);
+  if (r.missing.length) parts.push(`no machine set up for ${r.missing.join(", ")} — give a machine that plan code on Plant setup`);
+  if (r.inactive.length) parts.push(`the machine with plan code ${r.inactive.join(", ")} is deactivated — activate it on Plant setup`);
+  if (r.replaced.length) parts.push(`replaces ${r.replaced.join(", ")} (closed, read-only)`);
+  if (r.carriedPcs) parts.push(`${r.carriedPcs} piece(s) already cut there count on its lines`);
+  if (r.aheadPcs) parts.push(`${r.aheadPcs} piece(s) cut there are not in this plan (ahead)`);
+  return parts.join(" · ");
+}
+
 export async function importPlannerPlan(path: string, by: string | null): Promise<PlanImportResult> {
   const acc = await plannerActuals(path);
   if (!acc?.accepted) throw new UserError("Only a plan accepted in Planning comes onto the machines — accept it there first.");
@@ -114,8 +126,6 @@ export async function importPlannerPlan(path: string, by: string | null): Promis
     const before = await tx.cutPlan.findUnique({ where: { plannerPath: path }, select: { id: true } });
     let replacedLines = 0;
     if (before) {
-      const recorded = await tx.partRecord.count({ where: { cutPlanLine: { cutPlanId: before.id } } });
-      if (recorded > 0) throw new UserError(`${recorded} cut(s) are already recorded on this plan — it is not brought in again.`);
       replacedLines = (await tx.cutPlanLine.deleteMany({ where: { cutPlanId: before.id } })).count;
     }
     // the plans it replaces, locked: two bringing-ins at once wait for each other
@@ -181,8 +191,6 @@ export async function removeMachinePlan(id: number): Promise<string[]> {
   const papers = withPapers(await paperFeed(), cp, cp.lines).reduce((n, l) => n + l.cutPcs, 0);
   if (papers > 0) throw new UserError(`The cutting papers cut ${papers} piece(s) on its lines — it stays; the next plan brought in replaces it.`);
   return prisma.$transaction(async (tx) => {
-    const cuts = await tx.partRecord.count({ where: { cutPlanLine: { cutPlanId: id } } });
-    if (cuts > 0) throw new UserError(`${cuts} cut(s) are recorded on it — it stays; the next plan brought in replaces it.`);
     const back = await tx.cutPlan.findMany({ where: { replacedById: id }, select: { name: true } });
     await tx.cutPlan.updateMany({ where: { replacedById: id }, data: { active: true, replacedById: null, replacedAt: null } });
     await tx.cutPlan.deleteMany({ where: { id } });

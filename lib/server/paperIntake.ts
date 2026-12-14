@@ -1,14 +1,18 @@
 import "server-only";
 import { actorOf } from "@/lib/server/access";
-import type { User } from "@prisma/client";
+import type { Prisma, User } from "@prisma/client";
 import { refuse } from "@/lib/server/action";
 import { intakeStageWarnings, recordPapers, reviewPaperFlags, trackingInputs } from "@/lib/server/tracking";
 import { paperUrl } from "@/lib/server/uploads";
+import { prisma } from "@/lib/db";
+import { audited } from "@/lib/server/audited";
+import type { RecordedFile } from "@/lib/server/tracking";
 import { UserError, userMessage } from "@/lib/server/errors";
 import { recordLines } from "@/lib/server/paperRights";
-import { aheadStops, attCells, attIssues, factoryNow, intakeVocab, logCells, logIssues, type AttDraft, type LogDraft, type PaperFlags } from "@/lib/tracking/intake";
+import { attCells, attIssues, factoryNow, intakeVocab, logCells, logIssues, type AttDraft, type LogDraft, type PaperFlags } from "@/lib/tracking/intake";
 import { namesOrder } from "@/lib/tracking/paperChecks";
 import { moLines, OFF_LINE, offLine, paperRowLine } from "@/lib/tracking/paperLine";
+import { extraCells, extraIssues, type ExtraDraft } from "@/lib/tracking/extraWork";
 
 // Recording papers: the rows a person checked become Log / Attendance rows of the engine's inputs (TrackRow, origin
 // "app"). Rows come in through the API's card (lib/server/ai/tools/recordActions.ts, ADR 0061; Record papers left the
@@ -36,19 +40,22 @@ export function paperRowFlags(log: readonly LogDraft[], att: readonly AttDraft[]
 /** The checks a recording refuses on, before anything is written: a production row on a line whose Plan Tracker the
  *  person does not see, a row the lists or the clock refuse (UserError, the rows named); and per production row the
  *  stages it takes past the stage before (#401), checked over every day of the rows — null when no row names its order. */
-export async function checkPaperRows(log: readonly LogDraft[], att: readonly AttDraft[], user: User): Promise<{ ahead: string[][]; stages: Awaited<ReturnType<typeof intakeStageWarnings>> | null }> {
-  if (log.length + att.length === 0) throw new UserError("Nothing to record.");
+export async function checkPaperRows(log: readonly LogDraft[], att: readonly AttDraft[], user: User, extra: readonly ExtraDraft[] = []): Promise<{ ahead: string[][]; stages: Awaited<ReturnType<typeof intakeStageWarnings>> | null }> {
+  if (log.length + att.length + extra.length === 0) throw new UserError("Nothing to record.");
   const inp = await trackingInputs();
   if (!inp) throw new UserError("The report has no inputs yet.", "error");
   // a production row only on a line whose Plan Tracker the person sees (its MO's plan, else its FG, names the line)
   const mos = log.length ? moLines(inp) : new Map(), mine = recordLines(user);
   const off = log.flatMap((r, i) => (offLine(paperRowLine(r, mos), mine) ? [i + 1] : []));
   if (off.length) throw new UserError(`Production rows ${off.slice(0, 10).join(", ")}${off.length > 10 ? "…" : ""}: ${OFF_LINE}. Remove them, or ask the owner.`, "forbidden");
+  const offExtra = extra.flatMap((r, i) => (r.line && offLine(r.line, mine) ? [i + 1] : []));
+  if (offExtra.length) throw new UserError(`Extra work rows ${offExtra.slice(0, 10).join(", ")}: ${OFF_LINE}. Remove them, or ask the owner.`, "forbidden");
 
   const vocab = intakeVocab(inp), now = factoryNow(new Date());
   const bad = [
     ...log.flatMap((r, i) => logIssues(r, vocab, now).block.map((b) => `production row ${i + 1}: ${b}`)),
     ...att.flatMap((r, i) => attIssues(r, vocab, now).block.map((b) => `attendance row ${i + 1}: ${b}`)),
+    ...extra.flatMap((r, i) => extraIssues(r, vocab.machines, now).block.map((b) => `extra work row ${i + 1}: ${b}`)),
   ];
   if (bad.length) throw new UserError(`Fix these first: ${bad.slice(0, 5).join("; ")}${bad.length > 5 ? ` (+${bad.length - 5} more)` : ""}.`);
 
@@ -57,38 +64,72 @@ export async function checkPaperRows(log: readonly LogDraft[], att: readonly Att
   return { ahead: stages?.ahead ?? log.map((): string[] => []), stages };
 }
 
-/** How rows came in when no paper is named: `source` = where they were read from (a WhatsApp waiting paper, the API). */
-export interface PaperSource { source?: string }
+/** What only needs a look on each production row (machine, MO, FG or part not in the lists, counted as pieces only,
+ *  hard to read): kept with the row, never a refusal (brief 03). The same check the refusals above come from. */
+export async function paperRowWarnings(log: readonly LogDraft[]): Promise<string[][]> {
+  const inp = log.length ? await trackingInputs() : null;
+  if (!inp) return log.map(() => []);
+  const vocab = intakeVocab(inp), now = factoryNow(new Date());
+  return log.map((r) => logIssues(r, vocab, now).warn);
+}
 
-/** Records checked rows as one recording, as `user`: refused (nothing written) when a row is ahead of the stage before
- *  with no reason on it, or flagged and not ticked "record anyway" — each refusal carrying what the review marks. */
-export async function recordPaperRows(rows: { log: LogDraft[]; att: AttDraft[]; files: readonly PaperFile[] }, user: User, how: PaperSource = {}) {
-  const { log, att, files } = rows;
-  const { ahead, stages } = await checkPaperRows(log, att, user);
-  // a row that takes its stage past the stage before it (welding ahead of cutting) is recorded only with the reason typed
-  // on it (#401); a reason on any other row is dropped
-  const rowsNoWhy = log.flatMap((r, i) => (aheadStops(ahead[i], r.ahead) ? [i + 1] : []));
-  if (stages && rowsNoWhy.length) {
-    return refuse(`Production row${rowsNoWhy.length === 1 ? "" : "s"} ${rowsNoWhy.slice(0, 10).join(", ")}${rowsNoWhy.length > 10 ? "…" : ""}: ahead of the stage before (${ahead[rowsNoWhy[0] - 1][0]}). Say why on the row, or fix it.`, stages, "conflict");
-  }
+/** How rows came in when no paper is named: `source` = where they were read from (a WhatsApp waiting paper, the API). */
+export interface PaperSource { source?: string; /** the words the rows were read from, kept with the recording (#673) */ text?: string }
+
+/** Records checked rows as one recording, as `user`: refused (nothing written) when a row is flagged and not ticked
+ *  "record anyway", the refusal carrying what the review marks. */
+export async function recordPaperRows(rows: { log: LogDraft[]; att: AttDraft[]; extra?: (ExtraDraft & { anyway?: boolean })[]; files: readonly PaperFile[] }, user: User, how: PaperSource = {}) {
+  const { log, att, files } = rows, extra = rows.extra ?? [];
+  // a row ahead of the stage before (welding ahead of cutting) is recorded as it is: papers reach the office out of
+  // order, the engine's floor raises the earlier stage until its paper comes (ADR 0025), and Data quality's Stage order
+  // lists it meanwhile (ADR 0090, superseding ADR 0041); a reason given is kept in its note
+  const { ahead } = await checkPaperRows(log, att, user, extra);
 
   // the papers the rows came from, linked to the recording where they were kept (H4)
-  const used = new Set([...log, ...att].map((r) => r.file));
+  const used = new Set([...log, ...att, ...extra].map((r) => r.file));
   const saved = await (async () => {
     const kept = await Promise.all(files.map(async (f, i) => ({ ...f, url: used.has(i) && f.sha256 ? await paperUrl(f.sha256) : null })));
     return recordPapers({
       log: log.map((r, i) => ({ cells: logCells(r, paperSourceOf(files, r.file, how.source), ahead[i].length ? r.ahead : undefined), file: r.file, anyway: !!r.anyway })),
       att: att.map((r) => ({ cells: attCells(r, paperSourceOf(files, r.file, how.source)), file: r.file, anyway: !!r.anyway })),
+      extra: extra.map((r) => ({ cells: extraCells(r, paperSourceOf(files, r.file, how.source)), file: r.file, anyway: !!r.anyway })),
       files: kept,
+      text: how.text,
     }, actorOf(user), files.map((f) => f.name).filter(Boolean).join(", ") || how.source || "typed in the review");
   })().catch((e: unknown) => {
     // also a refusal from the recording itself: nothing was written, the rows can be sent again as they are
     throw new UserError(userMessage(e, "record the papers"), "error");
   });
   if (!saved.ok) {
-    const n = [...saved.flags.log, ...saved.flags.att].filter(Boolean).length;
+    const n = [...saved.flags.log, ...saved.flags.att, ...(saved.flags.extra ?? [])].filter(Boolean).length;
     return refuse(`${n} row${n === 1 ? " is" : "s are"} already recorded or look like a paper read again (marked): remove ${n === 1 ? "it" : "them"}, or tick "record anyway" on the row.`, saved.flags, "conflict");
   }
-  const { log: nLog, att: nAtt, recording, replaced } = saved;
-  return { log: nLog, att: nAtt, recording, replaced };
+  const { log: nLog, att: nAtt, extra: nExtra, recording, replaced } = saved;
+  return { log: nLog, att: nAtt, extra: nExtra, recording, replaced };
+}
+
+/** A recording as it reads now, for a card that adds its paper later (#677): its papers and words, or null. */
+export async function recordingPapers(id: number): Promise<{ files: RecordedFile[]; text: string | null } | null> {
+  const r = await prisma.trackRecording.findUnique({ where: { id }, select: { files: true, text: true } });
+  return r ? { files: r.files as unknown as RecordedFile[], text: r.text } : null;
+}
+
+/** Adds the paper and / or the words a recording's rows were read from, after it was recorded (#677: a photo sent in the
+ *  project chat, words that came with it): the rows do not change; a paper kept already is not added twice, new words
+ *  follow the ones kept. One Change history row. Refused (stale) when the recording moved since `was`. */
+export async function addRecordingPaper(id: number, paper: PaperFile | null, text: string | null, was: { files: RecordedFile[]; text: string | null }, user: User): Promise<string> {
+  const url = paper ? await paperUrl(paper.sha256) : null;
+  return prisma.$transaction(async (tx) => {
+    const r = await tx.trackRecording.findUnique({ where: { id }, select: { files: true, text: true } });
+    if (!r) throw new UserError(`There is no recording ${id}.`);
+    const files = r.files as unknown as RecordedFile[];
+    if (JSON.stringify(files) !== JSON.stringify(was.files) || r.text !== was.text) throw new UserError(`Recording ${id} changed since the card was made: propose it again.`, "stale");
+    const add = paper && !files.some((f) => f.sha256 === paper.sha256) ? [{ name: paper.name, url, size: paper.size, sha256: paper.sha256 }] : [];
+    const words = text?.trim() ? (r.text ? `${r.text}\n\n${text.trim()}` : text.trim()) : r.text;
+    if (!add.length && words === r.text) return `Recording ${id} already holds that paper and those words: nothing changed.`;
+    const after = { files: [...files, ...add], text: words };
+    await tx.trackRecording.update({ where: { id }, data: { files: after.files as unknown as Prisma.InputJsonValue, text: words } });
+    await audited(tx, { entity: "TrackRecording", id, action: "update", before: { files: r.files, text: r.text } as never, after: after as never }, actorOf(user));
+    return `Recording ${id}: ${add.length ? "its paper kept" : ""}${add.length && words !== r.text ? " and " : ""}${words !== r.text ? "its words kept" : ""}; its rows unchanged.`;
+  });
 }

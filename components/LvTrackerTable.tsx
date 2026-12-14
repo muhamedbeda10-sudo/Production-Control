@@ -1,23 +1,22 @@
 "use client";
 
 import { groupAchievement } from "@/lib/domain/achievement";
-import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
-import { MonthPill, planMonthOf } from "@/components/MonthPill";
+import { firstPlanMonth, groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { LinePicker } from "@/components/LinePicker";
 import { partsMapHref, traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, CornerDownRight, History, ListTree, Puzzle, Search, EyeOff } from "lucide-react";
+import { ViewTools, matchesFocus, inFocus, quickStatuses, type FocusProps } from "./ViewTools";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, MoreFilters, useSavedFilter } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { useClosedRows } from "@/components/useSetParam";
 import { Num, Soi } from "@/components/ui";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
-import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { RowMenuButton, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { Badge, IconTag } from "@/components/Badge";
 import { moShort } from "@/lib/domain/mo";
-import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, TrackerLegend, useAccountSet, useColumns } from "@/components/TrackerColumns";
+import { AchCell, BOM_W, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, TrackerLegend, useAccountSet, useColumns } from "@/components/TrackerColumns";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
 import { OrderPartsModal } from "@/components/OrderParts";
@@ -73,7 +72,7 @@ const SHEET_COLS: SheetCols<LvTrackerRow> = {
  *  shown, then BOM (wide enough for the longest code on the sheet, wider
  *  still when MO is hidden: it then carries the marks), then Required. */
 const ID_W: Record<"mo" | "soi" | "customer", number> = { mo: 12.5, soi: 6.75, customer: 7.5 };
-const BOM_W_MAX = 16;
+const BOM_W_MAX = 18.5;
 /** A BOM code's room in rem: its characters (bold 12px, about half a rem
  *  each) plus the cell's padding — never narrower than the column's floor,
  *  never past its ceiling. */
@@ -112,7 +111,7 @@ const ALWAYS_COLS: ColKey[] = ["required", "pct", "status"];
 
 type MenuTarget = { kind: "mo"; row: LvTrackerRow } | { kind: "group"; bom: string; members: LvTrackerRow[] };
 
-export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {}, head }: {
+export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTotal, prefs = {}, head }: FocusProps & {
   /** The box line on screen: the LV panels' plan or the meter boxes' (ADR 0026); `rows` are that line's alone. */
   line: BoxLine;
   rows: LvTrackerRow[];
@@ -184,7 +183,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
       at[k] = stickAt(left, ID_W[k]);
       left += ID_W[k];
     }
-    const bomW = bomWidth(rows.map((r) => r.bom), moOn ? BOM_W : BOM_W_ALONE);
+    const bomW = bomWidth(rows.map((r) => r.bom), moOn ? BOM_W : BOM_W_MAX);
     at.bom = stickAt(left, bomW);
     left += bomW;
     return { at, req: stickAt(left, REQ_W) };
@@ -206,33 +205,22 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
     if (month) seen.add(month);
     return [...seen].sort((a, b) => monthKey(b) - monthKey(a));
   }, [rows, month]);
-  // the newest plan month listed (or the one picked): its rows carry no month pill, an older month's rows do (#452)
-  const currentMonth = month || (months[0] ?? "");
 
   // the weeks the plan puts the orders in — a saved pick keeps its option
   const weeks = useMemo(() => {
     const opts = planWeekOptions(rows.map((r) => r.planWeek));
     return week && !opts.some((o) => o.value === week) ? [...opts, { value: week, label: week === NO_WEEK ? "No week" : week }] : opts;
   }, [rows, week]);
-  const weekLabel = weeks.find((o) => o.value === week)?.label ?? week;
 
   const filtered = useMemo(
     () => {
-      const base = filterLvTracker(rows, { q, month, product, status, week });
+      const base = filterLvTracker(rows, { q, month, product, status: inFocus(status) ? "open" : status, week }).filter(r=>matchesFocus(r,focus,status));
       return hideDone ? base.filter((r) => !lvDoneAt(r.state, picked)) : base;
     },
-    [rows, q, month, product, status, week, hideDone, picked]
+    [focus, rows, q, month, product, status, week, hideDone, picked]
   );
 
-  const resetFilters = () => { setQ(""); setProduct(""); setStatus(""); setMonth(""); setWeek(""); setStagePick(""); setHideDone(""); };
-  const activeFilters: TrackerFilter[] = [];
-  if (q) activeFilters.push({ key: "q", label: "Search", value: q, onClear: () => setQ("") });
-  if (month) activeFilters.push({ key: "month", label: "Plan month", value: month, onClear: () => setMonth("") });
-  if (week) activeFilters.push({ key: "week", label: "Week", value: weekLabel, onClear: () => setWeek("") });
-  if (product) activeFilters.push({ key: "product", label: "Product", value: product, onClear: () => setProduct("") });
-  if (status && status !== "open") activeFilters.push({ key: "status", label: "Status", value: status === "hold" ? "On hold" : status === "closed" ? "Closed" : "All", onClear: () => setStatus("") });
-  for (const st of picked) activeFilters.push({ key: st, label: "Dept", value: LV_STAGE_LABEL[st], onClear: () => toggleStage(st) });
-  if (hideDone) activeFilters.push({ key: "hideDone", label: "Hide finished", value: picked.length ? picked.map((st) => LV_STAGE_LABEL[st]).join(", ") : "Painted", onClear: () => setHideDone("") });
+  const extraCount = [month, week, product, picked.length, hideDone].filter(Boolean).length;
 
   // The cards report exactly the orders currently shown in the table — the picked stages' alone.
   const cards = lvStageStats(filtered).filter((c) => stages.includes(c.stage));
@@ -243,9 +231,11 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
   // the heads' own sort and filter, on what the bar's filters leave; the
   // groups follow them, so a BOM with no row left disappears
   const sheet = useSheet(filtered, sheetCols);
+  const hasActive = sheet.filtered || !!(q || extraCount || (status && status !== "open"));
+  const resetFilters = () => { sheet.clear(); setQ(""); setProduct(""); setStatus(""); setMonth(""); setWeek(""); setStagePick(""); setHideDone(""); };
   const sheetRows = sheet.rows;
   // each group's MOs in the fill order, even under a head's sort
-  const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows, planMonthOf), [sheetRows, rows]); // a group row never sums two plan months
+  const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows, (r) => firstPlanMonth({ months: r.months }) ?? ""), [sheetRows, rows]); // a group row never sums two plan months
 
   const toggleGroup = (bom: string) => setOpenGroups((s) => { const n = new Set(s); if (n.has(bom)) n.delete(bom); else n.add(bom); return n; });
 
@@ -325,7 +315,6 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
     const frame = inGroup ? `casc-row ${lastInGroup ? "casc-end" : ""}` : "";
     const badges = (
       <>
-        <MonthPill months={r.months} current={currentMonth} />
         {/* what it is made as: a Double / Single meter box, a USS panel (the parts' names on top are its kind's) */}
         {r.mbKind && <Badge title={madeOfLabel(r.mbKind, r.family) ?? undefined}>{MB_KIND_TAG[r.mbKind]}</Badge>}
         {r.urgent && <RowMark kind="urgent" title="Urgent order" />}
@@ -402,35 +391,34 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
     <div className="tracker-view view-pinned print-flow md:flex md:flex-col md:h-[var(--page-fill)]">
       {head}
 
-      <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} showReset={false} hasActive={activeFilters.length > 0} exportHere={false}
-        scope={<TrackerScope filters={activeFilters} onReset={resetFilters} />}
-        head={<><LinePicker mode="route" /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / FG / SEC…" settle /></>}
+      <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} hasActive={hasActive} exportHere={false}
+        head={<><LinePicker mode="route" /><SearchBox value={q} onChange={setQ} placeholder="Search orders…" settle /></>}
       >
-        <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
-        {products.length > 1 && <SelectFilter label="Product" value={product} onChange={setProduct} options={products.map((p) => ({ value: p, label: p }))} />}
-        {/* the Dept filter: the picked stages' columns and cards only, Closed one more pick */}
-        <div className="col-span-full flex min-w-0 flex-col gap-1 text-sm sm:col-span-1 sm:flex-row sm:items-center sm:gap-1.5">
-          <span className="filter-label max-sm:hidden">Dept</span>
-          <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">
-            {LV_STAGES.map((st) => (
-              <IconToggle key={st} icon={STAGE_ICON[st] ?? STAGE_ICON.Painting} pressed={picked.includes(st)} onClick={() => toggleStage(st)} label={`${LV_STAGE_LABEL[st]}${st === "Punching" ? " (with Press)" : ""} — pick one or more stages; the table and the cards scope to them`} short={LV_STAGE_SHORT[st]} />
-            ))}
-          </div>
-        </div>
-        <IconToggle
-          icon={EyeOff}
-          short="Hide done"
-          pressed={hideDone}
-          onClick={() => setHideDone(hideDone ? "" : "1")}
-          label={picked.length
-            ? `Hide finished — leave out the orders through ${picked.map((st) => LV_STAGE_LABEL[st]).join(" and ")} in full`
-            : "Hide finished — leave out the orders painted in full. Pick a stage to hide what it has finished"}
-        />
-        {/* the filters used now and then, and the table's export, behind one chip (Beda 09-12: one clean bar) */}
-        <MoreFilters withExport active={week ? 1 : 0}>
+        <FilterSelect label="Status" value={status || "open"} emptyValue="open" onChange={(v) => setStatus(v === "open" ? "" : v)} options={[{ value: "open", label: "Open" }, ...quickStatuses, { value: "closed", label: `Closed (${closedTotal})` }, { value: "all", label: "All" }]} />
+        {account && <ViewTools account={account} line={line}/>}
+        <MoreFilters withExport active={extraCount}>
+          <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
+          {products.length > 1 && <SelectFilter label="Product" value={product} onChange={setProduct} options={products.map((p) => ({ value: p, label: p }))} />}
           {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
+          {/* the Dept filter: the picked stages' columns and cards only, Closed one more pick */}
+          <div className="filter-departments">
+            <span className="filter-label">Department</span>
+            <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">
+              {LV_STAGES.map((st) => (
+                <IconToggle key={st} icon={STAGE_ICON[st] ?? STAGE_ICON.Painting} pressed={picked.includes(st)} onClick={() => toggleStage(st)} label={`${LV_STAGE_LABEL[st]}${st === "Punching" ? " (with Press)" : ""} — pick one or more stages; the table and the cards scope to them`} short={LV_STAGE_SHORT[st]} />
+              ))}
+            </div>
+          </div>
+          <IconToggle
+            icon={EyeOff}
+            short="Hide done"
+            pressed={hideDone}
+            onClick={() => setHideDone(hideDone ? "" : "1")}
+            label={picked.length
+              ? `Hide finished — leave out the orders through ${picked.map((st) => LV_STAGE_LABEL[st]).join(" and ")} in full`
+              : "Hide finished — leave out the orders painted in full. Pick a stage to hide what it has finished"}
+          />
         </MoreFilters>
-        <FilterSelect label="Status" value={status || "open"} emptyValue="open" onChange={(v) => setStatus(v === "open" ? "" : v)} options={[{ value: "open", label: "Open" }, { value: "hold", label: `On hold (${rows.filter((r) => r.hold.onHold).length})` }, { value: "closed", label: `Closed (${closedTotal})` }, { value: "all", label: "All" }]} />
       </FilterBar>
 
       {/* the filtered orders at a glance: panels through each making stage */}
@@ -446,7 +434,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
       <TrackerLegend />
 
       <TableFrame card sheet={sheet} className="print-flow print-fit erp-scroll overflow-auto md:shrink md:min-h-0" density="own">
-        <table className="erp-table grid-lines w-full border-collapse">
+        <table className="erp-table grid-lines w-full border-collapse lv-sheet">
           <thead className="sticky top-0 z-10">
             <tr>
               {moOn && <th rowSpan={headRows} className="p-2 text-left stick" style={idLayout.at.mo}>MO<SheetButton col="mo" name="MO" /></th>}
@@ -482,9 +470,9 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
               ))}
               {show("left") && <th rowSpan={headRows} className="p-2 border-l border-border-strong" title="Required − painted">Left<SheetButton col="left" name="Left" /></th>}
               {show("pct") && (
-                <th rowSpan={headRows} className="p-1" title="Painted ÷ required">
+                <th rowSpan={headRows} className="p-1" title="Achievement: the average progress of the parts over every stage">
                   <FoldButton open={cols.anyOn(SUMMARY_GROUP)} onClick={() => cols.toggle(SUMMARY_GROUP)} label="%" title={cols.anyOn(SUMMARY_GROUP) ? "Fold Left away — % stays" : "Show Left beside %"} back />
-                  <SheetButton col="pct" name="Painted share" />
+                  <SheetButton col="pct" name="Achievement" />
                 </th>
               )}
               {show("status") && <th rowSpan={headRows} className="p-2 no-print">Status<SheetButton col="status" name="Status" /></th>}
@@ -510,12 +498,12 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
                 {closedLoading ? <div className="dt-note p-4 text-center text-muted">Loading closed orders…</div>
                   : rows.length === 0 && closedTotal === 0
                     ? <TableEmpty title="No LV panel orders yet" hint="The tracker fills from the panels' and meter boxes' monthly plans." />
-                    : activeFilters.length > 0
+                    : hasActive
                       ? <TableEmpty filtered title="No row matches the filters" onClear={resetFilters} />
                       : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />}
               </EmptyRow>
             )}
-            {groups.map(([bom, members, gKey, gMonth]) => {
+            {groups.map(([bom, members, gKey]) => {
               if (members.length === 1) return orderRows(members[0], false);
               const open = openGroups.has(gKey);
               const sum = (f: (r: LvTrackerRow) => number) => members.reduce((s, r) => s + f(r), 0);
@@ -527,7 +515,6 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
               const customers = [...new Set(members.map((m) => m.customer).filter(Boolean))];
               const marks = (
                 <>
-                  <MonthPill months={gMonth ? [gMonth] : []} current={currentMonth} />
                   {urgentN > 0 && <RowMark kind="urgent" title={`${urgentN} urgent`} count={urgentN} />}
                   {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this code is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
                 </>

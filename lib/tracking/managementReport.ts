@@ -105,6 +105,17 @@ export function managementReport(out: TrackOutput): MgmtReport {
   };
 }
 
+/** The most consequential exceptions (brief phase 5, part 13): the Delayed MOs of the rows given (the active filters),
+ *  longest past due first, then the larger share still to make; `daysLate` = calendar days past due on the report day. */
+export interface MgmtException { row: MgmtRow; daysLate: number | null }
+export function topExceptions(rows: readonly MgmtRow[], day: string, n = 5): MgmtException[] {
+  const late = (r: MgmtRow) => (r.due ? Math.round((Date.parse(day) - Date.parse(r.due)) / 86_400_000) : null);
+  const share = (r: MgmtRow) => (r.planned > 0 ? r.remaining / r.planned : 0);
+  return rows.filter((r) => r.status === "Delayed").map((row) => ({ row, daysLate: late(row) }))
+    .sort((a, b) => (b.daysLate ?? -1) - (a.daysLate ?? -1) || share(b.row) - share(a.row) || a.row.key.localeCompare(b.row.key))
+    .slice(0, n);
+}
+
 // ---------- the Excel file (the same rows; exports keep ISO days, lib/domain/format.ts) ----------
 
 /** A sheet of the file as lib/excel/workbook.ts writes it (plain data: this layer writes no file). */
@@ -136,7 +147,8 @@ function rowCells(r: MgmtRow): Record<LineCol, string | number | null> {
 /** A line with no MO on the report: its columns kept, one row saying so. */
 const noRows = (): Record<LineCol, string | number | null> => ({ ...(Object.fromEntries(LINE_COLS.map((c) => [c, null])) as Record<LineCol, null>), Status: "No open MO on this day" });
 
-/** The workbook's sheets: Summary (a row per line) and one sheet per line with its MOs. */
+/** The workbook's sheets: Summary (a row per line) and one sheet per line with its MOs (the server puts the KPIs sheet,
+ *  lib/tracking/kpis.ts, after Summary). */
 export function managementSheets(rep: MgmtReport, day: string, made: string): MgmtSheet[] {
   const sub = `Report day ${day} · whole day (day + night shift) · made ${made} · units`;
   const ints = (cols: string[]) => cols.map((column) => ({ column, format: "integer" as const }));

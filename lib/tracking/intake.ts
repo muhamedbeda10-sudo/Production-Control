@@ -128,8 +128,8 @@ export interface LogDraft {
   unreadDate?: string;
   /** the person ticked "record anyway" on this row (a flagged row: paperFlags) */
   anyway?: boolean;
-  /** why the row is recorded although it takes its stage past the stage before it (welding ahead of cutting, #401):
-   *  asked on such a row only, kept in its note */
+  /** why the row takes its stage past the stage before it (welding ahead of cutting), when given: kept in its note on
+   *  such a row only, never needed (ADR 0090) */
   ahead?: string;
 }
 
@@ -177,7 +177,7 @@ export const MAX_QTY = 99_999;
 export const MAX_PEOPLE = 999;
 
 /** A row's day and shift: a real calendar day, not after today, a shift that has begun (Day 07:00, Night 19:00). */
-function whenIssues(r: { date: string; shift: string; moved?: boolean; unreadDate?: string }, now: FactoryNow, block: string[], warn: string[]) {
+export function whenIssues(r: { date: string; shift: string; moved?: boolean; unreadDate?: string }, now: FactoryNow, block: string[], warn: string[]) {
   const { date, shift, moved } = r;
   if (r.unreadDate !== undefined) block.push(`date not readable: "${r.unreadDate}", pick the day`);
   else if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) block.push("no date");
@@ -326,7 +326,7 @@ const blankCell = (c: Cell | undefined) => c === "" || c === null || c === undef
 /** Why a reviewed row is not simply recorded: the reasons, whether the person may still record it (`hard`: never; else
  *  "record anyway" on that row), and whether recording it replaces a department's recorded figures. Null: clean. */
 export interface RowFlag { why: string[]; hard: boolean; replaces: boolean }
-export interface PaperFlags { log: (RowFlag | null)[]; att: (RowFlag | null)[] }
+export interface PaperFlags { log: (RowFlag | null)[]; att: (RowFlag | null)[]; /** extra work (ADR 0090), set by the recording */ extra?: (RowFlag | null)[] }
 /** The rows already recorded that a review is checked against (live rows only: a voided row counts for nothing). */
 export interface HeldRows { log: readonly (readonly Cell[])[]; att: readonly (readonly Cell[])[] }
 export const PAPER_AGAIN = "this paper was recorded before";
@@ -390,5 +390,3 @@ export function paperFlags(held: HeldRows, log: readonly (readonly Cell[])[], at
 
 /** Whether a row keeps Confirm from recording: flagged and not ticked, or flagged as never recordable. */
 export const flagStops = (f: RowFlag | null | undefined, anyway: boolean | undefined) => !!f && (f.hard || !anyway);
-/** Whether a production row keeps Confirm from recording for its stage: ahead of the stage before, with no reason (#401). */
-export const aheadStops = (ahead: readonly string[] | undefined, why: string | undefined) => !!ahead?.length && !why?.trim();

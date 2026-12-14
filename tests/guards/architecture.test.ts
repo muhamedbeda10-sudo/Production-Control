@@ -63,7 +63,9 @@ describe("layer boundaries (docs/architecture.md)", () => {
     expect(leaves("lib/tracking/engine", "lib/tracking/engine/inputs/t.ts", "../../x")).toBe(true);
     expect(engineOut("lib/tracking/engine/logRecords.ts")).toBe(0); // its one import from outside is lib/domain/rules/
     expect(leaves("lib/domain", "lib/domain/t.ts", "@/lib/db")).toBe(true);
-    expect(importing(/^@\/lib\/db$/)("app/inbox/page.tsx")).toBe(1);
+    const databaseImports = importing(/^@\/lib\/db$/);
+    expect(databaseImports("lib/server/data.ts")).toBe(1);
+    expect(databaseImports("app/orders/page.tsx")).toBe(0);
     expect(CLIENT).toContain("components/RecordingLog.tsx");
     expect(reachesEngineRun("lib/tracking/numberLock.ts")).toBe(1); // a server module does reach it
     expect(resolveImport("components/RecordingLog.tsx", "@/lib/tracking/recordingLog")).toBe("lib/tracking/recordingLog.ts");

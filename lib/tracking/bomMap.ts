@@ -18,6 +18,7 @@ import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { rowsOfLine } from "@/lib/domain/lv";
 import { mappedModels, norm, PMAP_LINES } from "./partsMap";
 import type { Grid, OrderFigures } from "./engine";
+import { monthName } from "./oldTracker";
 import { isoOf } from "@/lib/domain/dates";
 import type { LvTrackerRow, MasterTrackerRow } from "./trackerRows";
 
@@ -224,6 +225,16 @@ export interface ActiveBom {
   state: MapState;
 }
 
+/** Index a single line once. Matching by MO alone would mix revisions
+ * and pull a closed month's pieces into the open plan. */
+export function orderBlocks(blocks: readonly OrderParts[]) {
+  const index = new Map<string, OrderParts[]>();
+  for (const b of blocks) groupPush(index, normMo(b.mo), b);
+  return (o: ActiveOrder) => (index.get(normMo(o.mo)) ?? []).filter((b) =>
+    (!b.bom || lc(b.bom) === lc(o.bom)) &&
+    (!o.months.length || !b.month || o.months.includes(monthName(b.month) ?? b.month)));
+}
+
 /** Every BoM with an open MO on the line's plans, or on the weekly sheet in force: its MOs and figures, the parts holding
  *  its next units back and the earliest stage with work left (the Parts window's own sums), most urgent first (Delayed,
  *  then Missing, then the earliest due). */
@@ -232,23 +243,23 @@ export function activeBoms(a: {
 }): ActiveBom[] {
   const by = new Map<string, ActiveOrder[]>();
   for (const o of a.orders) if (o.bom.trim()) groupPush(by, lc(o.bom), o);
-  const blocksOf = new Map<string, OrderParts[]>();
-  for (const b of a.blocks) groupPush(blocksOf, normMo(b.mo), b);
+  const byOrder = orderBlocks(a.blocks);
   const out: ActiveBom[] = [];
   for (const [k, os] of by) {
     const open = os.filter((o) => o.open && o.qty > 0);
     const inWeek = a.weekBoms.has(k);
     if (!open.length && !inWeek) continue;
-    const blocks = open.flatMap((o) => blocksOf.get(normMo(o.mo)) ?? []);
+    // Multiple plan months can refer to one MO. Count each engine block once.
+    const blocks = [...new Set(open.flatMap(byOrder))];
     const total = pooled(os[0].bom, blocks);
     const sum = total ? partsSummary(total) : { left: 0, missing: 0 };
     const leftStages = (total?.components ?? []).flatMap((c) => c.stages.filter((s) => s.stage && s.left > 0).map((s) => s.stage));
     const at = [...STAGE_ORDER, ...leftStages].find((s) => leftStages.includes(s)) ?? "";
     const dues = open.map((o) => o.due).filter((d): d is string => !!d).sort();
     const qty = open.reduce((n, o) => n + o.qty, 0), complete = open.reduce((n, o) => n + Math.min(o.complete, o.qty), 0);
-    const delayed = open.filter((o) => o.status === "Delayed").length;
+    const delayed = new Set(open.filter((o) => o.status === "Delayed").map((o) => normMo(o.mo))).size;
     out.push({
-      bom: os[0].bom.trim(), mos: os.length, openMos: open.length, qty, complete, delayed, missing: sum.missing, left: sum.left, at,
+      bom: os[0].bom.trim(), mos: new Set(os.map((o) => normMo(o.mo))).size, openMos: new Set(open.map((o) => normMo(o.mo))).size, qty, complete, delayed, missing: sum.missing, left: sum.left, at,
       inMonth: open.some((o) => o.months.includes(a.month)), inWeek, hasMap: a.hasMap(os[0].bom), due: dues[0] ?? null,
       state: qty > 0 && complete >= qty ? "done" : sum.missing ? "missing" : blocks.some((b) => b.components.some((c) => c.stages.some((s) => s.done > 0))) ? "started" : "idle",
     });

@@ -2,13 +2,14 @@
 // who recorded it, the MO the engine placed it on, and its fixes and voids. Pure: the rows in, the view out
 // (lib/server/tracking.ts reads the database; app/log shows it).
 // the engine's inner file, not its entry: the Log screen loads this file in the browser (#291)
-import type { Cell, LogCheck, OrderFigures, TrackOutput } from "./engine";
+import type { Cell, LogCheck, OrderFigures, OrderParts, TrackOutput } from "./engine";
 import { ATT_COLS as ATT_COL, LOG_COLS as LOG, PMAP_COLS, WEEKLY_COLS as WEEK, ZERO_COLS as ZERO } from "./engine/inputs/tables";
 import { paperPieces, partNos } from "@/lib/domain/rules/partNumbers";
 import { isoOf } from "@/lib/domain/dates";
 import { fgLine, paperRowLine } from "./paperLine";
 import { SHIFT_NAMES, type LogDraft } from "./intake";
 import { mapRowSubject } from "./partsMap";
+import { EXTRA_TAB, extraLineOf, extraSubject } from "./extraWork";
 import { linesOfShop, screenLineOf, shopOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
@@ -21,6 +22,7 @@ export function rowSubject(tab: string, cells: readonly Cell[]): string {
   if (tab === "log") return text(cells[LOG.mo]) || `Production ${dayOf(cells[LOG.date])} ${text(cells[LOG.stage])}`.trim();
   if (tab === "weekly") return `Weekly plan ${text(cells[WEEK.week])} ${text(cells[WEEK.mo])}`.trim();
   if (tab === "pmap") return mapRowSubject(cells);
+  if (tab === EXTRA_TAB) return extraSubject(cells);
   return tab;
 }
 
@@ -31,14 +33,16 @@ export function auditLineOf(tab: string, cells: readonly Cell[]): ProductLine | 
   if (tab === "att") return lineOfDept(text(cells[ATT_COL.dept]));
   if (tab === "zero") return lineOfDept(text(cells[ZERO.dept]));
   if (tab === "pmap") return screenLineOf(cells[PMAP_COLS.line]);
+  if (tab === EXTRA_TAB) return extraLineOf(cells);
   return null;
 }
 
 /** The lines a recorded row is on, for the Log's fix / void right (#635): a production row's line when it is known for
  *  sure (its MO's plan, else its FG: paperRowLine), an attendance row's shop's lines (the box shop: LV and MB); none
  *  when nothing says (such a row needs the right on some line only, as Record papers does). */
-export function rowLines(tab: "log" | "att", cells: readonly Cell[], mos: ReadonlyMap<string, ProductLine>): ProductLine[] {
+export function rowLines(tab: "log" | "att" | typeof EXTRA_TAB, cells: readonly Cell[], mos: ReadonlyMap<string, ProductLine>): ProductLine[] {
   if (tab === "att") return linesOfShop(lineOfDept(text(cells[ATT_COL.dept])));
+  if (tab === EXTRA_TAB) { const l = extraLineOf(cells); return l ? [l] : []; }
   const line = paperRowLine({ mo: text(cells[LOG.mo]), fg: text(cells[LOG.fg]) }, mos);
   return line ? [line] : [];
 }
@@ -87,6 +91,8 @@ export interface LogEntry {
   recording: number | null;
   changed: boolean;
   voided: { at: string; by: string | null; reason: string | null } | null;
+  /** Extra work (ADR 0090): the kind of a row that is on no plan (Recut, Repair…); absent on a production row. */
+  extra?: string;
 }
 
 /** The database row the Log is built from. */
@@ -182,7 +188,7 @@ export interface MovedMo { mo: string; line: string; was: { done: number; status
 
 /** An MO's own figures, the line's projection left out (ADR 0062): a paper on one order moves every later order's
  *  projected finish, which is not a figure of theirs that moved. */
-const madeOf = ({ projectedFinish: _p, atRisk: _r, ...own }: OrderFigures) => own;
+const madeOf = ({ projectedFinish: _p, atRisk: _r, dueDay: _d, ...own }: OrderFigures) => own;
 
 /** Every MO whose figures differ between two runs (its complete units, status or stage figures). `status` = the plan's
  *  delivery status column, as the engine's orders have always shown here. */
@@ -196,6 +202,30 @@ export function movedMos(before: TrackOutput, after: TrackOutput): MovedMo[] {
   });
   // what is left had an order before and none after: cancelled by the change (quantity 0, ADR 0081), it moves to nothing
   return [...moved, ...[...was.values()].map((o) => row(o, fig(o), none))];
+}
+
+/** A part's pieces on a stage a change moves: before -> after against what the order needs (brief 03). */
+export interface MovedPart { no: number | null; name: string; was: number; now: number; needed: number; left: number; excess: number; next: number | null }
+/** A component stage a change moves: whole sets before -> after of the plan, what is left, and the parts that moved
+ *  (pieces, excess, and the pieces still short for the next set). */
+export interface MovedStage { mo: string; line: string; component: string; stage: string; plan: number; was: number; now: number; left: number; parts: MovedPart[] }
+
+/** Every MO stage whose sets or pieces differ between two runs of the engine (the card's preview and its recheck): the
+ *  engine's own Parts window figures (`orderPartsOf`), compared, no figure of its own. */
+export function movedStages(before: readonly OrderParts[], after: readonly OrderParts[]): MovedStage[] {
+  const at = (o: OrderParts, c: string, s: string) => `${o.key}|${c}|${s}`;
+  const was = new Map<string, OrderParts["components"][number]["stages"][number]>();
+  for (const o of before) for (const c of o.components) for (const s of c.stages) was.set(at(o, c.component, s.stage), s);
+  return after.flatMap((o) => o.components.flatMap((c) => c.stages.flatMap((s): MovedStage[] => {
+    const old = was.get(at(o, c.component, s.stage));
+    const oldPcs = new Map((old?.parts ?? []).map((p) => [`${p.no}|${p.name}`, p.done]));
+    const parts = s.parts.flatMap((p): MovedPart[] => {
+      const w = oldPcs.get(`${p.no}|${p.name}`) ?? 0;
+      return w === p.done ? [] : [{ no: p.no, name: p.name, was: w, now: p.done, needed: p.needed, left: p.left, excess: Math.max(p.done - p.needed, 0), next: p.next }];
+    });
+    return (old?.done ?? 0) === s.done && !parts.length ? []
+      : [{ mo: o.mo || o.key, line: o.line, component: c.component, stage: s.stage, plan: s.plan, was: old?.done ?? 0, now: s.done, left: s.left, parts }];
+  })));
 }
 
 // ---- a TrackRow's line in Change history (lib/domain/audit.ts): papers, attendance, plan rows, fixes and voids ----

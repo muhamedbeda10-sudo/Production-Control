@@ -1,8 +1,7 @@
 "use client";
 
 import { groupAchievement } from "@/lib/domain/achievement";
-import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
-import { MonthPill, planMonthOf } from "@/components/MonthPill";
+import { firstPlanMonth, groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { partsMapHref, traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState } from "react";
@@ -13,8 +12,8 @@ import { Num, PageHead, Soi } from "@/components/ui";
 import { LinePicker } from "@/components/LinePicker";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { MtrNote, NoPartsMapNote, UnplacedShotNote } from "@/components/MtrNote";
-import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { PrintScope } from "@/components/PrintHeader";
+import { ViewTools, matchesFocus, inFocus, quickStatuses, type FocusProps } from "./ViewTools";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, MoreFilters, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
@@ -128,7 +127,7 @@ const STAGE_OPTS = TRACKER_STAGE_ORDER.map((value) => ({ value, label: deptLabel
 type MenuTarget = { kind: "mo"; row: MasterTrackerRow } | { kind: "group"; bom: string; members: MasterTrackerRow[] };
 
 const NO_BOMS: readonly string[] = [];
-export function MasterTrackerTable({
+export function MasterTrackerTable({ account, focus,
   rows,
   hasClosed,
   closedTotal,
@@ -139,7 +138,7 @@ export function MasterTrackerTable({
   papersTo = null,
   countedTo = null,
   shotUnplaced = null,
-}: {
+}: FocusProps & {
   /** The last day the MTR has a delivery on, the newest paper day and the day the figures count to (ISO): the note under
    *  the cards (MtrNote). */
   mtrTo?: string | null;
@@ -223,7 +222,6 @@ export function MasterTrackerTable({
   );
   // the cards talk about ONE stage: the furthest (most downstream) picked one
   const cardStage = stages.at(-1) ?? "";
-  const holdCount = useMemo(() => rows.filter((r) => r.hold.onHold).length, [rows]);
 
   // the monthly plans present in the registry, newest first ("July 2026" labels)
   const months = useMemo(() => {
@@ -235,8 +233,6 @@ export function MasterTrackerTable({
     return [...seen].sort((a, b) => key(b) - key(a)); // unparseable labels sort last
   }, [rows, month]);
   const hasNoMonth = useMemo(() => month === "—" || rows.some((r) => r.months.length === 0), [rows, month]);
-  // the newest plan month listed (or the one picked): its rows carry no month pill, an older month's rows do (#452)
-  const currentMonth = (month && month !== "—" ? month : months[0]) ?? "";
   // the plan's week of the month (the sheet's WEEK column) — offered once any order carries one
   const [week, setWeek] = useSavedFilter("tracker.week");
   const weeks = useMemo(() => {
@@ -255,25 +251,16 @@ export function MasterTrackerTable({
   const madeStages = stages;
   const listed = useMemo(
     () => {
-      const base = filterMasterTracker(rows, { q, month, status, week });
+      const base = filterMasterTracker(rows, { q, month, status: inFocus(status) ? "open" : status, week }).filter(r=>matchesFocus(r,focus,status));
       return hideDone ? base.filter((r) => !masterDoneAt(r, madeStages)) : base;
     },
-    [rows, q, month, status, week, hideDone, madeStages]
+    [focus, rows, q, month, status, week, hideDone, madeStages]
   );
   const noMapRows = useMemo(() => noPartsMapRows(listed, noMap), [listed, noMap]);
   const filtered = noMapOnly ? noMapRows : listed;
   const noMapTag = (bom: string) => hasNoPartsMap(bom, noMap) && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${bom}: its Parts # papers are counted as pieces, never as units — seed it on Admin › Planning library › Parts maps`} />;
 
-  const hasActive = !!(q || month || week || scoped || hideDone || noMapOnly || (status && status !== "open"));
-  const resetFilters = () => { setQ(""); setStatus(""); setMonth(""); setWeek(""); setStage(""); setHideDone(""); setNoMapOnly(false); };
-  const activeFilters: TrackerFilter[] = [];
-  if (q) activeFilters.push({ key: "q", label: "Search", value: q, onClear: () => setQ("") });
-  if (month) activeFilters.push({ key: "month", label: "Plan month", value: month === "—" ? "No month" : month, onClear: () => setMonth("") });
-  if (week) activeFilters.push({ key: "week", label: "Week", value: weeks.find((o) => o.value === week)?.label ?? week, onClear: () => setWeek("") });
-  if (status && status !== "open") activeFilters.push({ key: "status", label: "Status", value: status === "hold" ? "On hold" : status === "closed" ? "Closed" : "All", onClear: () => setStatus("") });
-  for (const s of stageOpts.filter((o) => stages.includes(o.value))) activeFilters.push({ key: s.value, label: "Dept", value: s.label, onClear: () => toggleStage(s.value) });
-  if (noMapOnly) activeFilters.push({ key: "noMap", label: "Only", value: "No parts map", onClear: () => setNoMapOnly(false) });
-  if (hideDone) activeFilters.push({ key: "hideDone", label: "Hide finished", value: madeStages.length ? madeStages.map(deptLabel).join(", ") : "Finished", onClear: () => setHideDone("") });
+  const extraCount = [month, week, scoped, hideDone, noMapOnly].filter(Boolean).length;
 
   // table shape under the stage filter: only the picked columns per item, no Achv.
   // MO, SOI, BOM, KVA, Required lead the row before the per-item stage columns
@@ -307,9 +294,11 @@ export function MasterTrackerTable({
   // the heads' own sort and filter, on what the bar's filters leave; the
   // groups follow them, so a BOM with no row left disappears
   const sheet = useSheet(filtered, SHEET_COLS);
+  const hasActive = sheet.filtered || !!(q || month || week || scoped || hideDone || noMapOnly || (status && status !== "open"));
+  const resetFilters = () => { sheet.clear(); setQ(""); setStatus(""); setMonth(""); setWeek(""); setStage(""); setHideDone(""); setNoMapOnly(false); };
   const sheetRows = sheet.rows;
   // each group's MOs in the fill order, even under a head's sort
-  const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows, planMonthOf), [sheetRows, rows]); // a group row never sums two plan months
+  const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows, (r) => firstPlanMonth({ months: r.months }) ?? ""), [sheetRows, rows]); // a group row never sums two plan months
 
   // the order whose history is open (right-click → History)
   const [historyOf, setHistoryOf] = useState<string | null>(null);
@@ -368,66 +357,62 @@ export function MasterTrackerTable({
 
       <PageHead title="Plan Tracker" sub="One row per order, every stage" />
 
-
       <FilterBar
-        scope={<TrackerScope filters={activeFilters} onReset={resetFilters} />}
         count={sheet.rows.length}
         total={rows.length}
         onReset={resetFilters}
-        showReset={false}
         hasActive={hasActive}
         exportHere={false}
         head={
           <>
             <LinePicker mode="route" />
             <PlanViewToggle value="monthly" />
-            <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / KVA…" settle />
+            <SearchBox value={q} onChange={setQ} placeholder="Search orders…" settle />
           </>
         }
       >
-        <SelectFilter
-          label="Plan month"
-          value={month}
-          onChange={setMonth}
-          options={[
-            ...months.map((m) => ({ value: m, label: m })),
-            ...(hasNoMonth ? [{ value: "—", label: "No month" }] : []),
-          ]}
-        />
-        {/* multi-pick dept toggle: show only the ticked stages' columns */}
-        <div className="col-span-full flex min-w-0 flex-col gap-1 text-sm sm:col-span-1 sm:flex-row sm:items-center sm:gap-1.5">
-          <span className="filter-label max-sm:hidden">Dept</span>
-          <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">
-            {stageOpts.map(deptToggle)}
-          </div>
-        </div>
-        <IconToggle
-          icon={EyeOff}
-          short="Hide done"
-          pressed={hideDone}
-          onClick={() => setHideDone(hideDone ? "" : "1")}
-          label={madeStages.length
-            ? `Hide finished — leave out the orders done at ${madeStages.map(deptLabel).join(" and ")} in full`
-            : "Hide finished — leave out the orders finished in full (painted; the core frame shot blasted). Pick a department to hide what it has finished"}
-        />
-        {/* the filters used now and then, and the table's export, behind one chip (Beda 09-12: one clean bar) */}
-        <MoreFilters withExport active={week ? 1 : 0}>
-          {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
-        </MoreFilters>
         <FilterSelect
           label="Status"
           value={status || "open"}
           emptyValue="open"
           onChange={(v) => setStatus(v === "open" ? "" : v)}
           options={[
-            { value: "open", label: "Open" },
+            { value: "open", label: "Open" }, ...quickStatuses,
             { value: "closed", label: `Closed (${closedTotal})` },
-            { value: "hold", label: `On hold (${holdCount})` },
             { value: "all", label: "All" },
           ]}
         />
+        {account && <ViewTools account={account} line="TR"/>}
+        <MoreFilters withExport active={extraCount}>
+          <SelectFilter
+            label="Plan month"
+            value={month}
+            onChange={setMonth}
+            options={[
+              ...months.map((m) => ({ value: m, label: m })),
+              ...(hasNoMonth ? [{ value: "—", label: "No month" }] : []),
+            ]}
+          />
+          {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
+          {/* multi-pick dept toggle: show only the ticked stages' columns */}
+          <div className="filter-departments">
+            <span className="filter-label">Department</span>
+            <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">
+              {stageOpts.map(deptToggle)}
+            </div>
+          </div>
+          <IconToggle
+            icon={EyeOff}
+            short="Hide done"
+            pressed={hideDone}
+            onClick={() => setHideDone(hideDone ? "" : "1")}
+            label={madeStages.length
+              ? `Hide finished — leave out the orders done at ${madeStages.map(deptLabel).join(" and ")} in full`
+              : "Hide finished — leave out the orders finished in full (painted; the core frame shot blasted). Pick a department to hide what it has finished"}
+          />
+          <button type="button" className="chip-toggle" aria-pressed={noMapOnly} onClick={() => setNoMapOnly(!noMapOnly)}>No parts map</button>
+        </MoreFilters>
       </FilterBar>
-
 
       {/* per-component plan progress — remaining / of total / execution % (display only) */}
       {/* the cards share the page's width between them */}
@@ -442,9 +427,8 @@ export function MasterTrackerTable({
         <NoPartsMapNote rows={noMapRows} only={noMapOnly} toggle={() => setNoMapOnly(!noMapOnly)} />
       </TrackerLegend>
 
-
       <TableFrame card sheet={sheet} className={`print-flow print-fit print-tracker ${stageCols > 12 ? "print-tight" : ""} erp-scroll overflow-auto md:shrink md:min-h-0`} density="own">
-        <table className="erp-table grid-lines w-full border-collapse" data-cols-named>
+        <table className="erp-table grid-lines w-full border-collapse lv-sheet" data-cols-named>
           <thead className="sticky top-0 z-10">
             <tr>
               {show("mo") && <th rowSpan={2} className={`p-2 text-left stick`} style={idLayout.at.mo}>MO<SheetButton col="mo" name="MO" /></th>}
@@ -533,7 +517,6 @@ export function MasterTrackerTable({
                     {(() => {
                       const pills = (
                         <>
-                          <MonthPill months={gMonth ? [gMonth] : []} current={currentMonth} />
                           <Badge title={`${members.length} MOs share this BOM${gMonth ? ` in ${gMonth}` : ""}`}>{members.length} MOs</Badge>
                           {urgentCount > 0 && <RowMark kind="urgent" title={`${urgentCount} urgent`} count={urgentCount} />}
                           {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this BOM is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
@@ -754,7 +737,6 @@ export function MasterTrackerTable({
                 {(() => {
                   const badges = (
                     <>
-                  <MonthPill months={r.months} current={currentMonth} />
                   {r.priority && <Star size={12} className="shrink-0 fill-[var(--warn-fg)] text-[var(--warn-fg)]" aria-label="Priority order" />}
                   {r.months.length > 1 && (
                     <Badge title={`Carried across ${r.months.length} monthly plans: ${r.months.join(" · ")}`} tone="warning" icon={<Repeat size={10} />}>
@@ -887,7 +869,7 @@ const STAGE_TITLE: Partial<Record<string, string>> = {
   Welding: `Welding — ${RECORDED_WORDS}`,
   ShotBlast: `Shot Blast — after welding; the core frame's last stage, the other parts' before painting. ${RECORDED_WORDS}`,
   Painting: `Painting — ${RECORDED_WORDS}`,
-  Delivered: `Delivered — what was handed over to PF01. ${RECORDED_WORDS}`,
+  Delivered: `Delivered — units supplied to Area 2 on the MTR (SF01 → PF01, the hourly sync). ${RECORDED_WORDS}`,
 };
 function StageHead({ stage, item, end = false }: { stage: string; item: Item; /** The component's last column: its border after it. */ end?: boolean }) {
   // The sub-header wears its ITEM's wash like the numbers under it, so the

@@ -22,13 +22,13 @@ describe.skipIf(!URL)("the audit log on a real database (#289)", () => {
   });
   afterAll(async () => { await db?.$disconnect(); });
 
-  it("a worker's add and change name their actor; a reason given reaches the trigger's row", async () => {
-    const w = await db.worker.create({ data: { empId: `E-${tag}`, name: `Worker ${tag}` } });
-    await D.withAuditReason("Moved to nights", () => db.$transaction(async (tx) => tx.worker.update({ where: { id: w.id }, data: { usualShift: "S11" } })));
-    const log = await logOf("Worker", w.id);
-    expect(log.map((r) => [r.action, r.actorId, r.actorName, r.subject, r.changed, r.reason])).toEqual([
-      ["insert", 7, "Mona", `Worker ${tag}`, [], null],
-      ["update", 7, "Mona", `Worker ${tag}`, ["usualShift"], "Moved to nights"],
+  it("a row's add and change name their actor; a reason given reaches the trigger's row", async () => {
+    const site = await db.site.create({ data: { code: `R-${tag}`, name: "Hall" } });
+    await D.withAuditReason("Renamed", () => db.$transaction(async (tx) => tx.site.update({ where: { id: site.id }, data: { name: "Hall 2" } })));
+    const log = await logOf("Site", site.id);
+    expect(log.map((r) => [r.action, r.actorId, r.actorName, r.changed, r.reason])).toEqual([
+      ["insert", 7, "Mona", [], null],
+      ["update", 7, "Mona", ["name"], "Renamed"],
     ]);
   });
 

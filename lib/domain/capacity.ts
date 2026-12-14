@@ -88,12 +88,38 @@ export interface CapStepIn {
   active: boolean;
 }
 
+/** The plan line whose management target a Capacity item takes (#628 phase 2: one line target, Beda 14-12): the
+ *  transformers' assemblies = TX (a unit is one of each), USS / PSS = their own, the meter boxes (DMB / SMB) = MB;
+ *  anything else (FP) has none. */
+export function targetLineOfItem(line: string, code: string): "TX" | "USS" | "PSS" | "MB" | null {
+  const c = code.toUpperCase();
+  if (line === "TR") return "TX";
+  if (c === "USS" || c === "PSS") return c;
+  if (c === "DMB" || c === "SMB" || c === "MB") return "MB";
+  return null;
+}
+
+/** Each item's target a day from the lines' management targets (LineTarget): a transformer assembly = the TX target;
+ *  a line with several items (MB: DMB + SMB) shares its target equally among its active ones; none = 0. */
+export function itemTargets(items: readonly Pick<CapItemIn, "id" | "line" | "code" | "active">[], lineTargets: Readonly<Record<string, number | null>>): Map<number, number> {
+  const shareOf = new Map<string, number>();
+  for (const i of items) {
+    const l = targetLineOfItem(i.line, i.code);
+    if (i.active && l && l !== "TX") shareOf.set(l, (shareOf.get(l) ?? 0) + 1);
+  }
+  return new Map(items.map((i) => {
+    const l = targetLineOfItem(i.line, i.code), t = l ? lineTargets[l] ?? 0 : 0;
+    return [i.id, !i.active || !l || !t ? 0 : l === "TX" ? t : Math.round((t / (shareOf.get(l) ?? 1)) * 10) / 10];
+  }));
+}
+
 export interface CapItemIn {
   id: number;
   line: string;
   code: string;
   name: string;
   active: boolean;
+  /** The management target a day, from the line's (itemTargets; ADR 0088): never typed on the item. */
   targetPerDay: number;
   steps: CapStepIn[];
 }
@@ -104,10 +130,6 @@ export interface CapLabourIn {
   mhPerDay: number | null;
   /** The attendance's average man-hours a day over its last recorded days (the engine's rows), or null. */
   measured: number | null;
-  /** Active workers of the pool. */
-  headcount: number;
-  /** The day shift's hours (Settings). */
-  shiftHours: number;
   /** The man-hours of one day's attendance, when the capacity is read for that day (#531): they replace every other
    *  figure; none = the pool's usual figure. */
   day?: number | null;
@@ -162,7 +184,7 @@ export function machineHoursPerDay(m: CapMachineIn): number {
   return m.active ? Math.max(0, m.units) * machineDayHours(m) : 0;
 }
 
-export type LabourBasis = "day" | "set" | "measured" | "headcount" | "none";
+export type LabourBasis = "day" | "set" | "measured" | "none";
 
 /** A labour pool's man-hours a day and where the figure comes from (a day's own attendance first, when one is read). */
 export function labourHoursPerDay(l: CapLabourIn | undefined): { hours: number; basis: LabourBasis } {
@@ -170,7 +192,6 @@ export function labourHoursPerDay(l: CapLabourIn | undefined): { hours: number; 
   if (l.day !== undefined && l.day !== null && l.day >= 0) return { hours: l.day, basis: "day" };
   if (l.mhPerDay !== null && l.mhPerDay >= 0) return { hours: l.mhPerDay, basis: "set" };
   if (l.measured !== null && l.measured > 0) return { hours: l.measured, basis: "measured" };
-  if (l.headcount > 0 && l.shiftHours > 0) return { hours: l.headcount * l.shiftHours, basis: "headcount" };
   return { hours: 0, basis: "none" };
 }
 
@@ -362,8 +383,11 @@ export function loadDemands(model: CapModel, demands: CapDemand[]): Loaded {
 
 export interface ResourceLoad extends CapResource {
   loadHours: number;
-  /** load / capacity; null when the resource has no capacity. */
+  /** load / capacity; null when the resource has no capacity ("No capacity"). */
   util: number | null;
+  /** The same in minutes (brief part 14, Resource Load): required run + setup minutes, net available minutes, and the
+   *  deficit = max(0, required − available) (600 required on 480 available = 125 %, 120 minutes short). */
+  requiredMin: number; availableMin: number; deficitMin: number;
 }
 
 function summarise(loaded: Loaded, days = 1): ResourceLoad[] {
@@ -373,7 +397,8 @@ function summarise(loaded: Loaded, days = 1): ResourceLoad[] {
     .map((r) => {
       const loadHours = (total.get(r.key) ?? 0) / 60;
       const cap = r.hoursPerDay * days;
-      return { ...r, loadHours: r2(loadHours), util: cap > 0 ? Math.round((loadHours / cap) * 1000) / 1000 : null };
+      const requiredMin = Math.round(loadHours * 60), availableMin = Math.round(cap * 60);
+      return { ...r, loadHours: r2(loadHours), util: cap > 0 ? Math.round((loadHours / cap) * 1000) / 1000 : null, requiredMin, availableMin, deficitMin: Math.max(0, requiredMin - availableMin) };
     })
     .sort((a, b) => (a.kind === b.kind ? a.label.localeCompare(b.label) : a.kind === "machine" ? -1 : 1));
 }
@@ -456,14 +481,20 @@ export function dailyCapacity(model: CapModel, mix: MixLine[]): DailyResult {
   const utilOf = new Map(resources.map((r) => [r.key, r.util]));
   const items: ItemDaily[] = model.items.filter((i) => i.active).map((i) => {
     const m = mix.find((x) => x.line === i.line && x.code === i.code);
-    const target = m?.qty ?? 0;
-    const di = demands.findIndex((d) => d.line === i.line && d.code === i.code);
-    let worst = 1;
-    if (di >= 0) for (const k of loaded.perDemand[di].keys()) { const u = utilOf.get(k); if (u === null) worst = Infinity; else if (u !== undefined) worst = Math.max(worst, u); }
-    const costed = di < 0 || loaded.perDemand[di].size > 0;
+    // Multiple entries (including a TX plus extra tanks) all load this item's resources.
+    let target = 0, expected = 0;
+    let costed = true;
+    demands.forEach((d, index) => {
+      if (d.line !== i.line || d.code !== i.code) return;
+      target += d.qty;
+      const loads = loaded.perDemand[index];
+      if (!loads.size) costed = false;
+      let worst = 1;
+      for (const key of loads.keys()) worst = Math.max(worst, utilOf.get(key) ?? Infinity);
+      expected += d.qty / worst;
+    });
     const alone = maxOf(model, [{ ref: "alone", line: i.line, code: i.code, kva: m?.kva ?? null, fg: m?.fg ?? null, qty: 1 }]);
-    const expected = !costed ? null : Number.isFinite(worst) ? Math.floor((target / worst) * 10) / 10 : 0;
-    return { line: i.line, code: i.code, name: i.name, target, expected, maxAlone: alone.max, limitedBy: alone.by };
+    return { line: i.line, code: i.code, name: i.name, target, expected: costed ? Math.floor(expected * 10 + 1e-9) / 10 : null, maxAlone: alone.max, limitedBy: alone.by };
   });
   // a complete unit is one of each assembly — the transformers' only: an LV
   // order is one item (a USS, a meter box), never a set of them
@@ -701,7 +732,7 @@ export interface WhatIfOrder {
 
 export interface SimInput {
   lines: string[];
-  /** Only orders the plan puts in this week of their month ("WEEK 2"); null = all. */
+  /** Only orders in the selected weekly delivery plan ("WEEK 49"); null = all. */
   planWeek: string | null;
   urgentOnly: boolean;
   /** Only these MOs; empty = every open order that passes the rest. */
@@ -715,19 +746,30 @@ export interface SimInput {
 
 export const MAX_SIM_DAYS = 60;
 
+// Form values are quantities. The more permissive parseKva also reads free-text order descriptions.
+function inputKva(raw: unknown) {
+  const text = String(raw ?? "").trim();
+  if (!text) return null;
+  const n = readCapNumber(text.replace(/\s*kva$/i, ""), 0, Number.MAX_SAFE_INTEGER);
+  return n && n > 0 ? n : NaN;
+}
+
 /** The day's mix out of what the screen or a caller sent — quantities as
  *  typed ("2,5", "1,200") or numbers; the transformers at the kVA given
  *  ("630 kVA"), when one is. Null for no mix (the targets); the refusal as a string. */
 export function parseMix(raw: unknown, kvaRaw: unknown): { mix: MixLine[] | null; kva: number | null } | string {
-  const kva = parseKva(typeof kvaRaw === "number" || typeof kvaRaw === "string" ? kvaRaw : null);
+  const kva = inputKva(kvaRaw);
+  if (Number.isNaN(kva)) return "Enter a positive transformer kVA.";
   if (!Array.isArray(raw) || raw.length === 0) return { mix: null, kva };
+  if (raw.length > 100) return "Enter at most 100 mix lines.";
   const mix: MixLine[] = [];
-  for (const m of raw.slice(0, 100) as Record<string, unknown>[]) {
+  for (const m of raw as Record<string, unknown>[]) {
     if (!m || typeof m !== "object") return "Invalid mix.";
     const code = String(m.code ?? "").trim().toUpperCase();
     const qty = readCapNumber(String(m.qty ?? ""), 0, 100000) ?? 0;
     if (Number.isNaN(qty)) return `${code} a day: a number from 0 to 100000.`;
     const line = String(m.line ?? "");
+    if (!isShopLine(line) || !code) return "A mix row needs a line and an item.";
     const itemKva = line === "TR" && kva !== null ? kva : parseKva(m.kva as string | number | null);
     for (const c of unitSteps(line, code)) mix.push({ line, code: c, qty, kva: itemKva, fg: m.fg ? String(m.fg) : null });
   }
@@ -745,18 +787,23 @@ export function parseSimInput(raw: unknown, todayISO: string): SimInput | string
   if (!parseISODate(startISO)) return "The start day is a date (YYYY-MM-DD).";
   const days = o.days === undefined ? 6 : Number(o.days);
   if (!Number.isInteger(days) || days < 1 || days > MAX_SIM_DAYS) return `The horizon is 1 to ${MAX_SIM_DAYS} working days.`;
-  const mos = Array.isArray(o.mos) ? [...new Set(o.mos.map((m) => String(m).trim()).filter(Boolean))].slice(0, 500) : [];
+  const mos = Array.isArray(o.mos) ? [...new Set(o.mos.map((m) => String(m).trim()).filter(Boolean))] : [];
+  if (mos.length > 500) return "Select at most 500 manufacturing orders.";
+  if (Array.isArray(o.whatIf) && o.whatIf.length > 50) return "Add at most 50 what-if orders.";
   const whatIf: WhatIfOrder[] = [];
-  for (const w of Array.isArray(o.whatIf) ? (o.whatIf as Record<string, unknown>[]).slice(0, 50) : []) {
-    const qty = Number(w?.qty);
+  for (const w of Array.isArray(o.whatIf) ? (o.whatIf as Record<string, unknown>[]) : []) {
+    const qty = readCapNumber(String(w?.qty ?? ""), 0, 100000) ?? 0;
     const line = String(w?.line ?? "");
     const code = String(w?.code ?? "").trim().toUpperCase();
     if (!isShopLine(line) || !code) return "A what-if order needs its line and item.";
     if (!Number.isFinite(qty) || qty <= 0 || qty > 100000) return `What-if ${code}: the quantity is a number above 0.`;
     const fg = typeof w?.fg === "string" && w.fg.trim() ? w.fg.trim() : null;
-    whatIf.push({ line, code, qty, kva: parseKva(w?.kva as string | number | null), fg });
+    const kva = line === "TR" ? inputKva(w?.kva) : null;
+    if (Number.isNaN(kva)) return "Enter a positive transformer kVA.";
+    whatIf.push({ line, code, qty, kva, fg: line === "TR" ? null : fg });
   }
   const planWeek = cleanPlanWeek(o.planWeek);
+  if (planWeek && !/^WEEK ([1-9]|[1-4][0-9]|5[0-3])$/.test(planWeek)) return "Choose one weekly plan from 1 to 53.";
   return { lines, planWeek, urgentOnly: o.urgentOnly === true, mos, whatIf, whatIfFirst: o.whatIfFirst === true, startISO, days };
 }
 

@@ -147,30 +147,6 @@ export function deptMoveRefusal(from: string, to: string, records: number): stri
   return `This machine has ${records} record(s) in ${from === "Cut" ? "Fabrication" : from} — it stays in that department. Put it in a work centre of ${from === "Cut" ? "Fabrication" : from}, or add a new machine.`;
 }
 
-/** One worker of a machine's crew as a save sends it. */
-export interface CrewPick {
-  workerId: number;
-  main: boolean;
-}
-
-/** The crew out of the form's JSON — null when it cannot be read. A worker
- *  listed twice counts once (main if either says so). */
-export function parseCrew(json: string): CrewPick[] | null {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(json || "[]");
-  } catch {
-    return null;
-  }
-  if (!Array.isArray(raw) || raw.length > 500) return null;
-  const byWorker = new Map<number, boolean>();
-  for (const r of raw as Record<string, unknown>[]) {
-    const id = Number(r?.workerId);
-    if (!Number.isInteger(id) || id <= 0) return null;
-    byWorker.set(id, (byWorker.get(id) ?? false) || r?.main === true);
-  }
-  return [...byWorker].map(([workerId, main]) => ({ workerId, main }));
-}
 
 /** How a centre's or a machine's place reads: "ATC · Laser & punch cutting". */
 export function placeLabel(site: string | null | undefined, center: string | null | undefined): string {

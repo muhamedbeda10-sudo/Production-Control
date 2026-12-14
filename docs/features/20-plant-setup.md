@@ -16,12 +16,9 @@ A machine is never deleted: it is deactivated, and leaves the shift log's lists,
 A machine with records keeps its department (`deptMoveRefusal`): it moves to another centre of the same department only, so its records stay where they were counted.
 The page counts the Fabrication machines with no plan code yet.
 
-**Who works it** (`WorkerMachine`): a machine's popup keeps its standing crew — any active worker, searched by name, ID or section, each marked **Main** where the machine is his own.
-A worker has one main machine at most (a unique index); made main on one, he stops being main on his other.
-A worker's card on Production Workers lists his machines, the main one first.
-The day's attendance stays the shift log's: the crew is who works the machine as a rule, not who came today.
+**Shift hours** (an admin): what the day and night shifts and their overtime are worth, and the plant's days off, set on this page (`ShiftHoursForm`; it moved here from the Production workers list, which left the app with its `Worker` / `WorkerMachine` tables in #628 phase 4: no figure read them; attendance is the papers').
 
 **What the migration placed** (`20261203170000_plant_setup`): one place, **ATC plant**; a work centre for each department and kind of work the machines carried (Laser & punch cutting, Tube laser, Fin folding, Roll blanking, Bending, Shot blast, Paint lines), each machine in its own; the plan codes the cutting-plan library names without doubt — `HEG` (B4-18, the tube laser), `GR` (B4-16, roll blanking), `FIN` (B5-02, 1.2–1.5 mm) — and 1–16 mm on the two Bodors (B4-10, B4-09).
 The Bodors', punches' and GF lasers' plan codes are left for the planner: the library's BOD1/BOD2, PUN1–PUN4 and GF do not say which asset each one is.
 
-**Change history.** Every change to the four tables is in the audit log (the `audit_rows` trigger): a place, a work centre, a machine, a machine's crew — with who made it and what each field was before and after.
+**Change history.** Every change to the four tables is in the audit log (the `audit_rows` trigger): a place, a work centre, a machine — with who made it and what each field was before and after.

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { appNav, navHere, navSearchPages, type NavAccess, type NavLocation } from "./appNav";
 import { matchPages } from "./globalSearch";
 
-const ALL_PERMS = ["welding.edit", "tracker.shp", "painting.edit", "tracker.delivered", "lv.punching", "lv.bending", "lv.painting", "plant.manage", "workers.manage"];
+const ALL_PERMS = ["welding.edit", "tracker.shp", "painting.edit", "tracker.delivered", "lv.punching", "lv.bending", "lv.painting", "plant.manage"];
 const owner: NavAccess = { canSee: () => true, isAdmin: true, isOwner: true, perms: ALL_PERMS };
 const at = (pathname: string, more: Partial<NavLocation> = {}): NavLocation => ({ pathname, line: "TR", ...more });
 const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.includes(href);
@@ -11,9 +11,9 @@ const pagesOf = (a: NavAccess, loc = at("/tracker")) => appNav(a, loc).map((s) =
 describe("appNav: the approved map (spec #103)", () => {
   it("ADR 0078: offers the owner the two priorities, then Setup, and no assistant", () => {
     expect(pagesOf(owner)).toEqual([
-      ["tracking", ["Dashboard", "Plan Tracker", "Trace", "Log", "Shifts", "Closing"]],
+      ["tracking", ["Dashboard", "Plan Tracker", "Assembly readiness", "Trace", "Closing", "Log", "Shifts", "Data quality"]],
       ["planning", ["Orders", "Plans", "Machine plan", "Capacity"]],
-      ["setup", ["Plant", "Planning library", "Users", "Change history"]],
+      ["setup", ["Plant Setup", "Planning library", "Users", "Change history"]],
     ]);
   });
 
@@ -24,7 +24,7 @@ describe("appNav: the approved map (spec #103)", () => {
   it("keeps what were menu entries as views of a page", () => {
     const views = (label: string) => appNav(owner, at("/tracker")).flatMap((s) => s.pages).find((p) => p.label === label)!.views.map((v) => v.label);
     expect(views("Closing")).toEqual(["Waiting", "Closed"]);
-    expect(views("Plant")).toEqual(["Machines", "Workers"]);
+    expect(views("Plant Setup")).toEqual([]); // one view: the Workers list left in #628 phase 4
     expect(views("Planning library")).toEqual([]); // one view: the planner's Database left with ADR 0043 (#418)
     expect(views("Users")).toEqual(["Accounts", "Feature flags"]);
     expect(views("Shifts")).toEqual(["Attendance", "Machine stops"]);
@@ -41,13 +41,13 @@ describe("appNav: the approved map (spec #103)", () => {
 describe("appNav: what an account may open", () => {
   it("an admin who is not the owner has no Users page", () => {
     const admin = appNav({ ...owner, isOwner: false }, at("/tracker")).find((s) => s.id === "setup")!;
-    expect(admin.pages.map((p) => p.label)).toEqual(["Plant", "Planning library", "Change history"]);
+    expect(admin.pages.map((p) => p.label)).toEqual(["Plant Setup", "Planning library", "Change history"]);
   });
 
   it("leaves out a screen switched off, and a page opens on the view that is left", () => {
     const nav = appNav({ ...owner, canSee: hiding("/closeout", "/trace", "/log") }, at("/tracker"));
     const tracking = nav.find((s) => s.id === "tracking")!;
-    expect(tracking.pages.map((p) => p.label)).toEqual(["Dashboard", "Plan Tracker", "Shifts", "Closed dashboard"]);
+    expect(tracking.pages.map((p) => p.label)).toEqual(["Dashboard", "Plan Tracker", "Assembly readiness", "Closed dashboard", "Shifts", "Data quality"]);
     expect(tracking.pages[3]).toMatchObject({ href: "/dashboards/closeout", views: [] });
   });
 
@@ -68,7 +68,7 @@ describe("appNav: what an account may open", () => {
   it("with Planning closed to the account, its pages are gone", () => {
     const nav = appNav({ ...owner, canSee: hiding("/planner", "/admin/library") }, at("/tracker"));
     expect(nav.find((s) => s.id === "planning")!.pages.map((p) => p.label)).toEqual(["Orders", "Machine plan", "Capacity"]);
-    expect(nav.find((s) => s.id === "setup")!.pages.map((p) => p.label)).toEqual(["Plant", "Users", "Change history"]);
+    expect(nav.find((s) => s.id === "setup")!.pages.map((p) => p.label)).toEqual(["Plant Setup", "Users", "Change history"]);
   });
 });
 
@@ -81,7 +81,7 @@ describe("navHere: the section, page and view of an address", () => {
   it("lights a view's page and the view", () => {
     expect(here(at("/dashboards/closeout"))).toEqual(["tracking", "Closing", "Closed"]);
     expect(here(at("/closeout"))).toEqual(["tracking", "Closing", "Waiting"]);
-    expect(here(at("/admin/workers"))).toEqual(["setup", "Plant", "Workers"]);
+    expect(here(at("/admin/plant"))).toEqual(["setup", "Plant Setup", null]);
   });
 
   it("reads the planner's page from the frame's address", () => {
@@ -130,7 +130,7 @@ describe("navSearchPages: every page and view by a name of its own", () => {
 
   it("finds a view by the name its page's switch shows", () => {
     const first = (text: string) => matchPages(found, text)[0]?.href;
-    expect(first("machines")).toBe("/admin/plant");
+    expect(first("plant setup")).toBe("/admin/plant");
     expect(first("accounts")).toBe("/admin/users");
     expect(first("waiting")).toBe("/closeout");
   });

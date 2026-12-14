@@ -1,5 +1,8 @@
 import "server-only";
 import { UserError } from "@/lib/server/errors";
+import { prisma } from "@/lib/db";
+import { actorOf } from "@/lib/server/access";
+import { importPlannerPlan, planImportText } from "@/lib/server/cutPlan";
 import { planner, plannerAcceptRefusal, plannerAccepted, plannerBadNestDays, plannerPost, plannerReplan } from "@/lib/server/plannerApi";
 import { engineDayLabel, fitRefusal, LEAD_DAYS, NEST_METHOD_LABEL, PLAN_METHODS, PLAN_METHOD_LABEL, planLineText, releasePasses, type FitSettings } from "@/lib/domain/plannerAdvice";
 import { layoutDays, layoutKey, tidyLayout } from "@/lib/domain/dayLayout";
@@ -161,6 +164,32 @@ const acceptPlan: ActionDef<{ path: string }> = {
   },
 };
 
+// ---------------------------------------------------------------- #633 an accepted plan onto the machines
+
+const planOnMachines: ActionDef<{ path: string }> = {
+  name: "propose_plan_on_machines", title: "Bring a plan onto the machines", access: "machinePlan.import",
+  description: "PROPOSE bringing an ACCEPTED plan into the Machine plan (TR), as Machine plan → From Planning does: its lines go on the machines of their plan codes, and the older plans of its days are closed (their cut pieces carried). A re-plan comes in only after the day the plan it re-planned keeps. It changes nothing by itself: it shows the person an approval card; brought in only when they tap Approve, as them.",
+  schema: { type: "object", additionalProperties: false, required: ["path"], properties: { path: PATH } },
+  async prepare(input) {
+    const p = await builtPlan(input.path);
+    if (typeof p === "string") return p;
+    if ((await plannerAccepted(input.path)) !== true) return "Only an accepted plan comes onto the machines: accept it first (propose_accept_plan).";
+    const on = await prisma.cutPlan.findFirst({ where: { plannerPath: input.path }, select: { active: true } });
+    if (on?.active) return `${p.name} is on the machines already.`;
+    return {
+      title: `Bring ${p.name} onto the machines`,
+      summary: "As Machine plan → From Planning: its lines on their machines, the papers tick them; older plans of its days are closed (read-only).",
+      changes: [{ label: "Machine plan", before: on ? "taken off before" : "not on the machines", after: p.name }],
+      risk: "high",
+      snapshot: { mtime: p.mtime },
+    };
+  },
+  recheck: planUnchanged,
+  async execute(input, by) {
+    return `${planImportText(await importPlannerPlan(input.path, actorOf(by).name))} — by ${by.name} through the API.`;
+  },
+};
+
 // ---------------------------------------------------------------- #518 (ADR 0072) an accepted plan planned again
 
 const replanPlan: ActionDef<{ path: string }> = {
@@ -314,7 +343,7 @@ interface PlanDays { days: string[] }
 
 const nestDays: ActionDef<NestInput> = {
   name: "propose_nest_days", title: "Nest days of a plan", access: "planning.plan",
-  description: "PROPOSE nesting chosen days of a built plan (accepted or not), as Planning → the plan → Generate nesting does (ADR 0046): each day keeps its units; a day's nesting may pull pieces of later days ahead. It changes nothing by itself: it shows the person an approval card; the nesting runs only when they tap Approve (minutes per day), and only while the plan stays as it is. Without days, every day of the plan. Read the result after with get_planner_plans then get_plan_nesting on the new nesting build.",
+  description: "PROPOSE nesting chosen days of a built plan (accepted or not), as Planning → the plan → Generate nesting does (ADR 0046): each day keeps its units; a day's nesting may pull pieces of later days ahead. It changes nothing by itself: it shows the person an approval card; the nesting runs only when they tap Approve (minutes per day), and only while the plan stays as it is. Without days, every day of the plan. Read the result after with get_planner_plans then get_plan_nest_use on the new nesting build.",
   schema: {
     type: "object", additionalProperties: false, required: ["path"],
     properties: { path: PATH, days: { type: "array", minItems: 1, maxItems: 14, items: { type: "string", format: "date" }, description: "The plan's days to nest (YYYY-MM-DD)." } },
@@ -347,4 +376,4 @@ const nestDays: ActionDef<NestInput> = {
   },
 };
 
-export const PLANNER_ACTION_TOOLS = [proposeTool(buildPlan), proposeTool(acceptPlan), proposeTool(replanPlan), proposeTool(buildManualPlan), proposeTool(batchSizes), proposeTool(nestDays)] as const;
+export const PLANNER_ACTION_TOOLS = [proposeTool(buildPlan), proposeTool(acceptPlan), proposeTool(replanPlan), proposeTool(planOnMachines), proposeTool(buildManualPlan), proposeTool(batchSizes), proposeTool(nestDays)] as const;

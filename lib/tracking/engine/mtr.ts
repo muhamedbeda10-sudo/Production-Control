@@ -58,13 +58,14 @@ export function mtrSupplyOf(ctx: MtrSupplyOfDeps) {
     const k = lc(trimS(col(o.row, PLAN.TX.soi))), a = (soiBoms[k] = soiBoms[k] || []); if (a.indexOf(lc(o.bom)) < 0) a.push(lc(o.bom));
     bomName[lc(o.bom)] = o.bom;
   });
+  const mtrUnmapped: Sums = {}; // the MTR item names no library MTR item maps to a component, through the report day: counted nowhere
   const mtrTo: Sums = {}, mtrBefore: Sums = {}, mtrPre: Sums = {}, mtrPreM: Sums = {}; let mtrMax: number | null = null; const mtrRev: MtrReview[] = []; // mtrPre: supplied before tracking started (part of the opening); mtrPreM: before the report month
   let REV_FROM: number|null = null; // the review block looks back to the first day of the month before the report month
   if (rdNum) { const pm = ymd(MS! - 1); REV_FROM = serialOfYmd(pm[0], pm[1], 1); }
   I.mtr.forEach(function (m) {
     const A = m.date; if (isNum(A)) mtrMax = mtrMax === null ? A : Math.max(mtrMax, A);
     if (!isNum(A) || !rdNum) return; // any line in the MTR sheet = delivered, Ready or Done (Beda 05-12 18:43)
-    const part = mtrMap[lc(trimS(m.item))]; if (part === undefined || blank(part)) return;
+    const part = mtrMap[lc(trimS(m.item))]; if (part === undefined || blank(part)) { if (A <= RD && isNum(m.qty)) addTo(mtrUnmapped, trimS(m.item) || '(no product)', m.qty); return; }
     const soi = trimS(m.soi), boms = soiBoms[lc(soi)], mb = msnBom(m.msn, boms), key = soi + '|' + str(part) + '|' + mb.bom;
     if (A <= RD) addTo(mtrTo, key, m.qty);
     if (A < RD) addTo(mtrBefore, key, m.qty);
@@ -72,5 +73,5 @@ export function mtrSupplyOf(ctx: MtrSupplyOfDeps) {
     if (A < MS!) addTo(mtrPreM, key, m.qty);
     if (A <= RD && A >= REV_FROM! && boms && mb.flag && isNum(m.qty)) mtrRev.push({ d: A, soi: soi, msn: trimS(m.msn), part: str(part), q: m.qty, mtr: trimS(m.mtrNo), flag: mb.flag, bom: mb.bom, boms: boms });
   });
-  return { mtrPre, mtrPreM, mtrBefore, mtrTo, mtrMax, REV_FROM, soiBoms, bomName, mtrRev };
+  return { mtrPre, mtrPreM, mtrBefore, mtrTo, mtrMax, REV_FROM, soiBoms, bomName, mtrRev, mtrUnmapped };
 }

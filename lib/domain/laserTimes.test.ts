@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitLaser, MIN_DAYS, type LaserDay } from "./laserTimes";
+import { fitLaser, laserUse, MIN_DAYS, type LaserDay } from "./laserTimes";
 
 // A laser that cuts at `pct` % of its parameter speed and handles a sheet in `h` minutes, on days of different work.
 function days(pct: number, h: number, n: number, noise = (_: number) => 0): LaserDay[] {
@@ -51,5 +51,14 @@ describe("how long the lasers really take (#526, ADR 0068)", () => {
     expect(f.left.map((x) => x.why)).toEqual([expect.stringMatching(/could not be timed/), expect.stringMatching(/attendance/), expect.stringMatching(/no piece/)]);
     expect(f.propose).toBeNull();
   });
-});
 
+  it("#628 phase 5: availability and utilisation at Plant setup's figures", () => {
+    const d = days(35, 6, 4);
+    const u = laserUse(d, { speedPct: 35, handlingMin: 6 })!;
+    expect(u.days).toBe(4);
+    expect(u.stopMin).toBe(120);
+    expect(u.availability).toBeCloseTo((u.workMin - 120) / u.workMin, 6);
+    expect(u.utilisation).toBeCloseTo(1, 6);
+    expect(laserUse([], { speedPct: 35, handlingMin: 6 })).toBeNull();
+  });
+});

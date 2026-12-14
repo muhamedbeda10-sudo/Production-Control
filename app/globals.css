@@ -1831,15 +1831,7 @@ main table.grid-lines tbody td { border-bottom-color: var(--grid-line); }
 main table.grid-lines td.border-border-strong, main table.grid-lines th.border-border-strong { border-right-color: var(--grid-strong); }
 
 /* Tracker controls remain readable above the sheet, including on phones. */
-.tracker-filter {
-  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
-  min-height: 30px; padding: 3px 9px; border: 1px solid var(--border-strong);
-  border-radius: 999px; background: var(--surface); color: var(--foreground);
-  font-size: 12px; font-weight: 600; cursor: pointer;
-}
-.tracker-filter:hover { background: var(--brand-light); border-color: var(--brand); }
-.tracker-filter:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
-.tracker-view > .tracker-scope, .tracker-view > .print-keep, .tracker-view > .toolbar { flex-shrink: 0; }
+.tracker-view > .print-keep, .tracker-view > .toolbar { flex-shrink: 0; }
 /* The same component swatch and scale on the monthly and weekly summaries. */
 .tracker-progress {
   border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm);
@@ -1868,7 +1860,6 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 @media (max-width: 639px) {
   .tracker-progress { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tracker-metric { padding: 10px; }
-  .tracker-filter { min-height: 36px; }
 }
 @media screen {
   .tracker-view table.grid-lines :is(td, th) { border-right-color: color-mix(in srgb, var(--grid-line) 55%, transparent); }
@@ -2006,51 +1997,6 @@ html.ai-modal { overflow: hidden; }
 .resize-handle:hover::after, html.ai-resizing .ai-pop-dock .resize-handle::after { background: var(--brand); }
 .resize-handle:focus-visible { outline: none; }
 .resize-handle:focus-visible::after { background: var(--brand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 30%, transparent); }
-
-/* ---- the inbox's popups (components/InboxAlerts): under the bell until read ----
-   over the page, under the bar (z-30) — its menus, the phone drawer and the
-   chat's window live in the bar, so they cover the cards — and under the
-   assistant's and the inbox's windows */
-.inbox-alerts {
-  position: fixed; top: 60px; right: calc(var(--sp-4) + var(--ai-dock-push, 0px)); z-index: 29;
-  width: min(400px, calc(100vw - 2 * var(--sp-3)));
-  max-height: calc(100dvh - 76px); overflow-y: auto;
-  display: flex; flex-direction: column; gap: var(--sp-2);
-}
-.inbox-alert {
-  display: flex; gap: var(--sp-3); padding: var(--sp-3);
-  background: var(--surface); color: var(--foreground);
-  border: 1px solid var(--border); border-inline-start: 4px solid var(--brand);
-  border-radius: var(--r-lg); box-shadow: var(--shadow-lg);
-  animation: aipop-in 0.2s ease-out;
-}
-.inbox-alert-tile { width: 32px; height: 32px; border-radius: var(--r-md); display: grid; place-items: center; flex-shrink: 0; }
-.inbox-alert-title { font-size: var(--fs-body); font-weight: 700; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
-.inbox-alert-body { margin-top: var(--sp-1); font-size: var(--fs-body); line-height: 1.45; color: var(--muted); }
-.inbox-alert-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
-/* the card's ✕ is a .modal-close; here it sits in the card's corner */
-.inbox-alert-close { margin-block-start: calc(-1 * var(--sp-1)); margin-inline-end: calc(-1 * var(--sp-1)); }
-.inbox-alerts-foot {
-  padding: var(--sp-1) var(--sp-2);
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-lg);
-}
-@media (max-width: 639px) {
-  .inbox-alerts { top: 56px; right: var(--sp-2); left: var(--sp-2); width: auto; }
-}
-@media (prefers-reduced-motion: reduce) { .inbox-alert { animation: none; } }
-/* an item in the inbox's list: a card; one not read has the brand bar on its side */
-.inbox-item { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); transition: background-color 0.12s ease; }
-.inbox-item > button:hover { background: var(--surface-2); border-radius: inherit; }
-.inbox-item-unread { border-inline-start: 4px solid var(--brand); }
-.inbox-item-row { display: flex; align-items: flex-start; gap: var(--sp-3); width: 100%; padding: var(--sp-3) var(--sp-4); text-align: start; }
-.inbox-item-preview { display: block; margin-top: var(--sp-1); font-size: var(--fs-body); line-height: 1.45; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* the list cut into its days: each day under its name and a rule, with air between the days */
-.inbox-days { display: flex; flex-direction: column; gap: var(--sp-6); }
-.inbox-day { display: flex; flex-direction: column; gap: var(--sp-2); }
-.inbox-day-head { display: flex; align-items: center; gap: var(--sp-2); padding-inline: var(--sp-1); margin-bottom: var(--sp-1); font-size: var(--fs-sm); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-.inbox-day-head::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-.inbox-day-n { font-weight: 600; letter-spacing: 0; opacity: 0.8; }
-@media (max-width: 639px) { .inbox-item-row { padding: var(--sp-3); } }
 
 /* a row of tabs: scrolls sideways on a narrow screen without showing a
    scrollbar, and its bottom line is a shadow the open tab's underline paints
@@ -2956,11 +2902,6 @@ main table thead th[data-col-selected] {
 .logo-on-dark { display: none; }
 html.dark .logo-on-light { display: none; }
 html.dark .logo-on-dark { display: block; }
-/* The page stays identifiable when the rail is collapsed. Give compact view switches priority. */
-.top-current { font-size: var(--fs-md); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 14rem; }
-@media (max-width: 639px) {
-  .top-place .top-current { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
-}
 .top-place { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: 48px; flex: 0 1 auto; }
 .top-end { display: flex; align-items: center; gap: 4px; flex: none; min-height: 48px; margin-left: auto; }
 @media (min-width: 768px) { .top-end { gap: 6px; } }

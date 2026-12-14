@@ -169,3 +169,15 @@ export async function auditSince(): Promise<string | null> {
   const first = await prisma.auditLog.findFirst({ orderBy: { id: "asc" }, select: { at: true } });
   return first ? first.at.toISOString() : null;
 }
+
+/** The tables the log holds a change of (the Record filter offers only these, a dropped table's past included). A
+ *  loose index scan over the (table, rowId, at) index: one hop per table, not a read of the whole log. */
+export async function auditTablesLogged(): Promise<Set<string>> {
+  const rows = await prisma.$queryRaw<{ table: string }[]>`
+    WITH RECURSIVE t AS (
+      (SELECT "table" FROM "AuditLog" ORDER BY "table" LIMIT 1)
+      UNION ALL
+      SELECT (SELECT "table" FROM "AuditLog" WHERE "table" > t."table" ORDER BY "table" LIMIT 1) FROM t WHERE t."table" IS NOT NULL
+    ) SELECT "table" FROM t WHERE "table" IS NOT NULL`;
+  return new Set(rows.map((r) => r.table));
+}

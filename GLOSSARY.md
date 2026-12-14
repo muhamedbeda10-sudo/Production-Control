@@ -70,6 +70,11 @@ A shift paper from the floor (production per machine, or attendance), photograph
 _Avoid_: sheet, form (the printed blank is the form)
 _Arabic_: الورقة
 
+**Extra work**:
+A paper's line that is on no plan and no parts map (a logo plate, a part cut again, a repair, a repaint, a part made beyond the plan), kept with its paper by kind (Recut, Repair, Repaint, Extra part, Other) and shown with the machine's work, never counted in a plan figure (ADR 0090).
+_Avoid_: off-plan production, loose pieces
+_Arabic_: شغل زيادة
+
 **Waiting paper**:
 A paper sent on WhatsApp and kept as it came (its photo or words, the sender), until Hermes records its rows through the API or marks it: a question on it, recorded, not a paper (ADR 0079).
 _Avoid_: inbox, message
@@ -223,6 +228,11 @@ _Arabic_: تعشيقة الباقي
 The one way a plan is nested (ADR 0073): a **Block** is cut as copies of its **Repeat kit**, then its **Rest nest**, and the free space of its sheets is filled with pieces pulled ahead from later days. A block takes the mixed layout when that needs fewer sheets and not more programs; rectangles are the fallback. Operator, Full hybrid and Auto were removed with the nest mode setting.
 _Avoid_: nesting method, nest mode, Operator, Full hybrid, Auto
 _Arabic_: تكرار وتكملة
+
+**Weak sheet**:
+A drawn sheet of a nesting used under the low-use limit (NR42, 40 % of the sheet); the engine marks its layout "cut from a remnant". Counted per thickness in a nesting's use figures (#465) beside the operator's own weak sheets in the nesting bench.
+_Avoid_: bad sheet, low sheet, empty sheet
+_Arabic_: لوح ضعيف
 
 **Cutting program**:
 One distinct sheet layout; every sheet with the same parts in the same places is the same program.

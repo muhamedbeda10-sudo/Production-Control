@@ -58,6 +58,6 @@ describe("can", () => {
     expect(can({ ...who(), owner: true }, "settings.shiftHours")).toBe(true);
     expect(can({ ...who(), admin: true }, "flags.manage")).toBe(false);
     expect(can(who(keys), "settings.shiftHours")).toBe(false);
-    expect(can({ ...who([], ["workers"]), admin: true }, "settings.shiftHours")).toBe(false); // its screen off
+    expect(can({ ...who([], ["plant"]), admin: true }, "settings.shiftHours")).toBe(false); // its screen off
   });
 });

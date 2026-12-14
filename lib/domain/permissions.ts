@@ -46,12 +46,6 @@ export const PERM_CATEGORIES: PermCategory[] = [
     ],
   },
   {
-    name: "Workers",
-    perms: [
-      { key: "workers.manage", label: "Workers list — manage", desc: "Add, edit and deactivate the shop-floor workers who appear on the shift log" },
-    ],
-  },
-  {
     name: "Planning",
     perms: [
       { key: "planning.use", label: "Planning — open the planning app", desc: "Open Planning (/planning/): upload the week's plan, build it, generate the nesting, compare the methods and accept a plan, and the plan library. Signed in with this app's own account" },
@@ -95,6 +89,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
     name: "Recording",
     perms: [
       { key: "report.record", label: "Record papers — record, fix & void", desc: "Record papers through the API (the rows typed off a paper, on an approval card; Record papers left the app 13-12) for the lines whose Plan Tracker the person sees, and fix, void or put back a recorded row on the Log. Also types any department's attendance on Shifts. The papers kept open to whom sees the Log or records them" },
+      { key: "mtr.sync", label: "MTR — send the sheet's rows", desc: "Send the MTR sheet's rows through the API (POST /api/v1/mtr: Hermes reads the sheet), taken by the same hourly sync and checks as n8n's call, every run on Log › MTR" },
       { key: "report.delays", label: "Management report — delay notes", desc: "On Dashboard › Management report: type a delayed MO's delay reason (fixed list), recovery plan and expected completion date, every line. Each note is kept in Change history" },
     ],
   },

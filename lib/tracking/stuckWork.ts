@@ -46,8 +46,8 @@ const stageWord = (item: Item, stage: MakeStage) => DEPT_LABELS[stage === "Finis
 /** What the Log says of the papers, as the engine placed them (valid rows only, none after `today`): the last day a paper
  *  was placed on each MO (lower case), and each line's recorded days (newest first): a line's own papers, so a shop
  *  whose papers are not keyed in yet never makes the other line's orders look stopped. */
-export function papersByMo(log: readonly (readonly Cell[])[], checks: readonly LogCheck[], today: number): { last: Map<string, number>; days: Record<ProductLine, number[]> } {
-  const last = new Map<string, number>();
+export function papersByMo(log: readonly (readonly Cell[])[], checks: readonly LogCheck[], today: number): { last: Map<string, number>; first: Map<string, number>; days: Record<ProductLine, number[]> } {
+  const last = new Map<string, number>(), first = new Map<string, number>();
   const days: Record<ProductLine, Set<number>> = { TR: new Set(), LV: new Set(), MB: new Set() };
   logLines(log as Cell[][]).forEach((r, at) => {
     const ck = checks[at], day = typeof r.date === "number" ? Math.floor(r.date) : null;
@@ -56,10 +56,11 @@ export function papersByMo(log: readonly (readonly Cell[])[], checks: readonly L
     for (const p of ck.placements) for (const mo of p.mos) {
       const k = moKey(mo);
       if (day > (last.get(k) ?? -Infinity)) last.set(k, day);
+      if (day < (first.get(k) ?? Infinity)) first.set(k, day);
     }
   });
   const newestFirst = (l: ProductLine) => [...days[l]].sort((a, b) => b - a);
-  return { last, days: { TR: newestFirst("TR"), LV: newestFirst("LV"), MB: newestFirst("MB") } };
+  return { last, first, days: { TR: newestFirst("TR"), LV: newestFirst("LV"), MB: newestFirst("MB") } };
 }
 
 /**
@@ -100,3 +101,30 @@ export const stuckWorkMarkdown = (s: StuckWork, lines: readonly ProductLine[]): 
   header: ["MO", "Waits at", "Last paper", "Left"],
   row: (o) => [`[${o.mo}](${o.href})`, o.waitsAt, o.lastPaper ? formatDayShort(o.lastPaper) : "none in the app", `${o.remaining} of ${o.required}`],
 });
+
+// ---------- WIP aging (#628 phase 5): how long the started work has been open ----------
+
+/** One open order the papers have started, and how long since its first paper. */
+export interface WipOrder { line: ProductLine; mo: string; bom: string; required: number; complete: number; remaining: number; firstPaper: string; ageDays: number; href: string }
+export interface WipAging { asOf: string; byLine: ByLine<WipOrder> }
+
+/** The work in progress per line, oldest first: open orders with something left on which a paper was placed (the first
+ *  day the app has one: work from before the app counts from its first paper here). Age = calendar days to `today`. */
+export function wipAgingOf(run: { tr: readonly MasterTrackerRow[]; lv: readonly LvTrackerRow[]; log: readonly (readonly Cell[])[]; checks: readonly LogCheck[] }, today: number): WipAging {
+  const byLine = emptyByLine<WipOrder>();
+  const { first } = papersByMo(run.log, run.checks, today);
+  const push = (line: ProductLine, r: { mo: string; bom: string; complete: number; remaining: number; status: string }, required: number) => {
+    if (r.status === "closed" || r.remaining <= 0) return;
+    const fp = r.mo.split(/\s*\+\s*/).reduce<number | null>((m, mo) => { const d = first.get(moKey(mo)); return d !== undefined && (m === null || d < m) ? d : m; }, null);
+    if (fp === null) return;
+    byLine[line].push({ line, mo: r.mo, bom: r.bom, required, complete: r.complete, remaining: r.remaining, firstPaper: isoOf(fp), ageDays: today - fp, href: orderHref({ mo: r.mo, line }) });
+  };
+  for (const r of run.tr) push("TR", r, r.required);
+  for (const r of run.lv) push(boxLineOf(r.family), r, r.state.required);
+  for (const l of PRODUCT_LINES) byLine[l].sort((a, b) => b.ageDays - a.ageDays || a.mo.localeCompare(b.mo));
+  return { asOf: isoOf(today), byLine };
+}
+
+/** A line's WIP in two figures: how many started orders are open, and the oldest one's age (days); null age = none. */
+export const wipSummary = (w: WipAging, line: ProductLine): { open: number; oldestDays: number | null } =>
+  ({ open: w.byLine[line].length, oldestDays: w.byLine[line][0]?.ageDays ?? null });

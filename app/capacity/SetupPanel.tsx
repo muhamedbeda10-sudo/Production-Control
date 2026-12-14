@@ -30,7 +30,10 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
       run(() => deleteStep({ id: s.id }), "Deleted.");
   };
   const [editing, setEditing] = useState<{ item: CapItemIn; step: CapStepIn | null } | null>(null);
-  const gaps = data.daily.gaps;
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const matches = (...fields: string[]) => fields.some(f => f.toLowerCase().includes(term));
+  const gaps = data.daily.gaps.filter(g => matches(g.where, g.why));
   const submit = (fn: (fd: FormData) => Promise<Result<void>>) => (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
@@ -40,6 +43,10 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
 
   return (
     <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Input compact type="search" className="w-72 max-w-full" aria-label="Search capacity setup" placeholder="Machine, pool or item…" value={query} onChange={e => setQuery(e.target.value)} />
+        {query && <Button variant="ghost" size="sm" onClick={() => setQuery("")}>Clear</Button>}
+      </div>
       <Note msg={msg} />
       {confirmDialog}
       {gaps.length > 0 && (
@@ -53,7 +60,7 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
       <SectionCard icon={Cog} title="Machines" description="Hours a day = machines on the row × shifts × (hours + overtime) × availability. The machines themselves are Plant setup's.">
         <ul className="divide-y">
           {machines.map((m) => (
-            <li key={m.id} className="py-2">
+            <li key={m.id} hidden={!matches(m.name, m.code, m.center)} className="py-2">
               <form className="flex flex-wrap items-end gap-2" onSubmit={submit(saveMachineCapacity)}>
                 <input type="hidden" name="id" value={m.id} />
                 <div className="min-w-0 flex-[1_1_12rem]">
@@ -75,13 +82,13 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
       <SectionCard icon={Users} title="Labour" description={`Man-hours a day of each pool: the figure set here, else the attendance's average of its last ${MEASURED_DAYS} recorded days (the papers read and the days typed on Shifts), else its active workers × the day shift's hours. Blank = measured.`}>
         <ul className="divide-y">
           {data.labour.map((l) => (
-            <li key={l.pool} className="py-2">
+            <li key={l.pool} hidden={!matches(l.pool, poolLabel(l.pool))} className="py-2">
               <form className="flex flex-wrap items-end gap-2" onSubmit={submit(saveLabour)}>
                 <input type="hidden" name="pool" value={l.pool} />
                 <div className="min-w-0 flex-[1_1_12rem]">
                   <div className="font-semibold text-sm">{poolLabel(l.pool)}</div>
                   <div className="text-xs text-muted">
-                    <b>{fmt(l.hours)} man-h a day</b> · {BASIS_LABEL[l.basis]} · attendance {fmt(l.measured)} · {l.headcount} workers
+                    <b>{fmt(l.hours)} man-h a day</b> · {BASIS_LABEL[l.basis]} · attendance {fmt(l.measured)}
                   </div>
                 </div>
                 <Field label="Set man-h"><Input compact name="mhPerDay" className="w-20" inputMode="decimal" defaultValue={l.mhPerDay ?? ""} disabled={!canManage} placeholder="measured" /></Field>
@@ -94,7 +101,7 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
 
       <SectionCard icon={Route} title="Items and their routes" description="Each item's daily target and the steps it goes through. Steps of one number are variants: the order's FG, else its kVA band, else the general one.">
         <div className="space-y-4">
-          {data.items.map((item) => <ItemBlock key={item.id} item={item} data={data} canManage={canManage} pending={pending} onSubmit={submit(saveItem)} onEdit={(step) => setEditing({ item, step })} onDelete={(s) => removeStep(item, s)} />)}
+          {data.items.map((item) => <div key={item.id} hidden={!matches(item.name, item.code, item.line)}><ItemBlock item={item} data={data} canManage={canManage} pending={pending} onSubmit={submit(saveItem)} onEdit={(step) => setEditing({ item, step })} onDelete={(s) => removeStep(item, s)} /></div>)}
         </div>
         {canManage && (
           <form className="mt-3 flex flex-wrap items-end gap-2 border-t pt-3" onSubmit={submit(saveItem)}>
@@ -106,7 +113,6 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
             </Field>
             <Field label="Code"><Input compact name="code" className="w-24" placeholder="BSS" /></Field>
             <Field label="Name"><Input compact name="name" className="w-48 max-w-full" /></Field>
-            <Field label="Target a day"><Input compact name="targetPerDay" className="w-16" inputMode="decimal" defaultValue="0" /></Field>
             <Button type="submit" variant="secondary" size="sm" disabled={pending} icon={Plus}>Add</Button>
           </form>
         )}
@@ -144,7 +150,7 @@ function ItemBlock({ item, data, canManage, pending, onSubmit, onEdit, onDelete 
           <div className="text-xs text-muted">{item.steps.length} step rows · {seqs.length} steps</div>
         </div>
         <Field label="Name"><Input compact name="name" className="w-48 max-w-full" defaultValue={item.name} disabled={!canManage} /></Field>
-        <Field label="Target a day"><Input compact name="targetPerDay" className="w-16" inputMode="decimal" defaultValue={item.targetPerDay} disabled={!canManage} /></Field>
+        <Field label="Target a day" hint="The line's management target (Factory settings › Line targets)"><span className="inline-block w-16 py-1 text-sm tabular-nums">{item.targetPerDay}</span></Field>
         <Checkbox label="In use" name="active" value="true" defaultChecked={item.active} disabled={!canManage} />
         <input type="hidden" name="active" value="false" />
         {canManage && <Button type="submit" variant="secondary" size="sm" disabled={pending}>Save</Button>}

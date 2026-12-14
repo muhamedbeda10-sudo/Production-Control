@@ -13,13 +13,15 @@ export const AUDITED_BY_HAND = {
    *  row by row: the engine's own `calc` rows (made from a plan file's orders, which are logged), the MTR sync's new
    *  and gone rows (counted on its MtrSyncRun; its in-place changes are logged) and the first start's seed. */
   TrackRow: ["TrackRow"],
+  /** A recording's paper or words added after it was recorded (#677); its making is its own record (who, when). */
+  TrackRecording: ["TrackRecording"],
   /** An API token made or revoked (ADR 0076): not its last use, which moves every minute it is used. */
   ApiToken: ["ApiToken"],
   /** A cutting plan's lines, replaced as one when the plan is brought in (their counts). */
   CutPlanLine: ["CutPlanLine"],
-  /** A weekly plan replaced as one by its import (its first oven day, order and oven-day counts; its rows are TrackRows,
-   *  ADR 0084). The plan tables are no longer written and go in phase 4 (#628). */
-  Plan: ["Plan", "PlanOrder", "PlanSchedule"],
+  /** A weekly plan replaced as one by its import (its first oven day, order and oven-day counts): no table of its own,
+   *  its rows are TrackRows (ADR 0084; the old plan tables were dropped in #628 phase 4). */
+  Plan: [],
 } as const satisfies Record<string, readonly string[]>;
 
 export type AuditEntity = keyof typeof AUDITED_BY_HAND;

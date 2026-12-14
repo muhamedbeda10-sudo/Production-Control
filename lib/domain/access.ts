@@ -36,6 +36,7 @@ export const ACTIONS = {
   // ---- recording (Record papers on the Plan Tracker bar; the Log's fix / void) ----
   "papers.record": { label: "Record papers: a line's production rows typed off a paper, on an approval card (the API's propose_record_papers)", screen: "/tracker", key: RECORD_PERM },
   "papers.fix": { label: "Fix, void or put back a recorded row on the Log, on a line whose Plan Tracker is seen (the API's propose_log_change)", screen: "/log", lineScreen: "/tracker", key: RECORD_PERM },
+  "mtr.sync": { label: "Send the MTR sheet's rows (the API's POST /api/v1/mtr, the same sync and checks as n8n's hourly call), and read the sync's runs", screen: "/log", key: "mtr.sync" },
   "log.read": { label: "Read the Log: the recorded rows and their kept papers", screen: "/log" },
   // ---- the Plan Tracker ----
   "tracker.read": { label: "Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing)", screen: "/tracker" },
@@ -46,7 +47,10 @@ export const ACTIONS = {
   "partsMap.edit": { label: "Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Admin › Planning library › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
   "trace.read": { label: "Read Trace: an order's papers, placements and figures, explained", screen: "/trace" },
   "orders.read": { label: "Read the Orders Registry: the plan orders and their customers", screen: "/orders" },
+  "closeout.write": { label: "Change Closing rows: the ERP MO typed, the status, a note (the rows' line Closing key; the API's propose_closing_rows)", screen: "/closeout" },
   "closeout.read": { label: "Read Closing: the orders' closing status and notes (the assistant's closing reads)", screen: "/closeout" },
+  "shifts.noProduction": { label: "Tick or untick a department shift's No production on Shifts (the department's attendance right; the API's propose_no_production)", screen: "/shifts" },
+  "shifts.stops": { label: "Record or end a machine stop on Shifts (the department's shift key; the API's propose_machine_stop / propose_stop_end)", screen: "/shifts" },
   "shifts.read": { label: "Read Shifts: the attendance and the machines' stops (the assistant's shift reads)", screen: "/shifts" },
   // ---- Planning (the cutting planner, TR) ----
   "planning.read": { label: "Open Planning (the TR cutting planner's own screens, through the app)", screen: "/planning" },
@@ -61,8 +65,7 @@ export const ACTIONS = {
   // ---- the app's own setup (ADR 0080: the owner's Claude works these through the API too) ----
   "accounts.manage": { label: "Manage the accounts: make one, change its admin standing, keys, screens and WhatsApp number, deactivate, delete or set its password (Admin › Users & Permissions)", screen: "/admin/users", who: "owner" },
   "flags.manage": { label: "Switch a feature flag: off, the owner only, chosen accounts or everyone (Admin › Feature flags)", screen: "/admin/flags", who: "owner" },
-  "workers.manage": { label: "Manage the production workers: add, change, deactivate or delete one, their vacation and usual shifts (Production workers)", screen: "/admin/workers", key: "workers.manage" },
-  "settings.shiftHours": { label: "Set what the plant's shifts and their overtime are worth in hours (Production workers › Shift hours)", screen: "/admin/workers", who: "admin" },
+  "settings.shiftHours": { label: "Set what the plant's shifts and their overtime are worth in hours (Plant setup › Shift hours)", screen: "/admin/plant", who: "admin" },
 } as const satisfies Record<string, ActionDef>;
 
 export type Action = keyof typeof ACTIONS;

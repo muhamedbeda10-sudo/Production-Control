@@ -21,6 +21,7 @@
 | --- | --- | --- | --- | --- |
 | `papers.record` | Record papers: a line's production rows typed off a paper, on an approval card (the API's propose_record_papers) | `/tracker` | `report.record` | TR, LV, MB |
 | `papers.fix` | Fix, void or put back a recorded row on the Log, on a line whose Plan Tracker is seen (the API's propose_log_change) | `/log` (lines: `/tracker`) | `report.record` | TR, LV, MB |
+| `mtr.sync` | Send the MTR sheet's rows (the API's POST /api/v1/mtr, the same sync and checks as n8n's hourly call), and read the sync's runs | `/log` | `mtr.sync` | TR, LV, MB |
 | `log.read` | Read the Log: the recorded rows and their kept papers | `/log` | none | TR, LV, MB |
 | `tracker.read` | Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing) | `/tracker` | none | TR, LV, MB |
 | `planLibrary.read` | Read the planning library: models, cut parts, gaps, sheet cut times, laser cut parameters, fin rates (Admin › Planning library) | `/admin/library` | none | TR, LV, MB |
@@ -30,7 +31,10 @@
 | `partsMap.edit` | Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Admin › Planning library › Parts maps) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
 | `trace.read` | Read Trace: an order's papers, placements and figures, explained | `/trace` | none | TR, LV, MB |
 | `orders.read` | Read the Orders Registry: the plan orders and their customers | `/orders` | none | TR, LV, MB |
+| `closeout.write` | Change Closing rows: the ERP MO typed, the status, a note (the rows' line Closing key; the API's propose_closing_rows) | `/closeout` | none | TR, LV, MB |
 | `closeout.read` | Read Closing: the orders' closing status and notes (the assistant's closing reads) | `/closeout` | none | TR, LV, MB |
+| `shifts.noProduction` | Tick or untick a department shift's No production on Shifts (the department's attendance right; the API's propose_no_production) | `/shifts` | none | TR, LV, MB |
+| `shifts.stops` | Record or end a machine stop on Shifts (the department's shift key; the API's propose_machine_stop / propose_stop_end) | `/shifts` | none | TR, LV, MB |
 | `shifts.read` | Read Shifts: the attendance and the machines' stops (the assistant's shift reads) | `/shifts` | none | TR, LV, MB |
 | `planning.read` | Open Planning (the TR cutting planner's own screens, through the app) | `/planning` | none | TR, LV, MB |
 | `planning.plan` | Plan the TR cutting week with the planner: its Manual plan (open, edit, check), and the cards that build a plan from it, change a plan's batch sizes, nest its days or plan an accepted plan again (the assistant's planner tools) | `/planning` | `planning.use` | TR, LV, MB |
@@ -42,6 +46,5 @@
 | `report.delays` | Type a delayed MO's delay reason, recovery plan and expected date on the Management report | `/dashboard` | `report.delays` | TR, LV, MB |
 | `accounts.manage` | Manage the accounts: make one, change its admin standing, keys, screens and WhatsApp number, deactivate, delete or set its password (Admin › Users & Permissions) | `/admin/users` | the owner only | TR, LV, MB |
 | `flags.manage` | Switch a feature flag: off, the owner only, chosen accounts or everyone (Admin › Feature flags) | `/admin/flags` | the owner only | TR, LV, MB |
-| `workers.manage` | Manage the production workers: add, change, deactivate or delete one, their vacation and usual shifts (Production workers) | `/admin/workers` | `workers.manage` | TR, LV, MB |
-| `settings.shiftHours` | Set what the plant's shifts and their overtime are worth in hours (Production workers › Shift hours) | `/admin/workers` | an admin | TR, LV, MB |
+| `settings.shiftHours` | Set what the plant's shifts and their overtime are worth in hours (Plant setup › Shift hours) | `/admin/plant` | an admin | TR, LV, MB |
 <!-- end of the access matrix -->

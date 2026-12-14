@@ -17,11 +17,16 @@ All answers are JSON; a refusal is `{ error, code }` with its status (401 token,
 | `GET /api/v1/me` | the account, its rights, hidden screens, how many tools |
 | `GET /api/v1/tools` | the tools open to it: `name`, `kind` (`read` / `propose`), `description`, `input` (JSON Schema) |
 | `POST /api/v1/tools/<name>[?line=TR\|LV\|MB]` | run one; body = its input. A read answers `{ ok, text, data, links }` (`data` = `text` read as JSON when it is) |
-| `POST /api/v1/files[?name=<file name>]` | a file of the account (body = its bytes): a paper's photo (JPEG, PNG, WebP, GIF; at most 3.9 MB), which `propose_record_papers` takes as `photo_file_id`, or a plan's Excel file (.xlsx, #603), which `propose_plan_file` / `propose_weekly_plan` take as `file_id`; answers `fileId`, `kind` (`image` / `excel`), `type`, `bytes`. `name` is the file's name as the card and Change history show it |
+| `POST /api/v1/files[?name=<file name>]` | a file of the account (body = its bytes): a paper's photo (JPEG, PNG, WebP, GIF; at most 3.9 MB) or the Excel file / PDF a department sent (#684), which `propose_record_papers` / `propose_recording_paper` take as `photo_file_id` and keep as the recording's paper, or a plan's Excel file (.xlsx, #603), which `propose_plan_file` / `propose_weekly_plan` take as `file_id`; answers `fileId`, `kind` (`image` / `excel` / `pdf`), `type`, `bytes`. `name` is the file's name as the card and Change history show it |
 | `POST /api/v1/cards/<id>` | `{ "approve": true }` runs a card a `propose_*` call made (only while its data still reads the same); `false` closes it |
 | `GET /api/v1/papers[?state=waiting,question]` | the papers sent on WhatsApp (ADR 0079), oldest first, default waiting + question: sender, words, `photo` address, state, note, `recordingIds`. Needs `papers.record` |
 | `GET /api/v1/papers/<id>/image` | a waiting paper's photo as it came |
+| `GET /api/v1/uploads/papers/<name>` | a kept paper (a recording's `files[].url`, `/uploads/papers/<name>`) as the Log opens it: the photo Hermes or a card recorded from (#651). Needs `log.read` or `papers.record` |
+| `POST /api/v1/tools/get_day_papers` `{day}` | a day's production with its papers (#673): each recording with who and when, the words it was read from (`text`, sent as `source_text` on `propose_record_papers`), its photos (`photo` = the address above) and its rows |
+| card `propose_recording_paper` `{recording_id, photo_file_id?, source_text?}` | keeps a paper's photo and / or words on a recording made before (#677), its rows unchanged; in Change history |
 | `GET /api/v1/reports/<kind>.xlsx[?day=YYYY-MM-DD]` | the report's Excel file (#604): `daily` (the production report, the sheet's own file; the day's month) or `management`; no `day` = the newest recorded day. The same bytes as the screens' downloads. Needs `report.read` |
+| `POST /api/v1/mtr` | the MTR sheet's rows (ADR 0086, #632): `{ "readAt": "<ISO 8601 with zone>", "rows": [[...], ...] }` = `'Daily Report MTRs'!A2:L`, the header row first, unformatted, dates as serial numbers (at most 20 MB); no body = the app reads the sheet itself. The very run n8n's hourly call makes (same checks, same answer, logged on Log › MTR as the API's with the account). Needs `mtr.sync` |
+| `GET /api/v1/mtr` | the MTR sync's last 20 runs. Needs `mtr.sync` |
 | `POST /api/v1/papers/<id>` | `{ "state": "question", "note": "…" }` / `"recorded"` (once a recording is linked) / `"not-a-paper"` (clears its photo and words) / `"waiting"` |
 
 ```bash
@@ -30,13 +35,15 @@ curl -s -X POST https://atc.bedaaps.tech/api/v1/files --data-binary @paper.jpg  
 # from a Claude session on an environment with the network secret (no token typed):
 curl -s https://atc.bedaaps.tech/api/v1/me
 curl -s https://atc.bedaaps.tech/api/v1/tools | jq '.tools[].name'
-curl -s -X POST https://atc.bedaaps.tech/api/v1/tools/get_log_rows -H 'content-type: application/json' -d '{"day":"2026-12-12"}'
+curl -s -X POST https://atc.bedaaps.tech/api/v1/tools/get_log_rows -H 'content-type: application/json' -d '{"from":"2026-12-12"}'
 curl -s -X POST https://atc.bedaaps.tech/api/v1/cards/123 -H 'content-type: application/json' -d '{"approve":true}'
 ```
 
 **A plan's Excel file (#603):** send it to `files` (`?name=` its name), then `propose_plan_file` `{file_id, plan: "TX" | "LV" | "MB", fix?}` = the monthly plan file reviewed and saved into the line's plan (orders added / changed / cancelled; `fix` = the MOs whose model differences are applied; right: that line's plan import key), or `propose_weekly_plan` `{file_id, plan_no, first_oven_day, sheet?, again?}` = the transformers' weekly delivery plan as the Orders Registry imports it (the card is the importer's dry run, Approve imports; an admin with `plans.import`; a file already imported goes in again only with `again`).
 
 **One plan order by hand (#625):** `propose_plan_order` `{plan, mo, qty, month?, reason?, bom?, fg?, soi?, kva?, kv?, type?, remark?, product?, design?, sec?}`: a new order (month like `Dec-2026`, MO, quantity, its model: `bom` for TX, `product` + `fg` for LV / MB), or an order of the list by its MO: its quantity (0 = cancelled), a TX remark, or its model corrected; a cancel or a model corrected needs `reason`. Right: that line's plan import key.
+
+**The floor's records (#633, ADR 0087):** `propose_no_production` `{day, shift, dept, on}` (Shifts' tick; the department's shift key), `propose_delay_note` `{day, mo, reason, action?, expected?}` (a Delayed MO on the Management report; `report.delays`), `get_machine_stops` `{day}` then `propose_machine_stop` `{day, machine, start, end?, end_day?, reason_code, note?}` / `propose_stop_end` `{stop_id, end, end_day?}` (Shifts' stops; the department's shift key), `propose_closing_rows` `{ids, closeout_mo?, status?, note?}` (Closing; the rows' line Closing key; Cancelled needs a note), `propose_plan_on_machines` `{path}` (an accepted plan onto the Machine plan; `cutplan.import`).
 
 A change is always a card first: call the `propose_*` tool, read its `card` (title, changes, risk), then decide it. Only cards made through the API are decided here. A paper sent on WhatsApp is recorded with `propose_record_papers` and its `waiting_paper_id`: the photo becomes the recording's paper and, once approved, the recording is linked to the waiting paper (`docs/features/whatsapp.md`). Every change is in Change history under the account, marked AI.
 
@@ -46,3 +53,5 @@ A change is always a card first: call the `propose_*` tool, read its `card` (tit
 curl -s -X POST https://atc.bedaaps.tech/api/v1/tools/propose_account_create -H 'content-type: application/json' \
   -d '{"email":"sara@example.com","name":"Sara","password":"…","keys":["report.record"],"screens":["tracker","log"]}'
 ```
+
+**The day's alerts (#628 phase 5; the app has no inbox, Beda 14-12: Hermes sends them on WhatsApp):** `get_alerts` `{}` at 07:00 Riyadh = `{ day, dayOff, alerts: [{tag, title, kind: "alert" | "report", markdown}] }` for the account's lines and screens: the watches (orders at risk, work that stopped, finished not on the MTR), Saturday's summary of last week and Thursday's week so far (lasers' use, plate the plans still need). At 10:00, `get_missing_papers` `{}` = the last working day's papers not recorded yet. The app sends nothing and keeps no record of what was sent: the sender sends once a day.

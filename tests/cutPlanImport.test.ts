@@ -11,7 +11,6 @@ const h = vi.hoisted(() => {
   const tx = {
     cutPlan: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     cutPlanLine: { findMany: vi.fn(), createMany: vi.fn(), deleteMany: vi.fn() },
-    partRecord: { count: vi.fn() },
     auditLog: { createMany: vi.fn() },
     $queryRaw: vi.fn(),
   };
@@ -158,7 +157,6 @@ describe("removeMachinePlan", () => {
 
   it("opens the plans it replaced again", async () => {
     h.prisma.cutPlan.findUnique.mockResolvedValue(plan("2026-12-05")); // the papers are from before its window
-    h.tx.partRecord.count.mockResolvedValue(0);
     h.tx.cutPlan.findMany.mockResolvedValue([{ name: "Old" }]);
     expect(await removeMachinePlan(9)).toEqual(["Old"]);
     expect(h.tx.cutPlan.updateMany).toHaveBeenCalledWith({ where: { replacedById: 9 }, data: { active: true, replacedById: null, replacedAt: null } });
@@ -169,12 +167,5 @@ describe("removeMachinePlan", () => {
     h.prisma.cutPlan.findUnique.mockResolvedValue(plan("2026-12-01"));
     await expect(removeMachinePlan(9)).rejects.toThrow(/cutting papers cut 2 piece\(s\) on its lines/);
     expect(h.prisma.$transaction).not.toHaveBeenCalled();
-  });
-
-  it("stays while cuts recorded before the papers are on it", async () => {
-    h.prisma.cutPlan.findUnique.mockResolvedValue(plan("2026-12-05"));
-    h.tx.partRecord.count.mockResolvedValue(3);
-    await expect(removeMachinePlan(9)).rejects.toThrow(/3 cut\(s\) are recorded/);
-    expect(h.tx.cutPlan.deleteMany).not.toHaveBeenCalled();
   });
 });

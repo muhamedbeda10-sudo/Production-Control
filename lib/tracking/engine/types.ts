@@ -42,6 +42,9 @@ export interface Order {
   /** The line's projected finish of an open (or delayed) order: its queue on the line by rank over the line's target a
    *  day, on working days ('' = closed, or the line has no target). ADR 0062. */
   projectedFinish: number | "";
+  /** The one due day the order is judged late on (#628 phase 2): TX = the weekly sheet in force (null when not in one, as
+   *  Delayed), LV / MB = the plan month's end; null = none. At risk and Capacity's late read it. */
+  dueDay: number | null;
   /** Due within the next RISK_WORKDAYS working days and projected to finish after it (ADR 0062). */
   atRisk: boolean;
 }

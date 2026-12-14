@@ -23,7 +23,7 @@ const perModel = (f: (m: (typeof MODELS)[number]) => number) => Object.fromEntri
 
 // recorded factory data: rows the floor or the office recorded, which a mistake voids (ADR 0007, docs/database.md)
 const RECORDED = ["TrackRow", "TrackRecording", "MachineDowntime", "CloseoutEntry", "MoMaterialEntry", "MoMaterialEntryLine",
-  "MoMaterialSpec", "SheetCutLog", "PartRecord", "BomPrepEvent", "AuditLog"];
+  "MoMaterialSpec", "SheetCutLog", "BomPrepEvent", "AuditLog"];
 // ... or deletes into the audit log: its delete trigger keeps the row's old values (`audit_table`, docs/audit-log.md)
 const AUDITED_DELETES = MIGRATION_AUDITED_TABLES;
 const LOSES_DATA = RECORDED.filter((t) => !AUDITED_DELETES.has(t));
@@ -63,7 +63,7 @@ describe("migrations (docs/database.md)", () => {
 });
 
 // the old app's tables, dropped with #419: no read may come back (their history stays in AuditLog, read by its table name)
-const OLD_TABLE = /\b(?:prisma|tx)\s*\.\s*(?:handoverEntry|masterOrder|queueNote|returnEntry|shiftEntry|closedBaseline(?:Run)?|aiSettings|aiAccess|aiConversation|aiMessage|aiUsage|aiFeedback)\b|\bFROM\s+"(?:HandoverEntry|MasterOrder|QueueNote|ReturnEntry|ShiftEntry|ClosedBaseline(?:Run)?|AiSettings|AiAccess|AiConversation|AiMessage|AiUsage|AiFeedback)"/g;
+const OLD_TABLE = /\b(?:prisma|tx)\s*\.\s*(?:handoverEntry|masterOrder|queueNote|returnEntry|shiftEntry|closedBaseline(?:Run)?|aiSettings|aiAccess|aiConversation|aiMessage|aiUsage|aiFeedback|partRecord|plan|planOrder|planSchedule|worker|workerMachine)\b|\bFROM\s+"(?:HandoverEntry|MasterOrder|QueueNote|ReturnEntry|ShiftEntry|ClosedBaseline(?:Run)?|AiSettings|AiAccess|AiConversation|AiMessage|AiUsage|AiFeedback|PartRecord|Plan|PlanOrder|PlanSchedule|Worker|WorkerMachine)"/g;
 
 describe("the old app's tables (#419) and the old chat's (#593)", () => {
   check("old-app-table", sourceFiles(["app", "lib", "components", "scripts"], /\.(ts|tsx|mts|mjs|js|cjs)$/), (f) => (code(f).match(OLD_TABLE) ?? []).length,

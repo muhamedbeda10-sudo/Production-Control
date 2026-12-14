@@ -16,9 +16,9 @@ import type { SearchPage } from "./globalSearch";
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
   | "dashboard" | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
-  | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "machineOutput" | "mtr" | "management"
+  | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "machineOutput" | "mtr" | "quality" | "management"
   | "shifts" | "attendance" | "stops"
-  | "admin" | "plant" | "workers" | "library" | "database" | "users" | "flags" | "history";
+  | "admin" | "plant" | "library" | "database" | "users" | "flags" | "history";
 
 export type SectionId = "tracking" | "planning" | "setup";
 
@@ -127,14 +127,17 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   // with this line's off and the other's on, its link opens the other's.
   const trackerTo = a.canSee("/tracker") ? "/tracker" : PRODUCT_LINES.map((l) => hrefWithLine("/tracker", l)).find(a.canSee) ?? null;
   const trackingPages = [
-    page({ id: "tracker", href: trackerTo ?? "/tracker", label: "Plan Tracker", icon: "tracker", title: "One row per order, every stage", open: trackerTo !== null, on: under("/tracker") }),
+    page({ id: "tracker", href: trackerTo ?? "/tracker", label: "Plan Tracker", icon: "tracker", title: "One row per order, every stage", open: trackerTo !== null, on: under("/tracker") && !under("/tracker/assembly") && !under("/tracker/quality") }),
+    page({ id: "assembly", href: (trackerTo ?? "/tracker").replace("/tracker","/tracker/assembly"), label: "Assembly readiness", icon: "orders", title: "Ready units and missing parts by stage", open: trackerTo !== null, on: under("/tracker/assembly") }),
+    page({ id: "quality", href: (trackerTo ?? "/tracker").replace("/tracker","/tracker/quality"), label: "Data quality", icon: "flags", title: "Review maps, orders and production papers", open: trackerTo !== null, on: under("/tracker/quality") }),
     // Daily log (Record, Opening, Entries, Report) removed (Beda 09-12 16:04): recording = Record papers on the Plan Tracker
     page({ id: "trace", href: "/trace", label: "Trace", icon: "trace", title: "An order or a code, stage by stage", open: a.canSee("/trace"), on: under("/trace") }),
     // the Log's three views (#454, #456): the papers day by day, what each machine made part by part, the MTR rows
     page({ id: "log", label: "Log", icon: "log", views: [
-      { href: "/log", label: "Recorded", full: "Log", icon: "log", title: "Everything recorded, day by day: the papers, the production, the attendance", open: a.canSee("/log"), on: under("/log") && !under("/log/machines") && !under("/log/mtr") },
+      { href: "/log", label: "Recorded", full: "Log", icon: "log", title: "Everything recorded, day by day: the papers, the production, the attendance", open: a.canSee("/log"), on: under("/log") && !under("/log/machines") && !under("/log/mtr") && !under("/log/quality") },
       { href: "/log/machines", label: "Machine output", full: "Machine output", icon: "machineOutput", title: "What each machine made over a period, part by part (Parts #)", open: a.canSee("/log"), on: under("/log/machines") },
       { href: "/log/mtr", label: "MTR", full: "MTR deliveries", icon: "mtr", title: "The MTR rows the hourly sync takes from the MTR sheet, and its runs", open: a.canSee("/log"), on: under("/log/mtr") },
+      { href: "/log/quality", label: "Data quality", full: "Data quality", icon: "quality", title: "What needs correcting in the records: each source's health, the issues and the engine's reconciliation", open: a.canSee("/log"), on: under("/log/quality") },
     ] }),
   ];
 
@@ -164,8 +167,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   const adminOpen = (href: string, perm?: string) => a.canSee(href) && (perm ? a.perms.includes(perm) : a.isAdmin);
   const adminPages = [
     page({ id: "plant", label: "Plant", icon: "plant", views: [
-      { href: "/admin/plant", label: "Machines", full: "Plant Setup", icon: "plant", title: "Places, work centres and machines — and who works each machine", open: adminOpen("/admin/plant", "plant.manage"), on: under("/admin/plant") },
-      { href: "/admin/workers", label: "Workers", full: "Production Workers", icon: "workers", title: "The shop-floor people of every department", open: adminOpen("/admin/workers", "workers.manage"), on: under("/admin/workers") },
+      { href: "/admin/plant", label: "Machines", full: "Plant Setup", icon: "plant", title: "Places, work centres and machines, and what a shift is worth", open: adminOpen("/admin/plant", "plant.manage"), on: under("/admin/plant") },
     ] }),
     page({ id: "library", label: "Planning library", icon: "library", views: [
       { href: PLAN_LIBRARY_PAGE, label: "Library", full: "Planning library", icon: "library", title: "The tables every plan is built from, and the parts maps (ADR 0043)", open: a.canSee(PLAN_LIBRARY_PAGE), on: under(PLAN_LIBRARY_PAGE) },
@@ -191,7 +193,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   ] });
   // the app's two priorities (Beda 12-12, #509; ADR 0078): track production, plan every line
   return [
-    section("tracking", "Tracking", "tracking", [dashboardPage, ...trackingPages, shiftsPage, closingPage]),
+    section("tracking", "Tracking", "tracking", [dashboardPage, ...trackingPages.filter(p=>p?.id!=="log" && p?.id!=="quality"), closingPage, ...trackingPages.filter(p=>p?.id==="log"), shiftsPage, ...trackingPages.filter(p=>p?.id==="quality")]),
     section("planning", "Planning", "planning", planningPages),
     section("setup", "Setup", "admin", adminPages),
   ].filter((s): s is NavSection => s !== null);

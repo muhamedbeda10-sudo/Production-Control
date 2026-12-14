@@ -363,3 +363,41 @@ main table td.cmp-best { color: var(--ok-fg); font-weight: 750; background: colo
 .sheet-thumb { display: block; width: 7.5rem; padding: 0; border-radius: 3px; }
 .sheet-thumb:hover { outline: 2px solid var(--brand); }
 .sheet-thumb:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 1px; }
+
+/* Plans and shared planning grids */
+.plan-filters, .grid-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.plan-filters .search-box { flex: 1 1 220px; max-width: 340px; }
+.plan-filters .ctl { width: 100%; }
+.plan-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.plan-scope strong { font-variant-numeric: tabular-nums; }
+.plan-scope:is([aria-pressed=true], :hover) {
+  border-color: color-mix(in srgb, var(--brand) 46%, var(--border));
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface));
+  color: var(--brand-ink);
+}
+.page .dt { border-radius: 10px; border: 1px solid var(--border); }
+.page .dt > table > thead th { letter-spacing: .035em; font-weight: 650; }
+.page .dt > table > tbody td { border-inline: 0; }
+.page .dt > table > tbody tr:focus-within { background: var(--row-hover); }
+@media (max-width: 639px) {
+  .plan-filters { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .plan-filters .search-box { grid-column: 1 / -1; max-width: none; }
+  .plan-scope { justify-content: space-between; min-height: 36px; }
+}
