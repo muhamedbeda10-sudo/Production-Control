@@ -4,7 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Deploy notes: migrations `20261230090000_papers_nudge_claim` (expand) and `20261231090000_recording_text` (one nullable column, expand only).
+## 2026-12-14 midday (dev `73f95dd` into master: the day's alerts and papers through Hermes, data quality, assembly readiness, a paper's balances)
+
+Deploy notes: migrations `20261230090000_papers_nudge_claim` (expand) and `20261231090000_recording_text` (one nullable column, expand only); nothing dropped, so no manual backup (the VPS snapshot of 04:33 UTC stands). App and `atc-planner` together (#465 changed the planner).
 
 ### Changed
 - **The Dashboard's Excel file opens on the KPIs** (#628 phase 3; Beda 14-12: it is the file management gets; TR, LV, MB): the production report file (Dashboard button, `/api/report/excel`, API `reports/daily.xlsx`) now has the KPIs sheet first, the same week and month KPIs per line as the Management report (one module, ADR 0089), and opens on it; every other tab, chart and picker as before (its numbers were already the current data written into the sheet's layout; the Total row's achievement is weighted since PR 650). The Management report's own Excel keeps its KPIs sheet.
