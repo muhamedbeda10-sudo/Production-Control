@@ -5,6 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 ### Changed
+- **One TX row "Cutting / Bending" in the Daily Report's departments table** (#717; the Excel file and `get_production_report` departments): the Bending row that repeated the Cutting figure (ADR 0018) is gone, so nothing reads as counted twice; same figures and Sources links. Excel, screen and number locks re-taken for the moved grid only.
 - **Fewer GitHub Actions minutes** (#710, ADR 0091; CI only, no screen): the planner image keeps its build layers in GHCR (`atc-planner:buildcache`), so Nestbolt is not compiled again on every build (~15 min to a few), and a release PR into `master` is checked once when opened, not on every merge into `dev`; the deploy still tests a tree the PR did not, and CI can be run by hand.
 
 ## 2026-12-14 afternoon (`078b71f`, dev `178a678` into master: one filter bar, the weekly plan checked before import, executive overview, MTR allocation, Capacity in minutes, extra work, papers in the app)
