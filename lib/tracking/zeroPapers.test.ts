@@ -23,7 +23,7 @@ const ticks = [zeroCells(day, "Day", "Shot Blasting"), zeroCells(day, "Day", "US
 const withTicks = (voided: boolean) => {
   const { meta, rows } = toRows(noShot);
   const zero: InputRow[] = ticks.map((cells, i) => ({ tab: "zero", rowNo: APP_ROW0 + i, cells, origin: "app", voidedAt: voided ? new Date() : null }));
-  return fromRows(meta, [...rows, ...zero]);
+  return fromRows(meta, [...rows, ...zero], noShot.settings);
 };
 
 describe("a ticked shift drops out of Paper gaps (through the engine)", () => {

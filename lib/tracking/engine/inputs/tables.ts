@@ -1,7 +1,7 @@
 // The parse layer (H5 S2): the stored input tables (rows of cells, lib/tracking/inputs.ts) as typed records. This is the
 // ONLY place in the engine that knows which column holds what. A field keeps the cell exactly as stored (Cell): the
 // rules read blanks, text and numbers as the planning sheet did, and the number lock proves nothing moved.
-import { col, eq, type Cell, type Grid, type Row } from "../values";
+import { blank, col, eq, type Cell, type Grid, type Row } from "../values";
 import { planStageOf } from "../layout";
 
 /** A column map: field name -> 0-based column. */
@@ -64,23 +64,64 @@ export const COUNT_COLS = { asOf: 0, line: 1, mo: 2, stage: 3, part: 4, qty: 5, 
 export type StockCount = RecordOf<typeof COUNT_COLS>;
 export const stockCounts = tableOf(COUNT_COLS);
 
-/** Lists (settings), one row of each list kept side by side on the sheet's Lists tab. Row 0 is the header. */
-export const LIST_COLS = {
-  machine: 2, fg: 4,
+/** The plant's settings the engine reads (ADR 0083, #629): Plant setup and the Planning library's tables, loaded by
+ *  lib/server/plantSettings.ts; an old inputs export carries them as its Lists tab instead (settingsFromLists). */
+export interface TrackSettings {
+  /** The machine names a paper may give (Plant setup › Paper machines), in order. */
+  readonly machines: readonly string[];
+  /** The transformers' components and the panels' + meter boxes' components (the parts papers name). */
+  readonly txParts: readonly string[];
+  readonly lvParts: readonly string[];
+  /** Pieces of a component in one unit of a plan line (TX, MB, USS, PSS); the first of a line + part counts. */
+  readonly perUnit: readonly { line: string; part: string; perUnit: Cell }[];
+  /** A plan line's daily target in units ('' = none set). */
+  readonly targets: readonly { line: string; target: Cell }[];
+  /** The off days, WORKDAY.INTL's mask Monday -> Sunday ('0000100' = Friday). */
+  readonly offDays: Cell;
+  /** An MTR item as the MTR sheet writes it and the component it supplies; the first of an item counts. */
+  readonly mtrItems: readonly { item: string; part: Cell }[];
+  /** The departments in order, with their attendance area (TR, LV; another or none: no attendance area). */
+  readonly depts: readonly { dept: string; area: string }[];
+  /** The papers expected: a department, the plan line it reports, on the day and night shifts. */
+  readonly papers: readonly { dept: string; line: string; day: boolean; night: boolean }[];
+  /** The paper BoM corrections: a BoM + component whose extra pieces go to the MO named (and who decided it). */
+  readonly routes: readonly { bom: string; part: string; mo: string; why: string }[];
+}
+
+/** No settings: an inputs export with neither tables nor a Lists tab. */
+export const NO_SETTINGS: TrackSettings = { machines: [], txParts: [], lvParts: [], perUnit: [], targets: [], offDays: "", mtrItems: [], depts: [], papers: [], routes: [] };
+
+/** The Lists tab of an old inputs export (the planning sheet's, before ADR 0083): one row of each list kept side by side,
+ *  row 0 the header. Read only by settingsFromLists. */
+const LIST_COLS = {
+  machine: 2,
   txPart: 6, lvPart: 7,
   unitLine: 9, unitPart: 10, perUnit: 11,
-  week: 13, weekEnd: 15,
   targetLine: 17, target: 18,
   weekend: 22,
   mtrCode: 25, mtrPart: 26,
   dept: 28, deptArea: 29,
-  mo: 31, bom: 32, logPart: 33,
   routeBom: 35, routeFg: 36, routeMo: 37, routeWhy: 38,
   paperDept: 40, paperLine: 41, paperDay: 42, paperNight: 43,
 } as const;
-export type ListsRow = RecordOf<typeof LIST_COLS>;
-/** The list rows (the header row left out). */
-export const listsRows = (rows: Grid | undefined): ListsRow[] => (rows ?? []).slice(1).map((r) => recordOf(LIST_COLS, r));
+
+/** An old export's Lists tab as the settings, each list read as the engine read it from the tab. */
+export function settingsFromLists(rows: Grid | undefined): TrackSettings {
+  const lists = (rows ?? []).slice(1).map((r) => recordOf(LIST_COLS, r));
+  const text = (c: Cell) => String(c ?? "").trim();
+  const filled = (k: keyof typeof LIST_COLS) => lists.map((l) => l[k]).filter((c) => !blank(c));
+  return {
+    machines: [...new Set(lists.map((l) => text(l.machine)).filter(Boolean))],
+    txParts: filled("txPart").map(String), lvParts: filled("lvPart").map(String),
+    perUnit: lists.filter((l) => !(blank(l.unitLine) && blank(l.unitPart))).map((l) => ({ line: String(l.unitLine), part: String(l.unitPart), perUnit: l.perUnit })),
+    targets: lists.filter((l) => !blank(l.targetLine)).map((l) => ({ line: String(l.targetLine), target: l.target })),
+    offDays: lists.length ? lists[0].weekend : "",
+    mtrItems: lists.filter((l) => !blank(l.mtrCode)).map((l) => ({ item: String(l.mtrCode), part: l.mtrPart })),
+    depts: lists.filter((l) => !blank(l.dept)).map((l) => ({ dept: String(l.dept), area: String(l.deptArea) })),
+    papers: lists.filter((l) => text(l.paperDept)).map((l) => ({ dept: text(l.paperDept), line: text(l.paperLine), day: eq(l.paperDay, "Yes"), night: eq(l.paperNight, "Yes") })),
+    routes: lists.filter((l) => !blank(l.routeBom) && !blank(l.routeMo)).map((l) => ({ bom: String(l.routeBom), part: String(l.routeFg), mo: String(l.routeMo), why: String(l.routeWhy) })),
+  };
+}
 
 /** Calc: one MO x component x stage of the plans, with the opening balance typed for it (the sheet's helper rows). */
 export const CALC_COLS = { moKey: 0, tab: 2, planCol: 3, stage: 5, part: 6, opening: 7 } as const;
@@ -133,7 +174,7 @@ export function planBands(line: "TX" | "MB" | "LV", rows: Grid, from: number, to
 export type LogLine = RecordOf<typeof LOG_COLS>;
 export const logLines = (rows: Grid | undefined): LogLine[] => (rows ?? []).map((r) => recordOf(LOG_COLS, r));
 
-/** The stored tables the engine reads as records (Log, Lists and Calc are read on their own: productionRecords, listsRows, stageRows). */
+/** The stored tables the engine reads as records (Log and Calc are read on their own: productionRecords, stageRows). */
 export interface InputRecords { mtr: MtrLine[]; att: AttendanceRecord[]; zero: ZeroPaper[]; weekly: WeeklyPlanLine[]; pmap: PartsMapLine[]; fgt: FgTransfer[]; mof: MoFollowUp[]; count: StockCount[] }
 export function inputRecords(inp: { mtr: Grid; att: Grid; zero: Grid; weekly: Grid; pmap: Grid; fgt: Grid; mof: Grid; count?: Grid }): InputRecords {
   return { mtr: mtrLines(inp.mtr), att: attendanceRecords(inp.att), zero: zeroPapers(inp.zero), weekly: weeklyPlanLines(inp.weekly), pmap: partsMapLines(inp.pmap), fgt: fgTransfers(inp.fgt), mof: moFollowUps(inp.mof), count: stockCounts(inp.count) };

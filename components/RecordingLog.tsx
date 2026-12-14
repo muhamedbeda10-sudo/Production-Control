@@ -472,7 +472,7 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
             <label>MO<input className="ctl" type="text" list={listId("mos")} value={fix.mo} onChange={(e) => set("mo", e.target.value)} placeholder="the engine picks" /></label>
             <label>BOM<input className="ctl" type="text" list={listId("boms")} value={fix.bom} onChange={(e) => set("bom", e.target.value)} /></label>
           </div>
-          {vocab && SUGGESTED.map((l) => <datalist key={l} id={listId(l)}>{vocab[l].map((x) => <option key={x} value={x} />)}</datalist>)}
+          {vocab && SUGGESTED.map((l) => <datalist key={l} id={listId(l)}>{(vocab[l] ?? []).map((x) => <option key={x} value={x} />)}</datalist>)}
         </ModalSection>
       )}
       {change.kind !== "restore" && (

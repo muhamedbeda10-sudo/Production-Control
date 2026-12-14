@@ -5,6 +5,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { COUNTED, MTR_GONE, counted, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
 import { readInputsFile } from "@/lib/tracking/numberLock";
+import { settingsOfTables, tablesOfSettings } from "@/lib/tracking/plantSettings";
 import type { TrackInputs } from "@/lib/tracking/engine";
 
 // One rule for every reader of TrackRow (Codex's third review of the MTR sync, D224): a row with origin MTR_GONE
@@ -97,19 +98,21 @@ describe("the readers that load rows for the engine", () => {
   it("fromRows (the app's loadInputs): a gone row left out, a voided row blank in its place", () => {
     const inp = fixture();
     const { meta, rows, want } = withGoneAndVoided(inp);
-    expect(fromRows(meta, rows)).toEqual(want);
-    expect(fromRows(meta, rows).mtr).toHaveLength(inp.mtr.length);
+    expect(fromRows(meta, rows, inp.settings)).toEqual(want);
+    expect(fromRows(meta, rows, inp.settings).mtr).toHaveLength(inp.mtr.length);
   });
 
-  it("the number lock's export file ({ meta, rows }, .json and .json.gz) reads as the app does", () => {
-    const { meta, rows, want } = withGoneAndVoided(fixture());
+  it("the number lock's export file ({ meta, rows, settingsRows }, .json and .json.gz) reads as the app does", () => {
+    const inp = fixture(), { meta, rows, want } = withGoneAndVoided(inp);
+    const settingsRows = tablesOfSettings(inp.settings); // the settings tables' rows, as DEPLOY.md exports them (ADR 0083)
     const dir = mkdtempSync(path.join(tmpdir(), "track-readers-"));
     const json = path.join(dir, "in.json"), gz = path.join(dir, "in.json.gz");
-    const body = JSON.stringify({ meta, rows });
+    const body = JSON.stringify({ meta, rows, settingsRows });
     writeFileSync(json, body);
     writeFileSync(gz, gzipSync(body));
-    expect(readInputsFile(json)).toEqual(want);
-    expect(readInputsFile(gz)).toEqual(want);
+    const asApp = { ...want, settings: settingsOfTables(settingsRows) };
+    expect(readInputsFile(json)).toEqual(asApp);
+    expect(readInputsFile(gz)).toEqual(asApp);
   });
 
   it("DEPLOY.md's export for the number lock carries origin and voidedAt, so fromRows applies the rule", () => {

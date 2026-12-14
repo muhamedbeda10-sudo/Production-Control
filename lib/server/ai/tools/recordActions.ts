@@ -53,7 +53,7 @@ const getRecordingLists: ReadTool<{ search?: string; reading_rules?: boolean }> 
     const inp = await trackingInputs();
     if (!inp) return { ok: false, text: "The report has no inputs yet." };
     const v = await intakeVocabInForce(inp);
-    const lists = Object.fromEntries((["stages", "machines", "depts", "fgs", "parts", "mos", "boms"] as const).map((k) => [k, capped(narrowed(v[k], i.search), String)]));
+    const lists = Object.fromEntries((["stages", "machines", "depts", "fgs", "parts", "mos", "boms"] as const).map((k) => [k, capped(narrowed(v[k] ?? [], i.search), String)]));
     const running = shiftNow(factoryNow(ctx.now));
     // the factory's paper-reading rules: a paper with no day is the running shift's day, one with no shift a Day paper, as
     // Record papers takes it (its fields: partsNo = parts_no; "sure" and "note" = say it in the answer)

@@ -5,7 +5,7 @@ import { action } from "@/lib/server/action";
 import { canTypeAtt } from "@/lib/server/attTyping";
 import { UserError } from "@/lib/server/errors";
 import { saveTypedAttendance, trackingInputs } from "@/lib/server/tracking";
-import { attKeyOf, factoryNow, intakeVocab, typedAttCells, typedAttIssue } from "@/lib/tracking/intake";
+import { attKeyOf, attendanceDeptNames, factoryNow, typedAttCells, typedAttIssue } from "@/lib/tracking/intake";
 import { typedAttSchema } from "@/lib/schemas/shifts";
 
 // The Shifts page's attendance write: the day typed into the tracking engine's
@@ -22,7 +22,7 @@ function revalidate() {
 export const saveTypedAtt = action(typedAttSchema, "signedIn", async ({ rows: clean }, { user }) => {
   const inp = await trackingInputs();
   if (!inp) throw new UserError("The tracking data is not loaded yet — try again in a minute.", "error");
-  const depts = intakeVocab(inp).depts, now = factoryNow(new Date());
+  const depts = attendanceDeptNames(inp), now = factoryNow(new Date());
   const keys = new Set(clean.map((r) => attKeyOf(typedAttCells(r))));
   if (keys.size !== clean.length) throw new UserError("A department is in the list twice — reload the page.");
   const bad = clean.map((r) => typedAttIssue(r, depts, now)).filter(Boolean);

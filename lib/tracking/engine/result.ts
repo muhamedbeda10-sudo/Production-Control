@@ -63,7 +63,7 @@ export interface DashToday {
 }
 export interface DashboardResult { day: DashScope; months: Record<string, DashScope>; today: DashToday }
 
-/** The report day's attendance of one area, its departments in the Lists' order. */
+/** The report day's attendance of one area, its departments in Plant setup's order. */
 export interface AreaAttendance { area: AttArea; depts: DeptAttendance[] }
 
 /** What the engine made of one Log row (the n-th Log row of the inputs): its check text ('✓' or '✓ · …' = valid, else

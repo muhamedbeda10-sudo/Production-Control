@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { action } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
 import { reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
-import { intakeVocab } from "@/lib/tracking/intake";
+import { intakeVocabInForce } from "@/lib/server/intakeVocab";
 import { noInput } from "@/lib/schemas/common";
 import { reviewLogSchema, saveLogSchema } from "@/lib/schemas/log";
 
@@ -34,5 +34,5 @@ export const saveLog = action(saveLogSchema, { can: "papers.fix" }, async ({ cha
 export const fixVocab = action(noInput, { can: "papers.fix" }, async () => {
   const inp = await trackingInputs();
   if (!inp) throw new UserError(NO_INPUTS);
-  return intakeVocab(inp);
+  return intakeVocabInForce(inp);
 }, "read the lists");

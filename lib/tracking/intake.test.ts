@@ -8,7 +8,7 @@ import { APP_ROW0, aheadStops, attCells, paperFlags, attIssues, intakeVocab, log
 // The AI intake of the production report: a read row checked against the sheet's lists and recorded in the sheet's
 // own Log / Attendance columns, so the engine counts it like a typed row (fixture: the live sheet of 09-12).
 const fixture = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
-const v = intakeVocab(fixture);
+const v = intakeVocab(fixture, { open: [{ mo: "SF01/MO/16503-001", bom: "8567020", fg: "FG-SUSA-8567020" }] }); // the draft row's order, open
 const TODAY = "2026-12-09";
 const NOW = { today: TODAY, hhmm: "21:00" }; // both shifts of the day have begun
 
@@ -16,14 +16,14 @@ const draft = (p: Partial<LogDraft> = {}): LogDraft => ({ date: "2026-12-09", sh
 const attDraft = (p: Partial<AttDraft> = {}): AttDraft => ({ date: "2026-12-09", shift: "Day", dept: "Welding TX", present: 12, absent: 1, vacation: 0, rental: 2, overtime: 4, leadman: 1, note: "", sure: true, file: 0, ...p });
 
 describe("intake lists", () => {
-  it("come from the sheet's Lists tab", () => {
+  it("come from Plant setup and the library (ADR 0083); MOs, BOMs and FGs only from the open orders given", () => {
     expect(v.stages).toContain("Cutting");
     expect(v.stages).toContain("Shot Blasting");
     expect(v.machines).toContain("Bodor 1 (B4-09)");
     expect(v.depts).toHaveLength(16);
     expect(v.parts).toEqual(expect.arrayContaining(["Core", "Tank", "BODY", "HNG COV", "ENCLOSURE"]));
-    expect(v.mos.length).toBe(169);
-    expect(v.boms).toContain("12007E17M15");
+    expect(intakeVocab(fixture).mos).toBeNull();
+    expect(intakeVocab(fixture, { open: [{ mo: "PF01/MO/1", bom: "12007E17M15", fg: "FG-12007" }] })).toMatchObject({ mos: ["PF01/MO/1"], boms: ["12007E17M15"], fgs: ["FG-12007"] });
   });
 
 });
@@ -35,6 +35,8 @@ describe("a paper row", () => {
     expect(logIssues(draft({ partsNo: "1, 3-5" }), v, NOW).block).toEqual([]);
     expect(logIssues(draft({ partsNo: "one" }), v, NOW).block).toEqual(["parts # not readable (e.g. 1, 3-5)"]);
     expect(logIssues(draft({ mo: "PF01/MO/99999", machine: "Laser 9", sure: false }), v, NOW).warn).toEqual(["machine not in the list", "MO not open in the plan", "hard to read: check it"]);
+    // open orders not known (the Plan Tracker's run failed): the MO and FG are not checked rather than all flagged
+    expect(logIssues(draft({ mo: "PF01/MO/99999", fg: "FG-NONE" }), intakeVocab(fixture), NOW).warn).toEqual([]);
     expect(attIssues(attDraft(), v, NOW)).toEqual({ block: [], warn: [] });
     expect(attIssues(attDraft({ dept: "Kitchen", present: -1 }), v, NOW).block).toEqual(["department not in the list", "figures must be whole numbers from 0 to 999"]);
   });
@@ -68,7 +70,7 @@ describe("a paper row", () => {
   it("is counted by the engine like a typed row, after the sheet's rows", () => {
     const { meta, rows } = toRows(fixture);
     const add: Cell[][] = [logCells(draft({ qty: 3 }), "p.jpg")];
-    const withApp = fromRows(meta, [...rows, ...add.map((cells, i) => ({ tab: "log" as const, rowNo: APP_ROW0 + i, cells }))]);
+    const withApp = fromRows(meta, [...rows, ...add.map((cells, i) => ({ tab: "log" as const, rowNo: APP_ROW0 + i, cells }))], fixture.settings);
     expect(withApp.log).toHaveLength(fixture.log.length + 1);
     expect(withApp.log[withApp.log.length - 1][0]).toBe(46365);
     expect(ENG.logDays(withApp)[0]).toBe(46365);

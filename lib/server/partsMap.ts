@@ -4,7 +4,7 @@ import { audited } from "@/lib/server/audited";
 import { libraryRows } from "@/lib/server/planLibrary";
 import { cellsOf, libTable } from "@/lib/domain/planLibrary";
 import { inputsChanged, reviewInputsChange, trackingInputs, trackingWrite } from "@/lib/server/tracking";
-import { listsRows, PMAP_COLS, type Cell, type Grid, type TrackInputs } from "@/lib/tracking/engine";
+import { PMAP_COLS, type Cell, type Grid, type TrackInputs } from "@/lib/tracking/engine";
 import { COUNTED, voidedCells } from "@/lib/tracking/inputs";
 import { APP_ROW0 } from "@/lib/tracking/intake";
 import { auditLineOf, rowSubject, type MovedMo } from "@/lib/tracking/recordingLog";
@@ -177,8 +177,8 @@ function modelsOf(line: ProductLine, rows: readonly StoredRow[], inp: TrackInput
   return [...out.values()].sort((a, b) => b.lines - a.lines || a.model.localeCompare(b.model));
 }
 
-/** The line's parts list (the Lists' TX parts, or LV / MB parts): a map line's component is one of them. */
-const partsOf = (line: ProductLine, inp: TrackInputs): string[] => [...new Set(listsRows(inp.lists).map((r) => String((line === "TR" ? r.txPart : r.lvPart) ?? "").trim()).filter(Boolean))];
+/** The line's components (Planning library › Components, ADR 0083): a map line's component is one of them. */
+const partsOf = (line: ProductLine, inp: TrackInputs): string[] => [...new Set((line === "TR" ? inp.settings.txParts : inp.settings.lvParts).map((p) => p.trim()).filter(Boolean))];
 
 const rowView = (r: StoredRow): Omit<MapRowView, "link"> => ({
   id: r.id, ...mapLineFields(r.cells),

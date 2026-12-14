@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type PaperGaps, type TrackInputs, type TrackOutput } from "./engine";
 import { ORDER_FIELDS } from "./engine/result";
-import { fromRows, type InputRow, type InputsMeta } from "./inputs";
+import { inputsOfFile } from "./inputs";
 import { SHIFTS } from "./days";
 
 const LOCK_SHIFTS = SHIFTS.map((s) => s.engine);
@@ -86,8 +86,7 @@ function hashResult(out: TrackOutput): Record<string, string> {
 /** An inputs file (.json or .json.gz): the engine's inputs, or a TrackRow export `{ meta, rows }` loaded as the app does. */
 export function readInputsFile(file: string): TrackInputs {
   const buf = readFileSync(file);
-  const raw = JSON.parse((file.endsWith(".gz") ? gunzipSync(buf) : buf).toString("utf8")) as TrackInputs | { meta: InputsMeta; rows: InputRow[] };
-  return "rows" in raw && "meta" in raw ? fromRows({ ...raw.meta, rd: raw.meta.rd ?? "" }, raw.rows) : raw;
+  return inputsOfFile(JSON.parse((file.endsWith(".gz") ? gunzipSync(buf) : buf).toString("utf8")));
 }
 
 /** Take the lock of an inputs set with an engine (the app's by default): every recorded day x shift + the day as given. */

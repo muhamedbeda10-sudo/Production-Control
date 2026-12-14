@@ -4,6 +4,7 @@
 // text. The app no longer reads the planning sheet (H5 S1): `inputsFromSheet` is for the tests only, but the MTR sheet
 // reader (mtrSync.ts: cellOf, colLetters) and the Excel writer (xlsxSheet.ts: colLetters) use this file's cell rules.
 import type { Cell, Grid, TrackInputs } from "./engine";
+import { settingsFromLists } from "./engine/inputs/tables";
 import { MONTH_SHORT, utcMsToSerial } from "@/lib/domain/dates";
 
 /** The key column of each plan tab (engine PLAN[*].key): a plan is read up to it. */
@@ -91,7 +92,7 @@ export function inputsFromSheet(
   return {
     rd: daySerial(meta.rd),
     shift: String(meta.shift ?? ""),
-    lists: g("lists"),
+    settings: settingsFromLists(g("lists")),
     plans: { TX: g("TX"), MB: g("MB"), LV: g("LV") },
     calc,
     log: g("log").map((r) => LOG_ORDER.map((j) => r[j])),
