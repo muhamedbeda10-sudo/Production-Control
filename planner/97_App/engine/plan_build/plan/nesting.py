@@ -24,6 +24,7 @@ FILLER = {'AR', 'BP', 'SP', 'EA', '040'}
 COL = {'TN': '#9ECAE1', 'TC': '#FDD49E', 'CF': '#C7E9C0', 'CB': '#FCBBA1', 'AR': '#DADAEB', 'BP': '#FFF2AE', 'SP': '#D9D9D9',
        'MB': '#B3E2CD', 'EA': '#F4CAE4', '040': '#E6F5C9'}
 U_DEFAULT = 0.85
+U_DEFAULT_SRC = 'default 85% (no learned nests, Low)'      # Library.util when the operator never nested the sheet
 # NR01 / NR02 from the library: D061 (Beda 02-12) common-line cut, gap 0 + edge 3 mm (was 2.5 / 2.5 of D039).
 _NR = pd.read_csv(os.path.join(NEST, 'tx_nest_rules.csv')).set_index('rule_id').value
 ne.GAP = float(_NR['NR01']); ne.MARGIN = float(_NR['NR02'])
@@ -160,7 +161,7 @@ class Library:
         if len(U):
             u = U.sort_values(['sheets', 'sheet'], ascending=[False, True]).iloc[0]
             return float(u.util_wavg_pct) / 100, f'learned {m} {thk:g} mm {u["sheet"]} (other size, Medium)'
-        return U_DEFAULT, 'default 85% (no learned nests, Low)'
+        return U_DEFAULT, U_DEFAULT_SRC
 
     def shape(self, r, g):
         """-> dict(L, W, area, outline_key, conf, src). L x W = drawing size when the plan has it. Looked up once per part of
@@ -443,9 +444,10 @@ def _relabel(bins, f):
     return bins
 
 
-def _gsig(R):
-    """Geometric sheet signature (cutting program): parts by geometry (outline, L, W), not by row / MO, + positions."""
-    gid = {int(x.rid): (x.outline if isinstance(x.outline, str) else '', round(float(x.L), 1), round(float(x.W), 1)) for x in R.itertuples()}
+def _gsig(R, key='rid'):
+    """Geometric sheet signature (cutting program): parts by geometry (outline, L, W), not by row / MO, + positions. key =
+    the rows' column the placed pieces name ('no' once number() has renumbered them)."""
+    gid = {int(getattr(x, key)): (x.outline if isinstance(x.outline, str) else '', round(float(x.L), 1), round(float(x.W), 1)) for x in R.itertuples()}
     return lambda b: tuple(sorted((gid[int(p.key)], round(p.x, 1), round(p.y, 1), round(p.w, 1), round(p.h, 1), ne.geo_sig(p)) for p in b.placed))
 
 
@@ -1125,6 +1127,38 @@ def summary(blocks):
                               operator_programs='; '.join(b.get('patterns') or []),      # D164 operator programs reused
                               remnant_layouts=';'.join(str(k) for k in b.get('low_use', ())),   # #432: cut from a remnant (NR42)
                               review='; '.join(b['review'])) for b in blocks])
+
+
+def kpis(blocks):
+    """#465: a nesting's use per material, thickness and sheet size beside the operator's average for the same sheet (the
+    block's U: tx_nest_util.csv through Library.util; none where he never nested that material and thickness), then one row
+    'all'. use = parts area / drawn sheets area; weak sheets = drawn sheets under LOW_USE (NR42); programs = the distinct
+    cutting programs of each block, summed. The 'all' row sets use against the operator over the sheets he has a figure for
+    (compared_sheets of sheets). One rule for a plan's nest_kpis.csv (build_xlsx3, free_nest) and the nesting bench."""
+    G = collections.OrderedDict()
+    for b in sorted(blocks, key=lambda b: (b['mat'], float(b['thk']), b['size'])):
+        if not b['bins']: continue
+        sig = _gsig(b['rows'], 'no' if 'no' in b['rows'] else 'rid')     # number() names the pieces by row number
+        op = None if b['usrc'] == U_DEFAULT_SRC else b['U']
+        g = G.setdefault((b['mat'], float(b['thk']), b['size']), dict(blocks=0, sheets=0, area=0.0, used=0.0, weak=0, programs=0, op=op, src=b['usrc']))
+        g['blocks'] += 1; g['sheets'] += len(b['bins']); g['area'] += len(b['bins']) * b['W'] * b['H']
+        g['used'] += sum(x.used() for x in b['bins']); g['weak'] += sum(1 for x in b['bins'] if x.util() < LOW_USE)
+        g['programs'] += NM.programs([sig(x) for x in b['bins']])
+
+    def row(mat, thk, size, gs, src):
+        known = [g for g in gs if g['op'] is not None]
+        ka = sum(g['area'] for g in known)
+        use = 100 * sum(g['used'] for g in known) / ka if ka else None       # over the sheets the operator has a figure for
+        op = 100 * sum(g['op'] * g['area'] for g in known) / ka if ka else None
+        return dict(material=mat, thk_mm=thk, sheet=size, blocks=sum(g['blocks'] for g in gs), sheets=sum(g['sheets'] for g in gs),
+                    use_pct=round(100 * sum(g['used'] for g in gs) / sum(g['area'] for g in gs), 1),
+                    operator_pct=None if op is None else round(op, 1), diff_pts=None if op is None else round(use - op, 1),
+                    compared_sheets=sum(g['sheets'] for g in known), weak_sheets=sum(g['weak'] for g in gs),
+                    programs=sum(g['programs'] for g in gs), operator_source=src)
+    cols = ['material', 'thk_mm', 'sheet', 'blocks', 'sheets', 'use_pct', 'operator_pct', 'diff_pts', 'compared_sheets', 'weak_sheets', 'programs', 'operator_source']
+    rows = [row(m, t, s, [g], g['src']) for (m, t, s), g in G.items()]
+    if rows: rows.append(row('all', '', '', list(G.values()), f'Weak sheet = a drawn sheet used under {LOW_USE:.0%} (NR42)'))
+    return pd.DataFrame(rows, columns=cols)
 
 
 def fingerprint(df):

@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { NestPreviewCard } from "@/components/plan/NestPreviewCard";
-import { ArrowDownToLine, Cpu, FileDown, Flag, Image as ImageIcon, Layers } from "lucide-react";
-import { api, urls, type NestBlock, type NestDay, type NestPull } from "@/lib/api";
+import { ArrowDownToLine, Cpu, FileDown, Flag, Gauge, Image as ImageIcon, Layers } from "lucide-react";
+import { api, urls, type NestBlock, type NestDay, type NestKpi, type NestPull } from "@/lib/api";
 import { useApi, usePoll } from "@/lib/useApi";
 import { num, pct } from "@/lib/format";
 import { Badge } from "@/components/Badge";
@@ -84,6 +84,8 @@ export function PlanNesting({ path, run, onRun }: { path: string; /** The nestin
         <Kpi label="Pull-ahead" value={t.pull_pieces} sub={`${num(t.pull_sheets)} sheets`} />
       </KpiStrip>
 
+      <NestUse rows={n.kpis ?? []} />
+
       <div className="card p-3">
         <DayChips days={days.map((d) => d.day)} value={cur?.day} onChange={setDay}
           sub={(d) => { const x = days.find((y) => y.day === d)!.summary; return `${x.issue_sheets} sh · ${pct(x.util_drawn_pct, 0)}`; }} />
@@ -93,6 +95,52 @@ export function PlanNesting({ path, run, onRun }: { path: string; /** The nestin
 
       <ShotLightbox shots={shots} at={shot} onAt={setShot} />
     </div>
+  );
+}
+
+/** #465 the nesting's use per thickness and sheet size beside the operator's average for the same sheet (nest_kpis.csv). */
+function NestUse({ rows }: { rows: NestKpi[] }) {
+  const all = rows.find((r) => r.material === "all");
+  const parts = rows.filter((r) => r !== all);
+  if (!all) return <Alert tone="info">This nesting was made before the use per thickness was kept. Generate the nesting again to see it beside the operator&apos;s average.</Alert>;
+  const diff = (v: number | null) => v === null ? <span className="cell-dim">—</span> : <b className={`tabnum ${v < 0 ? "text-warn-fg" : "text-ok-fg"}`}>{v > 0 ? "+" : ""}{num(v, 1)}</b>;
+  const cols: Col<NestKpi>[] = [
+    { key: "material", label: "Material" },
+    { key: "thk_mm", label: "Thk mm", num: true, value: (r) => r.thk_mm ?? 0 },
+    { key: "sheet", label: "Sheet", className: "code" },
+    { key: "blocks", label: "Blocks", num: true },
+    { key: "sheets", label: "Drawn", num: true },
+    {
+      key: "use_pct", label: "Use %", num: true, style: { minWidth: 130 },
+      render: (r) => (
+        <span className="flex items-center gap-2 min-w-[110px]">
+          <Meter value={r.use_pct / 100} color={utilColor(r.use_pct)} className="flex-1" />
+          <span className="tabnum font-semibold w-10 text-end">{pct(r.use_pct, 0)}</span>
+        </span>
+      ),
+    },
+    { key: "operator_pct", label: "Operator %", num: true, value: (r) => r.operator_pct ?? "", render: (r) => <Tooltip content={r.operator_source}><span className={`tabnum ${r.operator_pct === null ? "cell-dim" : ""}`} tabIndex={0}>{pct(r.operator_pct, 0)}</span></Tooltip> },
+    { key: "diff_pts", label: "Difference (pts)", num: true, value: (r) => r.diff_pts ?? "", render: (r) => diff(r.diff_pts) },
+    { key: "weak_sheets", label: "Weak sheets", num: true, render: (r) => <span className={`tabnum ${r.weak_sheets ? "text-warn-fg font-semibold" : ""}`}>{r.weak_sheets}</span> },
+    { key: "programs", label: "Programs", num: true },
+  ];
+  return (
+    <SectionCard icon={Gauge} title="Use per thickness">
+      <div className="space-y-3">
+        <KpiStrip tight label="Use against the operator">
+          <Kpi label="Use" value={pct(all.use_pct)} tone={all.diff_pts !== null && all.diff_pts < 0 ? "text-warn-fg" : "text-ok-fg"} />
+          <Kpi label="Operator" value={pct(all.operator_pct)} />
+          <Kpi label="Difference" value={diff(all.diff_pts)} />
+          <Kpi label="Weak sheets" value={all.weak_sheets} tone={all.weak_sheets ? "text-warn-fg" : ""} />
+          <Kpi label="Programs" value={all.programs} />
+        </KpiStrip>
+        <p className="text-xs text-muted">
+          Use = parts area over the drawn sheets&apos; area. Operator = his own CypNest nests of the same material, thickness and sheet
+          {all.compared_sheets < all.sheets && <>; the operator and the difference cover the {all.compared_sheets} of {all.sheets} sheets he has nested, — = none of his</>}. <Ltr>{all.operator_source}</Ltr>.
+        </p>
+        <DataGrid rows={parts} columns={cols} rowKey={(r) => `${r.material} ${r.thk_mm} ${r.sheet}`} exportName="nest_use_per_thickness" dense label="Use per thickness" />
+      </div>
+    </SectionCard>
   );
 }
 
