@@ -477,14 +477,20 @@ export function dailyCapacity(model: CapModel, mix: MixLine[]): DailyResult {
   const utilOf = new Map(resources.map((r) => [r.key, r.util]));
   const items: ItemDaily[] = model.items.filter((i) => i.active).map((i) => {
     const m = mix.find((x) => x.line === i.line && x.code === i.code);
-    const target = m?.qty ?? 0;
-    const di = demands.findIndex((d) => d.line === i.line && d.code === i.code);
-    let worst = 1;
-    if (di >= 0) for (const k of loaded.perDemand[di].keys()) { const u = utilOf.get(k); if (u === null) worst = Infinity; else if (u !== undefined) worst = Math.max(worst, u); }
-    const costed = di < 0 || loaded.perDemand[di].size > 0;
+    // Multiple entries (including a TX plus extra tanks) all load this item's resources.
+    let target = 0, expected = 0;
+    let costed = true;
+    demands.forEach((d, index) => {
+      if (d.line !== i.line || d.code !== i.code) return;
+      target += d.qty;
+      const loads = loaded.perDemand[index];
+      if (!loads.size) costed = false;
+      let worst = 1;
+      for (const key of loads.keys()) worst = Math.max(worst, utilOf.get(key) ?? Infinity);
+      expected += d.qty / worst;
+    });
     const alone = maxOf(model, [{ ref: "alone", line: i.line, code: i.code, kva: m?.kva ?? null, fg: m?.fg ?? null, qty: 1 }]);
-    const expected = !costed ? null : Number.isFinite(worst) ? Math.floor((target / worst) * 10) / 10 : 0;
-    return { line: i.line, code: i.code, name: i.name, target, expected, maxAlone: alone.max, limitedBy: alone.by };
+    return { line: i.line, code: i.code, name: i.name, target, expected: costed ? Math.floor(expected * 10 + 1e-9) / 10 : null, maxAlone: alone.max, limitedBy: alone.by };
   });
   // a complete unit is one of each assembly — the transformers' only: an LV
   // order is one item (a USS, a meter box), never a set of them
@@ -722,7 +728,7 @@ export interface WhatIfOrder {
 
 export interface SimInput {
   lines: string[];
-  /** Only orders the plan puts in this week of their month ("WEEK 2"); null = all. */
+  /** Only orders in the selected weekly delivery plan ("WEEK 49"); null = all. */
   planWeek: string | null;
   urgentOnly: boolean;
   /** Only these MOs; empty = every open order that passes the rest. */
@@ -736,19 +742,30 @@ export interface SimInput {
 
 export const MAX_SIM_DAYS = 60;
 
+// Form values are quantities. The more permissive parseKva also reads free-text order descriptions.
+function inputKva(raw: unknown) {
+  const text = String(raw ?? "").trim();
+  if (!text) return null;
+  const n = readCapNumber(text.replace(/\s*kva$/i, ""), 0, Number.MAX_SAFE_INTEGER);
+  return n && n > 0 ? n : NaN;
+}
+
 /** The day's mix out of what the screen or a caller sent — quantities as
  *  typed ("2,5", "1,200") or numbers; the transformers at the kVA given
  *  ("630 kVA"), when one is. Null for no mix (the targets); the refusal as a string. */
 export function parseMix(raw: unknown, kvaRaw: unknown): { mix: MixLine[] | null; kva: number | null } | string {
-  const kva = parseKva(typeof kvaRaw === "number" || typeof kvaRaw === "string" ? kvaRaw : null);
+  const kva = inputKva(kvaRaw);
+  if (Number.isNaN(kva)) return "Enter a positive transformer kVA.";
   if (!Array.isArray(raw) || raw.length === 0) return { mix: null, kva };
+  if (raw.length > 100) return "Enter at most 100 mix lines.";
   const mix: MixLine[] = [];
-  for (const m of raw.slice(0, 100) as Record<string, unknown>[]) {
+  for (const m of raw as Record<string, unknown>[]) {
     if (!m || typeof m !== "object") return "Invalid mix.";
     const code = String(m.code ?? "").trim().toUpperCase();
     const qty = readCapNumber(String(m.qty ?? ""), 0, 100000) ?? 0;
     if (Number.isNaN(qty)) return `${code} a day: a number from 0 to 100000.`;
     const line = String(m.line ?? "");
+    if (!isShopLine(line) || !code) return "A mix row needs a line and an item.";
     const itemKva = line === "TR" && kva !== null ? kva : parseKva(m.kva as string | number | null);
     for (const c of unitSteps(line, code)) mix.push({ line, code: c, qty, kva: itemKva, fg: m.fg ? String(m.fg) : null });
   }
@@ -766,18 +783,23 @@ export function parseSimInput(raw: unknown, todayISO: string): SimInput | string
   if (!parseISODate(startISO)) return "The start day is a date (YYYY-MM-DD).";
   const days = o.days === undefined ? 6 : Number(o.days);
   if (!Number.isInteger(days) || days < 1 || days > MAX_SIM_DAYS) return `The horizon is 1 to ${MAX_SIM_DAYS} working days.`;
-  const mos = Array.isArray(o.mos) ? [...new Set(o.mos.map((m) => String(m).trim()).filter(Boolean))].slice(0, 500) : [];
+  const mos = Array.isArray(o.mos) ? [...new Set(o.mos.map((m) => String(m).trim()).filter(Boolean))] : [];
+  if (mos.length > 500) return "Select at most 500 manufacturing orders.";
+  if (Array.isArray(o.whatIf) && o.whatIf.length > 50) return "Add at most 50 what-if orders.";
   const whatIf: WhatIfOrder[] = [];
-  for (const w of Array.isArray(o.whatIf) ? (o.whatIf as Record<string, unknown>[]).slice(0, 50) : []) {
-    const qty = Number(w?.qty);
+  for (const w of Array.isArray(o.whatIf) ? (o.whatIf as Record<string, unknown>[]) : []) {
+    const qty = readCapNumber(String(w?.qty ?? ""), 0, 100000) ?? 0;
     const line = String(w?.line ?? "");
     const code = String(w?.code ?? "").trim().toUpperCase();
     if (!isShopLine(line) || !code) return "A what-if order needs its line and item.";
     if (!Number.isFinite(qty) || qty <= 0 || qty > 100000) return `What-if ${code}: the quantity is a number above 0.`;
     const fg = typeof w?.fg === "string" && w.fg.trim() ? w.fg.trim() : null;
-    whatIf.push({ line, code, qty, kva: parseKva(w?.kva as string | number | null), fg });
+    const kva = line === "TR" ? inputKva(w?.kva) : null;
+    if (Number.isNaN(kva)) return "Enter a positive transformer kVA.";
+    whatIf.push({ line, code, qty, kva, fg: line === "TR" ? null : fg });
   }
   const planWeek = cleanPlanWeek(o.planWeek);
+  if (planWeek && !/^WEEK ([1-9]|[1-4][0-9]|5[0-3])$/.test(planWeek)) return "Choose one weekly plan from 1 to 53.";
   return { lines, planWeek, urgentOnly: o.urgentOnly === true, mos, whatIf, whatIfFirst: o.whatIfFirst === true, startISO, days };
 }
 

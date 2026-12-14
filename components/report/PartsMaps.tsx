@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
+import { ImportMap } from "./ImportMap";
 import { Ban, History, Pencil, Plus, Undo2 } from "lucide-react";
 import { FilterSelect } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
@@ -80,6 +81,7 @@ export function PartsMaps({ line, initialModel = "" }: { line: ProductLine; init
         {error && <p role="alert" className="border-t bg-bad-bg px-3 py-2 text-sm font-semibold text-bad-fg">{error}</p>}
         {done && <p role="status" className="border-t bg-ok-bg px-3 py-2 text-sm font-semibold text-ok-fg">{done}</p>}
         {!view && !error && <p className="border-t px-3 py-2 text-sm text-muted" role="status">Reading the parts maps…</p>}
+        {view?.model && line==="TR" && !live && !busy && <ImportMap key={view.model} bom={view.model} saved={saved}/>}
         {view?.model && (
           <TableFrame density="own" enlarge={false}>
             <table className="erp-table grid-lines log-table w-full border-collapse">

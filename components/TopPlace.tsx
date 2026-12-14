@@ -4,7 +4,6 @@ import type { NavHere, NavPage, NavView } from "@/lib/domain/appNav";
 import { NAV_ICON } from "@/components/NavBits";
 import { Segmented } from "@/components/primitives";
 
-// Keep the current page beside its view switch when space allows.
 /** The page's views: a switch of icons for up to three; for more, and for the Floor's departments, nothing on show
  *  (the list is in the sidebar). */
 function Views({ page, view, go }: { page: NavPage; view: NavView | null; go: (href: string) => string }) {
@@ -21,20 +20,18 @@ function Views({ page, view, go }: { page: NavPage; view: NavView | null; go: (h
   return view ? <span className="sr-only">{view.group ? `${view.label} · ${view.group}` : view.label}</span> : null;
 }
 
-export function TopPlace({ here, name, go }: {
+export function TopPlace({ here, go }: {
   /** The section, page and view on screen (lib/domain/appNav navHere) — null off the menu. */
   here: NavHere;
-  /** The name of a page that is in no section (the inbox, the assistant). */
-  name?: string;
   /** A link inside the section on screen keeps the line the address names. */
   go: (href: string) => string;
 }) {
-  if (!here) return name ? <span className="top-current">{name}</span> : null;
+  if (!here) return null;
   const { page, view } = here;
-  if (page.views.length === 0) return <span className="top-current">{page.label}</span>;
+  if (page.views.length === 0) return <span className="sr-only">{page.label}</span>;
   return (
     <div className="top-place">
-      <span className="top-current">{page.label}</span>
+      <span className="sr-only">{page.label}</span>
       <Views page={page} view={view} go={go} />
     </div>
   );

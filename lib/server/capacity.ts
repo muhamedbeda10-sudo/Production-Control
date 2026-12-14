@@ -113,10 +113,11 @@ export async function getDailyView(mixIn?: MixLine[] | null, kvaIn?: number | nu
  *  force, LV / MB the plan month's end; #628 phase 2), as Delayed and at risk; the plan week picks the MOs of one weekly plan. */
 async function openOrderDemands(input: SimInput): Promise<{ demands: CapDemand[]; due: Record<string, string>; skipped: string[] }> {
   const [t, inp, dueDays] = await Promise.all([engineTracker(), trackingInputs(), engineDueDays()]);
-  const weekly = weeklyOfMos(inp?.weekly ?? []);
   const week = planWeekNumbers(input.planWeek)[0] ?? null;
+  const weekly = weeklyOfMos(inp?.weekly ?? [], week);
+  const selected = new Set(input.mos.map(weeklyKey));
   const pass = (o: { mo: string; urgent: boolean }) =>
-    (input.mos.length === 0 || input.mos.includes(o.mo)) && (!input.urgentOnly || o.urgent) && (week === null || !!weekly.get(weeklyKey(o.mo))?.weeks.has(week));
+    (selected.size === 0 || selected.has(weeklyKey(o.mo))) && (!input.urgentOnly || o.urgent) && (week === null || !!weekly.get(weeklyKey(o.mo))?.weeks.has(week));
   const rank = (o: { priority: boolean; urgent: boolean }) => (o.priority ? 0 : 2) + (o.urgent ? 0 : 1);
   const inOrder = <T extends { priority: boolean; urgent: boolean }>(xs: T[]) => xs.map((o, i) => ({ o, i })).sort((a, b) => rank(a.o) - rank(b.o) || a.i - b.i).map((x) => x.o);
 

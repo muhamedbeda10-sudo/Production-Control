@@ -1,12 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import "./workspace.css";
 import { AppNav } from "@/components/AppNav";
 import { AppClockTicker } from "@/components/AppClockTicker";
 import { TableFill } from "@/components/TableFill";
 import { TableCards } from "@/components/TableCards";
-import { InboxAlerts } from "@/components/InboxAlerts";
-import { InboxPanel, InboxPanelProvider } from "@/components/InboxPanel";
 import { TouchLongPress } from "@/components/TouchLongPress";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { AccessRefresh } from "@/components/AccessRefresh";
@@ -20,8 +19,6 @@ import { getUserPrefsByPrefix } from "@/lib/server/userPrefs";
 import { MAX_TABLE_ORDERS, TABLE_ORDER_PREFIX } from "@/lib/domain/columnOrder";
 import { ColumnOrder } from "@/components/ColumnOrder";
 import { ownLine } from "@/lib/server/line";
-import { inboxState } from "@/lib/server/inbox";
-import { NO_INBOX_HEAD } from "@/lib/domain/inbox";
 import { THEME_INIT_SCRIPT } from "@/components/themeInit";
 
 const inter = Inter({
@@ -57,14 +54,12 @@ export default async function RootLayout({
   const line = ownLine(user);
   // the keyed tabs hidden from whom lacks their key too
   const hiddenTabs = hiddenTabsOf(user);
-  // every read the bar needs, at once
-  const [inbox, tableOrders, flags] = user
+  const [tableOrders, flags] = user
     ? await Promise.all([
-        inboxState(user.id),
         getUserPrefsByPrefix(user.id, TABLE_ORDER_PREFIX, MAX_TABLE_ORDERS),
         flagsFor(user),
       ])
-    : [{ ...NO_INBOX_HEAD, any: false }, [], await flagsFor(null)];
+    : [[], await flagsFor(null)];
 
   return (
     <html lang="en" dir="ltr" className={`${inter.variable} h-full ${user ? "has-side has-bottom" : ""}`} suppressHydrationWarning>
@@ -81,11 +76,9 @@ export default async function RootLayout({
         <LineProvider line={line}>
         <TabAccessProvider hidden={[...hiddenTabs]}>
         <FlagsProvider flags={flags}>
-        <InboxPanelProvider>
         {user && (
           <AppNav
             user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner, perms: [...userPerms(user)], avatarUrl: user.avatarUrl }}
-            inbox={inbox}
           />
         )}
         {user && <AppClockTicker />}
@@ -96,10 +89,7 @@ export default async function RootLayout({
           {user && <TableFill />}
           {user && <TableCards />}
           {user && <ColumnOrder saved={tableOrders} />}
-          {user && <InboxPanel />}
-          {user && <InboxAlerts initial={{ unread: inbox.unread, latestId: inbox.latestId }} />}
         </main>
-        </InboxPanelProvider>
         </FlagsProvider>
         </TabAccessProvider>
         </LineProvider>

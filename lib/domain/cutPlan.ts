@@ -326,3 +326,16 @@ export function carryPieces(
   }
   return { carried, ahead: [...left.values()].reduce((s, n) => s + n, 0) };
 }
+
+/** Totals of exactly the visible lines. Excess pieces cannot cover another part. */
+export function machineTotals(lines: readonly (Pick<ProgressLine, "qtyPcs" | "cutPcs" | "carriedPcs"> & { machineId: number | null })[]) {
+  const t = { lines: lines.length, planned: 0, cut: 0, remaining: 0, done: 0, part: 0, open: 0, unmatched: 0 };
+  for (const l of lines) {
+    t[lineStateOf(l)]++;
+    t.planned += l.qtyPcs;
+    t.cut += Math.min(donePcs(l), l.qtyPcs);
+    if (l.machineId === null) t.unmatched++;
+  }
+  t.remaining = t.planned - t.cut;
+  return t;
+}

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { KeyRound, Plug, Plus, ShieldCheck, Trash2, UserCheck, UserX, UserPlus } from "lucide-react";
-import { PERM_ALERTS, parsePerms, permDef } from "@/lib/domain/permissions";
+import { PERM_ALERTS, parsePerms } from "@/lib/domain/permissions";
 import { TABS, parseHiddenTabs } from "@/lib/domain/tabs";
 import { ACCESS_AREAS, AREA_PERM_KEYS, accessItemHint, areaCount, rightsHeld, unplacedArea, type AccessArea, type AccessItem } from "@/lib/domain/accessAreas";
 import { createUser, updateUserPerms, setUserActive, resetUserPassword, deleteUser } from "./actions";
@@ -123,20 +123,6 @@ function AreaCard({ area, access, setAccess }: { area: AccessArea; access: Acces
   );
 }
 
-/** The notifications — a person's own alerts, not access rights. */
-function AlertsCard({ perms, onToggle }: { perms: Set<string>; onToggle: (k: string) => void }) {
-  return (
-    <fieldset className="border rounded-lg px-3 pb-3 pt-1 min-w-0 lg:col-span-2">
-      <legend className="px-1.5 filter-label">Notifications</legend>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
-        {PERM_ALERTS.map((k) => (
-          <Checkbox key={k} label={<span className="font-semibold">{permDef(k)?.label ?? k}</span>} hint={permDef(k)?.desc} name="perms" value={k} checked={perms.has(k)} onChange={() => onToggle(k)} />
-        ))}
-      </div>
-    </fieldset>
-  );
-}
-
 /** A popup form's last row, kept in sight at the bottom however long the form. */
 function FormFooter({ msg, children }: { msg: { ok: boolean; text: string } | null; children: React.ReactNode }) {
   return (
@@ -149,7 +135,7 @@ function FormFooter({ msg, children }: { msg: { ok: boolean; text: string } | nu
 
 /** An account's whole access on its form: Admin and WhatsApp on one
  *  row with "Copy from" (another account's rights and screens as a start),
- *  then a card per area and the notifications. */
+ *  then a card per area. */
 function AccessFields({ initial, others, owner, whatsapp, admin: adminDefault = false }: {
   initial: Access;
   /** The account's WhatsApp number as kept (null = none). */
@@ -176,7 +162,7 @@ function AccessFields({ initial, others, owner, whatsapp, admin: adminDefault = 
       <input type="hidden" name="tabsForm" value="1" />
       <div className="flex flex-wrap items-start gap-x-8 gap-y-3 border rounded-lg p-3 bg-surface-2">
         {owner ? (
-          <p className="text-sm flex-1 min-w-60 self-center"><span className="font-bold">Owner</span> <span className="text-muted">— holds every right; the screens and notifications are yours to tick.</span></p>
+          <p className="text-sm flex-1 min-w-60 self-center"><span className="font-bold">Owner</span> <span className="text-muted">— full access with configurable screens.</span></p>
         ) : (
           <>
             <div className="text-sm">
@@ -217,7 +203,8 @@ function AccessFields({ initial, others, owner, whatsapp, admin: adminDefault = 
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
         {AREAS.map((area) => <AreaCard key={area.id} area={area} access={access} setAccess={setAccess} />)}
-        {PERM_ALERTS.length > 0 && <AlertsCard perms={access.perms} onToggle={(k) => setAccess((a) => ({ ...a, perms: toggled(a.perms, k) }))} />}
+        {/* Preserve retired preferences when someone edits unrelated access rights. */}
+        {PERM_ALERTS.filter((k) => access.perms.has(k)).map((k) => <input key={k} type="hidden" name="perms" value={k} />)}
       </div>
     </div>
   );
