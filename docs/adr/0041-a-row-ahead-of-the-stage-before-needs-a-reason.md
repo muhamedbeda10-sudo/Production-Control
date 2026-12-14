@@ -1,5 +1,9 @@
 # A production row ahead of the stage before it is recorded only with a reason
 
+Superseded by ADR 0090 (14-12): such a row is recorded with no reason asked.
+
+_No rule test: superseded by ADR 0090, whose test holds the rule now_
+
 #401 (Beda 11-12, "fix these problems" on the review of 11-12): on Read papers, a production row that takes its stage past the stage before it on the same MO and part (welding ahead of cutting) was a warning only (Beda 09-12 15:25), and Confirm recorded it. A paper read wrong, or a stage typed on the wrong row, then went straight into the count.
 
 Now such a row is **recorded only with a reason typed on it**:
