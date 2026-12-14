@@ -28,13 +28,20 @@
 | `plans.file` | Bring a line's monthly plan file into its plan: review, then save (the API's propose_plan_file and propose_plan_order) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
 | `plans.weekly` | Import the TR weekly delivery plan: a dry run, then the import (Orders Registry; the API's propose_weekly_plan) | `/orders` | an admin | TR, LV, MB |
 | `partsMap.edit` | Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Admin › Planning library › Parts maps) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
+| `trace.read` | Read Trace: an order's papers, placements and figures, explained | `/trace` | none | TR, LV, MB |
+| `orders.read` | Read the Orders Registry: the plan orders and their customers | `/orders` | none | TR, LV, MB |
+| `closeout.read` | Read Closing: the orders' closing status and notes (the assistant's closing reads) | `/closeout` | none | TR, LV, MB |
+| `shifts.read` | Read Shifts: the attendance and the machines' stops (the assistant's shift reads) | `/shifts` | none | TR, LV, MB |
+| `planning.read` | Open Planning (the cutting planner's own screens, through the app) | `/planning` | none | TR, LV, MB |
 | `planning.plan` | Plan the TR cutting week with the planner: its Manual plan (open, edit, check), and the cards that build a plan from it, change a plan's batch sizes, nest its days or plan an accepted plan again (the assistant's planner tools) | `/planning` | `planning.use` | TR, LV, MB |
 | `machinePlan.read` | Read the Machine plan (the accepted TR cutting plan, ticked by the papers) how it compares with the weekly sheet and the plate it needs (the assistant's compare_week_plans, get_material_need) | `/cutplan` | none | TR, LV, MB |
+| `machinePlan.import` | Bring a Planning plan into the Machine plan, match its machines, or remove it | `/cutplan` | `cutplan.import` | TR, LV, MB |
 | `laserTimes.read` | Read how long the lasers really take: the cutting papers against the hours each laser worked, and the speed setting and handling per sheet they give (the assistant's get_laser_times) | `/admin/plant` | none | TR, LV, MB |
 | `plant.lasers` | Put a laser's speed setting and handling per sheet, as its papers give them, in Plant setup (the assistant's propose_laser_times card) | `/admin/plant` | `plant.manage` | TR, LV, MB |
 | `report.read` | Read the production report (the Dashboard's figures) | `/dashboard` | none | TR, LV, MB |
 | `report.delays` | Type a delayed MO's delay reason, recovery plan and expected date on the Management report | `/dashboard` | `report.delays` | TR, LV, MB |
 | `accounts.manage` | Manage the accounts: make one, change its admin standing, keys, screens and WhatsApp number, deactivate, delete or set its password (Admin › Users & Permissions) | `/admin/users` | the owner only | TR, LV, MB |
 | `flags.manage` | Switch a feature flag: off, the owner only, chosen accounts or everyone (Admin › Feature flags) | `/admin/flags` | the owner only | TR, LV, MB |
+| `workers.manage` | Manage the production workers: add, change, deactivate or delete one, their vacation and usual shifts (Production workers) | `/admin/workers` | `workers.manage` | TR, LV, MB |
 | `settings.shiftHours` | Set what the plant's shifts and their overtime are worth in hours (Production workers › Shift hours) | `/admin/workers` | an admin | TR, LV, MB |
 <!-- end of the access matrix -->

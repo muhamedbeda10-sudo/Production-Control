@@ -43,12 +43,29 @@ const CHANNEL_GATES: Record<string, RegExp> = {
   "app/api/v1/reports/[file]/route.ts": /\bapiCall\(/,
 };
 const CHANNEL_ONLY = (f: string) => CHANNEL_GATES[f]?.test(code(f)) ?? false;
+/** Entry points whose gate is not one action of the matrix, on purpose (#634): each with the call that gates it. */
+const OWN_GATES: Record<string, RegExp> = {
+  // the account's own things: its preferences, its photo, its inbox (any signed-in account, on itself only)
+  "app/prefs/actions.ts": /\baction\([^,]+,\s*"signedIn"/,
+  "app/profile/actions.ts": /\baction\([^,]+,\s*"signedIn"/,
+  "app/inbox/actions.ts": /\baction\([^,]+,\s*"signedIn"/,
+  // put a deleted row back: lib/server/auditRestore.ts checks the admin standing and the row's own table
+  "app/admin/history/actions.ts": /\brestoreDeleted\(/,
+  // a kept file: lib/server/uploads.ts MAY_OPEN (papers on the matrix: log.read or papers.record; photos and notes signed in)
+  "app/uploads/avatars/[name]/route.ts": /\bserveUpload\(/,
+  "app/uploads/notes/[name]/route.ts": /\bserveUpload\(/,
+  "app/uploads/papers/[name]/route.ts": /\bserveUpload\(/,
+  // the assistant's SQL and table guide: each table closed by the screens it belongs to (lib/server/aiClosedTables.ts)
+  "lib/server/ai/tools/sql.ts": /\baiClosedTables\(/,
+  "lib/server/ai/tools/guides.ts": /\baiClosedTables\(/,
+};
+const OWN_GATE = (f: string) => OWN_GATES[f]?.test(code(f)) ?? false;
 
 const check = guard("access");
 
 describe("one access matrix (docs/permissions.md)", () => {
   check("old-gates", ENTRY, OLD_GATES, "Gate an action, a route or a tool with requireCan / userCan (lib/server/access.ts) or a tool's `access`, not requirePerm, hasPerm, canSeePath or `tabs`.");
-  check("entry-off-matrix", ENTRY, (f) => (ON_MATRIX.test(code(f)) || PLANNER_ONLY(f) || CHANNEL_ONLY(f) ? 0 : 1), "A new server action, route or assistant tool starts on the access matrix (lib/domain/access.ts).");
+  check("entry-off-matrix", ENTRY, (f) => (ON_MATRIX.test(code(f)) || PLANNER_ONLY(f) || CHANNEL_ONLY(f) || OWN_GATE(f) ? 0 : 1), "A new server action, route or assistant tool starts on the access matrix (lib/domain/access.ts).");
 
   it("the scan sees the entry points (sanity)", () => {
     expect(ENTRY).toContain("app/tracker/partsMapActions.ts");

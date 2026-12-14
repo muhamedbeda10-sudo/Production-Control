@@ -19,9 +19,10 @@ const h = vi.hoisted(() => {
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
-vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, requireOwner: h.requireOwner, hashPassword: (s: string) => `hashed:${s}` }));
+vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, requireOwner: h.requireOwner, hasPerm: () => false, hiddenTabsOf: () => new Set(), hashPassword: (s: string) => `hashed:${s}` }));
 
 import { createUser, deleteUser } from "@/app/admin/users/actions";
+import { forbiddenText } from "@/lib/server/access";
 
 const form = (id: number) => { const fd = new FormData(); fd.set("id", String(id)); return fd; };
 
@@ -35,8 +36,8 @@ beforeEach(() => {
 
 describe("deleteUser", () => {
   it("is the owner's alone: anyone else is told so, by what they tried (ADR 0035)", async () => {
-    h.requireOwner.mockResolvedValue({ error: "Only the owner manages users and permissions." });
-    expect(await deleteUser(form(7))).toEqual({ ok: false, code: "forbidden", error: "Only the owner may delete the account." });
+    h.me.mockResolvedValue({ id: 2, name: "Sara", isOwner: false, isAdmin: true });
+    expect(await deleteUser(form(7))).toEqual({ ok: false, code: "forbidden", error: forbiddenText("accounts.manage") });
     expect(h.prisma.user.delete).not.toHaveBeenCalled();
   });
 

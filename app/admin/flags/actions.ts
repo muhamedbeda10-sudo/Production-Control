@@ -8,4 +8,4 @@ import { featureFlagSchema } from "@/lib/schemas/flags";
 // the owner named as its actor); the write is lib/server/flags.ts, which the owner's card through the API calls too.
 
 /** Sets one flag: its state, the accounts it is on for (state "users") and a note. Answers the sentence to show. */
-export const setFeatureFlag = action(featureFlagSchema, "owner", async (input, { user }) => saveFeatureFlag(user, input), "save the flag");
+export const setFeatureFlag = action(featureFlagSchema, { can: "flags.manage" }, async (input, { user }) => saveFeatureFlag(user, input), "save the flag");

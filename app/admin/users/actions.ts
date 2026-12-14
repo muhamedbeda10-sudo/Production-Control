@@ -19,41 +19,41 @@ const hiddenScreensOf = (input: UserAccessInput) => (input.tabsForm === "1" ? hi
 
 const done = () => revalidatePath("/admin/users");
 
-export const createUser = action(createUserSchema, "owner", async (input) => {
+export const createUser = action(createUserSchema, { can: "accounts.manage" }, async (input) => {
   const { email, name, password, isAdmin, perms } = input;
   await createAccount({ email, name, passwordHash: await hashPassword(password), isAdmin, perms, hiddenTabs: hiddenScreensOf(input), whatsapp: await whatsappOf(input.whatsapp, null) });
   done();
 }, "create the account");
 
-export const updateUserPerms = action(updateUserPermsSchema, "owner", async (input) => {
+export const updateUserPerms = action(updateUserPermsSchema, { can: "accounts.manage" }, async (input) => {
   const target = await accountOf(input.id);
   await saveAccountAccess(target, { isAdmin: input.isAdmin, perms: input.perms, hiddenTabs: hiddenScreensOf(input), whatsapp: await whatsappOf(input.whatsapp, target.id) });
   done();
 }, "save the permissions");
 
-export const setUserActive = action(setUserActiveSchema, "owner", async ({ id, active }, { user }) => {
+export const setUserActive = action(setUserActiveSchema, { can: "accounts.manage" }, async ({ id, active }, { user }) => {
   await setAccountActive(user, id, active);
   done();
 }, "change the account");
 
-export const deleteUser = action(deleteUserSchema, "owner", async ({ id }, { user }) => {
+export const deleteUser = action(deleteUserSchema, { can: "accounts.manage" }, async ({ id }, { user }) => {
   await deleteAccount(user, id);
   done();
 }, "delete the account");
 
-export const resetUserPassword = action(resetUserPasswordSchema, "owner", async ({ id, password }) => {
+export const resetUserPassword = action(resetUserPasswordSchema, { can: "accounts.manage" }, async ({ id, password }) => {
   await setAccountPassword(id, await hashPassword(password));
   done();
 }, "change the password");
 
 /** A new API token for an account (ADR 0076): answers the token itself, shown once and never again. */
-export const makeUserApiToken = action(makeApiTokenSchema, "owner", async ({ userId, name, days }, { user }) => {
+export const makeUserApiToken = action(makeApiTokenSchema, { can: "accounts.manage" }, async ({ userId, name, days }, { user }) => {
   const token = await makeApiToken(user, { userId, name, days });
   done();
   return token;
 }, "make the API token");
 
-export const revokeUserApiToken = action(revokeApiTokenSchema, "owner", async ({ id }) => {
+export const revokeUserApiToken = action(revokeApiTokenSchema, { can: "accounts.manage" }, async ({ id }) => {
   await revokeApiToken(id);
   done();
 }, "revoke the API token");

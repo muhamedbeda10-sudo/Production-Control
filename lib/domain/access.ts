@@ -44,9 +44,15 @@ export const ACTIONS = {
   "plans.file": { label: "Bring a line's monthly plan file into its plan: review, then save (the API's propose_plan_file and propose_plan_order)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
   "plans.weekly": { label: "Import the TR weekly delivery plan: a dry run, then the import (Orders Registry; the API's propose_weekly_plan)", screen: "/orders", key: "plans.import", who: "admin" },
   "partsMap.edit": { label: "Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Admin › Planning library › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
+  "trace.read": { label: "Read Trace: an order's papers, placements and figures, explained", screen: "/trace" },
+  "orders.read": { label: "Read the Orders Registry: the plan orders and their customers", screen: "/orders" },
+  "closeout.read": { label: "Read Closing: the orders' closing status and notes (the assistant's closing reads)", screen: "/closeout" },
+  "shifts.read": { label: "Read Shifts: the attendance and the machines' stops (the assistant's shift reads)", screen: "/shifts" },
   // ---- Planning (the cutting planner, TR) ----
+  "planning.read": { label: "Open Planning (the cutting planner's own screens, through the app)", screen: "/planning" },
   "planning.plan": { label: "Plan the TR cutting week with the planner: its Manual plan (open, edit, check), and the cards that build a plan from it, change a plan's batch sizes, nest its days or plan an accepted plan again (the assistant's planner tools)", screen: "/planning", key: "planning.use" },
   "machinePlan.read": { label: "Read the Machine plan (the accepted TR cutting plan, ticked by the papers) how it compares with the weekly sheet and the plate it needs (the assistant's compare_week_plans, get_material_need)", screen: "/cutplan" },
+  "machinePlan.import": { label: "Bring a Planning plan into the Machine plan, match its machines, or remove it", screen: "/cutplan", key: "cutplan.import" },
   "laserTimes.read": { label: "Read how long the lasers really take: the cutting papers against the hours each laser worked, and the speed setting and handling per sheet they give (the assistant's get_laser_times)", screen: "/admin/plant" },
   "plant.lasers": { label: "Put a laser's speed setting and handling per sheet, as its papers give them, in Plant setup (the assistant's propose_laser_times card)", screen: "/admin/plant", key: "plant.manage" },
   // ---- the Dashboard ----
@@ -55,6 +61,7 @@ export const ACTIONS = {
   // ---- the app's own setup (ADR 0080: the owner's Claude works these through the API too) ----
   "accounts.manage": { label: "Manage the accounts: make one, change its admin standing, keys, screens and WhatsApp number, deactivate, delete or set its password (Admin › Users & Permissions)", screen: "/admin/users", who: "owner" },
   "flags.manage": { label: "Switch a feature flag: off, the owner only, chosen accounts or everyone (Admin › Feature flags)", screen: "/admin/flags", who: "owner" },
+  "workers.manage": { label: "Manage the production workers: add, change, deactivate or delete one, their vacation and usual shifts (Production workers)", screen: "/admin/workers", key: "workers.manage" },
   "settings.shiftHours": { label: "Set what the plant's shifts and their overtime are worth in hours (Production workers › Shift hours)", screen: "/admin/workers", who: "admin" },
 } as const satisfies Record<string, ActionDef>;
 

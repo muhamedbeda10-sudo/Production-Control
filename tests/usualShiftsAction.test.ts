@@ -14,25 +14,25 @@ const h = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: h.revalidatePath }));
 vi.mock("@/lib/db", () => ({ prisma: { $transaction: (fn: (tx: typeof h.tx) => unknown) => fn(h.tx) } }));
-vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, requirePerm: h.requirePerm }));
+vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, requirePerm: h.requirePerm, hasPerm: (u: { perms?: string[] }, k: string) => !!u.perms?.includes(k), hiddenTabsOf: () => new Set() }));
 vi.mock("@/lib/server/workers", () => ({ serializeWorkerDepts: (d: string[]) => d.join(",") }));
 
 import { setUsualShifts } from "@/app/admin/workers/actions";
+import { forbiddenText } from "@/lib/server/access";
 
 const changes = (rows: unknown) => { const fd = new FormData(); fd.set("changes", typeof rows === "string" ? rows : JSON.stringify(rows)); return fd; };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.me.mockResolvedValue({ id: 2, name: "Sara" });
+  h.me.mockResolvedValue({ id: 2, name: "Sara", perms: ["workers.manage"] });
   h.requirePerm.mockResolvedValue({ user: { name: "Sara" } });
   h.tx.worker.updateMany.mockResolvedValue({ count: 0 });
 });
 
 describe("setUsualShifts", () => {
   it("needs the Workers permission, and writes nothing without it", async () => {
-    h.requirePerm.mockResolvedValue({ error: "You do not have permission for this action — ask the admin." });
-    expect(await setUsualShifts(changes([{ id: 1, shift: "S11" }]))).toEqual({ ok: false, code: "forbidden", error: "You do not have permission for this action — ask the admin." });
-    expect(h.requirePerm).toHaveBeenCalledWith("workers.manage");
+    h.me.mockResolvedValue({ id: 2, name: "Sara", perms: [] });
+    expect(await setUsualShifts(changes([{ id: 1, shift: "S11" }]))).toEqual({ ok: false, code: "forbidden", error: forbiddenText("workers.manage") });
     expect(h.tx.worker.count).not.toHaveBeenCalled();
     expect(h.tx.worker.updateMany).not.toHaveBeenCalled();
   });

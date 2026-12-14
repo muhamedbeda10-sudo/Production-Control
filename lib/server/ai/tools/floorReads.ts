@@ -22,7 +22,7 @@ export const getShiftHistoryTool: ReadTool<{ section?: string; days?: number }> 
   name: "get_shift_history",
   title: "Reading the shift log's history",
   cacheable: true,
-  tabs: ["shifts"],
+  access: "shifts.read",
   description:
     "The shift log's recorded days, as the History strip of the Shifts screen lists them — per day: man-hours, people present (day and night shift), attendance rows and machine stops — newest first, over the last so many days. A day whose departments were not recorded worker by worker but uploaded with the daily report (the Plan Tracker's Daily sheet) carries fromDailyReport (its man-hours: present × the day shift + overtime) and absentOnDailyReport. Read it to see which days were not recorded or how attendance moved; the day's own roster is get_shift_day, the stops machine_stops / get_delay_pareto.",
   schema: {
@@ -61,7 +61,7 @@ export const getCloseoutOpenRowsTool: ReadTool<{ kind?: (typeof OPEN_KINDS)[numb
   name: "get_closeout_open_rows",
   title: "Reading the Closing page's open rows",
   cacheable: true,
-  tabs: ["closeout"],
+  access: "closeout.read",
   description:
     "The Closing page's rows still open, both lines, oldest first — the log is kept by hand and the app does not read the ERP: the rows that NEED AN MO (born from a painting or core shot-blast closing with no ERP MO typed yet — the person types it on the log) and the rows TO CLOSE (they have their MO and are not Done, Blocked or Cancelled yet — the office closes the MO on the ERP, then the person marks the row Done on the page, and it moves to the Daily log under Closed (Odoo)). Each row: its id, line, day, SOI, BOM, product, ERP MO, qty, status, where it came from (painting / shotblast; manual or import on old rows) and its notes' count with the latest note. Asked what waits on the log, read this; never say an MO is closed on the ERP — only the person knows.",
   schema: { type: "object", properties: { kind: { type: "string", enum: OPEN_KINDS, description: "Which list — both by default." } }, additionalProperties: false },
