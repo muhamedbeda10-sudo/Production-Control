@@ -429,6 +429,13 @@ export const getPlanNesting = passThrough(
   (o) => ({ available: o.available, totals: o.totals, days: o.days, gap: o.gap ?? o.expected_gap ?? null, blocks: o.blocks, warnings: o.warnings }),
 );
 
+export const getPlanNestUse = passThrough(
+  "get_plan_nest_use", "Reading a nested plan's use of the plate",
+  "A NESTED plan's real nesting (not the preview): its totals (sheets issued and drawn, use of the drawn and issued sheets) and its use per material, thickness and sheet size beside the operator's own average for the same sheet (kpis: use % of all drawn sheets, compared_use_pct = use of the sheets he has nested too, operator %, difference in points over those, weak sheets = sheets used under the low-use limit, programs; the last row 'all'; operator null = he never nested that sheet). Empty kpis = nested before the use figures were kept. Use for 'is this nesting as good as the operator's', 'which thickness wastes plate'.",
+  (p) => `/api/nesting?path=${encodeURIComponent(p)}`,
+  (o) => ({ available: o.available, reason: o.reason, engine: o.engine, total: o.total, kpis: o.kpis, warnings: o.warnings }),
+);
+
 export const getPlanActuals = passThrough(
   "get_plan_actuals", "Reading a plan's actual cuts",
   "An ACCEPTED plan's rows (model, SO, MO, assembly): units planned, units in the workshop file, units actually cut (from the Machine plan), and the totals per assembly — what is still open (the backlog it leaves). Use for 'plan against actual', 'what did we not cut of plan X'.",
@@ -484,5 +491,5 @@ export const getPlanBatchOptions: ReadTool<{ path: string; model?: string }> = {
 
 export const PLANNER_TOOLS = [
   comparePlanMethods, getCompareResult, previewPlan, getPlanPreviewResult,
-  getPlannerPlans, getPlannerPlan, getPlanCapacity, getPlanNesting, getPlanActuals, getPlanReplan, getPlannerBacklog, getPlanBatchOptions,
+  getPlannerPlans, getPlannerPlan, getPlanCapacity, getPlanNesting, getPlanNestUse, getPlanActuals, getPlanReplan, getPlannerBacklog, getPlanBatchOptions,
 ] as const;
