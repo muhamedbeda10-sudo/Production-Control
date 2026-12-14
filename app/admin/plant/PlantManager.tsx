@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { Cog, Factory, MapPin, Pencil, Plus, Users, X } from "lucide-react";
+import { Cog, Factory, MapPin, Pencil, Plus } from "lucide-react";
 import { Modal, ModalSection } from "@/components/Modal";
 import { useConfirm } from "@/components/dialogs";
 import { PageHead } from "@/components/ui";
@@ -12,14 +12,14 @@ import { formatFigure } from "@/lib/domain/format";
 import {
   PLANT_CENTERS, PLANT_CENTER_LABEL, PLANT_DEPTS, PLANT_DEPT_LABEL, isPlantDept, parsePlantLines, placeLabel, plantLinesLabel, type PlantDept,
 } from "@/lib/domain/plant";
-import type { CrewCandidate, MachineDTO, PlantData, SiteDTO, WorkCenterDTO } from "@/lib/server/plant";
+import type { MachineDTO, PlantData, SiteDTO, WorkCenterDTO } from "@/lib/server/plant";
 import {
-  deleteSite, deleteWorkCenter, saveMachine, saveMachineCrew, saveSite, saveWorkCenter, setMachineActive, setSiteActive, setWorkCenterActive,
+  deleteSite, deleteWorkCenter, saveMachine, saveSite, saveWorkCenter, setMachineActive, setSiteActive, setWorkCenterActive,
 } from "./actions";
 
 // Plant setup: each place with its work centres as columns, each centre's
 // machines in it. A place, a centre or a machine opens in a popup to be
-// edited or deactivated; a machine's popup also keeps its standing crew.
+// edited or deactivated.
 
 type Result = { ok: boolean; error?: string };
 
@@ -167,59 +167,8 @@ function CenterForm({ center, sites, defaultSiteId, onClose }: { center: WorkCen
 
 // ---- a machine ----
 
-function CrewEditor({ machine, workers }: { machine: MachineDTO; workers: CrewCandidate[] }) {
-  const save = useAction();
-  const [crew, setCrew] = useState(() => machine.crew.map((c) => ({ workerId: c.workerId, empId: c.empId, name: c.name, main: c.main, active: c.active })));
-  const [q, setQ] = useState("");
-  const taken = new Set(crew.map((c) => c.workerId));
-  const needle = q.trim().toLowerCase();
-  const offer = workers.filter((w) => !taken.has(w.id) && (!needle || `${w.empId} ${w.name} ${w.sections}`.toLowerCase().includes(needle))).slice(0, 200);
-  const changed = JSON.stringify(crew.map((c) => [c.workerId, c.main]).sort()) !== JSON.stringify(machine.crew.map((c) => [c.workerId, c.main]).sort());
-  return (
-    <ModalSection title="Who works it" hint="The machine's crew as a rule. Main = it is the worker's own machine (one each; set here, it moves off his other one).">
-      {crew.length === 0 ? (
-        <p className="text-xs text-muted">Nobody yet.</p>
-      ) : (
-        <ul className="divide-y rounded-lg border">
-          {crew.map((c) => (
-            <li key={c.workerId} className="flex items-center gap-2 px-3 py-1.5">
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{c.name} <span className="text-xs font-normal text-muted ltr tabnum">{c.empId}</span>{!c.active && <Badge className="ms-1" title="Deactivated on Production Workers — take them off the machine">deactivated</Badge>}</span>
-              <label className="inline-flex items-center gap-1 text-xs font-semibold text-muted cursor-pointer">
-                <input type="checkbox" checked={c.main} disabled={save.pending} onChange={(e) => setCrew((list) => list.map((x) => (x.workerId === c.workerId ? { ...x, main: e.target.checked } : x)))} />
-                Main
-              </label>
-              <button type="button" className="icon-btn icon-btn-sm" aria-label={`Take ${c.name} off the machine`} title="Take off the machine" disabled={save.pending} onClick={() => setCrew((list) => list.filter((x) => x.workerId !== c.workerId))}>
-                <X size={14} aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="mt-2 grid grid-cols-1 sm:grid-cols-[1fr_2fr] gap-2">
-        <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a name, ID or section" aria-label="Search the workers" />
-        <Select
-          value="" aria-label="Add a worker" disabled={save.pending || offer.length === 0}
-          onChange={(e) => { const w = workers.find((x) => x.id === Number(e.target.value)); if (w) setCrew((list) => [...list, { workerId: w.id, empId: w.empId, name: w.name, main: false, active: true }]); }}
-        >
-          <option value="">{offer.length === 0 ? "No worker matches" : `Add a worker… (${offer.length})`}</option>
-          {offer.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.empId}{w.sections ? ` · ${w.sections}` : ""}</option>)}
-        </Select>
-      </div>
-      <div className="modal-actions mt-2">
-        <Note msg={save.msg} />
-        <button
-          type="button" className="btn btn-primary btn-sm" disabled={save.pending || !changed}
-          onClick={() => { const fd = new FormData(); fd.set("machineId", String(machine.id)); fd.set("crew", JSON.stringify(crew.map((c) => ({ workerId: c.workerId, main: c.main })))); save.run(saveMachineCrew, fd, "Crew saved."); }}
-        >
-          {save.pending ? "Saving…" : "Save the crew"}
-        </button>
-      </div>
-    </ModalSection>
-  );
-}
-
-function MachineForm({ machine, centers, sites, workers, defaultCenterId, onClose }: {
-  machine: MachineDTO | null; centers: WorkCenterDTO[]; sites: SiteDTO[]; workers: CrewCandidate[]; defaultCenterId: number | null; onClose: () => void;
+function MachineForm({ machine, centers, sites, defaultCenterId, onClose }: {
+  machine: MachineDTO | null; centers: WorkCenterDTO[]; sites: SiteDTO[]; defaultCenterId: number | null; onClose: () => void;
 }) {
   const save = useAction();
   const state = useAction();
@@ -288,7 +237,6 @@ function MachineForm({ machine, centers, sites, workers, defaultCenterId, onClos
           <button type="submit" className="btn btn-primary btn-sm" disabled={save.pending}>{save.pending ? "Saving…" : machine ? "Save" : "Add"}</button>
         </div>
       </form>
-      {machine && <CrewEditor key={machine.id} machine={machine} workers={workers} />}
     </div>
   );
 }
@@ -302,7 +250,6 @@ const planFiguresText = (m: MachineDTO) => [
 ].filter(Boolean).join(" · ");
 
 function MachineRow({ m, onOpen }: { m: MachineDTO; onOpen: () => void }) {
-  const main = m.crew.filter((c) => c.main).length;
   return (
     <li>
       <button type="button" onClick={onOpen} className={`col-row ${m.active ? "" : "opacity-50"}`} title={m.active ? "Open" : "Deactivated — open to edit or reactivate"}>
@@ -312,9 +259,6 @@ function MachineRow({ m, onOpen }: { m: MachineDTO; onOpen: () => void }) {
         </span>
         <span className="block text-xs text-muted ltr tabnum">
           {[m.code, thkText(m), planFiguresText(m), parsePlantLines(m.productLines).length === 1 ? SHOP_LABEL[parsePlantLines(m.productLines)[0]] : ""].filter(Boolean).join(" · ")}
-        </span>
-        <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted">
-          <Users size={12} aria-hidden /> {m.crew.length === 0 ? "No crew" : `${m.crew.length} worker${m.crew.length === 1 ? "" : "s"}${main ? ` · ${main} main` : ""}`}
         </span>
       </button>
     </li>
@@ -326,8 +270,8 @@ type Open =
   | { kind: "center"; center: WorkCenterDTO | null; siteId: number | null }
   | { kind: "machine"; machineId: number | null; centerId: number | null };
 
-export function PlantManager({ data }: { data: PlantData }) {
-  const { sites, centers, machines, workers } = data;
+export function PlantManager({ data, shiftHours }: { data: PlantData; /** What the shifts are worth (an admin's form). */ shiftHours?: React.ReactNode }) {
+  const { sites, centers, machines } = data;
   const [open, setOpen] = useState<Open | null>(null);
   const close = () => setOpen(null);
 
@@ -340,7 +284,6 @@ export function PlantManager({ data }: { data: PlantData }) {
   }, [machines]);
   const unplaced = byCenter.get(null) ?? [];
   const activeMachines = machines.filter((m) => m.active);
-  const onMachines = new Set(activeMachines.flatMap((m) => m.crew.filter((c) => c.active).map((c) => c.workerId)));
   const noPlanCode = activeMachines.filter((m) => m.dept === "Cut" && !m.planCode).length;
   const machine = open?.kind === "machine" && open.machineId !== null ? machines.find((m) => m.id === open.machineId) ?? null : null;
   const siteOrder = [...sites].sort((a, b) => Number(b.active) - Number(a.active) || a.sortOrder - b.sortOrder);
@@ -349,7 +292,7 @@ export function PlantManager({ data }: { data: PlantData }) {
     <div className="space-y-4">
       <PageHead
         title="Plant Setup"
-        sub="Places, work centres and machines — and who works each machine"
+        sub="Places, work centres and machines, and what a shift is worth"
         actions={
           <>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen({ kind: "site", site: null })}><MapPin size={14} aria-hidden /> Add a place</button>
@@ -368,8 +311,8 @@ export function PlantManager({ data }: { data: PlantData }) {
         <Kpi label="Work centres" value={centers.filter((c) => c.active).length} sub={`${PLANT_DEPTS.filter((d) => centers.some((c) => c.active && c.dept === d)).length} departments`} />
         <Kpi label="Machines" value={activeMachines.length} sub={`${machines.length - activeMachines.length} deactivated`} />
         <Kpi label="No plan code" value={noPlanCode} tone={noPlanCode ? "text-warn-fg" : ""} sub="fabrication machines a plan cannot reach by code yet" />
-        <Kpi label="Workers on machines" value={onMachines.size} sub={`of ${workers.length} active workers`} />
       </KpiStrip>
+      {shiftHours}
 
       {open?.kind === "site" && (
         <Modal icon={MapPin} tone="settings" title={open.site ? open.site.name : "Add a place"} sub="A place of the plant — the factory, a hall" onClose={close}>
@@ -383,7 +326,7 @@ export function PlantManager({ data }: { data: PlantData }) {
       )}
       {open?.kind === "machine" && (
         <Modal icon={Cog} tone="settings" title={machine ? machine.name : "Add a machine"} sub={machine ? `${machine.code}` : "A machine or line, in its work centre"} onClose={close} width="max-w-3xl">
-          <MachineForm key={machine?.id ?? "new"} machine={machine} centers={centers} sites={sites} workers={workers} defaultCenterId={open.centerId} onClose={close} />
+          <MachineForm key={machine?.id ?? "new"} machine={machine} centers={centers} sites={sites} defaultCenterId={open.centerId} onClose={close} />
         </Modal>
       )}
 

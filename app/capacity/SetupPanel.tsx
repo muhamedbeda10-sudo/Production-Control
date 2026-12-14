@@ -81,7 +81,7 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
                 <div className="min-w-0 flex-[1_1_12rem]">
                   <div className="font-semibold text-sm">{poolLabel(l.pool)}</div>
                   <div className="text-xs text-muted">
-                    <b>{fmt(l.hours)} man-h a day</b> · {BASIS_LABEL[l.basis]} · attendance {fmt(l.measured)} · {l.headcount} workers
+                    <b>{fmt(l.hours)} man-h a day</b> · {BASIS_LABEL[l.basis]} · attendance {fmt(l.measured)}
                   </div>
                 </div>
                 <Field label="Set man-h"><Input compact name="mhPerDay" className="w-20" inputMode="decimal" defaultValue={l.mhPerDay ?? ""} disabled={!canManage} placeholder="measured" /></Field>
@@ -106,7 +106,6 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
             </Field>
             <Field label="Code"><Input compact name="code" className="w-24" placeholder="BSS" /></Field>
             <Field label="Name"><Input compact name="name" className="w-48 max-w-full" /></Field>
-            <Field label="Target a day"><Input compact name="targetPerDay" className="w-16" inputMode="decimal" defaultValue="0" /></Field>
             <Button type="submit" variant="secondary" size="sm" disabled={pending} icon={Plus}>Add</Button>
           </form>
         )}
@@ -144,7 +143,7 @@ function ItemBlock({ item, data, canManage, pending, onSubmit, onEdit, onDelete 
           <div className="text-xs text-muted">{item.steps.length} step rows · {seqs.length} steps</div>
         </div>
         <Field label="Name"><Input compact name="name" className="w-48 max-w-full" defaultValue={item.name} disabled={!canManage} /></Field>
-        <Field label="Target a day"><Input compact name="targetPerDay" className="w-16" inputMode="decimal" defaultValue={item.targetPerDay} disabled={!canManage} /></Field>
+        <Field label="Target a day" hint="The line's management target (Factory settings › Line targets)"><span className="inline-block w-16 py-1 text-sm tabular-nums">{item.targetPerDay}</span></Field>
         <Checkbox label="In use" name="active" value="true" defaultChecked={item.active} disabled={!canManage} />
         <input type="hidden" name="active" value="false" />
         {canManage && <Button type="submit" variant="secondary" size="sm" disabled={pending}>Save</Button>}

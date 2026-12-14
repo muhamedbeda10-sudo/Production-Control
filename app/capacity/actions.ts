@@ -93,14 +93,13 @@ export const saveLabour = action(saveLabourSchema, { perm: KEY }, async ({ pool,
   revalidatePath(PATH);
 }, "save the labour pool");
 
-/** An item's name, target and use; with no id, a new item of a line under its own code. */
+/** An item's name and use; with no id, a new item of a line under its own code. Its target a day is the line's
+ *  management target (Factory settings › Line targets; ADR 0088), never typed here. */
 export const saveItem = action(saveItemSchema, { perm: KEY }, async (fd) => {
-  const target = readCapNumber(fd.targetPerDay, 0, 100000);
-  if (target === null || Number.isNaN(target)) throw new UserError("Target a day: a number from 0.");
   const name = fd.name.slice(0, 120);
   if (!name) throw new UserError("Enter the item's name.");
   // a ticked "In use" sends "true" before its hidden "false"; a form without it keeps the item in use
-  const data = { targetPerDay: target, name, active: fd.active !== "false" };
+  const data = { name, active: fd.active !== "false" };
   if (fd.id) {
     await prisma.capItem.update({ where: { id: fd.id }, data });
   } else {

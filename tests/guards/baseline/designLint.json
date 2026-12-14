@@ -2,7 +2,6 @@
   "hand-made-pill": {},
   "hand-made-seg": {},
   "hand-made-tick": {
-    "app/admin/plant/PlantManager.tsx": 1,
     "app/admin/users/UsersManager.tsx": 1,
     "components/ColumnOrder.tsx": 1,
     "components/FlagsAdmin.tsx": 1,

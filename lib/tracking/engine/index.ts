@@ -3,7 +3,7 @@
 // refactor changes no number.
 import { VER, computeAll, logDays } from "./core";
 export { dashboardPieceRows, orderPartsOf, traceFiguresOf, type TraceFigure } from "./core";
-export { moKey, partNos } from "./inputs/text";
+export { moKey, partNos, weeklyBalance } from "./inputs/text";
 export { IN_COUNT } from "./counts";
 export { weeksInForce } from "./weeks";
 export { weekBacklogOf, type WeekBacklogLine } from "./weekBacklog";

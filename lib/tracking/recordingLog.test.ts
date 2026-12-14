@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { ENG, type Cell, type LogCheck, type TrackInputs, type TrackOutput } from "./engine";
+import { ENG, orderPartsOf, type Cell, type LogCheck, type OrderParts, type TrackInputs, type TrackOutput } from "./engine";
 import { voidedCells } from "./inputs";
-import { attDeptOf, daySummary, fixedFields, fixedLogCells, lineOfLog, logEntries, movedMos, rowLines, rowSubject, trackRowChanges, trackRowSentence, zeroEntries, type LogSourceRow } from "./recordingLog";
+import { attDeptOf, daySummary, fixedFields, fixedLogCells, lineOfLog, logEntries, movedMos, movedStages, rowLines, rowSubject, trackRowChanges, trackRowSentence, zeroEntries, type LogSourceRow } from "./recordingLog";
 import { zeroCells } from "./zeroPapers";
 
 // H4: the Log, fix / void. A void is a blank row in the row's place: every figure equals a run in which the row was never
@@ -169,5 +169,34 @@ describe("Change history sentences of recorded rows", () => {
     expect(trackRowChanges({ subject: "Plan Dec-2026 PF01/MO/49412", changed: ["Quantity", "Remarks"], before: { cells: was }, after: { cells: now } }))
       .toEqual([{ label: "Quantity", from: "25", to: "0" }, { label: "Remarks", from: "—", to: "25 Units shifted to Jan" }]);
     expect(trackRowChanges({ subject: "Attendance 2026-12-08 Day Welding TX", changed: [], before: { cells: c }, after: { cells: c } })).toEqual([]);
+  });
+});
+
+describe("movedStages (brief 03: the card's sets before and after)", () => {
+  const order = (done: number[], sets: number): OrderParts => ({
+    key: "k", line: "TX", mo: "PF01/MO/1", soi: "", fgBom: "", month: "", plannedQty: 30, status: "", bom: "M",
+    components: [{ component: "Tank", stages: [{ stage: "Cutting", plan: 30, done: sets, left: 30 - sets, nextUnit: null,
+      parts: done.map((d, i) => ({ no: i + 1, name: "", key: true, perUnit: 1, needed: 30, done: d, left: Math.max(30 - d, 0), next: i === 1 && sets < 30 ? sets + 1 - d : 0, missing: false })) }] }],
+  });
+  it("30 sets of six parts: 20,15,20,20,20,20 + 10 each = 15 -> 25 sets, part 2 short", () => {
+    const [m] = movedStages([order([20, 15, 20, 20, 20, 20], 15)], [order([30, 25, 30, 30, 30, 30], 25)]);
+    expect([m.was, m.now, m.left]).toEqual([15, 25, 5]);
+    expect(m.parts.map((p) => [p.no, p.was, p.now])).toEqual([[1, 20, 30], [2, 15, 25], [3, 20, 30], [4, 20, 30], [5, 20, 30], [6, 20, 30]]);
+    expect(m.parts[1].next).toBe(1);
+  });
+  it("a replay that changes nothing moves nothing", () => {
+    expect(movedStages([order([30, 25, 30, 30, 30, 30], 25)], [order([30, 25, 30, 30, 30, 30], 25)])).toEqual([]);
+  });
+  it("pieces beyond the order's need are shown as excess", () => {
+    const [m] = movedStages([order([30, 30, 30, 30, 30, 30], 30)], [order([34, 30, 30, 30, 30, 30], 30)]);
+    expect(m.parts).toEqual([expect.objectContaining({ no: 1, was: 30, now: 34, excess: 4 })]);
+  });
+});
+
+describe("the card's engine preview on real inputs", () => {
+  it("has one check per Log row, so a paper's new rows are the last checks", () => {
+    const i = inp(), out = ENG.computeAll({ ...i, rd: ENG.logDays(i)[0], shift: "" });
+    expect(out.result.logChecks.length).toBe(i.log.length);
+    expect(movedStages(orderPartsOf(out), orderPartsOf(out))).toEqual([]);
   });
 });

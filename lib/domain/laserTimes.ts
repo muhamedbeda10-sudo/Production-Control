@@ -142,3 +142,19 @@ export function fitLaser(days: readonly LaserDay[], now: LaserSetting): LaserFit
   out.why = speedHolds ? "The days pin down both the speed setting and the handling." : "The handling per sheet, with the speed setting kept as it is.";
   return out;
 }
+
+/** How a laser's time went over its usable days (#628 phase 5, laser utilisation): its worked minutes, the stops, the
+ *  minutes its pieces take by the Plant setup figures (cut at the speed setting + pierces + sheets × handling), and two
+ *  shares: availability = (worked − stops) ÷ worked, utilisation = the pieces' minutes ÷ (worked − stops). The days the
+ *  fit leaves out (no attendance, too many untimed rows) are left out here too. Null when no day is usable. */
+export interface LaserUse { days: number; workMin: number; stopMin: number; busyMin: number; availability: number; utilisation: number }
+
+export function laserUse(days: readonly LaserDay[], now: LaserSetting): LaserUse | null {
+  const use = days.filter((d) => !leftOut(d));
+  const workMin = sum(use.map((d) => d.workMin));
+  if (use.length === 0 || workMin <= 0) return null;
+  const k = (now.speedPct ?? 100) / 100, h = now.handlingMin ?? 0;
+  const stopMin = sum(use.map((d) => d.stopMin)), busyMin = sum(use.map((d) => d.cutMin / k + d.pierceMin + d.sheets * h));
+  const up = workMin - stopMin;
+  return { days: use.length, workMin, stopMin, busyMin, availability: up / workMin, utilisation: up > 0 ? busyMin / up : 0 };
+}

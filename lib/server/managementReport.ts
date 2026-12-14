@@ -2,12 +2,14 @@ import "server-only";
 import { APP_ROW0 } from "@/lib/tracking/intake";
 import { delayNoteCells, delayNoteSubject, type DelayNote } from "@/lib/tracking/delayNotes";
 import { managementReport, managementSheets, type MgmtReport } from "@/lib/tracking/managementReport";
+import { kpiSheet } from "@/lib/tracking/kpis";
 import { isoOf } from "@/lib/domain/dates";
 import { screenLineOf } from "@/lib/domain/lines";
 import { formatDateTime } from "@/lib/domain/format";
 import { workbookBytes } from "@/lib/excel/workbook";
 import { inputsChanged, reportFor, trackingWrite } from "@/lib/server/tracking";
 import { audited } from "@/lib/server/audited";
+import { kpisOf } from "@/lib/server/kpis";
 
 // The Management report (spec #511): the report day's whole-day run read as management asks for it
 // (lib/tracking/managementReport.ts), its Excel file, and a delayed MO's note written as the engine's MO Follow-up row
@@ -33,7 +35,9 @@ export async function managementReportOf(day?: string | null): Promise<MgmtView 
 export async function managementWorkbook(day?: string | null): Promise<{ name: string; bytes: Uint8Array<ArrayBuffer> } | null> {
   const v = await managementReportOf(day);
   if (!v) return null;
-  const made = await workbookBytes(managementSheets(v.report, v.day, formatDateTime(v.importedAt)));
+  const [summary, ...lines] = managementSheets(v.report, v.day, formatDateTime(v.importedAt));
+  const kpis = await kpisOf(v.day);
+  const made = await workbookBytes([summary, ...(kpis ? [kpiSheet(kpis, summary.style.subtitle ?? "")] : []), ...lines]);
   if (!made.ok) throw new Error(made.error);
   return { name: `ATC_Management_Report_${v.day}.xlsx`, bytes: made.data };
 }

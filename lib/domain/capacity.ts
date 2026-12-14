@@ -88,12 +88,38 @@ export interface CapStepIn {
   active: boolean;
 }
 
+/** The plan line whose management target a Capacity item takes (#628 phase 2: one line target, Beda 14-12): the
+ *  transformers' assemblies = TX (a unit is one of each), USS / PSS = their own, the meter boxes (DMB / SMB) = MB;
+ *  anything else (FP) has none. */
+export function targetLineOfItem(line: string, code: string): "TX" | "USS" | "PSS" | "MB" | null {
+  const c = code.toUpperCase();
+  if (line === "TR") return "TX";
+  if (c === "USS" || c === "PSS") return c;
+  if (c === "DMB" || c === "SMB" || c === "MB") return "MB";
+  return null;
+}
+
+/** Each item's target a day from the lines' management targets (LineTarget): a transformer assembly = the TX target;
+ *  a line with several items (MB: DMB + SMB) shares its target equally among its active ones; none = 0. */
+export function itemTargets(items: readonly Pick<CapItemIn, "id" | "line" | "code" | "active">[], lineTargets: Readonly<Record<string, number | null>>): Map<number, number> {
+  const shareOf = new Map<string, number>();
+  for (const i of items) {
+    const l = targetLineOfItem(i.line, i.code);
+    if (i.active && l && l !== "TX") shareOf.set(l, (shareOf.get(l) ?? 0) + 1);
+  }
+  return new Map(items.map((i) => {
+    const l = targetLineOfItem(i.line, i.code), t = l ? lineTargets[l] ?? 0 : 0;
+    return [i.id, !i.active || !l || !t ? 0 : l === "TX" ? t : Math.round((t / (shareOf.get(l) ?? 1)) * 10) / 10];
+  }));
+}
+
 export interface CapItemIn {
   id: number;
   line: string;
   code: string;
   name: string;
   active: boolean;
+  /** The management target a day, from the line's (itemTargets; ADR 0088): never typed on the item. */
   targetPerDay: number;
   steps: CapStepIn[];
 }
@@ -104,10 +130,6 @@ export interface CapLabourIn {
   mhPerDay: number | null;
   /** The attendance's average man-hours a day over its last recorded days (the engine's rows), or null. */
   measured: number | null;
-  /** Active workers of the pool. */
-  headcount: number;
-  /** The day shift's hours (Settings). */
-  shiftHours: number;
   /** The man-hours of one day's attendance, when the capacity is read for that day (#531): they replace every other
    *  figure; none = the pool's usual figure. */
   day?: number | null;
@@ -162,7 +184,7 @@ export function machineHoursPerDay(m: CapMachineIn): number {
   return m.active ? Math.max(0, m.units) * machineDayHours(m) : 0;
 }
 
-export type LabourBasis = "day" | "set" | "measured" | "headcount" | "none";
+export type LabourBasis = "day" | "set" | "measured" | "none";
 
 /** A labour pool's man-hours a day and where the figure comes from (a day's own attendance first, when one is read). */
 export function labourHoursPerDay(l: CapLabourIn | undefined): { hours: number; basis: LabourBasis } {
@@ -170,7 +192,6 @@ export function labourHoursPerDay(l: CapLabourIn | undefined): { hours: number; 
   if (l.day !== undefined && l.day !== null && l.day >= 0) return { hours: l.day, basis: "day" };
   if (l.mhPerDay !== null && l.mhPerDay >= 0) return { hours: l.mhPerDay, basis: "set" };
   if (l.measured !== null && l.measured > 0) return { hours: l.measured, basis: "measured" };
-  if (l.headcount > 0 && l.shiftHours > 0) return { hours: l.headcount * l.shiftHours, basis: "headcount" };
   return { hours: 0, basis: "none" };
 }
 

@@ -33,8 +33,10 @@ const trackerOf = (line: ProductLine, status: "" | "all") => `/tracker?${new URL
 /** A figure that opens the rows behind it. */
 const Go = ({ href, children }: { href: string; children: React.ReactNode }) => <Link prefetch={false} href={href} className="hover:underline">{children}</Link>;
 
-export function ManagementReportView({ report, day, days, today, canEdit }: {
+export function ManagementReportView({ report, day, days, today, canEdit, kpis }: {
   report: MgmtReport;
+  /** The week's and month's KPIs (a server-rendered table), shown under the day. */
+  kpis?: React.ReactNode;
   day: string;
   /** The recorded days, newest first. */
   days: string[];
@@ -63,6 +65,7 @@ export function ManagementReportView({ report, day, days, today, canEdit }: {
         <FilterSelect label="Status" value={status} onChange={setStatus} options={MGMT_STATUSES.map((s) => ({ value: s, label: STATUS_WORD[s] }))} />
       </FilterBar>
       <Note msg={msg} />
+      {kpis}
       {shown.map((l) => <LineReport key={l.summary.line} l={l} day={day} filtered={!!status} canEdit={canEdit} onEdit={(r) => { setMsg(null); setEditing(r); }}
         onDelayed={() => { setLine(l.summary.line); setStatus("Delayed"); }} />)}
       <p className="text-xs text-muted text-center">
@@ -90,7 +93,7 @@ function LineReport({ l, day, filtered, canEdit, onEdit, onDelayed }: { l: MgmtL
           <Kpi label="Delayed" tone={s.delayed ? "text-bad-fg" : ""} sub="MOs past their plan day: the list below"
             value={s.delayed ? <button type="button" className="hover:underline" onClick={onDelayed}>{fig(s.delayed)}</button> : fig(0)} />
           <Kpi label="Made on the day" value={<Go href={`/log?${new URLSearchParams({ day, lineOf: s.line })}`}>{fig(s.madeOnDay)}</Go>} sub={`Day ${fig(s.madeDay)} · Night ${fig(s.madeNight)}`} />
-          {tr && <Kpi label="Supplied to Area 2" value={<Go href={`/log/mtr?${new URLSearchParams({ from: day, to: day })}`}>{fig(s.suppliedOnDay)}</Go>} sub="units on the MTR that day" />}
+          {tr && <Kpi label="Supplied to Area 2 (pcs)" value={<Go href={`/log/mtr?${new URLSearchParams({ from: day, to: day })}`}>{fig(s.suppliedOnDay)}</Go>} sub="pieces on the MTR that day, every item" />}
           <Kpi label="Done to date" value={<Go href={trackerOf(s.line, "all")}>{fig(s.done)}</Go>} sub={`of ${fig(s.planned)} planned`} />
           <Kpi label="Remaining" value={<Go href={trackerOf(s.line, "")}>{fig(s.remaining)}</Go>} sub="planned − done" />
           <Kpi label="Achievement" value={<Go href={trackerOf(s.line, "all")}>{formatPercent(s.achievement)}</Go>} sub="average progress of all components" />
