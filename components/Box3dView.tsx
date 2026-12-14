@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { Box, Expand, ListChecks, RotateCcw, Shrink } from "lucide-react";
+import { Box, Expand, ListChecks, Maximize, Minimize, RotateCcw, Shrink } from "lucide-react";
 import { Badge } from "@/components/Badge";
 import { PARTS_STATE_LOOK } from "@/components/PartsStateBadge";
 import { Button, Switch } from "@/components/primitives";
@@ -63,12 +63,16 @@ function ModelPanel({ map, model, onOpen }: { map: BomMap; model: BoxModel; onOp
   const counts = useMemo(() => box3dCounts(parts, bought), [parts, bought]);
   const sel = parts.find((p) => keyOf(p) === picked) ?? null;
   const resetRef = useRef<(() => void) | null>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const full = useSyncExternalStore(onFullscreen, () => !!sectionRef.current && document.fullscreenElement === sectionRef.current, () => false);
+  const canFull = useSyncExternalStore(onFullscreen, () => document.fullscreenEnabled, () => false);
+  const toggleFull = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void sectionRef.current?.requestFullscreen(); };
 
   const groups = useMemo(() => model.groups.map((g) => ({ g, rows: parts.filter((p) => p.part.group === g.key && (bought || p.state !== "bought")) })).filter((x) => x.rows.length), [model, parts, bought]);
   const word = (s: Part3dState) => (s === "bought" ? model.boughtWord : LOOK[s].word);
 
   return (
-    <section className="flex flex-col gap-3" aria-label={`${model.title} in 3D`}>
+    <section ref={sectionRef} className={`flex flex-col gap-3 ${full ? "overflow-auto bg-background p-3" : ""}`} aria-label={`${model.title} in 3D`}>
       <div className="flex flex-wrap items-center gap-2">
         <FilterSelect label="Stage" value={stage} onChange={setStage} options={[{ value: "", label: "All stages" }, ...stages.map((s) => ({ value: s, label: s }))]} />
         <FilterSelect label="Assembly" value={only} onChange={(v) => { setOnly(v); setPicked((k) => (k && v && !all.some((p) => keyOf(p) === k && p.part.group === v) ? null : k)); }} allLabel="All assemblies" options={assemblies.map((g) => ({ value: g.key, label: g.label }))} />
@@ -79,6 +83,7 @@ function ModelPanel({ map, model, onOpen }: { map: BomMap; model: BoxModel; onOp
         </label>
         <Button size="sm" variant="ghost" icon={explode > 0.5 ? Shrink : Expand} onClick={() => setExplode((e) => (e > 0.5 ? 0 : 1))}>{explode > 0.5 ? "Assemble" : "Explode"}</Button>
         <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => resetRef.current?.()}>Reset view</Button>
+        {canFull && <Button size="sm" variant="ghost" icon={full ? Minimize : Maximize} onClick={toggleFull}>{full ? "Exit full screen" : "Full screen"}</Button>}
         <span className="flex items-center gap-2 text-fine text-muted"><Switch size="sm" on={bought} onChange={setBought} label={`Show ${model.boughtWord.toLowerCase()}`} />{model.boughtWord}</span>
       </div>
       <div className="flex flex-wrap items-center gap-1 text-fine" aria-label="Colours">
@@ -93,7 +98,7 @@ function ModelPanel({ map, model, onOpen }: { map: BomMap; model: BoxModel; onOp
 
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_30rem]">
         <div className="flex flex-col gap-2">
-          <BoxScene model={model} parts={parts} only={only || null} show={show} bought={bought} explode={explode} picked={picked} onPick={setPicked} resetRef={resetRef} />
+          <BoxScene full={full} model={model} parts={parts} only={only || null} show={show} bought={bought} explode={explode} picked={picked} onPick={setPicked} resetRef={resetRef} />
           {sel ? (
             <div className="flex flex-wrap items-center gap-2 rounded-card border border-border/60 bg-surface-2 px-3 py-2 text-sm" role="status">
               <Badge tone={LOOK[sel.state].tone}>{word(sel.state)}</Badge>
@@ -109,7 +114,7 @@ function ModelPanel({ map, model, onOpen }: { map: BomMap; model: BoxModel; onOp
           {model.note && <p className="text-fine text-muted">{model.note}</p>}
         </div>
 
-        <TableFrame density="own" enlarge={false} className="max-h-[38rem] overflow-auto">
+        <TableFrame density="own" enlarge={false} className="overflow-auto" style={{ "--fill-h": full ? "calc(100dvh - 8rem)" : "calc(100dvh - 6rem)" } as CSSProperties}>
           <table className="erp-table grid-lines log-table w-full border-collapse" aria-label={`${model.title}: its parts`}>
             <thead><tr><th>State</th><th>Part</th><th>{stage || "Now at"}</th></tr></thead>
             <tbody>
@@ -156,13 +161,20 @@ function webglWorks(): boolean {
   } catch { return false; }
 }
 
+/** Calls back when the page goes in or out of full screen. */
+function onFullscreen(cb: () => void) {
+  document.addEventListener("fullscreenchange", cb);
+  return () => document.removeEventListener("fullscreenchange", cb);
+}
+
 /** A colour token's value now (it follows the light / dark theme). */
 const tokenColour = (name: string) => new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "gray");
 
 interface Node { key: string; of: string; group: THREE.Group; mat: THREE.MeshStandardMaterial; edges: THREE.LineBasicMaterial; explode: THREE.Vector3 }
 
 /** The box itself: one mesh per part (its shapes merged) with crisp edges, lit, turned with the mouse or a finger. */
-function BoxScene({ model, parts, only, show, bought, explode, picked, onPick, resetRef }: {
+function BoxScene({ full, model, parts, only, show, bought, explode, picked, onPick, resetRef }: {
+  full: boolean;
   model: BoxModel; parts: readonly Part3d[]; only: string | null; show: Show; bought: boolean; explode: number; picked: string | null;
   onPick: (key: string | null) => void; resetRef: RefObject<(() => void) | null>;
 }) {
@@ -368,7 +380,7 @@ function BoxScene({ model, parts, only, show, bought, explode, picked, onPick, r
 
   if (failed) return <p className="rounded-ctl bg-warn-bg px-3 py-2 text-sm text-warn-fg" role="alert">This browser cannot draw 3D (WebGL is off): the part list beside it has every part and its state.</p>;
   return (
-    <div ref={host} className="relative h-[60vh] min-h-[22rem] lg:h-[38rem] overflow-hidden rounded-card border border-border/60 bg-surface-2" role="img" aria-label={`${model.title}: ${parts.filter((p) => p.state === "missing").length} parts missing`}>
+    <div ref={host} className={`relative ${full ? "h-[calc(100dvh-8rem)]" : "h-[75dvh] lg:h-[calc(100dvh-6rem)]"} min-h-[24rem] overflow-hidden rounded-card border border-border/60 bg-surface-2`} role="img" aria-label={`${model.title}: ${parts.filter((p) => p.state === "missing").length} parts missing`}>
       {hover && (
         <div className="pointer-events-none absolute z-10 max-w-[18rem] rounded-ctl border border-border bg-surface px-2 py-1 text-fine shadow-md" style={{ left: hover.x, top: hover.y }}>
           <span className="flex items-center gap-1"><Box size={12} aria-hidden /><b className="ltr">{hover.p.part.code}</b></span>

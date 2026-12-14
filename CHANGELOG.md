@@ -4,11 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-14 afternoon, third (dev `620b91b` into master: one assembly alone in 3D)
+## 2026-12-14 afternoon, third (dev `162ab46` into master: one assembly alone in 3D, a bigger 3D view with full screen)
 
-Deploy notes: no migration, nothing dropped, so no manual backup. No planner file changed, so `atc-planner` stays as it is.
+Deploy notes: no migration, nothing dropped, so no manual backup. No planner file changed, so `atc-planner` stays as it is. The first try (PR 750, master `441be16`) never deployed: GitHub Actions stopped on the account's spending limit until the repository went public; this release carries both.
 
 ### Changed
+- **Bigger 3D view + full screen** (#752, Beda 14-12): the 3D frame on Trace (transformer and meter box) takes the screen's height, its part list grows with it, and a Full screen button opens the whole 3D view full screen (Esc or the button closes it; hidden where the browser can't).
 - **One assembly alone in 3D** (#748, Beda 14-12): the 3D view's Assembly pick (transformer: Tank, Fins, Top Cover, Core frame, Cable Box, Mono Box…; meter box: Body, Bottom cover, Main door, Inner doors, Hinges…) hides every other assembly and brings the camera close; the part list and counts follow it.
 
 ## 2026-12-14 afternoon, second (`1d75351`, dev `0f62e67` into master: transformers in 3D on Trace, the MB Production Report's reading rule, a plan file moves an earlier month's order)
