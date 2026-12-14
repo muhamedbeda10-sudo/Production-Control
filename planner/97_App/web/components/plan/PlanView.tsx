@@ -38,7 +38,7 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
   const plan = useApi(`plan:${path}`, () => api.plan(path));
   const ping = useApi("ping", api.ping);
   const nest = useApi(`nest:${path}`, () => api.nesting(path));                 // the Nesting tab's own reads (same keys)
-  const pv = useApi(`nprev:${path}`, () => api.planNestPreview(path));
+  const pv = useApi(nest.data && !nest.data.available ? `nprev:${path}` : null, () => api.planNestPreview(path));   // only while not nested
   const replan = useApi(plan.data?.app_run ? `replan:${path}` : null, () => api.planReplan(path));      // ADR 0072: read once for Accept, Re-plan and the re-plan card
   const toast = useToast();
   const router = useRouter();
@@ -62,7 +62,7 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
   const tab = !p.app_run && selected === "actuals" ? "overview" : selected;
   const k = planKpis(p);
   const nf = nestFigures(nest.data, pv.data);
-  const nfSub = nf ? (nf.source === "nesting" ? "From the nesting" : "From the rough nesting preview") : "No nesting yet";
+  const nfSub = nf ? (nf.source === "nesting" ? "From the nesting" : "From the rough nesting preview") : (nest.data || nest.error) && !pv.loading ? "No nesting yet" : "Reading…";
   const curDay = day && p.days.includes(day) ? day : p.days[0];
   const openDay = (d: string) => { setDay(d); setTab("days"); };
   const openFolder = () => api.openFolder(p.path).then(() => toast("Folder opened in Windows"), (e: Error) => toast(e.message, true));
@@ -109,8 +109,8 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
       <KpiStrip label="Plan figures">
         <Kpi label="Working days" value={k.days} />
         <Kpi label="Complete sets" value={k.sets} />
-        <Kpi label="Sheets to issue (estimate)" value={num(k.issue)} sub={`Net ${num(k.net, 1)}`} />
-        <Kpi label="Sheet use (estimate)" value={pct(k.use)} sub="Net ÷ issued, before nesting" />
+        <Kpi label="Sheets (estimate)" value={num(k.issue)} sub={`Net ${num(k.net, 1)}`} />
+        <Kpi label="Plate use (estimate)" value={pct(k.use)} sub="Net ÷ issued, before nesting" />
         <Kpi label="Sheets (nesting)" value={nf ? num(nf.sheets) : "—"} sub={nfSub} />
         <Kpi label="Plate use (nesting)" value={nf ? pct(nf.use) : "—"} sub={nfSub} />
         <Kpi label="Models" value={k.models} />
