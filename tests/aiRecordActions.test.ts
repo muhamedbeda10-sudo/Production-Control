@@ -39,7 +39,7 @@ vi.mock("@/lib/server/tracking", () => ({
   logView: async () => null,
   reviewInputsChange: async () => ({ at: h.stamp, moved: [{ mo: "PF01/MO/49333", line: "TR", was: { done: 2, status: "" }, now: { done: 3, status: "" } }] }),
   reviewLogChange: async () => h.logReview,
-  saveLogChange: async (...a: unknown[]) => { h.logSaved.push(a); return a[1] === h.stamp ? { rows: 1 } : { stale: true }; },
+  saveLogChange: async (...a: unknown[]) => { h.logSaved.push(a); return a[2] === h.stamp ? { rows: 1 } : { stale: true }; },
 }));
 vi.mock("@/lib/server/paperIntake", () => ({
   checkPaperRows: async (log: unknown[]) => ({ ahead: h.ahead.length ? h.ahead : log.map(() => []), stages: null }),
@@ -228,7 +228,7 @@ describe("propose_log_change", () => {
     expect(p.risk).toBe("high");
     expect(await log.recheck!(input, p.snapshot)).toBeNull();
     await log.execute(input, beda, p.snapshot);
-    expect(h.logSaved[0]).toEqual([{ kind: "void", ids: [5, 6], reason: "read twice" }, 100, { id: 1, name: "Beda" }, "read twice"]);
+    expect(h.logSaved[0]).toEqual([{ kind: "void", ids: [5, 6], reason: "read twice" }, expect.any(Set), 100, { id: 1, name: "Beda" }, "read twice"]);
     h.stamp = 101;
     expect(await log.recheck!(input, p.snapshot)).toMatch(/since/);
   });

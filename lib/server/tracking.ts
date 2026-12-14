@@ -27,14 +27,15 @@ import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows"
 import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
 import { addedView, applyTxPlanDiff, changeKinds, doneOf, monthTotals, reasonAskedOf, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
-import { attEntries, auditLineOf, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type ZeroEntry } from "@/lib/tracking/recordingLog";
+import { attEntries, auditLineOf, rowLines, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type ZeroEntry } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, shiftOf } from "@/lib/tracking/days";
 import { isOutputRow } from "@/lib/tracking/machineOutput";
 import { mtrEntries, mtrInPeriod, type MtrEntry } from "@/lib/tracking/mtrView";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 import { boxLineOf, rowsOfLine } from "@/lib/domain/lv";
-import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
+import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
+import { moLines } from "@/lib/tracking/paperLine";
 import { timed } from "@/lib/server/timing";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
@@ -1103,7 +1104,7 @@ export type LogFlag = { id: number; what: string; why: string[] };
 type PlannedRow = { id: number; tab: RecordedTab; at: number; before: Cell[]; after: Cell[] };
 type RecordedTab = "log" | "att";
 type LogPlan = { rows: PlannedRow[]; flags: LogFlag[] };
-async function logChangePlan(change: LogChange): Promise<LogPlan | { error: string }> {
+async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): Promise<LogPlan | { error: string }> {
   const ids = change.kind === "fix" ? [change.id] : change.ids;
   if (!ids.length || ids.length > 500) return { error: "Pick the rows to change." };
   // a fix is a production row's; a void or a put-back may also take attendance rows (the day's summary)
@@ -1146,7 +1147,19 @@ async function logChangePlan(change: LogChange): Promise<LogPlan | { error: stri
     }
     flags.push(...(await restoreFlags(rows.filter((r) => r.tab === "log"), order)));
   }
-  return { rows, flags };
+  const off = await rowsOffLines(rows, may);
+  return off ? { error: off } : { rows, flags };
+}
+
+/** The refusal of rows on a line the person may not fix (#635): a row (before and, fixed, after) whose lines are known
+ *  and none of them theirs. A row whose line nothing says passes: the right on some line was asked already. */
+async function rowsOffLines(rows: readonly PlannedRow[], may: ReadonlySet<ProductLine>): Promise<string | null> {
+  if (!rows.length || PRODUCT_LINES.every((l) => may.has(l))) return null;
+  const held = await inputsInForce();
+  const mos = held ? moLines(held.inp) : new Map<string, ProductLine>();
+  const offLine = (r: PlannedRow, cells: readonly Cell[]) => { const ls = rowLines(r.tab, cells, mos); return ls.length > 0 && !ls.some((l) => may.has(l)); };
+  const off = rows.filter((r) => offLine(r, r.before) || offLine(r, r.after));
+  return off.length ? `${off.map((r) => `Row ${r.id} (${rowSubject(r.tab, r.before)})`).join(", ")}: on a line whose Plan Tracker is not opened for your account. Leave ${off.length === 1 ? "it" : "them"} out, or ask the owner.` : null;
 }
 
 /** A put-back of production rows meets what was recorded while they were voided (REC-3): each row is checked as a
@@ -1182,8 +1195,8 @@ export async function reviewInputsChange(key: string, change: (inp: TrackInputs)
 
 /** What a change would do, before it is saved: the MOs whose figures move, from -> to (the engine run with and
  *  without it, on the newest day, whole day). Nothing is written. `at` = the inputs it was reviewed on. */
-export async function reviewLogChange(change: LogChange): Promise<{ at: number; rows: number; moved: MovedMo[]; flags: LogFlag[]; lines?: { id: number; before: string; after: string }[] } | { error: string } | null> {
-  const plan = await logChangePlan(change);
+export async function reviewLogChange(change: LogChange, may: ReadonlySet<ProductLine>): Promise<{ at: number; rows: number; moved: MovedMo[]; flags: LogFlag[]; lines?: { id: number; before: string; after: string }[] } | { error: string } | null> {
+  const plan = await logChangePlan(change, may);
   if ("error" in plan) return plan;
   if (!plan.rows.length) { const held = await inputsInForce(); return held && { at: held.at, rows: 0, moved: [], flags: [] }; }
   const r = await reviewInputsChange(`log|${JSON.stringify(plan.rows.map((x) => [x.tab, x.at, x.after]))}`, (inp) => {
@@ -1211,8 +1224,8 @@ export async function inputsStamp(): Promise<number | null> {
 
 /** Saves a reviewed change: refused when the inputs moved since the review (`at`). Never deletes: a fix keeps the old
  *  cells in Change history, a void marks the row (who, when, why) and the engine reads a blank row in its place. */
-export async function saveLogChange(change: LogChange, at: number, by: { id: number | null; name: string | null }, reason: string): Promise<{ rows: number } | { stale: true } | { error: string }> {
-  const plan = await logChangePlan(change);
+export async function saveLogChange(change: LogChange, may: ReadonlySet<ProductLine>, at: number, by: { id: number | null; name: string | null }, reason: string): Promise<{ rows: number } | { stale: true } | { error: string }> {
+  const plan = await logChangePlan(change, may);
   if ("error" in plan) return plan;
   if (!plan.rows.length) return { rows: 0 };
   // a flagged row is saved only with its own tick (the inputs cannot have moved since: the stale check below)

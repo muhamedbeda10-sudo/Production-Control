@@ -17,6 +17,10 @@ export function mayRecordPapers(user: User, screen: "/tracker" | "/log" = "/trac
 /** The lines someone records production rows on (audit PERM-2): those whose Plan Tracker they see. */
 export const recordLines = (user: User): ReadonlySet<ProductLine> => new Set(linesFor(whoOf(user), "papers.record"));
 
+/** The lines whose recorded rows someone fixes, voids or puts back on the Log (#635): the Log, on a line whose Plan
+ *  Tracker they see, with the recording key. */
+export const fixLines = (user: User): ReadonlySet<ProductLine> => new Set(linesFor(whoOf(user), "papers.fix"));
+
 /** Whether someone opens a kept paper (`/uploads/papers/…`): whom sees the Log, where every recording links its
  *  papers, or records papers on the Plan Tracker. */
 export function mayOpenPapers(user: User): boolean {
