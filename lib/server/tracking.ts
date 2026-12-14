@@ -18,6 +18,7 @@ import { orderDuesOf, type OrderDue } from "@/lib/tracking/bomMap";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
 import { APP_ROW0, TYPED_NOTE, attendanceDeptNames, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
+import { assemblyReadinessOf, type AssemblyReadiness } from "@/lib/tracking/assemblyReadiness";
 import { notSuppliedOf, type NotSupplied } from "@/lib/tracking/notSupplied";
 import { expectedPapers, namesOrder, noAttendanceOf, overPlanOf, stageWarnings, type IntakeStageChecks, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker, weekAddedBacklog } from "@/lib/tracking/engineWeekly";
@@ -30,7 +31,7 @@ import { COUNTED, fromRows, inputsOfFile, isBlankRow, LISTS_TAB, toRows, voidedC
 import { plantSettings, seedPlantSettings } from "@/lib/server/plantSettings";
 import { addedView, applyTxPlanDiff, changeKinds, doneOf, monthTotals, reasonAskedOf, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
-import { attEntries, auditLineOf, rowLines, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type ZeroEntry } from "@/lib/tracking/recordingLog";
+import { attEntries, auditLineOf, rowLines, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, movedStages, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type MovedStage, type ZeroEntry } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, shiftOf } from "@/lib/tracking/days";
 import { isOutputRow } from "@/lib/tracking/machineOutput";
@@ -865,6 +866,17 @@ export async function engineNotSupplied(now = new Date()): Promise<NotSupplied |
   return notSuppliedOf(await runOf(held, { rd: today, shift: WHOLE_DAY }).out);
 }
 
+/** Every open order's assembly readiness (brief phase 3): kits made, free for transfer, the first step holding the
+ *  next kit back and each component's stage balance, read off the engine's run as of today on the factory clock, as
+ *  `engineDeliveryRisk`. Null when there are no inputs. */
+export async function engineAssemblyReadiness(now = new Date()): Promise<AssemblyReadiness | null> {
+  const held = await inputsInForce();
+  const today = serialOf(factoryDayISO(now));
+  if (!held || today === null) return null;
+  const out = await runOf(held, { rd: today, shift: WHOLE_DAY }).out;
+  return assemblyReadinessOf(out, orderPartsOf(out), today);
+}
+
 /** The last working day before the factory day (ISO), by Plant setup's off days. Null when there are no inputs. */
 export async function lastWorkingDayBefore(now = new Date()): Promise<string | null> {
   const held = await inputsInForce();
@@ -1256,12 +1268,13 @@ async function restoreFlags(back: readonly PlannedRow[], order: readonly { id: n
 /** What a change to the inputs would move before it is saved (a Parts Map line, #386): the MOs whose figures differ
  *  between the screens' to-date run and the same run on `change`'s inputs, kept by `key` (what the change is). Nothing
  *  is written. `at` = the inputs it was reviewed on, which a save sends back. Null when no inputs were taken yet. */
-export async function reviewInputsChange(key: string, change: (inp: TrackInputs) => Partial<TrackInputs>): Promise<{ at: number; moved: MovedMo[] } | null> {
+export async function reviewInputsChange(key: string, change: (inp: TrackInputs) => Partial<TrackInputs>, added = 0): Promise<{ at: number; moved: MovedMo[]; stages: MovedStage[]; checks: LogCheck[] } | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const run = toDateRun(held), before = await run.out;
   const after = await whatIfRun(held, key, () => ({ ...run.inp, ...change(run.inp) }));
-  return { at: held.at, moved: movedMos(before, after) };
+  // `added`: the change's last rows are new Log rows; their checks are the engine's own verdict on each (placed or why not)
+  return { at: held.at, moved: movedMos(before, after), stages: movedStages(orderPartsOf(before), orderPartsOf(after)), checks: added ? after.result.logChecks.slice(-added) : [] };
 }
 
 /** What a change would do, before it is saved: the MOs whose figures move, from -> to (the engine run with and

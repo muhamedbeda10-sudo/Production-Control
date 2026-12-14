@@ -80,12 +80,25 @@ export interface NestPull {
   from_day: string; machine: string; material: string; thk_mm: number; sheet: string; model: string; mo: string;
   assy: string; part: string; pieces: number; sheets: number;
 }
+/** #465 the nesting's use per material, thickness and sheet size beside the operator's average for the same sheet (the last
+ *  row: material "all", thk_mm null). operator_pct / diff_pts null = he never nested it; on the "all" row they cover the
+ *  compared_sheets he has a figure for. weak_sheets = drawn sheets under the low-use limit (NR42). */
+export interface NestKpi {
+  material: string; thk_mm: number | null; sheet: string; blocks: number; sheets: number; use_pct: number;
+  operator_pct: number | null; diff_pts: number | null; compared_sheets: number;
+  /** the use over the compared sheets only (the operator nested that sheet): the figure set against his */
+  compared_use_pct: number | null; weak_sheets: number; programs: number; operator_source: string;
+  /** the 'all' row: what a weak sheet is */
+  note: string;
+}
 export interface NestDay { day: string; nest_day: string; summary: NestSummary; pulls_in: NestPull[]; images_overwritten: boolean; blocks: NestBlock[]; dxf_zip?: string | null }
 export type Nesting =
   | { available: false; reason: string; plan?: string; engine?: string | null }
   | {
       available: true; plan: string; source: string; files: Record<string, string>; engine: string | null; mode: string | null;
       true_shapes: boolean; days: NestDay[]; total: NestSummary & { pull_pieces: number; pull_sheets: number }; warnings: string[];
+      /** #465: empty for a nesting made before the use figures */
+      kpis: NestKpi[];
       /** #376 Make DXF files is making this nesting's DXF now (a failure is nest_dxf/ERROR.txt, in warnings) */
       dxf_running?: boolean;
     };

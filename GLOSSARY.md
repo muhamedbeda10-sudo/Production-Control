@@ -224,6 +224,11 @@ The one way a plan is nested (ADR 0073): a **Block** is cut as copies of its **R
 _Avoid_: nesting method, nest mode, Operator, Full hybrid, Auto
 _Arabic_: تكرار وتكملة
 
+**Weak sheet**:
+A drawn sheet of a nesting used under the low-use limit (NR42, 40 % of the sheet); the engine marks its layout "cut from a remnant". Counted per thickness in a nesting's use figures (#465) beside the operator's own weak sheets in the nesting bench.
+_Avoid_: bad sheet, low sheet, empty sheet
+_Arabic_: لوح ضعيف
+
 **Cutting program**:
 One distinct sheet layout; every sheet with the same parts in the same places is the same program.
 _Avoid_: layout (alone), nest result

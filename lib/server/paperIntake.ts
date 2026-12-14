@@ -57,6 +57,15 @@ export async function checkPaperRows(log: readonly LogDraft[], att: readonly Att
   return { ahead: stages?.ahead ?? log.map((): string[] => []), stages };
 }
 
+/** What only needs a look on each production row (machine, MO, FG or part not in the lists, counted as pieces only,
+ *  hard to read): kept with the row, never a refusal (brief 03). The same check the refusals above come from. */
+export async function paperRowWarnings(log: readonly LogDraft[]): Promise<string[][]> {
+  const inp = log.length ? await trackingInputs() : null;
+  if (!inp) return log.map(() => []);
+  const vocab = intakeVocab(inp), now = factoryNow(new Date());
+  return log.map((r) => logIssues(r, vocab, now).warn);
+}
+
 /** How rows came in when no paper is named: `source` = where they were read from (a WhatsApp waiting paper, the API). */
 export interface PaperSource { source?: string }
 
