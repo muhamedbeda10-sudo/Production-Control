@@ -372,6 +372,15 @@ def demand_from_main_app(cfg, week=None):
     return dict(id=did, name=name, new=True, rows=rows)
 
 
+def plan_stem(orig):
+    """the demand file's name as a plan's folder and file name carry it (20 characters at most): Production Control's
+    weekly plan "Production_Control_WEEK-50_<sha>.xlsx" -> "WEEK-50" (cut to 20 it read "Production_Control_W", the
+    week lost and every plan of every week named the same)"""
+    base = os.path.splitext(orig)[0].replace(' ', '')
+    base = re.sub(r'_[0-9a-f]{10}$', '', re.sub(r'^Production_Control_', '', base))
+    return re.sub(r'[^\w-]', '', base)[:20] or 'demand'
+
+
 def _demand_path(did):
     p = os.path.join(inbox(), os.path.basename(did))
     if not os.path.exists(p):
@@ -913,7 +922,7 @@ def start(cfg, did, start_date, first, nesting, tracker_id=None, scenario=None,
         # ADR 0032: the day the backlog is read (a nested build keeps its preview's)
         as_of = backlog_as_of(prev) if snapshot_from else dt.date.today()
         orig = os.path.basename(did).split('__', 1)[-1]
-        stem = re.sub(r'[^\w-]', '', os.path.splitext(orig)[0].replace(' ', ''))[:20] or 'demand'
+        stem = plan_stem(orig)
         now = dt.datetime.now()
         run_id = 'R' + now.strftime('%Y%m%d-%H%M%S')
         folder = os.path.join(cfg['library_root'], '90_Plans', f"TX_APP_{now:%Y-%m-%d_%H%M%S}_{stem}")

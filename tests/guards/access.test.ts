@@ -57,6 +57,8 @@ const GATED_ELSEWHERE: Record<string, { test(src: string): boolean }> = {
   "app/uploads/avatars/[name]/route.ts": /\bserveUpload\(/,
   "app/uploads/notes/[name]/route.ts": /\bserveUpload\(/,
   "app/uploads/papers/[name]/route.ts": /\bserveUpload\(/,
+  // a kept sheet paper's preview (the Log's paper viewer): the same MAY_OPEN through readUpload
+  "app/uploads/papers/[name]/preview/route.ts": /\bservePaperPreview\(/,
   // the assistant's SQL and table guide: each table closed by the screens it belongs to (lib/server/aiClosedTables.ts)
   "lib/server/ai/tools/sql.ts": /\baiClosedTables\(/,
   "lib/server/ai/tools/guides.ts": /\baiClosedTables\(/,

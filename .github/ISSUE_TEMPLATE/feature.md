@@ -14,8 +14,8 @@ labels: needs-triage
 <!-- how it applies to TR, LV (USS + PSS) and MB, or why a line has nothing here (ADR 0026) -->
 
 ### Fix
-<!-- a big feature starts with grill-with-docs, then to-spec writes this issue -->
+<!-- every piece of work starts with grill-with-docs, then to-spec writes this issue -->
 
 ### Done when
 - [ ] tests on a real factory case, all three lines
-- [ ] screens checked by eye: desktop + phone, light + dark
+- [ ] a changed screen: one screenshot
