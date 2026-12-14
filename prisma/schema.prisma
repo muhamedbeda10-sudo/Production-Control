@@ -12,6 +12,8 @@ datasource db {
   directUrl = env("DIRECT_URL") // migrations (direct connection)
 }
 
+// RETIRED (ADR 0084, #630): Plan / PlanOrder / PlanSchedule are no longer written or read; the weekly plan's one
+// store is the engine's weekly TrackRows (lib/tracking/weeklyRows.ts weeklyPlansOf). Dropped in phase 4 (#628).
 // Weekly plan header. startDate is ALWAYS entered by the user, never trusted
 // from the imported file (Planning copies stale dates between sheets).
 model Plan {
@@ -24,6 +26,7 @@ model Plan {
   schedules PlanSchedule[]
 }
 
+// RETIRED (ADR 0084): see Plan.
 // One row per MO x item (Plan Orders sheet, cols A:J).
 // requiredQty = full order size; targetQty = what to make THIS week
 // (balance carried in + this week's grid); plannerBalance = remark-declared balance.
@@ -47,6 +50,7 @@ model PlanOrder {
   @@index([bom])
 }
 
+// RETIRED (ADR 0084): see Plan.
 // Flat schedule (Plans sheet, cols A:H). One row per BOM/MO x item x oven date.
 // ovenDate is the OVEN loading date; process due date = ovenDate - lead days.
 model PlanSchedule {
@@ -181,6 +185,10 @@ model Settings {
   // stops reading it is live, then dropped in its own migration (expand/contract, #312): a running or rolled-back
   // image still selects it.
   machinePlanning Boolean @default(false)
+
+  // The plant's off days (ADR 0083; was the Lists tab): WORKDAY.INTL's mask Monday -> Sunday, 1 = off ("0000100" =
+  // Friday). Every working-day count reads it (the due-day warning, the paper gaps, the Shifts' expected papers).
+  offDays          String @default("0000100")
 
   // The plant's two shifts and the overtime the "+OT" button adds, in hours.
   // Editable: a roster changes (Ramadan, a second shift starting), and every
@@ -341,6 +349,7 @@ model Machine {
   crew        WorkerMachine[]
   planLines   CutPlanLine[]
   partRecords PartRecord[]
+  paperNames  PaperMachine[]
 
   @@index([dept])
   @@index([workCenterId])
@@ -1534,4 +1543,94 @@ model WaitingPaper {
 
   @@index([state, id])
   @@index([senderId, createdAt])
+}
+
+// ---- The plant's settings the engine reads (ADR 0083, #629; were the sheet's Lists tab) ----
+
+/// A department that sends papers and attendance (Plant setup › Departments): its attendance area (TR = the
+/// transformer shop, LV = the box shop of the panels and meter boxes, SHOP_LINES) and the papers it is expected to send.
+model PlantDept {
+  id        Int              @id @default(autoincrement())
+  name      String           @unique
+  area      String // TR | LV
+  sortOrder Int              @default(0)
+  papers    PlantDeptPaper[]
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+}
+
+/// A paper a department sends for one plan line (TX, MB, USS, PSS) on the day and / or night shift (Paper gaps).
+model PlantDeptPaper {
+  id         Int       @id @default(autoincrement())
+  deptId     Int
+  dept       PlantDept @relation(fields: [deptId], references: [id], onDelete: Cascade)
+  line       String // the plan line the paper reports: TX | MB | USS | PSS
+  dayPaper   Boolean
+  nightPaper Boolean
+  sortOrder  Int       @default(0) // the order Paper gaps lists them in
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([deptId, line])
+}
+
+/// A machine name a paper may give (Plant setup › Paper machines), linked to the Plant setup machine it is when there
+/// is one (a welding station or a press has no Plant setup row of its own yet).
+model PaperMachine {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  machineId Int?
+  machine   Machine? @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([machineId])
+}
+
+/// A plan line's daily target in units (TX, MB, USS, PSS; null = none set). Phase 2 (#628) works it out from Capacity.
+model LineTarget {
+  line      String   @id
+  perDay    Float?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// A component of a plan line's unit (Planning library › Components): what papers and parts maps name, and its pieces
+/// in one unit (null = not counted per unit: the transformer's Mono Frame and Drain Valve).
+model LibComponent {
+  id        Int      @id @default(autoincrement())
+  line      String // TX | MB | USS | PSS
+  name      String
+  perUnit   Float?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([line, name])
+}
+
+/// An MTR item as the MTR sheet writes it ("cable box") and the transformer component it supplies (Cable Box).
+model LibMtrItem {
+  id        Int      @id @default(autoincrement())
+  item      String   @unique
+  component String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// A paper BoM correction (Beda's cards 07-12): what papers recorded under a BoM beyond its MOs' need of a component
+/// belongs to the MO named here (the paper wrote the wrong BoM). Only these pairs cross to another BoM.
+model LibBomRoute {
+  id        Int      @id @default(autoincrement())
+  bom       String
+  component String
+  mo        String
+  decided   String // who decided it, and when
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([bom, component, mo])
 }

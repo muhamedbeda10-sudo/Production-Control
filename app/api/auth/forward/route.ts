@@ -1,5 +1,5 @@
-import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
-import { canSeePath } from "@/lib/domain/tabs";
+import { getCurrentUser } from "@/lib/server/auth";
+import { userCan } from "@/lib/server/access";
 import { forwardVerdict, planningRefusal, PLANNING_PATH } from "@/lib/domain/planning";
 
 // Forward auth for Planning (lib/domain/planning.ts): the server's router asks
@@ -15,7 +15,7 @@ async function check(request: Request): Promise<Response> {
   const user = await getCurrentUser();
   // the request the router holds: its path decides the admin-only pages (#416)
   const asked = new URL(request.headers.get("x-forwarded-uri") ?? PLANNING_PATH, "http://router.invalid").pathname;
-  const refusal = user ? planningRefusal({ seesPlanning: canSeePath(hiddenTabsOf(user), PLANNING_PATH), isAdmin: user.isAdmin }, asked) : null;
+  const refusal = user ? planningRefusal({ seesPlanning: userCan(user, "planning.read"), isAdmin: user.isAdmin }, asked) : null;
   const verdict = forwardVerdict({
     signedIn: !!user,
     allowed: !!user && refusal === null,

@@ -4,6 +4,7 @@
 // text. The app no longer reads the planning sheet (H5 S1): `inputsFromSheet` is for the tests only, but the MTR sheet
 // reader (mtrSync.ts: cellOf, colLetters) and the Excel writer (xlsxSheet.ts: colLetters) use this file's cell rules.
 import type { Cell, Grid, TrackInputs } from "./engine";
+import { settingsFromLists } from "./engine/inputs/tables";
 import { MONTH_SHORT, utcMsToSerial } from "@/lib/domain/dates";
 
 /** The key column of each plan tab (engine PLAN[*].key): a plan is read up to it. */
@@ -21,8 +22,6 @@ export const INPUT_RANGES: readonly InputRange[] = [
   { key: "pmap", tab: "Parts Map", row: 2, cols: 12 },
   { key: "att", tab: "Attendance", row: 2, cols: 10 },
   { key: "zero", tab: "Zero Papers", row: 2, cols: 5 },
-  { key: "rem", tab: "Remarks", row: 2, cols: 4 },
-  { key: "fgt", tab: "FG Transfer", row: 2, cols: 5 },
   { key: "mof", tab: "MO Follow-up", row: 2, cols: 6 },
   { key: "weekly", tab: "Weekly Plan", row: 2, cols: 8 },
   { key: "mtr", tab: "MTR Delivery", row: 2, cols: 10 },
@@ -91,15 +90,13 @@ export function inputsFromSheet(
   return {
     rd: daySerial(meta.rd),
     shift: String(meta.shift ?? ""),
-    lists: g("lists"),
+    settings: settingsFromLists(g("lists")),
     plans: { TX: g("TX"), MB: g("MB"), LV: g("LV") },
     calc,
     log: g("log").map((r) => LOG_ORDER.map((j) => r[j])),
     pmap: g("pmap"),
     att: g("att"),
     zero: g("zero"),
-    rem: g("rem"),
-    fgt: g("fgt"),
     mof: g("mof"),
     weekly: g("weekly"),
     mtr: g("mtr"),

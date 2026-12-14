@@ -6,7 +6,7 @@ import { N, blank, col, eq, isNum, lc, padRow, str, type Cell, type Grid } from 
 import { fmtDMY, monthLabel, monthValue, ymd } from "./dates";
 import { serialOfYmd } from "../../domain/rules/calendar";
 import { LVP, MBP, PLAN, STAGES, STAGES4, isWStep, type Line } from "./layout";
-import { LOG_COLS, inputRecords, listsRows } from "./inputs/tables";
+import { LOG_COLS, inputRecords } from "./inputs/tables";
 import { mtrSupplyOf } from "./mtr";
 import { ek, fgBomS, onLine, pctTxt, stack } from "./report/format";
 import type { OrderStage, Order, OrderParts, TrackInputs, Sums, CalcNum, PlanLinks, MonthScope, DashRaw, ReportDay, LogView, LineFigures, DashBlock, DashLine } from "./types";
@@ -44,10 +44,10 @@ function computeAll(inp: TrackInputs) {
   const day: ReportDay = { RD, rdNum };
   const MS = rdNum ? serialOfYmd(ymd(RD)[0], ymd(RD)[1], 1) : null; // first day of the report month (Sheet 2 month-wise)
   const { tally } = cutTallyOf({ ...day, MS });
-  const lists = listsRows(inp.lists); // the Lists tab's rows (settings), header left out
+  const settings = inp.settings; // the plant's settings (ADR 0083)
   // the input tables as typed records (inputs/tables.ts: the one place that knows the columns)
   const I = inputRecords(inp);
-  const { perUnit, txParts, lvParts, mtrMap, routeOf, target, weekend } = settingsOf({ lists });
+  const { perUnit, txParts, lvParts, mtrMap, routeOf, target, weekend } = settingsOf({ settings });
   const { stageIn, orderByKey, newKeys, orders, fgTab } = ordersOf({ inp });
   const { calc, txTwins, naCells } = orderStagesOf({ newKeys, orderByKey, perUnit, stageIn });
   const { applyCounts, heldTo } = countsOf({ ...day, MS, counts: I.count });
@@ -59,8 +59,8 @@ function computeAll(inp: TrackInputs) {
   const { txDone, minifs, calcByKey, compAch, pendO, placedRow, logPlaced, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver } = stageFiguresOf({ ...logView, PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU });
   const { dayLoose, pcsDone, pcsGot } = piecesDoneOf({ ...day, bucketState, byZ, cumThrough, cumWin, legKey, pBucketList, pBuckets, routeOf, wholeU });
   const { txStatus, planOut } = planCellsOf({ calc, inp, naCells });
-  const { fgt, fgtOut, mof, mofOut } = orderFiguresOf({ I, calcByKey, lists, minifs, orders, txDone, txStatus });
-  const { wkCur, wkCurStart, WCOMP } = weeklyPlanOf({ ...day, I, calcByKey, compAch, fgt, fgtOut, minifs, mof, mofOut, orders, target, weekend });
+  const { mof, mofOut } = orderFiguresOf({ I, calcByKey, minifs, orders, txDone, txStatus });
+  const { wkCur, wkCurStart, WCOMP } = weeklyPlanOf({ ...day, I, calcByKey, compAch, minifs, mof, mofOut, orders, target, weekend });
   // ---------- Details (D160) ----------
   const { detailsTab, orderParts } = detailsReport({ ...logView, calc, fgBom, legName, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, partStages });
   const detOut = detailsTab();
@@ -105,7 +105,6 @@ function computeAll(inp: TrackInputs) {
   const drTop = { F2: 0, J2: '' };
   if (rdNum) {
     log.forEach(function (r, i) { if (eq(r.date, RD) && logIJ[i][0].charAt(0) === '⚠') drTop.F2++; });
-    fgt.forEach(function (r, i) { if (eq(r.date, RD) && fgtOut[i][2].charAt(0) === '⚠') drTop.F2++; });
     mof.forEach(function (r, i) { if (eq(r.date, RD) && mofOut[i][1].charAt(0) === '⚠') drTop.F2++; });
   }
   drTop.J2 = inp.mtrError ? 'Not linked yet' : 'Linked · last MTR ' + fmtDMY(mtrMax === null ? 0 : mtrMax);
@@ -133,10 +132,10 @@ function computeAll(inp: TrackInputs) {
   const shTxt = str(inp.shift), SHF = (/day/i.test(shTxt) && /night/i.test(shTxt)) ? '' : (/night/i.test(shTxt) ? 'Night' : (/day/i.test(shTxt) ? 'Day' : ''));
   const TF: CalcNum = SHF === 'Day' ? 'todayDayShift' : (SHF === 'Night' ? 'todayNightShift' : 'todayPieces'), SHI = SHF === 'Day' ? [0] : (SHF === 'Night' ? [1] : [0, 1]);
   const { partsProgress, ppMO, qSh, piecesOn, workedToday, pieceWork } = dayPiecesOf({ ...logView, ...day, SHF, SHI, bucketState, calcByKey, dayLoose, doneIn, legName, orders, pBucketList, pBuckets });
-  const { gapsTab } = gapsReport({ ...day, I, SHF, bucketState, calc, calcByKey, cutAsBent, fgBom, lists, log, logIJ, orders, rollGrp, weekend });
+  const { gapsTab } = gapsReport({ ...day, I, SHF, bucketState, calc, calcByKey, cutAsBent, fgBom, log, logIJ, orders, papers: settings.papers, rollGrp, weekend });
   const { srcDept, srcDelivery, srcView } = sourcesReport({ ...logView, ...day, I, SHF, bucketState, cumThrough, fgBom, legKey, legName, mtrMap, orders, pBuckets, partsProgress, pcsAt, pcsDone, get pcsGotR() { return piecesGot(); }, pendO, piecesTab, placedRow, ppMO, qSh, soiBoms });
   const SHT = SHF ? '  ·  ' + SHF.toUpperCase() + ' SHIFT' : '';
-  const attendance = attendanceOf({ ...day, I, SHF, lists });
+  const attendance = attendanceOf({ ...day, I, SHF, depts: settings.depts });
   const { attSection } = attReport({ SHT, attendance });
   function cell(o: Order, s: Cell, p: Cell, f: CalcNum) { // pieces of one MO / stage / part; '-' when the MO does not need it
     const rows = (calcByKey[lc(o.key)] || []).filter(function (c) { return eq(c.stage, s) && eq(c.part, p); });
@@ -224,7 +223,7 @@ function computeAll(inp: TrackInputs) {
     if (isOk(i)) logToday++; if (logIJ[i][0].charAt(0) === '⚠') logIssues++;
   });
   I.mtr.forEach(function (m) { const q7 = m.qty; if (rdNum && eq(m.date, RD) && isNum(q7)) { mtrQ += q7; mtrN++; } });
-  lists.forEach(function (l) { if (!blank(l.dept)) deptArea[lc(str(l.dept))] = str(l.deptArea); });
+  settings.depts.forEach(function (d) { deptArea[lc(d.dept)] = d.area; });
   I.att.forEach(function (r) {
     if (!rdNum || !eq(r.date, RD) || (SHF && !eq(r.shift, SHF))) return;
     const a = att[deptArea[lc(str(r.dept))]]; if (!a) return; a[0] += N(r.present); a[1] += N(r.absent);

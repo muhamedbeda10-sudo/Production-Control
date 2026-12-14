@@ -1,11 +1,11 @@
 import "server-only";
-import { prisma } from "@/lib/db";
 import { parseISODate, toISODate } from "@/lib/domain/dates";
 import { feedInfoFromTracker, weeklyPlanFeed, type WeeklyPlanFeed } from "@/lib/domain/planningFeed";
 import { bomKey, compareWeekPlans, type WeekCompare } from "@/lib/domain/weekPlanCompare";
 import { machinePlanUnits, trackerCutOf } from "./cutPlan";
 import { bomsInCutSet, bomsWithNoPartsMap } from "./partsMap";
 import { engineTracker, engineWeekBacklog } from "./tracking";
+import { weeklyPlan, weeklyPlans } from "./weeklyPlans";
 
 // The TR week's plans side by side: the planning department's weekly sheet as the planner reads it (its feed) and the
 // plan on the machines (#527).
@@ -15,16 +15,13 @@ import { engineTracker, engineWeekBacklog } from "./tracking";
  *  and the backlog the engine adds to the week (ADR 0049) carried as balance (ADR 0052). A string when no such sheet
  *  is imported. */
 export async function weekPlanFeed(week?: number | null, startsBy?: Date): Promise<WeeklyPlanFeed | string> {
+  const trackerRun = engineTracker(); // whatever week: started beside the plan's lookup
   const plan = week
-    ? await prisma.plan.findUnique({ where: { planNo: week } })
-    : await prisma.plan.findFirst({ where: { orders: { some: {} }, ...(startsBy ? { startDate: { lte: startsBy } } : {}) }, orderBy: { startDate: "desc" } });
+    ? await weeklyPlan(week)
+    : (await weeklyPlans()).filter((p) => !startsBy || p.startDate <= startsBy).sort((a, b) => b.startDate.getTime() - a.startDate.getTime())[0];
   if (!plan) return week ? `No weekly plan ${week} is imported.` : "No weekly plan is imported yet.";
-  const [orders, schedules, added, tracker] = await Promise.all([
-    prisma.planOrder.findMany({ where: { planNo: plan.planNo } }),
-    prisma.planSchedule.findMany({ where: { planNo: plan.planNo } }),
-    engineWeekBacklog(plan.planNo),
-    engineTracker(),
-  ]);
+  const { orders, schedules } = plan;
+  const [added, tracker] = await Promise.all([engineWeekBacklog(plan.planNo), trackerRun]);
   const { lv, info } = feedInfoFromTracker([...orders.map((o) => o.mo), ...schedules.map((s) => s.mo), ...added.map((a) => a.mo)], tracker);
   return weeklyPlanFeed(
     { planNo: plan.planNo, startISO: toISODate(plan.startDate) },

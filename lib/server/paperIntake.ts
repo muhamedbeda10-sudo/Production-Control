@@ -8,7 +8,7 @@ import { UserError, userMessage } from "@/lib/server/errors";
 import { recordLines } from "@/lib/server/paperRights";
 import { aheadStops, attCells, attIssues, factoryNow, intakeVocab, logCells, logIssues, type AttDraft, type LogDraft, type PaperFlags } from "@/lib/tracking/intake";
 import { namesOrder } from "@/lib/tracking/paperChecks";
-import { moLines, paperRowLine } from "@/lib/tracking/paperLine";
+import { moLines, OFF_LINE, offLine, paperRowLine } from "@/lib/tracking/paperLine";
 
 // Recording papers: the rows a person checked become Log / Attendance rows of the engine's inputs (TrackRow, origin
 // "app"). Rows come in through the API's card (lib/server/ai/tools/recordActions.ts, ADR 0061; Record papers left the
@@ -42,8 +42,8 @@ export async function checkPaperRows(log: readonly LogDraft[], att: readonly Att
   if (!inp) throw new UserError("The report has no inputs yet.", "error");
   // a production row only on a line whose Plan Tracker the person sees (its MO's plan, else its FG, names the line)
   const mos = log.length ? moLines(inp) : new Map(), mine = recordLines(user);
-  const off = log.flatMap((r, i) => { const l = paperRowLine(r, mos); return l && !mine.has(l) ? [i + 1] : []; });
-  if (off.length) throw new UserError(`Production rows ${off.slice(0, 10).join(", ")}${off.length > 10 ? "…" : ""}: on a line whose Plan Tracker is not opened for your account. Remove them, or ask the owner.`, "forbidden");
+  const off = log.flatMap((r, i) => (offLine(paperRowLine(r, mos), mine) ? [i + 1] : []));
+  if (off.length) throw new UserError(`Production rows ${off.slice(0, 10).join(", ")}${off.length > 10 ? "…" : ""}: ${OFF_LINE}. Remove them, or ask the owner.`, "forbidden");
 
   const vocab = intakeVocab(inp), now = factoryNow(new Date());
   const bad = [

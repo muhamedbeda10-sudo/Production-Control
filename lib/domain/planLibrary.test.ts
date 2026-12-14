@@ -1,14 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { LASER_MATERIALS, LIB_TABLES, PLAN_GROUPS, fromCsv, toCsv, readCell, writeCell, unknownModels, parseCsv, numberParts } from "./planLibrary";
+import { LASER_MATERIALS, PLANNER_FILES, PLAN_GROUPS, fromCsv, toCsv, readCell, writeCell, unknownModels, parseCsv, numberParts } from "./planLibrary";
 
 // ADR 0043 (#418): the library moves into the app's database, and the planner reads it back as its files. The files
 // written back must be the files that came in, byte for byte, or a plan built on them could differ.
 const file = (rel: string) => readFileSync(join(process.cwd(), "planner", rel), "utf8");
 
 describe("ADR 0043: the planning library's files, in and out", () => {
-  for (const spec of LIB_TABLES) {
+  for (const spec of PLANNER_FILES) {
     it(`${spec.file}: every row reads, and is written back as it was`, () => {
       const text = file(spec.file);
       const { rows, issues } = fromCsv(spec, text);
@@ -19,9 +19,9 @@ describe("ADR 0043: the planning library's files, in and out", () => {
   }
 
   it("names the parts and gaps of models the library does not list (the file's own gaps, kept as they are)", () => {
-    const models = fromCsv(LIB_TABLES[0], file(LIB_TABLES[0].file)).rows.map((r) => String(r.modelId));
-    const parts = fromCsv(LIB_TABLES[1], file(LIB_TABLES[1].file)).rows;
-    const gaps = fromCsv(LIB_TABLES[2], file(LIB_TABLES[2].file)).rows;
+    const models = fromCsv(PLANNER_FILES[0], file(PLANNER_FILES[0].file)).rows.map((r) => String(r.modelId));
+    const parts = fromCsv(PLANNER_FILES[1], file(PLANNER_FILES[1].file)).rows;
+    const gaps = fromCsv(PLANNER_FILES[2], file(PLANNER_FILES[2].file)).rows;
     expect(unknownModels(models, parts)).toEqual(["14007E14M13"]);
     expect(unknownModels(models, gaps)).toEqual([]);
   });
@@ -43,21 +43,21 @@ describe("a cell", () => {
     expect(readCell({ header: "q", field: "q", kind: "int" }, "2.5")).toEqual({ error: 'q: "2.5" is not a whole number' });
   });
   it("takes a cut part's plan group only from the planner's list (ADR 0053: any other text would drop the part from the plan)", () => {
-    const group = LIB_TABLES.find((s) => s.id === "parts")!.columns.find((c) => c.header === "plan_group")!;
+    const group = PLANNER_FILES.find((s) => s.id === "parts")!.columns.find((c) => c.header === "plan_group")!;
     expect(readCell(group, "TN")).toEqual({ value: "TN" });
     expect(readCell(group, "tn")).toEqual({ error: 'plan_group: "tn" is not one of TN, TC, CF, CB' });
     const planner = readFileSync("planner/97_App/engine/plan_build/plan/parts_source.py", "utf8").match(/^PLAN_GROUPS = \(([^)]*)\)/m)![1];
     expect(planner.match(/[A-Z]+/g)).toEqual([...PLAN_GROUPS]);
   });
   it("refuses a file whose header is not the table's, and a repeated key", () => {
-    const spec = LIB_TABLES.find((s) => s.id === "finRates")!;
+    const spec = PLANNER_FILES.find((s) => s.id === "finRates")!;
     expect(fromCsv(spec, "band,x\n").issues[0].message).toMatch(/header/);
     const head = spec.columns.map((c) => c.header).join(",");
     const { issues } = fromCsv(spec, `${head}\nA,1,,2,,,,\nA,3,,4,,,,\n`);
     expect(issues).toEqual([{ row: 3, message: "bandId A is repeated" }]);
   });
   it("keeps a laser's parameters one row per machine + material + thickness, the material Carbon or Stainless (#493, ADR 0057)", () => {
-    const spec = LIB_TABLES.find((s) => s.id === "laserParams")!;
+    const spec = PLANNER_FILES.find((s) => s.id === "laserParams")!;
     const head = spec.columns.map((c) => c.header).join(",");
     expect(fromCsv(spec, `${head}\nBOD1,Carbon,5,40,1,,\nBOD2,Carbon,5,26,0.33,,\nBOD1,Stainless,5,75,,,\n`).issues).toEqual([]);
     expect(fromCsv(spec, `${head}\nBOD1,Carbon,5,40,1,,\nBOD1,Carbon,5.0,38,,,\n`).issues)

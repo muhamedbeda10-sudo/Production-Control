@@ -207,7 +207,7 @@ export interface LinkCheck { library: readonly LibraryPart[] | null; elsewhere: 
 
 /**
  * Why a map line cannot be saved (none: it can), with the component in its parts-list spelling. `parts` = the line's
- * parts list (the Lists' TX parts, or LV / MB parts: the papers' part column the engine keys the map by); `taken` =
+ * parts list (the line's components, Planning library: the papers' part column the engine keys the map by); `taken` =
  * the part numbers of the map's other live lines, by component, lower case (the engine keeps one line per model +
  * component + part #: a second would silently replace the first).
  */

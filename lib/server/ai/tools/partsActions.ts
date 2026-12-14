@@ -55,13 +55,13 @@ const getPartsMap: ReadTool<{ line: ProductLine; model?: string; missing?: boole
 
 const getLibraryTable: ReadTool<{ table: LibTableId; model?: string; key?: string }> = {
   kind: "read", name: "get_library_table", title: "Reading the planning library", access: "planLibrary.read", cacheable: true,
-  description: "A table of the Planning library (Admin › Planning library), as the screen shows it: its columns (name, kind, required), and its rows — each row's key and its cells by column. Cut parts and gaps are read one BoM (model) at a time. key: one row only. Read it before propose_library_change: a change names the columns as this answer does.",
+  description: `A table of the Planning library (Admin › Planning library), as the screen shows it: the planner's tables, and the factory's settings the engine reads (${LIB_TABLES.filter((t) => !t.file).map((t) => t.id).join(", ")}: once the sheet's Lists tab, ADR 0083). Its columns (name, kind, required, the values a column takes), and its rows — each row's key and its cells by column. Cut parts and gaps are read one BoM (model) at a time. key: one row only. Read it before propose_library_change: a change names the columns as this answer does.`,
   schema: { type: "object", additionalProperties: false, required: ["table"], properties: { table: TABLE, model: TEXT("Cut parts / gaps: the BoM (model) whose rows to read."), key: TEXT("One row's key.") } },
   run: guarded(async (i) => {
     const v = await libraryView(i.table, i.model ?? null);
     const rows = v.rows.filter((r) => !i.key || r.key === i.key);
     return json({
-      table: v.title, keyColumn: v.keyHeader, columns: v.columns.map((c) => `${c.header}${c.required ? " (required)" : ""}: ${c.kind}`),
+      table: v.title, keyColumn: v.keyHeader, columns: v.columns.map((c) => `${c.header}${c.required ? " (required)" : ""}: ${c.oneOf ? c.oneOf.join(" / ") : c.kind}`),
       ...(v.models.length ? { models: capped(v.models, (m) => m), model: v.model } : {}),
       total: v.total, rows: capped(rows, (r) => ({ key: r.key, ...Object.fromEntries(v.columns.map((c, j) => [c.header, r.cells[j]]).filter(([, x]) => x !== "")) })),
     }, [{ label: "Planning library", href: `/admin/library?table=${i.table}${v.model ? `&model=${encodeURIComponent(v.model)}` : ""}` }]);
@@ -223,7 +223,7 @@ async function libraryChangeOf(i: LibIn): Promise<{ table: LibTableId; key: stri
 
 const libraryChange: ActionDef<LibIn> = {
   name: "propose_library_change", title: "Change the planning library", access: "planLibrary.edit", screens: ["/admin/library"],
-  description: "PROPOSE one change to a row of the Planning library, as Admin › Planning library makes it: add a row (no key; `set` gives its columns — e.g. a BoM's cut part: part_id, model_id, plan_group, part_name, thk_mm, L_mm, W_mm, qty_per_assy, qty_per_unit …), change a row's columns (key + `set`: only those columns change), or delete a row (key + delete). It changes nothing by itself: it shows the person an approval card with each column before → after and any warning; it is saved only when they tap Approve, as them, and only while the row stays as it was. Column names as get_library_table gives them. For many rows, one card per row.",
+  description: "PROPOSE one change to a row of the Planning library, as Admin › Planning library makes it (a planner table or a factory setting the engine reads: a department, its expected papers, a paper machine name, a line target, a component and its pieces per unit, an MTR item, a paper BoM correction): add a row (no key; `set` gives its columns — e.g. a BoM's cut part: part_id, model_id, plan_group, part_name, thk_mm, L_mm, W_mm, qty_per_assy, qty_per_unit …; an expected paper: Department, Plan line, Day paper yes/no, Night paper yes/no), change a row's columns (key + `set`: only those columns change), or delete a row (key + delete). It changes nothing by itself: it shows the person an approval card with each column before → after and any warning; it is saved only when they tap Approve, as them, and only while the row stays as it was. Column names as get_library_table gives them. For many rows, one card per row.",
   schema: {
     type: "object", additionalProperties: false, required: ["table"],
     properties: {

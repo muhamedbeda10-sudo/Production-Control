@@ -2,31 +2,31 @@
 // from the previous recorded day come in with the inputs, D127; Paper gaps counts them) (H5 S2).
 import { num0, blank, eq, type Cell, type Grid } from "../values";
 import { ATT_HEADS } from "../inputs/tables";
-import type { InputRecords, ListsRow } from "../inputs/tables";
+import type { InputRecords, TrackSettings } from "../inputs/tables";
 import type { ReportDay, Shift } from "../types";
 /** One department's heads on the report day (its shift, or both): Total = present + absent + vacation. */
 export interface DeptAttendance { dept: Cell; total: number; present: number; absent: number; vacation: number; rental: number; overtime: number; leadman: number }
-/** The attendance areas of the Lists: TR (transformers) and LV (panels and meter boxes). */
+/** The attendance areas of the departments: TR (transformers) and LV (panels and meter boxes). */
 export type AttArea = "TR" | "LV";
 
 export interface AttendanceOfDeps extends ReportDay {
   I: InputRecords;
   SHF: Shift;
-  lists: ListsRow[];
+  depts: TrackSettings["depts"];
 }
 
-/** The departments attendance is counted for, in the Lists' order: a Lists department with an area (TR / LV). The one
- *  reader of them (the engine's attendance, Record papers' and Shifts' departments, #347). */
-export function attendanceDepts(lists: readonly ListsRow[]): { dept: Cell; area: AttArea }[] {
+/** The departments attendance is counted for, in Plant setup's order: a department with an area (TR / LV). The one
+ *  reader of them (the engine's attendance, recording's and Shifts' departments, #347). */
+export function attendanceDepts(depts: TrackSettings["depts"]): { dept: Cell; area: AttArea }[] {
   const out: { dept: Cell; area: AttArea }[] = [];
-  for (const l of lists) for (const area of ["TR", "LV"] as const) if (!blank(l.dept) && eq(l.deptArea, area)) out.push({ dept: l.dept, area });
+  for (const d of depts) for (const area of ["TR", "LV"] as const) if (!blank(d.dept) && eq(d.area, area)) out.push({ dept: d.dept, area });
   return out;
 }
 
-/** Each area's departments (the Lists' order) with their heads on the report day. */
+/** Each area's departments (Plant setup's order) with their heads on the report day. */
 export function attendanceOf(ctx: AttendanceOfDeps): Record<AttArea, DeptAttendance[]> {
-  const { I, RD, SHF, lists, rdNum } = ctx;
-  const depts = attendanceDepts(lists);
+  const { I, RD, SHF, rdNum } = ctx;
+  const depts = attendanceDepts(ctx.depts);
   const area = (a: AttArea): DeptAttendance[] => {
     return depts.filter((d) => d.area === a).map(function ({ dept: d }) {
       const v = [0, 0, 0, 0, 0, 0]; // present, absent, vacation, rental, overtime, leadman
