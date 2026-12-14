@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-14 late morning (dev `572f0ec` into master: Gaps and Data quality one place each, the daily report's Cutting / Bending row, a BoM under two FGs counts, fewer CI minutes)
+## 2026-12-14 late morning (dev `c03f42d` into master: Gaps and Data quality one place each, the daily report's Cutting / Bending row, a BoM under two FGs counts, fewer CI minutes)
 
 Deploy notes: no migration, nothing dropped, so no manual backup. App only (no planner file changed; #711 changes the planner image workflow, the image is the same). An engine RULE (#721, ADR 0092): the number lock is unchanged (the fixture has no such row); the Excel, screen and number locks were re-taken in #720 for the moved departments grid only.
 
