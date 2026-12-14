@@ -6,8 +6,8 @@ Resources and their day capacity (library 02_Machines, read at request time):
                       the release check prints), so the app shows ONE number (audit 03-12, Beda: no duplicated logic).
                       What those minutes rest on is the build's own note (other.json 'cut_time', #493, ADR 0057: the
                       library's laser cut parameters x each machine's speed setting), shown in the notes.
-                      A plan without that file (older builds): estimate = sheets to issue x minutes per sheet of the
-                      thickness (sheet_cut_times.csv, 1220x2440, scaled by sheet area), flagged in the notes
+                      A plan without that file (built before the engine kept its hours): no Bodor load, said in the
+                      notes (the old per-thickness estimate left with Sheet cut times, #774)
   Fin machine         one day per day; a fin set of a unit uses 1 / rate of the day, rate by kVA (fin_capacity.csv, D030)
   Hegstar             frame sets per day = the lower figure of machines.csv HEG rate (45-50 -> 45); load = TN units on
                       Hegstar that day (one frame set per tank)
@@ -19,7 +19,6 @@ import csv, json, math, os, re
 from .common import inside
 
 ASSY = ('CF', 'TC', 'TN', 'CB')
-STD_AREA = 1220 * 2440
 
 
 def _machine_figures(lib):
@@ -46,29 +45,13 @@ def library(cfg):
     """machine figures from the library (read each time: Beda edits them in the library)"""
     root = cfg['library_root']
     from . import main_app      # D085 identity + active from Production Control Plant setup, capacity from machines.csv
-    main_app.sync_library(root)  # ADR 0043: cut times, fin rates and models as Production Control keeps them
+    main_app.sync_library(root)  # ADR 0043: fin rates and models as Production Control keeps them
     rows, msrc, mnotes = main_app.merge_machines(_csv(os.path.join(root, '02_Machines', 'machines.csv')))
     mach = {r['machine_id']: r for r in rows}
-    cut = sorted((_f(r['thk_mm']), _f(r['min_per_sheet_1220x2440']), r.get('confidence', ''))
-                 for r in _csv(os.path.join(root, '02_Machines', 'sheet_cut_times.csv')) if _f(r.get('thk_mm')) is not None)
     fin = [(_f(r['kva_min'], 0), _f(r['kva_max_excl']), _f(r['units_per_day'])) for r in _csv(os.path.join(root, '02_Machines', 'fin_capacity.csv'))]
     kva = {r['model_id']: _f(r.get('kva')) for r in _csv(os.path.join(root, '10_TX_Library', 'tx_models.csv'))}
-    return dict(machines=mach, cut=[c for c in cut if c[1] is not None], fin=[b for b in fin if b[2]], kva=kva,
+    return dict(machines=mach, fin=[b for b in fin if b[2]], kva=kva,
                 machine_source=msrc, machine_notes=mnotes)
-
-
-def min_per_sheet(cut, thk):
-    """minutes for one 1220x2440 sheet of this thickness: the table, linear between two rows, the nearest row outside"""
-    if not cut or thk is None:
-        return None
-    if thk <= cut[0][0]:
-        return cut[0][1]
-    if thk >= cut[-1][0]:
-        return cut[-1][1]
-    for (t0, m0, _), (t1, m1, _) in zip(cut, cut[1:]):
-        if t0 <= thk <= t1:
-            return m0 if t1 == t0 else m0 + (m1 - m0) * (thk - t0) / (t1 - t0)
-    return None
 
 
 def fin_rate(fin, kva):
@@ -78,11 +61,6 @@ def fin_rate(fin, kva):
         if kva >= lo and (hi is None or kva < hi):
             return r
     return None
-
-
-def _sheet_area(size):
-    m = re.fullmatch(r'\s*(\d+)\s*[xX×]\s*(\d+)\s*', str(size or ''))
-    return int(m.group(1)) * int(m.group(2)) if m else None
 
 
 def _bodor_id(machine):
@@ -110,7 +88,7 @@ def cut_time_notes(ct):
 
 def compute(plan, lib, day_limits, bodor_load=None, cut_time=None, over=None):
     """plan = plans.read_plan() result; lib = library(); day_limits = {day label: {assy: units}};
-    bodor_load = {day label: {'Bodor 1': h, 'Bodor 2': h}} of the engine (other.json), None = estimate; cut_time = the
+    bodor_load = {day label: {'Bodor 1': h, 'Bodor 2': h}} of the engine (other.json), None = no Bodor load; cut_time = the
     build's note on those hours (other.json); over = {day label: {assy: units}} a Fit-the-nesting plan cuts over the day
     limit on purpose (ADR 0067) -> capacity view."""
     days = list(plan['days'])
@@ -122,36 +100,21 @@ def compute(plan, lib, day_limits, bodor_load=None, cut_time=None, over=None):
     def res_add(rid, **kw):
         res.setdefault(rid, dict(id=rid, **kw))
 
-    # Bodor hours: the engine's own figure when the build wrote it, else sheets to issue x minutes per sheet
-    miss_thk = set()
+    # Bodor hours: the engine's own figure (other.json); a plan built before the engine kept them shows no Bodor load
     if bodor_load is None:
-        notes.append('Bodor hours estimated from the sheets to issue (this plan has no engine hours file)')
-    for d in days:
+        notes.append('No Bodor hours: this plan was built before the engine kept them (rebuild it to see them)')
+    for d in ([] if bodor_load is None else days):
         load = {}
-        if bodor_load is not None:
-            for mch, h in (bodor_load.get(d) or {}).items():
-                mid = _bodor_id(mch)
-                if mid:
-                    load[mid] = load.get(mid, 0) + (_f(h, 0) or 0)
-        for r in ([] if bodor_load is not None else plan['issue'].get(d, [])):
-            mid = _bodor_id(r.get('machine'))
-            if not mid or r.get('machine') == 'Total':
-                continue
-            n = _f(r.get('issue'), 0) or 0
-            mps = min_per_sheet(lib['cut'], _f(r.get('thk')))
-            area = _sheet_area(r.get('size')) or STD_AREA
-            if mps is None:
-                miss_thk.add(r.get('thk')); continue
-            load[mid] = load.get(mid, 0) + n * mps * area / STD_AREA / 60
+        for mch, h in (bodor_load.get(d) or {}).items():
+            mid = _bodor_id(mch)
+            if mid:
+                load[mid] = load.get(mid, 0) + (_f(h, 0) or 0)
         for mid in sorted(set(load) | {m for m in lib['machines'] if m.startswith('BOD')}):
             m = lib['machines'].get(mid, {})
             cap = 0.0 if m.get('active') == 'no' else _f(m.get('hours_per_day'))
             res_add(mid, name=m.get('machine_name') or mid, kind='machine', unit='h', confidence=m.get('confidence') or '',
-                    source=f"{_machine_figures(lib)} hours_per_day; load = " + ("the plan's Bodor minutes (same as the release check)"
-                                                                                 if bodor_load is not None else 'sheets to issue x sheet_cut_times.csv minutes'))
+                    source=f"{_machine_figures(lib)} hours_per_day; load = the plan's Bodor minutes (same as the release check)")
             cells.append(dict(day=d, resource=mid, load=round(load.get(mid, 0), 2), capacity=cap))
-    if miss_thk:
-        notes.append(f'No cutting time for thickness {sorted(miss_thk, key=str)} in sheet_cut_times.csv: those sheets are not counted')
 
     # Fin machine: day share of the fin sets of the day (1 / rate by kVA)
     fm = lib['machines'].get('FIN', {})
