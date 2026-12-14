@@ -24,7 +24,7 @@ export function kitOrders(run: Run, line: ProductLine, delivery: boolean) {
     const blocks = pick(o);
     // a map's gaps (none, or lines its check refuses) are listed on the one Gaps tab, not here (#714)
     const issues = new Set<string>();
-    const hasMap = mapped(o.bom);
+    const hasMap = mapped(o);
     if (!blocks.length && o.open) issues.add("No stage detail");
     if (!o.open && o.complete < o.qty) issues.add("Closed below plan");
     if (o.complete > o.qty) issues.add("Above plan");

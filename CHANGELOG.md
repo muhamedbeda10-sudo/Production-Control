@@ -9,6 +9,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 Deploy notes: no migration, nothing dropped, so no manual backup. `atc-planner` built from the new Dockerfile (same planner code); the app image again with the docs. Live 14-12 at 11:02 Riyadh (`/api/version` = `dfe28b6`).
 
 ### Changed
+- **A meter box design's own parts map** (#731, MB, LV too): a box line's map may be named by an FG of its plan (DMB FG-LV-B-DMB-000002, SMB FG-LV-B-DMB-000001), the engine's own second look-up, so DMB and SMB each get their parts by the production Excel's codes. Parts maps lists the plan's FGs; Trace's BoM map, the Gaps check and the readiness flag read a BoM's FG maps; no figure changes until such a map has lines.
 - **Planner image in minutes** (#725, after ADR 0091; CI only, TR's cutting planner): the Nestbolt build step keeps only its binary, so the layer cache holds a few MB instead of the Rust build tree (that upload alone took ~8 min), and the plan_build tests run on every core of the runner.
 
 ## 2026-12-14 late morning (`c3406b4`, dev `c03f42d` into master: Gaps and Data quality one place each, the daily report's Cutting / Bending row, a BoM under two FGs counts, fewer CI minutes)
