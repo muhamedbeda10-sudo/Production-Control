@@ -29,7 +29,7 @@ const TABLE = { type: "string", enum: TABLE_IDS, description: `The library's tab
 /** A map change moves the figures the tracking screens show, and the Parts maps themselves. */
 const MAP_SCREENS = [...TRACKING_SCREENS, "/admin/library"];
 
-const lineWords = (f: MapLineFields) => `${f.component} #${f.partNo ?? "—"} ${f.name} × ${f.pcs ?? "—"}${f.key ? " · key" : ""}${f.bent ? " · bent" : ""}${f.libNames?.length ? ` · drawings: ${f.libNames.join(" / ")}` : ""}`;
+const lineWords = (f: MapLineFields) => `${f.component} #${f.partNo ?? "—"} ${f.name} × ${f.pcs ?? "—"}${f.key ? " · key" : ""}${f.bent ? " · bent" : ""}${f.libNames?.length ? ` · drawings: ${f.libNames.join(" / ")}` : ""}${f.group?.length ? ` · group of #${f.group.join(", #")}` : ""}`;
 
 // ---------------------------------------------------------------- reads
 
@@ -47,7 +47,7 @@ const getPartsMap: ReadTool<{ line: ProductLine; model?: string; missing?: boole
     if (!v) return { ok: false, text: NOT_LOADED };
     return json({
       line: i.line, maps: capped(v.models, (m) => m), parts: v.parts, map: v.model,
-      lines: v.rows.map((r) => ({ id: r.id, component: r.component, partNo: r.partNo, name: r.name, pcs: r.pcs, key: r.key, bent: r.bent, drawings: r.libNames.length ? r.libNames : undefined, voided: r.voided ?? undefined })),
+      lines: v.rows.map((r) => ({ id: r.id, component: r.component, partNo: r.partNo, name: r.name, pcs: r.pcs, key: r.key, bent: r.bent, drawings: r.libNames.length ? r.libNames : undefined, group: r.group.length ? r.group : undefined, voided: r.voided ?? undefined })),
       ...(v.library ? { libraryCutParts: capped(v.library.parts, (p) => p), notOnAnyLine: capped(v.library.untaken, (p) => p) } : {}),
     }, [{ label: "Parts maps", href: partsMapHref(i.line, v.model) }]);
   }, "read the parts maps"),
@@ -118,7 +118,7 @@ const seedMap: ActionDef<{ bom: string }> = {
 const KINDS = ["edit", "add", "void", "restore"] as const;
 interface MapIn {
   kind: (typeof KINDS)[number]; line: ProductLine; line_id?: number; map?: string; reason?: string;
-  set?: { component?: string; part_no?: number | null; name?: string; pcs?: number | null; key?: boolean; bent?: boolean; drawings?: string[] };
+  set?: { component?: string; part_no?: number | null; name?: string; pcs?: number | null; key?: boolean; bent?: boolean; drawings?: string[]; group?: number[] };
 }
 
 /** The change the screen would send: an edit keeps every field the person did not name. */
@@ -129,6 +129,7 @@ async function mapChangeOf(i: MapIn): Promise<{ change: PartsMapChange; before: 
       component: s.component ?? base.component ?? "", partNo: s.part_no !== undefined ? s.part_no : base.partNo ?? null, name: s.name ?? base.name ?? "",
       pcs: s.pcs !== undefined ? s.pcs : base.pcs ?? null, key: s.key ?? base.key ?? false, bent: s.bent ?? base.bent ?? false,
       ...(s.drawings ? { libNames: s.drawings } : base.libNames ? { libNames: base.libNames } : {}),
+      ...(s.group ? { group: s.group } : {}),
     };
   };
   let raw: unknown, before: MapLineFields | null = null;
@@ -164,6 +165,7 @@ const mapChange: ActionDef<MapIn> = {
           name: TEXT("The part's name."), pcs: { type: ["number", "null"], minimum: 0, maximum: 9999, description: "Pieces in one unit." },
           key: { type: "boolean", description: "A key part (a unit counts only when every key part has its pieces)." }, bent: { type: "boolean", description: "The part is bent." },
           drawings: { type: "array", maxItems: 60, items: TEXT("A cut part's name in the library.", 300), description: "TR: the library's cut parts this line is (the whole list)." },
+          group: { type: "array", maxItems: 60, items: { type: "integer", minimum: 1, maximum: 999 }, description: "Part group (ADR 0100): an old pooled line kept for the papers on its part #, its pieces counted on these single parts (lines of the same component on this map) by their pieces a unit; it is no part of the unit itself and has no drawings of its own. [] = a part of its own again." },
         },
       },
       reason: TEXT("Why (void: required; kept in Change history).", 300),

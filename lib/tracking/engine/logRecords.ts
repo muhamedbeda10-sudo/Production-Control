@@ -8,9 +8,9 @@ import { invalidComponents } from "../../domain/rules/mapIntegrity";
 import { MB_PIECES, mbKindOfProduct, mbPiecesOfPlanPart, type MbKind } from "../../domain/rules/meterBoxPieces";
 import { productionRecords } from "./inputs/tables";
 import { moKey, partNos } from "./inputs/text";
-import { mapFor, numsOf, slotOf } from "./stages";
+import { countedParts, mapKeyFor, numsOf, slotOf } from "./stages";
 import { keysOf, lineGrp } from "./report/format";
-import type { Bucket, Effect, LogExtra, Order, OrderStage, PartsMap, TrackInputs, LogRow, CutBent, ReportDay } from "./types";
+import type { Bucket, Effect, LogExtra, MapPart, Order, OrderStage, PartGroups, PartsMap, TrackInputs, LogRow, CutBent, ReportDay } from "./types";
 import { pieceBucketsOf } from "./pieceBuckets";
 import type { InputRecords } from "./inputs/tables";
 import { inCountLabel } from "./counts";
@@ -59,11 +59,23 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
   // A broken specific map must also mask a generic fallback for this component.
   const invalid = invalidComponents(I.pmap);
   invalid.forEach((key) => { pmap[key] = {}; });
+  // A Part group (ADR 0100, #772): an old pooled part # kept for the papers on it, its pieces counted on its single parts;
+  // it is no part of the unit itself. A group none of whose parts is on its map stays a plain line.
+  const pgroups: Record<string, PartGroups> = {}, grouped: { k: string; n: number; part: MapPart; ms: number[]; lk: string }[] = [];
+  const keyOn = function (lk: string, key: boolean) { legKey[lk] = !!legKey[lk] || key; };
   I.pmap.forEach(function (r) {
     const m = trimS(r.model), c = trimS(r.component), n = r.partNo, pcs = r.pcs; if (!m || !c || !isNum(n) || !isNum(pcs) || invalid.has(lc(m + '|' + c))) return;
-    (pmap[lc(m + '|' + c)] = pmap[lc(m + '|' + c)] || {})[n as number] = { name: str(r.name), pcs, bent: eq(r.bent, 'Yes'), key: eq(r.key, 'Yes') };
+    const k = lc(m + '|' + c), part: MapPart = { name: str(r.name), pcs, bent: eq(r.bent, 'Yes'), key: eq(r.key, 'Yes') }, lk = lc(trimS(r.line) + '|' + c + '|' + n);
+    const ms = blank(r.group) ? null : partNos(r.group);
+    if (ms && ms.length) grouped.push({ k, n: n as number, part, ms, lk });
+    else (pmap[k] = pmap[k] || {})[n as number] = part;
+    keyOn(lk, !!part.key); // the number's key flag on the line's other models, as before the split (D200)
     legName[lc(c + '|' + n)] = str(r.name);
-    const lk = lc(trimS(r.line) + '|' + c + '|' + n); legKey[lk] = !!legKey[lk] || eq(r.key, 'Yes');
+  });
+  grouped.forEach(function (g) {
+    const ms = g.ms.filter(function (x, j) { return x !== g.n && g.ms.indexOf(x) === j && !!pmap[g.k] && !!pmap[g.k][x]; });
+    if (ms.length) (pgroups[g.k] = pgroups[g.k] || {})[g.n] = ms;
+    else (pmap[g.k] = pmap[g.k] || {})[g.n] = g.part;
   });
   function partsLabel(part: Cell, nos: number[]) { return nos.map(function (n) { const nm = legName[lc(str(part) + '|' + n)]; return nm ? n + ' ' + nm : String(n); }).join(' · '); }
   function isOk(i: number) { return logIJ[i][0].charAt(0) === '✓'; }
@@ -79,7 +91,7 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
   let pBucketList: string[] = [];
   const PCS_ONLY = '✓ · pieces only: '; // counted as pieces in the reports, never placed on a plan (Beda 06-12: 'record them too')
   log.forEach(function (lr, i) {
-    const x: LogExtra = { mo: lr.mo, bom: trimS(lr.bom), partsNo: lr.partsNo, order: undefined, partNos: [], map: null, model: '', pinMO: '', pinBOM: '' };
+    const x: LogExtra = { mo: lr.mo, bom: trimS(lr.bom), partsNo: lr.partsNo, order: undefined, partNos: [], counts: [], map: null, model: '', pinMO: '', pinBOM: '' };
     if (!blank(x.mo)) { x.order = findMO(x.mo); if (x.order && blank(lr.fg)) lr.fg = x.order.fg; }
     if (blank(lr.fg) && x.bom) { // the BoM's one FG; a BoM the plan lists under several FGs (FG-44004 / TX-44004): its first open order's (ADR 0092)
       const fs = keysOf(bomFgs[lc(x.bom)]);
@@ -115,10 +127,13 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
       if (x.order) x.pinMO = lc(x.order.key);
       else if (x.bom && bl.length > 1) x.pinBOM = lc(str(E) + '|' + x.bom);
       if (x.partNos.length) {
-        x.map = mapFor(pmap, x.model, E, Jl, F);
+        const mk = mapKeyFor(pmap, x.model, E, Jl, F);
+        x.map = mk === null ? null : pmap[mk];
+        if (mk !== null && pgroups[mk]) x.groups = pgroups[mk];
+        x.counts = countedParts(x.map, x.groups, x.partNos);
         if (!x.map) I = '✓ · no parts map for ' + x.model + ' ' + str(F) + ': not counted in units';
         else {
-          const unk = x.partNos.filter(function (n) { return !(x.map as PartsMap)[n]; });
+          const unk = x.partNos.filter(function (n) { return !(x.map as PartsMap)[n] && !(x.groups && x.groups[n]); });
           if (unk.length) I = '✓ · Part # ' + unk.join(', ') + ' not in the parts map of ' + x.model;
         }
         // a bucket with no parts map never makes a unit, but its pieces still show on the report day
@@ -168,8 +183,8 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
       const rows = u.rows.filter(function (i) { return isNum(log[i].qty) && slotOf(log[i]) !== null; }).map(function (i) { return [(slotOf(log[i]) as number) * 1e7 + i, i]; });
       rows.sort(function (a, c) { return a[0] - c[0]; }).forEach(function (r) { // oldest first
         const i = r[1], q = log[i].qty as number, left: Record<number, number> = {}; let gave = false;
-        logX[i].partNos.forEach(function (n) {
-          let a = q;
+        logX[i].counts.forEach(function (pc) {
+          const n = pc[0]; let a = q * pc[1];
           mos.forEach(function (f) {
             const m = f.b; if (a <= 0 || !m.map[n]) return;
             const give = Math.min(a, Math.min(f.most, f.room) * m.map[n].pcs - (f.t[n] || 0));

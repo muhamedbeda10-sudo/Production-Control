@@ -45,7 +45,7 @@ export type WeeklyPlanLine = RecordOf<typeof WEEKLY_COLS>;
 export const weeklyPlanLines = tableOf(WEEKLY_COLS);
 
 /** Parts Map: one part # of a model's component (D098, D200). */
-export const PMAP_COLS = { line: 0, model: 1, component: 2, partNo: 3, name: 4, pcs: 5, libNames: 6, confidence: 7, source: 8, bent: 9, bentWhy: 10, key: 11 } as const;
+export const PMAP_COLS = { line: 0, model: 1, component: 2, partNo: 3, name: 4, pcs: 5, libNames: 6, confidence: 7, source: 8, bent: 9, bentWhy: 10, key: 11, group: 12 } as const;
 export type PartsMapLine = RecordOf<typeof PMAP_COLS>;
 export const partsMapLines = tableOf(PMAP_COLS);
 

@@ -25,6 +25,8 @@ const fields = z.object({
   pcs: z.number().finite().nullable().catch(null), key: z.boolean(), bent: z.boolean(),
   /** Left out (an older screen): the row's links are kept. */
   libNames: z.array(text(300), { error: "Pick the drawings again." }).max(60, { error: "At most 60 drawings on a line." }).optional(),
+  /** A Part group's single parts (ADR 0100); left out: the row's group is kept, [] = a part of its own again. */
+  group: z.array(z.number().int(), { error: "Name the group's parts by their part #s." }).max(60, { error: "At most 60 parts in a group." }).optional(),
 });
 
 export const partsMapChangeSchema: z.ZodType<PartsMapChange, unknown> = z.discriminatedUnion("kind", [

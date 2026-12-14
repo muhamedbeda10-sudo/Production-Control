@@ -61,6 +61,7 @@ export function sourcesReport(ctx: SourcesReportDeps) {
     const x = logX[i], m = x.map; if (!x.partNos || !x.partNos.length) return ['', 'whole component'];
     const F = str(log[i].part), L = logIJ[i][1];
     return [str(log[i].partsNo), x.partNos.map(function (n) {
+      if (x.groups && x.groups[n]) return n + ' ' + (legName[lc(F + '|' + n)] || '') + ' (group of ' + x.groups[n].join(', ') + ')'; // a Part group: counted on its parts (ADR 0100)
       if (m && m[n]) return n + ' ' + (m[n].name || '') + (isNK(m, n) ? ' (not key)' : ' (KEY)');
       const nm = legName[lc(F + '|' + n)] || '', k = legKey[lc(L + '|' + F + '|' + n)]; // not in this model's map: as on the other models of the line (D200)
       return n + ' ' + nm + (k === false ? ' (not key)' : k ? ' (KEY, not in this model\'s parts map)' : ' (not in the parts map)');

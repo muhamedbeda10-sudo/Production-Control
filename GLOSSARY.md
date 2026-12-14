@@ -54,6 +54,11 @@ A part a **Component** cannot be a whole **Unit** without; the other parts are s
 _Avoid_: mandatory part, set part
 _Arabic_: الجزء الأساسي
 
+**Part group**:
+An old parts map line that pooled several drawing parts under one **Parts #**, kept for the papers recorded on it: their pieces count on its single parts by their pieces per unit; it is no part of the **Unit** itself (ADR 0100).
+_Avoid_: combined part, group line
+_Arabic_: مجموعة قطع
+
 **Stage**:
 One making step a part passes: Cutting, Bending (Press for meter boxes), Welding, Shot blasting, Painting. A part's **finishing stage** is the last it needs.
 _Avoid_: process, operation

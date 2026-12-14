@@ -8,7 +8,7 @@
 import type { ProductLine } from "@/lib/domain/lines";
 import { round3 } from "@/lib/domain/material";
 import { partsMapHref } from "@/lib/domain/links";
-import { componentOfAssembly, libraryLinks, libraryOfModel, linkedPart, mapLineIssues, norm, PMAP_LINES, takePartNo, type LibraryPart, type MapLineFields } from "./partsMap";
+import { componentOfAssembly, groupIssues, libraryLinks, libraryOfModel, linkedPart, mapLineIssues, norm, PMAP_LINES, takePartNo, type LibraryPart, type MapLineFields } from "./partsMap";
 
 /** What a finding is. */
 export type PartsIssueKind =
@@ -54,7 +54,8 @@ const rangeWords = (l: LaserRange) => `${l.code} ${l.thkMin ?? 0}–${l.thkMax ?
 function lineFindings(line: ProductLine, map: string, lines: readonly CheckLine[], parts: readonly string[]): PartsIssue[] {
   const out: PartsIssue[] = [], taken = new Map<string, Set<number>>();
   for (const l of lines) {
-    const { issues } = mapLineIssues(l.fields, parts, taken);
+    const { issues, component } = mapLineIssues(l.fields, parts, taken);
+    issues.push(...groupIssues(l.fields, component || l.fields.component, lines.filter((o) => o !== l).map((o) => o.fields)));
     if (issues.length) out.push({ map, kind: "lineInvalid", what: `${label(l.fields)}: ${issues.join(", ")}`, fix: "Correct the line, or void it if it is a copy.", card: { tool: "propose_parts_map_change", input: { kind: "edit", line, line_id: l.id } } });
     takePartNo(taken, l.fields);
   }
@@ -80,6 +81,7 @@ function linkFindings(bom: string, lines: readonly CheckLine[], lib: readonly Li
   const { links, untaken } = libraryLinks(lines.map((l) => ({ id: l.id, libNames: l.fields.libNames, component: l.fields.component, voided: false })), lib);
   for (const l of lines) {
     const link = links.get(l.id);
+    if (l.fields.group.length) continue; // a Part group: its drawings are its parts' (ADR 0100; its own are refused by the line check)
     if (!l.fields.libNames.length) out.push({ map: bom, kind: "lineUnlinked", what: `${label(l.fields)} is linked to no cut part: the plan and the papers cannot be matched on it.`, fix: "Tick its drawings among the BoM's cut parts.", card: edit(l) });
     else if (link?.unknown.length) out.push({ map: bom, kind: "unknownDrawing", what: `${label(l.fields)} names ${link.unknown.join(", ")}, not a cut part of ${bom} in the library.`, fix: "Pick its drawings again from the BoM's cut parts.", card: edit(l) });
     const libPcs = link?.libPcs ?? null;
