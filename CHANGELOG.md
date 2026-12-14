@@ -4,13 +4,19 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-14 afternoon, third (`ade3b24`, dev `162ab46` into master: one assembly alone in 3D, a bigger 3D view with full screen)
+
+Deploy notes: no migration, nothing dropped, so no manual backup. No planner file changed, so `atc-planner` stays as it is. The first try (PR 750, master `441be16`) never deployed: GitHub Actions stopped on the account's spending limit until the repository went public; this release carries both. Live 14-12 at 16:04 Riyadh (`/api/version` = `ade3b24`).
+
+### Changed
+- **Bigger 3D view + full screen** (#752, Beda 14-12): the 3D frame on Trace (transformer and meter box) takes the screen's height, its part list grows with it, and a Full screen button opens the whole 3D view full screen (Esc or the button closes it; hidden where the browser can't).
+- **One assembly alone in 3D** (#748, Beda 14-12): the 3D view's Assembly pick (transformer: Tank, Fins, Top Cover, Core frame, Cable Box, Mono Box…; meter box: Body, Bottom cover, Main door, Inner doors, Hinges…) hides every other assembly and brings the camera close; the part list and counts follow it.
+
 ## 2026-12-14 afternoon, second (`1d75351`, dev `0f62e67` into master: transformers in 3D on Trace, the MB Production Report's reading rule, a plan file moves an earlier month's order)
 
 Deploy notes: no migration, nothing dropped, so no manual backup. No planner file changed, so `atc-planner` stays as it is. Live 14-12 at 15:09 Riyadh (`/api/version` = `1d75351`).
 
 ### Changed
-- **Bigger 3D view + full screen** (#752, Beda 14-12): the 3D frame on Trace (transformer and meter box) takes the screen's height, its part list grows with it, and a Full screen button opens the whole 3D view full screen (Esc or the button closes it; hidden where the browser can't).
-- **One assembly alone in 3D** (#748, Beda 14-12): the 3D view's Assembly pick (transformer: Tank, Fins, Top Cover, Core frame, Cable Box, Mono Box…; meter box: Body, Bottom cover, Main door, Inner doors, Hinges…) hides every other assembly and brings the camera close; the part list and counts follow it.
 - **Transformers in 3D on Trace** (#742, ADR 0095, Beda 14-12): a TR BoM's (or MO's) Map opens on a 3D transformer drawn at its own size from the Planning library's cut parts its parts map lines link to (tank, top cover, cable box, mono box, core frame, fins), each line coloured by its live state (Done / Missing / In progress / Not started), with the meter box's part list, highlight, exploded view, stage picker and Show filter; a line the drawing does not place is marked ≈. Meter boxes unchanged; LV has no 3D yet.
 - **The MB Production Report is read the same way every day** (#743, Beda 14-12): the paper-reading rules (`get_recording_lists`) map its welding rows to their steps (the automatic stud machine, the robot and the main door corner welding included) and its summary's MB WELDING per part to Welding, never the grinding rows again. 10-12 fixed to match 12-12 / 13-12 through the API (Grinding -> Welding, the four missing step lines added; no plan figure moved).
 - **A month's plan file moves an order from an earlier month into its month** (#739, Beda 14-12): an order the file lists that the plan keeps under one earlier month (Dec-2026 Rev 2.0: 39835-001 on Nov) is moved, its row, key and production with it, shown on the card as "Month Nov-2026 → Dec-2026"; one order typed for a later month (`propose_plan_order`) moves the same way. An order in two months, or in a later one, stays and is listed "Kept under another month". TR, LV and MB.
