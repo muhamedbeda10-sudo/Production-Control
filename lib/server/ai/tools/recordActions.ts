@@ -4,10 +4,9 @@ import { dayPapers, inputsStamp, logRowCells, logView, reviewInputsChange, revie
 import { intakeVocabInForce } from "@/lib/server/intakeVocab";
 import { addRecordingPaper, checkPaperRows, paperRowFlags, recordingPapers, paperRowWarnings, paperSourceOf, recordPaperRows, type PaperFile } from "@/lib/server/paperIntake";
 import { fixLines } from "@/lib/server/paperRights";
-import { keptFile } from "@/lib/server/ai/apiFiles";
+import { apiFileExt, keptFile, type ApiFileKind } from "@/lib/server/ai/apiFiles";
 import { linkWaitingRecording, openWaitingPaper, waitingPaperClosed } from "@/lib/server/waitingPapers";
 import { storePaper } from "@/lib/server/uploads";
-import { photoExt } from "@/lib/domain/uploadFiles";
 import { Refusal } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
 import { AHEAD_MAX, paperReadingRules, attCells, factoryNow, logCells, shiftDay, shiftNow, SHIFT_NAMES, attDraftOf, logDraftOf, type AttDraft, type LogDraft, type RowFlag } from "@/lib/tracking/intake";
@@ -181,14 +180,17 @@ const setsOf = (stages: readonly MovedStage[]) => stages.map((m) => `${m.mo}|${m
 export const movedLines = (moved: readonly MovedMo[]): AiActionChangeRow[] =>
   [...moved.slice(0, MAX_MOVED).map(movedLine), ...(moved.length > MAX_MOVED ? [{ label: "More MOs", after: `${moved.length - MAX_MOVED} more move` }] : [])];
 
-/** The paper the rows were read off: a photo sent through the API (the account's own, on no chat) or a paper waiting
- *  from WhatsApp; none, or why not. */
+/** The paper the rows were read off: a photo, Excel file or PDF sent through the API (the account's own, #684) or a paper
+ *  waiting from WhatsApp; none, or why not. */
+/** What a paper may be: a photo, or the Excel file / PDF a department sends instead (#684). */
+const PAPER_KINDS: readonly ApiFileKind[] = ["image", "excel", "pdf"];
+
 async function paperOf(input: RecordIn, ctx: { user: { id: number } }) {
   if (input.waiting_paper_id) return openWaitingPaper(input.waiting_paper_id);
   if (!input.photo_file_id) return null;
-  const photo = await keptFile(ctx.user.id, input.photo_file_id, "image", { bytes: true });
-  if (!photo) return `File #${input.photo_file_id} is not a photo this account sent (POST /api/v1/files): send its fileId, or leave photo_file_id out.`;
-  return { sha256: photo.sha256, ext: photoExt(photo.type), name: photo.name, size: photo.size, bytes: Buffer.from(photo.data) };
+  const f = await keptFile(ctx.user.id, input.photo_file_id, PAPER_KINDS, { bytes: true });
+  if (!f) return `File #${input.photo_file_id} is not a paper this account sent (POST /api/v1/files: a photo, Excel file or PDF): send its fileId, or leave photo_file_id out.`;
+  return { sha256: f.sha256, ext: apiFileExt(f.kind as ApiFileKind, f.type), name: f.name, size: f.size, bytes: Buffer.from(f.data) };
 }
 
 const ROW_FIELDS = {
@@ -226,7 +228,7 @@ const recordPapers: ActionDef<RecordIn> = {
           },
         },
       },
-      photo_file_id: { type: "integer", minimum: 1, description: "When the rows were read off a photo sent with POST /api/v1/files: its fileId. The photo is kept with the recording as its paper, and a paper recorded before is flagged." },
+      photo_file_id: { type: "integer", minimum: 1, description: "When the rows were read off a paper sent with POST /api/v1/files (a photo, or the Excel file / PDF a department sent): its fileId. The file is kept with the recording as its paper, and a paper recorded before is flagged." },
       waiting_paper_id: { type: "integer", minimum: 1, description: "When the rows were read off a paper sent on WhatsApp (GET /api/v1/papers): its id. Its photo is kept with the recording as its paper, the recording is linked to it once approved, and a paper recorded before is flagged." },
       source_text: TEXT("The words the rows were read from, as sent (a supervisor's message, the caption with the photo, a typed paper): kept with the recording and given back by get_day_papers.", 4000),
     },
@@ -313,7 +315,7 @@ const recordingPaper: ActionDef<PaperLaterIn> = {
     type: "object", additionalProperties: false, required: ["recording_id"],
     properties: {
       recording_id: { type: "integer", minimum: 1, description: "The recording (get_day_papers)." },
-      photo_file_id: { type: "integer", minimum: 1, description: "The paper's photo: its fileId from POST /api/v1/files." },
+      photo_file_id: { type: "integer", minimum: 1, description: "The paper (a photo, Excel file or PDF): its fileId from POST /api/v1/files." },
       source_text: TEXT("The words the rows were read from, as sent.", 4000),
     },
   },
