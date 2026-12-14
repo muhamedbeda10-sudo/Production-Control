@@ -24,7 +24,7 @@ One rule, one place; screens only show. Each layer imports only the layers below
 ## Today and next
 
 - One home each (#287): dates and the factory clock `lib/domain/dates.ts` (on `rules/calendar.ts`), figures `format.ts`, MOs `mo.ts`, stage words `terms.ts`, a stored cell's text `lib/tracking/cells.ts`, a stored table's columns `engine/inputs/tables.ts`. The access matrix `access.ts` (#272, ADR 0034) is in; the entry points move onto it in batches.
-- About 15 rules are still worked out outside the engine (#276, #277, #295).
+- About 15 rules are still worked out outside the engine (#277, #295); the Weekly view's Balance reads the engine's `weeklyBalance` since #628 phase 2.
 
 ## Enforced by
 

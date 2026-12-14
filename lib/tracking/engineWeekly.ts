@@ -1,4 +1,4 @@
-import { moKey, weekBacklogOf, weeksInForce, type WeekBacklogLine, type WeeklyPlanLine } from "./engine";
+import { moKey, weekBacklogOf, weeklyBalance, weeksInForce, type WeekBacklogLine, type WeeklyPlanLine } from "./engine";
 import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { SHEET_ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import type { WeeklyPlanCell, WeeklyPlanDay, WeeklyPlanMoRow, WeeklyPlanRow, WeeklyPlanTracker, WeeklyStage } from "@/lib/domain/weeklyPlanView";
@@ -19,22 +19,6 @@ import { cellText } from "./cells";
 
 type Stage = Exclude<WeeklyStage, "delivered">;
 const BALANCE = -1; // the balance block's day
-
-/** A balance row's components: the Comp column when it names one, else the remark's ('13 CF & 32 TN BLNCE FRM WEEK-47':
- *  a number holds for the components after it; none named = all four at the row's qty) — engine balParse. NOT the engine's rule yet (its weeklyBalance: a
- *  remark must say it is a balance, and it wins over the Comp column when it names components): one rule moves this
- *  screen, so it waits for a RULE PR after #206 (#276). */
-function balanceOf(comp: string, remark: string, qty: number): Partial<Record<Item, number>> {
-  if ((SHEET_ITEMS as readonly string[]).includes(comp)) return { [comp]: qty };
-  const s = remark.toUpperCase().replace(/(WEEK|WK)\s*-?\s*[\d-]+/g, " ");
-  const out: Partial<Record<Item, number>> = {};
-  let n: number | null = null;
-  for (const m of s.matchAll(/(\d+)|CF|TN|TC|CB|\bF\b/g)) {
-    if (m[1]) n = +m[1];
-    else out[(m[0] === "F" ? "CF" : m[0]) as Item] = n ?? qty;
-  }
-  return Object.keys(out).length ? out : { CF: qty, TC: qty, TN: qty, CB: qty };
-}
 
 /** Two cells' added balance as one (none: no key). */
 function autoOf(a?: WeeklyPlanCell["auto"], b?: WeeklyPlanCell["auto"]): Pick<WeeklyPlanCell, "auto"> {
@@ -80,7 +64,8 @@ export function engineWeeklyTracker(weekly: readonly WeeklyPlanLine[], tr: reado
     if (typeof r.day === "number") {
       if ((SHEET_ITEMS as readonly string[]).includes(comp) && qty > 0) promises.push({ ...base, day: r.day, item: comp as Item, qty });
     } else {
-      for (const [it, q] of Object.entries(balanceOf(comp, cellText(r.remark), qty))) if (q! > 0) promises.push({ ...base, day: BALANCE, item: it as Item, qty: q! });
+      // the engine's own rule (#628 phase 2, the RULE PR #276 waited for): the Balance block = the engine's weeklyBalance
+      for (const [it, q] of Object.entries(weeklyBalance(r.component, r.remark, qty) ?? {})) if (q > 0) promises.push({ ...base, day: BALANCE, item: it as Item, qty: q });
     }
   }
   const rowOf = new Map(tr.map((r) => [moKey(r.mo), r]));

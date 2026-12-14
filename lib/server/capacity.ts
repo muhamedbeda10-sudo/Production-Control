@@ -6,6 +6,7 @@ import { parseWorkerSections, workerDepts } from "@/lib/domain/workers";
 import {
   CAP_POOLS, DEFAULT_KVA, dailyCapacity, poolLabel, lvOrderDemand, setupGaps, simulateLoad, splitCodes, trOrderDemands, whatIfDemands,
   type CapDemand, type CapModel, type CapPool, type DailyResult, type MixLine, type SimInput, type SimResult,
+  itemTargets,
 } from "@/lib/domain/capacity";
 import { canSeePath } from "@/lib/domain/tabs";
 import { planWeekNumbers } from "@/lib/domain/planWeek";
@@ -16,7 +17,8 @@ import { boxLineOf } from "@/lib/domain/lv";
 import { getCurrentUser, hiddenTabsOf } from "./auth";
 import { getSettings, getShiftHours } from "./data";
 import { planningKeyOk } from "./planningKey";
-import { engineTracker, trackingInputs } from "./tracking";
+import { engineDueDays, engineTracker, trackingInputs } from "./tracking";
+import { moKey } from "@/lib/tracking/engine";
 
 // The capacity planner's reads (Planning → Capacity, spec #119): the model out
 // of Plant setup and the capacity tables, the day's mix, and the open orders
@@ -51,7 +53,7 @@ async function onAttendance<T>(dayISO: string, count: (att: readonly (readonly C
 /** Request-cached: the page and its daily view read it once. */
 export const loadCapacityModel = cache(async (): Promise<CapModel> => {
   const today = factoryToday();
-  const [centers, machines, items, labourRows, heads, meas, settings, finRates] = await Promise.all([
+  const [centers, machines, items, labourRows, heads, meas, settings, finRates, lineTargets] = await Promise.all([
     prisma.workCenter.findMany({ orderBy: [{ sortOrder: "asc" }, { id: "asc" }], select: { id: true, code: true, name: true, dept: true } }),
     prisma.machine.findMany({ orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     prisma.capItem.findMany({ orderBy: [{ line: "desc" }, { sortOrder: "asc" }, { id: "asc" }], include: { steps: { orderBy: [{ seq: "asc" }, { id: "asc" }] } } }),
@@ -60,11 +62,13 @@ export const loadCapacityModel = cache(async (): Promise<CapModel> => {
     measured(),
     getSettings(),
     prisma.libFinRate.findMany({ orderBy: { ord: "asc" } }),
+    prisma.lineTarget.findMany({ select: { line: true, perDay: true } }),
   ]);
+  const targetOf = itemTargets(items, Object.fromEntries(lineTargets.map((t) => [t.line, t.perDay])));
   return {
     centers,
     machines: machines.map((m) => ({ id: m.id, code: m.code, name: m.name, workCenterId: m.workCenterId, active: m.active, units: m.units, shiftsPerDay: m.shiftsPerDay, shiftHours: m.shiftHours, otHours: m.otHours, availPct: m.availPct })),
-    items: items.map(({ steps, ...i }) => ({ id: i.id, line: i.line, code: i.code, name: i.name, active: i.active, targetPerDay: i.targetPerDay, steps })),
+    items: items.map(({ steps, ...i }) => ({ id: i.id, line: i.line, code: i.code, name: i.name, active: i.active, targetPerDay: targetOf.get(i.id) ?? 0, steps })),
     labour: CAP_POOLS.map((pool) => ({
       pool,
       mhPerDay: labourRows.find((l) => l.pool === pool)?.mhPerDay ?? null,
@@ -123,10 +127,10 @@ export async function getDailyView(mixIn?: MixLine[] | null, kvaIn?: number | nu
 
 /** The open orders the simulation loads, in the plant's order: the urgent first, then the plan's own order — the Plan
  *  Tracker's orders (the tracking engine's plans, both lines) with what each stage still has to do of them by the Plan
- *  Tracker's own figures. "Late" is judged against each MO's first delivery day in the weekly plans (the engine's Weekly
- *  Plan tab); the plan week picks the MOs of one weekly plan. */
+ *  Tracker's own figures. "Late" is judged against each MO's one due day, the engine's (`dueDay`: TR the weekly sheet in
+ *  force, LV / MB the plan month's end; #628 phase 2), as Delayed and at risk; the plan week picks the MOs of one weekly plan. */
 async function openOrderDemands(input: SimInput): Promise<{ demands: CapDemand[]; due: Record<string, string>; skipped: string[] }> {
-  const [t, inp] = await Promise.all([engineTracker(), trackingInputs()]);
+  const [t, inp, dueDays] = await Promise.all([engineTracker(), trackingInputs(), engineDueDays()]);
   const weekly = weeklyOfMos(inp?.weekly ?? []);
   const week = planWeekNumbers(input.planWeek)[0] ?? null;
   const pass = (o: { mo: string; urgent: boolean }) =>
@@ -149,8 +153,8 @@ async function openOrderDemands(input: SimInput): Promise<{ demands: CapDemand[]
   const demands = [...tr, ...lv.demands];
   const due: Record<string, string> = {};
   for (const d of demands) {
-    const first = weekly.get(weeklyKey(d.ref))?.firstDue;
-    if (first) due[d.ref] = first;
+    const day = dueDays.get(moKey(d.ref));
+    if (day) due[d.ref] = day;
   }
   return { demands, due, skipped: lv.skipped };
 }
