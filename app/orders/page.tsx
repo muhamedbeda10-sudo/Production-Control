@@ -1,5 +1,4 @@
 import { getCurrentUser, guardTab, denyScreen } from "@/lib/server/auth";
-import { prisma } from "@/lib/db";
 import { weeklyRegistryRows } from "@/lib/domain/registryView";
 import { engineTracker } from "@/lib/server/tracking";
 import { sheetOrderRows } from "@/lib/tracking/oldTracker";
@@ -8,6 +7,7 @@ import { PageHead } from "@/components/ui";
 import { RecordedHistoryButton } from "@/components/RecordedHistoryButton";
 import { PlanImportBox } from "@/components/PlanImport";
 import { getCurrentPlanNo, getPlanNos } from "@/lib/server/data";
+import { weeklyPlan } from "@/lib/server/weeklyPlans";
 import { OrdersTable } from "@/components/OrdersTable";
 import { WeeklyPlanRegistry } from "@/components/WeeklyPlanRegistry";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
@@ -33,13 +33,9 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     const [plans, current] = await Promise.all([getPlanNos(), getCurrentPlanNo()]);
     const asked = Number(sp.plan);
     const planNo = plans.includes(asked) ? asked : current !== null && plans.includes(current) ? current : plans[0] ?? null;
-    const [plan, orders, schedules] = planNo === null ? [null, [], []] : await Promise.all([
-      prisma.plan.findUnique({ where: { planNo }, select: { startDate: true } }),
-      prisma.planOrder.findMany({ where: { planNo }, orderBy: { id: "asc" } }),
-      prisma.planSchedule.findMany({ where: { planNo }, select: { mo: true, item: true, ovenDate: true, qty: true } }),
-    ]);
+    const plan = planNo === null ? null : await weeklyPlan(planNo);
     const startISO = plan ? toISODate(plan.startDate) : null;
-    const rows = startISO ? weeklyRegistryRows(orders, schedules.map((s) => ({ mo: s.mo, item: s.item, ovenDateISO: toISODate(s.ovenDate), qty: s.qty })), startISO) : [];
+    const rows = plan ? weeklyRegistryRows(plan.orders, plan.schedules.map((s) => ({ mo: s.mo, item: s.item, ovenDateISO: toISODate(s.ovenDate), qty: s.qty })), toISODate(plan.startDate)) : [];
     return (
       <div className="space-y-6">
         {/* a memory of its own, so the monthly orders' filters never land here (and back) */}

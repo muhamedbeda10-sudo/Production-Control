@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { engineTraceLines, engineTracker } from "./tracking";
+import { weeklyPlans } from "./weeklyPlans";
 import type { TraceEntry } from "@/lib/tracking/placedLog";
 import { ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import { groupKey } from "@/lib/domain/bom";
@@ -117,22 +118,25 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
   const mo = (scopeIn.mo ?? "").trim();
   const bom = (scopeIn.bom ?? "").trim();
   const isMo = !!mo;
-  const scope = isMo ? { mo } : { bom };
 
-  const [orders, plans, masterRows] = await Promise.all([
-    prisma.planOrder.findMany({ where: scope, orderBy: [{ planNo: "asc" }, { mo: "asc" }, { item: "asc" }] }),
-    prisma.plan.findMany(),
+  const [plans, masterRows] = await Promise.all([
+    weeklyPlans(),
     // the Plan Tracker's own rows: the sheet's plans counted by the engine (09-12)
     // a failed run is an error on the page, never an empty trace shown as zeros (D230)
     engineTracker().then((t) => t?.tr ?? []),
   ]);
 
-  // ---- plan labels ("July 2026", "Setup balances", disambiguated) ----
+  // the weekly plans' orders in scope (ADR 0084: given back from the engine's weekly rows), by plan, MO and item
+  const inScope = (o: { mo: string; bom: string }) => (isMo ? o.mo === mo : o.bom === bom);
+  const orders = plans.flatMap((p) => p.orders.filter(inScope).map((o) => ({ ...o, planNo: p.planNo })))
+    .sort((a, b) => a.planNo - b.planNo || a.mo.localeCompare(b.mo) || a.item.localeCompare(b.item))
+    .map((o, id) => ({ ...o, id }));
+
+  // ---- plan labels ("July 2026", disambiguated) ----
   const planMonth = new Map(plans.map((p) => [p.planNo, `${MONTH_NAMES[p.startDate.getUTCMonth()]} ${p.startDate.getUTCFullYear()}`]));
   const monthCount = new Map<string, number>();
   for (const m of planMonth.values()) monthCount.set(m, (monthCount.get(m) ?? 0) + 1);
   const planLabel = (n: number) => {
-    if (n === 0) return "Setup balances";
     const m = planMonth.get(n);
     if (!m) return `Plan ${n}`;
     return (monthCount.get(m) ?? 0) > 1 ? `${m} · P${n}` : m;

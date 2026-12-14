@@ -22,9 +22,7 @@ export function WeeklyImportReport({ res }: { res: ImportResult }) {
       <div className="bg-ok-bg text-ok-fg rounded-md px-3 py-2 font-semibold text-sm">
         {res.preview ? "Will import" : "Imported"} plan {res.planNo}{res.sheetName ? ` from sheet “${res.sheetName}”` : ""}: {res.orderCount} order rows, {res.scheduleCount} schedule rows.
         {res.preview && (res.replacedOrders ?? 0) > 0 && <> Plan {res.planNo} is already in — its {res.replacedOrders} order rows will be replaced.</>}
-        {!res.preview && (typeof res.engineRows === "number"
-          ? <> Its {res.engineRows} rows are in the weekly plan that Delayed, the weekly Plan Tracker and Capacity read.</>
-          : <> The tracking has no inputs yet: import this week again once it has.</>)}
+        {!res.preview && <> Its {res.engineRows} rows are in the weekly plan that Delayed, the weekly Plan Tracker, Capacity and the planner read.</>}
       </div>
       {res.warnings && res.warnings.length > 0 && (
         <div className="bg-warn-bg text-warn-fg rounded-md p-3">
