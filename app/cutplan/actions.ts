@@ -11,7 +11,7 @@ import { bringInPlanSchema, machinePlanSchema } from "@/lib/schemas/cutPlan";
 // the cutting papers tick the lines (Record papers, owner 10-12). Each write
 // answers the sentence the screen shows.
 
-const IMPORT = { perm: "cutplan.import" };
+const IMPORT = { can: "machinePlan.import" } as const;
 const refresh = () => revalidatePath("/cutplan");
 
 export const listPlannerPlans = action(noInput, IMPORT, () => plannerPlans(), "read Planning's plans");

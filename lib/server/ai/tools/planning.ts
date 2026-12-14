@@ -2,7 +2,7 @@ import "server-only";
 import { orderHref, trackerHref } from "@/lib/domain/links";
 import { withLine } from "@/lib/server/line";
 import { screenRows } from "./tracker";
-import { canSeePath } from "@/lib/domain/tabs";
+import { canSee } from "@/lib/domain/access";
 import { TRACKER_STAGE_ORDER, filterLvTracker, filterMasterTracker, lvStageStats, masterProgress, summaryStage, trackerItemStats, trackerTotals, type TrackerFilters } from "@/lib/domain/trackerSummary";
 import { lvBottleneck, rowBottleneck } from "@/lib/domain/trackerView";
 import type { ObjectSchema } from "@/lib/domain/aiInput";
@@ -32,7 +32,7 @@ export function trackerSummaryTool(loaders = screenRows): ReadTool<Input> {
     async run(input, ctx) {
       const line = input.line ?? ctx.line ?? "TR";
       // each line's Plan Tracker is a screen of its own
-      if (!canSeePath(ctx.hidden, "/tracker", line)) return { ok: false, text: `The ${LINE_LABEL[line]} Plan Tracker is not opened for this person.` };
+      if (!canSee(ctx.hidden, "tracker.read", line)) return { ok: false, text: `The ${LINE_LABEL[line]} Plan Tracker is not opened for this person.` };
       let filters: TrackerFilters = {};
       if (input.usePageFilters) {
         if (!ctx.page || ctx.page.path !== "/tracker" || ctx.page.filters.view === "weekly") return { ok: false, text: "No monthly tracker is open. Specify the scope explicitly (the weekly plan is not summarised here)." };
