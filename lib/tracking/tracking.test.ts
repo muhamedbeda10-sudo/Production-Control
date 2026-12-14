@@ -73,8 +73,8 @@ describe("tracking engine: the figures of Tue 08-12-2026 (the planning sheet sho
   it("Dashboard headline per line = Planned, Done, Remaining, Achievement, Delayed", () => {
     const tiles = (out.dash.blocks as [number, number, unknown[][]][]).slice(0, 3).map((b) => b[2][1].filter((v) => v !== ""));
     // Achievement: D221 counts every stage (the sheet read 67 % / 20 % / 12 %); TX Delayed: ADR 0049 (the sheet read 29:
-    // forgotten weeks are Delayed); TX Done and Remaining as the sheet (ADR 0081: records with no MO fill in plan order)
-    expect(tiles).toEqual([[1359, 796, 563, "69%", 34], [254, 51, 203, "23%", 0], [12000, 647, 11353, "29%", 0]]);
+    // forgotten weeks are Delayed); MB 30 %: a Single box takes one glass holder (ADR 0093); TX Done and Remaining as the sheet (ADR 0081: records with no MO fill in plan order)
+    expect(tiles).toEqual([[1359, 796, 563, "69%", 34], [254, 51, 203, "23%", 0], [12000, 647, 11353, "30%", 0]]);
   });
 
   it("the engine's own consistency checks pass", () => {
