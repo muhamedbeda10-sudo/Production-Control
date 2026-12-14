@@ -4,7 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Deploy notes: migrations `20261230090000_papers_nudge_claim` (expand) and `20261231090000_recording_text` (one nullable column, expand only).
+## 2026-12-14 midday (dev `73f95dd` into master: the day's alerts and papers through Hermes, data quality, assembly readiness, a paper's balances)
+
+Deploy notes: migrations `20261230090000_papers_nudge_claim` (expand) and `20261231090000_recording_text` (one nullable column, expand only); nothing dropped, so no manual backup (the VPS snapshot of 04:33 UTC stands). App and `atc-planner` together (#465 changed the planner).
 
 ### Changed
 - **Papers out of stage order are recorded; work on no plan is kept** (#689, ADR 0090 superseding ADR 0041; TR, LV, MB): a production row ahead of the stage before (welding before its cutting paper) is recorded with no reason asked, marked on the card and listed by Data quality's Stage order until the earlier paper comes (the engine's floor already counted it). A paper's lines on no plan (recut, repair, repaint, a part made extra, a logo plate) go on the same card as **extra work** (`propose_record_papers` `extra`): kept with the paper, shown on the Log's new Extra work view (void / put back), the Day summary and Machine output marked Extra, `get_log_rows` / `get_day_papers`, and the last sheet of the Dashboard's Excel file; never in a plan figure (no number changes).
