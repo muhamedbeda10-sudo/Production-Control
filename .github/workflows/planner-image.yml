@@ -5,9 +5,12 @@ name: Planner image
 # (the app does the same in deploy.yml). The planner came into this repo's planner/
 # folder on 09-12 (D206, was the Planning- repo); it is built only when planner/
 # changes, and the app image only when the rest changes.
-# A pull request into master that touches planner/ builds and checks the image without pushing it;
-# nothing runs for dev (CLAUDE.md): to check the image of a dev branch, run this workflow by hand
+# A pull request into master that touches planner/ builds and checks the image once, when it is opened, reopened or
+# marked ready, not on every push to it (ADR 0091: a later push is built on master if its tree has no tested image);
+# nothing runs for dev (CLAUDE.md): to check the image of a branch, run this workflow by hand
 # on it (Actions -> Planner image -> Run workflow), which also builds without pushing.
+# The build's layers live in GHCR as atc-planner:buildcache (ADR 0091): Nestbolt's Rust stage, LibreOffice and the pip
+# layer are pulled, not built again, while their inputs are unchanged (~15 min cold, a few minutes warm).
 #   ghcr.io/muhamedbeda10-sudo/atc-planner:latest  newest build of master
 #   ghcr.io/muhamedbeda10-sudo/atc-planner:<sha>   one per commit (roll back)
 # Before the first push from this repo the package needs one GitHub setting: DEPLOY.md (Planning).
@@ -29,7 +32,8 @@ on:
       - .github/workflows/planner-image.yml
   pull_request:
     branches: [master]
-    types: [opened, synchronize, reopened, ready_for_review]
+    # no synchronize: a release PR is built once, not on every merge into dev (ADR 0091)
+    types: [opened, reopened, ready_for_review]
     paths:
       - "planner/**"
       - "!planner/**/*.md"
@@ -160,6 +164,10 @@ jobs:
             ${{ env.IMAGE }}:${{ github.sha }}
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:tree-${{ env.KEY }}
+          # the layer cache in GHCR (ADR 0091), not the repository's 10 GB Actions cache; written only where the image
+          # may be pushed (master, a PR from this repository); a failed write does not fail the build
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
+          cache-to: ${{ (github.ref == 'refs/heads/master' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && format('type=registry,ref={0}:buildcache,mode=max,ignore-error=true', env.IMAGE) || '' }}
 
       - name: Check Nestbolt runs and the planner answers its health check
         run: |
@@ -216,6 +224,8 @@ jobs:
           package-name: atc-planner
           package-type: container
           min-versions-to-keep: 20
+          # the layer cache (ADR 0091) is rewritten by every build, so it is new anyway; never deleted by age
+          ignore-versions: "^buildcache$"
 
       # Coolify → atc-planner pulls :latest (its port is inside the server's network only, so no version check from here)
       - name: Redeploy atc-planner
