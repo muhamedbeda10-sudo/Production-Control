@@ -29,7 +29,7 @@ export interface OrderRow {
 }
 
 export interface RegistryFilters {
-  /** Matched against the MO, BOM, SOI, FG code, KVA, product and SEC item. */
+  /** Matched against the MO, BOM, SOI, customer, FG code, KVA, product and SEC item. */
   q?: string;
   urgent?: string; // "yes" | "no"
   source?: string;
@@ -39,7 +39,7 @@ export interface RegistryFilters {
 export function filterOrderRows<T extends OrderRow>(rows: readonly T[], f: RegistryFilters): T[] {
   const needle = (f.q ?? "").trim().toUpperCase();
   return rows.filter((r) => {
-    if (needle && !(`${r.mo} ${r.bom} ${r.soi ?? ""} ${r.fgCode ?? ""} ${r.kva ?? ""} ${r.product ?? ""} ${r.secItem ?? ""}`.toUpperCase().includes(needle))) return false;
+    if (needle && !(`${r.mo} ${r.bom} ${r.soi ?? ""} ${r.customer ?? ""} ${r.fgCode ?? ""} ${r.kva ?? ""} ${r.product ?? ""} ${r.secItem ?? ""}`.toUpperCase().includes(needle))) return false;
     if (f.urgent === "yes" && !r.urgent) return false;
     if (f.urgent === "no" && r.urgent) return false;
     return !f.source || r.source === f.source;

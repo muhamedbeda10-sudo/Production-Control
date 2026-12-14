@@ -13,10 +13,11 @@
 /** Each group's filters: saved name → address parameter. The parameters are
  *  the ones the Dashboard's links have always used. */
 export const FILTER_PARAMS = {
+  kits: { month: "month", q: "q", filter: "filter", stage: "stage" },
   tracker: { q: "q", status: "status", month: "month", deptStage: "stage", week: "week", hideDone: "hideDone", noMap: "nomap" },
   lvtracker: { q: "q", product: "product", status: "status", month: "month", week: "week", deptStage: "stage", hideDone: "hideDone" },
   wtracker: { q: "q", stage: "stage", hideDone: "hideDone" },
-  orders: { q: "q", source: "source" },
+  orders: { q: "q", source: "source", urgent: "urgent" },
   "orders.weekly": { q: "q" },
   // the Log's line is not ?line=: that one is the active line of a line screen (the proxy reads it)
   log: { kind: "kind", output: "output", q: "q", line: "lineOf", shift: "shift", stage: "stage", changed: "changed", voided: "voided" },

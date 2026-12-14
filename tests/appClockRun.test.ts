@@ -11,9 +11,11 @@ const h = vi.hoisted(() => ({
     session: { deleteMany: vi.fn() },
   },
   settings: vi.fn(),
+  morningAlerts: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/server/watchAlerts", () => ({ morningAlerts: h.morningAlerts }));
 vi.mock("@/lib/db", () => ({ prisma: { ...h.prisma, appState: { findUnique: h.settings } } }));
 
 import { runClock } from "@/lib/server/clock";
@@ -28,6 +30,12 @@ beforeEach(() => {
 });
 
 describe("the app's clock", () => {
+  it("does not send inbox or push alerts at 7am in Riyadh", async () => {
+    await runClock(new Date("2026-12-13T04:07:00Z"));
+    expect(h.morningAlerts).not.toHaveBeenCalled();
+    expect(h.prisma.session.deleteMany).toHaveBeenCalledOnce();
+  });
+
   it("does nothing on a tick that is not minute 7", async () => {
     await runClock(new Date("2026-11-21T08:06:00Z"));
     for (const d of deletes()) expect(d).not.toHaveBeenCalled();

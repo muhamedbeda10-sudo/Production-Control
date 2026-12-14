@@ -1,13 +1,10 @@
 import { getCurrentUser, guardTab, denyScreen } from "@/lib/server/auth";
-import { weeklyRegistryRows } from "@/lib/domain/registryView";
 import { engineTracker } from "@/lib/server/tracking";
 import { sheetOrderRows } from "@/lib/tracking/oldTracker";
-import { toISODate } from "@/lib/domain/dates";
 import { PageHead } from "@/components/ui";
 import { RecordedHistoryButton } from "@/components/RecordedHistoryButton";
 import { PlanImportBox } from "@/components/PlanImport";
-import { getCurrentPlanNo, getPlanNos } from "@/lib/server/data";
-import { weeklyPlan } from "@/lib/server/weeklyPlans";
+import { getCurrentPlanNo, getPlanNos, getWeeklyRegistry } from "@/lib/server/data";
 import { OrdersTable } from "@/components/OrdersTable";
 import { WeeklyPlanRegistry } from "@/components/WeeklyPlanRegistry";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
@@ -33,17 +30,15 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     const [plans, current] = await Promise.all([getPlanNos(), getCurrentPlanNo()]);
     const asked = Number(sp.plan);
     const planNo = plans.includes(asked) ? asked : current !== null && plans.includes(current) ? current : plans[0] ?? null;
-    const plan = planNo === null ? null : await weeklyPlan(planNo);
-    const startISO = plan ? toISODate(plan.startDate) : null;
-    const rows = plan ? weeklyRegistryRows(plan.orders, plan.schedules.map((s) => ({ mo: s.mo, item: s.item, ovenDateISO: toISODate(s.ovenDate), qty: s.qty })), toISODate(plan.startDate)) : [];
+    const { startISO, rows } = await getWeeklyRegistry(planNo);
     return (
-      <div className="space-y-6">
+      <div className="planning-space space-y-3">
         {/* a memory of its own, so the monthly orders' filters never land here (and back) */}
         <RememberLastVisit storageKey="orders:weekly" view="weekly" />
         <PageHead title="Orders Registry" sub={planNo === null ? "Weekly plan · none imported yet" : `Weekly plan ${planNo} · ${rows.length} lines`} />
         <PlanImportBox weeklyPlans={plans} />
         <div>
-          <WeeklyPlanRegistry rows={rows} planNo={planNo} startISO={startISO} plans={plans} current={current} />
+          <WeeklyPlanRegistry key={planNo} rows={rows} planNo={planNo} startISO={startISO} plans={plans} current={current} />
         </div>
       </div>
     );
@@ -52,16 +47,16 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   // one product line at a time — the switch in the orders' bar decides which. The monthly orders are the sheet's
   // plans (the Plan Tracker's rows, read only); the monthly import is gone from here (D219: monthly file or one
   // order on the Plan Tracker), so the box on the Weekly view takes the weekly plan alone.
-  const [line, tracker] = await Promise.all([getActiveLine(), engineTracker().catch(() => null)]);
+  const [line, tracker] = await Promise.all([getActiveLine(), engineTracker()]);
   const rows = tracker ? sheetOrderRows(tracker, line) : [];
   const totalQty = rows.reduce((s, o) => s + o.planQty, 0);
 
   return (
-    <div className="space-y-6">
+    <div className="planning-space space-y-3">
       <RememberLastVisit storageKey="orders:last" keepLine />
       <PageHead title="Orders Registry" sub={`Monthly plans · ${rows.length} orders · ${totalQty} pcs planned`} />
       <div>
-        <OrdersTable
+        <OrdersTable key={line}
           line={line}
           lineSwitch={<><PlanViewToggle value="monthly" basePath="/orders" /><LinePicker mode="route" /></>}
           rows={rows}
