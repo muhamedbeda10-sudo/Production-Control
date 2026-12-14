@@ -153,6 +153,8 @@ export function plannerKitCss(css = appCss(), files = plannerKit()) {
     "",
     body,
     "",
+    read("app/operations.css").trimEnd(),
+    "",
   ].join("\n");
 }
 

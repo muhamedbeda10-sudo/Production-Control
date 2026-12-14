@@ -364,3 +364,71 @@ main select.ctl { padding-right: 1.6rem; }
   .seg > .seg-icon, .seg > a, .seg > button { min-height: 36px; min-width: 40px; }
   .icon-btn { min-width: 40px; min-height: 40px; }
 }
+
+/* Shared by the operations shell and the planner build via planner-copy.mjs. */
+@media screen {
+  html.has-side {
+    --background: #f3f6f9;
+    --r-md: 10px;
+    --r-lg: 12px;
+    --line-soft: color-mix(in srgb, var(--border) 70%, var(--surface));
+    --panel-shadow: 0 2px 4px rgb(20 39 64 / 4%);
+  }
+  html.has-side.dark {
+    --background: #10151d;
+    --surface: #19212c;
+    --surface-2: #202a36;
+    --surface-3: #293746;
+    --border: #2e3b4b;
+    --border-strong: #445467;
+    --foreground: #edf3fa;
+    --muted: #a7b6c7;
+    --nav-bg: #0b1119;
+    --nav-on: #142f2c;
+    --panel-shadow: 0 2px 5px rgb(0 0 0 / 9%);
+  }
+}
+
+/* Planning shares the Tracking palette and row density. Keep order identifiers visible on wide sheets. */
+@media screen {
+  .planning-space { min-width: 0; }
+  .planning-space .kpi-strip {
+    background: none;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+    gap: 10px;
+    grid-template-columns: repeat(auto-fit, minmax(min(156px, 100%), 1fr));
+    margin-bottom: 12px;
+    overflow: visible;
+  }
+  .planning-space .kpi-strip > .kpi, .planning-space .section-card, .planning-space .dt.bg-surface {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--panel-shadow);
+  }
+  .planning-space .kpi-strip > .kpi { padding: 13px 16px; }
+  .planning-space .kpi-strip .kpi-label {
+    color: var(--muted);
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 13px;
+    font-weight: 540;
+    white-space: normal;
+  }
+  .planning-space .kpi-strip .kpi-value {
+    font-size: clamp(19px, 1.5vw, 24px);
+    font-weight: 650;
+    margin-top: 6px;
+    overflow-wrap: anywhere;
+  }
+  .planning-space .section-head { gap: 10px; flex-wrap: wrap; }
+  .planning-space .section-head .btn { white-space: normal; }
+  .planning-space button.btn[aria-pressed=true] { color: var(--brand-ink); border-color: var(--brand); }
+  .planning-space .dt > table :is(td,th) { border-inline: 0; font-variant-numeric: tabular-nums; }
+  .planning-space .dt > table thead th { font-size: 12px; font-weight: 620; letter-spacing: 0; text-transform: none; }
+  .planning-space .dt > table tbody td { border-bottom: 1px solid var(--line-soft); }
+  .planning-space .dt > .plan-machine tbody th { color: var(--brand-ink); background: var(--surface-2); padding: 10px 14px; }
+  .planning-space .dt > table > tbody > tr:hover > td { background: var(--row-hover, var(--surface-2)); }
+}
