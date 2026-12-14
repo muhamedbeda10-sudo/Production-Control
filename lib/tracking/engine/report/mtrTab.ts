@@ -164,7 +164,7 @@ export function mtrReport(ctx: MtrReportDeps) {
   }
   function mtrSection() { // MTRs supplied to Industrial Area 2 on the report date, by project (SOI), every detail of the MTR sheet (Beda 05-12)
     const out: Grid = [['S', 'SUPPLIED TO INDUSTRIAL AREA 2'],
-      // MTR status: the MTR sheet's 'Ready' is shown as 'Closed' (Beda 07-12 05:45)
+      // MTR status as the sheet writes it (Beda 14-12: Ready = dispatched from us, Done = received there; was shown 'Closed')
       ['H', 'SOI (project)', 'MTR #', 'Product', 'Qty', 'MTR status', 'MSN / design', 'MO', 'Product code', 'Supplied before']];
     let rows: Grid = [], q = 0;
     const mtrs: Record<string, 1> = {}, soiMO: Record<string, string> = {}, soiQty: Sums = {}; // MO from the TX plan when the MTR sheet leaves it blank
@@ -185,7 +185,7 @@ export function mtrReport(ctx: MtrReportDeps) {
     }
     if (rdNum) I.mtr.forEach(function (m) {
       if (!eq(m.date, RD)) return;
-      rows.push([trimS(m.soi), trimS(m.mtrNo), trimS(m.item), m.qty, /^ready$/i.test(trimS(m.status)) ? 'Closed' : trimS(m.status), trimS(m.msn), blank(m.mo) ? (soiMO[lc(trimS(m.soi))] || '') : trimS(m.mo), trimS(m.partCode), beforeTxt(trimS(m.soi), trimS(m.item))]);
+      rows.push([trimS(m.soi), trimS(m.mtrNo), trimS(m.item), m.qty, trimS(m.status), trimS(m.msn), blank(m.mo) ? (soiMO[lc(trimS(m.soi))] || '') : trimS(m.mo), trimS(m.partCode), beforeTxt(trimS(m.soi), trimS(m.item))]);
       q += num0(m.qty); mtrs[str(m.mtrNo)] = 1;
     });
     rows = stableSort(rows, [[0, true], [1, true]]);
