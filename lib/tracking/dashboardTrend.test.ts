@@ -61,9 +61,9 @@ describe("a line's 7 days", () => {
   });
   it("no target set: no diff and no total target", () => {
     expect(mb.points[4]).toEqual({ day: "2026-12-12", state: "made", made: 40, target: null, diff: null });
-    expect(mb).toMatchObject({ made: 40, target: null, diff: null, recorded: 1 });
+    expect(mb).toMatchObject({ made: 40, vsTarget: null, recorded: 1 });
   });
   it("totals over the recorded days only, the diff over the targeted ones", () => {
-    expect(tr).toMatchObject({ made: 46, target: 60, diff: 40 - 60, recorded: 4, unrecorded: 3 }); // 10, 13 (no paper) and 14 (its run not read)
+    expect(tr).toMatchObject({ made: 46, vsTarget: { made: 40, target: 60, diff: -20 }, recorded: 4, unrecorded: 3 }); // the worked Friday has no target // 10, 13 (no paper) and 14 (its run not read)
   });
 });

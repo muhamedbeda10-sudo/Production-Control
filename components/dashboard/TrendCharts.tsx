@@ -56,7 +56,7 @@ export function LineTrendChart({ trend }: { trend: TrendLine }) {
     Target: p.target ?? "", Difference: p.diff === null ? "" : signed(p.diff),
   }));
   const sub = trend.recorded
-    ? `${fmt(trend.made)} units on ${trend.recorded} recorded day${trend.recorded === 1 ? "" : "s"}${trend.diff === null ? " · no target set" : ` · ${signed(trend.diff)} vs target ${fmt(trend.target ?? 0)}`}${trend.unrecorded ? ` · ${trend.unrecorded} day${trend.unrecorded === 1 ? "" : "s"} with no paper` : ""}`
+    ? `${fmt(trend.made)} units on ${trend.recorded} recorded day${trend.recorded === 1 ? "" : "s"}${!trend.vsTarget ? " · no target set" : ` · ${signed(trend.vsTarget.diff)} vs target (${fmt(trend.vsTarget.made)} of ${fmt(trend.vsTarget.target)} on the days with a target)`}${trend.unrecorded ? ` · ${trend.unrecorded} day${trend.unrecorded === 1 ? "" : "s"} with no paper` : ""}`
     : "No paper of this line in the 7 days";
   return (
     <ChartCard title={trend.name} sub={sub} about={about} data={table} table>
@@ -93,10 +93,12 @@ export function LineTrendChart({ trend }: { trend: TrendLine }) {
  *  them (the address's reason filter, so Back undoes it). */
 export function DelayReasonsChart({ reasons, total }: { reasons: readonly { reason: string; count: number }[]; total: number }) {
   const [picked, setReason] = useSavedFilter("mgmt.reason");
+  const [, setStatus] = useSavedFilter("mgmt.status");
   const rows = reasons.map((r) => ({ ...r, color: r.reason === NO_REASON ? "var(--warn-fg)" : "var(--viz-1)" }));
   const pick = (reason: string | undefined) => {
     if (!reason) return;
     setReason(reason === picked ? "" : reason);
+    if (reason !== picked) setStatus("Delayed"); // a reason is a delayed MO's: no other status filter may hide them
     document.getElementById("orders")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   const nameWidth = Math.min(150, 16 + Math.max(8, ...rows.map((r) => r.reason.length)) * 6.6);

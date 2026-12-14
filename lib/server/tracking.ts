@@ -462,7 +462,7 @@ async function loadInputs(meta: { rd: number | null; shift: string; mtrError: bo
 // The inputs in force and the engine's result for a few report days + shifts (a run takes about half a second), kept
 // in memory until the inputs change (TrackMeta.importedAt): reading 20,000 input rows again per screen is the slow part.
 // A load or a run already under way is shared by the requests that arrive meanwhile.
-type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean };
+type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean; made?: Map<number, Promise<Partial<Record<ProductLine, number>>>> };
 /** The Plan Tracker's run, as engineTracker keeps it. */
 /** An order's status and due day as the engine reads them (by its plan key, as the Parts window's blocks carry it). */
 export type TrackerRun = { dashboard: DashLineView[]; tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; checks: LogCheck[]; parts: readonly OrderParts[]; dues: ReadonlyMap<string, OrderDue>; pmap: Grid; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
@@ -790,6 +790,23 @@ function whatIfRun(held: Held, change: string, inp: () => TrackInputs): Promise<
   out.catch(() => held.whatIf.delete(key));
   if (held.whatIf.size > WHAT_IF_KEEP) held.whatIf.delete(held.whatIf.keys().next().value as string);
   return out;
+}
+
+/** Each line's units made on recorded day `rd`, whole day (the Dashboard's made on the day): only these three figures
+ *  are kept per inputs, and the day's run is read from the cache when it is there, else made once and not kept, so the
+ *  Dashboard's last 7 days (#782) never push the screens' runs out of it. Null for a day with no production row. */
+export async function madeOnRecordedDay(rd: number): Promise<Partial<Record<ProductLine, number>> | null> {
+  const held = await inputsInForce();
+  if (!held?.days.includes(rd)) return null;
+  const made = (held.made ??= new Map());
+  let got = made.get(rd);
+  if (!got) {
+    const out = held.runs.get(`${rd}|${WHOLE_DAY}`) ?? timed("engine-trend", () => Promise.resolve().then(() => ENG.computeAll({ ...held.inp, rd, shift: WHOLE_DAY })));
+    got = out.then((o) => Object.fromEntries(dashView(o, null).lines.map((l) => [screenLineOf(l.key), l.madeToday])));
+    made.set(rd, got);
+    got.catch(() => made.delete(rd));
+  }
+  return got;
 }
 
 /** The recorded days, newest first (serials), without a run of the engine; null when no inputs were taken yet. */

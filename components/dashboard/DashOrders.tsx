@@ -5,7 +5,7 @@ import { CalendarClock, PenLine } from "lucide-react";
 import { FilterBar, FilterSelect, SearchBox, useSavedFilter } from "@/components/FilterControls";
 import { LinePicker } from "@/components/LinePicker";
 import { Button, DateInput, Field, FormError, IconButton, Input, Note, Select } from "@/components/primitives";
-import { EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
+import { EmptyRow, MoreRows, TableEmpty, TableFrame, useRowLimit } from "@/components/DataTable";
 import { Badge, type BadgeTone } from "@/components/Badge";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { OrderLink, Soi, pctClass } from "@/components/ui";
@@ -46,6 +46,7 @@ export function DashOrders({ rows, day, reasons, canEdit }: {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const shown = filterReportRows(rows, { line, status, reason, q });
+  const limit = useRowLimit(shown);
   const reset = () => { setLine(""); setStatus(""); setReason(""); setQ(""); };
   const anyTr = shown.some((r) => r.suppliedOnDay !== null);
 
@@ -84,7 +85,7 @@ export function DashOrders({ rows, day, reasons, canEdit }: {
           </thead>
           <tbody>
             {shown.length === 0 && <EmptyRow span={anyTr ? 16 : 15}><TableEmpty title={rows.length ? "No MO under these filters" : "No open MO on this day"} /></EmptyRow>}
-            {shown.map((r) => {
+            {limit.shown.map((r) => {
               const late = r.status === "Delayed" ? daysLateOf(r, day) : null;
               return (
                 <tr key={r.key}>
@@ -129,6 +130,7 @@ export function DashOrders({ rows, day, reasons, canEdit }: {
           </tbody>
         </table>
       </TableFrame>
+      <MoreRows limit={limit} noun="MOs" />
       {editing && (
         <DelayNoteModal row={editing} day={day} onClose={() => setEditing(null)}
           onSaved={() => { setMsg({ ok: true, text: `${editing.mo || editing.moKey}: the delay note is saved.` }); setEditing(null); }} />

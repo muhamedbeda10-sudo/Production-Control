@@ -54,7 +54,6 @@ const LINE_COLOR: Record<DashLine, string> = { TX: "var(--line-tr)", LV: "var(--
 const LINE_INK: Record<DashLine, string> = { TX: "var(--line-tr-ink)", LV: "var(--line-lv-ink)", MB: "var(--line-mb-ink)" };
 /** The engine's line in the app's words: the transformers are TR. */
 const LINE_OF_DASH: Record<DashLine, ProductLine> = { TX: "TR", LV: "LV", MB: "MB" };
-const DASH_OF_LINE: Record<ProductLine, DashLine> = { TR: "TX", LV: "LV", MB: "MB" };
 /** A serial day in the app's one date format ("Thu 10 Dec"), not the sheet's 10-12-2026 (audit UI-27). */
 const dayText = (serial: number) => formatDate(isoOf(serial));
 /** The Plan Tracker's Dept pick behind a Dashboard stage: the transformers' departments, the panels' and meter boxes'
@@ -102,8 +101,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // a line's Plan Tracker on exactly the figure's rows: its plan, the picked month, open orders or all of them
   // (the address names every filter, so none saved from an earlier visit narrows it — lib/domain/filterAddress.ts)
   // a stage's figure opens the sheet on that stage's columns (its Dept pick)
-  const tracker = (key: DashLine, status: "" | "all" | "closed" = "", stage = "") => `/tracker?${new URLSearchParams({
-    line: LINE_OF_DASH[key], month: month ? monthName(month) ?? month : "", status, stage: stagePick(key, stage), ...(status ? { closed: "1" } : {}),
+  const tracker = (key: DashLine, status: "" | "all" | "closed" | "delayed" = "", stage = "") => `/tracker?${new URLSearchParams({
+    line: LINE_OF_DASH[key], month: month ? monthName(month) ?? month : "", status, stage: stagePick(key, stage), ...(status && status !== "delayed" ? { closed: "1" } : {}),
   })}`;
   // what was recorded on the report day, stage by stage: the Log page's day (its Day summary)
   const dayLog = (output: string, bothShifts = false) => {
@@ -128,6 +127,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const stopH = stops ? round1(stopsPareto(stops).unplannedH) : null;
   // the orders table on a line's delayed MOs: the address names the table's filters, the day / shift / month kept
   const ordersHref = (line: ProductLine) => `/dashboard?${new URLSearchParams({ ...(sp.day ? { day: sp.day } : {}), ...(sp.shift ? { shift: sp.shift } : {}), ...(sp.month ? { month: sp.month } : {}), lineOf: line, status: "Delayed" })}#orders`;
+  // the Now readings' Delayed MOs: the orders table of the newest recorded day (the nearest to today), not the day picked
+  const nowOrdersHref = (line: ProductLine) => `/dashboard?${new URLSearchParams({ lineOf: line, status: "Delayed" })}#orders`;
   const nowWord = today === day ? "Now" : `Now · ${formatDate(today)}`;
 
   return (
@@ -178,7 +179,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                       <p className="text-fine text-muted">{fmt(l.mos)} MOs · {fmt(l.open)} open</p>
                     </div>
                   </Link>
-                  {l.delayed ? <Link href={ordersHref(line)} aria-label={`${l.name} · ${fmt(l.delayed)} delayed MOs`}>{delays}</Link> : delays}
+                  {/* the orders table has no plan month: with one picked, the month's delayed MOs are the Plan Tracker's */}
+                  {l.delayed ? <Link prefetch={false} href={month ? tracker(l.key, "delayed") : ordersHref(line)} aria-label={`${l.name} · ${fmt(l.delayed)} delayed MOs`}>{delays}</Link> : delays}
                 </div>
                 <div className="dash-counts">
                   <Link prefetch={false} href={all} title="Whole units the plan asks for">
@@ -237,18 +239,20 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
         <Section title="Output vs daily target" sub={`${dayName} · whole day (day + night) · units · no shift target is set, so a shift is not judged`}>
           <div className="dash-chart">
-            {report.lines.map(({ summary: w }) => {
-              const key = DASH_OF_LINE[w.line], target = v.lines.find((l) => l.key === key)?.target ?? 0;
-              const f = target ? w.madeOnDay / target : null;
+            {v.lines.map((l) => {
+              const line = LINE_OF_DASH[l.key], w = whole.get(line), target = l.target;
+              const f = w && target ? w.madeOnDay / target : null;
               return (
-                <Link prefetch={false} key={w.line} href={`/log?${new URLSearchParams({ day, lineOf: w.line })}`} className="dash-row block">
+                <Link prefetch={false} key={l.key} href={`/log?${new URLSearchParams({ day, lineOf: line })}`} className="dash-row block">
                   <div className="flex items-baseline gap-2 text-sm">
-                    <span className="font-semibold" style={{ color: LINE_INK[key] }}>{w.name}</span>
-                    <span className="ms-auto tabnum"><b>{fmt(w.madeOnDay)}</b> <span className="text-muted">{target ? `of ${fmt(target)} a day` : "· no target set"}</span></span>
+                    <span className="font-semibold" style={{ color: LINE_INK[l.key] }}>{l.name}</span>
+                    <span className="ms-auto tabnum"><b>{w ? fmt(w.madeOnDay) : "—"}</b> <span className="text-muted">{target ? `of ${fmt(target)} a day` : "· no target set"}</span></span>
                     <span className={`tabnum font-bold ${f !== null && f >= 1 ? "text-ok-fg" : f !== null && f < 0.5 ? "text-bad-fg" : ""}`}>{formatPercent(f)}</span>
                   </div>
-                  <Meter value={f ?? 0} mark={1 / Math.max(1, f ?? 1) } color={LINE_COLOR[key]} className="mt-1" />
-                  <div className="text-label text-muted tabnum mt-0.5">Day {fmt(w.madeDay)} · Night {fmt(w.madeNight)}{target ? ` · ${w.madeOnDay - target > 0 ? "+" : ""}${fmt(w.madeOnDay - target)} vs target` : ""}</div>
+                  <Meter value={f ?? 0} mark={1 / Math.max(1, f ?? 1) } color={LINE_COLOR[l.key]} className="mt-1" />
+                  <div className="text-label text-muted tabnum mt-0.5">{w
+                    ? <>Day {fmt(w.madeDay)} · Night {fmt(w.madeNight)}{target ? ` · ${w.madeOnDay - target > 0 ? "+" : ""}${fmt(w.madeOnDay - target)} vs target` : ""}</>
+                    : "The whole day's figures could not be read"}</div>
                 </Link>
               );
             })}
@@ -267,7 +271,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <Section title={nowWord} sub="Units · as of today, whatever day is picked · hover a heading for how it is counted">
         <Suspense fallback={<p className="text-xs text-muted">Working out the overview…</p>}>
-          <ExecutiveOverview ordersHref={ordersHref} />
+          <ExecutiveOverview ordersHref={nowOrdersHref} />
         </Suspense>
       </Section>
 

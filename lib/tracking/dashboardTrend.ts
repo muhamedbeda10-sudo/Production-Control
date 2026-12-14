@@ -32,10 +32,11 @@ export interface TrendLine {
   line: ProductLine;
   name: string;
   points: TrendPoint[];
-  /** Over the recorded days only: units made, their target and the difference (no target on any of them: null). */
+  /** Units made over the recorded days. */
   made: number;
-  target: number | null;
-  diff: number | null;
+  /** Over the recorded days that have a target (a worked day off has none): units made, the target, the difference;
+   *  null when none has a target. */
+  vsTarget: { made: number; target: number; diff: number } | null;
   recorded: number;
   /** Working days with no paper of the line. */
   unrecorded: number;
@@ -84,11 +85,11 @@ export function trendOf(a: {
     });
     const rec = points.filter((p) => p.state === "made");
     const targeted = rec.filter((p) => p.target !== null);
-    const made = rec.reduce((n, p) => n + (p.made ?? 0), 0);
-    const target = targeted.length ? targeted.reduce((n, p) => n + (p.target ?? 0), 0) : null;
-    const madeTargeted = targeted.reduce((n, p) => n + (p.made ?? 0), 0);
+    const sum = (ps: readonly TrendPoint[], f: (p: TrendPoint) => number | null) => ps.reduce((n, p) => n + (f(p) ?? 0), 0);
+    const tMade = sum(targeted, (p) => p.made), tTarget = sum(targeted, (p) => p.target);
     return {
-      line, name: LINE_LABEL[line], points, made, target, diff: target === null ? null : madeTargeted - target,
+      line, name: LINE_LABEL[line], points, made: sum(rec, (p) => p.made),
+      vsTarget: targeted.length ? { made: tMade, target: tTarget, diff: tMade - tTarget } : null,
       recorded: rec.length, unrecorded: points.filter((p) => p.state === "unrecorded").length,
     };
   });
