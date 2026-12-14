@@ -130,7 +130,10 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
   const [done, setDone] = useState("");
   const [change, setChange] = useState<RowChange | null>(null);
   const [historyOf, setHistoryOf] = useState<{ key: string; title: string } | null>(null);
-  const byModel = libTable(view.table)!.byModel;
+  const spec = libTable(view.table)!, byModel = spec.byModel;
+  // a table picked by one of its columns (Routing: its plan line), on the rows the server sent
+  const pickAt = spec.pickBy ? spec.columns.findIndex((c) => c.field === spec.pickBy) : -1;
+  const [pick, setPick] = useSavedFilter("library.pick");
   const keyAt = view.keyHeader ? view.columns.findIndex((c) => c.header === view.keyHeader) : -1;
 
   const saved = (what: string) => { setChange(null); setDone(what); onSaved(); };
@@ -139,8 +142,9 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
   const [q, setQ] = useSavedFilter("library.q");
   const rows = useMemo(() => {
     const words = q.trim().toLowerCase();
-    return words ? view.rows.filter((r) => r.cells.some((c) => c.toLowerCase().includes(words))) : view.rows;
-  }, [view.rows, q]);
+    const picked = pickAt >= 0 && pick ? view.rows.filter((r) => r.cells[pickAt] === pick) : view.rows;
+    return words ? picked.filter((r) => r.cells.some((c) => c.toLowerCase().includes(words))) : picked;
+  }, [view.rows, q, pick, pickAt]);
   const modelFilter = !!byModel && view.table !== "parts" && !!view.model;
   const modelOptions = useMemo(() => view.models.map((m) => ({ value: m, label: view.unknownModels.includes(m) ? `${m} (not in Models)` : m })), [view.models, view.unknownModels]);
 
@@ -149,14 +153,18 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
       <FilterBar
         count={rows.length}
         total={view.total}
-        onReset={() => { setQ(""); if (modelFilter) onModel(""); }}
-        hasActive={!!q || modelFilter}
+        onReset={() => { setQ(""); setPick(""); if (modelFilter) onModel(""); }}
+        hasActive={!!q || (pickAt >= 0 && !!pick) || modelFilter}
         head={<SearchBox value={q} onChange={setQ} placeholder={`Search ${view.title}…`} />}
         actions={<>
           {view.file && <span className="text-xs text-muted">{view.file}</span>}
           {canEdit && <Button variant="primary" size="sm" icon={Plus} onClick={() => { setDone(""); setChange({ kind: "add" }); }}>Add a row</Button>}
         </>}
       >
+        {pickAt >= 0 && (
+          <FilterSelect label={view.columns[pickAt].header} value={pick} onChange={setPick}
+            options={(view.columns[pickAt].oneOf ?? []).map((o) => ({ value: o, label: o }))} allLabel="All" />
+        )}
         {byModel && (
           <FilterSelect label="Model" value={view.model ?? ""} onChange={onModel} options={modelOptions}
             required={view.table === "parts"} allLabel="All models" />

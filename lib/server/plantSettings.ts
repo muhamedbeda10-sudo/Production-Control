@@ -13,7 +13,7 @@ type Db = Prisma.TransactionClient | typeof prisma;
 
 /** The tables' rows, each list in its screen order. */
 export async function plantSettingsRows(db: Db = prisma): Promise<PlantSettingsRows> {
-  const [settings, depts, papers, machines, targets, components, mtrItems, routes] = await Promise.all([
+  const [settings, depts, papers, machines, targets, components, mtrItems, routes, routing] = await Promise.all([
     db.settings.findUnique({ where: { id: 1 }, select: { offDays: true } }),
     db.plantDept.findMany({ select: { name: true, area: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     db.plantDeptPaper.findMany({ select: { line: true, dayPaper: true, nightPaper: true, sortOrder: true, dept: { select: { name: true } } }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
@@ -22,10 +22,11 @@ export async function plantSettingsRows(db: Db = prisma): Promise<PlantSettingsR
     db.libComponent.findMany({ select: { line: true, name: true, perUnit: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     db.libMtrItem.findMany({ select: { item: true, component: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     db.libBomRoute.findMany({ select: { bom: true, component: true, mo: true, decided: true }, orderBy: { id: "asc" } }),
+    db.libRouting.findMany({ select: { line: true, component: true, partNo: true, step: true, stage: true, machines: true, finish: true, note: true }, orderBy: [{ line: "asc" }, { component: "asc" }, { step: "asc" }, { id: "asc" }] }),
   ]);
   return {
     offDays: settings?.offDays ?? DEFAULT_OFF_DAYS,
-    depts, machines, targets, components, mtrItems, routes,
+    depts, machines, targets, components, mtrItems, routes, routing,
     papers: papers.map((p) => ({ dept: p.dept.name, line: p.line, dayPaper: p.dayPaper, nightPaper: p.nightPaper, sortOrder: p.sortOrder })),
   };
 }
@@ -50,5 +51,6 @@ export async function seedPlantSettings(tx: Prisma.TransactionClient, s: TrackSe
   await tx.libComponent.createMany({ skipDuplicates: true, data: [...t.components] });
   await tx.libMtrItem.createMany({ skipDuplicates: true, data: [...t.mtrItems] });
   await tx.libBomRoute.createMany({ skipDuplicates: true, data: [...t.routes] });
+  await tx.libRouting.createMany({ skipDuplicates: true, data: [...t.routing] });
   return true;
 }

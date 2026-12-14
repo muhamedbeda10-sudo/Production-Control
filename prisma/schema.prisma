@@ -1501,3 +1501,23 @@ model LibBomRoute {
 
   @@unique([bom, component, mo])
 }
+
+/// Routing (#762): a step a plan line's component passes (partNo 0), or one part of it (its Parts #, the same on
+/// every map of the line), in order: the stage, the paper machine names allowed (comma separated, '' = any / by hand)
+/// and whether the component is finished after it. The engine reads which stages a component passes, its finishing
+/// stage and its press from here (lib/domain/rules/routing.ts); papers off it are flagged.
+model LibRouting {
+  id        Int      @id @default(autoincrement())
+  line      String // TX | MB | USS | PSS
+  component String
+  partNo    Int      @default(0)
+  step      Int
+  stage     String
+  machines  String   @default("")
+  finish    Boolean  @default(false)
+  note      String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([line, component, partNo, step])
+}

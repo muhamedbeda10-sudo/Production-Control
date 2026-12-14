@@ -38,6 +38,7 @@ const DELEGATE: Record<LibTableSpec["model"], Delegate> = {
   LibComponent: prisma.libComponent as unknown as Delegate,
   LibMtrItem: prisma.libMtrItem as unknown as Delegate,
   LibBomRoute: prisma.libBomRoute as unknown as Delegate,
+  LibRouting: prisma.libRouting as unknown as Delegate,
 };
 /** A table's rows in its order (a table with none: as they were added; a keyless one ties by id). */
 const ORDER = (spec: LibTableSpec) => {

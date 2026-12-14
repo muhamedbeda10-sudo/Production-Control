@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **Routing** for TR, LV (USS + PSS) and MB: Planning library › Factory settings › Routing (line pick) lists each component's steps in order (and an MB part's own by Parts #: the box and bottom cover Blanking -> MB Press, brackets GF / Blanking -> B5 benders), the machines a paper may name and the step it is finished at, changed with the library's editor. The engine reads a component's stages, finishing stage and press from it (no figure moved: number lock unchanged); a paper row on a stage or machine off its route is marked on the recording card and listed in Data quality as **Off route** (3 of the 1,975 rows recorded so far). Migration `20270102090000_lib_routing` (table + seed). ADR 0097, #762
 - TR 3D draws a part in its real shape when the Planning library's new **3D shapes** table has it (each piece's plates: outline, holes, thickness, from the design drawings; changed in the app by card). Pilot: 14002E13M13's core frame (58 plates read off 058-14002E13D13 rev 2 sheet 2: bent beams with their holes and flange tabs, trapezoid stiffeners, rod angle ribs, channel bridges, L feet, Z tapchanger supports). ADR 0096, #758, #760
 - TR 3D on Trace draws every parts map line with its map count and each piece at its library cut part's size (14002E13M13's 10 pressing beam stiffeners: 6 on the lower beams, 4 on the upper, by their cut part names; was 16 for every BoM). The tank / cable box / mono box shell keeps its outline. #756
 

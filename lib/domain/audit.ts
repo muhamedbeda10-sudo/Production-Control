@@ -98,6 +98,7 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   LibComponent: "Component",
   LibMtrItem: "MTR item",
   LibBomRoute: "Paper BoM correction",
+  LibRouting: "Routing step",
   PlantDept: "Department",
   PlantDeptPaper: "Expected paper",
   PaperMachine: "Paper machine name",

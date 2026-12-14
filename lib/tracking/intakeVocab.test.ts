@@ -4,10 +4,11 @@ import { gunzipSync } from "node:zlib";
 import { ENG, RECORD_STAGES, type Cell, type TrackInputs } from "./engine";
 import { lvTrackerRows, trTrackerRows } from "./oldTracker";
 import { intakeVocab, logIssues, openOrdersOf } from "./intake";
+import { inputsOfFile } from "./inputs";
 
 // Recording's lists from the plans in force (FLOW-3, #267; ADR 0083): the retired Lists tab named 169 MOs, closed ones
 // among them, and never a new one; the intake knows the orders open on the Plan Tracker, all three lines.
-const base = JSON.parse(gunzipSync(readFileSync(new URL("../../data/tracking/sheet-final-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
+const base: TrackInputs = inputsOfFile(JSON.parse(gunzipSync(readFileSync(new URL("../../data/tracking/sheet-final-2026-12-09.json.gz", import.meta.url))).toString("utf8")));
 const P = ENG.PLAN.TX, NEW_MO = "PF01/MO/59999", NEW_BOM = "12099E18M14";
 // a December order added after the Lists froze: a copy of a December row, new MO and BOM, nothing made
 const dec = base.plans.TX.find((r) => String(r[P.month]).startsWith("Dec") && r[P.status] === "Not Started")!;

@@ -59,6 +59,11 @@ One making step a part passes: Cutting, Bending (Press for meter boxes), Welding
 _Avoid_: process, operation
 _Arabic_: المرحلة
 
+**Routing**:
+The steps each **Component** of a line passes, in order (and a part's own, by its **Parts #**, where it differs): each step's **Stage**, the machines a paper may name for it, and the step the component is finished at. One table the engine reads its stages from; a paper row on a stage or machine its route lacks is **Off route** (ADR 0097).
+_Avoid_: route (alone: the engine's `routes` are the paper BoM corrections), process flow
+_Arabic_: المسار / الراوتينج
+
 **OSP**:
 A **Component** of an **MO** made outside (outsourced); like "-" (not in the **BoM**), it counts neither for nor against.
 _Arabic_: تصنيع خارجي
