@@ -53,6 +53,8 @@
   "low sheet": {},
   "mandatory part": {},
   "manual nesting": {},
+  "map gaps list": {},
+  "missing maps": {},
   "model number": {},
   "nest library": {},
   "nest mode": {},
@@ -64,6 +66,11 @@
   "nesting plan": {},
   "off-plan production": {},
   "old nest": {},
+  "paper gaps": {
+    "components/NoProductionTicks.tsx": 1,
+    "components/ShiftHoursForm.tsx": 1,
+    "lib/server/ai/tools/adminActions.ts": 1
+  },
   "part-in-part": {},
   "piece credit": {},
   "plan repair": {},
