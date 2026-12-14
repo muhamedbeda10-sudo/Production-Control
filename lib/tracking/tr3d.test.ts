@@ -86,3 +86,34 @@ describe("ADR 0095: trModelOfMap (#742)", () => {
     expect(trModelOfMap({ ...TR, line: "MB" })).toBeNull();
   });
 });
+
+describe("#756: every line drawn with its map count and its cut parts' sizes", () => {
+  const withQty = (c: LinkedPart, qty: number): LinkedPart => ({ ...c, qty });
+  const counted = (name: string, pcs: number, cuts: LinkedPart[] = []): MapPart => { const p = part("Core", name, "idle", cuts); return { ...p, perUnit: pcs, line: { ...p.line!, pcs } }; };
+  // 14002E13M13 Core #3: the design's 058 sheet 2 labels Lower Pressing Beam Stiffener Qty=6, Upper Beam Stiffener Qty=4
+  const TR2 = map([...TR.components.filter((c) => c.component !== "Core"), comp("Core", "idle", [
+    { ...part("Core", "Pressing beam upper (HV / LV)", "idle", [cut("HV Pressing Beam Upper Assembly", "5thx392x1320", 1320, 392)]) },
+    counted("Pressing beam stiffeners", 10, [withQty(cut("Lower Pressing Beam Stiffener", "5x45x110", 110, 45), 6), withQty(cut("Upper HV/LV Pressing Beam Stiffener", "5x45x110", 110, 45), 4)]),
+    counted("Core clamp bridge", 3),
+    counted("Supporting rod angle ribs", 12),
+  ])]);
+  const model = trModelOfMap(TR2)!;
+  const shapesOf = (name: string) => model.parts.find((p) => p.name === name)!.shapes;
+
+  it("draws as many pieces as the line counts (10 stiffeners, not the 16 the template had)", () => {
+    expect(shapesOf("Pressing beam stiffeners")).toHaveLength(10);
+    expect(shapesOf("Core clamp bridge")).toHaveLength(3);
+    expect(shapesOf("Supporting rod angle ribs")).toHaveLength(12);
+    expect(shapesOf("Frame angles long side")).toHaveLength(4); // 2 angles, two legs each
+  });
+  it("puts a lower stiffener on the lower beams and an upper one on the upper beams", () => {
+    const ys = shapesOf("Pressing beam stiffeners").map((s) => Math.round(s.at[1]));
+    const [low, high] = [Math.min(...ys), Math.max(...ys)];
+    expect(ys.filter((y) => y === low)).toHaveLength(6);
+    expect(ys.filter((y) => y === high)).toHaveLength(4);
+  });
+  it("sizes a flat piece from its cut part, largest side to the template's largest", () => {
+    const s = shapesOf("Pressing beam stiffeners")[0];
+    expect(s.kind === "block" && [...s.size].sort((a, b) => b - a)).toEqual([110, 45, 5]);
+  });
+});

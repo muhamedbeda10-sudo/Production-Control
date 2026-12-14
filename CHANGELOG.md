@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- TR 3D on Trace draws every parts map line with its map count and each piece at its library cut part's size (14002E13M13's 10 pressing beam stiffeners: 6 on the lower beams, 4 on the upper, by their cut part names; was 16 for every BoM). The tank / cable box / mono box shell keeps its outline. #756
+
 ## 2026-12-14 afternoon, third (`ade3b24`, dev `162ab46` into master: one assembly alone in 3D, a bigger 3D view with full screen)
 
 Deploy notes: no migration, nothing dropped, so no manual backup. No planner file changed, so `atc-planner` stays as it is. The first try (PR 750, master `441be16`) never deployed: GitHub Actions stopped on the account's spending limit until the repository went public; this release carries both. Live 14-12 at 16:04 Riyadh (`/api/version` = `ade3b24`).

@@ -125,8 +125,9 @@ export function trSizeOf(comps: readonly TrComponent[]): TrSize {
 const coreLift = (s: TrSize) => Math.round(0.9 * s.H);
 const coverLift = (s: TrSize) => Math.round(coreLift(s) - 0.22 * s.H + 200);
 
-/** Where a line sits and how it moves when the transformer opens: its shapes in the tank's frame, its group. */
-interface Placed { shapes: BoxShape[]; explode: V3 }
+/** Where a line sits and how it moves when the transformer opens: its shapes in the tank's frame (a template: the
+ *  pieces are brought to the line's count by `drawnOf`), `per` shapes to a piece (an angle's two legs; 1 left out). */
+interface Placed { shapes: BoxShape[]; explode: V3; per?: number }
 type Rule = (s: TrSize, line: TrLine) => Placed;
 
 /** The groups: the map's components, in the order the transformer is built. */
@@ -153,8 +154,8 @@ function tankRules(s: TrSize, hasShort: boolean): Record<string, Rule> {
     "base channels (+ support)": () => ({ shapes: [0.1, 0.9].map((f) => block([f * L - 40, 0, -30], [80, y0 - 8, W + 60])), explode: [0, -320, 0] }),
     "skid c-type base + stiffener": () => ({ shapes: [0.15, 0.85].map((f) => block([-40, 0, f * W - 40], [L + 80, y0 - 8, 80])), explode: [0, -320, 0] }),
     "curbs (long / short)": () => ({ shapes: [block([-20, top - 40, -20], [L + 40, 40, 20]), block([-20, top - 40, W], [L + 40, 40, 20]), block([-20, top - 40, 0], [20, 40, W]), block([L, top - 40, 0], [20, 40, W])], explode: [0, 60, 0] }),
-    "frame angles long side": () => ({ shapes: [block([-50, top - 8, -50], [L + 100, 8, 50]), block([-50, top - 75, -8], [L + 100, 75, 8]), block([-50, top - 8, W], [L + 100, 8, 50]), block([-50, top - 75, W], [L + 100, 75, 8])], explode: [0, 90, 0] }),
-    "frame angles short side": () => ({ shapes: [block([-50, top - 8, 0], [50, 8, W]), block([-8, top - 75, 0], [8, 75, W]), block([L, top - 8, 0], [50, 8, W]), block([L, top - 75, 0], [8, 75, W])], explode: [0, 90, 0] }),
+    "frame angles long side": () => ({ shapes: [block([-50, top - 8, -50], [L + 100, 8, 50]), block([-50, top - 75, -8], [L + 100, 75, 8]), block([-50, top - 8, W], [L + 100, 8, 50]), block([-50, top - 75, W], [L + 100, 75, 8])], explode: [0, 90, 0], per: 2 }),
+    "frame angles short side": () => ({ shapes: [block([-50, top - 8, 0], [50, 8, W]), block([-8, top - 75, 0], [8, 75, W]), block([L, top - 8, 0], [50, 8, W]), block([L, top - 75, 0], [8, 75, W])], explode: [0, 90, 0], per: 2 }),
     "tank corner angle": () => ({ shapes: [[0, 0], [L - 50, 0], [0, W - 50], [L - 50, W - 50]].map(([x, z]) => block([x, y0, z], [50, H - 80, 50])), explode: out }),
     "clamping angles / hv angle": () => ({ shapes: [[t, t], [L - t - 65, t], [t, W - t - 65], [L - t - 65, W - t - 65]].map(([x, z]) => block([x, top - 140, z], [65, 60, 65])), explode: [0, 220, 0] }),
     "lifting lugs (+ stiffener)": () => ({ shapes: [[40, -66], [L - 190, -66], [40, W + 50], [L - 190, W + 50]].map(([x, z]) => block([x, top - 150, z], [150, 210, 16])), explode: [0, 140, 0] }),
@@ -204,7 +205,22 @@ function coreRules(s: TrSize): Record<string, Rule> {
   return {
     "pressing beam upper (hv / lv)": () => at(zs.map((z) => block([x0, yt - bh, z], [l, bh, 10]))),
     "pressing beam lower (hv / lv)": () => at(zs.map((z) => block([x0, yb, z], [l, bh, 10]))),
-    "pressing beam stiffeners": () => at(zs.flatMap((z) => [0.2, 0.4, 0.6, 0.8].flatMap((f) => [block([x0 + f * l, yt - bh, z < W / 2 ? z - 40 : z + 10], [5, bh, 40]), block([x0 + f * l, yb, z < W / 2 ? z - 40 : z + 10], [5, bh, 40])]))),
+    // on the beams their cut part names (an "upper" stiffener on the two upper beams, a "lower" one on the lower), the
+    // rest on all four; each beam's stiffeners spread evenly along it, in the order of the line's cut parts
+    "pressing beam stiffeners": (_, line) => {
+      const beams = zs.flatMap((z) => [yt - bh, yb].map((y) => ({ y, z: z < W / 2 ? z - 40 : z + 10, upper: y > yb })));
+      const cuts = line.cut.flatMap((c) => Array.from({ length: Math.max(1, Math.round(c.qty)) }, () => c));
+      const n = Math.max(1, Math.round(line.perUnit));
+      const on = beams.map(() => [] as number[]);
+      for (let i = 0; i < n; i++) {
+        const name = cuts[i]?.name ?? "";
+        const fit = beams.map((b, k) => k).filter((k) => (/upper/i.test(name) ? beams[k].upper : /lower/i.test(name) ? !beams[k].upper : true));
+        on[fit.reduce((a, k) => (on[k].length < on[a].length ? k : a), fit[0])].push(i);
+      }
+      const shapes: BoxShape[] = Array.from({ length: n });
+      on.forEach((idx, k) => idx.forEach((i, j) => { shapes[i] = block([x0 + ((j + 1) / (idx.length + 1)) * l, beams[k].y, beams[k].z], [5, bh, 40]); }));
+      return at(shapes);
+    },
     "core clamp bridge": () => at([0.08, 0.92].map((f) => block([x0 + f * l - 40, yt, zs[0]], [80, 12, zs[1] - zs[0] + 10]))),
     "base foot": () => at([0.06, 0.94].map((f) => block([x0 + f * l - 50, y0, zs[0] - 30], [100, 60, zs[1] - zs[0] + 70]))),
     "supporting rod angles": () => at(zs.flatMap((z) => [x0 + 10, x0 + l - 60].map((x) => block([x, yb + bh, z < W / 2 ? z - 50 : z + 10], [50, h - 2 * bh, 50])))),
@@ -261,10 +277,90 @@ function arresterRules(s: TrSize): Record<string, Rule> {
   const y = y0 + H + s.top;
   const out: V3 = [0, coverLift(s), 0];
   return {
-    "bracket angle": () => ({ shapes: [block([L + 20, y + 120, 0.1 * W], [60, 6, 0.8 * W]), block([L + 20, y + 60, 0.1 * W], [6, 66, 0.8 * W])], explode: out }),
+    "bracket angle": () => ({ shapes: [block([L + 20, y + 120, 0.1 * W], [60, 6, 0.8 * W]), block([L + 20, y + 60, 0.1 * W], [6, 66, 0.8 * W])], explode: out, per: 2 }),
     "bracket-2": () => ({ shapes: [0.15, 0.85].map((f) => block([L - 40, y, f * W - 3], [120, 126, 6])), explode: out }),
     "stiffener": () => ({ shapes: [0.5].map((f) => block([L - 20, y, f * W - 3], [80, 100, 6])), explode: out }),
   };
+}
+
+/** Lines drawn as the tank's, the cable box's and the mono box's shell, sized by `trSizeOf`: they are the outline the
+ *  rest sits on (four walls stay four walls when the map counts one bent sheet), so neither their count nor their cut
+ *  part's size changes them. */
+const SHELL = new Set(["tank walls (hv / lv / front / back)", "short side walls (fin pocket)", "tank base / base plate", "top plate", "main body / main sheet", "side plates / walls", "front cover", "cover plate / top & front"]);
+/** Lines whose cut part sizes the core frame already (`trSizeOf`): counted, not resized. */
+const FRAME = new Set(["pressing beam upper (hv / lv)", "pressing beam lower (hv / lv)"]);
+/** A cut part whose size text is not its flat plate (bent, developed, a profile): its piece keeps the template's size. */
+const NOT_FLAT = /bent|developed|angle|section|xL=|^\s*L\s*\d/i;
+
+type Piece = BoxShape[];
+const shifted = (p: Piece, axis: number, by: number): Piece => p.map((sh) => ({ ...sh, at: sh.at.map((v, a) => (a === axis ? v + by : v)) as unknown as V3 }));
+
+/** A template's pieces in rows: pieces of one size on one line along an axis (the stiffeners of one beam, the lugs of
+ *  one wall), the axis the fewest rows take, x first. */
+function rowsOf(pieces: readonly Piece[]): { axis: number; rows: number[][]; box: ReturnType<typeof bounds>[] } {
+  const box = pieces.map((p) => bounds([{ shapes: p }]));
+  let best: { axis: number; rows: number[][] } | null = null;
+  for (const axis of [0, 2, 1]) {
+    const keyOf = (i: number) => [0, 1, 2].map((a) => (a === axis ? "" : Math.round(box[i].min[a]))).concat([0, 1, 2].map((a) => Math.round(box[i].max[a] - box[i].min[a]))).join(",");
+    const groups = new Map<string, number[]>();
+    pieces.forEach((_, i) => groups.set(keyOf(i), [...(groups.get(keyOf(i)) ?? []), i]));
+    const rows = [...groups.values()].map((g) => g.sort((a, b) => box[a].min[axis] - box[b].min[axis]));
+    if (!best || rows.length < best.rows.length) best = { axis, rows };
+  }
+  return { ...best!, box };
+}
+
+/** n pieces shared over rows as their sizes are (largest remainder); fewer pieces than rows go to rows spread evenly. */
+function shareOf(n: number, sizes: readonly number[]): number[] {
+  const R = sizes.length;
+  if (n < R) { const out = sizes.map(() => 0); for (let i = 0; i < n; i++) out[Math.floor(((i + 0.5) * R) / n)] = 1; return out; }
+  const all = sizes.reduce((a, b) => a + b, 0);
+  const raw = sizes.map((k) => (n * k) / all), out = raw.map(Math.floor);
+  const order = raw.map((v, i) => [v - Math.floor(v), i] as const).sort((a, b) => b[0] - a[0]);
+  for (let left = n - out.reduce((a, b) => a + b, 0), j = 0; left > 0; left--, j++) out[order[j % R][1]]++;
+  return out;
+}
+
+/** A template brought to n pieces: each row's share spread evenly from its first piece to its last; a row of one piece
+ *  takes its others beside it along the row's axis. */
+export function fitCount(pieces: readonly Piece[], n: number): Piece[] {
+  if (!pieces.length || n === pieces.length) return [...pieces];
+  const { axis, rows, box } = rowsOf(pieces);
+  const share = shareOf(n, rows.map((r) => r.length));
+  return rows.flatMap((row, ri) => {
+    const m = share[ri], first = row[0], from = box[first].min[axis], to = box[row[row.length - 1]].min[axis];
+    const step = row.length > 1 ? (m > 1 ? (to - from) / (m - 1) : 0) : box[first].max[axis] - from + 40;
+    const start = row.length > 1 ? (m > 1 ? from : (from + to) / 2) : from - ((m - 1) * step) / 2;
+    return Array.from({ length: m }, (_, j) => shifted(pieces[first], axis, start + j * step - from));
+  });
+}
+
+/** A one-block piece at its cut part's flat size and thickness, on the template's own axes (largest to largest), kept on
+ *  the template's centre; any other piece, or a cut part with no flat size, as the template draws it. */
+export function sizedTo(piece: Piece, cut: TrCut | undefined, most: number): Piece {
+  const sh = piece[0];
+  if (!cut || piece.length !== 1 || sh.kind !== "block" || !cut.thk || NOT_FLAT.test(cut.size)) return piece;
+  const d = cutDims(cut);
+  if (!d) return piece;
+  const want = [d[0], d[1], cut.thk].map((v) => Math.min(v, most));
+  const size = [...sh.size] as [number, number, number];
+  [0, 1, 2].sort((a, b) => sh.size[b] - sh.size[a]).forEach((a, i) => { size[a] = want[i]; });
+  return [block(sh.at.map((v, a) => v + (sh.size[a] - size[a]) / 2) as unknown as V3, size)];
+}
+
+/** A line's shapes as the map counts it (Beda 14-12: "the counts all the same", #756): the template's pieces brought to
+ *  the line's pieces a unit, each at the size of the library cut part it is (its cut parts by their quantities, in
+ *  turn); the shell as `trSizeOf` draws it. */
+function drawnOf(s: TrSize, line: TrLine, placed: Placed, key: string, sizeIt: boolean): BoxShape[] {
+  if (SHELL.has(key)) return placed.shapes;
+  const per = Math.max(1, placed.per ?? 1);
+  const template: Piece[] = [];
+  for (let i = 0; i < placed.shapes.length; i += per) template.push(placed.shapes.slice(i, i + per));
+  const pieces = fitCount(template, Math.max(1, Math.round(line.perUnit)));
+  if (!sizeIt || FRAME.has(key)) return pieces.flat();
+  const cuts = line.cut.flatMap((c) => Array.from({ length: Math.max(1, Math.round(c.qty)) }, () => c));
+  const most = 1.2 * Math.max(s.L, s.W, s.H);
+  return pieces.flatMap((p, j) => sizedTo(p, cuts[j % Math.max(1, cuts.length)], most));
 }
 
 /** A component counted whole (no Parts #): the fins, the mono frame, the drain valve. */
@@ -334,11 +430,12 @@ export function trModelOf(bom: string, comps: readonly TrComponent[]): BoxModel 
       continue;
     }
     for (const line of c.lines) {
-      const rule = tables[group]?.[trLineKey(line.name)];
+      const key = trLineKey(line.name), rule = tables[group]?.[key];
       const placed = rule ? rule(s, line) : nextApprox(group);
+      const shapes = drawnOf(s, line, placed, key, !!rule);
       parts.push({
         code: line.no !== null ? `Parts #${line.no}` : "No Parts #", name: line.name.replace(/\s*\(temporary\)/i, ""), perBox: line.perUnit, group, made: true,
-        component: c.component, of: c.component, shapes: placed.shapes, explode: placed.explode, mapId: line.id, approx: !rule,
+        component: c.component, of: c.component, shapes, explode: placed.explode, mapId: line.id, approx: !rule,
       });
     }
   }
