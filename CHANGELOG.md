@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-14 late morning (dev `c03f42d` into master: Gaps and Data quality one place each, the daily report's Cutting / Bending row, a BoM under two FGs counts, fewer CI minutes)
+
+Deploy notes: no migration, nothing dropped, so no manual backup. App only (no planner file changed; #711 changes the planner image workflow, the image is the same). An engine RULE (#721, ADR 0092): the number lock is unchanged (the fixture has no such row); the Excel, screen and number locks were re-taken in #720 for the moved departments grid only.
+
 ### Changed
 - **Planner image in minutes** (#725, after ADR 0091; CI only, TR's cutting planner): the Nestbolt build step keeps only its binary, so the layer cache holds a few MB instead of the Rust build tree (that upload alone took ~8 min), and the plan_build tests run on every core of the runner.
 - **A paper row with only a BoM listed under two FGs counts** (#718, ADR 0092; engine rule): BoMs 44004E13M12 / 44005E11M11 are on the plan as FG-… and TX-…; a row naming only the BoM now goes to the FG of its first open order in the queue instead of counting nowhere. Number lock unchanged (the fixture has no such row).
