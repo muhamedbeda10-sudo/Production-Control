@@ -1,5 +1,5 @@
 # Scheduler entry for the demand-file runner (run_thu.py calls "make_demand.py rates" then "make_demand.py").
-# Copied by the app into a plan folder <CL>/90_Plans/<plan>/ next to run_thu.py + nonest.py; reads sched_params.json
+# Copied by the app into a plan folder <CL>/90_Plans/<plan>/ next to run_thu.py; reads sched_params.json
 # from that folder and writes the plan: _run/plan/sched.json, sets_plan.csv, demand_days.csv, demand_all.csv and
 # schedule_report.json (the score's measures, KPIs per day, late units).
 # D074 (D035 same inputs = same plan): the scheduler code is PINNED in the plan folder (_scheduler/, copied from

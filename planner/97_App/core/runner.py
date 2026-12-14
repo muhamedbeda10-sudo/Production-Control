@@ -1,5 +1,5 @@
 """New plan from a demand file. The app does NOT plan anything itself: it calls the existing demand-file runner
-(run_thu.py + nonest.py and the scheduler's adapter make_demand.py, which run the ONE build of
+(run_thu.py and the scheduler's adapter make_demand.py, which run the ONE build of
 99_Scripts/tx/plan_build unchanged) in a NEW plan folder, with the run parameters Beda picks in the app:
 first plan day, plan method, priority list (option B), nesting on/off.
 The parameters go to the build in sched_params.json and its environment; the folder's own copies of the scripts are
@@ -370,6 +370,15 @@ def demand_from_main_app(cfg, week=None):
     did = dt.datetime.now().strftime('%Y-%m-%d_%H%M%S') + '__' + name
     os.replace(tmp, os.path.join(inbox(), did))
     return dict(id=did, name=name, new=True, rows=rows)
+
+
+def plan_stem(orig):
+    """the demand file's name as a plan's folder and file name carry it (20 characters at most): Production Control's
+    weekly plan "Production_Control_WEEK-50_<sha>.xlsx" -> "WEEK-50" (cut to 20 it read "Production_Control_W", the
+    week lost and every plan of every week named the same)"""
+    base = os.path.splitext(orig)[0].replace(' ', '')
+    base = re.sub(r'_[0-9a-f]{10}$', '', re.sub(r'^Production_Control_', '', base))
+    return re.sub(r'[^\w-]', '', base)[:20] or 'demand'
 
 
 def _demand_path(did):
@@ -913,7 +922,7 @@ def start(cfg, did, start_date, first, nesting, tracker_id=None, scenario=None,
         # ADR 0032: the day the backlog is read (a nested build keeps its preview's)
         as_of = backlog_as_of(prev) if snapshot_from else dt.date.today()
         orig = os.path.basename(did).split('__', 1)[-1]
-        stem = re.sub(r'[^\w-]', '', os.path.splitext(orig)[0].replace(' ', ''))[:20] or 'demand'
+        stem = plan_stem(orig)
         now = dt.datetime.now()
         run_id = 'R' + now.strftime('%Y%m%d-%H%M%S')
         folder = os.path.join(cfg['library_root'], '90_Plans', f"TX_APP_{now:%Y-%m-%d_%H%M%S}_{stem}")

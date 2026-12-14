@@ -1,13 +1,14 @@
 import "server-only";
 import type { User } from "@prisma/client";
 import { forbiddenText, userCan } from "@/lib/server/access";
-import { reportWorkbook } from "@/lib/server/tracking";
+import { extraWorkOf, reportWorkbook } from "@/lib/server/tracking";
 import { managementWorkbook } from "@/lib/server/managementReport";
 import { XLSX_TYPE } from "@/lib/excel/workbook";
 import { timed } from "@/lib/server/timing";
 import { kpisOf } from "@/lib/server/kpis";
 import { kpiFirstSheet } from "@/lib/tracking/kpis";
-import { withFirstSheet } from "@/lib/tracking/xlsxFirstSheet";
+import { withFirstSheet, withSheet } from "@/lib/tracking/xlsxFirstSheet";
+import { extraWorkSheet } from "@/lib/tracking/extraWork";
 import { formatDayShort } from "@/lib/domain/format";
 
 // The report's Excel files, one way for the screens and the API (#604, ADR 0076): the production report (the sheet's
@@ -23,9 +24,13 @@ export const isReportFile = (v: unknown): v is ReportFile => typeof v === "strin
 async function dailyWithKpis(day: string | null): Promise<{ name: string; bytes: Uint8Array } | null> {
   const file = await reportWorkbook(day);
   if (!file) return null;
+  // the month's extra work to the report day (ADR 0090), the last sheet; it failing leaves the file without it
+  const from = `${file.day.slice(0, 7)}-01`;
+  const bytes = await extraWorkOf(from, file.day).then((rows) => withSheet(file.bytes, extraWorkSheet(rows, `${formatDayShort(from)} to ${formatDayShort(file.day)} · TR, LV, MB`), "last"))
+    .catch((e) => { console.error("report file: the extra work failed", e); return file.bytes; });
   const kpis = await kpisOf(file.day).catch((e) => { console.error("report file: the KPIs failed", e); return null; });
-  if (!kpis) return file;
-  return { name: file.name, bytes: await withFirstSheet(file.bytes, kpiFirstSheet(kpis, `Week and month to ${formatDayShort(file.day)} · TR, LV, MB`)) };
+  if (!kpis) return { name: file.name, bytes };
+  return { name: file.name, bytes: await withFirstSheet(bytes, kpiFirstSheet(kpis, `Week and month to ${formatDayShort(file.day)} · TR, LV, MB`)) };
 }
 
 const BUILD: Record<ReportFile, (day: string | null) => Promise<{ name: string; bytes: Uint8Array } | null>> = {

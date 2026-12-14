@@ -9,6 +9,7 @@ import { api, urls } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { num, pct } from "@/lib/format";
 import { planKpis } from "@/lib/plan";
+import { nestFigures } from "@/lib/nestFigures";
 import { ReleaseBadge } from "@/components/Badge";
 import { ErrorState, TableSkeleton } from "@/components/DataTable";
 import { Modal } from "@/components/Modal";
@@ -36,6 +37,8 @@ const TABS: TabId[] = ["overview", "days", "nesting", "actuals"];
 export function PlanView({ path, initialTab, initialDay }: { path: string; initialTab?: string; initialDay?: string }) {
   const plan = useApi(`plan:${path}`, () => api.plan(path));
   const ping = useApi("ping", api.ping);
+  const nest = useApi(`nest:${path}`, () => api.nesting(path));                 // the Nesting tab's own reads (same keys)
+  const pv = useApi(nest.data && !nest.data.available ? `nprev:${path}` : null, () => api.planNestPreview(path));   // only while not nested
   const replan = useApi(plan.data?.app_run ? `replan:${path}` : null, () => api.planReplan(path));      // ADR 0072: read once for Accept, Re-plan and the re-plan card
   const toast = useToast();
   const router = useRouter();
@@ -58,6 +61,8 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
   const p = plan.data;
   const tab = !p.app_run && selected === "actuals" ? "overview" : selected;
   const k = planKpis(p);
+  const nf = nestFigures(nest.data, pv.data);
+  const nfSub = nf ? (nf.source === "nesting" ? "From the nesting" : "From the rough nesting preview") : (nest.data || nest.error) && !pv.loading ? "No nesting yet" : "Reading…";
   const curDay = day && p.days.includes(day) ? day : p.days[0];
   const openDay = (d: string) => { setDay(d); setTab("days"); };
   const openFolder = () => api.openFolder(p.path).then(() => toast("Folder opened in Windows"), (e: Error) => toast(e.message, true));
@@ -104,8 +109,10 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
       <KpiStrip label="Plan figures">
         <Kpi label="Working days" value={k.days} />
         <Kpi label="Complete sets" value={k.sets} />
-        <Kpi label="Sheets to issue (Bodor)" value={num(k.issue)} sub={`Net ${num(k.net, 1)}`} />
-        <Kpi label="Sheet use (Net ÷ issued)" value={pct(k.use)} tone={k.use !== null && k.use < 85 ? "text-warn-fg" : ""} />
+        <Kpi label="Sheets (estimate)" value={num(k.issue)} sub={`Net ${num(k.net, 1)}`} />
+        <Kpi label="Plate use (estimate)" value={pct(k.use)} sub="Net ÷ issued, before nesting" />
+        <Kpi label="Sheets (nesting)" value={nf ? num(nf.sheets) : "—"} sub={nfSub} />
+        <Kpi label="Plate use (nesting)" value={nf ? pct(nf.use) : "—"} sub={nfSub} />
         <Kpi label="Models" value={k.models} />
         <Kpi label="Bodor lines" value={k.lines} />
       </KpiStrip>
