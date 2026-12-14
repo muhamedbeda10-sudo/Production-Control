@@ -7,14 +7,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   tx: { worker: { count: vi.fn(), updateMany: vi.fn() } },
-  requirePerm: vi.fn(),
   me: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: h.revalidatePath }));
 vi.mock("@/lib/db", () => ({ prisma: { $transaction: (fn: (tx: typeof h.tx) => unknown) => fn(h.tx) } }));
-vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, requirePerm: h.requirePerm, hasPerm: (u: { perms?: string[] }, k: string) => !!u.perms?.includes(k), hiddenTabsOf: () => new Set() }));
+vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, hasPerm: (u: { perms?: string[] }, k: string) => !!u.perms?.includes(k), hiddenTabsOf: () => new Set() }));
 vi.mock("@/lib/server/workers", () => ({ serializeWorkerDepts: (d: string[]) => d.join(",") }));
 
 import { setUsualShifts } from "@/app/admin/workers/actions";
@@ -25,7 +24,6 @@ const changes = (rows: unknown) => { const fd = new FormData(); fd.set("changes"
 beforeEach(() => {
   vi.clearAllMocks();
   h.me.mockResolvedValue({ id: 2, name: "Sara", perms: ["workers.manage"] });
-  h.requirePerm.mockResolvedValue({ user: { name: "Sara" } });
   h.tx.worker.updateMany.mockResolvedValue({ count: 0 });
 });
 

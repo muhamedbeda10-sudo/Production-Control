@@ -12,14 +12,13 @@ const h = vi.hoisted(() => {
       user: { findUnique: fn(), delete: fn() },
       aiAction: { count: fn() },
     },
-    requireOwner: fn(),
     me: fn(),
   };
 });
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
-vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, requireOwner: h.requireOwner, hasPerm: () => false, hiddenTabsOf: () => new Set(), hashPassword: (s: string) => `hashed:${s}` }));
+vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, hasPerm: () => false, hiddenTabsOf: () => new Set(), hashPassword: (s: string) => `hashed:${s}` }));
 
 import { createUser, deleteUser } from "@/app/admin/users/actions";
 import { forbiddenText } from "@/lib/server/access";
@@ -29,7 +28,6 @@ const form = (id: number) => { const fd = new FormData(); fd.set("id", String(id
 beforeEach(() => {
   vi.clearAllMocks();
   h.me.mockResolvedValue({ id: 1, name: "Mohamed", isOwner: true });
-  h.requireOwner.mockResolvedValue({ user: { id: 1, name: "Mohamed", isOwner: true } });
   h.prisma.user.findUnique.mockResolvedValue({ id: 7, name: "Sara", isOwner: false });
   h.prisma.aiAction.count.mockResolvedValue(0);
 });

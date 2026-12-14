@@ -1,9 +1,9 @@
 import { getCurrentUser } from "@/lib/server/auth";
-import { canSee, type Action } from "@/lib/domain/access";
+import { can, canSee, type Action } from "@/lib/domain/access";
 import { auditSince, orderHistory, recordedHistory, rowHistory } from "@/lib/server/audit";
 import { timed, withServerTiming } from "@/lib/server/timing";
 import { partsMapRowLine } from "@/lib/server/partsMap";
-import { userCan, whoOf } from "@/lib/server/access";
+import { whoOf } from "@/lib/server/access";
 
 // A screen's History asks here for what the audit log holds on one order
 // (?mo=) or one row (?table=&id=): who changed what, and when. It serves what
@@ -25,10 +25,10 @@ const NO_STORE = { "Cache-Control": "no-store" };
 export const GET = withServerTiming(async (request: Request) => {
   const user = await getCurrentUser();
   if (!user) return Response.json({ error: "Sign in to read the history." }, { status: 401, headers: NO_STORE });
-  const { hidden } = whoOf(user);
-  // the Plan Tracker here is the TR one, as it was (a line's own history by its line is #634's follow-up)
-  const sees = (action: Action) => canSee(hidden, action, action === "tracker.read" ? "TR" : null);
-  const access = { customers: sees("tracker.read") || sees("orders.read"), closeout: sees("closeout.read"), restore: user.isAdmin };
+  const who = whoOf(user), sees = (action: Action) => canSee(who.hidden, action);
+  // the Plan Tracker here is the TR one, as it was (an order's history by its own line: a follow-up of #634)
+  const seesTr = canSee(who.hidden, "tracker.read", "TR");
+  const access = { customers: seesTr || sees("orders.read"), closeout: sees("closeout.read"), restore: user.isAdmin };
   const q = new URL(request.url).searchParams;
   const mo = (q.get("mo") ?? "").trim().slice(0, MAX_MO);
   const table = q.get("table") ?? "";
@@ -36,17 +36,17 @@ export const GET = withServerTiming(async (request: Request) => {
   const attDay = /^\d{4}-\d{2}-\d{2}$/.test(q.get("att") ?? "") ? q.get("att")! : "";
   const plans = q.get("plans") === "1";
   if (attDay || plans) {
-    if (!(attDay ? sees("shifts.read") || sees("log.read") : sees("orders.read") || sees("tracker.read"))) return Response.json({ error: "This history belongs to a screen your account does not see." }, { status: 403, headers: NO_STORE });
+    if (!(attDay ? sees("shifts.read") || sees("log.read") : sees("orders.read") || seesTr)) return Response.json({ error: "This history belongs to a screen your account does not see." }, { status: 403, headers: NO_STORE });
     const [rows, since] = await timed("history", () => Promise.all([recordedHistory(attDay ? `Attendance ${attDay}` : "Plan ", access), auditSince()]));
     return Response.json({ rows, since }, { headers: NO_STORE });
   }
-  const mapRowAllowed = async () => { const line = await partsMapRowLine(Number(q.get("id"))); return line !== null && userCan(user, "partsMap.edit", line); };
+  const mapRowAllowed = async () => { const line = await partsMapRowLine(Number(q.get("id"))); return line !== null && can(who, "partsMap.edit", line); };
   const allowed = mo
-    ? sees("tracker.read")
+    ? seesTr
     : table === "CloseoutEntry" ? sees("closeout.read")
-      : table === "MasterOrder" ? sees("tracker.read") || sees("orders.read")
+      : table === "MasterOrder" ? seesTr || sees("orders.read")
         : table === "TrackRow" ? sees("log.read") || (await mapRowAllowed()) // a parts map line: whom may change its line's maps
-          : sees("tracker.read"); // the old ledger tables (the Daily log is gone) are the Plan Tracker's history
+          : seesTr; // the old ledger tables (the Daily log is gone) are the Plan Tracker's history
   if (!allowed) return Response.json({ error: "This history belongs to a screen your account does not see." }, { status: 403, headers: NO_STORE });
   const [rows, since] = await timed("history", () => Promise.all([
     mo ? orderHistory(mo, access) : rowHistory(table, q.get("id") ?? "", access),

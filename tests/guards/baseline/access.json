@@ -2,7 +2,6 @@
   "entry-off-matrix": {
     "app/admin/plant/actions.ts": 1,
     "app/api/access/route.ts": 1,
-    "app/api/auth/forward/route.ts": 1,
     "app/api/automations/tick/route.ts": 1,
     "app/api/planning/capacity/route.ts": 1,
     "app/api/planning/capacity/simulate/route.ts": 1,
@@ -24,7 +23,6 @@
   },
   "old-gates": {
     "app/admin/plant/actions.ts": 9,
-    "app/api/auth/forward/route.ts": 2,
     "app/capacity/actions.ts": 7,
     "app/closeout/actions.ts": 2,
     "app/shifts/actions.ts": 1,

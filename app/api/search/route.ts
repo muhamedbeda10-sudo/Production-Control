@@ -1,8 +1,7 @@
 import { getCurrentUser } from "@/lib/server/auth";
 import { whoOf } from "@/lib/server/access";
-import { canSee } from "@/lib/domain/access";
+import { canSee, linesFor } from "@/lib/domain/access";
 import { searchOrders } from "@/lib/server/globalSearch";
-import { PRODUCT_LINES } from "@/lib/domain/lines";
 import type { SearchAccess } from "@/lib/domain/globalSearch";
 import { timed, withServerTiming } from "@/lib/server/timing";
 
@@ -19,11 +18,11 @@ export const dynamic = "force-dynamic";
 export const GET = withServerTiming(async (request: Request) => {
   const user = await getCurrentUser();
   if (!user) return Response.json({ error: "Sign in to search." }, { status: 401, headers: { "Cache-Control": "no-store" } });
-  const { hidden } = whoOf(user);
-  const customers = canSee(hidden, "tracker.read") || canSee(hidden, "orders.read");
+  const who = whoOf(user), tracker = linesFor(who, "tracker.read");
+  const customers = tracker.length > 0 || canSee(who.hidden, "orders.read");
   const can: SearchAccess = {
-    tracker: PRODUCT_LINES.filter((line) => canSee(hidden, "tracker.read", line)),
-    trace: canSee(hidden, "trace.read"),
+    tracker,
+    trace: canSee(who.hidden, "trace.read"),
   };
   const found = await timed("search", () => searchOrders(new URL(request.url).searchParams.get("q") ?? "", { customers }));
   return Response.json({ ...found, can }, { headers: { "Cache-Control": "no-store" } });
