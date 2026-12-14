@@ -49,10 +49,10 @@ export const ACTIONS = {
   "closeout.read": { label: "Read Closing: the orders' closing status and notes (the assistant's closing reads)", screen: "/closeout" },
   "shifts.read": { label: "Read Shifts: the attendance and the machines' stops (the assistant's shift reads)", screen: "/shifts" },
   // ---- Planning (the cutting planner, TR) ----
-  "planning.read": { label: "Open Planning (the cutting planner's own screens, through the app)", screen: "/planning" },
+  "planning.read": { label: "Open Planning (the TR cutting planner's own screens, through the app)", screen: "/planning" },
   "planning.plan": { label: "Plan the TR cutting week with the planner: its Manual plan (open, edit, check), and the cards that build a plan from it, change a plan's batch sizes, nest its days or plan an accepted plan again (the assistant's planner tools)", screen: "/planning", key: "planning.use" },
   "machinePlan.read": { label: "Read the Machine plan (the accepted TR cutting plan, ticked by the papers) how it compares with the weekly sheet and the plate it needs (the assistant's compare_week_plans, get_material_need)", screen: "/cutplan" },
-  "machinePlan.import": { label: "Bring a Planning plan into the Machine plan, match its machines, or remove it", screen: "/cutplan", key: "cutplan.import" },
+  "machinePlan.import": { label: "Bring a Planning plan into the Machine plan (TR), match its machines, or remove it", screen: "/cutplan", key: "cutplan.import" },
   "laserTimes.read": { label: "Read how long the lasers really take: the cutting papers against the hours each laser worked, and the speed setting and handling per sheet they give (the assistant's get_laser_times)", screen: "/admin/plant" },
   "plant.lasers": { label: "Put a laser's speed setting and handling per sheet, as its papers give them, in Plant setup (the assistant's propose_laser_times card)", screen: "/admin/plant", key: "plant.manage" },
   // ---- the Dashboard ----

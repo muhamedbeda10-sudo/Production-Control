@@ -32,10 +32,10 @@
 | `orders.read` | Read the Orders Registry: the plan orders and their customers | `/orders` | none | TR, LV, MB |
 | `closeout.read` | Read Closing: the orders' closing status and notes (the assistant's closing reads) | `/closeout` | none | TR, LV, MB |
 | `shifts.read` | Read Shifts: the attendance and the machines' stops (the assistant's shift reads) | `/shifts` | none | TR, LV, MB |
-| `planning.read` | Open Planning (the cutting planner's own screens, through the app) | `/planning` | none | TR, LV, MB |
+| `planning.read` | Open Planning (the TR cutting planner's own screens, through the app) | `/planning` | none | TR, LV, MB |
 | `planning.plan` | Plan the TR cutting week with the planner: its Manual plan (open, edit, check), and the cards that build a plan from it, change a plan's batch sizes, nest its days or plan an accepted plan again (the assistant's planner tools) | `/planning` | `planning.use` | TR, LV, MB |
 | `machinePlan.read` | Read the Machine plan (the accepted TR cutting plan, ticked by the papers) how it compares with the weekly sheet and the plate it needs (the assistant's compare_week_plans, get_material_need) | `/cutplan` | none | TR, LV, MB |
-| `machinePlan.import` | Bring a Planning plan into the Machine plan, match its machines, or remove it | `/cutplan` | `cutplan.import` | TR, LV, MB |
+| `machinePlan.import` | Bring a Planning plan into the Machine plan (TR), match its machines, or remove it | `/cutplan` | `cutplan.import` | TR, LV, MB |
 | `laserTimes.read` | Read how long the lasers really take: the cutting papers against the hours each laser worked, and the speed setting and handling per sheet they give (the assistant's get_laser_times) | `/admin/plant` | none | TR, LV, MB |
 | `plant.lasers` | Put a laser's speed setting and handling per sheet, as its papers give them, in Plant setup (the assistant's propose_laser_times card) | `/admin/plant` | `plant.manage` | TR, LV, MB |
 | `report.read` | Read the production report (the Dashboard's figures) | `/dashboard` | none | TR, LV, MB |

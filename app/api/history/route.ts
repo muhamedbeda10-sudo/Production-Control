@@ -26,7 +26,8 @@ export const GET = withServerTiming(async (request: Request) => {
   const user = await getCurrentUser();
   if (!user) return Response.json({ error: "Sign in to read the history." }, { status: 401, headers: NO_STORE });
   const { hidden } = whoOf(user);
-  const sees = (action: Action) => canSee(hidden, action);
+  // the Plan Tracker here is the TR one, as it was (a line's own history by its line is #634's follow-up)
+  const sees = (action: Action) => canSee(hidden, action, action === "tracker.read" ? "TR" : null);
   const access = { customers: sees("tracker.read") || sees("orders.read"), closeout: sees("closeout.read"), restore: user.isAdmin };
   const q = new URL(request.url).searchParams;
   const mo = (q.get("mo") ?? "").trim().slice(0, MAX_MO);

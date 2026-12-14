@@ -43,12 +43,14 @@ const CHANNEL_GATES: Record<string, RegExp> = {
   "app/api/v1/reports/[file]/route.ts": /\bapiCall\(/,
 };
 const CHANNEL_ONLY = (f: string) => CHANNEL_GATES[f]?.test(code(f)) ?? false;
+/** Every action of the file is a signed-in account's on its own things (none gated otherwise). */
+const ALL_SIGNED_IN = { test: (src: string) => { const all = src.match(/\baction\(/g)?.length ?? 0; return all > 0 && (src.match(/\baction\([^,]+,\s*"signedIn"/g)?.length ?? 0) === all; } };
 /** Entry points whose gate is not one action of the matrix, on purpose (#634): each with the call that gates it. */
-const OWN_GATES: Record<string, RegExp> = {
+const OWN_GATES: Record<string, { test(src: string): boolean }> = {
   // the account's own things: its preferences, its photo, its inbox (any signed-in account, on itself only)
-  "app/prefs/actions.ts": /\baction\([^,]+,\s*"signedIn"/,
-  "app/profile/actions.ts": /\baction\([^,]+,\s*"signedIn"/,
-  "app/inbox/actions.ts": /\baction\([^,]+,\s*"signedIn"/,
+  "app/prefs/actions.ts": ALL_SIGNED_IN,
+  "app/profile/actions.ts": ALL_SIGNED_IN,
+  "app/inbox/actions.ts": ALL_SIGNED_IN,
   // put a deleted row back: lib/server/auditRestore.ts checks the admin standing and the row's own table
   "app/admin/history/actions.ts": /\brestoreDeleted\(/,
   // a kept file: lib/server/uploads.ts MAY_OPEN (papers on the matrix: log.read or papers.record; photos and notes signed in)
