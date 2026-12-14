@@ -308,7 +308,7 @@ interface PaperLaterSnap { was: { files: RecordedFile[]; text: string | null }; 
 
 const recordingPaper: ActionDef<PaperLaterIn> = {
   name: "propose_recording_paper", title: "Keep a recording's paper", access: "papers.record",
-  description: "PROPOSE keeping the paper (a photo sent with POST /api/v1/files) and / or the words a recording's rows were read from, on a recording made before (#677: a photo or a message sent after the rows were recorded). The rows do not change and nothing is recorded again; a paper the recording keeps already is not added twice, new words follow the ones kept. Find the recording with get_day_papers.",
+  description: "PROPOSE keeping the paper (a photo sent with POST /api/v1/files) and / or the words a recording's rows were read from, on a recording made before (#677: a photo or a message sent after the rows were recorded). The rows do not change and nothing is recorded again; a paper the recording keeps already is not added twice, new words follow the ones kept. Find the recording with get_day_papers. It shows the person an approval card; saved only when they tap Approve.",
   schema: {
     type: "object", additionalProperties: false, required: ["recording_id"],
     properties: {
