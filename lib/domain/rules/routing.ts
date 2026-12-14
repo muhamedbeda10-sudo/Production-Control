@@ -63,6 +63,11 @@ export function routingLines(line: unknown): string[] {
 }
 /** A machine cell as its names: a paper may write two ("B5-23 / B5-22"). */
 export const machineNames = (m: string): string[] => m.split(/[,/]/).map((x) => x.trim()).filter(Boolean);
+/** The ways a paper may write one machine: "Bodor 1 (B4-09)" is also "Bodor 1" or its asset code "B4-09". */
+const machineKeys = (name: string): string[] => {
+  const m = /^(.*?)\s*\(([^)]*)\)\s*$/.exec(name);
+  return [key(name), ...(m ? [key(m[1]), key(m[2])] : [])].filter(Boolean);
+};
 
 export function routingOf(steps: readonly RouteStep[]): Routing {
   const comp = new Map<string, RouteStep[]>(), part = new Map<string, RouteStep[]>();
@@ -87,12 +92,12 @@ export function routingOf(steps: readonly RouteStep[]): Routing {
     || [...part.keys()].some((k) => k.startsWith(`${key(line)}|${key(component)}|`));
 
   function offIn(line: string, r: RoutedRow): string | null {
-    const wrote = machineNames(r.machine).map(key);
+    const wrote = machineNames(r.machine);
     for (const n of r.partNos.length ? r.partNos : [0]) {
       const who = `${r.component}${n ? ` #${n}` : ""}`, s = stepIn(line, r.component, n, r.stage);
       if (!s) return `${r.stage} is not on the route of ${who}`;
-      const may = machineNames(s.machines).map(key);
-      const bad = may.length ? wrote.filter((m) => !may.includes(m)) : [];
+      const may = new Set(machineNames(s.machines).flatMap(machineKeys));
+      const bad = may.size ? wrote.filter((m) => !machineKeys(m).some((k) => may.has(k))) : [];
       if (bad.length) return `${r.machine} is not a ${s.stage} machine of ${who} (its route: ${s.machines})`;
     }
     return null;
