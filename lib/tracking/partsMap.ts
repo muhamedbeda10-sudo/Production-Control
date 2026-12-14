@@ -5,7 +5,7 @@
 // rows (lib/server/partsMap.ts). Pure: no database, no planner call. The rule (ADR 0015) is the engine's and does not
 // change: only its input grows.
 import type { Cell, Grid } from "./engine";
-import type { ProductLine } from "@/lib/domain/lines";
+import type { BoxLine, ProductLine } from "@/lib/domain/lines";
 import { PMAP_COLS as P } from "./engine/inputs/tables";
 import { PLAN } from "./engine/layout";
 import { round3 } from "@/lib/domain/material";
@@ -55,7 +55,7 @@ export function planBoms(planTx: Grid): string[] {
 /** The FG of each order of a box line's plan (MB, LV: its rows with an MO, up to the total row) and the map line its
  *  papers read (MB; an LV order's own USS / PSS). A box BoM's own map is named by its FG, the engine's second look-up
  *  (`hasPartsMap`; a box order carries no BoM): one map per meter box design (#731). */
-export function planFgs(plan: Grid, tab: "MB" | "LV"): { fg: string; line: string }[] {
+export function planFgs(plan: Grid, tab: BoxLine): { fg: string; line: string }[] {
   const C = PLAN[tab], out: { fg: string; line: string }[] = [];
   for (const r of plan.slice(3)) {
     if (String(r[0] ?? "").trim() === "TOT") break;
