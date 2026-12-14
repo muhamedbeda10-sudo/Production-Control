@@ -1148,7 +1148,13 @@ const TEMPLATE = path.join(process.cwd(), "data/tracking/report-template.xlsx");
 /** A safety stop: a month of days takes about a minute (three runs of half a second a day). Days cut by it are left out
  *  of the file (its name then says 'part'), never summed short silently. */
 const BOOK_BUDGET_MS = 240_000;
-type Book = { name: string; bytes: Uint8Array; /** The report day (ISO). */ day: string };
+type Book = {
+  name: string; bytes: Uint8Array; /** The report day (ISO). */ day: string;
+  /** The inputs it was made from (TrackMeta.importedAt, ms): a report copy's data version (ADR 0102). */
+  dataAt: number;
+  /** The file's consistency check failed (a run's own check, or the day chain), and the days it holds of its month. */
+  checkFailed: boolean; days: { in: number; of: number };
+};
 /** The files built, one at a time (SCR-7: each is up to BOOK_BUDGET_MS of engine runs), kept by inputs + day. */
 const books = oneAtATime<Book | typeof INPUTS_MOVED>(3);
 /** A build stopped because the inputs changed under it: the file is asked again on the new inputs. */
@@ -1194,7 +1200,10 @@ async function makeBook(held: Held, rd: number): Promise<Book | typeof INPUTS_MO
   const bytes = await reportBook({ template: await readFile(TEMPLATE), inp: held.inp, runs, newest, allDays: held.days });
   const failed = bookCheckFailed(runs);
   if (failed) console.warn(`report file ${isoOf(rd)}: the consistency check failed (see the Rules check)`);
-  return { name: `ATC_Daily_Production_Report_${isoOf(rd)}${partial ? "_part" : ""}${failed ? "_CHECK_FAILED" : ""}.xlsx`, bytes, day: isoOf(rd) };
+  return {
+    name: `ATC_Daily_Production_Report_${isoOf(rd)}${partial ? "_part" : ""}${failed ? "_CHECK_FAILED" : ""}.xlsx`, bytes, day: isoOf(rd),
+    dataAt: held.at, checkFailed: failed, days: { in: runs.length / SHIFTS.length, of: days.length },
+  };
 }
 
 // ---------- the recording log (H4): the Log page, and fixing / voiding a recorded row ----------

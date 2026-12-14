@@ -31,7 +31,7 @@ import { KpiTable } from "@/components/dashboard/KpiTable";
 import { DashOrders } from "@/components/dashboard/DashOrders";
 import { DelayReasonsChart, LineTrendChart } from "@/components/LazyCharts";
 import { Suspense } from "react";
-import { ReportExcelButton } from "@/components/report/ReportExcelButton";
+import { ReportsButton } from "@/components/report/ReportsButton";
 import { formatDate, formatDateTime, formatFigure, formatPercent } from "@/lib/domain/format";
 import { canSeePath } from "@/lib/domain/tabs";
 import type { ProductLine } from "@/lib/domain/lines";
@@ -44,7 +44,6 @@ import type { ProductLine } from "@/lib/domain/lines";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Dashboard — ATC" };
 
-const MANAGEMENT_FILE = "The Management report as an Excel file: a summary, the KPIs and one sheet per line, the orders table's rows";
 
 type Search = { day?: string; shift?: string; month?: string };
 const fmt = (n: number) => formatFigure(n);
@@ -135,7 +134,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     <DashFrame>
       <PageHead title="Dashboard" actions={<>
         <span className="text-xs text-muted" title="When the data last changed">Updated {formatDateTime(rep.importedAt)}</span>
-        <ReportExcelButton day={day} />
+        <ReportsButton day={day} shift={rep.shift.id} />
       </>}>
         {filters}
       </PageHead>
@@ -329,8 +328,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </div>
 
       <section id="orders" className="dash-section min-w-0 space-y-2 scroll-mt-24" aria-label="Orders">
-        <h2 className="flex flex-wrap items-baseline gap-x-3">Orders <span className="text-xs font-normal text-muted">{dayName} · whole day · every MO of the three lines open or worked on the day · the filters below narrow this table only</span>
-          <span className="ms-auto font-normal"><ReportExcelButton day={day} path="/api/report/management" title={MANAGEMENT_FILE} /></span></h2>
+        <h2 className="flex flex-wrap items-baseline gap-x-3">Orders <span className="text-xs font-normal text-muted">{dayName} · whole day · every MO of the three lines open or worked on the day · the filters below narrow this table only</span></h2>
         {mgmt?.day === day
           ? <DashOrders rows={rows} day={day} reasons={reasons.map((r) => r.reason)} canEdit={!!user && userCan(user, "report.delays")} />
           : <TableEmpty framed title="The orders could not be read" hint="Refresh the page in a minute." />}

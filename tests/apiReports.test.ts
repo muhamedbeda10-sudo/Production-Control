@@ -21,7 +21,7 @@ const bytes = new Uint8Array([80, 75, 3, 4]);
 beforeEach(() => {
   vi.clearAllMocks();
   h.can.mockReturnValue(true);
-  h.daily.mockResolvedValue({ name: "ATC Daily Production Report 2026-12-12.xlsx", bytes, day: "2026-12-12" });
+  h.daily.mockResolvedValue({ name: "ATC Daily Production Report 2026-12-12.xlsx", bytes, day: "2026-12-12", dataAt: 1, checkFailed: false, days: { in: 1, of: 1 } });
   h.management.mockResolvedValue({ name: "Management report 2026-12-12.xlsx", bytes });
 });
 
