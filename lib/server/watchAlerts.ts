@@ -9,12 +9,16 @@ import { engineDayOff, lastWorkingDayBefore, papersOfDay } from "./tracking";
 import { papersNudgeMarkdown, papersOfDayOf } from "@/lib/tracking/papersNudge";
 import { WATCHES, linesSeen } from "./watches";
 import { weekSummary } from "./weekSummary";
-import { presetRange, weekStartISO } from "@/lib/domain/dateSlicer";
+import { addDaysISO, presetRange, weekStartISO } from "@/lib/domain/dateSlicer";
+import type { PlateNeed } from "@/lib/domain/plateNeed";
+import { laserTimes } from "./laserTimes";
+import { planPlateNeed } from "./plateNeed";
 import { formatDayShort } from "@/lib/domain/format";
-import { weekSummaryMarkdown, type WeekSummary } from "@/lib/tracking/weekSummary";
+import { weekAheadMarkdown, weekSummaryMarkdown, type WeekLaser, type WeekSummary } from "@/lib/tracking/weekSummary";
 
 // The app's own morning alerts: every watch of lib/server/watches.ts (#522 orders at risk, #523 work that stopped, ...)
-// and on Saturdays the summary of the week before (#530, lib/server/weekSummary.ts),
+// and on Saturdays the summary of the week before (#530, lib/server/weekSummary.ts), on Thursdays the week so far with
+// the lasers' use and the plate the plans still need (#628 phase 5),
 // sent by the clock (lib/server/clock.ts) into the inbox with a push: the engine's judgement, never a figure of the
 // alert's own. Each goes to whom sees the line's Plan Tracker and the Dashboard (the people who run the floor, not every
 // clerk), once a factory day (the day is claimed in AppState.alertsDayISO, so a busy clock, a second tick or a deleted
@@ -76,7 +80,7 @@ export const papersNudge = (now: Date) => onceADay(now, NUDGE_HOUR, "nudgeDayISO
 async function sendMorningAlerts(day: string, now: Date): Promise<void> {
   if ((await engineDayOff(now)) !== false) return; // a day off, or nothing recorded yet
   // each watch stands on its own read: one that fails never holds back the others
-  const [reads, week] = await Promise.all([Promise.allSettled(WATCHES.map((w) => w.read(now))), saturdaySummary(day, now)]);
+  const [reads, week] = await Promise.all([Promise.allSettled(WATCHES.map((w) => w.read(now))), weekReport(day, now)]);
   const ready = WATCHES.flatMap((w, i) => {
     const r = reads[i];
     if (r.status === "rejected") console.error(`alerts: the ${w.tag} read failed`, r.reason);
@@ -87,7 +91,10 @@ async function sendMorningAlerts(day: string, now: Date): Promise<void> {
     const hidden = hiddenTabsOf(u);
     if (!canSee(hidden, "report.read")) continue;
     const seen = linesSeen(hidden);
-    if (week && seen.length) await send(u.id, WEEK_TAG, week.title, weekSummaryMarkdown(hidden.has("shifts") ? { ...week.s, stops: null } : week.s, seen), `Last week's summary (${seen.join(", ")}) is in your inbox.`, "report");
+    if (week && seen.length) {
+      const ahead = week.ahead && weekAheadMarkdown(seen.includes("TR") && canSee(hidden, "laserTimes.read") ? week.ahead.lasers : null, seen.includes("TR") && canSee(hidden, "machinePlan.read") ? week.ahead.plate : null);
+      await send(u.id, week.tag, week.title, weekSummaryMarkdown(hidden.has("shifts") ? { ...week.s, stops: null } : week.s, seen) + (ahead || ""), `${week.push} (${seen.join(", ")}) is in your inbox.`, "report");
+    }
     for (const { w, data, byLine } of ready) {
       const lines = seen.filter((l) => byLine[l].length > 0);
       if (lines.length === 0) continue;
@@ -107,12 +114,28 @@ async function send(userId: number, tag: string, title: string, body: string, pu
   }
 }
 
-const WEEK_TAG = "week-summary";
-/** On a Saturday, the summary of the factory week that ended the day before (#530); null on other days. Read before
- *  anything is sent: a failed read throws, the day is given back and the next tick of the hour tries the whole run again. */
-async function saturdaySummary(day: string, now: Date): Promise<{ title: string; s: WeekSummary } | null> {
-  if (weekStartISO(day) !== day) return null;
-  const { from, to } = presetRange("lastWeek", day);
-  const s = await weekSummary(from, to, now);
-  return s && { title: `Last week's summary · ${formatDayShort(from)} – ${formatDayShort(to)}`, s };
+interface WeekReport { tag: string; title: string; push: string; s: WeekSummary; ahead: { lasers: WeekLaser[] | string | null; plate: PlateNeed | string | null } | null }
+
+/** On a Saturday, the summary of the factory week that ended the day before (#530); on a Thursday, the week so far
+ *  (Saturday to yesterday) with the lasers' use and the plate the plans still need (#628 phase 5); null on other days.
+ *  The summary is read before anything is sent: a failed read throws, the day is given back and the next tick of the
+ *  hour tries the whole run again. The Thursday extras stand on their own reads: one that fails is left out. */
+async function weekReport(day: string, now: Date): Promise<WeekReport | null> {
+  const start = weekStartISO(day);
+  if (start === day) {
+    const { from, to } = presetRange("lastWeek", day);
+    const s = await weekSummary(from, to, now);
+    return s && { tag: "week-summary", title: `Last week's summary · ${formatDayShort(from)} – ${formatDayShort(to)}`, push: "Last week's summary", s, ahead: null };
+  }
+  if (addDaysISO(start, THURSDAY) !== day) return null;
+  const to = addDaysISO(day, -1);
+  const [s, lasers, plate] = await Promise.all([
+    weekSummary(start, to, now),
+    laserTimes({ from: start, to }).then((v) => (typeof v === "string" ? v : v.lasers.map((l) => ({ code: l.code, name: l.machine.name, use: l.use }))), (e) => { console.error("thursday report: the lasers' read failed", e); return null; }),
+    planPlateNeed().catch((e) => { console.error("thursday report: the plate need failed", e); return null; }),
+  ]);
+  return s && { tag: "week-so-far", title: `This week so far · ${formatDayShort(start)} – ${formatDayShort(to)}`, push: "This week so far", s, ahead: { lasers, plate } };
 }
+
+/** Thursday's place in the factory week (Saturday = 0): the last working day before the Friday off. */
+const THURSDAY = 5;
