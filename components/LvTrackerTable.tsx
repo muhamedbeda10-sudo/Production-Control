@@ -214,7 +214,7 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
 
   const filtered = useMemo(
     () => {
-      const base = filterLvTracker(rows, { q, month, product, status: inFocus(status) ? "open" : status, week }).filter(r=>matchesFocus(r,focus,status));
+      const base = filterLvTracker(rows, { q, month, product, status: inFocus(status) ? "open" : status, week }).filter(r=>matchesFocus(r,focus,status,picked));
       return hideDone ? base.filter((r) => !lvDoneAt(r.state, picked)) : base;
     },
     [focus, rows, q, month, product, status, week, hideDone, picked]

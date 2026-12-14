@@ -1,10 +1,8 @@
 "use client";
 
-import { FilterX } from "lucide-react";
-import { Button } from "@/components/primitives";
 import { useState } from "react";
 import { useHrefWith } from "@/components/useSetParam";
-import { FilterSelect } from "@/components/FilterControls";
+import { FilterSelect, ResetFilters } from "@/components/FilterControls";
 import { DateSlicer } from "@/components/DateSlicer";
 import { DAY_PRESETS, slicerMax, slicerMin, slicerPresets } from "@/lib/domain/dateSlicer";
 import { useAddressFilter } from "@/components/useAddressFilter";
@@ -59,10 +57,10 @@ export function DashboardBar({ days, day, today, shift, shifts, months, month }:
         options={months.map((m) => ({ value: m, label: m }))}
         onOpen={() => ready(["", ...months].map((m) => hrefOf("month", m)))} onActive={restOn((m) => hrefOf("month", m))} />
       {(shown.day !== newest || shown.shift !== shifts[0]?.id || shown.month) && (
-        <Button size="sm" variant="ghost" icon={FilterX} onClick={() => {
+        <ResetFilters words="Reset filters" onReset={() => {
           setShown({ day: newest, shift: shifts[0].id, month: "" });
           nav(hrefWith({ day: null, shift: null, month: null }));
-        }}>Reset filters</Button>
+        }} />
       )}
     </div>
   );

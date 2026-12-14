@@ -5,16 +5,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { Bookmark, Trash2 } from "lucide-react";
 import { Drawer } from "./Modal";
 import type { ProductLine } from "@/lib/domain/lines";
+import { QUICK_STATUSES, isQuickStatus, matchesQuickStatus } from "@/lib/domain/trackerFocus";
 
-export const quickStatuses = [
-  {value:"delayed",label:"Delayed"}, {value:"started",label:"In progress"},
-  {value:"idle",label:"Not started"}, {value:"missing",label:"Missing parts"},
-  {value:"ready",label:"Ready to close"}
-];
+export const quickStatuses = QUICK_STATUSES.map((s) => ({ ...s }));
 export type FocusProps = { account?:number; focus?:Record<string,string[]> };
-export function inFocus(status:string) { return quickStatuses.some(s=>s.value===status); }
-export function matchesFocus(row:{mo:string;bom:string;months:string[]},focus:FocusProps["focus"],status:string) {
-  return !inFocus(status) || focus?.[JSON.stringify([row.mo,row.bom,row.months])]?.includes(status);
+export const inFocus = isQuickStatus;
+/** An order's row under the Status filter and the Departments picked (lib/domain/trackerFocus.ts). */
+export function matchesFocus(row:{mo:string;bom:string;months:string[]},focus:FocusProps["focus"],status:string,depts:readonly string[]=[]) {
+  return matchesQuickStatus(isQuickStatus(status) ? focus?.[JSON.stringify([row.mo,row.bom,row.months])] : [],status,depts);
 }
 
 type Saved = { name:string; search:string };
