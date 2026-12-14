@@ -75,6 +75,18 @@ export interface PlanImportResult {
  *  them are carried onto this plan's lines of the same part (decision 13). A
  *  plan older than an open plan on the machines for its days is refused, and
  *  so is a re-plan while the plan it re-planned still keeps today (ADR 0072). */
+/** A plan brought in, in the words the Machine plan and the API's card show. */
+export function planImportText(r: PlanImportResult): string {
+  const parts = [`${r.lines} line(s) on the machines`];
+  if (r.skipped) parts.push(`${r.skipped} row(s) without a day, machine or pieces left out`);
+  if (r.missing.length) parts.push(`no machine set up for ${r.missing.join(", ")} — give a machine that plan code on Plant setup`);
+  if (r.inactive.length) parts.push(`the machine with plan code ${r.inactive.join(", ")} is deactivated — activate it on Plant setup`);
+  if (r.replaced.length) parts.push(`replaces ${r.replaced.join(", ")} (closed, read-only)`);
+  if (r.carriedPcs) parts.push(`${r.carriedPcs} piece(s) already cut there count on its lines`);
+  if (r.aheadPcs) parts.push(`${r.aheadPcs} piece(s) cut there are not in this plan (ahead)`);
+  return parts.join(" · ");
+}
+
 export async function importPlannerPlan(path: string, by: string | null): Promise<PlanImportResult> {
   const acc = await plannerActuals(path);
   if (!acc?.accepted) throw new UserError("Only a plan accepted in Planning comes onto the machines — accept it there first.");

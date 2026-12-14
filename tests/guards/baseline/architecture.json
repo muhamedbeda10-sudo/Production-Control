@@ -38,7 +38,6 @@
     "app/login/actions.ts": 1,
     "app/prefs/actions.ts": 1,
     "app/profile/actions.ts": 1,
-    "app/shifts/downtimeActions.ts": 2,
     "app/shifts/historyActions.ts": 2
   },
   "rules-import-nothing": {}

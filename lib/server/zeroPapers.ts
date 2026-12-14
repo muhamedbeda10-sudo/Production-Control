@@ -7,11 +7,24 @@ import { auditLineOf } from "@/lib/tracking/recordingLog";
 import { chipsAsExpected, noProductionRows, tickRefusal, zeroCells, zeroKeyOf, zeroSubject, type NoProductionRow, type NoProductionTick } from "@/lib/tracking/zeroPapers";
 import { inputsChanged, papersOfDay, reportFor, trackingInputs, trackingWrite } from "@/lib/server/tracking";
 import { audited } from "@/lib/server/audited";
+import { canTypeAtt } from "@/lib/server/attTyping";
+import { UserError } from "@/lib/server/errors";
+import { factoryNow } from "@/lib/tracking/intake";
+import { noProductionIssue } from "@/lib/tracking/zeroPapers";
+import type { User } from "@prisma/client";
 
 // "No production" on Shifts (#269, FLOW-6): the engine's Zero Papers rows written and voided (lib/tracking/zeroPapers.ts
 // holds the rules). Under the tracking lock, one Change history row per row written or voided; a row is never deleted.
 
 const VOID_REASON = "No production unticked on Shifts";
+
+/** Refused (throws) when the shift cannot be ticked now or the person does not type that department's attendance: the
+ *  Shifts page's and the API card's one check (#633). */
+export function assertMayTickNoProduction(user: User, t: Pick<NoProductionTick, "date" | "shift" | "dept">, now: Date): void {
+  const issue = noProductionIssue(t, factoryNow(now));
+  if (issue) throw new UserError(issue);
+  if (!canTypeAtt(user, t.dept)) throw new UserError(`You do not record ${t.dept} — ask the admin.`, "forbidden");
+}
 
 /** The day's departments for one shift with their paper and "no production" tick, from the engine's Paper gaps result
  *  (the day's whole-day run, the one the Shifts page and Record papers already made). `at` = the inputs it was read on.

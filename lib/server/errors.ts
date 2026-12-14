@@ -62,6 +62,17 @@ export class UserError extends Error {
  * `what` is the verb phrase of the action as the person sees it, in the
  * infinitive: "save the output", "put the rows back", "remove the photo".
  */
+/** A check run for its refusal: the UserError's sentence, or null when it passes (a card's review); anything else throws. */
+export async function refusalOf(check: () => unknown): Promise<string | null> {
+  try {
+    await check();
+    return null;
+  } catch (e) {
+    if (e instanceof UserError) return e.message;
+    throw e;
+  }
+}
+
 export function userMessage(e: unknown, what: string): string {
   console.error(`[${what}]`, e);
   if (e instanceof UserError) return e.message;
