@@ -4,6 +4,7 @@ import {
   ArrowRight, BadgeCheck, CalendarDays, Check, CirclePlus, ClipboardCheck, ClipboardList, Download, FileSpreadsheet, FileWarning, FolderOpen, Gauge,
   Hourglass, LayoutGrid, LoaderCircle, Play, Plus, RefreshCw, Save, Shapes, ShieldAlert, ShieldCheck, Sparkles, Trash2, Upload, X,
 } from "lucide-react";
+import { SearchBox } from "@/components/FilterControls";
 import { LiftedBar } from "@/components/LiftedBar";
 import type { IconType } from "@/components/NavBits";
 import { Badge, type BadgeTone, STATUS_TONE } from "@/components/Badge";
@@ -35,6 +36,9 @@ function Glyph({ name, busy, size = 14 }: { name?: string; busy?: boolean; size?
 const optionText = (o: PlannerBarOption) => (o.count ? `${o.label} (${o.count})` : o.label);
 
 function Item({ item, locked, onPress }: { item: PlannerBarItem; locked: boolean; onPress: (id: string, value?: string) => void }) {
+  if (item.kind === "search") {
+    return <SearchBox value={item.value} placeholder={item.label} maxLength={256} disabled={locked} onChange={(v) => onPress(item.id, v)} />;
+  }
   if (item.kind === "text" || (item.kind === "button" && item.status)) {
     const pill = (
       <Badge tone={TONE[item.kind === "text" ? item.tone : item.status!]} title={item.kind === "text" ? item.title : undefined}

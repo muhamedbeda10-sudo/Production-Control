@@ -102,3 +102,12 @@ describe("the press and whose message it is", () => {
     expect(fromPlannerFrame(null, "https://atc.example", null, "https://atc.example")).toBe(false);
   });
 });
+
+it("accepts bounded plan searches and updates the field immediately on input", () => {
+  const search = { kind: "search", id: "q", label: "Plan or folder…", value: "" };
+  const items = drawn(bar(search))!;
+  expect(withPick(items, "q", "Week 50")).toEqual([{ ...search, end: false, value: "Week 50" }]);
+  expect(drawn(bar({ ...search, value: "x".repeat(257) }))).toEqual([]);
+  expect(drawn(bar({ ...search, value: 42 }))).toEqual([]);
+  expect(drawn(bar({ ...search, label: "" }))).toEqual([]);
+});

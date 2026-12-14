@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowRight, FolderKanban, PlusCircle, RefreshCw, Search, Shapes, Sparkles } from "lucide-react";
+import { ArrowRight, Download, FolderKanban, PlusCircle, RefreshCw, Search, Shapes, Sparkles } from "lucide-react";
 import { api, type PlanListItem } from "@/lib/api";
 import { useApi, usePoll } from "@/lib/useApi";
 import { bytes, fromEpoch, num, pct, planLabel, releaseState } from "@/lib/format";
@@ -13,13 +13,14 @@ import { Badge, ReleaseBadge } from "@/components/Badge";
 import { DeleteButton } from "@/components/ConfirmDelete";
 import { ChartCard, Legend, rechartsTip } from "@/components/charts/kit";
 import { DataGrid, ErrorState, type Col } from "@/components/DataTable";
-import { EmptyState, Kpi, KpiStrip, Ltr, PageTitle, PageSection } from "@/components/primitives";
+import { EmptyState, Kpi, KpiStrip, Ltr, PageTitle } from "@/components/primitives";
 
 type Src = "all" | "app" | "other";
 type Rel = "all" | "ok" | "blocked" | "none";
 
 export default function Plans() {
   const router = useRouter();
+  const exportCsv = useRef<() => void>(null);
   const plans = useApi("plans", api.plans);
   const [src, setSrc] = useState<Src>("all");
   const [rel, setRel] = useState<Rel>("all");
@@ -59,7 +60,7 @@ export default function Plans() {
       render: (r) => (
         <div className="flex flex-col items-start py-0.5">
           <Link href={planHref(r.path)} className="font-semibold text-brand-ink hover:underline" onClick={(e) => e.stopPropagation()}>{planLabel(r.name)}</Link>
-          <span className="text-xs text-muted">{r.folder}</span>
+          <span className="text-xs text-muted plan-folder">{r.folder}</span>
         </div>
       ),
     },
@@ -67,43 +68,43 @@ export default function Plans() {
     { key: "release", label: "Release check", value: (r) => r.check.verdict ?? "", render: (r) => <ReleaseBadge verdict={r.check.verdict} passed={r.check.passed} total={r.check.total} /> },
     { key: "mtime", label: "Last modified", value: (r) => r.mtime, render: (r) => <span className="tabnum">{fromEpoch(r.mtime)}</span> },
     { key: "size", label: "Size", num: true, value: (r) => r.size, render: (r) => <span className="tabnum text-muted">{bytes(r.size)}</span> },
-    { key: "del", label: "", noFilter: true, value: () => "", render: (r) => (
+    { key: "del", label: "", noFilter: true, noSort: true, value: () => "", render: (r) => (
       <DeleteButton iconOnly what={planLabel(r.name)} detail={<>Plan file in <b>{r.folder}</b>, with its release check and flags (the whole folder when it holds no other plan).</>}
         onDelete={() => api.deletePlan(r.path)} onDone={plans.reload} />
     ) },
   ];
 
   return (
-    <div className="page space-y-3 sm:space-y-4">
+    <div className="page plan-list space-y-3">
       <PageTitle
         title="Plans"
         sub="Open a plan or review the latest matching plan"
         actions={<>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { plans.reload(); plan.reload(); nest.reload(); }} disabled={plans.loading}><RefreshCw size={14} className={plans.loading ? "animate-spin" : ""} aria-hidden />Refresh</button>
+          <button type="button" className="btn btn-ghost btn-sm" title="Export matching plans as CSV" disabled={!latest} onClick={() => exportCsv.current?.()}><Download size={14} aria-hidden />CSV</button>
+          <button type="button" className="btn btn-ghost btn-sm" aria-label="Refresh" onClick={() => { plans.reload(); plan.reload(); nest.reload(); }} disabled={plans.loading}><RefreshCw size={14} className={plans.loading ? "animate-spin" : ""} aria-hidden /></button>
           <Link href="/free-nest/" className="btn btn-secondary" title="Nest any parts and quantities, get the DXF files, no plan"><Shapes size={15} aria-hidden />Free nesting</Link>
           <Link href="/new/" className="btn btn-primary"><PlusCircle size={15} aria-hidden />New plan</Link>
         </>}
       >
+        <label className="search-box">
+          <Search size={14} aria-hidden />
+          <input type="search" data-bar-search maxLength={256} className="ctl" aria-label="Find a plan or folder" placeholder="Plan or folder…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
         <select className="ctl" aria-label="Plans by source" value={src} onChange={(e) => setSrc(e.target.value as Src)}>
           <option value="all">All sources</option>
           <option value="app">From the app</option>
           <option value="other">Library</option>
         </select>
+        <select className="ctl" aria-label="Release check" value={rel} onChange={(e) => setRel(e.target.value as Rel)}>
+          <option value="all">All checks ({counts.all})</option>
+          <option value="ok">Released ({counts.ok})</option>
+          <option value="blocked">Blocked ({counts.blocked})</option>
+          <option value="none">Unchecked ({counts.none})</option>
+        </select>
+        {(query || rel !== "all" || src !== "all") && <button className="btn btn-ghost btn-sm" onClick={reset}>Clear all</button>}
       </PageTitle>
-      <div className="plan-filters" role="group" aria-label="Filter plans">
-        <label className="search-box">
-          <Search size={14} aria-hidden />
-          <input type="search" className="ctl" aria-label="Find a plan or folder" placeholder="Plan or folder…" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        {([["all", "All"], ["ok", "Released"], ["blocked", "Blocked"], ["none", "Unchecked"]] as const).map(([key, label]) => (
-          <button type="button" key={key} aria-pressed={rel === key} className="plan-scope" onClick={() => setRel(rel === key ? "all" : key)}>
-            {label} <strong>{counts[key]}</strong>
-          </button>
-        ))}
-        {(query || rel !== "all" || src !== "all") && <button className="btn btn-ghost btn-sm" onClick={reset}>Reset</button>}
-      </div>
 
-      {latest && <PageSection title="Plans">
+      {latest && (
             <DataGrid
               search={false} filters={false}
               maxHeight="min(40dvh, 460px)" cards
@@ -112,23 +113,27 @@ export default function Plans() {
               columns={cols}
               rowKey={(r) => r.path}
               onRowClick={(r) => router.push(planHref(r.path))}
-              exportName="plans"
+              exportName="plans" exportRef={exportCsv}
               emptyTitle="No plans"
             />
-      </PageSection>}
+      )}
 
       {plans.error ? <ErrorState detail={plans.error} onRetry={plans.reload} /> : !plans.data ? <div className="skel h-28 w-full" /> : !latest && plans.data.length ? (
         <EmptyState icon={FolderKanban} title="No matching plans" action={<button className="btn btn-secondary btn-sm" onClick={reset}>Reset filters</button>} />
       ) : !latest ? (
         <div className="card"><EmptyState icon={FolderKanban} title="No plans yet" hint="Build the first plan from the week's plan." action={<Link href="/new/" className="btn btn-primary btn-sm">New plan</Link>} /></div>
       ) : (
-        <PageSection
-          title={<span className="flex flex-wrap items-center gap-2">Latest plan <Ltr className="text-brand-ink">{planLabel(latest.name)}</Ltr> <ReleaseBadge verdict={latest.check.verdict} passed={latest.check.passed} total={latest.check.total} /></span>}
-          description={<><Ltr>{latest.folder}</Ltr> · <Ltr>{fromEpoch(latest.mtime)}</Ltr></>}
-          end={<Link href={planHref(latest.path)} className="btn btn-secondary btn-sm">Open plan<ArrowRight size={14} aria-hidden /></Link>}
-        >
+        <section aria-label="Latest matching plan" className="space-y-3">
+          <div className="plan-summary">
+            <div className="min-w-0">
+              <span className="text-muted">Latest matching plan</span>
+              <h2 className="truncate" title={latest.folder}><Ltr>{planLabel(latest.name)}</Ltr></h2>
+            </div>
+            <ReleaseBadge verdict={latest.check.verdict} passed={latest.check.passed} total={latest.check.total} />
+            <Link href={planHref(latest.path)} className="btn btn-secondary btn-sm ms-auto">Open plan<ArrowRight size={14} aria-hidden /></Link>
+          </div>
           {plan.error ? <ErrorState detail={plan.error} onRetry={plan.reload} /> : !k ? <div className="skel h-20 w-full" /> : (
-            <div className="space-y-3 sm:space-y-4">
+            <div className="space-y-3">
               <KpiStrip label="Latest plan figures">
                 <Kpi label="Days" value={k.days} sub={plan.data!.days.length ? `${plan.data!.days[0]} → ${plan.data!.days.at(-1)}` : undefined} />
                 <Kpi label="Complete sets" value={k.sets} />
@@ -137,7 +142,7 @@ export default function Plans() {
                 <Kpi label="Models" value={k.models} sub={`${num(k.lines)} cutting lines`} />
               </KpiStrip>
               <ChartCard title="Sheets and sets per day" right={<Legend items={[{ label: "Sets", color: "var(--viz-1)" }, { label: "Sheets issued", color: "var(--viz-2)", line: true }]} />}>
-                <div className="h-[164px]">
+                <div className="h-[clamp(175px,25dvh,280px)]">
                   <ResponsiveContainer width="100%" height="100%">
                     <ComposedChart data={stats.map((s) => ({ name: s.day, sets: s.sets, issue: s.issue ?? 0 }))} margin={{ top: 6, right: 6, bottom: 0, left: 0 }}>
                       <CartesianGrid vertical={false} strokeDasharray="3 3" />
@@ -153,7 +158,7 @@ export default function Plans() {
               </ChartCard>
             </div>
           )}
-        </PageSection>
+        </section>
       )}
 
 

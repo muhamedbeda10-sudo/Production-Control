@@ -52,6 +52,8 @@ export function SearchBox({
   wide = false,
   settle = false,
   share = false,
+  disabled = false,
+  maxLength,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -59,6 +61,8 @@ export function SearchBox({
   /** On a phone it shares its line with what follows it in the bar (a few
    *  icons) instead of taking the screen's width. */
   share?: boolean;
+  disabled?: boolean;
+  maxLength?: number;
   /** The page's main search, in a toolbar's first row — room for its hint. */
   wide?: boolean;
   /** For a table of thousands of rows: the box answers every key, and the
@@ -100,6 +104,8 @@ export function SearchBox({
       <Search size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
       <input
         type="search"
+        disabled={disabled}
+        maxLength={maxLength}
         value={text}
         onChange={(e) => change(e.target.value)}
         onBlur={flush}
@@ -111,6 +117,7 @@ export function SearchBox({
       {text && (
         <button
           type="button"
+          disabled={disabled}
           onClick={() => change("")}
           className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted hover:text-foreground rounded p-0.5 transition-colors"
           title="Clear"

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import "./operations.css";
 import "./workspace.css";
 import { AppNav } from "@/components/AppNav";
 import { AppClockTicker } from "@/components/AppClockTicker";
