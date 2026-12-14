@@ -111,3 +111,17 @@ describe("top exceptions (brief phase 5)", () => {
     expect(top[0].daysLate).toBe(13);
   });
 });
+
+it("uses the dashboard's plan month for management orders and totals", () => {
+  const months = Object.keys(out.result.dashboard.months);
+  expect(months.length).toBeGreaterThan(0);
+  for (const month of months) {
+    const v = dashView(out, month);
+    const report = managementReport(out, month);
+    for (const { rows, summary } of report.lines) {
+      const line = v.lines.find(l => (l.key === "TX" ? "TR" : l.key) === summary.line)!;
+      expect(summary.planned).toBe(line.planned);
+      expect(rows.filter(r => r.status === "Delayed")).toHaveLength(line.delayed);
+    }
+  }
+});

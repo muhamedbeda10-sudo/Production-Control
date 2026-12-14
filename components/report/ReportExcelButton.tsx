@@ -8,7 +8,7 @@ import { Button } from "@/components/primitives";
 // only, card 13:37). The first file after a change of the data takes a while to make (every day of the month x every
 // shift), so the button says so while it waits. The Management report (#511) downloads its own file with it (`path`).
 const BIG_FILE = "The report as an Excel file: every day of the month, with the day, shift and month pickers of the sheet's file";
-export function ReportExcelButton({ day, path = "/api/report/excel", title = BIG_FILE }: { day: string; path?: string; title?: string }) {
+export function ReportExcelButton({ day, path = "/api/report/excel", title = BIG_FILE, label = "Excel" }: { day: string; label?: string; path?: string; title?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -37,7 +37,7 @@ export function ReportExcelButton({ day, path = "/api/report/excel", title = BIG
     <span className="inline-flex items-center gap-2">
       <Button variant="ghost" size="sm" icon={FileSpreadsheet} busy={busy} busyLabel="Making the file…" onClick={download}
         title={title}>
-        Excel
+        {label}
       </Button>
       {error && <span role="alert" className="text-xs text-bad-fg">{error}</span>}
     </span>

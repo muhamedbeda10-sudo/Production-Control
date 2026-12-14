@@ -24,3 +24,21 @@ export function DashFrame({ children }: { children: ReactNode }) {
     </Go.Provider>
   );
 }
+
+export function DashboardLinks() {
+  const openSection = (e: React.MouseEvent<HTMLElement>) => {
+    const link = e.target;
+    if (!(link instanceof HTMLAnchorElement)) return;
+    const section = document.getElementById(link.hash.slice(1));
+    if (section instanceof HTMLDetailsElement) section.open = true;
+  };
+  return (
+    <nav onClick={openSection} aria-label="Dashboard sections" className="flex gap-4 flex-wrap text-xs font-semibold text-brand-ink">
+      <a href="#orders">Management report ↓</a>
+      <a href="#production">Daily production ↓</a>
+      <a href="#kpis">Week &amp; month ↓</a>
+      <a href="#today">Today’s risks ↓</a>
+      <a href="#analysis">Stage analysis ↓</a>
+    </nav>
+  );
+}

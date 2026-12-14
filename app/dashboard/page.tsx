@@ -1,3 +1,11 @@
+import "./dashboard.css";
+import { userCan } from "@/lib/server/access";
+import { kpisOf } from "@/lib/server/kpis";
+import { KpiTable } from "@/components/dashboard/KpiTable";
+import { DelayChart, ManagementReportView } from "@/components/dashboard/ManagementReport";
+import { ReportCharts } from "@/components/dashboard/ReportCharts";
+import { managementReport } from "@/lib/tracking/managementReport";
+import { delayGroups, needsRecovery } from "@/lib/tracking/dashboardInsights";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AlertTriangle, Cog, Info, Truck, Users } from "lucide-react";
@@ -6,7 +14,7 @@ import { noAttendanceOfDay, reportFor } from "@/lib/server/tracking";
 import { userMessage } from "@/lib/server/errors";
 import { ENG, orderPartsOf } from "@/lib/tracking/engine";
 import { factoryDayISO, isoOf, parseISODate } from "@/lib/domain/dates";
-import { SHIFTS } from "@/lib/tracking/days";
+import { SHIFTS, shiftOf } from "@/lib/tracking/days";
 import { DASH_STAGES, DAY_STEPS, dashMonths, dashView, delayedCount, type DashLine } from "@/lib/tracking/dashboard";
 import { lastMtrDay, monthName } from "@/lib/tracking/oldTracker";
 import { MtrNote } from "@/components/MtrNote";
@@ -18,7 +26,7 @@ import { Kpi, KpiStrip } from "@/components/primitives";
 import { Meter } from "@/components/Meter";
 import { TableEmpty, TableFrame } from "@/components/DataTable";
 import { DashboardBar } from "@/components/dashboard/DashboardBar";
-import { DashFrame } from "@/components/dashboard/DashFrame";
+import { DashFrame, DashboardLinks } from "@/components/dashboard/DashFrame";
 import { ExecutiveOverview } from "@/components/dashboard/ExecutiveOverview";
 import { Suspense } from "react";
 import { ReportExcelButton } from "@/components/report/ReportExcelButton";
@@ -59,7 +67,10 @@ function stagePick(line: DashLine, stage: string): string {
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Search> }) {
   await guardTab("/dashboard");
   const sp = await searchParams;
-  const rep = await reportFor(sp.day, sp.shift);
+  const shift = shiftOf(sp.shift);
+  const [rep, shiftRun, user] = await Promise.all([
+    reportFor(sp.day, "full"), shift.id === "full" ? null : reportFor(sp.day, shift.id), getCurrentUser(),
+  ]);
   if (!rep?.out.result) {
     return (
       <>
@@ -71,7 +82,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const months = dashMonths(rep.out, ENG.monthsSort as (l: string[]) => string[]);
   const month = sp.month && months.includes(sp.month) ? sp.month : null;
   const v = dashView(rep.out, month);
-  const hidden = hiddenTabsOf(await getCurrentUser());
+  const hidden = hiddenTabsOf(user);
   const blocks = orderPartsOf(rep.out).filter(b=>!month || b.month===month);
   const projected = new Map(rep.out.result.orders.map(o=>[o.key,o.projectedFinish]));
   const delayed = delayedCount(v); // the tiles' figure: the list below shows the oldest DASH_DEL of them (#274)
@@ -80,17 +91,27 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   if (rep.rd !== null && !rep.days.includes(rep.rd)) days.unshift({ iso: day, label: dayText(rep.rd) });
   // reportFor defaults to the last recorded day. Never silently attribute that report to a different date.
   const pickedDay = sp.day && parseISODate(sp.day) ? sp.day : day;
-  const filters = <DashboardBar days={days} day={pickedDay} today={factoryDayISO(new Date())} shift={rep.shift.id} shifts={SHIFTS} months={months} month={month ?? ""} />;
+  const filters = <DashboardBar days={days} day={pickedDay} today={factoryDayISO(new Date())} shift={shift.id} shifts={SHIFTS} months={months} month={month ?? ""} />;
   if (pickedDay !== day) {
     return (
       <DashFrame>
         <PageHead title="Dashboard">{filters}</PageHead>
         <TableEmpty framed title={`No production recorded on ${formatDate(pickedDay)}`}
           hint="Choose a marked day on the timeline or return to the last recorded day."
-          action={<Link className="btn btn-primary" href={`/dashboard?${new URLSearchParams({ day, shift: rep.shift.id, month: month ?? "" })}`}>View {formatDate(day)}</Link>} />
+          action={<Link className="btn btn-primary" href={`/dashboard?${new URLSearchParams({ day, shift: shift.id, month: month ?? "" })}`}>View {formatDate(day)}</Link>} />
       </DashFrame>
     );
   }
+  if (shift.id !== "full" && (!shiftRun || shiftRun.rd !== rep.rd || shiftRun.importedAt.getTime() !== rep.importedAt.getTime())) {
+    return <TableEmpty framed title="Production changed while loading. Refresh the dashboard." />;
+  }
+  const production = shiftRun ? dashView(shiftRun.out, null).day : v.day;
+  const report = managementReport(rep.out, month);
+  const rows = report.lines.flatMap(l => l.rows);
+  const reportAccess = user && userCan(user, "report.read");
+  const delaysHref = (key: DashLine) => "/dashboard?" + new URLSearchParams({
+    day, shift: shift.id, month: month ?? "", lineOf: LINE_OF_DASH[key], status: "Delayed",
+  }) + "#orders";
   // a line's Plan Tracker on exactly the figure's rows: its plan, the picked month, open orders or all of them
   // (the address names every filter, so none saved from an earlier visit narrows it — lib/domain/filterAddress.ts)
   // a stage's figure opens the sheet on that stage's columns (its Dept pick)
@@ -100,30 +121,32 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // what was recorded on the report day, stage by stage: the Log page's day (its Day summary)
   const dayLog = (output: string, bothShifts = false) => {
     const p = new URLSearchParams({ day, output });
-    if (!bothShifts && rep.shift.id !== "full") p.set("shift", rep.shift.label);
+    if (!bothShifts && shift.id !== "full") p.set("shift", shift.label);
     return `/log?${p}`;
   };
   const anchored = new Set<DashLine>(); // the first delayed MO of each line carries its line's anchor
   const scope = month ? `MOs planned in ${month}` : "All plan MOs";
   const dayName = rep.rd !== null ? dayText(rep.rd) : "";
   // department shifts that recorded production with no attendance paper: they count 0 people (#402), on the shift shown
-  const noAttendance = day ? await noAttendanceOfDay(day, rep.shift.id === "full" ? undefined : rep.shift.label).catch((e: unknown) => { userMessage(e, "read the day's attendance gaps"); return []; }) : [];
+  const noAttendance = day ? await noAttendanceOfDay(day, shift.id === "full" ? undefined : shift.label).catch((e: unknown) => { userMessage(e, "read the day's attendance gaps"); return []; }) : [];
   const lastMtr = lastMtrDay(rep.inp), mtrTo = lastMtr === null ? null : isoOf(lastMtr);
 
   return (
     <DashFrame>
       <PageHead title="Dashboard" actions={<>
-        <span className="text-xs text-muted" title="When the data last changed">Updated {formatDateTime(rep.importedAt)}</span>
-        <ReportExcelButton day={day} />
+        <span className="text-xs text-muted max-sm:hidden" title="When the data last changed">Updated {formatDateTime(rep.importedAt)}</span>
+        {reportAccess && day && <>
+          <ReportExcelButton day={day} label="Production Excel" />
+          <ReportExcelButton day={day} label="Management Excel" path="/api/report/management"
+            title="Full day, all lines and plan months, including KPIs. Order filters do not limit this file." />
+        </>}
       </>}>
         {filters}
       </PageHead>
 
-      <Section title="Executive overview" sub="Units · as of today · hover a heading for how it is counted">
-        <Suspense fallback={<p className="text-xs text-muted">Working out the overview…</p>}>
-          <ExecutiveOverview />
-        </Suspense>
-      </Section>
+      <DashboardLinks />
+      <ReportCharts report={rep} lines={month ? dashView(rep.out, null).lines : v.lines}
+        reasons={<DelayChart groups={delayGroups(rows)} missing={rows.filter(needsRecovery).length} scope={scope} />} />
 
       <Section title="Plan status" sub={`Units · ${scope} · through ${dayName}`}>
         <div className="grid gap-3 md:grid-cols-3">
@@ -160,7 +183,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     </div>
                   </Link>
                   {l.delayed ? (
-                    <Link href={`#delayed-${l.key}`} aria-label={`${l.name} · ${fmt(l.delayed)} delayed MOs`}>{delays}</Link>
+                    <Link prefetch={false} href={delaysHref(l.key)} aria-label={`${l.name} · ${fmt(l.delayed)} delayed MOs`}>{delays}</Link>
                   ) : delays}
                 </div>
                 <div className="dash-counts">
@@ -195,130 +218,128 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </p>}
       </Section>
 
-      <Section title="Daily production" sub={`${dayName} · ${rep.shift.label} · all plan months`}>
-        <KpiStrip className="dash-day">
-          <Tile href={`/shifts?${new URLSearchParams({ day, view: "downtime" })}`} icon={<Cog size={16} />} label="Machines / stations" value={fmt(v.day.machines)} sub={`${v.day.entries} log entries${v.day.issues ? ` · ${v.day.issues} flagged` : ""}`} />
-          {DAY_STEPS.map(([s, done]) => {
-            const Stage = STAGE_ICON[s === "Cutting" ? "Cut" : s];
-            return <Tile icon={<Stage size={16} />} key={s} href={dayLog(s)} label={`Pieces ${done}`} value={fmt(v.day.pcs[s] ?? 0)}
-              sub={rep.shift.id === "full" ? `Day ${fmt(v.day.pcsDay[s])} · Night ${fmt(v.day.pcsNight[s])}` : `${rep.shift.label} shift`} />;
-          })}
-          <Tile href={`/log/mtr?${new URLSearchParams({ from: day, to: day })}`} icon={<Truck size={16} />} label="Supplied to Area 2" value={fmt(v.day.supplied)} sub={`${v.day.mtrLines} MTR rows · full day`} />
-          <Tile href={`/log?${new URLSearchParams({ day, kind: "att", ...(rep.shift.id === "full" ? {} : { shift: rep.shift.label }) })}`} icon={<Users size={16} />} label="Workers present" value={fmt(v.day.present)} sub={`TR ${v.day.presentTR} · LV/MB ${v.day.presentLV} · absent ${v.day.absent}`}
-            alert={noAttendance.length ? `${noAttendance.length} shift${noAttendance.length === 1 ? "" : "s"} with production, no attendance paper` : undefined} />
-        </KpiStrip>
-      </Section>
-
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Section title="Done per stage" sub={`${scope} · complete units ÷ planned`}>
-          <Table head={["Line", ...DASH_STAGES]}>
-            {v.stages.map((s) => {
-              return (
-                <tr key={s.name} className="border-t">
-                  <td className="p-2 font-semibold" style={{ color: LINE_INK[s.line] }}>{s.name}</td>
-                  {s.cells.map((c, k) => (
-                    <td key={k} className="p-2">
-                      {c.share === null ? <span className="text-muted">—</span> : (
-                        <Link prefetch={false} href={tracker(s.line, "all", DASH_STAGES[k])} className="dash-cell">
-                          <b className="tabnum">{formatPercent(c.share)}</b>
-                          <Meter value={c.share} color={LINE_COLOR[s.line]} size="sm" />
-                          <small className="text-muted tabnum">{c.text}</small>
-                        </Link>
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              );
+      <div id="production" className="scroll-mt-24">
+        <Section title="Daily production" sub={`${dayName} · ${shift.label} · all plan months`}>
+          <KpiStrip className="dash-day">
+            <Tile href={`/shifts?${new URLSearchParams({ day, view: "downtime" })}`} icon={<Cog size={16} />} label="Machines / stations" value={fmt(production.machines)} sub={`${production.entries} log entries${production.issues ? ` · ${production.issues} flagged` : ""}`} />
+            {DAY_STEPS.map(([s, done]) => {
+              const Stage = STAGE_ICON[s === "Cutting" ? "Cut" : s];
+              return <Tile icon={<Stage size={16} />} key={s} href={dayLog(s)} label={`Pieces ${done}`} value={fmt(production.pcs[s] ?? 0)}
+                sub={shift.id === "full" ? `Day ${fmt(production.pcsDay[s])} · Night ${fmt(production.pcsNight[s])}` : `${shift.label} shift`} />;
             })}
-          </Table>
-        </Section>
-
-        <Section title="Output vs target" sub={`${dayName} · ${rep.shift.label} vs daily target · ${scope}`}>
-          <div className="dash-chart">
-            {v.lines.map((l) => {
-              const f = l.target ? l.madeToday / l.target : null;
-              return (
-                <Link prefetch={false} key={l.key} href={tracker(l.key, "all")} className="dash-row block">
-                  <div className="flex items-baseline gap-2 text-sm">
-                    <span className="font-semibold" style={{ color: LINE_INK[l.key] }}>{l.name}</span>
-                    <span className="ms-auto tabnum"><b>{fmt(l.madeToday)}</b> <span className="text-muted">of {fmt(l.target)} a day</span></span>
-                    <span className={`tabnum font-bold ${f !== null && f >= 1 ? "text-ok-fg" : f !== null && f < 0.5 ? "text-bad-fg" : ""}`}>{formatPercent(f)}</span>
-                  </div>
-                  <Meter value={f ?? 0} mark={1 / Math.max(1, f ?? 1) } color={LINE_COLOR[l.key]} className="mt-1" />
-                  <div className="text-label text-muted tabnum mt-0.5">Day {fmt(l.madeDay)} · Night {fmt(l.madeNight)}</div>
-                </Link>
-              );
-            })}
-          </div>
+            <Tile href={`/log/mtr?${new URLSearchParams({ from: day, to: day })}`} icon={<Truck size={16} />} label="Supplied to Area 2" value={fmt(production.supplied)} sub={`${production.mtrLines} MTR rows · full day`} />
+            <Tile href={`/log?${new URLSearchParams({ day, kind: "att", ...(shift.id === "full" ? {} : { shift: shift.label }) })}`} icon={<Users size={16} />} label="Workers present" value={fmt(production.present)} sub={`TR ${production.presentTR} · LV/MB ${production.presentLV} · absent ${production.absent}`}
+              alert={noAttendance.length ? `${noAttendance.length} shift${noAttendance.length === 1 ? "" : "s"} with production, no attendance paper` : undefined} />
+          </KpiStrip>
         </Section>
       </div>
-
-      <div className="grid gap-5 lg:grid-cols-3">
-        <Section title="MOs by status" sub={scope}>
-          <Bars rows={v.lines.filter((l) => !l.none).map((l) => ({ label: l.name, href: tracker(l.key, "all"), parts: [
-            { n: l.finished, name: "Completed", color: "var(--ok-fg)" }, { n: l.inProgress, name: "In progress", color: "var(--viz-2)" }, { n: l.delayed, name: "Delayed", color: "var(--bad-fg)" }] }))} />
-        </Section>
-        <Section title="Units done vs remaining" sub={scope}>
-          <Bars rows={v.lines.filter((l) => !l.none).map((l) => ({ label: l.name, href: tracker(l.key, "all"), parts: [
-            { n: l.done, name: "Done", color: LINE_COLOR[l.key] }, { n: l.remaining, name: "Remaining", color: "var(--border-strong)" }] }))} />
-        </Section>
-        <Section title="Pieces per stage" sub={`${dayName} · Day vs Night`}>
-          <Bars rows={DAY_STEPS.map(([s]) => ({ label: s, href: dayLog(s, true), parts: [
-            { n: v.day.pcsDay[s], name: "Day", color: "var(--viz-5)" }, { n: v.day.pcsNight[s], name: "Night", color: "var(--viz-4)" }] }))} />
+      <div id="today" className="scroll-mt-24">
+        <Section title="Executive overview" sub="Units · as of today · hover a heading for how it is counted">
+          <Suspense fallback={<p className="text-xs text-muted">Working out the overview…</p>}>
+            <ExecutiveOverview reportDay={day} month={month} />
+          </Suspense>
         </Section>
       </div>
-
-      <Section title="Component progress" sub={`${scope} · units done ÷ units required`}>
-        <div className="grid gap-5 lg:grid-cols-3">
-          {v.heat.map((h) => {
-            const ln = v.lines.find((l) => l.key === h.line)!;
-            return (
-              <Table key={h.line} caption={ln.name} head={["Component", ...h.stages]}>
-                {h.rows.map((r) => (
-                  <tr key={r.name} className="border-t">
-                    <td className="p-1.5 text-xs font-semibold whitespace-nowrap">{r.name}</td>
-                    {r.cells.map((c, k) => (
-                      <td key={k} className={`p-0 text-xs tabnum ${pctClass(c)}`}>
-                        {c === null ? <span className="text-muted">—</span> : <Link prefetch={false} href={tracker(h.line, "all", h.stages[k])} className="block p-1.5">{formatPercent(c)}</Link>}
+      <details className="dashboard-detail scroll-mt-24" id="kpis">
+        <summary>Production KPIs · week and month to {dayName} · all lines</summary>
+        <Suspense fallback={<p>Loading KPIs…</p>}><Periods day={day} /></Suspense>
+      </details>
+      <details className="dashboard-detail scroll-mt-24" id="analysis">
+        <summary>Stage analysis · components and shift comparison · {fmt(delayed)} delayed MOs</summary>
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <Section title="Done per stage" sub={`${scope} · complete units ÷ planned`}>
+            <Table head={["Line", ...DASH_STAGES]}>
+              {v.stages.map((s) => {
+                return (
+                  <tr key={s.name} className="border-t">
+                    <td className="p-2 font-semibold" style={{ color: LINE_INK[s.line] }}>{s.name}</td>
+                    {s.cells.map((c, k) => (
+                      <td key={k} className="p-2">
+                        {c.share === null ? <span className="text-muted">—</span> : (
+                          <Link prefetch={false} href={tracker(s.line, "all", DASH_STAGES[k])} className="dash-cell">
+                            <b className="tabnum">{formatPercent(c.share)}</b>
+                            <Meter value={c.share} color={LINE_COLOR[s.line]} size="sm" />
+                            <small className="text-muted tabnum">{c.text}</small>
+                          </Link>
+                        )}
                       </td>
                     ))}
                   </tr>
-                ))}
-              </Table>
-            );
-          })}
-        </div>
-      </Section>
+                );
+              })}
+            </Table>
+          </Section>
 
-      <Section title={`Delayed MOs · ${fmt(delayed)}`} sub={`${scope} · ${delayed > v.delayed.length ? `the ${v.delayed.length} oldest listed` : "oldest due first"} · tap an MO for its trace`}>
-        {v.delayed.length === 0 ? <TableEmpty framed title="No delayed MOs" /> : (
-          <Table head={["MO", "SOI", "Line", "Planned", "Done", "Left", "Due", "Projected finish", "Days late", "Achieved", "Why late", "Still open"]}>
-            {v.delayed.map((d, i) => {
-              const projection = blocks.filter(b=>b.line===d.key && b.mo===d.mo).map(b=>projected.get(b.key));
-              const finish=projection.length===1 ? projection[0] : null;
-              const first = !anchored.has(d.key) && !!anchored.add(d.key);
-              return (
-                <tr key={`${d.mo}|${i}`} id={first ? `delayed-${d.key}` : undefined} className="border-t scroll-mt-24">
-                  <td className="p-2 whitespace-nowrap font-semibold"><Link prefetch={false} className="text-brand-ink hover:underline" href={traceHref({ mo: d.mo, line: LINE_OF_DASH[d.key] })}>{d.mo}</Link></td>
-                  <td className="p-2 whitespace-nowrap">{d.soi}</td>
-                  <td className="p-2" title={d.line !== LINE_OF_DASH[d.key] ? d.line : undefined}>{LINE_OF_DASH[d.key]}</td>
-                  <td className="p-2 tabnum">{fmt(d.planned)}</td>
-                  <td className="p-2 tabnum">{fmt(d.done)}</td>
-                  <td className="p-2 tabnum font-semibold">{fmt(d.left)}</td>
-                  <td className="p-2 whitespace-nowrap">{dueText(d.due)}</td>
-                  <td className="p-2 whitespace-nowrap">{typeof finish==="number" ? formatDate(isoOf(finish)) : "—"}</td>
-                  <td className="p-2 tabnum font-bold text-bad-fg">{d.daysLate ?? "—"}</td>
-                  <td className={`p-2 tabnum ${pctClass(d.achieved)}`}>{formatPercent(d.achieved)}</td>
-                  <td className="p-2 text-xs whitespace-nowrap"><span className="inline-flex items-center gap-1"><AlertTriangle size={12} className="text-bad-fg" aria-hidden />{d.why}</span></td>
-                  <td className="p-2 text-xs text-muted min-w-64">{d.open}</td>
-                </tr>
-              );
-            })}
-          </Table>
-        )}
-      </Section>
+          <Section title="Pieces per stage" sub={`${dayName} · Day vs Night`}>
+            <Bars rows={DAY_STEPS.map(([s]) => ({ label: s, href: dayLog(s, true), parts: [
+              { n: v.day.pcsDay[s], name: "Day", color: "var(--viz-5)" }, { n: v.day.pcsNight[s], name: "Night", color: "var(--viz-4)" }] }))} />
+          </Section>
+        </div>
+
+        <div className="mt-5 space-y-5">
+          <Section title="Component progress" sub={`${scope} · units done ÷ units required`}>
+            <div className="grid gap-5 lg:grid-cols-3">
+              {v.heat.map((h) => {
+                const ln = v.lines.find((l) => l.key === h.line)!;
+                return (
+                  <Table key={h.line} caption={ln.name} head={["Component", ...h.stages]}>
+                    {h.rows.map((r) => (
+                      <tr key={r.name} className="border-t">
+                        <td className="p-1.5 text-xs font-semibold whitespace-nowrap">{r.name}</td>
+                        {r.cells.map((c, k) => (
+                          <td key={k} className={`p-0 text-xs tabnum ${pctClass(c)}`}>
+                            {c === null ? <span className="text-muted">—</span> : <Link prefetch={false} href={tracker(h.line, "all", h.stages[k])} className="block p-1.5">{formatPercent(c)}</Link>}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </Table>
+                );
+              })}
+            </div>
+          </Section>
+
+          <Section title={`Delayed MOs · ${fmt(delayed)}`} sub={`${scope} · ${delayed > v.delayed.length ? `the ${v.delayed.length} oldest listed` : "oldest due first"} · tap an MO for its trace`}>
+            {v.delayed.length === 0 ? <TableEmpty framed title="No delayed MOs" /> : (
+              <Table head={["MO", "SOI", "Line", "Planned", "Done", "Left", "Due", "Projected finish", "Days late", "Achieved", "Why late", "Still open"]}>
+                {v.delayed.map((d, i) => {
+                  const projection = blocks.filter(b=>b.line===d.key && b.mo===d.mo).map(b=>projected.get(b.key));
+                  const finish=projection.length===1 ? projection[0] : null;
+                  const first = !anchored.has(d.key) && !!anchored.add(d.key);
+                  return (
+                    <tr key={`${d.mo}|${i}`} id={first ? `delayed-${d.key}` : undefined} className="border-t scroll-mt-24">
+                      <td className="p-2 whitespace-nowrap font-semibold"><Link prefetch={false} className="text-brand-ink hover:underline" href={traceHref({ mo: d.mo, line: LINE_OF_DASH[d.key] })}>{d.mo}</Link></td>
+                      <td className="p-2 whitespace-nowrap">{d.soi}</td>
+                      <td className="p-2" title={d.line !== LINE_OF_DASH[d.key] ? d.line : undefined}>{LINE_OF_DASH[d.key]}</td>
+                      <td className="p-2 tabnum">{fmt(d.planned)}</td>
+                      <td className="p-2 tabnum">{fmt(d.done)}</td>
+                      <td className="p-2 tabnum font-semibold">{fmt(d.left)}</td>
+                      <td className="p-2 whitespace-nowrap">{dueText(d.due)}</td>
+                      <td className="p-2 whitespace-nowrap">{typeof finish==="number" ? formatDate(isoOf(finish)) : "—"}</td>
+                      <td className="p-2 tabnum font-bold text-bad-fg">{d.daysLate ?? "—"}</td>
+                      <td className={`p-2 tabnum ${pctClass(d.achieved)}`}>{formatPercent(d.achieved)}</td>
+                      <td className="p-2 text-xs whitespace-nowrap"><span className="inline-flex items-center gap-1"><AlertTriangle size={12} className="text-bad-fg" aria-hidden />{d.why}</span></td>
+                      <td className="p-2 text-xs text-muted min-w-64">{d.open}</td>
+                    </tr>
+                  );
+                })}
+              </Table>
+            )}
+          </Section>
+        </div>
+      </details>
+      <div id="orders" className="scroll-mt-24">
+        <Section title="Management report" sub={`${dayName} · full day · ${scope}`}>
+          <ManagementReportView key={day} report={report} day={day} canEdit={!!user && userCan(user, "report.delays")} />
+        </Section>
+      </div>
     </DashFrame>
   );
+}
+
+async function Periods({ day }: { day: string }) {
+  const periods = day && await kpisOf(day).catch((e: unknown) => { userMessage(e, "load the dashboard KPIs"); return null; });
+  return periods ? <KpiTable periods={periods} /> : <p className="text-sm text-muted">KPIs unavailable for this day.</p>;
 }
 
 function Section({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {

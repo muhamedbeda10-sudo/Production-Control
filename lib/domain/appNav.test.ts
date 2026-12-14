@@ -23,6 +23,7 @@ describe("appNav: the approved map (spec #103)", () => {
 
   it("keeps what were menu entries as views of a page", () => {
     const views = (label: string) => appNav(owner, at("/tracker")).flatMap((s) => s.pages).find((p) => p.label === label)!.views.map((v) => v.label);
+    expect(views("Dashboard")).toEqual([]);
     expect(views("Closing")).toEqual(["Waiting", "Closed"]);
     expect(views("Plant Setup")).toEqual([]); // one view: the Workers list left in #628 phase 4
     expect(views("Planning library")).toEqual([]); // one view: the planner's Database left with ADR 0043 (#418)
@@ -104,8 +105,8 @@ describe("navHere: the section, page and view of an address", () => {
     expect(here(at("/tracker/find"))).toEqual(["tracking", "Plan Tracker", null]);
     expect(here(at("/shifts"))).toEqual(["tracking", "Shifts", "Attendance"]);
     expect(here(at("/shifts", { search: "view=downtime" }))).toEqual(["tracking", "Shifts", "Machine stops"]);
-    expect(here(at("/dashboard"))).toEqual(["tracking", "Dashboard", "Overview"]);
-    expect(here(at("/dashboard/management"))).toEqual(["tracking", "Dashboard", "Management report"]);
+    expect(here(at("/dashboard"))).toEqual(["tracking", "Dashboard", null]);
+    expect(here(at("/dashboard/management"))).toEqual(["tracking", "Dashboard", null]);
     expect(here(at("/inbox"))).toBeNull();
     expect(here(at("/"))).toBeNull();
   });

@@ -8,53 +8,14 @@ import { isoOf } from "@/lib/domain/dates";
 import type { SheetStyleInput } from "@/lib/domain/sheetStyle";
 import type { SheetDress } from "@/lib/domain/sheetBands";
 import { noteText } from "./delayNotes";
+import { monthLabel, monthValue } from "./engine/dates";
 import { cellNumber, cellText } from "./cells";
 
-export const MGMT_STATUSES = ["Delayed", "In Progress", "Completed"] as const;
-export type MgmtStatus = (typeof MGMT_STATUSES)[number];
-
-/** One MO on the report day. */
-export interface MgmtRow {
-  line: ProductLine;
-  /** The plan's own line word: TX, USS, PSS, MB. */
-  sub: string;
-  /** The plan row's own key (unique on the report). */
-  key: string;
-  /** The engine's MO key ("MO | SOI"): what a delay note is kept by; "" for a row with no FG (it takes no note). */
-  moKey: string;
-  so: string; soi: string; mo: string; product: string; fg: string;
-  status: MgmtStatus;
-  planned: number;
-  /** Whole units finished on the report day, by shift and in all. */
-  dayShift: number; nightShift: number; madeOnDay: number;
-  /** Whole units done to date. */
-  done: number;
-  /** Units supplied to Area 2 (the MTR) on the day and to date; null where the line has no supply stage (LV, MB). */
-  suppliedOnDay: number | null; suppliedToDate: number | null;
-  remaining: number;
-  /** Shares (0.85 = 85 %); null when the MO has no plan quantity. */
-  achievement: number | null; shortage: number | null;
-  /** Days, YYYY-MM-DD. `expected` only for a delayed MO; `expectedTyped` = typed on a note, else computed. */
-  due: string | null; expected: string | null; expectedTyped: boolean;
-  reason: string; action: string;
-}
-
-/** A line's headline: the Dashboard's figures of the line (every plan MO), the report day's output and supply. */
-export interface MgmtSummary {
-  line: ProductLine; name: string; none: boolean;
-  mos: number; completed: number; inProgress: number; delayed: number;
-  planned: number; done: number; remaining: number; achievement: number | null;
-  madeOnDay: number; madeDay: number; madeNight: number;
-  /** Units supplied to Area 2 on the day (TR); null for LV / MB. */
-  suppliedOnDay: number | null;
-}
-
-export interface MgmtLine { summary: MgmtSummary; rows: MgmtRow[] }
-export interface MgmtReport { lines: MgmtLine[] }
+import { isStatus, type MgmtReport, type MgmtRow, type MgmtStatus, type MgmtSummary } from "./managementRows";
+export * from "./managementRows";
 
 const DASH_OF: Record<ProductLine, DashLine> = { TR: "TX", LV: "LV", MB: "MB" };
 const RANK: Record<MgmtStatus, number> = { Delayed: 0, "In Progress": 1, Completed: 2 };
-export const isStatus = (s: string): s is MgmtStatus => (MGMT_STATUSES as readonly string[]).includes(s);
 const dayOrNull = (v: unknown): string | null => { const n = cellNumber(v); return n === null ? null : isoOf(n); };
 /** The plan's MO cell: "-" (no MO yet) reads as none. */
 const moOf = (v: unknown): string => { const t = cellText(v); return t === "-" ? "" : t; };
@@ -89,10 +50,16 @@ function summaryOf(line: ProductLine, l: DashLineView, supplied: number): MgmtSu
 
 /** The report of a run (the report day's whole-day run): per line its headline and its MOs open or worked on the day,
  *  delayed first, then in progress, then completed, each in the plan's order. */
-export function managementReport(out: TrackOutput): MgmtReport {
-  const v = dashView(out, null);
+export function managementReport(out: TrackOutput, month: string | null = null): MgmtReport {
+  const v = dashView(out, month);
+  // Same eligibility and month spelling as the engine's month scopes (including Excel serial dates).
+  const inMonth = (o: OrderFigures) => {
+    if (!month) return true;
+    const serial = typeof o.planMonth === "number" ? o.planMonth : monthValue(o.planMonth);
+    return o.plannedQty > 0 && serial !== null && monthLabel(serial) === month;
+  };
   const rows = new Map<ProductLine, MgmtRow[]>(PRODUCT_LINES.map((l) => [l, []]));
-  for (const o of out.result.orders.filter((x) => x.showOpen).sort((a, b) => a.rank - b.rank)) {
+  for (const o of out.result.orders.filter((x) => x.showOpen && inMonth(x)).sort((a, b) => a.rank - b.rank)) {
     const line = screenLineOf(o.lineLabel);
     const r = line && rowOf(o, line);
     if (r) rows.get(r.line)!.push(r);
@@ -103,17 +70,6 @@ export function managementReport(out: TrackOutput): MgmtReport {
       rows: rows.get(line)!.sort((a, b) => RANK[a.status] - RANK[b.status]), // stable: the plan's order within a status
     })),
   };
-}
-
-/** The most consequential exceptions (brief phase 5, part 13): the Delayed MOs of the rows given (the active filters),
- *  longest past due first, then the larger share still to make; `daysLate` = calendar days past due on the report day. */
-export interface MgmtException { row: MgmtRow; daysLate: number | null }
-export function topExceptions(rows: readonly MgmtRow[], day: string, n = 5): MgmtException[] {
-  const late = (r: MgmtRow) => (r.due ? Math.round((Date.parse(day) - Date.parse(r.due)) / 86_400_000) : null);
-  const share = (r: MgmtRow) => (r.planned > 0 ? r.remaining / r.planned : 0);
-  return rows.filter((r) => r.status === "Delayed").map((row) => ({ row, daysLate: late(row) }))
-    .sort((a, b) => (b.daysLate ?? -1) - (a.daysLate ?? -1) || share(b.row) - share(a.row) || a.row.key.localeCompare(b.row.key))
-    .slice(0, n);
 }
 
 // ---------- the Excel file (the same rows; exports keep ISO days, lib/domain/format.ts) ----------

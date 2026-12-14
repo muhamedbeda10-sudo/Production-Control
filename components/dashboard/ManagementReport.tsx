@@ -3,75 +3,107 @@
 import { useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
 import { CalendarClock, PenLine } from "lucide-react";
-import { FilterBar, FilterSelect, useSavedFilter } from "@/components/FilterControls";
+import { FilterSelect, ResetFilters, SearchBox, useSavedFilter } from "@/components/FilterControls";
 import { LinePicker } from "@/components/LinePicker";
-import { UrlDateSlicer } from "@/components/UrlDateSlicer";
-import { Button, DateInput, Field, FormError, IconButton, Input, Kpi, KpiStrip, Note, Select } from "@/components/primitives";
-import { EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
+import { matchesOrder } from "@/lib/tracking/dashboardInsights";
+import { Button, DateInput, Field, FormError, IconButton, Input, Note, Select } from "@/components/primitives";
+import { TableEmpty, TableFrame } from "@/components/DataTable";
 import { Badge, type BadgeTone } from "@/components/Badge";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { OrderLink, Soi, pctClass } from "@/components/ui";
 import { saveDelayNoteAction } from "@/app/dashboard/management/actions";
-import { DAY_PRESETS, slicerMax, slicerMin } from "@/lib/domain/dateSlicer";
 import { DELAY_REASONS, RECOVERY_MAX, delayReasonOf, type DelayReason } from "@/lib/domain/delayNotes";
 import { formatDate, formatPercent, formatQty } from "@/lib/domain/format";
 import { lineParam, type ProductLine } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";
-import { MGMT_STATUSES, isStatus, topExceptions, type MgmtLine, type MgmtReport, type MgmtRow, type MgmtStatus } from "@/lib/tracking/managementReport";
-
-// The Management report's page body (spec #511): the day, a line and a status filter, then each line on its own: its
-// headline and its MOs. Display only: every figure is the engine's (lib/tracking/managementReport.ts); the one input is a
-// delayed MO's note, saved by app/dashboard/management/actions.ts.
+import { MGMT_STATUSES, isStatus, topExceptions, type MgmtLine, type MgmtReport, type MgmtRow, type MgmtStatus } from "@/lib/tracking/managementRows";
 
 const STATUS_TONE: Record<MgmtStatus, BadgeTone> = { Delayed: "danger", "In Progress": "info", Completed: "success" };
 const STATUS_WORD: Record<MgmtStatus, string> = { Delayed: "Delayed", "In Progress": "In progress", Completed: "Completed" };
 /** The line's name as text, in an ink of its colour that reads in both themes (the Dashboard's). */
 const lineInk = (l: ProductLine) => `var(--line-${l.toLowerCase()}-ink)`;
 const fig = formatQty;
-/** A line's Plan Tracker on its open orders ("") or all of them ("all"), every saved filter named (the Dashboard's links). */
-const trackerOf = (line: ProductLine, status: "" | "all") => `/tracker?${new URLSearchParams({ line, month: "", status, stage: "", ...(status ? { closed: "1" } : {}) })}`;
 /** A figure that opens the rows behind it. */
 const Go = ({ href, children }: { href: string; children: React.ReactNode }) => <Link prefetch={false} href={href} className="hover:underline">{children}</Link>;
 
-export function ManagementReportView({ report, day, days, today, canEdit, kpis }: {
+function useOrderFilters() {
+  const [lineRaw, setLine] = useSavedFilter("mgmt.line");
+  const [statusRaw, setStatus] = useSavedFilter("mgmt.status");
+  const [reason, setReason] = useSavedFilter("mgmt.reason");
+  const [q, setQ] = useSavedFilter("mgmt.q");
+  const line: ProductLine | "" = lineParam(lineRaw) ?? "";
+  const status = isStatus(statusRaw) || statusRaw === "recovery" ? statusRaw : "";
+  const reset = () => { setLine(""); setStatus(""); setReason(""); setQ(""); };
+  return { line, setLine, status, setStatus, reason, setReason, q, setQ, reset } as const;
+}
+
+export function DelayChart({ groups, missing, scope }: {
+  groups: [string, number][]; missing: number; scope: string;
+}) {
+  const { reset, setStatus, setReason } = useOrderFilters();
+  const show = (status: string, reason = "") => {
+    reset();
+    setStatus(status);
+    setReason(reason);
+    document.getElementById("orders")?.scrollIntoView({ block: "start" });
+  };
+  const count = groups.reduce((n, [, size]) => n + size, 0);
+  return (
+    <section className="dash-plan" aria-label="Delay reasons">
+      <div className="flex justify-between items-baseline gap-2">
+        <h2 className="font-bold text-sm">Delay reasons</h2>
+        <button className="text-xs font-semibold text-brand-ink hover:underline" disabled={!count}
+          onClick={() => show("Delayed")}>{fig(count)} delayed MOs</button>
+      </div>
+      {count ? <div className="grid gap-2 max-h-44 overflow-auto">
+        {groups.map(([reason, n]) => (
+          <button className="reason-bar text-xs text-start" type="button" key={reason} onClick={() => show("Delayed", reason)}>
+            <span className="flex justify-between gap-2"><span className="truncate">{reason}</span><b>{fig(n)}</b></span>
+            <span className="target-track block"><span style={{ width: (n / count * 100) + "%", background: "var(--viz-2)" }} /></span>
+          </button>
+        ))}
+      </div> : <p className="text-sm text-muted">No delayed orders in this plan.</p>}
+      <div className="mt-auto space-y-1 text-xs text-muted">
+        {missing > 0 && <button className="text-bad-fg font-semibold hover:underline" onClick={() => show("recovery")}>
+          {fig(missing)} missing a reason or recovery plan →
+        </button>}
+        <p>{scope} · full day</p>
+      </div>
+    </section>
+  );
+}
+
+export function ManagementReportView({ report, day, canEdit }: {
   report: MgmtReport;
-  /** The week's and month's KPIs (a server-rendered table), shown under the day. */
-  kpis?: React.ReactNode;
   day: string;
-  /** The recorded days, newest first. */
-  days: string[];
-  today: string;
   canEdit: boolean;
 }) {
-  const [lineRaw, setLine] = useSavedFilter("mgmt.line");
-  const line = lineParam(lineRaw) ?? "";
-  const [statusRaw, setStatus] = useSavedFilter("mgmt.status");
-  const status = isStatus(statusRaw) ? statusRaw : "";
+  const { line, setLine, status, setStatus, reason, setReason, q, setQ, reset } = useOrderFilters();
   const [editing, setEditing] = useState<MgmtRow | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const total = report.lines.reduce((n, l) => n + l.rows.length, 0);
   const shown = report.lines.filter((l) => !line || l.summary.line === line)
-    .map((l) => ({ ...l, rows: status ? l.rows.filter((r) => r.status === status) : l.rows }));
+    .map((l) => ({ ...l, rows: l.rows.filter((r) => matchesOrder(r, status, reason, q)) }));
   const count = shown.reduce((n, l) => n + l.rows.length, 0);
-  const reset = () => { setLine(""); setStatus(""); };
-
+  const filtered = !!(line || status || reason || q);
   return (
     <>
-      <FilterBar count={count} total={total} onReset={reset} hasActive={!!(line || status)}
-        head={<UrlDateSlicer inline encoding="day" mode="day" label="Day" from={day} to={day} today={today} presets={DAY_PRESETS} marks={days}
-          min={slicerMin(DAY_PRESETS, today, days.at(-1), day)} max={slicerMax(today, days[0], day)} />}>
+      <div className="flex items-center flex-wrap gap-2">
+        <SearchBox value={q} onChange={setQ} placeholder="MO, SOI, product or FG…" />
         <LinePicker mode="filter" label="Line" value={line} onChange={setLine} />
-        <FilterSelect label="Status" value={status} onChange={setStatus} options={MGMT_STATUSES.map((s) => ({ value: s, label: STATUS_WORD[s] }))} />
-      </FilterBar>
+        <FilterSelect label="Status" value={status} onChange={(v) => { setStatus(v); setReason(""); }}
+          options={[...MGMT_STATUSES.map((s) => ({ value: s, label: STATUS_WORD[s] })), { value: "recovery", label: "Needs follow-up" }]} />
+        {reason && <Button variant="ghost" size="sm" onClick={() => setReason("")}>{reason} ×</Button>}
+        {filtered && <ResetFilters onReset={reset} />}
+        <span className="ms-auto text-xs text-muted tabnum" aria-live="polite">{fig(count)} of {fig(total)} rows</span>
+      </div>
       <Note msg={msg} />
-      <TopExceptions rows={shown.flatMap((l) => l.rows)} day={day} onAll={() => setStatus("Delayed")} />
-      {kpis}
-      {shown.map((l) => <LineReport key={l.summary.line} l={l} day={day} filtered={!!status} canEdit={canEdit} onEdit={(r) => { setMsg(null); setEditing(r); }}
-        onDelayed={() => { setLine(l.summary.line); setStatus("Delayed"); }} />)}
-      <p className="text-xs text-muted text-center">
-        Every figure is the engine&apos;s, from the recorded papers and the MTR, whole day (day + night shift) of {formatDate(day)}. The rows: the MOs open on the day and those worked or noted on it, delayed first.
-      </p>
+      <TopExceptions rows={shown.flatMap((l) => l.rows)} day={day} onAll={() => { reset(); setStatus("Delayed"); }} />
+      {shown.filter(l => l.rows.length).map((l) => <LineReport key={l.summary.line} l={l} day={day} canEdit={canEdit}
+        onEdit={(r) => { setMsg(null); setEditing(r); }} />)}
+      {!count && <TableEmpty framed title={filtered ? "No matching orders" : "No open orders for this day"} />}
+      <p className="text-xs text-muted text-center">Open orders and orders worked or noted on {formatDate(day)} · both shifts · delayed first</p>
       {editing && (
         <DelayNoteModal row={editing} day={day} onClose={() => setEditing(null)}
           onSaved={() => { setMsg({ ok: true, text: `${editing.mo || editing.moKey}: the delay note is saved.` }); setEditing(null); }} />
@@ -80,26 +112,13 @@ export function ManagementReportView({ report, day, days, today, canEdit, kpis }
   );
 }
 
-function LineReport({ l, day, filtered, canEdit, onEdit, onDelayed }: { l: MgmtLine; day: string; filtered: boolean; canEdit: boolean; onEdit: (r: MgmtRow) => void; onDelayed: () => void }) {
+function LineReport({ l, day, canEdit, onEdit }: { l: MgmtLine; day: string; canEdit: boolean; onEdit: (r: MgmtRow) => void }) {
   const s = l.summary, tr = s.suppliedOnDay !== null, id = `mgmt-${s.line}`;
-  const cols = tr ? 14 : 13;
   return (
     <section className="space-y-2" aria-labelledby={id}>
       <h2 id={id} className="flex flex-wrap items-baseline gap-x-2 text-sm font-bold" style={{ color: lineInk(s.line) }}>
-        {s.name}<span className="text-xs font-normal text-muted">{fig(l.rows.length)} MO{l.rows.length === 1 ? "" : "s"} {filtered ? "shown · figures below cover the entire line" : "on this report"}</span>
+        {s.name}<span className="text-xs font-normal text-muted">{fig(l.rows.length)} MO{l.rows.length === 1 ? "" : "s"}</span>
       </h2>
-      {s.none ? <p className="text-sm text-muted">No {s.name.toLowerCase()} planned.</p> : (
-        <KpiStrip tight label={`${s.name} on ${formatDate(day)}`}>
-          <Kpi label="Plan MOs" value={<Go href={trackerOf(s.line, "all")}>{fig(s.mos)}</Go>} sub={`${fig(s.completed)} completed · ${fig(s.inProgress)} in progress`} />
-          <Kpi label="Delayed" tone={s.delayed ? "text-bad-fg" : ""} sub="MOs past their plan day: the list below"
-            value={s.delayed ? <button type="button" className="hover:underline" onClick={onDelayed}>{fig(s.delayed)}</button> : fig(0)} />
-          <Kpi label="Made on the day" value={<Go href={`/log?${new URLSearchParams({ day, lineOf: s.line })}`}>{fig(s.madeOnDay)}</Go>} sub={`Day ${fig(s.madeDay)} · Night ${fig(s.madeNight)}`} />
-          {tr && <Kpi label="Supplied to Area 2 (pcs)" value={<Go href={`/log/mtr?${new URLSearchParams({ from: day, to: day })}`}>{fig(s.suppliedOnDay)}</Go>} sub="pieces on the MTR that day, every item" />}
-          <Kpi label="Done to date" value={<Go href={trackerOf(s.line, "all")}>{fig(s.done)}</Go>} sub={`of ${fig(s.planned)} planned`} />
-          <Kpi label="Remaining" value={<Go href={trackerOf(s.line, "")}>{fig(s.remaining)}</Go>} sub="planned − done" />
-          <Kpi label="Achievement" value={<Go href={trackerOf(s.line, "all")}>{formatPercent(s.achievement)}</Go>} sub="average progress of all components" />
-        </KpiStrip>
-      )}
       <TableFrame card>
         <table className="erp-table grid-lines w-full border-collapse">
           <caption className="sr-only">{s.name}: each MO on {formatDate(day)}</caption>
@@ -122,7 +141,6 @@ function LineReport({ l, day, filtered, canEdit, onEdit, onDelayed }: { l: MgmtL
             </tr>
           </thead>
           <tbody>
-            {l.rows.length === 0 && <EmptyRow span={cols}><TableEmpty title={filtered ? "No MO of this status" : "No open MO on this day"} /></EmptyRow>}
             {l.rows.map((r) => (
               <tr key={r.key}>
                 <td><Badge tone={STATUS_TONE[r.status]}>{STATUS_WORD[r.status]}</Badge></td>
@@ -218,13 +236,11 @@ function DelayNoteModal({ row, day, onClose, onSaved }: { row: MgmtRow; day: str
 /** The five most consequential exceptions under the filters (brief phase 5): the Delayed MOs longest past due first. */
 function TopExceptions({ rows, day, onAll }: { rows: MgmtRow[]; day: string; onAll: () => void }) {
   const top = topExceptions(rows, day);
-  const all = rows.filter((r) => r.status === "Delayed").length;
   if (!top.length) return null;
   return (
-    <section className="space-y-2" aria-labelledby="mgmt-top">
-      <h2 id="mgmt-top" className="text-sm font-bold">Top {top.length} exceptions
-        <Button variant="ghost" size="sm" className="ms-3" onClick={onAll}>All {all} delayed MOs</Button>
-      </h2>
+    <details className="dashboard-detail">
+      <summary>Top {top.length} exceptions · longest overdue</summary>
+      <Button variant="ghost" size="sm" onClick={onAll}>All delayed MOs</Button>
       <TableFrame card enlarge={false}>
         <table className="erp-table grid-lines w-full border-collapse">
           <caption className="sr-only">The delayed MOs longest past due, under the filters</caption>
@@ -237,7 +253,6 @@ function TopExceptions({ rows, day, onAll }: { rows: MgmtRow[]; day: string; onA
               <th scope="col">Cause</th>
               <th scope="col" className="max-sm:hidden">Corrective action</th>
               <th scope="col" title="The expected completion: typed on the delay note, else the engine's">Deadline</th>
-              <th scope="col" className="max-md:hidden" title="Not recorded in the app">Owner</th>
             </tr>
           </thead>
           <tbody>
@@ -250,12 +265,11 @@ function TopExceptions({ rows, day, onAll }: { rows: MgmtRow[]; day: string; onA
                 <td className="text-xs">{r.reason || <span className="text-muted">No reason typed</span>}</td>
                 <td className="max-sm:hidden text-xs">{r.action || <span className="text-muted">—</span>}</td>
                 <td className="tabnum">{formatDate(r.expected)}</td>
-                <td className="max-md:hidden text-xs text-muted">Not available</td>
               </tr>
             ))}
           </tbody>
         </table>
       </TableFrame>
-    </section>
+    </details>
   );
 }

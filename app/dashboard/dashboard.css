@@ -1,0 +1,18 @@
+.trend-toggle { padding: 3px 9px; border-radius: var(--r-sm); color: var(--muted); font-size: var(--fs-xs); font-weight: 650; }
+.trend-toggle[aria-pressed=true] { background: color-mix(in srgb, var(--brand-ink) 12%, transparent); color: var(--brand-ink); }
+.trend-plot { flex: 1; min-height: 165px; display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); background: repeating-linear-gradient(to top, var(--border) 0 1px, transparent 1px 25%) 0 0 / 100% calc(100% - 25px) no-repeat; }
+.trend-bar { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.trend-bar small { color: var(--muted); font-size: 11px; line-height: 21px; }
+.trend-bar span { width: min(54%, 36px); border-radius: 4px 4px 0 0; }
+.trend-bar:enabled:hover, .trend-toggle:hover, .reason-bar:hover { background-color: var(--surface-2); }
+.target-track { margin-block: 5px; height: 7px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
+.target-track span { display: block; height: 100%; border-radius: inherit; }
+.dashboard-detail { min-width: 0; border: 1px solid var(--border); background: var(--surface); border-radius: var(--r-lg); padding: 12px 16px; }
+.dashboard-detail > summary { font-weight: 650; font-size: var(--fs-sm); cursor: pointer; }
+.dashboard-detail[open] > summary { margin-bottom: 16px; }
+.dash [id].scroll-mt-24 { scroll-margin-top: calc(var(--bar-h) + 14px); }
+#orders .erp-table :is(th,td) { padding-inline: 8px; }
+@media (max-width: 639px) {
+  .trend-bar, .trend-toggle { font-size: 12px; }
+  .trend-bar small { font-size: 10px; }
+}

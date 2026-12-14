@@ -29,7 +29,7 @@ export const FILTER_PARAMS = {
   // Trace's landing: the active BoMs (#536)
   trace: { q: "q", state: "state", plan: "in" },
   // the Dashboard's Management report (#511); its day is ?day= (the date filter's own)
-  mgmt: { line: "lineOf", status: "status" },
+  mgmt: { line: "lineOf", status: "status", q: "q", reason: "reason" },
   // Admin › Planning library's table (its table and model are ?table=&model=, the server's own)
   library: { q: "q", kind: "kind", pick: "pick" },
 } as const satisfies Record<string, Record<string, string>>;

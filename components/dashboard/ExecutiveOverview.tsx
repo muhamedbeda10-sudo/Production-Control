@@ -15,7 +15,7 @@ const HOW = {
   kits: "Σ min(balance due, kits made and not yet transferred) ÷ Σ balance due, orders due today to the end of the 3 working days; each kit counted once.",
 };
 
-export async function ExecutiveOverview() {
+export async function ExecutiveOverview({ reportDay, month }: { reportDay: string; month: string | null }) {
   const [d, ready] = await Promise.all([
     engineDelivery().catch((e: unknown) => { userMessage(e, "work out the executive overview"); return null; }),
     engineAssemblyReadiness().catch(() => null),
@@ -42,6 +42,9 @@ export async function ExecutiveOverview() {
         <tbody>
           {d.lines.map((l) => {
             const b = blockerOf(l.line);
+            const overdue = <><b className="text-bad-fg">{formatQty(l.overdue.qty)}</b> <span className="text-xs text-muted">{l.overdue.mos} MOs · oldest {formatDate(l.overdue.oldestDue)}</span></>;
+            // An all-lines, live risk figure must never open a historical or month-limited list.
+            const canDrill = reportDay === d.asOf && !month;
             return (
               <tr key={l.line}>
                 <th scope="row" className="font-semibold">{LINE_LABEL[l.line]}</th>
@@ -51,7 +54,9 @@ export async function ExecutiveOverview() {
                     : <><b>{formatPercent(l.onTime.pct)}</b> <span className="text-xs text-muted">{formatQty(l.onTime.onTime)} of {formatQty(l.onTime.qtyDue)} · {l.onTime.covered} of {l.onTime.lines} oven-day lines in full</span></>}
                 </td>
                 <td className="tabnum">
-                  {l.overdue.mos ? <Link prefetch={false} href={`#delayed-${l.line === "TR" ? "TX" : l.line}`}><b className="text-bad-fg">{formatQty(l.overdue.qty)}</b> <span className="text-xs text-muted">{l.overdue.mos} MOs · oldest {formatDate(l.overdue.oldestDue)}</span></Link> : "0"}
+                  {!l.overdue.mos ? "0" : canDrill
+                    ? <Link prefetch={false} href={`/dashboard?day=${reportDay}&lineOf=${l.line}&status=Delayed#orders`}>{overdue}</Link>
+                    : overdue}
                 </td>
                 <td className="tabnum">
                   <b>{formatQty(l.atRisk.qty)}</b> <span className="text-xs text-muted">{l.atRisk.mos} MOs{l.atRisk.unassessed ? ` · ${formatQty(l.atRisk.unassessed)} unassessed` : ""}</span>
