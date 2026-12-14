@@ -4,6 +4,8 @@ import clroot as _CLR  # D059 portable paths
 import pandas as pd, json, math, re, collections, openpyxl, os
 import nesting
 import machines as MC      # the columns of a profile line (ADR 0071)
+import nest_dxf     # stdlib + shapely only (ezdxf is imported inside to_dxf)
+import day_summary
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter as CL
@@ -18,7 +20,7 @@ DAYS = list(S.keys())
 # when the build makes only some of them. L.pkl holds the rows of all of them; the nesting walks through them and gives back the
 # days made, and everything written here is of DAYS
 WEEK_DAYS = list(nesting.week_sched(S))
-DL = {'Tue 01-Dec': 'Tue 01-Dec-2026', 'Wed 02-Dec': 'Wed 02-Dec-2026', 'Thu 03-Dec': 'Thu 03-Dec-2026'}
+DL = {d: nest_dxf.day_label(d) for d in WEEK_DAYS}      # the day labels of this plan (D184: of every day of its week)
 ORDER_M = {'MS HR': 0, 'GI': 1, 'SS': 2, 'Aluzinc': 3, 'Aluminium': 4}
 ASSY_ORDER = ['CF', 'TC', 'TN', 'CB']
 F = 'Arial'; B = Font(name=F, bold=True); N = Font(name=F); HF = Font(name=F, bold=True, color='FFFFFF')
@@ -29,15 +31,17 @@ CEN = Alignment(horizontal='center', vertical='center', wrap_text=True); LEFT = 
 NUM2 = '0.00;-0.00;"-"'; NUM0 = '0;-0;"-"'; GEN = 'General;-General;"-"'
 SEL = 'SEL_BOM'
 VER = os.environ.get('PLAN_VER', 'v2.5')
-PULL = os.environ.get('NEST', '1') == '1'      # D036: a nested build pulls ahead (Repeat + fill, the one way, ADR 0073)
+NEST = os.environ.get('NEST', '0') == '1'      # the build nests (Generate nesting); else quantities only, no nesting (Beda 02-12)
+PULL = NEST      # D036: a nested build pulls ahead (Repeat + fill, the one way, ADR 0073)
+DAYTXT = os.environ.get('PLAN_DAYTXT', 'Thu 03-Dec-2026'); ISSUE = os.environ.get('PLAN_ISSUE', '02-Dec-2026')      # the title's days + issue date (run_thu.py)
 OUTDIR = os.environ.get('PLAN_OUT', _CLR.CL + '/90_Plans/TX_out')
 os.makedirs(OUTDIR, exist_ok=True)
 def tf(t): return int(t) if float(t).is_integer() else float(t)
 def sz(s): return s.replace('x', ' x ')
 def head(ws, t2, filt=True):
-    ws['A1'] = f'TRANSFORMER CUTTING PLAN - WEEK 48 ({VER}, BOM based)'; ws['A1'].font = Font(name=F, bold=True, size=14)
+    ws['A1'] = f'TRANSFORMER CUTTING PLAN - {DAYTXT.upper()} ({VER}, BOM based)'; ws['A1'].font = Font(name=F, bold=True, size=14)
     ws['A2'] = t2; ws['A2'].font = B
-    ws['A3'] = 'Department: Cutting - Steel Fabrication    |    Issue date: 01-Dec-2026'; ws['A3'].font = Font(name=F, color='595959')
+    ws['A3'] = f'Department: Cutting - Steel Fabrication    |    Issue date: {ISSUE}'; ws['A3'].font = Font(name=F, color='595959')
     if filt:
         ws['A4'] = f'="BOM filter: "&{SEL}&"   (choose the BOM on the Summary sheet, cell C5)"'; ws['A4'].font = Font(name=F, bold=True, color='C00000')
 def hdr(ws, r, vals, c0=1):
@@ -67,7 +71,7 @@ SORTK = ['day', 'machine', 'o', 'thk', 'size', 'model', 'mo', 'assy', 'part']
 DKEY = lambda c: c.map({d: i for i, d in enumerate(WEEK_DAYS)}) if c.name == 'day' else c
 L_base = L.copy(); L_base.to_pickle('L_base.pkl')
 nesting.PROGRESS = True                 # #377 where the nesting is, in the build log
-BL, L, PULLS = nesting.build(L, pull=PULL, days=DAYS)
+BL, L, PULLS = nesting.build(L, pull=PULL, days=DAYS) if NEST else nesting.no_nest(L, days=DAYS)
 nesting.progress('drawings, DXF files and the workbook')
 # the pull ledger of a build of some days (D184): CUTS = the pieces cut on a day made (the pull rows of the day sheets); EARLY = the
 # pieces of a day made that an EARLIER day of the week plan cuts and this build does not make: not on the day sheet, flagged
@@ -103,8 +107,8 @@ ISS = L.groupby(['day', 'machine', 'mat', 'thk', 'size'], sort=False).sheets.sum
 ISS['n'] = ISS.sheets.apply(lambda x: math.ceil(round(x, 2) - 1e-9) if x > 0 else 0)
 ISS['o'] = ISS.mat.map(ORDER_M)
 UNITS = pd.DataFrame([dict(day=d, **u) for d, v in S.items() for u in v])
-from tracker import sets_by_day
-SETS = sets_by_day(S)
+_SP = pd.read_csv('sets_plan.csv')      # complete sets per model + day from the demand file (make_demand.py; blank = finished)
+SETS = _SP[_SP.day.isin(DAYS)][['model', 'day', 'sets']].reset_index(drop=True)
 
 models = list(UNITS.groupby('model').units.sum().sort_values(ascending=False).index)
 models += sorted(set(L.model) - set(models))      # D184: a model whose only pieces here are pulled from a later day that is not made (0 sets)
@@ -175,7 +179,7 @@ LI.sheet_state = 'hidden'
 wb.defined_names[SEL] = DefinedName(SEL, attr_text="Summary!$C$5")
 
 # ---------------- Summary ----------------
-head(ws, 'Tue 01-Dec-2026 to Thu 03-Dec-2026', filt=False)
+head(ws, DAYTXT, filt=False)
 ws['A5'] = 'Select BOM  ▼'; ws['A5'].font = Font(name=F, bold=True, size=12)
 ws['C5'] = 'All'; ws['C5'].font = Font(name=F, bold=True, size=12); ws['C5'].fill = SELF; ws['C5'].border = BOX; ws['C5'].alignment = CEN
 ws.merge_cells('A5:B5')
@@ -217,7 +221,7 @@ widths(ws, [16, 18, 18, 18, 18, 12, 28])
 ws.freeze_panes = 'A6'
 
 # ---------------- Units Summary ----------------
-head(wu, 'Units to cut - Tue 01-Dec-2026 to Thu 03-Dec-2026')
+head(wu, f'Units to cut - {DAYTXT}')
 r = 6; hdr(wu, r, ['Assy', 'Assembly'] + [DL[d] for d in DAYS] + ['Total']); r += 1
 NAMES = {'TN': 'Tank', 'CB': 'Cable Box', 'TC': 'Top Cover', 'CF': 'Core Frame'}
 for a in ['TN', 'CB', 'TC', 'CF']:
@@ -293,8 +297,7 @@ def view(w, r, dsheet, n_rows, key0, cols, fmts, nkey, txtcols=('K',), mocol='E'
         rowfmt(w, r, fmts); r += 1
     if r > r0: w.conditional_formatting.add(f'A{r0}:{CL(NC)}{r - 1}', FormulaRule(formula=[f'AND($A{r0}<>"",MOD($A{r0},2)=0)'], fill=ZEBRA))
     return r0, r
-TABS = nesting.add_to_workbook(wb, BL, os.path.join(OUTDIR, 'nest_img'), DL, dict(B=B, N=N, RED=RED, LINK=LINKF, TOT=TOT, WARN=WARN, hdr=hdr, put=put2, widths=widths), CUTS, RM, EARLY)
-import nest_dxf     # stdlib + shapely only (ezdxf is imported inside to_dxf)
+TABS = {} if not NEST else nesting.add_to_workbook(wb, BL, os.path.join(OUTDIR, 'nest_img'), DL, dict(B=B, N=N, RED=RED, LINK=LINKF, TOT=TOT, WARN=WARN, hdr=hdr, put=put2, widths=widths), CUTS, RM, EARLY)
 _dd = os.path.join(OUTDIR, 'nest_dxf')
 try:        # Beda 08-12: one cut-ready DXF per layout beside the drawings (nest_dxf.py); a failure here never stops the plan
     nest_dxf.write_all(BL, _dd, nesting.outlines(), DL)
@@ -372,10 +375,6 @@ for d in DAYS:
 # visible order: Summary, Units Summary, days, then hidden data
 wb.move_sheet('Units Summary', offset=-(len(DAYS)))
 # Build info: same inputs -> same plan (D035). Input file hashes + plan / nesting fingerprints.
-def _spv():
-    try:
-        import importlib.metadata as im; return im.version('spyrrow')
-    except Exception: return 'not installed'
 def _shv():
     try:
         import shapely; return shapely.__version__
@@ -390,11 +389,10 @@ INPUTS = [_CLR.CL + '/10_TX_Library/tx_cut_parts.csv', _CLR.CL + '/10_TX_Library
           nesting.NP.PATH,                                       # D164 operator pattern library
           _CLR.INPUTS + '/uploads/ebf36c8a-a860-4372-aac5-4808d0c02912', 'sched.json', 'sched_week.json', 'L_base.pkl']
 rr = 4
-for k_, v_ in [('Plan version', VER)] + ([('Days made, of the plan of (D184)', f"{', '.join(DAYS)}  of  {', '.join(WEEK_DAYS)}")] if WEEK_DAYS != DAYS else []) + [('Pull-ahead (D036)', 'on' if PULL else 'off'), ('Plan fingerprint (all Bodor rows)', FP_PLAN), ('Nesting fingerprint (all placements)', FP_NEST), ('Nesting engine (NR15, D048 / D060)', nesting.ENGINE + (' (best of true shapes + rectangles per block)' if nesting.ENGINE == 'sparrow' else
-                                                                 ' (hybrid true shapes vs rectangles per block, fewer sheets wins)' if nesting.ENGINE == 'hybrid' else '')),
-              ('spyrrow version', _spv()), ('shapely version', _shv()), ('Sparrow seed / evaluations (NR16 / NR17)', (f"{nesting._NSCFG.seed} / {nesting._NSCFG.evals}" if nesting.ENGINE == 'sparrow' else '-')),
-              ('Hybrid: Nestbolt version / seconds / seed (NR25 / NR22 / NR24)', (f"{nesting._NBV} / {nesting._NSCFG.seconds:g} / {nesting._NSCFG.seed}" if nesting.ENGINE == 'hybrid' else '-')),
-              ('True-shape blocks drawn / total', f"{sum(1 for b_ in BL if b_['bins'] and b_['bins'][0].placed and getattr(b_['bins'][0].placed[0], 'geom', None) is not None)} / {len(BL)}"),
+for k_, v_ in [('Plan version', VER)] + ([('Days made, of the plan of (D184)', f"{', '.join(DAYS)}  of  {', '.join(WEEK_DAYS)}")] if WEEK_DAYS != DAYS else []) + [('Pull-ahead (D036)', 'on' if PULL else 'off'), ('Plan fingerprint (all Bodor rows)', FP_PLAN), ('Nesting fingerprint (all placements)', FP_NEST), ('Nesting engine (NR15, D060)', (nesting.ENGINE + (' (hybrid true shapes vs rectangles per block, fewer sheets wins)' if nesting.ENGINE == 'hybrid' else '')) if NEST else 'off (Beda 02-12: no nesting in this plan)'),
+              ('shapely version', _shv()),
+              ('Hybrid: Nestbolt version / seconds / seed (NR25 / NR22 / NR24)', (f"{nesting._NBV} / {nesting._NSCFG.seconds:g} / {nesting._NSCFG.seed}" if NEST and nesting.ENGINE == 'hybrid' else '-')),
+              ('True-shape blocks drawn / total', f"{sum(1 for b_ in BL if b_['bins'] and b_['bins'][0].placed and getattr(b_['bins'][0].placed[0], 'geom', None) is not None)} / {len(BL)}" if NEST else 'off (Beda 02-12: no nesting in this plan)'),
               ('Nest settings (D072): ' + ' / '.join(nesting.NM.KEYS), ' / '.join(nesting.NSET[k_] for k_ in nesting.NM.KEYS)),
               ('Nest settings source', '; '.join(f"{k_}: {nesting.NSET_SRC[k_]}" for k_ in nesting.NM.KEYS)),
               ('Repeat layouts used (blocks)', f"{sum(1 for b_ in BL if (b_.get('nest_choice') or {}).get('layout', 'hybrid') != 'hybrid')} / {len(BL)}")] + \
@@ -420,7 +418,7 @@ if os.path.exists('capacity.json'):
         put(BI, rr, [k_, v_]); rr += 1
 widths(BI, [44, 40])
 json.dump(dict(plan=FP_PLAN, nest=FP_NEST, pull=PULL), open('fingerprint.json', 'w', newline='\n'))
-order_ = ['Summary', 'Units Summary'] + DAYS + ['Nesting', 'Remnants'] + [b_['tab'] for b_ in BL] + ['Build info']
+order_ = ['Summary', 'Units Summary'] + DAYS + (['Nesting', 'Remnants'] if NEST else []) + [b_['tab'] for b_ in BL] + ['Build info']
 wb._sheets = [wb[n_] for n_ in order_] + [x for x in wb._sheets if x.title not in order_]
 # D050 print setup: A4, fit to page width, page numbers; day sheets landscape with the title rows on every page
 from openpyxl.worksheet.page import PageMargins
@@ -436,6 +434,8 @@ for ws_ in wb.worksheets:
     elif ws_.title in DAYS: printset(ws_, title_rows='1:2')
     elif ws_.sheet_state == 'visible': printset(ws_, title_rows=None)
 BI.sheet_state = 'hidden'     # D050: technical sheet, not printed
+day_summary.add(wb, S)      # 'Finished today' beside each day's sheets to issue
+_r = BI.max_row + 1; BI.cell(_r, 1, 'Mode'); BI.cell(_r, 2, 'quantities only (no Bodor hours limit, no balance); ' + ('nesting = library engine (NR15 hybrid, D060), pull-ahead on' if NEST else 'no nesting') + '; sets from the demand file')
 wb.calculation.fullCalcOnLoad = True
 out = os.path.join(os.getcwd(), 'raw_plan.xlsx')
 wb.save(out); print('saved', out, 'rows', len(L), len(PR), len(FN))

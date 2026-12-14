@@ -60,7 +60,7 @@ Runs on the server only (Beda 10-12), inside Production-Control at https://atc.b
 ## Rules the app follows
 - Plans come only from the ONE build (`99_Scripts/tx/plan_build`) through the demand-file runner copied into
   `90_Plans/TX_APP_<date-time>_<demand>/`; parameters in its sched_params.json and the build's environment (the copy stays the engine's own text, ADR 0073).
-- Nesting ON = the build's engine (hybrid, D060); the copy's nonest.py no longer forces the old rectangle engine.
+- Nesting ON = the build's engine (hybrid, D060); nesting OFF = quantities only (`nesting.no_nest`, #644).
 - The app does not edit `99_Scripts`. Library CSVs change only through the database layer (audit + export + backup in
   `98_Backup/<date>_app_db/`); no editing screen yet.
 
