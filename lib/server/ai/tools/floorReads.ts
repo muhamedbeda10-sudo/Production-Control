@@ -4,6 +4,8 @@ import { parseRosterFilter, rosterDepts } from "@/lib/domain/roster";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { prisma } from "@/lib/db";
 import { getOpenCloseoutRows, type CloseoutOpenRow } from "@/lib/server/closeout";
+import { getDowntimeDay } from "@/lib/server/downtime";
+import { downtimeLabel } from "@/lib/domain/downtime";
 import { capped } from "./result";
 import type { ReadTool } from "./types";
 
@@ -89,4 +91,28 @@ export const getCloseoutOpenRowsTool: ReadTool<{ kind?: (typeof OPEN_KINDS)[numb
   },
 };
 
-export const FLOOR_READ_TOOLS = [getShiftHistoryTool, getCloseoutOpenRowsTool] as const;
+// ---------------------------------------------------- a day's machine stops (#633)
+
+export const getMachineStopsTool: ReadTool<{ day: string }> = {
+  kind: "read",
+  name: "get_machine_stops",
+  title: "Reading the day's machine stops",
+  access: "shifts.read",
+  description: "A day's machine stops as Shifts lists them (every stop that touches the day, the open ones first): id, machine code, department, start / end, still open, hours that day, reason; and the active machines a stop can be recorded on (code, department). Read it before propose_machine_stop (the machine's code) or propose_stop_end (the open stop's id).",
+  schema: { type: "object", additionalProperties: false, required: ["day"], properties: { day: { type: "string", format: "date", description: "The day, YYYY-MM-DD." } } },
+  status: () => "Reading the day's machine stops",
+  async run({ day }) {
+    const d = await getDowntimeDay(day);
+    return {
+      ok: true,
+      text: JSON.stringify({
+        day,
+        stops: d.rows.map((r) => ({ id: r.id, machine: r.machineCode, dept: r.dept, from: `${r.dateISO} ${r.startTime ?? ""}`.trim(), to: r.isOpen ? null : r.endTime ? `${r.endDateISO ?? r.dateISO} ${r.endTime}` : null, open: !!r.isOpen, hoursThatDay: r.dayHours, reason: downtimeLabel(r.reasonCode, r.reason) })),
+        machines: d.machines.map((m) => `${m.code} (${m.dept})`),
+      }),
+      links: [{ label: "Shifts", href: `/shifts?day=${day}` }],
+    };
+  },
+};
+
+export const FLOOR_READ_TOOLS = [getShiftHistoryTool, getCloseoutOpenRowsTool, getMachineStopsTool] as const;

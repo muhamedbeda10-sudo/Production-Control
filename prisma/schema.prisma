@@ -348,7 +348,6 @@ model Machine {
   sheetCuts   SheetCutLog[]
   crew        WorkerMachine[]
   planLines   CutPlanLine[]
-  partRecords PartRecord[]
   paperNames  PaperMachine[]
 
   @@index([dept])
@@ -1124,7 +1123,6 @@ model CutPlanLine {
   note        String?
   cutPcs      Int             @default(0) // pieces cut so far — the sum of its records
   carriedPcs  Int             @default(0) // pieces cut on a plan it replaced, counted here (decision 13)
-  partRecords PartRecord[]
 
   @@index([cutPlanId, day])
   @@index([machineId, day])
@@ -1224,46 +1222,6 @@ model CapScenario {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
-}
-
-// The ONE record of what a machine made, part by part (spec #124, phase 1:
-// cutting, the meter boxes' press, bending). Every way the floor records —
-// a plan line's pieces, a plan sheet ticked, the operator's own nest, a part
-// typed by hand — writes rows here; the machine plan, the trackers, the
-// reports and the planner's what's-left all read them, nothing is copied.
-// Never deleted: a correction is a row of minus the pieces — but for the
-// production desk's rows, which go with their desk line when it is taken
-// back, and an order's opening balance, replaced when it is typed again.
-model PartRecord {
-  id            Int                @id @default(autoincrement())
-  date          DateTime // the factory day it was made on (UTC midnight)
-  shift         String? // S9 day | S11 night, as the supervisor picked it (spec #130); null on older records
-  at            DateTime           @default(now())
-  stage         String // Cut | Press | Bend | Weld | ShotBlast | Paint (spec #124 decision 8; phase 1 writes Cut)
-  line          String             @default("TR") // TR | LV | MB
-  machineId     Int?
-  machine       Machine?           @relation(fields: [machineId], references: [id], onDelete: SetNull)
-  model         String // the BOM
-  mo            String             @default("")
-  item          String // the assembly (CF, TC, TN, CB…) or the LV product's kit
-  part          String? // the part as the plan or the BOM names it; empty for a unit record (welding on)
-  qty           Int // pieces; below 0 = a correction
-  // good = made right; reject = scrapped (back to what's left); repair = made
-  // and waiting on a repair (not done); repaired = a repair finished (done);
-  // returned = sent back from a later stage (back to what's left)
-  kind          String             @default("good")
-  source        String // planLine | planSheet | operatorNest | part | migrated
-  cutPlanLineId Int?
-  cutPlanLine   CutPlanLine?       @relation(fields: [cutPlanLineId], references: [id], onDelete: SetNull)
-  ref           String? // the plan sheet or the operator's nest Result it came from
-  note          String?
-  createdBy     String?
-
-  @@index([mo, item, stage])
-  @@index([machineId, date])
-  @@index([date])
-  @@index([cutPlanLineId])
-  @@index([model, item, part])
 }
 
 // The planning sheet's input tabs, row by row (app cutover from the sheet, 09-12, S1). The tracking engine
