@@ -54,8 +54,9 @@ export interface DataQuality {
   reconciliation: ConsistencyCheck[];
 }
 
-/** A Log row as the check reads it: its day (ISO), quantity, MO and stage; null for a blank (voided) row. */
-export interface DqLogRow { day: string; qty: number; mo: string; stage: string; part: string }
+/** A Log row as the check reads it: its day (ISO), quantity, MO and stage, and why it is off its part's route (#762,
+ *  lib/tracking/routingCheck.ts); null for a blank (voided) row. */
+export interface DqLogRow { day: string; qty: number; mo: string; stage: string; part: string; offRoute?: string | null }
 
 /** The MTR's state: its last sync run and what its counted rows hold that a person must look at. */
 export interface DqMtr {
@@ -125,6 +126,12 @@ export function dataQualityOf(x: DqInputs): DataQuality {
     add({ id: `row-not-counted:${i}`, severity: "critical", source: "Production papers", line: c?.line ?? "", mo: r.mo, stage: r.stage, qty: r.qty, unit: "pcs", day: r.day,
       what: `${r.qty} × ${r.part || "pieces"} at ${r.stage || "?"} not counted: ${c!.check}`, fix: "Fix or void the row on the Log", href: logHref(r.day) });
   });
+  // a row on a stage or machine off its part's route (Routing, #762): recorded and counted as it is
+  x.log.forEach((r, i) => {
+    if (!r?.offRoute) return;
+    add({ id: `off-route:${i}`, severity: "review", source: "Off route", line: x.logChecks[i]?.line ?? "", mo: r.mo, stage: r.stage, qty: r.qty, unit: "pcs", day: r.day,
+      what: `${r.qty} × ${r.part} at ${r.stage}: ${r.offRoute}`, fix: "Correct the machine or stage on the Log, or add it to the part's route (Planning library › Routing)", href: logHref(r.day) });
+  });
   for (const f of x.paperFlags) {
     add({ id: `paper-flag:${f.reason}:${f.row}`, severity: "review", source: "Production papers", line: f.line, mo: f.mo, model: f.bom, qty: f.pieces, unit: "pcs", day: f.day || null,
       what: `${f.reason}: ${f.detail}`, fix: f.reason === "Possible duplicate" ? "Void the copy on the Log" : "Correct the Parts # on the Log", href: logHref(f.day || null) });
@@ -191,6 +198,7 @@ export function dataQualityOf(x: DqInputs): DataQuality {
     note: x.papers ? `${x.papers.received} of ${x.papers.expected} expected papers of ${x.papers.day} recorded` : "No working day judged yet",
   });
   src("Attendance", { lastUpdate: null, effectiveDay: x.paperDay, total: null, note: "Department shifts with production and no attendance paper, newest paper day" });
+  src("Off route", { lastUpdate: null, effectiveDay: x.paperDay, total: x.log.filter(Boolean).length, note: "Rows on a stage or machine their part's route (Planning library › Routing) does not have" });
   src("Stage order", { lastUpdate: null, effectiveDay: x.paperDay, total: null, note: "An earlier stage recorded below a later one (a missing paper)" });
   src("Orders", { lastUpdate: null, effectiveDay: x.paperDay, total: x.orders.length, note: "Orders closed below their plan, above their plan, or with no stage detail" });
   src("Allocation", { lastUpdate: null, effectiveDay: x.paperDay, total: x.log.filter(Boolean).length, note: "Rows counted on no order (pieces only)" });

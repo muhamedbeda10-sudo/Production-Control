@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { LASER_MATERIALS, PLANNER_FILES, PLAN_GROUPS, fromCsv, toCsv, readCell, writeCell, unknownModels, parseCsv, numberParts } from "./planLibrary";
+import { LASER_MATERIALS, PLANNER_FILES, groupOf, libTable, PLAN_GROUPS, fromCsv, toCsv, readCell, writeCell, unknownModels, parseCsv, numberParts } from "./planLibrary";
 
 // ADR 0043 (#418): the library moves into the app's database, and the planner reads it back as its files. The files
 // written back must be the files that came in, byte for byte, or a plan built on them could differ.
@@ -48,6 +48,15 @@ describe("a cell", () => {
     expect(readCell(group, "tn")).toEqual({ error: 'plan_group: "tn" is not one of TN, TC, CF, CB' });
     const planner = readFileSync("planner/97_App/engine/plan_build/plan/parts_source.py", "utf8").match(/^PLAN_GROUPS = \(([^)]*)\)/m)![1];
     expect(planner.match(/[A-Z]+/g)).toEqual([...PLAN_GROUPS]);
+  });
+  it("takes a 3D shape's cells only in their form (#758), in the planner tables with no planner file", () => {
+    const spec = libTable("shapes")!, col = (h: string) => spec.columns.find((c) => c.header.startsWith(h))!;
+    expect(groupOf(spec)).toBe("planner");
+    expect(PLANNER_FILES.some((s) => s.id === "shapes")).toBe(false);
+    expect(readCell(col("at"), "-595 22 -106.5")).toEqual({ value: "-595 22 -106.5" });
+    expect(readCell(col("at"), "1 2")).toEqual({ error: 'at (x y z): "1 2" is not three numbers "x y z" (mm)' });
+    expect(readCell(col("outline"), "0 0; 1 0")).toMatchObject({ error: expect.stringMatching(/three points or more/) });
+    expect(readCell(col("holes"), "30 35 18; 1160 35 18")).toEqual({ value: "30 35 18; 1160 35 18" });
   });
   it("refuses a file whose header is not the table's, and a repeated key", () => {
     const spec = PLANNER_FILES.find((s) => s.id === "finRates")!;

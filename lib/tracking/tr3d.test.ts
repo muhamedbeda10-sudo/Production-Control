@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { cutDims, trSizeOf, type TrComponent } from "@/lib/domain/trModel";
+import { borrowedShapes, referenceOf, stretched, trGroupOf, type RefPart } from "@/lib/domain/shapeReference";
+import { drawnPlateOf } from "@/lib/domain/drawnShape";
+import { shapeBounds } from "@/lib/domain/boxModel";
 import { box3dOf, partKey, trModelOfMap } from "./box3d";
 import type { BomMap, MapComponent, MapPart, MapState } from "./bomMap";
 import type { LinkedPart } from "./partsMap";
@@ -84,5 +87,135 @@ describe("ADR 0095: trModelOfMap (#742)", () => {
   it("draws no transformer for a BoM with no parts map, nor on the box lines", () => {
     expect(trModelOfMap(map(TR.components, false))).toBeNull();
     expect(trModelOfMap({ ...TR, line: "MB" })).toBeNull();
+  });
+});
+
+describe("#756: every line drawn with its map count and its cut parts' sizes", () => {
+  const withQty = (c: LinkedPart, qty: number): LinkedPart => ({ ...c, qty });
+  const counted = (name: string, pcs: number, cuts: LinkedPart[] = []): MapPart => { const p = part("Core", name, "idle", cuts); return { ...p, perUnit: pcs, line: { ...p.line!, pcs } }; };
+  // 14002E13M13 Core #3: the design's 058 sheet 2 labels Lower Pressing Beam Stiffener Qty=6, Upper Beam Stiffener Qty=4
+  const TR2 = map([...TR.components.filter((c) => c.component !== "Core"), comp("Core", "idle", [
+    { ...part("Core", "Pressing beam upper (HV / LV)", "idle", [cut("HV Pressing Beam Upper Assembly", "5thx392x1320", 1320, 392)]) },
+    counted("Pressing beam stiffeners", 10, [withQty(cut("Lower Pressing Beam Stiffener", "5x45x110", 110, 45), 6), withQty(cut("Upper HV/LV Pressing Beam Stiffener", "5x45x110", 110, 45), 4)]),
+    counted("Core clamp bridge", 3),
+    counted("Supporting rod angle ribs", 12),
+  ])]);
+  const model = trModelOfMap(TR2)!;
+  const shapesOf = (name: string) => model.parts.find((p) => p.name === name)!.shapes;
+
+  it("draws as many pieces as the line counts (10 stiffeners, not the 16 the template had)", () => {
+    expect(shapesOf("Pressing beam stiffeners")).toHaveLength(10);
+    expect(shapesOf("Core clamp bridge")).toHaveLength(3);
+    expect(shapesOf("Supporting rod angle ribs")).toHaveLength(12);
+    expect(shapesOf("Frame angles long side")).toHaveLength(4); // 2 angles, two legs each
+  });
+  it("puts a lower stiffener on the lower beams and an upper one on the upper beams", () => {
+    const ys = shapesOf("Pressing beam stiffeners").map((s) => Math.round(s.at[1]));
+    const [low, high] = [Math.min(...ys), Math.max(...ys)];
+    expect(ys.filter((y) => y === low)).toHaveLength(6);
+    expect(ys.filter((y) => y === high)).toHaveLength(4);
+  });
+  it("sizes a flat piece from its cut part, largest side to the template's largest", () => {
+    const s = shapesOf("Pressing beam stiffeners")[0];
+    expect(s.kind === "block" && [...s.size].sort((a, b) => b - a)).toEqual([110, 45, 5]);
+  });
+});
+
+describe("ADR 0096: a cut part drawn as its drawing shows it (Planning library › 3D shapes, #758)", () => {
+  const web = drawnPlateOf({ piece: 1, plate: 1, frame: "core", plane: "xy", at: "-595 22 -106.5", outline: "0 0; 1190 0; 1190 135; 0 135", holes: "30 35 18", thkMm: 5 })!;
+  const flange = drawnPlateOf({ piece: 1, plate: 2, frame: "core", plane: "xz", at: "-595 152 -196.5", outline: "0 0; 1190 0; 1190 95; 0 95", thkMm: "5" })!;
+  const beam: LinkedPart = { ...cut("HV/LV pressing beam lower", "5thx275x1190", 1190, 275), drawn: [web, flange] };
+  const TR3 = map([...TR.components.filter((c) => c.component !== "Core"), comp("Core", "idle", [
+    part("Core", "Pressing beam lower (HV / LV)", "idle", [beam]),
+    part("Core", "Pressing beam upper (HV / LV)", "idle", [cut("HV Pressing Beam Upper Assembly", "5thx392x1320", 1320, 392)]),
+  ])]);
+  const model = trModelOfMap(TR3)!;
+  const of = (name: string) => model.parts.find((p) => p.name === name)!;
+
+  it("reads a row's cells, and refuses one that does not read", () => {
+    expect(web).toMatchObject({ plane: "xy", at: [-595, 22, -106.5], holes: [{ at: [30, 35], r: 9 }], thk: 5 });
+    expect(web.outline).toHaveLength(4);
+    expect(drawnPlateOf({ piece: 1, plate: 1, frame: "cb", plane: "xy", at: "0 0 0", outline: "0 0; 1 0; 1 1", thkMm: 5 })).toBeNull();
+    expect(drawnPlateOf({ piece: 1, plate: 1, frame: "core", plane: "xy", at: "0 0", outline: "0 0; 1 0; 1 1", thkMm: 5 })).toBeNull();
+  });
+  it("draws the drawn line's plates, the core frame's middle over the tank's, and keeps the other lines as before", () => {
+    const low = of("Pressing beam lower (HV / LV)");
+    expect(low.shapes.map((s) => s.kind)).toEqual(["plate", "plate"]);
+    expect(low.approx).toBe(false);
+    const [a, b] = low.shapes;
+    expect(a.at[0] - (-595)).toBeCloseTo(b.at[0] - (-595)); // one frame offset for both plates
+    expect(of("Pressing beam upper (HV / LV)").shapes.every((s) => s.kind === "block")).toBe(true);
+    expect(model.note).toMatch(/^1 line drawn from the design drawings/);
+  });
+  it("bounds a plate by its outline in its plane and its thickness along the third axis", () => {
+    expect(shapeBounds({ kind: "plate", at: [0, 10, 0], plane: "xz", outline: [[0, 0], [100, 0], [100, 50]], holes: [], thk: 5 })).toEqual({ lo: [0, 10, 0], hi: [100, 15, 50] });
+    expect(shapeBounds({ kind: "plate", at: [0, 0, 0], plane: "yz", outline: [[0, 0], [20, -45]], holes: [], thk: 5 })).toEqual({ lo: [0, 0, -45], hi: [5, 20, 0] });
+  });
+});
+
+describe("ADR 0098: one drawn reference per group of alike BoMs (#763)", () => {
+  const plate = (frame: string, plane: string, at: string, outline: string, piece = 1, plateNo = 1) => drawnPlateOf({ piece, plate: plateNo, frame, plane, at, outline, thkMm: 5 })!;
+  // 14002E13M13's tank as drawing 022 draws it: the base pan's floor, the front wall, a base channel's web 125 below
+  const floor = plate("tank", "xz", "-648 -5 -310.5", "0 0; 1296 0; 1296 621; 0 621");
+  const front = plate("tank", "xy", "-648 120 305.5", "0 0; 1296 0; 1296 1400; 0 1400");
+  const web = plate("tank", "yz", "-609 -130 -545", "0 0; 125 0; 125 920; 0 920");
+  const fin = plate("tank", "yz", "-991 120 -545.5", "0 0; 1400 0; 1400 240; 0 240");
+  const rib = plate("tank", "yz", "-333 92 310.5", "0 0; 1062 0; 1062 50; 0 50");
+  const tank = (walls: LinkedPart[] = [{ ...cut("Tank Front wall", "5thx1400x1952", 1952, 1400), drawn: [front] }]) => comp("Tank", "idle", [
+    part("Tank", "Tank walls (HV / LV / front / back)", "idle", walls),
+    part("Tank", "Tank base / base plate", "idle", [{ ...cut("Tank base", "5thx857x1537", 1537, 857), drawn: [floor] }]),
+    part("Tank", "Base channels (+ support)", "idle", [{ ...cut("Base channel short side", "5x350xL=910"), drawn: [web] }]),
+  ]);
+  const fins = (): MapComponent => ({ ...comp("Fins", "idle", []), stages: [] });
+  const off = [
+    { component: "Tank", part: { ...cut("Cooling Fins A(41x240x1400,@40,Dfr=30)", "1.5Th"), id: "TN-028", drawn: [fin] } },
+    { component: "Tank", part: { ...cut("Tank vertical stiffener-2", "10thx50x1062"), id: "TN-042", qty: 2, drawn: [rib] } },
+  ];
+
+  it("sizes the tank from its drawn walls and base, its floor over the drawn channels", () => {
+    const comps: TrComponent[] = [{ component: "Tank", lines: tank().parts.map((p) => ({ id: p.id, no: p.no, name: p.name, perUnit: 1, cut: p.line!.cut })) }];
+    expect(trSizeOf(comps)).toMatchObject({ L: 1296, W: 621, H: 1520, base: 130, at: [648, 130, 310.5], guessed: false });
+  });
+  it("draws a drawn part no line takes as Not on the map, and the cooling fins as the whole Fins component", () => {
+    const m = { ...map([tank(), fins()]), offMap: off };
+    const model = trModelOfMap(m)!;
+    const look = box3dOf(model, m, null);
+    const stiff = look.find((p) => p.part.code === "TN-042")!;
+    expect(stiff).toMatchObject({ state: "unmapped" });
+    expect(stiff.part.perBox).toBe(2);
+    const finsPart = look.find((p) => p.part.name === "Fins")!;
+    expect(finsPart.part.shapes).toEqual([expect.objectContaining({ kind: "plate", plane: "yz" })]);
+    expect(finsPart.part.approx).toBe(false);
+    expect(look.some((p) => p.part.code === "TN-028")).toBe(false);
+  });
+  it("groups a BoM by its family and the assemblies beyond core frame, top cover and tank", () => {
+    expect(trGroupOf({ modelId: "14003E16M17", assemblies: "CB + CF + TC + TN" })).toBe("14|CB");
+    expect(trGroupOf({ modelId: "14006E17M17", assemblies: "CB + CF + MB + TC + TN" })).toBe("14|CB+MB");
+    const models = [{ modelId: "14002E13M13", assemblies: "CB + CF + TC + TN" }, { modelId: "14003E16M17", assemblies: "CB + CF + TC + TN" }, { modelId: "14006E17M17", assemblies: "CB + CF + MB + TC + TN" }];
+    const drawn = new Map([["14002E13M13", 186]]);
+    expect(referenceOf("14003E16M17", models, drawn)).toBe("14002E13M13");
+    expect(referenceOf("14006E17M17", models, drawn)).toBeNull(); // a mono box: another group
+    expect(referenceOf("14002E13M13", models, drawn)).toBeNull(); // its own drawing is no reference
+  });
+  it("takes the reference's part of the same name, stretched by the tanks, as drawn for one standard drawing, only with its pieces", () => {
+    const rp = (id: string, assembly: string, name: string, size: string, qty = 1, designCode = "022-14002E13M13"): RefPart => ({ id, assembly, name, designCode, size, qty });
+    const ref = [rp("R-base", "TN Tank", "Tank base", "5thx857x1537"), rp("R-wall", "TN Tank", "Tank Front wall", "5thx1400x1952"), rp("R-fin", "TN Tank", "Cooling Fins A", "1.5Th"),
+      rp("R-cb", "CB Cable Box", "Front Cover", "3thx666x1580", 1, "024-00013D11"), rp("R-rib", "TN Tank", "Tank vertical stiffener-2", "10thx50x1062", 2)];
+    const target = [rp("T-base", "TN Tank", "TANK  base", "5thx836xL1541", 1, "022-14003E16M17"), rp("T-wall", "TN Tank", "Tank front wall", "5thx1394x1575", 1, "022-14003E16M17"),
+      rp("T-cb", "CB Cable Box", "Front Cover", "3thx666x1580", 1, "024-00013D11"), rp("T-rib", "TN Tank", "Tank vertical stiffener-2", "10thx50x877", 3, "022-14003E16M17")];
+    const plates = new Map([["R-base", [floor]], ["R-wall", [front]], ["R-cb", [front]], ["R-rib", [rib, { ...rib, piece: 2 }]]]);
+    const got = borrowedShapes(target, ref, plates, "14002E13M13");
+    expect([...got.keys()].sort()).toEqual(["T-base", "T-cb", "T-wall"]); // 3 ribs against the reference's 2: none
+    expect(got.get("T-cb")![0]).toEqual({ ...front, from: "14002E13M13" });
+    const k = [1541 / 1537, 1394 / 1400, 836 / 857] as const;
+    expect(got.get("T-base")![0]).toEqual({ ...stretched(floor, k), from: "14002E13M13" });
+    expect(stretched(floor, k).outline[2]).toEqual([1296 * k[0], 621 * k[2]]);
+    expect(stretched(front, k).thk).toBe(5);
+  });
+  it("marks a part drawn from the reference as approximate and names the reference", () => {
+    const borrowed: LinkedPart = { ...cut("Tank Front wall", "5thx1394x1575"), drawn: [{ ...front, from: "14002E13M13" }] };
+    const model = trModelOfMap({ ...map([tank([borrowed])]), bom: "14003E16M17" })!;
+    expect(model.parts.find((p) => p.name === "Tank walls (HV / LV / front / back)")!.approx).toBe(true);
+    expect(model.note).toMatch(/≈ the reference 14002E13M13 of its group/);
   });
 });

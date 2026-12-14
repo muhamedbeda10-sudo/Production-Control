@@ -59,6 +59,11 @@ One making step a part passes: Cutting, Bending (Press for meter boxes), Welding
 _Avoid_: process, operation
 _Arabic_: المرحلة
 
+**Routing**:
+The steps each **Component** of a line passes, in order (and a part's own, by its **Parts #**, where it differs): each step's **Stage**, the machines a paper may name for it, and the step the component is finished at. One table the engine reads its stages from; a paper row on a stage or machine its route lacks is **Off route** (ADR 0097).
+_Avoid_: route (alone: the engine's `routes` are the paper BoM corrections), process flow
+_Arabic_: المسار / الراوتينج
+
 **OSP**:
 A **Component** of an **MO** made outside (outsourced); like "-" (not in the **BoM**), it counts neither for nor against.
 _Arabic_: تصنيع خارجي
@@ -137,6 +142,11 @@ _Arabic_: المُنتَج في اليوم
 Trace's drawing of one **BoM** (or one **MO**) down to each part: its MOs, each component's stages and what each waits on, each **Parts #** at every stage, the **Planning library**'s cut parts; its landing lists the **Active BoMs**: those with an open MO on the plans or on the weekly sheet in force (ADR 0065).
 _Avoid_: BOM tree (alone), routing map
 _Arabic_: خريطة البوم
+
+**3D reference**:
+The one TR **BoM** of a group of alike BoMs (same family, the first two digits, and the same extra assemblies: cable box, mono box, arrester) whose parts are drawn in full in the Planning library's 3D shapes; the group's other BoMs borrow its shapes, stretched and marked ≈ (ADR 0098).
+_Avoid_: template BoM, master design
+_Arabic_: المرجع (ديزاين الجروب)
 
 **3D box**:
 The **BoM map**'s 3D view of a meter box BoM (Single or Double, version 2.3): every part of the design drawings at its real size, coloured by the map's state of the line that counts it (Done, Missing, In progress, Not started), a made part no line counts "Not on the map", bought items faded; its part list beside it and an exploded view (#734).

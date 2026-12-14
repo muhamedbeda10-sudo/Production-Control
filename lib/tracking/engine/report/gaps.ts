@@ -5,10 +5,12 @@ import { CARRIED_NOTE, N, blank, eq, isNum, lc, padRow, stableSort, str, trimS, 
 import { WEEKDAY_SHORT as DWD } from "../../../domain/rules/calendar";
 import { fmtDM, fmtDMY, isOff, ymd } from "../dates";
 import { TRACK_START } from "../layout";
-import { deptOf, stageDept, txFinish } from "../stages";
+import { deptOf, stageDept } from "../stages";
+import type { Routing } from "../../../domain/rules/routing";
 import type { InputRecords, TrackSettings } from "../inputs/tables";
 
 export interface GapsReportDeps extends ReportDay, Pick<LogView, 'log' | 'logIJ'> {
+  routing: Routing;
   I: InputRecords;
   SHF: Shift;
   bucketState: (b: Bucket, maxSlot: number) => BucketState;
@@ -23,7 +25,7 @@ export interface GapsReportDeps extends ReportDay, Pick<LogView, 'log' | 'logIJ'
 }
 
 export function gapsReport(ctx: GapsReportDeps) {
-  const { I, RD, SHF, bucketState, calcByKey, cutAsBent, fgBom, log, logIJ, orders, rdNum, rollGrp, weekend, calc } = ctx;
+  const { I, RD, SHF, bucketState, calcByKey, cutAsBent, fgBom, log, logIJ, orders, rdNum, rollGrp, routing, weekend, calc } = ctx;
 
   // ---------- Paper gaps (Rescue plan v1, S3; Beda's cards 07-12 17:21, 17:23 and 17:31) ----------
   // What the report day's numbers rest on beyond the papers, per department, so each supervisor corrects his own paper:
@@ -113,7 +115,7 @@ export function gapsReport(ctx: GapsReportDeps) {
     const tx = orders.filter(function (o) { return o.tab === 'TX' && o.plannedQty > 0; }), cRows: Grid = [];
     stableSort(tx.filter(function (o) { return N(o.suppliedNoRecord) > 0 || N(o.doneBySupplyOnly) > 0; }).map(function (o) { return [o, -N(o.suppliedNoRecord), -N(o.doneBySupplyOnly)] as const; }), [[1, true], [2, true]]).forEach(function (x) {
       const o = x[0], miss: string[] = [];
-      (calcByKey[lc(o.key)] || []).forEach(function (c) { if (eq(c.stage, txFinish(c.part)) && c.pcsDayEnd - c.pcsDayEndPreMtr > 0) miss.push(str(c.part) + ' ' + fmtInt(c.pcsDayEnd - c.pcsDayEndPreMtr) + (eq(c.stage, 'Painting') ? '' : ' (' + lc(str(c.stage)) + ')')); });
+      (calcByKey[lc(o.key)] || []).forEach(function (c) { if (eq(c.stage, routing.finishOf('TX', c.part)) && c.pcsDayEnd - c.pcsDayEndPreMtr > 0) miss.push(str(c.part) + ' ' + fmtInt(c.pcsDayEnd - c.pcsDayEndPreMtr) + (eq(c.stage, 'Painting') ? '' : ' (' + lc(str(c.stage)) + ')')); });
       gx.sup += N(o.suppliedNoRecord); gx.supOpen += N(o.doneBySupplyOnly);
       cRows.push(['C', 'Transformer Painting', o.mo, o.soi, o.plannedQty, o.done, N(o.suppliedNoRecord), N(o.doneBySupplyOnly), '', '', '', fgBom(o) + (miss.length ? '   ·   no record: ' + miss.join(', ') : '')]);
     });
@@ -126,7 +128,7 @@ export function gapsReport(ctx: GapsReportDeps) {
         const f = fill2([0, 1, 2].map(function (t) { return c.flooredPreMtrTrio[t] - c.recordedTrio[t]; })), nw = f[0], open = f[1];
         if (open > 0) {
           gx.below[0]++; gx.below[1] += open; gx.below[2] += nw;
-          below.push({ dept: stageDept(c), mo: c.order.mo, line: c.order.lineLabel, part: str(c.part), stage: str(c.stage), recorded: c.recordedTrio[2], laterStage: later ? str(later.stage) : '', laterRecorded: later ? Math.min(later.recordedTrio[2], c.qty) : '', newOnDay: nw, open: open, fgBom: fgBom(c.order) });
+          below.push({ dept: stageDept(c, routing), mo: c.order.mo, line: c.order.lineLabel, part: str(c.part), stage: str(c.stage), recorded: c.recordedTrio[2], laterStage: later ? str(later.stage) : '', laterRecorded: later ? Math.min(later.recordedTrio[2], c.qty) : '', newOnDay: nw, open: open, fgBom: fgBom(c.order) });
         }
         if (!later || c.recordedTrio[2] > later.recordedTrio[2]) later = c;
       });

@@ -55,6 +55,7 @@
   "mandatory part": {},
   "manual nesting": {},
   "map gaps list": {},
+  "master design": {},
   "missing maps": {},
   "model number": {},
   "nest library": {},
@@ -80,6 +81,7 @@
   "plate margin": {},
   "pre-cut stock": {},
   "priority orders": {},
+  "process flow": {},
   "product family": {},
   "promised date": {},
   "pulled units": {},
@@ -119,6 +121,7 @@
   "sub-assembly": {},
   "supply sheet": {},
   "tail nest": {},
+  "template BoM": {},
   "the bot": {},
   "TX": {
     "app/capacity/SimulationPanel.tsx": 1,

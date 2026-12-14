@@ -1,6 +1,7 @@
 // Stages and units: where a component finishes, whole units of its pieces, the slot of a record, its department (H5 S2).
 import { blank, col, eq, floor, lc, N, str, sumIf, trimS, isNum, type Cell } from "./values";
-import { MB_PRESS, PLAN, SHOT, isWStep } from "./layout";
+import { PLAN, SHOT, isWStep } from "./layout";
+import type { Routing } from "../../domain/rules/routing";
 import type { Bucket, CutKey, LogRow, OrderStage, PartsMap, SomeCuts, Trio } from "./types";
 
 // part rows -> whole-unit increments, slot by slot (date, Day before Night)
@@ -20,7 +21,6 @@ export function fillUnits(c: OrderStage) { // whole units of each 'pieces done' 
   c.unitsOpening = st(Math.min(c.pcsOpening, c.pcsDayStart)); c.unitsDayStart = st(c.pcsDayStart); c.unitsDayShift = st(c.pcsDayShift); c.unitsDayEnd = st(c.pcsDayEnd); c.unitsDayStartInclParts = c.unitsDayStart; c.unitsDayShiftInclParts = st(c.pcsDayShiftInclParts); c.unitsDayEndInclParts = st(c.pcsDayEndInclParts); c.unitsDayShiftRec = st(c.pcsDayShiftRec); c.unitsDayEndRec = st(c.pcsDayEndRec); c.unitsMonthStart = st(c.pcsMonthStart);
   c.unitsDayEndPreMtr = st(c.pcsDayEndPreMtr); c.unitsMtrOnlyOpening = st(c.mtrOnlyOpening); c.unitsMtrOnlyDayEnd = st(c.mtrOnlyDayEnd);
 }
-export function txFinish(p: Cell) { return eq(p, 'Core') || eq(p, 'Fins') ? 'Welding' : (eq(p, 'Mono Frame') || eq(p, 'Drain Valve') ? '' : 'Painting'); }
 export function deptOf(r: LogRow, line: Cell) { // the Attendance department a Log row belongs to (the same reading as tools/inbox/att_carry.py, D127)
   const st = lc(trimS(r.stage)), m = lc(trimS(r.machine)), tx = line === 'TX';
   if (st === 'cutting') return m.indexOf('bodor') >= 0 ? 'Laser Cutting TX' : (m.indexOf('gf') === 0 ? 'Laser Cutting LV/MB' : (m || !tx ? 'Punching LV/MB' : 'Laser Cutting TX'));
@@ -31,10 +31,10 @@ export function deptOf(r: LogRow, line: Cell) { // the Attendance department a L
   if (st === 'painting') return tx ? 'Transformer Painting' : 'USS/MB Painting';
   return '';
 }
-export function stageDept(c: OrderStage) { // the department that records an MO component at a stage
+export function stageDept(c: OrderStage, routing: Routing) { // the department that records an MO component at a stage
   const tx = c.order.tab === 'TX';
   if (eq(c.stage, 'Cutting')) return tx ? 'Laser Cutting TX' : 'Laser Cutting / Punching LV/MB';
-  if (eq(c.stage, 'Bending')) return tx ? 'Bending TX' : (c.order.tab === 'MB' && MB_PRESS[lc(str(c.part))] ? 'Robot Press Machine' : 'Bending LV/MB');
+  if (eq(c.stage, 'Bending')) return tx ? 'Bending TX' : (c.order.tab === 'MB' && routing.pressed('MB', c.part) ? 'Robot Press Machine' : 'Bending LV/MB');
   if (eq(c.stage, 'Welding')) return tx ? (eq(c.part, 'Fins') ? 'Fin Folding' : 'Welding TX') : 'Welding USS/LV';
   return tx ? 'Transformer Painting' : 'USS/MB Painting';
 }

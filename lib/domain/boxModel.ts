@@ -16,10 +16,34 @@ export const BOX_GROUP_LABEL: Record<BoxGroup, string> = {
   mounting: "Mounting", insulation: "Insulation", fittings: "Rails & fittings", bought: "Bought items",
 };
 
-/** A shape of a part: a block (min corner `at`, `size`) or a cylinder (centre of its base `at`, radius, height, axis). */
+/** A shape of a part: a block (min corner `at`, `size`), a cylinder (centre of its base `at`, radius, height, axis) or
+ *  a plate as a drawing gives it (#758: an outline with holes in a plane from `at`, pushed out by its thickness along the
+ *  plane's third axis; `lib/domain/drawnShape.ts`). */
 export type BoxShape =
   | { kind: "block"; at: readonly [number, number, number]; size: readonly [number, number, number] }
-  | { kind: "cylinder"; at: readonly [number, number, number]; r: number; h: number; axis: "x" | "y" | "z" };
+  | { kind: "cylinder"; at: readonly [number, number, number]; r: number; h: number; axis: "x" | "y" | "z" }
+  | {
+    kind: "plate"; at: readonly [number, number, number]; plane: "xy" | "xz" | "yz";
+    outline: readonly (readonly [number, number])[]; holes: readonly { at: readonly [number, number]; r: number }[]; thk: number;
+  };
+
+/** The world axes of a plate's outline (a, b) and of its thickness, by its plane. */
+export const PLATE_AXES: Record<"xy" | "xz" | "yz", readonly [number, number, number]> = { xy: [0, 1, 2], xz: [0, 2, 1], yz: [1, 2, 0] };
+
+/** A shape's corners (min, max) in mm. */
+export function shapeBounds(sh: BoxShape): { lo: [number, number, number]; hi: [number, number, number] } {
+  const lo: [number, number, number] = [...sh.at], hi: [number, number, number] = [...sh.at];
+  if (sh.kind === "block") for (let i = 0; i < 3; i++) hi[i] += sh.size[i];
+  else if (sh.kind === "cylinder") {
+    const ax = sh.axis === "x" ? 0 : sh.axis === "y" ? 1 : 2;
+    for (let i = 0; i < 3; i++) { if (i === ax) hi[i] += sh.h; else { lo[i] -= sh.r; hi[i] += sh.r; } }
+  } else {
+    const [a, b, t] = PLATE_AXES[sh.plane];
+    const as = sh.outline.map((p) => p[0]), bs = sh.outline.map((p) => p[1]);
+    lo[a] += Math.min(...as); hi[a] += Math.max(...as); lo[b] += Math.min(...bs); hi[b] += Math.max(...bs); hi[t] += sh.thk;
+  }
+  return { lo, hi };
+}
 
 /** The meter box's groups in the list's order. */
 const BOX_GROUPS: readonly ModelGroup[] = (["body", "bottom", "doors", "inner", "hinges", "mounting", "insulation", "fittings", "bought"] as const).map((key) => ({ key, label: BOX_GROUP_LABEL[key] }));

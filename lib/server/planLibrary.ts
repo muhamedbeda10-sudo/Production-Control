@@ -30,6 +30,7 @@ const DELEGATE: Record<LibTableSpec["model"], Delegate> = {
   LibSheetCutTime: prisma.libSheetCutTime as unknown as Delegate,
   LibLaserCutParam: prisma.libLaserCutParam as unknown as Delegate,
   LibFinRate: prisma.libFinRate as unknown as Delegate,
+  LibShape3d: prisma.libShape3d as unknown as Delegate,
   PlantDept: prisma.plantDept as unknown as Delegate,
   PlantDeptPaper: prisma.plantDeptPaper as unknown as Delegate,
   PaperMachine: prisma.paperMachine as unknown as Delegate,
@@ -37,6 +38,7 @@ const DELEGATE: Record<LibTableSpec["model"], Delegate> = {
   LibComponent: prisma.libComponent as unknown as Delegate,
   LibMtrItem: prisma.libMtrItem as unknown as Delegate,
   LibBomRoute: prisma.libBomRoute as unknown as Delegate,
+  LibRouting: prisma.libRouting as unknown as Delegate,
 };
 /** A table's rows in its order (a table with none: as they were added; a keyless one ties by id). */
 const ORDER = (spec: LibTableSpec) => {

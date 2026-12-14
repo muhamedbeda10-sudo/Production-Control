@@ -1268,6 +1268,30 @@ model LibCutPart {
   @@index([ord])
 }
 
+/// A cut part drawn as its design drawing shows it (#758): one flat plate of one piece, its outline and holes in an
+/// assembly's own frame (lib/domain/drawnShape.ts). The TR 3D view draws a line's cut parts from these rows.
+model LibShape3d {
+  id        Int      @id @default(autoincrement())
+  ord       Int
+  modelId   String
+  partId    String
+  piece     Int
+  plate     Int
+  frame     String
+  plane     String
+  at        String
+  outline   String
+  holes     String?
+  thkMm     Decimal
+  source    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([modelId, partId, piece, plate])
+  @@index([modelId])
+  @@index([ord])
+}
+
 /// What the library still misses for a model (or "ALL"): tx_gaps.csv.
 model LibGap {
   id          Int      @id @default(autoincrement())
@@ -1476,4 +1500,24 @@ model LibBomRoute {
   updatedAt DateTime @updatedAt
 
   @@unique([bom, component, mo])
+}
+
+/// Routing (#762): a step a plan line's component passes (partNo 0), or one part of it (its Parts #, the same on
+/// every map of the line), in order: the stage, the paper machine names allowed (comma separated, '' = any / by hand)
+/// and whether the component is finished after it. The engine reads which stages a component passes, its finishing
+/// stage and its press from here (lib/domain/rules/routing.ts); papers off it are flagged.
+model LibRouting {
+  id        Int      @id @default(autoincrement())
+  line      String // TX | MB | USS | PSS
+  component String
+  partNo    Int      @default(0)
+  step      Int
+  stage     String
+  machines  String   @default("")
+  finish    Boolean  @default(false)
+  note      String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([line, component, partNo, step])
 }

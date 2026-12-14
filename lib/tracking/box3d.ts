@@ -115,5 +115,5 @@ export function trModelOfMap(map: BomMap): BoxModel | null {
     component: c.component,
     lines: [...c.parts, ...c.unrecorded].map((p) => ({ id: p.id, no: p.no, name: p.line?.name ?? p.name, perUnit: p.perUnit, cut: p.line?.cut ?? [] })),
   }));
-  return trModelOf(map.bom, components);
+  return trModelOf(map.bom, components, (map.offMap ?? []).map((o) => ({ component: o.component, cut: o.part })));
 }

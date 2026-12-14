@@ -4,9 +4,19 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-14 afternoon, third (dev `162ab46` into master: one assembly alone in 3D, a bigger 3D view with full screen)
+## 2026-12-14 evening (dev `8e617fe` into master: Routing for the three lines, transformers drawn in their real shapes in 3D)
 
-Deploy notes: no migration, nothing dropped, so no manual backup. No planner file changed, so `atc-planner` stays as it is. The first try (PR 750, master `441be16`) never deployed: GitHub Actions stopped on the account's spending limit until the repository went public; this release carries both.
+Deploy notes: two migrations (`20270102090000_lib_routing`, `20270103090000_lib_shapes_3d_tank`: new tables + seeds, nothing dropped); a Hostinger VPS snapshot was taken before the merge. No planner file changed, so `atc-planner` stays as it is. Engine reads the routing table: number lock unchanged.
+
+### Changed
+- TR 3D: **one drawn reference per group of alike BoMs** (family + its extra assemblies: 14 USS with a cable box, 14 USS with cable + mono box, 10 SEC pad …, 16 groups). The first reference, 14002E13M13, is now drawn complete: tank (base pan, L front wall with its holes, frame angles with their 56 holes, base channels + 10 supports, stiffeners, LV monoblock and HV chamber frames, S.S plate, HV angle support, clamping angles, lugs), cooling fins A 41 + B 14 with their rods, and the top cover (59 holes, lug, marking supports): 120 plates read off 022-14002E13D13 rev 2 + 051. The group's other BoMs borrow a part of the same assembly and name, stretched to their tank and marked ≈ (only with the same pieces); drawn parts no map line takes are drawn "Not on the map"; the tank's size comes from its drawn walls. Migration `20270103090000_lib_shapes_3d_tank` (frames `tank` / `top` + the seed). ADR 0098, #763
+- **Routing** for TR, LV (USS + PSS) and MB: Planning library › Factory settings › Routing (line pick) lists each component's steps in order (and an MB part's own by Parts #: the box and bottom cover Blanking -> MB Press, brackets GF / Blanking -> B5 benders), the machines a paper may name (by name or asset code: "Bodor 1 (B4-09)" is also "B4-09") and the step it is finished at, changed with the library's editor. The engine reads a component's stages, finishing stage and press from it (no figure moved: number lock unchanged); a paper row on a stage or machine off its route is marked on the recording card and listed in Data quality as **Off route** (3 of the 1,975 rows recorded so far). Migration `20270102090000_lib_routing` (table + seed). ADR 0097, #762
+- TR 3D draws a part in its real shape when the Planning library's new **3D shapes** table has it (each piece's plates: outline, holes, thickness, from the design drawings; changed in the app by card). Pilot: 14002E13M13's core frame (58 plates read off 058-14002E13D13 rev 2 sheet 2: bent beams with their holes and flange tabs, trapezoid stiffeners, rod angle ribs, channel bridges, L feet, Z tapchanger supports). ADR 0096, #758, #760
+- TR 3D on Trace draws every parts map line with its map count and each piece at its library cut part's size (14002E13M13's 10 pressing beam stiffeners: 6 on the lower beams, 4 on the upper, by their cut part names; was 16 for every BoM). The tank / cable box / mono box shell keeps its outline. #756
+
+## 2026-12-14 afternoon, third (`ade3b24`, dev `162ab46` into master: one assembly alone in 3D, a bigger 3D view with full screen)
+
+Deploy notes: no migration, nothing dropped, so no manual backup. No planner file changed, so `atc-planner` stays as it is. The first try (PR 750, master `441be16`) never deployed: GitHub Actions stopped on the account's spending limit until the repository went public; this release carries both. Live 14-12 at 16:04 Riyadh (`/api/version` = `ade3b24`).
 
 ### Changed
 - **Bigger 3D view + full screen** (#752, Beda 14-12): the 3D frame on Trace (transformer and meter box) takes the screen's height, its part list grows with it, and a Full screen button opens the whole 3D view full screen (Esc or the button closes it; hidden where the browser can't).
