@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clockMinutes, downtimeByCause, downtimeLabel, isDowntimeCode, stopDurationLabel, stopTiming, stopsByMachine, machineStopTrend } from "./downtime";
+import { unionHours, clockMinutes, downtimeByCause, downtimeLabel, isDowntimeCode, stopDurationLabel, stopTiming, stopsByMachine, machineStopTrend } from "./downtime";
 
 describe("machine stops by cause", () => {
   it("sums the hours per code, unplanned first by hours, planned maintenance last and outside the shares", () => {
@@ -84,5 +84,18 @@ describe("machineStopTrend (#532)", () => {
     // a week still running is not called growing; no stop at all: no top
     expect(machineStopTrend(weeks, true).growing).toEqual([]);
     expect(machineStopTrend([[], []])).toEqual({ top: null, growing: [] });
+  });
+});
+
+describe("overlapping stops count once (brief part 14)", () => {
+  const at = (h: number, m = 0) => Date.UTC(2026, 11, 14, h, m);
+  it("08:00-09:00 and 08:30-09:30 on one machine = 90 minutes", () => {
+    expect(unionHours([{ start: at(8), end: at(9) }, { start: at(8, 30), end: at(9, 30) }]) * 60).toBe(90);
+    const r = stopsByMachine([
+      { machine: "BND-1", dept: "Bending", hours: 1, reasonCode: "BRK", span: { start: at(8), end: at(9) } },
+      { machine: "BND-1", dept: "Bending", hours: 1, reasonCode: "BRK", span: { start: at(8, 30), end: at(9, 30) } },
+      { machine: "BND-1", dept: "Bending", hours: 0.5, reasonCode: "BRK" },
+    ]);
+    expect(r[0]).toMatchObject({ hours: 2, stops: 3 });
   });
 });

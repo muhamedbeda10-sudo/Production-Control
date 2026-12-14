@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { isWorkCentre, machineWorkCentre, type WorkCentre } from "@/lib/domain/shifts";
 import { toISODate } from "@/lib/domain/dates";
-import { downtimeHoursInRange, downtimeWindowWhere, elapsedStopHours } from "@/lib/domain/downtimePeriods";
+import { downtimeHoursInRange, downtimeWindowWhere, elapsedStopHours, stopSpanInWindow } from "@/lib/domain/downtimePeriods";
 
 // The machine stops of a day, as the shift log records them: which machine,
 // how long, and why — one of the plant's codes (lib/domain/downtime.ts).
@@ -84,6 +84,7 @@ export async function stopHoursByWindow(windows: readonly { from: string; to: st
     reasonCode: r.reasonCode,
     reason: r.reason,
     hours: downtimeHoursInRange(r, w.from, w.to, now),
+    span: stopSpanInWindow(r, w.from, w.to, now),
     machine: r.machine?.code ?? r.customName ?? "Unlisted",
   })).filter((r) => r.hours > 0));
 }

@@ -370,3 +370,14 @@ it("rejects misleading simulation filters and quantities instead of broadening o
   expect(parseSimInput({ whatIf: Array(51).fill({ line: "LV", code: "USS", qty: 1 }) }, "2026-12-13")).toMatch(/50/);
   expect(parseSimInput({ whatIf: [{ line: "TR", code: "TN", qty: "1,200", kva: "630 kVA" }] }, "2026-12-13")).toMatchObject({ whatIf: [{ qty: 1200, kva: 630 }] });
 });
+
+describe("resource load in minutes (brief part 14)", () => {
+  it("600 required on 480 available reads 125 % and 120 minutes short; no availability = no capacity", () => {
+    const m: CapModel = { ...model([item({ steps: [step({ labourPool: "Welding", manMin: 60 })] })]), labour: [{ pool: "Welding", mhPerDay: 8, measured: null }] };
+    const r = dailyCapacity(m, [{ line: "TR", code: "TN", qty: 10, kva: 500 }]).resources.find((x) => x.key.includes("Welding"))!;
+    expect(r).toMatchObject({ requiredMin: 600, availableMin: 480, deficitMin: 120, util: 1.25 });
+    const none = dailyCapacity({ ...m, labour: [{ pool: "Welding", mhPerDay: 0, measured: null }] }, [{ line: "TR", code: "TN", qty: 10, kva: 500 }]).resources.find((x) => x.key.includes("Welding"))!;
+    expect(none.util).toBeNull();
+    expect(none.deficitMin).toBe(600);
+  });
+});

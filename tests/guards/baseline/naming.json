@@ -49,6 +49,7 @@
   "levelled plan": {},
   "library CSVs": {},
   "locked day": {},
+  "loose pieces": {},
   "low sheet": {},
   "mandatory part": {},
   "manual nesting": {},
@@ -61,6 +62,7 @@
     "lib/server/ai/guides/planner.ts": 1
   },
   "nesting plan": {},
+  "off-plan production": {},
   "old nest": {},
   "part-in-part": {},
   "piece credit": {},
