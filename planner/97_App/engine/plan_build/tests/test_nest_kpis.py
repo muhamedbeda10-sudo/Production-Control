@@ -16,9 +16,11 @@ def sheet(W, H, *pieces):
 
 
 def block(mat, thk, size, U, *bins):
+    """a nested block as _nest leaves it: _finish's figures (util, layouts, the layouts under NR42) from its rows + bins."""
     W, H = map(int, size.split('x'))
-    rows = pd.DataFrame([dict(rid=0, outline='', L=1000.0, W=500.0), dict(rid=1, outline='', L=300.0, W=200.0)])
-    return dict(mat=mat, thk=thk, size=size, W=W, H=H, U=U, usrc=f'learned {thk:g} mm', U_op=U, rows=rows, bins=list(bins))
+    n = [sum(p.key == str(k) for b in bins for p in b.placed) for k in (0, 1)]
+    rows = pd.DataFrame([dict(rid=k, outline='', L=L, W=w, area=L * w, qty=n[k], sheets=0.5) for k, L, w in ((0, 1000.0, 500.0), (1, 300.0, 200.0))])
+    return nesting._finish(dict(mat=mat, thk=thk, size=size, W=W, H=H, U=U, usrc=f'learned {thk:g} mm', U_op=U, rows=rows, bins=list(bins)))
 
 
 class Kpis(unittest.TestCase):

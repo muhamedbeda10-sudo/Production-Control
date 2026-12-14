@@ -5,7 +5,7 @@ import { NestPreviewCard } from "@/components/plan/NestPreviewCard";
 import { ArrowDownToLine, Cpu, FileDown, Flag, Gauge, Image as ImageIcon, Layers } from "lucide-react";
 import { api, urls, type NestBlock, type NestDay, type NestKpi, type NestPull } from "@/lib/api";
 import { useApi, usePoll } from "@/lib/useApi";
-import { num, pct } from "@/lib/format";
+import { num, pct, signed } from "@/lib/format";
 import { Badge } from "@/components/Badge";
 import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/DataTable";
 import { Meter, utilColor } from "@/components/Meter";
@@ -104,7 +104,8 @@ function NestUse({ rows }: { rows: NestKpi[] }) {
   const parts = rows.filter((r) => r !== all);
   if (!all) return <Alert tone="info">This nesting was made before the use per thickness was kept. Generate the nesting again to see it beside the operator&apos;s average.</Alert>;
   const part = all.compared_sheets > 0 && all.compared_sheets < all.sheets;      // the operator nested some of the sheets only
-  const diff = (v: number | null) => v === null ? <span className="cell-dim">—</span> : <b className={`tabnum ${v < 0 ? "text-warn-fg" : "text-ok-fg"}`}>{v > 0 ? "+" : ""}{num(v, 1)}</b>;
+  const tone = (v: number | null) => v === null ? "" : v < 0 ? "text-warn-fg" : "text-ok-fg";      // under / over his use
+  const diff = (v: number | null) => v === null ? <span className="cell-dim">—</span> : <b className={`tabnum ${tone(v)}`}>{signed(v, 1)}</b>;
   const cols: Col<NestKpi>[] = [
     { key: "material", label: "Material" },
     { key: "thk_mm", label: "Thk mm", num: true, value: (r) => r.thk_mm ?? 0 },
@@ -129,8 +130,7 @@ function NestUse({ rows }: { rows: NestKpi[] }) {
     <SectionCard icon={Gauge} title="Use per thickness">
       <div className="space-y-3">
         <KpiStrip tight label="Use against the operator">
-          <Kpi label="Use" value={pct(part ? all.compared_use_pct : all.use_pct)}
-            tone={all.diff_pts === null ? "" : all.diff_pts < 0 ? "text-warn-fg" : "text-ok-fg"} />
+          <Kpi label="Use" value={pct(all.compared_use_pct ?? all.use_pct)} tone={tone(all.diff_pts)} />
           <Kpi label="Operator" value={pct(all.operator_pct)} hint={all.operator_source} />
           <Kpi label="Difference" value={diff(all.diff_pts)} />
           <Kpi label="Weak sheets" value={all.weak_sheets} tone={all.weak_sheets ? "text-warn-fg" : ""} />

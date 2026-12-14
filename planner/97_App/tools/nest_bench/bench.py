@@ -31,7 +31,7 @@ os.chdir(OUT)
 import pandas as pd
 from shapely.geometry import Polygon
 from shapely import affinity
-import nesting, nest_patterns as NP
+import nesting, nest_modes as NM, nest_patterns as NP
 
 if METHOD == 'rect': nesting.TRUE_SHAPES = False
 if METHOD in ('rect', 'hybrid'): nesting.NM_KS = ()      # the mixed layout alone
@@ -95,24 +95,24 @@ if LIBV:
     print('library outlines', sum(t['key'] is not None for t in types.values()), 'of', len(types))
 tot = sum(t['area'] * t['pcs'] for t in types.values())
 TYPES = sorted(types.values(), key=lambda t: (-t['area'], t['key'] or ''))
-DAYS = [[(t, q) for t, q in zip(TYPES, qs) if q] for qs in zip(*(keys.day_shares(int(t['pcs']), U, PER_DAY) for t in TYPES))] \
-    if PER_DAY else [[(t, int(t['pcs'])) for t in TYPES]]
-DAYS = [d for d in DAYS if d]
 ROWS = {}
-for k, day in enumerate(DAYS):
-    du = min(PER_DAY, U - PER_DAY * k) if PER_DAY else U     # the day's own units (the last day may hold fewer)
-    for i, (t, q) in enumerate(day):
-        rid = len(ROWS)
-        ROWS[rid] = dict(rid=rid, model=MODEL, so='SO', mo='MO1', assy=t['grp'], grp=t['grp'], part=f"P{TYPES.index(t)} ({t['L']:.0f}x{t['W']:.0f})",
+PER = PER_DAY or U                                     # a whole order = one day of all its units
+DAY_RIDS = []                                          # each day's rows (day k cuts units k*PER+1 .. its last)
+for k, qs in enumerate(zip(*(keys.day_shares(int(t['pcs']), U, PER) for t in TYPES))):
+    du, rids = min(PER, U - PER * k), []                  # the day's own units (the last day may hold fewer)
+    for i, (t, q) in enumerate(zip(TYPES, qs)):
+        if not q: continue
+        rid = len(ROWS); rids.append(rid)
+        ROWS[rid] = dict(rid=rid, model=MODEL, so='SO', mo='MO1', assy=t['grp'], grp=t['grp'], part=f"P{i} ({t['L']:.0f}x{t['W']:.0f})",
                          units=du, qty=q, sheets=op_sheets * t['area'] * q / tot, filler=nesting.is_filler(t['grp'], THK),
                          pull_from='', L=float(t['L']), W=float(t['W']), area=t['area'], outline=t['key'], conf='High', src='operator piece',
-                         thk=THK, day=k)
+                         thk=THK)
+    if rids: DAY_RIDS.append(rids)
 nesting._row = lambda lib_, r, t: ROWS[int(r.rid)]
 t0 = time.time(); err = ''; bks = []
 try:
-    for k in range(len(DAYS)):
-        blk = pd.DataFrame({'rid': [r for r, x in ROWS.items() if x['day'] == k]})
-        bks.append(nesting._nest(lib, f'D{k + 1}', 'Bodor', b['mat'], THK, SIZE, blk))
+    for rids in DAY_RIDS:
+        bks.append(nesting._nest(lib, f'D{len(bks) + 1}', 'Bodor', b['mat'], THK, SIZE, pd.DataFrame({'rid': rids})))
 except Exception as e:
     import traceback; err = traceback.format_exc()
     bks = None
@@ -123,13 +123,15 @@ if bks is None:
     res = dict(method=METHOD, block=JOB, variant=VAR, error=err, runtime_s=round(dt, 1), op_sheets=op_sheets)
 else:
     bins = [x for bk in bks for x in bk['bins']]
-    sigs = {nesting._gsig(bk['rows'])(x) for bk in bks for x in bk['bins']}     # a program cut on two days is one program
-    K = nesting.kpis(bks).iloc[-1]                     # the 'all' row: use and weak sheets by the plan's own rule
+    sigs = []                                          # one per layout of each day; a program cut on two days is one program
+    for bk in bks:
+        sig = nesting._gsig(bk['rows']); sigs += [sig(x) for x, _ in bk['lay']]
+    K = nesting.kpis(bks).iloc[-1]                     # the 'all' row: weak sheets by the plan's own rule (use = parts' true area, as his)
     ta = sum(bk['true_area'] for bk in bks); placed = sum(len(x.placed) for x in bins); qty = sum(int(bk['rows'].qty.sum()) for bk in bks)
     choice = bks[0].get('nest_choice') if len(bks) == 1 else None
     res = dict(method=METHOD, block=JOB, variant=VAR, file=FILE, size=SIZE, thk=THK, mat=b['mat'], units=U, per_day=PER_DAY, days=len(bks),
                op_sheets=op_sheets, op_programs=len(progs), true_area=ta, lb=math.ceil(ta / (SW * SH) - 1e-6),
-               sheets=len(bins), programs=len(sigs), util=round(100 * ta / (len(bins) * SW * SH), 2),
+               sheets=len(bins), programs=NM.programs(sigs), util=round(100 * ta / (len(bins) * SW * SH), 2),
                op_util=round(100 * ta / (op_sheets * SW * SH), 2), weak=int(K.weak_sheets),
                op_weak=sum(int(p['plan']) for p in progs if p['util'] < 100 * nesting.LOW_USE),
                engine=nesting.ENGINE, true_shapes=nesting.TRUE_SHAPES, fallback=fallback,

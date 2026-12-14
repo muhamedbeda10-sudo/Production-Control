@@ -16,9 +16,10 @@ MODE = sys.argv[2] if len(sys.argv) > 2 else ''
 R = R[R.block.str.startswith('O' if MODE == 'orders' else 'B')] if len(R) else R     # O### order jobs, B### blocks
 if R.empty: sys.exit(f'no {"order" if MODE == "orders" else "block"} results in {OUT}')
 if MODE == 'orders':
-    for c, v in (('fallback', ''), ('per_day', 0), ('true_shapes', False), ('weak', 0), ('op_weak', 0)):
+    for c, v in (('fallback', ''), ('true_shapes', False), ('weak', 0), ('op_weak', 0)):
         if c not in R: R[c] = v                    # results of a bench run before #465
-    R = R.assign(job=R.block.str[:4], shapes=[('rectangles' if m == 'rect' else 'rectangles (Nestbolt missing)' if f else 'true shapes' if t else 'rectangles')
+    J = R.block.map(keys.job)                      # (order id, units a day or 0)
+    R = R.assign(job=J.str[0], per_day=J.str[1], shapes=[('rectangles' if m == 'rect' else 'rectangles (Nestbolt missing)' if f else 'true shapes' if t else 'rectangles')
                                              for m, f, t in zip(R.method, R.fallback.fillna(''), R.true_shapes)])
     O = pd.read_csv(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'orders.csv')).set_index('order')
     out = []

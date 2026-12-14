@@ -453,9 +453,10 @@ def _relabel(bins, f):
     return bins
 
 
-def _gsig(R, key='rid'):
-    """Geometric sheet signature (cutting program): parts by geometry (outline, L, W), not by row / MO, + positions. key =
-    the rows' column the placed pieces name ('no' once number() has renumbered them)."""
+def _gsig(R):
+    """Geometric sheet signature (cutting program): parts by geometry (outline, L, W), not by row / MO, + positions. The
+    placed pieces name the rows' rid, or their 'no' once number() has added that column and renamed them."""
+    key = 'no' if 'no' in R else 'rid'
     gid = {int(getattr(x, key)): (x.outline if isinstance(x.outline, str) else '', round(float(x.L), 1), round(float(x.W), 1)) for x in R.itertuples()}
     return lambda b: tuple(sorted((gid[int(p.key)], round(p.x, 1), round(p.y, 1), round(p.w, 1), round(p.h, 1), ne.geo_sig(p)) for p in b.placed))
 
@@ -1142,18 +1143,18 @@ def kpis(blocks):
     """#465: a nesting's use per material, thickness and sheet size beside the operator's own use of the same sheet (the
     block's U_op = Library.operator_use; none where he never nested that sheet), then one row 'all'. use = parts area /
     drawn sheets area (every sheet); compared_use / operator / diff = over the sheets he has a figure for (compared_sheets);
-    weak sheets = drawn sheets under LOW_USE (NR42); programs = the distinct cutting programs of each block, summed. One rule
-    for a plan's nest_kpis.csv (build_xlsx3, free_nest) and the nesting bench (tools/nest_bench)."""
+    weak sheets = drawn sheets of the layouts _finish found under LOW_USE (NR42, the review's "cut from a remnant");
+    programs = the distinct cutting programs of each block, summed. All read from _finish's figures (util, lay, low_use).
+    One rule for a plan's nest_kpis.csv (build_xlsx3, free_nest) and the nesting bench (tools/nest_bench)."""
     G = collections.OrderedDict()
     for b in sorted(blocks, key=lambda b: (b['mat'], float(b['thk']), b['size'])):
         if not b['bins']: continue
-        sig = _gsig(b['rows'], 'no' if 'no' in b['rows'] else 'rid')     # number() names the pieces by row number
-        op = b.get('U_op')
+        sig, area, op = _gsig(b['rows']), len(b['bins']) * b['W'] * b['H'], b.get('U_op')
         g = G.setdefault((b['mat'], float(b['thk']), b['size']), dict(blocks=0, sheets=0, area=0.0, used=0.0, weak=0, programs=0, op=op,
                          src=b['usrc'] if op is not None else 'no nest of his on this sheet'))
-        g['blocks'] += 1; g['sheets'] += len(b['bins']); g['area'] += len(b['bins']) * b['W'] * b['H']
-        g['used'] += sum(x.used() for x in b['bins']); g['weak'] += sum(1 for x in b['bins'] if x.util() < LOW_USE)
-        g['programs'] += NM.programs([sig(x) for x in b['bins']])
+        g['blocks'] += 1; g['sheets'] += len(b['bins']); g['area'] += area; g['used'] += b['util'] * area
+        g['weak'] += sum(n for k, (_, n) in enumerate(b['lay'], 1) if k in b['low_use'])
+        g['programs'] += NM.programs([sig(x) for x, _ in b['lay']])
 
     def pct(v): return None if v is None else round(v, 1)
 

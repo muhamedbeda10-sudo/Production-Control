@@ -42,7 +42,7 @@ python report.py <out_dir> orders                                # writes orders
 ```
 
 - A job is `O###` (whole) or `O###-uN` (each day its own block of N units' share of every piece, as a plan nests them; `keys.day_shares`). `orders` instead of `cases` runs every order.
-- Each job gives sheets, use (parts area / sheets area), **weak sheets** (used under NR42's 40 %) and programs, beside the operator's: his sheets, use, weak sheets (programs he cut under 40 %) and programs. Use and weak sheets come from `nesting.kpis`, the rule behind every plan's `nest_kpis.csv`. Programs of a day-by-day job count a program cut on two days once.
+- Each job gives sheets, use (parts area / sheets area), **weak sheets** (used under NR42's 40 %) and programs, beside the operator's: his sheets, use, weak sheets (programs he cut under 40 %) and programs. Use is the parts' true area over the sheets for both sides; weak sheets come from `nesting.kpis`, the rule behind every plan's `nest_kpis.csv`. Programs of a day-by-day job count a program cut on two days once (a plan's `nest_kpis.csv` counts them per block, as each day loads its own).
 - The report's Shapes column says `rectangles (Nestbolt missing)` when Nestbolt was not found: those figures are not the build's.
 
 ## Limits
