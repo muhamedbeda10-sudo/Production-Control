@@ -97,7 +97,8 @@ export function dashboardReport(ctx: DashboardReportDeps) {
       if (!logX[i].shot || !isOk(i) || !rdNum || r.date !== RD || !isNum(r.qty) || !eq(logIJ[i][1], 'TX') || (SHF && !eq(r.shift, SHF))) return;
       const k = lc(str(r.part)) + (logX[i].partNos.length ? '|p' : '|u'); shotQ[k] = (shotQ[k] || 0) + paperPieces(N(r.qty), logX[i].partNos);
     });
-    STAGES.slice(0, 3).concat([SHOT], STAGES.slice(3)).forEach(function (s) {
+    // TX bending = its cutting (ADR 0018): one row 'Cutting / Bending', never a copied Bending row (Beda 14-12, #717)
+    ['Cutting', 'Welding', SHOT].concat(STAGES.slice(3)).forEach(function (s) {
       let done = 0, need = 0;
       const v = items.map(function (p): Cell {
         if (s === SHOT) {
@@ -111,7 +112,7 @@ export function dashboardReport(ctx: DashboardReportDeps) {
         let lefts: PartsProgress['left'] = []; partsProgress().forEach(function (x) { if (x.line === 'TX' && qSh(x.q) > 0 && eq(x.stage, s) && eq(x.part, p)) lefts = lefts.concat(x.left); });
         return srcDept(['TX'], s, p, p === 'Core' ? 'Core Frame' : p, pcsCell(q, lefts)); // units + pieces that made no whole unit; the cell links to its records (D202)
       });
-      out.push((['K', s] as Cell[]).concat(v, [tg, need ? pctTxt(done / need) : '']));
+      out.push((['K', s === 'Cutting' ? 'Cutting / Bending' : s] as Cell[]).concat(v, [tg, need ? pctTxt(done / need) : '']));
     });
     return out;
   }
