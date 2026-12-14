@@ -343,7 +343,7 @@ interface PlanDays { days: string[] }
 
 const nestDays: ActionDef<NestInput> = {
   name: "propose_nest_days", title: "Nest days of a plan", access: "planning.plan",
-  description: "PROPOSE nesting chosen days of a built plan (accepted or not), as Planning → the plan → Generate nesting does (ADR 0046): each day keeps its units; a day's nesting may pull pieces of later days ahead. It changes nothing by itself: it shows the person an approval card; the nesting runs only when they tap Approve (minutes per day), and only while the plan stays as it is. Without days, every day of the plan. Read the result after with get_planner_plans then get_plan_nesting on the new nesting build.",
+  description: "PROPOSE nesting chosen days of a built plan (accepted or not), as Planning → the plan → Generate nesting does (ADR 0046): each day keeps its units; a day's nesting may pull pieces of later days ahead. It changes nothing by itself: it shows the person an approval card; the nesting runs only when they tap Approve (minutes per day), and only while the plan stays as it is. Without days, every day of the plan. Read the result after with get_planner_plans then get_plan_nest_use on the new nesting build.",
   schema: {
     type: "object", additionalProperties: false, required: ["path"],
     properties: { path: PATH, days: { type: "array", minItems: 1, maxItems: 14, items: { type: "string", format: "date" }, description: "The plan's days to nest (YYYY-MM-DD)." } },

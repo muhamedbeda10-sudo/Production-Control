@@ -24,7 +24,6 @@ FILLER = {'AR', 'BP', 'SP', 'EA', '040'}
 COL = {'TN': '#9ECAE1', 'TC': '#FDD49E', 'CF': '#C7E9C0', 'CB': '#FCBBA1', 'AR': '#DADAEB', 'BP': '#FFF2AE', 'SP': '#D9D9D9',
        'MB': '#B3E2CD', 'EA': '#F4CAE4', '040': '#E6F5C9'}
 U_DEFAULT = 0.85
-U_DEFAULT_SRC = 'default 85% (no learned nests, Low)'      # Library.util when the operator never nested the sheet
 # NR01 / NR02 from the library: D061 (Beda 02-12) common-line cut, gap 0 + edge 3 mm (was 2.5 / 2.5 of D039).
 _NR = pd.read_csv(os.path.join(NEST, 'tx_nest_rules.csv')).set_index('rule_id').value
 ne.GAP = float(_NR['NR01']); ne.MARGIN = float(_NR['NR02'])
@@ -154,14 +153,24 @@ class Library:
         alt = f"{k}@{row.thk_mm:g}{row.material}"
         return alt if alt in self.O else None
 
+    def _learned(self, mat, thk):
+        m = MSHORT.get(mat, mat)
+        return m, self.U[(self.U.layout_type == 'all') & (self.U.material == m) & ((self.U.thk_mm - thk).abs() < 1e-6)]
+
     def util(self, mat, thk, size):
-        m = MSHORT.get(mat, mat); U = self.U[(self.U.layout_type == 'all') & (self.U.material == m) & ((self.U.thk_mm - thk).abs() < 1e-6)]
+        m, U = self._learned(mat, thk)
         u = U[U['sheet'] == size]
         if len(u): return float(u.util_wavg_pct.iloc[0]) / 100, f'learned {m} {thk:g} mm {size} ({u.confidence.iloc[0]})'
         if len(U):
             u = U.sort_values(['sheets', 'sheet'], ascending=[False, True]).iloc[0]
             return float(u.util_wavg_pct) / 100, f'learned {m} {thk:g} mm {u["sheet"]} (other size, Medium)'
-        return U_DEFAULT, U_DEFAULT_SRC
+        return U_DEFAULT, 'default 85% (no learned nests, Low)'
+
+    def operator_use(self, mat, thk, size):
+        """#465 the operator's own use of exactly this material, thickness and sheet (tx_nest_util.csv), else None: no
+        other size and no default stands in for it."""
+        u = self._learned(mat, thk)[1].loc[lambda U: U['sheet'] == size]
+        return float(u.util_wavg_pct.iloc[0]) / 100 if len(u) else None
 
     def shape(self, r, g):
         """-> dict(L, W, area, outline_key, conf, src). L x W = drawing size when the plan has it. Looked up once per part of
@@ -337,7 +346,7 @@ def _nest(lib, d, mch, mt, t, sz, blk, fast=False, no_extra=False):
         if len(bins) < n0:
             note = (note + '; ' if note else '') + f'low-use sheets merged: {n0} -> {len(bins)} sheets (NR42)'
             if choice: choice['sheets'] = len(bins)
-    return _finish(dict(day=d, machine=mch, mat=mt, thk=float(t), size=sz, W=SW, H=SH, rows=R, bins=bins, U=U, usrc=usrc, engine_note=note, edge=edge, nest_choice=choice))
+    return _finish(dict(day=d, machine=mch, mat=mt, thk=float(t), size=sz, W=SW, H=SH, rows=R, bins=bins, U=U, usrc=usrc, U_op=lib.operator_use(mt, t, sz), engine_note=note, edge=edge, nest_choice=choice))
 
 
 # ------------------------------------------------------------------ D072 unit-repeat layouts + cut path
@@ -1130,34 +1139,38 @@ def summary(blocks):
 
 
 def kpis(blocks):
-    """#465: a nesting's use per material, thickness and sheet size beside the operator's average for the same sheet (the
-    block's U: tx_nest_util.csv through Library.util; none where he never nested that material and thickness), then one row
-    'all'. use = parts area / drawn sheets area; weak sheets = drawn sheets under LOW_USE (NR42); programs = the distinct
-    cutting programs of each block, summed. The 'all' row sets use against the operator over the sheets he has a figure for
-    (compared_sheets of sheets). One rule for a plan's nest_kpis.csv (build_xlsx3, free_nest) and the nesting bench."""
+    """#465: a nesting's use per material, thickness and sheet size beside the operator's own use of the same sheet (the
+    block's U_op = Library.operator_use; none where he never nested that sheet), then one row 'all'. use = parts area /
+    drawn sheets area (every sheet); compared_use / operator / diff = over the sheets he has a figure for (compared_sheets);
+    weak sheets = drawn sheets under LOW_USE (NR42); programs = the distinct cutting programs of each block, summed. One rule
+    for a plan's nest_kpis.csv (build_xlsx3, free_nest) and the nesting bench (tools/nest_bench)."""
     G = collections.OrderedDict()
     for b in sorted(blocks, key=lambda b: (b['mat'], float(b['thk']), b['size'])):
         if not b['bins']: continue
         sig = _gsig(b['rows'], 'no' if 'no' in b['rows'] else 'rid')     # number() names the pieces by row number
-        op = None if b['usrc'] == U_DEFAULT_SRC else b['U']
-        g = G.setdefault((b['mat'], float(b['thk']), b['size']), dict(blocks=0, sheets=0, area=0.0, used=0.0, weak=0, programs=0, op=op, src=b['usrc']))
+        op = b.get('U_op')
+        g = G.setdefault((b['mat'], float(b['thk']), b['size']), dict(blocks=0, sheets=0, area=0.0, used=0.0, weak=0, programs=0, op=op,
+                         src=b['usrc'] if op is not None else 'no nest of his on this sheet'))
         g['blocks'] += 1; g['sheets'] += len(b['bins']); g['area'] += len(b['bins']) * b['W'] * b['H']
         g['used'] += sum(x.used() for x in b['bins']); g['weak'] += sum(1 for x in b['bins'] if x.util() < LOW_USE)
         g['programs'] += NM.programs([sig(x) for x in b['bins']])
 
-    def row(mat, thk, size, gs, src):
+    def pct(v): return None if v is None else round(v, 1)
+
+    def row(mat, thk, size, gs, src, note=''):
         known = [g for g in gs if g['op'] is not None]
         ka = sum(g['area'] for g in known)
-        use = 100 * sum(g['used'] for g in known) / ka if ka else None       # over the sheets the operator has a figure for
+        cu = 100 * sum(g['used'] for g in known) / ka if ka else None
         op = 100 * sum(g['op'] * g['area'] for g in known) / ka if ka else None
         return dict(material=mat, thk_mm=thk, sheet=size, blocks=sum(g['blocks'] for g in gs), sheets=sum(g['sheets'] for g in gs),
-                    use_pct=round(100 * sum(g['used'] for g in gs) / sum(g['area'] for g in gs), 1),
-                    operator_pct=None if op is None else round(op, 1), diff_pts=None if op is None else round(use - op, 1),
-                    compared_sheets=sum(g['sheets'] for g in known), weak_sheets=sum(g['weak'] for g in gs),
-                    programs=sum(g['programs'] for g in gs), operator_source=src)
-    cols = ['material', 'thk_mm', 'sheet', 'blocks', 'sheets', 'use_pct', 'operator_pct', 'diff_pts', 'compared_sheets', 'weak_sheets', 'programs', 'operator_source']
+                    use_pct=pct(100 * sum(g['used'] for g in gs) / sum(g['area'] for g in gs)), compared_sheets=sum(g['sheets'] for g in known),
+                    compared_use_pct=pct(cu), operator_pct=pct(op), diff_pts=None if op is None else round(cu - op, 1),
+                    weak_sheets=sum(g['weak'] for g in gs), programs=sum(g['programs'] for g in gs), operator_source=src, note=note)
+    cols = ['material', 'thk_mm', 'sheet', 'blocks', 'sheets', 'use_pct', 'compared_sheets', 'compared_use_pct', 'operator_pct', 'diff_pts',
+            'weak_sheets', 'programs', 'operator_source', 'note']
     rows = [row(m, t, s, [g], g['src']) for (m, t, s), g in G.items()]
-    if rows: rows.append(row('all', '', '', list(G.values()), f'Weak sheet = a drawn sheet used under {LOW_USE:.0%} (NR42)'))
+    if rows: rows.append(row('all', '', '', list(G.values()), 'tx_nest_util.csv: his CypNest nests of each sheet, weighed by the sheets\' area',
+                             f'Weak sheet = a drawn sheet used under {LOW_USE:.0%} (NR42)'))
     return pd.DataFrame(rows, columns=cols)
 
 

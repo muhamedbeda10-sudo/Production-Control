@@ -100,10 +100,11 @@ DAYS = [[(t, q) for t, q in zip(TYPES, qs) if q] for qs in zip(*(keys.day_shares
 DAYS = [d for d in DAYS if d]
 ROWS = {}
 for k, day in enumerate(DAYS):
+    du = min(PER_DAY, U - PER_DAY * k) if PER_DAY else U     # the day's own units (the last day may hold fewer)
     for i, (t, q) in enumerate(day):
         rid = len(ROWS)
         ROWS[rid] = dict(rid=rid, model=MODEL, so='SO', mo='MO1', assy=t['grp'], grp=t['grp'], part=f"P{TYPES.index(t)} ({t['L']:.0f}x{t['W']:.0f})",
-                         units=U, qty=q, sheets=op_sheets * t['area'] * q / tot, filler=nesting.is_filler(t['grp'], THK),
+                         units=du, qty=q, sheets=op_sheets * t['area'] * q / tot, filler=nesting.is_filler(t['grp'], THK),
                          pull_from='', L=float(t['L']), W=float(t['W']), area=t['area'], outline=t['key'], conf='High', src='operator piece',
                          thk=THK, day=k)
 nesting._row = lambda lib_, r, t: ROWS[int(r.rid)]
@@ -116,6 +117,7 @@ except Exception as e:
     import traceback; err = traceback.format_exc()
     bks = None
 dt = time.time() - t0
+if bks == []: err, bks = 'no pieces to nest', None
 fallback = getattr(nesting, '_NS_ERR', '')            # Nestbolt missing / not the pinned version: rectangles only
 if bks is None:
     res = dict(method=METHOD, block=JOB, variant=VAR, error=err, runtime_s=round(dt, 1), op_sheets=op_sheets)

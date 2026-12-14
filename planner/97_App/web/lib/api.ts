@@ -85,7 +85,11 @@ export interface NestPull {
  *  compared_sheets he has a figure for. weak_sheets = drawn sheets under the low-use limit (NR42). */
 export interface NestKpi {
   material: string; thk_mm: number | null; sheet: string; blocks: number; sheets: number; use_pct: number;
-  operator_pct: number | null; diff_pts: number | null; compared_sheets: number; weak_sheets: number; programs: number; operator_source: string;
+  operator_pct: number | null; diff_pts: number | null; compared_sheets: number;
+  /** the use over the compared sheets only (the operator nested that sheet): the figure set against his */
+  compared_use_pct: number | null; weak_sheets: number; programs: number; operator_source: string;
+  /** the 'all' row: what a weak sheet is */
+  note: string;
 }
 export interface NestDay { day: string; nest_day: string; summary: NestSummary; pulls_in: NestPull[]; images_overwritten: boolean; blocks: NestBlock[]; dxf_zip?: string | null }
 export type Nesting =

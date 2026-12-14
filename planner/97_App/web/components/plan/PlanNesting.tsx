@@ -103,6 +103,7 @@ function NestUse({ rows }: { rows: NestKpi[] }) {
   const all = rows.find((r) => r.material === "all");
   const parts = rows.filter((r) => r !== all);
   if (!all) return <Alert tone="info">This nesting was made before the use per thickness was kept. Generate the nesting again to see it beside the operator&apos;s average.</Alert>;
+  const part = all.compared_sheets > 0 && all.compared_sheets < all.sheets;      // the operator nested some of the sheets only
   const diff = (v: number | null) => v === null ? <span className="cell-dim">—</span> : <b className={`tabnum ${v < 0 ? "text-warn-fg" : "text-ok-fg"}`}>{v > 0 ? "+" : ""}{num(v, 1)}</b>;
   const cols: Col<NestKpi>[] = [
     { key: "material", label: "Material" },
@@ -128,15 +129,17 @@ function NestUse({ rows }: { rows: NestKpi[] }) {
     <SectionCard icon={Gauge} title="Use per thickness">
       <div className="space-y-3">
         <KpiStrip tight label="Use against the operator">
-          <Kpi label="Use" value={pct(all.use_pct)} tone={all.diff_pts !== null && all.diff_pts < 0 ? "text-warn-fg" : "text-ok-fg"} />
-          <Kpi label="Operator" value={pct(all.operator_pct)} />
+          <Kpi label="Use" value={pct(part ? all.compared_use_pct : all.use_pct)}
+            tone={all.diff_pts === null ? "" : all.diff_pts < 0 ? "text-warn-fg" : "text-ok-fg"} />
+          <Kpi label="Operator" value={pct(all.operator_pct)} hint={all.operator_source} />
           <Kpi label="Difference" value={diff(all.diff_pts)} />
           <Kpi label="Weak sheets" value={all.weak_sheets} tone={all.weak_sheets ? "text-warn-fg" : ""} />
           <Kpi label="Programs" value={all.programs} />
         </KpiStrip>
         <p className="text-xs text-muted">
-          Use = parts area over the drawn sheets&apos; area. Operator = his own CypNest nests of the same material, thickness and sheet
-          {all.compared_sheets < all.sheets && <>; the operator and the difference cover the {all.compared_sheets} of {all.sheets} sheets he has nested, — = none of his</>}. <Ltr>{all.operator_source}</Ltr>.
+          Use = parts area over the drawn sheets&apos; area. Operator = his own CypNest nests of the same material, thickness and
+          sheet; — = he never nested that sheet.
+          {part && <> Use, operator and difference here cover the {all.compared_sheets} of {all.sheets} sheets he has nested; the use of all sheets is Use (drawn) above.</>} {all.note}.
         </p>
         <DataGrid rows={parts} columns={cols} rowKey={(r) => `${r.material} ${r.thk_mm} ${r.sheet}`} exportName="nest_use_per_thickness" dense label="Use per thickness" />
       </div>

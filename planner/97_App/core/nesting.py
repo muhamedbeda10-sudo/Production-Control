@@ -323,8 +323,8 @@ def _build(root, xlsx, cands):
         b.pop('_area'); b.pop('_parts_area')
     kpis = [dict(material=r['material'], thk_mm=_f(r['thk_mm'], None), sheet=r['sheet'], blocks=_i(r['blocks']), sheets=_i(r['sheets']),
                  use_pct=_f(r['use_pct']), operator_pct=_f(r['operator_pct'], None), diff_pts=_f(r['diff_pts'], None),
-                 compared_sheets=_i(r['compared_sheets']), weak_sheets=_i(r['weak_sheets']), programs=_i(r['programs']),
-                 operator_source=r['operator_source'])
+                 compared_sheets=_i(r['compared_sheets']), compared_use_pct=_f(r['compared_use_pct'], None),
+                 weak_sheets=_i(r['weak_sheets']), programs=_i(r['programs']), operator_source=r['operator_source'], note=r['note'])
             for r in _read(os.path.join(out_dir, 'nest_kpis.csv'))]      # #465; none for a nesting made before it
     files = {n: rel(os.path.join(out_dir, n)) for n in ('nest_blocks.csv', 'nest_kpis.csv', 'nest_placements.csv', 'pull_ahead.csv', 'remnants.csv')
              if os.path.exists(os.path.join(out_dir, n))}

@@ -12,8 +12,12 @@ R = pd.DataFrame([json.load(open(f)) for f in sorted(glob.glob(os.path.join(OUT,
 if 'error' not in R: R['error'] = None
 fail, R = R[R.error.notna()], R[R.error.isna()]
 for b in fail.itertuples(): print('FAILED', b.method, b.block, str(b.error).strip().splitlines()[-1][:120])
-if len(sys.argv) > 2 and sys.argv[2] == 'orders':
-    R = R[R.block.str.startswith('O')]
+MODE = sys.argv[2] if len(sys.argv) > 2 else ''
+R = R[R.block.str.startswith('O' if MODE == 'orders' else 'B')] if len(R) else R     # O### order jobs, B### blocks
+if R.empty: sys.exit(f'no {"order" if MODE == "orders" else "block"} results in {OUT}')
+if MODE == 'orders':
+    for c, v in (('fallback', ''), ('per_day', 0), ('true_shapes', False), ('weak', 0), ('op_weak', 0)):
+        if c not in R: R[c] = v                    # results of a bench run before #465
     R = R.assign(job=R.block.str[:4], shapes=[('rectangles' if m == 'rect' else 'rectangles (Nestbolt missing)' if f else 'true shapes' if t else 'rectangles')
                                              for m, f, t in zip(R.method, R.fallback.fillna(''), R.true_shapes)])
     O = pd.read_csv(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'orders.csv')).set_index('order')
@@ -44,7 +48,7 @@ if len(sys.argv) > 2 and sys.argv[2] == 'orders':
     open(os.path.join(OUT, 'orders_report.md'), 'w', encoding='utf-8').write('\n'.join(md) + '\n')
     print('\n'.join(md))
     sys.exit()
-if len(sys.argv) > 2 and sys.argv[2] == 'kits':
+if MODE == 'kits':
     for b, g in R.groupby('block'):
         r0 = g.iloc[0]; SW, SH = map(int, r0['size'].split('x')); SA = SW * SH
         print(f"{b} {r0.file.split('/')[-1][:40]} units {r0.units} | operator {r0.op_sheets} sheets / {r0.op_programs} programs, "
@@ -59,7 +63,6 @@ if len(sys.argv) > 2 and sys.argv[2] == 'kits':
                 s, p = map(int, x[0].split(' ')[1].split('/'))
             print(f"   {r.method:12s} sheets {s:3d} programs {p:3d} scrap {100 - 100 * r.true_area / (s * SA):5.1f}%  ({r.runtime_s:.0f} s)")
     sys.exit()
-R = R[R.block.str.startswith('B')]                # the per-block tables (orders: report.py <out_dir> orders)
 for m, g in R.groupby('method'):
     d = g.sheets - g.op_sheets
     print(f"{m:12s} blocks {len(g):3d} | ours {g.sheets.sum()} operator {g.op_sheets.sum()} lower bound {g.lb.sum()} "
