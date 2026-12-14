@@ -9,6 +9,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 Deploy notes: no migration, nothing dropped, so no manual backup. `atc-planner` built from the new Dockerfile (same planner code); the app image again with the docs. Live 14-12 at 11:02 Riyadh (`/api/version` = `dfe28b6`).
 
 ### Changed
+- **A Single meter box takes one glass holder** (#733, ADR 0093, MB; RULE, number lock re-taken): the pieces a box of a part by the box kind (plan product DMB / SMB): SMB Glass 1, DMB 2, hinge covers 3 for both. SMB Glass papers now make a box per piece (09-12 fixture: SMB 21020 + 21022 Glass 240 -> 480 boxes).
 - **A meter box design's own parts map** (#731, MB, LV too): a box line's map may be named by an FG of its plan (DMB FG-LV-B-DMB-000002, SMB FG-LV-B-DMB-000001), the engine's own second look-up, so DMB and SMB each get their parts by the production Excel's codes. Parts maps lists the plan's FGs; Trace's BoM map, the Gaps check and the readiness flag read a BoM's FG maps; no figure changes until such a map has lines.
 - **Planner image in minutes** (#725, after ADR 0091; CI only, TR's cutting planner): the Nestbolt build step keeps only its binary, so the layer cache holds a few MB instead of the Rust build tree (that upload alone took ~8 min), and the plan_build tests run on every core of the runner.
 

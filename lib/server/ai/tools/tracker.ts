@@ -74,7 +74,7 @@ export const getOrders: ReadTool<GetOrdersInput> = {
             madeOf: madeOfLabel(r.mbKind, r.family),
             // a part pressed after its punch carries both steps of punching: the punched and the pressed;
             // a part's figures are its own pieces — its required the order's times what one box takes of it
-            parts: Object.fromEntries(r.parts.map((p) => [p.part, { name: lvItemLabel(p.item, r.mbKind), perBox: r.family === "MB" ? partPerBox(p.part) : 1, required: p.state.required, punching: lvStepOf(p.state, "Punching"), ...(p.state.punched === undefined ? {} : { pressing: p.state.punch }), bending: p.state.bend, painting: p.state.paint }])),
+            parts: Object.fromEntries(r.parts.map((p) => [p.part, { name: lvItemLabel(p.item, r.mbKind), perBox: r.family === "MB" ? partPerBox(p.part, r.mbKind) : 1, required: p.state.required, punching: lvStepOf(p.state, "Punching"), ...(p.state.punched === undefined ? {} : { pressing: p.state.punch }), bending: p.state.bend, painting: p.state.paint }])),
           } : {}),
           complete: r.complete, remaining: r.remaining, months: r.months,
         }))),
