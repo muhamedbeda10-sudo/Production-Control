@@ -118,7 +118,8 @@ function computeAll(inp: TrackInputs) {
       K, L, K + L, Nt, N(Nt) === 0 ? '' : (K + L) / N(Nt), so('deliveredOnDay', ls), so('deliveredToDate', ls)]);
   });
   const tot = [0, 1, 2, 3, 4, 5].map(function (i) { return summary.reduce(function (s, r) { return s + N(r[i]); }, 0); });
-  const Ti = tot[4] === 0 ? '' : Math.min(1, tot[5] / tot[4]);
+  // the Total's achievement is weighted by the planned quantity, as each line's (#628 phase 3; was done ÷ planned)
+  const Ti = tot[4] === 0 ? '' : Math.min(1, so('achievementWeight', ['TX', 'USS', 'PSS', 'MB']) / tot[4]);
   summary.push((tot as Cell[]).concat([Ti, Ti === '' ? '' : 1 - Ti,
     summary.reduce(function (s, r) { return s + N(r[8]); }, 0), summary.reduce(function (s, r) { return s + N(r[9]); }, 0), summary.reduce(function (s, r) { return s + N(r[10]); }, 0),
     '', '', summary.reduce(function (s, r) { return s + N(r[13]); }, 0), summary.reduce(function (s, r) { return s + N(r[14]); }, 0)]));
