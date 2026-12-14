@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Changed
+- Dashboard: one screen with the Management report (#782). The lines are summed up once (units complete apart from component achievement), the shift's production sits beside its run and the whole day's output vs the daily target, new interactive charts show each line's last 7 days (units made, target, difference; a day with no paper is left empty, never 0; a tap opens its papers on the Log) and why orders are late (a tap filters the orders), and every MO of the three lines is in one orders table with search and line / status / reason filters and the delay notes. The Delayed MOs list and the status bars left (the table and the summary carry them); `/dashboard/management` opens the Dashboard on the same day and filters.
+
 ## 2026-12-14 late night, 22:49 Riyadh (master `1bfcb1b`, dev `627e5e4`: Part group for split parts map lines, Planning library cleanup)
 
 Deploy notes: migration `20270105090000_library_unused_columns` drops Sheet cut times and 21 Models (BOM) columns, and the planner's migration `0011_library_unused` drops its old copy of Sheet cut times (`atc-planner` is rebuilt); a Hostinger VPS snapshot was taken before the merge. Engine: Part group (number lock unchanged, no map has a group yet).

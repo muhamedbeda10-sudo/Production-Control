@@ -8,6 +8,7 @@ import { isoOf } from "@/lib/domain/dates";
 import type { SheetStyleInput } from "@/lib/domain/sheetStyle";
 import type { SheetDress } from "@/lib/domain/sheetBands";
 import { noteText } from "./delayNotes";
+import { delayReasonOf } from "@/lib/domain/delayNotes";
 import { cellNumber, cellText } from "./cells";
 
 export const MGMT_STATUSES = ["Delayed", "In Progress", "Completed"] as const;
@@ -105,15 +106,46 @@ export function managementReport(out: TrackOutput): MgmtReport {
   };
 }
 
+/** Calendar days an MO is past its due day on the report day (negative: still before it); null with no due day. */
+export const daysLateOf = (r: Pick<MgmtRow, "due">, day: string): number | null => (r.due ? Math.round((Date.parse(day) - Date.parse(r.due)) / 86_400_000) : null);
+
 /** The most consequential exceptions (brief phase 5, part 13): the Delayed MOs of the rows given (the active filters),
  *  longest past due first, then the larger share still to make; `daysLate` = calendar days past due on the report day. */
 export interface MgmtException { row: MgmtRow; daysLate: number | null }
 export function topExceptions(rows: readonly MgmtRow[], day: string, n = 5): MgmtException[] {
-  const late = (r: MgmtRow) => (r.due ? Math.round((Date.parse(day) - Date.parse(r.due)) / 86_400_000) : null);
   const share = (r: MgmtRow) => (r.planned > 0 ? r.remaining / r.planned : 0);
-  return rows.filter((r) => r.status === "Delayed").map((row) => ({ row, daysLate: late(row) }))
+  return rows.filter((r) => r.status === "Delayed").map((row) => ({ row, daysLate: daysLateOf(row, day) }))
     .sort((a, b) => (b.daysLate ?? -1) - (a.daysLate ?? -1) || share(b.row) - share(a.row) || a.row.key.localeCompare(b.row.key))
     .slice(0, n);
+}
+
+// ---------- the Dashboard's one orders table (#782) ----------
+
+/** Every line's rows in one list: delayed first, then in progress, then completed; within a status the lines' order
+ *  (TR, LV, MB), each in its plan's order. */
+export const reportRows = (rep: MgmtReport): MgmtRow[] => rep.lines.flatMap((l) => l.rows).sort((a, b) => RANK[a.status] - RANK[b.status]);
+
+/** The bar a delayed MO with no reason typed is counted in. */
+export const NO_REASON = "No reason recorded";
+/** A delayed row's reason as the chart and the filter group it: the reason list's spelling, else as typed; none = NO_REASON. */
+export const reasonOf = (r: Pick<MgmtRow, "reason">): string => (r.reason.trim() ? delayReasonOf(r.reason) ?? r.reason.trim() : NO_REASON);
+
+/** The delayed MOs by reason, most first; "No reason recorded" is its own bar, last among equals. */
+export function delayReasonCounts(rows: readonly MgmtRow[]): { reason: string; count: number }[] {
+  const n = new Map<string, number>();
+  for (const r of rows) if (r.status === "Delayed") n.set(reasonOf(r), (n.get(reasonOf(r)) ?? 0) + 1);
+  const last = (x: string) => (x === NO_REASON ? 1 : 0);
+  return [...n].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || last(a.reason) - last(b.reason) || a.reason.localeCompare(b.reason));
+}
+
+/** The orders table's filters (the address's): a line, a status, a delay reason (a delayed MO of it), and a search of
+ *  the MO, SOI, SO, product (model) and FG. */
+export interface MgmtFilter { line?: ProductLine | ""; status?: MgmtStatus | ""; reason?: string; q?: string }
+export function filterReportRows(rows: readonly MgmtRow[], f: MgmtFilter): MgmtRow[] {
+  const q = (f.q ?? "").trim().toLowerCase();
+  return rows.filter((r) => (!f.line || r.line === f.line) && (!f.status || r.status === f.status)
+    && (!f.reason || (r.status === "Delayed" && reasonOf(r) === f.reason))
+    && (!q || [r.mo, r.soi, r.so, r.product, r.fg].some((v) => v.toLowerCase().includes(q))));
 }
 
 // ---------- the Excel file (the same rows; exports keep ISO days, lib/domain/format.ts) ----------

@@ -143,6 +143,11 @@ _Arabic_: المنتهي
 _Avoid_: produced, output (alone)
 _Arabic_: المُنتَج في اليوم
 
+**Unrecorded day**:
+A working day on which a line has no production paper and no "No production" tick: its **Made** is unknown, so the Dashboard's last 7 days leave it empty ("No paper"), never 0. A recorded day that finished nothing is a 0; the plant's day off is Off.
+_Avoid_: gap (a **Gap** is something else), zero day
+_Arabic_: يوم غير مسجل
+
 **BoM map**:
 Trace's drawing of one **BoM** (or one **MO**) down to each part: its MOs, each component's stages and what each waits on, each **Parts #** at every stage, the **Planning library**'s cut parts; its landing lists the **Active BoMs**: those with an open MO on the plans or on the weekly sheet in force (ADR 0065).
 _Avoid_: BOM tree (alone), routing map
