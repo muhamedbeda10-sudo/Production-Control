@@ -4,12 +4,14 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-14 late morning (dev `c03f42d` into master: Gaps and Data quality one place each, the daily report's Cutting / Bending row, a BoM under two FGs counts, fewer CI minutes)
-
-Deploy notes: no migration, nothing dropped, so no manual backup. App only (no planner file changed; #711 changes the planner image workflow, the image is the same). An engine RULE (#721, ADR 0092): the number lock is unchanged (the fixture has no such row); the Excel, screen and number locks were re-taken in #720 for the moved departments grid only.
-
 ### Changed
 - **Planner image in minutes** (#725, after ADR 0091; CI only, TR's cutting planner): the Nestbolt build step keeps only its binary, so the layer cache holds a few MB instead of the Rust build tree (that upload alone took ~8 min), and the plan_build tests run on every core of the runner.
+
+## 2026-12-14 late morning (`c3406b4`, dev `c03f42d` into master: Gaps and Data quality one place each, the daily report's Cutting / Bending row, a BoM under two FGs counts, fewer CI minutes)
+
+Deploy notes: no migration, nothing dropped, so no manual backup. No planner file changed; #711 changed the planner image workflow, so `atc-planner` was redeployed with the same image. Live 14-12 at 10:36 Riyadh (`/api/version` = `c3406b4`). An engine RULE (#721, ADR 0092): the number lock is unchanged (the fixture has no such row); the Excel, screen and number locks were re-taken in #720 for the moved departments grid only.
+
+### Changed
 - **A paper row with only a BoM listed under two FGs counts** (#718, ADR 0092; engine rule): BoMs 44004E13M12 / 44005E11M11 are on the plan as FG-… and TX-…; a row naming only the BoM now goes to the FG of its first open order in the queue instead of counting nowhere. Number lock unchanged (the fixture has no such row).
 - **One TX row "Cutting / Bending" in the Daily Report's departments table** (#717; the Excel file and `get_production_report` departments): the Bending row that repeated the Cutting figure (ADR 0018) is gone, so nothing reads as counted twice; same figures and Sources links. Excel, screen and number locks re-taken for the moved grid only.
 - **Data quality: one page** (#716): Log › Data quality is the one Data quality page; Tracking › Data quality left the menu and its address opens the one page's Issues. The one feed took what only the Plan Tracker's review listed: a new **Orders** source (closed below plan, above plan, no stage detail; each with its Plan Tracker link), papers that look copied or carry an unreadable Parts # (under Production papers) and each line's Plan Tracker vs Dashboard and open Plan Tracker vs Trace totals (among the Reconciliation checks). The review's own "Stage ahead" went (the engine's Stage order is the one rule, ADR 0090), and its "Paper check" / "Unassigned" were the feed's "not counted" / Allocation already. Every issue names its line as TR, LV or MB. `get_data_quality` returns the same.
