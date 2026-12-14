@@ -49,6 +49,10 @@ describe("offRoute", () => {
     expect(row({ stage: "Bending", machine: "MB Press" })).toBeNull(); // a box's Bending is its Pressing
     expect(row({ component: "Glass", stage: "Welding" })).toMatch(/not on the route of Glass/);
   });
+  it("knows a machine by its name or its asset code", () => {
+    for (const m of ["Bodor 1 (B4-09)", "Bodor 1", "B4-09", "b4-10", "B4-09 / B4-10"]) expect(R.offRoute({ line: "TX", component: "Tank", partNos: [], stage: "Cutting", machine: m })).toBeNull();
+    expect(R.offRoute({ line: "TX", component: "Tank", partNos: [], stage: "Cutting", machine: "B4-05" })).toMatch(/B4-05 is not a Cutting machine/);
+  });
   it("takes a part's stages before welding from its own steps only", () => {
     expect(row({ component: "IN. D. T", partNos: [2], stage: "Bending", machine: "B5-22" })).toMatch(/not on the route of IN\. D\. T #2/);
     expect(row({ partNos: [13], stage: "Bending", machine: "B5-19" })).toMatch(/not on the route of BODY #13/);
