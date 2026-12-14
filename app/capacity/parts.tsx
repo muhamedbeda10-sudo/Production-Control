@@ -58,6 +58,8 @@ export function ResourceRow({ r, capHours, extra, bottleneck }: { r: ResourceLoa
       <Meter value={r.util ?? 0} color={TONE_COLOR[tone]} size="sm" className="mt-1 block" label={`${r.label} load`} valueText={pct(r.util)} />
       <div className="mt-0.5 text-xs text-muted flex flex-wrap gap-x-3">
         <span>Load {fmt(r.loadHours)} h of {fmt(capHours)} h</span>
+        <span className="tabnum" title="Required run + setup minutes against the net available minutes">{formatFigure(r.requiredMin)} of {formatFigure(r.availableMin)} min</span>
+        {r.deficitMin > 0 && <span className="tabnum font-semibold text-bad-fg">{formatFigure(r.deficitMin)} min short</span>}
         {extra}
       </div>
     </li>
