@@ -55,7 +55,11 @@ function ModelPanel({ map, model, onOpen }: { map: BomMap; model: BoxModel; onOp
   const [bought, setBought] = useState(true);
   const [explode, setExplode] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
-  const parts = useMemo(() => box3dOf(model, map, stage || null), [model, map, stage]);
+  // one assembly (a group of the model) shown alone (#748): "" = all of them
+  const [only, setOnly] = useState("");
+  const all = useMemo(() => box3dOf(model, map, stage || null), [model, map, stage]);
+  const parts = useMemo(() => (only ? all.filter((p) => p.part.group === only) : all), [all, only]);
+  const assemblies = useMemo(() => model.groups.filter((g) => all.some((p) => p.part.group === g.key)), [model, all]);
   const counts = useMemo(() => box3dCounts(parts, bought), [parts, bought]);
   const sel = parts.find((p) => keyOf(p) === picked) ?? null;
   const resetRef = useRef<(() => void) | null>(null);
@@ -67,6 +71,7 @@ function ModelPanel({ map, model, onOpen }: { map: BomMap; model: BoxModel; onOp
     <section className="flex flex-col gap-3" aria-label={`${model.title} in 3D`}>
       <div className="flex flex-wrap items-center gap-2">
         <FilterSelect label="Stage" value={stage} onChange={setStage} options={[{ value: "", label: "All stages" }, ...stages.map((s) => ({ value: s, label: s }))]} />
+        <FilterSelect label="Assembly" value={only} onChange={(v) => { setOnly(v); setPicked((k) => (k && v && !all.some((p) => keyOf(p) === k && p.part.group === v) ? null : k)); }} allLabel="All assemblies" options={assemblies.map((g) => ({ value: g.key, label: g.label }))} />
         <FilterSelect label="Show" value={show} onChange={(v) => setShow(v as Show)} required options={[{ value: "all", label: "Every part" }, { value: "left", label: "What is left" }, { value: "missing", label: "Missing" }]} />
         <label className="flex items-center gap-2 text-fine text-muted">
           <span className="font-semibold">Explode</span>
@@ -83,12 +88,12 @@ function ModelPanel({ map, model, onOpen }: { map: BomMap; model: BoxModel; onOp
             {word(s)} <b className="tabnum">{counts[s]}</b>
           </span>
         ))}
-        <span className="ms-auto min-w-0 break-words text-muted">{model.code} · {model.title}{stage ? ` · at ${stage}` : ""}</span>
+        <span className="ms-auto min-w-0 break-words text-muted">{model.code} · {model.title}{only ? ` · ${assemblies.find((g) => g.key === only)?.label ?? ""} alone` : ""}{stage ? ` · at ${stage}` : ""}</span>
       </div>
 
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_30rem]">
         <div className="flex flex-col gap-2">
-          <BoxScene model={model} parts={parts} show={show} bought={bought} explode={explode} picked={picked} onPick={setPicked} resetRef={resetRef} />
+          <BoxScene model={model} parts={parts} only={only || null} show={show} bought={bought} explode={explode} picked={picked} onPick={setPicked} resetRef={resetRef} />
           {sel ? (
             <div className="flex flex-wrap items-center gap-2 rounded-card border border-border/60 bg-surface-2 px-3 py-2 text-sm" role="status">
               <Badge tone={LOOK[sel.state].tone}>{word(sel.state)}</Badge>
@@ -154,17 +159,17 @@ function webglWorks(): boolean {
 /** A colour token's value now (it follows the light / dark theme). */
 const tokenColour = (name: string) => new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "gray");
 
-interface Node { key: string; group: THREE.Group; mat: THREE.MeshStandardMaterial; edges: THREE.LineBasicMaterial; explode: THREE.Vector3 }
+interface Node { key: string; of: string; group: THREE.Group; mat: THREE.MeshStandardMaterial; edges: THREE.LineBasicMaterial; explode: THREE.Vector3 }
 
 /** The box itself: one mesh per part (its shapes merged) with crisp edges, lit, turned with the mouse or a finger. */
-function BoxScene({ model, parts, show, bought, explode, picked, onPick, resetRef }: {
-  model: BoxModel; parts: readonly Part3d[]; show: Show; bought: boolean; explode: number; picked: string | null;
+function BoxScene({ model, parts, only, show, bought, explode, picked, onPick, resetRef }: {
+  model: BoxModel; parts: readonly Part3d[]; only: string | null; show: Show; bought: boolean; explode: number; picked: string | null;
   onPick: (key: string | null) => void; resetRef: RefObject<(() => void) | null>;
 }) {
   const host = useRef<HTMLDivElement>(null);
   // what the drawing loop reads each frame: the props as they are now
-  const look = useRef({ parts, show, bought, explode, picked, onPick });
-  useEffect(() => { look.current = { parts, show, bought, explode, picked, onPick }; });
+  const look = useRef({ parts, only, show, bought, explode, picked, onPick });
+  useEffect(() => { look.current = { parts, only, show, bought, explode, picked, onPick }; });
   const [hover, setHover] = useState<{ x: number; y: number; p: Part3d } | null>(null);
   const [failed, setFailed] = useState(() => !webglWorks());
 
@@ -185,13 +190,28 @@ function BoxScene({ model, parts, show, bought, explode, picked, onPick, resetRe
     controls.dampingFactor = 0.08;
     const [W, H, D] = model.size.map((v) => v * SCALE);
     const centre = new THREE.Vector3(W / 2, H / 2, D / 2);
-    const home = () => {
-      const r = Math.max(W, H, D) * 1.8;
-      camera.position.set(centre.x + r * 0.62, centre.y + r * 0.28, centre.z + r * 0.95);
-      controls.target.copy(centre);
+    /** The camera from the front-right, framing a box of the scene (the whole model, or the assembly shown alone). */
+    const look3 = (at: THREE.Vector3, w: number, h: number, d: number, far = 1.8) => {
+      const r = Math.max(w, h, d) * far;
+      camera.position.set(at.x + r * 0.62, at.y + r * 0.28, at.z + r * 0.95);
+      controls.target.copy(at);
       controls.update();
     };
-    home();
+    const home = () => {
+      const only = look.current.only;
+      if (only) {
+        // the parts of the assembly shown, where they are now (exploded or not)
+        const box = new THREE.Box3();
+        for (const n of nodes.values()) if (n.of === only && n.group.visible) box.expandByObject(n.group);
+        if (!box.isEmpty()) {
+          const size = box.getSize(new THREE.Vector3());
+          look3(box.getCenter(new THREE.Vector3()), size.x, size.y, size.z, 2.2);
+          return;
+        }
+      }
+      look3(centre, W, H, D);
+    };
+    look3(centre, W, H, D);
     resetRef.current = home;
 
     scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f98, 1.25));
@@ -219,7 +239,7 @@ function BoxScene({ model, parts, show, bought, explode, picked, onPick, resetRe
       const group = new THREE.Group();
       group.add(mesh, lines);
       scene.add(group);
-      nodes.set(k, { key: k, group, mat, edges, explode: new THREE.Vector3(...p.explode.map((v) => v * SCALE)) });
+      nodes.set(k, { key: k, of: p.group, group, mat, edges, explode: new THREE.Vector3(...p.explode.map((v) => v * SCALE)) });
     }
 
     const size = () => {
@@ -277,6 +297,8 @@ function BoxScene({ model, parts, show, bought, explode, picked, onPick, resetRe
     renderer.domElement.addEventListener("pointermove", onMove);
     renderer.domElement.addEventListener("pointerleave", onLeave);
 
+    // a new assembly picked: frame it once its parts are shown (the next frame sets who is visible)
+    let framed: string | null | undefined = undefined;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const shown = new THREE.Vector3();
     let frame = 0, t = 0, eased = look.current.explode;
@@ -296,7 +318,8 @@ function BoxScene({ model, parts, show, bought, explode, picked, onPick, resetRe
       const byKey = new Map(L.parts.map((p) => [keyOf(p), p]));
       for (const n of nodes.values()) {
         const p = byKey.get(n.key);
-        if (!p) continue;
+        // a part of another assembly, while one is shown alone, is not drawn at all
+        if (!p) { n.group.visible = false; continue; }
         const isBought = p.state === "bought";
         n.group.visible = L.bought || !isBought;
         n.group.position.copy(shown.copy(n.explode).multiplyScalar(eased));
@@ -310,6 +333,10 @@ function BoxScene({ model, parts, show, bought, explode, picked, onPick, resetRe
         n.mat.depthWrite = n.mat.opacity > 0.5;
         n.edges.color.copy(sel ? colours.pick : colours.edge);
         n.edges.opacity = other || !on ? 0.08 : isBought ? 0.25 : 0.55;
+      }
+      if (framed !== L.only) {
+        if (framed !== undefined) { scene.updateMatrixWorld(); home(); }
+        framed = L.only;
       }
       controls.update();
       renderer.render(scene, camera);
