@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-15 early morning (dev `52314ba` into master: one Dashboard, Reports preview and export)
+## 2026-12-15 early morning, 01:33 Riyadh (master `b707e88`, dev `52314ba`: one Dashboard, Reports preview and export)
 
 Deploy notes: migration `20270106090000_report_copies` adds the `ReportCopy` table (expand only); a Hostinger VPS snapshot was taken before the merge. Engine and planner unchanged (number lock as before); the screen lock was re-taken for the Dashboard's new units complete figure (#788, only its 18 Dashboard hashes moved). Bundle baseline: /log 250.6 and /shifts 253.8 kB re-taken where dev met master's #688 (ADR 0103).
 
