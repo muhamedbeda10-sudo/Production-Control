@@ -107,10 +107,24 @@ export function downtimeByCause(rows: readonly DowntimeRow[]): { causes: Downtim
 
 // ---------------------------------------------------------------- by machine
 
+/** The hours a set of clock spans covers, overlaps counted once (brief part 14: 08:00-09:00 and 08:30-09:30 = 1.5 h). */
+export function unionHours(spans: readonly { start: number; end: number }[]): number {
+  const s = spans.filter((x) => x.end > x.start).sort((a, b) => a.start - b.start);
+  let total = 0, curS = -Infinity, curE = -Infinity;
+  for (const x of s) {
+    if (x.start > curE) { if (curE > curS) total += curE - curS; curS = x.start; curE = x.end; }
+    else curE = Math.max(curE, x.end);
+  }
+  if (curE > curS) total += curE - curS;
+  return total / 3600000;
+}
+
 export interface MachineStopRow {
   machine: string;
   dept: string;
   hours: number;
+  /** The stop's clock span inside the window (ms), when its times are known: a machine's overlapping stops count once. */
+  span?: { start: number; end: number } | null;
   /** Planned maintenance (by its code) is kept apart from the ranking of losses. */
   reasonCode: string | null;
 }
@@ -131,16 +145,16 @@ export interface MachineStopRank {
 const machineKey = (m: { dept: string; machine: string }) => `${m.dept}|${m.machine}`;
 
 export function stopsByMachine(rows: readonly MachineStopRow[], top = 5): MachineStopRank[] {
-  const acc = new Map<string, MachineStopRank>();
+  const acc = new Map<string, MachineStopRank & { spans: { start: number; end: number }[] }>();
   for (const r of rows) {
     if (isPlannedCode(r.reasonCode) || !(r.hours > 0)) continue;
     const k = machineKey(r);
-    const cur = acc.get(k) ?? { machine: r.machine, dept: r.dept, hours: 0, stops: 0, share: 0 };
-    cur.hours += r.hours;
+    const cur = acc.get(k) ?? { machine: r.machine, dept: r.dept, hours: 0, stops: 0, share: 0, spans: [] };
+    if (r.span) cur.spans.push(r.span); else cur.hours += r.hours; // timed stops: their union, below
     cur.stops += 1;
     acc.set(k, cur);
   }
-  const all = [...acc.values()];
+  const all = [...acc.values()].map(({ spans, ...m }) => ({ ...m, hours: m.hours + unionHours(spans) }));
   const total = all.reduce((s, m) => s + m.hours, 0);
   return all
     .map((m) => ({ ...m, hours: minuteHours(m.hours), share: total > 0 ? m.hours / total : 0 }))

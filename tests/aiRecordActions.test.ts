@@ -37,6 +37,7 @@ vi.mock("@/lib/server/auth", () => ({ hiddenTabsOf: () => new Set(), hasPerm: (_
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 vi.mock("@/lib/server/tracking", () => ({
   inputsStamp: async () => h.stamp,
+  extraRowFlags: async (extra: unknown[]) => extra.map(() => null),
   logRowCells: async () => h.logRow,
   trackingInputs: async () => null,
   logView: async () => null,
@@ -167,9 +168,10 @@ describe("ADR 0061: propose_record_papers", () => {
     const p = (await rec.prepare(two, ctx)) as Proposal;
     expect((p.snapshot.log as { anyway?: boolean }[]).map((r) => !!r.anyway)).toEqual([true, false]);
   });
-  it("asks for the person's reason on a row ahead of the stage before", async () => {
+  it("records a row ahead of the stage before with no reason, marked on the card (ADR 0090)", async () => {
     h.ahead = [["Welding ahead of Cutting"]];
-    expect(await rec.prepare(input, ctx)).toMatch(/ahead_reason/);
+    const p = (await rec.prepare(input, ctx)) as Proposal;
+    expect(p.changes.find((c) => c.label === "Production 1")?.after).toMatch(/ahead: Welding ahead of Cutting, waits for the earlier paper/);
     h.ahead = [["Welding ahead of Cutting"]];
     expect(typeof (await rec.prepare({ production: [{ ...input.production[0], ahead_reason: "cut on the old paper" }] }, ctx))).toBe("object");
   });
@@ -182,7 +184,7 @@ describe("ADR 0061: propose_record_papers", () => {
   it("approved, records the rows the card showed through the one recording path, as the person", async () => {
     const p = (await rec.prepare(input, ctx)) as Proposal;
     const said = await rec.execute(input, beda, p.snapshot);
-    expect(h.recorded).toEqual([{ rows: { log: p.snapshot.log, att: [], files: [] }, by: "Beda", how: { source: "the API" } }]);
+    expect(h.recorded).toEqual([{ rows: { log: p.snapshot.log, att: [], extra: [], files: [] }, by: "Beda", how: { source: "the API" } }]);
     expect(said).toContain("recording 9");
   });
   it("keeps the photo of the paper as Read papers keeps one, and records it as the rows' paper", async () => {

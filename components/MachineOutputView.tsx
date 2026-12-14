@@ -101,9 +101,9 @@ export function MachineOutputView({ entries, from, to, today, week, min, max, da
                     <td className="tabnum">{m.days ? formatQty(Math.round(made / m.days)) : "—"}</td>
                   </tr>
                   {m.parts.map((p) => (
-                    <tr key={`${p.stage}|${p.part}|${p.partsNo}`}>
+                    <tr key={`${p.stage}|${p.part}|${p.partsNo}|${p.extra ?? ""}`}>
                       <td className="text-muted">{p.stage || "—"}</td>
-                      <td className="log-wrap">{p.part || "—"}</td>
+                      <td className="log-wrap">{p.part || "—"}{p.extra && <small className="block text-muted" title="Extra work: on no plan, in no plan figure">Extra · {p.extra}</small>}</td>
                       <td className="tabnum log-wrap">{p.partsNo || "—"}</td>
                       <td className="log-code max-sm:hidden" title={p.fgs.join(", ")}>{fgsText(p.fgs)}</td>
                       <td className="tabnum font-bold">{formatQty(p.pieces)}</td>
@@ -119,7 +119,7 @@ export function MachineOutputView({ entries, from, to, today, week, min, max, da
         </table>
       </TableFrame>
       <p className="text-xs text-muted text-center">
-        Each part number receives the paper quantity. For example, 10 × parts 1–6 counts as 60 pieces on one row. Voided rows are excluded. A day&apos;s rows, machine by machine, are on the <Link href={logDayHref(to)} className="text-brand-ink hover:underline">Log&apos;s Day summary</Link>.
+        Each part number receives the paper quantity. For example, 10 × parts 1–6 counts as 60 pieces on one row. Voided rows are excluded. Extra work (lines on no plan) is listed as its own part, marked Extra. A day&apos;s rows, machine by machine, are on the <Link href={logDayHref(to)} className="text-brand-ink hover:underline">Log&apos;s Day summary</Link>.
       </p>
     </>
   );
