@@ -4,9 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-14 afternoon, third (dev `162ab46` into master: one assembly alone in 3D, a bigger 3D view with full screen)
+## 2026-12-14 afternoon, third (`ade3b24`, dev `162ab46` into master: one assembly alone in 3D, a bigger 3D view with full screen)
 
-Deploy notes: no migration, nothing dropped, so no manual backup. No planner file changed, so `atc-planner` stays as it is. The first try (PR 750, master `441be16`) never deployed: GitHub Actions stopped on the account's spending limit until the repository went public; this release carries both.
+Deploy notes: no migration, nothing dropped, so no manual backup. No planner file changed, so `atc-planner` stays as it is. The first try (PR 750, master `441be16`) never deployed: GitHub Actions stopped on the account's spending limit until the repository went public; this release carries both. Live 14-12 at 16:04 Riyadh (`/api/version` = `ade3b24`).
 
 ### Changed
 - **Bigger 3D view + full screen** (#752, Beda 14-12): the 3D frame on Trace (transformer and meter box) takes the screen's height, its part list grows with it, and a Full screen button opens the whole 3D view full screen (Esc or the button closes it; hidden where the browser can't).
