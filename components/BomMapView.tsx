@@ -328,7 +328,7 @@ function DrawerBody({ picked, map, line, canEdit, onClose, onFix, onAdd, onHisto
 }
 
 function PartDetails({ p, component, map, line, canEdit, onFix, onAdd, onHistory }: { p: MapPart; component: string; map: BomMap; line: ProductLine; canEdit: boolean } & Fixes) {
-  const papers = useMemo(() => map.papers.filter((x) => x.component.toLowerCase() === component.toLowerCase() && p.no !== null && x.partNos.includes(p.no)), [map.papers, component, p.no]);
+  const papers = useMemo(() => map.papers.filter((x) => x.component.toLowerCase() === component.toLowerCase() && x.partNos.some((n) => p.paperNos.includes(n))), [map.papers, component, p.paperNos]);
   const l = p.line;
   return (
     <>

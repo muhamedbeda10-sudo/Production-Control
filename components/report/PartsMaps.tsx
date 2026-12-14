@@ -96,7 +96,7 @@ export function PartsMaps({ line, initialModel = "" }: { line: ProductLine; init
                     <tr key={r.id} className={r.voided ? "log-voided" : ""}>
                       <td>{r.component}</td>
                       <td className="tabnum font-bold">{r.partNo ?? "—"}</td>
-                      <td className="log-wrap">{r.name || "—"}{r.changed && <IconTag kind="edited" className="ml-1" title="Changed in the app: its history shows before and after" />}</td>
+                      <td className="log-wrap">{r.name || "—"}{r.changed && <IconTag kind="edited" className="ml-1" title="Changed in the app: its history shows before and after" />}{r.group.length > 0 && <div className="text-xs text-muted" title="A Part group (ADR 0100): its papers count on these single parts by their pieces a unit; it is no part of the unit itself">Group of #{r.group.join(", #")}</div>}</td>
                       {withLib && <td className="log-wrap"><LineLinks row={r} /></td>}
                       <td className="tabnum">{r.pcs ?? "—"}</td>
                       <td>{yesNo(r.key)}</td>

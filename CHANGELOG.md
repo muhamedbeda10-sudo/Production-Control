@@ -13,6 +13,9 @@ Deploy notes: migration `20270105090000_library_unused_columns` drops Sheet cut 
 
 Deploy notes: migration `20270104090000_drop_lib_shapes_3d` drops the Planning library's 3D shapes table and its rows; a Hostinger VPS snapshot was taken before the merge. `atc-planner` rebuilt for the shared colour tokens only (#771 rebuilt its web `out/`). Live 14-12 at 22:14 Riyadh (`/api/version` = `dd49bac`).
 
+### Changed
+- **A pooled parts map line can be split** (Beda 14-12: one line per drawing part, by its name and count, one numbering for every TR BoM): the old line stays as a **Part group** of its new single parts, its papers' pieces counted on them by their pieces a unit, so recorded papers keep their units; Parts maps shows "Group of #…", the `propose_parts_map_change` card takes `set.group`. Engine: number lock unchanged (no map has a group yet). ADR 0100, #772
+
 ### Removed
 - **The 3D view left the app** (Beda 14-12: not accurate enough): Trace's BoM map has no 3D meter box or 3D transformer any more (no Map / 3D switch, Assembly pick or full screen); the Planning library's **3D shapes** table is dropped and three.js leaves the app. The map's tree, its drawer and the parts map fixes are as before. ADR 0099 (replaces 0094, 0095, 0096, 0098), #769
 

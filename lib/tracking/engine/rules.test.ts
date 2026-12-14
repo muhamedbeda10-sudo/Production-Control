@@ -385,6 +385,32 @@ describe("a unit is made of its key parts (ADR 0015)", () => {
     expect(out.result.logChecks[base.log.length].placed).not.toMatch(/unit not complete yet/);
   }, 30_000);
 
+  it("ADR 0100: a Part group's pieces count on its single parts by their pieces per unit, so old papers keep their units", () => {
+    const at = openPart("TX");
+    expect(at).toBeDefined();
+    if (!at) return;
+    const { o, comp, stage, v, map } = at, model = modelOf(o), [g] = map.key, p = g.pcs;
+    // the old pooled line g (2p a unit) split into two single parts 901 + 902 (p each); g stays as their group
+    const split = structuredClone(base), rows = split.pmap.filter((r) => same(r[PMAP_COLS.model], model) && same(r[PMAP_COLS.component], comp));
+    const pooled = rows.find((r) => r[PMAP_COLS.partNo] === g.n)!;
+    pooled[PMAP_COLS.pcs] = 2 * p; pooled[PMAP_COLS.group] = "901, 902";
+    for (const n of [901, 902]) { const r = [...pooled]; r[PMAP_COLS.partNo] = n; r[PMAP_COLS.pcs] = p; r[PMAP_COLS.group] = ""; r[PMAP_COLS.key] = "Yes"; split.pmap.push(r); }
+    const pooledMap = structuredClone(base); // the same map before the split: the pooled line at 2p a unit
+    for (const r of pooledMap.pmap) if (same(r[PMAP_COLS.model], model) && same(r[PMAP_COLS.component], comp) && r[PMAP_COLS.partNo] === g.n) r[PMAP_COLS.pcs] = 2 * p;
+    const others = map.key.slice(1).map((k) => record({ date: RD, shift: "Day", stage, fg: o.fg, part: comp, qty: k.pcs * N, partsNo: k.n, mo: o.mo }));
+    const rec = (qty: number, partsNo: number) => record({ date: RD, shift: "Day", stage, fg: o.fg, part: comp, qty, partsNo, mo: o.mo });
+    const units = (inp: TrackInputs, recs: Cell[][]) => {
+      const out = run({ ...inp, log: [...inp.log, ...others, ...recs] });
+      for (let k = 0; k < recs.length; k++) expect(out.result.logChecks[inp.log.length + others.length + k].check).toBe("✓");
+      return Number(cellOf(out, o.key, stage, comp)) - v;
+    };
+    expect(units(pooledMap, [rec(2 * p * N, g.n)])).toBe(N); // before the split
+    expect(units(split, [rec(2 * p * N, g.n)])).toBe(N); // the same papers after it: the same units
+    expect(units(split, [rec(2 * p * N - 1, g.n)])).toBe(N - 1); // a piece short: no unit more, none lost
+    expect(units(split, [rec(2 * p, g.n), rec(p * (N - 1), 901), rec(p * (N - 1), 902)])).toBe(N); // old + new papers make one unit
+    expect(units(split, [rec(p * N, 901)])).toBe(0); // one single part alone makes no unit: the group is no part of it
+  }, 60_000); // five full engine runs
+
   // line n/a: the PSS panels have no Parts Map rows in the fixture, so a PSS paper by Parts # reads 'no parts map' and makes
   // no unit; ADR 0015 says LV follows the rule once its Parts Map has the flags.
   it("ADR 0015: the fixture's Parts Map has no PSS rows (PSS waits for its map)", () => {

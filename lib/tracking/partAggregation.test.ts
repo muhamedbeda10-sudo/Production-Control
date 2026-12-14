@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { partNos } from "./engine/inputs/text";
 import { productionRecords } from "./engine/inputs/tables";
 import { pieceBucketsOf } from "./engine/pieceBuckets";
+import { countedParts } from "./engine/stages";
 import type { Bucket, LogExtra } from "./engine/types";
 import { daySummary, recordedPieces, type LogEntry } from "./recordingLog";
 import { machineOutput } from "./machineOutput";
@@ -49,7 +50,8 @@ describe("part numbers on the production paper", () => {
     const nums = ["1-5", "6", "6"];
     const logX: LogExtra[] = nums.map((partsNo, i) => {
       log[i].qty = [10, 7, 13][i];
-      return { partsNo, partNos: partNos(partsNo)!, mo: "", bom: "", order: null, map: null, model: "", pinMO: "", pinBOM: "" };
+      const nos = partNos(partsNo)!;
+      return { partsNo, partNos: nos, counts: nos.map((n): [number, number] => [n, 1]), mo: "", bom: "", order: null, map: null, model: "", pinMO: "", pinBOM: "" };
     });
     const map = Object.fromEntries(six.map((n) => [n, { pcs: n === 6 ? 2 : 1, key: true }]));
     const bucket: Bucket = { rows: [0, 1, 2], map, fg: "TX-1", part: "Tank", line: "TX", stage: "Cutting", pinMO: "", pinBOM: "", model: "", ref: "" };
@@ -60,5 +62,14 @@ describe("part numbers on the production paper", () => {
     const steps: number[][] = [];
     unitSteps(bucket, (slot, units) => steps.push([slot, units]));
     expect(steps).toEqual([[3, 3], [4, 7]]);
+  });
+});
+
+describe("a Part group's papers (ADR 0100)", () => {
+  const map = { 15: { pcs: 2, key: true }, 16: { pcs: 1, key: true }, 3: { pcs: 4, key: true } };
+  it("count on its single parts by their pieces a unit, each part once", () => {
+    expect(countedParts(map, { 14: [15, 16] }, [14, 3])).toEqual([[15, 2 / 3], [16, 1 / 3], [3, 1]]);
+    expect(countedParts(map, { 14: [15, 16] }, [14, 15])).toEqual([[15, 2 / 3 + 1], [16, 1 / 3]]);
+    expect(countedParts(map, undefined, [14])).toEqual([[14, 1]]);
   });
 });
