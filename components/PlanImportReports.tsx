@@ -3,6 +3,7 @@
 import type { ImportResult } from "@/lib/server/import";
 import { trackerHref } from "@/lib/domain/links";
 import { Eye } from "lucide-react";
+import { weekReviewWords } from "@/lib/tracking/weeklyPlanWords";
 
 // What the weekly plan's import did — or, as a dry run, would do: its rows and
 // the parser's warnings. The plan import shows it for the dry run it is about
@@ -24,6 +25,16 @@ export function WeeklyImportReport({ res }: { res: ImportResult }) {
         {res.preview && (res.replacedOrders ?? 0) > 0 && <> Plan {res.planNo} is already in — its {res.replacedOrders} order rows will be replaced.</>}
         {!res.preview && <> Its {res.engineRows} rows are in the weekly plan that Delayed, the weekly Plan Tracker, Capacity and the planner read.</>}
       </div>
+      {res.preview && res.review && (
+        <dl className="rounded-md border border-border p-3 text-sm grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+          {weekReviewWords(res.review, 20).map((w) => (
+            <div key={w.label} className="contents">
+              <dt className={`font-semibold ${w.bad ? "text-bad-fg" : ""}`}>{w.label}</dt>
+              <dd className="text-muted">{w.text}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {res.warnings && res.warnings.length > 0 && (
         <div className="bg-warn-bg text-warn-fg rounded-md p-3">
           <div className="font-bold mb-1">Warnings ({res.warnings.length}):</div>

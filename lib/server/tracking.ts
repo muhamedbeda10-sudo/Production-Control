@@ -8,7 +8,8 @@ import { gunzipSync } from "node:zlib";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { audited, changedKeys, type AuditEntry } from "@/lib/server/audited";
-import { weeklyPlansOf } from "@/lib/tracking/weeklyRows";
+import { WEEKLY_PLAN_COLS, weeklyPlansOf } from "@/lib/tracking/weeklyRows";
+import { weekPlanCheck, weekPlanDiff, weekPlanRisk, type WeekPlanCheck, type WeeklyPlanReview } from "@/lib/tracking/weeklyPlanCheck";
 import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
@@ -713,6 +714,33 @@ export async function saveWeeklyPlan(week: number, rows: Cell[][], by: { id: num
   }, WRITE_TX));
   if (out) inputsChanged();
   return out;
+}
+
+/** A TR weekly plan before it goes in (brief phase 8): what it changes against the week as stored, its daily targets,
+ *  days off and cutting due days, and the TR orders it turns Delayed / at risk (a run with the week's rows replaced,
+ *  as `saveWeeklyPlan` replaces them). Null when there are no inputs or the rows date no oven day. */
+export async function reviewWeeklyPlan(week: number, rows: Cell[][]): Promise<WeeklyPlanReview | null> {
+  const held = await inputsInForce();
+  const plan = weeklyPlansOf(rows)[0], today = serialOf(factoryDayISO(new Date()));
+  if (!held || !plan || today === null) return null;
+  const stored = held.inp.weekly.filter((r) => r[WEEKLY_COLS.week] === week);
+  const firstDay = rows[0][WEEKLY_PLAN_COLS.firstDay] as number;
+  const run = toDateRun(held), before = await run.out;
+  const diff = weekPlanDiff(weeklyPlansOf(stored)[0] ?? null, plan);
+  const after = diff.same ? before : await whatIfRun(held, `weekly|${week}|${JSON.stringify(rows)}`, () => ({ ...run.inp, weekly: [...run.inp.weekly.filter((r) => r[WEEKLY_COLS.week] !== week), ...rows] }));
+  return { diff, sheetRows: stored.length && !weeklyPlansOf(stored).length ? stored.length : 0, check: weekPlanCheck(plan, firstDay, held.inp.settings.offDays, today), risk: weekPlanRisk(before.result.orders, after.result.orders) };
+}
+
+/** A stored TR weekly plan's check (brief phase 8): its daily targets and sum, days off and cutting due days. `planNo`
+ *  left out = the newest week imported. Null when there are no inputs or no such week. */
+export async function storedWeekPlanCheck(planNo?: number): Promise<{ planNo: number; firstDay: string; weeks: number[]; check: WeekPlanCheck } | null> {
+  const held = await inputsInForce();
+  const today = serialOf(factoryDayISO(new Date()));
+  if (!held || today === null) return null;
+  const plans = weeklyPlansOf(held.inp.weekly), plan = planNo === undefined ? plans[plans.length - 1] : plans.find((p) => p.planNo === planNo);
+  if (!plan) return null;
+  const firstDay = toISODate(plan.startDate);
+  return { planNo: plan.planNo, firstDay, weeks: plans.map((p) => p.planNo), check: weekPlanCheck(plan, serialOf(firstDay)!, held.inp.settings.offDays, today) };
 }
 
 /** The inputs in force (no engine run): what the AI intake checks its rows against. */
