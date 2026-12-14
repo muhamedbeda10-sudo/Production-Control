@@ -2,7 +2,7 @@ import "server-only";
 import { actorOf } from "@/lib/server/access";
 import { dayPapers, inputsStamp, logRowCells, logView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
 import { intakeVocabInForce } from "@/lib/server/intakeVocab";
-import { checkPaperRows, paperRowFlags, paperRowWarnings, paperSourceOf, recordPaperRows, type PaperFile } from "@/lib/server/paperIntake";
+import { addRecordingPaper, checkPaperRows, paperRowFlags, recordingPapers, paperRowWarnings, paperSourceOf, recordPaperRows, type PaperFile } from "@/lib/server/paperIntake";
 import { fixLines } from "@/lib/server/paperRights";
 import { keptFile } from "@/lib/server/ai/apiFiles";
 import { linkWaitingRecording, openWaitingPaper, waitingPaperClosed } from "@/lib/server/waitingPapers";
@@ -16,7 +16,7 @@ import { logChangeSchema } from "@/lib/schemas/log";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import type { MovedMo, MovedStage } from "@/lib/tracking/recordingLog";
 import type { Cell, LogCheck } from "@/lib/tracking/engine";
-import type { LogChange } from "@/lib/server/tracking";
+import type { LogChange, RecordedFile } from "@/lib/server/tracking";
 import { proposeTool } from "../actions";
 import { capped, guarded, json } from "./result";
 import type { AiActionChange as AiActionChangeRow } from "@/lib/domain/aiActions";
@@ -303,6 +303,49 @@ const recordPapers: ActionDef<RecordIn> = {
   },
 };
 
+interface PaperLaterIn { recording_id: number; photo_file_id?: number; source_text?: string }
+interface PaperLaterSnap { was: { files: RecordedFile[]; text: string | null }; paper: PaperFile | null; text: string | null }
+
+const recordingPaper: ActionDef<PaperLaterIn> = {
+  name: "propose_recording_paper", title: "Keep a recording's paper", access: "papers.record",
+  description: "PROPOSE keeping the paper (a photo sent with POST /api/v1/files) and / or the words a recording's rows were read from, on a recording made before (#677: a photo or a message sent after the rows were recorded). The rows do not change and nothing is recorded again; a paper the recording keeps already is not added twice, new words follow the ones kept. Find the recording with get_day_papers.",
+  schema: {
+    type: "object", additionalProperties: false, required: ["recording_id"],
+    properties: {
+      recording_id: { type: "integer", minimum: 1, description: "The recording (get_day_papers)." },
+      photo_file_id: { type: "integer", minimum: 1, description: "The paper's photo: its fileId from POST /api/v1/files." },
+      source_text: TEXT("The words the rows were read from, as sent.", 4000),
+    },
+  },
+  parse: (raw) => {
+    const r = raw as unknown as PaperLaterIn;
+    return r.photo_file_id || r.source_text?.trim() ? r : "Send photo_file_id and / or source_text.";
+  },
+  async prepare(input, ctx) {
+    const was = await recordingPapers(input.recording_id);
+    if (!was) return `There is no recording ${input.recording_id}: read the day's recordings with get_day_papers.`;
+    const paper = await paperOf({ photo_file_id: input.photo_file_id }, ctx);
+    if (typeof paper === "string") return paper;
+    if (paper) await storePaper(paper.sha256, paper.ext, paper.bytes);
+    const file: PaperFile | null = paper ? { sha256: paper.sha256, name: paper.name, size: paper.size } : null;
+    const text = input.source_text?.trim() || null;
+    return {
+      title: `Keep the paper of recording ${input.recording_id}`,
+      summary: `Keeps ${[file && `the photo ${file.name}`, text && "the words it was read from"].filter(Boolean).join(" and ")} with recording ${input.recording_id}. Its rows do not change.`,
+      changes: [
+        ...(file ? [{ label: "Paper", before: was.files.map((f) => f.name).join(", ") || "none", after: [...was.files.map((f) => f.name), file.name].join(", ") }] : []),
+        ...(text ? [{ label: "Words", before: was.text ?? "none", after: text }] : []),
+      ],
+      risk: "low",
+      snapshot: { was, paper: file, text } satisfies PaperLaterSnap as unknown as Record<string, unknown>,
+    };
+  },
+  async execute(input, by, snapshot) {
+    const s = snapshot as unknown as PaperLaterSnap;
+    return addRecordingPaper(input.recording_id, s.paper, s.text, s.was, by);
+  },
+};
+
 // ---------------------------------------------------------------- the Log: fix, void, put back
 
 const KINDS = ["fix", "void", "restore"] as const;
@@ -372,4 +415,4 @@ const logChange: ActionDef<LogIn> = {
   },
 };
 
-export const RECORD_TOOLS = [getRecordingLists, getLogRows, getDayPapers, proposeTool(recordPapers), proposeTool(logChange)] as const;
+export const RECORD_TOOLS = [getRecordingLists, getLogRows, getDayPapers, proposeTool(recordPapers), proposeTool(recordingPaper), proposeTool(logChange)] as const;
