@@ -15,12 +15,15 @@ import type { DrawnPlate, ShapeFrame } from "./drawnShape";
 /** A library cut part as a map line links it (the parts the size is read from). */
 export interface TrCut {
   name: string; size: string; thk: number | null; qty: number; l?: number | null; w?: number | null;
-  /** Its pieces as its drawing draws them (the Planning library's 3D shapes, #758): drawn as they are. */
-  drawn?: readonly DrawnPlate[];
+  /** Its key in the library and its pieces as its drawing draws them (the Planning library's 3D shapes, #758; its group's
+   *  reference BoM's, `from`, #763): drawn as they are. */
+  id?: string; drawn?: readonly DrawnPlate[];
 }
 /** A line of the BoM's parts map (or a part its figures name) with its cut parts. */
 export interface TrLine { id: string; no: number | null; name: string; perUnit: number; cut: readonly TrCut[] }
 export interface TrComponent { component: string; lines: readonly TrLine[] }
+/** A drawn library part no line of the map takes, under its assembly's component (#763). */
+export interface TrOffMap { component: string; cut: TrCut }
 
 type V3 = readonly [number, number, number];
 const block = (at: V3, size: V3): BoxShape => ({ kind: "block", at, size: [Math.max(size[0], 1), Math.max(size[1], 1), Math.max(size[2], 1)] });
@@ -57,6 +60,11 @@ export interface TrSize {
   L: number; W: number; H: number; base: number; wall: number; fin: number; top: number;
   cb: { w: number; h: number; d: number } | null; mb: { w: number; h: number; d: number } | null;
   core: { l: number; beam: number; h: number };
+  /** Where the tank's drawing frame (its plan centre at the floor's top face) sits: the middle of the tank, or where the
+   *  drawn tank's walls put it (#763). */
+  at: V3;
+  /** The tank's walls are drawn (#763): the fins go where its drawing has them, not on the front. */
+  drawnWalls?: boolean;
   /** The tank's length and width came from no cut part. */
   guessed: boolean;
 }
@@ -123,8 +131,26 @@ export function trSizeOf(comps: readonly TrComponent[]): TrSize {
   const beamLine = lineIn(comps, "Core", "pressing beam upper (hv / lv)");
   const beam = beamLine ? biggest(beamLine.cut) : null;
   const core = { l: clamp(beam?.[0] ?? 0.85 * L, 0.5 * L, L - 60), beam: clamp(Math.round((beam?.[1] ?? 300) * 0.5), 70, 220), h: Math.round(0.78 * H) };
-  return { L, W, H, base, wall, fin, top, cb, mb, core, guessed };
+  return drawnTank(comps, { L, W, H, base, wall, fin, top, cb, mb, core, at: [L / 2, base, W / 2], guessed });
 }
+
+/** The sizes a drawn tank gives (#763): its shell's plates (walls, base) its length, width and, with its walls, its
+ *  height over the floor; its lowest plate (the base channels) the floor's height; the frame's place from them. */
+function drawnTank(comps: readonly TrComponent[], s: TrSize): TrSize {
+  const tank = comps.filter((c) => compKey(c.component) === "tank").flatMap((c) => c.lines);
+  const boxOf = (ls: readonly TrLine[]) => bounds([{ shapes: ls.flatMap((l) => l.cut.flatMap((c) => c.drawn ?? [])).filter((p) => p.frame === "tank").map((p) => plateAt(p, [0, 0, 0])) }]);
+  const shell = tank.filter((l) => SHELL.has(trLineKey(l.name)));
+  const box = boxOf(shell);
+  if (!(box.max[0] > box.min[0])) return s;
+  const walls = shell.filter((l) => trLineKey(l.name) !== "tank base / base plate");
+  const drawnWalls = boxOf(walls).max[1] > 0, H = drawnWalls ? box.max[1] : s.H;
+  const low = boxOf(tank).min[1];
+  const base = low < -20 ? -low : s.base;
+  return { ...s, L: box.max[0] - box.min[0], W: box.max[2] - box.min[2], H, base, guessed: false, drawnWalls, at: [-box.min[0], base, -box.min[2]] };
+}
+
+/** A drawn plate as a shape, its frame's origin at `o`. */
+const plateAt = (p: DrawnPlate, o: V3): BoxShape => ({ kind: "plate", at: [o[0] + p.at[0], o[1] + p.at[1], o[2] + p.at[2]], plane: p.plane, outline: p.outline, holes: p.holes, thk: p.thk });
 
 /** How far the core frame and the cover lift when it opens: the core clear of the tank, the cover clear of the core. */
 const coreLift = (s: TrSize) => Math.round(0.9 * s.H);
@@ -369,11 +395,19 @@ function drawnOf(s: TrSize, line: TrLine, placed: Placed, key: string, sizeIt: b
 }
 
 /** Where a drawing's frame sits in the tank and how it moves when the transformer opens (#758): the core frame's beams
- *  over the tank's middle, its feet on the tank's floor, lifted out with the core. */
+ *  over the tank's middle, its feet on the tank's floor, lifted out with the core; the tank's drawing in place, the top
+ *  cover's lifted with the cover (#763). */
 function frameOf(s: TrSize, f: ShapeFrame): { at: V3; explode: V3 } {
   switch (f) {
     case "core": return { at: [s.L / 2, s.base, s.W / 2], explode: [0, coreLift(s), 0] };
+    case "tank": return { at: s.at, explode: [0, 0, 0] };
+    case "top": return { at: s.at, explode: [0, coverLift(s), 0] };
   }
+}
+
+/** Plates where their drawings put them, moving with the first one's frame. */
+function placedPlates(s: TrSize, plates: readonly DrawnPlate[]): Placed {
+  return { shapes: plates.map((p) => plateAt(p, frameOf(s, p.frame).at)), explode: frameOf(s, plates[0].frame).explode };
 }
 
 /** A line whose cut parts have drawn pieces: those plates where the drawing puts them, and its other cut parts as the
@@ -381,17 +415,16 @@ function frameOf(s: TrSize, f: ShapeFrame): { at: V3; explode: V3 } {
 function drawnPlatesOf(s: TrSize, line: TrLine, key: string, rule: Rule | undefined): Placed | null {
   const plates = line.cut.flatMap((c) => c.drawn ?? []);
   if (!plates.length) return null;
-  const shapes: BoxShape[] = plates.map((p) => {
-    const o = frameOf(s, p.frame).at;
-    return { kind: "plate", at: [o[0] + p.at[0], o[1] + p.at[1], o[2] + p.at[2]], plane: p.plane, outline: p.outline, holes: p.holes, thk: p.thk };
-  });
+  const placed = placedPlates(s, plates);
   const rest = line.cut.filter((c) => !c.drawn?.length);
   if (rest.length && rule) {
     const left: TrLine = { ...line, perUnit: rest.reduce((t, c) => t + c.qty, 0), cut: rest };
-    shapes.push(...drawnOf(s, left, rule(s, left), key, true));
+    placed.shapes.push(...drawnOf(s, left, rule(s, left), key, true));
   }
-  return { shapes, explode: frameOf(s, plates[0].frame).explode };
+  return placed;
 }
+/** The reference BoM a line's or part's plates were taken from (#763), if not its own. */
+const fromOf = (cut: readonly TrCut[]) => cut.flatMap((c) => c.drawn ?? []).find((p) => p.from)?.from ?? null;
 
 /** A component counted whole (no Parts #): the fins, the mono frame, the drain valve. */
 function wholeOf(s: TrSize, comp: string): Placed | null {
@@ -402,7 +435,7 @@ function wholeOf(s: TrSize, comp: string): Placed | null {
     for (let x = 30; x < L - 20; x += pitch) shapes.push(block([x, fy, -fin], [2, fh, fin]));
     for (let z = 30; z < W - 20; z += pitch) shapes.push(block([-fin, fy, z], [fin, fh, 2]));
     if (!s.cb) for (let z = 30; z < W - 20; z += pitch) shapes.push(block([L, fy, z], [fin, fh, 2]));
-    if (!s.mb) for (let x = 30; x < L - 20; x += pitch) shapes.push(block([x, fy, W], [2, fh, fin]));
+    if (!s.mb && !s.drawnWalls) for (let x = 30; x < L - 20; x += pitch) shapes.push(block([x, fy, W], [2, fh, fin]));
     return { shapes, explode: [0, 0, 0] };
   }
   if (k === "monoframe") {
@@ -438,7 +471,7 @@ function bounds(parts: readonly { shapes: readonly BoxShape[] }[]): { min: [numb
 const moved = (sh: BoxShape, d: V3): BoxShape => ({ ...sh, at: [sh.at[0] - d[0], sh.at[1] - d[1], sh.at[2] - d[2]] });
 
 /** The transformer of a BoM, drawn from its map's components and lines (none when it has no component to draw). */
-export function trModelOf(bom: string, comps: readonly TrComponent[]): BoxModel | null {
+export function trModelOf(bom: string, comps: readonly TrComponent[], offMap: readonly TrOffMap[] = []): BoxModel | null {
   if (!comps.length) return null;
   const s = trSizeOf(comps);
   const hasShortLine = !!lineIn(comps, "Tank", "short side walls (fin pocket)");
@@ -450,26 +483,49 @@ export function trModelOf(bom: string, comps: readonly TrComponent[]): BoxModel 
   const parts: BoxPart[] = [];
   const approxN = new Map<string, number>();
   let drawnLines = 0;
+  const refs = new Set<string>();
   const nextApprox = (group: string) => { const i = approxN.get(group) ?? 0; approxN.set(group, i + 1); return approxOf(s, group, i); };
+  const off = offMap.filter((o) => o.cut.drawn?.length);
+  const taken = new Set<TrOffMap>();
   for (const c of comps) {
     const group = GROUP_OF[compKey(c.component)] ?? "other";
     if (!c.lines.length) {
-      const w = wholeOf(s, c.component);
+      // a component counted whole takes the drawn parts its name is in ("Fins": the cooling fins A and B)
+      const words = c.component.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+      const mine = off.filter((o) => !taken.has(o) && words.length > 0 && words.every((w) => o.cut.name.toLowerCase().includes(w)));
+      mine.forEach((o) => taken.add(o));
+      const from = fromOf(mine.map((o) => o.cut));
+      if (from) refs.add(from);
+      if (mine.length) drawnLines++;
+      const w = mine.length ? placedPlates(s, mine.flatMap((o) => o.cut.drawn ?? [])) : wholeOf(s, c.component);
       const placed = w ?? nextApprox(group);
-      parts.push({ code: "Whole component", name: c.component, perBox: 1, group: compKey(c.component) === "fins" ? "fins" : group, made: true, component: c.component, whole: true, of: c.component, shapes: placed.shapes, explode: placed.explode, approx: !w, mapId: `component|${c.component}` });
+      parts.push({ code: "Whole component", name: c.component, perBox: 1, group: compKey(c.component) === "fins" ? "fins" : group, made: true, component: c.component, whole: true, of: c.component, shapes: placed.shapes, explode: placed.explode, approx: !w || !!from, mapId: `component|${c.component}` });
       continue;
     }
     for (const line of c.lines) {
       const key = trLineKey(line.name), rule = tables[group]?.[key];
       const real = drawnPlatesOf(s, line, key, rule);
+      const from = real && fromOf(line.cut);
       if (real) drawnLines++;
+      if (from) refs.add(from);
       const placed = real ?? (rule ? rule(s, line) : nextApprox(group));
       const shapes = real ? real.shapes : drawnOf(s, line, placed, key, !!rule);
       parts.push({
         code: line.no !== null ? `Parts #${line.no}` : "No Parts #", name: line.name.replace(/\s*\(temporary\)/i, ""), perBox: line.perUnit, group, made: true,
-        component: c.component, of: c.component, shapes, explode: placed.explode, mapId: line.id, approx: !real && !rule,
+        component: c.component, of: c.component, shapes, explode: placed.explode, mapId: line.id, approx: (!real && !rule) || !!from,
       });
     }
+  }
+  // the drawn parts no line of the map takes: drawn where they sit, "Not on the map" (the join finds no line)
+  for (const o of off) {
+    if (taken.has(o)) continue;
+    const from = fromOf([o.cut]);
+    if (from) refs.add(from);
+    const placed = placedPlates(s, o.cut.drawn!);
+    parts.push({
+      code: o.cut.id ?? "Library part", name: o.cut.name, perBox: o.cut.qty, group: GROUP_OF[compKey(o.component)] ?? "other", made: true,
+      component: o.component, of: o.component, shapes: placed.shapes, explode: placed.explode, mapId: `library|${o.cut.id ?? o.cut.name}`, approx: !!from,
+    });
   }
   // the active part (core limbs, yokes and coils) the frame clamps: made in the winding shop, on no paper of these lines
   const { L, W, base: y0 } = s;
@@ -486,6 +542,6 @@ export function trModelOf(bom: string, comps: readonly TrComponent[]): BoxModel 
   return {
     kind: "TR", code: bom, title: "Transformer", size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], parts: shifted, groups,
     unit: "unit", boughtWord: "Not on the papers",
-    note: `${drawnLines ? `${drawnLines} line${drawnLines === 1 ? "" : "s"} drawn from the design drawings (Planning library › 3D shapes), the rest d` : "D"}rawn from the library's cut part sizes (tank ${Math.round(s.L)} × ${Math.round(s.W)} × ${Math.round(s.H)} mm${s.guessed ? ", sizes guessed: no tank base or top plate in the library" : ""}); shapes simplified, a part marked ≈ sits roughly where it is.`,
+    note: `${drawnLines ? `${drawnLines} line${drawnLines === 1 ? "" : "s"} drawn from the design drawings (Planning library › 3D shapes${refs.size ? `; ≈ the reference ${[...refs].join(", ")} of its group, stretched` : ""}), the rest d` : "D"}rawn from the library's cut part sizes (tank ${Math.round(s.L)} × ${Math.round(s.W)} × ${Math.round(s.H)} mm${s.guessed ? ", sizes guessed: no tank base or top plate in the library" : ""}); shapes simplified, a part marked ≈ sits roughly where it is.`,
   };
 }

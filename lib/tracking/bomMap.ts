@@ -99,6 +99,9 @@ export interface BomMap {
   /** The box kind its MOs share (S / D) and the version they name, whose 3D box the map can draw (#734); kind null when
    *  none or mixed (an MO of no kind does not count). */
   boxKind: MbKind | null; boxVersion: string | null;
+  /** A TR BoM's drawn library parts no line of the map takes, under the component their assembly is (#763): the 3D
+   *  draws them as "Not on the map". */
+  offMap?: { component: string; part: LinkedPart }[];
 }
 
 /** A part's node key. */
@@ -120,7 +123,7 @@ function pooled(bom: string, blocks: readonly OrderParts[]): OrderParts | null {
  *  lines of the maps that answer its papers; `papers` = Trace's lines of its MOs. */
 export function bomMapOf(a: {
   line: ProductLine; bom: string; mo?: string | null; mos: readonly MapMo[]; blocks: readonly OrderParts[];
-  lines: readonly MapLine[]; untaken: readonly LinkedPart[]; papers: readonly MapPaper[]; model: string | null; countedTo: string | null;
+  lines: readonly MapLine[]; untaken: readonly LinkedPart[]; offMap?: readonly LinkedPart[]; papers: readonly MapPaper[]; model: string | null; countedTo: string | null;
   componentOf: (assembly: string) => string;
 }): BomMap {
   const want = a.mo ? normMo(a.mo) : null;
@@ -199,6 +202,7 @@ export function bomMapOf(a: {
     state: mos.length && mos.every((m) => !m.open || m.complete >= m.qty) ? "done" : stateOf(components.map((c) => c.state)),
     components, papers: [...papers].sort((x, y) => (y.day ?? "").localeCompare(x.day ?? "")),
     model: a.model, hasMap: a.lines.length > 0, countedTo: a.countedTo, ...boxOf(mos),
+    ...(a.offMap?.length ? { offMap: a.offMap.map((part) => ({ component: a.componentOf(part.assembly) || "Other", part })) } : {}),
   };
 }
 

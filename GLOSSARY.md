@@ -143,6 +143,11 @@ Trace's drawing of one **BoM** (or one **MO**) down to each part: its MOs, each 
 _Avoid_: BOM tree (alone), routing map
 _Arabic_: خريطة البوم
 
+**3D reference**:
+The one TR **BoM** of a group of alike BoMs (same family, the first two digits, and the same extra assemblies: cable box, mono box, arrester) whose parts are drawn in full in the Planning library's 3D shapes; the group's other BoMs borrow its shapes, stretched and marked ≈ (ADR 0098).
+_Avoid_: template BoM, master design
+_Arabic_: المرجع (ديزاين الجروب)
+
 **3D box**:
 The **BoM map**'s 3D view of a meter box BoM (Single or Double, version 2.3): every part of the design drawings at its real size, coloured by the map's state of the line that counts it (Done, Missing, In progress, Not started), a made part no line counts "Not on the map", bought items faded; its part list beside it and an exploded view (#734).
 _Avoid_: 3D model (alone), CAD view
