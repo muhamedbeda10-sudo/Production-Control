@@ -14,7 +14,7 @@ const HEADERS = { "Cache-Control": "private, no-store" };
 
 export async function servePaperPreview(name: string): Promise<Response> {
   const ext = uploadExt(name);
-  const bytes = [".xlsx", ".xlsm", ".csv", ".xls"].includes(ext) ? await readUpload("papers", name) : null;
+  const bytes = [".xlsx", ".csv", ".xls"].includes(ext) ? await readUpload("papers", name) : null;
   if (!bytes) return Response.json({ error: "Not found" }, { status: 404, headers: HEADERS });
   try {
     if (ext === ".csv") return Response.json({ sheets: [previewOf(name, parseCsv(bytes.toString("utf8")))] } satisfies PaperPreview, { headers: HEADERS });

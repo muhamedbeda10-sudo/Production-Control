@@ -55,10 +55,12 @@ function FileLink({ f, onOpen }: { f: RecordedFile; onOpen: () => void }) {
 const whatOf = (e: LogEntry) => `${formatQty(e.qty)} × ${e.part || "units"} at ${e.stage}`;
 
 /** The paper(s) a row came from: a link to each kept file, else its name. */
-function Source({ e, files, onView }: { e: { origin: string; source: string; recording: number | null; note: string }; files: Record<number, RecordedFile[]>; onView: OnView }) {
+function Source({ e, files, texts, onView }: { e: { origin: string; source: string; recording: number | null; note: string }; files: Record<number, RecordedFile[]>; texts: Record<number, string>; onView: OnView }) {
   // a sheet-era row names its paper in its note
   if (e.origin !== "app") return <span className="text-muted" title="Taken from the planning sheet at the cutover (09-12)">Sheet{e.note && <small className="log-note" title={e.note}>{e.note}</small>}</span>;
   const kept = e.recording !== null ? files[e.recording] ?? [] : [];
+  const words = e.recording !== null ? texts[e.recording] : undefined;
+  if (words && !kept.length) return <button type="button" className="log-file" onClick={() => onView(e.recording!, 0)} title={words}><MessageSquareText size={14} aria-hidden /><span>{e.source || "Message"}</span></button>;
   if (!kept.length) return <span className="text-muted" title="Recorded before the papers were kept: only the name">{e.source || "—"}</span>;
   return (
     <span className="inline-flex flex-wrap justify-center gap-x-2 gap-y-0.5">
@@ -184,12 +186,12 @@ export function RecordingLog({ from, to, today, days, entries, att, zero, files,
           <Button className="ms-auto" size="sm" variant="ghost" onClick={() => setOutput("")}>Clear output filter</Button>
         </div>
       )}
-      {recordings.length > 0 && <Papers recordings={recordings} texts={texts} rec={rec} canFix={canFix} onPick={(id) => setRec((v) => (v === id ? null : id))} onView={onView} onVoid={(r) => setChange({ kind: "void", ids: r.all, what: `all ${r.all.length} rows of this paper${r.all.length > r.live.length ? " (on every day it holds)" : ""}` })} />}
+      {recordings.length > 0 && <Papers key={`${from}|${to}`} recordings={recordings} texts={texts} rec={rec} canFix={canFix} onPick={(id) => setRec((v) => (v === id ? null : id))} onView={onView} onVoid={(r) => setChange({ kind: "void", ids: r.all, what: `all ${r.all.length} rows of this paper${r.all.length > r.live.length ? " (on every day it holds)" : ""}` })} />}
 
       {kind === "prod" ? (
-        <ProductionTable counted={pieceRows} rows={prod} dated={isPeriod} files={files} onView={onView} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={entries.length === 0 ? { title: isPeriod ? "Nothing recorded in this period" : "Nothing recorded on this day" } : NO_MATCH} />
+        <ProductionTable counted={pieceRows} rows={prod} dated={isPeriod} files={files} texts={texts} onView={onView} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={entries.length === 0 ? { title: isPeriod ? "Nothing recorded in this period" : "Nothing recorded on this day" } : NO_MATCH} />
       ) : (
-        <AttendanceTable rows={people} zero={idle} dated={isPeriod} files={files} onView={onView} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={attTotal === 0 ? { title: isPeriod ? "No attendance recorded in this period" : "No attendance recorded on this day" } : NO_MATCH} />
+        <AttendanceTable rows={people} zero={idle} dated={isPeriod} files={files} texts={texts} onView={onView} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={attTotal === 0 ? { title: isPeriod ? "No attendance recorded in this period" : "No attendance recorded on this day" } : NO_MATCH} />
       )}
 
       {summary && <DaySummary when={when} entries={prod} att={people} zero={idle} shift={shift} canFix={canFix} onClose={() => setSummary(false)} onChange={(c) => { setSummary(false); setChange(c); }} />}
@@ -258,7 +260,7 @@ function ViewRecording({ recording, files, text, start, onClose }: { recording?:
 }
 
 const NO_MATCH = { title: "No row matches the filters", filtered: true };
-type RowProps<T> = { rows: T[]; /** a period: each row says its day (#455) */ dated: boolean; files: Record<number, RecordedFile[]>; onView: OnView; canFix: boolean; empty: { title: string; filtered?: boolean }; onHistory: (h: { id: number; title: string }) => void; onChange: (c: Change) => void };
+type RowProps<T> = { rows: T[]; /** a period: each row says its day (#455) */ dated: boolean; files: Record<number, RecordedFile[]>; texts: Record<number, string>; onView: OnView; canFix: boolean; empty: { title: string; filtered?: boolean }; onHistory: (h: { id: number; title: string }) => void; onChange: (c: Change) => void };
 
 function VoidNote({ v }: { v: NonNullable<LogEntry["voided"]> }) {
   return <div className="log-void-note">Voided by {v.by ?? "—"} · {timeOf(v.at)}{v.reason ? ` — ${v.reason}` : ""}</div>;
@@ -276,7 +278,7 @@ function RowActions({ id, title, voided, canFix, fix, what, onHistory, onChange 
   );
 }
 
-function ProductionTable({ rows, dated, files, onView, canFix, empty, onHistory, onChange, counted }: RowProps<LogEntry> & { counted?: Record<number, number> }) {
+function ProductionTable({ rows, dated, files, texts, onView, canFix, empty, onHistory, onChange, counted }: RowProps<LogEntry> & { counted?: Record<number, number> }) {
   return (
     <TableFrame card density="own">
       <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
@@ -303,7 +305,7 @@ function ProductionTable({ rows, dated, files, onView, canFix, empty, onHistory,
                       : <span className={e.placedOk ? "" : "text-warn-fg"} title={e.placedOk ? undefined : "The engine flagged this row"}>{e.placed}</span>}
                   {e.voided && <VoidNote v={e.voided} />}
                 </td>
-                <td className="log-src"><Source e={e} files={files} onView={onView} />{e.by && <small>{e.by} · {timeOf(e.at)}</small>}</td>
+                <td className="log-src"><Source e={e} files={files} texts={texts} onView={onView} />{e.by && <small>{e.by} · {timeOf(e.at)}</small>}</td>
                 <td><RowActions id={e.id} title={`${e.day} ${e.shift} · ${e.stage} · ${e.fg}`} voided={!!e.voided} canFix={canFix} what={what} fix={() => onChange({ kind: "fix", row: e })} onHistory={onHistory} onChange={onChange} /></td>
               </tr>
             );
@@ -314,7 +316,7 @@ function ProductionTable({ rows, dated, files, onView, canFix, empty, onHistory,
   );
 }
 
-function AttendanceTable({ rows, zero, dated, files, onView, canFix, empty, onHistory, onChange }: RowProps<AttEntry> & { zero: ZeroEntry[] }) {
+function AttendanceTable({ rows, zero, dated, files, texts, onView, canFix, empty, onHistory, onChange }: RowProps<AttEntry> & { zero: ZeroEntry[] }) {
   return (
     <TableFrame card density="own">
       <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
@@ -331,7 +333,7 @@ function AttendanceTable({ rows, zero, dated, files, onView, canFix, empty, onHi
               <td className="tabnum font-bold">{formatQty(a.present)}</td>
               <td className="tabnum">{formatQty(a.absent)}</td>
               <td className="tabnum">{formatQty(a.overtime)}</td>
-              <td className="log-src">{a.note === TYPED_NOTE ? <span>Typed on Shifts</span> : <Source e={a} files={files} onView={onView} />}{a.by && <small>{a.by} · {timeOf(a.at)}</small>}</td>
+              <td className="log-src">{a.note === TYPED_NOTE ? <span>Typed on Shifts</span> : <Source e={a} files={files} texts={texts} onView={onView} />}{a.by && <small>{a.by} · {timeOf(a.at)}</small>}</td>
               <td><RowActions id={a.id} title={`${a.day} ${a.shift} · ${a.dept}`} voided={!!a.voided} canFix={canFix} what={`the attendance of ${a.dept}`} onHistory={onHistory} onChange={onChange} /></td>
             </tr>
           ))}
@@ -342,7 +344,7 @@ function AttendanceTable({ rows, zero, dated, files, onView, canFix, empty, onHi
               <td>{z.shift || "—"}</td>
               <td>{z.dept}{z.line && <small className="block text-muted">{z.line} only</small>}{z.voided && <VoidNote v={z.voided} />}</td>
               <td colSpan={3}>No production</td>
-              <td className="log-src">{z.origin === "app" ? <span>Ticked on Shifts</span> : <Source e={z} files={files} onView={onView} />}{z.by && <small>{z.by} · {timeOf(z.at)}</small>}</td>
+              <td className="log-src">{z.origin === "app" ? <span>Ticked on Shifts</span> : <Source e={z} files={files} texts={texts} onView={onView} />}{z.by && <small>{z.by} · {timeOf(z.at)}</small>}</td>
               <td><RowActions id={z.id} title={`${z.day} ${z.shift} · ${z.dept} · No production`} voided={!!z.voided} canFix={false} what={`the No production tick of ${z.dept}`} onHistory={onHistory} onChange={onChange} /></td>
             </tr>
           ))}

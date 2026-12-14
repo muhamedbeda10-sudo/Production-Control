@@ -79,17 +79,32 @@ function FileView({ url, name }: { url: string; name: string }) {
 const ZOOMS = [1, 1.5, 2, 3, 4];
 
 /** A photo fitted to the window; zoom in (or click it) to read it, drag or scroll to move, turn it when it was taken
- *  sideways. */
+ *  sideways. Its size is laid out turned (a CSS turn alone keeps the unturned box, so a corner could not be scrolled to). */
 function ImageView({ url, name }: { url: string; name: string }) {
   const [zoom, setZoom] = useState(0); // index of ZOOMS; 0 = fit
   const [turn, setTurn] = useState(0);
+  const [nat, setNat] = useState<{ w: number; h: number } | null>(null);
+  const [room, setRoom] = useState<{ w: number; h: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
-  const z = ZOOMS[zoom];
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setRoom({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => { box.current?.scrollTo({ left: 0, top: 0 }); }, [turn, zoom]);
   const sideways = turn % 180 !== 0;
-  useEffect(() => { box.current?.scrollTo({ left: 0, top: 0 }); }, [turn]);
+  // the turned photo's size on screen: fitted to the box, then zoomed
+  const size = nat && room ? (() => {
+    const w = sideways ? nat.h : nat.w, h = sideways ? nat.w : nat.h;
+    const scale = Math.min(room.w / w, room.h / h, 1) * ZOOMS[zoom];
+    return { w: w * scale, h: h * scale, imgW: nat.w * scale, imgH: nat.h * scale };
+  })() : null;
   const down = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== "mouse" || !box.current) return; // a finger scrolls the box itself
+    // a finger scrolls the box itself; a press on the scroll bar is not a drag
+    if (e.pointerType !== "mouse" || !box.current || !(e.target instanceof HTMLImageElement)) return;
     drag.current = { x: e.clientX, y: e.clientY, left: box.current.scrollLeft, top: box.current.scrollTop, moved: false };
   };
   const move = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -108,15 +123,17 @@ function ImageView({ url, name }: { url: string; name: string }) {
     <>
       <div className="mb-2 flex items-center justify-center gap-1">
         <IconButton icon={Minus} label="Zoom out" disabled={zoom === 0} onClick={() => setZoom((v) => Math.max(0, v - 1))} />
-        <span className="tabnum text-fine text-muted w-12 text-center" aria-live="polite">{zoom === 0 ? "Fit" : `${formatQty(z * 100)}%`}</span>
+        <span className="tabnum text-fine text-muted w-12 text-center" aria-live="polite">{zoom === 0 ? "Fit" : `${formatQty(ZOOMS[zoom] * 100)}%`}</span>
         <IconButton icon={Plus} label="Zoom in" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom((v) => Math.min(ZOOMS.length - 1, v + 1))} />
         <IconButton icon={Scan} label="Fit to the window" disabled={zoom === 0} onClick={() => setZoom(0)} />
         <IconButton icon={RotateCw} label="Turn right" onClick={() => setTurn((t) => (t + 90) % 360)} />
       </div>
       <div ref={box} className={`paper-image ${zoom ? "zoomed" : ""}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={() => { drag.current = null; }}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- a kept paper behind the app's own check, not an optimised asset */}
-        <img src={url} alt={name} draggable={false}
-          style={zoom ? { width: `${z * 100}%`, maxWidth: "none", maxHeight: "none", transform: `rotate(${turn}deg)` } : { transform: `rotate(${turn}deg)`, ...(sideways ? { maxWidth: "70dvh", maxHeight: "100%" } : {}) }} />
+        <div className="paper-image-turned" style={size ? { width: size.w, height: size.h } : undefined}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- a kept paper behind the app's own check, not an optimised asset */}
+          <img src={url} alt={name} draggable={false} onLoad={(e) => setNat({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+            style={size ? { width: size.imgW, height: size.imgH, transform: `translate(-50%, -50%) rotate(${turn}deg)` } : { visibility: "hidden" }} />
+        </div>
       </div>
     </>
   );
