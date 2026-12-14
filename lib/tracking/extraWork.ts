@@ -1,0 +1,127 @@
+// Extra work (ADR 0090, #689): what the floor made that is on no plan — a part cut again, a repair, a repaint, a part
+// made extra, a logo plate — kept with its paper so it is not lost. Its own rows (TrackRow tab `extra`, recorded with
+// the paper's other rows), never an input of the engine: no plan progress, no KPI, no figure moves. Shown on the Log's
+// Extra work view, its Day summary and Machine output, and the daily Excel file. Pure.
+import type { Cell } from "./engine";
+import { RECORD_STAGES } from "./engine/layout";
+import { isoOf, serialOf } from "@/lib/domain/dates";
+import { isProductLine, type ProductLine } from "@/lib/domain/lines";
+import { formatFigure } from "@/lib/domain/format";
+import { MAX_QTY, whenIssues, type FactoryNow, type ShiftName, SHIFT_NAMES } from "./intake";
+import type { LogEntry, LogSourceRow } from "./recordingLog";
+import type { FirstSheet } from "./xlsxFirstSheet";
+
+/** The TrackRow tab extra work is kept under (not an engine input: `INPUT_TABS` leaves it out). */
+export const EXTRA_TAB = "extra";
+/** What kind of work it was. */
+export const EXTRA_KINDS = ["Recut", "Repair", "Repaint", "Extra part", "Other"] as const;
+export type ExtraKind = (typeof EXTRA_KINDS)[number];
+
+/** An extra-work row's columns. */
+export const EXTRA_COLS = { date: 0, shift: 1, line: 2, stage: 3, machine: 4, item: 5, qty: 6, kind: 7, mo: 8, note: 9 } as const;
+
+/** An extra-work row as sent (a paper's line that is on no plan). */
+export interface ExtraDraft {
+  date: string; // YYYY-MM-DD, the shift's start day
+  shift: ShiftName | "";
+  line: ProductLine | "";
+  stage: string;
+  machine: string;
+  /** what was made, as the paper writes it (GF logo plate, wire mesh) */
+  item: string;
+  qty: number | null;
+  kind: ExtraKind | "";
+  /** the order it was done for, when the paper names one (a recut for an MO) */
+  mo: string;
+  note: string;
+  file: number;
+}
+
+const TEXT_MAX = 120, NOTE_MAX = 300;
+const textIn = (x: unknown, max = TEXT_MAX) => (typeof x === "string" ? x.trim().slice(0, max) : "");
+
+/** An extra-work row as sent, typed field by field (nothing else reaches its cells). */
+export function extraDraftOf(x: unknown): ExtraDraft {
+  const o = x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : {};
+  const line = textIn(o.line).toUpperCase(), kind = EXTRA_KINDS.find((k) => k.toLowerCase() === textIn(o.kind).toLowerCase());
+  return {
+    date: textIn(o.date, 10), shift: SHIFT_NAMES.find((s) => s === o.shift) ?? "", line: isProductLine(line) ? line : "",
+    stage: textIn(o.stage), machine: textIn(o.machine), item: textIn(o.item), qty: typeof o.qty === "number" && Number.isFinite(o.qty) ? o.qty : null,
+    kind: kind ?? "", mo: textIn(o.mo), note: textIn(o.note, NOTE_MAX), file: Number.isInteger(o.file) && (o.file as number) >= 0 ? (o.file as number) : -1,
+  };
+}
+
+/** What blocks an extra-work row, and what only needs a look. */
+export function extraIssues(r: ExtraDraft, machines: readonly string[], now: FactoryNow): { block: string[]; warn: string[] } {
+  const block: string[] = [], warn: string[] = [];
+  whenIssues(r, now, block, warn);
+  if (!r.line) block.push("no line (TR, LV or MB)");
+  if (!r.stage) block.push("no stage");
+  else if (!RECORD_STAGES.includes(r.stage)) block.push("stage not in the list");
+  if (!r.item) block.push("no item: what was made");
+  if (!r.kind) block.push(`no kind (${EXTRA_KINDS.join(", ")})`);
+  if (r.qty === null) block.push("no quantity");
+  else if (!Number.isInteger(r.qty) || r.qty <= 0) block.push("quantity must be a whole number above 0");
+  else if (r.qty > MAX_QTY) block.push(`quantity above ${formatFigure(MAX_QTY)}`);
+  if (r.machine && !machines.includes(r.machine)) warn.push("machine not in the list");
+  return { block, warn };
+}
+
+/** The row an extra-work draft is kept as; `from` = its paper (else where it came from). */
+export function extraCells(r: ExtraDraft, from: string): Cell[] {
+  const note = [r.note, from ? `from ${from}` : "typed in the app"].filter(Boolean).join(" · ");
+  return [serialOf(r.date) ?? "", r.shift, r.line, r.stage, r.machine, r.item, r.qty ?? "", r.kind, r.mo, note];
+}
+
+const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
+
+/** An extra-work row in words (Change history, a review). */
+export const extraSubject = (cells: readonly Cell[]): string =>
+  `Extra work ${typeof cells[EXTRA_COLS.date] === "number" ? isoOf(Math.floor(cells[EXTRA_COLS.date] as number)) : ""} ${text(cells[EXTRA_COLS.shift])} ${text(cells[EXTRA_COLS.item])}`.replace(/\s+/g, " ").trim();
+/** An extra-work row's line, when it names one. */
+export const extraLineOf = (cells: readonly Cell[]): ProductLine | null => { const l = text(cells[EXTRA_COLS.line]); return isProductLine(l) ? l : null; };
+
+/** The stored rows as the Log's entries (one shape with the production rows, so the Day summary and Machine output read
+ *  them as they read a paper's line): the item is the part, `extra` its kind; no FG, Parts # or placement. */
+export function extraEntries(rows: readonly LogSourceRow[]): LogEntry[] {
+  return [...rows].sort((a, b) => a.rowNo - b.rowNo).map((r) => {
+    const c = r.cells, qty = c[EXTRA_COLS.qty];
+    return {
+      id: r.id, day: typeof c[EXTRA_COLS.date] === "number" ? isoOf(Math.floor(c[EXTRA_COLS.date] as number)) : text(c[EXTRA_COLS.date]),
+      shift: text(c[EXTRA_COLS.shift]), stage: text(c[EXTRA_COLS.stage]), machine: text(c[EXTRA_COLS.machine]), fg: "", part: text(c[EXTRA_COLS.item]), partsNo: "",
+      qty: typeof qty === "number" ? qty : null, mo: text(c[EXTRA_COLS.mo]), bom: "", note: text(c[EXTRA_COLS.note]), line: extraLineOf(c) ?? "TR",
+      placed: "", placedOk: false, placedMo: text(c[EXTRA_COLS.mo]), origin: r.origin === "app" ? "app" : "sheet", by: r.recordedBy,
+      at: r.recordedAt?.toISOString() ?? null, source: r.fromFile ?? "", recording: r.recordingId, changed: r.changedAt !== null,
+      voided: r.voidedAt ? { at: r.voidedAt.toISOString(), by: r.voidedBy, reason: r.voidReason } : null,
+      extra: text(c[EXTRA_COLS.kind]) || "Other",
+    };
+  });
+}
+
+/** An extra-work row's identity: everything but its note (a paper's line read twice is the same line). */
+const keyOf = (cells: readonly Cell[]) => cells.slice(0, EXTRA_COLS.note).map((c, i) => (i === EXTRA_COLS.date && typeof c === "number" ? String(Math.floor(c)) : text(c).toLowerCase())).join("|");
+
+/** Why an extra-work row is not simply recorded (Beda 14-12: never the same work twice): the same line already recorded
+ *  (live rows only), or twice in this review. Null: clean; else recorded only when "record anyway" is ticked on it. */
+export function extraFlags(held: readonly (readonly Cell[])[], rows: readonly (readonly Cell[])[]): (string[] | null)[] {
+  const was = new Set(held.map(keyOf)), seen = new Set<string>();
+  return rows.map((c) => {
+    const k = keyOf(c), why: string[] = [];
+    if (was.has(k)) why.push("already recorded");
+    if (seen.has(k)) why.push("twice in this review");
+    seen.add(k);
+    return why.length ? why : null;
+  });
+}
+
+const SHEET_COLS = ["Day", "Shift", "Line", "Stage", "Machine", "Item", "Kind", "Qty", "For MO", "Note"] as const;
+
+/** The daily Excel file's Extra work sheet (ADR 0090): the live rows given (oldest first), one line each. */
+export function extraWorkSheet(entries: readonly LogEntry[], subtitle: string): FirstSheet {
+  const rows = entries.filter((e) => !e.voided).sort((a, b) => a.day.localeCompare(b.day) || a.shift.localeCompare(b.shift))
+    .map((e) => [e.day, e.shift, e.line, e.stage, e.machine, e.part, e.extra ?? "", e.qty, e.mo, e.note]);
+  return {
+    name: "Extra work", title: "Extra work — lines on no plan (in no plan figure)", subtitle, columns: SHEET_COLS,
+    rows: rows.length ? rows : [["No extra work recorded", "", "", "", "", "", "", null, "", ""]], formats: { Qty: "integer" },
+  };
+}

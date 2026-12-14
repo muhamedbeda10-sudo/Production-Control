@@ -17,6 +17,8 @@ export interface MachinePart {
   rows: number;
   /** Days with a row of it; pieces a day = pieces / days. */
   days: number;
+  /** Extra work (ADR 0090): the kind of a line on no plan (Recut, Repair…); its own line, never merged with the plan's. */
+  extra?: string;
 }
 
 /** One machine over the period: its parts, most pieces first. */
@@ -68,7 +70,7 @@ export function machineOutput(entries: readonly LogEntry[], f: MachineOutputFilt
     const numbers = partNos(e.partsNo);
     if (!numbers) continue;
     const parts = numbers.length ? numbers.map(String) : [""];
-    const wholeRow = !needle || [machine, e.part, e.stage, e.fg].some(hit) || (needle === e.partsNo.toLowerCase());
+    const wholeRow = !needle || [machine, e.part, e.stage, e.fg, e.extra ?? ""].some(hit) || (needle === e.partsNo.toLowerCase());
     const kept = wholeRow ? parts : parts.filter(hit);
     if (!kept.length) continue;
     const mk = `${shop}|${machine}`;
@@ -81,9 +83,9 @@ export function machineOutput(entries: readonly LogEntry[], f: MachineOutputFilt
     g.shifts.add(`${e.day}|${e.shift}`);
     if (e.stage && !g.m.stages.includes(e.stage)) g.m.stages.push(e.stage);
     for (const partsNo of kept) {
-      const pk = `${e.stage}|${e.part.toLowerCase()}|${partsNo}`;
+      const pk = `${e.stage}|${e.part.toLowerCase()}|${partsNo}|${e.extra ?? ""}`;
       let p = g.parts.get(pk);
-      if (!p) g.parts.set(pk, (p = { stage: e.stage, part: e.part, partsNo, fgs: [], pieces: 0, rows: 0, days: 0, daySet: new Set() }));
+      if (!p) g.parts.set(pk, (p = { stage: e.stage, part: e.part, partsNo, fgs: [], pieces: 0, rows: 0, days: 0, daySet: new Set(), ...(e.extra ? { extra: e.extra } : {}) }));
       p.pieces += qty;
       g.m.pieces += qty;
       pieces += qty;
