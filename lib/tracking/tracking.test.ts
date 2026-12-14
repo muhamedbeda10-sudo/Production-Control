@@ -22,13 +22,13 @@ describe("tracking inputs: stored as rows and back", () => {
     const { meta, rows } = toRows(inp);
     expect(rows.length).toBeGreaterThan(19_000);
     // rows in any order come back in each tab's order
-    expect(fromRows(meta, [...rows].reverse())).toEqual(inp);
+    expect(fromRows(meta, [...rows].reverse(), inp.settings)).toEqual(inp);
   });
 
   it("the engine computes the same report from the stored rows", () => {
     const inp = fixture();
     const { meta, rows } = toRows(inp);
-    expect(JSON.stringify(ENG.computeAll(fromRows(meta, rows)))).toBe(JSON.stringify(ENG.computeAll(inp)));
+    expect(JSON.stringify(ENG.computeAll(fromRows(meta, rows, inp.settings)))).toBe(JSON.stringify(ENG.computeAll(inp)));
   });
 });
 

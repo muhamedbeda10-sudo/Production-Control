@@ -2,7 +2,7 @@
 // ones the engine was written with; H5 S2 gives them real names.
 import type { Cell, Grid, Row } from "./values";
 import type { Line } from "./layout";
-import type { ProductionRecord } from "./inputs/tables";
+import type { ProductionRecord, TrackSettings } from "./inputs/tables";
 
 /** What the engine reads: the input tables as rows of cells (lib/tracking/inputs.ts loads them from TrackRow). */
 export interface TrackInputs {
@@ -10,7 +10,8 @@ export interface TrackInputs {
   rd: number | "";
   /** 'Shift: Day + Night' | 'Shift: Day' | 'Shift: Night'. */
   shift: string;
-  lists: Grid;
+  /** The plant's settings (ADR 0083: Plant setup + the Planning library; an old export's Lists tab, settingsFromLists). */
+  settings: TrackSettings;
   plans: Record<Line, Grid>;
   calc: Grid;
   /** Records: Date, Shift, Stage, Machine, FG, Part, Qty, Note, Parts #, MO, BOM. */
@@ -172,7 +173,7 @@ export interface GapsRaw {
 /** A department + line's paper of one shift on the report day: received (its Log rows), a zero paper, not expected
  *  that shift, a day off, or missing (expected, not received). */
 export interface PaperSlot { state: "received" | "zero" | "notExpected" | "dayOff" | "missing"; rows: number }
-/** A paper the day expects (listed: on the Lists' expected-papers list), or Log rows of a line the list does not expect (listed: false). */
+/** A paper the day expects (listed: on Plant setup's expected papers), or Log rows of a line the list does not expect (listed: false). */
 export interface ExpectedPaper { dept: string; line: string; listed: boolean; day: PaperSlot; night: PaperSlot }
 /** An MO component whose earlier stage has fewer pieces recorded than a later stage (Paper gaps). */
 export interface StageBelow { dept: string; mo: string; line: Cell; part: string; stage: string; recorded: number; laterStage: string; laterRecorded: number | ""; newOnDay: number; open: number; fgBom: string }
