@@ -6,6 +6,7 @@ import { NOT_SUPPLIED_WATCH, RISK_WATCH, STUCK_WATCH, linesSeen, type Watch } fr
 import { engineWipAging, lastWorkingDayBefore, papersOfDay } from "@/lib/server/tracking";
 import { papersOfDayOf } from "@/lib/tracking/papersNudge";
 import { weekSummary } from "@/lib/server/weekSummary";
+import { alertsOf } from "@/lib/server/watchAlerts";
 import { parseISODate, pastDayOr } from "@/lib/domain/dates";
 import { GROW_MIN_H, TREND_WEEKS } from "@/lib/domain/downtime";
 import { summaryWeek, weekSummaryMarkdown } from "@/lib/tracking/weekSummary";
@@ -88,7 +89,7 @@ export const getNotSupplied = watchTool(NOT_SUPPLIED_WATCH, {
 
 export const getMissingPapers: ReadTool<{ day?: string }> = {
   kind: "read", name: "get_missing_papers", title: "Checking the papers not recorded yet", cacheable: true, access: "log.read",
-  description: "The papers a factory day expected (Plant setup's expected papers per department and shift) that are not recorded yet, and received of expected (#628 phase 5; the 10:00 nudge sends the same for the last working day). day = YYYY-MM-DD, default the last working day before today. A shift ticked No production counts as received. Use it to chase the supervisors for the photos.",
+  description: "The papers a factory day expected (Plant setup's expected papers per department and shift) that are not recorded yet, and received of expected (#628 phase 5; Hermes reads it at 10:00 and chases the missing ones). day = YYYY-MM-DD, default the last working day before today. A shift ticked No production counts as received. Use it to chase the supervisors for the photos.",
   schema: { type: "object", additionalProperties: false, properties: { day: { type: "string", format: "date", description: "The factory day (YYYY-MM-DD); the last working day when left out." } } },
   parse: (raw) => (raw.day !== undefined && (typeof raw.day !== "string" || parseISODate(raw.day) === null) ? "day is YYYY-MM-DD" : { day: raw.day as string | undefined }),
   run: guarded(async (i, ctx) => {
@@ -113,4 +114,15 @@ export const getWipAging: ReadTool<LineInput> = {
   }, "check the work in progress"),
 };
 
-export const WATCH_TOOLS = [getDeliveryRisk, getStuckWork, getWeekSummary, getNotSupplied, getMissingPapers, getWipAging] as const;
+export const getAlerts: ReadTool<Record<string, never>> = {
+  kind: "read", name: "get_alerts", title: "Reading today's alerts", access: "report.read",
+  description:
+    "Today's alerts, ready to send on (#628 phase 5; the app has no inbox: Hermes sends them to the person on WhatsApp at 07:00 Riyadh): each watch with something to say (orders at risk of missing their due day, started work that stopped, transformer orders finished but not all on the MTR), on Saturdays last week's summary and on Thursdays the week so far with each TR laser's use and the plate the plans still need. Each alert = tag, title, kind (alert | report) and markdown, for the lines and screens this account sees. dayOff = true and no alerts on a factory day off (or before anything is recorded). The missing papers are not here: at 10:00 read get_missing_papers. The app keeps no record of what was sent: send once a day.",
+  schema: { type: "object", additionalProperties: false, properties: {} },
+  run: guarded(async (_i, ctx) => {
+    const alerts = await alertsOf(ctx.hidden, ctx.now);
+    return json({ day: ctx.todayISO, dayOff: alerts === null, alerts: alerts ?? [] });
+  }, "read today's alerts"),
+};
+
+export const WATCH_TOOLS = [getDeliveryRisk, getStuckWork, getWeekSummary, getNotSupplied, getMissingPapers, getWipAging, getAlerts] as const;

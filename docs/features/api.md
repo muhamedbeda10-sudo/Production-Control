@@ -51,3 +51,5 @@ A change is always a card first: call the `propose_*` tool, read its `card` (tit
 curl -s -X POST https://atc.bedaaps.tech/api/v1/tools/propose_account_create -H 'content-type: application/json' \
   -d '{"email":"sara@example.com","name":"Sara","password":"…","keys":["report.record"],"screens":["tracker","log"]}'
 ```
+
+**The day's alerts (#628 phase 5; the app has no inbox, Beda 14-12: Hermes sends them on WhatsApp):** `get_alerts` `{}` at 07:00 Riyadh = `{ day, dayOff, alerts: [{tag, title, kind: "alert" | "report", markdown}] }` for the account's lines and screens: the watches (orders at risk, work that stopped, finished not on the MTR), Saturday's summary of last week and Thursday's week so far (lasers' use, plate the plans still need). At 10:00, `get_missing_papers` `{}` = the last working day's papers not recorded yet. The app sends nothing and keeps no record of what was sent: the sender sends once a day.
