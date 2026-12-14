@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({ can: vi.fn(() => true), daily: vi.fn(), management: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/server/access", () => ({ userCan: h.can, forbiddenText: (a: string) => `No right: ${a}`, requireCan: vi.fn(), deniedResponse: vi.fn() }));
-vi.mock("@/lib/server/tracking", () => ({ reportWorkbook: h.daily }));
+vi.mock("@/lib/server/tracking", () => ({ reportWorkbook: h.daily, extraWorkOf: vi.fn(async () => []) }));
 vi.mock("@/lib/server/managementReport", () => ({ managementWorkbook: h.management }));
 vi.mock("@/lib/server/timing", () => ({ timed: (_l: string, fn: () => unknown) => fn(), withServerTiming: (fn: unknown) => fn }));
 vi.mock("@/lib/server/apiTokens", () => ({
@@ -21,7 +21,7 @@ const bytes = new Uint8Array([80, 75, 3, 4]);
 beforeEach(() => {
   vi.clearAllMocks();
   h.can.mockReturnValue(true);
-  h.daily.mockResolvedValue({ name: "ATC Daily Production Report 2026-12-12.xlsx", bytes });
+  h.daily.mockResolvedValue({ name: "ATC Daily Production Report 2026-12-12.xlsx", bytes, day: "2026-12-12" });
   h.management.mockResolvedValue({ name: "Management report 2026-12-12.xlsx", bytes });
 });
 

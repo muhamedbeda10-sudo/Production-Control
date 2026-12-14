@@ -1,5 +1,5 @@
 """New plan from a demand file. The app does NOT plan anything itself: it calls the existing demand-file runner
-(run_thu.py + nonest.py and the scheduler's adapter make_demand.py, which run the ONE build of
+(run_thu.py and the scheduler's adapter make_demand.py, which run the ONE build of
 99_Scripts/tx/plan_build unchanged) in a NEW plan folder, with the run parameters Beda picks in the app:
 first plan day, plan method, priority list (option B), nesting on/off.
 The parameters go to the build in sched_params.json and its environment; the folder's own copies of the scripts are

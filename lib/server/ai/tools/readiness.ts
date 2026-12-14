@@ -1,7 +1,7 @@
 import "server-only";
 import { PRODUCT_LINES, isProductLine, type ProductLine } from "@/lib/domain/lines";
 import { linesSeen } from "@/lib/server/watches";
-import { engineAssemblyReadiness, engineDelivery } from "@/lib/server/tracking";
+import { engineAssemblyReadiness, engineDelivery, storedWeekPlanCheck } from "@/lib/server/tracking";
 import { guarded, json } from "./result";
 import type { ReadTool } from "./types";
 
@@ -59,4 +59,17 @@ export const getExecutiveOverview: ReadTool<{ line?: ProductLine }> = {
   }, "read the executive overview"),
 };
 
-export const READINESS_TOOLS = [getAssemblyReadiness, getExecutiveOverview] as const;
+export const getWeekPlanCheck: ReadTool<{ week?: number }> = {
+  kind: "read", name: "get_week_plan_check", title: "Checking the weekly plan", cacheable: true, access: "tracker.read",
+  description:
+    "A TR weekly plan as stored (brief phase 8; the newest week imported when week is left out): rows = component rows (MO x CF / TC / TN / CB), mos, total = component targets of the week (the days' sum: a component target is not a finished transformer), days = per oven day its targets, off (a day off in the settings), cutDue (oven day less the 4-day cutting lead, moved back off a day off: a Friday becomes Thursday) and cutLate (cutting due before today); undated = components with a balance row only. weeks = the weeks imported. The same check shows on the propose_weekly_plan card before a file goes in, with what it changes and the orders it turns Delayed / at risk.",
+  schema: { type: "object", additionalProperties: false, properties: { week: { type: "integer", minimum: 1, maximum: 99_999, description: "The weekly plan's number." } } },
+  parse: (raw) => (raw.week !== undefined && !Number.isInteger(raw.week) ? "week is a whole number" : { week: raw.week as number | undefined }),
+  run: guarded(async (i, ctx) => {
+    if (!linesSeen(ctx.hidden, "TR").length) return { ok: false, text: "The TR Plan Tracker is not opened for this person." };
+    const r = await storedWeekPlanCheck(i.week);
+    return r ? json(r) : { ok: true, text: i.week ? `Weekly plan ${i.week} was not imported in the app.` : "No weekly plan is imported in the app yet." };
+  }, "check the weekly plan"),
+};
+
+export const READINESS_TOOLS = [getAssemblyReadiness, getExecutiveOverview, getWeekPlanCheck] as const;
