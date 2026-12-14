@@ -29,6 +29,14 @@ const matches = (r: Row, where: Where = {}): boolean => Object.entries(where).ev
 });
 
 vi.mock("server-only", () => ({}));
+// the API's gate (ADR 0086): the token gives the account (Hermes); the right asked is mtr.sync
+const api = vi.hoisted(() => ({ can: true, asked: [] as string[] }));
+vi.mock("@/lib/server/access", () => ({ actorOf: (u: { id: number; name: string }) => ({ id: u.id, name: u.name }), userCan: (_u: unknown, a: string) => (api.asked.push(a), api.can), forbiddenText: (a: string) => `No right: ${a}` }));
+vi.mock("@/lib/server/apiTokens", () => ({
+  apiCall: async (_r: Request, fn: (u: unknown) => Promise<Response>) => fn({ id: 7, name: "Hermes" }),
+  apiAnswer: (data: unknown, status = 200) => Response.json(data, { status }),
+  apiRefusal: (status: number, code: string, error: string) => Response.json({ error, code }, { status }),
+}));
 // the plant's settings are tables of their own (ADR 0083): what this fake database holds of them
 vi.mock("@/lib/server/plantSettings", async () => {
   const { NO_SETTINGS } = await import("@/lib/tracking/engine");
@@ -148,6 +156,7 @@ import { dashView } from "@/lib/tracking/dashboard";
 import { isoOf } from "@/lib/domain/dates";
 import type { TrackInputs } from "@/lib/tracking/engine";
 import { GET, POST } from "@/app/api/tracking/mtr-sync/route";
+import * as V1 from "@/app/api/v1/mtr/route";
 
 const TOKEN = "m".repeat(40);
 const HEAD = ["Date", "Month ", "SOI#", "MSN#", "Product Name", "Product CODE", "MTR#", "MTR QTY", "MTR Status", "MO Number", " MO Status", "PP File Status"];
@@ -683,4 +692,44 @@ describe("after a write, the report is recomputed at once (the Dashboard's 'Supp
     expect(supplied(after)).toMatchObject({ supplied: was.supplied + 11, mtrLines: was.mtrLines + 2 }); // the text dates are all before the report day
     expect(h.db.allRowsLoads).toBe(2); // the screen took the inputs the write loaded
   }, 120_000);
+});
+
+describe("ADR 0086: the same sync through the API (Hermes)", () => {
+  const post = (body: string) => V1.POST(new Request("https://atc.test/api/v1/mtr", { method: "POST", body }));
+  beforeEach(() => { api.can = true; api.asked = []; });
+
+  it("takes the rows an account sends as n8n's: same checks, the run logged as the API's with who sent them", async () => {
+    const r = await post(bodyOf([...TEN, mtr(46361, 7)]));
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ ok: true, source: "api", by: "Hermes", result: "ok", added: 1 });
+    expect(stored()).toEqual([...TEN, mtr(46361, 7)]);
+    expect(api.asked).toEqual(["mtr.sync"]);
+    expect(h.db.runs.map((x) => [x.source, x.by, x.result])).toEqual([["api", "Hermes", "ok"]]);
+    expect(h.db.meta?.importedBy).toMatch(/^mtr sync \d{4}-\d{2}-\d{2} \d{2}:\d{2} by Hermes$/);
+    // the same rows again: unchanged; an older read than the last one taken: refused, logged
+    expect(await (await post(bodyOf([...TEN, mtr(46361, 7)]))).json()).toMatchObject({ ok: true, result: "unchanged" });
+    const stale = await post(bodyOf(TEN, new Date(0).toISOString()));
+    expect(stale.status).toBe(409);
+    expect(stored()).toEqual([...TEN, mtr(46361, 7)]);
+    expect(h.db.runs.map((x) => x.result)).toEqual(["ok", "unchanged", "rejected:stale"]);
+    // a row it corrects is kept in Change history under the account, not "MTR sync"
+    await post(bodyOf([...TEN.slice(1), mtr(46350, 9), mtr(46361, 7)]));
+    expect(h.db.audit.at(-1)).toMatchObject({ actorId: 7, actorName: "Hermes" });
+  });
+
+  it("is refused without mtr.sync: nothing read, written or logged", async () => {
+    api.can = false;
+    const was = snap();
+    const r = await post(bodyOf([...TEN, mtr(46361, 7)]));
+    expect(r.status).toBe(403);
+    expect(snap()).toBe(was);
+    expect((await V1.GET(new Request("https://atc.test/api/v1/mtr"))).status).toBe(403);
+  });
+
+  it("gives the last runs to an account with the right", async () => {
+    await post(bodyOf(TEN));
+    const r = await V1.GET(new Request("https://atc.test/api/v1/mtr"));
+    expect(r.status).toBe(200);
+    expect((await r.json()).runs.map((x: { source: string; by: string }) => [x.source, x.by])).toEqual([["api", "Hermes"]]);
+  });
 });
