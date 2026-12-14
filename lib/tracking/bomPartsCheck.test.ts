@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { checkBomParts, countByKind, type CheckLine, type LaserRange } from "./bomPartsCheck";
+import { checkBomParts, countByKind, partsGapsOf, type CheckLine, type LaserRange } from "./bomPartsCheck";
 import type { LibraryPart, MapLineFields } from "./partsMap";
 
 const line = (id: number, f: Partial<MapLineFields>): CheckLine => ({
-  id, fields: { component: "Tank", partNo: id, name: `part ${id}`, pcs: 1, key: false, bent: false, libNames: [], ...f },
+  id, fields: { component: "Tank", partNo: id, name: `part ${id}`, pcs: 1, key: false, bent: false, libNames: [], group: [], ...f },
 });
 const part = (p: Partial<LibraryPart>): LibraryPart => ({
   model_id: "B1", assembly: "TN Tank", part_name: "Side", qty_per_unit: 2, in_cut_set: "Yes", machine: "Bodor laser", thk_mm: 3, part_id: "B1-01", ...p,
@@ -84,11 +84,32 @@ describe("checkBomParts (#529)", () => {
     expect(r[0].what).toContain("Frame #1 is on this map already");
   });
 
+  it("a meter box BoM's orders' FG map (its design's own, #731) is checked once, beside the generic one", () => {
+    const maps = new Map([["fg-dmb-2", [line(1, { component: "BODY", partNo: 1 }), line(2, { component: "BODY", partNo: 1 })]]]);
+    const r = checkBomParts({ line: "MB", boms: [{ bom: "D-2.3", hasMap: true, fgs: ["FG-DMB-2"] }, { bom: "D-2.3b", hasMap: true, fgs: ["FG-DMB-2"] }], maps, parts: ["BODY"], library: [], lasers: null });
+    expect(r.map((i) => [i.map, i.card?.input.line_id])).toEqual([["FG-DMB-2", 2]]);
+  });
+
   it("a meter box BoM whose papers find no map lines is pointed at the MB map", () => {
     const r = checkBomParts({ line: "MB", boms: [{ bom: "DMB-4", hasMap: false }], maps: new Map(), parts: ["Box"], library: [], lasers: null });
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({ kind: "noMap", card: { tool: "propose_parts_map_change", input: { kind: "add", line: "MB" } } });
     expect(r[0].fix).toContain("(MB)");
     expect(countByKind(r)).toEqual({ noMap: 1 });
+  });
+});
+
+describe("partsGapsOf (#714: the Gaps tab's Parts maps rows)", () => {
+  it("labels each finding, puts critical first and links the screen that fixes it", () => {
+    const g = partsGapsOf("TR", [
+      { map: "B2", kind: "noThickness", what: "w", fix: "f" },
+      { map: "B1", kind: "noMap", what: "w", fix: "f" },
+      { kind: "noActiveLaser", what: "w", fix: "f" },
+    ]);
+    expect(g.map((x) => [x.label, x.critical, x.href])).toEqual([
+      ["No active laser", true, "/admin/plant"],
+      ["No parts map", true, "/admin/library?table=maps&line=TR&bom=B1"],
+      ["No thickness", false, "/admin/library?table=parts&model=B2"],
+    ]);
   });
 });

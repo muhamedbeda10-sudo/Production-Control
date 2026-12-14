@@ -127,9 +127,8 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   // with this line's off and the other's on, its link opens the other's.
   const trackerTo = a.canSee("/tracker") ? "/tracker" : PRODUCT_LINES.map((l) => hrefWithLine("/tracker", l)).find(a.canSee) ?? null;
   const trackingPages = [
-    page({ id: "tracker", href: trackerTo ?? "/tracker", label: "Plan Tracker", icon: "tracker", title: "One row per order, every stage", open: trackerTo !== null, on: under("/tracker") && !under("/tracker/assembly") && !under("/tracker/quality") }),
+    page({ id: "tracker", href: trackerTo ?? "/tracker", label: "Plan Tracker", icon: "tracker", title: "One row per order, every stage", open: trackerTo !== null, on: under("/tracker") && !under("/tracker/assembly") }),
     page({ id: "assembly", href: (trackerTo ?? "/tracker").replace("/tracker","/tracker/assembly"), label: "Assembly readiness", icon: "orders", title: "Ready units and missing parts by stage", open: trackerTo !== null, on: under("/tracker/assembly") }),
-    page({ id: "quality", href: (trackerTo ?? "/tracker").replace("/tracker","/tracker/quality"), label: "Data quality", icon: "flags", title: "Review maps, orders and production papers", open: trackerTo !== null, on: under("/tracker/quality") }),
     // Daily log (Record, Opening, Entries, Report) removed (Beda 09-12 16:04): recording = Record papers on the Plan Tracker
     page({ id: "trace", href: "/trace", label: "Trace", icon: "trace", title: "An order or a code, stage by stage", open: a.canSee("/trace"), on: under("/trace") }),
     // the Log's three views (#454, #456): the papers day by day, what each machine made part by part, the MTR rows
@@ -193,7 +192,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   ] });
   // the app's two priorities (Beda 12-12, #509; ADR 0078): track production, plan every line
   return [
-    section("tracking", "Tracking", "tracking", [dashboardPage, ...trackingPages.filter(p=>p?.id!=="log" && p?.id!=="quality"), closingPage, ...trackingPages.filter(p=>p?.id==="log"), shiftsPage, ...trackingPages.filter(p=>p?.id==="quality")]),
+    section("tracking", "Tracking", "tracking", [dashboardPage, ...trackingPages.filter(p=>p?.id!=="log"), closingPage, ...trackingPages.filter(p=>p?.id==="log"), shiftsPage]),
     section("planning", "Planning", "planning", planningPages),
     section("setup", "Setup", "admin", adminPages),
   ].filter((s): s is NavSection => s !== null);

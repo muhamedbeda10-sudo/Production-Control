@@ -142,6 +142,19 @@ export interface TxPlanDiff {
 
 export const sameCell = (a: Cell, b: Cell) => String(a ?? "").trim() === String(b ?? "").trim();
 export const rowKey = (mo: string, month: Cell) => `${mo}|${String(month ?? "").trim()}`;
+
+/** The row of the list a month's file (or an order typed for the month) moves into its month (#739, Beda 14-12: "the
+ *  month's file moves it itself"): the order's one row, when that row's month is earlier than the file's. An order in
+ *  two months, or in a later one, is left where it is (`otherMonth`). The row keeps its place and key, so its
+ *  production follows it. */
+export function rowToMove(rows: readonly number[] | undefined, monthAt: (i: number) => Cell, month: string): number | undefined {
+  if (rows?.length !== 1) return undefined;
+  const was = String(monthAt(rows[0]) ?? "").trim(), order = monthsSort([was, month]);
+  return order.length === 2 && order[0] === month ? rows[0] : undefined;
+}
+
+/** The review's line for an order moved into the file's month. */
+export const MONTH_FIELD = "Month";
 const keyNo = (k: Cell) => Number(/^TX-(\d+)$/.exec(String(k ?? ""))?.[1] ?? 0);
 
 /** The file against the list: new orders (marked, keyed, with their stage rows), changed figures, orders not in the
@@ -150,11 +163,12 @@ const keyNo = (k: Cell) => Number(/^TX-(\d+)$/.exec(String(k ?? ""))?.[1] ?? 0);
 export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid, fix: ReadonlySet<string> = new Set()): TxPlanDiff {
   // an order may sit in more than one plan month (D215): each month's row is its own, so a revision of one month
   // changes that month's row (keyed by MO + month), never the other's (audit LOG-13)
-  const at = new Map<string, number>(), monthOfMo = new Map<string, string>();
+  const at = new Map<string, number>(), monthOfMo = new Map<string, string>(), rowsOf = new Map<string, number[]>();
   plan.forEach((r, i) => {
     if (i < FIRST || !moOf(r)) return;
     at.set(rowKey(moOf(r), r[TX.month]), i);
     monthOfMo.set(moOf(r), String(r[TX.month] ?? ""));
+    rowsOf.set(moOf(r), [...(rowsOf.get(moOf(r)) ?? []), i]);
   });
   const rules = markRules(plan.slice(FIRST), pmap);
   // a key no plan row and no stage row has yet
@@ -171,7 +185,8 @@ export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid,
   for (const line of file.lines) {
     const mo = moOf(line);
     inFile.add(mo);
-    const i = at.get(rowKey(mo, file.month));
+    const move = at.has(rowKey(mo, file.month)) ? undefined : rowToMove(rowsOf.get(mo), (k) => plan[k][TX.month], file.month);
+    const i = at.get(rowKey(mo, file.month)) ?? move;
     if (i === undefined && monthOfMo.has(mo)) { otherMonth.push({ mo, month: monthOfMo.get(mo)! }); continue; }
     if (i === undefined) {
       const { row, marked, unknownBom } = markItems(line, rules);
@@ -187,6 +202,7 @@ export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid,
     const set = (!file.partial && sameCell(was[TX.qty], line[TX.qty]) ? []
       : FIELDS.filter(([, c]) => !sameCell(was[c], line[c]) && (file.partial || c === TX.qty || String(line[c] ?? "").trim() !== "")))
       .map(([field, col]) => ({ field, col, was: was[col], now: line[col] }));
+    if (move !== undefined) set.unshift({ field: MONTH_FIELD, col: TX.month, was: was[TX.month], now: file.month });
     const model = differences(MODEL, was, line), apply = file.partial || fix.has(mo);
     if (apply) set.push(...model);
     let after = withChanges(was, set);
@@ -251,7 +267,7 @@ export const addedView = (a: TxPlanDiff["added"][number]) => ({ mo: a.mo, bom: S
 export interface TypedOrder { month: string; mo: string; bom: string; qty: number; fg?: string; soi?: string; kva?: number | null; kv?: string; type?: string; remark?: string; coreOsp?: boolean; tankOsp?: boolean }
 export function typedOrderFile(typed: TypedOrder, inList: TypedOrder | null = null, months: readonly string[] | null = null): TxPlanFile {
   // an order of the list keeps everything but its quantity, remark and model (BoM, FG: a correction, #400)
-  const o: TypedOrder = inList ? { ...inList, qty: typed.qty, remark: typed.remark, bom: typedOr(typed.bom, inList.bom), fg: typedOr(typed.fg, inList.fg) } : typed;
+  const o: TypedOrder = inList ? { ...inList, month: typed.month || inList.month, qty: typed.qty, remark: typed.remark, bom: typedOr(typed.bom, inList.bom), fg: typedOr(typed.fg, inList.fg) } : typed;
   const issues: string[] = [];
   const mo = typedMo(o.mo);
   if (!Number.isInteger(o.qty) || o.qty < 0 || o.qty > 9999) issues.push("the quantity must be a whole number from 0 to 9999");

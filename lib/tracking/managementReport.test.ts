@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { dashView } from "./dashboard";
-import { managementReport, managementSheets, type MgmtRow } from "./managementReport";
+import { managementReport, managementSheets, topExceptions, type MgmtRow } from "./managementReport";
 import { delayNoteCells, delayNoteSubject } from "./delayNotes";
 import { serialOf } from "@/lib/domain/dates";
 import { delayNoteSchema } from "@/lib/schemas/managementReport";
@@ -97,5 +97,17 @@ describe("ADR 0060: a delay note is an MO Follow-up row", () => {
     expect(delayNoteSchema.safeParse({ ...ok, reason: "Machine capacity" }).success).toBe(true); // the sheet's most used reason
     expect(delayNoteSchema.safeParse({ ...ok, action: "x".repeat(141) }).success).toBe(false);
     expect(delayNoteSchema.safeParse({ ...ok, day: "8-12" }).success).toBe(false);
+  });
+});
+
+describe("top exceptions (brief phase 5)", () => {
+  const row = (key: string, status: string, due: string | null, remaining: number, planned = 10) =>
+    ({ key, status, due, remaining, planned, mo: key, line: "TR" }) as unknown as MgmtRow;
+  it("delayed MOs only, longest past due first, then the larger share left, five at most", () => {
+    const rows = [row("a", "Delayed", "2026-12-10", 2), row("b", "Delayed", "2026-12-01", 1), row("c", "In Progress", "2026-11-01", 9),
+      row("d", "Delayed", "2026-12-10", 8), ...["e", "f", "g"].map((k) => row(k, "Delayed", "2026-12-12", 1))];
+    const top = topExceptions(rows, "2026-12-14");
+    expect(top.map((t) => t.row.key)).toEqual(["b", "d", "a", "e", "f"]);
+    expect(top[0].daysLate).toBe(13);
   });
 });

@@ -7,7 +7,8 @@
 // Pure: the server (lib/server/bomPartsCheck.ts) hands it the maps, the library and Plant setup's lasers.
 import type { ProductLine } from "@/lib/domain/lines";
 import { round3 } from "@/lib/domain/material";
-import { componentOfAssembly, libraryLinks, libraryOfModel, linkedPart, mapLineIssues, norm, PMAP_LINES, takePartNo, type LibraryPart, type MapLineFields } from "./partsMap";
+import { partsMapHref } from "@/lib/domain/links";
+import { componentOfAssembly, groupIssues, libraryLinks, libraryOfModel, linkedPart, mapLineIssues, norm, PMAP_LINES, takePartNo, type LibraryPart, type MapLineFields } from "./partsMap";
 
 /** What a finding is. */
 export type PartsIssueKind =
@@ -53,7 +54,8 @@ const rangeWords = (l: LaserRange) => `${l.code} ${l.thkMin ?? 0}–${l.thkMax ?
 function lineFindings(line: ProductLine, map: string, lines: readonly CheckLine[], parts: readonly string[]): PartsIssue[] {
   const out: PartsIssue[] = [], taken = new Map<string, Set<number>>();
   for (const l of lines) {
-    const { issues } = mapLineIssues(l.fields, parts, taken);
+    const { issues, component } = mapLineIssues(l.fields, parts, taken);
+    issues.push(...groupIssues(l.fields, component || l.fields.component, lines.filter((o) => o !== l).map((o) => o.fields)));
     if (issues.length) out.push({ map, kind: "lineInvalid", what: `${label(l.fields)}: ${issues.join(", ")}`, fix: "Correct the line, or void it if it is a copy.", card: { tool: "propose_parts_map_change", input: { kind: "edit", line, line_id: l.id } } });
     takePartNo(taken, l.fields);
   }
@@ -79,6 +81,7 @@ function linkFindings(bom: string, lines: readonly CheckLine[], lib: readonly Li
   const { links, untaken } = libraryLinks(lines.map((l) => ({ id: l.id, libNames: l.fields.libNames, component: l.fields.component, voided: false })), lib);
   for (const l of lines) {
     const link = links.get(l.id);
+    if (l.fields.group.length) continue; // a Part group: its drawings are its parts' (ADR 0100; its own are refused by the line check)
     if (!l.fields.libNames.length) out.push({ map: bom, kind: "lineUnlinked", what: `${label(l.fields)} is linked to no cut part: the plan and the papers cannot be matched on it.`, fix: "Tick its drawings among the BoM's cut parts.", card: edit(l) });
     else if (link?.unknown.length) out.push({ map: bom, kind: "unknownDrawing", what: `${label(l.fields)} names ${link.unknown.join(", ")}, not a cut part of ${bom} in the library.`, fix: "Pick its drawings again from the BoM's cut parts.", card: edit(l) });
     const libPcs = link?.libPcs ?? null;
@@ -117,16 +120,20 @@ function noMap(line: ProductLine, bom: string, cutParts: boolean): PartsIssue {
  * ranges (none: no laser part is cut; null: Plant setup has no laser, so no thickness is checked against a range).
  */
 export function checkBomParts(a: {
-  line: ProductLine; boms: readonly { bom: string; hasMap: boolean }[]; maps: ReadonlyMap<string, readonly CheckLine[]>;
+  line: ProductLine; boms: readonly { bom: string; hasMap: boolean; fgs?: readonly string[] }[]; maps: ReadonlyMap<string, readonly CheckLine[]>;
   parts: readonly string[]; library: readonly LibraryPart[]; lasers: readonly LaserRange[] | null;
 }): PartsIssue[] {
   const out: PartsIssue[] = [], boms = new Map(a.boms.map((b) => [norm(b.bom), b] as const));
   const linesOf = (map: string) => a.maps.get(norm(map)) ?? [];
   if (a.line !== "TR") {
-    for (const { bom, hasMap } of boms.values()) {
+    const fgs = new Set<string>();
+    for (const { bom, hasMap, fgs: own } of boms.values()) {
       if (!hasMap) out.push(noMap(a.line, bom, false));
       out.push(...lineFindings(a.line, bom, linesOf(bom), a.parts));
+      for (const fg of own ?? []) if (norm(fg) !== norm(bom)) fgs.add(fg);
     }
+    // a box BoM's orders' FG maps (a design's own map, #731), each checked once
+    for (const fg of fgs) out.push(...lineFindings(a.line, fg, linesOf(fg), a.parts));
     // a box line's BoMs read their line's generic maps (the engine's last look-up), checked once
     if (boms.size) for (const m of PMAP_LINES[a.line]) out.push(...lineFindings(a.line, m, linesOf(m), a.parts));
     return out;
@@ -151,4 +158,26 @@ export function countByKind(issues: readonly PartsIssue[]): Partial<Record<Parts
   const out: Partial<Record<PartsIssueKind, number>> = {};
   for (const i of issues) out[i.kind] = (out[i.kind] ?? 0) + 1;
   return out;
+}
+
+/** Each kind as the Gaps tab names it (#714). */
+export const PARTS_ISSUE_LABEL: Record<PartsIssueKind, string> = {
+  noMap: "No parts map", noCutParts: "No cut parts", noThickness: "No thickness", thicknessNotCut: "Thickness no laser cuts",
+  noActiveLaser: "No active laser", lineInvalid: "Invalid map line", lineUnlinked: "Line not linked", unknownDrawing: "Unknown drawing",
+  partOnNoLine: "Cut part on no line", piecesDiffer: "Pieces differ",
+};
+/** Kinds that leave an open order's papers without units (or every laser part off the plan): critical; the rest need a look. */
+const CRITICAL = new Set<PartsIssueKind>(["noMap", "noActiveLaser"]);
+export const isCriticalPartsIssue = (i: Pick<PartsIssue, "kind">): boolean => CRITICAL.has(i.kind);
+
+/** A finding as the Gaps tab lists it: its label, weight and the screen that fixes it. */
+export interface PartsGap extends PartsIssue { label: string; critical: boolean; href: string }
+const LIBRARY_KINDS = new Set<PartsIssueKind>(["noCutParts", "noThickness", "thicknessNotCut"]);
+export function partsGapsOf(line: ProductLine, issues: readonly PartsIssue[]): PartsGap[] {
+  return issues.map((i) => ({
+    ...i, label: PARTS_ISSUE_LABEL[i.kind], critical: isCriticalPartsIssue(i),
+    href: i.kind === "noActiveLaser" ? "/admin/plant"
+      : LIBRARY_KINDS.has(i.kind) && i.map ? `/admin/library?${new URLSearchParams({ table: "parts", model: i.map })}`
+      : partsMapHref(line, i.map),
+  })).sort((a, b) => Number(b.critical) - Number(a.critical) || (a.map ?? "").localeCompare(b.map ?? ""));
 }

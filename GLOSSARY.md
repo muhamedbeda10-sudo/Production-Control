@@ -54,10 +54,20 @@ A part a **Component** cannot be a whole **Unit** without; the other parts are s
 _Avoid_: mandatory part, set part
 _Arabic_: الجزء الأساسي
 
+**Part group**:
+An old parts map line that pooled several drawing parts under one **Parts #**, kept for the papers recorded on it: their pieces count on its single parts by their pieces per unit; it is no part of the **Unit** itself (ADR 0100).
+_Avoid_: combined part, group line
+_Arabic_: مجموعة قطع
+
 **Stage**:
 One making step a part passes: Cutting, Bending (Press for meter boxes), Welding, Shot blasting, Painting. A part's **finishing stage** is the last it needs.
 _Avoid_: process, operation
 _Arabic_: المرحلة
+
+**Routing**:
+The steps each **Component** of a line passes, in order (and a part's own, by its **Parts #**, where it differs): each step's **Stage**, the machines a paper may name for it, and the step the component is finished at. One table the engine reads its stages from; a paper row on a stage or machine its route lacks is **Off route** (ADR 0097).
+_Avoid_: route (alone: the engine's `routes` are the paper BoM corrections), process flow
+_Arabic_: المسار / الراوتينج
 
 **OSP**:
 A **Component** of an **MO** made outside (outsourced); like "-" (not in the **BoM**), it counts neither for nor against.
@@ -69,6 +79,11 @@ _Arabic_: تصنيع خارجي
 A shift paper from the floor (production per machine, or attendance), photographed, read by the AI, reviewed and confirmed.
 _Avoid_: sheet, form (the printed blank is the form)
 _Arabic_: الورقة
+
+**Extra work**:
+A paper's line that is on no plan and no parts map (a logo plate, a part cut again, a repair, a repaint, a part made beyond the plan), kept with its paper by kind (Recut, Repair, Repaint, Extra part, Other) and shown with the machine's work, never counted in a plan figure (ADR 0090).
+_Avoid_: off-plan production, loose pieces
+_Arabic_: شغل زيادة
 
 **Waiting paper**:
 A paper sent on WhatsApp and kept as it came (its photo or words, the sender), until Hermes records its rows through the API or marks it: a question on it, recorded, not a paper (ADR 0079).
@@ -278,9 +293,17 @@ _Avoid_: toggle, setting (a Settings value is a figure the plant keeps), env swi
 ## Planning
 
 **Planning library**:
-The transformer models, their cut parts and gaps, the sheet cut minutes by thickness, each laser's **Laser cut parameters** and the fin machine's rate by kVA that the planner plans with. Kept in the app's database and edited on Admin → Planning library (ADR 0043); the planner reads it back as its library files.
+The transformer models (BoM, kVA, status), their cut parts and gaps, each laser's **Laser cut parameters** and the fin machine's rate by kVA that the planner plans with. Kept in the app's database and edited on Admin → Planning library (ADR 0043); the planner reads it back as its library files.
 _Avoid_: cutting library (the Cut parts table alone), library CSVs, planner database
 _Arabic_: مكتبة التخطيط
+
+**Gap**:
+What a BoM's parts map or the **Planning library** still lacks: a finding of the parts check of the active BoMs (no map, a line the map's check refuses, no cut parts, a thickness no laser cuts), or a row kept by hand (a missing drawing, a **Temporary parts map**). All of them are on one tab, Planning library › Gaps; other screens count them and link there. Not the engine's paper gaps (missing papers).
+_Avoid_: map gaps list, missing maps (for the whole), paper gaps (a different thing)
+_Arabic_: النواقص
+
+**Temporary parts map**:
+A parts map copied from another BoM until the real one comes, kept as a **Gap** row whose issue starts "Temporary parts map" (Gaps › Temporary maps).
 
 **Laser cut parameters**:
 A laser's cut speed (mm/s) and time of one pierce (s) for a material class (Carbon or Stainless) and a thickness, as read off the machine. A **Planning library** table; with the machine's **Speed setting** they give the minutes of a laser row: cut length / (cut speed x speed setting) + pierces x pierce time (ADR 0057).

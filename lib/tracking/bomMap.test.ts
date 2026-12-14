@@ -58,6 +58,13 @@ describe("activeBoms", () => {
       }
     });
   }
+  it("a box order finds its FG's map (a design's own, #731) as the engine does; a TR order only its BoM's", () => {
+    const grid = (model: string, ln: string) => { const r: string[] = []; r[PMAP_COLS.model] = model; r[PMAP_COLS.line] = ln; r[PMAP_COLS.component] = "BODY"; return [r]; };
+    expect(hasMapOf(grid("FG-DMB-2", "MB"), "MB")({ bom: "D-2.3", fg: "FG-DMB-2" })).toBe(true);
+    expect(hasMapOf(grid("FG-DMB-2", "MB"), "MB")({ bom: "D-2.3", fg: "FG-SMB-1" })).toBe(false);
+    expect(hasMapOf(grid("MB", "MB"), "MB")({ bom: "D-2.3", fg: "FG-SMB-1" })).toBe(true);
+    expect(lineOrders(run, "MB").every((o) => !!o.fg)).toBe(true);
+  });
   it("gives every order on the line's plans the engine's own status, Delayed included", () => {
     for (const line of PRODUCT_LINES) {
       const delayed = new Set(out.result.orders.filter((o) => screenLineOf(o.tab) === line && o.status === "Delayed").map((o) => normMo(String(o.mo))));
@@ -141,7 +148,7 @@ it("reconciles all planned and completed units on each line with Trace and Dashb
   for (const d of dashView(out,null).lines) {
     const runWithMap={...run,pmap:inp.pmap};
     const line=d.key==="TX"?"TR":d.key;
-    expect(reconciliation(runWithMap,line,d)).toEqual([]);
-    expect(reconciliation(runWithMap,line,{...d,done:d.done+1})).toHaveLength(1);
+    expect(reconciliation(runWithMap,line,d).filter(c=>!c.ok)).toEqual([]);
+    expect(reconciliation(runWithMap,line,{...d,done:d.done+1}).filter(c=>!c.ok)).toHaveLength(1);
   }
 });

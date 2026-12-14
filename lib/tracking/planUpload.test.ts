@@ -57,25 +57,28 @@ describe("the Dec Rev 2.0 file on the list before D214", () => {
   beforeAll(() => { inp = JSON.parse(gunzipSync(readFileSync(new URL("data/tracking/sheet-final-2026-12-09.json.gz", root))).toString()); });
   const diff = () => txPlanDiff(readTxPlanSheet(file.grid, file.sheet), inp.plans.TX, inp.calc, inp.pmap);
 
-  it("27 new orders / 301 units after the list's last order, 49412 25 -> 0, 39835-001 left under Nov", () => {
+  it("27 new orders / 301 units after the list's last order, 49412 25 -> 0, 39835-001 moved from Nov (#739)", () => {
     const d = diff();
     expect(d.added.length).toBe(27);
     expect(d.added.reduce((s, a) => s + Number(a.cells[14]), 0)).toBe(301);
     expect(d.added.map((a) => a.cells[55])).toEqual(Array.from({ length: 27 }, (_, i) => `TX-${145 + i}`));
     expect(d.insertAt).toBe(inp.plans.TX.length);
-    expect(d.changed.map((c) => [c.mo, c.set.map((s) => [s.field, s.was, s.now])])).toEqual([["PF01/MO/49412", [["Quantity", 25, 0], ["Remarks", "", "25 Units shifted to Jan"]]]]);
-    expect(d.otherMonth).toEqual([{ mo: "PF01/MO/39835-001", month: "Nov-2026" }]);
+    expect(d.changed.map((c) => [c.mo, c.set.map((s) => [s.field, s.was, s.now])])).toEqual([["PF01/MO/39835-001", [["Month", "Nov-2026", "Dec-2026"]]], ["PF01/MO/49412", [["Quantity", 25, 0], ["Remarks", "", "25 Units shifted to Jan"]]]]);
+    expect(d.otherMonth).toEqual([]);
     expect(d.notInFile).toEqual([]);
     expect(d.added.filter((a) => a.unknownBom)).toEqual([]);
   });
 
-  it("the Dec orders count as D214 + D216 made them by hand (openings aside): the list Dec 890 units", () => {
+  it("the Dec orders count as D214 + D216 made them by hand (openings aside), 39835-001 moved in: the list Dec 891 units", () => {
     const d = diff();
     const after = applyTxPlanDiff(inp.plans.TX, inp.calc, d);
     const P = ENG.computeAll({ ...inp, plans: { ...inp.plans, TX: after.plan }, calc: after.calc }).plans.TX;
     const rows = after.plan.slice(3);
     const dec = rows.filter((r) => r[0] === "Dec-2026");
-    expect(dec.reduce((s, r) => s + Number(r[14]), 0)).toBe(890);
+    expect(dec.reduce((s, r) => s + Number(r[14]), 0)).toBe(891);
+    // the moved order keeps its row, key and production (#739)
+    const nov = inp.plans.TX.findIndex((r) => mo(r) === "PF01/MO/39835-001");
+    expect([after.plan[nov][0], after.plan[nov][55]]).toEqual(["Dec-2026", inp.plans.TX[nov][55]]);
     const of = (m: string) => { const k = rows.findIndex((r) => mo(r) === `PF01/MO/${m}`); return { done: Number(P.sum[k][1]) || 0, status: P.status[k][0] }; };
     expect(of("45406-001")).toEqual({ done: 78, status: "Finished" });
     expect(of("45406-003").done).toBe(1);
@@ -172,7 +175,7 @@ describe("one order typed by hand", () => {
   it("an order of the list: the quantity and remark typed, its month and the rest of its model kept; its figures read back", () => {
     const o = orderOf(inp.plans.TX, "PF01/MO/49412")!;
     expect([o.month, o.qty]).toEqual(["Dec-2026", 25]);
-    const d = txPlanDiff(typedOrderFile({ ...o, qty: 0, remark: "25 Units shifted to Jan", kva: 999, type: "Dry", month: "Jan-2027" }, o), inp.plans.TX, inp.calc, inp.pmap);
+    const d = txPlanDiff(typedOrderFile({ ...o, qty: 0, remark: "25 Units shifted to Jan", kva: 999, type: "Dry", month: "" }, o), inp.plans.TX, inp.calc, inp.pmap);
     expect(d.changed.map((c) => c.set.map((s) => [s.field, s.was, s.now]))).toEqual([[["Quantity", 25, 0], ["Remarks", "", "25 Units shifted to Jan"]]]);
     expect(d.added).toEqual([]);
     expect(orderOf(inp.plans.TX, "PF01/MO/0")).toBeNull();
@@ -181,6 +184,17 @@ describe("one order typed by hand", () => {
     const r = txPlanDiff(typedOrderFile({ ...o, remark: "waiting for core" }, o), inp.plans.TX, inp.calc, inp.pmap);
     expect(r.changed.map((c) => c.set.map((s) => [s.field, s.now]))).toEqual([[["Remarks", "waiting for core"]]]);
     expect(typedOrderFile({ ...o, qty: -1 }, o).issues).toEqual(["the quantity must be a whole number from 0 to 9999"]);
+  });
+
+  it("an order typed for a later month moves there with its row; a file of an earlier month leaves a later order (#739)", () => {
+    const o = orderOf(inp.plans.TX, "PF01/MO/39835-001")!;
+    expect(o.month).toBe("Nov-2026");
+    const d = txPlanDiff(typedOrderFile({ ...o, month: "Dec-2026" }, o), inp.plans.TX, inp.calc, inp.pmap);
+    expect(d.changed.map((c) => [c.mo, c.set.map((s) => [s.field, s.was, s.now])])).toEqual([["PF01/MO/39835-001", [["Month", "Nov-2026", "Dec-2026"]]]]);
+    expect([d.added, d.otherMonth]).toEqual([[], []]);
+    // an Oct file that lists it: Nov is later, it stays
+    const back = txPlanDiff(typedOrderFile({ ...o, month: "Oct-2026" }, o), inp.plans.TX, inp.calc, inp.pmap);
+    expect([back.changed, back.otherMonth]).toEqual([[], [{ mo: "PF01/MO/39835-001", month: "Nov-2026" }]]);
   });
 
   it("an MO in two plan months is changed in the month picked, never in its first (REC-7)", () => {

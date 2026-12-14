@@ -53,7 +53,7 @@ describe("get_production_report", () => {
     expect(r.delayed.rows.more).toBeGreaterThan(0);                    // a long list says how many rows were cut
     expect(rows(r.delayed)[1][1]).toBe("PF01/MO/35975");              // the MO cell's link is its text (the most late, ADR 0049)
     expect(r.machines.title).toContain("Day 11650 pcs");
-    expect(rows(r.departments)[2]).toEqual(expect.arrayContaining(["Cutting", "21 units + 54 pcs"]));
+    expect(rows(r.departments)[2]).toEqual(expect.arrayContaining(["Cutting / Bending", "21 units + 54 pcs"]));
   });
 
   it("leaves the attendance out for someone whose Shifts screen is hidden: the departments' output stays", async () => {
@@ -66,7 +66,7 @@ describe("get_production_report", () => {
     expect(r.dashboard.reportDay.machinesWorked).toBe(16);
     const text = JSON.stringify(r.departments);
     for (const att of ["ATTENDANCE", "Laser Cutting", "Present", "Forklift"]) expect(text).not.toContain(att);
-    expect(rows(r.departments)[2]).toEqual(expect.arrayContaining(["Cutting", "21 units + 54 pcs"]));
+    expect(rows(r.departments)[2]).toEqual(expect.arrayContaining(["Cutting / Bending", "21 units + 54 pcs"]));
     expect(rows(r.departments).every((row) => row.length <= 13)).toBe(true);
   });
 

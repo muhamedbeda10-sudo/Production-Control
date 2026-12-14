@@ -3,6 +3,7 @@
 // rules read blanks, text and numbers as the planning sheet did, and the number lock proves nothing moved.
 import { blank, col, eq, type Cell, type Grid, type Row } from "../values";
 import { planStageOf } from "../layout";
+import { DEFAULT_ROUTING, type RouteStep } from "../../../domain/rules/routing";
 
 /** A column map: field name -> 0-based column. */
 type Cols = Readonly<Record<string, number>>;
@@ -44,7 +45,7 @@ export type WeeklyPlanLine = RecordOf<typeof WEEKLY_COLS>;
 export const weeklyPlanLines = tableOf(WEEKLY_COLS);
 
 /** Parts Map: one part # of a model's component (D098, D200). */
-export const PMAP_COLS = { line: 0, model: 1, component: 2, partNo: 3, name: 4, pcs: 5, libNames: 6, confidence: 7, source: 8, bent: 9, bentWhy: 10, key: 11 } as const;
+export const PMAP_COLS = { line: 0, model: 1, component: 2, partNo: 3, name: 4, pcs: 5, libNames: 6, confidence: 7, source: 8, bent: 9, bentWhy: 10, key: 11, group: 12 } as const;
 export type PartsMapLine = RecordOf<typeof PMAP_COLS>;
 export const partsMapLines = tableOf(PMAP_COLS);
 
@@ -81,10 +82,12 @@ export interface TrackSettings {
   readonly papers: readonly { dept: string; line: string; day: boolean; night: boolean }[];
   /** The paper BoM corrections: a BoM + component whose extra pieces go to the MO named (and who decided it). */
   readonly routes: readonly { bom: string; part: string; mo: string; why: string }[];
+  /** Routing (#762): each component's steps (and a part's own), the one source of the stages it passes. */
+  readonly routing: readonly RouteStep[];
 }
 
 /** No settings: an inputs export with neither tables nor a Lists tab. */
-export const NO_SETTINGS: TrackSettings = { machines: [], txParts: [], lvParts: [], perUnit: [], targets: [], offDays: "", mtrItems: [], depts: [], papers: [], routes: [] };
+export const NO_SETTINGS: TrackSettings = { machines: [], txParts: [], lvParts: [], perUnit: [], targets: [], offDays: "", mtrItems: [], depts: [], papers: [], routes: [], routing: DEFAULT_ROUTING };
 
 /** The Lists tab of an old inputs export (the planning sheet's, before ADR 0083): one row of each list kept side by side,
  *  row 0 the header. Read only by settingsFromLists. */
@@ -115,6 +118,8 @@ export function settingsFromLists(rows: Grid | undefined): TrackSettings {
     depts: lists.filter((l) => !blank(l.dept)).map((l) => ({ dept: String(l.dept), area: String(l.deptArea) })),
     papers: lists.filter((l) => text(l.paperDept)).map((l) => ({ dept: text(l.paperDept), line: text(l.paperLine), day: eq(l.paperDay, "Yes"), night: eq(l.paperNight, "Yes") })),
     routes: lists.filter((l) => !blank(l.routeBom) && !blank(l.routeMo)).map((l) => ({ bom: String(l.routeBom), part: String(l.routeFg), mo: String(l.routeMo), why: String(l.routeWhy) })),
+    // the Lists tab had no routing: the rules the engine held then (#762)
+    routing: DEFAULT_ROUTING,
   };
 }
 

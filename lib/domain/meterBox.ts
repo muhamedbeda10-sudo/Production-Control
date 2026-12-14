@@ -1,4 +1,5 @@
-import { MB_PIECES } from "./rules/meterBoxPieces";
+import { MB_PIECES, mbPiecesOf, type MbKind } from "./rules/meterBoxPieces";
+export { mbKindOfProduct, type MbKind } from "./rules/meterBoxPieces";
 import { LV_ITEM, type LvState, type LvStateField } from "./lv";
 
 /** The parts of a meter box, in the plant's own order. */
@@ -13,9 +14,6 @@ export type MbPart = (typeof LV_PARTS)[number];
 const PLAN_ORDER: Record<MbPart, number> = { BOX: 0, DOOR: 1, ITD: 2, IBD: 3, BTM: 4, HNG: 5, GLS: 6, INS: 7, CASE: 8, SKID: 9 };
 export const byPlanOrder = (a: MbPart, b: MbPart) => PLAN_ORDER[a] - PLAN_ORDER[b];
 
-/** What an order made part by part is: a Double or Single meter box, or a
- *  USS panel. */
-export type MbKind = "D" | "S" | "U";
 export const MB_KIND_LABEL: Record<MbKind, string> = { D: "Double meter box", S: "Single meter box", U: "USS panel" };
 /** The tag the tracker's order row wears. */
 export const MB_KIND_TAG: Record<MbKind, string> = { D: "DM", S: "SM", U: "USS" };
@@ -25,27 +23,27 @@ export function madeOfLabel(kind: MbKind | null, family: string): string | null 
   return kind ? MB_KIND_LABEL[kind] : family === "MB" ? "Meter box of no kind: its product names neither DMB nor SMB" : null;
 }
 
-/** How many of a part ONE box takes, where it is more than one: a meter box
- *  — Double and Single alike — has three hinge covers and two door glass
- *  holders. Every other part, and a USS panel's, is one a box. */
-/** The pieces of a part one box (or panel) takes: the one table (lib/domain/rules/meterBoxPieces.ts). */
-export function partPerBox(part: MbPart): number {
-  return MB_PIECES.find((p) => p.part === part)?.perBox ?? 1;
+/** The pieces of a part one box (or panel) of `kind` takes: the one table (lib/domain/rules/meterBoxPieces.ts): three
+ *  hinge covers, two door glass holders (a Single meter box one, #733); every other part one. No kind: the default. */
+export function partPerBox(part: MbPart, kind: MbKind | null = null): number {
+  return mbPiecesOf(MB_PIECES.find((p) => p.part === part), kind);
 }
 /** The whole boxes a part's pieces make. */
-function boxesOf(part: MbPart, pieces: number): number {
-  return Math.floor(pieces / partPerBox(part));
+function boxesOf(part: MbPart, pieces: number, kind: MbKind | null): number {
+  return Math.floor(pieces / partPerBox(part, kind));
 }
-/** What a part's row wears beside its name where a box takes several: "×3". */
-export function partPerBoxTag(part: MbPart): string | null {
-  const n = partPerBox(part);
+/** What a part's row wears beside its name where a box (of `kind`) takes several: "×3". */
+export function partPerBoxTag(part: MbPart, kind: MbKind | null = null): string | null {
+  const n = partPerBox(part, kind);
   return n > 1 ? `×${n}` : null;
 }
 /** The same, in words — the tag's tooltip. Only a meter box takes several of a part, so it is "per box" whatever the
- *  product names (#273). */
-export function partPerBoxWords(part: MbPart): string | null {
-  const n = partPerBox(part);
-  return n > 1 ? `${n} per box — counted in pieces` : null;
+ *  product names (#273); with no kind (a column of every box), a kind that takes another number is named. */
+export function partPerBoxWords(part: MbPart, kind: MbKind | null = null): string | null {
+  const n = partPerBox(part, kind);
+  if (n <= 1) return null;
+  const other = kind ? [] : Object.entries(MB_PIECES.find((p) => p.part === part)?.perKind ?? {}).map(([k, v]) => `${MB_KIND_LABEL[k as MbKind]} ${v}`);
+  return `${n} per box${other.length ? ` (${other.join(", ")})` : ""} — counted in pieces`;
 }
 
 /** The ledger's item code of a part — apart from the transformers' codes
@@ -86,17 +84,6 @@ export function lvItemLabel(item: string, kind: MbKind | null = null): string {
   return item === LV_ITEM ? (kind ? `Whole ${wholeWord(kind)}` : "Panel") : item;
 }
 
-/** The kind an order's product names: "DMB GI V2.3" a double, "SMB …" a
- *  single meter box, "USS" a USS panel; anything else (an LSS panel, a meter
- *  box whose product names neither) has no kind. A meter box's parts are
- *  counted by its plan, not by this (#273). */
-export function mbKindOfProduct(product: string | null | undefined): MbKind | null {
-  const p = (product ?? "").toUpperCase();
-  if (/(^|[^A-Z])DMB/.test(p)) return "D";
-  if (/(^|[^A-Z])SMB/.test(p)) return "S";
-  if (/(^|[^A-Z])USS([^A-Z]|$)/.test(p)) return "U";
-  return null;
-}
 
 /** One part's position, all-time totals in the part's own pieces — its
  *  `required` the order's boxes times what one box takes; `delivered` is the
@@ -109,12 +96,12 @@ export interface MbPartState {
 
 /** The box where its slowest part stands, at every stage: the fewest whole
  *  boxes any part's pieces make. */
-export function mbBoxState(required: number, parts: readonly MbPartState[], delivered: number): LvState {
-  const min = (f: LvStateField) => (parts.length ? Math.min(...parts.map((p) => boxesOf(p.part, p.state[f]))) : 0);
+export function mbBoxState(required: number, parts: readonly MbPartState[], delivered: number, kind: MbKind | null = null): LvState {
+  const min = (f: LvStateField) => (parts.length ? Math.min(...parts.map((p) => boxesOf(p.part, p.state[f], kind))) : 0);
   const state: LvState = { required, punch: min("punch"), bend: min("bend"), paint: min("paint"), delivered };
   // welded (the sheet's plans only): the whole box where its slowest welded part stands
   const welded = parts.filter((p) => p.state.weld !== undefined);
-  if (welded.length) state.weld = Math.min(...welded.map((p) => boxesOf(p.part, p.state.weld!)));
+  if (welded.length) state.weld = Math.min(...welded.map((p) => boxesOf(p.part, p.state.weld!, kind)));
   return state;
 }
 
@@ -131,11 +118,11 @@ export function lvPartSum(states: readonly LvState[]): LvState {
 /** The box at the AVERAGE of its parts, at every stage (Beda 10-12, D221: the Plan Tracker's box row and stage cards):
  *  each part in whole boxes, every part the same weight, rounded to a whole box. A box made part by part reads
  *  further on than its slowest part (mbBoxState), which still rules Done, the stage filters and the outline. */
-export function mbBoxAverage(required: number, parts: readonly MbPartState[], delivered: number): LvState {
+export function mbBoxAverage(required: number, parts: readonly MbPartState[], delivered: number, kind: MbKind | null = null): LvState {
   // the mean of the parts, rounded, but never "complete" while one part is still short of the boxes
   const avg = (list: readonly MbPartState[], f: (s: LvState) => number) => {
     if (!list.length) return 0;
-    const boxes = list.map((p) => boxesOf(p.part, f(p.state)));
+    const boxes = list.map((p) => boxesOf(p.part, f(p.state), kind));
     const mean = Math.round(boxes.reduce((t, b) => t + b, 0) / boxes.length);
     return mean >= required && boxes.some((b) => b < required) ? Math.max(0, required - 1) : mean;
   };

@@ -5,7 +5,8 @@ import { N, blank, col, eq, isNum, lc, str, floor, fmtInt, sumIf, type Cell } fr
 import { inCountLabel } from "./counts";
 import { PLAN, STAGES } from "./layout";
 import { mtrFill } from "./mtr";
-import { at3, bomKey, moNo, pinSum, fillUnits, txFinish } from "./stages";
+import { at3, bomKey, moNo, pinSum, fillUnits } from "./stages";
+import type { Routing } from "../../domain/rules/routing";
 import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, UnitField, SomeCuts, Cuts, LogView } from "./types";
 import type { LogPlaced } from "./result";
 import { notPlacedOf } from "./placement";
@@ -13,6 +14,7 @@ import { openWorkOf } from "./openWork";
 import { achievementOf } from "./achievement";
 
 export interface StageFiguresOfDeps extends LogView {
+  routing: Routing;
   PCS_ONLY: string;
   allocZ: (list: OrderStage[], total: number, cuts: CutKey[], spill?: Sums | null, pmM?: SomeCuts, pmB?: SomeCuts, pmZ?: SomeCuts, capOf?: (c: OrderStage) => number) => number[];
   bpB: Cuts;
@@ -42,7 +44,7 @@ export interface StageFiguresOfDeps extends LogView {
 }
 
 export function stageFiguresOf(ctx: StageFiguresOfDeps) {
-  const { PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, log, logIJ, logX, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU } = ctx;
+  const { PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, log, logIJ, logX, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, routing, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU } = ctx;
   // ---------- Calc per row ----------
   const byZ: Record<string, OrderStage[]> = {}, byAA: Record<string, OrderStage[]> = {};
   calc.forEach(function (c) { (byZ[lc(c.groupKey)] = byZ[lc(c.groupKey)] || []).push(c); });
@@ -237,9 +239,9 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
   // A component counts at a stage only when its plan has that stage and the stage is not past its finishing stage
   // (Core Frame ends at Welding: nothing of it is recorded in Painting). Delivery always counts: the MTR supplies it.
   const combos: Record<string, 1> = {}; calc.forEach(function (c) { if (!blank(c.line)) combos[lc(c.line + '|' + c.stage + '|' + c.part)] = 1; });
-  function stageOn(l: Cell, s: Cell, p: Cell) { return !!combos[lc(l + '|' + s + '|' + p)] && !(eq(l, 'TX') && eq(s, 'Painting') && txFinish(p) === 'Welding'); }
+  function stageOn(l: Cell, s: Cell, p: Cell) { return !!combos[lc(l + '|' + s + '|' + p)] && !(eq(l, 'TX') && eq(s, 'Painting') && routing.finishOf('TX', p) === 'Welding'); }
   function txDone(key: Cell, f: UnitField) { // MIN over the MO's components at their finishing stage; blanks ignored; none -> 0
-    let m: number | null = null; (calcByKey[lc(key)] || []).forEach(function (c) { const v = c[f]; if (eq(c.stage, txFinish(c.part)) && isNum(v)) m = m === null ? v : Math.min(m, v); });
+    let m: number | null = null; (calcByKey[lc(key)] || []).forEach(function (c) { const v = c[f]; if (eq(c.stage, routing.finishOf('TX', c.part)) && isNum(v)) m = m === null ? v : Math.min(m, v); });
     return m === null ? 0 : m;
   }
   // MO achievement (Beda 07-12 09:28, D115): the AVERAGE of its components' achievement. A component's achievement
@@ -248,10 +250,10 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
   // are one step, bending being the cutting figure; Core Frame and Fins end at Welding). Delivery is not a making stage;
   // a stage the part never passes or a part the model lacks has no Calc row (filtered above). Was: the finishing stage only.
   const ACH_STAGES = ['Cutting', 'Bending', 'Welding', 'Painting'];
-  const { compAch } = achievementOf({ ACH_STAGES, calcByKey });
+  const { compAch } = achievementOf({ ACH_STAGES, calcByKey, routing });
   function minifs(key: Cell, stage: string, f: UnitField) { // MINIFS(Calc!f, A=key, F=stage); blanks ignored; none -> 0
     let m: number | null = null; (calcByKey[lc(key)] || []).forEach(function (c) { const v = c[f]; if (eq(c.stage, stage) && isNum(v) && stageOn(c.line, stage, c.part)) m = m === null ? v : Math.min(m, v); });
     return m === null ? 0 : m;
   }
-  return { txDone, minifs, calcByKey, compAch, pendO, placedRow, logPlaced, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver };
+  return { txDone, minifs, calcByKey, compAch, pendO, placedRow, logPlaced, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver, mtrOverTo: overTo };
 }

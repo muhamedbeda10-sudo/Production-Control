@@ -10,7 +10,7 @@ import { PMAP_COLS, type Cell, type Grid, type TrackInputs } from "@/lib/trackin
 import { COUNTED, voidedCells } from "@/lib/tracking/inputs";
 import { APP_ROW0 } from "@/lib/tracking/intake";
 import { auditLineOf, rowSubject, type MovedMo } from "@/lib/tracking/recordingLog";
-import { PMAP_LINES, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, libraryChoices, libraryLinks, libraryOfModel, linkedPart, mapLineFields, mapLineIssues, mappedModels, norm, planBoms, seedPartsMap, seedSignature, takePartNo, typedMapCells, type LibraryChoice, type LibraryPart, type LineLink, type LinkCheck, type LinkedPart, type MapLineFields, type PartsMapChange, type SeededLine } from "@/lib/tracking/partsMap";
+import { PMAP_LINES, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, groupIssues, hasPartsMap, holderOf, libraryChoices, libraryLinks, libraryOfModel, linkedPart, mapLineFields, mapLineIssues, mappedModels, norm, planBoms, planFgs, seedPartsMap, seedSignature, takePartNo, typedMapCells, type LibraryChoice, type LibraryPart, type LineLink, type LinkCheck, type LinkedPart, type MapLineFields, type PartsMapChange, type SeededLine } from "@/lib/tracking/partsMap";
 import { groupPush, type MapLine } from "@/lib/tracking/bomMap";
 import type { CheckLine } from "@/lib/tracking/bomPartsCheck";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
@@ -152,6 +152,8 @@ async function insertMap(key:string,rows:Grid,at:number,by:{id:number|null;name:
 export interface MapRowView {
   id: number;
   component: string; partNo: number | null; name: string; pcs: number | null; key: boolean; bent: boolean; libNames: string[];
+  /** A Part group's single parts (ADR 0100): empty = a part of its own. */
+  group: number[];
   confidence: string; source: string;
   /** Typed or seeded in the app (else the sheet's). */
   app: boolean;
@@ -187,12 +189,19 @@ async function storedRows(): Promise<{ at: number | null; rows: StoredRow[] }> {
   }, { isolationLevel: "RepeatableRead" });
 }
 
-/** The maps `line` shows: its generic ones (LV, MB), every model its rows name, and (TR) the plan's BoMs. */
+/** The plan's models of a line, one per order: TR its BoMs, a box line its FGs (`planFgs`) with the map line a new map
+ *  of it takes. */
+function planModelsOf(line: ProductLine, inp: TrackInputs): { model: string; line: string }[] {
+  return line === "TR" ? planBoms(inp.plans.TX).map((model) => ({ model, line: PMAP_LINES.TR[0] })) : planFgs(inp.plans[line], line).map((f) => ({ model: f.fg, line: f.line }));
+}
+
+/** The maps `line` shows: its generic ones (LV, MB), every model its rows name, and the plan's BoMs (TR) or FGs (LV,
+ *  MB: a box design's own map, #731). */
 function modelsOf(line: ProductLine, rows: readonly StoredRow[], inp: TrackInputs): MapModel[] {
-  const boms = line === "TR" ? planBoms(inp.plans.TX) : [], count = new Map<string, number>();
+  const boms = planModelsOf(line, inp).map((m) => m.model), count = new Map<string, number>();
   for (const b of boms) count.set(norm(b), (count.get(norm(b)) ?? 0) + 1);
   const out = new Map<string, MapModel>();
-  const add = (model: string) => { const k = norm(model); if (k && !out.has(k)) out.set(k, { model: model.trim(), lines: 0, orders: line === "TR" ? count.get(k) ?? 0 : null }); return out.get(k); };
+  const add = (model: string) => { const k = norm(model); if (k && !out.has(k)) out.set(k, { model: model.trim(), lines: 0, orders: line === "TR" || count.has(k) ? count.get(k) ?? 0 : null }); return out.get(k); };
   if (line !== "TR") PMAP_LINES[line].forEach(add);
   for (const r of rows) if (r.line === line) { const m = add(String(r.cells[PMAP_COLS.model] ?? "")); if (m && !r.voidedAt) m.lines++; }
   boms.forEach(add);
@@ -251,6 +260,13 @@ async function mapChangePlan(change: PartsMapChange): Promise<MapPlan | { error:
     return out;
   };
   const refused = (issues: string[]) => ({ error: `The line: ${issues.join(", ")}.` });
+  /** A map's other live lines (a Part group's parts and holders, ADR 0100). */
+  const others = (model: string, except: number | null) => rows.filter((r) => !r.voidedAt && r.id !== except && r.line === change.line && r.model === norm(model)).map((r) => mapLineFields(r.cells));
+  /** The group a line is a part of, as a refusal: its part # and component stay while the group holds it. */
+  const heldBy = (f: Required<MapLineFields>, model: string, id: number, doing: string) => {
+    const g = f.partNo === null ? undefined : holderOf(f.partNo, f.component, others(model, id));
+    return g ? `${f.component} #${f.partNo} is a part of group #${g.partNo}: take it out of the group before you ${doing}` : null;
+  };
   /** How a line's drawings are checked: against the BoM's library cut parts and the map's other live lines'. */
   const links = (model: string, except: number | null, kept?: Set<string>): LinkCheck => ({
     library: all && libraryOfModel(all, model), kept,
@@ -261,10 +277,13 @@ async function mapChangePlan(change: PartsMapChange): Promise<MapPlan | { error:
     const model = modelsOf(change.line, rows, inp).find((m) => norm(m.model) === norm(change.model));
     if (!model) return { error: `${change.model} is not a map of this line: pick one from the list.` };
     const { issues, component } = mapLineIssues(change.fields, partsOf(change.line, inp), taken(model.model, null), links(model.model, null));
+    issues.push(...groupIssues(change.fields, component || change.fields.component, others(model.model, null)));
     if (issues.length) return refused(issues);
-    // a map's rows keep their line; a new map takes its line's (TX), or its own name (a box line's generic map)
+    // a map's rows keep their line; a new map takes its plan orders' (TX; a box FG's MB / USS / PSS), or its own name
+    // (a box line's generic map)
     const own = rows.find((r) => r.model === norm(model.model) && r.line === change.line);
-    const lineCol = own ? String(own.cells[PMAP_COLS.line]).trim() : change.line === "TR" ? PMAP_LINES.TR[0] : model.model.toUpperCase();
+    const planned = planModelsOf(change.line, inp).find((m) => norm(m.model) === norm(model.model) && m.line);
+    const lineCol = own ? String(own.cells[PMAP_COLS.line]).trim() : planned?.line ?? (change.line === "TR" ? PMAP_LINES.TR[0] : model.model.toUpperCase());
     const after = typedMapCells(lineCol, model.model, change.fields, component);
     return { at, kind: "add", after, key: JSON.stringify(["add", after]), grid: (g) => [...g, after] };
   }
@@ -277,7 +296,12 @@ async function mapChangePlan(change: PartsMapChange): Promise<MapPlan | { error:
   if (change.kind === "edit") {
     if (row.voidedAt) return { error: "Put the line back before editing it." };
     const had = new Set(mapLineFields(row.cells).libNames.map(norm));
+    const before = mapLineFields(row.cells);
     const { issues, component } = mapLineIssues(change.fields, partsOf(change.line, inp), taken(row.model, row.id), links(row.model, row.id, had));
+    issues.push(...groupIssues({ ...change.fields, group: change.fields.group ?? before.group }, component || change.fields.component, others(row.model, row.id)));
+    const moves = before.partNo !== change.fields.partNo || norm(before.component) !== norm(component || change.fields.component);
+    const held = moves ? heldBy(before, row.model, row.id, "change its part # or component") : null;
+    if (held) issues.push(held);
     if (issues.length) return refused(issues);
     const after = editedMapCells(row.cells, change.fields, component);
     if (!changedMapFields(row.cells, after).length) return { error: "Nothing was changed." };
@@ -285,11 +309,15 @@ async function mapChangePlan(change: PartsMapChange): Promise<MapPlan | { error:
   }
   if (change.kind === "void") {
     if (row.voidedAt) return { error: "This line is voided already." };
+    const held = heldBy(mapLineFields(row.cells), row.model, row.id, "void it");
+    if (held) return { error: `${held}.` };
     return { at, kind: "void", id: row.id, cells: row.cells, key: key(row.cells), grid: swap(voidedCells(row.cells)) };
   }
   if (!row.voidedAt) return { error: "This line is not voided." };
   const f = mapLineFields(row.cells);
   if (f.partNo !== null && taken(row.model, row.id).get(norm(f.component))?.has(f.partNo)) return { error: `${f.component} #${f.partNo} is on this map again since: void that line first, or keep this one voided.` };
+  const lost = groupIssues(f, f.component, others(row.model, row.id));
+  if (lost.length) return refused(lost);
   return { at, kind: "restore", id: row.id, cells: row.cells, key: key(row.cells), grid: swap(row.cells) };
 }
 
@@ -354,23 +382,23 @@ export async function partsMapRowLine(id: number): Promise<ProductLine | null> {
   return r?.tab === "pmap" ? screenLineOf((r.cells as Cell[])[PMAP_COLS.line]) : null;
 }
 
-/** The live lines of the maps that answer a BoM's papers (#536, the BoM map): the BoM's own map and (LV, MB) its line's
- *  generic ones, each TR line with its library cut parts, the BoM's cut parts no live line takes (TR), and the model a
- *  new line goes on (the BoM's own map; on a box line the generic map that has lines, else the line's first). Null while
- *  the inputs are not loaded. */
-export async function mapLinesOfBom(line: ProductLine, bom: string): Promise<{ lines: MapLine[]; untaken: LinkedPart[]; model: string | null } | null> {
+/** The live lines of the maps that answer a BoM's papers (#536, the BoM map): the BoM's own map and (LV, MB) its
+ *  orders' FG maps (`fgs`, #731) and its line's generic ones, each TR line with its library cut parts, the BoM's cut
+ *  parts no live line takes (TR), and the model a new line goes on (the BoM's own map; on a box line the FG map that has
+ *  lines, else the generic map that has lines, else the line's first). Null while the inputs are not loaded. */
+export async function mapLinesOfBom(line: ProductLine, bom: string, fgs: readonly string[] = []): Promise<{ lines: MapLine[]; untaken: LinkedPart[]; model: string | null } | null> {
   const [{ at, rows }, library] = await Promise.all([storedRows(), line === "TR" && bom.trim() ? libraryParts([bom]) : null]);
   if (at === null) return null;
-  const models = new Set([norm(bom), ...(line === "TR" ? [] : PMAP_LINES[line].map(norm))].filter(Boolean));
+  const models = new Set([norm(bom), ...(line === "TR" ? [] : [...fgs, ...PMAP_LINES[line]].map(norm))].filter(Boolean));
   const stored = rows.filter((r) => r.line === line && models.has(r.model) && !r.voidedAt);
   const mine = stored.map(rowView);
   const shownModel = new Map(stored.map((r) => [r.id, String(r.cells[PMAP_COLS.model] ?? "").trim()]));
   const lib = library && libraryOfModel(library, bom);
   const linking = lib && libraryLinks(mine, lib);
   const own = stored.some((r) => r.model === norm(bom));
-  const generic = line === "TR" ? null : PMAP_LINES[line].find((m) => stored.some((r) => r.model === norm(m))) ?? PMAP_LINES[line][0];
+  const generic = line === "TR" ? null : [...fgs, ...PMAP_LINES[line]].find((m) => stored.some((r) => r.model === norm(m))) ?? PMAP_LINES[line][0];
   return {
-    lines: mine.map((r) => ({ id: r.id, model: shownModel.get(r.id) ?? "", component: r.component, partNo: r.partNo, name: r.name, pcs: r.pcs, key: r.key, bent: r.bent, cut: linking?.links.get(r.id)?.parts ?? [] })),
+    lines: mine.map((r) => ({ id: r.id, model: shownModel.get(r.id) ?? "", component: r.component, partNo: r.partNo, name: r.name, pcs: r.pcs, key: r.key, bent: r.bent, cut: linking?.links.get(r.id)?.parts ?? [], ...(r.group.length ? { group: r.group } : {}) })),
     untaken: linking?.untaken ?? [],
     model: line === "TR" || own ? bom.trim() || null : generic,
   };

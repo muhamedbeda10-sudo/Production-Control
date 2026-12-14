@@ -5,10 +5,11 @@
 // rows (lib/server/partsMap.ts). Pure: no database, no planner call. The rule (ADR 0015) is the engine's and does not
 // change: only its input grows.
 import type { Cell, Grid } from "./engine";
-import type { ProductLine } from "@/lib/domain/lines";
+import type { BoxLine, ProductLine } from "@/lib/domain/lines";
 import { PMAP_COLS as P } from "./engine/inputs/tables";
 import { PLAN } from "./engine/layout";
 import { round3 } from "@/lib/domain/material";
+import { partNos } from "@/lib/domain/rules/partNumbers";
 
 /** One cut part of the planner's cutting library (planner/10_TX_Library/tx_cut_parts.csv, its API's table "parts"). */
 export interface LibraryPart {
@@ -27,7 +28,7 @@ export interface LibraryPart {
   machine?: string;
 }
 
-const WIDTH = 12;
+const WIDTH = 12; // the Part group column (P.group) is written only on a row that has one
 
 /** A model's, line's or component's key: trimmed, spaces collapsed, lower case (how the maps are matched). */
 export const norm = (v: Cell | undefined) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -50,6 +51,19 @@ export function hasPartsMap(models: ReadonlySet<string>, order: { bom?: Cell; fg
 export function planBoms(planTx: Grid): string[] {
   const T = PLAN.TX;
   return planTx.slice(3).filter((r) => String(r[T.mo] ?? "").trim()).map((r) => String(r[T.bom] ?? "").trim());
+}
+
+/** The FG of each order of a box line's plan (MB, LV: its rows with an MO, up to the total row) and the map line its
+ *  papers read (MB; an LV order's own USS / PSS). A box BoM's own map is named by its FG, the engine's second look-up
+ *  (`hasPartsMap`; a box order carries no BoM): one map per meter box design (#731). */
+export function planFgs(plan: Grid, tab: BoxLine): { fg: string; line: string }[] {
+  const C = PLAN[tab], out: { fg: string; line: string }[] = [];
+  for (const r of plan.slice(3)) {
+    if (String(r[0] ?? "").trim() === "TOT") break;
+    const fg = String(r[C.fg] ?? "").trim();
+    if (fg && String(r[C.mo] ?? "").trim()) out.push({ fg, line: tab === "LV" ? String(r[C.line as number] ?? "").trim() : tab });
+  }
+  return out;
 }
 
 /** The BoMs that have no map lines at all, each once, in the order given (original spelling). */
@@ -168,7 +182,10 @@ export const PMAP_LINES: Record<ProductLine, readonly string[]> = { TR: ["TX"], 
 
 /** What a person types on a map line. `libNames`: the cutting library's cut parts the line is (#391: the one parts list,
  *  a part # linked to its drawings; a transformer BoM's only), as the library names them. */
-export interface MapLineFields { component: string; partNo: number | null; name: string; pcs: number | null; key: boolean; bent: boolean; libNames?: string[] }
+export interface MapLineFields { component: string; partNo: number | null; name: string; pcs: number | null; key: boolean; bent: boolean; libNames?: string[];
+  /** A Part group's single parts (ADR 0100, #772): the part #s of the map's lines the line's old papers count on; empty =
+   *  a part of its own. Left out: the row's group is kept. */
+  group?: number[] }
 
 /** The separator of a row's library names (how the seed and the sheet write them): a name cannot hold it. */
 const LIB_SEP = " / ";
@@ -183,8 +200,33 @@ const libNamesOf = (v: Cell | undefined): string[] => uniqueNames(String(v ?? ""
 /** A stored map row's typed fields. */
 export function mapLineFields(cells: readonly Cell[]): Required<MapLineFields> {
   const num = (v: Cell | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-  return { component: String(cells[P.component] ?? "").trim(), partNo: num(cells[P.partNo]), name: String(cells[P.name] ?? "").trim(), pcs: num(cells[P.pcs]), key: yes(cells[P.key]), bent: yes(cells[P.bent]), libNames: libNamesOf(cells[P.libNames]) };
+  return { component: String(cells[P.component] ?? "").trim(), partNo: num(cells[P.partNo]), name: String(cells[P.name] ?? "").trim(), pcs: num(cells[P.pcs]), key: yes(cells[P.key]), bent: yes(cells[P.bent]), libNames: libNamesOf(cells[P.libNames]), group: groupOf(cells[P.group]) };
 }
+
+/** A row's Part group (ADR 0100): its parts' numbers, each once ("14, 15"); none = a part of its own. */
+const groupOf = (v: Cell | undefined): number[] => [...new Set(partNos(String(v ?? "")) ?? [])];
+
+/** Why a line's Part group cannot be saved (ADR 0100, #772), with `others` = the map's other live lines: its parts are
+ *  lines of its own component, none of them a group, never the line itself; and a group is no part of another group. */
+export function groupIssues(f: MapLineFields, component: string, others: readonly Required<MapLineFields>[]): string[] {
+  const g = f.group ?? [], same = others.filter((o) => norm(o.component) === norm(component));
+  if (!g.length) return [];
+  const issues: string[] = [];
+  if (g.some((n) => !Number.isInteger(n) || n < 1 || n > MAX_PART_NO)) issues.push(`a group's parts are part #s from 1 to ${MAX_PART_NO}`);
+  if (f.partNo !== null && g.includes(f.partNo)) issues.push("a group cannot hold its own part #");
+  if (f.libNames?.length) issues.push("a group has no drawings of its own (its parts have them): clear its drawings");
+  const missing = g.filter((n) => n !== f.partNo && !same.some((o) => o.partNo === n));
+  if (missing.length) issues.push(`#${missing.join(", #")} ${missing.length === 1 ? "is" : "are"} not a line of ${component} on this map`);
+  const nested = g.filter((n) => same.some((o) => o.partNo === n && o.group.length));
+  if (nested.length) issues.push(`#${nested.join(", #")} ${nested.length === 1 ? "is a group" : "are groups"} itself: a group holds single parts`);
+  const holder = f.partNo === null ? undefined : holderOf(f.partNo, component, others);
+  if (holder) issues.push(`#${f.partNo} is a part of group #${holder.partNo}: it cannot be a group too`);
+  return issues;
+}
+
+/** The live Part group that holds part # `no` of `component` among `lines`, if one does. */
+export const holderOf = (no: number, component: string, lines: readonly Required<MapLineFields>[]) =>
+  lines.find((o) => norm(o.component) === norm(component) && o.group.includes(no));
 
 /** One change to a map, one line at a time: never a delete (ADR 0007). */
 export type PartsMapChange =
@@ -249,6 +291,7 @@ export function editedMapCells(cells: readonly Cell[], f: MapLineFields, compone
   if (yes(cells[P.bent]) !== f.bent) r[P.bentWhy] = "";
   r[P.key] = f.key ? "Yes" : "No"; r[P.bent] = f.bent ? "Yes" : "No"; r[P.confidence] = TYPED;
   if (f.libNames) r[P.libNames] = uniqueNames(f.libNames).join(LIB_SEP); // left out: the row's links are kept
+  if (f.group && (f.group.length || r.length > P.group)) r[P.group] = [...new Set(f.group)].join(", "); // left out: the row's group is kept
   return r;
 }
 
@@ -264,6 +307,7 @@ export function changedMapFields(before: readonly Cell[], after: readonly Cell[]
   const a = mapLineFields(before), b = mapLineFields(after);
   const same = (k: keyof MapLineFields) => k === "libNames"
     ? JSON.stringify(a.libNames.map(norm).sort()) === JSON.stringify(b.libNames.map(norm).sort())
+    : k === "group" ? JSON.stringify([...a.group].sort()) === JSON.stringify([...b.group].sort())
     : String(a[k]).trim() === String(b[k]).trim();
   return (Object.keys(a) as (keyof MapLineFields)[]).filter((k) => !same(k));
 }

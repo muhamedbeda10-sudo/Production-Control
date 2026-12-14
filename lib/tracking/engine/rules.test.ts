@@ -8,7 +8,8 @@ import { PLAN } from "./layout";
 import { lineGrp } from "./report/format";
 import { eq, isNum } from "./values";
 import { msnBom, near1 } from "./mtr";
-import { txFinish } from "./stages";
+import { DEFAULT_ROUTING, routingOf } from "../../domain/rules/routing";
+const txFinish = (p: string) => routingOf(DEFAULT_ROUTING).finishOf("TX", p);
 import { eomonth, monthValue } from "./dates";
 import { STAGES } from "./layout";
 import { weekBacklogOf } from "./weekBacklog";
@@ -116,6 +117,29 @@ describe("placement of a record on the MOs", () => {
     expect(landed.length).toBeGreaterThan(0);
     const ranks = landed.map((m) => fgMOs.indexOf(m));
     expect(ranks).toEqual([...ranks].sort((x, y) => x - y)); // never back to an older MO once it is full
+  });
+});
+
+describe("ADR 0092: a record that names only a BoM the plan lists under two FGs", () => {
+  // the plan as on 13-12: BoM 44004E13M12 under FG-44004 (MO 45409) and TX-44004 (MO 47604-002)
+  const P = baseOut.PLAN.TX, o = txOpen("Tank");
+  const at = base.plans.TX.findIndex((r) => String(r[P.mo]) === String(o.mo)), bom = String(base.plans.TX[at][P.bom]);
+  const twin = [...base.plans.TX[at]]; twin[P.fg] = "TX-TWIN"; twin[P.mo] = "PF01/MO/TWIN-1"; twin[P.key] = "";
+  const withTwin = (finishOthers = false): TrackInputs => {
+    const plans = base.plans.TX.map((r, i) => (finishOthers && i >= 3 && String(r[P.bom]) === bom ? Object.assign([...r], { [P.status]: "Finished" }) : r));
+    return { ...base, plans: { ...base.plans, TX: [...plans.slice(0, P.lastData), twin, ...plans.slice(P.lastData)] } };
+  };
+  const rec = record({ date: RD, shift: "Day", stage: "Painting", part: "Tank", qty: 1, bom });
+  const placed = (inp: TrackInputs) => { const out = run({ ...inp, log: [...inp.log, rec] }); return [out.logIJ[inp.log.length], out] as const; };
+
+  it("lands on the FG of its first open order in the queue (not counted nowhere, not on the other FG)", () => {
+    const [v, out] = placed(withTwin());
+    expect(v[0]).toBe("✓");
+    const mo = String(v[2]).replace(/ ×\d+$/, "");
+    expect(ordersOf(out).find((x) => String(x.mo) === mo)?.fg).toBe(o.fg);
+  });
+  it("its orders of the first FG all Finished on the plan: the other FG's open order", () => {
+    expect(placed(withTwin(true))[0]).toEqual(["✓", "TX", "PF01/MO/TWIN-1 ×1"]);
   });
 });
 
@@ -360,6 +384,32 @@ describe("a unit is made of its key parts (ADR 0015)", () => {
     // before the rule the two halves stayed apart: no unit (the same papers all with the MO make N)
     expect(out.result.logChecks[base.log.length].placed).not.toMatch(/unit not complete yet/);
   }, 30_000);
+
+  it("ADR 0100: a Part group's pieces count on its single parts by their pieces per unit, so old papers keep their units", () => {
+    const at = openPart("TX");
+    expect(at).toBeDefined();
+    if (!at) return;
+    const { o, comp, stage, v, map } = at, model = modelOf(o), [g] = map.key, p = g.pcs;
+    // the old pooled line g (2p a unit) split into two single parts 901 + 902 (p each); g stays as their group
+    const split = structuredClone(base), rows = split.pmap.filter((r) => same(r[PMAP_COLS.model], model) && same(r[PMAP_COLS.component], comp));
+    const pooled = rows.find((r) => r[PMAP_COLS.partNo] === g.n)!;
+    pooled[PMAP_COLS.pcs] = 2 * p; pooled[PMAP_COLS.group] = "901, 902";
+    for (const n of [901, 902]) { const r = [...pooled]; r[PMAP_COLS.partNo] = n; r[PMAP_COLS.pcs] = p; r[PMAP_COLS.group] = ""; r[PMAP_COLS.key] = "Yes"; split.pmap.push(r); }
+    const pooledMap = structuredClone(base); // the same map before the split: the pooled line at 2p a unit
+    for (const r of pooledMap.pmap) if (same(r[PMAP_COLS.model], model) && same(r[PMAP_COLS.component], comp) && r[PMAP_COLS.partNo] === g.n) r[PMAP_COLS.pcs] = 2 * p;
+    const others = map.key.slice(1).map((k) => record({ date: RD, shift: "Day", stage, fg: o.fg, part: comp, qty: k.pcs * N, partsNo: k.n, mo: o.mo }));
+    const rec = (qty: number, partsNo: number) => record({ date: RD, shift: "Day", stage, fg: o.fg, part: comp, qty, partsNo, mo: o.mo });
+    const units = (inp: TrackInputs, recs: Cell[][]) => {
+      const out = run({ ...inp, log: [...inp.log, ...others, ...recs] });
+      for (let k = 0; k < recs.length; k++) expect(out.result.logChecks[inp.log.length + others.length + k].check).toBe("✓");
+      return Number(cellOf(out, o.key, stage, comp)) - v;
+    };
+    expect(units(pooledMap, [rec(2 * p * N, g.n)])).toBe(N); // before the split
+    expect(units(split, [rec(2 * p * N, g.n)])).toBe(N); // the same papers after it: the same units
+    expect(units(split, [rec(2 * p * N - 1, g.n)])).toBe(N - 1); // a piece short: no unit more, none lost
+    expect(units(split, [rec(2 * p, g.n), rec(p * (N - 1), 901), rec(p * (N - 1), 902)])).toBe(N); // old + new papers make one unit
+    expect(units(split, [rec(p * N, 901)])).toBe(0); // one single part alone makes no unit: the group is no part of it
+  }, 60_000); // five full engine runs
 
   // line n/a: the PSS panels have no Parts Map rows in the fixture, so a PSS paper by Parts # reads 'no parts map' and makes
   // no unit; ADR 0015 says LV follows the rule once its Parts Map has the flags.

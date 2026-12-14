@@ -5,6 +5,7 @@ import { MONTHLY_PLANS, readMonthlyPlanFile, typedOrderPlanFile, type AnyTypedOr
 import { importWeekly } from "@/lib/server/planImport";
 import { reviewPlanFile, savePlanFile, type PlanFile, type PlanReview } from "@/lib/server/tracking";
 import { PLAN_KIND_LABEL } from "@/lib/domain/planImport";
+import { weekReviewWords } from "@/lib/tracking/weeklyPlanWords";
 import { keptFile } from "../apiFiles";
 import { proposeTool } from "../actions";
 import { TEXT } from "./recordActions";
@@ -47,6 +48,7 @@ function reviewLines(v: PlanReview) {
       { label: "Orders changed", after: changes.length ? `${changes.length}: ${listed(changes.map((c) => `${c.mo} ${c.set.map((s) => `${s.field} ${s.was ?? "–"} → ${s.now ?? "–"}`).join(", ")}`))}` : "none" },
       ...(cancels.length ? [{ label: "Orders cancelled", after: `${cancels.length}: ${listed(cancels.map((c) => c.mo))}` }] : []),
       ...(v.notInFile.length ? [{ label: "In the plan, not in the file", after: `${v.notInFile.length}: ${listed(v.notInFile.map((n) => n.mo))} (kept)` }] : []),
+      ...(v.otherMonth.length ? [{ label: "Kept under another month", after: `${v.otherMonth.length}: ${listed(v.otherMonth.map((o) => `${o.mo} (${o.month})`))}` }] : []),
       ...(modelOnly.length ? [{ label: "Model differences not applied", after: listed(modelOnly) }] : []),
       ...(v.skipped.length ? [{ label: "Products the line does not track", after: `${v.skipped.length} left out` }] : []),
       { label: `Orders of ${v.month}`, before: String(v.units.mos[0]), after: String(v.units.mos[1]) },
@@ -90,7 +92,7 @@ async function reviewed(i: MonthlyIn, userId: number): Promise<{ name: string; r
 const monthlyCard: ActionDef<MonthlyIn> = {
   name: "propose_plan_file", title: "Bring in a monthly plan file", access: "plans.file", screens: SCREENS,
   line: (i) => (i.plan === "TX" ? "TR" : i.plan),
-  description: "PROPOSE bringing a line's monthly plan file into its plan, as the plan file is saved: the transformers', the LV panels' (Sub-Station file) or the meter boxes' (DMB / SMB). Send the .xlsx first by POST /api/v1/files?name=<its file name> (the month's sheet is picked by the name's MM-YYYY, else the one month sheet); file_id is its fileId. The file is read by its layout and compared with the plan list: the card shows the orders it adds, the ones it changes or cancels (quantity 0), the ones not in the file, the units of the month before and after, and the orders whose figures move. fix: the MOs whose model differences (BoM / FG) the file corrects, as the screen's ticks; without them a model difference is only shown. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them, and only while the plan list reads as it did.",
+  description: "PROPOSE bringing a line's monthly plan file into its plan, as the plan file is saved: the transformers', the LV panels' (Sub-Station file) or the meter boxes' (DMB / SMB). Send the .xlsx first by POST /api/v1/files?name=<its file name> (the month's sheet is picked by the name's MM-YYYY, else the one month sheet); file_id is its fileId. The file is read by its layout and compared with the plan list: the card shows the orders it adds, the ones it changes or cancels (quantity 0), an order of an earlier month it moves into its month with its production (#739), the ones not in the file, the units of the month before and after, and the orders whose figures move. fix: the MOs whose model differences (BoM / FG) the file corrects, as the screen's ticks; without them a model difference is only shown. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them, and only while the plan list reads as it did.",
   schema: {
     type: "object", additionalProperties: false, required: ["file_id", "plan"],
     properties: {
@@ -159,6 +161,7 @@ const weeklyCard: ActionDef<WeeklyIn> = {
         { label: "Oven days read", after: String(r.scheduleCount ?? 0) },
         { label: "Plan orders replaced", after: String(r.replacedOrders ?? 0) },
         ...(warnings.length ? [{ label: "Warnings", after: `${warnings.length}: ${listed(warnings.map((w) => `row ${w.row}: ${w.message}`))}` }] : []),
+        ...(r.review ? weekReviewWords(r.review, LIST_MAX).map((w) => ({ label: w.label, after: w.text })) : []),
       ],
       risk: "high",
       snapshot: {},
@@ -205,7 +208,7 @@ const orderCard: ActionDef<OrderIn> = {
     properties: {
       plan: { type: "string", enum: [...MONTHLY_PLANS], description: "The plan, by its code: the transformers', the LV panels' (USS / PSS) or the meter boxes'." },
       mo: TEXT("The MO, like PF01/MO/45280-001 (or 45280-001).", 80),
-      month: TEXT("The plan month, like Dec-2026: needed for a new order; for an order in two months, the one to change.", 20),
+      month: TEXT("The plan month, like Dec-2026: needed for a new order; for an order in two months, the one to change; a later month than its one month moves the order there with its production (#739).", 20),
       qty: { type: "integer", minimum: 0, maximum: 99_999, description: "The order's quantity in units; 0 cancels it." },
       reason: TEXT("Why the order is cancelled or its model corrected (kept in Change history).", 300),
       bom: TEXT("Transformers: the BoM (a new order's, or the corrected one).", 120),

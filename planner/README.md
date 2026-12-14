@@ -61,7 +61,7 @@ screens are built for that prefix (D084, `ATC_BASE_PATH` / `NEXT_PUBLIC_BASE_PAT
 Set the same secret on both apps: `PLANNING_SHARED_KEY` (sent as `X-Planning-Key`), and on the planner `ATC_APP_URL`
 (default `http://127.0.0.1:3000`; `ATC_PUBLIC_URL` = where a browser reaches it, when not the same address: a screen
 opened on the planner's own port is sent there). Then Production-Control is the one source of:
-- library: `GET /api/planning/library` (ADR 0043): models, cut parts, gaps, sheet cut times and fin rates live in the app; `core/main_app.sync_library` writes them over `10_TX_Library/` / `02_Machines/` files before every engine run (`runner.engine_env`) and capacity read,
+- library: `GET /api/planning/library` (ADR 0043): models, cut parts, gaps, laser cut parameters and fin rates live in the app; `core/main_app.sync_library` writes them over `10_TX_Library/` / `02_Machines/` files before every engine run (`runner.engine_env`) and capacity read,
 - machines: `GET /api/planning/machines` (Plant setup; `planCode` = library `machine_id`; `machines.csv` keeps the capacity),
 - the week's plan: `GET /api/planning/weekly-plan` (New plan → "Take the weekly plan from Production Control"),
 - actual cuts (D191): the planner reads them live, `GET /api/planning/actuals?plan=<id>&plan=<id>` (one call: each

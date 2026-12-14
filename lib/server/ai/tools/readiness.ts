@@ -1,7 +1,7 @@
 import "server-only";
 import { PRODUCT_LINES, isProductLine, type ProductLine } from "@/lib/domain/lines";
 import { linesSeen } from "@/lib/server/watches";
-import { engineAssemblyReadiness } from "@/lib/server/tracking";
+import { engineAssemblyReadiness, engineDelivery, storedWeekPlanCheck } from "@/lib/server/tracking";
 import { guarded, json } from "./result";
 import type { ReadTool } from "./types";
 
@@ -44,4 +44,32 @@ export const getAssemblyReadiness: ReadTool<ReadinessIn> = {
   }, "read the kits ready for assembly"),
 };
 
-export const READINESS_TOOLS = [getAssemblyReadiness] as const;
+export const getExecutiveOverview: ReadTool<{ line?: ProductLine }> = {
+  kind: "read", name: "get_executive_overview", title: "Reading the executive overview", cacheable: true, access: "tracker.read",
+  description:
+    "The Dashboard's Executive overview per line (brief phase 5, docs/kpi-dictionary.md), as of today: onTime = on-time to plan by quantity over the month to yesterday (TR: the weekly sheets' component oven days, each from the first sheet that dated it, met by the units painted or delivered by that day, oldest day first, each line capped; qtyDue, onTime, pct, lines, covered = lines met in full, unassessed = units of components with no such stage (the Core); null for LV / MB: no receipt source), overdue (open units of the Delayed orders, MOs, oldestDue), atRisk (open units due within 3 working days projected late, with unassessed = open units with no due day or no target), kits (balance due today .. riskTo against kits made and not transferred: need, ready, pct). pct null = nothing due.",
+  schema: { type: "object", additionalProperties: false, properties: { line: { type: "string", enum: [...PRODUCT_LINES], description: "One line; all the person sees when left out." } } },
+  parse: (raw) => (raw.line !== undefined && !isProductLine(raw.line) ? "line is TR, LV or MB" : { line: raw.line as ProductLine | undefined }),
+  run: guarded(async (i, ctx) => {
+    const lines = linesSeen(ctx.hidden, i.line);
+    if (lines.length === 0) return { ok: false, text: "No line's Plan Tracker is opened for this person." };
+    const d = await engineDelivery(ctx.now);
+    if (!d) return { ok: true, text: "No production is recorded in the app yet." };
+    return json({ ...d, lines: d.lines.filter((l) => lines.includes(l.line)) });
+  }, "read the executive overview"),
+};
+
+export const getWeekPlanCheck: ReadTool<{ week?: number }> = {
+  kind: "read", name: "get_week_plan_check", title: "Checking the weekly plan", cacheable: true, access: "tracker.read",
+  description:
+    "A TR weekly plan as stored (brief phase 8; the newest week imported when week is left out): rows = component rows (MO x CF / TC / TN / CB), mos, total = component targets of the week (the days' sum: a component target is not a finished transformer), days = per oven day its targets, off (a day off in the settings), cutDue (oven day less the 4-day cutting lead, moved back off a day off: a Friday becomes Thursday) and cutLate (cutting due before today); undated = components with a balance row only. weeks = the weeks imported. The same check shows on the propose_weekly_plan card before a file goes in, with what it changes and the orders it turns Delayed / at risk.",
+  schema: { type: "object", additionalProperties: false, properties: { week: { type: "integer", minimum: 1, maximum: 99_999, description: "The weekly plan's number." } } },
+  parse: (raw) => (raw.week !== undefined && !Number.isInteger(raw.week) ? "week is a whole number" : { week: raw.week as number | undefined }),
+  run: guarded(async (i, ctx) => {
+    if (!linesSeen(ctx.hidden, "TR").length) return { ok: false, text: "The TR Plan Tracker is not opened for this person." };
+    const r = await storedWeekPlanCheck(i.week);
+    return r ? json(r) : { ok: true, text: i.week ? `Weekly plan ${i.week} was not imported in the app.` : "No weekly plan is imported in the app yet." };
+  }, "check the weekly plan"),
+};
+
+export const READINESS_TOOLS = [getAssemblyReadiness, getExecutiveOverview, getWeekPlanCheck] as const;

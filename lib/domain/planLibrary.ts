@@ -2,12 +2,13 @@
 // minutes by thickness, each laser's cut parameters (#493, ADR 0057) and the fin machine's rate by kVA. They live in the app's database. The planner reads them
 // back as its library CSVs (`GET /api/planning/library`), cell for cell as the files were, so its engine is untouched.
 // Beside them the factory's settings the engine reads (ADR 0083, #629: once the sheet's Lists tab): departments and the
-// papers they send, paper machine names, line targets, components, MTR items, paper BoM corrections. No planner file
+// papers they send, paper machine names, line targets, components, MTR items, paper BoM corrections, routing (#762). No planner file
 // (`file` null), the same editor, review and Change history.
 // Each table is described once here: the file, its columns in the file's order, the field each is kept in, and how a
 // cell reads and is written. Import, export, the checks and the screen all read these specs.
 import { csvCell, parseCsv } from "./csv";
 import { SHOP_LINES } from "./lines";
+import { RECORD_STAGES, ROUTING_LINES } from "./rules/routing";
 
 export { parseCsv };
 
@@ -22,7 +23,7 @@ export type LibCellKind = "text" | "int" | "float" | "num" | "bool";
 export interface LibColumn {
   /** The header in the planner's file. */
   header: string;
-  /** The field in the app's table (a thickness of the models' sheets is kept in `sheetsByThk` under its header). */
+  /** The field in the app's table ("<relation>.name" for a `ref` cell). */
   field: string;
   kind: LibCellKind;
   /** A cell that must be filled. */
@@ -38,8 +39,8 @@ export interface LibColumn {
   ref?: LibTableId;
 }
 
-export type LibTableId = "models" | "parts" | "gaps" | "cutTimes" | "laserParams" | "finRates"
-  | "depts" | "deptPapers" | "paperMachines" | "lineTargets" | "components" | "mtrItems" | "bomRoutes";
+export type LibTableId = "models" | "parts" | "gaps" | "laserParams" | "finRates"
+  | "depts" | "deptPapers" | "paperMachines" | "lineTargets" | "components" | "mtrItems" | "bomRoutes" | "routing";
 
 /** The two groups of tables: the planner's files, and the factory's settings the engine reads (ADR 0083). */
 export type LibGroup = "planner" | "settings";
@@ -50,8 +51,8 @@ export interface LibTableSpec {
   /** The planner's file, under its library root; null: a factory setting the engine reads, no file (`groupOf`). */
   file: string | null;
   /** The Prisma model. */
-  model: "LibModel" | "LibCutPart" | "LibGap" | "LibSheetCutTime" | "LibLaserCutParam" | "LibFinRate"
-    | "PlantDept" | "PlantDeptPaper" | "PaperMachine" | "LineTarget" | "LibComponent" | "LibMtrItem" | "LibBomRoute";
+  model: "LibModel" | "LibCutPart" | "LibGap" | "LibLaserCutParam" | "LibFinRate"
+    | "PlantDept" | "PlantDeptPaper" | "PaperMachine" | "LineTarget" | "LibComponent" | "LibMtrItem" | "LibBomRoute" | "LibRouting";
   /** The field that keeps the rows' order, a new row last (null: the order they were added in). */
   order: "ord" | "sortOrder" | null;
   /** The field that names a row (null: a row is its place in the file). */
@@ -62,11 +63,10 @@ export interface LibTableSpec {
   machineField?: string;
   /** Read one model (BoM) at a time on the screen: its rows name one (`modelId`). */
   byModel?: boolean;
+  /** The field of a `oneOf` column the screen picks the rows by (Routing: its plan line). */
+  pickBy?: string;
   columns: readonly LibColumn[];
 }
-
-/** The models' sheets per unit by thickness (1220x2440 equivalents): one column a thickness in the file, one map here. */
-export const MODEL_THICKNESSES = ["1mm", "1.5mm", "2mm", "3mm", "4mm", "5mm", "6mm", "8mm", "10mm", "16mm", "20mm"] as const;
 
 /** A cut part's plan group: the assembly it is cut with (the planner's `parts_source.PLAN_GROUPS`, ADR 0053). */
 export const PLAN_GROUPS = ["TN", "TC", "CF", "CB"] as const;
@@ -87,14 +87,9 @@ const n = (header: string, field: string, kind: "int" | "float" | "num", require
 
 export const LIB_TABLES: readonly LibTableSpec[] = [
   {
+    // the three columns the build reads (#774): the BoM, its kVA (the fin machine's rate band), its status (the plan's BOM status, release item 7)
     id: "models", title: "Models (BOM)", file: "10_TX_Library/tx_models.csv", model: "LibModel", key: "modelId", order: "ord",
-    columns: [
-      t("model_id", "modelId", true), n("kva", "kva", "float"), n("dec_2026_qty", "decQty", "int"), t("in_w48", "inW48"),
-      t("assemblies", "assemblies"), n("bodor_sheets_per_unit_eq", "bodorSheetsPerUnit", "float"),
-      ...MODEL_THICKNESSES.map((h) => n(h, `sheetsByThk.${h}`, "float")),
-      n("bodor_part_lines", "bodorPartLines", "int"), n("profile_part_lines", "profilePartLines", "int"), t("has_fins", "hasFins"),
-      t("status", "status"), n("gap_count", "gapCount", "int"), t("family", "family"), t("rev", "rev"),
-    ],
+    columns: [t("model_id", "modelId", true), n("kva", "kva", "float"), t("status", "status")],
   },
   {
     id: "parts", title: "Cut parts", file: "10_TX_Library/tx_cut_parts.csv", model: "LibCutPart", order: "ord", key: "partId", byModel: true,
@@ -111,14 +106,6 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     columns: [
       t("BOM (model)", "modelId", true), t("fb", "fb"), t("assembly", "assembly"), t("issue", "issue", true), t("need", "need"),
       n("sheets_in_ERP", "sheetsInErp", "float"),
-    ],
-  },
-  {
-    id: "cutTimes", title: "Sheet cut times", file: "02_Machines/sheet_cut_times.csv", model: "LibSheetCutTime", order: "ord", key: "thkMm",
-    columns: [
-      { ...n("thk_mm", "thkMm", "num", true), min: 0.1 }, n("cut_speed_m_min", "cutSpeedMMin", "num", true),
-      n("pierce_s", "pierceS", "num", true), n("min_per_sheet_1220x2440", "minPerSheet", "num", true), t("source", "source"),
-      t("confidence", "confidence"),
     ],
   },
   {
@@ -170,6 +157,16 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     id: "bomRoutes", title: "Paper BoM corrections", file: null, model: "LibBomRoute", key: null, unique: ["bom", "component", "mo"], order: null,
     columns: [t("BoM on the paper", "bom", true), t("Component", "component", true), t("MO", "mo", true), { ...t("Decided", "decided"), blank: "" }],
   },
+  {
+    // Routing (#762): the engine reads each component's stages, its finishing stage and its press from here; a paper
+    // off its part's route is flagged (lib/domain/rules/routing.ts)
+    id: "routing", title: "Routing", file: null, model: "LibRouting", key: null, unique: ["line", "component", "partNo", "step"], order: null, pickBy: "line",
+    columns: [
+      { ...t("Plan line", "line", true), oneOf: ROUTING_LINES }, t("Component", "component", true), n("Parts # (0 = the whole component)", "partNo", "int", true, 0),
+      n("Step", "step", "int", true, 1), { ...t("Stage", "stage", true), oneOf: RECORD_STAGES }, { ...t("Machines (as papers write them)", "machines"), blank: "" },
+      yes("Finished here (TR)", "finish"), { ...t("Note", "note"), blank: "" },
+    ],
+  },
 ];
 
 export const libTable = (id: string): LibTableSpec | undefined => LIB_TABLES.find((s) => s.id === id);
@@ -182,8 +179,7 @@ export const relOf = (c: LibColumn): string => c.field.split(".")[0];
 /** The tables the planner reads as its library files (GET /api/planning/library). */
 export const PLANNER_FILES = LIB_TABLES.filter((s): s is LibTableSpec & { file: string } => s.file !== null);
 
-/** A row as the app keeps it: a field's value (a number, a text or null for a blank cell). The models' thicknesses sit
- *  in `sheetsByThk` (header -> number). */
+/** A row as the app keeps it: a field's value (a number, a text or null for a blank cell). */
 export type LibRow = Record<string, unknown>;
 
 const DECIMAL = /^-?\d+(\.\d+)?$/;
@@ -290,7 +286,7 @@ export function fromCsv(spec: LibTableSpec, text: string): { rows: LibRow[]; iss
   return { rows, issues };
 }
 
-/** The table's fields as the database keeps them: `ord`, then each column's field (a thickness under `sheetsByThk`). */
+/** The table's fields as the database keeps them: `ord`, then each column's field (a `ref` cell under its relation). */
 export const dbFields = (spec: LibTableSpec): string[] => [...new Set(["ord", ...spec.columns.map((c) => c.field.split(".")[0])])];
 
 /** Rows that point at a model the library does not list (a part or a gap of an unknown BOM; "ALL" names every model). */

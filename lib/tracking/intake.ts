@@ -128,8 +128,8 @@ export interface LogDraft {
   unreadDate?: string;
   /** the person ticked "record anyway" on this row (a flagged row: paperFlags) */
   anyway?: boolean;
-  /** why the row is recorded although it takes its stage past the stage before it (welding ahead of cutting, #401):
-   *  asked on such a row only, kept in its note */
+  /** why the row takes its stage past the stage before it (welding ahead of cutting), when given: kept in its note on
+   *  such a row only, never needed (ADR 0090) */
   ahead?: string;
 }
 
@@ -163,6 +163,7 @@ export function paperReadingRules(ctx: { dayISO: string; shift: ShiftName | "" }
     `- Shift = Day or Night as on the paper${ctx.shift ? `; when the paper does not say, use ${ctx.shift}` : "; when the paper does not say, use Day (a typed machine sheet with no shift is a day sheet) and say so in note"}. Never leave it empty.`,
     "- One production row per machine + item + part. qty = the number written for that line (pieces; for TX whole components count as units). Never add lines up across machines.",
     "- Stage: choose from the stage list. Laser / punch / blanking = Cutting; press brake (B5-xx) = Bending ('Pressing' only for meter-box BODY / BOTT on the MB Press); TX welding = Welding; meter-box welding steps keep their own stage (Stud / Spot / Assembly / Full Welding, Grinding).",
+    "- The MB Production Report (Excel, #743): each MB WELDING step row by its own stage (stud + 'Automatic Stud welding machine' = Stud Welding; wire mesh, assembly, hinges, lock + 'Robot welding machine BODY' = Assembly Welding; spot = Spot Welding; full welding + 'MAIN DOOR CORNER WELDING' = Full Welding); the summary sheet's MB WELDING total per part = Welding (the welding done; its grinding rows are inside it, never recorded again); every row with a figure is recorded, none skipped.",
     "- Machine: write it exactly as in the machine list (e.g. 'B523' on paper = 'B5-23'; Bodor 6 kW = 'Bodor 1 (B4-09)', Bodor 3 kW = 'Bodor 2 (B4-10)'). A Cutting row ALWAYS has a machine: when the paper names none, take it from the kind of paper (a tube / angle / channel laser sheet with frame angles, channels or hooks and an operator + helper = 'Hegstar', the TX tube laser) and set sure = false. Other stages: empty when the paper names none.",
     "- MO: write it as in the MO list (PF01/MO/12345 or PF01/MO/12345-001; 'SF01/MO/...' for USS). BOM = the model code like 12007E17M15. FG = the FG code (FG-12007). Fill what the paper gives; leave the rest empty.",
     "- Part: as in the part list (TX components: Core, Top Cover, Tank, Cable Box, Mono Box, Arrester Bracket, Fins, Mono Frame, Drain Valve; meter box: BODY, M. D., IN. D. T, IN. D. B, BOTT, HNG COV, Glass, Aluminum; USS: ENCLOSURE, SKID BASE).",
@@ -177,7 +178,7 @@ export const MAX_QTY = 99_999;
 export const MAX_PEOPLE = 999;
 
 /** A row's day and shift: a real calendar day, not after today, a shift that has begun (Day 07:00, Night 19:00). */
-function whenIssues(r: { date: string; shift: string; moved?: boolean; unreadDate?: string }, now: FactoryNow, block: string[], warn: string[]) {
+export function whenIssues(r: { date: string; shift: string; moved?: boolean; unreadDate?: string }, now: FactoryNow, block: string[], warn: string[]) {
   const { date, shift, moved } = r;
   if (r.unreadDate !== undefined) block.push(`date not readable: "${r.unreadDate}", pick the day`);
   else if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) block.push("no date");
@@ -326,7 +327,7 @@ const blankCell = (c: Cell | undefined) => c === "" || c === null || c === undef
 /** Why a reviewed row is not simply recorded: the reasons, whether the person may still record it (`hard`: never; else
  *  "record anyway" on that row), and whether recording it replaces a department's recorded figures. Null: clean. */
 export interface RowFlag { why: string[]; hard: boolean; replaces: boolean }
-export interface PaperFlags { log: (RowFlag | null)[]; att: (RowFlag | null)[] }
+export interface PaperFlags { log: (RowFlag | null)[]; att: (RowFlag | null)[]; /** extra work (ADR 0090), set by the recording */ extra?: (RowFlag | null)[] }
 /** The rows already recorded that a review is checked against (live rows only: a voided row counts for nothing). */
 export interface HeldRows { log: readonly (readonly Cell[])[]; att: readonly (readonly Cell[])[] }
 export const PAPER_AGAIN = "this paper was recorded before";
@@ -390,5 +391,3 @@ export function paperFlags(held: HeldRows, log: readonly (readonly Cell[])[], at
 
 /** Whether a row keeps Confirm from recording: flagged and not ticked, or flagged as never recordable. */
 export const flagStops = (f: RowFlag | null | undefined, anyway: boolean | undefined) => !!f && (f.hard || !anyway);
-/** Whether a production row keeps Confirm from recording for its stage: ahead of the stage before, with no reason (#401). */
-export const aheadStops = (ahead: readonly string[] | undefined, why: string | undefined) => !!ahead?.length && !why?.trim();

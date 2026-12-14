@@ -4,12 +4,12 @@ import { stopsPareto } from "@/lib/domain/downtime";
 import { round1 } from "@/lib/domain/shifts";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { deliveryRiskOf } from "@/lib/tracking/deliveryRisk";
-import { areaManHours, kpiPeriodOf, periodStartISO, workingDays, type KpiPeriod, type KpiPeriodKind } from "@/lib/tracking/kpis";
+import { areaManHours, kpiDeliveryOf, kpiPeriodOf, periodStartISO, workingDays, type KpiPeriod, type KpiPeriodKind } from "@/lib/tracking/kpis";
 import { managementReport } from "@/lib/tracking/managementReport";
 import { weekDays } from "@/lib/tracking/weekSummary";
 import { getShiftHours } from "./data";
 import { stopHoursIn } from "./downtime";
-import { engineWipAging, recordedDays, reportFor } from "./tracking";
+import { engineDelivery, engineWipAging, recordedDays, reportFor } from "./tracking";
 import { wipSummary } from "@/lib/tracking/stuckWork";
 
 // The KPI module's server side (#628 phase 3, ADR 0089): the week and the month to a report day, each read off the
@@ -21,8 +21,12 @@ const KINDS: readonly KpiPeriodKind[] = ["week", "month"];
 
 /** The week's and the month's KPIs to the recorded day `day` (ISO). Null when no inputs are loaded. */
 export async function kpisOf(day: string, now = new Date()): Promise<KpiPeriod[] | null> {
-  const [serials, hrs, wipNow] = await Promise.all([recordedDays(), getShiftHours(), engineWipAging(now).catch(() => null)]);
+  const [serials, hrs, wipNow, del] = await Promise.all([
+    recordedDays(), getShiftHours(), engineWipAging(now).catch(() => null),
+    engineDelivery(now).catch((e) => { console.error("KPIs: the delivery KPIs failed", e); return null; }), // once a report: a run per oven day
+  ]);
   const wip = wipNow ? Object.fromEntries(PRODUCT_LINES.map((l) => [l, wipSummary(wipNow, l)])) : undefined;
+  const delivery = del ? Object.fromEntries(del.lines.map((l) => [l.line, kpiDeliveryOf(l)])) : undefined;
   if (!serials) return null;
   const days = serials.map(isoOf);
   const runs = new Map<string, ReturnType<typeof reportFor>>();
@@ -41,7 +45,7 @@ export async function kpisOf(day: string, now = new Date()): Promise<KpiPeriod[]
       kind, from, to: day, workingDays: workingDays(from, day, String(inp?.settings.offDays ?? hrs.offDays), serialOf),
       asOf: end, countedFrom: before,
       end: out ? managementReport(out) : { lines: [] }, before: beforeRun ? managementReport(beforeRun.out) : null,
-      atRisk: Object.fromEntries(PRODUCT_LINES.map((l) => [l, risk?.byLine[l].length ?? 0])), wip,
+      atRisk: Object.fromEntries(PRODUCT_LINES.map((l) => [l, risk?.byLine[l].length ?? 0])), wip, delivery,
       targets: inp?.settings.targets ?? [],
       manHours: inp ? areaManHours(inp.att, inp.settings.depts, hrs, fromS, toS) : { TR: 0, LV: 0 },
       stops: { hours: round1(p.unplannedH), topCause: p.unplanned[0]?.label ?? null, topMachine: p.machines[0]?.machine ?? null },

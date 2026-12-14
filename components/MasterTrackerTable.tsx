@@ -251,7 +251,7 @@ export function MasterTrackerTable({ account, focus,
   const madeStages = stages;
   const listed = useMemo(
     () => {
-      const base = filterMasterTracker(rows, { q, month, status: inFocus(status) ? "open" : status, week }).filter(r=>matchesFocus(r,focus,status));
+      const base = filterMasterTracker(rows, { q, month, status: inFocus(status) ? "open" : status, week }).filter(r=>matchesFocus(r,focus,status,madeStages));
       return hideDone ? base.filter((r) => !masterDoneAt(r, madeStages)) : base;
     },
     [focus, rows, q, month, status, week, hideDone, madeStages]

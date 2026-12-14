@@ -73,13 +73,17 @@ export function cutLogRows(inp: Pick<TrackInputs, "log">, out: TrackOutput): Cut
 
 /** The part names the parts map gives a BOM's component's part number (the paper's legend name, the library's names). */
 export function partNamesOf(pmap: readonly (readonly Cell[])[]): (bom: string, item: Item, no: number) => string[] {
-  const by = new Map<string, string[]>();
+  const by = new Map<string, string[]>(), groups: [string, string, number[]][] = [];
   for (const r of pmap) {
     if (typeof r[PM.partNo] !== "number") continue;
-    const k = `${cellKey(r[PM.model])}|${cellKey(r[PM.component])}|${r[PM.partNo]}`;
+    const at = `${cellKey(r[PM.model])}|${cellKey(r[PM.component])}|`, k = at + r[PM.partNo];
     const names = [...cellText(r[PM.name]).split("/"), ...cellText(r[PM.libNames]).split("/")].map(norm).filter((x) => x.length >= 3);
     by.set(k, [...new Set([...(by.get(k) ?? []), ...names])]);
+    const g = partNumbers(r[PM.group]);
+    if (g?.length) groups.push([k, at, g]);
   }
+  // a Part group's papers are its single parts' pieces (ADR 0100): it answers to their names too
+  for (const [k, at, g] of groups) by.set(k, [...new Set([...(by.get(k) ?? []), ...g.flatMap((n) => by.get(at + n) ?? [])])]);
   return (bom, item, no) => by.get(`${bom.toLowerCase()}|${NAME_OF[item]}|${no}`) ?? [];
 }
 

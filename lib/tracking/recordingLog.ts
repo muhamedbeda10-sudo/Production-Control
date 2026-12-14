@@ -8,7 +8,8 @@ import { paperPieces, partNos } from "@/lib/domain/rules/partNumbers";
 import { isoOf } from "@/lib/domain/dates";
 import { fgLine, paperRowLine } from "./paperLine";
 import { SHIFT_NAMES, type LogDraft } from "./intake";
-import { mapRowSubject } from "./partsMap";
+import { mapRowSubject, norm } from "./partsMap";
+import { EXTRA_TAB, extraLineOf, extraSubject } from "./extraWork";
 import { linesOfShop, screenLineOf, shopOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
@@ -21,6 +22,7 @@ export function rowSubject(tab: string, cells: readonly Cell[]): string {
   if (tab === "log") return text(cells[LOG.mo]) || `Production ${dayOf(cells[LOG.date])} ${text(cells[LOG.stage])}`.trim();
   if (tab === "weekly") return `Weekly plan ${text(cells[WEEK.week])} ${text(cells[WEEK.mo])}`.trim();
   if (tab === "pmap") return mapRowSubject(cells);
+  if (tab === EXTRA_TAB) return extraSubject(cells);
   return tab;
 }
 
@@ -31,14 +33,16 @@ export function auditLineOf(tab: string, cells: readonly Cell[]): ProductLine | 
   if (tab === "att") return lineOfDept(text(cells[ATT_COL.dept]));
   if (tab === "zero") return lineOfDept(text(cells[ZERO.dept]));
   if (tab === "pmap") return screenLineOf(cells[PMAP_COLS.line]);
+  if (tab === EXTRA_TAB) return extraLineOf(cells);
   return null;
 }
 
 /** The lines a recorded row is on, for the Log's fix / void right (#635): a production row's line when it is known for
  *  sure (its MO's plan, else its FG: paperRowLine), an attendance row's shop's lines (the box shop: LV and MB); none
  *  when nothing says (such a row needs the right on some line only, as Record papers does). */
-export function rowLines(tab: "log" | "att", cells: readonly Cell[], mos: ReadonlyMap<string, ProductLine>): ProductLine[] {
+export function rowLines(tab: "log" | "att" | typeof EXTRA_TAB, cells: readonly Cell[], mos: ReadonlyMap<string, ProductLine>): ProductLine[] {
   if (tab === "att") return linesOfShop(lineOfDept(text(cells[ATT_COL.dept])));
+  if (tab === EXTRA_TAB) { const l = extraLineOf(cells); return l ? [l] : []; }
   const line = paperRowLine({ mo: text(cells[LOG.mo]), fg: text(cells[LOG.fg]) }, mos);
   return line ? [line] : [];
 }
@@ -87,6 +91,8 @@ export interface LogEntry {
   recording: number | null;
   changed: boolean;
   voided: { at: string; by: string | null; reason: string | null } | null;
+  /** Extra work (ADR 0090): the kind of a row that is on no plan (Recut, Repair…); absent on a production row. */
+  extra?: string;
 }
 
 /** The database row the Log is built from. */
@@ -401,4 +407,29 @@ export function daySummary(entries: readonly LogEntry[], att: readonly AttEntry[
   }
   const order = (d: SummaryDept) => (d.machines.length ? 0 : 1);
   return [...depts.values()].sort((a, b) => a.line.localeCompare(b.line) * -1 || order(a) - order(b) || a.dept.localeCompare(b.dept));
+}
+
+/** A paper row Data quality names beside the engine's own checks (#716): the same row recorded twice (all its fields,
+ *  quantity and Parts # alike), or a Parts # that cannot be read on a row the engine still counted (a row it could not
+ *  count is Data quality's "not counted" already). `row` = its index in the Log grid. */
+export interface PaperFlag { reason: "Possible duplicate" | "Unreadable Parts #"; line: ProductLine; row: number; day: string; mo: string; bom: string; pieces: number | null; detail: string }
+
+export function paperFlags(log: readonly (readonly Cell[])[], checks: readonly LogCheck[]): PaperFlag[] {
+  const seen = new Map<string, number>(), flags: PaperFlag[] = [];
+  log.forEach((row, i) => {
+    const ck = checks[i], qty = row[LOG.qty];
+    if (!ck || typeof qty !== "number" || qty <= 0) return;
+    const numbers = partNos(text(row[LOG.partsNo]));
+    const add = (reason: PaperFlag["reason"], why: string) => flags.push({
+      reason, line: lineOfLog(row, ck.line), row: i, day: dayOf(row[LOG.date]), mo: text(row[LOG.mo]), bom: text(row[LOG.bom]),
+      pieces: numbers ? paperPieces(qty, numbers) : null,
+      detail: [row[LOG.stage], row[LOG.machine], row[LOG.part], row[LOG.partsNo] && "#" + row[LOG.partsNo], why].filter(Boolean).join(" · "),
+    });
+    if (!numbers) { if (ck.check.startsWith("✓")) add("Unreadable Parts #", "Parts # cannot be read"); return; }
+    const key = JSON.stringify([row[LOG.date], ...[LOG.shift, LOG.stage, LOG.machine, LOG.fg, LOG.part, LOG.mo, LOG.bom].map((k) => norm(row[k])), qty, numbers]);
+    const first = seen.get(key);
+    if (first === undefined) seen.set(key, i);
+    else add("Possible duplicate", `same as Log row ${first + 2}`);
+  });
+  return flags;
 }

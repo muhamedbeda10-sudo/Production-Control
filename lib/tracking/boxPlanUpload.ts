@@ -1,5 +1,5 @@
 import { CALC_COLS as C, ENG, type Cell } from "./engine";
-import { clean, differences, doneOf, monthOfName, rowKey, sameCell, typedOr, withChanges, type MovedOrder, type PlanDiff } from "./planUpload";
+import { clean, differences, doneOf, MONTH_FIELD, monthOfName, rowKey, rowToMove, sameCell, typedOr, withChanges, type MovedOrder, type PlanDiff } from "./planUpload";
 import { MONTH_SHORT } from "@/lib/domain/dates";
 import { normMo, typedMo as typedMoOf, isMoNumber } from "@/lib/domain/mo";
 
@@ -121,7 +121,7 @@ const lastData = (plan: Grid) => { for (let r = FIRST; r < plan.length; r++) if 
 export function boxPlanDiff(file: BoxPlanFile, plan: Grid, calc: Grid, fix: ReadonlySet<string> = new Set()): PlanDiff {
   const { line } = file, B = P[line], end = lastData(plan);
   // one pass over the list's orders: where each MO + month is, the keys taken, the highest serial number (SN)
-  const at = new Map<string, number>(), monthOfMo = new Map<string, string>(), keys = new Set<string>();
+  const at = new Map<string, number>(), monthOfMo = new Map<string, string>(), rowsOf = new Map<string, number[]>(), keys = new Set<string>();
   let sn = 0;
   for (let i = FIRST; i < end; i++) {
     const r = plan[i], mo = moOf(line, r);
@@ -130,6 +130,7 @@ export function boxPlanDiff(file: BoxPlanFile, plan: Grid, calc: Grid, fix: Read
     if (!mo) continue;
     at.set(rowKey(mo, r[B.week!]), i);
     monthOfMo.set(mo, String(r[B.week!] ?? ""));
+    rowsOf.set(mo, [...(rowsOf.get(mo) ?? []), i]);
   }
   // a new key the way the engine gives a row typed into the plan one (orders.ts): <tab>-N<n>, the first n no key has
   const used = new Set<string>([...calc.map((r) => lc(r[C.moKey])), ...keys]);
@@ -145,7 +146,8 @@ export function boxPlanDiff(file: BoxPlanFile, plan: Grid, calc: Grid, fix: Read
   for (const line0 of file.lines) {
     const mo = moOf(line, line0);
     inFile.add(mo);
-    const i = at.get(rowKey(mo, file.month));
+    const move = at.has(rowKey(mo, file.month)) ? undefined : rowToMove(rowsOf.get(mo), (k) => plan[k][B.week!], file.month);
+    const i = at.get(rowKey(mo, file.month)) ?? move;
     if (i === undefined && monthOfMo.has(mo)) { otherMonth.push({ mo, month: monthOfMo.get(mo)! }); continue; }
     if (i === undefined) {
       const row = [...line0], key = nextKey();
@@ -162,6 +164,7 @@ export function boxPlanDiff(file: BoxPlanFile, plan: Grid, calc: Grid, fix: Read
     }
     const was = plan[i];
     const set = FIELDS(line).filter(([, c]) => !sameCell(was[c], line0[c])).map(([field, col]) => ({ field, col, was: was[col], now: line0[col] }));
+    if (move !== undefined) set.unshift({ field: MONTH_FIELD, col: B.week!, was: was[B.week!], now: file.month });
     const model = differences(MODEL(line), was, line0), apply = file.partial || fix.has(mo);
     if (apply) set.push(...model);
     const kept = apply ? [] : model;
@@ -212,7 +215,7 @@ export interface TypedBoxOrder { month: string; mo: string; product: string; fg:
 
 export function typedBoxOrderFile(line: BoxLine, typed: TypedBoxOrder, inList: TypedBoxOrder | null = null, months: readonly string[] | null = null): BoxPlanFile {
   // an order of the list keeps everything but its quantity and its model (product, FG, BOM: a correction, #400)
-  const o: TypedBoxOrder = inList ? { ...inList, qty: typed.qty, product: typedOr(typed.product, inList.product), fg: typedOr(typed.fg, inList.fg), design: typedOr(typed.design, inList.design) } : typed;
+  const o: TypedBoxOrder = inList ? { ...inList, month: typed.month || inList.month, qty: typed.qty, product: typedOr(typed.product, inList.product), fg: typedOr(typed.fg, inList.fg), design: typedOr(typed.design, inList.design) } : typed;
   const issues: string[] = [];
   const mo = typedMo(o.mo);
   if (!Number.isInteger(o.qty) || o.qty < 0 || o.qty > 99999) issues.push("the quantity must be a whole number from 0 to 99999");

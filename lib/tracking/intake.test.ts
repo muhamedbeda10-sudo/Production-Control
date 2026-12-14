@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
-import { fromRows, toRows } from "./inputs";
-import { APP_ROW0, aheadStops, attCells, paperFlags, attIssues, intakeVocab, logCells, logDraftOf, logIssues, TYPED_NOTE, attKeyOf, typedAttCells, typedAttIssue, type AttDraft, type LogDraft, type TypedAtt } from "./intake";
+import { fromRows, inputsOfFile, toRows } from "./inputs";
+import { APP_ROW0, attCells, paperFlags, attIssues, intakeVocab, logCells, logDraftOf, logIssues, TYPED_NOTE, attKeyOf, typedAttCells, typedAttIssue, type AttDraft, type LogDraft, type TypedAtt } from "./intake";
 
 // The AI intake of the production report: a read row checked against the sheet's lists and recorded in the sheet's
 // own Log / Attendance columns, so the engine counts it like a typed row (fixture: the live sheet of 09-12).
-const fixture = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
+const fixture: TrackInputs = inputsOfFile(JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")));
 const v = intakeVocab(fixture, { open: [{ mo: "SF01/MO/16503-001", bom: "8567020", fg: "FG-SUSA-8567020" }] }); // the draft row's order, open
 const TODAY = "2026-12-09";
 const NOW = { today: TODAY, hhmm: "21:00" }; // both shifts of the day have begun
@@ -54,7 +54,6 @@ describe("a paper row", () => {
     expect(logCells(draft(), "a.jpg", "cut on paper 12")[7]).toBe("ahead of the stage before: cut on paper 12 · from a.jpg");
     expect(logDraftOf({ ...draft(), ahead: `  ${"x".repeat(250)} ` }).ahead).toHaveLength(200);
     expect(logDraftOf({ ...draft(), ahead: "   " })).not.toHaveProperty("ahead");
-    expect([aheadStops(["Cutting not finished"], ""), aheadStops(["Cutting not finished"], " x "), aheadStops([], ""), aheadStops(undefined, undefined)]).toEqual([true, false, false, false]);
     expect(attCells(attDraft(), "f.xlsx")).toEqual([46365, "Day", "Welding TX", 12, 1, 0, 2, 4, 1, "from f.xlsx"]);
     // the last sheet row, read again with its own parts #, MO and BOM: already recorded
     const again = logCells(draft({ date: "2026-12-08", shift: last[1] as "Day", stage: String(last[2]), machine: String(last[3]), fg: String(last[4]), part: String(last[5]), qty: Number(last[6]), partsNo: String(last[8] ?? ""), mo: String(last[9] ?? ""), bom: String(last[10] ?? "") }), "paper.jpg");

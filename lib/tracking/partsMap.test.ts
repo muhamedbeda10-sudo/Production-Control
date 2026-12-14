@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
-import { TYPED_SOURCE, libraryChoices, libraryLinks, linkedPart, libraryOfModel, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, seedPartsMap, seedSignature, typedMapCells, type LibraryPart, type MapLineFields } from "./partsMap";
+import { TYPED_SOURCE, groupIssues, holderOf, libraryChoices, libraryLinks, linkedPart, libraryOfModel, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, planFgs, seedPartsMap, seedSignature, typedMapCells, type LibraryPart, type MapLineFields } from "./partsMap";
 import { auditLineOf, rowSubject } from "./recordingLog";
 
 // The Parts Map's writer (#268): a BoM with no map lines gets them seeded from the cutting library. The fixture is the
@@ -35,6 +35,13 @@ describe("which BoMs have a parts map", () => {
 
   it("the BoMs with none, each once, in order", () => {
     expect(bomsWithoutMap(pmap, ["B2", "A1", "b2 ", "", "C3"])).toEqual(["B2", "C3"]);
+  });
+
+  it("a box plan's FGs, one per order, with the map line their papers read (#731)", () => {
+    const mb = planFgs(inp.plans.MB, "MB"), lv = planFgs(inp.plans.LV, "LV");
+    expect(mb.length).toBeGreaterThan(0);
+    expect(mb.every((f) => f.fg && f.line === "MB")).toBe(true);
+    expect(lv.every((f) => f.fg && ["USS", "PSS"].includes(f.line))).toBe(true);
   });
 
   it("16 of the TX plan's 70 BoMs on 09-12", () => {
@@ -121,7 +128,7 @@ describe("a map line by hand (#386)", () => {
   const none = new Map<string, Set<number>>();
 
   it("reads a stored row's fields", () => {
-    expect(mapLineFields(row)).toEqual({ component: "Cable Box", partNo: 7, name: "Gland plates", pcs: 5, key: true, bent: false, libNames: ["Gland plate 1", "Gland plate 2"] });
+    expect(mapLineFields(row)).toEqual({ component: "Cable Box", partNo: 7, name: "Gland plates", pcs: 5, key: true, bent: false, libNames: ["Gland plate 1", "Gland plate 2"], group: [] });
     expect(mapLineFields(["TX", "B", "Core", "x", "", ""])).toMatchObject({ partNo: null, pcs: null, key: false, bent: false });
   });
 
@@ -254,5 +261,26 @@ describe("one parts list: a map line linked to its cut parts (#391)", () => {
     expect(changedMapFields(after, editedMapCells(after, { ...mapLineFields(after), libNames: ["gland plate 2", "Gland plate 1"] }, "Cable Box"))).toEqual([]);
     const older: MapLineFields = { ...mapLineFields(row), libNames: undefined };
     expect(editedMapCells(row, older, "Cable Box")[6]).toBe("Gland plate 1");
+  });
+});
+
+describe("a Part group (ADR 0100, #772): an old pooled line kept for its papers, counted on its single parts", () => {
+  const f = (partNo: number, group: number[] = [], component = "Core"): Required<MapLineFields> => ({ component, partNo, name: `part ${partNo}`, pcs: 1, key: true, bent: false, libNames: [], group });
+  const others = [f(14), f(15), f(3, [], "Tank"), f(9, [20])];
+  it("holds single parts of its own component on the map", () => {
+    expect(groupIssues(f(1, [14, 15]), "Core", others)).toEqual([]);
+    expect(groupIssues(f(1, []), "Core", others)).toEqual([]);
+    expect(groupIssues(f(1, [14, 3]), "Core", others).join()).toMatch(/#3 is not a line of Core/);
+    expect(groupIssues(f(1, [1, 14]), "Core", others).join()).toMatch(/own part #/);
+    expect(groupIssues(f(1, [14, 9]), "Core", others).join()).toMatch(/#9 is a group itself/);
+    expect(groupIssues(f(20, [14]), "Core", others).join()).toMatch(/part of group #9/);
+  });
+  it("is written in its column, kept when an edit leaves it out, and shows in the changed fields", () => {
+    const row = typedMapCells("TX", "B1", { ...f(1), group: [14, 15, 14] }, "Core");
+    expect(mapLineFields(row).group).toEqual([14, 15]);
+    const kept = editedMapCells(row, { component: "Core", partNo: 1, name: "renamed", pcs: 2, key: false, bent: false }, "Core");
+    expect(mapLineFields(kept).group).toEqual([14, 15]);
+    expect(changedMapFields(row, editedMapCells(row, { ...f(1), group: [] }, "Core"))).toContain("group");
+    expect(holderOf(15, "core", [mapLineFields(row)])?.partNo).toBe(1);
   });
 });

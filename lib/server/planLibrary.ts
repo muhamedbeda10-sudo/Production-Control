@@ -7,6 +7,7 @@ import {
   type LibCellKind, type LibRow, type LibTableId, type LibTableSpec,
 } from "@/lib/domain/planLibrary";
 import type { LibraryChangeInput, LibraryPartsInput } from "@/lib/schemas/planLibrary";
+import { TEMPORARY_MAP, type GapTab } from "@/lib/domain/gaps";
 
 // The planning library as the app keeps it (ADR 0043, #418): a table's rows in the file's order, the tables as the
 // planner's files (GET /api/planning/library), and Admin › Planning library's reads and changes (each reviewed, then
@@ -26,7 +27,6 @@ const DELEGATE: Record<LibTableSpec["model"], Delegate> = {
   LibModel: prisma.libModel as unknown as Delegate,
   LibCutPart: prisma.libCutPart as unknown as Delegate,
   LibGap: prisma.libGap as unknown as Delegate,
-  LibSheetCutTime: prisma.libSheetCutTime as unknown as Delegate,
   LibLaserCutParam: prisma.libLaserCutParam as unknown as Delegate,
   LibFinRate: prisma.libFinRate as unknown as Delegate,
   PlantDept: prisma.plantDept as unknown as Delegate,
@@ -36,6 +36,7 @@ const DELEGATE: Record<LibTableSpec["model"], Delegate> = {
   LibComponent: prisma.libComponent as unknown as Delegate,
   LibMtrItem: prisma.libMtrItem as unknown as Delegate,
   LibBomRoute: prisma.libBomRoute as unknown as Delegate,
+  LibRouting: prisma.libRouting as unknown as Delegate,
 };
 /** A table's rows in its order (a table with none: as they were added; a keyless one ties by id). */
 const ORDER = (spec: LibTableSpec) => {
@@ -79,20 +80,23 @@ export interface LibraryView {
 }
 
 /** A table for the screen: a parts list one model at a time (the first model when none is asked), the rest whole. */
-export async function libraryView(table: LibTableId, model: string | null): Promise<LibraryView> {
+export async function libraryView(table: LibTableId, model: string | null, gap?: Exclude<GapTab, "maps">): Promise<LibraryView> {
   const spec = libTable(table)!;
   if (!spec.byModel) {
     const rows = await libraryRows(spec);
     return viewOf(spec, rows, { models: [], model: null, total: rows.length, unknown: [] });
   }
+  // the Gaps tab's kept rows split in two (#714): the temporary parts maps, and the rest
+  const temporary = { issue: { startsWith: TEMPORARY_MAP, mode: "insensitive" } };
+  const where = spec.id !== "gaps" || !gap ? {} : gap === "temporary" ? temporary : { NOT: temporary };
   // the models, and each model's rows in this table (unknown ones, and the table's total, from one read)
   const [models, counts] = await Promise.all([
     prisma.libModel.findMany({ orderBy: { ord: "asc" }, select: { modelId: true } }).then((m) => m.map((x) => x.modelId)),
-    DELEGATE[spec.model].groupBy({ by: ["modelId"], _count: { _all: true } }),
+    DELEGATE[spec.model].groupBy({ by: ["modelId"], where, _count: { _all: true } }),
   ]);
   const unknown = unknownModels(models, counts);
   const shown = model ?? (spec.id === "parts" ? models[0] ?? null : null);
-  const rows = await libraryRows(spec, shown ? { modelId: shown } : {});
+  const rows = await libraryRows(spec, shown ? { ...where, modelId: shown } : where);
   const total = counts.reduce((n, c) => n + c._count._all, 0);
   return viewOf(spec, rows, { models: [...models, ...unknown.filter((m) => !models.includes(m))], model: shown, total, unknown });
 }
@@ -199,14 +203,13 @@ export async function saveLibraryChange(input: LibraryChangeInput): Promise<{ sa
     if (!(await d.deleteMany({ where: same })).count) throw new UserError(STALE, "stale");
     return { saved: `Deleted from ${spec.title}.` };
   }
-  const data = Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v === null && k === "sheetsByThk" ? {} : v]));
   if (same) {
-    if (!(await d.updateMany({ where: same, data })).count) throw new UserError(STALE, "stale");
+    if (!(await d.updateMany({ where: same, data: row })).count) throw new UserError(STALE, "stale");
     return { saved: `Saved in ${spec.title}.` };
   }
   const f = spec.order;
   const last = f ? (await d.aggregate({ _max: { [f]: true } }))._max[f] ?? 0 : 0;
-  await d.create({ data: { ...data, ...(f ? { [f]: last + 1 } : {}) } });
+  await d.create({ data: { ...row, ...(f ? { [f]: last + 1 } : {}) } });
   return { saved: `Added to ${spec.title}.` };
 }
 

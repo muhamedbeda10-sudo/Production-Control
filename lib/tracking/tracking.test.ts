@@ -59,11 +59,10 @@ describe("tracking engine: the figures of Tue 08-12-2026 (the planning sheet sho
     ]);
   });
 
-  it("TX departments = the sheet's Daily Report rows (units from KEY parts + loose pcs, target 23)", () => {
-    const rows = (out.dr.body as unknown[][]).filter((r) => r[0] === "KA").slice(0, 6).map((r) => r.slice(1, 11).map(label));
+  it("TX departments = the sheet's Daily Report rows (units from KEY parts + loose pcs, target 23; one Cutting / Bending row, #717)", () => {
+    const rows = (out.dr.body as unknown[][]).filter((r) => r[0] === "KA").slice(0, 5).map((r) => r.slice(1, 11).map(label));
     expect(rows).toEqual([
-      ["Cutting", "21 units + 54 pcs", "23 units + 71 pcs", "168 pcs", "6 units + 32 pcs", 0, "72 pcs", "-", 23, "36%"],
-      ["Bending", "21 units + 54 pcs", "23 units + 71 pcs", "168 pcs", "6 units + 32 pcs", 0, "72 pcs", "-", 23, "36%"],
+      ["Cutting / Bending", "21 units + 54 pcs", "23 units + 71 pcs", "168 pcs", "6 units + 32 pcs", 0, "72 pcs", "-", 23, "36%"],
       ["Welding", 23, 7, 17, 7, 3, 43, 23, 23, "64%"],
       ["Shot Blasting", 24, 13, 14, 11, 0, 36, "-", 23, "61%"],
       ["Painting", 0, 20, 28, 14, 0, 7, "-", 23, "46%"],
@@ -74,8 +73,8 @@ describe("tracking engine: the figures of Tue 08-12-2026 (the planning sheet sho
   it("Dashboard headline per line = Planned, Done, Remaining, Achievement, Delayed", () => {
     const tiles = (out.dash.blocks as [number, number, unknown[][]][]).slice(0, 3).map((b) => b[2][1].filter((v) => v !== ""));
     // Achievement: D221 counts every stage (the sheet read 67 % / 20 % / 12 %); TX Delayed: ADR 0049 (the sheet read 29:
-    // forgotten weeks are Delayed); TX Done and Remaining as the sheet (ADR 0081: records with no MO fill in plan order)
-    expect(tiles).toEqual([[1359, 796, 563, "69%", 34], [254, 51, 203, "23%", 0], [12000, 647, 11353, "29%", 0]]);
+    // forgotten weeks are Delayed); MB 30 %: a Single box takes one glass holder (ADR 0093); TX Done and Remaining as the sheet (ADR 0081: records with no MO fill in plan order)
+    expect(tiles).toEqual([[1359, 796, 563, "69%", 34], [254, 51, 203, "23%", 0], [12000, 647, 11353, "30%", 0]]);
   });
 
   it("the engine's own consistency checks pass", () => {
