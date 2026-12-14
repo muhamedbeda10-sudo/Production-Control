@@ -67,7 +67,7 @@ export async function paperRowWarnings(log: readonly LogDraft[]): Promise<string
 }
 
 /** How rows came in when no paper is named: `source` = where they were read from (a WhatsApp waiting paper, the API). */
-export interface PaperSource { source?: string }
+export interface PaperSource { source?: string; /** the words the rows were read from, kept with the recording (#673) */ text?: string }
 
 /** Records checked rows as one recording, as `user`: refused (nothing written) when a row is ahead of the stage before
  *  with no reason on it, or flagged and not ticked "record anyway" — each refusal carrying what the review marks. */
@@ -89,6 +89,7 @@ export async function recordPaperRows(rows: { log: LogDraft[]; att: AttDraft[]; 
       log: log.map((r, i) => ({ cells: logCells(r, paperSourceOf(files, r.file, how.source), ahead[i].length ? r.ahead : undefined), file: r.file, anyway: !!r.anyway })),
       att: att.map((r) => ({ cells: attCells(r, paperSourceOf(files, r.file, how.source)), file: r.file, anyway: !!r.anyway })),
       files: kept,
+      text: how.text,
     }, actorOf(user), files.map((f) => f.name).filter(Boolean).join(", ") || how.source || "typed in the review");
   })().catch((e: unknown) => {
     // also a refusal from the recording itself: nothing was written, the rows can be sent again as they are

@@ -18,6 +18,7 @@ Recording production and attendance (propose_record_papers)
 - After the card is approved, the rows count on every screen at once: answer their next question from the reads, not from what you sent.
 
 The Log (get_log_rows, propose_log_change)
+- "Send me day X's production" = get_day_papers: each recording of the day with its photo (GET its photo address with the token), the words it was read from and its rows. When recording, send the words the rows came from as source_text so they stay with the paper.
 - A wrong recorded row is fixed (one production row at a time: only the fields named in set change), a row that should not count is voided (never deleted: kept struck through and left out of every figure; the person's reason is required) and a voided row can be put back (restore). Find the rows with get_log_rows (a day or a period, narrowed by MO, machine, stage or line; rows: voided to see the voided ones), then propose the change with their ids. "Delete" / "امسح" a recorded row means void it.
 - The card shows each row before → after and the MOs whose figures move; it runs only while nothing was recorded since.
 
