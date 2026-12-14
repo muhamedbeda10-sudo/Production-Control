@@ -3,7 +3,8 @@ import { WorkbookRefused, gridOf, readWorkbook, type Book } from "@/lib/server/w
 import { parseWeeklyPlan, type ImportWarning } from "@/lib/domain/importPlan";
 import { utcMsToSerial } from "@/lib/domain/dates";
 import { weeklyPlanRows } from "@/lib/tracking/weeklyRows";
-import { saveWeeklyPlan, trackingInputs } from "@/lib/server/tracking";
+import { reviewWeeklyPlan, saveWeeklyPlan, trackingInputs } from "@/lib/server/tracking";
+import type { WeeklyPlanReview } from "@/lib/tracking/weeklyPlanCheck";
 import { weeklyPlan } from "@/lib/server/weeklyPlans";
 
 export interface ImportResult {
@@ -20,6 +21,9 @@ export interface ImportResult {
   replacedOrders?: number;
   /** The engine's Weekly Plan rows the import wrote (ADR 0029, ADR 0084). */
   engineRows?: number;
+  /** A dry run's check: what changes against the week as stored, the daily targets, the orders turned Delayed / at
+   *  risk (brief phase 8). */
+  review?: WeeklyPlanReview | null;
 }
 
 /** Pick the sheet to import: explicit request > "week-<planNo>" > single sheet. */
@@ -80,6 +84,7 @@ export async function importWeeklyPlan(
 
   // a dry run: what the import would put in, and what it would replace (the plan's one store is the engine's weekly
   // rows, ADR 0084: none before the first start's seed, so nothing to write; the real import is refused below)
+  const rows = weeklyPlanRows(parsed.lines, planNo, utcMsToSerial(startDate.getTime()));
   if (preview) {
     if (!(await trackingInputs())) return { ok: false, error: NO_INPUTS };
     return {
@@ -91,12 +96,13 @@ export async function importWeeklyPlan(
       scheduleCount: parsed.schedules.length,
       warnings: parsed.warnings,
       replacedOrders: (await weeklyPlan(planNo))?.orders.length ?? 0,
+      review: await reviewWeeklyPlan(planNo, rows),
     };
   }
 
   // Idempotent replace: the week's rows in the engine's weekly plan, the plan's one store (ADR 0084), in one
   // transaction, so a failure part-way leaves the week's plan as it was instead of empty.
-  const saved = await saveWeeklyPlan(planNo, weeklyPlanRows(parsed.lines, planNo, utcMsToSerial(startDate.getTime())), by, by.fileName);
+  const saved = await saveWeeklyPlan(planNo, rows, by, by.fileName);
   if (!saved) return { ok: false, error: NO_INPUTS };
 
   return {

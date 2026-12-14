@@ -5,6 +5,7 @@ import { MONTHLY_PLANS, readMonthlyPlanFile, typedOrderPlanFile, type AnyTypedOr
 import { importWeekly } from "@/lib/server/planImport";
 import { reviewPlanFile, savePlanFile, type PlanFile, type PlanReview } from "@/lib/server/tracking";
 import { PLAN_KIND_LABEL } from "@/lib/domain/planImport";
+import { weekReviewWords } from "@/lib/tracking/weeklyPlanWords";
 import { keptFile } from "../apiFiles";
 import { proposeTool } from "../actions";
 import { TEXT } from "./recordActions";
@@ -159,6 +160,7 @@ const weeklyCard: ActionDef<WeeklyIn> = {
         { label: "Oven days read", after: String(r.scheduleCount ?? 0) },
         { label: "Plan orders replaced", after: String(r.replacedOrders ?? 0) },
         ...(warnings.length ? [{ label: "Warnings", after: `${warnings.length}: ${listed(warnings.map((w) => `row ${w.row}: ${w.message}`))}` }] : []),
+        ...(r.review ? weekReviewWords(r.review, LIST_MAX).map((w) => ({ label: w.label, after: w.text })) : []),
       ],
       risk: "high",
       snapshot: {},

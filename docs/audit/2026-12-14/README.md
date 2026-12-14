@@ -101,7 +101,7 @@ Keep = right as it is; Improve = the brief's phase named; Add = new.
 | 6 | MTR raw status not shown beside the count; 13 text quantities, 81 rows without an MTR number, 9 identical groups unsorted | Data quality | MTR baseline above | P4, P6 | Open |
 | 7 | Stops: overlaps are refused on write, but no union rule exists for reading stops across machines / shifts | Uncertain | `lib/server/downtimeWrites.ts` | P7 | Done (#692): a machine's timed stops count as their union (`unionHours`, `stopSpanInWindow`) |
 | 8 | Capacity in units a day, not minutes; BND-1 load 343 % not yet reproduced | Improvement | brief 11 | P7 | Done (#692): minutes + deficit per resource; BND-1 explained below |
-| 9 | Plan file import shows issues but not a diff of changed orders against the plan in force | Improvement | `lib/tracking/planUpload.ts` | P8 | Open |
+| 9 | Plan file import shows issues but not a diff of changed orders against the plan in force | Improvement | `lib/tracking/planUpload.ts` | P8 | Done (#698): the monthly file's review already listed added / changed / cancelled / not in the file / figures moved; the weekly import now shows its diff against the week as stored, daily targets, days off, late cutting days and the orders it turns Delayed / at risk |
 | 10 | Filters / toolbar vary between pages | Improvement | brief 15 | P9 | Open |
 
 ## BND-1 load (phase 7, live `get_capacity_day`, 14-12)
@@ -114,6 +114,13 @@ about 75 a day (week 5-8 Dec: 300 boxes in 4 working days, 25 % of target). So e
 reach on these presses, or the SMB / DMB bending times (confidence Low) are too high. SMB / DMB step 5 has no time at all
 (gap listed), so the true load is higher still. A forecast, not measured press time: needs Beda's call on the MB target or a
 timed run of a box on the press.
+
+## Weekly plan check (phase 8, live W50, 14-12)
+
+W50 as stored: daily component targets **102, 102, 101, 102, 101, 102 = 610**, as the brief states (component targets, not
+finished transformers). The cutting lead is the planner's 4 calendar days with a Friday moved back to Thursday
+(`tracker_due.cut_due`; the check reads every day off of the settings' week, the same while Friday is the one day off):
+a Tuesday oven day cuts by Thursday. The planner does not read the settings' days off, only Friday.
 
 ## Open business decisions
 
