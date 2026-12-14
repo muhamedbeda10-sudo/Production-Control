@@ -116,6 +116,11 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     const lvChange = lv.voidedAt ? { kind: "restore" as const, ids: [lv.id], anyway: [] } : { kind: "void" as const, ids: [lv.id], reason: "x" };
     expect(await T.reviewLogChange(lvChange, new Set(["TR"] as const))).toEqual({ error: expect.stringMatching(/not opened for your account/) });
     expect(await T.reviewLogChange(lvChange, box)).toMatchObject({ rows: 1 });
+    // the box shop's attendance: a void (its after blank) by an LV / MB person passes, a TR person's is refused
+    const boxAtt = await db.trackRow.findFirstOrThrow({ where: { tab: "att", voidedAt: null, cells: { array_contains: ["Welding USS/LV"] } } });
+    const boxChange = { kind: "void" as const, ids: [boxAtt.id], reason: "x" };
+    expect(await T.reviewLogChange(boxChange, box)).toMatchObject({ rows: 1 });
+    expect(await T.reviewLogChange(boxChange, new Set(["TR"] as const))).toEqual({ error: expect.stringMatching(/^Row \d+ \(Attendance .*Welding USS\/LV\): on a line/) });
     const v = await T.reviewLogChange({ kind: "void", ids: [rows[1].id], reason: "typed by mistake" }, ALL);
     expect(await T.saveLogChange({ kind: "void", ids: [rows[1].id], reason: "typed by mistake" }, ALL, (v as { at: number }).at, by, "typed by mistake")).toEqual({ rows: 1 });
     const r = await T.reviewLogChange({ kind: "restore", ids: [rows[0].id] }, ALL);

@@ -1151,15 +1151,16 @@ async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): 
   return off ? { error: off } : { rows, flags };
 }
 
-/** The refusal of rows on a line the person may not fix (#635): a row (before and, fixed, after) whose lines are known
- *  and none of them theirs. A row whose line nothing says passes: the right on some line was asked already. */
+/** The refusal of rows on a line the person may not fix (#635): a row whose lines are known (its cells before and, fixed,
+ *  after; a voided side is blank and says nothing) and none of them theirs. A row whose line nothing says passes: the
+ *  right on some line was asked already. */
 async function rowsOffLines(rows: readonly PlannedRow[], may: ReadonlySet<ProductLine>): Promise<string | null> {
   if (!rows.length || PRODUCT_LINES.every((l) => may.has(l))) return null;
   const held = await inputsInForce();
   const mos = held ? moLines(held.inp) : new Map<string, ProductLine>();
-  const offLine = (r: PlannedRow, cells: readonly Cell[]) => { const ls = rowLines(r.tab, cells, mos); return ls.length > 0 && !ls.some((l) => may.has(l)); };
-  const off = rows.filter((r) => offLine(r, r.before) || offLine(r, r.after));
-  return off.length ? `${off.map((r) => `Row ${r.id} (${rowSubject(r.tab, r.before)})`).join(", ")}: on a line whose Plan Tracker is not opened for your account. Leave ${off.length === 1 ? "it" : "them"} out, or ask the owner.` : null;
+  const sides = (r: PlannedRow) => [r.before, r.after].filter((c) => c.some((x) => x !== "" && x !== null));
+  const off = rows.filter((r) => sides(r).some((c) => { const ls = rowLines(r.tab, c, mos); return ls.length > 0 && !ls.some((l) => may.has(l)); }));
+  return off.length ? `${off.map((r) => `Row ${r.id} (${rowSubject(r.tab, sides(r)[0] ?? r.before)})`).join(", ")}: on a line whose Plan Tracker is not opened for your account. Leave ${off.length === 1 ? "it" : "them"} out, or ask the owner.` : null;
 }
 
 /** A put-back of production rows meets what was recorded while they were voided (REC-3): each row is checked as a
