@@ -30,7 +30,7 @@ import { COUNTED, fromRows, inputsOfFile, isBlankRow, LISTS_TAB, toRows, voidedC
 import { plantSettings, seedPlantSettings } from "@/lib/server/plantSettings";
 import { addedView, applyTxPlanDiff, changeKinds, doneOf, monthTotals, reasonAskedOf, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
-import { attEntries, auditLineOf, rowLines, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type ZeroEntry } from "@/lib/tracking/recordingLog";
+import { attEntries, auditLineOf, rowLines, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, movedStages, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type MovedStage, type ZeroEntry } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, shiftOf } from "@/lib/tracking/days";
 import { isOutputRow } from "@/lib/tracking/machineOutput";
@@ -1249,12 +1249,13 @@ async function restoreFlags(back: readonly PlannedRow[], order: readonly { id: n
 /** What a change to the inputs would move before it is saved (a Parts Map line, #386): the MOs whose figures differ
  *  between the screens' to-date run and the same run on `change`'s inputs, kept by `key` (what the change is). Nothing
  *  is written. `at` = the inputs it was reviewed on, which a save sends back. Null when no inputs were taken yet. */
-export async function reviewInputsChange(key: string, change: (inp: TrackInputs) => Partial<TrackInputs>): Promise<{ at: number; moved: MovedMo[] } | null> {
+export async function reviewInputsChange(key: string, change: (inp: TrackInputs) => Partial<TrackInputs>, added = 0): Promise<{ at: number; moved: MovedMo[]; stages: MovedStage[]; checks: LogCheck[] } | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const run = toDateRun(held), before = await run.out;
   const after = await whatIfRun(held, key, () => ({ ...run.inp, ...change(run.inp) }));
-  return { at: held.at, moved: movedMos(before, after) };
+  // `added`: the change's last rows are new Log rows; their checks are the engine's own verdict on each (placed or why not)
+  return { at: held.at, moved: movedMos(before, after), stages: movedStages(orderPartsOf(before), orderPartsOf(after)), checks: added ? after.result.logChecks.slice(-added) : [] };
 }
 
 /** What a change would do, before it is saved: the MOs whose figures move, from -> to (the engine run with and
