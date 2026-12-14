@@ -26,6 +26,5 @@ export async function ProductionReview({ quality }: { quality: boolean }) {
     <KitReview line={line} quality={quality} account={user.id}
     orders={orders.filter(o => quality ? o.issues.length > 0 : o.open)}
     papers={log ? paperReview(run.log,run.checks,line) : []}
-    canEdit={userCan(user,"partsMap.edit",line) && canSeePath(hidden,"/admin/library")}
     trace={canSeePath(hidden,"/trace",line)} countedTo={run.countedTo} /></>;
 }

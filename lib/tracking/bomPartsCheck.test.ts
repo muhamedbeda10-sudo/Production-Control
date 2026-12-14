@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkBomParts, countByKind, type CheckLine, type LaserRange } from "./bomPartsCheck";
+import { checkBomParts, countByKind, partsGapsOf, type CheckLine, type LaserRange } from "./bomPartsCheck";
 import type { LibraryPart, MapLineFields } from "./partsMap";
 
 const line = (id: number, f: Partial<MapLineFields>): CheckLine => ({
@@ -90,5 +90,20 @@ describe("checkBomParts (#529)", () => {
     expect(r[0]).toMatchObject({ kind: "noMap", card: { tool: "propose_parts_map_change", input: { kind: "add", line: "MB" } } });
     expect(r[0].fix).toContain("(MB)");
     expect(countByKind(r)).toEqual({ noMap: 1 });
+  });
+});
+
+describe("partsGapsOf (#714: the Gaps tab's Parts maps rows)", () => {
+  it("labels each finding, puts critical first and links the screen that fixes it", () => {
+    const g = partsGapsOf("TR", [
+      { map: "B2", kind: "noThickness", what: "w", fix: "f" },
+      { map: "B1", kind: "noMap", what: "w", fix: "f" },
+      { kind: "noActiveLaser", what: "w", fix: "f" },
+    ]);
+    expect(g.map((x) => [x.label, x.critical, x.href])).toEqual([
+      ["No active laser", true, "/admin/plant"],
+      ["No parts map", true, "/admin/library?table=maps&line=TR&bom=B1"],
+      ["No thickness", false, "/admin/library?table=parts&model=B2"],
+    ]);
   });
 });
