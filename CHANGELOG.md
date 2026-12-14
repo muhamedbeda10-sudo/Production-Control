@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Changed
+- **A month's plan file moves an order from an earlier month into its month** (#739, Beda 14-12): an order the file lists that the plan keeps under one earlier month (Dec-2026 Rev 2.0: 39835-001 on Nov) is moved, its row, key and production with it, shown on the card as "Month Nov-2026 → Dec-2026"; one order typed for a later month (`propose_plan_order`) moves the same way. An order in two months, or in a later one, stays and is listed "Kept under another month". TR, LV and MB.
+
 ## 2026-12-14 early afternoon (`0bd7ee3`, dev `3385e22` into master: meter box maps per design, a Single box's one glass holder, meter boxes in 3D on Trace)
 
 Deploy notes: no migration, nothing dropped, so no manual backup. An engine RULE (#733, ADR 0093): number, screen and Excel locks re-taken in #735. `atc-planner` rebuilt for the shared colour tokens only (#734). The Dashboard headline test still read MB 29 % after #735; set to 30 % in the release PR (738). Live 14-12 at 14:24 Riyadh (`/api/version` = `0bd7ee3`).
