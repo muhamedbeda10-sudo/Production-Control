@@ -112,6 +112,7 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   AiAccess: "AI allowance",
   AppState: "App state",
   ApiToken: "API token",
+  ReportCopy: "Report export",
   CapItem: "Capacity item",
   CapStep: "Capacity step",
   CapLabour: "Capacity labour",

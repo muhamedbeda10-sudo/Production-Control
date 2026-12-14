@@ -11,7 +11,7 @@ export const AI_PRIVATE_TABLES = [
   "AiInboxItem", "PushSubscription", "PushKeys", "AiFile",
   "AppEvent",
   "MaterialImport", "MaterialRevision", "AuditLog",
-  "MtrSyncRun", "FeatureFlag", "WhatsAppMessage", "ApiToken", "WaitingPaper",
+  "MtrSyncRun", "FeatureFlag", "WhatsAppMessage", "ApiToken", "WaitingPaper", "ReportCopy",
 ] as const;
 export const AI_USER_COLUMNS = ["id", "name", "active"] as const;
 

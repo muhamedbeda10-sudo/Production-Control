@@ -188,6 +188,11 @@ The report day for management, per **MO** of the three lines: planned vs done by
 _Avoid_: daily report (the sheet's Daily Report tab is another thing)
 _Arabic_: تقرير الإدارة اليومي
 
+**Report copy**:
+One account's frozen file of a report (the **Management report** or the sheet-shaped production report) for one day and shift, made from the data as it stood: its preview is read from the file itself and its export gives those same bytes, refused once a paper, plan, MTR row or note moved the data or after an hour (ADR 0102). Its readiness is Ready, Needs review (export allowed, the findings kept with the export) or Blocked (no export).
+_Avoid_: draft, snapshot, cached report
+_Arabic_: نسخة التقرير
+
 **Closing**:
 Confirming on the ERP (Odoo) an **MO** the factory finished: a TR component when delivered, an LV or MB order when painted.
 _Avoid_: close-out (the old name)
