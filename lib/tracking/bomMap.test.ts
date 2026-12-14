@@ -141,7 +141,7 @@ it("reconciles all planned and completed units on each line with Trace and Dashb
   for (const d of dashView(out,null).lines) {
     const runWithMap={...run,pmap:inp.pmap};
     const line=d.key==="TX"?"TR":d.key;
-    expect(reconciliation(runWithMap,line,d)).toEqual([]);
-    expect(reconciliation(runWithMap,line,{...d,done:d.done+1})).toHaveLength(1);
+    expect(reconciliation(runWithMap,line,d).filter(c=>!c.ok)).toEqual([]);
+    expect(reconciliation(runWithMap,line,{...d,done:d.done+1}).filter(c=>!c.ok)).toHaveLength(1);
   }
 });
