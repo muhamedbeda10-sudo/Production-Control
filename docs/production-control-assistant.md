@@ -4,7 +4,7 @@ Since 13-12 the app has no chat (ADR 0077): these read tools and cards are what 
 
 The assistant supports decisions by reading the app's live data through its read-only tools — and the cutting planner's comparisons and what-ifs, which save nothing — and answering in the chat (feature 12, `docs/features/12-ai-assistant.md`).
 It can review the plan, read output, holds, shifts, machine stops and material, and explain what it finds.
-It changes nothing itself. For the cutting planner it can prepare an approval card — build the week plan with a plan and nesting method, or accept a plan whose release check passes in full — and the change runs only when the person taps Approve, as them, under the app's own permissions. Every other change the person makes on the screen it belongs to.
+It changes nothing itself. For the cutting planner it can prepare an approval card — build the week plan with a plan method (the nesting is Repeat + fill, the one way), or accept a plan whose release check passes in full — and the change runs only when the person taps Approve, as them, under the app's own permissions. Every other change the person makes on the screen it belongs to.
 Recommendations depend on the freshness and completeness of the underlying records.
 
 ## Practical daily use

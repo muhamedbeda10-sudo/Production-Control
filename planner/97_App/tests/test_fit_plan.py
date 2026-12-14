@@ -72,6 +72,9 @@ class FitPlanTest(unittest.TestCase):
         self.assertEqual(R.AUTO_PLAN_METHODS, S.PLAN_METHODS); self.assertEqual(R.FIT_METHOD, S.FIT)
         self.assertEqual(R.PLAN_METHODS, S.ALL_METHODS); self.assertEqual(R.DEFAULT_PLAN_METHOD, S.DEFAULT_METHOD)
 
+    def test_the_app_names_the_engines_way_to_nest(self):        # ADR 0073: one way to nest, one name for it
+        self.assertEqual(R._engine_module(os.path.join(APP, 'engine'), 'nest_modes').METHOD, R.NEST_METHOD)
+
 
 class FitCompareTest(unittest.TestCase):
     def test_a_comparison_made_before_the_method_reads_without_it(self):
@@ -83,6 +86,27 @@ class FitCompareTest(unittest.TestCase):
                 json.dump(dict(base=dict(kpis=dict(days=3), per_day=[], score=1, seed='s')), open(os.path.join(root, 'compares', cid, m, 'simulation.json'), 'w'))
         self.assertEqual([r['plan_method'] for r in R.compare_status('C-old')['rows']], list(R.AUTO_PLAN_METHODS))
         self.assertEqual([r['plan_method'] for r in R.compare_status('C-new')['rows']], list(R.AUTO_PLAN_METHODS) + ['fit_nesting'])
+
+    def test_a_comparison_made_before_one_way_to_nest_gives_repeat_fill(self):       # ADR 0073
+        root = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, root, True)
+        p = mock.patch.object(R, 'DATA_DIR', root); p.start(); self.addCleanup(p.stop)
+        base = dict(kpis=dict(days=3), per_day=[], score=1, seed='s')
+        for cid, more in (('C-old', dict(nest_preview=dict(method='hybrid', totals=dict(sheets=335)), nest_compare=dict(hybrid=dict(sheets=335), repeat_fill=dict(sheets=340)))),
+                          ('C-new', dict(nest_preview=dict(method='repeat_fill', totals=dict(sheets=340))))):
+            os.makedirs(os.path.join(root, 'compares', cid, 'by_model'))
+            json.dump(dict(base=base, **more), open(os.path.join(root, 'compares', cid, 'by_model', 'simulation.json'), 'w'))
+            self.assertEqual(R.compare_status(cid)['rows'][0]['nest'], dict(sheets=340), cid)
+
+
+class RedrawTest(unittest.TestCase):
+    def test_a_preview_of_a_removed_nesting_method_is_not_drawn_again(self):          # ADR 0073
+        d = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, d, True)
+        json.dump(dict(method='operator', sheets=[]), open(os.path.join(d, 'nest_preview.json'), 'w'))
+        with mock.patch.object(R, 'plan_file', lambda cfg, rel: os.path.join(d, 'plan.xlsx')):
+            with self.assertRaisesRegex(ValueError, 'removed'):
+                R.redraw_nest_preview(CFG, 'x')
+            with mock.patch.object(R, 'built_days', lambda folder: []), mock.patch.object(R, '_preview_inputs', lambda folder: (folder, True)):
+                self.assertFalse(R.plan_nest_preview(CFG, 'x')['can_draw'])      # the screen offers no drawing it would refuse
 
 
 class FitCapacityTest(unittest.TestCase):

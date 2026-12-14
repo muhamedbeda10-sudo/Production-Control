@@ -1,7 +1,7 @@
 import "server-only";
 import { UserError } from "@/lib/server/errors";
 import { planner, plannerAcceptRefusal, plannerAccepted, plannerBadNestDays, plannerPost, plannerReplan } from "@/lib/server/plannerApi";
-import { engineDayLabel, fitRefusal, LEAD_DAYS, NEST_METHODS, NEST_METHOD_LABEL, PLAN_METHODS, PLAN_METHOD_LABEL, planLineText, releasePasses, type FitSettings } from "@/lib/domain/plannerAdvice";
+import { engineDayLabel, fitRefusal, LEAD_DAYS, NEST_METHOD_LABEL, PLAN_METHODS, PLAN_METHOD_LABEL, planLineText, releasePasses, type FitSettings } from "@/lib/domain/plannerAdvice";
 import { layoutDays, layoutKey, tidyLayout } from "@/lib/domain/dayLayout";
 import { proposeTool } from "../actions";
 import type { ActionDef } from "./types";
@@ -25,7 +25,7 @@ const TABS = ["planning"] as const;
 /** A run's inputs without the day: a build is the whole week. */
 const BUILD_PROPS = Object.fromEntries(Object.entries(RUN_PROPS).filter(([k]) => k !== "day"));
 
-interface BuildInput extends Omit<RunInput, "day"> { plan_method: (typeof PLAN_METHODS)[number]; nest_method: (typeof NEST_METHODS)[number]; fit?: FitSettings }
+interface BuildInput extends Omit<RunInput, "day"> { plan_method: (typeof PLAN_METHODS)[number]; fit?: FitSettings }
 
 const unitsText = (u: Record<string, number> | null) => (u ? Object.entries(u).map(([k, v]) => `${k} ${v}`).join(", ") : "30 complete units of each assembly (the plant's rule)");
 
@@ -43,13 +43,12 @@ async function assertFree(): Promise<void> {
 
 const buildPlan: ActionDef<BuildInput> = {
   name: "propose_build_plan", title: "Build the week plan", tabs: TABS,
-  description: "PROPOSE building the week's cutting plan from the week's plan in Orders with one plan method and one nesting method — nested in the same run, as Planning → New plan then Generate nesting would. It changes nothing by itself: it shows the person an approval card; the plan is built only when they tap Approve (the card is valid until the end of today, and only while the week's plan in Orders stays the same). The plan is NOT accepted by it — accepting is its own card (propose_accept_plan), once the release check passes. Use when the person asks to build, apply or go with a method (e.g. the winner of compare_plan_methods). A build takes several minutes on the planner.",
+  description: `PROPOSE building the week's cutting plan from the week's plan in Orders with one plan method — nested in the same run (${NEST_METHOD_LABEL}, the one way to nest), as Planning → New plan then Generate nesting would. It changes nothing by itself: it shows the person an approval card; the plan is built only when they tap Approve (the card is valid until the end of today, and only while the week's plan in Orders stays the same). The plan is NOT accepted by it — accepting is its own card (propose_accept_plan), once the release check passes. Use when the person asks to build, apply or go with a method (e.g. the winner of compare_plan_methods). A build takes several minutes on the planner.`,
   schema: {
-    type: "object", additionalProperties: false, required: ["plan_method", "nest_method"],
+    type: "object", additionalProperties: false, required: ["plan_method"],
     properties: {
       plan_method: { type: "string", enum: [...PLAN_METHODS], description: "The plan method." },
       fit: FIT_PROP,
-      nest_method: { type: "string", enum: [...NEST_METHODS], description: "The nesting method." },
       ...BUILD_PROPS,
     },
   },
@@ -63,7 +62,7 @@ const buildPlan: ActionDef<BuildInput> = {
     if (typeof fit === "string") return fit;
     const body = { ...runBody(input, ctx), ...fit };
     return {
-      title: `Build the week plan — ${PLAN_METHOD_LABEL[input.plan_method]} + ${NEST_METHOD_LABEL[input.nest_method]}`,
+      title: `Build the week plan — ${PLAN_METHOD_LABEL[input.plan_method]} + ${NEST_METHOD_LABEL}`,
       summary: "Builds the cutting plan of the week's plan in Orders on the planner, with its nesting, in one run (a few minutes). It is not accepted: accepting is a separate card once its release check passes.",
       changes: [
         { label: "Plan method", after: PLAN_METHOD_LABEL[input.plan_method] },
@@ -73,7 +72,7 @@ const buildPlan: ActionDef<BuildInput> = {
           ...(body.fit.orders_first ? [{ label: "Orders first", after: `${body.fit.orders_first.map(planLineText).join("; ")} (before everything else, the backlog too, in this order)` }] : []),
           ...(body.fit.oven_days ? [{ label: "Oven days for this plan", after: `${body.fit.oven_days.map((l) => `${planLineText(l)} = ${l.day}`).join("; ")} (this plan only: the weekly sheet does not change)` }] : []),
         ] : []),
-        { label: "Nesting method", after: NEST_METHOD_LABEL[input.nest_method] },
+        { label: "Nesting", after: NEST_METHOD_LABEL },
         { label: "First cutting day", after: body.start_date },
         { label: "Models first", after: body.first.length ? body.first.join(", ") : "none" },
         { label: "Cutting due", after: `${body.lead_days} days before the oven day` },
@@ -91,9 +90,9 @@ const buildPlan: ActionDef<BuildInput> = {
     await assertFree();
     const r = await plannerPost<{ run_id: string }>("/api/run/start", {
       ...snapshot, nest_settings: null, nesting: true, scenario: null,
-      plan_method: input.plan_method, nest_method: input.nest_method,
+      plan_method: input.plan_method,
     }, { timeoutMs: 120_000 });
-    return `Plan build ${r.run_id} started for ${by.name} (${PLAN_METHOD_LABEL[input.plan_method]} + ${NEST_METHOD_LABEL[input.nest_method]}, nested). It takes a few minutes; it shows in Planning → Plans when done.`;
+    return `Plan build ${r.run_id} started for ${by.name} (${PLAN_METHOD_LABEL[input.plan_method]} + ${NEST_METHOD_LABEL}, nested). It takes a few minutes; it shows in Planning → Plans when done.`;
   },
 };
 
@@ -205,9 +204,7 @@ const replanPlan: ActionDef<{ path: string }> = {
 
 // ---------------------------------------------------------------- #504 the person's Manual plan, batch sizes, nesting by day
 
-const NEST_METHOD = { type: "string", enum: [...NEST_METHODS], description: "The nesting method. Default: repeat_fill when built from a Manual plan, the plan's own for nesting days." } as const;
-
-interface DraftBuildInput { session_id: string; nesting?: boolean; nest_method?: (typeof NEST_METHODS)[number] }
+interface DraftBuildInput { session_id: string; nesting?: boolean }
 
 /** The saved Day layout of a session, as a card is made on it and run: the layout and its key (a save of the same
  *  layout, a check with no edit, leaves the card valid). */
@@ -223,7 +220,7 @@ const buildManualPlan: ActionDef<DraftBuildInput> = {
   description: "PROPOSE building the week's cutting plan from the person's saved Day layout (open_manual_plan / edit_day_layout) as a Manual plan: the days and units exactly as the Day layout holds them, on the inputs the Day layout was made for, without nesting by default (ADR 0046: plan first, nesting after, day by day with propose_nest_days). It changes nothing by itself: it shows the person an approval card; the plan is built only when they tap Approve, and only while the Day layout and the week's plan in Orders stay as they were. Refused while the engine's check of the Day layout has errors. The plan is NOT accepted by it (propose_accept_plan, once its release check passes).",
   schema: {
     type: "object", additionalProperties: false, required: ["session_id"],
-    properties: { session_id: SESSION_ID, nesting: { type: "boolean", description: "true = nest every day in the same run (minutes per day). Default false." }, nest_method: NEST_METHOD },
+    properties: { session_id: SESSION_ID, nesting: { type: "boolean", description: "true = nest every day in the same run (minutes per day). Default false." } },
   },
   async prepare(input) {
     const [busy, d, demand] = await Promise.all([buildBusy(), savedLayout(input.session_id), weekDemand()]);
@@ -245,7 +242,7 @@ const buildManualPlan: ActionDef<DraftBuildInput> = {
         { label: "Sheets (estimate)", after: String(c.summary.issued) },
         { label: "Carried past the week", after: String(c.summary.overflow_units) },
         { label: "Warnings", after: String(c.warnings) },
-        { label: "Nesting", after: nest ? NEST_METHOD_LABEL[input.nest_method ?? "repeat_fill"] : "Later, day by day" },
+        { label: "Nesting", after: nest ? NEST_METHOD_LABEL : "Later, day by day" },
       ],
       risk: "low",
       snapshot: { session_id: d.s.session_id, key: d.key, demand_id: d.s.inputs.demand_id },
@@ -265,7 +262,7 @@ const buildManualPlan: ActionDef<DraftBuildInput> = {
       nest_settings: null, demand_id: i.demand_id, start_date: i.start_date, first: i.priority_first ?? [], tracker_id: i.tracker_id ?? null,
       lead_days: i.lead_days ?? LEAD_DAYS, sheet: i.weekly_sheet ?? null, per_day_units: i.per_day_units ?? null,
       scenario: i.scenario ?? null, nesting: !!input.nesting, plan_method: "manual",
-      nest_method: input.nest_method ?? "repeat_fill", manual_days: d.layout,
+      manual_days: d.layout,
     }, { timeoutMs: 120_000 });
     return `Plan build ${r.run_id} started for ${by.name} from the Day layout (Manual${input.nesting ? ", nested" : ""}). It shows in Planning → Plans when done.`;
   },
@@ -311,7 +308,7 @@ const batchSizes: ActionDef<BatchInput> = {
   },
 };
 
-interface NestInput { path: string; days?: string[]; nest_method?: (typeof NEST_METHODS)[number] }
+interface NestInput { path: string; days?: string[] }
 
 interface PlanDays { days: string[] }
 
@@ -320,7 +317,7 @@ const nestDays: ActionDef<NestInput> = {
   description: "PROPOSE nesting chosen days of a built plan (accepted or not), as Planning → the plan → Generate nesting does (ADR 0046): each day keeps its units; a day's nesting may pull pieces of later days ahead. It changes nothing by itself: it shows the person an approval card; the nesting runs only when they tap Approve (minutes per day), and only while the plan stays as it is. Without days, every day of the plan. Read the result after with get_planner_plans then get_plan_nesting on the new nesting build.",
   schema: {
     type: "object", additionalProperties: false, required: ["path"],
-    properties: { path: PATH, days: { type: "array", minItems: 1, maxItems: 14, items: { type: "string", format: "date" }, description: "The plan's days to nest (YYYY-MM-DD)." }, nest_method: NEST_METHOD },
+    properties: { path: PATH, days: { type: "array", minItems: 1, maxItems: 14, items: { type: "string", format: "date" }, description: "The plan's days to nest (YYYY-MM-DD)." } },
   },
   async prepare(input) {
     const [busy, p] = await Promise.all([buildBusy(), builtPlan(input.path)]);
@@ -336,7 +333,7 @@ const nestDays: ActionDef<NestInput> = {
       changes: [
         { label: "Plan", after: p.name },
         { label: "Days", after: input.days?.length ? input.days.join(", ") : `every day (${plan.days.length})` },
-        { label: "Nesting method", after: input.nest_method ? NEST_METHOD_LABEL[input.nest_method] : "The plan's own" },
+        { label: "Nesting", after: NEST_METHOD_LABEL },
       ],
       risk: "low",
       snapshot: { path: p.path, mtime: p.mtime },
@@ -345,7 +342,7 @@ const nestDays: ActionDef<NestInput> = {
   recheck: planUnchanged,
   async execute(input, by) {
     await assertFree();
-    const r = await plannerPost<{ run_id: string }>("/api/plan/nest", { path: input.path, days: input.days ?? null, nest_method: input.nest_method ?? null }, { timeoutMs: 120_000 });
+    const r = await plannerPost<{ run_id: string }>("/api/plan/nest", { path: input.path, days: input.days ?? null }, { timeoutMs: 120_000 });
     return `Nesting ${r.run_id} started for ${by.name}${input.days?.length ? ` (${input.days.join(", ")})` : ""}. It shows in Planning → Plans when done.`;
   },
 };

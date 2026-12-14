@@ -20,7 +20,7 @@ export const AI_GUIDE_TOPICS: Readonly<Record<Exclude<AiDomain, "core">, string>
   planning:
     "plant capacity (each stage's day, the bottleneck, loading orders and what-if orders over days), the monthly Plan Tracker's summary, orders, KPIs, the planning method (dispatch rules, load, input/output, the constraint, release, exceptions), the start-, end-of-day and weekly reviews",
   planner:
-    "the cutting planner: its plan methods and nesting methods, comparing them on the week's demand and picking the best, a week plan and one day of it, what-ifs (urgent order, machine down, material shortage), built plans, their capacity, nesting and actual cuts, the backlog",
+    "the cutting planner: its plan methods and its one way to nest, comparing the plan methods on the week's demand and picking the best, a week plan and one day of it, what-ifs (urgent order, machine down, material shortage), built plans, their capacity, nesting and actual cuts, the backlog",
   floor:
     "production (what was made per day, shift, machine and department, done against the plans, the delayed MOs), where each stage is recorded (Record papers), machine stops, shifts and attendance, workers, the Closing page (what waits to be closed on the ERP, kept by hand)",
   records:

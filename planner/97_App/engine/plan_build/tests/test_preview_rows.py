@@ -17,8 +17,13 @@ import laser_days as LY, nest_preview as NV
 
 HEAVY = ('44003E19M14', 5.0)             # most of Monday's laser work: the group a plan that splits shares between the lasers
 BOTH = set(MC.BODORS)
-METHOD = 'operator'                      # no pull-ahead: a day's sheets hold that day's pieces only
 KEY = ('model', 'so', 'mo', 'assy', 'part')
+
+
+@pytest.fixture(autouse=True)
+def no_pull(monkeypatch):
+    """nothing is pulled ahead here, so a day's sheets hold that day's pieces only"""
+    monkeypatch.setattr(NV.N, 'PULL_SCOPE', 'same_model_fillers'); monkeypatch.setattr(NV.N, 'pull_rank', lambda *a, **k: None)
 
 
 @pytest.fixture
@@ -63,10 +68,10 @@ def test_a_plan_that_splits_is_previewed_on_each_days_own_lasers(week):
     R, S = week
     rows = LY.plan_rows(R, S, MC._records(_lasers()), split=True); was = rows.copy()
     assert _on(rows, MON) == BOTH and set(rows[rows.day == MON].machine) == BOTH
-    whole, split = NV.preview(R, S, METHOD), NV.preview(None, None, METHOD, rows=rows)
+    whole, split = NV.preview(R, S), NV.preview(None, None, rows=rows)
     assert _blocks(whole, MON) == {'Bodor 2'} and _blocks(split, MON) == BOTH    # the split group: two blocks
     assert _pieces(split) == _pieces(whole)                                      # the same pieces on the same days
-    assert rows.equals(was)                                                      # the rows can be nested again (the methods compared)
+    assert rows.equals(was)                                                      # the rows can be nested again
 
 
 def test_the_lasers_down_and_the_rows_cut_already_are_the_builds(week):
@@ -88,23 +93,23 @@ def test_the_ledger_names_the_laser_rows_that_lost_pieces_and_keep_some():
 
 
 def _build_preview(tmp_path, monkeypatch, R, S, **files):
-    """the build's preview step (run_thu.py: python nest_preview.py L_rates.pkl sched.json <method> <out.json>) in a
+    """the build's preview step (run_thu.py: python nest_preview.py L_rates.pkl sched.json <out.json>) in a
     plan folder that holds `files`"""
     monkeypatch.chdir(tmp_path)
     for f in ('laser_split.json', 'laser_down.json', 'cut_ahead_applied.json', 'machines.json'):
         if os.path.exists(f): os.remove(f)
     R.to_pickle('L_rates.pkl'); json.dump(S, open('sched.json', 'w'))
     for name, v in files.items(): json.dump(v, open(name + '.json', 'w'))
-    monkeypatch.setattr(sys, 'argv', ['nest_preview.py', 'L_rates.pkl', 'sched.json', METHOD, 'out.json'])
+    monkeypatch.setattr(sys, 'argv', ['nest_preview.py', 'L_rates.pkl', 'sched.json', 'out.json'])
     runpy.run_path(os.path.join(PLAN, 'nest_preview.py'), run_name='__main__')
     return json.load(open('out.json'))
 
 
 def test_the_builds_preview_reads_the_plans_own_switches(week, tmp_path, monkeypatch):
     R, S = week; ms = _lasers(); key = _heavy_row(R, S)
-    blocks = lambda **more: NV.preview(None, None, METHOD, rows=LY.plan_rows(R, S, MC._records(ms), split=True, **more))['blocks']
+    blocks = lambda **more: NV.preview(None, None, rows=LY.plan_rows(R, S, MC._records(ms), split=True, **more))['blocks']
     whole = _build_preview(tmp_path, monkeypatch, R, S, machines=ms)                               # no laser_split.json: any other method
-    assert {k: whole[k] for k in ('totals', 'blocks')} == {k: v for k, v in NV.preview(R, S, METHOD).items() if k in ('totals', 'blocks')}
+    assert {k: whole[k] for k in ('totals', 'blocks')} == {k: v for k, v in NV.preview(R, S).items() if k in ('totals', 'blocks')}
     split = blocks()
     assert _build_preview(tmp_path, monkeypatch, R, S, machines=ms, laser_split=dict(by='units'))['blocks'] == split != whole['blocks']
     down = _build_preview(tmp_path, monkeypatch, R, S, machines=ms, laser_split={}, laser_down={MON: ['BOD1']})
@@ -121,11 +126,8 @@ def test_the_schedulers_preview_follows_the_plan_method(week, tmp_path, monkeypa
     import simulate
     monkeypatch.setenv('CL_ROOT', simulate.CL); monkeypatch.syspath_prepend(str(tmp_path))      # what nest_view sets: undone after the test
     R, S = week; R.to_pickle(tmp_path / 'L.pkl')
-    P = dict(nest_preview=METHOD, nest_method=METHOD, machines=_lasers())
+    P = dict(nest_preview=True, machines=_lasers())
     fit = simulate.nest_view(dict(P, plan_method='fit_nesting'), str(tmp_path), S)
     assert list(fit) == ['nest_preview'] and _blocks(fit['nest_preview'], MON) == BOTH
     pv = simulate.nest_view(dict(P, plan_method='by_model'), str(tmp_path), S)['nest_preview']
-    assert _blocks(pv, MON) == {'Bodor 2'} and pv == NV.preview(R, S, METHOD, rects=False)         # the preview it has always had
-    both = simulate.nest_view(dict(P, plan_method='fit_nesting', nest_preview='all'), str(tmp_path), S)
-    assert set(both['nest_compare']) == set(NV.METHODS) and both['nest_compare'][METHOD] == both['nest_preview']['totals']
-    assert both['nest_preview']['blocks'] == fit['nest_preview']['blocks']
+    assert _blocks(pv, MON) == {'Bodor 2'} and pv == NV.preview(R, S, keep_sheets=False)                 # the preview it has always had

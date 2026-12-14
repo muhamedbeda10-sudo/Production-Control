@@ -3,7 +3,7 @@ import type { IssueRow } from "@/lib/domain/plateNeed";
 import { planner, plannerAccepted, plannerPost, plannerReplan } from "@/lib/server/plannerApi";
 import { plannerHref } from "@/lib/domain/planning";
 import {
-  FIT_DEFAULTS, FIT_LIMITS, FIT_MAX_LINES, fitBody, fitHasLines, fitRefusal, NEST_METHODS, NEST_METHOD_LABEL, PLAN_ASSY, PLAN_METHODS, PLAN_METHOD_LABEL, RANKING_RULE, LEAD_DAYS, nextWorkDayISO, pickDay, rankCombos,
+  FIT_DEFAULTS, FIT_LIMITS, FIT_MAX_LINES, fitBody, fitHasLines, fitRefusal, NEST_METHOD_LABEL, PLAN_ASSY, PLAN_METHODS, PLAN_METHOD_LABEL, RANKING_RULE, LEAD_DAYS, nextWorkDayISO, pickDay, rankPlans,
   weekDays, whatIfDelta, whyFirst, type CompareRow, type FitRun, type FitSettings, type PlanDay, type PlanKpis, type PlanLine,
 } from "@/lib/domain/plannerAdvice";
 import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
@@ -145,14 +145,14 @@ const dayRow = (d: PlanDay) => ({ day: d.day, date: d.date, complete_sets: d.com
 
 interface CompareStatus { compare_id: string | null; running: boolean; rows: CompareRow[]; params?: { start_date?: string; per_day_units?: unknown; lead_days?: number; priority_first?: string[] } | null }
 
-/** What the model gets of a comparison: the plan x nesting combinations ranked, each plan method's week, and the day asked for. */
+/** What the model gets of a comparison: the plan methods ranked, each plan method's week, and the day asked for. */
 function compareText(s: CompareStatus, day?: string): ReadResult {
   if (!s.compare_id) return { ok: false, text: "No comparison has been run yet." };
   if (s.running) {
     const done = s.rows.filter((r) => !r.running).map((r) => r.plan_method);
     return json({ compare_id: s.compare_id, running: true, finished_methods: done, note: "Still running on the planner. Read it again with get_compare_result in a minute; do not start another." });
   }
-  const ranked = rankCombos(s.rows);
+  const ranked = rankPlans(s.rows);
   const errors = s.rows.filter((r) => r.error).map((r) => ({ plan_method: r.plan_method, error: String(r.error).slice(-400) }));
   if (ranked.length === 0) return { ok: false, text: `The comparison ${s.compare_id} finished without a result: ${JSON.stringify(errors)}` };
   const methods = s.rows.filter((r) => r.kpis).map((r) => {
@@ -174,20 +174,20 @@ function compareText(s: CompareStatus, day?: string): ReadResult {
     inputs: s.params ? { start_date: s.params.start_date, lead_days: s.params.lead_days, per_day_units: s.params.per_day_units ?? "30 of each assembly" } : null,
     best: { ...ranked[0], why: whyFirst(ranked[0], ranked[1]) },
     ranking_rule: RANKING_RULE,
-    combinations: ranked.map((c) => ({ ...c, nest_label: c.nest_method ? NEST_METHOD_LABEL[c.nest_method] : "nesting preview did not run" })),
+    ranking: ranked.map((c) => ({ ...c, nest_label: c.sheets === null ? "nesting preview did not run" : NEST_METHOD_LABEL })),
     methods,
     ...(errors.length ? { failed: errors } : {}),
-    note: "Sheets, scrap and programs are the planner's FAST nesting preview (rectangles), good for ranking; the exact nesting is made by Generate nesting on the built plan and may differ by a few sheets.",
+    note: `Sheets, scrap and programs are the planner's rough nesting of each plan (${NEST_METHOD_LABEL}), good for ranking; the exact nesting is made by Generate nesting on the built plan and may differ by a few sheets.`,
   }, [{ label: "Plans", href: PLANS }]);
 }
 
 interface CompareInput extends RunInput { wait?: boolean }
 
 export const comparePlanMethods: ReadTool<CompareInput> = {
-  kind: "read", serial: true, name: "compare_plan_methods", title: "Comparing every plan and nesting method",
-  status: () => "Running all plan methods × nesting methods on the planner",
+  kind: "read", serial: true, name: "compare_plan_methods", title: "Comparing the plan methods",
+  status: () => "Running both plan methods on the planner",
   tabs: TABS,
-  description: "RUNS the planner on this week's demand (from Orders) once per plan method — by_model (the one way to plan) and fit_nesting (the opt-in method, at the planner's own sheets a day; another figure: preview_plan with fit) — each with the fast nesting preview of the four nesting methods (operator, repeat_fill, hybrid, auto): every combination, ranked by the plant's rules (no late, most complete sets in the week, least carried over, fewest sheets, fewest programs). Use it for 'which plan / method is best, cheapest, fewest sheets, fewest late this week'. Optional day = that day's slice of each method's week plan. Writes nothing to the plans or the library (the planner's comparison folder only). Takes about one to a few minutes; when it is still running at the end it returns its id: read it with get_compare_result.",
+  description: `RUNS the planner on this week's demand (from Orders) once per plan method — by_model (the one way to plan) and fit_nesting (the opt-in method, at the planner's own sheets a day; another figure: preview_plan with fit) — each with its rough nesting (${NEST_METHOD_LABEL}, the one way to nest), ranked by the plant's rules (no late, most complete sets in the week, least carried over, fewest sheets, fewest programs). Use it for 'which plan / method is best, cheapest, fewest sheets, fewest late this week'. Optional day = that day's slice of each method's week plan. Writes nothing to the plans or the library (the planner's comparison folder only). Takes about one to a few minutes; when it is still running at the end it returns its id: read it with get_compare_result.`,
   schema: { type: "object", additionalProperties: false, properties: { ...RUN_PROPS, wait: { type: "boolean", description: "false = start it and return at once. Default true (wait for the result)." } } } as ObjectSchema,
   run: guardedPlanner(async (input, ctx) => {
     const signal = ctx.signal;
@@ -209,7 +209,7 @@ export const comparePlanMethods: ReadTool<CompareInput> = {
 export const getCompareResult: ReadTool<{ compare_id?: string; day?: string }> = {
   kind: "read", name: "get_compare_result", title: "Reading the plan methods' comparison",
   tabs: TABS,
-  description: "The result of a plan × nesting methods comparison (compare_plan_methods): ranked combinations, each method's week and the day asked for. Without compare_id, the latest. Reads it once, without waiting: a run still going says so.",
+  description: "The result of a plan methods comparison (compare_plan_methods): the ranking, each method's week and the day asked for. Without compare_id, the latest. Reads it once, without waiting: a run still going says so.",
   schema: { type: "object", additionalProperties: false, properties: { compare_id: { type: "string", pattern: "^C[0-9-]{8,20}$" }, day: DAY } },
   run: guardedPlanner(async (input, ctx) => compareText(await planner<CompareStatus>(`/api/compare/status${input.compare_id ? `?id=${encodeURIComponent(input.compare_id)}` : ""}`, { signal: ctx.signal }), input.day)),
 };
@@ -229,7 +229,7 @@ interface SimLasers { base?: LaserSide; scenario?: LaserSide; notes?: unknown; e
 interface SimStatus {
   sim_id: string | null; running: boolean; error?: string;
   result?: { base?: SimReport; scenario?: SimReport | null; moved?: unknown[]; nest_preview?: { totals?: unknown; method?: string }; lasers?: SimLasers | null; seconds?: number };
-  params?: { start_date?: string; plan_method?: string; nest_method?: string; scenario?: unknown };
+  params?: { start_date?: string; plan_method?: string; scenario?: unknown };
 }
 
 /** One side's lasers (base or what-if), in short: per day and laser the sheets and hours (a day asked: that day only). */
@@ -271,7 +271,7 @@ function simText(s: SimStatus, day?: string): ReadResult {
   const r = s.result;
   const out: Record<string, unknown> = {
     sim_id: s.sim_id,
-    inputs: s.params ? { start_date: s.params.start_date, plan_method: s.params.plan_method, nest_method: s.params.nest_method, scenario: s.params.scenario ?? null } : null,
+    inputs: s.params ? { start_date: s.params.start_date, plan_method: s.params.plan_method, scenario: s.params.scenario ?? null } : null,
     base: weekOf(r.base!, day),
     nesting_preview: r.nest_preview?.totals ?? null,
   };
@@ -293,7 +293,6 @@ function simText(s: SimStatus, day?: string): ReadResult {
 interface PreviewInput extends RunInput {
   plan_method?: string;
   fit?: FitSettings;
-  nest_method?: string;
   scenario?: { urgent?: Record<string, unknown>[]; capacity?: { date: string; units: Record<string, number> }[]; shortage?: { material: string; thk: number; size: string; until: string }[]; laser_down?: { machine: string; from: string; to: string }[] };
   nest?: boolean;
   wait?: boolean;
@@ -303,14 +302,13 @@ export const previewPlan: ReadTool<PreviewInput> = {
   kind: "read", serial: true, name: "preview_plan", title: "Previewing a week plan",
   status: (i) => (i.scenario ? "Running the what-if on the planner" : "Previewing the week plan on the planner"),
   tabs: TABS,
-  description: "RUNS the planner's preview of this week's plan (demand from Orders) with ONE plan method and nesting method, optionally against a WHAT-IF: urgent orders (model, so, due, units per assembly), a day's capacity (date + units per assembly; 0 = no cutting, e.g. a holiday), a LASER DOWN (plan code, from, to: the sets with a plate no laser up cuts wait, the rest goes to the laser up; ADR 0056) or a material shortage (material, thickness, sheet size, available from). Returns the week (or one day of it: its models and sets), late units, what spills past the week, the nesting preview, each laser's sheets and hours per day (base and what-if), and with a what-if the changes, what moved and the thicknesses closed per date. Use it for 'what would day X hold', 'what if order Y comes urgent', 'what if Bodor 1 is down Tuesday' (laser_down, not capacity), 'what if 2 mm runs out'. Writes nothing to the plans or the library. About a minute.",
+  description: "RUNS the planner's preview of this week's plan (demand from Orders) with ONE plan method, optionally against a WHAT-IF: urgent orders (model, so, due, units per assembly), a day's capacity (date + units per assembly; 0 = no cutting, e.g. a holiday), a LASER DOWN (plan code, from, to: the sets with a plate no laser up cuts wait, the rest goes to the laser up; ADR 0056) or a material shortage (material, thickness, sheet size, available from). Returns the week (or one day of it: its models and sets), late units, what spills past the week, the nesting preview, each laser's sheets and hours per day (base and what-if), and with a what-if the changes, what moved and the thicknesses closed per date. Use it for 'what would day X hold', 'what if order Y comes urgent', 'what if Bodor 1 is down Tuesday' (laser_down, not capacity), 'what if 2 mm runs out'. Writes nothing to the plans or the library. About a minute.",
   schema: {
     type: "object", additionalProperties: false,
     properties: {
       ...RUN_PROPS,
       plan_method: { type: "string", enum: [...PLAN_METHODS], description: "Default by_model (the planner's default)." },
       fit: FIT_PROP,
-      nest_method: { type: "string", enum: [...NEST_METHODS], description: "Default repeat_fill (the planner's default)." },
       scenario: {
         type: "object", additionalProperties: false,
         properties: {
@@ -320,7 +318,7 @@ export const previewPlan: ReadTool<PreviewInput> = {
           shortage: { type: "array", maxItems: 20, items: { type: "object", additionalProperties: false, required: ["material", "thk", "size", "until"], properties: { material: { type: "string", enum: ["MS HR", "GI", "SS", "Aluzinc"] }, thk: { type: "number", minimum: 0.5, maximum: 50 }, size: { type: "string", enum: ["1500x3000", "1220x2440"] }, until: { type: "string", format: "date" } } } },
         },
       },
-      nest: { type: "boolean", description: "true = also nest base and what-if roughly (Repeat + fill, rectangles) and give sheets per day and laser. Default false (slower)." },
+      nest: { type: "boolean", description: `true = also nest base and what-if roughly (${NEST_METHOD_LABEL}, rectangles) and give sheets per day and laser. Default false (slower).` },
       wait: { type: "boolean", description: "false = start it and return at once. Default true." },
     },
   } as ObjectSchema,
@@ -335,7 +333,7 @@ export const previewPlan: ReadTool<PreviewInput> = {
     const demand_id = await weekDemand(signal);
     const fit = await fitFor(input, demand_id, signal);
     if (typeof fit === "string") return { ok: false, text: fit };
-    const body = { ...runBody(input, ctx), demand_id, plan_method: input.plan_method ?? null, ...fit, nest_method: input.nest_method ?? null, scenario, nest: !!input.nest };
+    const body = { ...runBody(input, ctx), demand_id, plan_method: input.plan_method ?? null, ...fit, scenario, nest: !!input.nest };
     const { sim_id } = await plannerPost<{ sim_id: string }>("/api/sim/start", body, { timeoutMs: 120_000, signal });
     if (input.wait !== false) await waitWhile(busyWith("sim", ctx), ctx);
     return simText(await planner<SimStatus>(`/api/sim/status?id=${encodeURIComponent(sim_id)}`, { signal }), input.day);

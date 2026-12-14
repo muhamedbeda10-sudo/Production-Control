@@ -15,7 +15,6 @@ import json, os, sys
 import pandas as pd
 import nesting as N
 import nest_engine as ne
-import nest_modes as NM
 import nest_preview as PV
 
 MAX_K = 30         # kit sizes tried: 1 .. the model's units, at most the plan's 30 units of each assembly a day (D074):
@@ -62,11 +61,11 @@ def _blocks(lib, D):
 
 def _nest(lib, b, k):
     """the block's sheets as kits of k units (every unit type of the block), the rest in one nest; k None = today's rule
-    (the D163 kit size search, the repeat_fill method's choice)."""
+    (the D163 kit size search, the build's choice)."""
     R, SW, SH, edge = b['R'], b['SW'], b['SH'], b['edge']
     m0 = ne.MARGIN; ne.MARGIN = edge
     try:
-        if k is None: return PV._nest_block(R, SW, SH, 'repeat_fill', edge, lib)[0]
+        if k is None: return PV._nest_block(R, SW, SH, edge, lib)[0]
         return PV.kit_layout(lib, R, SW, SH, edge, k, b['rows'])
     finally:
         ne.MARGIN = m0

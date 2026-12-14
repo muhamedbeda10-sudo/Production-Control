@@ -1,7 +1,8 @@
 # Nesting bench (09-12): re-nest EVERY operator CypNest file x sheet size (153 blocks, 2,338 sheets) with our engine, on the SAME
 # geometry the operator cut (his exact piece outlines from tx_nest_patterns.json.gz, injected as library outlines).
 #   python bench.py <method> <block> <out_dir> [variant]
-#   method : rect | hybrid | repeat_fill | auto | kK (fixed kit of K whole units, e.g. k1 k2 k3 k4 k6 k8: batch study)
+#   method : repeat_fill (the build's way) | rect, hybrid (rectangles / true shapes mixed, no repeat layouts: the bench's
+#            own lanes) | kK (fixed kit of K whole units, e.g. k1 k2 k3 k4 k6 k8: batch study)
 #   block  : B### id from blocks.csv (make_blocks.py)
 #   variant: new (default) = the order's own programs are NOT reused (a new order); all = every program reusable
 #   env SHAPES=lib: the part's LIBRARY outline where one matches the operator's piece (bbox + area), else its rectangle
@@ -21,17 +22,17 @@ import keys
 LIBV = os.environ.get('SHAPES') == 'lib'          # lib: the LIBRARY outline of the part (as a real plan nests), else a rectangle
 TAG = keys.tag(METHOD, BID, VAR)
 os.environ['NEST_CACHE'] = os.path.join(OUT, 'cache', TAG)
-import nest_modes as NM
 KFIX = keys.kit_k(METHOD)
-os.environ.update(NM.method_env('hybrid' if METHOD == 'rect' else 'repeat_fill' if KFIX else METHOD))
+if not KFIX and METHOD not in ('rect', 'hybrid', 'repeat_fill'): sys.exit(f'method {METHOD!r}: rect, hybrid, repeat_fill or kK')
 os.chdir(OUT)
 import pandas as pd
 from shapely.geometry import Polygon
 from shapely import affinity
-import nesting, nest_patterns as NP
+import nesting, nest_modes as NM, nest_patterns as NP
 
 if METHOD == 'rect': nesting.TRUE_SHAPES = False
-if KFIX: nesting.NM_KS = (KFIX,); nesting.NSET['nest_mode'] = 'repeat_first'
+if METHOD in ('rect', 'hybrid'): nesting.NM_KS = ()      # the mixed layout alone
+if KFIX: nesting.NM_KS = (KFIX,)
 
 BL = pd.read_csv(os.path.join(HERE, 'blocks.csv')).set_index('block'); b = BL.loc[BID]
 FILE, SIZE, THK, U = b['file'], b['sheet'], float(b['thk']), int(b['units'])
