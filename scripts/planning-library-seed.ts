@@ -3,7 +3,7 @@
 // Refuses a file with any issue (lib/domain/planLibrary.ts fromCsv), so the migration holds exactly the files' rows.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { LIB_TABLES, dbFields, fromCsv, parseCsv } from "../lib/domain/planLibrary";
+import { PLANNER_FILES, dbFields, fromCsv, parseCsv } from "../lib/domain/planLibrary";
 
 const lit = (v: unknown): string =>
   v === null || v === undefined ? "NULL"
@@ -12,7 +12,7 @@ const lit = (v: unknown): string =>
   : `'${String(v).replace(/'/g, "''")}'`;
 
 const out: string[] = [];
-for (const spec of LIB_TABLES) {
+for (const spec of PLANNER_FILES) {
   const { rows, issues } = fromCsv(spec, readFileSync(join("planner", spec.file), "utf8"));
   if (issues.length) throw new Error(`${spec.file}: ${issues.map((i) => `row ${i.row}: ${i.message}`).join("; ")}`);
   const fields = dbFields(spec);

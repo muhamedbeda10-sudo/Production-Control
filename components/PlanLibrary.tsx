@@ -6,18 +6,20 @@ import { useHrefWith } from "@/components/useSetParam";
 import { LinePicker } from "@/components/LinePicker";
 import dynamic from "next/dynamic";
 import { AlertTriangle, History, Pencil, Plus, Trash2 } from "lucide-react";
-import { Button, IconButton, Note, Tabs, type TabItem } from "@/components/primitives";
+import { Button, IconButton, Note, Segmented, Tabs, type TabItem } from "@/components/primitives";
 import { FilterSelect } from "@/components/FilterControls";
 import { EmptyRow, TableFrame } from "@/components/DataTable";
 import { Badge } from "@/components/Badge";
 import type { RowChange } from "@/components/PlanLibraryRowModal";
-import { LIB_TABLES, libTable, type LibTableId } from "@/lib/domain/planLibrary";
+import { LIB_TABLES, groupOf, libTable, type LibGroup, type LibTableId } from "@/lib/domain/planLibrary";
 import type { ProductLine } from "@/lib/domain/lines";
 import type { LibraryRowView, LibraryView } from "@/lib/server/planLibrary";
 
 // Admin › Planning library (ADR 0043, #418): the tables every plan is built from, one at a time, read by whoever sees
 // Planning; with the planLibrary.edit key a row is added, changed or deleted: the form, then the review (each cell old
-// -> new), then Confirm, kept in Change history. The parts maps sit beside the cut parts, with their own right.
+// -> new), then Confirm, kept in Change history. The parts maps sit beside the cut parts, with their own right. The
+// factory's settings the engine reads (ADR 0083: departments and their papers, paper machine names, line targets,
+// components, MTR items, paper BoM corrections) are a second group of tables, changed the same way.
 
 const RowModal = dynamic(() => import("@/components/PlanLibraryRowModal").then((m) => m.RowModal));
 const HistoryModal = dynamic(() => import("@/components/HistoryModal").then((m) => m.HistoryModal));
@@ -41,8 +43,9 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
   const [busy, start] = useTransition();
   /** The address holds what is shown (table, model, line, BoM): the page reads it again. */
   const go = (q: Record<string, string | null>) => start(() => router.replace(hrefWith(q), { scroll: false }));
-  // the parts maps beside the cut parts they link to (#391)
-  const tabs: TabItem[] = (canRead ? LIB_TABLES : []).flatMap((s) => [
+  // two groups: the planner's tables (the parts maps beside the cut parts they link to, #391) and the factory's settings
+  const spec = libTable(table), group: LibGroup = spec ? groupOf(spec) : "planner";
+  const tabs: TabItem[] = (canRead ? LIB_TABLES : []).filter((s) => groupOf(s) === group).flatMap((s) => [
     { id: s.id, label: s.title },
     ...(s.id === "parts" && mapLines.length ? [{ id: "maps", label: "Parts maps" }] : []),
   ]);
@@ -50,6 +53,11 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
   return (
     <div className="space-y-3">
       <h1 className="sr-only">Planning library</h1>
+      {canRead && (
+        <Segmented<LibGroup> label="Tables" value={group} onChange={(g) => go({ table: LIB_TABLES.find((s) => groupOf(s) === g)!.id, model: null, line: null, bom: null })}
+          options={[{ value: "planner", label: "Planner tables" }, { value: "settings", label: "Factory settings" }]} />
+      )}
+      {group === "settings" && <p className="text-sm text-muted">What the engine reads to count and check the papers (once the sheet&apos;s Lists tab). A change counts on the next figures.</p>}
       <Tabs label="Library tables" items={tabs} value={table} onChange={(id) => go({ table: id, model: null, line: null, bom: null })} />
       {table === "maps" ? (
         <section className="space-y-2">
@@ -82,7 +90,7 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
             required={view.table === "parts"} allLabel="All models" />
         )}
         <span className="text-xs text-muted tabnum" role="status">
-          {view.rows.length}{byModel && view.model ? ` of ${view.total}` : ""} row{view.rows.length === 1 ? "" : "s"} · {view.file}
+          {view.rows.length}{byModel && view.model ? ` of ${view.total}` : ""} row{view.rows.length === 1 ? "" : "s"}{view.file ? ` · ${view.file}` : ""}
         </span>
         {canEdit && <Button variant="primary" size="sm" icon={Plus} className="ms-auto" onClick={() => { setDone(""); setChange({ kind: "add" }); }}>Add a row</Button>}
       </div>

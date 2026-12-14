@@ -4,26 +4,30 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveShiftHours } from "@/app/admin/settings/actions";
 import { Clock } from "lucide-react";
-import { FormError } from "@/components/primitives";
+import { Checkbox, FieldLabel, FormError } from "@/components/primitives";
 import { fieldError, type Failed } from "@/lib/domain/result";
+import { WEEKDAYS, offDayNames, offDaysOf } from "@/lib/domain/shifts";
 
 // The hours the plant's shifts are worth. Every man-hour the app counts is
 // measured with these — the shift log's day, a machine's crew — so they live
-// here rather than in the code.
+// here rather than in the code. Beside them the plant's days off (ADR 0083: once
+// the sheet's Lists tab), which every working-day count reads.
 // The CODE a day was recorded under never changes; only what it is worth
 // does, and it applies from now on wherever hours are read.
 
-export function ShiftHoursForm({ short, long, overtime, nightOvertime = 3, compact = false }: {
-  short: number; long: number; overtime: number; nightOvertime?: number;
+export function ShiftHoursForm({ short, long, overtime, nightOvertime = 3, offDays, compact = false }: {
+  short: number; long: number; overtime: number; nightOvertime?: number; offDays: string;
   /** Embed the fields where a caller supplies its own heading and explanation. */
   compact?: boolean;
 }) {
   const router = useRouter();
-  const [v, setV] = useState({ shiftShortH: String(short), shiftLongH: String(long), overtimeH: String(overtime), nightOvertimeH: String(nightOvertime) });
+  const initial = { shiftShortH: String(short), shiftLongH: String(long), overtimeH: String(overtime), nightOvertimeH: String(nightOvertime), offDays };
+  const [v, setV] = useState(initial);
   const [pending, start] = useTransition();
   const [saved, setSaved] = useState(false);
   const [refused, setRefused] = useState<Failed | null>(null);
-  const dirty = v.shiftShortH !== String(short) || v.shiftLongH !== String(long) || v.overtimeH !== String(overtime) || v.nightOvertimeH !== String(nightOvertime);
+  const dirty = (Object.keys(initial) as (keyof typeof initial)[]).some((k) => v[k] !== initial[k]);
+  const toggleDay = (day: string) => setV((x) => { const off = offDayNames(x.offDays); return { ...x, offDays: offDaysOf(off.includes(day) ? off.filter((d) => d !== day) : [...off, day]) }; });
 
   const field = (k: keyof typeof v, label: string, hint: string) => (
     <label className="flex flex-col gap-1">
@@ -51,6 +55,13 @@ export function ShiftHoursForm({ short, long, overtime, nightOvertime = 3, compa
         {field("overtimeH", "Day overtime", "16:00–19:00")}
         {field("nightOvertimeH", "Night overtime", "04:00–07:00 next day; booked to the shift start date")}
       </div>
+      <fieldset className="mt-3">
+        <FieldLabel as="legend">Days off</FieldLabel>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1">
+          {WEEKDAYS.map((d) => <Checkbox key={d} label={d} checked={offDayNames(v.offDays).includes(d)} disabled={pending} onChange={() => toggleDay(d)} />)}
+        </div>
+        <span className="text-label text-muted">Every working-day count reads them: the due-day warning, the paper gaps, the papers expected.</span>
+      </fieldset>
       <div className="flex items-center gap-2 mt-3">
         <button
           type="button"
@@ -69,9 +80,9 @@ export function ShiftHoursForm({ short, long, overtime, nightOvertime = 3, compa
             });
           }}
         >
-          {pending ? "Saving…" : "Save hours"}
+          {pending ? "Saving…" : "Save"}
         </button>
-        {saved && <span role="status" className="text-sm font-semibold text-ok-fg">Saved — the hours apply everywhere from now on.</span>}
+        {saved && <span role="status" className="text-sm font-semibold text-ok-fg">Saved — they apply everywhere from now on.</span>}
         <FormError error={refused} />
       </div>
     </>

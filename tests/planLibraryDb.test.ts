@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { LIB_TABLES, libTable } from "@/lib/domain/planLibrary";
+import { PLANNER_FILES, libTable } from "@/lib/domain/planLibrary";
 
 // ADR 0043 (#418): the migration seeds the planning library from the planner's files; read back from PostgreSQL and
 // written as files they are the files, byte for byte, and each table holds as many rows as its file.
@@ -21,7 +21,7 @@ describe.skipIf(!URL)("the planning library in the database (#418)", () => {
 
   it("holds every file's rows and gives each file back as it is", async () => {
     const files = await L.libraryFiles();
-    for (const spec of LIB_TABLES) {
+    for (const spec of PLANNER_FILES) {
       const text = readFileSync(join(process.cwd(), "planner", spec.file), "utf8");
       expect(files[spec.file], spec.file).toBe(text);
     }
@@ -93,6 +93,40 @@ describe.skipIf(!URL)("the planning library in the database (#418)", () => {
       expect((await db.libCutPart.findMany({ where: { modelId: BOM } })).map((r) => [r.partId, r.partName])).toEqual([[`${BOM}-TN-001`, "Wall"]]);
     } finally {
       await db.libCutPart.deleteMany({ where: { modelId: BOM } });
+    }
+  });
+
+  it("keeps the factory's settings with the same editor (ADR 0083): a paper names its department, a change moves the inputs' stamp", async () => {
+    const DEPT = "ZZ Test dept";
+    await db.trackMeta.upsert({ where: { id: 1 }, create: { id: 1, rd: null, shift: "", source: "file", rows: 0, engineVer: "t", importedAt: new Date("2026-01-01") }, update: {} });
+    const stamp = async () => (await db.trackMeta.findUniqueOrThrow({ where: { id: 1 } })).importedAt.getTime();
+    try {
+      // a department, its attendance area blank kept as "" (the column holds no null)
+      const before = await stamp();
+      await L.saveLibraryChange({ table: "depts", key: null, version: null, cells: [DEPT, ""] });
+      const dept = await db.plantDept.findUniqueOrThrow({ where: { name: DEPT } });
+      expect(dept.area).toBe("");
+      expect(await stamp()).toBeGreaterThan(before); // the engine reads its inputs again
+      await expect(L.reviewLibraryChange({ table: "depts", key: null, version: null, cells: [DEPT, "TR"] })).rejects.toThrow(/already in Departments/);
+      // its expected paper: the department by name, the ticks yes / no
+      await expect(L.reviewLibraryChange({ table: "deptPapers", key: null, version: null, cells: ["ZZ Nowhere", "TX", "yes", "no"] }))
+        .rejects.toMatchObject({ fields: { Department: expect.stringMatching(/not in Departments/) } });
+      await expect(L.reviewLibraryChange({ table: "deptPapers", key: null, version: null, cells: [DEPT, "TX", "maybe", "no"] }))
+        .rejects.toMatchObject({ fields: { "Day paper": expect.any(String) } });
+      const review = await L.reviewLibraryChange({ table: "deptPapers", key: null, version: null, cells: [DEPT, "TX", "yes", "no"] });
+      expect(review.changes.map((c) => c.to)).toEqual([DEPT, "TX", "yes", "no"]);
+      await L.saveLibraryChange({ table: "deptPapers", key: null, version: null, cells: [DEPT, "TX", "yes", "no"] });
+      const view = await L.libraryView("deptPapers", null);
+      const mine = view.rows.find((r) => r.cells[0] === DEPT)!;
+      expect(mine.cells).toEqual([DEPT, "TX", "yes", "no"]);
+      expect(view.file).toBeNull();
+      await expect(L.reviewLibraryChange({ table: "deptPapers", key: null, version: null, cells: [DEPT, "TX", "no", "yes"] })).rejects.toThrow(/already in Expected papers/);
+      await L.saveLibraryChange({ table: "deptPapers", key: mine.key, version: mine.version, cells: [DEPT, "TX", "yes", "yes"] });
+      expect(await db.plantDeptPaper.count({ where: { deptId: dept.id, nightPaper: true } })).toBe(1);
+      // none of them is a planner file
+      expect(Object.keys(await L.libraryFiles())).not.toContain(null);
+    } finally {
+      await db.plantDept.deleteMany({ where: { name: DEPT } });
     }
   });
 });

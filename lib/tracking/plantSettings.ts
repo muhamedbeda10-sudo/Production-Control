@@ -4,11 +4,9 @@
 import type { TrackSettings } from "./engine/inputs/tables";
 import { cellNumber, cellText } from "./cells";
 import { PMAP_LINES } from "./partsMap";
-
-/** The plant's off days when none is set: Friday (WORKDAY.INTL's mask Monday -> Sunday, 1 = off; the column's default). */
-export const DEFAULT_OFF_DAYS = "0000100";
-/** A mask the plant can work by: seven 0 / 1, not every day off (the column's CHECK). */
-export const isOffDays = (w: string): boolean => /^[01]{7}$/.test(w) && w !== "1111111";
+import { DEFAULT_OFF_DAYS, isOffDays } from "@/lib/domain/shifts";
+import { isShopLine } from "@/lib/domain/lines";
+import { SETTING_LINES } from "@/lib/domain/planLibrary";
 
 /** The tables' rows, as lib/server/plantSettings.ts selects them. */
 export interface PlantSettingsRows {
@@ -47,9 +45,9 @@ export function settingsOfTables(t: PlantSettingsRows): TrackSettings {
 }
 
 const num = (c: unknown): number | null => { const n = cellNumber(c); return n !== null && n > 0 ? n : null; };
-// the plan lines the settings name (the engine's words): the parts maps' lines, the box shop's three apart
+// the plan lines the settings name (the engine's words), the box shop's three apart
 const BOX_LINES = [...PMAP_LINES.LV, ...PMAP_LINES.MB];
-const isLine = (l: string): boolean => PMAP_LINES.TR.includes(l) || BOX_LINES.includes(l);
+const isLine = (l: string): boolean => (SETTING_LINES as readonly string[]).includes(l);
 
 /** The settings as the tables' rows (an inputs file's settings seeding an empty database): the lines the tables keep
  *  (TX, MB, USS, PSS); a TX part with no pieces per unit a TX component, a panel or box part none names an MB one. */
@@ -69,7 +67,7 @@ export function tablesOfSettings(s: TrackSettings): PlantSettingsRows {
   // a department once (its first row), a blank name never: the table holds a name once
   const depts: { name: string; area: string; sortOrder: number }[] = [];
   const addDept = (name: string, area: string, sortOrder: number) => { if (name && !depts.some((d) => d.name === name)) depts.push({ name, area, sortOrder }); };
-  s.depts.forEach((d, i) => { const area = d.area.trim().toUpperCase(); addDept(d.dept.trim(), ["TR", "LV"].includes(area) ? area : "", i); });
+  s.depts.forEach((d, i) => { const area = d.area.trim().toUpperCase(); addDept(d.dept.trim(), isShopLine(area) ? area : "", i); });
   for (const p of s.papers) addDept(p.dept.trim(), "", 10_000 + depts.length);
   return {
     offDays: isOffDays(cellText(s.offDays)) ? cellText(s.offDays) : DEFAULT_OFF_DAYS,
