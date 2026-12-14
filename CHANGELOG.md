@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-14 afternoon, second (dev `0f62e67` into master: transformers in 3D on Trace, the MB Production Report's reading rule, a plan file moves an earlier month's order)
+
+Deploy notes: no migration, nothing dropped, so no manual backup. No planner file changed, so `atc-planner` stays as it is.
+
 ### Changed
 - **Transformers in 3D on Trace** (#742, ADR 0095, Beda 14-12): a TR BoM's (or MO's) Map opens on a 3D transformer drawn at its own size from the Planning library's cut parts its parts map lines link to (tank, top cover, cable box, mono box, core frame, fins), each line coloured by its live state (Done / Missing / In progress / Not started), with the meter box's part list, highlight, exploded view, stage picker and Show filter; a line the drawing does not place is marked ≈. Meter boxes unchanged; LV has no 3D yet.
 - **The MB Production Report is read the same way every day** (#743, Beda 14-12): the paper-reading rules (`get_recording_lists`) map its welding rows to their steps (the automatic stud machine, the robot and the main door corner welding included) and its summary's MB WELDING per part to Welding, never the grinding rows again. 10-12 fixed to match 12-12 / 13-12 through the API (Grinding -> Welding, the four missing step lines added; no plan figure moved).
