@@ -287,6 +287,14 @@ The transformer models, their cut parts and gaps, the sheet cut minutes by thick
 _Avoid_: cutting library (the Cut parts table alone), library CSVs, planner database
 _Arabic_: مكتبة التخطيط
 
+**Gap**:
+What a BoM's parts map or the **Planning library** still lacks: a finding of the parts check of the active BoMs (no map, a line the map's check refuses, no cut parts, a thickness no laser cuts), or a row kept by hand (a missing drawing, a **Temporary parts map**). All of them are on one tab, Planning library › Gaps; other screens count them and link there. Not the engine's paper gaps (missing papers).
+_Avoid_: map gaps list, missing maps (for the whole), paper gaps (a different thing)
+_Arabic_: النواقص
+
+**Temporary parts map**:
+A parts map copied from another BoM until the real one comes, kept as a **Gap** row whose issue starts "Temporary parts map" (Gaps › Temporary maps).
+
 **Laser cut parameters**:
 A laser's cut speed (mm/s) and time of one pierce (s) for a material class (Carbon or Stainless) and a thickness, as read off the machine. A **Planning library** table; with the machine's **Speed setting** they give the minutes of a laser row: cut length / (cut speed x speed setting) + pierces x pierce time (ADR 0057).
 _Avoid_: sheet cut times (the old minutes per sheet by thickness), cut factor

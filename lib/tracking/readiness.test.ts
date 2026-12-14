@@ -1,6 +1,7 @@
 import {describe,expect,it} from "vitest";
 import {mapPaste,productionPaste} from "./paste";
-import {stageKits,paperReview} from "./readiness";
+import {stageKits} from "./readiness";
+import {paperFlags} from "./recordingLog";
 import {orderBlocks} from "./bomMap";
 import {invalidComponents} from "@/lib/domain/rules/mapIntegrity";
 import {mapFor,numsOf} from "./engine/stages";
@@ -54,6 +55,8 @@ describe("assembly",()=>{
   it("flags equivalent papers for review and leaves the original figures intact",()=>{
     const row=[46000,"Day","Cutting","M","FG","Core",3,"","1,2","MO","B"];
     const c={line:"TX",check:"✓",placements:[],placed:"MO",byUnits:true};
-    expect(paperReview([row,[...row.slice(0,8),"2 1","MO","B"]],[c,c],"TR")).toMatchObject([{reason:"Possible duplicate",pieces:6}]);
+    expect(paperFlags([row,[...row.slice(0,8),"2 1","MO","B"]],[c,c])).toMatchObject([{reason:"Possible duplicate",line:"TR",row:1,pieces:6}]);
+    expect(paperFlags([[...row.slice(0,8),"1x","MO","B"]],[c])).toMatchObject([{reason:"Unreadable Parts #"}]);
+    expect(paperFlags([[...row.slice(0,8),"1x","MO","B"]],[{...c,check:"no such MO"}])).toEqual([]);
   });
 });

@@ -83,7 +83,7 @@ export function DataQualityView({ dq }: { dq: DataQuality }) {
             <tbody>
               {dq.sources.map((s) => (
                 <tr key={s.source}>
-                  <td className="font-bold">{s.issues ? <Link className="link" href={`/log/quality?view=issues&source=${encodeURIComponent(s.source)}`}>{s.source}</Link> : s.source}</td>
+                  <td className="font-bold">{s.issues ? <Link className="link" href={s.href ?? `/log/quality?view=issues&source=${encodeURIComponent(s.source)}`}>{s.source}</Link> : s.source}</td>
                   <td><Badge tone={HEALTH_TONE[s.health]}>{s.health}</Badge></td>
                   <td className="tabnum">{formatFigure(s.issues)}</td>
                   <td className="tabnum max-sm:hidden">{s.total === null ? "—" : formatFigure(s.total)}</td>
