@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-14 afternoon (dev `178a678` into master: one filter bar, the weekly plan checked before import, executive overview, MTR allocation, Capacity in minutes, extra work, papers in the app)
+
+Deploy notes: no migration, nothing dropped, so no manual backup. App and `atc-planner` together (#676, #697 changed the planner).
+
 ### Changed
 - **One filter bar everywhere** (#707, brief phase 9, all three lines): Closing's line (the line switch), search and status sit in the shared bar with its count, one Reset (the table heads' filters too) and export; the Dashboard and "No row matches" use the same Reset; the Planning library's tables get a search, a count and export in the bar (Add a row as its action); Capacity's simulated orders use the shared search and filter; an idle filter shows its name alone, no "All". Plan Tracker: Missing parts with Departments picked lists only orders missing a part at those departments (a welding shortage is not a cutting one), TR, LV and MB (`lib/domain/trackerFocus.ts`).
 - **Weekly plan checked before it goes in** (brief phase 8, #698; TR: LV and MB have no weekly plan): the Orders dry run and the API's `propose_weekly_plan` card show what the file changes against the week as stored (components added, removed, retargeted, oven days moved; unchanged = safe to bring in again), the six daily targets and their sum, oven days on a day off, cutting due days already past (oven day less 4, a Friday back to Thursday) and the TR orders it turns Delayed or at risk; `get_week_plan_check` reads the same for a stored week. Nothing is blocked.
