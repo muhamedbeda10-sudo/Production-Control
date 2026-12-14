@@ -53,7 +53,7 @@ One file per feature in `docs/features/` — edit the feature's own file, one se
 8. [Shift log](docs/features/08-shift-log.md)
 12. [AI assistant (removed; Claude through the API)](docs/features/12-ai-assistant.md)
 15. [Audit log](docs/features/15-audit-log.md)
-20. [Plant setup — places, work centres, machines and their crews](docs/features/20-plant-setup.md)
+20. [Plant setup — places, work centres, machines and the shift hours](docs/features/20-plant-setup.md)
 21. [Planning — the cutting-plan app inside this one, one sign-in; the Machine plan; what the planner reads here](docs/features/21-planning.md)
 22. [Capacity — what each stage can make, the bottleneck, orders loaded before promising](docs/features/22-capacity.md)
 23. [MTR sync — the MTR sheet into the app every hour, called by n8n](docs/features/23-mtr-sync.md)

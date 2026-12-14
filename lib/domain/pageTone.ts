@@ -9,7 +9,6 @@ const TONES: readonly [prefix: string, tone: PageTone][] = [
   ["/dashboards/closeout", "closeout"],
   ["/closeout", "closeout"],
   ["/admin/users", "people"],
-  ["/admin/workers", "people"],
   ["/shifts", "people"],
   ["/admin", "settings"],
 ];

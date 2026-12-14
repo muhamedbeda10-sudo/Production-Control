@@ -46,12 +46,6 @@ export const PERM_CATEGORIES: PermCategory[] = [
     ],
   },
   {
-    name: "Workers",
-    perms: [
-      { key: "workers.manage", label: "Workers list — manage", desc: "Add, edit and deactivate the shop-floor workers who appear on the shift log" },
-    ],
-  },
-  {
     name: "Planning",
     perms: [
       { key: "planning.use", label: "Planning — open the planning app", desc: "Open Planning (/planning/): upload the week's plan, build it, generate the nesting, compare the methods and accept a plan, and the plan library. Signed in with this app's own account" },

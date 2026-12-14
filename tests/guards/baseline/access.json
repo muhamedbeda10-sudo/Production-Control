@@ -22,7 +22,7 @@
     "lib/server/ai/tools/tracker.ts": 1
   },
   "old-gates": {
-    "app/admin/plant/actions.ts": 9,
+    "app/admin/plant/actions.ts": 8,
     "app/capacity/actions.ts": 7,
     "app/closeout/actions.ts": 1,
     "app/shifts/actions.ts": 1,

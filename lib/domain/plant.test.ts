@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  PLANT_CENTERS, PLANT_DEPTS, deptMoveRefusal, isPlantCenter, machineRefusal, normalizePlantCode, parseCrew, parsePlantLines, placeLabel,
+  PLANT_CENTERS, PLANT_DEPTS, deptMoveRefusal, isPlantCenter, machineRefusal, normalizePlantCode, parsePlantLines, placeLabel,
   plantLinesLabel, readHandlingMin, readPlanCode, readSpeedPct, readThickness, serializePlantLines, thicknessRefusal,
 } from "./plant";
 import { machineWorkCentre } from "./shifts";
@@ -112,22 +112,5 @@ describe("work centres", () => {
   it("names a place", () => {
     expect(placeLabel("ATC plant", "Laser & punch cutting")).toBe("ATC plant · Laser & punch cutting");
     expect(placeLabel(null, null)).toBe("Not placed");
-  });
-});
-
-describe("crew", () => {
-  it("reads the crew, one row a worker, main if any row says so", () => {
-    expect(parseCrew('[{"workerId":3},{"workerId":3,"main":true},{"workerId":5,"main":false}]')).toEqual([
-      { workerId: 3, main: true },
-      { workerId: 5, main: false },
-    ]);
-    expect(parseCrew("")).toEqual([]);
-  });
-
-  it("refuses what is not a crew", () => {
-    expect(parseCrew("{")).toBeNull();
-    expect(parseCrew('{"workerId":1}')).toBeNull();
-    expect(parseCrew('[{"workerId":"x"}]')).toBeNull();
-    expect(parseCrew('[{"workerId":0}]')).toBeNull();
   });
 });
