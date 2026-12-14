@@ -289,6 +289,8 @@ export interface PaperRows {
   log: { cells: Cell[]; file: number; anyway: boolean }[];
   att: { cells: Cell[]; file: number; anyway: boolean }[];
   files: { sha256: string; name: string; size: number; url: string | null }[];
+  /** The words the rows were read from, kept with the recording (#673). */
+  text?: string | null;
 }
 export type PaperRecord = { ok: true; log: number; att: number; recording: number; replaced: number } | { ok: false; flags: PaperFlags };
 
@@ -333,7 +335,7 @@ export async function recordPapers(add: PaperRows, by: { id: number | null; name
     );
     if (add.log.some((r, i) => flagStops(flags.log[i], r.anyway)) || add.att.some((r, i) => flagStops(flags.att[i], r.anyway))) return { ok: false, flags };
 
-    const rec = await tx.trackRecording.create({ data: { kind: "papers", at: now, byId: by.id, byName: by.name, files: add.files.filter((_, i) => used.has(i)).map((f) => ({ name: f.name, url: f.url, size: f.size, sha256: f.sha256 })) } });
+    const rec = await tx.trackRecording.create({ data: { kind: "papers", at: now, byId: by.id, byName: by.name, text: add.text?.trim() || null, files: add.files.filter((_, i) => used.has(i)).map((f) => ({ name: f.name, url: f.url, size: f.size, sha256: f.sha256 })) } });
     // a department's shift is counted once (D218): the recorded rows a ticked attendance row replaces are voided, not deleted
     const keys = new Set(add.att.flatMap((r, i) => (flags.att[i]?.replaces ? [attKeyOf(r.cells)] : [])));
     const replaced = live.filter((r) => r.tab === "att" && keys.has(attKeyOf(r.cells)));
@@ -877,6 +879,15 @@ export async function engineAssemblyReadiness(now = new Date()): Promise<Assembl
   return assemblyReadinessOf(out, orderPartsOf(out), today);
 }
 
+/** The screens' to-date run (the newest paper day, whole day) with its inputs, for Data Quality (brief phase 4): the
+ *  engine's paper gaps, its check of each Log row and its consistency checks. Null when there are no inputs. */
+export async function engineQualityRun(): Promise<{ out: TrackOutput; log: Grid; paperDay: string | null } | null> {
+  const held = await inputsInForce();
+  if (!held) return null;
+  const run = toDateRun(held);
+  return { out: await run.out, log: run.inp.log, paperDay: held.days[0] !== undefined ? isoOf(held.days[0]) : null };
+}
+
 /** The last working day before the factory day (ISO), by Plant setup's off days. Null when there are no inputs. */
 export async function lastWorkingDayBefore(now = new Date()): Promise<string | null> {
   const held = await inputsInForce();
@@ -1131,6 +1142,24 @@ export async function logView(day: string | null, toDay: string | null = day, ou
   const ofDay = new Set(recs);
   for (const e of [...all, ...allAtt]) if (e.recording !== null && ofDay.has(e.recording) && !e.voided) (live[e.recording] ??= []).push(e.id);
   return { at: held.at, from, to, days, entries, att, zero, files, live, counted };
+}
+
+/** The papers of a day (#673): each recording that holds a live row of the day, with who recorded it and when, the words
+ *  its rows were read from, its kept papers and those rows; the day's rows of no recording (typed on Shifts, the sheet's)
+ *  under recording null. The Log's own rows (logView): no figure of its own. */
+export async function dayPapers(day: string) {
+  const v = await logView(day, day);
+  if (!v) return null;
+  const log = v.entries.filter((e) => !e.voided), att = v.att.filter((a) => !a.voided);
+  const ids = [...new Set([...log, ...att].map((e) => e.recording).filter((x): x is number => x !== null))];
+  const recs = new Map((await prisma.trackRecording.findMany({ where: { id: { in: ids } }, select: { id: true, at: true, byName: true, text: true, files: true } })).map((r) => [r.id, r]));
+  return [...ids, null].flatMap((id) => {
+    const of = <T extends { recording: number | null }>(xs: T[]) => xs.filter((e) => e.recording === id);
+    const [l, a] = [of(log), of(att)];
+    if (!l.length && !a.length) return [];
+    const r = id === null ? null : recs.get(id);
+    return [{ recording: id, at: r?.at ?? null, by: r?.byName ?? null, text: r?.text ?? null, files: (r?.files ?? []) as unknown as RecordedFile[], log: l, att: a }];
+  });
 }
 
 /** Machine output (#454): the counted production rows of a period (not voided, a number, dated), summed on the screen

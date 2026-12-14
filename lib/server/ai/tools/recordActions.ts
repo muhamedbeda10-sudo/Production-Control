@@ -1,6 +1,6 @@
 import "server-only";
 import { actorOf } from "@/lib/server/access";
-import { inputsStamp, logRowCells, logView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
+import { dayPapers, inputsStamp, logRowCells, logView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
 import { intakeVocabInForce } from "@/lib/server/intakeVocab";
 import { checkPaperRows, paperRowFlags, paperRowWarnings, paperSourceOf, recordPaperRows, type PaperFile } from "@/lib/server/paperIntake";
 import { fixLines } from "@/lib/server/paperRights";
@@ -93,17 +93,38 @@ const getLogRows: ReadTool<{ from: string; to?: string; mo?: string; machine?: s
   }, "read the Log"),
 };
 
+const getDayPapers: ReadTool<{ day: string }> = {
+  kind: "read", name: "get_day_papers", title: "Reading a day's papers", access: "log.read", cacheable: true,
+  description: "A day's production with its papers (#673): each recording that holds a live row of the day — who recorded it and when, the words its rows were read from (`text`), its kept papers (`photo` = GET it with the token) and its production and attendance rows (ids as get_log_rows has them); the day's rows of no recording (typed on Shifts, the sheet's) last, recording null. Use it to answer \"send me day X's production\" with the photos.",
+  schema: { type: "object", additionalProperties: false, required: ["day"], properties: { day: DAY } },
+  run: guarded(async (i) => {
+    const papers = await dayPapers(i.day);
+    if (!papers) return { ok: false, text: "The report has no inputs yet." };
+    return json({
+      day: i.day,
+      papers: papers.map((p) => ({
+        recording: p.recording, at: p.at, by: p.by, text: p.text ?? undefined,
+        files: p.files.map((f) => ({ name: f.name, photo: f.url ? `/api/v1${f.url}` : null })),
+        production: p.log.map((e) => ({ id: e.id, shift: e.shift, stage: e.stage, machine: e.machine, fg: e.fg, part: e.part, partsNo: e.partsNo || undefined, qty: e.qty, mo: e.mo, bom: e.bom, line: e.line, placed: e.placed, note: e.note || undefined })),
+        attendance: p.att.map((a) => ({ id: a.id, shift: a.shift, dept: a.dept, present: a.present, absent: a.absent, overtime: a.overtime })),
+      })),
+    }, [{ label: "Log", href: `/log?day=${i.day}` }]);
+  }, "read the day's papers"),
+};
+
 // ---------------------------------------------------------------- record papers
 
 interface ProdIn { date?: string; shift?: string; stage: string; machine?: string; fg?: string; part?: string; qty: number; parts_no?: string; mo?: string; bom?: string; note?: string; ahead_reason?: string; record_anyway?: boolean }
 interface AttIn { date?: string; shift?: string; dept: string; present: number; absent?: number | null; vacation?: number | null; rental?: number | null; overtime?: number | null; leadman?: number | null; note?: string; replace?: boolean }
-interface RecordIn { production?: ProdIn[]; attendance?: AttIn[]; photo_file_id?: number; waiting_paper_id?: number }
+interface RecordIn { production?: ProdIn[]; attendance?: AttIn[]; photo_file_id?: number; waiting_paper_id?: number; source_text?: string }
 
 /** What the card was made on: the rows as checked (their day and shift filled), the inputs' stamp, and the paper they
  *  were read from (a photo sent through the API, or a paper waiting from WhatsApp, kept as Record papers keeps a
  *  paper it read). */
 interface RecordSnap {
   at: number | null; log: LogDraft[]; att: AttDraft[]; files: PaperFile[]; waitingPaperId?: number;
+  /** The words the rows were read from, kept with the recording (#673). */
+  text?: string;
   /** The production cells previewed and the sets they left on each stage they move (brief 03): a save after the inputs
    *  moved shows the new balances first when they differ. Older cards have none. */
   cells?: Cell[][]; sets?: string[];
@@ -207,6 +228,7 @@ const recordPapers: ActionDef<RecordIn> = {
       },
       photo_file_id: { type: "integer", minimum: 1, description: "When the rows were read off a photo sent with POST /api/v1/files: its fileId. The photo is kept with the recording as its paper, and a paper recorded before is flagged." },
       waiting_paper_id: { type: "integer", minimum: 1, description: "When the rows were read off a paper sent on WhatsApp (GET /api/v1/papers): its id. Its photo is kept with the recording as its paper, the recording is linked to it once approved, and a paper recorded before is flagged." },
+      source_text: TEXT("The words the rows were read from, as sent (a supervisor's message, the caption with the photo, a typed paper): kept with the recording and given back by get_day_papers.", 4000),
     },
   },
   parse: (raw) => {
@@ -255,7 +277,7 @@ const recordPapers: ActionDef<RecordIn> = {
       title: `Record ${what}`,
       summary: `Recorded as Record papers records a paper, ${input.waiting_paper_id ? `read off ${sourceOf(input.waiting_paper_id)}` : paper ? "read off the photo sent" : "typed"}, by ${ctx.user.name ?? "you"} through the API. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on the Log after.`,
       changes: rows, risk: "low",
-      snapshot: { at: review?.at ?? (await inputsStamp()), log, att, files, waitingPaperId: input.waiting_paper_id, cells, sets: setsOf(review?.stages ?? []) } satisfies RecordSnap as unknown as Record<string, unknown>,
+      snapshot: { at: review?.at ?? (await inputsStamp()), log, att, files, waitingPaperId: input.waiting_paper_id, text: input.source_text?.trim() || undefined, cells, sets: setsOf(review?.stages ?? []) } satisfies RecordSnap as unknown as Record<string, unknown>,
     };
   },
   // the rows are checked again under the tracking lock when they are recorded (duplicates, the line, the clock); before
@@ -273,7 +295,7 @@ const recordPapers: ActionDef<RecordIn> = {
     // a paper recorded or marked not a paper since the card was made takes no rows
     const closed = s.waitingPaperId ? await waitingPaperClosed(s.waitingPaperId) : null;
     if (closed) throw new UserError(closed);
-    const out = await recordPaperRows({ log: s.log, att: s.att, files: s.files ?? [] }, by, { source: sourceOf(s.waitingPaperId) });
+    const out = await recordPaperRows({ log: s.log, att: s.att, files: s.files ?? [] }, by, { source: sourceOf(s.waitingPaperId), text: s.text });
     if (out instanceof Refusal) throw new UserError(out.error);
     // the rows are in: a link that fails is logged, never reported as the card failing
     if (s.waitingPaperId) await linkWaitingRecording(s.waitingPaperId, out.recording).catch((e) => console.error(`waiting paper #${s.waitingPaperId}: recording ${out.recording} not linked`, e));
@@ -350,4 +372,4 @@ const logChange: ActionDef<LogIn> = {
   },
 };
 
-export const RECORD_TOOLS = [getRecordingLists, getLogRows, proposeTool(recordPapers), proposeTool(logChange)] as const;
+export const RECORD_TOOLS = [getRecordingLists, getLogRows, getDayPapers, proposeTool(recordPapers), proposeTool(logChange)] as const;
