@@ -19,8 +19,6 @@ export interface TrackInputs {
   pmap: Grid;
   att: Grid;
   zero: Grid;
-  rem: Grid;
-  fgt: Grid;
   mof: Grid;
   weekly: Grid;
   mtr: Grid;
@@ -40,7 +38,7 @@ export interface Order {
   doneAtOpening: number; doneAtDayStart: number; done: number; doneThisMonth: number; finishedDayShift: number; finishedNightShift: number; finishedOnDay: number; suppliedNoRecord: number; doneBySupplyOnly: number; openingOverSupply: [number, number];
   area: string; deliveredOnDay: number | string; deliveredToDate: number | string; rank: number; loosePieces: number; looseParts: string; lineLabel: Cell;
   week: WeekStatus | null;
-  fgTransferred: number; fgToTransfer: number; delayReason: Cell; recoveryAction: Cell; expectedTyped: Cell; status: string; achievement: number | ""; achievementWeight: number; achievementGap: number | ""; remaining: number; activeOnDay: boolean; showOpen: boolean; expectedDelivery: number | "";
+  delayReason: Cell; recoveryAction: Cell; expectedTyped: Cell; status: string; achievement: number | ""; achievementWeight: number; achievementGap: number | ""; remaining: number; activeOnDay: boolean; showOpen: boolean; expectedDelivery: number | "";
   /** The line's projected finish of an open (or delayed) order: its queue on the line by rank over the line's target a
    *  day, on working days ('' = closed, or the line has no target). ADR 0062. */
   projectedFinish: number | "";

@@ -48,11 +48,6 @@ export const PMAP_COLS = { line: 0, model: 1, component: 2, partNo: 3, name: 4, 
 export type PartsMapLine = RecordOf<typeof PMAP_COLS>;
 export const partsMapLines = tableOf(PMAP_COLS);
 
-/** FG Transfer: finished units of an MO handed over on a day. */
-export const FGT_COLS = { date: 0, moKey: 1, qty: 2 } as const;
-export type FgTransfer = RecordOf<typeof FGT_COLS>;
-export const fgTransfers = tableOf(FGT_COLS);
-
 /** MO Follow-up: what was typed about a delayed MO on a day. */
 export const MOF_COLS = { date: 0, moKey: 1, delayReason: 2, action: 3, expectedDelivery: 4 } as const;
 export type MoFollowUp = RecordOf<typeof MOF_COLS>;
@@ -175,7 +170,7 @@ export type LogLine = RecordOf<typeof LOG_COLS>;
 export const logLines = (rows: Grid | undefined): LogLine[] => (rows ?? []).map((r) => recordOf(LOG_COLS, r));
 
 /** The stored tables the engine reads as records (Log and Calc are read on their own: productionRecords, stageRows). */
-export interface InputRecords { mtr: MtrLine[]; att: AttendanceRecord[]; zero: ZeroPaper[]; weekly: WeeklyPlanLine[]; pmap: PartsMapLine[]; fgt: FgTransfer[]; mof: MoFollowUp[]; count: StockCount[] }
-export function inputRecords(inp: { mtr: Grid; att: Grid; zero: Grid; weekly: Grid; pmap: Grid; fgt: Grid; mof: Grid; count?: Grid }): InputRecords {
-  return { mtr: mtrLines(inp.mtr), att: attendanceRecords(inp.att), zero: zeroPapers(inp.zero), weekly: weeklyPlanLines(inp.weekly), pmap: partsMapLines(inp.pmap), fgt: fgTransfers(inp.fgt), mof: moFollowUps(inp.mof), count: stockCounts(inp.count) };
+export interface InputRecords { mtr: MtrLine[]; att: AttendanceRecord[]; zero: ZeroPaper[]; weekly: WeeklyPlanLine[]; pmap: PartsMapLine[]; mof: MoFollowUp[]; count: StockCount[] }
+export function inputRecords(inp: { mtr: Grid; att: Grid; zero: Grid; weekly: Grid; pmap: Grid; mof: Grid; count?: Grid }): InputRecords {
+  return { mtr: mtrLines(inp.mtr), att: attendanceRecords(inp.att), zero: zeroPapers(inp.zero), weekly: weeklyPlanLines(inp.weekly), pmap: partsMapLines(inp.pmap), mof: moFollowUps(inp.mof), count: stockCounts(inp.count) };
 }
