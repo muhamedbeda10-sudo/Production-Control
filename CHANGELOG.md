@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-- TR 3D draws a part in its real shape when the Planning library's new **3D shapes** table has it (each piece's plates: outline, holes, thickness, from the design drawings; changed in the app by card). Pilot: 14002E13M13's core frame (66 plates from 058 / 023: bent beams with their holes, trapezoid stiffeners, channel bridges, L feet, tapchanger supports; rod angles marked approximate). ADR 0096, #758
+- TR 3D draws a part in its real shape when the Planning library's new **3D shapes** table has it (each piece's plates: outline, holes, thickness, from the design drawings; changed in the app by card). Pilot: 14002E13M13's core frame (58 plates read off 058-14002E13D13 rev 2 sheet 2: bent beams with their holes and flange tabs, trapezoid stiffeners, rod angle ribs, channel bridges, L feet, Z tapchanger supports). ADR 0096, #758, #760
 - TR 3D on Trace draws every parts map line with its map count and each piece at its library cut part's size (14002E13M13's 10 pressing beam stiffeners: 6 on the lower beams, 4 on the upper, by their cut part names; was 16 for every BoM). The tank / cable box / mono box shell keeps its outline. #756
 
 ## 2026-12-14 afternoon, third (`ade3b24`, dev `162ab46` into master: one assembly alone in 3D, a bigger 3D view with full screen)
