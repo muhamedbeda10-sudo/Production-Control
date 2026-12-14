@@ -76,28 +76,7 @@ CREATE INDEX ix_demand_sha ON demand_files(sha256);
 CREATE TABLE lib_models (
     "model_id" TEXT NOT NULL DEFAULT '',
     "kva" TEXT NOT NULL DEFAULT '',
-    "dec_2026_qty" TEXT NOT NULL DEFAULT '',
-    "in_w48" TEXT NOT NULL DEFAULT '',
-    "assemblies" TEXT NOT NULL DEFAULT '',
-    "bodor_sheets_per_unit_eq" TEXT NOT NULL DEFAULT '',
-    "1mm" TEXT NOT NULL DEFAULT '',
-    "1.5mm" TEXT NOT NULL DEFAULT '',
-    "2mm" TEXT NOT NULL DEFAULT '',
-    "3mm" TEXT NOT NULL DEFAULT '',
-    "4mm" TEXT NOT NULL DEFAULT '',
-    "5mm" TEXT NOT NULL DEFAULT '',
-    "6mm" TEXT NOT NULL DEFAULT '',
-    "8mm" TEXT NOT NULL DEFAULT '',
-    "10mm" TEXT NOT NULL DEFAULT '',
-    "16mm" TEXT NOT NULL DEFAULT '',
-    "20mm" TEXT NOT NULL DEFAULT '',
-    "bodor_part_lines" TEXT NOT NULL DEFAULT '',
-    "profile_part_lines" TEXT NOT NULL DEFAULT '',
-    "has_fins" TEXT NOT NULL DEFAULT '',
     "status" TEXT NOT NULL DEFAULT '',
-    "gap_count" TEXT NOT NULL DEFAULT '',
-    "family" TEXT NOT NULL DEFAULT '',
-    "rev" TEXT NOT NULL DEFAULT '',
     _ord INTEGER NOT NULL,   -- row position in the CSV file
     _fmt TEXT,               -- NULL, or JSON {q, eol} when the row is quoted / ended unlike the file
     PRIMARY KEY ("model_id")
@@ -168,20 +147,6 @@ CREATE TABLE lib_machines (
 );
 CREATE UNIQUE INDEX ux_lib_machines_ord ON lib_machines(_ord);
 
--- 02_Machines/sheet_cut_times.csv
-CREATE TABLE lib_cut_times (
-    "thk_mm" TEXT NOT NULL DEFAULT '',
-    "cut_speed_m_min" TEXT NOT NULL DEFAULT '',
-    "pierce_s" TEXT NOT NULL DEFAULT '',
-    "min_per_sheet_1220x2440" TEXT NOT NULL DEFAULT '',
-    "source" TEXT NOT NULL DEFAULT '',
-    "confidence" TEXT NOT NULL DEFAULT '',
-    _ord INTEGER NOT NULL,   -- row position in the CSV file
-    _fmt TEXT,               -- NULL, or JSON {q, eol} when the row is quoted / ended unlike the file
-    PRIMARY KEY ("thk_mm")
-);
-CREATE UNIQUE INDEX ux_lib_cut_times_ord ON lib_cut_times(_ord);
-
 -- 02_Machines/fin_capacity.csv
 CREATE TABLE lib_fin_capacity (
     "band_id" TEXT NOT NULL DEFAULT '',
@@ -226,7 +191,6 @@ INSERT INTO lib_tables (table_id, sql_table, csv_path, key_cols, key_unique, kin
     ('parts', 'lib_parts', '10_TX_Library/tx_cut_parts.csv', '["part_id"]', 1, 'library'),
     ('gaps', 'lib_gaps', '10_TX_Library/tx_gaps.csv', '["BOM (model)", "fb"]', 0, 'library'),
     ('machines', 'lib_machines', '02_Machines/machines.csv', '["machine_id"]', 1, 'library'),
-    ('cut_times', 'lib_cut_times', '02_Machines/sheet_cut_times.csv', '["thk_mm"]', 1, 'library'),
     ('fin_capacity', 'lib_fin_capacity', '02_Machines/fin_capacity.csv', '["band_id"]', 1, 'library'),
     ('app_runs', 'app_runs', '97_App/data/app_runs.csv', '["run_id"]', 1, 'app');
 

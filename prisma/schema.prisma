@@ -1215,24 +1215,12 @@ model FeatureFlag {
 
 /// A transformer model (BOM) the planner plans: tx_models.csv.
 model LibModel {
-  modelId            String   @id
-  ord                Int
-  kva                Decimal?
-  decQty             Int?
-  inW48              String?
-  assemblies         String?
-  bodorSheetsPerUnit Decimal?
-  // 1220x2440 sheets per unit by thickness: {"3mm": 1.414, ...} (the file's thickness columns)
-  sheetsByThk        Json     @default("{}")
-  bodorPartLines     Int?
-  profilePartLines   Int?
-  hasFins            String?
-  status             String?
-  gapCount           Int?
-  family             String?
-  rev                String?
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  modelId   String   @id
+  ord       Int
+  kva       Decimal?
+  status    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([ord])
 }
@@ -1283,19 +1271,6 @@ model LibGap {
 
   @@index([modelId])
   @@index([ord])
-}
-
-/// A sheet's cutting minutes on the Bodors by thickness: sheet_cut_times.csv.
-model LibSheetCutTime {
-  thkMm        Decimal    @id
-  ord          Int
-  cutSpeedMMin Decimal
-  pierceS      Decimal
-  minPerSheet  Decimal
-  source       String?
-  confidence   String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
 }
 
 /// A laser's own cut parameters by material class and thickness, as its Layer Setting screen shows them:

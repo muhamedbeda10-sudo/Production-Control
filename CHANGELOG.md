@@ -4,10 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Deploy notes: migration `20270104090000_drop_lib_shapes_3d` drops the Planning library's 3D shapes table and its rows: take the database backup before the merge.
+Deploy notes: migration `20270104090000_drop_lib_shapes_3d` drops the Planning library's 3D shapes table and its rows, and `20270105090000_library_unused_columns` drops Sheet cut times and 21 Models (BOM) columns: take the database backup before the merge. The planner's migration `0011_drop_cut_times` drops its old copy of Sheet cut times (`atc-planner` is rebuilt).
 
 ### Removed
 - **The 3D view left the app** (Beda 14-12: not accurate enough): Trace's BoM map has no 3D meter box or 3D transformer any more (no Map / 3D switch, Assembly pick or full screen); the Planning library's **3D shapes** table is dropped and three.js leaves the app. The map's tree, its drawer and the parts map fixes are as before. ADR 0099 (replaces 0094, 0095, 0096, 0098), #769
+- **Planning library: Sheet cut times and the unused Models (BOM) columns left** (Beda 14-12, TR): the **Sheet cut times** tab (estimated minutes per sheet by thickness, Low / Medium-Low) is gone; laser time has one source, **Laser cut parameters** (ADR 0057). The planner's Capacity tab no longer estimates Bodor hours for a plan built before the engine kept them: it shows no Bodor load and says so. **Models (BOM)** keeps model_id, kva and status, the three the build reads; Dec qty, In W48, assemblies, sheets per unit and its 11 thickness columns, part-line counts, has fins, gap count, family and rev are dropped. No plan figure moves. Migrations `20270105090000_library_unused_columns` (app) and `0011_drop_cut_times` (planner), #774
 
 ## 2026-12-14 evening (`de0ba2a`, dev `8e617fe` into master: Routing for the three lines, transformers drawn in their real shapes in 3D)
 
