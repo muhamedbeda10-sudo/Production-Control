@@ -151,7 +151,7 @@ vi.mock("@/lib/server/googleSheets", async (orig) => ({
 
 import { reportFor, saveInputs, saveMtrRows, trackingInputs } from "@/lib/server/tracking";
 import { mtrFromBody, mtrKeyOf } from "@/lib/tracking/mtrSync";
-import { toRows } from "@/lib/tracking/inputs";
+import { inputsOfFile, toRows } from "@/lib/tracking/inputs";
 import { dashView } from "@/lib/tracking/dashboard";
 import { isoOf } from "@/lib/domain/dates";
 import type { TrackInputs } from "@/lib/tracking/engine";
@@ -652,7 +652,7 @@ describe("the route", () => {
 describe("after a write, the report is recomputed at once (the Dashboard's 'Supplied to Area 2')", () => {
   it("drops the cache and loads the new rows straight away; the next screen's run counts them", async () => {
     // the planning sheet's last state (the real inputs: 9,241 MTR rows) in the database
-    const inp = JSON.parse(gunzipSync(readFileSync(path.join(process.cwd(), "data/tracking/sheet-final-2026-12-09.json.gz"))).toString("utf8")) as TrackInputs;
+    const inp: TrackInputs = inputsOfFile(JSON.parse(gunzipSync(readFileSync(path.join(process.cwd(), "data/tracking/sheet-final-2026-12-09.json.gz"))).toString("utf8")));
     const { meta, rows } = toRows(inp);
     h.settings = inp.settings;
     h.db.rows = rows.map((r, i) => ({ id: i + 1, tab: r.tab, rowNo: r.rowNo, cells: r.cells, origin: "sheet" }));

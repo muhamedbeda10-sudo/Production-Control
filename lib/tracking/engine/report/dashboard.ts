@@ -3,12 +3,14 @@
 import { paperPieces } from "../../../domain/rules/partNumbers";
 import { N, blank, eq, isNum, lc, stableSort, str, trimS, fmtInt, type Cell, type Grid, type Row } from "../values";
 import { fmtDM } from "../dates";
-import { LVP, MBP, MB_PRESS, SHOT, STAGES, STAGES4, TXP, planStageOf } from "../layout";
+import { LVP, MBP, SHOT, STAGES, STAGES4, TXP, planStageOf } from "../layout";
+import type { Routing } from "../../../domain/rules/routing";
 import { bandPQ, bandRows, onLine, pcsCell, pctTxt, DASH_DEL, DONE_W, dashPad } from "./format";
 import type { OrderStage, Order, Sums, Rows, UnitField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress, Shift, ReportDay, LogView, DashLine, DashStageShares, DashHeat, DashHeatRow, DashDelayedList, DashDelayedMo } from "../types";
 import type { InputRecords } from "../inputs/tables";
 
 export interface DashboardReportDeps extends ReportDay, LogView {
+  routing: Routing;
   HEAD6: string[];
   I: InputRecords;
   LN3: [string, string[]][];
@@ -52,7 +54,7 @@ export interface DashboardReportDeps extends ReportDay, LogView {
 export const dashLineOf = (ls: readonly string[]): DashLine => (ls[0] === 'TX' ? 'TX' : ls[0] === 'MB' ? 'MB' : 'LV');
 
 export function dashboardReport(ctx: DashboardReportDeps) {
-  const { HEAD6, I, LN3, MB_CUT_PARTS, RD, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, log, logIJ, logX, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, rdNum, so, srcDelivery, srcDept, tgtOrBlank, workedToday } = ctx;
+  const { HEAD6, I, LN3, MB_CUT_PARTS, RD, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, log, logIJ, logX, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, rdNum, routing, so, srcDelivery, srcDept, tgtOrBlank, workedToday } = ctx;
 
   // One row per part the MO has; TODAY stages, then DONE TO DATE stages side by side (same look for TX, MB, LV; Beda 05-12 11:07).
   function partSection(title: string, ls: string[], parts: string[], stages: string[], label?: Record<string, string>) {
@@ -125,7 +127,7 @@ export function dashboardReport(ctx: DashboardReportDeps) {
       let done = 0, need = 0;
       const rs = str(planStageOf(s)); // MB press = the Bending slot of BODY / BOTT (planStageOf)
       const v = items.map(function (p): Cell {
-        if (tl === 'MB' && (s === 'Pressing' ? !MB_PRESS[lc(p)] : (s === 'Bending' && MB_PRESS[lc(p)]))) return '-';
+        if (tl === 'MB' && (s === 'Pressing' ? !routing.pressed('MB', p) : (s === 'Bending' && routing.pressed('MB', p)))) return '-';
         const on = ls.filter(function (l) { return combos[lc(l + '|' + rs + '|' + p)]; }); if (!on.length) return '-';
         let q = 0, lefts: PartsProgress['left'] = [];
         on.forEach(function (l) { q += lineShift(l, rs, p, SHF || '*'); });

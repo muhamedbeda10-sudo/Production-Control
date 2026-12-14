@@ -13,6 +13,8 @@ import { attCells, attIssues, factoryNow, intakeVocab, logCells, logIssues, type
 import { namesOrder } from "@/lib/tracking/paperChecks";
 import { moLines, OFF_LINE, offLine, paperRowLine } from "@/lib/tracking/paperLine";
 import { extraCells, extraIssues, type ExtraDraft } from "@/lib/tracking/extraWork";
+import { offRouteOf } from "@/lib/tracking/routingCheck";
+import { routingOf } from "@/lib/domain/rules/routing";
 
 // Recording papers: the rows a person checked become Log / Attendance rows of the engine's inputs (TrackRow, origin
 // "app"). Rows come in through the API's card (lib/server/ai/tools/recordActions.ts, ADR 0061; Record papers left the
@@ -65,12 +67,16 @@ export async function checkPaperRows(log: readonly LogDraft[], att: readonly Att
 }
 
 /** What only needs a look on each production row (machine, MO, FG or part not in the lists, counted as pieces only,
- *  hard to read): kept with the row, never a refusal (brief 03). The same check the refusals above come from. */
+ *  hard to read, off its part's route: #762): kept with the row, never a refusal (brief 03). The same check the refusals
+ *  above come from. */
 export async function paperRowWarnings(log: readonly LogDraft[]): Promise<string[][]> {
   const inp = log.length ? await trackingInputs() : null;
   if (!inp) return log.map(() => []);
-  const vocab = intakeVocab(inp), now = factoryNow(new Date());
-  return log.map((r) => logIssues(r, vocab, now).warn);
+  const vocab = intakeVocab(inp), now = factoryNow(new Date()), routing = routingOf(inp.settings.routing), mos = moLines(inp);
+  return log.map((r) => {
+    const off = offRouteOf(routing, { ...r, line: paperRowLine(r, mos) });
+    return [...logIssues(r, vocab, now).warn, ...(off ? [`off route: ${off}`] : [])];
+  });
 }
 
 /** How rows came in when no paper is named: `source` = where they were read from (a WhatsApp waiting paper, the API). */

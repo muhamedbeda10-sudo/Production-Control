@@ -1,7 +1,8 @@
 // The stage rows of every MO: one OrderStage per MO x component x stage of the plans, with the opening typed for it;
 // new orders get theirs from the model (H5 S2).
 import { N, col, eq, isNum, lc, str, type Cell } from "./values";
-import { LINES, noStage, type Line } from "./layout";
+import { LINES, type Line } from "./layout";
+import type { Routing } from "../../domain/rules/routing";
 import type { OrderStage, Order } from "./types";
 import type { StageRow } from "./inputs/tables";
 
@@ -11,11 +12,12 @@ export interface OrderStagesOfDeps {
   newKeys: Record<Line, [number, Cell][]>;
   orderByKey: Record<string, Order>;
   perUnit: Record<string, Cell>;
+  routing: Routing;
   stageIn: StageRow[];
 }
 
 export function orderStagesOf(ctx: OrderStagesOfDeps) {
-  const { newKeys, orderByKey, perUnit, stageIn } = ctx;
+  const { newKeys, orderByKey, perUnit, routing, stageIn } = ctx;
   // ---------- Calc rows (static map + generated rows for new orders) ----------
   let calc: OrderStage[] = [];
   stageIn.forEach(function (c) { calc.push({ moKey: c.moKey, planTab: c.tab, planCol: c.planCol, stage: c.stage, part: c.part, openingCell: c.opening } as OrderStage); });
@@ -33,10 +35,10 @@ export function orderStagesOf(ctx: OrderStagesOfDeps) {
   });
   // rows of deleted plan rows drop out; so does a component the plan marks as not needed ('-' / 'OSP' typed in its cell,
   // also when typed after the MO got its Calc rows): it never counts in Done, Achievement or the stage units
-  const naCells: [Order, number][] = []; // [order, plan column] of the cells a part never passes (NO_STAGE): written as '-'
+  const naCells: [Order, number][] = []; // [order, plan column] of the cells a part never passes (its routing has no such stage): written as '-'
   calc = calc.filter(function (c) {
     const o = orderByKey[lc(c.moKey)]; if (!o) return false;
-    if (noStage(o.tab, c.part, c.stage)) { if (isNum(c.planCol)) naCells.push([o, c.planCol]); return false; }
+    if (routing.noStage(o.line, c.part, c.stage)) { if (isNum(c.planCol)) naCells.push([o, c.planCol]); return false; }
     const v = isNum(c.planCol) ? col(o.row, c.planCol) : ''; return v !== '-' && v !== 'OSP';
   });
   calc.forEach(function (c) {

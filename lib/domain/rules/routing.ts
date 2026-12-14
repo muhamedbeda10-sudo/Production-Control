@@ -1,0 +1,184 @@
+// Routing (#762): the steps each component of a plan line passes, in order, with the machines a paper may name for each
+// step and the step the component is finished at; a part (Parts #) whose route differs has steps of its own. The one
+// source of a component's stages: the engine reads which stages it passes (`noStage`), where it is finished
+// (`finishOf`) and whether it is pressed (`pressed`) from it, and the papers are checked against it (`offRoute`). The
+// rows are Planning library › Factory settings › Routing (`LibRouting`); `DEFAULT_ROUTING` is the seed the table started
+// from and what an old inputs export (no routing table) reads. Pure, imports nothing.
+
+/** The meter box's welding steps (Beda 05-12): only Grinding (or a plain 'Welding') moves the plan's Weld column. */
+export const MB_WSTEPS = ["Stud Welding", "Spot Welding", "Assembly Welding", "Full Welding", "Grinding"];
+/** Its own recorded stage (Beda 06-12): reported, never moves a plan column. */
+export const SHOT = "Shot Blasting";
+/** Every stage a paper records, in the order the work goes (the one list; papers and routing steps name these): the plan
+ *  stages, a meter box's Pressing and welding steps, and Shot Blasting. */
+export const RECORD_STAGES = ["Cutting", "Bending", "Pressing", "Welding", ...MB_WSTEPS, SHOT, "Painting", "Delivery"];
+/** The meter-box welding step a stage names ('' when it is none). */
+export const isWStep = (s: unknown): string => MB_WSTEPS.find((w) => String(s).toLowerCase() === w.toLowerCase()) ?? "";
+const isText = (s: unknown, w: string): boolean => typeof s === "string" && s.toLowerCase() === w.toLowerCase();
+/** The plan stage a recorded stage moves (the one map, #276): a meter box's Pressing its Bending slot, its Grinding its
+ *  Welding; any other stage itself. */
+export const planStageOf = <T>(s: T): T | "Bending" | "Welding" => (isText(s, "Pressing") ? "Bending" : isWStep(s) === "Grinding" ? "Welding" : s);
+
+/** The plan lines routing is kept for (the engine's words; USS and PSS are the LV panels). */
+export const ROUTING_LINES = ["TX", "MB", "USS", "PSS"] as const;
+
+/** One step of a route: a component's (`partNo` null) or one part's of it (its Parts #, the same on every map of the
+ *  line: a meter box's DMB and SMB maps number their parts alike). `machines`: the paper machine names allowed, comma
+ *  separated ('' = any, or by hand). `finish`: the component is complete after this step. */
+export interface RouteStep {
+  line: string; component: string; partNo: number | null; step: number; stage: string; machines: string; finish: boolean; note: string;
+}
+
+/** A paper row as the route check reads it: its line (TR / TX, LV, USS, PSS, MB), component, Parts # (none = the
+ *  component), stage and machine as written. */
+export interface RoutedRow { line: string; component: string; partNos: readonly number[]; stage: string; machine: string }
+
+export interface Routing {
+  readonly steps: readonly RouteStep[];
+  /** A component that has a route and no step moving this plan stage (a meter box's Glass is never welded): the stage
+   *  has no row of it. A component with no route passes every stage. */
+  noStage(line: unknown, component: unknown, planStage: unknown): boolean;
+  /** The plan stage a component is finished at: its finish step's; '' when its route has none (not made here: the
+   *  transformer's Mono Frame, Drain Valve); Painting for a component with no route. */
+  finishOf(line: unknown, component: unknown): string;
+  /** Its route presses it: its Pressing step takes the plan's Bending slot (the meter box's BODY and BOTT). */
+  pressed(line: unknown, component: unknown): boolean;
+  /** The step a part takes at a stage: its own step, else its component's; the stage as written first, else a step
+   *  moving the same plan stage (a box's Bending is its Pressing, a plain Welding its Grinding). Null: off its route. */
+  stepFor(line: unknown, component: unknown, partNo: number | null, stage: unknown): RouteStep | null;
+  /** Why a paper row is off its route (a stage it does not pass, a machine its step does not use), else null; a row of
+   *  a component with no route, or with no stage, is never off route. */
+  offRoute(r: RoutedRow): string | null;
+}
+
+const key = (x: unknown) => String(x ?? "").trim().toLowerCase();
+/** The routing lines a line word reads: TR is the engine's TX, LV its two panels. */
+export function routingLines(line: unknown): string[] {
+  const l = key(line).toUpperCase();
+  return l === "TR" ? ["TX"] : l === "LV" ? ["USS", "PSS"] : [l];
+}
+/** A machine cell as its names: a paper may write two ("B5-23 / B5-22"). */
+export const machineNames = (m: string): string[] => m.split(/[,/]/).map((x) => x.trim()).filter(Boolean);
+
+export function routingOf(steps: readonly RouteStep[]): Routing {
+  const comp = new Map<string, RouteStep[]>(), part = new Map<string, RouteStep[]>();
+  for (const s of [...steps].sort((a, b) => a.step - b.step)) {
+    const k = `${key(s.line)}|${key(s.component)}`, m = s.partNo === null ? comp : part, mk = s.partNo === null ? k : `${k}|${s.partNo}`;
+    m.set(mk, [...(m.get(mk) ?? []), s]);
+  }
+  const compSteps = (line: unknown, component: unknown): RouteStep[] | undefined => {
+    for (const l of routingLines(line)) { const s = comp.get(`${key(l)}|${key(component)}`); if (s) return s; }
+    return undefined;
+  };
+  const pick = (list: readonly RouteStep[] | undefined, stage: unknown): RouteStep | null => {
+    if (!list) return null;
+    return list.find((s) => key(s.stage) === key(stage)) ?? list.find((s) => key(planStageOf(s.stage)) === key(planStageOf(stage))) ?? null;
+  };
+  const stepIn = (line: string, component: unknown, partNo: number | null, stage: unknown): RouteStep | null => {
+    const k = `${key(line)}|${key(component)}`;
+    return (partNo !== null ? pick(part.get(`${k}|${partNo}`), stage) : null) ?? pick(comp.get(k), stage);
+  };
+  const known = (line: string, component: unknown) => comp.has(`${key(line)}|${key(component)}`)
+    || [...part.keys()].some((k) => k.startsWith(`${key(line)}|${key(component)}|`));
+
+  function offIn(line: string, r: RoutedRow): string | null {
+    const wrote = machineNames(r.machine).map(key);
+    for (const n of r.partNos.length ? r.partNos : [null]) {
+      const who = `${r.component}${n === null ? "" : ` #${n}`}`, s = stepIn(line, r.component, n, r.stage);
+      if (!s) return `${r.stage} is not on the route of ${who}`;
+      const may = machineNames(s.machines).map(key);
+      const bad = may.length ? wrote.filter((m) => !may.includes(m)) : [];
+      if (bad.length) return `${r.machine} is not a ${s.stage} machine of ${who} (its route: ${s.machines})`;
+    }
+    return null;
+  }
+
+  return {
+    steps,
+    noStage(line, component, planStage) {
+      const s = compSteps(line, component);
+      return !!s && !s.some((x) => key(planStageOf(x.stage)) === key(planStage));
+    },
+    finishOf(line, component) {
+      const s = compSteps(line, component);
+      if (!s) return "Painting";
+      const f = s.find((x) => x.finish);
+      return f ? String(planStageOf(f.stage)) : "";
+    },
+    pressed(line, component) { return !!compSteps(line, component)?.some((x) => key(x.stage) === "pressing"); },
+    stepFor(line, component, partNo, stage) {
+      for (const l of routingLines(line)) { const s = stepIn(l, component, partNo, stage); if (s) return s; }
+      return null;
+    },
+    offRoute(r) {
+      if (!r.stage.trim() || !r.component.trim()) return null;
+      const lines = routingLines(r.line).filter((l) => known(l, r.component));
+      if (!lines.length) return null;
+      // off route only when it is off every line it may be (an LV row: USS or PSS)
+      let why: string | null = null;
+      for (const l of lines) { const w = offIn(l, r); if (!w) return null; why = why ?? w; }
+      return why;
+    },
+  };
+}
+
+// ---- the seed (#762): the engine's rules as they were (which stages, the press, the finishing stage), the MB forms of
+// 14-12 (per code: the box and bottom cover Blanking -> MB Press, brackets GF / Blanking -> B5 benders) and the machines
+// the papers named up to 14-12 ----
+type Seed = [stage: string, machines?: string, finish?: boolean, note?: string];
+const TX_CUT = "Bodor 1 (B4-09), Bodor 2 (B4-10), Hegstar, Saw, GF";
+const TX_BEND = "B5-24, B5-26";
+const txPainted: Seed[] = [["Cutting", TX_CUT, false, "the machine of each part: Planning library › Cut parts (machine)"], ["Bending", TX_BEND], ["Welding"], [SHOT], ["Painting", "", true], ["Delivery", "", false, "to Area 2 (MTR)"]];
+const LV_CUT = "Punch 1, Punch 2, Punch 3, B4-05, B4-06";
+
+const SEED: Record<string, Record<string, Seed[]>> = {
+  TX: {
+    "Core": [["Cutting", TX_CUT, false, "the machine of each part: Planning library › Cut parts (machine)"], ["Bending", TX_BEND], ["Welding", "", true, "the core frame is finished at welding"], [SHOT], ["Painting"], ["Delivery", "", false, "to Area 2 (MTR)"]],
+    "Top Cover": txPainted, "Tank": txPainted, "Cable Box": txPainted, "Mono Box": txPainted, "Arrester Bracket": txPainted,
+    "Fins": [["Welding", "Fin machine", true, "folded on the fin machine"], ["Delivery", "", false, "to Area 2 (MTR)"]],
+    "Mono Frame": [[SHOT, "", false, "not made in the tracked area: pieces only"], ["Painting", "", false, "pieces only"], ["Delivery", "", false, "to Area 2 (MTR)"]],
+    "Drain Valve": [["Delivery", "", false, "not made in the tracked area"]],
+  },
+  MB: {
+    "BODY": [["Cutting", "Blanking, GF"], ["Pressing", "MB Press", false, "the box; its brackets are bent (their own steps)"], ["Stud Welding", "", false, "auto stud machine or by hand"], ["Spot Welding"], ["Assembly Welding", "", false, "wire mesh, assembly (by hand or the robot)"], ["Full Welding", "", false, "corners"], ["Grinding", "", false, "moves the plan's Weld column"], ["Painting", "", true], ["Delivery"]],
+    "BOTT": [["Cutting", "Blanking, GF"], ["Pressing", "MB Press", false, "the bottom cover; its width member is bent"], ["Spot Welding"], ["Assembly Welding", "", false, "wire mesh"], ["Full Welding", "", false, "Bottom B welding"], ["Grinding", "", false, "moves the plan's Weld column"], ["Painting", "", true], ["Delivery"]],
+    "M. D.": [["Cutting", "Blanking, GF"], ["Bending", "B5-19, B5-23, B5-28, B5-29"], ["Stud Welding"], ["Spot Welding"], ["Full Welding", "", false, "corners (by hand or the robot)"], ["Grinding", "", false, "moves the plan's Weld column"], ["Painting", "", true], ["Delivery"]],
+    "IN. D. T": [["Cutting", "GF, Punch 3, Punching"], ["Bending", "B5-22, B5-23, B5-28, B5-29"], ["Stud Welding"], ["Assembly Welding", "", false, "hinges, lock"], ["Grinding", "", false, "moves the plan's Weld column"], ["Painting", "", true], ["Delivery"]],
+    "IN. D. B": [["Cutting", "GF, Punch 3, Punching"], ["Bending", "B5-22, B5-23, B5-25, B5-28"], ["Stud Welding"], ["Assembly Welding", "", false, "hinges"], ["Grinding", "", false, "moves the plan's Weld column"], ["Painting", "", true], ["Delivery"]],
+    "HNG COV": [["Cutting", "GF, Blanking"], ["Bending", "B5-19, B5-21, B5-22"], ["Stud Welding"], ["Full Welding"], ["Grinding", "", false, "moves the plan's Weld column"], ["Painting", "", true], ["Delivery"]],
+    "Glass": [["Cutting", "Blanking, GF"], ["Bending", "B5-21, B5-23"], ["Painting", "", true, "never welded"], ["Delivery"]],
+    "Aluminum": [["Cutting", "Punch 4 (SMB doors), Punching"], ["Bending", "B5-21, B5-23, B5-26"], ["Painting", "", true, "never welded"], ["Delivery"]],
+  },
+};
+const LV_SEED: Record<string, Seed[]> = {
+  "ENCLOSURE": [["Cutting", LV_CUT], ["Bending"], ["Welding"], ["Painting", "", true], ["Delivery"]],
+  "SKID BASE": [["Cutting", LV_CUT], ["Bending"], ["Welding"], ["Painting", "", true], ["Delivery"]],
+};
+const BRACKET: Seed[] = [["Cutting", "GF, Blanking"], ["Bending", "B5-19, B5-22, B5-23, B5-28", false, "bent as pieces, welded with the box"]];
+/** A meter box part's own steps (MB forms rev 3, 14-12): the steps it takes before it goes with its component. */
+const MB_PARTS: [component: string, partNo: number, steps: Seed[]][] = [
+  ["BODY", 1, [["Cutting", "Blanking", false, "box blank 402-07-MB-00072 / 00083"], ["Pressing", "MB Press", false, "pressed 401-01-MB-00009 / 00008"]]],
+  ["BODY", 2, [["Cutting", "Blanking", false, "top plate, for the press"], ["Pressing", "MB Press"]]],
+  ...[3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n): [string, number, Seed[]] => ["BODY", n, BRACKET]),
+  ["BODY", 13, [["Cutting", "GF", false, "door stopper bracket-3: not bent"]]],
+  ["BOTT", 1, [["Cutting", "Blanking", false, "bottom cover blank 402-07-MB-00076 / 00065"], ["Pressing", "MB Press", false, "pressed 401-01-MB-00010 / 00007"]]],
+  ["BOTT", 2, [["Cutting", "GF"], ["Bending", "B5-19, B5-22, B5-23", false, "bottom width member"]]],
+  ["M. D.", 1, [["Cutting", "Blanking", false, "main door"], ["Bending", "B5-29"]]],
+  ["M. D.", 2, [["Cutting", "GF", false, "door stopper bracket-2"], ["Bending", "B5-19, B5-28"]]],
+  ["IN. D. T", 1, [["Cutting", "GF, Punch 3"], ["Bending", "B5-22, B5-23, B5-29"]]],
+  ["IN. D. T", 2, [["Cutting", "GF", false, "lock spacer: not bent"]]],
+  ["IN. D. B", 1, [["Cutting", "GF, Punch 3"], ["Bending", "B5-22, B5-25, B5-28"]]],
+];
+
+const rowsOf = (line: string, component: string, partNo: number | null, seed: readonly Seed[]): RouteStep[] =>
+  seed.map(([stage, machines = "", finish = false, note = ""], i) => ({ line, component, partNo, step: i + 1, stage, machines, finish, note }));
+
+/** The seed: the routing the table started from (the engine's rules up to #762), and what an old export reads; a
+ *  component's own parts follow it. */
+export const DEFAULT_ROUTING: readonly RouteStep[] = [
+  ...Object.entries(SEED).flatMap(([line, comps]) => Object.entries(comps).flatMap(([c, s]) => [
+    ...rowsOf(line, c, null, s),
+    ...(line === "MB" ? MB_PARTS.filter(([pc]) => pc === c).flatMap(([, n, ps]) => rowsOf(line, c, n, ps)) : []),
+  ])),
+  ...["USS", "PSS"].flatMap((line) => Object.entries(LV_SEED).flatMap(([c, s]) => rowsOf(line, c, null, s))),
+];

@@ -3,6 +3,7 @@
 // `cells` its values exactly as the engine reads them. Pure: no database here (lib/server/tracking.ts reads and writes).
 import type { Cell, Grid, TrackInputs } from "./engine";
 import { settingsFromLists, type TrackSettings } from "./engine/inputs/tables";
+import { DEFAULT_ROUTING } from "@/lib/domain/rules/routing";
 import { settingsOfTables, type PlantSettingsRows } from "./plantSettings";
 
 /** The input tabs, by the key a row is stored under. (The plant's settings are tables of their own, ADR 0083: the
@@ -81,10 +82,11 @@ export function inputsOfFile(raw: TrackInputs | (Omit<TrackInputs, "settings"> &
   if ("rows" in raw && "meta" in raw) {
     // the server's export (DEPLOY.md) carries the settings tables' rows as stored: read as the app reads them
     const lists = raw.rows.filter((r) => r.tab === LISTS_TAB && counted(r)).sort((a, b) => a.rowNo - b.rowNo).map((r) => r.cells);
-    const settings = raw.settingsRows ? settingsOfTables(raw.settingsRows) : settingsFromLists(lists);
+    // an export from before routing (#762) has none: it reads the seed, the rules the engine held then
+    const settings = raw.settingsRows ? settingsOfTables({ ...raw.settingsRows, routing: raw.settingsRows.routing ?? DEFAULT_ROUTING }) : settingsFromLists(lists);
     return fromRows({ ...raw.meta, rd: raw.meta.rd ?? "" }, raw.rows as InputRow[], settings);
   }
-  if ("settings" in raw) return raw;
+  if ("settings" in raw) return raw.settings.routing ? raw : { ...raw, settings: { ...raw.settings, routing: DEFAULT_ROUTING } };
   const { lists, ...rest } = raw;
   return { ...rest, settings: settingsFromLists(lists) };
 }

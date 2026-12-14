@@ -3,6 +3,7 @@
 import { lc, str, trimS, type Cell } from "./values";
 import type { Route } from "./types";
 import type { TrackSettings } from "./inputs/tables";
+import { routingOf } from "../../domain/rules/routing";
 
 export interface SettingsOfDeps {
   settings: TrackSettings;
@@ -30,5 +31,7 @@ export function settingsOf(ctx: SettingsOfDeps) {
   }
   // bk: a bomKey
   function routeOf(bk: string, part: Cell): Route | null { return bk ? ROUTE[bk.slice(bk.indexOf('|') + 1) + '|' + lc(str(part))] : null; }
-  return { perUnit, txParts, lvParts, mtrMap, routeOf, target, weekend };
+  // routing (#762): the stages each component passes, where it is finished, whether it is pressed
+  const routing = routingOf(settings.routing);
+  return { perUnit, txParts, lvParts, mtrMap, routeOf, routing, target, weekend };
 }

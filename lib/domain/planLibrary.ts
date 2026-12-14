@@ -2,13 +2,14 @@
 // minutes by thickness, each laser's cut parameters (#493, ADR 0057) and the fin machine's rate by kVA. They live in the app's database. The planner reads them
 // back as its library CSVs (`GET /api/planning/library`), cell for cell as the files were, so its engine is untouched.
 // Beside them the factory's settings the engine reads (ADR 0083, #629: once the sheet's Lists tab): departments and the
-// papers they send, paper machine names, line targets, components, MTR items, paper BoM corrections. No planner file
+// papers they send, paper machine names, line targets, components, MTR items, paper BoM corrections, routing (#762). No planner file
 // (`file` null), the same editor, review and Change history.
 // Each table is described once here: the file, its columns in the file's order, the field each is kept in, and how a
 // cell reads and is written. Import, export, the checks and the screen all read these specs.
 import { csvCell, parseCsv } from "./csv";
 import { SHOP_LINES } from "./lines";
 import { AT_CELL, HOLES_CELL, OUTLINE_CELL, SHAPE_FRAMES, SHAPE_PLANES } from "./drawnShape";
+import { RECORD_STAGES, ROUTING_LINES } from "./rules/routing";
 
 export { parseCsv };
 
@@ -42,7 +43,7 @@ export interface LibColumn {
 }
 
 export type LibTableId = "models" | "parts" | "shapes" | "gaps" | "cutTimes" | "laserParams" | "finRates"
-  | "depts" | "deptPapers" | "paperMachines" | "lineTargets" | "components" | "mtrItems" | "bomRoutes";
+  | "depts" | "deptPapers" | "paperMachines" | "lineTargets" | "components" | "mtrItems" | "bomRoutes" | "routing";
 
 /** The two groups of tables: the planner's files, and the factory's settings the engine reads (ADR 0083). */
 export type LibGroup = "planner" | "settings";
@@ -56,7 +57,7 @@ export interface LibTableSpec {
   group?: LibGroup;
   /** The Prisma model. */
   model: "LibModel" | "LibCutPart" | "LibShape3d" | "LibGap" | "LibSheetCutTime" | "LibLaserCutParam" | "LibFinRate"
-    | "PlantDept" | "PlantDeptPaper" | "PaperMachine" | "LineTarget" | "LibComponent" | "LibMtrItem" | "LibBomRoute";
+    | "PlantDept" | "PlantDeptPaper" | "PaperMachine" | "LineTarget" | "LibComponent" | "LibMtrItem" | "LibBomRoute" | "LibRouting";
   /** The field that keeps the rows' order, a new row last (null: the order they were added in). */
   order: "ord" | "sortOrder" | null;
   /** The field that names a row (null: a row is its place in the file). */
@@ -67,6 +68,8 @@ export interface LibTableSpec {
   machineField?: string;
   /** Read one model (BoM) at a time on the screen: its rows name one (`modelId`). */
   byModel?: boolean;
+  /** The field of a `oneOf` column the screen picks the rows by (Routing: its plan line). */
+  pickBy?: string;
   columns: readonly LibColumn[];
 }
 
@@ -185,6 +188,16 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
   {
     id: "bomRoutes", title: "Paper BoM corrections", file: null, model: "LibBomRoute", key: null, unique: ["bom", "component", "mo"], order: null,
     columns: [t("BoM on the paper", "bom", true), t("Component", "component", true), t("MO", "mo", true), { ...t("Decided", "decided"), blank: "" }],
+  },
+  {
+    // Routing (#762): the engine reads each component's stages, its finishing stage and its press from here; a paper
+    // off its part's route is flagged (lib/domain/rules/routing.ts)
+    id: "routing", title: "Routing", file: null, model: "LibRouting", key: null, unique: ["line", "component", "partNo", "step"], order: null, pickBy: "line",
+    columns: [
+      { ...t("Plan line", "line", true), oneOf: ROUTING_LINES }, t("Component", "component", true), n("Parts # (blank = the component)", "partNo", "int", false, 1),
+      n("Step", "step", "int", true, 1), { ...t("Stage", "stage", true), oneOf: RECORD_STAGES }, { ...t("Machines (as papers write them)", "machines"), blank: "" },
+      yes("Finished here", "finish"), { ...t("Note", "note"), blank: "" },
+    ],
   },
 ];
 

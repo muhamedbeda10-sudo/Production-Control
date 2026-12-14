@@ -2,7 +2,8 @@
 // effects on the MO stages (TX bending = cutting, D148; tank painted = fins welded, D131), part-level buckets for records
 // of some parts only (D098), and the review text of each record (H5 S2).
 import { addTo, blank, ceil, col, eq, isNum, lc, stableSort, str, trimS, type Cell } from "./values";
-import { MB_PRESS, PLAN, SHOT, isWStep, planStageOf, type Line } from "./layout";
+import { PLAN, SHOT, isWStep, planStageOf, type Line } from "./layout";
+import type { Routing } from "../../domain/rules/routing";
 import { invalidComponents } from "../../domain/rules/mapIntegrity";
 import { MB_PIECES, mbKindOfProduct, mbPiecesOfPlanPart, type MbKind } from "../../domain/rules/meterBoxPieces";
 import { productionRecords } from "./inputs/tables";
@@ -24,11 +25,12 @@ export interface LogRecordsOfDeps extends ReportDay {
   inp: TrackInputs;
   lvParts: Record<string, 1>;
   orders: Order[];
+  routing: Routing;
   txParts: Record<string, 1>;
 }
 
 export function logRecordsOf(ctx: LogRecordsOfDeps) {
-  const { I, RD, calc, heldTo, fgTab, inp, lvParts, orders, rdNum, txParts } = ctx;
+  const { I, RD, calc, heldTo, fgTab, inp, lvParts, orders, rdNum, routing, txParts } = ctx;
 
   // ---------- Lists E: FG list (the orders' FGs: a cancelled order's is not in the plan, ADR 0081) ----------
   const fgSeen: Record<string, 1> = {}; let fgList: Cell[] = [];
@@ -97,7 +99,7 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
       if (I === '✓' && x.bom && isTX && boms && !boms[lc(x.bom)]) I = '⚠ BOM not in plan for this FG';
       if (I === '✓' && x.bom && x.order && x.order.bom && !eq(x.order.bom, x.bom)) I = '⚠ BOM differs from the MO (' + x.order.bom + ')';
       if (I === '✓' && ws && !isMB) I = '⚠ ' + ws + ' is a meter-box stage: use Welding';
-      if (I === '✓' && lr.press && !(isMB && MB_PRESS[lc(str(F))])) I = '⚠ Pressing is only for meter-box BODY / BOTT: use Bending';
+      if (I === '✓' && lr.press && !(isMB && routing.pressed('MB', F))) I = '⚠ Pressing is only for meter-box BODY / BOTT: use Bending';
       if (I === '✓' && !isNum(G)) I = '⚠ Qty is not a number';
       if (I === '✓' && !blank(x.partsNo)) { const pn = partNos(x.partsNo); if (pn === null) { x.partNos = []; I = '⚠ Parts # not readable (e.g. 1, 3-5)'; } else x.partNos = pn; }
     }

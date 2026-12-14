@@ -1,15 +1,16 @@
 // Achievement of an MO component: the average of its making stages, each capped at the need (D115, D221; H5 S2).
 import { eq, isNum, lc, str } from "./values";
-import { txFinish } from "./stages";
+import type { Routing } from "../../domain/rules/routing";
 import type { OrderStage, Order } from "./types";
 
 export interface AchievementOfDeps {
   ACH_STAGES: string[];
   calcByKey: Record<string, OrderStage[]>;
+  routing: Routing;
 }
 
 export function achievementOf(ctx: AchievementOfDeps) {
-  const { ACH_STAGES, calcByKey } = ctx;
+  const { ACH_STAGES, calcByKey, routing } = ctx;
 
   function compAch(o: Order) {
     const parts: Record<string, { t: number; n: number }> = {};
@@ -18,7 +19,7 @@ export function achievementOf(ctx: AchievementOfDeps) {
       let at = -1; for (let i = 0; i < ACH_STAGES.length; i++) if (eq(c.stage, ACH_STAGES[i])) at = i;
       if (at < 0) return;
       if (o.tab === 'TX') {
-        const fin = txFinish(c.part);
+        const fin = routing.finishOf('TX', c.part);
         if (!fin || at === 1 || at > ACH_STAGES.indexOf(fin)) return; // no making stage / bending = cutting / past its end
       }
       const k = lc(str(c.part)), p = parts[k] || (parts[k] = { t: 0, n: 0 });
