@@ -33,8 +33,10 @@ const trackerOf = (line: ProductLine, status: "" | "all") => `/tracker?${new URL
 /** A figure that opens the rows behind it. */
 const Go = ({ href, children }: { href: string; children: React.ReactNode }) => <Link prefetch={false} href={href} className="hover:underline">{children}</Link>;
 
-export function ManagementReportView({ report, day, days, today, canEdit }: {
+export function ManagementReportView({ report, day, days, today, canEdit, kpis }: {
   report: MgmtReport;
+  /** The week's and month's KPIs (a server-rendered table), shown under the day. */
+  kpis?: React.ReactNode;
   day: string;
   /** The recorded days, newest first. */
   days: string[];
@@ -63,6 +65,7 @@ export function ManagementReportView({ report, day, days, today, canEdit }: {
         <FilterSelect label="Status" value={status} onChange={setStatus} options={MGMT_STATUSES.map((s) => ({ value: s, label: STATUS_WORD[s] }))} />
       </FilterBar>
       <Note msg={msg} />
+      {kpis}
       {shown.map((l) => <LineReport key={l.summary.line} l={l} day={day} filtered={!!status} canEdit={canEdit} onEdit={(r) => { setMsg(null); setEditing(r); }}
         onDelayed={() => { setLine(l.summary.line); setStatus("Delayed"); }} />)}
       <p className="text-xs text-muted text-center">
