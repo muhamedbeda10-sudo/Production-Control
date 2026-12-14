@@ -162,7 +162,7 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
     // due day or no target is not judged.
     const open = o.status === 'In Progress' && o.planStatus !== 'Finished' && o.remaining > 0;
     o.projectedFinish = open || o.status === 'Delayed' ? projected(o) : '';
-    const due = o.tab === 'TX' ? (o.week && isNum(o.week.due) ? o.week.due : null) : (isNum(o.dueDate) ? o.dueDate : null);
+    const due = o.dueDay = o.tab === 'TX' ? (o.week && isNum(o.week.due) ? o.week.due : null) : (isNum(o.dueDate) ? o.dueDate : null);
     const mk = blank(o.mo) ? '' : o.tab + '|' + moKey(o.mo);
     o.atRisk = open && riskTo !== null && due !== null && due >= RD && due <= riskTo && isNum(o.projectedFinish) && o.projectedFinish > due && !riskSeen.has(mk);
     if (o.atRisk && mk !== '') riskSeen.add(mk);

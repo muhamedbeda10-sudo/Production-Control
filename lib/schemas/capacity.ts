@@ -17,7 +17,7 @@ export const scenarioSchema = z.object({ id: id("Invalid simulation.") });
 
 export const saveMachineCapacitySchema = z.object({ id: id("Invalid machine."), ...fields("units", "shiftsPerDay", "shiftHours", "otHours", "availPct") });
 export const saveLabourSchema = z.object(fields("pool", "mhPerDay", "note"));
-export const saveItemSchema = z.object({ id: optionalId, ...fields("targetPerDay", "name", "active", "line", "code") });
+export const saveItemSchema = z.object({ id: optionalId, ...fields("name", "active", "line", "code") });
 export const saveStepSchema = z.object({
   id: optionalId,
   itemId: optionalId,

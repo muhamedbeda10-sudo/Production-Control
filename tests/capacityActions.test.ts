@@ -63,20 +63,19 @@ describe("capacity setup actions", () => {
   });
 
   it("an item's target is a number", async () => {
-    expect(error(await saveItem(form({ id: "3", name: "Tank", targetPerDay: "x" })))).toMatch(/Target/);
-    expect(await saveItem(form({ id: "3", name: "Tank", targetPerDay: "30" }))).toEqual(DONE);
-    expect(h.prisma.capItem.update).toHaveBeenCalledWith({ where: { id: 3 }, data: { targetPerDay: 30, name: "Tank", active: true } });
+    expect(await saveItem(form({ id: "3", name: "Tank" }))).toEqual(DONE);
+    expect(h.prisma.capItem.update).toHaveBeenCalledWith({ where: { id: 3 }, data: { name: "Tank", active: true } });
   });
 
   it("a new item takes its line and code, and an unticked one goes out of use", async () => {
     h.prisma.capItem.aggregate.mockResolvedValue({ _max: { sortOrder: 3 } });
-    expect(error(await saveItem(form({ line: "XX", code: "BSS", name: "BSS panel", targetPerDay: "5" })))).toMatch(/line/);
-    expect(await saveItem(form({ line: "LV", code: "bss", name: "BSS panel", targetPerDay: "5" }))).toEqual(DONE);
-    expect(h.prisma.capItem.create).toHaveBeenCalledWith({ data: { targetPerDay: 5, name: "BSS panel", active: true, line: "LV", code: "BSS", sortOrder: 4 } });
-    const off = form({ id: "3", name: "Tank", targetPerDay: "30" });
+    expect(error(await saveItem(form({ line: "XX", code: "BSS", name: "BSS panel" })))).toMatch(/line/);
+    expect(await saveItem(form({ line: "LV", code: "bss", name: "BSS panel" }))).toEqual(DONE);
+    expect(h.prisma.capItem.create).toHaveBeenCalledWith({ data: { name: "BSS panel", active: true, line: "LV", code: "BSS", sortOrder: 4 } });
+    const off = form({ id: "3", name: "Tank" });
     off.append("active", "false");
     await saveItem(off);
-    expect(h.prisma.capItem.update).toHaveBeenLastCalledWith({ where: { id: 3 }, data: { targetPerDay: 30, name: "Tank", active: false } });
+    expect(h.prisma.capItem.update).toHaveBeenLastCalledWith({ where: { id: 3 }, data: { name: "Tank", active: false } });
   });
 
   it("a new step is checked and created on its item", async () => {

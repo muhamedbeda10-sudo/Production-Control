@@ -182,7 +182,7 @@ export interface MovedMo { mo: string; line: string; was: { done: number; status
 
 /** An MO's own figures, the line's projection left out (ADR 0062): a paper on one order moves every later order's
  *  projected finish, which is not a figure of theirs that moved. */
-const madeOf = ({ projectedFinish: _p, atRisk: _r, ...own }: OrderFigures) => own;
+const madeOf = ({ projectedFinish: _p, atRisk: _r, dueDay: _d, ...own }: OrderFigures) => own;
 
 /** Every MO whose figures differ between two runs (its complete units, status or stage figures). `status` = the plan's
  *  delivery status column, as the engine's orders have always shown here. */

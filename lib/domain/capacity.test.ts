@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  itemTargets,
   dailyCapacity, labourHoursPerDay, lvItemCode, machineHoursPerDay, parseKva, parseSimInput, routeFor, setupGaps, simulateLoad, whatIfDemands, stepRefusal, machineCapRefusal, readCapNumber, loadTone,
   trOrderDemands, workDays, lvOrderDemand, parseMix, finRateFor, withFinRate, type CapItemIn, type CapMachineIn, type CapModel, type CapStepIn,
 } from "./capacity";
@@ -340,5 +341,18 @@ describe("fin rates (ADR 0043 step 5: the planning library's, one figure with th
     const fin = (m: CapModel) => simulateLoad(m, demand, "2026-12-05", 3).resources.find((r) => r.key.includes("2"))?.loadHours;
     expect(fin(withFin([tn]))).toBe(22); // 30 / 30 a day = one 22 h day
     expect(fin(model([tn]))).toBe(26.4);
+  });
+});
+
+describe("itemTargets (ADR 0088: one line target)", () => {
+  it("gives each item its line's management target: TR assemblies the TX target, MB shared by its active items, none 0", () => {
+    const items = [
+      { id: 1, line: "TR", code: "TN", active: true }, { id: 2, line: "TR", code: "CF", active: true },
+      { id: 3, line: "LV", code: "USS", active: true }, { id: 4, line: "LV", code: "DMB", active: true },
+      { id: 5, line: "LV", code: "SMB", active: true }, { id: 6, line: "LV", code: "FP", active: true }, { id: 7, line: "LV", code: "PSS", active: false },
+    ];
+    const t = itemTargets(items, { TX: 40, USS: 3, PSS: 1, MB: 300 });
+    expect(Object.fromEntries(t)).toEqual({ 1: 40, 2: 40, 3: 3, 4: 150, 5: 150, 6: 0, 7: 0 });
+    expect(itemTargets(items, {}).get(1)).toBe(0);
   });
 });
