@@ -34,7 +34,7 @@ export default async function PlanLibraryPage({ searchParams }: { searchParams: 
       first={asked === "maps" || checked ? null : await libraryView(asked as LibTableId, sp.model ?? null, asked === "gaps" && gap !== "maps" ? gap : undefined)}
       gap={gap}
       gapLine={gapLine}
-      partsGaps={checked ? await partsGaps(gapLine).catch(() => null) : null}
+      partsGaps={checked ? await partsGaps(gapLine) : null}
       canRead={canRead}
       canEdit={userCan(me, "planLibrary.edit")}
       mapLines={mapLines}
