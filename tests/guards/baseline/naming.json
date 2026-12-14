@@ -2,7 +2,6 @@
   "bad sheet": {},
   "balanced nest": {},
   "brought-forward units": {},
-  "CAD view": {},
   "carry-over": {},
   "close-out": {
     "components/CloseoutClient.tsx": 2,
@@ -55,7 +54,6 @@
   "mandatory part": {},
   "manual nesting": {},
   "map gaps list": {},
-  "master design": {},
   "missing maps": {},
   "model number": {},
   "nest library": {},
@@ -121,7 +119,6 @@
   "sub-assembly": {},
   "supply sheet": {},
   "tail nest": {},
-  "template BoM": {},
   "the bot": {},
   "TX": {
     "app/capacity/SimulationPanel.tsx": 1,

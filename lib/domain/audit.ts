@@ -94,7 +94,6 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   LibGap: "Library gap",
   LibSheetCutTime: "Sheet cut time",
   LibLaserCutParam: "Laser cut parameter",
-  LibShape3d: "3D shape",
   LibComponent: "Component",
   LibMtrItem: "MTR item",
   LibBomRoute: "Paper BoM correction",

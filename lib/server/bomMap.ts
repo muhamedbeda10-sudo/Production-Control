@@ -62,7 +62,7 @@ export async function engineBomMap(line: ProductLine, bomIn: string, moIn?: stri
     line, bom: mine[0].bom.trim(), mo,
     mos: mine.map((o) => ({ ...o, week: week.get(normMo(o.mo)) ?? [] })),
     blocks: [...new Set(mine.flatMap(blocks))],
-    lines: map?.lines ?? [], untaken: map?.untaken ?? [], offMap: map?.offMap ?? [], model: map?.model ?? null,
+    lines: map?.lines ?? [], untaken: map?.untaken ?? [], model: map?.model ?? null,
     papers: lines.map((e) => mapPaperOf({ ...e, day: e.day === null ? null : isoOf(e.day) })),
     countedTo: t.countedTo, componentOf: componentOfAssembly,
   });

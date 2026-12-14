@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+Deploy notes: migration `20270104090000_drop_lib_shapes_3d` drops the Planning library's 3D shapes table and its rows: take the database backup before the merge.
+
+### Removed
+- **The 3D view left the app** (Beda 14-12: not accurate enough): Trace's BoM map has no 3D meter box or 3D transformer any more (no Map / 3D switch, Assembly pick or full screen); the Planning library's **3D shapes** table is dropped and three.js leaves the app. The map's tree, its drawer and the parts map fixes are as before. ADR 0099 (replaces 0094, 0095, 0096, 0098), #769
+
 ## 2026-12-14 evening (`de0ba2a`, dev `8e617fe` into master: Routing for the three lines, transformers drawn in their real shapes in 3D)
 
 Deploy notes: two migrations (`20270102090000_lib_routing`, `20270103090000_lib_shapes_3d_tank`: new tables + seeds, nothing dropped); a Hostinger VPS snapshot was taken before the merge. No planner file changed, so `atc-planner` stays as it is. Engine reads the routing table: number lock unchanged. Live 14-12 at 21:16 Riyadh (`/api/version` = `de0ba2a`).
