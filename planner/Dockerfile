@@ -12,9 +12,12 @@ ARG NESTBOLT_COMMIT=1c2a354ce6279005bf544276b306207e8ae1c18f
 RUN git clone --depth 1 --branch ${NESTBOLT_TAG} https://github.com/skulitom/Nestbolt.git /src \
     && if [ "$(git -C /src rev-parse HEAD)" != "${NESTBOLT_COMMIT}" ]; then \
          echo "Nestbolt ${NESTBOLT_TAG} is not commit ${NESTBOLT_COMMIT} any more: check the tag before building"; exit 1; fi
+# the binary only: the build tree and cargo's downloads go in the same step, so the layer kept in the build cache
+# (ADR 0091) is a few MB, not the gigabytes of target/ (#725)
 WORKDIR /src
 RUN (cargo build --release --locked --bin nestbolt || cargo build --release --locked) \
-    && cp target/release/nestbolt /nestbolt && (/nestbolt --version || /nestbolt --help) >/dev/null
+    && cp target/release/nestbolt /nestbolt && (/nestbolt --version || /nestbolt --help) >/dev/null \
+    && cd / && rm -rf /src/target "${CARGO_HOME:-/usr/local/cargo}/registry" "${CARGO_HOME:-/usr/local/cargo}/git"
 
 FROM ${BASE}
 # TZ (#258, #439 ADR 0045): the plant's clock, Riyadh. Every date the planner prints or stamps (a plan's issue day,
