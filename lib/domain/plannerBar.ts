@@ -27,6 +27,7 @@ type PlannerChoiceLook = (typeof PLANNER_CHOICE_LOOKS)[number];
 export interface PlannerBarOption { value: string; label: string; icon?: string; count?: string }
 interface Placed { id: string; label: string; /** After the bar's gap, with its actions. */ end: boolean }
 export type PlannerBarItem =
+  | (Placed & { kind: "search"; value: string })
   | (Placed & { kind: "button"; tone: PlannerButtonTone; icon?: string; /** A status that is pressed (a plan's release badge): drawn as its pill. */ status?: PlannerPillTone;
       /** Drawn as its icon alone: the label is for a screen reader and the tooltip. */ compact: boolean; disabled: boolean; busy: boolean; title?: string })
   | (Placed & { kind: "choice"; look: PlannerChoiceLook; value: string; options: PlannerBarOption[] })
@@ -65,6 +66,10 @@ function item(v: unknown): PlannerBarItem | null {
     return { ...placed, kind: "button", tone, icon: iconName(v.icon), status: oneOf(PLANNER_PILL_TONES, v.status) ?? undefined,
       compact: v.compact === true, disabled: v.disabled === true, busy: v.busy === true, title };
   }
+  if (v.kind === "search") {
+    const value = str(v.value, 256);
+    return label && value !== null ? { ...placed, kind: "search", value } : null;
+  }
   if (v.kind === "choice") {
     const look = oneOf(PLANNER_CHOICE_LOOKS, v.look), value = str(v.value);
     if (!look || value === null || !Array.isArray(v.options) || v.options.length === 0 || v.options.length > MAX_OPTIONS) return null;
@@ -101,7 +106,7 @@ export function plannerBarHeard(bar: PlannerBar): { type: typeof PLANNER_BAR_HEA
 
 /** The bar after a pick this app just sent: the choice shows it at once, the frame's next bar says what came of it. */
 export function withPick(items: PlannerBarItem[], id: string, value: string): PlannerBarItem[] {
-  return items.map((i) => (i.id === id && i.kind === "choice" && i.options.some((o) => o.value === value) ? { ...i, value } : i));
+  return items.map((i) => (i.id === id && (i.kind === "search" || (i.kind === "choice" && i.options.some((o) => o.value === value))) ? { ...i, value } : i));
 }
 
 /** The press this app sends back: the item, and the option picked of a choice. */
