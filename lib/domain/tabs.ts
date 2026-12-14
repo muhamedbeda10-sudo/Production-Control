@@ -66,7 +66,6 @@ export const TABS: TabDef[] = [
 
   { id: "orders", label: "Orders Registry", paths: ["/orders"] },
   { id: "history", label: "Change history", paths: ["/admin/history"] },
-  { id: "workers", label: "Production workers", paths: ["/admin/workers"] },
   { id: "plant", label: "Plant setup", paths: ["/admin/plant"] },
   // the cutting-plan app, opened under this app's address (lib/domain/planning.ts)
   { id: "planning", label: "Planning", paths: ["/planning", "/planner", "/admin/library"] },

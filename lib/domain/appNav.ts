@@ -18,7 +18,7 @@ export type NavIcon =
   | "dashboard" | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
   | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "machineOutput" | "mtr" | "management"
   | "shifts" | "attendance" | "stops"
-  | "admin" | "plant" | "workers" | "library" | "database" | "users" | "flags" | "history";
+  | "admin" | "plant" | "library" | "database" | "users" | "flags" | "history";
 
 export type SectionId = "tracking" | "planning" | "setup";
 
@@ -164,8 +164,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   const adminOpen = (href: string, perm?: string) => a.canSee(href) && (perm ? a.perms.includes(perm) : a.isAdmin);
   const adminPages = [
     page({ id: "plant", label: "Plant", icon: "plant", views: [
-      { href: "/admin/plant", label: "Machines", full: "Plant Setup", icon: "plant", title: "Places, work centres and machines — and who works each machine", open: adminOpen("/admin/plant", "plant.manage"), on: under("/admin/plant") },
-      { href: "/admin/workers", label: "Workers", full: "Production Workers", icon: "workers", title: "The shop-floor people of every department", open: adminOpen("/admin/workers", "workers.manage"), on: under("/admin/workers") },
+      { href: "/admin/plant", label: "Machines", full: "Plant Setup", icon: "plant", title: "Places, work centres and machines, and what a shift is worth", open: adminOpen("/admin/plant", "plant.manage"), on: under("/admin/plant") },
     ] }),
     page({ id: "library", label: "Planning library", icon: "library", views: [
       { href: PLAN_LIBRARY_PAGE, label: "Library", full: "Planning library", icon: "library", title: "The tables every plan is built from, and the parts maps (ADR 0043)", open: a.canSee(PLAN_LIBRARY_PAGE), on: under(PLAN_LIBRARY_PAGE) },
