@@ -1048,7 +1048,7 @@ const TEMPLATE = path.join(process.cwd(), "data/tracking/report-template.xlsx");
 /** A safety stop: a month of days takes about a minute (three runs of half a second a day). Days cut by it are left out
  *  of the file (its name then says 'part'), never summed short silently. */
 const BOOK_BUDGET_MS = 240_000;
-type Book = { name: string; bytes: Uint8Array };
+type Book = { name: string; bytes: Uint8Array; /** The report day (ISO). */ day: string };
 /** The files built, one at a time (SCR-7: each is up to BOOK_BUDGET_MS of engine runs), kept by inputs + day. */
 const books = oneAtATime<Book | typeof INPUTS_MOVED>(3);
 /** A build stopped because the inputs changed under it: the file is asked again on the new inputs. */
@@ -1057,7 +1057,7 @@ const INPUTS_MOVED = Symbol("inputs moved");
 /** The report file of a day (the one on screen; the newest recorded day when none or not a recorded day): every
  *  recorded day of its month x every shift, as the sheet's file was made for the day on screen (Code.gs makeReportFile_).
  *  Made once per day and change of the inputs, one build at a time (SCR-7), then served from memory. Null when there are no inputs. */
-export async function reportWorkbook(dayISO?: string | null): Promise<{ name: string; bytes: Uint8Array } | null> {
+export async function reportWorkbook(dayISO?: string | null): Promise<Book | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const want = dayISO ? serialOf(dayISO) : null;
@@ -1094,7 +1094,7 @@ async function makeBook(held: Held, rd: number): Promise<Book | typeof INPUTS_MO
   const bytes = await reportBook({ template: await readFile(TEMPLATE), inp: held.inp, runs, newest, allDays: held.days });
   const failed = bookCheckFailed(runs);
   if (failed) console.warn(`report file ${isoOf(rd)}: the consistency check failed (see the Rules check)`);
-  return { name: `ATC_Daily_Production_Report_${isoOf(rd)}${partial ? "_part" : ""}${failed ? "_CHECK_FAILED" : ""}.xlsx`, bytes };
+  return { name: `ATC_Daily_Production_Report_${isoOf(rd)}${partial ? "_part" : ""}${failed ? "_CHECK_FAILED" : ""}.xlsx`, bytes, day: isoOf(rd) };
 }
 
 // ---------- the recording log (H4): the Log page, and fixing / voiding a recorded row ----------
