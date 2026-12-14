@@ -4,8 +4,9 @@ import { canSee } from "@/lib/domain/access";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { deliveryRiskMarkdown, type DeliveryRisk } from "@/lib/tracking/deliveryRisk";
 import { stuckWorkMarkdown, type StuckWork } from "@/lib/tracking/stuckWork";
+import { notSuppliedMarkdown, type NotSupplied } from "@/lib/tracking/notSupplied";
 import type { ByLine } from "@/lib/tracking/watchList";
-import { engineDeliveryRisk, engineStuckWork } from "./tracking";
+import { engineDeliveryRisk, engineNotSupplied, engineStuckWork } from "./tracking";
 
 // The watches (#509, the assistant's ideas list): what the engine judges needs attention, each read once and listed per
 // line. The assistant's tools (lib/server/ai/tools/watch.ts) and the morning alert (watchAlerts.ts) both go over this
@@ -51,5 +52,14 @@ export const STUCK_WATCH: Watch<StuckWork> = {
   push: (n, lines) => `${orders(n, "started order")} (${lines.join(", ")}) had no paper on the last recorded days.`,
 };
 
+export const NOT_SUPPLIED_WATCH: Watch<NotSupplied> = {
+  tag: "not-supplied",
+  title: (day) => `Finished, not on the MTR · ${formatDayShort(day)}`,
+  read: (now) => engineNotSupplied(now),
+  byLine: (n) => n.byLine,
+  markdown: (n, lines) => notSuppliedMarkdown(n, lines),
+  push: (n) => `${orders(n, "transformer order")} finished in full, not all supplied on the MTR.`,
+};
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each watch is called only with its own read's data
-export const WATCHES: readonly Watch<any>[] = [RISK_WATCH, STUCK_WATCH];
+export const WATCHES: readonly Watch<any>[] = [RISK_WATCH, STUCK_WATCH, NOT_SUPPLIED_WATCH];

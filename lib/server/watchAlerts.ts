@@ -5,7 +5,8 @@ import { factoryClock, factoryDayISO } from "@/lib/domain/dates";
 import { countOn } from "@/lib/tracking/watchList";
 import { hiddenTabsOf } from "./auth";
 import { pushTo } from "./push";
-import { engineDayOff } from "./tracking";
+import { engineDayOff, lastWorkingDayBefore, papersOfDay } from "./tracking";
+import { papersNudgeMarkdown, papersOfDayOf } from "@/lib/tracking/papersNudge";
 import { WATCHES, linesSeen } from "./watches";
 import { weekSummary } from "./weekSummary";
 import { presetRange, weekStartISO } from "@/lib/domain/dateSlicer";
@@ -24,30 +25,53 @@ const MORNING_HOUR = 7;
 /** A claim older than this is a run that died: the next tick takes the day again. */
 const STALE_CLAIM_MS = 10 * 60_000;
 
+/** The factory hour the missing-papers nudge goes out at (Riyadh): the night shift's papers have had the morning. */
+const NUDGE_HOUR = 10;
+type ClaimField = "alertsDayISO" | "nudgeDayISO";
+
 /** Takes the day for this run: true when no run has sent it nor is sending it. Compare-and-set on the value read. */
-export async function claimDay(day: string, now: Date): Promise<{ was: string | null } | null> {
-  const s = await prisma.appState.findUnique({ where: { id: 1 }, select: { alertsDayISO: true } });
+export async function claimDay(day: string, now: Date, field: ClaimField = "alertsDayISO"): Promise<{ was: string | null } | null> {
+  const s = await prisma.appState.findUnique({ where: { id: 1 }, select: { [field]: true } as Record<ClaimField, boolean> });
   if (!s) return null;
-  const was = s.alertsDayISO;
+  const was = (s as Record<ClaimField, string | null>)[field];
   if (was === day || (was?.startsWith(`${day}@`) && now.getTime() - Number(was.slice(day.length + 1)) < STALE_CLAIM_MS)) return null;
-  const r = await prisma.appState.updateMany({ where: { id: 1, alertsDayISO: was }, data: { alertsDayISO: `${day}@${now.getTime()}` } });
+  const r = await prisma.appState.updateMany({ where: { id: 1, [field]: was }, data: { [field]: `${day}@${now.getTime()}` } });
   return r.count === 1 ? { was } : null;
 }
 
-export async function morningAlerts(now: Date): Promise<void> {
-  if (Number(factoryClock(now).hour) !== MORNING_HOUR) return;
+/** Runs `send` once a factory day at `hour`, claimed in `field`; a failed run gives the day back for the next tick. */
+async function onceADay(now: Date, hour: number, field: ClaimField, send: (day: string) => Promise<void>): Promise<void> {
+  if (Number(factoryClock(now).hour) !== hour) return;
   const day = factoryDayISO(now);
-  const claim = await claimDay(day, now);
+  const claim = await claimDay(day, now, field);
   if (!claim) return;
   try {
-    await sendMorningAlerts(day, now);
-    await prisma.appState.update({ where: { id: 1 }, data: { alertsDayISO: day } });
+    await send(day);
+    await prisma.appState.update({ where: { id: 1 }, data: { [field]: day } });
   } catch (e) {
     // nothing was sent (the engine or the accounts could not be read): give the day back, the next tick tries again
-    await prisma.appState.update({ where: { id: 1 }, data: { alertsDayISO: claim.was } }).catch(() => {});
+    await prisma.appState.update({ where: { id: 1 }, data: { [field]: claim.was } }).catch(() => {});
     throw e;
   }
 }
+
+export const morningAlerts = (now: Date) => onceADay(now, MORNING_HOUR, "alertsDayISO", (day) => sendMorningAlerts(day, now));
+
+/** The 10:00 nudge (#628 phase 5): the last working day's expected papers not recorded yet, to whom sees the Log (Beda,
+ *  and Hermes, who chases them on WhatsApp). Nothing when every paper is in or the factory is off today. */
+export const papersNudge = (now: Date) => onceADay(now, NUDGE_HOUR, "nudgeDayISO", async () => {
+  if ((await engineDayOff(now)) !== false) return;
+  const day = await lastWorkingDayBefore(now);
+  const chips = day ? await papersOfDay(day) : null;
+  if (!day || !chips) return;
+  const p = papersOfDayOf(day, chips);
+  if (p.missing.length === 0) return;
+  const title = `Papers missing · ${formatDayShort(day)}`;
+  for (const u of await prisma.user.findMany({ where: { active: true } })) {
+    if (!canSee(hiddenTabsOf(u), "log.read")) continue;
+    await send(u.id, "papers-missing", title, papersNudgeMarkdown(p), `${p.missing.length} of ${p.expected} papers of ${formatDayShort(day)} are not recorded yet.`);
+  }
+});
 
 async function sendMorningAlerts(day: string, now: Date): Promise<void> {
   if ((await engineDayOff(now)) !== false) return; // a day off, or nothing recorded yet

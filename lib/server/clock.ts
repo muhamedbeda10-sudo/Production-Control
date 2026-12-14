@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { morningAlerts } from "./watchAlerts";
+import { morningAlerts, papersNudge } from "./watchAlerts";
 
 // The app's clock: what runs on its own, ticked by the server's cron
 // (scripts/server-clock.mjs, lib/server/scheduler.ts) or an open page
@@ -19,6 +19,7 @@ export async function runClock(now = new Date()): Promise<void> {
   // the morning alerts (lib/server/watchAlerts.ts: the first tick of their hour takes the day) beside the housekeeping
   await Promise.all([
     morningAlerts(now).catch((e) => console.error("clock: the morning alerts failed", e)),
+    papersNudge(now).catch((e) => console.error("clock: the papers nudge failed", e)),
     now.getUTCMinutes() === 7 ? pruneOld(now).catch((e) => console.error("clock: housekeeping failed", e)) : null,
   ]);
 }
