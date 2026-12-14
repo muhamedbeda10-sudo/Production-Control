@@ -143,8 +143,9 @@ export function lvTrackerRows(out: TrackOutput): LvTrackerRow[] {
       if (!part) return [];
       let last = required; // a stage marked '-' stands where the one before it does (punching: the order)
       const done = stages.map((c) => (last = c.mark === "none" ? last : c.done));
-      // pieces a box by the plan it is on and the plan's part name, the engine's own table (MB_PIECES), not the product's name (#273)
-      const per = family === "MB" ? mbPiecesOfPlanPart(name) : 1, has = (st: PlanStage) => stages.some((c) => c.stage === st);
+      // pieces a box by the plan it is on and the plan's part name, the engine's own table (MB_PIECES; a kind that takes
+      // another number by its product, #733), else not by the product's name (#273)
+      const per = family === "MB" ? mbPiecesOfPlanPart(name, kind) : 1, has = (st: PlanStage) => stages.some((c) => c.stage === st);
       const pcs = (st: PlanStage) => { const k = stages.findIndex((c) => c.stage === st); return k < 0 ? 0 : done[k] * per; };
       const rest = { bend: pcs(has("Bending") ? "Bending" : "Pressing"), ...(has("Welding") ? { weld: pcs("Welding") } : {}), paint: pcs("Painting"), delivered: pcs("Delivery") };
       const state: LvState = has("Pressing")
@@ -152,8 +153,8 @@ export function lvTrackerRows(out: TrackOutput): LvTrackerRow[] {
         : { required: required * per, punch: pcs("Cutting"), ...rest };
       return [{ part, item: MB_PART_ITEM[part], state }];
     });
-    const state = mbBoxState(required, partStates, 0);
-    const avg = partStates.length > 1 ? mbBoxAverage(required, partStates, 0) : undefined;
+    const state = mbBoxState(required, partStates, 0, kind);
+    const avg = partStates.length > 1 ? mbBoxAverage(required, partStates, 0, kind) : undefined;
     const complete = n(line.done);
     return {
       mo: cellText(line.mo), bom: cellText(line.design) || cellText(line.fg), soi: orNull(line.soi), urgent: false, customer: null, product,

@@ -48,9 +48,9 @@ describe("Achievement counts every making stage (D221)", () => {
     });
   }
 
-  it("the lines, weighted by quantity: TX 69.3 %, LV 22.8 %, MB 29.4 % (were 67.0 / 20.1 / 12.1 at the finishing stage; TX 68.8 under ADR 0049 item 3, before ADR 0081)", () => {
+  it("the lines, weighted by quantity: TX 69.3 %, LV 22.8 %, MB 29.7 % (were 67.0 / 20.1 / 12.1 at the finishing stage; TX 68.8 under ADR 0049 item 3, before ADR 0081)", () => {
     const line = (tab: "TX" | "LV" | "MB") => { const r = rows(tab); return Math.round(1000 * r.reduce((t, x) => t + x[0] * x[2], 0) / r.reduce((t, x) => t + x[0], 0)) / 10; };
-    expect([line("TX"), line("LV"), line("MB")]).toEqual([69.3, 22.8, 29.4]);
+    expect([line("TX"), line("LV"), line("MB")]).toEqual([69.3, 22.8, 29.7]);
   });
 });
 
