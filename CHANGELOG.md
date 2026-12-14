@@ -5,6 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 ### Changed
+- **Transformers in 3D on Trace** (#742, ADR 0095, Beda 14-12): a TR BoM's (or MO's) Map opens on a 3D transformer drawn at its own size from the Planning library's cut parts its parts map lines link to (tank, top cover, cable box, mono box, core frame, fins), each line coloured by its live state (Done / Missing / In progress / Not started), with the meter box's part list, highlight, exploded view, stage picker and Show filter; a line the drawing does not place is marked ≈. Meter boxes unchanged; LV has no 3D yet.
 - **A month's plan file moves an order from an earlier month into its month** (#739, Beda 14-12): an order the file lists that the plan keeps under one earlier month (Dec-2026 Rev 2.0: 39835-001 on Nov) is moved, its row, key and production with it, shown on the card as "Month Nov-2026 → Dec-2026"; one order typed for a later month (`propose_plan_order`) moves the same way. An order in two months, or in a later one, stays and is listed "Kept under another month". TR, LV and MB.
 
 ## 2026-12-14 early afternoon (`0bd7ee3`, dev `3385e22` into master: meter box maps per design, a Single box's one glass holder, meter boxes in 3D on Trace)
