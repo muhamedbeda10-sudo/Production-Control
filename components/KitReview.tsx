@@ -9,6 +9,7 @@ import { Drawer } from "./Modal";
 import { Badge } from "./Badge";
 import { Meter } from "./Meter";
 import { partsMapHref, traceHref, trackerFindHref } from "@/lib/domain/links";
+import { gapsHref } from "@/lib/domain/gaps";
 import { formatDate, formatFigure as fmt } from "@/lib/domain/format";
 import type { ProductLine } from "@/lib/domain/lines";
 import type { KitOrder, paperReview } from "@/lib/tracking/readiness";
@@ -20,9 +21,9 @@ const limits = (s:Stage) => s.shortages.filter(p=>p.next>0).map(p=>p.part).join(
 const match = (text:string,q:string) => text.toLowerCase().includes(q.trim().toLowerCase());
 const choices = (items:string[]) => Array.from(new Set(items)).map(value=>({value,label:value}));
 
-export function KitReview({ orders, papers, line, quality, canEdit, trace, countedTo, account }: {
+export function KitReview({ orders, papers, line, quality, trace, countedTo, account }: {
   orders: KitOrder[]; papers: ReturnType<typeof paperReview>; line:ProductLine; quality:boolean;
-  canEdit:boolean; trace:boolean; countedTo:string|null; account:number;
+  trace:boolean; countedTo:string|null; account:number;
 }) {
   const [q,setQ] = useSavedFilter("kits.q");
   const [filter,setFilter] = useSavedFilter("kits.filter");
@@ -30,21 +31,16 @@ export function KitReview({ orders, papers, line, quality, canEdit, trace, count
   const [stage,setStage] = useSavedFilter("kits.stage");
   const [picked,setPicked] = useState<KitOrder|null>(null);
   const search = orders.filter(o=>(!month || o.months.includes(month)) && match([o.mo,o.bom,...o.stages.map(nameOf)].join(" "),q));
-  const gaps = search.filter(o=>o.open && !o.hasMap);
   const issueTypes = choices([...orders.flatMap(o=>o.issues),...papers.map(p=>p.reason)]);
   const list = search.filter(o=>!filter || (quality ? o.issues : o.filters).includes(filter))
     .filter(o=>!stage || o.stages.some(s=>s.stage===stage))
     .sort((a,b)=>Number(b.status==="Delayed")-Number(a.status==="Delayed") || (a.due??"9").localeCompare(b.due??"9"));
   const records = papers.filter(p=>(!filter || p.reason===filter) && match([p.mo,p.bom,p.detail,p.day].join(" "),q));
-  const buttons: [string,string,number][] = quality ? [
-    ["No parts map","Open MOs without map",gaps.length],
-    ...["Invalid map","Stage ahead","Closed below plan"].map((v):[string,string,number]=>[v,v,search.filter(o=>o.issues.includes(v)).length])
-  ] : [["delayed","Delayed"],["missing","Missing parts"],["started","In progress"],["idle","Not started"],["ready","Ready to close"]]
+  const buttons: [string,string,number][] = quality ?
+    ["Stage ahead","Closed below plan"].map((v):[string,string,number]=>[v,v,search.filter(o=>o.issues.includes(v)).length]) : [["delayed","Delayed"],["missing","Missing parts"],["started","In progress"],["idle","Not started"],["ready","Ready to close"]]
     .map(([v,label])=>[v,label,search.filter(o=>(!stage || o.stages.some(s=>s.stage===stage)) && o.filters.includes(v)).length]);
   const clear = () => { setMonth(""); setQ(""); setStage(""); setFilter(""); };
   const count = list.length + records.length;
-  const mapLink = (o:KitOrder) => canEdit && (!o.hasMap || o.issues.includes("Invalid map"))
-    ? <Link prefetch={false} className="btn btn-ghost btn-sm" href={partsMapHref(line,o.bom)}>Review map</Link> : null;
   return <div className="kit-view grid min-w-0 gap-3">
     <FilterBar count={count} total={orders.length+papers.length} hasActive={!!(month||q||filter||stage)} onReset={clear}
       head={<><LinePicker mode="route"/><SearchBox settle value={q} onChange={setQ} placeholder="MO, BOM or component…"/></>}>
@@ -58,7 +54,7 @@ export function KitReview({ orders, papers, line, quality, canEdit, trace, count
         {label}<strong>{fmt(n)}</strong></button>)}
     </div>
     <div className="text-muted text-xs">
-      {quality ? <>{new Set(gaps.map(o=>o.bom)).size} open BOMs without maps · {fmt(gaps.reduce((n,o)=>n+o.qty,0))} planned units · {fmt(gaps.reduce((n,o)=>n+Math.max(0,o.qty-o.complete),0))} remaining. Weekly-only and closed orders excluded from map gaps. Check flags before correcting a paper.</> :
+      {quality ? <>Parts maps with no map or a line their check refuses are on <Link prefetch={false} className="link" href={gapsHref("maps",line)}>Planning library › Gaps</Link>. Check flags before correcting a paper.</> :
         <>One open order per row. Ready and waiting refer to the component and stage shown. Select an order for all stages and piece shortages.</>}
       {countedTo && <> · Through {formatDate(countedTo)}</>}
     </div>
@@ -72,7 +68,7 @@ export function KitReview({ orders, papers, line, quality, canEdit, trace, count
               <small className="sm:hidden">{o.due && formatDate(o.due)}</small></td>
             <td className={o.status==="Delayed" ? "text-bad-fg":""}>{o.due?formatDate(o.due):"—"}</td>
             <td>{fmt(o.complete)} / {fmt(o.qty)}<Meter value={o.complete/o.qty}/></td>
-            {quality ? <><td>{o.issues.map(v=><Badge key={v} tone="warning">{v}</Badge>)}</td><td>{mapLink(o) || <button className="kit-open" onClick={()=>setPicked(o)}>Inspect</button>}</td></> :
+            {quality ? <><td>{o.issues.map(v=><Badge key={v} tone="warning">{v}</Badge>)}</td><td><button className="kit-open" onClick={()=>setPicked(o)}>Inspect</button></td></> :
               <><td>{s ? nameOf(s):"No production detail"}</td><td>{s?fmt(s.ready):"—"}</td><td>{s?fmt(s.waiting):"—"}</td>
                 <td>{!o.hasMap ? <Badge tone="warning">No map</Badge> : s && limits(s) ? limits(s) : "—"}</td></>}
           </tr>;
@@ -88,7 +84,7 @@ export function KitReview({ orders, papers, line, quality, canEdit, trace, count
         <div className="flex items-center justify-between"><strong>{picked.mo}</strong><button className="btn btn-ghost" onClick={()=>setPicked(null)}>Close</button></div>
         <p>{picked.bom} · {fmt(picked.complete)} / {fmt(picked.qty)} complete</p>
         <div className="flex flex-wrap gap-2 my-3"><Link className="btn btn-sm" href={trackerFindHref(line,picked.mo,!picked.open)}>Plan Tracker</Link>
-          {trace && <Link className="btn btn-sm" href={traceHref({line,mo:picked.mo})}>Trace</Link>}{mapLink(picked)}</div>
+          {trace && <Link className="btn btn-sm" href={traceHref({line,mo:picked.mo})}>Trace</Link>}{!picked.hasMap && <Link prefetch={false} className="btn btn-sm" href={partsMapHref(line,picked.bom)}>Parts map</Link>}</div>
         {!picked.hasMap && <p className="text-warn-fg">Numbered pieces cannot form units without a map. Whole components can still count.</p>}
         {picked.stages.map((s,i)=><section key={i} className="py-3 border-b border-border">
           <strong>{nameOf(s)}</strong> · {s.month}

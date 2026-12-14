@@ -5,6 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 ### Changed
+- **Gaps: one tab** (#714): Admin › Planning library › Gaps is the one place for what a parts map or the library lacks, in three sub-tabs: Parts maps (the parts check of TR, LV or MB's active BoMs, critical first, each with an Open link to the screen that fixes it), Temporary maps and Library (the kept gap rows). Log › Data quality counts the parts-map findings on its Parts maps row and links there (no issue per BoM any more); Tracking › Data quality drops its own "No parts map" / "Invalid map" list (and its second map-validity check) for a link; the Plan Tracker's no-map note opens the Gaps. `get_library_table gaps` and `check_bom_parts` unchanged.
 - **Fewer GitHub Actions minutes** (#710, ADR 0091; CI only, no screen): the planner image keeps its build layers in GHCR (`atc-planner:buildcache`), so Nestbolt is not compiled again on every build (~15 min to a few), and a release PR into `master` is checked once when opened, not on every merge into `dev`; the deploy still tests a tree the PR did not, and CI can be run by hand.
 
 ## 2026-12-14 afternoon (`078b71f`, dev `178a678` into master: one filter bar, the weekly plan checked before import, executive overview, MTR allocation, Capacity in minutes, extra work, papers in the app)

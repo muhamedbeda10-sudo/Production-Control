@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useHrefWith } from "@/components/useSetParam";
 import { LinePicker } from "@/components/LinePicker";
 import dynamic from "next/dynamic";
@@ -12,14 +13,18 @@ import { EmptyRow, TableFrame } from "@/components/DataTable";
 import { Badge } from "@/components/Badge";
 import type { RowChange } from "@/components/PlanLibraryRowModal";
 import { LIB_TABLES, groupOf, libTable, type LibGroup, type LibTableId } from "@/lib/domain/planLibrary";
-import type { ProductLine } from "@/lib/domain/lines";
+import { GAP_TABS, type GapTab } from "@/lib/domain/gaps";
+import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import type { LibraryRowView, LibraryView } from "@/lib/server/planLibrary";
+import type { PartsGap } from "@/lib/tracking/bomPartsCheck";
 
 // Admin › Planning library (ADR 0043, #418): the tables every plan is built from, one at a time, read by whoever sees
 // Planning; with the planLibrary.edit key a row is added, changed or deleted: the form, then the review (each cell old
 // -> new), then Confirm, kept in Change history. The parts maps sit beside the cut parts, with their own right. The
 // factory's settings the engine reads (ADR 0083: departments and their papers, paper machine names, line targets,
-// components, MTR items, paper BoM corrections) are a second group of tables, changed the same way.
+// components, MTR items, paper BoM corrections) are a second group of tables, changed the same way. Gaps is the one
+// tab of what a parts map or the library lacks (#714): the parts check of a line's active BoMs, the temporary maps and
+// the library's kept gaps, each a sub-tab; every other screen counts them and links here.
 
 const RowModal = dynamic(() => import("@/components/PlanLibraryRowModal").then((m) => m.RowModal));
 const HistoryModal = dynamic(() => import("@/components/HistoryModal").then((m) => m.HistoryModal));
@@ -29,8 +34,12 @@ const PartsMaps = dynamic(() => import("@/components/report/PartsMaps").then((m)
 
 type TableTab = LibTableId | "maps";
 
-export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine, mapModel }: {
+export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine, mapModel, gap, gapLine, partsGaps }: {
   table: TableTab;
+  /** The Gaps tab's sub-tab, the line its parts check reads and that check (null: not open, or not loaded). */
+  gap: GapTab;
+  gapLine: ProductLine;
+  partsGaps: { boms: number; gaps: PartsGap[] } | null;
   first: LibraryView | null;
   /** Sees the library's tables (Planning); without it, the parts maps alone. */
   canRead: boolean;
@@ -58,7 +67,8 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
           options={[{ value: "planner", label: "Planner tables" }, { value: "settings", label: "Factory settings" }]} />
       )}
       {group === "settings" && <p className="text-sm text-muted">What the engine reads to count and check the papers (once the sheet&apos;s Lists tab). A change counts on the next figures.</p>}
-      <Tabs label="Library tables" items={tabs} value={table} onChange={(id) => go({ table: id, model: null, line: null, bom: null, q: null })} />
+      <Tabs label="Library tables" items={tabs} value={table} onChange={(id) => go({ table: id, model: null, line: null, bom: null, q: null, gap: null, kind: null })} />
+      {table === "gaps" && <Tabs label="Gaps" items={[...GAP_TABS]} value={gap} onChange={(id) => go({ gap: id, model: null, line: null, q: null, kind: null })} />}
       {table === "maps" ? (
         <section className="space-y-2">
           {mapLines.length > 1 && (
@@ -66,8 +76,53 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
           )}
           <PartsMaps key={`${mapLine}:${mapModel ?? ""}`} line={mapLine} initialModel={mapModel ?? ""} />
         </section>
+      ) : table === "gaps" && gap === "maps" ? (
+        <MapGaps line={gapLine} found={partsGaps} busy={busy} onLine={(l) => go({ line: l })} />
       ) : first && <LibraryTable key={`${first.table}:${first.model ?? ""}`} view={first} busy={busy} canEdit={canEdit} onModel={(m) => go({ model: m || null })} onSaved={() => router.refresh()} />}
     </div>
+  );
+}
+
+/** Gaps › Parts maps: the parts check of one line's active BoMs, critical first, each with the screen that fixes it. */
+function MapGaps({ line, found, busy, onLine }: { line: ProductLine; found: { boms: number; gaps: PartsGap[] } | null; busy: boolean; onLine: (l: ProductLine) => void }) {
+  const [q, setQ] = useSavedFilter("library.q");
+  const [kind, setKind] = useSavedFilter("library.kind");
+  const all = useMemo(() => found?.gaps ?? [], [found]);
+  const kinds = useMemo(() => [...new Set(all.map((g) => g.label))].map((k) => ({ value: k, label: k })), [all]);
+  const rows = useMemo(() => {
+    const words = q.trim().toLowerCase();
+    return all.filter((g) => (!kind || g.label === kind) && (!words || [g.map ?? "", g.what, g.fix].some((t) => t.toLowerCase().includes(words))));
+  }, [all, q, kind]);
+  return (
+    <section className="space-y-2" aria-busy={busy}>
+      <FilterBar count={rows.length} total={all.length} onReset={() => { setQ(""); setKind(""); }} hasActive={!!q || !!kind}
+        head={<><LinePicker mode="filter" all={false} lines={PRODUCT_LINES} value={line} onChange={(l) => l && onLine(l)} /><SearchBox value={q} onChange={setQ} placeholder="BoM, part or fix…" /></>}>
+        <FilterSelect label="Kind" value={kind} onChange={setKind} options={kinds} />
+      </FilterBar>
+      <p className="text-sm text-muted">
+        {found ? `${found.boms} active BoM${found.boms === 1 ? "" : "s"} checked (an open MO on the plans or the weekly sheet in force), now.` : "The papers are not loaded yet: nothing to check."}
+      </p>
+      <TableFrame card className="max-h-[70vh] overflow-auto">
+        <table className="w-full text-sm border-collapse">
+          <thead className="sticky top-0 z-10">
+            <tr>{["Severity", "BoM / map", "Kind", "What", "Fix"].map((h) => <th key={h} className="px-3 py-2 whitespace-nowrap">{h}</th>)}<th className="px-3 py-2"><span className="sr-only">Open</span></th></tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && <EmptyRow span={6}>{all.length ? "No gap matches the filters." : "No gaps: every active BoM has a full map."}</EmptyRow>}
+            {rows.map((g, i) => (
+              <tr key={i} className="border-t border-border/40">
+                <td className="px-3 py-1.5"><Badge tone={g.critical ? "danger" : "warning"}>{g.critical ? "Critical" : "Review"}</Badge></td>
+                <td className="px-3 py-1.5 whitespace-nowrap">{g.map ?? "—"}</td>
+                <td className="px-3 py-1.5 whitespace-nowrap">{g.label}</td>
+                <td className="px-3 py-1.5 log-wrap">{g.what}</td>
+                <td className="px-3 py-1.5 log-wrap text-muted">{g.fix}</td>
+                <td className="px-2 py-1"><Link prefetch={false} className="btn btn-ghost btn-sm" href={g.href}>Open</Link></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableFrame>
+    </section>
   );
 }
 

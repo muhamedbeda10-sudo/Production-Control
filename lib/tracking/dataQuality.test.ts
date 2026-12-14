@@ -35,6 +35,13 @@ describe("dataQualityOf", () => {
     const f = dataQualityOf(base({ mtr: { ...base().mtr, lastRun: { at: "2026-12-14T05:30:00.000Z", result: "error", message: "403" } } }));
     expect(f.sources.find((s) => s.source === "MTR")!.health).toBe("Critical");
   });
+  it("parts-map findings are counted on the Parts maps source and listed only on the Gaps tab (#714)", () => {
+    const d = dataQualityOf(base({ parts: { TR: { boms: 3, issues: [] }, LV: { boms: 2, issues: [
+      { map: "B1", kind: "noMap", what: "B1 has no parts map", fix: "seed it" }, { map: "USS", kind: "lineInvalid", what: "bad line", fix: "fix it" },
+    ] } } }));
+    expect(d.issues.filter((i) => i.source === "Parts maps")).toEqual([]);
+    expect(d.sources.find((s) => s.source === "Parts maps")).toMatchObject({ health: "Critical", issues: 2, total: 5, href: "/admin/library?table=gaps&gap=maps&line=LV" });
+  });
   it("a failed consistency check is a critical reconciliation issue", () => {
     const d = dataQualityOf(base({ checks: [{ name: "Done adds up", ok: false, what: "3 vs 4" }] }));
     expect(d.issues[0]).toMatchObject({ severity: "critical", source: "Reconciliation" });

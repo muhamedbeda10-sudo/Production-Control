@@ -1,11 +1,12 @@
 // Data Quality (brief phase 4, part 12): each source's health, the issues to correct with where to correct them, and the
 // engine's own reconciliation checks. Read off what the app already judges (the engine's paper gaps, its check of every
 // Log row and its consistency checks; the missing papers of the last working day; the MTR sync's runs and stored rows;
-// the parts-map check of the active BoMs), sorted by their effect on committed production. No rule of its own. Pure.
+// the parts-map check of the active BoMs, counted: its findings are listed on the Gaps tab, #714), sorted by their effect on committed production. No rule of its own. Pure.
 import type { ProductLine } from "@/lib/domain/lines";
 import type { ConsistencyCheck, LogCheck, PaperGaps } from "./engine";
 import type { PapersOfDay } from "./papersNudge";
-import type { PartsIssue } from "./bomPartsCheck";
+import { isCriticalPartsIssue, type PartsIssue } from "./bomPartsCheck";
+import { gapsHref } from "@/lib/domain/gaps";
 import type { MtrEntry } from "./mtrView";
 
 export type Health = "Healthy" | "Requires review" | "Critical" | "Stale" | "Missing" | "Not applicable" | "Unable to evaluate";
@@ -22,6 +23,8 @@ export interface SourceHealth {
   total: number | null;
   issues: number;
   note: string;
+  /** Where its issues are listed when it is not this page's Issues view (the parts maps: the Gaps tab, #714). */
+  href?: string;
 }
 
 /** One thing to correct: stable id (the same finding keeps it from run to run), where it is and how to correct it. */
@@ -95,8 +98,6 @@ const count = (issues: readonly DqIssue[], source: string) => ({
 });
 const hoursBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 3_600_000;
 
-/** Kinds of parts-map finding that leave an open order's papers without units: critical; the rest need a look. */
-const MAP_CRITICAL = new Set<PartsIssue["kind"]>(["noMap", "noActiveLaser"]);
 
 export function dataQualityOf(x: DqInputs): DataQuality {
   const issues: DqIssue[] = [];
@@ -147,14 +148,6 @@ export function dataQualityOf(x: DqInputs): DataQuality {
     if (n) add({ id: `mtr-${k}`, severity: "review", source: "MTR", qty: n, unit: k === "identical" ? "groups" : "rows", what: `${n} MTR row${n === 1 ? "" : "s"} with ${what}`, fix: "Correct the row on the MTR sheet: the next sync takes it", href: "/log/mtr" });
   }
 
-  // parts maps of the active BoMs
-  for (const [line, r] of Object.entries(x.parts) as [ProductLine, { boms: number; issues: PartsIssue[] } | null][]) {
-    for (const p of r?.issues ?? []) {
-      add({ id: `map:${line}:${p.kind}:${p.map ?? ""}:${p.what.slice(0, 60)}`, severity: MAP_CRITICAL.has(p.kind) ? "critical" : "review", source: "Parts maps", line, model: p.map ?? "",
-        what: p.what, fix: p.fix, href: "/admin/library?tab=pmap" });
-    }
-  }
-
   // the engine's own reconciliation: a failed check is a figure that differs from itself somewhere
   for (const c of x.checks.filter((c) => !c.ok)) {
     add({ id: `check:${c.name}`, severity: "critical", source: "Reconciliation", what: `${c.name}: ${c.what}`, fix: "Report it: two screens show different figures for the same thing", href: "/log/quality?view=reconcile" });
@@ -183,10 +176,14 @@ export function dataQualityOf(x: DqInputs): DataQuality {
     lastUpdate: m.readAt ?? m.lastRun?.at ?? null, effectiveDay: m.lastDay, total: m.rows,
     note: m.lastRun ? `Last sync ${m.lastRun.result}; stale after ${MTR_STALE_HOURS} h without a run` : "The sync has not run",
   });
-  const mapped = Object.values(x.parts).filter(Boolean) as { boms: number }[];
-  src("Parts maps", {
-    health: mapped.length ? undefined : "Unable to evaluate",
-    lastUpdate: null, effectiveDay: x.today, total: mapped.reduce((t, r) => t + r.boms, 0), note: "Active BoMs checked (an open MO on the plans or the weekly sheet in force)",
+  // the parts maps of the active BoMs: their findings are listed on the one Gaps tab (#714), counted here
+  const mapped = Object.entries(x.parts).filter((e): e is [string, { boms: number; issues: PartsIssue[] }] => !!e[1]);
+  const mapIssues = mapped.flatMap(([, r]) => r.issues), mapCritical = mapIssues.filter(isCriticalPartsIssue).length;
+  sources.push({
+    source: "Parts maps", issues: mapIssues.length, href: gapsHref("maps", mapped.find(([, r]) => r.issues.length)?.[0] as ProductLine | undefined),
+    health: !mapped.length ? "Unable to evaluate" : health({ critical: mapCritical, review: mapIssues.length - mapCritical }),
+    lastUpdate: null, effectiveDay: x.today, total: mapped.reduce((t, [, r]) => t + r.boms, 0),
+    note: "Active BoMs checked (an open MO on the plans or the weekly sheet in force); the findings are on Planning library › Gaps",
   });
   src("Reconciliation", { lastUpdate: null, effectiveDay: x.paperDay, total: x.checks.length, note: "The engine's consistency checks: the same figure wherever it shows" });
   for (const s of ["Material cost", "Scrap", "Machine receipt of plans", "ERP closing dates"]) {

@@ -1,12 +1,11 @@
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
-import { invalidComponents } from "@/lib/domain/rules/mapIntegrity";
 import { partNos, paperPieces } from "@/lib/domain/rules/partNumbers";
 import { isoOf } from "@/lib/domain/dates";
 import { missingAt, trackerDeptOf } from "@/lib/domain/trackerFocus";
-import { LOG_COLS as L, partsMapLines } from "./engine/inputs/tables";
+import { LOG_COLS as L } from "./engine/inputs/tables";
 import { activeBoms, hasMapOf, lineOrders, orderBlocks } from "./bomMap";
 import { lineOfLog } from "./recordingLog";
-import { PMAP_LINES, norm } from "./partsMap";
+import { norm } from "./partsMap";
 import { cellText } from "./cells";
 import type { OrderPartsStage, OrderParts } from "./engine/types";
 import type { Grid, LogCheck } from "./engine";
@@ -27,18 +26,15 @@ export function stageKits(stage: OrderPartsStage) {
 export function kitOrders(run: Run, line: ProductLine, delivery: boolean) {
   const pick = orderBlocks(run.parts.filter(b => screenLineOf(b.line) === line));
   const mapped = hasMapOf(run.pmap, line);
-  const invalid = invalidComponents(partsMapLines(run.pmap));
-  const generic = line === "TR" ? [] : PMAP_LINES[line];
   return lineOrders(run, line).filter(o => o.qty > 0).map(o => {
     const blocks = pick(o);
+    // a map's gaps (none, or lines its check refuses) are listed on the one Gaps tab, not here (#714)
     const issues = new Set<string>();
     const hasMap = mapped(o.bom);
-    if (!hasMap && o.open) issues.add("No parts map");
     if (!blocks.length && o.open) issues.add("No stage detail");
     if (!o.open && o.complete < o.qty) issues.add("Closed below plan");
     if (o.complete > o.qty) issues.add("Above plan");
     const stages = blocks.flatMap(b => b.components.flatMap(c => {
-      if ([o.bom, ...generic].some(m => invalid.has(norm(m) + "|" + norm(c.component)))) issues.add("Invalid map");
       return c.stages.filter(s => delivery || s.stage !== "Delivery").map((s,i,route) => {
         const prev = route[i - 1];
         if (s.done > s.plan || s.parts.some(p => p.done > p.needed)) issues.add("Above plan");

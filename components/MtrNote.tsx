@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { partsMapHref } from "@/lib/domain/links";
+import { gapsHref } from "@/lib/domain/gaps";
 import { formatDate } from "@/lib/domain/format";
 import type { Item } from "@/lib/domain/constants";
 import { formatFigure, formatQty } from "@/lib/domain/format";
@@ -43,7 +43,7 @@ export function NoPartsMapNote({ rows, only, toggle }: { rows: readonly { bom: s
       <IconTag kind="notLinked" label="No parts map" />
       {formatFigure(rows.length)} of the orders listed ({formatFigure(boms)} BoM{boms === 1 ? "" : "s"}) {rows.length === 1 ? "has" : "have"} no parts map: their Parts # papers make no units.
       <button type="button" className="no-print underline" aria-pressed={only} onClick={toggle}>{only ? "Show all orders" : "Show them"}</button>
-      <Link className="no-print underline" href={partsMapHref("TR")}>Open the parts maps</Link>
+      <Link className="no-print underline" href={gapsHref("maps", "TR")}>Open the gaps</Link>
     </span>
   );
 }

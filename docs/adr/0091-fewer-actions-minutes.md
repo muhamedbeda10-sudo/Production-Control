@@ -20,3 +20,5 @@ Beda 14-12 ("تمام اعمله"): GitHub warned that the private repository's 
 - A release's planner build takes a few minutes instead of ~15 while Nestbolt, LibreOffice and `requirements.txt` are unchanged; the first build after this, or after one of them changes, is cold.
 - A merge into `dev` while the release PR is open starts no run. A release PR fixed after a red check is re-checked by hand or by the deploy on `master`.
 - `/code-review` and the light checks before every merge into `dev` are unchanged.
+
+_No rule test: a CI and process decision, no rule of the app._
