@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-14 afternoon (dev `178a678` into master: one filter bar, the weekly plan checked before import, executive overview, MTR allocation, Capacity in minutes, extra work, papers in the app)
+
+Deploy notes: no migration, nothing dropped, so no manual backup. App and `atc-planner` together (#676, #697 changed the planner).
+
 ### Changed
 - **Fewer GitHub Actions minutes** (#710, ADR 0091; CI only, no screen): the planner image keeps its build layers in GHCR (`atc-planner:buildcache`), so Nestbolt is not compiled again on every build (~15 min to a few), and a release PR into `master` is checked once when opened, not on every merge into `dev`; the deploy still tests a tree the PR did not, and CI can be run by hand.
 - **One filter bar everywhere** (#707, brief phase 9, all three lines): Closing's line (the line switch), search and status sit in the shared bar with its count, one Reset (the table heads' filters too) and export; the Dashboard and "No row matches" use the same Reset; the Planning library's tables get a search, a count and export in the bar (Add a row as its action); Capacity's simulated orders use the shared search and filter; an idle filter shows its name alone, no "All". Plan Tracker: Missing parts with Departments picked lists only orders missing a part at those departments (a welding shortage is not a cutting one), TR, LV and MB (`lib/domain/trackerFocus.ts`).
