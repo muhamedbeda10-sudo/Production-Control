@@ -383,8 +383,11 @@ export function loadDemands(model: CapModel, demands: CapDemand[]): Loaded {
 
 export interface ResourceLoad extends CapResource {
   loadHours: number;
-  /** load / capacity; null when the resource has no capacity. */
+  /** load / capacity; null when the resource has no capacity ("No capacity"). */
   util: number | null;
+  /** The same in minutes (brief part 14, Resource Load): required run + setup minutes, net available minutes, and the
+   *  deficit = max(0, required − available) (600 required on 480 available = 125 %, 120 minutes short). */
+  requiredMin: number; availableMin: number; deficitMin: number;
 }
 
 function summarise(loaded: Loaded, days = 1): ResourceLoad[] {
@@ -394,7 +397,8 @@ function summarise(loaded: Loaded, days = 1): ResourceLoad[] {
     .map((r) => {
       const loadHours = (total.get(r.key) ?? 0) / 60;
       const cap = r.hoursPerDay * days;
-      return { ...r, loadHours: r2(loadHours), util: cap > 0 ? Math.round((loadHours / cap) * 1000) / 1000 : null };
+      const requiredMin = Math.round(loadHours * 60), availableMin = Math.round(cap * 60);
+      return { ...r, loadHours: r2(loadHours), util: cap > 0 ? Math.round((loadHours / cap) * 1000) / 1000 : null, requiredMin, availableMin, deficitMin: Math.max(0, requiredMin - availableMin) };
     })
     .sort((a, b) => (a.kind === b.kind ? a.label.localeCompare(b.label) : a.kind === "machine" ? -1 : 1));
 }
