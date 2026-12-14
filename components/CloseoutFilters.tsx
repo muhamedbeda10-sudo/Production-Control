@@ -1,11 +1,11 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { FilterX } from "lucide-react";
 import { FilterSelect, SearchBox } from "@/components/FilterControls";
 import { ItemCard, ItemCards } from "@/components/ItemCards";
 import { EMPTY_CLOSEOUT_FILTERS, CLOSEOUT_STATUSES, isDoneStatus, type CloseoutEntryView, type CloseoutFilters, type CloseoutItemTotal } from "@/lib/domain/closeout";
-import { LINE_LABEL, PRODUCT_LINES } from "@/lib/domain/lines";
+import { isProductLine } from "@/lib/domain/lines";
+import { LinePicker } from "@/components/LinePicker";
 import { formatFigure } from "@/lib/domain/format";
 
 // ---- filters: one row above the table ----
@@ -18,11 +18,6 @@ import { formatFigure } from "@/lib/domain/format";
 export const DEFAULT_CLOSEOUT_FILTERS: CloseoutFilters = EMPTY_CLOSEOUT_FILTERS;
 const DEFAULT_CLOSEOUT_FILTERS_JSON = JSON.stringify(DEFAULT_CLOSEOUT_FILTERS);
 export const filtersChanged = (f: CloseoutFilters) => JSON.stringify(f) !== DEFAULT_CLOSEOUT_FILTERS_JSON;
-
-/** Back to the tab's first filters — in the bar, and under "No row matches". */
-export function ResetFilters({ onChange }: { onChange: (f: CloseoutFilters) => void }) {
-  return <button type="button" className="btn btn-sm btn-danger" onClick={() => onChange(DEFAULT_CLOSEOUT_FILTERS)} title="Back to every row still waiting to be closed"><FilterX size={13} aria-hidden />Reset</button>;
-}
 
 /** A string kept on this browser under `key`, read after hydration (the
  *  server renders null). A write is held in memory as well, so a filter still
@@ -46,22 +41,24 @@ export function useStoredString(key: string): [string | null, (v: string) => voi
   return [value, set];
 }
 
-/** The log's filters, in the page's one bar after the period. */
-export function FilterFields({ entries, filters, onChange }: {
+/** The log's filters, in the page's one bar (FilterBar) after the period: the line and the search in its head, the status
+ *  folded with the rest on a phone. Reset and the count are the bar's own. */
+export function useCloseoutFilterFields({ entries, filters, onChange }: {
   entries: CloseoutEntryView[]; filters: CloseoutFilters; onChange: (f: CloseoutFilters) => void;
 }) {
   const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
   // Done is not a filter here: a row closed on the ERP has left for the Daily log
   const statuses = uniq([...CLOSEOUT_STATUSES, ...entries.map((e) => e.status)]).filter((st) => !isDoneStatus(st));
   const set = (patch: Partial<CloseoutFilters>) => onChange({ ...filters, ...patch });
-  return (
-    <>
-      <SearchBox value={filters.q} onChange={(v) => set({ q: v })} placeholder="Search SOI, BOM, MO, product, notes…" wide settle />
-      <FilterSelect label="Line" title="Product line" value={filters.line} allLabel="all" onChange={(v) => set({ line: v })} options={PRODUCT_LINES.map((l) => ({ value: l, label: LINE_LABEL[l] }))} />
-      <FilterSelect label="Status" value={filters.status} onChange={(v) => set({ status: v })} options={statuses.map((st) => ({ value: st, label: st }))} />
-      {filtersChanged(filters) && <ResetFilters onChange={onChange} />}
-    </>
-  );
+  return {
+    head: (
+      <>
+        <LinePicker mode="filter" value={isProductLine(filters.line) ? filters.line : ""} onChange={(v) => set({ line: v })} />
+        <SearchBox value={filters.q} onChange={(v) => set({ q: v })} placeholder="Search SOI, BOM, MO, product, notes…" settle />
+      </>
+    ),
+    rest: <FilterSelect label="Status" value={filters.status} onChange={(v) => set({ status: v })} options={statuses.map((st) => ({ value: st, label: st }))} />,
+  };
 }
 
 /**
