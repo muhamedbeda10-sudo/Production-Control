@@ -37,10 +37,12 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
   const fgInList: Record<string, 1> = {}; fgList.forEach(function (v) { fgInList[lc(str(v))] = 1; });
 
   const moIdx: Record<string, Order | null> = {}, fgBoms: Record<string, Record<string, string>> = {}, bomFgs: Record<string, Record<string, Cell>> = {};
+  const bomOpenFg: Record<string, Cell> = {}; // a BoM's FG for a row that names the BoM alone: the FG of its first open order in the queue (ADR 0092)
   orders.forEach(function (o) {
     const P = PLAN[o.tab], m = moKey(col(o.row, P.mo));
     o.bom = o.tab === 'TX' ? trimS(col(o.row, P.bom as number)) : '';
     if (o.bom) { (fgBoms[lc(str(o.fg))] = fgBoms[lc(str(o.fg))] || {})[lc(o.bom)] = o.bom; (bomFgs[lc(o.bom)] = bomFgs[lc(o.bom)] || {})[lc(str(o.fg))] = o.fg; }
+    if (o.bom && !blank(o.fg) && !(lc(o.bom) in bomOpenFg) && !eq(col(o.row, PLAN.TX.status), 'Finished')) bomOpenFg[lc(o.bom)] = o.fg; // TX orders come in plan-row order = the queue (ADR 0081); cancelled ones are no orders
     if (!m) return;
     [m, '#' + m.replace(/^.*mo\//, '')].forEach(function (k) { moIdx[k] = moIdx.hasOwnProperty(k) && moIdx[k] !== o ? null : o; });
   });
@@ -74,7 +76,10 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
   log.forEach(function (lr, i) {
     const x: LogExtra = { mo: lr.mo, bom: trimS(lr.bom), partsNo: lr.partsNo, order: undefined, partNos: [], map: null, model: '', pinMO: '', pinBOM: '' };
     if (!blank(x.mo)) { x.order = findMO(x.mo); if (x.order && blank(lr.fg)) lr.fg = x.order.fg; }
-    if (blank(lr.fg) && x.bom) { const fs = keysOf(bomFgs[lc(x.bom)]); if (fs.length === 1) lr.fg = bomFgs[lc(x.bom)][fs[0]]; }
+    if (blank(lr.fg) && x.bom) { // the BoM's one FG; a BoM the plan lists under several FGs (FG-44004 / TX-44004): its first open order's (ADR 0092)
+      const fs = keysOf(bomFgs[lc(x.bom)]);
+      if (fs.length === 1) lr.fg = bomFgs[lc(x.bom)][fs[0]]; else if (fs.length > 1 && lc(x.bom) in bomOpenFg) lr.fg = bomOpenFg[lc(x.bom)];
+    }
     const A = lr.date, B = lr.shift, C = lr.stage, E = lr.fg, F = lr.part, G = lr.qty; let I = '', Jl: Cell = '';
     const isTX = !blank(E) && fgTab.TX[lc(str(E))] !== undefined, boms = isTX ? fgBoms[lc(str(E))] : null;
     const ws = isWStep(C), isMB = !blank(E) && fgTab.MB[lc(str(E))] !== undefined;

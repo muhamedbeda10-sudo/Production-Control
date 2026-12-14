@@ -119,6 +119,29 @@ describe("placement of a record on the MOs", () => {
   });
 });
 
+describe("ADR 0092: a record that names only a BoM the plan lists under two FGs", () => {
+  // the plan as on 13-12: BoM 44004E13M12 under FG-44004 (MO 45409) and TX-44004 (MO 47604-002)
+  const P = baseOut.PLAN.TX, o = txOpen("Tank");
+  const at = base.plans.TX.findIndex((r) => String(r[P.mo]) === String(o.mo)), bom = String(base.plans.TX[at][P.bom]);
+  const twin = [...base.plans.TX[at]]; twin[P.fg] = "TX-TWIN"; twin[P.mo] = "PF01/MO/TWIN-1"; twin[P.key] = "";
+  const withTwin = (finishOthers = false): TrackInputs => {
+    const plans = base.plans.TX.map((r, i) => (finishOthers && i >= 3 && String(r[P.bom]) === bom ? Object.assign([...r], { [P.status]: "Finished" }) : r));
+    return { ...base, plans: { ...base.plans, TX: [...plans.slice(0, P.lastData), twin, ...plans.slice(P.lastData)] } };
+  };
+  const rec = record({ date: RD, shift: "Day", stage: "Painting", part: "Tank", qty: 1, bom });
+  const placed = (inp: TrackInputs) => { const out = run({ ...inp, log: [...inp.log, rec] }); return [out.logIJ[inp.log.length], out] as const; };
+
+  it("lands on the FG of its first open order in the queue (not counted nowhere, not on the other FG)", () => {
+    const [v, out] = placed(withTwin());
+    expect(v[0]).toBe("✓");
+    const mo = String(v[2]).replace(/ ×\d+$/, "");
+    expect(ordersOf(out).find((x) => String(x.mo) === mo)?.fg).toBe(o.fg);
+  });
+  it("its orders of the first FG all Finished on the plan: the other FG's open order", () => {
+    expect(placed(withTwin(true))[0]).toEqual(["✓", "TX", "PF01/MO/TWIN-1 ×1"]);
+  });
+});
+
 describe("the queue and cancelled orders (ADR 0081: as the sheet reads them)", () => {
   const P = baseOut.PLAN.TX;
   const bomOf = new Map(base.plans.TX.slice(3).map((r) => [r[P.key], String(r[P.bom])]));
