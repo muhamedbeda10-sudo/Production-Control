@@ -15,6 +15,7 @@ const KEEP_EVENTS_DAYS = 90;
 const KEEP_AI_FILES_DAYS = 14;
 
 export async function runClock(now = new Date()): Promise<void> {
+  // the day's alerts are read by Hermes through the API (get_alerts, lib/server/watchAlerts.ts): the clock sends none
   if (now.getUTCMinutes() === 7) await pruneOld(now).catch((e) => console.error("clock: housekeeping failed", e));
 }
 

@@ -28,6 +28,9 @@ const h = vi.hoisted(() => ({
   waiting: "" as unknown,
   closed: null as string | null,
   linked: [] as unknown[],
+  stages: [] as unknown[],
+  checks: [] as unknown[],
+  warn: [] as string[],
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/server/auth", () => ({ hiddenTabsOf: () => new Set(), hasPerm: (_u: unknown, k: string) => h.keys.has(k), getCurrentUser: async () => null }));
@@ -37,13 +40,14 @@ vi.mock("@/lib/server/tracking", () => ({
   logRowCells: async () => h.logRow,
   trackingInputs: async () => null,
   logView: async () => null,
-  reviewInputsChange: async () => ({ at: h.stamp, moved: [{ mo: "PF01/MO/49333", line: "TR", was: { done: 2, status: "" }, now: { done: 3, status: "" } }] }),
+  reviewInputsChange: async () => ({ at: h.stamp, moved: [{ mo: "PF01/MO/49333", line: "TR", was: { done: 2, status: "" }, now: { done: 3, status: "" } }], stages: h.stages, checks: h.checks }),
   reviewLogChange: async () => h.logReview,
   saveLogChange: async (...a: unknown[]) => { h.logSaved.push(a); return a[1] === h.stamp ? { rows: 1 } : { stale: true }; },
 }));
 vi.mock("@/lib/server/paperIntake", () => ({
   checkPaperRows: async (log: unknown[]) => ({ ahead: h.ahead.length ? h.ahead : log.map(() => []), stages: null }),
   paperRowFlags: async (_l: unknown, _a: unknown, files: unknown) => { h.flagFiles.push(files); return h.flags; },
+  paperRowWarnings: async (log: unknown[]) => log.map(() => h.warn),
   paperSourceOf: (files: { name: string }[], i: number, source = "") => (i < 0 ? source : files[i]?.name || "an uploaded file"),
   recordPaperRows: async (rows: unknown, by: { name: string }, how: unknown) => { h.recorded.push({ rows, by: by.name, how }); return { log: 1, att: 0, recording: 9, replaced: 0 }; },
 }));
@@ -103,6 +107,9 @@ beforeEach(() => {
   h.waiting = "There is no waiting paper #5.";
   h.closed = null;
   h.linked = [];
+  h.stages = [];
+  h.checks = [];
+  h.warn = [];
   h.keys = new Set(["report.record", "planLibrary.edit", "plans.import", "lv.plans"]);
 });
 
@@ -128,6 +135,26 @@ describe("ADR 0061: propose_record_papers", () => {
     expect(p.changes.at(-1)).toMatchObject({ label: "MO PF01/MO/49333", before: "2 done", after: "3 done" });
     expect(p.snapshot).toMatchObject({ at: 100, log: [{ date: "2026-12-12", shift: "Day", machine: "BOD1", qty: 40, partsNo: "12" }] });
     expect(h.recorded).toEqual([]);
+  });
+  it("brief 03: shows each stage's sets before and after, the engine's verdict and what needs a look", async () => {
+    h.stages = [{ mo: "PF01/MO/49333", line: "TX", component: "Tank", stage: "Cutting", plan: 30, was: 15, now: 25, left: 5,
+      parts: [{ no: 2, name: "", was: 15, now: 25, needed: 30, left: 5, excess: 0, next: 1 }] }];
+    h.checks = [{ check: "✓", line: "TX", placed: "PF01/MO/49333 +10", placements: [], byUnits: true }];
+    h.warn = ["machine not in the list"];
+    const p = (await rec.prepare(input, ctx)) as Proposal;
+    expect(p.changes[0].after).toContain("placed: PF01/MO/49333 +10");
+    expect(p.changes[0].after).toContain("check: machine not in the list");
+    expect(p.changes.find((c) => c.label === "MO PF01/MO/49333 · Tank · Cutting")).toMatchObject({ before: "15 of 30 sets", after: "25 of 30 sets, 5 left · #2 15 → 25 of 30 pcs, next set short 1" });
+    expect(p.snapshot).toMatchObject({ sets: ["PF01/MO/49333|Tank|Cutting|25"] });
+  });
+  it("brief 03: approved after other records moved its balances, the card is stale and records nothing", async () => {
+    h.stages = [{ mo: "M", line: "TX", component: "Tank", stage: "Cutting", plan: 30, was: 15, now: 25, left: 5, parts: [] }];
+    const p = (await rec.prepare(input, ctx)) as Proposal;
+    expect(await rec.recheck!(input, p.snapshot)).toBeNull(); // nothing came in since
+    h.stamp = 101;
+    expect(await rec.recheck!(input, p.snapshot)).toBeNull(); // something came in, the same sets
+    h.stages = [{ ...(h.stages[0] as object), now: 24 }];
+    expect(await rec.recheck!(input, p.snapshot)).toContain("balances it showed changed");
   });
   it("types each row as every recording path does: text trimmed, the reason capped", async () => {
     const d = chatDrafts({ production: [{ stage: " Welding ", qty: 2, ahead_reason: "x".repeat(400) }] }, ctx.now, false);

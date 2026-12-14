@@ -9,7 +9,8 @@ import { managementReport } from "@/lib/tracking/managementReport";
 import { weekDays } from "@/lib/tracking/weekSummary";
 import { getShiftHours } from "./data";
 import { stopHoursIn } from "./downtime";
-import { recordedDays, reportFor } from "./tracking";
+import { engineWipAging, recordedDays, reportFor } from "./tracking";
+import { wipSummary } from "@/lib/tracking/stuckWork";
 
 // The KPI module's server side (#628 phase 3, ADR 0089): the week and the month to a report day, each read off the
 // engine's whole-day runs of the period's last recorded day and of the day before the period (the screens' own cache),
@@ -20,7 +21,8 @@ const KINDS: readonly KpiPeriodKind[] = ["week", "month"];
 
 /** The week's and the month's KPIs to the recorded day `day` (ISO). Null when no inputs are loaded. */
 export async function kpisOf(day: string, now = new Date()): Promise<KpiPeriod[] | null> {
-  const [serials, hrs] = await Promise.all([recordedDays(), getShiftHours()]);
+  const [serials, hrs, wipNow] = await Promise.all([recordedDays(), getShiftHours(), engineWipAging(now).catch(() => null)]);
+  const wip = wipNow ? Object.fromEntries(PRODUCT_LINES.map((l) => [l, wipSummary(wipNow, l)])) : undefined;
   if (!serials) return null;
   const days = serials.map(isoOf);
   const runs = new Map<string, ReturnType<typeof reportFor>>();
@@ -39,7 +41,7 @@ export async function kpisOf(day: string, now = new Date()): Promise<KpiPeriod[]
       kind, from, to: day, workingDays: workingDays(from, day, String(inp?.settings.offDays ?? hrs.offDays), serialOf),
       asOf: end, countedFrom: before,
       end: out ? managementReport(out) : { lines: [] }, before: beforeRun ? managementReport(beforeRun.out) : null,
-      atRisk: Object.fromEntries(PRODUCT_LINES.map((l) => [l, risk?.byLine[l].length ?? 0])),
+      atRisk: Object.fromEntries(PRODUCT_LINES.map((l) => [l, risk?.byLine[l].length ?? 0])), wip,
       targets: inp?.settings.targets ?? [],
       manHours: inp ? areaManHours(inp.att, inp.settings.depts, hrs, fromS, toS) : { TR: 0, LV: 0 },
       stops: { hours: round1(p.unplannedH), topCause: p.unplanned[0]?.label ?? null, topMachine: p.machines[0]?.machine ?? null },

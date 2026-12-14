@@ -15,6 +15,8 @@ import { SHIFT_TOOLS } from "./shifts";
 import { PRODUCTION_REPORT_TOOLS } from "./productionReport";
 import { MACHINE_STOP_TOOLS } from "./machineStops";
 import { WATCH_TOOLS } from "./watch";
+import { READINESS_TOOLS } from "./readiness";
+import { QUALITY_TOOLS } from "./quality";
 import { WEEK_PLAN_TOOLS } from "./weekPlans";
 import { LASER_TIME_TOOLS } from "./laserTimes";
 import { FLOOR_ACTION_TOOLS } from "./floorActions";
@@ -39,12 +41,12 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   { domain: "core", tools: [queryDatabase, ...GUIDE_TOOLS, ...ADMIN_TOOLS] },
   {
     domain: "planning",
-    tools: [...TRACKER_TOOLS, ...BOM_MAP_TOOLS, getTrackerSummary, ...CAPACITY_TOOLS, ...WEEK_PLAN_TOOLS],
+    tools: [...TRACKER_TOOLS, ...BOM_MAP_TOOLS, ...READINESS_TOOLS, getTrackerSummary, ...CAPACITY_TOOLS, ...WEEK_PLAN_TOOLS],
   },
   { domain: "planner", tools: [...PLANNER_TOOLS, ...MANUAL_PLAN_TOOLS, ...PLANNER_ACTION_TOOLS, ...LASER_TIME_TOOLS] },
   {
     domain: "floor",
-    tools: [...PRODUCTION_REPORT_TOOLS, ...WATCH_TOOLS, ...FLOOR_READ_TOOLS, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS, ...FLOOR_ACTION_TOOLS],
+    tools: [...PRODUCTION_REPORT_TOOLS, ...WATCH_TOOLS, ...QUALITY_TOOLS, ...FLOOR_READ_TOOLS, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS, ...FLOOR_ACTION_TOOLS],
   },
   { domain: "records", tools: [...RECORD_TOOLS, ...PARTS_TOOLS, ...PLAN_FILE_TOOLS] },
 ];

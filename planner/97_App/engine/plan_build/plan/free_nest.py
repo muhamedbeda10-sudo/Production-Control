@@ -126,6 +126,7 @@ def nest(job):
         nesting.progress('drawings and DXF files')
         nesting.placements(blocks).to_csv(os.path.join(out, 'nest_placements.csv'), index=False, lineterminator='\n')
         nesting.summary(blocks).to_csv(os.path.join(out, 'nest_blocks.csv'), index=False, lineterminator='\n')
+        nesting.kpis(blocks).to_csv(os.path.join(out, 'nest_kpis.csv'), index=False, lineterminator='\n')   # #465
     O = nesting.library().O if blocks else {}
     for bk in blocks:
         for k, (b, n) in enumerate(bk['lay'], 1):

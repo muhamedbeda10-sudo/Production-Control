@@ -616,6 +616,8 @@ model AppState {
   // The factory day (YYYY-MM-DD) the morning alerts last went out for — or "day@try" while that day's run is under
   // way: it claims the day, so a busy clock never sends them twice (lib/server/watchAlerts.ts).
   alertsDayISO String?
+  // The same claim for the 10:00 missing-papers nudge (#628 phase 5).
+  nudgeDayISO  String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 }
@@ -1144,6 +1146,8 @@ model TrackRecording {
   byName String?
   // [{ name, url, size }]: url null when the file was not kept
   files  Json       @default("[]")
+  // the words the rows were read from (a supervisor's message, the caption sent with the photo), as sent; null: none (#673)
+  text   String?
   rows   TrackRow[]
 
   @@index([at])

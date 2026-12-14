@@ -2,8 +2,11 @@ import "server-only";
 import { PRODUCT_LINES, isProductLine, type ProductLine } from "@/lib/domain/lines";
 import { countOn, onLines } from "@/lib/tracking/watchList";
 import { STUCK_PAPER_DAYS } from "@/lib/tracking/stuckWork";
-import { RISK_WATCH, STUCK_WATCH, linesSeen, type Watch } from "@/lib/server/watches";
+import { NOT_SUPPLIED_WATCH, RISK_WATCH, STUCK_WATCH, linesSeen, type Watch } from "@/lib/server/watches";
+import { engineWipAging, lastWorkingDayBefore, papersOfDay } from "@/lib/server/tracking";
+import { papersOfDayOf } from "@/lib/tracking/papersNudge";
 import { weekSummary } from "@/lib/server/weekSummary";
+import { alertsOf } from "@/lib/server/watchAlerts";
 import { parseISODate, pastDayOr } from "@/lib/domain/dates";
 import { GROW_MIN_H, TREND_WEEKS } from "@/lib/domain/downtime";
 import { summaryWeek, weekSummaryMarkdown } from "@/lib/tracking/weekSummary";
@@ -78,4 +81,48 @@ export const getWeekSummary: ReadTool<{ week_of?: string; line?: ProductLine }> 
   }, "read the week's summary"),
 };
 
-export const WATCH_TOOLS = [getDeliveryRisk, getStuckWork, getWeekSummary] as const;
+export const getNotSupplied = watchTool(NOT_SUPPLIED_WATCH, {
+  name: "get_not_supplied",
+  title: "Checking the finished orders not on the MTR",
+  description: "The transformer orders the papers finish in full (done = whole units, every component at its last stage) that the MTR has supplied fewer of to Area 2 (#628 phase 5): either the supply lags or the MTR sheet misses rows. Each with planned, done, supplied, waiting (planned − supplied) and a Plan Tracker link. TR only (panels and meter boxes have no MTR). Only when the person sees the TR Plan Tracker.",
+});
+
+export const getMissingPapers: ReadTool<{ day?: string }> = {
+  kind: "read", name: "get_missing_papers", title: "Checking the papers not recorded yet", cacheable: true, access: "log.read",
+  description: "The papers a factory day expected (Plant setup's expected papers per department and shift) that are not recorded yet, and received of expected (#628 phase 5; Hermes reads it at 10:00 and chases the missing ones). day = YYYY-MM-DD, default the last working day before today. A shift ticked No production counts as received. Use it to chase the supervisors for the photos.",
+  schema: { type: "object", additionalProperties: false, properties: { day: { type: "string", format: "date", description: "The factory day (YYYY-MM-DD); the last working day when left out." } } },
+  parse: (raw) => (raw.day !== undefined && (typeof raw.day !== "string" || parseISODate(raw.day) === null) ? "day is YYYY-MM-DD" : { day: raw.day as string | undefined }),
+  run: guarded(async (i, ctx) => {
+    const day = i.day ?? (await lastWorkingDayBefore(ctx.now));
+    const chips = day ? await papersOfDay(day) : null;
+    if (!day || !chips) return { ok: true, text: NOTHING_YET };
+    return json(papersOfDayOf(day, chips), [{ label: "Log", href: `/log?day=${day}` }]);
+  }, "check the papers"),
+};
+
+export const getWipAging: ReadTool<LineInput> = {
+  kind: "read", name: "get_wip_aging", title: "Checking how long the work in progress has been open", cacheable: true, access: "tracker.read",
+  description: "The work in progress per line, oldest first (#628 phase 5): open orders with something left on which a paper was placed, each with its first paper day (the first the app has: work from before the app counts from there) and ageDays = calendar days since. With required, complete, remaining and a Plan Tracker link. For orders that stopped (no paper lately) use get_stuck_work. Only the lines whose Plan Tracker the person sees.",
+  schema: { type: "object", additionalProperties: false, properties: { line: LINE_PROP } },
+  parse: (raw) => { const line = lineOf(raw); return typeof line === "string" && !isProductLine(line) ? line : { line: line as ProductLine | undefined }; },
+  run: guarded(async (i, ctx) => {
+    const lines = linesSeen(ctx.hidden, i.line);
+    if (lines.length === 0) return { ok: false, text: notOpened(i.line) };
+    const w = await engineWipAging(ctx.now);
+    if (!w) return { ok: true, text: NOTHING_YET };
+    return json({ asOf: w.asOf, found: countOn(w.byLine, lines), byLine: onLines(w.byLine, lines) }, lines.flatMap((l) => w.byLine[l]).slice(0, 20).map((o) => ({ label: `${o.line} ${o.mo}`, href: o.href })));
+  }, "check the work in progress"),
+};
+
+export const getAlerts: ReadTool<Record<string, never>> = {
+  kind: "read", name: "get_alerts", title: "Reading today's alerts", access: "report.read",
+  description:
+    "Today's alerts, ready to send on (#628 phase 5; the app has no inbox: Hermes sends them to the person on WhatsApp at 07:00 Riyadh): each watch with something to say (orders at risk of missing their due day, started work that stopped, transformer orders finished but not all on the MTR), on Saturdays last week's summary and on Thursdays the week so far with each TR laser's use and the plate the plans still need. Each alert = tag, title, kind (alert | report) and markdown, for the lines and screens this account sees. dayOff = true and no alerts on a factory day off (or before anything is recorded). The missing papers are not here: at 10:00 read get_missing_papers. The app keeps no record of what was sent: send once a day.",
+  schema: { type: "object", additionalProperties: false, properties: {} },
+  run: guarded(async (_i, ctx) => {
+    const alerts = await alertsOf(ctx.hidden, ctx.now);
+    return json({ day: ctx.todayISO, dayOff: alerts === null, alerts: alerts ?? [] });
+  }, "read today's alerts"),
+};
+
+export const WATCH_TOOLS = [getDeliveryRisk, getStuckWork, getWeekSummary, getNotSupplied, getMissingPapers, getWipAging, getAlerts] as const;
