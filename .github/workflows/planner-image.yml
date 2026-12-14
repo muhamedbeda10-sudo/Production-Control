@@ -183,12 +183,12 @@ jobs:
           docker logs planner; exit 1
 
       - name: Planner tests (app, plan build, scheduler) inside the image
-        # a hung test fails here, with its log, instead of at the job's limit
+        # a hung test fails here, with its log, instead of at the job's limit; plan_build (the long one) on every core (#725)
         timeout-minutes: 15
         run: |
           docker run --rm --entrypoint sh "$IMAGE:${{ github.sha }}" -c '
-            pip install -q pytest && cd /app/97_App &&
-            python -m pytest -q tests && python -m pytest -q engine/plan_build/tests && python -m pytest -q engine/scheduler/tests'
+            pip install -q pytest pytest-xdist && cd /app/97_App &&
+            python -m pytest -q tests && python -m pytest -q -n auto engine/plan_build/tests && python -m pytest -q engine/scheduler/tests'
 
       # the tree tag: a pull request into master (from this repository; a fork's token cannot push) pushes only this,
       # never :latest, so master can promote it without building it again; master pushes it too beside its live tags
