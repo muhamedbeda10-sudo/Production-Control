@@ -12,7 +12,7 @@ export interface DashboardReportDeps extends ReportDay, LogView {
   HEAD6: string[];
   I: InputRecords;
   LN3: [string, string[]][];
-  MB_CUT_PCS: Record<string, number>;
+  MB_CUT_PARTS: ReadonlySet<string>;
   readonly MSCOPE: MonthScope | null;
   SHF: Shift;
   SHORT: Record<string, string>;
@@ -52,7 +52,7 @@ export interface DashboardReportDeps extends ReportDay, LogView {
 export const dashLineOf = (ls: readonly string[]): DashLine => (ls[0] === 'TX' ? 'TX' : ls[0] === 'MB' ? 'MB' : 'LV');
 
 export function dashboardReport(ctx: DashboardReportDeps) {
-  const { HEAD6, I, LN3, MB_CUT_PCS, RD, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, log, logIJ, logX, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, rdNum, so, srcDelivery, srcDept, tgtOrBlank, workedToday } = ctx;
+  const { HEAD6, I, LN3, MB_CUT_PARTS, RD, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, log, logIJ, logX, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, rdNum, so, srcDelivery, srcDept, tgtOrBlank, workedToday } = ctx;
 
   // One row per part the MO has; TODAY stages, then DONE TO DATE stages side by side (same look for TX, MB, LV; Beda 05-12 11:07).
   function partSection(title: string, ls: string[], parts: string[], stages: string[], label?: Record<string, string>) {
@@ -131,7 +131,7 @@ export function dashboardReport(ctx: DashboardReportDeps) {
         on.forEach(function (l) { q += lineShift(l, rs, p, SHF || '*'); });
         partsProgress().forEach(function (x) { if (ls.some(function (l) { return eq(x.line, l); }) && qSh(x.q) > 0 && eq(x.stage, rs) && eq(x.part, p)) lefts = lefts.concat(x.left); });
         done += Math.min(q, N(tg) || q); need += N(tg);
-        const cv = tl === 'MB' && MB_CUT_PCS[lc(p)]; // hinge covers / glass holders: the pieces as on the shift papers (Beda 07-12 11:04, D119); target counts boxes
+        const cv = tl === 'MB' && MB_CUT_PARTS.has(lc(p)); // hinge covers / glass holders: the pieces as on the shift papers (Beda 07-12 11:04, D119); target counts boxes
         if (cv) { let pc = 0; log.forEach(function (r, i) {
           if (isOk(i) && rdNum && r.date === RD && isNum(r.qty) && !logX[i].step && eq(logX[i].stage, rs) && eq(r.part, p) && eq(logIJ[i][1], 'MB') && (!SHF || eq(r.shift, SHF))) pc += N(r.qty);
         }); return srcDept(ls, rs, p, p, pc ? fmtInt(pc) + ' pcs' : 0); }

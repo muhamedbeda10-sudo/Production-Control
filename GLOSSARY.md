@@ -138,6 +138,11 @@ Trace's drawing of one **BoM** (or one **MO**) down to each part: its MOs, each 
 _Avoid_: BOM tree (alone), routing map
 _Arabic_: خريطة البوم
 
+**3D box**:
+The **BoM map**'s 3D view of a meter box BoM (Single or Double, version 2.3): every part of the design drawings at its real size, coloured by the map's state of the line that counts it (Done, Missing, In progress, Not started), a made part no line counts "Not on the map", bought items faded; its part list beside it and an exploded view (#734).
+_Avoid_: 3D model (alone), CAD view
+_Arabic_: العلبة 3D
+
 **Achievement**:
 How far an **MO** is, from 0 to 100%: the average of its **Components**, each the average of its making **Stages**.
 _Avoid_: progress, completion

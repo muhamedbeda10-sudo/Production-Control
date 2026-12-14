@@ -16,7 +16,9 @@ import { normMo } from "@/lib/domain/mo";
 import { cellKey as lc, cellText } from "./cells";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { rowsOfLine } from "@/lib/domain/lv";
-import { mappedModels, norm, PMAP_LINES } from "./partsMap";
+import type { MbKind } from "@/lib/domain/meterBox";
+import { boxVersionOf } from "@/lib/domain/boxModel";
+import { hasPartsMap, mappedModels, norm, PMAP_LINES } from "./partsMap";
 import type { Grid, OrderFigures } from "./engine";
 import { monthName } from "./oldTracker";
 import { isoOf } from "@/lib/domain/dates";
@@ -34,6 +36,9 @@ export interface MapMo {
   /** Its due day (ISO) and the delay reason typed on the plan, as the engine reads them. */
   due: string | null; delayReason: string;
   week: { iso: string; label: string; items: string[]; req: number }[];
+  /** A meter box order's kind (Single / Double, the Plan Tracker row's) and the version its product names, for its 3D
+   *  box (#734); none on TR. */
+  boxKind?: MbKind | null; boxVersion?: string | null;
 }
 
 /** A live line of the parts map that answers the BoM's papers (its own map, or its line's generic one). */
@@ -91,6 +96,9 @@ export interface BomMap {
   model: string | null;
   hasMap: boolean;
   countedTo: string | null;
+  /** The box kind its MOs share (S / D) and the version they name, whose 3D box the map can draw (#734); kind null when
+   *  none or mixed (an MO of no kind does not count). */
+  boxKind: MbKind | null; boxVersion: string | null;
 }
 
 /** A part's node key. */
@@ -190,8 +198,18 @@ export function bomMapOf(a: {
     delayed: mos.filter((m) => m.status === "Delayed").length, missing: sum.missing, left: sum.left,
     state: mos.length && mos.every((m) => !m.open || m.complete >= m.qty) ? "done" : stateOf(components.map((c) => c.state)),
     components, papers: [...papers].sort((x, y) => (y.day ?? "").localeCompare(x.day ?? "")),
-    model: a.model, hasMap: a.lines.length > 0, countedTo: a.countedTo,
+    model: a.model, hasMap: a.lines.length > 0, countedTo: a.countedTo, ...boxOf(mos),
   };
+}
+
+/** The box kind and version every MO that names one shares, else null. */
+function boxOf(mos: readonly MapMo[]): { boxKind: MbKind | null; boxVersion: string | null } {
+  const one = <T,>(xs: (T | null | undefined)[]) => { const s = new Set(xs.filter((x): x is T => x != null)); return s.size === 1 ? [...s][0] : null; };
+  const kind = one(mos.map((m) => m.boxKind));
+  const versions = new Set(mos.map((m) => m.boxVersion ?? null));
+  // a version named by some MOs and not others reads as the named one; two named versions draw none
+  const named = [...versions].filter((v): v is string => v !== null);
+  return { boxKind: named.length > 1 ? null : kind, boxVersion: named[0] ?? null };
 }
 
 const byPartNo = (x: MapPart, y: MapPart) => (x.no ?? Infinity) - (y.no ?? Infinity) || x.name.localeCompare(y.name);
@@ -210,7 +228,8 @@ export function groupPush<T>(m: Map<string, T[]>, k: string, v: T): void {
 }
 
 /** An order of a line's plan as the active list reads it. */
-export interface ActiveOrder { bom: string; mo: string; qty: number; complete: number; open: boolean; months: string[]; status: string; due: string | null }
+/** `fg`: a box order's FG (its design's own map is named by it, #731). */
+export interface ActiveOrder { bom: string; fg?: string; mo: string; qty: number; complete: number; open: boolean; months: string[]; status: string; due: string | null }
 /** One BoM on the active list. */
 export interface ActiveBom {
   bom: string; mos: number; openMos: number; qty: number; complete: number;
@@ -220,6 +239,8 @@ export interface ActiveBom {
   /** Its MOs are on the plan month in force / on the weekly sheet in force. */
   inMonth: boolean; inWeek: boolean;
   hasMap: boolean;
+  /** Its orders' FGs (box lines: the maps of its design, #731). */
+  fgs: string[];
   /** The earliest due day of its open MOs (ISO). */
   due: string | null;
   state: MapState;
@@ -239,7 +260,7 @@ export function orderBlocks(blocks: readonly OrderParts[]) {
  *  its next units back and the earliest stage with work left (the Parts window's own sums), most urgent first (Delayed,
  *  then Missing, then the earliest due). */
 export function activeBoms(a: {
-  orders: readonly ActiveOrder[]; blocks: readonly OrderParts[]; month: string; weekBoms: ReadonlySet<string>; hasMap: (bom: string) => boolean;
+  orders: readonly ActiveOrder[]; blocks: readonly OrderParts[]; month: string; weekBoms: ReadonlySet<string>; hasMap: (o: ActiveOrder) => boolean;
 }): ActiveBom[] {
   const by = new Map<string, ActiveOrder[]>();
   for (const o of a.orders) if (o.bom.trim()) groupPush(by, lc(o.bom), o);
@@ -260,7 +281,7 @@ export function activeBoms(a: {
     const delayed = new Set(open.filter((o) => o.status === "Delayed").map((o) => normMo(o.mo))).size;
     out.push({
       bom: os[0].bom.trim(), mos: new Set(os.map((o) => normMo(o.mo))).size, openMos: new Set(open.map((o) => normMo(o.mo))).size, qty, complete, delayed, missing: sum.missing, left: sum.left, at,
-      inMonth: open.some((o) => o.months.includes(a.month)), inWeek, hasMap: a.hasMap(os[0].bom), due: dues[0] ?? null,
+      inMonth: open.some((o) => o.months.includes(a.month)), inWeek, hasMap: os.some(a.hasMap), fgs: fgsOf(os), due: dues[0] ?? null,
       state: qty > 0 && complete >= qty ? "done" : sum.missing ? "missing" : blocks.some((b) => b.components.some((c) => c.stages.some((s) => s.done > 0))) ? "started" : "idle",
     });
   }
@@ -287,20 +308,23 @@ export function orderDuesOf(orders: readonly Pick<OrderFigures, "mo" | "tab" | "
 
 /** The line's orders (the Plan Tracker's rows: TR, or the box line's of the LV / MB plans) with the engine's status and
  *  due day (`orderDuesOf`). */
-export function lineOrders(t: { tr: readonly MasterTrackerRow[]; lv: readonly LvTrackerRow[]; dues: ReadonlyMap<string, OrderDue> }, line: ProductLine): (ActiveOrder & Pick<MapMo, "delayReason">)[] {
+export function lineOrders(t: { tr: readonly MasterTrackerRow[]; lv: readonly LvTrackerRow[]; dues: ReadonlyMap<string, OrderDue> }, line: ProductLine): (ActiveOrder & Pick<MapMo, "delayReason" | "boxKind" | "boxVersion">)[] {
   const rows = line === "TR"
     ? t.tr.map((r) => ({ bom: r.bom, mo: r.mo, qty: r.required, complete: r.complete, open: r.status === "open", months: r.months }))
-    : rowsOfLine(t.lv, line).map((r) => ({ bom: r.bom, mo: r.mo, qty: r.state.required, complete: r.complete, open: r.status === "open", months: r.months }));
+    : rowsOfLine(t.lv, line).map((r) => ({ bom: r.bom, fg: r.fgCode ?? "", mo: r.mo, qty: r.state.required, complete: r.complete, open: r.status === "open", months: r.months, boxKind: r.mbKind, boxVersion: boxVersionOf(r.product) }));
   return rows.map((r) => {
     const due = t.dues.get(dueKey(line, r.mo));
     return { ...r, status: due?.status ?? "", due: due?.due ?? null, delayReason: due?.delayReason ?? "" };
   });
 }
 
-/** Whether a BoM's papers find a parts map: its own, or on a box line its line's generic one (the engine's look-up,
- *  `hasPartsMap`). */
-export function hasMapOf(pmap: Grid, line: ProductLine): (bom: string) => boolean {
+/** Whether an order's papers find a parts map: its BoM's own, its FG's (a box design's, #731), or on a box line its
+ *  line's generic one (the engine's look-up, `hasPartsMap`). */
+export function hasMapOf(pmap: Grid, line: ProductLine): (o: Pick<ActiveOrder, "bom" | "fg">) => boolean {
   const models = mappedModels(pmap);
   const generic = line !== "TR" && PMAP_LINES[line].some((m) => models.has(norm(m)));
-  return (bom) => generic || models.has(norm(bom));
+  return (o) => generic || hasPartsMap(models, o);
 }
+
+/** The orders' FGs, each once (original spelling). */
+export const fgsOf = (os: readonly Pick<ActiveOrder, "fg">[]): string[] => [...new Map(os.filter((o) => o.fg?.trim()).map((o) => [norm(o.fg), o.fg!.trim()])).values()];

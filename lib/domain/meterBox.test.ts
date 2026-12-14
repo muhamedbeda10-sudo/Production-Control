@@ -36,13 +36,19 @@ describe("the parts' codes and names", () => {
 
 describe("three hinge covers and two door glass holders a box", () => {
 
-  it("names what one box takes: 3 and 2, one of every other part — Double and Single alike, and a USS panel's", () => {
-    expect(MB_PARTS.map(partPerBox)).toEqual([1, 1, 1, 1, 1, 3, 2, 1]);
+  it("ADR 0093: names what one box takes: 3 and 2 (a Single box one glass holder), one of every other part, and a USS panel's", () => {
+    expect(MB_PARTS.map((p) => partPerBox(p))).toEqual([1, 1, 1, 1, 1, 3, 2, 1]);
     expect(partPerBoxTag("HNG")).toBe("×3");
     expect(partPerBoxTag("GLS")).toBe("×2");
     expect(partPerBoxTag("DOOR")).toBeNull();
     expect(partPerBoxWords("HNG")).toBe("3 per box — counted in pieces");
     expect(partPerBoxWords("BOX")).toBeNull();
+    // a Single meter box takes one glass holder (ADR 0093, #733); a column of every box names it
+    expect(partPerBox("GLS", "S")).toBe(1);
+    expect(partPerBox("GLS", "D")).toBe(2);
+    expect(partPerBoxTag("GLS", "S")).toBeNull();
+    expect(partPerBoxWords("GLS")).toBe("2 per box (Single meter box 1) — counted in pieces");
+    expect(partPerBox("HNG", "S")).toBe(3);
     expect(madeOfLabel("D", "MB")).toBe("Double meter box");
     expect(madeOfLabel(null, "MB")).toMatch(/neither DMB nor SMB/);
     expect(madeOfLabel(null, "")).toBeNull();

@@ -4,9 +4,20 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-14 noon (dev `9e8368f` into master: the planner image builds in minutes)
+## 2026-12-14 early afternoon (dev `3385e22` into master: meter box maps per design, a Single box's one glass holder, meter boxes in 3D on Trace)
 
-Deploy notes: no migration, nothing dropped, so no manual backup. `atc-planner` built from the new Dockerfile (same planner code); the app image again with the docs.
+Deploy notes: no migration, nothing dropped, so no manual backup. An engine RULE (#733, ADR 0093): number, screen and Excel locks re-taken in #735. `atc-planner` rebuilt for the shared colour tokens only (#734).
+
+### Added
+- **Meter boxes in 3D on Trace** (#734, ADR 0094): an MB BoM's map opens on its **3D box** (Single or Double 2.3, drawn from the design drawings): every part coloured Done / Missing / In progress / Not started from the map's live counts (all MOs or the one picked, any stage), made parts on no map line "Not on the map", bought items faded or hidden, the part list beside it, an exploded slider, a picked part lit in both and opening the map's drawer. three.js loads only with that view.
+
+### Changed
+- **A Single meter box takes one glass holder** (#733, ADR 0093, MB; RULE, number lock re-taken): the pieces a box of a part by the box kind (plan product DMB / SMB): SMB Glass 1, DMB 2, hinge covers 3 for both. SMB Glass papers now make a box per piece (09-12 fixture: SMB 21020 + 21022 Glass 240 -> 480 boxes).
+- **A meter box design's own parts map** (#731, MB, LV too): a box line's map may be named by an FG of its plan (DMB FG-LV-B-DMB-000002, SMB FG-LV-B-DMB-000001), the engine's own second look-up, so DMB and SMB each get their parts by the production Excel's codes. Parts maps lists the plan's FGs; Trace's BoM map, the Gaps check and the readiness flag read a BoM's FG maps; no figure changes until such a map has lines.
+
+## 2026-12-14 noon (`dfe28b6`, dev `9e8368f` into master: the planner image builds in minutes)
+
+Deploy notes: no migration, nothing dropped, so no manual backup. `atc-planner` built from the new Dockerfile (same planner code); the app image again with the docs. Live 14-12 at 11:02 Riyadh (`/api/version` = `dfe28b6`).
 
 ### Changed
 - **Planner image in minutes** (#725, after ADR 0091; CI only, TR's cutting planner): the Nestbolt build step keeps only its binary, so the layer cache holds a few MB instead of the Rust build tree (that upload alone took ~8 min), and the plan_build tests run on every core of the runner.
