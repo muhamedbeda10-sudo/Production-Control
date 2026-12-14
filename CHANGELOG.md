@@ -5,6 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 ### Changed
+- **The MB Production Report is read the same way every day** (#743, Beda 14-12): the paper-reading rules (`get_recording_lists`) map its welding rows to their steps (the automatic stud machine, the robot and the main door corner welding included) and its summary's MB WELDING per part to Welding, never the grinding rows again. 10-12 fixed to match 12-12 / 13-12 through the API (Grinding -> Welding, the four missing step lines added; no plan figure moved).
 - **A month's plan file moves an order from an earlier month into its month** (#739, Beda 14-12): an order the file lists that the plan keeps under one earlier month (Dec-2026 Rev 2.0: 39835-001 on Nov) is moved, its row, key and production with it, shown on the card as "Month Nov-2026 → Dec-2026"; one order typed for a later month (`propose_plan_order`) moves the same way. An order in two months, or in a later one, stays and is listed "Kept under another month". TR, LV and MB.
 
 ## 2026-12-14 early afternoon (`0bd7ee3`, dev `3385e22` into master: meter box maps per design, a Single box's one glass holder, meter boxes in 3D on Trace)
