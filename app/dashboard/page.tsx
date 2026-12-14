@@ -19,6 +19,8 @@ import { Meter } from "@/components/Meter";
 import { TableEmpty, TableFrame } from "@/components/DataTable";
 import { DashboardBar } from "@/components/dashboard/DashboardBar";
 import { DashFrame } from "@/components/dashboard/DashFrame";
+import { ExecutiveOverview } from "@/components/dashboard/ExecutiveOverview";
+import { Suspense } from "react";
 import { ReportExcelButton } from "@/components/report/ReportExcelButton";
 import { formatDate, formatDateTime, formatFigure, formatPercent } from "@/lib/domain/format";
 import type { ProductLine } from "@/lib/domain/lines";
@@ -112,6 +114,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </>}>
         {filters}
       </PageHead>
+
+      <Section title="Executive overview" sub="Units · as of today · hover a heading for how it is counted">
+        <Suspense fallback={<p className="text-xs text-muted">Working out the overview…</p>}>
+          <ExecutiveOverview />
+        </Suspense>
+      </Section>
 
       <Section title="Plan status" sub={`Units · ${scope} · through ${dayName}`}>
         <div className="grid gap-3 md:grid-cols-3">

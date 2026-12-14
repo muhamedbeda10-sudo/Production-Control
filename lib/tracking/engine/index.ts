@@ -6,13 +6,13 @@ export { dashboardPieceRows, orderPartsOf, traceFiguresOf, type TraceFigure } fr
 export { moKey, partNos, weeklyBalance } from "./inputs/text";
 export { IN_COUNT } from "./counts";
 export { weeksInForce } from "./weeks";
-export { weekBacklogOf, type WeekBacklogLine } from "./weekBacklog";
+export { WEEK_COMPONENT_NAME, weekBacklogOf, type WeekBacklogLine } from "./weekBacklog";
 export { RECORD_STAGES, planStageOf } from "./layout";
 export { attendanceDepts } from "./report/att";
 import { chainCheck, monthDash, planMonths } from "./report/dashLayout";
 import { DET_GID, PCS_GID, SRC_GID } from "./report/links";
 import { fmtDM, monthLabel, monthsSort } from "./dates";
-export { isOff } from "./dates";
+export { isOff, workdayIntl } from "./dates";
 export { RISK_WORKDAYS } from "./weeklyPlan";
 import { PLAN } from "./layout";
 

@@ -105,6 +105,17 @@ export function managementReport(out: TrackOutput): MgmtReport {
   };
 }
 
+/** The most consequential exceptions (brief phase 5, part 13): the Delayed MOs of the rows given (the active filters),
+ *  longest past due first, then the larger share still to make; `daysLate` = calendar days past due on the report day. */
+export interface MgmtException { row: MgmtRow; daysLate: number | null }
+export function topExceptions(rows: readonly MgmtRow[], day: string, n = 5): MgmtException[] {
+  const late = (r: MgmtRow) => (r.due ? Math.round((Date.parse(day) - Date.parse(r.due)) / 86_400_000) : null);
+  const share = (r: MgmtRow) => (r.planned > 0 ? r.remaining / r.planned : 0);
+  return rows.filter((r) => r.status === "Delayed").map((row) => ({ row, daysLate: late(row) }))
+    .sort((a, b) => (b.daysLate ?? -1) - (a.daysLate ?? -1) || share(b.row) - share(a.row) || a.row.key.localeCompare(b.row.key))
+    .slice(0, n);
+}
+
 // ---------- the Excel file (the same rows; exports keep ISO days, lib/domain/format.ts) ----------
 
 /** A sheet of the file as lib/excel/workbook.ts writes it (plain data: this layer writes no file). */

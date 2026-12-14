@@ -17,7 +17,7 @@ import { DELAY_REASONS, RECOVERY_MAX, delayReasonOf, type DelayReason } from "@/
 import { formatDate, formatPercent, formatQty } from "@/lib/domain/format";
 import { lineParam, type ProductLine } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";
-import { MGMT_STATUSES, isStatus, type MgmtLine, type MgmtReport, type MgmtRow, type MgmtStatus } from "@/lib/tracking/managementReport";
+import { MGMT_STATUSES, isStatus, topExceptions, type MgmtLine, type MgmtReport, type MgmtRow, type MgmtStatus } from "@/lib/tracking/managementReport";
 
 // The Management report's page body (spec #511): the day, a line and a status filter, then each line on its own: its
 // headline and its MOs. Display only: every figure is the engine's (lib/tracking/managementReport.ts); the one input is a
@@ -65,6 +65,7 @@ export function ManagementReportView({ report, day, days, today, canEdit, kpis }
         <FilterSelect label="Status" value={status} onChange={setStatus} options={MGMT_STATUSES.map((s) => ({ value: s, label: STATUS_WORD[s] }))} />
       </FilterBar>
       <Note msg={msg} />
+      <TopExceptions rows={shown.flatMap((l) => l.rows)} day={day} onAll={() => setStatus("Delayed")} />
       {kpis}
       {shown.map((l) => <LineReport key={l.summary.line} l={l} day={day} filtered={!!status} canEdit={canEdit} onEdit={(r) => { setMsg(null); setEditing(r); }}
         onDelayed={() => { setLine(l.summary.line); setStatus("Delayed"); }} />)}
@@ -211,5 +212,50 @@ function DelayNoteModal({ row, day, onClose, onSaved }: { row: MgmtRow; day: str
         </ModalActions>
       </form>
     </Modal>
+  );
+}
+
+/** The five most consequential exceptions under the filters (brief phase 5): the Delayed MOs longest past due first. */
+function TopExceptions({ rows, day, onAll }: { rows: MgmtRow[]; day: string; onAll: () => void }) {
+  const top = topExceptions(rows, day);
+  const all = rows.filter((r) => r.status === "Delayed").length;
+  if (!top.length) return null;
+  return (
+    <section className="space-y-2" aria-labelledby="mgmt-top">
+      <h2 id="mgmt-top" className="text-sm font-bold">Top {top.length} exceptions
+        <Button variant="ghost" size="sm" className="ms-3" onClick={onAll}>All {all} delayed MOs</Button>
+      </h2>
+      <TableFrame card enlarge={false}>
+        <table className="erp-table grid-lines w-full border-collapse">
+          <caption className="sr-only">The delayed MOs longest past due, under the filters</caption>
+          <thead>
+            <tr>
+              <th scope="col">MO</th>
+              <th scope="col" className="max-md:hidden">Model</th>
+              <th scope="col">Due</th>
+              <th scope="col" title="Units still to make">Shortage</th>
+              <th scope="col">Cause</th>
+              <th scope="col" className="max-sm:hidden">Corrective action</th>
+              <th scope="col" title="The expected completion: typed on the delay note, else the engine's">Deadline</th>
+              <th scope="col" className="max-md:hidden" title="Not recorded in the app">Owner</th>
+            </tr>
+          </thead>
+          <tbody>
+            {top.map(({ row: r, daysLate }) => (
+              <tr key={r.key}>
+                <td>{r.mo ? <OrderLink mo={r.mo} line={r.line} className="font-semibold" /> : <span className="text-muted">No MO</span>}</td>
+                <td className="max-md:hidden text-xs">{r.fg || r.product}</td>
+                <td className="tabnum">{formatDate(r.due)}{daysLate !== null && daysLate > 0 && <span className="text-xs text-bad-fg"> · {daysLate} d late</span>}</td>
+                <td className="tabnum">{formatQty(r.remaining)} <span className="text-xs text-muted">of {formatQty(r.planned)}</span></td>
+                <td className="text-xs">{r.reason || <span className="text-muted">No reason typed</span>}</td>
+                <td className="max-sm:hidden text-xs">{r.action || <span className="text-muted">—</span>}</td>
+                <td className="tabnum">{formatDate(r.expected)}</td>
+                <td className="max-md:hidden text-xs text-muted">Not available</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableFrame>
+    </section>
   );
 }
