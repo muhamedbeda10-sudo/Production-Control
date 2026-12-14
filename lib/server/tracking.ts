@@ -877,6 +877,15 @@ export async function engineAssemblyReadiness(now = new Date()): Promise<Assembl
   return assemblyReadinessOf(out, orderPartsOf(out), today);
 }
 
+/** The screens' to-date run (the newest paper day, whole day) with its inputs, for Data Quality (brief phase 4): the
+ *  engine's paper gaps, its check of each Log row and its consistency checks. Null when there are no inputs. */
+export async function engineQualityRun(): Promise<{ out: TrackOutput; log: Grid; paperDay: string | null } | null> {
+  const held = await inputsInForce();
+  if (!held) return null;
+  const run = toDateRun(held);
+  return { out: await run.out, log: run.inp.log, paperDay: held.days[0] !== undefined ? isoOf(held.days[0]) : null };
+}
+
 /** The last working day before the factory day (ISO), by Plant setup's off days. Null when there are no inputs. */
 export async function lastWorkingDayBefore(now = new Date()): Promise<string | null> {
   const held = await inputsInForce();
