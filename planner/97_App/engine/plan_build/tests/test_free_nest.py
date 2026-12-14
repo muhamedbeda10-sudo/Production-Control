@@ -57,6 +57,12 @@ class FreeNest(unittest.TestCase):
                 self.assertTrue(l['dxf'].endswith('.dxf') and os.path.exists(os.path.join(job, 'out', l['dxf'])), l)
         self.assertTrue(os.path.exists(os.path.join(job, 'out', 'nest_dxf', 'ALL_DXF.zip')))
         self.assertEqual(R['dxf_error'], '')
+        import pandas as pd                       # #465 the use per thickness beside the operator's, one row + 'all'
+        K = pd.read_csv(os.path.join(job, 'out', 'nest_kpis.csv'))
+        NB = pd.read_csv(os.path.join(job, 'out', 'nest_blocks.csv'))
+        self.assertEqual(list(K.material), ['MS HR', 'all'])
+        self.assertEqual(int(K.sheets.iloc[-1]), int(NB.drawing_sheets.sum()))
+        self.assertTrue(0 < K.use_pct.iloc[0] <= 100 and 0 < K.operator_pct.iloc[0] <= 100)
 
 
 if __name__ == '__main__':

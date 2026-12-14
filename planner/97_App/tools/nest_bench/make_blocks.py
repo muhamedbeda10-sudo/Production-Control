@@ -1,6 +1,9 @@
 # blocks.csv: one block per operator CypNest file x sheet size (from tx_nest_patterns.json.gz), with the units inferred
 # (the count that makes the most piece area come in whole units per unit) and a bbox -> plan group map from the layout
-# parts table. python make_blocks.py <CL_ROOT> [out_csv]   (default: blocks.csv next to this script, which bench.py reads)
+# parts table. orders.csv (#465): one job per operator order (month + BOM folder) x material x thickness x sheet size = its
+# blocks together, the order's units from the folder name, `case` = one of the report's six orders (keys.REPORT_ORDERS).
+# python make_blocks.py <CL_ROOT> [out_csv]   (default: blocks.csv + orders.csv next to this script, which bench.py reads;
+# with out_csv, orders.csv is written beside it)
 import os, sys, json, collections
 import pandas as pd
 CL = sys.argv[1]; NEST = os.path.join(CL, '10_TX_Library', 'nesting')
@@ -39,5 +42,17 @@ for i, ((f, size), progs) in enumerate(sorted(by.items())):
                     op_sheets=sum(int(p['plan']) for p in progs), op_programs=len(progs), piece_types=len(types),
                     pieces=sum(types.values()), true_area=round(tot), grp_map=json.dumps(gm)))
 B = pd.DataFrame(out)
-B.to_csv(sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'blocks.csv'), index=False)
+dest = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'blocks.csv')
+B.to_csv(dest, index=False)
+B = B.assign(folder=B.file.map(keys.folder))
+units = {f: keys.folder_units(f, g.units_folder.max()) for f, g in B.groupby('folder')}
+O = []
+for i, ((f, mat, thk, size), g) in enumerate(B.groupby(['folder', 'mat', 'thk', 'sheet'], sort=True)):
+    O.append(dict(order=f'O{i:03d}', folder=f, mat=mat, thk=thk, sheet=size, model=g.model.iloc[0], units=units[f],
+                  case=int(f in keys.REPORT_ORDERS), blocks=';'.join(g.block), files=g.file.nunique(),
+                  op_sheets=int(g.op_sheets.sum()), op_programs=int(g.op_programs.sum()), pieces=int(g.pieces.sum()),
+                  true_area=int(g.true_area.sum())))
+O = pd.DataFrame(O)
+O.to_csv(os.path.join(os.path.dirname(os.path.abspath(dest)), 'orders.csv'), index=False)
+print(len(O), 'order jobs,', O.folder.nunique(), 'orders,', int(O[O.case == 1].folder.nunique()), 'report cases')
 print(len(B), int(B.op_sheets.sum()), B[['units', 'whole_share', 'op_sheets', 'pieces']].describe().round(2).to_string())
