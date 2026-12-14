@@ -23,8 +23,8 @@ function model(items: CapItemIn[]): CapModel {
     machines: [machine({ id: 1, code: "B4-10" }), machine({ id: 2, code: "B4-09" }), machine({ id: 3, code: "B4-06", name: "Punch" }), machine({ id: 4, code: "B5-02", name: "Fins", workCenterId: 2 })],
     items,
     labour: [
-      { pool: "Cut", mhPerDay: 100, measured: null, headcount: 0, shiftHours: 8 },
-      { pool: "Welding", mhPerDay: null, measured: null, headcount: 5, shiftHours: 10 },
+      { pool: "Cut", mhPerDay: 100, measured: null },
+      { pool: "Welding", mhPerDay: null, measured: 50 },
     ],
   };
 }
@@ -35,22 +35,22 @@ describe("hours a day", () => {
     expect(machineHoursPerDay(machine({ units: 4, availPct: 50 }))).toBe(44);
     expect(machineHoursPerDay(machine({ active: false }))).toBe(0);
   });
-  it("labour: set, else measured, else head count × shift", () => {
-    expect(labourHoursPerDay({ pool: "Cut", mhPerDay: 90, measured: 70, headcount: 3, shiftHours: 8 })).toEqual({ hours: 90, basis: "set" });
-    expect(labourHoursPerDay({ pool: "Cut", mhPerDay: null, measured: 70, headcount: 3, shiftHours: 8 })).toEqual({ hours: 70, basis: "measured" });
-    expect(labourHoursPerDay({ pool: "Cut", mhPerDay: null, measured: null, headcount: 3, shiftHours: 8 })).toEqual({ hours: 24, basis: "headcount" });
+  it("labour: set, else measured from the attendance, else none (no head count of a workers list, ADR 0088)", () => {
+    expect(labourHoursPerDay({ pool: "Cut", mhPerDay: 90, measured: 70 })).toEqual({ hours: 90, basis: "set" });
+    expect(labourHoursPerDay({ pool: "Cut", mhPerDay: null, measured: 70 })).toEqual({ hours: 70, basis: "measured" });
+    expect(labourHoursPerDay({ pool: "Cut", mhPerDay: null, measured: null })).toEqual({ hours: 0, basis: "none" });
     expect(labourHoursPerDay(undefined)).toEqual({ hours: 0, basis: "none" });
     // a day's own attendance comes first when the capacity is read for that day (#531), nobody present included
-    expect(labourHoursPerDay({ pool: "Cut", mhPerDay: 90, measured: 70, headcount: 3, shiftHours: 8, day: 51 })).toEqual({ hours: 51, basis: "day" });
-    expect(labourHoursPerDay({ pool: "Cut", mhPerDay: 90, measured: 70, headcount: 3, shiftHours: 8, day: 0 })).toEqual({ hours: 0, basis: "day" });
-    expect(labourHoursPerDay({ pool: "Cut", mhPerDay: 90, measured: 70, headcount: 3, shiftHours: 8, day: null })).toEqual({ hours: 90, basis: "set" });
+    expect(labourHoursPerDay({ pool: "Cut", mhPerDay: 90, measured: 70, day: 51 })).toEqual({ hours: 51, basis: "day" });
+    expect(labourHoursPerDay({ pool: "Cut", mhPerDay: 90, measured: 70, day: 0 })).toEqual({ hours: 0, basis: "day" });
+    expect(labourHoursPerDay({ pool: "Cut", mhPerDay: 90, measured: 70, day: null })).toEqual({ hours: 90, basis: "set" });
   });
 
   it("the day's attendance squeezes the plan: fewer people, the same mix, a higher load (#531)", () => {
     const m: CapModel = {
       centers: [], machines: [],
       items: [{ id: 1, line: "TR", code: "TN", name: "Tank", active: true, targetPerDay: 10, steps: [step({ labourPool: "Welding", manMin: 480 })] }],
-      labour: [{ pool: "Welding", mhPerDay: 100, measured: null, headcount: 0, shiftHours: 8 }],
+      labour: [{ pool: "Welding", mhPerDay: 100, measured: null }],
     };
     const util = (model: CapModel) => dailyCapacity(model, [{ line: "TR", code: "TN", qty: 10, kva: 500 }]).resources.find((r) => r.key.includes("Welding"))!.util;
     expect(util(m)).toBeCloseTo(0.8);

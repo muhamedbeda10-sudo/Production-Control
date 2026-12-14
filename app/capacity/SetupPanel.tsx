@@ -81,7 +81,7 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
                 <div className="min-w-0 flex-[1_1_12rem]">
                   <div className="font-semibold text-sm">{poolLabel(l.pool)}</div>
                   <div className="text-xs text-muted">
-                    <b>{fmt(l.hours)} man-h a day</b> · {BASIS_LABEL[l.basis]} · attendance {fmt(l.measured)} · {l.headcount} workers
+                    <b>{fmt(l.hours)} man-h a day</b> · {BASIS_LABEL[l.basis]} · attendance {fmt(l.measured)}
                   </div>
                 </div>
                 <Field label="Set man-h"><Input compact name="mhPerDay" className="w-20" inputMode="decimal" defaultValue={l.mhPerDay ?? ""} disabled={!canManage} placeholder="measured" /></Field>
