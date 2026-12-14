@@ -223,7 +223,6 @@ export function MasterTrackerTable({
   );
   // the cards talk about ONE stage: the furthest (most downstream) picked one
   const cardStage = stages.at(-1) ?? "";
-  const holdCount = useMemo(() => rows.filter((r) => r.hold.onHold).length, [rows]);
 
   // the monthly plans present in the registry, newest first ("July 2026" labels)
   const months = useMemo(() => {
@@ -422,7 +421,6 @@ export function MasterTrackerTable({
           options={[
             { value: "open", label: "Open" },
             { value: "closed", label: `Closed (${closedTotal})` },
-            { value: "hold", label: `On hold (${holdCount})` },
             { value: "all", label: "All" },
           ]}
         />
@@ -887,7 +885,7 @@ const STAGE_TITLE: Partial<Record<string, string>> = {
   Welding: `Welding — ${RECORDED_WORDS}`,
   ShotBlast: `Shot Blast — after welding; the core frame's last stage, the other parts' before painting. ${RECORDED_WORDS}`,
   Painting: `Painting — ${RECORDED_WORDS}`,
-  Delivered: `Delivered — what was handed over to PF01. ${RECORDED_WORDS}`,
+  Delivered: `Delivered — units supplied to Area 2 on the MTR (SF01 → PF01, the hourly sync). ${RECORDED_WORDS}`,
 };
 function StageHead({ stage, item, end = false }: { stage: string; item: Item; /** The component's last column: its border after it. */ end?: boolean }) {
   // The sub-header wears its ITEM's wash like the numbers under it, so the
