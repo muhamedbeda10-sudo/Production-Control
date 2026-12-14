@@ -135,7 +135,7 @@ describe("the December files on the sheet's last state", () => {
       // nothing recorded is on a new order: no order already in the list moves
       expect(boxMovedOrders(line, inp.plans[line], before.plans[line], after.plan, now.plans[line])).toEqual([]);
     }
-  });
+  }, 30_000); // four engine runs: slower on the CI runner (6 s there, PR #374)
 });
 
 describe("one order by hand", () => {
