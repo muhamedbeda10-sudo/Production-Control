@@ -6,8 +6,10 @@
 
 /** The assemblies a drawing gives coordinates in. `core`: the core frame as the core coil assembly draws it: x along the
  *  pressing beams from their middle (towards the cable box / HV end), y up from the base feet's underside, z across the
- *  core from its middle (towards the LV front). */
-export const SHAPE_FRAMES = ["core"] as const;
+ *  core from its middle (towards the LV front). `tank` (#763): the tank's plan centre at the floor's top face, x towards
+ *  the HV / cable box end, y up, z towards the LV front (its fins, channels and lugs too); `top`: the same point, the
+ *  parts that lift with the top cover. */
+export const SHAPE_FRAMES = ["core", "tank", "top"] as const;
 export type ShapeFrame = (typeof SHAPE_FRAMES)[number];
 
 /** The plane an outline is drawn in, by its two axes (outline a, b); the thickness goes along the third, upward:
@@ -28,6 +30,8 @@ type P2 = readonly [number, number];
 export interface DrawnPlate {
   piece: number; plate: number; frame: ShapeFrame; plane: ShapePlane;
   at: readonly [number, number, number]; outline: readonly P2[]; holes: readonly { at: P2; r: number }[]; thk: number;
+  /** The reference BoM whose drawing it was taken from (`lib/domain/shapeReference.ts`), when not the BoM's own. */
+  from?: string;
 }
 
 const nums = (s: string) => s.trim().split(/\s+/).map(Number);

@@ -28,6 +28,8 @@ export interface LibraryPart {
   W_mm?: string | number;
   /** The row's key and the machine that cuts it ("Bodor laser …" for a laser part; #529). */
   part_id?: string;
+  /** Its drawing's code ("022-14002E13M13", a standard one "024-00013D11"; #763). */
+  design_code?: string;
   machine?: string;
 }
 
