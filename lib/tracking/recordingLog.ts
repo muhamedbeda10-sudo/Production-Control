@@ -8,7 +8,7 @@ import { paperPieces, partNos } from "@/lib/domain/rules/partNumbers";
 import { isoOf } from "@/lib/domain/dates";
 import { fgLine, paperRowLine } from "./paperLine";
 import { SHIFT_NAMES, type LogDraft } from "./intake";
-import { mapRowSubject } from "./partsMap";
+import { mapRowSubject, norm } from "./partsMap";
 import { EXTRA_TAB, extraLineOf, extraSubject } from "./extraWork";
 import { linesOfShop, screenLineOf, shopOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
 
@@ -407,4 +407,29 @@ export function daySummary(entries: readonly LogEntry[], att: readonly AttEntry[
   }
   const order = (d: SummaryDept) => (d.machines.length ? 0 : 1);
   return [...depts.values()].sort((a, b) => a.line.localeCompare(b.line) * -1 || order(a) - order(b) || a.dept.localeCompare(b.dept));
+}
+
+/** A paper row Data quality names beside the engine's own checks (#716): the same row recorded twice (all its fields,
+ *  quantity and Parts # alike), or a Parts # that cannot be read on a row the engine still counted (a row it could not
+ *  count is Data quality's "not counted" already). `row` = its index in the Log grid. */
+export interface PaperFlag { reason: "Possible duplicate" | "Unreadable Parts #"; line: ProductLine; row: number; day: string; mo: string; bom: string; pieces: number | null; detail: string }
+
+export function paperFlags(log: readonly (readonly Cell[])[], checks: readonly LogCheck[]): PaperFlag[] {
+  const seen = new Map<string, number>(), flags: PaperFlag[] = [];
+  log.forEach((row, i) => {
+    const ck = checks[i], qty = row[LOG.qty];
+    if (!ck || typeof qty !== "number" || qty <= 0) return;
+    const numbers = partNos(text(row[LOG.partsNo]));
+    const add = (reason: PaperFlag["reason"], why: string) => flags.push({
+      reason, line: lineOfLog(row, ck.line), row: i, day: dayOf(row[LOG.date]), mo: text(row[LOG.mo]), bom: text(row[LOG.bom]),
+      pieces: numbers ? paperPieces(qty, numbers) : null,
+      detail: [row[LOG.stage], row[LOG.machine], row[LOG.part], row[LOG.partsNo] && "#" + row[LOG.partsNo], why].filter(Boolean).join(" · "),
+    });
+    if (!numbers) { if (ck.check.startsWith("✓")) add("Unreadable Parts #", "Parts # cannot be read"); return; }
+    const key = JSON.stringify([row[LOG.date], ...[LOG.shift, LOG.stage, LOG.machine, LOG.fg, LOG.part, LOG.mo, LOG.bom].map((k) => norm(row[k])), qty, numbers]);
+    const first = seen.get(key);
+    if (first === undefined) seen.set(key, i);
+    else add("Possible duplicate", `same as Log row ${first + 2}`);
+  });
+  return flags;
 }
