@@ -4,7 +4,6 @@
 // name has on the other BoMs' maps (as the sheet's D157 audit did), reviewed on Plan orders, then saved as `pmap`
 // rows (lib/server/partsMap.ts). Pure: no database, no planner call. The rule (ADR 0015) is the engine's and does not
 // change: only its input grows.
-import type { DrawnPlate } from "@/lib/domain/drawnShape";
 import type { Cell, Grid } from "./engine";
 import type { BoxLine, ProductLine } from "@/lib/domain/lines";
 import { PMAP_COLS as P } from "./engine/inputs/tables";
@@ -23,13 +22,8 @@ export interface LibraryPart {
   size_text?: string;
   thk_mm?: string | number;
   material?: string;
-  /** Its flat size (mm), the 3D drawing's sizes (#742). */
-  L_mm?: string | number;
-  W_mm?: string | number;
   /** The row's key and the machine that cuts it ("Bodor laser …" for a laser part; #529). */
   part_id?: string;
-  /** Its drawing's code ("022-14002E13M13", a standard one "024-00013D11"; #763). */
-  design_code?: string;
   machine?: string;
 }
 
@@ -290,14 +284,7 @@ export function changedMapFields(before: readonly Cell[], after: readonly Cell[]
 // ---- One parts list (#391): a TR map line linked to its cut parts in the cutting library ----
 
 /** A library cut part as the Parts maps window shows it beside a line. */
-export interface LinkedPart {
-  name: string; assembly: string; size: string; thk: number | null; material: string; qty: number;
-  /** Its flat length and width (mm) when the library has them: the TR 3D drawing's sizes (#742). */
-  l?: number | null; w?: number | null;
-  /** Its key in the library, and its pieces as its drawing draws them (the 3D shapes table, #758). */
-  id?: string;
-  drawn?: DrawnPlate[];
-}
+export interface LinkedPart { name: string; assembly: string; size: string; thk: number | null; material: string; qty: number }
 /** A map line's link: its library parts found, the names the library does not have (for this BoM), and the pieces per
  *  unit they add up to (null when none is found): of the line's own component's parts when a name is cut in several
  *  assemblies ("Lifting lug" on the Top Cover and the Cable Box: the line counts its own, #529). */
@@ -311,13 +298,9 @@ export function libraryOfModel(library: readonly LibraryPart[], model: string): 
 }
 
 /** A library cut part as the window shows it. */
-const mm = (v: string | number | undefined) => { const n = Number(v); return v !== undefined && v !== "" && Number.isFinite(n) && n > 0 ? n : null; };
 export const linkedPart = (p: LibraryPart): LinkedPart => {
-  const out: LinkedPart = { name: String(p.part_name ?? "").trim(), assembly: String(p.assembly ?? "").trim(), size: String(p.size_text ?? "").trim(), thk: mm(p.thk_mm), material: String(p.material ?? "").trim(), qty: Number(p.qty_per_unit) || 0 };
-  const l = mm(p.L_mm), w = mm(p.W_mm);
-  if (l !== null || w !== null) { out.l = l; out.w = w; }
-  if (p.part_id) out.id = String(p.part_id);
-  return out;
+  const t = Number(p.thk_mm);
+  return { name: String(p.part_name ?? "").trim(), assembly: String(p.assembly ?? "").trim(), size: String(p.size_text ?? "").trim(), thk: Number.isFinite(t) && t > 0 ? t : null, material: String(p.material ?? "").trim(), qty: Number(p.qty_per_unit) || 0 };
 };
 
 /**

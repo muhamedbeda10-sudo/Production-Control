@@ -30,7 +30,6 @@ const DELEGATE: Record<LibTableSpec["model"], Delegate> = {
   LibSheetCutTime: prisma.libSheetCutTime as unknown as Delegate,
   LibLaserCutParam: prisma.libLaserCutParam as unknown as Delegate,
   LibFinRate: prisma.libFinRate as unknown as Delegate,
-  LibShape3d: prisma.libShape3d as unknown as Delegate,
   PlantDept: prisma.plantDept as unknown as Delegate,
   PlantDeptPaper: prisma.plantDeptPaper as unknown as Delegate,
   PaperMachine: prisma.paperMachine as unknown as Delegate,

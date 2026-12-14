@@ -115,13 +115,6 @@
   --bad-bg: #fbd9d3;
   --bad-fg: #9c2006;
   --bad-fill: var(--bad-fg); /* solid red under white text (a Delete that commits) */
-  /* a part's state as a solid surface: the 3D box (#734), lit, so a step brighter than the text colours */
-  --part-done: #2a9d62;
-  --part-started: #d9a21b;
-  --part-missing: #d63c1f;
-  --part-idle: #9aa4b1;
-  --part-metal: #c4cad2;
-  --part-unmapped: #8fb0d8;
 
   /* chart series — fixed categorical order for the dashboards (validated
      for colour-vision separation on both surfaces): Tank · Top Cover ·
@@ -307,12 +300,6 @@ html.dark {
   --bad-bg: #42231e;
   --bad-fg: #f08c78;
   --bad-fill: #b3321b; /* --bad-fg is a text colour here: white on it fails */
-  --part-done: #3fbf7f;
-  --part-started: #e3b341;
-  --part-missing: #f0664d;
-  --part-idle: #5f6a78;
-  --part-metal: #7d8794;
-  --part-unmapped: #4f6e94;
 
   --cut-tint: #1f3228;
   --weld-tint: #1e2d40;

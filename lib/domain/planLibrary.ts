@@ -8,7 +8,6 @@
 // cell reads and is written. Import, export, the checks and the screen all read these specs.
 import { csvCell, parseCsv } from "./csv";
 import { SHOP_LINES } from "./lines";
-import { AT_CELL, HOLES_CELL, OUTLINE_CELL, SHAPE_FRAMES, SHAPE_PLANES } from "./drawnShape";
 import { RECORD_STAGES, ROUTING_LINES } from "./rules/routing";
 
 export { parseCsv };
@@ -33,8 +32,6 @@ export interface LibColumn {
   min?: number;
   /** The only texts the cell may hold (the planner reads them as written and would drop a row with any other). */
   oneOf?: readonly string[];
-  /** The form a text cell must take ("x y z"), and how the refusal says it. */
-  pattern?: { re: RegExp; says: string };
   /** A blank cell kept as this text (a column that holds no null), not as null. */
   blank?: string;
   /** The cell names a row of another table by its name (`field` = "<relation>.name"): kept as that row's id, in
@@ -42,7 +39,7 @@ export interface LibColumn {
   ref?: LibTableId;
 }
 
-export type LibTableId = "models" | "parts" | "shapes" | "gaps" | "cutTimes" | "laserParams" | "finRates"
+export type LibTableId = "models" | "parts" | "gaps" | "cutTimes" | "laserParams" | "finRates"
   | "depts" | "deptPapers" | "paperMachines" | "lineTargets" | "components" | "mtrItems" | "bomRoutes" | "routing";
 
 /** The two groups of tables: the planner's files, and the factory's settings the engine reads (ADR 0083). */
@@ -53,10 +50,8 @@ export interface LibTableSpec {
   title: string;
   /** The planner's file, under its library root; null: a factory setting the engine reads, no file (`groupOf`). */
   file: string | null;
-  /** The group it is shown in when that is not its file's (a planner table the planner does not read: 3D shapes). */
-  group?: LibGroup;
   /** The Prisma model. */
-  model: "LibModel" | "LibCutPart" | "LibShape3d" | "LibGap" | "LibSheetCutTime" | "LibLaserCutParam" | "LibFinRate"
+  model: "LibModel" | "LibCutPart" | "LibGap" | "LibSheetCutTime" | "LibLaserCutParam" | "LibFinRate"
     | "PlantDept" | "PlantDeptPaper" | "PaperMachine" | "LineTarget" | "LibComponent" | "LibMtrItem" | "LibBomRoute" | "LibRouting";
   /** The field that keeps the rows' order, a new row last (null: the order they were added in). */
   order: "ord" | "sortOrder" | null;
@@ -112,17 +107,6 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
       n("L_mm", "lMm", "float"), n("W_mm", "wMm", "float"), n("area_mm2", "areaMm2", "float"), t("material", "material"),
       n("qty_per_assy", "qtyPerAssy", "float", true), n("qty_per_unit", "qtyPerUnit", "float", true), t("kind", "kind"),
       t("machine", "machine"), t("in_cut_set", "inCutSet"), t("source", "source"), t("drawing", "drawing"), t("confidence", "confidence"),
-    ],
-  },
-  {
-    // the cut parts drawn as their drawings show them (#758): read by the TR 3D view, not by the planner (no file)
-    id: "shapes", title: "3D shapes", file: null, group: "planner", model: "LibShape3d", order: "ord", key: null, byModel: true,
-    unique: ["modelId", "partId", "piece", "plate"],
-    columns: [
-      t("model_id", "modelId", true), t("part_id", "partId", true), { ...n("piece", "piece", "int", true), min: 1 }, { ...n("plate", "plate", "int", true), min: 1 },
-      { ...t("frame", "frame", true), oneOf: SHAPE_FRAMES }, { ...t("plane", "plane", true), oneOf: SHAPE_PLANES },
-      { ...t("at (x y z)", "at", true), pattern: AT_CELL }, { ...t("outline (a b; …)", "outline", true), pattern: OUTLINE_CELL },
-      { ...t("holes (a b d; …)", "holes"), pattern: HOLES_CELL }, { ...n("thk_mm", "thkMm", "num", true), min: 0.1 }, t("source", "source"),
     ],
   },
   {
@@ -204,7 +188,7 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
 export const libTable = (id: string): LibTableSpec | undefined => LIB_TABLES.find((s) => s.id === id);
 
 /** A table's group: a planner file, or a factory setting the engine reads (no file). */
-export const groupOf = (s: LibTableSpec): LibGroup => s.group ?? (s.file ? "planner" : "settings");
+export const groupOf = (s: LibTableSpec): LibGroup => (s.file ? "planner" : "settings");
 /** The relation a `ref` cell is read through ("dept" of "dept.name"). */
 export const relOf = (c: LibColumn): string => c.field.split(".")[0];
 
@@ -225,10 +209,7 @@ export function readCell(col: LibColumn, raw: string): { value: string | number 
     const v = raw.trim().toLowerCase();
     return v === BOOL_CELLS[0] ? { value: true } : v === BOOL_CELLS[1] ? { value: false } : { error: `${col.header}: "${raw}" is not ${BOOL_CELLS.join(" or ")}` };
   }
-  if (col.kind === "text") {
-    if (col.oneOf && !col.oneOf.includes(raw)) return { error: `${col.header}: "${raw}" is not one of ${col.oneOf.join(", ")}` };
-    return col.pattern && !col.pattern.re.test(raw.trim()) ? { error: `${col.header}: "${raw}" is not ${col.pattern.says}` } : { value: raw };
-  }
+  if (col.kind === "text") return col.oneOf && !col.oneOf.includes(raw) ? { error: `${col.header}: "${raw}" is not one of ${col.oneOf.join(", ")}` } : { value: raw };
   if (!NUM[col.kind].test(raw.trim())) return { error: `${col.header}: "${raw}" is not ${col.kind === "int" ? "a whole number" : "a number"}` };
   const v = Number(raw);
   if (col.min !== undefined && v < col.min) return { error: `${col.header}: ${raw} is below ${col.min}` };
