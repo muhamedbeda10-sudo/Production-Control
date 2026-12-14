@@ -19,7 +19,6 @@ const PRODUCTION = 'Production is recorded with Record papers into the engine ("
 const WORKLISTS = "The worklists left the app with the Floor pages (D213).";
 const ATTENDANCE = "Attendance is the engine's count (Record papers, or typed on Shifts): read it with get_shift_day.";
 export const AI_RETIRED_TABLES: Readonly<Record<string, string>> = {
-  PartRecord: PRODUCTION,
   WorklistMachine: WORKLISTS,
   DeptDayHours: ATTENDANCE,
 };
