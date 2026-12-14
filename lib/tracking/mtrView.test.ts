@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isoOf } from "@/lib/domain/dates";
-import { mtrCounted, mtrEntries, mtrInPeriod } from "./mtrView";
+import { mtrCounted, mtrEntries, mtrInPeriod, mtrRunFrom } from "./mtrView";
 import { MTR_GONE } from "./inputs";
 
 // The MTR page (#456): the stored rows of the hourly pull, the gone ones marked and added up nowhere.
@@ -31,5 +31,14 @@ describe("mtrView", () => {
 
   it("adds up the live, dated, numeric rows only", () => {
     expect(mtrCounted(rows)).toBe(6);
+  });
+});
+
+describe("where a sync run's rows came from (ADR 0086)", () => {
+  it("names n8n's rows, the app's own read and the API's account", () => {
+    expect(mtrRunFrom({ source: "body", by: null })).toBe("n8n's rows");
+    expect(mtrRunFrom({ source: "sheet", by: null })).toBe("the sheet");
+    expect(mtrRunFrom({ source: "api", by: "Hermes" })).toBe("the API (Hermes)");
+    expect(mtrRunFrom({ source: "sheet", by: "Hermes" })).toBe("the sheet, asked through the API (Hermes)");
   });
 });

@@ -1330,7 +1330,8 @@ model TrackMeta {
 model MtrSyncRun {
   id                 Int      @id @default(autoincrement())
   at                 DateTime @default(now())
-  source             String // "sheet" (the app read the MTR sheet) | "body" (the rows n8n sent)
+  source             String // "sheet" (the app read the MTR sheet) | "body" (the rows n8n sent) | "api" (the rows an API account sent, ADR 0086)
+  by                 String? // the API account that called (its rows, "api", or its call for the app's own read, "sheet")
   result             String // ok | unchanged | rejected:<reason> | error
   read               Int? // MTR rows the sheet gave
   stored             Int? // MTR rows held from the sheet before the run

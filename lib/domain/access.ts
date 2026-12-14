@@ -36,6 +36,7 @@ export const ACTIONS = {
   // ---- recording (Record papers on the Plan Tracker bar; the Log's fix / void) ----
   "papers.record": { label: "Record papers: a line's production rows typed off a paper, on an approval card (the API's propose_record_papers)", screen: "/tracker", key: RECORD_PERM },
   "papers.fix": { label: "Fix, void or put back a recorded row on the Log, on a line whose Plan Tracker is seen (the API's propose_log_change)", screen: "/log", lineScreen: "/tracker", key: RECORD_PERM },
+  "mtr.sync": { label: "Send the MTR sheet's rows (the API's POST /api/v1/mtr, the same sync and checks as n8n's hourly call), and read the sync's runs", screen: "/log", key: "mtr.sync" },
   "log.read": { label: "Read the Log: the recorded rows and their kept papers", screen: "/log" },
   // ---- the Plan Tracker ----
   "tracker.read": { label: "Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing)", screen: "/tracker" },

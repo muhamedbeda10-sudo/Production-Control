@@ -119,6 +119,9 @@ export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by:
  *  whether anything was written. */
 interface MtrSyncResult extends MtrCounts { written: boolean; details: MtrDetails }
 
+/** Who an MTR run's changes are kept under when no account sent its rows (n8n's token). */
+export const MTR_SYNC_ACTOR = { id: null, name: "MTR sync" } as const satisfies { id: number | null; name: string | null };
+
 /** The MTR rows read (`sheet`, or read here: the read function), taken into the 'mtr' rows from the sheet by key
  *  (mtrSync.ts mtrPlan), in one transaction (Codex's reviews 10-12):
  *  - the sync's lock first (another sync meanwhile: refused, 409 busy), then the rows read: `readAt` = when (none: now,
@@ -132,7 +135,7 @@ interface MtrSyncResult extends MtrCounts { written: boolean; details: MtrDetail
  *  Column A is made day serials first (mtrDates). Refused (MtrSyncRefused, nothing written) by the guards. Nothing new
  *  = only the watermark moves; otherwise TrackMeta moves (importedAt, rows, importedBy, mtrError cleared; rd, shift and
  *  source as they were) and the cache is dropped and loaded again at once (inputsChanged, as every write of the inputs). */
-export async function saveMtrRows(sheet: MtrRead | (() => Promise<MtrRead>), now = new Date(), readAt?: Date): Promise<MtrSyncResult> {
+export async function saveMtrRows(sheet: MtrRead | (() => Promise<MtrRead>), now = new Date(), readAt?: Date, actor: { id: number | null; name: string | null } = MTR_SYNC_ACTOR): Promise<MtrSyncResult> {
   const res = await prisma.$transaction(async (tx) => {
     const [lock] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT pg_try_advisory_xact_lock(${MTR_SYNC_LOCK}) AS ok`;
     if (!lock?.ok) throw new MtrSyncRefused("An MTR sync is already running: this one stopped (the next one takes the sheet).", 409, "busy");
@@ -170,7 +173,7 @@ export async function saveMtrRows(sheet: MtrRead | (() => Promise<MtrRead>), now
     };
     for (const u of plan.update) keep((await tx.trackRow.update({ where: { tab_rowNo: { tab: "mtr", rowNo: u.rowNo } }, data: { cells: u.cells }, select: { id: true } })).id, u, "changed in the MTR sheet");
     for (const u of plan.revive) keep((await tx.trackRow.update({ where: { tab_rowNo: { tab: "mtr", rowNo: u.rowNo } }, data: { cells: u.cells, origin: "sheet" }, select: { id: true } })).id, u, "back in the MTR sheet");
-    await audited(tx, audits, { id: null, name: "MTR sync" });
+    await audited(tx, audits, actor);
     if (plan.gone.length) await tx.trackRow.updateMany({ where: { tab: "mtr", rowNo: { in: plan.gone } }, data: { origin: MTR_GONE } });
     if (plan.insert.length) {
       // after the last MTR row among the sheet's numbers (an app row there too: none today), before the app's own
@@ -182,7 +185,7 @@ export async function saveMtrRows(sheet: MtrRead | (() => Promise<MtrRead>), now
         await tx.trackRow.createMany({ data: plan.insert.slice(i, i + CHUNK).map((cells, k) => ({ tab: "mtr", rowNo: from + i + k, cells, origin: "sheet" })) });
       }
     }
-    const by = `mtr sync ${factoryDayISO(now)} ${factoryClockHHMM(now)}`;
+    const by = `mtr sync ${factoryDayISO(now)} ${factoryClockHHMM(now)}${actor === MTR_SYNC_ACTOR ? "" : ` by ${actor.name}`}`;
     await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: nextStamp(meta.importedAt, now.getTime()), importedBy: by, // a stamp that moves: the reviews' stale checks see the change
       mtrError: false, mtrReadAt: at, rows: { increment: plan.insert.length } } });
     return { ...result, written: true };
@@ -192,14 +195,14 @@ export async function saveMtrRows(sheet: MtrRead | (() => Promise<MtrRead>), now
 }
 
 /** One MTR sync run as its log keeps it (MtrSyncRun). */
-export type MtrRunEntry = { source: "sheet" | "body"; result: string; tookMs: number; message?: string | null; details?: MtrDetails | null } & Partial<MtrCounts>;
+export type MtrRunEntry = { source: "sheet" | "body" | "api"; by?: string | null; result: string; tookMs: number; message?: string | null; details?: MtrDetails | null } & Partial<MtrCounts>;
 
 /** Keeps a run in the log. Never throws: a log that cannot be written must not turn a sync into a failure. */
 export async function logMtrRun(e: MtrRunEntry, at = new Date()): Promise<void> {
   try {
     await prisma.mtrSyncRun.create({
       data: {
-        at, source: e.source, result: e.result.slice(0, 100), tookMs: e.tookMs, message: e.message?.slice(0, 1000) ?? null,
+        at, source: e.source, by: e.by?.slice(0, 200) ?? null, result: e.result.slice(0, 100), tookMs: e.tookMs, message: e.message?.slice(0, 1000) ?? null,
         read: e.read ?? null, stored: e.stored ?? null, added: e.added ?? null, changed: e.changed ?? null, gone: e.gone ?? null, revived: e.revived ?? null, missing: e.missing ?? null, badQty: e.badQty ?? null,
         textDates: e.textDates ?? null, textDatesConverted: e.textDatesConverted ?? null, datesCorrected: e.datesCorrected ?? null, datesSkipped: e.datesSkipped ?? null,
         ...(e.details ? { details: e.details as unknown as Prisma.InputJsonValue } : {}),
@@ -1097,7 +1100,7 @@ export async function mtrPageView(from: string | null, to: string | null): Promi
     // every origin: the rows the sheet no longer has are listed too, marked gone (mtrEntries), and counted nowhere
     prisma.trackRow.findMany({ where: { tab: "mtr" }, select: { id: true, rowNo: true, cells: true, origin: true } }),
     prisma.trackMeta.findFirst({ select: { mtrReadAt: true } }),
-    prisma.mtrSyncRun.findMany({ orderBy: { at: "desc" }, take: 20, select: { id: true, at: true, source: true, result: true, read: true, added: true, changed: true, gone: true, revived: true, missing: true, badQty: true, datesSkipped: true, tookMs: true, message: true } }),
+    prisma.mtrSyncRun.findMany({ orderBy: { at: "desc" }, take: 20, select: { id: true, at: true, source: true, by: true, result: true, read: true, added: true, changed: true, gone: true, revived: true, missing: true, badQty: true, datesSkipped: true, tookMs: true, message: true } }),
   ]);
   const all = mtrEntries(stored as unknown as { id: number; rowNo: number; cells: Cell[]; origin: string }[]);
   return {
@@ -1110,7 +1113,7 @@ export async function mtrPageView(from: string | null, to: string | null): Promi
 
 /** One run of the hourly MTR sync, as the MTR page lists it. */
 export interface MtrRunView {
-  id: number; at: string; source: string; result: string; read: number | null; added: number | null; changed: number | null;
+  id: number; at: string; source: string; by: string | null; result: string; read: number | null; added: number | null; changed: number | null;
   gone: number | null; revived: number | null; missing: number | null; badQty: number | null; datesSkipped: number | null; tookMs: number; message: string | null;
 }
 
