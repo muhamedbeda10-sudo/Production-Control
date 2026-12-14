@@ -48,7 +48,7 @@ export function Box3dPanel({ map, model, onOpen }: { map: BomMap; model: BoxMode
   const [explode, setExplode] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const parts = useMemo(() => box3dOf(model, map, stage || null), [model, map, stage]);
-  const counts = useMemo(() => box3dCounts(parts), [parts]);
+  const counts = useMemo(() => box3dCounts(parts, bought), [parts, bought]);
   const sel = parts.find((p) => keyOf(p) === picked) ?? null;
   const resetRef = useRef<(() => void) | null>(null);
 
@@ -99,11 +99,11 @@ export function Box3dPanel({ map, model, onOpen }: { map: BomMap; model: BoxMode
             <thead><tr><th>State</th><th>Part</th><th>{stage || "Now at"}</th></tr></thead>
             <tbody>
               {groups.map(({ g, rows }) => [
-                <tr key={`g|${g}`} className="bg-surface-3"><td colSpan={3} className="text-start text-fine font-semibold">{BOX_GROUP_LABEL[g]} <span className="text-muted font-normal">· {rows.length}</span></td></tr>,
+                <tr key={`g|${g}`} className="bg-surface-3"><td colSpan={3} className="text-fine font-semibold">{BOX_GROUP_LABEL[g]} <span className="text-muted font-normal">· {rows.length}</span></td></tr>,
                 ...rows.map((p) => (
                   <tr key={keyOf(p)} aria-selected={picked === keyOf(p)} className={`cursor-pointer ${picked === keyOf(p) ? "bg-info-bg" : ""} ${kept(p, show) ? "" : "opacity-50"}`} onClick={() => setPicked(picked === keyOf(p) ? null : keyOf(p))}>
                     <td><Badge tone={LOOK[p.state].tone} title={p.via}>{LOOK[p.state].word}</Badge></td>
-                    <td className="log-wrap text-start" title={p.via}>
+                    <td className="log-wrap" title={p.via}>
                       <span className="block">{p.part.name}</span>
                       <span className="block text-fine text-muted"><span className="ltr">{p.part.code}</span> · ×{formatQty(p.part.perBox)}</span>
                     </td>
@@ -134,7 +134,11 @@ function geometryOf(s: BoxShape): THREE.BufferGeometry {
 
 /** Whether the browser draws WebGL (a locked-down one may not). */
 function webglWorks(): boolean {
-  try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") ?? c.getContext("webgl")); } catch { return false; }
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2") ?? document.createElement("canvas").getContext("webgl");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext(); // the test's context is let go at once (browsers keep ~16)
+    return !!gl;
+  } catch { return false; }
 }
 
 /** A colour token's value now (it follows the light / dark theme). */
@@ -152,14 +156,14 @@ function BoxScene({ model, parts, show, bought, explode, picked, onPick, resetRe
   const look = useRef({ parts, show, bought, explode, picked, onPick });
   useEffect(() => { look.current = { parts, show, bought, explode, picked, onPick }; });
   const [hover, setHover] = useState<{ x: number; y: number; p: Part3d } | null>(null);
-  const [failed] = useState(() => !webglWorks());
+  const [failed, setFailed] = useState(() => !webglWorks());
 
   // the scene: built once per model
   useEffect(() => {
     const el = host.current;
     if (!el || failed) return;
     let renderer: THREE.WebGLRenderer;
-    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch { return; }
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch { queueMicrotask(() => setFailed(true)); return; }
     const nodes = new Map<string, Node>();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     el.appendChild(renderer.domElement);
@@ -237,7 +241,9 @@ function BoxScene({ model, parts, show, bought, explode, picked, onPick, resetRe
       const r = renderer.domElement.getBoundingClientRect();
       ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ptr, camera);
-      const meshes = [...nodes.values()].filter((n) => n.group.visible).map((n) => n.group.children[0]);
+      // a part the Show filter fades out lets the click through to the ones it brings forward
+      const keep = new Set(look.current.parts.filter((p) => kept(p, look.current.show)).map((p) => p.part.code));
+      const meshes = [...nodes.values()].filter((n) => n.group.visible && keep.has(n.key)).map((n) => n.group.children[0]);
       const k = ray.intersectObjects(meshes, false)[0]?.object.userData.key as string | undefined;
       return k ? look.current.parts.find((p) => p.part.code === k) ?? null : null;
     };
@@ -316,6 +322,7 @@ function BoxScene({ model, parts, show, bought, explode, picked, onPick, resetRe
       });
       nodes.clear();
       renderer.dispose();
+      renderer.forceContextLoss();
       renderer.domElement.remove();
       resetRef.current = null;
     };

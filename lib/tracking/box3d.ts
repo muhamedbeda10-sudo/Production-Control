@@ -47,27 +47,35 @@ const partWords = (p: MapPart) => `${p.no !== null ? `#${p.no} ` : ""}${(p.line?
 /** Every part of the model with its state on the map; `stage` null = at every stage (the map's own state). */
 export function box3dOf(model: BoxModel, map: BomMap, stage: string | null): Part3d[] {
   const comps = new Map(map.components.map((c) => [lc(c.component), c]));
-  const lineOf = (c: MapComponent, code: string): MapPart | null =>
-    [...c.parts, ...c.unrecorded].find((p) => codesOfName(p.line?.name ?? p.name).includes(code)) ?? null;
+  /** The line naming a code and its component: under the part's own component first, else under any (a map may file
+   *  it elsewhere). */
+  const lineOf = (own: MapComponent | null, code: string): { c: MapComponent; p: MapPart } | null => {
+    for (const c of own ? [own, ...map.components] : map.components) {
+      const p = [...c.parts, ...c.unrecorded].find((x) => codesOfName(x.line?.name ?? x.name).includes(code));
+      if (p) return { c, p };
+    }
+    return null;
+  };
 
   return model.parts.map((part): Part3d => {
     if (!part.made) return { part, state: "bought", component: null, mapPart: null, via: "Bought: on no paper", figure: null };
     const c = part.component ? comps.get(lc(part.component)) ?? null : null;
-    if (!c) return { part, state: "unmapped", component: null, mapPart: null, via: part.component ? `${part.component} is not on this BoM's map` : "No component of the MB parts map counts it", figure: null };
     const own = lineOf(c, part.code);
     const shared = own ? null : part.sameAs ? lineOf(c, part.sameAs) : null;
-    const mp = own ?? shared;
-    if (mp) {
+    const hit = own ?? shared;
+    if (hit) {
+      const { c: at, p: mp } = hit;
       const st = stage ? mp.stages.find((s) => s.stage === stage) : mp.stages.find((s) => s.state !== "done");
       // a stage the part's papers do not name by Parts # is read off its component (a meter box paints its parts whole)
-      const comp = stage && !st ? c.stages.find((s) => s.stage === stage) : null;
-      const state: Part3dState = !stage ? mp.state : st ? st.state : comp ? comp.state : c.stages.length ? "none" : "done";
+      const comp = stage && !st ? at.stages.find((s) => s.stage === stage) : null;
+      const state: Part3dState = !stage ? mp.state : st ? st.state : comp ? comp.state : at.stages.length ? "none" : "done";
       return {
-        part, state, component: c, mapPart: mp,
-        via: `${c.component} ${partWords(mp)}${shared ? " (the shared MB map's line)" : ""}`,
+        part, state, component: at, mapPart: mp,
+        via: `${at.component} ${partWords(mp)}${shared ? " (the shared MB map's line)" : ""}`,
         figure: st ? { stage: st.stage, done: st.done, of: st.needed } : null,
       };
     }
+    if (!c) return { part, state: "unmapped", component: null, mapPart: null, via: part.component ? `${part.component} is not on this BoM's map` : "No line of the MB parts map names it", figure: null };
     if (part.whole) {
       const st = stage ? c.stages.find((s) => s.stage === stage) : c.stages.find((s) => s.state !== "done");
       // a component done at every stage has no stages left: done at any stage picked
@@ -79,9 +87,9 @@ export function box3dOf(model: BoxModel, map: BomMap, stage: string | null): Par
 }
 
 /** The count of the parts in each look, for the legend. */
-export function box3dCounts(parts: readonly Part3d[]): Record<Part3dState, number> {
+export function box3dCounts(parts: readonly Part3d[], bought = true): Record<Part3dState, number> {
   const out: Record<Part3dState, number> = { done: 0, started: 0, missing: 0, idle: 0, unmapped: 0, bought: 0, none: 0 };
-  for (const p of parts) out[p.state]++;
+  for (const p of parts) if (bought || p.state !== "bought") out[p.state]++;
   return out;
 }
 

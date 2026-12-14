@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOX_MODELS, boxModelOf } from "@/lib/domain/boxModel";
+import { BOX_MODELS, boxModelOf, boxVersionOf } from "@/lib/domain/boxModel";
 import { box3dCounts, box3dOf, codesOfName, stagesOf } from "./box3d";
 import type { BomMap, MapComponent, MapPart, MapState } from "./bomMap";
 
@@ -12,7 +12,7 @@ const comp = (component: string, state: MapState, parts: MapPart[] = [], stages:
   ({ component, state, stages, parts, unrecorded: [], untaken: [], papers: 0 });
 const mapOf = (components: MapComponent[]): BomMap => ({
   line: "MB", bom: "FG-908421031_R2.3_IH", mo: null, mos: [], plan: 10, complete: 0, delayed: 0, missing: 1, left: 5, state: "missing",
-  components, papers: [], model: "MB", hasMap: true, countedTo: "2026-12-13", boxKind: "D",
+  components, papers: [], model: "MB", hasMap: true, countedTo: "2026-12-13", boxKind: "D", boxVersion: "2.3",
 });
 
 const DMB = boxModelOf("D")!, SMB = boxModelOf("S")!;
@@ -65,7 +65,12 @@ describe("box3dOf (ADR 0094: the 3D box joined to the map by code)", () => {
     const own = box3dOf(SMB, mapOf([comp("BODY", "done", [part(1, "SM box · 402-07-MB-00083", "done")])]), null);
     expect(of(own, "402-07-MB-00083")).toMatchObject({ state: "done", via: "BODY #1 SM box · 402-07-MB-00083" });
   });
-  it("counts the looks for the legend and lists the stages in route order", () => {
+  it("finds a code a map files under another component", () => {
+    const m = mapOf([comp("BODY", "idle"), comp("M. D.", "missing", [part(3, "Mounting brackets · 402-07-MB-00087 / 00088", "missing")])]);
+    expect(of(box3dOf(DMB, m, null), "402-07-MB-00088")).toMatchObject({ state: "missing", component: { component: "M. D." } });
+  });
+  it("counts the looks for the legend (bought left out when hidden) and lists the stages in route order", () => {
+    expect(box3dCounts(parts, false).bought).toBe(0);
     const n = box3dCounts(parts);
     expect(Object.values(n).reduce((a, b) => a + b, 0)).toBe(DMB.parts.length);
     expect(n.bought).toBe(DMB.parts.filter((p) => !p.made).length);
@@ -74,6 +79,13 @@ describe("box3dOf (ADR 0094: the 3D box joined to the map by code)", () => {
 });
 
 describe("the box models", () => {
+  it("draws the 2.3 box for a product naming 2.3 or no version, and none for another version", () => {
+    expect([boxVersionOf("DMB GI V2.3"), boxVersionOf("SMB GI V2.1"), boxVersionOf("SMB"), boxVersionOf(null)]).toEqual(["2.3", "2.1", null, null]);
+    expect(boxModelOf("D", "2.3")?.code).toBe("400-00-MB-00006");
+    expect(boxModelOf("S", null)?.code).toBe("400-00-MB-00005");
+    expect(boxModelOf("S", "2.1")).toBeNull();
+    expect(boxModelOf("U", null)).toBeNull();
+  });
   const COMPONENTS = new Set(["BODY", "M. D.", "IN. D. T", "IN. D. B", "BOTT", "HNG COV", "Glass", "Aluminum"]);
   for (const m of BOX_MODELS) {
     it(`${m.code}: codes unique, made parts on MB components, every shape inside the box's reach`, () => {

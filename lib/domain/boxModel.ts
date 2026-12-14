@@ -250,8 +250,15 @@ const SMB_23 = meterBox23({
   extra: [],
 });
 
-/** The 3D model of a box kind (a USS panel, or a box of no kind, has none yet). */
-export function boxModelOf(kind: MbKind | null | undefined): BoxModel | null {
+/** The box version an order's product names ("DMB GI V2.3" -> "2.3"); null when it names none. */
+export function boxVersionOf(product: string | null | undefined): string | null {
+  return /\bV?\s?(\d\.\d)\b/i.exec(product ?? "")?.[1] ?? null;
+}
+
+/** The 3D model of a box kind and version: the 2.3 drawings, for a product that names 2.3 or no version (the plant's
+ *  box now). Another version, a USS panel or a box of no kind has none yet. */
+export function boxModelOf(kind: MbKind | null | undefined, version: string | null = null): BoxModel | null {
+  if (version !== null && version !== "2.3") return null;
   return kind === "D" ? DMB_23 : kind === "S" ? SMB_23 : null;
 }
 export const BOX_MODELS: readonly BoxModel[] = [SMB_23, DMB_23];

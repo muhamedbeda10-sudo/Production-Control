@@ -122,7 +122,7 @@ export function BomMapPanel({ line, of, canEdit }: { line: ProductLine; of: MapO
   const toggle = (set: ReadonlySet<string>, k: string) => { const n = new Set(set); if (n.has(k)) n.delete(k); else n.add(k); return n; };
   const allClosed = data.components.every((c) => closed.has(c.component));
   // a meter box BoM is drawn in 3D too: its part opens the map's own drawer
-  const box = boxModelOf(data.boxKind);
+  const box = boxModelOf(data.boxKind, data.boxVersion);
   const in3d = box !== null && view === "3d";
   const open3d = (p: Part3d) => {
     if (p.component && p.mapPart) setPicked({ kind: "part", component: p.component.component, part: p.mapPart });
