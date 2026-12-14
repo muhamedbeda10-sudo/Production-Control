@@ -4,9 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-14 night (dev `707b575` into master: the 3D view left the app)
+## 2026-12-14 night (`dd49bac`, dev `707b575` into master: the 3D view left the app)
 
-Deploy notes: migration `20270104090000_drop_lib_shapes_3d` drops the Planning library's 3D shapes table and its rows; a Hostinger VPS snapshot was taken before the merge. `atc-planner` rebuilt for the shared colour tokens only (#771 rebuilt its web `out/`).
+Deploy notes: migration `20270104090000_drop_lib_shapes_3d` drops the Planning library's 3D shapes table and its rows; a Hostinger VPS snapshot was taken before the merge. `atc-planner` rebuilt for the shared colour tokens only (#771 rebuilt its web `out/`). Live 14-12 at 22:14 Riyadh (`/api/version` = `dd49bac`).
 
 ### Removed
 - **The 3D view left the app** (Beda 14-12: not accurate enough): Trace's BoM map has no 3D meter box or 3D transformer any more (no Map / 3D switch, Assembly pick or full screen); the Planning library's **3D shapes** table is dropped and three.js leaves the app. The map's tree, its drawer and the parts map fixes are as before. ADR 0099 (replaces 0094, 0095, 0096, 0098), #769
