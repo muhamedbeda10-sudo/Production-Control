@@ -2,6 +2,7 @@
   "bad sheet": {},
   "balanced nest": {},
   "brought-forward units": {},
+  "CAD view": {},
   "carry-over": {},
   "close-out": {
     "components/CloseoutClient.tsx": 2,

@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Ban, ChevronDown, ChevronRight, FileText, History, ListTree, Pencil, Plus, Scissors, X } from "lucide-react";
+import { Ban, Box, ChevronDown, ChevronRight, FileText, History, ListTree, Pencil, Plus, Scissors, X } from "lucide-react";
 import { Badge } from "@/components/Badge";
 import { PARTS_STATE_LOOK, PartsStateBadge } from "@/components/PartsStateBadge";
-import { Button, EmptyState, IconButton, Kpi, KpiStrip } from "@/components/primitives";
+import { Button, EmptyState, IconButton, Kpi, KpiStrip, Segmented } from "@/components/primitives";
 import { ErrorState, TableFrame } from "@/components/DataTable";
 import { Drawer } from "@/components/Modal";
 import { FilterSelect, SearchBox } from "@/components/FilterControls";
@@ -19,6 +20,8 @@ import { traceHref, partsMapHref } from "@/lib/domain/links";
 import type { ProductLine } from "@/lib/domain/lines";
 import { shortWords, type StageWait } from "@/lib/domain/rules/stageWaits";
 import type { BomMap, MapComponent, MapLine, MapPart, MapState } from "@/lib/tracking/bomMap";
+import type { Part3d } from "@/lib/tracking/box3d";
+import { boxModelOf } from "@/lib/domain/boxModel";
 import type { LinkedPart } from "@/lib/tracking/partsMap";
 import type { PartsMapView } from "@/lib/server/partsMap";
 
@@ -35,6 +38,12 @@ function engineStageShort(stage: string): string {
 // figure is the server's (lib/tracking/bomMap.ts); this only draws them.
 
 export type MapOf = { bom: string } | { mo: string };
+
+// the 3D box (#734) and three.js load only when its view opens
+const Box3dPanel = dynamic(() => import("./Box3dView").then((m) => m.Box3dPanel), {
+  ssr: false,
+  loading: () => <div className="h-[38rem] rounded-card border border-border/60 bg-surface-2/60 animate-pulse" role="status" aria-label="Drawing the box in 3D" />,
+});
 type Show = "all" | "left" | "missing";
 
 const stateClass = (s: MapState) => `bt-${s}`;
@@ -68,6 +77,7 @@ export function BomMapPanel({ line, of, canEdit }: { line: ProductLine; of: MapO
   const [edit, setEdit] = useState<{ view: PartsMapView; change: MapChange } | null>(null);
   const [historyOf, setHistoryOf] = useState<MapLine | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [view, setView] = useState<"tree" | "3d">("3d");
   const bom = "bom" in of ? of.bom : "", mo = "mo" in of ? of.mo : "";
 
   useEffect(() => {
@@ -111,9 +121,18 @@ export function BomMapPanel({ line, of, canEdit }: { line: ProductLine; of: MapO
 
   const toggle = (set: ReadonlySet<string>, k: string) => { const n = new Set(set); if (n.has(k)) n.delete(k); else n.add(k); return n; };
   const allClosed = data.components.every((c) => closed.has(c.component));
+  // a meter box BoM is drawn in 3D too: its part opens the map's own drawer
+  const box = boxModelOf(data.boxKind);
+  const in3d = box !== null && view === "3d";
+  const open3d = (p: Part3d) => {
+    if (p.component && p.mapPart) setPicked({ kind: "part", component: p.component.component, part: p.mapPart });
+    else if (p.component) setPicked({ kind: "component", component: p.component });
+  };
 
   return (
     <section className="flex flex-col gap-3" aria-label={`Map of ${data.mo ?? data.bom}`}>
+      {box && <Segmented label="Map view" value={view} onChange={setView} options={[{ value: "3d", label: "3D box", icon: <Box size={14} aria-hidden /> }, { value: "tree", label: "Tree", icon: <ListTree size={14} aria-hidden /> }]} />}
+      {in3d ? <Box3dPanel map={data} model={box} onOpen={open3d} /> : <>
       <div className="flex flex-wrap items-center gap-2">
         <FilterSelect label="Show" value={show} onChange={(v) => setShow(v as Show)} required options={[{ value: "all", label: "Every part" }, { value: "left", label: "What is left" }, { value: "missing", label: "Missing" }]} />
         <SearchBox value={q} onChange={setQ} placeholder="Find a part # or name…" settle />
@@ -173,6 +192,7 @@ export function BomMapPanel({ line, of, canEdit }: { line: ProductLine; of: MapO
         </ul>
         {!data.components.length && <EmptyState compact icon={ListTree} title="No components on the plan" hint="Only an MO of this line's plans has components to draw." />}
       </div>
+      </>}
 
       {picked && (
         <Drawer label={pickedTitle(picked)} onClose={() => setPicked(null)} className="no-print" panelClassName="right-0 w-full sm:w-[34rem] animate-[drawerin_0.2s_ease-out]">
