@@ -136,7 +136,8 @@ function rowCells(r: MgmtRow): Record<LineCol, string | number | null> {
 /** A line with no MO on the report: its columns kept, one row saying so. */
 const noRows = (): Record<LineCol, string | number | null> => ({ ...(Object.fromEntries(LINE_COLS.map((c) => [c, null])) as Record<LineCol, null>), Status: "No open MO on this day" });
 
-/** The workbook's sheets: Summary (a row per line) and one sheet per line with its MOs. */
+/** The workbook's sheets: Summary (a row per line) and one sheet per line with its MOs (the server puts the KPIs sheet,
+ *  lib/tracking/kpis.ts, after Summary). */
 export function managementSheets(rep: MgmtReport, day: string, made: string): MgmtSheet[] {
   const sub = `Report day ${day} · whole day (day + night shift) · made ${made} · units`;
   const ints = (cols: string[]) => cols.map((column) => ({ column, format: "integer" as const }));
