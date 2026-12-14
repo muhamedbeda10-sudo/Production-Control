@@ -5,6 +5,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { COUNTED, MTR_GONE, counted, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
 import { readInputsFile } from "@/lib/tracking/numberLock";
+import { settingsOfTables, tablesOfSettings } from "@/lib/tracking/plantSettings";
 import type { TrackInputs } from "@/lib/tracking/engine";
 
 // One rule for every reader of TrackRow (Codex's third review of the MTR sync, D224): a row with origin MTR_GONE
@@ -77,8 +78,8 @@ describe("every reader of TrackRow counts as the engine does", () => {
 
 /** A gone MTR row and a voided log row added to a real inputs set: the engine must see the set unchanged except the
  *  voided row, which is blank in its place. */
-function withGoneAndVoided(inp: TrackInputs): { rows: InputRow[]; meta: ReturnType<typeof toRows>["meta"]; settings: TrackInputs["settings"]; want: TrackInputs } {
-  const { meta, rows, settings } = toRows(inp);
+function withGoneAndVoided(inp: TrackInputs): { rows: InputRow[]; meta: ReturnType<typeof toRows>["meta"]; want: TrackInputs } {
+  const { meta, rows } = toRows(inp);
   const lastMtr = Math.max(...rows.filter((r) => r.tab === "mtr").map((r) => r.rowNo));
   const lastLog = Math.max(...rows.filter((r) => r.tab === "log").map((r) => r.rowNo));
   const goneCells = inp.mtr[0];
@@ -87,7 +88,7 @@ function withGoneAndVoided(inp: TrackInputs): { rows: InputRow[]; meta: ReturnTy
     { tab: "mtr", rowNo: lastMtr + 1, cells: goneCells, origin: MTR_GONE },
     { tab: "log", rowNo: lastLog + 1, cells: voided, origin: "app", voidedAt: "2026-12-10T05:00:00.000Z" },
   ];
-  return { meta, rows: [...rows, ...extra], settings, want: { ...inp, log: [...inp.log, voidedCells(voided)] } };
+  return { meta, rows: [...rows, ...extra], want: { ...inp, log: [...inp.log, voidedCells(voided)] } };
 }
 
 const FIXTURE = path.join(ROOT, "tests/fixtures/tracking/inputs-2026-12-09.json.gz");
@@ -96,20 +97,22 @@ const fixture = (): TrackInputs => JSON.parse(gunzipSync(readFileSync(FIXTURE)).
 describe("the readers that load rows for the engine", () => {
   it("fromRows (the app's loadInputs): a gone row left out, a voided row blank in its place", () => {
     const inp = fixture();
-    const { meta, rows, settings, want } = withGoneAndVoided(inp);
-    expect(fromRows(meta, rows, settings)).toEqual(want);
-    expect(fromRows(meta, rows, settings).mtr).toHaveLength(inp.mtr.length);
+    const { meta, rows, want } = withGoneAndVoided(inp);
+    expect(fromRows(meta, rows, inp.settings)).toEqual(want);
+    expect(fromRows(meta, rows, inp.settings).mtr).toHaveLength(inp.mtr.length);
   });
 
-  it("the number lock's export file ({ meta, rows }, .json and .json.gz) reads as the app does", () => {
-    const { meta, rows, settings, want } = withGoneAndVoided(fixture());
+  it("the number lock's export file ({ meta, rows, settingsRows }, .json and .json.gz) reads as the app does", () => {
+    const inp = fixture(), { meta, rows, want } = withGoneAndVoided(inp);
+    const settingsRows = tablesOfSettings(inp.settings); // the settings tables' rows, as DEPLOY.md exports them (ADR 0083)
     const dir = mkdtempSync(path.join(tmpdir(), "track-readers-"));
     const json = path.join(dir, "in.json"), gz = path.join(dir, "in.json.gz");
-    const body = JSON.stringify({ meta, rows, settings });
+    const body = JSON.stringify({ meta, rows, settingsRows });
     writeFileSync(json, body);
     writeFileSync(gz, gzipSync(body));
-    expect(readInputsFile(json)).toEqual(want);
-    expect(readInputsFile(gz)).toEqual(want);
+    const asApp = { ...want, settings: settingsOfTables(settingsRows) };
+    expect(readInputsFile(json)).toEqual(asApp);
+    expect(readInputsFile(gz)).toEqual(asApp);
   });
 
   it("DEPLOY.md's export for the number lock carries origin and voidedAt, so fromRows applies the rule", () => {

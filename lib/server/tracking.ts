@@ -16,7 +16,7 @@ import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, WEEKLY_COLS, orderP
 import { orderDuesOf, type OrderDue } from "@/lib/tracking/bomMap";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
-import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
+import { APP_ROW0, TYPED_NOTE, attendanceDeptNames, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, namesOrder, noAttendanceOf, overPlanOf, stageWarnings, type IntakeStageChecks, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker, weekAddedBacklog } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
@@ -80,7 +80,7 @@ export function trackingWrite<T>(write: (tx: Tx, stamp: { prev: number | null; n
  *  'mtr' rows replace them all (gone ones too) and the watermark becomes `mtrReadAt`, when those rows were read (null:
  *  none, the next sync is taken whatever its read time). */
 export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by: string | null, opt: { replaceMtr?: boolean; mtrReadAt?: Date | null } = {}): Promise<{ rows: number; appRows: number; mtrKept: number }> {
-  const { meta, rows: all, settings } = toRows(inp);
+  const { meta, rows: all } = toRows(inp);
   const keepMtr = !opt.replaceMtr, rows = keepMtr ? all.filter((r) => r.tab !== "mtr") : all;
   let appRows = 0, mtrKept = 0;
   await prisma.$transaction(async (tx) => {
@@ -106,7 +106,7 @@ export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by:
     // the MTR state (its rows' error flag, the watermark) is the sync's, unless its rows are replaced here
     const mtr = keepMtr ? {} : { mtrError: meta.mtrError, mtrReadAt: opt.mtrReadAt ?? null };
     // the inputs' settings, into Plant setup and the library only while they hold none (ADR 0083)
-    await seedPlantSettings(tx, settings);
+    await seedPlantSettings(tx, inp.settings);
     await tx.trackMeta.upsert({ where: { id: 1 }, create: { id: 1, ...m, ...mtr }, update: { ...m, ...mtr } });
   }, { timeout: 120_000, maxWait: 30_000 }); // may wait behind a paper's Confirm on the lock
   inputsChanged();
@@ -422,7 +422,7 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
 export async function attOfDay(dayISO: string): Promise<{ at: number; depts: string[]; rows: Record<string, AttFigures> }> {
   const held = await inputsInForce(), rd = serialOf(dayISO);
   if (!held || rd === null) return { at: 0, depts: [], rows: {} };
-  return { at: held.at, depts: intakeVocab(held.inp).depts, rows: Object.fromEntries((held.inp.att ?? []).filter((r) => { const d = r[ATT_COLS.date]; return typeof d === "number" && Math.floor(d) === rd; }).map((r) => [
+  return { at: held.at, depts: attendanceDeptNames(held.inp), rows: Object.fromEntries((held.inp.att ?? []).filter((r) => { const d = r[ATT_COLS.date]; return typeof d === "number" && Math.floor(d) === rd; }).map((r) => [
     `${String(r[ATT_COLS.shift]).trim().toLowerCase()}|${String(r[ATT_COLS.dept]).trim().toLowerCase()}`,
     { ...attFiguresOf(r), from: String(r[ATT_COLS.note] ?? "") === TYPED_NOTE ? "Typed" : "From the papers" },
   ])) };
@@ -1121,6 +1121,7 @@ async function logChangePlan(change: LogChange): Promise<LogPlan | { error: stri
   const seen: Record<string, number> = {};
   for (const r of order) { const n = seen[r.tab] ?? 0; seen[r.tab] = n + 1; place.set(r.id, { tab: r.tab as RecordedTab, at: n, r }); }
   const rows: PlannedRow[] = [], flags: LogFlag[] = [];
+  let rules: { vocab: ReturnType<typeof intakeVocab>; now: ReturnType<typeof factoryNow> } | undefined; // a fix's lists, read once
   for (const id of ids) {
     const p = place.get(id);
     if (!p) return { error: "A row is no longer in the Log: refresh the page." };
@@ -1128,9 +1129,12 @@ async function logChangePlan(change: LogChange): Promise<LogPlan | { error: stri
     if (change.kind === "fix") {
       if (voided) return { error: "Put the row back before fixing it." };
       // the rules a row of Record papers meets (REC-4): the lists, a machine on Cutting, a whole quantity above 0…
-      const held = await inputsInForce();
-      if (!held) return { error: "The report has no inputs yet." };
-      const { block } = logIssues(fixDraft(cells, change.fix), intakeVocab(held.inp), factoryNow(new Date()));
+      if (!rules) {
+        const held = await inputsInForce();
+        if (!held) return { error: "The report has no inputs yet." };
+        rules = { vocab: intakeVocab(held.inp), now: factoryNow(new Date()) };
+      }
+      const { block } = logIssues(fixDraft(cells, change.fix), rules.vocab, rules.now);
       if (block.length) return { error: `The row: ${block.join(", ")}.` };
       const after = fixedLogCells(cells, change.fix, serialOf(change.fix.day)!);
       rows.push({ id, tab, at, before: cells, after });

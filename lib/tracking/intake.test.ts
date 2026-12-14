@@ -22,7 +22,7 @@ describe("intake lists", () => {
     expect(v.machines).toContain("Bodor 1 (B4-09)");
     expect(v.depts).toHaveLength(16);
     expect(v.parts).toEqual(expect.arrayContaining(["Core", "Tank", "BODY", "HNG COV", "ENCLOSURE"]));
-    expect(intakeVocab(fixture).mos).toEqual([]);
+    expect(intakeVocab(fixture).mos).toBeNull();
     expect(intakeVocab(fixture, { open: [{ mo: "PF01/MO/1", bom: "12007E17M15", fg: "FG-12007" }] })).toMatchObject({ mos: ["PF01/MO/1"], boms: ["12007E17M15"], fgs: ["FG-12007"] });
   });
 
@@ -35,6 +35,8 @@ describe("a paper row", () => {
     expect(logIssues(draft({ partsNo: "1, 3-5" }), v, NOW).block).toEqual([]);
     expect(logIssues(draft({ partsNo: "one" }), v, NOW).block).toEqual(["parts # not readable (e.g. 1, 3-5)"]);
     expect(logIssues(draft({ mo: "PF01/MO/99999", machine: "Laser 9", sure: false }), v, NOW).warn).toEqual(["machine not in the list", "MO not open in the plan", "hard to read: check it"]);
+    // open orders not known (the Plan Tracker's run failed): the MO and FG are not checked rather than all flagged
+    expect(logIssues(draft({ mo: "PF01/MO/99999", fg: "FG-NONE" }), intakeVocab(fixture), NOW).warn).toEqual([]);
     expect(attIssues(attDraft(), v, NOW)).toEqual({ block: [], warn: [] });
     expect(attIssues(attDraft({ dept: "Kitchen", present: -1 }), v, NOW).block).toEqual(["department not in the list", "figures must be whole numbers from 0 to 999"]);
   });
@@ -66,9 +68,9 @@ describe("a paper row", () => {
   });
 
   it("is counted by the engine like a typed row, after the sheet's rows", () => {
-    const { meta, rows, settings } = toRows(fixture);
+    const { meta, rows } = toRows(fixture);
     const add: Cell[][] = [logCells(draft({ qty: 3 }), "p.jpg")];
-    const withApp = fromRows(meta, [...rows, ...add.map((cells, i) => ({ tab: "log" as const, rowNo: APP_ROW0 + i, cells }))], settings);
+    const withApp = fromRows(meta, [...rows, ...add.map((cells, i) => ({ tab: "log" as const, rowNo: APP_ROW0 + i, cells }))], fixture.settings);
     expect(withApp.log).toHaveLength(fixture.log.length + 1);
     expect(withApp.log[withApp.log.length - 1][0]).toBe(46365);
     expect(ENG.logDays(withApp)[0]).toBe(46365);

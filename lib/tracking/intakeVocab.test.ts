@@ -23,7 +23,7 @@ const row = (mo: string, fg = "") => ({ date: "2026-12-09", shift: "Day" as cons
 
 describe("FLOW-3: Record papers knows the orders open in the plans in force", () => {
   it("a December MO added to the TX plan is known, with its BOM and FG; it is not warned", () => {
-    expect(intakeVocab(base).mos).toEqual([]); // no plans given: no MO is known (ADR 0083: no frozen list behind them)
+    expect(intakeVocab(base).mos).toBeNull(); // no plans given: no MO is known (ADR 0083: no frozen list behind them)
     expect(v.mos).toContain(NEW_MO);
     expect(v.boms).toContain(NEW_BOM);
     expect(v.fgs).toContain(String(dec[P.fg]));

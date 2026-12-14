@@ -132,7 +132,8 @@ WHERE r."tab" = 'lists' AND r."origin" <> 'sheet-gone' AND r."voidedAt" IS NULL
 CREATE TEMP TABLE lists_cell AS
 SELECT n, i, NULLIF(btrim(c ->> i), '') AS v FROM lists_copy, generate_series(0, 43) AS i;
 
--- the off days: the first row's mask
+-- the off days: the first row's mask (the settings row is made first where a database has none yet)
+INSERT INTO "Settings" ("id") VALUES (1) ON CONFLICT ("id") DO NOTHING;
 UPDATE "Settings" SET "offDays" = x.v
 FROM (SELECT v FROM lists_cell WHERE i = 22 AND n = (SELECT min(n) FROM lists_copy)) x
 WHERE "Settings"."id" = 1 AND x.v ~ '^[01]{7}$' AND x.v <> '1111111';
@@ -206,3 +207,19 @@ LEFT JOIN lists_cell w ON w.n = b.n AND w.i = 38
 WHERE b.i = 35 AND b.v IS NOT NULL AND f.v IS NOT NULL AND m.v IS NOT NULL ORDER BY b.n
 ON CONFLICT ("bom", "component", "mo") DO NOTHING;
 
+
+-- Any change to these settings moves the inputs' stamp (TrackMeta.importedAt, lib/server/tracking.ts nextStamp's rule:
+-- now, never behind the stamp it moves), so the engine's cached inputs are read again with it, whoever writes.
+CREATE OR REPLACE FUNCTION track_settings_changed() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE "TrackMeta" SET "importedAt" = GREATEST(now() AT TIME ZONE 'UTC', "importedAt" + interval '1 millisecond') WHERE "id" = 1;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER "PlantDept_moves_inputs" AFTER INSERT OR UPDATE OR DELETE ON "PlantDept" FOR EACH STATEMENT EXECUTE FUNCTION track_settings_changed();
+CREATE TRIGGER "PlantDeptPaper_moves_inputs" AFTER INSERT OR UPDATE OR DELETE ON "PlantDeptPaper" FOR EACH STATEMENT EXECUTE FUNCTION track_settings_changed();
+CREATE TRIGGER "PaperMachine_moves_inputs" AFTER INSERT OR UPDATE OR DELETE ON "PaperMachine" FOR EACH STATEMENT EXECUTE FUNCTION track_settings_changed();
+CREATE TRIGGER "LineTarget_moves_inputs" AFTER INSERT OR UPDATE OR DELETE ON "LineTarget" FOR EACH STATEMENT EXECUTE FUNCTION track_settings_changed();
+CREATE TRIGGER "LibComponent_moves_inputs" AFTER INSERT OR UPDATE OR DELETE ON "LibComponent" FOR EACH STATEMENT EXECUTE FUNCTION track_settings_changed();
+CREATE TRIGGER "LibMtrItem_moves_inputs" AFTER INSERT OR UPDATE OR DELETE ON "LibMtrItem" FOR EACH STATEMENT EXECUTE FUNCTION track_settings_changed();
+CREATE TRIGGER "LibBomRoute_moves_inputs" AFTER INSERT OR UPDATE OR DELETE ON "LibBomRoute" FOR EACH STATEMENT EXECUTE FUNCTION track_settings_changed();
+CREATE TRIGGER "Settings_offDays_moves_inputs" AFTER UPDATE OF "offDays" ON "Settings" FOR EACH STATEMENT EXECUTE FUNCTION track_settings_changed();

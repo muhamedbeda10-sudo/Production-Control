@@ -2,7 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import type { TrackSettings } from "@/lib/tracking/engine";
-import { settingsOfTables, tablesOfSettings, type PlantSettingsRows } from "@/lib/tracking/plantSettings";
+import { DEFAULT_OFF_DAYS, settingsOfTables, tablesOfSettings, type PlantSettingsRows } from "@/lib/tracking/plantSettings";
 
 // The plant's settings the engine reads (ADR 0083, #629): Plant setup's departments with their papers, paper machine
 // names, line targets and off days, and the Planning library's components, MTR items and paper BoM corrections. They were
@@ -23,7 +23,7 @@ export async function plantSettingsRows(db: Db = prisma): Promise<PlantSettingsR
     db.libBomRoute.findMany({ select: { bom: true, component: true, mo: true, decided: true }, orderBy: { id: "asc" } }),
   ]);
   return {
-    offDays: settings?.offDays ?? "0000100",
+    offDays: settings?.offDays ?? DEFAULT_OFF_DAYS,
     depts, machines, targets, components, mtrItems, routes,
     papers: papers.map((p) => ({ dept: p.dept.name, line: p.line, dayPaper: p.dayPaper, nightPaper: p.nightPaper, sortOrder: p.sortOrder })),
   };
@@ -41,7 +41,7 @@ export async function seedPlantSettings(tx: Prisma.TransactionClient, s: TrackSe
   if (depts || comps) return false;
   const t = tablesOfSettings(s);
   await tx.settings.upsert({ where: { id: 1 }, create: { id: 1, offDays: t.offDays }, update: { offDays: t.offDays } });
-  for (const d of t.depts) await tx.plantDept.create({ data: { name: d.name, area: d.area, sortOrder: d.sortOrder } });
+  await tx.plantDept.createMany({ skipDuplicates: true, data: [...t.depts] });
   const deptId = new Map((await tx.plantDept.findMany({ select: { id: true, name: true } })).map((d) => [d.name, d.id]));
   await tx.plantDeptPaper.createMany({ skipDuplicates: true, data: t.papers.flatMap((p) => { const id = deptId.get(p.dept); return id ? [{ deptId: id, line: p.line, dayPaper: p.dayPaper, nightPaper: p.nightPaper, sortOrder: p.sortOrder }] : []; }) });
   await tx.paperMachine.createMany({ skipDuplicates: true, data: [...t.machines] });

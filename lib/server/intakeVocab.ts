@@ -13,7 +13,7 @@ export async function intakeVocabInForce(inp: TrackInputs): Promise<IntakeVocab>
   const [tracker, machines, cut] = await Promise.all([
     engineTracker().catch(() => null),
     prisma.machine.findMany({ where: { active: true }, select: { code: true, name: true }, orderBy: [{ sortOrder: "asc" }, { code: "asc" }] }).catch(() => []),
-    prisma.libCutPart.findMany({ select: { partName: true }, distinct: ["partName"] }).catch(() => []),
+    prisma.libCutPart.groupBy({ by: ["partName"] }).catch(() => []), // each name once, in SQL
   ]);
   return intakeVocab(inp, { open: tracker ? openOrdersOf(inp, tracker) : undefined, machines, libParts: cut.map((c) => c.partName) });
 }

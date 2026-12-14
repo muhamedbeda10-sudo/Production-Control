@@ -182,13 +182,14 @@ model Settings {
   // image still selects it.
   machinePlanning Boolean @default(false)
 
+  // The plant's off days (ADR 0083; was the Lists tab): WORKDAY.INTL's mask Monday -> Sunday, 1 = off ("0000100" =
+  // Friday). Every working-day count reads it (the due-day warning, the paper gaps, the Shifts' expected papers).
+  offDays          String @default("0000100")
+
   // The plant's two shifts and the overtime the "+OT" button adds, in hours.
   // Editable: a roster changes (Ramadan, a second shift starting), and every
   // man-hour the app counts — the shift log, a machine's crew, the day's
   // capacity — is measured with these.
-  // The plant's off days (ADR 0083; was the Lists tab): WORKDAY.INTL's mask Monday -> Sunday, 1 = off ("0000100" =
-  // Friday). Every working-day count reads it (the due-day warning, the paper gaps, the Shifts' expected papers).
-  offDays          String @default("0000100")
   shiftShortH      Float  @default(8)
   shiftLongH       Float  @default(8)
   overtimeH        Float  @default(3)

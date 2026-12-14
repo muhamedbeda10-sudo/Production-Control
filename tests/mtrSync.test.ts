@@ -644,8 +644,8 @@ describe("after a write, the report is recomputed at once (the Dashboard's 'Supp
   it("drops the cache and loads the new rows straight away; the next screen's run counts them", async () => {
     // the planning sheet's last state (the real inputs: 9,241 MTR rows) in the database
     const inp = JSON.parse(gunzipSync(readFileSync(path.join(process.cwd(), "data/tracking/sheet-final-2026-12-09.json.gz"))).toString("utf8")) as TrackInputs;
-    const { meta, rows, settings } = toRows(inp);
-    h.settings = settings;
+    const { meta, rows } = toRows(inp);
+    h.settings = inp.settings;
     h.db.rows = rows.map((r, i) => ({ id: i + 1, tab: r.tab, rowNo: r.rowNo, cells: r.cells, origin: "sheet" }));
     h.db.nextId = rows.length + 1;
     h.db.meta = { id: 1, rd: meta.rd === "" ? null : meta.rd, shift: meta.shift, mtrError: meta.mtrError, source: "file", rows: rows.length, importedAt: T0, importedBy: "the sheet's last state (09-12)" };
