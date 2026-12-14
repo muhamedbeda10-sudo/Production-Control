@@ -2,7 +2,7 @@ import "server-only";
 import { actorOf } from "@/lib/server/access";
 import { inputsStamp, logRowCells, logView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
 import { intakeVocabInForce } from "@/lib/server/intakeVocab";
-import { checkPaperRows, paperRowFlags, paperSourceOf, recordPaperRows, type PaperFile } from "@/lib/server/paperIntake";
+import { checkPaperRows, paperRowFlags, paperRowWarnings, paperSourceOf, recordPaperRows, type PaperFile } from "@/lib/server/paperIntake";
 import { fixLines } from "@/lib/server/paperRights";
 import { keptFile } from "@/lib/server/ai/apiFiles";
 import { linkWaitingRecording, openWaitingPaper, waitingPaperClosed } from "@/lib/server/waitingPapers";
@@ -14,7 +14,8 @@ import { AHEAD_MAX, paperReadingRules, attCells, factoryNow, logCells, shiftDay,
 import { logFixOf, logRowWords, rowSubject, type LogFix } from "@/lib/tracking/recordingLog";
 import { logChangeSchema } from "@/lib/schemas/log";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
-import type { MovedMo } from "@/lib/tracking/recordingLog";
+import type { MovedMo, MovedStage } from "@/lib/tracking/recordingLog";
+import type { Cell, LogCheck } from "@/lib/tracking/engine";
 import type { LogChange } from "@/lib/server/tracking";
 import { proposeTool } from "../actions";
 import { capped, guarded, json } from "./result";
@@ -101,7 +102,12 @@ interface RecordIn { production?: ProdIn[]; attendance?: AttIn[]; photo_file_id?
 /** What the card was made on: the rows as checked (their day and shift filled), the inputs' stamp, and the paper they
  *  were read from (a photo sent through the API, or a paper waiting from WhatsApp, kept as Record papers keeps a
  *  paper it read). */
-interface RecordSnap { at: number | null; log: LogDraft[]; att: AttDraft[]; files: PaperFile[]; waitingPaperId?: number }
+interface RecordSnap {
+  at: number | null; log: LogDraft[]; att: AttDraft[]; files: PaperFile[]; waitingPaperId?: number;
+  /** The production cells previewed and the sets they left on each stage they move (brief 03): a save after the inputs
+   *  moved shows the new balances first when they differ. Older cards have none. */
+  cells?: Cell[][]; sets?: string[];
+}
 
 /** Where a typed row says it came from, in its note and the recording's source: the waiting paper of words it was
  *  read off, else the API. */
@@ -132,6 +138,24 @@ export function chatDrafts(input: RecordIn, now: Date, withPhoto: boolean): { lo
 const flagWords = (f: RowFlag) => f.why.join(", ");
 const attWords = (r: AttDraft) => `${rowSubject("att", attCells(r, ""))}: ${r.present ?? 0} present${r.absent ? `, ${r.absent} absent` : ""}${r.overtime ? `, ${r.overtime} h overtime` : ""}`;
 const movedLine = (m: MovedMo): AiActionChangeRow => ({ label: `MO ${m.mo}`, before: `${m.was.done} done${m.was.status ? ` · ${m.was.status}` : ""}`, after: `${m.now.done} done${m.now.status ? ` · ${m.now.status}` : ""}` });
+/** The engine's verdict on a new row as the Log shows it: where it was placed, or why it was not. */
+const engineVerdict = (c: LogCheck | undefined): string[] =>
+  !c ? [] : c.check.startsWith("✓") ? (c.placed ? [`placed: ${c.placed}`] : []) : [`not counted: ${c.check}`];
+const MAX_STAGES = 12, MAX_PARTS = 6;
+const partWords = (p: MovedStage["parts"][number]) =>
+  `${p.no !== null ? `#${p.no}` : p.name} ${p.was} → ${p.now} of ${p.needed} pcs${p.excess ? ` (${p.excess} over)` : ""}${p.next ? `, next set short ${p.next}` : ""}`;
+const stageLine = (m: MovedStage): AiActionChangeRow => ({
+  label: `MO ${m.mo} · ${m.component}${m.stage ? ` · ${m.stage}` : ""}`,
+  before: `${m.was} of ${m.plan} sets`,
+  after: [`${m.now} of ${m.plan} sets, ${m.left} left${m.now > m.plan ? `, ${m.now - m.plan} over` : ""}`,
+    ...m.parts.slice(0, MAX_PARTS).map(partWords), ...(m.parts.length > MAX_PARTS ? [`${m.parts.length - MAX_PARTS} more parts`] : [])].join(" · "),
+});
+/** The stages a paper moves, sets before and after with each part's pieces (brief 03), the first MAX_STAGES listed. */
+const stageLines = (stages: readonly MovedStage[]): AiActionChangeRow[] =>
+  [...stages.slice(0, MAX_STAGES).map(stageLine), ...(stages.length > MAX_STAGES ? [{ label: "More stages", after: `${stages.length - MAX_STAGES} more move` }] : [])];
+/** What a recheck compares: each moved stage's sets after the paper. */
+const setsOf = (stages: readonly MovedStage[]) => stages.map((m) => `${m.mo}|${m.component}|${m.stage}|${m.now}`).sort();
+
 /** The MOs that move, the first MAX_MOVED listed and the rest counted. */
 export const movedLines = (moved: readonly MovedMo[]): AiActionChangeRow[] =>
   [...moved.slice(0, MAX_MOVED).map(movedLine), ...(moved.length > MAX_MOVED ? [{ label: "More MOs", after: `${moved.length - MAX_MOVED} more move` }] : [])];
@@ -212,11 +236,18 @@ const recordPapers: ActionDef<RecordIn> = {
     log.forEach((r, i) => { if (!flags?.log[i]) delete r.anyway; });
     att.forEach((r, i) => { if (!flags?.att[i]) delete r.anyway; });
     const cells = log.map((r, i) => logCells(r, paperSourceOf(files, r.file, sourceOf(input.waiting_paper_id)), ahead[i].length ? r.ahead : undefined));
-    const review = cells.length ? await reviewInputsChange(`chat|${JSON.stringify(cells)}`, (inp) => ({ log: [...inp.log, ...cells] })) : null;
+    const review = cells.length ? await reviewInputsChange(`chat|${JSON.stringify(cells)}`, (inp) => ({ log: [...inp.log, ...cells] }), cells.length) : null;
+    // what only needs a look (brief 03: flag, keep the row): the intake's warnings and the engine's own check of the row
+    const looks = await paperRowWarnings(log);
     const rows: AiActionChangeRow[] = [
-      ...log.map((r, i) => ({ label: `Production ${i + 1}`, after: `${logRowWords(cells[i])} · ${[r.machine, r.mo || r.bom || r.fg, r.partsNo && `Parts # ${r.partsNo}`].filter(Boolean).join(" · ")}${r.anyway ? " (recorded anyway)" : ""}` })),
+      ...log.map((r, i) => ({
+        label: `Production ${i + 1}`,
+        after: [`${logRowWords(cells[i])} · ${[r.machine, r.mo || r.bom || r.fg, r.partsNo && `Parts # ${r.partsNo}`].filter(Boolean).join(" · ")}${r.anyway ? " (recorded anyway)" : ""}`,
+          ...engineVerdict(review?.checks[i]), ...looks[i].map((w) => `check: ${w}`)].join(" · "),
+      })),
       ...att.map((r, i) => ({ label: `Attendance ${i + 1}`, after: `${attWords(r)}${r.anyway ? " (replaces the recorded one)" : ""}` })),
       ...movedLines(review?.moved ?? []),
+      ...stageLines(review?.stages ?? []),
       ...(paper ? [{ label: "Paper", after: `The photo ${paper.name}, kept with the recording` }] : []),
     ];
     const what = [log.length && `${log.length} production row${log.length === 1 ? "" : "s"}`, att.length && `${att.length} attendance row${att.length === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
@@ -224,11 +255,19 @@ const recordPapers: ActionDef<RecordIn> = {
       title: `Record ${what}`,
       summary: `Recorded as Record papers records a paper, ${input.waiting_paper_id ? `read off ${sourceOf(input.waiting_paper_id)}` : paper ? "read off the photo sent" : "typed"}, by ${ctx.user.name ?? "you"} through the API. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on the Log after.`,
       changes: rows, risk: "low",
-      snapshot: { at: review?.at ?? (await inputsStamp()), log, att, files, waitingPaperId: input.waiting_paper_id } satisfies RecordSnap as unknown as Record<string, unknown>,
+      snapshot: { at: review?.at ?? (await inputsStamp()), log, att, files, waitingPaperId: input.waiting_paper_id, cells, sets: setsOf(review?.stages ?? []) } satisfies RecordSnap as unknown as Record<string, unknown>,
     };
   },
-  // the rows are checked again under the tracking lock when they are recorded (duplicates, the line, the clock)
-  recheck: async () => null,
+  // the rows are checked again under the tracking lock when they are recorded (duplicates, the line, the clock); before
+  // that, when other records came in since the card, the balances it showed are taken again: a stage left on other sets
+  // makes the card stale, so the new figures are shown before they are recorded (brief 03)
+  async recheck(_input, snapshot) {
+    const s = snapshot as unknown as RecordSnap;
+    if (!s.cells?.length || !s.sets || (await inputsStamp()) === s.at) return null;
+    const review = await reviewInputsChange(`chat|${JSON.stringify(s.cells)}`, (inp) => ({ log: [...inp.log, ...s.cells!] }));
+    if (!review || JSON.stringify(setsOf(review.stages)) === JSON.stringify(s.sets)) return null;
+    return "Other records came in since the card was made and the balances it showed changed. Propose the rows again to show the new figures.";
+  },
   async execute(_input, by, snapshot) {
     const s = snapshot as unknown as RecordSnap;
     // a paper recorded or marked not a paper since the card was made takes no rows
