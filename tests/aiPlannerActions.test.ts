@@ -49,53 +49,54 @@ describe("propose_build_plan", () => {
   });
 
   it("makes a card on the week's plan with the planner's defaults made explicit", async () => {
-    const p = (await build.prepare({ plan_method: "by_model", nest_method: "operator" }, ctx)) as Proposal;
-    expect(p.title).toBe("Build the week plan — By model + Operator");
+    const p = (await build.prepare({ plan_method: "by_model" }, ctx)) as Proposal;
+    expect(p.title).toBe("Build the week plan — By model + Repeat + fill");
+    expect(p.changes.find((c) => c.label === "Nesting")?.after).toBe("Repeat + fill");
     expect(p.snapshot).toEqual({ demand_id: "D1", start_date: "2026-12-05", first: [], lead_days: 4, per_day_units: null });
     expect(p.changes.find((c) => c.label === "First cutting day")?.after).toBe("2026-12-05");
     expect(calls.some((c) => c.url === "/api/run/start")).toBe(false);
   });
   it("is not offered while a plan is being built", async () => {
     building = true;
-    expect(await build.prepare({ plan_method: "by_model", nest_method: "repeat_fill" }, ctx)).toMatch(/being built/);
+    expect(await build.prepare({ plan_method: "by_model" }, ctx)).toMatch(/being built/);
   });
   it("is out of date once the week's plan in Orders changed", async () => {
-    const p = (await build.prepare({ plan_method: "by_model", nest_method: "repeat_fill" }, ctx)) as Proposal;
+    const p = (await build.prepare({ plan_method: "by_model" }, ctx)) as Proposal;
     expect(await build.recheck!({}, p.snapshot)).toBeNull();
     demand = "D2";
     expect(await build.recheck!({}, p.snapshot)).toMatch(/changed/);
   });
   it("approved, starts one build WITH nesting on the card's inputs — never an accept", async () => {
-    const input = { plan_method: "by_model", nest_method: "hybrid", first: ["14002E13M13"], per_day_units: { default: 25 } } as const;
+    const input = { plan_method: "by_model", first: ["14002E13M13"], per_day_units: { default: 25 } } as const;
     const p = (await build.prepare(input, ctx)) as Proposal;
     const said = await build.execute(input, ctx.user, p.snapshot);
     expect(calls.find((c) => c.url === "/api/run/start")?.body).toEqual({
       demand_id: "D1", nesting: true, scenario: null, nest_settings: null,
-      start_date: "2026-12-05", first: ["14002E13M13"], lead_days: 4, per_day_units: { default: 25 }, plan_method: "by_model", nest_method: "hybrid",
+      start_date: "2026-12-05", first: ["14002E13M13"], lead_days: 4, per_day_units: { default: 25 }, plan_method: "by_model",
     });
     expect(said).toContain("R20261204-101500");
     expect(calls.some((c) => c.url.includes("accept"))).toBe(false);
   });
   it("ADR 0067: Fit the nesting builds with the sheets a day the card shows, the person's figure or the planner's own", async () => {
-    const own = (await build.prepare({ plan_method: "fit_nesting", nest_method: "repeat_fill" }, ctx)) as Proposal;
+    const own = (await build.prepare({ plan_method: "fit_nesting" }, ctx)) as Proposal;
     expect(own.changes.find((c) => c.label === "Sheets a day")?.after).toMatch(/^90 net sheets/);
     expect(own.snapshot.fit).toEqual({ sheets_per_day: 90, change_min: 15 });
-    const input = { plan_method: "fit_nesting", nest_method: "repeat_fill", fit: { sheets_per_day: 80 } };
+    const input = { plan_method: "fit_nesting", fit: { sheets_per_day: 80 } };
     const p = (await build.prepare(input, ctx)) as Proposal;
     expect(p.changes.find((c) => c.label === "Sheets a day")?.after).toMatch(/^80 net sheets/);
     await build.execute(input, ctx.user, p.snapshot);
     expect(calls.find((c) => c.url === "/api/run/start")?.body).toMatchObject({ plan_method: "fit_nesting", fit: { sheets_per_day: 80, change_min: 15 } });
     // every other method: no sheets a day on the card or in the build, and the settings are refused in words
-    const other = (await build.prepare({ plan_method: "by_model", nest_method: "repeat_fill" }, ctx)) as Proposal;
+    const other = (await build.prepare({ plan_method: "by_model" }, ctx)) as Proposal;
     expect(other.changes.some((c) => c.label === "Sheets a day")).toBe(false);
     expect(other.snapshot).not.toHaveProperty("fit");
-    expect(await build.prepare({ plan_method: "by_model", nest_method: "repeat_fill", fit: { sheets_per_day: 80 } }, ctx)).toMatch(/fit_nesting only/);
+    expect(await build.prepare({ plan_method: "by_model", fit: { sheets_per_day: 80 } }, ctx)).toMatch(/fit_nesting only/);
   });
   it("ADR 0069: the card names the orders first and the oven days typed for this plan, and builds with them", async () => {
     const base = answer;
     answer = (c) => (c.url === "/api/demand/preview?id=D1" ? { lines: [{ model: "44004E13M12", so: "SO-1", mo: "45409" }, { model: "14002E13M13", so: "SO-3", mo: "44773" }] }
       : c.url === "/api/backlog" ? { rows: [] } : base(c));
-    const input = { plan_method: "fit_nesting", nest_method: "repeat_fill", fit: { orders_first: [{ mo: "44773" }], oven_days: [{ mo: "45409", day: "2026-12-16" }] } };
+    const input = { plan_method: "fit_nesting", fit: { orders_first: [{ mo: "44773" }], oven_days: [{ mo: "45409", day: "2026-12-16" }] } };
     const p = (await build.prepare(input, ctx)) as Proposal;
     expect(p.changes.find((c) => c.label === "Orders first")?.after).toMatch(/^14002E13M13 \/ SO-3 \/ 44773 \(before everything else, the backlog too/);
     expect(p.changes.find((c) => c.label === "Oven days for this plan")?.after).toMatch(/^44004E13M12 \/ SO-1 \/ 45409 = 2026-12-16 \(this plan only/);
@@ -106,13 +107,13 @@ describe("propose_build_plan", () => {
     // an order that is not a line of the demand: no card, said in words
     expect(await build.prepare({ ...input, fit: { orders_first: [{ mo: "99999" }] } }, ctx)).toMatch(/MO 99999 is not an order line/);
     // a plan with none: no such lines on the card
-    const none = (await build.prepare({ plan_method: "fit_nesting", nest_method: "repeat_fill" }, ctx)) as Proposal;
+    const none = (await build.prepare({ plan_method: "fit_nesting" }, ctx)) as Proposal;
     expect(none.changes.some((c) => c.label === "Orders first" || c.label === "Oven days for this plan")).toBe(false);
   });
   it("approved while another build runs, refuses with the reason", async () => {
-    const p = (await build.prepare({ plan_method: "by_model", nest_method: "auto" }, ctx)) as Proposal;
+    const p = (await build.prepare({ plan_method: "by_model" }, ctx)) as Proposal;
     building = true;
-    await expect(build.execute({ plan_method: "by_model", nest_method: "auto" }, ctx.user, p.snapshot)).rejects.toThrow(/being built/);
+    await expect(build.execute({ plan_method: "by_model" }, ctx.user, p.snapshot)).rejects.toThrow(/being built/);
   });
 });
 

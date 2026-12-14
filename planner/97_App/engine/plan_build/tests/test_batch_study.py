@@ -123,20 +123,19 @@ def test_kit_plan_and_choose_keep_the_batch():
         assert len(NM.kit_plan(rows, 3e6)[1]) > 1
     base = dict(name='hybrid', sheets=5, programs=2)
     rep = dict(name='unit_repeat_6', k=6, sheets=7, programs=3)
-    s = dict(nest_mode='repeat_first', repeat_extra_max='0', sheet_limit='none', cut_path='off')
+    s = dict(sheet_limit='none', cut_path='off')
     assert NM.choose(base, [rep], s)[0] is base                    # D209: the hybrid dominates
     c, why = NM.choose(base, [dict(rep, k=1, name='unit_repeat_1'), dict(rep, batch=6)], s)
     assert c['batch'] == 6 and 'D211' in why                       # the model's batch, chosen on all its thicknesses
-    assert NM.choose(base, [dict(rep, batch=6)], dict(s, nest_mode='hybrid'))[0] is base      # method hybrid: no repeat
     assert NM.choose(base, [dict(rep, batch=6)], dict(s, sheet_limit='zero_extra'))[0] is base   # over the user's limit
 
 
 def test_preview_with_batches_and_without():
     R, S = fixture()
-    with env(None): today = NV.preview(R, S, 'repeat_fill')
-    with env({}): assert NV.preview(R, S, 'repeat_fill') == today                # empty batch = today
+    with env(None): today = NV.preview(R, S)
+    with env({}): assert NV.preview(R, S) == today                # empty batch = today
     mu = BS.model_units(S)
-    with env({m: n for m, n in mu.items()}): whole = NV.preview(R, S, 'repeat_fill')
+    with env({m: n for m, n in mu.items()}): whole = NV.preview(R, S)
     pcs = lambda pv: sum(p['qty'] for s in pv['sheets'] for p in s['parts'])
     assert pcs(whole) == pcs(today)                                # the same pieces, cut in other kits
 

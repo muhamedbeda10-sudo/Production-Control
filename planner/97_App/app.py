@@ -42,7 +42,9 @@ VERSION = '2.0'
 # 3: GET / POST /api/plan/replan and `replan` in /api/plan/actuals (#518, ADR 0072)
 # 4: the plan methods are by_model, fit_nesting and manual only; mode, per_day and weights left /api/run/start and
 #    /api/sim/start (#464, ADR 0073)
-API_VERSION = 4
+# 5: no nesting method is taken (`nest_method`, a Free nesting's `method`: none or the one way, a removed one is
+#    refused); a comparison's row gives `nest` = the totals of its one rough nesting (#464 part 2, ADR 0073)
+API_VERSION = 5
 # the commit the server image was built from (planner/Dockerfile ARG ATC_BUILD); empty on a PC
 BUILD = (os.environ.get('ATC_BUILD') or '').strip()[:40]
 
@@ -203,6 +205,12 @@ class H(BaseHTTPRequestHandler):
             raise ValueError('the request body must be a JSON object')
         return Params(b)
 
+    def _nest_body(self, key='nest_method'):
+        """the JSON body of a call that starts a build, a nesting or a comparison: a removed nesting method is refused by
+        name (ADR 0073)"""
+        b = self._json(); runner.refuse_removed_nest_method(b.get(key))
+        return b
+
     OPEN_PATHS = ('/api/ping', '/api/busy')   # the start / stop scripts ask these on the port itself
 
     def _locked(self):
@@ -342,12 +350,12 @@ class H(BaseHTTPRequestHandler):
                 name = urllib.parse.unquote(self.headers.get('X-Filename') or 'demand.xlsx')
                 return self._send(200, dict(id=runner.save_upload(name, self._body())))
             if u.path == '/api/run/start':
-                b = self._json()
+                b = self._nest_body()
                 return self._send(200, runner.start(CFG, b['demand_id'], b['start_date'],
                                                     b.get('first') or [], bool(b.get('nesting')),
                                                     b.get('tracker_id'), b.get('scenario'), b.get('nest_settings'), conn(),
                                                     b.get('lead_days', 4), b.get('sheet'), b.get('per_day_units'),
-                                                    plan_method=b.get('plan_method'), nest_method=b.get('nest_method'),
+                                                    plan_method=b.get('plan_method'),
                                                     build_days=b.get('build_days'), manual_days=b.get('manual_days'), fit=b.get('fit')))
             if u.path == '/api/nest_settings':
                 b = self._json()
@@ -356,11 +364,11 @@ class H(BaseHTTPRequestHandler):
                 name = urllib.parse.unquote(self.headers.get('X-Filename') or 'tracker.xlsx')
                 return self._send(200, dict(id=runner.save_tracker(CFG, name, self._body())))
             if u.path == '/api/sim/start':
-                b = self._json()
+                b = self._nest_body()
                 return self._send(200, runner.simulate(CFG, b['demand_id'], b['start_date'], b.get('first') or [],
                                                        b.get('tracker_id'), b.get('scenario'),
                                                        b.get('lead_days', 4), b.get('sheet'), b.get('per_day_units'),
-                                                       b.get('plan_method'), b.get('nest_method'), bool(b.get('nest')), fit=b.get('fit')))
+                                                       b.get('plan_method'), bool(b.get('nest')), fit=b.get('fit')))
             if u.path == '/api/manual/start':           # D190 a manual plan session for the inputs of New plan
                 b = self._json()
                 return self._send(200, manual_plan.start(CFG, b['demand_id'], b['start_date'], b.get('first') or [], b.get('tracker_id'),
@@ -377,23 +385,23 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, manual_plan.save(b['session_id'], b.get('layout'), b.get('note'),
                                                         **({'if_saved': b['if_saved']} if 'if_saved' in b else {})))
             if u.path == '/api/compare/start':
-                b = self._json()
+                b = self._nest_body()
                 return self._send(200, runner.compare_objectives(CFG, b['demand_id'], b['start_date'], b.get('first') or [],
                                                                  b.get('tracker_id'), b.get('lead_days', 4), b.get('sheet'), b.get('per_day_units'),
-                                                                 b.get('nest_method'), fit=b.get('fit')))
+                                                                 fit=b.get('fit')))
             if u.path == '/api/plan/batch':         # D211 Beda's batch sizes -> the plan built again with them
                 b = self._json()
                 return self._send(200, runner.rebatch(CFG, b['path'], b.get('picks') or {}))
             if u.path == '/api/plan/nest':          # Beda 03-12: plan first, then 'Generate nesting' on it
-                b = self._json()
-                return self._send(200, runner.nest_existing(CFG, b['path'], conn(), b.get('nest_settings'), b.get('nest_method'), b.get('days')))
+                b = self._nest_body()
+                return self._send(200, runner.nest_existing(CFG, b['path'], conn(), b.get('nest_settings'), b.get('days')))
             if u.path == '/api/plan/replan':        # ADR 0072 "Re-plan from recorded production" on an accepted Fit-the-nesting plan
                 return self._send(200, runner.replan_plan(CFG, self._json()['path'], conn()))
             if u.path == '/api/free_nest/from_orders':   # #392 the picked MOs' pieces left to cut, as free nesting lines
                 return self._send(200, free_nest.orders_lines(CFG, self._json().get('mos')))
             if u.path == '/api/free_nest/start':    # #378 nest a free list of parts (one at a time, in the background)
-                b = self._json()
-                return self._send(200, free_nest.start(CFG, b.get('lines'), b.get('method'), b.get('fill'), b.get('mos')))
+                b = self._nest_body('method')
+                return self._send(200, free_nest.start(CFG, b.get('lines'), b.get('fill'), b.get('mos')))
             if u.path == '/api/cut_time/pieces':    # #526 the laser time of pieces the cutting papers recorded (ADR 0068)
                 return self._send(200, piece_times.timed(CFG, self._json().get('rows')))
             if u.path == '/api/plan/dxf':           # #376 the DXF files of a plan nested before the export, from its nesting files

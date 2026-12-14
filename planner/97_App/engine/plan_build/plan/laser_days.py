@@ -54,12 +54,12 @@ def plan_rows(L, sched, ms, down=None, split=False, ahead=None):
     return share(D, ms, down, True, ahead)[0] if split else D
 
 
-def nest(D, lib, method='repeat_fill'):
-    """the rough nesting (rectangles, D081) of the shared day rows: sheets per day and laser + the totals. Repeat + fill
-    only (Beda 12-12, #464). lib = one nest_preview._Lib for the What-if's base and change"""
+def nest(D, lib):
+    """the rough nesting (rectangles, D081) of the shared day rows: sheets per day and laser + the totals.
+    lib = one nest_preview._Lib for the What-if's base and change"""
     if not len(D):
         return dict(totals=None, by_day=[])
-    out = NV.preview(None, None, method, lib, keep_sheets=False, rows=D)
+    out = NV.preview(None, None, lib, keep_sheets=False, rows=D)
     by = {}
     for b in out['blocks']:
         k = (b['day'], MC.CODE.get(b['machine'], b['machine']))

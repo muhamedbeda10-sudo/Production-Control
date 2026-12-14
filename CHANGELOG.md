@@ -5,10 +5,14 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 ### Removed
+- **One way to nest** (#464 part 2, ADR 0073, TR; LV and MB have no cutting planner; Beda's card 12-12). The nesting is **Repeat + fill**, the one way: the nesting methods Operator, Full hybrid and Auto are gone from New plan, Generate nesting, Free nesting and the methods compared (one "Rough nesting" column), with the nest mode and the repeat allowance in the nesting settings (they keep the cut path and the sheet limit). Repeat + fill nests as before (W50 nested before and after). The API's planner tools take no nesting method and their comparison ranks the plan methods. A preview made with a removed nesting method is nested with Repeat + fill. Eight scripts no build called are deleted with their data; two guards keep the removed switches unread and every engine script with a caller (the library's generators are run by hand until #466). The runner no longer rewrites a plan folder's copies of the build scripts (the issue date goes by the build's environment). A comparison's rough nesting keeps only its totals (what it shows), and a nested build no longer measures a cut length nothing read.
 - **Record papers and Plan orders on the Plan Tracker** (#625, ADR 0082; TR, LV, MB alike): with the AI gone the papers and plan orders come in through the API only (Hermes records the WhatsApp papers, Claude brings the plan files in). The buttons, their review screens, `app/report/intakeActions.ts`, `app/tracker/planUploadActions.ts`, `/api/report/read`, `/api/report/checks` and the code only they used are gone; the recording and plan rules stay in `lib/server/paperIntake.ts` / `lib/server/planFiles.ts`. Shifts' attendance, No production, the Log's fixes and the Orders Registry's weekly import stay.
 
 ### Added
 - **One plan order by hand through the API** (#625, ADR 0082; TR, LV, MB): card `propose_plan_order` (a new order, its quantity, a cancel = 0, a TR remark, its model corrected, the reason in Change history), the Plan orders form's fields over the same readers.
+
+### Deploy notes
+- **Planner API contract 5 (#464, ADR 0073):** `nest_method` (and a Free nesting's `method`) is no longer taken: none or `repeat_fill` passes, a removed name is refused; a comparison's row gives `nest` = the totals of its one rough nesting. No migration on either side. Redeploy the app and `atc-planner` together (out of step, the Planning screen warns its admins).
 
 ## 2026-12-13 night (`d16623d`, dev `1619eba` into master: the transformers' figures read as the sheet, LV and MB Plan Tracker parts on top, a light Excel report, WhatsApp papers within minutes)
 

@@ -219,6 +219,11 @@ The nest of the pieces left after the last whole **Repeat kit** copy: units that
 _Avoid_: tail nest, remainder
 _Arabic_: تعشيقة الباقي
 
+**Repeat + fill**:
+The one way a plan is nested (ADR 0073): a **Block** is cut as copies of its **Repeat kit**, then its **Rest nest**, and the free space of its sheets is filled with pieces pulled ahead from later days. A block takes the mixed layout when that needs fewer sheets and not more programs; rectangles are the fallback. Operator, Full hybrid and Auto were removed with the nest mode setting.
+_Avoid_: nesting method, nest mode, Operator, Full hybrid, Auto
+_Arabic_: تكرار وتكملة
+
 **Cutting program**:
 One distinct sheet layout; every sheet with the same parts in the same places is the same program.
 _Avoid_: layout (alone), nest result

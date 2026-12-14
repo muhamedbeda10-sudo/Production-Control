@@ -41,6 +41,7 @@
   "env switch": {},
   "extra units": {},
   "freeze day": {},
+  "Full hybrid": {},
   "golden file": {},
   "hand plan": {},
   "levelled plan": {},
@@ -50,8 +51,12 @@
   "manual nesting": {},
   "model number": {},
   "nest library": {},
+  "nest mode": {},
   "nest result": {},
   "nesting inside": {},
+  "nesting method": {
+    "lib/server/ai/guides/planner.ts": 1
+  },
   "nesting plan": {},
   "old nest": {},
   "part-in-part": {},

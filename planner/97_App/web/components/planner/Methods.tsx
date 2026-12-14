@@ -1,11 +1,11 @@
 "use client";
 
-import { CalendarDays, CalendarRange, Grid2x2, Hand, Infinity as InfinityIcon, LayoutPanelTop, type LucideIcon, Repeat, Shapes, Sparkles, Boxes } from "lucide-react";
-import type { AutoPlanMethod, BuildDays, ComparePlanMethod, FitSettings, NestMethod, PlanMethod } from "@/lib/api";
+import { CalendarDays, CalendarRange, Hand, Infinity as InfinityIcon, LayoutPanelTop, type LucideIcon, Boxes } from "lucide-react";
+import type { AutoPlanMethod, BuildDays, ComparePlanMethod, FitSettings, PlanMethod } from "@/lib/api";
 import { Field, FieldLabel, Segmented } from "@/components/primitives";
 
-// The plan methods (ADR 0073: one way to plan), D080 nesting methods, D082 build days. One fixed choice each; the engine
-// holds the logic (scheduler.PLAN_METHODS, nest_modes.NEST_METHODS). Hard rules for every plan method: 30 of each
+// The plan methods (ADR 0073: one way to plan, and one way to nest: Repeat + fill, no choice), D082 build days. One fixed
+// choice each; the engine holds the logic (scheduler.PLAN_METHODS, nest_modes.MODE). Hard rules for every plan method: 30 of each
 // assembly per day, TN + TC of one MO on the same day, one week; the automatic methods also keep due dates and backlog
 // first, the manual method (D190) only warns about late units and backlog cut after newer units.
 
@@ -27,12 +27,11 @@ const PICK_METHODS: { id: PlanMethod; title: string; hint: string; icon: LucideI
   { id: "manual", title: "Manual", hint: "You place the units on the days; the engine checks the rules and compares with Batch by model", icon: Hand },
 ];
 
-export const NEST_METHODS: { id: NestMethod; title: string; hint: string; icon: LucideIcon }[] = [
-  { id: "repeat_fill", title: "Repeat + fill", hint: "Repeat kit (units per kit chosen for fewest sheets), gaps filled with same-thickness parts of nearby days; takes the mixed layout when it needs fewer sheets and not more cutting programs (default)", icon: Repeat },
-  { id: "operator", title: "Operator", hint: "Repeat kit like CypNest (units per kit chosen for fewest sheets): gap 0, edge 3 mm, no pulls; takes the mixed layout when it needs fewer sheets and not more cutting programs", icon: Grid2x2 },
-  { id: "hybrid", title: "Full hybrid", hint: "Everything mixed: rectangles, true-shape fill, part in hole", icon: Shapes },
-  { id: "auto", title: "Auto", hint: "Repeat when it costs at most max(1 sheet, 3%) more, else mixed", icon: Sparkles },
-];
+/** ADR 0073: the one way to nest (the engine's nest_modes.METHOD). A plan or a free nesting made before in a way that is
+ *  gone keeps that way's name where it is shown. */
+export const NEST_METHOD = { id: "repeat_fill", title: "Repeat + fill" };
+const NEST_NAMES_BEFORE: Record<string, string> = { operator: "Operator", hybrid: "Full hybrid", auto: "Auto" };
+export const nestTitle = (id?: string | null) => (!id || id === NEST_METHOD.id ? NEST_METHOD.title : NEST_NAMES_BEFORE[id] ?? id);
 
 /** One of a few methods: the app's switch, the picked one's line beside it. */
 function MethodSwitch<T extends string>({ label, items, value, onChange }: { label: string; items: { id: T; title: string; hint: string; icon: LucideIcon }[]; value: T; onChange: (v: T) => void }) {
@@ -82,10 +81,6 @@ export function FitSettingsPicker({ value, onChange }: { value: FitSettings; onC
       </Field>
     </div>
   );
-}
-
-export function NestMethodPicker({ value, onChange }: { value: NestMethod; onChange: (v: NestMethod) => void }) {
-  return <MethodSwitch label="Nesting method" items={NEST_METHODS} value={value} onChange={onChange} />;
 }
 
 type DayMode = "week" | "first" | "all";

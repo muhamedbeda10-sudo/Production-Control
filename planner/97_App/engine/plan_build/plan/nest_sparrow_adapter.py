@@ -3,7 +3,7 @@
 # - Each Sparrow piece is registered in a nest_engine.Bin by its bounding box (free space for the D036 pull-ahead stays
 #   CONSERVATIVE: a pulled piece never touches a placed shape) and keeps its true placed polygon in p.geom for the drawing.
 # - Deterministic (D035): fixed seed + evaluation budget + 1 worker; result cached by a content hash (same block -> same
-#   file -> same placements, and the nest_pre.py loop does not pay the solve twice).
+#   file -> same placements, and a block solved before is not solved again).
 import clroot as _CLR  # D059 portable paths
 import os, json, hashlib, pickle
 import shapely

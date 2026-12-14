@@ -1,51 +1,52 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { engineDayLabel, FIT_DEFAULTS, FIT_LIMITS, FIT_MAX_LINES, fitBody, MANUAL_BASE_METHODS, nextWorkDayISO, PLAN_METHOD_LABEL, PLAN_METHODS, releasePasses, pickDay, rankCombos, whatIfDelta, whyFirst, type CompareRow } from "./plannerAdvice";
+import { engineDayLabel, FIT_DEFAULTS, FIT_LIMITS, FIT_MAX_LINES, fitBody, MANUAL_BASE_METHODS, nextWorkDayISO, PLAN_METHOD_LABEL, PLAN_METHODS, releasePasses, pickDay, rankPlans, whatIfDelta, whyFirst, type CompareRow } from "./plannerAdvice";
 
 // The planner's comparison as the assistant reads it: ranked by the plant's
 // rules in code (no late, most complete sets in the week, least carried over,
 // fewest sheets, fewest programs), always the same order for the same results.
 
 const day = (date: string, cs: number) => ({ day: engineDayLabel(date)!, date, complete_sets: cs });
-const row = (plan_method: string, o: { late?: number; sets?: number[]; over?: number; nest?: Record<string, [number, number]> }): CompareRow => ({
+const row = (plan_method: string, o: { late?: number; sets?: number[]; over?: number; nest?: [number, number] }): CompareRow => ({
   plan_method,
   kpis: { late_units: o.late ?? 0, week_end: "2026-12-09", overflow_units: { CF: o.over ?? 0 }, avg_set_day: 2, issued: 99 },
   // the last day is past the week end: its sets do not count
   per_day: [...(o.sets ?? [30, 30]).map((s, i) => day(`2026-12-0${5 + i}`, s)), day("2026-12-12", 50)],
-  nest: Object.fromEntries(Object.entries(o.nest ?? { repeat_fill: [100, 5] }).map(([m, [sheets, programs]]) => [m, { sheets, programs, scrap_pct: 10 }])),
+  nest: { sheets: (o.nest ?? [100, 5])[0], programs: (o.nest ?? [100, 5])[1], scrap_pct: 10 },
 });
 
-describe("rankCombos", () => {
+describe("rankPlans", () => {
   it("puts no late before everything, then the week's complete sets, then carry-over, then sheets", () => {
-    const r = rankCombos([
-      row("fit_nesting", { late: 2, sets: [30, 30], nest: { repeat_fill: [50, 1] } }),
-      row("by_model", { sets: [30, 30], nest: { operator: [90, 4], hybrid: [85, 6] } }),
-    ]);
-    expect(r.map((c) => `${c.plan_method}/${c.nest_method}`)).toEqual(["by_model/hybrid", "by_model/operator", "fit_nesting/repeat_fill"]);
-    expect(r[0]).toMatchObject({ rank: 1, week_complete_sets: 60, late_units: 0, overflow_units: 0, sheets: 85 });
-    expect(whyFirst(r[0], r[1])).toBe("fewer sheets (85 vs 90)");
-    expect(whyFirst(r[1], r[2])).toBe("fewer late units (0 vs 2)");
-    const sets = rankCombos([row("by_model", { sets: [30, 20], nest: { repeat_fill: [80, 3] } }), row("fit_nesting", { sets: [30, 30], over: 4, nest: { repeat_fill: [70, 3] } })]);
+    const r = rankPlans([row("fit_nesting", { late: 2, nest: [50, 1] }), row("by_model", { nest: [85, 6] })]);
+    expect(r.map((c) => c.plan_method)).toEqual(["by_model", "fit_nesting"]);
+    expect(r[0]).toMatchObject({ rank: 1, week_complete_sets: 60, late_units: 0, overflow_units: 0, sheets: 85, programs: 6, scrap_pct: 10 });
+    expect(whyFirst(r[0], r[1])).toBe("fewer late units (0 vs 2)");
+    const sets = rankPlans([row("by_model", { sets: [30, 20], nest: [80, 3] }), row("fit_nesting", { sets: [30, 30], over: 4, nest: [70, 3] })]);
     expect(whyFirst(sets[0], sets[1])).toBe("more complete sets in the week (60 vs 50)");
-    const over = rankCombos([row("by_model", { over: 4, nest: { repeat_fill: [70, 3] } }), row("fit_nesting", { nest: { repeat_fill: [80, 3] } })]);
+    const over = rankPlans([row("by_model", { over: 4, nest: [70, 3] }), row("fit_nesting", { nest: [80, 3] })]);
     expect(whyFirst(over[0], over[1])).toBe("fewer units carried past the week (0 vs 4)");
+    const sheets = rankPlans([row("by_model", { nest: [90, 4] }), row("fit_nesting", { nest: [85, 6] })]);
+    expect(whyFirst(sheets[0], sheets[1])).toBe("fewer sheets (85 vs 90)");
+    expect(whyFirst(sheets[0], undefined)).toBe("the only plan method that finished");
   });
   it("breaks a full tie by the engine's method order, so the same results rank the same", () => {
-    const tie = { sets: [30, 30], nest: { auto: [80, 2] as [number, number], operator: [80, 2] as [number, number] } };
-    const a = rankCombos([row("fit_nesting", tie), row("by_model", tie)]);
-    const b = rankCombos([row("by_model", tie), row("fit_nesting", tie)]);
-    expect(a).toEqual(b);
-    expect(a.map((c) => `${c.plan_method}/${c.nest_method}`)).toEqual(["by_model/operator", "by_model/auto", "fit_nesting/operator", "fit_nesting/auto"]);
+    const tie = { nest: [80, 2] as [number, number] };
+    const a = rankPlans([row("fit_nesting", tie), row("by_model", tie)]);
+    expect(a).toEqual(rankPlans([row("by_model", tie), row("fit_nesting", tie)]));
+    expect(a.map((c) => c.plan_method)).toEqual(["by_model", "fit_nesting"]);
     expect(whyFirst(a[0], a[1])).toMatch(/tie/);
   });
   it("leaves out a method that failed or is not the engine's (ADR 0073: the removed ones too), and never ranks a missing nesting on sheets", () => {
-    const r = rankCombos([{ plan_method: "by_model", error: "boom" }, { ...row("fit_nesting", {}), nest: null }, row("mystery", {}),
-      row("as_file", {}), row("complete_sets", {}), row("least_scrap", { nest: { auto: [1, 1] } })]);
-    expect(r.map((c) => `${c.plan_method}/${c.nest_method}`)).toEqual(["fit_nesting/null"]);
+    const r = rankPlans([{ plan_method: "by_model", error: "boom" }, { ...row("fit_nesting", {}), nest: null }, row("mystery", {}),
+      row("as_file", {}), row("complete_sets", {}), row("least_scrap", { nest: [1, 1] })]);
+    expect(r.map((c) => c.plan_method)).toEqual(["fit_nesting"]);
     expect(r[0]).toMatchObject({ sheets: null, programs: null });
+    // a plan with no rough nesting goes after one that has it, on the sheets rule
+    const two = rankPlans([{ ...row("by_model", {}), nest: null }, row("fit_nesting", {})]);
+    expect(two.map((c) => c.plan_method)).toEqual(["fit_nesting", "by_model"]);
   });
   it("ranks Fit the nesting beside Batch by model, and keeps it out of the Manual plan's starting methods (ADR 0067)", () => {
-    const r = rankCombos([row("by_model", { sets: [30, 20] }), row("fit_nesting", { sets: [45, 40] })]);
+    const r = rankPlans([row("by_model", { sets: [30, 20] }), row("fit_nesting", { sets: [45, 40] })]);
     expect(r.map((c) => c.plan_method)).toEqual(["fit_nesting", "by_model"]);
     expect(whyFirst(r[0], r[1])).toBe("more complete sets in the week (85 vs 50)");
     expect(PLAN_METHOD_LABEL.fit_nesting).toBe("Fit the nesting (sheets a day)");
@@ -59,7 +60,7 @@ describe("rankCombos", () => {
     expect([...PLAN_METHODS]).toEqual([...auto, fit]);
   });
   it("names the earlier finish when only the average set day differs", () => {
-    const a = { rank: 1, plan_method: "by_model", nest_method: "auto", week_complete_sets: 1, late_units: 0, overflow_units: 0, sheets: 1, scrap_pct: 1, programs: 1, avg_set_day: 2.1 } as const;
+    const a = { rank: 1, plan_method: "by_model", week_complete_sets: 1, late_units: 0, overflow_units: 0, sheets: 1, scrap_pct: 1, programs: 1, avg_set_day: 2.1 } as const;
     expect(whyFirst(a, { ...a, avg_set_day: 2.4 })).toMatch(/earlier/);
   });
 });

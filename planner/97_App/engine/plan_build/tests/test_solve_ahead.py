@@ -148,7 +148,7 @@ def test_build_asks_for_no_nest_the_look_ahead_left_out():
         return nesting._nrect(R, SW, SH, cfg.edge)
     pre = nesting._prefetch; rounds = []; said = []
     def prefetch(lib, d, groups): pre(lib, d, groups); rounds.append((len(os.listdir(tmp)), len(late)))
-    with mock.patch.multiple(nesting, ENGINE='sparrow', TRUE_SHAPES=True, _NSCFG=NS.Cfg(gap=nesting.ne.GAP, edge=nesting.ne.MARGIN),
+    with mock.patch.multiple(nesting, ENGINE='hybrid', TRUE_SHAPES=True, _NSCFG=NS.Cfg(gap=nesting.ne.GAP, edge=nesting.ne.MARGIN),
                              nsa=nsa, NEST_WORKERS=4, _worker=lambda q, w: _Thread(q, w, mark), _prefetch=prefetch, _LIB=[], progress=said.append, create=True), \
             mock.patch.object(nsa, 'CACHE', tmp), mock.patch.object(nsa, 'nest_rows', nest_rows), mock.patch.object(tempfile, 'tempdir', tmp):
         nesting._RECTS.clear(); nesting.build(L, pull=False)

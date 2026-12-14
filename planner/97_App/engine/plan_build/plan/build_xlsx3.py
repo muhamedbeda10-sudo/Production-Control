@@ -29,7 +29,7 @@ CEN = Alignment(horizontal='center', vertical='center', wrap_text=True); LEFT = 
 NUM2 = '0.00;-0.00;"-"'; NUM0 = '0;-0;"-"'; GEN = 'General;-General;"-"'
 SEL = 'SEL_BOM'
 VER = os.environ.get('PLAN_VER', 'v2.5')
-PULL = os.environ.get('PULL_AHEAD', '1') == '1'
+PULL = os.environ.get('NEST', '1') == '1'      # D036: a nested build pulls ahead (Repeat + fill, the one way, ADR 0073)
 OUTDIR = os.environ.get('PLAN_OUT', _CLR.CL + '/90_Plans/TX_out')
 os.makedirs(OUTDIR, exist_ok=True)
 def tf(t): return int(t) if float(t).is_integer() else float(t)
@@ -390,11 +390,11 @@ INPUTS = [_CLR.CL + '/10_TX_Library/tx_cut_parts.csv', _CLR.CL + '/10_TX_Library
           _CLR.INPUTS + '/uploads/ebf36c8a-a860-4372-aac5-4808d0c02912', 'sched.json', 'sched_week.json', 'L_base.pkl']
 rr = 4
 for k_, v_ in [('Plan version', VER)] + ([('Days made, of the plan of (D184)', f"{', '.join(DAYS)}  of  {', '.join(WEEK_DAYS)}")] if WEEK_DAYS != DAYS else []) + [('Pull-ahead (D036)', 'on' if PULL else 'off'), ('Plan fingerprint (all Bodor rows)', FP_PLAN), ('Nesting fingerprint (all placements)', FP_NEST), ('Nesting engine (NR15, D048 / D060)', nesting.ENGINE + (' (best of true shapes + rectangles per block)' if nesting.ENGINE == 'sparrow' else
-                                                                 ' (hybrid true shapes vs rectangles per block, fewer sheets wins; rectangles inside the D039 loop)' if nesting.ENGINE == 'hybrid' else '')),
+                                                                 ' (hybrid true shapes vs rectangles per block, fewer sheets wins)' if nesting.ENGINE == 'hybrid' else '')),
               ('spyrrow version', _spv()), ('shapely version', _shv()), ('Sparrow seed / evaluations (NR16 / NR17)', (f"{nesting._NSCFG.seed} / {nesting._NSCFG.evals}" if nesting.ENGINE == 'sparrow' else '-')),
               ('Hybrid: Nestbolt version / seconds / seed (NR25 / NR22 / NR24)', (f"{nesting._NBV} / {nesting._NSCFG.seconds:g} / {nesting._NSCFG.seed}" if nesting.ENGINE == 'hybrid' else '-')),
               ('True-shape blocks drawn / total', f"{sum(1 for b_ in BL if b_['bins'] and b_['bins'][0].placed and getattr(b_['bins'][0].placed[0], 'geom', None) is not None)} / {len(BL)}"),
-              ('Nest settings (D072): nest_mode / repeat_extra_max / cut_path / sheet_limit', ' / '.join(nesting.NSET[k_] for k_ in nesting.NM.KEYS)),
+              ('Nest settings (D072): ' + ' / '.join(nesting.NM.KEYS), ' / '.join(nesting.NSET[k_] for k_ in nesting.NM.KEYS)),
               ('Nest settings source', '; '.join(f"{k_}: {nesting.NSET_SRC[k_]}" for k_ in nesting.NM.KEYS)),
               ('Repeat layouts used (blocks)', f"{sum(1 for b_ in BL if (b_.get('nest_choice') or {}).get('layout', 'hybrid') != 'hybrid')} / {len(BL)}")] + \
               [(f'Input: {os.path.basename(p_)}', nesting.file_hash(p_)) for p_ in INPUTS if os.path.exists(p_)]:

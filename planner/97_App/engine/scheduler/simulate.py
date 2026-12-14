@@ -58,21 +58,16 @@ def laser_view(P, PLAN, out, laser):
 
 
 def nest_view(P, PLAN, sched):
-    """D081 the fast rough nesting preview of the base schedule `sched` (rectangles, seconds): sched_params nest_preview
-    = 'all' -> the totals of the four nesting methods (nest_compare) + the sheets of nest_method; = a method name ->
-    that method only. #559: a plan that splits by units is previewed on each day's own lasers (laser_days.plan_rows; the
+    """D081 the fast rough nesting preview of the base schedule `sched` (rectangles, seconds; sched_params
+    nest_preview asks for it). #559: a plan that splits by units is previewed on each day's own lasers (laser_days.plan_rows; the
     base has every laser up). The pieces cut already are not known here (they come off at the build): whole units, and
     a group the build keeps whole for them is split."""
     import laser_down as LD
     with _in_plan(PLAN):
         import pandas as pd, nest_preview as NV, laser_days as LY
-        lib = NV.N.Library(); sel = P.get('nest_method') or NV.NM.DEFAULT_NEST_METHOD
+        lib = NV.N.Library()
         rows = LY.plan_rows(pd.read_pickle(os.path.join(PLAN, 'L.pkl')), sched, LD.plant(P), split=S.FN.splits_lasers(P.get('plan_method')))
-        out = dict(nest_preview=NV.preview(None, None, sel, lib, rects=False, rows=rows))      # pictures: a plan's own preview only
-        if P['nest_preview'] == 'all':
-            out['nest_compare'] = {m: (out['nest_preview']['totals'] if m == sel else NV.preview(None, None, m, lib, keep_sheets=False, rows=rows)['totals'])
-                                   for m in NV.METHODS}
-        return out
+        return dict(nest_preview=NV.preview(None, None, lib, keep_sheets=False, rows=rows))   # the totals: the comparison reads only them
 
 
 def main():

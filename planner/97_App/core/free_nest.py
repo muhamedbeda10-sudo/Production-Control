@@ -128,11 +128,10 @@ def _refuse_if_busy():
     if held: raise RuntimeError(f'The planner is busy ({held[0]}); free nesting waits until it finishes')
 
 
-def start(cfg, lines, method=None, fill='week', mos=()):
-    """a new free nesting of the lines with the nesting method -> {id}. One at a time, and not while the planner nests
+def start(cfg, lines, fill='week', mos=()):
+    """a new free nesting of the lines (the build's one way to nest) -> {id}. One at a time, and not while the planner nests
     anything else (a plan build, a what-if, ...): the server has 2 cores. fill (#398) = the horizon of the filler pieces
     (fill_lines; mos = the orders the lines came from, never their own filler)."""
-    method = runner.nest_method_value(method)
     lines = lines_value(lines)
     horizon = fill_value(fill)
     _refuse_if_busy()                            # before the filler is read: Production Control + the library take a while
@@ -146,7 +145,7 @@ def start(cfg, lines, method=None, fill='week', mos=()):
         folder = os.path.join(ROOT, jid)
         os.makedirs(folder)
         with open(os.path.join(folder, 'job.json'), 'w', encoding='utf-8', newline='\n') as f:
-            json.dump(dict(method=method, lines=lines, fill=dict(filler, horizon=horizon), created=dt.datetime.now().isoformat(timespec='seconds')), f, indent=1)
+            json.dump(dict(method=runner.NEST_METHOD, lines=lines, fill=dict(filler, horizon=horizon), created=dt.datetime.now().isoformat(timespec='seconds')), f, indent=1)
         os.makedirs(runner.NEST_CACHE_DIR, exist_ok=True)
         lf = open(os.path.join(folder, 'job.log'), 'w', encoding='utf-8')
         cmd, kw = background([cfg['python'], '-u', _script(cfg), 'nest', folder])
