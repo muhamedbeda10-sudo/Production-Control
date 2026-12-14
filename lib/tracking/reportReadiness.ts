@@ -9,7 +9,7 @@ import type { PapersOfDay } from "./papersNudge";
 import { reasonOf, NO_REASON, type MgmtRow } from "./managementReport";
 import { formatDayShort } from "@/lib/domain/format";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
-import { readinessOf, type Readiness, type ReadinessItem } from "@/lib/domain/reportCopy";
+import { readinessOf, type FileDayGaps, type Readiness, type ReadinessItem } from "@/lib/domain/reportCopy";
 
 export interface ReadinessInputs {
   /** The report day asked (ISO) and the day the run is of: they differ when the day asked has no production. */
@@ -32,6 +32,8 @@ export interface ReadinessInputs {
   noTarget: readonly string[];
   /** Where the report's own rows are listed (the Dashboard's orders table on the day). */
   ordersHref: string;
+  /** The paper gaps of the other days the file holds (the production report's month, #785); none for a one-day file. */
+  otherDays?: readonly FileDayGaps[];
 }
 
 const list = (xs: readonly string[], n = 4) => xs.slice(0, n).join(", ") + (xs.length > n ? ` and ${xs.length - n} more` : "");
@@ -52,6 +54,12 @@ export function reportReadiness(x: ReadinessInputs): Readiness {
   if (x.partial) warn("File", 1, x.partial, null);
   if (x.papers) warn("Production papers", x.papers.missing.length, `${x.papers.missing.length} of ${x.papers.expected} expected papers of ${day} not recorded: ${list(x.papers.missing.map((m) => `${m.dept} ${m.shift}`))}`, shifts);
   warn("Attendance", x.noAttendance.length, `Production with no attendance paper (counts 0 man-hours): ${list(x.noAttendance.map((a) => `${a.dept} ${a.shift}`))}`, shifts);
+  // the other days the file holds: a bad day inside the month is not hidden behind a good report day
+  const others = (x.otherDays ?? []).filter((g) => g.day !== x.day);
+  const sum = (gs: readonly FileDayGaps[], k: "missing" | "noAttendance") => gs.reduce((n, g) => n + g[k].length, 0);
+  const short = others.filter((g) => g.missing.length), noAtt = others.filter((g) => g.noAttendance.length);
+  warn("Production papers", sum(short, "missing"), `Other days in the file short of papers: ${list(short.map((g) => `${formatDayShort(g.day)} ${g.missing.length} of ${g.expected}`))}`, short[0] ? `/shifts?day=${short[0].day}` : null);
+  warn("Attendance", sum(noAtt, "noAttendance"), `Other days in the file with production and no attendance paper: ${list(noAtt.map((g) => `${formatDayShort(g.day)} ${g.noAttendance.length}`))}`, noAtt[0] ? `/shifts?day=${noAtt[0].day}` : null);
   const q = x.quality;
   if (q) {
     const ofDay = q.issues.filter((i) => i.day === x.day);

@@ -39,6 +39,20 @@ describe("ADR 0102 (#784): the review before export", () => {
     expect(r.items.map((i) => i.what)).toEqual(["The KPIs sheet could not be made: the file goes without it", "The file holds 9 of 12 days"]);
   });
 
+  it("#785: a month file names the other days short of papers or attendance; the report day is not counted twice", () => {
+    const r = of({ otherDays: [
+      { day: DAY, expected: 26, missing: ["Cutting TR Night"], noAttendance: [] },
+      { day: "2026-12-10", expected: 26, missing: [], noAttendance: [] },
+      { day: "2026-12-07", expected: 26, missing: ["Punching LV/MB Night", "Bending LV/MB Day"], noAttendance: ["Painting Day"] },
+    ] });
+    expect(r.status).toBe("Needs review");
+    expect(r.items).toEqual([
+      expect.objectContaining({ source: "Production papers", count: 2, href: "/shifts?day=2026-12-07", what: expect.stringMatching(/Other days.*7 Dec 2 of 26/) }),
+      expect.objectContaining({ source: "Attendance", count: 1, href: "/shifts?day=2026-12-07" }),
+    ]);
+    expect(of({ otherDays: [{ day: "2026-12-10", expected: 26, missing: [], noAttendance: [] }] }).status).toBe("Ready");
+  });
+
   it("one shift recorded: the missing papers and production with no attendance warn, with the screen that fixes them", () => {
     const r = of({ papers: { day: DAY, expected: 4, received: 2, missing: [{ dept: "Cutting", line: "TR", shift: "Night" }, { dept: "Welding", line: "TR", shift: "Night" }] }, noAttendance: [{ dept: "Painting", shift: "Day" }] });
     expect(r.status).toBe("Needs review");

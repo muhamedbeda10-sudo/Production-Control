@@ -9,7 +9,7 @@ import { Button, Field, FormError, IconButton, Input, Kpi, KpiStrip, Note, Segme
 import { SearchBox } from "@/components/FilterControls";
 import { ErrorState, TableEmpty, TableFrame, TableSkeleton } from "@/components/DataTable";
 import { prepareReportAction } from "@/app/dashboard/reports/actions";
-import { REPORT_KINDS, REPORT_TITLE, type CopyView, type ReadinessItem, type ReadinessStatus, type ReportKind } from "@/lib/domain/reportCopy";
+import { RANGE_LABEL, REPORT_KINDS, REPORT_RANGES, REPORT_TITLE, type CopyView, type ReadinessItem, type ReadinessStatus, type ReportKind, type ReportRange } from "@/lib/domain/reportCopy";
 import { formatDate, formatDateTime, formatFigure } from "@/lib/domain/format";
 import type { PreviewGrid } from "@/lib/tracking/xlsxPreview";
 
@@ -21,7 +21,7 @@ const STATUS_TONE: Record<ReadinessStatus, BadgeTone> = { Ready: "success", "Nee
 const ZOOMS = [0.6, 0.75, 0.9, 1, 1.15, 1.3] as const;
 const PAGE = 500;
 
-export function ReportPreview({ kind, day, shift, back }: { kind: ReportKind; day: string; shift: string; back: string }) {
+export function ReportPreview({ kind, day, shift, range, back }: { kind: ReportKind; day: string; shift: string; range: ReportRange; back: string }) {
   const [view, setView] = useState<CopyView | null>(null);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
@@ -31,16 +31,16 @@ export function ReportPreview({ kind, day, shift, back }: { kind: ReportKind; da
     let live = true;
     start(async () => {
       setError("");
-      const r = await prepareReportAction({ kind, day, shift }).catch(() => ({ ok: false as const, error: "The report could not be prepared: check your connection and try again." }));
+      const r = await prepareReportAction({ kind, day, shift, range }).catch(() => ({ ok: false as const, error: "The report could not be prepared: check your connection and try again." }));
       if (!live) return;
       if (r.ok) setView(r.data); else { setView(null); setError(r.error); }
     });
     return () => { live = false; };
-  }, [kind, day, shift, round]);
+  }, [kind, day, shift, range, round]);
 
-  const addr = (k: ReportKind) => `/dashboard/reports?${new URLSearchParams({ kind: k, day, shift, back })}`;
+  const addr = (k: ReportKind, rg: ReportRange = range) => `/dashboard/reports?${new URLSearchParams({ kind: k, day, shift, range: rg, back })}`;
   const refresh = () => setRound((n) => n + 1);
-  const shown = view && view.kind === kind ? view : null;
+  const shown = view && view.kind === kind && (kind !== "daily" || view.range === range) ? view : null;
 
   return (
     <div className="space-y-4">
@@ -48,18 +48,19 @@ export function ReportPreview({ kind, day, shift, back }: { kind: ReportKind; da
         <Link href={back} className="btn btn-sm btn-ghost"><ArrowLeft size={14} aria-hidden /> Dashboard</Link>
       }>
         <Segmented label="Report" value={kind} options={REPORT_KINDS.map((k) => ({ value: k, label: REPORT_TITLE[k], href: addr(k) }))} scroll={false} />
+        {kind === "daily" && <Segmented label="In the file" value={range} options={REPORT_RANGES.map((rg) => ({ value: rg, label: RANGE_LABEL[rg], href: addr(kind, rg) }))} scroll={false} />}
       </PageHead>
-      {pending && !shown && <Preparing kind={kind} />}
+      {pending && !shown && <Preparing kind={kind} range={range} />}
       {error && <ErrorState title="The report could not be prepared" detail={error} onRetry={refresh} />}
       {shown && <CopyPanel v={shown} refreshing={pending} onRefresh={refresh} back={back} />}
     </div>
   );
 }
 
-function Preparing({ kind }: { kind: ReportKind }) {
+function Preparing({ kind, range }: { kind: ReportKind; range: ReportRange }) {
   return (
     <div className="space-y-2" role="status">
-      <p className="text-sm text-muted">Preparing the {REPORT_TITLE[kind]}: making its file and reviewing its data{kind === "daily" ? " (the month's file can take a minute)" : ""}…</p>
+      <p className="text-sm text-muted">Preparing the {REPORT_TITLE[kind]}: making its file and reviewing its data{kind === "daily" && range === "month" ? " (the month's file can take a minute)" : ""}…</p>
       <TableSkeleton rows={6} cols={6} />
     </div>
   );
@@ -186,7 +187,9 @@ function FileSheets({ v, onPick }: { v: CopyView; onPick: (s: string) => void })
       <h2 id="rep-sheets" className="flex flex-wrap items-baseline gap-x-2 text-sm font-bold">
         In the file<span className="text-xs font-normal text-muted">{v.sheets.length} sheets{kb && ` · ${kb}`} · every sheet goes into the file as listed</span>
       </h2>
-      {v.kind === "daily" && <p className="text-xs text-muted">The file holds every recorded day and shift of the month: its day, shift and month pickers work in Excel. It opens on {formatDate(v.day)}; the preview shows the sheets as they open.</p>}
+      {v.kind === "daily" && <p className="text-xs text-muted">{v.range === "day"
+        ? `The file holds ${formatDate(v.day)} only, with its day, night and whole-day figures (the shift picker works in Excel; the Dashboard has no month pick). The KPIs sheet keeps the week and month to that day. The preview shows the sheets as they open.`
+        : `The file holds every recorded day and shift of the month (other days and shifts than the one on screen): its day, shift and month pickers work in Excel. It opens on ${formatDate(v.day)}; the preview shows the sheets as they open.`}</p>}
       <TableFrame card enlarge={false}>
         <table className="erp-table grid-lines w-full border-collapse">
           <caption className="sr-only">The file&apos;s sheets</caption>
