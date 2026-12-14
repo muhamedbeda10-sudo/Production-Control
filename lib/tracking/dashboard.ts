@@ -17,6 +17,8 @@ export const DAY_STEPS = [["Cutting", "cut"], ["Bending", "bent"], ["Welding", "
 export interface DashLineView {
   key: DashLine; name: string; none: boolean;
   planned: number; mos: number; open: number; done: number; remaining: number; achievement: number | null;
+  /** Whole units done ÷ planned: the share of units complete, apart from the components' achievement (#782). */
+  complete: number | null;
   delayed: number; inProgress: number; finished: number;
   madeToday: number; madeDay: number; madeNight: number; target: number;
 }
@@ -55,6 +57,7 @@ export function dashView(out: TrackOutput, month: string | null): DashView {
       key, name, none: L.none || planned === 0,
       planned, mos: L.nMO, open: L.open, done: L.dn, remaining: L.left,
       achievement: planned > 0 ? (L.ach ?? L.dn) / planned : null, // the scope's achieved units (or done) over planned
+      complete: planned > 0 ? L.dn / planned : null,
       delayed: L.del, inProgress: L.prog, finished: L.done,
       madeToday: made.mk, madeDay: made.mkD, madeNight: made.mkN,
       target: num(today.target[key]),

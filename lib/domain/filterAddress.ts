@@ -28,8 +28,8 @@ export const FILTER_PARAMS = {
   quality: { q: "q", source: "source", severity: "severity", line: "lineOf" },
   // Trace's landing: the active BoMs (#536)
   trace: { q: "q", state: "state", plan: "in" },
-  // the Dashboard's Management report (#511); its day is ?day= (the date filter's own)
-  mgmt: { line: "lineOf", status: "status" },
+  // the Dashboard's orders table (the Management report's, #511, #782); its day is ?day= (the Dashboard's own)
+  mgmt: { line: "lineOf", status: "status", reason: "reason", q: "q" },
   // Admin › Planning library's table (its table and model are ?table=&model=, the server's own)
   library: { q: "q", kind: "kind", pick: "pick" },
 } as const satisfies Record<string, Record<string, string>>;

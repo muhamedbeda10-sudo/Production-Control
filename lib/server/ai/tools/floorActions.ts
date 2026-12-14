@@ -72,8 +72,8 @@ const noProductionCard: ActionDef<NoProdIn> = {
 interface DelayIn { day: string; mo: string; reason: string; action?: string; expected?: string }
 
 const delayNoteCard: ActionDef<DelayIn> = {
-  name: "propose_delay_note", title: "Note why an MO is delayed", access: "report.delays", screens: ["/dashboard/management", "/dashboard"],
-  description: `PROPOSE keeping a delayed MO's note on the Management report, as the report's row does: the delay reason (one of ${DELAY_REASONS.join(", ")}), the recovery plan in words and the expected completion day, for a report day on which the MO is Delayed (every line). A note is never changed: a new one is kept after it (the newest shows). It changes nothing by itself: it shows the person an approval card; kept only when they tap Approve, as them.`,
+  name: "propose_delay_note", title: "Note why an MO is delayed", access: "report.delays", screens: ["/dashboard"],
+  description: `PROPOSE keeping a delayed MO's note on the Dashboard's orders table (was the Management report), as its row does: the delay reason (one of ${DELAY_REASONS.join(", ")}), the recovery plan in words and the expected completion day, for a report day on which the MO is Delayed (every line). A note is never changed: a new one is kept after it (the newest shows). It changes nothing by itself: it shows the person an approval card; kept only when they tap Approve, as them.`,
   schema: {
     type: "object", additionalProperties: false, required: ["day", "mo", "reason"],
     properties: {

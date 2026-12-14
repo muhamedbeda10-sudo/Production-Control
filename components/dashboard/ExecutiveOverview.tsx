@@ -15,7 +15,8 @@ const HOW = {
   kits: "Σ min(balance due, kits made and not yet transferred) ÷ Σ balance due, orders due today to the end of the 3 working days; each kit counted once.",
 };
 
-export async function ExecutiveOverview() {
+/** `ordersHref`: the Dashboard's orders table on a line's Delayed MOs (#782). */
+export async function ExecutiveOverview({ ordersHref }: { ordersHref: (line: keyof typeof LINE_LABEL) => string }) {
   const [d, ready] = await Promise.all([
     engineDelivery().catch((e: unknown) => { userMessage(e, "work out the executive overview"); return null; }),
     engineAssemblyReadiness().catch(() => null),
@@ -51,7 +52,7 @@ export async function ExecutiveOverview() {
                     : <><b>{formatPercent(l.onTime.pct)}</b> <span className="text-xs text-muted">{formatQty(l.onTime.onTime)} of {formatQty(l.onTime.qtyDue)} · {l.onTime.covered} of {l.onTime.lines} oven-day lines in full</span></>}
                 </td>
                 <td className="tabnum">
-                  {l.overdue.mos ? <Link prefetch={false} href={`#delayed-${l.line === "TR" ? "TX" : l.line}`}><b className="text-bad-fg">{formatQty(l.overdue.qty)}</b> <span className="text-xs text-muted">{l.overdue.mos} MOs · oldest {formatDate(l.overdue.oldestDue)}</span></Link> : "0"}
+                  {l.overdue.mos ? <Link prefetch={false} href={ordersHref(l.line)}><b className="text-bad-fg">{formatQty(l.overdue.qty)}</b> <span className="text-xs text-muted">{l.overdue.mos} MOs · oldest {formatDate(l.overdue.oldestDue)}</span></Link> : "0"}
                 </td>
                 <td className="tabnum">
                   <b>{formatQty(l.atRisk.qty)}</b> <span className="text-xs text-muted">{l.atRisk.mos} MOs{l.atRisk.unassessed ? ` · ${formatQty(l.atRisk.unassessed)} unassessed` : ""}</span>

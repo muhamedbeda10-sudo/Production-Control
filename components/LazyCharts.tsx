@@ -15,3 +15,5 @@ function Placeholder({ h }: { h: number }) {
 
 export const ClosedPerDayChart = dynamic(() => import("./ClosedDashboardCharts").then((m) => m.ClosedPerDayChart), { ssr: false, loading: () => <Placeholder h={330} /> });
 export const ClosedVsPreviousChart = dynamic(() => import("./ClosedDashboardCharts").then((m) => m.ClosedVsPreviousChart), { ssr: false, loading: () => <Placeholder h={330} /> });
+export const LineTrendChart = dynamic(() => import("./dashboard/TrendCharts").then((m) => m.LineTrendChart), { ssr: false, loading: () => <Placeholder h={330} /> });
+export const DelayReasonsChart = dynamic(() => import("./dashboard/TrendCharts").then((m) => m.DelayReasonsChart), { ssr: false, loading: () => <Placeholder h={260} /> });

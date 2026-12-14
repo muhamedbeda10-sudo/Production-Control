@@ -143,6 +143,11 @@ _Arabic_: المنتهي
 _Avoid_: produced, output (alone)
 _Arabic_: المُنتَج في اليوم
 
+**Unrecorded day**:
+A working day on which a line has no production paper and no "No production" tick: its **Made** is unknown, so the Dashboard's last 7 days leave it empty ("No paper"), never 0. A recorded day that finished nothing is a 0; the plant's day off is Off.
+_Avoid_: gap (a **Gap** is something else), zero day
+_Arabic_: يوم غير مسجل
+
 **BoM map**:
 Trace's drawing of one **BoM** (or one **MO**) down to each part: its MOs, each component's stages and what each waits on, each **Parts #** at every stage, the **Planning library**'s cut parts; its landing lists the **Active BoMs**: those with an open MO on the plans or on the weekly sheet in force (ADR 0065).
 _Avoid_: BOM tree (alone), routing map
@@ -174,12 +179,12 @@ _Avoid_: forecast, ETA
 _Arabic_: الانتهاء المتوقع
 
 **Delay note**:
-What is typed on a **Delayed** **MO** for management: a reason from one fixed list, a recovery plan (one line) and an expected completion date (else the engine's computed one). Kept as an MO Follow-up row, newest up to the report day wins (ADR 0060).
+What is typed on a **Delayed** **MO** for management: a reason from one fixed list, a recovery plan (one line) and an expected completion date (else the engine's computed one). Kept as an MO Follow-up row, newest up to the report day wins (ADR 0101).
 _Avoid_: comment, remark
 _Arabic_: سبب التأخير وخطة التعافي
 
 **Management report**:
-The report day for management, per **MO** of the three lines: planned vs done by shift, supplied to Area 2, remaining, status, **Achievement** and shortage, expected completion and **Delay note**; Dashboard › Management report and its Excel file (ADR 0060).
+The report day for management, per **MO** of the three lines: planned vs done by shift, supplied to Area 2, remaining, status, **Achievement** and shortage, expected completion and **Delay note**; the Dashboard's orders table and the Management Excel file (ADR 0101).
 _Avoid_: daily report (the sheet's Daily Report tab is another thing)
 _Arabic_: تقرير الإدارة اليومي
 
