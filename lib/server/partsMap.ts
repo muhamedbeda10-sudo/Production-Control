@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { audited } from "@/lib/server/audited";
 import { libraryRows } from "@/lib/server/planLibrary";
 import { cellsOf, libTable } from "@/lib/domain/planLibrary";
+import { drawnPlateOf, type DrawnPlate } from "@/lib/domain/drawnShape";
 import { inputsChanged, reviewInputsChange, trackingInputs, trackingWrite } from "@/lib/server/tracking";
 import { PMAP_COLS, type Cell, type Grid, type TrackInputs } from "@/lib/tracking/engine";
 import { COUNTED, voidedCells } from "@/lib/tracking/inputs";
@@ -34,6 +35,17 @@ export async function libraryParts(models?: readonly string[]): Promise<LibraryP
     const cells = cellsOf(spec, r);
     return Object.fromEntries(spec.columns.map((c, i) => [c.header, cells[i]])) as unknown as LibraryPart;
   });
+}
+
+/** A BoM's cut parts drawn as their drawings show them (Planning library › 3D shapes, #758): each part's plates by its
+ *  key, in the table's order; a row that does not read is left out. */
+async function drawnPartsOf(bom: string): Promise<Map<string, DrawnPlate[]>> {
+  const out = new Map<string, DrawnPlate[]>();
+  for (const r of await libraryRows(libTable("shapes")!, { modelId: { equals: bom.trim(), mode: "insensitive" } })) {
+    const p = drawnPlateOf(r);
+    if (p) groupPush(out, String(r.partId), p);
+  }
+  return out;
 }
 
 /** The TX plan's BoMs (and `extra`, the new orders of a file under review) that have no map lines, with their orders
@@ -368,7 +380,8 @@ export async function partsMapRowLine(id: number): Promise<ProductLine | null> {
  *  parts no live line takes (TR), and the model a new line goes on (the BoM's own map; on a box line the FG map that has
  *  lines, else the generic map that has lines, else the line's first). Null while the inputs are not loaded. */
 export async function mapLinesOfBom(line: ProductLine, bom: string, fgs: readonly string[] = []): Promise<{ lines: MapLine[]; untaken: LinkedPart[]; model: string | null } | null> {
-  const [{ at, rows }, library] = await Promise.all([storedRows(), line === "TR" && bom.trim() ? libraryParts([bom]) : null]);
+  const tr = line === "TR" && !!bom.trim();
+  const [{ at, rows }, library, drawn] = await Promise.all([storedRows(), tr ? libraryParts([bom]) : null, tr ? drawnPartsOf(bom) : null]);
   if (at === null) return null;
   const models = new Set([norm(bom), ...(line === "TR" ? [] : [...fgs, ...PMAP_LINES[line]].map(norm))].filter(Boolean));
   const stored = rows.filter((r) => r.line === line && models.has(r.model) && !r.voidedAt);
@@ -379,7 +392,7 @@ export async function mapLinesOfBom(line: ProductLine, bom: string, fgs: readonl
   const own = stored.some((r) => r.model === norm(bom));
   const generic = line === "TR" ? null : [...fgs, ...PMAP_LINES[line]].find((m) => stored.some((r) => r.model === norm(m))) ?? PMAP_LINES[line][0];
   return {
-    lines: mine.map((r) => ({ id: r.id, model: shownModel.get(r.id) ?? "", component: r.component, partNo: r.partNo, name: r.name, pcs: r.pcs, key: r.key, bent: r.bent, cut: linking?.links.get(r.id)?.parts ?? [] })),
+    lines: mine.map((r) => ({ id: r.id, model: shownModel.get(r.id) ?? "", component: r.component, partNo: r.partNo, name: r.name, pcs: r.pcs, key: r.key, bent: r.bent, cut: (linking?.links.get(r.id)?.parts ?? []).map((p) => (p.id && drawn?.has(p.id) ? { ...p, drawn: drawn.get(p.id) } : p)) })),
     untaken: linking?.untaken ?? [],
     model: line === "TR" || own ? bom.trim() || null : generic,
   };

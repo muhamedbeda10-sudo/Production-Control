@@ -5,7 +5,7 @@ import { countByKind } from "@/lib/tracking/bomPartsCheck";
 import { libraryRowOf, libraryView, reviewLibraryChange, reviewLibraryParts, saveLibraryChange, saveLibraryParts } from "@/lib/server/planLibrary";
 import { actorOf, userCan, forbiddenText } from "@/lib/server/access";
 import { UserError } from "@/lib/server/errors";
-import { LIB_TABLES, libTable, type LibTableId } from "@/lib/domain/planLibrary";
+import { LIB_TABLES, groupOf, libTable, type LibTableId } from "@/lib/domain/planLibrary";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { partsMapHref } from "@/lib/domain/links";
 import type { MapLineFields, PartsMapChange } from "@/lib/tracking/partsMap";
@@ -55,7 +55,7 @@ const getPartsMap: ReadTool<{ line: ProductLine; model?: string; missing?: boole
 
 const getLibraryTable: ReadTool<{ table: LibTableId; model?: string; key?: string }> = {
   kind: "read", name: "get_library_table", title: "Reading the planning library", access: "planLibrary.read", cacheable: true,
-  description: `A table of the Planning library (Admin › Planning library), as the screen shows it: the planner's tables, and the factory's settings the engine reads (${LIB_TABLES.filter((t) => !t.file).map((t) => t.id).join(", ")}: once the sheet's Lists tab, ADR 0083). Its columns (name, kind, required, the values a column takes), and its rows — each row's key and its cells by column. Cut parts and gaps are read one BoM (model) at a time. key: one row only. Read it before propose_library_change: a change names the columns as this answer does.`,
+  description: `A table of the Planning library (Admin › Planning library), as the screen shows it: the planner's tables, and the factory's settings the engine reads (${LIB_TABLES.filter((t) => groupOf(t) === "settings").map((t) => t.id).join(", ")}: once the sheet's Lists tab, ADR 0083). Its columns (name, kind, required, the values a column takes), and its rows — each row's key and its cells by column. Cut parts and gaps are read one BoM (model) at a time. key: one row only. Read it before propose_library_change: a change names the columns as this answer does.`,
   schema: { type: "object", additionalProperties: false, required: ["table"], properties: { table: TABLE, model: TEXT("Cut parts / gaps: the BoM (model) whose rows to read."), key: TEXT("One row's key.") } },
   run: guarded(async (i) => {
     const v = await libraryView(i.table, i.model ?? null);

@@ -11,7 +11,7 @@ import { Button, Switch } from "@/components/primitives";
 import { TableFrame } from "@/components/DataTable";
 import { FilterSelect } from "@/components/FilterControls";
 import { formatQty } from "@/lib/domain/format";
-import type { BoxModel, BoxShape } from "@/lib/domain/boxModel";
+import { PLATE_AXES, type BoxModel, type BoxShape } from "@/lib/domain/boxModel";
 import { box3dCounts, box3dOf, partKey, stagesOf, trModelOfMap, type Part3d, type Part3dState } from "@/lib/tracking/box3d";
 import type { BomMap } from "@/lib/tracking/bomMap";
 
@@ -139,8 +139,31 @@ function ModelPanel({ map, model, onOpen }: { map: BomMap; model: BoxModel; onOp
   );
 }
 
-/** A shape as a geometry in scene units (a cylinder turned onto its axis). */
+/** A shape as a geometry in scene units (a cylinder turned onto its axis, a plate pushed out on its plane), without an
+ *  index so that every kind merges with the others. */
 function geometryOf(s: BoxShape): THREE.BufferGeometry {
+  const g = shapeGeometry(s);
+  return g.index ? g.toNonIndexed() : g;
+}
+
+/** A drawn plate (#758): its outline and holes pushed out by its thickness, turned onto its plane. A plane that mirrors
+ *  the outline (xz) turns each triangle back so its faces still look out. */
+function plateGeometry(s: Extract<BoxShape, { kind: "plate" }>): THREE.BufferGeometry {
+  const shape = new THREE.Shape(s.outline.map(([a, b]) => new THREE.Vector2(a, b)));
+  for (const h of s.holes) shape.holes.push(new THREE.Path().absarc(h.at[0], h.at[1], h.r, 0, 2 * Math.PI, true));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: s.thk, bevelEnabled: false, curveSegments: 16 });
+  const [a, b, t] = PLATE_AXES[s.plane], axis = (i: number) => new THREE.Vector3(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0);
+  const m = new THREE.Matrix4().makeBasis(axis(a), axis(b), axis(t));
+  g.applyMatrix4(m.setPosition(s.at[0], s.at[1], s.at[2]).premultiply(new THREE.Matrix4().makeScale(SCALE, SCALE, SCALE)));
+  if (m.determinant() < 0) for (const name of ["position", "normal", "uv"]) {
+    const at = g.getAttribute(name) as THREE.BufferAttribute, n = at.itemSize, v = at.array;
+    for (let i = 0; i < at.count; i += 3) for (let k = 0; k < n; k++) { const j = (i + 1) * n + k, l = (i + 2) * n + k, x = v[j]; v[j] = v[l]; v[l] = x; }
+  }
+  return g;
+}
+
+function shapeGeometry(s: BoxShape): THREE.BufferGeometry {
+  if (s.kind === "plate") return plateGeometry(s);
   if (s.kind === "block") {
     const [w, h, d] = s.size;
     return new THREE.BoxGeometry(w * SCALE, h * SCALE, d * SCALE).translate((s.at[0] + w / 2) * SCALE, (s.at[1] + h / 2) * SCALE, (s.at[2] + d / 2) * SCALE);
