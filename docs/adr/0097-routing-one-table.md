@@ -8,4 +8,5 @@ Beda wants to see, for every part of TR, LV (USS + PSS) and MB, the stages and m
 
 ## Consequences
 - Editing a route is a rule change made in data: a step taken out or a finish moved changes the figures on the next run (the table moves `TrackMeta.importedAt` like every setting).
+- A part's own steps are its stages before welding (cut, bent, pressed); from welding on it goes with its component. `partNo` 0 = the whole component. 'Finished here' is read for TR only (its components finish at different stages); MB and LV components finish at Painting as before.
 - TR keeps one route per component; each part's cutting machine stays the Cut parts' `machine`. LV rows check against USS or PSS (the same seed). Trace's BoM map, Capacity and the planner do not read routing yet.

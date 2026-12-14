@@ -194,9 +194,9 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     // off its part's route is flagged (lib/domain/rules/routing.ts)
     id: "routing", title: "Routing", file: null, model: "LibRouting", key: null, unique: ["line", "component", "partNo", "step"], order: null, pickBy: "line",
     columns: [
-      { ...t("Plan line", "line", true), oneOf: ROUTING_LINES }, t("Component", "component", true), n("Parts # (blank = the component)", "partNo", "int", false, 1),
+      { ...t("Plan line", "line", true), oneOf: ROUTING_LINES }, t("Component", "component", true), n("Parts # (0 = the whole component)", "partNo", "int", true, 0),
       n("Step", "step", "int", true, 1), { ...t("Stage", "stage", true), oneOf: RECORD_STAGES }, { ...t("Machines (as papers write them)", "machines"), blank: "" },
-      yes("Finished here", "finish"), { ...t("Note", "note"), blank: "" },
+      yes("Finished here (TR)", "finish"), { ...t("Note", "note"), blank: "" },
     ],
   },
 ];

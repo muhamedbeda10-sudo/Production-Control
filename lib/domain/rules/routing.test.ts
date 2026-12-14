@@ -49,6 +49,11 @@ describe("offRoute", () => {
     expect(row({ stage: "Bending", machine: "MB Press" })).toBeNull(); // a box's Bending is its Pressing
     expect(row({ component: "Glass", stage: "Welding" })).toMatch(/not on the route of Glass/);
   });
+  it("takes a part's stages before welding from its own steps only", () => {
+    expect(row({ component: "IN. D. T", partNos: [2], stage: "Bending", machine: "B5-22" })).toMatch(/not on the route of IN\. D\. T #2/);
+    expect(row({ partNos: [13], stage: "Bending", machine: "B5-19" })).toMatch(/not on the route of BODY #13/);
+    expect(row({ partNos: [13], stage: "Grinding" })).toBeNull();
+  });
   it("checks each machine a paper writes, and none when blank", () => {
     expect(row({ component: "IN. D. T", stage: "Bending", machine: "B5-23 / B5-22" })).toBeNull();
     expect(row({ component: "IN. D. T", stage: "Bending", machine: "B5-23 / B5-19" })).toMatch(/B5-19|B5-23/);

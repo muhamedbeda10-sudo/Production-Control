@@ -22,12 +22,15 @@ export const planStageOf = <T>(s: T): T | "Bending" | "Welding" => (isText(s, "P
 /** The plan lines routing is kept for (the engine's words; USS and PSS are the LV panels). */
 export const ROUTING_LINES = ["TX", "MB", "USS", "PSS"] as const;
 
-/** One step of a route: a component's (`partNo` null) or one part's of it (its Parts #, the same on every map of the
+/** One step of a route: a component's (`partNo` 0) or one part's of it (its Parts #, the same on every map of the
  *  line: a meter box's DMB and SMB maps number their parts alike). `machines`: the paper machine names allowed, comma
- *  separated ('' = any, or by hand). `finish`: the component is complete after this step. */
+ *  separated ('' = any, or by hand). `finish`: the component is complete after this step (the engine reads it for TR,
+ *  the one line whose components finish at different stages; MB and LV components finish at Painting). */
 export interface RouteStep {
-  line: string; component: string; partNo: number | null; step: number; stage: string; machines: string; finish: boolean; note: string;
+  line: string; component: string; partNo: number; step: number; stage: string; machines: string; finish: boolean; note: string;
 }
+/** A part's own steps are its stages before welding (cut, bent, pressed); from welding on it goes with its component. */
+const OWN_STAGES = new Set(["cutting", "bending", "pressing"]);
 
 /** A paper row as the route check reads it: its line (TR / TX, LV, USS, PSS, MB), component, Parts # (none = the
  *  component), stage and machine as written. */
@@ -43,9 +46,10 @@ export interface Routing {
   finishOf(line: unknown, component: unknown): string;
   /** Its route presses it: its Pressing step takes the plan's Bending slot (the meter box's BODY and BOTT). */
   pressed(line: unknown, component: unknown): boolean;
-  /** The step a part takes at a stage: its own step, else its component's; the stage as written first, else a step
-   *  moving the same plan stage (a box's Bending is its Pressing, a plain Welding its Grinding). Null: off its route. */
-  stepFor(line: unknown, component: unknown, partNo: number | null, stage: unknown): RouteStep | null;
+  /** The step a part takes at a stage: a part with steps of its own takes its stages before welding from them only,
+   *  every other stage from its component; the stage as written first, else a step moving the same plan stage (a box's
+   *  Bending is its Pressing, a plain Welding its Grinding). Null: off its route. */
+  stepFor(line: unknown, component: unknown, partNo: number, stage: unknown): RouteStep | null;
   /** Why a paper row is off its route (a stage it does not pass, a machine its step does not use), else null; a row of
    *  a component with no route, or with no stage, is never off route. */
   offRoute(r: RoutedRow): string | null;
@@ -63,7 +67,7 @@ export const machineNames = (m: string): string[] => m.split(/[,/]/).map((x) => 
 export function routingOf(steps: readonly RouteStep[]): Routing {
   const comp = new Map<string, RouteStep[]>(), part = new Map<string, RouteStep[]>();
   for (const s of [...steps].sort((a, b) => a.step - b.step)) {
-    const k = `${key(s.line)}|${key(s.component)}`, m = s.partNo === null ? comp : part, mk = s.partNo === null ? k : `${k}|${s.partNo}`;
+    const k = `${key(s.line)}|${key(s.component)}`, m = s.partNo ? part : comp, mk = s.partNo ? `${k}|${s.partNo}` : k;
     m.set(mk, [...(m.get(mk) ?? []), s]);
   }
   const compSteps = (line: unknown, component: unknown): RouteStep[] | undefined => {
@@ -74,17 +78,18 @@ export function routingOf(steps: readonly RouteStep[]): Routing {
     if (!list) return null;
     return list.find((s) => key(s.stage) === key(stage)) ?? list.find((s) => key(planStageOf(s.stage)) === key(planStageOf(stage))) ?? null;
   };
-  const stepIn = (line: string, component: unknown, partNo: number | null, stage: unknown): RouteStep | null => {
-    const k = `${key(line)}|${key(component)}`;
-    return (partNo !== null ? pick(part.get(`${k}|${partNo}`), stage) : null) ?? pick(comp.get(k), stage);
+  const stepIn = (line: string, component: unknown, partNo: number, stage: unknown): RouteStep | null => {
+    const k = `${key(line)}|${key(component)}`, own = partNo ? part.get(`${k}|${partNo}`) : undefined;
+    if (own && OWN_STAGES.has(key(stage))) return pick(own, stage); // a part's own route alone: a lock spacer is never bent
+    return pick(comp.get(k), stage);
   };
   const known = (line: string, component: unknown) => comp.has(`${key(line)}|${key(component)}`)
     || [...part.keys()].some((k) => k.startsWith(`${key(line)}|${key(component)}|`));
 
   function offIn(line: string, r: RoutedRow): string | null {
     const wrote = machineNames(r.machine).map(key);
-    for (const n of r.partNos.length ? r.partNos : [null]) {
-      const who = `${r.component}${n === null ? "" : ` #${n}`}`, s = stepIn(line, r.component, n, r.stage);
+    for (const n of r.partNos.length ? r.partNos : [0]) {
+      const who = `${r.component}${n ? ` #${n}` : ""}`, s = stepIn(line, r.component, n, r.stage);
       if (!s) return `${r.stage} is not on the route of ${who}`;
       const may = machineNames(s.machines).map(key);
       const bad = may.length ? wrote.filter((m) => !may.includes(m)) : [];
@@ -170,15 +175,15 @@ const MB_PARTS: [component: string, partNo: number, steps: Seed[]][] = [
   ["IN. D. B", 1, [["Cutting", "GF, Punch 3"], ["Bending", "B5-22, B5-25, B5-28"]]],
 ];
 
-const rowsOf = (line: string, component: string, partNo: number | null, seed: readonly Seed[]): RouteStep[] =>
+const rowsOf = (line: string, component: string, partNo: number, seed: readonly Seed[]): RouteStep[] =>
   seed.map(([stage, machines = "", finish = false, note = ""], i) => ({ line, component, partNo, step: i + 1, stage, machines, finish, note }));
 
 /** The seed: the routing the table started from (the engine's rules up to #762), and what an old export reads; a
  *  component's own parts follow it. */
 export const DEFAULT_ROUTING: readonly RouteStep[] = [
   ...Object.entries(SEED).flatMap(([line, comps]) => Object.entries(comps).flatMap(([c, s]) => [
-    ...rowsOf(line, c, null, s),
+    ...rowsOf(line, c, 0, s),
     ...(line === "MB" ? MB_PARTS.filter(([pc]) => pc === c).flatMap(([, n, ps]) => rowsOf(line, c, n, ps)) : []),
   ])),
-  ...["USS", "PSS"].flatMap((line) => Object.entries(LV_SEED).flatMap(([c, s]) => rowsOf(line, c, null, s))),
+  ...["USS", "PSS"].flatMap((line) => Object.entries(LV_SEED).flatMap(([c, s]) => rowsOf(line, c, 0, s))),
 ];

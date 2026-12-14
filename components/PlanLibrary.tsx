@@ -154,7 +154,7 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
         count={rows.length}
         total={view.total}
         onReset={() => { setQ(""); setPick(""); if (modelFilter) onModel(""); }}
-        hasActive={!!q || !!pick || modelFilter}
+        hasActive={!!q || (pickAt >= 0 && !!pick) || modelFilter}
         head={<SearchBox value={q} onChange={setQ} placeholder={`Search ${view.title}…`} />}
         actions={<>
           {view.file && <span className="text-xs text-muted">{view.file}</span>}
