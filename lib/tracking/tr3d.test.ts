@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { cutDims, trSizeOf, type TrComponent } from "@/lib/domain/trModel";
+import { box3dOf, partKey, trModelOfMap } from "./box3d";
+import type { BomMap, MapComponent, MapPart, MapState } from "./bomMap";
+import type { LinkedPart } from "./partsMap";
+
+// #742: a TR BoM's transformer built from its own map and the library cut parts its lines link to.
+const cut = (name: string, size: string, l?: number, w?: number, thk = 5): LinkedPart => ({ name, assembly: "", size, thk, material: "M.S", qty: 1, ...(l ? { l, w } : {}) });
+const stage = (state: MapState) => ({ stage: "Cutting", needed: 10, done: state === "done" ? 10 : 4, left: 6, next: null, missing: state === "missing", state });
+let n = 0;
+const part = (component: string, name: string, state: MapState, cuts: LinkedPart[] = []): MapPart => {
+  n++;
+  return { id: `${component}|#${n}`, no: n, name, keyPart: false, perUnit: 2, state, papers: 1, stages: [stage(state)], line: { id: n, model: "14006E17M17", component, partNo: n, name, pcs: 2, key: false, bent: false, cut: cuts } };
+};
+const comp = (component: string, state: MapState, parts: MapPart[]): MapComponent =>
+  ({ component, state, stages: [{ stage: "Cutting", plan: 10, done: 5, left: 5, state, wait: { kind: "done" } }], parts, unrecorded: [], untaken: [], papers: 0 });
+const map = (components: MapComponent[], hasMap = true): BomMap => ({
+  line: "TR", bom: "14006E17M17", mo: null, mos: [], plan: 10, complete: 0, delayed: 0, missing: 1, left: 5, state: "missing",
+  components, papers: [], model: "14006E17M17", hasMap, countedTo: "2026-12-14", boxKind: null, boxVersion: null,
+});
+
+// the live 14006E17M17 map's lines (14-12), their cut parts as the library sizes them
+const TR = map([
+  comp("Tank", "missing", [
+    part("Tank", "Tank walls (HV / LV / front / back)", "done", [cut("Tank front wall", "5thx1406x1610", 1610, 1406)]),
+    part("Tank", "Short side walls (fin pocket)", "missing", [cut("Tank short side wall with fin pocket-2", "5thx1186x1610")]),
+    part("Tank", "Tank base / base plate", "started", [cut("Tank base", "5thx816xL1396", 1396, 816), cut("Tank bottom side wall", "5thx121x697", 697, 121)]),
+    part("Tank", "Frame angles long side", "idle"),
+    part("Tank", "Some new line nobody placed", "idle"),
+  ]),
+  comp("Top Cover", "started", [part("Top Cover", "Top plate", "started", [cut("Top plate", "8x770x1470", 1470, 770, 8)])]),
+  comp("Core", "idle", [part("Core", "Pressing beam upper (HV / LV)", "idle", [cut("HV Pressing Beam Upper Assembly", "5thx392x1320", 1320, 392)])]),
+  comp("Cable Box", "idle", [part("Cable Box", "Front cover", "idle", [cut("Front Cover", "3thx666x1580", 1580, 666, 3)]), part("Cable Box", "Main body / main sheet (temporary)", "idle", [cut("Main Sheet Cable Box", "3thx1172x1490")])]),
+  { ...comp("Fins", "done", []), stages: [] },
+]);
+
+describe("trSizeOf / cutDims", () => {
+  it("reads a cut part's flat size from L / W, else its size text after the thickness", () => {
+    expect(cutDims(cut("x", "", 1396, 816))).toEqual([1396, 816]);
+    expect(cutDims(cut("x", "5thx816xL1396"))).toEqual([1396, 816]);
+    expect(cutDims(cut("x", "Ø8 rod"))).toBeNull();
+  });
+  it("sizes the tank from its base and its height from the wall whose other side is the tank's length", () => {
+    const comps: TrComponent[] = TR.components.map((c) => ({ component: c.component, lines: c.parts.map((p) => ({ id: p.id, no: p.no, name: p.name, perUnit: p.perUnit, cut: p.line!.cut })) }));
+    const s = trSizeOf(comps);
+    expect([s.L, s.W, s.H]).toEqual([1396, 816, 1610]);
+    expect(s.cb).toMatchObject({ w: 666 });
+    expect(s.guessed).toBe(false);
+  });
+  it("guesses a tank with no base or top plate in the library, and says so", () => {
+    expect(trSizeOf([{ component: "Tank", lines: [{ id: "a", no: 1, name: "Logo plate support", perUnit: 1, cut: [] }] }]).guessed).toBe(true);
+  });
+});
+
+describe("ADR 0095: trModelOfMap (#742)", () => {
+  const model = trModelOfMap(TR)!;
+  const parts = box3dOf(model, TR, null);
+  const byName = (name: string) => parts.find((p) => p.part.name === name)!;
+
+  it("draws every map line once, each with shapes, and a whole component (Fins) as one part", () => {
+    const lines = TR.components.flatMap((c) => c.parts);
+    expect(model.parts.filter((p) => p.mapId && !p.whole).map((p) => p.mapId).sort()).toEqual(lines.map((l) => l.id).sort());
+    expect(new Set(model.parts.map(partKey)).size).toBe(model.parts.length);
+    for (const p of model.parts) expect(p.shapes.length, p.name).toBeGreaterThan(0);
+    expect(model.parts.find((p) => p.component === "Fins")).toMatchObject({ whole: true, group: "fins" });
+    for (const p of model.parts) expect(model.groups.map((g) => g.key), p.name).toContain(p.group);
+  });
+  it("colours each part by its own line's state, a whole component by its component", () => {
+    expect(byName("Short side walls (fin pocket)").state).toBe("missing");
+    expect(byName("Tank walls (HV / LV / front / back)").state).toBe("done");
+    expect(byName("Tank base / base plate")).toMatchObject({ state: "started", figure: { stage: "Cutting", done: 4, of: 10 } });
+    expect(byName("Fins").state).toBe("done");
+    expect(byName("Main body / main sheet")).toMatchObject({ state: "idle" }); // "(temporary)" is a line the table still knows
+  });
+  it("marks a line the placement table does not know as approximate, never drops it", () => {
+    expect(model.parts.find((p) => p.name === "Some new line nobody placed")).toMatchObject({ approx: true });
+    expect(model.parts.find((p) => p.name === "Top plate")).toMatchObject({ approx: false });
+  });
+  it("keeps every shape inside the model's size (it starts at 0)", () => {
+    for (const p of model.parts) for (const s of p.shapes) for (let i = 0; i < 3; i++) expect(s.at[i], p.name).toBeGreaterThanOrEqual(-0.001);
+    expect(model.size[0]).toBeGreaterThan(1396);
+    expect(model.size[1]).toBeGreaterThan(1610);
+  });
+  it("draws no transformer for a BoM with no parts map, nor on the box lines", () => {
+    expect(trModelOfMap(map(TR.components, false))).toBeNull();
+    expect(trModelOfMap({ ...TR, line: "MB" })).toBeNull();
+  });
+});

@@ -21,13 +21,16 @@ export type BoxShape =
   | { kind: "block"; at: readonly [number, number, number]; size: readonly [number, number, number] }
   | { kind: "cylinder"; at: readonly [number, number, number]; r: number; h: number; axis: "x" | "y" | "z" };
 
+/** The meter box's groups in the list's order. */
+const BOX_GROUPS: readonly ModelGroup[] = (["body", "bottom", "doors", "inner", "hinges", "mounting", "insulation", "fittings", "bought"] as const).map((key) => ({ key, label: BOX_GROUP_LABEL[key] }));
+
 export interface BoxPart {
   /** The drawing's part number (or the bought item's code), unique in the model. */
   code: string;
   name: string;
   /** Pieces one box takes (the assembly's QTY times its sub-assembly's). */
   perBox: number;
-  group: BoxGroup;
+  group: string;
   /** Made in the plant (cut / bent / welded / painted); false = bought, never on a paper. */
   made: boolean;
   /** The MB parts map component that counts it (BODY, M. D., IN. D. T, IN. D. B, BOTT, HNG COV, Glass, Aluminum); null
@@ -43,16 +46,32 @@ export interface BoxPart {
   shapes: readonly BoxShape[];
   /** Where it moves to when the box is fully exploded, in mm. */
   explode: readonly [number, number, number];
+  /** The BoM map node it is counted on, when the model is built from the map itself (TR, lib/domain/trModel.ts): a
+   *  part's id (the join reads it before any code), or `component|<name>` for a component counted whole. */
+  mapId?: string;
+  /** Where it sits is the drawing's guess (a map line the TR placement table does not know). */
+  approx?: boolean;
 }
 
+/** A group of a model's parts, in the order the list shows them. */
+export interface ModelGroup { key: string; label: string }
+
 export interface BoxModel {
-  kind: MbKind;
+  /** The meter box's kind (S / D), or TR for a transformer drawn from its BoM's cut parts. */
+  kind: MbKind | "TR";
   /** The assembly drawing and its title. */
   code: string;
   title: string;
   /** The box's outer size (W, H, D) in mm: every shape lies inside it (or the parts that stand out of it, at most 150 mm). */
   size: readonly [number, number, number];
   parts: readonly BoxPart[];
+  /** Its groups in the list's order (`BoxPart.group` is one of their keys). */
+  groups: readonly ModelGroup[];
+  /** What one of it is called ("box", "unit") and what a part not made here is called ("Bought"). */
+  unit: string;
+  boughtWord: string;
+  /** A line under the view on how it is drawn, when it needs one. */
+  note?: string;
 }
 
 type V3 = readonly [number, number, number];
@@ -198,7 +217,7 @@ function meterBox23(k: Kind23): BoxModel {
     { code: "M-PAC-SR-HC-M5.5", name: "Silicone rubber hole cap 5.5", perBox: 6, group: "bought", made: false, component: null, of: k.code, shapes: ALL(6, (i) => [cyl([tx0 + 20 + ((tub - 40) / 5) * i, TUB_Y0 + 20, -1], 5, 3, "z")]), explode: [0, 0, -120] },
     ...k.extra,
   ];
-  return { kind: k.kind, code: k.code, title: k.title, size: [w, H, D], parts };
+  return { kind: k.kind, code: k.code, title: k.title, size: [w, H, D], parts, groups: BOX_GROUPS, unit: "box", boughtWord: "Bought" };
 }
 
 /** The Double meter box 2.3 (400-00-MB-00006, 67.8 kg): 595 wide, two meters and two MCCBs. */
@@ -262,3 +281,7 @@ export function boxModelOf(kind: MbKind | null | undefined, version: string | nu
   return kind === "D" ? DMB_23 : kind === "S" ? SMB_23 : null;
 }
 export const BOX_MODELS: readonly BoxModel[] = [SMB_23, DMB_23];
+
+/** Whether a BoM map draws a transformer in 3D (#742): a TR BoM with a parts map and components (its model is built from
+ *  the map by lib/domain/trModel.ts, in the 3D view's own chunk). */
+export const drawsTransformer = (m: { line: string; hasMap: boolean; components: readonly unknown[] }) => m.line === "TR" && m.hasMap && m.components.length > 0;
