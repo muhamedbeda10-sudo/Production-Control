@@ -118,16 +118,20 @@ function noMap(line: ProductLine, bom: string, cutParts: boolean): PartsIssue {
  * ranges (none: no laser part is cut; null: Plant setup has no laser, so no thickness is checked against a range).
  */
 export function checkBomParts(a: {
-  line: ProductLine; boms: readonly { bom: string; hasMap: boolean }[]; maps: ReadonlyMap<string, readonly CheckLine[]>;
+  line: ProductLine; boms: readonly { bom: string; hasMap: boolean; fgs?: readonly string[] }[]; maps: ReadonlyMap<string, readonly CheckLine[]>;
   parts: readonly string[]; library: readonly LibraryPart[]; lasers: readonly LaserRange[] | null;
 }): PartsIssue[] {
   const out: PartsIssue[] = [], boms = new Map(a.boms.map((b) => [norm(b.bom), b] as const));
   const linesOf = (map: string) => a.maps.get(norm(map)) ?? [];
   if (a.line !== "TR") {
-    for (const { bom, hasMap } of boms.values()) {
+    const fgs = new Set<string>();
+    for (const { bom, hasMap, fgs: own } of boms.values()) {
       if (!hasMap) out.push(noMap(a.line, bom, false));
       out.push(...lineFindings(a.line, bom, linesOf(bom), a.parts));
+      for (const fg of own ?? []) if (norm(fg) !== norm(bom)) fgs.add(fg);
     }
+    // a box BoM's orders' FG maps (a design's own map, #731), each checked once
+    for (const fg of fgs) out.push(...lineFindings(a.line, fg, linesOf(fg), a.parts));
     // a box line's BoMs read their line's generic maps (the engine's last look-up), checked once
     if (boms.size) for (const m of PMAP_LINES[a.line]) out.push(...lineFindings(a.line, m, linesOf(m), a.parts));
     return out;

@@ -84,6 +84,12 @@ describe("checkBomParts (#529)", () => {
     expect(r[0].what).toContain("Frame #1 is on this map already");
   });
 
+  it("a meter box BoM's orders' FG map (its design's own, #731) is checked once, beside the generic one", () => {
+    const maps = new Map([["fg-dmb-2", [line(1, { component: "BODY", partNo: 1 }), line(2, { component: "BODY", partNo: 1 })]]]);
+    const r = checkBomParts({ line: "MB", boms: [{ bom: "D-2.3", hasMap: true, fgs: ["FG-DMB-2"] }, { bom: "D-2.3b", hasMap: true, fgs: ["FG-DMB-2"] }], maps, parts: ["BODY"], library: [], lasers: null });
+    expect(r.map((i) => [i.map, i.card?.input.line_id])).toEqual([["FG-DMB-2", 2]]);
+  });
+
   it("a meter box BoM whose papers find no map lines is pointed at the MB map", () => {
     const r = checkBomParts({ line: "MB", boms: [{ bom: "DMB-4", hasMap: false }], maps: new Map(), parts: ["Box"], library: [], lasers: null });
     expect(r).toHaveLength(1);

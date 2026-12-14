@@ -1,7 +1,7 @@
 import "server-only";
 import { engineTraceLines, engineTracker, engineWeekly } from "./tracking";
 import { mapLinesOfBom } from "./partsMap";
-import { activeBoms, bomMapOf, groupPush, hasMapOf, lineOrders, orderBlocks, mapPaperOf, type ActiveBom, type BomMap, type MapMo } from "@/lib/tracking/bomMap";
+import { activeBoms, bomMapOf, fgsOf, groupPush, hasMapOf, lineOrders, orderBlocks, mapPaperOf, type ActiveBom, type BomMap, type MapMo } from "@/lib/tracking/bomMap";
 import { componentOfAssembly } from "@/lib/tracking/partsMap";
 import { cellKey } from "@/lib/tracking/cells";
 import { factoryDayISO, isoOf, monthLabelFromInput } from "@/lib/domain/dates";
@@ -53,7 +53,7 @@ export async function engineBomMap(line: ProductLine, bomIn: string, moIn?: stri
   const mos = mo ? new Set([mo]) : new Set(mine.map((o) => normMo(o.mo)));
   const [weekly, map, lines] = await Promise.all([
     hasWeeklyPlan(line) ? engineWeekly(null).catch(() => null) : null,
-    mapLinesOfBom(line, bom),
+    mapLinesOfBom(line, bom, fgsOf(mine)),
     engineTraceLines(mos, line === "TR" ? "TX" : "LV").catch(() => []),
   ]);
   const week = weekDaysOf(weekly);

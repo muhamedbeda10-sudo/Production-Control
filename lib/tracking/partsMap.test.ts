@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
-import { TYPED_SOURCE, libraryChoices, libraryLinks, linkedPart, libraryOfModel, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, seedPartsMap, seedSignature, typedMapCells, type LibraryPart, type MapLineFields } from "./partsMap";
+import { TYPED_SOURCE, libraryChoices, libraryLinks, linkedPart, libraryOfModel, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, planFgs, seedPartsMap, seedSignature, typedMapCells, type LibraryPart, type MapLineFields } from "./partsMap";
 import { auditLineOf, rowSubject } from "./recordingLog";
 
 // The Parts Map's writer (#268): a BoM with no map lines gets them seeded from the cutting library. The fixture is the
@@ -35,6 +35,13 @@ describe("which BoMs have a parts map", () => {
 
   it("the BoMs with none, each once, in order", () => {
     expect(bomsWithoutMap(pmap, ["B2", "A1", "b2 ", "", "C3"])).toEqual(["B2", "C3"]);
+  });
+
+  it("a box plan's FGs, one per order, with the map line their papers read (#731)", () => {
+    const mb = planFgs(inp.plans.MB, "MB"), lv = planFgs(inp.plans.LV, "LV");
+    expect(mb.length).toBeGreaterThan(0);
+    expect(mb.every((f) => f.fg && f.line === "MB")).toBe(true);
+    expect(lv.every((f) => f.fg && ["USS", "PSS"].includes(f.line))).toBe(true);
   });
 
   it("16 of the TX plan's 70 BoMs on 09-12", () => {
