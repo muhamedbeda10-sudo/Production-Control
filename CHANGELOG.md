@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-14 late night (dev `627e5e4` into master: Part group for split parts map lines, Planning library cleanup)
+## 2026-12-14 late night, 22:49 Riyadh (master `1bfcb1b`, dev `627e5e4`: Part group for split parts map lines, Planning library cleanup)
 
 Deploy notes: migration `20270105090000_library_unused_columns` drops Sheet cut times and 21 Models (BOM) columns, and the planner's migration `0011_library_unused` drops its old copy of Sheet cut times (`atc-planner` is rebuilt); a Hostinger VPS snapshot was taken before the merge. Engine: Part group (number lock unchanged, no map has a group yet).
 
