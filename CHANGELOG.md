@@ -4,9 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-14 early afternoon (dev `3385e22` into master: meter box maps per design, a Single box's one glass holder, meter boxes in 3D on Trace)
+## 2026-12-14 early afternoon (`0bd7ee3`, dev `3385e22` into master: meter box maps per design, a Single box's one glass holder, meter boxes in 3D on Trace)
 
-Deploy notes: no migration, nothing dropped, so no manual backup. An engine RULE (#733, ADR 0093): number, screen and Excel locks re-taken in #735. `atc-planner` rebuilt for the shared colour tokens only (#734).
+Deploy notes: no migration, nothing dropped, so no manual backup. An engine RULE (#733, ADR 0093): number, screen and Excel locks re-taken in #735. `atc-planner` rebuilt for the shared colour tokens only (#734). The Dashboard headline test still read MB 29 % after #735; set to 30 % in the release PR (738). Live 14-12 at 14:24 Riyadh (`/api/version` = `0bd7ee3`).
 
 ### Added
 - **Meter boxes in 3D on Trace** (#734, ADR 0094): an MB BoM's map opens on its **3D box** (Single or Double 2.3, drawn from the design drawings): every part coloured Done / Missing / In progress / Not started from the map's live counts (all MOs or the one picked, any stage), made parts on no map line "Not on the map", bought items faded or hidden, the part list beside it, an exploded slider, a picked part lit in both and opening the map's drawer. three.js loads only with that view.
