@@ -4,30 +4,40 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowRight, FolderKanban, PlusCircle, RefreshCw, Shapes, Sparkles } from "lucide-react";
+import { ArrowRight, FolderKanban, PlusCircle, RefreshCw, Search, Shapes, Sparkles } from "lucide-react";
 import { api, type PlanListItem } from "@/lib/api";
 import { useApi, usePoll } from "@/lib/useApi";
-import { bytes, fromEpoch, num, pct, planLabel, releaseTone } from "@/lib/format";
+import { bytes, fromEpoch, num, pct, planLabel, releaseState } from "@/lib/format";
 import { dayStats, planHref, planKpis } from "@/lib/plan";
 import { Badge, ReleaseBadge } from "@/components/Badge";
 import { DeleteButton } from "@/components/ConfirmDelete";
 import { ChartCard, Legend, rechartsTip } from "@/components/charts/kit";
-import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/DataTable";
+import { DataGrid, ErrorState, type Col } from "@/components/DataTable";
 import { EmptyState, Kpi, KpiStrip, Ltr, PageTitle, PageSection } from "@/components/primitives";
 
 type Src = "all" | "app" | "other";
 type Rel = "all" | "ok" | "blocked" | "none";
 
-// Plans: the planner's home and its one list of plans (D162: one place per function). The latest plan in
-// figures on top, every plan under it. The builds list lives on New plan, the what-if is its step 5, so neither is
-// repeated here; /plans/ comes here too. D178: no card around cards — the list's two filters (with their counts) are
-// in the page's bar, the latest plan's figures and chart and the list sit on the page itself.
 export default function Plans() {
   const router = useRouter();
   const plans = useApi("plans", api.plans);
-  const latest = plans.data?.[0];
-  const plan = useApi(latest ? `plan:${latest.path}` : null, () => api.plan(latest!.path));
-  const nest = useApi(latest ? `nest:${latest.path}` : null, () => api.nesting(latest!.path));
+  const [src, setSrc] = useState<Src>("all");
+  const [rel, setRel] = useState<Rel>("all");
+  const [query, setQuery] = useState("");
+  const reset = () => { setSrc("all"); setRel("all"); setQuery(""); };
+  const matches = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return (plans.data ?? []).filter((p) =>
+      (src === "all" || (src === "app") === !!p.app_run) &&
+      [p.name, planLabel(p.name), p.folder].some((v) => v.toLowerCase().includes(term))
+    ).sort((a, b) => b.mtime - a.mtime);
+  }, [plans.data, src, query]);
+  const counts = { all: matches.length, ok: 0, blocked: 0, none: 0 };
+  for (const p of matches) counts[releaseState(p.check)]++;
+  const rows = rel === "all" ? matches : matches.filter((p) => releaseState(p.check) === rel);
+  const latest = rows[0];
+  const plan = useApi(latest ? `plan:${latest.path}:${latest.mtime}` : null, () => api.plan(latest!.path));
+  const nest = useApi(latest ? `nest:${latest.path}:${latest.mtime}` : null, () => api.nesting(latest!.path));
   const runs = useApi("runs", api.runStatus);
   // laptop test 03-12: a finished build kept showing "Running" until F5. Poll the builds (often while one runs, else
   // now and then, so a build started in another tab shows up too); when a build ends, load the plans again.
@@ -39,39 +49,9 @@ export default function Plans() {
     if (wasBusy.current && !busy) reloadPlans();
     wasBusy.current = busy;
   }, [busy, reloadPlans]);
-  // the late units of the latest plan come from the last what-if (not recorded in the plan file)
-  const lastSim = useApi("lastsim", async () => {
-    const ids = await api.sims();
-    return ids.length ? api.simStatus(ids[0]) : null;
-  });
-
   const k = plan.data ? planKpis(plan.data) : null;
   const stats = plan.data ? dayStats(plan.data) : [];
   const n = nest.data && nest.data.available ? nest.data : null;
-  const simK = lastSim.data?.result?.base.kpis;
-
-  const [src, setSrc] = useState<Src>("all");
-  const [rel, setRel] = useState<Rel>("all");
-  const rows = useMemo(() => (plans.data ?? []).filter((p) => {
-    if (src === "app" && !p.app_run) return false;
-    if (src === "other" && p.app_run) return false;
-    const tone = releaseTone(p.check.verdict);
-    if (rel === "ok" && tone !== "success") return false;
-    if (rel === "blocked" && tone !== "danger") return false;
-    if (rel === "none" && p.check.total) return false;
-    return true;
-  }), [plans.data, src, rel]);
-  const all = plans.data?.length ?? 0;
-  const count = useMemo(() => {
-    const c = { app: 0, ok: 0, blocked: 0, none: 0 };
-    for (const p of plans.data ?? []) {
-      if (p.app_run) c.app++;
-      const tone = releaseTone(p.check.verdict);
-      if (tone === "success") c.ok++; else if (tone === "danger") c.blocked++;
-      if (!p.check.total) c.none++;
-    }
-    return c;
-  }, [plans.data]);
 
   const cols: Col<PlanListItem>[] = [
     {
@@ -97,27 +77,49 @@ export default function Plans() {
     <div className="page space-y-3 sm:space-y-4">
       <PageTitle
         title="Plans"
-        sub="Every Cutting_Plan file in 90_Plans, the latest one in figures — click a plan to open it"
+        sub="Open a plan or review the latest matching plan"
         actions={<>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={plans.reload} disabled={plans.loading}><RefreshCw size={14} className={plans.loading ? "animate-spin" : ""} aria-hidden />Refresh</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { plans.reload(); plan.reload(); nest.reload(); }} disabled={plans.loading}><RefreshCw size={14} className={plans.loading ? "animate-spin" : ""} aria-hidden />Refresh</button>
           <Link href="/free-nest/" className="btn btn-secondary" title="Nest any parts and quantities, get the DXF files, no plan"><Shapes size={15} aria-hidden />Free nesting</Link>
           <Link href="/new/" className="btn btn-primary"><PlusCircle size={15} aria-hidden />New plan</Link>
         </>}
       >
         <select className="ctl" aria-label="Plans by source" value={src} onChange={(e) => setSrc(e.target.value as Src)}>
-          <option value="all">All sources ({all})</option>
-          <option value="app">From the app ({count.app})</option>
-          <option value="other">Library ({all - count.app})</option>
-        </select>
-        <select className="ctl" aria-label="Plans by release check" value={rel} onChange={(e) => setRel(e.target.value as Rel)}>
-          <option value="all">Any release check</option>
-          <option value="ok">RELEASE OK ({count.ok})</option>
-          <option value="blocked">BLOCKED ({count.blocked})</option>
-          <option value="none">No check ({count.none})</option>
+          <option value="all">All sources</option>
+          <option value="app">From the app</option>
+          <option value="other">Library</option>
         </select>
       </PageTitle>
+      <div className="plan-filters" role="group" aria-label="Filter plans">
+        <label className="search-box">
+          <Search size={14} aria-hidden />
+          <input type="search" className="ctl" aria-label="Find a plan or folder" placeholder="Plan or folder…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        {([["all", "All"], ["ok", "Released"], ["blocked", "Blocked"], ["none", "Unchecked"]] as const).map(([key, label]) => (
+          <button type="button" key={key} aria-pressed={rel === key} className="plan-scope" onClick={() => setRel(rel === key ? "all" : key)}>
+            {label} <strong>{counts[key]}</strong>
+          </button>
+        ))}
+        {(query || rel !== "all" || src !== "all") && <button className="btn btn-ghost btn-sm" onClick={reset}>Reset</button>}
+      </div>
 
-      {plans.error ? <ErrorState detail={plans.error} onRetry={plans.reload} /> : !plans.data ? <div className="skel h-28 w-full" /> : !latest ? (
+      {latest && <PageSection title="Plans">
+            <DataGrid
+              search={false} filters={false}
+              maxHeight="min(40dvh, 460px)" cards
+              label="Plans"
+              rows={rows}
+              columns={cols}
+              rowKey={(r) => r.path}
+              onRowClick={(r) => router.push(planHref(r.path))}
+              exportName="plans"
+              emptyTitle="No plans"
+            />
+      </PageSection>}
+
+      {plans.error ? <ErrorState detail={plans.error} onRetry={plans.reload} /> : !plans.data ? <div className="skel h-28 w-full" /> : !latest && plans.data.length ? (
+        <EmptyState icon={FolderKanban} title="No matching plans" action={<button className="btn btn-secondary btn-sm" onClick={reset}>Reset filters</button>} />
+      ) : !latest ? (
         <div className="card"><EmptyState icon={FolderKanban} title="No plans yet" hint="Build the first plan from the week's plan." action={<Link href="/new/" className="btn btn-primary btn-sm">New plan</Link>} /></div>
       ) : (
         <PageSection
@@ -132,11 +134,10 @@ export default function Plans() {
                 <Kpi label="Complete sets" value={k.sets} />
                 <Kpi label="Sheets to issue" value={num(k.issue)} sub={`Net ${num(k.net, 1)}`} />
                 <Kpi label="Sheet use" value={n?.total.util_issued_pct != null ? pct(n.total.util_issued_pct) : pct(k.use)} sub={n ? `nesting · drawn ${pct(n.total.util_drawn_pct)}` : "Net ÷ issued"} />
-                <Kpi label="Late units" value={simK ? simK.late_units : "—"} tone={simK?.late_units ? "text-warn-fg" : ""}
-                  sub={simK ? `From last what-if · max ${simK.max_late_days} days` : "Not recorded in the plan file"} />
+                <Kpi label="Models" value={k.models} sub={`${num(k.lines)} cutting lines`} />
               </KpiStrip>
               <ChartCard title="Sheets and sets per day" right={<Legend items={[{ label: "Sets", color: "var(--viz-1)" }, { label: "Sheets issued", color: "var(--viz-2)", line: true }]} />}>
-                <div className="h-[220px]">
+                <div className="h-[164px]">
                   <ResponsiveContainer width="100%" height="100%">
                     <ComposedChart data={stats.map((s) => ({ name: s.day, sets: s.sets, issue: s.issue ?? 0 }))} margin={{ top: 6, right: 6, bottom: 0, left: 0 }}>
                       <CartesianGrid vertical={false} strokeDasharray="3 3" />
@@ -155,23 +156,7 @@ export default function Plans() {
         </PageSection>
       )}
 
-      <PageSection title="All plans">
-        {/* a failed load is shown once, on top */}
-        {plans.error ? null
-          : !plans.data ? <TableSkeleton rows={8} cols={5} />
-          : (
-            <DataGrid
-              cards
-              label="Plans"
-              rows={rows}
-              columns={cols}
-              rowKey={(r) => r.path}
-              onRowClick={(r) => router.push(planHref(r.path))}
-              exportName="plans"
-              emptyTitle="No plans"
-            />
-          )}
-      </PageSection>
+
     </div>
   );
 }

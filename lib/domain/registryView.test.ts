@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { weeklyRegistryRows } from "./registryView";
+import { weeklyRegistryRows, filterOrderRows, type OrderRow } from "./registryView";
 
 describe("weeklyRegistryRows", () => {
   const order = (mo: string, item: string) => ({ mo, bom: "B1", soi: "S1", description: "1000 KVA", item, requiredQty: 4, targetQty: 3, remark: null });
@@ -21,4 +21,13 @@ describe("weeklyRegistryRows", () => {
     ]);
     expect(rows[0]).toMatchObject({ mo: "MO/1", bom: "B1", required: 4, target: 3 });
   });
+});
+
+it("searches customers within the selected monthly plan and priority", () => {
+  const rows = [
+    { mo: "1", bom: "A", customer: "South Station", urgent: true, source: "December 2026" },
+    { mo: "2", bom: "B", customer: "South Station", urgent: false, source: "December 2026" },
+    { mo: "3", bom: "C", customer: "South Station", urgent: true, source: "November 2026" },
+  ] as OrderRow[];
+  expect(filterOrderRows(rows, { q: " station ", source: "December 2026", urgent: "yes" })).toEqual([rows[0]]);
 });

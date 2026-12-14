@@ -56,6 +56,8 @@ describe("Capacity's demand = the Plan Tracker's figures", () => {
   it("the weeks of an MO from the weekly plans", () => {
     const w = weeklyOfMos([[48, "PF01/MO/1", "S", "B", 46360, "CF", 5, ""], [49, "PF01/MO/1", "S", "B", "", "BAL", 3, ""], [49, " pf01/mo/1 ", "S", "B", 46358, "TN", 5, ""]] as Cell[][]);
     expect(w.get(weeklyKey("PF01/MO/1"))).toEqual({ weeks: new Set([48, 49]) });
+    const only = weeklyOfMos([[48, "PF01/MO/1", "S", "B", 46358, "CF", 1, ""], [49, "PF01/MO/1", "S", "B", 46360, "CF", 2, ""]] as Cell[][], 49);
+    expect(only.get(weeklyKey("PF01/MO/1"))).toEqual({ weeks: new Set([49]) });
     const real = weeklyOfMos(inp.weekly);
     expect(real.size).toBeGreaterThan(50);
   });

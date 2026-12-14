@@ -121,7 +121,7 @@ export function DataGrid<T>({
         const val = raw(c, r);
         if (m) {
           const x = Number(val), y = Number(m[2]);
-          if (Number.isNaN(x)) return false;
+          if (val == null || String(val).trim() === "" || !Number.isFinite(x)) return false;
           return m[1] === ">" ? x > y : m[1] === ">=" ? x >= y : m[1] === "<" ? x < y : m[1] === "<=" ? x <= y : x === y;
         }
         return text(val).includes(s);
@@ -156,7 +156,7 @@ export function DataGrid<T>({
   return (
     <div className={fill ? "min-w-0 min-h-0 flex-1 flex flex-col" : "min-w-0"}>
       {hasToolbar && (
-        <div className="flex flex-wrap items-center gap-2 mb-2">
+        <div className="grid-tools flex flex-wrap items-center gap-2 mb-2">
           {toolbarStart}
           {search && (
             <label className="search-box">
@@ -166,7 +166,7 @@ export function DataGrid<T>({
           )}
           {filters && (
             <button type="button" className={`btn btn-sm ${showFilters ? "btn-secondary" : "btn-ghost"}`} aria-pressed={showFilters} onClick={() => setShowFilters((v) => !v)} title="Search each column">
-              <ListFilter size={14} aria-hidden />Column filters
+              <ListFilter size={14} aria-hidden />Filters{active.length > 0 && ` (${active.length})`}
             </button>
           )}
           {anyFilter && (

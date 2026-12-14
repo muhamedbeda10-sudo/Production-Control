@@ -7,7 +7,7 @@ import { HistoryModal } from "@/components/HistoryModal";
 import { OrderPartsModal } from "@/components/OrderParts";
 import Link from "next/link";
 import { MoCode, pctClass, Soi } from "@/components/ui";
-import { SearchBox, FilterBar, IconToggle, useSavedFilter } from "@/components/FilterControls";
+import { SearchBox, FilterBar, IconToggle, MoreFilters, useSavedFilter } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { CornerDownRight, EyeOff } from "lucide-react";
 import { PlanViewToggle, WeekPlanPicker } from "@/components/PlanViewToggle";
@@ -116,6 +116,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeDelivered = true }
       icon={STAGE_ICON[WEEKLY_STAGE_DEPT[o.value]]}
       pressed={stage.split(",").includes(o.value)}
       onClick={() => toggleStage(o.value)}
+      short={o.label}
       label={`${o.label} — pick one or more departments to narrow the columns`}
     />
   );
@@ -142,18 +143,22 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeDelivered = true }
         total={total}
         hasActive={hasActive}
         onReset={resetFilters}
+        head={<>
+          {lineSwitch}
+          <PlanViewToggle value="weekly" />
+          <WeekPlanPicker plans={data.planNos} value={data.planNo} current={data.currentPlanNo} />
+          <SearchBox value={q} onChange={setQ} placeholder="Search orders…" settle />
+        </>}
       >
-        {lineSwitch}
-        <PlanViewToggle value="weekly" />
-        <WeekPlanPicker plans={data.planNos} value={data.planNo} current={data.currentPlanNo} />
-        <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI…" settle />
-        <div className="col-span-full flex min-w-0 flex-col gap-1 text-sm sm:col-span-1 sm:flex-row sm:items-center sm:gap-1.5">
-          <span className="filter-label max-sm:hidden">Dept</span>
-          <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">
-            {stageOpts.map(deptToggle)}
+        <MoreFilters active={Number(!!stage) + Number(hideDone === "1")}>
+          <div className="filter-departments">
+            <span className="filter-label">Department</span>
+            <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">
+              {stageOpts.map(deptToggle)}
+            </div>
           </div>
-        </div>
-        <IconToggle label={`Hide finished — the rows ${metricLabel} has finished, and in the rows left the components it has finished`} icon={EyeOff} pressed={hideDone === "1"} onClick={() => setHideDone(hideDone === "1" ? "" : "1")} />
+          <IconToggle short="Hide done" label={`Hide finished — the rows ${metricLabel} has finished, and in the rows left the components it has finished`} icon={EyeOff} pressed={hideDone === "1"} onClick={() => setHideDone(hideDone === "1" ? "" : "1")} />
+        </MoreFilters>
       </FilterBar>
 
       {/* the component cards — each a full-width row */}

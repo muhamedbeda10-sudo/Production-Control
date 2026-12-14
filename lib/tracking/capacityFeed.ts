@@ -101,12 +101,12 @@ export function commonKvaOf(rows: readonly Pick<MasterTrackerRow, "kva" | "requi
 
 
 /** Each MO's weekly plans in the engine's Weekly Plan tab: the weeks it is in (Capacity's plan-week pick; its due day is
- *  the engine's `dueDay`, #628 phase 2). Keyed by the MO in lower case, no spaces. */
-export function weeklyOfMos(weekly: readonly (readonly Cell[])[]): Map<string, { weeks: Set<number> }> {
+ *  the engine's `dueDay`, #628 phase 2), of one week when `selectedWeek` is given. Keyed by the MO in lower case, no spaces. */
+export function weeklyOfMos(weekly: readonly (readonly Cell[])[], selectedWeek: number | null = null): Map<string, { weeks: Set<number> }> {
   const out = new Map<string, { weeks: Set<number> }>();
   for (const r of weeklyPlanLines(weekly as Cell[][])) {
     const mo = moKey(r.mo), week = r.week;
-    if (!mo || typeof week !== "number") continue;
+    if (!mo || typeof week !== "number" || (selectedWeek !== null && week !== selectedWeek)) continue;
     const m = out.get(mo) ?? { weeks: new Set<number>() };
     m.weeks.add(week);
     out.set(mo, m);

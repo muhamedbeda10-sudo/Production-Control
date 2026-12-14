@@ -1,4 +1,5 @@
 import { CircleCheck, CircleX, Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
+import { releaseState } from "@/lib/format";
 import { Badge } from "@kit/components/Badge";
 
 // The badge is the app's (kit/components/Badge, copied: ADR 0038); a plan's and a run's badges are the planner's.
@@ -7,7 +8,7 @@ export * from "@kit/components/Badge";
 /** A plan's release check: RELEASE OK / BLOCKED, with the pass count. */
 export function ReleaseBadge({ verdict, passed, total }: { verdict: string | null | undefined; passed?: number; total?: number }) {
   if (!verdict && !total) return <Badge tone="neutral">No check</Badge>;
-  const ok = !!verdict && /OK/.test(verdict);
+  const ok = releaseState({verdict,passed,total}) === "ok";
   const count = total ? ` ${passed}/${total}` : "";
   return (
     <Badge tone={ok ? "success" : "danger"} icon={ok ? <ShieldCheck size={12} /> : <ShieldAlert size={12} />} title={verdict ?? undefined}>

@@ -1,7 +1,7 @@
 import "server-only";
 import { engineTraceLines, engineTracker, engineWeekly } from "./tracking";
 import { mapLinesOfBom } from "./partsMap";
-import { activeBoms, bomMapOf, groupPush, hasMapOf, lineOrders, mapPaperOf, type ActiveBom, type BomMap, type MapMo } from "@/lib/tracking/bomMap";
+import { activeBoms, bomMapOf, groupPush, hasMapOf, lineOrders, orderBlocks, mapPaperOf, type ActiveBom, type BomMap, type MapMo } from "@/lib/tracking/bomMap";
 import { componentOfAssembly } from "@/lib/tracking/partsMap";
 import { cellKey } from "@/lib/tracking/cells";
 import { factoryDayISO, isoOf, monthLabelFromInput } from "@/lib/domain/dates";
@@ -57,10 +57,11 @@ export async function engineBomMap(line: ProductLine, bomIn: string, moIn?: stri
     engineTraceLines(mos, line === "TR" ? "TX" : "LV").catch(() => []),
   ]);
   const week = weekDaysOf(weekly);
+  const blocks = orderBlocks(t.parts.filter(p => screenLineOf(p.line) === line));
   return bomMapOf({
     line, bom: mine[0].bom.trim(), mo,
     mos: mine.map((o) => ({ ...o, week: week.get(normMo(o.mo)) ?? [] })),
-    blocks: t.parts.filter((p) => screenLineOf(p.line) === line && mos.has(normMo(p.mo))),
+    blocks: [...new Set(mine.flatMap(blocks))],
     lines: map?.lines ?? [], untaken: map?.untaken ?? [], model: map?.model ?? null,
     papers: lines.map((e) => mapPaperOf({ ...e, day: e.day === null ? null : isoOf(e.day) })),
     countedTo: t.countedTo, componentOf: componentOfAssembly,
