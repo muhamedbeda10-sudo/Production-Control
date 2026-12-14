@@ -111,7 +111,7 @@ node scripts/create-owner.mjs <email> <name>
   Deployments → Rollback لصورة موجودة على السيرفر.
 - تغييرات ملفات `.md` لوحدها مش بتعمل ديبلوي.
 - **الـ logs:** Coolify → `atc-app` → Logs.
-- الـ CI على GitHub (lint وtypes وtests، `.github/workflows/ci.yml`) بيراجع الـ PRs اللي على `master`، وأول job في `deploy.yml` بيناديه قبل البناء (ADR 0051): لو PR عدّى نفس الشجرة بالظبط (ميرج النشر) مش بيعيد الاختبارات (~20 ثانية)، غير كده بيشغّلها (~5 دقايق)، وفي الحالتين مفيش بناء قبل ما تبقى خضرا. مفيش حاجة بتشتغل لـ `dev`: قبل أي merge على `dev` شغّل `npx tsc --noEmit` و`npx eslint` و`npx vitest run` بنفسك.
+- الـ CI على GitHub (lint وtypes وtests، `.github/workflows/ci.yml`) بيراجع الـ PRs اللي على `master`، وأول job في `deploy.yml` بيناديه قبل البناء (ADR 0051): لو PR عدّى نفس الشجرة بالظبط (ميرج النشر) مش بيعيد الاختبارات (~20 ثانية)، غير كده بيشغّلها (~5 دقايق)، وفي الحالتين مفيش بناء قبل ما تبقى خضرا. مفيش حاجة بتشتغل لـ `dev`: قبل أي merge على `dev` شغّل بنفسك الفحص الخفيف اللي في `CLAUDE.md` (How work is done): `npx tsc --noEmit` واللينت والبناء واختبارات الجزء اللي اتعدل بس.
 - **قفل الأرقام (H5):** بعد أي ديبلوي بيلمس محرك الأرقام، من جلسة ATC Server: صدّر مدخلات التتبع (read-only) كـ
   `{meta, rows}`:
   `psql -At -c "select json_build_object('meta',(select json_build_object('rd',rd,'shift',shift,'mtrError',\"mtrError\") from \"TrackMeta\" where id=1),'rows',(select json_agg(json_build_object('tab',tab,'rowNo',\"rowNo\",'cells',cells,'origin',origin,'voidedAt',\"voidedAt\") order by tab,\"rowNo\") from \"TrackRow\"))" | gzip > in.json.gz`

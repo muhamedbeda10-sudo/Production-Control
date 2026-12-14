@@ -27,9 +27,11 @@ export function DeleteButton({ what, detail, onDelete, onDone, label = "Delete",
         onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
         <Trash2 size={14} aria-hidden />{!iconOnly && label}
       </button>
-      {open && (
+      {/* The dialog is a portal, so its clicks still bubble to the React parents: in a plan row of the Plans list, Delete
+          also opened the plan being deleted (Beda 14-12: its cards failed, its file gone). None of them leaves this span. */}
+      {open && <span className="contents" onClick={(e) => e.stopPropagation()}>
         <Modal title="Delete?" icon={Trash2} tone="danger" width="max-w-md" busy={busy} onClose={() => setOpen(false)}>
-          <div className="space-y-2 text-sm" onClick={(e) => e.stopPropagation()}>
+          <div className="space-y-2 text-sm">
             <p className="font-semibold break-all">{what}</p>
             {detail && <div className="text-muted">{detail}</div>}
             <p className="text-muted">It is moved to <b>98_Backup/&lt;date&gt;_deleted</b> and recorded in the change history, so it can be put back by hand.</p>
@@ -39,7 +41,7 @@ export function DeleteButton({ what, detail, onDelete, onDone, label = "Delete",
             <Button variant="danger-solid" icon={<Trash2 size={15} aria-hidden />} busy={busy} onClick={go}>Delete</Button>
           </ModalActions>
         </Modal>
-      )}
+      </span>}
     </>
   );
 }

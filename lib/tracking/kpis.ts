@@ -5,6 +5,7 @@
 // attainment, Delayed and at risk are the engine's; man-hours are the engine's attendance rows by the department's area
 // (Factory settings); stops are Shifts' machine stops. Quality is not recorded in the app. Pure: lib/server/kpis.ts reads.
 import type { FirstSheet, FirstSheetFormat } from "./xlsxFirstSheet";
+import type { LineDelivery } from "./deliveryKpis";
 import { addDaysISO, weekStartISO } from "@/lib/domain/dateSlicer";
 import { manHours } from "@/lib/domain/attendanceFigures";
 import { formatQty } from "@/lib/domain/format";
@@ -60,7 +61,15 @@ export interface KpiLine {
   mos: number; delayed: number; atRisk: number;
   /** Work in progress now (#628 phase 5, stuckWork.ts wipAgingOf): open orders a paper started, the oldest one's age (days). */
   wip: { open: number; oldestDays: number | null } | null;
+  /** Delivery now (brief phase 5, lib/tracking/deliveryKpis.ts): null when it could not be read. */
+  delivery: KpiDelivery | null;
 }
+/** A line's delivery readings now: on-time by quantity this month (null with `known` false = no receipt source, LV / MB),
+ *  the overdue open balance, and the kits ready for the orders due in the next 3 working days (null = none due). */
+export interface KpiDelivery { onTime: number | null; known: boolean; overdue: number; kits: number | null }
+
+/** The delivery KPIs' figures the KPI table shows (they are deliveryKpis.ts', never worked out here). */
+export const kpiDeliveryOf = (l: LineDelivery): KpiDelivery => ({ onTime: l.onTime?.pct ?? null, known: l.onTime !== null, overdue: l.overdue.qty, kits: l.kits.pct });
 export interface KpiShop {
   /** TR = the transformer shop, LV = the box shop (LV panels and meter boxes share one attendance). */
   shop: ShopLine; manHours: number;
@@ -82,6 +91,7 @@ const share = (part: number, whole: number | null) => (whole && whole > 0 ? part
 export function kpiPeriodOf(a: {
   kind: KpiPeriodKind; from: string; to: string; workingDays: number; asOf: string | null; countedFrom: string | null;
   end: MgmtReport; before: MgmtReport | null; atRisk: Partial<Record<ProductLine, number>>; wip?: Partial<Record<ProductLine, { open: number; oldestDays: number | null }>>;
+  delivery?: Partial<Record<ProductLine, KpiDelivery>>;
   targets: TrackSettings["targets"]; manHours: Record<ShopLine, number>; stops: KpiPeriod["stops"];
 }): KpiPeriod {
   const doneBefore = new Map(a.before?.lines.map((l) => [l.summary.line, l.summary.done]) ?? []);
@@ -92,7 +102,7 @@ export function kpiPeriodOf(a: {
     return {
       line, name: LINE_LABEL[line], none: !s || s.none, made, target, outputVsTarget: made === null ? null : share(made, target),
       planned: s?.planned ?? 0, done: s?.done ?? 0, attainment: s?.achievement ?? null,
-      mos: s?.mos ?? 0, delayed: s?.delayed ?? 0, atRisk: a.atRisk[line] ?? 0, wip: a.wip?.[line] ?? null,
+      mos: s?.mos ?? 0, delayed: s?.delayed ?? 0, atRisk: a.atRisk[line] ?? 0, wip: a.wip?.[line] ?? null, delivery: a.delivery?.[line] ?? null,
     };
   });
   const trMade = lines.find((l) => l.line === "TR")?.made ?? null;
@@ -104,6 +114,9 @@ export function kpiPeriodOf(a: {
     ],
   };
 }
+
+/** On-time delivery as a cell: the share, or why there is none. */
+const onTimeCell = (d: KpiDelivery | null): number | string | null => (!d ? null : !d.known ? "not available" : d.onTime);
 
 /** A line's man-hours: its shop's; the meter boxes share the box shop's, shown once on LV. */
 const manHoursOf = (p: KpiPeriod, line: ProductLine): number | string => (line === "MB" ? "with LV" : p.shops.find((s) => s.shop === line)?.manHours ?? 0);
@@ -126,6 +139,9 @@ export function kpiRows(p: KpiPeriod): KpiRow[] {
     { kpi: "At risk", how: "Open MOs due within 3 working days the line's pace finishes after it", format: "integer", values: by((l) => l.atRisk) },
     { kpi: "Work in progress", how: "Open orders a paper has started, now (the oldest first: Assistant get_wip_aging)", format: "integer", values: by((l) => l.wip?.open ?? null) },
     { kpi: "Oldest WIP (days)", how: "Calendar days since the first paper of the oldest open started order, now", format: "integer", values: by((l) => l.wip?.oldestDays ?? null) },
+    { kpi: "On-time delivery", how: "This month to today: quantity met by its weekly sheet's oven day ÷ quantity due (TR; LV / MB have no receipt source)", format: "percent", values: by((l) => onTimeCell(l.delivery)) },
+    { kpi: "Overdue units", how: "Now: the open balance of the Delayed MOs", format: "integer", values: by((l) => l.delivery?.overdue ?? null) },
+    { kpi: "Kits ready (due in 3 days)", how: "Now: kits made, not yet transferred, against the balance due in the next 3 working days", format: "percent", values: by((l) => l.delivery?.kits ?? null) },
     { kpi: "Man-hours", how: "The attendance's man-hours in the period (LV and MB share the box shop)", format: "integer", values: by((l) => manHoursOf(p, l.line)) },
     { kpi: "Units per 100 man-hours", how: "TR units made ÷ the transformer shop's man-hours × 100 (the box shop's panels and boxes do not add up)", format: "decimal", values: { TR: shop("TR").unitsPer100Mh, LV: null, MB: null } },
     { kpi: "Quality (scrap / rework)", how: "Not recorded in the app yet", format: "integer", values: { TR: "not tracked", LV: "not tracked", MB: "not tracked" } },
@@ -142,7 +158,7 @@ export function stopsText(p: KpiPeriod): string {
 /** A period's name: "Week 12-12 → 14-12" / "Month 01-12 → 14-12" (ISO days, as exports keep them). */
 export const periodName = (p: KpiPeriod): string => `${p.kind === "week" ? "Week" : "Month"} ${p.from} → ${p.to}`;
 
-const KPI_COLS = ["Period", "Line", "Units made", "Target", "Output vs target", "Plan attainment", "Done to date", "Planned", "Delayed MOs", "Plan MOs", "At risk", "WIP orders", "Oldest WIP (days)", "Man-hours", "Units per 100 man-hours", "Quality"] as const;
+const KPI_COLS = ["Period", "Line", "Units made", "Target", "Output vs target", "Plan attainment", "Done to date", "Planned", "Delayed MOs", "Plan MOs", "At risk", "On-time delivery", "Overdue units", "Kits ready", "WIP orders", "Oldest WIP (days)", "Man-hours", "Units per 100 man-hours", "Quality"] as const;
 
 /** The management Excel file's KPIs sheet: a row per period and line (so each column keeps one number format), then
  *  the period's machine stops; the same KpiPeriod the screen shows. */
@@ -152,19 +168,19 @@ export function kpiSheet(periods: readonly KpiPeriod[], sub: string): MgmtSheet 
     for (const l of p.lines) {
       rows.push(l.none ? { Period: periodName(p), Line: l.name, "Units made": "not planned" } : {
         Period: periodName(p), Line: l.name, "Units made": l.made, Target: l.target, "Output vs target": l.outputVsTarget, "Plan attainment": l.attainment,
-        "Done to date": l.done, Planned: l.planned, "Delayed MOs": l.delayed, "Plan MOs": l.mos, "At risk": l.atRisk,
+        "Done to date": l.done, Planned: l.planned, "Delayed MOs": l.delayed, "Plan MOs": l.mos, "At risk": l.atRisk, "On-time delivery": onTimeCell(l.delivery), "Overdue units": l.delivery?.overdue ?? null, "Kits ready": l.delivery?.kits ?? null,
         "WIP orders": l.wip?.open ?? null, "Oldest WIP (days)": l.wip?.oldestDays ?? null, "Man-hours": manHoursOf(p, l.line), "Units per 100 man-hours": l.line === "TR" ? p.shops[0].unitsPer100Mh : null, Quality: "not tracked",
       });
     }
     rows.push({ Period: periodName(p), Line: "Machine stops", "Units made": stopsText(p) });
   }
-  const ints = ["Units made", "Target", "Done to date", "Planned", "Delayed MOs", "Plan MOs", "At risk", "WIP orders", "Oldest WIP (days)", "Man-hours"];
+  const ints = ["Units made", "Target", "Done to date", "Planned", "Delayed MOs", "Plan MOs", "At risk", "Overdue units", "WIP orders", "Oldest WIP (days)", "Man-hours"];
   return {
     name: "KPIs",
     rows: rows.map((r) => Object.fromEntries(KPI_COLS.map((c) => [c, r[c] ?? null]))),
     style: {
       title: "Production KPIs — week and month to date", subtitle: sub,
-      formats: [...ints.map((column) => ({ column, format: "integer" as const })), { column: "Output vs target", format: "percent" }, { column: "Plan attainment", format: "percent" }, { column: "Units per 100 man-hours", format: "decimal1" }],
+      formats: [...ints.map((column) => ({ column, format: "integer" as const })), { column: "Output vs target", format: "percent" }, { column: "Plan attainment", format: "percent" }, { column: "On-time delivery", format: "percent" }, { column: "Kits ready", format: "percent" }, { column: "Units per 100 man-hours", format: "decimal1" }],
       highlight: [], freezeColumns: 2,
     },
     centered: true,

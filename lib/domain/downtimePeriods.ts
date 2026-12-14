@@ -43,6 +43,16 @@ export function downtimeHoursInRange(row: StopPeriod, fromISO: string, toISO: st
   return Math.max(0, Math.min(bounds.end, to + DAY) - Math.max(bounds.start, from)) / 3600000;
 }
 
+/** A stop's clock span cut to the factory days `fromISO`..`toISO` (ms); null when its times are not known or it falls
+ *  outside. Overlapping spans of one machine are counted once (`unionHours` in downtime.ts). */
+export function stopSpanInWindow(row: StopPeriod, fromISO: string, toISO: string, now: Date): { start: number; end: number } | null {
+  const bounds = stopPeriodBounds(row, factoryWallClockMs(now));
+  const from = parseISODate(fromISO)?.getTime(), to = parseISODate(toISO)?.getTime();
+  if (!bounds || from === undefined || to === undefined) return null;
+  const start = Math.max(bounds.start, from), end = Math.min(bounds.end, to + DAY);
+  return end > start ? { start, end } : null;
+}
+
 /** Includes an older incident still open or closed inside this window. */
 export function downtimeWindowWhere(fromISO: string, toISO: string) {
   return { date: { lte: parseISODate(toISO)! }, OR: [{ date: { gte: parseISODate(fromISO)! } }, { isOpen: true }, { endDate: { gte: parseISODate(fromISO)! } }] };

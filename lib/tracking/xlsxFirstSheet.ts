@@ -56,7 +56,7 @@ function addStyles(xml: string): { xml: string; s: { title: number; sub: number;
 
 const str = (ref: string, s: number, t: string) => `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${esc(t)}</t></is></c>`;
 
-function sheetXml(t: FirstSheet, s: ReturnType<typeof addStyles>["s"]): string {
+function sheetXml(t: FirstSheet, s: ReturnType<typeof addStyles>["s"], selected: boolean): string {
   const n = t.columns.length, fz = t.freezeColumns ?? 0, at = (c: number, r: number) => `${colName(c)}${r}`;
   const rows = [
     `<row r="1" ht="22" customHeight="1">${str("A1", s.title, t.title)}</row>`,
@@ -76,24 +76,33 @@ function sheetXml(t: FirstSheet, s: ReturnType<typeof addStyles>["s"]): string {
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
     `<sheetPr><tabColor rgb="FF1F4E79"/></sheetPr><dimension ref="A1:${at(n, Math.max(3, t.rows.length + 3))}"/>` +
-    `<sheetViews><sheetView tabSelected="1" workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>` +
+    `<sheetViews><sheetView${selected ? ' tabSelected="1"' : ""} workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>` +
     `<cols>${cols}</cols><sheetData>${rows.join("")}</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/></worksheet>`;
 }
 
 /** The file with `t` as its first sheet, the one it opens on. */
-export async function withFirstSheet(bytes: Uint8Array, t: FirstSheet): Promise<Uint8Array> {
+export const withFirstSheet = (bytes: Uint8Array, t: FirstSheet): Promise<Uint8Array> => withSheet(bytes, t, "first");
+
+/** The file with `t` added as its first sheet (the one it opens on) or its last (the file still opens where it did). */
+export async function withSheet(bytes: Uint8Array, t: FirstSheet, at: "first" | "last"): Promise<Uint8Array> {
+  const first = at === "first";
   const zip = await JSZip.loadAsync(bytes), read = (p: string) => zip.file(p)!.async("string");
   const [wb, rels, types, styles] = await Promise.all([read("xl/workbook.xml"), read("xl/_rels/workbook.xml.rels"), read("[Content_Types].xml"), read("xl/styles.xml")]);
   if (new RegExp(`<sheet [^>]*name="${esc(t.name)}"`).test(wb)) throw new Error(`The file already has a sheet "${t.name}".`);
   const n = Math.max(0, ...Object.keys(zip.files).map((p) => Number(/^xl\/worksheets\/sheet(\d+)\.xml$/.exec(p)?.[1] ?? 0))) + 1;
   const sheetId = Math.max(0, ...[...wb.matchAll(/<sheet [^>]*sheetId="(\d+)"/g)].map((m) => Number(m[1]))) + 1;
   const rid = `rIdFirst${n}`, { xml: st, s } = addStyles(styles);
-  zip.file(`xl/worksheets/sheet${n}.xml`, sheetXml(t, s));
+  zip.file(`xl/worksheets/sheet${n}.xml`, sheetXml(t, s, first));
   zip.file("xl/styles.xml", st);
   zip.file("xl/_rels/workbook.xml.rels", rels.replace("</Relationships>", `<Relationship Id="${rid}" Type="${REL_TYPE}" Target="worksheets/sheet${n}.xml"/></Relationships>`));
   zip.file("[Content_Types].xml", types.replace("</Types>", `<Override PartName="/xl/worksheets/sheet${n}.xml" ContentType="${SHEET_TYPE}"/></Types>`));
+  const tag = `<sheet name="${esc(t.name)}" sheetId="${sheetId}" r:id="${rid}"/>`;
+  if (!first) {
+    zip.file("xl/workbook.xml", wb.replace(/<\/sheets>/, `${tag}</sheets>`));
+    return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+  }
   zip.file("xl/workbook.xml", wb
-    .replace(/<sheets>/, `<sheets><sheet name="${esc(t.name)}" sheetId="${sheetId}" r:id="${rid}"/>`)
+    .replace(/<sheets>/, `<sheets>${tag}`)
     .replace(/localSheetId="(\d+)"/g, (_, i: string) => `localSheetId="${Number(i) + 1}"`)
     .replace(/<workbookView\b[^>]*>/g, (tag) => tag.replace(/\s(?:activeTab|firstSheet)="\d+"/g, "")));
   // the other sheets are no longer the one opened on: a second selected tab would group them

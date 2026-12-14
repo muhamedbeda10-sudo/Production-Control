@@ -21,7 +21,7 @@ const h = vi.hoisted(() => ({
   libSaved: [] as unknown[],
   partsSig: "s1",
   partsSaved: [] as unknown[],
-  photo: null as null | { id: number; name: string; size: number; sha256: string; type: string; data: Uint8Array },
+  photo: null as null | { id: number; name: string; size: number; sha256: string; type: string; kind: string; data: Uint8Array },
   photoAsked: [] as unknown[],
   flagFiles: [] as unknown[],
   stored: [] as unknown[],
@@ -37,6 +37,7 @@ vi.mock("@/lib/server/auth", () => ({ hiddenTabsOf: () => new Set(), hasPerm: (_
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 vi.mock("@/lib/server/tracking", () => ({
   inputsStamp: async () => h.stamp,
+  extraRowFlags: async (extra: unknown[]) => extra.map(() => null),
   logRowCells: async () => h.logRow,
   trackingInputs: async () => null,
   logView: async () => null,
@@ -51,7 +52,7 @@ vi.mock("@/lib/server/paperIntake", () => ({
   paperSourceOf: (files: { name: string }[], i: number, source = "") => (i < 0 ? source : files[i]?.name || "an uploaded file"),
   recordPaperRows: async (rows: unknown, by: { name: string }, how: unknown) => { h.recorded.push({ rows, by: by.name, how }); return { log: 1, att: 0, recording: 9, replaced: 0 }; },
 }));
-vi.mock("@/lib/server/ai/apiFiles", () => ({ keptFile: async (...a: unknown[]) => { h.photoAsked.push(a); return h.photo; } }));
+vi.mock("@/lib/server/ai/apiFiles", () => ({ keptFile: async (...a: unknown[]) => { h.photoAsked.push(a); return h.photo; }, apiFileExt: (kind: string, type: string) => (kind === "pdf" ? ".pdf" : kind === "excel" ? ".xlsx" : `.${type.split("/")[1]}`) }));
 vi.mock("@/lib/server/waitingPapers", () => ({
   openWaitingPaper: async () => h.waiting,
   waitingPaperClosed: async () => h.closed,
@@ -167,9 +168,10 @@ describe("ADR 0061: propose_record_papers", () => {
     const p = (await rec.prepare(two, ctx)) as Proposal;
     expect((p.snapshot.log as { anyway?: boolean }[]).map((r) => !!r.anyway)).toEqual([true, false]);
   });
-  it("asks for the person's reason on a row ahead of the stage before", async () => {
+  it("records a row ahead of the stage before with no reason, marked on the card (ADR 0090)", async () => {
     h.ahead = [["Welding ahead of Cutting"]];
-    expect(await rec.prepare(input, ctx)).toMatch(/ahead_reason/);
+    const p = (await rec.prepare(input, ctx)) as Proposal;
+    expect(p.changes.find((c) => c.label === "Production 1")?.after).toMatch(/ahead: Welding ahead of Cutting, waits for the earlier paper/);
     h.ahead = [["Welding ahead of Cutting"]];
     expect(typeof (await rec.prepare({ production: [{ ...input.production[0], ahead_reason: "cut on the old paper" }] }, ctx))).toBe("object");
   });
@@ -182,16 +184,16 @@ describe("ADR 0061: propose_record_papers", () => {
   it("approved, records the rows the card showed through the one recording path, as the person", async () => {
     const p = (await rec.prepare(input, ctx)) as Proposal;
     const said = await rec.execute(input, beda, p.snapshot);
-    expect(h.recorded).toEqual([{ rows: { log: p.snapshot.log, att: [], files: [] }, by: "Beda", how: { source: "the API" } }]);
+    expect(h.recorded).toEqual([{ rows: { log: p.snapshot.log, att: [], extra: [], files: [] }, by: "Beda", how: { source: "the API" } }]);
     expect(said).toContain("recording 9");
   });
   it("keeps the photo of the paper as Read papers keeps one, and records it as the rows' paper", async () => {
-    h.photo = { id: 7, name: "chat-abc.png", size: 900, sha256: "a".repeat(64), type: "image/png", data: new Uint8Array([1, 2, 3]) };
+    h.photo = { id: 7, name: "chat-abc.png", size: 900, sha256: "a".repeat(64), type: "image/png", kind: "image", data: new Uint8Array([1, 2, 3]) };
     const withPhoto = { ...input, photo_file_id: 7 };
     const paper = { sha256: "a".repeat(64), name: "chat-abc.png", size: 900 };
     const p = (await rec.prepare(withPhoto, ctx)) as Proposal;
     // only a photo of this person's chat, flagged by its hash like a paper read twice
-    expect(h.photoAsked).toEqual([[1, 7, "image", { bytes: true }]]);
+    expect(h.photoAsked).toEqual([[1, 7, ["image", "excel", "pdf"], { bytes: true }]]);
     expect(h.flagFiles).toEqual([[paper]]);
     expect(h.stored).toEqual([["a".repeat(64), ".png", Buffer.from([1, 2, 3])]]);
     expect(p.snapshot).toMatchObject({ files: [paper], log: [{ file: 0 }] });
@@ -199,8 +201,8 @@ describe("ADR 0061: propose_record_papers", () => {
     await rec.execute(withPhoto, beda, p.snapshot);
     expect((h.recorded[0] as { rows: { files: unknown[] } }).rows.files).toEqual([paper]);
   });
-  it("refuses a file # that is not a photo this account sent", async () => {
-    expect(await rec.prepare({ ...input, photo_file_id: 8 }, ctx)).toMatch(/not a photo this account sent/);
+  it("refuses a file # that is not a paper this account sent", async () => {
+    expect(await rec.prepare({ ...input, photo_file_id: 8 }, ctx)).toMatch(/not a paper this account sent/);
     expect(h.stored).toEqual([]);
   });
   it("ADR 0079: takes a waiting WhatsApp paper as the rows' paper and links the recording to it once approved", async () => {

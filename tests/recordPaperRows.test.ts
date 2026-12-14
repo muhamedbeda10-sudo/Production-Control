@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Recording papers (lib/server/paperIntake.ts, the path of the API's propose_record_papers since Record papers left the
 // app, #625): a production row only on a line whose Plan Tracker the person sees (#271, audit PERM-2), a row ahead of
-// the stage before only with its reason (ADR 0041), flagged rows refused with their flags. ADR 0082: the one way in.
+// the stage before recorded with no reason asked (ADR 0090, superseding ADR 0041), flagged rows refused with their flags. ADR 0082: the one way in.
 
 const h = vi.hoisted(() => ({ me: null as unknown, record: vi.fn(), inputs: vi.fn(), stages: vi.fn() }));
 
@@ -48,19 +48,17 @@ describe("recordPaperRows", () => {
     expect(r).toBeInstanceOf(Refusal);
     expect(r).toMatchObject({ code: "conflict", error: expect.stringContaining("1 row is already recorded"), detail: flags });
   });
-  it("ADR 0041: a row ahead of the stage before it is recorded only with its reason, kept in its note (#401)", async () => {
+  it("ADR 0090: a row ahead of the stage before is recorded with no reason; a reason given is kept in its note", async () => {
     h.me = { id: 1, name: "Sara", perms: ["report.record"], hidden: [] };
     const ahead = ["Cutting not finished: Cutting has 2 Tank on PF01/MO/48034-001, Welding would have 5"];
     h.stages.mockResolvedValue({ ahead: [[], ahead], warn: [[], []] });
     const weld = { ...draft("48034-001"), stage: "Welding" };
-    const r = await rec(h.me, [{ ...draft("48034-001"), ahead: "stray" }, weld]);
-    expect(r).toMatchObject({ code: "conflict", error: `Production row 2: ahead of the stage before (${ahead[0]}). Say why on the row, or fix it.`, detail: { ahead: [[], ahead], warn: [[], []] } });
-    expect(h.record).not.toHaveBeenCalled();
-
     h.record.mockResolvedValue({ ok: true, log: 2, att: 0, recording: 1, replaced: 0 });
+    expect(await rec(h.me, [{ ...draft("48034-001"), ahead: "stray" }, weld])).toMatchObject({ log: 2, recording: 1 });
     expect(await rec(h.me, [{ ...draft("48034-001"), ahead: "stray" }, { ...weld, ahead: "cut on paper 12" }])).toMatchObject({ log: 2, recording: 1 });
-    const notes = h.record.mock.calls[0][0].log.map((x: { cells: unknown[] }) => x.cells[7]);
-    expect(notes).toEqual(["typed in the app", "ahead of the stage before: cut on paper 12 · typed in the app"]);
+    const notes = (n: number) => h.record.mock.calls[n][0].log.map((x: { cells: unknown[] }) => x.cells[7]);
+    expect(notes(0)).toEqual(["typed in the app", "typed in the app"]);
+    expect(notes(1)).toEqual(["typed in the app", "ahead of the stage before: cut on paper 12 · typed in the app"]);
   });
   it("rows naming no MO and no FG are not checked for a stage ahead (#401: a warning only on the review)", async () => {
     h.me = { id: 1, name: "Sara", perms: ["report.record"], hidden: [] };

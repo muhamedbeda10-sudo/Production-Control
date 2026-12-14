@@ -257,7 +257,7 @@ def pool_context():
 
 def pool_args():
     """ProcessPoolExecutor arguments for a nesting pool: the start method, and the nesting switches the parent set at run
-    time (tools/nest_bench and the tests turn TRUE_SHAPES off, runner/nonest.py sets ENGINE). A forkserver / spawn worker
+    time (tools/nest_bench and the tests turn TRUE_SHAPES off, a build without nesting never nests). A forkserver / spawn worker
     imports nesting afresh and would nest with its defaults instead (CI 10-12, test_study_in_processes_is_the_same)."""
     return dict(mp_context=pool_context(), initializer=_set_switches, initargs=(N.ENGINE, N.TRUE_SHAPES))
 

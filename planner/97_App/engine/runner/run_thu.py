@@ -1,7 +1,7 @@
-﻿# TX cutting plan from pLAN 1 (all open quantities, Thu 03-Dec to Thu 10-Dec-2026, 30 sets/day): the ONE build (99_Scripts/tx/plan_build, unchanged) in no-nesting, quantities-only mode.
+﻿# TX cutting plan from pLAN 1 (all open quantities, Thu 03-Dec to Thu 10-Dec-2026, 30 sets/day): the ONE build (99_Scripts/tx/plan_build, unchanged) (quantities only; nested when NEST=1).
 # Usage:  E:\CL\.venv\Scripts\python run_thu.py [VERSION]     (default v1)
-# 1 demand (make_demand.py)  2 fresh copy of the build code + the assemblies / ERP pickles into _run (the cut parts are read from the library, ADR 0053)  3 plan.py  4 build_xlsx3.py via nonest.py
-# 5 recalc in Office (Excel COM / LibreOffice)  6 plan flags  7 release_check2.py via nonest.py
+# 1 demand (make_demand.py)  2 fresh copy of the build code + the assemblies / ERP pickles into _run (the cut parts are read from the library, ADR 0053)  3 plan.py  4 build_xlsx3.py
+# 5 recalc in Office (Excel COM / LibreOffice)  6 plan flags  7 release_check2.py
 import os, sys, shutil, subprocess, json, glob, hashlib, time, re
 HERE = os.path.dirname(os.path.abspath(__file__)); CL = os.path.normpath(os.path.join(HERE, '..', '..'))
 SRC = os.path.join((os.environ.get('ATC_ENGINE') or os.path.join(CL, '99_Scripts', 'tx')), 'plan_build'); RUN = os.path.join(HERE, '_run'); PLAN = os.path.join(RUN, 'plan')
@@ -11,7 +11,6 @@ env = dict(os.environ, CL_ROOT=CL, PLAN_VER=VER, PLAN_OUT=os.path.join(RUN, 'out
 shutil.rmtree(RUN, ignore_errors=True); os.makedirs(PLAN, exist_ok=True); os.makedirs(env['PLAN_OUT'], exist_ok=True)
 for f in ('A.pkl', 'B.pkl'): shutil.copy(os.path.join(SRC, f), RUN)
 for f in glob.glob(os.path.join(SRC, 'plan', '*.py')): shutil.copy(f, PLAN)
-shutil.copy(os.path.join(HERE, 'nonest.py'), PLAN)
 
 
 def run(args, cwd=PLAN, out=None):
@@ -49,9 +48,8 @@ if os.environ.get('NEST', '0') != '1' or _FIT:
                 os.path.join(HERE, 'nest_preview.json')], out=f):
             print('rough nesting preview failed (plan is still built): see nest_preview.log')
     print(open(os.path.join(HERE, 'nest_preview.log'), encoding='utf-8', errors='replace').read().strip()[-400:])
-json.dump([], open(os.path.join(PLAN, 'moves.json'), 'w'))      # quantities only: no day is planned lower for Bodor hours -> no moves (the release check reads the file)
 print('step: the workbook' + (' and its nesting' if os.environ.get('NEST', '0') == '1' else ''), flush=True)   # #377 the badge's progress
-if run(['nonest.py', 'build_xlsx3.py']): sys.exit('build_xlsx3 failed')
+if run(['build_xlsx3.py']): sys.exit('build_xlsx3 failed')
 sys.path.insert(0, PLAN); os.environ.update(env)
 import office
 print('step: recalculating the workbook', flush=True)
@@ -77,12 +75,12 @@ pd.DataFrame([dict(day=x['day'], model=x['model'], so=x['so'], mo=x['mo'], assy=
 # build record: code + input hashes (D035 same inputs -> same plan)
 h = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()[:16]
 rec = {os.path.relpath(p, CL): h(p) for p in sorted(glob.glob(os.path.join(SRC, 'plan', '*.py'))) + [os.path.join(SRC, f) for f in ('A.pkl', 'B.pkl')] + [os.path.join(CL, '10_TX_Library', 'tx_cut_parts.csv')]
-       + [os.path.join(HERE, 'input', 'pLAN 1.xlsx'), os.path.join(PLAN, 'sched.json'), os.path.join(HERE, 'nonest.py')]
+       + [os.path.join(HERE, 'input', 'pLAN 1.xlsx'), os.path.join(PLAN, 'sched.json')]
        + [p for p in [os.path.join(PLAN, 'sched_week.json'), BK, os.path.join(PLAN, 'machines.json')] if os.path.exists(p)]}      # D184: the plan the days made are days of; #256 the machines
 rec['fingerprint'] = json.load(open(os.path.join(PLAN, 'fingerprint.json')))
 json.dump(rec, open(os.path.join(HERE, f'{NAME}_{VER}_build_record.json'), 'w', newline='\n'), indent=1)
 with open(os.path.join(HERE, f'{NAME}_{VER}_release_check.txt'), 'w', encoding='utf-8', newline='\n') as f:
-    print('step: release check', flush=True); run(['nonest.py', 'release_check2.py', XL], out=f)
+    print('step: release check', flush=True); run(['release_check2.py', XL], out=f)
 try: print('  release check seconds:', open(os.path.join(PLAN, 'release_check_times.json'), encoding='utf-8').read().replace('\n', ''), flush=True)
 except OSError: pass          # where the check's time went; a check that stopped early wrote none
 for line in open(os.path.join(HERE, f'{NAME}_{VER}_release_check.txt'), encoding='utf-8', errors='replace'):

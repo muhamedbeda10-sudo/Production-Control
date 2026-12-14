@@ -1,6 +1,6 @@
 "use client";
 
-import { LiftedBar } from "@/components/LiftedBar";
+import { FilterBar, ResetFilters } from "@/components/FilterControls";
 import { orderHref } from "@/lib/domain/links";
 import Link from "next/link";
 
@@ -19,13 +19,12 @@ import { OrderLink, Soi } from "@/components/ui";
 import { Modal, ModalSection } from "@/components/Modal";
 import { updateCloseoutEntry, deleteCloseoutEntry, setCloseoutStatus, setCloseoutMo, updateCloseoutGroup, deleteCloseoutEntries } from "@/app/closeout/actions";
 import { factoryDayISO } from "@/lib/domain/dates";
-import { TableExport } from "@/components/TableExport";
 import { DateInput, Field, Select } from "@/components/primitives";
 import { Msg, useAction } from "@/components/CloseoutAction";
 import type { Result } from "@/lib/domain/result";
 import { NotesCell } from "@/components/CloseoutNotes";
 import { BORN_SOURCES } from "@/lib/domain/closeoutMirror";
-import { DEFAULT_CLOSEOUT_FILTERS, FilterFields, CloseoutItemCards, ResetFilters, filtersChanged, useStoredString } from "@/components/CloseoutFilters";
+import { DEFAULT_CLOSEOUT_FILTERS, useCloseoutFilterFields, CloseoutItemCards, filtersChanged, useStoredString } from "@/components/CloseoutFilters";
 
 // The Close-out log — the office's daily log of the ERP close attempts, one strip per
 // row, the columns of the sheet it replaces: Date · SOI# · FG-CODE · Product ·
@@ -654,15 +653,23 @@ export function CloseoutClient({
     ),
     [pick, filters]
   );
+  const hasActive = filtersChanged(filters) || sheet.filtered;
+  const reset = () => { sheet.clear(); setFilters(DEFAULT_CLOSEOUT_FILTERS); };
+  const fields = useCloseoutFilterFields({ entries, filters, onChange: setFilters });
   return (
     <div className="space-y-3">
       {/* one bar: the period, the search and the filters */}
       {/* a filter set or cleared widens or narrows the chips: the top bar is tried again (the search typed is not — its box keeps its width) */}
-      <LiftedBar className="toolbar toolbar-row no-print !mb-0">
-        {period}
-        {entries.length > 0 && <FilterFields entries={entries} filters={filters} onChange={setFilters} />}
-        <span className="ms-auto inline-flex items-center gap-2"><TableExport /></span>
-      </LiftedBar>
+      <FilterBar
+        count={shown.length}
+        total={entries.length}
+        onReset={reset}
+        hasActive={hasActive}
+        showCount={entries.length > 0}
+        head={<>{period}{entries.length > 0 && fields.head}</>}
+      >
+        {entries.length > 0 && fields.rest}
+      </FilterBar>
       <CloseoutItemCards totals={itemTotals} selected={filters.product} onPick={(product) => setFilters({ ...filters, product })} periodLabel={closeoutScopeLabel(day)} />
       {entries.length > 0 && picked.length > 0 && elsewhereLink && (
         <div className="text-sm no-print">{elsewhereLink}</div>
@@ -678,7 +685,7 @@ export function CloseoutClient({
           <TableEmpty
             title={`No row matches these filters${day !== "all" ? ` ${closeoutScopeLabel(day)}` : ""}`}
             hint={day !== "all" ? `The search only covers ${singleDayOf(day) ? "the day" : "the period"} on screen — switch to All days to search every waiting row. A row already closed is on the Closed dashboard.` : "A row already closed on the ERP is on the Closed dashboard."}
-            action={filtersChanged(filters) ? <ResetFilters onChange={setFilters} /> : undefined}
+            action={hasActive ? <ResetFilters onReset={reset} words="Reset" title="Back to every row still waiting to be closed" /> : undefined}
             filtered
           />
         ) : (

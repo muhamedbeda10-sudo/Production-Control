@@ -2,6 +2,7 @@ import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { invalidComponents } from "@/lib/domain/rules/mapIntegrity";
 import { partNos, paperPieces } from "@/lib/domain/rules/partNumbers";
 import { isoOf } from "@/lib/domain/dates";
+import { missingAt, trackerDeptOf } from "@/lib/domain/trackerFocus";
 import { LOG_COLS as L, partsMapLines } from "./engine/inputs/tables";
 import { activeBoms, hasMapOf, lineOrders, orderBlocks } from "./bomMap";
 import { lineOfLog } from "./recordingLog";
@@ -50,7 +51,8 @@ export function kitOrders(run: Run, line: ProductLine, delivery: boolean) {
     }));
     const started = o.complete > 0 || stages.some(s => s.started);
     const missing = stages.some(s => s.missing);
-    const filters = [o.status === "Delayed" && "delayed", missing && "missing",
+    const missingDepts = new Set(stages.filter(s => s.missing).map(s => trackerDeptOf(line, s.stage)).filter((d): d is string => !!d));
+    const filters = [o.status === "Delayed" && "delayed", missing && "missing", ...[...missingDepts].map(missingAt),
       o.complete >= o.qty ? "ready" : started ? "started" : "idle"].filter((f): f is string => !!f);
     return { ...o, hasMap, issues:[...issues], stages, filters };
   });

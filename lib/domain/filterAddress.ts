@@ -30,6 +30,8 @@ export const FILTER_PARAMS = {
   trace: { q: "q", state: "state", plan: "in" },
   // the Dashboard's Management report (#511); its day is ?day= (the date filter's own)
   mgmt: { line: "lineOf", status: "status" },
+  // Admin › Planning library's table (its table and model are ?table=&model=, the server's own)
+  library: { q: "q" },
 } as const satisfies Record<string, Record<string, string>>;
 
 type Groups = typeof FILTER_PARAMS;
