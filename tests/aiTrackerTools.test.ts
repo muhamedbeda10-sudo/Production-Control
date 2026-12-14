@@ -10,7 +10,6 @@ const h = vi.hoisted(() => {
   return {
     prisma: {
       masterOrder: { findMany: fn(), findUnique: fn() },
-      planSchedule: { groupBy: vi.fn(async () => []) },
       handoverEntry: { groupBy: fn(), findUnique: fn(), findMany: fn() },
       $transaction: vi.fn(async (f: (t: typeof tx) => Promise<unknown>) => f(tx)),
     },

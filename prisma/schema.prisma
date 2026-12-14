@@ -12,69 +12,6 @@ datasource db {
   directUrl = env("DIRECT_URL") // migrations (direct connection)
 }
 
-// RETIRED (ADR 0084, #630): Plan / PlanOrder / PlanSchedule are no longer written or read; the weekly plan's one
-// store is the engine's weekly TrackRows (lib/tracking/weeklyRows.ts weeklyPlansOf). Dropped in phase 4 (#628).
-// Weekly plan header. startDate is ALWAYS entered by the user, never trusted
-// from the imported file (Planning copies stale dates between sheets).
-model Plan {
-  planNo    Int      @id
-  startDate DateTime // real oven-week start date (day 0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  orders    PlanOrder[]
-  schedules PlanSchedule[]
-}
-
-// RETIRED (ADR 0084): see Plan.
-// One row per MO x item (Plan Orders sheet, cols A:J).
-// requiredQty = full order size; targetQty = what to make THIS week
-// (balance carried in + this week's grid); plannerBalance = remark-declared balance.
-model PlanOrder {
-  id             Int     @id @default(autoincrement())
-  planNo         Int
-  bom            String
-  soi            String?
-  mo             String
-  description    String?
-  item           String // CF | TC | TN | CB
-  requiredQty    Float   @default(0)
-  plannerBalance Float? // parsed from REMARK "...BALANCE..."; null if no balance remark
-  targetQty      Float   @default(0)
-  remark         String?
-
-  plan Plan @relation(fields: [planNo], references: [planNo], onDelete: Cascade)
-
-  @@unique([planNo, mo, item])
-  @@index([planNo])
-  @@index([bom])
-}
-
-// RETIRED (ADR 0084): see Plan.
-// Flat schedule (Plans sheet, cols A:H). One row per BOM/MO x item x oven date.
-// ovenDate is the OVEN loading date; process due date = ovenDate - lead days.
-model PlanSchedule {
-  id          Int      @id @default(autoincrement())
-  planNo      Int
-  bom         String
-  soi         String?
-  mo          String
-  description String?
-  item        String // CF | TC | TN | CB
-  ovenDate    DateTime
-  qty         Float    @default(0)
-
-  plan Plan @relation(fields: [planNo], references: [planNo], onDelete: Cascade)
-
-  @@index([planNo])
-  @@index([bom])
-  @@index([ovenDate])
-}
-
-
-
-
-
 // Application account. Admin manages accounts and assigns granular permission
 // keys (see lib/domain/permissions.ts) from the in-app Users page.
 model User {
@@ -1146,10 +1083,6 @@ model CapItem {
   name         String
   active       Boolean   @default(true)
   sortOrder    Int       @default(0)
-  // What the plant wants of it a day — the Daily view's default mix (Beda
-  // 4 Dec 2026: 30 of every transformer assembly at every stage, 10 USS, 300
-  // meter boxes in any mix of single and double).
-  targetPerDay Float     @default(0)
   note         String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
