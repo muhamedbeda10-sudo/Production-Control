@@ -40,26 +40,28 @@ class Jobs(unittest.TestCase):
             def poll(self): return None
             def wait(self, timeout=None): return 0
         with mock.patch.object(subprocess, 'Popen', P), mock.patch.dict(runner._STATE, proc=None):
-            jid = F.start(self.cfg, [LINE], 'operator')['id']
+            jid = F.start(self.cfg, [LINE])['id']
             self.assertTrue(F.running())
-            with self.assertRaisesRegex(RuntimeError, 'free nesting is running'): F.start(self.cfg, [LINE], 'operator')
+            with self.assertRaisesRegex(RuntimeError, 'free nesting is running'): F.start(self.cfg, [LINE])
         if os.name != 'nt':
             self.assertEqual(os.path.basename(seen['cmd'][0]), 'nice')
             self.assertTrue(seen['kw']['start_new_session'])
         self.assertEqual(seen['cmd'][-2:], ['nest', os.path.join(self.d, jid)])
         self.assertEqual(seen['kw']['env']['NEST_CACHE'], os.path.join(self.d, 'cache'))
         J = json.load(open(os.path.join(self.d, jid, 'job.json'), encoding='utf-8'))
-        self.assertEqual((J['method'], J['lines'][0]['part']), ('operator', 'Front cover'))
+        self.assertEqual((J['method'], J['lines'][0]['part']), ('repeat_fill', 'Front cover'))
         job = F.jobs()['jobs'][0]
         self.assertEqual((job['id'], job['state'], job['pieces']), (jid, 'running', 2))
 
     def test_waits_for_a_plan_build(self):
         alive = mock.Mock(); alive.poll.return_value = None
         with mock.patch.dict(runner._STATE, proc=alive):
-            with self.assertRaisesRegex(RuntimeError, 'plan is being built'): F.start(self.cfg, [LINE], 'operator')
-        with self.assertRaisesRegex(ValueError, 'nesting method'): F.start(self.cfg, [LINE], 'nope')
+            with self.assertRaisesRegex(RuntimeError, 'plan is being built'): F.start(self.cfg, [LINE])
+        for gone in ('operator', 'hybrid', 'auto', 'nope'):            # ADR 0073: the API refuses a removed method by name
+            with self.assertRaisesRegex(ValueError, 'was removed'): runner.refuse_removed_nest_method(gone)
+        for v in (None, '', 'repeat_fill'): runner.refuse_removed_nest_method(v)
         with mock.patch.object(runner, 'busy', return_value=dict(run=False, sim=True, busy=True)):
-            with self.assertRaisesRegex(RuntimeError, 'what-if runs'): F.start(self.cfg, [LINE], 'operator')
+            with self.assertRaisesRegex(RuntimeError, 'what-if runs'): F.start(self.cfg, [LINE])
 
     def test_done_and_failed_jobs(self):
         for jid, res, log in (('F20261210-100000', dict(totals=dict(sheets=3, pieces=9, placed=9, layouts=2), seconds=12.5, missing=[],
@@ -261,7 +263,7 @@ class FillFromTheWeek(unittest.TestCase):
         got = dict(lines=[dict(LINE, so='S2', mo='MO2', due='2026-12-13'), dict(LINE, mat='SS', mo='MO3', due='2026-12-13')], week=50, note='Filled')
         with mock.patch.object(F, 'ROOT', d), mock.patch.dict(F._JOB, id=None, proc=None, started=None), mock.patch.object(runner, 'NEST_CACHE_DIR', d), \
              mock.patch.object(subprocess, 'Popen', P), mock.patch.dict(runner._STATE, proc=None), mock.patch.object(F, 'fill_lines', return_value=got) as fill:
-            jid = F.start(dict(python=sys.executable, engine_dir=d, library_root=d), [LINE], 'operator', None, ['MO1'])['id']
+            jid = F.start(dict(python=sys.executable, engine_dir=d, library_root=d), [LINE], None, ['MO1'])['id']
         fill.assert_called_once_with(mock.ANY, 'week', ['MO1'])
         J = json.load(open(os.path.join(d, jid, 'job.json'), encoding='utf-8'))
         self.assertEqual((J['fill']['horizon'], [x['mo'] for x in J['fill']['lines']]), ('week', ['MO2']))   # no sheet of stainless: not offered

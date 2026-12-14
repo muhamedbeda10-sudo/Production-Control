@@ -36,7 +36,7 @@ const kpis = { late_units: 0, week_end: "2026-12-10", overflow_units: { CF: 0 },
 const perDay = [{ day: "05-Dec Sat", date: "2026-12-05", complete_sets: 30, units: { CF: 30 }, issued: 8 }, { day: "06-Dec Sun", date: "2026-12-06", complete_sets: 25, issued: 7 }];
 const finished = (methods: string[]) => ({
   compare_id: "C20261204-103000", running: false, params: { start_date: "2026-12-05", lead_days: 4 },
-  rows: methods.map((m, i) => ({ plan_method: m, running: false, kpis, per_day: perDay, nest: { repeat_fill: { sheets: 40 - i, programs: 3, scrap_pct: 12 }, operator: { sheets: 45, programs: 2, scrap_pct: 15 } } })),
+  rows: methods.map((m, i) => ({ plan_method: m, running: false, kpis, per_day: perDay, nest: { sheets: 40 - i, programs: 3, scrap_pct: 12 } })),
 });
 
 describe("compare_plan_methods", () => {
@@ -57,8 +57,8 @@ describe("compare_plan_methods", () => {
     expect(r.ok).toBe(true);
     expect(calls.find((c) => c.url === "/api/compare/start")?.body).toEqual({ demand_id: "D1", start_date: "2026-12-05", first: [], lead_days: 4, per_day_units: null });
     const o = JSON.parse(r.text);
-    expect(o.best).toMatchObject({ plan_method: "fit_nesting", nest_method: "repeat_fill", sheets: 39, why: "fewer sheets (39 vs 40)" });
-    expect(o.combinations).toHaveLength(4);
+    expect(o.best).toMatchObject({ plan_method: "fit_nesting", sheets: 39, why: "fewer sheets (39 vs 40)" });
+    expect(o.ranking.map((c: { plan_method: string; nest_label: string }) => `${c.plan_method} ${c.nest_label}`)).toEqual(["fit_nesting Repeat + fill", "by_model Repeat + fill"]);
     expect(o.methods[0].day).toMatchObject({ day: "06-Dec Sun", complete_sets: 25 });
     // the result is read once, after the light busy polls
     expect(calls.filter((c) => c.url.startsWith("/api/compare/status?id=")).length).toBe(1);
@@ -130,7 +130,7 @@ describe("preview_plan", () => {
     await vi.runAllTimersAsync();
     const r = await p;
     const start = calls.find((c) => c.url === "/api/sim/start")!.body as Record<string, unknown>;
-    expect(start).toMatchObject({ plan_method: "fit_nesting", nest_method: null, scenario: { urgent: [{ model: "B9", CF: 2, so: "URGENT" }], capacity: [{ date: "2026-12-06", units: { CF: 0 } }], shortage: [] } });
+    expect(start).toMatchObject({ plan_method: "fit_nesting", scenario: { urgent: [{ model: "B9", CF: 2, so: "URGENT" }], capacity: [{ date: "2026-12-06", units: { CF: 0 } }], shortage: [] } });
     const o = JSON.parse(r.text);
     expect(o.base.models.map((m: { model: string }) => m.model)).toEqual(["B2", "B1"]);
     expect(o.changes).toEqual([{ kpi: "late_units", base: 0, scenario: 4 }]);

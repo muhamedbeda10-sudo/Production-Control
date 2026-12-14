@@ -9,7 +9,7 @@ import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/Data
 import { Modal } from "@/components/Modal";
 import { Alert, SectionCard, Segmented } from "@/components/primitives";
 import { useToast } from "@/components/Toast";
-import { NEST_METHODS } from "@/components/planner/Methods";
+import { nestTitle } from "@/components/planner/Methods";
 import { LazySheet, modelColors, SheetDefs, SheetLegend, sheetLabel, SheetSvg, sheetTitle } from "@/components/plan/SheetSketch";
 
 // D081 the fast rough nesting of a plan preview (rectangles, seconds): per expected sheet the day, machine, material +
@@ -38,7 +38,7 @@ export function NestPreviewCard({ path }: { path: string }) {
 function PreviewBody({ path, data: d, onDrawn }: { path: string; data: NestPreview; onDrawn: () => void }) {
   const toast = useToast();
   const sheets = useMemo(() => d.sheets ?? [], [d]);
-  const t = d.totals!, m = NEST_METHODS.find((x) => x.id === d.method);
+  const t = d.totals!;
   const pics = !!d.pictures && sheets.length > 0;
   const colors = useMemo(() => modelColors(sheets), [sheets]);
   const [view, setView] = useState<View>("table");
@@ -75,7 +75,7 @@ function PreviewBody({ path, data: d, onDrawn }: { path: string; data: NestPrevi
   const needsDraw = !pics && sheets.length > 0;
   return (
     <SectionCard icon={Gauge} title="Rough nesting (preview)"
-      description={<>{m?.title ?? d.method}: <b className="tabnum">{t.sheets}</b> sheets (true-area bound {t.lower_bound}), scrap {num(t.scrap_pct, 1)}%, {t.programs} programs{t.pulled_pcs ? `, ${t.pulled_pcs} pieces pulled from later days` : ""}{d.seconds != null ? ` · ${num(d.seconds, 0)} s` : ""}. {t.expected_gap.note}.</>}
+      description={<>{nestTitle(d.method)}: <b className="tabnum">{t.sheets}</b> sheets (true-area bound {t.lower_bound}), scrap {num(t.scrap_pct, 1)}%, {t.programs} programs{t.pulled_pcs ? `, ${t.pulled_pcs} pieces pulled from later days` : ""}{d.seconds != null ? ` · ${num(d.seconds, 0)} s` : ""}. {t.expected_gap.note}.</>}
       end={pics ? <Segmented label="View" value={view} onChange={setView} options={VIEWS} /> : undefined}>
       {needsDraw && (drawErr || !d.can_draw
         ? <Alert tone="warn" className="mb-2">{drawErr ?? "This preview was made before the sheet pictures and its inputs are not kept: build the plan again to see the sheets."}</Alert>

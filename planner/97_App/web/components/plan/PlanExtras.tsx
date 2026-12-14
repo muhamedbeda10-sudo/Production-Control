@@ -3,8 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, Check, GitCompareArrows, Hourglass, Info, Loader2, Shapes } from "lucide-react";
-import { api, type BacklogConflict, type BalanceTrimmed, type CutAlreadyRow, type NestMethod, type NestValues, type PlanReplan } from "@/lib/api";
-import { NEST_METHODS } from "@/components/planner/Methods";
+import { api, type BacklogConflict, type BalanceTrimmed, type CutAlreadyRow, type NestValues, type PlanReplan } from "@/lib/api";
 import { useApi, usePoll, type Loaded } from "@/lib/useApi";
 import { durationText } from "@kit/lib/domain/format";
 import { isoDay } from "@/lib/format";
@@ -22,10 +21,9 @@ import { Modal, ModalActions } from "@/components/Modal";
 /** Shown only while the plan has no nesting. The server refuses (400 + message) a plan not built by the app,
  *  built before today, or already nested: that message is shown as it is. D082: nest all the plan's days or only the
  *  chosen ones; D184: each nested day is that day of the week plan (its pull-ahead too), so the nesting walks the week up to
- *  the last day chosen (lighter only for the first days). D080: the nesting method (picked here when
- *  the page does not give one). */
-export function GenerateNesting({ path, nestVals, nestMethod, label = "Generate nesting", className = "btn btn-secondary", run, onRun }: {
-  path: string; nestVals?: NestValues | null; nestMethod?: NestMethod; label?: string; className?: string;
+ *  the last day chosen (lighter only for the first days). The nesting is Repeat + fill, the one way (ADR 0073). */
+export function GenerateNesting({ path, nestVals, label = "Generate nesting", className = "btn btn-secondary", run, onRun }: {
+  path: string; nestVals?: NestValues | null; label?: string; className?: string;
   /** The run this started, kept by the page when this is drawn in one of its tabs (it is forgotten with the tab otherwise). */
   run?: string | null; onRun?: (runId: string) => void;
 }) {
@@ -36,17 +34,15 @@ export function GenerateNesting({ path, nestVals, nestMethod, label = "Generate 
   const [ownRun, setOwnRun] = useState<string | null>(null);
   const started = run ?? ownRun;
   const [picked, setPicked] = useState<string[]>([]);          // [] = every day of the plan
-  const [own, setOwn] = useState<NestMethod>(pv.data?.method ?? "repeat_fill");
   if (!nest.data || nest.data.available) return null;
   if (started) return <BuildRun runId={started} />;
   const days = pv.data?.days ?? [];
-  const method = nestMethod ?? own;
   const toggle = (d: string) => setPicked((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d].sort()));
   const go = async () => {
     setBusy(true);
     try {
       const sub = picked.length && picked.length < days.length ? picked : null;
-      const r = await api.nestPlan(path, nestVals ?? null, method, sub);
+      const r = await api.nestPlan(path, nestVals ?? null, sub);
       (onRun ?? setOwnRun)(r.run_id);
       toast(`Nesting started (${r.run_id})${sub ? ` for ${sub.length} day${sub.length > 1 ? "s" : ""}` : ""}. Its progress shows here.`);
     } catch (e) { toast((e as Error).message, true); }
@@ -63,11 +59,6 @@ export function GenerateNesting({ path, nestVals, nestMethod, label = "Generate 
               onClick={() => toggle(d.date)} title={`Nest ${d.day} (${d.date}); pick several for a range`}>{d.day}</button>
           ))}
         </span>
-      )}
-      {!nestMethod && (
-        <select className="ctl" aria-label="Nesting method" value={own} onChange={(e) => setOwn(e.target.value as NestMethod)}>
-          {NEST_METHODS.map((m) => <option key={m.id} value={m.id} title={m.hint}>{m.title}</option>)}
-        </select>
       )}
       <button type="button" className={className} onClick={go} disabled={busy} title="Build this plan again from the same inputs and the same backlog, with nesting (sheet drawings)">
         {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Shapes size={15} aria-hidden />}{label}{picked.length && picked.length < days.length ? ` (${picked.length} day${picked.length > 1 ? "s" : ""})` : ""}

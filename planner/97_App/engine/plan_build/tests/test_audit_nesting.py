@@ -52,7 +52,7 @@ class AuditNesting(unittest.TestCase):
         self.assertNotEqual(abs(L.symmetric_difference(R).area), 0)
 
     def test_zero_extra_cap(self):
-        s = dict(nest_mode='hybrid_repeat', repeat_extra_max='max(1,3%)', cut_path='off', sheet_limit='zero_extra', issue_cap=1)
+        s = dict(cut_path='off', sheet_limit='zero_extra', issue_cap=1)
         base = dict(name='hybrid', sheets=2, programs=2, net_mm=None)
         c, why = NM.choose(base, [dict(name='unit_repeat_1', sheets=1, programs=1, net_mm=None)], s)
         self.assertEqual(c['name'], 'unit_repeat_1'); self.assertIn('zero_extra', why)

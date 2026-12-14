@@ -9,15 +9,13 @@ import { SHEET_ITEMS } from "@/lib/domain/constants";
 import { normMo, typedMo } from "@/lib/domain/mo";
 import { dateFromDayNumber, dayNumber, factoryToday, isFridayISO, parseISODate, toISODate, MONTH_SHORT, WEEKDAY_SHORT } from "@/lib/domain/dates";
 
-/** The engine's methods the assistant plans and compares with (97_App/core/runner.py OBJECTIVES / NEST_METHODS; Manual has
+/** The engine's plan methods the assistant plans and compares with (97_App/core/runner.py OBJECTIVES; Manual has
  *  its own tools), in its order. ADR 0073: one way to plan, by_model, and the opt-in Fit the nesting. */
 export const PLAN_METHODS = ["by_model", "fit_nesting"] as const;
 /** The automatic plan the Manual plan session sets beside the person's Day layout (Fit the nesting is not one: its
  *  days may pass the day's units, ADR 0067). */
 export const MANUAL_BASE_METHODS = PLAN_METHODS.filter((m) => m !== "fit_nesting");
-export const NEST_METHODS = ["operator", "repeat_fill", "hybrid", "auto"] as const;
 type PlanMethod = (typeof PLAN_METHODS)[number];
-type NestMethod = (typeof NEST_METHODS)[number];
 /** Cutting is due this many days before the oven day (the plant's rule, D067). */
 export const LEAD_DAYS = 4;
 /** The settings of the plan method Fit the nesting as the planner defaults them (ADR 0067; its rule holds them,
@@ -93,9 +91,7 @@ export const PLAN_ASSY = SHEET_ITEMS;
 export const PLAN_METHOD_LABEL: Readonly<Record<string, string>> = {
   by_model: "By model", fit_nesting: "Fit the nesting (sheets a day)",
 };
-export const NEST_METHOD_LABEL: Readonly<Record<NestMethod, string>> = {
-  operator: "Operator", repeat_fill: "Repeat + fill gaps (default)", hybrid: "Full mixed hybrid", auto: "Auto",
-};
+export const NEST_METHOD_LABEL = "Repeat + fill";
 
 export interface PlanDay {
   day: string;
@@ -133,28 +129,27 @@ export interface CompareRow {
   running?: boolean;
   kpis?: PlanKpis;
   per_day?: PlanDay[];
-  nest?: Record<string, { sheets?: number; scrap_pct?: number; programs?: number }> | null;
+  /** The totals of the plan's rough nesting (Repeat + fill); none when it did not run. */
+  nest?: { sheets?: number; scrap_pct?: number; programs?: number } | null;
   error?: string;
 }
 
-/** One plan method x nesting method, with what the plant ranks it on. */
-export interface Combo {
+/** One plan method of a comparison, with what the plant ranks it on. */
+export interface RankedPlan {
   rank: number;
   plan_method: PlanMethod;
-  /** null: the nesting preview did not run for this plan method. */
-  nest_method: NestMethod | null;
   /** Complete sets finished inside the plan week (up to its last working day). */
   week_complete_sets: number;
   late_units: number;
   /** Units that do not fit in the week (carried to next week). */
   overflow_units: number;
-  /** Sheets of the nesting preview (null: the preview did not run). */
+  /** Sheets of the rough nesting (null: it did not run for this plan method). */
   sheets: number | null;
   scrap_pct: number | null;
   programs: number | null;
   avg_set_day: number | null;
 }
-type Unranked = Omit<Combo, "rank">;
+type Unranked = Omit<RankedPlan, "rank">;
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const sumOf = (o: Partial<Record<string, number>> | undefined) => Object.values(o ?? {}).reduce<number>((s, v) => s + (num(v) ?? 0), 0);
@@ -186,42 +181,37 @@ function byRule(r: (typeof RULES)[number], a: Unranked, b: Unranked): number {
   return r.more ? y - x : x - y;
 }
 
-const nestOrder = (m: NestMethod | null) => (m === null ? NEST_METHODS.length : NEST_METHODS.indexOf(m));
-
-function compareCombos(a: Unranked, b: Unranked): number {
+function comparePlans(a: Unranked, b: Unranked): number {
   for (const r of RULES) {
     const d = byRule(r, a, b);
     if (d) return d;
   }
   // a full tie: the engine's method order, so the same results rank the same
-  return PLAN_METHODS.indexOf(a.plan_method) - PLAN_METHODS.indexOf(b.plan_method) || nestOrder(a.nest_method) - nestOrder(b.nest_method);
+  return PLAN_METHODS.indexOf(a.plan_method) - PLAN_METHODS.indexOf(b.plan_method);
 }
 
-/** Every finished plan method x nesting method of a comparison, best first. */
-export function rankCombos(rows: readonly CompareRow[]): Combo[] {
+/** Every finished plan method of a comparison, best first. */
+export function rankPlans(rows: readonly CompareRow[]): RankedPlan[] {
   const out: Unranked[] = [];
   for (const r of rows) {
     if (!r.kpis || !(PLAN_METHODS as readonly string[]).includes(r.plan_method)) continue;
     const k = r.kpis;
-    const base = {
+    // no rough nesting: ranked on the plan alone, never on a sheet count of another kind
+    out.push({
       plan_method: r.plan_method as PlanMethod,
       week_complete_sets: weekDays(r.per_day ?? [], k.week_end).reduce((s, d) => s + (num(d.complete_sets) ?? 0), 0),
       late_units: num(k.late_units) ?? 0,
       overflow_units: sumOf(k.overflow_units),
       avg_set_day: num(k.avg_set_day),
-    };
-    const nest = r.nest ?? {};
-    const methods = NEST_METHODS.filter((m) => nest[m]);
-    // no nesting preview: ranked on the plan alone, never on a sheet count of another kind
-    if (methods.length === 0) out.push({ ...base, nest_method: null, sheets: null, scrap_pct: null, programs: null });
-    for (const m of methods) out.push({ ...base, nest_method: m, sheets: num(nest[m].sheets), scrap_pct: num(nest[m].scrap_pct), programs: num(nest[m].programs) });
+      sheets: num(r.nest?.sheets), scrap_pct: num(r.nest?.scrap_pct), programs: num(r.nest?.programs),
+    });
   }
-  return out.sort(compareCombos).map((c, i) => ({ rank: i + 1, ...c }));
+  return out.sort(comparePlans).map((c, i) => ({ rank: i + 1, ...c }));
 }
 
-/** Why the best combination wins over the next one: the first rule that tells them apart. */
-export function whyFirst(best: Combo, next: Combo | undefined): string {
-  if (!next) return "the only combination that finished";
+/** Why the best plan method wins over the next one: the first rule that tells them apart. */
+export function whyFirst(best: RankedPlan, next: RankedPlan | undefined): string {
+  if (!next) return "the only plan method that finished";
   const r = RULES.find((x) => byRule(x, best, next) !== 0);
   return r ? `${r.says} (${best[r.key] ?? "?"} vs ${next[r.key] ?? "?"})` : "a tie on every measure — the engine's method order decides";
 }

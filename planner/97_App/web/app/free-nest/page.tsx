@@ -2,7 +2,7 @@
 
 import { memo, useMemo, useState } from "react";
 import { ClipboardList, FileDown, History, Image as ImageIcon, Layers, ListPlus, PackagePlus, Plus, Shapes, Trash2, X } from "lucide-react";
-import { api, urls, type FreeBlock, type FreeFill, type FreeJob, type FreeLine, type FreeOrder, type FreeOrderPart, type FreeResult, type NestMethod } from "@/lib/api";
+import { api, urls, type FreeBlock, type FreeFill, type FreeJob, type FreeLine, type FreeOrder, type FreeOrderPart, type FreeResult } from "@/lib/api";
 import { useApi, usePoll, useStored } from "@/lib/useApi";
 import { num, pct, stamp } from "@/lib/format";
 import { addLines, countValue, leftWords, lineKey, MAX_QTY, MAX_UNITS, ordersMatching, partLine, unitLines } from "@/lib/freeNest";
@@ -11,7 +11,7 @@ import { RunBadge } from "@/components/Badge";
 import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/DataTable";
 import { Meter, utilColor } from "@/components/Meter";
 import { Alert, Button, Checkbox, EmptyState, Field, FormError, IconButton, Input, Kpi, KpiStrip, Ltr, PageSection, PageTitle, SectionCard, Select } from "@/components/primitives";
-import { NestMethodPicker } from "@/components/planner/Methods";
+import { nestTitle } from "@/components/planner/Methods";
 import { DxfLink, ShotLightbox, ShotThumbs, type Shot } from "@/components/plan/NestShots";
 
 // Free nesting (#378, ADR 0039): Bodor parts and quantities nested without a weekly plan, with the plan's own rows of each
@@ -21,7 +21,6 @@ import { DxfLink, ShotLightbox, ShotThumbs, type Shot } from "@/components/plan/
 // job's sheets is filled from this week's plan, nearest due date first (core/free_nest.fill_lines, nesting.fill_free).
 export default function FreeNesting() {
   const [lines, setLines] = useStored<FreeLine[]>("free-nest-lines", []);
-  const [method, setMethod] = useStored<NestMethod>("free-nest-method", "repeat_fill");
   const [fill, setFill] = useStored<FreeFill>("free-nest-fill", "week");
   const [mos, setMos] = useStored<string[]>("free-nest-mos", []);      // the orders the list came from: never their own filler
   const jobs = useApi("free-jobs", api.freeJobs);
@@ -35,7 +34,7 @@ export default function FreeNesting() {
 
   const start = async () => {
     setBusy(true); setErr(null);
-    try { const r = await api.freeStart(lines, method, fill, mos); setOpen(r.id); jobs.reload(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    try { const r = await api.freeStart(lines, fill, mos); setOpen(r.id); jobs.reload(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   const pieces = lines.reduce((a, l) => a + l.qty, 0);
 
@@ -49,7 +48,6 @@ export default function FreeNesting() {
           <LinesGrid lines={lines} onChange={(l) => { setLines(l); if (!l.length) setMos([]); }} />
         </div>
         <div className="mt-3 flex flex-wrap items-end gap-3">
-          <NestMethodPicker value={method} onChange={setMethod} />
           <Field label="Fill the free space" layout="stack" note={fill === "week" ? "Nearest due date first, same material, thickness and sheet; never an extra sheet" : undefined}>
             <Select value={fill} onChange={(e) => setFill(e.target.value as FreeFill)} className="w-60">
               <option value="week">From this week&apos;s plan</option>
@@ -258,7 +256,7 @@ const Result = memo(function Result({ id }: { id: string }) {
   if (r.error) return <ErrorState title="Could not read this free nesting" detail={r.error} onRetry={r.reload} />;
   if (!R) return <TableSkeleton rows={4} cols={6} />;
   return (
-    <PageSection title={<>Result <Ltr className="text-brand-ink">{R.id}</Ltr></>} description={`${R.lines.length} lines · method ${R.method} · ${durationText(R.seconds * 1000)}`}
+    <PageSection title={<>Result <Ltr className="text-brand-ink">{R.id}</Ltr></>} description={`${R.lines.length} lines · ${nestTitle(R.method)} · ${durationText(R.seconds * 1000)}`}
       end={R.all_dxf ? <a className="btn btn-primary btn-sm" href={urls.download(R.all_dxf)} download title="Every layout as a cut-ready DXF + index.csv"><FileDown size={14} aria-hidden />All DXF (ZIP)</a> : undefined}>
       <div className="space-y-4">
         <KpiStrip tight label="Free nesting totals">

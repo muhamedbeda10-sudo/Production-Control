@@ -195,7 +195,7 @@ describe("propose_build_manual_plan", () => {
     expect(await build.execute({ session_id: SID }, ctx.user, p.snapshot)).toContain("R20261212-101500");
     expect(calls.find((c) => c.url === "/api/run/start")?.body).toEqual({
       demand_id: "D1", start_date: "2026-12-13", first: [], tracker_id: null, lead_days: 4, sheet: null,
-      per_day_units: null, scenario: null, nest_settings: null, nesting: false, plan_method: "manual", nest_method: "repeat_fill", manual_days: layout,
+      per_day_units: null, scenario: null, nest_settings: null, nesting: false, plan_method: "manual", manual_days: layout,
     });
   });
 });
@@ -227,12 +227,13 @@ describe("propose_batch_sizes and propose_nest_days", () => {
     mtime = 1_700_000_500;
     expect(await batch.recheck!({ path }, p.snapshot)).toMatch(/built again/);
   });
-  it("nest: only the plan's own days; approved, the days and the method go to Generate nesting", async () => {
+  it("nest: only the plan's own days; approved, the days go to Generate nesting (Repeat + fill, the one way)", async () => {
     const nest = action("propose_nest_days");
     expect(await nest.prepare({ path, days: ["2026-12-15"] }, ctx)).toMatch(/2026-12-15 is not a day of this plan/);
-    const p = (await nest.prepare({ path, days: ["2026-12-13"], nest_method: "operator" }, ctx)) as Proposal;
+    const p = (await nest.prepare({ path, days: ["2026-12-13"] }, ctx)) as Proposal;
     expect(p.title).toBe("Nest 2026-12-13 of W50");
-    await nest.execute({ path, days: ["2026-12-13"], nest_method: "operator" }, ctx.user, p.snapshot);
-    expect(calls.find((c) => c.url === "/api/plan/nest")?.body).toEqual({ path, days: ["2026-12-13"], nest_method: "operator" });
+    expect(p.changes.find((c) => c.label === "Nesting")?.after).toBe("Repeat + fill");
+    await nest.execute({ path, days: ["2026-12-13"] }, ctx.user, p.snapshot);
+    expect(calls.find((c) => c.url === "/api/plan/nest")?.body).toEqual({ path, days: ["2026-12-13"] });
   });
 });

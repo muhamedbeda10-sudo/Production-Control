@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Boxes, CalendarClock, FileSpreadsheet, Flag, ListOrdered, Target, Terminal } from "lucide-react";
-import { api, ApiError, type BuildDays, type NestMethod, type PlanMethod, type RunRow, type RunStatus, type Scenario } from "@/lib/api";
+import { api, ApiError, type BuildDays, type PlanMethod, type RunRow, type RunStatus, type Scenario } from "@/lib/api";
 import { useApi, useNextWorkDay, usePoll } from "@/lib/useApi";
 import { isFriday, modeText, stamp } from "@/lib/format";
 import { planHref } from "@/lib/plan";
@@ -15,7 +15,7 @@ import { NestOptions } from "@/components/NestSettingsCard";
 import type { NestValues } from "@/lib/api";
 import { DayLimit, dayUnitsBody, dayUnitsValid, defaultDayUnits, DemandPicker, DemandPreviewView, LeadDays, leadValid, PriorityPicker, StartDate, TrackerPicker, WeekSheetPicker, WeeklyPlanNote } from "@/components/planner/Inputs";
 import { MethodCompare } from "@/components/planner/ObjectiveCompare";
-import { BuildDaysPicker, buildDaysValid, FIT_DEFAULT, FIT_INVALID, FitSettingsPicker, fitValid, NestMethodPicker, PlanMethodPicker } from "@/components/planner/Methods";
+import { BuildDaysPicker, buildDaysValid, FIT_DEFAULT, FIT_INVALID, FitSettingsPicker, fitValid, PlanMethodPicker } from "@/components/planner/Methods";
 import { FitPicksPicker } from "@/components/planner/FitPicks";
 import { fitBody, fitPicksProblem, keepPicks, orderLines } from "@/lib/fitPicks";
 import { NestPreviewCard } from "@/components/plan/NestPreviewCard";
@@ -29,9 +29,6 @@ import { CapacitySummary } from "@/components/plan/PlanCapacity";
 import { GenerateNesting } from "@/components/plan/PlanExtras";
 
 
-// D080: the nesting method sets these engine switches, so they are not offered twice
-const NEST_HIDDEN = ["nest_mode", "repeat_extra_max"];
-
 export default function NewPlan() {
   const [demandId, setDemandId] = useState("");
   const [sheet, setSheet] = useState(""); // weekly plan workbook: WEEK-nn sheet ("" = newest)
@@ -43,13 +40,10 @@ export default function NewPlan() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address after mount (static page)
     if (new URLSearchParams(window.location.search).get("method") === "manual") setPlanMethod("manual");
   }, []);
-  const [nestMethod, setNestMethod] = useState<NestMethod>("repeat_fill");
   // ADR 0067: the settings of Fit the nesting go with that method only (the server refuses them with another)
   const [fit, setFit] = useState(FIT_DEFAULT);
   const fitOn = planMethod === "fit_nesting";
   const [buildDays, setBuildDays] = useState<BuildDays>({ mode: "week" });
-  const pickMethods = (p: PlanMethod, n: NestMethod) => { setPlanMethod(p); setNestMethod(n); };
-  const NEST_HIDE = NEST_HIDDEN;
   const [first, setFirst] = useState<string[]>([]);
   const [firstFor, setFirstFor] = useState("");
   const defStart = useNextWorkDay();
@@ -112,7 +106,7 @@ export default function NewPlan() {
   const [manual, setManual] = useState<{ key: string; layout: Layout } | null>(null);
   const manualDays = planMethod === "manual" && manual?.key === manualFor ? manual.layout : null;
   const body = { demand_id: demandId, start_date: start, first, tracker_id: trackerId || null, lead_days: leadDays, sheet: sheet || null,
-    per_day_units: dayUnitsBody(dayUnits), plan_method: planMethod, nest_method: nestMethod, build_days: buildDays,
+    per_day_units: dayUnitsBody(dayUnits), plan_method: planMethod, build_days: buildDays,
     ...(manualDays ? { manual_days: manualDays } : {}), ...(fitOn ? { fit: fitBody(fit) } : {}) };
   const autoKey = demandId && preview.data?.ok && start && !fri && leadValid(leadDays) && dayUnitsValid(dayUnits) && buildDaysValid(buildDays) && !pending.length
     && (planMethod !== "manual" || manualDays) && !fitBad ? JSON.stringify([body, applied]) : null;
@@ -194,15 +188,14 @@ export default function NewPlan() {
       </SectionCard>
 
       <div className="grid grid-cols-1 gap-3 sm:gap-4 xl:grid-cols-2 items-start">{/* one column that cannot grow past the screen: a wide table scrolls inside its card */}
-        <SectionCard icon={Target} title="2. Plan method, nesting method and days" description="Every method keeps the hard rules: 30 of each assembly per day, nothing after its due day, TN + TC of one MO on the same day, one week, backlog first. Fit the nesting is the one exception: it cuts later units ahead over the 30, and its sheets a day can move a set later (both listed on the plan).">
+        <SectionCard icon={Target} title="2. Plan method and days" description="Every method keeps the hard rules: 30 of each assembly per day, nothing after its due day, TN + TC of one MO on the same day, one week, backlog first. Fit the nesting is the one exception: it cuts later units ahead over the 30, and its sheets a day can move a set later (both listed on the plan).">
           <div className="space-y-3">
             <PlanMethodPicker value={planMethod} onChange={setPlanMethod} />
             {fitOn && <FitSettingsPicker value={fit} onChange={setFit} />}
-            <NestMethodPicker value={nestMethod} onChange={setNestMethod} />
             <BuildDaysPicker value={buildDays} onChange={setBuildDays} />
-            <MethodCompare plan={planMethod} nest={nestMethod} onPick={pickMethods}
+            <MethodCompare plan={planMethod} onPick={setPlanMethod}
               blocked={simBlocked}
-              body={demandId && preview.data?.ok && dayUnitsValid(dayUnits) ? { demand_id: demandId, start_date: start, first, tracker_id: trackerId || null, lead_days: leadDays, sheet: sheet || null, per_day_units: dayUnitsBody(dayUnits), nest_method: nestMethod, ...(fitValid(fit) ? { fit: fitBody(fit, fitOn) } : {}) } : null} />
+              body={demandId && preview.data?.ok && dayUnitsValid(dayUnits) ? { demand_id: demandId, start_date: start, first, tracker_id: trackerId || null, lead_days: leadDays, sheet: sheet || null, per_day_units: dayUnitsBody(dayUnits), ...(fitValid(fit) ? { fit: fitBody(fit, fitOn) } : {}) } : null} />
           </div>
         </SectionCard>
         <div className="flex flex-col gap-3 sm:gap-4">
@@ -254,9 +247,9 @@ export default function NewPlan() {
 
       <SectionCard icon={Boxes} title="6. Nesting" description="The same plan again with sheet drawings (same inputs, same backlog, same days). Optional here: the plan can be accepted first and nested after, from its Nesting tab.">
         <div className="space-y-3">
-          <NestOptions value={nestVals} onChange={setNestVals} disabled={!doneRun?.excel} hide={NEST_HIDE} />
+          <NestOptions value={nestVals} onChange={setNestVals} disabled={!doneRun?.excel} />
           <div className="run-bar pt-3 border-t flex flex-wrap items-center gap-3">
-            {doneRun?.excel ? <GenerateNesting path={doneRun.excel} nestVals={nestVals} nestMethod={nestMethod} label="Generate nesting for this plan" className="btn btn-primary btn-lg" /> : (
+            {doneRun?.excel ? <GenerateNesting path={doneRun.excel} nestVals={nestVals} label="Generate nesting for this plan" className="btn btn-primary btn-lg" /> : (
               <button type="button" className="btn btn-primary btn-lg" disabled><Boxes size={17} aria-hidden />Generate nesting for this plan</button>
             )}
             {doneRun?.excel && <Link className="btn btn-secondary" href={planHref(doneRun.excel)}>Open the plan<ArrowRight size={14} aria-hidden /></Link>}
