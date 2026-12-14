@@ -47,7 +47,10 @@ export const ACTIONS = {
   "partsMap.edit": { label: "Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Admin › Planning library › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
   "trace.read": { label: "Read Trace: an order's papers, placements and figures, explained", screen: "/trace" },
   "orders.read": { label: "Read the Orders Registry: the plan orders and their customers", screen: "/orders" },
+  "closeout.write": { label: "Change Closing rows: the ERP MO typed, the status, a note (the rows' line Closing key; the API's propose_closing_rows)", screen: "/closeout" },
   "closeout.read": { label: "Read Closing: the orders' closing status and notes (the assistant's closing reads)", screen: "/closeout" },
+  "shifts.noProduction": { label: "Tick or untick a department shift's No production on Shifts (the department's attendance right; the API's propose_no_production)", screen: "/shifts" },
+  "shifts.stops": { label: "Record or end a machine stop on Shifts (the department's shift key; the API's propose_machine_stop / propose_stop_end)", screen: "/shifts" },
   "shifts.read": { label: "Read Shifts: the attendance and the machines' stops (the assistant's shift reads)", screen: "/shifts" },
   // ---- Planning (the cutting planner, TR) ----
   "planning.read": { label: "Open Planning (the TR cutting planner's own screens, through the app)", screen: "/planning" },

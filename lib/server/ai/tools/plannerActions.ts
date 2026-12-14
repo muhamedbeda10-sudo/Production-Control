@@ -1,5 +1,8 @@
 import "server-only";
 import { UserError } from "@/lib/server/errors";
+import { prisma } from "@/lib/db";
+import { actorOf } from "@/lib/server/access";
+import { importPlannerPlan, planImportText } from "@/lib/server/cutPlan";
 import { planner, plannerAcceptRefusal, plannerAccepted, plannerBadNestDays, plannerPost, plannerReplan } from "@/lib/server/plannerApi";
 import { engineDayLabel, fitRefusal, LEAD_DAYS, NEST_METHOD_LABEL, PLAN_METHODS, PLAN_METHOD_LABEL, planLineText, releasePasses, type FitSettings } from "@/lib/domain/plannerAdvice";
 import { layoutDays, layoutKey, tidyLayout } from "@/lib/domain/dayLayout";
@@ -158,6 +161,32 @@ const acceptPlan: ActionDef<{ path: string }> = {
     // ADR 0072: a re-plan comes onto the machines on its first day, not before (the plan it re-planned keeps the day before)
     const machines = snapshot.replan_first_day ? ` It is a re-plan: bring it onto the machines (Machine plan → From Planning) on ${String(snapshot.replan_first_day)}, its first day, not before.` : "";
     return `Accepted by ${by.name}: ${r.recorded ?? 0} rows of units recorded as the open demand, ${r.carried ?? 0} backlog rows carried${conflicts}.${machines}`;
+  },
+};
+
+// ---------------------------------------------------------------- #633 an accepted plan onto the machines
+
+const planOnMachines: ActionDef<{ path: string }> = {
+  name: "propose_plan_on_machines", title: "Bring a plan onto the machines", access: "machinePlan.import",
+  description: "PROPOSE bringing an ACCEPTED plan into the Machine plan (TR), as Machine plan → From Planning does: its lines go on the machines of their plan codes, and the older plans of its days are closed (their cut pieces carried). A re-plan comes in only after the day the plan it re-planned keeps. It changes nothing by itself: it shows the person an approval card; brought in only when they tap Approve, as them.",
+  schema: { type: "object", additionalProperties: false, required: ["path"], properties: { path: PATH } },
+  async prepare(input) {
+    const p = await builtPlan(input.path);
+    if (typeof p === "string") return p;
+    if ((await plannerAccepted(input.path)) !== true) return "Only an accepted plan comes onto the machines: accept it first (propose_accept_plan).";
+    const on = await prisma.cutPlan.findFirst({ where: { plannerPath: input.path }, select: { active: true } });
+    if (on?.active) return `${p.name} is on the machines already.`;
+    return {
+      title: `Bring ${p.name} onto the machines`,
+      summary: "As Machine plan → From Planning: its lines on their machines, the papers tick them; older plans of its days are closed (read-only).",
+      changes: [{ label: "Machine plan", before: on ? "taken off before" : "not on the machines", after: p.name }],
+      risk: "high",
+      snapshot: { mtime: p.mtime },
+    };
+  },
+  recheck: planUnchanged,
+  async execute(input, by) {
+    return `${planImportText(await importPlannerPlan(input.path, actorOf(by).name))} — by ${by.name} through the API.`;
   },
 };
 
@@ -347,4 +376,4 @@ const nestDays: ActionDef<NestInput> = {
   },
 };
 
-export const PLANNER_ACTION_TOOLS = [proposeTool(buildPlan), proposeTool(acceptPlan), proposeTool(replanPlan), proposeTool(buildManualPlan), proposeTool(batchSizes), proposeTool(nestDays)] as const;
+export const PLANNER_ACTION_TOOLS = [proposeTool(buildPlan), proposeTool(acceptPlan), proposeTool(replanPlan), proposeTool(planOnMachines), proposeTool(buildManualPlan), proposeTool(batchSizes), proposeTool(nestDays)] as const;

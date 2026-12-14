@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { action } from "@/lib/server/action";
-import { importPlannerPlan, plannerPlans, removeMachinePlan, rematchMachines } from "@/lib/server/cutPlan";
+import { importPlannerPlan, planImportText, plannerPlans, removeMachinePlan, rematchMachines } from "@/lib/server/cutPlan";
 import { noInput } from "@/lib/schemas/common";
 import { bringInPlanSchema, machinePlanSchema } from "@/lib/schemas/cutPlan";
 
@@ -19,14 +19,7 @@ export const listPlannerPlans = action(noInput, IMPORT, () => plannerPlans(), "r
 export const bringInPlan = action(bringInPlanSchema, IMPORT, async ({ path }, { user }) => {
   const r = await importPlannerPlan(path, user.name ?? null);
   refresh();
-  const parts = [`${r.lines} line(s) on the machines`];
-  if (r.skipped) parts.push(`${r.skipped} row(s) without a day, machine or pieces left out`);
-  if (r.missing.length) parts.push(`no machine set up for ${r.missing.join(", ")} — give a machine that plan code on Plant setup`);
-  if (r.inactive.length) parts.push(`the machine with plan code ${r.inactive.join(", ")} is deactivated — activate it on Plant setup`);
-  if (r.replaced.length) parts.push(`replaces ${r.replaced.join(", ")} (closed, read-only)`);
-  if (r.carriedPcs) parts.push(`${r.carriedPcs} piece(s) already cut there count on its lines`);
-  if (r.aheadPcs) parts.push(`${r.aheadPcs} piece(s) cut there are not in this plan (ahead)`);
-  return parts.join(" · ");
+  return planImportText(r);
 }, "bring the plan in");
 
 export const matchMachines = action(machinePlanSchema, IMPORT, async ({ planId }) => {
