@@ -23,6 +23,8 @@ export const FILTER_PARAMS = {
   // the Log's Machine output and MTR views (#454, #456); their period is ?from=&to= (the date filter's own)
   machines: { q: "q", line: "lineOf", machine: "machine", stage: "stage" },
   mtr: { q: "q", gone: "gone" },
+  // the Log's Data quality view (brief phase 4); its view is ?view=
+  quality: { q: "q", source: "source", severity: "severity", line: "lineOf" },
   // Trace's landing: the active BoMs (#536)
   trace: { q: "q", state: "state", plan: "in" },
   // the Dashboard's Management report (#511); its day is ?day= (the date filter's own)

@@ -16,7 +16,7 @@ import type { SearchPage } from "./globalSearch";
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
   | "dashboard" | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
-  | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "machineOutput" | "mtr" | "management"
+  | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "machineOutput" | "mtr" | "quality" | "management"
   | "shifts" | "attendance" | "stops"
   | "admin" | "plant" | "library" | "database" | "users" | "flags" | "history";
 
@@ -132,9 +132,10 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     page({ id: "trace", href: "/trace", label: "Trace", icon: "trace", title: "An order or a code, stage by stage", open: a.canSee("/trace"), on: under("/trace") }),
     // the Log's three views (#454, #456): the papers day by day, what each machine made part by part, the MTR rows
     page({ id: "log", label: "Log", icon: "log", views: [
-      { href: "/log", label: "Recorded", full: "Log", icon: "log", title: "Everything recorded, day by day: the papers, the production, the attendance", open: a.canSee("/log"), on: under("/log") && !under("/log/machines") && !under("/log/mtr") },
+      { href: "/log", label: "Recorded", full: "Log", icon: "log", title: "Everything recorded, day by day: the papers, the production, the attendance", open: a.canSee("/log"), on: under("/log") && !under("/log/machines") && !under("/log/mtr") && !under("/log/quality") },
       { href: "/log/machines", label: "Machine output", full: "Machine output", icon: "machineOutput", title: "What each machine made over a period, part by part (Parts #)", open: a.canSee("/log"), on: under("/log/machines") },
       { href: "/log/mtr", label: "MTR", full: "MTR deliveries", icon: "mtr", title: "The MTR rows the hourly sync takes from the MTR sheet, and its runs", open: a.canSee("/log"), on: under("/log/mtr") },
+      { href: "/log/quality", label: "Data quality", full: "Data quality", icon: "quality", title: "What needs correcting in the records: each source's health, the issues and the engine's reconciliation", open: a.canSee("/log"), on: under("/log/quality") },
     ] }),
   ];
 
