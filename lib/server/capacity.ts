@@ -1,8 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { cache } from "react";
-import { factoryDayISO, factoryToday, serialOf } from "@/lib/domain/dates";
-import { parseWorkerSections, workerDepts } from "@/lib/domain/workers";
+import { factoryDayISO, serialOf } from "@/lib/domain/dates";
 import {
   CAP_POOLS, DEFAULT_KVA, dailyCapacity, poolLabel, lvOrderDemand, setupGaps, simulateLoad, splitCodes, trOrderDemands, whatIfDemands,
   type CapDemand, type CapModel, type CapPool, type DailyResult, type MixLine, type SimInput, type SimResult,
@@ -15,7 +14,7 @@ import type { Cell } from "@/lib/tracking/engine";
 import { commonKvaOf, dayManHours, type DayLabour, lvCapacityOrder, measuredManHours, trCapacityOrder, weeklyKey, weeklyOfMos } from "@/lib/tracking/capacityFeed";
 import { boxLineOf } from "@/lib/domain/lv";
 import { getCurrentUser, hiddenTabsOf } from "./auth";
-import { getSettings, getShiftHours } from "./data";
+import { getShiftHours } from "./data";
 import { planningKeyOk } from "./planningKey";
 import { engineDueDays, engineTracker, trackingInputs } from "./tracking";
 import { moKey } from "@/lib/tracking/engine";
@@ -24,18 +23,6 @@ import { moKey } from "@/lib/tracking/engine";
 // of Plant setup and the capacity tables, the day's mix, and the open orders
 // as demand. The maths is lib/domain/capacity.ts; the screen and the API the
 // assistant calls both come through here.
-
-/** The labour pools' head counts: active workers not on vacation, by the
- *  department their sections roll up to. */
-async function headcounts(todayStart: Date): Promise<Map<string, number>> {
-  const workers = await prisma.worker.findMany({
-    where: { active: true, OR: [{ vacationUntil: null }, { vacationUntil: { lt: todayStart } }] },
-    select: { depts: true },
-  });
-  const out = new Map<string, number>();
-  for (const w of workers) for (const d of workerDepts(parseWorkerSections(w.depts))) out.set(d, (out.get(d) ?? 0) + 1);
-  return out;
-}
 
 /** Each pool's measured man-hours a day: the engine's attendance (the papers read and the days typed on Shifts), the
  *  mean of its last recorded days (lib/tracking/capacityFeed.ts measuredManHours). */
@@ -52,15 +39,12 @@ async function onAttendance<T>(dayISO: string, count: (att: readonly (readonly C
 
 /** Request-cached: the page and its daily view read it once. */
 export const loadCapacityModel = cache(async (): Promise<CapModel> => {
-  const today = factoryToday();
-  const [centers, machines, items, labourRows, heads, meas, settings, finRates, lineTargets] = await Promise.all([
+  const [centers, machines, items, labourRows, meas, finRates, lineTargets] = await Promise.all([
     prisma.workCenter.findMany({ orderBy: [{ sortOrder: "asc" }, { id: "asc" }], select: { id: true, code: true, name: true, dept: true } }),
     prisma.machine.findMany({ orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     prisma.capItem.findMany({ orderBy: [{ line: "desc" }, { sortOrder: "asc" }, { id: "asc" }], include: { steps: { orderBy: [{ seq: "asc" }, { id: "asc" }] } } }),
     prisma.capLabour.findMany(),
-    headcounts(today),
     measured(),
-    getSettings(),
     prisma.libFinRate.findMany({ orderBy: { ord: "asc" } }),
     prisma.lineTarget.findMany({ select: { line: true, perDay: true } }),
   ]);
@@ -73,8 +57,6 @@ export const loadCapacityModel = cache(async (): Promise<CapModel> => {
       pool,
       mhPerDay: labourRows.find((l) => l.pool === pool)?.mhPerDay ?? null,
       measured: meas.get(pool) ?? null,
-      headcount: heads.get(pool) ?? 0,
-      shiftHours: settings.shiftShortH,
     })),
     // ADR 0043 step 5: the fin machine's rate by kVA is the planning library's, as the planner reads it
     fin: finRates.length ? {

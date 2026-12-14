@@ -130,10 +130,6 @@ export interface CapLabourIn {
   mhPerDay: number | null;
   /** The attendance's average man-hours a day over its last recorded days (the engine's rows), or null. */
   measured: number | null;
-  /** Active workers of the pool. */
-  headcount: number;
-  /** The day shift's hours (Settings). */
-  shiftHours: number;
   /** The man-hours of one day's attendance, when the capacity is read for that day (#531): they replace every other
    *  figure; none = the pool's usual figure. */
   day?: number | null;
@@ -188,7 +184,7 @@ export function machineHoursPerDay(m: CapMachineIn): number {
   return m.active ? Math.max(0, m.units) * machineDayHours(m) : 0;
 }
 
-export type LabourBasis = "day" | "set" | "measured" | "headcount" | "none";
+export type LabourBasis = "day" | "set" | "measured" | "none";
 
 /** A labour pool's man-hours a day and where the figure comes from (a day's own attendance first, when one is read). */
 export function labourHoursPerDay(l: CapLabourIn | undefined): { hours: number; basis: LabourBasis } {
@@ -196,7 +192,6 @@ export function labourHoursPerDay(l: CapLabourIn | undefined): { hours: number; 
   if (l.day !== undefined && l.day !== null && l.day >= 0) return { hours: l.day, basis: "day" };
   if (l.mhPerDay !== null && l.mhPerDay >= 0) return { hours: l.mhPerDay, basis: "set" };
   if (l.measured !== null && l.measured > 0) return { hours: l.measured, basis: "measured" };
-  if (l.headcount > 0 && l.shiftHours > 0) return { hours: l.headcount * l.shiftHours, basis: "headcount" };
   return { hours: 0, basis: "none" };
 }
 
