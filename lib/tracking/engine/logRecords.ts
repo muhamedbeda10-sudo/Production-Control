@@ -4,7 +4,7 @@
 import { addTo, blank, ceil, col, eq, isNum, lc, stableSort, str, trimS, type Cell } from "./values";
 import { MB_PRESS, PLAN, SHOT, isWStep, planStageOf, type Line } from "./layout";
 import { invalidComponents } from "../../domain/rules/mapIntegrity";
-import { MB_PIECES } from "../../domain/rules/meterBoxPieces";
+import { MB_PIECES, mbKindOfProduct, mbPiecesOfPlanPart, type MbKind } from "../../domain/rules/meterBoxPieces";
 import { productionRecords } from "./inputs/tables";
 import { moKey, partNos } from "./inputs/text";
 import { mapFor, numsOf, slotOf } from "./stages";
@@ -38,7 +38,10 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
 
   const moIdx: Record<string, Order | null> = {}, fgBoms: Record<string, Record<string, string>> = {}, bomFgs: Record<string, Record<string, Cell>> = {};
   const bomOpenFg: Record<string, Cell> = {}; // a BoM's FG for a row that names the BoM alone: the FG of its first open order in the queue (ADR 0092)
+  const fgKind: Record<string, MbKind | null> = {}; // a meter box FG's kind by its plan product (DMB / SMB): the pieces a kind takes apart (ADR 0093)
+  const kindOf = (o: Order) => mbKindOfProduct(str(col(o.row, PLAN.MB.product)));
   orders.forEach(function (o) {
+    if (o.tab === 'MB' && !blank(o.fg) && !(lc(str(o.fg)) in fgKind)) fgKind[lc(str(o.fg))] = kindOf(o);
     const P = PLAN[o.tab], m = moKey(col(o.row, P.mo));
     o.bom = o.tab === 'TX' ? trimS(col(o.row, P.bom as number)) : '';
     if (o.bom) { (fgBoms[lc(str(o.fg))] = fgBoms[lc(str(o.fg))] || {})[lc(o.bom)] = o.bom; (bomFgs[lc(o.bom)] = bomFgs[lc(o.bom)] || {})[lc(str(o.fg))] = o.fg; }
@@ -63,7 +66,7 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
   function partsLabel(part: Cell, nos: number[]) { return nos.map(function (n) { const nm = legName[lc(str(part) + '|' + n)]; return nm ? n + ' ' + nm : String(n); }).join(' · '); }
   function isOk(i: number) { return logIJ[i][0].charAt(0) === '✓'; }
   // Meter-box parts made as several pieces per box (lib/domain/rules/meterBoxPieces.ts): Log qty is pieces, plans count boxes.
-  const MB_CUT_PCS: Record<string, number> = Object.fromEntries(MB_PIECES.map((p) => [lc(p.planPart), p.perBox]));
+  const MB_CUT_PARTS = new Set(MB_PIECES.map((p) => lc(p.planPart)));
   const PCS_R0 = 4; // the first row of the Pieces tab's view (format-scripts/pieces_setup.py, RS_VIEWS_ 'PC')
   const wholeU: Record<string, [number, number][]> = {}; // whole units per part-level bucket, filled with the stage figures
 
@@ -120,8 +123,8 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
         const bk = [x.map ? '' : 'NM', x.pinMO ? 'MO:' + x.pinMO : (x.pinBOM ? 'BOM:' + x.pinBOM : 'FG:' + lc(str(E))), lc(str(x.stage)), lc(str(F))].join('|');
         if (!pBuckets[bk]) { pBuckets[bk] = { rows: [], map: x.map || {}, fg: E, stage: x.stage, part: F, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, model: x.model, ref: x.order ? str(col(x.order.row, PLAN[x.order.tab].mo)) : x.model, ...(x.order ? { order: x.order } : {}) }; pBucketList.push(bk); }
         pBuckets[bk].rows.push(i);
-      } else if (Jl === 'MB' && MB_CUT_PCS[lc(str(F))]) { // papers count pieces at every stage, the plan counts boxes (Beda 06-12: hinge covers bent / welded in pcs)
-        x.pcsPerUnit = MB_CUT_PCS[lc(str(F))];
+      } else if (Jl === 'MB' && MB_CUT_PARTS.has(lc(str(F)))) { // papers count pieces at every stage, the plan counts boxes (Beda 06-12: hinge covers bent / welded in pcs)
+        x.pcsPerUnit = mbPiecesOfPlanPart(F, x.order && x.order.tab === 'MB' ? kindOf(x.order) : fgKind[lc(str(E))] ?? null); // a Single box: one glass holder (ADR 0093)
         const ck = ['CV', x.pinMO ? 'MO:' + x.pinMO : (x.pinBOM ? 'BOM:' + x.pinBOM : 'FG:' + lc(str(E))), lc(str(x.stage)), lc(str(F))].join('|');
         if (!pBuckets[ck]) { pBuckets[ck] = { rows: [], map: { 1: { pcs: x.pcsPerUnit } }, conv: x.pcsPerUnit, fg: E, stage: x.stage, part: F, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, model: x.model, ref: '' }; pBucketList.push(ck); }
         pBuckets[ck].rows.push(i);
@@ -225,5 +228,5 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
   });
   const partStages: Record<string, true> = {}; // plan tab | stage | component recorded by Parts # (#474): the Details tab lists its whole map
   pBucketList.forEach(function (bk) { const b = pBuckets[bk]; if (bk.indexOf('NM|') !== 0 && !b.conv) partStages[lc(lineGrp(b.line) + '|' + str(b.stage) + '|' + str(b.part))] = true; });
-  return { partStages, eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PCS, findMO };
+  return { partStages, eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PARTS, findMO };
 }

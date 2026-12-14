@@ -52,6 +52,19 @@ export function planBoms(planTx: Grid): string[] {
   return planTx.slice(3).filter((r) => String(r[T.mo] ?? "").trim()).map((r) => String(r[T.bom] ?? "").trim());
 }
 
+/** The FG of each order of a box line's plan (MB, LV: its rows with an MO, up to the total row) and the map line its
+ *  papers read (MB; an LV order's own USS / PSS). A box BoM's own map is named by its FG, the engine's second look-up
+ *  (`hasPartsMap`; a box order carries no BoM): one map per meter box design (#731). */
+export function planFgs(plan: Grid, tab: "MB" | "LV"): { fg: string; line: string }[] {
+  const C = PLAN[tab], out: { fg: string; line: string }[] = [];
+  for (const r of plan.slice(3)) {
+    if (String(r[0] ?? "").trim() === "TOT") break;
+    const fg = String(r[C.fg] ?? "").trim();
+    if (fg && String(r[C.mo] ?? "").trim()) out.push({ fg, line: tab === "LV" ? String(r[C.line as number] ?? "").trim() : tab });
+  }
+  return out;
+}
+
 /** The BoMs that have no map lines at all, each once, in the order given (original spelling). */
 export function bomsWithoutMap(pmap: Grid, boms: readonly Cell[]): string[] {
   const models = mappedModels(pmap), seen = new Set<string>(), out: string[] = [];
