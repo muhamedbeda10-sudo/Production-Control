@@ -4,9 +4,16 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-14 afternoon, second (dev `0f62e67` into master: transformers in 3D on Trace, the MB Production Report's reading rule, a plan file moves an earlier month's order)
+## 2026-12-14 afternoon, third (dev `620b91b` into master: one assembly alone in 3D)
 
 Deploy notes: no migration, nothing dropped, so no manual backup. No planner file changed, so `atc-planner` stays as it is.
+
+### Changed
+- **One assembly alone in 3D** (#748, Beda 14-12): the 3D view's Assembly pick (transformer: Tank, Fins, Top Cover, Core frame, Cable Box, Mono Box…; meter box: Body, Bottom cover, Main door, Inner doors, Hinges…) hides every other assembly and brings the camera close; the part list and counts follow it.
+
+## 2026-12-14 afternoon, second (`1d75351`, dev `0f62e67` into master: transformers in 3D on Trace, the MB Production Report's reading rule, a plan file moves an earlier month's order)
+
+Deploy notes: no migration, nothing dropped, so no manual backup. No planner file changed, so `atc-planner` stays as it is. Live 14-12 at 15:09 Riyadh (`/api/version` = `1d75351`).
 
 ### Changed
 - **Transformers in 3D on Trace** (#742, ADR 0095, Beda 14-12): a TR BoM's (or MO's) Map opens on a 3D transformer drawn at its own size from the Planning library's cut parts its parts map lines link to (tank, top cover, cable box, mono box, core frame, fins), each line coloured by its live state (Done / Missing / In progress / Not started), with the meter box's part list, highlight, exploded view, stage picker and Show filter; a line the drawing does not place is marked ≈. Meter boxes unchanged; LV has no 3D yet.
