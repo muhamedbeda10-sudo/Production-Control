@@ -12,8 +12,8 @@ import { INBOX_TAB_LABEL, TAB_KINDS, type InboxTab } from "@/lib/domain/inbox";
 
 // The inbox's window: its head — what it is, how much is not read, this
 // device's notifications, expand, close — over two tabs: Alerts (the
-// messages) and Reports (the reports written
-// for the person before the assistant became a chat alone). The lists
+// messages: the morning alerts) and Reports (the Saturday summary of the
+// week before, #530). The lists
 // read again each time the window opens, and the counts whenever something
 // is read anywhere.
 
@@ -23,7 +23,7 @@ const TAB_ICON: Record<InboxTab, typeof Bell> = { alerts: Bell, reports: FileTex
 
 const EMPTY_HINT: Record<InboxTab, string> = {
   alerts: "Reminders and other messages land here — and on this device when notifications are on.",
-  reports: "Reports kept for you show here.",
+  reports: "The week's summary lands here every Saturday morning.",
 };
 
 export function InboxWorkspace({
