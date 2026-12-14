@@ -125,8 +125,9 @@ export function bookCheckFailed(runs: BookRun[]): boolean {
 }
 interface Entry { base: string; shift: string; month?: boolean; ps: Record<string, Grid> }
 
-/** The store's entries (days newest first, each with its three shifts; then the months' Dashboards, as Code.gs). */
-function bookEntries(runs: BookRun[], allDays: number[]): { entries: Entry[]; days: number[]; months: string[] } {
+/** The store's entries (days newest first, each with its three shifts; then the months' Dashboards, as Code.gs, unless
+ *  `withMonths` is off: a file of one day has no month to sum). */
+function bookEntries(runs: BookRun[], allDays: number[], withMonths = true): { entries: Entry[]; days: number[]; months: string[] } {
   const rd = runs[0].day, lb = ENG.monthLabel(rd), entries: Entry[] = [], raws: Record<string, DayRaw[]> = {}, days: number[] = [];
   for (const r of runs) {
     if (!days.includes(r.day)) days.push(r.day);
@@ -134,7 +135,7 @@ function bookEntries(runs: BookRun[], allDays: number[]): { entries: Entry[]; da
     (raws[r.shift] ??= []).push({ rd: r.day, raw: r.dashRaw });
   }
   const own = new Set(allDays.map((d) => ENG.monthLabel(d)));
-  const months = ENG.monthsSort([lb, ...ENG.planMonths(runs[0].dashRaw).filter((pm) => !own.has(pm))]);
+  const months = withMonths ? ENG.monthsSort([lb, ...ENG.planMonths(runs[0].dashRaw).filter((pm) => !own.has(pm))]) : [];
   for (const sh of SHIFT_NAMES) for (const pm of months) {
     const md = raws[sh]?.length ? ENG.monthDash(raws[sh], pm) : null;
     if (md) entries.push({ base: pm, shift: sh, month: true, ps: { DASH: dashGrid(md) } });
@@ -250,6 +251,8 @@ export interface BookData {
   newest: TrackOutput;
   /** Every recorded day (ENG.logDays), newest first. */
   allDays: number[];
+  /** The months' Dashboards (the Dashboard's month picker); off for a file of one day (#785). Default on. */
+  months?: boolean;
 }
 
 /** The report file (.xlsx bytes). */
@@ -257,7 +260,7 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
   const zip = await JSZip.loadAsync(d.template), book = new Book(zip);
   await book.init();
   const newest = d.newest, rd = d.runs[0].day, day = dayText(rd), shift0 = SHIFT_NAMES[0];
-  const { entries, days, months } = bookEntries(d.runs, d.allDays);
+  const { entries, days, months } = bookEntries(d.runs, d.allDays, d.months ?? true);
 
   // the store: one block per entry x part (Excel.gs xlStore_)
   const store = new Map<string, { at: number; rows: Grid }>(), blocks: Record<string, Grid[]> = {};

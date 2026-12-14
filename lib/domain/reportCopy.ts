@@ -12,6 +12,17 @@ export const REPORT_ABOUT: Record<ReportKind, string> = {
   daily: "The sheet's own file: its Dashboard, report, Details and line sheets, with the day / shift / month pickers of every recorded day of the month",
 };
 
+/** What the production report's file holds (#785): every recorded day of the month (its pickers, as the sheet's file),
+ *  or only the report day with its three shifts. The Management report is always one day. */
+export const REPORT_RANGES = ["month", "day"] as const;
+export type ReportRange = (typeof REPORT_RANGES)[number];
+export const isReportRange = (v: unknown): v is ReportRange => typeof v === "string" && (REPORT_RANGES as readonly string[]).includes(v);
+export const RANGE_LABEL: Record<ReportRange, string> = { month: "Whole month", day: "This day only" };
+
+/** A day a file holds, with its paper gaps (the production report's days, #785): expected papers, the ones missing and
+ *  the department shifts with production and no attendance paper, each as "<department> <shift>". */
+export interface FileDayGaps { day: string; expected: number; missing: string[]; noAttendance: string[] }
+
 /** A report's file as its builder made it, with what the review needs to know about it. */
 export interface ReportFileMade {
   name: string;
@@ -25,6 +36,8 @@ export interface ReportFileMade {
   sheetsFailed: { name: string; essential: boolean }[];
   /** The file holds fewer days than it should (the daily file's time limit), in words; null when whole. */
   partial: string | null;
+  /** The paper gaps of each day it holds, when its builder reads them (the production report). */
+  dayGaps?: FileDayGaps[];
 }
 
 /** Minutes a copy can be exported after it was made; then its file is dropped (its row stays as the export log). */
@@ -74,6 +87,8 @@ export interface CopyView {
   day: string;
   ranDay: string | null;
   shift: string;
+  /** What the file holds (the production report: the month or the day; the Management report: the day). */
+  range: ReportRange;
   /** What the file covers, in words: its shifts and its lines. */
   covers: { shifts: string; lines: string };
   /** The newest day with papers, the MTR's last day and its last read (ISO moment). */

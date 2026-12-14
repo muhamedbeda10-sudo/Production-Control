@@ -8,4 +8,4 @@ import { prepareReportSchema } from "@/lib/schemas/reports";
 // The preview's sheets and the export are routes (app/api/reports/[id]), which read the copy's own bytes.
 
 export const prepareReportAction = action(prepareReportSchema, { can: "report.read" },
-  async ({ kind, day, shift }, { user }) => prepareReportCopy(user, kind, day, shift), "prepare the report");
+  async ({ kind, day, shift, range }, { user }) => prepareReportCopy(user, kind, day, shift, range), "prepare the report");

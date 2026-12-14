@@ -20,4 +20,4 @@ Until now the Dashboard's two Excel buttons (`/api/report/excel`, `/api/report/m
 
 ## Consequences
 
-The production report's copy is the whole month's file as before; exporting only the picked day and shift, and its readiness over every day in the file, follow in #785 on the same copy. The number, screen and Excel locks are untouched.
+The production report's copy is the whole month's file as before, or the report day alone (#785): the same builder over that day's day, night and whole-day runs, without the month Dashboards (a month of one day would mislead; the KPIs sheet keeps the week and month to that day, as-of figures); a single shift alone is not offered, since the file's whole-day sheets need the whole-day run. The month file's review also names the other days short of papers or attendance. The number, screen and Excel locks are untouched.
