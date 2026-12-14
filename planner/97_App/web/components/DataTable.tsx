@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useImperativeHandle, type Ref, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Download, FilterX, Inbox, ListFilter, RotateCw, Search, SearchX } from "lucide-react";
 import { EmptyState } from "@/components/primitives";
 import { downloadCsv } from "@/lib/format";
@@ -60,6 +60,7 @@ export interface Col<T> {
   style?: CSSProperties;
   /** no search box under this head */
   noFilter?: boolean;
+  noSort?: boolean;
   title?: string;
   /** stays in view while the sheet scrolls sideways (the first column: what the row is) */
   pin?: boolean;
@@ -73,13 +74,15 @@ const text = (v: unknown) => (v === null || v === undefined ? "" : String(v)).to
 export function DataGrid<T>({
   rows, columns, rowKey, exportName, maxHeight = "calc(100dvh - 260px)", filters = true, search = true, dense = false,
   onRowClick, rowClass, toolbarStart, toolbarEnd, emptyTitle = "No data", emptyHint, foot, limit = 300, label, cards = false,
-  fill = false, dataColumns,
+  fill = false, dataColumns, exportRef,
 }: {
   rows: T[];
   columns: Col<T>[];
   rowKey: (r: T, i: number) => string;
   /** a file name: shows the CSV button */
   exportName?: string;
+  /** A page-level CSV action can reuse the grid's sorted, filtered rows. */
+  exportRef?: Ref<() => void>;
   maxHeight?: string;
   filters?: boolean;
   search?: boolean;
@@ -152,7 +155,8 @@ export function DataGrid<T>({
     downloadCsv(out, data.map((c) => c.key), exportName!.endsWith(".csv") ? exportName! : `${exportName}.csv`);
   };
 
-  const hasToolbar = search || exportName || toolbarStart || toolbarEnd || filters;
+  useImperativeHandle(exportRef, () => exportCsv);
+  const hasToolbar = search || (exportName && !exportRef) || toolbarStart || toolbarEnd || filters;
   return (
     <div className={fill ? "min-w-0 min-h-0 flex-1 flex flex-col" : "min-w-0"}>
       {hasToolbar && (
@@ -176,7 +180,7 @@ export function DataGrid<T>({
             <bdi dir="ltr">{filtered.length.toLocaleString("en-US")}{filtered.length !== rows.length ? ` / ${rows.length.toLocaleString("en-US")}` : ""}</bdi> rows
           </span>
           {toolbarEnd}
-          {exportName && (
+          {exportName && !exportRef && (
             <button type="button" className="btn btn-sm btn-secondary" onClick={exportCsv} disabled={filtered.length === 0} title="Download the visible rows as CSV">
               <Download size={14} aria-hidden />CSV
             </button>
@@ -191,10 +195,10 @@ export function DataGrid<T>({
                 const on = sort?.key === c.key;
                 return (
                   <th key={c.key} scope="col" className={`${c.start ? "start" : ""} ${c.pin ? "pin" : ""}`} style={c.style} title={c.title} aria-sort={on ? (sort!.dir === 1 ? "ascending" : "descending") : undefined}>
-                    <button type="button" className="dt-th-btn" data-on={on || undefined} onClick={() => cycle(c.key)} aria-label={c.label ? undefined : `Sort by ${c.title ?? c.key}`}>
+                    {!c.noSort ? <button type="button" className="dt-th-btn" data-on={on || undefined} onClick={() => cycle(c.key)} aria-label={c.label ? undefined : `Sort by ${c.title ?? c.key}`}>
                       {c.label}
                       {on ? (sort!.dir === 1 ? <ArrowUp size={12} aria-hidden /> : <ArrowDown size={12} aria-hidden />) : <ArrowUpDown size={11} className="opacity-35" aria-hidden />}
-                    </button>
+                    </button> : null}
                   </th>
                 );
               })}
