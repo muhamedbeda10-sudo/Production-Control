@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { isoOf, serialOf, toISODate } from "@/lib/domain/dates";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { downtimeHoursInRange, downtimeWindowWhere } from "@/lib/domain/downtimePeriods";
-import { fitLaser, type LaserDay, type LaserFit, type LaserSetting } from "@/lib/domain/laserTimes";
+import { fitLaser, laserUse, type LaserDay, type LaserFit, type LaserSetting, type LaserUse } from "@/lib/domain/laserTimes";
 import { attendanceRecords } from "@/lib/tracking/engine";
 import { cellKey, cellNum } from "@/lib/tracking/cells";
 import { rowOrders } from "@/lib/tracking/cutPlanFeed";
@@ -38,6 +38,8 @@ export interface LaserTimes {
   now: LaserSetting;
   days: LaserDay[];
   fit: LaserFit;
+  /** Availability and utilisation over the usable days (#628 phase 5); null when none. */
+  use: LaserUse | null;
 }
 
 export interface LaserTimesView {
@@ -134,7 +136,7 @@ export async function laserTimes(o: { from?: string; to?: string } = {}, signal?
         return d;
       }).sort((a, b) => a.day.localeCompare(b.day));
       const setting = { speedPct: m.cutSpeedPct, handlingMin: m.handlingMinPerSheet };
-      return { code, machine: { id: m.id, code: m.code, name: m.name, updatedAt: m.updatedAt.toISOString() }, now: setting, days, fit: fitLaser(days, setting) };
+      return { code, machine: { id: m.id, code: m.code, name: m.name, updatedAt: m.updatedAt.toISOString() }, now: setting, days, fit: fitLaser(days, setting), use: laserUse(days, setting) };
     }),
   };
 }
