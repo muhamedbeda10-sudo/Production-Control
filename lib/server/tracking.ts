@@ -18,6 +18,7 @@ import { orderDuesOf, type OrderDue } from "@/lib/tracking/bomMap";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
 import { APP_ROW0, TYPED_NOTE, attendanceDeptNames, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
+import { assemblyReadinessOf, type AssemblyReadiness } from "@/lib/tracking/assemblyReadiness";
 import { notSuppliedOf, type NotSupplied } from "@/lib/tracking/notSupplied";
 import { expectedPapers, namesOrder, noAttendanceOf, overPlanOf, stageWarnings, type IntakeStageChecks, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker, weekAddedBacklog } from "@/lib/tracking/engineWeekly";
@@ -863,6 +864,17 @@ export async function engineNotSupplied(now = new Date()): Promise<NotSupplied |
   const today = serialOf(factoryDayISO(now));
   if (!held || today === null) return null;
   return notSuppliedOf(await runOf(held, { rd: today, shift: WHOLE_DAY }).out);
+}
+
+/** Every open order's assembly readiness (brief phase 3): kits made, free for transfer, the first step holding the
+ *  next kit back and each component's stage balance, read off the engine's run as of today on the factory clock, as
+ *  `engineDeliveryRisk`. Null when there are no inputs. */
+export async function engineAssemblyReadiness(now = new Date()): Promise<AssemblyReadiness | null> {
+  const held = await inputsInForce();
+  const today = serialOf(factoryDayISO(now));
+  if (!held || today === null) return null;
+  const out = await runOf(held, { rd: today, shift: WHOLE_DAY }).out;
+  return assemblyReadinessOf(out, orderPartsOf(out), today);
 }
 
 /** The last working day before the factory day (ISO), by Plant setup's off days. Null when there are no inputs. */

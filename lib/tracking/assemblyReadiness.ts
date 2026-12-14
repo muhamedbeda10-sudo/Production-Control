@@ -1,0 +1,93 @@
+// Assembly readiness (brief phase 3, parts 05 and 09): per open order, the whole kits its components make to date, the
+// kits free for transfer, the first step that holds the next kit back, and each component's stage balance (the Batch
+// Balance). Read off the engine's orders and its Parts window (`orderPartsOf`), never worked out here: a kit is the
+// engine's whole unit, a component's stage figure is the engine's. Pure.
+import { isoOf } from "@/lib/domain/dates";
+import { orderHref } from "@/lib/domain/links";
+import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
+import { cellText as text } from "./cells";
+import type { OrderParts, OrderPartsStage, TrackOutput } from "./engine";
+
+/** A component's stage balance on one order: whole sets made of the plan, left, and over. */
+export interface StageBalance { stage: string; plan: number; done: number; left: number }
+/** A component of an order: its stages in route order and the whole sets it has through its last stage. */
+export interface ComponentBalance { component: string; ready: number; stages: StageBalance[] }
+
+/** What holds the next kit back: the component, the earliest stage of its route at the kits made (a later stage not
+ *  started is not the cause), the parts short at that stage and the kits that making it would release. */
+export interface KitBlocker {
+  component: string;
+  stage: string;
+  /** Pieces short for the next kit at that stage, by part (Parts #); empty when the stage is recorded in whole units. */
+  parts: { part: string; nextKit: number; wholeOrder: number }[];
+  /** Whole units the stage still owes the order. */
+  wholeOrder: number;
+  /** Kits the other components already allow beyond the kits made: what making this step releases (0 when another
+   *  component holds the same kit). */
+  releases: number;
+}
+
+export interface OrderReadiness {
+  line: ProductLine;
+  mo: string;
+  bom: string;
+  planned: number;
+  /** Whole kits made: the engine's complete units. */
+  kits: number;
+  /** Kits gone on (TR: supplied on the MTR); null when the line records no transfer (LV, MB). */
+  transferred: number | null;
+  /** Kits free for transfer: made less transferred, each counted once (nothing reserves kits in the app). */
+  free: number;
+  due: string | null;
+  blocker: KitBlocker | null;
+  components: ComponentBalance[];
+  href: string;
+}
+
+export interface AssemblyReadiness {
+  /** The day the engine counted to (ISO). */
+  asOf: string | null;
+  byLine: Record<ProductLine, OrderReadiness[]>;
+}
+
+const stageBalance = (s: OrderPartsStage): StageBalance => ({ stage: s.stage || "all stages", plan: s.plan, done: s.done, left: s.left });
+
+/** The first step holding kit `kits + 1` back, over the components of one order (null when every component allows it,
+ *  or the order is made in full). */
+export function kitBlocker(parts: OrderParts, kits: number, planned: number): KitBlocker | null {
+  if (kits >= planned) return null;
+  const comps = parts.components.filter((c) => c.stages.length).map((c) => ({ c, ready: Math.min(...c.stages.map((s) => s.done)) }));
+  if (!comps.length) return null;
+  const low = comps.reduce((m, x) => (x.ready < m.ready ? x : m));
+  if (low.ready > kits) return null;
+  // the earliest stage of its route at the kits made: a later stage cannot pass it
+  const stage = low.c.stages.find((s) => s.done <= kits) ?? low.c.stages[low.c.stages.length - 1];
+  const others = comps.filter((x) => x !== low).map((x) => Math.min(x.ready, planned));
+  const releases = Math.max((others.length ? Math.min(...others) : planned) - kits, 0);
+  return {
+    component: low.c.component, stage: stage.stage || "all stages", wholeOrder: stage.left, releases,
+    parts: stage.parts.filter((p) => p.key && (p.next ?? 0) > 0).map((p) => ({ part: p.no !== null ? `#${p.no}${p.name ? ` ${p.name}` : ""}` : p.name, nextKit: p.next ?? 0, wholeOrder: p.left })),
+  };
+}
+
+/** Every open order's readiness, per line, earliest due first. */
+export function assemblyReadinessOf(out: TrackOutput, partsOf: readonly OrderParts[], rd: number | null): AssemblyReadiness {
+  const byKey = new Map(partsOf.map((p) => [p.key, p]));
+  const byLine = Object.fromEntries(PRODUCT_LINES.map((l) => [l, [] as OrderReadiness[]])) as Record<ProductLine, OrderReadiness[]>;
+  for (const o of out.result.orders) {
+    const line = screenLineOf(o.tab), planned = Number(o.plannedQty) || 0, kits = Number(o.done) || 0;
+    if (!line || planned <= 0 || kits >= planned) continue;
+    const parts = byKey.get(String(o.key)), mo = text(o.mo) || text(o.key);
+    const transferred = line === "TR" ? Number(o.deliveredToDate) || 0 : null;
+    byLine[line].push({
+      line, mo, bom: parts?.bom || text(o.fgCode), planned, kits, transferred,
+      free: Math.max(kits - (transferred ?? 0), 0),
+      due: typeof o.dueDay === "number" ? isoOf(o.dueDay) : null,
+      blocker: parts ? kitBlocker(parts, kits, planned) : null,
+      components: (parts?.components ?? []).map((c) => ({ component: c.component, ready: c.stages.length ? Math.min(...c.stages.map((s) => s.done)) : 0, stages: c.stages.map(stageBalance) })),
+      href: orderHref({ mo, line }),
+    });
+  }
+  for (const l of PRODUCT_LINES) byLine[l].sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9") || a.mo.localeCompare(b.mo));
+  return { asOf: rd === null ? null : isoOf(rd), byLine };
+}
