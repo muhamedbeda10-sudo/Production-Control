@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ENG, LOG_COLS, moKey, type Cell, type LogCheck } from "./engine";
 import { readInputsFile } from "./numberLock";
 import { lvTrackerRows, trTrackerRows } from "./oldTracker";
-import { STUCK_PAPER_DAYS, papersByMo, stuckWorkMarkdown, stuckWorkOf } from "./stuckWork";
+import { STUCK_PAPER_DAYS, papersByMo, stuckWorkMarkdown, stuckWorkOf, wipAgingOf, wipSummary } from "./stuckWork";
 import { countOn } from "./watchList";
 import { isoOf } from "@/lib/domain/dates";
 
@@ -44,6 +44,7 @@ describe("ADR 0063: an order has stopped when its line recorded papers and none 
     const ck = (check: string, mos: string[]): LogCheck => ({ check, line: "TX", placed: "", placements: [{ mo: mos.join(" + "), mos, units: 1 }], byUnits: false });
     const got = papersByMo([row(46360), row(46362), row(46399)], [ck("✓", ["A"]), ck("not placed", ["A"]), ck("✓", ["A"])], 46365);
     expect(got.last.get("a")).toBe(46360);
+    expect(got.first.get("a")).toBe(46360);
     expect(got.days).toEqual({ TR: [46360], LV: [], MB: [] });
   });
   it("words the alert per line, only the lines asked, each MO a link", () => {
@@ -51,5 +52,20 @@ describe("ADR 0063: an order has stopped when its line recorded papers and none 
     expect(md).toContain("**TR**");
     for (const o of s.byLine.TR) expect(md).toContain(`[${o.mo}](${o.href})`);
     expect(stuckWorkMarkdown(s, ["LV"])).not.toContain("**TR**");
+  });
+});
+
+describe("#628 phase 5: WIP aging", () => {
+  const today = days[0];
+  const w = wipAgingOf(run, today);
+  const { first } = papersByMo(run.log, run.checks, today);
+  it("lists open orders a paper started, oldest first, aged from their first paper", () => {
+    expect(countOn(w.byLine)).toBeGreaterThan(0);
+    for (const l of ["TR", "LV", "MB"] as const) {
+      const ages = w.byLine[l].map((o) => o.ageDays);
+      expect(ages).toEqual([...ages].sort((a, b) => b - a));
+      for (const o of w.byLine[l]) { expect(o.remaining).toBeGreaterThan(0); expect(o.ageDays).toBe(today - Math.min(...o.mo.split(/\s*\+\s*/).map((m) => first.get(moKey(m)) ?? Infinity))); }
+    }
+    expect(wipSummary(w, "TR")).toEqual({ open: w.byLine.TR.length, oldestDays: w.byLine.TR[0]?.ageDays ?? null });
   });
 });

@@ -1,6 +1,6 @@
 import "server-only";
 import { deliveryRiskOf, type DeliveryRisk } from "@/lib/tracking/deliveryRisk";
-import { stuckWorkOf, type StuckWork } from "@/lib/tracking/stuckWork";
+import { stuckWorkOf, wipAgingOf, type StuckWork, type WipAging } from "@/lib/tracking/stuckWork";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -888,6 +888,13 @@ export async function engineDayOff(now = new Date()): Promise<boolean | null> {
 export async function engineStuckWork(now = new Date()): Promise<StuckWork | null> {
   const [t, today] = [await engineTracker(), serialOf(factoryDayISO(now))];
   return t && today !== null ? stuckWorkOf(t, today) : null;
+}
+
+/** The work in progress (#628 phase 5): open orders a paper started, aged from their first paper, from the Plan Tracker's
+ *  run. Null when there are no inputs. */
+export async function engineWipAging(now = new Date()): Promise<WipAging | null> {
+  const [t, today] = [await engineTracker(), serialOf(factoryDayISO(now))];
+  return t && today !== null ? wipAgingOf(t, today) : null;
 }
 
 /** Every order on the Plan Tracker (the three lines) with its line, code, SOI and status, from the engine's plans: the
