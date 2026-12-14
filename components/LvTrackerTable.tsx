@@ -55,7 +55,7 @@ const SHEET_COLS: SheetCols<LvTrackerRow> = {
 // A panel is one thing that passes four stages in order, so its row is four
 // cells — punched, bent, painted — where a transformer's
 // is a grid. Every figure is the tracking engine's (the papers recorded through
-// Record papers): the sheet only reads. It reads the way the transformer sheet
+// the papers, recorded through the API): the sheet only reads. It reads the way the transformer sheet
 // does: frozen identifiers, quiet stage states, the stage holding an order back
 // outlined, and each person's own columns.
 //
@@ -89,11 +89,11 @@ const LV_DONE_WORD: Record<(typeof LV_STAGES)[number], string> = { Punching: "pu
 const PART_END = "border-r border-border-strong";
 /** What each step's head says on hover. */
 const STEP_TITLE: Record<LvPartCol, string> = {
-  Punching: "Punching — recorded through Record papers",
+  Punching: "Punching — recorded from the papers",
   Pressing: "Pressing — after the punch, on the parts pressed (Box assy, Bottom cover assy); bending takes what is pressed",
-  Bending: "Bending — recorded through Record papers",
+  Bending: "Bending — recorded from the papers",
   Welding: "Welding — as the sheet's MB and LV plans count it (their Weld cells); read only",
-  Painting: "Painting — recorded through Record papers",
+  Painting: "Painting — recorded from the papers",
 };
 
 /** An order's part, where its plan has it. */
@@ -111,11 +111,9 @@ const ALWAYS_COLS: ColKey[] = ["required", "pct", "status"];
 
 type MenuTarget = { kind: "mo"; row: LvTrackerRow } | { kind: "group"; bom: string; members: LvTrackerRow[] };
 
-export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTotal, prefs = {}, head, barTools = null }: FocusProps & {
+export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTotal, prefs = {}, head }: FocusProps & {
   /** The box line on screen: the LV panels' plan or the meter boxes' (ADR 0026); `rows` are that line's alone. */
   line: BoxLine;
-  /** The filter bar's tools: Record papers, for whom it is open (app/tracker/page.tsx). */
-  barTools?: React.ReactNode;
   rows: LvTrackerRow[];
   /** Whether `rows` carries the closed orders too (asked for with ?closed=1). */
   hasClosed: boolean;
@@ -242,12 +240,12 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
   const toggleGroup = (bom: string) => setOpenGroups((s) => { const n = new Set(s); if (n.has(bom)) n.delete(bom); else n.add(bom); return n; });
 
   /** One stage cell — an order's part or a BOM's part summed. It only reads: every figure is the engine's, from the
-   *  papers recorded through Record papers. */
+   *  papers recorded. */
   function cell(key: string, value: number, target: number, look: { held: boolean; bottleneck?: boolean; groupHold?: string; end?: boolean }, col: LvPartCol, part: string) {
     const state = stageState(value, target, look.held);
     const meter = meterStyle(value, target);
     const step = col === "Welding" ? "Welding" : LV_STAGE_LABEL[col];
-    const words = `${part} · ${step}: ${stageWords(value, target)}${look.bottleneck ? " · the stage holding this order back" : ""}${look.groupHold ? ` · ${look.groupHold}` : look.held ? ` · ${HOLD_LOCKED}` : ""} · ${col === "Welding" ? "as the plan counts it" : "recorded through Record papers"}`;
+    const words = `${part} · ${step}: ${stageWords(value, target)}${look.bottleneck ? " · the stage holding this order back" : ""}${look.groupHold ? ` · ${look.groupHold}` : look.held ? ` · ${HOLD_LOCKED}` : ""} · ${col === "Welding" ? "as the plan counts it" : "recorded from the papers"}`;
     return (
       <td
         key={key}
@@ -393,10 +391,10 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
     <div className="tracker-view view-pinned print-flow md:flex md:flex-col md:h-[var(--page-fill)]">
       {head}
 
-      <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} hasActive={hasActive} actions={barTools} exportHere={false}
+      <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} hasActive={hasActive} exportHere={false}
         head={<><LinePicker mode="route" /><SearchBox value={q} onChange={setQ} placeholder="Search orders…" settle /></>}
       >
-        <FilterSelect label="Status" value={status || "open"} emptyValue="open" onChange={(v) => setStatus(v === "open" ? "" : v)} options={[{ value: "open", label: "Open" }, ...quickStatuses, { value: "hold", label: `On hold (${rows.filter((r) => r.hold.onHold).length})` }, { value: "closed", label: `Closed (${closedTotal})` }, { value: "all", label: "All" }]} />
+        <FilterSelect label="Status" value={status || "open"} emptyValue="open" onChange={(v) => setStatus(v === "open" ? "" : v)} options={[{ value: "open", label: "Open" }, ...quickStatuses, { value: "closed", label: `Closed (${closedTotal})` }, { value: "all", label: "All" }]} />
         {account && <ViewTools account={account} line={line}/>}
         <MoreFilters withExport active={extraCount}>
           <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
@@ -472,9 +470,9 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
               ))}
               {show("left") && <th rowSpan={headRows} className="p-2 border-l border-border-strong" title="Required − painted">Left<SheetButton col="left" name="Left" /></th>}
               {show("pct") && (
-                <th rowSpan={headRows} className="p-1" title="Painted ÷ required">
+                <th rowSpan={headRows} className="p-1" title="Achievement: the average progress of the parts over every stage">
                   <FoldButton open={cols.anyOn(SUMMARY_GROUP)} onClick={() => cols.toggle(SUMMARY_GROUP)} label="%" title={cols.anyOn(SUMMARY_GROUP) ? "Fold Left away — % stays" : "Show Left beside %"} back />
-                  <SheetButton col="pct" name="Painted share" />
+                  <SheetButton col="pct" name="Achievement" />
                 </th>
               )}
               {show("status") && <th rowSpan={headRows} className="p-2 no-print">Status<SheetButton col="status" name="Status" /></th>}

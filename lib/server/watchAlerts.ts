@@ -17,7 +17,7 @@ import { weekSummaryMarkdown, type WeekSummary } from "@/lib/tracking/weekSummar
 // sent by the clock (lib/server/clock.ts) into the inbox with a push: the engine's judgement, never a figure of the
 // alert's own. Each goes to whom sees the line's Plan Tracker and the Dashboard (the people who run the floor, not every
 // clerk), once a factory day (the day is claimed in AppState.alertsDayISO, so a busy clock, a second tick or a deleted
-// inbox item never sends it twice), only when there is something to say, and not on a day off by the Lists' weekend.
+// inbox item never sends it twice), only when there is something to say, and not on a day off by Plant setup's off days (ADR 0083).
 
 /** The factory hour the morning alerts go out at (Riyadh). */
 const MORNING_HOUR = 7;
@@ -63,7 +63,7 @@ async function sendMorningAlerts(day: string, now: Date): Promise<void> {
     const hidden = hiddenTabsOf(u);
     if (!canSee(hidden, "report.read")) continue;
     const seen = linesSeen(hidden);
-    if (week && seen.length) await send(u.id, WEEK_TAG, week.title, weekSummaryMarkdown(hidden.has("shifts") ? { ...week.s, stops: null } : week.s, seen), `Last week's summary (${seen.join(", ")}) is in your inbox.`);
+    if (week && seen.length) await send(u.id, WEEK_TAG, week.title, weekSummaryMarkdown(hidden.has("shifts") ? { ...week.s, stops: null } : week.s, seen), `Last week's summary (${seen.join(", ")}) is in your inbox.`, "report");
     for (const { w, data, byLine } of ready) {
       const lines = seen.filter((l) => byLine[l].length > 0);
       if (lines.length === 0) continue;
@@ -72,11 +72,11 @@ async function sendMorningAlerts(day: string, now: Date): Promise<void> {
   }
 }
 
-/** One alert into a person's inbox, with its push. One person's failed write never stops the others' (the day is then
- *  taken: nobody gets it twice). */
-async function send(userId: number, tag: string, title: string, body: string, push: string): Promise<void> {
+/** One alert into a person's inbox, with its push (the week's summary is a report: the inbox's Reports tab). One
+ *  person's failed write never stops the others' (the day is then taken: nobody gets it twice). */
+async function send(userId: number, tag: string, title: string, body: string, push: string, kind: "message" | "report" = "message"): Promise<void> {
   try {
-    await prisma.aiInboxItem.create({ data: { userId, kind: "message", title, body, fromName: "The app" } });
+    await prisma.aiInboxItem.create({ data: { userId, kind, title, body, fromName: "The app" } });
     await pushTo(userId, { title, body: push, url: "/inbox", tag });
   } catch (e) {
     console.error(`alerts: the ${tag} alert to user ${userId} failed`, e);

@@ -30,6 +30,11 @@ describe("engineWeeklyTracker", () => {
     expect(t.req).toBe(14);
     expect(t.covered).toBe(6);
   });
+  it("reads a dateless row's balance by the engine's own rule (#628 phase 2): a remark that is no balance is no Balance row", () => {
+    const w = weeklyPlanLines([[49, "MO/1", "S1", "B1", 46361, "TN", 5, ""], [49, "MO/1", "S1", "B1", "", "BAL", 25, "check comments"]]);
+    const t = engineWeeklyTracker(w, [row("MO/1", 30, item(0, 0, 0))], null, 46365);
+    expect(t.days.map((d) => d.label.startsWith("Balance") ? "bal" : d.iso)).toEqual(["2026-12-05"]);
+  });
   it("adds what earlier weeks dated and the order has not made to the Balance, marked added (ADR 0049)", () => {
     // week 49 dated 10 and carried a 4 balance (its first sheet): 14 due before week 50; 12 painted -> 2 owed, not carried
     const t = engineWeeklyTracker(weekly, [row("MO/1", 20, item(15, 15, 12))], 50, 46368);

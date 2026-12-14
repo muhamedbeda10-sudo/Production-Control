@@ -22,7 +22,8 @@ Runs on the server only (Beda 10-12), inside Production-Control at https://atc.b
 1. **New plan**: demand file -> plan method (Batch by model; Fit the nesting; Manual), dates, day limit, priority -> the **preview** builds by itself (scheduler, no
    nesting) with its capacity bottleneck -> **What-if** (step 5, optional: urgent order / capacity / shortage / laser down tried on the
    same inputs and the same backlog, then "Use in the plan" rebuilds the preview with it) -> **Generate nesting** (step 6:
-   the same plan with drawings; it reuses the preview's backlog files and pinned scheduler, so the days are the same).
+   the same plan with drawings, nested the one way, Repeat + fill (ADR 0073); it reuses the preview's backlog files and
+   pinned scheduler, so the days are the same).
 2. **Plan** (Plans -> a plan), three tabs (D178): **Overview** (sets and sheets per day, then the plan's **capacity**:
    library machines 02_Machines vs this plan — Bodor hours of the engine (= release check info) vs 22 h, fin machine by
    kVA, Hegstar frame sets, units of each assembly vs the day limit; bottleneck; units outside the week), **Days**,
@@ -58,7 +59,7 @@ Runs on the server only (Beda 10-12), inside Production-Control at https://atc.b
 
 ## Rules the app follows
 - Plans come only from the ONE build (`99_Scripts/tx/plan_build`) through the demand-file runner copied into
-  `90_Plans/TX_APP_<date-time>_<demand>/`; parameters by exact one-time text replacements of that copy only.
+  `90_Plans/TX_APP_<date-time>_<demand>/`; parameters in its sched_params.json and the build's environment (the copy stays the engine's own text, ADR 0073).
 - Nesting ON = the build's engine (hybrid, D060); the copy's nonest.py no longer forces the old rectangle engine.
 - The app does not edit `99_Scripts`. Library CSVs change only through the database layer (audit + export + backup in
   `98_Backup/<date>_app_db/`); no editing screen yet.

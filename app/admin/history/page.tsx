@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser, guardTab, hiddenTabsOf, denyScreen } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
-import { auditSince, auditTablesClosedTo, auditTrail } from "@/lib/server/audit";
+import { auditSince, auditTablesClosedTo, auditTablesLogged, auditTrail } from "@/lib/server/audit";
 import { AUDIT_TABLE_LABEL } from "@/lib/domain/audit";
 import { PageHead } from "@/components/ui";
 import { AuditTrail } from "@/components/AuditTrail";
@@ -28,7 +28,8 @@ export default async function ChangeHistoryPage({ searchParams }: { searchParams
   const sees = (path: string) => canSeePath(hidden, path);
   const access = { customers: sees("/tracker") || sees("/orders"), closeout: sees("/closeout") };
   const closed = auditTablesClosedTo(me.isOwner, access);
-  const tables = Object.keys(AUDIT_TABLE_LABEL).filter((t) => !closed.includes(t));
+  const logged = await auditTablesLogged();
+  const tables = Object.keys(AUDIT_TABLE_LABEL).filter((t) => !closed.includes(t) && logged.has(t));
   const filter = {
     table: tables.includes(sp.table ?? "") ? sp.table! : "",
     action: ["insert", "update", "delete"].includes(sp.action ?? "") ? sp.action! : "",

@@ -1,5 +1,7 @@
 # Shift log
 
+> History: the per-worker shift log below and its Production workers list are gone (attendance is the papers' department counts, ADR 0042; the `Worker` table and its screen were dropped in #628 phase 4). Shift hours are set on Plant setup.
+
 **Shift log** (`/shifts`) — the supervisors' page, one day at a time: every worker registered in a section (Administration → Plant → Workers), narrowed to a line, a section or a search.
 On top, the **last 30 days** at a glance, one cell a day: green when every department with people recorded, amber when some did, red when none did, grey on a Friday with nothing recorded — a cell opens its day.
 Under it, the page's one bar: the line, the day (‹ › or typed), the section, then the attendance's Record / Day-Night board switch, its search and the 📅 **Recorded days** popup.

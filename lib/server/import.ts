@@ -1,11 +1,10 @@
 import "server-only";
-import { prisma } from "@/lib/db";
-import { audited, changedKeys } from "@/lib/server/audited";
 import { WorkbookRefused, gridOf, readWorkbook, type Book } from "@/lib/server/workbook";
 import { parseWeeklyPlan, type ImportWarning } from "@/lib/domain/importPlan";
-import { toISODate, utcMsToSerial } from "@/lib/domain/dates";
+import { utcMsToSerial } from "@/lib/domain/dates";
 import { weeklyPlanRows } from "@/lib/tracking/weeklyRows";
-import { saveWeeklyPlan } from "@/lib/server/tracking";
+import { saveWeeklyPlan, trackingInputs } from "@/lib/server/tracking";
+import { weeklyPlan } from "@/lib/server/weeklyPlans";
 
 export interface ImportResult {
   ok: boolean;
@@ -19,8 +18,8 @@ export interface ImportResult {
   preview?: boolean;
   /** The plan's orders the import replaces (a dry run's count). */
   replacedOrders?: number;
-  /** The engine's Weekly Plan rows the import wrote (ADR 0029); null = the app has no tracking inputs yet. */
-  engineRows?: number | null;
+  /** The engine's Weekly Plan rows the import wrote (ADR 0029, ADR 0084). */
+  engineRows?: number;
 }
 
 /** Pick the sheet to import: explicit request > "week-<planNo>" > single sheet. */
@@ -37,7 +36,7 @@ function pickSheet(names: string[], planNo: number, requested?: string): string 
   return null;
 }
 
-const MS_PER_DAY = 86400000;
+const NO_INPUTS = "The tracking has no inputs yet: nothing was imported. Import this week again once it has.";
 
 /** Who imports, and the file's name: kept on the engine's rows and the Change history (a real import only). */
 export interface ImportBy { id: number | null; name: string | null; fileName: string }
@@ -79,8 +78,10 @@ export async function importWeeklyPlan(
     return { ok: false, error: "No oven day has a quantity in this sheet — the week would have no day to start from. Check the day grid (the CF/TC/TN/CB columns)." };
   }
 
-  // a dry run: what the import would put in, and what it would replace
+  // a dry run: what the import would put in, and what it would replace (the plan's one store is the engine's weekly
+  // rows, ADR 0084: none before the first start's seed, so nothing to write; the real import is refused below)
   if (preview) {
+    if (!(await trackingInputs())) return { ok: false, error: NO_INPUTS };
     return {
       ok: true,
       preview: true,
@@ -89,64 +90,14 @@ export async function importWeeklyPlan(
       orderCount: parsed.orders.length,
       scheduleCount: parsed.schedules.length,
       warnings: parsed.warnings,
-      replacedOrders: await prisma.planOrder.count({ where: { planNo } }),
+      replacedOrders: (await weeklyPlan(planNo))?.orders.length ?? 0,
     };
   }
 
-  // Idempotent replace: wipe this plan's orders + schedules, keep the header +
-  // handover, and replace the engine's rows of this week (ADR 0029: the engine
-  // and the planner read the same plan) — all in one transaction, so a failure
-  // part-way leaves the week's plan as it was instead of empty.
-  const saved = await saveWeeklyPlan(planNo, weeklyPlanRows(parsed.lines, planNo, utcMsToSerial(startDate.getTime())), by, by.fileName, async (tx) => {
-    // what it replaces, for the audit log: the plan's start and its counts (the weekly plan is the transformers')
-    const [was, wasOrders, wasDays] = await Promise.all([
-      tx.plan.findUnique({ where: { planNo }, select: { startDate: true } }),
-      tx.planOrder.count({ where: { planNo } }),
-      tx.planSchedule.count({ where: { planNo } }),
-    ]);
-    const before = was ? { startDate: toISODate(was.startDate), orders: wasOrders, ovenDays: wasDays } : null;
-    const after = { startDate: toISODate(startDate), orders: parsed.orders.length, ovenDays: parsed.schedules.length };
-    // the orders are replaced even when their count is the same
-    const changed = changedKeys(before, after);
-    await audited(tx, {
-      entity: "Plan", id: planNo, action: was ? "update" : "insert", subject: `Week ${planNo}`, line: "TR",
-      changed: changed.length ? changed : ["orders"], before, after,
-      reason: by.fileName ? `Imported from ${by.fileName}` : "Imported",
-    }, by.name ? by : undefined);
-    await tx.plan.upsert({
-      where: { planNo },
-      create: { planNo, startDate },
-      update: { startDate },
-    });
-    await tx.planOrder.deleteMany({ where: { planNo } });
-    await tx.planSchedule.deleteMany({ where: { planNo } });
-    await tx.planOrder.createMany({
-      data: parsed.orders.map((o) => ({
-        planNo,
-        bom: o.bom,
-        soi: o.soi,
-        mo: o.mo,
-        description: o.description,
-        item: o.item,
-        requiredQty: o.requiredQty,
-        plannerBalance: o.plannerBalance,
-        targetQty: o.targetQty,
-        remark: o.remark,
-      })),
-    });
-    await tx.planSchedule.createMany({
-      data: parsed.schedules.map((s) => ({
-        planNo,
-        bom: s.bom,
-        soi: s.soi,
-        mo: s.mo,
-        description: s.description,
-        item: s.item,
-        ovenDate: new Date(startDate.getTime() + s.dayOffset * MS_PER_DAY),
-        qty: s.qty,
-      })),
-    });
-  });
+  // Idempotent replace: the week's rows in the engine's weekly plan, the plan's one store (ADR 0084), in one
+  // transaction, so a failure part-way leaves the week's plan as it was instead of empty.
+  const saved = await saveWeeklyPlan(planNo, weeklyPlanRows(parsed.lines, planNo, utcMsToSerial(startDate.getTime())), by, by.fileName);
+  if (!saved) return { ok: false, error: NO_INPUTS };
 
   return {
     ok: true,
@@ -155,6 +106,6 @@ export async function importWeeklyPlan(
     orderCount: parsed.orders.length,
     scheduleCount: parsed.schedules.length,
     warnings: parsed.warnings,
-    engineRows: saved?.added ?? null,
+    engineRows: saved.added,
   };
 }

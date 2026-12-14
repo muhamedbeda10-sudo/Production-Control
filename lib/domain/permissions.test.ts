@@ -104,7 +104,7 @@ describe("the line a screen opens on for a person", () => {
 
   it("is the panels' for someone who works only on the panels", () => {
     expect(defaultLineOf(["lv.plans", "lv.closeout"], false)).toBe("LV");
-    expect(defaultLineOf(["shifts.lv", "workers.manage"], false)).toBe("LV");
+    expect(defaultLineOf(["shifts.lv", "plant.manage"], false)).toBe("LV");
   });
 
   it("is the meter boxes' for someone who works only on the boxes, the panels' when both (ADR 0026)", () => {
@@ -127,7 +127,7 @@ describe("the line a screen opens on for a person", () => {
 
   it("is the transformers' for someone tied to neither line", () => {
     expect(defaultLineOf([], false)).toBe("TR");
-    expect(defaultLineOf(["workers.manage"], false)).toBe("TR");
+    expect(defaultLineOf(["plant.manage"], false)).toBe("TR");
     // a stored key of a removed screen ties nobody to a line
     expect(defaultLineOf(["lv.punching"], false)).toBe("TR");
   });

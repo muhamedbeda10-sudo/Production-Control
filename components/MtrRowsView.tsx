@@ -10,7 +10,7 @@ import { CircleSlash, History, Truck } from "lucide-react";
 import { formatDate, formatDateTime, formatFigure, formatQty } from "@/lib/domain/format";
 import { PERIOD_PRESETS, formatPeriod } from "@/lib/domain/dateSlicer";
 import type { SheetCols } from "@/lib/domain/sheet";
-import { mtrCounted, type MtrEntry } from "@/lib/tracking/mtrView";
+import { mtrCounted, mtrRunFrom, type MtrEntry } from "@/lib/tracking/mtrView";
 import type { MtrRunView } from "@/lib/server/tracking";
 
 // The MTR page (Beda 12-12, #456): the MTR rows of a period as the hourly sync stored them (ADR 0008), the gone ones
@@ -139,7 +139,7 @@ export function MtrRowsView({ rows, runs, readAt, from, to, today, month, min, m
                 <tr key={r.id}>
                   <td className="tabnum whitespace-nowrap">{formatDateTime(r.at)}</td>
                   <td><RunResult r={r} />{r.message && <small className="block text-muted log-wrap">{r.message}</small>}</td>
-                  <td className="max-sm:hidden">{r.source === "body" ? "n8n's rows" : "the sheet"}</td>
+                  <td className="max-sm:hidden">{mtrRunFrom(r)}</td>
                   <td className="tabnum">{r.read === null ? "—" : formatFigure(r.read)}</td>
                   <td className="tabnum">{r.added === null ? "—" : formatFigure(r.added)}</td>
                   <td className="tabnum">{r.changed === null ? "—" : formatFigure(r.changed)}</td>

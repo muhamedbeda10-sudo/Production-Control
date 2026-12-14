@@ -117,8 +117,8 @@ const SPEC_TITLE: Record<SpecField, string> = {
 // the tracker's stage columns, in pipeline order — the Dept filter picks any
 // subset of these (the core frame has no Painting column: it is only shot blasted)
 /** A zero cell: blank, but shot blast comes off its own papers, so none recorded is "-". */
-/** Where every figure comes from: the papers recorded through Record papers, counted by the tracking engine. */
-const RECORDED_WORDS = "recorded through Record papers; it reads only here";
+/** Where every figure comes from: the papers recorded, counted by the tracking engine. */
+const RECORDED_WORDS = "recorded from the papers; it reads only here";
 const emptyText = (dept: string) => (dept === "ShotBlast" ? "-" : "");
 const STAGE_OPTS = TRACKER_STAGE_ORDER.map((value) => ({ value, label: deptLabel(value) }));
 
@@ -134,7 +134,6 @@ export function MasterTrackerTable({ account, focus,
   noPartsMap = NO_BOMS,
   prefs = {},
   seeDelivered = true,
-  barTools = null,
   mtrTo = null,
   papersTo = null,
   countedTo = null,
@@ -147,8 +146,6 @@ export function MasterTrackerTable({ account, focus,
   countedTo?: string | null;
   /** The shot blasting no order could take, per item (UnplacedShotNote). */
   shotUnplaced?: Partial<Record<Item, number>> | null;
-  /** The filter bar's tools — Record papers and the plan orders (app/tracker/page.tsx). */
-  barTools?: React.ReactNode;
   /** The sheet's Delivered column, switched off for this account on Users & Permissions (lib/domain/tabs.ts). */
   seeDelivered?: boolean;
   /** This person's saved view settings (columns, folded / hidden components). */
@@ -225,7 +222,6 @@ export function MasterTrackerTable({ account, focus,
   );
   // the cards talk about ONE stage: the furthest (most downstream) picked one
   const cardStage = stages.at(-1) ?? "";
-  const holdCount = useMemo(() => rows.filter((r) => r.hold.onHold).length, [rows]);
 
   // the monthly plans present in the registry, newest first ("July 2026" labels)
   const months = useMemo(() => {
@@ -366,7 +362,7 @@ export function MasterTrackerTable({ account, focus,
         total={rows.length}
         onReset={resetFilters}
         hasActive={hasActive}
-        actions={barTools} exportHere={false}
+        exportHere={false}
         head={
           <>
             <LinePicker mode="route" />
@@ -383,7 +379,6 @@ export function MasterTrackerTable({ account, focus,
           options={[
             { value: "open", label: "Open" }, ...quickStatuses,
             { value: "closed", label: `Closed (${closedTotal})` },
-            { value: "hold", label: `On hold (${holdCount})` },
             { value: "all", label: "All" },
           ]}
         />
@@ -492,7 +487,7 @@ export function MasterTrackerTable({ account, focus,
               <EmptyRow span={tableCols}>
                 {closedLoading ? <div className="dt-note p-4 text-center text-muted">Loading closed orders…</div>
                   : rows.length === 0 && closedTotal === 0
-                    ? <TableEmpty title="No orders yet" hint="The tracker fills from the month's plan: Plan orders on this bar brings the transformer plan in." />
+                    ? <TableEmpty title="No orders yet" hint="The tracker fills from the month's plan, brought in through the app's API." />
                     : hasActive
                       ? <TableEmpty filtered title="No row matches the filters" onClear={resetFilters} />
                       : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />}
@@ -636,7 +631,7 @@ export function MasterTrackerTable({ account, focus,
     );
   }
 
-  /** One stage cell on a single-MO row: the engine's figure, read only (recorded through Record papers). */
+  /** One stage cell on a single-MO row: the engine's figure, read only (recorded from the papers). */
   function stageCell(r: MasterTrackerRow, it: Item, dept: string, value: number, bottleneck = false) {
     const target = Math.max(0, r.required - r.items[it].osp);
     const state = stageState(value, target, r.hold.onHold);
@@ -874,7 +869,7 @@ const STAGE_TITLE: Partial<Record<string, string>> = {
   Welding: `Welding — ${RECORDED_WORDS}`,
   ShotBlast: `Shot Blast — after welding; the core frame's last stage, the other parts' before painting. ${RECORDED_WORDS}`,
   Painting: `Painting — ${RECORDED_WORDS}`,
-  Delivered: `Delivered — what was handed over to PF01. ${RECORDED_WORDS}`,
+  Delivered: `Delivered — units supplied to Area 2 on the MTR (SF01 → PF01, the hourly sync). ${RECORDED_WORDS}`,
 };
 function StageHead({ stage, item, end = false }: { stage: string; item: Item; /** The component's last column: its border after it. */ end?: boolean }) {
   // The sub-header wears its ITEM's wash like the numbers under it, so the

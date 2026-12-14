@@ -1,7 +1,7 @@
 # Free nesting (#378, ADR 0039): a free list of Bodor parts and quantities nested and drawn, with its DXF files, without a
 # weekly plan. Nothing here is a second planner: a part's rows are the plan's own (plan.py on ONE unit of its model: material,
 # thickness and sheet size per ERP, drawing size, D073 names), and the nest is the plan's own (nesting.nest_groups with the
-# chosen method's settings, the drawings of nesting.draw, the DXF of nest_dxf.write_all). What a plan adds is left out: no
+# build's nest settings, the drawings of nesting.draw, the DXF of nest_dxf.write_all). What a plan adds is left out: no
 # pull-ahead, no D039 raise to the plan figure, no backlog, no machines' load; every block goes on one 'Bodor' (the operator
 # picks the laser), so the same material + thickness + sheet size of every model is nested together.
 #   python free_nest.py parts <work folder> <model> [model ...]  -> <work>/parts.json: each model's Bodor parts per unit
@@ -100,8 +100,6 @@ def nest(job):
     """job/job.json -> job/out/: nest_blocks.csv, nest_placements.csv, nest_img/*.png, nest_dxf/ and result.json"""
     t0 = time.time()
     J = json.load(open(os.path.join(job, 'job.json'), encoding='utf-8'))
-    import nest_modes as NM
-    os.environ.update(NM.method_env(J['method']))                  # before nesting is imported: it reads its settings once
     os.environ.setdefault('NEST_CACHE', os.path.join(job, 'work', 'nest_cache'))   # the app passes its shared cache (D082)
     import pandas as pd
     import nesting, nest_dxf

@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { ENG, weeklyPlanLines, type Cell, type TrackInputs } from "./engine";
 import { parseWeeklyPlan } from "@/lib/domain/importPlan";
 import { engineWeeklyTracker } from "./engineWeekly";
-import { weeklyPlanRows } from "./weeklyRows";
+import { weeklyPlanRows, weeklyPlansOf } from "./weeklyRows";
 
 // A weekly plan imported on Orders reaches the engine (ADR 0029, #253): the sheet's rows become the engine's Weekly Plan
 // rows, and the week they bring is the one in force from its Saturday on.
@@ -27,13 +27,15 @@ describe("ADR 0029: weeklyPlanRows", () => {
       { soi: "", mo: "MO/3", req: 7 },
     ]));
     // 46368 = Sat 12-12-2026, the plan's first oven day
+    // each row ends with the order row's description and required quantity and the plan's first oven day (ADR 0084)
+    const T = (req: number): Cell[] => ["Transformer", req, 46368];
     expect(weeklyPlanRows(parsed.lines, 50, 46368)).toEqual([
-      [50, "MO/1", "S1", "B1", 46368, "CF", 5, ""],
-      [50, "MO/1", "S1", "B1", 46369, "TC", 5, ""],
-      [50, "MO/1", "S1", "B1", 46369, "TN", 5, ""],
-      [50, "MO/2", "S2", "B1", 46370, "CB", 3, ""],
-      [50, "MO/2", "S2", "B1", "", "BAL", 3, "3 CF BALANCE FROM WEEK-49"],
-      [50, "MO/3", "", "B1", "", "BAL", 7, ""],
+      [50, "MO/1", "S1", "B1", 46368, "CF", 5, "", ...T(10)],
+      [50, "MO/1", "S1", "B1", 46369, "TC", 5, "", ...T(10)],
+      [50, "MO/1", "S1", "B1", 46369, "TN", 5, "", ...T(10)],
+      [50, "MO/2", "S2", "B1", 46370, "CB", 3, "", ...T(3)],
+      [50, "MO/2", "S2", "B1", "", "BAL", 3, "3 CF BALANCE FROM WEEK-49", ...T(3)],
+      [50, "MO/3", "", "B1", "", "BAL", 7, "", ...T(7)],
     ]);
   });
 
@@ -44,6 +46,32 @@ describe("ADR 0029: weeklyPlanRows", () => {
     ]));
     expect(weeklyPlanRows(parsed.lines, 50, 46368).map((r) => r[6])).toEqual([4, 6]);
     expect(parsed.orders.find((o) => o.item === "CF")?.targetQty).toBe(10); // the plan's order total, as before
+  });
+});
+
+describe("ADR 0084: weeklyPlansOf gives the plan back from its rows", () => {
+  const parsed = parseWeeklyPlan(sheet([
+    { bom: "B1", soi: "S1", mo: "MO/1", req: 10, days: [[0, 5, 0, 0, 0], [1, 0, 5, 5, 0]] },
+    { soi: "S2", mo: "MO/2", req: 3, days: [[2, 0, 0, 0, 3]], remark: "3 CF BALANCE FROM WEEK-49" },
+    { soi: "", mo: "MO/3", req: 7 },
+    // an MO on two rows, the second with a remark of its own and a larger requirement
+    { bom: "B2", soi: "S4", mo: "MO/4", req: 4, days: [[0, 4, 0, 0, 0]] },
+    { soi: "S4", mo: "MO/4", req: 6, days: [[3, 2, 0, 0, 0]], remark: "2 CF BALANCE" },
+  ]));
+  const rows = weeklyPlanRows(parsed.lines, 50, 46368);
+  const sheetRow: Cell[] = [49, "MO/9", "S9", "B9", 46361, "CF", 5, ""];
+
+  it("the orders and oven days the import made, and the plan's first oven day", () => {
+    const plans = weeklyPlansOf([sheetRow, ...rows]);
+    expect(plans.map((p) => [p.planNo, p.startDate.toISOString()])).toEqual([[50, "2026-12-12T00:00:00.000Z"]]); // a sheet's week is no plan
+    expect(plans[0].orders).toEqual(parsed.orders);
+    expect(plans[0].schedules.map(({ ovenDate, ...s }) => s)).toEqual(parsed.schedules);
+    expect(plans[0].schedules.map((s) => s.ovenDate.toISOString().slice(0, 10))).toEqual(parsed.schedules.map((s) => ["2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15"][s.dayOffset]));
+  });
+
+  it("a voided row reads blank: the week's rows in force only", () => {
+    const blank = rows.map((r) => r.map(() => ""));
+    expect(weeklyPlansOf(blank)).toEqual([]);
   });
 });
 

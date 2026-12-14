@@ -34,7 +34,7 @@ export function useCapWrite(setMsg: (m: Msg) => void) {
 }
 
 /** Where a labour pool's man-hours come from, as the rows say it. */
-export const BASIS_LABEL: Record<LabourBasis, string> = { day: "man-hours of the day's attendance", set: "man-hours as set", measured: "man-hours from the attendance", headcount: "head count × shift", none: "no man-hours" };
+export const BASIS_LABEL: Record<LabourBasis, string> = { day: "man-hours of the day's attendance", set: "man-hours as set", measured: "man-hours from the attendance", none: "no man-hours" };
 
 const TONE_BADGE = { over: "danger", tight: "warning", ok: "success", none: "neutral" } as const;
 const TONE_COLOR = { over: "var(--bad-fg)", tight: "var(--warn-fg)", ok: "var(--ok-fg)", none: undefined } as const;

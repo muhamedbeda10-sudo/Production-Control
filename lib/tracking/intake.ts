@@ -8,7 +8,7 @@ import type { Cell, TrackInputs } from "./engine";
 import { partNos } from "@/lib/domain/rules/partNumbers";
 import { PLAN, RECORD_STAGES } from "./engine/layout";
 import { attendanceDepts } from "./engine/report/att";
-import { ATT_COLS as ATT, LOG_COLS as LOG, listsRows } from "./engine/inputs/tables";
+import { ATT_COLS as ATT, LOG_COLS as LOG, partsMapLines } from "./engine/inputs/tables";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
 import { ATTENDANCE_TIME } from "@/lib/domain/shifts";
 import { RECORD_PERM } from "@/lib/domain/permissions";
@@ -48,17 +48,19 @@ export function shiftNow(now: FactoryNow): { date: string; shift: ShiftName } {
   return now.hhmm >= SHIFT_START.Day ? { date: now.today, shift: "Day" } : { date: dayBefore(now.today), shift: "Night" };
 }
 
-/** The lists a read row is checked against. Stages, departments and parts: the engine's Lists (what it counts by);
- *  MOs, BOMs and FGs: the orders open in the plans in force when they are given (FLOW-3: the Lists tab has no writer,
- *  its MO list froze at 09-12), else the Lists'; machines: the Lists' and Plant setup's. */
+/** The lists a read row is checked against (ADR 0083: none of them is the retired Lists tab). Stages: the engine's;
+ *  departments: Plant setup's (what attendance counts by); machines: Plant setup's paper machine names and its machines;
+ *  parts: the lines' components (Planning library), the parts maps' part names and the library's cut parts; MOs, BOMs
+ *  and FGs: the orders open in the plans in force (FLOW-3); null when they are not known (a row's MO and FG are then
+ *  not checked). */
 export interface IntakeVocab {
   stages: string[];
   machines: string[];
   depts: string[];
-  fgs: string[];
+  fgs: string[] | null;
   parts: string[];
-  mos: string[];
-  boms: string[];
+  mos: string[] | null;
+  boms: string[] | null;
 }
 
 const uniq = (xs: Iterable<string>) => [...new Set([...xs].map((x) => x.trim()).filter(Boolean))];
@@ -68,21 +70,24 @@ export interface OpenOrder { mo: string; bom: string; fg: string }
 /** A machine of Plant setup: its asset code (B4-10) and name. */
 export interface PlantMachine { code: string; name: string }
 
-export function intakeVocab(inp: TrackInputs, from: { open?: readonly OpenOrder[]; machines?: readonly PlantMachine[] } = {}): IntakeVocab {
-  const lists = listsRows(inp.lists); // the Lists tab's rows (LIST_COLS), header left out
-  const col = (k: keyof (typeof lists)[number]) => uniq(lists.map((r) => String(r[k])));
-  const { open } = from, listMachines = col("machine");
-  // a Plant setup machine the Lists do not name yet, written the Lists' way: "Name (Code)" (lib/server/cutPlan.ts reads it so)
-  const named = (m: PlantMachine) => listMachines.some((l) => { const x = l.toLowerCase(), c = m.code.trim().toLowerCase(); return x === c || x.includes(`(${c})`); });
+/** The departments an attendance row may name: the ones the engine counts (#347; Plant setup's, ADR 0083). */
+export const attendanceDeptNames = (inp: TrackInputs): string[] => uniq(attendanceDepts(inp.settings.depts).map((d) => String(d.dept)));
+
+export function intakeVocab(inp: TrackInputs, from: { open?: readonly OpenOrder[]; machines?: readonly PlantMachine[]; libParts?: readonly string[] } = {}): IntakeVocab {
+  const { settings } = inp, { open } = from;
+  const paperMachines = uniq(settings.machines);
+  // a Plant setup machine no paper name gives yet, written as papers write it: "Name (Code)" (lib/server/cutPlan.ts reads it so)
+  const named = (m: PlantMachine) => paperMachines.some((l) => { const x = l.toLowerCase(), c = m.code.trim().toLowerCase(); return x === c || x.includes(`(${c})`); });
   const plant = (from.machines ?? []).filter((m) => m.code.trim() && !named(m)).map((m) => `${m.name.trim()} (${m.code.trim()})`);
+  const mapNames = partsMapLines(inp.pmap).slice(1).map((l) => String(l.name ?? "")); // row 0 = the map's header
   return {
     stages: [...RECORD_STAGES], // the engine's one list (#347)
-    machines: uniq([...listMachines, ...plant]),
-    depts: uniq(attendanceDepts(lists).map((d) => String(d.dept))), // the departments the engine counts (#347)
-    fgs: open ? uniq(open.map((o) => o.fg)) : col("fg"),
-    parts: uniq([...col("txPart"), ...col("lvPart"), ...col("logPart")]),
-    mos: open ? uniq(open.map((o) => o.mo)) : col("mo"),
-    boms: open ? uniq(open.map((o) => o.bom)) : col("bom"),
+    machines: uniq([...paperMachines, ...plant]),
+    depts: attendanceDeptNames(inp),
+    fgs: open ? uniq(open.map((o) => o.fg)) : null,
+    parts: uniq([...settings.txParts, ...settings.lvParts, ...mapNames, ...(from.libParts ?? [])]),
+    mos: open ? uniq(open.map((o) => o.mo)) : null,
+    boms: open ? uniq(open.map((o) => o.bom)) : null,
   };
 }
 
@@ -148,7 +153,7 @@ export interface AttDraft {
   anyway?: boolean;
 }
 
-export const ATT_NUMS = ["present", "absent", "vacation", "rental", "overtime", "leadman"] as const;
+const ATT_NUMS = ["present", "absent", "vacation", "rental", "overtime", "leadman"] as const;
 
 /** The factory's rules for reading its papers, one per line: what Claude reads a paper by through the API
  *  (get_recording_lists). `ctx`: the day and shift a paper that shows none is taken on. */
@@ -197,8 +202,8 @@ export function logIssues(r: LogDraft, v: IntakeVocab, now: FactoryNow): { block
   if (r.partsNo.length > PARTS_MAX) block.push(`parts # longer than ${PARTS_MAX} characters: use ranges or split the row`);
   else if (r.partsNo && partNos(r.partsNo) === null) block.push("parts # not readable (e.g. 1, 3-5)");
   if (r.machine && !v.machines.includes(r.machine)) warn.push("machine not in the list");
-  if (r.mo && !v.mos.includes(r.mo)) warn.push("MO not open in the plan");
-  if (r.fg && !v.fgs.includes(r.fg)) warn.push("FG not on an open order");
+  if (v.mos && r.mo && !v.mos.includes(r.mo)) warn.push("MO not open in the plan");
+  if (v.fgs && r.fg && !v.fgs.includes(r.fg)) warn.push("FG not on an open order");
   if (r.part && !v.parts.includes(r.part)) warn.push("part not in the list (counted as pieces only)");
   if (!r.mo && !r.fg && !r.bom) warn.push("no MO, FG or BOM: counted as pieces only");
   if (!r.sure) warn.push("hard to read: check it");

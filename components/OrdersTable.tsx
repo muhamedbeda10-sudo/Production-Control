@@ -85,17 +85,14 @@ export function OrdersTable({ rows, line = "TR", lineSwitch, actions }: {
               <th className="p-2">MO<SheetButton col="mo" name="MO" /></th>
               <th className="p-2">BOM<SheetButton col="bom" name="BOM" /></th>
               <th className="p-2">SOI<SheetButton col="soi" name="SOI" /></th>
-              <th className="p-2">Customer<SheetButton col="customer" name="Customer" /></th>
-              <th className="p-2 text-center">Urgent<SheetButton col="urgent" name="Urgent" /></th>
+              {!lv && <th className="p-2">Customer<SheetButton col="customer" name="Customer" /></th>}
+              {!lv && <th className="p-2 text-center">Urgent<SheetButton col="urgent" name="Urgent" /></th>}
               <th className="p-2">FG Code<SheetButton col="fgCode" name="FG Code" /></th>
               {lv ? (
                 <>
                   <th className="p-2 text-center" title="The panel type on the plan: LSS or USS">Product<SheetButton col="product" name="Product" /></th>
                   <th className="p-2">SEC Item<SheetButton col="secItem" name="SEC Item" /></th>
                   <th className="p-2 text-center">Planned Qty<SheetButton col="planQty" name="Planned Qty" /></th>
-                  <th className="p-2 text-center" title="Enclosures bought outside rather than made here">OSP Encl.<SheetButton col="ospEncloser" name="OSP Enclosures" /></th>
-                  <th className="p-2">Remarks<SheetButton col="remarks" name="Remarks" /></th>
-                  <th className="p-2">Materials<SheetButton col="materialsRemarks" name="Materials" /></th>
                 </>
               ) : (
                 <>
@@ -105,13 +102,12 @@ export function OrdersTable({ rows, line = "TR", lineSwitch, actions }: {
                   <th className="p-2">RAL<SheetButton col="colorRal" name="RAL" /></th>
                 </>
               )}
-              <th className="p-2 text-center" title="The week of its month the plan puts the order in — the monthly sheet's WEEK column, set by the import">Week<SheetButton col="week" name="Week" /></th>
               <th className="p-2 text-center">Month<SheetButton col="source" name="Month" /></th>
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 && (
-              <EmptyRow span={lv ? 14 : 12}>
+              <EmptyRow span={lv ? 8 : 11}>
                 {rows.length === 0
                   ? <TableEmpty title={`No ${LINE_LABEL[line]} orders yet`} hint="The plans hold no order of this line." />
                   : <TableEmpty filtered title="No row matches the filters" onClear={hasActive ? resetFilters : undefined} />}
@@ -124,17 +120,14 @@ export function OrdersTable({ rows, line = "TR", lineSwitch, actions }: {
                   <Link href={orderHref({ bom: r.bom, line })} className="text-brand-ink hover:underline">{r.bom}</Link>
                 </td>
                 <td className="p-2 text-xs whitespace-nowrap">{r.soi ?? "—"}</td>
-                <td className="p-2 text-xs whitespace-nowrap">{r.customer ?? <span className="text-muted">—</span>}</td>
-                <td className="p-2 text-center">{r.urgent && <IconTag kind="urgent" />}</td>
+                {!lv && <td className="p-2 text-xs whitespace-nowrap">{r.customer ?? <span className="text-muted">—</span>}</td>}
+                {!lv && <td className="p-2 text-center">{r.urgent && <IconTag kind="urgent" />}</td>}
                 <td className="p-2 text-xs whitespace-nowrap text-muted">{r.fgCode ?? "—"}</td>
                 {lv ? (
                   <>
                     <td className="p-2 text-center"><Badge>{r.product ?? "—"}</Badge></td>
                     <td className="p-2 text-xs whitespace-nowrap tabnum text-muted">{r.secItem ?? "—"}</td>
                     <td className="p-2 text-center font-extrabold tabnum">{r.planQty}</td>
-                    <td className="p-2 text-center tabnum">{r.ospEncloser > 0 ? r.ospEncloser : <span className="text-muted">—</span>}</td>
-                    <td className="p-2 text-xs max-w-[12rem]">{r.remarks ?? <span className="text-muted">—</span>}</td>
-                    <td className="p-2 text-xs max-w-[16rem]">{r.materialsRemarks ?? <span className="text-muted">—</span>}</td>
                   </>
                 ) : (
                   <>
@@ -144,7 +137,6 @@ export function OrdersTable({ rows, line = "TR", lineSwitch, actions }: {
                     <td className="p-2 text-xs whitespace-nowrap">{r.colorRal ?? "—"}</td>
                   </>
                 )}
-                <td className="p-2 text-xs text-center whitespace-nowrap">{r.planWeek ?? <span className="text-muted">—</span>}</td>
                 <td className="p-2 text-xs text-center whitespace-nowrap">{r.source ?? <span className="text-muted">—</span>}</td>
               </tr>
             ))}

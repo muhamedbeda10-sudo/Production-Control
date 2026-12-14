@@ -16,7 +16,7 @@ python run.py <planner root> <out_dir> 14 repeat_fill all # all blocks, 14 at a 
 python report.py <out_dir>                               # our sheets vs the operator's, per method
 ```
 
-- `run.py` takes these methods, comma-separated: `rect`, `hybrid`, `repeat_fill`, `auto`, and `kK`.
+- `run.py` takes these methods, comma-separated: `rect`, `hybrid`, `repeat_fill` and `kK`.
   - `kK` is a fixed kit of K whole units, for the batch study: `k1,k2,k3,k4,k6,k8`.
   - Write `python report.py <out_dir> kits` for that table.
 - To choose blocks, give ids (`B075,B078`) or a filter (`filter:pieces<=2000`).

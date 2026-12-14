@@ -15,7 +15,7 @@ BLOCK = [dict(rid=i, model='M', so='S', mo=f'MO{i}', assy='TC', grp='TC', part=f
 
 def emit():          # child process: the block's placements as canonical JSON on stdout
     from test_kit_size import nest_block
-    bk = nest_block('repeat_first', BLOCK)
+    bk = nest_block(BLOCK)
     print(json.dumps(dict(choice=bk['nest_choice'], sheets=[[(int(p.key), round(p.x, 6), round(p.y, 6), round(p.w, 6), round(p.h, 6), bool(p.rot))
                                                               for p in b.placed] for b in bk['bins']]), sort_keys=True, default=str))
 
@@ -62,8 +62,7 @@ class Determinism(unittest.TestCase):
         keep = (nesting._row, nesting._solve, nesting.TRUE_SHAPES, nesting.NM_KS, nesting.NSET)
         def boom(*a, **k): raise NH.NestTimeout('test')
         nesting._row = lambda lib, r, t: rows[int(r.rid)]; nesting._solve = boom
-        nesting.TRUE_SHAPES, nesting.NM_KS = False, NM.repeat_ks('unit_repeat_best')
-        nesting.NSET = dict(nesting.NSET, nest_mode='unit_repeat_best')
+        nesting.TRUE_SHAPES, nesting.NM_KS = False, NM.REPEAT_KS
         try:
             bk = nesting._nest(nesting.Library(), 'D1', 'Bodor', 'MS HR', 5.0, '1220x2440', pd.DataFrame({'rid': [0]}))
         finally:

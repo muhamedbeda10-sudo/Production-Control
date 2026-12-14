@@ -7,7 +7,7 @@ import { moKey, weeklyBalance } from "./inputs/text";
 import { weekBacklogOf } from "./weekBacklog";
 import { weeksInForce } from "./weeks";
 import type { OrderStage, Order, WeekMO, WeekMissing, UnitField, ReportDay } from "./types";
-import type { InputRecords, FgTransfer, MoFollowUp, WeeklyPlanLine } from "./inputs/tables";
+import type { InputRecords, MoFollowUp, WeeklyPlanLine } from "./inputs/tables";
 
 /** How many working days ahead of its due day an open order is judged at risk (ADR 0062, Beda 12-12: three). */
 export const RISK_WORKDAYS = 3;
@@ -16,8 +16,6 @@ export interface WeeklyPlanOfDeps extends ReportDay {
   I: InputRecords;
   calcByKey: Record<string, OrderStage[]>;
   compAch: (o: Order) => number;
-  fgt: FgTransfer[];
-  fgtOut: [Cell, Cell, string][];
   minifs: (key: Cell, stage: string, f: UnitField) => number;
   mof: MoFollowUp[];
   mofOut: [Cell, string][];
@@ -27,7 +25,7 @@ export interface WeeklyPlanOfDeps extends ReportDay {
 }
 
 export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
-  const { I, RD, calcByKey, compAch, fgt, fgtOut, minifs, mof, mofOut, orders, rdNum, target, weekend } = ctx;
+  const { I, RD, calcByKey, compAch, minifs, mof, mofOut, orders, rdNum, target, weekend } = ctx;
   // ---------- Weekly plan (Beda 07-12 11:22, D122): delay is read from the weekly sheet IN FORCE on the report day only (the
   // newest sheet whose week starts on or before it; WEEK 49 now). An MO is delayed only by that sheet: a balance it carries
   // from an earlier week (late already; due = its last oven day in the earlier sheets), or an oven day of that sheet that
@@ -109,15 +107,8 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
   Object.keys(wkIn).forEach(function (k) { if (!txMO[k]) { const x = wkIn[k]; wkMissing.push({ mo: x[0], soi: x[1], bom: x[2], last: wkCur, lastQty: x[3] }); } });
   const moSeen: Record<string, 1> = {}; // the same MO written on two plan rows (carried to the next month) is delayed once, on its first row (Beda 07-12 11:28)
   orders.forEach(function (o) {
-    let bd = 0, fgtToday = false, mofToday = false;
+    let mofToday = false;
     const mk0 = blank(o.mo) ? '' : o.tab + '|' + moKey(o.mo), dupMO = mk0 !== '' && moSeen[mk0] === 1; // set below, only when this row is Delayed
-    fgt.forEach(function (r, i) {
-      if (!eq(r.moKey, o.moKey) || o.moKey === '') return;
-      const A = r.date;
-      if (rdNum && isNum(A) && A <= RD && fgtOut[i][2] === '✓') bd += num0(r.qty);
-      if (rdNum && isNum(A) && A === RD) fgtToday = true;
-    });
-    o.fgTransferred = bd; o.fgToTransfer = Math.max(0, o.plannedQty - bd);
     function latest(ci: 'delayReason' | 'action' | 'expectedDelivery') {
       let best: [number, Cell] | null = null;
       mof.forEach(function (r, i) {
@@ -133,14 +124,14 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
     // not in it is never delayed; LV / MB = their plan's month (end of month).
     const late = o.tab === 'TX' ? !!(o.week && rdNum && isNum(o.week.due) && RD > o.week.due && o.week.short) : (isNum(o.dueDate) && rdNum && RD > o.dueDate && o.done < o.plannedQty);
     const doneAll = o.tab === 'TX' ? minifs(o.key, 'Delivery', 'unitsDayEnd') >= o.plannedQty : o.done >= o.plannedQty; // Beda 05-12 14:17: supplied (TX) / fully made (LV, MB) = finished
-    o.status = o.plannedQty === 0 ? '' : ((o.fgToTransfer === 0 || doneAll) ? 'Completed' : ((late && !dupMO && o.planStatus !== 'Finished') ? 'Delayed' : 'In Progress'));
+    o.status = o.plannedQty === 0 ? '' : (doneAll ? 'Completed' : ((late && !dupMO && o.planStatus !== 'Finished') ? 'Delayed' : 'In Progress'));
     if (o.status === 'Delayed' && mk0 !== '') moSeen[mk0] = 1;
     const bg = o.plannedQty === 0 ? '' : compAch(o);
     o.achievement = bg;
     o.achievementWeight = bg === '' ? 0 : bg * o.plannedQty; // for a line's achievement (qty-weighted average of its MOs)
     o.achievementGap = bg === '' ? '' : 1 - bg;
     o.remaining = Math.max(0, o.plannedQty - o.done);
-    o.activeOnDay = o.finishedOnDay > 0 || (isNum(o.deliveredOnDay) && o.deliveredOnDay > 0) || fgtToday || mofToday;
+    o.activeOnDay = o.finishedOnDay > 0 || (isNum(o.deliveredOnDay) && o.deliveredOnDay > 0) || mofToday;
     o.showOpen = o.plannedQty > 0 && (o.activeOnDay || (o.status !== 'Completed' && o.planStatus !== 'Finished'));
   });
   // The line's projection (what is still to make on it up to and including this order, by rank, over its target a day,
@@ -171,7 +162,7 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
     // due day or no target is not judged.
     const open = o.status === 'In Progress' && o.planStatus !== 'Finished' && o.remaining > 0;
     o.projectedFinish = open || o.status === 'Delayed' ? projected(o) : '';
-    const due = o.tab === 'TX' ? (o.week && isNum(o.week.due) ? o.week.due : null) : (isNum(o.dueDate) ? o.dueDate : null);
+    const due = o.dueDay = o.tab === 'TX' ? (o.week && isNum(o.week.due) ? o.week.due : null) : (isNum(o.dueDate) ? o.dueDate : null);
     const mk = blank(o.mo) ? '' : o.tab + '|' + moKey(o.mo);
     o.atRisk = open && riskTo !== null && due !== null && due >= RD && due <= riskTo && isNum(o.projectedFinish) && o.projectedFinish > due && !riskSeen.has(mk);
     if (o.atRisk && mk !== '') riskSeen.add(mk);

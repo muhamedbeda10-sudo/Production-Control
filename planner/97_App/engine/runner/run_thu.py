@@ -7,10 +7,10 @@ HERE = os.path.dirname(os.path.abspath(__file__)); CL = os.path.normpath(os.path
 SRC = os.path.join((os.environ.get('ATC_ENGINE') or os.path.join(CL, '99_Scripts', 'tx')), 'plan_build'); RUN = os.path.join(HERE, '_run'); PLAN = os.path.join(RUN, 'plan')
 VER = sys.argv[1] if len(sys.argv) > 1 else 'v1'; NAME = os.environ.get('PLAN_NAME', 'pLAN1_03-10Dec')
 PY = sys.executable; T0 = time.time()
-env = dict(os.environ, CL_ROOT=CL, PLAN_VER=VER, PLAN_OUT=os.path.join(RUN, 'out'), PULL_AHEAD=os.environ.get('PULL_AHEAD', '0'), PLAN_DAYTXT=os.environ.get('PLAN_DAYTXT', 'Thu 03-Dec-2026 to Thu 10-Dec-2026'), PLAN_ISSUE='02-Dec-2026', PYTHONUTF8='1', PYTHONIOENCODING='utf-8')
+env = dict(os.environ, CL_ROOT=CL, PLAN_VER=VER, PLAN_OUT=os.path.join(RUN, 'out'), PLAN_DAYTXT=os.environ.get('PLAN_DAYTXT', 'Thu 03-Dec-2026 to Thu 10-Dec-2026'), PLAN_ISSUE=os.environ.get('PLAN_ISSUE', '02-Dec-2026'), PYTHONUTF8='1', PYTHONIOENCODING='utf-8')
 shutil.rmtree(RUN, ignore_errors=True); os.makedirs(PLAN, exist_ok=True); os.makedirs(env['PLAN_OUT'], exist_ok=True)
 for f in ('A.pkl', 'B.pkl'): shutil.copy(os.path.join(SRC, f), RUN)
-for f in glob.glob(os.path.join(SRC, 'plan', '*.py')) + [os.path.join(SRC, 'plan', 'head.html')]: shutil.copy(f, PLAN)
+for f in glob.glob(os.path.join(SRC, 'plan', '*.py')): shutil.copy(f, PLAN)
 shutil.copy(os.path.join(HERE, 'nonest.py'), PLAN)
 
 
@@ -24,9 +24,9 @@ if run(['plan.py']): sys.exit('plan.py (rates) failed')                     # sh
 shutil.copy(os.path.join(PLAN, 'L.pkl'), os.path.join(PLAN, 'L_rates.pkl'))   # D081: the rough nesting preview needs the rates rows
 BK = os.path.join(HERE, 'batch_k.json')
 if os.path.exists(BK): os.remove(BK)                                          # never an older run's batch sizes
-_SP = json.load(open(os.path.join(HERE, 'sched_params.json'), encoding='utf-8-sig')) if os.path.exists(os.path.join(HERE, 'sched_params.json')) else None
-_FIT = (_SP or {}).get('plan_method') == 'fit_nesting'                         # ADR 0067
-if _SP is not None and not _FIT and _SP.get('plan_method') != 'manual' and os.environ.get('BATCH_STUDY', '1') != '0':
+_SP = json.load(open(os.path.join(HERE, 'sched_params.json'), encoding='utf-8-sig'))      # the plan's parameters (the runner writes them before every build)
+_FIT = _SP.get('plan_method') == 'fit_nesting'                         # ADR 0067
+if not _FIT and _SP.get('plan_method') != 'manual' and os.environ.get('BATCH_STUDY', '1') != '0':
     # D211 batch per model (scheduler plans; a manual plan, D190, keeps Beda's own days and a fit_nesting plan, ADR 0067, moves whole BoMs by sheets a day): the options of every model's batch size K on all its thicknesses, Beda's pick
     # (batch_picks.json) else the best K -> batch_k.json: the scheduler puts whole batches on a day, the nesting cuts kits of K
     with open(os.path.join(HERE, 'batch_study.log'), 'w', encoding='utf-8', newline='\n') as f:
@@ -37,16 +37,19 @@ if _SP is not None and not _FIT and _SP.get('plan_method') != 'manual' and os.en
 with open(os.path.join(HERE, f'{NAME}_{VER}_day_grouping.txt'), 'w', encoding='utf-8', newline='\n') as f:
     if run([os.path.join(HERE, 'make_demand.py')], cwd=HERE, out=f): sys.exit('demand failed')
 print(open(os.path.join(HERE, f'{NAME}_{VER}_day_grouping.txt'), encoding='utf-8').read())
+# the title's day range is known only now, from the scheduler's own report: the workshop days of the plan
+import datetime as _dt; _R = json.load(open(os.path.join(HERE, 'schedule_report.json'), encoding='utf-8')); _W = set(_R.get('workshop_days') or [x['day'] for x in _R['per_day']]); _D = [_dt.date.fromisoformat(x['date']) for x in _R['per_day'] if x['day'] in _W]
+env['PLAN_DAYTXT'] = f'{_D[0]:%a %d-%b-%Y}' + (f' to {_D[-1]:%a %d-%b-%Y}' if len(_D) > 1 else '')
 if run(['plan.py']): sys.exit('plan.py failed')
 # D081 preview build: fast rough nesting per expected sheet (no drawing). ADR 0067: a fit_nesting plan's days are checked
 # on it for the operator's own nesting (plan_fit, the warning before Accept), so that plan gets it with its nesting too
 if os.environ.get('NEST', '0') != '1' or _FIT:
     with open(os.path.join(HERE, 'nest_preview.log'), 'w', encoding='utf-8', newline='\n') as f:
         if run(['nest_preview.py', os.path.join(PLAN, 'L_rates.pkl'), os.path.join(PLAN, 'sched.json'),
-                os.environ.get('NEST_METHOD') or 'repeat_fill', os.path.join(HERE, 'nest_preview.json')], out=f):
+                os.path.join(HERE, 'nest_preview.json')], out=f):
             print('rough nesting preview failed (plan is still built): see nest_preview.log')
     print(open(os.path.join(HERE, 'nest_preview.log'), encoding='utf-8', errors='replace').read().strip()[-400:])
-json.dump([], open(os.path.join(PLAN, 'moves.json'), 'w'))      # quantities only: balance.py (Bodor hours) is not run -> no moves
+json.dump([], open(os.path.join(PLAN, 'moves.json'), 'w'))      # quantities only: no day is planned lower for Bodor hours -> no moves (the release check reads the file)
 print('step: the workbook' + (' and its nesting' if os.environ.get('NEST', '0') == '1' else ''), flush=True)   # #377 the badge's progress
 if run(['nonest.py', 'build_xlsx3.py']): sys.exit('build_xlsx3 failed')
 sys.path.insert(0, PLAN); os.environ.update(env)

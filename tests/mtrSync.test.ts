@@ -15,6 +15,7 @@ type Where = Record<string, unknown>;
 const h = vi.hoisted(() => ({
   db: { rows: [] as Row[], audit: [] as Record<string, unknown>[], meta: null as Meta | null, runs: [] as Run[], nextId: 1, logFails: false, allRowsLoads: 0, sql: [] as string[], locks: new Set<unknown>() },
   sheet: { raw: [] as unknown[][], shown: [] as unknown[][], fail: 0, gate: null as Promise<void> | null, reads: 0, throws: null as Error | null, realToken: false },
+  settings: null as unknown, // the plant's settings Plant setup holds (ADR 0083); null = none
 }));
 
 /** Prisma's `where` as this code uses it: equal, { not }, { lt }, { in }, OR (a missing field = null). */
@@ -28,13 +29,26 @@ const matches = (r: Row, where: Where = {}): boolean => Object.entries(where).ev
 });
 
 vi.mock("server-only", () => ({}));
+// the API's gate (ADR 0086): the token gives the account (Hermes); the right asked is mtr.sync
+const api = vi.hoisted(() => ({ can: true, asked: [] as string[] }));
+vi.mock("@/lib/server/access", () => ({ actorOf: (u: { id: number; name: string }) => ({ id: u.id, name: u.name }), userCan: (_u: unknown, a: string) => (api.asked.push(a), api.can), forbiddenText: (a: string) => `No right: ${a}` }));
+vi.mock("@/lib/server/apiTokens", () => ({
+  apiCall: async (_r: Request, fn: (u: unknown) => Promise<Response>) => fn({ id: 7, name: "Hermes" }),
+  apiAnswer: (data: unknown, status = 200) => Response.json(data, { status }),
+  apiRefusal: (status: number, code: string, error: string) => Response.json({ error, code }, { status }),
+}));
+// the plant's settings are tables of their own (ADR 0083): what this fake database holds of them
+vi.mock("@/lib/server/plantSettings", async () => {
+  const { NO_SETTINGS } = await import("@/lib/tracking/engine");
+  return { plantSettings: async () => h.settings ?? NO_SETTINGS, seedPlantSettings: async () => false };
+});
 vi.mock("@/lib/db", () => {
   const { db } = h;
   const clone = <T,>(v: T): T => (v === undefined ? null : JSON.parse(JSON.stringify(v))) as T;
   const pick = (r: Row, select?: Record<string, boolean>) => (select ? Object.fromEntries(Object.keys(select).map((k) => [k, clone((r as unknown as Record<string, unknown>)[k])])) : clone(r));
   const trackRow = {
     findMany: async ({ where, select }: { where?: Where; select?: Record<string, boolean> }) => {
-      if (!where || !("tab" in where)) db.allRowsLoads++; // the inputs loaded whole (lib/server/tracking.ts loadInputs)
+      if (!where || !("tab" in where) || (typeof where.tab === "object" && where.tab && "not" in where.tab)) db.allRowsLoads++; // the inputs loaded whole (lib/server/tracking.ts loadInputs: every tab but the old 'lists' rows)
       return db.rows.filter((r) => matches(r, where)).sort((a, b) => a.rowNo - b.rowNo).map((r) => pick(r, select));
     },
     update: async ({ where, data, select }: { where: { tab_rowNo: { tab: string; rowNo: number } }; data: { cells: unknown; origin?: string }; select?: Record<string, boolean> }) => {
@@ -142,6 +156,7 @@ import { dashView } from "@/lib/tracking/dashboard";
 import { isoOf } from "@/lib/domain/dates";
 import type { TrackInputs } from "@/lib/tracking/engine";
 import { GET, POST } from "@/app/api/tracking/mtr-sync/route";
+import * as V1 from "@/app/api/v1/mtr/route";
 
 const TOKEN = "m".repeat(40);
 const HEAD = ["Date", "Month ", "SOI#", "MSN#", "Product Name", "Product CODE", "MTR#", "MTR QTY", "MTR Status", "MO Number", " MO Status", "PP File Status"];
@@ -639,6 +654,7 @@ describe("after a write, the report is recomputed at once (the Dashboard's 'Supp
     // the planning sheet's last state (the real inputs: 9,241 MTR rows) in the database
     const inp = JSON.parse(gunzipSync(readFileSync(path.join(process.cwd(), "data/tracking/sheet-final-2026-12-09.json.gz"))).toString("utf8")) as TrackInputs;
     const { meta, rows } = toRows(inp);
+    h.settings = inp.settings;
     h.db.rows = rows.map((r, i) => ({ id: i + 1, tab: r.tab, rowNo: r.rowNo, cells: r.cells, origin: "sheet" }));
     h.db.nextId = rows.length + 1;
     h.db.meta = { id: 1, rd: meta.rd === "" ? null : meta.rd, shift: meta.shift, mtrError: meta.mtrError, source: "file", rows: rows.length, importedAt: T0, importedBy: "the sheet's last state (09-12)" };
@@ -676,4 +692,44 @@ describe("after a write, the report is recomputed at once (the Dashboard's 'Supp
     expect(supplied(after)).toMatchObject({ supplied: was.supplied + 11, mtrLines: was.mtrLines + 2 }); // the text dates are all before the report day
     expect(h.db.allRowsLoads).toBe(2); // the screen took the inputs the write loaded
   }, 120_000);
+});
+
+describe("ADR 0086: the same sync through the API (Hermes)", () => {
+  const post = (body: string) => V1.POST(new Request("https://atc.test/api/v1/mtr", { method: "POST", body }));
+  beforeEach(() => { api.can = true; api.asked = []; });
+
+  it("takes the rows an account sends as n8n's: same checks, the run logged as the API's with who sent them", async () => {
+    const r = await post(bodyOf([...TEN, mtr(46361, 7)]));
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ ok: true, source: "api", by: "Hermes", result: "ok", added: 1 });
+    expect(stored()).toEqual([...TEN, mtr(46361, 7)]);
+    expect(api.asked).toEqual(["mtr.sync"]);
+    expect(h.db.runs.map((x) => [x.source, x.by, x.result])).toEqual([["api", "Hermes", "ok"]]);
+    expect(h.db.meta?.importedBy).toMatch(/^mtr sync \d{4}-\d{2}-\d{2} \d{2}:\d{2} by Hermes$/);
+    // the same rows again: unchanged; an older read than the last one taken: refused, logged
+    expect(await (await post(bodyOf([...TEN, mtr(46361, 7)]))).json()).toMatchObject({ ok: true, result: "unchanged" });
+    const stale = await post(bodyOf(TEN, new Date(0).toISOString()));
+    expect(stale.status).toBe(409);
+    expect(stored()).toEqual([...TEN, mtr(46361, 7)]);
+    expect(h.db.runs.map((x) => x.result)).toEqual(["ok", "unchanged", "rejected:stale"]);
+    // a row it corrects is kept in Change history under the account, not "MTR sync"
+    await post(bodyOf([...TEN.slice(1), mtr(46350, 9), mtr(46361, 7)]));
+    expect(h.db.audit.at(-1)).toMatchObject({ actorId: 7, actorName: "Hermes" });
+  });
+
+  it("is refused without mtr.sync: nothing read, written or logged", async () => {
+    api.can = false;
+    const was = snap();
+    const r = await post(bodyOf([...TEN, mtr(46361, 7)]));
+    expect(r.status).toBe(403);
+    expect(snap()).toBe(was);
+    expect((await V1.GET(new Request("https://atc.test/api/v1/mtr"))).status).toBe(403);
+  });
+
+  it("gives the last runs to an account with the right", async () => {
+    await post(bodyOf(TEN));
+    const r = await V1.GET(new Request("https://atc.test/api/v1/mtr"));
+    expect(r.status).toBe(200);
+    expect((await r.json()).runs.map((x: { source: string; by: string }) => [x.source, x.by])).toEqual([["api", "Hermes"]]);
+  });
 });

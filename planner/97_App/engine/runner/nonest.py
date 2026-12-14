@@ -34,9 +34,8 @@ def sets_by_day(S, nd=None):
     return x[['model', 'day', 'sets']].reset_index(drop=True)
 
 
-NEST = os.environ.get('NEST', '0') == '1'      # Beda 02-12 10:06: nesting with the OLD rectangle engine (MaxRects), not Sparrow
-if NEST: nesting.ENGINE = 'maxrects'
-else: nesting.build = build; nesting.add_to_workbook = add_to_workbook; nesting.ENGINE = 'off'
+NEST = os.environ.get('NEST', '0') == '1'      # the build nests (Generate nesting): the engine of the library's rules (NR15, D060), nothing replaced here
+if not NEST: nesting.build = build; nesting.add_to_workbook = add_to_workbook; nesting.ENGINE = 'off'
 tracker.need = lambda: {}; tracker.sets_by_day = sets_by_day
 
 DAYTXT = os.environ.get('PLAN_DAYTXT', 'Thu 03-Dec-2026'); ISSUE = os.environ.get('PLAN_ISSUE', '02-Dec-2026')
@@ -116,9 +115,9 @@ def save(self, fn):
             bi = self['Build info']
             for r in range(4, bi.max_row + 1):
                 k = str(bi.cell(r, 1).value or '')
-                if k.startswith(('Nesting engine', 'True-shape', 'Sparrow', 'spyrrow')): bi.cell(r, 2).value = ('maxrects (old rectangle engine, Beda 02-12)' if NEST and k.startswith('Nesting engine') else ('-' if NEST else 'off (Beda 02-12: no nesting in this plan)'))
+                if not NEST and k.startswith(('Nesting engine', 'True-shape', 'Sparrow', 'spyrrow')): bi.cell(r, 2).value = 'off (Beda 02-12: no nesting in this plan)'     # a nested build keeps its own engine rows
             r = bi.max_row + 1
-            bi.cell(r, 1, 'Mode'); bi.cell(r, 2, 'quantities only (no Bodor hours limit, no balance); ' + ('nesting = old rectangle engine (MaxRects), no pull-ahead' if NEST else 'no nesting') + '; sets from the demand file')
+            bi.cell(r, 1, 'Mode'); bi.cell(r, 2, 'quantities only (no Bodor hours limit, no balance); ' + ('nesting = library engine (NR15 hybrid, D060), pull-ahead on' if NEST else 'no nesting') + '; sets from the demand file')
     _save(self, fn)
 
 
@@ -151,8 +150,9 @@ elif os.path.basename(script) == 'release_check2.py':
     run_sub(script, [
         ('EXPECTED_UNITS = 396', f'EXPECTED_UNITS = {UNITS_}'),                              # demand units, not the W48 tracker
         ('SETS_PER_DAY = 30; BODOR_H = 22', 'SETS_PER_DAY = 30; BODOR_H = float("inf")'),   # quantities only: hours = information
-        ("if U['SET'][2 + k] != SETS_PER_DAY:", "if U['SET'][2 + k] != min(SETS_PER_DAY, int(SETS.sets.sum()) - SETS_PER_DAY * k):"),   # last day = what is left
+        ("if U['SET'][2 + k] != SETS_PER_DAY:", "if U['SET'][2 + k] != int(SETS[SETS.day == d].sets.sum()):"),   # item 6: the day's target = the scheduler's complete sets of that day, not a fixed 30
         ('mrow.get(m, [None] * 7)[6]', 'mrow.get(m, [None] * 99)[3 + len(DAYS)]'),          # status column for any number of days
+        ("res[6].append((d, 'complete sets', U['SET'][2 + k], 'target', SETS_PER_DAY))", "res[6].append((d, 'complete sets', U['SET'][2 + k], 'target (scheduler)', int(SETS[SETS.day == d].sets.sum())))"),
         ('30 sets/day; Bodor <= 22 h/machine;', 'day sets = schedule; units per assembly <= day limit (D074); Bodor hours = information (Capacity tab);'),   # audit 03-12: the label said a 22 h limit that is not checked
     ] + NA)
 else:

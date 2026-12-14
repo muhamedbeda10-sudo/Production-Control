@@ -5,14 +5,13 @@ import { prisma } from "@/lib/db";
 import { action } from "@/lib/server/action";
 import { GONE, machineRecordCount, noDuplicate, saveMachineRecord } from "@/lib/server/plant";
 import { UserError } from "@/lib/server/errors";
-import { deptMoveRefusal, isPlantCenter, isPlantDept, parseCrew } from "@/lib/domain/plant";
+import { deptMoveRefusal, isPlantCenter, isPlantDept } from "@/lib/domain/plant";
 import {
-  deleteSiteSchema, deleteWorkCenterSchema, saveMachineCrewSchema, saveMachineSchema, saveSiteSchema, saveWorkCenterSchema,
+  deleteSiteSchema, deleteWorkCenterSchema, saveMachineSchema, saveSiteSchema, saveWorkCenterSchema,
   setMachineActiveSchema, setSiteActiveSchema, setWorkCenterActiveSchema,
 } from "@/lib/schemas/plant";
 
-// Plant setup's writes: places, work centres, machines and each machine's
-// standing crew. Every write needs plant.manage; every row it touches is in
+// Plant setup's writes: places, work centres and machines. Every write needs plant.manage; every row it touches is in
 // Change history (the audit trigger on the four tables). Nothing that holds
 // records is deleted: a machine, a centre or a place is retired by
 // deactivating it, and deleted only while nothing names it.
@@ -21,7 +20,7 @@ const KEY = "plant.manage";
 
 /** The pages that read the plant's machines. */
 function revalidatePlant() {
-  for (const p of ["/admin/plant", "/admin/workers", "/shifts"]) revalidatePath(p);
+  for (const p of ["/admin/plant", "/shifts"]) revalidatePath(p);
 }
 
 // ---- places ----
@@ -108,34 +107,3 @@ export const setMachineActive = action(setMachineActiveSchema, { perm: KEY }, as
   revalidatePlant();
 }, "change the machine");
 
-/** Who works the machine as a rule: the whole crew in one save. A worker made
- *  main here stops being main on any other machine (one main machine each). */
-export const saveMachineCrew = action(saveMachineCrewSchema, { perm: KEY }, async ({ machineId, crew: sent }, { user }) => {
-  const crew = parseCrew(sent);
-  if (!crew) throw new UserError("The crew could not be read — reload the page and try again.");
-  const by = user.name ?? null;
-
-  await prisma.$transaction(async (tx) => {
-    if (!(await tx.machine.findUnique({ where: { id: machineId } }))) throw GONE("machine");
-    const ids = crew.map((c) => c.workerId);
-    const now = await tx.workerMachine.findMany({ where: { machineId } });
-    // a worker joining the crew must be active; one already on it and since
-    // deactivated stays until taken off (else no save of the crew could pass)
-    const had0 = new Set(now.map((r) => r.workerId));
-    const joining = ids.filter((w) => !had0.has(w));
-    if (joining.length > 0 && (await tx.worker.count({ where: { id: { in: joining }, active: true } })) !== joining.length) throw new UserError("A worker being added is no longer active — reload the page.", "stale");
-    const keep = new Set(ids);
-    const gone = now.filter((r) => !keep.has(r.workerId)).map((r) => r.id);
-    if (gone.length > 0) await tx.workerMachine.deleteMany({ where: { id: { in: gone } } });
-    const mains = crew.filter((c) => c.main).map((c) => c.workerId);
-    // one main machine each: off the others first, so the unique index holds
-    if (mains.length > 0) await tx.workerMachine.updateMany({ where: { workerId: { in: mains }, machineId: { not: machineId }, main: true }, data: { main: false } });
-    const had = new Map(now.map((r) => [r.workerId, r]));
-    for (const c of crew) {
-      const row = had.get(c.workerId);
-      if (!row) await tx.workerMachine.create({ data: { workerId: c.workerId, machineId, main: c.main, setBy: by } });
-      else if (row.main !== c.main) await tx.workerMachine.update({ where: { id: row.id }, data: { main: c.main, setBy: by } });
-    }
-  });
-  revalidatePlant();
-}, "save the crew");

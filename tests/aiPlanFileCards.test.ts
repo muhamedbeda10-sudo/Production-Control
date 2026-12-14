@@ -7,20 +7,20 @@ import { xlsxOf } from "./xlsxOf";
 // plan as the Orders Registry imports it (a dry run on the card, the import on Approve). Against a stubbed database.
 
 const h = vi.hoisted(() => ({
-  file: vi.fn(), read: vi.fn(), review: vi.fn(), save: vi.fn(), importWeeklyPlan: vi.fn(),
+  file: vi.fn(), read: vi.fn(), typed: vi.fn(), review: vi.fn(), save: vi.fn(), importWeeklyPlan: vi.fn(),
   importFile: { findMany: vi.fn(), create: vi.fn() },
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: { aiFile: { findFirst: h.file }, importFile: h.importFile } }));
 vi.mock("@/lib/server/auth", () => ({ hasPerm: (u: { perms: string[] }, k: string) => u.perms.includes(k) }));
-vi.mock("@/lib/server/planFiles", () => ({ readMonthlyPlanFile: h.read }));
+vi.mock("@/lib/server/planFiles", () => ({ readMonthlyPlanFile: h.read, typedOrderPlanFile: h.typed, MONTHLY_PLANS: ["TX", "LV", "MB"] }));
 vi.mock("@/lib/server/tracking", () => ({ reviewPlanFile: h.review, savePlanFile: h.save }));
 vi.mock("@/lib/server/import", () => ({ importWeeklyPlan: h.importWeeklyPlan }));
 
 const { PLAN_FILE_TOOLS } = await import("@/lib/server/ai/tools/planFileActions");
 const { AI_ACTIONS } = await import("@/lib/server/ai/tools");
-const [monthly, weekly] = PLAN_FILE_TOOLS.map((t) => AI_ACTIONS.get(t.name)!);
+const [monthly, weekly, order] = PLAN_FILE_TOOLS.map((t) => AI_ACTIONS.get(t.name)!);
 
 const BEDA = { id: 1, name: "Beda", email: "b@x.test", isAdmin: true, perms: ["plans.import"] };
 const ctx = { user: BEDA, hidden: new Set<string>(), now: new Date("2026-12-13T08:00:00Z"), todayISO: "2026-12-13" };
@@ -38,6 +38,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-12-13T08:00:00Z"), toFake: ["Date"] });
   h.file.mockResolvedValue({ id: 5, name: "TX plan 12-2026.xlsx", size: WEEK.length, sha256: "x", type: "xlsx", data: WEEK });
   h.read.mockResolvedValue({ file: TX_FILE });
+  h.typed.mockResolvedValue({ file: TX_FILE });
   h.review.mockResolvedValue(REVIEW);
   h.save.mockResolvedValue({ added: 1, changed: 1 });
   h.importWeeklyPlan.mockResolvedValue({ ok: true, planNo: 51, sheetName: "week-51", orderCount: 12, scheduleCount: 30, replacedOrders: 11 });
@@ -97,5 +98,31 @@ describe("#603: the weekly delivery plan on a card", () => {
     h.importFile.findMany.mockResolvedValue([{ id: 4, sha256: createHash("sha256").update(WEEK).digest("hex"), createdAt: new Date("2026-12-10T09:00:00Z"), by: "Ali", about: "plan 51", lines: 12, again: false }]);
     expect(await weekly.prepare(input, ctx as never)).toMatch(/already imported/);
     expect(await weekly.prepare({ ...input, again: true }, ctx as never)).toMatchObject({ summary: expect.stringContaining("Imported before") });
+  });
+});
+
+describe("ADR 0082: one plan order by hand on a card (#625)", () => {
+  const cancel = { plan: "TX" as const, mo: "50000-001", qty: 0, reason: "customer cancelled" };
+  const CANCEL_REVIEW = { ...REVIEW, added: [], reasonAsked: "Say why the order is cancelled." };
+
+  it("reads the typed order as the plan's form did and shows what it changes", async () => {
+    h.review.mockResolvedValueOnce(CANCEL_REVIEW);
+    const card = await order.prepare(cancel, ctx as never);
+    expect(h.typed).toHaveBeenCalledWith({ plan: "TX", order: expect.objectContaining({ mo: "50000-001", qty: 0, month: "" }) });
+    expect(card).toMatchObject({ title: "Change 50000-001 in the transformer plan (12-2026)", risk: "high", snapshot: { at: 42 } });
+    expect((card as { changes: { label: string; after: string }[] }).changes).toContainEqual(expect.objectContaining({ label: "Orders cancelled", after: "1: 50000-001" }));
+  });
+  it("asks for the reason of a cancel, and names what the readers refuse", async () => {
+    h.review.mockResolvedValueOnce(CANCEL_REVIEW);
+    expect(await order.prepare({ ...cancel, reason: undefined }, ctx as never)).toBe("Say why the order is cancelled. Ask the person and send it in reason.");
+    h.typed.mockResolvedValueOnce({ issues: ["pick the plan month", "the BoM is needed"] });
+    expect(await order.prepare({ plan: "TX", mo: "59999-001", qty: 5 }, ctx as never)).toBe("Fix these first: pick the plan month; the BoM is needed.");
+  });
+  it("an LV / MB order goes as the panels' form, and approved is saved with its reason", async () => {
+    await order.prepare({ plan: "MB", mo: "16637-001", qty: 12, month: "Dec-2026", product: "DMB", fg: "FG-LV-B-DMB-000002" }, ctx as never);
+    expect(h.typed).toHaveBeenLastCalledWith({ plan: "MB", order: expect.objectContaining({ product: "DMB", fg: "FG-LV-B-DMB-000002", qty: 12, month: "Dec-2026" }) });
+    const said = await order.execute(cancel, BEDA as never, { at: 42 });
+    expect(h.save).toHaveBeenLastCalledWith(TX_FILE, 42, { id: 1, name: "Beda" }, "typed through the API", { reason: "customer cancelled" });
+    expect(said).toMatch(/50000-001 saved in the transformer plan/);
   });
 });

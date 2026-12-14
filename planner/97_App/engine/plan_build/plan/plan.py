@@ -386,8 +386,8 @@ if len(MADE)<len(S):      # D184: the other days of the week plan are not writte
 # cut_time: what the Bodor hours rest on (#493): each laser's speed setting, the thicknesses read from a neighbouring row
 OTHER=dict(prof=prof,fins=fins,load=load,flags=flags,cut_time=TM.notes(zip(L.machine,L.mat,L.thk)))
 json.dump(OTHER,open('other.json','w', newline='\n'),indent=1,default=str)
-# nest_plan.py (freeze 03-12): build_xlsx3 adds flags to other.json; other_plan.json keeps plan.py's own copy so a later
-# 'Generate nesting' re-run of build_xlsx3 starts from the same input
+# build_xlsx3 adds flags to other.json; other_plan.json keeps plan.py's own copy, so a later run of build_xlsx3 in the
+# same folder starts from the same input
 json.dump(OTHER,open('other_plan.json','w', newline='\n'),indent=1,default=str)
 print(load)
 for f in flags: print(f)

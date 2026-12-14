@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from ".";
 import { readInputsFile } from "../numberLock";
 import { balParse, moKey, partNos } from "./inputs/text";
-import { ATT_COLS, CALC_COLS, LIST_COLS, COUNT_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
+import { ATT_COLS, CALC_COLS, COUNT_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
 import { PLAN } from "./layout";
 import { lineGrp } from "./report/format";
 import { eq, isNum } from "./values";
@@ -552,6 +552,28 @@ describe("ADR 0074: a meter box's door glass holders are cut, bent and painted, 
   });
 });
 
+describe("#628 phase 3: the Daily Report's Total achievement is weighted by the planned quantity, as each line's", () => {
+  it("Total = Σ(line achievement × line planned) ÷ Σ planned, not done ÷ planned", () => {
+    const rows = baseOut.dr.summary as (number | "")[][];
+    const lines = rows.slice(0, 4), total = rows[4];
+    const planned = lines.reduce((s, r) => s + (r[4] as number), 0);
+    const weighted = lines.reduce((s, r) => s + (r[6] === "" ? 0 : (r[6] as number) * (r[4] as number)), 0) / planned;
+    expect(total[6] as number).toBeCloseTo(weighted, 6);
+    expect(total[6] as number).toBeGreaterThan((total[5] as number) / planned);
+  });
+});
+
+describe("ADR 0088: one due day per order (dueDay), read by Delayed, at risk and Capacity", () => {
+  it("TX = its weekly sheet's due (none outside one), LV / MB = the plan month's end; an order at risk is judged on it", () => {
+    for (const o of baseOut.result.orders) {
+      if (o.tab === "TX") expect(o.dueDay === null || isNum(o.dueDay), String(o.mo)).toBe(true);
+      else expect(o.dueDay, String(o.mo)).toBe(isNum(o.dueDate) ? o.dueDate : null);
+      if (o.atRisk) expect(o.dueDay, String(o.mo)).toBe(o.dueDate);
+    }
+    expect(baseOut.result.orders.some((o) => o.tab === "TX" && o.dueDay === null)).toBe(true);
+  });
+});
+
 describe("ADR 0062: an open order due within three working days and projected after it is at risk", () => {
   const os = baseOut.result.orders;
   it("judges only open orders: a completed or finished order has no projected finish and is never at risk", () => {
@@ -571,7 +593,7 @@ describe("ADR 0062: an open order due within three working days and projected af
   });
   it("no target a day for the line: nothing on it is judged", () => {
     const noTarget = structuredClone(base);
-    noTarget.lists = base.lists.map((r, i) => (i === 0 ? r : r.map((c, j) => (j === LIST_COLS.target ? "" : c))));
+    noTarget.settings = { ...base.settings, targets: base.settings.targets.map((t) => ({ ...t, target: "" })) };
     const out = run(noTarget).result.orders;
     expect(out.some((o) => o.atRisk)).toBe(false);
   });

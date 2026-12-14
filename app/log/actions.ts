@@ -4,25 +4,27 @@ import { revalidatePath } from "next/cache";
 import { action } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
 import { reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
-import { intakeVocab } from "@/lib/tracking/intake";
+import { intakeVocabInForce } from "@/lib/server/intakeVocab";
+import { fixLines } from "@/lib/server/paperRights";
 import { noInput } from "@/lib/schemas/common";
 import { reviewLogSchema, saveLogSchema } from "@/lib/schemas/log";
 
 // Fix / void on the Log (H4): never deletes. Review first (the MOs whose figures move), then Confirm, refused when the
-// inputs moved since the review. The right: the matrix's papers.fix (the one that records papers, report.record).
+// inputs moved since the review. The right: the matrix's papers.fix (the one that records papers, report.record), each row on a line
+// whose Plan Tracker the person sees (fixLines, #635).
 
 const NO_INPUTS = "The report has no inputs yet.";
 
 /** The review of a change: the MOs whose figures move and the rows flagged; `at` is what Confirm sends back. */
-export const reviewLog = action(reviewLogSchema, { can: "papers.fix" }, async ({ change }) => {
-  const r = await reviewLogChange(change);
+export const reviewLog = action(reviewLogSchema, { can: "papers.fix" }, async ({ change }, { user }) => {
+  const r = await reviewLogChange(change, fixLines(user));
   if (!r) throw new UserError(NO_INPUTS);
   if ("error" in r) throw new UserError(r.error);
   return r;
 }, "review the change");
 
 export const saveLog = action(saveLogSchema, { can: "papers.fix" }, async ({ change, at, reason }, { user }) => {
-  const r = await saveLogChange(change, at, { id: user.id, name: user.name ?? user.email ?? null }, reason);
+  const r = await saveLogChange(change, at, { id: user.id, name: user.name ?? user.email ?? null }, reason, fixLines(user));
   if ("stale" in r) throw new UserError("Something was recorded since the review: review it again.", "stale");
   if ("error" in r) throw new UserError(r.error);
   revalidatePath("/log");
@@ -34,5 +36,5 @@ export const saveLog = action(saveLogSchema, { can: "papers.fix" }, async ({ cha
 export const fixVocab = action(noInput, { can: "papers.fix" }, async () => {
   const inp = await trackingInputs();
   if (!inp) throw new UserError(NO_INPUTS);
-  return intakeVocab(inp);
+  return intakeVocabInForce(inp);
 }, "read the lists");

@@ -43,6 +43,10 @@ describe("can", () => {
     expect(can(lvOnly, "partsMap.edit")).toBe(true);              // on some line
     expect(linesFor(lvOnly, "partsMap.edit")).toEqual(["LV"]);
     expect(linesFor(who(["report.record"], ["tracker"]), "papers.record")).toEqual(["LV", "MB"]);
+    // the Log is one screen for all lines: its fix / void reach the lines whose Plan Tracker is seen (#635)
+    expect(linesFor(who(["report.record"], ["tracker.lv"]), "papers.fix")).toEqual(["TR", "MB"]);
+    expect(linesFor(who(["report.record"], ["log"]), "papers.fix")).toEqual([]);
+    expect(can(who(["report.record"], ["tracker", "tracker.lv", "tracker.mb"]), "papers.fix")).toBe(false);
   });
   it("asks the standing an action needs (ADR 0080): the owner's alone, or an admin's", () => {
     const keys = [...PERM_KEYS];
@@ -54,6 +58,6 @@ describe("can", () => {
     expect(can({ ...who(), owner: true }, "settings.shiftHours")).toBe(true);
     expect(can({ ...who(), admin: true }, "flags.manage")).toBe(false);
     expect(can(who(keys), "settings.shiftHours")).toBe(false);
-    expect(can({ ...who([], ["workers"]), admin: true }, "settings.shiftHours")).toBe(false); // its screen off
+    expect(can({ ...who([], ["plant"]), admin: true }, "settings.shiftHours")).toBe(false); // its screen off
   });
 });

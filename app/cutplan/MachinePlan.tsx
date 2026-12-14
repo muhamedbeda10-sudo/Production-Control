@@ -21,7 +21,7 @@ import type { Result } from "@/lib/domain/result";
 import { Badge, type BadgeTone } from "@/components/Badge";
 
 // The Machine plan: a day's lines machine by machine — order, part, sheet,
-// the pieces asked and cut — each ticked by the cutting papers (Record papers on
+// the pieces asked and cut — each ticked by the cutting papers (recorded through the API; was Record papers on
 // the Plan Tracker; nothing is typed here). Above, the plan's choice and its
 // actions (bring in from Planning); below, each order's item: the units
 // complete and the Plan Tracker's Fab.
@@ -366,14 +366,14 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: (text: 
                   <p className="text-xs text-muted">
                     {new Date(p.mtime * 1000).toISOString().slice(0, 16).replace("T", " ")}
                     {p.verdict ? ` · ${p.verdict}` : ""}
-                    {p.imported ? ` · on the machines${p.imported.active ? "" : " (closed)"}${p.imported.records ? ` · ${p.imported.records} cut(s)` : ""}` : ""}
+                    {p.imported ? ` · on the machines${p.imported.active ? "" : " (closed)"}` : ""}
                   </p>
                 </div>
                 {p.accepted ? (
                   <button
                     type="button"
                     className="btn btn-sm btn-primary"
-                    disabled={pending || (!!p.imported && (p.imported.records > 0 || !p.imported.active))}
+                    disabled={pending || (!!p.imported && !p.imported.active)}
                     onClick={() => bring(p.path)}
                   >
                     {p.imported ? "Bring in again" : "Bring in"}

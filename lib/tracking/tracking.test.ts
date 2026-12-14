@@ -22,13 +22,26 @@ describe("tracking inputs: stored as rows and back", () => {
     const { meta, rows } = toRows(inp);
     expect(rows.length).toBeGreaterThan(19_000);
     // rows in any order come back in each tab's order
-    expect(fromRows(meta, [...rows].reverse())).toEqual(inp);
+    expect(fromRows(meta, [...rows].reverse(), inp.settings)).toEqual(inp);
+  });
+
+  it("ADR 0085: no FG Transfer or Remarks input; an old export's transfer row changes nothing", () => {
+    const inp = fixture();
+    expect(toRows(inp).rows.some((r) => ["fgt", "rem"].includes(r.tab as string))).toBe(false);
+    const rd = 46364, shift = "Shift: Day + Night";
+    const was = ENG.computeAll({ ...inp, rd, shift }).result.orders;
+    const mo = was.find((o) => o.status === "In Progress")!;
+    // a transfer of the whole order, as the sheet's FG Transfer tab held it: not an input any more, not Completed by it
+    const stale = { ...inp, rd, shift, fgt: [[rd, mo.mo, mo.plannedQty]], rem: [["x"]] } as TrackInputs;
+    const now = ENG.computeAll(stale).result.orders;
+    expect(now).toEqual(was);
+    expect(now.some((o) => "fgTransferred" in o || "fgToTransfer" in o)).toBe(false);
   });
 
   it("the engine computes the same report from the stored rows", () => {
     const inp = fixture();
     const { meta, rows } = toRows(inp);
-    expect(JSON.stringify(ENG.computeAll(fromRows(meta, rows)))).toBe(JSON.stringify(ENG.computeAll(inp)));
+    expect(JSON.stringify(ENG.computeAll(fromRows(meta, rows, inp.settings)))).toBe(JSON.stringify(ENG.computeAll(inp)));
   });
 });
 

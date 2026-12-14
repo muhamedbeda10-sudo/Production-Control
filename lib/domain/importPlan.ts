@@ -124,6 +124,7 @@ export interface ImportLine {
   bom: string;
   soi: string | null;
   mo: string;
+  description: string | null;
   requiredQty: number;
   remark: string | null;
   cells: { item: Item; dayOffset: number; qty: number }[];
@@ -154,16 +155,55 @@ const S = (v: unknown): string => (v == null ? "" : String(v).trim());
 // ("60 (urgent)") is still the number it starts with, as it always read
 const N = (v: unknown): number => sheetNumberOr(v);
 
-/** grid: 2D array of the sheet, 0-based (grid[0] = sheet row 1). */
-export function parseWeeklyPlan(grid: unknown[][]): ParsedPlan {
+/** The plan's orders (one per MO x item) and oven-day schedules of the sheet's order rows, as written (ADR 0084: what
+ *  the import shows and what the engine's weekly rows give back are made by this one function). */
+export function ordersOfLines(lines: readonly ImportLine[]): { orders: ImportOrderRow[]; schedules: ImportScheduleRow[] } {
   const orders: ImportOrderRow[] = [];
   const schedules: ImportScheduleRow[] = [];
+  // "<mo>|<item>" -> the order row already made for it; the plan keys orders by MO x item, so a repeated MO merges into
+  // the row it already has
+  const orderOf = new Map<string, ImportOrderRow>();
+  for (const { bom, soi, mo, description, requiredQty, remark, cells } of lines) {
+    SHEET_ITEMS.forEach((item) => {
+      let gridSum = 0;
+      for (const c of cells) {
+        if (c.item !== item) continue;
+        gridSum += c.qty;
+        schedules.push({ bom, soi, mo, description, item, dayOffset: c.dayOffset, qty: c.qty });
+      }
+      // An order may be written on SEVERAL rows — the planners split one MO
+      // across two lines when its pieces are promised in separate batches.
+      // Those rows are one order: the plan stores a single row per MO x item
+      // (that is its key), so the promises are summed into it. The day cells
+      // themselves stay separate above; only the order total merges.
+      const seen = orderOf.get(`${mo}|${item}`);
+      if (seen) {
+        seen.targetQty += gridSum;
+        // the order's requirement is a property of the ORDER, never a sum of
+        // its rows — keep the largest figure the sheet states for it
+        seen.requiredQty = Math.max(seen.requiredQty, requiredQty);
+        // every row's remark is kept (#257: a balance written on the second row
+        // reached nobody); the planner reads each balance in them
+        if (remark && !(seen.remark ?? "").split(" · ").includes(remark)) seen.remark = seen.remark ? `${seen.remark} · ${remark}` : remark;
+        seen.soi ??= soi;
+        seen.description ??= description;
+      } else {
+        // dates-only role: the target IS the scheduled total; remarks are not parsed
+        const order: ImportOrderRow = { bom, soi, mo, description, item, requiredQty, plannerBalance: null, targetQty: gridSum, remark };
+        orderOf.set(`${mo}|${item}`, order);
+        orders.push(order);
+      }
+    });
+  }
+  return { orders, schedules };
+}
+
+/** grid: 2D array of the sheet, 0-based (grid[0] = sheet row 1). */
+export function parseWeeklyPlan(grid: unknown[][]): ParsedPlan {
   const lines: ImportLine[] = [];
+  const seenMo = new Set<string>();
   const warnings: ImportWarning[] = [];
   let carryBom = "";
-  // "<mo>|<item>" -> the order row already emitted for it; the plan keys orders
-  // by MO x item, so a repeated MO merges into the row it already has
-  const orderOf = new Map<string, ImportOrderRow>();
   let orderRowCount = 0;
 
   const layout = detectLayout(grid);
@@ -225,50 +265,21 @@ export function parseWeeklyPlan(grid: unknown[][]): ParsedPlan {
         if (qty > 0) cells.push({ item, dayOffset: g, qty });
       });
     }
-    lines.push({ bom, soi, mo, requiredQty, remark, cells });
-
-    SHEET_ITEMS.forEach((item) => {
-      let gridSum = 0;
-      for (const c of cells) {
-        if (c.item !== item) continue;
-        gridSum += c.qty;
-        schedules.push({ bom, soi, mo, description, item, dayOffset: c.dayOffset, qty: c.qty });
-      }
-      // An order may be written on SEVERAL rows — the planners split one MO
-      // across two lines when its pieces are promised in separate batches.
-      // Those rows are one order: the plan stores a single row per MO x item
-      // (that is its key), so the promises are summed into it. The day cells
-      // themselves stay separate above; only the order total merges.
-      const key = `${mo}|${item}`;
-      const seen = orderOf.get(key);
-      if (seen) {
-        seen.targetQty += gridSum;
-        // the order's requirement is a property of the ORDER, never a sum of
-        // its rows — keep the largest figure the sheet states for it
-        seen.requiredQty = Math.max(seen.requiredQty, requiredQty);
-        // every row's remark is kept (#257: a balance written on the second row
-        // reached nobody); the planner reads each balance in them
-        if (remark && !(seen.remark ?? "").split(" · ").includes(remark)) seen.remark = seen.remark ? `${seen.remark} · ${remark}` : remark;
-        seen.soi ??= soi;
-        seen.description ??= description;
-        if (item === SHEET_ITEMS[0]) {
-          warnings.push({
-            kind: "repeated-mo",
-            row: sheetRow,
-            bom,
-            mo,
-            message: `MO ${mo} is written on more than one row — the rows were read as one order and their promises added up.`,
-          });
-        }
-      } else {
-        // dates-only role: the target IS the scheduled total; remarks are not parsed
-        const order: ImportOrderRow = { bom, soi, mo, description, item, requiredQty, plannerBalance: null, targetQty: gridSum, remark };
-        orderOf.set(key, order);
-        orders.push(order);
-      }
-    });
+    // An order may be written on SEVERAL rows (ordersOfLines merges them): said once, on the row that repeats it
+    if (seenMo.has(mo)) {
+      warnings.push({
+        kind: "repeated-mo",
+        row: sheetRow,
+        bom,
+        mo,
+        message: `MO ${mo} is written on more than one row — the rows were read as one order and their promises added up.`,
+      });
+    }
+    seenMo.add(mo);
+    lines.push({ bom, soi, mo, description, requiredQty, remark, cells });
   }
 
+  const { orders, schedules } = ordersOfLines(lines);
   return { orders, schedules, lines, warnings, orderRowCount, layout };
 }
 

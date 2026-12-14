@@ -56,3 +56,9 @@ export function mtrInPeriod(entries: readonly MtrEntry[], from: string | null, t
 
 /** The pieces on some rows (the live ones with a day and a number): the rows added up, not the engine's count per order. */
 export const mtrCounted = (entries: readonly MtrEntry[]): number => entries.reduce((t, e) => t + (!e.gone && e.day && e.qty !== null ? e.qty : 0), 0);
+
+/** Where a sync run's rows came from, as the MTR page says it (ADR 0086). */
+export const mtrRunFrom = (r: { source: string; by: string | null }): string => {
+  const by = r.by ? ` (${r.by})` : "";
+  return r.source === "api" ? `the API${by}` : r.source === "body" ? "n8n's rows" : r.by ? `the sheet, asked through the API${by}` : "the sheet";
+};

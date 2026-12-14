@@ -1,6 +1,8 @@
 import { guardTab, getCurrentUser } from "@/lib/server/auth";
 import { userCan } from "@/lib/server/access";
 import { managementReportOf } from "@/lib/server/managementReport";
+import { kpisOf } from "@/lib/server/kpis";
+import { KpiTable } from "@/components/dashboard/KpiTable";
 import { PageHead } from "@/components/ui";
 import { TableEmpty } from "@/components/DataTable";
 import { ReportExcelButton } from "@/components/report/ReportExcelButton";
@@ -41,13 +43,15 @@ export default async function ManagementReportPage({ searchParams }: { searchPar
     );
   }
   const canEdit = !!user && userCan(user, "report.delays");
+  const kpis = await timed("kpis", () => kpisOf(view.day));
   return (
     <div className="space-y-4">
       <PageHead title="Management report" sub={`Report day ${view.day}`} actions={<>
         <span className="text-xs text-muted" title="When the data last changed">Updated {formatDateTime(view.importedAt)}</span>
         <ReportExcelButton day={view.day} path="/api/report/management" title={MANAGEMENT_FILE} />
       </>} />
-      <ManagementReportView report={view.report} day={view.day} days={view.days} today={factoryDayISO(new Date())} canEdit={canEdit} />
+      <ManagementReportView report={view.report} day={view.day} days={view.days} today={factoryDayISO(new Date())} canEdit={canEdit}
+        kpis={kpis && <KpiTable periods={kpis} />} />
     </div>
   );
 }

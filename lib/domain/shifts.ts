@@ -19,14 +19,27 @@ export const DEFAULT_SHIFT: ShiftCode = "S9";
 /** The overtime the "+OT" button adds. */
 export const DEFAULT_OVERTIME = 3;
 
-/** What the two shifts are worth today, and the usual overtime. */
+/** What the two shifts are worth today, and the usual overtime; the plant's days off (`OFF_DAYS`). */
 export interface ShiftHours {
   short: number;
   long: number;
   overtime: number;
   nightOvertime?: number;
+  offDays: string;
 }
-export const DEFAULT_SHIFT_HOURS: ShiftHours = { short: SHIFTS.S9, long: SHIFTS.S11, overtime: DEFAULT_OVERTIME, nightOvertime: DEFAULT_OVERTIME };
+
+/** The week as the off-days mask reads it (WORKDAY.INTL's, Monday first; ADR 0083). */
+export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+/** The plant's days off when none is set: Friday (1 = off; the Settings column's default). */
+export const DEFAULT_OFF_DAYS = "0000100";
+export const DEFAULT_SHIFT_HOURS: ShiftHours = { short: SHIFTS.S9, long: SHIFTS.S11, overtime: DEFAULT_OVERTIME, nightOvertime: DEFAULT_OVERTIME, offDays: DEFAULT_OFF_DAYS };
+/** A mask the plant can work by: seven 0 / 1, not every day off (the column's CHECK). */
+export const isOffDays = (w: string): boolean => /^[01]{7}$/.test(w) && w !== "1111111";
+/** The days a mask has off, by name. */
+export const offDayNames = (mask: string): string[] => WEEKDAYS.filter((_, i) => mask[i] === "1");
+/** The mask of the days named off. */
+export const offDaysOf = (days: readonly string[]): string => WEEKDAYS.map((d) => (days.includes(d) ? "1" : "0")).join("");
+
 
 export function isShiftCode(x: string): x is ShiftCode {
   return x in SHIFTS;

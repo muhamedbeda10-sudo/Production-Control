@@ -2,7 +2,7 @@
 
 import { useId, useState, useTransition, type FormEvent } from "react";
 import { BookOpen, Pencil, Plus, Trash2 } from "lucide-react";
-import { Button, FormError, Input } from "@/components/primitives";
+import { Button, FormError, Input, Select } from "@/components/primitives";
 import { TableFrame } from "@/components/DataTable";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { useLeaveGuard } from "@/components/useUnsaved";
@@ -10,7 +10,8 @@ import { reviewLibraryRow, saveLibraryRow } from "@/app/admin/library/actions";
 import { libTable } from "@/lib/domain/planLibrary";
 import type { LibraryReview, LibraryRowView, LibraryView } from "@/lib/server/planLibrary";
 
-// Admin › Planning library's row change (ADR 0043, #418), loaded only when a row is changed (components/PlanLibrary.tsx).
+// Admin › Planning library's row change (ADR 0043, #418; the factory's settings too, ADR 0083), loaded only when a row
+// is changed (components/PlanLibrary.tsx).
 
 export type RowChange = { kind: "add" } | { kind: "edit" | "delete"; row: LibraryRowView };
 
@@ -60,19 +61,27 @@ export function RowModal({ view, change, onClose, onSaved }: { view: LibraryView
       {leaveDialog}
       <form id={formId} onSubmit={submit}>
         {change.kind !== "delete" && (
-          <ModalSection title="The row" hint="As the planner's file writes it: numbers with a dot, blank for none.">
+          <ModalSection title="The row" hint={view.file ? "As the planner's file writes it: numbers with a dot, blank for none." : "Numbers with a dot, blank for none."}>
             <div className="fix-grid">
-              {view.columns.map((c, i) => (
+              {view.columns.map((c, i) => { const locked = change.kind === "edit" && i === keyAt; return (
                 <label key={c.header}>
                   {c.header}{c.required ? " *" : ""}
-                  <Input compact value={cells[i]} required={c.required} maxLength={2000}
-                    inputMode={c.kind === "text" ? undefined : "decimal"}
-                    readOnly={change.kind === "edit" && i === keyAt}
-                    aria-invalid={fields[c.header] ? true : undefined}
-                    onChange={(e) => set(i, e.target.value)} />
+                  {c.oneOf && !locked ? (
+                    <Select compact value={cells[i]} required={c.required} aria-invalid={fields[c.header] ? true : undefined} onChange={(e) => set(i, e.target.value)}>
+                      <option value="">{c.required ? "Pick one" : "None"}</option>
+                      {c.oneOf.map((o) => <option key={o} value={o}>{o}</option>)}
+                      {cells[i] && !c.oneOf.includes(cells[i]) && <option value={cells[i]}>{cells[i]}</option>}
+                    </Select>
+                  ) : (
+                    <Input compact type="text" value={cells[i]} required={c.required} maxLength={2000}
+                      inputMode={c.kind === "text" ? undefined : "decimal"}
+                      readOnly={locked}
+                      aria-invalid={fields[c.header] ? true : undefined}
+                      onChange={(e) => set(i, e.target.value)} />
+                  )}
                   {fields[c.header] && <span className="text-xs text-bad-fg">{fields[c.header]}</span>}
                 </label>
-              ))}
+              ); })}
             </div>
           </ModalSection>
         )}
@@ -94,7 +103,7 @@ export function RowModal({ view, change, onClose, onSaved }: { view: LibraryView
           </ModalSection>
         )}
         <FormError error={error} />
-        <ModalActions start={<span className="text-xs text-muted inline-flex items-center gap-1"><BookOpen size={12} aria-hidden />{view.file}</span>}>
+        <ModalActions start={<span className="text-xs text-muted inline-flex items-center gap-1"><BookOpen size={12} aria-hidden />{view.file ?? "Read by the engine"}</span>}>
           <Button variant="ghost" onClick={() => guard(onClose)} disabled={pending}>Cancel</Button>
           <Button type="submit" variant={change.kind === "delete" && review ? "danger-solid" : "primary"} busy={pending}>
             {review ? (change.kind === "delete" ? "Confirm delete" : "Confirm") : "Review"}

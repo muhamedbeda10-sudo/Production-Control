@@ -152,7 +152,6 @@ export interface OrderLine extends LineRef { units: Record<Assy, number>; oven_d
 /** ADR 0067 the settings of Fit the nesting: net sheets a day (whole, 1-500) and minutes to change a program (0-120);
  *  ADR 0069 the plan's own inputs on its order lines: the orders cut first (in this order) and oven days typed for this plan */
 export interface FitSettings { sheets_per_day: number; change_min: number; orders_first?: LineRef[]; oven_days?: OvenDay[] }
-export type NestMethod = "operator" | "repeat_fill" | "hybrid" | "auto";
 
 // #378 Free nesting: a free list of Bodor parts nested with the plan's own engine, no plan (ADR 0039)
 /** A model's Bodor part of one unit, as a plan makes it (material, thickness and sheet size per ERP). */
@@ -165,7 +164,7 @@ export interface FreeOrder { key: string; so: string; mo: string; bom: string; m
  *  adds, its state (added; cut in full; none added) and, when none, why. */
 export interface FreeOrderPart { so: string; mo: string; bom: string; component: string; no: number | null; name: string; needed: number; cut: number; left: number; unit: "pcs" | "units"; pieces: number; state: "added" | "cut" | "none"; why: string }
 export interface FreeJob {
-  id: string; created: string; method: NestMethod; lines: number; pieces: number; models: string[]; state: "running" | "done" | "failed";
+  id: string; created: string; method: string; lines: number; pieces: number; models: string[]; state: "running" | "done" | "failed";
   progress?: string; elapsed_s?: number; totals?: FreeTotals; seconds?: number; missing?: number; error?: string;
 }
 export interface FreeTotals { sheets: number; pieces: number; placed: number; layouts: number; filler?: number }
@@ -180,7 +179,7 @@ export interface FreeBlock {
   parts: { no: number; model: string; assy: string; part: string; L: number | null; W: number | null; qty: number; placed: number; shape: string; mo?: string; due?: string }[];
 }
 export interface FreeResult {
-  id: string; method: NestMethod; seconds: number; base: string; all_dxf: string; dxf_error: string; totals: FreeTotals;
+  id: string; method: string; seconds: number; base: string; all_dxf: string; dxf_error: string; totals: FreeTotals;
   blocks: FreeBlock[]; lines: FreeLine[]; missing: (FreeLine & { reason: string })[];
   /** #398 the filler: its horizon, the plan week, the lines offered and what came of it (a job before #398 has none) */
   fill?: { horizon: FreeFill; week: number | null; note: string; offered: number };
@@ -201,7 +200,7 @@ export interface PreviewBlock { day: string; machine: string; mat: string; thk: 
 /** D081 rough nesting preview of a plan (rectangles, no drawing) + D082 the days the plan built */
 export interface NestPreview {
   available: boolean; days: { day: string; date: string }[];
-  method?: NestMethod; totals?: NestTotals; sheets?: PreviewSheet[]; blocks?: PreviewBlock[]; seconds?: number;
+  method?: string; totals?: NestTotals; sheets?: PreviewSheet[]; blocks?: PreviewBlock[]; seconds?: number;
   /** the sheets carry their piece rectangles (pictures); can_draw = an older preview whose pictures can still be drawn */
   pictures?: boolean; can_draw?: boolean;
 }
@@ -279,7 +278,7 @@ export interface RunStartBody {
   lead_days?: number;
   /** D068: the WEEK-nn sheet of a weekly plan workbook (null = the newest) */
   sheet?: string | null;
-  plan_method?: PlanMethod; nest_method?: NestMethod; build_days?: BuildDays;
+  plan_method?: PlanMethod; build_days?: BuildDays;
   /** D190 plan_method manual: Beda's layout */
   manual_days?: Layout | null;
   /** ADR 0067 plan_method fit_nesting only (the server refuses it with another method) */
@@ -350,11 +349,11 @@ export interface SimStartBody { demand_id: string; start_date: string; first: st
 export interface CompareKpis extends SimKpis { complete_sets_total?: number; complete_sets_per_day?: number; due_infeasible_sets?: number }
 export interface CompareRow {
   objective: ComparePlanMethod; plan_method: ComparePlanMethod; running: boolean; kpis?: CompareKpis; per_day?: SimDay[]; score?: number; seed?: string; error?: string;
-  /** D081 rough nesting preview of the four nesting methods on this plan */
-  nest?: Record<NestMethod, NestTotals> | null; seconds?: number; nest_seconds?: number;
+  /** D081 the totals of this plan's rough nesting (Repeat + fill, ADR 0073) */
+  nest?: NestTotals | null; seconds?: number; nest_seconds?: number;
 }
 export interface CompareStatus { compare_id: string | null; running: boolean; rows: CompareRow[]; params?: SimParams | null }
-export interface CompareStartBody { demand_id: string; start_date: string; first: string[]; tracker_id?: string | null; lead_days?: number; sheet?: string | null; per_day_units?: DayUnits | null; nest_method?: NestMethod; fit?: FitSettings | null }
+export interface CompareStartBody { demand_id: string; start_date: string; first: string[]; tracker_id?: string | null; lead_days?: number; sheet?: string | null; per_day_units?: DayUnits | null; fit?: FitSettings | null }
 
 // ---------------------------------------------------------------- backlog (Beda 03-12: rolling carry-over)
 /** open units of released plans that the next plan takes first */
@@ -445,7 +444,7 @@ export interface NestOption {
   default: string | number | boolean | null; choices: NestChoice[]; unit?: string; min?: number; max?: number; step?: number;
   help?: string; in_file: boolean;
   /** library rule id (tx_nest_rules.csv): shown, never changed from the app */
-  readonly?: string; pattern?: string;
+  readonly?: string;
 }
 export type NestValues = Record<string, string | number | boolean>;
 export interface NestSettings { file: string; exists: boolean; modified: string | null; values: NestValues; schema: NestOption[]; changed?: boolean }
@@ -463,7 +462,7 @@ export const api = {
   freeFromOrders: (mos: string[]) => post<{ lines: FreeLine[]; report: FreeOrderPart[]; countedTo: string | null }>("/api/free_nest/from_orders", { mos }),
   freeJobs: () => call<{ running: boolean; jobs: FreeJob[] }>("/api/free_nest/jobs"),
   freeResult: (id: string) => call<FreeResult>(`/api/free_nest/result?id=${q(id)}`),
-  freeStart: (lines: FreeLine[], method: NestMethod, fill: FreeFill, mos: string[]) => post<{ id: string }>("/api/free_nest/start", { lines, method, fill, mos }),
+  freeStart: (lines: FreeLine[], fill: FreeFill, mos: string[]) => post<{ id: string }>("/api/free_nest/start", { lines, fill, mos }),
   openFolder: (path: string) => post<{ ok: boolean }>("/api/open_folder", { path }),
   demand: () => call<DemandFile[]>("/api/demand"),
   demandPreview: (id: string, sheet?: string) => call<DemandPreview>(`/api/demand/preview?id=${q(id)}${sheet ? `&sheet=${q(sheet)}` : ""}`),
@@ -482,8 +481,8 @@ export const api = {
   deleteRun: (run_id: string) => post<{ runs: string[] }>("/api/run/delete", { run_id }),
   deleteUpload: (kind: "demand" | "tracker", id: string) => post<{ moved_to: string[] }>("/api/upload/delete", { kind, id }),
   /** Beda 03-12 two-step flow: the plan first (scheduler only), then nesting on it. 400 + message when not possible. */
-  nestPlan: (path: string, nest_settings?: NestValues | null, nest_method?: NestMethod, days?: string[] | null) =>
-    post<{ run_id: string; folder: string }>("/api/plan/nest", { path, nest_settings: nest_settings ?? null, nest_method, days: days ?? null }),
+  nestPlan: (path: string, nest_settings?: NestValues | null, days?: string[] | null) =>
+    post<{ run_id: string; folder: string }>("/api/plan/nest", { path, nest_settings: nest_settings ?? null, days: days ?? null }),
   /** #376 the DXF files of a plan nested before the DXF export (or whose export failed), from its own nesting files */
   makeDxf: (path: string) => post<{ started: boolean }>("/api/plan/dxf", { path }),
   planNestPreview: (path: string) => call<NestPreview>(`/api/plan/nest_preview?path=${q(path)}`),

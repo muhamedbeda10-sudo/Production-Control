@@ -40,9 +40,9 @@ type OwnFields<T> = Omit<T, Exclude<keyof PlanOrderLineBase, "mo" | "fg" | "soi"
 /** The order figures in their old grid order (the Orders grid of the sheet). */
 export const ORDER_FIELDS = [
   "key", "lineLabel", "project", "soi", "mo", "moKey", "product", "fgCode", "plannedQty", "planMonth", "dueDate", "planStatus", "done",
-  "finishedDayShift", "finishedNightShift", "finishedOnDay", "area", "deliveredOnDay", "deliveredToDate", "fgTransferred", "fgToTransfer",
+  "finishedDayShift", "finishedNightShift", "finishedOnDay", "area", "deliveredOnDay", "deliveredToDate",
   "status", "achievement", "achievementGap", "remaining", "rank", "delayReason", "recoveryAction", "expectedTyped", "expectedDelivery",
-  "activeOnDay", "showOpen", "looseParts", "loosePieces", "tab", "projectedFinish", "atRisk",
+  "activeOnDay", "showOpen", "looseParts", "loosePieces", "tab", "projectedFinish", "atRisk", "dueDay",
 ] as const satisfies readonly (keyof Order)[];
 /** Every MO's figures, one record each (Change history's moved MOs compare them). */
 export type OrderFigures = Pick<Order, (typeof ORDER_FIELDS)[number]>;
@@ -63,7 +63,7 @@ export interface DashToday {
 }
 export interface DashboardResult { day: DashScope; months: Record<string, DashScope>; today: DashToday }
 
-/** The report day's attendance of one area, its departments in the Lists' order. */
+/** The report day's attendance of one area, its departments in Plant setup's order. */
 export interface AreaAttendance { area: AttArea; depts: DeptAttendance[] }
 
 /** What the engine made of one Log row (the n-th Log row of the inputs): its check text ('✓' or '✓ · …' = valid, else

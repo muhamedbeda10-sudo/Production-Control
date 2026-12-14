@@ -17,7 +17,6 @@ describe("aiSchemaText", () => {
   it("tells the old app's tables apart: retired, with where the figures live now", () => {
     const blocks = aiSchemaBlocks(aiSchemaText(schema));
     const of = (name: string) => blocks.find((b) => b.name === name)!;
-    expect(of("PartRecord").summary).toMatch(/^RETIRED \(09 Dec 2026\).*get_production_report/);
     expect(of("DeptDayHours").text).toContain("// Man-hours a stage ACTUALLY worked");
     expect(of("TrackRowLive").summary).not.toMatch(/RETIRED/);
     for (const name of Object.keys(AI_RETIRED_TABLES)) expect(of(name)?.summary, name).toMatch(/^RETIRED/);

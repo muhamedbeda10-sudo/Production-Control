@@ -15,6 +15,7 @@ import { PERM_CATEGORIES, PERM_KEYS, parsePerms, permDef } from "@/lib/domain/pe
 import { hiddenFromTicked, hiddenWithKeys, parseHiddenTabs, TAB_KEYS, TABS } from "@/lib/domain/tabs";
 import { MIN_PASSWORD } from "@/lib/schemas/users";
 import { shiftHoursSchema, type ShiftHoursInput } from "@/lib/schemas/settings";
+import { WEEKDAYS, offDayNames, offDaysOf } from "@/lib/domain/shifts";
 import { proposeTool } from "../actions";
 import { sealed, sealOf } from "../secret";
 import { TEXT } from "./recordActions";
@@ -105,11 +106,11 @@ const getFeatureFlags: ReadTool<Record<string, never>> = {
 
 const getShiftHoursTool: ReadTool<Record<string, never>> = {
   kind: "read", name: "get_shift_hours", title: "Reading the shift hours", access: "settings.shiftHours", cacheable: true,
-  description: "What the plant's shifts and the \"+OT\" button are worth in hours (Production workers › Shift hours): the day shift, the night shift, day overtime and night overtime. Every man-hour the app counts is measured with them. Read it before propose_shift_hours.",
+  description: "What the plant's shifts and the \"+OT\" button are worth in hours (Plant setup › Shift hours): the day shift, the night shift, day overtime and night overtime; and the plant's days off, which every working-day count reads (the due-day warning, the paper gaps). Every man-hour the app counts is measured with them. Read it before propose_shift_hours.",
   schema: { type: "object", additionalProperties: false, properties: {} },
   run: guarded(async () => {
     const h = await getShiftHours();
-    return json({ dayShift: h.short, nightShift: h.long, dayOvertime: h.overtime, nightOvertime: h.nightOvertime }, [{ label: "Production workers", href: "/admin/workers" }]);
+    return json({ dayShift: h.short, nightShift: h.long, dayOvertime: h.overtime, nightOvertime: h.nightOvertime, daysOff: offDayNames(h.offDays) }, [{ label: "Plant setup", href: "/admin/plant" }]);
   }, "read the shift hours"),
 };
 
@@ -356,19 +357,19 @@ const flagCard: ActionDef<FlagIn> = {
 
 // ---------------------------------------------------------------- the shift hours
 
-interface HoursIn { day_shift: number; night_shift: number; day_overtime: number; night_overtime?: number }
+interface HoursIn { day_shift: number; night_shift: number; day_overtime: number; night_overtime?: number; days_off?: string[] }
 const HOURS = (description: string) => ({ type: "number", minimum: 0, maximum: 24, description }) as const;
 const hoursOf = (i: HoursIn): ShiftHoursInput | string => {
-  const r = shiftHoursSchema.safeParse({ shiftShortH: i.day_shift, shiftLongH: i.night_shift, overtimeH: i.day_overtime, nightOvertimeH: i.night_overtime });
+  const r = shiftHoursSchema.safeParse({ shiftShortH: i.day_shift, shiftLongH: i.night_shift, overtimeH: i.day_overtime, nightOvertimeH: i.night_overtime, offDays: i.days_off && offDaysOf(i.days_off) });
   return r.success ? r.data : r.error.issues[0].message;
 };
 
 const hoursCard: ActionDef<HoursIn> = {
-  name: "propose_shift_hours", title: "Set the shift hours", access: "settings.shiftHours", screens: ["/admin/workers", "/shifts"],
-  description: "PROPOSE setting what the plant's shifts are worth in hours, as Production workers › Shift hours does: the day shift, the night shift, day overtime and night overtime (left out: as it is). Every man-hour the app counts (the shift log, a machine's crew, the day's capacity) is measured with them. It changes nothing by itself: it shows the person an approval card with each figure before → after; saved only when they tap Approve, as them, while the hours stay as they were read.",
+  name: "propose_shift_hours", title: "Set the shift hours", access: "settings.shiftHours", screens: ["/admin/plant", "/shifts"],
+  description: "PROPOSE setting what the plant's shifts are worth in hours, as Plant setup › Shift hours does: the day shift, the night shift, day overtime and night overtime (left out: as it is), and the plant's days off (days_off: every day off by name; left out: as they are). Every man-hour the app counts (the shift log, a machine's crew, the day's capacity) is measured with them. It changes nothing by itself: it shows the person an approval card with each figure before → after; saved only when they tap Approve, as them, while the hours stay as they were read.",
   schema: {
     type: "object", additionalProperties: false, required: ["day_shift", "night_shift", "day_overtime"],
-    properties: { day_shift: HOURS("The day shift's hours."), night_shift: HOURS("The night shift's hours."), day_overtime: HOURS("Day overtime's hours (the \"+OT\" button)."), night_overtime: HOURS("Night overtime's hours.") },
+    properties: { day_shift: HOURS("The day shift's hours."), night_shift: HOURS("The night shift's hours."), day_overtime: HOURS("Day overtime's hours (the \"+OT\" button)."), night_overtime: HOURS("Night overtime's hours."), days_off: { type: "array", maxItems: 6, items: { type: "string", enum: [...WEEKDAYS] }, description: "Every day the plant is off, by name (e.g. [\"Friday\"]); left out: as they are." } },
   },
   parse(raw) {
     const h = hoursOf(raw as unknown as HoursIn);
@@ -378,8 +379,10 @@ const hoursCard: ActionDef<HoursIn> = {
     const now = await getShiftHours(), h = hoursOf(i) as ShiftHoursInput;
     const rows: [string, number | undefined, number | undefined][] = [["Day shift", now.short, h.shiftShortH], ["Night shift", now.long, h.shiftLongH], ["Day overtime", now.overtime, h.overtimeH], ["Night overtime", now.nightOvertime, h.nightOvertimeH]];
     const changes = rows.filter(([, b, a]) => a !== undefined && a !== b).map(([label, b, a]) => ({ label, before: b === undefined ? "none" : `${b} h`, after: `${a} h` }));
+    const off = (m: string) => offDayNames(m).join(", ") || "none";
+    if (h.offDays !== undefined && h.offDays !== now.offDays) changes.push({ label: "Days off", before: off(now.offDays), after: off(h.offDays) });
     if (!changes.length) return "The shift hours already read so.";
-    return { title: "Set the shift hours", summary: "What the shifts are worth, saved as Production workers saves it, by the person through the assistant: every man-hour the app counts moves with it.", changes, risk: "high", snapshot: { ...now } };
+    return { title: "Set the shift hours", summary: "What the shifts are worth, saved as Plant setup saves it, by the person through the assistant: every man-hour the app counts moves with it.", changes, risk: "high", snapshot: { ...now } };
   },
   async recheck(_i, snapshot) {
     const now = await getShiftHours();

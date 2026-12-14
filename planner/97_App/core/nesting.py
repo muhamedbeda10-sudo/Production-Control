@@ -2,7 +2,7 @@
 remnants.csv, nest_img/*.png, nest_dxf/index.csv + its DXF / ZIP files). Nothing is nested or recalculated here: figures are the build's own, only summed.
 
 Where the outputs are (PLAN_OUT of the build):
-  - 99_Scripts/tx/plan_build/run_all.py: PLAN_OUT = the plan folder itself (beside Cutting_Plan_W48_TX_<ver>.xlsx)
+  - a plan folder of the first build script (run_all.py, removed 13-12, ADR 0073): the plan folder itself (beside Cutting_Plan_W48_TX_<ver>.xlsx)
   - run_thu.py (demand-file runner, also the app's TX_APP_* folders): <plan folder>/_run/out. run_thu.py deletes _run at
     every run, so only the LAST run's outputs are there; hand-kept copies are named _run_<tag>/out.
 The outputs are matched to the Excel by its block tabs (the Excel's nesting tabs = nest_blocks.csv 'block'), so outputs

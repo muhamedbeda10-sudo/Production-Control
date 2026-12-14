@@ -54,7 +54,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeDelivered = true }
   /** The Plan Tracker's Transformers | LV Panels switch, first in the filter bar. */
   lineSwitch?: React.ReactNode;
 }) {
-  // the weekly sheet records nothing (the papers are recorded through Record papers). An order's row opens a menu — its
+  // the weekly sheet records nothing (the papers are recorded through the API). An order's row opens a menu — its
   // trace, its history
   const rowMenu = useContextMenu<string>();
   const [historyOf, setHistoryOf] = useState<string | null>(null);
@@ -414,7 +414,7 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu, trace }: { day: Weekl
               </th>
             ))}
             {showsDelivered && (
-              <th data-col={`${it}:delivered`} className="px-1 py-0.5 font-medium" title="Delivered — what was handed over to PF01, typed on the monthly Plan Tracker">
+              <th data-col={`${it}:delivered`} className="px-1 py-0.5 font-medium" title="Delivered — units supplied to Area 2 on the MTR (SF01 → PF01, the hourly sync)">
                 {WEEKLY_STAGES.find((o) => o.value === "delivered")!.short}<SheetButton col={`${it}:delivered`} name={`${ITEM_NAME[it]} delivered`} />
               </th>
             )}

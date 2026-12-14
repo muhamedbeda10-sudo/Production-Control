@@ -8,7 +8,6 @@
   "line-unions": {
     "components/AttendanceTyping.tsx": 1,
     "components/EngineAttendance.tsx": 1,
-    "components/report/PlanUpload.tsx": 1,
     "lib/domain/permissions.ts": 1,
     "lib/domain/shifts.ts": 1,
     "lib/server/tracking.ts": 2,
@@ -28,17 +27,14 @@
     "app/admin/flags/page.tsx": 1,
     "app/admin/plant/actions.ts": 1,
     "app/admin/users/page.tsx": 1,
-    "app/admin/workers/actions.ts": 1,
     "app/api/automations/tick/route.ts": 1,
     "app/api/planning/machines/route.ts": 1,
-    "app/api/report/read/route.ts": 1,
     "app/capacity/actions.ts": 1,
     "app/capacity/page.tsx": 1,
     "app/closeout/actions.ts": 1,
     "app/login/actions.ts": 1,
     "app/prefs/actions.ts": 1,
     "app/profile/actions.ts": 1,
-    "app/shifts/downtimeActions.ts": 2,
     "app/shifts/historyActions.ts": 2
   },
   "rules-import-nothing": {}
