@@ -42,7 +42,7 @@ export type MapOf = { bom: string } | { mo: string };
 // the 3D box (#734) or transformer (#742) and three.js load only when its view opens
 const Box3dPanel = dynamic(() => import("./Box3dView").then((m) => m.Box3dPanel), {
   ssr: false,
-  loading: () => <div className="h-[38rem] rounded-card border border-border/60 bg-surface-2/60 animate-pulse" role="status" aria-label="Drawing it in 3D" />,
+  loading: () => <div className="h-[75dvh] min-h-[24rem] lg:h-[calc(100dvh-6rem)] rounded-card border border-border/60 bg-surface-2/60 animate-pulse" role="status" aria-label="Drawing it in 3D" />,
 });
 type Show = "all" | "left" | "missing";
 
