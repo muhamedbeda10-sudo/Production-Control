@@ -41,3 +41,9 @@ export const saveMapChangeSchema = z.object({
   at: z.number({ error: "Review the change first." }).finite({ error: "Review the change first." }),
   reason: text(300),
 });
+
+export const pasteMapSchema = z.object({
+  bom:z.string().trim().min(1).max(120),
+  data:z.string().min(1).max(90000),
+  confirm:z.object({at:z.number().int(),sig:z.string().length(64)}).nullable()
+});

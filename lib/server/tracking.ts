@@ -14,6 +14,7 @@ import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf, toISODate } from "@/lib/domain/dates";
 import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, moKey, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, type WeekBacklogLine, weeklyPlanLines, RISK_WORKDAYS, workdayIntl } from "@/lib/tracking/engine";
+import { dashView, type DashLineView } from "@/lib/tracking/dashboard";
 import { orderDuesOf, type OrderDue } from "@/lib/tracking/bomMap";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
@@ -290,6 +291,8 @@ export interface PaperRows {
   log: { cells: Cell[]; file: number; anyway: boolean }[];
   att: { cells: Cell[]; file: number; anyway: boolean }[];
   files: { sha256: string; name: string; size: number; url: string | null }[];
+  /** The words the rows were read from, kept with the recording (#673). */
+  text?: string | null;
 }
 export type PaperRecord = { ok: true; log: number; att: number; recording: number; replaced: number } | { ok: false; flags: PaperFlags };
 
@@ -334,7 +337,7 @@ export async function recordPapers(add: PaperRows, by: { id: number | null; name
     );
     if (add.log.some((r, i) => flagStops(flags.log[i], r.anyway)) || add.att.some((r, i) => flagStops(flags.att[i], r.anyway))) return { ok: false, flags };
 
-    const rec = await tx.trackRecording.create({ data: { kind: "papers", at: now, byId: by.id, byName: by.name, files: add.files.filter((_, i) => used.has(i)).map((f) => ({ name: f.name, url: f.url, size: f.size, sha256: f.sha256 })) } });
+    const rec = await tx.trackRecording.create({ data: { kind: "papers", at: now, byId: by.id, byName: by.name, text: add.text?.trim() || null, files: add.files.filter((_, i) => used.has(i)).map((f) => ({ name: f.name, url: f.url, size: f.size, sha256: f.sha256 })) } });
     // a department's shift is counted once (D218): the recorded rows a ticked attendance row replaces are voided, not deleted
     const keys = new Set(add.att.flatMap((r, i) => (flags.att[i]?.replaces ? [attKeyOf(r.cells)] : [])));
     const replaced = live.filter((r) => r.tab === "att" && keys.has(attKeyOf(r.cells)));
@@ -454,7 +457,7 @@ async function loadInputs(meta: { rd: number | null; shift: string; mtrError: bo
 type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean };
 /** The Plan Tracker's run, as engineTracker keeps it. */
 /** An order's status and due day as the engine reads them (by its plan key, as the Parts window's blocks carry it). */
-export type TrackerRun = { tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; checks: LogCheck[]; parts: readonly OrderParts[]; dues: ReadonlyMap<string, OrderDue>; pmap: Grid; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
+export type TrackerRun = { dashboard: DashLineView[]; tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; checks: LogCheck[]; parts: readonly OrderParts[]; dues: ReadonlyMap<string, OrderDue>; pmap: Grid; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
 type TrackerRows = { at: number; got: Promise<TrackerRun> };
 type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean };
 // One copy per server process: Next builds the pages, the API routes and the start-up hook as separate bundles, each
@@ -790,7 +793,7 @@ export async function engineTracker(): Promise<TrackerRun | null> {
     const run = toDateRun(held);
     const got = run.out.then((out): TrackerRun => {
       const mtr = lastMtrDay(run.inp);
-      return { tr: trTrackerRows(out), lv: lvTrackerRows(out), shot: txShotPlacement(run.inp, out), placed: engineAllocation(out), log: run.inp.log, checks: out.result.logChecks, parts: orderPartsOf(out), dues: orderDuesOf(out.result.orders), pmap: run.inp.pmap, mtrTo: mtr === null ? null : isoOf(mtr), papersTo: held.days[0] !== undefined ? isoOf(held.days[0]) : null, countedTo: typeof run.inp.rd === "number" ? isoOf(run.inp.rd) : null };
+      return { dashboard: dashView(out,null).lines, tr: trTrackerRows(out), lv: lvTrackerRows(out), shot: txShotPlacement(run.inp, out), placed: engineAllocation(out), log: run.inp.log, checks: out.result.logChecks, parts: orderPartsOf(out), dues: orderDuesOf(out.result.orders), pmap: run.inp.pmap, mtrTo: mtr === null ? null : isoOf(mtr), papersTo: held.days[0] !== undefined ? isoOf(held.days[0]) : null, countedTo: typeof run.inp.rd === "number" ? isoOf(run.inp.rd) : null };
     });
     S.trackerRows = { at: held.at, got };
     got.catch(() => { if (S.trackerRows?.got === got) S.trackerRows = null; });
@@ -1093,7 +1096,7 @@ const TEMPLATE = path.join(process.cwd(), "data/tracking/report-template.xlsx");
 /** A safety stop: a month of days takes about a minute (three runs of half a second a day). Days cut by it are left out
  *  of the file (its name then says 'part'), never summed short silently. */
 const BOOK_BUDGET_MS = 240_000;
-type Book = { name: string; bytes: Uint8Array };
+type Book = { name: string; bytes: Uint8Array; /** The report day (ISO). */ day: string };
 /** The files built, one at a time (SCR-7: each is up to BOOK_BUDGET_MS of engine runs), kept by inputs + day. */
 const books = oneAtATime<Book | typeof INPUTS_MOVED>(3);
 /** A build stopped because the inputs changed under it: the file is asked again on the new inputs. */
@@ -1102,7 +1105,7 @@ const INPUTS_MOVED = Symbol("inputs moved");
 /** The report file of a day (the one on screen; the newest recorded day when none or not a recorded day): every
  *  recorded day of its month x every shift, as the sheet's file was made for the day on screen (Code.gs makeReportFile_).
  *  Made once per day and change of the inputs, one build at a time (SCR-7), then served from memory. Null when there are no inputs. */
-export async function reportWorkbook(dayISO?: string | null): Promise<{ name: string; bytes: Uint8Array } | null> {
+export async function reportWorkbook(dayISO?: string | null): Promise<Book | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const want = dayISO ? serialOf(dayISO) : null;
@@ -1139,7 +1142,7 @@ async function makeBook(held: Held, rd: number): Promise<Book | typeof INPUTS_MO
   const bytes = await reportBook({ template: await readFile(TEMPLATE), inp: held.inp, runs, newest, allDays: held.days });
   const failed = bookCheckFailed(runs);
   if (failed) console.warn(`report file ${isoOf(rd)}: the consistency check failed (see the Rules check)`);
-  return { name: `ATC_Daily_Production_Report_${isoOf(rd)}${partial ? "_part" : ""}${failed ? "_CHECK_FAILED" : ""}.xlsx`, bytes };
+  return { name: `ATC_Daily_Production_Report_${isoOf(rd)}${partial ? "_part" : ""}${failed ? "_CHECK_FAILED" : ""}.xlsx`, bytes, day: isoOf(rd) };
 }
 
 // ---------- the recording log (H4): the Log page, and fixing / voiding a recorded row ----------
@@ -1188,6 +1191,24 @@ export async function logView(day: string | null, toDay: string | null = day, ou
   const ofDay = new Set(recs);
   for (const e of [...all, ...allAtt]) if (e.recording !== null && ofDay.has(e.recording) && !e.voided) (live[e.recording] ??= []).push(e.id);
   return { at: held.at, from, to, days, entries, att, zero, files, live, counted };
+}
+
+/** The papers of a day (#673): each recording that holds a live row of the day, with who recorded it and when, the words
+ *  its rows were read from, its kept papers and those rows; the day's rows of no recording (typed on Shifts, the sheet's)
+ *  under recording null. The Log's own rows (logView): no figure of its own. */
+export async function dayPapers(day: string) {
+  const v = await logView(day, day);
+  if (!v) return null;
+  const log = v.entries.filter((e) => !e.voided), att = v.att.filter((a) => !a.voided);
+  const ids = [...new Set([...log, ...att].map((e) => e.recording).filter((x): x is number => x !== null))];
+  const recs = new Map((await prisma.trackRecording.findMany({ where: { id: { in: ids } }, select: { id: true, at: true, byName: true, text: true, files: true } })).map((r) => [r.id, r]));
+  return [...ids, null].flatMap((id) => {
+    const of = <T extends { recording: number | null }>(xs: T[]) => xs.filter((e) => e.recording === id);
+    const [l, a] = [of(log), of(att)];
+    if (!l.length && !a.length) return [];
+    const r = id === null ? null : recs.get(id);
+    return [{ recording: id, at: r?.at ?? null, by: r?.byName ?? null, text: r?.text ?? null, files: (r?.files ?? []) as unknown as RecordedFile[], log: l, att: a }];
+  });
 }
 
 /** Machine output (#454): the counted production rows of a period (not voided, a number, dated), summed on the screen

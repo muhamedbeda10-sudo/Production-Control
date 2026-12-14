@@ -356,3 +356,17 @@ describe("itemTargets (ADR 0088: one line target)", () => {
     expect(itemTargets(items, {}).get(1)).toBe(0);
   });
 });
+
+it("uses the full daily demand when a tank occurs separately and inside a set", () => {
+  const result = dailyCapacity(model([item({ steps: [step({ manMin: 60 })] })]), [
+    { line: "TR", code: "TN", qty: 50 }, { line: "TR", code: "TN", qty: 75 },
+  ]);
+  expect(result.items[0]).toMatchObject({ target: 125, expected: 100 });
+});
+
+it("rejects misleading simulation filters and quantities instead of broadening or truncating the load", () => {
+  for (const planWeek of ["54", "bad", "W49-50"]) expect(parseSimInput({ planWeek }, "2026-12-13")).toMatch(/weekly plan/);
+  expect(parseMix(null, "-630")).toMatch(/positive/);
+  expect(parseSimInput({ whatIf: Array(51).fill({ line: "LV", code: "USS", qty: 1 }) }, "2026-12-13")).toMatch(/50/);
+  expect(parseSimInput({ whatIf: [{ line: "TR", code: "TN", qty: "1,200", kva: "630 kVA" }] }, "2026-12-13")).toMatchObject({ whatIf: [{ qty: 1200, kva: 630 }] });
+});

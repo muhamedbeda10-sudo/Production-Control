@@ -22,6 +22,8 @@ All answers are JSON; a refusal is `{ error, code }` with its status (401 token,
 | `GET /api/v1/papers[?state=waiting,question]` | the papers sent on WhatsApp (ADR 0079), oldest first, default waiting + question: sender, words, `photo` address, state, note, `recordingIds`. Needs `papers.record` |
 | `GET /api/v1/papers/<id>/image` | a waiting paper's photo as it came |
 | `GET /api/v1/uploads/papers/<name>` | a kept paper (a recording's `files[].url`, `/uploads/papers/<name>`) as the Log opens it: the photo Hermes or a card recorded from (#651). Needs `log.read` or `papers.record` |
+| `POST /api/v1/tools/get_day_papers` `{day}` | a day's production with its papers (#673): each recording with who and when, the words it was read from (`text`, sent as `source_text` on `propose_record_papers`), its photos (`photo` = the address above) and its rows |
+| card `propose_recording_paper` `{recording_id, photo_file_id?, source_text?}` | keeps a paper's photo and / or words on a recording made before (#677), its rows unchanged; in Change history |
 | `GET /api/v1/reports/<kind>.xlsx[?day=YYYY-MM-DD]` | the report's Excel file (#604): `daily` (the production report, the sheet's own file; the day's month) or `management`; no `day` = the newest recorded day. The same bytes as the screens' downloads. Needs `report.read` |
 | `POST /api/v1/mtr` | the MTR sheet's rows (ADR 0086, #632): `{ "readAt": "<ISO 8601 with zone>", "rows": [[...], ...] }` = `'Daily Report MTRs'!A2:L`, the header row first, unformatted, dates as serial numbers (at most 20 MB); no body = the app reads the sheet itself. The very run n8n's hourly call makes (same checks, same answer, logged on Log › MTR as the API's with the account). Needs `mtr.sync` |
 | `GET /api/v1/mtr` | the MTR sync's last 20 runs. Needs `mtr.sync` |
@@ -33,7 +35,7 @@ curl -s -X POST https://atc.bedaaps.tech/api/v1/files --data-binary @paper.jpg  
 # from a Claude session on an environment with the network secret (no token typed):
 curl -s https://atc.bedaaps.tech/api/v1/me
 curl -s https://atc.bedaaps.tech/api/v1/tools | jq '.tools[].name'
-curl -s -X POST https://atc.bedaaps.tech/api/v1/tools/get_log_rows -H 'content-type: application/json' -d '{"day":"2026-12-12"}'
+curl -s -X POST https://atc.bedaaps.tech/api/v1/tools/get_log_rows -H 'content-type: application/json' -d '{"from":"2026-12-12"}'
 curl -s -X POST https://atc.bedaaps.tech/api/v1/cards/123 -H 'content-type: application/json' -d '{"approve":true}'
 ```
 

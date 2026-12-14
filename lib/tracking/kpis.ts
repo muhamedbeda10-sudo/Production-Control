@@ -4,6 +4,7 @@
 // week's summary); the target = the line's management target a day (ADR 0088) × the period's working days; plan
 // attainment, Delayed and at risk are the engine's; man-hours are the engine's attendance rows by the department's area
 // (Factory settings); stops are Shifts' machine stops. Quality is not recorded in the app. Pure: lib/server/kpis.ts reads.
+import type { FirstSheet, FirstSheetFormat } from "./xlsxFirstSheet";
 import { addDaysISO, weekStartISO } from "@/lib/domain/dateSlicer";
 import { manHours } from "@/lib/domain/attendanceFigures";
 import { formatQty } from "@/lib/domain/format";
@@ -167,5 +168,17 @@ export function kpiSheet(periods: readonly KpiPeriod[], sub: string): MgmtSheet 
       highlight: [], freezeColumns: 2,
     },
     centered: true,
+  };
+}
+
+/** The same KPIs sheet as a plain table put first in the production report file (Beda 14-12: the Dashboard's Excel is
+ *  the file management gets; lib/tracking/xlsxFirstSheet.ts). */
+export function kpiFirstSheet(periods: readonly KpiPeriod[], sub: string): FirstSheet {
+  const m = kpiSheet(periods, sub);
+  return {
+    name: m.name, title: m.style.title ?? m.name, subtitle: sub, columns: KPI_COLS,
+    rows: m.rows.map((r) => KPI_COLS.map((c) => r[c] ?? null)),
+    formats: Object.fromEntries((m.style.formats ?? []).map((f) => [f.column, f.format as FirstSheetFormat])),
+    freezeColumns: m.style.freezeColumns,
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carryPieces, completeUnits, creditedUnits, donePcs, leftoverParts, leftoverPieces, lineState, orderKey, planDayISO, planLines, planMachineCode, sheetLabel, unitKey } from "./cutPlan";
+import { machineTotals, carryPieces, completeUnits, creditedUnits, donePcs, leftoverParts, leftoverPieces, lineState, orderKey, planDayISO, planLines, planMachineCode, sheetLabel, unitKey } from "./cutPlan";
 
 describe("plan days", () => {
   const near = new Date(Date.UTC(2026, 11, 3));
@@ -230,4 +230,12 @@ describe("orderKey", () => {
     expect(orderKey({ model: "M2", mo: " - " })).toBe("BOM:M2");
     expect(unitKey({ model: "M1", mo: "-", item: "TC" })).not.toBe(unitKey({ model: "M2", mo: "-", item: "TC" }));
   });
+});
+
+it("counts carried pieces once and keeps overproduction on its own machine line", () => {
+  expect(machineTotals([
+    { machineId: 1, qtyPcs: 6, cutPcs: 9 },
+    { machineId: 1, qtyPcs: 6, cutPcs: 1, carriedPcs: 2 },
+    { machineId: null, qtyPcs: 2, cutPcs: 0 },
+  ])).toEqual({ lines: 3, done: 1, part: 1, open: 1, planned: 14, cut: 9, remaining: 5, unmatched: 1 });
 });

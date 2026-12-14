@@ -13,8 +13,6 @@ import { TopPlace } from "@/components/TopPlace";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { InstallApp } from "@/components/InstallApp";
 import { useCanSee } from "@/components/TabAccess";
-import { InboxBell } from "@/components/InboxBell";
-import { useInboxPanel } from "@/components/InboxPanel";
 import { useGlobalSearch } from "@/components/useGlobalSearch";
 import type { SearchPage } from "@/lib/domain/globalSearch";
 import { useActiveLine, useCarryLine } from "@/components/LineContext";
@@ -55,23 +53,17 @@ function PageRows({ pages, go, views = false }: { pages: NavPage[]; go: (href: s
   ));
 }
 
-/** The pages that sit in no section: named in the top bar, and found by the search. */
-const INBOX: SearchPage = { href: "/inbox", label: "Inbox" };
+function PageIcon({ icon }: { icon: NavPage["icon"] }) {
+  const Icon = NAV_ICON[icon];
+  return <Icon size={16} aria-hidden />;
+}
 
-export function AppNav({
-  user,
-  inbox = { unread: 0, any: false },
-}: {
-  user: NavUser;
-  /** The inbox's unread count, and whether anything was ever sent to them. */
-  inbox?: { unread: number; any: boolean };
-}) {
+export function AppNav({ user }: { user: NavUser }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   // the page's colour, by its area — the table heads, bars and headings follow it (app/globals.css, html[data-tone])
   const tone = pageTone(pathname);
   useEffect(() => { document.documentElement.dataset.tone = tone; }, [tone]);
-  const inboxPanel = useInboxPanel();
 
   // the line on screen — which of painting's two queues is lit
   const line = useActiveLine();
@@ -158,14 +150,12 @@ export function AppNav({
   // a page that shows every line at once (the Dashboard) is opened with none
   const allLines = new Set(sections.flatMap((s) => s.pages.filter((p) => p.allLines).map((p) => p.href)));
   const go = (s: NavSection) => (href: string) => (s.on && LINE_SECTIONS.has(s.id) && !allLines.has(href) ? carryLine(href) : href);
-  const onInbox = pathname === "/inbox" || pathname.startsWith("/inbox/");
 
   const opsSections = sections.filter((s) => s.id !== "setup");
   const setupSection = sections.find((s) => s.id === "setup") ?? null;
   // the pages the search (Ctrl+K) offers: every page and view of the menu under a name of its own
   const searchPages: SearchPage[] = [
     ...navSearchPages(opsSections),
-    INBOX,
     ...navSearchPages(setupSection ? [setupSection] : []),
   ];
   const search = useGlobalSearch(searchPages, user.id);
@@ -201,8 +191,12 @@ export function AppNav({
           <ul id={`side-sub-${s.id}`} className="side-sub">
             {s.pages.map((p) => (
               <li key={p.id}>
+                {s.id==="tracking" && p.id==="tracker" && <p className="side-group">Production</p>}
+                {p.id==="log" && <p className="side-group">Recording</p>}
+                {p.id==="shifts" && <p className="side-group">Workforce</p>}
                 {(s.pages.length > 1 || p.views.length === 0) && (
                   <Link href={link(p.href)} className={`side-subitem ${p.on && !p.views.length ? "side-subitem-on" : ""} ${p.views.length ? "side-subhead" : ""}`} aria-current={p.on && !p.views.length ? "page" : undefined}>
+                    <PageIcon icon={p.icon} />
                     <span className="side-text">{p.label}</span>
                   </Link>
                 )}
@@ -213,6 +207,7 @@ export function AppNav({
                         {/* departments: their line's name once, over its first */}
                         {v.group && v.group !== p.views[i - 1]?.group && <p className="side-group">{v.group}</p>}
                         <Link href={link(v.href)} className={`side-subitem ${v.on ? "side-subitem-on" : ""}`} aria-current={v.on ? "page" : undefined}>
+                          <PageIcon icon={v.icon} />
                           <span className="side-text">{v.label}</span>
                         </Link>
                       </li>
@@ -260,10 +255,10 @@ export function AppNav({
       </nav>
     </aside>
 
-    {/* ===== the top bar: where you are, search, the inbox, the account ===== */}
+    {/* ===== the top bar: where you are, page tools, search and account ===== */}
     <header className="app-top no-print">
-      {/* where you are: the page's name, then its views (their lists are in the sidebar) */}
-      <TopPlace here={here} name={onInbox ? INBOX.label : undefined} go={here ? go(here.section) : (h) => h} />
+      {/* The sidebar identifies the page. Its view switch stays beside the tools. */}
+      <TopPlace here={here} go={here ? go(here.section) : (h) => h} />
       {/* the page's own bar of filters and tools moves up here (components/LiftedBar):
           beside the name while it fits on the line, else on a second row of this bar */}
       <div id="top-slot" className="top-slot" />
@@ -275,12 +270,6 @@ export function AppNav({
           <span className="top-search-text">Search…</span>
           <kbd className="top-kbd">Ctrl K</kbd>
         </button>
-        {/* the inbox — alerts and reports — for everyone. It opens as a window of its own. */}
-        <InboxBell
-          initial={inbox.unread}
-          active={onInbox || !!inboxPanel?.shown}
-          onOpen={inboxPanel && !onInbox ? inboxPanel.toggle : undefined}
-        />
         {/* the account: one round button — the person's photo — opening
             their name, photo, dark mode, install and sign out */}
         <div className="shrink-0 flex items-center md:border-l md:border-[var(--border)] md:pl-2.5 md:ml-1">

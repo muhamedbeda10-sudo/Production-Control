@@ -40,9 +40,10 @@ export function CapacityScreen({ data, canManage }: { data: CapacityData; canMan
     { id: "setup", label: "Setup", icon: Settings2, count: data.daily.gaps.length },
   ];
   return (
-    <div className="space-y-3">
-      <PageHead title="Capacity" sub="What each stage can make a day, the bottleneck, and orders loaded before promising" />
-      <Tabs items={tabs} value={view} onChange={(v) => setView(v as View)} label="Capacity views" />
+    <div className="planning-space space-y-3">
+      <PageHead title="Capacity" sub="What each stage can make a day, the bottleneck, and orders loaded before promising">
+        <Tabs items={tabs} value={view} onChange={(v) => setView(v as View)} label="Capacity views" />
+      </PageHead>
       {view === "daily" && <DailyPanel data={data} />}
       {view === "sim" && <SimulationPanel today={data.today} items={data.items} scenarios={data.scenarios} canManage={canManage} />}
       {view === "setup" && <SetupPanel data={data} canManage={canManage} />}
@@ -58,24 +59,29 @@ function DailyPanel({ data }: { data: CapacityData }) {
   const [kva, setKva] = useState<string>(String(data.daily.trKva));
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
+  const dirty = typed.some((q, i) => q !== String(mix[i].qty)) || kva !== String(view.trKva);
+  const [critical, setCritical] = useState(false);
   const r = view.result;
+  const resources = r.resources.filter(x => !critical || x.util === null || x.util >= LOAD_TIGHT)
+    .sort((a, b) => (b.util ?? Infinity) - (a.util ?? Infinity));
   const lines = [...new Set(mix.map((m) => m.line))];
 
   function recalc() {
     start(async () => {
       let res: Awaited<ReturnType<typeof readDaily>>;
       try {
-        res = await readDaily({ mix: mix.map((m, i) => ({ ...m, qty: typed[i] })), kva });
+        res = await readDaily({ mix: mix.map((m, i) => ({ ...m, kva: null, qty: typed[i] })), kva });
       } catch {
         setMsg({ ok: false, text: "Could not reach the server — try again." });
         return;
       }
-      if (res.ok) { setView(res.data); setTyped(res.data.mix.map((m) => String(m.qty))); setMsg(null); } else setMsg({ ok: false, text: res.error });
+      if (res.ok) { setView(res.data); setKva(String(res.data.trKva)); setTyped(res.data.mix.map((m) => String(m.qty))); setMsg(null); } else setMsg({ ok: false, text: res.error });
     });
   }
 
   return (
     <div className="space-y-3">
+      {dirty && <p role="status" className="text-sm text-warn-fg">Inputs changed. Recalculate to update the figures below.</p>}
       <KpiStrip label="The day" tight>
         {r.complete.map((c) => {
           const target = Math.min(...mix.filter((m) => m.line === c.line && m.qty > 0).map((m) => m.qty));
@@ -87,31 +93,35 @@ function DailyPanel({ data }: { data: CapacityData }) {
       </KpiStrip>
       {r.bottleneck && <p className="text-sm"><b>Bottleneck:</b> {r.bottleneck.label} — {pct(r.bottleneck.util)} of its day with this mix.</p>}
 
-      <SectionCard icon={ListOrdered} title="The day's mix" description="Each item's daily target (set on Setup). Change a figure and press Work it out.">
+      <SectionCard icon={ListOrdered} title="The day's mix" description="Each item's daily target (set on Setup). Change quantities and recalculate.">
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Transformers' kVA" hint="The kVA the transformers' times are taken at — by default the kVA most open orders are">
-            <Input compact className="w-24" inputMode="decimal" value={kva} onChange={(e) => setKva(e.target.value)} aria-label="Transformers' kVA" />
+            <Input compact className="w-24" inputMode="decimal" value={kva} disabled={pending} onChange={(e) => setKva(e.target.value)} aria-label="Transformers' kVA" />
           </Field>
           {lines.map((l) => (
             <fieldset key={l} className="flex flex-wrap items-end gap-2 min-w-0">
               <FieldLabel as="legend">{lineName(l)}</FieldLabel>
               {mix.map((m, i) => m.line !== l ? null : (
                 <Field key={`${m.line}-${m.code}`} label={m.code}>
-                  <Input compact className="w-16" inputMode="decimal" value={typed[i]} aria-label={`${m.code} a day`}
+                  <Input compact className="w-16" inputMode="decimal" value={typed[i]} disabled={pending} aria-label={`${m.code} a day`}
                     onChange={(e) => setTyped(typed.map((x, j) => (j === i ? e.target.value : x)))} />
                 </Field>
               ))}
             </fieldset>
           ))}
-          <Button variant="primary" size="sm" disabled={pending} onClick={recalc}>{pending ? "Working…" : "Work it out"}</Button>
+          <Button variant="primary" size="sm" disabled={pending} onClick={recalc}>{pending ? "Working…" : "Recalculate"}</Button>
+          <Button variant="secondary" size="sm" disabled={pending} onClick={() => {
+            setView(data.daily); setTyped(data.daily.mix.map(m => String(m.qty)));
+            setKva(String(data.daily.trKva)); setMsg(null); setCritical(false);
+          }}>Reset targets</Button>
         </div>
         <Note msg={msg} className="mt-2" />
       </SectionCard>
 
-      <SectionCard icon={Gauge} title="Each stage's day" description={`Machine hours (shifts × hours × availability) and man-hours of each labour pool, against the load of the mix. Red over 100 %, amber from ${Math.round(LOAD_TIGHT * 100)} %.`}>
-        {r.resources.length === 0 ? <EmptyState compact icon={Gauge} title="Nothing loaded" hint="Give the mix a quantity." /> : (
+      <SectionCard icon={Gauge} title="Load by resource" end={<button className="btn btn-sm btn-secondary" aria-pressed={critical} onClick={() => setCritical(!critical)}>{critical ? "Show all resources" : `At risk · ≥${Math.round(LOAD_TIGHT * 100)}% or no capacity`}</button>} description={`Machine hours (shifts × hours × availability) and man-hours of each labour pool, against the load of the mix. Red over 100 %, amber from ${Math.round(LOAD_TIGHT * 100)} %.`}>
+        {r.resources.length === 0 ? <EmptyState compact icon={Gauge} title="Nothing loaded" hint="Give the mix a quantity." /> : !resources.length ? <p className="text-sm text-muted">No resources at risk.</p> : (
           <ul className="divide-y">
-            {r.resources.map((x) => <ResourceRow key={x.key} r={x} capHours={x.hoursPerDay} bottleneck={x.key === r.bottleneck?.key} />)}
+            {resources.map((x) => <ResourceRow key={x.key} r={x} capHours={x.hoursPerDay} bottleneck={x.key === r.bottleneck?.key} />)}
           </ul>
         )}
         {r.noCapacity.length > 0 && <p className="mt-2 text-sm text-bad-fg"><TriangleAlert size={14} className="inline" aria-hidden /> No capacity known for: {r.noCapacity.join(", ")} — set it on Setup.</p>}
@@ -119,7 +129,7 @@ function DailyPanel({ data }: { data: CapacityData }) {
 
       <SectionCard icon={ListOrdered} title="What each item makes" description="Expected a day: its target held back by its busiest stage in this mix. Most alone: the most a day if the plant made only it.">
         <TableFrame enlarge={false}>
-          <table className="w-full text-sm border-collapse">
+          <table className="plan-register w-full text-sm border-collapse">
             <thead>
               <tr>
                 <th className="p-1.5">Item</th><th className="p-1.5 text-right">Target</th><th className="p-1.5 text-right">Expected</th><th className="p-1.5 text-right">Most alone</th><th className="p-1.5">Held by</th>

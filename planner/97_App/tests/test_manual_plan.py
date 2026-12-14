@@ -76,6 +76,10 @@ class ManualPlanApiTest(unittest.TestCase):
     def test_bad_input(self):
         with self.assertRaises(FileNotFoundError): MP.session('../etc')
         with self.assertRaises(ValueError): MP.save(self.sid, {'not a date': []})
+        for bad in [None, "row", {"TN": -1}, {"CB": True}, {"TC": 2.5}, {"CF": "invalid"}]:
+            with self.assertRaises(ValueError):
+                MP.layout_value({"2026-12-05": [bad]}, allow_empty=True)
+        with self.assertRaises(ValueError): MP.layout_value({"2026-12-05": []})
         with self.assertRaises(ValueError): MP.layout_value({})             # a build needs a layout
         with self.assertRaises(ValueError): MP.layout_value({'2026-12-05': [], '20261205': []})
 

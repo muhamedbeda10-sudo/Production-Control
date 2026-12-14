@@ -26,7 +26,6 @@ const NOT_AUDITED: Record<string, string> = {
   AppEvent: "the app's event feed for automations, itself a log",
   AuditLog: "the audit log itself",
   // records that are their own history: append-only, each row with who and when
-  TrackRecording: "one Confirm of papers with its files, who and when; its rows are logged (TrackRow)",
   TrackMeta: "the stamp of the inputs in force, moved by every logged recording",
   MtrSyncRun: "the MTR sync's run log, itself a log (ADR 0008)",
   ImportFile: "a file read, by its hash, with who and when; never changed",

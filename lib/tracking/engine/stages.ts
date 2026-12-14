@@ -9,7 +9,8 @@ export function slotOf(r: LogRow): number | null { const d = r.date; return isNu
 export function pinSum(pm: SomeCuts, cuts: CutKey[], k: string) { return cuts.reduce(function (t, c) { return t + sumIf(pm[c]!, k); }, 0); }
 /** The parts map a paper of this model / FG / line reads for a component: the model's (a TX BoM), else the FG's, else the line's generic rows (USS / MB papers number parts by the form legend, D100). */
 export function mapFor(pmap: Record<string, PartsMap>, model: Cell, fg: Cell, line: Cell, part: Cell): PartsMap | null {
-  return pmap[lc(str(model) + '|' + str(part))] || pmap[lc(str(fg) + '|' + str(part))] || pmap[lc(str(line) + '|' + str(part))] || null;
+  const map = pmap[lc(str(model) + '|' + str(part))] || pmap[lc(str(fg) + '|' + str(part))] || pmap[lc(str(line) + '|' + str(part))];
+  return map && Object.keys(map).length ? map : null;
 }
 export function bomKey(c: OrderStage) { return c.order.bom ? lc(str(c.fg) + '|' + c.order.bom) : ''; }
 export function moNo(c: OrderStage) { return lc(trimS(str(col(c.order.row, PLAN[c.order.tab].mo)))); }
@@ -46,7 +47,7 @@ export function isNK(map: PartsMap, n: number) { return !map[n].key && Object.ke
 // 06:09, D200: TX Core part 3 'Pressing beam stiffeners' and Tank parts 6 + 7 'Frame angles' are NOT key parts, col L =
 // No on every model.) At Bending only the bent ones count (Beda 05-12): key parts that are bent, else every bent part.
 // A TX Bending bucket is the copy of its Cutting bucket (D148) and counts as that one does.
-export function numsOf(b: Bucket): number[] {
+export function numsOf(b: Pick<Bucket, "map" | "stage" | "mirror">): number[] {
   const ns = Object.keys(b.map).map(Number), m = b.map;
   function only(f: 'key' | 'bent', l: number[]) { const x = l.filter(function (n) { return m[n][f]; }); return x.length ? x : null; }
   const key = only('key', ns) || ns;
