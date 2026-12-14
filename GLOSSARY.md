@@ -54,6 +54,11 @@ A part a **Component** cannot be a whole **Unit** without; the other parts are s
 _Avoid_: mandatory part, set part
 _Arabic_: الجزء الأساسي
 
+**Part group**:
+An old parts map line that pooled several drawing parts under one **Parts #**, kept for the papers recorded on it: their pieces count on its single parts by their pieces per unit; it is no part of the **Unit** itself (ADR 0100).
+_Avoid_: combined part, group line
+_Arabic_: مجموعة قطع
+
 **Stage**:
 One making step a part passes: Cutting, Bending (Press for meter boxes), Welding, Shot blasting, Painting. A part's **finishing stage** is the last it needs.
 _Avoid_: process, operation
@@ -288,7 +293,7 @@ _Avoid_: toggle, setting (a Settings value is a figure the plant keeps), env swi
 ## Planning
 
 **Planning library**:
-The transformer models, their cut parts and gaps, the sheet cut minutes by thickness, each laser's **Laser cut parameters** and the fin machine's rate by kVA that the planner plans with. Kept in the app's database and edited on Admin → Planning library (ADR 0043); the planner reads it back as its library files.
+The transformer models (BoM, kVA, status), their cut parts and gaps, each laser's **Laser cut parameters** and the fin machine's rate by kVA that the planner plans with. Kept in the app's database and edited on Admin → Planning library (ADR 0043); the planner reads it back as its library files.
 _Avoid_: cutting library (the Cut parts table alone), library CSVs, planner database
 _Arabic_: مكتبة التخطيط
 

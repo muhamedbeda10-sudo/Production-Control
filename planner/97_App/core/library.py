@@ -8,7 +8,6 @@ TABLES = [
     ('parts', 'Cut parts', 'TX', '10_TX_Library/tx_cut_parts.csv', 'part_id'),
     ('gaps', 'Gaps', 'TX', '10_TX_Library/tx_gaps.csv', None),
     ('machines', 'Machines', 'Machines', '02_Machines/machines.csv', 'machine_id'),
-    ('cut_times', 'Sheet cut times', 'Machines', '02_Machines/sheet_cut_times.csv', 'thk_mm'),
     ('fin_capacity', 'Fin machine capacity', 'Machines', '02_Machines/fin_capacity.csv', 'band_id'),
 ]
 

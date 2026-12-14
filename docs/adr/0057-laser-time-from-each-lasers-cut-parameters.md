@@ -30,7 +30,7 @@ The plan build timed a laser row by a table written into its code: minutes per 1
 - These hours rest on one timed sheet. They are shown, not enforced; a second and a third timed sheet (a dense one, a thin one on the 3000W) come before any plan is held to them.
 - A plan built after this change differs from the same plan built before in its machine column and its hours only.
 - An app or a library older than this change: no speed setting = 100 %; no parameters file = no hours, and the day's nests are shared between the Bodors by their sheets.
-- "Sheet cut times" stays in the library until its last reader (the Capacity tab's estimate for a plan with no hours file) is removed; it times no new plan.
+- "Sheet cut times" stayed in the library until its last reader (the Capacity tab's estimate for a plan with no hours file) went: both removed 14-12 (#774); such a plan now shows no Bodor load.
 - After nesting, a row's minutes are still rescaled by nesting itself (a block raised to whole sheets scales them with its sheets, a piece pulled into another laser's block keeps its source row's minutes), so the hours of a nested plan are close to this rule, not equal to it. Settling the minutes once on the row's final laser comes with the laser-hours cap on the fill, in the nesting code.
 - A piece's cut length is measured here from its outline at the drawing size; nesting maps the same outline per axis for the drawn sheet (`nest_dxf`). One shared "contours at the cut size" comes when the drawn sheets are timed.
 - The old command-line build (`run_all.py` with `balance.py` and `nest_pre.py`, not run by the app; removed with #464) still moves units by a row's minutes and is not kept in step with this rule.

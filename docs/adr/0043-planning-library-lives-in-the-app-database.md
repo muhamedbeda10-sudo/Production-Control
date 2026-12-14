@@ -11,7 +11,7 @@ Beda 12-12 (thread "Remove leftover tabs and dead pages", relayed from his chat;
    | `10_TX_Library/tx_models.csv` | `LibModel` | `modelId` |
    | `10_TX_Library/tx_cut_parts.csv` | `LibCutPart` (→ `LibModel`) | `partId` |
    | `10_TX_Library/tx_gaps.csv` | `LibGap` (→ `LibModel`) | id |
-   | `02_Machines/sheet_cut_times.csv` | `LibSheetCutTime` | `thkMm` |
+   | `02_Machines/sheet_cut_times.csv` | `LibSheetCutTime` (dropped #774: ADR 0057 times the lasers) | `thkMm` |
    | `02_Machines/fin_capacity.csv` | `LibFinRate` | `bandId` (kVA band) |
    | `02_Machines/machines.csv` | **merged into `Machine` (Plant setup)** by `planCode` | — |
 

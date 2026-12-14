@@ -41,6 +41,8 @@ export interface MapLine {
   id: number; model: string; component: string; partNo: number | null; name: string; pcs: number | null; key: boolean; bent: boolean;
   /** The library cut parts it links to (TR; none on the box lines). */
   cut: LinkedPart[];
+  /** A Part group's single parts (ADR 0100): its papers count on them. */
+  group?: number[];
 }
 
 /** One Trace line of the BoM's MOs (a paper, or where the rest of a figure comes from). */
@@ -60,8 +62,10 @@ export interface MapPart {
   stages: MapPartStage[];
   /** Its parts map line (null when the figures name a part no live line of the map has). */
   line: MapLine | null;
-  /** Papers (Trace lines with a Parts #) that name it. */
+  /** Papers (Trace lines with a Parts #) that name it, or a Part group that holds it (ADR 0100). */
   papers: number;
+  /** The part #s its papers carry: its own and its Part groups'. */
+  paperNos: number[];
 }
 export interface MapStage { stage: string; plan: number; done: number; left: number; state: MapState; wait: StageWait }
 export interface MapComponent {
@@ -129,13 +133,19 @@ export function bomMapOf(a: {
   }
   const lineOf = (component: string, p: { no: number | null; name: string }) => byPart.get(`${lc(component)}|${p.no ?? lc(p.name)}`) ?? null;
   // the papers counted once: by component and Parts #, and the whole-unit ones (no Parts #) by component
-  const byNo = new Map<string, number>(), whole = new Map<string, number>();
+  const byNo = new Map<string, number[]>(), whole = new Map<string, number>();
   const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
-  for (const p of papers) {
-    if (p.partNos.length) for (const no of new Set(p.partNos)) bump(byNo, `${lc(p.component)}|${no}`);
+  papers.forEach((p, at) => {
+    if (p.partNos.length) for (const no of new Set(p.partNos)) groupPush(byNo, `${lc(p.component)}|${no}`, at);
     else if (p.kind === "paper" && !p.partsNo.trim()) bump(whole, lc(p.component));
-  }
-  const papersOf = (component: string, no: number | null) => (no === null ? 0 : byNo.get(`${lc(component)}|${no}`) ?? 0);
+  });
+  // a Part group's papers are its parts' too (ADR 0100): the groups of the map the engine reads, a group whose parts are on it
+  const own = a.lines.filter((l) => lc(l.model) === lc(a.model ?? "")), onMap = new Set(own.map((l) => `${lc(l.component)}|${l.partNo}`));
+  const isGroup = (l: MapLine) => !!l.group?.some((n) => onMap.has(`${lc(l.component)}|${n}`));
+  const holders = new Map<string, number[]>();
+  for (const l of own) if (l.partNo !== null && isGroup(l)) for (const n of l.group ?? []) groupPush(holders, `${lc(l.component)}|${n}`, l.partNo);
+  const paperNos = (component: string, no: number | null) => (no === null ? [] : [no, ...(holders.get(`${lc(component)}|${no}`) ?? [])]);
+  const papersOf = (component: string, no: number | null) => new Set(paperNos(component, no).flatMap((n) => byNo.get(`${lc(component)}|${n}`) ?? [])).size;
 
   const seen = new Set<number>();
   const components: MapComponent[] = (total?.components ?? []).map((c) => {
@@ -148,7 +158,7 @@ export function bomMapOf(a: {
       let part = parts.get(id);
       if (!part) {
         const line = lineOf(c.component, p);
-        parts.set(id, part = { id, no: p.no, name: p.name || line?.name || "", keyPart: p.key, perUnit: p.perUnit, state: "idle", stages: [], line, papers: papersOf(c.component, p.no) });
+        parts.set(id, part = { id, no: p.no, name: p.name || line?.name || "", keyPart: p.key, perUnit: p.perUnit, state: "idle", stages: [], line, papers: papersOf(c.component, p.no), paperNos: paperNos(c.component, p.no) });
         if (line) seen.add(line.id);
       }
       part.stages.push({ stage: s.stage, needed: p.needed, done: p.done, left: Math.max(p.left, 0), next: p.next, missing: p.missing, state: partsState(p) });
@@ -170,12 +180,12 @@ export function bomMapOf(a: {
     return got;
   };
   for (const l of a.lines) {
-    if (seen.has(l.id) || lc(l.model) !== lc(a.model ?? "")) continue;
+    if (seen.has(l.id) || isGroup(l) || lc(l.model) !== lc(a.model ?? "")) continue; // a Part group is no part (ADR 0100)
     if (!byName.has(lc(l.component)) && blocks.length) continue; // another plan's component
     const c = comp(l.component);
     // a component done at every stage is done with all its parts
     const done = c.state === "done" && !c.stages.length;
-    c.unrecorded.push({ id: partKey(l.component, { no: l.partNo, name: l.name, perUnit: l.pcs ?? 0 }), no: l.partNo, name: l.name, keyPart: l.key, perUnit: l.pcs ?? 0, state: done ? "done" : "idle", stages: [], line: l, papers: papersOf(l.component, l.partNo) });
+    c.unrecorded.push({ id: partKey(l.component, { no: l.partNo, name: l.name, perUnit: l.pcs ?? 0 }), no: l.partNo, name: l.name, keyPart: l.key, perUnit: l.pcs ?? 0, state: done ? "done" : "idle", stages: [], line: l, papers: papersOf(l.component, l.partNo), paperNos: paperNos(l.component, l.partNo) });
   }
   for (const p of a.untaken) {
     const name = a.componentOf(p.assembly);

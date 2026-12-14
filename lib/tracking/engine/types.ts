@@ -74,10 +74,17 @@ export type DoneField = "pcsOpening" | "pcsDayStart" | "pcsDayShift" | "pcsDayEn
 /** One part of a model's component in the Parts Map. */
 export interface MapPart { name?: string; pcs: number; bent?: boolean; key?: boolean }
 export type PartsMap = Record<string, MapPart>;
+/** A map's Part groups (ADR 0100, #772): an old pooled part # -> the part #s of its single parts (unit lines of the same map). */
+export type PartGroups = Record<number, number[]>;
 
 /** What the engine reads from a record beyond its cells: where it goes and how it counts. */
 export interface LogExtra {
   mo: Cell; bom: string; partsNo: Cell; order: Order | null | undefined; partNos: number[]; map: PartsMap | null; model: string; pinMO: string; pinBOM: string;
+  /** The parts the record's pieces count on, each with its share of the paper's qty (ADR 0100, #772): a Part group's
+   *  number counts on its members by their pieces per unit; any other part # on itself (share 1). */
+  counts: [number, number][];
+  /** The Part groups of the record's map (group part # -> its members), when it has any. */
+  groups?: PartGroups;
   stage?: Cell; shot?: boolean; step?: boolean; pcsPerUnit?: number; countedByCut?: number;
   /** On or before the day a count holds its stage (ADR 0055): in that count, not added again; the day it counts to. */
   inCount?: number;

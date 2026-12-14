@@ -3,7 +3,7 @@ import { checkBomParts, countByKind, partsGapsOf, type CheckLine, type LaserRang
 import type { LibraryPart, MapLineFields } from "./partsMap";
 
 const line = (id: number, f: Partial<MapLineFields>): CheckLine => ({
-  id, fields: { component: "Tank", partNo: id, name: `part ${id}`, pcs: 1, key: false, bent: false, libNames: [], ...f },
+  id, fields: { component: "Tank", partNo: id, name: `part ${id}`, pcs: 1, key: false, bent: false, libNames: [], group: [], ...f },
 });
 const part = (p: Partial<LibraryPart>): LibraryPart => ({
   model_id: "B1", assembly: "TN Tank", part_name: "Side", qty_per_unit: 2, in_cut_set: "Yes", machine: "Bodor laser", thk_mm: 3, part_id: "B1-01", ...p,

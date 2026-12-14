@@ -13,7 +13,7 @@ function bucket(map: PartsMap, pieces: Record<number, number>[]) {
   pieces.forEach((paper, day) => Object.entries(paper).forEach(([n, q]) => {
     rows.push(log.length);
     log.push({ date: 46000 + day, shift: "Day", qty: q } as unknown as LogView["log"][number]);
-    logX.push({ partNos: [Number(n)] } as unknown as LogView["logX"][number]);
+    logX.push({ partNos: [Number(n)], counts: [[Number(n), 1]] } as unknown as LogView["logX"][number]);
   }));
   const b = { rows, map, fg: "", stage: "Cutting", part: "Tank", line: "TX", pinMO: "", pinBOM: "", model: "M", ref: "" } as Bucket;
   return pieceBucketsOf({ log, logX }).bucketState(b, Infinity);

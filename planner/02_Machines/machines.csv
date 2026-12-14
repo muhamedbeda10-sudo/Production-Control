@@ -1,6 +1,6 @@
 machine_id,machine_name,section,type,primary_products,secondary_products,thickness_range_mm,hours_per_day,shifts,rate_value,rate_unit,rate_source,confidence,notes
-BOD1,Bodor laser 1,Cutting,Sheet fiber laser,TX sheet parts (all assemblies),Overflow from punches,1-16,22,2x(8+3 OT),,,Speeds in sheet_cut_times.csv; output from daily reports,Medium-Low,Both Bodors cut all thicknesses; one model's thickness nest stays on one Bodor
-BOD2,Bodor laser 2,Cutting,Sheet fiber laser,TX sheet parts (all assemblies),Overflow from punches,1-16,22,2x(8+3 OT),,,Speeds in sheet_cut_times.csv; output from daily reports,Medium-Low,Same as BOD1
+BOD1,Bodor laser 1,Cutting,Sheet fiber laser,TX sheet parts (all assemblies),Overflow from punches,1-16,22,2x(8+3 OT),,,Speeds in laser_cut_params.csv; output from daily reports,Medium-Low,Both Bodors cut all thicknesses; one model's thickness nest stays on one Bodor
+BOD2,Bodor laser 2,Cutting,Sheet fiber laser,TX sheet parts (all assemblies),Overflow from punches,1-16,22,2x(8+3 OT),,,Speeds in laser_cut_params.csv; output from daily reports,Medium-Low,Same as BOD1
 PUN1,Punch HPX (Yawei),Cutting,CNC turret punch,USS / LV panels,Simple TX parts,,22,2x(8+3 OT),,,,Low,3078/3058 split deferred; no TX punch programs found in nest folders
 PUN2,Punch HPX (Yawei),Cutting,CNC turret punch,USS / LV panels,Simple TX parts,,22,2x(8+3 OT),,,,Low,
 PUN3,Punch HPX (Yawei),Cutting,CNC turret punch,USS / LV panels,Simple TX parts,,22,2x(8+3 OT),,,,Low,

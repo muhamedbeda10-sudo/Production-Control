@@ -271,7 +271,7 @@ def canonical_sha(wp):
 # (the same bytes: the app's lib/domain/planLibrary.ts writes them as the files were) before a job reads them. Only these
 # files: a path the app names beyond them is left alone. Not connected or failed: the files on disk are used, and said.
 LIBRARY_FILES = ('10_TX_Library/tx_models.csv', '10_TX_Library/tx_cut_parts.csv', '10_TX_Library/tx_gaps.csv',
-                 '02_Machines/sheet_cut_times.csv', '02_Machines/laser_cut_params.csv', '02_Machines/fin_capacity.csv')
+                 '02_Machines/laser_cut_params.csv', '02_Machines/fin_capacity.csv')
 _LIB = dict(at=0.0, ok=None, error=None, written=[])
 _LIB_LOCK = threading.Lock()
 
