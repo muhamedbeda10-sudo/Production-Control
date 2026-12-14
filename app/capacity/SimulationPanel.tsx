@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { CalendarClock, ListOrdered, Plus, Save, Trash2, TriangleAlert } from "lucide-react";
+import { FilterSelect, ResetFilters, SearchBox } from "@/components/FilterControls";
 import { Button, DateInput, EmptyState, Field, FieldLabel, IconButton, Input, Kpi, KpiStrip, Note, SectionCard, Select, Checkbox } from "@/components/primitives";
 import { TableFrame, useConfirm } from "@/components/DataTable";
 import type { CapItemIn, OrderState, SimInput, WhatIfOrder } from "@/lib/domain/capacity";
@@ -241,13 +242,10 @@ function SimResultView({ sim }: { sim: SimView }) {
       </SectionCard>
       <SectionCard icon={CalendarClock} title="When each order is done" description="The day its last stage reaches it, each stage working the orders in the order above. Late = after its first oven day.">
         <div className="flex flex-wrap gap-2 items-center mb-2">
-          <Input compact type="search" aria-label="Search simulated orders" placeholder="Order or item…" value={query} onChange={e => setQuery(e.target.value)} />
-          <Select compact aria-label="Simulation state" value={status} onChange={e => setStatus(e.target.value)}>
-            <option value="">All states</option>
-            {Object.entries(STATE_BADGE).map(([key, [,label]]) => <option key={key} value={key}>{label}</option>)}
-          </Select>
-          <span className="text-xs text-muted">{rows.length} / {sim.orders.length} orders</span>
-          {(query || status) && <Button variant="ghost" size="sm" onClick={() => { setQuery(""); setStatus(""); }}>Clear</Button>}
+          <SearchBox value={query} onChange={setQuery} placeholder="Order or item…" />
+          <FilterSelect label="State" value={status} onChange={setStatus} options={Object.entries(STATE_BADGE).map(([key, [, label]]) => ({ value: key, label }))} />
+          <span className="text-xs text-muted tabnum" aria-live="polite">{rows.length === sim.orders.length ? `${sim.orders.length} orders` : `${rows.length} of ${sim.orders.length} orders`}</span>
+          {(query || status) && <ResetFilters onReset={() => { setQuery(""); setStatus(""); }} />}
         </div>
         <TableFrame>
           <table className="plan-register w-full text-sm border-collapse">

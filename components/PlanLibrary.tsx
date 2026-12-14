@@ -7,7 +7,7 @@ import { LinePicker } from "@/components/LinePicker";
 import dynamic from "next/dynamic";
 import { AlertTriangle, History, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button, IconButton, Note, Segmented, Tabs, type TabItem } from "@/components/primitives";
-import { FilterSelect } from "@/components/FilterControls";
+import { FilterBar, FilterSelect, SearchBox, useSavedFilter } from "@/components/FilterControls";
 import { EmptyRow, TableFrame } from "@/components/DataTable";
 import { Badge } from "@/components/Badge";
 import type { RowChange } from "@/components/PlanLibraryRowModal";
@@ -54,11 +54,11 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
     <div className="space-y-3">
       <h1 className="sr-only">Planning library</h1>
       {canRead && (
-        <Segmented<LibGroup> label="Tables" value={group} onChange={(g) => go({ table: LIB_TABLES.find((s) => groupOf(s) === g)!.id, model: null, line: null, bom: null })}
+        <Segmented<LibGroup> label="Tables" value={group} onChange={(g) => go({ table: LIB_TABLES.find((s) => groupOf(s) === g)!.id, model: null, line: null, bom: null, q: null })}
           options={[{ value: "planner", label: "Planner tables" }, { value: "settings", label: "Factory settings" }]} />
       )}
       {group === "settings" && <p className="text-sm text-muted">What the engine reads to count and check the papers (once the sheet&apos;s Lists tab). A change counts on the next figures.</p>}
-      <Tabs label="Library tables" items={tabs} value={table} onChange={(id) => go({ table: id, model: null, line: null, bom: null })} />
+      <Tabs label="Library tables" items={tabs} value={table} onChange={(id) => go({ table: id, model: null, line: null, bom: null, q: null })} />
       {table === "maps" ? (
         <section className="space-y-2">
           {mapLines.length > 1 && (
@@ -80,20 +80,33 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
 
   const saved = (what: string) => { setChange(null); setDone(what); onSaved(); };
   const nameOf = (r: LibraryRowView) => (keyAt >= 0 ? r.cells[keyAt] : `row ${r.key}`);
+  // the search narrows the rows the server sent (the model's, or all): any cell holding the words
+  const [q, setQ] = useSavedFilter("library.q");
+  const rows = useMemo(() => {
+    const words = q.trim().toLowerCase();
+    return words ? view.rows.filter((r) => r.cells.some((c) => c.toLowerCase().includes(words))) : view.rows;
+  }, [view.rows, q]);
+  const modelFilter = !!byModel && view.table !== "parts" && !!view.model;
   const modelOptions = useMemo(() => view.models.map((m) => ({ value: m, label: view.unknownModels.includes(m) ? `${m} (not in Models)` : m })), [view.models, view.unknownModels]);
 
   return (
     <section className="space-y-2" aria-busy={busy}>
-      <div className="flex flex-wrap items-center gap-2">
+      <FilterBar
+        count={rows.length}
+        total={view.total}
+        onReset={() => { setQ(""); if (modelFilter) onModel(""); }}
+        hasActive={!!q || modelFilter}
+        head={<SearchBox value={q} onChange={setQ} placeholder={`Search ${view.title}…`} />}
+        actions={<>
+          {view.file && <span className="text-xs text-muted">{view.file}</span>}
+          {canEdit && <Button variant="primary" size="sm" icon={Plus} onClick={() => { setDone(""); setChange({ kind: "add" }); }}>Add a row</Button>}
+        </>}
+      >
         {byModel && (
           <FilterSelect label="Model" value={view.model ?? ""} onChange={onModel} options={modelOptions}
             required={view.table === "parts"} allLabel="All models" />
         )}
-        <span className="text-xs text-muted tabnum" role="status">
-          {view.rows.length}{byModel && view.model ? ` of ${view.total}` : ""} row{view.rows.length === 1 ? "" : "s"}{view.file ? ` · ${view.file}` : ""}
-        </span>
-        {canEdit && <Button variant="primary" size="sm" icon={Plus} className="ms-auto" onClick={() => { setDone(""); setChange({ kind: "add" }); }}>Add a row</Button>}
-      </div>
+      </FilterBar>
       {view.unknownModels.length > 0 && (
         <p className="text-sm text-warn-fg flex items-center gap-1.5" role="note">
           <AlertTriangle size={14} aria-hidden />
@@ -110,8 +123,8 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
             </tr>
           </thead>
           <tbody>
-            {view.rows.length === 0 && <EmptyRow span={view.columns.length + 1}>No rows.</EmptyRow>}
-            {view.rows.map((r) => (
+            {rows.length === 0 && <EmptyRow span={view.columns.length + 1}>{view.rows.length ? "No row matches the search." : "No rows."}</EmptyRow>}
+            {rows.map((r) => (
               <tr key={r.key} className="border-t border-border/40">
                 {r.cells.map((v, i) => (
                   <td key={i} className={`px-3 py-1.5 ${view.columns[i].kind === "text" ? "max-w-72 truncate" : "tabnum"}`} title={v.length > 40 ? v : undefined}>

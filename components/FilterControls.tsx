@@ -124,7 +124,8 @@ export function SearchBox({
 }
 
 /**
- * The one filter control: a dropdown whose label sits INSIDE it ("Status: All"),
+ * The one filter control: a dropdown whose label sits INSIDE it ("Status: Open"; idle it reads its name alone, no
+ * "All" chip: brief part 15),
  * opening its choices when the mouse rests on it (HoverSelect),
  * so a row of filters reads as a sentence and takes no extra width for
  * captions. When it is narrowing the rows it turns into an active chip with a
@@ -167,7 +168,7 @@ export function FilterSelect({
   const current = all.find((o) => o.value === value)?.label ?? (value || allLabel);
   return (
     <span className={`filter-chip ${active ? "filter-chip-on" : ""}`} title={title}>
-      <HoverSelect value={value} onChange={onChange} options={all} label={label} display={`${label}: ${current}`} onOpen={onOpen} onActive={onActive} disabled={disabled} />
+      <HoverSelect value={value} onChange={onChange} options={all} label={label} display={!required && !active && current === allLabel ? label : `${label}: ${current}`} onOpen={onOpen} onActive={onActive} disabled={disabled} />
       {active && (
         <button type="button" className="filter-chip-x" onClick={() => onChange(emptyValue)} aria-label={`Clear ${label}`} title={`Clear ${label}`}>
           <X size={13} />
@@ -280,6 +281,17 @@ export function MoreFilters({ active, withExport = false, children }: { active: 
   );
 }
 
+/** The one "Clear all" of a screen's filters: the bar's icon, or with `words` a button that says it (an empty state's
+ *  "No row matches", a bar of its own such as the Dashboard's). Every filter the screen shows goes back to its first
+ *  pick, a table head's sort and filters too. */
+export function ResetFilters({ onReset, words, title = "Reset filters" }: { onReset: () => void; words?: string; title?: string }) {
+  return (
+    <button type="button" onClick={onReset} className="btn btn-ghost btn-sm justify-self-start filter-reset" title={title} aria-label={words ? undefined : title}>
+      <FilterX size={13} aria-hidden />{words}
+    </button>
+  );
+}
+
 export function FilterBar({
   children,
   head,
@@ -317,11 +329,7 @@ export function FilterBar({
       {count === total ? `${formatFigure(total)} rows` : <><b className="text-foreground font-semibold">{formatFigure(count)}</b> of {formatFigure(total)} rows</>}
     </span>
   );
-  const reset = showReset && hasActive && (
-    <button type="button" onClick={onReset} className="btn btn-ghost btn-sm justify-self-start filter-reset" title="Reset filters" aria-label="Reset filters">
-      <FilterX size={13} />
-    </button>
-  );
+  const reset = showReset && hasActive && <ResetFilters onReset={onReset} />;
   if (head || actions) {
     // ONE row: what you are looking at (the view, the search), how it is
     // narrowed, and on the right the count and any action. A phone keeps the
