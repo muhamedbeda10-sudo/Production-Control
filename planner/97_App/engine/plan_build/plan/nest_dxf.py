@@ -255,7 +255,7 @@ GEO_INDEX = 'tx_part_geometry_index.csv'
 
 
 def day_label(d):
-    """the build's day label of a nest day, as it names the files: nonest.py's DL ('03-Dec Thu' -> 'Thu 03-Dec-2026') and
+    """the build's day label of a nest day, as it names the files: build_xlsx3.py's DL ('03-Dec Thu' -> 'Thu 03-Dec-2026') and
     build_xlsx3.py's own ('Tue 01-Dec' -> 'Tue 01-Dec-2026', the W48 build); other forms as they are."""
     p = str(d).split()
     if len(p) == 2 and re.fullmatch(r'\d\d-[A-Z][a-z]{2}', p[0]): return f'{p[1]} {p[0]}-2026'

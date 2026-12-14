@@ -69,10 +69,7 @@ NSET, NSET_SRC, _ = NM.settings()
 NM_KS = NM.REPEAT_KS                 # units per repeat kit: the kit size searched per block (the bench: a fixed K, or () = no repeat)
 HARD_CAP = str(NSET['sheet_limit']).strip().lower() == 'zero_extra'     # audit 03-12: zero_extra caps the sheets issued
 if ENGINE == 'hybrid' and NSET['cut_path'] == 'short': _NSCFG.cut_path = 'short'
-# D074 (Beda 03-12 07:53): Bodor hours are information only, no limit on pull-ahead (was 22 h, D025). sched_mode legacy
-# (capacity.json of make_demand) or no capacity.json (old runners, W48 path) keep the 22 h limit.
-_CAPJ = json.load(open('capacity.json', encoding='utf-8')) if os.path.exists('capacity.json') else {'sched_mode': 'legacy'}
-BODOR_MIN = 22 * 60 if _CAPJ.get('sched_mode') == 'legacy' else float('inf')
+# D074 (Beda 03-12 07:53): Bodor hours are information only, no limit on pull-ahead (the 22 h legacy limit went with #644).
 # NR18 pull_horizon (D049, Beda 02-12): pull-ahead takes parts from the REST OF THE WEEK's plan ('week'), or from the next N days
 _PH = str(_NRP.get('pull_horizon', 'week')).strip().lower()
 # NR31 pull_scope: any (#432, ADR 0044, Beda 11-12 + 12-12) = a sheet's free space takes later-day pieces of ANY model of the
@@ -308,7 +305,7 @@ def _nest(lib, d, mch, mt, t, sz, blk, fast=False, no_extra=False):
     edge = _edge_for(R, SW, SH); m0 = ne.MARGIN; ne.MARGIN = edge          # D061: sheets of this block keep this edge (Bin.m)
     try:
         bins = _rect(R, SW, SH)
-        if _want_sparrow(d, R, SW, SH, len(bins), fast):  # true shapes; kept below only if they need no more sheets than rectangles
+        if _want_true_shapes(d, R, SW, SH, len(bins), fast):  # true shapes; kept below only if they need no more sheets than rectangles
             try:
                 sp = nsa.nest_rows(R, SW, SH, lib.O, _cfg(edge))
             except Exception as e:                   # never lose a block: rectangles instead, flagged for review
@@ -357,7 +354,7 @@ def _nrect(S, SW, SH, edge):
 def _engine(lib, d, S, SW, SH, edge):
     """Same per-block rule as _nest: rectangles vs true shapes (hybrid), fewer sheets wins, tie -> true shapes. Errors raise."""
     b = _nrect(S, SW, SH, edge); sp = None
-    if _want_sparrow(d, S, SW, SH, len(b)): sp = nsa.nest_rows(S, SW, SH, lib.O, _cfg(edge))
+    if _want_true_shapes(d, S, SW, SH, len(b)): sp = nsa.nest_rows(S, SW, SH, lib.O, _cfg(edge))
     return sp if sp is not None and len(sp) <= len(b) else b
 
 
@@ -505,7 +502,7 @@ def _repeat(lib, d, R, SW, SH, edge, bins, no_extra=False):
 
 
 def _cfg(edge):
-    """Sparrow config of a block: NR16/17/21 + NR01 gap + the block's edge (cache key includes gap and edge)."""
+    """Hybrid config of a block (NR22 / NR24 / NR26) + NR01 gap + the block's edge (cache key includes gap and edge)."""
     if edge == _NSCFG.edge: return _NSCFG
     import copy as _c
     c = _c.copy(_NSCFG); c.edge = edge; return c
@@ -559,9 +556,9 @@ def pair_of(outline, L, W):
     return _PAIRS[k]
 
 
-def _want_sparrow(d, R, SW, SH, n_rect, fast=False):
+def _want_true_shapes(d, R, SW, SH, n_rect, fast=False):
     """D058: true shapes only where they can still save a sheet. Rectangles already at the true-area bound
-    ceil(sum(true area x qty) / sheet area) cannot be beaten, so Sparrow is skipped there (same sheets, minutes saved)."""
+    ceil(sum(true area x qty) / sheet area) cannot be beaten, so the true-shape nest is skipped there (same sheets, minutes saved)."""
     if not TRUE_SHAPES or fast: return False
     lb = math.ceil(float((R.area * R.qty).sum()) / (SW * SH) - 1e-9)
     return not (SKIP_AT_BOUND and n_rect <= max(lb, 1))
@@ -578,7 +575,7 @@ class _Missing(Exception):
 def _true_job(lib, d, S, SW, SH, edge):
     """(cache file, pieces, worker job) of rows S when their true-shape nest still has to be solved, else None."""
     cfg = _cfg(edge)
-    if not _want_sparrow(d, S, SW, SH, len(_nrect(S, SW, SH, edge))): return None
+    if not _want_true_shapes(d, S, SW, SH, len(_nrect(S, SW, SH, edge))): return None
     pth = nsa.cache_path(S, SW, SH, lib.O, cfg)
     if os.path.exists(pth): return None
     O = {k: lib.O[k] for k in S.outline.dropna().unique() if k in lib.O}
@@ -820,7 +817,7 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                     R_ = bk['rows']; mo_ = dict(zip(R_.rid.astype(int), R_.model)); fl_ = dict(zip(R_.rid.astype(int), R_.filler))
                     on_ = sheet_models(bk['bins'], lambda key: mo_.get(int(key)), lambda key: not fl_.get(int(key), True))
                     order = [i for i in order if r.model in on_[i]]
-                trial = {}; n = 0; drawn = len(bk['bins']); ld = load.get((d, bk['machine']), 0.0)
+                trial = {}; n = 0; drawn = len(bk['bins'])
                 spare = max(0.0, round(bk['issue0'] - bk['net'], 2))                                 # #458 (ADR 0047): the pulled row carries at most the
                                                                                                       # block's spare sheets, so the sheets to issue never go up
                 room = bk['issue0'] - bk['net_area'] if has_net else float('inf')                      # net part area still under the issue
@@ -830,10 +827,9 @@ def _pull_key(d, di, days, mt, t, sz, grp, W, lib, STD, load, ledger, nxt):
                     if pr is not None and n + 2 > q0: pr = None
                     pw, ph, step = ne.box_of(s_['L'], s_['W'], pr)
                     ps = max(0.01, round(share * (n + step), 2), math.ceil(net_pc * (n + step) * 100 - 1e-6) / 100)
-                    add = (_final(round(bk['net'] + ps, 2), drawn) - _final(bk['net'], drawn)) * bk['mps']   # hours of the share moved (as before #458)
-                    if ld + add > BODOR_MIN + 1e-6 or net_pc * (n + step) > room + 1e-9:
+                    if net_pc * (n + step) > room + 1e-9:
                         if pr is not None: pr = None; continue                                       # two too many: try one
-                        break                                                                         # Bodor hours (D074); the parts' net area stays under the issue
+                        break                                                                         # the parts' net area stays under the issue
                     if rest is None and n + step < q0 and round(sh0 - ps / rs, 2) + 1e-9 < max(0.01, net0 * (q0 - n - step)):
                         # own day would keep less than its net area: no straggler left behind - take ALL remaining pieces or stop here
                         rest = (n, {i: copy.deepcopy(b_) for i, b_ in trial.items()})
@@ -974,6 +970,15 @@ def walk_days(days, made, pull):
     return [(i, d) for i, d in enumerate(days) if d in made or (pull and i < last)]
 
 
+def no_nest(L, days=None):
+    """A build without nesting (NEST=0, Beda 02-12: plan by quantities; was runner/nonest.py, #644): no blocks, no
+    pull-ahead; the rows of the days made (D184) with qty > 0, issue = ceil(net sheets) per block (build_xlsx3)."""
+    W = L[(L.qty > 0) & (L.day.isin(days) if days is not None else True)].copy().reset_index(drop=True)
+    W['pull_from'] = ''; W['rid'] = range(len(W))
+    for c in ('qty', 'units', 'rid'): W[c] = W[c].astype(int)
+    return [], W, pd.DataFrame(columns=LEDGER_COLS)
+
+
 def build(L, pull=False, days=None):
     """L = plan rows in day-sheet order. Returns (blocks, rows, pull ledger).
     days (D184, Beda 04-12: a day of a build is that day of the week plan): the days this build makes, when L holds more (the
@@ -996,12 +1001,13 @@ def build(L, pull=False, days=None):
     walk = walk_days(days, made, pull)
     for k, (di, d) in enumerate(walk, 1):
         groups = list(W[(W.day == d) & (W.qty > 0)].groupby(['machine', 'o', 'mat', 'thk', 'size'], sort=True))
-        if d not in made and BODOR_MIN == float('inf'):
-            # a day that is not made is nested only for what it takes from the later days: its blocks of a material + thk + size
-            # that no later day has take nothing (legacy mode keeps them: the day's 22 h load reads every block)
+        if d not in made:
+            # a day that is not made is nested only for what it takes from the later days: its blocks of a material + thk
+            # (+ size unless NR31 pull_scope = any, which pulls from any sheet size) that no later day has take nothing
             later = W[W.day.isin(_horizon(days, di)) & (W.pull_from == '') & (W.qty > 0)]
-            keys = set(zip(later.mat, later.thk.astype(float).round(3), later['size']))
-            groups = [g for g in groups if (g[0][2], round(float(g[0][3]), 3), g[0][4]) in keys]
+            sized = PULL_SCOPE != 'any'
+            keys = {(m, round(float(t), 3), z if sized else '') for m, t, z in zip(later.mat, later.thk, later['size'])}
+            groups = [g for g in groups if (g[0][2], round(float(g[0][3]), 3), g[0][4] if sized else '') in keys]
         progress(f'day {k} of {len(walk)}, {d}: {len(groups)} blocks')
         src = W[(W.day == d) & W.rid.isin({x['rid_from'] for x in ledger})]      # #479: also a row that gave ALL its pieces (qty 0)
         dbl = nest_groups(lib, d, groups, frozenset(zip(src.machine, src.mat, src.thk.astype(float).round(3), src['size'])))
@@ -1170,7 +1176,7 @@ def draw(bk, k, b, n, path, lib_outlines, day_label):
         r = RW.loc[p.key]; c = COL.get(r.grp, '#E0E0E0')
         o = lib_outlines.get(r.outline) if isinstance(r.outline, str) else None
         g = getattr(p, 'geom', None)
-        if g is not None:                                              # true shape as nested (sparrow engine)
+        if g is not None:                                              # true shape as nested (hybrid engine)
             sw = lambda pts: [(yy, xx) for xx, yy in pts]          # sheet (x, y) -> drawing (X=y, Y=x)
             ax.add_patch(Polygon(sw(g.exterior.coords), closed=True, fc=c, ec='#1F1F1F', lw=0.6, ls='-' if o else '--'))
             for hh in g.interiors:
