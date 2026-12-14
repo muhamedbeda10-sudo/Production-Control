@@ -430,7 +430,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
         <MoreFilters withExport active={week ? 1 : 0}>
           {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
         </MoreFilters>
-        <FilterSelect label="Status" value={status || "open"} emptyValue="open" onChange={(v) => setStatus(v === "open" ? "" : v)} options={[{ value: "open", label: "Open" }, { value: "hold", label: `On hold (${rows.filter((r) => r.hold.onHold).length})` }, { value: "closed", label: `Closed (${closedTotal})` }, { value: "all", label: "All" }]} />
+        <FilterSelect label="Status" value={status || "open"} emptyValue="open" onChange={(v) => setStatus(v === "open" ? "" : v)} options={[{ value: "open", label: "Open" }, { value: "closed", label: `Closed (${closedTotal})` }, { value: "all", label: "All" }]} />
       </FilterBar>
 
       {/* the filtered orders at a glance: panels through each making stage */}
@@ -482,9 +482,9 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
               ))}
               {show("left") && <th rowSpan={headRows} className="p-2 border-l border-border-strong" title="Required − painted">Left<SheetButton col="left" name="Left" /></th>}
               {show("pct") && (
-                <th rowSpan={headRows} className="p-1" title="Painted ÷ required">
+                <th rowSpan={headRows} className="p-1" title="Achievement: the average progress of the parts over every stage">
                   <FoldButton open={cols.anyOn(SUMMARY_GROUP)} onClick={() => cols.toggle(SUMMARY_GROUP)} label="%" title={cols.anyOn(SUMMARY_GROUP) ? "Fold Left away — % stays" : "Show Left beside %"} back />
-                  <SheetButton col="pct" name="Painted share" />
+                  <SheetButton col="pct" name="Achievement" />
                 </th>
               )}
               {show("status") && <th rowSpan={headRows} className="p-2 no-print">Status<SheetButton col="status" name="Status" /></th>}

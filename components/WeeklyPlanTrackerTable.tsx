@@ -409,7 +409,7 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu, trace }: { day: Weekl
               </th>
             ))}
             {showsDelivered && (
-              <th data-col={`${it}:delivered`} className="px-1 py-0.5 font-medium" title="Delivered — what was handed over to PF01, typed on the monthly Plan Tracker">
+              <th data-col={`${it}:delivered`} className="px-1 py-0.5 font-medium" title="Delivered — units supplied to Area 2 on the MTR (SF01 → PF01, the hourly sync)">
                 {WEEKLY_STAGES.find((o) => o.value === "delivered")!.short}<SheetButton col={`${it}:delivered`} name={`${ITEM_NAME[it]} delivered`} />
               </th>
             )}
