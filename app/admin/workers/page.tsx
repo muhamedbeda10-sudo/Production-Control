@@ -22,7 +22,7 @@ export default async function WorkersPage() {
     <WorkersManager
       workers={workers}
       machinesOf={Object.fromEntries(onMachines)}
-      shiftHours={me.isAdmin ? <ShiftHoursForm short={hours.short} long={hours.long} overtime={hours.overtime} nightOvertime={hours.nightOvertime} /> : undefined}
+      shiftHours={me.isAdmin ? <ShiftHoursForm short={hours.short} long={hours.long} overtime={hours.overtime} nightOvertime={hours.nightOvertime} offDays={hours.offDays} /> : undefined}
     />
   );
 }

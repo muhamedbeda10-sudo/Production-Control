@@ -2,7 +2,8 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import type { TrackSettings } from "@/lib/tracking/engine";
-import { DEFAULT_OFF_DAYS, settingsOfTables, tablesOfSettings, type PlantSettingsRows } from "@/lib/tracking/plantSettings";
+import { settingsOfTables, tablesOfSettings, type PlantSettingsRows } from "@/lib/tracking/plantSettings";
+import { DEFAULT_OFF_DAYS } from "@/lib/domain/shifts";
 
 // The plant's settings the engine reads (ADR 0083, #629): Plant setup's departments with their papers, paper machine
 // names, line targets and off days, and the Planning library's components, MTR items and paper BoM corrections. They were

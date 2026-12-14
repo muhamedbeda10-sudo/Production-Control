@@ -151,5 +151,15 @@ describe.skipIf(!URL)("ADR 0080: the owner's cards over accounts, flags and shif
     expect((await run(ownerId, "propose_shift_hours", { day_shift: day, night_shift: 11, day_overtime: 3 })).text).toBe("The shift hours already read so.");
     const viaAdmin = await run(adminId, "propose_shift_hours", { day_shift: 9, night_shift: 11, day_overtime: 3 });
     expect(viaAdmin.ok, viaAdmin.text).toBe(true);
+    // the plant's days off on the same card (ADR 0083), by name; every day off is refused
+    const was = (await db.settings.findUniqueOrThrow({ where: { id: 1 } })).offDays;
+    try {
+      await made("propose_shift_hours", { day_shift: day, night_shift: 11, day_overtime: 3, days_off: ["Friday", "Saturday"] });
+      expect((await db.settings.findUniqueOrThrow({ where: { id: 1 } })).offDays).toBe("0000110");
+      const all = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+      expect((await run(ownerId, "propose_shift_hours", { day_shift: day, night_shift: 11, day_overtime: 3, days_off: [...all, "Sunday"] })).ok).toBe(false);
+    } finally {
+      await db.settings.update({ where: { id: 1 }, data: { offDays: was } });
+    }
   });
 });

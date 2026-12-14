@@ -3,20 +3,21 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { UserError } from "@/lib/server/errors";
 import {
-  LIB_TABLES, cellsOf, keyOf, libTable, numberParts, rowOfCells, toCsv, unknownModels,
+  PLANNER_FILES, cellsOf, keyOf, libTable, relOf, numberParts, rowOfCells, toCsv, unknownModels,
   type LibCellKind, type LibRow, type LibTableId, type LibTableSpec,
 } from "@/lib/domain/planLibrary";
 import type { LibraryChangeInput, LibraryPartsInput } from "@/lib/schemas/planLibrary";
 
 // The planning library as the app keeps it (ADR 0043, #418): a table's rows in the file's order, the tables as the
 // planner's files (GET /api/planning/library), and Admin › Planning library's reads and changes (each reviewed, then
-// confirmed; the audit triggers keep who, when, old and new in Change history).
+// confirmed; the audit triggers keep who, when, old and new in Change history). The factory's settings tables (ADR 0083)
+// are read and changed the same way; a change to one moves the engine's inputs stamp (their trigger), so it counts at once.
 
 type Delegate = {
   findMany(a: object): Promise<LibRow[]>;
   findUnique(a: object): Promise<LibRow | null>;
   groupBy(a: object): Promise<{ modelId: string; _count: { _all: number } }[]>;
-  aggregate(a: object): Promise<{ _max: { ord: number | null } }>;
+  aggregate(a: object): Promise<{ _max: Record<string, number | null> }>;
   create(a: object): Promise<unknown>;
   updateMany(a: object): Promise<{ count: number }>;
   deleteMany(a: object): Promise<{ count: number }>;
@@ -28,16 +29,33 @@ const DELEGATE: Record<LibTableSpec["model"], Delegate> = {
   LibSheetCutTime: prisma.libSheetCutTime as unknown as Delegate,
   LibLaserCutParam: prisma.libLaserCutParam as unknown as Delegate,
   LibFinRate: prisma.libFinRate as unknown as Delegate,
+  PlantDept: prisma.plantDept as unknown as Delegate,
+  PlantDeptPaper: prisma.plantDeptPaper as unknown as Delegate,
+  PaperMachine: prisma.paperMachine as unknown as Delegate,
+  LineTarget: prisma.lineTarget as unknown as Delegate,
+  LibComponent: prisma.libComponent as unknown as Delegate,
+  LibMtrItem: prisma.libMtrItem as unknown as Delegate,
+  LibBomRoute: prisma.libBomRoute as unknown as Delegate,
 };
-const ORDER = (spec: LibTableSpec) => (spec.key ? [{ ord: "asc" }] : [{ ord: "asc" }, { id: "asc" }]);
+/** A table's rows in its order (a table with none: as they were added; a keyless one ties by id). */
+const ORDER = (spec: LibTableSpec) => {
+  const f = spec.order;
+  return f ? [{ [f]: "asc" }, ...(spec.key ? [] : [{ id: "asc" }])] : [{ [spec.key ?? "id"]: "asc" }];
+};
+/** The cells that name another table's row (a paper's department), read through their relation's name. */
+const refColumns = (spec: LibTableSpec) => spec.columns.filter((c) => c.ref);
+const INCLUDE = (spec: LibTableSpec) => {
+  const refs = refColumns(spec);
+  return refs.length ? { include: Object.fromEntries(refs.map((c) => [relOf(c), { select: { name: true } }])) } : {};
+};
 
 /** A table's rows, in the file's order. */
 export const libraryRows = (spec: LibTableSpec, where: object = {}): Promise<LibRow[]> =>
-  DELEGATE[spec.model].findMany({ where, orderBy: ORDER(spec) });
+  DELEGATE[spec.model].findMany({ where, orderBy: ORDER(spec), ...INCLUDE(spec) });
 
-/** Every table as the planner's file: { file: csv text }. */
+/** Every planner table as the planner's file: { file: csv text } (the factory's settings have none). */
 export async function libraryFiles(): Promise<Record<string, string>> {
-  const files = await Promise.all(LIB_TABLES.map(async (s) => [s.file, toCsv(s, await libraryRows(s))] as const));
+  const files = await Promise.all(PLANNER_FILES.map(async (s) => [s.file, toCsv(s, await libraryRows(s))] as const));
   return Object.fromEntries(files);
 }
 
@@ -45,10 +63,11 @@ export interface LibraryRowView { key: string; version: string; cells: string[];
 export interface LibraryView {
   table: LibTableId;
   title: string;
-  file: string;
+  /** The planner's file; null: a factory setting the engine reads. */
+  file: string | null;
   /** The column that names a row (not changed once the row is there), null: rows are their place. */
   keyHeader: string | null;
-  columns: { header: string; kind: LibCellKind; required: boolean }[];
+  columns: { header: string; kind: LibCellKind; required: boolean; oneOf: readonly string[] | null }[];
   /** The models a parts list or a gap list may be read by; the one shown. */
   models: string[];
   model: string | null;
@@ -83,7 +102,7 @@ function viewOf(spec: LibTableSpec, rows: readonly LibRow[], o: { models: string
   const bad = new Set(o.unknown);
   return {
     table: spec.id, title: spec.title, file: spec.file, keyHeader: keyCol?.header ?? null,
-    columns: spec.columns.map((c) => ({ header: c.header, kind: c.kind, required: !!c.required })),
+    columns: spec.columns.map((c) => ({ header: c.header, kind: c.kind, required: !!c.required, oneOf: c.oneOf ?? null })),
     models: o.models, model: o.model,
     rows: rows.map((r) => ({ key: keyOf(spec, r), version: (r.updatedAt as Date).toISOString(), cells: cellsOf(spec, r), unknownModel: bad.has(String(r.modelId)) })),
     total: o.total, unknownModels: o.unknown,
@@ -98,6 +117,7 @@ export interface LibraryReview {
 }
 
 const STALE = "Someone changed this row since you opened it: refresh the page and do it again.";
+const BAD_CELLS = "Some cells are not right: see each one.";
 
 const whereOf = (spec: LibTableSpec, key: string) => (spec.key ? { [spec.key]: key } : { id: Number(key) });
 
@@ -106,7 +126,7 @@ async function check(input: LibraryChangeInput) {
   const spec = libTable(input.table)!;
   const d = DELEGATE[spec.model];
   if (input.key === null && input.cells === null) throw new UserError("Pick the row to delete.", "invalid");
-  const was = input.key === null ? null : await d.findUnique({ where: whereOf(spec, input.key) });
+  const was = input.key === null ? null : await d.findUnique({ where: whereOf(spec, input.key), ...INCLUDE(spec) });
   if (input.key !== null && !was) throw new UserError("This row is no longer in the library: refresh the page.", "stale");
   if (was && input.version && (was.updatedAt as Date).toISOString() !== input.version) {
     throw new UserError(STALE, "stale");
@@ -115,8 +135,17 @@ async function check(input: LibraryChangeInput) {
   if (input.cells === null) return { spec, d, was, before, after: spec.columns.map(() => ""), row: null };
   if (input.cells.length !== spec.columns.length) throw new UserError("Some of what was sent is not valid: refresh the page and try again.", "invalid");
   const got = rowOfCells(spec, input.cells);
-  if ("issues" in got) throw new UserError("Some cells are not right: see each one.", "invalid", got.issues);
-  const row = got.row;
+  if ("issues" in got) throw new UserError(BAD_CELLS, "invalid", got.issues);
+  const row = got.row, after = cellsOf(spec, row), shown: Record<string, unknown> = { ...row };
+  // a cell naming another table's row (a paper's department): kept as that row's id, its name shown
+  for (const c of refColumns(spec)) {
+    const rel = relOf(c), other = libTable(c.ref!)!, name = String((row[rel] as { name?: unknown } | undefined)?.name ?? "");
+    const found = await DELEGATE[other.model].findUnique({ where: { name }, select: { id: true } });
+    if (!found) throw new UserError(BAD_CELLS, "invalid", { [c.header]: `${name} is not in ${other.title}: add it there first.` });
+    delete row[rel];
+    row[`${rel}Id`] = found.id;
+    shown[`${rel}Id`] = name;
+  }
   if (spec.key && was && String(row[spec.key]) !== input.key) {
     throw new UserError(`The ${spec.columns.find((c) => c.field === spec.key)!.header} names the row and is not changed: add a new row instead.`, "invalid");
   }
@@ -127,10 +156,10 @@ async function check(input: LibraryChangeInput) {
     // another row holding the same values in the fields that name a row (a laser + material + thickness)
     const same = await d.findMany({ where: Object.fromEntries(spec.unique.map((f) => [f, row[f]])) });
     if (same.some((r) => r.id !== was?.id)) {
-      throw new UserError(`${spec.unique.map((f) => row[f]).join(" ")} is already in ${spec.title}: change that row instead.`, "invalid");
+      throw new UserError(`${spec.unique.map((f) => shown[f]).join(" ")} is already in ${spec.title}: change that row instead.`, "invalid");
     }
   }
-  return { spec, d, was, before, after: cellsOf(spec, row), row };
+  return { spec, d, was, before, after, row };
 }
 
 const warningsOf = async (spec: LibTableSpec, row: LibRow | null): Promise<string[]> => {
@@ -148,7 +177,7 @@ const warningsOf = async (spec: LibTableSpec, row: LibRow | null): Promise<strin
 export async function libraryRowOf(table: LibTableId, key: string): Promise<{ version: string; cells: string[] } | null> {
   const spec = libTable(table)!;
   if (!spec.key && !/^\d+$/.test(key)) return null;
-  const r = await DELEGATE[spec.model].findUnique({ where: whereOf(spec, key) });
+  const r = await DELEGATE[spec.model].findUnique({ where: whereOf(spec, key), ...INCLUDE(spec) });
   return r ? { version: (r.updatedAt as Date).toISOString(), cells: cellsOf(spec, r) } : null;
 }
 
@@ -175,8 +204,9 @@ export async function saveLibraryChange(input: LibraryChangeInput): Promise<{ sa
     if (!(await d.updateMany({ where: same, data })).count) throw new UserError(STALE, "stale");
     return { saved: `Saved in ${spec.title}.` };
   }
-  const ord = ((await d.aggregate({ _max: { ord: true } }))._max.ord ?? 0) + 1;
-  await d.create({ data: { ...data, ord } });
+  const f = spec.order;
+  const last = f ? (await d.aggregate({ _max: { [f]: true } }))._max[f] ?? 0 : 0;
+  await d.create({ data: { ...data, ...(f ? { [f]: last + 1 } : {}) } });
   return { saved: `Added to ${spec.title}.` };
 }
 
