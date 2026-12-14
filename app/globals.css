@@ -3042,12 +3042,28 @@ html.dark .logo-on-dark { display: block; }
 .log-void-note { margin-top: 2px; font-size: 11px; color: var(--bad-fg); text-decoration: none; white-space: normal; }
 .log-file { display: inline-flex; align-items: center; gap: 4px; max-width: 14rem; color: var(--brand-ink); font-weight: 600; font-size: var(--fs-sm); }
 .log-file > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-a.log-file:hover > span { text-decoration: underline; }
+button.log-file { cursor: pointer; }
+button.log-file:hover > span { text-decoration: underline; }
 .log-file-off { color: var(--muted); font-weight: 500; }
-.log-papers { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.log-paper { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 10px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--brand); border-radius: var(--r-md); box-shadow: var(--shadow-sm); }
-.log-paper-files { display: flex; flex-wrap: wrap; gap: 4px 10px; }
-.log-paper-meta { display: inline-flex; flex-wrap: wrap; gap: 4px; color: var(--muted); font-size: var(--fs-sm); }
+/* the papers of the rows shown: one folded line, then a small table (Beda 14-12) */
+.log-papers { padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); }
+.log-papers > summary { font-size: var(--fs-body); flex-wrap: wrap; }
+.log-papers-on { padding: 1px 8px; border-radius: 9999px; background: var(--brand-light); color: var(--brand-ink); font-size: var(--fs-sm); font-weight: 600; }
+.log-papers-frame { max-height: min(22rem, 45dvh); }
+.log-papers-table td, .log-papers-table th { padding: 4px 10px; font-size: var(--fs-sm); }
+.log-papers-table tr.on td { background: color-mix(in srgb, var(--brand) 10%, var(--surface)); }
+.log-paper-files { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; }
+/* the paper viewer (components/PaperViewer.tsx): a photo to zoom and move, a PDF in a frame, a sheet as a table */
+.paper-tab { display: inline-block; max-width: min(12rem, 40vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.paper-image { height: 70dvh; overflow: auto; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); cursor: zoom-in; touch-action: pan-x pan-y; }
+.paper-image.zoomed { display: block; cursor: grab; }
+.paper-image.zoomed:active { cursor: grabbing; }
+.paper-image > img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; transition: transform 0.15s ease; }
+.paper-frame { display: block; width: 100%; height: 72dvh; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); }
+.paper-sheet { max-height: 65dvh; }
+.paper-sheet td { white-space: nowrap; max-width: 20rem; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-sm); padding: 3px 8px; }
+.paper-sheet th { font-size: 11px; padding: 3px 8px; }
+.paper-words { white-space: pre-wrap; word-break: break-word; font: inherit; font-size: var(--fs-read); padding: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); }
 .seg > .seg-icon .seg-label { font-size: var(--fs-sm); font-weight: 650; }
 .seg > .seg-icon > b { font-size: 11px; color: var(--muted); }
 .seg > .seg-icon.on > b { color: inherit; }
@@ -3075,8 +3091,7 @@ a.log-file:hover > span { text-decoration: underline; }
 .fix-grid .ctl, .fix-reason .ctl { width: 100%; min-width: 0; }
 .fix-grid label, .fix-reason { display: grid; gap: 4px; font-size: var(--fs-label); font-weight: 650; color: var(--muted); }
 .fix-reason { margin: var(--sp-3) 0; }
-.log-paper.on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, var(--surface)); }
-.log-paper-what { color: var(--muted); font-size: 11px; max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-paper-what { color: var(--muted); font-size: 11px; max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ==== accessibility pass (audit 10-12, D-ui / live-check) ==== */
 /* the avatar's initials: drawn here, so the account button is named by its label alone (WCAG 2.5.3) */

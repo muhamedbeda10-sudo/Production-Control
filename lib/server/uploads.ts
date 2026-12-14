@@ -108,13 +108,19 @@ export function fileHeaders(name: string): Record<string, string> {
 /** A file kept in the app's own folder — they cannot live in
  *  public/: production serves only the public files that existed at build. */
 export async function serveUpload(folder: UploadFolder, name: string): Promise<Response> {
-  if (!SAFE_NAME.test(name) || !UPLOAD_TYPES[uploadExt(name)]) return notFound();
+  const buf = await readUpload(folder, name);
+  return buf ? new Response(new Uint8Array(buf), { headers: fileHeaders(name) }) : notFound();
+}
+
+/** A kept file's bytes for the person signed in, or null: a name not ours, a type not kept, someone who may not open
+ *  the folder (MAY_OPEN), or a file gone. The one check before any kept file is served or read (a sheet's preview). */
+export async function readUpload(folder: UploadFolder, name: string): Promise<Buffer | null> {
+  if (!SAFE_NAME.test(name) || !UPLOAD_TYPES[uploadExt(name)]) return null;
   const user = await getCurrentUser();
-  if (!user || !MAY_OPEN[folder](user)) return notFound();
+  if (!user || !MAY_OPEN[folder](user)) return null;
   try {
-    const buf = await readFile(path.join(/*turbopackIgnore: true*/ process.cwd(), "uploads", folder, name));
-    return new Response(new Uint8Array(buf), { headers: fileHeaders(name) });
+    return await readFile(path.join(/*turbopackIgnore: true*/ process.cwd(), "uploads", folder, name));
   } catch {
-    return notFound();
+    return null;
   }
 }

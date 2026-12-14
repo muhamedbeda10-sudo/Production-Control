@@ -105,6 +105,16 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // a kept paper opens inside the Log's paper viewer (a PDF in a frame of this app's own page), never in another
+        // site's; no object-src here: the browser's PDF viewer is a plugin of the PDF's own page (its bytes were checked
+        // to be a PDF when it was kept, lib/server/uploads.ts)
+        source: "/uploads/papers/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; form-action 'self'" },
+        ],
+      },
+      {
         // Planning alone opens in a frame, on this app's own /planner page (the last match wins)
         source: "/planning/:path*",
         headers: [
