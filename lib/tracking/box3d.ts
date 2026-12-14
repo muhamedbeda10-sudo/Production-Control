@@ -1,4 +1,5 @@
-import type { BoxGroup, BoxModel, BoxPart } from "@/lib/domain/boxModel";
+import { drawsTransformer, type BoxModel, type BoxPart } from "@/lib/domain/boxModel";
+import { trModelOf, type TrComponent } from "@/lib/domain/trModel";
 import type { BomMap, MapComponent, MapPart, MapState } from "./bomMap";
 
 // The 3D box's parts against the BoM map (#734): each made part of the box model takes the state the map gives the line
@@ -22,6 +23,9 @@ export interface Part3d {
 }
 
 const lc = (s: string) => s.trim().toLowerCase();
+
+/** A part's key in the list and the 3D: the map node it is counted on (TR), else its drawing code (MB). */
+export const partKey = (p: BoxPart) => p.mapId ?? p.code;
 
 /** The full codes a parts map line's name holds: "402-07-MB-00002 / 00044" -> both; a bare five digits takes the
  *  prefix of the code before it. */
@@ -57,11 +61,21 @@ export function box3dOf(model: BoxModel, map: BomMap, stage: string | null): Par
     return null;
   };
 
+  /** The map node named by a model built from the map itself (TR): its own component and part. */
+  const nodeOf = (id: string): { c: MapComponent; p: MapPart } | null => {
+    for (const c of map.components) {
+      const p = [...c.parts, ...c.unrecorded].find((x) => x.id === id);
+      if (p) return { c, p };
+    }
+    return null;
+  };
+
   return model.parts.map((part): Part3d => {
-    if (!part.made) return { part, state: "bought", component: null, mapPart: null, via: "Bought: on no paper", figure: null };
+    if (!part.made) return { part, state: "bought", component: null, mapPart: null, via: `${model.boughtWord}: on no paper`, figure: null };
     const c = part.component ? comps.get(lc(part.component)) ?? null : null;
-    const own = lineOf(c, part.code);
-    const shared = own ? null : part.sameAs ? lineOf(c, part.sameAs) : null;
+    const node = part.mapId ? nodeOf(part.mapId) : null;
+    const own = node ?? (part.mapId ? null : lineOf(c, part.code));
+    const shared = own || part.mapId ? null : part.sameAs ? lineOf(c, part.sameAs) : null;
     const hit = own ?? shared;
     if (hit) {
       const { c: at, p: mp } = hit;
@@ -71,7 +85,7 @@ export function box3dOf(model: BoxModel, map: BomMap, stage: string | null): Par
       const state: Part3dState = !stage ? mp.state : st ? st.state : comp ? comp.state : at.stages.length ? "none" : "done";
       return {
         part, state, component: at, mapPart: mp,
-        via: `${at.component} ${partWords(mp)}${shared ? " (the shared MB map's line)" : ""}`,
+        via: `${at.component} ${partWords(mp)}${shared ? " (the shared MB map's line)" : ""}${part.approx ? " · drawn where it sits roughly" : ""}`,
         figure: st ? { stage: st.stage, done: st.done, of: st.needed } : null,
       };
     }
@@ -93,5 +107,13 @@ export function box3dCounts(parts: readonly Part3d[], bought = true): Record<Par
   return out;
 }
 
-/** The groups in the order the list shows them. */
-export const BOX_GROUP_ORDER: readonly BoxGroup[] = ["body", "bottom", "doors", "inner", "hinges", "mounting", "insulation", "fittings", "bought"];
+/** A TR BoM's transformer drawn from its own map (#742): every component and its lines with the library cut parts they
+ *  link to, built by the domain's one placement table; none without a map or components. */
+export function trModelOfMap(map: BomMap): BoxModel | null {
+  if (!drawsTransformer(map)) return null;
+  const components: TrComponent[] = map.components.map((c) => ({
+    component: c.component,
+    lines: [...c.parts, ...c.unrecorded].map((p) => ({ id: p.id, no: p.no, name: p.line?.name ?? p.name, perUnit: p.perUnit, cut: p.line?.cut ?? [] })),
+  }));
+  return trModelOf(map.bom, components);
+}

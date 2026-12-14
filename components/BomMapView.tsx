@@ -21,7 +21,7 @@ import type { ProductLine } from "@/lib/domain/lines";
 import { shortWords, type StageWait } from "@/lib/domain/rules/stageWaits";
 import type { BomMap, MapComponent, MapLine, MapPart, MapState } from "@/lib/tracking/bomMap";
 import type { Part3d } from "@/lib/tracking/box3d";
-import { boxModelOf } from "@/lib/domain/boxModel";
+import { boxModelOf, drawsTransformer } from "@/lib/domain/boxModel";
 import type { LinkedPart } from "@/lib/tracking/partsMap";
 import type { PartsMapView } from "@/lib/server/partsMap";
 
@@ -39,10 +39,10 @@ function engineStageShort(stage: string): string {
 
 export type MapOf = { bom: string } | { mo: string };
 
-// the 3D box (#734) and three.js load only when its view opens
+// the 3D box (#734) or transformer (#742) and three.js load only when its view opens
 const Box3dPanel = dynamic(() => import("./Box3dView").then((m) => m.Box3dPanel), {
   ssr: false,
-  loading: () => <div className="h-[38rem] rounded-card border border-border/60 bg-surface-2/60 animate-pulse" role="status" aria-label="Drawing the box in 3D" />,
+  loading: () => <div className="h-[38rem] rounded-card border border-border/60 bg-surface-2/60 animate-pulse" role="status" aria-label="Drawing it in 3D" />,
 });
 type Show = "all" | "left" | "missing";
 
@@ -122,8 +122,10 @@ export function BomMapPanel({ line, of, canEdit }: { line: ProductLine; of: MapO
   const toggle = (set: ReadonlySet<string>, k: string) => { const n = new Set(set); if (n.has(k)) n.delete(k); else n.add(k); return n; };
   const allClosed = data.components.every((c) => closed.has(c.component));
   // a meter box BoM is drawn in 3D too: its part opens the map's own drawer
+  // a meter box is drawn from its drawings, a transformer from its BoM's cut parts (built in the 3D view's chunk)
   const box = boxModelOf(data.boxKind, data.boxVersion);
-  const in3d = box !== null && view === "3d";
+  const tr = !box && drawsTransformer(data);
+  const in3d = (box !== null || tr) && view === "3d";
   const open3d = (p: Part3d) => {
     if (p.component && p.mapPart) setPicked({ kind: "part", component: p.component.component, part: p.mapPart });
     else if (p.component) setPicked({ kind: "component", component: p.component });
@@ -131,7 +133,7 @@ export function BomMapPanel({ line, of, canEdit }: { line: ProductLine; of: MapO
 
   return (
     <section className="flex flex-col gap-3" aria-label={`Map of ${data.mo ?? data.bom}`}>
-      {box && <Segmented label="Map view" value={view} onChange={setView} options={[{ value: "3d", label: "3D box", icon: <Box size={14} aria-hidden /> }, { value: "tree", label: "Tree", icon: <ListTree size={14} aria-hidden /> }]} />}
+      {(box || tr) && <Segmented label="Map view" value={view} onChange={setView} options={[{ value: "3d", label: tr ? "3D transformer" : "3D box", icon: <Box size={14} aria-hidden /> }, { value: "tree", label: "Tree", icon: <ListTree size={14} aria-hidden /> }]} />}
       {in3d ? <Box3dPanel map={data} model={box} onOpen={open3d} /> : <>
       <div className="flex flex-wrap items-center gap-2">
         <FilterSelect label="Show" value={show} onChange={(v) => setShow(v as Show)} required options={[{ value: "all", label: "Every part" }, { value: "left", label: "What is left" }, { value: "missing", label: "Missing" }]} />

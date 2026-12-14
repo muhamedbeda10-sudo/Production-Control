@@ -11,12 +11,13 @@ import { Button, Switch } from "@/components/primitives";
 import { TableFrame } from "@/components/DataTable";
 import { FilterSelect } from "@/components/FilterControls";
 import { formatQty } from "@/lib/domain/format";
-import { BOX_GROUP_LABEL, type BoxModel, type BoxShape } from "@/lib/domain/boxModel";
-import { BOX_GROUP_ORDER, box3dCounts, box3dOf, stagesOf, type Part3d, type Part3dState } from "@/lib/tracking/box3d";
+import type { BoxModel, BoxShape } from "@/lib/domain/boxModel";
+import { box3dCounts, box3dOf, partKey, stagesOf, trModelOfMap, type Part3d, type Part3dState } from "@/lib/tracking/box3d";
 import type { BomMap } from "@/lib/tracking/bomMap";
 
-// The BoM map's 3D view (#734): the meter box drawn from its design drawings (lib/domain/boxModel.ts), each part
-// coloured by the map's state of the line that counts it (lib/tracking/box3d.ts), its part list beside it. An exploded
+// The BoM map's 3D view (#734): the meter box drawn from its design drawings (lib/domain/boxModel.ts) or a transformer
+// drawn from its BoM's cut parts (lib/domain/trModel.ts, #742), each part coloured by the map's state of the line that
+// counts it (lib/tracking/box3d.ts), its part list beside it. An exploded
 // slider pulls the parts apart; a part picked in the list or the box lights up in both and opens its details (the map's
 // own drawer). Every state is the map's; this only draws it.
 
@@ -38,9 +39,16 @@ const SCALE = 0.01; // mm -> scene units
 const kept = (p: Part3d, show: Show) => show === "all" || (show === "missing" ? p.state === "missing" : p.state === "missing" || p.state === "started" || p.state === "idle");
 
 /** The list's and the box's key of a part. */
-const keyOf = (p: Part3d) => p.part.code;
+const keyOf = (p: Part3d) => partKey(p.part);
 
-export function Box3dPanel({ map, model, onOpen }: { map: BomMap; model: BoxModel; onOpen: (p: Part3d) => void }) {
+/** The 3D view of a BoM map: the meter box's model given, else the transformer built from the map (#742). */
+export function Box3dPanel({ map, model: given, onOpen }: { map: BomMap; model: BoxModel | null; onOpen: (p: Part3d) => void }) {
+  const model = useMemo(() => given ?? trModelOfMap(map), [given, map]);
+  if (!model) return null;
+  return <ModelPanel map={map} model={model} onOpen={onOpen} />;
+}
+
+function ModelPanel({ map, model, onOpen }: { map: BomMap; model: BoxModel; onOpen: (p: Part3d) => void }) {
   const stages = useMemo(() => stagesOf(map), [map]);
   const [stage, setStage] = useState("");
   const [show, setShow] = useState<Show>("all");
@@ -52,7 +60,8 @@ export function Box3dPanel({ map, model, onOpen }: { map: BomMap; model: BoxMode
   const sel = parts.find((p) => keyOf(p) === picked) ?? null;
   const resetRef = useRef<(() => void) | null>(null);
 
-  const groups = useMemo(() => BOX_GROUP_ORDER.map((g) => ({ g, rows: parts.filter((p) => p.part.group === g && (bought || p.state !== "bought")) })).filter((x) => x.rows.length), [parts, bought]);
+  const groups = useMemo(() => model.groups.map((g) => ({ g, rows: parts.filter((p) => p.part.group === g.key && (bought || p.state !== "bought")) })).filter((x) => x.rows.length), [model, parts, bought]);
+  const word = (s: Part3dState) => (s === "bought" ? model.boughtWord : LOOK[s].word);
 
   return (
     <section className="flex flex-col gap-3" aria-label={`${model.title} in 3D`}>
@@ -65,13 +74,13 @@ export function Box3dPanel({ map, model, onOpen }: { map: BomMap; model: BoxMode
         </label>
         <Button size="sm" variant="ghost" icon={explode > 0.5 ? Shrink : Expand} onClick={() => setExplode((e) => (e > 0.5 ? 0 : 1))}>{explode > 0.5 ? "Assemble" : "Explode"}</Button>
         <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => resetRef.current?.()}>Reset view</Button>
-        <span className="flex items-center gap-2 text-fine text-muted"><Switch size="sm" on={bought} onChange={setBought} label="Show bought items" />Bought items</span>
+        <span className="flex items-center gap-2 text-fine text-muted"><Switch size="sm" on={bought} onChange={setBought} label={`Show ${model.boughtWord.toLowerCase()}`} />{model.boughtWord}</span>
       </div>
       <div className="flex flex-wrap items-center gap-1 text-fine" aria-label="Colours">
         {ORDER.filter((s) => counts[s] > 0).map((s) => (
           <span key={s} className="inline-flex items-center gap-1 rounded-ctl border border-border/60 px-1.5 py-0.5">
             <span className="inline-block h-3 w-3 rounded-sm border border-border" style={{ background: `var(${TOKEN[s]})`, opacity: s === "bought" || s === "none" ? 0.45 : 1 }} aria-hidden />
-            {LOOK[s].word} <b className="tabnum">{counts[s]}</b>
+            {word(s)} <b className="tabnum">{counts[s]}</b>
           </span>
         ))}
         <span className="ms-auto min-w-0 break-words text-muted">{model.code} · {model.title}{stage ? ` · at ${stage}` : ""}</span>
@@ -82,16 +91,17 @@ export function Box3dPanel({ map, model, onOpen }: { map: BomMap; model: BoxMode
           <BoxScene model={model} parts={parts} show={show} bought={bought} explode={explode} picked={picked} onPick={setPicked} resetRef={resetRef} />
           {sel ? (
             <div className="flex flex-wrap items-center gap-2 rounded-card border border-border/60 bg-surface-2 px-3 py-2 text-sm" role="status">
-              <Badge tone={LOOK[sel.state].tone}>{LOOK[sel.state].word}</Badge>
-              <b className="ltr">{sel.part.code}</b><span>{sel.part.name}</span>
-              <span className="text-muted">×{formatQty(sel.part.perBox)} a box · {sel.via}</span>
+              <Badge tone={LOOK[sel.state].tone}>{word(sel.state)}</Badge>
+              <b className="ltr">{sel.part.code}</b><span>{sel.part.name}{sel.part.approx ? " ≈" : ""}</span>
+              <span className="text-muted">×{formatQty(sel.part.perBox)} a {model.unit} · {sel.via}</span>
               {sel.figure && <span className="tabnum">{sel.figure.stage} <b>{formatQty(sel.figure.done)}</b>/{formatQty(sel.figure.of)}</span>}
               <span className="ms-auto flex gap-1">
                 {sel.component && <Button size="sm" icon={ListChecks} onClick={() => onOpen(sel)}>Details</Button>}
                 <Button size="sm" variant="ghost" onClick={() => setPicked(null)}>Clear</Button>
               </span>
             </div>
-          ) : <p className="text-fine text-muted">Drag to turn, scroll or pinch to zoom, right-drag to move. Pick a part in the box or the list.</p>}
+          ) : <p className="text-fine text-muted">Drag to turn, scroll or pinch to zoom, right-drag to move. Pick a part in the {model.kind === "TR" ? "transformer" : "box"} or the list.</p>}
+          {model.note && <p className="text-fine text-muted">{model.note}</p>}
         </div>
 
         <TableFrame density="own" enlarge={false} className="max-h-[38rem] overflow-auto">
@@ -99,12 +109,12 @@ export function Box3dPanel({ map, model, onOpen }: { map: BomMap; model: BoxMode
             <thead><tr><th>State</th><th>Part</th><th>{stage || "Now at"}</th></tr></thead>
             <tbody>
               {groups.map(({ g, rows }) => [
-                <tr key={`g|${g}`} className="bg-surface-3"><td colSpan={3} className="text-fine font-semibold">{BOX_GROUP_LABEL[g]} <span className="text-muted font-normal">· {rows.length}</span></td></tr>,
+                <tr key={`g|${g.key}`} className="bg-surface-3"><td colSpan={3} className="text-fine font-semibold">{g.label} <span className="text-muted font-normal">· {rows.length}</span></td></tr>,
                 ...rows.map((p) => (
                   <tr key={keyOf(p)} aria-selected={picked === keyOf(p)} className={`cursor-pointer ${picked === keyOf(p) ? "bg-info-bg" : ""} ${kept(p, show) ? "" : "opacity-50"}`} onClick={() => setPicked(picked === keyOf(p) ? null : keyOf(p))}>
-                    <td><Badge tone={LOOK[p.state].tone} title={p.via}>{LOOK[p.state].word}</Badge></td>
+                    <td><Badge tone={LOOK[p.state].tone} title={p.via}>{word(p.state)}</Badge></td>
                     <td className="log-wrap" title={p.via}>
-                      <span className="block">{p.part.name}</span>
+                      <span className="block">{p.part.name}{p.part.approx ? <span className="text-muted" title="Drawn where it sits roughly"> ≈</span> : null}</span>
                       <span className="block text-fine text-muted"><span className="ltr">{p.part.code}</span> · ×{formatQty(p.part.perBox)}</span>
                     </td>
                     <td className="tabnum whitespace-nowrap text-fine">{p.figure ? <>{stage ? "" : <span className="block text-muted">{p.figure.stage}</span>}<b>{formatQty(p.figure.done)}</b>/{formatQty(p.figure.of)}</> : "—"}</td>
@@ -176,7 +186,7 @@ function BoxScene({ model, parts, show, bought, explode, picked, onPick, resetRe
     const [W, H, D] = model.size.map((v) => v * SCALE);
     const centre = new THREE.Vector3(W / 2, H / 2, D / 2);
     const home = () => {
-      const r = Math.max(W, H) * 1.8;
+      const r = Math.max(W, H, D) * 1.8;
       camera.position.set(centre.x + r * 0.62, centre.y + r * 0.28, centre.z + r * 0.95);
       controls.target.copy(centre);
       controls.update();
@@ -202,13 +212,14 @@ function BoxScene({ model, parts, show, bought, explode, picked, onPick, resetRe
       if (!geo) continue;
       const mat = new THREE.MeshStandardMaterial({ metalness: 0.25, roughness: 0.55, transparent: true });
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.userData.key = p.code;
+      const k = partKey(p);
+      mesh.userData.key = k;
       const edges = new THREE.LineBasicMaterial({ transparent: true });
       const lines = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), edges);
       const group = new THREE.Group();
       group.add(mesh, lines);
       scene.add(group);
-      nodes.set(p.code, { key: p.code, group, mat, edges, explode: new THREE.Vector3(...p.explode.map((v) => v * SCALE)) });
+      nodes.set(k, { key: k, group, mat, edges, explode: new THREE.Vector3(...p.explode.map((v) => v * SCALE)) });
     }
 
     const size = () => {
@@ -242,17 +253,17 @@ function BoxScene({ model, parts, show, bought, explode, picked, onPick, resetRe
       ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ptr, camera);
       // a part the Show filter fades out lets the click through to the ones it brings forward
-      const keep = new Set(look.current.parts.filter((p) => kept(p, look.current.show)).map((p) => p.part.code));
+      const keep = new Set(look.current.parts.filter((p) => kept(p, look.current.show)).map(keyOf));
       const meshes = [...nodes.values()].filter((n) => n.group.visible && keep.has(n.key)).map((n) => n.group.children[0]);
       const k = ray.intersectObjects(meshes, false)[0]?.object.userData.key as string | undefined;
-      return k ? look.current.parts.find((p) => p.part.code === k) ?? null : null;
+      return k ? look.current.parts.find((p) => keyOf(p) === k) ?? null : null;
     };
     const onDown = (e: PointerEvent) => { down = { x: e.clientX, y: e.clientY }; };
     const onUp = (e: PointerEvent) => {
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) { down = null; return; }
       down = null;
       const p = hit(e);
-      look.current.onPick(p && p.part.code !== look.current.picked ? p.part.code : null);
+      look.current.onPick(p && keyOf(p) !== look.current.picked ? keyOf(p) : null);
     };
     const onMove = (e: PointerEvent) => {
       if (e.buttons) { setHover(null); return; }
@@ -282,7 +293,7 @@ function BoxScene({ model, parts, show, bought, explode, picked, onPick, resetRe
         away.copy(camera.position).sub(controls.target).multiplyScalar(reach(eased) / reach(was));
         camera.position.copy(controls.target).add(away);
       }
-      const byKey = new Map(L.parts.map((p) => [p.part.code, p]));
+      const byKey = new Map(L.parts.map((p) => [keyOf(p), p]));
       for (const n of nodes.values()) {
         const p = byKey.get(n.key);
         if (!p) continue;
@@ -335,7 +346,7 @@ function BoxScene({ model, parts, show, bought, explode, picked, onPick, resetRe
         <div className="pointer-events-none absolute z-10 max-w-[18rem] rounded-ctl border border-border bg-surface px-2 py-1 text-fine shadow-md" style={{ left: hover.x, top: hover.y }}>
           <span className="flex items-center gap-1"><Box size={12} aria-hidden /><b className="ltr">{hover.p.part.code}</b></span>
           <span className="block">{hover.p.part.name} ×{formatQty(hover.p.part.perBox)}</span>
-          <span className="block"><b>{LOOK[hover.p.state].word}</b>{hover.p.figure ? ` · ${hover.p.figure.stage} ${formatQty(hover.p.figure.done)}/${formatQty(hover.p.figure.of)}` : ""}</span>
+          <span className="block"><b>{hover.p.state === "bought" ? model.boughtWord : LOOK[hover.p.state].word}</b>{hover.p.figure ? ` · ${hover.p.figure.stage} ${formatQty(hover.p.figure.done)}/${formatQty(hover.p.figure.of)}` : ""}</span>
         </div>
       )}
     </div>

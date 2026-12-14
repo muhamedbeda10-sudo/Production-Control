@@ -22,6 +22,9 @@ export interface LibraryPart {
   size_text?: string;
   thk_mm?: string | number;
   material?: string;
+  /** Its flat size (mm), the 3D drawing's sizes (#742). */
+  L_mm?: string | number;
+  W_mm?: string | number;
   /** The row's key and the machine that cuts it ("Bodor laser …" for a laser part; #529). */
   part_id?: string;
   machine?: string;
@@ -284,7 +287,11 @@ export function changedMapFields(before: readonly Cell[], after: readonly Cell[]
 // ---- One parts list (#391): a TR map line linked to its cut parts in the cutting library ----
 
 /** A library cut part as the Parts maps window shows it beside a line. */
-export interface LinkedPart { name: string; assembly: string; size: string; thk: number | null; material: string; qty: number }
+export interface LinkedPart {
+  name: string; assembly: string; size: string; thk: number | null; material: string; qty: number;
+  /** Its flat length and width (mm) when the library has them: the TR 3D drawing's sizes (#742). */
+  l?: number | null; w?: number | null;
+}
 /** A map line's link: its library parts found, the names the library does not have (for this BoM), and the pieces per
  *  unit they add up to (null when none is found): of the line's own component's parts when a name is cut in several
  *  assemblies ("Lifting lug" on the Top Cover and the Cable Box: the line counts its own, #529). */
@@ -298,9 +305,12 @@ export function libraryOfModel(library: readonly LibraryPart[], model: string): 
 }
 
 /** A library cut part as the window shows it. */
+const mm = (v: string | number | undefined) => { const n = Number(v); return v !== undefined && v !== "" && Number.isFinite(n) && n > 0 ? n : null; };
 export const linkedPart = (p: LibraryPart): LinkedPart => {
-  const t = Number(p.thk_mm);
-  return { name: String(p.part_name ?? "").trim(), assembly: String(p.assembly ?? "").trim(), size: String(p.size_text ?? "").trim(), thk: Number.isFinite(t) && t > 0 ? t : null, material: String(p.material ?? "").trim(), qty: Number(p.qty_per_unit) || 0 };
+  const out: LinkedPart = { name: String(p.part_name ?? "").trim(), assembly: String(p.assembly ?? "").trim(), size: String(p.size_text ?? "").trim(), thk: mm(p.thk_mm), material: String(p.material ?? "").trim(), qty: Number(p.qty_per_unit) || 0 };
+  const l = mm(p.L_mm), w = mm(p.W_mm);
+  if (l !== null || w !== null) { out.l = l; out.w = w; }
+  return out;
 };
 
 /**
