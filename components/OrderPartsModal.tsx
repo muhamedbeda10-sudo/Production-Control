@@ -48,20 +48,20 @@ function PartsTable({ block, show }: { block: OrderParts; show: Show }) {
     return c.stages.map((s, k) => ({ c, s, wait: waits[k], parts: show === "left" ? s.parts.filter((p) => p.left > 0) : s.parts }))
       .filter(({ s, parts }) => show === "all" || s.left > 0 || parts.length > 0);
   });
-  if (!rows.length) return <EmptyState compact icon={Puzzle} title={show === "left" ? "Nothing left to make" : "No components on the plan"} />;
-  return (
+  const table = !rows.length ? <EmptyState compact icon={Puzzle} title={show === "left" ? "Nothing left to make" : "No components on the plan"} /> : (
     <TableFrame density="own" enlarge={false}>
-      <table className="erp-table grid-lines log-table w-full border-collapse">
+      {/* lined up here (data-align-off): a stage row's "units" and "unit N" stand in figure columns */}
+      <table className="erp-table grid-lines log-table w-full border-collapse" data-align-off>
         <caption className="sr-only">Components, stages and parts of {name}</caption>
         <thead>
           <tr>
             <th scope="col">Component · stage / part</th>
-            <th scope="col" className="hidden sm:table-cell" title="Pieces of the part in one unit">Pcs / unit</th>
-            <th scope="col" className="hidden sm:table-cell">Needed</th><th scope="col" className="hidden sm:table-cell">Done</th>
-            <th scope="col" title="Pieces still to make for every unit left">Left</th>
-            <th scope="col" title="Pieces still short to finish the next whole unit">Next unit</th>
+            <th data-align="num" scope="col" className="hidden sm:table-cell" title="Pieces of the part in one unit">Pcs / unit</th>
+            <th data-align="num" scope="col" className="hidden sm:table-cell">Needed</th><th data-align="num" scope="col" className="hidden sm:table-cell">Done</th>
+            <th data-align="num" scope="col" title="Pieces still to make for every unit left">Left</th>
+            <th data-align="num" scope="col" title="Pieces still short to finish the next whole unit">Next unit</th>
             <th scope="col" className="hidden sm:table-cell" title="Units the stage before made that this stage can work now, or the stage and the parts it waits on">Waits on</th>
-            <th scope="col" className="hidden sm:table-cell">State</th>
+            <th data-align="mid" scope="col" className="hidden sm:table-cell">State</th>
           </tr>
         </thead>
         <tbody>
@@ -69,24 +69,24 @@ function PartsTable({ block, show }: { block: OrderParts; show: Show }) {
             <Fragment key={`${c.component}|${s.stage}`}>
               <tr className="font-semibold">
                 <td className="log-wrap">{c.component} · {stageWord(s)}{wait.kind !== "done" && <span className="sm:hidden block text-xs font-normal"><WaitCell w={wait} lead /></span>}</td>
-                <td className="hidden sm:table-cell text-muted">units</td>
-                <td className="hidden sm:table-cell tabnum">{formatQty(s.plan)}</td>
-                <td className="hidden sm:table-cell tabnum">{formatQty(s.done)}</td>
-                <td className="tabnum">{formatQty(s.left)}</td>
-                <td className="tabnum text-muted">{s.nextUnit === null ? "—" : `unit ${formatQty(s.nextUnit)}`}</td>
+                <td data-align="num" className="hidden sm:table-cell text-muted">units</td>
+                <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(s.plan)}</td>
+                <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(s.done)}</td>
+                <td data-align="num" className="tabnum">{formatQty(s.left)}</td>
+                <td data-align="num" className="tabnum text-muted">{s.nextUnit === null ? "—" : `unit ${formatQty(s.nextUnit)}`}</td>
                 <td className="hidden sm:table-cell log-wrap text-xs font-normal"><WaitCell w={wait} /></td>
-                <td className="hidden sm:table-cell"><StateBadge of={s} /></td>
+                <td data-align="mid" className="hidden sm:table-cell"><StateBadge of={s} /></td>
               </tr>
               {parts.map((p) => (
                 <tr key={`${c.component}|${s.stage}|${p.no ?? p.name}|${p.perUnit}`}>
                   <td className="log-wrap" title={`${formatQty(p.done)} of ${formatQty(p.needed)} done`}><span className="sr-only">{c.component} {stageWord(s)} </span>{p.no !== null && <b className="tabnum">#{p.no} </b>}{p.name || "—"}{!p.key && <span className="text-fine text-muted"> · not key</span>}</td>
-                  <td className="hidden sm:table-cell tabnum">{formatQty(p.perUnit)}</td>
-                  <td className="hidden sm:table-cell tabnum">{formatQty(p.needed)}</td>
-                  <td className="hidden sm:table-cell tabnum">{formatQty(p.done)}</td>
-                  <td className="tabnum">{formatQty(Math.max(p.left, 0))}</td>
-                  <td className={`tabnum ${p.missing ? "text-bad-fg font-semibold" : ""}`}>{p.next === null ? "—" : formatQty(p.next)}</td>
+                  <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(p.perUnit)}</td>
+                  <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(p.needed)}</td>
+                  <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(p.done)}</td>
+                  <td data-align="num" className="tabnum">{formatQty(Math.max(p.left, 0))}</td>
+                  <td data-align="num" className={`tabnum ${p.missing ? "text-bad-fg font-semibold" : ""}`}>{p.next === null ? "—" : formatQty(p.next)}</td>
                   <td className="hidden sm:table-cell" aria-hidden />
-                  <td className="hidden sm:table-cell"><StateBadge of={p} /></td>
+                  <td data-align="mid" className="hidden sm:table-cell"><StateBadge of={p} /></td>
                 </tr>
               ))}
             </Fragment>
@@ -95,7 +95,18 @@ function PartsTable({ block, show }: { block: OrderParts; show: Show }) {
       </table>
     </TableFrame>
   );
+  return <>{table}<OutsideNote block={block} /></>;
 }
+
+/** What the unit does not count (#871: a TR Mono Frame, Drain Valve, made outside): one line, information only. */
+function OutsideNote({ block }: { block: OrderParts }) {
+  if (!block.outside.length) return null;
+  const said = block.outside.map((x) => `${x.component} ${formatQty(x.done)} of ${formatQty(x.plan)} ${x.stage === "Delivery" ? "supplied" : x.stage.toLowerCase()}`);
+  return <p className="text-fine text-muted">Not counted in the unit (made outside), for information: {said.join(" · ")}{block.outside.some((x) => x.stage === "Delivery") && " per the MTR"}.</p>;
+}
+
+/** A stage still open whose parts no Parts # line lists: the note on why its parts are not shown. */
+const openWithoutParts = (b: OrderParts) => b.components.some((c) => c.stages.some((s) => s.left > 0 && !s.parts.length && s.stage !== "Delivery"));
 
 type Summed = { b: OrderParts; t: ReturnType<typeof partsSummary> };
 const summed = (b: OrderParts): Summed => ({ b, t: partsSummary(b) });
@@ -113,7 +124,7 @@ function BlockHead({ b, t, label, mos }: Summed & { label: string; mos?: number 
   );
 }
 
-const NO_PARTS_NOTE = "No stage here is recorded by Parts # yet: its parts show once a paper names them, or once its BoM has a parts map.";
+const NO_PARTS_NOTE = "The open stages list no parts yet: a stage's parts show once a paper names them by Parts #, or once its BoM has a parts map.";
 
 /** An MO's blocks (one per plan month), with the way to its BoM's window. */
 function MoParts({ line, blocks, bom, show, showPick, onBom }: { line: ProductLine; blocks: Summed[]; bom: string | null; show: Show; showPick: React.ReactNode; onBom: (bom: string) => void }) {
@@ -132,7 +143,7 @@ function MoParts({ line, blocks, bom, show, showPick, onBom }: { line: ProductLi
           <PartsTable block={b} show={show} />
         </section>
       ))}
-      {!blocks.some(({ t }) => t.partLines) && <p className="text-fine text-muted">{NO_PARTS_NOTE}</p>}
+      {!blocks.some(({ t }) => t.partLines) && blocks.some(({ b }) => openWithoutParts(b)) && <p className="text-fine text-muted">{NO_PARTS_NOTE}</p>}
     </div>
   );
 }
@@ -147,7 +158,7 @@ function BomParts({ total, blocks, show, showPick, onMo }: { total: Summed | nul
         <BlockHead {...total} label={`${total.b.fgBom} all MOs`} mos={blocks.length} />
         <p className="text-fine text-muted">Every MO&apos;s figures summed. A part counts only the MOs that list it (recorded by Parts #), and its next unit pools their pieces, as if any of them could take them.</p>
         <PartsTable block={total.b} show={show} />
-        {!total.t.partLines && <p className="text-fine text-muted">{NO_PARTS_NOTE}</p>}
+        {!total.t.partLines && openWithoutParts(total.b) && <p className="text-fine text-muted">{NO_PARTS_NOTE}</p>}
       </section>
       <section className="flex flex-col gap-2" aria-label="Its MOs">
         <h3 className="text-sm font-semibold">Its MOs</h3>
@@ -203,7 +214,7 @@ function usePartsView(line: ProductLine, start: PartsOf) {
   const sub = data && "kind" in data
     ? [data.kind === "mo" ? head?.fgBom : "every MO of this BoM", head?.soi && `SOI ${head.soi}`, data.countedTo ? `papers to ${formatDate(data.countedTo)}` : ""].filter(Boolean).join(" · ")
     : "";
-  const showPick = <Segmented<Show> label="Show" value={show} onChange={setShow} options={[{ value: "all", label: "Everything" }, { value: "left", label: "What is left" }]} />;
+  const showPick = <Segmented<Show> tabs label="Show" value={show} onChange={setShow} options={[{ value: "all", label: "Everything" }, { value: "left", label: "What is left" }]} />;
   const body = data === null ? <p className="text-muted" role="status">Reading the parts…</p>
     : "error" in data ? <ErrorState title="The parts could not be read" detail={data.error} onRetry={() => { setData(null); setAttempt((a) => a + 1); }} />
     : data.kind === "mo" ? <MoParts line={line} blocks={data.blocks} bom={data.bom} show={show} showPick={showPick} onBom={(bom) => go({ bom })} />

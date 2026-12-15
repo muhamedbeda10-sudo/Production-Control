@@ -63,7 +63,7 @@ function computeAll(inp: TrackInputs) {
   const { mof, mofOut } = orderFiguresOf({ I, calcByKey, minifs, orders, txDone, txStatus });
   const { wkCur, wkCurStart, WCOMP } = weeklyPlanOf({ ...day, I, calcByKey, compAch, minifs, mof, mofOut, orders, target, weekend });
   // ---------- Details (D160) ----------
-  const { detailsTab, orderParts } = detailsReport({ ...logView, calc, fgBom, legName, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, partStages });
+  const { detailsTab, orderParts } = detailsReport({ ...logView, calc, fgBom, legName, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, partStages, routing });
   const detOut = detailsTab();
   const { detRow, detF, detLink } = detailLinksOf({ detOut }); // report tabs: text links only (rsLinkText_)
   const { pcsAt, piecesTab, pcsLink, piecesGot } = piecesReport({ ...day, PCS_R0, byZ, detLink, legName, pcsDone, pcsGot });

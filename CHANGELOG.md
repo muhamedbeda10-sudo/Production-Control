@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Fixed
+- The Parts window of a finished TR order no longer lists Mono Frame / Drain Valve as work left (#871): a TR component not made here (its route has no finish step) is one information line under the table (supplied per the MTR), out of the stages, the figures, Trace's BoM map and the assembly readiness. The window's views are underlined tabs, its "no parts yet" note shows only on an open stage without parts, its columns line up (text left, figures right).
+
 ## 2026-12-15 evening, 15:56 Riyadh (master `7210c24`, dev `26bfdff`: Plant setup leaves, one machine list)
 
 ### Removed

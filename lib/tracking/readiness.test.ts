@@ -29,7 +29,7 @@ describe("assembly",()=>{
     expect(stageKits(s).ready).toBe(0);
   });
   it("isolates a revision and plan month even when the MO repeats",()=>{
-    const b:OrderParts={key:"1",mo:"MO/12",line:"TX",month:"Dec-2026",fgBom:"",bom:"A",soi:"",plannedQty:1,status:"",components:[]};
+    const b:OrderParts={key:"1",mo:"MO/12",line:"TX",month:"Dec-2026",fgBom:"",bom:"A",soi:"",plannedQty:1,status:"",components:[],outside:[]};
     const pick=orderBlocks([b,{...b,bom:"B"},{...b,month:"Nov-2026"}]);
     expect(pick({mo:b.mo,bom:b.bom,months:["December 2026"],open:true,qty:1,complete:0,status:"",due:null})).toEqual([b]);
   });
