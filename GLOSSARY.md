@@ -197,6 +197,10 @@ One of the app's fixed sets of rows a **Report** may read (the lines, the orders
 _Avoid_: dataset, query, table (alone)
 _Arabic_: مصدر التقرير
 
+**Report look**:
+What a report's definition says about how it looks: the Excel file's font, sizes and colours, and the accents, card styles, chart colours and table density of its blocks; changed through the API like the rest of the **Report**.
+_Avoid_: theme, style sheet
+
 **Report readiness**:
 What a report day's figures are worth before they are sent, shown on the report's tab: Blocked (no production recorded on the day asked, or an engine check failed: do not send) or Needs review (missing papers, production without attendance, Data quality findings, delayed MOs without a reason, a line without a target), each finding with its own screen (ADR 0107). It never changes a figure and never stops an export.
 _Avoid_: report copy (gone with ADR 0102), validation

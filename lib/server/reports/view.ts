@@ -3,7 +3,7 @@ import { addDaysISO, daysBetweenISO, periodFromAddress } from "@/lib/domain/date
 import { factoryDayISO, isoOf, parseISODate } from "@/lib/domain/dates";
 import { lineParam, type ProductLine } from "@/lib/domain/lines";
 import { blockViews, queriesOf, type BlockView } from "@/lib/domain/reports/run";
-import { REPORT_LIMITS, type PageSpec, type Query, type ReportSpec, type SectionSpec } from "@/lib/domain/reports/spec";
+import { REPORT_LIMITS, type Accent, type PageSpec, type Query, type ReportSpec, type SectionSpec } from "@/lib/domain/reports/spec";
 import { sourceOf, type SourceId } from "@/lib/domain/reports/sources";
 import { fill, isEmpty, type Ctx, type Row } from "@/lib/domain/reports/template";
 import { ENG } from "@/lib/tracking/engine";
@@ -98,7 +98,7 @@ async function rowsOf(q: Query, a: ReportArgs, now: Date): Promise<Row[]> {
   return rows;
 }
 
-export interface SectionView { title?: string; note?: string; span?: number; cols?: number; id?: string; views: BlockView[]; failed: string[] }
+export interface SectionView { title?: string; note?: string; span?: number; cols?: number; id?: string; accent?: Accent; views: BlockView[]; failed: string[] }
 
 /** One section's views: its blocks' sources loaded (a failed one named, its blocks empty) and run. A section whose
  *  every source failed has no blocks: an empty block's text ("nothing to correct") never stands beside the failure. */
@@ -111,7 +111,7 @@ export async function sectionView(s: SectionSpec, at: string, a: ReportArgs, ctx
     if (rows) loaded.set(q, a.line ? rows.filter((r) => isEmpty(r.line) || r.line === a.line) : rows); // a plant-wide row (no line) stays
   }));
   const views = queries.length && !loaded.size ? [] : s.blocks.flatMap((b, i) => blockViews(b, (q) => loaded.get(q) ?? [], ctx, `${at}-${i + 1}`));
-  return { ...(s.title ? { title: fill(s.title, {}, ctx) } : {}), ...(s.note ? { note: fill(s.note, {}, ctx) } : {}), ...(s.span ? { span: s.span } : {}), ...(s.cols ? { cols: s.cols } : {}), ...(s.id ? { id: s.id } : {}), views, failed: [...failed] };
+  return { ...(s.title ? { title: fill(s.title, {}, ctx) } : {}), ...(s.note ? { note: fill(s.note, {}, ctx) } : {}), ...(s.span ? { span: s.span } : {}), ...(s.cols ? { cols: s.cols } : {}), ...(s.id ? { id: s.id } : {}), ...(s.accent ? { accent: s.accent } : {}), views, failed: [...failed] };
 }
 
 /** A whole page's sections (the Excel file's sheet). */

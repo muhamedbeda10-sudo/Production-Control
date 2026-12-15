@@ -5,6 +5,7 @@ import { delayedMosHref, hrefOf } from "./links";
 import { blockViews, runQuery, tableView, type TableView } from "./run";
 import { fill, holds } from "./template";
 import { totalOf } from "./total";
+import { DEFAULT_EXCEL_LOOK, accentHex, excelLookOf } from "./look";
 import type { TableBlock } from "./spec";
 
 // ADR 0107 (#802): a report is a definition kept as data, checked against the catalogue and run by one runner.
@@ -105,3 +106,50 @@ describe("ADR 0107: templates and links", () => {
   });
 });
 
+
+describe("#823: a report's look is part of its definition (an API edit, no release)", () => {
+  it("takes the Excel look, section frames and accents, tile cards, chart colours, compact tables, column widths and findings shown", () => {
+    const c = checkReportSpec(spec([
+      { kind: "notes", query: { source: "checks" }, text: "{what}", lead: "{source}", badge: "level", tone: "level", shown: 3 },
+      { kind: "tiles", style: "cards", items: [{ label: "Made", query: { source: "lines" }, value: "madeOnDay", accent: "TR" }] },
+      { kind: "chart", form: "bar", query: { source: "unitsByDay" }, x: "label", y: ["made"], each: "line", colors: ["line", "warn"] },
+      { kind: "table", query: { source: "orders" }, density: "compact", columns: [{ field: "mo", width: 22 }] },
+    ], { look: { excel: { font: "Arial", size: 11, brand: "0b5394", series: ["0B5394", "E69138"], lines: { MB: "674EA7" }, rowHeight: 20 } } }));
+    expect(c.ok ? [] : c.errors).toEqual([]);
+    if (!c.ok) return;
+    expect(c.spec.look).toEqual({ excel: { font: "Arial", size: 11, brand: "0B5394", series: ["0B5394", "E69138"], lines: { MB: "674EA7" }, rowHeight: 20 } });
+    const [notes, tiles, chart, table] = c.spec.pages[0].sections[0].blocks;
+    expect(notes).toMatchObject({ lead: "{source}", badge: "level", tone: "level", shown: 3 });
+    expect(tiles).toMatchObject({ style: "cards", items: [{ accent: "TR" }] });
+    expect(chart).toMatchObject({ colors: ["line", "warn"] });
+    expect(table).toMatchObject({ density: "compact", columns: [{ field: "mo", width: 22 }] });
+    const framed = checkReportSpec({ v: 1, title: "T", filters: [{ kind: "day" }], pages: [{ id: "main", title: "Main", sections: [{ frame: true, accent: "LV", blocks: [] }] }] });
+    expect(framed.ok && framed.spec.pages[0].sections[0]).toMatchObject({ frame: true, accent: "LV" });
+  });
+
+  it("refuses a colour that is not RRGGBB, a font or accent not offered, a size out of range", () => {
+    const c = checkReportSpec(spec([{ kind: "tiles", items: [{ label: "x", query: { source: "lines" }, value: "madeOnDay", accent: "pink" }] }],
+      { look: { excel: { brand: "url(x)", font: "Comic Sans", size: 40, extra: 1 } } }));
+    const text = c.ok ? "" : c.errors.join("\n");
+    expect(text).toMatch(/look\.excel\.brand: must be a colour RRGGBB/);
+    expect(text).toMatch(/look\.excel\.font: must be one of/);
+    expect(text).toMatch(/look\.excel\.size: must be a whole number 8–14/);
+    expect(text).toMatch(/unknown key "extra"/);
+    expect(text).toMatch(/accent: must be one of/);
+  });
+
+  it("a notes block gives each finding its bold lead, its level and the level's colour", () => {
+    const rows = [{ level: "Blocked", source: "Papers", what: "No papers", count: 1, href: "/log" }, { level: "Needs review", source: "MTR", what: "Sync late", count: 1, href: null }];
+    const [v] = blockViews({ kind: "notes", query: { source: "checks" }, text: "{what}", lead: "{source}", badge: "level", tone: "level", shown: 1 }, () => rows, ctx, "n");
+    expect(v).toMatchObject({ kind: "notes", shown: 1, items: [{ t: "No papers", lead: "Papers", b: "Blocked", n: "bad" }, { t: "Sync late", lead: "MTR", b: "Needs review", n: "warn" }] });
+  });
+
+  it("the Excel look fills what the definition leaves out", () => {
+    expect(excelLookOf(undefined)).toEqual(DEFAULT_EXCEL_LOOK);
+    const l = excelLookOf({ excel: { brand: "0B5394", lines: { MB: "674EA7" } } });
+    expect(l).toMatchObject({ brand: "0B5394", font: "Calibri", lines: { TR: DEFAULT_EXCEL_LOOK.lines.TR, MB: "674EA7" } });
+    expect(accentHex(l, "line", "MB")).toBe("674EA7");
+    expect(accentHex(l, "brand")).toBe("0B5394");
+    expect(accentHex(l, "line")).toBe("0B5394");
+  });
+});

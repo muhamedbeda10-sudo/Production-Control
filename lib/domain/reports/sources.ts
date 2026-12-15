@@ -45,7 +45,7 @@ export const REPORT_SOURCES = [
   {
     id: "unitsByDay", title: "Units made by day", grain: "period", takes: ["period"],
     about: "Each line's whole units made on each day of the period (whole days, the engine's run of each recorded day), its target a day and the difference. A day is made, Unrecorded (a working day with no paper: empty, never 0) or Off. At most 31 days.",
-    columns: [c("day", "Day", "day"), c("label", "Day (short)"), ...LINE, c("state", "State", "text", "made, unrecorded or off"), c("made", "Units made", "int"), c("target", "Target", "int"), c("diff", "Vs target", "sign")],
+    columns: [c("day", "Day", "day"), c("label", "Day", "text", "the day in short (8 Dec), as a chart's axis writes it"), ...LINE, c("state", "State", "text", "made, unrecorded or off"), c("made", "Units made", "int"), c("target", "Target", "int"), c("diff", "Vs target", "sign")],
   },
   {
     id: "orders", title: "Orders", grain: "day", takes: ["day"],
