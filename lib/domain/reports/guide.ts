@@ -6,7 +6,7 @@ import { CTX_VARS } from "./check";
 import { LINK_TARGETS } from "./links";
 import { REPORT_SOURCES } from "./sources";
 import { DEFAULT_EXCEL_LOOK, LOOK_FONTS, LOOK_RANGES } from "./look";
-import { ACCENTS, AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, PERIOD_DEFAULTS, REPORT_LIMITS, REPORT_SPEC_V, SLUG_RE, TILE_ICONS, TONES } from "./spec";
+import { ACCENTS, AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, ICON_SETS, PERIOD_DEFAULTS, REPORT_LIMITS, REPORT_SPEC_V, SLUG_RE, TILE_ICONS, TONES } from "./spec";
 
 export const SPEC_GUIDE = [
   `A report = { v: ${REPORT_SPEC_V}, title, about?, look?, filters: [{ kind, label?, default? }], pages: [{ id, title (≤ 31 characters: its Excel sheet's name), sections: [{ id?, title?, note?, span? (1-5 fifths of the width; 5 when none), cols? (1-3 blocks side by side), frame? (a card of its own), accent? (a colour bar before its heading), blocks: [...] }] }] }.`,
@@ -18,6 +18,7 @@ export const SPEC_GUIDE = [
   `A link = { screen, ...params (templates) }: a screen of the app (${Object.keys(LINK_TARGETS).join(", ")}) or screen "report" with slug (+ page, hash, filter params) = a drill to a report's page. An empty param is kept (a filter left off).`,
   `Formats: ${FORMATS.join(", ")}. Tones: ${TONES.join(", ")} (pct = by share, sign = + green / − red, status = the MO status colours, level = Blocked red / Needs review amber / Ready green). Tile icons: ${TILE_ICONS.join(", ")}. Block kinds: ${BLOCK_KINDS.join(", ")}. Filter kinds: ${FILTER_KINDS.join(", ")}.`,
   `Chart forms: ${CHART_FORMS.map((f) => `${f} (${CHART_USE[f]})`).join("; ")}. In the Excel file ${NATIVE_FORMS.join(", ")} are Excel's own charts; the others are written as toned tables.`,
+  `More (#828): any block may name a tab (tab: "…"): a section's blocks of a tab show one tab at a time on the screen, under the tab's name in Excel. A column may carry group (a heading over it and the next columns of the same group, merged in Excel) and rules: [{ kind: bar, accent? } | { kind: scale, low?, high? (accents) } | { kind: icons, set? (${ICON_SETS.join(", ")}), reverse? } | { kind: when, op, value?, field? (else the column's), accent }] (Excel's own data bars, colour scales and icon sets; a when colours its cells). A table may carry groupRows { by, open?, total? } (heading rows that fold, their subtotals; Excel's outline) and columnFilters: true (a filter over every text column; Excel's AutoFilter). A tile may carry compare { offset? (-1 = the recorded day or the period before; down to -31), label?, better? (up | down) }: its change with an arrow. A filter { kind: field, source, field, label?, param? } = a slicer: its choices that source's values, its pick narrows every block whose rows hold the field (screen and Excel). Block tree { id?, title?, query, levels: [{ by, title? (template), sub? (template), badge? (field), tone?, link?, stats?: [{ label, value (field, summed over the node's rows), format? }] }] (1-4), open? (levels open at first, 1), empty? }: nodes of nodes as the BoM map draws them; Excel's outline.`,
   `A slug: ${SLUG_RE.source}. Limits: ${Object.entries(REPORT_LIMITS).map(([k, v]) => `${k} ${v}`).join(", ")}.`,
 ].join("\n");
 

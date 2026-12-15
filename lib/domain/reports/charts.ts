@@ -8,8 +8,9 @@ import { AI_CHART_TYPES, type AiChartType } from "@/lib/domain/aiChart";
 export const CHART_FORMS = AI_CHART_TYPES.filter((t) => t !== "kpi") as Exclude<AiChartType, "kpi">[];
 export type ChartForm = (typeof CHART_FORMS)[number];
 
-/** The forms the Excel file draws as its own charts (the rest go as a toned table). */
-export const NATIVE_FORMS: readonly ChartForm[] = ["bar", "line", "area", "combo", "pie"];
+/** The forms the Excel file draws as its own charts (the rest go as a toned table); a pie is a doughnut there, as on the
+ *  screen, and a funnel and a waterfall are bars laid out for it (#828). */
+export const NATIVE_FORMS: readonly ChartForm[] = ["bar", "line", "area", "combo", "pie", "scatter", "radar", "funnel", "waterfall"];
 
 /** What each form reads, for the catalogue (the API) and the checker. */
 export const CHART_USE: Record<ChartForm, string> = {

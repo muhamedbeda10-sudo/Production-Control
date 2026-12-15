@@ -5,7 +5,7 @@ import { lineParam, type ProductLine } from "@/lib/domain/lines";
 import { blockViews, queriesOf, type BlockView } from "@/lib/domain/reports/run";
 import { REPORT_LIMITS, type Accent, type PageSpec, type Query, type ReportSpec, type SectionSpec } from "@/lib/domain/reports/spec";
 import { sourceOf, type SourceId } from "@/lib/domain/reports/sources";
-import { fill, isEmpty, type Ctx, type Row } from "@/lib/domain/reports/template";
+import { fill, formatValue, isEmpty, type Ctx, type Row } from "@/lib/domain/reports/template";
 import { ENG } from "@/lib/tracking/engine";
 import { dashMonths } from "@/lib/tracking/dashboard";
 import { monthName } from "@/lib/tracking/oldTracker";
@@ -27,6 +27,8 @@ export interface ReportArgs {
   missingDay: string | null;
   /** The period's quick pick shown as the default. */
   periodDefault: string | null;
+  /** The field filters' picks (#828), by their param: a block whose rows hold the field keeps the rows of that value. */
+  picks: { param: string; field: string; value: string }[];
 }
 
 type Search = Record<string, string | string[] | undefined>;
@@ -61,7 +63,12 @@ export async function reportArgs(spec: ReportSpec, sp: Search, now = new Date())
     month = asked && months.includes(asked) ? asked : null;
   }
   const line = offers.has("line") ? lineParam(one(sp.line)) : null;
-  return { day, from, to, shift, month, line, days, months, today, importedAt: at === null ? null : new Date(at).toISOString(), missingDay, periodDefault };
+  const picks = spec.filters.flatMap((f) => {
+    if (f.kind !== "field" || !f.field) return [];
+    const param = f.param ?? f.field, value = one(sp[param]).slice(0, 200);
+    return value ? [{ param, field: f.field, value }] : [];
+  });
+  return { day, from, to, shift, month, line, days, months, today, importedAt: at === null ? null : new Date(at).toISOString(), missingDay, periodDefault, picks };
 }
 
 const SHIFT_LABEL = { full: "", day: "Day", night: "Night" } as const;
@@ -81,9 +88,19 @@ const kept = new Map<string, { at: number; rows: Promise<Row[]> }>();
 
 function argsFor(q: Query, a: ReportArgs, now: Date): SourceArgs {
   const src = sourceOf(q.source)!;
+  if (q.offset) return argsFor({ ...q, offset: undefined }, before(a, q.offset), now);
   if (src.grain !== "period") return { day: a.day, from: a.day, to: a.day, shift: a.shift, month: a.month, now };
   if (q.window) return { day: a.day, from: addDaysISO(a.day, -(q.window - 1)), to: a.day, shift: a.shift, month: a.month, now };
   return { day: a.day, from: a.from, to: a.to, shift: a.shift, month: a.month, now };
+}
+
+/** The filters `offset` back (a tile's compare, #828): the recorded day that many before, and a period of the same
+ *  length moved back that many times its length. */
+function before(a: ReportArgs, offset: number): ReportArgs {
+  const at = a.days.indexOf(a.day);
+  const day = a.days[(at < 0 ? 0 : at) - offset] ?? addDaysISO(a.day, offset);
+  const len = daysBetweenISO(a.from, a.to) + 1;
+  return { ...a, day, from: addDaysISO(a.from, offset * len), to: addDaysISO(a.to, offset * len) };
 }
 
 async function rowsOf(q: Query, a: ReportArgs, now: Date): Promise<Row[]> {
@@ -98,6 +115,26 @@ async function rowsOf(q: Query, a: ReportArgs, now: Date): Promise<Row[]> {
   return rows;
 }
 
+/** A source's rows under the report's line and field filters: a plant-wide row (no line) stays; a field filter narrows
+ *  only the sources that hold its field. */
+function narrowed(rows: Row[], a: ReportArgs, fields: readonly string[]): Row[] {
+  const picks = a.picks.filter((p) => fields.includes(p.field));
+  if (!a.line && !picks.length) return rows;
+  return rows.filter((r) => (!a.line || isEmpty(r.line) || r.line === a.line) && picks.every((p) => String(r[p.field] ?? "") === p.value));
+}
+
+/** A field filter's choices (#828): the values of its field in its source's rows for the report's filters. */
+export async function sliceChoices(spec: ReportSpec, a: ReportArgs, now = new Date()): Promise<{ param: string; label: string; value: string; options: { value: string; label: string }[] }[]> {
+  return Promise.all(spec.filters.filter((f) => f.kind === "field" && f.field && f.source).map(async (f) => {
+    const param = f.param ?? f.field!, src = sourceOf(f.source!)!;
+    const rows = await rowsOf({ source: src.id }, a, now).catch(() => [] as Row[]);
+    const vals = [...new Set(rows.map((r) => (isEmpty(r[f.field!]) ? "" : String(r[f.field!]))).filter(Boolean))].sort((x, y) => x.localeCompare(y, "en", { numeric: true })).slice(0, 500);
+    const fmt = src.columns.find((c) => c.id === f.field)?.format;
+    return { param, label: f.label ?? src.columns.find((c) => c.id === f.field)?.label ?? f.field!, value: a.picks.find((p) => p.param === param)?.value ?? "",
+      options: vals.map((v) => ({ value: v, label: fmt === "line" ? formatValue(v, "line") : v })) };
+  }));
+}
+
 export interface SectionView { title?: string; note?: string; span?: number; cols?: number; id?: string; accent?: Accent; views: BlockView[]; failed: string[] }
 
 /** One section's views: its blocks' sources loaded (a failed one named, its blocks empty) and run. A section whose
@@ -108,7 +145,7 @@ export async function sectionView(s: SectionSpec, at: string, a: ReportArgs, ctx
   const loaded = new Map<Query, Row[]>();
   await Promise.all(queries.map(async (q) => {
     const rows = await rowsOf(q, a, now).catch(() => { failed.add(sourceOf(q.source)?.title ?? q.source); return null; });
-    if (rows) loaded.set(q, a.line ? rows.filter((r) => isEmpty(r.line) || r.line === a.line) : rows); // a plant-wide row (no line) stays
+    if (rows) loaded.set(q, narrowed(rows, a, sourceOf(q.source)?.columns.map((c) => c.id) ?? []));
   }));
   const views = queries.length && !loaded.size ? [] : s.blocks.flatMap((b, i) => blockViews(b, (q) => loaded.get(q) ?? [], ctx, `${at}-${i + 1}`));
   return { ...(s.title ? { title: fill(s.title, {}, ctx) } : {}), ...(s.note ? { note: fill(s.note, {}, ctx) } : {}), ...(s.span ? { span: s.span } : {}), ...(s.cols ? { cols: s.cols } : {}), ...(s.id ? { id: s.id } : {}), ...(s.accent ? { accent: s.accent } : {}), views, failed: [...failed] };
