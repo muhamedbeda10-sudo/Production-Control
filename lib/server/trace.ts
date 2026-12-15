@@ -1,15 +1,14 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
+import { shotClosedByPainting } from "@/lib/tracking/oldTracker";
 import { engineTraceLines, engineTracker } from "./tracking";
 import { weeklyPlans } from "./weeklyPlans";
-import type { TraceEntry } from "@/lib/tracking/placedLog";
 import { ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import { groupKey } from "@/lib/domain/bom";
 import { toISODate, isoOf, MONTH_NAMES } from "@/lib/domain/dates";
 import { isDoneStatus } from "@/lib/domain/closeout";
 import { setsThrough, type TraceStage } from "@/lib/domain/traceSets";
-import { isShotBlastStage } from "@/lib/domain/terms";
 import { normMo } from "@/lib/domain/mo";
 
 // One project's whole life — the Trace page. Works on a single manufacturing
@@ -99,19 +98,6 @@ export interface TraceCloseoutRow {
   by: string | null;
 }
 
-/** The core's SHB on the Plan Tracker is never less than its plan Paint (its last plan stage, lib/tracking/oldTracker.ts):
- *  that rest is a line of its own, so the core's shot-blast lines add up to the Plan Tracker's too. */
-function coreFinish(rows: readonly MasterTrackerRow[], lines: TraceEntry[]): TraceEntry[] {
-  const extra = rows.flatMap((r): TraceEntry[] => {
-    const mo = r.mo.toUpperCase();
-    const placed = lines.filter((l) => l.mo.toUpperCase() === mo && l.part === "Core" && isShotBlastStage(l.stage)).reduce((t, l) => t + l.qty, 0);
-    const rest = r.items.CF.eligible ? r.items.CF.shp - placed : 0;
-    return rest > 0 ? [{ day: null, shift: "", stage: "Shot Blasting", part: "Core", mo: r.mo, qty: rest, partsNo: "", pieces: null, machine: "", kind: "carried", source: "Counted from the core's plan Paint (its last plan stage)", i: null }] : [];
-  });
-  return [...lines, ...extra];
-}
-
-
 /** `closeout`: read the order's rows on the Close-out log — false for whoever does not
  *  see the Close-out log, whose trace then carries none (and no On Close-out tab). */
 export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { closeout?: boolean } = {}): Promise<TraceResult> {
@@ -160,7 +146,7 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
         })
       : [],
   ]);
-  const paperRows = coreFinish(rows, traceLines);
+  const paperRows = [...traceLines, ...shotClosedByPainting(rows, traceLines)];
 
   // ---- identity: the order(s) in scope ----
   const members = rows.map((r) => ({

@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { ATT_COLS, ENG, type Cell, type GapsRaw, type TrackInputs } from "./engine";
 import { cellText } from "./cells";
 import { TYPED_NOTE } from "./intake";
-import { ATT_ROSTER, attShiftText, attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, toDateDay, monthName, sheetOrderRows, trTrackerRows, txShotPlacement, TX_ITEM } from "./oldTracker";
+import { ATT_ROSTER, attShiftText, attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, toDateDay, monthName, sheetOrderRows, shotClosedByPainting, trTrackerRows, txShotPlacement, TX_ITEM } from "./oldTracker";
 import { isoOf } from "@/lib/domain/dates";
 import { MBP } from "./engine/layout";
 import { MB_PIECES, mbPiecesOfPlanPart } from "@/lib/domain/rules/meterBoxPieces";
@@ -76,21 +76,22 @@ describe("old Plan Tracker rows from the engine", () => {
   });
 });
 
-describe("old Plan Tracker: shot blast from the papers", () => {
-  it("SHB is the Log's shot blasting (never a copy of Paint); the core keeps its plan Paint", () => {
-    const rows = trTrackerRows(out);
-    const sum = (it: "TN" | "TC" | "CB") => rows.reduce((t, r) => t + r.items[it].shp, 0);
-    const shot = (part: string) => inp.log.filter((r) => /^shot blast/i.test(String(r[2])) && r[5] === part && !String(r[8] ?? "").trim() && typeof r[0] === "number" && r[0] <= rd)
-      .reduce((t, r) => t + (r[6] as number), 0);
-    // put on orders, never more than was shot blasted
-    expect(sum("TN")).toBeGreaterThan(0);
-    expect(sum("TN")).toBeLessThanOrEqual(shot("Tank"));
-    expect(sum("TC")).toBeLessThanOrEqual(shot("Top Cover"));
-    expect(rows.some((r) => r.items.TN.paint > 0 && r.items.TN.shp !== r.items.TN.paint)).toBe(true);
-    for (const r of rows) {
-      expect(r.items.CF.shp).toBeGreaterThanOrEqual(r.items.CF.paint);
-      for (const it of ["TC", "TN", "CB"] as const) expect(r.items[it].shp).toBeLessThanOrEqual(r.required);
+describe("old Plan Tracker: shot blast from the papers, closed by painting", () => {
+  it("SHB is the Log's shot blasting, never below the part's plan Paint (painting closes shot blasting, #797)", () => {
+    const rows = trTrackerRows(out), shot = txShotPlacement({ ...inp, rd }, out);
+    const papers = (mo: string, it: string) => shot.placed.filter((p) => p.mo === mo && p.item === it).reduce((t, p) => t + p.qty, 0);
+    let lifted = 0, byPapers = 0;
+    for (const r of rows) for (const it of ["CF", "TC", "TN", "CB", "MB", "AR"] as const) {
+      const c = r.items[it];
+      if (!c.eligible || c.osp) continue;
+      // the papers' own figure, lifted to the plan Paint where painting is ahead of it, never above the order
+      expect(c.shp).toBe(Math.max(papers(r.mo, it), c.paint));
+      expect(c.shp).toBeLessThanOrEqual(r.required);
+      if (c.paint > papers(r.mo, it)) lifted++;
+      if (papers(r.mo, it) > c.paint) byPapers++;
     }
+    expect(lifted).toBeGreaterThan(0);
+    expect(byPapers).toBeGreaterThan(0);
   });
 
   it("shot blasting: Trace's placement per paper is the engine's to the piece; what fits no order is counted apart (audit LOG-7)", () => {
@@ -102,10 +103,14 @@ describe("old Plan Tracker: shot blast from the papers", () => {
     const total = valid.reduce((t, r) => t + (r[6] as number), 0);
     const onOrders = shot.placed.reduce((t, p) => t + p.qty, 0), apart = Object.values(shot.unplaced).reduce((t, q) => t + (q ?? 0), 0);
     expect(onOrders + apart).toBe(total);
-    // per order and item, the placements add up to the engine's own shot blasting (the Plan Tracker's SHB)
+    // per order and item, the placements never pass the engine's own shot blasting (the Plan Tracker's SHB), which is
+    // more only where painting closed it (#797): the carried line Trace adds is that difference
     for (const line of out.result.plans.TX) for (const [part, q] of Object.entries(line.shotBlast))
-      expect(shot.placed.filter((p) => p.mo === String(line.mo) && p.item === (TX_ITEM as Record<string, string>)[part.toLowerCase()]).reduce((t, p) => t + p.qty, 0)).toBe(q);
-    for (const it of ["TC", "TN", "CB"] as const) expect(rows.reduce((t, r) => t + r.items[it].shp, 0)).toBe(shot.placed.filter((p) => p.item === it).reduce((t, p) => t + p.qty, 0));
+      expect(shot.placed.filter((p) => p.mo === String(line.mo) && p.item === (TX_ITEM as Record<string, string>)[part.toLowerCase()]).reduce((t, p) => t + p.qty, 0)).toBeLessThanOrEqual(q);
+    const lines = shot.placed.map((p) => ({ day: 0, shift: "", stage: "Shot Blasting", part: String(inp.log[p.i][5]), mo: p.mo, qty: p.qty, partsNo: "", pieces: null, machine: "", kind: "paper" as const, source: "", i: p.i }));
+    const carried = shotClosedByPainting(rows, lines);
+    for (const it of ["CF", "TC", "TN", "CB"] as const)
+      expect(rows.reduce((t, r) => t + r.items[it].shp, 0)).toBe(shot.placed.filter((p) => p.item === it).reduce((t, p) => t + p.qty, 0) + carried.filter((l) => (TX_ITEM as Record<string, string>)[l.part.toLowerCase()] === it).reduce((t, l) => t + l.qty, 0));
   });
 
 });

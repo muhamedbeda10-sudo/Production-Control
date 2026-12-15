@@ -87,8 +87,8 @@ export interface PaperSource { source?: string; /** the words the rows were read
 export async function recordPaperRows(rows: { log: LogDraft[]; att: AttDraft[]; extra?: (ExtraDraft & { anyway?: boolean })[]; files: readonly PaperFile[] }, user: User, how: PaperSource = {}) {
   const { log, att, files } = rows, extra = rows.extra ?? [];
   // a row ahead of the stage before (welding ahead of cutting) is recorded as it is: papers reach the office out of
-  // order, the engine's floor raises the earlier stage until its paper comes (ADR 0025), and Data quality's Stage order
-  // lists it meanwhile (ADR 0090, superseding ADR 0041); a reason given is kept in its note
+  // order, the later stage closes the earlier one with all its parts (ADR 0025, #797) and its paper adds nothing on top
+  // when it comes (ADR 0090, superseding ADR 0041); a reason given is kept in its note
   const { ahead } = await checkPaperRows(log, att, user, extra);
 
   // the papers the rows came from, linked to the recording where they were kept (H4)

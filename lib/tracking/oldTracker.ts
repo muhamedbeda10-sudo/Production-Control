@@ -17,6 +17,7 @@ import { manHours } from "@/lib/domain/attendanceFigures";
 import { mbPiecesOfPlanPart } from "@/lib/domain/rules/meterBoxPieces";
 import { mbBoxAverage, mbBoxState, mbKindOfProduct, MB_PART_ITEM, type MbKind, type MbPart, type MbPartState } from "@/lib/domain/meterBox";
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
+import type { TraceEntry } from "./placedLog";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { OrderRow } from "@/lib/domain/registryView";
 import { cellKey, cellText } from "./cells";
@@ -78,6 +79,18 @@ export function txShotPlacement(inp: TrackInputs, out: TrackOutput): ShotBlast {
   return { placed, unplaced };
 }
 
+/** Painting closes shot blasting (#797): what an item's SHB on the Plan Tracker (the engine's shot blasting to date)
+ *  holds beyond the shot-blast papers Trace lists on its MO, one carried line per MO and item, so Trace's shot-blast
+ *  lines add up to the Plan Tracker's. */
+export function shotClosedByPainting(rows: readonly MasterTrackerRow[], lines: readonly TraceEntry[]): TraceEntry[] {
+  return rows.flatMap((r) => (Object.entries(TX_ITEM_PART) as [Item, string][]).flatMap(([it, part]): TraceEntry[] => {
+    const mo = r.mo.toUpperCase(), c = r.items[it];
+    const papers = lines.filter((l) => l.mo.toUpperCase() === mo && l.part === part && isShotBlastStage(l.stage)).reduce((t, l) => t + l.qty, 0);
+    const rest = c.eligible ? c.shp - papers : 0;
+    return rest > 0 ? [{ day: null, shift: "", stage: "Shot Blasting", part, mo: r.mo, qty: rest, partsNo: "", pieces: null, machine: "", kind: "carried", source: "Counted from its painting: painting closes shot blasting", i: null }] : [];
+  }));
+}
+
 /** The last day the MTR has a delivery on (serial), null when it has none: TX Delivered, and with it Finished /
  *  Completed, stand still after it until the MTR comes in again (audit LOG-6), so the screens say up to when. */
 export function lastMtrDay(inp: TrackInputs): number | null {
@@ -94,8 +107,8 @@ export function toDateDay(paperDay: number | undefined, mtrDay: number | null, t
 }
 
 /** The transformers' Plan Tracker (one row per MO) from the engine's TX plan. Fab = the plan's Cut (TX bending = cutting,
- *  D148); SHB = the Log's shot blasting to date (the engine's shotBlast; the core, never painted on the old tracker, also
- *  counts its plan Paint, the core's last plan stage); an order the plan marks Finished is closed (out of the open list). */
+ *  D148); SHB = the engine's shot blasting to date (its papers, never below the part's plan Paint: painting closes it,
+ *  #797); an order the plan marks Finished is closed (out of the open list). */
 export function trTrackerRows(out: TrackOutput): MasterTrackerRow[] {
   return out.result.plans.TX.map((line) => {
     const required = n(line.qty);
@@ -105,7 +118,7 @@ export function trTrackerRows(out: TrackOutput): MasterTrackerRow[] {
       const osp = band.some((c) => c.mark === "osp"), eligible = band.length > 0 && !band.every((c) => c.mark === "none");
       const v = (st: PlanStage) => (osp ? 0 : band.find((c) => c.stage === st)?.done ?? 0);
       const shp = (part && line.shotBlast[part]) || 0;
-      items[it] = { cut: v("Cutting"), weld: v("Welding"), paint: v("Painting"), shp: it === "CF" ? Math.max(shp, v("Painting")) : shp, delivered: v("Delivery"), osp: osp ? required : 0, excluded: false, eligible };
+      items[it] = { cut: v("Cutting"), weld: v("Welding"), paint: v("Painting"), shp, delivered: v("Delivery"), osp: osp ? required : 0, excluded: false, eligible };
     }
     const need = ITEMS.filter((it) => items[it].eligible);
     const welded = need.length ? Math.min(required, ...need.map((it) => items[it].weld + items[it].osp)) : 0;

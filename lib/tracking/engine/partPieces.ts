@@ -58,6 +58,8 @@ export function piecesDoneOf(ctx: PiecesDoneOfDeps) {
   // NOT KEY parts (Parts Map col L = No, D200): a unit is complete without them, so 'units x pcs' would count pieces never cut (Beda 09-12 09:14,
   // D204). Done = the MO's opening units and whole-component units (nkFull) x pcs + the pieces really cut: a bucket's pieces of the part go
   // oldest MO first (pcsList), each MO up to what its other units need. Units recorded as a whole component (and the opening) count with all parts.
+  // The units a later stage closed (welded, painted, supplied: #797, Beda 15-12) are a floor under that: a welded unit had all its parts cut,
+  // and a paper of them that comes later adds nothing on top (ADR 0025).
   // Pieces + Details tabs, Sources 'to make whole units'.
 
   function nkCut(END: number) {
@@ -83,9 +85,12 @@ export function piecesDoneOf(ctx: PiecesDoneOfDeps) {
   function nkFull(c: OrderStage, END: number) { // units of an MO + component made with all their parts: the opening + whole-component Log rows through END
     return N(c.opening) + (wholeU[lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part)] || []).reduce(function (t, x) { return t + (x[0] <= END ? x[1] : 0); }, 0);
   }
+  function closedUnits(c: OrderStage, END: number) { // the units a later stage closed (#797), through the report day or to date (END later)
+    return c.closedLater ? c.closedLater[rdNum && END <= RD * 2 + 1 ? 'pcsDayEnd' : 'pcsToDate'] : 0;
+  }
   function pcsDone(c: OrderStage, map: PartsMap, n: number, units: number, loose: number, END: number) { // pieces done of part n on an MO + component (Pieces / Details tabs)
     const p = map[n].pcs, need = c.qty * p;
-    if (isNK(map, n)) return Math.min(nkFull(c, END) * p + (nkCut(END)[lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part) + '|' + n] || 0), need);
+    if (isNK(map, n)) return Math.min(Math.max(nkFull(c, END) * p + (nkCut(END)[lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part) + '|' + n] || 0), closedUnits(c, END) * p), need);
     return Math.min(units * p + (loose || 0), need);
   }
   function pcsGot(END: number, F: CalcNum) {

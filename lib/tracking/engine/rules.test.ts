@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ENG, type Cell, type TrackInputs, type TrackOutput } from ".";
+import { ENG, orderPartsOf, type Cell, type TrackInputs, type TrackOutput } from ".";
 import { readInputsFile } from "../numberLock";
 import { balParse, moKey, partNos } from "./inputs/text";
 import { ATT_COLS, CALC_COLS, COUNT_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
@@ -389,6 +389,50 @@ describe("a unit is made of its key parts (ADR 0015)", () => {
       expect(unitsFrom(at, at.map.key, inp)).toBe(0); // the parts flagged key before are no longer enough
       expect(unitsFrom(at, [...at.map.key, ...at.map.sec], inp)).toBe(N);
     }, 30_000); // two full engine runs
+  }
+
+  /** The Parts window's pieces done per part # of an MO + component at Cutting (orderPartsOf: what Trace and Free nesting read). */
+  function cutParts(out: TrackOutput, key: Cell, comp: string): Map<number, number> {
+    const st = orderPartsOf(out).find((x) => x.key === String(key))?.components.find((c) => same(c.component, comp))?.stages.find((x) => x.stage === "Cutting");
+    return new Map((st?.parts ?? []).filter((p) => p.no !== null).map((p) => [p.no as number, p.done]));
+  }
+  /** An open MO + component with room for N more units at Cutting, its welding by record (nothing later holds it up), so a
+   *  welding paper N units past the cutting closes them. Its Cutting lists its parts once some paper of the line records
+   *  that component's cutting by Parts # (the fixture's meter boxes have none: one piece on another MO turns it on). */
+  function closable(label: string) {
+    for (const o of ordersOf(baseOut).filter((x) => x.line === label && x.status !== "Completed")) {
+      for (const comp of new Set(PMAP.filter((r) => same(r.model, modelOf(o))).map((r) => String(r.component)))) {
+        const map = partsOf(modelOf(o), comp), v = cellOf(baseOut, o.key, "Cutting", comp), w = cellOf(baseOut, o.key, "Welding", comp);
+        if (!map.key.length || !map.sec.length || typeof v !== "number" || typeof w !== "number" || Number(o.planned) - v <= N) continue;
+        const after = ["Painting", "Delivery"].map((s) => cellOf(baseOut, o.key, s, comp)).filter((x): x is number => typeof x === "number");
+        if (after.some((x) => x !== 0 && x >= w)) continue;
+        const other = ordersOf(baseOut).find((x) => x.line === label && x.key !== o.key);
+        const seed = map.sec.every((p) => cutParts(baseOut, o.key, comp).has(p.n)) || !other ? []
+          : [record({ date: RD, shift: "Day", stage: "Cutting", fg: other.fg, part: comp, qty: 1, partsNo: map.sec[0].n, mo: other.mo })];
+        return { o, comp, v, w, map, seed };
+      }
+    }
+    return undefined;
+  }
+  for (const label of ["TX", "USS", "MB"]) {
+    it(`#797: units welding closed are cut with all their parts, the parts not key too; their late cutting paper adds nothing (${label})`, () => {
+      const at = closable(label);
+      expect(at, `an open ${label} MO with key and secondary parts, room at cutting and welding by record`).toBeDefined();
+      if (!at) return;
+      const { o, comp, v, w, map, seed } = at, closed = v + N;
+      // welding ahead of the cutting papers: N units past what was cut
+      const weld = record({ date: RD, shift: "Day", stage: "Welding", fg: o.fg, part: comp, qty: closed - w, mo: o.mo });
+      const welded = run(withLog(...seed, weld));
+      expect([cellOf(welded, o.key, "Welding", comp), cellOf(welded, o.key, "Cutting", comp)]).toEqual([closed, closed]); // ADR 0025
+      const before = cutParts(seed.length ? run(withLog(...seed)) : baseOut, o.key, comp), after = cutParts(welded, o.key, comp);
+      for (const p of map.sec) expect([p.n, after.get(p.n)]).toEqual([p.n, Math.max(before.get(p.n)!, closed * p.pcs)]);
+      expect(map.sec.some((p) => before.get(p.n)! < closed * p.pcs)).toBe(true); // the rule moved them
+      // the cutting papers of those units come later, every part: nothing on top, units or pieces
+      const late = [...map.key, ...map.sec].map((p) => record({ date: RD, shift: "Night", stage: "Cutting", fg: o.fg, part: comp, qty: p.pcs * N, partsNo: p.n, mo: o.mo }));
+      const both = run(withLog(...seed, weld, ...late));
+      expect(cellOf(both, o.key, "Cutting", comp)).toBe(closed);
+      expect([...cutParts(both, o.key, comp)]).toEqual([...after]);
+    }, 30_000); // two to four full engine runs
   }
 
   it("ADR 0050: pieces of one part recorded with and without the MO make one unit (the no-MO paper fills the MO's unit)", () => {
