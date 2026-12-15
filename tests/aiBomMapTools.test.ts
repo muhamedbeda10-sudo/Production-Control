@@ -18,7 +18,7 @@ const part = (no: number, state: "done" | "missing", done: number) => ({ id: `ta
 const map: BomMap = {
   line: "TR", bom: "14006E17M17", mo: null, plan: 10, complete: 4, delayed: 1, missing: 1, left: 12, state: "missing", hasMap: true, countedTo: "2026-12-11", model: "14006E17M17",
   mos: [{ mo: "MO-1", qty: 10, complete: 4, open: true, months: ["December 2026"], status: "Delayed", due: "2026-12-10", delayReason: "", week: [] }],
-  components: [{ component: "Tank", state: "missing", stages: [{ stage: "Cutting", plan: 10, done: 4, left: 6, state: "missing", wait: { kind: "waits", on: "Cutting", parts: [{ no: 2, name: "P2", short: 2 }] } }], parts: [part(1, "done", 20), part(2, "missing", 8)], unrecorded: [], untaken: [], papers: 0 }],
+  components: [{ component: "Tank", state: "missing", stages: [{ stage: "Cutting", plan: 10, done: 4, left: 6, state: "missing", wait: { kind: "waits", on: "Cutting", parts: [{ no: 2, name: "P2", short: 2 }] } }], parts: [part(1, "done", 20), part(2, "missing", 8)], unrecorded: [], papers: 0 }],
   papers: [],
 };
 

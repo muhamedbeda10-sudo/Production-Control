@@ -29,7 +29,7 @@ export interface AuditActor {
  *  The one list of them: tests/auditCoverage.test.ts fails when it and the migrations differ (docs/audit-log.md). */
 export const AUDITED_TABLES = [
   "AiAction", "AppState", "CloseoutEntry", "CloseoutNote",
-  "LibBomRoute", "LibComponent", "LibCutPart", "LibGap", "LibModel", "LibMtrItem", "LibRouting", "LineTarget", "Machine", "MachineDowntime",
+  "LibBomRoute", "LibComponent", "LibGap", "LibMtrItem", "LibRouting", "LineTarget", "Machine", "MachineDowntime",
   "PaperMachine", "PlantDept", "PlantDeptPaper", "ReportDef", "Settings",
   "Site", "User", "WaitingPaper", "WhatsAppMessage", "WorkCenter",
 ] as const;

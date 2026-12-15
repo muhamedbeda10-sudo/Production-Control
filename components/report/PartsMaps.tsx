@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { ImportMap } from "./ImportMap";
 import { Ban, History, Pencil, Plus, Undo2 } from "lucide-react";
 import { FilterSelect } from "@/components/FilterControls";
@@ -13,19 +13,18 @@ import { Badge, IconTag } from "@/components/Badge";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { CONFIDENCE_TONE, PartsMapGaps, yesNo } from "@/components/report/PartsMapGaps";
 import { readPartsMap, reviewMapLine, saveMapLine } from "@/app/tracker/partsMapActions";
-import { formatDateTime, formatQty } from "@/lib/domain/format";
+import { formatDateTime } from "@/lib/domain/format";
 import { LINE_WORD, type ProductLine } from "@/lib/domain/lines";
 import { TYPED_SOURCE, type MapLineFields, type PartsMapChange } from "@/lib/tracking/partsMap";
-import type { MapLibrary, MapRowView, PartsMapView } from "@/lib/server/partsMap";
-import { norm, partWords, type LibraryChoice, type LinkedPart } from "@/lib/tracking/partsMap";
+import type { MapRowView, PartsMapView } from "@/lib/server/partsMap";
 
 // Admin › Planning library › Parts maps (#386; moved from Plan orders by ADR 0043): any map of the line — a transformer BOM's, or the LV panels' / meter boxes' generic
 // map their papers number parts by — with its lines; each line edited, voided (kept, struck through) or put back, and a
 // line added, one change at a time: the form, then the review (every MO whose figures move), then Confirm, kept in
-// Change history. The transformers' BOMs with no map, seeded from the cutting library, stay below (#268).
+// Change history. The transformers' BOMs with no map are listed below (#268), each opened here to start its map.
 
-/** One change of a map line: a new line (`initial`: fields to start from, a library part the map lacks, #536), or an
- *  edit, void or put back of a line. */
+/** One change of a map line: a new line (`initial`: fields to start from, #536), or an edit, void or put back of a
+ *  line. */
 export type MapChange = { kind: "add"; initial?: Partial<MapLineFields> } | { kind: "edit" | "void" | "restore"; row: MapRowView };
 type Change = MapChange;
 type Reviewed = Extract<Awaited<ReturnType<typeof reviewMapLine>>, { ok: true }>["data"];
@@ -61,7 +60,7 @@ export function PartsMaps({ line, initialModel = "" }: { line: ProductLine; init
     group: m.lines ? "With a map" : "No map yet",
   }));
   const saved = (what: string) => { setChange(null); setDone(what); load(model); };
-  const withLib = !!view?.library; // a TR map: each line beside its drawings (#391)
+  const withDrawings = line === "TR"; // a TR map: each line's drawings by name (#391)
   const open = (c: Change) => { setDone(""); setChange(c); };
 
   return (
@@ -86,10 +85,10 @@ export function PartsMaps({ line, initialModel = "" }: { line: ProductLine; init
           <TableFrame density="own" enlarge={false}>
             <table className="erp-table grid-lines log-table w-full border-collapse">
               <thead>
-                <tr><th>Component</th><th>Part #</th><th>Name</th>{withLib && <th title="The cut parts of the cutting library this line is: their drawings, what nesting cuts">Drawings (library)</th>}<th>Pcs per unit</th><th>Key part</th><th>Bent</th><th>Confidence</th><th>From</th><th><span className="sr-only">Actions</span></th></tr>
+                <tr><th>Component</th><th>Part #</th><th>Name</th>{withDrawings && <th title="The drawings (parts) this line is, by name">Drawings</th>}<th>Pcs per unit</th><th>Key part</th><th>Bent</th><th>Confidence</th><th>From</th><th><span className="sr-only">Actions</span></th></tr>
               </thead>
               <tbody>
-                {view.rows.length === 0 && <EmptyRow span={withLib ? 10 : 9}><TableEmpty title="This map has no lines yet" hint={line === "TR" ? "Add its lines here, or seed them from the cutting library below." : "Add its lines here."} /></EmptyRow>}
+                {view.rows.length === 0 && <EmptyRow span={withDrawings ? 10 : 9}><TableEmpty title="This map has no lines yet" hint={line === "TR" ? "Add its lines here, or paste the approved map above." : "Add its lines here."} /></EmptyRow>}
                 {view.rows.map((r) => {
                   const what = lineWords(r);
                   return (
@@ -97,7 +96,7 @@ export function PartsMaps({ line, initialModel = "" }: { line: ProductLine; init
                       <td>{r.component}</td>
                       <td className="tabnum font-bold">{r.partNo ?? "—"}</td>
                       <td className="log-wrap">{r.name || "—"}{r.changed && <IconTag kind="edited" className="ml-1" title="Changed in the app: its history shows before and after" />}{r.group.length > 0 && <div className="text-xs text-muted" title="A Part group (ADR 0100): its papers count on these single parts by their pieces a unit; it is no part of the unit itself">Group of #{r.group.join(", #")}</div>}</td>
-                      {withLib && <td className="log-wrap"><LineLinks row={r} /></td>}
+                      {withDrawings && <td className="log-wrap text-fine">{r.libNames.join(" / ") || "—"}</td>}
                       <td className="tabnum">{r.pcs ?? "—"}</td>
                       <td>{yesNo(r.key)}</td>
                       <td>{yesNo(r.bent)}</td>
@@ -122,10 +121,9 @@ export function PartsMaps({ line, initialModel = "" }: { line: ProductLine; init
             </table>
           </TableFrame>
         )}
-        {view?.library && <LibraryGaps library={view.library} />}
       </section>
-      {line === "TR" && <PartsMapGaps onSaved={() => load(model)} />}
-      {change && view?.model && <MapChangeModal line={line} model={view.model} parts={view.parts} library={view.library?.parts ?? null} change={change} onClose={() => setChange(null)} onSaved={saved} />}
+      {line === "TR" && <PartsMapGaps onPick={(bom) => { setDone(""); setModel(bom); }} />}
+      {change && view?.model && <MapChangeModal line={line} model={view.model} parts={view.parts} change={change} onClose={() => setChange(null)} onSaved={saved} />}
       {historyOf && <HistoryModal title={historyOf.title} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
     </div>
   );
@@ -142,13 +140,17 @@ const KIND = {
 const BLANK: MapLineFields = { component: "", partNo: null, name: "", pcs: 1, key: false, bent: false, libNames: [] };
 const fieldsOf = (r: MapRowView): MapLineFields => ({ component: r.component, partNo: r.partNo, name: r.name, pcs: r.pcs, key: r.key, bent: r.bent, libNames: r.libNames });
 const numOf = (v: string) => (v.trim() === "" ? null : Number(v));
+/** How a line's drawing names are typed and shown (the map's own separator). */
+const DRAWING_SEP = " / ";
+const namesOf = (v: string) => v.split("/").map((n) => n.trim()).filter(Boolean);
 
 /** One change of a map line: the form (an edit's or a new line's fields, a void's reason), then the review (the MOs
  *  whose figures move), then Confirm. Nothing is written before Confirm; a review taken before another change is asked
  *  again. Also opened from the BoM map's part drawer (#536). */
-export function MapChangeModal({ line, model, parts, library, change, onClose, onSaved }: { line: ProductLine; model: string; parts: readonly string[]; library: readonly LibraryChoice[] | null; change: Change; onClose: () => void; onSaved: (what: string) => void }) {
+export function MapChangeModal({ line, model, parts, change, onClose, onSaved }: { line: ProductLine; model: string; parts: readonly string[]; change: Change; onClose: () => void; onSaved: (what: string) => void }) {
   const first = change.kind === "add" ? { ...BLANK, ...change.initial } : fieldsOf(change.row);
   const [fields, setFields] = useState<MapLineFields>(first);
+  const [drawings, setDrawings] = useState((first.libNames ?? []).join(DRAWING_SEP));
   const [reason, setReason] = useState("");
   const [review, setReview] = useState<Reviewed | null>(null);
   const [error, setError] = useState("");
@@ -203,9 +205,9 @@ export function MapChangeModal({ line, model, parts, library, change, onClose, o
             </div>
           </ModalSection>
         )}
-        {typing && library && (
-          <ModalSection title="Drawings (cutting library)" hint="The BOM's cut parts this line is: what nesting cuts for it. Their pieces per unit should add up to the line's.">
-            <LibraryPick library={library} component={fields.component} picked={fields.libNames ?? []} onChange={(l) => set("libNames", l)} />
+        {typing && line === "TR" && (
+          <ModalSection title="Drawings" hint={`The drawings (parts) this line is, by name, separated by "${DRAWING_SEP.trim()}"; each drawing on one line of the map.`}>
+            <Input compact type="text" maxLength={400} aria-label="Drawings" value={drawings} onChange={(e) => { setDrawings(e.target.value); set("libNames", namesOf(e.target.value)); }} />
           </ModalSection>
         )}
         {change.kind !== "restore" && (
@@ -230,56 +232,3 @@ export function MapChangeModal({ line, model, parts, library, change, onClose, o
   );
 }
 
-/** A library part in a few words: its name, its pieces per unit (when not 1), then its drawing's size and material. */
-function PartLabel({ p }: { p: LinkedPart }) {
-  const words = partWords(p);
-  return <><b>{p.name}</b>{p.qty !== 1 && <span className="tabnum"> ×{formatQty(p.qty)}</span>}{words && <span className="text-muted"> · {words}</span>}</>;
-}
-
-/** A TR line's drawings in the library (#391): each linked cut part with its size and pieces per unit; a name the
- *  library does not have; and the library's pieces when they do not add up to the line's. */
-function LineLinks({ row }: { row: MapRowView }) {
-  const l = row.link;
-  if (!l) return <>—</>;
-  if (!l.parts.length && !l.unknown.length) return <Badge tone="warning" title="No drawing of the cutting library is linked: nesting cannot cut this part">No drawing</Badge>;
-  return (
-    <span className="flex flex-col gap-0.5">
-      {l.parts.map((p, i) => <span key={`${p.name}|${i}`} className="text-fine"><PartLabel p={p} /></span>)}
-      {l.unknown.map((n) => <Badge key={n} tone="danger" title="This name is not a cut part of this BOM in the cutting library">{n}: not in the library</Badge>)}
-      {l.libPcs !== null && row.pcs !== null && l.libPcs !== row.pcs && <Badge tone="warning" title="The linked drawings' pieces per unit do not add up to the line's">Library: {formatQty(l.libPcs)} per unit</Badge>}
-    </span>
-  );
-}
-
-/** The BOM's cut parts no live line takes (a drawing the papers never count). */
-function LibraryGaps({ library }: { library: MapLibrary }) {
-  if (!library.parts.length) return <p className="border-t px-3 py-2 text-sm text-muted">The cutting library has no cut parts for this BOM: add them under Cut parts to link its drawings.</p>;
-  if (!library.untaken.length) return <p className="border-t px-3 py-2 text-sm text-ok-fg">Every cut part of this BOM in the library is on a line.</p>;
-  return (
-    <div className="border-t px-3 py-2 text-sm">
-      <p className="font-semibold text-warn-fg">{library.untaken.length} cut part{library.untaken.length === 1 ? "" : "s"} of the library on no line: their papers are not counted and nesting from orders leaves them out. Link each one on its line (Edit).</p>
-      <ul className="mt-1 flex flex-wrap justify-center gap-x-4 gap-y-1 text-fine">
-        {library.untaken.map((p, i) => <li key={`${p.name}|${i}`}><PartLabel p={p} /></li>)}
-      </ul>
-    </div>
-  );
-}
-
-/** The BOM's cut parts to link a line to (its component's first), ticked when linked; a linked name the library lacks
- *  stays listed to untick. */
-function LibraryPick({ library: all, component, picked, onChange }: { library: readonly LibraryChoice[]; component: string; picked: readonly string[]; onChange: (names: string[]) => void }) {
-  const library = useMemo(() => { const own = (c: LibraryChoice) => Number(c.components.includes(norm(component))); return [...all].sort((a, b) => own(b) - own(a)); }, [all, component]);
-  const on = new Set(picked.map(norm));
-  const stray = picked.filter((n) => !library.some((p) => norm(p.name) === norm(n)));
-  const toggle = (name: string, yes: boolean) => onChange(yes ? [...picked, name] : picked.filter((n) => norm(n) !== norm(name)));
-  const sum = library.filter((p) => on.has(norm(p.name))).reduce((t, p) => t + p.qty, 0);
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="grid gap-1 sm:grid-cols-2">
-        {library.map((p) => <Checkbox key={p.name} label={`${p.name}${p.qty !== 1 ? ` ×${formatQty(p.qty)}` : ""}`} hint={p.words.join(" | ") || undefined} checked={on.has(norm(p.name))} onChange={(e) => toggle(p.name, e.target.checked)} />)}
-        {stray.map((n) => <Checkbox key={n} label={`${n} (not in the library)`} checked onChange={() => toggle(n, false)} />)}
-      </div>
-      {picked.length > 0 && <p className="text-fine text-muted">The ticked drawings make <b className="tabnum">{formatQty(sum)}</b> pieces per unit.</p>}
-    </div>
-  );
-}

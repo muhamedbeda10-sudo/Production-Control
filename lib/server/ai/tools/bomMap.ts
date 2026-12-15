@@ -47,7 +47,7 @@ export const getActiveBomsTool: ReadTool<{ line?: ProductLine; delayedOnly?: boo
 const partOut = (p: MapPart) => ({
   part: p.no !== null ? `#${p.no}` : null, name: p.name, perUnit: p.perUnit, key: p.keyPart, state: p.state, papers: p.papers,
   stages: p.stages.map((s) => ({ stage: s.stage, needed: s.needed, done: s.done, left: s.left, nextUnitShort: s.next, missing: s.missing })),
-  ...(p.line?.cut.length ? { cutParts: p.line.cut.map((c) => [c.name, c.size, c.thk, c.material, c.qty].filter((x) => x !== null && x !== "").join(" · ")) } : {}),
+  ...(p.line?.drawings.length ? { drawings: p.line.drawings } : {}),
   ...(p.line ? {} : { onMap: false }),
 });
 
@@ -65,7 +65,6 @@ function mapOut(m: BomMap, all: boolean) {
         stages: c.stages.map((s) => ({ stage: s.stage, plan: s.plan, done: s.done, left: s.left, wait: s.wait })),
         parts: parts.map(partOut), ...(all ? {} : { partsDone: c.parts.length - parts.length }),
         ...(c.unrecorded.length ? { onMapNotRecordedYet: c.unrecorded.map((p) => `#${p.no ?? "?"} ${p.name}`) } : {}),
-        ...(c.untaken.length ? { libraryCutPartsOnNoMapLine: c.untaken.map((p) => p.name) } : {}),
       };
     }),
     lastPapers: m.papers.filter((p) => p.kind === "paper").slice(0, 30).map((p) => ({ day: p.day, shift: p.shift, stage: p.stage, component: p.component, partsNo: p.partsNo || undefined, pieces: p.pieces, units: p.qty, machine: p.machine || undefined, mo: p.mo })),
@@ -79,7 +78,7 @@ export const getBomMapTool: ReadTool<{ line?: ProductLine; bom?: string; mo?: st
   cacheable: true,
   access: "tracker.read",
   description:
-    "One BoM (or one MO: give `mo`) followed down to each part, as Trace's Map tab draws it: its MOs (qty, complete, engine status Delayed / In Progress / Completed, due day, delay reason, the weekly sheet's days), each component with its stage pipeline (plan / done / left) and what each stage waits on (units ready from the stage before, or the stage and the parts holding its next unit back with the pieces short), each Parts # at every stage (needed, done, left, pieces short for the next unit, missing = holds it back), the library cut parts a part is cut from (TR), map lines no paper names yet, library cut parts on no map line, and the last papers (day, shift, stage, machine, pieces, MO). Parts already done are left out unless all=true. Use it for 'where is BoM X', 'what holds MO Y back', 'which parts of X are missing', 'what did the floor make of X'. Every figure is the engine's: quote them, never recompute.",
+    "One BoM (or one MO: give `mo`) followed down to each part, as Trace's Map tab draws it: its MOs (qty, complete, engine status Delayed / In Progress / Completed, due day, delay reason, the weekly sheet's days), each component with its stage pipeline (plan / done / left) and what each stage waits on (units ready from the stage before, or the stage and the parts holding its next unit back with the pieces short), each Parts # at every stage (needed, done, left, pieces short for the next unit, missing = holds it back), the drawing names a part's line holds (TR), map lines no paper names yet, and the last papers (day, shift, stage, machine, pieces, MO). Parts already done are left out unless all=true. Use it for 'where is BoM X', 'what holds MO Y back', 'which parts of X are missing', 'what did the floor make of X'. Every figure is the engine's: quote them, never recompute.",
   schema: {
     type: "object",
     properties: {

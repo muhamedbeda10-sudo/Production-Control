@@ -99,7 +99,6 @@ export function RowModal({ view, change, onClose, onSaved }: { view: LibraryView
                 ))}
               </tbody>
             </table></TableFrame>
-            {review.warnings.map((w) => <p key={w} className="text-sm text-warn-fg mt-2" role="note">{w}</p>)}
           </ModalSection>
         )}
         <FormError error={error} />

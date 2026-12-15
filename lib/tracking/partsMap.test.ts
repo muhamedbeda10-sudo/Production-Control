@@ -3,25 +3,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
-import { TYPED_SOURCE, groupIssues, holderOf, libraryChoices, libraryLinks, linkedPart, libraryOfModel, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, planFgs, seedPartsMap, seedSignature, typedMapCells, type LibraryPart, type MapLineFields } from "./partsMap";
+import { TYPED_SOURCE, groupIssues, holderOf, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, planFgs, typedMapCells, type MapLineFields } from "./partsMap";
 import { auditLineOf, rowSubject } from "./recordingLog";
 
-// The Parts Map's writer (#268): a BoM with no map lines gets them seeded from the cutting library. The fixture is the
-// inputs of 09-12 (16 of the TX plan's 70 BoMs have no map, among them 12011E18M14).
+// The Parts Map (#268, #386): which BoMs have one, and its lines typed by hand. The fixture is the inputs of 09-12 (16 of the TX plan's 70 BoMs have no map, among them 12011E18M14).
 
 const root = new URL("../../", import.meta.url);
 let inp: TrackInputs;
 beforeAll(() => { inp = JSON.parse(gunzipSync(readFileSync(new URL("tests/fixtures/tracking/inputs-2026-12-09.json.gz", root))).toString()); });
-
-/** The library's cut parts as they were beside the 09-12 inputs (a frozen copy of the planner's tx_cut_parts.csv: the
- *  planner is a separate application since ADR 0110 and its file moves on). */
-function repoLibrary(): LibraryPart[] {
-  const [head, ...body] = parseCsv(gunzipSync(readFileSync(new URL("tests/fixtures/tracking/tx-cut-parts-2026-12-09.csv.gz", root))).toString("utf8"));
-  return body.filter((r) => r.length === head.length).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i]])) as unknown as LibraryPart);
-}
-
-const part = (model_id: string, assembly: string, part_name: string, qty: number, in_cut_set = "Yes"): LibraryPart =>
-  ({ model_id, assembly, part_name, qty_per_unit: String(qty), in_cut_set, confidence: "High" });
 
 describe("which BoMs have a parts map", () => {
   const pmap: Cell[][] = [["TX", "A1", "Core", 1, "Beam", 2], ["USS", "USS", "ENCLOSURE", 1, "Doors", 2], ["TX", "", "Core", 1, "x", 1]];
@@ -54,50 +43,6 @@ describe("which BoMs have a parts map", () => {
   });
 });
 
-describe("seeding a map from the cutting library", () => {
-  it("each cut part on the line its name has on the other BoMs; pieces summed; name, Key and Bent as most of them give", () => {
-    const lib = [
-      part("NEW1", "TC Top Cover", "Top plate", 1), part("NEW1", "TC Top Cover", "Lifting Lug", 2),
-      part("NEW1", "CB Cable Box", "Main body", 1), part("NEW1", "CB Cable Box", "Main body", 1),
-      part("NEW1", "TC Top Cover", "Handle rod", 2, "No"), part("NEW1", "TN Tank", "Mystery plate", 1), part("OTHER", "TC Top Cover", "Top plate", 9),
-    ];
-    const s = seedPartsMap("NEW1", lib, inp.pmap);
-    expect(s.libraryParts).toBe(5);
-    expect(s.lines.map((l) => [l.component, l.partNo, l.name, l.pcs, l.key, l.bent])).toEqual([
-      ["Top Cover", 1, "Top plate", 1, true, false],
-      ["Top Cover", 2, "Lifting lug", 2, true, false],
-      ["Cable Box", 1, "Main body / main sheet", 2, true, true],
-    ]);
-    expect(s.unplaced).toEqual([{ name: "Mystery plate", assembly: "TN Tank", qty: 1 }]);
-    expect(s.rows[0]).toEqual(["TX", "NEW1", "Top Cover", 1, "Top plate", 1, "Top plate", "High", expect.stringContaining("#268"), "No", "as on the other BoMs", "Yes"]);
-    expect(s.rows.every((r) => r.length === 12)).toBe(true);
-    expect(seedSignature(s)).toBe(JSON.stringify(s.rows));
-  });
-
-  it("the repo's library seeds back the maps the sheet's audit made: each BoM left out of its own seed", () => {
-    const lib = repoLibrary(), tx = inp.pmap.filter((r) => r[0] === "TX");
-    let lines = 0, found = 0, samePcs = 0;
-    for (const bom of new Set(tx.map((r) => String(r[1])))) {
-      const have = tx.filter((r) => r[1] === bom), seed = seedPartsMap(bom, lib, inp.pmap);
-      const got = new Map(seed.lines.map((l) => [`${l.component}|${l.partNo}`, l]));
-      for (const r of have) {
-        lines++;
-        const l = got.get(`${r[2]}|${r[3]}`);
-        if (l) { found++; if (l.pcs === r[5]) samePcs++; }
-      }
-    }
-    // 1582 lines: 97% seeded on the same line, 96% with the same pieces per unit
-    expect(lines).toBe(1582);
-    expect(found / lines).toBeGreaterThan(0.95);
-    expect(samePcs / lines).toBeGreaterThan(0.94);
-  });
-
-  it("none of the 16 BoMs with no map is in the repo's library: the library needs them first", () => {
-    const lib = repoLibrary();
-    for (const bom of ["12011E18M14", "78006E12M13", "12015E13M15"]) expect(seedPartsMap(bom, lib, inp.pmap).libraryParts).toBe(0);
-  });
-});
-
 describe("a BoM gains a map and its Parts # rows count as units (through the engine)", () => {
   const BOM = "12011E18M14", MO = "PF01/MO/48311";
 
@@ -114,9 +59,8 @@ describe("a BoM gains a map and its Parts # rows count as units (through the eng
     const before = ENG.computeAll(withPaper);
     expect(before.result.logChecks.at(-1)!.check).toMatch(/^✓ · no parts map for 12011E18M14 Top Cover/);
 
-    const seed = seedPartsMap(BOM, [part(BOM, "TC Top Cover", "Top plate", 1)], inp.pmap);
-    expect(seed.rows).toHaveLength(1);
-    const after = ENG.computeAll({ ...withPaper, pmap: [...inp.pmap, ...seed.rows] });
+    const typed = typedMapCells("TX", BOM, { component: "Top Cover", partNo: 1, name: "Top plate", pcs: 1, key: true, bent: false }, "Top Cover");
+    const after = ENG.computeAll({ ...withPaper, pmap: [...inp.pmap, typed] });
     expect(after.result.logChecks.at(-1)!.check).toBe("✓");
     expect(cutOf(after)).toBe(cutOf(before) + 1);
   });
@@ -179,86 +123,20 @@ describe("a map line by hand (#386)", () => {
   });
 });
 
-describe("one parts list: a map line linked to its cut parts (#391)", () => {
-  const lib: LibraryPart[] = [
-    { model_id: "10004E13M14", assembly: "CB Cable Box", part_name: "Gland plate 1", qty_per_unit: 2, in_cut_set: "Yes", size_text: "3thx200x100", thk_mm: "3.0", material: "MS HR" },
-    { model_id: "10004E13M14", assembly: "CB Cable Box", part_name: "Gland plate 2", qty_per_unit: 3, in_cut_set: "Yes", size_text: "3thx150x100", thk_mm: 3, material: "MS HR" },
-    { model_id: "10004E13M14", assembly: "CB Cable Box", part_name: "Front cover", qty_per_unit: 1, in_cut_set: "Yes" },
-    { model_id: "10004E13M14", assembly: "CB Cable Box", part_name: "Bought gasket", qty_per_unit: 1, in_cut_set: "No" },
-    { model_id: "OTHER", assembly: "CB Cable Box", part_name: "Front cover", qty_per_unit: 1, in_cut_set: "Yes" },
-  ];
-  const mine = libraryOfModel(lib, " 10004e13m14 ");
-
-  it("the BoM's cut parts only", () => {
-    expect(mine.map((p) => p.part_name)).toEqual(["Gland plate 1", "Gland plate 2", "Front cover"]);
-  });
-
-  it("a name that is two cut parts links both, and a name twice counts once", () => {
-    const two = [...mine, { model_id: "10004E13M14", assembly: "CB Cable Box", part_name: "Front Cover", qty_per_unit: 1, in_cut_set: "Yes", size_text: "3thx893x738" }];
-    const { links } = libraryLinks([{ id: 1, libNames: ["Front cover", "front cover"], voided: null }], two);
-    expect(links.get(1)!.parts.map((p) => p.size)).toEqual(["", "3thx893x738"]);
-    expect(links.get(1)!.libPcs).toBe(2);
-  });
-
-  it("a name cut in two assemblies: the line's pieces are its own component's (#529)", () => {
-    const lugs: LibraryPart[] = [
-      { model_id: "B", assembly: "TC Top Cover", part_name: "Lifting lug", qty_per_unit: 2, in_cut_set: "Yes" },
-      { model_id: "B", assembly: "CB Cable Box", part_name: "Lifting lug", qty_per_unit: 1, in_cut_set: "Yes" },
-    ];
-    const { links } = libraryLinks([
-      { id: 1, libNames: ["Lifting lug"], component: "Top Cover", voided: null },
-      { id: 2, libNames: ["Lifting lug"], component: "Core", voided: null },
-    ], lugs);
-    expect(links.get(1)).toMatchObject({ libPcs: 2 });
-    expect(links.get(1)!.parts).toHaveLength(2); // both drawings still shown
-    expect(links.get(2)!.libPcs).toBe(3); // none of its own component: all of them, as before
-    // the Top Cover line alone takes the Top Cover's lug: the Cable Box's is on no line
-    expect(libraryLinks([{ id: 1, libNames: ["Lifting lug"], component: "Top Cover", voided: null }], lugs).untaken.map((p) => p.assembly)).toEqual(["CB Cable Box"]);
-  });
-
+describe("a TR line's drawings (typed names, #848)", () => {
   it("one drawing, one line", () => {
     const fl = (libNames?: string[]): MapLineFields => ({ component: "Cable Box", partNo: 7, name: "Gland plates", pcs: 5, key: true, bent: false, libNames });
-    const links = { library: null, elsewhere: new Set(["front cover"]) };
+    const links = { elsewhere: new Set(["front cover"]) };
     expect(mapLineIssues(fl(["Gland plate 1", "Front cover"]), ["Cable Box"], new Map(), links).issues).toEqual(["Front cover is on another line of this map already"]);
     expect(mapLineIssues(fl(), ["Cable Box"], new Map(), links).issues).toEqual([]);
   });
 
-  it("offers the BoM's cut parts by name, with the components they are", () => {
-    const two = [...mine, { model_id: "10004E13M14", assembly: "CB Cable Box", part_name: "Front Cover", qty_per_unit: 1, in_cut_set: "Yes", size_text: "3thx893x738" }];
-    const choices = libraryChoices(two.map(linkedPart));
-    expect(choices.map((c) => [c.name, c.qty, c.components])).toEqual([["Gland plate 1", 2, ["cable box"]], ["Gland plate 2", 3, ["cable box"]], ["Front cover", 2, ["cable box"]]]);
-    expect(choices[2].words).toEqual(["3thx893x738"]);
-  });
-
-  it("links a line to its drawings, adds their pieces, lists unknown names and what no live line takes", () => {
-    const { links, untaken } = libraryLinks([
-      { id: 1, libNames: ["gland plate 1", "Gland plate 2", "Gland plate 9"], voided: null },
-      { id: 2, libNames: ["Front cover"], voided: { at: "x" } },
-    ], mine);
-    expect(links.get(1)).toEqual({
-      parts: [{ name: "Gland plate 1", assembly: "CB Cable Box", size: "3thx200x100", thk: 3, material: "MS HR", qty: 2 }, { name: "Gland plate 2", assembly: "CB Cable Box", size: "3thx150x100", thk: 3, material: "MS HR", qty: 3 }],
-      unknown: ["Gland plate 9"], libPcs: 5,
-    });
-    expect(links.get(2)!.libPcs).toBe(1);
-    expect(untaken.map((p) => p.name)).toEqual(["Front cover"]); // a voided line takes nothing
-  });
-
-  it("refuses a link to a part the BoM's library does not cut", () => {
-    const parts = ["Cable Box"], none = new Map<string, Set<number>>();
-    const fl = (libNames: string[]): MapLineFields => ({ component: "Cable Box", partNo: 7, name: "Gland plates", pcs: 5, key: true, bent: false, libNames });
-    const lib = (library: LibraryPart[] | null, kept?: Set<string>) => ({ library, elsewhere: new Set<string>(), kept });
-    expect(mapLineIssues(fl(["Gland plate 1"]), parts, none, lib(mine)).issues).toEqual([]);
-    expect(mapLineIssues(fl(["Bought gasket"]), parts, none, lib(mine)).issues).toEqual(["Bought gasket is not a cut part of this BOM in the cutting library"]);
-    expect(mapLineIssues(fl(["Bought gasket"]), parts, none, lib(null)).issues).toEqual([]); // no library: not checked
-    expect(mapLineIssues(fl(["Bought gasket"]), parts, none, lib(mine, new Set(["bought gasket"]))).issues).toEqual([]); // the line had it: it may stay
-  });
-
-  it("an edit writes the links, and a changed link is a change", () => {
+  it("an edit writes the drawings, and a changed drawing is a change", () => {
     const row: Cell[] = ["TX", "10004E13M14", "Cable Box", 7, "Gland plates", 5, "Gland plate 1", "Medium", "BOM export", "No", "flat", "Yes"];
     const after = editedMapCells(row, { ...mapLineFields(row), libNames: ["Gland plate 1", "Gland plate 2"] }, "Cable Box");
     expect(after[6]).toBe("Gland plate 1 / Gland plate 2");
     expect(changedMapFields(row, after)).toEqual(["libNames"]);
-    // the same drawings in another order or case are no change; left out, the row keeps its links
+    // the same drawings in another order or case are no change; left out, the row keeps its drawings
     expect(changedMapFields(after, editedMapCells(after, { ...mapLineFields(after), libNames: ["gland plate 2", "Gland plate 1"] }, "Cable Box"))).toEqual([]);
     const older: MapLineFields = { ...mapLineFields(row), libNames: undefined };
     expect(editedMapCells(row, older, "Cable Box")[6]).toBe("Gland plate 1");
