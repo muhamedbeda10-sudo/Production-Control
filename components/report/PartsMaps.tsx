@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, useTransition, type Fo
 import { ImportMap } from "./ImportMap";
 import { Ban, History, Pencil, Plus, Undo2 } from "lucide-react";
 import { FilterSelect } from "@/components/FilterControls";
+import { LiftedBar, TopActions } from "@/components/LiftedBar";
 import { HistoryModal } from "@/components/HistoryModal";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { MovedMos } from "@/components/MovedMos";
@@ -39,7 +40,7 @@ const MAP_COLS: SheetCols<MapRowView> = {
 };
 const NO_ROWS: MapRowView[] = [];
 
-export function PartsMaps({ line, initialModel = "" }: { line: ProductLine; initialModel?: string }) {
+export function PartsMaps({ line, initialModel = "", head }: { line: ProductLine; initialModel?: string; /** The page's line switch, first in the bar. */ head?: React.ReactNode }) {
   const [model, setModel] = useState(initialModel);
   const [view, setView] = useState<PartsMapView | null>(null);
   const [error, setError] = useState("");
@@ -73,21 +74,17 @@ export function PartsMaps({ line, initialModel = "" }: { line: ProductLine; init
 
   return (
     <div className="flex flex-col gap-3">
-      <section className="overflow-hidden rounded-lg border" aria-label="A parts map's lines">
-        <h3 className="bg-surface-2 px-3 py-2 text-sm font-bold">
-          Parts map{view?.model && ` — ${view.model}`}
-          <span className="ms-2 text-xs font-normal text-muted">
-            {line === "TR" ? "a BOM's Parts # papers count as units by these lines" : `the ${LINE_WORD[line]}' papers number their parts by this map`}
-          </span>
-        </h3>
-        <div className="flex flex-wrap items-center justify-center gap-2 border-t px-3 py-2">
-          <FilterSelect label={line === "TR" ? "BOM" : "Map"} required value={view?.model ?? model} onChange={(m) => { setDone(""); setModel(m); }} options={options} allLabel="pick one" disabled={busy && !view} />
-          {view?.model && <span className="text-xs text-muted">{live} line{live === 1 ? "" : "s"}{picked?.orders ? ` · ${picked.orders} plan order${picked.orders === 1 ? "" : "s"}` : ""}</span>}
-          {view?.model && <Button size="sm" variant="primary" icon={Plus} onClick={() => open({ kind: "add" })} disabled={busy}>Add a line</Button>}
-        </div>
-        {error && <p role="alert" className="border-t bg-bad-bg px-3 py-2 text-sm font-semibold text-bad-fg">{error}</p>}
-        {done && <p role="status" className="border-t bg-ok-bg px-3 py-2 text-sm font-semibold text-ok-fg">{done}</p>}
-        {!view && !error && <p className="border-t px-3 py-2 text-sm text-muted" role="status">Reading the parts maps…</p>}
+      {/* the map's picker is the page's filter bar (the top bar's second row) and Add a line its action: no header card (Beda 15-12) */}
+      <LiftedBar className="no-print toolbar toolbar-row">
+        {head}
+        <FilterSelect label={line === "TR" ? "BOM" : "Map"} required value={view?.model ?? model} onChange={(m) => { setDone(""); setModel(m); }} options={options} allLabel="pick one" disabled={busy && !view} />
+        {view?.model && <span className="text-xs text-muted whitespace-nowrap" title={line === "TR" ? "A BOM's Parts # papers count as units by these lines" : `The ${LINE_WORD[line]}' papers number their parts by this map`}>{live} line{live === 1 ? "" : "s"}{picked?.orders ? ` · ${picked.orders} plan order${picked.orders === 1 ? "" : "s"}` : ""}</span>}
+        {view?.model && <TopActions><Button size="sm" variant="primary" icon={Plus} onClick={() => open({ kind: "add" })} disabled={busy}>Add a line</Button></TopActions>}
+      </LiftedBar>
+      <section className="overflow-hidden rounded-lg border" aria-label={`Parts map${view?.model ? ` ${view.model}` : ""}`}>
+        {error && <p role="alert" className="bg-bad-bg px-3 py-2 text-sm font-semibold text-bad-fg">{error}</p>}
+        {done && <p role="status" className="bg-ok-bg px-3 py-2 text-sm font-semibold text-ok-fg">{done}</p>}
+        {!view && !error && <p className="px-3 py-2 text-sm text-muted" role="status">Reading the parts maps…</p>}
         {view?.model && line==="TR" && !live && !busy && <ImportMap key={view.model} bom={view.model} saved={saved}/>}
         {view?.model && (
           <TableFrame density="own" enlarge={false} sheet={sheet}>

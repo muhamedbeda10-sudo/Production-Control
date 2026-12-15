@@ -15,7 +15,6 @@ const STATE_LABEL: Record<ShiftDayState, string> = {
   off: "Day off",
 };
 /** The legend's words on a phone, where the four must share a line. */
-const STATE_SHORT: Record<ShiftDayState, string> = { complete: "All", partial: "Part", none: "None", off: "Off" };
 
 /** The shift log's last days at a glance, at the top of the Shifts page: one
  *  cell a day — green when every department recorded, amber when some did,
@@ -38,18 +37,8 @@ export function ShiftDaysStrip({ days, dayISO }: { days: readonly ShiftCoverageD
   const counts = days.reduce((a, d) => ({ ...a, [d.state]: (a[d.state] ?? 0) + 1 }), {} as Partial<Record<ShiftDayState, number>>);
   return (
     <div className="shift-days no-print">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1.5">
-        <h2 className="!mb-0">Last {days.length} days</h2>
-        <ul className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted" aria-label="Legend">
-          {(["complete", "partial", "none", "off"] as const).map((s) => (
-            <li key={s} className="inline-flex items-center gap-1.5">
-              <span className={`shift-day-dot shift-day-${s}`} aria-hidden />
-              {/* a phone has room for a short word only; the full one is read out */}
-              <span className="max-sm:sr-only">{STATE_LABEL[s]}</span><span className="sm:hidden" aria-hidden>{STATE_SHORT[s]}</span> <span className="tabnum">{counts[s] ?? 0}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
+      {/* one thin row (Beda 15-12): the name, the day squares; the legend's counts on its hover */}
+      <h2 className="shift-days-name" title={(["complete", "partial", "none", "off"] as const).map((s) => `${STATE_LABEL[s]}: ${counts[s] ?? 0}`).join(" · ")}>Last {days.length} days</h2>
       <ol ref={row} className="shift-days-row" aria-label={`The last ${days.length} days`}>
         {days.map((d) => {
           const date = new Date(`${d.dateISO}T00:00:00Z`);

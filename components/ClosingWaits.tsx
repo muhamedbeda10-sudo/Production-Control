@@ -47,24 +47,21 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
 
   return (
     <details className="bg-surface border rounded-xl" open={waiting.length > 0}>
-      <summary className="p-2 text-sm font-extrabold cursor-pointer">
-        Finished, not on Closing yet{" "}
+      {/* the panel in plain words on its hover (Beda 12-12, #457), the Add all on the same line: no block of text (Beda 15-12) */}
+      <summary className="flex flex-wrap items-center gap-x-2 gap-y-1 p-2 text-sm font-extrabold cursor-pointer"
+        title={`The first step of closing an order on the ERP (Odoo). A transformer part counts as finished once the MTR shows it delivered, an LV panel or meter box once it is painted. Every part the Plan Tracker shows finished since ${fromDay} that is not on the Closing log yet is listed here. Add to Closing puts it on the log below, where the office types its ERP MO and ticks it Done once it is closed.`}>
+        Finished, not on Closing yet
         <span className="text-xs font-semibold text-muted">
           · {waiting.length ? `${waiting.length} order part${waiting.length === 1 ? "" : "s"} to add to the Closing log` : "nothing finished waits"} · since {fromDay}
         </span>
-      </summary>
-      <div className="px-2 pb-2 space-y-2">
-        {/* the panel in plain words (Beda 12-12, #457: "I don't understand what this is") */}
-        <p className="text-xs text-muted">
-          The first step of closing an order on the ERP (Odoo). A transformer part counts as finished once the MTR shows it delivered, an LV panel or meter box once it is painted.
-          Every part the Plan Tracker shows finished since {fromDay} that is not on the Closing log yet is listed here. <b>Add to Closing</b> puts it on the log below, where the office types its ERP MO and ticks it Done once it is closed.
-        </p>
-        <Note msg={msg} />
         {addable.length > 1 && (
-          <button type="button" className="btn btn-sm btn-primary" disabled={pending} onClick={() => add(addable)}>
+          <button type="button" className="btn btn-sm btn-primary ms-auto" disabled={pending} onClick={(e) => { e.preventDefault(); add(addable); }}>
             <ListPlus size={14} /> Add all {addable.length} to Closing
           </button>
         )}
+      </summary>
+      <div className="px-2 pb-2 space-y-2">
+        <Note msg={msg} />
         {waits.length > 0 && (
           <TableFrame enlarge={false} sheet={sheet}>
             <table className="erp-table grid-lines w-full border-collapse log-table">
