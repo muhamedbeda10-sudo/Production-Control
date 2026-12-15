@@ -5,9 +5,7 @@
 // apart, TR's week is the weekly sheet's own promise and coverage (lib/tracking/engineWeekly.ts), the stops' ranking is
 // lib/domain/downtime.ts'. Pure: the server (lib/server/weekSummary.ts) hands it the runs read.
 import { addDaysISO, weekStartISO } from "@/lib/domain/dateSlicer";
-import { formatDayShort, formatFigure, formatPercent, formatQty } from "@/lib/domain/format";
-import type { LaserUse } from "@/lib/domain/laserTimes";
-import type { PlateNeed } from "@/lib/domain/plateNeed";
+import { formatDayShort, formatPercent, formatQty } from "@/lib/domain/format";
 import { LINE_LABEL, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { TREND_WEEKS, type DowntimeCause, type MachineStopRank, type MachineTrend } from "@/lib/domain/downtime";
 import type { MgmtReport } from "./managementReport";
@@ -131,32 +129,3 @@ export function weekSummaryMarkdown(s: WeekSummary, lines: readonly ProductLine[
   return out.join("\n");
 }
 
-/** A laser's use over the week so far (lib/domain/laserTimes.ts laserUse), as the Thursday report names it. */
-export interface WeekLaser { code: string; name: string; use: LaserUse | null }
-
-/** The Thursday report's second half (#628 phase 5): each TR laser's availability and utilisation this week so far, and
- *  the plate the cutting plans still need from today on (lib/domain/plateNeed.ts), its 8 heaviest rows. Either part
- *  null = not for this person or not read. */
-export function weekAheadMarkdown(lasers: readonly WeekLaser[] | string | null, plate: PlateNeed | string | null): string {
-  const out: string[] = [];
-  if (lasers) {
-    out.push("", "**Lasers this week (transformers)**");
-    if (typeof lasers === "string") out.push(`- ${lasers}`);
-    else if (!lasers.length) out.push("- No laser with laser parameters.");
-    for (const l of typeof lasers === "string" ? [] : lasers) {
-      out.push(l.use
-        ? `- ${l.name} (${l.code}): availability ${formatPercent(l.use.availability)}, utilisation ${formatPercent(l.use.utilisation)} over ${l.use.days} usable day${l.use.days === 1 ? "" : "s"}.`
-        : `- ${l.name} (${l.code}): no usable day this week (a shift with no attendance paper, or nothing timed).`);
-    }
-  }
-  if (plate !== null) {
-    out.push("", "**Plate the cutting plans still need (transformers)**");
-    if (typeof plate === "string") out.push(`- ${plate}`);
-    else {
-      out.push(`- ${formatQty(plate.sheets)} sheets, ${formatQty(Math.round(plate.kg))} kg${plate.unread ? ` (incomplete: ${plate.unread} rows with no sheets figure)` : ""}.`);
-      for (const r of [...plate.rows].sort((a, b) => (b.kg ?? 0) - (a.kg ?? 0)).slice(0, 8)) out.push(`  - ${r.material} ${formatFigure(r.thkMm, 1)} mm ${r.size}: ${formatQty(r.sheets)} sheets${r.kg === null ? "" : `, ${formatQty(Math.round(r.kg))} kg`}`);
-      if (plate.rows.length > 8) out.push(`  - and ${plate.rows.length - 8} more (get_material_need).`);
-    }
-  }
-  return out.join("\n");
-}

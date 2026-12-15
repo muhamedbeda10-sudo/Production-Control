@@ -17,7 +17,7 @@ export type RowChange = { kind: "add" } | { kind: "edit" | "delete"; row: Librar
 
 const VERB = { add: "Add a row to", edit: "Change", delete: "Delete" } as const;
 
-/** One change of a row: the form (every cell as the file writes it), the review (each cell old -> new and any
+/** One change of a row: the form (every cell as it is written), the review (each cell old -> new and any
  *  warning), then Confirm. Nothing is written before Confirm; an edit after the review asks for it again. */
 export function RowModal({ view, change, onClose, onSaved }: { view: LibraryView; change: RowChange; onClose: () => void; onSaved: (what: string) => void }) {
   const keyAt = view.keyHeader ? view.columns.findIndex((c) => c.header === view.keyHeader) : -1;
@@ -61,7 +61,7 @@ export function RowModal({ view, change, onClose, onSaved }: { view: LibraryView
       {leaveDialog}
       <form id={formId} onSubmit={submit}>
         {change.kind !== "delete" && (
-          <ModalSection title="The row" hint={view.file ? "As the planner's file writes it: numbers with a dot, blank for none." : "Numbers with a dot, blank for none."}>
+          <ModalSection title="The row" hint="Numbers with a dot, blank for none.">
             <div className="fix-grid">
               {view.columns.map((c, i) => { const locked = change.kind === "edit" && i === keyAt; return (
                 <label key={c.header}>
@@ -103,7 +103,7 @@ export function RowModal({ view, change, onClose, onSaved }: { view: LibraryView
           </ModalSection>
         )}
         <FormError error={error} />
-        <ModalActions start={<span className="text-xs text-muted inline-flex items-center gap-1"><BookOpen size={12} aria-hidden />{view.file ?? "Read by the engine"}</span>}>
+        <ModalActions start={<span className="text-xs text-muted inline-flex items-center gap-1"><BookOpen size={12} aria-hidden />{view.group === "settings" ? "Read by the engine" : "A BoM table"}</span>}>
           <Button variant="ghost" onClick={() => guard(onClose)} disabled={pending}>Cancel</Button>
           <Button type="submit" variant={change.kind === "delete" && review ? "danger-solid" : "primary"} busy={pending}>
             {review ? (change.kind === "delete" ? "Confirm delete" : "Confirm") : "Review"}

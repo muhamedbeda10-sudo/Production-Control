@@ -6,7 +6,7 @@
 4. Not signed in -> 401 (`code: "auth"`, one sentence: `NOT_SIGNED_IN`); not allowed -> 403 (`code: "forbidden"`); a route answers `{ error, code }` (`deniedResponse` / `routeResult`), a server action `{ ok: false, error, code }` (built by `action()`, its access `{ can: action, line? }`; ADR 0035).
 5. Files follow the action that shows them: the kept papers open to whom may read the Log or record papers (`lib/server/paperRights.ts`, `lib/server/uploads.ts`).
 6. New accounts start with no screens; MB rights start empty (ADR 0009, ADR 0026).
-7. A route no person calls is gated by its caller's own proof instead, named in the access ratchet: the planner's shared key (`planningKeyOk`, ADR 0034), Meta's signature on the WhatsApp webhook (`signatureOk`, ADR 0079) and the relay's key on the WhatsApp relay (`relayKeyOk`, ADR 0079). Both WhatsApp routes then act as the person whose account carries the sending number (`actingAs`), so every tool and card meets this matrix as that person. The API's routes (`/api/v1`, ADR 0076) are gated by an account's token (`apiCall`) and act as that account the same way.
+7. A route no person calls is gated by its caller's own proof instead, named in the access ratchet: Meta's signature on the WhatsApp webhook (`signatureOk`, ADR 0079) and the relay's key on the WhatsApp relay (`relayKeyOk`, ADR 0079). Both WhatsApp routes then act as the person whose account carries the sending number (`actingAs`), so every tool and card meets this matrix as that person. The API's routes (`/api/v1`, ADR 0076) are gated by an account's token (`apiCall`) and act as that account the same way.
 8. Old gates (`requirePerm`, `hasPerm`, `canSeePath`, a tool's `tabs`, …) are moved onto the matrix in batches; a new entry point starts on it.
 
 ## Enforced by
@@ -24,7 +24,7 @@
 | `mtr.sync` | Send the MTR sheet's rows (the API's POST /api/v1/mtr, the same sync and checks as n8n's hourly call), and read the sync's runs | `/log` | `mtr.sync` | TR, LV, MB |
 | `log.read` | Read the Log: the recorded rows and their kept papers | `/log` | none | TR, LV, MB |
 | `tracker.read` | Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing) | `/tracker` | none | TR, LV, MB |
-| `planLibrary.read` | Read the planning library: models, cut parts, gaps, laser cut parameters, fin rates (Admin › Planning library) | `/admin/library` | none | TR, LV, MB |
+| `planLibrary.read` | Read the planning library: models, cut parts, gaps, fin rates, the factory settings (Admin › Planning library) | `/admin/library` | none | TR, LV, MB |
 | `planLibrary.edit` | Change the planning library: add, change or delete a row of its tables (Admin › Planning library) | `/admin/library` | `planLibrary.edit` | TR, LV, MB |
 | `plans.file` | Bring a line's monthly plan file into its plan: review, then save (the API's propose_plan_file and propose_plan_order) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
 | `plans.weekly` | Import the TR weekly delivery plan: a dry run, then the import (Orders Registry; the API's propose_weekly_plan) | `/orders` | an admin | TR, LV, MB |
@@ -36,12 +36,6 @@
 | `shifts.noProduction` | Tick or untick a department shift's No production on Shifts (the department's attendance right; the API's propose_no_production) | `/shifts` | none | TR, LV, MB |
 | `shifts.stops` | Record or end a machine stop on Shifts (the department's shift key; the API's propose_machine_stop / propose_stop_end) | `/shifts` | none | TR, LV, MB |
 | `shifts.read` | Read Shifts: the attendance and the machines' stops (the assistant's shift reads) | `/shifts` | none | TR, LV, MB |
-| `planning.read` | Open Planning (the TR cutting planner's own screens, through the app) | `/planning` | none | TR, LV, MB |
-| `planning.plan` | Plan the TR cutting week with the planner: its Manual plan (open, edit, check), and the cards that build a plan from it, change a plan's batch sizes, nest its days or plan an accepted plan again (the assistant's planner tools) | `/planning` | `planning.use` | TR, LV, MB |
-| `machinePlan.read` | Read the Machine plan (the accepted TR cutting plan, ticked by the papers) how it compares with the weekly sheet and the plate it needs (the assistant's compare_week_plans, get_material_need) | `/cutplan` | none | TR, LV, MB |
-| `machinePlan.import` | Bring a Planning plan into the Machine plan (TR), match its machines, or remove it | `/cutplan` | `cutplan.import` | TR, LV, MB |
-| `laserTimes.read` | Read how long the lasers really take: the cutting papers against the hours each laser worked, and the speed setting and handling per sheet they give (the assistant's get_laser_times) | `/admin/plant` | none | TR, LV, MB |
-| `plant.lasers` | Put a laser's speed setting and handling per sheet, as its papers give them, in Plant setup (the assistant's propose_laser_times card) | `/admin/plant` | `plant.manage` | TR, LV, MB |
 | `report.read` | Read the reports (Reports: the Dashboard and every report, their Excel and PDF; the API's get_reports, run_report) | `/reports` | none | TR, LV, MB |
 | `report.delays` | Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table | `/reports` | `report.delays` | TR, LV, MB |
 | `report.define` | Add, change, order or remove a report: its definition (the API's propose_report / propose_report_remove cards) | `/reports` | the owner only | TR, LV, MB |

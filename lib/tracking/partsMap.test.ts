@@ -13,9 +13,10 @@ const root = new URL("../../", import.meta.url);
 let inp: TrackInputs;
 beforeAll(() => { inp = JSON.parse(gunzipSync(readFileSync(new URL("tests/fixtures/tracking/inputs-2026-12-09.json.gz", root))).toString()); });
 
-/** The library's cut parts of the repo (planner/10_TX_Library/tx_cut_parts.csv), as the planner's API serves them. */
+/** The library's cut parts as they were beside the 09-12 inputs (a frozen copy of the planner's tx_cut_parts.csv: the
+ *  planner is a separate application since ADR 0110 and its file moves on). */
 function repoLibrary(): LibraryPart[] {
-  const [head, ...body] = parseCsv(readFileSync(new URL("planner/10_TX_Library/tx_cut_parts.csv", root), "utf8"));
+  const [head, ...body] = parseCsv(gunzipSync(readFileSync(new URL("tests/fixtures/tracking/tx-cut-parts-2026-12-09.csv.gz", root))).toString("utf8"));
   return body.filter((r) => r.length === head.length).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i]])) as unknown as LibraryPart);
 }
 

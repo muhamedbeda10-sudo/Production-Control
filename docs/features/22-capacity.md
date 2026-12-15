@@ -29,9 +29,8 @@ The maths is pure and tested (`lib/domain/capacity.ts`); the reads are `lib/serv
 Transformers: CF, TC, TN, CB and the set (welding, shot blast, painting; CF not painted); cut on the two Bodors, fins on the fin machine, frame angles on the Hegstar, bending on the bending presses.
 LV: USS (punched on the punches, bent, painted), single and double meter boxes (GR blanking, GF lasers, punches, the MB press, bending, painting) and FP; no welding or shot blast.
 
-## For the assistant and the planner
-`GET /api/planning/capacity` (`?kva=`) returns the Daily view; `POST /api/planning/capacity/simulate` loads orders (body: lines, planWeek, urgentOnly, mos, whatIf, whatIfFirst, startISO, days).
-Both read only, and take the planner's key or a session that sees the Capacity tab.
+## For the assistant
+The API's capacity tools read the same views (`get_capacity_day` and the rest). The cutting planner no longer reads Capacity: it is a separate application (ADR 0110).
 
 ## Seed and open data
 The migration (`20261204120000_capacity`) seeded the routes from the plant's old standard times (Manpower plan, LV standard hours: Medium), the fin machine's rates (D030: High; since #418 step 5 a rate-a-day step on the fin machine alone is costed at the Planning library's fin rate of the order's kVA, `withFinRate`, the planner's figure, and Setup says so), and the meter-box rates from the LV manufacturing plans e-mail (Medium / Low).

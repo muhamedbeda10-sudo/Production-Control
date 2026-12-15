@@ -4,7 +4,15 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-15 afternoon (dev `3fb9b90` into master: links to the removed Dashboard report)
+## 2026-12-15 afternoon (dev `6d6f18f` into master: the cutting planner is a separate application)
+
+Deploy notes: migration `20270111090000_planner_separate` drops `CutPlan`, `CutPlanLine`, `LibLaserCutParam` and eleven `Machine` columns (approved-destructive, #818): a Hostinger VPS snapshot is taken before the merge. Both images (the app and `atc-planner`). Engine figures unchanged. Server step after it: `planner.bedaaps.tech` behind Authelia and the planner keys removed (DEPLOY.md); until then the planner stays locked.
+
+### Removed
+- **The cutting planner left the app; it is a separate application**, Beda 15-12 (#818, ADR 0110, superseding ADRs 0014, 0038, 0052, 0058, 0068): no Plans / New plan / Manual / Free nesting pages, no `/planning` proxy or `/api/planning/*`, no Machine plan, laser times, plate need or week plans compared, no planner tools or cards on the API, no Laser cut parameters; Plant setup keeps a machine's code, name, place, lines and note (plan code, thickness, cutting speed, handling and rate left with the planner); the Thursday alert keeps the week so far without the lasers and plate; the BoM check keeps its map and cut-parts findings. Planning = Orders + Capacity (Capacity's fin machines = the "Fins" work); Admin › Planning library = **BoM tables** (models, cut parts, gaps, fin rates) + Factory settings. The planner runs alone on its own files (gaps and machines copied 15-12, its cut parts kept as they were: 461 of the app's had no design code; `machines.csv` now holds lines / active / speed % / handling; its SQLite migration 0012) at `planner.bedaaps.tech` behind Authelia; Beda brings data into it by Excel.
+  Deploy notes: migration `20270111090000_planner_separate` drops `CutPlan`, `CutPlanLine` (0 rows on 15-12), `LibLaserCutParam` and eleven `Machine` columns (approved-destructive, #818): a Hostinger VPS snapshot before the merge. Server (owner or the ATC Server session): DNS `planner.bedaaps.tech` -> the VPS, the domain on `atc-planner` in Coolify with the Authelia forward-auth labels the panel uses, `PLANNING_SHARED_KEY` / `ATC_APP_URL` removed from `atc-planner` and `PLANNER_INTERNAL_URL` / `PLANNING_SHARED_KEY` from `atc-app`, then redeploy both. Engine figures unchanged.
+
+## 2026-12-15 afternoon, 13:18 Riyadh (master `8371847`, dev `3fb9b90`: links to the removed Dashboard report)
 
 Deploy notes: no migration, the app only (no planner change); engine figures unchanged.
 

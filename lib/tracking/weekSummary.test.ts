@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MgmtLine, MgmtReport, MgmtRow, MgmtSummary } from "./managementReport";
-import { sheetOfWeek, summaryWeek, trendWeeks, weekAheadMarkdown, weekDays, weekSummaryMarkdown, weekSummaryOf } from "./weekSummary";
+import { sheetOfWeek, summaryWeek, trendWeeks, weekDays, weekSummaryMarkdown, weekSummaryOf } from "./weekSummary";
 import type { ProductLine } from "@/lib/domain/lines";
 
 const summary = (line: ProductLine, done: number, o: Partial<MgmtSummary> = {}): MgmtSummary => ({
@@ -87,24 +87,3 @@ describe("trendWeeks (#532)", () => {
   });
 });
 
-describe("the Thursday report's lasers and plate (#628 phase 5)", () => {
-  const use = { days: 4, workMin: 2000, stopMin: 200, busyMin: 1350, availability: 0.9, utilisation: 0.75 };
-  const plate = {
-    rows: [
-      { material: "MS HR", thkMm: 3, size: "1220 x 2440", sheets: 10, net: 8, kg: 700, days: [] },
-      { material: "GI", thkMm: 1.5, size: "1220 x 2440", sheets: 40, net: 35, kg: 1400, days: [] },
-    ],
-    sheets: 50, kg: 2100, unweighed: 0, unread: 0,
-  };
-  it("names each laser's use and the heaviest plate first", () => {
-    const md = weekAheadMarkdown([{ code: "BOD1", name: "Bodor 6 kW", use }, { code: "BOD2", name: "Bodor 3 kW", use: null }], plate);
-    expect(md).toContain("Bodor 6 kW (BOD1): availability 90%, utilisation 75% over 4 usable days.");
-    expect(md).toContain("Bodor 3 kW (BOD2): no usable day");
-    expect(md).toContain("50 sheets, 2,100 kg.");
-    expect(md.indexOf("GI 1.5 mm")).toBeLessThan(md.indexOf("MS HR 3 mm"));
-  });
-  it("leaves out what the person may not see, and says why a plate need is missing", () => {
-    expect(weekAheadMarkdown(null, null)).toBe("");
-    expect(weekAheadMarkdown(null, "No cutting plan on the machines has days from today on (Machine plan).")).toContain("- No cutting plan");
-  });
-});

@@ -7,9 +7,6 @@ import { TRACKER_TOOLS } from "./tracker";
 import { BOM_MAP_TOOLS } from "./bomMap";
 import { getTrackerSummary } from "./planning";
 import { CAPACITY_TOOLS } from "./capacity";
-import { PLANNER_TOOLS } from "./planner";
-import { PLANNER_ACTION_TOOLS } from "./plannerActions";
-import { MANUAL_PLAN_TOOLS } from "./manualPlan";
 import { FLOOR_READ_TOOLS } from "./floorReads";
 import { SHIFT_TOOLS } from "./shifts";
 import { PRODUCTION_REPORT_TOOLS } from "./productionReport";
@@ -17,8 +14,6 @@ import { MACHINE_STOP_TOOLS } from "./machineStops";
 import { WATCH_TOOLS } from "./watch";
 import { READINESS_TOOLS } from "./readiness";
 import { QUALITY_TOOLS } from "./quality";
-import { WEEK_PLAN_TOOLS } from "./weekPlans";
-import { LASER_TIME_TOOLS } from "./laserTimes";
 import { FLOOR_ACTION_TOOLS } from "./floorActions";
 import { REPORT_TOOLS } from "./reports";
 import { GUIDE_TOOLS } from "./guides";
@@ -42,9 +37,8 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   { domain: "core", tools: [queryDatabase, ...GUIDE_TOOLS, ...ADMIN_TOOLS] },
   {
     domain: "planning",
-    tools: [...TRACKER_TOOLS, ...BOM_MAP_TOOLS, ...READINESS_TOOLS, getTrackerSummary, ...CAPACITY_TOOLS, ...WEEK_PLAN_TOOLS],
+    tools: [...TRACKER_TOOLS, ...BOM_MAP_TOOLS, ...READINESS_TOOLS, getTrackerSummary, ...CAPACITY_TOOLS],
   },
-  { domain: "planner", tools: [...PLANNER_TOOLS, ...MANUAL_PLAN_TOOLS, ...PLANNER_ACTION_TOOLS, ...LASER_TIME_TOOLS] },
   {
     domain: "floor",
     tools: [...PRODUCTION_REPORT_TOOLS, ...WATCH_TOOLS, ...QUALITY_TOOLS, ...FLOOR_READ_TOOLS, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS, ...FLOOR_ACTION_TOOLS, ...REPORT_TOOLS],

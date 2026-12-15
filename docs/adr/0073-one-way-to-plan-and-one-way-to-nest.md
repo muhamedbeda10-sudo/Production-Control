@@ -1,6 +1,6 @@
 # One way to plan and one way to nest
 
-Beda 12-12 (#464, on a card, after the planner audit #461 and the W50 comparison of the methods): "there is more than one system to make the plan and more than one for the nesting; what is extra confuses us, remove it". His pick: keep the plan method Batch by model with the Manual plan, and the nesting Repeat + fill; remove the rest. Fit the nesting (ADR 0067, his later opt-in method, with ADRs 0069, 0070 and 0072 on it) stays. Where ADR 0058 and ADR 0067 say "the four methods", read Batch by model.
+Beda 12-12 (#464, on a card, after the planner audit #461 and the W50 comparison of the methods): "there is more than one system to make the plan and more than one for the nesting; what is extra confuses us, remove it". His pick: keep the plan method Batch by model with the Manual plan, and the nesting Repeat + fill; remove the rest. Fit the nesting (ADR 0067, his later opt-in method, with ADRs 0069, 0070 and 0072 on it) stays. Where ADR 0067 says "the four methods", read Batch by model.
 
 Measured on W50 before the decision: the four automatic plan methods gave the same 182 complete sets inside the week; Complete sets and Least scrap gave the same plan (0 of 422 sets differ); after nesting, Batch by model drew 340 sheets, Complete sets 339 and As file 336 (with 109 units left a partial kit). Nesting on Batch by model's plan: Operator 416 sheets, Repeat + fill 340, Full hybrid 335, Auto 339. The other methods bought nothing the plant's rules ask for, and each was a path to keep right.
 

@@ -15,7 +15,6 @@ import { commonKvaOf, dayManHours, type DayLabour, lvCapacityOrder, measuredManH
 import { boxLineOf } from "@/lib/domain/lv";
 import { getCurrentUser, hiddenTabsOf } from "./auth";
 import { getShiftHours } from "./data";
-import { planningKeyOk } from "./planningKey";
 import { engineDueDays, engineTracker, trackingInputs } from "./tracking";
 import { moKey } from "@/lib/tracking/engine";
 
@@ -58,10 +57,10 @@ export const loadCapacityModel = cache(async (): Promise<CapModel> => {
       mhPerDay: labourRows.find((l) => l.pool === pool)?.mhPerDay ?? null,
       measured: meas.get(pool) ?? null,
     })),
-    // ADR 0043 step 5: the fin machine's rate by kVA is the planning library's, as the planner reads it
+    // ADR 0043 step 5: the fin machine's rate by kVA is the planning library's; the fin machines are Plant setup's "Fins" work
     fin: finRates.length ? {
       rates: finRates.map((r) => ({ kvaMin: Number(r.kvaMin), kvaMaxExcl: r.kvaMaxExcl === null ? null : Number(r.kvaMaxExcl), unitsPerDay: Number(r.unitsPerDay) })),
-      machines: splitCodes(machines.filter((m) => m.planCode === "FIN").map((m) => m.code).join(",")),
+      machines: splitCodes(machines.filter((m) => m.center === "Fins").map((m) => m.code).join(",")),
     } : undefined,
   };
 });
@@ -165,8 +164,3 @@ export async function canSeeCapacity(): Promise<boolean> {
   return !!user && canSeePath(hiddenTabsOf(user), "/capacity");
 }
 
-/** Whether a caller of the capacity API may read it: the planner's key, or an
- *  account that sees the Capacity tab. */
-export async function capacityReader(request: Request): Promise<boolean> {
-  return planningKeyOk(request.headers.get("x-planning-key")) || canSeeCapacity();
-}

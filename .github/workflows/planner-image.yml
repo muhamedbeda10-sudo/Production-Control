@@ -20,9 +20,8 @@ name: Planner image
 # (built in the last 24 hours), only tags it :<sha> and :latest and redeploys (seconds, not ~15 min).
 # No such tag: master builds as before. A pull request's re-run of a tree already pushed builds nothing.
 #   ghcr.io/muhamedbeda10-sudo/atc-planner:tree-<key>  built and tested on a pull request, not live by itself
-# On the server it runs beside atc-app, port 8765 inside the network only,
-# with PLANNING_SHARED_KEY (same on both) and ATC_APP_URL=http://<atc-app>:3000;
-# volumes /app/97_App/data, /app/90_Plans, /app/98_Backup.
+# On the server it is a separate application (ADR 0110): planner.bedaaps.tech behind Authelia, no
+# PLANNING_SHARED_KEY, nothing read from atc-app; volumes /app/97_App/data, /app/90_Plans, /app/98_Backup.
 on:
   push:
     branches: [master]

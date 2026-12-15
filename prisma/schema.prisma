@@ -229,9 +229,8 @@ model WorkCenter {
 // same work: every laser and punch is "Cutting" (a job goes to whichever is
 // free), the fins press is "Fins", a paint line is "Line". Kept on Admin →
 // Plant setup, in its work centre (whose department and kind it carries);
-// the shift log, its machine stops and the 3D Floor read it. The rest is
-// what a plan needs to put work on it: the planning library's code for it,
-// the thicknesses it cuts and the lines it works for.
+// the shift log, its machine stops and Capacity read it, with the lines it
+// works for.
 model Machine {
   id           Int         @id @default(autoincrement())
   code         String      @unique // the plant's asset code: B4-10
@@ -243,18 +242,6 @@ model Machine {
   // Plant setup (null on a machine not placed yet)
   workCenterId Int?
   workCenter   WorkCenter? @relation(fields: [workCenterId], references: [id], onDelete: SetNull)
-  // The cutting-plan library's id for it (BOD1, PUN4, HEG) — the key a plan
-  // puts work on the machine by. Unique when set.
-  planCode     String?     @unique
-  // The thicknesses it cuts, in mm — null = not limited / not given.
-  thkMinMm     Float?
-  thkMaxMm     Float?
-  // Its cutting speed setting, in % of the parameter speed (the Bodors really run at 35) — null = 100. The planner
-  // times a laser row by the library's cut parameters x this (#493, ADR 0057).
-  cutSpeedPct  Float?
-  // Its minutes to load, unload and handle one 1220 x 2440 sheet — null = none. The planner adds sheets x this to a
-  // laser row's minutes; learned from the cutting papers, saved only once approved (#526, ADR 0068).
-  handlingMinPerSheet Float?
   // The product lines it works for (CSV of TR, LV).
   productLines String      @default("TR,LV")
   note         String?
@@ -268,14 +255,6 @@ model Machine {
   shiftHours   Float       @default(8)
   otHours      Float       @default(3)
   availPct     Float       @default(100)
-  // The planning library's figures for it (ADR 0043; were 02_Machines/machines.csv): what it is, what it makes, its
-  // rate as the plant states it ("45-50", "315") and in what, where that comes from and how sure it is.
-  kind           String?
-  products       String?
-  rate           String?
-  rateUnit       String?
-  rateSource     String?
-  rateConfidence String?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -283,7 +262,6 @@ model Machine {
   lines       WorklistMachine[]
   manualJobs  ManualJob[]
   sheetCuts   SheetCutLog[]
-  planLines   CutPlanLine[]
   paperNames  PaperMachine[]
 
   @@index([dept])
@@ -943,78 +921,6 @@ model ImportFile {
   @@index([createdAt])
 }
 
-// A cutting plan accepted in Planning (the planning app under /planning/),
-// brought in line by line so each machine sees what it cuts each day
-// (lib/domain/cutPlan.ts). One per accepted plan of the planner, by the
-// plan's file there. The planner keeps the plan; this is its copy here.
-model CutPlan {
-  id            Int             @id @default(autoincrement())
-  plannerPath   String          @unique // the plan's Excel in the planner (90_Plans/…/Cutting_Plan_TX_….xlsx)
-  // the planner's id of the accepted plan (its run): what it asks the actual cuts by. Not unique: the plan and then its
-  // nestings come in under the plan's id (ADR 0046, #429), each a row, the newest replacing the one before (#566)
-  plannerPlanId String?
-  name          String
-  title         String?
-  verdict       String? // the planner's release check line ("RELEASE OK …")
-  firstDay      DateTime // the plan's first and last day (UTC midnight, factory days)
-  lastDay       DateTime
-  // a plan is closed once a newer plan covering its days came in (replacedBy),
-  // or (before spec #124) once its cuts were sent to Planning; it stays readable
-  active        Boolean         @default(true)
-  importedBy    String?
-  importedAt    DateTime        @default(now())
-  // the actual cut units last sent back to Planning (history: there is no Send since spec #124)
-  actualsSentAt DateTime?
-  actualsSentBy String?
-  // the newer plan that took over its days: records go on that one (decision 4)
-  replacedById  Int?
-  replacedBy    CutPlan?        @relation("PlanReplaced", fields: [replacedById], references: [id], onDelete: SetNull)
-  replaces      CutPlan[]       @relation("PlanReplaced")
-  replacedAt    DateTime?
-  // per "MO|ITEM": complete units the plans it replaced put on the Daily log
-  // beyond what Planning counted when it built this one — their pieces are
-  // carried here, so this plan's Daily log counts them as written (decision 13)
-  carriedLogged Json            @default("{}")
-  updatedAt     DateTime        @updatedAt
-  lines         CutPlanLine[]
-
-  @@index([active, firstDay])
-  @@index([replacedById])
-  @@index([plannerPlanId])
-}
-
-// One line of a machine's day: the pieces of one part of an order's item,
-// cut from one sheet (thickness, material, size) on one machine.
-model CutPlanLine {
-  id          Int             @id @default(autoincrement())
-  cutPlanId   Int
-  cutPlan     CutPlan         @relation(fields: [cutPlanId], references: [id], onDelete: Cascade)
-  day         DateTime // the factory day it is planned on (UTC midnight)
-  dayLabel    String // as the plan names it ("07-Dec Mon")
-  kind        String // sheet | profile | fin
-  planMachine String // the planner's machine id (BOD1, HEG, FIN…) = Machine.planCode
-  machineId   Int? // the machine of Plant setup with that plan code (null = none has it yet)
-  machine     Machine?        @relation(fields: [machineId], references: [id], onDelete: SetNull)
-  model       String // the BOM
-  mo          String          @default("")
-  item        String // CF | TC | TN | CB …
-  part        String
-  partSize    String          @default("")
-  material    String          @default("")
-  thkMm       Float?
-  sheetSize   String          @default("")
-  units       Int             @default(0) // the units of the item these pieces are for
-  qtyPcs      Int // pieces planned (fin panels on the fin machine)
-  sheets      Float? // sheets planned (a sheet part)
-  note        String?
-  cutPcs      Int             @default(0) // pieces cut so far — the sum of its records
-  carriedPcs  Int             @default(0) // pieces cut on a plan it replaced, counted here (decision 13)
-
-  @@index([cutPlanId, day])
-  @@index([machineId, day])
-  @@index([mo, item])
-}
-
 // ---- Capacity planner (Planning → Capacity, spec #119) ----
 // What the plant can make a day at each stage, the load of a mix or of open
 // orders against it, and the bottleneck. The machines and their work centres
@@ -1194,10 +1100,9 @@ model MtrSyncRun {
   @@index([at])
 }
 
-// ---- The planning library (ADR 0043, #418): the planner's transformer library, kept here and read back by the
-// planner as its files (GET /api/planning/library; lib/domain/planLibrary.ts describes every column). `ord` keeps the
-// file's row order. Numbers are Decimal: kept to the digit as the file wrote them (a double read back through Prisma loses
-// the 17th digit, and the file must come back byte for byte). Edited on Admin -> Planning library (admins), every change in Change history.
+// ---- The planning library (ADR 0043, #418): the transformer BoM tables (lib/domain/planLibrary.ts describes every
+// column; the cutting planner keeps its own copy, ADR 0110). `ord` keeps the rows' order. Numbers are Decimal: kept to the
+// digit as they were written. Edited on Admin -> Planning library (admins), every change in Change history.
 
 /// A transformer model (BOM) the planner plans: tx_models.csv.
 model LibModel {
@@ -1256,25 +1161,6 @@ model LibGap {
   updatedAt   DateTime @updatedAt
 
   @@index([modelId])
-  @@index([ord])
-}
-
-/// A laser's own cut parameters by material class and thickness, as its Layer Setting screen shows them:
-/// laser_cut_params.csv (#493, ADR 0057). machineCode = the machine's plan code; material = Carbon | Stainless.
-model LibLaserCutParam {
-  id          Int      @id @default(autoincrement())
-  ord         Int
-  machineCode String
-  material    String
-  thkMm       Decimal
-  cutSpeedMmS Decimal
-  pierceS     Decimal?
-  source      String?
-  confidence  String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@unique([machineCode, material, thkMm])
   @@index([ord])
 }
 

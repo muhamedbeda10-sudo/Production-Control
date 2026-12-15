@@ -27,4 +27,4 @@ Keep the paper quantity visible when showing its piece count. For a row with sev
 - `tests/guards/designLint.test.ts`: ratchet of native `<select>`, unframed `<table>`, `confirm()`, hex colours, palette classes, `text-[Npx]`, `role="dialog"`, native date inputs, hand-made `pill` classes and labelled ticks.
 - Before a UI change merges: one screenshot of the changed screen (`CLAUDE.md`, How work is done).
 
-The planner's screens (`planner/97_App/web`) are built from this kit too: its tokens, the kit components and their styles are copied there by `npm run planner:copy` and a guard fails when a copy is stale (ADR 0038). Change them here, never in the planner.
+The cutting planner is a separate application (ADR 0110): its screens (`planner/97_App/web`) keep their own copy of this kit, taken 15-12, and change on their own.

@@ -20,8 +20,6 @@ export const AUDITED_BY_HAND = {
   /** A report's Excel file made (ADR 0107, #802): who, the report, its filters and the data version. No table: the file
    *  is made on asking and not kept. */
   ReportExport: [],
-  /** A cutting plan's lines, replaced as one when the plan is brought in (their counts). */
-  CutPlanLine: ["CutPlanLine"],
   /** A weekly plan replaced as one by its import (its first oven day, order and oven-day counts): no table of its own,
    *  its rows are TrackRows (ADR 0084; the old plan tables were dropped in #628 phase 4). */
   Plan: [],

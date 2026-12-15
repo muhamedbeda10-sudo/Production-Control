@@ -143,6 +143,10 @@ CREATE TABLE lib_machines (
     "notes" TEXT NOT NULL DEFAULT '',
     _ord INTEGER NOT NULL,   -- row position in the CSV file
     _fmt TEXT,               -- NULL, or JSON {q, eol} when the row is quoted / ended unlike the file
+    "lines" TEXT NOT NULL DEFAULT '',               -- 0012 (ADR 0110): what a build took from Plant setup
+    "active" TEXT NOT NULL DEFAULT '',
+    "speed_pct" TEXT NOT NULL DEFAULT '',
+    "handling_min_sheet" TEXT NOT NULL DEFAULT '',
     PRIMARY KEY ("machine_id")
 );
 CREATE UNIQUE INDEX ux_lib_machines_ord ON lib_machines(_ord);
