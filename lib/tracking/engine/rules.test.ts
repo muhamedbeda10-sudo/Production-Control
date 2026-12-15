@@ -241,7 +241,7 @@ describe("MTR items: pairs, spellings, accessories (ADR 0108)", () => {
     expect(mtrDetailsOf(pairs)!.paired).toBe(mtrDetailsOf(none)!.paired + 2); // 4 boxes on the rows, 2 units
     expect(hvOnly.result.orders).toEqual(none.result.orders);
     expect(mtrDetailsOf(hvOnly)!.paired).toBe(mtrDetailsOf(none)!.paired + 2); // waiting for its LV box
-  });
+  }, 30_000); // four full engine runs: timed out at 5 s on the CI runner
 });
 
 describe("backlog first (ADR 0049)", () => {
