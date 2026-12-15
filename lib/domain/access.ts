@@ -59,9 +59,10 @@ export const ACTIONS = {
   "machinePlan.import": { label: "Bring a Planning plan into the Machine plan (TR), match its machines, or remove it", screen: "/cutplan", key: "cutplan.import" },
   "laserTimes.read": { label: "Read how long the lasers really take: the cutting papers against the hours each laser worked, and the speed setting and handling per sheet they give (the assistant's get_laser_times)", screen: "/admin/plant" },
   "plant.lasers": { label: "Put a laser's speed setting and handling per sheet, as its papers give them, in Plant setup (the assistant's propose_laser_times card)", screen: "/admin/plant", key: "plant.manage" },
-  // ---- the Dashboard ----
-  "report.read": { label: "Read the production report (the Dashboard's figures)", screen: "/dashboard" },
-  "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on the Dashboard's orders table", screen: "/dashboard", key: "report.delays" },
+  // ---- Reports (ADR 0107) ----
+  "report.read": { label: "Read the reports (Reports: the Dashboard and every report, their Excel and PDF; the API's get_reports, run_report)", screen: "/reports" },
+  "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table", screen: "/reports", key: "report.delays" },
+  "report.define": { label: "Add, change, order or remove a report: its definition (the API's propose_report / propose_report_remove cards)", screen: "/reports", who: "owner" },
   // ---- the app's own setup (ADR 0080: the owner's Claude works these through the API too) ----
   "accounts.manage": { label: "Manage the accounts: make one, change its admin standing, keys, screens and WhatsApp number, deactivate, delete or set its password (Admin › Users & Permissions)", screen: "/admin/users", who: "owner" },
   "settings.shiftHours": { label: "Set what the plant's shifts and their overtime are worth in hours (Plant setup › Shift hours)", screen: "/admin/plant", who: "admin" },

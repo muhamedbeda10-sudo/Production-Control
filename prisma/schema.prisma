@@ -1482,3 +1482,17 @@ model ReportCopy {
   @@index([userId, kind, createdAt])
   @@index([expiresAt])
 }
+
+/// A report on Reports (ADR 0107, #802): its definition stored as data (lib/domain/reports/spec.ts, checked by
+/// checkReportSpec), one tab each in `position` order. Made, changed and removed through the API's cards, so a report
+/// changes with no release; every change in Change history.
+model ReportDef {
+  id        Int      @id @default(autoincrement())
+  slug      String   @unique // the report's word in its address: /reports/<slug>
+  title     String
+  position  Int      @default(0)
+  spec      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}

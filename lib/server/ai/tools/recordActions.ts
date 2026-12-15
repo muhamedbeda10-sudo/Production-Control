@@ -35,7 +35,7 @@ export const TEXT = (description: string, maxLength = 120) => ({ type: "string",
 const NUM = (description: string): NumberSchema => ({ type: ["number", "null"], minimum: 0, maximum: 100_000, description });
 
 /** The screens a recorded row's figures show on (refreshed once a card is approved). */
-export const TRACKING_SCREENS = ["/tracker", "/log", "/dashboard", "/trace", "/shifts", "/"] as const;
+export const TRACKING_SCREENS = ["/tracker", "/log", "/reports", "/trace", "/shifts", "/"] as const;
 
 // ---------------------------------------------------------------- reads
 

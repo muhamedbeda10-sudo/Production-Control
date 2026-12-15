@@ -1,0 +1,454 @@
+// The one gate of a report definition (ADR 0107, #802): what the API hands in is read as untrusted JSON, every key
+// known, every name from the catalogues (sources and their columns, formats, tones, chart forms, link targets, filters),
+// every text's slots a field the block's query has or a filter, and every size under REPORT_LIMITS. What passes is the
+// definition rebuilt from the known keys only, so nothing else is ever stored or read. Pure; no zod in the domain.
+
+import { CHART_FORMS } from "./charts";
+import { badParams, isLinkTarget, LINK_TARGETS } from "./links";
+import { sourceOf } from "./sources";
+import {
+  AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, PERIOD_DEFAULTS, REPORT_LIMITS as L, REPORT_SPEC_V, SLUG_RE, TILE_ICONS, TONES,
+  type Block, type ColumnSpec, type Condition, type FilterSpec, type LinkSpec, type Measure, type PageSpec, type Query, type ReportSpec, type SectionSpec,
+} from "./spec";
+import { slotsOf } from "./template";
+
+type Raw = Record<string, unknown>;
+const isObj = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v);
+const BADGE_TONES = ["success", "warning", "danger", "info", "neutral"] as const;
+/** The filter words a text may read: {$day} … */
+export const CTX_VARS = ["day", "from", "to", "shift", "shiftLabel", "month", "trackerMonth", "today", "line", "slug", "page"] as const;
+
+export type CheckResult = { ok: true; spec: ReportSpec } | { ok: false; errors: string[] };
+
+/** A definition as stored, or what is wrong with it (each finding names where). */
+export function checkReportSpec(raw: unknown): CheckResult {
+  const errors: string[] = [];
+  const err = (at: string, what: string) => { if (errors.length < 40) errors.push(`${at}: ${what}`); };
+  let size = 0;
+  try { size = JSON.stringify(raw)?.length ?? 0; } catch { return { ok: false, errors: ["The definition is not JSON."] }; }
+  if (size > L.specBytes) return { ok: false, errors: [`The definition is ${size} characters; at most ${L.specBytes}.`] };
+  if (!isObj(raw)) return { ok: false, errors: ["A definition is one JSON object."] };
+
+  const unknownKeys = (o: Raw, at: string, known: readonly string[]) => { for (const k of Object.keys(o)) if (!known.includes(k)) err(at, `unknown key "${k}"`); };
+  const text = (v: unknown, at: string, max: number = L.text, required = false): string | undefined => {
+    if (v === undefined || v === null) { if (required) err(at, "is required"); return undefined; }
+    if (typeof v !== "string") { err(at, "must be text"); return undefined; }
+    if (v.length > max) err(at, `is longer than ${max} characters`);
+    if (required && !v.trim()) err(at, "is empty");
+    return v;
+  };
+  const oneOf = <T extends string>(v: unknown, list: readonly T[], at: string, required = false): T | undefined => {
+    if (v === undefined) { if (required) err(at, `is required (one of ${list.join(", ")})`); return undefined; }
+    if (typeof v !== "string" || !(list as readonly string[]).includes(v)) { err(at, `must be one of ${list.join(", ")}`); return undefined; }
+    return v as T;
+  };
+  const bool = (v: unknown, at: string): boolean | undefined => {
+    if (v === undefined) return undefined;
+    if (typeof v !== "boolean") err(at, "must be true or false");
+    return v === true;
+  };
+  const int = (v: unknown, at: string, min: number, max: number): number | undefined => {
+    if (v === undefined) return undefined;
+    if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) { err(at, `must be a whole number ${min}–${max}`); return undefined; }
+    return v;
+  };
+  const list = (v: unknown, at: string, max: number, required = false): unknown[] => {
+    if (v === undefined) { if (required) err(at, "is required"); return []; }
+    if (!Array.isArray(v)) { err(at, "must be a list"); return []; }
+    if (v.length > max) err(at, `holds ${v.length}; at most ${max}`);
+    return v.slice(0, max);
+  };
+  const strings = (v: unknown, at: string, max: number): string[] => list(v, at, max).flatMap((x, i) => (typeof x === "string" ? [x] : (err(`${at}[${i}]`, "must be text"), [])));
+  /** A text's slots: each a field the rows have or a filter word. */
+  const slots = (t: string | undefined, fields: ReadonlySet<string>, at: string) => {
+    if (!t) return;
+    for (const s of slotsOf(t)) {
+      if (s.name.startsWith("$")) { if (!(CTX_VARS as readonly string[]).includes(s.name.slice(1))) err(at, `{${s.name}} is no filter (${CTX_VARS.map((v) => `$${v}`).join(", ")})`); }
+      else if (!fields.has(s.name)) err(at, `{${s.name}} is no field of this block's rows`);
+      if (s.format && !(FORMATS as readonly string[]).includes(s.format)) err(at, `{${s.name}|${s.format}}: no such format`);
+    }
+  };
+  const fieldIn = (f: unknown, fields: ReadonlySet<string>, at: string, required = true): string | undefined => {
+    if (f === undefined && !required) return undefined;
+    if (typeof f !== "string" || !fields.has(f)) { err(at, `"${String(f)}" is no field of this block's rows (${[...fields].slice(0, 30).join(", ")})`); return undefined; }
+    return f;
+  };
+  const link = (v: unknown, fields: ReadonlySet<string>, at: string): LinkSpec | undefined => {
+    if (v === undefined) return undefined;
+    if (!isObj(v)) { err(at, "must be an object {screen, …}"); return undefined; }
+    if (typeof v.screen !== "string" || !isLinkTarget(v.screen)) { err(at, `"screen" must be one of ${Object.keys(LINK_TARGETS).join(", ")}`); return undefined; }
+    const out: LinkSpec = { screen: v.screen };
+    for (const [k, p] of Object.entries(v)) {
+      if (k === "screen") continue;
+      if (typeof p !== "string" || p.length > 200) { err(`${at}.${k}`, "must be text of at most 200 characters"); continue; }
+      slots(p, fields, `${at}.${k}`);
+      out[k] = p;
+    }
+    if (v.screen === "row" && (typeof v.field !== "string" || !fields.has(v.field))) err(at, "a row link names the field that holds the address");
+    const own: readonly string[] = LINK_TARGETS[v.screen].params;
+    for (const k of badParams(out)) err(at, `the ${v.screen} screen takes no "${k}" (${own.join(", ") || "none"})`);
+    return out;
+  };
+
+  // ---- the query: its source, and the fields its rows have after it
+  const query = (v: unknown, at: string): { q: Query; fields: Set<string> } | null => {
+    if (!isObj(v)) { err(at, "must be an object {source, …}"); return null; }
+    unknownKeys(v, at, ["source", "where", "window", "groupBy", "measures", "sort", "limit"]);
+    const src = typeof v.source === "string" ? sourceOf(v.source) : null;
+    if (!src) { err(`${at}.source`, `must be a report source (get_report_catalog): "${String(v.source)}" is none`); return null; }
+    const cols = new Set(src.columns.map((c) => c.id));
+    const q: Query = { source: src.id };
+    const where = list(v.where, `${at}.where`, L.where).flatMap((c, i): Condition[] => {
+      const a = `${at}.where[${i}]`;
+      if (!isObj(c)) { err(a, "must be {field, op, value?}"); return []; }
+      unknownKeys(c, a, ["field", "op", "value"]);
+      const field = fieldIn(c.field, cols, `${a}.field`), op = oneOf(c.op, CONDITION_OPS, `${a}.op`, true);
+      const val = c.value;
+      const okVal = val === undefined || typeof val === "string" || typeof val === "number" || typeof val === "boolean"
+        || (Array.isArray(val) && val.length <= 50 && val.every((x) => typeof x === "string" || typeof x === "number"));
+      if (!okVal) err(`${a}.value`, "must be text, a number, true / false or a list of up to 50");
+      if (typeof val === "string") slots(val, new Set(), `${a}.value`);
+      return field && op && okVal ? [{ field, op, ...(val !== undefined ? { value: val as Condition["value"] } : {}) }] : [];
+    });
+    if (where.length) q.where = where;
+    const window = int(v.window, `${at}.window`, 1, L.window);
+    if (window !== undefined) { if (src.grain !== "period") err(`${at}.window`, `the ${src.id} source is not read by period`); else q.window = window; }
+    const groupBy = strings(v.groupBy, `${at}.groupBy`, L.groupBy).filter((f, i) => fieldIn(f, cols, `${at}.groupBy[${i}]`));
+    const measures = list(v.measures, `${at}.measures`, L.measures).flatMap((m, i): Measure[] => {
+      const a = `${at}.measures[${i}]`;
+      if (!isObj(m)) { err(a, "must be {id, agg, field?}"); return []; }
+      unknownKeys(m, a, ["id", "agg", "field", "of", "to", "label"]);
+      const id = typeof m.id === "string" && /^[A-Za-z][A-Za-z0-9]{0,30}$/.test(m.id) ? m.id : (err(`${a}.id`, "must be a short word (letters and digits)"), "");
+      const agg = oneOf(m.agg, AGGS, `${a}.agg`, true);
+      const out: Measure = { id, agg: agg ?? "sum" };
+      if (agg === "ratio") {
+        for (const k of ["of", "to"] as const) if (typeof m[k] !== "string") err(`${a}.${k}`, "a ratio names two measures of this query");
+        out.of = String(m.of); out.to = String(m.to);
+      } else if (m.field !== undefined || agg !== "count") {
+        const f = fieldIn(m.field, cols, `${a}.field`);
+        if (f) out.field = f;
+      }
+      const label = text(m.label, `${a}.label`, L.title);
+      if (label) out.label = label;
+      return id && agg ? [out] : [];
+    });
+    for (const m of measures) if (m.agg === "ratio") for (const r of [m.of, m.to]) if (!measures.some((x) => x.id === r && x.agg !== "ratio")) err(`${at}.measures.${m.id}`, `"${r}" is no measure of this query`);
+    if (groupBy.length && !measures.length) err(`${at}.groupBy`, "a grouped query needs its measures");
+    if (groupBy.length) q.groupBy = groupBy;
+    if (measures.length) q.measures = measures;
+    const fields = measures.length ? new Set([...groupBy, ...measures.map((m) => m.id)]) : cols;
+    const sort = list(v.sort, `${at}.sort`, 4).flatMap((s, i) => {
+      if (!isObj(s)) { err(`${at}.sort[${i}]`, "must be {by, desc?}"); return []; }
+      unknownKeys(s, `${at}.sort[${i}]`, ["by", "desc"]);
+      const by = fieldIn(s.by, fields, `${at}.sort[${i}].by`);
+      return by ? [{ by, ...(bool(s.desc, `${at}.sort[${i}].desc`) ? { desc: true } : {}) }] : [];
+    });
+    if (sort.length) q.sort = sort;
+    const limit = int(v.limit, `${at}.limit`, 1, L.limit);
+    if (limit) q.limit = limit;
+    return { q, fields };
+  };
+
+  const format = (v: unknown, at: string) => oneOf(v, FORMATS, at);
+  const tone = (v: unknown, at: string) => oneOf(v, TONES, at);
+
+  const column = (c: unknown, fields: Set<string>, at: string): ColumnSpec | null => {
+    if (!isObj(c)) { err(at, "must be {field, label?, …}"); return null; }
+    unknownKeys(c, at, ["field", "label", "format", "tone", "badge", "link", "sub", "empty", "hint", "meter", "screenOnly"]);
+    const field = fieldIn(c.field, fields, `${at}.field`);
+    if (!field) return null;
+    const out: ColumnSpec = { field };
+    const label = text(c.label, `${at}.label`, L.title); if (label !== undefined) out.label = label;
+    const f = format(c.format, `${at}.format`); if (f) out.format = f;
+    const t = tone(c.tone, `${at}.tone`); if (t) out.tone = t;
+    if (c.badge !== undefined) {
+      if (!isObj(c.badge)) err(`${at}.badge`, "must be {value: tone}");
+      else out.badge = Object.fromEntries(Object.entries(c.badge).slice(0, 20).flatMap(([k, b]) => {
+        const bt = oneOf(b, BADGE_TONES, `${at}.badge.${k}`);
+        return bt ? [[k, bt]] : [];
+      }));
+    }
+    const l = link(c.link, fields, `${at}.link`); if (l) out.link = l;
+    const sub = text(c.sub, `${at}.sub`, 300); slots(sub, fields, `${at}.sub`); if (sub) out.sub = sub;
+    const empty = text(c.empty, `${at}.empty`, 200); slots(empty, fields, `${at}.empty`); if (empty) out.empty = empty;
+    const hint = text(c.hint, `${at}.hint`, 400); if (hint) out.hint = hint;
+    if (bool(c.meter, `${at}.meter`)) out.meter = true;
+    if (bool(c.screenOnly, `${at}.screenOnly`)) out.screenOnly = true;
+    return out;
+  };
+
+  const ids = new Set<string>();
+  const blockId = (v: unknown, at: string): string | undefined => {
+    if (v === undefined) return undefined;
+    if (typeof v !== "string" || !/^[a-z][a-z0-9-]{0,30}$/.test(v)) { err(at, "must be a short id (lower-case letters, digits, -)"); return undefined; }
+    if (ids.has(v)) err(at, `"${v}" is used twice`);
+    ids.add(v);
+    return v;
+  };
+
+  const block = (v: unknown, at: string): Block | null => {
+    if (!isObj(v)) { err(at, "must be an object {kind, …}"); return null; }
+    const kind = oneOf(v.kind, BLOCK_KINDS, `${at}.kind`, true);
+    switch (kind) {
+      case "text": {
+        unknownKeys(v, at, ["kind", "text"]);
+        const t = text(v.text, `${at}.text`, L.text, true); slots(t, new Set(), `${at}.text`);
+        return t ? { kind, text: t } : null;
+      }
+      case "tiles": {
+        unknownKeys(v, at, ["kind", "items"]);
+        const items = list(v.items, `${at}.items`, L.tiles, true).flatMap((t, i) => {
+          const a = `${at}.items[${i}]`;
+          if (!isObj(t)) { err(a, "must be a tile"); return []; }
+          unknownKeys(t, a, ["label", "icon", "query", "value", "format", "tone", "sub", "alert", "link", "hint"]);
+          const q = query(t.query, `${a}.query`); if (!q) return [];
+          const label = text(t.label, `${a}.label`, L.title, true) ?? "";
+          slots(label, q.fields, `${a}.label`);
+          const value = fieldIn(t.value, q.fields, `${a}.value`) ?? "";
+          const tile: Extract<Block, { kind: "tiles" }>["items"][number] = { label, query: q.q, value };
+          const icon = oneOf(t.icon, TILE_ICONS, `${a}.icon`); if (icon) tile.icon = icon;
+          const f = format(t.format, `${a}.format`); if (f) tile.format = f;
+          const tn = tone(t.tone, `${a}.tone`); if (tn) tile.tone = tn;
+          const sub = text(t.sub, `${a}.sub`, 300); slots(sub, q.fields, `${a}.sub`); if (sub) tile.sub = sub;
+          if (t.alert !== undefined) {
+            if (!isObj(t.alert)) err(`${a}.alert`, "must be {when, text}");
+            else {
+              const when = text(t.alert.when, `${a}.alert.when`, 100, true), at2 = text(t.alert.text, `${a}.alert.text`, 300, true);
+              slots(when, q.fields, `${a}.alert.when`); slots(at2, q.fields, `${a}.alert.text`);
+              if (when && at2) tile.alert = { when, text: at2 };
+            }
+          }
+          const l = link(t.link, q.fields, `${a}.link`); if (l) tile.link = l;
+          const hint = text(t.hint, `${a}.hint`, 400); if (hint) tile.hint = hint;
+          return [tile];
+        });
+        return { kind, items };
+      }
+      case "table": {
+        unknownKeys(v, at, ["kind", "id", "title", "query", "columns", "pivot", "total", "search", "searchParam", "filters", "rowAction", "pageSize", "splitBy", "empty"]);
+        const q = query(v.query, `${at}.query`); if (!q) return null;
+        const out: Extract<Block, { kind: "table" }> = { kind, query: q.q, columns: [] };
+        const id = blockId(v.id, `${at}.id`); if (id) out.id = id;
+        const title = text(v.title, `${at}.title`, L.title); slots(title, new Set(), `${at}.title`); if (title) out.title = title;
+        out.columns = list(v.columns, `${at}.columns`, L.columns, !v.pivot).flatMap((c, i) => column(c, q.fields, `${at}.columns[${i}]`) ?? []);
+        if (v.pivot !== undefined) {
+          const p = v.pivot, a = `${at}.pivot`;
+          if (!isObj(p)) err(a, "must be {rows, cols, value, …}");
+          else {
+            unknownKeys(p, a, ["rows", "cols", "value", "format", "formatField", "tone", "sub", "meter", "link", "colLabel"]);
+            const rows = strings(p.rows, `${a}.rows`, 4).filter((f, i) => fieldIn(f, q.fields, `${a}.rows[${i}]`));
+            const cols = fieldIn(p.cols, q.fields, `${a}.cols`), value = fieldIn(p.value, q.fields, `${a}.value`);
+            if (!rows.length) err(`${a}.rows`, "names at least one field");
+            if (rows.length && cols && value) {
+              out.pivot = { rows, cols, value };
+              const f = format(p.format, `${a}.format`); if (f) out.pivot.format = f;
+              const ff = fieldIn(p.formatField, q.fields, `${a}.formatField`, false); if (ff) out.pivot.formatField = ff;
+              const tn = tone(p.tone, `${a}.tone`); if (tn) out.pivot.tone = tn;
+              const sub = text(p.sub, `${a}.sub`, 300); slots(sub, q.fields, `${a}.sub`); if (sub) out.pivot.sub = sub;
+              if (bool(p.meter, `${a}.meter`)) out.pivot.meter = true;
+              const l = link(p.link, q.fields, `${a}.link`); if (l) out.pivot.link = l;
+            }
+          }
+        }
+        if (v.total !== undefined) {
+          if (v.total === true || v.total === false) { if (v.total) out.total = true; }
+          else { const t = strings(v.total, `${at}.total`, L.columns); if (t.length) out.total = t; }
+        }
+        const search = strings(v.search, `${at}.search`, 8).filter((f, i) => fieldIn(f, q.fields, `${at}.search[${i}]`)); if (search.length) out.search = search;
+        if (v.searchParam !== undefined) { if (typeof v.searchParam === "string" && /^[a-z][A-Za-z0-9]{0,15}$/.test(v.searchParam)) out.searchParam = v.searchParam; else err(`${at}.searchParam`, "must be a short word"); }
+        const filters = list(v.filters, `${at}.filters`, 6).flatMap((f, i) => {
+          const a = `${at}.filters[${i}]`;
+          if (!isObj(f)) { err(a, "must be {field, label?, param?}"); return []; }
+          unknownKeys(f, a, ["field", "label", "param"]);
+          const field = fieldIn(f.field, q.fields, `${a}.field`); if (!field) return [];
+          const one: { field: string; label?: string; param?: string } = { field };
+          const label = text(f.label, `${a}.label`, L.title); if (label) one.label = label;
+          if (f.param !== undefined) { if (typeof f.param === "string" && /^[a-z][A-Za-z0-9]{0,15}$/.test(f.param)) one.param = f.param; else err(`${a}.param`, "must be a short word"); }
+          return [one];
+        });
+        if (filters.length) out.filters = filters;
+        if (v.rowAction !== undefined) {
+          if (v.rowAction !== "delayNote") err(`${at}.rowAction`, "the one row action is delayNote");
+          else if (q.q.source !== "orders" || q.q.measures) err(`${at}.rowAction`, "a delay note is typed on the orders source's own rows");
+          else out.rowAction = "delayNote";
+        }
+        const ps = int(v.pageSize, `${at}.pageSize`, 5, L.pageSize); if (ps) out.pageSize = ps;
+        const split = fieldIn(v.splitBy, q.fields, `${at}.splitBy`, false); if (split) out.splitBy = split;
+        const empty = text(v.empty, `${at}.empty`, 200); if (empty) out.empty = empty;
+        if (!out.columns.length && !out.pivot) err(at, "a table needs its columns or a pivot");
+        return out;
+      }
+      case "cards": {
+        unknownKeys(v, at, ["kind", "query", "title", "sub", "icon", "link", "badge", "stats", "meters", "notes", "links"]);
+        const q = query(v.query, `${at}.query`); if (!q) return null;
+        const f = q.fields;
+        const title = text(v.title, `${at}.title`, L.title, true) ?? ""; slots(title, f, `${at}.title`);
+        const out: Extract<Block, { kind: "cards" }> = { kind, query: q.q, title };
+        const sub = text(v.sub, `${at}.sub`, 300); slots(sub, f, `${at}.sub`); if (sub) out.sub = sub;
+        if (v.icon !== undefined) { if (v.icon === "line") out.icon = "line"; else err(`${at}.icon`, 'the one card icon is "line"'); }
+        const l = link(v.link, f, `${at}.link`); if (l) out.link = l;
+        if (v.badge !== undefined) {
+          const b = v.badge, a = `${at}.badge`;
+          if (!isObj(b)) err(a, "must be {text, when?, link?, hint?}");
+          else {
+            unknownKeys(b, a, ["text", "when", "link", "hint"]);
+            const t = text(b.text, `${a}.text`, 200, true); slots(t, f, `${a}.text`);
+            const when = text(b.when, `${a}.when`, 100); slots(when, f, `${a}.when`);
+            const bl = link(b.link, f, `${a}.link`), hint = text(b.hint, `${a}.hint`, 300); slots(hint, f, `${a}.hint`);
+            if (t) out.badge = { text: t, ...(when ? { when } : {}), ...(bl ? { link: bl } : {}), ...(hint ? { hint } : {}) };
+          }
+        }
+        out.stats = list(v.stats, `${at}.stats`, L.cardStats).flatMap((s, i) => {
+          const a = `${at}.stats[${i}]`;
+          if (!isObj(s)) { err(a, "must be {label, value, …}"); return []; }
+          unknownKeys(s, a, ["label", "value", "format", "tone", "link", "hint"]);
+          const label = text(s.label, `${a}.label`, L.title, true), value = fieldIn(s.value, f, `${a}.value`);
+          if (!label || !value) return [];
+          const st: NonNullable<typeof out.stats>[number] = { label, value };
+          const fm = format(s.format, `${a}.format`); if (fm) st.format = fm;
+          const tn = tone(s.tone, `${a}.tone`); if (tn) st.tone = tn;
+          const sl = link(s.link, f, `${a}.link`); if (sl) st.link = sl;
+          const hint = text(s.hint, `${a}.hint`, 300); if (hint) st.hint = hint;
+          return [st];
+        });
+        out.meters = list(v.meters, `${at}.meters`, 4).flatMap((m, i) => {
+          const a = `${at}.meters[${i}]`;
+          if (!isObj(m)) { err(a, "must be {label, value, …}"); return []; }
+          unknownKeys(m, a, ["label", "value", "link", "hint"]);
+          const label = text(m.label, `${a}.label`, L.title, true), value = fieldIn(m.value, f, `${a}.value`);
+          if (!label || !value) return [];
+          const ml = link(m.link, f, `${a}.link`), hint = text(m.hint, `${a}.hint`, 300);
+          return [{ label, value, ...(ml ? { link: ml } : {}), ...(hint ? { hint } : {}) }];
+        });
+        out.notes = strings(v.notes, `${at}.notes`, 4);
+        out.notes.forEach((n, i) => slots(n, f, `${at}.notes[${i}]`));
+        out.links = list(v.links, `${at}.links`, 4).flatMap((x, i) => {
+          const a = `${at}.links[${i}]`;
+          if (!isObj(x)) { err(a, "must be {text, link, when?}"); return []; }
+          unknownKeys(x, a, ["text", "link", "when"]);
+          const t = text(x.text, `${a}.text`, 200, true); slots(t, f, `${a}.text`);
+          const xl = link(x.link, f, `${a}.link`), when = text(x.when, `${a}.when`, 100); slots(when, f, `${a}.when`);
+          return t && xl ? [{ text: t, link: xl, ...(when ? { when } : {}) }] : [];
+        });
+        return out;
+      }
+      case "meters": {
+        unknownKeys(v, at, ["kind", "query", "label", "value", "text", "sub", "link", "tone"]);
+        const q = query(v.query, `${at}.query`); if (!q) return null;
+        const label = text(v.label, `${at}.label`, L.title, true) ?? ""; slots(label, q.fields, `${at}.label`);
+        const value = fieldIn(v.value, q.fields, `${at}.value`) ?? "";
+        const out: Extract<Block, { kind: "meters" }> = { kind, query: q.q, label, value };
+        for (const k of ["text", "sub"] as const) { const t = text(v[k], `${at}.${k}`, 300); slots(t, q.fields, `${at}.${k}`); if (t) out[k] = t; }
+        const l = link(v.link, q.fields, `${at}.link`); if (l) out.link = l;
+        const tn = tone(v.tone, `${at}.tone`); if (tn) out.tone = tn;
+        return out;
+      }
+      case "notes": {
+        unknownKeys(v, at, ["kind", "query", "text", "tone", "link", "empty"]);
+        const q = query(v.query, `${at}.query`); if (!q) return null;
+        const t = text(v.text, `${at}.text`, 400, true) ?? ""; slots(t, q.fields, `${at}.text`);
+        const out: Extract<Block, { kind: "notes" }> = { kind, query: q.q, text: t };
+        const tn = tone(v.tone, `${at}.tone`); if (tn) out.tone = tn;
+        const l = link(v.link, q.fields, `${at}.link`); if (l) out.link = l;
+        const empty = text(v.empty, `${at}.empty`, 200); if (empty) out.empty = empty;
+        return out;
+      }
+      case "chart": {
+        unknownKeys(v, at, ["kind", "id", "title", "form", "query", "x", "y", "series", "each", "targets", "stacked", "horizontal", "labels", "curve", "unit", "height", "link", "empty"]);
+        const q = query(v.query, `${at}.query`); if (!q) return null;
+        const form = oneOf(v.form, CHART_FORMS, `${at}.form`, true);
+        const x = fieldIn(v.x, q.fields, `${at}.x`), y = strings(v.y, `${at}.y`, 6).filter((f, i) => fieldIn(f, q.fields, `${at}.y[${i}]`));
+        if (!y.length) err(`${at}.y`, "names at least one value");
+        if (!form || !x || !y.length) return null;
+        const out: Extract<Block, { kind: "chart" }> = { kind, form, query: q.q, x, y };
+        const id = blockId(v.id, `${at}.id`); if (id) out.id = id;
+        const title = text(v.title, `${at}.title`, L.title); slots(title, new Set(), `${at}.title`); if (title) out.title = title;
+        const series = fieldIn(v.series, q.fields, `${at}.series`, false); if (series) out.series = series;
+        const each = fieldIn(v.each, q.fields, `${at}.each`, false); if (each) out.each = each;
+        const targets = list(v.targets, `${at}.targets`, L.targets).flatMap((t, i): { value?: number; field?: string; label: string }[] => {
+          const a = `${at}.targets[${i}]`;
+          if (!isObj(t)) { err(a, "must be {value | field, label}"); return []; }
+          unknownKeys(t, a, ["value", "field", "label"]);
+          const label = text(t.label, `${a}.label`, 40, true) ?? "";
+          if (typeof t.value === "number") return [{ value: t.value, label }];
+          const field = fieldIn(t.field, q.fields, `${a}.field`);
+          return field ? [{ field, label }] : [];
+        });
+        if (targets.length) out.targets = targets;
+        if (v.stacked !== undefined) { if (v.stacked === "percent" || typeof v.stacked === "boolean") { if (v.stacked) out.stacked = v.stacked; } else err(`${at}.stacked`, 'must be true, false or "percent"'); }
+        if (bool(v.horizontal, `${at}.horizontal`)) out.horizontal = true;
+        const lb = bool(v.labels, `${at}.labels`); if (lb !== undefined) out.labels = lb;
+        const curve = oneOf(v.curve, ["smooth", "linear", "step"] as const, `${at}.curve`); if (curve) out.curve = curve;
+        const unit = text(v.unit, `${at}.unit`, 20); if (unit) out.unit = unit;
+        const h = int(v.height, `${at}.height`, 120, 800); if (h) out.height = h;
+        const l = link(v.link, q.fields, `${at}.link`); if (l) out.link = l;
+        const empty = text(v.empty, `${at}.empty`, 200); if (empty) out.empty = empty;
+        return out;
+      }
+      default:
+        return null;
+    }
+  };
+
+  // ---- the definition
+  unknownKeys(raw, "definition", ["v", "title", "about", "filters", "pages"]);
+  if (raw.v !== REPORT_SPEC_V) err("v", `must be ${REPORT_SPEC_V}`);
+  const title = text(raw.title, "title", L.title, true) ?? "";
+  const about = text(raw.about, "about", L.text);
+  const kinds = new Set<string>();
+  const filters = list(raw.filters, "filters", FILTER_KINDS.length).flatMap((f, i): FilterSpec[] => {
+    const a = `filters[${i}]`;
+    if (!isObj(f)) { err(a, "must be {kind, label?, default?}"); return []; }
+    unknownKeys(f, a, ["kind", "label", "default"]);
+    const kind = oneOf(f.kind, FILTER_KINDS, `${a}.kind`, true); if (!kind) return [];
+    if (kinds.has(kind)) err(a, `${kind} is offered twice`);
+    kinds.add(kind);
+    const out: FilterSpec = { kind };
+    const label = text(f.label, `${a}.label`, 40); if (label) out.label = label;
+    if (f.default !== undefined) {
+      if (kind === "period") { const d = oneOf(f.default, PERIOD_DEFAULTS, `${a}.default`); if (d) out.default = d; }
+      else if (kind === "shift") { const d = oneOf(f.default, ["full", "day", "night"] as const, `${a}.default`); if (d) out.default = d; }
+      else err(`${a}.default`, `a ${kind} filter has no default`);
+    }
+    return [out];
+  });
+  if (kinds.has("day") && kinds.has("period")) err("filters", "a report reads one day or a period, not both");
+  const pageIds = new Set<string>();
+  let blocks = 0;
+  const pages = list(raw.pages, "pages", L.pages, true).flatMap((p, i): PageSpec[] => {
+    const a = `pages[${i}]`;
+    if (!isObj(p)) { err(a, "must be {id, title, sections}"); return []; }
+    unknownKeys(p, a, ["id", "title", "sections"]);
+    const id = typeof p.id === "string" && /^[a-z][a-z0-9-]{0,30}$/.test(p.id) ? p.id : (err(`${a}.id`, "must be a short id (lower-case letters, digits, -)"), "");
+    if (id && pageIds.has(id)) err(`${a}.id`, `"${id}" is used twice`);
+    pageIds.add(id);
+    const pt = text(p.title, `${a}.title`, 31, true) ?? ""; // an Excel sheet's name is at most 31 characters
+    if (/[\\/?*[\]:]/.test(pt)) err(`${a}.title`, "an Excel sheet's name may not hold \\ / ? * [ ] :");
+    const sections = list(p.sections, `${a}.sections`, L.sections, true).flatMap((s, j): SectionSpec[] => {
+      const b = `${a}.sections[${j}]`;
+      if (!isObj(s)) { err(b, "must be {title?, blocks}"); return []; }
+      unknownKeys(s, b, ["id", "title", "note", "span", "cols", "blocks"]);
+      const out: SectionSpec = { blocks: [] };
+      const sid = blockId(s.id, `${b}.id`); if (sid) out.id = sid;
+      const st = text(s.title, `${b}.title`, L.title); slots(st, new Set(), `${b}.title`); if (st) out.title = st;
+      const note = text(s.note, `${b}.note`, 400); slots(note, new Set(), `${b}.note`); if (note) out.note = note;
+      const span = int(s.span, `${b}.span`, 1, 5); if (span && span < 5) out.span = span;
+      const cols = int(s.cols, `${b}.cols`, 1, 3); if (cols && cols > 1) out.cols = cols;
+      out.blocks = list(s.blocks, `${b}.blocks`, L.blocks, true).flatMap((x, k) => { blocks++; return block(x, `${b}.blocks[${k}]`) ?? []; });
+      return [out];
+    });
+    return id && pt ? [{ id, title: pt, sections }] : [];
+  });
+  if (blocks > L.blocks * 3) err("pages", `holds ${blocks} blocks; at most ${L.blocks * 3}`);
+  // a day source on a period report reads its last day; a period source on a day report its one day (or its window)
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, spec: { v: REPORT_SPEC_V, title, ...(about ? { about } : {}), filters, pages } };
+}
+
+/** A report's address word and title as the API hands them in. */
+export function checkSlug(slug: unknown): string | null {
+  if (typeof slug !== "string" || !SLUG_RE.test(slug)) return "The report's word is 2–40 lower-case letters, digits or -, e.g. production-report.";
+  return RESERVED_SLUGS.includes(slug) ? `"${slug}" names the API's old report file (/api/v1/reports/${slug}.xlsx): pick another word.` : null;
+}
+/** The words the API's old report files hold (until #802's second part). */
+const RESERVED_SLUGS: readonly string[] = ["daily", "management"];

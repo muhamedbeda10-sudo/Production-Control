@@ -1,5 +1,6 @@
 "use client";
 
+import { createContext, useContext } from "react";
 import {
   type PieLabelRenderProps,
   Area, Bar, CartesianGrid, Cell, ComposedChart, LabelList, Line, Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ReferenceLine, Tooltip, XAxis, YAxis,
@@ -24,6 +25,9 @@ import {
 // draw theirs: the palette's categorical slots in order (a series keeps its
 // slot), gray for what is not the point, one value scale per chart, thin
 // marks, a tooltip on every mark, and a legend from two series up.
+
+/** A tapped category's name (a report's chart opens its rows: lib/domain/reports/run.ts hrefs); none = the marks only show. */
+export const ChartPick = createContext<((name: string) => void) | null>(null);
 
 export function AiChart({ source, streaming }: { source: string; streaming: boolean }) {
   const spec = parseAiChart(source);
@@ -112,6 +116,7 @@ function KpiRow({ spec }: { spec: AiKpiSpec }) {
 
 function XYFigure({ spec }: { spec: AiXYSpec }) {
   const [box, width] = useWidth<HTMLDivElement>();
+  const pick = useContext(ChartPick);
   const percent = spec.stacked === "percent";
   const one = spec.series.length === 1;
   const hl = new Set(spec.highlight);
@@ -181,6 +186,7 @@ function XYFigure({ spec }: { spec: AiXYSpec }) {
       <div ref={box} style={{ height }} dir="ltr">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={rows} layout={h ? "vertical" : "horizontal"} stackOffset={percent ? "expand" : undefined}
+            className={pick ? "cursor-pointer" : undefined} onClick={pick ? (e) => { if (e?.activeLabel !== undefined) pick(String(e.activeLabel)); } : undefined}
             margin={{ top: spec.labels ? 22 : 12, right: h && tipLabels ? 16 + widest : 16, left: (h ? 4 : -6) + (h && below0 ? widest : 0), bottom: spec.labels && (lines.length > 1 || (!h && below0)) ? 14 : 0 }} barGap={2}>
             <CartesianGrid stroke="var(--border)" vertical={h} horizontal={!h} />
             {h ? (
@@ -257,6 +263,7 @@ function XYFigure({ spec }: { spec: AiXYSpec }) {
 }
 
 function PieFigure({ spec }: { spec: AiPieSpec }) {
+  const pick = useContext(ChartPick);
   const s = spec.series[0];
   const rows = spec.data.map((d) => ({ name: d.name, ...d.values }));
   const total = spec.data.reduce((t, d) => t + d.values[s], 0);
@@ -276,6 +283,7 @@ function PieFigure({ spec }: { spec: AiPieSpec }) {
                 return <Tip title={String(r.name ?? "")} rows={[{ label: s, value: valueText(v, spec.unit) }, { label: "Share", value: total > 0 ? formatPercent(v / total) : "—" }]} />;
               }} />
               <Pie data={rows} dataKey={s} nameKey="name" innerRadius="58%" outerRadius="100%" stroke="var(--surface)" strokeWidth={2} isAnimationActive={false}
+                className={pick ? "cursor-pointer" : undefined} onClick={pick ? (d: { name?: unknown }) => { if (d?.name !== undefined) pick(String(d.name)); } : undefined}
                 labelLine={false} label={(p: PieLabelRenderProps) => <SliceShare {...p} ink={sliceInk(spec.data[p.index ?? 0], p.index ?? 0)} />}>
                 {spec.data.map((d, i) => <Cell key={d.name} fill={sliceColor(d, i)} />)}
               </Pie>

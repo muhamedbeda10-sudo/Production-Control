@@ -490,9 +490,11 @@ function seriesOf(raw: Raw, rows: Raw[], nameKey: string, max: number): { series
   return { series: [...new Set(series)].slice(0, max), kinds };
 }
 
+/** A row's values by series: a missing one is 0, a null one stays out (a gap: no mark, never a 0 — a report's day with no
+ *  paper, ADR 0101). */
 function rowsOf(rows: Raw[], nameKey: string, series: readonly string[], max: number): AiRow[] {
   return rows
-    .map((r) => ({ name: str(r[nameKey], 80), values: Object.fromEntries(series.map((s) => [s, num(r[s]) ?? 0])) }))
+    .map((r) => ({ name: str(r[nameKey], 80), values: Object.fromEntries(series.flatMap((s) => (r[s] === null ? [] : [[s, num(r[s]) ?? 0]]))) }))
     .filter((d) => d.name)
     .slice(0, max);
 }
