@@ -18,6 +18,11 @@ export function pcsCell(units: Cell, lefts: { q: number; nm: string }[]) {
   if (!tot) return units;
   return (isNum(units) && units > 0 ? fmtInt(units) + ' units + ' : '') + fmtInt(tot) + ' pcs'; // counts only, no part names (Beda 06-12 04:35)
 }
+// The stage whose figure the report shows for a line's `stage`: Bending reads the Cutting on a line whose bending is its
+// cutting in the report: TX (the engine's own rule, ADR 0018: its Bending is the Cutting copy already) and USS (the report
+// only, Beda 15-12, ADR 0104: the screens keep the USS bending papers). PSS and MB keep their own bending.
+const REPORT_BEND_IS_CUT: ReadonlySet<string> = new Set(['TX', 'USS']);
+export function reportStageOf(line: Cell, stage: Cell): string { return eq(stage, 'Bending') && REPORT_BEND_IS_CUT.has(str(line).toUpperCase()) ? 'Cutting' : str(stage); }
 export function lineGrp(l: Cell) { return l === 'TX' || l === 'MB' ? l : 'LV'; } // a line's section on the Pieces tab
 // ---------- aggregates used by reports ----------
 export function onLine(o: Order, ls: Cell[]) { return ls.some(function (l) { return eq(o.lineLabel, l); }); }

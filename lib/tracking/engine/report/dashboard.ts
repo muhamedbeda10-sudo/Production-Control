@@ -5,7 +5,7 @@ import { N, blank, eq, isNum, lc, stableSort, str, trimS, fmtInt, type Cell, typ
 import { fmtDM } from "../dates";
 import { LVP, MBP, SHOT, STAGES, STAGES4, TXP, planStageOf } from "../layout";
 import type { Routing } from "../../../domain/rules/routing";
-import { bandPQ, bandRows, onLine, pcsCell, pctTxt, DASH_DEL, DONE_W, dashPad } from "./format";
+import { bandPQ, bandRows, onLine, pcsCell, pctTxt, reportStageOf, DASH_DEL, DONE_W, dashPad } from "./format";
 import type { OrderStage, Order, Sums, Rows, UnitField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress, Shift, ReportDay, LogView, DashLine, DashStageShares, DashHeat, DashHeatRow, DashDelayedList, DashDelayedMo } from "../types";
 import type { InputRecords } from "../inputs/tables";
 
@@ -71,12 +71,12 @@ export function dashboardReport(ctx: DashboardReportDeps) {
       const mh = moHead(o); th[0] += mh[0]; th[1] += mh[1];
       const mine = parts.filter(function (p) { return (calcByKey[lc(o.key)] || []).some(function (c) { return eq(c.part, p); }); });
       mine.forEach(function (p, k: number) {
-        const t = stages.map(function (s, i): Cell {
-          const v = cell(o, s, p, TF); if (isNum(v)) tot[i] += v;
+        const t = stages.map(function (s0, i): Cell {
+          const s = reportStageOf(o.lineLabel, s0), v = cell(o, s, p, TF); if (isNum(v)) tot[i] += v; // USS: BEND = its CUT in the report (ADR 0104)
           const lp = piecesOn(o, s, p);
           return lp ? pcsLink(pcsCell(v, lp), ls[0], s, p, o.key) : v;
         });
-        const d = stages.map(function (s) { return cell(o, s, p, 'pcsDayEnd'); });
+        const d = stages.map(function (s) { return cell(o, reportStageOf(o.lineLabel, s), p, 'pcsDayEnd'); });
         const fgb = fgBom(o);
         const lead: Cell[] = k === 0 ? ([o.soi, detLink(o, o.mo), fgb + (ls.length > 1 ? '  ·  ' + str(o.lineLabel) : '')] as Cell[]).concat(mh) : ['', '', '', '', '', ''];
         out.push(([k === 0 ? 'P' : 'Q'] as Cell[]).concat(lead, [(label && label[p]) || p], t, d));
@@ -126,12 +126,13 @@ export function dashboardReport(ctx: DashboardReportDeps) {
     stages.forEach(function (s) {
       let done = 0, need = 0;
       const rs = str(planStageOf(s)); // MB press = the Bending slot of BODY / BOTT (planStageOf)
+      const st = function (l: Cell) { return reportStageOf(l, rs); }; // USS: the Bending row reads its Cutting (ADR 0104); PSS its own bending
       const v = items.map(function (p): Cell {
         if (tl === 'MB' && (s === 'Pressing' ? !routing.pressed('MB', p) : (s === 'Bending' && routing.pressed('MB', p)))) return '-';
-        const on = ls.filter(function (l) { return combos[lc(l + '|' + rs + '|' + p)]; }); if (!on.length) return '-';
+        const on = ls.filter(function (l) { return combos[lc(l + '|' + st(l) + '|' + p)]; }); if (!on.length) return '-';
         let q = 0, lefts: PartsProgress['left'] = [];
-        on.forEach(function (l) { q += lineShift(l, rs, p, SHF || '*'); });
-        partsProgress().forEach(function (x) { if (ls.some(function (l) { return eq(x.line, l); }) && qSh(x.q) > 0 && eq(x.stage, rs) && eq(x.part, p)) lefts = lefts.concat(x.left); });
+        on.forEach(function (l) { q += lineShift(l, st(l), p, SHF || '*'); });
+        partsProgress().forEach(function (x) { if (ls.some(function (l) { return eq(x.line, l); }) && qSh(x.q) > 0 && eq(x.stage, st(x.line)) && eq(x.part, p)) lefts = lefts.concat(x.left); });
         done += Math.min(q, N(tg) || q); need += N(tg);
         const cv = tl === 'MB' && MB_CUT_PARTS.has(lc(p)); // hinge covers / glass holders: the pieces as on the shift papers (Beda 07-12 11:04, D119); target counts boxes
         if (cv) { let pc = 0; log.forEach(function (r, i) {
