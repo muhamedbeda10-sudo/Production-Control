@@ -453,7 +453,7 @@ describe("a unit is made of its key parts (ADR 0015)", () => {
     return undefined;
   }
   for (const label of ["TX", "USS", "MB"]) {
-    it(`#797: units welding closed are cut with all their parts, the parts not key too; their late cutting paper adds nothing (${label})`, () => {
+    it(`ADR 0106 (#797): units welding closed are cut with all their parts, the parts not key too; their late cutting paper adds nothing (${label})`, () => {
       const at = closable(label);
       expect(at, `an open ${label} MO with key and secondary parts, room at cutting and welding by record`).toBeDefined();
       if (!at) return;
