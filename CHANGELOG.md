@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-15 afternoon (dev `37f1d8d`: Log without repetition)
+## 2026-12-15 afternoon, 14:57 Riyadh (master `705f9ea`, dev `37f1d8d`: Log without repetition)
 
 Deploy notes: no migration, no engine change.
 
