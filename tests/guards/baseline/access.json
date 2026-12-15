@@ -10,7 +10,6 @@
     "app/login/actions.ts": 1,
     "app/shifts/actions.ts": 1,
     "app/shifts/downtimeActions.ts": 1,
-    "app/shifts/historyActions.ts": 1,
     "app/shifts/noProductionActions.ts": 1,
     "lib/server/ai/tools/machineStops.ts": 1,
     "lib/server/ai/tools/shifts.ts": 1,
@@ -20,7 +19,6 @@
     "app/admin/plant/actions.ts": 8,
     "app/closeout/actions.ts": 1,
     "app/shifts/actions.ts": 1,
-    "app/shifts/historyActions.ts": 1,
     "lib/server/ai/tools/machineStops.ts": 1,
     "lib/server/ai/tools/tracker.ts": 1
   }

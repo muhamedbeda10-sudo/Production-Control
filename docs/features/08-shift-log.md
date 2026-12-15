@@ -4,8 +4,8 @@
 
 **Shift log** (`/shifts`) — the supervisors' page, one day at a time: every worker registered in a section (Administration → Plant → Workers), narrowed to a line, a section or a search.
 On top, the **last 30 days** at a glance, one cell a day: green when every department with people recorded, amber when some did, red when none did, grey on a Friday with nothing recorded — a cell opens its day.
-Under it, the page's one bar: the line, the day (‹ › or typed), the section, then the attendance's Record / Day-Night board switch, its search and the 📅 **Recorded days** popup.
-Its two views — Attendance and Machine stops — are the switch after the page's name in the top bar (`?view=`, `lib/domain/appNav.ts`), the day, the section and the line kept.
+Under it, the page's one bar: the line, the day (‹ › or typed), the section, then the attendance's Record / Day-Night board switch and its search (no Recorded days popup since Beda 15-12, #836: the strip and the day picker's marks show the recorded days).
+Its two views are two entries of the Log, Attendance and Machine stops (`?view=`, `lib/domain/appNav.ts`), the day, the section and the line kept; the Log's Recorded view lists no attendance rows (#836).
 The attendance table's **State** says per department and shift where its figures come from: from the papers, typed on Shifts, carried from an earlier day (the sheet's old rows only), or **production recorded, no attendance paper (counted 0)**, a warning in red with a note above the table; the Dashboard's *Workers present* tile counts those shifts and opens Shifts (ADR 0042, #402). Nothing is carried since 09-12.
 What a shift is worth (Shift hours) is set with Administration → Plant → Workers.
 Each worker gets ONE choice that says whether he came and on which shift — ☀ **Day** (07:00–16:00), 🌙 **Night** (19:00–04:00) or ✕ **Absent** — plus optional overtime (day 16:00–19:00, night 04:00–07:00 the next morning) and a note.
@@ -26,11 +26,6 @@ The **Day / Night board** lists the two shifts' people side by side by departmen
 **Save [department]** (pinned to the bottom of the screen) writes every worker in that department, including those hidden by search, section or attendance filters, and re-sums its man-hours into the department's day (`DeptDayHours`).
 Undo and Clear also affect only the chosen department.
 The **Day / Night board** still covers the whole selected line/factory for print and export.
-**Recorded days** is a table of day/night attendance, absences, man-hours and machine-stop counts for every recorded date.
-Use From/To filters, pagination or **All days**; check individual rows, a page or all matching dates across pages for bulk deletion.
-Each row opens attendance or stops for editing; the date field also opens older dates.
-Delete day (or Delete selected) removes attendance, notes, stops and daily hour totals in one transaction for the confirmed dates and departments, requiring recording permission for all of them.
-Production output and worker profiles are retained.
 Recording needs `shifts.<dept>`; viewing is free, and the save action itself refuses a worker still not set, and a row under a department the worker is not registered in (a worker moved or retired since keeps the rows already recorded).
 The assistant reads each worker's usual shift with the day (`get_shift_day`).
 The vacation rule applies to today only: the workers list keeps when a vacation ends, not when it began.
