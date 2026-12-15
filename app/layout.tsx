@@ -6,6 +6,7 @@ import "./workspace.css";
 import { AppNav } from "@/components/AppNav";
 import { TableFill } from "@/components/TableFill";
 import { TableCards } from "@/components/TableCards";
+import { TableAlign } from "@/components/TableAlign";
 import { TouchLongPress } from "@/components/TouchLongPress";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { AccessRefresh } from "@/components/AccessRefresh";
@@ -79,6 +80,7 @@ export default async function RootLayout({
           {children}
           {user && <TableFill />}
           {user && <TableCards />}
+          {user && <TableAlign />}
           {user && <ColumnOrder saved={tableOrders} />}
         </main>
         </TabAccessProvider>

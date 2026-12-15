@@ -154,6 +154,12 @@ export function Th({
   );
 }
 
+/** A plain head with its column's sort and filter (Beda 15-12: every table filters from its column heads) — for a
+ *  table whose heads need no tooltip card or unit (Th has those). */
+export function ColTh({ col, name, className, title }: { col: string; name: string; className?: string; title?: string }) {
+  return <th scope="col" className={className} title={title}>{name}<SheetButton col={col} name={name} /></th>;
+}
+
 // ---- an editable cell ----
 
 /**

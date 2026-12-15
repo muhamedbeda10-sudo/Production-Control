@@ -8,7 +8,8 @@ import { HistoryModal } from "@/components/HistoryModal";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { MovedMos } from "@/components/MovedMos";
 import { Button, Checkbox, IconButton, Input, Select } from "@/components/primitives";
-import { EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
+import { ColTh, EmptyRow, TableEmpty, TableFrame, useSheet } from "@/components/DataTable";
+import type { SheetCols } from "@/lib/domain/sheet";
 import { Badge, IconTag } from "@/components/Badge";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { CONFIDENCE_TONE, PartsMapGaps, yesNo } from "@/components/report/PartsMapGaps";
@@ -31,6 +32,12 @@ type Reviewed = Extract<Awaited<ReturnType<typeof reviewMapLine>>, { ok: true }>
 
 const lineWords = (r: { component: string; partNo: number | null; name: string }) => `${r.component} #${r.partNo ?? "?"} ${r.name}`.trim();
 const fromOf = (r: MapRowView) => (!r.app ? "Sheet" : r.source === TYPED_SOURCE ? "Typed" : "Library");
+/** The heads' sort and filter (Beda 15-12: every table filters from its column heads). */
+const MAP_COLS: SheetCols<MapRowView> = {
+  component: (r) => r.component, partNo: (r) => r.partNo, name: (r) => r.name, drawings: (r) => r.libNames.join(" / "), pcs: (r) => r.pcs,
+  key: (r) => yesNo(r.key), bent: (r) => yesNo(r.bent), confidence: (r) => r.confidence, from: fromOf,
+};
+const NO_ROWS: MapRowView[] = [];
 
 export function PartsMaps({ line, initialModel = "" }: { line: ProductLine; initialModel?: string }) {
   const [model, setModel] = useState(initialModel);
@@ -61,6 +68,7 @@ export function PartsMaps({ line, initialModel = "" }: { line: ProductLine; init
   }));
   const saved = (what: string) => { setChange(null); setDone(what); load(model); };
   const withDrawings = line === "TR"; // a TR map: each line's drawings by name (#391)
+  const sheet = useSheet(view?.rows ?? NO_ROWS, MAP_COLS);
   const open = (c: Change) => { setDone(""); setChange(c); };
 
   return (
@@ -82,14 +90,14 @@ export function PartsMaps({ line, initialModel = "" }: { line: ProductLine; init
         {!view && !error && <p className="border-t px-3 py-2 text-sm text-muted" role="status">Reading the parts maps…</p>}
         {view?.model && line==="TR" && !live && !busy && <ImportMap key={view.model} bom={view.model} saved={saved}/>}
         {view?.model && (
-          <TableFrame density="own" enlarge={false}>
+          <TableFrame density="own" enlarge={false} sheet={sheet}>
             <table className="erp-table grid-lines log-table w-full border-collapse">
               <thead>
-                <tr><th>Component</th><th>Part #</th><th>Name</th>{withDrawings && <th title="The drawings (parts) this line is, by name">Drawings</th>}<th>Pcs per unit</th><th>Key part</th><th>Bent</th><th>Confidence</th><th>From</th><th><span className="sr-only">Actions</span></th></tr>
+                <tr><ColTh col="component" name="Component" /><ColTh col="partNo" name="Part #" /><ColTh col="name" name="Name" />{withDrawings && <ColTh col="drawings" name="Drawings" title="The drawings (parts) this line is, by name" />}<ColTh col="pcs" name="Pcs per unit" /><ColTh col="key" name="Key part" /><ColTh col="bent" name="Bent" /><ColTh col="confidence" name="Confidence" /><ColTh col="from" name="From" /><th><span className="sr-only">Actions</span></th></tr>
               </thead>
               <tbody>
                 {view.rows.length === 0 && <EmptyRow span={withDrawings ? 10 : 9}><TableEmpty title="This map has no lines yet" hint={line === "TR" ? "Add its lines here, or paste the approved map above." : "Add its lines here."} /></EmptyRow>}
-                {view.rows.map((r) => {
+                {sheet.rows.map((r) => {
                   const what = lineWords(r);
                   return (
                     <tr key={r.id} className={r.voided ? "log-voided" : ""}>

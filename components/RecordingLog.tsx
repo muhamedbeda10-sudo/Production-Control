@@ -10,7 +10,8 @@ import { PaperIcon, PaperViewer } from "@/components/PaperViewer";
 import { MovedMos } from "@/components/MovedMos";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { Button, DateInput, IconButton, Select, Checkbox, Segmented } from "@/components/primitives";
-import { EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
+import { ColTh, EmptyRow, TableEmpty, TableFrame, useSheet } from "@/components/DataTable";
+import type { SheetCols } from "@/lib/domain/sheet";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { IconTag } from "@/components/Badge";
 import { LinePicker } from "@/components/LinePicker";
@@ -271,12 +272,24 @@ function RowActions({ id, title, voided, canFix, fix, what, onHistory, onChange 
   );
 }
 
-function ProductionTable({ rows, dated, files, texts, onView, canFix, empty, onHistory, onChange, counted }: RowProps<LogEntry> & { counted?: Record<number, number> }) {
+/** The heads' sort and filter of the Log's tables (Beda 15-12: every table filters from its column heads). */
+const PROD_COLS: SheetCols<LogEntry> = {
+  day: (e) => e.day, shift: (e) => e.shift, stage: (e) => e.stage, machine: (e) => e.machine, fg: (e) => e.fg, part: (e) => e.part,
+  partsNo: (e) => e.partsNo, qty: (e) => e.qty, placed: (e) => e.placed, source: (e) => e.source,
+};
+const EXTRA_COLS: SheetCols<LogEntry> = {
+  day: (e) => e.day, shift: (e) => e.shift, line: (e) => e.line, stage: (e) => e.stage, machine: (e) => e.machine, part: (e) => e.part,
+  kind: (e) => e.extra ?? "", qty: (e) => e.qty, mo: (e) => e.mo, source: (e) => e.source,
+};
+
+function ProductionTable({ rows: all, dated, files, texts, onView, canFix, empty, onHistory, onChange, counted }: RowProps<LogEntry> & { counted?: Record<number, number> }) {
+  const sheet = useSheet(all, PROD_COLS);
+  const rows = sheet.rows;
   return (
-    <TableFrame card density="own">
+    <TableFrame card density="own" sheet={sheet}>
       <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
         <thead>
-          <tr>{dated && <th>Day</th>}<th>Shift</th><th>Stage</th><th>Machine</th><th>FG · BOM</th><th>Part</th><th title="The Parts # the paper wrote (the parts map's part numbers)">Parts #</th><th title="Original paper quantity per part">Qty</th><th>Placed on</th><th>Recorded from</th><th><span className="sr-only">Actions</span></th></tr>
+          <tr>{dated && <ColTh col="day" name="Day" />}<ColTh col="shift" name="Shift" /><ColTh col="stage" name="Stage" /><ColTh col="machine" name="Machine" /><ColTh col="fg" name="FG · BOM" /><ColTh col="part" name="Part" /><ColTh col="partsNo" name="Parts #" title="The Parts # the paper wrote (the parts map's part numbers)" /><ColTh col="qty" name="Qty" title="Original paper quantity per part" /><ColTh col="placed" name="Placed on" /><ColTh col="source" name="Recorded from" /><th><span className="sr-only">Actions</span></th></tr>
         </thead>
         <tbody>
           {rows.length === 0 && <EmptyRow span={dated ? 11 : 10}><TableEmpty {...empty} /></EmptyRow>}
@@ -311,13 +324,15 @@ function ProductionTable({ rows, dated, files, texts, onView, canFix, empty, onH
 
 /** Extra work (ADR 0090): a paper's lines on no plan, kept with the paper; void / put back only (a wrong line is voided
  *  and sent again), in no figure. */
-function ExtraTable({ rows, dated, files, texts, onView, canFix, empty, onHistory, onChange }: RowProps<LogEntry>) {
+function ExtraTable({ rows: all, dated, files, texts, onView, canFix, empty, onHistory, onChange }: RowProps<LogEntry>) {
+  const sheet = useSheet(all, EXTRA_COLS);
+  const rows = sheet.rows;
   return (
-    <TableFrame card density="own">
+    <TableFrame card density="own" sheet={sheet}>
       <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
         <caption className="sr-only">Extra work: lines on no plan, kept with their paper, counted in no plan figure</caption>
         <thead>
-          <tr>{dated && <th>Day</th>}<th>Shift</th><th>Line</th><th>Stage</th><th>Machine</th><th>Item</th><th>Kind</th><th>Qty</th><th>For MO</th><th>Recorded from</th><th><span className="sr-only">Actions</span></th></tr>
+          <tr>{dated && <ColTh col="day" name="Day" />}<ColTh col="shift" name="Shift" /><ColTh col="line" name="Line" /><ColTh col="stage" name="Stage" /><ColTh col="machine" name="Machine" /><ColTh col="part" name="Item" /><ColTh col="kind" name="Kind" /><ColTh col="qty" name="Qty" /><ColTh col="mo" name="For MO" /><ColTh col="source" name="Recorded from" /><th><span className="sr-only">Actions</span></th></tr>
         </thead>
         <tbody>
           {rows.length === 0 && <EmptyRow span={dated ? 11 : 10}><TableEmpty {...empty} /></EmptyRow>}

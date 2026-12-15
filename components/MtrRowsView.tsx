@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { FilterBar, IconToggle, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { Kpi, KpiStrip, Segmented } from "@/components/primitives";
-import { EmptyRow, MoreRows, SheetButton, TableEmpty, TableFrame, useRowLimit, useSheet } from "@/components/DataTable";
+import { ColTh, EmptyRow, MoreRows, SheetButton, TableEmpty, TableFrame, useRowLimit, useSheet } from "@/components/DataTable";
 import { Badge } from "@/components/Badge";
 import { CircleSlash, GitFork, History, Scale, Truck } from "lucide-react";
 import { formatDate, formatDateTime, formatFigure, formatQty } from "@/lib/domain/format";
@@ -33,6 +33,17 @@ const COLS: SheetCols<MtrEntry> = {
 };
 
 /** A run's result in words and tone. */
+/** The runs' and the allocation's heads sort and filter (Beda 15-12: every table filters from its column heads). */
+const RUN_COLS: SheetCols<MtrRunView> = {
+  at: (r) => r.at, result: (r) => r.result, from: (r) => mtrRunFrom(r), read: (r) => r.read, added: (r) => r.added, changed: (r) => r.changed,
+  gone: (r) => r.gone, badQty: (r) => r.badQty, noDate: (r) => r.datesSkipped,
+};
+const ALLOC_COLS: SheetCols<MtrAllocRow> = {
+  soi: (r) => `${r.soi} · ${r.component}`, counted: (r) => r.counted, byModel: (r) => r.byModel, pool: (r) => r.pool, excess: (r) => r.excess,
+  orders: (r) => (r.noOrder ? "No order" : r.dests.map((d) => d.mo).join(" ")), review: (r) => r.review.length,
+};
+const NO_ALLOC: MtrAllocRow[] = [];
+
 function RunResult({ r }: { r: MtrRunView }) {
   const tone = r.result === "ok" ? "success" : r.result === "unchanged" ? "neutral" : "danger";
   const word = r.result === "ok" ? "Taken" : r.result === "unchanged" ? "No change" : r.result.startsWith("rejected:") ? `Refused: ${r.result.slice(9)}` : "Failed";
@@ -65,6 +76,7 @@ export function MtrRowsView({ rows, runs, recon, readAt, from, to, today, month,
   const period = formatPeriod(from, to);
   const split = useMemo(() => statusSplitOf(rows), [rows]);
   const last = runs[0];
+  const runSheet = useSheet(runs, RUN_COLS);
 
   return (
     <>
@@ -132,20 +144,20 @@ export function MtrRowsView({ rows, runs, recon, readAt, from, to, today, month,
           <MoreRows limit={limit} noun="MTR rows" />
         </>
       ) : (
-        <TableFrame card>
+        <TableFrame card sheet={runSheet}>
           <table className="erp-table grid-lines w-full border-collapse log-table">
             <caption className="sr-only">The MTR sync&apos;s last runs</caption>
             <thead>
               <tr>
-                <th scope="col">When</th><th scope="col">Result</th><th scope="col" className="max-sm:hidden">From</th>
-                <th scope="col">Read</th><th scope="col">Added</th><th scope="col">Changed</th><th scope="col" className="max-sm:hidden">Gone</th>
-                <th scope="col" className="max-sm:hidden" title="Rows held: a quantity that is not a number">Bad qty</th>
-                <th scope="col" className="max-sm:hidden" title="Rows left out: no date the engine can count">No date</th>
+                <ColTh col="at" name="When" /><ColTh col="result" name="Result" /><ColTh col="from" name="From" className="max-sm:hidden" />
+                <ColTh col="read" name="Read" /><ColTh col="added" name="Added" /><ColTh col="changed" name="Changed" /><ColTh col="gone" name="Gone" className="max-sm:hidden" />
+                <ColTh col="badQty" name="Bad qty" className="max-sm:hidden" title="Rows held: a quantity that is not a number" />
+                <ColTh col="noDate" name="No date" className="max-sm:hidden" title="Rows left out: no date the engine can count" />
               </tr>
             </thead>
             <tbody>
               {runs.length === 0 && <EmptyRow span={9}><TableEmpty title="The sync has not run yet" hint="n8n calls it every hour once MTR_SYNC_TOKEN is set on the server (docs/features/23-mtr-sync.md)." /></EmptyRow>}
-              {runs.map((r) => (
+              {runSheet.rows.map((r) => (
                 <tr key={r.id}>
                   <td className="tabnum whitespace-nowrap">{formatDateTime(r.at)}</td>
                   <td><RunResult r={r} />{r.message && <small className="block text-muted log-wrap">{r.message}</small>}</td>
@@ -170,22 +182,23 @@ const fig = (n: number) => formatQty(n);
 
 /** Where the engine put each project's component supply (its RULE 3 fill): the orders, by model or the project pool. */
 function AllocView({ recon }: { recon: Recon }) {
-  const limit = useRowLimit(recon?.alloc ?? []);
+  const sheet = useSheet(recon?.alloc ?? NO_ALLOC, ALLOC_COLS);
+  const limit = useRowLimit(sheet.rows);
   if (!recon) return <TableEmpty framed title="The allocation could not be worked out" hint="No production inputs yet." />;
   return (
     <>
-    <TableFrame card>
+    <TableFrame card sheet={sheet}>
       <table className="erp-table grid-lines w-full border-collapse log-table">
         <caption className="sr-only">Where the MTR supply went, through {formatDate(recon.cutoff)}</caption>
         <thead>
           <tr>
-            <th scope="col">SOI · component</th>
-            <th scope="col" title="MTR pieces counted through the cutoff">Supplied</th>
-            <th scope="col" className="max-sm:hidden" title="Lines whose MSN names a BoM of the project">By model</th>
-            <th scope="col" className="max-sm:hidden" title="Lines matching no BoM of the project: filled into its MOs in plan order">Project pool</th>
-            <th scope="col">Orders (supplied / needed)</th>
-            <th scope="col" title="What no MO of the plan needs">Excess</th>
-            <th scope="col" className="max-sm:hidden" title="Lines read by a fallback: one character away from a BoM, or no model match">Fallback lines</th>
+            <ColTh col="soi" name="SOI · component" />
+            <ColTh col="counted" name="Supplied" title="MTR pieces counted through the cutoff" />
+            <ColTh col="byModel" name="By model" className="max-sm:hidden" title="Lines whose MSN names a BoM of the project" />
+            <ColTh col="pool" name="Project pool" className="max-sm:hidden" title="Lines matching no BoM of the project: filled into its MOs in plan order" />
+            <ColTh col="orders" name="Orders (supplied / needed)" />
+            <ColTh col="excess" name="Excess" title="What no MO of the plan needs" />
+            <ColTh col="review" name="Fallback lines" className="max-sm:hidden" title="Lines read by a fallback: one character away from a BoM, or no model match" />
           </tr>
         </thead>
         <tbody>
