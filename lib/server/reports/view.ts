@@ -29,6 +29,8 @@ export interface ReportArgs {
   periodDefault: string | null;
   /** The field filters' picks (#828), by their param: a block whose rows hold the field keeps the rows of that value. */
   picks: { param: string; field: string; value: string }[];
+  /** The report's own address words as asked (its filters, slicers and page): a cross-filter link keeps them (#832). */
+  addr: string;
 }
 
 type Search = Record<string, string | string[] | undefined>;
@@ -68,7 +70,9 @@ export async function reportArgs(spec: ReportSpec, sp: Search, now = new Date())
     const param = f.param ?? f.field, value = one(sp[param]).slice(0, 200);
     return value ? [{ param, field: f.field, value }] : [];
   });
-  return { day, from, to, shift, month, line, days, months, today, importedAt: at === null ? null : new Date(at).toISOString(), missingDay, periodDefault, picks };
+  const addr = new URLSearchParams();
+  for (const k of ["day", "from", "to", "shift", "month", "line", "page", ...picks.map((p) => p.param)]) { const v = one(sp[k]); if (v) addr.set(k, v.slice(0, 200)); }
+  return { day, from, to, shift, month, line, days, months, today, importedAt: at === null ? null : new Date(at).toISOString(), missingDay, periodDefault, picks, addr: addr.toString() };
 }
 
 const SHIFT_LABEL = { full: "", day: "Day", night: "Night" } as const;
@@ -77,7 +81,7 @@ const SHIFT_LABEL = { full: "", day: "Day", night: "Night" } as const;
 export function ctxOf(a: ReportArgs, slug: string, page: string): Ctx {
   return {
     day: a.day, from: a.from, to: a.to, shift: a.shift, shiftLabel: SHIFT_LABEL[a.shift], month: a.month ?? "",
-    trackerMonth: a.month ? monthName(a.month) ?? a.month : "", today: a.today, line: a.line ?? "", slug, page,
+    trackerMonth: a.month ? monthName(a.month) ?? a.month : "", today: a.today, line: a.line ?? "", slug, page, addr: a.addr,
   };
 }
 

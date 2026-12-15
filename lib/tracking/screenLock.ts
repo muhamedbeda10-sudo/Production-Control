@@ -1,12 +1,12 @@
 // The screen lock (H5 S3): a fingerprint of the rows every screen gets from the engine, so that moving the screens'
 // adapters from positions to names (and later the engine's own shape) can prove no screen changed. For every recorded
-// day (the screens' whole-day run) it hashes the Plan Tracker rows (TR and LV), the Orders rows, the Weekly view of every
+// day (the screens' whole-day run) it hashes the Plan Tracker rows (TR and LV), the Weekly view of every
 // week, Shifts' attendance, the expected-papers strip, the Delayed MOs' extra lists, the stage warnings of the day's own
 // papers, the moved MOs of the Log, the Dashboard of the day and of every plan month, the Management report (#511), the assistant's production
 // report and Trace's paper list; once per inputs set, the Shifts days strip. Two locks of the same inputs must be equal.
 import { ENG, LOG_COLS, logLines, weeklyPlanLines, type Cell, type LogLine, type TrackInputs } from "./engine";
 import { canonical, diffHashes, sha } from "./numberLock";
-import { attendanceDays, engineAttendance, logOf, lvTrackerRows, sheetOrderRows, trTrackerRows } from "./oldTracker";
+import { attendanceDays, engineAttendance, logOf, lvTrackerRows, trTrackerRows } from "./oldTracker";
 import { engineWeeklyTracker } from "./engineWeekly";
 import { delayedExtras, expectedPapers, stageWarnings } from "./paperChecks";
 import { dashMonths, dashView } from "./dashboard";
@@ -48,7 +48,6 @@ export function takeScreenLock(inp: TrackInputs): ScreenLock {
     const tr = trTrackerRows(out), lv = lvTrackerRows(out);
     put(d, "tracker.tr", tr);
     put(d, "tracker.lv", lv);
-    put(d, "orders", [sheetOrderRows({ tr, lv }, "TR"), sheetOrderRows({ tr, lv }, "LV"), sheetOrderRows({ tr, lv }, "MB")]);
     for (const w of [null, ...weeks]) put(d, `weekly.${w ?? "now"}`, engineWeeklyTracker(weekly, tr, w, d));
     put(d, "shifts", engineAttendance(run, out, d));
     put(d, "papers", expectedPapers(out));

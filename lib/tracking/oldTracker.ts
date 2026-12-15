@@ -9,8 +9,7 @@ import { CARRIED_NOTE, lc, trimS } from "./engine/values";
 import { noAttendanceOf } from "./paperChecks";
 import { ITEMS, type Item } from "@/lib/domain/constants";
 import type { HoldView } from "@/lib/domain/hold";
-import { rowsOfLine, type LvState } from "@/lib/domain/lv";
-import type { ProductLine } from "@/lib/domain/lines";
+import type { LvState } from "@/lib/domain/lv";
 import { achievementOr, remainingOr } from "@/lib/domain/achievement";
 import { isCancelledOrder } from "@/lib/domain/trackerSummary";
 import { manHours } from "@/lib/domain/attendanceFigures";
@@ -19,7 +18,6 @@ import { mbBoxAverage, mbBoxState, mbKindOfProduct, MB_PART_ITEM, type MbKind, t
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 import type { TraceEntry } from "./placedLog";
 import type { RosterDept } from "@/lib/domain/shifts";
-import type { OrderRow } from "@/lib/domain/registryView";
 import { cellKey, cellText } from "./cells";
 import { isShotBlastStage } from "@/lib/domain/terms";
 
@@ -178,22 +176,6 @@ export function lvTrackerRows(out: TrackOutput): LvTrackerRow[] {
       status: isCancelledOrder(line.qty) || (required > 0 && complete >= required) ? "closed" : "open", hold: NO_HOLD, priority: false,
       months: [monthName(line.month)].filter((m): m is string => !!m), planWeek: null,
     };
-  }));
-}
-
-// ---------- the old Orders Registry, from the same plan rows (D212: the sheet's orders on Orders) ----------
-
-/** The Orders Registry's monthly rows of a line: the Plan Tracker's orders as the registry lists them, read only.
- *  `source` carries the plan month (the registry's Source filter becomes a Month filter); no import date. */
-export function sheetOrderRows(tracker: { tr: MasterTrackerRow[]; lv: LvTrackerRow[] }, line: ProductLine): OrderRow[] {
-  const base = { createdAt: "", updatedAt: "", planWeek: null, product: null, secItem: null, ospEncloser: 0, materialsRemarks: null, remarks: null };
-  if (line === "TR") return tracker.tr.map((r, id) => ({
-    ...base, id, mo: r.mo, soi: r.soi, urgent: r.urgent, customer: r.customer, fgCode: null, bom: r.bom, kva: r.kva, rating: r.rating,
-    planQty: r.required, colorRal: r.colorRal, source: r.months[0] ?? null,
-  }));
-  return rowsOfLine(tracker.lv, line).map((r, id) => ({
-    ...base, id, mo: r.mo, soi: r.soi, urgent: r.urgent, customer: r.customer, fgCode: r.fgCode, bom: r.bom, kva: null, rating: null,
-    planQty: r.state.required, colorRal: r.colorRal, source: r.months[0] ?? null, product: r.product, secItem: r.secItem,
   }));
 }
 

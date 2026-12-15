@@ -14,14 +14,14 @@ import type { ActionDef } from "./types";
 // A plan's Excel file through the API (#603, ADR 0076): sent first by POST /api/v1/files (its `fileId`), then brought
 // in on a card made and saved by the screens' own functions (ADR 0061), as the person, with their rights: a monthly
 // plan file of a line (TX, LV, MB) read, reviewed and saved (lib/server/planFiles.ts, reviewPlanFile / savePlanFile;
-// Plan orders left the Plan Tracker 13-12, #625), one order typed the same way (propose_plan_order), and the TR weekly delivery plan as the Orders Registry
-// imports it (importWeekly: the dry run on the card, the import on Approve). No AI reads the file (ADR 0077): it goes
+// Plan orders left the Plan Tracker 13-12, #625), one order typed the same way (propose_plan_order), and the TR weekly delivery plan (the Orders
+// screen left 15-12: the API is its only way in; importWeekly: the dry run on the card, the import on Approve). No AI reads the file (ADR 0077): it goes
 // in by its layout only.
 
 const FILE_ID = { type: "integer", minimum: 1, description: "The file's id from POST /api/v1/files (an .xlsx sent with ?name=<its file name>)." } as const;
 const LIST_MAX = 12;
 const NAME: Record<MonthlyPlan, string> = { TX: "transformer", LV: "LV panel", MB: "meter box" };
-const SCREENS = ["/tracker", "/reports", "/orders", "/trace", "/"];
+const SCREENS = ["/tracker", "/reports", "/trace", "/"];
 
 /** The account's Excel file and its bytes, or why not. */
 async function planBytes(userId: number, fileId: number): Promise<{ name: string; buffer: ArrayBuffer } | string> {
@@ -128,7 +128,7 @@ const rawOf = (i: WeeklyIn) => ({ kind: "weekly_tr", sheet: i.sheet, planNo: i.p
 
 const weeklyCard: ActionDef<WeeklyIn> = {
   name: "propose_weekly_plan", title: "Import the weekly plan", access: "plans.weekly", screens: SCREENS, line: () => "TR",
-  description: "PROPOSE importing the TR weekly delivery plan file, as Orders Registry › Weekly imports it (an admin with the plans.import key): send the .xlsx first by POST /api/v1/files?name=<its file name>; file_id is its fileId, plan_no the weekly plan's number, first_oven_day its first oven day (YYYY-MM-DD), sheet the sheet to read (left out: \"week-<plan_no>\", else the only sheet). The card is the importer's dry run: the orders and oven days it reads, the plan's orders it replaces, its warnings. The import writes the engine's weekly rows of that week, the plan's one store that the screens and the planner read (ADR 0029, ADR 0084). A file imported before goes in again only with again: true (it replaces what was changed in the app since). It changes nothing by itself: it shows the person an approval card; imported only when they tap Approve, as them.",
+  description: "PROPOSE importing the TR weekly delivery plan file, (the only way in since the Orders screen left 15-12; an admin with the plans.import key): send the .xlsx first by POST /api/v1/files?name=<its file name>; file_id is its fileId, plan_no the weekly plan's number, first_oven_day its first oven day (YYYY-MM-DD), sheet the sheet to read (left out: \"week-<plan_no>\", else the only sheet). The card is the importer's dry run: the orders and oven days it reads, the plan's orders it replaces, its warnings. The import writes the engine's weekly rows of that week, the plan's one store that the screens and the planner read (ADR 0029, ADR 0084). A file imported before goes in again only with again: true (it replaces what was changed in the app since). It changes nothing by itself: it shows the person an approval card; imported only when they tap Approve, as them.",
   schema: {
     type: "object", additionalProperties: false, required: ["file_id", "plan_no", "first_oven_day"],
     properties: {
@@ -155,7 +155,7 @@ const weeklyCard: ActionDef<WeeklyIn> = {
     const warnings = r.warnings ?? [];
     return {
       title: `Import weekly plan ${p.planNo} from ${got.name}`,
-      summary: `${PLAN_KIND_LABEL[p.kind]} ${p.planNo} from its first oven day ${p.startDate}, sheet "${r.sheetName ?? p.sheet}", as the Orders Registry imports it, by the person through the API.${prior ? ` Imported before (${prior}): this replaces what was changed in the app since.` : ""}`,
+      summary: `${PLAN_KIND_LABEL[p.kind]} ${p.planNo} from its first oven day ${p.startDate}, sheet "${r.sheetName ?? p.sheet}", by the person through the API.${prior ? ` Imported before (${prior}): this replaces what was changed in the app since.` : ""}`,
       changes: [
         { label: "Orders read", after: String(r.orderCount ?? 0) },
         { label: "Oven days read", after: String(r.scheduleCount ?? 0) },

@@ -39,7 +39,7 @@ describe("describe_tables", () => {
     expect(r.text).toContain('No table of that name: "Nope"');
   });
   it("never describes a table closed to the person", async () => {
-    const r = await describeTablesTool.run({ tables: ["CapItem"] }, { ...ctx, hidden: new Set(["capacity"]) });
+    const r = await describeTablesTool.run({ tables: ["CloseoutEntry"] }, { ...ctx, hidden: new Set(["closeout"]) });
     expect(r.ok).toBe(false);
     expect(r.text).not.toContain("<table_definition");
     expect(r.text).toContain("Not opened for this person");

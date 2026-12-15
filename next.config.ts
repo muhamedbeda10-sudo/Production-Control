@@ -65,8 +65,11 @@ const nextConfig: NextConfig = {
       { source: "/analytics", destination: "/tracker", permanent: false },
       // the Material tab and the 🧱 left the app (Beda 11-12, #397); their records stay in the database
       { source: "/material", destination: "/tracker", permanent: false },
-      // the old plan import page (its import lives on Orders' Weekly view and the Plan Tracker's Plan orders, #416)
-      { source: "/import", destination: "/orders", permanent: false },
+      // the old plan import page, the Orders Registry and Capacity (Beda 15-12: orders and plans come in through the API's
+      // cards and are followed on the Plan Tracker; Capacity is gone): their bookmarks open the Plan Tracker
+      { source: "/import", destination: "/tracker", permanent: false },
+      { source: "/orders/:path*", destination: "/tracker", permanent: false },
+      { source: "/capacity/:path*", destination: "/tracker", permanent: false },
       // Feature flags left the app (Beda 15-12): switched on the API's card; the owner's screens are Users
       { source: "/admin/flags", destination: "/admin/users", permanent: false },
       // the planner is a separate application since 15-12 (ADR 0110): its old addresses here, and the Machine plan, open the app

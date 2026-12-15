@@ -1,5 +1,6 @@
 import "server-only";
 import { checkReportSpec, checkSlug } from "@/lib/domain/reports/check";
+import { scheduleTimes } from "@/lib/domain/reports/presets";
 import { reportCatalog } from "@/lib/domain/reports/guide";
 import type { BlockView } from "@/lib/domain/reports/run";
 import type { ReportSpec } from "@/lib/domain/reports/spec";
@@ -44,6 +45,19 @@ export const getReports: ReadTool<{ slug?: string }> = {
     const all = await listReports();
     return json(all.map(({ spec, ...r }) => ({ ...r, pages: spec?.pages.map((p) => p.title) ?? [] })));
   }, "read the reports"),
+};
+
+export const getReportSchedules: ReadTool<Record<string, never>> = {
+  kind: "read", name: "get_report_schedules", title: "Reading the reports' send times", access: "report.read",
+  description: "The reports' files that go out by themselves (#832, a report definition's `schedules`, set with propose_report): per schedule the report, how often (day = every day but Friday, week on its weekday, month on its day) and its Riyadh time, where it goes (whatsapp, email), its note, its last moment at or before now and its next (UTC ISO), and `file` = the API address of its Excel file for the last moment (GET it with the token). The sender (Hermes) sends each schedule once per lastAt and keeps what it sent.",
+  schema: { type: "object", additionalProperties: false, properties: {} },
+  run: guarded(async (_i, ctx) => {
+    const all = await listReports();
+    return json(all.flatMap((r) => (r.spec?.schedules ?? []).map((s, n) => {
+      const t = scheduleTimes(r.spec!, s, ctx.now);
+      return { slug: r.slug, title: r.title, n, ...s, lastAt: t.lastAt, nextAt: t.nextAt, file: `/api/v1/reports/${r.slug}.xlsx${t.query ? `?${t.query}` : ""}` };
+    })));
+  }, "read the reports' send times"),
 };
 
 const ROWS = 30, POINTS = 40;
@@ -177,4 +191,4 @@ const removeCard: ActionDef<{ slug: string }> = {
   },
 };
 
-export const REPORT_TOOLS = [getReportCatalog, getReports, runReport, proposeTool(reportCard), proposeTool(removeCard)] as const;
+export const REPORT_TOOLS = [getReportCatalog, getReports, getReportSchedules, runReport, proposeTool(reportCard), proposeTool(removeCard)] as const;

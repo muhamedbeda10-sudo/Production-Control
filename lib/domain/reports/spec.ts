@@ -63,6 +63,8 @@ export interface ColumnSpec {
   /** A badge per value (status words): value → tone. */
   badge?: Record<string, "success" | "warning" | "danger" | "info" | "neutral">;
   link?: LinkSpec;
+  /** A tapped cell sets this slicer (a field filter's param) to its value for the whole report (#832); in place of `link`. */
+  pick?: string;
   /** A smaller line under the value (a template). */
   sub?: string;
   /** Its width in the Excel file, in characters (else measured from its values). */
@@ -98,7 +100,9 @@ export interface TableBlock {
   /** Rows × columns of one value: rows by `rows`, a column per value of `cols` (in the order met), `value` in the cells. */
   pivot?: { rows: string[]; cols: string; value: string; format?: Format; formatField?: string; tone?: Tone; sub?: string; meter?: boolean; link?: LinkSpec; colLabel?: string;
     /** Fields of the row shown after the value columns (its group's first row: a department's target and achievement), drawn as `columns` name them. */
-    after?: string[] };
+    after?: string[];
+    /** Colouring rules over all the value cells as one range: a scale makes a heat map (#832). */
+    rules?: CellRule[] };
   /** A Total row: the sum of the named number columns (all number columns when true). */
   total?: boolean | string[];
   /** The fields the search box looks in (the address's ?q=, or `searchParam`). */
@@ -140,6 +144,8 @@ export interface TileSpec {
   /** Its change against the recorded day before (offset -1) or the period of the same length before, an arrow coloured
    *  by the way that is better (#828). */
   compare?: { offset?: number; label?: string; better?: "up" | "down" };
+  /** A small line of the same figure over its last `points` days (or periods), oldest first, ending on this one (#832). */
+  spark?: { points?: number; accent?: Accent };
 }
 /** Tiles: one joined strip (the default) or separate cards. */
 export interface TilesBlock { kind: "tiles"; items: TileSpec[]; style?: "strip" | "cards"; tab?: string }
@@ -175,6 +181,9 @@ export interface ChartBlock {
   colors?: Accent[];
   /** A tapped category opens this (the day's papers). */
   link?: LinkSpec;
+  /** A tapped category sets this slicer (a field filter's param) to it for the whole report, a second tap clears it
+   *  (cross-filtering, #832); in place of `link`. */
+  pick?: string;
   empty?: string;
   tab?: string;
 }
@@ -231,6 +240,27 @@ export interface ReportSpec {
   look?: ReportLook;
   filters: FilterSpec[];
   pages: PageSpec[];
+  /** Saved filter sets (#832): a named pick of the filters and slicers, one tap away beside them. */
+  presets?: PresetSpec[];
+  /** When its Excel file goes out by itself (#832): read by Hermes over the API, which sends it on. */
+  schedules?: ScheduleSpec[];
+}
+
+/** A saved filter set: its name and what it picks (a period by its quick pick, so it moves with the days). */
+export interface PresetSpec {
+  name: string; period?: (typeof PERIOD_DEFAULTS)[number]; shift?: "full" | "day" | "night"; line?: ProductLine; month?: string; page?: string;
+  /** Slicers by their param. */
+  picks?: Record<string, string>;
+}
+
+export const SCHEDULE_EVERY = ["day", "week", "month"] as const;
+export const WEEKDAYS = ["sat", "sun", "mon", "tue", "wed", "thu", "fri"] as const;
+export const SEND_TO = ["whatsapp", "email"] as const;
+/** A report's file sent by itself: every working day, week (on its weekday) or month (on its day), at a Riyadh time, for
+ *  a period by its quick pick (yesterday by default), with a saved filter set's picks when named. */
+export interface ScheduleSpec {
+  every: (typeof SCHEDULE_EVERY)[number]; at: string; weekday?: (typeof WEEKDAYS)[number]; monthDay?: number;
+  period?: (typeof PERIOD_DEFAULTS)[number]; preset?: string; to: (typeof SEND_TO)[number][]; note?: string;
 }
 
 /** A stored report: its address word, its place among the tabs and its definition. */
@@ -239,7 +269,7 @@ export interface ReportDef { slug: string; title: string; position: number; spec
 /** What a definition may hold at most: a page stays fast and its file stays light. */
 export const REPORT_LIMITS = {
   pages: 12, sections: 24, blocks: 40, columns: 40, measures: 24, where: 16, groupBy: 6, tiles: 12, cardStats: 8, targets: 3,
-  limit: 5000, pageSize: 500, window: 31, periodDays: 31, text: 2000, title: 80, slug: 40, specBytes: 200_000,
+  limit: 5000, pageSize: 500, window: 31, periodDays: 31, text: 2000, title: 80, slug: 40, specBytes: 200_000, sparkPoints: 14, presets: 12, schedules: 6,
 } as const;
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/;

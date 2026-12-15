@@ -28,8 +28,8 @@ export interface AuditActor {
 /** The trigger tables: every table a migration gives the audit_rows trigger (`audit_table(...)`) and that still exists.
  *  The one list of them: tests/auditCoverage.test.ts fails when it and the migrations differ (docs/audit-log.md). */
 export const AUDITED_TABLES = [
-  "AiAction", "AppState", "CapItem", "CapLabour", "CapScenario", "CapStep", "CloseoutEntry", "CloseoutNote",
-  "LibBomRoute", "LibComponent", "LibCutPart", "LibFinRate", "LibGap", "LibModel", "LibMtrItem", "LibRouting", "LineTarget", "Machine", "MachineDowntime",
+  "AiAction", "AppState", "CloseoutEntry", "CloseoutNote",
+  "LibBomRoute", "LibComponent", "LibCutPart", "LibGap", "LibModel", "LibMtrItem", "LibRouting", "LineTarget", "Machine", "MachineDowntime",
   "PaperMachine", "PlantDept", "PlantDeptPaper", "ReportDef", "Settings",
   "Site", "User", "WaitingPaper", "WhatsAppMessage", "WorkCenter",
 ] as const;

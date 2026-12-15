@@ -25,6 +25,25 @@ const ICON: Record<TileIcon, ComponentType<{ size?: number; className?: string }
 const Go = ({ href, className, children, title, style }: { href?: string; className?: string; children: ReactNode; title?: string; style?: CSSProperties }) =>
   href ? <Link prefetch={false} href={href} className={className} title={title} style={style}>{children}</Link> : <div className={className} title={title} style={style}>{children}</div>;
 
+/** A tile's small line (#832): its points scaled to their own range, the last one dotted; a day with nothing read is a gap. */
+function Spark({ v, color }: { v: (number | null)[]; color?: string }) {
+  const nums = v.filter((n): n is number => n !== null);
+  if (nums.length < 2) return null;
+  const lo = Math.min(...nums), hi = Math.max(...nums), W = 96, H = 22, step = W / (v.length - 1);
+  const y = (n: number) => (hi === lo ? H / 2 : H - 2 - ((n - lo) / (hi - lo)) * (H - 4));
+  const runs: string[] = [];
+  let cur = "";
+  v.forEach((n, i) => { if (n === null) { if (cur) runs.push(cur); cur = ""; } else cur += `${cur ? "L" : "M"}${Math.round(i * step * 10) / 10},${Math.round(y(n) * 10) / 10}`; });
+  if (cur) runs.push(cur);
+  const last = v.at(-1);
+  return (
+    <svg className="report-spark" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden style={{ color }}>
+      {runs.map((d, i) => <path key={i} d={d} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" />)}
+      {last !== null && last !== undefined && <circle cx={W} cy={y(last)} r={2.2} fill="currentColor" />}
+    </svg>
+  );
+}
+
 function Tile({ t }: { t: TileView }) {
   const Icon = t.icon ? ICON[t.icon] : null;
   return (
@@ -38,6 +57,7 @@ function Tile({ t }: { t: TileView }) {
           {t.d.way > 0 ? <ArrowUpRight size={13} aria-hidden /> : t.d.way < 0 ? <ArrowDownRight size={13} aria-hidden /> : <Minus size={13} aria-hidden />}
           <span className="tabnum">{t.d.t}</span><span className="font-normal text-muted">{t.d.label}</span>
         </div>}
+        {t.sp && <Spark v={t.sp.v} color={accentColor(t.sp.accent ?? "brand")} />}
       </Kpi>
     </Go>
   );
