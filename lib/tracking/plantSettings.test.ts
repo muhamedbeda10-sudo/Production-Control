@@ -19,6 +19,11 @@ describe("the plant's settings through Plant setup's and the library's tables (A
     expect([...t.perUnit].sort((a, b) => key(a).localeCompare(key(b)))).toEqual(s.perUnit.filter((u) => typeof u.perUnit === "number").sort((a, b) => key(a).localeCompare(key(b))));
   });
 
+  it("an MTR item's pair part comes back (ADR 0108)", () => {
+    const s = { ...base.settings, mtrItems: [...base.settings.mtrItems, { item: "hv cable box", part: "Cable Box", set: "HV" }] };
+    expect(settingsOfTables(tablesOfSettings(s)).mtrItems).toEqual(s.mtrItems);
+  });
+
   it("the engine's result is the same on every recorded day of the fixture", () => {
     const days = ENG.logDays(base).slice(0, 3);
     for (const rd of days) {

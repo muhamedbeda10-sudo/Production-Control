@@ -219,14 +219,15 @@ function ReconView({ recon }: { recon: Recon }) {
       <KpiStrip label={`MTR balance · through ${formatDate(recon.cutoff)}`}>
         <Kpi label="On the rows" value={fig(b.onRows)} hint="Pieces on the sheet's live rows dated through the cutoff" />
         <Kpi label="Product not mapped" value={fig(b.unmapped)} hint="No Planning library MTR item maps the product to a component: counted nowhere" tone={b.unmapped ? "text-warn-fg" : ""} />
-        <Kpi label="Counted" value={fig(b.counted)} hint="On the rows less not mapped" />
+        <Kpi label="Accessories" value={fig(b.accessory)} hint="Items marked Accessory on MTR items: no plan component, counted on nothing" />
+        <Kpi label="Counted" value={fig(b.counted)} hint="On the rows less not mapped, accessories and the pairs' other boxes (an HV + an LV cable box = one Cable Box)" />
         <Kpi label="Allocated to orders" value={fig(b.allocated)} />
         <Kpi label="Excess" value={fig(b.excess)} hint="More than the project's MOs need" tone={b.excess ? "text-warn-fg" : ""} />
         <Kpi label="No order" value={fig(b.noOrder)} hint="A project + component no TR order of the plan has" tone={b.noOrder ? "text-warn-fg" : ""} />
         <Kpi label="Unexplained" value={fig(b.unexplained)} hint="Counted − allocated − excess − no order: 0 when the fill holds" tone={b.unexplained ? "text-bad-fg" : ""} />
       </KpiStrip>
       <p className="text-xs text-muted text-center">
-        {fig(b.onRows)} on the rows = {fig(b.unmapped)} not mapped + {fig(b.counted)} counted; {fig(b.counted)} counted = {fig(b.allocated)} allocated + {fig(b.excess)} excess + {fig(b.noOrder)} no order + {fig(b.unexplained)} unexplained.
+        {fig(b.onRows)} on the rows = {fig(b.unmapped)} not mapped + {fig(b.accessory)} accessories + {fig(b.paired)} in pairs + {fig(b.counted)} counted; {fig(b.counted)} counted = {fig(b.allocated)} allocated + {fig(b.excess)} excess + {fig(b.noOrder)} no order + {fig(b.unexplained)} unexplained.
         {b.textQty || b.noDate ? ` Not on the rows at all: ${b.textQty} rows with a quantity that is not a number, ${b.noDate} with a date that is not a day.` : ""}
       </p>
       <KpiStrip label="Ready against Done · every stored row">

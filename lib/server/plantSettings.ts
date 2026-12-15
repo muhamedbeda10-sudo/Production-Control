@@ -20,7 +20,7 @@ export async function plantSettingsRows(db: Db = prisma): Promise<PlantSettingsR
     db.paperMachine.findMany({ select: { name: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     db.lineTarget.findMany({ select: { line: true, perDay: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { line: "asc" }] }),
     db.libComponent.findMany({ select: { line: true, name: true, perUnit: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
-    db.libMtrItem.findMany({ select: { item: true, component: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
+    db.libMtrItem.findMany({ select: { item: true, component: true, setPart: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     db.libBomRoute.findMany({ select: { bom: true, component: true, mo: true, decided: true }, orderBy: { id: "asc" } }),
     db.libRouting.findMany({ select: { line: true, component: true, partNo: true, step: true, stage: true, machines: true, finish: true, note: true }, orderBy: [{ line: "asc" }, { component: "asc" }, { step: "asc" }, { id: "asc" }] }),
   ]);

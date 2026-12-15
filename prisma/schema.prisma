@@ -1420,7 +1420,9 @@ model LibComponent {
 model LibMtrItem {
   id        Int      @id @default(autoincrement())
   item      String   @unique
-  component String
+  component String // 'Accessory' = no plan component (ADR 0108)
+  /// The pair part (HV, LV …): items of one component with a pair part make one unit together; '' = the whole component (ADR 0108)
+  setPart   String   @default("")
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

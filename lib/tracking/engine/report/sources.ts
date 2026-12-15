@@ -2,7 +2,7 @@
 import { blank, eq, isNum, lc, padRow, str, trimS, fmtInt, type Cell, type Grid, type Row } from "../values";
 import { WEEKDAY_SHORT as DWD } from "../../../domain/rules/calendar";
 import { fmtDMY, ymd } from "../dates";
-import { msnBom } from "../mtr";
+import { msnBom, type MtrItems } from "../mtr";
 import { isNK, numsOf } from "../stages";
 import { SRC_GID, linkAt } from "./links";
 import { reportStageOf } from "./format";
@@ -26,7 +26,7 @@ export interface SourcesReportDeps extends ReportDay, LogView {
   fgBom: (o: Order) => string;
   legKey: Record<string, boolean>;
   legName: Record<string, string>;
-  mtrMap: Record<string, Cell>;
+  mtrItems: MtrItems;
   orders: Order[];
   pBuckets: Record<string, Bucket>;
   partsProgress: () => PartsProgress[];
@@ -42,7 +42,7 @@ export interface SourcesReportDeps extends ReportDay, LogView {
 }
 
 export function sourcesReport(ctx: SourcesReportDeps) {
-  const { I, RD, SHF, bucketState, cumThrough, fgBom, legKey, legName, log, logIJ, logX, mtrMap, orders, pBuckets, partsProgress, pcsAt, pcsDone, pendO, piecesTab, placedRow, ppMO, qSh, rdNum, soiBoms } = ctx;
+  const { I, RD, SHF, bucketState, cumThrough, fgBom, legKey, legName, log, logIJ, logX, mtrItems, orders, pBuckets, partsProgress, pcsAt, pcsDone, pendO, piecesTab, placedRow, ppMO, qSh, rdNum, soiBoms } = ctx;
   // ---------- Sources (Beda 09-12 07:42 + card 'both', D202): every number of the department tables links to its own
   // block on the Sources tab: a title row (what the number is, how it is counted), then the records behind it (Log rows of
   // the report day + shift, or the MTR lines for Delivery). The sheet also shows a summary of the block as the cell's note
@@ -183,8 +183,10 @@ export function sourcesReport(ctx: SourcesReportDeps) {
   }
   function srcDelivery(part: Cell, label: string, v: Cell) { // the MTR lines supplied to Area 2 on the report day for one component
     const recs: Grid = [], day = rdNum ? DWD[ymd(RD)[3]] + ' ' + fmtDMY(RD) : '';
+    let pairs = false; // a pair's lines on the day (ADR 0108): their pieces, the figure counts the pairs
     if (rdNum) I.mtr.forEach(function (m) {
-      const pt = mtrMap[lc(trimS(m.item))]; if (!eq(m.date, RD) || blank(pt) || pt === undefined || !eq(pt, part) || !isNum(m.qty)) return;
+      const it = mtrItems.of(m.item), pt = it && !it.accessory ? it.part : undefined; if (!eq(m.date, RD) || blank(pt) || pt === undefined || !eq(pt, part) || !isNum(m.qty)) return;
+      if (it!.set) pairs = true;
       const soi = trimS(m.soi), sois = soi.split(/\s*[&,\/]\s*/).map(lc), mb = msnBom(m.msn, soiBoms[lc(soi)]), mo: string[] = [], kv: string[] = [];
       orders.forEach(function (o) {
         if (o.tab !== 'TX' || (sois.indexOf(lc(trimS(str(o.soi)))) < 0 && !eq(o.soi, soi)) || (mb.bom && o.bom && !eq(o.bom, mb.bom))) return;
@@ -194,7 +196,7 @@ export function sourcesReport(ctx: SourcesReportDeps) {
     });
     if (!recs.length && (v === 0 || v === '0')) return v;
     return srcLink(v, srcBlock('TX|Delivery|' + part, label.toUpperCase() + '  ·  TX  ·  Delivery  ·  ' + day + '  ·  whole day', v,
-      'Delivery = what the MTR sheet shows supplied to Industrial Area 2 on this day (whole day; the MTR has no shift).', SRC_DHEAD, recs));
+      'Delivery = what the MTR sheet shows supplied to Industrial Area 2 on this day (whole day; the MTR has no shift).' + (pairs ? ' A pair (' + mtrItems.pairParts(part).map(function (p) { return p.toUpperCase(); }).join(' + ') + ') is one ' + str(part) + ': it counts once both went out, on the day the second did; the lines show pieces.' : ''), SRC_DHEAD, recs));
   }
   function srcView() { return { rows: srcRows.length ? srcRows : [padRow(['N', 'Pick a report day'], 12)], top: (rdNum ? DWD[ymd(RD)[3]] + ' ' + fmtDMY(RD) + '   ·   ' : '') + srcShTxt() + '   ·   the records behind each number of the Daily Report department tables' }; }
   return { srcDept, srcDelivery, srcView };

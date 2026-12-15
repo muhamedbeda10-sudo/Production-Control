@@ -1,14 +1,14 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ENG, orderPartsOf, type Cell, type TrackInputs, type TrackOutput } from ".";
+import { ENG, mtrDetailsOf, orderPartsOf, type Cell, type TrackInputs, type TrackOutput } from ".";
 import { readInputsFile } from "../numberLock";
 import { balParse, moKey, partNos } from "./inputs/text";
-import { ATT_COLS, CALC_COLS, COUNT_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
+import { ATT_COLS, CALC_COLS, COUNT_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, mtrLines as mtrLinesOf, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
 import { PLAN } from "./layout";
 import { lineGrp } from "./report/format";
 import { shownText } from "../days";
 import { eq, isNum } from "./values";
-import { msnBom, near1 } from "./mtr";
+import { msnBom, mtrCounted, mtrItemsOf, near1 } from "./mtr";
 import { DEFAULT_ROUTING, routingOf } from "../../domain/rules/routing";
 const txFinish = (p: string) => routingOf(DEFAULT_ROUTING).finishOf("TX", p);
 import { eomonth, monthValue } from "./dates";
@@ -203,6 +203,44 @@ describe("the queue and cancelled orders (ADR 0081: as the sheet reads them)", (
     const before = supplied(run(inp));
     for (const r of own) inp.plans.TX[inp.plans.TX.findIndex((x) => x[P.key] === r[P.key])][P.qty] = 0;
     expect(supplied(run(inp))).toBeGreaterThan(before);
+  });
+});
+
+describe("MTR items: pairs, spellings, accessories (ADR 0108)", () => {
+  const items = mtrItemsOf([
+    { item: "cable box", part: "Cable Box" },
+    { item: "hv cable box", part: "Cable Box", set: "HV" },
+    { item: "LV Cable Box", part: "Cable Box", set: "lv" },
+    { item: "top cover support", part: "Accessory" },
+  ]);
+  const line = (o: Record<string, Cell>) => rowOf(MTR_COLS, { soi: "S1", msn: "B1", mtrNo: "T-1", ...o });
+  const mtrOf = (rows: Cell[][]) => mtrCounted(mtrLinesOf(rows), items, { s1: ["b1"] });
+
+  it("an HV and an LV cable box are one Cable Box: a day counts the pairs completed on it (Beda's card 15-12)", () => {
+    const { lines, paired } = mtrOf([
+      line({ date: RD, item: "HV-Cable Box", qty: 4 }), line({ date: RD, item: "LV- Cable Box", qty: 3 }),
+      line({ date: RD + 1, item: "lv cable box", msn: "", qty: 1 }), line({ date: RD + 1, soi: "S2", item: "HV-Cable Box", qty: 2 }),
+    ]); // a blank MSN on the project's only BoM pairs with its lines (RULE 3)
+    expect(lines.map((l) => [l.m.date, l.m.soi, l.part, l.m.qty, l.pair])).toEqual([[RD, "S1", "Cable Box", 3, true], [RD + 1, "S1", "Cable Box", 1, true]]);
+    expect(paired.reduce((t, m) => t + Number(m.qty), 0)).toBe(10); // 10 boxes on the rows: 4 pairs, 2 boxes waiting
+  });
+  it("a spelling (case, dashes, spaces) is the same item; an accessory and a name not mapped count on nothing", () => {
+    const { lines } = mtrOf([line({ date: RD, item: "Cable  Box", qty: 2 }), line({ date: RD, item: "Top Cover Support", qty: 5 }), line({ date: RD, item: "Bolts", qty: 7 })]);
+    expect(lines.map((l) => [l.part, l.m.qty, l.accessory])).toEqual([["Cable Box", 2, false], [undefined, 5, true], [undefined, 7, false]]);
+  });
+  it("the engine counts a pair as the plain Cable Box lines it stands for, and an HV box alone as nothing", () => {
+    // a TX order short of Cable Box delivery: its project + model get k boxes as plain lines, as pairs, or as HV only
+    const o = baseOut.result.orders.find((x) => x.lineLabel === "TX" && Number(x.plannedQty) > 1 && x.soi && x.status !== "Finished")!;
+    const P = baseOut.PLAN.TX, bom = String(base.plans.TX.find((r) => r[P.key] === o.key)![P.bom]);
+    const settings = { ...base.settings, mtrItems: [...base.settings.mtrItems, { item: "hv-cable box", part: "Cable Box", set: "HV" }, { item: "lv-cable box", part: "Cable Box", set: "LV" }] };
+    const withLines = (items: [string, number][]) => run({ ...base, settings, mtr: [...base.mtr, ...items.map(([item, qty]) => rowOf(MTR_COLS, { date: RD, soi: o.soi, msn: bom, item, qty, mtrNo: "T-1" }))] });
+    const cb = (out: TrackOutput) => Object.entries(mtrDetailsOf(out)!.counted).filter(([k]) => k.startsWith(String(o.soi).toLowerCase() + "|cable box|")).reduce((t, [, q]) => t + q, 0);
+    const none = withLines([]), plain = withLines([["Cable Box", 2]]), pairs = withLines([["HV-Cable Box", 2], ["LV-Cable Box", 2]]), hvOnly = withLines([["HV-Cable Box", 2]]);
+    expect(cb(plain)).toBe(cb(none) + 2);
+    expect(pairs.result.orders).toEqual(plain.result.orders);
+    expect(mtrDetailsOf(pairs)!.paired).toBe(mtrDetailsOf(none)!.paired + 2); // 4 boxes on the rows, 2 units
+    expect(hvOnly.result.orders).toEqual(none.result.orders);
+    expect(mtrDetailsOf(hvOnly)!.paired).toBe(mtrDetailsOf(none)!.paired + 2); // waiting for its LV box
   });
 });
 
