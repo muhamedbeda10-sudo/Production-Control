@@ -17,28 +17,28 @@ describe.skipIf(!URL)("the planning library in the database (#418)", () => {
   afterAll(async () => { await db?.$disconnect(); });
 
   it("changes a row only after review, refuses a stale or bad one, and adds and deletes", async () => {
-    const view = await L.libraryView("finRates", null);
+    const view = await L.libraryView("models", null);
     const row = view.rows[0], cells = [...row.cells];
     const kva = view.columns.findIndex((c) => c.kind !== "text");
     const edited = cells.map((c, i) => (i === kva ? String(Number(c) + 1) : c));
-    const review = await L.reviewLibraryChange({ table: "finRates", key: row.key, version: row.version, cells: edited });
+    const review = await L.reviewLibraryChange({ table: "models", key: row.key, version: row.version, cells: edited });
     expect(review.changes).toEqual([{ header: view.columns[kva].header, from: cells[kva], to: edited[kva] }]);
-    await expect(L.reviewLibraryChange({ table: "finRates", key: row.key, version: row.version, cells })).rejects.toThrow("Nothing changed.");
-    await expect(L.reviewLibraryChange({ table: "finRates", key: row.key, version: row.version, cells: cells.map((c, i) => (i === kva ? "abc" : c)) }))
+    await expect(L.reviewLibraryChange({ table: "models", key: row.key, version: row.version, cells })).rejects.toThrow("Nothing changed.");
+    await expect(L.reviewLibraryChange({ table: "models", key: row.key, version: row.version, cells: cells.map((c, i) => (i === kva ? "abc" : c)) }))
       .rejects.toMatchObject({ fields: { [view.columns[kva].header]: expect.any(String) } });
     try {
-      await L.saveLibraryChange({ table: "finRates", key: row.key, version: row.version, cells: edited });
-      // in Change history under the row's own key (the table's key is bandId, not id)
-      const logged = await db.auditLog.findFirst({ where: { table: "LibFinRate", rowId: row.key }, orderBy: { id: "desc" } });
+      await L.saveLibraryChange({ table: "models", key: row.key, version: row.version, cells: edited });
+      // in Change history under the row's own key (the table's key is modelId, not id)
+      const logged = await db.auditLog.findFirst({ where: { table: "LibModel", rowId: row.key }, orderBy: { id: "desc" } });
       expect(logged).toMatchObject({ action: "update" });
       // the version read before the save is stale now
-      await expect(L.saveLibraryChange({ table: "finRates", key: row.key, version: row.version, cells })).rejects.toThrow(/Someone changed this row/);
-      const after = (await L.libraryView("finRates", null)).rows.find((r) => r.key === row.key)!;
+      await expect(L.saveLibraryChange({ table: "models", key: row.key, version: row.version, cells })).rejects.toThrow(/Someone changed this row/);
+      const after = (await L.libraryView("models", null)).rows.find((r) => r.key === row.key)!;
       expect(after.cells).toEqual(edited);
-      await L.saveLibraryChange({ table: "finRates", key: row.key, version: after.version, cells });
+      await L.saveLibraryChange({ table: "models", key: row.key, version: after.version, cells });
     } finally {
-      const now = (await L.libraryView("finRates", null)).rows.find((r) => r.key === row.key)!;
-      if (now.cells.join() !== cells.join()) await L.saveLibraryChange({ table: "finRates", key: row.key, version: now.version, cells });
+      const now = (await L.libraryView("models", null)).rows.find((r) => r.key === row.key)!;
+      if (now.cells.join() !== cells.join()) await L.saveLibraryChange({ table: "models", key: row.key, version: now.version, cells });
     }
     // a gap (rows are their place) of a model the library does not list: warned, added last, then deleted
     const gaps = libTable("gaps")!;

@@ -9,10 +9,9 @@ const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.i
 const pagesOf = (a: NavAccess, loc = at("/tracker")) => appNav(a, loc).map((s) => [s.id, s.pages.map((p) => p.label)]);
 
 describe("appNav: the approved map (spec #103)", () => {
-  it("ADR 0078: offers the owner the two priorities, then Setup, and no assistant", () => {
+  it("ADR 0078: offers the owner Tracking, then Setup, and no assistant (Planning left 15-12)", () => {
     expect(pagesOf(owner)).toEqual([
       ["tracking", ["Reports", "Plan Tracker", "Log"]],
-      ["planning", ["Orders", "Capacity"]],
       ["setup", ["Plant Setup", "Planning library", "Users & Permissions", "Change history"]],
     ]);
   });
@@ -31,13 +30,15 @@ describe("appNav: the approved map (spec #103)", () => {
     expect(views("Users & Permissions")).toEqual([]); // Feature flags left the app (Beda 15-12)
   });
 
-  it("ADR 0110: opens Orders as Planning's main page; the planner's pages are not in the app", () => {
+  it("ADR 0110, ADR 0111: the planner's pages are not in the app; nor are Orders and Capacity (Beda 15-12)", () => {
     const nav = appNav({ ...owner, perms: ["welding.edit"] }, at("/tracker"));
-    expect(nav.find((s) => s.id === "planning")!.pages.find((p) => p.main)?.label).toBe("Orders");
     expect(nav.map((s) => s.id)).not.toContain("floor" as string);
+    expect(nav.map((s) => s.id)).not.toContain("planning" as string);
     const labels = navSearchPages(nav).map((p) => p.label);
-    for (const gone of ["Plans", "New plan", "Manual plan", "Free nesting", "Machine plan"]) expect(labels).not.toContain(gone);
+    for (const gone of ["Plans", "New plan", "Manual plan", "Free nesting", "Machine plan", "Orders Registry", "Capacity"]) expect(labels).not.toContain(gone);
     expect(navHere(appNav(owner, at("/planner")))).toBeNull();
+    expect(navHere(appNav(owner, at("/orders")))).toBeNull();
+    expect(navHere(appNav(owner, at("/capacity")))).toBeNull();
   });
 });
 
@@ -66,12 +67,10 @@ describe("appNav: what an account may open", () => {
     // Planning's library is open to whoever opens Planning (ADR 0043)
     expect(admin.pages.map((p) => p.label)).toEqual(["Plant Setup", "Planning library"]);
     expect(admin.pages.find((p) => p.label === "Planning library")!.views).toEqual([]);
-    expect(nav.find((s) => s.id === "planning")!.pages.map((p) => p.label)).toEqual(["Capacity"]);
   });
 
   it("with the Planning library closed to the account, its page is gone", () => {
     const nav = appNav({ ...owner, canSee: hiding("/admin/library") }, at("/tracker"));
-    expect(nav.find((s) => s.id === "planning")!.pages.map((p) => p.label)).toEqual(["Orders", "Capacity"]);
     expect(nav.find((s) => s.id === "setup")!.pages.map((p) => p.label)).toEqual(["Plant Setup", "Users & Permissions", "Change history"]);
   });
 });
@@ -107,8 +106,7 @@ describe("navHere: the section, page and view of an address", () => {
   });
 
   it("lights the page of an address under it, and nothing outside the menu", () => {
-    expect(here(at("/orders", { search: "view=weekly" }))?.[0]).toBe("planning");
-    expect(here(at("/import"))).toBeNull(); // an old address, sent on to /orders
+    expect(here(at("/import"))).toBeNull(); // an old address
     expect(here(at("/tracker/find"))).toEqual(["tracking", "Plan Tracker", null]);
     expect(here(at("/shifts"))).toEqual(["tracking", "Log", "Attendance"]);
     expect(here(at("/shifts", { search: "view=downtime" }))).toEqual(["tracking", "Log", "Machine stops"]);

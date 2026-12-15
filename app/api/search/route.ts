@@ -19,7 +19,7 @@ export const GET = withServerTiming(async (request: Request) => {
   const user = await getCurrentUser();
   if (!user) return Response.json({ error: "Sign in to search." }, { status: 401, headers: { "Cache-Control": "no-store" } });
   const who = whoOf(user), tracker = linesFor(who, "tracker.read");
-  const customers = tracker.length > 0 || canSee(who.hidden, "orders.read");
+  const customers = tracker.length > 0;
   const can: SearchAccess = {
     tracker,
     trace: canSee(who.hidden, "trace.read"),

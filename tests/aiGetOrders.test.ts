@@ -40,4 +40,12 @@ describe("get_orders", () => {
     expect((await getOrders.run({ bom: "X", line: "TR" }, lvHidden)).ok).toBe(true);
     expect(h.engine).toHaveBeenCalledTimes(1);
   });
+
+  it("ADR 0111: with no MO and no BoM, lists the line's whole order list, narrowed to a plan month", async () => {
+    h.engine.mockResolvedValue({ tr: [], lv: [lvRow("MO-E", 40), { ...lvRow("MO-F", 0), months: ["Jan"] }] });
+    const list = async (month?: string) => JSON.parse((await getOrders.run(getOrders.parse!({ line: "LV", ...(month ? { month } : {}) }) as never, ctx)).text);
+    expect(await list()).toMatchObject({ line: "LV", orders: 2, required: 200, rows: [{ mo: "MO-E", required: 100 }, { mo: "MO-F" }] });
+    expect((await list("jan")).rows.map((r: { mo: string }) => r.mo)).toEqual(["MO-F"]);
+    expect(getOrders.parse!({ mos: ["MO-E"], month: "Jan" })).toContain("month narrows the whole list");
+  });
 });

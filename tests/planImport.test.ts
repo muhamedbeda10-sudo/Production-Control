@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { xlsxOf } from "./xlsxOf";
 
-// The weekly plan import (Orders › Weekly): the file's sheets and its imports before (planFileSheets), then the
-// action (app/orders/importActions.ts) holds the planner's picks to the checks and the import key; the import
-// itself (lib/server/planImport.ts) raises the usual events. No AI reads the file (#591). Against a stubbed database.
+// The weekly plan import (the API's propose_weekly_plan card; the Orders screen left 15-12): importWeekly
+// (lib/server/planImport.ts) holds the picks to the checks and the import key, keeps the file by its hash and
+// refuses a file imported before unless asked again. No AI reads the file (#591). Against a stubbed database.
 
 const h = vi.hoisted(() => {
   const fn = () => vi.fn();
@@ -21,7 +21,7 @@ vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, hasPerm: (u: { isAdmin: boolean; perms: string[] }, k: string) => u.perms.includes(k) }));
 vi.mock("@/lib/server/import", () => ({ importWeeklyPlan: h.importWeeklyPlan }));
 
-import { planFileSheets, runPlanImportAction } from "@/app/orders/importActions";
+import { importWeekly } from "@/lib/server/planImport";
 
 /** A small workbook: one sheet named "week-29". */
 const PLAN_BYTES = await xlsxOf({ "week-29": [["Weekly plan"], [], [], [], ["BOM", "SOI", "MO"], ["B1", "S1", "MO/1"]] });
@@ -42,35 +42,22 @@ beforeEach(() => {
   h.prisma.importFile.create.mockResolvedValue({ id: 9 });
 });
 
-describe("ADR 0077: the weekly plan file is picked by hand, no AI reads it (action)", () => {
-  const form = () => { const fd = new FormData(); fd.set("file", workbook()); return fd; };
-
-  it("names the sheets to pick from, and says who imported the same file before", async () => {
-    expect(await planFileSheets(form())).toEqual({ ok: true, data: { sheets: ["week-29"], prior: [] } });
-    importedBefore();
-    const r = await planFileSheets(form());
-    expect(r).toMatchObject({ ok: true, data: { prior: [expect.objectContaining({ id: 4, by: "Ali", lines: 12 })] } });
-    expect(h.prisma.importFile.findMany.mock.calls.at(-1)![0].where).toMatchObject({ kind: "plan", sha256: { in: [expect.stringMatching(/^[0-9a-f]{64}$/)] } });
-  });
-
-  it("refuses someone who imports no plan", async () => {
-    h.me.mockResolvedValue({ ...ADMIN, isAdmin: false });
-    expect(await planFileSheets(form())).toEqual({ ok: false, code: "forbidden", error: "You may not import plans." });
-  });
-});
-
-describe("the import (action)", () => {
-  const form = (params: Record<string, unknown>, extra: Record<string, string> = {}) => {
-    const fd = new FormData();
-    fd.set("file", workbook());
-    fd.set("params", JSON.stringify(params));
-    for (const [k, v] of Object.entries(extra)) fd.set(k, v);
-    return fd;
+describe("the import", () => {
+  type Who = { id: number; name: string; isAdmin: boolean; perms: string[] };
+  /** importWeekly as the card runs it, answered as { ok, data } or the refusal's words and code. */
+  const runPlanImport = async (params: Record<string, unknown>, o: { preview?: boolean; again?: boolean } = {}) => {
+    try {
+      const { kind, result } = await importWeekly((await h.me()) as Who as never, PLAN_BYTES.slice().buffer as ArrayBuffer, workbook().name, params, { preview: !!o.preview, again: o.again });
+      return { ok: true, data: { kind, result } };
+    } catch (e) {
+      const u = e as { message: string; code?: string };
+      return { ok: false, code: u.code ?? "invalid", error: u.message };
+    }
   };
 
   it("imports for real what the checks hold, under the kind's own key", async () => {
     h.importWeeklyPlan.mockResolvedValue({ ok: true, planNo: 29, orderCount: 1, scheduleCount: 0 });
-    const r = await runPlanImportAction(form({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" }));
+    const r = await runPlanImport({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" });
     expect(r).toMatchObject({ ok: true, data: { kind: "weekly", result: { ok: true } } });
     expect(h.importWeeklyPlan.mock.calls[0][4]).toBe(false);
     // the file is kept by its hash, with who imported it and as what
@@ -83,33 +70,33 @@ describe("the import (action)", () => {
   it("refuses a file already imported until importing it again is chosen — a dry run is never refused or kept", async () => {
     importedBefore();
     const params = { kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" };
-    const refused = await runPlanImportAction(form(params));
+    const refused = await runPlanImport(params);
     expect(refused).toEqual({ ok: false, code: "conflict", error: expect.stringContaining("already imported") });
     expect(refused).toEqual({ ok: false, code: "conflict", error: expect.stringContaining("by Ali") });
     expect(h.importWeeklyPlan).not.toHaveBeenCalled();
 
-    expect(await runPlanImportAction(form(params, { preview: "on" }))).toMatchObject({ ok: true, data: { kind: "weekly", result: { ok: true } } });
+    expect(await runPlanImport(params, { preview: true })).toMatchObject({ ok: true, data: { kind: "weekly", result: { ok: true } } });
     expect(h.prisma.importFile.create).not.toHaveBeenCalled();
 
     h.importWeeklyPlan.mockResolvedValue({ ok: true, planNo: 29, orderCount: 1, scheduleCount: 0 });
-    expect(await runPlanImportAction(form(params, { again: "on" }))).toMatchObject({ ok: true, data: { kind: "weekly", result: { ok: true } } });
+    expect(await runPlanImport(params, { again: true })).toMatchObject({ ok: true, data: { kind: "weekly", result: { ok: true } } });
     expect(h.prisma.importFile.create.mock.calls[0][0].data).toMatchObject({ kind: "plan", again: true });
   });
 
   it("keeps no file of an import that failed", async () => {
     h.importWeeklyPlan.mockResolvedValue({ ok: false, error: "No order rows found." });
     // a real import that failed is refused with its sentence
-    expect(await runPlanImportAction(form({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" }))).toEqual({ ok: false, code: "invalid", error: "No order rows found." });
+    expect(await runPlanImport({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" })).toEqual({ ok: false, code: "invalid", error: "No order rows found." });
     expect(h.prisma.importFile.create).not.toHaveBeenCalled();
   });
 
   it("refuses parameters the checks do not hold, a monthly plan (it comes in through the API), and someone without the key", async () => {
-    expect(await runPlanImportAction(form({ kind: "weekly_tr", sheet: "week-29", planNo: -3, startDate: "2026-11-28" }))).toMatchObject({ ok: false, code: "invalid" });
-    expect(await runPlanImportAction(form({ kind: "monthly_lv_panels", sheet: "week-29", month: "2026-12" }))).toEqual({ ok: false, code: "invalid", error: expect.stringContaining("الـ API") });
+    expect(await runPlanImport({ kind: "weekly_tr", sheet: "week-29", planNo: -3, startDate: "2026-11-28" })).toMatchObject({ ok: false, code: "invalid" });
+    expect(await runPlanImport({ kind: "monthly_lv_panels", sheet: "week-29", month: "2026-12" })).toEqual({ ok: false, code: "invalid", error: expect.stringContaining("الـ API") });
     h.me.mockResolvedValue({ ...ADMIN, perms: ["lv.import"] });
-    expect(await runPlanImportAction(form({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" }))).toEqual({ ok: false, code: "forbidden", error: expect.stringContaining("may not import") });
+    expect(await runPlanImport({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" })).toEqual({ ok: false, code: "forbidden", error: expect.stringContaining("may not import") });
     h.me.mockResolvedValue({ ...ADMIN, isAdmin: false });
-    expect(await runPlanImportAction(form({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" }))).toEqual({ ok: false, code: "forbidden", error: "You may not import plans." });
+    expect(await runPlanImport({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" })).toEqual({ ok: false, code: "forbidden", error: "You may not import plans." });
     expect(h.importWeeklyPlan).not.toHaveBeenCalled();
   });
 });
