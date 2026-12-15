@@ -13,8 +13,8 @@
 /** Each group's filters: saved name → address parameter. The parameters are
  *  the ones the Dashboard's links have always used. */
 export const FILTER_PARAMS = {
-  tracker: { q: "q", status: "status", month: "month", deptStage: "stage", week: "week", hideDone: "hideDone", noMap: "nomap" },
-  lvtracker: { q: "q", product: "product", status: "status", month: "month", week: "week", deptStage: "stage", hideDone: "hideDone" },
+  tracker: { q: "q", status: "status", month: "month", deptStage: "stage", week: "week", hideDone: "hideDone", noMap: "nomap", face: "face" },
+  lvtracker: { q: "q", product: "product", status: "status", month: "month", week: "week", deptStage: "stage", hideDone: "hideDone", face: "face" },
   wtracker: { q: "q", stage: "stage", hideDone: "hideDone" },
   orders: { q: "q", source: "source", urgent: "urgent" },
   "orders.weekly": { q: "q" },
@@ -62,4 +62,18 @@ export function queryWith(search: string | URLSearchParams, param: string, value
   else next.set(param, value); // "" too, where the start is not "" (Material's "Any source")
   const s = next.toString();
   return s ? `?${s}` : "";
+}
+
+/** A filter that holds several choices keeps them in one value, joined by this (`Stage: Cutting, Welding` = "Cutting|Welding"). */
+export const MULTI_SEP = "|";
+
+/** The choices a filter's value holds: none for "no filter". */
+export function filterValues(value: string): string[] {
+  return value ? value.split(MULTI_SEP).filter(Boolean) : [];
+}
+
+/** Whether a row's own value passes a filter of one or several choices (an empty filter passes every row). */
+export function filterMatch(value: string, own: string | null | undefined): boolean {
+  if (!value) return true;
+  return filterValues(value).includes(own ?? "");
 }

@@ -7,7 +7,7 @@ import { TableExport, type ExportRows } from "@/components/TableExport";
 import { LiftedBar, TopActions } from "@/components/LiftedBar";
 import { usePopover } from "@/components/Popover";
 import { useSearchParams } from "next/navigation";
-import { filterParam, queryWith, type FilterKey } from "@/lib/domain/filterAddress";
+import { filterParam, filterValues, queryWith, type FilterKey } from "@/lib/domain/filterAddress";
 import { formatFigure } from "@/lib/domain/format";
 
 /** Small consistent filter controls used by the filterable tables. */
@@ -149,11 +149,14 @@ export function FilterSelect({
   onActive,
   required = false,
   disabled = false,
+  multi = false,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   options: { value: string; label: string }[];
+  /** Several choices at once (Beda 15-12): the value is them joined (`filterValues` / `filterMatch` read it). */
+  multi?: boolean;
   /** Called as its choices are opened on purpose (HoverSelect): a filter that moves the page gets the first ones ready. */
   onOpen?: () => void;
   /** The choice the pointer or keyboard is on (HoverSelect): a filter that moves the page gets that one ready. */
@@ -171,10 +174,14 @@ export function FilterSelect({
   const all = required || options.some((o) => o.value === emptyValue) ? options : [{ value: emptyValue, label: allLabel }, ...options];
   // A saved value can disappear when the period or data changes. The rows
   // are still filtered, so show that value and leave the clear button available.
-  const current = all.find((o) => o.value === value)?.label ?? (value || allLabel);
+  const many = multi ? filterValues(value) : [];
+  const current = multi && many.length > 0
+    ? `${all.find((o) => o.value === many[0])?.label ?? many[0]}${many.length > 1 ? ` +${many.length - 1}` : ""}`
+    : all.find((o) => o.value === value)?.label ?? (value || allLabel);
   return (
     <span className={`filter-chip ${active ? "filter-chip-on" : ""}`} title={title}>
-      <HoverSelect value={value} onChange={onChange} options={all} label={label} display={!required && !active && current === allLabel ? label : `${label}: ${current}`} onOpen={onOpen} onActive={onActive} disabled={disabled} />
+      <HoverSelect value={value} onChange={onChange} options={all} label={label} display={!required && !active && current === allLabel ? label : `${label}: ${current}`} onOpen={onOpen} onActive={onActive} disabled={disabled}
+        multi={multi && !required} emptyValue={emptyValue} title={multi && many.length > 1 ? many.map((v) => all.find((o) => o.value === v)?.label ?? v).join(", ") : undefined} />
       {active && (
         <button type="button" className="filter-chip-x" onClick={() => onChange(emptyValue)} aria-label={`Clear ${label}`} title={`Clear ${label}`}>
           <X size={13} />
@@ -265,34 +272,16 @@ export function PhoneFold({ active, children }: { active: boolean; children: Rea
   );
 }
 
-/** The filters a page uses now and then (Beda 09-12: one clean bar): behind one "More filters" chip, with a count of the
- *  ones in use, and with `withExport` the table's export (the page's FilterBar then has exportHere={false}).
- *  Closes on a click outside it or on Escape. */
+/** The filters a page uses now and then: each its own button in the bar like the rest (Beda 15-12: no hidden Filters
+ *  panel; a phone folds the whole bar into its bottom sheet), and with `withExport` the table's export, up beside the
+ *  title (the page's FilterBar then has exportHere={false}). `active` is kept for the callers' sake. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function MoreFilters({ active, withExport = false, children }: { active: number; withExport?: boolean; children: React.ReactNode }) {
-  const { open, rootProps, triggerProps } = usePopover();
-  const [alignEnd, setAlignEnd] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const button = triggerProps.ref.current;
-    const fit = () => {
-      const box = button?.getBoundingClientRect();
-      if (box) setAlignEnd(box.left > window.innerWidth - box.right);
-    };
-    fit();
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  }, [open, triggerProps.ref]);
   return (
-    // a phone shows them in its folded "Filters" with the rest (no popover off the screen's edge)
-    <div {...rootProps} className="filter-menu relative max-sm:contents">
-      <button {...triggerProps} className="chip-toggle inline-flex items-center gap-1.5 whitespace-nowrap max-sm:hidden" aria-pressed={active > 0}>
-        <SlidersHorizontal size={13} aria-hidden />Filters{active > 0 && <span className="filter-count">{active}</span>}
-      </button>
-      <div role="group" aria-label="More filters" className={`menu-panel filter-panel max-sm:contents sm:absolute ${alignEnd ? "sm:right-0" : "sm:left-0"} sm:top-[calc(100%+8px)] sm:z-40 sm:w-[min(21rem,calc(100vw-24px))] sm:flex-col sm:items-stretch sm:gap-3 sm:rounded-xl sm:border sm:bg-surface sm:p-3 sm:text-foreground sm:shadow-xl ${open ? "sm:flex" : "sm:hidden"}`}>
-        {children}
-        {withExport && <span className="flex items-center gap-2 text-sm"><span className="filter-label">Export the table</span><TableExport /></span>}
-      </div>
-    </div>
+    <>
+      {children}
+      {withExport && <TopActions><TableExport /></TopActions>}
+    </>
   );
 }
 
@@ -359,10 +348,10 @@ export function FilterBar({
         {/* the count and the export of the rows shown end the filters' row; the page's own actions go up beside its title */}
         <span className="toolbar-actions ms-auto flex flex-wrap items-center gap-2">
           {showCount && countText}
-          {exportHere && <TableExport rows={exportRows} />}
           {last}
         </span>
-        {actions && <TopActions>{actions}</TopActions>}
+        {/* the page's actions and the export of the rows shown go up beside the title (the app bar's first row) */}
+        {(actions || exportHere) && <TopActions>{actions}{exportHere && <TableExport rows={exportRows} />}</TopActions>}
       </LiftedBar>
     );
   }
@@ -373,8 +362,8 @@ export function FilterBar({
       {children}
       {showCount && <span className="col-span-full sm:col-span-1 sm:mr-auto">{countText}</span>}
       {hasActive && <span className={showCount ? "" : "sm:ml-auto"}>{reset}</span>}
-      <span className={`empty:hidden has-[[data-table-export].hidden]:hidden ${showCount || hasActive ? "" : "sm:ml-auto"}`}><TableExport rows={exportRows} /></span>
       {last}
+      <TopActions><TableExport rows={exportRows} /></TopActions>
     </LiftedBar>
   );
 }

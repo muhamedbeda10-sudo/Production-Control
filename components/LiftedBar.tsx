@@ -4,8 +4,8 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { BAR_MOVED } from "@/components/barMoved";
 
-// A page's one bar of filters lives in the top bar (#top-slot, components/AppNav) as its second row, under the
-// page's title and actions, and stays in sight with it (#842: three rows, the title, the filters, the tabs).
+// A page's one bar of filters lives in the top bar (#top-slot, components/AppNav): in the title's own row between the
+// title and the actions when it fits (Beda 15-12), else as the top bar's second row; it stays in sight with it.
 // docs/navigation.md has the rule.
 
 /** Puts the bar up in the top bar (#top-slot, components/AppNav), the top bar's second row (`data-wrap`). It stays where the
@@ -14,6 +14,9 @@ import { BAR_MOVED } from "@/components/barMoved";
  *  one go, so nothing is painted in between; the element that had the focus
  *  (the search box, typing) keeps it. With `measure` off a bar already in its
  *  place is left as it is: nothing that decides its fit changed. */
+/** What makes a bar worth its row: a control, a link, the row count. */
+const BAR_CONTENT = "input, select, textarea, button, a, [aria-live], [role=status]";
+
 function settle(el: HTMLElement, anchor: HTMLElement, className?: string, measure = true) {
   const parent = anchor.parentNode;
   if (!parent) return;
@@ -27,10 +30,19 @@ function settle(el: HTMLElement, anchor: HTMLElement, className?: string, measur
   const wasWrapped = el.hasAttribute("data-wrap");
   const focused = document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement : null;
   el.removeAttribute("data-wrap");
+  // a bar with nothing to show (a view with no filters of its own) is no empty row under the title: it stays hidden in place
+  el.hidden = false;
+  if (el.isConnected && !Array.from(el.querySelectorAll(BAR_CONTENT)).some((n) => n.getClientRects().length > 0)) {
+    el.hidden = true;
+    if (el.parentNode !== parent || el.nextSibling !== anchor) parent.insertBefore(el, anchor);
+    if (syncBarHeight(slot) || was) window.dispatchEvent(new Event(BAR_MOVED));
+    return;
+  }
   // a slot that is not drawn (a print) has no box at all — one with no room left on its line still has
   if (slot && !taken && slot.getClientRects().length > 0) {
     if (el.parentNode !== slot) slot.appendChild(el);
-    el.setAttribute("data-wrap", "");
+    // in the title's own row when it fits (Beda 15-12); a second row of the top bar only when it does not
+    if (el.scrollWidth > el.clientWidth + 1) el.setAttribute("data-wrap", "");
   } else if (el.parentNode !== parent || el.nextSibling !== anchor) parent.insertBefore(el, anchor);
   if (focused && document.activeElement !== focused) focused.focus({ preventScroll: true });
   // the page under it grew or shrank by the bar: the table filling the window measures again (components/TableFill)

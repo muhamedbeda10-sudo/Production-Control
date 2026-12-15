@@ -1,6 +1,6 @@
 // The date slicer's arithmetic — pure, shared by every page that filters by
 // date, so "Last 7 days" means the same seven days everywhere.
-import { MONTH_SHORT, parseISODate } from "./dates";
+import { parseISODate } from "./dates";
 import { formatDate } from "./format";
 
 const DAY_MS = 86_400_000;
@@ -103,55 +103,36 @@ export function periodFromAddress(sp: { from?: string; to?: string }, fallback: 
   return picked ? { from, to, fallback: range } : { from: range.from, to: range.to, fallback: range };
 }
 
-/** The labels along the strip: the first of every month, or — on a strip of
- *  six weeks or less — every Saturday, the start of the work week. */
-export function slicerTicks(min: string, max: string): { iso: string; label: string; pos: number }[] {
-  const span = daysBetweenISO(min, max);
-  if (span <= 0) return [];
-  const out: { iso: string; label: string; pos: number }[] = [];
-  const short = span <= 42;
-  for (let d = min; d <= max; d = addDaysISO(d, 1)) {
-    const date = new Date(ms(d));
-    const hit = short ? date.getUTCDay() === 6 : date.getUTCDate() === 1;
-    if (!hit) continue;
-    const label = short
-      ? `${date.getUTCDate()} ${MONTH_SHORT[date.getUTCMonth()]}`
-      : MONTH_SHORT[date.getUTCMonth()] + (date.getUTCMonth() === 0 ? ` ${date.getUTCFullYear()}` : "");
-    out.push({ iso: d, label, pos: daysBetweenISO(min, d) / span });
-  }
-  return out;
+/** A month of the date panel's calendar (Beda 15-12: the period is picked on a calendar): its weeks, Saturday first
+ *  (the plant's work week), each day an ISO date or null outside the month. `monthISO` is any day of the month. */
+export function monthGrid(monthISO: string): (string | null)[][] {
+  const [y, m] = monthISO.split("-").map(Number);
+  const first = `${y}-${String(m).padStart(2, "0")}-01`;
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const lead = (new Date(ms(first)).getUTCDay() + 1) % 7; // Saturday = 0
+  const cells: (string | null)[] = [...Array<null>(lead).fill(null), ...Array.from({ length: days }, (_, i) => addDaysISO(first, i))];
+  while (cells.length % 7) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
 }
 
-/** The strip's labels that fit side by side on a strip `width` px wide: a
- *  label is dropped when it would touch the one before it or run past an end
- *  of the strip (a phone's strip has room for about one month in two over a
- *  year). A label that names its year ("Jan 2026") wins over a plain month
- *  in its way, so the strip never loses the year. Widths are estimated from
- *  the 11px label font. */
-export function fitSlicerTicks<T extends { label: string; pos: number }>(ticks: readonly T[], width: number): T[] {
-  if (!(width > 0)) return [...ticks];
-  const GAP = 8;
-  const EDGE = 12; // the room the strip has past its ends (its card's padding)
-  const span = (t: T) => {
-    const w = t.label.length * 6.4;
-    const left = t.pos * width - w / 2;
-    return { left, right: left + w };
-  };
-  const hasYear = (t: T) => / \d{4}$/.test(t.label);
-  const out: T[] = [];
-  for (const t of ticks) {
-    const { left, right } = span(t);
-    if (left < -EDGE || right > width + EDGE) continue;
-    const last = out[out.length - 1];
-    if (!last || left >= span(last).right + GAP) { out.push(t); continue; }
-    // in the way of the one before: a year beats a plain month
-    if (hasYear(t) && !hasYear(last)) {
-      out.pop();
-      const prev = out[out.length - 1];
-      if (!prev || left >= span(prev).right + GAP) out.push(t);
-    }
-  }
-  return out;
+/** The first day of the month before or after the one `monthISO` falls in. */
+export function shiftMonthISO(monthISO: string, dir: -1 | 1): string {
+  const [y, m] = monthISO.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + dir, 1)).toISOString().slice(0, 10);
+}
+
+/** "December 2026": the calendar's month heading. */
+export function monthTitle(monthISO: string): string {
+  const [y, m] = monthISO.split("-").map(Number);
+  return `${MONTH_LONG[m - 1]} ${y}`;
+}
+const MONTH_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** A day pressed on a period's calendar: the first press starts the period (`anchor`), the second ends it — either
+ *  way round. The answer is the anchor still open, or the period done. */
+export function pressDay(anchor: string | null, day: string): { anchor: string } | { from: string; to: string } {
+  if (anchor === null) return { anchor: day };
+  return anchor <= day ? { from: anchor, to: day } : { from: day, to: anchor };
 }
 
 /** The period ‹ › moves to (#842): a whole calendar month moves by a month, any other period by its own length;

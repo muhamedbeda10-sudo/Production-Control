@@ -99,14 +99,12 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
             }
           />
         }
+        tools={view === "attendance" && canType ? <AttendanceModes day={day} sec={sp.sec} rec={rec} now={now} /> : undefined}
+        actions={view === "attendance" ? <RecordedHistoryButton query={`att=${day}`} title={`Attendance recorded for ${day}`} label="Who recorded it" /> : undefined}
         view={view}
         attendance={
           /* the forms are keyed on the day (and shift) so a draft starts fresh on every navigation */
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {canType ? <AttendanceModes day={day} sec={sp.sec} rec={rec} now={now} /> : <span />}
-              <RecordedHistoryButton query={`att=${day}`} title={`Attendance recorded for ${day}`} label="Who recorded it" />
-            </div>
             {engError
               ? <p className="alert alert-bad" role="alert">{engError}</p>
               : engGroups.length === 0
@@ -153,9 +151,8 @@ function AttendanceModes({ day, sec, rec, now }: { day: string; sec?: string; re
   // a shift typed for the day before is never the lit one
   const options = [{ value: "both", label: "Day + Night", href: href(day) }, typeOption("Day"), typeOption("Night")];
   return (
-    <div className="flex flex-wrap items-center gap-2 no-print">
+    <span className="no-print" title="Typed here or recorded from the papers through the API: one count either way">
       <Segmented label="Attendance" value={rec ?? "both"} scroll={false} options={options} />
-      <span className="text-xs text-muted">Typed here or recorded from the papers through the API — one count either way.</span>
-    </div>
+    </span>
   );
 }

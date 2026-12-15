@@ -6,6 +6,7 @@ import "./workspace.css";
 import { AppNav } from "@/components/AppNav";
 import { TableFill } from "@/components/TableFill";
 import { TableCards } from "@/components/TableCards";
+import { TableAlign } from "@/components/TableAlign";
 import { TouchLongPress } from "@/components/TouchLongPress";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { AccessRefresh } from "@/components/AccessRefresh";
@@ -16,6 +17,9 @@ import { accessStamp } from "@/lib/domain/permissions";
 import { getUserPrefsByPrefix } from "@/lib/server/userPrefs";
 import { MAX_TABLE_ORDERS, TABLE_ORDER_PREFIX } from "@/lib/domain/columnOrder";
 import { ColumnOrder } from "@/components/ColumnOrder";
+import { ViewSettingsProvider } from "@/components/ViewSettings";
+import { readViewSettings } from "@/lib/server/viewSettings";
+import { NO_VIEW_SETTINGS } from "@/lib/domain/viewSettings";
 import { ownLine } from "@/lib/server/line";
 import { THEME_INIT_SCRIPT } from "@/components/themeInit";
 
@@ -52,7 +56,9 @@ export default async function RootLayout({
   const line = ownLine(user);
   // the keyed tabs hidden from whom lacks their key too
   const hiddenTabs = hiddenTabsOf(user);
-  const tableOrders = user ? await getUserPrefsByPrefix(user.id, TABLE_ORDER_PREFIX, MAX_TABLE_ORDERS) : [];
+  const [tableOrders, views] = user
+    ? await Promise.all([getUserPrefsByPrefix(user.id, TABLE_ORDER_PREFIX, MAX_TABLE_ORDERS), readViewSettings()])
+    : [[], NO_VIEW_SETTINGS];
 
   return (
     <html lang="en" dir="ltr" className={`${inter.variable} h-full ${user ? "has-side has-bottom" : ""}`} suppressHydrationWarning>
@@ -68,6 +74,7 @@ export default async function RootLayout({
         <TouchLongPress />
         <LineProvider line={line}>
         <TabAccessProvider hidden={[...hiddenTabs]}>
+        <ViewSettingsProvider value={views}>
         {user && (
           <AppNav
             user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner, perms: [...userPerms(user)], avatarUrl: user.avatarUrl }}
@@ -79,8 +86,10 @@ export default async function RootLayout({
           {children}
           {user && <TableFill />}
           {user && <TableCards />}
+          {user && <TableAlign />}
           {user && <ColumnOrder saved={tableOrders} />}
         </main>
+        </ViewSettingsProvider>
         </TabAccessProvider>
         </LineProvider>
       </body>

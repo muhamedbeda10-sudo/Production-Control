@@ -9,7 +9,6 @@ import Link from "next/link";
 import { ChevronRight, CornerDownRight, History, ListTree, Puzzle, Search, EyeOff } from "lucide-react";
 import { ViewTools, matchesFocus, inFocus, quickStatuses, type FocusProps } from "./ViewTools";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, MoreFilters, useSavedFilter } from "@/components/FilterControls";
-import { STAGE_ICON } from "@/components/icons";
 import { useClosedRows } from "@/components/useSetParam";
 import { Num, Soi } from "@/components/ui";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
@@ -29,6 +28,10 @@ import { filterLvTracker, isCancelledRow, lvDoneAt, orderStatusText, lvStageStat
 import { lvPartGroups, lvPartMade, lvPartValue, lvRowBottleneck, type LvPartCol, type LvPartGroup } from "@/lib/domain/trackerView";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
 import type { LvTrackerRow } from "@/lib/tracking/trackerRows";
+import { lvOrderSummary, type OrderDues } from "@/lib/domain/orderSummary";
+import { OrderSummaryTable } from "@/components/OrderSummaryTable";
+import { PlanViewToggle } from "@/components/PlanViewToggle";
+import { MULTI_SEP, filterValues } from "@/lib/domain/filterAddress";
 import type { BoxLine } from "@/lib/domain/lines";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { NO_WEEK, comparePlanWeek, planWeekOptions } from "@/lib/domain/planWeek";
@@ -109,9 +112,12 @@ const SUMMARY_GROUP: ColKey[] = ["left"];
 /** No arrow folds these: an older save that hid them is read as shown. */
 const ALWAYS_COLS: ColKey[] = ["required", "pct", "status"];
 
+const NO_DUES: OrderDues = {};
 type MenuTarget = { kind: "mo"; row: LvTrackerRow } | { kind: "group"; bom: string; members: LvTrackerRow[] };
 
-export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTotal, prefs = {}, head }: FocusProps & {
+export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTotal, prefs = {}, head, dues = NO_DUES }: FocusProps & {
+  /** The engine's due day and delivery word of each order (the Summary view). */
+  dues?: OrderDues;
   /** The box line on screen: the LV panels' plan or the meter boxes' (ADR 0026); `rows` are that line's alone. */
   line: BoxLine;
   rows: LvTrackerRow[];
@@ -127,6 +133,9 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
   // the row's right-click menu — parts, trace, history; the next action is one more entry
   const rowMenu = useContextMenu<MenuTarget>();
   const [q, setQ] = useSavedFilter("lvtracker.q");
+  // Summary (the first look) or Detailed (the stage grid), kept in the address (Beda 15-12, #862)
+  const [face, setFace] = useSavedFilter("lvtracker.face");
+  const summary = face !== "detail";
   const [product, setProduct] = useSavedFilter("lvtracker.product");
   const [status, setStatus] = useSavedFilter("lvtracker.status");
   const closedLoading = useClosedRows(status, hasClosed);
@@ -169,11 +178,7 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
   }), [rows]);
   const [hideDoneSaved, setHideDone] = useSavedFilter("lvtracker.hideDone");
   const hideDone = hideDoneSaved === "1";
-  const toggleStage = (v: string) => {
-    const sel = new Set(picked as string[]);
-    if (sel.has(v)) sel.delete(v); else sel.add(v);
-    setStagePick(LV_STAGES.filter((x) => sel.has(x)).join(","));
-  };
+
   const moOn = show("mo");
   const idLayout = (() => {
     let left = 0;
@@ -385,6 +390,15 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
     );
   }
 
+  // what an empty list says, the same on both faces
+  const emptyNote = closedLoading ? <div className="dt-note p-4 text-center text-muted">Loading closed orders…</div>
+                  : rows.length === 0 && closedTotal === 0
+                    ? <TableEmpty title="No LV panel orders yet" hint="The tracker fills from the panels' and meter boxes' monthly plans." />
+                    : hasActive
+                      ? <TableEmpty filtered title="No row matches the filters" onClear={resetFilters} />
+                      : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />;
+  const summaryRows = useMemo(() => filtered.map((r) => lvOrderSummary(r, dues)), [filtered, dues]);
+
   return (
     // On desktop the page fills the viewport below the nav so the cards and
     // filters stay put and ONLY the table scrolls (its header pinned).
@@ -400,15 +414,9 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
           <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
           {products.length > 1 && <SelectFilter label="Product" value={product} onChange={setProduct} options={products.map((p) => ({ value: p, label: p }))} />}
           {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
-          {/* the Dept filter: the picked stages' columns and cards only, Closed one more pick */}
-          <div className="filter-departments">
-            <span className="filter-label">Department</span>
-            <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">
-              {LV_STAGES.map((st) => (
-                <IconToggle key={st} icon={STAGE_ICON[st] ?? STAGE_ICON.Painting} pressed={picked.includes(st)} onClick={() => toggleStage(st)} label={`${LV_STAGE_LABEL[st]}${st === "Punching" ? " (with Press)" : ""} — pick one or more stages; the table and the cards scope to them`} short={LV_STAGE_SHORT[st]} />
-              ))}
-            </div>
-          </div>
+          {/* the stages: one list, several picked (Beda 15-12: every filter a visible button) */}
+          <FilterSelect multi label="Department" value={picked.join(MULTI_SEP)} onChange={(v) => setStagePick(filterValues(v).join(","))}
+            options={LV_STAGES.map((st) => ({ value: st, label: `${LV_STAGE_LABEL[st]}${st === "Punching" ? " (with Press)" : ""}` }))} />
           <IconToggle
             icon={EyeOff}
             short="Hide done"
@@ -420,6 +428,7 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
           />
         </MoreFilters>
       </FilterBar>
+      <PlanViewToggle value={summary ? "summary" : "detail"} onFace={(f) => setFace(f === "detail" ? "detail" : "")} />
 
       {/* the filtered orders at a glance: panels through each making stage */}
       <div className={`print-keep ${RING_GRID} mb-3`}>
@@ -433,6 +442,7 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
       </div>
       <TrackerLegend />
 
+      {summary ? <OrderSummaryTable rows={summaryRows} line={line} empty={emptyNote} /> : (
       <TableFrame card sheet={sheet} className="print-flow print-fit erp-scroll overflow-auto md:shrink md:min-h-0" density="own">
         <table className="erp-table grid-lines w-full border-collapse lv-sheet">
           <thead className="sticky top-0 z-10">
@@ -495,12 +505,7 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
           <tbody>
             {filtered.length === 0 && (
               <EmptyRow span={tableCols}>
-                {closedLoading ? <div className="dt-note p-4 text-center text-muted">Loading closed orders…</div>
-                  : rows.length === 0 && closedTotal === 0
-                    ? <TableEmpty title="No LV panel orders yet" hint="The tracker fills from the panels' and meter boxes' monthly plans." />
-                    : hasActive
-                      ? <TableEmpty filtered title="No row matches the filters" onClear={resetFilters} />
-                      : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />}
+                {emptyNote}
               </EmptyRow>
             )}
             {groups.map(([bom, members, gKey]) => {
@@ -566,6 +571,7 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
           </tbody>
         </table>
       </TableFrame>
+      )}
       {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} onClose={rowMenu.close} />}
       {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
       {partsOf && <OrderPartsModal line={line} of={partsOf} onClose={() => setPartsOf(null)} />}

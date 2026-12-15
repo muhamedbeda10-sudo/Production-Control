@@ -24,7 +24,7 @@ const STATES = [
   { value: "delayed", label: "Delayed" }, { value: "missing", label: "Missing parts" }, { value: "started", label: "In progress" },
   { value: "idle", label: "Not started" }, { value: "done", label: "Complete" }, { value: "nomap", label: "No map · open" }, { value: "weekonly", label: "Weekly only" },
 ];
-const COLS: SheetCols<ActiveBom> = {
+export const COLS: SheetCols<ActiveBom> = {
   bom: (b) => b.bom, mos: (b) => b.openMos, done: (b) => b.complete, qty: (b) => b.qty, at: (b) => b.at || null,
   missing: (b) => b.missing, delayed: (b) => b.delayed, due: { get: (b) => b.due, text: (v) => (typeof v === "string" ? formatDate(v) : "") },
 };
@@ -38,7 +38,7 @@ export function ActiveBoms({ line, boms, month, countedTo }: { line: ProductLine
     && (!plan || (plan === "week" ? b.inWeek : b.inMonth))), [boms, needle, plan]);
   const shown = useMemo(() => scope.filter((b) => !state || (state === "delayed" ? b.delayed > 0
     : state === "missing" ? b.missing > 0 : state === "weekonly" ? !b.openMos : state === "nomap" ? b.openMos > 0 && !b.hasMap : b.state === state)), [scope, state]);
-  const sheet = useSheet(shown, COLS);
+  const sheet = useSheet(shown, COLS, "trace.boms");
   const limit = useRowLimit(sheet.rows);
   const totals = useMemo(() => ({ delayed: scope.filter((b) => b.delayed).length, missing: scope.filter((b) => b.missing).length, noMap: scope.filter((b) => b.openMos > 0 && !b.hasMap).length }), [scope]);
   const reset = () => { sheet.clear(); setQ(""); setState(""); setPlan(""); };

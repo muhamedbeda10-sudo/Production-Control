@@ -1,5 +1,5 @@
 import type { ComponentType, SVGProps } from "react";
-import { Boxes, CalendarDays, FoldVertical, Sparkles, Truck } from "lucide-react";
+import { Boxes, FoldVertical, Grid3x3, ListChecks, Sparkles, Truck } from "lucide-react";
 import type { ProductLine } from "@/lib/domain/lines";
 
 /** Custom process icons in the lucide stroke style (24×24, stroke 2,
@@ -120,8 +120,9 @@ export const LINE_ICON: Record<ProductLine, ComponentType<{ size?: number; class
 };
 
 /** The Plan Tracker's two plans — the Monthly | Weekly switch shows these. */
-export const PLAN_VIEW_ICON: Record<"monthly" | "weekly", ComponentType<{ size?: number; className?: string }>> = {
-  monthly: CalendarDays,
+export const PLAN_VIEW_ICON: Record<"summary" | "detail" | "weekly", ComponentType<{ size?: number; className?: string }>> = {
+  summary: ListChecks,
+  detail: Grid3x3,
   weekly: WeekPlanIcon,
 };
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { filterMatch } from "@/lib/domain/filterAddress";
 import { useEffect, useId, useMemo, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, ChevronDown, ClipboardList, History, MessageSquareText, Pencil, Undo2, Factory, LayoutList, PackagePlus } from "lucide-react";
@@ -8,8 +9,11 @@ import { HistoryModal } from "@/components/HistoryModal";
 import { PaperIcon, PaperViewer } from "@/components/PaperViewer";
 import { MovedMos } from "@/components/MovedMos";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
-import { Button, DateInput, IconButton, Select, Checkbox, Segmented } from "@/components/primitives";
-import { EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
+import { Button, DateInput, IconButton, Select, Checkbox } from "@/components/primitives";
+import { ViewTabs } from "@/components/ViewTabs";
+import { ENTRY_FACES } from "@/lib/domain/appNav";
+import { ColTh, EmptyRow, TableEmpty, TableFrame, useSheet } from "@/components/DataTable";
+import type { SheetCols } from "@/lib/domain/sheet";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { IconTag } from "@/components/Badge";
 import { LinePicker } from "@/components/LinePicker";
@@ -37,7 +41,7 @@ type Change =
   | { kind: "restore"; ids: number[]; what: string };
 
 /** The shift as a switch (#842): both, or one of them. */
-const SHIFT_OPTIONS = [{ value: "", label: "Day + Night" }, ...SHIFT_NAMES.map((s) => ({ value: s, label: s }))];
+const SHIFT_OPTIONS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
 const timeOf = (iso: string | null) => (iso ? formatDateTime(iso) : "");
 
 /** Open a recording's papers in the viewer, on one of its files (an index) or its words (-1). */
@@ -114,9 +118,9 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
   const stages = useMemo(() => [...new Set((kind === "extra" ? extra : entries).filter((e) => !line || e.line === line).map((e) => e.stage).filter(Boolean))].sort(), [kind, extra, entries, line]);
   const needle = q.trim().toLowerCase();
   const hit = (...xs: string[]) => !needle || xs.some((x) => x.toLowerCase().includes(needle));
-  const prod = entries.filter((e) => (!pieceRows || pieceRows[e.id] !== undefined) && (rec === null || e.recording === rec) && (!line || e.line === line) && (!shift || e.shift.toLowerCase() === shift.toLowerCase()) && (!stage || e.stage === stage)
+  const prod = entries.filter((e) => (!pieceRows || pieceRows[e.id] !== undefined) && (rec === null || e.recording === rec) && (!line || e.line === line) && (!shift || e.shift.toLowerCase() === shift.toLowerCase()) && filterMatch(stage, e.stage)
     && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && hit(e.mo, e.fg, e.bom, e.machine, e.part, e.partsNo, e.placed, e.source, e.note, e.by ?? ""));
-  const xtra = extra.filter((e) => (rec === null || e.recording === rec) && (!line || e.line === line) && (!shift || e.shift.toLowerCase() === shift.toLowerCase()) && (!stage || e.stage === stage)
+  const xtra = extra.filter((e) => (rec === null || e.recording === rec) && (!line || e.line === line) && (!shift || e.shift.toLowerCase() === shift.toLowerCase()) && filterMatch(stage, e.stage)
     && (!onlyVoided || e.voided) && hit(e.machine, e.part, e.stage, e.mo, e.extra ?? "", e.source, e.note, e.by ?? ""));
   const shown = kind === "prod" ? prod.length : xtra.length, total = kind === "prod" ? entries.length : extra.length;
   const hasActive = !!(line || shift || stage || (kind === "prod" && (onlyChanged || pieceRows)) || onlyVoided || q || rec !== null);
@@ -157,20 +161,21 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
       <FilterBar head={head} count={shown} total={total} onReset={reset} hasActive={hasActive} exportHere={false}>
         <LinePicker mode="filter" label="Line" value={line} word={false} onChange={(l) => { setLine(l); if (l) setStage(""); }} />
         <SearchBox value={q} onChange={setQ} placeholder={kind === "prod" ? "Search production…" : "Search item, machine, MO…"} settle />
-        <Segmented label="Shift" value={shift} onChange={setShift} options={SHIFT_OPTIONS} />
+        <FilterSelect label="Shift" value={shift} onChange={setShift} allLabel="Day + Night" options={SHIFT_OPTIONS} />
         <MoreFilters active={[stage, kind === "prod" && onlyChanged, onlyVoided].filter(Boolean).length}>
-          <FilterSelect label="Stage" value={stage} onChange={setStage} options={stages.map((s) => ({ value: s, label: s }))} />
+          <FilterSelect multi label="Stage" value={stage} onChange={setStage} options={stages.map((s) => ({ value: s, label: s }))} />
           {kind === "prod" && <IconToggle label="Changed rows only" short="Changed" icon={Pencil} pressed={onlyChanged} onClick={() => setOnlyChanged(!onlyChanged)} count={entries.filter((e) => e.changed).length} />}
           <IconToggle label="Voided rows only" short="Voided" icon={Ban} pressed={onlyVoided} onClick={() => setOnlyVoided(!onlyVoided)} count={(kind === "prod" ? entries : extra).filter((e) => e.voided).length} />
         </MoreFilters>
       </FilterBar>
-      <Segmented tabs label="What was recorded" value={kind} onChange={(v) => {
+      {/* one row of tabs: Production / Extra work stand in the Log's place beside Machine output (Beda 15-12) */}
+      <ViewTabs faces={ENTRY_FACES.log} label="Log" here={{ value: kind, onChange: (v) => {
         if (v === kind) return;
         setTab(v); setOutput(""); setStage(""); setOnlyChanged(false); setQ(""); setRec(null);
-      }} wordsOnPhone={false} options={[
+      }, options: [
         { value: "prod", label: "Production rows", icon: <Factory size={15} aria-hidden />, word: "Production", count: entries.length },
         { value: "extra", label: "Extra work: lines on no plan", icon: <PackagePlus size={15} aria-hidden />, word: "Extra work", count: extra.length },
-      ]} />
+      ] }} />
 
       {pieceRows && (
         <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-brand-light text-brand-ink rounded-card px-3 py-2 text-body">
@@ -270,12 +275,24 @@ function RowActions({ id, title, voided, canFix, fix, what, onHistory, onChange 
   );
 }
 
-function ProductionTable({ rows, dated, files, texts, onView, canFix, empty, onHistory, onChange, counted }: RowProps<LogEntry> & { counted?: Record<number, number> }) {
+/** The heads' sort and filter of the Log's tables (Beda 15-12: every table filters from its column heads). */
+export const PROD_COLS: SheetCols<LogEntry> = {
+  day: (e) => e.day, shift: (e) => e.shift, stage: (e) => e.stage, machine: (e) => e.machine, fg: (e) => e.fg, part: (e) => e.part,
+  partsNo: (e) => e.partsNo, qty: (e) => e.qty, placed: (e) => e.placed, source: (e) => e.source,
+};
+export const EXTRA_COLS: SheetCols<LogEntry> = {
+  day: (e) => e.day, shift: (e) => e.shift, line: (e) => e.line, stage: (e) => e.stage, machine: (e) => e.machine, part: (e) => e.part,
+  kind: (e) => e.extra ?? "", qty: (e) => e.qty, mo: (e) => e.mo, source: (e) => e.source,
+};
+
+function ProductionTable({ rows: all, dated, files, texts, onView, canFix, empty, onHistory, onChange, counted }: RowProps<LogEntry> & { counted?: Record<number, number> }) {
+  const sheet = useSheet(all, PROD_COLS, "log.production");
+  const rows = sheet.rows;
   return (
-    <TableFrame card density="own">
+    <TableFrame card density="own" sheet={sheet}>
       <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
         <thead>
-          <tr>{dated && <th>Day</th>}<th>Shift</th><th>Stage</th><th>Machine</th><th>FG · BOM</th><th>Part</th><th title="The Parts # the paper wrote (the parts map's part numbers)">Parts #</th><th title="Original paper quantity per part">Qty</th><th>Placed on</th><th>Recorded from</th><th><span className="sr-only">Actions</span></th></tr>
+          <tr>{dated && <ColTh col="day" name="Day" />}<ColTh col="shift" name="Shift" /><ColTh col="stage" name="Stage" /><ColTh col="machine" name="Machine" /><ColTh col="fg" name="FG · BOM" /><ColTh col="part" name="Part" /><ColTh col="partsNo" name="Parts #" title="The Parts # the paper wrote (the parts map's part numbers)" /><ColTh col="qty" name="Qty" title="Original paper quantity per part" /><ColTh col="placed" name="Placed on" /><ColTh col="source" name="Recorded from" /><th><span className="sr-only">Actions</span></th></tr>
         </thead>
         <tbody>
           {rows.length === 0 && <EmptyRow span={dated ? 11 : 10}><TableEmpty {...empty} /></EmptyRow>}
@@ -310,13 +327,15 @@ function ProductionTable({ rows, dated, files, texts, onView, canFix, empty, onH
 
 /** Extra work (ADR 0090): a paper's lines on no plan, kept with the paper; void / put back only (a wrong line is voided
  *  and sent again), in no figure. */
-function ExtraTable({ rows, dated, files, texts, onView, canFix, empty, onHistory, onChange }: RowProps<LogEntry>) {
+function ExtraTable({ rows: all, dated, files, texts, onView, canFix, empty, onHistory, onChange }: RowProps<LogEntry>) {
+  const sheet = useSheet(all, EXTRA_COLS, "log.extra");
+  const rows = sheet.rows;
   return (
-    <TableFrame card density="own">
+    <TableFrame card density="own" sheet={sheet}>
       <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
         <caption className="sr-only">Extra work: lines on no plan, kept with their paper, counted in no plan figure</caption>
         <thead>
-          <tr>{dated && <th>Day</th>}<th>Shift</th><th>Line</th><th>Stage</th><th>Machine</th><th>Item</th><th>Kind</th><th>Qty</th><th>For MO</th><th>Recorded from</th><th><span className="sr-only">Actions</span></th></tr>
+          <tr>{dated && <ColTh col="day" name="Day" />}<ColTh col="shift" name="Shift" /><ColTh col="line" name="Line" /><ColTh col="stage" name="Stage" /><ColTh col="machine" name="Machine" /><ColTh col="part" name="Item" /><ColTh col="kind" name="Kind" /><ColTh col="qty" name="Qty" /><ColTh col="mo" name="For MO" /><ColTh col="source" name="Recorded from" /><th><span className="sr-only">Actions</span></th></tr>
         </thead>
         <tbody>
           {rows.length === 0 && <EmptyRow span={dated ? 11 : 10}><TableEmpty {...empty} /></EmptyRow>}

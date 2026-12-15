@@ -1,29 +1,18 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowDown, ArrowUp, ChevronRight, PenLine } from "lucide-react";
+import { ChevronRight, PenLine } from "lucide-react";
 import { FilterBar, FilterSelect, SearchBox, setAddressParam } from "@/components/FilterControls";
 import { IconButton, Note } from "@/components/primitives";
-import { EmptyRow, MoreRows, TableEmpty, TableFrame, useRowLimit } from "@/components/DataTable";
+import { EmptyRow, MoreRows, SheetButton, TableEmpty, TableFrame, useRowLimit, useSheet } from "@/components/DataTable";
+import type { SheetCols } from "@/lib/domain/sheet";
 import type { Cell, ColumnView, TableRow, TableView } from "@/lib/domain/reports/run";
 import { totalOf } from "@/lib/domain/reports/total";
 import { CellBody, markStyle, toneClass } from "./ReportCell";
 import { DelayNoteModal, type NoteRow } from "./DelayNoteModal";
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-
-/** A cell's order against another: numbers by size, words as words (numbers inside them by size), empty last. */
-function byCell(k: number, desc: boolean) {
-  return (a: TableRow, b: TableRow) => {
-    const x = a.cells[k], y = b.cells[k];
-    const ex = x.v === null || x.v === "", ey = y.v === null || y.v === "";
-    if (ex !== ey) return ex ? 1 : -1;
-    const nx = num(x.v), ny = num(y.v);
-    const d = nx !== null && ny !== null ? nx - ny : x.t.localeCompare(y.t, "en", { numeric: true });
-    return desc ? -d : d;
-  };
-}
 
 /** The heads over the columns: one per run of columns of the same group (an empty one over columns of none). */
 function groupHeads(cols: readonly ColumnView[]): { label: string; span: number }[] | null {
@@ -47,28 +36,28 @@ export function ReportTable({ view, day, canNote }: { view: TableView; day: stri
   const picks = view.filters.map((f) => ({ f, v: sp.get(f.param) ?? "" }));
   const [editing, setEditing] = useState<NoteRow | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [sort, setSort] = useState<{ k: number; desc: boolean } | null>(null);
   const groups = view.groups;
   // the groups turned from how they start, by their label (the next filter's groups may be others)
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
   const open = groups?.map((g) => g.open !== turned.has(g.label)) ?? [];
   const turn = (label: string) => setTurned((t) => { const n = new Set(t); if (!n.delete(label)) n.add(label); return n; });
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = view.rows.filter((r) => picks.every(({ f, v }) => !v || r.f[f.param] === v) && words.every((w) => r.s.includes(w)));
-  if (sort) {
-    const by = byCell(sort.k, sort.desc);
-    // a sort keeps each row in its group
-    shown.sort(groups ? (a, b) => (a.g ?? 0) - (b.g ?? 0) || by(a, b) : by);
-  }
+  const narrowed = useMemo(() => view.rows.filter((r) => picks.every(({ f, v }) => !v || r.f[f.param] === v) && words.every((w) => r.s.includes(w))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [view.rows, sp, q]);
+  // every head sorts and filters its column (Beda 15-12), a figure by its value, a word by its text
+  const sheetCols = useMemo<SheetCols<TableRow>>(() => Object.fromEntries(view.columns.map((c, k) => [c.key, c.numeric ? (r: TableRow) => num(r.cells[k].v) : (r: TableRow) => r.cells[k].t])), [view.columns]);
+  const sheet = useSheet(narrowed, sheetCols);
+  // a sort keeps each row in its group (a stable sort by the group, after the sheet's)
+  const shown = groups ? [...sheet.rows].sort((a, b) => (a.g ?? 0) - (b.g ?? 0)) : sheet.rows;
   const visible = groups ? shown.filter((r) => open[r.g ?? 0]) : shown;
   const limit = useRowLimit(visible, view.pageSize);
-  const filtered = !!q || picks.some(({ v }) => v);
+  const filtered = !!q || picks.some(({ v }) => v) || sheet.filtered;
   const total = filtered ? totalOf(view.total, view.columns, shown) : view.total;
   const cols = view.columns;
   const heads = groupHeads(cols);
   const noting = canNote && view.rowAction === "delayNote";
   const span = cols.length + (noting ? 1 : 0);
-  const sortBy = (k: number) => setSort((s) => (s?.k !== k ? { k, desc: cols[k].numeric } : s.desc === cols[k].numeric ? { k, desc: !s.desc } : null));
   const counts = groups?.map((_, n) => shown.filter((r) => r.g === n).length) ?? [];
   const groupTotal = (n: number): Cell[] | null => (groups?.[n].total ? (filtered ? totalOf(groups[n].total, cols, shown.filter((r) => r.g === n)) : groups[n].total) : null);
   const row = (r: TableRow, i: number) => {
@@ -98,8 +87,8 @@ export function ReportTable({ view, day, canNote }: { view: TableView; day: stri
         </FilterBar>
       )}
       <Note msg={msg} />
-      <TableFrame card enlarge={false}>
-        <table className={`erp-table grid-lines w-full border-collapse ${view.density === "compact" ? "report-compact" : ""}`}>
+      <TableFrame card enlarge={false} sheet={sheet}>
+        <table className={`erp-table grid-lines report-table w-full border-collapse ${view.density === "compact" ? "report-compact" : ""}`}>
           <caption className="sr-only">{view.title ?? "Report table"}</caption>
           <thead>
             {heads && (
@@ -109,19 +98,16 @@ export function ReportTable({ view, day, canNote }: { view: TableView; day: stri
               </tr>
             )}
             <tr>
-              {cols.map((c, k) => (
-                <th key={c.key} scope="col" title={c.hint} aria-sort={sort?.k === k ? (sort.desc ? "descending" : "ascending") : undefined}>
-                  <button type="button" className="report-sort" onClick={() => sortBy(k)} title={`Sort by ${c.label}`}>
-                    {c.label}
-                    {sort?.k === k && (sort.desc ? <ArrowDown size={12} aria-hidden /> : <ArrowUp size={12} aria-hidden />)}
-                  </button>
+              {cols.map((c) => (
+                <th key={c.key} scope="col" title={c.hint} aria-sort={sheet.state.sort?.col === c.key ? (sheet.state.sort.dir === "desc" ? "descending" : "ascending") : undefined}>
+                  {c.label}<SheetButton col={c.key} name={c.label} />
                 </th>
               ))}
               {noting && <th scope="col"><span className="sr-only">Delay note</span></th>}
             </tr>
           </thead>
           <tbody>
-            {shown.length === 0 && <EmptyRow span={span}><TableEmpty title={filtered ? "Nothing under these filters" : view.empty} /></EmptyRow>}
+            {shown.length === 0 && !sheet.emptied && <EmptyRow span={span}><TableEmpty title={filtered ? "Nothing under these filters" : view.empty} /></EmptyRow>}
             {groups ? groups.map((g, n) => counts[n] > 0 && (
               <Fragment key={n}>
                 <tr className="report-group">

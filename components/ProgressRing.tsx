@@ -3,22 +3,19 @@
    exactly 100, so the dash array IS the percentage and no maths leaks into the
    markup. Rotated -90° so it fills clockwise from twelve o'clock. */
 import { Meter } from "@/components/Meter";
+import { useProgressTone } from "@/components/ViewSettings";
+import type { progressTone } from "@/lib/domain/viewSettings";
 import { formatFigure, formatPercent } from "@/lib/domain/format";
 
 const R = 15.9155; // circumference = 2πR = 100
 
-/** Ring colour by how far along it is — red until half, amber, then ATC green
- *  on completion. Solid stroke colours, not the pale cell tints. */
-function ringColor(pct: number | null): string {
-  if (pct === null) return "var(--border-strong)";
-  if (pct >= 1) return "var(--ok-fg)";
-  if (pct >= 0.5) return "var(--warn-fg)";
-  return "var(--bad-fg)";
-}
+/** Ring colour by how far along it is, by the kept colour limits (ADR 0115: red under the low one, amber, then ATC
+ *  green from the high one). Solid stroke colours, not the pale cell tints. */
+const RING: Record<ReturnType<typeof progressTone>, string> = { ok: "var(--ok-fg)", warn: "var(--warn-fg)", bad: "var(--bad-fg)", "": "var(--border-strong)" };
 
 export function Ring({ pct, size = 40 }: { pct: number | null; size?: number }) {
   const f = pct === null ? 0 : Math.max(0, Math.min(1, pct));
-  const color = ringColor(pct);
+  const color = RING[useProgressTone()(pct)];
   return (
     <svg viewBox="0 0 40 40" width={size} height={size} className="shrink-0" role="img" aria-label={pct === null ? "no data" : `${Math.round(f * 100)} percent`}>
       <circle cx="20" cy="20" r={R} fill="none" stroke="var(--border)" strokeWidth="4" />
@@ -85,6 +82,7 @@ export function RingCard({
   const left = Math.max(0, need - done);
   const leftText = need === 0 ? "none required" : left > 0 ? `${formatFigure(left)} left` : "complete";
   const leftColor = need === 0 ? "var(--muted)" : left > 0 ? "var(--warn-fg)" : "var(--ok-fg)";
+  const tone = useProgressTone();
   if (wide) {
     const f = pct === null ? 0 : Math.max(0, Math.min(1, pct));
     const complete = pct !== null && pct >= 1;
@@ -100,7 +98,7 @@ export function RingCard({
           </div>
           <Meter value={f} color={complete ? "var(--ok-fg)" : color ?? "var(--info-fg)"} size="sm" className="mt-1.5" />
           <div className="kpi-detail mt-1 flex items-baseline gap-2 text-label tabnum whitespace-nowrap min-w-0">
-            <span className="text-muted truncate min-w-0"><b className="text-foreground font-semibold">{formatFigure(done)}</b> / {formatFigure(need)} {note}</span>
+            <span className="text-muted truncate min-w-0"><b className="text-foreground font-semibold">{formatFigure(done)}</b> / {formatFigure(need)}<span className="kpi-note"> {note}</span></span>
             <span className="ms-auto shrink-0 font-semibold" style={{ color: leftColor }}>{leftText}</span>
           </div>
         </div>
@@ -125,7 +123,7 @@ export function RingCard({
             <b className="text-foreground font-semibold">{formatFigure(done)}</b> / {formatFigure(need)}
           </span>
         </div>
-        <Meter value={f} color={ringColor(pct)} size="sm" className="mt-1.5" />
+        <Meter value={f} color={RING[tone(pct)]} size="sm" className="mt-1.5" />
         <div className="mt-1 text-label font-semibold tabnum" style={{ color: leftColor }}>{leftText}</div>
       </div>
       </>

@@ -55,8 +55,8 @@ export function MachineOutputView({ entries, from, to, today, week, min, max, da
         </>}
       >
         <LinePicker mode="filter" label="Line" value={line} word={false} onChange={(l) => { setLine(l); setMachine(""); setStage(""); }} />
-        <FilterSelect label="Machine" value={machine} onChange={setMachine} allLabel="Every machine" options={choices.machines.map((m) => ({ value: m, label: m }))} />
-        <FilterSelect label="Stage" value={stage} onChange={setStage} options={choices.stages.map((s) => ({ value: s, label: s }))} />
+        <FilterSelect multi label="Machine" value={machine} onChange={setMachine} allLabel="Every machine" options={choices.machines.map((m) => ({ value: m, label: m }))} />
+        <FilterSelect multi label="Stage" value={stage} onChange={setStage} options={choices.stages.map((s) => ({ value: s, label: s }))} />
       </FilterBar>
 
       <KpiStrip label={`Machine output · ${period}`}>

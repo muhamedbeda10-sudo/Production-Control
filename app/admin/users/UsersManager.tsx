@@ -60,7 +60,7 @@ const hiddenOf = (u: Pick<Row, "hiddenTabs">) => parseHiddenTabs(u.hiddenTabs).s
 const rightsOf = (u: Pick<Row, "isOwner" | "perms">) => (u.isOwner ? AREA_PERM_KEYS.length : rightsHeld(parsePerms(u.perms)));
 
 // the accounts' heads sort and filter like a spreadsheet's
-const USER_COLS: SheetCols<Row> = {
+export const USER_COLS: SheetCols<Row> = {
   person: (u) => `${u.name} ${u.email}`,
   standing: standingOf,
   rights: { get: rightsOf, text: (v) => `${v}` },
@@ -443,10 +443,10 @@ export function UsersManager({ users, myId }: { users: Row[]; myId: number }) {
 }
 
 function AccountsTable({ users, myId }: { users: Row[]; myId: number }) {
-  const sheet = useSheet(users, USER_COLS);
+  const sheet = useSheet(users, USER_COLS, "users");
   return (
-    <TableFrame sheet={sheet}>
-        <table className="table-cards w-full min-w-[960px]">
+    <TableFrame card sheet={sheet}>
+        <table className="table-cards log-table w-full min-w-[960px]">
           <thead>
             <tr>
               <th className="text-start ps-4">Person<SheetButton col="person" name="Person" /></th>

@@ -19,16 +19,16 @@ export type UserPrefKey = (typeof ALL_KEYS)[number] | TableOrderPrefKey;
 
 export const USER_PREF_MAX = 1000;
 
-const isTableOrderKey = (k: string): k is TableOrderPrefKey =>
+export const isTableOrderPrefKey = (k: string): k is TableOrderPrefKey =>
   k.startsWith(TABLE_ORDER_PREFIX) && k.length - TABLE_ORDER_PREFIX.length <= TABLE_KEY_MAX && k.includes("|") && !/[\u0000-\u001f]/.test(k);
 
 /** The most text a setting may hold: a table's column order holds a list of names. */
 export function userPrefMax(key: UserPrefKey): number {
-  return isTableOrderKey(key) ? TABLE_ORDER_MAX_CHARS : USER_PREF_MAX;
+  return isTableOrderPrefKey(key) ? TABLE_ORDER_MAX_CHARS : USER_PREF_MAX;
 }
 
 export function isUserPrefKey(k: string): k is UserPrefKey {
-  return (ALL_KEYS as readonly string[]).includes(k) || isTableOrderKey(k);
+  return (ALL_KEYS as readonly string[]).includes(k) || isTableOrderPrefKey(k);
 }
 
 /** What a page hands its client: each key's saved value, or null when this

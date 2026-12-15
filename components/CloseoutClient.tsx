@@ -294,7 +294,7 @@ function FlagLegend() {
 const COLS = 10;
 
 // the heads sort and filter the rows like a spreadsheet's (components/SheetHead.tsx)
-const SHEET: SheetCols<CloseoutEntryView> = {
+export const SHEET: SheetCols<CloseoutEntryView> = {
   date: (e) => e.dateISO,
   soi: (e) => e.soi,
   bom: (e) => e.bom.boms.join(" / "),
@@ -629,7 +629,7 @@ export function CloseoutClient({
   const pick = useCallback((f: CloseoutFilters) => filterCloseoutEntries(visibleCloseoutEntries(entries, f), f), [entries]);
   const picked = useMemo(() => pick(filters), [pick, filters]);
   // the heads sort and filter what the chips leave (components/SheetHead.tsx)
-  const sheet = useSheet(picked, SHEET);
+  const sheet = useSheet(picked, SHEET, "closing.log");
   const shown = sheet.rows;
   // the rows that are the same closing read as one line carrying the total;
   // a row split from another sits under it; with no column sorted, the rows

@@ -4,11 +4,13 @@ import { useCallback, useEffect, useId, useRef, useState, useTransition, type Fo
 import { ImportMap } from "./ImportMap";
 import { Ban, History, Pencil, Plus, Undo2 } from "lucide-react";
 import { FilterSelect } from "@/components/FilterControls";
+import { LiftedBar, TopActions } from "@/components/LiftedBar";
 import { HistoryModal } from "@/components/HistoryModal";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { MovedMos } from "@/components/MovedMos";
 import { Button, Checkbox, IconButton, Input, Select } from "@/components/primitives";
-import { EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
+import { ColTh, EmptyRow, TableEmpty, TableFrame, useSheet } from "@/components/DataTable";
+import type { SheetCols } from "@/lib/domain/sheet";
 import { Badge, IconTag } from "@/components/Badge";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { CONFIDENCE_TONE, PartsMapGaps, yesNo } from "@/components/report/PartsMapGaps";
@@ -31,8 +33,14 @@ type Reviewed = Extract<Awaited<ReturnType<typeof reviewMapLine>>, { ok: true }>
 
 const lineWords = (r: { component: string; partNo: number | null; name: string }) => `${r.component} #${r.partNo ?? "?"} ${r.name}`.trim();
 const fromOf = (r: MapRowView) => (!r.app ? "Sheet" : r.source === TYPED_SOURCE ? "Typed" : "Library");
+/** The heads' sort and filter (Beda 15-12: every table filters from its column heads). */
+export const MAP_COLS: SheetCols<MapRowView> = {
+  component: (r) => r.component, partNo: (r) => r.partNo, name: (r) => r.name, drawings: (r) => r.libNames.join(" / "), pcs: (r) => r.pcs,
+  key: (r) => yesNo(r.key), bent: (r) => yesNo(r.bent), confidence: (r) => r.confidence, from: fromOf,
+};
+const NO_ROWS: MapRowView[] = [];
 
-export function PartsMaps({ line, initialModel = "" }: { line: ProductLine; initialModel?: string }) {
+export function PartsMaps({ line, initialModel = "", head }: { line: ProductLine; initialModel?: string; /** The page's line switch, first in the bar. */ head?: React.ReactNode }) {
   const [model, setModel] = useState(initialModel);
   const [view, setView] = useState<PartsMapView | null>(null);
   const [error, setError] = useState("");
@@ -61,35 +69,32 @@ export function PartsMaps({ line, initialModel = "" }: { line: ProductLine; init
   }));
   const saved = (what: string) => { setChange(null); setDone(what); load(model); };
   const withDrawings = line === "TR"; // a TR map: each line's drawings by name (#391)
+  const sheet = useSheet(view?.rows ?? NO_ROWS, MAP_COLS, "library.maps");
   const open = (c: Change) => { setDone(""); setChange(c); };
 
   return (
     <div className="flex flex-col gap-3">
-      <section className="overflow-hidden rounded-lg border" aria-label="A parts map's lines">
-        <h3 className="bg-surface-2 px-3 py-2 text-sm font-bold">
-          Parts map{view?.model && ` — ${view.model}`}
-          <span className="ms-2 text-xs font-normal text-muted">
-            {line === "TR" ? "a BOM's Parts # papers count as units by these lines" : `the ${LINE_WORD[line]}' papers number their parts by this map`}
-          </span>
-        </h3>
-        <div className="flex flex-wrap items-center justify-center gap-2 border-t px-3 py-2">
-          <FilterSelect label={line === "TR" ? "BOM" : "Map"} required value={view?.model ?? model} onChange={(m) => { setDone(""); setModel(m); }} options={options} allLabel="pick one" disabled={busy && !view} />
-          {view?.model && <span className="text-xs text-muted">{live} line{live === 1 ? "" : "s"}{picked?.orders ? ` · ${picked.orders} plan order${picked.orders === 1 ? "" : "s"}` : ""}</span>}
-          {view?.model && <Button size="sm" variant="primary" icon={Plus} onClick={() => open({ kind: "add" })} disabled={busy}>Add a line</Button>}
-        </div>
-        {error && <p role="alert" className="border-t bg-bad-bg px-3 py-2 text-sm font-semibold text-bad-fg">{error}</p>}
-        {done && <p role="status" className="border-t bg-ok-bg px-3 py-2 text-sm font-semibold text-ok-fg">{done}</p>}
-        {!view && !error && <p className="border-t px-3 py-2 text-sm text-muted" role="status">Reading the parts maps…</p>}
+      {/* the map's picker is the page's filter bar (the top bar's second row) and Add a line its action: no header card (Beda 15-12) */}
+      <LiftedBar className="no-print toolbar toolbar-row">
+        {head}
+        <FilterSelect label={line === "TR" ? "BOM" : "Map"} required value={view?.model ?? model} onChange={(m) => { setDone(""); setModel(m); }} options={options} allLabel="pick one" disabled={busy && !view} />
+        {view?.model && <span className="text-xs text-muted whitespace-nowrap" title={line === "TR" ? "A BOM's Parts # papers count as units by these lines" : `The ${LINE_WORD[line]}' papers number their parts by this map`}>{live} line{live === 1 ? "" : "s"}{picked?.orders ? ` · ${picked.orders} plan order${picked.orders === 1 ? "" : "s"}` : ""}</span>}
+        {view?.model && <TopActions><Button size="sm" variant="primary" icon={Plus} onClick={() => open({ kind: "add" })} disabled={busy}>Add a line</Button></TopActions>}
+      </LiftedBar>
+      <section className="overflow-hidden rounded-lg border" aria-label={`Parts map${view?.model ? ` ${view.model}` : ""}`}>
+        {error && <p role="alert" className="bg-bad-bg px-3 py-2 text-sm font-semibold text-bad-fg">{error}</p>}
+        {done && <p role="status" className="bg-ok-bg px-3 py-2 text-sm font-semibold text-ok-fg">{done}</p>}
+        {!view && !error && <p className="px-3 py-2 text-sm text-muted" role="status">Reading the parts maps…</p>}
         {view?.model && line==="TR" && !live && !busy && <ImportMap key={view.model} bom={view.model} saved={saved}/>}
         {view?.model && (
-          <TableFrame density="own" enlarge={false}>
+          <TableFrame density="own" enlarge={false} sheet={sheet}>
             <table className="erp-table grid-lines log-table w-full border-collapse">
               <thead>
-                <tr><th>Component</th><th>Part #</th><th>Name</th>{withDrawings && <th title="The drawings (parts) this line is, by name">Drawings</th>}<th>Pcs per unit</th><th>Key part</th><th>Bent</th><th>Confidence</th><th>From</th><th><span className="sr-only">Actions</span></th></tr>
+                <tr><ColTh col="component" name="Component" /><ColTh col="partNo" name="Part #" /><ColTh col="name" name="Name" />{withDrawings && <ColTh col="drawings" name="Drawings" title="The drawings (parts) this line is, by name" />}<ColTh col="pcs" name="Pcs per unit" /><ColTh col="key" name="Key part" /><ColTh col="bent" name="Bent" /><ColTh col="confidence" name="Confidence" /><ColTh col="from" name="From" /><th><span className="sr-only">Actions</span></th></tr>
               </thead>
               <tbody>
                 {view.rows.length === 0 && <EmptyRow span={withDrawings ? 10 : 9}><TableEmpty title="This map has no lines yet" hint={line === "TR" ? "Add its lines here, or paste the approved map above." : "Add its lines here."} /></EmptyRow>}
-                {view.rows.map((r) => {
+                {sheet.rows.map((r) => {
                   const what = lineWords(r);
                   return (
                     <tr key={r.id} className={r.voided ? "log-voided" : ""}>

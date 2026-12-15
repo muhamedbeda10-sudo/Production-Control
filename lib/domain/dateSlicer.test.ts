@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDaysISO, daysBetweenISO, fitSlicerTicks, periodFromAddress, presetRange, slicerMax, slicerMin, slicerPresets, slicerTicks, stepPeriod, weekStartISO } from "./dateSlicer";
+import { addDaysISO, daysBetweenISO, monthGrid, monthTitle, periodFromAddress, presetRange, pressDay, shiftMonthISO, slicerMax, slicerMin, slicerPresets, stepPeriod, weekStartISO } from "./dateSlicer";
 
 describe("date slicer arithmetic", () => {
   const today = "2026-09-28"; // a Monday
@@ -21,40 +21,22 @@ describe("date slicer arithmetic", () => {
     expect(presetRange("overdue", today, "2026-08-01")).toEqual({ from: "2026-08-01", to: "2026-09-27" });
     expect(slicerPresets(["today", "last7"], today).map((p) => p.label)).toEqual(["Today", "Last 7 days"]);
   });
-  it("labels the strip by month, or by week start on a short strip", () => {
-    expect(slicerTicks("2026-06-15", "2026-09-28").map((t) => t.label)).toEqual(["Jul", "Aug", "Sep"]);
-    const short = slicerTicks("2026-09-01", "2026-09-28");
-    expect(short.map((t) => t.iso)).toEqual(["2026-09-05", "2026-09-12", "2026-09-19", "2026-09-26"]);
-    expect(short[0].pos).toBeCloseTo(4 / 27, 5);
+  it("lays a month out Saturday first, for the calendar", () => {
+    const dec = monthGrid("2026-12-15");
+    // 1 Dec 2026 is a Tuesday: Saturday, Sunday, Monday before it are empty
+    expect(dec[0]).toEqual([null, null, null, "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]);
+    expect(dec.flat().filter(Boolean)).toHaveLength(31);
+    expect(dec.every((w) => w.length === 7)).toBe(true);
+    expect(shiftMonthISO("2026-12-15", 1)).toBe("2027-01-01");
+    expect(shiftMonthISO("2026-01-15", -1)).toBe("2025-12-01");
+    expect(monthTitle("2026-12-15")).toBe("December 2026");
   });
-  it("drops the labels a narrow strip cannot hold, keeping the year", () => {
-    const year = slicerTicks("2025-10-31", "2026-10-29");
-    expect(year.map((t) => t.label)).toEqual(["Nov", "Dec", "Jan 2026", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct"]);
-    // a wide strip keeps every month
-    expect(fitSlicerTicks(year, 1200)).toHaveLength(12);
-    // a phone's strip: no two labels touch, and the year survives
-    const phone = fitSlicerTicks(year, 320);
-    expect(phone.length).toBeLessThan(12);
-    phone.forEach((t, i) => {
-      if (i === 0) return;
-      const prev = phone[i - 1];
-      expect(t.pos * 320 - t.label.length * 3.2).toBeGreaterThanOrEqual(prev.pos * 320 + prev.label.length * 3.2 + 8);
-    });
-    expect(phone.some((t) => t.label.endsWith("2026"))).toBe(true);
-    // no label runs past an end of the strip
-    phone.forEach((t) => {
-      expect(t.pos * 320 - t.label.length * 3.2).toBeGreaterThanOrEqual(-12);
-      expect(t.pos * 320 + t.label.length * 3.2).toBeLessThanOrEqual(332);
-    });
-    // the year's month is the last label and has no room beside December: it wins
-    const turn = fitSlicerTicks(slicerTicks("2025-11-01", "2026-01-10"), 120);
-    expect(turn.map((t) => t.label)).toContain("Jan 2026");
-    // unmeasured: every label
-    expect(fitSlicerTicks(year, 0)).toHaveLength(12);
+  it("picks a period with two presses, either way round", () => {
+    expect(pressDay(null, "2026-12-10")).toEqual({ anchor: "2026-12-10" });
+    expect(pressDay("2026-12-10", "2026-12-14")).toEqual({ from: "2026-12-10", to: "2026-12-14" });
+    expect(pressDay("2026-12-14", "2026-12-10")).toEqual({ from: "2026-12-10", to: "2026-12-14" });
+    expect(pressDay("2026-12-10", "2026-12-10")).toEqual({ from: "2026-12-10", to: "2026-12-10" });
   });
-});
-
-describe("the plant's week", () => {
   it("starts on Saturday", () => {
     expect(weekStartISO("2026-10-26")).toBe("2026-10-24"); // a Monday
     expect(weekStartISO("2026-10-24")).toBe("2026-10-24"); // Saturday itself

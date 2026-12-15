@@ -7,6 +7,7 @@ import { getCurrentUser, guardTab } from "@/lib/server/auth";
 import { userCan } from "@/lib/server/access";
 import { listReports } from "@/lib/server/reports/store";
 import { ctxOf, reportArgs, sectionView, sliceChoices, type ReportArgs } from "@/lib/server/reports/view";
+import { scopeOf } from "@/lib/server/reports/export";
 import type { Ctx } from "@/lib/domain/reports/template";
 import type { SectionSpec } from "@/lib/domain/reports/spec";
 import { formatPeriod } from "@/lib/domain/dateSlicer";
@@ -43,7 +44,9 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const [{ slug }, sp, reports, user] = await Promise.all([params, searchParams, listReports(), getCurrentUser()]);
   const report = reports.find((r) => r.slug === slug);
   if (!report) notFound();
-  // one tab per report, under the filters (#842: title + actions, filters, tabs); a single report needs no tab row
+  // the reports to pick from: a tab row only where the bar is not drawn (a report that cannot be shown); else the
+  // bar's first dropdown, so the page keeps ONE row of tabs, its own pages (#864)
+  const picks = reports.map((r) => ({ value: r.slug, label: r.title }));
   const tabs = reports.length > 1 && <Segmented tabs label="Reports" value={slug} scroll={false} className="no-print" options={reports.map((r) => ({ value: r.slug, label: r.title, href: `/reports/${r.slug}` }))} />;
   if (!report.spec) {
     return (
@@ -72,12 +75,13 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     <ReportFrame>
       <PrintHeader title={`${report.title} — ${scope}`} stamped />
       <PageHead title="Reports" actions={<>
-        {args.importedAt && <span className="text-xs text-muted" title="When the data last changed">Updated {formatDateTime(args.importedAt)}</span>}
-        <ReportActions excelHref={`/api/reports/run/${slug}${query.size ? `?${query}` : ""}`} />
+        {args.importedAt && <span className="text-xs text-muted max-md:hidden" title="When the data last changed">Updated {formatDateTime(args.importedAt)}</span>}
+        <ReportActions excelHref={`/api/reports/run/${slug}${query.size ? `?${query}` : ""}`}
+          scope={((s) => [s.scope, ...s.filters].join(" · "))(scopeOf(args, offers.includes("period")))}
+          pages={spec.pages.map((p) => p.title)} page={page.title} />
       </>}>
-        <ReportBar offers={offers} days={args.days} today={args.today} months={args.months} value={value} defaults={defaults} slicers={slicers} presets={presetLinks(spec, slug, args.today)} />
+        <ReportBar reports={picks} report={slug} offers={offers} days={args.days} today={args.today} months={args.months} value={value} defaults={defaults} slicers={slicers} presets={presetLinks(spec, slug, args.today)} />
       </PageHead>
-      {tabs}
       {spec.pages.length > 1 && (
         <Segmented tabs label={`${report.title} pages`} value={page.id} scroll={false} className="no-print"
           options={spec.pages.map((p) => { const q = new URLSearchParams(query); q.set("page", p.id); return { value: p.id, label: p.title, href: `/reports/${slug}?${q}` }; })} />
@@ -93,7 +97,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
               Reviewing {formatDate(args.day)}: every figure is that day&apos;s, except the readings marked Now, which are as of today ({formatDate(args.today)}).
             </p>
           )}
-          <div className="grid gap-5 xl:grid-cols-5">
+          <div className="grid gap-4 xl:grid-cols-5">
             {page.sections.map((s, i) => (
               <section key={i} id={s.id} className={`dash-section min-w-0 space-y-2 scroll-mt-24 col-span-full ${SPAN[s.span ?? 5]} ${s.frame ? "report-frame" : ""}`}
                 style={s.accent ? { "--section-accent": accentColor(s.accent) } as CSSProperties : undefined} aria-label={s.title ? fill(s.title, {}, ctx) : undefined}>

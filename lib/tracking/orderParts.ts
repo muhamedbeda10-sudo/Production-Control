@@ -2,7 +2,7 @@
 // (`orderPartsOf`, beside the run's result), and a BoM's over all its MOs. Pure, server side (it reads the engine's MO
 // key): picks an MO's blocks of one product line and sums a BoM's; the figures are the engine's, the next-unit marks of a
 // BoM the shared rule's (lib/domain/rules/nextUnit.ts). The window's own sums: `orderPartsSummary.ts` (the browser loads it).
-import type { OrderPart, OrderParts, OrderPartsComponent, OrderPartsStage } from "./engine/types";
+import type { OrderPart, OrderParts, OrderPartsComponent, OrderPartsOutside, OrderPartsStage } from "./engine/types";
 import { moKey } from "./engine/inputs/text";
 import { STAGE_ORDER } from "./engine/layout";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
@@ -73,9 +73,15 @@ export function partsOfBom(bom: string, blocks: readonly OrderParts[]): OrderPar
       return { ...stage, parts: list.map(({ part }, i) => ({ ...part, ...marks[i] })) };
     }),
   }));
+  // what the unit does not count, summed by component (information only, #871)
+  const outside = new Map<string, OrderPartsOutside>();
+  for (const b of blocks) for (const x of b.outside) {
+    const got = outside.get(lc(x.component));
+    if (got) { got.plan += x.plan; got.done += x.done; } else outside.set(lc(x.component), { ...x });
+  }
   const first = blocks[0];
   return {
     key: `bom|${lc(bom)}`, line: first.line, mo: "", soi: "", fgBom: bom, bom: first.bom, month: [...new Set(blocks.map((b) => b.month).filter(Boolean))].join(", "),
-    plannedQty: blocks.reduce((n, b) => n + b.plannedQty, 0), status: "", components,
+    plannedQty: blocks.reduce((n, b) => n + b.plannedQty, 0), status: "", components, outside: [...outside.values()],
   };
 }

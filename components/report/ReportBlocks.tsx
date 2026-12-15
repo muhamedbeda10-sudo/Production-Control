@@ -70,7 +70,7 @@ function Card({ c }: { c: CardView }) {
     <article className="dash-plan" aria-label={c.title}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Go href={c.h} className="flex items-center gap-2.5">
-          {Icon && <span className="dash-icon" style={{ color: lineInk(c.line) }}><Icon size={22} aria-hidden /></span>}
+          {Icon && <span className="dash-icon" style={{ color: lineInk(c.line) }}><Icon size={18} aria-hidden /></span>}
           <div>
             <h3 className="text-read font-bold">{c.title}</h3>
             {c.sub && <p className="text-fine text-muted">{c.sub}</p>}

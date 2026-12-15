@@ -140,7 +140,7 @@ describe("Change history sentences of recorded rows", () => {
 
 describe("movedStages (brief 03: the card's sets before and after)", () => {
   const order = (done: number[], sets: number): OrderParts => ({
-    key: "k", line: "TX", mo: "PF01/MO/1", soi: "", fgBom: "", month: "", plannedQty: 30, status: "", bom: "M",
+    key: "k", line: "TX", mo: "PF01/MO/1", soi: "", fgBom: "", month: "", plannedQty: 30, status: "", bom: "M", outside: [],
     components: [{ component: "Tank", stages: [{ stage: "Cutting", plan: 30, done: sets, left: 30 - sets, nextUnit: null,
       parts: done.map((d, i) => ({ no: i + 1, name: "", key: true, perUnit: 1, needed: 30, done: d, left: Math.max(30 - d, 0), next: i === 1 && sets < 30 ? sets + 1 - d : 0, missing: false })) }] }],
   });
