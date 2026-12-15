@@ -214,13 +214,13 @@ describe("MTR items: pairs, spellings, accessories (ADR 0108)", () => {
     { item: "top cover support", part: "Accessory" },
   ]);
   const line = (o: Record<string, Cell>) => rowOf(MTR_COLS, { soi: "S1", msn: "B1", mtrNo: "T-1", ...o });
-  const mtrOf = (rows: Cell[][]) => mtrCounted(mtrLinesOf(rows), items);
+  const mtrOf = (rows: Cell[][]) => mtrCounted(mtrLinesOf(rows), items, { s1: ["b1"] });
 
   it("an HV and an LV cable box are one Cable Box: a day counts the pairs completed on it (Beda's card 15-12)", () => {
     const { lines, paired } = mtrOf([
       line({ date: RD, item: "HV-Cable Box", qty: 4 }), line({ date: RD, item: "LV- Cable Box", qty: 3 }),
-      line({ date: RD + 1, item: "lv cable box", qty: 1 }), line({ date: RD + 1, soi: "S2", item: "HV-Cable Box", qty: 2 }),
-    ]);
+      line({ date: RD + 1, item: "lv cable box", msn: "", qty: 1 }), line({ date: RD + 1, soi: "S2", item: "HV-Cable Box", qty: 2 }),
+    ]); // a blank MSN on the project's only BoM pairs with its lines (RULE 3)
     expect(lines.map((l) => [l.m.date, l.m.soi, l.part, l.m.qty, l.pair])).toEqual([[RD, "S1", "Cable Box", 3, true], [RD + 1, "S1", "Cable Box", 1, true]]);
     expect(paired.reduce((t, m) => t + Number(m.qty), 0)).toBe(10); // 10 boxes on the rows: 4 pairs, 2 boxes waiting
   });

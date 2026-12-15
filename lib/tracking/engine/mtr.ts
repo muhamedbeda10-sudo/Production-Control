@@ -32,13 +32,16 @@ export interface MtrCounted { m: MtrLine; part: Cell | undefined; accessory: boo
 
 /** The MTR lines in component units, the one reading of the MTR sheet every count uses (ADR 0108; Beda's card 15-12:
  *  an HV and an LV cable box are one Cable Box). A line of a whole component or an accessory, or one not mapped, is as
- *  written. The lines of a pair (items of one component with a pair part) are summed per project (SOI) + model (MSN) +
- *  component: a day counts the growth of the smallest part's running total, so a pair counts once both parts went out,
+ *  written. The lines of a pair (items of one component with a pair part) are summed per project (SOI) + model (the BoM
+ *  its MSN stands for, as RULE 3 reads it) + component: a day counts the growth of the smallest part's running total, so a pair counts once both parts went out,
  *  on the day the second one did. That day's line takes the first line of the pair on that day (its MTR #, status…).
  *  `paired` = the pairs' pieces less the units they make (the second box of each pair, and a box waiting for its other). */
-export function mtrCounted(lines: readonly MtrLine[], items: MtrItems): { lines: MtrCounted[]; paired: MtrLine[] } {
+export function mtrCounted(lines: readonly MtrLine[], items: MtrItems, soiBoms: Record<string, string[]>): { lines: MtrCounted[]; paired: MtrLine[] } {
   const groups: Record<string, { part: Cell; days: Record<number, Record<string, number>>; first: Record<number, MtrLine> }> = {};
-  const gk = (m: MtrLine, part: Cell) => lc(trimS(m.soi)) + '|' + lc(trimS(m.msn)) + '|' + lc(str(part));
+  const gk = (m: MtrLine, part: Cell) => { // the project + the BoM its MSN stands for (RULE 3: a typo or a blank MSN reads as the plan's BoM), else the MSN as written
+    const soi = lc(trimS(m.soi)), b = msnBom(m.msn, soiBoms[soi]).bom;
+    return soi + '|' + (b || lc(trimS(m.msn))) + '|' + lc(str(part));
+  };
   lines.forEach(function (m) {
     const it = items.of(m.item); if (!it || !it.set || it.accessory || blank(it.part) || !isNum(m.date)) return;
     const g = (groups[gk(m, it.part)] = groups[gk(m, it.part)] || { part: it.part, days: {}, first: {} });
@@ -96,6 +99,17 @@ export function mtrFill(byAA: Record<string, OrderStage[]>, map: Sums, f: MtrFie
   });
 }
 
+/** Each project (SOI, lower case) -> the BoMs of its TX MOs (lower case), and each BoM as the plan writes it. */
+export function soiBomsOf(orders: readonly Order[]): { soiBoms: Record<string, string[]>; bomName: Record<string, string> } {
+  const soiBoms: Record<string, string[]> = {}, bomName: Record<string, string> = {};
+  orders.forEach(function (o) {
+    if (o.tab !== 'TX' || blank(o.bom)) return;
+    const k = lc(trimS(col(o.row, PLAN.TX.soi))), a = (soiBoms[k] = soiBoms[k] || []); if (a.indexOf(lc(o.bom)) < 0) a.push(lc(o.bom));
+    bomName[lc(o.bom)] = o.bom;
+  });
+  return { soiBoms, bomName };
+}
+
 export interface MtrSupplyOfDeps extends ReportDay {
   I: InputRecords;
   MS: number | null;
@@ -112,12 +126,7 @@ export function mtrSupplyOf(ctx: MtrSupplyOfDeps) {
   // from exactly one BoM of the SOI is read as that BoM. A line whose MSN matches no BoM of its SOI goes to the SOI's
   // only BoM, or, when the SOI holds several, to its MOs in order as before. Those lines, and supply over what the MOs of
   // a BoM need, are listed for review on the MTR tab (mtrRev). Sums are keyed SOI | component | BoM ('' = SOI order).
-  const soiBoms: Record<string, string[]> = {}, bomName: Record<string, string> = {}; // SOI -> the BoMs of its TX MOs (lower case); bomName: as written in the plan
-  orders.forEach(function (o) {
-    if (o.tab !== 'TX' || blank(o.bom)) return;
-    const k = lc(trimS(col(o.row, PLAN.TX.soi))), a = (soiBoms[k] = soiBoms[k] || []); if (a.indexOf(lc(o.bom)) < 0) a.push(lc(o.bom));
-    bomName[lc(o.bom)] = o.bom;
-  });
+  const { soiBoms, bomName } = soiBomsOf(orders); // SOI -> the BoMs of its TX MOs (lower case); bomName: as written in the plan
   const mtrUnmapped: Sums = {}; // the MTR item names no library MTR item maps to a component, through the report day: counted nowhere
   const mtrAccessory: Sums = {}; // the MTR items the library marks Accessory (no plan component), through the report day
   let mtrPaired = 0; // the pairs' pieces through the report day less the units they make (ADR 0108)
@@ -129,7 +138,7 @@ export function mtrSupplyOf(ctx: MtrSupplyOfDeps) {
   mtr.lines.forEach(function (l) {
     const m = l.m, A = m.date;
     if (!isNum(A) || !rdNum) return; // any line in the MTR sheet = delivered, Ready or Done (Beda 05-12 18:43)
-    const part = l.part; if (part === undefined) { if (A <= RD && isNum(m.qty)) addTo(l.accessory ? mtrAccessory : mtrUnmapped, trimS(m.item) || '(no product)', m.qty); return; }
+    const part = l.part; if (part === undefined) { if (A <= RD && isNum(m.qty)) addTo(l.accessory ? mtrAccessory : mtrUnmapped, mtrItemKey(m.item) || '(no product)', m.qty); return; }
     if (A <= RD && l.pair) mtrPaired -= N(m.qty);
     const soi = trimS(m.soi), boms = soiBoms[lc(soi)], mb = msnBom(m.msn, boms), key = soi + '|' + str(part) + '|' + mb.bom;
     if (A <= RD) addTo(mtrTo, key, m.qty);

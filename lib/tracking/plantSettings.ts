@@ -40,7 +40,7 @@ export function settingsOfTables(t: PlantSettingsRows): TrackSettings {
     perUnit: comps.flatMap((c) => (c.perUnit === null ? [] : [{ line: c.line, part: c.name, perUnit: c.perUnit }])),
     targets: bySort(t.targets).map((x) => ({ line: x.line, target: x.perDay ?? "" })),
     offDays: t.offDays,
-    mtrItems: bySort(t.mtrItems).map((m) => ({ item: m.item, part: m.component, ...(m.setPart ? { set: m.setPart } : {}) })),
+    mtrItems: bySort(t.mtrItems).map((m) => ({ item: m.item, part: m.component, ...(m.setPart.trim() ? { set: m.setPart.trim() } : {}) })),
     depts: bySort(t.depts).map((d) => ({ dept: d.name, area: d.area })),
     papers: bySort(t.papers).map((p) => ({ dept: p.dept, line: p.line, day: p.dayPaper, night: p.nightPaper })),
     routes: t.routes.map((r) => ({ bom: r.bom, part: r.component, mo: r.mo, why: r.decided })),

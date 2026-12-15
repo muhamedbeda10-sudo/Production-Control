@@ -74,6 +74,8 @@ export const PLAN_GROUPS = ["TN", "TC", "CF", "CB"] as const;
 /** The plan lines the factory's settings name (the engine's words: a transformer plan, a meter box plan, the LV
  *  panels' two). */
 export const SETTING_LINES = ["TX", "MB", "USS", "PSS"] as const;
+/** An MTR item's pair parts (ADR 0108): an HV and an LV cable box make one Cable Box. */
+export const MTR_PAIR_PARTS = ["HV", "LV"] as const;
 /** A yes / no cell (`bool`), as it is written. */
 export const BOOL_CELLS = ["yes", "no"] as const;
 
@@ -153,7 +155,7 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     id: "mtrItems", title: "MTR items", file: null, model: "LibMtrItem", key: null, unique: ["item"], order: "sortOrder",
     // ADR 0108: 'Accessory' = no plan component (kept apart from the names not mapped); a pair part (HV, LV …) = the
     // items of one component that make a unit together (an HV + an LV cable box = one Cable Box)
-    columns: [t("MTR item", "item", true), t("Component (Accessory = none)", "component", true), { ...t("Pair part (HV, LV; blank = whole)", "setPart"), blank: "" }],
+    columns: [t("MTR item", "item", true), t("Component (Accessory = none)", "component", true), { ...t("Pair part (blank = whole)", "setPart"), oneOf: MTR_PAIR_PARTS, blank: "" }],
   },
   {
     id: "bomRoutes", title: "Paper BoM corrections", file: null, model: "LibBomRoute", key: null, unique: ["bom", "component", "mo"], order: null,
