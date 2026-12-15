@@ -150,7 +150,6 @@ export function canSeePath(hidden: ReadonlySet<string>, pathname: string, line?:
 const OTHER_SCREENS: readonly [string, string][] = [
   ["/admin/users", "Users & Permissions"],
   ["/admin", "Admin"],
-  ["/inbox", "Inbox"],
 ];
 
 /** A screen's name for the "No access" page: the catalog's, else the page's own; null for an address that is no

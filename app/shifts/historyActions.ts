@@ -12,8 +12,8 @@ import { isRosterDept } from "@/lib/domain/shifts";
 import { downtimeScope } from "@/lib/domain/downtime";
 import { deleteShiftDaySchema, deleteShiftDaysSchema } from "@/lib/schemas/shiftHistory";
 
-/** What a deletion took: the machine stops and the day totals (attendance is on the papers, fixed or voided on the Log). */
-export type ShiftDaysRemoved = { stops: number; totals: number };
+/** What a deletion took: the machine stops (attendance is on the papers, fixed or voided on the Log). */
+export type ShiftDaysRemoved = { stops: number };
 
 /** Both entry points validate the entire request before any write. Never turn a bulk request into a range. */
 async function removeDays(values: string[], raw: string[], single: boolean): Promise<ShiftDaysRemoved> {
@@ -34,8 +34,7 @@ async function removeDays(values: string[], raw: string[], single: boolean): Pro
   try {
     const removed = await withAuditReason(`Recorded day${datesISO.length > 1 ? "s" : ""} deleted on Shifts`, () => prisma.$transaction(async (tx) => {
       const stops = await tx.machineDowntime.deleteMany({ where: { date, ...downtimeScope(depts) } });
-      const totals = await tx.deptDayHours.deleteMany({ where: { date, dept: { in: depts } } });
-      return { stops: stops.count, totals: totals.count };
+      return { stops: stops.count };
     }, { isolationLevel: "Serializable" }));
     for (const path of ["/shifts", "/", "/reports", "/tracker"]) revalidatePath(path);
     return removed;
@@ -45,7 +44,7 @@ async function removeDays(values: string[], raw: string[], single: boolean): Pro
   }
 }
 
-/** Delete only the selected departments' shift-log data, atomically. Production output and worker profiles are separate records. */
+/** Delete only the selected departments' machine stops of the day, atomically. Production output and worker profiles are separate records. */
 export const deleteRecordedShiftDay = action(deleteShiftDaySchema, "signedIn", async ({ date, depts }) => removeDays([date], depts, true), "delete the day");
 
 /** Exact-date bulk deletion: one permission-checked transaction, no partial success. */

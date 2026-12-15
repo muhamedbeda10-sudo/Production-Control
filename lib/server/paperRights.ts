@@ -4,9 +4,6 @@ import { userCan, whoOf } from "@/lib/server/access";
 import { linesFor } from "@/lib/domain/access";
 import type { ProductLine } from "@/lib/domain/lines";
 
-/** The refusal of Record papers to whom may not record. */
-export const NO_RECORDING = "Reading papers on the Plan Tracker is not among your rights.";
-
 /** Whether someone records papers or fixes and voids what was recorded (the matrix: lib/domain/access.ts).
  *  "/tracker": Record papers on the Plan Tracker bar (the read, the review checks, Confirm) — a Plan Tracker they see;
  *  Confirm also keeps each production row to recordLines. "/log": the Log's fix / void / put back. */

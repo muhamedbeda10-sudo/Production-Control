@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs, type TrackOutput } from "./engine";
 import { notSuppliedOf, notSuppliedMarkdown } from "./notSupplied";
-import { papersNudgeMarkdown, papersOfDayOf } from "./papersNudge";
 
 // #628 phase 5: finished but not on the MTR, and the 10:00 missing-papers nudge, both read off the engine.
 
@@ -30,16 +29,5 @@ describe("#628 phase 5: finished, not on the MTR", () => {
     expect(one({ done: o.plannedQty, deliveredToDate: o.plannedQty })).toBe(0);
     expect(one({ done: o.plannedQty - 1, deliveredToDate: 0 })).toBe(0);
     expect(notSuppliedMarkdown({ byLine: { TR: [], LV: [], MB: [] } }, ["TR"])).toContain("MTR");
-  });
-});
-
-describe("#628 phase 5: the missing-papers nudge", () => {
-  it("counts each expected department shift once; a missing one is listed, one not expected is not counted", () => {
-    const p = papersOfDayOf("2026-12-08", [
-      { dept: "Welding", line: "TX", day: "ok", night: "missing" },
-      { dept: "Painting", line: "TX", day: "missing", night: "none" },
-    ]);
-    expect(p).toEqual({ day: "2026-12-08", expected: 3, received: 1, missing: [{ dept: "Welding", line: "TX", shift: "Night" }, { dept: "Painting", line: "TX", shift: "Day" }] });
-    expect(papersNudgeMarkdown(p)).toContain("1 of 3 expected papers");
   });
 });

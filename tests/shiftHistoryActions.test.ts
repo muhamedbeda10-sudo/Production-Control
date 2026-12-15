@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
-  prisma: { machineDowntime: { deleteMany: vi.fn() }, deptDayHours: { deleteMany: vi.fn() }, $transaction: vi.fn() },
+  prisma: { machineDowntime: { deleteMany: vi.fn() }, $transaction: vi.fn() },
   guard: vi.fn(), revalidate: vi.fn(), me: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
@@ -13,7 +13,6 @@ const form = (date = "2026-10-05", depts = "Punching,Bending,PaintingLV") => { c
 beforeEach(() => {
   vi.resetAllMocks(); h.guard.mockResolvedValue({ user: { name: "Planner" } }); h.me.mockResolvedValue({ id: 3, name: "Planner" });
   h.prisma.machineDowntime.deleteMany.mockResolvedValue({ count: 2 });
-  h.prisma.deptDayHours.deleteMany.mockResolvedValue({ count: 4 });
   h.prisma.$transaction.mockImplementation(async (run) => run(h.prisma));
 });
 
@@ -22,10 +21,9 @@ const bulk = (dates: unknown = ["2026-10-05", "2020-01-02"], depts = "Punching")
 };
 describe("delete multiple recorded shift days", () => {
   it("uses only exact selected dates, deduplicated, in one transaction and one department scope", async () => {
-    expect(await deleteRecordedShiftDays(bulk(["2026-10-05", " 2020-01-02 ", "2026-10-05"], "Punching,Punching"))).toEqual({ ok: true, data: { stops: 2, totals: 4 } });
+    expect(await deleteRecordedShiftDays(bulk(["2026-10-05", " 2020-01-02 ", "2026-10-05"], "Punching,Punching"))).toEqual({ ok: true, data: { stops: 2 } });
     const date = { in: [new Date("2026-10-05T00:00:00Z"), new Date("2020-01-02T00:00:00Z")] }, dept = { in: ["Punching"] };
     expect(h.prisma.machineDowntime.deleteMany).toHaveBeenCalledWith({ where: { date, OR: [{ machine: { dept } }, { machineId: null, customDept: dept }] } });
-    expect(h.prisma.deptDayHours.deleteMany).toHaveBeenCalledWith({ where: { date, dept } });
     expect(h.prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(h.prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: "Serializable" });
     expect(h.guard).toHaveBeenCalledTimes(1);
@@ -54,12 +52,11 @@ describe("delete multiple recorded shift days", () => {
   });
 });
 describe("delete a recorded shift day", () => {
-  it("deletes the stops and totals in one scoped transaction, including older dates", async () => {
+  it("deletes the stops in one scoped transaction, including older dates", async () => {
     const result = await deleteRecordedShiftDay(form("2020-01-02"));
-    expect(result).toEqual({ ok: true, data: { stops: 2, totals: 4 } });
+    expect(result).toEqual({ ok: true, data: { stops: 2 } });
     const date = new Date("2020-01-02T00:00:00Z"), dept = { in: ["Punching", "Bending", "PaintingLV"] };
     expect(h.prisma.machineDowntime.deleteMany).toHaveBeenCalledWith({ where: { date, OR: [{ machine: { dept } }, { machineId: null, customDept: dept }] } });
-    expect(h.prisma.deptDayHours.deleteMany).toHaveBeenCalledWith({ where: { date, dept } });
     expect(h.prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: "Serializable" });
     expect(h.revalidate).toHaveBeenCalledWith("/shifts");
     expect(h.revalidate).not.toHaveBeenCalledWith("/simulate");
@@ -76,10 +73,10 @@ describe("delete a recorded shift day", () => {
   it("does not report success or invalidate pages when the transaction fails", async () => {
     h.prisma.machineDowntime.deleteMany.mockRejectedValue(Error("Database failure"));
     expect(await deleteRecordedShiftDay(form())).toMatchObject({ ok: false, code: "error" });
-    expect(h.prisma.deptDayHours.deleteMany).not.toHaveBeenCalled(); expect(h.revalidate).not.toHaveBeenCalled();
+    expect(h.revalidate).not.toHaveBeenCalled();
   });
   it("treats an already removed day as an idempotent empty deletion", async () => {
-    for (const table of [h.prisma.machineDowntime, h.prisma.deptDayHours]) table.deleteMany.mockResolvedValue({ count: 0 });
-    expect(await deleteRecordedShiftDay(form())).toEqual({ ok: true, data: { stops: 0, totals: 0 } });
+    h.prisma.machineDowntime.deleteMany.mockResolvedValue({ count: 0 });
+    expect(await deleteRecordedShiftDay(form())).toEqual({ ok: true, data: { stops: 0 } });
   });
 });

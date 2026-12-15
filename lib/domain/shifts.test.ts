@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEPT_CENTRES, ROSTER_DEPTS, ROSTER_DEPT_LINE, isRosterDept, machineWorkCentre, SHIFTS, otherShift, shiftCodeOr, isShiftCode } from "./shifts";
+import { DEPT_CENTRES, ROSTER_DEPTS, ROSTER_DEPT_LINE, isRosterDept, machineWorkCentre, SHIFTS, isShiftCode } from "./shifts";
 
 describe("the plant's shape", () => {
   it("runs 8 base hours on both shifts after each break", () => {
@@ -13,20 +13,6 @@ describe("the plant's shape", () => {
     expect(isRosterDept("PaintingLV")).toBe(true);
     expect(ROSTER_DEPTS.filter((d) => ROSTER_DEPT_LINE[d] === "LV")).toEqual(["Punching", "Bending", "PaintingLV"]);
   });
-
-});
-
-describe("who came on which shift", () => {
-
-
-  it("swaps a crew's shift, and reads an unknown stored shift as days", () => {
-    expect(otherShift("S9")).toBe("S11");
-    expect(otherShift("S11")).toBe("S9");
-    expect(shiftCodeOr("S11")).toBe("S11");
-    expect(shiftCodeOr("night")).toBe("S9");
-    expect(shiftCodeOr(null)).toBe("S9");
-  });
-
 
 });
 

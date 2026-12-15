@@ -1,5 +1,4 @@
 import { mapLineIssues, norm, takePartNo, typedMapCells } from "./partsMap";
-import { partNos, paperPieces } from "@/lib/domain/rules/partNumbers";
 import type { Grid } from "./engine";
 
 function cells(text:string) {
@@ -23,22 +22,4 @@ export function mapPaste(text:string,bom:string,parts:readonly string[]) {
     rows.push(typedMapCells("TX",bom,f,result.component));
   }
   return {rows};
-}
-
-export function productionPaste(text:string,stages:readonly string[]) {
-  const input=cells(text);
-  if(input.length>200) return {error:"Paste up to 200 rows at once."};
-  const rows=[];
-  let pieces=0;
-  for(const [i,fields] of input.entries()) {
-    const [value,machine,fg,bom,part,n,partsNo,mo]=fields;
-    const stage=stages.find(s=>norm(s)===norm(value));
-    const numbers=partNos(partsNo);
-    const qty=Number(n);
-    if(fields.length!==8 || !stage || !part || !/^\d+$/.test(n) || !Number.isSafeInteger(qty) || qty<1 || !numbers)
-      return {error:"Row "+(i+1)+" · Check the eight columns, stage, component, quantity and part numbers."};
-    pieces+=paperPieces(qty,numbers);
-    rows.push({stage,machine,fg,bom,part,qty,partsNo,mo});
-  }
-  return {rows,pieces};
 }

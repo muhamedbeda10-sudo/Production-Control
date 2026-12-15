@@ -6,9 +6,6 @@ import { prisma } from "@/lib/db";
 // (components/AppClockTicker), through app/api/automations/tick. Once an
 // hour — the ticks of minute 7 — it clears what has outlived its keep.
 
-/** How long an inbox item is kept: a read one half a year, the rest a year. */
-const KEEP_READ_DAYS = 180;
-const KEEP_UNREAD_DAYS = 365;
 /** How long the app's events are kept. */
 const KEEP_EVENTS_DAYS = 90;
 /** How long a photo sent to the API is kept (an approved paper is kept with its recording). */
@@ -22,7 +19,6 @@ export async function runClock(now = new Date()): Promise<void> {
 async function pruneOld(now: Date): Promise<void> {
   const ago = (days: number) => new Date(now.getTime() - days * 86_400_000);
   await prisma.appEvent.deleteMany({ where: { at: { lt: ago(KEEP_EVENTS_DAYS) } } });
-  await prisma.aiInboxItem.deleteMany({ where: { OR: [{ readAt: { not: null }, createdAt: { lt: ago(KEEP_READ_DAYS) } }, { createdAt: { lt: ago(KEEP_UNREAD_DAYS) } }] } });
   await prisma.aiFile.deleteMany({ where: { createdAt: { lt: ago(KEEP_AI_FILES_DAYS) } } });
   // a session past its day never lets anyone in again (lib/server/auth.ts)
   await prisma.session.deleteMany({ where: { expiresAt: { lt: now } } });

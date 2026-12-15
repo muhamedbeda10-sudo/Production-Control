@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { AI_RETIRED_TABLES, aiSchemaBlocks, aiSchemaIndex, aiSchemaText } from "./aiSchema";
+import { aiSchemaBlocks, aiSchemaIndex, aiSchemaText } from "./aiSchema";
 import { AI_PERM_TABLES, AI_PRIVATE_TABLES, AI_TAB_TABLES, AI_TABLE_VIEWS, viewedTableIn } from "./ai";
 import { AI_SCHEMA_TEXT } from "@/lib/server/ai/schemaText.generated";
 
@@ -9,21 +9,14 @@ const schema = readFileSync("prisma/schema.prisma", "utf8");
 describe("aiSchemaText", () => {
   it("keeps the tables and their comments, drops the private ones", () => {
     const t = aiSchemaText(schema);
-    expect(t).toContain("model DeptDayHours {");
-    expect(t).toContain("// Man-hours a stage ACTUALLY worked");
+    expect(t).toContain("model MachineDowntime {");
+    expect(t).toContain("// Hours a machine stood still on a day");
     for (const p of AI_PRIVATE_TABLES) expect(t).not.toMatch(new RegExp(`model ${p} \\{`));
     expect(t).not.toMatch(/generator client|datasource db/);
   });
-  it("tells the old app's tables apart: retired, with where the figures live now", () => {
-    const blocks = aiSchemaBlocks(aiSchemaText(schema));
-    const of = (name: string) => blocks.find((b) => b.name === name)!;
-    expect(of("DeptDayHours").text).toContain("// Man-hours a stage ACTUALLY worked");
-    expect(of("TrackRowLive").summary).not.toMatch(/RETIRED/);
-    for (const name of Object.keys(AI_RETIRED_TABLES)) expect(of(name)?.summary, name).toMatch(/^RETIRED/);
-  });
   it("names only tables the schema has: a dropped table leaves every list with its model", () => {
     const models = new Set([...schema.matchAll(/^model (\w+) \{/gm)].map((m) => m[1]));
-    const named = [...AI_PRIVATE_TABLES, ...Object.values(AI_TAB_TABLES).flat(), ...Object.values(AI_PERM_TABLES).flat(), ...Object.keys(AI_RETIRED_TABLES), ...Object.keys(AI_TABLE_VIEWS)];
+    const named = [...AI_PRIVATE_TABLES, ...Object.values(AI_TAB_TABLES).flat(), ...Object.values(AI_PERM_TABLES).flat(), ...Object.keys(AI_TABLE_VIEWS)];
     expect(named.filter((t) => !models.has(t))).toEqual([]);
   });
   it("tells only who an account is", () => {
@@ -113,8 +106,6 @@ describe("aiSchemaBlocks and aiSchemaIndex", () => {
   it("the app's own schema: every table the assistant may read, far shorter than the whole", () => {
     const text = aiSchemaText(schema);
     const blocks = aiSchemaBlocks(text);
-    expect(blocks.find((x) => x.name === "MachineDowntime")?.summary).not.toMatch(/^RETIRED/);
-    expect(blocks.find((x) => x.name === "DeptDayHours")?.summary).toMatch(/^RETIRED/);
     for (const p of AI_PRIVATE_TABLES) expect(blocks.some((x) => x.name === p)).toBe(false);
     const index = aiSchemaIndex(blocks);
     expect(index.length).toBeLessThan(text.length / 3);

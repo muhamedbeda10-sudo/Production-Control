@@ -8,9 +8,9 @@
 export const AI_PRIVATE_TABLES = [
   "Session", "LoginFailure", "UserPref",
   "AppState", "AiAction",
-  "AiInboxItem", "PushSubscription", "PushKeys", "AiFile",
+  "AiFile",
   "AppEvent",
-  "MaterialImport", "MaterialRevision", "AuditLog",
+  "AuditLog",
   "MtrSyncRun", "WhatsAppMessage", "ApiToken", "WaitingPaper",
 ] as const;
 export const AI_USER_COLUMNS = ["id", "name", "active"] as const;
@@ -45,7 +45,7 @@ export function viewedTableIn(sql: string): string | null {
 export const AI_TAB_TABLES: Record<string, readonly string[]> = {
   closeout: ["CloseoutEntry", "CloseoutNote", "ClosingCutover", "ClosingCutoverRun"],
   // the machine stops are recorded there; the attendance (TrackRow, tab att) since 09-12
-  shifts: ["DeptDayHours", "MachineDowntime", "TrackRow"],
+  shifts: ["MachineDowntime", "TrackRow"],
   // TrackRow holds every recorded input in one table (the Log, the attendance, the TX plans, the MTR): it is closed
   // to SQL whole as soon as one screen whose data is in it is hidden — get_production_report and get_orders read
   // what the person's screens show instead

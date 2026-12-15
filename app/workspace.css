@@ -81,7 +81,6 @@
   .tracker-progress .tracker-metric .meter { height: 6px; margin-block: 11px 9px; }
   .tracker-progress .tracker-metric .kpi-detail { font-size: 12px; }
   .dt.rounded-card { border-radius: 12px; box-shadow: var(--panel-shadow); }
-  .dt .erp-table:not(.tracker-table) thead th { letter-spacing: .015em; }
   .dt .log-table th { font-size: 12px; font-weight: 600; text-transform: none; color: var(--muted); }
   .dt .log-table tbody td { border-bottom-color: var(--line-soft); }
   .dt .trace-table :is(th,td) { padding-inline: 14px; }
@@ -186,11 +185,6 @@
 @media screen {
   html[data-rows="Comfortable"] .tracker-view tbody tr > td { height:60px; padding-block:12px; }
   html[data-rows="Compact"] .tracker-view tbody tr > td { height:34px; padding-block:3px; }
-}
-
-@media screen and (min-width: 1000px) {
-  body:has(.planning-machines) .app-top .top-slot .toolbar-row > .filter-chip:first-child .hs-trigger { max-width: clamp(138px, 11vw, 226px); }
-  body:has(.planning-machines) .app-top .top-slot .bar-search { flex: 1 1 126px; min-width: 120px; max-width: 290px; }
 }
 @media screen {
   .planning-space .dt > .plan-register > :is(thead,tbody) > tr > :first-child:not([colspan]) {

@@ -319,35 +319,6 @@ export function parseAiTable(source: string): AiTableSpec | Fail {
   };
 }
 
-/** A fenced block the chat draws as a sheet: one in the language "table" —
- *  or a JSON object of type "table", whatever the fence says. */
-export function isTableBlock(lang: string, source: string): boolean {
-  const l = lang.trim().toLowerCase();
-  if (l === "table" || l === "sheet" || l === "grid") return true;
-  if (l !== "" && l !== "json") return false;
-  const t = source.trim();
-  if (!t.startsWith("{")) return false;
-  try {
-    const o = JSON.parse(t) as unknown;
-    return isObj(o) && typeof o.type === "string" && o.type.toLowerCase() === "table" && !("error" in parseAiTable(t));
-  } catch {
-    return false;
-  }
-}
-
-/** The bands over the columns: a run per group (or none) in column order,
- *  each with how many columns it spans. */
-export function bandsOf(spec: Pick<AiTableSpec, "columns" | "groups">): { group: AiTableGroup | null; span: number }[] {
-  const out: { group: AiTableGroup | null; span: number }[] = [];
-  for (const c of spec.columns) {
-    const g = c.group === null ? null : spec.groups[c.group];
-    const last = out[out.length - 1];
-    if (last && last.group === g) last.span++;
-    else out.push({ group: g, span: 1 });
-  }
-  return out;
-}
-
 /** The table as a sheet for Excel, dressed as it prints (lib/domain/sheetBands.ts):
  *  its groups the bands over the heads in their colours, every value centred,
  *  the cells' and rows' tones, the Total row. A column under a group is keyed

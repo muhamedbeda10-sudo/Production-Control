@@ -49,15 +49,6 @@ export function isWorkerSection(x: string): x is WorkerSection {
   return WORKER_SECTIONS.some((s) => s.code === x);
 }
 
-/** A section the plant no longer has: kept for its records' names, offered to nobody new. */
-export function isRetiredSection(code: string): boolean {
-  return WORKER_SECTIONS.some((s) => s.code === code && "retired" in s);
-}
-
-/** Section codes stored before the sections existed — a bare department —
- *  read as that department's first section, so nobody drops off the list. */
-export const LEGACY_SECTION: Record<string, WorkerSection> = { Cut: "LaserCutTX", Welding: "WeldingTX", Painting: "PaintingTX" };
-
 export function sectionLabel(code: string): string {
   return WORKER_SECTIONS.find((s) => s.code === code)?.label ?? code;
 }
