@@ -6,7 +6,7 @@
 import { chartInputOf, NATIVE_FORMS, type ChartForm } from "./charts";
 import { hrefOf } from "./links";
 import { sourceOf } from "./sources";
-import type { Block, CardsBlock, ChartBlock, ColumnSpec, Condition, Format, LinkSpec, MetersBlock, NotesBlock, Query, TableBlock, TileIcon, TilesBlock, Tone } from "./spec";
+import type { Accent, Block, CardsBlock, ChartBlock, ColumnSpec, Condition, Format, LinkSpec, MetersBlock, NotesBlock, Query, TableBlock, TileIcon, TilesBlock, Tone } from "./spec";
 import { fill, fillRaw, formatValue, holds, isEmpty, type Ctx, type Row } from "./template";
 import { totalOf } from "./total";
 
@@ -129,6 +129,7 @@ export function toneOf(tone: Tone | undefined, v: unknown): CellTone {
     case "bad": return n === 0 || isEmpty(v) ? "" : "bad";
     case "ok": case "warn": case "muted": return tone;
     case "status": return v === "Delayed" ? "bad" : v === "Completed" || v === "Finished" ? "ok" : "";
+    case "level": return v === "Blocked" ? "bad" : v === "Needs review" ? "warn" : v === "Ready" ? "ok" : "";
     default: return "";
   }
 }
@@ -136,13 +137,16 @@ export function toneOf(tone: Tone | undefined, v: unknown): CellTone {
 /** A figure as shown: its value, its words, its link, its detail line, its tone, its badge, and its own format when it
  *  is not its column's (a pivot's cell, `formatField`). */
 export interface Cell { v: unknown; t: string; h?: string; s?: string; n?: CellTone; b?: string; f?: Format }
-export interface ColumnView { key: string; label: string; format: Format; hint?: string; meter?: boolean; screenOnly?: boolean; numeric: boolean }
+export interface ColumnView { key: string; label: string; format: Format; hint?: string; meter?: boolean; screenOnly?: boolean; numeric: boolean;
+  /** Its width in the Excel file, in characters (the definition's), else measured. */
+  width?: number }
 export interface TableFilterView { param: string; label: string; options: { value: string; label: string }[] }
 export interface TableView {
   kind: "table"; id: string; title?: string; columns: ColumnView[]; rows: { cells: Cell[]; f: Record<string, string>; s: string; action?: Row }[];
   total: Cell[] | null; filters: TableFilterView[]; search: { param: string } | null; rowAction?: "delayNote"; pageSize: number; empty: string;
+  density?: "compact";
 }
-export interface TileView { label: string; icon?: TileIcon; t: string; v: unknown; format: Format; n: CellTone; sub?: string; alert?: string; h?: string; hint?: string }
+export interface TileView { label: string; icon?: TileIcon; t: string; v: unknown; format: Format; n: CellTone; sub?: string; alert?: string; h?: string; hint?: string; accent?: Accent }
 export interface CardView {
   title: string; sub?: string; h?: string; line?: string;
   badge?: { t: string; n: CellTone; h?: string; hint?: string };
@@ -150,9 +154,11 @@ export interface CardView {
   meters: { label: string; v: number | null; t: string; h?: string; hint?: string }[];
   notes: string[]; links: { t: string; h: string }[];
 }
+/** A finding of a notes block: its bold lead, its words, its level (badge) and tone, its link. */
+export interface NoteView { t: string; lead?: string; b?: string; h?: string; n: CellTone }
 export interface MeterView { label: string; line?: string; v: number | null; t: string; text?: string; sub?: string; h?: string; n: CellTone }
 export interface ChartView {
-  kind: "chart"; id: string; title?: string; form: ChartForm; native: boolean; unit?: string; height?: number; empty: string;
+  kind: "chart"; id: string; title?: string; form: ChartForm; native: boolean; unit?: string; height?: number; empty: string; colors?: Accent[];
   charts: { title: string; input: string; hrefs: Record<string, string>; line?: string;
     /** The values split by a field: `data` rows are [category, series, value]. */
     split: boolean;
@@ -161,10 +167,10 @@ export interface ChartView {
 }
 export type BlockView =
   | TableView | ChartView
-  | { kind: "tiles"; items: TileView[] }
+  | { kind: "tiles"; items: TileView[]; style?: "cards" }
   | { kind: "cards"; cards: CardView[] }
   | { kind: "meters"; items: MeterView[] }
-  | { kind: "notes"; items: { t: string; h?: string; n: CellTone }[]; empty: string }
+  | { kind: "notes"; items: NoteView[]; empty: string; shown: number }
   | { kind: "text"; t: string };
 
 /** What the runner is handed: each query's rows as its source read them for this report's filters. */
@@ -241,13 +247,13 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
   return {
     kind: "table", id, ...(b.title ? { title: fill(b.title, {}, ctx) } : {}), columns, rows: body, total, filters,
     search: b.search?.length ? { param: b.searchParam ?? "q" } : null, ...(b.rowAction ? { rowAction: b.rowAction } : {}),
-    pageSize: b.pageSize ?? 100, empty: b.empty ?? "Nothing to show for these filters",
+    pageSize: b.pageSize ?? 100, empty: b.empty ?? "Nothing to show for these filters", ...(b.density === "compact" ? { density: "compact" as const } : {}),
   };
 }
 
 function colView(c: ColumnSpec, q: Query, formats: Record<string, Format>): ColumnView {
   const format = c.format ?? formats[c.field] ?? "text";
-  return { key: c.field, label: c.label ?? labelOf(q, c.field), format, numeric: NUMERIC.includes(format), ...(c.hint ? { hint: c.hint } : {}), ...(c.meter ? { meter: true } : {}), ...(c.screenOnly ? { screenOnly: true } : {}) };
+  return { key: c.field, label: c.label ?? labelOf(q, c.field), format, numeric: NUMERIC.includes(format), ...(c.hint ? { hint: c.hint } : {}), ...(c.meter ? { meter: true } : {}), ...(c.screenOnly ? { screenOnly: true } : {}), ...(c.width ? { width: c.width } : {}) };
 }
 
 function tilesView(b: TilesBlock, rowsOf: RowsOf, ctx: Ctx): BlockView {
@@ -261,9 +267,10 @@ function tilesView(b: TilesBlock, rowsOf: RowsOf, ctx: Ctx): BlockView {
       return {
         label: fill(t.label, row, ctx, formats), ...(t.icon ? { icon: t.icon } : {}), t: formatValue(v, format), v, format, n: toneOf(t.tone, v),
         ...(t.sub ? { sub: fill(t.sub, row, ctx, formats) } : {}), ...(t.alert && holds(t.alert.when, row, ctx) ? { alert: fill(t.alert.text, row, ctx, formats) } : {}),
-        ...(h ? { h } : {}), ...(t.hint ? { hint: t.hint } : {}),
+        ...(h ? { h } : {}), ...(t.hint ? { hint: t.hint } : {}), ...(t.accent ? { accent: t.accent } : {}),
       };
     }),
+    ...(b.style === "cards" ? { style: "cards" as const } : {}),
   };
 }
 
@@ -334,15 +341,18 @@ export function chartView(b: ChartBlock, rows: readonly Row[], ctx: Ctx, at: str
   });
   return {
     kind: "chart", id: b.id ?? at, ...(b.title ? { title: fill(b.title, {}, ctx) } : {}), form: b.form, native: NATIVE_FORMS.includes(b.form),
-    ...(b.unit ? { unit: b.unit } : {}), ...(b.height ? { height: b.height } : {}), empty: b.empty ?? "Nothing to draw for these filters", charts: rows.length ? charts : [],
+    ...(b.unit ? { unit: b.unit } : {}), ...(b.height ? { height: b.height } : {}), ...(b.colors ? { colors: b.colors } : {}), empty: b.empty ?? "Nothing to draw for these filters", charts: rows.length ? charts : [],
   };
 }
 
 function notesView(b: NotesBlock, rows: readonly Row[], ctx: Ctx): BlockView {
   const formats = formatsOf(b.query);
   return {
-    kind: "notes", empty: b.empty ?? "",
-    items: rows.map((r) => { const h = hrefOf(b.link, r, ctx); return { t: fill(b.text, r, ctx, formats), ...(h ? { h } : {}), n: b.tone ? toneOf(b.tone, 1) : "" }; }),
+    kind: "notes", empty: b.empty ?? "", shown: b.shown ?? 5,
+    items: rows.map((r) => {
+      const h = hrefOf(b.link, r, ctx), lead = b.lead ? fill(b.lead, r, ctx, formats) : "", level = b.badge ? key(r[b.badge]) : "";
+      return { t: fill(b.text, r, ctx, formats), ...(lead ? { lead } : {}), ...(level ? { b: level } : {}), ...(h ? { h } : {}), n: b.tone ? toneOf(b.tone, b.badge ? r[b.badge] : 1) : "" };
+    }),
   };
 }
 

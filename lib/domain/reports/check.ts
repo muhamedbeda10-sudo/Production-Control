@@ -3,12 +3,14 @@
 // every text's slots a field the block's query has or a filter, and every size under REPORT_LIMITS. What passes is the
 // definition rebuilt from the known keys only, so nothing else is ever stored or read. Pure; no zod in the domain.
 
+import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { CHART_FORMS } from "./charts";
+import { LOOK_FONTS, LOOK_RANGES } from "./look";
 import { badParams, isLinkTarget, LINK_TARGETS } from "./links";
 import { sourceOf } from "./sources";
 import {
-  AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, PERIOD_DEFAULTS, REPORT_LIMITS as L, REPORT_SPEC_V, SLUG_RE, TILE_ICONS, TONES,
-  type Block, type ColumnSpec, type Condition, type FilterSpec, type LinkSpec, type Measure, type PageSpec, type Query, type ReportSpec, type SectionSpec,
+  ACCENTS, AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, PERIOD_DEFAULTS, REPORT_LIMITS as L, REPORT_SPEC_V, SLUG_RE, TILE_ICONS, TONES,
+  type Block, type ColumnSpec, type Condition, type FilterSpec, type LinkSpec, type Measure, type PageSpec, type Query, type ReportLook, type ReportSpec, type SectionSpec,
 } from "./spec";
 import { slotsOf } from "./template";
 
@@ -154,7 +156,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
 
   const column = (c: unknown, fields: Set<string>, at: string): ColumnSpec | null => {
     if (!isObj(c)) { err(at, "must be {field, label?, …}"); return null; }
-    unknownKeys(c, at, ["field", "label", "format", "tone", "badge", "link", "sub", "empty", "hint", "meter", "screenOnly"]);
+    unknownKeys(c, at, ["field", "label", "format", "tone", "badge", "link", "sub", "width", "empty", "hint", "meter", "screenOnly"]);
     const field = fieldIn(c.field, fields, `${at}.field`);
     if (!field) return null;
     const out: ColumnSpec = { field };
@@ -170,6 +172,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
     }
     const l = link(c.link, fields, `${at}.link`); if (l) out.link = l;
     const sub = text(c.sub, `${at}.sub`, 300); slots(sub, fields, `${at}.sub`); if (sub) out.sub = sub;
+    const width = int(c.width, `${at}.width`, 4, 80); if (width) out.width = width;
     const empty = text(c.empty, `${at}.empty`, 200); slots(empty, fields, `${at}.empty`); if (empty) out.empty = empty;
     const hint = text(c.hint, `${at}.hint`, 400); if (hint) out.hint = hint;
     if (bool(c.meter, `${at}.meter`)) out.meter = true;
@@ -196,11 +199,12 @@ export function checkReportSpec(raw: unknown): CheckResult {
         return t ? { kind, text: t } : null;
       }
       case "tiles": {
-        unknownKeys(v, at, ["kind", "items"]);
+        unknownKeys(v, at, ["kind", "items", "style"]);
+        const style = oneOf(v.style, ["strip", "cards"] as const, `${at}.style`);
         const items = list(v.items, `${at}.items`, L.tiles, true).flatMap((t, i) => {
           const a = `${at}.items[${i}]`;
           if (!isObj(t)) { err(a, "must be a tile"); return []; }
-          unknownKeys(t, a, ["label", "icon", "query", "value", "format", "tone", "sub", "alert", "link", "hint"]);
+          unknownKeys(t, a, ["label", "icon", "query", "value", "format", "tone", "sub", "alert", "link", "hint", "accent"]);
           const q = query(t.query, `${a}.query`); if (!q) return [];
           const label = text(t.label, `${a}.label`, L.title, true) ?? "";
           slots(label, q.fields, `${a}.label`);
@@ -220,12 +224,13 @@ export function checkReportSpec(raw: unknown): CheckResult {
           }
           const l = link(t.link, q.fields, `${a}.link`); if (l) tile.link = l;
           const hint = text(t.hint, `${a}.hint`, 400); if (hint) tile.hint = hint;
+          const accent = oneOf(t.accent, ACCENTS, `${a}.accent`); if (accent) tile.accent = accent;
           return [tile];
         });
-        return { kind, items };
+        return { kind, items, ...(style && style !== "strip" ? { style } : {}) };
       }
       case "table": {
-        unknownKeys(v, at, ["kind", "id", "title", "query", "columns", "pivot", "total", "search", "searchParam", "filters", "rowAction", "pageSize", "splitBy", "empty"]);
+        unknownKeys(v, at, ["kind", "id", "title", "query", "columns", "pivot", "total", "search", "searchParam", "filters", "rowAction", "pageSize", "density", "splitBy", "empty"]);
         const q = query(v.query, `${at}.query`); if (!q) return null;
         const out: Extract<Block, { kind: "table" }> = { kind, query: q.q, columns: [] };
         const id = blockId(v.id, `${at}.id`); if (id) out.id = id;
@@ -275,6 +280,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
         }
         const ps = int(v.pageSize, `${at}.pageSize`, 5, L.pageSize); if (ps) out.pageSize = ps;
         const split = fieldIn(v.splitBy, q.fields, `${at}.splitBy`, false); if (split) out.splitBy = split;
+        const density = oneOf(v.density, ["compact", "comfortable"] as const, `${at}.density`); if (density === "compact") out.density = density;
         const empty = text(v.empty, `${at}.empty`, 200); if (empty) out.empty = empty;
         if (!out.columns.length && !out.pivot) err(at, "a table needs its columns or a pivot");
         return out;
@@ -345,17 +351,20 @@ export function checkReportSpec(raw: unknown): CheckResult {
         return out;
       }
       case "notes": {
-        unknownKeys(v, at, ["kind", "query", "text", "tone", "link", "empty"]);
+        unknownKeys(v, at, ["kind", "query", "text", "lead", "badge", "tone", "link", "empty", "shown"]);
         const q = query(v.query, `${at}.query`); if (!q) return null;
         const t = text(v.text, `${at}.text`, 400, true) ?? ""; slots(t, q.fields, `${at}.text`);
         const out: Extract<Block, { kind: "notes" }> = { kind, query: q.q, text: t };
+        const lead = text(v.lead, `${at}.lead`, 200); if (lead) { slots(lead, q.fields, `${at}.lead`); out.lead = lead; }
+        const badge = fieldIn(v.badge, q.fields, `${at}.badge`, false); if (badge) out.badge = badge;
         const tn = tone(v.tone, `${at}.tone`); if (tn) out.tone = tn;
         const l = link(v.link, q.fields, `${at}.link`); if (l) out.link = l;
         const empty = text(v.empty, `${at}.empty`, 200); if (empty) out.empty = empty;
+        const shown = int(v.shown, `${at}.shown`, 1, 50); if (shown) out.shown = shown;
         return out;
       }
       case "chart": {
-        unknownKeys(v, at, ["kind", "id", "title", "form", "query", "x", "y", "series", "each", "targets", "stacked", "horizontal", "labels", "curve", "unit", "height", "link", "empty"]);
+        unknownKeys(v, at, ["kind", "id", "title", "form", "query", "x", "y", "series", "each", "targets", "stacked", "horizontal", "labels", "curve", "unit", "height", "colors", "link", "empty"]);
         const q = query(v.query, `${at}.query`); if (!q) return null;
         const form = oneOf(v.form, CHART_FORMS, `${at}.form`, true);
         const x = fieldIn(v.x, q.fields, `${at}.x`), y = strings(v.y, `${at}.y`, 6).filter((f, i) => fieldIn(f, q.fields, `${at}.y[${i}]`));
@@ -382,6 +391,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
         const curve = oneOf(v.curve, ["smooth", "linear", "step"] as const, `${at}.curve`); if (curve) out.curve = curve;
         const unit = text(v.unit, `${at}.unit`, 20); if (unit) out.unit = unit;
         const h = int(v.height, `${at}.height`, 120, 800); if (h) out.height = h;
+        const colors = list(v.colors, `${at}.colors`, 6).flatMap((c, i) => oneOf(c, ACCENTS, `${at}.colors[${i}]`) ?? []); if (colors.length) out.colors = colors;
         const l = link(v.link, q.fields, `${at}.link`); if (l) out.link = l;
         const empty = text(v.empty, `${at}.empty`, 200); if (empty) out.empty = empty;
         return out;
@@ -391,11 +401,42 @@ export function checkReportSpec(raw: unknown): CheckResult {
     }
   };
 
+  // ---- the look (#823): the Excel file's font, sizes and colours, each over its default
+  const hex = (v: unknown, at: string): string | undefined => {
+    if (v === undefined) return undefined;
+    if (typeof v !== "string" || !/^[0-9A-Fa-f]{6}$/.test(v)) { err(at, "must be a colour RRGGBB (6 hex digits, e.g. 1A8150)"); return undefined; }
+    return v.toUpperCase();
+  };
+  function lookOf(v: unknown): ReportLook | undefined {
+    if (v === undefined) return undefined;
+    if (!isObj(v)) { err("look", "must be {excel}"); return undefined; }
+    unknownKeys(v, "look", ["excel"]);
+    if (v.excel === undefined) return undefined;
+    if (!isObj(v.excel)) { err("look.excel", "must be an object"); return undefined; }
+    const x = v.excel, at = "look.excel", out: NonNullable<ReportLook["excel"]> = {};
+    unknownKeys(x, at, ["font", ...Object.keys(LOOK_RANGES), "brand", "brandDark", "headInk", "band", "zebra", "series", "lines"]);
+    const font = oneOf(x.font, LOOK_FONTS, `${at}.font`); if (font) out.font = font;
+    for (const [k, [lo, hi]] of Object.entries(LOOK_RANGES) as [keyof typeof LOOK_RANGES, readonly [number, number]][]) { const n = int(x[k], `${at}.${k}`, lo, hi); if (n !== undefined) out[k] = n; }
+    for (const k of ["brand", "brandDark", "headInk", "band", "zebra"] as const) { const c = hex(x[k], `${at}.${k}`); if (c) out[k] = c; }
+    const series = list(x.series, `${at}.series`, 6).flatMap((c, i) => hex(c, `${at}.series[${i}]`) ?? []); if (series.length) out.series = series;
+    if (x.lines !== undefined) {
+      if (!isObj(x.lines)) err(`${at}.lines`, "must be {TR?, LV?, MB?}");
+      else {
+        unknownKeys(x.lines, `${at}.lines`, ["TR", "LV", "MB"]);
+        const lines: Partial<Record<ProductLine, string>> = {};
+        for (const k of PRODUCT_LINES) { const c = hex(x.lines[k], `${at}.lines.${k}`); if (c) lines[k] = c; }
+        if (Object.keys(lines).length) out.lines = lines;
+      }
+    }
+    return Object.keys(out).length ? { excel: out } : undefined;
+  }
+
   // ---- the definition
-  unknownKeys(raw, "definition", ["v", "title", "about", "filters", "pages"]);
+  unknownKeys(raw, "definition", ["v", "title", "about", "look", "filters", "pages"]);
   if (raw.v !== REPORT_SPEC_V) err("v", `must be ${REPORT_SPEC_V}`);
   const title = text(raw.title, "title", L.title, true) ?? "";
   const about = text(raw.about, "about", L.text);
+  const look = lookOf(raw.look);
   const kinds = new Set<string>();
   const filters = list(raw.filters, "filters", FILTER_KINDS.length).flatMap((f, i): FilterSpec[] => {
     const a = `filters[${i}]`;
@@ -428,13 +469,15 @@ export function checkReportSpec(raw: unknown): CheckResult {
     const sections = list(p.sections, `${a}.sections`, L.sections, true).flatMap((s, j): SectionSpec[] => {
       const b = `${a}.sections[${j}]`;
       if (!isObj(s)) { err(b, "must be {title?, blocks}"); return []; }
-      unknownKeys(s, b, ["id", "title", "note", "span", "cols", "blocks"]);
+      unknownKeys(s, b, ["id", "title", "note", "span", "cols", "frame", "accent", "blocks"]);
       const out: SectionSpec = { blocks: [] };
       const sid = blockId(s.id, `${b}.id`); if (sid) out.id = sid;
       const st = text(s.title, `${b}.title`, L.title); slots(st, new Set(), `${b}.title`); if (st) out.title = st;
       const note = text(s.note, `${b}.note`, 400); slots(note, new Set(), `${b}.note`); if (note) out.note = note;
       const span = int(s.span, `${b}.span`, 1, 5); if (span && span < 5) out.span = span;
       const cols = int(s.cols, `${b}.cols`, 1, 3); if (cols && cols > 1) out.cols = cols;
+      if (bool(s.frame, `${b}.frame`)) out.frame = true;
+      const accent = oneOf(s.accent, ACCENTS, `${b}.accent`); if (accent) out.accent = accent;
       out.blocks = list(s.blocks, `${b}.blocks`, L.blocks, true).flatMap((x, k) => { blocks++; return block(x, `${b}.blocks[${k}]`) ?? []; });
       return [out];
     });
@@ -443,7 +486,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
   if (blocks > L.blocks * 3) err("pages", `holds ${blocks} blocks; at most ${L.blocks * 3}`);
   // a day source on a period report reads its last day; a period source on a day report its one day (or its window)
   if (errors.length) return { ok: false, errors };
-  return { ok: true, spec: { v: REPORT_SPEC_V, title, ...(about ? { about } : {}), filters, pages } };
+  return { ok: true, spec: { v: REPORT_SPEC_V, title, ...(about ? { about } : {}), ...(look ? { look } : {}), filters, pages } };
 }
 
 /** A report's address word and title as the API hands them in. */

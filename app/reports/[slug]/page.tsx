@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, type CSSProperties } from "react";
 import { Info } from "lucide-react";
 import { getCurrentUser, guardTab } from "@/lib/server/auth";
 import { userCan } from "@/lib/server/access";
@@ -19,6 +19,7 @@ import { ReportFrame } from "@/components/report/ReportFrame";
 import { ReportBar } from "@/components/report/ReportBar";
 import { ReportActions } from "@/components/report/ReportActions";
 import { BlockBody } from "@/components/report/ReportBlocks";
+import { accentColor } from "@/components/report/ReportCell";
 
 // Reports (ADR 0107, #802, Beda 15-12): one tab per report, each a definition kept as data (lib/server/reports/store.ts)
 // and run by the one runner. The page draws its shell at once and each section under its own Suspense, so the fast
@@ -89,8 +90,9 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
           )}
           <div className="grid gap-5 xl:grid-cols-5">
             {page.sections.map((s, i) => (
-              <section key={i} id={s.id} className={`dash-section min-w-0 space-y-2 scroll-mt-24 col-span-full ${SPAN[s.span ?? 5]}`} aria-label={s.title ? fill(s.title, {}, ctx) : undefined}>
-                {s.title && <h2 className="flex flex-wrap items-baseline gap-x-3">{fill(s.title, {}, ctx)}{s.note && <span className="text-xs font-normal text-muted">{fill(s.note, {}, ctx)}</span>}</h2>}
+              <section key={i} id={s.id} className={`dash-section min-w-0 space-y-2 scroll-mt-24 col-span-full ${SPAN[s.span ?? 5]} ${s.frame ? "report-frame" : ""}`}
+                style={s.accent ? { "--section-accent": accentColor(s.accent) } as CSSProperties : undefined} aria-label={s.title ? fill(s.title, {}, ctx) : undefined}>
+                {s.title && <h2 className={`flex flex-wrap items-baseline gap-x-3 ${s.accent ? "report-accent" : ""}`}>{fill(s.title, {}, ctx)}{s.note && <span className="text-xs font-normal text-muted">{fill(s.note, {}, ctx)}</span>}</h2>}
                 <Suspense fallback={<p className="text-xs text-muted">Working out {s.title ? fill(s.title, {}, ctx).toLowerCase() : "the figures"}…</p>}>
                   <SectionBody s={s} at={`${page.id}-${i + 1}`} args={args} ctx={ctx} canNote={canNote} />
                 </Suspense>

@@ -42,7 +42,7 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
   const { scope, filters } = scopeOf(args, period);
   const pages = await Promise.all(spec.pages.map(async (p) => ({ id: p.id, title: p.title, sections: await pageView(p, args, ctxOf(args, slug, p.id), now) })));
   const by = user.name ?? user.email ?? null;
-  const bytes = await reportWorkbookOf({ title: report.title, slug, scope, filters: filters.join(" · "), pages, base, madeAt: now, by });
+  const bytes = await reportWorkbookOf({ title: report.title, slug, scope, filters: filters.join(" · "), pages, base, madeAt: now, by, ...(spec.look ? { look: spec.look } : {}) });
   const name = `${fileSafe(report.title)}_${period && args.from !== args.to ? `${args.from}_${args.to}` : args.day}.xlsx`;
   const failed = [...new Set(pages.flatMap((p) => p.sections.flatMap((s) => s.failed)))];
   await audited(prisma, {
