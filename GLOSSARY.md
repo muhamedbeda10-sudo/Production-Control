@@ -124,6 +124,10 @@ The material transfer report: what was handed from the factory to the next area,
 _Avoid_: supply sheet, delivery note
 _Arabic_: تقرير تسليم الخامات (MTR)
 
+**MTR item**:
+A product name as the **MTR** writes it, and the component it supplies. Case, dashes and spaces do not matter. Items of one component with a **pair part** (HV, LV) make one unit together: an HV and an LV cable box are one Cable Box. An **accessory** (Top Cover Support, Inspection Cover …) is supplied and counts on no component.
+_Avoid_: MTR product, MTR code
+
 **Weekly plan in force**:
 The newest weekly plan whose week (from Saturday) has started on the report day; it alone decides whether a TR **MO** is **Delayed**, with its **Backlog**.
 _Arabic_: الخطة الأسبوعية السارية

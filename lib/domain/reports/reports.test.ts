@@ -13,7 +13,7 @@ const ctx = { day: "2026-12-14", from: "2026-12-14", to: "2026-12-14", shift: "f
 const spec = (blocks: unknown[], extra: Record<string, unknown> = {}) => ({ v: 1, title: "Test", filters: [{ kind: "day" }], pages: [{ id: "main", title: "Main", sections: [{ blocks }] }], ...extra });
 
 describe("ADR 0107: the check lets only the catalogue's names through", () => {
-  it.each([["the Dashboard", "20270108090000_report_defs", 1], ["the Production report (#802 part 2)", "20270109100000_production_report", 7]])("%s the migration stores passes the check", (_name, dir, pages) => {
+  it.each([["the Dashboard", "20270108090000_report_defs", 1], ["the Production report (#802 part 2)", "20270110100000_production_report", 7]])("%s the migration stores passes the check", (_name, dir, pages) => {
     const sql = readFileSync(new URL(`../../../prisma/migrations/${dir}/migration.sql`, import.meta.url), "utf8");
     const json = sql.slice(sql.indexOf("'{") + 1, sql.lastIndexOf("}'") + 1).replace(/''/g, "'");
     const c = checkReportSpec(JSON.parse(json));

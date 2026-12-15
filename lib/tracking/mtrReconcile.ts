@@ -20,10 +20,11 @@ export interface MtrAllocRow {
   review: { day: string; mtr: string; msn: string; qty: number | null; flag: "typo" | "other"; bom: string }[];
 }
 
-/** The supply at the cutoff in disjoint parts: on the rows = not counted + counted; counted = allocated + excess + no
- *  order + unexplained (0 when the fill holds). */
+/** The supply at the cutoff in disjoint parts: on the rows = not mapped + accessories + in pairs + counted; counted =
+ *  allocated + excess + no order + unexplained (0 when the fill holds). `paired` = the pairs' pieces less the units they
+ *  make (ADR 0108: the second box of each pair, and a box still waiting for its other). */
 export interface MtrBalance {
-  onRows: number; unmapped: number; counted: number; allocated: number; excess: number; noOrder: number; unexplained: number;
+  onRows: number; unmapped: number; accessory: number; paired: number; counted: number; allocated: number; excess: number; noOrder: number; unexplained: number;
   /** Rows the engine cannot count at all: a quantity that is not a number, a date that is not a day. */
   textQty: number; noDate: number;
   unmappedItems: { item: string; qty: number }[];
@@ -67,12 +68,12 @@ export function mtrAllocationOf(d: MtrDetails): MtrAllocRow[] {
 export function mtrBalanceOf(d: MtrDetails, entries: readonly MtrEntry[], cutoff: string): MtrBalance {
   const live = entries.filter((e) => !e.gone);
   const onRows = live.reduce((t, e) => t + (e.day && e.day <= cutoff && e.qty !== null ? e.qty : 0), 0);
-  const counted = sum(d.counted), unmapped = sum(d.unmapped);
+  const counted = sum(d.counted), unmapped = sum(d.unmapped), accessory = sum(d.accessory);
   const allocRows = mtrAllocationOf(d);
   const allocated = allocRows.reduce((t, r) => t + r.allocated, 0), excess = sum(d.over);
   const noOrder = allocRows.filter((r) => r.noOrder).reduce((t, r) => t + r.counted, 0);
   return {
-    onRows, unmapped, counted, allocated, excess, noOrder, unexplained: counted - allocated - excess - noOrder,
+    onRows, unmapped, accessory, paired: d.paired, counted, allocated, excess, noOrder, unexplained: counted - allocated - excess - noOrder,
     textQty: live.filter((e) => e.qty === null).length, noDate: live.filter((e) => !e.day).length,
     unmappedItems: Object.entries(d.unmapped).map(([item, qty]) => ({ item, qty })).sort((a, b) => b.qty - a.qty),
   };

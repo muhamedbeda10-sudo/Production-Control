@@ -12,6 +12,8 @@ const d: MtrDetails = {
   counted: { "s1|tank|b1": 11, "s1|tank|": 4, "s9|cable box|": 6 },
   over: { "s1|tank|b1": 2 },
   unmapped: { Bolts: 7 },
+  accessory: {},
+  paired: 0,
   review: [{ d: 46360, soi: "S1", msn: "B2", part: "Tank", q: 4, mtr: "M-1", flag: "other", bom: "", boms: ["b1"] }],
 };
 const e = (o: Partial<MtrEntry>): MtrEntry => ({ id: 1, day: "2026-12-08", dateText: "", soi: "S1", msn: "", product: "Tank", code: "", mtrNo: "M", qty: 1, status: "Ready", mo: "", gone: false, ...o });

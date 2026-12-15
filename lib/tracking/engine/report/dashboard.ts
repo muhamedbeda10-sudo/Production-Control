@@ -1,19 +1,18 @@
 // The Dashboard's figures of a day: per product line, the plan as it stands, the departments and their attendance, the
 // component progress, the fixed blocks (H5 S2; dashLayoutReport lays them out).
 import { paperPieces } from "../../../domain/rules/partNumbers";
-import { N, blank, eq, isNum, lc, stableSort, str, trimS, fmtInt, type Cell, type Grid, type Row } from "../values";
+import { N, eq, isNum, lc, stableSort, str, fmtInt, type Cell, type Grid, type Row } from "../values";
+import type { MtrCounted } from "../mtr";
 import { fmtDM } from "../dates";
 import { LVP, MBP, SHOT, STAGES, STAGES4, TXP, planStageOf } from "../layout";
 import type { Routing } from "../../../domain/rules/routing";
 import { bandPQ, bandRows, onLine, pcsCell, pctTxt, reportStageOf, DASH_DEL, DONE_W, dashPad } from "./format";
 import type { OrderStage, Order, Sums, Rows, UnitField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress, Shift, ReportDay, LogView, DashLine, DashStageShares, DashHeat, DashHeatRow, DashDelayedList, DashDelayedMo } from "../types";
-import type { InputRecords } from "../inputs/tables";
 import type { DeptCell } from "../result";
 
 export interface DashboardReportDeps extends ReportDay, LogView {
   routing: Routing;
   HEAD6: string[];
-  I: InputRecords;
   LN3: [string, string[]][];
   MB_CUT_PARTS: ReadonlySet<string>;
   readonly MSCOPE: MonthScope | null;
@@ -36,7 +35,8 @@ export interface DashboardReportDeps extends ReportDay, LogView {
   minifs: (key: Cell, stage: string, f: UnitField) => number;
   mkF: keyof Order;
   moHead: (o: Order) => [number, number, Cell];
-  mtrMap: Record<string, Cell>;
+  /** The MTR lines in component units (mtrCounted, ADR 0108). */
+  mtr: { lines: MtrCounted[] };
   noOrd: (ls: Cell[]) => boolean;
   openOf: (o: Order) => [string, string];
   orders: Order[];
@@ -58,7 +58,7 @@ export interface DashboardReportDeps extends ReportDay, LogView {
 export const dashLineOf = (ls: readonly string[]): DashLine => (ls[0] === 'TX' ? 'TX' : ls[0] === 'MB' ? 'MB' : 'LV');
 
 export function dashboardReport(ctx: DashboardReportDeps) {
-  const { HEAD6, I, LN3, MB_CUT_PARTS, RD, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, log, logIJ, logX, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, rdNum, routing, so, srcDelivery, srcDept, srcDeptKey, tgtOrBlank, workedToday, deptCells } = ctx;
+  const { HEAD6, LN3, MB_CUT_PARTS, RD, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, log, logIJ, logX, minifs, mkF, moHead, mtr, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, rdNum, routing, so, srcDelivery, srcDept, srcDeptKey, tgtOrBlank, workedToday, deptCells } = ctx;
 
   // One row per part the MO has; TODAY stages, then DONE TO DATE stages side by side (same look for TX, MB, LV; Beda 05-12 11:07).
   function partSection(title: string, ls: string[], parts: string[], stages: string[], label?: Record<string, string>) {
@@ -103,7 +103,7 @@ export function dashboardReport(ctx: DashboardReportDeps) {
     const out: Grid = [['S', 'TRANSFORMERS  ·  DEPARTMENTS' + SHT],
       (['H', 'Department'] as Cell[]).concat(items.map(function (p) { return p === 'Core' ? 'Core Frame' : p; }), ['Target / day', 'Achieved'])];
     const mtrDay: Sums = {}; // Delivery = what the MTR sheet shows supplied to Area 2 on the report date (Beda 05-12)
-    if (rdNum) I.mtr.forEach(function (m) { const pt = mtrMap[lc(trimS(m.item))], q7 = m.qty; if (eq(m.date, RD) && !blank(pt) && pt !== undefined && isNum(q7)) mtrDay[lc(pt)] = (mtrDay[lc(pt)] || 0) + q7; });
+    if (rdNum) mtr.lines.forEach(function (l) { const pt = l.part, q7 = l.m.qty; if (eq(l.m.date, RD) && pt !== undefined && isNum(q7)) mtrDay[lc(pt)] = (mtrDay[lc(pt)] || 0) + q7; });
     const shotQ: Sums = {}; // shot blasting: whole components (pieces when Parts # given) on the report day; no plan column
     log.forEach(function (r, i) {
       if (!logX[i].shot || !isOk(i) || !rdNum || r.date !== RD || !isNum(r.qty) || !eq(logIJ[i][1], 'TX') || (SHF && !eq(r.shift, SHF))) return;

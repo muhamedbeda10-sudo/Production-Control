@@ -74,8 +74,10 @@ export interface TrackSettings {
   readonly targets: readonly { line: string; target: Cell }[];
   /** The off days, WORKDAY.INTL's mask Monday -> Sunday ('0000100' = Friday). */
   readonly offDays: Cell;
-  /** An MTR item as the MTR sheet writes it and the component it supplies; the first of an item counts. */
-  readonly mtrItems: readonly { item: string; part: Cell }[];
+  /** An MTR item as the MTR sheet writes it and the component it supplies ('Accessory' = none), with its pair part
+   *  (HV, LV …: the parts of one component that make a unit together; blank = the whole component); the first of an
+   *  item counts (ADR 0108). */
+  readonly mtrItems: readonly { item: string; part: Cell; set?: string }[];
   /** The departments in order, with their attendance area (TR, LV; another or none: no attendance area). */
   readonly depts: readonly { dept: string; area: string }[];
   /** The papers expected: a department, the plan line it reports, on the day and night shifts. */
