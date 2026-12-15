@@ -1186,6 +1186,10 @@ div.overflow-x-auto > table thead {
 .line-lv { --line: var(--line-lv); --line-ink: var(--line-lv-ink); }
 .line-mb { --line: var(--line-mb); --line-ink: var(--line-mb-ink); }
 .seg > :is(.line-tr, .line-lv, .line-mb):not(.on) > svg { color: var(--line-ink); }
+/* the page's own tabs (#842): a row under a line, the open one underlined in the brand green */
+.seg.seg-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
+.seg.seg-tabs > a, .seg.seg-tabs > button { padding: 0.45rem 0.8rem; margin-bottom: -1px; border-radius: 0; border-bottom: 2px solid transparent; font-size: var(--fs-body); }
+.seg.seg-tabs > .on, .seg.seg-tabs > .on:hover { background: transparent; color: var(--brand-ink); border-bottom-color: var(--brand); animation: none; }
 /* a switch shown as icons (the product line): square, the name in its tooltip */
 .seg > .seg-icon { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); padding: 0.2rem 0.45rem; }
 
@@ -2435,9 +2439,7 @@ main table thead th[data-col-selected] {
 .side-fold:focus-visible { outline: 2px solid var(--nav-active); outline-offset: -2px; }
 .side-fold svg { transition: transform 0.15s ease; }
 .side-row .side-item { padding-inline-end: 32px; }
-.side-sub, .side-sub-flat { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px; padding: 0 0 0 31px; list-style: none; }
-.side-sub-2 { margin: 0 0 4px; padding-inline-start: 12px; }
-.side-sub-flat { margin: 0; padding: 0; }
+.side-sub { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px; padding: 0 0 0 31px; list-style: none; }
 .side-subitem {
   position: relative; display: flex; align-items: center; height: 30px; padding: 0 10px; border-radius: 6px;
   font-size: 13px; font-weight: 500; color: var(--nav-fg); opacity: 0.88; white-space: nowrap;
@@ -2449,8 +2451,6 @@ main table thead th[data-col-selected] {
 .side-subitem-on::before {
   content: ""; position: absolute; inset-inline-start: 0; top: 7px; bottom: 7px; width: 2px; border-radius: 2px; background: var(--nav-active);
 }
-.side-subhead { font-weight: 600; opacity: 1; }
-.side-group { padding: 6px 10px 2px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--nav-dim); white-space: nowrap; }
 .app-side:not([data-open]) .side-sub, .app-side:not([data-open]) .side-fold { display: none; }
 /* the drawer: a page's views indented under it */
 .drawer-view { padding-inline-start: 36px; }
@@ -2480,17 +2480,20 @@ main table thead th[data-col-selected] {
   border-bottom: 1px solid var(--border);
 }
 @media (min-width: 768px) { .app-top { --top-pad: var(--sp-5); gap: var(--sp-3); } }
-.top-place { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: 48px; flex: 0 1 auto; }
+.top-place { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: 48px; flex: 1 1 0; }
 .top-end { display: flex; align-items: center; gap: 4px; flex: none; min-height: 48px; margin-left: auto; }
 @media (min-width: 768px) { .top-end { gap: 6px; } }
 
-/* the page's own bar of filters and tools, moved up into the top bar
-   (components/LiftedBar): no card of its own, the count and the
-   export icons at its end beside the bar's own icons. On one line beside the
-   name while it fits; else (`data-wrap`) the top bar takes a second row for
-   it — the slot's own width from a laptop up, the whole bar's below it.
-   --bar-h follows the bar's real height then (components/LiftedBar syncBarHeight). */
-.top-slot { display: flex; flex: 1 1 0; min-width: 0; align-items: center; align-self: stretch; }
+/* the top bar's three parts (#842): the first row the page's title, its actions (TopActions), the search and the
+   account; the second row the page's own bar of filters (components/LiftedBar), edge to edge under them and in sight
+   with them; the page's tabs come first in the page itself. --bar-h follows the bar's real height
+   (components/LiftedBar syncBarHeight). */
+.top-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); font-weight: 700; }
+.top-title-view { color: var(--muted); font-weight: 600; }
+.top-actions { display: flex; align-items: center; gap: var(--sp-2); flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.top-actions:empty { display: none; }
+.top-actions-group { display: inline-flex; align-items: center; gap: var(--sp-2); flex: none; }
+.top-slot { display: flex; flex: 0 0 0; min-width: 0; align-items: center; align-self: stretch; }
 .top-slot > * {
   display: flex !important; flex-wrap: nowrap; align-items: center; flex: 1 1 auto; min-width: max-content;
   position: static !important; margin: 0 !important; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent;
@@ -2500,22 +2503,18 @@ main table thead th[data-col-selected] {
 /* the page's own search is in the bar: the global one (Ctrl K) folds to its icon */
 .app-top:has(.top-slot > *) .top-search { width: 36px; min-width: 0; padding: 0; justify-content: center; background: transparent; border-color: transparent; }
 .app-top:has(.top-slot > *) :is(.top-search-text, .top-kbd) { display: none; }
-.top-slot > [data-wrap] { flex-wrap: wrap; min-width: 0; row-gap: var(--sp-2); padding-block: 6px; }
+.top-slot > [data-wrap] { flex-wrap: wrap; min-width: 0; gap: 6px var(--sp-2); padding-block: 6px; }
 .top-slot > [data-wrap] > .toolbar-row { flex-wrap: wrap; row-gap: var(--sp-2); }
-.app-top:has(.top-slot > [data-wrap]) { height: auto; min-height: 49px; }
+.app-top:has(.top-slot > [data-wrap]) { height: auto; min-height: 49px; flex-wrap: wrap; row-gap: 0; }
+.app-top:has(.top-slot > [data-wrap]) .top-place { flex: 1 1 0; }
+.top-slot:has(> [data-wrap]) {
+  order: 9; flex: 1 0 100%; margin-inline: calc(-1 * var(--top-pad)); padding-inline: var(--top-pad);
+  border-top: 1px solid var(--border); background: var(--surface-2);
+}
 /* a wrapped bar's search gives its width up first: the rest of the bar keeps to fewer lines */
 .top-slot > [data-wrap] .bar-search { flex: 1 1 9rem; width: auto; min-width: 0; max-width: 22rem; }
 .top-slot > [data-wrap] .bar-search > input { width: 100%; }
 @media (max-width: 1023.98px) {
-  /* below a laptop the wrapped bar is the top bar's second row, edge to edge under the name */
-  .app-top:has(.top-slot > [data-wrap]) { flex-wrap: wrap; row-gap: 0; }
-  /* a long name gives way (it cuts short) before the bar's icons drop to a row of their own */
-  .app-top:has(.top-slot > [data-wrap]) .top-place { flex: 1 1 0; }
-  .top-slot:has(> [data-wrap]) {
-    order: 9; flex: 1 0 100%; margin-inline: calc(-1 * var(--top-pad)); padding-inline: var(--top-pad);
-    border-top: 1px solid var(--border); background: var(--surface-2);
-  }
-  .top-slot > [data-wrap] { gap: 6px var(--sp-2); }
   /* a phone: the bar's pickers share a line with its switches instead of taking one each */
   .top-slot > [data-wrap] .date-period { flex: 1 1 9rem; width: auto; min-width: 0; }
   .top-slot > [data-wrap] > select, .top-slot > [data-wrap] > label:has(> select), .top-slot > [data-wrap] > .toolbar-row > select { flex: 1 1 8rem; min-width: 0; }
@@ -2583,16 +2582,6 @@ main table thead th[data-col-selected] {
 .bottom-tab-on { color: var(--brand-ink); font-weight: 700; }
 .bottom-tab-on .bottom-ico { background: var(--brand-light); }
 .bottom-tab:active .bottom-ico { background: var(--surface-3); }
-.bottom-chev { position: absolute; top: 3px; inset-inline-end: calc(50% - 32px); transition: transform 0.15s ease; }
-.bottom-sheet-wrap { position: fixed; inset: 0 0 var(--bottom-h) 0; z-index: 29; }
-@media (min-width: 1024px) { .bottom-sheet-wrap { display: none; } }
-.bottom-sheet-scrim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.45); animation: drawerfade 0.18s ease-out; }
-.bottom-sheet {
-  position: absolute; inset-inline: 0; bottom: 0; max-height: 70dvh; overflow-y: auto; padding: 10px env(safe-area-inset-right, 0px) 8px env(safe-area-inset-left, 0px);
-  background: var(--surface); color: var(--foreground); border-radius: 14px 14px 0 0; border-top: 1px solid var(--border);
-  box-shadow: 0 -8px 28px rgb(0 0 0 / 0.18); animation: ai-rise 0.2s ease-out;
-}
-@media (prefers-reduced-motion: reduce) { .bottom-sheet, .bottom-sheet-scrim { animation: none; } }
 
 /* ---------- the Log (H4, components/RecordingLog.tsx): a day's recordings, the Day summary, fix / void ---------- */
 .log-table th, .log-table td { padding: 6px 8px; text-align: center; vertical-align: middle; white-space: nowrap; font-size: var(--fs-body); }
@@ -2752,3 +2741,6 @@ button.bt-node:hover, .bt-node:has(> .bt-hit:hover) { box-shadow: var(--shadow-m
   .bom-tree li > ul > li:first-child:last-child::after { display: block; height: calc(var(--bt-mid) + 6px); bottom: auto; }
   .bt-node, .bt-node.bt-wide, .bt-node.bt-leaf, .bt-more { width: 100%; }
 }
+
+/* tabs that stay inside a filter bar (the Plan Tracker's Monthly / Weekly): the underline alone, no rule under the row */
+.top-slot .seg-tabs, .toolbar-row .seg-tabs { border-bottom: 0; }
