@@ -18,8 +18,8 @@ import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import type { LibraryRowView, LibraryView } from "@/lib/server/planLibrary";
 import type { PartsGap } from "@/lib/tracking/bomPartsCheck";
 
-// Admin › Planning library (ADR 0043, #418): the tables every plan is built from, one at a time, read by whoever sees
-// Planning; with the planLibrary.edit key a row is added, changed or deleted: the form, then the review (each cell old
+// Admin › Planning library (ADR 0043, #418): the BoM tables (models, cut parts, gaps, fin rates; the cutting planner keeps
+// its own copy, ADR 0110), one at a time, read by whoever sees the Planning library; with the planLibrary.edit key a row is added, changed or deleted: the form, then the review (each cell old
 // -> new), then Confirm, kept in Change history. The parts maps sit beside the cut parts, with their own right. The
 // factory's settings the engine reads (ADR 0083: departments and their papers, paper machine names, line targets,
 // components, MTR items, paper BoM corrections) are a second group of tables, changed the same way. Gaps is the one
@@ -52,8 +52,8 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
   const [busy, start] = useTransition();
   /** The address holds what is shown (table, model, line, BoM): the page reads it again. */
   const go = (q: Record<string, string | null>) => start(() => router.replace(hrefWith(q), { scroll: false }));
-  // two groups: the planner's tables (the parts maps beside the cut parts they link to, #391) and the factory's settings
-  const spec = libTable(table), group: LibGroup = spec ? groupOf(spec) : "planner";
+  // two groups: the BoM tables (the parts maps beside the cut parts they link to, #391) and the factory's settings
+  const spec = libTable(table), group: LibGroup = spec ? groupOf(spec) : "bom";
   const tabs: TabItem[] = (canRead ? LIB_TABLES : []).filter((s) => groupOf(s) === group).flatMap((s) => [
     { id: s.id, label: s.title },
     ...(s.id === "parts" && mapLines.length ? [{ id: "maps", label: "Parts maps" }] : []),
@@ -64,7 +64,7 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
       <h1 className="sr-only">Planning library</h1>
       {canRead && (
         <Segmented<LibGroup> label="Tables" value={group} onChange={(g) => go({ table: LIB_TABLES.find((s) => groupOf(s) === g)!.id, model: null, line: null, bom: null, q: null })}
-          options={[{ value: "planner", label: "Planner tables" }, { value: "settings", label: "Factory settings" }]} />
+          options={[{ value: "bom", label: "BoM tables" }, { value: "settings", label: "Factory settings" }]} />
       )}
       {group === "settings" && <p className="text-sm text-muted">What the engine reads to count and check the papers (once the sheet&apos;s Lists tab). A change counts on the next figures.</p>}
       <Tabs label="Library tables" items={tabs} value={table} onChange={(id) => go({ table: id, model: null, line: null, bom: null, q: null, gap: null, kind: null })} />
@@ -157,7 +157,6 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
         hasActive={!!q || (pickAt >= 0 && !!pick) || modelFilter}
         head={<SearchBox value={q} onChange={setQ} placeholder={`Search ${view.title}…`} />}
         actions={<>
-          {view.file && <span className="text-xs text-muted">{view.file}</span>}
           {canEdit && <Button variant="primary" size="sm" icon={Plus} onClick={() => { setDone(""); setChange({ kind: "add" }); }}>Add a row</Button>}
         </>}
       >

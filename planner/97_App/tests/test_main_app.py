@@ -106,6 +106,21 @@ class MainAppTest(unittest.TestCase):
                                                  BOD2=dict(active=False, thk=[1, 20], speed=35, handling=6.5),
                                                  NEW1=dict(active=True, thk=[None, None], speed=None, handling=None)))
 
+    def test_alone_a_build_reads_the_planners_own_machines_file(self):
+        """ADR 0110: with no Production Control key a build reads the planner's own 02_Machines/machines.csv: the active
+        flag, the thickness range as the file writes it, the speed setting and the handling per sheet"""
+        os.environ.pop('PLANNING_SHARED_KEY')
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, '02_Machines'))
+            with open(os.path.join(root, '02_Machines', 'machines.csv'), 'w', encoding='utf-8') as f:
+                f.write('machine_id,thickness_range_mm,active,speed_pct,handling_min_sheet\n'
+                        'BOD1,>=1,yes,35,\nBOD2,1-5,no,35,6.5\nFIN,1.2-1.5,,,\nHEG,,yes,,\n')
+            self.assertEqual(library.plan_machines(root), dict(BOD1=dict(active=True, thk=[1, None], speed=35, handling=None),
+                                                               BOD2=dict(active=False, thk=[1, 5], speed=35, handling=6.5),
+                                                               FIN=dict(active=True, thk=[1.2, 1.5], speed=None, handling=None),
+                                                               HEG=dict(active=True, thk=[None, None], speed=None, handling=None)))
+        self.assertEqual(R.plan_machines(), library.plan_machines())      # the build's own read, alone
+
     def test_capacity_inactive_machine_has_no_hours(self):
         lib = capacity.library(app.CFG)
         plan = dict(days=['30-Nov Mon'], issue={}, fins=[], profiles=[], finished=[])

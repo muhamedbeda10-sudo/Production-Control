@@ -90,13 +90,16 @@ def engine_env(**extra):
 def plan_machines(preview=None):
     """#256 (ADR 0033): Plant setup's machines for a build, {plan code: {active, thk: [thinnest, thickest] mm}} (the
     engine's PLAN_MACHINES, engine/plan_build/plan/machines.py; thk = #492, ADR 0054: a thickness goes only on a laser
-    that cuts it). None when not connected or no machine has a plan code yet: the plan uses every machine, as before.
+    that cuts it). Alone (ADR 0110: no Production Control key) the planner's own 02_Machines/machines.csv; None when no
+    machine has a plan code: the plan uses every machine, as before.
     A failed read stops the build: work put on a machine that is off is worse than no plan.
     preview = the app_run_params.json of the preview a nested build comes from: its list, the same plan as the preview
     (one made before #492 holds the active flags alone: no thickness limit, as it was planned)."""
     if preview is not None:
         return preview.get('machines') or None
-    from . import main_app
+    from . import library, main_app
+    if not main_app.configured():       # ADR 0110: alone, the machines are the planner's own file's
+        return library.plan_machines()
     try:
         return main_app.plan_machines() or None
     except RuntimeError as e:

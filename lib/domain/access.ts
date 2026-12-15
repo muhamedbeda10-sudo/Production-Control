@@ -40,7 +40,7 @@ export const ACTIONS = {
   "log.read": { label: "Read the Log: the recorded rows and their kept papers", screen: "/log" },
   // ---- the Plan Tracker ----
   "tracker.read": { label: "Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing)", screen: "/tracker" },
-  "planLibrary.read": { label: "Read the planning library: models, cut parts, gaps, laser cut parameters, fin rates (Admin › Planning library)", screen: "/admin/library" },
+  "planLibrary.read": { label: "Read the planning library: models, cut parts, gaps, fin rates, the factory settings (Admin › Planning library)", screen: "/admin/library" },
   "planLibrary.edit": { label: "Change the planning library: add, change or delete a row of its tables (Admin › Planning library)", screen: "/admin/library", key: "planLibrary.edit" },
   "plans.file": { label: "Bring a line's monthly plan file into its plan: review, then save (the API's propose_plan_file and propose_plan_order)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
   "plans.weekly": { label: "Import the TR weekly delivery plan: a dry run, then the import (Orders Registry; the API's propose_weekly_plan)", screen: "/orders", key: "plans.import", who: "admin" },
@@ -52,13 +52,6 @@ export const ACTIONS = {
   "shifts.noProduction": { label: "Tick or untick a department shift's No production on Shifts (the department's attendance right; the API's propose_no_production)", screen: "/shifts" },
   "shifts.stops": { label: "Record or end a machine stop on Shifts (the department's shift key; the API's propose_machine_stop / propose_stop_end)", screen: "/shifts" },
   "shifts.read": { label: "Read Shifts: the attendance and the machines' stops (the assistant's shift reads)", screen: "/shifts" },
-  // ---- Planning (the cutting planner, TR) ----
-  "planning.read": { label: "Open Planning (the TR cutting planner's own screens, through the app)", screen: "/planning" },
-  "planning.plan": { label: "Plan the TR cutting week with the planner: its Manual plan (open, edit, check), and the cards that build a plan from it, change a plan's batch sizes, nest its days or plan an accepted plan again (the assistant's planner tools)", screen: "/planning", key: "planning.use" },
-  "machinePlan.read": { label: "Read the Machine plan (the accepted TR cutting plan, ticked by the papers) how it compares with the weekly sheet and the plate it needs (the assistant's compare_week_plans, get_material_need)", screen: "/cutplan" },
-  "machinePlan.import": { label: "Bring a Planning plan into the Machine plan (TR), match its machines, or remove it", screen: "/cutplan", key: "cutplan.import" },
-  "laserTimes.read": { label: "Read how long the lasers really take: the cutting papers against the hours each laser worked, and the speed setting and handling per sheet they give (the assistant's get_laser_times)", screen: "/admin/plant" },
-  "plant.lasers": { label: "Put a laser's speed setting and handling per sheet, as its papers give them, in Plant setup (the assistant's propose_laser_times card)", screen: "/admin/plant", key: "plant.manage" },
   // ---- Reports (ADR 0107) ----
   "report.read": { label: "Read the reports (Reports: the Dashboard and every report, their Excel and PDF; the API's get_reports, run_report)", screen: "/reports" },
   "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table", screen: "/reports", key: "report.delays" },

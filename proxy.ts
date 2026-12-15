@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { LINE_HEADER, LINE_PARAM, lineParam } from "@/lib/domain/lines";
-import { stripTrailingSlash } from "@/lib/domain/planning";
 
 // Optimistic gate (Next 16 proxy — no DB here): no session cookie means
 // straight to /login. Real validation happens server-side in lib/server/auth.
@@ -24,18 +23,7 @@ export function movedUrl(pathname: string, search: string): URL {
 export function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
   if (process.env.VERCEL) return NextResponse.redirect(movedUrl(pathname, request.nextUrl.search), 308);
-  // this app's pages have no trailing slash (Next's own redirect is off for
-  // the planner's sake, next.config.ts); the planner's keep theirs
-  // (served as the bare path: a redirect's Location gets the slash put back
-  // on by Next while its own redirect is off)
-  const bare = stripTrailingSlash(pathname);
-  const onward = (init?: Parameters<typeof NextResponse.next>[0]) => {
-    if (bare === pathname) return NextResponse.next(init);
-    const to = request.nextUrl.clone();
-    to.pathname = bare;
-    return NextResponse.rewrite(to, init);
-  };
-  if (bare === "/login") return onward();
+  if (pathname === "/login") return NextResponse.next();
   if (!request.cookies.get("atc_session")?.value) {
     const login = new URL("/login", request.url);
     return NextResponse.redirect(login);
@@ -44,7 +32,7 @@ export function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
   if (line) headers.set(LINE_HEADER, line);
   else headers.delete(LINE_HEADER);
-  const res = onward({ request: { headers } });
+  const res = NextResponse.next({ request: { headers } });
   // the line used to be a cookie set by a switch in the top bar — gone now
   if (request.cookies.has("line")) res.cookies.delete("line");
   return res;
@@ -55,9 +43,6 @@ export const config = {
   // tick, which the server's cron calls with its own secret (no session); the
   // route itself checks the secret, or a session for a page's tick — n8n's
   // hourly MTR sync (its own secret, MTR_SYNC_TOKEN, checked by the route) — Meta's WhatsApp webhook (its signature,
-  // checked by the route, ADR 0079) — the API (an account's token, checked by each route's apiCall, ADR 0076) — and
-  // Planning's own address (app/planning checks the session itself): a body
-  // passing through here is cut at 10 MB, and the planner takes uploads
-  // bigger than that
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|icons/|manifest.webmanifest|notify-sw.js|api/automations/tick|api/version|api/tracking/warm|api/tracking/mtr-sync|api/whatsapp|api/v1/|api/auth/forward|api/planning/|planning/).*)"],
+  // checked by the route, ADR 0079) — and the API (an account's token, checked by each route's apiCall, ADR 0076)
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|icons/|manifest.webmanifest|notify-sw.js|api/automations/tick|api/version|api/tracking/warm|api/tracking/mtr-sync|api/whatsapp|api/v1/).*)"],
 };

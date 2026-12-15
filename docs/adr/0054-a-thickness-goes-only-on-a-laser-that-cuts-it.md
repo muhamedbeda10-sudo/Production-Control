@@ -1,6 +1,6 @@
 # A thickness goes only on a laser that cuts it
 
-Planner audit 12-12 (#461; #492). Builds on ADR 0014 (Plant setup owns the machine list) and ADR 0033 (the plan puts work only on the machines active there).
+Planner audit 12-12 (#461; #492). Builds on the planner's machine list (Plant setup's then; the planner's own `machines.csv` since ADR 0110) and ADR 0033 (the plan puts work only on the machines active there).
 
 Beda 12-12: the 3 kW Bodor cuts plates up to 5 mm; the other Bodor cuts every thickness. Plant setup keeps each machine's thinnest and thickest plate and sends them to the planner, but the plan build received only the active flags. Its Bodor assignment shares a day's (model, thickness) nest groups by estimated load alone, so on W50 (by model) 9.9 sheets thicker than 5 mm (653 pieces) were on Bodor 1 and 23.8 sheets (1,984 pieces) on Bodor 2: whichever of the two is the 3 kW machine, the operator had to move that work by hand, and the day sheet of each Bodor was not what it can cut.
 
@@ -17,7 +17,7 @@ Beda 12-12: the 3 kW Bodor cuts plates up to 5 mm; the other Bodor cuts every th
 
 ## Considered options
 
-- **Write "the 3 kW Bodor cuts up to 5 mm" in the engine.** Rejected: Plant setup owns the machines (ADR 0014); another laser or another limit would need code.
+- **Write "the 3 kW Bodor cuts up to 5 mm" in the engine.** Rejected: the machine list owns the machines; another laser or another limit would need code.
 - **A second switch beside `PLAN_MACHINES`** (`{plan code: range}`). Rejected: two lists about one machine, each kept in the folder and the build record, and a third with the next machine parameter (Beda brings them one by one).
 - **Refuse the build when a thickness has no laser.** Rejected as in ADR 0033: the plan is made, the release check stops it and says why.
 - **Lower the day's units when the thick work overloads the one laser that cuts it.** Left for later: it needs real cut times.

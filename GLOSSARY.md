@@ -308,12 +308,12 @@ _Arabic_: قطعة مقسومة
 ## Planning
 
 **Planning library**:
-The transformer models (BoM, kVA, status), their cut parts and gaps, each laser's **Laser cut parameters** and the fin machine's rate by kVA that the planner plans with. Kept in the app's database and edited on Admin → Planning library (ADR 0043); the planner reads it back as its library files.
+The transformer models (BoM, kVA, status), their cut parts and gaps, and the fin machine's rate by kVA: the **BoM tables** of Admin → Planning library, beside the Factory settings, kept in the app's database (ADR 0043). The parts maps link and seed from the cut parts. The cutting planner is a separate application with its own copy (ADR 0110).
 _Avoid_: cutting library (the Cut parts table alone), library CSVs, planner database
 _Arabic_: مكتبة التخطيط
 
 **Gap**:
-What a BoM's parts map or the **Planning library** still lacks: a finding of the parts check of the active BoMs (no map, a line the map's check refuses, no cut parts, a thickness no laser cuts), or a row kept by hand (a missing drawing, a **Temporary parts map**). All of them are on one tab, Planning library › Gaps; other screens count them and link there. Not the engine's paper gaps (missing papers).
+What a BoM's parts map or the **Planning library** still lacks: a finding of the parts check of the active BoMs (no map, a line the map's check refuses, no cut parts), or a row kept by hand (a missing drawing, a **Temporary parts map**). All of them are on one tab, Planning library › Gaps; other screens count them and link there. Not the engine's paper gaps (missing papers).
 _Avoid_: map gaps list, missing maps (for the whole), paper gaps (a different thing)
 _Arabic_: النواقص
 
@@ -321,17 +321,17 @@ _Arabic_: النواقص
 A parts map copied from another BoM until the real one comes, kept as a **Gap** row whose issue starts "Temporary parts map" (Gaps › Temporary maps).
 
 **Laser cut parameters**:
-A laser's cut speed (mm/s) and time of one pierce (s) for a material class (Carbon or Stainless) and a thickness, as read off the machine. A **Planning library** table; with the machine's **Speed setting** they give the minutes of a laser row: cut length / (cut speed x speed setting) + pierces x pierce time (ADR 0057).
+A laser's cut speed (mm/s) and time of one pierce (s) for a material class (Carbon or Stainless) and a thickness, as read off the machine. A table of the planner's own library (`02_Machines/laser_cut_params.csv`; not in the app since ADR 0110); with the machine's **Speed setting** they give the minutes of a laser row: cut length / (cut speed x speed setting) + pierces x pierce time (ADR 0057).
 _Avoid_: sheet cut times (the old minutes per sheet by thickness), cut factor
 _Arabic_: بارامترات قص الليزر
 
 **Speed setting**:
-The share of its parameter speed a machine really cuts at, typed on the machine in Plant setup as "Cutting speed (%)" (blank = 100; 35 on the two Bodors, Beda 12-12).
+The share of its parameter speed a machine really cuts at, kept in the planner's `machines.csv` as `speed_pct` (blank = 100; 35 on the two Bodors, Beda 12-12; Plant setup's "Cutting speed (%)" until ADR 0110).
 _Avoid_: factor, override, correction
 _Arabic_: نسبة سرعة القص
 
 **Handling per sheet**:
-A laser's minutes to load, unload and handle one 1220 x 2440 sheet, typed on the machine in Plant setup as "Handling (min / sheet)" (blank = none). Added to a laser row's minutes as sheets x handling. Learned from the cutting papers against the hours the laser worked (the assistant's get_laser_times) and saved only once the owner approves its card (ADR 0068).
+A laser's minutes to load, unload and handle one 1220 x 2440 sheet, kept in the planner's `machines.csv` as `handling_min_sheet` (blank = none). Added to a laser row's minutes as sheets x handling (Plant setup's "Handling (min / sheet)" until ADR 0110).
 _Avoid_: factor, sheet change time (alone), overhead
 _Arabic_: زمن تداول اللوح
 

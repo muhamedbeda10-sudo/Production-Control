@@ -53,7 +53,6 @@ export const AI_TAB_TABLES: Record<string, readonly string[]> = {
   tracker: ["TrackRow"],
   "tracker.lv": ["TrackRow"],
   "report.production": ["TrackRow"],
-  cutplan: ["CutPlan", "CutPlanLine"],
   capacity: ["CapItem", "CapStep", "CapLabour", "CapScenario"],
 };
 
