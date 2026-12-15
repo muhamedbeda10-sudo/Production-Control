@@ -137,7 +137,6 @@ describe("ADR 0009: tabs — a new account and the No access page", () => {
   it("names the screen asked for, and nothing for an address off this app", () => {
     expect(screenLabel("/shifts")).toBe(TABS.find((t) => t.id === "shifts")!.label);
     expect(screenLabel("/admin/users")).toBe("Users & Permissions");
-    expect(screenLabel("/admin/plant")).toBe("Plant setup");
     expect(screenLabel("/admin/history")).toBe("Change history");
     expect(screenLabel("/admin")).toBe("Admin");
     for (const bad of ["//evil.example", "/\\evil.example", "https://evil.example", "", "/" + "x".repeat(300)]) expect(screenLabel(bad)).toBeNull();

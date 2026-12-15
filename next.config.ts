@@ -70,6 +70,8 @@ const nextConfig: NextConfig = {
       { source: "/import", destination: "/tracker", permanent: false },
       { source: "/orders/:path*", destination: "/tracker", permanent: false },
       { source: "/capacity/:path*", destination: "/tracker", permanent: false },
+      // Plant setup left the app (Beda 15-12, #850, ADR 0114): its machines and shift hours are Factory settings
+      { source: "/admin/plant", destination: "/admin/library?table=machines", permanent: false },
       // Feature flags left the app (Beda 15-12): switched on the API's card; the owner's screens are Users
       { source: "/admin/flags", destination: "/admin/users", permanent: false },
       // the planner is a separate application since 15-12 (ADR 0110): its old addresses here, and the Machine plan, open the app

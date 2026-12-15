@@ -30,8 +30,8 @@ export interface AuditActor {
 export const AUDITED_TABLES = [
   "AiAction", "AppState", "CloseoutEntry", "CloseoutNote",
   "LibBomRoute", "LibComponent", "LibGap", "LibMtrItem", "LibRouting", "LineTarget", "Machine", "MachineDowntime",
-  "PaperMachine", "PlantDept", "PlantDeptPaper", "ReportDef", "Settings",
-  "Site", "User", "WorkCenter",
+  "PlantDept", "PlantDeptPaper", "ReportDef", "Settings",
+  "User",
 ] as const;
 const AUDITED: ReadonlySet<string> = new Set(AUDITED_TABLES);
 const WRITES: ReadonlySet<string> = new Set(["create", "createMany", "createManyAndReturn", "update", "updateMany", "updateManyAndReturn", "upsert", "delete", "deleteMany"]);

@@ -18,7 +18,7 @@ const rd = ENG.logDays(inp)[0];
 const out = ENG.computeAll({ ...inp, rd, shift: "Shift: Day + Night" });
 const tracker = { tr: trTrackerRows(out), lv: lvTrackerRows(out) };
 const open = openOrdersOf(inp, tracker);
-const v = intakeVocab(inp, { open, machines: [{ code: "B4-10", name: "Bodor 3K watt" }, { code: "B9-01", name: "Trumpf 5030" }] });
+const v = intakeVocab(inp, { open });
 const NOW = { today: "2026-12-10", hhmm: "21:00" };
 const row = (mo: string, fg = "") => ({ date: "2026-12-09", shift: "Day" as const, stage: "Cutting", machine: "Hegstar", fg, part: "Tank", qty: 2, partsNo: "", mo, bom: "", note: "", sure: true, file: 0 });
 
@@ -47,12 +47,12 @@ describe("FLOW-3: Record papers knows the orders open in the plans in force", ()
     expect(open.every((o) => o.mo && o.bom)).toBe(true);
   });
 
-  it("stages, departments and parts are the same whatever the plans; a Plant setup machine no paper name gives joins them", () => {
+  it("stages, departments, parts and machines are the same whatever the plans (ADR 0114: one machine list)", () => {
     const lists = intakeVocab(base);
     expect(v.stages).toEqual(lists.stages);
     expect(v.depts).toEqual(lists.depts);
     expect(v.parts).toEqual(lists.parts);
-    expect(v.machines).toEqual([...lists.machines, "Trumpf 5030 (B9-01)"]); // B4-10 is the paper name "Bodor 2 (B4-10)"
+    expect(v.machines).toEqual(lists.machines);
   });
 });
 

@@ -1,6 +1,5 @@
 {
   "entry-off-matrix": {
-    "app/admin/plant/actions.ts": 1,
     "app/api/access/route.ts": 1,
     "app/api/tracking/mtr-sync/route.ts": 1,
     "app/api/tracking/warm/route.ts": 1,
@@ -15,7 +14,6 @@
     "lib/server/ai/tools/tracker.ts": 1
   },
   "old-gates": {
-    "app/admin/plant/actions.ts": 8,
     "app/closeout/actions.ts": 1,
     "app/shifts/actions.ts": 1,
     "lib/server/ai/tools/machineStops.ts": 1,

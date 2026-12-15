@@ -66,11 +66,15 @@
     "components/ShiftHoursForm.tsx": 1,
     "lib/server/ai/tools/adminActions.ts": 1
   },
+  "paper machine name": {
+    "lib/server/ai/tools/partsActions.ts": 1
+  },
   "part-in-part": {},
   "piece credit": {},
   "plan repair": {},
   "plan update": {},
   "planner database": {},
+  "Plant setup machine": {},
   "plate margin": {},
   "pre-cut stock": {},
   "priority orders": {},
@@ -94,7 +98,6 @@
     "components/MtrNote.tsx": 1,
     "components/TraceView.tsx": 1,
     "components/WeeklyPlanTrackerTable.tsx": 1,
-    "lib/domain/plant.ts": 1,
     "lib/domain/shifts.ts": 1,
     "lib/domain/terms.ts": 1,
     "lib/domain/workerSections.ts": 1,
@@ -123,5 +126,13 @@
   },
   "unit nest": {},
   "units per layout": {},
+  "work centre": {
+    "components/ShiftDowntime.tsx": 2,
+    "lib/domain/aiScreen.ts": 1,
+    "lib/domain/audit.ts": 1,
+    "lib/domain/planLibrary.ts": 1,
+    "lib/server/ai/tools/floorActions.ts": 2,
+    "lib/server/downtimeWrites.ts": 1
+  },
   "zero day": {}
 }

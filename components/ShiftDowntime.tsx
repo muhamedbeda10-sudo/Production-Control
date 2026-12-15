@@ -20,7 +20,7 @@ import { addDowntime, deleteDowntime, updateDowntime } from "@/app/shifts/downti
 type LiveRow = DowntimeRowDTO & { hours: number; dayHours: number };
 // the heads sort and filter like a spreadsheet's (components/SheetHead.tsx)
 const COLS: SheetCols<LiveRow> = {
-  machine: (r) => r.machineCode,
+  machine: (r) => r.machineName,
   centre: (r) => (r.centre ? WORK_CENTRE_LABEL[r.centre] : rosterDeptName(r.dept)),
   status: (r) => (r.isOpen ? "Open" : "Resolved"),
   time: (r) => r.startTime ?? "",
@@ -103,7 +103,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
         const res = editing ? await updateDowntime(fd) : await addDowntime(fd);
         if (res.ok) {
           const m = machines.find((x) => String(x.id) === form.machineId);
-          const label = editing?.machineCode ?? (custom ? form.customName : m?.code) ?? "the equipment";
+          const label = editing?.machineName ?? (custom ? form.customName : m?.name) ?? "the equipment";
           setMsg({ ok: true, text: res.data.isOpen ? `${editing ? "Updated" : "Recorded"} — ${label}: open stop. Add its end when repaired.` : `${editing?.isOpen ? "Resolved" : editing ? "Updated" : "Recorded"} — ${label} stopped for ${stopDurationLabel(res.data.hours)}.` });
           setEditing(null); setClosing(false);
           setForm(blankForm());
@@ -127,7 +127,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
   const editStop = (r: DowntimeRowDTO, resolve = false) => {
     setEditing(r); setClosing(resolve);
     const from = r.dateISO ?? data.dateISO;
-    setForm({ machineId: r.machineId === null ? "custom" : String(r.machineId), customName: r.machineId === null ? r.machineCode : "", customDept: r.dept, customCentre: r.centre ?? "", startTime: r.startTime ?? "", endTime: r.endTime ?? "", endDate: resolve ? factoryDayISO(now) : r.endDateISO ?? (r.endTime ? addDaysISO(from, r.endsNextDay ? 1 : 0) : ""), endsNextDay: r.endsNextDay ?? false, reasonCode: r.reasonCode ?? "", reason: r.reason ?? "" });
+    setForm({ machineId: r.machineId === null ? "custom" : String(r.machineId), customName: r.machineId === null ? r.machineName : "", customDept: r.dept, customCentre: r.centre ?? "", startTime: r.startTime ?? "", endTime: r.endTime ?? "", endDate: resolve ? factoryDayISO(now) : r.endDateISO ?? (r.endTime ? addDaysISO(from, r.endsNextDay ? 1 : 0) : ""), endsNextDay: r.endsNextDay ?? false, reasonCode: r.reasonCode ?? "", reason: r.reason ?? "" });
   };
   const ready = (editing || (custom ? form.customName.trim() && form.customDept && (!centres || form.customCentre) : form.machineId)) && (timing || (open && validStart) || legacy) && (!closing || !!form.endTime) && form.reasonCode;
 
@@ -144,15 +144,15 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
 
       {(editableDepts.length > 0 || editing) && (
         <div ref={editor} className="toolbar !mb-0">
-          {editing && <p className="text-xs font-semibold px-3 pt-2">{closing ? "Resolve" : "Editing"} {editing.machineCode} · Started {formatDate(startDate)}</p>}
+          {editing && <p className="text-xs font-semibold px-3 pt-2">{closing ? "Resolve" : "Editing"} {editing.machineName} · Started {formatDate(startDate)}</p>}
           <div className="toolbar-row">
             <Select compact value={form.machineId} onChange={(e) => setForm((f) => ({ ...f, machineId: e.target.value, customName: "", customCentre: "" }))} aria-label="Machine" disabled={pending || !!editing}>
               <option value="">Machine…</option>
               <option value="custom">Other equipment — type a name…</option>
-              {editing?.machineId && !machines.some((m) => m.id === editing.machineId) && <option value={editing.machineId}>{editing.machineCode} — {editing.machineName}</option>}
+              {editing?.machineId && !machines.some((m) => m.id === editing.machineId) && <option value={editing.machineId}>{editing.machineName}</option>}
               {byDept.map(([dept, ms]) => (
                 <optgroup key={dept} label={rosterDeptName(dept)}>
-                  {ms.map((m) => <option key={m.id} value={m.id}>{m.code} — {m.name}</option>)}
+                  {ms.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </optgroup>
               ))}
             </Select>
@@ -211,7 +211,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                 <tbody>
                   {sheet.rows.map((r) => (
                     <tr key={r.id}>
-                      <td className="px-2 whitespace-nowrap"><span className="code-chip">{r.machineCode}</span> <span className="text-muted ms-1">{r.machineName}</span>{r.isOpen && canRecord(r.dept) && <div className="md:hidden py-1"><button type="button" className="btn btn-sm btn-primary" disabled={pending} aria-label={`Resolve stop of ${r.machineCode}`} onClick={() => editStop(r, true)}>Resolve</button></div>}</td>
+                      <td className="px-2 whitespace-nowrap"><span className="code-chip">{r.machineName}</span>{(r.machineId === null || r.machineCode) && <span className="text-muted ms-1">{r.machineId === null ? "Not on the list" : r.machineCode}</span>}{r.isOpen && canRecord(r.dept) && <div className="md:hidden py-1"><button type="button" className="btn btn-sm btn-primary" disabled={pending} aria-label={`Resolve stop of ${r.machineName}`} onClick={() => editStop(r, true)}>Resolve</button></div>}</td>
                       <td className="px-2 text-muted max-md:hidden">{r.centre ? WORK_CENTRE_LABEL[r.centre] : rosterDeptName(r.dept)}</td>
                       <td className="px-2"><Badge tone={r.isOpen ? "danger" : "neutral"}>{r.isOpen ? "Open" : "Resolved"}</Badge></td>
                       <td className="px-2 whitespace-nowrap tabnum">{r.dateISO && r.dateISO !== data.dateISO && <span className="block text-xs text-muted">Started {formatDate(r.dateISO)}</span>}{r.isOpen ? <>{r.startTime} → <span className="text-warn-fg">Still open</span></> : r.startTime && r.endTime ? <>{r.startTime} → {r.endTime}{r.endDateISO && r.endDateISO !== (r.dateISO ?? data.dateISO) ? <span className="text-muted ms-1">({formatDate(r.endDateISO)})</span> : r.endsNextDay && <span className="text-muted ms-1">(+1 day)</span>}</> : <span className="text-muted text-xs">Duration only</span>}</td>
@@ -222,9 +222,9 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                       <td className="px-1 text-center">
                         {canRecord(r.dept) && (
                           <span className="inline-flex gap-1">
-                          {r.isOpen && <button type="button" className="btn btn-sm btn-primary max-md:hidden" disabled={pending} aria-label={`Resolve stop of ${r.machineCode}`} onClick={() => editStop(r, true)}>Resolve</button>}
-                          <button type="button" className="btn btn-sm btn-ghost" disabled={pending} aria-label={`Edit the stop of ${r.machineCode}`} onClick={() => editStop(r)}><Pencil size={14} aria-hidden /></button>
-                          <button type="button" className="btn btn-sm btn-ghost" disabled={pending} aria-label={`Delete the stop of ${r.machineCode}`} onClick={() => remove(r.id, `${r.machineCode} · ${stopDurationLabel(r.hours)} · ${downtimeLabel(r.reasonCode, r.reason)}`)}>
+                          {r.isOpen && <button type="button" className="btn btn-sm btn-primary max-md:hidden" disabled={pending} aria-label={`Resolve stop of ${r.machineName}`} onClick={() => editStop(r, true)}>Resolve</button>}
+                          <button type="button" className="btn btn-sm btn-ghost" disabled={pending} aria-label={`Edit the stop of ${r.machineName}`} onClick={() => editStop(r)}><Pencil size={14} aria-hidden /></button>
+                          <button type="button" className="btn btn-sm btn-ghost" disabled={pending} aria-label={`Delete the stop of ${r.machineName}`} onClick={() => remove(r.id, `${r.machineName} · ${stopDurationLabel(r.hours)} · ${downtimeLabel(r.reasonCode, r.reason)}`)}>
                             <Trash2 size={14} aria-hidden />
                           </button></span>
                         )}

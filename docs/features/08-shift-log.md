@@ -1,6 +1,6 @@
 # Shift log
 
-> History: the per-worker shift log below and its Production workers list are gone (attendance is the papers' department counts, ADR 0042; the `Worker` table and its screen were dropped in #628 phase 4). Shift hours are set on Plant setup.
+> History: the per-worker shift log below and its Production workers list are gone (attendance is the papers' department counts, ADR 0042; the `Worker` table and its screen were dropped in #628 phase 4). Shift hours are set on Planning library › Factory settings › Shift hours.
 
 **Shift log** (`/shifts`) — the supervisors' page, one day at a time: every worker registered in a section (Administration → Plant → Workers), narrowed to a line, a section or a search.
 On top, the **last 30 days** at a glance, one cell a day: green when every department with people recorded, amber when some did, red when none did, grey on a Friday with nothing recorded — a cell opens its day.
@@ -48,7 +48,7 @@ Recording needs the machine's department's `shifts.<dept>`.
 Every man-hour the app counts is measured with them — the shift log's day, a machine's crew — so a new roster is a setting, not a code change.
 A day already recorded keeps the shift it was recorded under and is re-counted with the new hours.
 A production record counts on the day its paper names and carries the shift read from it (Read papers, on the Plan Tracker).
-**Machines**: the plant's machines by department — code, name, work centre (every laser and punch is "Cutting"; bending, fins, tubes, roll blank; a paint line or shot-blast cabinet is a "Line") — are a fixed list (the Machines & Lines screen and the machines' settings — rules, hours a piece, hours a day — were removed on 21 Nov 2026, migration `20261121200000_drop_std_times_machine_settings`); the machine stops are recorded on it, and a stop on a retired machine is recorded as unlisted equipment.
+**Machines**: the plant's one machine list (Planning library › Factory settings › Machines, ADR 0114): each machine by the name papers write, with its asset code, department and work centre; the stops are recorded on it, a machine with stops is switched off (not deleted), and a stop on equipment not on the list is typed by name with its department.
 The plant's ten-odd **bending presses are one machine** (`BND-1`).
 The panels' welding department is no longer on the shift log (`ROSTER_DEPTS`): its stage left the app (migration `20261118120000_drop_lv_welding`), the workers registered in that section alone were made inactive, and the days already recorded for it stay in the tables, unread.
 Its section (Welding USS/LV) stays for the names on old records and hand-outs, offered to nobody new (`isRetiredSection` in `lib/domain/workerSections.ts`).

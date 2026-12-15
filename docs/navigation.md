@@ -24,7 +24,7 @@ There is no Floor section: the Floor pages, the 3D Floor and the worklists were 
 The rule: the sidebar moves between pages and views; a menu entry that holds two screens (`ENTRY_FACES` in `lib/domain/appNav.ts`) switches between them on underlined tabs first in the page (`components/ViewTabs.tsx`).
 The inbox and its push notifications have been retired. The old `/inbox` link redirects to the home page. The clock still runs housekeeping. The app has no assistant of its own (ADR 0077). Claude works it through the API.
 Setup (was Administration) also holds Change history (`/admin/history`): the audit log for the admins, with a deleted row's Restore (see [Audit log](features/15-audit-log.md)).
-And **Plant Setup** (`/admin/plant`, behind `plant.manage`): the places, work centres and machines, and who works each machine (see [Plant setup](features/20-plant-setup.md)).
+Plant setup left the app 15-12 (#850, ADR 0114): the machines and the shift hours are Planning library › Factory settings (`/admin/plant` opens it).
 The mobile drawer (under 1024px wide) lists every section's pages under the section's name, a section of one page as a row of its own.
 On a phone (under 640px) a strip of tabs with icons names only the open tab and shows the others as their icons (the name in the tooltip), so it fits the screen.
 On a phone a switch of icons alone in a date bar (the views, the line) keeps its own size instead of stretching across the bar.

@@ -13,6 +13,8 @@ import { EmptyRow, TableFrame } from "@/components/DataTable";
 import { Badge } from "@/components/Badge";
 import type { RowChange } from "@/components/PlanLibraryRowModal";
 import { LIB_TABLES, groupOf, libTable, type LibGroup, type LibTableId } from "@/lib/domain/planLibrary";
+import type { ShiftHours } from "@/lib/domain/shifts";
+import { ShiftHoursForm } from "@/components/ShiftHoursForm";
 import { GAP_TABS, type GapTab } from "@/lib/domain/gaps";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import type { LibraryRowView, LibraryView } from "@/lib/server/planLibrary";
@@ -21,7 +23,7 @@ import type { PartsGap } from "@/lib/tracking/bomPartsCheck";
 // Admin › Planning library (ADR 0043, #418): the BoM tables, the parts maps (their own right) and the gaps (the models
 // and cut parts left the app 15-12, #848; the cutting planner keeps its own copy, ADR 0110), read by whoever sees the
 // Planning library; with the planLibrary.edit key a row is added, changed or deleted: the form, then the review (each
-// cell old -> new), then Confirm, kept in Change history. The factory's settings the engine reads (ADR 0083: departments and their papers, paper machine names, line targets,
+// cell old -> new), then Confirm, kept in Change history. The factory's settings the engine reads (ADR 0083: departments and their papers, the machines (ADR 0114), line targets,
 // components, MTR items, paper BoM corrections) are a second group of tables, changed the same way. Gaps is the one
 // tab of what a parts map lacks (#714): the parts check of a line's active BoMs and the temporary maps, each a sub-tab; every other screen counts them and links here.
 
@@ -31,10 +33,12 @@ const PartsMaps = dynamic(() => import("@/components/report/PartsMaps").then((m)
   loading: () => <p className="text-sm text-muted" role="status">Reading the parts maps…</p>,
 });
 
-type TableTab = LibTableId | "maps";
+type TableTab = LibTableId | "maps" | "hours";
 
-export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine, mapModel, gap, gapLine, partsGaps }: {
+export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine, mapModel, gap, gapLine, partsGaps, hours }: {
   table: TableTab;
+  /** The shift hours and days off (Factory settings › Shift hours), for whoever may set them; null: no such tab. */
+  hours: ShiftHours | null;
   /** The Gaps tab's sub-tab, the line its parts check reads and that check (null: not open, or not loaded). */
   gap: GapTab;
   gapLine: ProductLine;
@@ -52,10 +56,11 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
   /** The address holds what is shown (table, model, line, BoM): the page reads it again. */
   const go = (q: Record<string, string | null>) => start(() => router.replace(hrefWith(q), { scroll: false }));
   // two groups: the BoM tables (the parts maps first, then the gaps) and the factory's settings
-  const spec = libTable(table), group: LibGroup = spec ? groupOf(spec) : "bom";
+  const spec = libTable(table), group: LibGroup = table === "hours" ? "settings" : spec ? groupOf(spec) : "bom";
   const tabs: TabItem[] = [
     ...(group === "bom" && mapLines.length ? [{ id: "maps", label: "Parts maps" }] : []),
     ...(canRead ? LIB_TABLES : []).filter((s) => groupOf(s) === group).map((s) => ({ id: s.id, label: s.title })),
+    ...(group === "settings" && hours ? [{ id: "hours", label: "Shift hours" }] : []),
   ];
   return (
     <div className="space-y-3">
@@ -74,6 +79,8 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
           )}
           <PartsMaps key={`${mapLine}:${mapModel ?? ""}`} line={mapLine} initialModel={mapModel ?? ""} />
         </section>
+      ) : table === "hours" && hours ? (
+        <ShiftHoursForm short={hours.short} long={hours.long} overtime={hours.overtime} nightOvertime={hours.nightOvertime} offDays={hours.offDays} />
       ) : table === "gaps" && gap === "maps" ? (
         <MapGaps line={gapLine} found={partsGaps} busy={busy} onLine={(l) => go({ line: l })} />
       ) : first && <LibraryTable key={`${first.table}:${first.model ?? ""}`} view={first} busy={busy} canEdit={canEdit} onModel={(m) => go({ model: m || null })} onSaved={() => router.refresh()} />}

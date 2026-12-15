@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { appNav, navHere, navSearchPages, type NavAccess, type NavLocation } from "./appNav";
 import { matchPages } from "./globalSearch";
 
-const ALL_PERMS = ["welding.edit", "tracker.shp", "painting.edit", "tracker.delivered", "lv.punching", "lv.bending", "lv.painting", "plant.manage"];
+const ALL_PERMS = ["welding.edit", "tracker.shp", "painting.edit", "tracker.delivered", "lv.punching", "lv.bending", "lv.painting"];
 const owner: NavAccess = { canSee: () => true, isAdmin: true, isOwner: true, perms: ALL_PERMS };
 const at = (pathname: string, more: Partial<NavLocation> = {}): NavLocation => ({ pathname, line: "TR", ...more });
 const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.includes(href);
@@ -12,7 +12,7 @@ describe("appNav: the approved map (spec #103)", () => {
   it("ADR 0078: offers the owner Tracking, then Setup, and no assistant (Planning left 15-12)", () => {
     expect(pagesOf(owner)).toEqual([
       ["tracking", ["Reports", "Plan Tracker", "Log"]],
-      ["setup", ["Plant Setup", "Planning library", "Users & Permissions", "Change history"]],
+      ["setup", ["Planning library", "Users & Permissions", "Change history"]],
     ]);
   });
 
@@ -25,7 +25,6 @@ describe("appNav: the approved map (spec #103)", () => {
     // Beda 15-12: Closing and Machine output are screens of the Log's views, switched on the screen (ENTRY_FACES);
     // the Shifts page's two views are two entries of the Log
     expect(views("Log")).toEqual(["Recorded", "Attendance", "Machine stops", "Closing", "MTR", "Data quality"]);
-    expect(views("Plant Setup")).toEqual([]); // one view: the Workers list left in #628 phase 4
     expect(views("Planning library")).toEqual([]); // one view: the planner's Database left with ADR 0043 (#418)
     expect(views("Users & Permissions")).toEqual([]); // Feature flags left the app (Beda 15-12)
   });
@@ -45,7 +44,7 @@ describe("appNav: the approved map (spec #103)", () => {
 describe("appNav: what an account may open", () => {
   it("an admin who is not the owner has no Users page", () => {
     const admin = appNav({ ...owner, isOwner: false }, at("/tracker")).find((s) => s.id === "setup")!;
-    expect(admin.pages.map((p) => p.label)).toEqual(["Plant Setup", "Planning library", "Change history"]);
+    expect(admin.pages.map((p) => p.label)).toEqual(["Planning library", "Change history"]);
   });
 
   it("leaves out a screen switched off, and a page opens on the view that is left", () => {
@@ -61,17 +60,16 @@ describe("appNav: what an account may open", () => {
     expect(nav.find((s) => s.id === "tracking")!.pages[1]).toMatchObject({ label: "Plan Tracker", href: "/tracker?line=LV" });
   });
 
-  it("a non-admin holding one admin key sees that page under its own name", () => {
-    const nav = appNav({ canSee: () => true, isAdmin: false, isOwner: false, perms: ["plant.manage"] }, at("/tracker"));
+  it("a non-admin sees the Planning library, open to whoever opens it (ADR 0043)", () => {
+    const nav = appNav({ canSee: () => true, isAdmin: false, isOwner: false, perms: [] }, at("/tracker"));
     const admin = nav.find((s) => s.id === "setup")!;
-    // Planning's library is open to whoever opens Planning (ADR 0043)
-    expect(admin.pages.map((p) => p.label)).toEqual(["Plant Setup", "Planning library"]);
+    expect(admin.pages.map((p) => p.label)).toEqual(["Planning library"]);
     expect(admin.pages.find((p) => p.label === "Planning library")!.views).toEqual([]);
   });
 
   it("with the Planning library closed to the account, its page is gone", () => {
     const nav = appNav({ ...owner, canSee: hiding("/admin/library") }, at("/tracker"));
-    expect(nav.find((s) => s.id === "setup")!.pages.map((p) => p.label)).toEqual(["Plant Setup", "Users & Permissions", "Change history"]);
+    expect(nav.find((s) => s.id === "setup")!.pages.map((p) => p.label)).toEqual(["Users & Permissions", "Change history"]);
   });
 });
 
@@ -90,7 +88,7 @@ describe("navHere: the section, page and view of an address", () => {
     expect(here(at("/log/quality"))).toEqual(["tracking", "Log", "Data quality"]);
     // Trace opens from the Plan Tracker and lights it (no entry of its own, Beda 15-12)
     expect(here(at("/trace", { search: "mo=MO-1" }))).toEqual(["tracking", "Plan Tracker", null]);
-    expect(here(at("/admin/plant"))).toEqual(["setup", "Plant Setup", null]);
+    expect(here(at("/admin/library"))).toEqual(["setup", "Planning library", null]);
   });
 
   it("lights the Planning library", () => {
@@ -134,7 +132,6 @@ describe("navSearchPages: every page and view by a name of its own", () => {
 
   it("finds a view by the name its page's switch shows", () => {
     const first = (text: string) => matchPages(found, text)[0]?.href;
-    expect(first("plant setup")).toBe("/admin/plant");
     expect(first("permissions")).toBe("/admin/users");
     expect(first("waiting")).toBe("/closeout");
   });

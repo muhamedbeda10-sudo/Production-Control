@@ -7,6 +7,7 @@ import { PRODUCT_LINES, lineParam, type ProductLine } from "@/lib/domain/lines";
 import { partsGaps } from "@/lib/server/bomPartsCheck";
 import { gapTabOf } from "@/lib/domain/gaps";
 import { PlanLibrary } from "@/components/PlanLibrary";
+import { getShiftHours } from "@/lib/server/data";
 
 export const metadata = { title: "Planning library — ATC" };
 export const dynamic = "force-dynamic";
@@ -24,7 +25,9 @@ export default async function PlanLibraryPage({ searchParams }: { searchParams: 
   const mapLines = PRODUCT_LINES.filter((l) => userCan(me, "partsMap.edit", l));
   if (!canRead && !mapLines.length) await guardTab("/admin/library"); // refused: the usual "not your screen"
   const sp = await searchParams;
-  const table = libTable(sp.table ?? "")?.id;
+  // Factory settings › Shift hours (the shift hours and days off, ADR 0114): an admin's, beside the settings tables
+  const canHours = userCan(me, "settings.shiftHours");
+  const table = sp.table === "hours" && canRead && canHours ? "hours" : libTable(sp.table ?? "")?.id;
   const asked = mapLines.length && (!canRead || !table) ? "maps" : table ?? "gaps";
   const line: ProductLine = lineParam(sp.line ?? "") ?? mapLines[0] ?? "TR";
   const gap = gapTabOf(sp.gap), gapLine = lineParam(sp.line ?? "") ?? "TR";
@@ -32,7 +35,8 @@ export default async function PlanLibraryPage({ searchParams }: { searchParams: 
   return (
     <PlanLibrary
       table={asked}
-      first={asked === "maps" || checked ? null : await libraryView(asked as LibTableId, sp.model ?? null, asked === "gaps" && gap !== "maps" ? gap : undefined)}
+      hours={canHours && canRead ? await getShiftHours() : null}
+      first={asked === "maps" || asked === "hours" || checked ? null : await libraryView(asked as LibTableId, sp.model ?? null, asked === "gaps" && gap !== "maps" ? gap : undefined)}
       gap={gap}
       gapLine={gapLine}
       partsGaps={checked ? await partsGaps(gapLine) : null}

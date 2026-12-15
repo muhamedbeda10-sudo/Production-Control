@@ -31,9 +31,9 @@ async function deptGuard(dept: string) {
 async function machineGuard(machineId: number): Promise<Target> {
   const machine = await prisma.machine.findUnique({ where: { id: machineId } });
   if (!machine) throw new UserError("That machine is not on the list — reload the page.", "stale");
-  if (!isRosterDept(machine.dept)) throw new UserError(`${machine.code} belongs to no department the shift log records.`);
+  if (!isRosterDept(machine.dept)) throw new UserError(`${machine.name} belongs to no department the shift log records.`);
   const guard = await deptGuard(machine.dept);
-  return { fields: { machineId }, label: machine.code, dept: machine.dept, by: guard.user?.name ?? null, active: machine.active };
+  return { fields: { machineId }, label: machine.name, dept: machine.dept, by: guard.user?.name ?? null, active: machine.active };
 }
 async function customGuard(name: string, dept: string, centre: string): Promise<Target> {
   const customName = name.trim().replace(/\s+/g, " ");
