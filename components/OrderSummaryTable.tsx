@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { useProgressTone } from "@/components/ViewSettings";
 import { ColTh, EmptyRow, TableEmpty, TableFrame, useSheet } from "@/components/DataTable";
 import { Badge, IconTag } from "@/components/Badge";
 import { Meter } from "@/components/Meter";
@@ -14,7 +15,7 @@ import type { SheetCols } from "@/lib/domain/sheet";
 // The Plan Tracker's Summary view (Beda 15-12, #862): what a first look needs, one row per order in ten columns
 // (lib/domain/orderSummary.ts); the stage grid is the Detailed view. Every head sorts and filters.
 
-const COLS: SheetCols<OrderSummary> = {
+export const COLS: SheetCols<OrderSummary> = {
   mo: (r) => r.mo, bom: (r) => r.bom, customer: (r) => r.customer, required: (r) => r.required, made: (r) => r.made,
   left: (r) => r.left, progress: { get: (r) => r.progress, text: (v) => (typeof v === "number" ? formatPercent(v) : "") },
   status: (r) => r.status, delivery: (r) => r.delivery, waitAt: (r) => r.waitAt, due: (r) => r.due,
@@ -23,7 +24,8 @@ const COLS: SheetCols<OrderSummary> = {
 const STATUS_TONE: Record<string, "neutral" | "warning" | "success"> = { Open: "neutral", "On hold": "warning", Closed: "success", Cancelled: "neutral" };
 
 export function OrderSummaryTable({ rows, line, empty }: { rows: readonly OrderSummary[]; line: ProductLine; /** What an empty list says. */ empty: ReactNode }) {
-  const sheet = useSheet(rows, COLS);
+  const sheet = useSheet(rows, COLS, "tracker.summary");
+  const tone = useProgressTone();
   return (
     <TableFrame card sheet={sheet} className="erp-scroll overflow-auto md:shrink md:min-h-0">
       <table className="erp-table grid-lines log-table w-full border-collapse">
@@ -53,7 +55,7 @@ export function OrderSummaryTable({ rows, line, empty }: { rows: readonly OrderS
               <td className="tabnum">
                 {r.progress === null ? "—" : (
                   <span className="inline-flex items-center gap-2 justify-end w-full">
-                    <Meter value={r.progress} size="sm" className="w-12" color={r.progress >= 1 ? "var(--ok-fg)" : undefined} />
+                    <Meter value={r.progress} size="sm" className="w-12" color={tone(r.progress) === "ok" ? "var(--ok-fg)" : undefined} />
                     <span className="w-10">{formatPercent(r.progress)}</span>
                   </span>
                 )}

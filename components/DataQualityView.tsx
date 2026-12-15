@@ -25,15 +25,15 @@ const HEALTH_TONE: Record<Health, "success" | "warning" | "danger" | "info" | "n
 const SEVERITY: Record<Severity, { tone: "danger" | "warning" | "info"; word: string }> = {
   critical: { tone: "danger", word: "Critical" }, review: { tone: "warning", word: "Review" }, info: { tone: "info", word: "Info" },
 };
-const COLS: SheetCols<DqIssue> = {
+export const COLS: SheetCols<DqIssue> = {
   severity: (r) => r.severity, source: (r) => r.source, line: (r) => r.line || null, mo: (r) => r.mo || null,
   model: (r) => r.model || null, what: (r) => r.what, qty: (r) => r.qty, day: (r) => r.day,
 };
 
-const SOURCE_COLS: SheetCols<DataQuality["sources"][number]> = {
+export const SOURCE_COLS: SheetCols<DataQuality["sources"][number]> = {
   source: (s) => s.source, health: (s) => s.health, issues: (s) => s.issues, total: (s) => s.total, day: (s) => s.effectiveDay, update: (s) => s.lastUpdate, note: (s) => s.note,
 };
-const CHECK_COLS: SheetCols<DataQuality["reconciliation"][number]> = { name: (c) => c.name, ok: (c) => (c.ok ? "Holds" : "Differs"), what: (c) => c.what };
+export const CHECK_COLS: SheetCols<DataQuality["reconciliation"][number]> = { name: (c) => c.name, ok: (c) => (c.ok ? "Holds" : "Differs"), what: (c) => c.what };
 
 export function DataQualityView({ dq }: { dq: DataQuality }) {
   const router = useRouter(), path = usePathname(), params = useSearchParams();
@@ -46,9 +46,9 @@ export function DataQualityView({ dq }: { dq: DataQuality }) {
   const needle = q.trim().toLowerCase();
   const shown = useMemo(() => dq.issues.filter((i) => filterMatch(source, i.source) && filterMatch(severity, i.severity) && (!line || i.line === line)
     && (!needle || [i.what, i.mo, i.model, i.stage, i.line].some((x) => x.toLowerCase().includes(needle)))), [dq.issues, source, severity, line, needle]);
-  const sheet = useSheet(shown, COLS);
-  const sources = useSheet(dq.sources, SOURCE_COLS);
-  const checks = useSheet(dq.reconciliation, CHECK_COLS);
+  const sheet = useSheet(shown, COLS, "quality.issues");
+  const sources = useSheet(dq.sources, SOURCE_COLS, "quality.sources");
+  const checks = useSheet(dq.reconciliation, CHECK_COLS, "quality.checks");
   const limit = useRowLimit(sheet.rows);
   const reset = () => { setQ(""); setSource(""); setSeverity(""); setLine(""); };
   const failed = dq.reconciliation.filter((c) => !c.ok).length;

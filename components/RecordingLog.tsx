@@ -276,17 +276,17 @@ function RowActions({ id, title, voided, canFix, fix, what, onHistory, onChange 
 }
 
 /** The heads' sort and filter of the Log's tables (Beda 15-12: every table filters from its column heads). */
-const PROD_COLS: SheetCols<LogEntry> = {
+export const PROD_COLS: SheetCols<LogEntry> = {
   day: (e) => e.day, shift: (e) => e.shift, stage: (e) => e.stage, machine: (e) => e.machine, fg: (e) => e.fg, part: (e) => e.part,
   partsNo: (e) => e.partsNo, qty: (e) => e.qty, placed: (e) => e.placed, source: (e) => e.source,
 };
-const EXTRA_COLS: SheetCols<LogEntry> = {
+export const EXTRA_COLS: SheetCols<LogEntry> = {
   day: (e) => e.day, shift: (e) => e.shift, line: (e) => e.line, stage: (e) => e.stage, machine: (e) => e.machine, part: (e) => e.part,
   kind: (e) => e.extra ?? "", qty: (e) => e.qty, mo: (e) => e.mo, source: (e) => e.source,
 };
 
 function ProductionTable({ rows: all, dated, files, texts, onView, canFix, empty, onHistory, onChange, counted }: RowProps<LogEntry> & { counted?: Record<number, number> }) {
-  const sheet = useSheet(all, PROD_COLS);
+  const sheet = useSheet(all, PROD_COLS, "log.production");
   const rows = sheet.rows;
   return (
     <TableFrame card density="own" sheet={sheet}>
@@ -328,7 +328,7 @@ function ProductionTable({ rows: all, dated, files, texts, onView, canFix, empty
 /** Extra work (ADR 0090): a paper's lines on no plan, kept with the paper; void / put back only (a wrong line is voided
  *  and sent again), in no figure. */
 function ExtraTable({ rows: all, dated, files, texts, onView, canFix, empty, onHistory, onChange }: RowProps<LogEntry>) {
-  const sheet = useSheet(all, EXTRA_COLS);
+  const sheet = useSheet(all, EXTRA_COLS, "log.extra");
   const rows = sheet.rows;
   return (
     <TableFrame card density="own" sheet={sheet}>

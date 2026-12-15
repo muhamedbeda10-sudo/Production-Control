@@ -20,7 +20,7 @@ type Recon = { cutoff: string; alloc: MtrAllocRow[]; balance: MtrBalance; status
 // marked (kept, counted nowhere), and the sync's last runs. Shows only: the engine counts the rows (Delivered on the
 // Plan Tracker, Supplied to Area 2 on the Dashboard, the report's MTR tab).
 
-const COLS: SheetCols<MtrEntry> = {
+export const COLS: SheetCols<MtrEntry> = {
   date: { get: (r) => r.day || r.dateText, text: (v) => (typeof v === "string" && /^\d{4}-/.test(v) ? formatDate(v) : String(v ?? "")) },
   soi: (r) => r.soi || null,
   msn: (r) => r.msn || null,
@@ -34,11 +34,11 @@ const COLS: SheetCols<MtrEntry> = {
 
 /** A run's result in words and tone. */
 /** The runs' and the allocation's heads sort and filter (Beda 15-12: every table filters from its column heads). */
-const RUN_COLS: SheetCols<MtrRunView> = {
+export const RUN_COLS: SheetCols<MtrRunView> = {
   at: (r) => r.at, result: (r) => r.result, from: (r) => mtrRunFrom(r), read: (r) => r.read, added: (r) => r.added, changed: (r) => r.changed,
   gone: (r) => r.gone, badQty: (r) => r.badQty, noDate: (r) => r.datesSkipped,
 };
-const ALLOC_COLS: SheetCols<MtrAllocRow> = {
+export const ALLOC_COLS: SheetCols<MtrAllocRow> = {
   soi: (r) => `${r.soi} · ${r.component}`, counted: (r) => r.counted, byModel: (r) => r.byModel, pool: (r) => r.pool, excess: (r) => r.excess,
   orders: (r) => (r.noOrder ? "No order" : r.dests.map((d) => d.mo).join(" ")), review: (r) => r.review.length,
 };
@@ -81,13 +81,13 @@ export function MtrRowsView({ rows, runs, recon, readAt, from, to, today, month,
   const needle = q.trim().toLowerCase();
   const shown = useMemo(() => rows.filter((r) => (gone ? r.gone : true)
     && (!needle || [r.soi, r.msn, r.product, r.code, r.mtrNo, r.mo, r.status].some((x) => x.toLowerCase().includes(needle)))), [rows, gone, needle]);
-  const sheet = useSheet(shown, COLS);
+  const sheet = useSheet(shown, COLS, "mtr.rows");
   const limit = useRowLimit(sheet.rows);
   const [goneCount, pieces] = useMemo(() => [rows.filter((r) => r.gone).length, mtrCounted(rows)], [rows]);
   const period = formatPeriod(from, to);
   const split = useMemo(() => statusSplitOf(rows), [rows]);
   const last = runs[0];
-  const runSheet = useSheet(runs, RUN_COLS);
+  const runSheet = useSheet(runs, RUN_COLS, "mtr.runs");
 
   return (
     <>
@@ -192,7 +192,7 @@ const fig = (n: number) => formatQty(n);
 
 /** Where the engine put each project's component supply (its RULE 3 fill): the orders, by model or the project pool. */
 function AllocView({ recon }: { recon: Recon }) {
-  const sheet = useSheet(recon?.alloc ?? NO_ALLOC, ALLOC_COLS);
+  const sheet = useSheet(recon?.alloc ?? NO_ALLOC, ALLOC_COLS, "mtr.alloc");
   const limit = useRowLimit(sheet.rows);
   if (!recon) return <TableEmpty framed title="The allocation could not be worked out" hint="No production inputs yet." />;
   return (

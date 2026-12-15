@@ -20,7 +20,7 @@ import { Badge } from "@/components/Badge";
 
 const FINISHED: Record<ClosingWait["line"], string> = { TR: "Delivered (MTR)", LV: "Done (painted)", MB: "Done (painted)" };
 
-const COLS: SheetCols<ClosingWait> = {
+export const COLS: SheetCols<ClosingWait> = {
   line: (w) => w.line, mo: (w) => w.mo, bom: (w) => w.bom, product: (w) => w.product, since: (w) => w.since, onLog: (w) => w.onLog, closed: (w) => w.closed, waiting: (w) => w.waiting,
 };
 
@@ -29,7 +29,7 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const waiting = waits.filter((w) => w.waiting > 0);
-  const sheet = useSheet(waits, COLS);
+  const sheet = useSheet(waits, COLS, "closing.waiting");
   /** The day the app became the system, as every screen writes a day ("Wed 9 Dec"). */
   const fromDay = formatDate(from);
   const addable = waiting.filter((w) => canAdd[w.line]);
