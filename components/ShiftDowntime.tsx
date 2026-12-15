@@ -134,13 +134,13 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
   return (
     <div className="space-y-3">
       {confirmDialog}
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="!mb-0">Machine stops — {formatDate(data.dateISO)}</h2>
-        <span className="text-sm text-muted tabnum">
-          {data.rows.length === 0 ? "none recorded" : `${stopDurationLabel(unplannedH)} lost${plannedH > 0 ? ` · ${stopDurationLabel(plannedH)} planned maintenance` : ""}`}
-        </span>
-        {data.rows.some((r) => r.isOpen) && <Badge tone="danger">{data.rows.filter((r) => r.isOpen).length} still open</Badge>}
-      </div>
+      {/* the day is in the top bar (#863): one short line of what the day lost, none when nothing stopped */}
+      {data.rows.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted tabnum !m-0" aria-label={`Machine stops, ${formatDate(data.dateISO)}`}>
+          {stopDurationLabel(unplannedH)} lost{plannedH > 0 ? ` · ${stopDurationLabel(plannedH)} planned maintenance` : ""}
+          {data.rows.some((r) => r.isOpen) && <Badge tone="danger">{data.rows.filter((r) => r.isOpen).length} still open</Badge>}
+        </p>
+      )}
 
       {(editableDepts.length > 0 || editing) && (
         <div ref={editor} className="toolbar !mb-0">
@@ -182,7 +182,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
       <Note msg={msg} />
 
       {data.rows.length === 0 ? (
-        <div className="rounded-xl border border-dashed">
+        <div className="dt-note" role="status">
           <EmptyState compact icon={Wrench} title="No machine stopped this day" hint={editableDepts.length > 0 ? "Choose equipment or type an unlisted name, then record its start. Leave To blank until it is repaired." : "Recording stops needs the department's shift-log permission."} />
         </div>
       ) : (

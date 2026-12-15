@@ -1074,7 +1074,7 @@ html.dark .recharts-legend-item-text { color: #aab5ae !important; }
      every chart's card (components/charts/kit.tsx ChartCard — the
      dashboards' and the assistant's alike) moves to the next page whole
      rather than leave its title on one page and its drawing on the next */
-  .print-keep, .chart-card { break-inside: avoid !important; }
+  .print-keep, .chart-card, .dash-plan, .dash-chart, .dash-day .kpi { break-inside: avoid !important; }
   /* a heading never ends a page: it moves on with what it heads — a section's
      title, a numbered step's bold lead, a table's or a card's caption — and a
      step, a field or a callout prints whole; a paragraph leaves at least two
@@ -1765,7 +1765,7 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 .shift-days-row { position: relative; flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(1.6rem, 1fr); gap: 3px; overflow-x: auto; padding-bottom: 2px; }
 .shift-day {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  height: 40px; border-radius: var(--r-sm); border: 1px solid transparent; line-height: 1;
+  height: 28px; border-radius: var(--r-sm); border: 1px solid transparent; line-height: 1;
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 .shift-day:hover { transform: translateY(-1px); box-shadow: var(--shadow-sm); }
@@ -1822,6 +1822,11 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
   /* the assistant's tile: the brand green and its hover step both carry white in both themes; still, so a page full of empty lists costs nothing */
   color: #fff; background: linear-gradient(135deg, var(--brand-fill), var(--brand-dark)); box-shadow: var(--shadow-md); }
 .empty-compact .empty-icon { width: 36px; height: 36px; border-radius: 10px; }
+/* a table's own empty note (TableEmpty, #865): one short block in the table's place, a quiet icon, no big tile */
+.dt-note .empty { padding: 16px 12px; gap: 2px; }
+.dt-note .empty-icon { width: 28px; height: 28px; border-radius: 8px; margin-bottom: 2px; color: var(--muted); background: var(--surface-2); box-shadow: none; }
+.dt-note .empty-icon svg { width: 16px; height: 16px; }
+.dt-note .empty-title { font-size: var(--fs-body); }
 .empty-title { font-size: var(--fs-md); font-weight: 700; color: var(--foreground); }
 .empty-hint { font-size: var(--fs-sm); color: var(--muted); max-width: 32rem; line-height: 1.5; }
 
@@ -1940,7 +1945,7 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 
 /* Dashboard: a comparable summary for each line and a single strip for the shift. */
 .dash-section > h2 {
-  border: 0; padding: 0; margin-bottom: 10px; font-size: 1.0625rem; font-weight: 680;
+  border: 0; padding: 0; margin-bottom: 6px; font-size: var(--fs-read); font-weight: 680;
   text-transform: none; letter-spacing: -.025em; color: var(--foreground);
 }
 .dash-section > h2 span { letter-spacing: normal; }
@@ -1948,18 +1953,18 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
   min-width: 0; background: var(--surface); padding: var(--sp-4);
   border-radius: var(--r-lg); border: 1px solid var(--border); box-shadow: var(--shadow-sm);
 }
-.dash-plan { display: flex; flex-direction: column; gap: 16px; }
+.dash-plan { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
 .dash-icon {
-  display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-md);
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-md);
   background: color-mix(in srgb, currentColor 10%, var(--surface));
 }
 /* a line card's counts: three a row, ruled apart, the first of a row with no rule before it */
-.dash-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 16px; margin-top: auto; }
+.dash-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; margin-top: auto; }
 .dash-counts > * { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; padding-inline: clamp(8px, 1.3vw, 20px); border-inline-start: 1px solid var(--border); }
 .dash-counts > :nth-child(3n + 1) { border-inline-start: 0; padding-inline-start: 0; }
 .dash-counts strong {
   display: block; margin-top: 4px; line-height: 1.1; font-weight: 650; letter-spacing: -.03em;
-  font-size: clamp(1.25rem, 1.8vw, 1.75rem); font-variant-numeric: tabular-nums;
+  font-size: clamp(1.125rem, 1.4vw, 1.375rem); font-variant-numeric: tabular-nums;
 }
 .dash-counts strong:not(.text-ok-fg) { color: var(--foreground); }
 .dash-plan a:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -1969,7 +1974,7 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
   grid-template-columns: repeat(min(var(--tiles, 7), 7), minmax(0, 1fr)); border-top-width: 1px; border-color: var(--border);
 }
 .dash-day .kpi {
-  height: 100%; padding: 14px; border: none; border-radius: 0; animation: none;
+  height: 100%; padding: 10px 12px; border: none; border-radius: 0; animation: none;
   background-image: none;
 }
 .dash-day .dash-tile .kpi:hover:not([aria-pressed]) { transform: none; box-shadow: none; }
@@ -1978,7 +1983,7 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
   font-size: var(--fs-sm); font-weight: 550; text-transform: none; letter-spacing: normal;
 }
 .dash-day .kpi-label span { color: var(--brand-ink); flex: none; }
-.dash-day .kpi-value { margin-top: 8px; font-weight: 650; letter-spacing: -.025em; }
+.dash-day .kpi-value { margin-top: 4px; font-weight: 650; letter-spacing: -.025em; }
 .dash-tile:focus-visible { outline-offset: -2px; z-index: 1; }
 .dash-chart { display: grid; gap: 16px; }
 /* a definition's look (#823): tiles as separate cards, a tile's or a section's colour bar, a framed section, compact rows */
@@ -1987,6 +1992,8 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 .dash-day-cards.kpi-strip > .dash-tile .kpi, .dash-day-cards.kpi-strip > .kpi { border: 1px solid var(--border); border-top: 3px solid var(--tile-accent, var(--brand)); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); background: var(--surface); }
 .report-frame { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: var(--sp-4); }
 .dash-section > h2.report-accent { border-inline-start: 4px solid var(--section-accent); padding-inline-start: 10px; }
+/* a report table's cells keep a gap from their rules (#864): the app's tables get theirs from .log-table */
+.report-table :is(td, th) { padding-inline: 8px; }
 .report-compact :is(td, th) { padding-block: 4px; }
 /* #828: heads grouped over columns, a sort on every head, rows under heads that fold, tiles' change, tabs in a section */
 .report-group-head th { background: var(--surface-2); color: var(--brand-ink); font-weight: 700; border-bottom: 2px solid var(--brand); }

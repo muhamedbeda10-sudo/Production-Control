@@ -18,8 +18,8 @@ export type ReportExport = { ok: true; name: string; bytes: Uint8Array } | { ok:
 
 const SHIFT = { full: "Full day", day: "Day shift", night: "Night shift" } as const;
 
-/** The report's scope as its file and Change history name it. */
-function scopeOf(a: ReportArgs, period: boolean): { scope: string; filters: string[] } {
+/** The report's scope as its file, its Change history and the screen's export buttons name it. */
+export function scopeOf(a: ReportArgs, period: boolean): { scope: string; filters: string[] } {
   const scope = period ? formatPeriod(a.from, a.to) : formatDate(a.day);
   return { scope, filters: [SHIFT[a.shift], a.month ? `Plan month ${a.month}` : "", a.line ? LINE_LABEL[a.line] : "All lines", ...a.picks.map((p) => `${p.field} ${p.value}`)].filter(Boolean) };
 }

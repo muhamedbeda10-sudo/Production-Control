@@ -21,7 +21,11 @@ type Shown = { day: string; from: string; to: string; shift: string; month: stri
 /** A report's filters, the app's own controls, the ones its definition offers: the report day (DateSlicer, a recorded
  *  day carries a dot) or a period, its shift, the plan month ("All" = every MO of the plans) and the line. Each choice is
  *  in the address, so a link or a refresh keeps it; while a list is opened a few choices' pages are fetched ahead. */
-export function ReportBar({ offers, days, today, months, value, defaults, slicers = [], presets = [] }: {
+export function ReportBar({ offers, days, today, months, value, defaults, slicers = [], presets = [], reports = [], report = "" }: {
+  /** The reports to pick from (#864): one dropdown first in the bar, no row of report tabs; none when there is one. */
+  reports?: { value: string; label: string }[];
+  /** The report on screen (its slug). */
+  report?: string;
   offers: readonly FilterKind[];
   /** The recorded days, newest first. */
   days: readonly string[];
@@ -53,6 +57,7 @@ export function ReportBar({ offers, days, today, months, value, defaults, slicer
   const moved = keys.some((k) => shown[k] !== defaults[k]) || slicers.some((f) => f.value);
   return (
     <div className="flex flex-wrap items-center gap-2 no-print" role="group" aria-label="Report filters">
+      {reports.length > 1 && <FilterSelect required label="Report" value={report} options={reports} onChange={(v) => { if (v && v !== report) nav(`/reports/${v}`); }} />}
       {has("day") && <span onPointerEnter={() => ready(some(days.map(dayHref)))}>
         <DateSlicer inline mode="day" from={shown.day || null} to={shown.day || null}
           min={slicerMin(DAY_PRESETS, today, days.at(-1), shown.day)} max={slicerMax(today, newest, shown.day)}
