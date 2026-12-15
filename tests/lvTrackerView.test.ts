@@ -47,6 +47,9 @@ function paintCard() {
 
 beforeEach(() => {
   for (const key of Object.keys(filters)) delete filters[key];
+  // the stage grid is the Detailed face (#862: the Summary opens first)
+  filters["lvtracker.face"] = "detail";
+  filters["tracker.face"] = "detail";
   cards.mockReset().mockReturnValue(null);
 });
 
@@ -59,14 +62,14 @@ describe("LV tracker view", () => {
     expect(html).not.toMatch(/>Dlvd</);
   });
 
-  it("keeps search and reset outside the folded filters and counts the extra selections once", () => {
+  // every filter a visible button (Beda 15-12, #860): no folded panel, so no count of what it holds
+  it("keeps search first and reset after the filters", () => {
     filters["lvtracker.q"] = "BOM-A";
     filters["lvtracker.month"] = "October 2026";
     const html = render();
     expect(html).toContain('value="BOM-A"');
     expect(html).toContain('aria-label="Clear search"');
     expect(html).toContain('aria-label="Clear Plan month"');
-    expect(html).toContain('class="filter-count">1</span>');
     expect(html).toContain('aria-label="Reset filters"');
     expect(html.indexOf('aria-label="Clear search"')).toBeLessThan(html.indexOf('aria-label="Clear Plan month"'));
     expect(html.indexOf('aria-label="Reset filters"')).toBeGreaterThan(html.indexOf('aria-label="Clear Plan month"'));

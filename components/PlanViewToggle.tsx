@@ -5,36 +5,42 @@ import { PLAN_VIEW_ICON } from "@/components/icons";
 import { FilterSelect } from "@/components/FilterControls";
 import { Segmented } from "@/components/primitives";
 import { useAddressFilter } from "@/components/useAddressFilter";
-import { LINE_PARAM, hrefWithLine, lineParam } from "@/lib/domain/lines";
+import { LINE_PARAM, hasWeeklyPlan, hrefWithLine, lineParam } from "@/lib/domain/lines";
 
-/** Monthly ↔ Weekly switch, living in the filter bar — of the Plan Tracker by default:
- *  Monthly = the order registry (one row per MO, capped at the order qty);
- *  Weekly = one weekly plan laid out day by day with cumulative progress (the Orders Registry it once switched
- *  too left the app 15-12). */
-export function PlanViewToggle({ value }: { value: "monthly" | "weekly" }) {
+export type TrackerFace = "summary" | "detail" | "weekly";
+
+/** The Plan Tracker's ONE row of tabs (Beda 15-12, #862): Summary (one row per order, ten columns: the first look),
+ *  Detailed (every component's stages, the grid) and, for the transformers, Weekly (one weekly plan day by day).
+ *  Summary and Detailed are faces of the monthly plan, kept in the address (?face=detail) with its filters; Weekly
+ *  is a view of its own (?view=weekly). `onFace`: switch between the monthly faces in place (their filters stay). */
+export function PlanViewToggle({ value, onFace }: { value: TrackerFace; onFace?: (f: "summary" | "detail") => void }) {
   const router = useRouter();
   const sp = useSearchParams();
   const { rest } = useAddressFilter();
+  const line = lineParam(sp.get(LINE_PARAM));
 
-  // only the line rides along: each view has filters of its own, and its RememberLastVisit
+  // only the line rides along to another view: each view has filters of its own, and its RememberLastVisit
   // reopens them as they were left (lib/domain/filterAddress.ts)
-  const hrefOf = (v: "monthly" | "weekly") => {
-    const base = v === "weekly" ? "/tracker?view=weekly" : "/tracker";
-    const line = lineParam(sp.get(LINE_PARAM));
+  const hrefOf = (v: TrackerFace) => {
+    const base = v === "weekly" ? "/tracker?view=weekly" : v === "detail" ? "/tracker?face=detail" : "/tracker";
     return line ? hrefWithLine(base, line) : base;
   };
-  const go = (v: "monthly" | "weekly") => { if (v !== value) router.push(hrefOf(v)); };
-
-  const title = (v: "monthly" | "weekly") =>
-    v === "monthly"
-      ? "Monthly plan — every order, progress capped at the order quantity"
-      : "Weekly plan — one week's promises day by day, cumulative progress";
-  // the word too: on a touch screen no tooltip tells the two icons apart (audit UI-15)
+  const go = (v: TrackerFace) => {
+    if (v === value) return;
+    if (v !== "weekly" && onFace) onFace(v);
+    else router.push(hrefOf(v));
+  };
+  const faces: TrackerFace[] = hasWeeklyPlan(line ?? "TR") ? ["summary", "detail", "weekly"] : ["summary", "detail"];
+  const WORD: Record<TrackerFace, { word: string; title: string }> = {
+    summary: { word: "Summary", title: "One row per order: required, made, left, progress, status, where it waits and its due day" },
+    detail: { word: "Detailed", title: "Every component's stages, order by order (the grid)" },
+    weekly: { word: "Weekly", title: "One week's promises day by day, cumulative progress" },
+  };
   return (
-    <Segmented tabs label="Plan" value={value} onChange={go} onHover={(v) => rest(v && v !== value ? hrefOf(v) : null)}
-      options={(["monthly", "weekly"] as const).map((v) => {
+    <Segmented tabs label="Plan Tracker view" value={value} onChange={go} onHover={(v) => rest(v && v !== value && (v === "weekly" || !onFace) ? hrefOf(v) : null)}
+      options={faces.map((v) => {
         const Icon = PLAN_VIEW_ICON[v];
-        return { value: v, label: v === "monthly" ? "Monthly plan" : "Weekly plan", title: title(v), icon: <Icon size={16} aria-hidden />, word: v === "monthly" ? "Monthly" : "Weekly" };
+        return { value: v, label: WORD[v].word, title: WORD[v].title, icon: <Icon size={16} aria-hidden />, word: WORD[v].word };
       })} />
   );
 }

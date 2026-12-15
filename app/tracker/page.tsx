@@ -17,7 +17,8 @@ import { LV_TRACKER_PREF_KEYS, TRACKER_PREF_KEYS } from "@/lib/domain/userPrefs"
 import { openFirst } from "@/lib/domain/trackerSummary";
 import { bomsWithoutMap } from "@/lib/tracking/partsMap";
 import { trackerFocus } from "@/lib/tracking/readiness";
-import type { User } from "@prisma/client";
+import { lineOrders } from "@/lib/tracking/bomMap";
+import type { OrderDues } from "@/lib/domain/orderSummary";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,9 @@ export const dynamic = "force-dynamic";
 const SHEET_FORGETS = ["view", "plan"];
 const WEEKLY_MEMORY = "tracker:weekly";
 /** The Weekly view when the tracking data holds no week. */
+/** The engine's due day and delivery word of a line's orders, by MO (the Summary view, #862). */
+const duesOf = (eng: Parameters<typeof lineOrders>[0] | null, line: Parameters<typeof lineOrders>[1]): OrderDues =>
+  eng ? Object.fromEntries(lineOrders(eng, line).map((o) => [o.mo, { status: o.status, due: o.due }])) : {};
 const NO_WEEK: WeeklyPlanTracker = { planNo: null, planNos: [], currentPlanNo: null, days: [], req: 0, covered: 0 };
 
 // No page header — how the plan is doing lives on the home page (the
@@ -73,6 +77,7 @@ export default async function TrackerPage({
           line={line}
           {...lvView}
           account={user?.id ?? 0} focus={trackerFocus(eng,line,sees.delivered)}
+          dues={duesOf(eng, line)}
           prefs={lvPrefs}
           // the numbers are the engine's: recorded from the papers only (Beda 09-12, the one count), never typed here
           head={<>
@@ -117,6 +122,7 @@ export default async function TrackerPage({
         {...view}
         account={user?.id ?? 0} focus={trackerFocus(eng,line,sees.delivered)}
         noPartsMap={noPartsMap}
+        dues={duesOf(eng, "TR")}
         prefs={prefs}
         seeDelivered={sees.delivered}
         // Delivered / Finished go by the MTR (audit LOG-6); the shot blasting no order could take (LOG-7)

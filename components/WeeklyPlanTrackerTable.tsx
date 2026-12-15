@@ -7,8 +7,8 @@ import { HistoryModal } from "@/components/HistoryModal";
 import { OrderPartsModal } from "@/components/OrderParts";
 import Link from "next/link";
 import { MoCode, pctClass, Soi } from "@/components/ui";
-import { SearchBox, FilterBar, IconToggle, MoreFilters, useSavedFilter } from "@/components/FilterControls";
-import { STAGE_ICON } from "@/components/icons";
+import { SearchBox, FilterBar, FilterSelect, IconToggle, MoreFilters, useSavedFilter } from "@/components/FilterControls";
+import { MULTI_SEP, filterValues } from "@/lib/domain/filterAddress";
 import { CornerDownRight, EyeOff } from "lucide-react";
 import { PlanViewToggle, WeekPlanPicker } from "@/components/PlanViewToggle";
 import { PrintScope } from "@/components/PrintHeader";
@@ -35,8 +35,6 @@ const TINT: Record<WeeklyStage, string> = {
 /** The stages a component is made through — every one but Delivered. */
 type MadeStage = Exclude<WeeklyStage, "delivered">;
 
-/** The tracker stage whose icon stands for each weekly stage in the Dept filter. */
-const WEEKLY_STAGE_DEPT: Record<WeeklyStage, string> = { cut: "Cut", weld: "Welding", shb: "ShotBlast", finish: "Painting", delivered: "Delivered" };
 
 /** What the measured stage DID to a component — the core is shot blasted, not
  *  painted, so its finishing card has to say so. */
@@ -75,12 +73,6 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeDelivered = true }
   const [hideDone, setHideDone] = useSavedFilter("wtracker.hideDone");
 
   const stages = useMemo((): WeeklyStage[] => weeklyStagesOf(stage).filter((s) => seeDelivered || s !== "delivered"), [stage, seeDelivered]);
-  const toggleStage = (v: WeeklyStage) => {
-    const sel = new Set(stage.split(",").filter(Boolean));
-    if (sel.has(v)) sel.delete(v); else sel.add(v);
-    setStage(stageOpts.map((o) => o.value).filter((x) => sel.has(x)).join(","));
-  };
-
   const metric = weeklyMetricOf(stages, !!stage);
 
   // the rail totals follow the SAME stage and the SAME rows as the table, so
@@ -110,17 +102,6 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeDelivered = true }
   const resetFilters = () => { setQ(""); setStage(""); setHideDone(""); };
 
   const metricLabel = WEEKLY_STAGES.find((o) => o.value === metric)!.label;
-  const deptToggle = (o: (typeof WEEKLY_STAGES)[number]) => (
-    <IconToggle
-      key={o.value}
-      icon={STAGE_ICON[WEEKLY_STAGE_DEPT[o.value]]}
-      pressed={stage.split(",").includes(o.value)}
-      onClick={() => toggleStage(o.value)}
-      short={o.label}
-      label={`${o.label} — pick one or more departments to narrow the columns`}
-    />
-  );
-
   return (
     // the cards and filters stay put and ONLY the table scrolls — the page
     // itself never does, so the headline is always on screen. `print-flow`
@@ -145,21 +126,17 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeDelivered = true }
         onReset={resetFilters}
         head={<>
           {lineSwitch}
-          <PlanViewToggle value="weekly" />
           <WeekPlanPicker plans={data.planNos} value={data.planNo} current={data.currentPlanNo} />
           <SearchBox value={q} onChange={setQ} placeholder="Search orders…" settle />
         </>}
       >
         <MoreFilters active={Number(!!stage) + Number(hideDone === "1")}>
-          <div className="filter-departments">
-            <span className="filter-label">Department</span>
-            <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">
-              {stageOpts.map(deptToggle)}
-            </div>
-          </div>
+          <FilterSelect multi label="Department" value={stage.split(",").filter(Boolean).join(MULTI_SEP)} options={stageOpts.map((o) => ({ value: o.value, label: o.label }))}
+            onChange={(v) => { const sel = new Set(filterValues(v)); setStage(stageOpts.map((o) => o.value).filter((x) => sel.has(x)).join(",")); }} />
           <IconToggle short="Hide done" label={`Hide finished — the rows ${metricLabel} has finished, and in the rows left the components it has finished`} icon={EyeOff} pressed={hideDone === "1"} onClick={() => setHideDone(hideDone === "1" ? "" : "1")} />
         </MoreFilters>
       </FilterBar>
+      <PlanViewToggle value="weekly" />
 
       {/* the component cards — each a full-width row */}
       {itemStats.length > 0 && (

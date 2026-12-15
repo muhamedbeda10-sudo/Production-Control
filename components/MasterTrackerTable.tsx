@@ -15,7 +15,7 @@ import { MtrNote, NoPartsMapNote, UnplacedShotNote } from "@/components/MtrNote"
 import { PrintScope } from "@/components/PrintHeader";
 import { ViewTools, matchesFocus, inFocus, quickStatuses, type FocusProps } from "./ViewTools";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, MoreFilters, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
-import { STAGE_ICON } from "@/components/icons";
+import { MULTI_SEP, filterValues } from "@/lib/domain/filterAddress";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { STAGE_SHORT, deptLabel } from "@/lib/domain/terms";
 import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, stageValue, trackerStagesFor, type Item, type TrackerStage } from "@/lib/domain/constants";
@@ -38,6 +38,8 @@ import type { SheetCols } from "@/lib/domain/sheet";
 import { NO_WEEK, planWeekOptions } from "@/lib/domain/planWeek";
 import { filterMasterTracker, hasNoPartsMap, isCancelledRow, noPartsMapRows, masterDoneAt, orderStatusText, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
 import { formatFigure, formatPercent } from "@/lib/domain/format";
+import { trOrderSummary, type OrderDues } from "@/lib/domain/orderSummary";
+import { OrderSummaryTable } from "@/components/OrderSummaryTable";
 
 /** The order's spec columns. Every one of them is the planner's own — the
  *  monthly import writes none of them, so a re-import can never blank what he
@@ -127,6 +129,7 @@ const STAGE_OPTS = TRACKER_STAGE_ORDER.map((value) => ({ value, label: deptLabel
 type MenuTarget = { kind: "mo"; row: MasterTrackerRow } | { kind: "group"; bom: string; members: MasterTrackerRow[] };
 
 const NO_BOMS: readonly string[] = [];
+const NO_DUES: OrderDues = {};
 export function MasterTrackerTable({ account, focus,
   rows,
   hasClosed,
@@ -138,7 +141,10 @@ export function MasterTrackerTable({ account, focus,
   papersTo = null,
   countedTo = null,
   shotUnplaced = null,
+  dues = NO_DUES,
 }: FocusProps & {
+  /** The engine's due day and delivery word of each order (the Summary view). */
+  dues?: OrderDues;
   /** The last day the MTR has a delivery on, the newest paper day and the day the figures count to (ISO): the note under
    *  the cards (MtrNote). */
   mtrTo?: string | null;
@@ -189,6 +195,9 @@ export function MasterTrackerTable({ account, focus,
   const REQ_STICK = idLayout.req;
   // filters survive navigating away and back (sessionStorage per tab)
   const [q, setQ] = useSavedFilter("tracker.q");
+  // Summary (the first look) or Detailed (the stage grid), kept in the address (Beda 15-12, #862)
+  const [face, setFace] = useSavedFilter("tracker.face");
+  const summary = face !== "detail";
   // lifecycle: open orders unless the planner asks for more ("" = open, as on
   // the panels). Closed ones only come from the server when asked for: they
   // pile up month after month and made the sheet heavy.
@@ -204,22 +213,6 @@ export function MasterTrackerTable({ account, focus,
   const stageOpts = seeDelivered ? STAGE_OPTS : STAGE_OPTS.filter((o) => o.value !== DELIVERED_STAGE);
   // a department's view has no Achv.
   const scoped = stages.length > 0;
-  const toggleStage = (v: string) => {
-    const sel = new Set(stage.split(",").filter(Boolean));
-    if (sel.has(v)) sel.delete(v);
-    else sel.add(v);
-    setStage(stageOpts.map((o) => o.value).filter((x) => sel.has(x)).join(","));
-  };
-  const deptToggle = (o: (typeof STAGE_OPTS)[number]) => (
-    <IconToggle
-      key={o.value}
-      icon={STAGE_ICON[o.value]}
-      pressed={stages.includes(o.value)}
-      onClick={() => toggleStage(o.value)}
-      label={`${o.label} — pick one or more departments; the table and the cards scope to them`}
-      short={STAGE_SHORT[o.value]}
-    />
-  );
   // the cards talk about ONE stage: the furthest (most downstream) picked one
   const cardStage = stages.at(-1) ?? "";
 
@@ -338,6 +331,15 @@ export function MasterTrackerTable({ account, focus,
   // view has far fewer columns and keeps the roomier size.
   const stageCols = ITEMS.reduce((n, it) => n + stagesOf(it).length, 0);
 
+  // what an empty list says, the same on both faces
+  const emptyNote = closedLoading ? <div className="dt-note p-4 text-center text-muted">Loading closed orders…</div>
+                  : rows.length === 0 && closedTotal === 0
+                    ? <TableEmpty title="No orders yet" hint="The tracker fills from the month's plan, brought in through the app's API." />
+                    : hasActive
+                      ? <TableEmpty filtered title="No row matches the filters" onClear={resetFilters} />
+                      : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />;
+  const summaryRows = useMemo(() => filtered.map((r) => trOrderSummary(r, dues)), [filtered, dues]);
+
   return (
     // On desktop the page fills the viewport below the nav so the cards +
     // filters stay put and ONLY the table scrolls (with its header pinned).
@@ -366,7 +368,6 @@ export function MasterTrackerTable({ account, focus,
         head={
           <>
             <LinePicker mode="route" />
-            <PlanViewToggle value="monthly" />
             <SearchBox value={q} onChange={setQ} placeholder="Search orders…" settle />
           </>
         }
@@ -394,13 +395,8 @@ export function MasterTrackerTable({ account, focus,
             ]}
           />
           {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
-          {/* multi-pick dept toggle: show only the ticked stages' columns */}
-          <div className="filter-departments">
-            <span className="filter-label">Department</span>
-            <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">
-              {stageOpts.map(deptToggle)}
-            </div>
-          </div>
+          {/* the departments: one list, several picked (Beda 15-12: every filter a visible button) */}
+          <FilterSelect multi label="Department" value={stages.join(MULTI_SEP)} onChange={(v) => setStage(filterValues(v).join(","))} options={stageOpts} />
           <IconToggle
             icon={EyeOff}
             short="Hide done"
@@ -410,9 +406,9 @@ export function MasterTrackerTable({ account, focus,
               ? `Hide finished — leave out the orders done at ${madeStages.map(deptLabel).join(" and ")} in full`
               : "Hide finished — leave out the orders finished in full (painted; the core frame shot blasted). Pick a department to hide what it has finished"}
           />
-          <button type="button" className="chip-toggle" aria-pressed={noMapOnly} onClick={() => setNoMapOnly(!noMapOnly)}>No parts map</button>
         </MoreFilters>
       </FilterBar>
+      <PlanViewToggle value={summary ? "summary" : "detail"} onFace={(f) => setFace(f === "detail" ? "detail" : "")} />
 
       {/* per-component plan progress — remaining / of total / execution % (display only) */}
       {/* the cards share the page's width between them */}
@@ -427,6 +423,7 @@ export function MasterTrackerTable({ account, focus,
         <NoPartsMapNote rows={noMapRows} only={noMapOnly} toggle={() => setNoMapOnly(!noMapOnly)} />
       </TrackerLegend>
 
+      {summary ? <OrderSummaryTable rows={summaryRows} line="TR" empty={emptyNote} /> : (
       <TableFrame card sheet={sheet} className={`print-flow print-fit print-tracker ${stageCols > 12 ? "print-tight" : ""} erp-scroll overflow-auto md:shrink md:min-h-0`} density="own">
         <table className="erp-table grid-lines w-full border-collapse lv-sheet" data-cols-named>
           <thead className="sticky top-0 z-10">
@@ -485,12 +482,7 @@ export function MasterTrackerTable({ account, focus,
           <tbody>
             {filtered.length === 0 && (
               <EmptyRow span={tableCols}>
-                {closedLoading ? <div className="dt-note p-4 text-center text-muted">Loading closed orders…</div>
-                  : rows.length === 0 && closedTotal === 0
-                    ? <TableEmpty title="No orders yet" hint="The tracker fills from the month's plan, brought in through the app's API." />
-                    : hasActive
-                      ? <TableEmpty filtered title="No row matches the filters" onClear={resetFilters} />
-                      : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />}
+                {emptyNote}
               </EmptyRow>
             )}
             {groups.map(([gBom, members, gKey, gMonth]) => {
@@ -583,6 +575,7 @@ export function MasterTrackerTable({ account, focus,
           </tbody>
         </table>
       </TableFrame>
+      )}
       {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} onClose={rowMenu.close} />}
       {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
       {partsOf && <OrderPartsModal line="TR" of={partsOf} onClose={() => setPartsOf(null)} />}
