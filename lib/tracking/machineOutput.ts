@@ -1,6 +1,7 @@
 // Machine output (Beda 12-12, #454): what each machine made over a period, part by part, from the recorded production
 // rows (the Log). Sums and filters only: a row's pieces are as the paper wrote them; voided rows are left out. The Log's
 // Day summary shows one day by department; this is any period, by machine and part (one item per distinct part number).
+import { filterMatch } from "@/lib/domain/filterAddress";
 import { shopOf, type ProductLine, type ShopLine } from "@/lib/domain/lines";
 import { partNos } from "@/lib/domain/rules/partNumbers";
 import type { LogEntry } from "./recordingLog";
@@ -65,7 +66,7 @@ export function machineOutput(entries: readonly LogEntry[], f: MachineOutputFilt
   for (const e of entries) {
     if (!isOutputRow(e) || !inPeriod(e.day, f.from, f.to)) continue;
     const shop = shopOf(e.line), machine = machineOf(e);
-    if ((f.line && e.line !== f.line) || (f.machine && machine !== f.machine) || (f.stage && e.stage !== f.stage)) continue;
+    if ((f.line && e.line !== f.line) || !filterMatch(f.machine ?? "", machine) || !filterMatch(f.stage ?? "", e.stage)) continue;
     // Search before aggregating: a matching FG must not bring in a different FG's days and quantities.
     const numbers = partNos(e.partsNo);
     if (!numbers) continue;

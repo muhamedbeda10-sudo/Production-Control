@@ -1,5 +1,6 @@
 "use client";
 
+import { filterMatch } from "@/lib/domain/filterAddress";
 import Link from "next/link";
 import { useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -38,7 +39,7 @@ export function DataQualityView({ dq }: { dq: DataQuality }) {
   const [severity, setSeverity] = useSavedFilter("quality.severity");
   const [line, setLine] = useSavedFilter("quality.line");
   const needle = q.trim().toLowerCase();
-  const shown = useMemo(() => dq.issues.filter((i) => (!source || i.source === source) && (!severity || i.severity === severity) && (!line || i.line === line)
+  const shown = useMemo(() => dq.issues.filter((i) => filterMatch(source, i.source) && filterMatch(severity, i.severity) && (!line || i.line === line)
     && (!needle || [i.what, i.mo, i.model, i.stage, i.line].some((x) => x.toLowerCase().includes(needle)))), [dq.issues, source, severity, line, needle]);
   const sheet = useSheet(shown, COLS);
   const limit = useRowLimit(sheet.rows);
@@ -56,8 +57,8 @@ export function DataQualityView({ dq }: { dq: DataQuality }) {
         </>}
       >
         {view === "issues" && <>
-          <FilterSelect label="Source" value={source} onChange={setSource} options={[...new Set(dq.issues.map((i) => i.source))].map((s) => ({ value: s, label: s }))} />
-          <FilterSelect label="Severity" value={severity} onChange={setSeverity} options={(Object.keys(SEVERITY) as Severity[]).map((s) => ({ value: s, label: SEVERITY[s].word }))} />
+          <FilterSelect multi label="Source" value={source} onChange={setSource} options={[...new Set(dq.issues.map((i) => i.source))].map((s) => ({ value: s, label: s }))} />
+          <FilterSelect multi label="Severity" value={severity} onChange={setSeverity} options={(Object.keys(SEVERITY) as Severity[]).map((s) => ({ value: s, label: SEVERITY[s].word }))} />
           {lines.length > 1 && <LinePicker mode="filter" label="Line" value={lineParam(line) ?? ""} onChange={setLine} lines={PRODUCT_LINES.filter((l) => lines.includes(l))} />}
         </>}
       </FilterBar>

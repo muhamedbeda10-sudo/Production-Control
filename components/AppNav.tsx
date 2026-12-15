@@ -85,7 +85,7 @@ export function AppNav({ user }: { user: NavUser }) {
   const drawerCloseRef = useRef<HTMLButtonElement>(null); // its ✕, focused on open
   // The sidebar rests as a strip of icons and opens over the page while the
   // pointer is on it — after a breath, so a pointer only crossing it opens
-  // nothing, and it stays a moment after the pointer leaves. A keyboard opens
+  // nothing (a quarter second: a pointer heading for a table's first column passes by), and it stays a moment after the pointer leaves. A keyboard opens
   // it by tabbing in; a touch screen by a first tap on it.
   const [peek, setPeek] = useState(false);
   // the sidebar's tree: the entry on screen stands open unless shut by its arrow; another opens by its arrow
@@ -208,7 +208,7 @@ export function AppNav({ user }: { user: NavUser }) {
       className="app-side no-print"
       aria-label="Main navigation"
       data-open={peek || undefined}
-      onPointerEnter={(e) => { if (e.pointerType === "mouse") { setHover(true); peekSoon(true, 120); } }}
+      onPointerEnter={(e) => { if (e.pointerType === "mouse") { setHover(true); peekSoon(true, 250); } }}
       onPointerLeave={(e) => { if (e.pointerType === "mouse") { setHover(false); peekSoon(false, 200); } }}
       onPointerDown={(e) => { touched.current = e.pointerType !== "mouse"; }}
       onClickCapture={(e) => {

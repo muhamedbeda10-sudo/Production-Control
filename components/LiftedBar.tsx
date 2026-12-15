@@ -14,6 +14,9 @@ import { BAR_MOVED } from "@/components/barMoved";
  *  one go, so nothing is painted in between; the element that had the focus
  *  (the search box, typing) keeps it. With `measure` off a bar already in its
  *  place is left as it is: nothing that decides its fit changed. */
+/** What makes a bar worth its row: a control, a link, the row count. */
+const BAR_CONTENT = "input, select, textarea, button, a, [aria-live], [role=status]";
+
 function settle(el: HTMLElement, anchor: HTMLElement, className?: string, measure = true) {
   const parent = anchor.parentNode;
   if (!parent) return;
@@ -27,6 +30,14 @@ function settle(el: HTMLElement, anchor: HTMLElement, className?: string, measur
   const wasWrapped = el.hasAttribute("data-wrap");
   const focused = document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement : null;
   el.removeAttribute("data-wrap");
+  // a bar with nothing to show (a view with no filters of its own) is no empty row under the title: it stays hidden in place
+  el.hidden = false;
+  if (el.isConnected && !Array.from(el.querySelectorAll(BAR_CONTENT)).some((n) => n.getClientRects().length > 0)) {
+    el.hidden = true;
+    if (el.parentNode !== parent || el.nextSibling !== anchor) parent.insertBefore(el, anchor);
+    if (syncBarHeight(slot) || was) window.dispatchEvent(new Event(BAR_MOVED));
+    return;
+  }
   // a slot that is not drawn (a print) has no box at all — one with no room left on its line still has
   if (slot && !taken && slot.getClientRects().length > 0) {
     if (el.parentNode !== slot) slot.appendChild(el);
