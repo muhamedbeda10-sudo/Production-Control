@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Changed
+- The Dashboard report removed from Reports through the API, Beda 15-12 (card #2823, no release; its definition is in Change history): Reports = the Production report; `/dashboard` opens it, and `/dashboard/management`, the day's checks' "Delay notes" finding and the week summary's link open the Production report's **Delayed MOs** page (where delay notes are typed) or Reports instead of the gone tab (#819, `delayedMosHref`).
+
 ## 2026-12-15 noon, 12:46 Riyadh (master `1f1d43b`, dev `a78617a`: Reports builder and the production report, Shifts into Log, later stages close earlier ones, MTR pairs and names)
 
 Deploy notes: five migrations: `20270108090000_report_defs` and `20270110100000_production_report` (the `ReportDef` table, the Dashboard and Production reports), `20270109090000_mtr_item_pairs` and `20270110110000_mtr_item_unclear_names` (MTR item pairs and names), and `20270110090000_drop_report_copies`, which drops the `ReportCopy` table (approved-destructive, #802); a Hostinger VPS snapshot was taken before the merge. Engine figures changed by rule: ADR 0106 (#797, the number, screen and Excel locks re-taken in #799) and ADR 0108 (MTR pairs, through the library's rows); #809 adds the production report's figures to the number lock. Before the release, #813 made the full suite green on dev (tests only) and #815 re-took the bundle baseline of /log and /shifts (ADR 0109). No planner file changed, so `atc-planner` stays as it is.

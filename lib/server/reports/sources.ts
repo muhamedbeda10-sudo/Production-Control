@@ -6,6 +6,7 @@ import { round1 } from "@/lib/domain/shifts";
 import { DOWNTIME_REASONS, stopsPareto } from "@/lib/domain/downtime";
 import { LINE_LABEL, PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import type { SourceId } from "@/lib/domain/reports/sources";
+import { delayedMosHref } from "@/lib/domain/reports/links";
 import type { Row } from "@/lib/domain/reports/template";
 import { ENG, orderPartsOf } from "@/lib/tracking/engine";
 import { DAY_STEPS, DASH_STAGES, dashMonths, dashView, trackerStagePick, type DashLine } from "@/lib/tracking/dashboard";
@@ -285,7 +286,7 @@ async function checks(a: SourceArgs): Promise<Row[]> {
     // a shift's report counts that shift's papers only (the other shift's chip = expected none)
     papers: chips ? papersOfDayOf(a.day, a.shift === "full" ? chips : chips.map((c) => ({ ...c, [a.shift === "day" ? "night" : "day"]: "none" as const }))) : null,
     noAttendance: noAtt, quality, rows, noTarget,
-    ordersHref: `/reports/dashboard?${new URLSearchParams({ day: a.day, status: "Delayed" })}#orders`,
+    ordersHref: delayedMosHref(a.day),
   });
   if (ok && !quality) ready.items.push({ level: "review", source: "Data quality", count: 1, what: "The data checks could not be read: look at Log › Data quality", href: "/log/quality" });
   if (ok && !targets) ready.items.push({ level: "review", source: "Targets", count: 1, what: "The daily targets could not be read: look at Factory settings", href: "/admin/library?table=lineTargets" });
