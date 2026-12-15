@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-15 evening, 15:56 Riyadh (master `7210c24`, dev `26bfdff`: Plant setup leaves, one machine list)
+
 ### Removed
 - **Plant setup left the app: one machine list in Factory settings**, Beda 15-12 (#850, ADR 0114): the machines were kept twice (Plant setup 17, paper names 26). Now one table, Planning library › Factory settings › **Machines**: the name papers write, its asset code, department, work centre, active; papers are checked against it and stops are recorded on it (a machine with stops is switched off, not deleted). The 12 Plant machines no paper names left (Beda: "يتشالوا"); Blanking = B4-16 keeps its 3 stops. The shift hours and days off moved to Factory settings › **Shift hours**. Gone: the Plant setup screen (`/admin/plant` opens Factory settings), places, work centres, the `plant.manage` key. The API's `propose_machine_stop` takes the machine's name (or equipment not on the list with `dept`).
   Deploy notes: migration `20270112130000_one_machine_list` drops `Site`, `WorkCenter`, `PaperMachine` and three `Machine` columns (approved-destructive, #850): a database backup before the merge into `master`.
