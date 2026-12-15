@@ -75,7 +75,7 @@ export function TableFrame({ children, className = "", style, sheet, density = "
         {sheet?.emptied && <SheetEmpty sheet={sheet} />}
         {/* the table's saved views (ADR 0115, kept as data through the API): one pick beside the page's actions */}
         {sheet && sheet.views.length > 0 && <TopActions>
-          <FilterSelect label="View" allLabel="As it comes" value={sheet.view} onChange={sheet.pickView} options={sheet.views.map((v) => ({ value: v, label: v }))} />
+          <FilterSelect label={sheet.viewLabel} allLabel="As it comes" value={sheet.view} onChange={sheet.pickView} options={sheet.views.map((v) => ({ value: v, label: v }))} />
         </TopActions>}
       </div>
     </SheetProvider>

@@ -129,3 +129,12 @@ export function viewSettingsOf(rows: readonly { key: string; value: unknown }[])
   }
   return out;
 }
+
+/** The View pick's name for a table: "View" alone, or with the table's own name where its screen has several
+ *  catalogued tables (Data quality's three), so two picks beside the page's actions never read the same. */
+export function viewPickLabel(table: ViewTableId | undefined): string {
+  if (!table) return "View";
+  const { screen, title } = VIEW_TABLES[table];
+  const shared = Object.values(VIEW_TABLES).filter((t) => t.screen === screen).length > 1;
+  return shared ? `View · ${title.split(" · ").pop()}` : "View";
+}
