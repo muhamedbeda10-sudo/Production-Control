@@ -20,10 +20,11 @@ Units made, Target, Output vs target, Plan attainment (quantity-weighted), Done 
 progress + oldest WIP age, Man-hours, TR units per 100 man-hours; per line, week and month to the report day. Each row's
 formula is its `how` text (shown on hover). Quality (scrap / rework) is not recorded: "not tracked".
 
-## Management report exceptions — `topExceptions` in `lib/tracking/managementReport.ts`
+## Top 5 exceptions — a table of the Dashboard report (ADR 0107)
 
-The five Delayed MOs under the active filters, longest past due first, then the larger share left: due, shortage, cause and
-corrective action (the delay note), deadline (expected completion). Owner and verified resolution are not recorded:
+The five Delayed MOs of the day (source `orders`), longest past due first, then the larger shortage: due, shortage, cause
+and corrective action (the delay note), deadline (expected completion). The rule is the report's definition (its query's
+where, sort and limit), changed through the API like any report. Owner and verified resolution are not recorded:
 "Not available".
 
 ## Data quality (Log › Data quality) — `lib/tracking/dataQuality.ts`

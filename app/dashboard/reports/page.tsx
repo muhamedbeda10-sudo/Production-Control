@@ -17,5 +17,5 @@ const backOf = (b: string | undefined) => (b && /^\/dashboard(?:[/?#]|$)/.test(b
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<Search> }) {
   await guardTab("/dashboard");
   const sp = await searchParams;
-  return <ReportPreview kind={isReportKind(sp.kind) ? sp.kind : "management"} day={sp.day ?? ""} shift={sp.shift ?? "full"} range={isReportRange(sp.range) ? sp.range : "month"} back={backOf(sp.back)} />;
+  return <ReportPreview kind={isReportKind(sp.kind) ? sp.kind : "daily"} day={sp.day ?? ""} shift={sp.shift ?? "full"} range={isReportRange(sp.range) ? sp.range : "month"} back={backOf(sp.back)} />;
 }

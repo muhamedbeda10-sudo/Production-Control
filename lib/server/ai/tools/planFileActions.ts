@@ -21,7 +21,7 @@ import type { ActionDef } from "./types";
 const FILE_ID = { type: "integer", minimum: 1, description: "The file's id from POST /api/v1/files (an .xlsx sent with ?name=<its file name>)." } as const;
 const LIST_MAX = 12;
 const NAME: Record<MonthlyPlan, string> = { TX: "transformer", LV: "LV panel", MB: "meter box" };
-const SCREENS = ["/tracker", "/dashboard", "/orders", "/trace", "/"];
+const SCREENS = ["/tracker", "/reports", "/orders", "/trace", "/"];
 
 /** The account's Excel file and its bytes, or why not. */
 async function planBytes(userId: number, fileId: number): Promise<{ name: string; buffer: ArrayBuffer } | string> {

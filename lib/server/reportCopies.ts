@@ -96,7 +96,7 @@ export async function prepareReportCopy(user: User, kind: ReportKind, dayAsked: 
   const readiness = reportReadiness({
     day, ranDay: file.day, failedChecks: file.failedChecks, sheetsFailed: file.sheetsFailed, partial: file.partial,
     papers: chips ? papersOfDayOf(day, chips) : null, noAttendance, quality, rows, noTarget,
-    ordersHref: `/dashboard?${new URLSearchParams({ day, status: "Delayed" })}#orders`, otherDays: file.dayGaps,
+    ordersHref: `/reports/dashboard?${new URLSearchParams({ day, status: "Delayed" })}#orders`, otherDays: file.dayGaps,
   });
   if (!quality) readiness.items.push({ level: "review", source: "Data quality", count: 1, what: "The data checks could not be read: review Log › Data quality before sending", href: "/log/quality" });
   const final = readinessOf(readiness.items);

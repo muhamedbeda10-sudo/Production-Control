@@ -11,14 +11,14 @@ const pagesOf = (a: NavAccess, loc = at("/tracker")) => appNav(a, loc).map((s) =
 describe("appNav: the approved map (spec #103)", () => {
   it("ADR 0078: offers the owner the two priorities, then Setup, and no assistant", () => {
     expect(pagesOf(owner)).toEqual([
-      ["tracking", ["Dashboard", "Plan Tracker", "Log"]],
+      ["tracking", ["Reports", "Plan Tracker", "Log"]],
       ["planning", ["Orders", "Plans", "Machine plan", "Capacity"]],
       ["setup", ["Plant Setup", "Planning library", "Users & Permissions", "Change history"]],
     ]);
   });
 
-  it("opens Tracking on the Dashboard", () => {
-    expect(appNav(owner, at("/tracker")).find((s) => s.id === "tracking")!.pages.find((p) => p.main)?.label).toBe("Dashboard");
+  it("opens Tracking on Reports (the Dashboard is its first report, ADR 0107)", () => {
+    expect(appNav(owner, at("/tracker")).find((s) => s.id === "tracking")!.pages.find((p) => p.main)?.label).toBe("Reports");
   });
 
   it("keeps what were menu entries as views of a page", () => {
@@ -48,7 +48,7 @@ describe("appNav: what an account may open", () => {
   it("leaves out a screen switched off, and a page opens on the view that is left", () => {
     const nav = appNav({ ...owner, canSee: hiding("/closeout", "/trace", "/log", "/log/machines", "/shifts") }, at("/tracker"));
     const tracking = nav.find((s) => s.id === "tracking")!;
-    expect(tracking.pages.map((p) => p.label)).toEqual(["Dashboard", "Plan Tracker", "Closing"]);
+    expect(tracking.pages.map((p) => p.label)).toEqual(["Reports", "Plan Tracker", "Closing"]);
     expect(tracking.pages[2]).toMatchObject({ href: "/dashboards/closeout", views: [] });
     expect(navSearchPages(nav).map((p) => p.label)).not.toContain("Trace");
   });
@@ -113,8 +113,9 @@ describe("navHere: the section, page and view of an address", () => {
     expect(here(at("/tracker/find"))).toEqual(["tracking", "Plan Tracker", null]);
     expect(here(at("/shifts"))).toEqual(["tracking", "Log", "Attendance"]);
     expect(here(at("/shifts", { search: "view=downtime" }))).toEqual(["tracking", "Log", "Machine stops"]);
-    expect(here(at("/dashboard"))).toEqual(["tracking", "Dashboard", null]);
-    expect(here(at("/dashboard/management"))).toEqual(["tracking", "Dashboard", null]); // an old address, sent on to /dashboard (#782)
+    expect(here(at("/reports/dashboard"))).toEqual(["tracking", "Reports", null]);
+    expect(here(at("/dashboard"))).toEqual(["tracking", "Reports", null]); // an old address, sent on to Reports (ADR 0107)
+    expect(here(at("/dashboard/management"))).toEqual(["tracking", "Reports", null]);
     expect(here(at("/inbox"))).toBeNull();
     expect(here(at("/"))).toBeNull();
   });

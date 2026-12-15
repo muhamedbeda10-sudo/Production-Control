@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // The report's Excel files through the API (#604, ADR 0076): GET /api/v1/reports/<kind>.xlsx gives the account the
 // same file the screens' downloads give, built by the same builder, only with report.read.
 
-const h = vi.hoisted(() => ({ can: vi.fn(() => true), daily: vi.fn(), management: vi.fn() }));
+const h = vi.hoisted(() => ({ can: vi.fn(() => true), daily: vi.fn(), management: vi.fn(), report: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/server/access", () => ({ userCan: h.can, forbiddenText: (a: string) => `No right: ${a}`, requireCan: vi.fn(), deniedResponse: vi.fn() }));
 vi.mock("@/lib/server/tracking", () => ({ reportWorkbook: h.daily, extraWorkOf: vi.fn(async () => []) }));
 vi.mock("@/lib/server/managementReport", () => ({ managementWorkbook: h.management }));
+vi.mock("@/lib/server/reports/export", () => ({ exportReport: h.report, baseOf: () => "https://atc.test" }));
 vi.mock("@/lib/server/timing", () => ({ timed: (_l: string, fn: () => unknown) => fn(), withServerTiming: (fn: unknown) => fn }));
 vi.mock("@/lib/server/apiTokens", () => ({
   apiCall: async (_r: Request, fn: (u: unknown) => Promise<Response>) => fn({ id: 7, name: "Hermes" }),
@@ -23,6 +24,7 @@ beforeEach(() => {
   h.can.mockReturnValue(true);
   h.daily.mockResolvedValue({ name: "ATC Daily Production Report 2026-12-12.xlsx", bytes, day: "2026-12-12", dataAt: 1, checkFailed: false, days: { in: 1, of: 1 }, dayGaps: [] });
   h.management.mockResolvedValue({ name: "Management report 2026-12-12.xlsx", bytes });
+  h.report.mockImplementation(async (_u: unknown, slug: string) => (slug === "dashboard" ? { ok: true, name: "Dashboard_2026-12-12.xlsx", bytes } : { ok: false, status: 404, error: `No report "${slug}".` }));
 });
 
 describe("#604: the report's Excel by token", () => {
@@ -41,6 +43,14 @@ describe("#604: the report's Excel by token", () => {
     h.can.mockReturnValue(false);
     expect((await get("daily.xlsx")).status).toBe(403);
     expect(h.daily).not.toHaveBeenCalled();
+  });
+  it("ADR 0107: gives a report on Reports by its slug, with the filters asked", async () => {
+    const r = await get("dashboard.xlsx", "?day=2026-12-12&line=TR");
+    expect(r.status).toBe(200);
+    expect(h.report).toHaveBeenCalledWith({ id: 7, name: "Hermes" }, "dashboard", { day: "2026-12-12", line: "TR" }, "https://atc.test");
+    h.can.mockReturnValue(false);
+    expect((await get("dashboard.xlsx")).status).toBe(403);
+    expect(h.report).toHaveBeenCalledTimes(1);
   });
   it("refuses an unknown report and a malformed day", async () => {
     expect((await get("secrets.xlsx")).status).toBe(404);

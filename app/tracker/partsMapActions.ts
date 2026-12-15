@@ -14,7 +14,7 @@ import { pasteMapSchema, partsMapBomSchema, partsMapGapsSchema, partsMapViewSche
 const PLAN_RIGHT = { can: "partsMap.edit", line: (): ProductLine => "TR" } as const;
 const ON_LINE = { can: "partsMap.edit", line: (i: { line: ProductLine }) => i.line } as const;
 const ON_CHANGE = { can: "partsMap.edit", line: (i: { change: { line: ProductLine } }) => i.change.line } as const;
-const SCREENS = ["/log/quality", "/tracker", "/trace", "/dashboard", "/"];
+const SCREENS = ["/log/quality", "/tracker", "/trace", "/reports", "/"];
 const byOf = (user: { id: number; name: string | null; email: string | null }) => ({ id: user.id, name: user.name ?? user.email ?? null });
 
 /** The BoMs of the transformer plan (and `extra`: the new orders of a file under review) with no parts map. */

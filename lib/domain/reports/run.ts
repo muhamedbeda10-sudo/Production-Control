@@ -1,0 +1,372 @@
+// The one runner of a report (ADR 0107, #802): a block's query over its source's rows (filter, group, aggregate, sort,
+// cut), then the block's view, every figure already in words with its link. Pure: the server hands it the rows its
+// loaders read (lib/server/reports/sources.ts), the screen draws the view and the Excel file writes it, so both show
+// the same figures; nothing here computes a figure of the factory, it only sums what the sources hold.
+
+import { chartInputOf, NATIVE_FORMS, type ChartForm } from "./charts";
+import { hrefOf } from "./links";
+import { sourceOf } from "./sources";
+import type { Block, CardsBlock, ChartBlock, ColumnSpec, Condition, Format, LinkSpec, MetersBlock, NotesBlock, Query, TableBlock, TileIcon, TilesBlock, Tone } from "./spec";
+import { fill, fillRaw, formatValue, holds, isEmpty, type Ctx, type Row } from "./template";
+import { totalOf } from "./total";
+
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const key = (v: unknown) => (isEmpty(v) ? "" : String(v));
+
+// ------------------------------------------------------------------ the query
+
+function cmp(a: unknown, b: unknown): number {
+  const x = num(a), y = num(b);
+  if (x !== null && y !== null) return x - y;
+  return key(a).localeCompare(key(b), "en", { numeric: true });
+}
+
+function matches(row: Row, c: Condition, ctx: Ctx): boolean {
+  const v = row[c.field];
+  const want = (w: unknown): unknown => (typeof w === "string" ? fillRaw(w, row, ctx) || (w.includes("{") ? "" : w) : w);
+  const val = Array.isArray(c.value) ? c.value.map(want) : want(c.value);
+  switch (c.op) {
+    case "empty": return isEmpty(v);
+    case "notEmpty": return !isEmpty(v);
+    case "eq": return key(v) === key(val);
+    case "ne": return key(v) !== key(val);
+    case "in": return Array.isArray(val) && val.some((w) => key(w) === key(v));
+    case "notIn": return !Array.isArray(val) || !val.some((w) => key(w) === key(v));
+    case "contains": return key(v).toLowerCase().includes(key(val).toLowerCase());
+    case "gt": return num(v) !== null && num(val) !== null && num(v)! > num(val)!;
+    case "gte": return num(v) !== null && num(val) !== null && num(v)! >= num(val)!;
+    case "lt": return num(v) !== null && num(val) !== null && num(v)! < num(val)!;
+    case "lte": return num(v) !== null && num(val) !== null && num(v)! <= num(val)!;
+  }
+}
+
+/** The query's rows: kept by `where`, grouped by `groupBy` with its measures (one row of the whole when only measures),
+ *  sorted and cut to `limit`. */
+export function runQuery(rows: readonly Row[], q: Query, ctx: Ctx): Row[] {
+  let out = q.where?.length ? rows.filter((r) => q.where!.every((c) => matches(r, c, ctx))) : [...rows];
+  if (q.measures?.length) {
+    const groups = new Map<string, Row[]>();
+    for (const r of out) {
+      const k = (q.groupBy ?? []).map((f) => key(r[f])).join("\u0000");
+      const g = groups.get(k);
+      if (g) g.push(r); else groups.set(k, [r]);
+    }
+    if (!q.groupBy?.length && groups.size === 0) groups.set("", []);
+    out = [...groups.values()].map((g) => {
+      const row: Row = {};
+      for (const f of q.groupBy ?? []) row[f] = g[0]?.[f] ?? null;
+      for (const m of q.measures!) if (m.agg !== "ratio") row[m.id] = aggregate(g, m.agg, m.field);
+      for (const m of q.measures!) if (m.agg === "ratio") {
+        const a = num(row[m.of ?? ""]), b = num(row[m.to ?? ""]);
+        row[m.id] = a !== null && b ? a / b : null;
+      }
+      return row;
+    });
+  }
+  if (q.sort?.length) {
+    out.sort((a, b) => {
+      for (const s of q.sort!) {
+        const ea = isEmpty(a[s.by]), eb = isEmpty(b[s.by]);
+        if (ea !== eb) return ea ? 1 : -1; // an empty value last, either way
+        const d = cmp(a[s.by], b[s.by]);
+        if (d) return s.desc ? -d : d;
+      }
+      return 0;
+    });
+  }
+  return q.limit ? out.slice(0, q.limit) : out;
+}
+
+function aggregate(g: readonly Row[], agg: string, field?: string): unknown {
+  const vals = field ? g.map((r) => r[field]) : g.map(() => 1);
+  const nums = vals.map(num).filter((n): n is number => n !== null);
+  switch (agg) {
+    case "count": return field ? vals.filter((v) => !isEmpty(v)).length : g.length;
+    case "distinct": return new Set(vals.filter((v) => !isEmpty(v)).map(key)).size;
+    case "sum": return nums.length ? nums.reduce((a, b) => a + b, 0) : null;
+    case "avg": return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
+    case "min": return nums.length ? Math.min(...nums) : null;
+    case "max": return nums.length ? Math.max(...nums) : null;
+    case "first": return vals.find((v) => !isEmpty(v)) ?? null;
+    case "last": return [...vals].reverse().find((v) => !isEmpty(v)) ?? null;
+    default: return null;
+  }
+}
+
+/** Each field's format in a query's rows: the source's columns, a measure as its field (a count a whole number, a ratio
+ *  a share). */
+export function formatsOf(q: Query): Record<string, Format> {
+  const src = sourceOf(q.source);
+  const f: Record<string, Format> = Object.fromEntries((src?.columns ?? []).map((c) => [c.id, c.format]));
+  for (const m of q.measures ?? []) {
+    f[m.id] = m.agg === "count" || m.agg === "distinct" ? "int" : m.agg === "ratio" ? "pct" : m.field ? f[m.field] ?? "num" : "num";
+  }
+  return f;
+}
+
+/** A field's label: the measure's own, else what it counts or adds (its column's label), else the source column's, else
+ *  its name. */
+export function labelOf(q: Query, field: string): string {
+  const col = (id: string | undefined) => sourceOf(q.source)?.columns.find((x) => x.id === id)?.label;
+  const m = q.measures?.find((x) => x.id === field);
+  if (!m) return col(field) ?? field;
+  if (m.label) return m.label;
+  if (m.agg === "count") return "Count";
+  if (m.agg === "ratio") return m.id;
+  const of = col(m.field) ?? m.field ?? m.id;
+  return m.agg === "distinct" ? `${of} (distinct)` : m.agg === "sum" || m.agg === "first" || m.agg === "last" ? of : `${of} (${m.agg})`;
+}
+
+// ------------------------------------------------------------------ the views
+
+/** A cell's colour: a share's heat (pct-0 … pct-4), its sign, or a fixed tone. */
+export type CellTone = "" | "pct-0" | "pct-1" | "pct-2" | "pct-3" | "pct-4" | "ok" | "warn" | "bad" | "muted";
+export function toneOf(tone: Tone | undefined, v: unknown): CellTone {
+  const n = num(v);
+  switch (tone) {
+    case "pct": { if (n === null) return ""; const f = Math.max(0, Math.min(1, n)); return f >= 1 ? "pct-4" : (`pct-${Math.floor(f * 4)}` as CellTone); }
+    case "sign": return n === null || n === 0 ? "" : n > 0 ? "ok" : "bad";
+    case "bad": return n === 0 || isEmpty(v) ? "" : "bad";
+    case "ok": case "warn": case "muted": return tone;
+    case "status": return v === "Delayed" ? "bad" : v === "Completed" || v === "Finished" ? "ok" : "";
+    default: return "";
+  }
+}
+
+/** A figure as shown: its value, its words, its link, its detail line, its tone, its badge, and its own format when it
+ *  is not its column's (a pivot's cell, `formatField`). */
+export interface Cell { v: unknown; t: string; h?: string; s?: string; n?: CellTone; b?: string; f?: Format }
+export interface ColumnView { key: string; label: string; format: Format; hint?: string; meter?: boolean; screenOnly?: boolean; numeric: boolean }
+export interface TableFilterView { param: string; label: string; options: { value: string; label: string }[] }
+export interface TableView {
+  kind: "table"; id: string; title?: string; columns: ColumnView[]; rows: { cells: Cell[]; f: Record<string, string>; s: string; action?: Row }[];
+  total: Cell[] | null; filters: TableFilterView[]; search: { param: string } | null; rowAction?: "delayNote"; pageSize: number; empty: string;
+}
+export interface TileView { label: string; icon?: TileIcon; t: string; v: unknown; format: Format; n: CellTone; sub?: string; alert?: string; h?: string; hint?: string }
+export interface CardView {
+  title: string; sub?: string; h?: string; line?: string;
+  badge?: { t: string; n: CellTone; h?: string; hint?: string };
+  stats: { label: string; t: string; v: unknown; format: Format; n: CellTone; h?: string; hint?: string }[];
+  meters: { label: string; v: number | null; t: string; h?: string; hint?: string }[];
+  notes: string[]; links: { t: string; h: string }[];
+}
+export interface MeterView { label: string; line?: string; v: number | null; t: string; text?: string; sub?: string; h?: string; n: CellTone }
+export interface ChartView {
+  kind: "chart"; id: string; title?: string; form: ChartForm; native: boolean; unit?: string; height?: number; empty: string;
+  charts: { title: string; input: string; hrefs: Record<string, string>; line?: string;
+    /** The values split by a field: `data` rows are [category, series, value]. */
+    split: boolean;
+    /** The figures for the Excel file and the screen's table: the category, then each value, in `format`. */
+    head: string[]; data: (string | number | null)[][]; format: Format }[];
+}
+export type BlockView =
+  | TableView | ChartView
+  | { kind: "tiles"; items: TileView[] }
+  | { kind: "cards"; cards: CardView[] }
+  | { kind: "meters"; items: MeterView[] }
+  | { kind: "notes"; items: { t: string; h?: string; n: CellTone }[]; empty: string }
+  | { kind: "text"; t: string };
+
+/** What the runner is handed: each query's rows as its source read them for this report's filters. */
+export type RowsOf = (q: Query) => readonly Row[];
+
+const NUMERIC: readonly Format[] = ["int", "num", "pct", "hours", "sign"];
+
+function cellOf(v: unknown, format: Format, row: Row, ctx: Ctx, formats: Record<string, Format>, o: { tone?: Tone; link?: LinkSpec; sub?: string; empty?: string; badge?: Record<string, string> }): Cell {
+  const c: Cell = { v: v ?? null, t: isEmpty(v) && o.empty ? fill(o.empty, row, ctx, formats) : formatValue(v, format) };
+  const h = hrefOf(o.link, row, ctx);
+  if (h && !isEmpty(v)) c.h = h;
+  if (o.sub) { const s = fill(o.sub, row, ctx, formats); if (s && s !== "—") c.s = s; }
+  const n = toneOf(o.tone, v);
+  if (n) c.n = n;
+  if (o.badge && !isEmpty(v)) c.b = o.badge[key(v)] ?? "neutral";
+  return c;
+}
+
+export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: string): TableView {
+  const formats = formatsOf(b.query);
+  const id = b.id ?? at;
+  let columns: ColumnView[], body: TableView["rows"];
+  // what the table's filters and search read of a row (a pivot's row: its group's first)
+  const keysOf = (r: Row) => ({
+    f: Object.fromEntries((b.filters ?? []).map((f) => [f.param ?? f.field, key(r[f.field])])),
+    s: (b.search ?? []).map((f) => key(r[f])).join(" ").toLowerCase(),
+  });
+  if (b.pivot) {
+    const p = b.pivot;
+    const cols: string[] = [];
+    for (const r of rows) { const c = key(r[p.cols]); if (c && !cols.includes(c)) cols.push(c); }
+    const groups = new Map<string, Row[]>();
+    for (const r of rows) {
+      const k = p.rows.map((f) => key(r[f])).join("\u0000");
+      const g = groups.get(k);
+      if (g) g.push(r); else groups.set(k, [r]);
+    }
+    const head = p.rows.map((f) => b.columns.find((c) => c.field === f));
+    const vf = p.format ?? formats[p.value] ?? "num";
+    columns = [
+      ...p.rows.map((f, i) => ({ key: f, label: head[i]?.label ?? labelOf(b.query, f), format: head[i]?.format ?? formats[f] ?? "text", numeric: false })),
+      ...cols.map((c) => ({ key: `col:${c}`, label: c, format: vf, meter: p.meter, numeric: NUMERIC.includes(vf) })),
+    ];
+    body = [...groups.values()].map((g) => {
+      const first = g[0];
+      const cells = p.rows.map((f, i) => cellOf(first[f], head[i]?.format ?? formats[f] ?? "text", first, ctx, formats, { link: head[i]?.link, tone: head[i]?.tone }));
+      for (const c of cols) {
+        const r = g.find((x) => key(x[p.cols]) === c);
+        if (!r) { cells.push({ v: null, t: "—" }); continue; }
+        const f = (p.formatField ? (r[p.formatField] as Format | undefined) : undefined) ?? vf;
+        cells.push({ ...cellOf(r[p.value], f, r, ctx, formats, { tone: p.tone, link: p.link, sub: p.sub }), ...(f !== vf ? { f } : {}) });
+      }
+      return { cells, ...keysOf(first) };
+    });
+  } else {
+    columns = b.columns.map((c) => colView(c, b.query, formats));
+    body = rows.map((r) => ({
+      cells: b.columns.map((c, i) => cellOf(r[c.field], columns[i].format, r, ctx, formats, c)),
+      ...keysOf(r),
+      ...(b.rowAction ? { action: r } : {}),
+    }));
+  }
+  const totalCols = b.total === true ? columns.map((c, i) => (c.numeric && c.format !== "pct" ? i : -1)).filter((i) => i >= 0)
+    : Array.isArray(b.total) ? b.total.map((f) => columns.findIndex((c) => c.key === f)).filter((i) => i >= 0) : [];
+  const total = totalOf(totalCols.length ? columns.map((_, i): Cell => (i === 0 ? { v: "Total", t: "Total" } : totalCols.includes(i) ? { v: 0, t: "" } : { v: null, t: "" })) : null, columns, body);
+  const filters = (b.filters ?? []).map((f): TableFilterView => {
+    const vals = [...new Set(rows.map((r) => key(r[f.field])).filter(Boolean))].sort((a, z) => a.localeCompare(z, "en", { numeric: true }));
+    const fmt = formats[f.field];
+    return { param: f.param ?? f.field, label: f.label ?? labelOf(b.query, f.field), options: vals.map((v) => ({ value: v, label: fmt === "line" ? formatValue(v, "line") : v })) };
+  });
+  return {
+    kind: "table", id, ...(b.title ? { title: fill(b.title, {}, ctx) } : {}), columns, rows: body, total, filters,
+    search: b.search?.length ? { param: b.searchParam ?? "q" } : null, ...(b.rowAction ? { rowAction: b.rowAction } : {}),
+    pageSize: b.pageSize ?? 100, empty: b.empty ?? "Nothing to show for these filters",
+  };
+}
+
+function colView(c: ColumnSpec, q: Query, formats: Record<string, Format>): ColumnView {
+  const format = c.format ?? formats[c.field] ?? "text";
+  return { key: c.field, label: c.label ?? labelOf(q, c.field), format, numeric: NUMERIC.includes(format), ...(c.hint ? { hint: c.hint } : {}), ...(c.meter ? { meter: true } : {}), ...(c.screenOnly ? { screenOnly: true } : {}) };
+}
+
+function tilesView(b: TilesBlock, rowsOf: RowsOf, ctx: Ctx): BlockView {
+  return {
+    kind: "tiles", items: b.items.map((t): TileView => {
+      const row = runQuery(rowsOf(t.query), t.query, ctx)[0] ?? {};
+      const formats = formatsOf(t.query);
+      const format = t.format ?? formats[t.value] ?? "num";
+      const v = row[t.value] ?? null;
+      const h = hrefOf(t.link, row, ctx);
+      return {
+        label: fill(t.label, row, ctx, formats), ...(t.icon ? { icon: t.icon } : {}), t: formatValue(v, format), v, format, n: toneOf(t.tone, v),
+        ...(t.sub ? { sub: fill(t.sub, row, ctx, formats) } : {}), ...(t.alert && holds(t.alert.when, row, ctx) ? { alert: fill(t.alert.text, row, ctx, formats) } : {}),
+        ...(h ? { h } : {}), ...(t.hint ? { hint: t.hint } : {}),
+      };
+    }),
+  };
+}
+
+function cardsView(b: CardsBlock, rows: readonly Row[], ctx: Ctx): BlockView {
+  const formats = formatsOf(b.query);
+  return {
+    kind: "cards", cards: rows.map((r): CardView => {
+      const h = hrefOf(b.link, r, ctx);
+      // the badge always shows; it turns red and leads somewhere only when its condition holds (delayed MOs)
+      const on = !!b.badge && holds(b.badge.when, r, ctx);
+      const bh = on ? hrefOf(b.badge!.link, r, ctx) : null;
+      return {
+        title: fill(b.title, r, ctx, formats), ...(b.sub ? { sub: fill(b.sub, r, ctx, formats) } : {}), ...(h ? { h } : {}),
+        ...(b.icon === "line" && typeof r.line === "string" ? { line: r.line } : {}),
+        ...(b.badge ? { badge: { t: fill(b.badge.text, r, ctx, formats), n: on && b.badge.when ? "bad" : "", ...(bh ? { h: bh } : {}), ...(b.badge.hint ? { hint: fill(b.badge.hint, r, ctx, formats) } : {}) } } : {}),
+        stats: (b.stats ?? []).map((s) => {
+          const format = s.format ?? formats[s.value] ?? "num", v = r[s.value] ?? null, sh = hrefOf(s.link, r, ctx);
+          return { label: s.label, t: formatValue(v, format), v, format, n: toneOf(s.tone, v), ...(sh ? { h: sh } : {}), ...(s.hint ? { hint: s.hint } : {}) };
+        }),
+        meters: (b.meters ?? []).map((m) => {
+          const v = num(r[m.value]), mh = hrefOf(m.link, r, ctx);
+          return { label: m.label, v, t: formatValue(v, "pct"), ...(mh ? { h: mh } : {}), ...(m.hint ? { hint: m.hint } : {}) };
+        }),
+        notes: (b.notes ?? []).map((n) => fill(n, r, ctx, formats)).filter((n) => n && n !== "—"),
+        links: (b.links ?? []).filter((l) => holds(l.when, r, ctx)).flatMap((l) => {
+          const lh = hrefOf(l.link, r, ctx);
+          return lh ? [{ t: fill(l.text, r, ctx, formats), h: lh }] : [];
+        }),
+      };
+    }),
+  };
+}
+
+function metersView(b: MetersBlock, rows: readonly Row[], ctx: Ctx): BlockView {
+  const formats = formatsOf(b.query);
+  return {
+    kind: "meters", items: rows.map((r): MeterView => {
+      const v = num(r[b.value]), h = hrefOf(b.link, r, ctx);
+      return {
+        label: fill(b.label, r, ctx, formats), ...(typeof r.line === "string" ? { line: r.line } : {}), v, t: formatValue(v, "pct"),
+        ...(b.text ? { text: fill(b.text, r, ctx, formats) } : {}), ...(b.sub ? { sub: fill(b.sub, r, ctx, formats) } : {}), ...(h ? { h } : {}),
+        n: b.tone ? toneOf(b.tone, v) : v === null ? "" : v >= 1 ? "ok" : v < 0.5 ? "bad" : "",
+      };
+    }),
+  };
+}
+
+export function chartView(b: ChartBlock, rows: readonly Row[], ctx: Ctx, at: string): ChartView {
+  const formats = formatsOf(b.query);
+  const labels = Object.fromEntries(b.y.map((f) => [f, labelOf(b.query, f)]));
+  const groups = new Map<string, Row[]>();
+  if (b.each) for (const r of rows) { const k = key(r[b.each]); groups.set(k, [...(groups.get(k) ?? []), r]); }
+  else groups.set("", [...rows]);
+  const eachFormat = b.each ? formats[b.each] : undefined;
+  const charts = [...groups].map(([k, rs]) => {
+    const title = b.each ? formatValue(k, eachFormat) : b.title ? fill(b.title, {}, ctx) : `${b.y.map((f) => labels[f]).join(", ")} by ${labelOf(b.query, b.x).toLowerCase()}`;
+    const targets = (b.targets ?? []).flatMap((t) => {
+      const v = t.value ?? num(rs.find((r) => num(r[t.field ?? ""]) !== null)?.[t.field ?? ""]);
+      return v === null || v === undefined ? [] : [{ value: v, label: t.label }];
+    });
+    const input = chartInputOf(rs, { form: b.form, title: b.each && b.title ? `${title} · ${fill(b.title, {}, ctx)}` : title, unit: b.unit, x: b.x, y: b.y, labels, series: b.series,
+      stacked: b.stacked, horizontal: b.horizontal, showLabels: b.labels, curve: b.curve, targets });
+    const hrefs: Record<string, string> = {};
+    if (b.link) for (const r of rs) { const h = hrefOf(b.link, r, ctx); if (h) hrefs[key(r[b.x])] = h; }
+    const head = [labelOf(b.query, b.x), ...(b.series ? [labelOf(b.query, b.series)] : []), ...b.y.map((f) => labels[f])];
+    const data = rs.map((r) => [key(r[b.x]), ...(b.series ? [key(r[b.series])] : []), ...b.y.map((f) => (num(r[f]) ?? (isEmpty(r[f]) ? null : key(r[f]))))]);
+    return { title, input: JSON.stringify(input), hrefs, head, data, split: !!b.series, format: formats[b.y[0]] ?? "num", ...(b.each && formats[b.each] === "line" ? { line: k } : {}) };
+  });
+  return {
+    kind: "chart", id: b.id ?? at, ...(b.title ? { title: fill(b.title, {}, ctx) } : {}), form: b.form, native: NATIVE_FORMS.includes(b.form),
+    ...(b.unit ? { unit: b.unit } : {}), ...(b.height ? { height: b.height } : {}), empty: b.empty ?? "Nothing to draw for these filters", charts: rows.length ? charts : [],
+  };
+}
+
+function notesView(b: NotesBlock, rows: readonly Row[], ctx: Ctx): BlockView {
+  const formats = formatsOf(b.query);
+  return {
+    kind: "notes", empty: b.empty ?? "",
+    items: rows.map((r) => { const h = hrefOf(b.link, r, ctx); return { t: fill(b.text, r, ctx, formats), ...(h ? { h } : {}), n: b.tone ? toneOf(b.tone, 1) : "" }; }),
+  };
+}
+
+/** A block's views (a table split by a field is one table per value): its query run over its source's rows, every
+ *  figure in words with its link. `at` names the block where its definition gives no id. */
+export function blockViews(b: Block, rowsOf: RowsOf, ctx: Ctx, at: string): BlockView[] {
+  switch (b.kind) {
+    case "table": {
+      const rows = runQuery(rowsOf(b.query), b.query, ctx);
+      if (!b.splitBy) return [tableView(b, rows, ctx, at)];
+      const parts = new Map<string, Row[]>();
+      for (const r of rows) { const k = key(r[b.splitBy]); parts.set(k, [...(parts.get(k) ?? []), r]); }
+      const f = formatsOf(b.query)[b.splitBy];
+      return [...parts].map(([k, rs], i) => ({ ...tableView({ ...b, id: `${b.id ?? at}-${i + 1}` }, rs, ctx, at), title: formatValue(k, f) }));
+    }
+    case "chart": return [chartView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx, at)];
+    case "tiles": return [tilesView(b, rowsOf, ctx)];
+    case "cards": return [cardsView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx)];
+    case "meters": return [metersView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx)];
+    case "notes": return [notesView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx)];
+    case "text": return [{ kind: "text", t: fill(b.text, {}, ctx) }];
+  }
+}
+
+/** Every query a block reads (the server loads their sources once each). */
+export function queriesOf(b: Block): Query[] {
+  if (b.kind === "text") return [];
+  if (b.kind === "tiles") return b.items.map((t) => t.query);
+  return [b.query];
+}

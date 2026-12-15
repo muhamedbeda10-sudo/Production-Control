@@ -183,13 +183,18 @@ What is typed on a **Delayed** **MO** for management: a reason from one fixed li
 _Avoid_: comment, remark
 _Arabic_: سبب التأخير وخطة التعافي
 
-**Management report**:
-The report day for management, per **MO** of the three lines: planned vs done by shift, supplied to Area 2, remaining, status, **Achievement** and shortage, expected completion and **Delay note**; the Dashboard's orders table and the Management Excel file (ADR 0101).
-_Avoid_: daily report (the sheet's Daily Report tab is another thing)
-_Arabic_: تقرير الإدارة اليومي
+**Report**:
+A tab on Reports: a definition kept as data (its filters, pages, sections and blocks over **Report sources**) that the screen, its Excel file and its PDF all show the same way; Claude adds or changes one through the API with no release (ADR 0107). The Dashboard is the first report.
+_Avoid_: dashboard (for any report but the first)
+_Arabic_: تقرير
+
+**Report source**:
+One of the app's fixed sets of rows a **Report** may read (the lines, the orders, the papers, the MTR …), each a read of what the engine and the screens already compute, with its named columns. A new kind of data is a new source and needs a release; a report never computes a figure of its own.
+_Avoid_: dataset, query, table (alone)
+_Arabic_: مصدر التقرير
 
 **Report copy**:
-One account's frozen file of a report (the **Management report** or the sheet-shaped production report) for one day and shift, made from the data as it stood: its preview is read from the file itself and its export gives those same bytes, refused once a paper, plan, MTR row or note moved the data or after an hour (ADR 0102). Its readiness is Ready, Needs review (export allowed, the findings kept with the export) or Blocked (no export).
+One account's frozen file of a report (the sheet-shaped production report) for one day and shift, made from the data as it stood: its preview is read from the file itself and its export gives those same bytes, refused once a paper, plan, MTR row or note moved the data or after an hour (ADR 0102). Its readiness is Ready, Needs review (export allowed, the findings kept with the export) or Blocked (no export).
 _Avoid_: draft, snapshot, cached report
 _Arabic_: نسخة التقرير
 

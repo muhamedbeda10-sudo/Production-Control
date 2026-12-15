@@ -203,11 +203,11 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     const open = pages.filter((p): p is NavPage => p !== null);
     return open.length ? { id, label, icon, on: open.some((p) => p.on), pages: open } : null;
   };
-  // ---- Dashboard: Tracking's main page (Beda 09-12 17:23): the plant at a glance, one screen with the Management report
-  // since #782 (the orders of the three lines, their delay notes; /dashboard/management opens it); the reports from it
-  const dashboardPage = page({ id: "dashboard", href: "/dashboard", label: "Dashboard", icon: "dashboard", main: true, allLines: true,
-    title: "The lines, the shift's production, the last 7 days, the KPIs and every MO with its delay note — every figure opens its rows; the reports",
-    open: a.canSee("/dashboard"), on: under("/dashboard") });
+  // ---- Reports: Tracking's main page (Beda 15-12, ADR 0107; was the Dashboard): a tab per report, each a definition
+  // kept as data and changed through the API, the Dashboard the first; /dashboard and its old addresses open it
+  const dashboardPage = page({ id: "dashboard", href: "/reports", label: "Reports", icon: "dashboard", main: true, allLines: true,
+    title: "The reports, one tab each (the Dashboard first): every figure opens its rows; each exports to Excel or PDF",
+    open: a.canSee("/reports"), on: under("/reports") || under("/dashboard") });
   // the app's two priorities (Beda 12-12, #509; ADR 0078): track production, plan every line
   return [
     section("tracking", "Tracking", "tracking", [dashboardPage, trackerPage, logPage]),
