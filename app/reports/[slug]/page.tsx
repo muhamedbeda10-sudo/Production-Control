@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, type CSSProperties } from "react";
 import { Info } from "lucide-react";
 import { getCurrentUser, guardTab } from "@/lib/server/auth";
 import { userCan } from "@/lib/server/access";
 import { listReports } from "@/lib/server/reports/store";
-import { ctxOf, reportArgs, sectionView, type ReportArgs } from "@/lib/server/reports/view";
+import { ctxOf, reportArgs, sectionView, sliceChoices, type ReportArgs } from "@/lib/server/reports/view";
 import type { Ctx } from "@/lib/domain/reports/template";
 import type { SectionSpec } from "@/lib/domain/reports/spec";
 import { formatPeriod } from "@/lib/domain/dateSlicer";
@@ -19,6 +19,8 @@ import { ReportFrame } from "@/components/report/ReportFrame";
 import { ReportBar } from "@/components/report/ReportBar";
 import { ReportActions } from "@/components/report/ReportActions";
 import { BlockBody } from "@/components/report/ReportBlocks";
+import { SectionTabs } from "@/components/report/SectionTabs";
+import { accentColor } from "@/components/report/ReportCell";
 
 // Reports (ADR 0107, #802, Beda 15-12): one tab per report, each a definition kept as data (lib/server/reports/store.ts)
 // and run by the one runner. The page draws its shell at once and each section under its own Suspense, so the fast
@@ -62,6 +64,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const query = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])));
   const scope = offers.includes("period") ? formatPeriod(args.from, args.to) : formatDate(args.day);
   const canNote = !!user && userCan(user, "report.delays");
+  const slicers = await sliceChoices(spec, args);
   return (
     <ReportFrame>
       <PrintHeader title={`${report.title} — ${scope}`} stamped />
@@ -70,7 +73,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         <ReportActions excelHref={`/api/reports/run/${slug}${query.size ? `?${query}` : ""}`} />
       </>}>
         {tabs}
-        <ReportBar offers={offers} days={args.days} today={args.today} months={args.months} value={value} defaults={defaults} />
+        <ReportBar offers={offers} days={args.days} today={args.today} months={args.months} value={value} defaults={defaults} slicers={slicers} />
       </PageHead>
       {spec.pages.length > 1 && (
         <Segmented label={`${report.title} pages`} value={page.id} scroll={false} className="no-print"
@@ -89,8 +92,9 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
           )}
           <div className="grid gap-5 xl:grid-cols-5">
             {page.sections.map((s, i) => (
-              <section key={i} id={s.id} className={`dash-section min-w-0 space-y-2 scroll-mt-24 col-span-full ${SPAN[s.span ?? 5]}`} aria-label={s.title ? fill(s.title, {}, ctx) : undefined}>
-                {s.title && <h2 className="flex flex-wrap items-baseline gap-x-3">{fill(s.title, {}, ctx)}{s.note && <span className="text-xs font-normal text-muted">{fill(s.note, {}, ctx)}</span>}</h2>}
+              <section key={i} id={s.id} className={`dash-section min-w-0 space-y-2 scroll-mt-24 col-span-full ${SPAN[s.span ?? 5]} ${s.frame ? "report-frame" : ""}`}
+                style={s.accent ? { "--section-accent": accentColor(s.accent) } as CSSProperties : undefined} aria-label={s.title ? fill(s.title, {}, ctx) : undefined}>
+                {s.title && <h2 className={`flex flex-wrap items-baseline gap-x-3 ${s.accent ? "report-accent" : ""}`}>{fill(s.title, {}, ctx)}{s.note && <span className="text-xs font-normal text-muted">{fill(s.note, {}, ctx)}</span>}</h2>}
                 <Suspense fallback={<p className="text-xs text-muted">Working out {s.title ? fill(s.title, {}, ctx).toLowerCase() : "the figures"}…</p>}>
                   <SectionBody s={s} at={`${page.id}-${i + 1}`} args={args} ctx={ctx} canNote={canNote} />
                 </Suspense>
@@ -105,11 +109,14 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
 
 async function SectionBody({ s, at, args, ctx, canNote }: { s: SectionSpec; at: string; args: ReportArgs; ctx: Ctx; canNote: boolean }) {
   const v = await sectionView(s, at, args, ctx);
+  const tabs = [...new Set(v.views.flatMap((x) => (x.tab ? [x.tab] : [])))];
   return (
     <>
       {v.failed.length > 0 && <p className="text-xs font-semibold text-bad-fg" role="status">Could not be read: {v.failed.join(", ")}. Refresh the page in a minute.</p>}
       <div className={`grid gap-4 ${COLS[s.cols ?? 1]}`}>
-        {v.views.map((view, i) => <BlockBody key={i} v={view} day={args.day} canNote={canNote} />)}
+        {v.views.map((view, i) => !view.tab && <BlockBody key={i} v={view} day={args.day} canNote={canNote} />)}
+        {tabs.length > 0 && <SectionTabs label={v.title ?? "Views"} tabs={tabs}
+          panels={tabs.map((t) => <div key={t} className={`grid gap-4 ${COLS[s.cols ?? 1]}`}>{v.views.map((view, i) => view.tab === t && <BlockBody key={i} v={view} day={args.day} canNote={canNote} />)}</div>)} />}
       </div>
     </>
   );

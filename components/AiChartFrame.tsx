@@ -25,6 +25,12 @@ export const valueText = (v: number, unit: string) => `${fmt(v)}${unitOf(unit)}`
  *  chart draws without a frame of its own. */
 export const FramelessChart = createContext(false);
 
+/** Inside a report (ADR 0107), whose Excel file already holds every chart's numbers, a chart has no Export of its own. */
+export const ChartExportOff = createContext(false);
+
+/** A report's own series colours (its definition's, #823): each fill and the ink that reads inside it; else the palette's. */
+export const ChartPalette = createContext<{ fill: string[]; ink: string[] } | null>(null);
+
 const fileOf = (title: string) => title.replace(/[^\w؀-ۿ -]+/g, "").slice(0, 60) || "ai-chart";
 
 export function ChartFrame({
@@ -41,7 +47,7 @@ export function ChartFrame({
   legend?: { label: string; color: string; line?: boolean }[];
   children: ReactNode;
 }) {
-  const frameless = useContext(FramelessChart);
+  const frameless = useContext(FramelessChart), exportOff = useContext(ChartExportOff);
   if (frameless) {
     return (
       <>
@@ -53,7 +59,7 @@ export function ChartFrame({
   return (
     <ChartCard
       title={title || "Chart"} sub={sub ? <span dir="auto">{sub}</span> : undefined} className="my-3 not-prose ai-chart" data={rows}
-      right={<ExportButton rows={rows} filename={fileOf(title)} sheetName="Data" label="Export" />}
+      right={exportOff ? undefined : <ExportButton rows={rows} filename={fileOf(title)} sheetName="Data" label="Export" />}
     >
       <ChartZoom>{children}</ChartZoom>
       {legend && legend.length > 1 && (

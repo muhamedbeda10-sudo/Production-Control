@@ -1,6 +1,6 @@
 import Link from "next/link";
-import type { ComponentType, ReactNode } from "react";
-import { AlertTriangle, ClipboardList, Clock, Cog, ShieldCheck, Target, Truck, Users } from "lucide-react";
+import type { ComponentType, CSSProperties, ReactNode } from "react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, Clock, Cog, Info, Minus, ShieldCheck, Target, Truck, Users, XCircle } from "lucide-react";
 import { Badge, type BadgeTone } from "@/components/Badge";
 import { Kpi, KpiStrip } from "@/components/primitives";
 import { Meter } from "@/components/Meter";
@@ -8,10 +8,11 @@ import { LINE_ICON, STAGE_ICON } from "@/components/icons";
 import { ReportChart } from "@/components/LazyCharts";
 import { TableEmpty } from "@/components/DataTable";
 import { isProductLine } from "@/lib/domain/lines";
-import type { BlockView, CardView, TileView } from "@/lib/domain/reports/run";
+import type { BlockView, CardView, CellTone, NoteView, TileView } from "@/lib/domain/reports/run";
 import type { TileIcon } from "@/lib/domain/reports/spec";
-import { lineColor, lineInk, toneClass } from "./ReportCell";
+import { accentColor, lineColor, lineInk, toneClass } from "./ReportCell";
 import { ReportTable } from "./ReportTable";
+import { ReportTree } from "./ReportTree";
 
 // A report section's blocks on screen (ADR 0107): display only, every word and link the runner's
 // (lib/domain/reports/run.ts). The look is the Dashboard's (globals.css dash-*), so a report reads as the app does.
@@ -21,17 +22,21 @@ const ICON: Record<TileIcon, ComponentType<{ size?: number; className?: string }
   machines: Cog, stops: Clock, clock: Clock, people: Users, truck: Truck, alert: AlertTriangle, orders: ClipboardList, quality: ShieldCheck, target: Target,
 };
 
-const Go = ({ href, className, children, title }: { href?: string; className?: string; children: ReactNode; title?: string }) =>
-  href ? <Link prefetch={false} href={href} className={className} title={title}>{children}</Link> : <div className={className} title={title}>{children}</div>;
+const Go = ({ href, className, children, title, style }: { href?: string; className?: string; children: ReactNode; title?: string; style?: CSSProperties }) =>
+  href ? <Link prefetch={false} href={href} className={className} title={title} style={style}>{children}</Link> : <div className={className} title={title} style={style}>{children}</div>;
 
 function Tile({ t }: { t: TileView }) {
   const Icon = t.icon ? ICON[t.icon] : null;
   return (
-    <Go href={t.h} className="dash-tile" title={t.hint}>
+    <Go href={t.h} className="dash-tile" title={t.hint} style={t.accent ? { "--tile-accent": accentColor(t.accent) } as CSSProperties : undefined}>
       <Kpi label={<>{Icon && <span aria-hidden><Icon size={16} /></span>}{t.label}</>} value={<span className={toneClass(t.n)}>{t.t}</span>}>
         {t.sub && <div className="mt-1 text-label text-muted tabnum">{t.sub}</div>}
         {t.alert && <div className="mt-1 flex items-start gap-1 text-label font-semibold text-bad-fg">
           <AlertTriangle size={12} aria-hidden className="mt-px shrink-0" />{t.alert}
+        </div>}
+        {t.d && <div className={`report-delta ${toneClass(t.d.n) || "text-muted"}`} title={t.d.label}>
+          {t.d.way > 0 ? <ArrowUpRight size={13} aria-hidden /> : t.d.way < 0 ? <ArrowDownRight size={13} aria-hidden /> : <Minus size={13} aria-hidden />}
+          <span className="tabnum">{t.d.t}</span><span className="font-normal text-muted">{t.d.label}</span>
         </div>}
       </Kpi>
     </Go>
@@ -72,11 +77,53 @@ function Card({ c }: { c: CardView }) {
   );
 }
 
+const NOTE_ICON: Partial<Record<CellTone, ComponentType<{ size?: number; className?: string }>>> = { bad: XCircle, warn: AlertTriangle, ok: CheckCircle2 };
+const BADGE_TONE: Partial<Record<CellTone, BadgeTone>> = { bad: "danger", warn: "warning", ok: "success" };
+function Finding({ n }: { n: NoteView }) {
+  const Icon = NOTE_ICON[n.n] ?? Info;
+  const body = (
+    <>
+      <Icon size={16} aria-hidden className={`shrink-0 mt-0.5 ${n.n === "bad" ? "text-bad-fg" : n.n === "warn" ? "text-warn-fg" : n.n === "ok" ? "text-ok-fg" : "text-muted"}`} />
+      <span className="min-w-0 flex-1">
+        {n.b && <span className="sr-only">{n.b}: </span>}
+        {n.lead && <b className="font-semibold">{n.lead}</b>}
+        {n.lead && <span className="text-muted"> · </span>}
+        <span className="text-muted">{n.t}</span>
+      </span>
+      {n.h && <ChevronRight size={16} aria-hidden className="shrink-0 mt-0.5 text-muted" />}
+    </>
+  );
+  return <li>{n.h ? <Link prefetch={false} href={n.h} className="report-finding">{body}</Link> : <div className="report-finding">{body}</div>}</li>;
+}
+
+/** A notes block (the day's checks): a count per level on top, one row per finding, the first `shown` of them shown. */
+function Findings({ items, empty, shown }: { items: NoteView[]; empty: string; shown: number }) {
+  if (!items.length) return empty ? <p className="report-findings report-finding text-ok-fg font-semibold"><CheckCircle2 size={16} aria-hidden className="shrink-0 mt-0.5" />{empty}</p> : null;
+  const levels = new Map<string, { n: CellTone; count: number }>();
+  for (const n of items) if (n.b) levels.set(n.b, { n: n.n, count: (levels.get(n.b)?.count ?? 0) + 1 });
+  const rest = items.slice(shown);
+  return (
+    <div className="report-findings">
+      {levels.size > 0 && <div className="report-findings-head">
+        {[...levels].map(([b, l]) => <Badge key={b} tone={BADGE_TONE[l.n] ?? "neutral"} className="tabnum">{b} · {l.count}</Badge>)}
+      </div>}
+      <ul>{items.slice(0, shown).map((n, i) => <Finding key={i} n={n} />)}</ul>
+      {rest.length > 0 && <details className="report-findings-more">
+        <summary><span className="when-closed">Show {rest.length} more</span><span className="when-open">Show fewer</span></summary>
+        <ul>{rest.map((n, i) => <Finding key={i} n={n} />)}</ul>
+      </details>}
+    </div>
+  );
+}
+
 /** One block view: a table and a chart in their client parts, the rest drawn here. */
 export function BlockBody({ v, day, canNote }: { v: BlockView; day: string; canNote: boolean }) {
   switch (v.kind) {
     case "tiles":
-      return <KpiStrip className="dash-day">{v.items.map((t, i) => <Tile key={i} t={t} />)}</KpiStrip>;
+      // the tiles' count, for the strip's columns (a wrapper drawn as nothing)
+      return <div className="contents" style={{ "--tiles": v.items.length } as CSSProperties}>
+        <KpiStrip className={`dash-day ${v.style === "cards" ? "dash-day-cards" : ""}`}>{v.items.map((t, i) => <Tile key={i} t={t} />)}</KpiStrip>
+      </div>;
     case "cards":
       return <div className="grid gap-3 md:grid-cols-3 col-span-full">{v.cards.map((c, i) => <Card key={i} c={c} />)}</div>;
     case "meters":
@@ -96,17 +143,15 @@ export function BlockBody({ v, day, canNote }: { v: BlockView; day: string; canN
         </div>
       );
     case "notes":
-      return v.items.length ? (
-        <ul className="text-xs text-muted text-center space-y-0.5">
-          {v.items.map((n, i) => <li key={i} className={toneClass(n.n)}>{n.h ? <Link prefetch={false} href={n.h} className="hover:underline">{n.t}</Link> : n.t}</li>)}
-        </ul>
-      ) : v.empty ? <p className="text-xs text-muted">{v.empty}</p> : null;
+      return <Findings items={v.items} empty={v.empty} shown={v.shown} />;
     case "text":
       return <p className="text-sm whitespace-pre-line" dir="auto">{v.t}</p>;
     case "table":
       return <ReportTable view={v} day={day} canNote={canNote} />;
+    case "tree":
+      return <ReportTree view={v} />;
     case "chart":
-      return v.charts.length ? <>{v.charts.map((c, i) => <div key={i} className="min-w-0" id={i ? undefined : v.id}><ReportChart chart={c} /></div>)}</>
+      return v.charts.length ? <>{v.charts.map((c, i) => <div key={i} className="min-w-0" id={i ? undefined : v.id}><ReportChart chart={c} colors={v.colors} /></div>)}</>
         : <TableEmpty framed title={v.empty} />;
   }
 }

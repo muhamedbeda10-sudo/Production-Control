@@ -2377,9 +2377,10 @@ html.ai-printing .md-table-folded .md-table tbody tr.md-row-over { display: tabl
   display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-md);
   background: color-mix(in srgb, currentColor 10%, var(--surface));
 }
-.dash-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: auto; }
-.dash-counts a { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
-.dash-counts a + a { border-inline-start: 1px solid var(--border); padding-inline-start: clamp(8px, 1.3vw, 24px); }
+/* a line card's counts: three a row, ruled apart, the first of a row with no rule before it */
+.dash-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 16px; margin-top: auto; }
+.dash-counts > * { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; padding-inline: clamp(8px, 1.3vw, 20px); border-inline-start: 1px solid var(--border); }
+.dash-counts > :nth-child(3n + 1) { border-inline-start: 0; padding-inline-start: 0; }
 .dash-counts strong {
   display: block; margin-top: 4px; line-height: 1.1; font-weight: 650; letter-spacing: -.03em;
   font-size: clamp(1.25rem, 1.8vw, 1.75rem); font-variant-numeric: tabular-nums;
@@ -2387,8 +2388,9 @@ html.ai-printing .md-table-folded .md-table tbody tr.md-row-over { display: tabl
 .dash-counts strong:not(.text-ok-fg) { color: var(--foreground); }
 .dash-plan a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dash-plan a:focus-visible, .dash-tile:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+/* a strip of tiles fills the width whatever their count (--tiles, at most 7 a row) */
 .dash-day.kpi-strip {
-  grid-template-columns: repeat(7, minmax(0, 1fr)); background: var(--border); border-top-width: 1px; border-color: var(--border);
+  grid-template-columns: repeat(min(var(--tiles, 7), 7), minmax(0, 1fr)); border-top-width: 1px; border-color: var(--border);
 }
 .dash-day .kpi {
   height: 100%; padding: 14px; border: none; border-radius: 0; animation: none;
@@ -2403,6 +2405,40 @@ html.ai-printing .md-table-folded .md-table tbody tr.md-row-over { display: tabl
 .dash-day .kpi-value { margin-top: 8px; font-weight: 650; letter-spacing: -.025em; }
 .dash-tile:focus-visible { outline-offset: -2px; z-index: 1; }
 .dash-chart { display: grid; gap: 16px; }
+/* a definition's look (#823): tiles as separate cards, a tile's or a section's colour bar, a framed section, compact rows */
+.dash-day .kpi { border-top: 3px solid var(--tile-accent, transparent); }
+.dash-day-cards.kpi-strip { gap: 12px; background: transparent; border: 0; box-shadow: none; border-radius: 0; overflow: visible; }
+.dash-day-cards.kpi-strip > .dash-tile .kpi, .dash-day-cards.kpi-strip > .kpi { border: 1px solid var(--border); border-top: 3px solid var(--tile-accent, var(--brand)); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); background: var(--surface); }
+.report-frame { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: var(--sp-4); }
+.dash-section > h2.report-accent { border-inline-start: 4px solid var(--section-accent); padding-inline-start: 10px; }
+.report-compact :is(td, th) { padding-block: 4px; }
+/* #828: heads grouped over columns, a sort on every head, rows under heads that fold, tiles' change, tabs in a section */
+.report-group-head th { background: var(--surface-2); color: var(--brand-ink); font-weight: 700; border-bottom: 2px solid var(--brand); }
+.report-group-head th:empty { border-bottom-color: transparent; }
+.report-sort { display: inline-flex; align-items: center; gap: 4px; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.report-sort:hover { color: var(--brand-ink); }
+.report-sort:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; border-radius: 2px; }
+tr.report-group > th { text-align: start; background: var(--surface-2); }
+tr.report-group > td { background: var(--surface-2); font-weight: 700; }
+tr.report-group button { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 700; background: none; border: 0; padding: 0; cursor: pointer; color: var(--foreground); }
+tr.report-group button svg { transition: transform .15s; }
+.report-delta { display: inline-flex; align-items: center; gap: 3px; margin-top: 4px; font-size: var(--fs-label); font-weight: 600; }
+.report-tabs { margin-bottom: var(--sp-2); }
+/* a notes block (the day's checks): a count per level, one row per finding, the rest folded */
+.report-findings {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); overflow: hidden;
+}
+.report-findings ul { margin: 0; padding: 0; list-style: none; }
+.report-findings-head { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.report-finding { display: flex; align-items: flex-start; gap: 10px; padding: 9px 16px; font-size: var(--fs-sm); line-height: 1.45; text-align: start; }
+.report-findings li + li .report-finding, .report-findings-more > ul .report-finding, .report-findings-more > summary { border-top: 1px solid var(--border); }
+a.report-finding:hover { background: var(--surface-2); }
+a.report-finding:hover b { text-decoration: underline; text-underline-offset: 3px; }
+a.report-finding:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: -2px; }
+.report-findings-more > summary { padding: 8px 16px; font-size: var(--fs-sm); font-weight: 600; color: var(--brand-ink); cursor: pointer; list-style: none; }
+.report-findings-more > summary::-webkit-details-marker { display: none; }
+.report-findings-more[open] > summary { color: var(--muted); }
+.report-findings-more:not([open]) .when-open, .report-findings-more[open] .when-closed { display: none; }
 .dash-row, .dash-cell { border-radius: var(--r-sm); }
 .dash-cell { display: grid; gap: 4px; }
 .dash-row:hover, .dash-cell:hover, .dash-tile:hover .kpi { background-color: var(--surface-2); }
@@ -2410,12 +2446,11 @@ html.ai-printing .md-table-folded .md-table tbody tr.md-row-over { display: tabl
 @media (min-width: 768px) and (max-width: 1099px) {
   .dash-plan { padding: 12px; }
   .dash-icon { width: 30px; height: 30px; }
-  .dash-counts a { font-size: var(--fs-label); }
-  .dash-counts a + a { padding-inline-start: 6px; }
+  .dash-counts > * { font-size: var(--fs-label); padding-inline: 6px; }
+  .dash-counts > :nth-child(3n + 1) { padding-inline-start: 0; }
 }
 @media (max-width: 1279px) {
-  .dash-day.kpi-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .dash-day > :last-child { grid-column: span 2; }
+  .dash-day.kpi-strip { grid-template-columns: repeat(min(var(--tiles, 4), 4), minmax(0, 1fr)); }
 }
 @media (max-width: 639px) {
   .dash-plan { padding: 12px; gap: 12px; }

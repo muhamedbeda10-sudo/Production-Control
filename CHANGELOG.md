@@ -4,6 +4,16 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-15 afternoon (dev `f5adb55` into master: the Production report's finished look, and every view by definition)
+
+Deploy notes: no migration. After the deploy the production report's new definition goes in through the API (`propose_report`), so the look and the new views (#828) follow it.
+
+### Added
+- Reports do every view the app draws, set in the definition through the API with no release, Beda 15-12 ("any shape, very advanced, very professional", #828): tables like the Plan Tracker (heads grouped over columns, cells coloured by rules: data bars, colour scales, icons, a colour when a condition holds; rows under heads that fold with their subtotals; a filter on every column; sort by any head), a tree like the BoM map (nodes with status, figures and links, folding), a tile's change against the day or period before, tabs inside a section, slicers on any field over the whole report. In Excel: the heads merged, Excel's own conditional formats, outline groups, AutoFilter, and Excel's own doughnut, scatter, radar, funnel and waterfall charts (a pie is a doughnut, as on the screen). The production report gets an Orders map page and the Delayed MOs table by line with its rules.
+
+### Changed
+- The Production report looks finished, Beda 15-12 ("very very bad", both the screen and the Excel; #823): the day's checks are one panel (a count per level, one row per finding with its area bold and its link, the first five shown) and, in Excel, a small table with the level in its colour; Excel is all Calibri, a figure that opens its rows is dark green (no web blue underline), rows are taller and long texts wrap; a line card's counts sit on an even grid; a report's chart has no Export of its own and a narrow chart names its target in its legend; a tiles strip fills the width whatever its count. **The look is in the definition** (ADR 0107 §8): the Excel font, sizes, colours and row heights (`look.excel`), a section's frame and colour bar, tiles as cards and a tile's colour, a chart's series colours (`line` = its line's), compact tables, a column's Excel width, how many findings show: a change of look is an API edit. The Production report's own layout (the 7-day charts in their lines' colours, full-width Daily Report tables) is set through the API after the release.
+
 ## 2026-12-15 afternoon (dev `6d6f18f` into master: the cutting planner is a separate application)
 
 Deploy notes: migration `20270111090000_planner_separate` drops `CutPlan`, `CutPlanLine`, `LibLaserCutParam` and eleven `Machine` columns (approved-destructive, #818): a Hostinger VPS snapshot is taken before the merge. Both images (the app and `atc-planner`). Engine figures unchanged. Server step after it: `planner.bedaaps.tech` behind Authelia and the planner keys removed (DEPLOY.md); until then the planner stays locked.

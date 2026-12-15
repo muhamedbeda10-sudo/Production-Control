@@ -20,7 +20,7 @@ const SHIFT = { full: "Full day", day: "Day shift", night: "Night shift" } as co
 /** The report's scope as its file and Change history name it. */
 function scopeOf(a: ReportArgs, period: boolean): { scope: string; filters: string[] } {
   const scope = period ? formatPeriod(a.from, a.to) : formatDate(a.day);
-  return { scope, filters: [SHIFT[a.shift], a.month ? `Plan month ${a.month}` : "", a.line ? LINE_LABEL[a.line] : "All lines"].filter(Boolean) };
+  return { scope, filters: [SHIFT[a.shift], a.month ? `Plan month ${a.month}` : "", a.line ? LINE_LABEL[a.line] : "All lines", ...a.picks.map((p) => `${p.field} ${p.value}`)].filter(Boolean) };
 }
 
 /** The app's address as the person asked it (behind the proxy: its forwarded host), for the file's links back. */
@@ -42,12 +42,12 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
   const { scope, filters } = scopeOf(args, period);
   const pages = await Promise.all(spec.pages.map(async (p) => ({ id: p.id, title: p.title, sections: await pageView(p, args, ctxOf(args, slug, p.id), now) })));
   const by = user.name ?? user.email ?? null;
-  const bytes = await reportWorkbookOf({ title: report.title, slug, scope, filters: filters.join(" · "), pages, base, madeAt: now, by });
+  const bytes = await reportWorkbookOf({ title: report.title, slug, scope, filters: filters.join(" · "), pages, base, madeAt: now, by, ...(spec.look ? { look: spec.look } : {}) });
   const name = `${fileSafe(report.title)}_${period && args.from !== args.to ? `${args.from}_${args.to}` : args.day}.xlsx`;
   const failed = [...new Set(pages.flatMap((p) => p.sections.flatMap((s) => s.failed)))];
   await audited(prisma, {
     entity: "ReportExport", id: slug, action: "insert", subject: `${report.title} · ${scope}`,
-    after: { report: report.title, slug, from: args.from, to: args.to, day: args.day, shift: SHIFT[args.shift], month: args.month, line: args.line, pages: spec.pages.length, file: name, dataAt: args.importedAt, failed },
+    after: { report: report.title, slug, from: args.from, to: args.to, day: args.day, shift: SHIFT[args.shift], month: args.month, line: args.line, picks: args.picks, pages: spec.pages.length, file: name, dataAt: args.importedAt, failed },
   }, { id: user.id, name: by });
   return { ok: true, name, bytes };
 }

@@ -11,7 +11,7 @@ import { HALO } from "@/components/charts/labels";
 import { Meter } from "@/components/Meter";
 import { formatPercent } from "@/lib/domain/format";
 import {
-  ChartFrame, PlotText, TICK, Tip, ToneIcon, fits, insideLabel, perSlot, pointLabel, textWidth, tipLabel, unitOf, useWidth, valueText, type TipProps,
+  ChartFrame, ChartPalette, PlotText, TICK, Tip, ToneIcon, fits, insideLabel, perSlot, pointLabel, textWidth, tipLabel, unitOf, useWidth, valueText, type TipProps,
 } from "@/components/AiChartFrame";
 import {
   BoxplotFigure, CalendarFigure, ControlFigure, DumbbellFigure, FunnelFigure, GanttFigure, GaugeFigure, HeatmapFigure, ProgressFigure, SankeyFigure, ScatterFigure, TreemapFigure, WaterfallFigure,
@@ -122,12 +122,15 @@ function XYFigure({ spec }: { spec: AiXYSpec }) {
   const hl = new Set(spec.highlight);
   // what the chart is about keeps its colour; the rest steps back to gray
   const dim = (s: string) => !one && hl.size > 0 && !hl.has(s);
-  const seriesColor = (s: string, i: number) => (dim(s) ? OTHER : catColor(i));
-  const seriesInk = (s: string, i: number) => (dim(s) ? INK_ON_OTHER : catInk(i));
+  const palette = useContext(ChartPalette);
+  const seriesColor = (s: string, i: number) => (dim(s) ? OTHER : palette?.fill[i] ?? catColor(i));
+  const seriesInk = (s: string, i: number) => (dim(s) ? INK_ON_OTHER : palette?.ink[i] ?? catInk(i));
   const rows = spec.data.map((d) => ({ name: d.name, ...d.values }));
   const totals = new Map(spec.data.map((d) => [d.name, spec.series.reduce((t, s) => t + (d.values[s] ?? 0), 0)]));
   const lastBar = spec.series.reduce((k, s, i) => (spec.kinds[s] === "bar" ? i : k), -1);
   const h = spec.horizontal;
+  // a narrow chart names its target in the legend: on the line it would sit over the bars
+  const narrow = width > 0 && width < 480;
 
   const tip = ({ active, payload, label }: TipProps) => {
     if (!active || !payload?.length) return null;
@@ -181,7 +184,8 @@ function XYFigure({ spec }: { spec: AiXYSpec }) {
       title={spec.title}
       sub={[spec.unit && `In ${spec.unit}`, percent && "shares of each total", hl.size > 0 && one && `${spec.highlight.join(", ")} picked out`].filter(Boolean).join(" · ") || undefined}
       rows={spec.data.map((d) => ({ " ": d.name, ...d.values }))}
-      legend={spec.series.map((s, i) => ({ label: s, color: seriesColor(s, i), line: spec.kinds[s] === "line" }))}
+      legend={[...spec.series.map((s, i) => ({ label: s, color: seriesColor(s, i), line: spec.kinds[s] === "line" })),
+        ...(narrow && !percent ? spec.targets.map((t) => ({ label: targetCaption(t.label, compact(t.value)), color: "var(--foreground)", line: true })) : [])]}
     >
       <div ref={box} style={{ height }} dir="ltr">
         <ResponsiveContainer width="100%" height="100%">
@@ -252,7 +256,7 @@ function XYFigure({ spec }: { spec: AiXYSpec }) {
                 stroke="var(--foreground)"
                 strokeOpacity={0.7}
                 strokeDasharray="4 3"
-                label={{ value: targetCaption(t.label, compact(t.value)), position: "insideTopRight", fill: "var(--foreground)", fontSize: 11, ...HALO }}
+                label={narrow ? undefined : { value: targetCaption(t.label, compact(t.value)), position: "insideTopRight", fill: "var(--foreground)", fontSize: 11, ...HALO }}
               />
             ))}
           </ComposedChart>
@@ -268,8 +272,9 @@ function PieFigure({ spec }: { spec: AiPieSpec }) {
   const rows = spec.data.map((d) => ({ name: d.name, ...d.values }));
   const total = spec.data.reduce((t, d) => t + d.values[s], 0);
   const isOther = (d: { name: string } | undefined, i: number) => d?.name === OTHER_NAME && i === spec.data.length - 1 && i > 0;
-  const sliceColor = (d: { name: string }, i: number) => (isOther(d, i) ? OTHER : catColor(i));
-  const sliceInk = (d: { name: string } | undefined, i: number) => (isOther(d, i) ? INK_ON_OTHER : catInk(i));
+  const palette = useContext(ChartPalette);
+  const sliceColor = (d: { name: string }, i: number) => (isOther(d, i) ? OTHER : palette?.fill[i] ?? catColor(i));
+  const sliceInk = (d: { name: string } | undefined, i: number) => (isOther(d, i) ? INK_ON_OTHER : palette?.ink[i] ?? catInk(i));
   return (
     <ChartFrame title={spec.title} sub={spec.unit ? `In ${spec.unit}` : undefined} rows={spec.data.map((d) => ({ Name: d.name, [s]: d.values[s], Share: formatPercent(total > 0 ? d.values[s] / total : 0) }))}>
       <div className="flex flex-wrap items-center gap-4">

@@ -5,6 +5,7 @@
 // (check.ts) before it is stored and again whenever it is read: only the catalogue's names pass, no code and no SQL.
 
 import type { ChartForm } from "./charts";
+import type { ProductLine } from "@/lib/domain/lines";
 
 export const REPORT_SPEC_V = 1 as const;
 
@@ -13,15 +14,18 @@ export const FORMATS = ["text", "int", "num", "pct", "day", "hours", "sign", "li
 export type Format = (typeof FORMATS)[number];
 
 /** A colour a value takes: by its size (a share), its sign, or a fixed tone. */
-export const TONES = ["pct", "sign", "bad", "ok", "warn", "muted", "status"] as const;
+export const TONES = ["pct", "sign", "bad", "ok", "warn", "muted", "status", "level"] as const;
 export type Tone = (typeof TONES)[number];
 
 /** The filters a report may offer, each in the address. */
-export const FILTER_KINDS = ["day", "period", "shift", "planMonth", "line"] as const;
+export const FILTER_KINDS = ["day", "period", "shift", "planMonth", "line", "field"] as const;
 export type FilterKind = (typeof FILTER_KINDS)[number];
 /** A period filter's starting choice: one of the date filter's quick picks (lib/domain/dateSlicer.ts). */
 export const PERIOD_DEFAULTS = ["today", "yesterday", "last7", "thisWeek", "lastWeek", "last14", "thisMonth", "lastMonth", "last30"] as const;
-export interface FilterSpec { kind: FilterKind; label?: string; default?: string }
+/** A filter of the report's bar. Kind `field` (#828) = a slicer on any field: its choices are that field's values in
+ *  `source`'s rows, its pick narrows every block whose rows hold the field (screen and Excel); in the address as `param`
+ *  (the field's name when none). */
+export interface FilterSpec { kind: FilterKind; label?: string; default?: string; field?: string; source?: string; param?: string }
 
 export const CONDITION_OPS = ["eq", "ne", "in", "notIn", "gt", "gte", "lt", "lte", "empty", "notEmpty", "contains"] as const;
 export type ConditionOp = (typeof CONDITION_OPS)[number];
@@ -42,6 +46,9 @@ export interface Query {
   measures?: Measure[];
   sort?: Sort[];
   limit?: number;
+  /** Set by the runner only, never by a definition: the same query read for the recorded day (or the period of the same
+   *  length) this many before (a tile's compare, #828). */
+  offset?: number;
 }
 
 /** Where a figure leads: one of the app's screens by name (lib/domain/reports/links.ts), or a page of a report (a drill).
@@ -58,6 +65,8 @@ export interface ColumnSpec {
   link?: LinkSpec;
   /** A smaller line under the value (a template). */
   sub?: string;
+  /** Its width in the Excel file, in characters (else measured from its values). */
+  width?: number;
   /** What an empty value reads instead of "—" (a template: "{onTimeText}"). */
   empty?: string;
   hint?: string;
@@ -65,7 +74,22 @@ export interface ColumnSpec {
   meter?: boolean;
   /** Left out of the Excel file (a link-only column). */
   screenOnly?: boolean;
+  /** A heading over this column and the next ones of the same group (the Plan Tracker's stage over its parts). */
+  group?: string;
+  /** How its cells are coloured beyond its tone (#828): judged by the runner, drawn by the screen and Excel's own
+   *  conditional formats. */
+  rules?: CellRule[];
 }
+
+/** A column's colouring rule: a bar of the cell's size in its column, a colour scale low → high, an arrow / light icon by
+ *  its third of the column, or a colour when the cell meets a condition. */
+export const RULE_KINDS = ["bar", "scale", "icons", "when"] as const;
+export const ICON_SETS = ["arrows", "lights", "flags"] as const;
+export type CellRule =
+  | { kind: "bar"; accent?: Accent }
+  | { kind: "scale"; low?: Accent; high?: Accent }
+  | { kind: "icons"; set?: (typeof ICON_SETS)[number]; reverse?: boolean }
+  | { kind: "when"; op: ConditionOp; value?: string | number | (string | number)[]; accent: Accent; field?: string }
 
 export interface TableFilterSpec { field: string; label?: string; param?: string }
 
@@ -86,20 +110,39 @@ export interface TableBlock {
   rowAction?: "delayNote";
   /** Rows shown before "more" (the screen); the Excel file holds them all. */
   pageSize?: number;
+  /** Its rows' height: compact, or comfortable (the default). */
+  density?: "compact" | "comfortable";
   /** One table per value of this field, its value as the table's title (the Sources page's blocks). */
   splitBy?: string;
   empty?: string;
+  /** Rows grouped under a heading row per value of `by` that folds (the screen; Excel's outline): its subtotals when
+   *  `total`, open at first when `open`. */
+  groupRows?: { by: string; open?: boolean; total?: boolean };
+  /** A filter over every text column (the screen) and Excel's AutoFilter on its head. */
+  columnFilters?: boolean;
+  tab?: string;
 }
 
 /** The icons a tile may carry (the screen's own set). */
+/** A colour a definition may give a section, a tile or a chart's series: the design system's own (screen) and the look's
+ *  (Excel). `line` = the line the block is drawn for (a chart per line, a tile of a line). */
+export const ACCENTS = ["brand", "TR", "LV", "MB", "line", "ok", "warn", "bad", "info", "neutral"] as const;
+export type Accent = (typeof ACCENTS)[number];
+
 export const TILE_ICONS = ["Cutting", "Bending", "Welding", "Painting", "machines", "stops", "people", "truck", "alert", "orders", "quality", "target", "clock"] as const;
 export type TileIcon = (typeof TILE_ICONS)[number];
 
 export interface TileSpec {
   label: string; icon?: TileIcon; query: Query; value: string; format?: Format; tone?: Tone;
   sub?: string; alert?: { when: string; text: string }; link?: LinkSpec; hint?: string;
+  /** Its colour bar. */
+  accent?: Accent;
+  /** Its change against the recorded day before (offset -1) or the period of the same length before, an arrow coloured
+   *  by the way that is better (#828). */
+  compare?: { offset?: number; label?: string; better?: "up" | "down" };
 }
-export interface TilesBlock { kind: "tiles"; items: TileSpec[] }
+/** Tiles: one joined strip (the default) or separate cards. */
+export interface TilesBlock { kind: "tiles"; items: TileSpec[]; style?: "strip" | "cards"; tab?: string }
 
 export interface CardsBlock {
   kind: "cards"; query: Query; title: string; sub?: string; icon?: "line"; link?: LinkSpec;
@@ -108,10 +151,11 @@ export interface CardsBlock {
   meters?: { label: string; value: string; link?: LinkSpec; hint?: string }[];
   notes?: string[];
   links?: { text: string; link: LinkSpec; when?: string }[];
+  tab?: string;
 }
 
 export interface MetersBlock {
-  kind: "meters"; query: Query; label: string; value: string; text?: string; sub?: string; link?: LinkSpec; tone?: Tone;
+  kind: "meters"; query: Query; label: string; value: string; text?: string; sub?: string; link?: LinkSpec; tone?: Tone; tab?: string;
 }
 
 export interface ChartBlock {
@@ -127,27 +171,64 @@ export interface ChartBlock {
   targets?: { value?: number; field?: string; label: string }[];
   stacked?: boolean | "percent"; horizontal?: boolean; labels?: boolean; curve?: "smooth" | "linear" | "step";
   unit?: string; height?: number;
+  /** The series' colours, in order (else the chart palette's). */
+  colors?: Accent[];
   /** A tapped category opens this (the day's papers). */
   link?: LinkSpec;
   empty?: string;
+  tab?: string;
 }
 
-export interface NotesBlock { kind: "notes"; query: Query; text: string; tone?: Tone; link?: LinkSpec; empty?: string }
-export interface TextBlock { kind: "text"; text: string }
+/** A list of short findings (the day's checks). `lead` = a template written bold before the text (its area); `badge` = the
+ *  field naming each item's level (Blocked, Needs review), which `tone` colours per item (tone `level`). */
+export interface NotesBlock { kind: "notes"; query: Query; text: string; lead?: string; badge?: string; tone?: Tone; link?: LinkSpec; empty?: string;
+  /** How many show on the screen before "Show … more" (5). */
+  shown?: number; tab?: string }
+/** `tab` on any block (#828): the blocks of a section that name a tab show one tab at a time (the screen), each tab's
+ *  blocks under its name in the Excel file. */
+export interface TextBlock { kind: "text"; text: string; tab?: string }
 
-export type Block = TableBlock | TilesBlock | CardsBlock | MetersBlock | ChartBlock | NotesBlock | TextBlock;
-export const BLOCK_KINDS = ["table", "tiles", "cards", "meters", "chart", "notes", "text"] as const;
+/** A level of a tree: its nodes are the rows grouped by `by` under their parent node (#828, the BoM map's look): a title
+ *  and a line under it (templates over the node's first row), a badge (a field's value), the node's colour by `tone` over the badge field (else `by`), up to three
+ *  figures (a field summed over the node's rows) and a link. */
+export interface TreeLevel {
+  by: string; title?: string; sub?: string; badge?: string; tone?: Tone; link?: LinkSpec;
+  stats?: { label: string; value: string; format?: Format }[];
+}
+/** Nodes of nodes, each level folding (the screen) or one outline level (Excel): an order → its components → its parts. */
+export interface TreeBlock { kind: "tree"; id?: string; title?: string; query: Query; levels: TreeLevel[];
+  /** How many levels show open at first (1: the first level's children shown). */
+  open?: number; empty?: string; tab?: string }
+
+export type Block = TableBlock | TilesBlock | CardsBlock | MetersBlock | ChartBlock | NotesBlock | TextBlock | TreeBlock;
+export const BLOCK_KINDS = ["table", "tiles", "cards", "meters", "chart", "notes", "text", "tree"] as const;
 export type BlockKind = Block["kind"];
 
 /** A page's part: a heading over its blocks. `span` = its width in fifths of the page (5, the whole width, when none: two
  *  sections of 3 and 2 stand side by side); `cols` = its blocks side by side (1 to 3; a chart per line is one each). */
-export interface SectionSpec { id?: string; title?: string; note?: string; span?: number; cols?: number; blocks: Block[] }
+export interface SectionSpec { id?: string; title?: string; note?: string; span?: number; cols?: number;
+  /** Drawn inside a card of its own (screen). */
+  frame?: boolean;
+  /** A colour bar before its heading (screen and Excel). */
+  accent?: Accent;
+  blocks: Block[] }
 export interface PageSpec { id: string; title: string; sections: SectionSpec[] }
+
+/** A report's look (#823): the Excel file's font, sizes, colours and row heights; every key optional over the defaults
+ *  (lib/domain/reports/look.ts). Colours are RRGGBB. */
+export interface ReportLook {
+  excel?: Partial<{
+    font: import("./look").LookFont; size: number; titleSize: number; tileSize: number;
+    brand: string; brandDark: string; headInk: string; band: string; zebra: string;
+    rowHeight: number; headHeight: number; wrapAt: number; series: string[];
+  }> & { lines?: Partial<Record<ProductLine, string>> };
+}
 
 export interface ReportSpec {
   v: typeof REPORT_SPEC_V;
   title: string;
   about?: string;
+  look?: ReportLook;
   filters: FilterSpec[];
   pages: PageSpec[];
 }
