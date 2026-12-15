@@ -4,6 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-15 afternoon (dev `37f1d8d`: Log without repetition)
+
+Deploy notes: no migration, no engine change.
+
+### Changed
+- Log without repetition, Beda 15-12 (#836): Recorded lists production and extra work only (the attendance is Log › Attendance); its Day summary popup is gone (Machine output and Attendance show the same); Attendance's Recorded days popup is gone with its whole-day delete (the 30-day strip and the day picker show the recorded days; a stop is deleted on Machine stops).
+
 ## 2026-12-15 afternoon, 14:40 Riyadh (master `4a400a1`, dev `f5adb55`: the Production report's finished look, and every view by definition)
 
 Deploy notes: no migration. After the deploy the production report's new definition goes in through the API (`propose_report`), so the look and the new views (#828) follow it.
@@ -16,7 +23,6 @@ Deploy notes: no migration. After the deploy the production report's new definit
   Deploy notes: migration `20270112090000_drop_capacity` drops `CapItem`, `CapStep`, `CapLabour`, `CapScenario`, `LibFinRate` and five `Machine` columns (approved-destructive, #838): a database backup before the merge into `master`. Engine figures unchanged (the screen lock loses only its Orders rows).
 
 ### Changed
-- Log without repetition, Beda 15-12 (#836): Recorded lists production and extra work only (the attendance is Log › Attendance); its Day summary popup is gone (Machine output and Attendance show the same); Attendance's Recorded days popup is gone with its whole-day delete (the 30-day strip and the day picker show the recorded days; a stop is deleted on Machine stops).
 - The Production report looks finished, Beda 15-12 ("very very bad", both the screen and the Excel; #823): the day's checks are one panel (a count per level, one row per finding with its area bold and its link, the first five shown) and, in Excel, a small table with the level in its colour; Excel is all Calibri, a figure that opens its rows is dark green (no web blue underline), rows are taller and long texts wrap; a line card's counts sit on an even grid; a report's chart has no Export of its own and a narrow chart names its target in its legend; a tiles strip fills the width whatever its count. **The look is in the definition** (ADR 0107 §8): the Excel font, sizes, colours and row heights (`look.excel`), a section's frame and colour bar, tiles as cards and a tile's colour, a chart's series colours (`line` = its line's), compact tables, a column's Excel width, how many findings show: a change of look is an API edit. The Production report's own layout (the 7-day charts in their lines' colours, full-width Daily Report tables) is set through the API after the release.
 
 ## 2026-12-15 afternoon, 14:27 Riyadh (master `af7a2a4`, dev `6d6f18f`: the cutting planner is a separate application)
