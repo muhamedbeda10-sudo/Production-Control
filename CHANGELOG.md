@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-15 evening, 17:30 Riyadh (dev `29670bf`: the redesign of every screen, screens' looks as data, the Parts window fix)
+## 2026-12-15 evening, 17:22 Riyadh (master `c5d9dea`, dev `29670bf`: the redesign of every screen, screens' looks as data, the Parts window fix)
 
 Deploy notes: migration `20270112140000_view_settings` adds the table `ViewSetting` only (nothing dropped or changed). No engine, figure or right changed: the number and screen locks are unchanged.
 
