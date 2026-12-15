@@ -229,12 +229,17 @@ export interface OrderPart { no: number | null; name: string; key: boolean; perU
  *  A component done at every stage is one entry with stage ''. */
 export interface OrderPartsStage { stage: string; plan: number; done: number; left: number; nextUnit: number | null; parts: OrderPart[] }
 export interface OrderPartsComponent { component: string; stages: OrderPartsStage[] }
+/** A TR component its route finishes nowhere (not made here: Mono Frame, Drain Valve): no part of the unit (the MO's
+ *  status leaves it out), shown for information only, its last stage's units (Delivery = supplied per the MTR). */
+export interface OrderPartsOutside { component: string; stage: string; plan: number; done: number }
 /** An MO's components, stages and parts to date, as the Details tab lists them (#390: the Parts window). */
 export interface OrderParts {
   key: string; line: Line; mo: string; soi: string; fgBom: string; month: string; plannedQty: number; status: string;
   /** The order's BoM as the plan writes it (TX: its parts map's and the cutting library's model; LV / MB: ''). */
   bom: string;
   components: OrderPartsComponent[];
+  /** What the unit does not count (information only, #871). */
+  outside: OrderPartsOutside[];
 }
 /** One part-level bucket worked on the report day: its pieces, whole units and loose pieces. */
 export interface PartsProgress {

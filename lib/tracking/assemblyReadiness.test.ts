@@ -6,7 +6,7 @@ import { assemblyReadinessOf, kitBlocker } from "./assemblyReadiness";
 const comp = (component: string, stages: [string, number][], parts: OrderParts["components"][number]["stages"][number]["parts"] = []) =>
   ({ component, stages: stages.map(([stage, done]) => ({ stage, plan: 6, done, left: Math.max(6 - done, 0), nextUnit: null, parts })) });
 const order = (...components: ReturnType<typeof comp>[]): OrderParts =>
-  ({ key: "k", line: "TX", mo: "M", soi: "", fgBom: "", month: "", plannedQty: 6, status: "", bom: "B", components });
+  ({ key: "k", line: "TX", mo: "M", soi: "", fgBom: "", month: "", plannedQty: 6, status: "", bom: "B", components, outside: [] });
 
 describe("brief 09: six sets of Tank, Top Cover, Core Frame, Cable Box", () => {
   it("cutting 6,6,6,5: five sets, Cable Box cutting holds the sixth", () => {

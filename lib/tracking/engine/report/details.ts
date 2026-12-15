@@ -10,6 +10,7 @@ import { PLAN, STAGE_ORDER, type Line } from "../layout";
 import { keyMark } from "./format";
 import { numsOf, mapFor } from "../stages";
 import { nextUnitMarks } from "../../../domain/rules/nextUnit";
+import type { Routing } from "../../../domain/rules/routing";
 import type { OrderStage, Order, PartsMap, Placed, PlanOut, CalcNum, PcsGot, LogView, OrderPart, OrderParts, OrderPartsComponent, OrderPartsStage } from "../types";
 
 const DET_R0 = 4; // the first sheet row of the Details tab's blocks
@@ -27,10 +28,11 @@ export interface DetailsReportDeps extends LogView {
   pmap: Record<string, PartsMap>;
   /** plan tab | stage | component recorded by Parts # on some paper (the part-level buckets), lower case. */
   partStages: Record<string, true>;
+  routing: Routing;
 }
 
 export function detailsReport(ctx: DetailsReportDeps) {
-  const { fgBom, legName, log, logIJ, logX, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, calc, partStages } = ctx;
+  const { fgBom, legName, log, logIJ, logX, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, calc, partStages, routing } = ctx;
   // the same blocks by name (#390: the Parts window), built in the same pass as the tab so the two never differ
   const parts: OrderParts[] = [];
   function detailsTab() {
@@ -60,13 +62,22 @@ export function detailsReport(ctx: DetailsReportDeps) {
         nMO++; at[lc(o.key)] = DET_R0 + out.length; fK = lc(o.key);
         const mon = isNum(o.planMonth) ? monthLabel(o.planMonth) : str(o.planMonth);
         push(['M', o.mo || ('SOI ' + str(o.soi)), blank(o.soi) ? '' : 'SOI ' + str(o.soi), fgBom(o), mon, 'Plan qty ' + fmtInt(o.plannedQty), str(o.status), str(o.product)]); // H: kVA · rating (TX) / product (D202: the MO popup)
-        const typed: OrderParts = { key: str(o.key), line: o.tab, mo: str(o.mo), soi: str(o.soi), fgBom: fgBom(o), bom: o.tab === 'TX' ? trimS(str(col(o.row, PLAN.TX.bom))) : '', month: mon, plannedQty: o.plannedQty, status: str(o.status), components: [] };
+        const typed: OrderParts = { key: str(o.key), line: o.tab, mo: str(o.mo), soi: str(o.soi), fgBom: fgBom(o), bom: o.tab === 'TX' ? trimS(str(col(o.row, PLAN.TX.bom))) : '', month: mon, plannedQty: o.plannedQty, status: str(o.status), components: [], outside: [] };
         parts.push(typed);
         const comps: Record<string, OrderPartsComponent> = {};
+        // a TR component its route finishes nowhere (not made here: Mono Frame, Drain Valve) is no part of the unit (Beda
+        // 05-12, the MO's status reads it so): the tab keeps its rows, the Parts window shows it apart, information only (#871)
+        const inUnit = function (c: OrderStage) { return o.tab !== 'TX' || routing.finishOf('TX', c.part) !== ''; };
         function stageOf(c: OrderStage, allDone: boolean): OrderPartsStage {
+          const st: OrderPartsStage = { stage: allDone ? '' : str(c.stage), plan: c.qty, done: allDone ? c.qty : N(c.pcsToDate), left: allDone ? 0 : Math.max(c.qty - N(c.pcsToDate), 0), nextUnit: !allDone && N(c.pcsToDate) < c.qty ? Math.max(N(c.pcsToDate), 0) + 1 : null, parts: [] };
+          if (!inUnit(c)) { // its last stage alone (Delivery: supplied per the MTR)
+            const was = typed.outside.findIndex(function (x) { return eq(x.component, c.part); });
+            const row = { component: str(c.part), stage: str(c.stage), plan: c.qty, done: N(c.pcsToDate) };
+            if (was < 0) typed.outside.push(row); else typed.outside[was] = row;
+            return st;
+          }
           let comp = comps[lc(str(c.part))];
           if (!comp) typed.components.push(comp = comps[lc(str(c.part))] = { component: str(c.part), stages: [] });
-          const st: OrderPartsStage = { stage: allDone ? '' : str(c.stage), plan: c.qty, done: allDone ? c.qty : N(c.pcsToDate), left: allDone ? 0 : Math.max(c.qty - N(c.pcsToDate), 0), nextUnit: !allDone && N(c.pcsToDate) < c.qty ? Math.max(N(c.pcsToDate), 0) + 1 : null, parts: [] };
           comp.stages.push(st);
           return st;
         }

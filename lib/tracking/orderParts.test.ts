@@ -72,7 +72,7 @@ describe("partsOfMo", () => {
 
 // a block as the engine gives it, small enough to sum by hand
 const block = (mo: string, plan: number, units: number, d1: number, d2: number): OrderParts => ({
-  key: mo, line: "TX", mo, soi: "", fgBom: "FG-1", bom: "B1", month: "Dec", plannedQty: plan, status: "",
+  key: mo, line: "TX", mo, soi: "", fgBom: "FG-1", bom: "B1", month: "Dec", plannedQty: plan, status: "", outside: [],
   components: [{ component: "Core frame", stages: [{ stage: "Cutting", plan, done: units, left: plan - units, nextUnit: units < plan ? units + 1 : null, parts: [
     { no: 1, name: "Leg", key: true, perUnit: 2, needed: plan * 2, done: d1, left: plan * 2 - d1, next: null, missing: false },
     { no: 2, name: "Yoke", key: true, perUnit: 4, needed: plan * 4, done: d2, left: plan * 4 - d2, next: null, missing: false },
@@ -127,5 +127,15 @@ describe("blocksOfBom / bomOfMo", () => {
   it("finds an MO's BoM", () => {
     expect(bomOfMo(rows, tx.mo.toLowerCase())).toBe("B-9");
     expect(bomOfMo(rows, "missing")).toBeNull();
+  });
+});
+
+describe("partsOfBom: what the unit does not count (#871)", () => {
+  it("sums each outside component over the MOs, apart from the stages", () => {
+    const a = { ...block("MO-A", 4, 4, 8, 16), outside: [{ component: "Mono Frame", stage: "Delivery", plan: 4, done: 1 }] };
+    const b = { ...block("MO-B", 6, 1, 5, 6), outside: [{ component: "Mono Frame", stage: "Delivery", plan: 6, done: 0 }] };
+    const t = partsOfBom("B1", [a, b])!;
+    expect(t.outside).toEqual([{ component: "Mono Frame", stage: "Delivery", plan: 10, done: 1 }]);
+    expect(t.components.map((c) => c.component)).toEqual(["Core frame"]);
   });
 });
