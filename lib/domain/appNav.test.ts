@@ -12,7 +12,7 @@ describe("appNav: the approved map (spec #103)", () => {
   it("ADR 0078: offers the owner the two priorities, then Setup, and no assistant", () => {
     expect(pagesOf(owner)).toEqual([
       ["tracking", ["Reports", "Plan Tracker", "Log"]],
-      ["planning", ["Orders", "Plans", "Machine plan", "Capacity"]],
+      ["planning", ["Orders", "Capacity"]],
       ["setup", ["Plant Setup", "Planning library", "Users & Permissions", "Change history"]],
     ]);
   });
@@ -29,13 +29,15 @@ describe("appNav: the approved map (spec #103)", () => {
     expect(views("Plant Setup")).toEqual([]); // one view: the Workers list left in #628 phase 4
     expect(views("Planning library")).toEqual([]); // one view: the planner's Database left with ADR 0043 (#418)
     expect(views("Users & Permissions")).toEqual([]); // Feature flags left the app (Beda 15-12)
-    expect(views("Plans")).toEqual([]);
   });
 
-  it("opens Plans as Planning's main page", () => {
+  it("ADR 0110: opens Orders as Planning's main page; the planner's pages are not in the app", () => {
     const nav = appNav({ ...owner, perms: ["welding.edit"] }, at("/tracker"));
-    expect(nav.find((s) => s.id === "planning")!.pages.find((p) => p.main)?.label).toBe("Plans");
+    expect(nav.find((s) => s.id === "planning")!.pages.find((p) => p.main)?.label).toBe("Orders");
     expect(nav.map((s) => s.id)).not.toContain("floor" as string);
+    const labels = navSearchPages(nav).map((p) => p.label);
+    for (const gone of ["Plans", "New plan", "Manual plan", "Free nesting", "Machine plan"]) expect(labels).not.toContain(gone);
+    expect(navHere(appNav(owner, at("/planner")))).toBeNull();
   });
 });
 
@@ -64,12 +66,12 @@ describe("appNav: what an account may open", () => {
     // Planning's library is open to whoever opens Planning (ADR 0043)
     expect(admin.pages.map((p) => p.label)).toEqual(["Plant Setup", "Planning library"]);
     expect(admin.pages.find((p) => p.label === "Planning library")!.views).toEqual([]);
-    expect(nav.find((s) => s.id === "planning")!.pages.map((p) => p.label)).toEqual(["Plans", "Machine plan", "Capacity"]);
+    expect(nav.find((s) => s.id === "planning")!.pages.map((p) => p.label)).toEqual(["Capacity"]);
   });
 
-  it("with Planning closed to the account, its pages are gone", () => {
-    const nav = appNav({ ...owner, canSee: hiding("/planner", "/admin/library") }, at("/tracker"));
-    expect(nav.find((s) => s.id === "planning")!.pages.map((p) => p.label)).toEqual(["Orders", "Machine plan", "Capacity"]);
+  it("with the Planning library closed to the account, its page is gone", () => {
+    const nav = appNav({ ...owner, canSee: hiding("/admin/library") }, at("/tracker"));
+    expect(nav.find((s) => s.id === "planning")!.pages.map((p) => p.label)).toEqual(["Orders", "Capacity"]);
     expect(nav.find((s) => s.id === "setup")!.pages.map((p) => p.label)).toEqual(["Plant Setup", "Users & Permissions", "Change history"]);
   });
 });
@@ -92,10 +94,7 @@ describe("navHere: the section, page and view of an address", () => {
     expect(here(at("/admin/plant"))).toEqual(["setup", "Plant Setup", null]);
   });
 
-  it("reads the planner's page from the frame's address", () => {
-    expect(here(at("/planner"))).toEqual(["planning", "Plans", null]);
-    expect(here(at("/planner", { search: "p=/planning/new/" }))).toEqual(["planning", "Plans", null]);
-    expect(here(at("/planner", { search: "p=/planning/plans/view/%3Fpath%3Dx" }))).toEqual(["planning", "Plans", null]);
+  it("lights the Planning library", () => {
     expect(here(at("/admin/library"))?.slice(0, 2)).toEqual(["setup", "Planning library"]);
   });
 
@@ -126,11 +125,6 @@ describe("navSearchPages: every page and view by a name of its own", () => {
   const hrefOf = (label: string) => found.find((p) => p.label === label)?.href;
 
   it("finds what the menu no longer lists", () => {
-    expect(hrefOf("New plan")).toBe("/planner?p=%2Fplanning%2Fnew%2F");
-    // D124 (Planning-) the manual plan method: New plan opened on Manual
-    expect(hrefOf("Manual plan")).toBe("/planner?p=%2Fplanning%2Fnew%2F%3Fmethod%3Dmanual");
-    // #378 free nesting: a free list of parts nested without a plan
-    expect(hrefOf("Free nesting")).toBe("/planner?p=%2Fplanning%2Ffree-nest%2F");
     expect(hrefOf("Machine stops")).toBe("/shifts?view=downtime");
     expect(hrefOf("Closed dashboard")).toBe("/dashboards/closeout");
     expect(hrefOf("Machine output")).toBe("/log/machines");

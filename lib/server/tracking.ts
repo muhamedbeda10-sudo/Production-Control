@@ -14,17 +14,16 @@ import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf, toISODate } from "@/lib/domain/dates";
-import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, moKey, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, type WeekBacklogLine, weeklyPlanLines, RISK_WORKDAYS, workdayIntl, mtrDetailsOf, MTR_COLS } from "@/lib/tracking/engine";
+import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, moKey, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, weeklyPlanLines, RISK_WORKDAYS, workdayIntl, mtrDetailsOf, MTR_COLS } from "@/lib/tracking/engine";
 import { dashView, type DashLineView } from "@/lib/tracking/dashboard";
 import { orderDuesOf, type OrderDue } from "@/lib/tracking/bomMap";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
-import { cuttingOrders, type CuttingOrder } from "@/lib/tracking/cuttingOrders";
 import { APP_ROW0, TYPED_NOTE, attendanceDeptNames, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
 import { assemblyReadinessOf, type AssemblyReadiness } from "@/lib/tracking/assemblyReadiness";
 import { dueDays, lineDeliveryOf, receivedKey, weekDueLines, type LineDelivery } from "@/lib/tracking/deliveryKpis";
 import { notSuppliedOf, type NotSupplied } from "@/lib/tracking/notSupplied";
 import { expectedPapers, namesOrder, noAttendanceOf, overPlanOf, stageWarnings, type IntakeStageChecks, type PaperChip } from "@/lib/tracking/paperChecks";
-import { engineWeeklyTracker, weekAddedBacklog } from "@/lib/tracking/engineWeekly";
+import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import { attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, toDateDay, trTrackerRows, txShotPlacement, type AttHistoryDay, type EngineAttRow, type ShotBlast } from "@/lib/tracking/oldTracker";
 import { engineAllocation, traceEntries, type EngineAllocation, type TraceEntry } from "@/lib/tracking/placedLog";
@@ -882,13 +881,6 @@ export async function engineWeekly(week: number | null, asOf?: string): Promise<
   return w.planNo === null ? null : w;
 }
 
-/** The TR backlog to cut the engine adds to weekly sheet `week` (ADR 0049): what earlier sheets dated, is not cut and
- *  the sheet forgot to carry; the planner's weekly plan feed takes it as balance (ADR 0052). Empty without inputs. */
-export async function engineWeekBacklog(week: number): Promise<WeekBacklogLine[]> {
-  const [held, t] = await Promise.all([inputsInForce(), engineTracker()]);
-  return held && t ? weekAddedBacklog(weeklyPlanLines(held.inp.weekly), t.tr, week, "cut") : [];
-}
-
 /** Each open MO's one due day (the engine's `dueDay`, #628 phase 2: the day Delayed and at risk judge it on), ISO, by
  *  `moKey`; the earliest of an MO on two plan rows. As of today on the factory clock, as `engineDeliveryRisk`. */
 export async function engineDueDays(now = new Date()): Promise<Map<string, string>> {
@@ -1049,13 +1041,6 @@ export async function engineBomParts(line: ProductLine, bom: string): Promise<{ 
   if (!t) return null;
   const blocks = blocksOfBom(t.parts, line, bom, lineRows(t, line));
   return { total: partsOfBom(bom, blocks), blocks, countedTo: t.countedTo };
-}
-
-/** The TR plan orders still to cut, for Free nesting from orders (#392): every one (no `mos`), or the picked MOs with
- *  their part # lines and drawings. Null while the papers are not loaded. */
-export async function engineCuttingOrders(mos?: readonly string[]): Promise<{ orders: CuttingOrder[]; countedTo: string | null } | null> {
-  const t = await engineTracker();
-  return t && { orders: cuttingOrders(t.parts, t.pmap, mos), countedTo: t.countedTo };
 }
 
 /** Trace's lines of some orders of one side (upper-case MOs): the papers the engine placed on them (the transformers'

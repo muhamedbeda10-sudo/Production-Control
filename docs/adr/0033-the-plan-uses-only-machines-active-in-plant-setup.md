@@ -1,6 +1,6 @@
 # The plan puts work only on the machines active in Plant setup
 
-Review 10-12, PLN-3 (#256). Builds on ADR 0014 (Plant setup owns the machine list).
+Review 10-12, PLN-3 (#256). Builds on the planner's machine list (then Plant setup's; since ADR 0110 the planner's own `02_Machines/machines.csv`, its `active` column).
 
 The plan build had its machines written in (Bodor 1 and 2, Hegstar, Saw, Fin machine): a machine switched off in Plant setup still got half the nests, and the only sign was Capacity 0. Now the planner reads Plant setup fresh at every build and passes each plan code's active flag to the engine (`PLAN_MACHINES`, kept in the build folder as `machines.json` and in its build record):
 

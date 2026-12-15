@@ -1,10 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { PLANNER_FILES, libTable } from "@/lib/domain/planLibrary";
+import { libTable } from "@/lib/domain/planLibrary";
 
-// ADR 0043 (#418): the migration seeds the planning library from the planner's files; read back from PostgreSQL and
-// written as files they are the files, byte for byte, and each table holds as many rows as its file.
+// ADR 0043 (#418): the planning library's tables in PostgreSQL, changed through review then Confirm.
 // Runs only with TRACKING_TEST_DATABASE_URL set to a migrated database (it only reads): skipped otherwise.
 const URL = process.env.TRACKING_TEST_DATABASE_URL;
 vi.mock("server-only", () => ({}));
@@ -18,14 +15,6 @@ describe.skipIf(!URL)("the planning library in the database (#418)", () => {
     db = (await import("@/lib/db")).prisma;
   });
   afterAll(async () => { await db?.$disconnect(); });
-
-  it("holds every file's rows and gives each file back as it is", async () => {
-    const files = await L.libraryFiles();
-    for (const spec of PLANNER_FILES) {
-      const text = readFileSync(join(process.cwd(), "planner", spec.file), "utf8");
-      expect(files[spec.file], spec.file).toBe(text);
-    }
-  });
 
   it("changes a row only after review, refuses a stale or bad one, and adds and deletes", async () => {
     const view = await L.libraryView("finRates", null);
@@ -74,7 +63,7 @@ describe.skipIf(!URL)("the planning library in the database (#418)", () => {
       const add = { model: BOM, mode: "add" as const, rows: [part("Base", "TN", "3"), part("Lug", "TC", "10")] };
       const review = await L.reviewLibraryParts(add);
       expect(review.rows.map((r) => [r[0], r[1]])).toEqual([[`${BOM}-TN-001`, BOM], [`${BOM}-TC-001`, BOM]]);
-      expect(review.warnings).toEqual([`${BOM} is not in Models (BOM): the planner plans no order of it until it is.`]);
+      expect(review.warnings).toEqual([`${BOM} is not in Models (BOM): add it there too.`]);
       const audited = await db.auditLog.count({ where: { table: "LibCutPart" } });
       await L.saveLibraryParts(add, review.sig);
       expect((await db.libCutPart.findMany({ where: { modelId: BOM }, orderBy: { ord: "asc" } })).map((r) => r.partId)).toEqual([`${BOM}-TN-001`, `${BOM}-TC-001`]);
@@ -119,12 +108,10 @@ describe.skipIf(!URL)("the planning library in the database (#418)", () => {
       const view = await L.libraryView("deptPapers", null);
       const mine = view.rows.find((r) => r.cells[0] === DEPT)!;
       expect(mine.cells).toEqual([DEPT, "TX", "yes", "no"]);
-      expect(view.file).toBeNull();
+      expect(view.group).toBe("settings");
       await expect(L.reviewLibraryChange({ table: "deptPapers", key: null, version: null, cells: [DEPT, "TX", "no", "yes"] })).rejects.toThrow(/already in Expected papers/);
       await L.saveLibraryChange({ table: "deptPapers", key: mine.key, version: mine.version, cells: [DEPT, "TX", "yes", "yes"] });
       expect(await db.plantDeptPaper.count({ where: { deptId: dept.id, nightPaper: true } })).toBe(1);
-      // none of them is a planner file
-      expect(Object.keys(await L.libraryFiles())).not.toContain(null);
     } finally {
       await db.plantDept.deleteMany({ where: { name: DEPT } });
     }

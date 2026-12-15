@@ -117,7 +117,7 @@ export const getWipAging: ReadTool<LineInput> = {
 export const getAlerts: ReadTool<Record<string, never>> = {
   kind: "read", name: "get_alerts", title: "Reading today's alerts", access: "report.read",
   description:
-    "Today's alerts, ready to send on (#628 phase 5; the app has no inbox: Hermes sends them to the person on WhatsApp at 07:00 Riyadh): each watch with something to say (orders at risk of missing their due day, started work that stopped, transformer orders finished but not all on the MTR), on Saturdays last week's summary and on Thursdays the week so far with each TR laser's use and the plate the plans still need. Each alert = tag, title, kind (alert | report) and markdown, for the lines and screens this account sees. dayOff = true and no alerts on a factory day off (or before anything is recorded). The missing papers are not here: at 10:00 read get_missing_papers. The app keeps no record of what was sent: send once a day.",
+    "Today's alerts, ready to send on (#628 phase 5; the app has no inbox: Hermes sends them to the person on WhatsApp at 07:00 Riyadh): each watch with something to say (orders at risk of missing their due day, started work that stopped, transformer orders finished but not all on the MTR), on Saturdays last week's summary. Each alert = tag, title, kind (alert | report) and markdown, for the lines and screens this account sees. dayOff = true and no alerts on a factory day off (or before anything is recorded). The missing papers are not here: at 10:00 read get_missing_papers. The app keeps no record of what was sent: send once a day.",
   schema: { type: "object", additionalProperties: false, properties: {} },
   run: guarded(async (_i, ctx) => {
     const alerts = await alertsOf(ctx.hidden, ctx.now);

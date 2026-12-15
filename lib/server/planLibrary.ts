@@ -3,15 +3,14 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { UserError } from "@/lib/server/errors";
 import {
-  PLANNER_FILES, cellsOf, keyOf, libTable, relOf, numberParts, rowOfCells, toCsv, unknownModels,
-  type LibCellKind, type LibRow, type LibTableId, type LibTableSpec,
+  cellsOf, keyOf, libTable, relOf, numberParts, rowOfCells, unknownModels,
+  type LibCellKind, type LibGroup, type LibRow, type LibTableId, type LibTableSpec,
 } from "@/lib/domain/planLibrary";
 import type { LibraryChangeInput, LibraryPartsInput } from "@/lib/schemas/planLibrary";
 import { TEMPORARY_MAP, type GapTab } from "@/lib/domain/gaps";
 
-// The planning library as the app keeps it (ADR 0043, #418): a table's rows in the file's order, the tables as the
-// planner's files (GET /api/planning/library), and Admin › Planning library's reads and changes (each reviewed, then
-// confirmed; the audit triggers keep who, when, old and new in Change history). The factory's settings tables (ADR 0083)
+// The planning library as the app keeps it (ADR 0043, #418; the planner keeps its own copy, ADR 0110): a table's rows in
+// their order, and Admin › Planning library's reads and changes (each reviewed, then confirmed; the audit triggers keep who, when, old and new in Change history). The factory's settings tables (ADR 0083)
 // are read and changed the same way; a change to one moves the engine's inputs stamp (their trigger), so it counts at once.
 
 type Delegate = {
@@ -27,7 +26,6 @@ const DELEGATE: Record<LibTableSpec["model"], Delegate> = {
   LibModel: prisma.libModel as unknown as Delegate,
   LibCutPart: prisma.libCutPart as unknown as Delegate,
   LibGap: prisma.libGap as unknown as Delegate,
-  LibLaserCutParam: prisma.libLaserCutParam as unknown as Delegate,
   LibFinRate: prisma.libFinRate as unknown as Delegate,
   PlantDept: prisma.plantDept as unknown as Delegate,
   PlantDeptPaper: prisma.plantDeptPaper as unknown as Delegate,
@@ -50,22 +48,16 @@ const INCLUDE = (spec: LibTableSpec) => {
   return refs.length ? { include: Object.fromEntries(refs.map((c) => [relOf(c), { select: { name: true } }])) } : {};
 };
 
-/** A table's rows, in the file's order. */
+/** A table's rows, in their order. */
 export const libraryRows = (spec: LibTableSpec, where: object = {}): Promise<LibRow[]> =>
   DELEGATE[spec.model].findMany({ where, orderBy: ORDER(spec), ...INCLUDE(spec) });
-
-/** Every planner table as the planner's file: { file: csv text } (the factory's settings have none). */
-export async function libraryFiles(): Promise<Record<string, string>> {
-  const files = await Promise.all(PLANNER_FILES.map(async (s) => [s.file, toCsv(s, await libraryRows(s))] as const));
-  return Object.fromEntries(files);
-}
 
 export interface LibraryRowView { key: string; version: string; cells: string[]; unknownModel: boolean }
 export interface LibraryView {
   table: LibTableId;
   title: string;
-  /** The planner's file; null: a factory setting the engine reads. */
-  file: string | null;
+  /** The BoM tables, or a factory setting the engine reads. */
+  group: LibGroup;
   /** The column that names a row (not changed once the row is there), null: rows are their place. */
   keyHeader: string | null;
   columns: { header: string; kind: LibCellKind; required: boolean; oneOf: readonly string[] | null }[];
@@ -105,7 +97,7 @@ function viewOf(spec: LibTableSpec, rows: readonly LibRow[], o: { models: string
   const keyCol = spec.columns.find((c) => c.field === spec.key) ?? null;
   const bad = new Set(o.unknown);
   return {
-    table: spec.id, title: spec.title, file: spec.file, keyHeader: keyCol?.header ?? null,
+    table: spec.id, title: spec.title, group: spec.group, keyHeader: keyCol?.header ?? null,
     columns: spec.columns.map((c) => ({ header: c.header, kind: c.kind, required: !!c.required, oneOf: c.oneOf ?? null })),
     models: o.models, model: o.model,
     rows: rows.map((r) => ({ key: keyOf(spec, r), version: (r.updatedAt as Date).toISOString(), cells: cellsOf(spec, r), unknownModel: bad.has(String(r.modelId)) })),
@@ -157,7 +149,7 @@ async function check(input: LibraryChangeInput) {
     throw new UserError(`${row[spec.key]} is already in ${spec.title}.`, "invalid");
   }
   if (spec.unique) {
-    // another row holding the same values in the fields that name a row (a laser + material + thickness)
+    // another row holding the same values in the fields that name a row (a department + line)
     const same = await d.findMany({ where: Object.fromEntries(spec.unique.map((f) => [f, row[f]])) });
     if (same.some((r) => r.id !== was?.id)) {
       throw new UserError(`${spec.unique.map((f) => shown[f]).join(" ")} is already in ${spec.title}: change that row instead.`, "invalid");
@@ -167,14 +159,9 @@ async function check(input: LibraryChangeInput) {
 }
 
 const warningsOf = async (spec: LibTableSpec, row: LibRow | null): Promise<string[]> => {
-  if (row && spec.machineField) {
-    const code = String(row[spec.machineField]);
-    const machine = await prisma.machine.findFirst({ where: { planCode: code }, select: { id: true } });
-    return machine ? [] : [`${code} is not a machine's plan code in Plant setup: the planner reads these parameters for no machine until it is.`];
-  }
   if (!row || !spec.byModel || row.modelId === "ALL") return [];
   const known = await prisma.libModel.findUnique({ where: { modelId: String(row.modelId) }, select: { modelId: true } });
-  return known ? [] : [`${row.modelId} is not in Models (BOM): the planner plans no order of it until it is.`];
+  return known ? [] : [`${row.modelId} is not in Models (BOM): add it there too.`];
 };
 
 /** A row as a change starts from it: its version and its cells in the columns' order (null: not in the table). */
@@ -275,7 +262,7 @@ export async function reviewLibraryParts(input: LibraryPartsInput): Promise<Libr
   const { model, cells, had } = await checkParts(input);
   const known = await prisma.libModel.findUnique({ where: { modelId: model }, select: { modelId: true } });
   const warnings = [
-    ...(known ? [] : [`${model} is not in Models (BOM): the planner plans no order of it until it is.`]),
+    ...(known ? [] : [`${model} is not in Models (BOM): add it there too.`]),
     ...(input.mode === "replace" && had.length ? [`The ${had.length} parts ${model} has now are taken out and these put in their place.`] : []),
   ];
   return { model, rows: cells, had: had.length, warnings, sig: sigOf(had) };

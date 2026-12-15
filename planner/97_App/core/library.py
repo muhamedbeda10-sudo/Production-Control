@@ -32,6 +32,38 @@ def get_table(cfg, tid):
     raise KeyError(tid)
 
 
+def _mm(cell):
+    """a figure of the machines file: a number, or None for a blank cell"""
+    cell = (cell or '').strip()
+    return float(cell) if cell else None
+
+
+def _thk_range(cell):
+    """the thickness range a machine cuts, as the machines file writes it ('1-5', '>=1', '<=5', blank) -> [thinnest,
+    thickest], None = that end is open"""
+    cell = (cell or '').replace(' ', '')
+    if cell.startswith('>='):
+        return [_mm(cell[2:]), None]
+    if cell.startswith('<='):
+        return [None, _mm(cell[2:])]
+    lo, _, hi = cell.partition('-')
+    return [_mm(lo), _mm(hi)] if hi else [None, None]
+
+
+def plan_machines(root=None):
+    """ADR 0110: the planner is a separate application with its own data; a build reads each machine from its own
+    02_Machines/machines.csv as it once read Production Control's Plant setup (#256, #492, #493, #526): {machine_id:
+    {active, thk: [thinnest, thickest] mm, None = open, speed: its cutting speed setting in % (None = 100), handling: its
+    minutes a 1220 x 2440 sheet (None = none)}}; None when the file names no machine (every machine, no limits)"""
+    from . import db
+    _, rows = read_csv(os.path.join(root or db.library_root(), '02_Machines', 'machines.csv'))
+    out = {(r.get('machine_id') or '').strip(): dict(active=(r.get('active') or 'yes').strip().lower() != 'no',
+                                                     thk=_thk_range(r.get('thickness_range_mm')), speed=_mm(r.get('speed_pct')),
+                                                     handling=_mm(r.get('handling_min_sheet'))) for r in rows}
+    out.pop('', None)
+    return out or None
+
+
 def model_ids(cfg):
     _, rows = read_csv(os.path.join(cfg['library_root'], '10_TX_Library/tx_models.csv'))
     return {r['model_id']: r for r in rows}

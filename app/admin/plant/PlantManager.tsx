@@ -8,7 +8,6 @@ import { PageHead } from "@/components/ui";
 import { Button, EmptyState, Field, Input, Kpi, KpiStrip, Note, Select, Checkbox } from "@/components/primitives";
 import { Badge, IconTag } from "@/components/Badge";
 import { SHOP_LABEL, SHOP_LINES } from "@/lib/domain/lines";
-import { formatFigure } from "@/lib/domain/format";
 import {
   PLANT_CENTERS, PLANT_CENTER_LABEL, PLANT_DEPTS, PLANT_DEPT_LABEL, isPlantDept, parsePlantLines, placeLabel, plantLinesLabel, type PlantDept,
 } from "@/lib/domain/plant";
@@ -178,7 +177,6 @@ function MachineForm({ machine, centers, sites, defaultCenterId, onClose }: {
       {machine && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="code-chip">{machine.code}</span>
-          {machine.planCode && <Badge tone="info" className="ltr" title="The cutting-plan library's code for it">plan {machine.planCode}</Badge>}
           {!machine.active && <IconTag kind="inactive" label="Deactivated" />}
           <StateButtons
             active={machine.active} pending={state.pending}
@@ -210,26 +208,9 @@ function MachineForm({ machine, centers, sites, defaultCenterId, onClose }: {
             </Field>
           </div>
         </ModalSection>
-        <ModalSection title="What a plan puts on it" hint="The plan code is the cutting-plan library's id for the machine (BOD1, PUN4, HEG). Thickness blank = not limited. Cutting speed = the share of its parameter speed a laser really cuts at (35); blank = 100. Handling = a laser's minutes to load, unload and handle one 1220 × 2440 sheet; blank = none.">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Field layout="block" label="Plan code"><Input name="planCode" defaultValue={machine?.planCode ?? ""} placeholder="BOD1" className="ltr" /></Field>
-            <Field layout="block" label="Thinnest (mm)"><Input name="thkMinMm" inputMode="decimal" defaultValue={machine?.thkMinMm ?? ""} placeholder="1" className="ltr tabnum" /></Field>
-            <Field layout="block" label="Thickest (mm)"><Input name="thkMaxMm" inputMode="decimal" defaultValue={machine?.thkMaxMm ?? ""} placeholder="16" className="ltr tabnum" /></Field>
-            <Field layout="block" label="Cutting speed (%)"><Input name="cutSpeedPct" inputMode="decimal" defaultValue={machine?.cutSpeedPct ?? ""} placeholder="100" className="ltr tabnum" /></Field>
-            <Field layout="block" label="Handling (min / sheet)"><Input name="handlingMinPerSheet" inputMode="decimal" defaultValue={machine?.handlingMinPerSheet ?? ""} placeholder="none" className="ltr tabnum" /></Field>
-          </div>
-          <div className="mt-3"><LineChecks value={machine?.productLines ?? "TR,LV"} disabled={save.pending} /></div>
+        <ModalSection title="What it works for">
+          <LineChecks value={machine?.productLines ?? "TR,LV"} disabled={save.pending} />
           <div className="mt-3"><Field layout="block" label="Note (optional)"><Input name="note" defaultValue={machine?.note ?? ""} /></Field></div>
-        </ModalSection>
-        <ModalSection title="Its rate" hint="What it makes a day, as the plant states it (45-50). The planner reads it; its hours a day come from the shifts on Capacity.">
-          <div className="grid grid-cols-1 sm:grid-cols-[6rem_1fr] gap-3">
-            <Field layout="block" label="Rate"><Input name="rate" defaultValue={machine?.rate ?? ""} placeholder="45-50" className="ltr tabnum" /></Field>
-            <Field layout="block" label="In"><Input name="rateUnit" defaultValue={machine?.rateUnit ?? ""} placeholder="frame sets/day" /></Field>
-          </div>
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-[1fr_10rem] gap-3">
-            <Field layout="block" label="Where it comes from"><Input name="rateSource" defaultValue={machine?.rateSource ?? ""} placeholder="Daily reports 23-29 Nov" /></Field>
-            <Field layout="block" label="How sure"><Input name="rateConfidence" defaultValue={machine?.rateConfidence ?? ""} placeholder="Medium" /></Field>
-          </div>
         </ModalSection>
         <div className="modal-actions">
           <Note msg={save.msg} />
@@ -243,22 +224,13 @@ function MachineForm({ machine, centers, sites, defaultCenterId, onClose }: {
 
 // ---- the page ----
 
-const thkText = (m: MachineDTO) => (m.thkMinMm === null && m.thkMaxMm === null ? "" : `${m.thkMinMm ?? "…"}–${m.thkMaxMm ?? "…"} mm`);
-const planFiguresText = (m: MachineDTO) => [
-  m.cutSpeedPct === null ? "" : `speed ${formatFigure(m.cutSpeedPct, 1)}%`,
-  m.handlingMinPerSheet === null ? "" : `handling ${formatFigure(m.handlingMinPerSheet, 1)} min/sheet`,
-].filter(Boolean).join(" · ");
-
 function MachineRow({ m, onOpen }: { m: MachineDTO; onOpen: () => void }) {
   return (
     <li>
       <button type="button" onClick={onOpen} className={`col-row ${m.active ? "" : "opacity-50"}`} title={m.active ? "Open" : "Deactivated — open to edit or reactivate"}>
-        <span className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate font-semibold text-sm leading-tight">{m.name}</span>
-          {m.planCode && <Badge tone="info" className="ltr">{m.planCode}</Badge>}
-        </span>
+        <span className="block truncate font-semibold text-sm leading-tight">{m.name}</span>
         <span className="block text-xs text-muted ltr tabnum">
-          {[m.code, thkText(m), planFiguresText(m), parsePlantLines(m.productLines).length === 1 ? SHOP_LABEL[parsePlantLines(m.productLines)[0]] : ""].filter(Boolean).join(" · ")}
+          {[m.code, parsePlantLines(m.productLines).length === 1 ? SHOP_LABEL[parsePlantLines(m.productLines)[0]] : ""].filter(Boolean).join(" · ")}
         </span>
       </button>
     </li>
@@ -284,7 +256,6 @@ export function PlantManager({ data, shiftHours }: { data: PlantData; /** What t
   }, [machines]);
   const unplaced = byCenter.get(null) ?? [];
   const activeMachines = machines.filter((m) => m.active);
-  const noPlanCode = activeMachines.filter((m) => m.dept === "Cut" && !m.planCode).length;
   const machine = open?.kind === "machine" && open.machineId !== null ? machines.find((m) => m.id === open.machineId) ?? null : null;
   const siteOrder = [...sites].sort((a, b) => Number(b.active) - Number(a.active) || a.sortOrder - b.sortOrder);
 
@@ -310,7 +281,6 @@ export function PlantManager({ data, shiftHours }: { data: PlantData; /** What t
         <Kpi label="Places" value={sites.filter((s) => s.active).length} sub={`${sites.length - sites.filter((s) => s.active).length} deactivated`} />
         <Kpi label="Work centres" value={centers.filter((c) => c.active).length} sub={`${PLANT_DEPTS.filter((d) => centers.some((c) => c.active && c.dept === d)).length} departments`} />
         <Kpi label="Machines" value={activeMachines.length} sub={`${machines.length - activeMachines.length} deactivated`} />
-        <Kpi label="No plan code" value={noPlanCode} tone={noPlanCode ? "text-warn-fg" : ""} sub="fabrication machines a plan cannot reach by code yet" />
       </KpiStrip>
       {shiftHours}
 

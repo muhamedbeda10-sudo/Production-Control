@@ -72,9 +72,9 @@ export const ACCESS_AREAS: AccessArea[] = [
   {
     id: "planning",
     title: "Planning",
-    hint: "The cutting-plan app inside this one: the week's plan built, nested and accepted — then on the machines, ticked as it is cut.",
-    see: [s("planning", "Planning"), s("cutplan", "Machine plan"), s("capacity", "Capacity")],
-    edit: [s("planning.use", "Open Planning — build, nest and accept plans"), s("cutplan.import", "Machine plan — bring in & close"), s("capacity.manage", "Capacity — edit the setup & save simulations"), s("planLibrary.edit", "Planning library — edit")],
+    hint: "What the plant can make a day, and the Planning library (the BoM tables, the factory settings and the parts maps). The cutting planner is a separate application (ADR 0110).",
+    see: [s("planning", "Planning library"), s("capacity", "Capacity")],
+    edit: [s("capacity.manage", "Capacity — edit the setup & save simulations"), s("planLibrary.edit", "Planning library — edit")],
   },
   {
     id: "admin",
