@@ -40,7 +40,7 @@ export function Badge({
   children: ReactNode;
 }) {
   return (
-    <span className={`pill ${TONE_CLASS[tone]} max-w-full ${className}`} title={title}>
+    <span className={`pill ${TONE_CLASS[tone]} max-w-full ${className}`} title={title} data-badge>
       {icon && <span className="shrink-0 inline-flex" aria-hidden>{icon}</span>}
       <span className="truncate">{children}</span>
     </span>

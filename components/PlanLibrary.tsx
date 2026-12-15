@@ -9,7 +9,8 @@ import dynamic from "next/dynamic";
 import { History, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button, IconButton, Note, Segmented, Tabs, type TabItem } from "@/components/primitives";
 import { FilterBar, FilterSelect, SearchBox, useSavedFilter } from "@/components/FilterControls";
-import { EmptyRow, TableFrame } from "@/components/DataTable";
+import { ColTh, EmptyRow, TableFrame, useSheet } from "@/components/DataTable";
+import type { SheetCols } from "@/lib/domain/sheet";
 import { Badge } from "@/components/Badge";
 import type { RowChange } from "@/components/PlanLibraryRowModal";
 import { LIB_TABLES, groupOf, libTable, type LibGroup, type LibTableId } from "@/lib/domain/planLibrary";
@@ -89,15 +90,20 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
 }
 
 /** Gaps › Parts maps: the parts check of one line's active BoMs, critical first, each with the screen that fixes it. */
+/** The gaps' heads sort and filter (Beda 15-12: every table filters from its column heads). */
+const GAP_COLS: SheetCols<PartsGap> = { severity: (g) => (g.critical ? "Critical" : "Review"), map: (g) => g.map, kind: (g) => g.label, what: (g) => g.what, fix: (g) => g.fix };
+
 function MapGaps({ line, found, busy, onLine }: { line: ProductLine; found: { boms: number; gaps: PartsGap[] } | null; busy: boolean; onLine: (l: ProductLine) => void }) {
   const [q, setQ] = useSavedFilter("library.q");
   const [kind, setKind] = useSavedFilter("library.kind");
   const all = useMemo(() => found?.gaps ?? [], [found]);
   const kinds = useMemo(() => [...new Set(all.map((g) => g.label))].map((k) => ({ value: k, label: k })), [all]);
-  const rows = useMemo(() => {
+  const narrowed = useMemo(() => {
     const words = q.trim().toLowerCase();
     return all.filter((g) => (!kind || g.label === kind) && (!words || [g.map ?? "", g.what, g.fix].some((t) => t.toLowerCase().includes(words))));
   }, [all, q, kind]);
+  const sheet = useSheet(narrowed, GAP_COLS);
+  const rows = sheet.rows;
   return (
     <section className="space-y-2" aria-busy={busy}>
       <FilterBar count={rows.length} total={all.length} onReset={() => { setQ(""); setKind(""); }} hasActive={!!q || !!kind}
@@ -107,21 +113,21 @@ function MapGaps({ line, found, busy, onLine }: { line: ProductLine; found: { bo
       <p className="text-sm text-muted">
         {found ? `${found.boms} active BoM${found.boms === 1 ? "" : "s"} checked (an open MO on the plans or the weekly sheet in force), now.` : "The papers are not loaded yet: nothing to check."}
       </p>
-      <TableFrame card className="max-h-[70vh] overflow-auto">
-        <table className="w-full text-sm border-collapse">
+      <TableFrame card className="max-h-[70vh] overflow-auto" sheet={sheet}>
+        <table className="erp-table grid-lines log-table w-full border-collapse">
           <thead className="sticky top-0 z-10">
-            <tr>{["Severity", "BoM / map", "Kind", "What", "Fix"].map((h) => <th key={h} className="px-3 py-2 whitespace-nowrap">{h}</th>)}<th className="px-3 py-2"><span className="sr-only">Open</span></th></tr>
+            <tr><ColTh col="severity" name="Severity" /><ColTh col="map" name="BoM / map" /><ColTh col="kind" name="Kind" /><ColTh col="what" name="What" /><ColTh col="fix" name="Fix" /><th><span className="sr-only">Open</span></th></tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <EmptyRow span={6}>{all.length ? "No gap matches the filters." : "No gaps: every active BoM has a full map."}</EmptyRow>}
+            {narrowed.length === 0 && <EmptyRow span={6}>{all.length ? "No gap matches the filters." : "No gaps: every active BoM has a full map."}</EmptyRow>}
             {rows.map((g, i) => (
-              <tr key={i} className="border-t border-border/40">
-                <td className="px-3 py-1.5"><Badge tone={g.critical ? "danger" : "warning"}>{g.critical ? "Critical" : "Review"}</Badge></td>
-                <td className="px-3 py-1.5 whitespace-nowrap">{g.map ?? "—"}</td>
-                <td className="px-3 py-1.5 whitespace-nowrap">{g.label}</td>
-                <td className="px-3 py-1.5 log-wrap">{g.what}</td>
-                <td className="px-3 py-1.5 log-wrap text-muted">{g.fix}</td>
-                <td className="px-2 py-1"><Link prefetch={false} className="btn btn-ghost btn-sm" href={g.href}>Open</Link></td>
+              <tr key={i}>
+                <td><Badge tone={g.critical ? "danger" : "warning"}>{g.critical ? "Critical" : "Review"}</Badge></td>
+                <td className="log-code">{g.map ?? "—"}</td>
+                <td>{g.label}</td>
+                <td className="log-wrap">{g.what}</td>
+                <td className="log-wrap text-muted">{g.fix}</td>
+                <td><Link prefetch={false} className="btn btn-ghost btn-sm" href={g.href}>Open</Link></td>
               </tr>
             ))}
           </tbody>
@@ -151,6 +157,9 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
     return words ? picked.filter((r) => r.cells.some((c) => c.toLowerCase().includes(words))) : picked;
   }, [view.rows, q, pick, pickAt]);
   const modelFilter = !!byModel && !!view.model;
+  // every head sorts and filters its column (Beda 15-12)
+  const cols = useMemo<SheetCols<LibraryRowView>>(() => Object.fromEntries(view.columns.map((c, i) => [String(i), c.kind === "text" ? (r: LibraryRowView) => r.cells[i] : (r: LibraryRowView) => (r.cells[i] === "" || Number.isNaN(Number(r.cells[i])) ? r.cells[i] : Number(r.cells[i]))])), [view.columns]);
+  const sheet = useSheet(rows, cols);
   const modelOptions = useMemo(() => view.models.map((m) => ({ value: m, label: m })), [view.models]);
 
   return (
@@ -175,24 +184,24 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
         )}
       </FilterBar>
       {done && <Note msg={{ ok: true, text: done }} />}
-      <TableFrame card className="max-h-[70vh] overflow-auto">
-        <table className="w-full text-sm border-collapse">
+      <TableFrame card className="max-h-[70vh] overflow-auto" sheet={sheet}>
+        <table className="erp-table grid-lines log-table w-full border-collapse">
           <thead className="sticky top-0 z-10">
             <tr>
-              {view.columns.map((c) => <th key={c.header} className="px-3 py-2 whitespace-nowrap">{c.header}</th>)}
-              <th className="px-3 py-2"><span className="sr-only">Actions</span></th>
+              {view.columns.map((c, i) => <ColTh key={c.header} col={String(i)} name={c.header} />)}
+              <th><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && <EmptyRow span={view.columns.length + 1}>{view.rows.length ? "No row matches the search." : "No rows."}</EmptyRow>}
-            {rows.map((r) => (
-              <tr key={r.key} className="border-t border-border/40">
+            {sheet.rows.map((r) => (
+              <tr key={r.key}>
                 {r.cells.map((v, i) => (
-                  <td key={i} className={`px-3 py-1.5 ${view.columns[i].kind === "text" ? "max-w-72 truncate" : "tabnum"}`} title={v.length > 40 ? v : undefined}>
+                  <td key={i} className={view.columns[i].kind === "text" ? "max-w-72 truncate" : "tabnum"} title={v.length > 40 ? v : undefined}>
                     {v || <span className="text-muted">—</span>}
                   </td>
                 ))}
-                <td className="px-2 py-1">
+                <td>
                   <span className="inline-flex items-center gap-0.5">
                     <IconButton icon={History} title="History" label={`History of ${nameOf(r)}`} onClick={() => setHistoryOf({ key: r.key, title: `${view.title} · ${nameOf(r)}` })} />
                     {canEdit && <IconButton icon={Pencil} title="Edit" label={`Edit ${nameOf(r)}`} onClick={() => { setDone(""); setChange({ kind: "edit", row: r }); }} />}

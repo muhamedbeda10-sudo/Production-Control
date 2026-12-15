@@ -13,7 +13,7 @@ import { headerText, hydrated } from "@/components/tableDom";
 
 const TABLES = "main table.table-cards";
 const PHONE_MAX = 639;
-const TABLET_MAX = 1279;
+const TABLET_MAX = 1023; // a laptop (1024 up) keeps the table (Beda 15-12, #861)
 
 /** Cards or the table, for this screen — measured on the table itself. */
 function chooseLayout(table: HTMLTableElement) {
