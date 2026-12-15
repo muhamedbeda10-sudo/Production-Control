@@ -99,15 +99,13 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
             }
           />
         }
-        initialView={view}
-        editableDepts={editableDepts}
-        today={today}
+        view={view}
         attendance={
           /* the forms are keyed on the day (and shift) so a draft starts fresh on every navigation */
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               {canType ? <AttendanceModes day={day} sec={sp.sec} rec={rec} now={now} /> : <span />}
-              <RecordedHistoryButton query={`att=${day}`} title={`Attendance recorded for ${day}`} label="Who recorded it" logHref={`/log?day=${day}&kind=att`} />
+              <RecordedHistoryButton query={`att=${day}`} title={`Attendance recorded for ${day}`} label="Who recorded it" />
             </div>
             {engError
               ? <p className="alert alert-bad" role="alert">{engError}</p>
@@ -126,9 +124,6 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
           </div>
         }
         downtime={<ShiftDowntime key={`${day}:${filter}`} data={scopedDowntime} editableDepts={editableDepts.filter((d) => depts.includes(d))} />}
-        history={history}
-        dayISO={day}
-        filter={filter}
       />
     </div>
   );

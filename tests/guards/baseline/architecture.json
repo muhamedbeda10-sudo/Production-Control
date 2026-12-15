@@ -32,8 +32,7 @@
     "app/closeout/actions.ts": 1,
     "app/login/actions.ts": 1,
     "app/prefs/actions.ts": 1,
-    "app/profile/actions.ts": 1,
-    "app/shifts/historyActions.ts": 2
+    "app/profile/actions.ts": 1
   },
   "rules-import-nothing": {}
 }
