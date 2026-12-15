@@ -9,8 +9,8 @@ import { LOOK_FONTS, LOOK_RANGES } from "./look";
 import { badParams, isLinkTarget, LINK_TARGETS } from "./links";
 import { sourceOf } from "./sources";
 import {
-  ACCENTS, AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, ICON_SETS, PERIOD_DEFAULTS, REPORT_LIMITS as L, REPORT_SPEC_V, RULE_KINDS, SLUG_RE, TILE_ICONS, TONES,
-  type Block, type CellRule, type ColumnSpec, type Condition, type FilterSpec, type LinkSpec, type Measure, type PageSpec, type Query, type ReportLook, type ReportSpec, type SectionSpec,
+  ACCENTS, AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, ICON_SETS, PERIOD_DEFAULTS, REPORT_LIMITS as L, REPORT_SPEC_V, RULE_KINDS, SCHEDULE_EVERY, SEND_TO, SLUG_RE, TILE_ICONS, TONES, WEEKDAYS,
+  type Block, type FilterKind, type PresetSpec, type ScheduleSpec, type CellRule, type ColumnSpec, type Condition, type FilterSpec, type LinkSpec, type Measure, type PageSpec, type Query, type ReportLook, type ReportSpec, type SectionSpec,
 } from "./spec";
 import { slotsOf } from "./template";
 
@@ -158,7 +158,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
 
   const column = (c: unknown, fields: Set<string>, at: string): ColumnSpec | null => {
     if (!isObj(c)) { err(at, "must be {field, label?, …}"); return null; }
-    unknownKeys(c, at, ["field", "label", "format", "tone", "badge", "link", "sub", "width", "empty", "hint", "meter", "screenOnly", "group", "rules"]);
+    unknownKeys(c, at, ["field", "label", "format", "tone", "badge", "link", "pick", "sub", "width", "empty", "hint", "meter", "screenOnly", "group", "rules"]);
     const field = fieldIn(c.field, fields, `${at}.field`);
     if (!field) return null;
     const out: ColumnSpec = { field };
@@ -180,8 +180,17 @@ export function checkReportSpec(raw: unknown): CheckResult {
     if (bool(c.meter, `${at}.meter`)) out.meter = true;
     if (bool(c.screenOnly, `${at}.screenOnly`)) out.screenOnly = true;
     const group = text(c.group, `${at}.group`, 60); if (group) out.group = group;
+    const pk = pickOf(c.pick, `${at}.pick`); if (pk) out.pick = pk;
     const rules = list(c.rules, `${at}.rules`, 4).flatMap((r, i) => rule(r, fields, `${at}.rules[${i}]`) ?? []); if (rules.length) out.rules = rules;
     return out;
+  };
+
+  /** A cross-filter's slicer (#832): the param of one of the report's field filters. */
+  const pickOf = (v: unknown, at: string): string | undefined => {
+    if (v === undefined) return undefined;
+    if (typeof v === "string" && params.has(v)) return v;
+    err(at, `must be the param of one of the report's field filters (${[...params].join(", ") || "it has none"})`);
+    return undefined;
   };
 
   /** A column's colouring rule (#828). */
@@ -246,7 +255,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
         const items = list(v.items, `${at}.items`, L.tiles, true).flatMap((t, i) => {
           const a = `${at}.items[${i}]`;
           if (!isObj(t)) { err(a, "must be a tile"); return []; }
-          unknownKeys(t, a, ["label", "icon", "query", "value", "format", "tone", "sub", "alert", "link", "hint", "accent", "compare"]);
+          unknownKeys(t, a, ["label", "icon", "query", "value", "format", "tone", "sub", "alert", "link", "hint", "accent", "compare", "spark"]);
           const q = query(t.query, `${a}.query`); if (!q) return [];
           const label = text(t.label, `${a}.label`, L.title, true) ?? "";
           slots(label, q.fields, `${a}.label`);
@@ -277,6 +286,16 @@ export function checkReportSpec(raw: unknown): CheckResult {
               tile.compare = { ...(offset && offset !== -1 ? { offset } : {}), ...(label ? { label } : {}), ...(better ? { better } : {}) };
             }
           }
+          if (t.spark !== undefined) {
+            const sp = t.spark, sa = `${a}.spark`;
+            if (sp === true) tile.spark = {};
+            else if (!isObj(sp)) err(sa, "must be true or {points?, accent?}");
+            else {
+              unknownKeys(sp, sa, ["points", "accent"]);
+              const points = int(sp.points, `${sa}.points`, 3, L.sparkPoints), ac = oneOf(sp.accent, ACCENTS, `${sa}.accent`);
+              tile.spark = { ...(points ? { points } : {}), ...(ac ? { accent: ac } : {}) };
+            }
+          }
           return [tile];
         });
         return { kind, items, ...(style && style !== "strip" ? { style } : {}) };
@@ -292,7 +311,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
           const p = v.pivot, a = `${at}.pivot`;
           if (!isObj(p)) err(a, "must be {rows, cols, value, …}");
           else {
-            unknownKeys(p, a, ["rows", "cols", "value", "format", "formatField", "tone", "sub", "meter", "link", "colLabel", "after"]);
+            unknownKeys(p, a, ["rows", "cols", "value", "format", "formatField", "tone", "sub", "meter", "link", "colLabel", "after", "rules"]);
             const rows = strings(p.rows, `${a}.rows`, 4).filter((f, i) => fieldIn(f, q.fields, `${a}.rows[${i}]`));
             const after = p.after === undefined ? [] : strings(p.after, `${a}.after`, 4).filter((f, i) => fieldIn(f, q.fields, `${a}.after[${i}]`));
             const cols = fieldIn(p.cols, q.fields, `${a}.cols`), value = fieldIn(p.value, q.fields, `${a}.value`);
@@ -305,6 +324,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
               const sub = text(p.sub, `${a}.sub`, 300); slots(sub, q.fields, `${a}.sub`); if (sub) out.pivot.sub = sub;
               if (bool(p.meter, `${a}.meter`)) out.pivot.meter = true;
               const l = link(p.link, q.fields, `${a}.link`); if (l) out.pivot.link = l;
+              const pr = list(p.rules, `${a}.rules`, 4).flatMap((r, i) => rule(r, q.fields, `${a}.rules[${i}]`) ?? []); if (pr.length) out.pivot.rules = pr;
             }
           }
         }
@@ -427,7 +447,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
         return out;
       }
       case "chart": {
-        unknownKeys(v, at, ["kind", "id", "title", "form", "query", "x", "y", "series", "each", "targets", "stacked", "horizontal", "labels", "curve", "unit", "height", "colors", "link", "empty"]);
+        unknownKeys(v, at, ["kind", "id", "title", "form", "query", "x", "y", "series", "each", "targets", "stacked", "horizontal", "labels", "curve", "unit", "height", "colors", "link", "pick", "empty"]);
         const q = query(v.query, `${at}.query`); if (!q) return null;
         const form = oneOf(v.form, CHART_FORMS, `${at}.form`, true);
         const x = fieldIn(v.x, q.fields, `${at}.x`), y = strings(v.y, `${at}.y`, 6).filter((f, i) => fieldIn(f, q.fields, `${at}.y[${i}]`));
@@ -456,6 +476,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
         const h = int(v.height, `${at}.height`, 120, 800); if (h) out.height = h;
         const colors = list(v.colors, `${at}.colors`, 6).flatMap((c, i) => oneOf(c, ACCENTS, `${at}.colors[${i}]`) ?? []); if (colors.length) out.colors = colors;
         const l = link(v.link, q.fields, `${at}.link`); if (l) out.link = l;
+        const pk = pickOf(v.pick, `${at}.pick`); if (pk) out.pick = pk;
         const empty = text(v.empty, `${at}.empty`, 200); if (empty) out.empty = empty;
         return out;
       }
@@ -528,7 +549,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
   }
 
   // ---- the definition
-  unknownKeys(raw, "definition", ["v", "title", "about", "look", "filters", "pages"]);
+  unknownKeys(raw, "definition", ["v", "title", "about", "look", "filters", "pages", "presets", "schedules"]);
   if (raw.v !== REPORT_SPEC_V) err("v", `must be ${REPORT_SPEC_V}`);
   const title = text(raw.title, "title", L.title, true) ?? "";
   const about = text(raw.about, "about", L.text);
@@ -591,9 +612,59 @@ export function checkReportSpec(raw: unknown): CheckResult {
     return id && pt ? [{ id, title: pt, sections }] : [];
   });
   if (blocks > L.blocks * 3) err("pages", `holds ${blocks} blocks; at most ${L.blocks * 3}`);
+  // saved filter sets and the file's schedules (#832): only the filters the report offers, its pages and its slicers
+  const names = new Set<string>();
+  const presets = list(raw.presets, "presets", L.presets).flatMap((x, i): PresetSpec[] => {
+    const a = `presets[${i}]`;
+    if (!isObj(x)) { err(a, "must be {name, period?, shift?, line?, month?, page?, picks?}"); return []; }
+    unknownKeys(x, a, ["name", "period", "shift", "line", "month", "page", "picks"]);
+    const name = text(x.name, `${a}.name`, 40, true) ?? "";
+    if (name && names.has(name)) err(`${a}.name`, `"${name}" is used twice`);
+    names.add(name);
+    const out: PresetSpec = { name };
+    const offer = (k: FilterKind, key: string) => { if (x[key] !== undefined && !kinds.has(k)) err(`${a}.${key}`, `the report has no ${k} filter`); };
+    offer("period", "period"); offer("shift", "shift"); offer("line", "line"); offer("planMonth", "month");
+    const period = oneOf(x.period, PERIOD_DEFAULTS, `${a}.period`); if (period) out.period = period;
+    const shift = oneOf(x.shift, ["full", "day", "night"] as const, `${a}.shift`); if (shift) out.shift = shift;
+    const line = oneOf(x.line, PRODUCT_LINES, `${a}.line`); if (line) out.line = line;
+    const month = text(x.month, `${a}.month`, 20); if (month) out.month = month;
+    if (x.page !== undefined) { if (typeof x.page === "string" && pageIds.has(x.page)) out.page = x.page; else err(`${a}.page`, "must be one of the report's page ids"); }
+    if (x.picks !== undefined) {
+      if (!isObj(x.picks)) err(`${a}.picks`, "must be {param: value}");
+      else {
+        const picks: Record<string, string> = {};
+        for (const [k, v] of Object.entries(x.picks)) {
+          if (!params.has(k)) err(`${a}.picks.${k}`, "is no slicer of the report");
+          else if (typeof v !== "string" || !v || v.length > 200) err(`${a}.picks.${k}`, "must be a text of up to 200");
+          else picks[k] = v;
+        }
+        if (Object.keys(picks).length) out.picks = picks;
+      }
+    }
+    return name ? [out] : [];
+  });
+  const schedules = list(raw.schedules, "schedules", L.schedules).flatMap((x, i): ScheduleSpec[] => {
+    const a = `schedules[${i}]`;
+    if (!isObj(x)) { err(a, "must be {every, at, to, weekday?, monthDay?, period?, preset?, note?}"); return []; }
+    unknownKeys(x, a, ["every", "at", "weekday", "monthDay", "period", "preset", "to", "note"]);
+    const every = oneOf(x.every, SCHEDULE_EVERY, `${a}.every`, true);
+    const at = typeof x.at === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.at) ? x.at : (err(`${a}.at`, "must be a Riyadh time HH:MM"), "");
+    const to = strings(x.to, `${a}.to`, SEND_TO.length).filter((t, j) => oneOf(t, SEND_TO, `${a}.to[${j}]`)) as ScheduleSpec["to"];
+    if (!to.length) err(`${a}.to`, `names where it goes: ${SEND_TO.join(", ")}`);
+    if (!every || !at || !to.length) return [];
+    const out: ScheduleSpec = { every, at, to };
+    const wd = oneOf(x.weekday, WEEKDAYS, `${a}.weekday`); if (wd) out.weekday = wd;
+    if (every === "week" && !wd) err(`${a}.weekday`, "a weekly file names its weekday");
+    const md = int(x.monthDay, `${a}.monthDay`, 1, 28); if (md) out.monthDay = md;
+    if (every === "month" && !md) err(`${a}.monthDay`, "a monthly file names its day (1 to 28)");
+    const period = oneOf(x.period, PERIOD_DEFAULTS, `${a}.period`); if (period) out.period = period;
+    if (x.preset !== undefined) { if (typeof x.preset === "string" && names.has(x.preset)) out.preset = x.preset; else err(`${a}.preset`, "must be the name of one of the report's presets"); }
+    const note = text(x.note, `${a}.note`, 200); if (note) out.note = note;
+    return [out];
+  });
   // a day source on a period report reads its last day; a period source on a day report its one day (or its window)
   if (errors.length) return { ok: false, errors };
-  return { ok: true, spec: { v: REPORT_SPEC_V, title, ...(about ? { about } : {}), ...(look ? { look } : {}), filters, pages } };
+  return { ok: true, spec: { v: REPORT_SPEC_V, title, ...(about ? { about } : {}), ...(look ? { look } : {}), filters, pages, ...(presets.length ? { presets } : {}), ...(schedules.length ? { schedules } : {}) } };
 }
 
 /** A report's address word and title as the API hands them in. */

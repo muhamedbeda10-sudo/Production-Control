@@ -4,7 +4,14 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-15 afternoon (dev `37f1d8d`: Log without repetition)
+## 2026-12-15 afternoon (#832 alone onto master: every app screen in Reports, sparklines, heat maps, cross-filtering, saved views, send times)
+
+Deploy notes: no migration, no engine change. Only #832 (PR 843) is released: dev's Capacity / Orders removal (#838, a drop migration) waits for Beda's OK. After the deploy the production report's new pages go in through the API (`propose_report`).
+
+### Added
+- Reports read every app screen and work like a BI tool, set in the definition through the API with no release (Beda 15-12, #832): new sources = the Plan Tracker's grid and the Parts window per MO, orders at risk, work that stopped, work in progress by age, finished not on the MTR, the kits, Machine output and the MTR allocation; a tile's small line of its last days (sparkline; a line of bars in Excel); a heat map over a pivot (one Excel colour scale); tapping a chart's bar or a cell filters the whole report (cross-filtering; tap again to clear); Saved views beside the filters; send times for a report's Excel file, read by Hermes (`get_report_schedules`). The production report gets a Plan Tracker page (units left at each stage per MO, by line, and the watches) through the API after the release.
+
+## 2026-12-15 afternoon, 14:57 Riyadh (master `705f9ea`, dev `37f1d8d`: Log without repetition)
 
 Deploy notes: no migration, no engine change.
 
