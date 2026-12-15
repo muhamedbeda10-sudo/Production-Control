@@ -11,6 +11,7 @@
 
 import { PRODUCT_LINES, hrefWithLine, type ProductLine } from "./lines";
 import type { SearchPage } from "./globalSearch";
+import { LIB_TABLES, groupOf, libTable } from "./planLibrary";
 
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
@@ -79,6 +80,8 @@ export interface NavLocation {
 
 /** The Planning library (Setup): the BoM tables and the factory settings the engine reads, and the parts maps. */
 const PLAN_LIBRARY_PAGE = "/admin/library";
+/** Factory settings opens on its first table. */
+const FIRST_SETTING = LIB_TABLES.find((s) => groupOf(s) === "settings")!.id;
 
 /** A screen of a menu entry that holds two: the entry is one line of the menu, and the screens switch between them
  *  on the screen itself (components/ViewTabs). Each keeps its own address (Beda 15-12). */
@@ -170,11 +173,15 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
 
   // ---- Setup (was Administration): the plant and its people, Planning's data, the accounts, the change history.
   // A link with its own key follows the tick, admins included; one without is an admin page.
+  const libAsked = query.get("table") ?? "", libSpec = libTable(libAsked);
+  const onSettings = under(PLAN_LIBRARY_PAGE) && (libAsked === "hours" || (!!libSpec && groupOf(libSpec) === "settings"));
   const adminOpen = (href: string, perm?: string) => a.canSee(href) && (perm ? a.perms.includes(perm) : a.isAdmin);
   const adminPages = [
     // Plant setup left the app (Beda 15-12, #850, ADR 0114): the machines and the shift hours are Factory settings
+    // two entries of one page (Beda 15-12, #865: no stacked tab rows): the parts maps + gaps, and the factory settings
     page({ id: "library", label: "Planning library", icon: "library", views: [
-      { href: PLAN_LIBRARY_PAGE, label: "Library", full: "Planning library", icon: "library", title: "The parts maps and gaps, and the factory settings: departments, machines, shift hours, targets, routing (ADR 0043, ADR 0083, ADR 0114)", open: a.canSee(PLAN_LIBRARY_PAGE), on: under(PLAN_LIBRARY_PAGE) },
+      { href: PLAN_LIBRARY_PAGE, label: "Planning library", full: "Planning library", icon: "library", title: "The parts maps and their gaps (ADR 0043)", open: a.canSee(PLAN_LIBRARY_PAGE), on: under(PLAN_LIBRARY_PAGE) && !onSettings },
+      { href: `${PLAN_LIBRARY_PAGE}?table=${FIRST_SETTING}`, label: "Factory settings", full: "Factory settings", icon: "database", title: "What the engine reads: departments, machines, shift hours, targets, components, MTR items, routing (ADR 0083, ADR 0114)", open: a.canSee(PLAN_LIBRARY_PAGE), on: onSettings },
     ] }),
     page({ id: "users", label: "Users", icon: "users", views: [
       { href: "/admin/users", label: "Accounts", full: "Users & Permissions", icon: "users", title: "Accounts, passwords & what each can edit", open: a.isOwner, on: under("/admin/users") },

@@ -9,7 +9,9 @@ import { HistoryModal } from "@/components/HistoryModal";
 import { PaperIcon, PaperViewer } from "@/components/PaperViewer";
 import { MovedMos } from "@/components/MovedMos";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
-import { Button, DateInput, IconButton, Select, Checkbox, Segmented } from "@/components/primitives";
+import { Button, DateInput, IconButton, Select, Checkbox } from "@/components/primitives";
+import { ViewTabs } from "@/components/ViewTabs";
+import { ENTRY_FACES } from "@/lib/domain/appNav";
 import { ColTh, EmptyRow, TableEmpty, TableFrame, useSheet } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { useLeaveGuard } from "@/components/useUnsaved";
@@ -166,13 +168,14 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
           <IconToggle label="Voided rows only" short="Voided" icon={Ban} pressed={onlyVoided} onClick={() => setOnlyVoided(!onlyVoided)} count={(kind === "prod" ? entries : extra).filter((e) => e.voided).length} />
         </MoreFilters>
       </FilterBar>
-      <Segmented tabs label="What was recorded" value={kind} onChange={(v) => {
+      {/* one row of tabs: Production / Extra work stand in the Log's place beside Machine output (Beda 15-12) */}
+      <ViewTabs faces={ENTRY_FACES.log} label="Log" here={{ value: kind, onChange: (v) => {
         if (v === kind) return;
         setTab(v); setOutput(""); setStage(""); setOnlyChanged(false); setQ(""); setRec(null);
-      }} wordsOnPhone={false} options={[
+      }, options: [
         { value: "prod", label: "Production rows", icon: <Factory size={15} aria-hidden />, word: "Production", count: entries.length },
         { value: "extra", label: "Extra work: lines on no plan", icon: <PackagePlus size={15} aria-hidden />, word: "Extra work", count: extra.length },
-      ]} />
+      ] }} />
 
       {pieceRows && (
         <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-brand-light text-brand-ink rounded-card px-3 py-2 text-body">

@@ -7,7 +7,7 @@ import { useHrefWith } from "@/components/useSetParam";
 import { LinePicker } from "@/components/LinePicker";
 import dynamic from "next/dynamic";
 import { History, Pencil, Plus, Trash2 } from "lucide-react";
-import { Button, IconButton, Note, Segmented, Tabs, type TabItem } from "@/components/primitives";
+import { Button, IconButton, Note, Tabs, type TabItem } from "@/components/primitives";
 import { FilterBar, FilterSelect, SearchBox, useSavedFilter } from "@/components/FilterControls";
 import { ColTh, EmptyRow, TableFrame, useSheet } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
@@ -58,28 +58,27 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
   const go = (q: Record<string, string | null>) => start(() => router.replace(hrefWith(q), { scroll: false }));
   // two groups: the BoM tables (the parts maps first, then the gaps) and the factory's settings
   const spec = libTable(table), group: LibGroup = table === "hours" ? "settings" : spec ? groupOf(spec) : "bom";
-  const tabs: TabItem[] = [
-    ...(group === "bom" && mapLines.length ? [{ id: "maps", label: "Parts maps" }] : []),
-    ...(canRead ? LIB_TABLES : []).filter((s) => groupOf(s) === group).map((s) => ({ id: s.id, label: s.title })),
-    ...(group === "settings" && hours ? [{ id: "hours", label: "Shift hours" }] : []),
+  // ONE row of tabs (Beda 15-12: no stacked rows): the group is the menu entry (Planning library / Factory settings,
+  // lib/domain/appNav), and the Gaps' two sub-tabs are tabs of the row
+  const tabs: TabItem[] = group === "bom" ? [
+    ...(mapLines.length ? [{ id: "maps", label: "Parts maps" }] : []),
+    ...(canRead ? GAP_TABS.map((g) => ({ id: `gaps:${g.id}`, label: g.id === "maps" ? "Map gaps" : g.label })) : []),
+  ] : [
+    ...(canRead ? LIB_TABLES : []).filter((s) => groupOf(s) === "settings").map((s) => ({ id: s.id, label: s.title })),
+    ...(hours ? [{ id: "hours", label: "Shift hours" }] : []),
   ];
+  const tabOn = table === "gaps" ? `gaps:${gap}` : table;
+  const pickTab = (id: string) => {
+    const [t, g] = id.split(":");
+    go({ table: t, gap: g ?? null, model: null, line: null, bom: null, q: null, kind: null });
+  };
+  const linePick = mapLines.length > 1 && <LinePicker mode="filter" all={false} lines={mapLines} value={mapLine} onChange={(l) => go({ line: l || null, bom: null })} />;
   return (
     <div className="space-y-3">
-      <h1 className="sr-only">Planning library</h1>
-      {canRead && (
-        <Segmented<LibGroup> tabs label="Tables" value={group} onChange={(g) => go({ table: g === "bom" && mapLines.length ? "maps" : LIB_TABLES.find((s) => groupOf(s) === g)!.id, model: null, line: null, bom: null, q: null })}
-          options={[{ value: "bom", label: "BoM tables" }, { value: "settings", label: "Factory settings" }]} />
-      )}
-      {group === "settings" && <p className="text-sm text-muted">What the engine reads to count and check the papers (once the sheet&apos;s Lists tab). A change counts on the next figures.</p>}
-      <Tabs label="Library tables" items={tabs} value={table} onChange={(id) => go({ table: id, model: null, line: null, bom: null, q: null, gap: null, kind: null })} />
-      {table === "gaps" && <Tabs label="Gaps" items={[...GAP_TABS]} value={gap} onChange={(id) => go({ gap: id, model: null, line: null, q: null, kind: null })} />}
+      <h1 className="sr-only">{group === "settings" ? "Factory settings" : "Planning library"}</h1>
+      {tabs.length > 1 && <Tabs label={group === "settings" ? "Factory settings" : "Planning library"} items={tabs} value={tabOn} onChange={pickTab} />}
       {table === "maps" ? (
-        <section className="space-y-2">
-          {mapLines.length > 1 && (
-            <LinePicker mode="filter" all={false} lines={mapLines} value={mapLine} onChange={(l) => go({ line: l || null, bom: null })} />
-          )}
-          <PartsMaps key={`${mapLine}:${mapModel ?? ""}`} line={mapLine} initialModel={mapModel ?? ""} />
-        </section>
+        <PartsMaps key={`${mapLine}:${mapModel ?? ""}`} line={mapLine} initialModel={mapModel ?? ""} head={linePick} />
       ) : table === "hours" && hours ? (
         <ShiftHoursForm short={hours.short} long={hours.long} overtime={hours.overtime} nightOvertime={hours.nightOvertime} offDays={hours.offDays} />
       ) : table === "gaps" && gap === "maps" ? (
@@ -107,12 +106,10 @@ function MapGaps({ line, found, busy, onLine }: { line: ProductLine; found: { bo
   return (
     <section className="space-y-2" aria-busy={busy}>
       <FilterBar count={rows.length} total={all.length} onReset={() => { setQ(""); setKind(""); }} hasActive={!!q || !!kind}
+        last={<span className="text-xs text-muted whitespace-nowrap" title="The active BoMs: an open MO on the plans or the weekly sheet in force, checked now">{found ? `${found.boms} active BoM${found.boms === 1 ? "" : "s"}` : "Papers not loaded"}</span>}
         head={<><LinePicker mode="filter" all={false} lines={PRODUCT_LINES} value={line} onChange={(l) => l && onLine(l)} /><SearchBox value={q} onChange={setQ} placeholder="BoM, part or fix…" /></>}>
         <FilterSelect label="Kind" value={kind} onChange={setKind} options={kinds} />
       </FilterBar>
-      <p className="text-sm text-muted">
-        {found ? `${found.boms} active BoM${found.boms === 1 ? "" : "s"} checked (an open MO on the plans or the weekly sheet in force), now.` : "The papers are not loaded yet: nothing to check."}
-      </p>
       <TableFrame card className="max-h-[70vh] overflow-auto" sheet={sheet}>
         <table className="erp-table grid-lines log-table w-full border-collapse">
           <thead className="sticky top-0 z-10">

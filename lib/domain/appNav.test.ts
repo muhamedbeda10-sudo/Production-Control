@@ -25,7 +25,8 @@ describe("appNav: the approved map (spec #103)", () => {
     // Beda 15-12: Closing and Machine output are screens of the Log's views, switched on the screen (ENTRY_FACES);
     // the Shifts page's two views are two entries of the Log
     expect(views("Log")).toEqual(["Recorded", "Attendance", "Machine stops", "Closing", "MTR", "Data quality"]);
-    expect(views("Planning library")).toEqual([]); // one view: the planner's Database left with ADR 0043 (#418)
+    // two entries (Beda 15-12: no stacked tab rows): the parts maps + gaps, and the factory settings
+    expect(views("Planning library")).toEqual(["Planning library", "Factory settings"]);
     expect(views("Users & Permissions")).toEqual([]); // Feature flags left the app (Beda 15-12)
   });
 
@@ -64,7 +65,7 @@ describe("appNav: what an account may open", () => {
     const nav = appNav({ canSee: () => true, isAdmin: false, isOwner: false, perms: [] }, at("/tracker"));
     const admin = nav.find((s) => s.id === "setup")!;
     expect(admin.pages.map((p) => p.label)).toEqual(["Planning library"]);
-    expect(admin.pages.find((p) => p.label === "Planning library")!.views).toEqual([]);
+    expect(admin.pages.find((p) => p.label === "Planning library")!.views.map((v) => v.href)).toEqual(["/admin/library", "/admin/library?table=depts"]);
   });
 
   it("with the Planning library closed to the account, its page is gone", () => {
@@ -88,7 +89,10 @@ describe("navHere: the section, page and view of an address", () => {
     expect(here(at("/log/quality"))).toEqual(["tracking", "Log", "Data quality"]);
     // Trace opens from the Plan Tracker and lights it (no entry of its own, Beda 15-12)
     expect(here(at("/trace", { search: "mo=MO-1" }))).toEqual(["tracking", "Plan Tracker", null]);
-    expect(here(at("/admin/library"))).toEqual(["setup", "Planning library", null]);
+    expect(here(at("/admin/library"))).toEqual(["setup", "Planning library", "Planning library"]);
+    expect(here(at("/admin/library", { search: "table=gaps&gap=maps" }))).toEqual(["setup", "Planning library", "Planning library"]);
+    expect(here(at("/admin/library", { search: "table=routing" }))).toEqual(["setup", "Planning library", "Factory settings"]);
+    expect(here(at("/admin/library", { search: "table=hours" }))).toEqual(["setup", "Planning library", "Factory settings"]);
   });
 
   it("lights the Planning library", () => {
