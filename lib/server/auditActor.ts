@@ -7,19 +7,8 @@ import { VIA_RESTORE } from "@/lib/domain/audit";
 
 // Who the audit log names for a write made now (lib/db.ts asks before every
 // write to an audited table):
-//   1. the app itself, inside runAsSystem — its clock's jobs run on the back
-//      of whichever page happened to tick, and must not be signed with that
-//      person's name;
-//   2. the person a channel acts for (actingAs: WhatsApp, ADR 0079), else the signed-in person;
-//   3. nobody, outside a request (a script, a console).
-
-const system = new AsyncLocalStorage<string>();
-
-/** Run the app's own work — a clock's job, a sync — under the app's name,
- *  whoever's request it happens to run in. */
-export function runAsSystem<T>(name: string, fn: () => Promise<T>): Promise<T> {
-  return system.run(name, fn);
-}
+//   1. the person a channel acts for (actingAs: the API's token, ADR 0076), else the signed-in person;
+//   2. nobody, outside a request (a script, a console).
 
 const restoring = new AsyncLocalStorage<true>();
 
@@ -55,8 +44,6 @@ async function signedIn(): Promise<AuditActor | null> {
 }
 
 export async function currentAuditActor(): Promise<AuditActor | null> {
-  const app = system.getStore();
-  if (app) return { id: null, name: app, via: "system" };
   try {
     const me = await signedIn();
     if (me && restoring.getStore()) return { ...me, via: VIA_RESTORE };

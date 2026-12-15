@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AI_TABLE_LIMITS, bandsOf, groupColorOf, isTableBlock, parseAiTable, tableSheet, type AiTableSpec } from "./aiTableBlock";
+import { AI_TABLE_LIMITS, groupColorOf, parseAiTable, tableSheet, type AiTableSpec } from "./aiTableBlock";
 
 // A sheet in an answer: grouped columns under coloured bands, a frozen first
 // column, figures summed into a Total row, tones and pills on cells — read
@@ -23,18 +23,6 @@ const tracker = {
 const spec = (o: unknown) => parseAiTable(JSON.stringify(o)) as AiTableSpec;
 
 describe("a table block", () => {
-  it("reads nested groups into bands, the same stage name under two groups as two columns", () => {
-    const t = spec(tracker);
-    expect("error" in t).toBe(false);
-    expect(t.groups.map((g) => [g.label, g.short, g.color])).toEqual([["Core Frame", "CF", "var(--prod-3)"], ["Tank", "TN", "var(--prod-1)"]]);
-    expect(t.columns.map((c) => c.key)).toEqual(["BOM", "Required", "CF.FAB", "CF.WELD", "CF.SHB", "TN.FAB", "TN.WELD", "TN.Close-out"]);
-    expect(t.columns[7]).toMatchObject({ label: "Close-out", unit: "pcs", group: 1 });
-    expect(bandsOf(t)).toEqual([{ group: null, span: 2 }, { group: t.groups[0], span: 3 }, { group: t.groups[1], span: 3 }]);
-    expect(t.title).toBe("Plan tracker — October");
-    expect(t.dir).toBe("ltr");
-    // more than six columns: the first stays in view unless told otherwise
-    expect(t.frozen).toBe(true);
-  });
   it("reads cells with their tone, pill and note, and a row's tone", () => {
     const t = spec(tracker);
     expect(t.rows[0].cells[0]).toEqual({ text: "14002E13M13", value: null, tone: null, pill: "6 MOs", note: null });
@@ -130,21 +118,5 @@ describe("a table block", () => {
   it("keeps two columns apart that a group's short name and a label would key alike", () => {
     const twins = spec({ type: "table", columns: [{ label: "One", short: "G", columns: ["FAB"] }, { label: "Two", short: "G", columns: ["FAB"] }], rows: [[1, 2]] });
     expect(tableSheet(twins).rows).toEqual([{ "G · FAB": 1, "G · FAB (2)": 2 }]);
-  });
-});
-
-describe("isTableBlock", () => {
-  const json = JSON.stringify({ type: "table", columns: ["A"], rows: [[1]] });
-  it("draws a table block — and a table's JSON however the fence was labelled", () => {
-    expect(isTableBlock("table", "{ broken")).toBe(true);
-    expect(isTableBlock("json", json)).toBe(true);
-    expect(isTableBlock("", json)).toBe(true);
-    expect(isTableBlock("Table", json)).toBe(true);
-  });
-  it("leaves other code as code", () => {
-    expect(isTableBlock("json", JSON.stringify({ type: "bar", data: [] }))).toBe(false);
-    expect(isTableBlock("sql", json)).toBe(false);
-    expect(isTableBlock("json", JSON.stringify({ type: "table" }))).toBe(false);
-    expect(isTableBlock("json", "{ broken")).toBe(false);
   });
 });

@@ -26,9 +26,6 @@
   "prisma-in-ui": {
     "app/admin/plant/actions.ts": 1,
     "app/admin/users/page.tsx": 1,
-    "app/api/automations/tick/route.ts": 1,
-    "app/capacity/actions.ts": 1,
-    "app/capacity/page.tsx": 1,
     "app/closeout/actions.ts": 1,
     "app/login/actions.ts": 1,
     "app/prefs/actions.ts": 1,

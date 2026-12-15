@@ -20,20 +20,6 @@ export interface ImportFileRef {
   importId: number | null;
 }
 
-/** A save's file, held to its shape — null when it names no real hash. */
-export function importFileRef(x: unknown): ImportFileRef | null {
-  const o = x && typeof x === "object" ? (x as Record<string, unknown>) : null;
-  if (!o || !isSha256(o.sha256)) return null;
-  const size = Number(o.size);
-  const id = Number(o.importId);
-  return {
-    sha256: o.sha256,
-    name: String(o.name ?? "").slice(0, 200),
-    size: Number.isInteger(size) && size >= 0 ? size : 0,
-    importId: Number.isInteger(id) && id > 0 ? id : null,
-  };
-}
-
 /** An earlier save from the same file, as the screens say it. */
 export interface PriorImport {
   id: number;

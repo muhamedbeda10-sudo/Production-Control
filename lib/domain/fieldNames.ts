@@ -1,35 +1,5 @@
 import { formatDate, formatDateTime } from "./format";
 
-// A database row as a person reads it: its column names as words ("fgCode"
-// → "FG code", "bom_id" → "BOM ID"), its values as the app writes them
-// everywhere else (a day "Mon 12 Oct", a moment "12 Oct 14:05", Yes / No),
-// and nothing at all for an empty one. Pure — for the messages automations
-// write and for the tables the assistant's answers show.
-
-const ABBR: Readonly<Record<string, string>> = {
-  mo: "MO", mos: "MOs", soi: "SOI", fg: "FG", bom: "BOM", boms: "BOMs", id: "ID", ids: "IDs", lv: "LV", qa: "QA", sql: "SQL",
-  kva: "kVA", ok: "OK", url: "URL", osp: "OSP",
-};
-
-/** A column's name as words — a name already written for people (spaces,
- *  Arabic) stays as it is. */
-export function humanizeKey(key: string): string {
-  if (!/^[A-Za-z][A-Za-z0-9_.-]*$/.test(key)) return key;
-  const words = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").split(/[\s_.-]+/).filter(Boolean);
-  if (words.length === 0) return key;
-  return words
-    .map((w, i) => {
-      const l = w.toLowerCase();
-      if (ABBR[l]) return ABBR[l];
-      return i === 0 ? l.charAt(0).toUpperCase() + l.slice(1) : l;
-    })
-    .join(" ");
-}
-
-/** A name that reads as a database column's (camelCase or snake_case) — what
- *  is worth turning into words in a table's head. */
-export const looksLikeColumn = (s: string): boolean => /^[a-z]+(?:[A-Z][a-z0-9]*|_[a-z0-9]+)+$/.test(s.trim());
-
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}(?:T00:00:00(?:\.000)?Z)?$/;
 const ISO_MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
 

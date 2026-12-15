@@ -5,6 +5,8 @@ import { useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CheckCheck, ListChecks, Scale } from "lucide-react";
 import { FilterBar, FilterSelect, SearchBox, useSavedFilter } from "@/components/FilterControls";
+import { LinePicker } from "@/components/LinePicker";
+import { PRODUCT_LINES, lineParam } from "@/lib/domain/lines";
 import { Kpi, KpiStrip, Segmented } from "@/components/primitives";
 import { EmptyRow, MoreRows, SheetButton, TableEmpty, TableFrame, useRowLimit, useSheet } from "@/components/DataTable";
 import { Badge } from "@/components/Badge";
@@ -50,20 +52,20 @@ export function DataQualityView({ dq }: { dq: DataQuality }) {
       <FilterBar count={sheet.rows.length} total={dq.issues.length} showCount={view === "issues"}
         onReset={reset} hasActive={view === "issues" && !!(q || source || severity || line)} showReset={view === "issues"}
         head={<>
-          <Segmented label="Show" value={view} onChange={setView} options={[
-            { value: "overview", label: "Overview: each source's health", icon: <ListChecks size={15} aria-hidden />, word: "Overview" },
-            { value: "issues", label: "Issues: what to correct, where", icon: <CheckCheck size={15} aria-hidden />, word: "Issues", count: dq.issues.length },
-            { value: "reconcile", label: "Reconciliation: the engine's consistency checks", icon: <Scale size={15} aria-hidden />, word: "Reconciliation", count: failed || undefined },
-          ]} />
           {view === "issues" && <SearchBox value={q} onChange={setQ} placeholder="Search MO, model, department…" settle />}
         </>}
       >
         {view === "issues" && <>
           <FilterSelect label="Source" value={source} onChange={setSource} options={[...new Set(dq.issues.map((i) => i.source))].map((s) => ({ value: s, label: s }))} />
           <FilterSelect label="Severity" value={severity} onChange={setSeverity} options={(Object.keys(SEVERITY) as Severity[]).map((s) => ({ value: s, label: SEVERITY[s].word }))} />
-          {lines.length > 1 && <FilterSelect label="Line" value={line} onChange={setLine} options={lines.map((l) => ({ value: l, label: l }))} />}
+          {lines.length > 1 && <LinePicker mode="filter" label="Line" value={lineParam(line) ?? ""} onChange={setLine} lines={PRODUCT_LINES.filter((l) => lines.includes(l))} />}
         </>}
       </FilterBar>
+      <Segmented tabs label="Show" value={view} onChange={setView} options={[
+        { value: "overview", label: "Overview: each source's health", icon: <ListChecks size={15} aria-hidden />, word: "Overview" },
+        { value: "issues", label: "Issues: what to correct, where", icon: <CheckCheck size={15} aria-hidden />, word: "Issues", count: dq.issues.length },
+        { value: "reconcile", label: "Reconciliation: the engine's consistency checks", icon: <Scale size={15} aria-hidden />, word: "Reconciliation", count: failed || undefined },
+      ]} />
 
       <KpiStrip label={`Data quality · ${formatDateTime(dq.asOf)}`}>
         <Kpi label="Critical issues" value={formatFigure(crit)} hint="Records the figures cannot count, or a check that fails" tone={crit ? "text-bad-fg" : ""} />

@@ -55,23 +55,20 @@ export const TABS: TabDef[] = [
   { id: TRACKER_LV_TAB, label: "Plan Tracker — LV Panels", paths: ["/tracker"], line: "LV" },
   // the meter boxes' Plan Tracker: the same route on ?line=MB (ADR 0026)
   { id: TRACKER_MB_TAB, label: "Plan Tracker — Meter Boxes", paths: ["/tracker"], line: "MB" },
-  // the Dashboard (the engine's figures; the id stays for the rights already given). "/report" and "/report/<view>"
-  // are old addresses the app sends on (next.config.ts), kept here so an old bookmark checks the same right
-  { id: "report.production", label: "Reports", paths: ["/reports", "/dashboard", "/report"] },
+  // Reports (was the Dashboard; the id stays for the rights already given); the old addresses are sent on in next.config.ts
+  { id: "report.production", label: "Reports", paths: ["/reports"] },
   // an order or a code stage by stage (its log rows, who recorded them): a screen of its own since the audit of
   // 10-12 — an account made before keeps it (it is not in their hidden list), a new one starts with it closed
   { id: "trace", label: "Trace", paths: ["/trace"] },
   // the Floor pages (worklists, 3D Floor), the Daily log and the daily production report left the app (D210, D213):
-  // their ids are gone from here, and one still stored for an account is dropped when read (parseHiddenTabs)
+  // their ids are gone from here, and one still stored for an account is dropped when read (parseHiddenTabs); so are
+  // the Orders Registry and Capacity (Beda 15-12: orders and plans come in through the API, followed on the Plan Tracker)
 
-  { id: "orders", label: "Orders Registry", paths: ["/orders"] },
   { id: "history", label: "Change history", paths: ["/admin/history"] },
   { id: "plant", label: "Plant setup", paths: ["/admin/plant"] },
   // the Planning library (the id stays for the screens already ticked; the cutting planner it once opened is a separate
   // application since 15-12, ADR 0110, and the Machine plan left with it)
   { id: "planning", label: "Planning library", paths: ["/admin/library"] },
-  // what each stage can make a day, the bottleneck, and open orders loaded before promising (lib/domain/capacity.ts)
-  { id: "capacity", label: "Capacity", paths: ["/capacity"] },
 ];
 
 /** Tabs that open only with a key of their own as well (lib/domain/permissions.ts):
@@ -150,7 +147,6 @@ export function canSeePath(hidden: ReadonlySet<string>, pathname: string, line?:
 const OTHER_SCREENS: readonly [string, string][] = [
   ["/admin/users", "Users & Permissions"],
   ["/admin", "Admin"],
-  ["/inbox", "Inbox"],
 ];
 
 /** A screen's name for the "No access" page: the catalog's, else the page's own; null for an address that is no

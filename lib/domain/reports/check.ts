@@ -670,7 +670,5 @@ export function checkReportSpec(raw: unknown): CheckResult {
 /** A report's address word and title as the API hands them in. */
 export function checkSlug(slug: unknown): string | null {
   if (typeof slug !== "string" || !SLUG_RE.test(slug)) return "The report's word is 2–40 lower-case letters, digits or -, e.g. production-report.";
-  return RESERVED_SLUGS.includes(slug) ? `"${slug}" names the API's old report file (/api/v1/reports/${slug}.xlsx): pick another word.` : null;
+  return null;
 }
-/** The word the API's old production report file holds (until #806 deletes it). */
-const RESERVED_SLUGS: readonly string[] = ["daily"];

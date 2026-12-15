@@ -7,6 +7,5 @@ The project's Claude does that work through the app's API (ADR 0076, [API](api.m
 What stays in the app:
 - **The tools and the cards** (`lib/server/ai/tools`, `lib/server/ai/actions.ts`, `AiAction`), `runViaAi` and the AI mark in Change history: they are the API.
 - **The inbox** (`/inbox`, the bell): the morning alert and the week's summary, and what Claude sends.
-- **WhatsApp** ([WhatsApp](whatsapp.md)): a registered number's photo is kept as a waiting paper that Hermes records through the API (ADR 0079, #592).
 
 The chat's tables (`AiConversation`, `AiMessage`, `AiUsage`, `AiFeedback`, `AiAccess`) were dropped and `AiSettings` became `AppState` (the clock's minute, the morning alert's day, `ai_reader`'s password), with the Anthropic SDK and the model evaluations (#593, migration `20261223090000_drop_chat_tables`); their past changes stay in Change history. How the assistant worked before: `git log -- docs/features/12-ai-assistant.md`.

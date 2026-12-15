@@ -1,5 +1,5 @@
 import type { ComponentType, SVGProps } from "react";
-import { Boxes, CalendarDays, FoldVertical, Moon, Sparkles, Sun, Truck, UserX, type LucideIcon } from "lucide-react";
+import { Boxes, CalendarDays, FoldVertical, Sparkles, Truck } from "lucide-react";
 import type { ProductLine } from "@/lib/domain/lines";
 
 /** Custom process icons in the lucide stroke style (24×24, stroke 2,
@@ -112,10 +112,6 @@ export function WeekPlanIcon({ size, className, ...rest }: IconProps) {
   );
 }
 
-/** The shift log's three choices — the day shift, the night shift, absent —
- *  wherever one is picked or shown (the roster, the usual shifts). */
-export const ATTENDANCE_ICON = { day: Sun, night: Moon, absent: UserX } as const satisfies Record<string, LucideIcon>;
-
 /** Each product line's icon — the line switch shows these, not the names. */
 export const LINE_ICON: Record<ProductLine, ComponentType<{ size?: number; className?: string }>> = {
   TR: TransformerIcon,
@@ -145,5 +141,4 @@ export const STAGE_ICON: Record<string, ComponentType<{ size?: number; className
   // bending folds the punched sheet: its own icon, so the LV Dept filter tells it from punching
   Bending: FoldVertical,
 };
-
 

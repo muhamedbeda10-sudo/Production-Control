@@ -237,12 +237,6 @@ export function typedBoxOrderFile(line: BoxLine, typed: TypedBoxOrder, inList: T
   return { line, month: o.month, lines: issues.length ? [] : [c], issues, partial: true };
 }
 
-/** The plan months a box MO sits in, in the list's order (as orderMonthsOf). */
-export function boxOrderMonthsOf(line: BoxLine, plan: Grid, mo: string): string[] {
-  const B = P[line], want = typedMo(mo);
-  return [...new Set(plan.slice(FIRST, lastData(plan)).filter((x) => moOf(line, x) === want).map((x) => String(x[B.week!] ?? "").trim()))];
-}
-
 /** An order of the line's list, for the edit form: its row of `month` when given (REC-7), else its first. */
 export function boxOrderOf(line: BoxLine, plan: Grid, mo: string, month?: string): TypedBoxOrder | null {
   const B = P[line], want = typedMo(mo);

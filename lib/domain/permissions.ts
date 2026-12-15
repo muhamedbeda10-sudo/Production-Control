@@ -48,8 +48,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
   {
     name: "Planning",
     perms: [
-      { key: "planLibrary.edit", label: "Planning library — edit", desc: "On Admin → Planning library: add, change and delete the transformer models, cut parts, gaps and fin rates, and the factory settings the engine reads (ADR 0043, ADR 0083), each change reviewed and kept in Change history. Reading the library is the Planning library tab. Given to the admins" },
-      { key: "capacity.manage", label: "Capacity — edit the setup & save simulations", desc: "On Capacity: change the machines' shifts, hours, overtime and availability, the labour pools' man-hours, the items' daily targets and their route steps (times, rates, crew, confidence, source), and save or delete a simulation. Looking at Capacity is its tab" },
+      { key: "planLibrary.edit", label: "Planning library — edit", desc: "On Admin → Planning library: add, change and delete the gaps and the factory settings the engine reads (ADR 0043, ADR 0083), each change reviewed and kept in Change history. Reading the library is the Planning library tab. Given to the admins" },
     ],
   },
   {

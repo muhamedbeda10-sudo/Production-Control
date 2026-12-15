@@ -87,7 +87,7 @@ export interface WeeklyPlanDay {
 export interface WeeklyPlanTracker {
   planNo: number | null; // null = there are no weekly plans yet
   planNos: number[]; // newest first — what the picker offers
-  // the plan of the week today falls in (lib/domain/findPlan.ts currentPlanNo)
+  // the plan of the week today falls in (lib/tracking/engineWeekly.ts)
   // — what opens when none is picked
   currentPlanNo: number | null;
   days: WeeklyPlanDay[];

@@ -14,7 +14,6 @@ import { WORKER_DEPT_LABEL } from "@/lib/domain/workerSections";
  *  a new roster does not rewrite history. */
 export const SHIFTS = { S9: 8, S11: 8 } as const;
 export type ShiftCode = keyof typeof SHIFTS;
-export const SHIFT_CODES = Object.keys(SHIFTS) as ShiftCode[];
 export const DEFAULT_SHIFT: ShiftCode = "S9";
 /** The overtime the "+OT" button adds. */
 export const DEFAULT_OVERTIME = 3;
@@ -39,7 +38,6 @@ export const isOffDays = (w: string): boolean => /^[01]{7}$/.test(w) && w !== "1
 export const offDayNames = (mask: string): string[] => WEEKDAYS.filter((_, i) => mask[i] === "1");
 /** The mask of the days named off. */
 export const offDaysOf = (days: readonly string[]): string => WEEKDAYS.map((d) => (days.includes(d) ? "1" : "0")).join("");
-
 
 export function isShiftCode(x: string): x is ShiftCode {
   return x in SHIFTS;
@@ -121,14 +119,6 @@ export const round1 = (n: number) => Math.round(n * 10) / 10;
  *  says both whether he came and which shift — the day shift (S9) or the
  *  night shift (S11). "unset" is a worker the day has no record for yet. */
 export type Attendance = "day" | "night" | "absent";
-export const ATTENDANCE_LABEL: Record<Attendance, string> = { day: "Day", night: "Night", absent: "Absent" };
-
-/** The attendance a worker's usual shift stands for. */
-export const usualAttendance = (usual: ShiftCode): Exclude<Attendance, "absent"> => (usual === "S11" ? "night" : "day");
-/** The other shift — a crew that swaps days for nights. */
-export const otherShift = (shift: ShiftCode): ShiftCode => (shift === "S11" ? "S9" : "S11");
-/** A stored shift code, or the day shift when it is not one. */
-export const shiftCodeOr = (x: string | null | undefined): ShiftCode => (x && isShiftCode(x) ? x : DEFAULT_SHIFT);
 /** The clock times each shift stands for, as the floor names them. */
 export const ATTENDANCE_TIME: Record<Exclude<Attendance, "absent">, string> = { day: "07:00–16:00", night: "19:00–04:00" };
 

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import JSZip from "jszip";
 import { xlsxOf } from "@/tests/xlsxOf";
 import { WORKBOOK_LIMITS, zipBombCheck, type ZipLimits } from "./zipGuard";
@@ -14,10 +13,6 @@ const small: ZipLimits = { maxUncompressed: 1_000_000, maxEntries: 20, maxRatio:
 describe("zipBombCheck (SEC-1)", () => {
   it("lets a real workbook through", async () => {
     expect(await zipBombCheck(await xlsxOf({ "12-2026": [["MO", "Qty"], ["MO-1", 5]] }))).toBeNull();
-  });
-
-  it("lets the app's own report template through (34 MB inflated, 70:1 at its densest)", async () => {
-    expect(await zipBombCheck(new Uint8Array(readFileSync("data/tracking/report-template.xlsx")))).toBeNull();
   });
 
   it("passes what is not a zip (the reader refuses it as no .xlsx)", async () => {

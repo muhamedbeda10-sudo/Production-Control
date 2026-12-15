@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { code, sourceFiles } from "./guards/ratchet";
 
-// A message from outside the browser acts as a person (ADR 0079): inside actingAs every gate and the audit log see
-// that person and no session cookie is read; outside it nothing changes. Only the WhatsApp webhook, after Meta's
-// signature and the number registered on the account, may enter it.
+// A call from outside the browser acts as a person (ADR 0076): inside actingAs every gate and the audit log see
+// that person and no session cookie is read; outside it nothing changes. Only the API, for the account of a valid
+// token, may enter it.
 
 const h = vi.hoisted(() => ({ findUser: vi.fn(), cookies: vi.fn() }));
 vi.mock("server-only", () => ({}));
@@ -16,7 +16,7 @@ const { currentAuditActor, runViaAi } = await import("@/lib/server/auditActor");
 
 const sara = { id: 7, name: "Sara", email: "s@x", isOwner: false, isAdmin: false, perms: "report.record", hiddenTabs: "", active: true };
 
-describe("ADR 0079: acting as the person a channel proved", () => {
+describe("ADR 0076: acting as the account an API token proved", () => {
   it("makes that person the current user and the audit actor, without reading a session", async () => {
     h.cookies.mockReset();
     h.findUser.mockResolvedValue(sara);
@@ -42,10 +42,9 @@ describe("ADR 0079: acting as the person a channel proved", () => {
     expect(me?.isAdmin).toBe(true);
     expect(me?.perms).toContain("report.record");
   });
-  it("is entered only by the WhatsApp channel's handler, for the account carrying the sender's number, and by the API, for the account of a valid token", () => {
+  it("ADR 0113: is entered only by the API, for the account of a valid token", () => {
     const callers = sourceFiles(["app", "lib", "components"]).filter((f) => /\bactingAs\s*\(/.test(code(f)));
-    expect(callers).toEqual(["lib/server/apiTokens.ts", "lib/server/whatsapp/inbound.ts"]);
-    expect(readFileSync("lib/server/whatsapp/inbound.ts", "utf8")).toMatch(/where: \{ whatsapp: from \}/);
+    expect(callers).toEqual(["lib/server/apiTokens.ts"]);
     // ADR 0076: the token's hash found, and only an active one (not revoked, not past its end) runs
     const api = readFileSync("lib/server/apiTokens.ts", "utf8");
     expect(api).toMatch(/where: \{ hash: hashOf\(token\) \}/);

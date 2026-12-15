@@ -65,8 +65,11 @@ const nextConfig: NextConfig = {
       { source: "/analytics", destination: "/tracker", permanent: false },
       // the Material tab and the 🧱 left the app (Beda 11-12, #397); their records stay in the database
       { source: "/material", destination: "/tracker", permanent: false },
-      // the old plan import page (its import lives on Orders' Weekly view and the Plan Tracker's Plan orders, #416)
-      { source: "/import", destination: "/orders", permanent: false },
+      // the old plan import page, the Orders Registry and Capacity (Beda 15-12: orders and plans come in through the API's
+      // cards and are followed on the Plan Tracker; Capacity is gone): their bookmarks open the Plan Tracker
+      { source: "/import", destination: "/tracker", permanent: false },
+      { source: "/orders/:path*", destination: "/tracker", permanent: false },
+      { source: "/capacity/:path*", destination: "/tracker", permanent: false },
       // Feature flags left the app (Beda 15-12): switched on the API's card; the owner's screens are Users
       { source: "/admin/flags", destination: "/admin/users", permanent: false },
       // the planner is a separate application since 15-12 (ADR 0110): its old addresses here, and the Machine plan, open the app
@@ -79,11 +82,14 @@ const nextConfig: NextConfig = {
       // the Floor (3D floor + the department worklists) left the app (Beda 09-12 17:29); their records stay in the database
       { source: "/floor/:path*", destination: "/tracker", permanent: false },
       { source: "/worklist/:path*", destination: "/tracker", permanent: false },
-      // the Dashboard is a page of its own (Beda 09-12 17:23)
-      { source: "/report/dashboard", destination: "/dashboard", permanent: false },
-      { source: "/report", destination: "/dashboard", permanent: false },
-      // the sheet-style report views are gone (Beda 10-12: every figure opens an old-app screen); a bookmark opens the Dashboard
-      { source: "/report/:view", destination: "/dashboard", permanent: false },
+      // the Dashboard and the sheet-style report views became Reports (ADR 0107), Assembly readiness the Plan Tracker and
+      // the two Data quality pages one (ADR 0113: no page kept only to send on): a bookmark opens where it went
+      { source: "/dashboard/management", destination: "/reports/production?page=delayed", permanent: false },
+      { source: "/dashboard/reports", destination: "/reports/production", permanent: false },
+      { source: "/dashboard/:path*", destination: "/reports", permanent: false },
+      { source: "/report/:path*", destination: "/reports", permanent: false },
+      { source: "/tracker/assembly", destination: "/tracker", permanent: false },
+      { source: "/tracker/quality", destination: "/log/quality", permanent: false },
       { source: "/dashboards/daily/:path*", destination: "/tracker", permanent: false },
     ];
   },

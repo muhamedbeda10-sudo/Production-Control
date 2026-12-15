@@ -88,7 +88,7 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
         chips={<>
           {t.members.length > 0 && (openOrders > 0 ? <Chip tone="ok">Open</Chip> : <Chip tone="muted">Closed</Chip>)}
           {t.anyUrgent && <IconTag kind="urgent" />}
-          {noPartsMap && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${t.bom}: its Parts # papers are counted as pieces, never as units — seed it on Admin › Planning library › Parts maps`} />}
+          {noPartsMap && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${t.bom}: its Parts # papers are counted as pieces, never as units — add it on Admin › Planning library › Parts maps`} />}
           {t.members.some((m) => m.priority) && <Badge tone="warning" icon={<Star size={11} />}>Priority</Badge>}
         </>}
         end={<>
@@ -121,7 +121,7 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
           <Progress t={t} />
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
-            <Segmented label="Records" value={tab} onChange={setTab} options={tabs.map((x) => ({ value: x.key, label: x.label, icon: x.icon, count: x.count }))} />
+            <Segmented tabs label="Records" value={tab} onChange={setTab} options={tabs.map((x) => ({ value: x.key, label: x.label, icon: x.icon, count: x.count }))} />
             <span className="text-xs text-muted">{tabs.find((x) => x.key === tab)?.label}</span>
           </div>
           {tab === "map" && <BomMapPanel key={`TR|${t.scope}|${t.key}`} line="TR" of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} canEdit={canEditMap} />}

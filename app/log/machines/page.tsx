@@ -22,7 +22,8 @@ export default async function MachineOutputPage({ searchParams }: { searchParams
   const view = await timed("machines", () => machineOutputView(from, to));
   return (
     <div className="space-y-3">
-      <PageHead title="Machine output" sub="What each machine made over a period, part by part"><ViewTabs faces={ENTRY_FACES.log} label="Log" /></PageHead>
+      <PageHead title="Machine output" sub="What each machine made over a period, part by part" />
+      <ViewTabs faces={ENTRY_FACES.log} label="Log" />
       {view ? (
         <MachineOutputView entries={view.entries} from={from} to={to} today={today} week={week}
           min={slicerMin(PERIOD_PRESETS, today, view.days[0], from)} max={slicerMax(today, view.days.at(-1), to)} days={view.days} />

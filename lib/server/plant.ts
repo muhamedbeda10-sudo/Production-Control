@@ -65,13 +65,7 @@ export async function getPlant(): Promise<PlantData> {
 
 /** How many records name a machine — what keeps it in its department. */
 export async function machineRecordCount(id: number): Promise<number> {
-  const [downtime, queue, sheets, jobs] = await Promise.all([
-    prisma.machineDowntime.count({ where: { machineId: id } }),
-    prisma.worklistMachine.count({ where: { machineId: id } }),
-    prisma.sheetCutLog.count({ where: { machineId: id } }),
-    prisma.manualJob.count({ where: { machineId: id } }),
-  ]);
-  return downtime + queue + sheets + jobs;
+  return prisma.machineDowntime.count({ where: { machineId: id } });
 }
 
 // ---- the machine's save (Plant setup's form) ----

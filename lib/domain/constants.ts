@@ -22,10 +22,6 @@ export const ITEM_PART: Record<Item, { product: string; partCode: string | null 
 /** The mono box's part (the "LV Link Box (… Monoblock)"). */
 export const MONO_BOX_PART = "FB-052";
 
-/** The part each component is made as: its part code, and the mono box's
- *  FB-052. Null for none. */
-export const itemPartCode = (item: Item): string | null => ITEM_PART[item].partCode ?? (item === "MB" ? MONO_BOX_PART : null);
-
 /** Each component's name in full, for the places that have room to say it. */
 export const ITEM_NAME: Record<Item, string> = {
   CF: "Core Frame",
@@ -148,10 +144,3 @@ export function itemApplies(item: Item, o: ItemRuleFields): boolean {
   return true;
 }
 
-/** Defaults matching Lists!J2:J5. */
-export const DEFAULTS = {
-  leadCut: 4, // fabrication gets the plan 4 days ahead of delivery
-  leadWeld: 1,
-  capacityPerItem: 27,
-  dailyTarget: 27,
-} as const;

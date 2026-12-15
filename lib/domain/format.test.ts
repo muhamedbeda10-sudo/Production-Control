@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { durationText, formatDate, formatDateTime, formatDayShort, formatFigure, formatNumber, formatPercent, formatQty, formatWhenShort } from "./format";
+import { formatDate, formatDateTime, formatDayShort, formatFigure, formatNumber, formatPercent, formatQty } from "./format";
 
 const now = new Date("2026-10-06T09:00:00Z");
 
@@ -50,39 +50,6 @@ describe("numbers", () => {
     expect(formatQty(12)).toBe("12");
     expect(formatQty(0.5)).toBe("0.5");
     expect(formatQty(1.2345)).toBe("1.235");
-  });
-});
-
-describe("durationText", () => {
-  it("reads tenths under ten seconds, seconds under a minute, then minutes", () => {
-    expect(durationText(820)).toBe("0.8s");
-    expect(durationText(12_400)).toBe("12s");
-    expect(durationText(125_000)).toBe("2m 05s");
-    expect(durationText(-5)).toBe("0.0s");
-    // the rounding carries into the next unit
-    expect(durationText(59_600)).toBe("1m 00s");
-    expect(durationText(119_600)).toBe("2m 00s");
-    expect(durationText(9_960)).toBe("10s");
-  });
-});
-
-describe("formatWhenShort", () => {
-  // Tue 27 Oct 2026, 11:00 in Cairo (summer time, UTC+3, until the end of October)
-  const now = new Date("2026-10-27T08:00:00Z");
-  it("reads the time on today's factory day", () => {
-    expect(formatWhenShort("2026-10-27T07:28:00Z", now)).toBe("10:28");
-    // 23:30 UTC on the 26th is already the 27th in Cairo
-    expect(formatWhenShort("2026-10-26T23:30:00Z", now)).toBe("02:30");
-  });
-  it("reads the weekday within the past week, then the day", () => {
-    expect(formatWhenShort("2026-10-26T10:00:00Z", now)).toBe("Mon");
-    expect(formatWhenShort("2026-10-21T10:00:00Z", now)).toBe("Wed");
-    expect(formatWhenShort("2026-10-20T10:00:00Z", now)).toBe("20 Oct");
-    expect(formatWhenShort("2025-12-30T10:00:00Z", now)).toBe("30 Dec 2025");
-  });
-  it("reads a dash for nothing or nonsense", () => {
-    expect(formatWhenShort(null, now)).toBe("—");
-    expect(formatWhenShort("not a date", now)).toBe("—");
   });
 });
 

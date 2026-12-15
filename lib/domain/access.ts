@@ -40,13 +40,12 @@ export const ACTIONS = {
   "log.read": { label: "Read the Log: the recorded rows and their kept papers", screen: "/log" },
   // ---- the Plan Tracker ----
   "tracker.read": { label: "Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing)", screen: "/tracker" },
-  "planLibrary.read": { label: "Read the planning library: models, cut parts, gaps, fin rates, the factory settings (Admin › Planning library)", screen: "/admin/library" },
+  "planLibrary.read": { label: "Read the planning library: the gaps and the factory settings (Admin › Planning library)", screen: "/admin/library" },
   "planLibrary.edit": { label: "Change the planning library: add, change or delete a row of its tables (Admin › Planning library)", screen: "/admin/library", key: "planLibrary.edit" },
   "plans.file": { label: "Bring a line's monthly plan file into its plan: review, then save (the API's propose_plan_file and propose_plan_order)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
-  "plans.weekly": { label: "Import the TR weekly delivery plan: a dry run, then the import (Orders Registry; the API's propose_weekly_plan)", screen: "/orders", key: "plans.import", who: "admin" },
-  "partsMap.edit": { label: "Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Admin › Planning library › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
+  "plans.weekly": { label: "Import the TR weekly delivery plan: a dry run, then the import (the API's propose_weekly_plan; the Orders screen left 15-12)", screen: "/tracker", key: "plans.import", who: "admin" },
+  "partsMap.edit": { label: "Read and change a line's parts maps: edit, add, void or put back a map line (Admin › Planning library › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
   "trace.read": { label: "Read Trace: an order's papers, placements and figures, explained", screen: "/trace" },
-  "orders.read": { label: "Read the Orders Registry: the plan orders and their customers", screen: "/orders" },
   "closeout.write": { label: "Change Closing rows: the ERP MO typed, the status, a note (the rows' line Closing key; the API's propose_closing_rows)", screen: "/closeout" },
   "closeout.read": { label: "Read Closing: the orders' closing status and notes (the assistant's closing reads)", screen: "/closeout" },
   "shifts.noProduction": { label: "Tick or untick a department shift's No production on Shifts (the department's attendance right; the API's propose_no_production)", screen: "/shifts" },
@@ -57,7 +56,7 @@ export const ACTIONS = {
   "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table", screen: "/reports", key: "report.delays" },
   "report.define": { label: "Add, change, order or remove a report: its definition (the API's propose_report / propose_report_remove cards)", screen: "/reports", who: "owner" },
   // ---- the app's own setup (ADR 0080: the owner's Claude works these through the API too) ----
-  "accounts.manage": { label: "Manage the accounts: make one, change its admin standing, keys, screens and WhatsApp number, deactivate, delete or set its password (Admin › Users & Permissions)", screen: "/admin/users", who: "owner" },
+  "accounts.manage": { label: "Manage the accounts: make one, change its admin standing, keys and screens, deactivate, delete or set its password (Admin › Users & Permissions)", screen: "/admin/users", who: "owner" },
   "settings.shiftHours": { label: "Set what the plant's shifts and their overtime are worth in hours (Plant setup › Shift hours)", screen: "/admin/plant", who: "admin" },
 } as const satisfies Record<string, ActionDef>;
 

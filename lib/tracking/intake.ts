@@ -73,7 +73,7 @@ export interface PlantMachine { code: string; name: string }
 /** The departments an attendance row may name: the ones the engine counts (#347; Plant setup's, ADR 0083). */
 export const attendanceDeptNames = (inp: TrackInputs): string[] => uniq(attendanceDepts(inp.settings.depts).map((d) => String(d.dept)));
 
-export function intakeVocab(inp: TrackInputs, from: { open?: readonly OpenOrder[]; machines?: readonly PlantMachine[]; libParts?: readonly string[] } = {}): IntakeVocab {
+export function intakeVocab(inp: TrackInputs, from: { open?: readonly OpenOrder[]; machines?: readonly PlantMachine[] } = {}): IntakeVocab {
   const { settings } = inp, { open } = from;
   const paperMachines = uniq(settings.machines);
   // a Plant setup machine no paper name gives yet, written as papers write it: "Name (Code)" (lib/server/cutPlan.ts reads it so)
@@ -85,7 +85,7 @@ export function intakeVocab(inp: TrackInputs, from: { open?: readonly OpenOrder[
     machines: uniq([...paperMachines, ...plant]),
     depts: attendanceDeptNames(inp),
     fgs: open ? uniq(open.map((o) => o.fg)) : null,
-    parts: uniq([...settings.txParts, ...settings.lvParts, ...mapNames, ...(from.libParts ?? [])]),
+    parts: uniq([...settings.txParts, ...settings.lvParts, ...mapNames]),
     mos: open ? uniq(open.map((o) => o.mo)) : null,
     boms: open ? uniq(open.map((o) => o.bom)) : null,
   };

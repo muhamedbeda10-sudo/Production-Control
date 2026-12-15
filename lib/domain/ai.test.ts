@@ -86,12 +86,12 @@ describe("readerUrl", () => {
 
 describe("hidden screens close their tables to the assistant", () => {
   it("finds a closed table a query names, quoted as it must be", () => {
-    const blocked = blockedTablesFor(new Set(["capacity", "calendar"]));
-    expect(blocked).toEqual(["CapItem", "CapStep", "CapLabour", "CapScenario"]);
-    expect(blockedTableIn(`SELECT count(*) FROM "CapItem"`, blocked)).toBe("CapItem");
+    const blocked = blockedTablesFor(new Set(["closeout", "calendar"]));
+    expect(blocked).toEqual(["CloseoutEntry", "CloseoutNote", "ClosingCutover", "ClosingCutoverRun"]);
+    expect(blockedTableIn(`SELECT count(*) FROM "CloseoutEntry"`, blocked)).toBe("CloseoutEntry");
     expect(blockedTableIn(`SELECT count(*) FROM "MasterOrder"`, blocked)).toBeNull();
     // a query given as text, its name built with chr(34), is refused outright
-    expect(blockedTableIn(`SELECT word AS key FROM ts_stat('SELECT to_tsvector(t::text) FROM ' || chr(34) || 'Cap' || 'Item' || chr(34) || ' t')`, blocked)).toBe(blocked[0]);
+    expect(blockedTableIn(`SELECT word AS key FROM ts_stat('SELECT to_tsvector(t::text) FROM ' || chr(34) || 'Closeout' || 'Entry' || chr(34) || ' t')`, blocked)).toBe(blocked[0]);
     expect(blockedTableIn(`SELECT TS_REWRITE (q, 'SELECT 1')`, blocked)).toBe(blocked[0]);
   });
   it("closes the shift log's tables with Shifts — the machine stops among them", () => {
@@ -110,37 +110,36 @@ describe("hidden screens close their tables to the assistant", () => {
     const hidden = blockedTablesFor(new Set(["shifts"]));
     expect(hidden).toContain("TrackRowLive");
     expect(blockedTableIn(`SELECT cells FROM "TrackRowLive" WHERE tab = 'att'`, hidden)).toBe("TrackRowLive");
-    expect(blockedTablesFor(new Set(["capacity"]))).not.toContain("TrackRowLive");
-    expect(blockedTablesFor(new Set(["capacity", "closeout"]))).not.toContain("TrackRow");
-    expect(blockedTablesFor(new Set(["capacity"]))).toEqual(["CapItem", "CapStep", "CapLabour", "CapScenario"]);
+    expect(blockedTablesFor(new Set(["closeout"]))).not.toContain("TrackRowLive");
+    expect(blockedTablesFor(new Set(["closeout"]))).not.toContain("TrackRow");
   });
   it("closes the Closing page's rows and notes with its screen", () => {
     const blocked = blockedTablesFor(new Set(["closeout"]));
     expect(blocked).toEqual(["CloseoutEntry", "CloseoutNote", "ClosingCutover", "ClosingCutoverRun"]);
     expect(blockedTableIn(`SELECT count(*) FROM "CloseoutEntry"`, blocked)).toBe("CloseoutEntry");
     expect(blockedTableIn(`SELECT * FROM "CloseoutNote" n`, blocked)).toBe("CloseoutNote");
-    expect(blockedTableIn(`SELECT * FROM "CapItem"`, blocked)).toBeNull();
+    expect(blockedTableIn(`SELECT * FROM "MachineDowntime"`, blocked)).toBeNull();
   });
   it("refuses the functions that run a query given as text while anything is closed", () => {
-    const blocked = blockedTablesFor(new Set(["capacity"]));
-    expect(blockedTableIn(`SELECT query_to_xml('select * from "Cap' || 'Item"', true, false, '')`, blocked)).not.toBeNull();
+    const blocked = blockedTablesFor(new Set(["closeout"]));
+    expect(blockedTableIn(`SELECT query_to_xml('select * from "Closeout' || 'Entry"', true, false, '')`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT query_to_xml('select 1', true, false, '')`, [])).toBeNull();
-    expect(blockedTableIn(`SELECT * FROM U&"\\0043apItem"`, blocked)).not.toBeNull();
-    expect(blockedTableIn(`SELECT * FROM u&"\\0043apItem"`, blocked)).not.toBeNull();
-    expect(blockedTableIn(`SELECT * FROM U&"\\0043apItem"`, [])).toBeNull();
+    expect(blockedTableIn(`SELECT * FROM U&"\\0043loseoutEntry"`, blocked)).not.toBeNull();
+    expect(blockedTableIn(`SELECT * FROM u&"\\0043loseoutEntry"`, blocked)).not.toBeNull();
+    expect(blockedTableIn(`SELECT * FROM U&"\\0043loseoutEntry"`, [])).toBeNull();
   });
   it("refuses the planner's statistics and the table's name as text while anything is closed", () => {
-    const blocked = blockedTablesFor(new Set(["capacity"]));
+    const blocked = blockedTablesFor(new Set(["closeout"]));
     // pg_stats carries sampled values of every column, keyed by the table's name as text
-    expect(blockedTableIn(`SELECT most_common_vals FROM pg_stats WHERE tablename = 'Cap' || 'Item'`, blocked)).not.toBeNull();
+    expect(blockedTableIn(`SELECT most_common_vals FROM pg_stats WHERE tablename = 'Closeout' || 'Entry'`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT * FROM pg_catalog.pg_statistic`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT * FROM pg_stats_ext`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT histogram_bounds FROM pg_stats WHERE tablename = 'MasterOrder'`, [])).toBeNull();
     // the closed table's name spelt as a literal reaches the same views
-    expect(blockedTableIn(`SELECT * FROM information_schema.columns WHERE table_name = 'CapItem'`, blocked)).toBe("CapItem");
+    expect(blockedTableIn(`SELECT * FROM information_schema.columns WHERE table_name = 'CloseoutEntry'`, blocked)).toBe("CloseoutEntry");
     expect(blockedTableIn(`SELECT * FROM "MasterOrder" WHERE "soi" = 'MasterOrder'`, blocked)).toBeNull();
     // the catalog names a closed table's columns and row counts — closed too while anything is
-    expect(blockedTableIn(`SELECT column_name FROM information_schema.columns WHERE table_name = 'Cap' || 'Item'`, blocked)).not.toBeNull();
+    expect(blockedTableIn(`SELECT column_name FROM information_schema.columns WHERE table_name = 'Closeout' || 'Entry'`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT relname, reltuples FROM pg_class`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT relname FROM pg_catalog.pg_class`, [])).toBeNull();
     // the stop-tracking statistics the app keeps itself are not the planner's

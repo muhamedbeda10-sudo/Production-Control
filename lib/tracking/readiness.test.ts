@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {mapPaste,productionPaste} from "./paste";
+import { mapPaste } from "./paste";
 import {stageKits} from "./readiness";
 import {paperFlags} from "./recordingLog";
 import {orderBlocks} from "./bomMap";
@@ -46,11 +46,6 @@ describe("assembly",()=>{
     expect(mapPaste(row,"A",["Tank"])).toMatchObject({rows:[expect.arrayContaining(["TX","A","Tank",1,"Side",2])]});
     for(const data of [row+"\n"+row,row.replace("Yes",""),row.replace("A","B"),row.replace("Side",""),row.replace("2","0")])
       expect(mapPaste(data,"A",["Tank"])).toHaveProperty("error");
-  });
-  it("parses Excel, counts each unique part once and never skips an invalid row",()=>{
-    const row="Cutting\tM\tFG\tA\tTank\t3\t١-٦،٣\tMO";
-    expect(productionPaste(row,["Cutting"])).toMatchObject({pieces:18});
-    expect(productionPaste(row+"\n"+row.replace("١-٦","٦-١"),["Cutting"])).toHaveProperty("error");
   });
   it("flags equivalent papers for review and leaves the original figures intact",()=>{
     const row=[46000,"Day","Cutting","M","FG","Core",3,"","1,2","MO","B"];

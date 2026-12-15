@@ -1,38 +1,21 @@
 "use client";
 
-import type { NavHere, NavPage, NavView } from "@/lib/domain/appNav";
-import { NAV_ICON } from "@/components/NavBits";
-import { Segmented } from "@/components/primitives";
+import type { NavHere } from "@/lib/domain/appNav";
 
-/** The page's views: a switch of icons for up to three; for more, and for the Floor's departments, nothing on show
- *  (the list is in the sidebar). */
-function Views({ page, view, go }: { page: NavPage; view: NavView | null; go: (href: string) => string }) {
-  // departments (listed under their line) are never a switch: two of them share a name and an icon
-  if (page.views.length <= 3 && !page.views.some((v) => v.group)) {
-    return (
-      <Segmented className="flex-none" label={`${page.label} — views`} value={page.views.find((v) => v.on)?.href ?? null} options={page.views.map((v) => {
-        const Icon = NAV_ICON[v.icon];
-        return { value: v.href, label: v.label, title: v.title && `${v.label} — ${v.title}`, icon: <Icon size={15} aria-hidden />, href: go(v.href) };
-      })} />
-    );
-  }
-  // no names on show (Beda 09-12 16:02 'remove all'): the open view's name is read to a screen reader only
-  return view ? <span className="sr-only">{view.group ? `${view.label} · ${view.group}` : view.label}</span> : null;
-}
-
-export function TopPlace({ here, go }: {
+/** The page's title at the start of the top bar (#842: the first row names the screen): the page, and the view of it
+ *  on screen ("Log › Attendance"). The views themselves are listed in the sidebar and the phone's drawer. */
+export function TopPlace({ here }: {
   /** The section, page and view on screen (lib/domain/appNav navHere) — null off the menu. */
   here: NavHere;
-  /** A link inside the section on screen keeps the line the address names. */
-  go: (href: string) => string;
 }) {
-  if (!here) return null;
+  if (!here) return <div className="top-place" />;
   const { page, view } = here;
-  if (page.views.length === 0) return <span className="sr-only">{page.label}</span>;
   return (
     <div className="top-place">
-      <span className="sr-only">{page.label}</span>
-      <Views page={page} view={view} go={go} />
+      <span className="top-title">
+        {page.label}
+        {view && view.label !== page.label && <span className="top-title-view"> › {view.label}</span>}
+      </span>
     </div>
   );
 }

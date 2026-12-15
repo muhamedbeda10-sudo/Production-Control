@@ -19,15 +19,10 @@ const h = vi.hoisted(() => ({
   mapSaved: [] as unknown[],
   libRow: null as null | { version: string; cells: string[] },
   libSaved: [] as unknown[],
-  partsSig: "s1",
-  partsSaved: [] as unknown[],
   photo: null as null | { id: number; name: string; size: number; sha256: string; type: string; kind: string; data: Uint8Array },
   photoAsked: [] as unknown[],
   flagFiles: [] as unknown[],
   stored: [] as unknown[],
-  waiting: "" as unknown,
-  closed: null as string | null,
-  linked: [] as unknown[],
   stages: [] as unknown[],
   checks: [] as unknown[],
   warn: [] as string[],
@@ -53,31 +48,20 @@ vi.mock("@/lib/server/paperIntake", () => ({
   recordPaperRows: async (rows: unknown, by: { name: string }, how: unknown) => { h.recorded.push({ rows, by: by.name, how }); return { log: 1, att: 0, recording: 9, replaced: 0 }; },
 }));
 vi.mock("@/lib/server/ai/apiFiles", () => ({ keptFile: async (...a: unknown[]) => { h.photoAsked.push(a); return h.photo; }, apiFileExt: (kind: string, type: string) => (kind === "pdf" ? ".pdf" : kind === "excel" ? ".xlsx" : `.${type.split("/")[1]}`) }));
-vi.mock("@/lib/server/waitingPapers", () => ({
-  openWaitingPaper: async () => h.waiting,
-  waitingPaperClosed: async () => h.closed,
-  linkWaitingRecording: async (...a: unknown[]) => { h.linked.push(a); },
-}));
 vi.mock("@/lib/server/uploads", () => ({ storePaper: async (...a: unknown[]) => { h.stored.push(a); return "/uploads/papers/x.png"; } }));
 vi.mock("@/lib/server/partsMap", () => ({
   NOT_LOADED: "not loaded",
   mapLineOf: async () => h.mapLine,
   partsMapGaps: async () => null,
   partsMapView: async () => null,
-  reviewPartsMap: async () => ({ error: "x" }),
-  savePartsMap: async () => ({ error: "x" }),
   reviewMapChange: async () => h.mapReview,
   saveMapChange: async (...a: unknown[]) => { h.mapSaved.push(a); return { ok: true }; },
 }));
 vi.mock("@/lib/server/planLibrary", () => ({
   libraryRowOf: async () => h.libRow,
   libraryView: async () => null,
-  reviewLibraryChange: async (c: { cells: string[] | null }) => ({ changes: c.cells ? [{ header: "qty_per_unit", from: "1", to: c.cells[13] }] : [{ header: "part_id", from: "P1", to: "" }], warnings: [] }),
-  saveLibraryChange: async (c: unknown) => { h.libSaved.push(c); return { saved: "Saved in Cut parts." }; },
-  reviewLibraryParts: async (i: { model: string; rows: string[][] }) => ({
-    model: i.model, rows: i.rows.map((r, n) => [r[0] || `${i.model}-${r[2]}-00${n + 1}`, i.model, ...r.slice(2)]), had: 3, warnings: ["w"], sig: h.partsSig,
-  }),
-  saveLibraryParts: async (...a: unknown[]) => { h.partsSaved.push(a); return { saved: "2 cut parts of B added in the Planning library." }; },
+  reviewLibraryChange: async (c: { cells: string[] | null }) => ({ changes: c.cells ? [{ header: "Units a day", from: "30", to: c.cells[1] }] : [{ header: "Plan line", from: "TX", to: "" }] }),
+  saveLibraryChange: async (c: unknown) => { h.libSaved.push(c); return { saved: "Saved in Line targets." }; },
 }));
 
 import { AI_ACTIONS } from "@/lib/server/ai/tools";
@@ -99,15 +83,10 @@ beforeEach(() => {
   h.logSaved = [];
   h.mapSaved = [];
   h.libSaved = [];
-  h.partsSig = "s1";
-  h.partsSaved = [];
   h.photo = null;
   h.photoAsked = [];
   h.flagFiles = [];
   h.stored = [];
-  h.waiting = "There is no waiting paper #5.";
-  h.closed = null;
-  h.linked = [];
   h.stages = [];
   h.checks = [];
   h.warn = [];
@@ -205,35 +184,6 @@ describe("ADR 0061: propose_record_papers", () => {
     expect(await rec.prepare({ ...input, photo_file_id: 8 }, ctx)).toMatch(/not a paper this account sent/);
     expect(h.stored).toEqual([]);
   });
-  it("ADR 0079: takes a waiting WhatsApp paper as the rows' paper and links the recording to it once approved", async () => {
-    expect(await rec.prepare({ ...input, waiting_paper_id: 5 }, ctx)).toBe("There is no waiting paper #5.");
-    expect(rec.parse!({ ...input, waiting_paper_id: 5, photo_file_id: 7 })).toMatch(/not both/);
-    h.waiting = { sha256: "b".repeat(64), ext: ".jpg", name: "whatsapp-5.jpg", size: 4, bytes: Buffer.from([1, 2, 3, 4]) };
-    const withPaper = { ...input, waiting_paper_id: 5 };
-    const paper = { sha256: "b".repeat(64), name: "whatsapp-5.jpg", size: 4 };
-    const p = (await rec.prepare(withPaper, ctx)) as Proposal;
-    expect(h.photoAsked).toEqual([]);
-    expect(h.stored).toEqual([["b".repeat(64), ".jpg", Buffer.from([1, 2, 3, 4])]]);
-    expect(p.snapshot).toMatchObject({ files: [paper], log: [{ file: 0 }], waitingPaperId: 5 });
-    expect(p.summary).toContain("WhatsApp paper #5");
-    expect(h.linked).toEqual([]);
-    await rec.execute(withPaper, beda, p.snapshot);
-    expect((h.recorded[0] as { rows: { files: unknown[] } }).rows.files).toEqual([paper]);
-    expect(h.linked).toEqual([[5, 9]]);
-    // marked not a paper (or recorded) since the card was made: nothing is recorded
-    h.closed = "Waiting paper #5 is not-a-paper: only a waiting paper or one with a question takes a card.";
-    await expect(rec.execute(withPaper, beda, p.snapshot)).rejects.toThrow(/not-a-paper/);
-    expect(h.recorded).toHaveLength(1);
-  });
-  it("ADR 0079: takes a paper of words with no photo: the rows are typed, the recording linked", async () => {
-    h.waiting = null;
-    const p = (await rec.prepare({ ...input, waiting_paper_id: 6 }, ctx)) as Proposal;
-    expect(h.stored).toEqual([]);
-    expect(p.snapshot).toMatchObject({ files: [], log: [{ file: -1 }], waitingPaperId: 6 });
-    await rec.execute({ ...input, waiting_paper_id: 6 }, beda, p.snapshot);
-    expect(h.recorded[0]).toMatchObject({ how: { source: "WhatsApp paper #6" } });
-    expect(h.linked).toEqual([[6, 9]]);
-  });
 });
 
 describe("propose_log_change", () => {
@@ -292,16 +242,15 @@ describe("propose_parts_map_change", () => {
 
 describe("propose_library_change", () => {
   const lib = action("propose_library_change");
-  const row = ["P1", "14002E13M13", "TN", "", "", "Side", "", "3", "", "", "", "", "1", "1", "", "", "", "", "", ""];
+  const row = ["TX", "30"];
 
   it("changes only the columns named, on the row as read, and is out of date once the row changed", async () => {
     h.libRow = { version: "v1", cells: row };
-    const input = { table: "parts", key: "P1", set: [{ column: "qty_per_unit", value: "2" }] };
+    const input = { table: "lineTargets", key: "TX", set: [{ column: "Units a day", value: "35" }] };
     const p = (await lib.prepare(input, ctx)) as Proposal;
     const change = p.snapshot.change as { cells: string[]; version: string };
     expect(change.version).toBe("v1");
-    expect(change.cells[13]).toBe("2");
-    expect(change.cells.filter((c, i) => c !== row[i])).toEqual(["2"]);
+    expect(change.cells).toEqual(["TX", "35"]);
     expect(await lib.recheck!(input, p.snapshot)).toBeNull();
     await lib.execute(input, beda, p.snapshot);
     expect(h.libSaved).toEqual([change]);
@@ -310,40 +259,12 @@ describe("propose_library_change", () => {
   });
   it("names the columns when one is not the table's", async () => {
     h.libRow = { version: "v1", cells: row };
-    expect(await lib.prepare({ table: "parts", key: "P1", set: [{ column: "colour", value: "red" }] }, ctx)).toMatch(/not a column of Cut parts: part_id/);
+    expect(await lib.prepare({ table: "lineTargets", key: "TX", set: [{ column: "colour", value: "red" }] }, ctx)).toMatch(/not a column of Line targets: Plan line/);
   });
   it("deletes a row named by its key", async () => {
     h.libRow = { version: "v1", cells: row };
-    const p = (await lib.prepare({ table: "parts", key: "P1", delete: true }, ctx)) as Proposal;
-    expect(p).toMatchObject({ title: "Delete P1 in Cut parts", risk: "high", snapshot: { change: { cells: null, version: "v1" } } });
+    const p = (await lib.prepare({ table: "lineTargets", key: "TX", delete: true }, ctx)) as Proposal;
+    expect(p).toMatchObject({ title: "Delete TX in Line targets", risk: "high", snapshot: { change: { cells: null, version: "v1" } } });
   });
 });
 
-describe("propose_library_parts (ADR 0075): a BoM's whole parts list on one card", () => {
-  const parts = action("propose_library_parts");
-  const input = {
-    model: "B", mode: "add",
-    parts: [
-      { part_name: "Tank base", plan_group: "TN", thk_mm: 3, L_mm: 480, W_mm: 1216, qty_per_assy: 1, qty_per_unit: 1, machine: "Bodor" },
-      { part_name: "Lifting lug", plan_group: "TC", thk_mm: "10", L_mm: 100, W_mm: 100, qty_per_assy: 2, qty_per_unit: 2 },
-    ],
-  };
-
-  it("puts each part in the library's columns, one card line a part, and saves the rows the card showed", async () => {
-    const p = (await parts.prepare(input, ctx)) as Proposal;
-    expect(p.title).toBe("Add 2 cut parts of B");
-    expect(p.changes.map((c) => c.label)).toEqual(["B-TN-001", "B-TC-002"]);
-    expect(p.changes[0].after).toBe("Tank base · 3 × 480 × 1216 · 1 a unit · Bodor");
-    expect(p.summary).toContain("w");
-    const rows = p.snapshot.rows as string[][];
-    expect(rows[1][7]).toBe("10"); // thk_mm, a number sent as text kept as the screen's cell
-    expect(await parts.recheck!(input, p.snapshot)).toBeNull();
-    await parts.execute(input, beda, p.snapshot);
-    expect(h.partsSaved[0]).toEqual([{ model: "B", mode: "add", rows }, "s1"]);
-    h.partsSig = "s2";
-    expect(await parts.recheck!(input, p.snapshot)).toMatch(/changed/);
-  });
-  it("is a high-risk card when it puts a list in place of the BoM's parts", async () => {
-    expect(((await parts.prepare({ ...input, mode: "replace" }, ctx)) as Proposal).risk).toBe("high");
-  });
-});

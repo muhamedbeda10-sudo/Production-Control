@@ -16,32 +16,18 @@ const { AUDITED_BY_HAND } = await import("@/lib/server/audited");
 const NOT_AUDITED: Record<string, string> = {
   // a person's own session and preferences
   UserPref: "a person's own screen preferences, theirs alone",
-  Session: "sign-in sessions: made and ended by signing in and out, the clock and the owner's switches (logged on User)",
+  Session: "sign-in sessions: made and ended by signing in and out and the owner's switches (logged on User)",
   LoginFailure: "the sign-in throttle's counters (ADR 0009)",
-  PushSubscription: "a device's push address, its owner's alone",
-  PushKeys: "the server's push keys, made once",
   // the assistant's own records: append-only, private (lib/domain/ai.ts AI_PRIVATE_TABLES)
   AiFile: "photos sent to the API, kept 14 days",
-  AiInboxItem: "the assistant's notes to a person",
-  AppEvent: "the app's event feed for automations, itself a log",
   AuditLog: "the audit log itself",
   // records that are their own history: append-only, each row with who and when
   TrackMeta: "the stamp of the inputs in force, moved by every logged recording",
   MtrSyncRun: "the MTR sync's run log, itself a log (ADR 0008)",
   ImportFile: "a file read, by its hash, with who and when; never changed",
-  BomPrepEvent: "a BOM's drawing / nesting marks: never changed or deleted, the latest is its state",
-  MoMaterialEntry: "material handed out: recorded with who and when, voided never deleted (ADR 0007)",
-  MoMaterialEntryLine: "the lines of a material entry, kept with it",
-  MaterialImport: "a material sheet upload, kept whole with who and when",
-  MaterialRevision: "the material table's own history, line by line",
-  MoMaterialBom: "an order's BOM from the material sheet, replaced by its upload (MaterialRevision)",
-  MoMaterialBomLine: "the lines of an order's BOM, kept with it",
   ClosingCutover: "Closing's cutover figures, frozen once (#275)",
   ClosingCutoverRun: "when Closing's cutover was frozen",
   // the retired worklists' tables: nothing writes them any more
-  WorklistMachine: "retired with the worklists: no write left",
-  ManualJob: "retired with the fabrication board: no write left",
-  SheetCutLog: "retired with the fabrication board: no write left",
 };
 
 const MODELS = Prisma.dmmf.datamodel.models.map((m) => m.dbName ?? m.name);

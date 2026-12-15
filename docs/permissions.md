@@ -6,7 +6,7 @@
 4. Not signed in -> 401 (`code: "auth"`, one sentence: `NOT_SIGNED_IN`); not allowed -> 403 (`code: "forbidden"`); a route answers `{ error, code }` (`deniedResponse` / `routeResult`), a server action `{ ok: false, error, code }` (built by `action()`, its access `{ can: action, line? }`; ADR 0035).
 5. Files follow the action that shows them: the kept papers open to whom may read the Log or record papers (`lib/server/paperRights.ts`, `lib/server/uploads.ts`).
 6. New accounts start with no screens; MB rights start empty (ADR 0009, ADR 0026).
-7. A route no person calls is gated by its caller's own proof instead, named in the access ratchet: Meta's signature on the WhatsApp webhook (`signatureOk`, ADR 0079) and the relay's key on the WhatsApp relay (`relayKeyOk`, ADR 0079). Both WhatsApp routes then act as the person whose account carries the sending number (`actingAs`), so every tool and card meets this matrix as that person. The API's routes (`/api/v1`, ADR 0076) are gated by an account's token (`apiCall`) and act as that account the same way.
+7. The API's routes (`/api/v1`, ADR 0076) are gated by an account's token (`apiCall`) and act as that account the same way.
 8. Old gates (`requirePerm`, `hasPerm`, `canSeePath`, a tool's `tabs`, …) are moved onto the matrix in batches; a new entry point starts on it.
 
 ## Enforced by
@@ -24,13 +24,12 @@
 | `mtr.sync` | Send the MTR sheet's rows (the API's POST /api/v1/mtr, the same sync and checks as n8n's hourly call), and read the sync's runs | `/log` | `mtr.sync` | TR, LV, MB |
 | `log.read` | Read the Log: the recorded rows and their kept papers | `/log` | none | TR, LV, MB |
 | `tracker.read` | Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing) | `/tracker` | none | TR, LV, MB |
-| `planLibrary.read` | Read the planning library: models, cut parts, gaps, fin rates, the factory settings (Admin › Planning library) | `/admin/library` | none | TR, LV, MB |
+| `planLibrary.read` | Read the planning library: the gaps and the factory settings (Admin › Planning library) | `/admin/library` | none | TR, LV, MB |
 | `planLibrary.edit` | Change the planning library: add, change or delete a row of its tables (Admin › Planning library) | `/admin/library` | `planLibrary.edit` | TR, LV, MB |
 | `plans.file` | Bring a line's monthly plan file into its plan: review, then save (the API's propose_plan_file and propose_plan_order) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
-| `plans.weekly` | Import the TR weekly delivery plan: a dry run, then the import (Orders Registry; the API's propose_weekly_plan) | `/orders` | an admin | TR, LV, MB |
-| `partsMap.edit` | Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Admin › Planning library › Parts maps) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
+| `plans.weekly` | Import the TR weekly delivery plan: a dry run, then the import (the API's propose_weekly_plan; the Orders screen left 15-12) | `/tracker` | an admin | TR, LV, MB |
+| `partsMap.edit` | Read and change a line's parts maps: edit, add, void or put back a map line (Admin › Planning library › Parts maps) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
 | `trace.read` | Read Trace: an order's papers, placements and figures, explained | `/trace` | none | TR, LV, MB |
-| `orders.read` | Read the Orders Registry: the plan orders and their customers | `/orders` | none | TR, LV, MB |
 | `closeout.write` | Change Closing rows: the ERP MO typed, the status, a note (the rows' line Closing key; the API's propose_closing_rows) | `/closeout` | none | TR, LV, MB |
 | `closeout.read` | Read Closing: the orders' closing status and notes (the assistant's closing reads) | `/closeout` | none | TR, LV, MB |
 | `shifts.noProduction` | Tick or untick a department shift's No production on Shifts (the department's attendance right; the API's propose_no_production) | `/shifts` | none | TR, LV, MB |
@@ -39,6 +38,6 @@
 | `report.read` | Read the reports (Reports: the Dashboard and every report, their Excel and PDF; the API's get_reports, run_report) | `/reports` | none | TR, LV, MB |
 | `report.delays` | Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table | `/reports` | `report.delays` | TR, LV, MB |
 | `report.define` | Add, change, order or remove a report: its definition (the API's propose_report / propose_report_remove cards) | `/reports` | the owner only | TR, LV, MB |
-| `accounts.manage` | Manage the accounts: make one, change its admin standing, keys, screens and WhatsApp number, deactivate, delete or set its password (Admin › Users & Permissions) | `/admin/users` | the owner only | TR, LV, MB |
+| `accounts.manage` | Manage the accounts: make one, change its admin standing, keys and screens, deactivate, delete or set its password (Admin › Users & Permissions) | `/admin/users` | the owner only | TR, LV, MB |
 | `settings.shiftHours` | Set what the plant's shifts and their overtime are worth in hours (Plant setup › Shift hours) | `/admin/plant` | an admin | TR, LV, MB |
 <!-- end of the access matrix -->

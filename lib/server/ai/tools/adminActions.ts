@@ -6,7 +6,7 @@ import { UserError } from "@/lib/server/errors";
 import { getShiftHours } from "@/lib/server/data";
 import { saveShiftHours } from "@/lib/server/settings";
 import {
-  accountOf, checkClosable, checkDeletable, createAccount, deleteAccount, saveAccountAccess, setAccountActive, setAccountPassword, whatsappOf,
+  accountOf, checkClosable, checkDeletable, createAccount, deleteAccount, saveAccountAccess, setAccountActive, setAccountPassword,
 } from "@/lib/server/users";
 import { apiTokenState } from "@/lib/domain/apiTokens";
 import { PERM_CATEGORIES, PERM_KEYS, parsePerms, permDef } from "@/lib/domain/permissions";
@@ -21,7 +21,7 @@ import { capped, guarded, json } from "./result";
 import type { ActionDef, ReadTool } from "./types";
 
 // The app's own setup, for the owner (ADR 0080, Beda 13-12: "full rights, add members and users"): the accounts (their
-// admin standing, keys, screens, WhatsApp number, open or closed, deleted, a new password) and the shift hours (the
+// admin standing, keys, screens, open or closed, deleted, a new password) and the shift hours (the
 // feature flags left the app, ADR 0105). Read here; changed on a card made and saved by the screens' own functions
 // (lib/server/users.ts, lib/server/settings.ts), as the person, in Change history as made through the assistant. The
 // matrix keeps the accounts to the owner and the shift hours to an admin, as their screens do; the
@@ -34,7 +34,6 @@ const SCREEN_IDS = TABS.map((t) => t.id);
 const ID = { type: "integer", minimum: 1, description: "The account's id (get_accounts)." } as const;
 const KEY_LIST = (description: string) => ({ type: "array", maxItems: 100, items: { type: "string", maxLength: 60 }, description }) as const;
 const SCREEN_LIST = (description: string) => ({ type: "array", maxItems: 50, items: { type: "string", enum: SCREEN_IDS }, description }) as const;
-const WHATSAPP = TEXT("The account's WhatsApp number with its country code (+966…, +20…); empty = none. A paper sent from it is that person's.", 40);
 /** A password once the card read it: "hash:" + its hash (the form hashPassword keeps) + ":" + the app's seal of it. */
 const HASHED = "hash:";
 const PASSWORD_MAX = 200;
@@ -69,20 +68,20 @@ const hashOf = (p: string) => p.slice(HASHED.length, p.lastIndexOf(":"));
 
 const getAccounts: ReadTool<{ id?: number }> = {
   kind: "read", name: "get_accounts", title: "Reading the accounts", access: "accounts.manage",
-  description: "The app's accounts as Admin › Users & Permissions shows them: each one's id, name, email, owner (who holds every key), admin, open or closed, WhatsApp number, the keys it holds, the screens it sees (a screen that opens only with a key counts with it) and its API tokens in use; with the catalogue: every key (its label and group) and every screen (its id and name). id: one account only. Read it before a propose_account_ card: keys and screens are named as here.",
+  description: "The app's accounts as Admin › Users & Permissions shows them: each one's id, name, email, owner (who holds every key), admin, open or closed, the keys it holds, the screens it sees (a screen that opens only with a key counts with it) and its API tokens in use; with the catalogue: every key (its label and group) and every screen (its id and name). id: one account only. Read it before a propose_account_ card: keys and screens are named as here.",
   schema: { type: "object", additionalProperties: false, properties: { id: { ...ID, description: "One account only." } } },
   run: guarded(async (i) => {
     const now = new Date();
     const users = await prisma.user.findMany({
       where: i.id ? { id: i.id } : {}, orderBy: [{ isOwner: "desc" }, { isAdmin: "desc" }, { name: "asc" }],
-      select: { id: true, name: true, email: true, isOwner: true, isAdmin: true, active: true, whatsapp: true, perms: true, hiddenTabs: true, createdAt: true, apiTokens: { select: { expiresAt: true, revokedAt: true } } },
+      select: { id: true, name: true, email: true, isOwner: true, isAdmin: true, active: true, perms: true, hiddenTabs: true, createdAt: true, apiTokens: { select: { expiresAt: true, revokedAt: true } } },
     });
     if (i.id && !users.length) return { ok: false, text: `There is no account #${i.id}.` };
     return json({
       accounts: capped(users, (u) => {
         const keys = parsePerms(u.perms);
         return {
-          id: u.id, name: u.name, email: u.email, owner: u.isOwner || undefined, admin: u.isAdmin, active: u.active, whatsapp: u.whatsapp,
+          id: u.id, name: u.name, email: u.email, owner: u.isOwner || undefined, admin: u.isAdmin, active: u.active,
           keys: [...keys], screens: seenOf(hiddenWithKeys(u.hiddenTabs, (k) => u.isOwner || keys.has(k))), apiTokensInUse: u.apiTokens.filter((t) => apiTokenState(t, now) === "active").length,
           since: u.createdAt.toISOString().slice(0, 10),
         };
@@ -107,17 +106,17 @@ const getShiftHoursTool: ReadTool<Record<string, never>> = {
 
 // ---------------------------------------------------------------- an account made
 
-interface CreateIn { email: string; name: string; password: string; admin?: boolean; keys?: string[]; screens?: string[]; whatsapp?: string }
+interface CreateIn { email: string; name: string; password: string; admin?: boolean; keys?: string[]; screens?: string[] }
 
 const createAccountCard: ActionDef<CreateIn> = {
   name: "propose_account_create", title: "Make an account", access: "accounts.manage", screens: ACCOUNT_SCREENS,
-  description: "PROPOSE making an account, as Users & Permissions → Add user does: its email (the sign-in), name, password, admin or not, the keys it holds and the screens it sees (left out: none, as a new account starts) and its WhatsApp number. It changes nothing by itself: it shows the person an approval card with every field; the account is made only when they tap Approve, as them. Never an owner, never an API token.",
+  description: "PROPOSE making an account, as Users & Permissions → Add user does: its email (the sign-in), name, password, admin or not, the keys it holds and the screens it sees (left out: none, as a new account starts). It changes nothing by itself: it shows the person an approval card with every field; the account is made only when they tap Approve, as them. Never an owner, never an API token.",
   schema: {
     type: "object", additionalProperties: false, required: ["email", "name", "password"],
     properties: {
       email: TEXT("The email the person signs in with.", 320), name: TEXT("The person's name.", 200), password: PASSWORD,
       admin: { type: "boolean", description: "An admin account (the shift hours, the admin pages); keys and screens still decide the rest." },
-      keys: KEY_LIST("The keys it holds (get_accounts catalogue.keys)."), screens: SCREEN_LIST("The screens it sees (catalogue.screens); left out: none."), whatsapp: WHATSAPP,
+      keys: KEY_LIST("The keys it holds (get_accounts catalogue.keys)."), screens: SCREEN_LIST("The screens it sees (catalogue.screens); left out: none."),
     },
   },
   parse(raw) {
@@ -131,14 +130,13 @@ const createAccountCard: ActionDef<CreateIn> = {
   },
   async prepare(i) {
     if (await prisma.user.findUnique({ where: { email: i.email }, select: { id: true } })) return `An account with ${i.email} already exists.`;
-    const whatsapp = await whatsappOf(i.whatsapp, null);
     return {
       title: `Make the account of ${i.name}`,
       summary: `A new account for ${i.name} (${i.email}), made as Users & Permissions makes one, by the person through the assistant. The password is set as given (not shown).`,
       changes: [
         { label: "Email", after: i.email }, { label: "Name", after: i.name }, { label: "Admin", after: yes(!!i.admin) },
         { label: "Keys", after: keyWords(new Set(i.keys)) }, { label: "Screens", after: screenWords(new Set(i.screens)) },
-        { label: "WhatsApp", after: whatsapp ?? "none" }, { label: "Password", after: "set (not shown)" },
+        { label: "Password", after: "set (not shown)" },
       ],
       risk: i.admin ? "high" : "low",
       snapshot: {},
@@ -148,7 +146,6 @@ const createAccountCard: ActionDef<CreateIn> = {
     const made = await createAccount({
       email: i.email, name: i.name, passwordHash: hashOf(i.password), isAdmin: !!i.admin, perms: i.keys ?? [],
       hiddenTabs: i.screens ? hiddenFromTicked(i.screens) : undefined,
-      whatsapp: await whatsappOf(i.whatsapp, null),
     });
     return `The account of ${made.name} (#${made.id}) made by ${by.name} through the assistant.`;
   },
@@ -158,7 +155,7 @@ const createAccountCard: ActionDef<CreateIn> = {
 
 interface AccessIn {
   id: number; admin?: boolean; keys?: string[]; add_keys?: string[]; remove_keys?: string[];
-  screens?: string[]; show_screens?: string[]; hide_screens?: string[]; whatsapp?: string;
+  screens?: string[]; show_screens?: string[]; hide_screens?: string[];
 }
 
 /** The account's access after the card: what it names, the rest as it is. */
@@ -181,14 +178,13 @@ async function sameAccount(id: number, snapshot: Record<string, unknown>): Promi
 
 const accessCard: ActionDef<AccessIn> = {
   name: "propose_account_access", title: "Change an account's access", access: "accounts.manage", screens: ACCOUNT_SCREENS,
-  description: "PROPOSE changing an account's access, as Users & Permissions → Permissions does: admin or not, its keys (keys = the whole set, or add_keys / remove_keys), its screens (screens = the whole set seen, or show_screens / hide_screens) and its WhatsApp number (empty = none). What is not named stays. It changes nothing by itself: it shows the person an approval card with each change before → after; saved only when they tap Approve, as them, while the account stays as it was read. The owner's account keeps its admin standing.",
+  description: "PROPOSE changing an account's access, as Users & Permissions → Permissions does: admin or not, its keys (keys = the whole set, or add_keys / remove_keys) and its screens (screens = the whole set seen, or show_screens / hide_screens). What is not named stays. It changes nothing by itself: it shows the person an approval card with each change before → after; saved only when they tap Approve, as them, while the account stays as it was read. The owner's account keeps its admin standing.",
   schema: {
     type: "object", additionalProperties: false, required: ["id"],
     properties: {
       id: ID, admin: { type: "boolean", description: "Admin or not." },
       keys: KEY_LIST("Every key it will hold (replaces the set)."), add_keys: KEY_LIST("Keys to add."), remove_keys: KEY_LIST("Keys to take away."),
       screens: SCREEN_LIST("Every screen it will see (replaces the set)."), show_screens: SCREEN_LIST("Screens to open."), hide_screens: SCREEN_LIST("Screens to close."),
-      whatsapp: WHATSAPP,
     },
   },
   parse(raw) {
@@ -198,11 +194,8 @@ const accessCard: ActionDef<AccessIn> = {
   async prepare(i) {
     const t = await accountOf(i.id);
     if (t.isOwner && i.admin === false) return "The owner's account keeps its admin standing.";
-    // a message from it acts as the owner (ADR 0079): the owner writes it on Users
-    if (t.isOwner && i.whatsapp !== undefined) return "The owner's WhatsApp number is set by the owner on Users & Permissions, not on a card.";
     const a = accessAfter(t, i);
     const keysBefore = parsePerms(t.perms), seenBefore = new Set(seenOf(parseHiddenTabs(t.hiddenTabs)));
-    const whatsapp = i.whatsapp === undefined ? t.whatsapp : await whatsappOf(i.whatsapp, t.id);
     const diff = <T>(a: Set<T>, b: Set<T>) => [...a].filter((x) => !b.has(x));
     const added = diff(a.keys, keysBefore), removed = diff(keysBefore, a.keys), opened = diff(a.seen, seenBefore), closed = diff(seenBefore, a.seen);
     const changes = [
@@ -211,7 +204,6 @@ const accessCard: ActionDef<AccessIn> = {
       ...(removed.length ? [{ label: "Keys taken away", after: keyWords(removed) }] : []),
       ...(opened.length ? [{ label: "Screens opened", after: screenWords(opened) }] : []),
       ...(closed.length ? [{ label: "Screens closed", after: screenWords(closed) }] : []),
-      ...(whatsapp !== t.whatsapp ? [{ label: "WhatsApp", before: t.whatsapp ?? "none", after: whatsapp ?? "none" }] : []),
     ];
     if (!changes.length) return `Nothing changes on the account of ${t.name}: it already reads so.`;
     // a screen that opens only with a key stays shut without it: said on the card, not left for the person to find
@@ -229,8 +221,7 @@ const accessCard: ActionDef<AccessIn> = {
   async execute(i, by) {
     const t = await accountOf(i.id);
     const a = accessAfter(t, i);
-    const whatsapp = i.whatsapp === undefined || t.isOwner ? t.whatsapp : await whatsappOf(i.whatsapp, t.id);
-    await saveAccountAccess(t, { isAdmin: a.isAdmin, perms: a.keys, hiddenTabs: a.hiddenTabs, whatsapp });
+    await saveAccountAccess(t, { isAdmin: a.isAdmin, perms: a.keys, hiddenTabs: a.hiddenTabs });
     return `The access of ${t.name} changed by ${by.name} through the assistant.`;
   },
 };

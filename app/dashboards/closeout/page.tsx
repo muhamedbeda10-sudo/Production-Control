@@ -70,12 +70,8 @@ export default async function ClosedDashboardPage({
   return (
     <div className="space-y-3">
       <RememberLastVisit storageKey="dashboards:closeout" />
-      <PageHead
-        title="Closed dashboard"
-        sub="What was closed on the ERP · both lines"
-      >
-        <ViewTabs faces={ENTRY_FACES.closing} label="Closing" />
-      </PageHead>
+      <PageHead title="Closed dashboard" sub="What was closed on the ERP · both lines" />
+      <ViewTabs faces={ENTRY_FACES.closing} label="Closing" />
       <UrlDateSlicer
         encoding="closeoutDash" from={period.fromISO} to={period.fromISO ? period.toISO : null} min={addDaysISO(today, -365)} max={today} today={today}
         presets={["today", "yesterday", "last7", "thisMonth", "lastMonth", "last30", "last90"]} allLabel="All time"
