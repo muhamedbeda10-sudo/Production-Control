@@ -3105,23 +3105,6 @@ button.log-file:hover > span { text-decoration: underline; }
 .seg > .seg-icon.on > b { color: inherit; }
 @media (max-width: 640px) { .seg > .seg-icon .seg-label { display: none; } }
 
-.sum-grid { display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
-.sum-dept:has(.sum-rows) { grid-column: 1 / -1; }
-.sum-dept { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); overflow: hidden; }
-.sum-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 12px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
-.sum-head h4 { font-weight: 700; font-size: var(--fs-md); }
-.sum-made { font-weight: 700; color: var(--brand-ink); }
-.sum-att { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; }
-.sum-att-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 9999px; background: var(--brand-light); color: var(--brand-ink); font-size: var(--fs-sm); }
-.sum-att-none { font-size: var(--fs-sm); color: var(--warn-fg); }
-.sum-machines { border-top: 1px solid var(--border); }
-.sum-machines > li + li { border-top: 1px solid var(--border); }
-.sum-machine { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 10px; width: 100%; padding: 6px 12px; text-align: left; font-size: var(--fs-body); }
-.sum-machine:hover { background: var(--zebra); }
-.sum-machine > span:nth-child(2) { font-weight: 700; }
-.sum-machine > small { color: var(--muted); font-size: 11px; }
-.sum-rows { width: 100%; border-collapse: collapse; background: var(--surface-2); font-size: var(--fs-sm); }
-.sum-rows td { padding: 4px 8px; text-align: center; border-top: 1px solid var(--border); white-space: nowrap; }
 .fix-grid { display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
 .fix-grid > label { min-width: 0; }
 .fix-grid .ctl, .fix-reason .ctl { width: 100%; min-width: 0; }
