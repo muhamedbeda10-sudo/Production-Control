@@ -1370,8 +1370,8 @@ def replan_moved(old, new, frozen):
     return dict(days=sorted(days.values(), key=lambda x: x['date'] or '9999'), lines=lines, totals=tot)
 
 
-def plan_replan(cfg, rel, conn):
-    """ADR 0072 the re-plan side of a plan page -> replan_check (can it be planned again), with
+def plan_replan(cfg, rel, conn, today=None):
+    """ADR 0072 the re-plan side of a plan page -> replan_check (can it be planned again, on `today`, else today), with
     - replaced_by / replaced_by_path / kept_until when an accepted re-plan took its later days over;
     - of = dict(plan, path, frozen_day, first_day, moved = replan_moved, None while that plan is gone) when the plan is
       itself a re-plan (or the nesting of one: what moved is read from the re-plan itself, since a nesting made for some
@@ -1381,7 +1381,7 @@ def plan_replan(cfg, rel, conn):
     if p.get('nest_of') and p.get('snapshot_from'):
         here = os.path.join(cfg['library_root'], p['snapshot_from'])
     try:
-        out = replan_check(cfg, rel, conn)
+        out = replan_check(cfg, rel, conn, today)
     except ValueError as e:         # not a plan of the app
         return dict(ok=False, reason=str(e), offer=False, of=None)
     if out.get('replaced_by'):
