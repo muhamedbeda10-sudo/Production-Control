@@ -232,13 +232,14 @@ class SheetWriter {
     this.book.tables.push(written);
     this.row++;
     if (!v.rows.length) { this.ws.getCell(this.row, 1).value = v.empty; this.ws.getCell(this.row, 1).font = { italic: true, color: { argb: argb(MUTED) } }; this.row++; }
-    const bodyAt: number[] = [];
+    const bodyAt: number[] = [], groupAt: { r: number; total: Cell[] | null; rows: number[] }[] = [];
     let group = -1;
     v.rows.forEach((r, n) => {
       // a group's heading row, its subtotals beside it; its rows one outline level in, folded unless it opens (#828)
       if (v.groups && r.g !== undefined && r.g !== group) {
         group = r.g;
         const g = v.groups[group], count = v.rows.filter((x) => x.g === group).length;
+        groupAt.push({ r: this.row, total: g.total, rows: [] });
         cols.forEach(({ c, k, sub }, i) => {
           const t = g.total?.[k];
           this.cell(this.row, i + 1, i === 0 ? { v: `${g.label} (${count})`, t: `${g.label} (${count})` } : t && !sub && typeof t.v === "number" ? t : { v: null, t: "" }, i === 0 ? "text" : c.format);
@@ -264,6 +265,7 @@ class SheetWriter {
         if (!v.groups[r.g ?? 0]?.open) row.hidden = true;
       }
       bodyAt.push(this.row);
+      groupAt.at(-1)?.rows.push(this.row);
       written.rows.push({ f: r.f, r: this.row });
       this.bodyRows.push({ r: this.row, compact: v.density === "compact" });
       this.row++;
@@ -273,7 +275,9 @@ class SheetWriter {
     // Excel's filter buttons: on the table that asks for them, else the sheet's first table of more than one row (a sheet
     // holds one AutoFilter)
     if (v.rows.length > 1 && (v.autoFilter || !this.ws.autoFilter)) this.ws.autoFilter = { from: { row: head, column: 1 }, to: { row: this.row - 1, column: cols.length } };
+    let totalAt: number | null = null;
     if (v.total) {
+      totalAt = this.row;
       cols.forEach(({ c, k, sub }, i) => {
         this.cell(this.row, i + 1, sub ? { v: null, t: "" } : v.total![k], c.format);
         const x = this.ws.getCell(this.row, i + 1);
@@ -283,7 +287,45 @@ class SheetWriter {
       });
       this.row++;
     }
+    this.formulas(v, cols, bodyAt, groupAt, totalAt);
     this.row++;
+  }
+
+  /** The table's figures that derive from its own cells as Excel formulas (#883), so a figure changed in the file
+   *  carries: a column's `calc` on each row over the row's cells, a group's subtotal and the Total row as SUBTOTAL over
+   *  their rows (an AutoFilter leaves out the hidden rows, as the screen's total does; SUBTOTAL skips the groups'
+   *  subtotals inside the range), the Total row's derived column as its calc over the Total row. Each keeps the app's
+   *  figure as its cached result; a cell with a link keeps its link. */
+  formulas(v: TableView, cols: { c: ColumnView; k: number; sub: boolean }[], bodyAt: readonly number[], groupAt: readonly { r: number; total: Cell[] | null; rows: number[] }[], totalAt: number | null) {
+    const at = new Map(cols.flatMap(({ c, sub }, i) => (sub ? [] : [[c.key, columnLetter(i + 1)] as const])));
+    const calcOf = (c: ColumnView, r: number) => {
+      const refs = c.calc?.of.map((f) => at.get(f));
+      if (!c.calc || !refs?.length || refs.some((x) => !x)) return null;
+      const [a, b] = refs.map((L) => `${L}${r}`);
+      if (c.calc.op === "sum") return `SUM(${refs.map((L) => `${L}${r}`).join(",")})`;
+      if (refs.length !== 2) return null;
+      return c.calc.op === "sub" ? `IF(OR(${a}="",${b}=""),"",${a}-${b})` : `IF(OR(${a}="",N(${b})=0),"",${a}/${b})`;
+    };
+    const put = (r: number, col: number, formula: string, cell: Cell, format: Format) => {
+      const x = this.ws.getCell(r, col);
+      x.value = { formula, result: typeof cell.v === "number" ? cell.v : "" } as ExcelJS.CellFormulaValue;
+      if (NUM_FMT[format]) x.numFmt = NUM_FMT[format]!;
+    };
+    const sum = (L: string, rows: readonly number[]) => `SUBTOTAL(9,${L}${rows[0]}:${L}${rows.at(-1)})`;
+    v.rows.forEach((row, n) => cols.forEach(({ c, k, sub }, i) => {
+      const cell = row.cells[k], f = sub || cell.h ? null : calcOf(c, bodyAt[n]);
+      if (f) put(bodyAt[n], i + 1, f, cell, cell.f ?? c.format);
+    }));
+    // a subtotal row (a group's, the Total): a derived column as its calc over that row when its operands are summed
+    // there too, else the sum of its rows
+    const summary = (r: number, total: readonly Cell[], rows: readonly number[]) => cols.forEach(({ c, k, sub }, i) => {
+      const t = total[k];
+      if (sub || i === 0 || typeof t?.v !== "number") return;
+      const operands = c.calc?.of.every((f) => typeof total[v.columns.findIndex((x) => x.key === f)]?.v === "number");
+      put(r, i + 1, (operands && calcOf(c, r)) || sum(columnLetter(i + 1), rows), t, c.format);
+    });
+    for (const g of groupAt) if (g.rows.length && g.total) summary(g.r, g.total, g.rows);
+    if (totalAt !== null && bodyAt.length) summary(totalAt, v.total!, bodyAt);
   }
 
   /** A column's rules as Excel's own conditional formats over its body cells (#828): a data bar, a colour scale, an icon
@@ -542,6 +584,7 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
   const wb = new ExcelJS.Workbook();
   wb.creator = "ATC Production Control";
   wb.created = a.madeAt;
+  wb.calcProperties.fullCalcOnLoad = true; // the formulas (#883) read afresh when Excel opens the file
   const book = new Book(a.base, a.slug, look), used = new Set<string>(), charts = new Map<string, NativeChart[]>();
   const names = a.pages.map((p) => sheetName(p.title, used));
   a.pages.forEach((p, i) => book.sheets.set(p.id, names[i]));

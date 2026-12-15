@@ -10,10 +10,13 @@ export type SourceGrain = "day" | "period" | "now";
 /** Which of the report's filters a source takes (a line filter applies to every source with a `line` column). */
 export type SourceInput = "day" | "period" | "shift" | "planMonth";
 
-export interface SourceColumn { id: string; label: string; format: Format; about?: string }
+/** How a column derives from other columns of its row (#883): the sum of them, the first less the second, or the first
+ *  ÷ the second. The report's Excel file writes it as a formula when its operands are columns of the same table. */
+export interface Calc { op: "sum" | "sub" | "div"; of: readonly string[] }
+export interface SourceColumn { id: string; label: string; format: Format; about?: string; calc?: Calc }
 export interface SourceDef { id: string; title: string; about: string; grain: SourceGrain; takes: readonly SourceInput[]; columns: readonly SourceColumn[] }
 
-const c = (id: string, label: string, format: Format = "text", about?: string): SourceColumn => ({ id, label, format, ...(about ? { about } : {}) });
+const c = (id: string, label: string, format: Format = "text", about?: string, calc?: Calc): SourceColumn => ({ id, label, format, ...(about ? { about } : {}), ...(calc ? { calc } : {}) });
 const LINE = [c("line", "Line", "line", "TR, LV or MB"), c("lineName", "Line name")] as const;
 
 export const REPORT_SOURCES = [
@@ -25,7 +28,7 @@ export const REPORT_SOURCES = [
       c("delayed", "Delayed MOs", "int"), c("inProgress", "In progress", "int"), c("finished", "Finished", "int"),
       c("madeOnDay", "Made on the day", "int", "Whole units finished on the day, day + night"), c("madeDay", "Made · day", "int"), c("madeNight", "Made · night", "int"),
       c("suppliedOnDay", "Supplied (MTR)", "int", "TR only: pieces supplied to Area 2 on the day"), c("target", "Target a day", "int"),
-      c("outputVsTarget", "Output vs target", "pct", "Made on the day ÷ target a day"), c("diff", "Vs target", "sign", "Made on the day − target"),
+      c("outputVsTarget", "Output vs target", "pct", "Made on the day ÷ target a day", { op: "div", of: ["madeOnDay", "target"] }), c("diff", "Vs target", "sign", "Made on the day − target", { op: "sub", of: ["madeOnDay", "target"] }),
       c("waitingStage", "Stage most MOs wait at"), c("waitingPick", "Its Plan Tracker stage"), c("waitingMos", "MOs waiting there", "int"), c("missingMos", "MOs missing parts", "int"),
       c("none", "No plan", "text", "yes when the line has no plan MO in the scope")],
   },
@@ -45,7 +48,7 @@ export const REPORT_SOURCES = [
   {
     id: "unitsByDay", title: "Units made by day", grain: "period", takes: ["period"],
     about: "Each line's whole units made on each day of the period (whole days, the engine's run of each recorded day), its target a day and the difference. A day is made, Unrecorded (a working day with no paper: empty, never 0) or Off. At most 31 days.",
-    columns: [c("day", "Day", "day"), c("label", "Day", "text", "the day in short (8 Dec), as a chart's axis writes it"), ...LINE, c("state", "State", "text", "made, unrecorded or off"), c("made", "Units made", "int"), c("target", "Target", "int"), c("diff", "Vs target", "sign")],
+    columns: [c("day", "Day", "day"), c("label", "Day", "text", "the day in short (8 Dec), as a chart's axis writes it"), ...LINE, c("state", "State", "text", "made, unrecorded or off"), c("made", "Units made", "int"), c("target", "Target", "int"), c("diff", "Vs target", "sign", "Units made − target", { op: "sub", of: ["made", "target"] })],
   },
   {
     id: "orders", title: "Orders", grain: "day", takes: ["day"],
@@ -120,14 +123,14 @@ export const REPORT_SOURCES = [
   {
     id: "deptAttendance", title: "Department attendance", grain: "day", takes: ["day", "shift"],
     about: "Each department's heads on the day (shift) as the attendance papers give them, per attendance area (TR; LV / MB), in Plant setup's order. Total = present + absent + vacation.",
-    columns: [c("area", "Area", "text", "TR or LV"), c("areaName", "Area name"), c("dept", "Department"), c("total", "Total", "int"), c("present", "Present", "int"), c("absent", "Absent", "int"),
+    columns: [c("area", "Area", "text", "TR or LV"), c("areaName", "Area name"), c("dept", "Department"), c("total", "Total", "int", undefined, { op: "sum", of: ["present", "absent", "vacation"] }), c("present", "Present", "int"), c("absent", "Absent", "int"),
       c("vacation", "Vacation", "int"), c("rental", "Rental", "int"), c("overtime", "Overtime", "int"), c("leadman", "Leadman", "int")],
   },
   {
     id: "machineLog", title: "Machine logs", grain: "day", takes: ["day", "shift"],
     about: "What each machine / station made on the day (the engine's Machine Logs): per stage (MB pressed parts under Pressing), machine, line, FG / BoM, MO, component and Parts # (whole = all parts), the pieces of the day and night shifts. Only work done by the piece on a machine.",
     columns: [c("stage", "Stage"), c("machine", "Machine"), ...LINE, c("sub", "Plan line", "text", "the plan's own line word"), c("fgBom", "FG / BoM"), c("mo", "MO"), c("component", "Component"),
-      c("parts", "Parts #", "text", "whole = all parts"), c("day", "Day", "int", "pieces"), c("night", "Night", "int", "pieces"), c("total", "Total", "int", "pieces"),
+      c("parts", "Parts #", "text", "whole = all parts"), c("day", "Day", "int", "pieces"), c("night", "Night", "int", "pieces"), c("total", "Total", "int", "pieces", { op: "sum", of: ["day", "night"] }),
       c("key", "Records key", "text", "the key of its records on the records source (kind machine)"), c("figTitle", "Records title", "text", "its records' Figure on the records source")],
   },
   {
@@ -160,7 +163,7 @@ export const REPORT_SOURCES = [
     about: "The Plan Tracker's grid as rows: each MO (all three lines, the plan month picked, all when none) x component x stage, its plan, whole units done to date, left, the next unit's number and the key parts holding the next unit back. Pivot it (rows MO, columns stage) for the Plan Tracker's look.",
     columns: [...LINE, c("month", "Plan month"), c("mo", "MO"), c("soi", "SOI"), c("fg", "FG / BoM"), c("bom", "BoM"), c("status", "Status"), c("planned", "Planned", "int"),
       c("component", "Component"), c("stage", "Stage"), c("plan", "Stage plan", "int"), c("done", "Done", "int"), c("left", "Left", "int"),
-      c("progress", "Progress", "pct", "Done ÷ stage plan"), c("nextUnit", "Next unit", "int"), c("missing", "Parts missing", "int", "Key parts holding the next unit back")],
+      c("progress", "Progress", "pct", "Done ÷ stage plan", { op: "div", of: ["done", "plan"] }), c("nextUnit", "Next unit", "int"), c("missing", "Parts missing", "int", "Key parts holding the next unit back")],
   },
   {
     id: "moParts", title: "MO parts", grain: "day", takes: ["day", "planMonth"],
@@ -202,7 +205,7 @@ export const REPORT_SOURCES = [
     id: "machineOutput", title: "Machine output", grain: "period", takes: ["period"],
     about: "Log › Machine output: each machine's pieces per part over the period (shop, machine, stage, part, Parts #, FGs, pieces, rows, days with a row, pieces a day); extra work on its own rows.",
     columns: [c("shop", "Shop", "line"), c("machine", "Machine"), c("stage", "Stage"), c("part", "Part"), c("partsNo", "Parts #"), c("fgs", "FGs"), c("pieces", "Pieces", "int"),
-      c("rows", "Rows", "int"), c("days", "Days", "int"), c("perDay", "Pieces a day", "num"), c("extra", "Extra work", "text", "its kind, empty on plan work"), c("machinePieces", "Machine pieces", "int"), c("machineShifts", "Machine shifts", "int")],
+      c("rows", "Rows", "int"), c("days", "Days", "int"), c("perDay", "Pieces a day", "num", undefined, { op: "div", of: ["pieces", "days"] }), c("extra", "Extra work", "text", "its kind, empty on plan work"), c("machinePieces", "Machine pieces", "int"), c("machineShifts", "Machine shifts", "int")],
   },
   {
     id: "mtrAlloc", title: "MTR allocation", grain: "now", takes: [],

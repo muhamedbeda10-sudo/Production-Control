@@ -5,7 +5,7 @@
 
 import { chartInputOf, NATIVE_FORMS, type ChartForm } from "./charts";
 import { hrefOf, pickHref } from "./links";
-import { sourceOf } from "./sources";
+import { sourceOf, type Calc } from "./sources";
 import { progressTone } from "@/lib/domain/viewSettings";
 import type { Accent, Block, CardsBlock, CellRule, ChartBlock, ColumnSpec, Condition, Format, LinkSpec, MetersBlock, NotesBlock, Query, TableBlock, TileIcon, TilesBlock, TileSpec, Tone, TreeBlock } from "./spec";
 import { fill, fillRaw, formatValue, holds, isEmpty, type Ctx, type Row } from "./template";
@@ -105,6 +105,16 @@ export function formatsOf(q: Query): Record<string, Format> {
   return f;
 }
 
+/** How each field derives from others of its row (#883): the source column's `calc`, a ratio measure as its `of` ÷ `to`. */
+export function calcsOf(q: Query): Record<string, Calc> {
+  const f: Record<string, Calc> = Object.fromEntries((sourceOf(q.source)?.columns ?? []).flatMap((c) => (c.calc ? [[c.id, c.calc]] : [])));
+  for (const m of q.measures ?? []) {
+    if (m.agg === "ratio" && m.of && m.to) f[m.id] = { op: "div", of: [m.of, m.to] };
+    else delete f[m.id];
+  }
+  return f;
+}
+
 /** A field's label: the measure's own, else what it counts or adds (its column's label), else the source column's, else
  *  its name. */
 export function labelOf(q: Query, field: string): string {
@@ -150,7 +160,9 @@ export interface ColumnView { key: string; label: string; format: Format; hint?:
   /** Its colouring rules (the Excel file writes them as its own conditional formats). */
   rules?: CellRule[];
   /** Its rules read over all the pivot's value columns together, not its own (a heat map, #832). */
-  shared?: boolean }
+  shared?: boolean;
+  /** How it derives from other columns of its row (#883): the Excel file writes it as a formula over them. */
+  calc?: Calc }
 export interface TableFilterView { param: string; label: string; options: { value: string; label: string }[] }
 /** A table's row: its cells, what its filters and search read, its group (an index of `groups`), a delay note's row. */
 export interface TableRow { cells: Cell[]; f: Record<string, string>; s: string; g?: number; action?: Row }
@@ -347,8 +359,9 @@ function markRange(cells: readonly { cell: Cell; row: Row }[], rules: readonly C
 
 function colView(c: ColumnSpec, q: Query, formats: Record<string, Format>): ColumnView {
   const format = c.format ?? formats[c.field] ?? "text";
+  const calc = calcsOf(q)[c.field];
   return { key: c.field, label: c.label ?? labelOf(q, c.field), format, numeric: NUMERIC.includes(format), ...(c.hint ? { hint: c.hint } : {}), ...(c.meter ? { meter: true } : {}), ...(c.screenOnly ? { screenOnly: true } : {}), ...(c.width ? { width: c.width } : {}),
-    ...(c.group ? { group: c.group } : {}), ...(c.rules ? { rules: c.rules } : {}) };
+    ...(c.group ? { group: c.group } : {}), ...(c.rules ? { rules: c.rules } : {}), ...(calc ? { calc } : {}) };
 }
 
 function tilesView(b: TilesBlock, rowsOf: RowsOf, ctx: Ctx): BlockView {
