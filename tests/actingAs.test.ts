@@ -42,7 +42,7 @@ describe("ADR 0076: acting as the account an API token proved", () => {
     expect(me?.isAdmin).toBe(true);
     expect(me?.perms).toContain("report.record");
   });
-  it("ADR 0112: is entered only by the API, for the account of a valid token", () => {
+  it("ADR 0113: is entered only by the API, for the account of a valid token", () => {
     const callers = sourceFiles(["app", "lib", "components"]).filter((f) => /\bactingAs\s*\(/.test(code(f)));
     expect(callers).toEqual(["lib/server/apiTokens.ts"]);
     // ADR 0076: the token's hash found, and only an active one (not revoked, not past its end) runs

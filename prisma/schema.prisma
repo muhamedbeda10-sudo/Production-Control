@@ -553,54 +553,12 @@ model MtrSyncRun {
   @@index([at])
 }
 
-// ---- The planning library (ADR 0043, #418): the transformer BoM tables (lib/domain/planLibrary.ts describes every
-// column; the cutting planner keeps its own copy, ADR 0110). `ord` keeps the rows' order. Numbers are Decimal: kept to the
-// digit as they were written. Edited on Admin -> Planning library (admins), every change in Change history.
+// ---- The planning library (ADR 0043, #418): the BoMs' gaps (lib/domain/planLibrary.ts describes every column; the
+// models and cut parts left 15-12, #848, the cutting planner keeps its own copy, ADR 0110). `ord` keeps the rows'
+// order. Numbers are Decimal: kept to the digit as they were written. Edited on Admin -> Planning library (admins),
+// every change in Change history.
 
-/// A transformer model (BOM) the planner plans: tx_models.csv.
-model LibModel {
-  modelId   String   @id
-  ord       Int
-  kva       Decimal?
-  status    String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([ord])
-}
-
-/// A part a model's assembly is cut from: tx_cut_parts.csv. `modelId` names a LibModel, not enforced: the file lists
-/// parts of a model it does not list yet (shown as a gap on the screen).
-model LibCutPart {
-  partId     String   @id
-  ord        Int
-  modelId    String
-  planGroup  String
-  designCode String?
-  assembly   String?
-  partName   String
-  sizeText   String?
-  thkMm      Decimal?
-  lMm        Decimal?
-  wMm        Decimal?
-  areaMm2    Decimal?
-  material   String?
-  qtyPerAssy Decimal
-  qtyPerUnit Decimal
-  kind       String?
-  machine    String?
-  inCutSet   String?
-  source     String?
-  drawing    String?
-  confidence String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-
-  @@index([modelId])
-  @@index([ord])
-}
-
-/// What the library still misses for a model (or "ALL"): tx_gaps.csv.
+/// What a BoM still misses (a "Temporary parts map" row: a map copied from another BoM until the real one comes).
 model LibGap {
   id          Int      @id @default(autoincrement())
   ord         Int

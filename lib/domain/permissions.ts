@@ -48,7 +48,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
   {
     name: "Planning",
     perms: [
-      { key: "planLibrary.edit", label: "Planning library — edit", desc: "On Admin → Planning library: add, change and delete the transformer models, cut parts and gaps, and the factory settings the engine reads (ADR 0043, ADR 0083), each change reviewed and kept in Change history. Reading the library is the Planning library tab. Given to the admins" },
+      { key: "planLibrary.edit", label: "Planning library — edit", desc: "On Admin → Planning library: add, change and delete the gaps and the factory settings the engine reads (ADR 0043, ADR 0083), each change reviewed and kept in Change history. Reading the library is the Planning library tab. Given to the admins" },
     ],
   },
   {

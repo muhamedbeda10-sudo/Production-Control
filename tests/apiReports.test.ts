@@ -38,7 +38,7 @@ describe("a report's Excel by token", () => {
     expect((await get("production.xlsx")).status).toBe(403);
     expect(h.report).not.toHaveBeenCalled();
   });
-  it("ADR 0112, #806: the old production report file is gone: `daily` and `management` are only a report's word now (404 while none is stored)", async () => {
+  it("ADR 0113, #806: the old production report file is gone: `daily` and `management` are only a report's word now (404 while none is stored)", async () => {
     expect((await get("daily.xlsx", "?day=2026-12-12")).status).toBe(404);
     expect((await get("management.xlsx")).status).toBe(404);
     expect((await get("secrets.xlsx")).status).toBe(404);

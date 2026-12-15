@@ -83,7 +83,7 @@ const nextConfig: NextConfig = {
       { source: "/floor/:path*", destination: "/tracker", permanent: false },
       { source: "/worklist/:path*", destination: "/tracker", permanent: false },
       // the Dashboard and the sheet-style report views became Reports (ADR 0107), Assembly readiness the Plan Tracker and
-      // the two Data quality pages one (ADR 0112: no page kept only to send on): a bookmark opens where it went
+      // the two Data quality pages one (ADR 0113: no page kept only to send on): a bookmark opens where it went
       { source: "/dashboard/:path*", destination: "/reports", permanent: false },
       { source: "/report/:path*", destination: "/reports", permanent: false },
       { source: "/tracker/assembly", destination: "/tracker", permanent: false },

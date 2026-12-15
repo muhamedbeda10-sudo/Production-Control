@@ -1,6 +1,6 @@
 // The BoM map (#536, ADR 0065): every BoM active now, and one BoM drawn down to each part: its MOs -> components with
-// their stage pipeline and what each stage waits on -> each Parts # of its parts map, done at every stage -> the cut parts
-// of the Planning library the line links to -> the papers that made them. A feed (docs/architecture.md): it reshapes
+// their stage pipeline and what each stage waits on -> each Parts # of its parts map, done at every stage (with the drawing
+// names typed on its line) -> the papers that made them. A feed (docs/architecture.md): it reshapes
 // what the engine and its shared rules already give (the Parts window's blocks, `orderPartsOf` / `partsOfBom`; the
 // stage waits, lib/domain/rules/stageWaits.ts; Trace's lines; the parts map's lines; the orders' status and due day) and
 // adds no figure of its own: sums, filters and a state word only. Pure, server side; the screen and the assistant read
@@ -10,7 +10,6 @@ import { partNos } from "./engine/inputs/text";
 import { STAGE_ORDER } from "./engine/layout";
 import { partsOfBom } from "./orderParts";
 import { partsState, partsSummary, type PartsState } from "./orderPartsSummary";
-import type { LinkedPart } from "./partsMap";
 import { stageWaits, type StageWait } from "@/lib/domain/rules/stageWaits";
 import { normMo } from "@/lib/domain/mo";
 import { cellKey as lc, cellText } from "./cells";
@@ -39,8 +38,8 @@ export interface MapMo {
 /** A live line of the parts map that answers the BoM's papers (its own map, or its line's generic one). */
 export interface MapLine {
   id: number; model: string; component: string; partNo: number | null; name: string; pcs: number | null; key: boolean; bent: boolean;
-  /** The library cut parts it links to (TR; none on the box lines). */
-  cut: LinkedPart[];
+  /** The drawing names typed on the line (TR; none on the box lines). */
+  drawings: string[];
   /** A Part group's single parts (ADR 0100): its papers count on them. */
   group?: number[];
 }
@@ -75,8 +74,6 @@ export interface MapComponent {
   parts: MapPart[];
   /** Map lines of this component that no stage is recorded by yet (no paper names them). */
   unrecorded: MapPart[];
-  /** Library cut parts of the BoM that no live map line takes, on this component (TR): papers never count them. */
-  untaken: LinkedPart[];
   /** Papers of the component with no Parts # (whole components). */
   papers: number;
 }
@@ -116,8 +113,7 @@ function pooled(bom: string, blocks: readonly OrderParts[]): OrderParts | null {
  *  lines of the maps that answer its papers; `papers` = Trace's lines of its MOs. */
 export function bomMapOf(a: {
   line: ProductLine; bom: string; mo?: string | null; mos: readonly MapMo[]; blocks: readonly OrderParts[];
-  lines: readonly MapLine[]; untaken: readonly LinkedPart[]; papers: readonly MapPaper[]; model: string | null; countedTo: string | null;
-  componentOf: (assembly: string) => string;
+  lines: readonly MapLine[]; papers: readonly MapPaper[]; model: string | null; countedTo: string | null;
 }): BomMap {
   const want = a.mo ? normMo(a.mo) : null;
   const mos = want ? a.mos.filter((m) => normMo(m.mo) === want) : [...a.mos];
@@ -168,7 +164,7 @@ export function bomMapOf(a: {
     const done = !real.length;
     return {
       component: c.component, state: done ? "done" : stateOf([...stages.map((s) => s.state), ...[...parts.values()].map((p) => p.state)]),
-      stages, parts: [...parts.values()].sort(byPartNo), unrecorded: [], untaken: [], papers: whole.get(lc(c.component)) ?? 0,
+      stages, parts: [...parts.values()].sort(byPartNo), unrecorded: [], papers: whole.get(lc(c.component)) ?? 0,
     };
   });
 
@@ -176,7 +172,7 @@ export function bomMapOf(a: {
   const byName = new Map(components.map((c) => [lc(c.component), c]));
   const comp = (name: string) => {
     let got = byName.get(lc(name));
-    if (!got) { components.push(got = { component: name, state: "idle", stages: [], parts: [], unrecorded: [], untaken: [], papers: 0 }); byName.set(lc(name), got); }
+    if (!got) { components.push(got = { component: name, state: "idle", stages: [], parts: [], unrecorded: [], papers: 0 }); byName.set(lc(name), got); }
     return got;
   };
   for (const l of a.lines) {
@@ -186,10 +182,6 @@ export function bomMapOf(a: {
     // a component done at every stage is done with all its parts
     const done = c.state === "done" && !c.stages.length;
     c.unrecorded.push({ id: partKey(l.component, { no: l.partNo, name: l.name, perUnit: l.pcs ?? 0 }), no: l.partNo, name: l.name, keyPart: l.key, perUnit: l.pcs ?? 0, state: done ? "done" : "idle", stages: [], line: l, papers: papersOf(l.component, l.partNo), paperNos: paperNos(l.component, l.partNo) });
-  }
-  for (const p of a.untaken) {
-    const name = a.componentOf(p.assembly);
-    if (name) comp(name).untaken.push(p);
   }
   for (const c of components) c.unrecorded.sort(byPartNo);
 

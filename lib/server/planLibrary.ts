@@ -1,12 +1,11 @@
 import "server-only";
-import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { UserError } from "@/lib/server/errors";
 import {
-  cellsOf, keyOf, libTable, relOf, numberParts, rowOfCells, unknownModels,
+  cellsOf, keyOf, libTable, relOf, rowOfCells,
   type LibCellKind, type LibGroup, type LibRow, type LibTableId, type LibTableSpec,
 } from "@/lib/domain/planLibrary";
-import type { LibraryChangeInput, LibraryPartsInput } from "@/lib/schemas/planLibrary";
+import type { LibraryChangeInput } from "@/lib/schemas/planLibrary";
 import { TEMPORARY_MAP, type GapTab } from "@/lib/domain/gaps";
 
 // The planning library as the app keeps it (ADR 0043, #418; the planner keeps its own copy, ADR 0110): a table's rows in
@@ -23,8 +22,6 @@ type Delegate = {
   deleteMany(a: object): Promise<{ count: number }>;
 };
 const DELEGATE: Record<LibTableSpec["model"], Delegate> = {
-  LibModel: prisma.libModel as unknown as Delegate,
-  LibCutPart: prisma.libCutPart as unknown as Delegate,
   LibGap: prisma.libGap as unknown as Delegate,
   PlantDept: prisma.plantDept as unknown as Delegate,
   PlantDeptPaper: prisma.plantDeptPaper as unknown as Delegate,
@@ -51,7 +48,7 @@ const INCLUDE = (spec: LibTableSpec) => {
 export const libraryRows = (spec: LibTableSpec, where: object = {}): Promise<LibRow[]> =>
   DELEGATE[spec.model].findMany({ where, orderBy: ORDER(spec), ...INCLUDE(spec) });
 
-export interface LibraryRowView { key: string; version: string; cells: string[]; unknownModel: boolean }
+export interface LibraryRowView { key: string; version: string; cells: string[] }
 export interface LibraryView {
   table: LibTableId;
   title: string;
@@ -60,55 +57,44 @@ export interface LibraryView {
   /** The column that names a row (not changed once the row is there), null: rows are their place. */
   keyHeader: string | null;
   columns: { header: string; kind: LibCellKind; required: boolean; oneOf: readonly string[] | null }[];
-  /** The models a parts list or a gap list may be read by; the one shown. */
+  /** The models (BoMs) a gap list may be read by; the one shown. */
   models: string[];
   model: string | null;
   rows: LibraryRowView[];
   /** Rows of this table (all of them, not only the model shown). */
   total: number;
-  /** Parts / gaps naming a model the Models table does not list. */
-  unknownModels: string[];
 }
 
-/** A table for the screen: a parts list one model at a time (the first model when none is asked), the rest whole. */
+/** A table for the screen: the gaps of one model (BoM) or all of them, the rest whole. */
 export async function libraryView(table: LibTableId, model: string | null, gap?: Exclude<GapTab, "maps">): Promise<LibraryView> {
   const spec = libTable(table)!;
   if (!spec.byModel) {
     const rows = await libraryRows(spec);
-    return viewOf(spec, rows, { models: [], model: null, total: rows.length, unknown: [] });
+    return viewOf(spec, rows, { models: [], model: null, total: rows.length });
   }
-  // the Gaps tab's kept rows split in two (#714): the temporary parts maps, and the rest
-  const temporary = { issue: { startsWith: TEMPORARY_MAP, mode: "insensitive" } };
-  const where = spec.id !== "gaps" || !gap ? {} : gap === "temporary" ? temporary : { NOT: temporary };
-  // the models, and each model's rows in this table (unknown ones, and the table's total, from one read)
-  const [models, counts] = await Promise.all([
-    prisma.libModel.findMany({ orderBy: { ord: "asc" }, select: { modelId: true } }).then((m) => m.map((x) => x.modelId)),
-    DELEGATE[spec.model].groupBy({ by: ["modelId"], where, _count: { _all: true } }),
-  ]);
-  const unknown = unknownModels(models, counts);
-  const shown = model ?? (spec.id === "parts" ? models[0] ?? null : null);
-  const rows = await libraryRows(spec, shown ? { ...where, modelId: shown } : where);
+  // the Gaps tab's kept rows (#714): the temporary parts maps
+  const where = spec.id === "gaps" && gap ? { issue: { startsWith: TEMPORARY_MAP, mode: "insensitive" } } : {};
+  // the models its rows name, and the table's total, from one read
+  const counts = await DELEGATE[spec.model].groupBy({ by: ["modelId"], where, _count: { _all: true } });
+  const rows = await libraryRows(spec, model ? { ...where, modelId: model } : where);
   const total = counts.reduce((n, c) => n + c._count._all, 0);
-  return viewOf(spec, rows, { models: [...models, ...unknown.filter((m) => !models.includes(m))], model: shown, total, unknown });
+  return viewOf(spec, rows, { models: counts.map((c) => c.modelId).sort(), model, total });
 }
 
-function viewOf(spec: LibTableSpec, rows: readonly LibRow[], o: { models: string[]; model: string | null; total: number; unknown: string[] }): LibraryView {
+function viewOf(spec: LibTableSpec, rows: readonly LibRow[], o: { models: string[]; model: string | null; total: number }): LibraryView {
   const keyCol = spec.columns.find((c) => c.field === spec.key) ?? null;
-  const bad = new Set(o.unknown);
   return {
     table: spec.id, title: spec.title, group: spec.group, keyHeader: keyCol?.header ?? null,
     columns: spec.columns.map((c) => ({ header: c.header, kind: c.kind, required: !!c.required, oneOf: c.oneOf ?? null })),
     models: o.models, model: o.model,
-    rows: rows.map((r) => ({ key: keyOf(spec, r), version: (r.updatedAt as Date).toISOString(), cells: cellsOf(spec, r), unknownModel: bad.has(String(r.modelId)) })),
-    total: o.total, unknownModels: o.unknown,
+    rows: rows.map((r) => ({ key: keyOf(spec, r), version: (r.updatedAt as Date).toISOString(), cells: cellsOf(spec, r) })),
+    total: o.total,
   };
 }
 
 export interface LibraryReview {
   /** What changes, cell by cell (an added row: every filled cell; a deleted row: every cell, to blank). */
   changes: { header: string; from: string; to: string }[];
-  /** Said before Confirm, never refusing: a part or gap of a model the library does not list. */
-  warnings: string[];
 }
 
 const STALE = "Someone changed this row since you opened it: refresh the page and do it again.";
@@ -157,12 +143,6 @@ async function check(input: LibraryChangeInput) {
   return { spec, d, was, before, after, row };
 }
 
-const warningsOf = async (spec: LibTableSpec, row: LibRow | null): Promise<string[]> => {
-  if (!row || !spec.byModel || row.modelId === "ALL") return [];
-  const known = await prisma.libModel.findUnique({ where: { modelId: String(row.modelId) }, select: { modelId: true } });
-  return known ? [] : [`${row.modelId} is not in Models (BOM): add it there too.`];
-};
-
 /** A row as a change starts from it: its version and its cells in the columns' order (null: not in the table). */
 export async function libraryRowOf(table: LibTableId, key: string): Promise<{ version: string; cells: string[] } | null> {
   const spec = libTable(table)!;
@@ -173,10 +153,10 @@ export async function libraryRowOf(table: LibTableId, key: string): Promise<{ ve
 
 /** What a change does, before Confirm. */
 export async function reviewLibraryChange(input: LibraryChangeInput): Promise<LibraryReview> {
-  const { spec, before, after, row } = await check(input);
+  const { spec, before, after } = await check(input);
   const changes = spec.columns.map((c, i) => ({ header: c.header, from: before[i], to: after[i] })).filter((c) => c.from !== c.to);
   if (!changes.length) throw new UserError("Nothing changed.", "invalid");
-  return { changes, warnings: await warningsOf(spec, row) };
+  return { changes };
 }
 
 /** The change saved (the audit trigger keeps it in Change history, by the person asking). A changed or deleted row is
@@ -197,87 +177,4 @@ export async function saveLibraryChange(input: LibraryChangeInput): Promise<{ sa
   const last = f ? (await d.aggregate({ _max: { [f]: true } }))._max[f] ?? 0 : 0;
   await d.create({ data: { ...row, ...(f ? { [f]: last + 1 } : {}) } });
   return { saved: `Added to ${spec.title}.` };
-}
-
-// ---------------------------------------------------------------- a BoM's cut parts at once (ADR 0075)
-
-export interface LibraryPartsReview {
-  model: string;
-  /** The parts as they will be kept: their cells in the columns' order, numbered. */
-  rows: string[][];
-  /** The BoM's parts in the library now (replace: all of them go). */
-  had: number;
-  warnings: string[];
-  /** The BoM's parts as read (ids and versions): the save runs only while they still read so. */
-  sig: string;
-}
-
-const PARTS = () => libTable("parts")!;
-const sigOf = (rows: readonly LibRow[]) => rows.map((r) => `${r.partId}@${(r.updatedAt as Date).toISOString()}`).join("|");
-const MAX_ISSUES = 30;
-
-/** Every part checked as Admin › Planning library checks a row; refuses with each row's issues (by its part / row). */
-async function checkParts(input: LibraryPartsInput, db: Prisma.TransactionClient = prisma) {
-  const spec = PARTS();
-  const model = input.model.trim();
-  const col = (field: string) => spec.columns.findIndex((c) => c.field === field);
-  const [idAt, modelAt, groupAt] = [col("partId"), col("modelId"), col("planGroup")];
-  const issues: string[] = [];
-  const cells = input.rows.map((r, i) => {
-    if (r.length !== spec.columns.length) issues.push(`Row ${i + 1}: ${r.length} cells, the parts list has ${spec.columns.length} columns.`);
-    const c = spec.columns.map((_, j) => (r[j] ?? "").trim());
-    if (!c[modelAt]) c[modelAt] = model;
-    else if (c[modelAt] !== model) issues.push(`Row ${i + 1}: model_id ${c[modelAt]} is not ${model}.`);
-    return c;
-  });
-  const had: LibRow[] = await db.libCutPart.findMany({ where: { modelId: model }, orderBy: [{ ord: "asc" }] });
-  const mine = new Set(had.map((r) => String(r.partId)));
-  const ids = numberParts(model, cells.map((c) => ({ partId: c[idAt], planGroup: c[groupAt] })), input.mode === "add" ? mine : []);
-  cells.forEach((c, i) => { c[idAt] = ids[i]; });
-  const seen = new Set<string>();
-  const rows: LibRow[] = [];
-  cells.forEach((c, i) => {
-    const got = rowOfCells(spec, c);
-    if ("issues" in got) issues.push(`${c[idAt] || `Row ${i + 1}`}: ${Object.values(got.issues).join("; ")}`);
-    else rows.push(got.row);
-    if (seen.has(ids[i])) issues.push(`${ids[i]} is twice in the parts sent.`);
-    seen.add(ids[i]);
-  });
-  // an id another BoM holds, or (adding) one this BoM holds already
-  const taken = await db.libCutPart.findMany({ where: { partId: { in: ids } }, select: { partId: true, modelId: true } });
-  for (const t of taken) {
-    if (t.modelId !== model) issues.push(`${t.partId} is already a part of ${t.modelId}.`);
-    else if (input.mode === "add") issues.push(`${t.partId} is already a part of ${model}: change that row instead, or put the whole list in place.`);
-  }
-  if (issues.length) {
-    const more = issues.length > MAX_ISSUES ? ` … and ${issues.length - MAX_ISSUES} more.` : "";
-    throw new UserError(`Some parts are not right: ${issues.slice(0, MAX_ISSUES).join(" ")}${more}`, "invalid");
-  }
-  return { spec, model, rows, cells, had };
-}
-
-/** What a BoM's parts list does, before Confirm. */
-export async function reviewLibraryParts(input: LibraryPartsInput): Promise<LibraryPartsReview> {
-  const { model, cells, had } = await checkParts(input);
-  const known = await prisma.libModel.findUnique({ where: { modelId: model }, select: { modelId: true } });
-  const warnings = [
-    ...(known ? [] : [`${model} is not in Models (BOM): add it there too.`]),
-    ...(input.mode === "replace" && had.length ? [`The ${had.length} parts ${model} has now are taken out and these put in their place.`] : []),
-  ];
-  return { model, rows: cells, had: had.length, warnings, sig: sigOf(had) };
-}
-
-/** The parts saved in one go (the audit triggers keep every row in Change history, by the person asking), only while
- *  the BoM's parts read as reviewed (`sig`); added after the library's last row. */
-export async function saveLibraryParts(input: LibraryPartsInput, sig: string): Promise<{ saved: string }> {
-  return prisma.$transaction(async (tx) => {
-    // one save of a BoM's parts at a time: a second waits, then finds them changed (even a BoM with none yet)
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`lib-parts:${input.model.trim()}`}))`;
-    const { model, rows, had } = await checkParts(input, tx);
-    if (sigOf(had) !== sig) throw new UserError(`${model}'s parts changed since they were reviewed: review them again.`, "stale");
-    if (input.mode === "replace") await tx.libCutPart.deleteMany({ where: { modelId: model } });
-    const ord = ((await tx.libCutPart.aggregate({ _max: { ord: true } }))._max.ord ?? 0) + 1;
-    await tx.libCutPart.createMany({ data: rows.map((r, i) => ({ ...r, ord: ord + i })) as Prisma.LibCutPartCreateManyInput[] });
-    return { saved: `${rows.length} cut parts of ${model} ${input.mode === "replace" ? `put in place of its ${had.length}` : "added"} in the Planning library.` };
-  });
 }

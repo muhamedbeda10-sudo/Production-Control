@@ -24,7 +24,7 @@ const run = { tr: trTrackerRows(out), lv: lvTrackerRows(out), parts, dues };
 const linesOf = (line: ProductLine, models: string[]): MapLine[] => inp.pmap.flatMap((cells, id) => {
   if (screenLineOf(cells[PMAP_COLS.line]) !== line || !models.map(norm).includes(norm(cells[PMAP_COLS.model]))) return [];
   const f = mapLineFields(cells);
-  return [{ id, model: String(cells[PMAP_COLS.model]), component: f.component, partNo: f.partNo, name: f.name, pcs: f.pcs, key: f.key, bent: f.bent, cut: [] }];
+  return [{ id, model: String(cells[PMAP_COLS.model]), component: f.component, partNo: f.partNo, name: f.name, pcs: f.pcs, key: f.key, bent: f.bent, drawings: [] }];
 });
 
 function mapOf(line: ProductLine, bom: string, mo: string | null = null) {
@@ -32,7 +32,7 @@ function mapOf(line: ProductLine, bom: string, mo: string | null = null) {
   const mos = new Set(orders.map((o) => normMo(o.mo)));
   const models = line === "TR" ? [bom] : [bom, ...PMAP_LINES[line]];
   return bomMapOf({
-    line, bom, mo, countedTo: null, untaken: [], componentOf: () => "", model: line === "TR" ? bom : PMAP_LINES[line][0],
+    line, bom, mo, countedTo: null, model: line === "TR" ? bom : PMAP_LINES[line][0],
     mos: orders.map((o) => ({ ...o, week: [] })),
     blocks: parts.filter((p) => screenLineOf(p.line) === line && mos.has(normMo(p.mo))),
     lines: linesOf(line, models), papers: [],
@@ -134,7 +134,7 @@ describe("ADR 0065: bomMapOf", () => {
     // Form numbers start at 1. An invalid range is neither a numbered part nor a whole component.
     const start = Math.max(1, part.no! - 1);
     const m = bomMapOf({
-      line: "TR", bom, model: bom, countedTo: null, untaken: [], componentOf: () => "", mos: base.mos,
+      line: "TR", bom, model: bom, countedTo: null, mos: base.mos,
       blocks: parts.filter((p) => p.line === "TX" && base.mos.some((o) => normMo(o.mo) === normMo(p.mo))),
       lines: linesOf("TR", [bom]),
       papers: [paper(`${part.no}`), paper(`${start}-${start + 2}`), paper("999"), paper("0-2"), paper(""), paper("unreadable")],

@@ -1,7 +1,6 @@
-// The planning library's tables (ADR 0043, #418): the transformer models (BoMs), their cut parts and gaps, kept in the
-// app's database (the fin machine's rates left with Capacity, 15-12). The parts maps link and seed from the cut parts,
-// the papers' words read the BoMs. The cutting planner is a separate application with its own copy (ADR 0110):
-// nothing here is sent to it. Beside them the factory's settings the engine reads (ADR 0083, #629: once the sheet's Lists
+// The planning library's tables (ADR 0043, #418): the gaps the BoMs still have (the temporary parts maps among them),
+// kept in the app's database. The models and their cut parts left the app 15-12 (#848: the parts maps are the one
+// parts list; the cutting planner keeps its own copy, ADR 0110). Beside them the factory's settings the engine reads (ADR 0083, #629: once the sheet's Lists
 // tab): departments and the papers they send, paper machine names, line targets, components, MTR items, paper BoM
 // corrections, routing (#762). One editor, review and Change history for both groups (`groupOf`).
 // Each table is described once here: its columns in order, the field each is kept in, and how a cell reads and is
@@ -36,7 +35,7 @@ export interface LibColumn {
   ref?: LibTableId;
 }
 
-export type LibTableId = "models" | "parts" | "gaps"
+export type LibTableId = "gaps"
   | "depts" | "deptPapers" | "paperMachines" | "lineTargets" | "components" | "mtrItems" | "bomRoutes" | "routing";
 
 /** The two groups of tables: the BoM tables, and the factory's settings the engine reads (ADR 0083). */
@@ -48,7 +47,7 @@ export interface LibTableSpec {
   /** The BoM tables, or a factory setting the engine reads (`groupOf`). */
   group: LibGroup;
   /** The Prisma model. */
-  model: "LibModel" | "LibCutPart" | "LibGap"
+  model: "LibGap"
     | "PlantDept" | "PlantDeptPaper" | "PaperMachine" | "LineTarget" | "LibComponent" | "LibMtrItem" | "LibBomRoute" | "LibRouting";
   /** The field that keeps the rows' order, a new row last (null: the order they were added in). */
   order: "ord" | "sortOrder" | null;
@@ -63,9 +62,6 @@ export interface LibTableSpec {
   columns: readonly LibColumn[];
 }
 
-/** A cut part's plan group: the assembly it is cut with (the planner's `parts_source.PLAN_GROUPS`, ADR 0053). */
-export const PLAN_GROUPS = ["TN", "TC", "CF", "CB"] as const;
-
 /** The plan lines the factory's settings name (the engine's words: a transformer plan, a meter box plan, the LV
  *  panels' two). */
 export const SETTING_LINES = ["TX", "MB", "USS", "PSS"] as const;
@@ -79,21 +75,6 @@ const yes = (header: string, field: string): LibColumn => ({ header, field, kind
 const n = (header: string, field: string, kind: "int" | "float" | "num", required = false, min = 0): LibColumn => ({ header, field, kind, required, min });
 
 export const LIB_TABLES: readonly LibTableSpec[] = [
-  {
-    // the three columns the build reads (#774): the BoM, its kVA (the fin machine's rate band), its status (the plan's BOM status, release item 7)
-    id: "models", title: "Models (BOM)", group: "bom", model: "LibModel", key: "modelId", order: "ord",
-    columns: [t("model_id", "modelId", true), n("kva", "kva", "float"), t("status", "status")],
-  },
-  {
-    id: "parts", title: "Cut parts", group: "bom", model: "LibCutPart", order: "ord", key: "partId", byModel: true,
-    columns: [
-      t("part_id", "partId", true), t("model_id", "modelId", true), { ...t("plan_group", "planGroup", true), oneOf: PLAN_GROUPS }, t("design_code", "designCode"),
-      t("assembly", "assembly"), t("part_name", "partName", true), t("size_text", "sizeText"), n("thk_mm", "thkMm", "float"),
-      n("L_mm", "lMm", "float"), n("W_mm", "wMm", "float"), n("area_mm2", "areaMm2", "float"), t("material", "material"),
-      n("qty_per_assy", "qtyPerAssy", "float", true), n("qty_per_unit", "qtyPerUnit", "float", true), t("kind", "kind"),
-      t("machine", "machine"), t("in_cut_set", "inCutSet"), t("source", "source"), t("drawing", "drawing"), t("confidence", "confidence"),
-    ],
-  },
   {
     id: "gaps", title: "Gaps", group: "bom", model: "LibGap", order: "ord", key: null, byModel: true,
     columns: [
@@ -219,30 +200,3 @@ export function rowOfCells(spec: LibTableSpec, cells: readonly string[]): { row:
 
 /** The table's fields as the database keeps them: `ord`, then each column's field (a `ref` cell under its relation). */
 export const dbFields = (spec: LibTableSpec): string[] => [...new Set(["ord", ...spec.columns.map((c) => c.field.split(".")[0])])];
-
-/** Rows that point at a model the library does not list (a part or a gap of an unknown BOM; "ALL" names every model). */
-export function unknownModels(models: Iterable<string>, rows: readonly LibRow[]): string[] {
-  const known = new Set(models);
-  return [...new Set(rows.map((r) => String(r.modelId)).filter((m) => m !== "ALL" && !known.has(m)))].sort();
-}
-
-/** A BoM's cut parts with their part ids: a part that names one keeps it, a blank one is numbered as the library numbers
- *  them, `<model>-<plan_group>-NNN`, after the highest number its group holds already (`taken`, the ids in use). */
-export function numberParts(model: string, parts: readonly { partId: string; planGroup: string }[], taken: Iterable<string>): string[] {
-  const used = new Set([...taken, ...parts.map((p) => p.partId).filter(Boolean)]);
-  const next = new Map<string, number>();
-  for (const id of used) {
-    const m = /^(.*)-(\d+)$/.exec(id);
-    if (m && m[1].startsWith(`${model}-`)) next.set(m[1], Math.max(next.get(m[1]) ?? 0, Number(m[2])));
-  }
-  return parts.map((p) => {
-    if (p.partId) return p.partId;
-    const head = `${model}-${p.planGroup}`;
-    let n = next.get(head) ?? 0;
-    do n += 1; while (used.has(`${head}-${String(n).padStart(3, "0")}`));
-    next.set(head, n);
-    const id = `${head}-${String(n).padStart(3, "0")}`;
-    used.add(id);
-    return id;
-  });
-}

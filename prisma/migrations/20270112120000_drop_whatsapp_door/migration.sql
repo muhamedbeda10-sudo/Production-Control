@@ -1,5 +1,5 @@
 -- approved-destructive: #849
--- The app's WhatsApp door leaves (Beda 15-12, #849, ADR 0112): no message ever came through it (0 rows in both tables,
+-- The app's WhatsApp door leaves (Beda 15-12, #849, ADR 0113): no message ever came through it (0 rows in both tables,
 -- no number on any account); papers are recorded through the API. With it go what nothing reads: the app's events
 -- (never written), the claims of the alerts the clock used to send, and the clock's own minute (the clock is gone).
 -- Dropping a table removes its audit trigger and its ai_reader grant with it; its past changes stay in Change history.
