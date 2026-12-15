@@ -64,7 +64,6 @@ export const ACTIONS = {
   "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on the Dashboard's orders table", screen: "/dashboard", key: "report.delays" },
   // ---- the app's own setup (ADR 0080: the owner's Claude works these through the API too) ----
   "accounts.manage": { label: "Manage the accounts: make one, change its admin standing, keys, screens and WhatsApp number, deactivate, delete or set its password (Admin › Users & Permissions)", screen: "/admin/users", who: "owner" },
-  "flags.manage": { label: "Switch a feature flag: off, the owner only, chosen accounts or everyone (Admin › Feature flags)", screen: "/admin/flags", who: "owner" },
   "settings.shiftHours": { label: "Set what the plant's shifts and their overtime are worth in hours (Plant setup › Shift hours)", screen: "/admin/plant", who: "admin" },
 } as const satisfies Record<string, ActionDef>;
 

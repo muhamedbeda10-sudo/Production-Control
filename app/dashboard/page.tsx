@@ -100,8 +100,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // a line's Plan Tracker on exactly the figure's rows: its plan, the picked month, open orders or all of them
   // (the address names every filter, so none saved from an earlier visit narrows it — lib/domain/filterAddress.ts)
   // a stage's figure opens the sheet on that stage's columns (its Dept pick)
-  const tracker = (key: DashLine, status: "" | "all" | "closed" | "delayed" = "", stage = "") => `/tracker?${new URLSearchParams({
-    line: LINE_OF_DASH[key], month: month ? monthName(month) ?? month : "", status, stage: stagePick(key, stage), ...(status && status !== "delayed" ? { closed: "1" } : {}),
+  const tracker = (key: DashLine, status: "" | "all" | "closed" | "delayed" | "missing" = "", stage = "") => `/tracker?${new URLSearchParams({
+    line: LINE_OF_DASH[key], month: month ? monthName(month) ?? month : "", status, stage: stagePick(key, stage), ...(status === "all" || status === "closed" ? { closed: "1" } : {}),
   })}`;
   // what was recorded on the report day, stage by stage: the Log page's day (its Day summary)
   const dayLog = (output: string, bothShifts = false) => {
@@ -155,7 +155,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 {l.none ? "—" : fmt(l.delayed)} delayed MOs
               </Badge>
             );
-            const planMonth = month ? monthName(month) ?? month : "";
             const open = blocks.filter(b=>b.line===l.key && b.status!=="Finished" && b.plannedQty>0);
             const delaysByStage = new Map<string,Set<string>>();
             for (const b of open) for (const c of b.components) {
@@ -207,8 +206,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   {w.suppliedOnDay !== null && <> · supplied {fmt(w.suppliedOnDay)} pcs (MTR)</>}
                 </p>}
                 {canSeePath(hidden,"/tracker",line) && <div className="flex justify-between gap-2 text-xs text-brand-ink font-semibold">
-                  {top && <Link prefetch={false} href={"/tracker/assembly?"+new URLSearchParams({line,stage:top[0],month:planMonth})}>{top[0]} · {top[1].size} MOs waiting</Link>}
-                  <Link prefetch={false} href={"/tracker/assembly?"+new URLSearchParams({line,filter:"missing",month:planMonth})}>{missing} MOs missing parts</Link>
+                  {/* the Plan Tracker holds what Assembly readiness showed (Beda 15-12): the stage's columns, the Missing parts status */}
+                  {top && <Link prefetch={false} href={tracker(l.key, "", top[0])}>{top[0]} · {top[1].size} MOs waiting</Link>}
+                  <Link prefetch={false} href={tracker(l.key, "missing")}>{missing} MOs missing parts</Link>
                 </div>}
               </article>
             );

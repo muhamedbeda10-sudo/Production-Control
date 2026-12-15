@@ -1195,20 +1195,6 @@ model MtrSyncRun {
   @@index([at])
 }
 
-// A feature flag (ADR 0031, lib/domain/flags.ts): a part of the app turned on for the owner, for chosen accounts
-// or for everyone without a deploy, and the lasting switches the server's environment used to hold.
-// Only registered keys are shown and read; no row = off. Audited (Change history). Private to the assistant.
-model FeatureFlag {
-  id        Int      @id @default(autoincrement())
-  key       String   @unique
-  state     String   @default("off") // off | owner | users | all
-  // the accounts it is on for when state = users (the owner always is)
-  userIds   Int[]    @default([])
-  note      String   @default("")
-  updatedBy String?
-  updatedAt DateTime @updatedAt
-}
-
 // ---- The planning library (ADR 0043, #418): the planner's transformer library, kept here and read back by the
 // planner as its files (GET /api/planning/library; lib/domain/planLibrary.ts describes every column). `ord` keeps the
 // file's row order. Numbers are Decimal: kept to the digit as the file wrote them (a double read back through Prisma loses

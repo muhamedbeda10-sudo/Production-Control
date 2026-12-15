@@ -10,7 +10,6 @@ const h = vi.hoisted(() => ({
   user: { findUnique: vi.fn(), findMany: vi.fn() },
   waMsg: { create: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
   paper: { create: vi.fn() },
-  flag: vi.fn(),
   acting: vi.fn(),
   sent: [] as unknown[],
   after: vi.fn(),
@@ -21,7 +20,6 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({ after: h.after }));
 vi.mock("@/lib/db", () => ({ prisma: { user: h.user, whatsAppMessage: h.waMsg, waitingPaper: h.paper } }));
 vi.mock("@/lib/server/auth", () => ({ actingAs: h.acting }));
-vi.mock("@/lib/server/flags", () => ({ flag: h.flag }));
 
 const { signatureOk, waConfig } = await import("@/lib/server/whatsapp/client");
 const { handleInbound } = await import("@/lib/server/whatsapp/inbound");
@@ -68,7 +66,6 @@ beforeEach(() => {
   });
   vi.stubGlobal("fetch", h.fetch);
   h.user.findUnique.mockResolvedValue(sara);
-  h.flag.mockResolvedValue(true);
   h.acting.mockImplementation(async (_id: number, fn: (u: unknown) => Promise<unknown>) => fn(sara));
   h.waMsg.create.mockResolvedValue({ id: 1 });
   h.waMsg.update.mockResolvedValue({});
@@ -113,12 +110,10 @@ describe("ADR 0079: the webhook's gate is Meta's signature", () => {
 });
 
 describe("ADR 0079: a message is kept as a waiting paper of the person whose account carries the number", () => {
-  it("takes nothing from a number on no account, a deactivated one, or one the flag is not open to", async () => {
+  it("takes nothing from a number on no account or a deactivated one (ADR 0105: the number is the one gate)", async () => {
     h.user.findUnique.mockResolvedValueOnce(null);
     await handleInbound(cfg, msg());
     h.user.findUnique.mockResolvedValueOnce({ ...sara, active: false });
-    await handleInbound(cfg, msg());
-    h.flag.mockResolvedValueOnce(false);
     await handleInbound(cfg, msg());
     expect(h.acting).not.toHaveBeenCalled();
     expect(h.sent).toEqual([]);
@@ -186,11 +181,10 @@ describe("ADR 0079: the relay of a linked WhatsApp (Hermes on the owner's own nu
     expect((await relay({ from: "966551234567" })).status).toBe(400);
     expect(h.user.findUnique).not.toHaveBeenCalled();
   });
-  it("lists the numbers it passes on: active accounts with a number the flag is open to", async () => {
-    h.user.findMany.mockResolvedValue([{ id: 7, isOwner: false, whatsapp: "966551234567" }, { id: 8, isOwner: false, whatsapp: "201001234567" }]);
-    h.flag.mockImplementation(async (u: { id: number }) => u.id === 7);
+  it("lists the numbers it passes on: the active accounts' numbers", async () => {
+    h.user.findMany.mockResolvedValue([{ whatsapp: "966551234567" }, { whatsapp: "201001234567" }]);
     const r = await sendersRoute.GET(new Request("http://atc-app:3000/api/whatsapp/relay/senders", { headers: { "x-whatsapp-key": KEY } }));
-    expect(await r.json()).toEqual({ numbers: ["966551234567"] });
+    expect(await r.json()).toEqual({ numbers: ["201001234567", "966551234567"] });
     expect((await sendersRoute.GET(new Request("http://atc-app:3000/api/whatsapp/relay/senders"))).status).toBe(401);
   });
   it("keeps a relayed photo by its bytes and hands back the reply; keeps no words (a personal chat); nothing for an unknown number", async () => {

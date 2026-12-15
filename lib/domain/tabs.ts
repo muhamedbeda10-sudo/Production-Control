@@ -153,7 +153,6 @@ export function canSeePath(hidden: ReadonlySet<string>, pathname: string, line?:
 /** The pages outside the catalog that still have an owner of their own (the owner, an admin, a key). */
 const OTHER_SCREENS: readonly [string, string][] = [
   ["/admin/users", "Users & Permissions"],
-  ["/admin/flags", "Feature flags"],
   ["/admin", "Admin"],
   ["/inbox", "Inbox"],
 ];

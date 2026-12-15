@@ -5,7 +5,7 @@ import { useId } from "react";
 import {
   Settings, ClipboardList, Table2, Users, ClipboardCheck, Wrench, Factory, History, Boxes, ChartColumn, Clock,
   CalendarRange, Cog, Library, Database, Files, Route, Gauge, ScrollText, Truck,
-  LayoutDashboard, Flag, FileText, ShieldCheck,
+  LayoutDashboard, FileText, ShieldCheck,
 } from "lucide-react";
 import type { NavIcon } from "@/lib/domain/appNav";
 import { toneAt } from "@/lib/domain/tones";
@@ -17,7 +17,7 @@ export const NAV_ICON: Record<NavIcon, IconType> = {
   dashboard: LayoutDashboard, planning: CalendarRange, orders: ClipboardList, plans: Files, machinePlan: Cog, capacity: Gauge,
   tracking: Table2, tracker: Table2, closing: Boxes, closed: ChartColumn, trace: Route, log: ScrollText, machineOutput: Gauge, mtr: Truck, quality: ShieldCheck, management: FileText,
   shifts: Clock, attendance: ClipboardCheck, stops: Wrench,
-  admin: Settings, plant: Factory, library: Library, database: Database, users: Users, flags: Flag, history: History,
+  admin: Settings, plant: Factory, library: Library, database: Database, users: Users, history: History,
 };
 
 /** A row of a menu in the assistant's tiles' look: a tile in its own

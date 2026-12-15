@@ -13,7 +13,7 @@ describe("ADR 0034: the matrix", () => {
   it("names screens of the catalogue and keys the owner can tick", () => {
     for (const id of ACTION_IDS) {
       const d: ActionDef = ACTIONS[id];
-      // an action of the owner's or an admin's standing may live on a page of its own (Users, Feature flags)
+      // an action of the owner's or an admin's standing may live on a page of its own (Users)
       expect(d.who ? screenLabel(d.screen) : tabForPath(d.screen), `${id}: ${d.screen}`).not.toBeNull();
       for (const l of PRODUCT_LINES) {
         const key = keyOf(d, l);
@@ -53,10 +53,9 @@ describe("can", () => {
     expect(can(who(keys), "accounts.manage")).toBe(false);                       // every key, no standing
     expect(can({ ...who(keys), admin: true }, "accounts.manage")).toBe(false);   // an admin is not the owner
     expect(can({ ...who(), owner: true }, "accounts.manage")).toBe(true);
-    expect(can({ ...who(), owner: true }, "flags.manage")).toBe(true);
     expect(can({ ...who(), admin: true }, "settings.shiftHours")).toBe(true);
     expect(can({ ...who(), owner: true }, "settings.shiftHours")).toBe(true);
-    expect(can({ ...who(), admin: true }, "flags.manage")).toBe(false);
+    expect(can({ ...who(), admin: true }, "accounts.manage")).toBe(false);
     expect(can(who(keys), "settings.shiftHours")).toBe(false);
     expect(can({ ...who([], ["plant"]), admin: true }, "settings.shiftHours")).toBe(false); // its screen off
   });

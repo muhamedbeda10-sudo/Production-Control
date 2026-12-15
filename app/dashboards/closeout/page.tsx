@@ -7,6 +7,8 @@ import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { formatDayShort, formatFigure as fmt } from "@/lib/domain/format";
 import { productColor } from "@/lib/domain/productColors";
 import { PageHead } from "@/components/ui";
+import { ViewTabs } from "@/components/ViewTabs";
+import { ENTRY_FACES } from "@/lib/domain/appNav";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { ChartCard, DeltaChip } from "@/components/charts/kit";
@@ -71,7 +73,9 @@ export default async function ClosedDashboardPage({
       <PageHead
         title="Closed dashboard"
         sub="What was closed on the ERP · both lines"
-      />
+      >
+        <ViewTabs faces={ENTRY_FACES.closing} label="Closing" />
+      </PageHead>
       <UrlDateSlicer
         encoding="closeoutDash" from={period.fromISO} to={period.fromISO ? period.toISO : null} min={addDaysISO(today, -365)} max={today} today={today}
         presets={["today", "yesterday", "last7", "thisMonth", "lastMonth", "last30", "last90"]} allLabel="All time"

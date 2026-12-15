@@ -46,7 +46,7 @@ Until the factory has its own SIM. Hermes on the server holds Beda's WhatsApp as
 
 8. WhatsApp → **Configuration** → Webhook: Callback URL `https://atc.bedaaps.tech/api/whatsapp`, Verify token = `WHATSAPP_VERIFY_TOKEN`; *Verify and save*; subscribe the **messages** field.
 9. Put the app **Live** (App mode; Meta asks for a privacy policy address).
-10. In the app: Setup › **Users** › Permissions of each supervisor → **WhatsApp number** (with the country code) → Save; Setup › Users › **Feature flags** → *Papers on WhatsApp*: Owner only first, then chosen accounts, then everyone.
+10. In the app: Setup › **Users** › Permissions of each supervisor → **WhatsApp number** (with the country code) → Save: the number is the channel's one gate (no feature flag since ADR 0105).
 
 Meta may ask for a payment card: replies to people's messages are free; only messages the app starts (templates) are charged, and this version sends none.
 
