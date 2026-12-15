@@ -5,6 +5,7 @@ import { useHrefWith } from "@/components/useSetParam";
 import { FilterSelect, ResetFilters } from "@/components/FilterControls";
 import { DateSlicer } from "@/components/DateSlicer";
 import { LinePicker } from "@/components/LinePicker";
+import { Segmented } from "@/components/primitives";
 import { DAY_PRESETS, PERIOD_PRESETS, slicerMax, slicerMin, slicerPresets } from "@/lib/domain/dateSlicer";
 import { lineParam } from "@/lib/domain/lines";
 import type { FilterKind } from "@/lib/domain/reports/spec";
@@ -54,17 +55,18 @@ export function ReportBar({ offers, days, today, months, value, defaults, slicer
   return (
     <div className="flex flex-wrap items-center gap-2 no-print" role="group" aria-label="Report filters">
       {has("day") && <span onPointerEnter={() => ready(some(days.map(dayHref)))}>
-        <DateSlicer inline mode="day" label="Day" from={shown.day || null} to={shown.day || null}
+        <DateSlicer inline mode="day" from={shown.day || null} to={shown.day || null}
           min={slicerMin(DAY_PRESETS, today, days.at(-1), shown.day)} max={slicerMax(today, newest, shown.day)}
           presets={[...(newest && newest !== today ? [{ key: "newest", label: "Last recorded day", from: newest, to: newest }] : []), ...slicerPresets(DAY_PRESETS, today).filter((p) => p.from !== newest)]}
           marks={days} onChange={(f) => { if (f) go({ day: f }); }} />
       </span>}
-      {has("period") && <DateSlicer inline mode="range" label="Period" from={shown.from || null} to={shown.to || null}
+      {has("period") && <DateSlicer inline mode="range" from={shown.from || null} to={shown.to || null}
         min={slicerMin(PERIOD_PRESETS, today, days.at(-1), shown.from)} max={slicerMax(today, newest, shown.to)}
         presets={slicerPresets(PERIOD_PRESETS, today)} marks={days} onChange={(f, t) => { if (f && t) go({ from: f, to: t }); }} />}
-      {has("shift") && <FilterSelect label="Shift" value={shown.shift} required onChange={(v) => go({ shift: v })}
-        options={SHIFTS.map((s) => ({ value: s.id, label: s.label }))}
-        onOpen={() => ready(some(SHIFTS.map((s) => shiftHref(s.id))))} onActive={restOn(shiftHref)} />}
+      {has("shift") && <span onPointerEnter={() => ready(some(SHIFTS.map((s) => shiftHref(s.id))))}>
+        <Segmented label="Shift" value={shown.shift} onChange={(v) => go({ shift: v })} onHover={restOn(shiftHref)}
+          options={SHIFTS.map((s) => ({ value: s.id, label: s.label }))} />
+      </span>}
       {has("planMonth") && <FilterSelect label="Plan month" value={shown.month} onChange={(v) => go({ month: v })}
         options={months.map((m) => ({ value: m, label: m }))}
         onOpen={() => ready(["", ...months].map((m) => hrefOf({ month: m })))} onActive={restOn((m) => hrefOf({ month: m }))} />}

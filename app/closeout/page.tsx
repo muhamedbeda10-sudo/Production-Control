@@ -51,7 +51,8 @@ export default async function CloseoutPage({
   return (
     <div className="space-y-3">
       <RememberLastVisit storageKey="closeout:log" />
-      <PageHead title="Closing" sub="What still waits to be closed on the ERP (Odoo) · every line — a closed row moves to the Closed dashboard"><ViewTabs faces={ENTRY_FACES.closing} label="Closing" /></PageHead>
+      <PageHead title="Closing" sub="What still waits to be closed on the ERP (Odoo) · every line — a closed row moves to the Closed dashboard" />
+      <ViewTabs faces={ENTRY_FACES.closing} label="Closing" />
       <ClosingWaits waits={waits} from={CLOSING_FROM} canAdd={canEditLine} />
       <CloseoutClient
         period={

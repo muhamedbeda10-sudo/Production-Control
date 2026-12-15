@@ -20,12 +20,10 @@
   .app-side .side-item { height: 40px; border-radius: 9px; font-weight: 650; }
   .app-side[data-open] .side-item-on { background: var(--nav-on); color: var(--nav-active); }
   .app-side .side-item-on::before { display: none; }
-  .app-side .side-sub { padding: 0; margin: 5px 0; gap: 2px; }
-  .app-side .side-sub-2 { margin: 1px 0 5px 20px; padding-left: 9px; border-left: 1px solid var(--nav-border); }
+  /* an entry's pages folded under it (the Log's views, Setup's pages), indented on a rule (#842) */
+  .app-side .side-sub { margin: 1px 0 5px 20px; padding: 0 0 0 9px; gap: 2px; border-left: 1px solid var(--nav-border); }
   .app-side .side-subitem { height: 34px; gap: 10px; padding: 0 12px; border-radius: 7px; font-size: 13px; opacity: 1; }
   .side-subitem svg { flex: none; color: var(--nav-dim); }
-  .app-side .side-sub-2 .side-subitem { font-size: 12.5px; font-weight: 480; height: 31px; }
-  .app-side .side-subhead { font-weight: 600; color: var(--nav-heading); }
   .app-side .side-subitem-on, .app-side .side-subitem-on:hover {
     background: color-mix(in srgb, var(--nav-active) 13%, var(--nav-bg));
     color: var(--nav-active);
@@ -149,23 +147,22 @@
 @media screen and (max-width: 1023px) {
   .tracker-view .stick-bom a { white-space: normal; overflow-wrap: anywhere; }
   .tracker-view .stick-bom .flex { min-width: 0; }
-  /* Share the first row with the account when the line picker leads the bar. */
-  .app-top:not(:has(.top-place)):has(.toolbar-row[data-wrap] > .seg:first-child[aria-label="Product line"]) .top-end {
-    position: absolute; inset-inline-end: var(--top-pad); top: 0;
-  }
-  .app-top:not(:has(.top-place)) .toolbar-row[data-wrap] > .seg:first-child[aria-label="Product line"] {
-    margin-inline-end: 84px;
-  }
   .app-top .top-slot:has(> [data-wrap]) { background: var(--surface); border-top: 0; }
 }
 @media screen and (max-width: 639px) {
+  /* the phone's filters: a sheet from the bottom of the screen (#842, components/FilterControls PhoneFold) */
   .app-top .phone-filters {
-    position: absolute; inset-inline: 10px; top: calc(100% + 4px); z-index: 40;
-    display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 14px;
-    max-height: min(65dvh, calc(100dvh - var(--bar-h) - 20px)); overflow-y: auto;
-    background: var(--surface); color: var(--foreground); border: 1px solid var(--border);
-    border-radius: 12px; box-shadow: var(--shadow-lg);
+    position: fixed; inset-inline: 0; bottom: 0; z-index: 60;
+    display: flex; flex-direction: column; align-items: stretch; gap: 10px;
+    padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+    max-height: 75dvh; overflow-y: auto;
+    background: var(--surface); color: var(--foreground); border-top: 1px solid var(--border);
+    border-radius: 14px 14px 0 0; box-shadow: 0 -8px 28px rgb(0 0 0 / 0.18);
   }
+  .phone-filters-head { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-md); }
+  .app-top .top-slot > [data-wrap] .phone-filters > * { flex: none; }
+  .phone-filters > :is(.filter-chip, .seg, .bar-search, .date-period) { width: 100%; }
+  .phone-filters > .seg > * { flex: 1; text-align: center; }
   .app-top .top-slot > [data-wrap] .phone-filters :is(.filter-chip,.filter-departments) { flex: none; }
   .phone-filters .hs-menu { position: static; width: 100%; max-height: 170px; margin-top: 4px; box-shadow: none; }
   .phone-filters .hs:has(.hs-menu:not([hidden])) { display: block; }

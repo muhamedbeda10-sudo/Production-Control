@@ -1,22 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CalendarRange, Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { addDaysISO, clampISO, daysBetweenISO, fitSlicerTicks, slicerTicks, type SlicerPreset, formatPeriod } from "@/lib/domain/dateSlicer";
+import { CalendarRange, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { addDaysISO, clampISO, daysBetweenISO, fitSlicerTicks, slicerTicks, stepPeriod, type SlicerPreset, formatPeriod } from "@/lib/domain/dateSlicer";
 import { formatDate } from "@/lib/domain/format";
 import { TableExport } from "@/components/TableExport";
 import { PhoneFold } from "@/components/FilterControls";
 import { LiftedBar } from "@/components/LiftedBar";
 import { useDismiss } from "@/components/Popover";
 
-// The one date filter of the app, small enough to sit in any filter bar:
-// the period as one pick list — Today, Yesterday, Last 7 days… — that opens
-// when the pointer rests on it (or on a click / tap), then a calendar button
-// that opens the timeline under it: a strip of the days with a handle at each
-// end of the period — drag one, or click the strip to move the nearer handle.
-// "day" mode (a screen of one day: Shifts, the Dashboard) looks the same —
-// the quick list (Today, Yesterday…), the timeline with one handle — with
-// ‹ › to step a day (Beda 12-12, #455: one date filter on every screen).
+// The one date filter of the app, small enough to sit in any filter bar (#842): ‹ [Mon 14 Dec] ›. The arrows step
+// the period by its own length (a day, a week, a month); the button names the period and opens one panel: the quick
+// picks (Today, Yesterday, This week…) over the timeline, a strip of the days with a handle at each end of the period —
+// drag one, or click the strip to move the nearer handle. "day" mode (a screen of one day) has one handle.
 // Days that hold data carry a dot, so an empty stretch is visible before it
 // is picked. A pick on the strip is applied once the handle rests.
 
@@ -50,7 +46,6 @@ export interface DateSlicerProps {
 }
 
 const COMMIT_MS = 350;
-const CLOSE_MS = 180; // the pointer may cross the gap between the button and its list
 const GUTTER = 16; // a panel keeps this far from the screen's edges
 const PANEL_W = 640; // the timeline's width, where the screen has room
 
@@ -114,29 +109,21 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
   const days = daysBetweenISO(a, b) + 1;
   const period = formatPeriod(a, b);
   const rangeText = showAll ? allLabel ?? "" : a === b ? period : `${period} · ${days} days`;
-  // one day names its date beside a quick pick ("Today · Sat 12 Dec"): the day on screen is always read
-  const buttonText = showAll ? allLabel : activePreset ? (day && activePreset.label !== period ? `${activePreset.label} · ${period}` : activePreset.label) : period;
+  // the button names the period itself, never a pick's name (#842: "Mon 14 Dec", not "Last recorded day · Mon 14 Dec");
+  // the pick stays lit in the panel and in the tooltip
+  const buttonText = showAll ? allLabel : period;
 
-  // ---- the quick picks: a list that opens under the pointer
+  // ---- one panel off the button: the quick picks, then the timeline
   const ids = useId();
   const wrap = useRef<HTMLSpanElement>(null);
-  const [menu, setMenu] = useState(false);
   const [timeline, setTimeline] = useState(false);
-  const closeT = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const holdMenu = () => { if (closeT.current) clearTimeout(closeT.current); closeT.current = null; };
-  const openMenu = () => { holdMenu(); setTimeline(false); setMenu(true); };
-  const leaveMenu = () => { holdMenu(); closeT.current = setTimeout(() => setMenu(false), CLOSE_MS); };
-  useEffect(() => holdMenu, []);
-  const closeAll = useCallback(() => { setMenu(false); setTimeline(false); }, []);
-  useDismiss(menu || timeline, wrap, closeAll);
-  const pick = (f: string | null, t: string | null) => { setMenu(false); onChange(f, t); };
+  const closeAll = useCallback(() => setTimeline(false), []);
+  useDismiss(timeline, wrap, closeAll);
+  const pick = (f: string | null, t: string | null) => { setTimeline(false); onChange(f, t); };
 
-  // ‹ › step a day (day mode)
-  const step = (dir: -1 | 1) => {
-    const d = addDaysISO(a, dir);
-    if (d > max || d < min) return;
-    onChange(d, d);
-  };
+  // ‹ › step the period: a day, a week, a month — by its own length
+  const stepTo = (dir: -1 | 1) => (showAll ? null : stepPeriod(a, b, dir, min, max));
+  const step = (dir: -1 | 1) => { const n = stepTo(dir); if (n) onChange(n.from, day ? n.from : n.to); };
 
   // ---- the timeline under the calendar button
   const [left, setLeft] = useState(0);
@@ -171,69 +158,42 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
 
   return (
     <span ref={wrap} className="date-period no-print relative inline-flex items-center gap-1 min-w-0 max-sm:flex-1 max-sm:basis-44">
-      {day && (
-        <button type="button" className="icon-btn shrink-0" onClick={() => step(-1)} disabled={a <= min} aria-label="Previous day" title="Previous day">
+      {!showAll && (
+        <button type="button" className="icon-btn shrink-0" onClick={() => step(-1)} disabled={!stepTo(-1)} aria-label={day ? "Previous day" : "Previous period"} title={day ? "Previous day" : "Previous period"}>
           <ChevronLeft size={15} />
         </button>
       )}
-      {/* the pointer opens it on a mouse only: a tap is the button's click */}
-      <span
-        className="relative min-w-0 max-sm:flex-1"
-        onPointerEnter={(e) => { if (e.pointerType === "mouse") openMenu(); }}
-        onPointerLeave={(e) => { if (e.pointerType === "mouse") leaveMenu(); }}
-      >
-        <button
-          type="button"
-          className="ctl date-period-btn inline-flex items-center gap-1.5 max-w-full max-sm:w-full"
-          aria-expanded={menu} aria-controls={menu ? `${ids}-menu` : undefined}
-          onClick={() => (menu ? setMenu(false) : openMenu())}
-          title={rangeText}
-        >
-          {label && <span className="text-muted font-semibold shrink-0">{label}:</span>}
-          <span className="truncate tabnum">{buttonText}</span>
-          <ChevronDown size={14} className="shrink-0 ms-auto text-muted" aria-hidden />
-        </button>
-        {menu && (
-          <div id={`${ids}-menu`} role="group" aria-label="Quick dates" className="nav-drop nav-drop-left menu-panel absolute start-0 top-[calc(100%+4px)] z-40 min-w-full w-max max-w-[calc(100vw-2rem)] bg-surface border rounded-xl p-1">
-            {presets.map((p) => {
-              const on = activePreset?.key === p.key;
-              return (
-                <button key={p.key} type="button" aria-pressed={on} className={`menu-row menu-row-sm ${on ? "menu-row-on" : ""}`} onClick={() => pick(p.from, p.to)}>
-                  <Check size={13} className={on ? "" : "invisible"} aria-hidden />
-                  {p.label}
-                </button>
-              );
-            })}
-            {allLabel && (
-              <button type="button" aria-pressed={showAll} className={`menu-row menu-row-sm ${showAll ? "menu-row-on" : ""}`} onClick={() => pick(null, null)}>
-                <Check size={13} className={showAll ? "" : "invisible"} aria-hidden />
-                {allLabel}
-              </button>
-            )}
-          </div>
-        )}
-      </span>
       <button
-        type="button" className={`icon-btn shrink-0 ${timeline ? "icon-btn-on" : ""}`}
-        onClick={() => { setMenu(false); setTimeline((v) => !v); }}
+        type="button"
+        className="ctl date-period-btn inline-flex items-center gap-1.5 min-w-0 max-sm:flex-1"
         aria-expanded={timeline} aria-controls={timeline ? `${ids}-timeline` : undefined}
-        aria-label={timeline ? "Close the timeline" : "Pick any period on the timeline"}
-        title={timeline ? "Close the timeline" : "Pick any period — drag a handle on the timeline"}
+        onClick={() => setTimeline((v) => !v)}
+        title={activePreset ? `${activePreset.label} · ${rangeText}` : rangeText}
       >
-        <CalendarRange size={15} />
+        <CalendarRange size={14} className="shrink-0 text-muted" aria-hidden />
+        {label && <span className="text-muted font-semibold shrink-0">{label}:</span>}
+        <span className="truncate tabnum">{buttonText}</span>
+        <ChevronDown size={14} className="shrink-0 ms-auto text-muted" aria-hidden />
       </button>
-      {day && (
-        <button type="button" className="icon-btn shrink-0" onClick={() => step(1)} disabled={b >= max} aria-label="Next day" title="Next day">
+      {!showAll && (
+        <button type="button" className="icon-btn shrink-0" onClick={() => step(1)} disabled={!stepTo(1)} aria-label={day ? "Next day" : "Next period"} title={day ? "Next day" : "Next period"}>
           <ChevronRight size={15} />
         </button>
       )}
 
       {timeline && (
         <div
-          id={`${ids}-timeline`} role="group" aria-label="Timeline"
+          id={`${ids}-timeline`} role="group" aria-label="Pick a day or a period"
           className="nav-drop nav-drop-left menu-panel absolute top-[calc(100%+6px)] z-40 bg-surface border rounded-xl px-3 pt-2 pb-2.5"
           style={{ left, width: `min(${PANEL_W}px, calc(100vw - ${2 * GUTTER}px))` }}
         >
+          <div role="group" aria-label="Quick dates" className="flex flex-wrap gap-1.5 mb-2">
+            {presets.map((p) => {
+              const on = activePreset?.key === p.key;
+              return <button key={p.key} type="button" aria-pressed={on} className="chip-toggle" onClick={() => pick(p.from, p.to)}>{p.label}</button>;
+            })}
+            {allLabel && <button type="button" aria-pressed={showAll} className="chip-toggle" onClick={() => pick(null, null)}>{allLabel}</button>}
+          </div>
           <div className="text-body font-semibold tabnum mb-1" aria-live="polite">{rangeText}</div>
           <div className="relative h-7 slicer" ref={track} onClick={(e) => { if ((e.target as HTMLElement).tagName !== "INPUT") clickTrack(e.clientX); }}>
             <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-border" />

@@ -153,3 +153,19 @@ export function fitSlicerTicks<T extends { label: string; pos: number }>(ticks: 
   }
   return out;
 }
+
+/** The period ‹ › moves to (#842): a whole calendar month moves by a month, any other period by its own length;
+ *  null when that would leave the strip (`min`..`max`). One day moves a day. */
+export function stepPeriod(from: string, to: string, dir: -1 | 1, min: string, max: string): { from: string; to: string } | null {
+  const monthEnd = (y: number, m: number) => new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10);
+  const [y, m] = from.split("-").map(Number);
+  let next: { from: string; to: string };
+  if (from.endsWith("-01") && to === monthEnd(y, m - 1)) {
+    const d = new Date(Date.UTC(y, m - 1 + dir, 1));
+    next = { from: d.toISOString().slice(0, 10), to: monthEnd(d.getUTCFullYear(), d.getUTCMonth()) };
+  } else {
+    const n = (daysBetweenISO(from, to) + 1) * dir;
+    next = { from: addDaysISO(from, n), to: addDaysISO(to, n) };
+  }
+  return next.to < min || next.from > max ? null : { from: clampISO(next.from, min, max), to: clampISO(next.to, min, max) };
+}
