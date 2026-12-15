@@ -1,7 +1,9 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
+import { ArrowDown, ArrowRight, ArrowUp, Circle, Flag } from "lucide-react";
 import { Badge, type BadgeTone } from "@/components/Badge";
 import { Meter } from "@/components/Meter";
-import type { Cell, CellTone } from "@/lib/domain/reports/run";
+import type { Cell, CellMark, CellTone, ColumnView } from "@/lib/domain/reports/run";
 import type { Accent } from "@/lib/domain/reports/spec";
 import { isProductLine } from "@/lib/domain/lines";
 
@@ -26,9 +28,38 @@ export const accentColor = (a: Accent | undefined, line?: string): string | unde
 /** The ink that reads on an accent's fill (a value written inside a bar). */
 export const accentInk = (a: Accent): string => (a === "warn" ? "var(--viz-3-ink)" : "var(--viz-1-ink)");
 
-export function CellBody({ c, meter = false }: { c: Cell; meter?: boolean }) {
+/** What a column's rules made of a cell (#828), as its cell's background: a bar of its size, a colour on the scale low →
+ *  high, or the colour its condition gave (a light fill, its words in the colour). */
+export function markStyle(x: CellMark | undefined, col: Pick<ColumnView, "rules">): CSSProperties | undefined {
+  if (!x) return undefined;
+  const bar = col.rules?.find((r) => r.kind === "bar"), scale = col.rules?.find((r) => r.kind === "scale");
+  const layers: string[] = [], style: CSSProperties = {};
+  if (x.accent) { const c = accentColor(x.accent); layers.push(`linear-gradient(color-mix(in srgb, ${c} 16%, transparent), color-mix(in srgb, ${c} 16%, transparent))`); style.color = c; style.fontWeight = 600; }
+  if (x.bar !== undefined && bar?.kind === "bar") {
+    const c = accentColor(bar.accent ?? "brand"), w = Math.round(x.bar * 100);
+    layers.push(`linear-gradient(to right, color-mix(in srgb, ${c} 26%, transparent) ${w}%, transparent ${w}%)`);
+  }
+  if (x.scale !== undefined && scale?.kind === "scale") {
+    const lo = accentColor(scale.low ?? "bad"), hi = accentColor(scale.high ?? "ok"), at = Math.round(x.scale * 100);
+    layers.push(`linear-gradient(color-mix(in srgb, color-mix(in srgb, ${hi} ${at}%, ${lo}) 22%, transparent), color-mix(in srgb, color-mix(in srgb, ${hi} ${at}%, ${lo}) 22%, transparent))`);
+  }
+  if (layers.length) style.backgroundImage = layers.join(", ");
+  return style;
+}
+
+const ICON_TONE = ["var(--bad-fg)", "var(--warn-fg)", "var(--ok-fg)"] as const;
+/** An icon rule's mark: an arrow, a light or a flag, coloured low → high. */
+function RuleIcon({ i, set }: { i: 0 | 1 | 2; set?: string }) {
+  const color = ICON_TONE[i], words = ["low", "middle", "high"][i];
+  const Icon = set === "lights" ? Circle : set === "flags" ? Flag : i === 2 ? ArrowUp : i === 0 ? ArrowDown : ArrowRight;
+  return <Icon size={13} strokeWidth={2.4} aria-label={words} style={{ color, fill: set === "lights" ? color : undefined }} className="shrink-0" />;
+}
+
+export function CellBody({ c, meter = false, col }: { c: Cell; meter?: boolean; col?: Pick<ColumnView, "rules"> }) {
   const empty = c.v === null || c.v === undefined || c.v === "";
-  const main = c.b && !empty ? <Badge tone={c.b as BadgeTone}>{c.t}</Badge> : <span className={empty ? "text-muted" : "tabnum"}>{c.t}</span>;
+  const icons = c.x?.icon !== undefined ? col?.rules?.find((r) => r.kind === "icons") : undefined;
+  const words = c.b && !empty ? <Badge tone={c.b as BadgeTone}>{c.t}</Badge> : <span className={empty ? "text-muted" : "tabnum"}>{c.t}</span>;
+  const main = icons?.kind === "icons" ? <span className="inline-flex items-center gap-1"><RuleIcon i={c.x!.icon!} set={icons.set} />{words}</span> : words;
   const body = (
     <span className="inline-flex flex-col items-center">
       {c.h ? <Link prefetch={false} href={c.h} className="font-semibold hover:underline">{main}</Link> : main}

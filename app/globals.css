@@ -2412,6 +2412,18 @@ html.ai-printing .md-table-folded .md-table tbody tr.md-row-over { display: tabl
 .report-frame { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: var(--sp-4); }
 .dash-section > h2.report-accent { border-inline-start: 4px solid var(--section-accent); padding-inline-start: 10px; }
 .report-compact :is(td, th) { padding-block: 4px; }
+/* #828: heads grouped over columns, a sort on every head, rows under heads that fold, tiles' change, tabs in a section */
+.report-group-head th { background: var(--surface-2); color: var(--brand-ink); font-weight: 700; border-bottom: 2px solid var(--brand); }
+.report-group-head th:empty { border-bottom-color: transparent; }
+.report-sort { display: inline-flex; align-items: center; gap: 4px; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.report-sort:hover { color: var(--brand-ink); }
+.report-sort:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; border-radius: 2px; }
+tr.report-group > th { text-align: start; background: var(--surface-2); }
+tr.report-group > td { background: var(--surface-2); font-weight: 700; }
+tr.report-group button { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 700; background: none; border: 0; padding: 0; cursor: pointer; color: var(--foreground); }
+tr.report-group button svg { transition: transform .15s; }
+.report-delta { display: inline-flex; align-items: center; gap: 3px; margin-top: 4px; font-size: var(--fs-label); font-weight: 600; }
+.report-tabs { margin-bottom: var(--sp-2); }
 /* a notes block (the day's checks): a count per level, one row per finding, the rest folded */
 .report-findings {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); overflow: hidden;
