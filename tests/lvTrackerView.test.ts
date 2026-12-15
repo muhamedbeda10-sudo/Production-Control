@@ -82,7 +82,7 @@ describe("LV tracker view", () => {
 
   it("shows the three making stages in the cards — a panel is not welded — and each part on top with its stages (#619)", () => {
     const html = render();
-    expect(cards.mock.calls.map(([props]) => props.label)).toEqual(["Punch", "Bend", "Paint"]);
+    expect(cards.mock.calls.map(([props]) => props.label)).toEqual(["LV", "Punch", "Bend", "Paint"]);
     expect(html).not.toMatch(/Weld/);
     expect(html).not.toMatch(/Dlvd/);
     // the parts as the transformers' components: Case, then Skid, each with Punch, Bend, Paint; no part is pressed
@@ -118,6 +118,8 @@ describe("LV tracker view", () => {
     filters[`lvtracker.${key}`] = value;
     render();
     expect(paintCard()).toMatchObject({ done, need });
+    // the panels card: the rows' Required and Done (each fixture row is Done as far as it is painted)
+    expect(cards.mock.calls.map(([props]) => props).find((props) => props.label === "LV")).toMatchObject({ done, need, name: "LV Panels" });
   });
 
   it("opens no stage cell — every stage is recorded from the papers — and an order on hold says so", () => {
@@ -162,7 +164,8 @@ describe("transformer tracker summary", () => {
   ])("scopes component cards to the %s filter", (key, value, done, need) => {
     filters[`tracker.${key}`] = value;
     renderToStaticMarkup(createElement(MasterTrackerTable, { rows: transformerRows, hasClosed: true, closedTotal: 0 }));
-    expect(cards.mock.calls.map(([props]) => props)).toHaveLength(ITEMS.length);
+    // the transformers card first (Beda 15-12), then one per component; Done = painted in these rows
+    expect(cards.mock.calls.map(([props]) => props.label)).toEqual(["TR", ...ITEMS]);
     for (const [props] of cards.mock.calls) expect(props).toMatchObject({ done, need, compact: true });
   });
 });

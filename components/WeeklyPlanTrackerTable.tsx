@@ -13,7 +13,7 @@ import { CornerDownRight, EyeOff } from "lucide-react";
 import { PlanViewToggle, WeekPlanPicker } from "@/components/PlanViewToggle";
 import { PrintScope } from "@/components/PrintHeader";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
-import { WEEKLY_STAGES, filterWeeklyDays, owedOf, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, weeklyStagesOf, type WeeklyStage } from "@/lib/domain/weeklyPlanView";
+import { WEEKLY_STAGES, filterWeeklyDays, owedOf, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, weeklyStagesOf, weeklyUnitStats, type WeeklyStage } from "@/lib/domain/weeklyPlanView";
 import { itemColor } from "@/lib/domain/productColors";
 import { ITEMS, ITEM_NAME, isPaintExempt, type Item } from "@/lib/domain/constants";
 import { traceHref } from "@/lib/domain/links";
@@ -104,6 +104,9 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeDelivered = true }
     return stats.filter((s) => s.need > 0);
   }, [days, metric]);
 
+  // the transformers the days in view promise, measured at the SAME stage (Beda 15-12)
+  const units = useMemo(() => weeklyUnitStats(days, metric), [days, metric]);
+
   const shown = days.reduce((s, d) => s + d.rows.length, 0);
   const total = data.days.reduce((s, d) => s + d.rows.length, 0);
   const hasActive = !!q || !!stage || hideDone === "1";
@@ -164,6 +167,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeDelivered = true }
       {/* the component cards — each a full-width row */}
       {itemStats.length > 0 && (
         <div className={`print-keep ${RING_GRID}`}>
+          <RingCard label="TR" name="Transformers" note={metric === "finish" ? "done" : doneWord(metric, "TN")} done={units.done} need={units.need} wide compact />
           {itemStats.map(({ it, need, done }) => (
             <RingCard key={it} label={it} name={ITEM_NAME[it]} color={itemColor(it)} note={doneWord(metric, it)} done={done} need={need} wide compact />
           ))}

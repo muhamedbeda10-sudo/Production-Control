@@ -186,6 +186,19 @@ export function lvWeldStats(rows: readonly LvSummaryRow[]): { need: number; done
   return any ? { need, done } : null;
 }
 
+/** The Plan Tracker's unit card (Beda 15-12): the units the rows shown ask for (their Required) and the **Done** ones
+ *  among them (every component it needs at its finishing stage), each row's Done capped at its Required so one order
+ *  made over its plan never covers another's shortfall. All three lines: transformers, LV panels, meter boxes. */
+export function unitStats<T extends CommonRow>(rows: readonly T[], requiredOf: (r: T) => number): { need: number; done: number } {
+  let need = 0, done = 0;
+  for (const r of rows) {
+    const req = Math.max(0, requiredOf(r));
+    need += req;
+    done += Math.min(Math.max(0, r.complete), req);
+  }
+  return { need, done };
+}
+
 export function trackerTotals<T extends CommonRow>(rows: readonly T[], requiredOf: (r: T) => number) {
   const required = rows.reduce((sum, row) => sum + requiredOf(row), 0);
   const complete = rows.reduce((sum, row) => sum + row.complete, 0);

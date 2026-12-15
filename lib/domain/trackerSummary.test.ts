@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { filterLvTracker, filterMasterTracker, lvDoneAt, noPartsMapRows, lvWeldStats, lvStagesOf, masterDoneAt, openFirst, trackerItemStats, trackerStagesOf } from "./trackerSummary";
+import { filterLvTracker, filterMasterTracker, lvDoneAt, noPartsMapRows, lvWeldStats, lvStagesOf, masterDoneAt, openFirst, trackerItemStats, trackerStagesOf, unitStats } from "./trackerSummary";
 import { trackerStagesFor } from "./constants";
 import { TRANSFORMERS } from "@/tests/fixtures/planning";
 
@@ -151,5 +151,12 @@ describe("noPartsMapRows (#403)", () => {
     const rows = [{ bom: "14005E19M16" }, { bom: " 14002e13m13 " }, { bom: "14010E1M1" }];
     expect(noPartsMapRows(rows, new Set(["14002e13m13", "14005e19m16"]))).toEqual([rows[0], rows[1]]);
     expect(noPartsMapRows(rows, new Set())).toEqual([]);
+  });
+});
+
+describe("unitStats", () => {
+  it("sums the rows' Required and their Done, each row capped at its Required", () => {
+    const rows = [{ required: 10, complete: 4 }, { required: 2, complete: 5 }, { required: 0, complete: 0 }] as never[];
+    expect(unitStats(rows, (r: { required: number }) => r.required)).toEqual({ need: 12, done: 6 });
   });
 });

@@ -184,6 +184,25 @@ function hideFinished(r: WeeklyPlanRow, metric: WeeklyStage): WeeklyPlanRow {
   return { ...row, orders: orders.length > 0 ? orders : undefined };
 }
 
+/** The Weekly view's unit card (Beda 15-12): the transformers the days in view promise and how many of them the
+ *  measured stage has made. An order's promise on a day is as many units as its largest component asks; the units
+ *  still short are its largest component shortfall, so a unit counts once every component the day promises it has
+ *  reached the stage. A project on several orders counts each order on its own. */
+export function weeklyUnitStats(days: readonly WeeklyPlanDay[], metric: WeeklyStage): { need: number; done: number } {
+  let need = 0, done = 0;
+  for (const d of days) for (const r of d.rows) for (const o of r.orders ?? [r]) {
+    let owed = 0, short = 0;
+    for (const c of Object.values(o.items) as WeeklyPlanCell[]) {
+      const q = Math.max(0, owedOf(c));
+      owed = Math.max(owed, q);
+      short = Math.max(short, q - Math.min(c[metric], q));
+    }
+    need += owed;
+    done += owed - short;
+  }
+  return { need, done };
+}
+
 export interface WeeklyFilters {
   /** Matched against the project, its MOs, the SOI and the description. */
   q?: string;

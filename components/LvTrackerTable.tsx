@@ -25,11 +25,11 @@ import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/Contex
 import { LV_STAGES, LV_STAGE_LABEL, LV_STAGE_SHORT, type LvState } from "@/lib/domain/lv";
 import { PartPerBoxTag } from "@/components/PartPerBoxTag";
 import { MB_KIND_TAG, MB_PART_LABEL, lvPartSum, madeOfLabel, type MbPart } from "@/lib/domain/meterBox";
-import { filterLvTracker, isCancelledRow, lvDoneAt, orderStatusText, lvStageStats, lvStagesOf, lvWeldStats } from "@/lib/domain/trackerSummary";
+import { filterLvTracker, isCancelledRow, lvDoneAt, orderStatusText, lvStageStats, lvStagesOf, lvWeldStats, unitStats } from "@/lib/domain/trackerSummary";
 import { lvPartGroups, lvPartMade, lvPartValue, lvRowBottleneck, type LvPartCol, type LvPartGroup } from "@/lib/domain/trackerView";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
 import type { LvTrackerRow } from "@/lib/tracking/trackerRows";
-import type { BoxLine } from "@/lib/domain/lines";
+import { LINE_LABEL, type BoxLine } from "@/lib/domain/lines";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { NO_WEEK, comparePlanWeek, planWeekOptions } from "@/lib/domain/planWeek";
 import { formatPercent } from "@/lib/domain/format";
@@ -222,10 +222,6 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
 
   const extraCount = [month, week, product, picked.length, hideDone].filter(Boolean).length;
 
-  // The cards report exactly the orders currently shown in the table — the picked stages' alone.
-  const cards = lvStageStats(filtered).filter((c) => stages.includes(c.stage));
-  const weldCard = lvWeldStats(filtered);
-
   // shared BOMs: one summary row per BOM, expandable to its MOs — the way the
   // planner reads the transformer tracker
   // the heads' own sort and filter, on what the bar's filters leave; the
@@ -234,6 +230,11 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
   const hasActive = sheet.filtered || !!(q || extraCount || (status && status !== "open"));
   const resetFilters = () => { sheet.clear(); setQ(""); setProduct(""); setStatus(""); setMonth(""); setWeek(""); setStagePick(""); setHideDone(""); };
   const sheetRows = sheet.rows;
+  // The cards report exactly the rows the table lists (its heads' filters too, as the row count) — the picked stages' alone.
+  const cards = lvStageStats(sheetRows).filter((c) => stages.includes(c.stage));
+  const weldCard = lvWeldStats(sheetRows);
+  // the panels (or boxes) those rows ask for, and the Done ones among them (Beda 15-12)
+  const units = unitStats(sheetRows, (r) => r.state.required);
   // each group's MOs in the fill order, even under a head's sort
   const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows, (r) => firstPlanMonth({ months: r.months }) ?? ""), [sheetRows, rows]); // a group row never sums two plan months
 
@@ -423,6 +424,7 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
 
       {/* the filtered orders at a glance: panels through each making stage */}
       <div className={`print-keep ${RING_GRID} mb-3`}>
+        <RingCard wide compact label={line} name={LINE_LABEL[line]} note="done" done={units.done} need={units.need} />
         {cards.map((c) => (
           <Fragment key={c.stage}>
             <RingCard wide compact label={LV_STAGE_SHORT[c.stage]} note={LV_DONE_WORD[c.stage]} done={c.done} need={c.need} />

@@ -36,7 +36,7 @@ import { itemFinishShare, rowBottleneck } from "@/lib/domain/trackerView";
 import type { SheetCols } from "@/lib/domain/sheet";
 
 import { NO_WEEK, planWeekOptions } from "@/lib/domain/planWeek";
-import { filterMasterTracker, hasNoPartsMap, isCancelledRow, noPartsMapRows, masterDoneAt, orderStatusText, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
+import { filterMasterTracker, hasNoPartsMap, isCancelledRow, noPartsMapRows, masterDoneAt, orderStatusText, trackerItemStats, trackerStagesOf, unitStats } from "@/lib/domain/trackerSummary";
 import { formatFigure, formatPercent } from "@/lib/domain/format";
 
 /** The order's spec columns. Every one of them is the planner's own — the
@@ -327,11 +327,13 @@ export function MasterTrackerTable({ account, focus,
     return <RowMenuButton className="row-menu-btn no-print" label={label} expanded={open} onOpen={(at) => rowMenu.open(at, t)} />;
   };
 
-  // Per-component progress for exactly the orders shown in the table:
+  // Per-component progress for exactly the rows the table lists (its heads' filters too, as the row count):
   // need = required − OSP (excluded items don't count). Done = the FINAL stage
   // by default, or the FILTERED stage when a dept is picked — cards and table
   // always talk about the same stage.
-  const itemStats = trackerItemStats(filtered, cardStage);
+  const itemStats = trackerItemStats(sheetRows, cardStage);
+  // the transformers those rows ask for, and the Done ones among them (Beda 15-12)
+  const units = unitStats(sheetRows, (r) => r.required);
 
   // the printed sheet is very wide unfiltered (six components × four stages);
   // it only fits A4 landscape at the tighter `print-tight` step. A dept-scoped
@@ -417,6 +419,7 @@ export function MasterTrackerTable({ account, focus,
       {/* per-component plan progress — remaining / of total / execution % (display only) */}
       {/* the cards share the page's width between them */}
       <div className={`print-keep ${RING_GRID} mb-3`}>
+        <RingCard label="TR" name="Transformers" note="done" done={units.done} need={units.need} wide compact />
         {itemStats.map(({ it, doneWord, need, done }) => (
           <RingCard key={it} label={it} name={ITEM_NAME[it]} color={itemColor(it)} note={doneWord} done={done} need={need} wide compact />
         ))}

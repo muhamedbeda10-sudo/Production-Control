@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterWeeklyDays, owedOf, weeklyCellDone, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, weeklyStagesOf, type WeeklyPlanCell, type WeeklyPlanDay, type WeeklyPlanRow } from "./weeklyPlanView";
+import { filterWeeklyDays, owedOf, weeklyCellDone, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, weeklyStagesOf, weeklyUnitStats, type WeeklyPlanCell, type WeeklyPlanDay, type WeeklyPlanRow } from "./weeklyPlanView";
 
 const cell = (o: Partial<WeeklyPlanCell> = {}): WeeklyPlanCell => ({ req: 10, na: 0, osp: 0, over: 0, cut: 10, weld: 6, shb: 5, finish: 4, delivered: 0, mos: ["A"], ...o });
 const row = (bom: string, items: WeeklyPlanRow["items"], o: Partial<WeeklyPlanRow> = {}): WeeklyPlanRow => ({ bom, soi: null, description: null, urgent: false, mos: [], req: 0, items, ...o });
@@ -108,5 +108,22 @@ describe("the core frame's columns", () => {
     expect(weeklyStagesFor("CF", ["finish"])).toEqual(["shb"]);
     expect(weeklyStagesFor("CF", ["cut", "finish", "delivered"])).toEqual(["cut", "shb", "delivered"]);
     expect(weeklyStagesFor("CF", ["cut", "weld"])).toEqual(["cut", "weld"]);
+  });
+});
+
+describe("weeklyUnitStats", () => {
+  it("counts an order's promise as its largest component and its units short as its largest shortfall", () => {
+    // CF 5 promised, 5 painted; TC 3 promised, 1 painted: 5 units, 2 short
+    const d = day("2026-10-27", [row("B1", { CF: cell({ req: 5, finish: 5 }), TC: cell({ req: 3, finish: 1 }) })]);
+    expect(weeklyUnitStats([d], "finish")).toEqual({ need: 5, done: 3 });
+    expect(weeklyUnitStats([d], "cut")).toEqual({ need: 5, done: 5 });
+  });
+  it("counts each order of a project on its own, and leaves out N/A and twice-promised pieces", () => {
+    const orders = [
+      { mo: "A", urgent: false, req: 4, items: { TN: cell({ req: 4, finish: 4 }) } },
+      { mo: "B", urgent: false, req: 6, items: { TN: cell({ req: 6, na: 1, over: 1, finish: 2 }) } },
+    ];
+    const d = day("2026-10-27", [row("B1", { TN: cell({ req: 10, finish: 6 }) }, { orders })]);
+    expect(weeklyUnitStats([d], "finish")).toEqual({ need: 8, done: 6 });
   });
 });
