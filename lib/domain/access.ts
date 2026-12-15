@@ -40,11 +40,11 @@ export const ACTIONS = {
   "log.read": { label: "Read the Log: the recorded rows and their kept papers", screen: "/log" },
   // ---- the Plan Tracker ----
   "tracker.read": { label: "Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing)", screen: "/tracker" },
-  "planLibrary.read": { label: "Read the planning library: models, cut parts, gaps, the factory settings (Admin › Planning library)", screen: "/admin/library" },
+  "planLibrary.read": { label: "Read the planning library: the gaps and the factory settings (Admin › Planning library)", screen: "/admin/library" },
   "planLibrary.edit": { label: "Change the planning library: add, change or delete a row of its tables (Admin › Planning library)", screen: "/admin/library", key: "planLibrary.edit" },
   "plans.file": { label: "Bring a line's monthly plan file into its plan: review, then save (the API's propose_plan_file and propose_plan_order)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
   "plans.weekly": { label: "Import the TR weekly delivery plan: a dry run, then the import (the API's propose_weekly_plan; the Orders screen left 15-12)", screen: "/tracker", key: "plans.import", who: "admin" },
-  "partsMap.edit": { label: "Read and change a line's parts maps: seed a BOM's from the library, edit, add, void or put back a map line (Admin › Planning library › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
+  "partsMap.edit": { label: "Read and change a line's parts maps: edit, add, void or put back a map line (Admin › Planning library › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
   "trace.read": { label: "Read Trace: an order's papers, placements and figures, explained", screen: "/trace" },
   "closeout.write": { label: "Change Closing rows: the ERP MO typed, the status, a note (the rows' line Closing key; the API's propose_closing_rows)", screen: "/closeout" },
   "closeout.read": { label: "Read Closing: the orders' closing status and notes (the assistant's closing reads)", screen: "/closeout" },

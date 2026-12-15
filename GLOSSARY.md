@@ -153,7 +153,7 @@ _Avoid_: gap (a **Gap** is something else), zero day
 _Arabic_: يوم غير مسجل
 
 **BoM map**:
-Trace's drawing of one **BoM** (or one **MO**) down to each part: its MOs, each component's stages and what each waits on, each **Parts #** at every stage, the **Planning library**'s cut parts; its landing lists the **Active BoMs**: those with an open MO on the plans or on the weekly sheet in force (ADR 0065).
+Trace's drawing of one **BoM** (or one **MO**) down to each part: its MOs, each component's stages and what each waits on, each **Parts #** at every stage with its drawing names; its landing lists the **Active BoMs**: those with an open MO on the plans or on the weekly sheet in force (ADR 0065).
 _Avoid_: BOM tree (alone), routing map
 _Arabic_: خريطة البوم
 
@@ -312,12 +312,12 @@ _Arabic_: قطعة مقسومة
 ## Planning
 
 **Planning library**:
-The transformer models (BoM, kVA, status), their cut parts and gaps, and the fin machine's rate by kVA: the **BoM tables** of Admin → Planning library, beside the Factory settings, kept in the app's database (ADR 0043). The parts maps link and seed from the cut parts. The cutting planner is a separate application with its own copy (ADR 0110).
-_Avoid_: cutting library (the Cut parts table alone), library CSVs, planner database
+Admin → Planning library: the parts maps and the gaps (the **BoM tables**), beside the Factory settings, kept in the app's database (ADR 0043). The models and cut parts left 15-12 (ADR 0112): the cutting planner is a separate application with its own copy (ADR 0110).
+_Avoid_: cutting library, library CSVs, planner database
 _Arabic_: مكتبة التخطيط
 
 **Gap**:
-What a BoM's parts map or the **Planning library** still lacks: a finding of the parts check of the active BoMs (no map, a line the map's check refuses, no cut parts), or a row kept by hand (a missing drawing, a **Temporary parts map**). All of them are on one tab, Planning library › Gaps; other screens count them and link there. Not the engine's paper gaps (missing papers).
+What a BoM's parts map still lacks: a finding of the parts check of the active BoMs (no map, a line the map's check refuses), or a row kept by hand (a **Temporary parts map**). All of them are on one tab, Planning library › Gaps; other screens count them and link there. Not the engine's paper gaps (missing papers).
 _Avoid_: map gaps list, missing maps (for the whole), paper gaps (a different thing)
 _Arabic_: النواقص
 

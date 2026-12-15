@@ -12,11 +12,11 @@ export const metadata = { title: "Planning library — ATC" };
 export const dynamic = "force-dynamic";
 
 // Admin › Planning library (ADR 0043, #418): the tables every plan is built from, kept in this app. Whoever sees
-// Planning reads them; the planLibrary.edit key (the admins) changes them. The parts maps sit beside the cut parts, with
-// their own right (partsMap.edit, which a person may hold without Planning: they see the maps alone); a BoM's map opens
-// here from the Plan Tracker, the MO Parts window and the "no parts map" note (?table=maps&line=TR&bom=…). Gaps is the one
-// tab of what a map or the library lacks (#714, ?table=gaps&gap=maps|temporary|library): the parts check of a line's
-// active BoMs, then the kept gap rows split in two.
+// Planning reads them; the planLibrary.edit key (the admins) changes them. The parts maps open first, with their own
+// right (partsMap.edit, which a person may hold without Planning: they see the maps alone); a BoM's map opens here from
+// the Plan Tracker, the MO Parts window and the "no parts map" note (?table=maps&line=TR&bom=…). Gaps is the one tab of
+// what a map lacks (#714, ?table=gaps&gap=maps|temporary): the parts check of a line's active BoMs, then the temporary
+// maps kept as gap rows.
 export default async function PlanLibraryPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const me = await getCurrentUser();
   if (!me) redirect("/login");
@@ -24,7 +24,8 @@ export default async function PlanLibraryPage({ searchParams }: { searchParams: 
   const mapLines = PRODUCT_LINES.filter((l) => userCan(me, "partsMap.edit", l));
   if (!canRead && !mapLines.length) await guardTab("/admin/library"); // refused: the usual "not your screen"
   const sp = await searchParams;
-  const asked = (sp.table === "maps" || !canRead) && mapLines.length ? "maps" : libTable(sp.table ?? "")?.id ?? "models";
+  const table = libTable(sp.table ?? "")?.id;
+  const asked = mapLines.length && (!canRead || !table) ? "maps" : table ?? "gaps";
   const line: ProductLine = lineParam(sp.line ?? "") ?? mapLines[0] ?? "TR";
   const gap = gapTabOf(sp.gap), gapLine = lineParam(sp.line ?? "") ?? "TR";
   const checked = asked === "gaps" && gap === "maps";

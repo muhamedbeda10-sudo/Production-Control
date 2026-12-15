@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useHrefWith } from "@/components/useSetParam";
 import { LinePicker } from "@/components/LinePicker";
 import dynamic from "next/dynamic";
-import { AlertTriangle, History, Pencil, Plus, Trash2 } from "lucide-react";
+import { History, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button, IconButton, Note, Segmented, Tabs, type TabItem } from "@/components/primitives";
 import { FilterBar, FilterSelect, SearchBox, useSavedFilter } from "@/components/FilterControls";
 import { EmptyRow, TableFrame } from "@/components/DataTable";
@@ -18,13 +18,12 @@ import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import type { LibraryRowView, LibraryView } from "@/lib/server/planLibrary";
 import type { PartsGap } from "@/lib/tracking/bomPartsCheck";
 
-// Admin › Planning library (ADR 0043, #418): the BoM tables (models, cut parts, gaps; the cutting planner keeps
-// its own copy, ADR 0110), one at a time, read by whoever sees the Planning library; with the planLibrary.edit key a row is added, changed or deleted: the form, then the review (each cell old
-// -> new), then Confirm, kept in Change history. The parts maps sit beside the cut parts, with their own right. The
-// factory's settings the engine reads (ADR 0083: departments and their papers, paper machine names, line targets,
+// Admin › Planning library (ADR 0043, #418): the BoM tables, the parts maps (their own right) and the gaps (the models
+// and cut parts left the app 15-12, #848; the cutting planner keeps its own copy, ADR 0110), read by whoever sees the
+// Planning library; with the planLibrary.edit key a row is added, changed or deleted: the form, then the review (each
+// cell old -> new), then Confirm, kept in Change history. The factory's settings the engine reads (ADR 0083: departments and their papers, paper machine names, line targets,
 // components, MTR items, paper BoM corrections) are a second group of tables, changed the same way. Gaps is the one
-// tab of what a parts map or the library lacks (#714): the parts check of a line's active BoMs, the temporary maps and
-// the library's kept gaps, each a sub-tab; every other screen counts them and links here.
+// tab of what a parts map lacks (#714): the parts check of a line's active BoMs and the temporary maps, each a sub-tab; every other screen counts them and links here.
 
 const RowModal = dynamic(() => import("@/components/PlanLibraryRowModal").then((m) => m.RowModal));
 const HistoryModal = dynamic(() => import("@/components/HistoryModal").then((m) => m.HistoryModal));
@@ -52,18 +51,17 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
   const [busy, start] = useTransition();
   /** The address holds what is shown (table, model, line, BoM): the page reads it again. */
   const go = (q: Record<string, string | null>) => start(() => router.replace(hrefWith(q), { scroll: false }));
-  // two groups: the BoM tables (the parts maps beside the cut parts they link to, #391) and the factory's settings
+  // two groups: the BoM tables (the parts maps first, then the gaps) and the factory's settings
   const spec = libTable(table), group: LibGroup = spec ? groupOf(spec) : "bom";
-  const tabs: TabItem[] = (canRead ? LIB_TABLES : []).filter((s) => groupOf(s) === group).flatMap((s) => [
-    { id: s.id, label: s.title },
-    ...(s.id === "parts" && mapLines.length ? [{ id: "maps", label: "Parts maps" }] : []),
-  ]);
-  if (!canRead && mapLines.length) tabs.push({ id: "maps", label: "Parts maps" });
+  const tabs: TabItem[] = [
+    ...(group === "bom" && mapLines.length ? [{ id: "maps", label: "Parts maps" }] : []),
+    ...(canRead ? LIB_TABLES : []).filter((s) => groupOf(s) === group).map((s) => ({ id: s.id, label: s.title })),
+  ];
   return (
     <div className="space-y-3">
       <h1 className="sr-only">Planning library</h1>
       {canRead && (
-        <Segmented<LibGroup> tabs label="Tables" value={group} onChange={(g) => go({ table: LIB_TABLES.find((s) => groupOf(s) === g)!.id, model: null, line: null, bom: null, q: null })}
+        <Segmented<LibGroup> tabs label="Tables" value={group} onChange={(g) => go({ table: g === "bom" && mapLines.length ? "maps" : LIB_TABLES.find((s) => groupOf(s) === g)!.id, model: null, line: null, bom: null, q: null })}
           options={[{ value: "bom", label: "BoM tables" }, { value: "settings", label: "Factory settings" }]} />
       )}
       {group === "settings" && <p className="text-sm text-muted">What the engine reads to count and check the papers (once the sheet&apos;s Lists tab). A change counts on the next figures.</p>}
@@ -145,8 +143,8 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
     const picked = pickAt >= 0 && pick ? view.rows.filter((r) => r.cells[pickAt] === pick) : view.rows;
     return words ? picked.filter((r) => r.cells.some((c) => c.toLowerCase().includes(words))) : picked;
   }, [view.rows, q, pick, pickAt]);
-  const modelFilter = !!byModel && view.table !== "parts" && !!view.model;
-  const modelOptions = useMemo(() => view.models.map((m) => ({ value: m, label: view.unknownModels.includes(m) ? `${m} (not in Models)` : m })), [view.models, view.unknownModels]);
+  const modelFilter = !!byModel && !!view.model;
+  const modelOptions = useMemo(() => view.models.map((m) => ({ value: m, label: m })), [view.models]);
 
   return (
     <section className="space-y-2" aria-busy={busy}>
@@ -166,15 +164,9 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
         )}
         {byModel && (
           <FilterSelect label="Model" value={view.model ?? ""} onChange={onModel} options={modelOptions}
-            required={view.table === "parts"} allLabel="All models" />
+            allLabel="All models" />
         )}
       </FilterBar>
-      {view.unknownModels.length > 0 && (
-        <p className="text-sm text-warn-fg flex items-center gap-1.5" role="note">
-          <AlertTriangle size={14} aria-hidden />
-          {view.unknownModels.join(", ")}: listed here, not in Models (BOM).
-        </p>
-      )}
       {done && <Note msg={{ ok: true, text: done }} />}
       <TableFrame card className="max-h-[70vh] overflow-auto">
         <table className="w-full text-sm border-collapse">
@@ -191,7 +183,6 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
                 {r.cells.map((v, i) => (
                   <td key={i} className={`px-3 py-1.5 ${view.columns[i].kind === "text" ? "max-w-72 truncate" : "tabnum"}`} title={v.length > 40 ? v : undefined}>
                     {v || <span className="text-muted">—</span>}
-                    {i === 0 && r.unknownModel && <Badge tone="warning" className="ms-1">not in Models</Badge>}
                   </td>
                 ))}
                 <td className="px-2 py-1">
