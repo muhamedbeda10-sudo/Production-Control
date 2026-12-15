@@ -100,7 +100,7 @@ export function RingCard({
           </div>
           <Meter value={f} color={complete ? "var(--ok-fg)" : color ?? "var(--info-fg)"} size="sm" className="mt-1.5" />
           <div className="kpi-detail mt-1 flex items-baseline gap-2 text-label tabnum whitespace-nowrap min-w-0">
-            <span className="text-muted truncate min-w-0"><b className="text-foreground font-semibold">{formatFigure(done)}</b> / {formatFigure(need)} {note}</span>
+            <span className="text-muted truncate min-w-0"><b className="text-foreground font-semibold">{formatFigure(done)}</b> / {formatFigure(need)}<span className="kpi-note"> {note}</span></span>
             <span className="ms-auto shrink-0 font-semibold" style={{ color: leftColor }}>{leftText}</span>
           </div>
         </div>

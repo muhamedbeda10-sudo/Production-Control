@@ -64,19 +64,20 @@
   .trace-stat {
     --stat: var(--brand-ink);
     display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; row-gap: 4px;
-    padding: 14px 16px; text-align: left; font-size: 13px; font-weight: 540; color: var(--muted);
+    padding: 8px 12px; text-align: left; font-size: 12.5px; font-weight: 540; color: var(--muted);
   }
   .trace-stat[data-hue=bad] { --stat: var(--bad-fg); }
   .trace-stat[data-hue=warn] { --stat: var(--warn-fg); }
   .trace-stat[data-hue=info] { --stat: var(--info-fg); }
-  .trace-stat-icon { grid-row: span 2; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; color: var(--stat); background: color-mix(in srgb, var(--stat) 11%, var(--surface)); }
-  .trace-stat strong { font-size: 24px; line-height: 1.1; font-weight: 660; font-variant-numeric: tabular-nums; color: var(--foreground); }
+  .trace-stat-icon { grid-row: span 2; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: var(--stat); background: color-mix(in srgb, var(--stat) 11%, var(--surface)); }
+  .trace-stat strong { font-size: 19px; line-height: 1.1; font-weight: 660; font-variant-numeric: tabular-nums; color: var(--foreground); }
   .trace-stat:hover, .trace-stat[aria-pressed=true] { border-color: color-mix(in srgb, var(--stat) 65%, var(--border)); background: color-mix(in srgb, var(--stat) 5%, var(--surface)); }
-  .trace-date { padding: 12px 20px; color: var(--muted); font-size: 12px; align-self: stretch; display: grid; align-content: center; align-items: center; grid-template-columns: auto auto; gap: 6px; }
+  .trace-date { padding: 8px 16px; color: var(--muted); font-size: 12px; align-self: stretch; display: grid; align-content: center; align-items: center; grid-template-columns: auto auto; gap: 6px; }
   .trace-date strong { grid-column: 1 / -1; color: var(--foreground); font-weight: 600; font-size: 15px; }
   .tracker-view .tracker-progress, .tracker-progress.print-keep { background: none; border: 0; box-shadow: none; gap: 10px; border-radius: 0; overflow: visible; }
-  .tracker-progress .tracker-metric { padding: 14px; }
-  .tracker-progress .tracker-metric .meter { height: 6px; margin-block: 11px 9px; }
+  /* compact (Beda 15-12): one low row of components over the table */
+  .tracker-progress .tracker-metric { padding: 7px 12px; }
+  .tracker-progress .tracker-metric .meter { height: 4px; margin-block: 5px 3px; }
   .tracker-progress .tracker-metric .kpi-detail { font-size: 12px; }
   .dt.rounded-card { border-radius: 12px; box-shadow: var(--panel-shadow); }
   .dt .log-table th { font-size: 12px; font-weight: 600; text-transform: none; color: var(--muted); }

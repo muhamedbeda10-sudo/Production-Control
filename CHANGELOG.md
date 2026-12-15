@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Changed
+- **The redesign of every screen (#859), Beda 15-12:** every filter is a visible button with a search over 8 choices and several picks (no hidden Filters panel, #860); the date is a calendar beside quick picks (a day or a first and last day), the shift a filter with no pre-lit Day + Night; the filters sit in the title's own row when they fit, else as its second row; columns line up by what they hold (text left, figures right, statuses centred) and every list table sorts and filters from its heads (#861); one row of tabs per screen: Planning library and Factory settings are two Setup entries, the Log's Production / Extra work / Machine output one row, the attendance strip one thin row, explanations on hover, compact figure strips; the Plan Tracker opens on a **Summary** (one row per order: required, made, left, progress, status, delivery, where it waits, due day; `lib/domain/orderSummary.ts`) beside **Detailed** (the grid) and Weekly in one tab row, its departments one multi-pick list (#862). No figure, rule or right changed.
+
 ## 2026-12-15 evening, 15:56 Riyadh (master `7210c24`, dev `26bfdff`: Plant setup leaves, one machine list)
 
 ### Removed

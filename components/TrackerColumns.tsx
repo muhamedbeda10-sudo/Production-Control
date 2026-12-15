@@ -177,11 +177,8 @@ export const REQ_W = 7;
  *  shot blast on no order, the orders with no parts map), side by side (Beda 12-12, #457). */
 export function TrackerLegend({ children }: { children?: React.ReactNode }) {
   return (
-    <p className="tracker-legend print-keep" role="note">
-      <span className="no-print"><i className="legend-bn" aria-hidden /> Bottleneck stage</span>
-      <span className="no-print"><b aria-hidden>⋯</b> Row actions and history</span>
-      {children}
-    </p>
+    // one line of warnings (Beda 15-12): the grid's own marks explain themselves on their hover
+    <p className="tracker-legend print-keep" role="note">{children}</p>
   );
 }
 
