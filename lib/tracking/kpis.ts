@@ -147,10 +147,3 @@ export function kpiRows(p: KpiPeriod): KpiRow[] {
   ];
 }
 
-/** The period's machine stops in words (factory-wide: a machine serves more than one line). */
-export function stopsText(p: KpiPeriod): string {
-  const s = p.stops;
-  if (!(s.hours > 0)) return "No unplanned machine stop recorded in the period.";
-  return `${s.hours} machine-hours lost to unplanned stops${s.topCause ? `; most by ${s.topCause}` : ""}${s.topMachine ? `, most on ${s.topMachine}` : ""}.`;
-}
-

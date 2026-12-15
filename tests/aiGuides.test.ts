@@ -31,10 +31,10 @@ describe("load_guide", () => {
 
 describe("describe_tables", () => {
   it("gives each table's whole definition by its name in any case, and says which names are no table", async () => {
-    const r = await describeTablesTool.run({ tables: ["deptdayhours", '"MachineDowntime"', "Nope"] }, ctx);
+    const r = await describeTablesTool.run({ tables: ["closeoutentry", '"MachineDowntime"', "Nope"] }, ctx);
     expect(r.ok).toBe(true);
-    expect(r.text).toContain('<table_definition name="DeptDayHours">');
-    expect(r.text).toContain("// Man-hours a stage ACTUALLY worked");
+    expect(r.text).toContain('<table_definition name="CloseoutEntry">');
+    expect(r.text).toContain("// One row per Close-out manufacturing order");
     expect(r.text).toContain('<table_definition name="MachineDowntime">');
     expect(r.text).toContain('No table of that name: "Nope"');
   });

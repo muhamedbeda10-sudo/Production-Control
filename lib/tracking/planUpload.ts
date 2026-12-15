@@ -297,12 +297,6 @@ export function typedOrderFile(typed: TypedOrder, inList: TypedOrder | null = nu
   return { line: "TX", month: o.month, lines: issues.length ? [] : [c], issues, partial: true };
 }
 
-/** The plan months an MO sits in (one order may sit in two months, D215), in the list's order. */
-export function orderMonthsOf(plan: Grid, mo: string): string[] {
-  const want = typedMo(mo);
-  return [...new Set(plan.slice(FIRST).filter((x) => moOf(x) === want).map((x) => String(x[TX.month] ?? "").trim()))];
-}
-
 /** An order of the list, for the edit form: its row of `month` (REC-7: an MO in two months is edited in the month
  *  picked, never in its first), else its first row when no month is given. */
 export function orderOf(plan: Grid, mo: string, month?: string): TypedOrder | null {

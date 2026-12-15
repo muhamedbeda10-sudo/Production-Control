@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   prisma: {
     appEvent: { deleteMany: vi.fn() },
-    aiInboxItem: { deleteMany: vi.fn() },
     aiFile: { deleteMany: vi.fn() },
     session: { deleteMany: vi.fn() },
   },
@@ -30,7 +29,7 @@ beforeEach(() => {
 });
 
 describe("the app's clock", () => {
-  it("does not send inbox or push alerts at 7am in Riyadh", async () => {
+  it("sends no alerts at 7am in Riyadh", async () => {
     await runClock(new Date("2026-12-13T04:07:00Z"));
     expect(h.morningAlerts).not.toHaveBeenCalled();
     expect(h.prisma.session.deleteMany).toHaveBeenCalledOnce();
@@ -47,7 +46,6 @@ describe("the app's clock", () => {
     expect(h.prisma.appEvent.deleteMany).toHaveBeenCalledWith({ where: { at: { lt: new Date(now.getTime() - 90 * day) } } });
     expect(h.prisma.aiFile.deleteMany).toHaveBeenCalledWith({ where: { createdAt: { lt: new Date(now.getTime() - 14 * day) } } });
     expect(h.prisma.session.deleteMany).toHaveBeenCalledWith({ where: { expiresAt: { lt: now } } });
-    expect(h.prisma.aiInboxItem.deleteMany).toHaveBeenCalledTimes(1);
   });
 
   it("never throws when the housekeeping fails", async () => {

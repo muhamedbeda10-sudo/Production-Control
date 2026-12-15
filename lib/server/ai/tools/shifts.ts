@@ -10,7 +10,7 @@ import { type ReadTool } from "./types";
 // man-power, present, absent and overtime as the tracking engine counts it —
 // what the Shifts tab shows (the papers read with Record papers on the Plan
 // Tracker, or the attendance typed on Shifts). The old roster tables
-// (DeptDayHours; ShiftEntry, dropped #419) are not the count any more (Beda 09-12).
+// (DeptDayHours, ShiftEntry: dropped, #419, #837) are not the count any more (Beda 09-12).
 
 const TABS = ["shifts"] as const;
 const DAY = { type: "string", format: "date" } as const;

@@ -8,8 +8,6 @@ const TSX = sourceFiles(["app", "components"]);
 // the kit itself is where a native control, a dialog role or the theme's hex colour may live
 const KIT = new Set(["components/Modal.tsx", "components/Popover.tsx", "components/dialogs.tsx", "components/primitives.tsx", "components/DataTable.tsx", "components/FilterControls.tsx", "components/Badge.tsx", "components/themeInit.ts"]);
 const APP = TSX.filter((f) => !KIT.has(f));
-// the assistant's floating window is window chrome (docked beside the page or modal over it), not a popup: its own dialog
-const WINDOWS = new Set(["components/FloatDock.tsx"]);
 // a picture or the web manifest carries its colours literally: an asset, not a screen
 const ASSETS = new Set(["app/manifest.ts"]);
 const CSS = sourceFiles(["app", "components"], /\.css$/);
@@ -35,7 +33,7 @@ describe("UI kit only (docs/design-system.md)", () => {
   // a table per frame: a file with more tables than frames left one out (a file of the kit's own frame aside)
   check("unframed-table", TSX.filter((f) => f !== "components/DataTable.tsx"), (f) => Math.max(0, (code(f).match(/<table\b/g) ?? []).length - (code(f).match(/<TableFrame\b/g) ?? []).length), "Wrap a table in TableFrame (components/DataTable.tsx).");
   check("native-confirm", APP, CONFIRM, "Use useConfirm (components/dialogs.tsx), never the browser's confirm().");
-  check("role-dialog", APP.filter((f) => !WINDOWS.has(f)), /role=\{?["']dialog["']/g, "Use Modal, Drawer (components/Modal.tsx) or FloatingPanel (components/Popover.tsx) for a dialog.");
+  check("role-dialog", APP, /role=\{?["']dialog["']/g, "Use Modal, Drawer (components/Modal.tsx) or FloatingPanel (components/Popover.tsx) for a dialog.");
   check("native-date-input", APP, /type=\{?["'](?:date|datetime-local|month|week)["']/g, "Use DateSlicer in a bar, DateInput (components/primitives.tsx) in a form.");
   check("hand-made-seg", APP, SEG, "Use Segmented (components/primitives.tsx) for a switch between a few choices.");
   check("hand-made-tick", APP, TICK, "Use Checkbox (components/primitives.tsx) for a tick with its words.");

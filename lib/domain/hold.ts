@@ -1,11 +1,4 @@
-// An order ON HOLD: the planner paused it. It keeps its place on the tracker
-// — tinted, with the reason — and leaves every worklist queue and the ETA
-// until it is released. Nothing is recorded on it meanwhile: no stage total,
-// no worklist or machine card, no return, by a person or by the assistant
-// (holdRefusal). Nothing about its logs changes; a hold is a state, like
-// closed, not a record.
 
-import { factoryDayISO } from "./dates";
 
 export interface HoldFields {
   holdAt: Date | string | null;
@@ -20,20 +13,6 @@ export interface HoldView {
   /** ISO day the hold was put on, or null. */
   holdSinceISO: string | null;
   holdBy: string | null;
-}
-
-export function isOnHold(o: { holdAt: Date | string | null }): boolean {
-  return o.holdAt !== null && o.holdAt !== undefined;
-}
-
-export function holdView(o: HoldFields): HoldView {
-  const at = o.holdAt ? new Date(o.holdAt) : null;
-  return {
-    onHold: at !== null,
-    holdNote: at ? o.holdNote?.trim() || null : null,
-    holdSinceISO: at ? factoryDayISO(at) : null,
-    holdBy: at ? o.holdBy : null,
-  };
 }
 
 /** Nothing is recorded on an order on hold: the one sentence every screen,

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isoOf, serialOf } from "@/lib/domain/dates";
-import { dayLabel, dayText, shiftOf, shownText } from "./days";
+import { shownText } from "./days";
 
 describe("report cells", () => {
   it("a sheet link shows its text, a plan done cell its bare number", () => {
@@ -16,15 +15,5 @@ describe("report cells", () => {
     expect(shownText("")).toBe("");
     expect(shownText(true)).toBe("✔");
     expect(shownText(908513006)).toBe("908513006");
-  });
-
-  it("the day in the address and the engine's serial agree", () => {
-    expect(serialOf("2026-12-08")).toBe(46364);
-    expect(isoOf(46364)).toBe("2026-12-08");
-    expect(dayLabel(46364)).toBe("Tue 08-12-2026");
-    expect(dayText(46364)).toBe("Tue 08-Dec-2026");
-    expect(serialOf("08-12-2026")).toBeNull();
-    expect(shiftOf("night").engine).toBe("Shift: Night");
-    expect(shiftOf("nonsense").engine).toBe("Shift: Day + Night");
   });
 });

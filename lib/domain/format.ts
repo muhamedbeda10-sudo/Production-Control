@@ -3,7 +3,7 @@
 // person reads goes through here, so a date or a quantity looks the same on
 // every page.
 
-import { MONTH_SHORT as MONTHS, WEEKDAY_SHORT as DAYS, factoryClock, factoryDaysBefore, perFactoryZone } from "./dates";
+import { MONTH_SHORT as MONTHS, WEEKDAY_SHORT as DAYS, factoryClock, perFactoryZone } from "./dates";
 
 interface Parts { y: number; m: number; d: number; wd: number; hh: string; mm: string }
 
@@ -61,21 +61,6 @@ export function formatDayShort(day: string | Date | null | undefined, now: Date 
   return dayMonth(p, now);
 }
 
-/** When something was last touched, as a list shows it beside its name:
- *  "09:28" on today's factory day, the weekday within the past week, else
- *  "4 Oct" (year added when it is not the current one). */
-export function formatWhenShort(at: string | Date | null | undefined, now: Date = new Date()): string {
-  if (!at) return "—";
-  const d = typeof at === "string" ? new Date(at) : at;
-  if (Number.isNaN(d.getTime())) return "—";
-  const p = factoryParts(d);
-  // the same count of factory days the chat list groups by
-  const ago = factoryDaysBefore(d, now);
-  if (ago <= 0) return `${p.hh}:${p.mm}`;
-  if (ago < 7) return DAYS[p.wd];
-  return dayMonth(p, now);
-}
-
 // ---- numbers ----
 
 /** A figure as the dashboards write it: whole numbers as they are, others
@@ -110,14 +95,4 @@ export function formatNumber(v: number | null | undefined, dp = 0): string {
 export function formatQty(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
   return v.toLocaleString("en-US", { maximumFractionDigits: FIELD_DP.qty });
-}
-
-/** A duration as a person reads it: "0.8s", "12s", "2m 05s". */
-export function durationText(ms: number): string {
-  const s = Math.max(0, ms) / 1000;
-  if (s < 9.95) return `${s.toFixed(1)}s`;
-  const whole = Math.round(s);
-  if (whole < 60) return `${whole}s`;
-  const m = Math.floor(whole / 60);
-  return `${m}m ${String(whole - m * 60).padStart(2, "0")}s`;
 }

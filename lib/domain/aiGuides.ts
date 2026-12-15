@@ -42,25 +42,3 @@ export function guideBlock(name: AiGuideName, text: string): string {
 export function tableBlock(name: string, text: string): string {
   return `<table_definition name="${name}">\n${text.trim()}\n</table_definition>`;
 }
-
-/** The guides already in these texts (what the app sent back to the model). */
-export function guidesIn(texts: readonly string[]): Set<AiGuideName> {
-  const out = new Set<AiGuideName>();
-  for (const t of texts) for (const m of t.matchAll(/<guide name="(\w+)">/g)) if (isGuideName(m[1])) out.add(m[1]);
-  return out;
-}
-
-/** The tables whose definitions are already in these texts. */
-export function tablesIn(texts: readonly string[]): Set<string> {
-  const out = new Set<string>();
-  for (const t of texts) for (const m of t.matchAll(/<table_definition name="(\w+)">/g)) out.add(m[1]);
-  return out;
-}
-
-/** The known tables a query names — always double-quoted, as the rules ask —
- *  in the order it names them, once each. */
-export function tablesInSql(sql: string, known: ReadonlySet<string>): string[] {
-  const out: string[] = [];
-  for (const m of sql.matchAll(/"(\w+)"/g)) if (known.has(m[1]) && !out.includes(m[1])) out.push(m[1]);
-  return out;
-}
