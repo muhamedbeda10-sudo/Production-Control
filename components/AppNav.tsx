@@ -193,7 +193,6 @@ export function AppNav({ user }: { user: NavUser }) {
               <li key={p.id}>
                 {s.id==="tracking" && p.id==="tracker" && <p className="side-group">Production</p>}
                 {p.id==="log" && <p className="side-group">Recording</p>}
-                {p.id==="shifts" && <p className="side-group">Workforce</p>}
                 {(s.pages.length > 1 || p.views.length === 0) && (
                   <Link href={link(p.href)} className={`side-subitem ${p.on && !p.views.length ? "side-subitem-on" : ""} ${p.views.length ? "side-subhead" : ""}`} aria-current={p.on && !p.views.length ? "page" : undefined}>
                     <PageIcon icon={p.icon} />

@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Changed
+- Shifts moved into the Log, Beda 15-12 (#800): the Tracking menu is Dashboard, Plan Tracker, Log; the Log's entries are Recorded, Attendance, Machine stops, Closing, MTR, Data quality (Attendance and Machine stops = the Shifts page's two views, the day and section kept between them). Every address and screen stays.
+
 ## 2026-12-15 morning, 09:35 Riyadh (master `e9f1a9d`, dev `1f78204`: menu trimmed, feature flags and Assembly readiness removed, production report content)
 
 Deploy notes: migration `20270107090000_drop_feature_flags` drops the `FeatureFlag` table (approved-destructive, #794); a Hostinger VPS snapshot was taken before the merge. Engine figures unchanged; the number, screen and Excel locks were re-taken in #792 for the report file's MTR, Daily Report and Sources grids only. No planner file changed, so `atc-planner` stays as it is.
