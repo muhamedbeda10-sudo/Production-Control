@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-15 afternoon, 14:40 Riyadh (master `4a400a1`, dev `f5adb55`: the Production report's finished look, and every view by definition)
+
+Deploy notes: no migration. After the deploy the production report's new definition goes in through the API (`propose_report`), so the look and the new views (#828) follow it.
+
 ### Added
 - Reports do every view the app draws, set in the definition through the API with no release, Beda 15-12 ("any shape, very advanced, very professional", #828): tables like the Plan Tracker (heads grouped over columns, cells coloured by rules: data bars, colour scales, icons, a colour when a condition holds; rows under heads that fold with their subtotals; a filter on every column; sort by any head), a tree like the BoM map (nodes with status, figures and links, folding), a tile's change against the day or period before, tabs inside a section, slicers on any field over the whole report. In Excel: the heads merged, Excel's own conditional formats, outline groups, AutoFilter, and Excel's own doughnut, scatter, radar, funnel and waterfall charts (a pie is a doughnut, as on the screen). The production report gets an Orders map page and the Delayed MOs table by line with its rules.
 
@@ -12,7 +16,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## 2026-12-15 afternoon, 14:27 Riyadh (master `af7a2a4`, dev `6d6f18f`: the cutting planner is a separate application)
 
-Deploy notes: migration `20270111090000_planner_separate` drops `CutPlan`, `CutPlanLine`, `LibLaserCutParam` and eleven `Machine` columns (approved-destructive, #818): a Hostinger VPS snapshot was taken before the merge (live DB checked after: the tables and `Machine.planCode` gone, 17 machines kept). Both images (the app redeployed after one re-run of the Coolify call that timed out on the runner) (the app and `atc-planner`). Engine figures unchanged. Server step after it: `planner.bedaaps.tech` behind Authelia and the planner keys removed (DEPLOY.md); until then the planner stays locked.
+Deploy notes: migration `20270111090000_planner_separate` drops `CutPlan`, `CutPlanLine`, `LibLaserCutParam` and eleven `Machine` columns (approved-destructive, #818): a Hostinger VPS snapshot is taken before the merge. Both images (the app and `atc-planner`). Engine figures unchanged. Server step after it: `planner.bedaaps.tech` behind Authelia and the planner keys removed (DEPLOY.md); until then the planner stays locked.
 
 ### Removed
 - **The cutting planner left the app; it is a separate application**, Beda 15-12 (#818, ADR 0110, superseding ADRs 0014, 0038, 0052, 0058, 0068): no Plans / New plan / Manual / Free nesting pages, no `/planning` proxy or `/api/planning/*`, no Machine plan, laser times, plate need or week plans compared, no planner tools or cards on the API, no Laser cut parameters; Plant setup keeps a machine's code, name, place, lines and note (plan code, thickness, cutting speed, handling and rate left with the planner); the Thursday alert keeps the week so far without the lasers and plate; the BoM check keeps its map and cut-parts findings. Planning = Orders + Capacity (Capacity's fin machines = the "Fins" work); Admin › Planning library = **BoM tables** (models, cut parts, gaps, fin rates) + Factory settings. The planner runs alone on its own files (gaps and machines copied 15-12, its cut parts kept as they were: 461 of the app's had no design code; `machines.csv` now holds lines / active / speed % / handling; its SQLite migration 0012) at `planner.bedaaps.tech` behind Authelia; Beda brings data into it by Excel.
