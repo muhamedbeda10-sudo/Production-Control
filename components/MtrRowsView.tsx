@@ -71,17 +71,17 @@ export function MtrRowsView({ rows, runs, recon, readAt, from, to, today, month,
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={() => { setQ(""); setGone(false); }} hasActive={!!(q || gone)}
         head={<>
           <UrlDateSlicer inline encoding="fromTo" from={from} to={to} min={min} max={max} today={today} presets={PERIOD_PRESETS} defaultRange={month} marks={days} />
-          <Segmented label="Show" value={view} onChange={setView} options={[
-            { value: "rows", label: "MTR rows", icon: <Truck size={15} aria-hidden />, word: "Rows", count: rows.length },
-            { value: "alloc", label: "Allocation: where the engine put each project's supply", icon: <GitFork size={15} aria-hidden />, word: "Allocation", count: recon?.alloc.length },
-            { value: "recon", label: "Reconciliation: the supply at the cutoff in parts that add up", icon: <Scale size={15} aria-hidden />, word: "Reconciliation" },
-            { value: "runs", label: "Sync runs: the hourly pulls from the sheet", icon: <History size={15} aria-hidden />, word: "Sync runs", count: runs.length },
-          ]} />
           <SearchBox value={q} onChange={setQ} placeholder="Search SOI, MSN, product, MTR#, MO…" settle />
         </>}
       >
         <IconToggle label="Gone from the sheet only (kept, not counted)" icon={CircleSlash} pressed={gone} onClick={() => setGone(!gone)} count={goneCount} />
       </FilterBar>
+      <Segmented tabs label="Show" value={view} onChange={setView} options={[
+        { value: "rows", label: "MTR rows", icon: <Truck size={15} aria-hidden />, word: "Rows", count: rows.length },
+        { value: "alloc", label: "Allocation: where the engine put each project's supply", icon: <GitFork size={15} aria-hidden />, word: "Allocation", count: recon?.alloc.length },
+        { value: "recon", label: "Reconciliation: the supply at the cutoff in parts that add up", icon: <Scale size={15} aria-hidden />, word: "Reconciliation" },
+        { value: "runs", label: "Sync runs: the hourly pulls from the sheet", icon: <History size={15} aria-hidden />, word: "Sync runs", count: runs.length },
+      ]} />
 
       <KpiStrip label={`MTR · ${period}`}>
         <Kpi label="MTR rows" value={formatFigure(rows.length - goneCount)} hint="The sheet's rows in the period, the gone ones left out" />

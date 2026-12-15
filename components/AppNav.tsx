@@ -5,9 +5,10 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { pageTone } from "@/lib/domain/pageTone";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Menu, X, LogOut, Search, ChevronUp, ChevronDown } from "lucide-react";
-import { appNav, navHere, navSearchPages, type NavPage, type NavSection, type SectionId } from "@/lib/domain/appNav";
-import { mainHref, tabTap } from "@/lib/domain/navBar";
+import { Menu, X, LogOut, Search, ChevronDown } from "lucide-react";
+import { appNav, navHere, navSearchPages, type NavIcon, type NavPage, type NavSection, type SectionId } from "@/lib/domain/appNav";
+import { mainHref } from "@/lib/domain/navBar";
+import { carryPeriod } from "@/lib/domain/filterCarry";
 import { MenuRow, NAV_ICON } from "@/components/NavBits";
 import { TopPlace } from "@/components/TopPlace";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -21,8 +22,8 @@ import { signOut } from "@/lib/signOut";
 import { Drawer } from "@/components/Modal";
 import { toneAt } from "@/lib/domain/tones";
 
-/** The phone's bottom bar, in its order (ADR 0078); Setup is behind More. */
-const BOTTOM_SECTIONS: readonly SectionId[] = ["tracking"];
+/** The section whose pages are the menu's own entries (#842: no wrapper, no headers) and the phone's bottom tabs. */
+const FLAT_SECTION: SectionId = "tracking";
 /** The sections whose pages show either line: a link between them keeps the line on screen. */
 const LINE_SECTIONS: ReadonlySet<SectionId> = new Set(["tracking"]);
 
@@ -37,7 +38,7 @@ export interface NavUser {
   avatarUrl?: string | null;
 }
 
-/** A section's pages as the phone's rows (the drawer, the bottom bar's sheet). */
+/** A section's pages as the drawer's rows. */
 function PageRows({ pages, go, views = false }: { pages: NavPage[]; go: (href: string) => string; views?: boolean }) {
   return pages.map((p, i) => (
     <Fragment key={p.id}>
@@ -52,6 +53,10 @@ function PageRows({ pages, go, views = false }: { pages: NavPage[]; go: (href: s
     </Fragment>
   ));
 }
+
+/** One entry of the sidebar (#842): a Tracking page, its views folded under it (the Log), or a section (Setup) with
+ *  its pages folded under it. */
+interface SideEntry { id: string; label: string; icon: NavIcon; href: string; on: boolean; items: { href: string; label: string; icon: NavIcon; on: boolean }[] }
 
 function PageIcon({ icon }: { icon: NavPage["icon"] }) {
   const Icon = NAV_ICON[icon];
@@ -77,19 +82,17 @@ export function AppNav({ user }: { user: NavUser }) {
   const here = navHere(sections);
 
   const [drawer, setDrawer] = useState(false); // mobile navigation drawer
-  const [sheet, setSheet] = useState<string | null>(null); // the phone bar's lit tab, its pages open
   const drawerCloseRef = useRef<HTMLButtonElement>(null); // its ✕, focused on open
-  const sheetRef = useRef<HTMLDivElement>(null); // the bottom bar's sheet, its lit place focused on open
   // The sidebar rests as a strip of icons and opens over the page while the
   // pointer is on it — after a breath, so a pointer only crossing it opens
   // nothing, and it stays a moment after the pointer leaves. A keyboard opens
   // it by tabbing in; a touch screen by a first tap on it.
   const [peek, setPeek] = useState(false);
-  // the sidebar's tree: the section on screen stands open unless shut by its arrow; another opens by its arrow
-  const [opened, setOpened] = useState<ReadonlySet<SectionId>>(new Set());
-  const [shut, setShut] = useState<ReadonlySet<SectionId>>(new Set());
-  const flip = (set: ReadonlySet<SectionId>, id: SectionId) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n; };
-  const toggleSection = (s: NavSection) => (s.on ? setShut((v) => flip(v, s.id)) : setOpened((v) => flip(v, s.id)));
+  // the sidebar's tree: the entry on screen stands open unless shut by its arrow; another opens by its arrow
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const [shut, setShut] = useState<ReadonlySet<string>>(new Set());
+  const flip = (set: ReadonlySet<string>, id: string) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n; };
+  const toggleEntry = (e: SideEntry) => (e.on ? setShut((v) => flip(v, e.id)) : setOpened((v) => flip(v, e.id)));
   const [hover, setHover] = useState(false);
   const peekTimer = useRef<number | null>(null);
   const touched = useRef(false);
@@ -109,7 +112,6 @@ export function AppNav({ user }: { user: NavUser }) {
   if (prevPath !== hereKey) {
     setPrevPath(hereKey);
     setDrawer(false);
-    setSheet(null);
     // a page picked: the sidebar folds back, unless the pointer is still on it
     if (!hover) setPeek(false);
   }
@@ -123,7 +125,6 @@ export function AppNav({ user }: { user: NavUser }) {
       if (e.key === "Escape") {
         setPeek(false);
         setDrawer(false);
-        setSheet(null);
       }
     }
     document.addEventListener("mousedown", onDoc);
@@ -134,22 +135,14 @@ export function AppNav({ user }: { user: NavUser }) {
     };
   }, []);
 
-  // the sheet opens with focus on its lit place (else its first), so a keyboard or a screen reader starts there
-  // and focus goes back to the tab when it closes
-  useEffect(() => {
-    if (!sheet) return;
-    const before = document.activeElement as HTMLElement | null;
-    const box = sheetRef.current;
-    (box?.querySelector<HTMLElement>("[aria-current=page]") ?? box?.querySelector<HTMLElement>("a"))?.focus();
-    return () => { if (before?.isConnected) before.focus(); };
-  }, [sheet]);
-
   useEffect(() => clearPeek, []); // no timer outlives the bar
   // inside the section on screen, a page keeps the line the address names (the pages that show either line)
   const carryLine = useCarryLine();
   // a page that shows every line at once (the Dashboard) is opened with none
   const allLines = new Set(sections.flatMap((s) => s.pages.filter((p) => p.allLines).map((p) => p.href)));
-  const go = (s: NavSection) => (href: string) => (s.on && LINE_SECTIONS.has(s.id) && !allLines.has(href) ? carryLine(href) : href);
+  // and every link takes the day or period picked on screen to a screen that reads one (#842, lib/domain/filterCarry)
+  const onScreen = searchParams.toString();
+  const go = (s: NavSection) => (href: string) => carryPeriod(s.on && LINE_SECTIONS.has(s.id) && !allLines.has(href) ? carryLine(href) : href, onScreen);
 
   const opsSections = sections.filter((s) => s.id !== "setup");
   const setupSection = sections.find((s) => s.id === "setup") ?? null;
@@ -160,59 +153,46 @@ export function AppNav({ user }: { user: NavUser }) {
   ];
   const search = useGlobalSearch(searchPages, user.id);
 
-  // the phone's bottom bar: Tracking, then More (the drawer)
-  const bottomSections = BOTTOM_SECTIONS.map((id) => sections.find((s) => s.id === id)).filter((s): s is NavSection => !!s);
-  const sheetSection = sheet ? bottomSections.find((s) => s.id === sheet) ?? null : null;
-  /** A section's entry in the sidebar: a link to the page it opens on, and under it — while the sidebar is open —
-   *  its pages and each page's views (Beda 08-12: the lists live here, not in the top bar). The section on screen
-   *  stands open; another opens by its arrow. */
-  const sideEntry = (s: NavSection) => {
-    const Icon = NAV_ICON[s.icon];
-    const to = mainHref(s.pages);
+  // the sidebar's entries (#842, Beda 15-12: flat, clear): Tracking's pages each an entry of their own, a page's views
+  // folded under it (the Log); every other section one entry, its pages folded under it (Setup)
+  const entries: SideEntry[] = sections.flatMap((s): SideEntry[] => {
     const link = go(s);
-    // a section of one page with no views has nothing to list under it
-    const tree = s.pages.length > 1 || s.pages.some((p) => p.views.length > 0);
-    const open = tree && (s.on ? !shut.has(s.id) : opened.has(s.id));
+    if (s.id === FLAT_SECTION) {
+      return s.pages.map((p) => ({ id: p.id, label: p.label, icon: p.icon, href: link(p.href), on: p.on,
+        items: p.views.map((v) => ({ href: link(v.href), label: v.label, icon: v.icon, on: v.on })) }));
+    }
+    return [{ id: s.id, label: s.label, icon: s.icon, href: link(mainHref(s.pages)), on: s.on,
+      items: s.pages.length > 1 || s.pages.some((p) => p.views.length) ? s.pages.flatMap((p) => (p.views.length ? p.views : [p]).map((x) => ({ href: link(x.href), label: x.label, icon: x.icon, on: x.on }))) : [] }];
+  });
+  // the phone's bottom bar: Tracking's pages a thumb reaches in one tap, then More (the drawer)
+  const bottomEntries = entries.filter((e) => sections.find((s) => s.id === FLAT_SECTION)?.pages.some((p) => p.id === e.id));
+  const sideEntry = (e: SideEntry) => {
+    const Icon = NAV_ICON[e.icon];
+    const tree = e.items.length > 0;
+    const open = tree && (e.on ? !shut.has(e.id) : opened.has(e.id));
+    const lit = e.on && !e.items.some((i) => i.on);
     return (
-      <li key={s.id}>
+      <li key={e.id}>
         <div className="side-row">
-          <Link href={link(to)} className={`side-item ${s.on ? "side-item-on" : ""}`} aria-current={s.on ? (s.pages.some((p) => p.on && p.href === to) ? "page" : "true") : undefined}>
+          <Link href={e.href} className={`side-item ${e.on ? "side-item-on" : ""}`} aria-current={lit ? "page" : e.on ? "true" : undefined}>
             <Icon size={18} className="side-icon" />
-            <span className="side-text">{s.label}</span>
+            <span className="side-text">{e.label}</span>
           </Link>
           {tree && (
-            <button type="button" className="side-fold" aria-expanded={open} aria-controls={`side-sub-${s.id}`} aria-label={`${s.label} — ${open ? "hide" : "show"} its pages`}
-              onClick={() => toggleSection(s)}>
+            <button type="button" className="side-fold" aria-expanded={open} aria-controls={`side-sub-${e.id}`} aria-label={`${e.label} — ${open ? "hide" : "show"} its pages`}
+              onClick={() => toggleEntry(e)}>
               <ChevronDown size={14} className={open ? "rotate-180" : ""} aria-hidden />
             </button>
           )}
         </div>
         {open && (
-          <ul id={`side-sub-${s.id}`} className="side-sub">
-            {s.pages.map((p) => (
-              <li key={p.id}>
-                {s.id==="tracking" && p.id==="tracker" && <p className="side-group">Production</p>}
-                {p.id==="log" && <p className="side-group">Recording</p>}
-                {(s.pages.length > 1 || p.views.length === 0) && (
-                  <Link href={link(p.href)} className={`side-subitem ${p.on && !p.views.length ? "side-subitem-on" : ""} ${p.views.length ? "side-subhead" : ""}`} aria-current={p.on && !p.views.length ? "page" : undefined}>
-                    <PageIcon icon={p.icon} />
-                    <span className="side-text">{p.label}</span>
-                  </Link>
-                )}
-                {p.views.length > 0 && (
-                  <ul className={s.pages.length > 1 ? "side-sub side-sub-2" : "side-sub-flat"}>
-                    {p.views.map((v, i) => (
-                      <li key={v.href}>
-                        {/* departments: their line's name once, over its first */}
-                        {v.group && v.group !== p.views[i - 1]?.group && <p className="side-group">{v.group}</p>}
-                        <Link href={link(v.href)} className={`side-subitem ${v.on ? "side-subitem-on" : ""}`} aria-current={v.on ? "page" : undefined}>
-                          <PageIcon icon={v.icon} />
-                          <span className="side-text">{v.label}</span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+          <ul id={`side-sub-${e.id}`} className="side-sub">
+            {e.items.map((i) => (
+              <li key={i.href}>
+                <Link href={i.href} className={`side-subitem ${i.on ? "side-subitem-on" : ""}`} aria-current={i.on ? "page" : undefined}>
+                  <PageIcon icon={i.icon} />
+                  <span className="side-text">{i.label}</span>
+                </Link>
               </li>
             ))}
           </ul>
@@ -249,18 +229,18 @@ export function AppNav({ user }: { user: NavUser }) {
       </Link>
       <nav className="side-nav" aria-label="Pages">
         <ul className="side-list">
-          {sections.map(sideEntry)}
+          {entries.map(sideEntry)}
         </ul>
       </nav>
     </aside>
 
     {/* ===== the top bar: where you are, page tools, search and account ===== */}
     <header className="app-top no-print">
-      {/* The sidebar identifies the page. Its view switch stays beside the tools. */}
-      <TopPlace here={here} go={here ? go(here.section) : (h) => h} />
-      {/* the page's own bar of filters and tools moves up here (components/LiftedBar):
-          beside the name while it fits on the line, else on a second row of this bar */}
+      {/* three rows (#842): the page's title and its actions with the search and the account; the page's filters
+          (components/LiftedBar) as this bar's second row; the page's tabs first in the page */}
+      <TopPlace here={here} />
       <div id="top-slot" className="top-slot" />
+      <div id="top-actions" className="top-actions no-print" />
 
       <div className="top-end">
         {/* the search that opens from anywhere — Ctrl+K too; the narrowest phones have no room for it here, so it is the drawer's first row there */}
@@ -309,7 +289,7 @@ export function AppNav({ user }: { user: NavUser }) {
             </button>
             {sections.map((s) => (
               <div key={s.id} role="group" aria-label={s.label} className={s.pages.length === 1 ? "drawer-solo" : undefined}>
-                {s.pages.length > 1 && <p className="drawer-label">{s.label}</p>}
+                {s.pages.length > 1 && s.id !== FLAT_SECTION && <p className="drawer-label">{s.label}</p>}
                 <PageRows pages={s.pages} go={go(s)} views />
               </div>
             ))}
@@ -331,45 +311,22 @@ export function AppNav({ user }: { user: NavUser }) {
       {search.modal}
     </header>
 
-    {/* ===== the phone's bottom bar (below a laptop): Tracking and More (the drawer) ===== */}
+    {/* ===== the phone's bottom bar (below a laptop): Tracking's pages, and More (the drawer) ===== */}
     <nav className="app-bottom no-print" aria-label="Sections">
-      {bottomSections.map((s) => {
-        const tap = tabTap(s.pages, s.on);
-        if (!tap) return null;
-        const Icon = NAV_ICON[s.icon];
-        const face = (
-          <>
+      {bottomEntries.map((e) => {
+        const Icon = NAV_ICON[e.icon];
+        return (
+          <Link key={e.id} href={e.href} className={`bottom-tab ${e.on ? "bottom-tab-on" : ""}`} aria-current={e.on ? "page" : undefined}>
             <span className="bottom-ico" aria-hidden><Icon size={20} /></span>
-            <span className="bottom-text">{s.label}</span>
-          </>
-        );
-        return "go" in tap ? (
-          <Link key={s.id} href={tap.go} className={`bottom-tab ${s.on ? "bottom-tab-on" : ""}`} aria-current={s.on ? "page" : undefined}>{face}</Link>
-        ) : (
-          // the lit tab: its pages, in a sheet over the bar
-          <button key={s.id} type="button" className="bottom-tab bottom-tab-on" aria-expanded={sheet === s.id} aria-controls="bottom-sheet"
-            onClick={() => setSheet((v) => (v === s.id ? null : s.id))}>
-            {face}
-            <ChevronUp size={12} className={`bottom-chev ${sheet === s.id ? "rotate-180" : ""}`} aria-hidden />
-          </button>
+            <span className="bottom-text">{e.label}</span>
+          </Link>
         );
       })}
-      <button type="button" className="bottom-tab" onClick={() => { setSheet(null); setDrawer(true); }} aria-expanded={drawer} aria-label="More — every page">
+      <button type="button" className="bottom-tab" onClick={() => setDrawer(true)} aria-expanded={drawer} aria-label="More — every page">
         <span className="bottom-ico" aria-hidden><Menu size={20} /></span>
         <span className="bottom-text" aria-hidden>More</span>
       </button>
     </nav>
-    {sheetSection && (
-      <div className="bottom-sheet-wrap no-print">
-        <button type="button" className="bottom-sheet-scrim" aria-label="Close" tabIndex={-1} onClick={() => setSheet(null)} />
-        {/* a pick closes it, the page on screen too (its address does not change) */}
-        <div id="bottom-sheet" ref={sheetRef} className="bottom-sheet" role="group" aria-label={sheetSection.label}
-          onClick={(e) => { if ((e.target as Element).closest("a")) setSheet(null); }}>
-          <p className="drawer-label !pt-1">{sheetSection.label}</p>
-          <PageRows pages={sheetSection.pages} go={go(sheetSection)} />
-        </div>
-      </div>
-    )}
     </>
   );
 }

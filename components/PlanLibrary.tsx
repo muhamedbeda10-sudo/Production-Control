@@ -61,7 +61,7 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
     <div className="space-y-3">
       <h1 className="sr-only">Planning library</h1>
       {canRead && (
-        <Segmented<LibGroup> label="Tables" value={group} onChange={(g) => go({ table: g === "bom" && mapLines.length ? "maps" : LIB_TABLES.find((s) => groupOf(s) === g)!.id, model: null, line: null, bom: null, q: null })}
+        <Segmented<LibGroup> tabs label="Tables" value={group} onChange={(g) => go({ table: g === "bom" && mapLines.length ? "maps" : LIB_TABLES.find((s) => groupOf(s) === g)!.id, model: null, line: null, bom: null, q: null })}
           options={[{ value: "bom", label: "BoM tables" }, { value: "settings", label: "Factory settings" }]} />
       )}
       {group === "settings" && <p className="text-sm text-muted">What the engine reads to count and check the papers (once the sheet&apos;s Lists tab). A change counts on the next figures.</p>}

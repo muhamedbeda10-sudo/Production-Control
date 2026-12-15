@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDaysISO, daysBetweenISO, fitSlicerTicks, periodFromAddress, presetRange, slicerMax, slicerMin, slicerPresets, slicerTicks, weekStartISO } from "./dateSlicer";
+import { addDaysISO, daysBetweenISO, fitSlicerTicks, periodFromAddress, presetRange, slicerMax, slicerMin, slicerPresets, slicerTicks, stepPeriod, weekStartISO } from "./dateSlicer";
 
 describe("date slicer arithmetic", () => {
   const today = "2026-09-28"; // a Monday
@@ -81,5 +81,15 @@ describe("periodFromAddress and slicerMax (#455)", () => {
   it("ends the strip at the latest day given", () => {
     expect(slicerMax("2026-12-12", "2026-12-08", null, "2026-12-20")).toBe("2026-12-20");
     expect(slicerMax("2026-12-12", undefined)).toBe("2026-12-12");
+  });
+});
+
+describe("stepPeriod (#842)", () => {
+  it("moves a day, a week, a month", () => {
+    expect(stepPeriod("2026-12-14", "2026-12-14", -1, "2026-01-01", "2026-12-31")).toEqual({ from: "2026-12-13", to: "2026-12-13" });
+    expect(stepPeriod("2026-12-07", "2026-12-13", 1, "2026-01-01", "2026-12-31")).toEqual({ from: "2026-12-14", to: "2026-12-20" });
+    expect(stepPeriod("2026-11-01", "2026-11-30", 1, "2026-01-01", "2026-12-31")).toEqual({ from: "2026-12-01", to: "2026-12-31" });
+    expect(stepPeriod("2026-03-01", "2026-03-31", -1, "2026-01-01", "2026-12-31")).toEqual({ from: "2026-02-01", to: "2026-02-28" });
+    expect(stepPeriod("2026-12-31", "2026-12-31", 1, "2026-01-01", "2026-12-31")).toBeNull();
   });
 });

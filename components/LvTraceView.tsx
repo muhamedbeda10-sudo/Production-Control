@@ -171,7 +171,7 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
 
       {/* the records: every ledger row, newest first, or each part made and left (#453), as the transformers' Trace */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
-        <Segmented label="Records" value={tab} onChange={setTab} options={[
+        <Segmented tabs label="Records" value={tab} onChange={setTab} options={[
           { value: "map", label: "Map — the BoM drawn down to each part", icon: <ListTree size={14} aria-hidden /> },
           { value: "ledger", label: "Ledger — every record of the floor", icon: <ScrollText size={14} aria-hidden />, count: t.timeline.length },
           { value: "parts", label: "Parts — each part made, left and missing", icon: <Puzzle size={14} aria-hidden /> },

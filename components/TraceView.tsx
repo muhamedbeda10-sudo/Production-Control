@@ -121,7 +121,7 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
           <Progress t={t} />
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
-            <Segmented label="Records" value={tab} onChange={setTab} options={tabs.map((x) => ({ value: x.key, label: x.label, icon: x.icon, count: x.count }))} />
+            <Segmented tabs label="Records" value={tab} onChange={setTab} options={tabs.map((x) => ({ value: x.key, label: x.label, icon: x.icon, count: x.count }))} />
             <span className="text-xs text-muted">{tabs.find((x) => x.key === tab)?.label}</span>
           </div>
           {tab === "map" && <BomMapPanel key={`TR|${t.scope}|${t.key}`} line="TR" of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} canEdit={canEditMap} />}

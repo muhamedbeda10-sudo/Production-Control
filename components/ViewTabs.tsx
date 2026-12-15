@@ -15,7 +15,7 @@ export function ViewTabs({ faces, label }: { faces: readonly EntryFace[]; label:
   const seen = faces.filter((f) => canSee(f.href));
   if (seen.length < 2) return null;
   return (
-    <Segmented label={label} value={seen.find((f) => f.href === pathname)?.href ?? null} options={seen.map((f) => {
+    <Segmented tabs label={label} value={seen.find((f) => f.href === pathname)?.href ?? null} options={seen.map((f) => {
       const Icon = NAV_ICON[f.icon];
       return { value: f.href, label: f.label, title: `${f.label} — ${f.title}`, icon: <Icon size={15} aria-hidden />, word: f.label, href: f.href };
     })} />
