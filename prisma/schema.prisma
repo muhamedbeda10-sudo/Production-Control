@@ -219,7 +219,6 @@ model WorkCenter {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   machines     Machine[]
-  capSteps     CapStep[]
 
   @@index([siteId])
 }
@@ -229,8 +228,8 @@ model WorkCenter {
 // same work: every laser and punch is "Cutting" (a job goes to whichever is
 // free), the fins press is "Fins", a paint line is "Line". Kept on Admin →
 // Plant setup, in its work centre (whose department and kind it carries);
-// the shift log, its machine stops and Capacity read it, with the lines it
-// works for.
+// the shift log and its machine stops read it, with the lines it works for
+// (Capacity, which read its shifts and hours, left the app 15-12).
 model Machine {
   id           Int         @id @default(autoincrement())
   code         String      @unique // the plant's asset code: B4-10
@@ -245,16 +244,6 @@ model Machine {
   // The product lines it works for (CSV of TR, LV).
   productLines String      @default("TR,LV")
   note         String?
-  // Capacity (Planning → Capacity, spec #119): how many alike machines this
-  // row stands for (the bending presses are one row), its shifts a day, the
-  // hours of a shift and the overtime on each, and the share of that time it
-  // is really up (100 = no stops planned). Hours a day = units × shifts ×
-  // (shiftHours + otHours) × availPct / 100 — 2 × (8 + 3) = the library's 22 h.
-  units        Int         @default(1)
-  shiftsPerDay Int         @default(2)
-  shiftHours   Float       @default(8)
-  otHours      Float       @default(3)
-  availPct     Float       @default(100)
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -928,89 +917,9 @@ model ImportFile {
 // route), the labour of each pool and the simulations saved. Pure maths in
 // lib/domain/capacity.ts; every figure carries a confidence and a source.
 
-// Something the plant makes, of one product line: a transformer's assembly
-// (CF, TC, TN, CB), the transformer as a whole set (SET: welding, shot blast,
-// painting), an LV panel (USS) or meter box (SMB, DMB), a feeder pillar (FP).
-model CapItem {
-  id           Int       @id @default(autoincrement())
-  line         String // TR | LV | MB
-  code         String // CF | TC | TN | CB | SET | USS | SMB | DMB | FP
-  name         String
-  active       Boolean   @default(true)
-  sortOrder    Int       @default(0)
-  note         String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-  steps        CapStep[]
 
-  @@unique([line, code])
-}
 
-// One step of an item's route: where it is done (a work centre's machines, or
-// none: hand work), whose labour it takes, and how long. Steps of one item
-// with the same `seq` are variants of one step: the one for the order's FG,
-// else the kVA the variant is timed at: the smallest `kvaFrom` at or above
-// the order's kVA (spec #119; above every one, the largest), else the general one (neither
-// set). Time per unit = loadMin + runMin + finishMin, or one machine's day /
-// ratePerDay; setupMin once for each order on the step's machines (Beda 4 Dec
-// 2026); man-minutes = manMin, else that time × (operators + helpers).
-model CapStep {
-  id           Int         @id @default(autoincrement())
-  itemId       Int
-  item         CapItem     @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  seq          Int
-  workCenterId Int?
-  workCenter   WorkCenter? @relation(fields: [workCenterId], references: [id], onDelete: SetNull)
-  // Only these machines of the centre (CSV of Machine.code); "" = any of them.
-  machineCodes String      @default("")
-  // The labour pool it takes people from — a worker department
-  // (lib/domain/workerSections.ts WORKER_DEPTS): Cut, Welding, ShotBlast,
-  // Painting, Punching, Bending, PaintingLV.
-  labourPool   String
-  kvaFrom      Float?
-  fgCode       String?
-  setupMin     Float       @default(0)
-  loadMin      Float?
-  runMin       Float?
-  finishMin    Float?
-  ratePerDay   Float?
-  operators    Int         @default(1)
-  helpers      Int         @default(0)
-  manMin       Float?
-  confidence   String      @default("Low") // High | Medium | Low
-  source       String      @default("")
-  note         String?
-  active       Boolean     @default(true)
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
 
-  @@index([itemId, seq])
-  @@index([workCenterId])
-}
-
-// A labour pool's man-hours a day as the planner sets them. Null = measured:
-// the shift log's average of its last recorded days, else its head count ×
-// the day shift's hours.
-model CapLabour {
-  id        Int      @id @default(autoincrement())
-  pool      String   @unique
-  mhPerDay  Float?
-  note      String?
-  updatedAt DateTime @default(now()) @updatedAt
-}
-
-// A simulation saved by name: what was loaded (its inputs) and what it gave
-// (its result) — to reopen and compare. Changes no order and no plan.
-model CapScenario {
-  id        Int      @id @default(autoincrement())
-  name      String
-  input     Json
-  result    Json
-  createdBy String?
-  createdAt DateTime @default(now())
-
-  @@index([createdAt])
-}
 
 // The planning sheet's input tabs, row by row (app cutover from the sheet, 09-12, S1). The tracking engine
 // (lib/tracking/engine/, typed app code since H5) reads them as the sheet handed them (lib/tracking/inputs.ts):
@@ -1164,20 +1073,6 @@ model LibGap {
   @@index([ord])
 }
 
-/// The fin machine's complete fin sets a day by kVA band: fin_capacity.csv (D030).
-model LibFinRate {
-  bandId      String   @id
-  ord         Int
-  kvaMin      Int
-  kvaMaxExcl  Int?
-  unitsPerDay Int
-  unit        String?
-  source      String?
-  confidence  String?
-  notes       String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-}
 
 // One message the factory's WhatsApp number took from a registered person (ADR 0079): kept so a message Meta sends
 // again is answered once, and so Change history shows who sent papers on WhatsApp and when. A number that is not on

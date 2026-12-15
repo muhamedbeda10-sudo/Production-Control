@@ -53,7 +53,6 @@ export const AI_TAB_TABLES: Record<string, readonly string[]> = {
   tracker: ["TrackRow"],
   "tracker.lv": ["TrackRow"],
   "report.production": ["TrackRow"],
-  capacity: ["CapItem", "CapStep", "CapLabour", "CapScenario"],
 };
 
 /** The tables behind a right of its own that is more than a write: someone

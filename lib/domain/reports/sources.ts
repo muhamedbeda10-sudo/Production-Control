@@ -205,17 +205,6 @@ export const REPORT_SOURCES = [
       c("rows", "Rows", "int"), c("days", "Days", "int"), c("perDay", "Pieces a day", "num"), c("extra", "Extra work", "text", "its kind, empty on plan work"), c("machinePieces", "Machine pieces", "int"), c("machineShifts", "Machine shifts", "int")],
   },
   {
-    id: "capacity", title: "Capacity of the day", grain: "day", takes: ["day"],
-    about: "Capacity's daily view on the day's attendance: each machine group and labour pool, hours a day, load hours, use (load ÷ capacity), minutes required, available and short, for the daily targets' mix.",
-    columns: [c("kind", "Kind", "text", "machine or labour"), c("resource", "Resource"), c("machines", "Machines"), c("hoursPerDay", "Hours a day", "hours"), c("loadHours", "Load", "hours"),
-      c("util", "Use", "pct"), c("requiredMin", "Required (min)", "int"), c("availableMin", "Available (min)", "int"), c("deficitMin", "Short (min)", "int"), c("bottleneck", "Bottleneck", "text", "yes on the busiest")],
-  },
-  {
-    id: "capacityItems", title: "Capacity per item", grain: "day", takes: ["day"],
-    about: "Capacity's items on the day's attendance: each item's target a day, what the day's mix lets it make, its most alone and the resource that stops it.",
-    columns: [c("line", "Line"), c("code", "Item"), c("name", "Name"), c("target", "Target", "int"), c("expected", "Expected", "int"), c("maxAlone", "Most alone", "int"), c("limitedBy", "Limited by")],
-  },
-  {
     id: "mtrAlloc", title: "MTR allocation", grain: "now", takes: [],
     about: "Log › MTR › Allocation now: each project + component's supply counted, by model, from the pool, allocated to MOs, excess, and the MOs it went to.",
     columns: [c("soi", "SOI (project)"), c("component", "Component"), c("counted", "Counted", "int"), c("byModel", "By model", "int"), c("pool", "Pool", "int"), c("allocated", "Allocated", "int"),

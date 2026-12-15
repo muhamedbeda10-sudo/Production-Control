@@ -10,7 +10,7 @@ interface Target { path: string; params: readonly string[]; about: string }
 
 /** The screens a report may link to, with the address parameters each reads. */
 export const LINK_TARGETS = {
-  log: { path: "/log", params: ["day", "from", "to", "output", "shift", "lineOf", "kind", "q"], about: "Log: a day's or a period's recorded rows (output = stage, kind=att = attendance, lineOf = TR/LV/MB)" },
+  log: { path: "/log", params: ["day", "from", "to", "output", "shift", "lineOf", "kind", "q"], about: "Log: a day's or a period's recorded rows (output = stage, kind=extra = extra work, lineOf = TR/LV/MB; the attendance is /shifts)" },
   machines: { path: "/log/machines", params: ["day", "from", "to", "q"], about: "Log › Machine output" },
   mtr: { path: "/log/mtr", params: ["from", "to", "q"], about: "Log › MTR rows" },
   quality: { path: "/log/quality", params: [], about: "Log › Data quality" },
@@ -18,7 +18,6 @@ export const LINK_TARGETS = {
   tracker: { path: "/tracker", params: ["line", "month", "status", "stage", "closed", "view", "q"], about: "Plan Tracker: line, plan month (the tracker's month name), status (all, closed, delayed, missing), stage (its Dept pick)" },
   trace: { path: "/trace", params: ["mo", "bom", "line"], about: "Trace of an MO or a BoM" },
   order: { path: "/tracker/find", params: ["mo", "bom", "soi", "line"], about: "An MO, BoM or SOI on its line's Plan Tracker" },
-  orders: { path: "/orders", params: ["line"], about: "Planning › Orders" },
   row: { path: "", params: ["field"], about: "The address a source's row carries itself (Data quality's fix link), in its field named" },
   report: { path: "/reports", params: ["slug", "page", "hash"], about: "A report (slug; page = its page id, a row's field too: an empty one = no link; hash = a block id) with the report's filters (day, from, to, shift, month, line) and a table's filter words. A link to a page of the same report leads inside its Excel file too (to the rows its filter words pick)" },
 } as const satisfies Record<string, Target>;

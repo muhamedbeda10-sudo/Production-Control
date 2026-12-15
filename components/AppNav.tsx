@@ -22,7 +22,7 @@ import { Drawer } from "@/components/Modal";
 import { toneAt } from "@/lib/domain/tones";
 
 /** The phone's bottom bar, in its order (ADR 0078); Setup is behind More. */
-const BOTTOM_SECTIONS: readonly SectionId[] = ["tracking", "planning"];
+const BOTTOM_SECTIONS: readonly SectionId[] = ["tracking"];
 /** The sections whose pages show either line: a link between them keeps the line on screen. */
 const LINE_SECTIONS: ReadonlySet<SectionId> = new Set(["tracking"]);
 
@@ -160,7 +160,7 @@ export function AppNav({ user }: { user: NavUser }) {
   ];
   const search = useGlobalSearch(searchPages, user.id);
 
-  // the phone's bottom bar: the two priorities a thumb reaches, then More (the drawer)
+  // the phone's bottom bar: Tracking, then More (the drawer)
   const bottomSections = BOTTOM_SECTIONS.map((id) => sections.find((s) => s.id === id)).filter((s): s is NavSection => !!s);
   const sheetSection = sheet ? bottomSections.find((s) => s.id === sheet) ?? null : null;
   /** A section's entry in the sidebar: a link to the page it opens on, and under it — while the sidebar is open —
@@ -331,7 +331,7 @@ export function AppNav({ user }: { user: NavUser }) {
       {search.modal}
     </header>
 
-    {/* ===== the phone's bottom bar (below a laptop): Tracking, Planning, and More (the drawer) ===== */}
+    {/* ===== the phone's bottom bar (below a laptop): Tracking and More (the drawer) ===== */}
     <nav className="app-bottom no-print" aria-label="Sections">
       {bottomSections.map((s) => {
         const tap = tabTap(s.pages, s.on);

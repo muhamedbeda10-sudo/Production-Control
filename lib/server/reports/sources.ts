@@ -24,7 +24,6 @@ import { dashboardTrendOf } from "@/lib/server/dashboardTrend";
 import { kpisOf } from "@/lib/server/kpis";
 import { dataQuality } from "@/lib/server/dataQuality";
 import { machineOutput } from "@/lib/tracking/machineOutput";
-import { getDailyView } from "@/lib/server/capacity";
 import type { ByLine } from "@/lib/tracking/watchList";
 
 // The report sources' loaders (ADR 0107, #802): each reads what the engine and the screens already compute (the
@@ -372,23 +371,6 @@ async function machineOutputRows(a: SourceArgs): Promise<Row[]> {
   })));
 }
 
-/** Capacity's daily view on the report day's attendance (a day after today has none: the usual figures). */
-const capacityDay = (a: SourceArgs) => getDailyView(null, null, a.day <= factoryDayISO(a.now) ? a.day : null).catch(() => null);
-
-async function capacity(a: SourceArgs): Promise<Row[]> {
-  const v = await capacityDay(a);
-  if (!v) return [];
-  const top = v.result.bottleneck?.key;
-  return v.result.resources.map((r) => ({
-    kind: r.kind, resource: r.label, machines: r.machines.join(", ") || null, hoursPerDay: r.hoursPerDay, loadHours: r.loadHours, util: r.util,
-    requiredMin: r.requiredMin, availableMin: r.availableMin, deficitMin: r.deficitMin || null, bottleneck: r.key === top ? "yes" : "",
-  }));
-}
-
-async function capacityItems(a: SourceArgs): Promise<Row[]> {
-  return ((await capacityDay(a))?.result.items ?? []).map((i) => ({ line: i.line, code: i.code, name: i.name, target: i.target, expected: i.expected, maxAlone: i.maxAlone, limitedBy: i.limitedBy }));
-}
-
 async function mtrAlloc(): Promise<Row[]> {
   const v = await mtrReconcileView();
   return (v?.alloc ?? []).map((r) => ({
@@ -400,7 +382,7 @@ async function mtrAlloc(): Promise<Row[]> {
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, orders, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptAttendance, machineLog, records, mtrWeek, checks, quality,
-  moStages, moParts, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, capacity, capacityItems, mtrAlloc,
+  moStages, moParts, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc,
 };
 
 /** A source's rows for the report's filters; [] when the data cannot be read (the block says it is empty). */

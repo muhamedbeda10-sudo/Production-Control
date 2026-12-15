@@ -10,7 +10,7 @@ import { fgLine, paperRowLine } from "./paperLine";
 import { SHIFT_NAMES, type LogDraft } from "./intake";
 import { mapRowSubject, norm } from "./partsMap";
 import { EXTRA_TAB, extraLineOf, extraSubject } from "./extraWork";
-import { linesOfShop, screenLineOf, shopOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
+import { linesOfShop, screenLineOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
 const dayOf = (c: Cell | undefined) => (typeof c === "number" ? isoOf(Math.floor(c)) : text(c));
@@ -345,68 +345,12 @@ export function zeroEntries(rows: readonly LogSourceRow[]): ZeroEntry[] {
   });
 }
 
-/** The attendance department a production row's work belongs to (the Attendance tab's names), by its stage, line and
- *  machine; "" when none fits (the row still shows, under its stage). */
-export function attDeptOf(e: Pick<LogEntry, "stage" | "machine" | "line" | "part">): string {
-  const s = e.stage.toLowerCase(), m = e.machine.toLowerCase();
-  if (e.line === "TR") {
-    if (s.includes("cut")) return "Laser Cutting TX";
-    if (s.includes("bend")) return "Bending TX";
-    if (s.includes("shot")) return "Shot Blasting";
-    if (s.includes("paint")) return "Transformer Painting";
-    if (s.includes("weld")) return e.part.toLowerCase().includes("fin") ? "Fin Folding" : "Welding TX";
-    return "";
-  }
-  if (s.includes("cut")) return m.includes("punch") || m.includes("blank") ? "Punching LV/MB" : "Laser Cutting LV/MB";
-  if (s.includes("bend")) return m.includes("robot") ? "Robot Press Machine" : "Bending LV/MB";
-  if (s.includes("paint")) return "USS/MB Painting";
-  if (s.includes("shot")) return "Shot Blasting";
-  if (s.includes("weld") || s.includes("grind") || s.includes("assembl")) return "Welding USS/LV";
-  return "";
-}
-
 /** The attendance line a department works for: the transformers', or the panels' and boxes' shared one (LV). */
 export const lineOfDept = (d: string): ShopLine => (/(LV|MB|USS)/.test(d) || d === "Robot Press Machine" ? "LV" : "TR");
-
-/** One department of the day summary: its attendance, and its machines with what each made. */
-export interface SummaryDept {
-  line: ShopLine;
-  dept: string;
-  att: AttEntry[];
-  /** the shifts it was ticked "No production" on Shifts (#338) */
-  idle: string[];
-  machines: { machine: string; rows: LogEntry[]; qty: number }[];
-}
 
 export function recordedPieces(e: Pick<LogEntry, "qty" | "partsNo">): number | null {
   const parts = partNos(e.partsNo);
   return e.qty === null || parts === null ? null : paperPieces(e.qty, parts);
-}
-
-/** The day summary (Beda 10-12 04:50-04:52): everything recorded on a day (one shift or both), by line and department:
- *  who was there (the attendance rows), the shifts ticked "No production" and what each machine made (the production rows); voided rows left out. */
-export function daySummary(entries: readonly LogEntry[], att: readonly AttEntry[], shift = "", zero: readonly ZeroEntry[] = []): SummaryDept[] {
-  const on = (x: { shift: string; voided: unknown }) => !x.voided && (!shift || x.shift.toLowerCase() === shift.toLowerCase());
-  const depts = new Map<string, SummaryDept>();
-  const get = (line: ShopLine, dept: string) => {
-    const k = `${line}|${dept}`;
-    let d = depts.get(k);
-    if (!d) depts.set(k, (d = { line, dept, att: [], idle: [], machines: [] }));
-    return d;
-  };
-  for (const a of att.filter(on)) get(lineOfDept(a.dept), a.dept).att.push(a);
-  for (const z of zero.filter(on)) { const d = get(lineOfDept(z.dept), z.dept); if (!d.idle.includes(z.shift)) d.idle.push(z.shift); }
-  for (const e of entries.filter(on)) {
-    // a department is one card on the line its attendance belongs to (Shot Blasting serves both lines)
-    const dept = attDeptOf(e), d = dept ? get(lineOfDept(dept), dept) : get(shopOf(e.line), e.stage || "Other");
-    const name = e.machine || "—";
-    let m = d.machines.find((x) => x.machine === name);
-    if (!m) d.machines.push((m = { machine: name, rows: [], qty: 0 }));
-    m.rows.push(e);
-    m.qty += recordedPieces(e) ?? 0;
-  }
-  const order = (d: SummaryDept) => (d.machines.length ? 0 : 1);
-  return [...depts.values()].sort((a, b) => a.line.localeCompare(b.line) * -1 || order(a) - order(b) || a.dept.localeCompare(b.dept));
 }
 
 /** A paper row Data quality names beside the engine's own checks (#716): the same row recorded twice (all its fields,

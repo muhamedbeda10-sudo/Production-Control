@@ -30,7 +30,7 @@ function gateLiterals(): { where: string; key: string }[] {
 describe("the gates' keys", () => {
   it("finds the gates in the code", () => {
     // the gates move onto the access matrix (#272, #634), whose keys lib/domain/access.test.ts holds to the catalogue
-    expect(gateLiterals().length).toBeGreaterThan(4);
+    expect(gateLiterals().length).toBeGreaterThan(2);
   });
   it("names only keys in the catalogue", () => {
     for (const { where, key } of gateLiterals()) expect(PERM_KEYS.has(key), `${where}: "${key}"`).toBe(true);
