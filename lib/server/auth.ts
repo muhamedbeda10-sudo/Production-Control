@@ -76,6 +76,8 @@ export async function createSession(userId: number): Promise<void> {
   if (before) await prisma.session.deleteMany({ where: { id: tokenId(before) } });
   const token = randomBytes(32).toString("hex");
   const now = new Date();
+  // a session past its day never lets anyone in again: a sign-in clears them (the app has no clock)
+  await prisma.session.deleteMany({ where: { expiresAt: { lt: now } } }).catch(() => {});
   await prisma.session.create({ data: { id: tokenId(token), userId, expiresAt: sessionEnd(now, now) } });
   // the cookie lives to the session's last possible day; the server ends it sooner when it lies unused
   store.set(SESSION_COOKIE, token, {
@@ -119,8 +121,8 @@ const sessionUser = cache(async (): Promise<User | null> => {
   return asOwner(session.user);
 });
 
-/** The person a message from outside the browser acts for (ADR 0079): set only by a channel that has proved who sent
- *  it — the WhatsApp webhook, after Meta's signature and the number registered on the account (tests/guards/actingAs). */
+/** The person a call from outside the browser acts for (ADR 0076): set only by the API, for the account of a valid
+ *  token (tests/guards/actingAs). */
 const acting = new AsyncLocalStorage<User>();
 
 /** Run `fn` as this person: every gate (getCurrentUser, requireCan, the tools' access) and the audit log see them, and

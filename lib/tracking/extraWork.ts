@@ -9,7 +9,6 @@ import { isProductLine, type ProductLine } from "@/lib/domain/lines";
 import { formatFigure } from "@/lib/domain/format";
 import { MAX_QTY, whenIssues, type FactoryNow, type ShiftName, SHIFT_NAMES } from "./intake";
 import type { LogEntry, LogSourceRow } from "./recordingLog";
-import type { FirstSheet } from "./xlsxFirstSheet";
 
 /** The TrackRow tab extra work is kept under (not an engine input: `INPUT_TABS` leaves it out). */
 export const EXTRA_TAB = "extra";
@@ -112,16 +111,4 @@ export function extraFlags(held: readonly (readonly Cell[])[], rows: readonly (r
     seen.add(k);
     return why.length ? why : null;
   });
-}
-
-const SHEET_COLS = ["Day", "Shift", "Line", "Stage", "Machine", "Item", "Kind", "Qty", "For MO", "Note"] as const;
-
-/** The daily Excel file's Extra work sheet (ADR 0090): the live rows given (oldest first), one line each. */
-export function extraWorkSheet(entries: readonly LogEntry[], subtitle: string): FirstSheet {
-  const rows = entries.filter((e) => !e.voided).sort((a, b) => a.day.localeCompare(b.day) || a.shift.localeCompare(b.shift))
-    .map((e) => [e.day, e.shift, e.line, e.stage, e.machine, e.part, e.extra ?? "", e.qty, e.mo, e.note]);
-  return {
-    name: "Extra work", title: "Extra work — lines on no plan (in no plan figure)", subtitle, columns: SHEET_COLS,
-    rows: rows.length ? rows : [["No extra work recorded", "", "", "", "", "", "", null, "", ""]], formats: { Qty: "integer" },
-  };
 }

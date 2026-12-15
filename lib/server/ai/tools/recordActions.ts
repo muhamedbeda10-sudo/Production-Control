@@ -5,7 +5,6 @@ import { intakeVocabInForce } from "@/lib/server/intakeVocab";
 import { addRecordingPaper, checkPaperRows, paperRowFlags, recordingPapers, paperRowWarnings, paperSourceOf, recordPaperRows, type PaperFile } from "@/lib/server/paperIntake";
 import { fixLines } from "@/lib/server/paperRights";
 import { apiFileExt, keptFile, type ApiFileKind } from "@/lib/server/ai/apiFiles";
-import { linkWaitingRecording, openWaitingPaper, waitingPaperClosed } from "@/lib/server/waitingPapers";
 import { storePaper } from "@/lib/server/uploads";
 import { Refusal } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
@@ -121,15 +120,14 @@ const getDayPapers: ReadTool<{ day: string }> = {
 interface ProdIn { date?: string; shift?: string; stage: string; machine?: string; fg?: string; part?: string; qty: number; parts_no?: string; mo?: string; bom?: string; note?: string; ahead_reason?: string; record_anyway?: boolean }
 interface AttIn { date?: string; shift?: string; dept: string; present: number; absent?: number | null; vacation?: number | null; rental?: number | null; overtime?: number | null; leadman?: number | null; note?: string; replace?: boolean }
 interface ExtraIn { date?: string; shift?: string; line: string; stage: string; machine?: string; item: string; qty: number; kind: string; mo?: string; note?: string; record_anyway?: boolean }
-interface RecordIn { production?: ProdIn[]; attendance?: AttIn[]; extra?: ExtraIn[]; photo_file_id?: number; waiting_paper_id?: number; source_text?: string }
+interface RecordIn { production?: ProdIn[]; attendance?: AttIn[]; extra?: ExtraIn[]; photo_file_id?: number; source_text?: string }
 /** An extra-work row as the card keeps it: the person's yes on a flagged one. */
 type ExtraRow = ExtraDraft & { anyway?: boolean };
 
 /** What the card was made on: the rows as checked (their day and shift filled), the inputs' stamp, and the paper they
- *  were read from (a photo sent through the API, or a paper waiting from WhatsApp, kept as Record papers keeps a
- *  paper it read). */
+ *  were read from (a photo, Excel file or PDF sent through the API, kept as Record papers keeps a paper it read). */
 interface RecordSnap {
-  at: number | null; log: LogDraft[]; att: AttDraft[]; files: PaperFile[]; waitingPaperId?: number;
+  at: number | null; log: LogDraft[]; att: AttDraft[]; files: PaperFile[];
   /** Extra work (ADR 0090): lines on no plan, kept with the recording. Older cards have none. */
   extra?: ExtraRow[];
   /** The words the rows were read from, kept with the recording (#673). */
@@ -139,9 +137,8 @@ interface RecordSnap {
   cells?: Cell[][]; sets?: string[];
 }
 
-/** Where a typed row says it came from, in its note and the recording's source: the waiting paper of words it was
- *  read off, else the API. */
-const sourceOf = (waitingPaperId: number | undefined) => (waitingPaperId ? `WhatsApp paper #${waitingPaperId}` : "the API");
+/** Where a typed row says it came from, in its note and the recording's source. */
+const SOURCE = "the API";
 /** The most rows one card holds: every one is shown, so the person approves only what they saw. */
 const MAX_PRODUCTION = 60, MAX_ATTENDANCE = 30, MAX_EXTRA = 30, MAX_LOG_ROWS = 100;
 /** The MOs that move, listed up to this many (the rest counted). */
@@ -191,13 +188,12 @@ const setsOf = (stages: readonly MovedStage[]) => stages.map((m) => `${m.mo}|${m
 export const movedLines = (moved: readonly MovedMo[]): AiActionChangeRow[] =>
   [...moved.slice(0, MAX_MOVED).map(movedLine), ...(moved.length > MAX_MOVED ? [{ label: "More MOs", after: `${moved.length - MAX_MOVED} more move` }] : [])];
 
-/** The paper the rows were read off: a photo, Excel file or PDF sent through the API (the account's own, #684) or a paper
- *  waiting from WhatsApp; none, or why not. */
 /** What a paper may be: a photo, or the Excel file / PDF a department sends instead (#684). */
 const PAPER_KINDS: readonly ApiFileKind[] = ["image", "excel", "pdf"];
 
+/** The paper the rows were read off: a photo, Excel file or PDF sent through the API (the account's own, #684); none,
+ *  or why not. */
 async function paperOf(input: RecordIn, ctx: { user: { id: number } }) {
-  if (input.waiting_paper_id) return openWaitingPaper(input.waiting_paper_id);
   if (!input.photo_file_id) return null;
   const f = await keptFile(ctx.user.id, input.photo_file_id, PAPER_KINDS, { bytes: true });
   if (!f) return `File #${input.photo_file_id} is not a paper this account sent (POST /api/v1/files: a photo, Excel file or PDF): send its fileId, or leave photo_file_id out.`;
@@ -255,13 +251,11 @@ const recordPapers: ActionDef<RecordIn> = {
         },
       },
       photo_file_id: { type: "integer", minimum: 1, description: "When the rows were read off a paper sent with POST /api/v1/files (a photo, or the Excel file / PDF a department sent): its fileId. The file is kept with the recording as its paper, and a paper recorded before is flagged." },
-      waiting_paper_id: { type: "integer", minimum: 1, description: "When the rows were read off a paper sent on WhatsApp (GET /api/v1/papers): its id. Its photo is kept with the recording as its paper, the recording is linked to it once approved, and a paper recorded before is flagged." },
       source_text: TEXT("The words the rows were read from, as sent (a supervisor's message, the caption with the photo, a typed paper): kept with the recording and given back by get_day_papers.", 4000),
     },
   },
   parse: (raw) => {
     const r = raw as RecordIn;
-    if (r.photo_file_id && r.waiting_paper_id) return "Send photo_file_id or waiting_paper_id, not both: a recording has one paper.";
     return (r.production?.length ?? 0) + (r.attendance?.length ?? 0) + (r.extra?.length ?? 0) ? r : "Give at least one production, attendance or extra work row.";
   },
   async prepare(input, ctx) {
@@ -286,7 +280,7 @@ const recordPapers: ActionDef<RecordIn> = {
     log.forEach((r, i) => { if (!flags?.log[i]) delete r.anyway; });
     att.forEach((r, i) => { if (!flags?.att[i]) delete r.anyway; });
     extra.forEach((r, i) => { if (!extraFlagged[i]) delete r.anyway; });
-    const cells = log.map((r, i) => logCells(r, paperSourceOf(files, r.file, sourceOf(input.waiting_paper_id)), ahead[i].length ? r.ahead : undefined));
+    const cells = log.map((r, i) => logCells(r, paperSourceOf(files, r.file, SOURCE), ahead[i].length ? r.ahead : undefined));
     const review = cells.length ? await reviewInputsChange(`chat|${JSON.stringify(cells)}`, (inp) => ({ log: [...inp.log, ...cells] }), cells.length) : null;
     // what only needs a look (brief 03: flag, keep the row): the intake's warnings and the engine's own check of the row
     const looks = await paperRowWarnings(log);
@@ -306,9 +300,9 @@ const recordPapers: ActionDef<RecordIn> = {
     const what = [log.length && `${log.length} production row${log.length === 1 ? "" : "s"}`, att.length && `${att.length} attendance row${att.length === 1 ? "" : "s"}`, extra.length && `${extra.length} extra work row${extra.length === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
     return {
       title: `Record ${what}`,
-      summary: `Recorded as Record papers records a paper, ${input.waiting_paper_id ? `read off ${sourceOf(input.waiting_paper_id)}` : paper ? "read off the photo sent" : "typed"}, by ${ctx.user.name ?? "you"} through the API. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on the Log after.`,
+      summary: `Recorded as Record papers records a paper, ${paper ? "read off the photo sent" : "typed"}, by ${ctx.user.name ?? "you"} through the API. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on the Log after.`,
       changes: rows, risk: "low",
-      snapshot: { at: review?.at ?? (await inputsStamp()), log, att, extra, files, waitingPaperId: input.waiting_paper_id, text: input.source_text?.trim() || undefined, cells, sets: setsOf(review?.stages ?? []) } satisfies RecordSnap as unknown as Record<string, unknown>,
+      snapshot: { at: review?.at ?? (await inputsStamp()), log, att, extra, files, text: input.source_text?.trim() || undefined, cells, sets: setsOf(review?.stages ?? []) } satisfies RecordSnap as unknown as Record<string, unknown>,
     };
   },
   // the rows are checked again under the tracking lock when they are recorded (duplicates, the line, the clock); before
@@ -323,13 +317,8 @@ const recordPapers: ActionDef<RecordIn> = {
   },
   async execute(_input, by, snapshot) {
     const s = snapshot as unknown as RecordSnap;
-    // a paper recorded or marked not a paper since the card was made takes no rows
-    const closed = s.waitingPaperId ? await waitingPaperClosed(s.waitingPaperId) : null;
-    if (closed) throw new UserError(closed);
-    const out = await recordPaperRows({ log: s.log, att: s.att, extra: s.extra ?? [], files: s.files ?? [] }, by, { source: sourceOf(s.waitingPaperId), text: s.text });
+    const out = await recordPaperRows({ log: s.log, att: s.att, extra: s.extra ?? [], files: s.files ?? [] }, by, { source: SOURCE, text: s.text });
     if (out instanceof Refusal) throw new UserError(out.error);
-    // the rows are in: a link that fails is logged, never reported as the card failing
-    if (s.waitingPaperId) await linkWaitingRecording(s.waitingPaperId, out.recording).catch((e) => console.error(`waiting paper #${s.waitingPaperId}: recording ${out.recording} not linked`, e));
     return `Recorded by ${by.name} through the assistant: ${out.log} production, ${out.att} attendance and ${out.extra} extra work rows (recording ${out.recording}${out.replaced ? `, ${out.replaced} attendance rows replaced` : ""}).`;
   },
 };

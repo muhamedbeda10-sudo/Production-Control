@@ -39,10 +39,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // everything except static assets and Next internals — and the clock's
-  // tick, which the server's cron calls with its own secret (no session); the
-  // route itself checks the secret, or a session for a page's tick — n8n's
-  // hourly MTR sync (its own secret, MTR_SYNC_TOKEN, checked by the route) — Meta's WhatsApp webhook (its signature,
-  // checked by the route, ADR 0079) — and the API (an account's token, checked by each route's apiCall, ADR 0076)
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|icons/|manifest.webmanifest|notify-sw.js|api/automations/tick|api/version|api/tracking/warm|api/tracking/mtr-sync|api/whatsapp|api/v1/).*)"],
+  // everything except static assets and Next internals — n8n's hourly MTR sync (its own secret, MTR_SYNC_TOKEN, checked
+  // by the route) — and the API (an account's token, checked by each route's apiCall, ADR 0076)
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|icons/|manifest.webmanifest|notify-sw.js|api/version|api/tracking/warm|api/tracking/mtr-sync|api/v1/).*)"],
 };

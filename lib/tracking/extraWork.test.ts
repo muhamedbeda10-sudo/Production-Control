@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extraCells, extraDraftOf, extraEntries, extraFlags, extraIssues, extraWorkSheet } from "./extraWork";
+import { extraCells, extraDraftOf, extraEntries, extraFlags, extraIssues } from "./extraWork";
 import { machineOutput } from "./machineOutput";
 import { fromRows } from "./inputs";
 import type { LogSourceRow } from "./recordingLog";
@@ -37,6 +37,5 @@ describe("ADR 0090: extra work", () => {
     const plan = { ...extra[0], id: 3, extra: undefined };
     const v = machineOutput([...extra, plan], { from: null, to: null });
     expect(v.machines[0].parts.map((p) => [p.part, p.extra ?? "", p.pieces])).toEqual([["GF Logo plate", "Recut", 1176], ["GF Logo plate", "", 1176]]);
-    expect(extraWorkSheet(extra, "x").rows).toEqual([["2026-12-13", "Day", "MB", "Cutting", "Bodor 1 (B4-09)", "GF Logo plate", "Recut", 1176, "", "from "]].map((r) => r.map((x) => (x === "from " ? "typed in the app" : x))));
   });
 });

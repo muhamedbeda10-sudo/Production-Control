@@ -18,8 +18,8 @@ export interface ZipLimits {
   ratioFrom: number;
 }
 
-// The app's own report template (data/tracking/report-template.xlsx) is 34 MB inflated over 69 entries,
-// its densest sheet 70:1; real plan and daily files are far smaller.
+// The old report template was 34 MB inflated over 69 entries, its densest sheet 70:1 (the limits' measure); real
+// plan files are far smaller.
 export const WORKBOOK_LIMITS: ZipLimits = { maxUncompressed: 80_000_000, maxEntries: 1000, maxRatio: 150, ratioFrom: 1_000_000 };
 
 const TOO_BIG = "The file opens to more than the app reads at once (it is mostly padding, or far larger than a plan or a report): save it again from Excel with only the sheets needed, or send it as it came.";

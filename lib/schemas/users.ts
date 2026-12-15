@@ -2,8 +2,8 @@ import { z } from "zod";
 import { formList, formText, formTick, id, typed } from "./common";
 import { API_TOKEN_DAYS, type ApiTokenDays } from "@/lib/domain/apiTokens";
 
-// Admin → Users & Permissions (app/admin/users/actions.ts): an account's details, its keys and screens, and its
-// WhatsApp number. The keys and screens are judged by their own readers (serializePerms, hiddenFromTicked).
+// Admin → Users & Permissions (app/admin/users/actions.ts): an account's details, its keys and its screens.
+// The keys and screens are judged by their own readers (serializePerms, hiddenFromTicked).
 
 export const MIN_PASSWORD = 8;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -12,14 +12,12 @@ const userId = id("Invalid user.");
 /** A password as typed (never trimmed). */
 const password = z.preprocess((v) => v ?? "", z.string().min(MIN_PASSWORD, { error: `Password must be at least ${MIN_PASSWORD} characters.` }).max(200, { error: "The password is longer than 200 characters." }));
 
-/** The keys ticked, the screens ticked (`tabsForm` = the form has that section) and the account's WhatsApp number. */
+/** The keys ticked, the screens ticked (`tabsForm` = the form has that section). */
 const access = {
   isAdmin: formTick(),
   perms: formList,
   tabsForm: formText(5),
   tabs: formList,
-  /** The account's WhatsApp number as typed (empty = none; judged by normalizeWhatsapp, ADR 0079). */
-  whatsapp: typed(40, "WhatsApp number"),
 };
 
 export const createUserSchema = z.object({

@@ -3,7 +3,6 @@ import type { User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { UserError } from "@/lib/server/errors";
 import { serializePerms } from "@/lib/domain/permissions";
-import { normalizeWhatsapp } from "@/lib/domain/whatsapp";
 import { NEW_ACCOUNT_HIDDEN_TABS } from "@/lib/domain/tabs";
 
 // The accounts, as Admin › Users & Permissions keeps them: the one place their writes live, called by the screen's
@@ -16,22 +15,6 @@ export interface AccountAccess {
   isAdmin: boolean;
   perms: Iterable<string>;
   hiddenTabs?: string;
-  /** The number as kept (whatsappOf). */
-  whatsapp: string | null;
-}
-
-/** The WhatsApp number as typed, as kept (digits with the country code; null = none), or why it is not one: one
- *  account per number, a message from it is that person's (ADR 0079). */
-export async function whatsappOf(typed: string | null | undefined, userId: number | null): Promise<string | null> {
-  let number: string | null;
-  try {
-    number = normalizeWhatsapp(typed ?? "");
-  } catch (e) {
-    throw new UserError((e as Error).message, "invalid", { whatsapp: (e as Error).message });
-  }
-  const other = number ? await prisma.user.findFirst({ where: { whatsapp: number, ...(userId ? { id: { not: userId } } : {}) }, select: { name: true } }) : null;
-  if (other) throw new UserError(`That WhatsApp number is already on ${other.name}'s account.`, "conflict", { whatsapp: "On another account." });
-  return number;
 }
 
 export async function accountOf(id: number): Promise<User> {
@@ -44,14 +27,14 @@ export async function accountOf(id: number): Promise<User> {
 export async function createAccount(a: AccountAccess & { email: string; name: string; passwordHash: string }): Promise<User> {
   if (await prisma.user.findUnique({ where: { email: a.email } })) throw new UserError("An account with this email already exists.", "conflict", { email: "Already taken." });
   return prisma.user.create({
-    data: { email: a.email, name: a.name, passwordHash: a.passwordHash, isAdmin: a.isAdmin, perms: serializePerms(a.perms), hiddenTabs: a.hiddenTabs ?? NEW_ACCOUNT_HIDDEN_TABS(), whatsapp: a.whatsapp },
+    data: { email: a.email, name: a.name, passwordHash: a.passwordHash, isAdmin: a.isAdmin, perms: serializePerms(a.perms), hiddenTabs: a.hiddenTabs ?? NEW_ACCOUNT_HIDDEN_TABS() },
   });
 }
 
-/** An account's admin standing, keys, screens and WhatsApp number (the owner's keeps its standing). */
+/** An account's admin standing, keys and screens (the owner's keeps its standing). */
 export async function saveAccountAccess(target: User, a: AccountAccess): Promise<void> {
   const isAdmin = target.isOwner ? target.isAdmin : a.isAdmin;
-  await prisma.user.update({ where: { id: target.id }, data: { isAdmin, perms: serializePerms(a.perms), hiddenTabs: a.hiddenTabs, whatsapp: a.whatsapp } });
+  await prisma.user.update({ where: { id: target.id }, data: { isAdmin, perms: serializePerms(a.perms), hiddenTabs: a.hiddenTabs } });
 }
 
 /** Refuses closing the owner's account, or `by`'s own. */

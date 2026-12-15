@@ -77,11 +77,11 @@ export async function apiRunTool(user: User, name: string, raw: Record<string, u
 
 /** Approve or reject a card the API made for this account: approved, the change runs as the account (the data still
  *  as the card read it), through the screen's own write; the card's own decision judges it (the account's screens and
- *  rights). A card made on WhatsApp waits for the person's own tap. */
+ *  rights). Only a card the API made is decided here. */
 export async function apiDecide(user: User, id: number, approve: boolean): Promise<Response> {
   const row = await prisma.aiAction.findFirst({ where: { id, userId: user.id }, select: { toolUseId: true } });
   if (!row) return apiRefusal(404, "not-found", "That card is not there (or is not this account's).");
-  if (!row.toolUseId?.startsWith(API_CARD)) return apiRefusal(403, "forbidden", "That card was made on WhatsApp: the person decides it there.");
+  if (!row.toolUseId?.startsWith(API_CARD)) return apiRefusal(403, "forbidden", "That card was not made through the API: it is not decided here.");
   const r = await decideAiAction(user, id, approve, AI_ACTIONS);
   return r.ok ? apiAnswer({ card: r.card }) : apiRefusal(409, "conflict", r.error);
 }

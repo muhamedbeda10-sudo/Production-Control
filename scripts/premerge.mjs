@@ -3,7 +3,7 @@
 // Nothing runs on GitHub for `dev`, so every branch runs this before its merge; CI on master runs the same (ci.yml).
 //
 //   1. the generated files (AI schema text, Prisma client), once;
-//   2. side by side: types, lint (errors fail, the standards' warnings do not), the unit suite (the three locks, the
+//   2. side by side: types, lint (errors fail, the standards' warnings do not), the unit suite (the locks, the
 //      guards' ratchets in tests/guards, the engine time budget) — the package.json scripts, with --ignore-scripts so their pre-scripts do not generate the files again;
 //   3. then the production build (next build) and the first-load JS budget per route (scripts/bundle-budget.mjs,
 //      docs/performance.md 3; #291), after the checks so the build does not share the CPUs with the engine budget;

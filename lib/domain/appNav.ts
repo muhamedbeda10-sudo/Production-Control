@@ -190,10 +190,10 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     return open.length ? { id, label, icon, on: open.some((p) => p.on), pages: open } : null;
   };
   // ---- Reports: Tracking's main page (Beda 15-12, ADR 0107; was the Dashboard): a tab per report, each a definition
-  // kept as data and changed through the API, the Dashboard the first; /dashboard and its old addresses open it
+  // kept as data and changed through the API
   const dashboardPage = page({ id: "dashboard", href: "/reports", label: "Reports", icon: "dashboard", main: true, allLines: true,
-    title: "The reports, one tab each (the Dashboard first): every figure opens its rows; each exports to Excel or PDF",
-    open: a.canSee("/reports"), on: under("/reports") || under("/dashboard") });
+    title: "The reports, one tab each: every figure opens its rows; each exports to Excel or PDF",
+    open: a.canSee("/reports"), on: under("/reports") });
   // the app's priority (Beda 12-12, #509; ADR 0078): track production (Planning left 15-12)
   return [
     section("tracking", "Tracking", "tracking", [dashboardPage, trackerPage, logPage]),

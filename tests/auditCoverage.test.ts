@@ -16,11 +16,10 @@ const { AUDITED_BY_HAND } = await import("@/lib/server/audited");
 const NOT_AUDITED: Record<string, string> = {
   // a person's own session and preferences
   UserPref: "a person's own screen preferences, theirs alone",
-  Session: "sign-in sessions: made and ended by signing in and out, the clock and the owner's switches (logged on User)",
+  Session: "sign-in sessions: made and ended by signing in and out and the owner's switches (logged on User)",
   LoginFailure: "the sign-in throttle's counters (ADR 0009)",
   // the assistant's own records: append-only, private (lib/domain/ai.ts AI_PRIVATE_TABLES)
   AiFile: "photos sent to the API, kept 14 days",
-  AppEvent: "the app's event feed for automations, itself a log",
   AuditLog: "the audit log itself",
   // records that are their own history: append-only, each row with who and when
   TrackMeta: "the stamp of the inputs in force, moved by every logged recording",

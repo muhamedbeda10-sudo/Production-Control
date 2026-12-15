@@ -2,7 +2,6 @@
   "entry-off-matrix": {
     "app/admin/plant/actions.ts": 1,
     "app/api/access/route.ts": 1,
-    "app/api/automations/tick/route.ts": 1,
     "app/api/tracking/mtr-sync/route.ts": 1,
     "app/api/tracking/warm/route.ts": 1,
     "app/api/version/route.ts": 1,

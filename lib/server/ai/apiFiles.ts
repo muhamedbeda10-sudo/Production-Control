@@ -14,6 +14,8 @@ import { sha256Hex } from "@/lib/server/importFiles";
 // never taken from the sender; the workbook itself is checked by the reader that opens it (lib/server/workbook.ts).
 
 export type ApiFileKind = "image" | "excel" | "pdf";
+/** How long a file sent to the API is kept. */
+const KEEP_API_FILES_DAYS = 14;
 /** The largest file of each kind taken. */
 export const API_FILE_MAX: Readonly<Record<ApiFileKind, number>> = { image: AI_PHOTO_MAX_BYTES, excel: PLAN_IMPORT_MAX_BYTES, pdf: PLAN_IMPORT_MAX_BYTES };
 
@@ -25,6 +27,8 @@ export async function keepApiFile(user: Pick<User, "id">, bytes: Buffer, name: s
   if (bytes.length > API_FILE_MAX[kind]) return `The ${kind === "image" ? "photo" : kind === "pdf" ? "PDF" : "Excel file"} is too large (at most ${Math.floor(API_FILE_MAX[kind] / 100_000) / 10} MB).`;
   const type = kind === "image" ? image! : kind === "pdf" ? PDF_TYPE : XLSX_TYPE, sha256 = sha256Hex(bytes);
   const fallback = `api-${sha256.slice(0, 12)}${apiFileExt(kind, type)}`;
+  // a file sent and never recorded goes after its keep (an approved paper is kept with its recording): a new one clears them
+  await prisma.aiFile.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - KEEP_API_FILES_DAYS * 86_400_000) } } }).catch(() => {});
   const file = await prisma.aiFile.create({
     data: { userId: user.id, name: name?.trim().slice(0, 200) || fallback, kind, type, size: bytes.length, sha256, data: new Uint8Array(bytes) },
     select: { id: true },

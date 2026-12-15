@@ -55,9 +55,8 @@ export const TABS: TabDef[] = [
   { id: TRACKER_LV_TAB, label: "Plan Tracker — LV Panels", paths: ["/tracker"], line: "LV" },
   // the meter boxes' Plan Tracker: the same route on ?line=MB (ADR 0026)
   { id: TRACKER_MB_TAB, label: "Plan Tracker — Meter Boxes", paths: ["/tracker"], line: "MB" },
-  // the Dashboard (the engine's figures; the id stays for the rights already given). "/report" and "/report/<view>"
-  // are old addresses the app sends on (next.config.ts), kept here so an old bookmark checks the same right
-  { id: "report.production", label: "Reports", paths: ["/reports", "/dashboard", "/report"] },
+  // Reports (was the Dashboard; the id stays for the rights already given); the old addresses are sent on in next.config.ts
+  { id: "report.production", label: "Reports", paths: ["/reports"] },
   // an order or a code stage by stage (its log rows, who recorded them): a screen of its own since the audit of
   // 10-12 — an account made before keeps it (it is not in their hidden list), a new one starts with it closed
   { id: "trace", label: "Trace", paths: ["/trace"] },

@@ -23,9 +23,6 @@ const h = vi.hoisted(() => ({
   photoAsked: [] as unknown[],
   flagFiles: [] as unknown[],
   stored: [] as unknown[],
-  waiting: "" as unknown,
-  closed: null as string | null,
-  linked: [] as unknown[],
   stages: [] as unknown[],
   checks: [] as unknown[],
   warn: [] as string[],
@@ -51,11 +48,6 @@ vi.mock("@/lib/server/paperIntake", () => ({
   recordPaperRows: async (rows: unknown, by: { name: string }, how: unknown) => { h.recorded.push({ rows, by: by.name, how }); return { log: 1, att: 0, recording: 9, replaced: 0 }; },
 }));
 vi.mock("@/lib/server/ai/apiFiles", () => ({ keptFile: async (...a: unknown[]) => { h.photoAsked.push(a); return h.photo; }, apiFileExt: (kind: string, type: string) => (kind === "pdf" ? ".pdf" : kind === "excel" ? ".xlsx" : `.${type.split("/")[1]}`) }));
-vi.mock("@/lib/server/waitingPapers", () => ({
-  openWaitingPaper: async () => h.waiting,
-  waitingPaperClosed: async () => h.closed,
-  linkWaitingRecording: async (...a: unknown[]) => { h.linked.push(a); },
-}));
 vi.mock("@/lib/server/uploads", () => ({ storePaper: async (...a: unknown[]) => { h.stored.push(a); return "/uploads/papers/x.png"; } }));
 vi.mock("@/lib/server/partsMap", () => ({
   NOT_LOADED: "not loaded",
@@ -95,9 +87,6 @@ beforeEach(() => {
   h.photoAsked = [];
   h.flagFiles = [];
   h.stored = [];
-  h.waiting = "There is no waiting paper #5.";
-  h.closed = null;
-  h.linked = [];
   h.stages = [];
   h.checks = [];
   h.warn = [];
@@ -194,35 +183,6 @@ describe("ADR 0061: propose_record_papers", () => {
   it("refuses a file # that is not a paper this account sent", async () => {
     expect(await rec.prepare({ ...input, photo_file_id: 8 }, ctx)).toMatch(/not a paper this account sent/);
     expect(h.stored).toEqual([]);
-  });
-  it("ADR 0079: takes a waiting WhatsApp paper as the rows' paper and links the recording to it once approved", async () => {
-    expect(await rec.prepare({ ...input, waiting_paper_id: 5 }, ctx)).toBe("There is no waiting paper #5.");
-    expect(rec.parse!({ ...input, waiting_paper_id: 5, photo_file_id: 7 })).toMatch(/not both/);
-    h.waiting = { sha256: "b".repeat(64), ext: ".jpg", name: "whatsapp-5.jpg", size: 4, bytes: Buffer.from([1, 2, 3, 4]) };
-    const withPaper = { ...input, waiting_paper_id: 5 };
-    const paper = { sha256: "b".repeat(64), name: "whatsapp-5.jpg", size: 4 };
-    const p = (await rec.prepare(withPaper, ctx)) as Proposal;
-    expect(h.photoAsked).toEqual([]);
-    expect(h.stored).toEqual([["b".repeat(64), ".jpg", Buffer.from([1, 2, 3, 4])]]);
-    expect(p.snapshot).toMatchObject({ files: [paper], log: [{ file: 0 }], waitingPaperId: 5 });
-    expect(p.summary).toContain("WhatsApp paper #5");
-    expect(h.linked).toEqual([]);
-    await rec.execute(withPaper, beda, p.snapshot);
-    expect((h.recorded[0] as { rows: { files: unknown[] } }).rows.files).toEqual([paper]);
-    expect(h.linked).toEqual([[5, 9]]);
-    // marked not a paper (or recorded) since the card was made: nothing is recorded
-    h.closed = "Waiting paper #5 is not-a-paper: only a waiting paper or one with a question takes a card.";
-    await expect(rec.execute(withPaper, beda, p.snapshot)).rejects.toThrow(/not-a-paper/);
-    expect(h.recorded).toHaveLength(1);
-  });
-  it("ADR 0079: takes a paper of words with no photo: the rows are typed, the recording linked", async () => {
-    h.waiting = null;
-    const p = (await rec.prepare({ ...input, waiting_paper_id: 6 }, ctx)) as Proposal;
-    expect(h.stored).toEqual([]);
-    expect(p.snapshot).toMatchObject({ files: [], log: [{ file: -1 }], waitingPaperId: 6 });
-    await rec.execute({ ...input, waiting_paper_id: 6 }, beda, p.snapshot);
-    expect(h.recorded[0]).toMatchObject({ how: { source: "WhatsApp paper #6" } });
-    expect(h.linked).toEqual([[6, 9]]);
   });
 });
 

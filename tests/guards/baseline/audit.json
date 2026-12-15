@@ -1,7 +1,6 @@
 {
   "not-audited": {
     "AiFile": 1,
-    "AppEvent": 1,
     "AuditLog": 1,
     "ClosingCutover": 1,
     "ClosingCutoverRun": 1,
