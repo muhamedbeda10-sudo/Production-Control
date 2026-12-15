@@ -17,7 +17,7 @@ import type { SearchPage } from "./globalSearch";
 export type NavIcon =
   | "dashboard" | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
   | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "machineOutput" | "mtr" | "quality" | "management"
-  | "shifts" | "attendance" | "stops"
+  | "attendance" | "stops"
   | "admin" | "plant" | "library" | "database" | "users" | "history";
 
 export type SectionId = "tracking" | "planning" | "setup";
@@ -151,39 +151,36 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   const trackerPage = page({ id: "tracker", href: trackerTo ?? "/tracker", label: "Plan Tracker", icon: "tracker", title: "One row per order, every stage", open: trackerTo !== null, on: under("/tracker") || under("/trace"),
     search: trackerTo === null ? [] : [{ href: trackerTo, label: "Plan Tracker" }, ...(a.canSee("/trace") ? [{ href: "/trace", label: "Trace", also: "Plan Tracker active BoMs" }] : [])] });
 
-  // ---- Log: one entry, its four views (Beda 15-12). Two of them hold two screens each, switched on the screen itself
-  // (ENTRY_FACES): the Log with Machine output, and Closing (what waits for the ERP, what was closed).
+  // ---- Log: one entry, its six views (Beda 15-12). Two of them hold two screens each, switched on the screen itself
+  // (ENTRY_FACES): the Log with Machine output, and Closing (what waits for the ERP, what was closed). Attendance and
+  // Machine stops are the Shifts page's two views, one route (?view=): between them the day, the section, the line stay.
   const sees = (faces: readonly EntryFace[]) => faces.filter((f) => a.canSee(f.href));
   const onMtr = under("/log/mtr"), onQuality = under("/log/quality");
-  const faceView = (faces: readonly EntryFace[], on: boolean, v: Omit<ViewDraft, "href" | "open" | "on">): ViewDraft => {
-    const seen = sees(faces);
-    return { ...v, href: seen[0]?.href ?? faces[0].href, open: seen.length > 0, on };
-  };
-  const logPage = page({ id: "log", label: "Log", icon: "log", views: [
-    faceView(ENTRY_FACES.log, under("/log") && !onMtr && !onQuality, { label: "Recorded", full: "Log", icon: "log", title: "Everything recorded, day by day: the papers, the production, the attendance — and what each machine made" }),
-    faceView(ENTRY_FACES.closing, ENTRY_FACES.closing.some((f) => under(f.href)), { label: "Closing", full: "Closing", icon: "closing", title: "What still waits to be closed on the ERP (Odoo), and what was closed" }),
-    { href: "/log/mtr", label: "MTR", full: "MTR deliveries", icon: "mtr", title: "The MTR rows the hourly sync takes from the MTR sheet, and its runs", open: a.canSee("/log"), on: onMtr },
-    { href: "/log/quality", label: "Data quality", full: "Data quality", icon: "quality", title: "What needs correcting in the records: each source's health, the issues and the engine's reconciliation", open: a.canSee("/log"), on: onQuality },
-  ], search: [
-    ...sees(ENTRY_FACES.log).map((f) => ({ href: f.href, label: f.full, also: `Log ${f.label}` })),
-    ...sees(ENTRY_FACES.closing).map((f) => ({ href: f.href, label: f.full, also: `Log Closing ${f.label}` })),
-    ...(a.canSee("/log") ? [{ href: "/log/mtr", label: "MTR deliveries", also: "Log MTR" }, { href: "/log/quality", label: "Data quality", also: "Log" }] : []),
-  ] });
-
-  // Floor (the 3D floor and the eight department worklists) left the app (Beda 09-12 17:29): its addresses open the Plan Tracker
-
-  // ---- Shifts: the page's two views are the day's attendance and its machine stops.
-  // They are one route (?view=): between them the page's other choices — the day, the section, the line — stay.
   const onShifts = under("/shifts"), stops = query.get("view") === "downtime";
   const shiftsHref = (view?: string) => {
     const q = new URLSearchParams(onShifts ? query : undefined);
     if (view) q.set("view", view); else q.delete("view");
     return `/shifts${q.size ? `?${q}` : ""}`;
   };
-  const shiftsPage = page({ id: "shifts", label: "Shifts", icon: "shifts", title: "Who worked the day, on which shift, how long — and the day's machine stops", views: [
+  const faceView = (faces: readonly EntryFace[], on: boolean, v: Omit<ViewDraft, "href" | "open" | "on">): ViewDraft => {
+    const seen = sees(faces);
+    return { ...v, href: seen[0]?.href ?? faces[0].href, open: seen.length > 0, on };
+  };
+  const logPage = page({ id: "log", label: "Log", icon: "log", views: [
+    faceView(ENTRY_FACES.log, under("/log") && !onMtr && !onQuality, { label: "Recorded", full: "Log", icon: "log", title: "Everything recorded, day by day: the papers, the production, the attendance — and what each machine made" }),
     { href: shiftsHref(), label: "Attendance", full: "Daily attendance", icon: "attendance", title: "Who worked the day, on which shift, how long — the recorded days from its calendar icon", open: a.canSee("/shifts"), on: onShifts && !stops },
     { href: shiftsHref("downtime"), label: "Machine stops", full: "Machine stops", icon: "stops", title: "The day's machine stops and why", open: a.canSee("/shifts"), on: onShifts && stops },
+    faceView(ENTRY_FACES.closing, ENTRY_FACES.closing.some((f) => under(f.href)), { label: "Closing", full: "Closing", icon: "closing", title: "What still waits to be closed on the ERP (Odoo), and what was closed" }),
+    { href: "/log/mtr", label: "MTR", full: "MTR deliveries", icon: "mtr", title: "The MTR rows the hourly sync takes from the MTR sheet, and its runs", open: a.canSee("/log"), on: onMtr },
+    { href: "/log/quality", label: "Data quality", full: "Data quality", icon: "quality", title: "What needs correcting in the records: each source's health, the issues and the engine's reconciliation", open: a.canSee("/log"), on: onQuality },
+  ], search: [
+    ...sees(ENTRY_FACES.log).map((f) => ({ href: f.href, label: f.full, also: `Log ${f.label}` })),
+    ...(a.canSee("/shifts") ? [{ href: "/shifts", label: "Daily attendance", also: "Log Attendance Shifts" }, { href: "/shifts?view=downtime", label: "Machine stops", also: "Log Shifts downtime" }] : []),
+    ...sees(ENTRY_FACES.closing).map((f) => ({ href: f.href, label: f.full, also: `Log Closing ${f.label}` })),
+    ...(a.canSee("/log") ? [{ href: "/log/mtr", label: "MTR deliveries", also: "Log MTR" }, { href: "/log/quality", label: "Data quality", also: "Log" }] : []),
   ] });
+
+  // Floor (the 3D floor and the eight department worklists) left the app (Beda 09-12 17:29): its addresses open the Plan Tracker
 
   // ---- Setup (was Administration): the plant and its people, Planning's data, the accounts, the change history.
   // A link with its own key follows the tick, admins included; one without is an admin page.
@@ -213,7 +210,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     open: a.canSee("/dashboard"), on: under("/dashboard") });
   // the app's two priorities (Beda 12-12, #509; ADR 0078): track production, plan every line
   return [
-    section("tracking", "Tracking", "tracking", [dashboardPage, trackerPage, logPage, shiftsPage]),
+    section("tracking", "Tracking", "tracking", [dashboardPage, trackerPage, logPage]),
     section("planning", "Planning", "planning", planningPages),
     section("setup", "Setup", "admin", adminPages),
   ].filter((s): s is NavSection => s !== null);

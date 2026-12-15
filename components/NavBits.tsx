@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useId } from "react";
 import {
-  Settings, ClipboardList, Table2, Users, ClipboardCheck, Wrench, Factory, History, Boxes, ChartColumn, Clock,
+  Settings, ClipboardList, Table2, Users, ClipboardCheck, Wrench, Factory, History, Boxes, ChartColumn,
   CalendarRange, Cog, Library, Database, Files, Route, Gauge, ScrollText, Truck,
   LayoutDashboard, FileText, ShieldCheck,
 } from "lucide-react";
@@ -16,7 +16,7 @@ export type IconType = React.ComponentType<{ size?: number; className?: string }
 export const NAV_ICON: Record<NavIcon, IconType> = {
   dashboard: LayoutDashboard, planning: CalendarRange, orders: ClipboardList, plans: Files, machinePlan: Cog, capacity: Gauge,
   tracking: Table2, tracker: Table2, closing: Boxes, closed: ChartColumn, trace: Route, log: ScrollText, machineOutput: Gauge, mtr: Truck, quality: ShieldCheck, management: FileText,
-  shifts: Clock, attendance: ClipboardCheck, stops: Wrench,
+  attendance: ClipboardCheck, stops: Wrench,
   admin: Settings, plant: Factory, library: Library, database: Database, users: Users, history: History,
 };
 
