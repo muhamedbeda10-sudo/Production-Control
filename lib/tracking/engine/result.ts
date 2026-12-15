@@ -5,6 +5,7 @@ import { num0, type Cell, type Grid, type Value } from "./values";
 import { PLAN, type Line } from "./layout";
 import { TX_PART, boxPlanRow, planBands, productionRecords, txPlanRow, type PlanStage } from "./inputs/tables";
 import type { AttArea, DeptAttendance } from "./report/att";
+import { SHOT, type Routing } from "../../domain/rules/routing";
 import type { DashDelayedList, DashHeat, DashLine, DashStageShares, LineFigures, Order, PaperGaps, PlanOut, TrackInputs } from "./types";
 
 /** One done cell of a plan order line: `done` = pieces done to date (0 when the cell holds no number); `mark` = the plan
@@ -113,6 +114,8 @@ export interface TrackingResultOfDeps {
   planOut: Record<Line, PlanOut>;
   /** TX status per plan row index (planCellsOf). */
   txStatus: Record<number, string>;
+  /** The run's routing (ADR 0097): which components pass Shot Blasting. */
+  routing: Routing;
 }
 
 const txt = (c: Value) => (c === undefined || c === null ? "" : String(c).trim());
@@ -131,9 +134,11 @@ const cellOf = (stage: PlanStage, value: Value): PlanCell => {
  * the row names one): the MO the row names first, else oldest first in the plan's order among the orders not yet
  * Finished, never past what an order still takes of the part (its quantity; none when the plan buys the part or the
  * model lacks it). The plan has no shot-blast column; this is its to-date figure. The Log is read as recorded (the run's
- * own records fill a blank FG in, which would place rows elsewhere).
+ * own records fill a blank FG in, which would place rows elsewhere). Painting closes shot blasting (#797, Beda 15-12): a
+ * part whose route has Shot Blasting is never below its plan Painting cell (the core's: its last plan stage), a floor
+ * under the papers, never added to them (ADR 0025).
  */
-function shotBlastToDate(inp: TrackInputs, logIJ: TrackingResultOfDeps["logIJ"], lines: TxOrderLine[]): void {
+function shotBlastToDate(inp: TrackInputs, logIJ: TrackingResultOfDeps["logIJ"], lines: TxOrderLine[], routing: Routing): void {
   const rd = typeof inp.rd === "number" ? inp.rd : Infinity;
   const open = (x: TxOrderLine, part: string) => {
     const st = x.parts.find((p) => p.part === part)?.stages;
@@ -156,6 +161,11 @@ function shotBlastToDate(inp: TrackInputs, logIJ: TrackingResultOfDeps["logIJ"],
     let left = q;
     for (const x of [...pinned, ...fits.filter((y) => y.status !== "Finished")]) if (left > 0) left = give(x, part, left);
   });
+  for (const x of lines) for (const p of x.parts) {
+    if (!SHOT_PART[low(p.part)] || routing.noStage("TX", p.part, SHOT)) continue;
+    const painted = Math.min(p.stages.find((c) => c.stage === "Painting")?.done ?? 0, open(x, p.part));
+    if (painted > (x.shotBlast[p.part] ?? 0)) x.shotBlast = { ...x.shotBlast, [p.part]: painted };
+  }
 }
 
 /** The order lines of one plan (rows with an MO), in the plan's order, with their done cells by part and stage. */
@@ -180,7 +190,7 @@ function orderLines<T extends PlanOrderLine>(ctx: TrackingResultOfDeps, line: Li
 
 /** The run's result by name. */
 export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
-  const { attendance, check, dashboard, inp, logIJ, logPlaced, orders, paperGaps, txStatus } = ctx;
+  const { attendance, check, dashboard, inp, logIJ, logPlaced, orders, paperGaps, routing, txStatus } = ctx;
   const TX = orderLines<TxOrderLine>(ctx, "TX", (row, r) => {
     const h = txPlanRow(row);
     return { line: "TX", mo: h.mo, bom: h.bom, fg: h.fg, soi: h.soi, month: h.month, qty: h.qty, urgent: h.urgent, customer: h.customer,
@@ -190,7 +200,7 @@ export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
     const h = boxPlanRow(row);
     return { line, mo: h.mo, design: h.design, fg: h.fg, soi: h.soi, month: h.month, qty: h.qty, product: h.product, secItem: h.secItem };
   });
-  shotBlastToDate(inp, logIJ, TX);
+  shotBlastToDate(inp, logIJ, TX, routing);
   return {
     plans: { TX, MB: box("MB"), LV: box("LV") },
     logChecks: logIJ.map(([check, line, placed], i) => ({ check, line: txt(line), placed: placed ?? "", ...logPlaced[i] })),

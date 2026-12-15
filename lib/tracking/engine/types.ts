@@ -67,7 +67,12 @@ export interface OrderStage {
   unitsOpening: number | ""; unitsDayStart: number | ""; unitsDayShift: number | ""; unitsDayEnd: number | ""; unitsDayStartInclParts: number | ""; unitsDayShiftInclParts: number | ""; unitsDayEndInclParts: number | ""; unitsDayShiftRec: number | ""; unitsDayEndRec: number | ""; unitsMonthStart: number | "";
   unitsDayEndPreMtr: number | ""; unitsMtrOnlyOpening: number | ""; unitsMtrOnlyDayEnd: number | "";
   flooredTrio: [number, number, number]; flooredPreMtrTrio: [number, number, number]; finsLift?: [number, number, number]; bendLift?: [number, number, number];
+  /** The units a later stage closed here (#797): welded, painted or supplied (Welding and on, the MTR included) beyond
+   *  this stage, through the report day and to date, never above the MO qty. Done with all their parts, key or not. */
+  closedLater?: ClosedUnits;
 }
+/** Units of an MO stage closed by a later stage, through the report day and to date (#797). */
+export interface ClosedUnits { pcsDayEnd: number; pcsToDate: number }
 /** The 'pieces done' fields every floor rule applies to. */
 export type DoneField = "pcsOpening" | "pcsDayStart" | "pcsDayShift" | "pcsDayEnd" | "pcsToDate" | "pcsDayShiftInclParts" | "pcsDayEndInclParts" | "pcsDayShiftRec" | "pcsDayEndRec" | "pcsMonthStart" | "pcsDayStartPreMtr" | "pcsDayEndPreMtr" | "mtrOnlyOpening" | "mtrOnlyDayEnd";
 

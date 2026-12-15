@@ -29,7 +29,7 @@ corrective action (the delay note), deadline (expected completion). Owner and ve
 ## Data quality (Log › Data quality) — `lib/tracking/dataQuality.ts`
 
 Separate, actionable counts: expected papers missing, rows not counted (invalid), rows on no order (unallocated), shifts
-with no attendance, stage order breaks, MTR freshness (stale after 3 h) and row problems, parts-map gaps, failed engine
+with no attendance, MTR freshness (stale after 3 h) and row problems, parts-map gaps, failed engine
 consistency checks. No overall "data accuracy %" (no ground truth).
 
 ## Deferred (no evidence in the app)

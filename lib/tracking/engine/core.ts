@@ -261,7 +261,7 @@ function computeAll(inp: TrackInputs) {
   const today: DashToday = { machines: raw.mach.length, entries: raw.logN, issues: raw.logIss, pcs: raw.pcs, pcsByShift: raw.pcsSh, weldSteps: raw.wSteps,
     supplied: raw.mtrQ, mtrLines: raw.mtrN, att: raw.att, target: Object.fromEntries(LN3.map(function (x, i) { return [dashLineOf(x[1]), raw.tgt[i]]; })) as Record<DashLine, number | ''> };
   const check = consistencyChecks(dlOut);
-  const result = trackingResultOf({ attendance, check, paperGaps, dashboard: { day: dayScope.named, months: monthScopes, today }, inp, logIJ, logPlaced, orders, planOut, txStatus });
+  const result = trackingResultOf({ attendance, check, paperGaps, dashboard: { day: dayScope.named, months: monthScopes, today }, inp, logIJ, logPlaced, orders, planOut, routing, txStatus });
   const out = {
     gaps: gapsOut, pcs: piecesOut, det: detOut, planLinks: planLinks,
     check: check,
