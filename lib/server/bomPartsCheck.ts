@@ -3,10 +3,10 @@ import { checkBomParts, partsGapsOf, type PartsGap, type PartsIssue } from "@/li
 import type { ProductLine } from "@/lib/domain/lines";
 import { cellKey } from "@/lib/tracking/cells";
 import { engineActiveBoms } from "./bomMap";
-import { libraryParts, liveMapsOf } from "./partsMap";
+import { liveMapsOf } from "./partsMap";
 
-// The BoM parts check's server side (#529): a line's active BoMs (Trace's landing list), its maps' live lines and the TR
-// BoMs' cut parts in the Planning library, handed to the pure check
+// The BoM parts check's server side (#529): a line's active BoMs (Trace's landing list) and its maps' live lines, handed
+// to the pure check
 // (lib/tracking/bomPartsCheck.ts). Read by the assistant's `check_bom_parts`, the Gaps tab and Data quality's count.
 
 /** Every finding on a line's active BoMs (`bom`: that BoM only), and how many BoMs were checked. Null while the inputs
@@ -15,8 +15,7 @@ export async function bomPartsCheck(line: ProductLine, bom?: string | null): Pro
   const [active, maps] = await Promise.all([engineActiveBoms(line), liveMapsOf(line)]);
   if (!active || !maps) return null;
   const boms = active.boms.filter((b) => !bom?.trim() || cellKey(b.bom) === cellKey(bom));
-  const library = line === "TR" && boms.length ? await libraryParts(boms.map((b) => b.bom)) : [];
-  return { boms: boms.length, issues: checkBomParts({ line, boms, maps: maps.maps, parts: maps.parts, library }) };
+  return { boms: boms.length, issues: checkBomParts({ line, boms, maps: maps.maps, parts: maps.parts }) };
 }
 
 /** A line's findings as the one Gaps tab lists them (Admin › Planning library › Gaps › Parts maps, #714). */

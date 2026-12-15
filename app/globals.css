@@ -2717,8 +2717,6 @@ button.log-file:hover > span { text-decoration: underline; }
 button.bt-node { cursor: pointer; }
 button.bt-node:hover, .bt-node:has(> .bt-hit:hover) { box-shadow: var(--shadow-md); }
 .bt-hit { display: block; width: 100%; text-align: start; cursor: pointer; }
-.bt-cut { display: inline-flex; align-items: center; gap: 3px; margin-top: 3px; padding: 1px 4px; border-radius: var(--r-sm); font-size: var(--fs-sm); color: var(--brand-ink); }
-.bt-cut:hover { background: var(--brand-light); }
 .bt-node.bt-done { border-left-color: var(--ok-fg); }
 .bt-node.bt-started { border-left-color: var(--warn-fg); }
 .bt-node.bt-missing { border-left-color: var(--bad-fg); background: color-mix(in srgb, var(--bad-bg) 35%, var(--surface)); }

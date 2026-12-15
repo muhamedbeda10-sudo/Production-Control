@@ -17,11 +17,7 @@
   },
   "custom plan": {},
   "cut factor": {},
-  "cutting library": {
-    "components/report/PartsMaps.tsx": 6,
-    "lib/server/partsMap.ts": 2,
-    "lib/tracking/partsMap.ts": 2
-  },
+  "cutting library": {},
   "daily log": {
     "components/CloseoutClient.tsx": 1,
     "lib/domain/audit.ts": 2,

@@ -258,7 +258,7 @@ export function MasterTrackerTable({ account, focus,
   );
   const noMapRows = useMemo(() => noPartsMapRows(listed, noMap), [listed, noMap]);
   const filtered = noMapOnly ? noMapRows : listed;
-  const noMapTag = (bom: string) => hasNoPartsMap(bom, noMap) && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${bom}: its Parts # papers are counted as pieces, never as units — seed it on Admin › Planning library › Parts maps`} />;
+  const noMapTag = (bom: string) => hasNoPartsMap(bom, noMap) && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${bom}: its Parts # papers are counted as pieces, never as units — add it on Admin › Planning library › Parts maps`} />;
 
   const extraCount = [month, week, scoped, hideDone, noMapOnly].filter(Boolean).length;
 
