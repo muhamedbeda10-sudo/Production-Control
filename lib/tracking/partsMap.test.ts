@@ -1,4 +1,3 @@
-import { parseCsv } from "@/lib/domain/csv";
 import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
