@@ -6,7 +6,7 @@ Closes #
 TR / LV / MB each handled, or why a line has nothing here (ADR 0026):
 
 ## Checklist
-- [ ] Tests with a real factory case; number / screen / Excel locks green (a RULE PR: locks re-taken + its ADR)
+- [ ] Tests with a real factory case; number / screen locks green (a RULE PR: locks re-taken + its ADR)
 - [ ] Light checks pass: `tsc`, lint, build, the tests of the changed area (the planner suite when `planner/` changed); the number lock + W50 before / after only when the engine or a calculation changed
 - [ ] One `/code-review` pass, simplifying included
 - [ ] UI: one screenshot when a screen changed; kit components only (`docs/design-system.md`)

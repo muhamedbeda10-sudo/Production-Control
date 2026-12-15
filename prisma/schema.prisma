@@ -15,34 +15,29 @@ datasource db {
 // Application account. Admin manages accounts and assigns granular permission
 // keys (see lib/domain/permissions.ts) from the in-app Users page.
 model User {
-  id            Int               @id @default(autoincrement())
-  email         String            @unique // login identifier (their Gmail)
-  name          String
-  passwordHash  String // scrypt: salt:hash hex
-  isAdmin       Boolean           @default(false) // full access to the app's tools
+  id           Int        @id @default(autoincrement())
+  email        String     @unique // login identifier (their Gmail)
+  name         String
+  passwordHash String // scrypt: salt:hash hex
+  isAdmin      Boolean    @default(false) // full access to the app's tools
   // The one account that owns the app: every right, and the only one that
   // sees and manages Users & Permissions — admins included.
-  isOwner       Boolean           @default(false)
-  perms         String            @default("") // CSV of permission keys
+  isOwner      Boolean    @default(false)
+  perms        String     @default("") // CSV of permission keys
   // The screens this account does NOT see (CSV of tab ids — lib/domain/tabs.ts).
   // Empty sees everything; the owner sets it per person, admins included.
-  hiddenTabs    String            @default("")
+  hiddenTabs   String     @default("")
   // The person's own photo, in the bar's round button — a Vercel Blob URL,
   // or /uploads/avatars/<file> where there is no Blob store. Null = initials.
-  avatarUrl     String?
-  // The person's WhatsApp number, digits only with the country code (9665…, 2010…): a message from it reaches the
-  // assistant as this person, with their rights (ADR 0064). Set by the owner on Users; null = none.
-  whatsapp      String?           @unique
-  active        Boolean           @default(true) // deactivated users cannot log in
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
-  sessions      Session[]
-  prefs         UserPref[]
-  aiActions     AiAction[]
-  aiFiles       AiFile[]
-  waMessages    WhatsAppMessage[]
-  apiTokens     ApiToken[]
-  waitingPapers WaitingPaper[]
+  avatarUrl    String?
+  active       Boolean    @default(true) // deactivated users cannot log in
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  sessions     Session[]
+  prefs        UserPref[]
+  aiActions    AiAction[]
+  aiFiles      AiFile[]
+  apiTokens    ApiToken[]
 }
 
 // A person's own view settings — the Plan Tracker's columns, folded and
@@ -247,19 +242,12 @@ model MachineDowntime {
 // The app's own state, one row (id = 1; was the assistant's settings until #593): the clock's claims and the
 // read-only database login's password.
 model AppState {
-  id           Int       @id @default(1)
+  id         Int      @id @default(1)
   // ai_reader's password (the API's query tool), made by the migration that created the login and never written
   // anywhere else.
-  dbPassword   String    @default("")
-  // The last minute the app's clock ran (app/api/automations/tick): the first caller in a minute claims it.
-  lastTickAt   DateTime?
-  // The factory day (YYYY-MM-DD) the morning alerts last went out for — or "day@try" while that day's run is under
-  // way: it claims the day, so a busy clock never sends them twice (lib/server/watchAlerts.ts).
-  alertsDayISO String?
-  // The same claim for the 10:00 missing-papers nudge (#628 phase 5).
-  nudgeDayISO  String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  dbPassword String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 }
 
 /// A paper's photo an account sent through the API (POST /api/v1/files, ADR 0076): read back by its id when
@@ -320,24 +308,6 @@ model AiAction {
 
   @@index([userId, createdAt])
   @@index([status, expiresAt])
-}
-
-// What happened in the app, as its own actions record it once done — who did
-// it, what it was about, a sentence that says it. "On event" automations fire
-// from it the moment it is made; kept a few months, then cleared.
-model AppEvent {
-  id        Int      @id @default(autoincrement())
-  type      String
-  at        DateTime @default(now())
-  // kept by name when the account goes
-  actorId   Int?
-  actorName String
-  subject   String?
-  summary   String
-  data      Json     @default("{}")
-
-  @@index([type, at])
-  @@index([at])
 }
 
 // The audit log: one row per insert, update and delete on the audited tables
@@ -603,62 +573,6 @@ model LibGap {
 
   @@index([modelId])
   @@index([ord])
-}
-
-// One message the factory's WhatsApp number took from a registered person (ADR 0079): kept so a message Meta sends
-// again is answered once, and so Change history shows who sent papers on WhatsApp and when. A number that is not on
-// an account is not kept (it gets nothing). The photo or the words live on its waiting paper (WaitingPaper).
-model WhatsAppMessage {
-  id        Int           @id @default(autoincrement())
-  // Meta's id of the message ("wamid…"): one row per message, whatever Meta repeats
-  waId      String        @unique
-  userId    Int
-  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  // text | image | other (button: a tap on a card, before ADR 0079)
-  kind      String
-  // meta (the factory number's webhook) | relay (a linked WhatsApp's relay, e.g. Hermes on the owner's own number)
-  via       String        @default("meta")
-  // received | answered | ignored | failed
-  status    String        @default("received")
-  error     String?
-  // the relay's answer as sent back (string[]), so a repeated message gets the same one
-  replies   Json?
-  createdAt DateTime      @default(now())
-  paper     WaitingPaper?
-
-  @@index([userId, createdAt])
-}
-
-// A paper sent on WhatsApp (ADR 0079, #592): kept as it came, waiting for Hermes (or a session) to record it through
-// the API (propose_record_papers with waiting_paper_id). No model reads it in the app. One per message.
-model WaitingPaper {
-  id           Int             @id @default(autoincrement())
-  messageId    Int             @unique
-  message      WhatsAppMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
-  // the person whose number sent it
-  senderId     Int
-  sender       User            @relation(fields: [senderId], references: [id], onDelete: Cascade)
-  // image | text
-  kind         String
-  // the caption, or the message's words
-  text         String          @default("")
-  // the photo as it came (JPEG, PNG, WebP or GIF, read from its bytes), its type, hash and size; the photo and the
-  // words are cleared when it is marked not a paper
-  photo        Bytes?
-  photoType    String?
-  sha256       String?
-  size         Int?
-  // waiting | question | recorded | not-a-paper
-  state        String          @default("waiting")
-  // the question on it, or why it is not a paper
-  note         String?
-  // the recordings its rows went into (TrackRecording ids)
-  recordingIds Int[]           @default([])
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
-
-  @@index([state, id])
-  @@index([senderId, createdAt])
 }
 
 // ---- The plant's settings the engine reads (ADR 0083, #629; were the sheet's Lists tab) ----

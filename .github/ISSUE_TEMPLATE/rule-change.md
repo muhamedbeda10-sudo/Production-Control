@@ -19,4 +19,4 @@ labels: needs-triage
 ### Done when
 - [ ] a new ADR (`docs/adr/NNNN-slug.md`, superseding the old one if any)
 - [ ] a rule test titled "ADR NNNN: ..." on the fixture, TR / LV / MB
-- [ ] number, screen and Excel locks re-taken in this PR (ADR 0003); after the live check #206
+- [ ] number and screen locks re-taken in this PR (ADR 0003); after the live check #206

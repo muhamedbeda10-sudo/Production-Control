@@ -2,7 +2,7 @@ import { z } from "zod";
 import { DELAY_REASONS, RECOVERY_MAX } from "@/lib/domain/delayNotes";
 import { isoDay, typed } from "./common";
 
-// The Management report's write (app/dashboard/management/actions.ts): a delayed MO's note. The day and the MO are
+// The Management report's write (the Production report's Delayed MOs page): a delayed MO's note. The day and the MO are
 // checked against the report day's run after (lib/server/managementReport.ts).
 
 export const delayNoteSchema = z.object({

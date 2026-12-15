@@ -79,7 +79,7 @@ export async function paperRowWarnings(log: readonly LogDraft[]): Promise<string
   });
 }
 
-/** How rows came in when no paper is named: `source` = where they were read from (a WhatsApp waiting paper, the API). */
+/** How rows came in when no paper is named: `source` = where they were read from (the API). */
 export interface PaperSource { source?: string; /** the words the rows were read from, kept with the recording (#673) */ text?: string }
 
 /** Records checked rows as one recording, as `user`: refused (nothing written) when a row is flagged and not ticked

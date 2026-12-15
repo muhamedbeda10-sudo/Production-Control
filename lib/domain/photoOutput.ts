@@ -1,4 +1,4 @@
-// A paper's photo as the app takes it (Record papers, the API's files, WhatsApp): its size and media types. No AI reads
+// A paper's photo as the app takes it (Record papers, the API's files): its size and media types. No AI reads
 // it in the app (#591).
 
 /** The largest paper photo taken, in bytes, whatever channel it came through (kept at the old Claude API image limit:

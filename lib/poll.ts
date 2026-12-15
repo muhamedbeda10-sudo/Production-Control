@@ -3,10 +3,9 @@
 // is answered, and a return to the front during an ask lets that ask finish and
 // takes the new pace from there. Client-only module.
 //
-// Two pollers stay on their own loops on purpose: components/UpdateNotice.tsx
+// One poller stays on its own loop on purpose: components/UpdateNotice.tsx
 // (its tick alternates a version check with the idle-reload decision, and has
-// its own threshold on return) and components/AppClockTicker.tsx (the server
-// sets its pace with every answer).
+// its own threshold on return).
 //
 // components/AccessRefresh.tsx uses this loop too.
 

@@ -111,8 +111,6 @@ describe("navHere: the section, page and view of an address", () => {
     expect(here(at("/shifts"))).toEqual(["tracking", "Log", "Attendance"]);
     expect(here(at("/shifts", { search: "view=downtime" }))).toEqual(["tracking", "Log", "Machine stops"]);
     expect(here(at("/reports/dashboard"))).toEqual(["tracking", "Reports", null]);
-    expect(here(at("/dashboard"))).toEqual(["tracking", "Reports", null]); // an old address, sent on to Reports (ADR 0107)
-    expect(here(at("/dashboard/management"))).toEqual(["tracking", "Reports", null]);
     expect(here(at("/inbox"))).toBeNull();
     expect(here(at("/"))).toBeNull();
   });

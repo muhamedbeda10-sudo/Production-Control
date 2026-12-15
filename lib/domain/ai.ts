@@ -9,9 +9,8 @@ export const AI_PRIVATE_TABLES = [
   "Session", "LoginFailure", "UserPref",
   "AppState", "AiAction",
   "AiFile",
-  "AppEvent",
   "AuditLog",
-  "MtrSyncRun", "WhatsAppMessage", "ApiToken", "WaitingPaper",
+  "MtrSyncRun", "ApiToken",
 ] as const;
 export const AI_USER_COLUMNS = ["id", "name", "active"] as const;
 

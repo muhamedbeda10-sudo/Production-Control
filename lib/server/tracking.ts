@@ -10,7 +10,6 @@ import { prisma } from "@/lib/db";
 import { audited, changedKeys, type AuditEntry } from "@/lib/server/audited";
 import { WEEKLY_PLAN_COLS, weeklyPlansOf } from "@/lib/tracking/weeklyRows";
 import { weekPlanCheck, weekPlanDiff, weekPlanRisk, type WeekPlanCheck, type WeeklyPlanReview } from "@/lib/tracking/weeklyPlanCheck";
-import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf, toISODate } from "@/lib/domain/dates";
@@ -40,7 +39,6 @@ import { SHIFTS, shiftOf } from "@/lib/tracking/days";
 import { isOutputRow } from "@/lib/tracking/machineOutput";
 import { mtrEntries, mtrInPeriod, type MtrEntry } from "@/lib/tracking/mtrView";
 import { doneOnlyDiffs, mtrAllocationOf, mtrBalanceOf, mtrStatusSplit, type DoneOnlyDiff, type MtrAllocRow, type MtrBalance, type MtrStatusSplit } from "@/lib/tracking/mtrReconcile";
-import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 import { boxLineOf, rowsOfLine } from "@/lib/domain/lv";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { moLines, OFF_LINE, offLine } from "@/lib/tracking/paperLine";
@@ -1125,71 +1123,6 @@ export async function intakeStageWarnings(log: LogDraft[], days = STAGE_CHECK_DA
     });
   }
   return res;
-}
-
-// ---------- the report file (Excel), as the sheet's (Beda 09-12 13:07; the button is on the Dashboard, card 13:37) ----------
-
-const TEMPLATE = path.join(process.cwd(), "data/tracking/report-template.xlsx");
-/** A safety stop: a month of days takes about a minute (three runs of half a second a day). Days cut by it are left out
- *  of the file (its name then says 'part'), never summed short silently. */
-const BOOK_BUDGET_MS = 240_000;
-type Book = {
-  name: string; bytes: Uint8Array; /** The report day (ISO). */ day: string;
-  /** The inputs it was made from (TrackMeta.importedAt, ms). */
-  dataAt: number;
-  /** The file's consistency check failed (a run's own check, or the day chain), and the days it holds of its month. */
-  checkFailed: boolean; days: { in: number; of: number };
-};
-/** The files built, one at a time (SCR-7: each is up to BOOK_BUDGET_MS of engine runs), kept by inputs + day. */
-const books = oneAtATime<Book | typeof INPUTS_MOVED>(3);
-/** A build stopped because the inputs changed under it: the file is asked again on the new inputs. */
-const INPUTS_MOVED = Symbol("inputs moved");
-
-/** The old production report file of a day (the API's `reports/daily.xlsx` until Beda approves the Reports' production
- *  report, #802; the newest recorded day when none or not a recorded day): every recorded day of its month x every shift,
- *  as the sheet's file was made for the day on screen (Code.gs makeReportFile_).
- *  Made once per day and change of the inputs, one build at a time (SCR-7), then served from memory. Null when there are no inputs. */
-export async function reportWorkbook(dayISO?: string | null): Promise<Book | null> {
-  const held = await inputsInForce();
-  if (!held) return null;
-  const want = dayISO ? serialOf(dayISO) : null;
-  const rd = want !== null && held.days.includes(want) ? want : held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : null);
-  if (rd === null) throw new Error("No recorded day to put in the report file.");
-  books.forget((k) => !k.startsWith(`${held.at}|`)); // the files of older inputs
-  const key = `${held.at}|${rd}`, got = await books.get(key, () => makeBook(held, rd));
-  if (got !== INPUTS_MOVED) return got;
-  // the inputs changed under the build: the file of the new inputs (asked again only when they truly moved on)
-  books.forget((k) => k === key);
-  if ((await inputsInForce())?.at === held.at) throw new Error("The data changed while the report file was made: try again.");
-  return reportWorkbook(dayISO);
-}
-
-async function makeBook(held: Held, rd: number): Promise<Book | typeof INPUTS_MOVED> {
-  const days = held.days.filter((d) => monthLabel(d) === monthLabel(rd));
-  if (!days.includes(rd)) days.unshift(rd);
-  const newest = await runOf(held, { rd, shift: WHOLE_DAY }).out; // the run the screens share
-  const runs: BookRun[] = [], t0 = Date.now();
-  let partial = false;
-  for (const day of days) { // newest first
-    if (day !== rd && Date.now() - t0 > BOOK_BUDGET_MS) { partial = true; break; }
-    for (const s of SHIFTS) {
-      await new Promise((r) => setImmediate(r)); // each run blocks for its half second: let other requests in between
-      if (S.cache?.at !== held.at) return INPUTS_MOVED; // the data changed: the new file instead
-      // a run the screens already made (the newest day's shifts, the previous days warmed for the day picker) is taken
-      // as it is; the others are not cached: the screens keep theirs
-      const made = held.runs.get(`${day}|${s.engine}`);
-      const out = day === rd && s === SHIFTS[0] ? newest : made ? await made : ENG.computeAll({ ...held.inp, rd: day, shift: s.engine });
-      runs.push(bookRun(day, s.engine, out));
-    }
-  }
-  if (partial) console.warn(`report file: ${runs.length / SHIFTS.length} of ${days.length} days of the month (time limit)`);
-  const bytes = await reportBook({ template: await readFile(TEMPLATE), inp: held.inp, runs, newest, allDays: held.days, months: true });
-  const failed = bookCheckFailed(runs);
-  if (failed) console.warn(`report file ${isoOf(rd)}: the consistency check failed (see the Rules check)`);
-  return {
-    name: `ATC_Daily_Production_Report_${isoOf(rd)}${partial ? "_part" : ""}${failed ? "_CHECK_FAILED" : ""}.xlsx`, bytes, day: isoOf(rd),
-    dataAt: held.at, checkFailed: failed, days: { in: runs.length / SHIFTS.length, of: days.length },
-  };
 }
 
 // ---------- the recording log (H4): the Log page, and fixing / voiding a recorded row ----------

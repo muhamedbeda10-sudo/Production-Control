@@ -31,7 +31,7 @@ export const AUDITED_TABLES = [
   "AiAction", "AppState", "CloseoutEntry", "CloseoutNote",
   "LibBomRoute", "LibComponent", "LibGap", "LibMtrItem", "LibRouting", "LineTarget", "Machine", "MachineDowntime",
   "PaperMachine", "PlantDept", "PlantDeptPaper", "ReportDef", "Settings",
-  "Site", "User", "WaitingPaper", "WhatsAppMessage", "WorkCenter",
+  "Site", "User", "WorkCenter",
 ] as const;
 const AUDITED: ReadonlySet<string> = new Set(AUDITED_TABLES);
 const WRITES: ReadonlySet<string> = new Set(["create", "createMany", "createManyAndReturn", "update", "updateMany", "updateManyAndReturn", "upsert", "delete", "deleteMany"]);

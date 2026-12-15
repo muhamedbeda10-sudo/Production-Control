@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { hashPassword } from "@/lib/server/auth";
 import { action } from "@/lib/server/action";
 import { makeApiToken, revokeApiToken } from "@/lib/server/apiTokens";
-import { accountOf, createAccount, deleteAccount, saveAccountAccess, setAccountActive, setAccountPassword, whatsappOf } from "@/lib/server/users";
+import { accountOf, createAccount, deleteAccount, saveAccountAccess, setAccountActive, setAccountPassword } from "@/lib/server/users";
 import { hiddenFromTicked } from "@/lib/domain/tabs";
 import {
   createUserSchema, deleteUserSchema, makeApiTokenSchema, resetUserPasswordSchema, revokeApiTokenSchema, setUserActiveSchema, updateUserPermsSchema,
@@ -21,13 +21,13 @@ const done = () => revalidatePath("/admin/users");
 
 export const createUser = action(createUserSchema, { can: "accounts.manage" }, async (input) => {
   const { email, name, password, isAdmin, perms } = input;
-  await createAccount({ email, name, passwordHash: await hashPassword(password), isAdmin, perms, hiddenTabs: hiddenScreensOf(input), whatsapp: await whatsappOf(input.whatsapp, null) });
+  await createAccount({ email, name, passwordHash: await hashPassword(password), isAdmin, perms, hiddenTabs: hiddenScreensOf(input) });
   done();
 }, "create the account");
 
 export const updateUserPerms = action(updateUserPermsSchema, { can: "accounts.manage" }, async (input) => {
   const target = await accountOf(input.id);
-  await saveAccountAccess(target, { isAdmin: input.isAdmin, perms: input.perms, hiddenTabs: hiddenScreensOf(input), whatsapp: await whatsappOf(input.whatsapp, target.id) });
+  await saveAccountAccess(target, { isAdmin: input.isAdmin, perms: input.perms, hiddenTabs: hiddenScreensOf(input) });
   done();
 }, "save the permissions");
 

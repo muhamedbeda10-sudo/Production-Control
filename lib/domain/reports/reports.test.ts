@@ -43,7 +43,6 @@ describe("ADR 0107: the check lets only the catalogue's names through", () => {
     expect(checkSlug("production-report")).toBeNull();
     expect(checkSlug("Production")).not.toBeNull();
     expect(checkSlug("../x")).not.toBeNull();
-    expect(checkSlug("daily")).toMatch(/old report file/); // the old production file keeps its word until #806
   });
 });
 

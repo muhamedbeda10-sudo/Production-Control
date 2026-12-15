@@ -82,11 +82,14 @@ const nextConfig: NextConfig = {
       // the Floor (3D floor + the department worklists) left the app (Beda 09-12 17:29); their records stay in the database
       { source: "/floor/:path*", destination: "/tracker", permanent: false },
       { source: "/worklist/:path*", destination: "/tracker", permanent: false },
-      // the Dashboard is a page of its own (Beda 09-12 17:23)
-      { source: "/report/dashboard", destination: "/dashboard", permanent: false },
-      { source: "/report", destination: "/dashboard", permanent: false },
-      // the sheet-style report views are gone (Beda 10-12: every figure opens an old-app screen); a bookmark opens the Dashboard
-      { source: "/report/:view", destination: "/dashboard", permanent: false },
+      // the Dashboard and the sheet-style report views became Reports (ADR 0107), Assembly readiness the Plan Tracker and
+      // the two Data quality pages one (ADR 0113: no page kept only to send on): a bookmark opens where it went
+      { source: "/dashboard/management", destination: "/reports/production?page=delayed", permanent: false },
+      { source: "/dashboard/reports", destination: "/reports/production", permanent: false },
+      { source: "/dashboard/:path*", destination: "/reports", permanent: false },
+      { source: "/report/:path*", destination: "/reports", permanent: false },
+      { source: "/tracker/assembly", destination: "/tracker", permanent: false },
+      { source: "/tracker/quality", destination: "/log/quality", permanent: false },
       { source: "/dashboards/daily/:path*", destination: "/tracker", permanent: false },
     ];
   },

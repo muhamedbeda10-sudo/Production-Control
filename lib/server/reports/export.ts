@@ -8,6 +8,7 @@ import { audited } from "@/lib/server/audited";
 import { getReport } from "./store";
 import { ctxOf, pageView, reportArgs, type ReportArgs } from "./view";
 import { reportWorkbookOf } from "./excel";
+import { XLSX_TYPE } from "@/lib/excel/workbook";
 
 // A report's Excel export (ADR 0107, #802): the same views the screen shows, every page, made at once from the report
 // as filtered (no copy kept, no review step: Beda 15-12) and logged in Change history (who, the report, its filters).
@@ -22,6 +23,11 @@ function scopeOf(a: ReportArgs, period: boolean): { scope: string; filters: stri
   const scope = period ? formatPeriod(a.from, a.to) : formatDate(a.day);
   return { scope, filters: [SHIFT[a.shift], a.month ? `Plan month ${a.month}` : "", a.line ? LINE_LABEL[a.line] : "All lines", ...a.picks.map((p) => `${p.field} ${p.value}`)].filter(Boolean) };
 }
+
+/** An export's file as a download. */
+export const fileResponse = (file: { name: string; bytes: Uint8Array }) => new Response(file.bytes as Uint8Array<ArrayBuffer>, { // JSZip hands back a plain ArrayBuffer-backed array
+  headers: { "content-type": XLSX_TYPE, "content-disposition": `attachment; filename="${file.name}"`, "cache-control": "private, no-store" },
+});
 
 /** The app's address as the person asked it (behind the proxy: its forwarded host), for the file's links back. */
 export function baseOf(req: Request): string {
