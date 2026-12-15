@@ -33,7 +33,7 @@ describe("#604: the report's Excel by token", () => {
     expect(r.headers.get("content-disposition")).toContain("ATC Daily Production Report 2026-12-12.xlsx");
     expect(new Uint8Array(await r.arrayBuffer())).toEqual(bytes);
   });
-  it("#802: the Management report's file is gone (a slug kept back, never a report)", async () => {
+  it("#802: the Management report's file is gone: `management` is only a report's word now, none stored here (404)", async () => {
     expect((await get("management.xlsx")).status).toBe(404);
   });
   it("is refused without report.read, and builds nothing", async () => {

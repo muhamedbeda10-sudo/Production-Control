@@ -184,6 +184,8 @@ class SheetWriter {
       written.rows.push({ f: r.f, r: this.row });
       this.row++;
     });
+    // Excel's filter buttons on the sheet's first table of more than one row (a sheet holds one AutoFilter)
+    if (v.rows.length > 1 && !this.ws.autoFilter) this.ws.autoFilter = { from: { row: head, column: 1 }, to: { row: head + v.rows.length, column: cols.length } };
     if (v.total) {
       cols.forEach(({ c, k, sub }, i) => {
         this.cell(this.row, i + 1, sub ? { v: null, t: "" } : v.total![k], c.format);
@@ -300,10 +302,11 @@ class SheetWriter {
       case "notes":
         if (!v.items.length && v.empty) { const x = this.ws.getCell(this.row++, 1); x.value = v.empty; x.font = { italic: true, size: 9, color: { argb: argb(MUTED) } }; }
         for (const n of v.items) {
-          const x = this.ws.getCell(this.row++, 1);
-          const url = n.h && !this.book.inside(n.h) ? `${this.book.base}${n.h}` : null;
-          x.value = url ? { text: `• ${n.t}`, hyperlink: url } : `• ${n.t}`;
-          x.font = { size: 10, color: { argb: argb(TONE_INK[n.n] ?? INK) }, ...(url ? { underline: true } : {}) };
+          const r = this.row++, x = this.ws.getCell(r, 1), text = `• ${n.t}`;
+          const inside = n.h ? this.book.inside(n.h) : null, url = n.h && !inside ? `${this.book.base}${n.h}` : null;
+          x.value = url ? { text, hyperlink: url } : text;
+          if (inside) this.book.drills.push({ ws: this.ws, r, col: 1, v: text, t: text, ...inside });
+          x.font = { size: 10, color: { argb: argb(TONE_INK[n.n] ?? INK) }, ...(url || inside ? { underline: true } : {}) };
         }
         this.row++;
         return;

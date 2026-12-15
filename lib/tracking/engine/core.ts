@@ -268,7 +268,8 @@ function computeAll(inp: TrackInputs) {
     depts: deptCells,
     machines: machineCells.map(function (m) { return m.cell; }),
     records: srcDeptRecords().concat(machineCells.flatMap(function ({ cell: c, rows }) {
-      const title = c.stage + '  ·  ' + c.machine + '  ·  ' + c.line + '  ·  ' + (c.mo || c.fgBom) + '  ·  ' + c.part + (c.parts && c.parts !== 'whole' ? '  ·  ' + c.parts : '');
+      // every part of the row's key, so two rows never share a title (the Sources page and the Excel links pick rows by it)
+      const title = [c.stage, c.machine, c.line, c.fgBom, c.mo, c.part, c.parts !== 'whole' ? c.parts : ''].filter(Boolean).join('  ·  ');
       return rows.map(function (i) { return srcRecordOf(i, 'machine', c.key, title); });
     })),
     mtrWeek: mtrWeek(),

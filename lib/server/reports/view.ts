@@ -100,16 +100,17 @@ async function rowsOf(q: Query, a: ReportArgs, now: Date): Promise<Row[]> {
 
 export interface SectionView { title?: string; note?: string; span?: number; cols?: number; id?: string; views: BlockView[]; failed: string[] }
 
-/** One section's views: its blocks' sources loaded (a failed one named, its blocks empty) and run. */
+/** One section's views: its blocks' sources loaded (a failed one named, its blocks empty) and run. A section whose
+ *  every source failed has no blocks: an empty block's text ("nothing to correct") never stands beside the failure. */
 export async function sectionView(s: SectionSpec, at: string, a: ReportArgs, ctx: Ctx, now = new Date()): Promise<SectionView> {
   const queries = s.blocks.flatMap(queriesOf);
   const failed = new Set<string>();
   const loaded = new Map<Query, Row[]>();
   await Promise.all(queries.map(async (q) => {
-    const rows = await rowsOf(q, a, now).catch(() => { failed.add(sourceOf(q.source)?.title ?? q.source); return [] as Row[]; });
-    loaded.set(q, a.line ? rows.filter((r) => isEmpty(r.line) || r.line === a.line) : rows); // a plant-wide row (no line) stays
+    const rows = await rowsOf(q, a, now).catch(() => { failed.add(sourceOf(q.source)?.title ?? q.source); return null; });
+    if (rows) loaded.set(q, a.line ? rows.filter((r) => isEmpty(r.line) || r.line === a.line) : rows); // a plant-wide row (no line) stays
   }));
-  const views = s.blocks.flatMap((b, i) => blockViews(b, (q) => loaded.get(q) ?? [], ctx, `${at}-${i + 1}`));
+  const views = queries.length && !loaded.size ? [] : s.blocks.flatMap((b, i) => blockViews(b, (q) => loaded.get(q) ?? [], ctx, `${at}-${i + 1}`));
   return { ...(s.title ? { title: fill(s.title, {}, ctx) } : {}), ...(s.note ? { note: fill(s.note, {}, ctx) } : {}), ...(s.span ? { span: s.span } : {}), ...(s.cols ? { cols: s.cols } : {}), ...(s.id ? { id: s.id } : {}), views, failed: [...failed] };
 }
 

@@ -216,11 +216,14 @@ async function departments(a: SourceArgs): Promise<Row[]> {
   const r = await dayResult(a);
   if (!r) return [];
   const title = titlesOf(r.production.records);
-  return r.production.depts.map((d) => ({
-    line: DASH_LINE[d.group], lineName: lineName(DASH_LINE[d.group]), dept: d.dept, stage: d.stage, component: d.component, label: d.label,
-    units: d.units, pieces: d.pieces || null, shown: d.shown, shownFormat: typeof d.shown === "number" ? "int" : "text", target: d.target, achieved: d.achieved,
-    fig: d.fig || null, figTitle: title.get(d.fig) ?? null, behind: d.fig ? "records" : d.stage === "Delivery" && d.shown !== null ? "mtr" : null,
-  }));
+  return r.production.depts.map((d) => {
+    const figTitle = (d.fig && title.get(d.fig)) || null; // a figure opens its paper rows only when it has some
+    return {
+      line: DASH_LINE[d.group], lineName: lineName(DASH_LINE[d.group]), dept: d.dept, stage: d.stage, component: d.component, label: d.label,
+      units: d.units, pieces: d.pieces || null, shown: d.shown, shownFormat: typeof d.shown === "number" ? "int" : "text", target: d.target, achieved: d.achieved,
+      fig: d.fig || null, figTitle, behind: figTitle ? "records" : d.stage === "Delivery" && d.shown !== null ? "mtr" : null,
+    };
+  });
 }
 
 const AREA_NAME = { TR: "Transformers", LV: "LV panels & meter boxes" } as const;
@@ -272,17 +275,20 @@ async function checks(a: SourceArgs): Promise<Row[]> {
     papersOfDay(a.day).catch(() => null),
     noAttendanceOfDay(a.day, a.shift === "full" ? undefined : SHIFT_WORD[a.shift]).catch(() => []),
     dataQuality(a.now).catch(() => null),
-    prisma.lineTarget.findMany({ select: { line: true, perDay: true } }),
+    prisma.lineTarget.findMany({ select: { line: true, perDay: true } }).catch(() => null),
   ]) : [null, [], null, []] as const;
   const rows = ok ? reportRows(managementReport(whole!.out)) : [];
-  const withTarget = new Set(targets.filter((t) => (t.perDay ?? 0) > 0).map((t) => t.line.trim().toUpperCase()));
-  const noTarget = [...new Set(rows.filter((r) => r.status !== "Completed" && r.sub).map((r) => r.sub.trim().toUpperCase()))].filter((l) => !withTarget.has(l)).sort();
+  const withTarget = new Set((targets ?? []).filter((t) => (t.perDay ?? 0) > 0).map((t) => t.line.trim().toUpperCase()));
+  const noTarget = !targets ? [] : [...new Set(rows.filter((r) => r.status !== "Completed" && r.sub).map((r) => r.sub.trim().toUpperCase()))].filter((l) => !withTarget.has(l)).sort();
   const ready = reportReadiness({
     day: a.day, ranDay: ok ? a.day : null, failedChecks: ok ? whole!.out.result!.checks.filter((c) => !c.ok) : [],
-    papers: chips ? papersOfDayOf(a.day, chips) : null, noAttendance: noAtt, quality, rows, noTarget,
+    // a shift's report counts that shift's papers only (the other shift's chip = expected none)
+    papers: chips ? papersOfDayOf(a.day, a.shift === "full" ? chips : chips.map((c) => ({ ...c, [a.shift === "day" ? "night" : "day"]: "none" as const }))) : null,
+    noAttendance: noAtt, quality, rows, noTarget,
     ordersHref: `/reports/dashboard?${new URLSearchParams({ day: a.day, status: "Delayed" })}#orders`,
   });
   if (ok && !quality) ready.items.push({ level: "review", source: "Data quality", count: 1, what: "The data checks could not be read: look at Log › Data quality", href: "/log/quality" });
+  if (ok && !targets) ready.items.push({ level: "review", source: "Targets", count: 1, what: "The daily targets could not be read: look at Factory settings", href: "/admin/library?table=lineTargets" });
   return ready.items.map((i) => ({ level: i.level === "blocked" ? "Blocked" : "Needs review", source: i.source, count: i.count, what: i.what, href: i.href }));
 }
 

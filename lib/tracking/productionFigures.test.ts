@@ -32,6 +32,8 @@ describe("production report figures (#802)", () => {
     // every figure with paper rows behind it has them in the records
     const figs = new Set(records.map((x) => x.fig));
     for (const d of depts) if (d.fig) expect(figs.has(d.fig)).toBe(true);
+    // a title names one figure (the Sources page and the Excel links pick rows by it)
+    expect(new Set(records.map((x) => `${x.fig}|${x.title}`)).size).toBe(new Set(records.map((x) => x.title)).size);
 
     // Machine Logs: one typed row per machine row of the grid, the same pieces by shift
     const mc = out.mc.rows.filter((r) => /^[PQ]$/i.test(tagOf(r))); // p / q: the banded shade
