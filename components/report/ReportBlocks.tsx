@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ComponentType, CSSProperties, ReactNode } from "react";
-import { AlertTriangle, CheckCircle2, ChevronRight, ClipboardList, Clock, Cog, Info, ShieldCheck, Target, Truck, Users, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, Clock, Cog, Info, Minus, ShieldCheck, Target, Truck, Users, XCircle } from "lucide-react";
 import { Badge, type BadgeTone } from "@/components/Badge";
 import { Kpi, KpiStrip } from "@/components/primitives";
 import { Meter } from "@/components/Meter";
@@ -12,6 +12,7 @@ import type { BlockView, CardView, CellTone, NoteView, TileView } from "@/lib/do
 import type { TileIcon } from "@/lib/domain/reports/spec";
 import { accentColor, lineColor, lineInk, toneClass } from "./ReportCell";
 import { ReportTable } from "./ReportTable";
+import { ReportTree } from "./ReportTree";
 
 // A report section's blocks on screen (ADR 0107): display only, every word and link the runner's
 // (lib/domain/reports/run.ts). The look is the Dashboard's (globals.css dash-*), so a report reads as the app does.
@@ -32,6 +33,10 @@ function Tile({ t }: { t: TileView }) {
         {t.sub && <div className="mt-1 text-label text-muted tabnum">{t.sub}</div>}
         {t.alert && <div className="mt-1 flex items-start gap-1 text-label font-semibold text-bad-fg">
           <AlertTriangle size={12} aria-hidden className="mt-px shrink-0" />{t.alert}
+        </div>}
+        {t.d && <div className={`report-delta ${toneClass(t.d.n) || "text-muted"}`} title={t.d.label}>
+          {t.d.way > 0 ? <ArrowUpRight size={13} aria-hidden /> : t.d.way < 0 ? <ArrowDownRight size={13} aria-hidden /> : <Minus size={13} aria-hidden />}
+          <span className="tabnum">{t.d.t}</span><span className="font-normal text-muted">{t.d.label}</span>
         </div>}
       </Kpi>
     </Go>
@@ -143,6 +148,8 @@ export function BlockBody({ v, day, canNote }: { v: BlockView; day: string; canN
       return <p className="text-sm whitespace-pre-line" dir="auto">{v.t}</p>;
     case "table":
       return <ReportTable view={v} day={day} canNote={canNote} />;
+    case "tree":
+      return <ReportTree view={v} />;
     case "chart":
       return v.charts.length ? <>{v.charts.map((c, i) => <div key={i} className="min-w-0" id={i ? undefined : v.id}><ReportChart chart={c} colors={v.colors} /></div>)}</>
         : <TableEmpty framed title={v.empty} />;

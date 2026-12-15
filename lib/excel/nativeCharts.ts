@@ -3,9 +3,10 @@ import JSZip from "jszip";
 // Excel's own charts in a file ExcelJS wrote (ADR 0107, #802; Beda 15-12: "real Excel charts"). ExcelJS writes no chart,
 // so each one is added to the package after it: its chart part (DrawingML), a drawing per sheet that places it over the
 // cells, and their relationships and content types. A chart reads its figures from the cells written beside it, so a
-// change in a cell redraws it in Excel. Bar, line, area, bar + line (combo) and pie; the other forms go as their table.
+// change in a cell redraws it in Excel. Bar, line, area, bar + line (combo), pie and doughnut, scatter and radar; a funnel
+// and a waterfall are bars laid out for it by the writer (#828); the other forms go as their table.
 
-export type NativeForm = "bar" | "line" | "area" | "combo" | "pie";
+export type NativeForm = "bar" | "line" | "area" | "combo" | "pie" | "doughnut" | "scatter" | "radar";
 export interface NativeSeries {
   /** The column holding the series (letters, e.g. "C") and its name's cell row. */
   col: string;
@@ -14,6 +15,10 @@ export interface NativeSeries {
   kind: "bar" | "line" | "area";
   color: string; // RRGGBB
   dashed?: boolean;
+  /** Drawn as nothing (a waterfall's base under its steps). */
+  hidden?: boolean;
+  /** A scatter's x values: their column (the series' own column holds its y). */
+  xCol?: string;
 }
 export interface NativeChart {
   form: NativeForm;
@@ -26,6 +31,10 @@ export interface NativeChart {
   labels?: boolean;
   /** The values' Excel number format (axis and labels); "#,##0" when none. */
   numFmt?: string;
+  /** A pie's or doughnut's slice colours, in order (RRGGBB). */
+  colors?: string[];
+  /** The bars' gap, in % of a bar (70 when none). */
+  gap?: number;
   /** Where it sits: its top-left cell (0-based column and row) and its size in cells. */
   at: { col: number; row: number; cols: number; rows: number };
 }
@@ -46,8 +55,9 @@ const AX_CAT = 500001, AX_VAL = 500002;
 function seriesXml(c: NativeChart, sheet: string, s: NativeSeries, i: number): string {
   const head = `<c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:strRef><c:f>${ref(sheet, s.col, s.nameRow)}</c:f></c:strRef></c:tx>`;
   const data = `<c:cat><c:strRef><c:f>${ref(sheet, c.catCol, c.from, c.to)}</c:f></c:strRef></c:cat><c:val><c:numRef><c:f>${ref(sheet, s.col, c.from, c.to)}</c:f></c:numRef></c:val>`;
-  const labels = !!c.labels && !s.dashed;
-  if (s.kind === "bar") return `<c:ser>${head}${fill(s.color)}<c:invertIfNegative val="0"/>${dLbls(labels && !c.stacked, c.numFmt ?? "#,##0", c.stacked ? undefined : "outEnd")}${data}</c:ser>`;
+  const labels = !!c.labels && !s.dashed && !s.hidden;
+  if (s.hidden) return `<c:ser>${head}<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr><c:invertIfNegative val="0"/>${data}</c:ser>`;
+  if (s.kind === "bar") return `<c:ser>${head}${fill(s.color)}<c:invertIfNegative val="0"/>${dLbls(labels && (!c.stacked || c.series.some((x) => x.hidden)), c.numFmt ?? "#,##0", c.stacked ? undefined : "outEnd")}${data}</c:ser>`;
   if (s.kind === "area") return `<c:ser>${head}${fill(s.color)}${data}</c:ser>`;
   return `<c:ser>${head}${stroke(s.color, s.dashed)}<c:marker><c:symbol val="${s.dashed ? "none" : "circle"}"/>${s.dashed ? "" : `<c:size val="5"/>${fill(s.color)}`}</c:marker>${dLbls(labels, c.numFmt ?? "#,##0", "t")}${data}<c:smooth val="0"/></c:ser>`;
 }
@@ -56,27 +66,45 @@ const axes = (horizontal: boolean, fmt: string) =>
   `<c:catAx><c:axId val="${AX_CAT}"/><c:scaling><c:orientation val="${horizontal ? "maxMin" : "minMax"}"/></c:scaling><c:delete val="0"/><c:axPos val="${horizontal ? "l" : "b"}"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="9CA3AF"/></a:solidFill></a:ln></c:spPr>${txt(900, false)}<c:crossAx val="${AX_VAL}"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`
   + `<c:valAx><c:axId val="${AX_VAL}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${horizontal ? "b" : "l"}"/><c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E5E7EB"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="${esc(fmt)}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${txt(900, false)}<c:crossAx val="${AX_CAT}"/><c:crosses val="${horizontal ? "max" : "autoZero"}"/><c:crossBetween val="between"/></c:valAx>`;
 
+const AX_X = 500003;
+/** A value axis (a scatter's two, a radar's one). */
+const valAx = (id: number, cross: number, pos: string, fmt: string, grid = true) =>
+  `<c:valAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>${grid ? '<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E5E7EB"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>' : ""}<c:numFmt formatCode="${esc(fmt)}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="9CA3AF"/></a:solidFill></a:ln></c:spPr>${txt(900, false)}<c:crossAx val="${cross}"/><c:crosses val="autoZero"/><c:crossBetween val="midCat"/></c:valAx>`;
+
 /** One chart's part. */
 export function chartXml(c: NativeChart, sheet: string): string {
   const grouping = c.stacked === "percent" ? "percentStacked" : c.stacked ? "stacked" : "clustered";
+  const fmt = c.numFmt ?? "#,##0";
   let plot: string;
-  if (c.form === "pie") {
+  if (c.form === "scatter") {
+    plot = `<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${c.series.map((s, i) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:strRef><c:f>${ref(sheet, s.col, s.nameRow)}</c:f></c:strRef></c:tx><c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr><c:marker><c:symbol val="circle"/><c:size val="7"/>${fill(s.color)}</c:marker>`
+      + `<c:xVal><c:numRef><c:f>${ref(sheet, s.xCol ?? c.catCol, c.from, c.to)}</c:f></c:numRef></c:xVal><c:yVal><c:numRef><c:f>${ref(sheet, s.col, c.from, c.to)}</c:f></c:numRef></c:yVal><c:smooth val="0"/></c:ser>`).join("")}`
+      + `<c:axId val="${AX_X}"/><c:axId val="${AX_VAL}"/></c:scatterChart>${valAx(AX_X, AX_VAL, "b", fmt, false)}${valAx(AX_VAL, AX_X, "l", fmt)}`;
+  } else if (c.form === "radar") {
+    plot = `<c:radarChart><c:radarStyle val="marker"/><c:varyColors val="0"/>${c.series.map((s, i) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:strRef><c:f>${ref(sheet, s.col, s.nameRow)}</c:f></c:strRef></c:tx>${stroke(s.color, s.dashed)}<c:marker><c:symbol val="circle"/><c:size val="5"/>${fill(s.color)}</c:marker>`
+      + `<c:cat><c:strRef><c:f>${ref(sheet, c.catCol, c.from, c.to)}</c:f></c:strRef></c:cat><c:val><c:numRef><c:f>${ref(sheet, s.col, c.from, c.to)}</c:f></c:numRef></c:val></c:ser>`).join("")}`
+      + `<c:axId val="${AX_CAT}"/><c:axId val="${AX_VAL}"/></c:radarChart>`
+      + `<c:catAx><c:axId val="${AX_CAT}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E5E7EB"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${txt(900, false)}<c:crossAx val="${AX_VAL}"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`
+      + valAx(AX_VAL, AX_CAT, "l", fmt).replace('<c:crossBetween val="midCat"/>', '<c:crossBetween val="between"/>');
+  } else if (c.form === "pie" || c.form === "doughnut") {
     const s = c.series[0];
-    plot = `<c:pieChart><c:varyColors val="1"/><c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:strRef><c:f>${ref(sheet, s.col, s.nameRow)}</c:f></c:strRef></c:tx>`
+    const pts = (c.colors ?? []).map((col, i) => `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/><c:spPr><a:solidFill><a:srgbClr val="${col}"/></a:solidFill><a:ln w="19050"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:dPt>`).join("");
+    const tag = c.form === "doughnut" ? "doughnutChart" : "pieChart";
+    plot = `<c:${tag}><c:varyColors val="1"/><c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:strRef><c:f>${ref(sheet, s.col, s.nameRow)}</c:f></c:strRef></c:tx>${pts}`
       + `<c:dLbls><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${txt(900, true)}<c:dLblPos val="bestFit"/><c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="1"/><c:showSerName val="0"/><c:showPercent val="1"/><c:showBubbleSize val="0"/><c:showLeaderLines val="1"/></c:dLbls>`
-      + `<c:cat><c:strRef><c:f>${ref(sheet, c.catCol, c.from, c.to)}</c:f></c:strRef></c:cat><c:val><c:numRef><c:f>${ref(sheet, s.col, c.from, c.to)}</c:f></c:numRef></c:val></c:ser><c:firstSliceAng val="0"/></c:pieChart>`;
+      + `<c:cat><c:strRef><c:f>${ref(sheet, c.catCol, c.from, c.to)}</c:f></c:strRef></c:cat><c:val><c:numRef><c:f>${ref(sheet, s.col, c.from, c.to)}</c:f></c:numRef></c:val></c:ser><c:firstSliceAng val="0"/>${c.form === "doughnut" ? '<c:holeSize val="58"/>' : ""}</c:${tag}>`;
   } else {
     const bars = c.series.map((s, i) => [s, i] as const).filter(([s]) => s.kind === "bar");
     const lines = c.series.map((s, i) => [s, i] as const).filter(([s]) => s.kind === "line");
     const areas = c.series.map((s, i) => [s, i] as const).filter(([s]) => s.kind === "area");
     const ids = `<c:axId val="${AX_CAT}"/><c:axId val="${AX_VAL}"/>`;
     plot = (areas.length ? `<c:areaChart><c:grouping val="${c.stacked === "percent" ? "percentStacked" : c.stacked ? "stacked" : "standard"}"/><c:varyColors val="0"/>${areas.map(([s, i]) => seriesXml(c, sheet, s, i)).join("")}${ids}</c:areaChart>` : "")
-      + (bars.length ? `<c:barChart><c:barDir val="${c.horizontal ? "bar" : "col"}"/><c:grouping val="${grouping}"/><c:varyColors val="0"/>${bars.map(([s, i]) => seriesXml(c, sheet, s, i)).join("")}<c:gapWidth val="70"/>${c.stacked ? '<c:overlap val="100"/>' : '<c:overlap val="-10"/>'}${ids}</c:barChart>` : "")
+      + (bars.length ? `<c:barChart><c:barDir val="${c.horizontal ? "bar" : "col"}"/><c:grouping val="${grouping}"/><c:varyColors val="0"/>${bars.map(([s, i]) => seriesXml(c, sheet, s, i)).join("")}<c:gapWidth val="${c.gap ?? 70}"/>${c.stacked ? '<c:overlap val="100"/>' : '<c:overlap val="-10"/>'}${ids}</c:barChart>` : "")
       + (lines.length ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${lines.map(([s, i]) => seriesXml(c, sheet, s, i)).join("")}<c:marker val="1"/>${ids}</c:lineChart>` : "")
       + axes(!!c.horizontal && !lines.length && !areas.length, c.stacked === "percent" ? "0%" : c.numFmt ?? "#,##0");
   }
   const title = `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1200" b="1"/></a:pPr><a:r><a:rPr lang="en-US" sz="1200" b="1"><a:solidFill><a:srgbClr val="111827"/></a:solidFill></a:rPr><a:t>${esc(c.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
-  const legend = c.series.length > 1 || c.form === "pie" ? `<c:legend><c:legendPos val="b"/><c:overlay val="0"/>${txt(900, false)}</c:legend>` : "";
+  const legend = c.series.filter((x) => !x.hidden).length > 1 || c.form === "pie" || c.form === "doughnut" ? `<c:legend><c:legendPos val="b"/><c:overlay val="0"/>${txt(900, false)}</c:legend>` : "";
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace ${NS}><c:roundedCorners val="0"/><c:chart>${title}<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>${plot}</c:plotArea>${legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart><c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="E5E7EB"/></a:solidFill></a:ln></c:spPr></c:chartSpace>`;
 }
 
