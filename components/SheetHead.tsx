@@ -94,8 +94,10 @@ export function useSheet<T>(all: readonly T[], cols: SheetCols<T>, table?: ViewT
   return { rows, all, state, ctx, active, filtered, emptied: filtered && all.length > 0 && rows.length === 0, clear, views, view, pickView };
 }
 
+/** The filters as one text, each column's values in order (ticked by hand, a saved view's values come in any order). */
+const filtersText = (f: SheetState["filters"]) => JSON.stringify(Object.entries(f).map(([c, v]) => [c, [...v].sort()]).sort());
 const sameState = (a: SheetState, b: SheetState) =>
-  a.sort?.col === b.sort?.col && a.sort?.dir === b.sort?.dir && JSON.stringify(Object.entries(a.filters).sort()) === JSON.stringify(Object.entries(b.filters).sort());
+  a.sort?.col === b.sort?.col && a.sort?.dir === b.sort?.dir && filtersText(a.filters) === filtersText(b.filters);
 
 /** Puts a sheet's context around a table whose heads carry `col`. TableFrame
  *  does this itself when handed the sheet; this is for a table outside one. */
