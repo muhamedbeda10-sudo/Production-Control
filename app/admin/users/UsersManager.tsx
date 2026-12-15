@@ -445,8 +445,8 @@ export function UsersManager({ users, myId }: { users: Row[]; myId: number }) {
 function AccountsTable({ users, myId }: { users: Row[]; myId: number }) {
   const sheet = useSheet(users, USER_COLS, "users");
   return (
-    <TableFrame sheet={sheet}>
-        <table className="table-cards w-full min-w-[960px]">
+    <TableFrame card sheet={sheet}>
+        <table className="table-cards log-table w-full min-w-[960px]">
           <thead>
             <tr>
               <th className="text-start ps-4">Person<SheetButton col="person" name="Person" /></th>
