@@ -4,8 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-### Added
-- Reports read every app screen and work like a BI tool, set in the definition through the API with no release (Beda 15-12, #832): new sources = the Plan Tracker's grid and the Parts window per MO, orders at risk, work that stopped, work in progress by age, finished not on the MTR, the kits, Machine output and the MTR allocation; a tile's small line of its last days (sparkline; a line of bars in Excel); a heat map over a pivot (one Excel colour scale); tapping a chart's bar or a cell filters the whole report (cross-filtering; tap again to clear); Saved views beside the filters; send times for a report's Excel file, read by Hermes (`get_report_schedules`). The production report gets a Plan Tracker page (units left at each stage per MO, by line, and the watches) through the API after the release.
+## 2026-12-15 evening (dev `d5ac856`: Orders and Capacity removed, dead code removed, one filter bar and a flat menu)
+
+Deploy notes: two drop migrations (#838 `20270112090000_drop_capacity`, #837 `20270112100000_drop_removed_feature_tables`): a VPS snapshot before the merge. No engine change.
 
 ### Changed
 - One page layout on every screen (#842, Beda 15-12): the top bar names the screen with its actions (Updated, Excel, PDF) on the right, the filters are its second row (in sight while scrolling), the tabs are underlined under them; the date is one `‹ Mon 14 Dec ›` control whose panel holds the quick picks and the timeline (no "Last recorded day" on the button); shift and line are switches (Reports, Log); a phone's filters open in a sheet from the bottom; the day or period picked goes with the menu's links. The sidebar is flat: Reports, Plan Tracker, Log (its six views under it), Setup at the bottom; the phone bar is Reports · Plan Tracker · Log · More.
@@ -14,6 +15,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The Orders Registry and Capacity screens left the app**, Beda 15-12 (#838, ADR 0111): plan files, orders (one by hand, corrected, cancelled, moved) and the TR weekly plan come in only through the API's cards and are followed on the Plan Tracker; `get_orders` with no MO lists a line's whole order list (by plan month). Capacity went whole: its screen, `get_capacity_day` / `simulate_order_load`, key `capacity.manage`, its tables and the fin rates. The menu's Planning section is gone (phone bar: Tracking · More); `/orders`, `/capacity` and `/import` open the Plan Tracker.
   Deploy notes: migration `20270112090000_drop_capacity` drops `CapItem`, `CapStep`, `CapLabour`, `CapScenario`, `LibFinRate` and five `Machine` columns (approved-destructive, #838): a database backup before the merge into `master`. Engine figures unchanged (the screen lock loses only its Orders rows).
 - Dead code and unused things, Beda 15-12 (#837): the chat's leftover components (answer markdown, its tables, print, the floating dock), the inbox's page, push sender and sign-out unsubscribe, the recording slot, the old Paste production box and their tests; helpers no screen calls any more; 240 CSS rules of removed screens; the packages `react-markdown`, `remark-gfm`, `web-push` (111 packages with their dependencies). Migration `20270112100000_drop_removed_feature_tables` (approved-destructive, backup first) drops the empty tables of removed features (the Material tab's seven, drawing marks, worklists, machine board jobs and sheet cuts, old department hours, inbox and push) and ten `Settings` columns nothing reads. Shifts › History deletes a day's machine stops only (the old daily totals are gone).
+
+## 2026-12-15 afternoon (#832 alone onto master: every app screen in Reports, sparklines, heat maps, cross-filtering, saved views, send times)
+
+Deploy notes: no migration, no engine change. Only #832 (PR 843) is released: dev's Capacity / Orders removal (#838, a drop migration) waits for Beda's OK. After the deploy the production report's new pages go in through the API (`propose_report`).
+
+### Added
+- Reports read every app screen and work like a BI tool, set in the definition through the API with no release (Beda 15-12, #832): new sources = the Plan Tracker's grid and the Parts window per MO, orders at risk, work that stopped, work in progress by age, finished not on the MTR, the kits, Machine output and the MTR allocation; a tile's small line of its last days (sparkline; a line of bars in Excel); a heat map over a pivot (one Excel colour scale); tapping a chart's bar or a cell filters the whole report (cross-filtering; tap again to clear); Saved views beside the filters; send times for a report's Excel file, read by Hermes (`get_report_schedules`). The production report gets a Plan Tracker page (units left at each stage per MO, by line, and the watches) through the API after the release.
 
 ## 2026-12-15 afternoon, 14:57 Riyadh (master `705f9ea`, dev `37f1d8d`: Log without repetition)
 
