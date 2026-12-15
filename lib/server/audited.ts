@@ -17,9 +17,6 @@ export const AUDITED_BY_HAND = {
   TrackRecording: ["TrackRecording"],
   /** An API token made or revoked (ADR 0076): not its last use, which moves every minute it is used. */
   ApiToken: ["ApiToken"],
-  /** A report copy exported (#784, ADR 0102): who, the report, its scope, the data version, the review shown and the
-   *  note. Not its making or its file being dropped: a preview, made and cleared by the hour. */
-  ReportCopy: ["ReportCopy"],
   /** A report's Excel file made (ADR 0107, #802): who, the report, its filters and the data version. No table: the file
    *  is made on asking and not kept. */
   ReportExport: [],

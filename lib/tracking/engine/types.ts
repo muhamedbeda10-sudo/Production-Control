@@ -206,7 +206,7 @@ export interface Dash { top: string; blocks: DashBlock[]; raw: DashRaw }
 /** One recorded day's Dashboard numbers (the month view and the day chain read them). */
 export interface DayRaw { rd: number; raw: DashRaw }
 /** Machine Logs: one machine x line x FG x MO x part # group of the report day, pieces per shift. */
-export interface McRow { line: Cell; fg: string; ref: string; part: Cell; pl: string; q: number[]; note: string[] }
+export interface McRow { line: Cell; fg: string; ref: string; part: Cell; pl: string; q: number[]; note: string[]; rows: number[] }
 /** Weekly plan vs supplied: one project + component + BoM of the weekly sheet in force, and what the MTR filled. */
 export interface WeekSlot { soi: string; g: string; mo: string[]; bom: string[]; q: number; later: number; got: number; days: number[]; bal: string[] }
 /** The same per MO (one row of the table), products as columns. */

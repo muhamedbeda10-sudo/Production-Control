@@ -99,6 +99,42 @@ export interface TrackingResult {
   dashboard: DashboardResult;
   papers: PaperGaps;
   checks: ConsistencyCheck[];
+  production: ProductionReportFigures;
+}
+
+/** The production report's figures of the report day (+ shift) by name (#802, ADR 0107): what its Daily Report, Machine
+ *  Logs, MTR and Sources pages read. Made with the report grids, from the same values (each cell of a grid once). */
+export interface ProductionReportFigures {
+  /** The Daily Report's department tables, one cell per department x component of each line group (TX; USS + PSS; MB). */
+  depts: DeptCell[];
+  /** Machine Logs: what each machine made on the day by shift, down to the part #. */
+  machines: MachineCell[];
+  /** The Log rows behind each department cell and each machine row (the Sources tab's blocks), one per figure. */
+  records: SourceRecord[];
+  /** The weekly sheet in force against the MTR (the MTR tab's WEEK PLAN vs SUPPLIED); null without a weekly sheet. */
+  mtrWeek: MtrWeek | null;
+}
+/** One cell of a department table: whole units, the pieces that made no whole unit, the cell as shown ("21 units + 54
+ *  pcs"; null where the component has no such stage), the line's target a day, the department's achievement (its row's)
+ *  and the key of its Sources block ('' when no record is behind it: Delivery reads the MTR). */
+export interface DeptCell {
+  group: DashLine; dept: string; stage: string; component: string; label: string;
+  units: number | null; pieces: number; shown: number | string | null; target: number | null; achieved: number | null; fig: string;
+}
+/** One machine x line x FG / BoM x MO x part # row of Machine Logs: pieces per shift, the key of its records. */
+export interface MachineCell { stage: string; machine: string; line: string; fgBom: string; mo: string; part: string; parts: string; day: number; night: number; key: string }
+/** One Log row behind a figure (`kind` dept = a department cell `fig`, machine = a Machine Logs row): its paper's fields,
+ *  its pieces (qty x Parts #) and whether the engine counted it. */
+export interface SourceRecord {
+  kind: "dept" | "machine"; fig: string; title: string; logRow: number;
+  shift: string; stage: string; machine: string; mo: string; kva: string; fgBom: string; partsNo: string; part: string; parts: string;
+  qty: number | null; pieces: number; counted: string;
+}
+/** WEEK nn PLAN vs SUPPLIED: the weekly sheet in force from its first day to the report day against the MTR. */
+export interface MtrWeek { week: number; from: string; to: string; gap: number; rows: MtrWeekRow[] }
+export interface MtrWeekRow {
+  soi: string; mo: string; mos: number; bom: string; due: number; supplied: number; gap: number; status: string; dueIn: string;
+  comps: { component: string; label: string; due: number; supplied: number }[];
 }
 
 export interface TrackingResultOfDeps {
@@ -116,6 +152,7 @@ export interface TrackingResultOfDeps {
   txStatus: Record<number, string>;
   /** The run's routing (ADR 0097): which components pass Shot Blasting. */
   routing: Routing;
+  production: ProductionReportFigures;
 }
 
 const txt = (c: Value) => (c === undefined || c === null ? "" : String(c).trim());
@@ -190,7 +227,7 @@ function orderLines<T extends PlanOrderLine>(ctx: TrackingResultOfDeps, line: Li
 
 /** The run's result by name. */
 export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
-  const { attendance, check, dashboard, inp, logIJ, logPlaced, orders, paperGaps, routing, txStatus } = ctx;
+  const { attendance, check, dashboard, inp, logIJ, logPlaced, orders, paperGaps, production, routing, txStatus } = ctx;
   const TX = orderLines<TxOrderLine>(ctx, "TX", (row, r) => {
     const h = txPlanRow(row);
     return { line: "TX", mo: h.mo, bom: h.bom, fg: h.fg, soi: h.soi, month: h.month, qty: h.qty, urgent: h.urgent, customer: h.customer,
@@ -209,5 +246,6 @@ export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
     dashboard,
     papers: paperGaps,
     checks: check.map(([name, status, what]) => ({ name: txt(name), ok: status === "OK", what: txt(what) })),
+    production,
   };
 }

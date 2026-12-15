@@ -2,52 +2,38 @@ import "server-only";
 import type { User } from "@prisma/client";
 import { forbiddenText, userCan } from "@/lib/server/access";
 import { extraWorkOf, reportWorkbook } from "@/lib/server/tracking";
-import { managementWorkbook } from "@/lib/server/managementReport";
 import { XLSX_TYPE } from "@/lib/excel/workbook";
 import { timed } from "@/lib/server/timing";
 import { withSheet } from "@/lib/tracking/xlsxFirstSheet";
 import { extraWorkSheet } from "@/lib/tracking/extraWork";
 import { formatDayShort } from "@/lib/domain/format";
-import { REPORT_KINDS, isReportKind, type ReportFileMade, type ReportKind, type ReportRange } from "@/lib/domain/reportCopy";
 
-// The report's Excel files, one way for the screens and the API (#604, ADR 0076): the production report (the sheet's
-// own file, lib/tracking/excelReport.ts) and the Management report (#511), each gated by report.read, built by its one
-// builder. The screens get a file only through a report copy, previewed first (lib/server/reportCopies.ts, ADR 0102);
-// `GET /api/v1/reports/<kind>.xlsx` gives the same builder's bytes to the API's programs.
+// The old production report file (the sheet's own file, lib/tracking/excelReport.ts) through the API only (#604, ADR
+// 0076): `GET /api/v1/reports/daily.xlsx`, gated by report.read. Reports' own production report replaces it (#802, ADR
+// 0107); this one goes once Beda approves the new one. A report on Reports leaves through lib/server/reports/export.ts.
 
-export const REPORT_FILES = REPORT_KINDS;
-export type ReportFile = ReportKind;
-export const isReportFile = isReportKind;
+export const REPORT_FILES = ["daily"] as const;
+export type ReportFile = (typeof REPORT_FILES)[number];
+export const isReportFile = (v: unknown): v is ReportFile => typeof v === "string" && (REPORT_FILES as readonly string[]).includes(v);
 
-/** The production report file (the Dashboard's Excel, the one management gets; Beda 14-12) with the extra work of the
- *  days it holds last (ADR 0090); that failing leaves the file without it, and says so. No KPIs sheet (Beda 15-12, #792:
- *  the KPIs stay on the Management report and its file). `range` "day": the report day alone (#785). */
-async function dailyFile(day: string | null, range: ReportRange = "month"): Promise<ReportFileMade | null> {
-  const file = await reportWorkbook(day, range);
+/** A report's file: its name and bytes. */
+export interface ReportFileMade { name: string; bytes: Uint8Array }
+
+/** The production report file of the month of `day` (none: the newest recorded day) with the extra work of the days it
+ *  holds last (ADR 0090); that failing leaves the file without it. */
+async function dailyFile(day: string | null): Promise<ReportFileMade | null> {
+  const file = await reportWorkbook(day);
   if (!file) return null;
-  const sheetsFailed: ReportFileMade["sheetsFailed"] = [];
-  const from = range === "day" ? file.day : `${file.day.slice(0, 7)}-01`;
+  const from = `${file.day.slice(0, 7)}-01`;
   const bytes = await extraWorkOf(from, file.day).then((rows) => withSheet(file.bytes, extraWorkSheet(rows, `${formatDayShort(from)} to ${formatDayShort(file.day)} · TR, LV, MB`), "last"))
-    .catch((e) => { console.error("report file: the extra work failed", e); sheetsFailed.push({ name: "Extra work", essential: false }); return file.bytes; });
-  return {
-    name: file.name, bytes, day: file.day, dataAt: file.dataAt, sheetsFailed,
-    failedChecks: file.checkFailed ? [{ name: "Report file check", what: "A day x shift of the file, or the day chain, failed the engine's consistency check" }] : [],
-    partial: file.days.in < file.days.of ? `The file holds ${file.days.in} of the month's ${file.days.of} recorded days (the time limit of one file)` : null,
-    dayGaps: file.dayGaps,
-  };
+    .catch((e) => { console.error("report file: the extra work failed", e); return file.bytes; });
+  return { name: file.name, bytes };
 }
-
-/** Each report's builder: the file as of `day` (none: the newest recorded day), or null with no data. `range` is the
- *  production report's (the Management report is one day). */
-export const REPORT_BUILD: Record<ReportKind, (day: string | null, range?: ReportRange) => Promise<ReportFileMade | null>> = {
-  daily: dailyFile,
-  management: (day) => managementWorkbook(day),
-};
 
 const text = (body: string, status: number) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
 
-/** The file as a download (the API's: it reads files directly). */
-export const fileResponse = (file: Pick<ReportFileMade, "name" | "bytes">) => new Response(file.bytes as Uint8Array<ArrayBuffer>, { // JSZip hands back a plain ArrayBuffer-backed array
+/** The file as a download. */
+export const fileResponse = (file: ReportFileMade) => new Response(file.bytes as Uint8Array<ArrayBuffer>, { // JSZip hands back a plain ArrayBuffer-backed array
   headers: { "content-type": XLSX_TYPE, "content-disposition": `attachment; filename="${file.name}"`, "cache-control": "private, no-store" },
 });
 
@@ -55,7 +41,7 @@ export const fileResponse = (file: Pick<ReportFileMade, "name" | "bytes">) => ne
 export async function reportFileResponse(user: User, kind: ReportFile, day: string | null): Promise<Response> {
   if (!userCan(user, "report.read")) return text(forbiddenText("report.read"), 403);
   try {
-    const file = await timed(kind, () => REPORT_BUILD[kind](day));
+    const file = await timed(kind, () => dailyFile(day));
     if (!file) return text("No production data yet.", 404);
     return fileResponse(file);
   } catch (e) {

@@ -72,7 +72,9 @@ export interface TableFilterSpec { field: string; label?: string; param?: string
 export interface TableBlock {
   kind: "table"; id?: string; title?: string; query: Query; columns: ColumnSpec[];
   /** Rows × columns of one value: rows by `rows`, a column per value of `cols` (in the order met), `value` in the cells. */
-  pivot?: { rows: string[]; cols: string; value: string; format?: Format; formatField?: string; tone?: Tone; sub?: string; meter?: boolean; link?: LinkSpec; colLabel?: string };
+  pivot?: { rows: string[]; cols: string; value: string; format?: Format; formatField?: string; tone?: Tone; sub?: string; meter?: boolean; link?: LinkSpec; colLabel?: string;
+    /** Fields of the row shown after the value columns (its group's first row: a department's target and achievement), drawn as `columns` name them. */
+    after?: string[] };
   /** A Total row: the sum of the named number columns (all number columns when true). */
   total?: boolean | string[];
   /** The fields the search box looks in (the address's ?q=, or `searchParam`). */

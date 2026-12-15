@@ -112,7 +112,7 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   AiAccess: "AI allowance",
   AppState: "App state",
   ApiToken: "API token",
-  ReportCopy: "Report export (reviewed copy)",
+  ReportCopy: "Report export (reviewed copy)", // the report copies (#784) left with #802: their exports stay in the history
   ReportExport: "Report export",
   ReportDef: "Report definition",
   CapItem: "Capacity item",

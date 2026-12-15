@@ -13,11 +13,12 @@ const ctx = { day: "2026-12-14", from: "2026-12-14", to: "2026-12-14", shift: "f
 const spec = (blocks: unknown[], extra: Record<string, unknown> = {}) => ({ v: 1, title: "Test", filters: [{ kind: "day" }], pages: [{ id: "main", title: "Main", sections: [{ blocks }] }], ...extra });
 
 describe("ADR 0107: the check lets only the catalogue's names through", () => {
-  it("the Dashboard the migration stores passes the check", () => {
-    const sql = readFileSync(new URL("../../../prisma/migrations/20270108090000_report_defs/migration.sql", import.meta.url), "utf8");
+  it.each([["the Dashboard", "20270108090000_report_defs", 1], ["the Production report (#802 part 2)", "20270110100000_production_report", 7]])("%s the migration stores passes the check", (_name, dir, pages) => {
+    const sql = readFileSync(new URL(`../../../prisma/migrations/${dir}/migration.sql`, import.meta.url), "utf8");
     const json = sql.slice(sql.indexOf("'{") + 1, sql.lastIndexOf("}'") + 1).replace(/''/g, "'");
     const c = checkReportSpec(JSON.parse(json));
     expect(c.ok ? [] : c.errors).toEqual([]);
+    expect(c.ok && c.spec.pages.length).toBe(pages);
     expect(c.ok && c.spec.pages[0].sections.length).toBeGreaterThan(5);
   });
 
@@ -40,7 +41,7 @@ describe("ADR 0107: the check lets only the catalogue's names through", () => {
     expect(checkSlug("production-report")).toBeNull();
     expect(checkSlug("Production")).not.toBeNull();
     expect(checkSlug("../x")).not.toBeNull();
-    expect(checkSlug("daily")).toMatch(/old report file/); // the API's old files keep their words until #802 part 2
+    expect(checkSlug("daily")).toMatch(/old report file/); // the old production file keeps its word until #806
   });
 });
 

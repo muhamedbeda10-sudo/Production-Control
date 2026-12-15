@@ -5,7 +5,7 @@ import { baseOf, exportReport } from "@/lib/server/reports/export";
 
 // GET /api/v1/reports/<name>.xlsx — a report's Excel file for the token's account: a report on Reports by its slug
 // (ADR 0107, #802: its filters as the address takes them, e.g. ?day= or ?from=&to=, &shift=, &line=; logged as the
-// screen's export), or the old production report file `daily` (#604; ?day=, its month) until #802's second part. The
+// screen's export), or the old production report file `daily` (#604; ?day=, its month) until #806 deletes it. The
 // token is this route's gate (apiCall); the account must read reports (report.read).
 
 export const dynamic = "force-dynamic";

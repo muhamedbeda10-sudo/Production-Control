@@ -46,7 +46,6 @@ model User {
   waMessages      WhatsAppMessage[]
   apiTokens       ApiToken[]
   waitingPapers   WaitingPaper[]
-  reportCopies    ReportCopy[]
 }
 
 // A person's own view settings — the Plan Tracker's columns, folded and
@@ -1460,29 +1459,6 @@ model LibRouting {
   updatedAt DateTime @updatedAt
 
   @@unique([line, component, partNo, step])
-}
-
-/// A report copy (#784, ADR 0102): one report's Excel file made for one account, previewed and exported as the same
-/// bytes. Exported only by its account, within COPY_MINUTES, while the data it was made from is still in force; then its
-/// file is dropped and an exported row stays as the export log (its export is in Change history too).
-model ReportCopy {
-  id         String    @id // random: a copy is named by it in its own account's links only
-  userId     Int
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind       String // "management" | "daily" (lib/domain/reportCopy.ts)
-  scope      Json // { day, shift }: what the file was asked for
-  dataAt     DateTime // the inputs in force it was made from (TrackMeta.importedAt): a paper, plan, MTR row, note or setting moves it
-  createdAt  DateTime  @default(now()) // when the copy was made
-  expiresAt  DateTime
-  fileName   String
-  bytes      Bytes? // dropped once the copy expired
-  sheets     Json // the file's sheets: name, rows, columns, hidden
-  readiness  Json // the review: Ready / Needs review / Blocked and its findings
-  note       String? // the person's review note, kept with the export (not in the file, not a production record)
-  exportedAt DateTime?
-
-  @@index([userId, kind, createdAt])
-  @@index([expiresAt])
 }
 
 /// A report on Reports (ADR 0107, #802): its definition stored as data (lib/domain/reports/spec.ts, checked by

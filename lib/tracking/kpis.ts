@@ -11,7 +11,7 @@ import { formatQty } from "@/lib/domain/format";
 import { LINE_LABEL, PRODUCT_LINES, isShopLine, type ProductLine, type ShopLine } from "@/lib/domain/lines";
 import { attendanceRecords, isOff, type Cell, type TrackSettings } from "./engine";
 import { cellKey, cellNum } from "./cells";
-import type { MgmtReport, MgmtSheet } from "./managementReport";
+import type { MgmtReport } from "./managementReport";
 
 export type KpiPeriodKind = "week" | "month";
 
@@ -154,34 +154,3 @@ export function stopsText(p: KpiPeriod): string {
   return `${s.hours} machine-hours lost to unplanned stops${s.topCause ? `; most by ${s.topCause}` : ""}${s.topMachine ? `, most on ${s.topMachine}` : ""}.`;
 }
 
-/** A period's name: "Week 12-12 → 14-12" / "Month 01-12 → 14-12" (ISO days, as exports keep them). */
-export const periodName = (p: KpiPeriod): string => `${p.kind === "week" ? "Week" : "Month"} ${p.from} → ${p.to}`;
-
-const KPI_COLS = ["Period", "Line", "Units made", "Target", "Output vs target", "Plan attainment", "Done to date", "Planned", "Delayed MOs", "Plan MOs", "At risk", "On-time delivery", "Overdue units", "Kits ready", "WIP orders", "Oldest WIP (days)", "Man-hours", "Units per 100 man-hours", "Quality"] as const;
-
-/** The management Excel file's KPIs sheet: a row per period and line (so each column keeps one number format), then
- *  the period's machine stops; the same KpiPeriod the screen shows. */
-export function kpiSheet(periods: readonly KpiPeriod[], sub: string): MgmtSheet {
-  const rows: MgmtSheet["rows"] = [];
-  for (const p of periods) {
-    for (const l of p.lines) {
-      rows.push(l.none ? { Period: periodName(p), Line: l.name, "Units made": "not planned" } : {
-        Period: periodName(p), Line: l.name, "Units made": l.made, Target: l.target, "Output vs target": l.outputVsTarget, "Plan attainment": l.attainment,
-        "Done to date": l.done, Planned: l.planned, "Delayed MOs": l.delayed, "Plan MOs": l.mos, "At risk": l.atRisk, "On-time delivery": onTimeCell(l.delivery), "Overdue units": l.delivery?.overdue ?? null, "Kits ready": l.delivery?.kits ?? null,
-        "WIP orders": l.wip?.open ?? null, "Oldest WIP (days)": l.wip?.oldestDays ?? null, "Man-hours": manHoursOf(p, l.line), "Units per 100 man-hours": l.line === "TR" ? p.shops[0].unitsPer100Mh : null, Quality: "not tracked",
-      });
-    }
-    rows.push({ Period: periodName(p), Line: "Machine stops", "Units made": stopsText(p) });
-  }
-  const ints = ["Units made", "Target", "Done to date", "Planned", "Delayed MOs", "Plan MOs", "At risk", "Overdue units", "WIP orders", "Oldest WIP (days)", "Man-hours"];
-  return {
-    name: "KPIs",
-    rows: rows.map((r) => Object.fromEntries(KPI_COLS.map((c) => [c, r[c] ?? null]))),
-    style: {
-      title: "Production KPIs — week and month to date", subtitle: sub,
-      formats: [...ints.map((column) => ({ column, format: "integer" as const })), { column: "Output vs target", format: "percent" }, { column: "Plan attainment", format: "percent" }, { column: "On-time delivery", format: "percent" }, { column: "Kits ready", format: "percent" }, { column: "Units per 100 man-hours", format: "decimal1" }],
-      highlight: [], freezeColumns: 2,
-    },
-    centered: true,
-  };
-}

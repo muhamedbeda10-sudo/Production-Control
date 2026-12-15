@@ -3,11 +3,10 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { dashView } from "./dashboard";
-import { daysLateOf, managementReport, managementSheets, reportRows, type MgmtRow } from "./managementReport";
+import { daysLateOf, managementReport, reportRows } from "./managementReport";
 import { delayNoteCells, delayNoteSubject } from "./delayNotes";
 import { serialOf } from "@/lib/domain/dates";
 import { delayNoteSchema } from "@/lib/schemas/managementReport";
-import { workbookBytes } from "@/lib/excel/workbook";
 
 // The Management report (spec #511) read off the engine's run of a recorded day: its rows are the engine's open MOs, its
 // figures the engine's by name, and a delay note is an MO Follow-up row the engine reads back.
@@ -57,23 +56,6 @@ describe("ADR 0101: the Management report reads the engine", () => {
     expect(one).toMatchObject({ reason: "Material", action: "Steel arrives Wed", expected: "2026-12-20", expectedTyped: true });
     const two = managementReport(run({ mof: [typed, later, afterDay] })).lines[0].rows.find((r) => r.moKey === d.moKey)!;
     expect(two).toMatchObject({ reason: "Manpower", action: "", expectedTyped: false, expected: d.expected });
-  });
-  it("makes the Excel sheets: Summary, then one per line with its rows", () => {
-    const sheets = managementSheets(rep, "2026-12-08", "8 Dec 10:00");
-    expect(sheets.map((s) => s.name)).toEqual(["Summary", "Transformers", "LV Panels", "Meter Boxes"]);
-    expect(sheets[0].rows.map((r) => r.Planned)).toEqual(rep.lines.map((l) => l.summary.planned));
-    expect(sheets[1].rows).toHaveLength(byLine.TR.rows.length);
-    const row = sheets[1].rows[0] as Record<string, unknown>, r: MgmtRow = byLine.TR.rows[0];
-    expect(row).toMatchObject({ Status: r.status, MO: r.mo, Planned: r.planned, "Done to date": r.done, Remaining: r.remaining });
-    if (byLine.MB.rows.length) expect(sheets[3].rows[0]["Supplied on the day"]).toBe("—");
-    const empty = managementSheets({ lines: rep.lines.map((l) => ({ ...l, rows: [] })) }, "2026-12-08", "now");
-    expect(empty[1].rows).toEqual([expect.objectContaining({ Status: "No open MO on this day", MO: null })]);
-  });
-  it("the sheets make a workbook in the house style (the style fits every sheet, empty ones too)", async () => {
-    for (const r of [rep, { lines: rep.lines.map((l) => ({ ...l, rows: [] })) }]) {
-      const made = await workbookBytes(managementSheets(r, "2026-12-08", "now"));
-      expect(made.ok && made.names).toEqual(["Summary", "Transformers", "LV Panels", "Meter Boxes"]);
-    }
   });
 });
 
