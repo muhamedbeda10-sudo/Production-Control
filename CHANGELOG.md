@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-15 morning, 09:35 Riyadh (master `e9f1a9d`, dev `1f78204`: menu trimmed, feature flags and Assembly readiness removed, production report content)
+
+Deploy notes: migration `20270107090000_drop_feature_flags` drops the `FeatureFlag` table (approved-destructive, #794); a Hostinger VPS snapshot was taken before the merge. Engine figures unchanged; the number, screen and Excel locks were re-taken in #792 for the report file's MTR, Daily Report and Sources grids only. No planner file changed, so `atc-planner` stays as it is.
+
 ### Changed
 - Welding, painting and the MTR close the earlier stages with all their parts, Beda 15-12 (#797, ADR 0106): a part that is not key (ribs, stiffeners, brackets) counts the units a later stage closed (Parts window, BoM map, Free nesting; TR, LV, MB), and TR shot blasting is never below painting on every component (Plan Tracker, Trace's carried line, the engine's `shotBlast`); a late earlier paper adds nothing on top. Data quality no longer lists an earlier stage recorded below a later one. Number, screen and Excel locks re-taken: only the Details, Pieces, Sources tabs, the shot blasting and the TR Plan Tracker's SHB moved.
 - Menu trimmed, Beda 15-12 (#794): Tracking = Dashboard, Plan Tracker, Log, Shifts. Trace has no menu entry (it opens from the Plan Tracker's MO / BoM links, the Dashboard and Ctrl+K, and lights the Plan Tracker). The Log's views are Recorded, Closing, MTR and Data quality: Recorded switches to Machine output and Closing between Waiting and Closed on the screen itself (`ENTRY_FACES`, `components/ViewTabs.tsx`); every address stays.
