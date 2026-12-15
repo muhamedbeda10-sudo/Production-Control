@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Added
+- Reports read every app screen and work like a BI tool, set in the definition through the API with no release (Beda 15-12, #832): new sources = the Plan Tracker's grid and the Parts window per MO, orders at risk, work that stopped, work in progress by age, finished not on the MTR, the kits, Machine output, Capacity on the day's attendance and the MTR allocation; a tile's small line of its last days (sparkline; a line of bars in Excel); a heat map over a pivot (one Excel colour scale); tapping a chart's bar or a cell filters the whole report (cross-filtering; tap again to clear); Saved views beside the filters; send times for a report's Excel file, read by Hermes (`get_report_schedules`). The production report gets a Plan Tracker page (units left at each stage per MO, by line, and the watches) and a Capacity page through the API after the release.
+
 ## 2026-12-15 afternoon, 14:40 Riyadh (master `4a400a1`, dev `f5adb55`: the Production report's finished look, and every view by definition)
 
 Deploy notes: no migration. After the deploy the production report's new definition goes in through the API (`propose_report`), so the look and the new views (#828) follow it.

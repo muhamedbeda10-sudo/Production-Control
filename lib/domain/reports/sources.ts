@@ -155,6 +155,72 @@ export const REPORT_SOURCES = [
     columns: [c("severity", "Severity"), c("source", "Source"), c("line", "Line"), c("mo", "MO"), c("model", "Model"), c("stage", "Stage"), c("qty", "Qty", "num"), c("unit", "Unit"),
       c("day", "Day", "day"), c("what", "What"), c("fix", "Fix"), c("href", "Fix link")],
   },
+  {
+    id: "moStages", title: "Plan Tracker: MO stages", grain: "day", takes: ["day", "planMonth"],
+    about: "The Plan Tracker's grid as rows: each MO (all three lines, the plan month picked, all when none) x component x stage, its plan, whole units done to date, left, the next unit's number and the key parts holding the next unit back. Pivot it (rows MO, columns stage) for the Plan Tracker's look.",
+    columns: [...LINE, c("month", "Plan month"), c("mo", "MO"), c("soi", "SOI"), c("fg", "FG / BoM"), c("bom", "BoM"), c("status", "Status"), c("planned", "Planned", "int"),
+      c("component", "Component"), c("stage", "Stage"), c("plan", "Stage plan", "int"), c("done", "Done", "int"), c("left", "Left", "int"),
+      c("progress", "Progress", "pct", "Done ÷ stage plan"), c("nextUnit", "Next unit", "int"), c("missing", "Parts missing", "int", "Key parts holding the next unit back")],
+  },
+  {
+    id: "moParts", title: "MO parts", grain: "day", takes: ["day", "planMonth"],
+    about: "The MO Parts window as rows: each MO x component x stage x part # with its pieces a unit, pieces needed, done, left, short for the next unit, and whether it holds the next unit back.",
+    columns: [...LINE, c("month", "Plan month"), c("mo", "MO"), c("fg", "FG / BoM"), c("status", "Status"), c("component", "Component"), c("stage", "Stage"),
+      c("partsNo", "Parts #", "int"), c("part", "Part"), c("key", "Key part", "text", "yes when the part makes the unit"), c("perUnit", "Pieces a unit", "int"),
+      c("needed", "Needed", "int"), c("done", "Done", "int"), c("left", "Left", "int"), c("next", "Short for the next unit", "int"), c("missing", "Holds the next unit", "text", "yes or empty")],
+  },
+  {
+    id: "atRisk", title: "Orders at risk", grain: "now", takes: [],
+    about: "The open orders the engine projects past their due day (due within 3 working days, ADR 0062), now: planned, done, left, due, projected finish and the days after due.",
+    columns: [...LINE, c("mo", "MO"), c("planLine", "Plan line"), c("product", "Product"), c("planned", "Planned", "int"), c("done", "Done", "int"), c("remaining", "Left", "int"),
+      c("due", "Due", "day"), c("projected", "Projected finish", "day"), c("daysAfterDue", "Days after due", "int"), c("href", "Plan Tracker link")],
+  },
+  {
+    id: "stuckWork", title: "Work that stopped", grain: "now", takes: [],
+    about: "Started, not finished, and no paper on its line's last 2 recorded days (ADR 0063), now: where each waits and its last paper day.",
+    columns: [...LINE, c("mo", "MO"), c("bom", "BoM"), c("required", "Required", "int"), c("complete", "Complete", "int"), c("remaining", "Left", "int"),
+      c("lastPaper", "Last paper", "day"), c("waitsAt", "Waits at"), c("onHold", "On hold", "text", "yes or empty"), c("href", "Plan Tracker link")],
+  },
+  {
+    id: "wipAging", title: "Work in progress by age", grain: "now", takes: [],
+    about: "Open orders with something left that a paper was placed on, oldest first, now: first paper day and the days since.",
+    columns: [...LINE, c("mo", "MO"), c("bom", "BoM"), c("required", "Required", "int"), c("complete", "Complete", "int"), c("remaining", "Left", "int"),
+      c("firstPaper", "First paper", "day"), c("ageDays", "Age (days)", "int"), c("href", "Plan Tracker link")],
+  },
+  {
+    id: "notSupplied", title: "Finished, not on the MTR", grain: "now", takes: [],
+    about: "TR orders the papers finish in full that the MTR supplied fewer of, now.",
+    columns: [...LINE, c("mo", "MO"), c("product", "Product"), c("planned", "Planned", "int"), c("done", "Done", "int"), c("supplied", "Supplied", "int"), c("waiting", "Waiting", "int"), c("href", "Plan Tracker link")],
+  },
+  {
+    id: "assembly", title: "Assembly readiness", grain: "now", takes: [],
+    about: "Each open order's kits now (the Plan Tracker's statuses): planned, whole kits made, transferred (TR: on the MTR), free, due, and the first step holding the next kit back with the kits it would release.",
+    columns: [...LINE, c("mo", "MO"), c("bom", "BoM"), c("planned", "Planned", "int"), c("kits", "Kits made", "int"), c("transferred", "Transferred", "int"), c("free", "Free kits", "int"),
+      c("due", "Due", "day"), c("blockComponent", "Held by component"), c("blockStage", "Held at stage"), c("blockParts", "Parts short"), c("releases", "Kits it releases", "int"), c("href", "Plan Tracker link")],
+  },
+  {
+    id: "machineOutput", title: "Machine output", grain: "period", takes: ["period"],
+    about: "Log › Machine output: each machine's pieces per part over the period (shop, machine, stage, part, Parts #, FGs, pieces, rows, days with a row, pieces a day); extra work on its own rows.",
+    columns: [c("shop", "Shop", "line"), c("machine", "Machine"), c("stage", "Stage"), c("part", "Part"), c("partsNo", "Parts #"), c("fgs", "FGs"), c("pieces", "Pieces", "int"),
+      c("rows", "Rows", "int"), c("days", "Days", "int"), c("perDay", "Pieces a day", "num"), c("extra", "Extra work", "text", "its kind, empty on plan work"), c("machinePieces", "Machine pieces", "int"), c("machineShifts", "Machine shifts", "int")],
+  },
+  {
+    id: "capacity", title: "Capacity of the day", grain: "day", takes: ["day"],
+    about: "Capacity's daily view on the day's attendance: each machine group and labour pool, hours a day, load hours, use (load ÷ capacity), minutes required, available and short, for the daily targets' mix.",
+    columns: [c("kind", "Kind", "text", "machine or labour"), c("resource", "Resource"), c("machines", "Machines"), c("hoursPerDay", "Hours a day", "hours"), c("loadHours", "Load", "hours"),
+      c("util", "Use", "pct"), c("requiredMin", "Required (min)", "int"), c("availableMin", "Available (min)", "int"), c("deficitMin", "Short (min)", "int"), c("bottleneck", "Bottleneck", "text", "yes on the busiest")],
+  },
+  {
+    id: "capacityItems", title: "Capacity per item", grain: "day", takes: ["day"],
+    about: "Capacity's items on the day's attendance: each item's target a day, what the day's mix lets it make, its most alone and the resource that stops it.",
+    columns: [c("line", "Line"), c("code", "Item"), c("name", "Name"), c("target", "Target", "int"), c("expected", "Expected", "int"), c("maxAlone", "Most alone", "int"), c("limitedBy", "Limited by")],
+  },
+  {
+    id: "mtrAlloc", title: "MTR allocation", grain: "now", takes: [],
+    about: "Log › MTR › Allocation now: each project + component's supply counted, by model, from the pool, allocated to MOs, excess, and the MOs it went to.",
+    columns: [c("soi", "SOI (project)"), c("component", "Component"), c("counted", "Counted", "int"), c("byModel", "By model", "int"), c("pool", "Pool", "int"), c("allocated", "Allocated", "int"),
+      c("excess", "Excess", "int"), c("noOrder", "No order", "text", "yes when no TR order has it"), c("dests", "Went to"), c("review", "To review", "int")],
+  },
 ] as const satisfies readonly SourceDef[];
 
 export type SourceId = (typeof REPORT_SOURCES)[number]["id"];

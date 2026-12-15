@@ -5,6 +5,7 @@ import { delayedMosHref, hrefOf } from "./links";
 import { blockViews, runQuery, tableView, type TableView } from "./run";
 import { fill, holds } from "./template";
 import { totalOf } from "./total";
+import { presetLinks, scheduleTimes } from "./presets";
 import { DEFAULT_EXCEL_LOOK, accentHex, excelLookOf } from "./look";
 import type { TableBlock } from "./spec";
 
@@ -218,5 +219,69 @@ describe("#828: tables like the Plan Tracker, trees, compare tiles, tabs and sli
     expect(text).toMatch(/groupRows\.by: "nope" is no field/);
     expect(text).toMatch(/levels: is required \(1 to 4 levels\)/);
     expect(text).toMatch(/"day" is a filter of the report's own/);
+  });
+});
+
+describe("#832: the screens as sources, sparklines, heat maps, cross-filters, saved views and send times", () => {
+  const rows = [
+    { line: "TR", mo: "A1", status: "Delayed", stage: "Cutting", done: 1, madeOnDay: 1 },
+    { line: "TR", mo: "A1", status: "Delayed", stage: "Welding", done: 3, madeOnDay: 2 },
+    { line: "LV", mo: "B1", status: "Completed", stage: "Cutting", done: 5, madeOnDay: 3 },
+  ];
+  const slicer = { filters: [{ kind: "period" }, { kind: "line" }, { kind: "field", source: "orders", field: "status", label: "Status" }] };
+
+  it("reads the Plan Tracker's grid from moStages, a heat map over a pivot's cells", () => {
+    const c = checkReportSpec(spec([{ kind: "table", query: { source: "moStages" }, columns: [{ field: "mo" }], pivot: { rows: ["mo"], cols: "stage", value: "done", rules: [{ kind: "scale" }] } }]));
+    expect(c.ok ? [] : c.errors).toEqual([]);
+    if (!c.ok) return;
+    const v = tableView(c.spec.pages[0].sections[0].blocks[0] as TableBlock, rows, ctx, "t");
+    expect(v.columns.map((x) => [x.key, !!x.shared])).toEqual([["mo", false], ["col:Cutting", true], ["col:Welding", true]]);
+    // one range over every value cell: 1 is the low, 5 the high
+    expect(v.rows.map((r) => r.cells.slice(1).map((x) => x.x?.scale))).toEqual([[0, 0.5], [1, undefined]]);
+  });
+
+  it("draws a tile's last points, oldest first, ending on its own", () => {
+    const c = checkReportSpec(spec([{ kind: "tiles", items: [{ label: "Made", query: { source: "orders", measures: [{ id: "made", agg: "sum", field: "madeOnDay" }] }, value: "made", spark: { points: 3 } }] }]));
+    expect(c.ok ? [] : c.errors).toEqual([]);
+    if (!c.ok) return;
+    const [v] = blockViews(c.spec.pages[0].sections[0].blocks[0], (q) => (q.offset === -2 ? rows.slice(0, 1) : q.offset === -1 ? [] : rows), ctx, "x");
+    expect(v.kind === "tiles" && v.items[0].sp).toEqual({ v: [1, null, 6] }); // a day that read nothing is a gap, not 0
+  });
+
+  it("sets a slicer from a tapped bar or cell and clears it on the second tap", () => {
+    const c = checkReportSpec(spec([
+      { kind: "chart", form: "bar", query: { source: "orders", groupBy: ["status"], measures: [{ id: "n", agg: "count" }] }, x: "status", y: ["n"], pick: "status" },
+      { kind: "table", query: { source: "orders" }, columns: [{ field: "status", pick: "status" }] },
+    ], slicer));
+    expect(c.ok ? [] : c.errors).toEqual([]);
+    if (!c.ok) return;
+    const at = { ...ctx, slug: "production", addr: "from=2026-12-01&to=2026-12-14&status=Delayed" };
+    const [chart] = blockViews(c.spec.pages[0].sections[0].blocks[0], () => rows, at, "x");
+    if (chart.kind !== "chart") throw new Error("a chart");
+    expect(chart.charts[0].hrefs).toEqual({ Delayed: "/reports/production?from=2026-12-01&to=2026-12-14", Completed: "/reports/production?from=2026-12-01&to=2026-12-14&status=Completed" });
+    const t = tableView(c.spec.pages[0].sections[0].blocks[1] as TableBlock, rows, at, "t");
+    expect(t.rows[2].cells[0].h).toBe("/reports/production?from=2026-12-01&to=2026-12-14&status=Completed");
+    const bad = checkReportSpec(spec([{ kind: "table", query: { source: "orders" }, columns: [{ field: "status", pick: "nope" }] }], slicer));
+    expect(bad.ok ? "" : bad.errors.join("\n")).toMatch(/pick: must be the param of one of the report's field filters \(status\)/);
+  });
+
+  it("keeps saved views and send times, and works out each send's moment and file", () => {
+    const c = checkReportSpec(spec([{ kind: "text", text: "x" }], {
+      ...slicer,
+      presets: [{ name: "TR delayed this week", period: "thisWeek", line: "TR", picks: { status: "Delayed" } }],
+      schedules: [{ every: "day", at: "07:30", to: ["whatsapp"], preset: "TR delayed this week", period: "yesterday" }, { every: "week", at: "08:00", weekday: "sat", to: ["email"] }],
+    }));
+    expect(c.ok ? [] : c.errors).toEqual([]);
+    if (!c.ok) return;
+    expect(presetLinks(c.spec, "production", "2026-12-15")[0].href).toBe("/reports/production?from=2026-12-12&to=2026-12-15&line=TR&status=Delayed");
+    // 15-12-2026 is a Tuesday; 07:00 Riyadh = 04:00 UTC: the day's send is still to come, the last was Monday's
+    const t = scheduleTimes(c.spec, c.spec.schedules![0], new Date("2026-12-15T04:00:00Z"));
+    expect(t).toEqual({ lastAt: "2026-12-14T04:30:00.000Z", nextAt: "2026-12-15T04:30:00.000Z", query: "from=2026-12-13&to=2026-12-13&line=TR&status=Delayed" });
+    expect(scheduleTimes(c.spec, c.spec.schedules![1], new Date("2026-12-15T04:00:00Z")).nextAt).toBe("2026-12-19T05:00:00.000Z");
+    const bad = checkReportSpec(spec([{ kind: "text", text: "x" }], { presets: [{ name: "x", period: "last7", picks: { nope: "1" } }], schedules: [{ every: "week", at: "25:00", to: [] }] }));
+    const text = bad.ok ? "" : bad.errors.join("\n");
+    expect(text).toMatch(/presets\[0\]\.period: the report has no period filter/);
+    expect(text).toMatch(/presets\[0\]\.picks\.nope: is no slicer/);
+    expect(text).toMatch(/schedules\[0\]\.at: must be a Riyadh time/);
   });
 });
