@@ -13,7 +13,6 @@ import { SheetButton, TableFrame, useSheet } from "@/components/DataTable";
 import { useConfirm } from "@/components/dialogs";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { Avatar } from "@/components/UserMenu";
-import { whatsappText } from "@/lib/domain/whatsapp";
 import { formatDate } from "@/lib/domain/format";
 import { Badge, IconTag } from "@/components/Badge";
 import { ApiTokensModal, type TokenRow } from "./ApiTokens";
@@ -35,8 +34,6 @@ interface Row {
   hiddenTabs: string;
   active: boolean;
   createdAt: Date;
-  /** Their WhatsApp number (digits with the country code): its papers are kept as theirs (ADR 0079). */
-  whatsapp: string | null;
   /** Its API tokens (ADR 0076), newest first. */
   tokens: TokenRow[];
   /** One of them works now. */
@@ -69,7 +66,7 @@ const USER_COLS: SheetCols<Row> = {
   rights: { get: rightsOf, text: (v) => `${v}` },
   status: (u) => (u.active ? "Active" : "Deactivated"),
   screens: { get: hiddenOf, text: (v) => (v ? `${v} hidden` : "All") },
-  channels: (u) => [u.whatsapp ? "WhatsApp" : "", u.apiActive ? "API" : ""].filter(Boolean).join(" · ") || "None",
+  channels: (u) => (u.apiActive ? "API" : "None"),
   added: { get: (u) => u.createdAt, text: (v) => (v instanceof Date ? formatDate(v) : "") },
 };
 
@@ -133,13 +130,11 @@ function FormFooter({ msg, children }: { msg: { ok: boolean; text: string } | nu
   );
 }
 
-/** An account's whole access on its form: Admin and WhatsApp on one
+/** An account's whole access on its form: Admin on one
  *  row with "Copy from" (another account's rights and screens as a start),
  *  then a card per area. */
-function AccessFields({ initial, others, owner, whatsapp, admin: adminDefault = false }: {
+function AccessFields({ initial, others, owner, admin: adminDefault = false }: {
   initial: Access;
-  /** The account's WhatsApp number as kept (null = none). */
-  whatsapp: string | null;
   /** The other accounts, to copy rights and screens from. */
   others: Row[];
   owner?: boolean;
@@ -189,7 +184,6 @@ function AccessFields({ initial, others, owner, whatsapp, admin: adminDefault = 
             )}
           </>
         )}
-        <WhatsappField number={whatsapp} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="text-muted tabnum">
@@ -207,26 +201,6 @@ function AccessFields({ initial, others, owner, whatsapp, admin: adminDefault = 
         {PERM_ALERTS.filter((k) => access.perms.has(k)).map((k) => <input key={k} type="hidden" name="perms" value={k} />)}
       </div>
     </div>
-  );
-}
-
-/** The account's WhatsApp number: a paper sent from it to the factory's number is kept as this person's, waiting to
- *  be recorded (ADR 0079). Saved with the permissions. */
-function WhatsappField({ number }: { number: string | null }) {
-  return (
-    <label className="block text-sm min-w-52 max-w-xs">
-      <span className="field-label">WhatsApp number</span>
-      <Input
-        name="whatsapp"
-        type="tel"
-        inputMode="tel"
-        autoComplete="off"
-        defaultValue={number ? whatsappText(number) : ""}
-        placeholder="+966 5x xxx xxxx"
-        className="ltr"
-        title="With the country code. Papers they send to the factory's WhatsApp number are kept as theirs, waiting to be recorded. Empty = none."
-      />
-    </label>
   );
 }
 
@@ -322,8 +296,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
           {hidden >= TABS.length ? <span className="text-warn-fg font-semibold">None open</span> : <>{TABS.length - hidden} / {TABS.length}</>}
         </td>
         <td data-label="Channels" className="text-sm whitespace-nowrap">
-          {!user.whatsapp && !user.apiActive && <span className="text-muted">None</span>}
-          {user.whatsapp && <span className="block text-xs text-muted ltr" title="Their WhatsApp messages reach the app as them">WhatsApp {whatsappText(user.whatsapp)}</span>}
+          {!user.apiActive && <span className="text-muted">None</span>}
           {user.apiActive && <span className="block text-xs text-muted" title="A program works the app as them through its API">API token</span>}
         </td>
         <td data-label="Status">{user.active ? <Badge tone="success">Active</Badge> : <Badge tone="danger">Deactivated</Badge>}</td>
@@ -391,7 +364,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
             <input type="hidden" name="id" value={user.id} />
             {/* read as the server reads them: an old key shows as the one it became */}
             <ModalSection title="What they see and may change">
-            <AccessFields initial={fromStored(user)} others={others} owner={user.isOwner} whatsapp={user.whatsapp} admin={user.isAdmin} />
+            <AccessFields initial={fromStored(user)} others={others} owner={user.isOwner} admin={user.isAdmin} />
             </ModalSection>
             <FormFooter msg={perms.msg}>
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setExpanded(false)} disabled={perms.pending}>Close</button>
@@ -454,7 +427,7 @@ export function UsersManager({ users, myId }: { users: Row[]; myId: number }) {
               title="What they see and may change"
               hint="A new account starts closed: every screen off and no rights. Tick the screens and rights this person needs (or copy them from another account); with none ticked they see only a “No screens open to your account” page."
             >
-            <AccessFields initial={{ perms: new Set(), hidden: new Set(TABS.map((t) => t.id)) }} others={users} whatsapp={null} />
+            <AccessFields initial={{ perms: new Set(), hidden: new Set(TABS.map((t) => t.id)) }} others={users} />
             </ModalSection>
             <FormFooter msg={create.msg}>
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setShowCreate(false)} disabled={create.pending}>Cancel</button>

@@ -53,10 +53,7 @@ node scripts/create-owner.mjs <email> <name>
 | `DB_POOL_SIZE` (اختياري) | عدد اتصالات التطبيق بالداتابيز (الافتراضي 10؛ لو `DATABASE_URL` فيه `connection_limit` هو اللي بيمشي) |
 | `APP_URL` | عنوان الموقع (`https://atc.bedaaps.tech`) |
 | `AI_SECRET` | مفتاح ختم التطبيق (الباسورد المتشفّر على كروت الحسابات، ADR 0080) |
-| `AUTOMATIONS_TICK_SECRET` | ساعة التطبيق (تحت) |
 | `MTR_SYNC_TOKEN` | مزامنة الـ MTR كل ساعة من n8n (32 حرف أو رقم أو `-` أو `_` على الأقل). n8n بيبعته في `Authorization: Bearer …` لـ `POST /api/tracking/mtr-sync`، ونفس التوكن لـ `GET` (آخر 20 تشغيلة). من غيره العنوان بيرد 503. التفاصيل في `docs/features/23-mtr-sync.md` |
-| `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN` | ورق الشيفتات على رقم واتساب المصنع (ADR 0079): التوكن الدائم من System user، والـ App secret من Meta، ورقم الـ Phone number ID، وكلمة التحقق (32 حرف أو رقم أو `-` أو `_` على الأقل) اللي بتتكتب في إعداد الـ webhook (`https://atc.bedaaps.tech/api/whatsapp`). من غيرهم العنوان بيرد 404. الخطوات في `docs/features/whatsapp.md` |
-| `WHATSAPP_INBOUND_KEY` | مفتاح الجسر بين هرمز والتطبيق (ADR 0079، رقم بيدا الشخصي لحد ما يبقى فيه رقم للمصنع): نفس القيمة في `.env` بتاع هرمز. من غيره `/api/whatsapp/relay` بيرد 404 |
 | `TRUST_PROXY=1` | علشان حدّ محاولات الدخول يشوف عنوان الجهاز الحقيقي من ورا Traefik |
 
 مفيش AI بيقرا ملفات جوه التطبيق من 13-12 (ADR 0077، #591): Record papers بتتكتب بالإيد، وملف الخطة بيدخل بشكله. الـ flag **AI reads files** اتشالت (migration `20261221093000_no_ai_imports_flag`)، و`AI_IMPORTS` ممكن يتشال من Coolify.
@@ -151,11 +148,9 @@ volume دائم في Coolify (اسمه بينتهي بـ `atc-uploads`)، فال
 ## ساعة التطبيق (مرة واحدة، من صاحب الأبلكيشن)
 التطبيق مبقاش بينادي أي موديل (ADR 0077، #593): `ANTHROPIC_API_KEY` اتشال، امسحه من Coolify بعد النشر.
 
-### ساعة التطبيق
-على السيرفر الساعة شغالة جوّه الكونتينر نفسه: `scripts/server-clock.mjs` بينادي `/api/automations/tick` مرة كل ساعة (الدقيقة 7)،
-والتطبيق بيمسح اللي خلصت مدته: الجلسات المنتهية، رسايل الـ Inbox القديمة، وصور الـ API القديمة.
-محتاج متغير `AUTOMATIONS_TICK_SECRET` (32 حرف أو رقم أو `-` أو `_` على الأقل)، ومفيش حاجة تانية تتظبط.
-- لو المتغير مش موجود، التنظيف بيحصل بس وفيه صفحة من الأبلكيشن مفتوحة في مكان ما، والـ logs بتقول كده أول ما الكونتينر يبدأ.
+### ساعة التطبيق (اتشالت، ADR 0112)
+التطبيق مبقاش فيه ساعة ولا باب واتساب (#849): الجلسات المنتهية بتتمسح مع كل تسجيل دخول، وصور الـ API القديمة مع كل صورة جديدة.
+المتغيرات `AUTOMATIONS_TICK_SECRET` و`WHATSAPP_*` و`WHATSAPP_INBOUND_KEY` مبقاش ليها لازمة: امسحها من Coolify بعد النشر.
 
 ### صفحة الدخول قدام n8n ولوحة Coolify (Authelia)
 قدام `panel.bedaaps.tech` و`n8n.bedaaps.tech` فيه صفحة دخول **Authelia** على `https://auth.bedaaps.tech`: يوزر `beda` وباسورد، وبعدهم كود التحقق بخطوتين (TOTP من تطبيق زي Google Authenticator). كده صفحات الدخول بتاعتهم مش مكشوفة على الإنترنت، وجوجل ما يعلّمش عليها كصفحات خادعة.

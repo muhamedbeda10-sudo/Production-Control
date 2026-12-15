@@ -16,7 +16,7 @@ export default async function UsersPage() {
   const users = await prisma.user.findMany({
     orderBy: [{ isOwner: "desc" }, { isAdmin: "desc" }, { name: "asc" }],
     select: {
-      id: true, email: true, name: true, isAdmin: true, isOwner: true, perms: true, hiddenTabs: true, active: true, createdAt: true, whatsapp: true,
+      id: true, email: true, name: true, isAdmin: true, isOwner: true, perms: true, hiddenTabs: true, active: true, createdAt: true,
       // its API tokens (ADR 0076), newest first, never their hashes
       apiTokens: { orderBy: { id: "desc" }, omit: { hash: true, userId: true } },
     },

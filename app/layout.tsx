@@ -4,7 +4,6 @@ import "./globals.css";
 import "./operations.css";
 import "./workspace.css";
 import { AppNav } from "@/components/AppNav";
-import { AppClockTicker } from "@/components/AppClockTicker";
 import { TableFill } from "@/components/TableFill";
 import { TableCards } from "@/components/TableCards";
 import { TouchLongPress } from "@/components/TouchLongPress";
@@ -74,7 +73,6 @@ export default async function RootLayout({
             user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner, perms: [...userPerms(user)], avatarUrl: user.avatarUrl }}
           />
         )}
-        {user && <AppClockTicker />}
         {user && <UpdateNotice />}
         {user && <AccessRefresh stamp={accessStamp(user)} />}
         <main id="main" className="flex-1 w-full px-3 py-3 md:px-5 md:py-4">

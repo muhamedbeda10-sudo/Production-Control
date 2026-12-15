@@ -68,7 +68,7 @@ describe.skipIf(!URL)("ADR 0080: the owner's cards over accounts and shift hours
 
   it("makes an account on its card; the password is hashed in the card and works to sign in", async () => {
     const email = `sara-${tag}@x.co`;
-    const r = await run(ownerId, "propose_account_create", { email: email.toUpperCase(), name: " Sara ", password: PASSWORD, keys: ["report.record"], screens: ["log", "tracker"], whatsapp: "+966 50 123 4567" });
+    const r = await run(ownerId, "propose_account_create", { email: email.toUpperCase(), name: " Sara ", password: PASSWORD, keys: ["report.record"], screens: ["log", "tracker"] });
     expect(r.ok, r.text).toBe(true);
     const card = await db.aiAction.findUniqueOrThrow({ where: { id: r.action!.id } });
     expect(JSON.stringify(card)).not.toContain(PASSWORD);
@@ -77,7 +77,7 @@ describe.skipIf(!URL)("ADR 0080: the owner's cards over accounts and shift hours
     const d = await approve(ownerId, r.action!.id);
     expect(d.ok && d.card.status).toBe("executed");
     const sara = await userBy(email);
-    expect(sara).toMatchObject({ name: "Sara", isAdmin: false, isOwner: false, perms: "report.record", whatsapp: "966501234567" });
+    expect(sara).toMatchObject({ name: "Sara", isAdmin: false, isOwner: false, perms: "report.record" });
     expect(sara.hiddenTabs.split(",")).not.toContain("log");
     expect(sara.hiddenTabs.split(",")).toContain("shifts");
     expect(await auth.verifyPassword(PASSWORD, sara.passwordHash)).toBe(true);
@@ -104,7 +104,6 @@ describe.skipIf(!URL)("ADR 0080: the owner's cards over accounts and shift hours
     expect(hidden).toContain("log");
     expect(hidden).not.toContain("shifts");
     expect(hidden).not.toContain("tracker");
-    expect(sara.whatsapp).toBe("966501234567");
     expect((await run(ownerId, "propose_account_access", { id: sara.id, add_keys: ["report.record"] })).text).toMatch(/^Nothing changes/);
     const r = await run(ownerId, "propose_account_access", { id: sara.id, admin: true });
     await db.user.update({ where: { id: sara.id }, data: { name: "Sara M" } });
@@ -118,7 +117,6 @@ describe.skipIf(!URL)("ADR 0080: the owner's cards over accounts and shift hours
     expect((await run(ownerId, "propose_account_delete", { id: ownerId })).text).toBe("The owner's account cannot be deleted.");
     expect((await run(ownerId, "propose_account_access", { id: ownerId, admin: false })).text).toBe("The owner's account keeps its admin standing.");
     expect((await run(ownerId, "propose_account_password", { id: ownerId, password: PASSWORD })).text).toMatch(/^The owner's password is set by the owner/);
-    expect((await run(ownerId, "propose_account_access", { id: ownerId, whatsapp: "+201001234567" })).text).toMatch(/^The owner's WhatsApp number is set by the owner/);
     expect(await db.user.findUniqueOrThrow({ where: { id: ownerId } })).toMatchObject({ isOwner: true, active: true });
   });
 
