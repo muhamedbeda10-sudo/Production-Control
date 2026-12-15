@@ -34,7 +34,7 @@ type Reviewed = Extract<Awaited<ReturnType<typeof reviewMapLine>>, { ok: true }>
 const lineWords = (r: { component: string; partNo: number | null; name: string }) => `${r.component} #${r.partNo ?? "?"} ${r.name}`.trim();
 const fromOf = (r: MapRowView) => (!r.app ? "Sheet" : r.source === TYPED_SOURCE ? "Typed" : "Library");
 /** The heads' sort and filter (Beda 15-12: every table filters from its column heads). */
-const MAP_COLS: SheetCols<MapRowView> = {
+export const MAP_COLS: SheetCols<MapRowView> = {
   component: (r) => r.component, partNo: (r) => r.partNo, name: (r) => r.name, drawings: (r) => r.libNames.join(" / "), pcs: (r) => r.pcs,
   key: (r) => yesNo(r.key), bent: (r) => yesNo(r.bent), confidence: (r) => r.confidence, from: fromOf,
 };
@@ -69,7 +69,7 @@ export function PartsMaps({ line, initialModel = "", head }: { line: ProductLine
   }));
   const saved = (what: string) => { setChange(null); setDone(what); load(model); };
   const withDrawings = line === "TR"; // a TR map: each line's drawings by name (#391)
-  const sheet = useSheet(view?.rows ?? NO_ROWS, MAP_COLS);
+  const sheet = useSheet(view?.rows ?? NO_ROWS, MAP_COLS, "library.maps");
   const open = (c: Change) => { setDone(""); setChange(c); };
 
   return (

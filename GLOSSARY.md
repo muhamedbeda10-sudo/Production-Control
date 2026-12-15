@@ -192,6 +192,10 @@ _Arabic_: مصدر التقرير
 What a report's definition says about how it looks: the Excel file's font, sizes and colours, and the accents, card styles, chart colours and table density of its blocks; changed through the API like the rest of the **Report**.
 _Avoid_: theme, style sheet
 
+**Table view**:
+What a table of the app opens with, kept as data: its sort, the values its column filters keep, and its named **Saved views** (one pick of the View list each); with the progress colour limits, a screen's look changed through the API with no release (ADR 0115). A table's column order is the account's own layout, not part of it.
+_Avoid_: table preset, layout
+
 **Report readiness**:
 What a report day's figures are worth before they are sent, shown on the report's tab: Blocked (no production recorded on the day asked, or an engine check failed: do not send) or Needs review (missing papers, production without attendance, Data quality findings, delayed MOs without a reason, a line without a target), each finding with its own screen (ADR 0107). It never changes a figure and never stops an export.
 _Avoid_: report copy (gone with ADR 0102), validation

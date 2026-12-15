@@ -7,6 +7,8 @@ import {
   applySheet, columnKind, EMPTY_SHEET, isSheetActive, isSheetFiltered, optionLabel, optionMatches, sheetOptions, SORT_WORDS, withFilter, withSort,
   type ColKind, type SheetCols, type SheetState, type SortDir,
 } from "@/lib/domain/sheet";
+import { sheetStateOf, type ViewTableId } from "@/lib/domain/viewSettings";
+import { useTableView } from "@/components/ViewSettings";
 
 // A sheet's column heads behave like a spreadsheet's (Excel's AutoFilter):
 // the ▾ on a head opens its list — sort the rows either way, tick the
@@ -37,6 +39,10 @@ export interface SheetHandle {
   /** A filter is on. */
   filtered: boolean;
   clear: () => void;
+  /** The table's saved views (ADR 0115, kept as data), the one on screen ("" = none) and the pick of one. */
+  views: readonly string[];
+  view: string;
+  pickView: (name: string) => void;
 }
 
 export interface Sheet<T> extends SheetHandle {
@@ -53,8 +59,10 @@ const SheetContext = createContext<SheetCtx | null>(null);
  *  its heads read. `cols` names each column the heads may sort or filter
  *  by, with how a row's cell is read; keep it outside the component (or in
  *  a useMemo) so the lists are not rebuilt on every render. */
-export function useSheet<T>(all: readonly T[], cols: SheetCols<T>): Sheet<T> {
-  const [state, setState] = useState<SheetState>(EMPTY_SHEET);
+export function useSheet<T>(all: readonly T[], cols: SheetCols<T>, table?: ViewTableId): Sheet<T> {
+  // a table named in the catalogue opens with its kept sort and filters (ADR 0115, lib/domain/viewSettings.ts)
+  const kept = useTableView(table);
+  const [state, setState] = useState<SheetState>(() => sheetStateOf(kept));
   const active = isSheetActive(state);
   // idle (the usual state), the rows as they came — no pass, no copy
   const rows = useMemo(() => (active ? applySheet(all, cols, state) : (all as T[])), [all, cols, state, active]);
@@ -75,8 +83,21 @@ export function useSheet<T>(all: readonly T[], cols: SheetCols<T>): Sheet<T> {
     clear,
   }), [state, clear]);
   const filtered = isSheetFiltered(state);
-  return { rows, all, state, ctx, active, filtered, emptied: filtered && all.length > 0 && rows.length === 0, clear };
+  const saved = kept?.views;
+  const views = useMemo(() => saved?.map((v) => v.name) ?? [], [saved]);
+  // the view on screen: the saved one whose sort and filters the table reads now
+  const view = useMemo(() => saved?.find((v) => sameState(sheetStateOf(v), state))?.name ?? "", [saved, state]);
+  const pickView = useCallback((name: string) => {
+    const v = saved?.find((x) => x.name === name);
+    setState(v ? sheetStateOf(v) : EMPTY_SHEET);
+  }, [saved]);
+  return { rows, all, state, ctx, active, filtered, emptied: filtered && all.length > 0 && rows.length === 0, clear, views, view, pickView };
 }
+
+/** The filters as one text, each column's values in order (ticked by hand, a saved view's values come in any order). */
+const filtersText = (f: SheetState["filters"]) => JSON.stringify(Object.entries(f).map(([c, v]) => [c, [...v].sort()]).sort());
+const sameState = (a: SheetState, b: SheetState) =>
+  a.sort?.col === b.sort?.col && a.sort?.dir === b.sort?.dir && filtersText(a.filters) === filtersText(b.filters);
 
 /** Puts a sheet's context around a table whose heads carry `col`. TableFrame
  *  does this itself when handed the sheet; this is for a table outside one. */

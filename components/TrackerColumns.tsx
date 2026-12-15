@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Badge, IconTag } from "@/components/Badge";
+import { useProgressTone } from "@/components/ViewSettings";
 import { IconButton } from "@/components/primitives";
 import { saveUserPref } from "@/app/prefs/actions";
 import type { UserPrefKey } from "@/lib/domain/userPrefs";
@@ -152,7 +153,8 @@ export function stageWords(value: number, target: number): string {
 
 /** Achievement: the figure in its status colour — no filled cell. */
 export function AchCell({ ach, className = "" }: { ach: number | null; className?: string }) {
-  const color = ach === null ? "var(--muted)" : ach >= 1 ? "var(--ok-fg)" : ach >= 0.5 ? "var(--foreground)" : "var(--warn-fg)";
+  // by the kept colour limits (ADR 0115): green from the high one, plain between, amber under the low one
+  const color = { ok: "var(--ok-fg)", warn: "var(--foreground)", bad: "var(--warn-fg)", "": "var(--muted)" }[useProgressTone()(ach)];
   return (
     <td className={`p-2 text-center font-semibold tabnum ${className}`} style={{ color }}>
       {formatPercent(ach)}

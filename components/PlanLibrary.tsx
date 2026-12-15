@@ -90,7 +90,7 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
 
 /** Gaps › Parts maps: the parts check of one line's active BoMs, critical first, each with the screen that fixes it. */
 /** The gaps' heads sort and filter (Beda 15-12: every table filters from its column heads). */
-const GAP_COLS: SheetCols<PartsGap> = { severity: (g) => (g.critical ? "Critical" : "Review"), map: (g) => g.map, kind: (g) => g.label, what: (g) => g.what, fix: (g) => g.fix };
+export const GAP_COLS: SheetCols<PartsGap> = { severity: (g) => (g.critical ? "Critical" : "Review"), map: (g) => g.map, kind: (g) => g.label, what: (g) => g.what, fix: (g) => g.fix };
 
 function MapGaps({ line, found, busy, onLine }: { line: ProductLine; found: { boms: number; gaps: PartsGap[] } | null; busy: boolean; onLine: (l: ProductLine) => void }) {
   const [q, setQ] = useSavedFilter("library.q");
@@ -101,7 +101,7 @@ function MapGaps({ line, found, busy, onLine }: { line: ProductLine; found: { bo
     const words = q.trim().toLowerCase();
     return all.filter((g) => (!kind || g.label === kind) && (!words || [g.map ?? "", g.what, g.fix].some((t) => t.toLowerCase().includes(words))));
   }, [all, q, kind]);
-  const sheet = useSheet(narrowed, GAP_COLS);
+  const sheet = useSheet(narrowed, GAP_COLS, "library.gaps");
   const rows = sheet.rows;
   return (
     <section className="space-y-2" aria-busy={busy}>

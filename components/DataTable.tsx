@@ -7,6 +7,8 @@ import { EmptyState } from "@/components/primitives";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { Tooltip } from "@/components/Tooltip";
 import { SheetButton, SheetProvider, type SheetHandle } from "@/components/SheetHead";
+import { FilterSelect } from "@/components/FilterControls";
+import { TopActions } from "@/components/LiftedBar";
 import { formatFigure } from "@/lib/domain/format";
 export { SheetProvider, SheetButton, useSheet, type SheetHandle } from "@/components/SheetHead";
 
@@ -71,6 +73,10 @@ export function TableFrame({ children, className = "", style, sheet, density = "
         </div>}
         {children}
         {sheet?.emptied && <SheetEmpty sheet={sheet} />}
+        {/* the table's saved views (ADR 0115, kept as data through the API): one pick beside the page's actions */}
+        {sheet && sheet.views.length > 0 && <TopActions>
+          <FilterSelect label="View" allLabel="As it comes" value={sheet.view} onChange={sheet.pickView} options={sheet.views.map((v) => ({ value: v, label: v }))} />
+        </TopActions>}
       </div>
     </SheetProvider>
   );

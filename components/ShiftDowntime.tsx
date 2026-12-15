@@ -19,7 +19,7 @@ import { addDowntime, deleteDowntime, updateDowntime } from "@/app/shifts/downti
 
 type LiveRow = DowntimeRowDTO & { hours: number; dayHours: number };
 // the heads sort and filter like a spreadsheet's (components/SheetHead.tsx)
-const COLS: SheetCols<LiveRow> = {
+export const COLS: SheetCols<LiveRow> = {
   machine: (r) => r.machineName,
   centre: (r) => (r.centre ? WORK_CENTRE_LABEL[r.centre] : rosterDeptName(r.dept)),
   status: (r) => (r.isOpen ? "Open" : "Resolved"),
@@ -56,7 +56,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
   const validStart = clockMinutes(form.startTime) !== null && !!bounds && bounds.start <= factoryWallClockMs(now);
   const timing = form.endTime && form.endDate && bounds && bounds.end > bounds.start && bounds.end <= factoryWallClockMs(now) ? { hours: (bounds.end - bounds.start) / 3600000 } : null;
   const liveRows: LiveRow[] = data.rows.map((r) => ({ ...r, ...liveStopHours(r, data.dateISO, now) }));
-  const sheet = useSheet(liveRows, COLS);
+  const sheet = useSheet(liveRows, COLS, "stops");
   useEffect(() => {
     if (!data.rows.some((r) => r.isOpen) && !open) return;
     const timer = window.setInterval(() => setNow(new Date()), 30000);

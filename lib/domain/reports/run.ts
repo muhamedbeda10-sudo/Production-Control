@@ -6,6 +6,7 @@
 import { chartInputOf, NATIVE_FORMS, type ChartForm } from "./charts";
 import { hrefOf, pickHref } from "./links";
 import { sourceOf } from "./sources";
+import { progressTone } from "@/lib/domain/viewSettings";
 import type { Accent, Block, CardsBlock, CellRule, ChartBlock, ColumnSpec, Condition, Format, LinkSpec, MetersBlock, NotesBlock, Query, TableBlock, TileIcon, TilesBlock, TileSpec, Tone, TreeBlock } from "./spec";
 import { fill, fillRaw, formatValue, holds, isEmpty, type Ctx, type Row } from "./template";
 import { totalOf } from "./total";
@@ -429,6 +430,9 @@ function cardsView(b: CardsBlock, rows: readonly Row[], ctx: Ctx): BlockView {
   };
 }
 
+/** A meter with no tone of its own: the app's progress rule at its default limits (ADR 0115), amber left plain. */
+const meterTone = (v: number | null) => { const t = progressTone(v); return t === "warn" ? "" : t; };
+
 function metersView(b: MetersBlock, rows: readonly Row[], ctx: Ctx): BlockView {
   const formats = formatsOf(b.query);
   return {
@@ -437,7 +441,7 @@ function metersView(b: MetersBlock, rows: readonly Row[], ctx: Ctx): BlockView {
       return {
         label: fill(b.label, r, ctx, formats), ...(typeof r.line === "string" ? { line: r.line } : {}), v, t: formatValue(v, "pct"),
         ...(b.text ? { text: fill(b.text, r, ctx, formats) } : {}), ...(b.sub ? { sub: fill(b.sub, r, ctx, formats) } : {}), ...(h ? { h } : {}),
-        n: b.tone ? toneOf(b.tone, v) : v === null ? "" : v >= 1 ? "ok" : v < 0.5 ? "bad" : "",
+        n: b.tone ? toneOf(b.tone, v) : meterTone(v),
       };
     }),
   };
