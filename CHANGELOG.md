@@ -4,7 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-15 evening (dev `bc75eb8`: Orders and Capacity removed, dead code removed, Planning library = parts maps, WhatsApp door and the old report file removed, one filter bar and a flat menu)
+## 2026-12-15 evening, Riyadh (dev `26bfdff`: Plant setup leaves, one machine list)
+
+### Removed
+- **Plant setup left the app: one machine list in Factory settings**, Beda 15-12 (#850, ADR 0114): the machines were kept twice (Plant setup 17, paper names 26). Now one table, Planning library › Factory settings › **Machines**: the name papers write, its asset code, department, work centre, active; papers are checked against it and stops are recorded on it (a machine with stops is switched off, not deleted). The 12 Plant machines no paper names left (Beda: "يتشالوا"); Blanking = B4-16 keeps its 3 stops. The shift hours and days off moved to Factory settings › **Shift hours**. Gone: the Plant setup screen (`/admin/plant` opens Factory settings), places, work centres, the `plant.manage` key. The API's `propose_machine_stop` takes the machine's name (or equipment not on the list with `dept`).
+  Deploy notes: migration `20270112130000_one_machine_list` drops `Site`, `WorkCenter`, `PaperMachine` and three `Machine` columns (approved-destructive, #850): a database backup before the merge into `master`.
+
+## 2026-12-15 evening, 15:40 Riyadh (master `f085b91`, dev `bc75eb8`: Orders and Capacity removed, dead code removed, Planning library = parts maps, WhatsApp door and the old report file removed, one filter bar and a flat menu)
 
 Deploy notes: four drop migrations (#838 `20270112090000_drop_capacity`, #837 `20270112100000_drop_removed_feature_tables`, #848 `20270112110000_drop_library_bom_tables`, #849 `20270112120000_drop_whatsapp_door`): a VPS snapshot before the merge. No engine change.
 

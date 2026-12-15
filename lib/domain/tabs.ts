@@ -63,9 +63,9 @@ export const TABS: TabDef[] = [
   // the Floor pages (worklists, 3D Floor), the Daily log and the daily production report left the app (D210, D213):
   // their ids are gone from here, and one still stored for an account is dropped when read (parseHiddenTabs); so are
   // the Orders Registry and Capacity (Beda 15-12: orders and plans come in through the API, followed on the Plan Tracker)
+  // and Plant setup (Beda 15-12, #850: its machines and shift hours are Factory settings)
 
   { id: "history", label: "Change history", paths: ["/admin/history"] },
-  { id: "plant", label: "Plant setup", paths: ["/admin/plant"] },
   // the Planning library (the id stays for the screens already ticked; the cutting planner it once opened is a separate
   // application since 15-12, ADR 0110, and the Machine plan left with it)
   { id: "planning", label: "Planning library", paths: ["/admin/library"] },

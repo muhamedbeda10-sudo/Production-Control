@@ -23,9 +23,9 @@ describe.skipIf(!URL)("the audit log on a real database (#289)", () => {
   afterAll(async () => { await db?.$disconnect(); });
 
   it("a row's add and change name their actor; a reason given reaches the trigger's row", async () => {
-    const site = await db.site.create({ data: { code: `R-${tag}`, name: "Hall" } });
-    await D.withAuditReason("Renamed", () => db.$transaction(async (tx) => tx.site.update({ where: { id: site.id }, data: { name: "Hall 2" } })));
-    const log = await logOf("Site", site.id);
+    const site = await db.machine.create({ data: { name: `Hall ${tag}` } });
+    await D.withAuditReason("Renamed", () => db.$transaction(async (tx) => tx.machine.update({ where: { id: site.id }, data: { name: `Hall 2 ${tag}` } })));
+    const log = await logOf("Machine", site.id);
     expect(log.map((r) => [r.action, r.actorId, r.actorName, r.changed, r.reason])).toEqual([
       ["insert", 7, "Mona", [], null],
       ["update", 7, "Mona", ["name"], "Renamed"],
@@ -33,8 +33,8 @@ describe.skipIf(!URL)("the audit log on a real database (#289)", () => {
   });
 
   it("the plant's tables (a trigger, no actor before #289) now name theirs", async () => {
-    const site = await db.site.create({ data: { code: `S-${tag}`, name: "Bay" } });
-    expect((await logOf("Site", site.id)).map((r) => r.actorName)).toEqual(["Mona"]);
+    const site = await db.machine.create({ data: { name: `Bay ${tag}` } });
+    expect((await logOf("Machine", site.id)).map((r) => r.actorName)).toEqual(["Mona"]);
   });
 
   it("a row's own line is kept on its log row", async () => {

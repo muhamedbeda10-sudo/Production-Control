@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import type { ShiftHoursInput } from "@/lib/schemas/settings";
 
 // The plant's settings (the Settings row, id 1): the one write of the shift hours and the days off (ADR 0083: a change
-// of the days off moves the engine's inputs stamp, its trigger), called by Plant setup's Shift hours form
+// of the days off moves the engine's inputs stamp, its trigger), called by Factory settings' Shift hours form
 // (app/admin/settings/actions.ts) and by the card through the API (ADR 0080). In Change history by its trigger.
 
 /** The hours the plant's two shifts and the "+OT" button are worth. Every man-hour the app counts (the shift log, a
@@ -17,5 +17,5 @@ export async function saveShiftHours({ nightOvertimeH, offDays, ...rest }: Shift
     update: hours,
   });
   // the day's man-hours are recomputed as they are read, so every screen that shows them wants refreshing
-  for (const p of ["/admin/plant", "/shifts"]) revalidatePath(p);
+  for (const p of ["/admin/library", "/shifts"]) revalidatePath(p);
 }

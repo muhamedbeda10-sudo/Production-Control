@@ -57,7 +57,7 @@ export const ACTIONS = {
   "report.define": { label: "Add, change, order or remove a report: its definition (the API's propose_report / propose_report_remove cards)", screen: "/reports", who: "owner" },
   // ---- the app's own setup (ADR 0080: the owner's Claude works these through the API too) ----
   "accounts.manage": { label: "Manage the accounts: make one, change its admin standing, keys and screens, deactivate, delete or set its password (Admin › Users & Permissions)", screen: "/admin/users", who: "owner" },
-  "settings.shiftHours": { label: "Set what the plant's shifts and their overtime are worth in hours (Plant setup › Shift hours)", screen: "/admin/plant", who: "admin" },
+  "settings.shiftHours": { label: "Set what the plant's shifts and their overtime are worth in hours, and the days off (Planning library › Factory settings › Shift hours)", screen: "/admin/library", who: "admin" },
 } as const satisfies Record<string, ActionDef>;
 
 export type Action = keyof typeof ACTIONS;

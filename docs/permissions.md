@@ -39,5 +39,5 @@
 | `report.delays` | Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table | `/reports` | `report.delays` | TR, LV, MB |
 | `report.define` | Add, change, order or remove a report: its definition (the API's propose_report / propose_report_remove cards) | `/reports` | the owner only | TR, LV, MB |
 | `accounts.manage` | Manage the accounts: make one, change its admin standing, keys and screens, deactivate, delete or set its password (Admin › Users & Permissions) | `/admin/users` | the owner only | TR, LV, MB |
-| `settings.shiftHours` | Set what the plant's shifts and their overtime are worth in hours (Plant setup › Shift hours) | `/admin/plant` | an admin | TR, LV, MB |
+| `settings.shiftHours` | Set what the plant's shifts and their overtime are worth in hours, and the days off (Planning library › Factory settings › Shift hours) | `/admin/library` | an admin | TR, LV, MB |
 <!-- end of the access matrix -->

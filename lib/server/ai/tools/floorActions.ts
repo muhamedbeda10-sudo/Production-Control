@@ -4,6 +4,7 @@ import { normMo } from "@/lib/domain/mo";
 import { toISODate } from "@/lib/domain/dates";
 import { CANCEL_NEEDS_NOTE, CLOSEOUT_STATUSES } from "@/lib/domain/closeout";
 import { DOWNTIME_REASONS, downtimeLabel } from "@/lib/domain/downtime";
+import { ROSTER_DEPTS, WORK_CENTRES } from "@/lib/domain/shifts";
 import { addStop, addStopRefusal, updateStop, type AddStopForm } from "@/lib/server/downtimeWrites";
 import { changeRows, guardRows } from "@/lib/server/closeoutWrites";
 import { cancelRefused } from "@/lib/server/closeoutNotes";
@@ -115,17 +116,19 @@ const delayNoteCard: ActionDef<DelayIn> = {
 
 // ---------------------------------------------------------------- a machine stop on Shifts
 
-interface StopIn { day: string; machine: string; start: string; end?: string; end_day?: string; reason_code: string; note?: string }
+interface StopIn { day: string; machine: string; dept?: string; centre?: string; start: string; end?: string; end_day?: string; reason_code: string; note?: string }
 
 const CLOCK = { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$", description: "Clock time HH:MM, factory time." } as const;
 
 const machineStopCard: ActionDef<StopIn> = {
   name: "propose_machine_stop", title: "Record a machine stop", access: "shifts.stops", screens: ["/shifts", "/"],
-  description: `PROPOSE recording a machine stop on Shifts, as the page's stops do: the listed machine (its code, get_machine_stops lists them), the day, the start time, the end time (leave it out while the machine is still stopped: an open stop, ended later with propose_stop_end), the end day when it ended on a later day, the reason code (${DOWNTIME_REASONS.map((r) => `${r.code} = ${r.label}`).join(", ")}) and a note. The stop's rules decide (no overlap with another stop of the machine, an open stop holds it, no more than a day); the person needs the department's shift key. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them.`,
+  description: `PROPOSE recording a machine stop on Shifts, as the page's stops do: the machine by its name as papers write it (get_machine_stops lists them; Factory settings › Machines, ADR 0114) or, for equipment not on the list (a paint line, a welding station, a compressor), its name with its department (and work centre for Cut), the day, the start time, the end time (leave it out while the machine is still stopped: an open stop, ended later with propose_stop_end), the end day when it ended on a later day, the reason code (${DOWNTIME_REASONS.map((r) => `${r.code} = ${r.label}`).join(", ")}) and a note. The stop's rules decide (no overlap with another stop of the machine, an open stop holds it, no more than a day); the person needs the department's shift key. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them.`,
   schema: {
     type: "object", additionalProperties: false, required: ["day", "machine", "start", "reason_code"],
     properties: {
-      day: DAY, machine: { type: "string", maxLength: 60, description: "The machine's code as Shifts lists it." },
+      day: DAY, machine: { type: "string", maxLength: 120, description: "The machine's name as Shifts lists it (or its asset code); any name when dept is sent." },
+      dept: { type: "string", enum: [...ROSTER_DEPTS], description: "Only for equipment not on the list: its department." },
+      centre: { type: "string", enum: [...WORK_CENTRES], description: "Only for equipment not on the list, in Cut: its work centre." },
       start: CLOCK, end: { ...CLOCK, description: "The end time HH:MM; leave it out while still stopped." },
       end_day: { ...DAY, description: "The day it ended, when after the start day." },
       reason_code: { type: "string", enum: DOWNTIME_REASONS.map((r) => r.code), description: "Why it stopped." },
@@ -133,34 +136,38 @@ const machineStopCard: ActionDef<StopIn> = {
     },
   },
   async prepare(i) {
-    const m = await prisma.machine.findFirst({ where: { code: { equals: i.machine.trim(), mode: "insensitive" } }, select: { id: true, code: true, dept: true } });
-    if (!m) return `No machine ${i.machine} on the list (get_machine_stops lists them).`;
+    const name = i.machine.trim();
+    const listed = await prisma.machine.findFirst({ where: { OR: [{ name: { equals: name, mode: "insensitive" } }, { code: { equals: name, mode: "insensitive" } }] }, select: { id: true, name: true, dept: true } });
+    if (!listed && !i.dept) return `No machine ${i.machine} on the list (get_machine_stops lists them): for equipment not on it, send its name with dept.`;
+    const m = listed ?? { id: null, name, dept: i.dept! };
     const form = stopForm(i, m.id);
     const refused = await addStopRefusal(form);
     if (refused) return refused;
     return {
-      title: `Stop on ${m.code}, ${i.day} from ${i.start}`,
+      title: `Stop on ${m.name}, ${i.day} from ${i.start}`,
       summary: `Recorded as Shifts records a stop, by the person through the API${i.end ? "" : "; open until it is ended (propose_stop_end)"}.`,
       changes: [
-        { label: "Machine", after: `${m.code} (${m.dept})` },
+        { label: "Machine", after: `${m.name} (${m.dept})${listed ? "" : ", not on the list"}` },
         { label: "From", after: `${i.day} ${i.start}` },
         { label: "To", after: i.end ? `${i.end_day ?? i.day} ${i.end}` : "still stopped" },
         { label: "Reason", after: `${downtimeLabel(i.reason_code, i.note ?? null)}` },
       ],
       risk: "low",
-      snapshot: { machineId: m.id, code: m.code },
+      snapshot: { machineId: m.id, name: m.name },
     };
   },
   async execute(i, by, snapshot) {
-    const saved = await addStop(stopForm(i, snapshot.machineId as number));
-    return `Stop #${saved.id} on ${String(snapshot.code)} recorded by ${by.name} through the API${saved.isOpen ? " (open)" : `, ${saved.hours} h`}.`;
+    const saved = await addStop(stopForm(i, snapshot.machineId as number | null));
+    return `Stop #${saved.id} on ${String(snapshot.name)} recorded by ${by.name} through the API${saved.isOpen ? " (open)" : `, ${saved.hours} h`}.`;
   },
 };
 
 /** The Shifts form a card's stop stands for (the page's fields, as sent). */
-function stopForm(i: StopIn, machineId: number): AddStopForm {
+function stopForm(i: StopIn, machineId: number | null): AddStopForm {
   return {
-    date: i.day, machineId: String(machineId), customName: null, customDept: null, customCentre: null,
+    date: i.day,
+    // a listed machine by its id, else the equipment typed by name with its department (the page's "unlisted" stop)
+    ...(machineId !== null ? { machineId: String(machineId), customName: null, customDept: null, customCentre: null } : { machineId: "custom", customName: i.machine.trim(), customDept: i.dept ?? "", customCentre: i.centre ?? "" }),
     startTime: i.start, endTime: i.end ?? null, isOpen: i.end ? "false" : "true", endDate: i.end ? i.end_day ?? null : null, endsNextDay: null, hours: null,
     reasonCode: i.reason_code, reason: i.note ?? null,
   };

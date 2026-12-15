@@ -76,4 +76,21 @@ describe.skipIf(!URL)("the planning library in the database (#418)", () => {
       await db.plantDept.deleteMany({ where: { name: DEPT } });
     }
   });
+  it("ADR 0114: the one machine list: a machine is added, changed, and with stops switched off, never deleted", async () => {
+    const NAME = `Test press ${Date.now()}`;
+    const cells = [NAME, "", "Cut", "Bending", "yes"];
+    await L.saveLibraryChange({ table: "machines", key: null, version: null, cells });
+    const m = await db.machine.findUniqueOrThrow({ where: { name: NAME } });
+    expect(m).toMatchObject({ code: null, dept: "Cut", center: "Bending", active: true });
+    try {
+      await db.machineDowntime.create({ data: { date: new Date("2026-12-15T00:00:00Z"), machineId: m.id, hours: 1 } });
+      const del = { table: "machines" as const, key: String(m.id), version: m.updatedAt.toISOString(), cells: null };
+      await expect(L.reviewLibraryChange(del)).rejects.toThrow(/set Active to no/);
+      const review = await L.reviewLibraryChange({ table: "machines", key: String(m.id), version: m.updatedAt.toISOString(), cells: [NAME, "", "Cut", "Bending", "no"] });
+      expect(review.changes).toEqual([{ header: "Active", from: "yes", to: "no" }]);
+    } finally {
+      await db.machineDowntime.deleteMany({ where: { machineId: m.id } });
+      await db.machine.deleteMany({ where: { id: m.id } });
+    }
+  });
 });
