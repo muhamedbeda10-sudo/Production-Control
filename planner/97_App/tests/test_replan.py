@@ -321,12 +321,12 @@ class Replan(unittest.TestCase):
         _w(os.path.join(n, 'Cutting_Plan_TX_BN_v1.xlsx'), 'x')
         self.assertEqual(runner.plan_replan(self.cfg, '90_Plans/BN/Cutting_Plan_TX_BN_v1.xlsx', self.c)['of']['moved'], mv)
         # the accepted plan's side: it can be planned again; once the re-plan is accepted it points to it
-        mine = runner.plan_replan(self.cfg, self.a, self.c)
+        mine = runner.plan_replan(self.cfg, self.a, self.c, SUN)
         self.assertEqual((mine['offer'], mine['ok'], mine['of']), (True, True, None))
         runner.accept_plan(self.cfg, rel, self.c)
-        mine = runner.plan_replan(self.cfg, self.a, self.c)
+        mine = runner.plan_replan(self.cfg, self.a, self.c, SUN)
         self.assertEqual((mine['ok'], mine['replaced_by'], mine['replaced_by_path'], mine['kept_until']), (False, 'R_B', rel, '2026-12-13'))
-        again = runner.plan_replan(self.cfg, rel, self.c)                # the accepted re-plan can be planned again itself
+        again = runner.plan_replan(self.cfg, rel, self.c, SUN)                # the accepted re-plan can be planned again itself
         self.assertEqual((again['offer'], again['of']['plan']), (True, 'R_A'))
         self.assertEqual(runner.plan_actuals(self.cfg, rel, self.c)['replan'], dict(of='R_A', kept_until='2026-12-13'))
         self.assertNotIn('replan', runner.plan_actuals(self.cfg, self.a, self.c))
