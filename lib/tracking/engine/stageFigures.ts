@@ -7,7 +7,7 @@ import { PLAN, STAGES } from "./layout";
 import { mtrFill } from "./mtr";
 import { at3, bomKey, moNo, pinSum, fillUnits } from "./stages";
 import type { Routing } from "../../domain/rules/routing";
-import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, UnitField, SomeCuts, Cuts, LogView } from "./types";
+import type { BendFloor, ClosedUnits, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, UnitField, SomeCuts, Cuts, LogView } from "./types";
 import type { LogPlaced } from "./result";
 import { notPlacedOf } from "./placement";
 import { openWorkOf } from "./openWork";
@@ -204,12 +204,19 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
   // Today's pieces (S, T, U) stay as recorded.
   const DONE_F: DoneField[] = ['pcsOpening', 'pcsDayStart', 'pcsDayShift', 'pcsDayEnd', 'pcsToDate', 'pcsDayShiftInclParts', 'pcsDayEndInclParts', 'pcsDayShiftRec', 'pcsDayEndRec', 'pcsMonthStart', 'pcsDayStartPreMtr', 'pcsDayEndPreMtr', 'mtrOnlyOpening', 'mtrOnlyDayEnd'];
   function lift3(c: OrderStage, was: Trio): Trio { const now = at3(c); return [now[0] - was[0], now[1] - was[1], now[2] - was[2]]; } // what a rule added to them
+  // #797 (Beda 15-12: what welding or painting closes closes what comes before it): the units welded, painted or supplied
+  // beyond a stage are kept on it (closedLater), a floor under its parts' pieces, the parts that are not key too (partPieces.ts
+  // pcsDone; the key parts follow the floored units already). Bending closes no part here: its papers are pieces (ADR 0018).
+  const W_AT = STAGES.indexOf('Welding');
   Object.keys(rollGrp).forEach(function (k) {
     const m = {} as Record<DoneField, number>; DONE_F.forEach(function (f) { m[f] = 0; });
+    const w: ClosedUnits = { pcsDayEnd: 0, pcsToDate: 0 }; // the most units a later stage from Welding on closed
     rollGrp[k].forEach(function (c) { // last stage first
       if (c.mtrKey !== '' && isNum(c.mtrToDay)) { (['pcsDayStart', 'pcsDayShiftRec', 'pcsDayEndRec'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrBeforeDay)); }); (['pcsDayShift', 'pcsDayEnd', 'pcsToDate', 'pcsDayShiftInclParts', 'pcsDayEndInclParts'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrToDay)); }); c.pcsMonthStart = Math.max(c.pcsMonthStart, N(c.mtrBeforeMonth));
         (['pcsDayStartPreMtr', 'pcsDayEndPreMtr', 'mtrOnlyOpening'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrPreTracking)); }); c.mtrOnlyDayEnd = Math.max(c.mtrOnlyDayEnd, N(c.mtrToDay)); }
       DONE_F.forEach(function (f) { c[f] = Math.max(c[f], Math.min(m[f], c.qty)); m[f] = Math.max(m[f], c[f]); });
+      c.closedLater = { pcsDayEnd: Math.min(w.pcsDayEnd, c.qty), pcsToDate: Math.min(w.pcsToDate, c.qty) };
+      if (STAGES.indexOf(str(c.stage)) >= W_AT) { w.pcsDayEnd = Math.max(w.pcsDayEnd, c.pcsDayEnd); w.pcsToDate = Math.max(w.pcsToDate, c.pcsToDate); }
       fillUnits(c);
       c.flooredTrio = at3(c); c.flooredPreMtrTrio = [c.pcsOpening, c.pcsDayStartPreMtr, c.pcsDayEndPreMtr]; // after the floors: with the MTR to date / with the MTR before tracking only
     });

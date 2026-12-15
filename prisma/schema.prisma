@@ -46,7 +46,6 @@ model User {
   waMessages      WhatsAppMessage[]
   apiTokens       ApiToken[]
   waitingPapers   WaitingPaper[]
-  reportCopies    ReportCopy[]
 }
 
 // A person's own view settings — the Plan Tracker's columns, folded and
@@ -1420,7 +1419,9 @@ model LibComponent {
 model LibMtrItem {
   id        Int      @id @default(autoincrement())
   item      String   @unique
-  component String
+  component String // 'Accessory' = no plan component (ADR 0108)
+  /// The pair part (HV, LV …): items of one component with a pair part make one unit together; '' = the whole component (ADR 0108)
+  setPart   String   @default("")
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1460,25 +1461,16 @@ model LibRouting {
   @@unique([line, component, partNo, step])
 }
 
-/// A report copy (#784, ADR 0102): one report's Excel file made for one account, previewed and exported as the same
-/// bytes. Exported only by its account, within COPY_MINUTES, while the data it was made from is still in force; then its
-/// file is dropped and an exported row stays as the export log (its export is in Change history too).
-model ReportCopy {
-  id         String    @id // random: a copy is named by it in its own account's links only
-  userId     Int
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind       String // "management" | "daily" (lib/domain/reportCopy.ts)
-  scope      Json // { day, shift }: what the file was asked for
-  dataAt     DateTime // the inputs in force it was made from (TrackMeta.importedAt): a paper, plan, MTR row, note or setting moves it
-  createdAt  DateTime  @default(now()) // when the copy was made
-  expiresAt  DateTime
-  fileName   String
-  bytes      Bytes? // dropped once the copy expired
-  sheets     Json // the file's sheets: name, rows, columns, hidden
-  readiness  Json // the review: Ready / Needs review / Blocked and its findings
-  note       String? // the person's review note, kept with the export (not in the file, not a production record)
-  exportedAt DateTime?
-
-  @@index([userId, kind, createdAt])
-  @@index([expiresAt])
+/// A report on Reports (ADR 0107, #802): its definition stored as data (lib/domain/reports/spec.ts, checked by
+/// checkReportSpec), one tab each in `position` order. Made, changed and removed through the API's cards, so a report
+/// changes with no release; every change in Change history.
+model ReportDef {
+  id        Int      @id @default(autoincrement())
+  slug      String   @unique // the report's word in its address: /reports/<slug>
+  title     String
+  position  Int      @default(0)
+  spec      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  updatedBy String?
 }

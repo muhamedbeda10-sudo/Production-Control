@@ -37,7 +37,7 @@ async function removeDays(values: string[], raw: string[], single: boolean): Pro
       const totals = await tx.deptDayHours.deleteMany({ where: { date, dept: { in: depts } } });
       return { stops: stops.count, totals: totals.count };
     }, { isolationLevel: "Serializable" }));
-    for (const path of ["/shifts", "/", "/dashboard", "/tracker"]) revalidatePath(path);
+    for (const path of ["/shifts", "/", "/reports", "/tracker"]) revalidatePath(path);
     return removed;
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") throw new UserError("The selected records changed at the same time. Reload and try again.", "stale");

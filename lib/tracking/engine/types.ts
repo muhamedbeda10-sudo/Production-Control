@@ -67,7 +67,12 @@ export interface OrderStage {
   unitsOpening: number | ""; unitsDayStart: number | ""; unitsDayShift: number | ""; unitsDayEnd: number | ""; unitsDayStartInclParts: number | ""; unitsDayShiftInclParts: number | ""; unitsDayEndInclParts: number | ""; unitsDayShiftRec: number | ""; unitsDayEndRec: number | ""; unitsMonthStart: number | "";
   unitsDayEndPreMtr: number | ""; unitsMtrOnlyOpening: number | ""; unitsMtrOnlyDayEnd: number | "";
   flooredTrio: [number, number, number]; flooredPreMtrTrio: [number, number, number]; finsLift?: [number, number, number]; bendLift?: [number, number, number];
+  /** The units a later stage closed here (#797): welded, painted or supplied (Welding and on, the MTR included) beyond
+   *  this stage, through the report day and to date, never above the MO qty. Done with all their parts, key or not. */
+  closedLater?: ClosedUnits;
 }
+/** Units of an MO stage closed by a later stage, through the report day and to date (#797). */
+export interface ClosedUnits { pcsDayEnd: number; pcsToDate: number }
 /** The 'pieces done' fields every floor rule applies to. */
 export type DoneField = "pcsOpening" | "pcsDayStart" | "pcsDayShift" | "pcsDayEnd" | "pcsToDate" | "pcsDayShiftInclParts" | "pcsDayEndInclParts" | "pcsDayShiftRec" | "pcsDayEndRec" | "pcsMonthStart" | "pcsDayStartPreMtr" | "pcsDayEndPreMtr" | "mtrOnlyOpening" | "mtrOnlyDayEnd";
 
@@ -201,7 +206,7 @@ export interface Dash { top: string; blocks: DashBlock[]; raw: DashRaw }
 /** One recorded day's Dashboard numbers (the month view and the day chain read them). */
 export interface DayRaw { rd: number; raw: DashRaw }
 /** Machine Logs: one machine x line x FG x MO x part # group of the report day, pieces per shift. */
-export interface McRow { line: Cell; fg: string; ref: string; part: Cell; pl: string; q: number[]; note: string[] }
+export interface McRow { line: Cell; fg: string; ref: string; part: Cell; pl: string; q: number[]; note: string[]; rows: number[] }
 /** Weekly plan vs supplied: one project + component + BoM of the weekly sheet in force, and what the MTR filled. */
 export interface WeekSlot { soi: string; g: string; mo: string[]; bom: string[]; q: number; later: number; got: number; days: number[]; bal: string[] }
 /** The same per MO (one row of the table), products as columns. */

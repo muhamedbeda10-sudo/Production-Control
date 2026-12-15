@@ -1,21 +1,10 @@
-import { guardTab } from "@/lib/server/auth";
-import { isReportKind, isReportRange } from "@/lib/domain/reportCopy";
-import { ReportPreview } from "@/components/report/ReportPreview";
+import { redirect } from "next/navigation";
+import { getReport } from "@/lib/server/reports/store";
 
-// Reports (#784, ADR 0102): the report picked on the Dashboard, previewed from this account's copy of its file, reviewed
-// (Ready / Needs review / Blocked), then exported as that same file. The address names the report, the Dashboard's day
-// and shift, and the way back to the Dashboard as it was.
-
-export const dynamic = "force-dynamic";
-export const metadata = { title: "Reports — ATC" };
-
-type Search = { kind?: string; day?: string; shift?: string; range?: string; back?: string };
-
-/** The way back: a Dashboard address only (never another site or screen). */
-const backOf = (b: string | undefined) => (b && /^\/dashboard(?:[/?#]|$)/.test(b) && !b.startsWith("//") ? b : "/dashboard");
-
-export default async function ReportsPage({ searchParams }: { searchParams: Promise<Search> }) {
-  await guardTab("/dashboard");
-  const sp = await searchParams;
-  return <ReportPreview kind={isReportKind(sp.kind) ? sp.kind : "management"} day={sp.day ?? ""} shift={sp.shift ?? "full"} range={isReportRange(sp.range) ? sp.range : "month"} back={backOf(sp.back)} />;
+// The production report's preview (ADR 0102) left with #802: an old link opens the Production report on Reports with
+// its day and shift (Reports' first tab if it was removed).
+export default async function OldReportPreview({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams, q = new URLSearchParams();
+  for (const k of ["day", "shift"]) if (typeof sp[k] === "string" && sp[k]) q.set(k, sp[k] as string);
+  redirect(`/reports${(await getReport("production")) ? "/production" : ""}${q.size ? `?${q}` : ""}`);
 }

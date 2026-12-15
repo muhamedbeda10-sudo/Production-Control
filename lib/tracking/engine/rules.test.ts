@@ -1,14 +1,14 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ENG, type Cell, type TrackInputs, type TrackOutput } from ".";
+import { ENG, mtrDetailsOf, orderPartsOf, type Cell, type TrackInputs, type TrackOutput } from ".";
 import { readInputsFile } from "../numberLock";
 import { balParse, moKey, partNos } from "./inputs/text";
-import { ATT_COLS, CALC_COLS, COUNT_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
+import { ATT_COLS, CALC_COLS, COUNT_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, mtrLines as mtrLinesOf, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
 import { PLAN } from "./layout";
 import { lineGrp } from "./report/format";
 import { shownText } from "../days";
 import { eq, isNum } from "./values";
-import { msnBom, near1 } from "./mtr";
+import { msnBom, mtrCounted, mtrItemsOf, near1 } from "./mtr";
 import { DEFAULT_ROUTING, routingOf } from "../../domain/rules/routing";
 const txFinish = (p: string) => routingOf(DEFAULT_ROUTING).finishOf("TX", p);
 import { eomonth, monthValue } from "./dates";
@@ -206,6 +206,44 @@ describe("the queue and cancelled orders (ADR 0081: as the sheet reads them)", (
   });
 });
 
+describe("MTR items: pairs, spellings, accessories (ADR 0108)", () => {
+  const items = mtrItemsOf([
+    { item: "cable box", part: "Cable Box" },
+    { item: "hv cable box", part: "Cable Box", set: "HV" },
+    { item: "LV Cable Box", part: "Cable Box", set: "lv" },
+    { item: "top cover support", part: "Accessory" },
+  ]);
+  const line = (o: Record<string, Cell>) => rowOf(MTR_COLS, { soi: "S1", msn: "B1", mtrNo: "T-1", ...o });
+  const mtrOf = (rows: Cell[][]) => mtrCounted(mtrLinesOf(rows), items, { s1: ["b1"] });
+
+  it("an HV and an LV cable box are one Cable Box: a day counts the pairs completed on it (Beda's card 15-12)", () => {
+    const { lines, paired } = mtrOf([
+      line({ date: RD, item: "HV-Cable Box", qty: 4 }), line({ date: RD, item: "LV- Cable Box", qty: 3 }),
+      line({ date: RD + 1, item: "lv cable box", msn: "", qty: 1 }), line({ date: RD + 1, soi: "S2", item: "HV-Cable Box", qty: 2 }),
+    ]); // a blank MSN on the project's only BoM pairs with its lines (RULE 3)
+    expect(lines.map((l) => [l.m.date, l.m.soi, l.part, l.m.qty, l.pair])).toEqual([[RD, "S1", "Cable Box", 3, true], [RD + 1, "S1", "Cable Box", 1, true]]);
+    expect(paired.reduce((t, m) => t + Number(m.qty), 0)).toBe(10); // 10 boxes on the rows: 4 pairs, 2 boxes waiting
+  });
+  it("a spelling (case, dashes, spaces) is the same item; an accessory and a name not mapped count on nothing", () => {
+    const { lines } = mtrOf([line({ date: RD, item: "Cable  Box", qty: 2 }), line({ date: RD, item: "Top Cover Support", qty: 5 }), line({ date: RD, item: "Bolts", qty: 7 })]);
+    expect(lines.map((l) => [l.part, l.m.qty, l.accessory])).toEqual([["Cable Box", 2, false], [undefined, 5, true], [undefined, 7, false]]);
+  });
+  it("the engine counts a pair as the plain Cable Box lines it stands for, and an HV box alone as nothing", () => {
+    // a TX order short of Cable Box delivery: its project + model get k boxes as plain lines, as pairs, or as HV only
+    const o = baseOut.result.orders.find((x) => x.lineLabel === "TX" && Number(x.plannedQty) > 1 && x.soi && x.status !== "Finished")!;
+    const P = baseOut.PLAN.TX, bom = String(base.plans.TX.find((r) => r[P.key] === o.key)![P.bom]);
+    const settings = { ...base.settings, mtrItems: [...base.settings.mtrItems, { item: "hv-cable box", part: "Cable Box", set: "HV" }, { item: "lv-cable box", part: "Cable Box", set: "LV" }] };
+    const withLines = (items: [string, number][]) => run({ ...base, settings, mtr: [...base.mtr, ...items.map(([item, qty]) => rowOf(MTR_COLS, { date: RD, soi: o.soi, msn: bom, item, qty, mtrNo: "T-1" }))] });
+    const cb = (out: TrackOutput) => Object.entries(mtrDetailsOf(out)!.counted).filter(([k]) => k.startsWith(String(o.soi).toLowerCase() + "|cable box|")).reduce((t, [, q]) => t + q, 0);
+    const none = withLines([]), plain = withLines([["Cable Box", 2]]), pairs = withLines([["HV-Cable Box", 2], ["LV-Cable Box", 2]]), hvOnly = withLines([["HV-Cable Box", 2]]);
+    expect(cb(plain)).toBe(cb(none) + 2);
+    expect(pairs.result.orders).toEqual(plain.result.orders);
+    expect(mtrDetailsOf(pairs)!.paired).toBe(mtrDetailsOf(none)!.paired + 2); // 4 boxes on the rows, 2 units
+    expect(hvOnly.result.orders).toEqual(none.result.orders);
+    expect(mtrDetailsOf(hvOnly)!.paired).toBe(mtrDetailsOf(none)!.paired + 2); // waiting for its LV box
+  });
+});
+
 describe("backlog first (ADR 0049)", () => {
   const weekly = weeklyPlanLines(base.weekly);
 
@@ -389,6 +427,50 @@ describe("a unit is made of its key parts (ADR 0015)", () => {
       expect(unitsFrom(at, at.map.key, inp)).toBe(0); // the parts flagged key before are no longer enough
       expect(unitsFrom(at, [...at.map.key, ...at.map.sec], inp)).toBe(N);
     }, 30_000); // two full engine runs
+  }
+
+  /** The Parts window's pieces done per part # of an MO + component at Cutting (orderPartsOf: what Trace and Free nesting read). */
+  function cutParts(out: TrackOutput, key: Cell, comp: string): Map<number, number> {
+    const st = orderPartsOf(out).find((x) => x.key === String(key))?.components.find((c) => same(c.component, comp))?.stages.find((x) => x.stage === "Cutting");
+    return new Map((st?.parts ?? []).filter((p) => p.no !== null).map((p) => [p.no as number, p.done]));
+  }
+  /** An open MO + component with room for N more units at Cutting, its welding by record (nothing later holds it up), so a
+   *  welding paper N units past the cutting closes them. Its Cutting lists its parts once some paper of the line records
+   *  that component's cutting by Parts # (the fixture's meter boxes have none: one piece on another MO turns it on). */
+  function closable(label: string) {
+    for (const o of ordersOf(baseOut).filter((x) => x.line === label && x.status !== "Completed")) {
+      for (const comp of new Set(PMAP.filter((r) => same(r.model, modelOf(o))).map((r) => String(r.component)))) {
+        const map = partsOf(modelOf(o), comp), v = cellOf(baseOut, o.key, "Cutting", comp), w = cellOf(baseOut, o.key, "Welding", comp);
+        if (!map.key.length || !map.sec.length || typeof v !== "number" || typeof w !== "number" || Number(o.planned) - v <= N) continue;
+        const after = ["Painting", "Delivery"].map((s) => cellOf(baseOut, o.key, s, comp)).filter((x): x is number => typeof x === "number");
+        if (after.some((x) => x !== 0 && x >= w)) continue;
+        const other = ordersOf(baseOut).find((x) => x.line === label && x.key !== o.key);
+        const seed = map.sec.every((p) => cutParts(baseOut, o.key, comp).has(p.n)) || !other ? []
+          : [record({ date: RD, shift: "Day", stage: "Cutting", fg: other.fg, part: comp, qty: 1, partsNo: map.sec[0].n, mo: other.mo })];
+        return { o, comp, v, w, map, seed };
+      }
+    }
+    return undefined;
+  }
+  for (const label of ["TX", "USS", "MB"]) {
+    it(`ADR 0106 (#797): units welding closed are cut with all their parts, the parts not key too; their late cutting paper adds nothing (${label})`, () => {
+      const at = closable(label);
+      expect(at, `an open ${label} MO with key and secondary parts, room at cutting and welding by record`).toBeDefined();
+      if (!at) return;
+      const { o, comp, v, w, map, seed } = at, closed = v + N;
+      // welding ahead of the cutting papers: N units past what was cut
+      const weld = record({ date: RD, shift: "Day", stage: "Welding", fg: o.fg, part: comp, qty: closed - w, mo: o.mo });
+      const welded = run(withLog(...seed, weld));
+      expect([cellOf(welded, o.key, "Welding", comp), cellOf(welded, o.key, "Cutting", comp)]).toEqual([closed, closed]); // ADR 0025
+      const before = cutParts(seed.length ? run(withLog(...seed)) : baseOut, o.key, comp), after = cutParts(welded, o.key, comp);
+      for (const p of map.sec) expect([p.n, after.get(p.n)]).toEqual([p.n, Math.max(before.get(p.n)!, closed * p.pcs)]);
+      expect(map.sec.some((p) => before.get(p.n)! < closed * p.pcs)).toBe(true); // the rule moved them
+      // the cutting papers of those units come later, every part: nothing on top, units or pieces
+      const late = [...map.key, ...map.sec].map((p) => record({ date: RD, shift: "Night", stage: "Cutting", fg: o.fg, part: comp, qty: p.pcs * N, partsNo: p.n, mo: o.mo }));
+      const both = run(withLog(...seed, weld, ...late));
+      expect(cellOf(both, o.key, "Cutting", comp)).toBe(closed);
+      expect([...cutParts(both, o.key, comp)]).toEqual([...after]);
+    }, 30_000); // two to four full engine runs
   }
 
   it("ADR 0050: pieces of one part recorded with and without the MO make one unit (the no-MO paper fills the MO's unit)", () => {

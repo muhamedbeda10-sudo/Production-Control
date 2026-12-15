@@ -3,11 +3,10 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { dashView } from "./dashboard";
-import { NO_REASON, daysLateOf, delayReasonCounts, filterReportRows, managementReport, managementSheets, reportRows, topExceptions, type MgmtRow } from "./managementReport";
+import { daysLateOf, managementReport, reportRows } from "./managementReport";
 import { delayNoteCells, delayNoteSubject } from "./delayNotes";
 import { serialOf } from "@/lib/domain/dates";
 import { delayNoteSchema } from "@/lib/schemas/managementReport";
-import { workbookBytes } from "@/lib/excel/workbook";
 
 // The Management report (spec #511) read off the engine's run of a recorded day: its rows are the engine's open MOs, its
 // figures the engine's by name, and a delay note is an MO Follow-up row the engine reads back.
@@ -58,23 +57,6 @@ describe("ADR 0101: the Management report reads the engine", () => {
     const two = managementReport(run({ mof: [typed, later, afterDay] })).lines[0].rows.find((r) => r.moKey === d.moKey)!;
     expect(two).toMatchObject({ reason: "Manpower", action: "", expectedTyped: false, expected: d.expected });
   });
-  it("makes the Excel sheets: Summary, then one per line with its rows", () => {
-    const sheets = managementSheets(rep, "2026-12-08", "8 Dec 10:00");
-    expect(sheets.map((s) => s.name)).toEqual(["Summary", "Transformers", "LV Panels", "Meter Boxes"]);
-    expect(sheets[0].rows.map((r) => r.Planned)).toEqual(rep.lines.map((l) => l.summary.planned));
-    expect(sheets[1].rows).toHaveLength(byLine.TR.rows.length);
-    const row = sheets[1].rows[0] as Record<string, unknown>, r: MgmtRow = byLine.TR.rows[0];
-    expect(row).toMatchObject({ Status: r.status, MO: r.mo, Planned: r.planned, "Done to date": r.done, Remaining: r.remaining });
-    if (byLine.MB.rows.length) expect(sheets[3].rows[0]["Supplied on the day"]).toBe("—");
-    const empty = managementSheets({ lines: rep.lines.map((l) => ({ ...l, rows: [] })) }, "2026-12-08", "now");
-    expect(empty[1].rows).toEqual([expect.objectContaining({ Status: "No open MO on this day", MO: null })]);
-  });
-  it("the sheets make a workbook in the house style (the style fits every sheet, empty ones too)", async () => {
-    for (const r of [rep, { lines: rep.lines.map((l) => ({ ...l, rows: [] })) }]) {
-      const made = await workbookBytes(managementSheets(r, "2026-12-08", "now"));
-      expect(made.ok && made.names).toEqual(["Summary", "Transformers", "LV Panels", "Meter Boxes"]);
-    }
-  });
 });
 
 describe("ADR 0101: a delay note is an MO Follow-up row", () => {
@@ -100,46 +82,12 @@ describe("ADR 0101: a delay note is an MO Follow-up row", () => {
   });
 });
 
-describe("top exceptions (brief phase 5)", () => {
-  const row = (key: string, status: string, due: string | null, remaining: number, planned = 10) =>
-    ({ key, status, due, remaining, planned, mo: key, line: "TR" }) as unknown as MgmtRow;
-  it("delayed MOs only, longest past due first, then the larger share left, five at most", () => {
-    const rows = [row("a", "Delayed", "2026-12-10", 2), row("b", "Delayed", "2026-12-01", 1), row("c", "In Progress", "2026-11-01", 9),
-      row("d", "Delayed", "2026-12-10", 8), ...["e", "f", "g"].map((k) => row(k, "Delayed", "2026-12-12", 1))];
-    const top = topExceptions(rows, "2026-12-14");
-    expect(top.map((t) => t.row.key)).toEqual(["b", "d", "a", "e", "f"]);
-    expect(top[0].daysLate).toBe(13);
-  });
-});
-
 describe("#782: the Dashboard's one orders table", () => {
-  const row = (key: string, line: string, status: string, reason = "", extra: Partial<MgmtRow> = {}) =>
-    ({ key, line, status, reason, mo: `MO-${key}`, soi: `SOI-${key}`, so: "", product: `Model ${key}`, fg: `FG-${key}`, ...extra }) as unknown as MgmtRow;
-  const rows = [row("a", "TR", "Delayed", "Material"), row("b", "LV", "Delayed"), row("c", "MB", "Delayed", "machine capacity"),
-    row("d", "TR", "In Progress"), row("e", "MB", "Delayed", "Material"), row("f", "LV", "Delayed", "-x-")];
-
   it("puts every line's rows in one list, delayed first", () => {
     const all = reportRows(rep);
     expect(all).toHaveLength(rep.lines.reduce((n, l) => n + l.rows.length, 0));
     const ranks = all.map((r) => ["Delayed", "In Progress", "Completed"].indexOf(r.status));
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
-  });
-  it("counts the delayed MOs by reason, the list's spelling, 'No reason recorded' its own bar, most first", () => {
-    expect(delayReasonCounts(rows)).toEqual([
-      { reason: "Material", count: 2 }, { reason: "-x-", count: 1 }, { reason: "Machine capacity", count: 1 }, { reason: NO_REASON, count: 1 },
-    ]);
-    expect(delayReasonCounts([])).toEqual([]);
-  });
-  it("filters by line, status, reason and a search of the MO, SOI or model", () => {
-    const keys = (f: Parameters<typeof filterReportRows>[1]) => filterReportRows(rows, f).map((r) => r.key);
-    expect(keys({})).toEqual(["a", "b", "c", "d", "e", "f"]);
-    expect(keys({ line: "MB" })).toEqual(["c", "e"]);
-    expect(keys({ status: "In Progress" })).toEqual(["d"]);
-    expect(keys({ reason: NO_REASON })).toEqual(["b"]);
-    expect(keys({ reason: "Machine capacity" })).toEqual(["c"]);
-    expect(keys({ reason: "Material", line: "TR" })).toEqual(["a"]);
-    expect(keys({ q: "soi-e" })).toEqual(["e"]);
-    expect(keys({ q: " model d " })).toEqual(["d"]);
   });
   it("days late = calendar days past due on the report day", () => {
     expect(daysLateOf({ due: "2026-12-10" }, "2026-12-14")).toBe(4);

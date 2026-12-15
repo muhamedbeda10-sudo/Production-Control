@@ -77,7 +77,7 @@ export const getWeekSummary: ReadTool<{ week_of?: string; line?: ProductLine }> 
     const got = await weekSummary(from, to, ctx.now);
     if (!got) return { ok: true, text: NOTHING_YET };
     const s = { ...got, stops: ctx.hidden.has("shifts") ? null : got.stops };
-    return json({ ...s, lines: s.lines.filter((l) => lines.includes(l.line)), markdown: weekSummaryMarkdown(s, lines) }, [{ label: "Dashboard KPIs", href: "/dashboard#kpis" }]);
+    return json({ ...s, lines: s.lines.filter((l) => lines.includes(l.line)), markdown: weekSummaryMarkdown(s, lines) }, [{ label: "Dashboard KPIs", href: "/reports/dashboard#kpis" }]);
   }, "read the week's summary"),
 };
 

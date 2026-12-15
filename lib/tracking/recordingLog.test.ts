@@ -9,10 +9,11 @@ import { zeroCells } from "./zeroPapers";
 // H4: the Log, fix / void. A void is a blank row in the row's place: every figure equals a run in which the row was never
 // recorded, and putting it back gives the run before the void (compared on the engine's outputs, not screens).
 const inp = (): TrackInputs => JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8"));
-// the outputs that carry no row numbers (lsx / det / logIJ / src and result.logChecks cite rows by their place, which a
-// removal shifts)
+// the outputs that carry no row numbers (lsx / det / logIJ / src, result.logChecks and the production report's records'
+// logRow cite rows by their place, which a removal shifts)
 const FIGURES = ["result", "plans", "dash", "dr", "dl", "ms", "mc", "pr", "gaps"] as const;
-const figs = (o: TrackOutput) => JSON.stringify(FIGURES.map((k) => (k === "result" && o.result ? { ...o.result, logChecks: undefined } : (o as Record<string, unknown>)[k])));
+const unplaced = (r: TrackOutput["result"]) => ({ ...r, logChecks: undefined, production: { ...r.production, records: r.production.records.map((x) => ({ ...x, logRow: undefined })) } });
+const figs = (o: TrackOutput) => JSON.stringify(FIGURES.map((k) => (k === "result" && o.result ? unplaced(o.result) : (o as Record<string, unknown>)[k])));
 
 describe("a voided row counts as never recorded (H4)", () => {
   for (const [tab, k] of [["log", 1100], ["log", 40], ["att", 100]] as const) {

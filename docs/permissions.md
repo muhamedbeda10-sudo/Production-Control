@@ -42,8 +42,9 @@
 | `machinePlan.import` | Bring a Planning plan into the Machine plan (TR), match its machines, or remove it | `/cutplan` | `cutplan.import` | TR, LV, MB |
 | `laserTimes.read` | Read how long the lasers really take: the cutting papers against the hours each laser worked, and the speed setting and handling per sheet they give (the assistant's get_laser_times) | `/admin/plant` | none | TR, LV, MB |
 | `plant.lasers` | Put a laser's speed setting and handling per sheet, as its papers give them, in Plant setup (the assistant's propose_laser_times card) | `/admin/plant` | `plant.manage` | TR, LV, MB |
-| `report.read` | Read the production report (the Dashboard's figures) | `/dashboard` | none | TR, LV, MB |
-| `report.delays` | Type a delayed MO's delay reason, recovery plan and expected date on the Dashboard's orders table | `/dashboard` | `report.delays` | TR, LV, MB |
+| `report.read` | Read the reports (Reports: the Dashboard and every report, their Excel and PDF; the API's get_reports, run_report) | `/reports` | none | TR, LV, MB |
+| `report.delays` | Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table | `/reports` | `report.delays` | TR, LV, MB |
+| `report.define` | Add, change, order or remove a report: its definition (the API's propose_report / propose_report_remove cards) | `/reports` | the owner only | TR, LV, MB |
 | `accounts.manage` | Manage the accounts: make one, change its admin standing, keys, screens and WhatsApp number, deactivate, delete or set its password (Admin › Users & Permissions) | `/admin/users` | the owner only | TR, LV, MB |
 | `settings.shiftHours` | Set what the plant's shifts and their overtime are worth in hours (Plant setup › Shift hours) | `/admin/plant` | an admin | TR, LV, MB |
 <!-- end of the access matrix -->

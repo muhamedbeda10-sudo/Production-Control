@@ -11,24 +11,24 @@ const pagesOf = (a: NavAccess, loc = at("/tracker")) => appNav(a, loc).map((s) =
 describe("appNav: the approved map (spec #103)", () => {
   it("ADR 0078: offers the owner the two priorities, then Setup, and no assistant", () => {
     expect(pagesOf(owner)).toEqual([
-      ["tracking", ["Dashboard", "Plan Tracker", "Log", "Shifts"]],
+      ["tracking", ["Reports", "Plan Tracker", "Log"]],
       ["planning", ["Orders", "Plans", "Machine plan", "Capacity"]],
       ["setup", ["Plant Setup", "Planning library", "Users & Permissions", "Change history"]],
     ]);
   });
 
-  it("opens Tracking on the Dashboard", () => {
-    expect(appNav(owner, at("/tracker")).find((s) => s.id === "tracking")!.pages.find((p) => p.main)?.label).toBe("Dashboard");
+  it("opens Tracking on Reports (the Dashboard is its first report, ADR 0107)", () => {
+    expect(appNav(owner, at("/tracker")).find((s) => s.id === "tracking")!.pages.find((p) => p.main)?.label).toBe("Reports");
   });
 
   it("keeps what were menu entries as views of a page", () => {
     const views = (label: string) => appNav(owner, at("/tracker")).flatMap((s) => s.pages).find((p) => p.label === label)!.views.map((v) => v.label);
-    // Beda 15-12: Closing and Machine output are screens of the Log's views, switched on the screen (ENTRY_FACES)
-    expect(views("Log")).toEqual(["Recorded", "Closing", "MTR", "Data quality"]);
+    // Beda 15-12: Closing and Machine output are screens of the Log's views, switched on the screen (ENTRY_FACES);
+    // the Shifts page's two views are two entries of the Log
+    expect(views("Log")).toEqual(["Recorded", "Attendance", "Machine stops", "Closing", "MTR", "Data quality"]);
     expect(views("Plant Setup")).toEqual([]); // one view: the Workers list left in #628 phase 4
     expect(views("Planning library")).toEqual([]); // one view: the planner's Database left with ADR 0043 (#418)
     expect(views("Users & Permissions")).toEqual([]); // Feature flags left the app (Beda 15-12)
-    expect(views("Shifts")).toEqual(["Attendance", "Machine stops"]);
     expect(views("Plans")).toEqual([]);
   });
 
@@ -46,9 +46,9 @@ describe("appNav: what an account may open", () => {
   });
 
   it("leaves out a screen switched off, and a page opens on the view that is left", () => {
-    const nav = appNav({ ...owner, canSee: hiding("/closeout", "/trace", "/log", "/log/machines") }, at("/tracker"));
+    const nav = appNav({ ...owner, canSee: hiding("/closeout", "/trace", "/log", "/log/machines", "/shifts") }, at("/tracker"));
     const tracking = nav.find((s) => s.id === "tracking")!;
-    expect(tracking.pages.map((p) => p.label)).toEqual(["Dashboard", "Plan Tracker", "Closing", "Shifts"]);
+    expect(tracking.pages.map((p) => p.label)).toEqual(["Reports", "Plan Tracker", "Closing"]);
     expect(tracking.pages[2]).toMatchObject({ href: "/dashboards/closeout", views: [] });
     expect(navSearchPages(nav).map((p) => p.label)).not.toContain("Trace");
   });
@@ -99,21 +99,23 @@ describe("navHere: the section, page and view of an address", () => {
     expect(here(at("/admin/library"))?.slice(0, 2)).toEqual(["setup", "Planning library"]);
   });
 
-  it("keeps the day and the section between the Shifts page's two views", () => {
-    const views = navHere(appNav(owner, at("/shifts", { search: "day=2026-12-01&sec=welding&view=downtime" })))!.page.views;
-    expect(views.map((v) => [v.href, v.on])).toEqual([["/shifts?day=2026-12-01&sec=welding", false], ["/shifts?day=2026-12-01&sec=welding&view=downtime", true]]);
+  it("keeps the day and the section between Attendance and Machine stops (the Shifts page's two views)", () => {
+    const shiftViews = (loc: NavLocation) => appNav(owner, loc).flatMap((s) => s.pages).find((p) => p.id === "log")!.views
+      .filter((v) => v.href.startsWith("/shifts")).map((v) => [v.href, v.on]);
+    expect(shiftViews(at("/shifts", { search: "day=2026-12-01&sec=welding&view=downtime" }))).toEqual([["/shifts?day=2026-12-01&sec=welding", false], ["/shifts?day=2026-12-01&sec=welding&view=downtime", true]]);
     // from another page they open plain
-    expect(appNav(owner, at("/tracker", { search: "view=weekly" })).find((s) => s.id === "tracking")!.pages.find((p) => p.id === "shifts")!.views.map((v) => v.href)).toEqual(["/shifts", "/shifts?view=downtime"]);
+    expect(shiftViews(at("/tracker", { search: "view=weekly" }))).toEqual([["/shifts", false], ["/shifts?view=downtime", false]]);
   });
 
   it("lights the page of an address under it, and nothing outside the menu", () => {
     expect(here(at("/orders", { search: "view=weekly" }))?.[0]).toBe("planning");
     expect(here(at("/import"))).toBeNull(); // an old address, sent on to /orders
     expect(here(at("/tracker/find"))).toEqual(["tracking", "Plan Tracker", null]);
-    expect(here(at("/shifts"))).toEqual(["tracking", "Shifts", "Attendance"]);
-    expect(here(at("/shifts", { search: "view=downtime" }))).toEqual(["tracking", "Shifts", "Machine stops"]);
-    expect(here(at("/dashboard"))).toEqual(["tracking", "Dashboard", null]);
-    expect(here(at("/dashboard/management"))).toEqual(["tracking", "Dashboard", null]); // an old address, sent on to /dashboard (#782)
+    expect(here(at("/shifts"))).toEqual(["tracking", "Log", "Attendance"]);
+    expect(here(at("/shifts", { search: "view=downtime" }))).toEqual(["tracking", "Log", "Machine stops"]);
+    expect(here(at("/reports/dashboard"))).toEqual(["tracking", "Reports", null]);
+    expect(here(at("/dashboard"))).toEqual(["tracking", "Reports", null]); // an old address, sent on to Reports (ADR 0107)
+    expect(here(at("/dashboard/management"))).toEqual(["tracking", "Reports", null]);
     expect(here(at("/inbox"))).toBeNull();
     expect(here(at("/"))).toBeNull();
   });

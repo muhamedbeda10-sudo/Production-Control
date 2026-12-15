@@ -68,10 +68,14 @@ export function comparedOutput(out: TrackOutput | Record<string, unknown>): Reco
   // the fields added since the lock was taken (#277): the same placement as the `placed` text it pins, by name; left out
   // until the lock is next re-taken (then pinned like the rest); placedLog.test.ts holds them equal to that text
   // and Paper gaps' `noAttendance` (#402): the gaps' own prodNoAtt list by name, which `gaps` pins (oldTracker.test.ts)
+  // and the production report's figures by name (#802): the department, Machine Logs, Sources and MTR grids' own values, which
+  // `dr`, `mc`, `src` and `mtr` pin (productionFigures.test.ts holds them equal)
   if (result) {
     const papers: Partial<PaperGaps> = { ...result.papers };
     delete papers.noAttendance;
-    all.result = { ...result, papers, logChecks: result.logChecks.map(({ check, line, placed }) => ({ check, line, placed })) };
+    const rest: Partial<typeof result> = { ...result };
+    delete rest.production;
+    all.result = { ...rest, papers, logChecks: result.logChecks.map(({ check, line, placed }) => ({ check, line, placed })) };
   }
   return all;
 }

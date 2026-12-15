@@ -1,9 +1,9 @@
-// The Dashboard's last 7 days (#782): per line, the units made on each day of the 7 calendar days ending on the picked
+// The Dashboard's last 7 days (#782; the report source `unitsByDay`, ADR 0107): per line, the units made on each day of the 7 calendar days ending on the picked
 // day, the line's management target a day (ADR 0088) and the difference in units. A day is one of three states: Off (the
 // plant's day off, nothing recorded), an Unrecorded day (a working day with no paper of the line: empty, never a 0) or a
 // recorded day (its units made, 0 when nothing finished). It adds no figure of its own: the units made are the engine's
 // (each recorded day's whole-day run, `dashView` made on the day), the target is `lineTarget`. Pure: the server reads the
-// runs (lib/server/dashboardTrend.ts), the screen draws (components/dashboard/TrendCharts.tsx).
+// runs (lib/server/dashboardTrend.ts), a report draws (lib/server/reports/sources.ts).
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { serialOf } from "@/lib/domain/dates";
 import { LINE_LABEL, PRODUCT_LINES, isShopLine, linesOfShop, screenLineOf, type ProductLine } from "@/lib/domain/lines";

@@ -14,6 +14,13 @@ export const DASH_LINES: readonly { key: DashLine; name: string }[] = [
 export const DASH_STAGES = ["Cutting", "Bending", "Welding", "Painting", "Delivery"] as const;
 /** The making stages the report day counts pieces at, with their done-word. */
 export const DAY_STEPS = [["Cutting", "cut"], ["Bending", "bent"], ["Welding", "welded"], ["Painting", "painted"]] as const;
+/** The Plan Tracker's Dept pick behind a Dashboard stage: the transformers' departments, the panels' and meter boxes'
+ *  (their Weld column rides with Bending, as on the tracker); "" where the line has no such column. */
+export function trackerStagePick(line: DashLine, stage: string): string {
+  const s = stage.toLowerCase();
+  if (line === "TX") return s.startsWith("cut") || s.startsWith("bend") ? "Cut" : s.startsWith("weld") ? "Welding" : s.startsWith("paint") ? "Painting" : s.startsWith("deliver") ? "Delivered" : "";
+  return s.startsWith("cut") || s.startsWith("punch") ? "Punching" : s.startsWith("bend") || s.startsWith("weld") ? "Bending" : s.startsWith("paint") ? "Painting" : "";
+}
 export interface DashLineView {
   key: DashLine; name: string; none: boolean;
   planned: number; mos: number; open: number; done: number; remaining: number; achievement: number | null;

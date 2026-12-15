@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { engineAllocation, planStage, traceEntries } from "./placedLog";
-import { lvTrackerRows, trTrackerRows, txShotPlacement } from "./oldTracker";
+import { lvTrackerRows, shotClosedByPainting, trTrackerRows, txShotPlacement } from "./oldTracker";
 import type { Item } from "@/lib/domain/constants";
 
 // Trace = the engine's own placement (audit LOG-5): on the shipped data, every TX order with progress adds up to the
@@ -68,14 +68,15 @@ describe("Trace from the engine's placement", () => {
     for (const r of tr) {
       if (!Object.values(r.items).some((c) => c.cut + c.weld + c.paint + c.delivered + c.shp > 0)) continue;
       orders++;
-      const lines = traceEntries(a, inp.log, out.result.logChecks, new Set([r.mo.toUpperCase()]), "TX", extra);
+      const papers = traceEntries(a, inp.log, out.result.logChecks, new Set([r.mo.toUpperCase()]), "TX", extra);
+      const lines = [...papers, ...shotClosedByPainting([r], papers)]; // what painting closed of shot blasting (#797), as Trace adds it
       expect(lines.length).toBeGreaterThan(0);
       const sum = (part: string, stage: string) => lines.filter((l) => l.part === part && planStage(l.stage) === stage).reduce((t, l) => t + l.qty, 0);
       for (const [part, it] of Object.entries(PART)) {
         const c = r.items[it];
         if (!c.eligible || c.osp) continue;
         for (const [stage, k] of Object.entries(STAGE)) expect([r.mo, part, stage, sum(part, stage)]).toEqual([r.mo, part, stage, c[k]]);
-        if (it !== "CF") expect([r.mo, part, sum(part, "Shot Blasting")]).toEqual([r.mo, part, c.shp]);
+        expect([r.mo, part, sum(part, "Shot Blasting")]).toEqual([r.mo, part, c.shp]);
       }
     }
     expect(orders).toBeGreaterThan(100);

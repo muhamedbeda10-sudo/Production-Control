@@ -5,6 +5,7 @@ import { num0, type Cell, type Grid, type Value } from "./values";
 import { PLAN, type Line } from "./layout";
 import { TX_PART, boxPlanRow, planBands, productionRecords, txPlanRow, type PlanStage } from "./inputs/tables";
 import type { AttArea, DeptAttendance } from "./report/att";
+import { SHOT, type Routing } from "../../domain/rules/routing";
 import type { DashDelayedList, DashHeat, DashLine, DashStageShares, LineFigures, Order, PaperGaps, PlanOut, TrackInputs } from "./types";
 
 /** One done cell of a plan order line: `done` = pieces done to date (0 when the cell holds no number); `mark` = the plan
@@ -98,6 +99,42 @@ export interface TrackingResult {
   dashboard: DashboardResult;
   papers: PaperGaps;
   checks: ConsistencyCheck[];
+  production: ProductionReportFigures;
+}
+
+/** The production report's figures of the report day (+ shift) by name (#802, ADR 0107): what its Daily Report, Machine
+ *  Logs, MTR and Sources pages read. Made with the report grids, from the same values (each cell of a grid once). */
+export interface ProductionReportFigures {
+  /** The Daily Report's department tables, one cell per department x component of each line group (TX; USS + PSS; MB). */
+  depts: DeptCell[];
+  /** Machine Logs: what each machine made on the day by shift, down to the part #. */
+  machines: MachineCell[];
+  /** The Log rows behind each department cell and each machine row (the Sources tab's blocks), one per figure. */
+  records: SourceRecord[];
+  /** The weekly sheet in force against the MTR (the MTR tab's WEEK PLAN vs SUPPLIED); null without a weekly sheet. */
+  mtrWeek: MtrWeek | null;
+}
+/** One cell of a department table: whole units, the pieces that made no whole unit, the cell as shown ("21 units + 54
+ *  pcs"; null where the component has no such stage), the line's target a day, the department's achievement (its row's)
+ *  and the key of its Sources block ('' when no record is behind it: Delivery reads the MTR). */
+export interface DeptCell {
+  group: DashLine; dept: string; stage: string; component: string; label: string;
+  units: number | null; pieces: number; shown: number | string | null; target: number | null; achieved: number | null; fig: string;
+}
+/** One machine x line x FG / BoM x MO x part # row of Machine Logs: pieces per shift, the key of its records. */
+export interface MachineCell { stage: string; machine: string; line: string; fgBom: string; mo: string; part: string; parts: string; day: number; night: number; key: string }
+/** One Log row behind a figure (`kind` dept = a department cell `fig`, machine = a Machine Logs row): its paper's fields,
+ *  its pieces (qty x Parts #) and whether the engine counted it. */
+export interface SourceRecord {
+  kind: "dept" | "machine"; fig: string; title: string; logRow: number;
+  shift: string; stage: string; machine: string; mo: string; kva: string; fgBom: string; partsNo: string; part: string; parts: string;
+  qty: number | null; pieces: number; counted: string;
+}
+/** WEEK nn PLAN vs SUPPLIED: the weekly sheet in force from its first day to the report day against the MTR. */
+export interface MtrWeek { week: number; from: string; to: string; gap: number; rows: MtrWeekRow[] }
+export interface MtrWeekRow {
+  soi: string; mo: string; mos: number; bom: string; due: number; supplied: number; gap: number; status: string; dueIn: string;
+  comps: { component: string; label: string; due: number; supplied: number }[];
 }
 
 export interface TrackingResultOfDeps {
@@ -113,6 +150,9 @@ export interface TrackingResultOfDeps {
   planOut: Record<Line, PlanOut>;
   /** TX status per plan row index (planCellsOf). */
   txStatus: Record<number, string>;
+  /** The run's routing (ADR 0097): which components pass Shot Blasting. */
+  routing: Routing;
+  production: ProductionReportFigures;
 }
 
 const txt = (c: Value) => (c === undefined || c === null ? "" : String(c).trim());
@@ -131,9 +171,11 @@ const cellOf = (stage: PlanStage, value: Value): PlanCell => {
  * the row names one): the MO the row names first, else oldest first in the plan's order among the orders not yet
  * Finished, never past what an order still takes of the part (its quantity; none when the plan buys the part or the
  * model lacks it). The plan has no shot-blast column; this is its to-date figure. The Log is read as recorded (the run's
- * own records fill a blank FG in, which would place rows elsewhere).
+ * own records fill a blank FG in, which would place rows elsewhere). Painting closes shot blasting (#797, Beda 15-12): a
+ * part whose route has Shot Blasting is never below its plan Painting cell (the core's: its last plan stage), a floor
+ * under the papers, never added to them (ADR 0025).
  */
-function shotBlastToDate(inp: TrackInputs, logIJ: TrackingResultOfDeps["logIJ"], lines: TxOrderLine[]): void {
+function shotBlastToDate(inp: TrackInputs, logIJ: TrackingResultOfDeps["logIJ"], lines: TxOrderLine[], routing: Routing): void {
   const rd = typeof inp.rd === "number" ? inp.rd : Infinity;
   const open = (x: TxOrderLine, part: string) => {
     const st = x.parts.find((p) => p.part === part)?.stages;
@@ -156,6 +198,11 @@ function shotBlastToDate(inp: TrackInputs, logIJ: TrackingResultOfDeps["logIJ"],
     let left = q;
     for (const x of [...pinned, ...fits.filter((y) => y.status !== "Finished")]) if (left > 0) left = give(x, part, left);
   });
+  for (const x of lines) for (const p of x.parts) {
+    if (!SHOT_PART[low(p.part)] || routing.noStage("TX", p.part, SHOT)) continue;
+    const painted = Math.min(p.stages.find((c) => c.stage === "Painting")?.done ?? 0, open(x, p.part));
+    if (painted > (x.shotBlast[p.part] ?? 0)) x.shotBlast = { ...x.shotBlast, [p.part]: painted };
+  }
 }
 
 /** The order lines of one plan (rows with an MO), in the plan's order, with their done cells by part and stage. */
@@ -180,7 +227,7 @@ function orderLines<T extends PlanOrderLine>(ctx: TrackingResultOfDeps, line: Li
 
 /** The run's result by name. */
 export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
-  const { attendance, check, dashboard, inp, logIJ, logPlaced, orders, paperGaps, txStatus } = ctx;
+  const { attendance, check, dashboard, inp, logIJ, logPlaced, orders, paperGaps, production, routing, txStatus } = ctx;
   const TX = orderLines<TxOrderLine>(ctx, "TX", (row, r) => {
     const h = txPlanRow(row);
     return { line: "TX", mo: h.mo, bom: h.bom, fg: h.fg, soi: h.soi, month: h.month, qty: h.qty, urgent: h.urgent, customer: h.customer,
@@ -190,7 +237,7 @@ export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
     const h = boxPlanRow(row);
     return { line, mo: h.mo, design: h.design, fg: h.fg, soi: h.soi, month: h.month, qty: h.qty, product: h.product, secItem: h.secItem };
   });
-  shotBlastToDate(inp, logIJ, TX);
+  shotBlastToDate(inp, logIJ, TX, routing);
   return {
     plans: { TX, MB: box("MB"), LV: box("LV") },
     logChecks: logIJ.map(([check, line, placed], i) => ({ check, line: txt(line), placed: placed ?? "", ...logPlaced[i] })),
@@ -199,5 +246,6 @@ export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
     dashboard,
     papers: paperGaps,
     checks: check.map(([name, status, what]) => ({ name: txt(name), ok: status === "OK", what: txt(what) })),
+    production,
   };
 }

@@ -124,6 +124,10 @@ The material transfer report: what was handed from the factory to the next area,
 _Avoid_: supply sheet, delivery note
 _Arabic_: تقرير تسليم الخامات (MTR)
 
+**MTR item**:
+A product name as the **MTR** writes it, and the component it supplies. Case, dashes and spaces do not matter. Items of one component with a **pair part** (HV, LV) make one unit together: an HV and an LV cable box are one Cable Box. An **accessory** (Top Cover Support, Inspection Cover …) is supplied and counts on no component.
+_Avoid_: MTR product, MTR code
+
 **Weekly plan in force**:
 The newest weekly plan whose week (from Saturday) has started on the report day; it alone decides whether a TR **MO** is **Delayed**, with its **Backlog**.
 _Arabic_: الخطة الأسبوعية السارية
@@ -183,15 +187,20 @@ What is typed on a **Delayed** **MO** for management: a reason from one fixed li
 _Avoid_: comment, remark
 _Arabic_: سبب التأخير وخطة التعافي
 
-**Management report**:
-The report day for management, per **MO** of the three lines: planned vs done by shift, supplied to Area 2, remaining, status, **Achievement** and shortage, expected completion and **Delay note**; the Dashboard's orders table and the Management Excel file (ADR 0101).
-_Avoid_: daily report (the sheet's Daily Report tab is another thing)
-_Arabic_: تقرير الإدارة اليومي
+**Report**:
+A tab on Reports: a definition kept as data (its filters, pages, sections and blocks over **Report sources**) that the screen, its Excel file and its PDF all show the same way; Claude adds or changes one through the API with no release (ADR 0107). The Dashboard is the first report.
+_Avoid_: dashboard (for any report but the first)
+_Arabic_: تقرير
 
-**Report copy**:
-One account's frozen file of a report (the **Management report** or the sheet-shaped production report) for one day and shift, made from the data as it stood: its preview is read from the file itself and its export gives those same bytes, refused once a paper, plan, MTR row or note moved the data or after an hour (ADR 0102). Its readiness is Ready, Needs review (export allowed, the findings kept with the export) or Blocked (no export).
-_Avoid_: draft, snapshot, cached report
-_Arabic_: نسخة التقرير
+**Report source**:
+One of the app's fixed sets of rows a **Report** may read (the lines, the orders, the papers, the MTR …), each a read of what the engine and the screens already compute, with its named columns. A new kind of data is a new source and needs a release; a report never computes a figure of its own.
+_Avoid_: dataset, query, table (alone)
+_Arabic_: مصدر التقرير
+
+**Report readiness**:
+What a report day's figures are worth before they are sent, shown on the report's tab: Blocked (no production recorded on the day asked, or an engine check failed: do not send) or Needs review (missing papers, production without attendance, Data quality findings, delayed MOs without a reason, a line without a target), each finding with its own screen (ADR 0107). It never changes a figure and never stops an export.
+_Avoid_: report copy (gone with ADR 0102), validation
+_Arabic_: جاهزية التقرير
 
 **Closing**:
 Confirming on the ERP (Odoo) an **MO** the factory finished: a TR component when delivered, an LV or MB order when painted.

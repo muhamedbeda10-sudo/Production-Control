@@ -2,12 +2,14 @@
 import { blank, eq, isNum, lc, padRow, str, trimS, fmtInt, type Cell, type Grid, type Row } from "../values";
 import { WEEKDAY_SHORT as DWD } from "../../../domain/rules/calendar";
 import { fmtDMY, ymd } from "../dates";
-import { msnBom } from "../mtr";
+import { msnBom, type MtrItems } from "../mtr";
 import { isNK, numsOf } from "../stages";
 import { SRC_GID, linkAt } from "./links";
 import { reportStageOf } from "./format";
 import type { Bucket, BucketState, OrderStage, Order, PartsMap, Placed, PcsGot, PiecesView, PartsProgress, Shift, ReportDay, LogView } from "../types";
 import type { InputRecords } from "../inputs/tables";
+import type { SourceRecord } from "../result";
+import { paperPieces } from "../../../domain/rules/partNumbers";
 
 // The Sources tab's layout: the first row of its blocks, the headers of its record tables, how units are counted.
 export const SRC_R0 = 4; // the first sheet row of the Sources tab's blocks
@@ -26,7 +28,7 @@ export interface SourcesReportDeps extends ReportDay, LogView {
   fgBom: (o: Order) => string;
   legKey: Record<string, boolean>;
   legName: Record<string, string>;
-  mtrMap: Record<string, Cell>;
+  mtrItems: MtrItems;
   orders: Order[];
   pBuckets: Record<string, Bucket>;
   partsProgress: () => PartsProgress[];
@@ -42,7 +44,7 @@ export interface SourcesReportDeps extends ReportDay, LogView {
 }
 
 export function sourcesReport(ctx: SourcesReportDeps) {
-  const { I, RD, SHF, bucketState, cumThrough, fgBom, legKey, legName, log, logIJ, logX, mtrMap, orders, pBuckets, partsProgress, pcsAt, pcsDone, pendO, piecesTab, placedRow, ppMO, qSh, rdNum, soiBoms } = ctx;
+  const { I, RD, SHF, bucketState, cumThrough, fgBom, legKey, legName, log, logIJ, logX, mtrItems, orders, pBuckets, partsProgress, pcsAt, pcsDone, pendO, piecesTab, placedRow, ppMO, qSh, rdNum, soiBoms } = ctx;
   // ---------- Sources (Beda 09-12 07:42 + card 'both', D202): every number of the department tables links to its own
   // block on the Sources tab: a title row (what the number is, how it is counted), then the records behind it (Log rows of
   // the report day + shift, or the MTR lines for Delivery). The sheet also shows a summary of the block as the cell's note
@@ -168,23 +170,48 @@ export function sourcesReport(ctx: SourcesReportDeps) {
     if (!r || v === '-' || v === '' || v === null || v === undefined) return v;
     return '=HYPERLINK("' + linkAt(SRC_GID, r, srcEnd[r]) + '","' + str(v).replace(/"/g, '""') + '")';
   }
+  // the cell's lines whose Bending the report reads as their Cutting (reportStageOf: TX D148, USS ADR 0104); all of them:
+  // one block for the Cutting and Bending cells (TX); some (USS beside PSS): the Bending block says which rows are cut
+  function asCutOf(lines: string[], stage: Cell, shot?: boolean) {
+    const asCut = shot || !(eq(stage, 'Bending') || eq(stage, 'Cutting')) ? [] : lines.filter(function (l) { return reportStageOf(l, 'Bending') === 'Cutting'; });
+    return { asCut, cb: asCut.length > 0 && asCut.length === lines.length };
+  }
+  function deptKey(lines: string[], stage: string, part: Cell, shot?: boolean) { return lc(lines.join('|') + '|' + stage + '|' + part + '|' + (shot ? 'shot' : '')); }
+  // the Sources blocks by name (#802): each department cell's Log rows, in the order of the tab's blocks
+  const figs: { key: string; title: string; rows: number[] }[] = [];
+  /** The key of a department cell's Sources block ('' when the cell has none: a 0 with no record). */
+  function srcDeptKey(lines: string[], stage: string, part: Cell, shot?: boolean) {
+    const k = deptKey(lines, asCutOf(lines, stage, shot).cb ? 'Cutting' : stage, part, shot);
+    return k in srcAt ? k : '';
+  }
   function srcDept(lines: string[], stage: string, part: Cell, label: string, v: Cell, shot?: boolean) {
     const day = rdNum ? DWD[ymd(RD)[3]] + ' ' + fmtDMY(RD) : '';
-    // the cell's lines whose Bending the report reads as their Cutting (reportStageOf: TX D148, USS ADR 0104); all of them:
-    // one block for the Cutting and Bending cells (TX); some (USS beside PSS): the Bending block says which rows are cut
-    const asCut = shot || !(eq(stage, 'Bending') || eq(stage, 'Cutting')) ? [] : lines.filter(function (l) { return reportStageOf(l, 'Bending') === 'Cutting'; });
-    const cb = asCut.length > 0 && asCut.length === lines.length;
+    const { asCut, cb } = asCutOf(lines, stage, shot);
     const title = label.toUpperCase() + '  ·  ' + lines.join(' / ') + '  ·  ' + (cb ? 'Cutting = Bending' : stage) + '  ·  ' + day + '  ·  ' + srcShTxt(); // the item first, plain to see (Beda 09-12 08:36)
     const note = cb || (asCut.length && eq(stage, 'Bending')) ? asCut.map(function (l) { return l === 'TX' ? 'TX Bending = the Cutting figure (D148)' : l + ' Bending = its Cutting figure in this report (ADR 0104)'; }).join(', ') + (cb ? ': the rows are the cutting records. ' : ': its rows are the cutting records. ') : '';
     const how = shot ? 'Shot blasting: whole components (pieces when Parts # are given) recorded on this day.' : note + SRC_HOW;
     if (cb) stage = 'Cutting';
-    const recs = srcLogRecs(srcLogRows(lines, stage, part, shot)); if (!recs.length && (v === 0 || v === '0')) return v; // a 0 with no record: no block
-    return srcLink(v, srcBlock(lines.join('|') + '|' + stage + '|' + part + '|' + (shot ? 'shot' : ''), title, v, how, SRC_HEAD, recs, shot ? null : srcMissing(lines, stage, part), shot ? null : srcMade(lines, stage, part, v)));
+    const idx = srcLogRows(lines, stage, part, shot), recs = srcLogRecs(idx); if (!recs.length && (v === 0 || v === '0')) return v; // a 0 with no record: no block
+    const key = deptKey(lines, stage, part, shot);
+    if (!(key in srcAt)) figs.push({ key, title, rows: idx });
+    return srcLink(v, srcBlock(key, title, v, how, SRC_HEAD, recs, shot ? null : srcMissing(lines, stage, part), shot ? null : srcMade(lines, stage, part, v)));
   }
+  /** One Log row behind a figure, by name: the Sources tab's record columns (srcLogRecs) and its pieces. */
+  function srcRecordOf(i: number, kind: SourceRecord['kind'], fig: string, title: string): SourceRecord {
+    const r = log[i], mo = srcMOs(i), pt = srcPart(i), ok = logIJ[i][0];
+    return { kind, fig, title, logRow: i + 2, shift: str(r.shift), stage: str(logX[i].stage), machine: str(r.machine), mo: mo[0], kva: mo[1],
+      fgBom: str(r.fg) + (blank(r.bom) ? '' : '  ·  ' + str(r.bom)), partsNo: pt[0], part: str(r.part), parts: pt[1],
+      qty: isNum(r.qty) ? r.qty : null, pieces: isNum(r.qty) ? paperPieces(r.qty, logX[i].partNos) : 0,
+      counted: ok.charAt(0) === '✓' ? (ok === '✓' ? 'yes' : 'yes ' + ok.slice(1).trim()) : 'no: ' + ok.replace(/^⚠\s*/, '') };
+  }
+  /** The department cells' records, block by block (each block's rows as on the tab). */
+  function srcDeptRecords(): SourceRecord[] { return figs.flatMap(function (f) { return f.rows.map(function (i) { return srcRecordOf(i, 'dept', f.key, f.title); }); }); }
   function srcDelivery(part: Cell, label: string, v: Cell) { // the MTR lines supplied to Area 2 on the report day for one component
     const recs: Grid = [], day = rdNum ? DWD[ymd(RD)[3]] + ' ' + fmtDMY(RD) : '';
+    let pairs = false; // a pair's lines on the day (ADR 0108): their pieces, the figure counts the pairs
     if (rdNum) I.mtr.forEach(function (m) {
-      const pt = mtrMap[lc(trimS(m.item))]; if (!eq(m.date, RD) || blank(pt) || pt === undefined || !eq(pt, part) || !isNum(m.qty)) return;
+      const it = mtrItems.of(m.item), pt = it && !it.accessory ? it.part : undefined; if (!eq(m.date, RD) || blank(pt) || pt === undefined || !eq(pt, part) || !isNum(m.qty)) return;
+      if (it!.set) pairs = true;
       const soi = trimS(m.soi), sois = soi.split(/\s*[&,\/]\s*/).map(lc), mb = msnBom(m.msn, soiBoms[lc(soi)]), mo: string[] = [], kv: string[] = [];
       orders.forEach(function (o) {
         if (o.tab !== 'TX' || (sois.indexOf(lc(trimS(str(o.soi)))) < 0 && !eq(o.soi, soi)) || (mb.bom && o.bom && !eq(o.bom, mb.bom))) return;
@@ -194,8 +221,8 @@ export function sourcesReport(ctx: SourcesReportDeps) {
     });
     if (!recs.length && (v === 0 || v === '0')) return v;
     return srcLink(v, srcBlock('TX|Delivery|' + part, label.toUpperCase() + '  ·  TX  ·  Delivery  ·  ' + day + '  ·  whole day', v,
-      'Delivery = what the MTR sheet shows supplied to Industrial Area 2 on this day (whole day; the MTR has no shift).', SRC_DHEAD, recs));
+      'Delivery = what the MTR sheet shows supplied to Industrial Area 2 on this day (whole day; the MTR has no shift).' + (pairs ? ' A pair (' + mtrItems.pairParts(part).map(function (p) { return p.toUpperCase(); }).join(' + ') + ') is one ' + str(part) + ': it counts once both went out, on the day the second did; the lines show pieces.' : ''), SRC_DHEAD, recs));
   }
   function srcView() { return { rows: srcRows.length ? srcRows : [padRow(['N', 'Pick a report day'], 12)], top: (rdNum ? DWD[ymd(RD)[3]] + ' ' + fmtDMY(RD) + '   ·   ' : '') + srcShTxt() + '   ·   the records behind each number of the Daily Report department tables' }; }
-  return { srcDept, srcDelivery, srcView };
+  return { srcDept, srcDelivery, srcView, srcDeptKey, srcDeptRecords, srcRecordOf };
 }

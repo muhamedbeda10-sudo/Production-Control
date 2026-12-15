@@ -3100,6 +3100,7 @@ button.log-file:hover > span { text-decoration: underline; }
 /* "Skip to the page": the first stop of the keyboard, shown only while it has the focus (UI-24) */
 .skip-link { position: fixed; inset-inline-start: 8px; top: 8px; z-index: 200; padding: 8px 14px; border-radius: var(--r-md); background: var(--surface); color: var(--brand-ink); font-weight: 700; box-shadow: var(--shadow-lg); outline: 2px solid var(--brand-ink); translate: 0 -200%; }
 .skip-link:focus, .skip-link:focus-visible { translate: 0 0; }
+@media print { .skip-link { display: none; } }
 /* a link that is the current one of a few (the Shifts "View / Type" chips): lit like a pressed chip (LIVE-7) */
 .chip-toggle[aria-current="true"] { background: var(--brand-fill); border-color: var(--brand-fill); color: #fff; }
 /* a short word beside an icon-only switch (TR / LV, Month / Week): always on, so no one has to guess from the icon (UI-15) */

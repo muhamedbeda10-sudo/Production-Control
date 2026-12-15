@@ -5,8 +5,6 @@ import type { OrderFigures, TrackOutput } from "./engine";
 import { dashView, type DashLine, type DashLineView } from "./dashboard";
 import { LINE_LABEL, PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { isoOf } from "@/lib/domain/dates";
-import type { SheetStyleInput } from "@/lib/domain/sheetStyle";
-import type { SheetDress } from "@/lib/domain/sheetBands";
 import { noteText } from "./delayNotes";
 import { delayReasonOf } from "@/lib/domain/delayNotes";
 import { cellNumber, cellText } from "./cells";
@@ -109,16 +107,6 @@ export function managementReport(out: TrackOutput): MgmtReport {
 /** Calendar days an MO is past its due day on the report day (negative: still before it); null with no due day. */
 export const daysLateOf = (r: Pick<MgmtRow, "due">, day: string): number | null => (r.due ? Math.round((Date.parse(day) - Date.parse(r.due)) / 86_400_000) : null);
 
-/** The most consequential exceptions (brief phase 5, part 13): the Delayed MOs of the rows given (the active filters),
- *  longest past due first, then the larger share still to make; `daysLate` = calendar days past due on the report day. */
-export interface MgmtException { row: MgmtRow; daysLate: number | null }
-export function topExceptions(rows: readonly MgmtRow[], day: string, n = 5): MgmtException[] {
-  const share = (r: MgmtRow) => (r.planned > 0 ? r.remaining / r.planned : 0);
-  return rows.filter((r) => r.status === "Delayed").map((row) => ({ row, daysLate: daysLateOf(row, day) }))
-    .sort((a, b) => (b.daysLate ?? -1) - (a.daysLate ?? -1) || share(b.row) - share(a.row) || a.row.key.localeCompare(b.row.key))
-    .slice(0, n);
-}
-
 // ---------- the Dashboard's one orders table (#782) ----------
 
 /** Every line's rows in one list: delayed first, then in progress, then completed; within a status the lines' order
@@ -129,86 +117,3 @@ export const reportRows = (rep: MgmtReport): MgmtRow[] => rep.lines.flatMap((l) 
 export const NO_REASON = "No reason recorded";
 /** A delayed row's reason as the chart and the filter group it: the reason list's spelling, else as typed; none = NO_REASON. */
 export const reasonOf = (r: Pick<MgmtRow, "reason">): string => (r.reason.trim() ? delayReasonOf(r.reason) ?? r.reason.trim() : NO_REASON);
-
-/** The delayed MOs by reason, most first; "No reason recorded" is its own bar, last among equals. */
-export function delayReasonCounts(rows: readonly MgmtRow[]): { reason: string; count: number }[] {
-  const n = new Map<string, number>();
-  for (const r of rows) if (r.status === "Delayed") n.set(reasonOf(r), (n.get(reasonOf(r)) ?? 0) + 1);
-  const last = (x: string) => (x === NO_REASON ? 1 : 0);
-  return [...n].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || last(a.reason) - last(b.reason) || a.reason.localeCompare(b.reason));
-}
-
-/** The orders table's filters (the address's): a line, a status, a delay reason (a delayed MO of it), and a search of
- *  the MO, SOI, SO, product (model) and FG. */
-export interface MgmtFilter { line?: ProductLine | ""; status?: MgmtStatus | ""; reason?: string; q?: string }
-export function filterReportRows(rows: readonly MgmtRow[], f: MgmtFilter): MgmtRow[] {
-  const q = (f.q ?? "").trim().toLowerCase();
-  return rows.filter((r) => (!f.line || r.line === f.line) && (!f.status || r.status === f.status)
-    && (!f.reason || (r.status === "Delayed" && reasonOf(r) === f.reason))
-    && (!q || [r.mo, r.soi, r.so, r.product, r.fg].some((v) => v.toLowerCase().includes(q))));
-}
-
-// ---------- the Excel file (the same rows; exports keep ISO days, lib/domain/format.ts) ----------
-
-/** A sheet of the file as lib/excel/workbook.ts writes it (plain data: this layer writes no file). */
-export interface MgmtSheet extends SheetDress {
-  name: string;
-  rows: Record<string, string | number | null>[];
-  style: SheetStyleInput;
-}
-
-const NONE = "—";
-const PCT = ["Achievement", "Shortage"];
-
-/** A line sheet's columns, in their order. */
-const LINE_COLS = ["Status", "SO", "SOI", "MO", "Line", "Product", "FG", "Planned", "Day shift", "Night shift", "Made on the day", "Done to date",
-  "Supplied on the day", "Supplied to date", "Remaining", "Achievement", "Shortage", "Due", "Expected completion", "Delay reason", "Recovery plan"] as const;
-type LineCol = (typeof LINE_COLS)[number];
-
-function rowCells(r: MgmtRow): Record<LineCol, string | number | null> {
-  const box = r.suppliedOnDay === null;
-  return {
-    Status: r.status, SO: r.so, SOI: r.soi, MO: r.mo, Line: r.sub, Product: r.product, FG: r.fg,
-    Planned: r.planned, "Day shift": r.dayShift, "Night shift": r.nightShift, "Made on the day": r.madeOnDay, "Done to date": r.done,
-    "Supplied on the day": box ? NONE : r.suppliedOnDay, "Supplied to date": box ? NONE : r.suppliedToDate,
-    Remaining: r.remaining, Achievement: r.achievement, Shortage: r.shortage,
-    Due: r.due, "Expected completion": r.expected ? `${r.expected}${r.expectedTyped ? "" : " (computed)"}` : null,
-    "Delay reason": r.reason || null, "Recovery plan": r.action || null,
-  };
-}
-/** A line with no MO on the report: its columns kept, one row saying so. */
-const noRows = (): Record<LineCol, string | number | null> => ({ ...(Object.fromEntries(LINE_COLS.map((c) => [c, null])) as Record<LineCol, null>), Status: "No open MO on this day" });
-
-/** The workbook's sheets: Summary (a row per line) and one sheet per line with its MOs (the server puts the KPIs sheet,
- *  lib/tracking/kpis.ts, after Summary). */
-export function managementSheets(rep: MgmtReport, day: string, made: string): MgmtSheet[] {
-  const sub = `Report day ${day} · whole day (day + night shift) · made ${made} · units`;
-  const ints = (cols: string[]) => cols.map((column) => ({ column, format: "integer" as const }));
-  const summary: MgmtSheet = {
-    name: "Summary",
-    rows: rep.lines.map(({ summary: s, rows }) => ({
-      Line: s.name, "Plan MOs": s.mos, Completed: s.completed, "In progress": s.inProgress, Delayed: s.delayed,
-      Planned: s.planned, "Done to date": s.done, Remaining: s.remaining, Achievement: s.achievement,
-      "Made on the day": s.madeOnDay, "Day shift": s.madeDay, "Night shift": s.madeNight,
-      "Supplied on the day": s.suppliedOnDay ?? NONE, "MOs on this report": rows.length,
-    })),
-    style: {
-      title: "Management report — Steel Fabrication", subtitle: sub,
-      formats: [...ints(["Plan MOs", "Completed", "In progress", "Delayed", "Planned", "Done to date", "Remaining", "Made on the day", "Day shift", "Night shift", "MOs on this report"]), { column: "Achievement", format: "percent" }],
-      highlight: [], freezeColumns: 1,
-    },
-    centered: true,
-  };
-  const lineSheets = rep.lines.map(({ summary: s, rows }): MgmtSheet => ({
-    name: s.name,
-    rows: rows.length ? rows.map(rowCells) : [noRows()],
-    style: {
-      title: `Management report — ${s.name}`, subtitle: sub,
-      formats: [...ints(["Planned", "Day shift", "Night shift", "Made on the day", "Done to date", "Supplied on the day", "Supplied to date", "Remaining"]), ...PCT.map((column) => ({ column, format: "percent" as const }))],
-      highlight: [{ column: "Status", when: "eq", text: "Delayed", color: "red" }, { column: "Status", when: "eq", text: "Completed", color: "green" }],
-      freezeColumns: 4,
-    },
-    centered: true,
-  }));
-  return [summary, ...lineSheets];
-}

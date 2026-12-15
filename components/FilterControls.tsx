@@ -20,20 +20,19 @@ let pushedThisTask = false;
 export function useSavedFilter(key: FilterKey, initial = "") {
   const param = filterParam(key);
   const value = useSearchParams().get(param) ?? initial;
-  const set = useCallback(
-    (next: string) => {
-      // the address as it is now, not as this render saw it: Reset sets several filters in one go
-      const url = `${window.location.pathname}${queryWith(window.location.search, param, next, initial)}`;
-      // one pick that sets several filters at once (Reset, a line that clears the stage) is one step back
-      if (param !== "q" && !pushedThisTask) {
-        pushedThisTask = true;
-        queueMicrotask(() => { pushedThisTask = false; });
-        window.history.pushState(null, "", url);
-      } else window.history.replaceState(null, "", url);
-    },
-    [param, initial]
-  );
+  const set = useCallback((next: string) => setAddressParam(param, next, initial), [param, initial]);
   return [value, set] as const;
+}
+
+/** Sets one filter word of the address (a report's table names its own, ADR 0107): the address as it is now, not as a
+ *  render saw it (Reset sets several in one go); one pick that sets several is one step back, search letters replace. */
+export function setAddressParam(param: string, next: string, initial = "") {
+  const url = `${window.location.pathname}${queryWith(window.location.search, param, next, initial)}`;
+  if (param !== "q" && !pushedThisTask) {
+    pushedThisTask = true;
+    queueMicrotask(() => { pushedThisTask = false; });
+    window.history.pushState(null, "", url);
+  } else window.history.replaceState(null, "", url);
 }
 
 /** An on/off filter in the address ("1" when on). */

@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { reportReadiness, type ReadinessInputs } from "./reportReadiness";
-import { exportRefusal, readinessOf, DATA_CHANGED } from "@/lib/domain/reportCopy";
+import { readinessOf, reportReadiness, type ReadinessInputs } from "./reportReadiness";
 import type { DataQuality, DqIssue, SourceHealth } from "./dataQuality";
 
-// The review before a report leaves (#784, ADR 0102), one case per scenario of Beda's brief: Blocked only for a day with
-// no production, a failed consistency check or an essential sheet; everything else warns; nothing found = Ready.
+// The checks of a report day (#784; on the report's tab since #802, ADR 0107), one case per scenario of Beda's brief:
+// Blocked only for a day with no production or a failed consistency check; everything else warns; nothing found = Ready.
 
 const DAY = "2026-12-13";
 const quality = (issues: Partial<DqIssue>[] = [], sources: Partial<SourceHealth>[] = []): DataQuality => ({
@@ -13,12 +12,12 @@ const quality = (issues: Partial<DqIssue>[] = [], sources: Partial<SourceHealth>
   sources: sources.map((s) => ({ source: "", health: "Healthy", lastUpdate: null, effectiveDay: DAY, total: null, issues: 0, note: "", ...s })),
 });
 const base: ReadinessInputs = {
-  day: DAY, ranDay: DAY, failedChecks: [], sheetsFailed: [], partial: null,
+  day: DAY, ranDay: DAY, failedChecks: [],
   papers: { day: DAY, expected: 26, received: 26, missing: [] }, noAttendance: [], quality: quality(), rows: [], noTarget: [], ordersHref: "/dashboard#orders",
 };
 const of = (x: Partial<ReadinessInputs>) => reportReadiness({ ...base, ...x });
 
-describe("ADR 0102 (#784): the review before export", () => {
+describe("the checks of a report day (#784, #802)", () => {
   it("a day with both shifts recorded and nothing to correct is Ready; a recorded zero is a day like any other", () => {
     expect(of({})).toEqual({ status: "Ready", items: [] });
     expect(of({ rows: [{ status: "In Progress", reason: "", action: "" }] }).status).toBe("Ready");
@@ -31,26 +30,8 @@ describe("ADR 0102 (#784): the review before export", () => {
     expect(r.items[0].what).toMatch(/not made for another day/);
   });
 
-  it("a failed consistency check or an essential sheet blocks; an optional sheet or a partial file warns", () => {
+  it("a failed consistency check blocks", () => {
     expect(of({ failedChecks: [{ name: "Day chain", what: "x" }] }).status).toBe("Blocked");
-    expect(of({ sheetsFailed: [{ name: "Summary", essential: true }] }).status).toBe("Blocked");
-    const r = of({ sheetsFailed: [{ name: "KPIs", essential: false }], partial: "The file holds 9 of 12 days" });
-    expect(r.status).toBe("Needs review");
-    expect(r.items.map((i) => i.what)).toEqual(["The KPIs sheet could not be made: the file goes without it", "The file holds 9 of 12 days"]);
-  });
-
-  it("#785: a month file names the other days short of papers or attendance; the report day is not counted twice", () => {
-    const r = of({ otherDays: [
-      { day: DAY, expected: 26, missing: ["Cutting TR Night"], noAttendance: [] },
-      { day: "2026-12-10", expected: 26, missing: [], noAttendance: [] },
-      { day: "2026-12-07", expected: 26, missing: ["Punching LV/MB Night", "Bending LV/MB Day"], noAttendance: ["Painting Day"] },
-    ] });
-    expect(r.status).toBe("Needs review");
-    expect(r.items).toEqual([
-      expect.objectContaining({ source: "Production papers", count: 2, href: "/shifts?day=2026-12-07", what: expect.stringMatching(/Other days.*7 Dec 2 of 26/) }),
-      expect.objectContaining({ source: "Attendance", count: 1, href: "/shifts?day=2026-12-07" }),
-    ]);
-    expect(of({ otherDays: [{ day: "2026-12-10", expected: 26, missing: [], noAttendance: [] }] }).status).toBe("Ready");
   });
 
   it("one shift recorded: the missing papers and production with no attendance warn, with the screen that fixes them", () => {
@@ -92,21 +73,5 @@ describe("ADR 0102 (#784): the review before export", () => {
 
   it("blocks come first in the verdict", () => {
     expect(readinessOf([{ level: "review", source: "a", count: 1, what: "", href: null }, { level: "blocked", source: "b", count: 1, what: "", href: null }]).items[0].source).toBe("b");
-  });
-});
-
-describe("ADR 0102 (#784): an export goes only as the copy reviewed", () => {
-  const now = new Date("2026-12-14T10:00:00Z"), dataAt = new Date("2026-12-14T09:00:00Z");
-  const copy = { userId: 1, expiresAt: new Date("2026-12-14T10:30:00Z"), dataAt, status: "Needs review" as const, hasFile: true };
-  it("goes for its own account, kept, not blocked, on the data it was made from", () => {
-    expect(exportRefusal(copy, 1, now, dataAt)).toBeNull();
-  });
-  it("refuses another account's copy, an expired one, a blocked one, and one whose data changed since the review", () => {
-    expect(exportRefusal(copy, 2, now, dataAt)?.status).toBe(404);
-    expect(exportRefusal(null, 1, now, dataAt)?.status).toBe(404);
-    expect(exportRefusal({ ...copy, expiresAt: now }, 1, now, dataAt)?.status).toBe(410);
-    expect(exportRefusal({ ...copy, hasFile: false }, 1, now, dataAt)?.status).toBe(410);
-    expect(exportRefusal({ ...copy, status: "Blocked" }, 1, now, dataAt)?.status).toBe(409);
-    expect(exportRefusal(copy, 1, now, new Date("2026-12-14T09:45:00Z"))).toEqual({ status: 409, error: DATA_CHANGED, changed: true });
   });
 });
