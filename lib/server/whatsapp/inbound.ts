@@ -1,7 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { actingAs } from "@/lib/server/auth";
-import { flag } from "@/lib/server/flags";
 import { isUniqueViolation } from "@/lib/server/errors";
 import { keepWaitingPaper } from "@/lib/server/waitingPapers";
 import { WA_TEXT, receivedText, textMessages, type WaInbound, type WaKind, type WaVia } from "@/lib/domain/whatsapp";
@@ -42,17 +41,17 @@ export interface Outbox {
 /** A number in the server's log: its last four digits only. */
 const masked = (n: string) => `…${n.slice(-4)}`;
 
-/** The person a number belongs to, when the channel is open to them (an active account and the `whatsapp` flag). */
+/** The person a number belongs to, when the channel is open to them: an active account with that WhatsApp number
+ *  (the number on Users is the one gate since the feature flags left the app, ADR 0105). */
 async function openAccountOf(from: string): Promise<{ id: number } | null> {
-  const owner = await prisma.user.findUnique({ where: { whatsapp: from }, select: { id: true, isOwner: true, active: true } });
-  return owner?.active && (await flag(owner, "whatsapp")) ? owner : null;
+  const owner = await prisma.user.findUnique({ where: { whatsapp: from }, select: { id: true, active: true } });
+  return owner?.active ? owner : null;
 }
 
 /** The numbers the channel answers now (the relay listens to these only). */
 export async function openNumbers(): Promise<string[]> {
-  const users = await prisma.user.findMany({ where: { active: true, whatsapp: { not: null } }, select: { id: true, isOwner: true, whatsapp: true } });
-  const open = await Promise.all(users.map(async (u) => ((await flag(u, "whatsapp")) ? u.whatsapp! : null)));
-  return open.filter((n): n is string => n !== null).sort();
+  const users = await prisma.user.findMany({ where: { active: true, whatsapp: { not: null } }, select: { whatsapp: true } });
+  return users.map((u) => u.whatsapp!).sort();
 }
 
 /** Take one message. Never throws (the caller has answered already, or hands back what was said): what fails is

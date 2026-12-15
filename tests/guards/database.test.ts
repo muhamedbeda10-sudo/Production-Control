@@ -62,10 +62,10 @@ describe("migrations (docs/database.md)", () => {
   });
 });
 
-// the old app's tables, dropped with #419: no read may come back (their history stays in AuditLog, read by its table name)
-const OLD_TABLE = /\b(?:prisma|tx)\s*\.\s*(?:handoverEntry|masterOrder|queueNote|returnEntry|shiftEntry|closedBaseline(?:Run)?|aiSettings|aiAccess|aiConversation|aiMessage|aiUsage|aiFeedback|partRecord|plan|planOrder|planSchedule|worker|workerMachine)\b|\bFROM\s+"(?:HandoverEntry|MasterOrder|QueueNote|ReturnEntry|ShiftEntry|ClosedBaseline(?:Run)?|AiSettings|AiAccess|AiConversation|AiMessage|AiUsage|AiFeedback|PartRecord|Plan|PlanOrder|PlanSchedule|Worker|WorkerMachine)"/g;
+// the old app's tables, dropped with #419 (and the feature flags', ADR 0105): no read may come back (their history stays in AuditLog, read by its table name)
+const OLD_TABLE = /\b(?:prisma|tx)\s*\.\s*(?:handoverEntry|masterOrder|queueNote|returnEntry|shiftEntry|closedBaseline(?:Run)?|aiSettings|aiAccess|aiConversation|aiMessage|aiUsage|aiFeedback|partRecord|plan|planOrder|planSchedule|worker|workerMachine|featureFlag)\b|\bFROM\s+"(?:HandoverEntry|MasterOrder|QueueNote|ReturnEntry|ShiftEntry|ClosedBaseline(?:Run)?|AiSettings|AiAccess|AiConversation|AiMessage|AiUsage|AiFeedback|PartRecord|Plan|PlanOrder|PlanSchedule|Worker|WorkerMachine|FeatureFlag)"/g;
 
-describe("the old app's tables (#419) and the old chat's (#593)", () => {
+describe("the old app's tables (#419), the old chat's (#593) and ADR 0105: the feature flags' table", () => {
   check("old-app-table", sourceFiles(["app", "lib", "components", "scripts"], /\.(ts|tsx|mts|mjs|js|cjs)$/), (f) => (code(f).match(OLD_TABLE) ?? []).length,
     "The old app's tables are gone (#419), and the old chat's (#593): read the engine (TrackRow), Closing (CloseoutEntry.orderMo), AppState or the audit log instead.");
   it("the old-table scan matches (sanity)", () => {

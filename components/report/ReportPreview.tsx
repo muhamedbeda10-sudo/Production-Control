@@ -188,7 +188,7 @@ function FileSheets({ v, onPick }: { v: CopyView; onPick: (s: string) => void })
         In the file<span className="text-xs font-normal text-muted">{v.sheets.length} sheets{kb && ` · ${kb}`} · every sheet goes into the file as listed</span>
       </h2>
       {v.kind === "daily" && <p className="text-xs text-muted">{v.range === "day"
-        ? `The file holds ${formatDate(v.day)} only, with its day, night and whole-day figures (the shift picker works in Excel; the Dashboard has no month pick). The KPIs sheet keeps the week and month to that day. The preview shows the sheets as they open.`
+        ? `The file holds ${formatDate(v.day)} only, with its day, night and whole-day figures (the shift picker works in Excel; the Dashboard has no month pick). The preview shows the sheets as they open.`
         : `The file holds every recorded day and shift of the month (other days and shifts than the one on screen): its day, shift and month pickers work in Excel. It opens on ${formatDate(v.day)}; the preview shows the sheets as they open.`}</p>}
       <TableFrame card enlarge={false}>
         <table className="erp-table grid-lines w-full border-collapse">

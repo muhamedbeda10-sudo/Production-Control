@@ -47,7 +47,7 @@ describe("the tools' manifest", () => {
     const proposals = AI_TOOLS.filter((t) => t.kind === "propose");
     expect(proposals.map((t) => t.name).sort()).toEqual([
       "propose_accept_plan", "propose_account_access", "propose_account_active", "propose_account_create", "propose_account_delete", "propose_account_password",
-      "propose_batch_sizes", "propose_build_manual_plan", "propose_build_plan", "propose_closing_rows", "propose_delay_note", "propose_feature_flag",
+      "propose_batch_sizes", "propose_build_manual_plan", "propose_build_plan", "propose_closing_rows", "propose_delay_note",
       "propose_laser_times", "propose_library_change", "propose_library_parts", "propose_log_change", "propose_machine_stop", "propose_nest_days",
       "propose_no_production", "propose_parts_map_change", "propose_parts_map_seed", "propose_plan_file", "propose_plan_on_machines", "propose_plan_order",
       "propose_record_papers", "propose_recording_paper", "propose_replan_plan", "propose_shift_hours", "propose_stop_end", "propose_weekly_plan",

@@ -1,27 +1,23 @@
-import { ViewTabsNav } from "@/components/ViewTabsNav";
+"use client";
 
-// One place can show its rows several ways — Material's entries and the
-// same entries by material. This switch, at the end of the page's bar, moves between those
-// views. (A tab holding several
-// PLACES — Dashboards, Material, Plan Tracker — moves between them with the
-// panel of the top bar's tab, components/AppNav.tsx.)
+import { usePathname } from "next/navigation";
+import { useCanSee } from "@/components/TabAccess";
+import { NAV_ICON } from "@/components/NavBits";
+import { Segmented } from "@/components/primitives";
+import type { EntryFace } from "@/lib/domain/appNav";
 
-export interface View {
-  href: string;
-  label: string;
-  /** Shown as the link's tooltip — what this view answers. */
-  title?: string;
-  /** The view's icon — the switch shows it in place of the label. */
-  icon: ViewIcon;
-}
-
-/** The icons a view switch can show (named, so a server page can pass them). */
-export type ViewIcon = "entries" | "byMaterial";
-
-/** The tab's OTHER views — those this account may see (see ViewTabsNav).
- *  This module carries no "use client", so server pages can call the helpers
- *  below; the switch itself renders on the client, where the account's
- *  hidden screens are known. */
-export function ViewTabs(props: { views: View[]; current: string; label: string }) {
-  return <ViewTabsNav {...props} />;
+/** The switch between the screens of a menu entry that holds two (lib/domain/appNav ENTRY_FACES: the Log and
+ *  Machine output, Closing's Waiting and Closed), at the start of the page's bar. Every screen the account sees is
+ *  offered, the one on screen lit; with one left there is nothing to switch. */
+export function ViewTabs({ faces, label }: { faces: readonly EntryFace[]; label: string }) {
+  const pathname = usePathname();
+  const canSee = useCanSee();
+  const seen = faces.filter((f) => canSee(f.href));
+  if (seen.length < 2) return null;
+  return (
+    <Segmented label={label} value={seen.find((f) => f.href === pathname)?.href ?? null} options={seen.map((f) => {
+      const Icon = NAV_ICON[f.icon];
+      return { value: f.href, label: f.label, title: `${f.label} — ${f.title}`, icon: <Icon size={15} aria-hidden />, word: f.label, href: f.href };
+    })} />
+  );
 }

@@ -8,6 +8,8 @@ import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { closeoutScopeKey, parseCloseoutScope } from "@/lib/domain/closeout";
 import { PageHead } from "@/components/ui";
+import { ViewTabs } from "@/components/ViewTabs";
+import { ENTRY_FACES } from "@/lib/domain/appNav";
 import { CloseoutClient } from "@/components/CloseoutClient";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { slicerMin, type PresetKey } from "@/lib/domain/dateSlicer";
@@ -49,7 +51,7 @@ export default async function CloseoutPage({
   return (
     <div className="space-y-3">
       <RememberLastVisit storageKey="closeout:log" />
-      <PageHead title="Closing" sub="What still waits to be closed on the ERP (Odoo) · every line — a closed row moves to the Closed dashboard" />
+      <PageHead title="Closing" sub="What still waits to be closed on the ERP (Odoo) · every line — a closed row moves to the Closed dashboard"><ViewTabs faces={ENTRY_FACES.closing} label="Closing" /></PageHead>
       <ClosingWaits waits={waits} from={CLOSING_FROM} canAdd={canEditLine} />
       <CloseoutClient
         period={

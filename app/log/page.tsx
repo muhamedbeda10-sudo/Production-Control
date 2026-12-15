@@ -2,6 +2,8 @@ import { getCurrentUser, guardTab } from "@/lib/server/auth";
 import { userCan } from "@/lib/server/access";
 import { logView } from "@/lib/server/tracking";
 import { PageHead } from "@/components/ui";
+import { ViewTabs } from "@/components/ViewTabs";
+import { ENTRY_FACES } from "@/lib/domain/appNav";
 import { DAY_STEPS } from "@/lib/tracking/dashboard";
 import { RecordingLog } from "@/components/RecordingLog";
 import { timed } from "@/lib/server/timing";
@@ -25,7 +27,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
   const today = factoryDayISO(new Date());
   return (
     <div className="space-y-3">
-      <PageHead title="Log" sub="Everything recorded, day by day: the papers, the production and the attendance" />
+      <PageHead title="Log" sub="Everything recorded, day by day: the papers, the production and the attendance"><ViewTabs faces={ENTRY_FACES.log} label="Log" /></PageHead>
       {view ? (
         <RecordingLog from={view.from} to={view.to} today={today} days={view.days} entries={view.entries} att={view.att} zero={view.zero} extra={view.extra} files={view.files} texts={view.texts} live={view.live} counted={view.counted} canFix={!!user && userCan(user, "papers.fix")} />
       ) : (

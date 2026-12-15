@@ -3,14 +3,12 @@ import type { User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { hashPasswordNow, PASSWORD_HASH_RE } from "@/lib/server/auth";
 import { UserError } from "@/lib/server/errors";
-import { flagRowOf, flagsAdminView, saveFeatureFlag } from "@/lib/server/flags";
 import { getShiftHours } from "@/lib/server/data";
 import { saveShiftHours } from "@/lib/server/settings";
 import {
   accountOf, checkClosable, checkDeletable, createAccount, deleteAccount, saveAccountAccess, setAccountActive, setAccountPassword, whatsappOf,
 } from "@/lib/server/users";
 import { apiTokenState } from "@/lib/domain/apiTokens";
-import { FLAG_KEYS, FLAG_STATES, FLAG_STATE_LABEL, type FlagKey, type FlagState } from "@/lib/domain/flags";
 import { PERM_CATEGORIES, PERM_KEYS, parsePerms, permDef } from "@/lib/domain/permissions";
 import { hiddenFromTicked, hiddenWithKeys, parseHiddenTabs, TAB_KEYS, TABS } from "@/lib/domain/tabs";
 import { MIN_PASSWORD } from "@/lib/schemas/users";
@@ -23,10 +21,10 @@ import { capped, guarded, json } from "./result";
 import type { ActionDef, ReadTool } from "./types";
 
 // The app's own setup, for the owner (ADR 0080, Beda 13-12: "full rights, add members and users"): the accounts (their
-// admin standing, keys, screens, WhatsApp number, open or closed, deleted, a new password), the feature flags and the
-// shift hours. Read here; changed on a card made and saved by the screens' own functions (lib/server/users.ts,
-// lib/server/flags.ts, lib/server/settings.ts), as the person, in Change history as made through the assistant. The
-// matrix keeps the accounts and the flags to the owner and the shift hours to an admin, as their screens do; the
+// admin standing, keys, screens, WhatsApp number, open or closed, deleted, a new password) and the shift hours (the
+// feature flags left the app, ADR 0105). Read here; changed on a card made and saved by the screens' own functions
+// (lib/server/users.ts, lib/server/settings.ts), as the person, in Change history as made through the assistant. The
+// matrix keeps the accounts to the owner and the shift hours to an admin, as their screens do; the
 // owner's account keeps its standing (never closed, deleted, made no admin, its password changed only on Users), no
 // card sets the owner, and none makes an API token. A password is hashed when the card is read (`parse`), so the
 // card, its input and Change history never hold it as typed.
@@ -95,13 +93,6 @@ const getAccounts: ReadTool<{ id?: number }> = {
       },
     }, [{ label: "Users & Permissions", href: "/admin/users" }]);
   }, "read the accounts"),
-};
-
-const getFeatureFlags: ReadTool<Record<string, never>> = {
-  kind: "read", name: "get_feature_flags", title: "Reading the feature flags", access: "flags.manage", cacheable: true,
-  description: "The feature flags as Admin › Feature flags shows them: each registered flag's key, what it does, its issue, who it is on for (off, owner only, chosen accounts, everyone), the accounts it is on for, its note and who changed it last. Read it before propose_feature_flag.",
-  schema: { type: "object", additionalProperties: false, properties: {} },
-  run: guarded(async () => json({ flags: await flagsAdminView(), states: FLAG_STATE_LABEL }, [{ label: "Feature flags", href: "/admin/flags" }]), "read the feature flags"),
 };
 
 const getShiftHoursTool: ReadTool<Record<string, never>> = {
@@ -311,50 +302,6 @@ const passwordCard: ActionDef<{ id: number; password: string }> = {
   },
 };
 
-// ---------------------------------------------------------------- a feature flag
-
-interface FlagIn { key: FlagKey; state: FlagState; user_ids?: number[]; note?: string }
-
-const flagCard: ActionDef<FlagIn> = {
-  name: "propose_feature_flag", title: "Switch a feature flag", access: "flags.manage", screens: ["/admin/flags"],
-  description: "PROPOSE switching a feature flag, as Admin › Feature flags does: who it is on for (off, owner = the owner only, users = the accounts in user_ids, all = everyone), the accounts (left out: as they are) and a note (left out: as it is). It changes nothing by itself: it shows the person an approval card with the flag before → after; saved only when they tap Approve, as them, while the flag stays as it was read.",
-  schema: {
-    type: "object", additionalProperties: false, required: ["key", "state"],
-    properties: {
-      key: { type: "string", enum: FLAG_KEYS, description: "The flag (get_feature_flags)." }, state: { type: "string", enum: FLAG_STATES, description: "Who it is on for." },
-      user_ids: { type: "array", maxItems: 100, items: { type: "integer", minimum: 1 }, description: "state users: the accounts' ids." }, note: TEXT("Why (kept with the flag).", 300),
-    },
-  },
-  async prepare(i) {
-    const f = await flagRowOf(i.key);
-    const userIds = i.user_ids ?? f.userIds;
-    const names = userIds.length ? (await prisma.user.findMany({ where: { id: { in: userIds }, active: true }, select: { name: true }, orderBy: { id: "asc" } })).map((u) => u.name) : [];
-    if (i.state === "users" && !names.length) return "Name at least one open account (user_ids), or pick owner.";
-    const sameIds = [...new Set(userIds)].sort().join() === [...f.userIds].sort().join();
-    const changes = [
-      ...(i.state !== f.state ? [{ label: "On for", before: FLAG_STATE_LABEL[f.state], after: FLAG_STATE_LABEL[i.state] }] : []),
-      // the accounts are kept whatever the state (for the next "Chosen accounts"): shown whenever they change
-      ...(i.state === "users" || !sameIds ? [{ label: "Accounts", after: names.join(", ") || "none" }] : []),
-      ...(i.note !== undefined && i.note !== f.note ? [{ label: "Note", before: f.note || "none", after: i.note || "none" }] : []),
-    ];
-    if (i.state === f.state && sameIds && !changes.some((c) => c.label === "Note")) return `${f.label} already reads so.`;
-    return {
-      title: `${f.label}: ${FLAG_STATE_LABEL[i.state]}`, summary: `The flag ${f.label} (#${f.issue}) saved as Feature flags saves it, by the person through the assistant.`,
-      changes,
-      risk: i.state === "all" ? "high" : "low", snapshot: { updatedAt: f.updatedAt },
-    };
-  },
-  async recheck(i, snapshot) {
-    const f = await flagRowOf(i.key);
-    return f.updatedAt === snapshot.updatedAt ? null : "The flag changed since the card was made: ask again.";
-  },
-  async execute(i, by) {
-    const f = await flagRowOf(i.key);
-    const said = await saveFeatureFlag(by, { key: i.key, state: i.state, userIds: i.user_ids ?? f.userIds, note: i.note ?? f.note });
-    return `${said} Saved by ${by.name} through the assistant.`;
-  },
-};
-
 // ---------------------------------------------------------------- the shift hours
 
 interface HoursIn { day_shift: number; night_shift: number; day_overtime: number; night_overtime?: number; days_off?: string[] }
@@ -395,7 +342,7 @@ const hoursCard: ActionDef<HoursIn> = {
 };
 
 export const ADMIN_TOOLS = [
-  getAccounts, getFeatureFlags, getShiftHoursTool,
+  getAccounts, getShiftHoursTool,
   proposeTool(createAccountCard), proposeTool(accessCard), proposeTool(activeCard), proposeTool(deleteCard), proposeTool(passwordCard),
-  proposeTool(flagCard), proposeTool(hoursCard),
+  proposeTool(hoursCard),
 ];

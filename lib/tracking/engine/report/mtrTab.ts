@@ -48,13 +48,17 @@ export function mtrReport(ctx: MtrReportDeps) {
       if (!nameP[k]) nameP[k] = nm.toLowerCase().replace(/(^|[\s&\/-])([a-z])/g, function (x: string, a: string, b: string) { return a + b.toUpperCase(); });
       byP[k] = (byP[k] || 0) + q7; tq += q7; ms[str(m.mtrNo)] = 1;
     });
-    let cards: Cell[][] = ([['Pieces supplied', tq], ['MTRs', Object.keys(ms).length]] as Cell[][]).concat(stableSort(Object.keys(byP).map(function (k) { const j = ['core frame', 'top cover', 'tank', 'cable box', 'mono box', 'arrester bracket', 'fins'].indexOf(k); return [nameP[k], byP[k], j < 0 ? 99 : j] as Cell[]; }), [[2, true], [1, false], [0, true]]).map(function (x) { return x.slice(0, 2); }));
+    // the week's gap card (Beda 15-12, #792): the Total gap of WEEK nn PLAN vs SUPPLIED below, red on the sheet (the
+    // template's MTR conditional format reads a card labelled 'Gap'); none without a weekly sheet for the day
+    const week = mtrPlanVsSupplied();
+    const gapCard: Cell[][] = week.gap === null ? [] : [['Gap · W' + wkCur, week.gap]];
+    let cards: Cell[][] = ([['Pieces supplied', tq], ['MTRs', Object.keys(ms).length]] as Cell[][]).concat(gapCard, stableSort(Object.keys(byP).map(function (k) { const j = ['core frame', 'top cover', 'tank', 'cable box', 'mono box', 'arrester bracket', 'fins'].indexOf(k); return [nameP[k], byP[k], j < 0 ? 99 : j] as Cell[]; }), [[2, true], [1, false], [0, true]]).map(function (x) { return x.slice(0, 2); }));
     if (cards.length > 18) { const oth = cards.slice(17).reduce(function (a, c) { return a + N(c[1]); }, 0); cards = cards.slice(0, 17).concat([['Other', oth]]); }
     const K: Grid = [];
     [0, 9].forEach(function (o) { const c = cards.slice(o, o + 9); K.push((['K1'] as Cell[]).concat(c.map(function (x) { return x[0]; })), (['K2'] as Cell[]).concat(c.map(function (x) { return x[1]; })), ['E']); });
     let soiPrev: string; // weekly plan vs supplied: one shade per project
     const zs = rows.filter(function (r) { return r[0] === 'Z' && /projects/.test(str(r[1])); }), z = zs[zs.length - 1]; // the total of the supplied list
-    rows = K.concat(bandRows(mtrPlanVsSupplied(), function (r) { if (r[0] !== 'G') return undefined; const k = r[1] + '|' + r[2] + '|' + r[3], nw = k !== soiPrev; soiPrev = k; return nw; }), bandRows(rows, bandPQ), SHOW_REVIEW ? mtrReview() : []);
+    rows = K.concat(bandRows(week.grid, function (r) { if (r[0] !== 'G') return undefined; const k = r[1] + '|' + r[2] + '|' + r[3], nw = k !== soiPrev; soiPrev = k; return nw; }), bandRows(rows, bandPQ), SHOW_REVIEW ? mtrReview() : []);
     return { top: z ? z.slice(1, 5).join('   ·   ') + ' pieces supplied' : 'MTR sheet not linked yet', rows: rows };
   }
   // Weekly plan vs supplied (Beda 06-12 13:36, rebuilt 07-12 11:23, D123): the weekly sheet in force on the report day (W49),
@@ -62,10 +66,11 @@ export function mtrReport(ctx: MtrReportDeps) {
   // weeks + its oven days up to the report day (oven day = the day the component is supplied), against the MTR lines of
   // the same days. Only plan components count (MTR items mapped in the library's MTR items); accessories stay in the supplied list
   // below. A line on several projects ('S1 & S2') fills them in order. Supplied but not in the sheet = 'Not in W49'.
-  function mtrPlanVsSupplied() {
+  // Returns the grid and its Total gap (null: no weekly sheet for the day, the MTR tab's gap card leaves it out).
+  function mtrPlanVsSupplied(): { grid: Grid; gap: number | null } {
     const WC = WCOMP, CN = SOI_NAME, WG: Record<string, 1> = { core: 1, 'top cover': 1, tank: 1, 'cable box': 1 };
-    if (!rdNum) return [] as Grid;
-    if (wkCur === null) return [['S', 'WEEKLY PLAN vs SUPPLIED   ·   no weekly sheet for this day'], ['E']];
+    if (!rdNum) return { grid: [], gap: null };
+    if (wkCur === null) return { grid: [['S', 'WEEKLY PLAN vs SUPPLIED   ·   no weekly sheet for this day'], ['E']], gap: null };
     // RULE 3: one row per project + BoM + component, and a supply line counts on the row of its model (MSN)
     const plan: Record<string, WeekSlot> = {}, keys: string[] = [], bySG: Record<string, WeekSlot[]> = {}, wkBoms: Record<string, string[]> = {};
     function slot(r: WeeklyPlanLine, g: string): WeekSlot {
@@ -145,7 +150,7 @@ export function mtrReport(ctx: MtrReportDeps) {
     stableSort(rowsG, [[1, true], [2, true], [3, true]]).forEach(function (a) { out.push(a[0]); });
     out.push((['Z', 'Total', '', ''] as Cell[]).concat(WGC.map(function (g) { const t = tc[g]; return t ? fmtInt(t.got) + ' / ' + fmtInt(t.q) : ''; }), [tg, '', '']));
     out.push(['E']);
-    return out;
+    return { grid: out, gap: tg };
   } // product names as on the MTR tab's tiles
   function mtrReview() {
     const lines = stableSort(mtrRev.map(function (x) { return [x, x.d, x.soi] as const; }), [[1, false], [2, true]]).map(function (a) { return a[0]; });

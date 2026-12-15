@@ -12,8 +12,6 @@ import { UpdateNotice } from "@/components/UpdateNotice";
 import { AccessRefresh } from "@/components/AccessRefresh";
 import { TabAccessProvider } from "@/components/TabAccess";
 import { LineProvider } from "@/components/LineContext";
-import { FlagsProvider } from "@/components/FlagsContext";
-import { flagsFor } from "@/lib/server/flags";
 import { getCurrentUser, hiddenTabsOf, userPerms } from "@/lib/server/auth";
 import { accessStamp } from "@/lib/domain/permissions";
 import { getUserPrefsByPrefix } from "@/lib/server/userPrefs";
@@ -55,12 +53,7 @@ export default async function RootLayout({
   const line = ownLine(user);
   // the keyed tabs hidden from whom lacks their key too
   const hiddenTabs = hiddenTabsOf(user);
-  const [tableOrders, flags] = user
-    ? await Promise.all([
-        getUserPrefsByPrefix(user.id, TABLE_ORDER_PREFIX, MAX_TABLE_ORDERS),
-        flagsFor(user),
-      ])
-    : [[], await flagsFor(null)];
+  const tableOrders = user ? await getUserPrefsByPrefix(user.id, TABLE_ORDER_PREFIX, MAX_TABLE_ORDERS) : [];
 
   return (
     <html lang="en" dir="ltr" className={`${inter.variable} h-full ${user ? "has-side has-bottom" : ""}`} suppressHydrationWarning>
@@ -76,7 +69,6 @@ export default async function RootLayout({
         <TouchLongPress />
         <LineProvider line={line}>
         <TabAccessProvider hidden={[...hiddenTabs]}>
-        <FlagsProvider flags={flags}>
         {user && (
           <AppNav
             user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner, perms: [...userPerms(user)], avatarUrl: user.avatarUrl }}
@@ -91,7 +83,6 @@ export default async function RootLayout({
           {user && <TableCards />}
           {user && <ColumnOrder saved={tableOrders} />}
         </main>
-        </FlagsProvider>
         </TabAccessProvider>
         </LineProvider>
       </body>

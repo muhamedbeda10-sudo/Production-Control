@@ -5,9 +5,7 @@ import { extraWorkOf, reportWorkbook } from "@/lib/server/tracking";
 import { managementWorkbook } from "@/lib/server/managementReport";
 import { XLSX_TYPE } from "@/lib/excel/workbook";
 import { timed } from "@/lib/server/timing";
-import { kpisOf } from "@/lib/server/kpis";
-import { kpiFirstSheet } from "@/lib/tracking/kpis";
-import { withFirstSheet, withSheet } from "@/lib/tracking/xlsxFirstSheet";
+import { withSheet } from "@/lib/tracking/xlsxFirstSheet";
 import { extraWorkSheet } from "@/lib/tracking/extraWork";
 import { formatDayShort } from "@/lib/domain/format";
 import { REPORT_KINDS, isReportKind, type ReportFileMade, type ReportKind, type ReportRange } from "@/lib/domain/reportCopy";
@@ -21,19 +19,16 @@ export const REPORT_FILES = REPORT_KINDS;
 export type ReportFile = ReportKind;
 export const isReportFile = isReportKind;
 
-/** The production report file (the Dashboard's Excel, the one management gets; Beda 14-12) with the KPIs of its report
- *  day first (the same KpiPeriods as the Management report, ADR 0089) and the extra work of the days it holds last (ADR
- *  0090). Either failing leaves the file without it, and says so. `range` "day": the report day alone (#785). */
-async function dailyWithKpis(day: string | null, range: ReportRange = "month"): Promise<ReportFileMade | null> {
+/** The production report file (the Dashboard's Excel, the one management gets; Beda 14-12) with the extra work of the
+ *  days it holds last (ADR 0090); that failing leaves the file without it, and says so. No KPIs sheet (Beda 15-12, #792:
+ *  the KPIs stay on the Management report and its file). `range` "day": the report day alone (#785). */
+async function dailyFile(day: string | null, range: ReportRange = "month"): Promise<ReportFileMade | null> {
   const file = await reportWorkbook(day, range);
   if (!file) return null;
   const sheetsFailed: ReportFileMade["sheetsFailed"] = [];
   const from = range === "day" ? file.day : `${file.day.slice(0, 7)}-01`;
-  let bytes = await extraWorkOf(from, file.day).then((rows) => withSheet(file.bytes, extraWorkSheet(rows, `${formatDayShort(from)} to ${formatDayShort(file.day)} · TR, LV, MB`), "last"))
+  const bytes = await extraWorkOf(from, file.day).then((rows) => withSheet(file.bytes, extraWorkSheet(rows, `${formatDayShort(from)} to ${formatDayShort(file.day)} · TR, LV, MB`), "last"))
     .catch((e) => { console.error("report file: the extra work failed", e); sheetsFailed.push({ name: "Extra work", essential: false }); return file.bytes; });
-  const kpis = await kpisOf(file.day).catch((e) => { console.error("report file: the KPIs failed", e); return null; });
-  if (kpis) bytes = await withFirstSheet(bytes, kpiFirstSheet(kpis, `Week and month to ${formatDayShort(file.day)} · TR, LV, MB`));
-  else sheetsFailed.push({ name: "KPIs", essential: false });
   return {
     name: file.name, bytes, day: file.day, dataAt: file.dataAt, sheetsFailed,
     failedChecks: file.checkFailed ? [{ name: "Report file check", what: "A day x shift of the file, or the day chain, failed the engine's consistency check" }] : [],
@@ -45,7 +40,7 @@ async function dailyWithKpis(day: string | null, range: ReportRange = "month"): 
 /** Each report's builder: the file as of `day` (none: the newest recorded day), or null with no data. `range` is the
  *  production report's (the Management report is one day). */
 export const REPORT_BUILD: Record<ReportKind, (day: string | null, range?: ReportRange) => Promise<ReportFileMade | null>> = {
-  daily: dailyWithKpis,
+  daily: dailyFile,
   management: (day) => managementWorkbook(day),
 };
 
