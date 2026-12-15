@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-15 morning (dev `1f78204` into master: menu trimmed, feature flags and Assembly readiness removed, production report content)
+## 2026-12-15 morning, 09:35 Riyadh (master `e9f1a9d`, dev `1f78204`: menu trimmed, feature flags and Assembly readiness removed, production report content)
 
 Deploy notes: migration `20270107090000_drop_feature_flags` drops the `FeatureFlag` table (approved-destructive, #794); a Hostinger VPS snapshot was taken before the merge. Engine figures unchanged; the number, screen and Excel locks were re-taken in #792 for the report file's MTR, Daily Report and Sources grids only. No planner file changed, so `atc-planner` stays as it is.
 
