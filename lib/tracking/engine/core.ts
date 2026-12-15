@@ -7,7 +7,7 @@ import { fmtDMY, monthLabel, monthValue, ymd } from "./dates";
 import { serialOfYmd } from "../../domain/rules/calendar";
 import { LVP, MBP, PLAN, STAGES, STAGES4, isWStep, type Line } from "./layout";
 import { LOG_COLS, inputRecords } from "./inputs/tables";
-import { mtrSupplyOf } from "./mtr";
+import { mtrCounted, mtrSupplyOf } from "./mtr";
 import { ek, fgBomS, onLine, pctTxt, stack } from "./report/format";
 import type { OrderStage, Order, OrderParts, MtrReview, TrackInputs, Sums, CalcNum, PlanLinks, MonthScope, DashRaw, ReportDay, LogView, LineFigures, DashBlock, DashLine } from "./types";
 import { machineLogsReport } from "./report/machineLogs";
@@ -47,7 +47,8 @@ function computeAll(inp: TrackInputs) {
   const settings = inp.settings; // the plant's settings (ADR 0083)
   // the input tables as typed records (inputs/tables.ts: the one place that knows the columns)
   const I = inputRecords(inp);
-  const { perUnit, txParts, lvParts, mtrMap, routeOf, routing, target, weekend } = settingsOf({ settings });
+  const { perUnit, txParts, lvParts, mtrItems, routeOf, routing, target, weekend } = settingsOf({ settings });
+  const mtr = mtrCounted(I.mtr, mtrItems); // the MTR lines in component units, the one reading every count uses (ADR 0108)
   const { stageIn, orderByKey, newKeys, orders, fgTab } = ordersOf({ inp });
   const { calc, txTwins, naCells } = orderStagesOf({ newKeys, orderByKey, perUnit, routing, stageIn });
   const { applyCounts, heldTo } = countsOf({ ...day, MS, counts: I.count });
@@ -55,7 +56,7 @@ function computeAll(inp: TrackInputs) {
   const { partStages, eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PARTS, findMO } = logRecordsOf({ ...day, I, calc, heldTo, fgTab, inp, lvParts, orders, routing, txParts });
   const logView: LogView = { log, logIJ, logX };
   const { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift } = cutSumsOf({ ...day, doneIn, eff, effBP, pBucketList, pBuckets, routeOf, tally });
-  const { mtrPre, mtrPreM, mtrBefore, mtrTo, mtrMax, REV_FROM, soiBoms, bomName, mtrRev, mtrUnmapped } = mtrSupplyOf({ ...day, I, MS, mtrMap, orders });
+  const { mtrPre, mtrPreM, mtrBefore, mtrTo, mtrMax, REV_FROM, soiBoms, bomName, mtrRev, mtrUnmapped, mtrAccessory, mtrPaired } = mtrSupplyOf({ ...day, I, MS, mtr, orders });
   const { txDone, minifs, calcByKey, compAch, pendO, placedRow, logPlaced, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver, mtrOverTo } = stageFiguresOf({ ...logView, PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, routing, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU });
   const { dayLoose, pcsDone, pcsGot } = piecesDoneOf({ ...day, bucketState, byZ, cumThrough, cumWin, legKey, pBucketList, pBuckets, routeOf, wholeU });
   const { txStatus, planOut } = planCellsOf({ calc, inp, naCells });
@@ -134,7 +135,7 @@ function computeAll(inp: TrackInputs) {
   const TF: CalcNum = SHF === 'Day' ? 'todayDayShift' : (SHF === 'Night' ? 'todayNightShift' : 'todayPieces'), SHI = SHF === 'Day' ? [0] : (SHF === 'Night' ? [1] : [0, 1]);
   const { partsProgress, ppMO, qSh, piecesOn, workedToday, pieceWork } = dayPiecesOf({ ...logView, ...day, SHF, SHI, bucketState, calcByKey, dayLoose, doneIn, legName, orders, pBucketList, pBuckets });
   const { gapsTab } = gapsReport({ ...day, I, SHF, bucketState, calc, calcByKey, cutAsBent, fgBom, log, logIJ, orders, papers: settings.papers, rollGrp, routing, weekend });
-  const { srcDept, srcDelivery, srcView } = sourcesReport({ ...logView, ...day, I, SHF, bucketState, cumThrough, fgBom, legKey, legName, mtrMap, orders, pBuckets, partsProgress, pcsAt, pcsDone, get pcsGotR() { return piecesGot(); }, pendO, piecesTab, placedRow, ppMO, qSh, soiBoms });
+  const { srcDept, srcDelivery, srcView } = sourcesReport({ ...logView, ...day, I, SHF, bucketState, cumThrough, fgBom, legKey, legName, mtrItems, orders, pBuckets, partsProgress, pcsAt, pcsDone, get pcsGotR() { return piecesGot(); }, pendO, piecesTab, placedRow, ppMO, qSh, soiBoms });
   const SHT = SHF ? '  ·  ' + SHF.toUpperCase() + ' SHIFT' : '';
   const attendance = attendanceOf({ ...day, I, SHF, depts: settings.depts });
   const { attSection } = attReport({ SHT, attendance });
@@ -174,7 +175,7 @@ function computeAll(inp: TrackInputs) {
   const LN3: [string, string[]][] = [['Transformers', ['TX']], ['LV panels', ['USS', 'PSS']], ['Meter boxes', ['MB']]];
   const mkF: keyof Order = SHF === 'Day' ? 'finishedDayShift' : (SHF === 'Night' ? 'finishedNightShift' : 'finishedOnDay');
   const heatLog: Grid = []; // heat()'s all-MOs cells, for the consistency check
-  const { deptSection, lineDeptSection, partSection, planLines, planShares, planDone, planHeat, planDelayed, planFixed } = dashboardReport({ ...logView, ...day, HEAD6, I, LN3, MB_CUT_PARTS, get MSCOPE() { return MSCOPE; }, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, routing, so, srcDelivery, srcDept, tgtOrBlank, workedToday });
+  const { deptSection, lineDeptSection, partSection, planLines, planShares, planDone, planHeat, planDelayed, planFixed } = dashboardReport({ ...logView, ...day, HEAD6, LN3, MB_CUT_PARTS, get MSCOPE() { return MSCOPE; }, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, minifs, mkF, moHead, mtr, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, routing, so, srcDelivery, srcDept, tgtOrBlank, workedToday });
   const drB = stack([side(deptSection(), attSection('ATTENDANCE  ·  TR', 'TR')), E,
     side(lineDeptSection('LV PANELS  ·  DEPARTMENTS', ['USS', 'PSS'], LVP, STAGES4, 'USS').concat(E,
       lineDeptSection('METER BOXES  ·  DEPARTMENTS', ['MB'], MBP, ['Cutting', 'Pressing'].concat(STAGES4.slice(1)), 'MB')), attSection('ATTENDANCE  ·  LV / MB', 'LV'))]);
@@ -188,7 +189,7 @@ function computeAll(inp: TrackInputs) {
   // Pillar dropped, Beda 06-12 13:33). SOI_NAME: the product names of the weekly plan vs supplied table.
   const DELAY_LINES = ['TX', 'USS', 'PSS', 'MB'], SOI_NAME: Record<string, string> = { Core: 'Core Frame', 'Arrester Bracket': 'Arrester' };
   const { delayedTab } = delayedReport({ ...day, DELAY_LINES, SHOW_REVIEW, detLink, fgBom, isOk, log, logX, notPlacedWhy, openOf, orders, placedRow });
-  const { mtrTab } = mtrReport({ ...day, I, MTR_NAME, MTR_REV_MAX, REV_FROM, SHOW_REVIEW, SOI_NAME, WCOMP, bomName, findMO, inp, mtrMap, mtrOver, mtrRev, orders, soiBoms, wkCur, wkCurStart });
+  const { mtrTab } = mtrReport({ ...day, I, MTR_NAME, MTR_REV_MAX, REV_FROM, SHOW_REVIEW, SOI_NAME, WCOMP, bomName, findMO, inp, mtr, mtrItems, mtrOver, mtrRev, orders, soiBoms, wkCur, wkCurStart });
 
   // ---------- Dashboard (visual, Beda 05-12 17:06 + 17:08): cards, by-department, charts, component heatmaps ----------
   // Fixed layout (rows / columns below match vdash/build_dash.py, which draws the formats and the charts).
@@ -275,11 +276,11 @@ function computeAll(inp: TrackInputs) {
   };
   // Runs are cached across Next.js route bundles. A module-local WeakMap would lose the links
   // when another route reads the same run. Keep them on the run, out of JSON and the workbook.
-  const mtr: MtrDetails = {
+  const mtrDetails: MtrDetails = {
     alloc: calc.filter(function (c) { return c.mtrKey !== ''; }).map(function (c) { return { mo: c.order.mo, soi: str(c.order.soi), component: str(c.part), bom: c.order.bom, need: c.qty, supplied: N(c.mtrToDay) }; }),
-    counted: { ...mtrTo }, over: { ...mtrOverTo }, unmapped: { ...mtrUnmapped }, review: mtrRev.slice(),
+    counted: { ...mtrTo }, over: { ...mtrOverTo }, unmapped: { ...mtrUnmapped }, accessory: { ...mtrAccessory }, paired: mtrPaired, review: mtrRev.slice(),
   };
-  const details: RunDetails = { figures: calc.map(traceFigureOf), parts: orderParts(), pieceRows, mtr };
+  const details: RunDetails = { figures: calc.map(traceFigureOf), parts: orderParts(), pieceRows, mtr: mtrDetails };
   Object.defineProperty(out, DETAILS, { value: details });
   return out;
 }
@@ -299,6 +300,8 @@ const DETAILS = Symbol.for("atc.tracking.runDetails");
 export interface MtrDetails {
   alloc: { mo: string; soi: string; component: string; bom: string; need: number; supplied: number }[];
   counted: Record<string, number>; over: Record<string, number>; unmapped: Record<string, number>; review: MtrReview[];
+  /** The items marked Accessory (no plan component), and the pairs' pieces beyond the units they make (ADR 0108). */
+  accessory: Record<string, number>; paired: number;
 }
 interface RunDetails { figures: TraceFigure[]; parts: OrderParts[]; pieceRows: PieceSource[]; mtr: MtrDetails }
 function detailsOf(out: object) {

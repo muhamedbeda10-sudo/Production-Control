@@ -17,7 +17,7 @@ export interface PlantSettingsRows {
   machines: readonly { name: string; sortOrder: number }[];
   targets: readonly { line: string; perDay: number | null; sortOrder: number }[];
   components: readonly { line: string; name: string; perUnit: number | null; sortOrder: number }[];
-  mtrItems: readonly { item: string; component: string; sortOrder: number }[];
+  mtrItems: readonly { item: string; component: string; setPart: string; sortOrder: number }[];
   routes: readonly { bom: string; component: string; mo: string; decided: string }[];
   /** Routing (#762), in its line / component / part / step order. */
   routing: readonly RouteStep[];
@@ -40,7 +40,7 @@ export function settingsOfTables(t: PlantSettingsRows): TrackSettings {
     perUnit: comps.flatMap((c) => (c.perUnit === null ? [] : [{ line: c.line, part: c.name, perUnit: c.perUnit }])),
     targets: bySort(t.targets).map((x) => ({ line: x.line, target: x.perDay ?? "" })),
     offDays: t.offDays,
-    mtrItems: bySort(t.mtrItems).map((m) => ({ item: m.item, part: m.component })),
+    mtrItems: bySort(t.mtrItems).map((m) => ({ item: m.item, part: m.component, ...(m.setPart ? { set: m.setPart } : {}) })),
     depts: bySort(t.depts).map((d) => ({ dept: d.name, area: d.area })),
     papers: bySort(t.papers).map((p) => ({ dept: p.dept, line: p.line, day: p.dayPaper, night: p.nightPaper })),
     routes: t.routes.map((r) => ({ bom: r.bom, part: r.component, mo: r.mo, why: r.decided })),
@@ -80,7 +80,7 @@ export function tablesOfSettings(s: TrackSettings): PlantSettingsRows {
     machines: [...new Set(s.machines.map((m) => m.trim()).filter(Boolean))].map((name, i) => ({ name, sortOrder: i })),
     targets: s.targets.filter((t) => isLine(t.line.toUpperCase())).map((t, i) => ({ line: t.line.toUpperCase(), perDay: typeof t.target === "number" && t.target >= 0 ? t.target : null, sortOrder: i })),
     components,
-    mtrItems: s.mtrItems.filter((m) => m.item.trim() && cellText(m.part)).map((m, i) => ({ item: m.item.trim().toLowerCase(), component: cellText(m.part), sortOrder: i })),
+    mtrItems: s.mtrItems.filter((m) => m.item.trim() && cellText(m.part)).map((m, i) => ({ item: m.item.trim().toLowerCase(), component: cellText(m.part), setPart: (m.set ?? "").trim(), sortOrder: i })),
     routes: s.routes.filter((r) => r.bom.trim() && r.part.trim() && r.mo.trim()).map((r) => ({ bom: r.bom.trim(), component: r.part.trim(), mo: r.mo.trim(), decided: r.why })),
     routing: s.routing,
   };

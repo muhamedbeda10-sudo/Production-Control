@@ -4,6 +4,7 @@ import { lc, str, trimS, type Cell } from "./values";
 import type { Route } from "./types";
 import type { TrackSettings } from "./inputs/tables";
 import { routingOf } from "../../domain/rules/routing";
+import { mtrItemsOf } from "./mtr";
 
 export interface SettingsOfDeps {
   settings: TrackSettings;
@@ -18,7 +19,7 @@ export function settingsOf(ctx: SettingsOfDeps) {
   }
   function target(line: Cell) { const r = settings.targets.find((t) => lc(t.line) === lc(str(line))); return r ? r.target : null; } // null = not found, '' = blank
   const weekend = settings.offDays;
-  const mtrMap: Record<string, Cell> = {}; settings.mtrItems.forEach(function (m) { if (!(lc(m.item) in mtrMap)) mtrMap[lc(m.item)] = m.part; });
+  const mtrItems = mtrItemsOf(settings.mtrItems); // the MTR item map, its pairs and accessories (ADR 0108)
   const txParts: Record<string, 1> = {}, lvParts: Record<string, 1> = {}; settings.txParts.forEach(function (p) { txParts[lc(p)] = 1; }); settings.lvParts.forEach(function (p) { lvParts[lc(p)] = 1; });
 
   // Paper BoM corrections (Beda's cards 07-12 13:26; Planning library › Paper BoM corrections): what the papers recorded
@@ -33,5 +34,5 @@ export function settingsOf(ctx: SettingsOfDeps) {
   function routeOf(bk: string, part: Cell): Route | null { return bk ? ROUTE[bk.slice(bk.indexOf('|') + 1) + '|' + lc(str(part))] : null; }
   // routing (#762): the stages each component passes, where it is finished, whether it is pressed
   const routing = routingOf(settings.routing);
-  return { perUnit, txParts, lvParts, mtrMap, routeOf, routing, target, weekend };
+  return { perUnit, txParts, lvParts, mtrItems, routeOf, routing, target, weekend };
 }

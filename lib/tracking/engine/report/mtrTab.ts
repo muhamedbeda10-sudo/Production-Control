@@ -6,7 +6,7 @@ import { fmtDM, fmtDMY, pad2, ymd } from "../dates";
 import { TRACK_START } from "../layout";
 import { type InputRecords, type WeeklyPlanLine } from "../inputs/tables";
 import { balParse } from "../inputs/text";
-import { msnBom } from "../mtr";
+import { msnBom, type MtrCounted, type MtrItems } from "../mtr";
 import { bandPQ, bandRows } from "../report/format";
 import type { Order, TrackInputs, Sums, MtrReview, WeekSlot, WeekMORow, ReportDay } from "../types";
 
@@ -24,7 +24,9 @@ export interface MtrReportDeps extends ReportDay {
   bomName: Record<string, string>;
   findMO: (v: unknown) => Order | null | undefined;
   inp: TrackInputs;
-  mtrMap: Record<string, Cell>;
+  /** The MTR lines in component units (mtrCounted, ADR 0108), and the item map. */
+  mtr: { lines: MtrCounted[] };
+  mtrItems: MtrItems;
   mtrOver: { aa: string; bom: string; q: number; }[];
   mtrRev: MtrReview[];
   orders: Order[];
@@ -34,7 +36,7 @@ export interface MtrReportDeps extends ReportDay {
 }
 
 export function mtrReport(ctx: MtrReportDeps) {
-  const { I, MTR_NAME, MTR_REV_MAX, RD, SHOW_REVIEW, SOI_NAME, WCOMP, bomName, findMO, inp, mtrMap, mtrOver, mtrRev, orders, rdNum, soiBoms, wkCur, wkCurStart, REV_FROM } = ctx;
+  const { I, MTR_NAME, MTR_REV_MAX, RD, SHOW_REVIEW, SOI_NAME, WCOMP, bomName, findMO, inp, mtr, mtrItems, mtrOver, mtrRev, orders, rdNum, soiBoms, wkCur, wkCurStart, REV_FROM } = ctx;
 
   function mtrTab() { // own report tab (Beda 05-12 16:56): first row of a project P, other rows Q, total Z
     const sec = mtrSection();
@@ -101,9 +103,9 @@ export function mtrReport(ctx: MtrReportDeps) {
       }
     });
     const extra: Record<string, { soi: string; g: string; bom: string; q: number }> = {}, ekeys: string[] = [];
-    I.mtr.forEach(function (m) {
-      const md = m.date, q7 = m.qty; if (!isNum(md) || md < wkCurStart! || md > RD || !isNum(q7)) return;
-      const g = mtrMap[lc(trimS(m.item))]; if (g === undefined || blank(g) || !WG[lc(str(g))]) return; // the weekly plan has CF / TC / TN / CB only
+    mtr.lines.forEach(function (l) {
+      const m = l.m, md = m.date, q7 = m.qty; if (!isNum(md) || md < wkCurStart! || md > RD || !isNum(q7)) return;
+      const g = l.part; if (g === undefined || !WG[lc(str(g))]) return; // the weekly plan has CF / TC / TN / CB only
       let left = q7;
       const soi0 = trimS(m.soi);
       let xs: WeekSlot[] = []; (bySG[lc(soi0 + '|' + g)] ? [soi0] : soi0.split(/\s*[&,\/]\s*/)).forEach(function (z) { xs = xs.concat(slotsOf(trimS(z), g, m.msn)); });
@@ -186,7 +188,8 @@ export function mtrReport(ctx: MtrReportDeps) {
       const b = before[lc(soi + '|' + prod)]; if (!b) return '';
       const ds = Object.keys(b.d).map(Number).sort(function (a, c) { return c - a; }), qn = soiQty[lc(soi)];
       const t = ds.slice(0, 3).map(function (d) { return fmtDM(d) + ' ×' + fmtInt(b.d[d]); }).join(', ') + (ds.length > 3 ? ' …' : '');
-      return (qn && mtrMap[lc(prod)] && b.t >= qn ? 'In full before: ' : '') + t; // only products that are one per unit (plan components)
+      const it = mtrItems.of(prod);
+      return (qn && it && !it.accessory && !blank(it.part) && b.t >= qn ? 'In full before: ' : '') + t; // only products that are one per unit (plan components, a pair's part each)
     }
     if (rdNum) I.mtr.forEach(function (m) {
       if (!eq(m.date, RD)) return;
