@@ -69,3 +69,21 @@ describe("offRoute", () => {
     expect(R.offRoute({ line: "TR", component: "Arrester rod (RAAD)", partNos: [], stage: "Bending", machine: "B5-99" })).toBeNull();
   });
 });
+
+describe("ADR 0116: a component's welding closes at the last welding step on its route", () => {
+  const rec = (p: string, s: string, line = "MB") => R.recorded(line, p, s);
+  it("closes the main door's welding at its stud bolts, a plain Welding (the summary) read as its grinding", () => {
+    expect(rec("M. D.", "Stud Welding")).toEqual({ stage: "Welding", step: false });
+    expect(rec("M. D.", "Grinding")).toEqual({ stage: "Grinding", step: true });
+    expect(rec("M. D.", "Welding")).toEqual({ stage: "Grinding", step: true });
+  });
+  it("closes every other part's at Grinding, as before", () => {
+    for (const p of ["BODY", "BOTT", "IN. D. T", "IN. D. B", "HNG COV", "Unknown"]) {
+      expect(rec(p, "Grinding")).toEqual({ stage: "Welding", step: false });
+      expect(rec(p, "Welding")).toEqual({ stage: "Welding", step: false });
+      expect(rec(p, "Stud Welding")).toEqual({ stage: "Stud Welding", step: true });
+    }
+    expect(rec("Tank", "Welding", "TX")).toEqual({ stage: "Welding", step: false });
+    expect(rec("BODY", "Pressing")).toEqual({ stage: "Bending", step: false });
+  });
+});

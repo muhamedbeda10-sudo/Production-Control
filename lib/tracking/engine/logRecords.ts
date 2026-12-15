@@ -2,7 +2,7 @@
 // effects on the MO stages (TX bending = cutting, D148; tank painted = fins welded, D131), part-level buckets for records
 // of some parts only (D098), and the review text of each record (H5 S2).
 import { addTo, blank, ceil, col, eq, isNum, lc, stableSort, str, trimS, type Cell } from "./values";
-import { PLAN, SHOT, isWStep, planStageOf, type Line } from "./layout";
+import { PLAN, SHOT, isWStep, type Line } from "./layout";
 import type { Routing } from "../../domain/rules/routing";
 import { invalidComponents } from "../../domain/rules/mapIntegrity";
 import { MB_PIECES, mbKindOfProduct, mbPiecesOfPlanPart, type MbKind } from "../../domain/rules/meterBoxPieces";
@@ -116,7 +116,8 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
       if (I === '✓' && !blank(x.partsNo)) { const pn = partNos(x.partsNo); if (pn === null) { x.partNos = []; I = '⚠ Parts # not readable (e.g. 1, 3-5)'; } else x.partNos = pn; }
     }
     if (!blank(E)) Jl = isTX ? 'TX' : (fgTab.MB[lc(str(E))] !== undefined ? 'MB' : (fgTab.LV[lc(str(E))] !== undefined ? fgTab.LV[lc(str(E))] : ''));
-    x.stage = planStageOf(C); x.shot = eq(C, SHOT); x.step = (ws && ws !== 'Grinding') || x.shot; // plan stage this row moves (none for an earlier weld step or shot blasting)
+    const rec = routing.recorded(Jl, F, C); // plan stage this row moves (none for an earlier weld step, ADR 0116, or shot blasting)
+    x.stage = rec.stage; x.shot = eq(C, SHOT); x.step = rec.step || x.shot;
     if (I === '✓' && !x.step && isNum(A)) { // the stage counted on the floor after this paper (ADR 0055): its MO's, else every MO of its FG
       const to = heldTo(x.order, E, x.stage, F);
       if (to !== undefined && A <= to) { I = '✓ · ' + inCountLabel(to); x.inCount = to; } // kept, its day and machine as recorded; not added again
