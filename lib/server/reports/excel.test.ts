@@ -56,4 +56,11 @@ describe("#883 the report's Excel figures as formulas", () => {
     const tr = Number(groups[0].a.slice(1));
     expect(groups[0].f).toBe(`SUBTOTAL(9,B${tr + 1}:B${tr + 1})`);
   });
+
+  it("keeps a linked derived figure's link and shows its formula's figure", async () => {
+    const v = tableView({ kind: "table", query: { source: "lines" }, columns: [{ field: "lineName" }, { field: "madeOnDay" }, { field: "target" }, { field: "diff", link: { screen: "tracker", line: "{line}" } }] }, rows, ctx, "t");
+    const all = cells((await sheetOf(v)).worksheets[0]);
+    const r0 = Number(all.find((c) => c.v === "Vs target")!.a.slice(1)) + 1;
+    expect(all.find((c) => c.a === `D${r0}`)).toEqual({ a: `D${r0}`, f: `HYPERLINK("https://atc.test/tracker?line=TR",IF(OR(B${r0}="",C${r0}=""),"",B${r0}-C${r0}))`, v: -12 });
+  });
 });
