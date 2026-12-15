@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Changed
+- Production report file (Excel), Beda 15-12 (#792): the MTR sheet has a red **Gap · W<week>** card at the top beside Pieces supplied and MTRs (the Total gap of its WEEK PLAN vs SUPPLIED table); the Daily Report sheet shows a USS line's Bending as its Cutting (the LV departments table, the USS MOs' BEND columns and their Sources blocks; the report only, the screens keep the USS bending papers, ADR 0104); the KPIs sheet left the file (the KPIs stay on the Management report and its file). Line targets in Factory settings set to TR 30 and USS 10 a day (data, through the API's card). Number, screen (the assistant's report text) and Excel locks re-taken: only the MTR, Daily Report and Sources grids moved.
+
 ## 2026-12-15 early morning, 01:33 Riyadh (master `b707e88`, dev `52314ba`: one Dashboard, Reports preview and export)
 
 Deploy notes: migration `20270106090000_report_copies` adds the `ReportCopy` table (expand only); a Hostinger VPS snapshot was taken before the merge. Engine and planner unchanged (number lock as before); the screen lock was re-taken for the Dashboard's new units complete figure (#788, only its 18 Dashboard hashes moved). Bundle baseline: /log 250.6 and /shifts 253.8 kB re-taken where dev met master's #688 (ADR 0103).

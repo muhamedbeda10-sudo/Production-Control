@@ -2,18 +2,18 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import JSZip from "jszip";
 import ExcelJS from "exceljs";
-import { withFirstSheet } from "./xlsxFirstSheet";
+import { withSheet } from "./xlsxFirstSheet";
 
-// The KPIs put first in the production report file (#628 phase 3, Beda 14-12): the sheet's own file keeps every tab,
-// name and chart; the new sheet is the first and the one it opens on.
+// A plain table put first in the sheet's own file (#628 phase 3; the production report's KPIs sheet left it 15-12, #792):
+// the file keeps every tab, name and chart; the new sheet is the first and the one it opens on.
 describe("a sheet put first in an existing file", async () => {
   const template = readFileSync(new URL("../../data/tracking/report-template.xlsx", import.meta.url));
   const before = await JSZip.loadAsync(template);
-  const bytes = await withFirstSheet(template, {
+  const bytes = await withSheet(template, {
     name: "KPIs", title: "Production KPIs", subtitle: "Week and month", columns: ["Period", "Line", "Units made", "Output vs target", "Per 100 MH"],
     rows: [["Week", "Transformers", 120, 0.8, 3.25], ["Week", "LV panels", null, null, null], ["Week", "Machine stops", "Laser 2 h", null, null]],
     formats: { "Units made": "integer", "Output vs target": "percent", "Per 100 MH": "decimal1" }, freezeColumns: 2,
-  });
+  }, "first");
   const zip = await JSZip.loadAsync(bytes), wb = await zip.file("xl/workbook.xml")!.async("string");
 
   it("is the first sheet, and the sheet-scoped names still point at their own tabs", async () => {
@@ -41,6 +41,6 @@ describe("a sheet put first in an existing file", async () => {
   });
 
   it("refuses a second sheet of the same name", async () => {
-    await expect(withFirstSheet(bytes, { name: "KPIs", title: "", subtitle: "", columns: [], rows: [], formats: {} })).rejects.toThrow(/already/);
+    await expect(withSheet(bytes, { name: "KPIs", title: "", subtitle: "", columns: [], rows: [], formats: {} }, "first")).rejects.toThrow(/already/);
   });
 });

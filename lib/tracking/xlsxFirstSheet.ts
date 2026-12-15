@@ -1,5 +1,5 @@
-// A plain table put in front of an existing .xlsx file (#628 phase 3, Beda 14-12: the Dashboard's Excel file is the one
-// management gets, its KPIs first). The production report file is the sheet's own export edited in place (charts kept,
+// A plain table added to an existing .xlsx file, first or last (#628 phase 3; the production report file takes the extra
+// work last, ADR 0090; its KPIs sheet left it 15-12, #792). The production report file is the sheet's own export edited in place (charts kept,
 // lib/tracking/excelReport.ts), so this adds one worksheet part beside the others instead of rewriting the book: its own
 // cell styles appended to styles.xml, inline strings (the shared strings stay as they are), the sheet first in
 // workbook.xml (the sheet-scoped names moved one place along) and opened on.
@@ -79,9 +79,6 @@ function sheetXml(t: FirstSheet, s: ReturnType<typeof addStyles>["s"], selected:
     `<sheetViews><sheetView${selected ? ' tabSelected="1"' : ""} workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>` +
     `<cols>${cols}</cols><sheetData>${rows.join("")}</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/></worksheet>`;
 }
-
-/** The file with `t` as its first sheet, the one it opens on. */
-export const withFirstSheet = (bytes: Uint8Array, t: FirstSheet): Promise<Uint8Array> => withSheet(bytes, t, "first");
 
 /** The file with `t` added as its first sheet (the one it opens on) or its last (the file still opens where it did). */
 export async function withSheet(bytes: Uint8Array, t: FirstSheet, at: "first" | "last"): Promise<Uint8Array> {

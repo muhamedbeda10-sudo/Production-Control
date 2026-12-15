@@ -6,6 +6,7 @@ import { balParse, moKey, partNos } from "./inputs/text";
 import { ATT_COLS, CALC_COLS, COUNT_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
 import { PLAN } from "./layout";
 import { lineGrp } from "./report/format";
+import { shownText } from "../days";
 import { eq, isNum } from "./values";
 import { msnBom, near1 } from "./mtr";
 import { DEFAULT_ROUTING, routingOf } from "../../domain/rules/routing";
@@ -269,6 +270,23 @@ describe("what the report tabs show", () => {
     expect(titles.length).toBeGreaterThan(0);
     expect(titles.filter((t) => /FOR REVIEW/i.test(t))).toEqual([]);
     expect(baseOut.result.logChecks.some((c) => /not placed/.test(c.placed))).toBe(true);
+  });
+
+  it("#792: the MTR tab's Gap card is the WEEK PLAN vs SUPPLIED table's Total gap", () => {
+    const rows = baseOut.mtr.rows, k1 = rows.findIndex((r) => r[0] === "K1" && r.some((c) => /^Gap · W\d+$/.test(String(c))));
+    const col = rows[k1].findIndex((c) => /^Gap · W/.test(String(c))), total = rows.find((r) => r[0] === "Z" && r[1] === "Total")!;
+    expect(rows[k1 + 1][0]).toBe("K2");
+    expect(rows[k1 + 1][col]).toBe(total[8]);
+    expect(rows[k1][col]).toBe("Gap · W" + /WEEK (\d+) PLAN/.exec(String(rows.find((r) => r[0] === "S" && /PLAN vs SUPPLIED/.test(String(r[1])))![1]))![1]);
+  });
+
+  it("ADR 0104: the Daily Report's USS Bending is its Cutting figure; the engine keeps the USS bending as recorded", () => {
+    const body = baseOut.dr.body, at = body.findIndex((r) => r[0] === "S" && /LV PANELS {2}· {2}DEPARTMENTS/.test(String(r[1])));
+    const row = (stage: string) => body.slice(at).find((r) => r[1] === stage)!.slice(2, 4).map((c) => shownText(c));
+    expect(row("Bending")).toEqual(row("Cutting"));
+    expect(row("Bending").some((v) => Number(v) > 0)).toBe(true);
+    const uss = ordersOf(baseOut).filter((o) => o.line === "USS");
+    expect(uss.some((o) => cellOf(baseOut, o.key, "Bending", "ENCLOSURE") !== cellOf(baseOut, o.key, "Cutting", "ENCLOSURE"))).toBe(true);
   });
 });
 
