@@ -24,8 +24,6 @@ import { assemblyReadinessOf, type AssemblyReadiness } from "@/lib/tracking/asse
 import { dueDays, lineDeliveryOf, receivedKey, weekDueLines, type LineDelivery } from "@/lib/tracking/deliveryKpis";
 import { notSuppliedOf, type NotSupplied } from "@/lib/tracking/notSupplied";
 import { expectedPapers, namesOrder, noAttendanceOf, overPlanOf, stageWarnings, type IntakeStageChecks, type PaperChip } from "@/lib/tracking/paperChecks";
-import { papersOfDayOf } from "@/lib/tracking/papersNudge";
-import type { FileDayGaps, ReportRange } from "@/lib/domain/reportCopy";
 import { engineWeeklyTracker, weekAddedBacklog } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import { attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, toDateDay, trTrackerRows, txShotPlacement, type AttHistoryDay, type EngineAttRow, type ShotBlast } from "@/lib/tracking/oldTracker";
@@ -1152,42 +1150,40 @@ const TEMPLATE = path.join(process.cwd(), "data/tracking/report-template.xlsx");
 const BOOK_BUDGET_MS = 240_000;
 type Book = {
   name: string; bytes: Uint8Array; /** The report day (ISO). */ day: string;
-  /** The inputs it was made from (TrackMeta.importedAt, ms): a report copy's data version (ADR 0102). */
+  /** The inputs it was made from (TrackMeta.importedAt, ms). */
   dataAt: number;
   /** The file's consistency check failed (a run's own check, or the day chain), and the days it holds of its month. */
   checkFailed: boolean; days: { in: number; of: number };
-  /** Each day it holds (newest first) with its paper gaps off its whole-day run (the review, #785). */
-  dayGaps: FileDayGaps[];
 };
 /** The files built, one at a time (SCR-7: each is up to BOOK_BUDGET_MS of engine runs), kept by inputs + day. */
 const books = oneAtATime<Book | typeof INPUTS_MOVED>(3);
 /** A build stopped because the inputs changed under it: the file is asked again on the new inputs. */
 const INPUTS_MOVED = Symbol("inputs moved");
 
-/** The report file of a day (the one on screen; the newest recorded day when none or not a recorded day): every
- *  recorded day of its month x every shift, as the sheet's file was made for the day on screen (Code.gs makeReportFile_),
- *  or with `range` "day" that day alone x its three shifts, without the month Dashboards (#785).
+/** The old production report file of a day (the API's `reports/daily.xlsx` until Beda approves the Reports' production
+ *  report, #802; the newest recorded day when none or not a recorded day): every recorded day of its month x every shift,
+ *  as the sheet's file was made for the day on screen (Code.gs makeReportFile_).
  *  Made once per day and change of the inputs, one build at a time (SCR-7), then served from memory. Null when there are no inputs. */
-export async function reportWorkbook(dayISO?: string | null, range: ReportRange = "month"): Promise<Book | null> {
+export async function reportWorkbook(dayISO?: string | null): Promise<Book | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const want = dayISO ? serialOf(dayISO) : null;
   const rd = want !== null && held.days.includes(want) ? want : held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : null);
   if (rd === null) throw new Error("No recorded day to put in the report file.");
   books.forget((k) => !k.startsWith(`${held.at}|`)); // the files of older inputs
-  const key = `${held.at}|${rd}|${range}`, got = await books.get(key, () => makeBook(held, rd, range));
+  const key = `${held.at}|${rd}`, got = await books.get(key, () => makeBook(held, rd));
   if (got !== INPUTS_MOVED) return got;
   // the inputs changed under the build: the file of the new inputs (asked again only when they truly moved on)
   books.forget((k) => k === key);
   if ((await inputsInForce())?.at === held.at) throw new Error("The data changed while the report file was made: try again.");
-  return reportWorkbook(dayISO, range);
+  return reportWorkbook(dayISO);
 }
 
-async function makeBook(held: Held, rd: number, range: ReportRange): Promise<Book | typeof INPUTS_MOVED> {
-  const days = range === "day" ? [rd] : held.days.filter((d) => monthLabel(d) === monthLabel(rd));
+async function makeBook(held: Held, rd: number): Promise<Book | typeof INPUTS_MOVED> {
+  const days = held.days.filter((d) => monthLabel(d) === monthLabel(rd));
   if (!days.includes(rd)) days.unshift(rd);
   const newest = await runOf(held, { rd, shift: WHOLE_DAY }).out; // the run the screens share
-  const runs: BookRun[] = [], dayGaps: FileDayGaps[] = [], t0 = Date.now();
+  const runs: BookRun[] = [], t0 = Date.now();
   let partial = false;
   for (const day of days) { // newest first
     if (day !== rd && Date.now() - t0 > BOOK_BUDGET_MS) { partial = true; break; }
@@ -1199,20 +1195,15 @@ async function makeBook(held: Held, rd: number, range: ReportRange): Promise<Boo
       const made = held.runs.get(`${day}|${s.engine}`);
       const out = day === rd && s === SHIFTS[0] ? newest : made ? await made : ENG.computeAll({ ...held.inp, rd: day, shift: s.engine });
       runs.push(bookRun(day, s.engine, out));
-      if (s === SHIFTS[0]) {
-        const p = papersOfDayOf(isoOf(day), expectedPapers(out)), who = (g: { dept: string; shift: string }) => `${g.dept} ${g.shift}`;
-        dayGaps.push({ day: isoOf(day), expected: p.expected, missing: p.missing.map(who), noAttendance: noAttendanceOf(out).map(who) });
-      }
     }
   }
   if (partial) console.warn(`report file: ${runs.length / SHIFTS.length} of ${days.length} days of the month (time limit)`);
-  const bytes = await reportBook({ template: await readFile(TEMPLATE), inp: held.inp, runs, newest, allDays: held.days, months: range === "month" });
+  const bytes = await reportBook({ template: await readFile(TEMPLATE), inp: held.inp, runs, newest, allDays: held.days, months: true });
   const failed = bookCheckFailed(runs);
   if (failed) console.warn(`report file ${isoOf(rd)}: the consistency check failed (see the Rules check)`);
   return {
-    name: `ATC_Daily_Production_Report_${isoOf(rd)}${range === "day" ? "_day_only" : ""}${partial ? "_part" : ""}${failed ? "_CHECK_FAILED" : ""}.xlsx`, bytes, day: isoOf(rd),
+    name: `ATC_Daily_Production_Report_${isoOf(rd)}${partial ? "_part" : ""}${failed ? "_CHECK_FAILED" : ""}.xlsx`, bytes, day: isoOf(rd),
     dataAt: held.at, checkFailed: failed, days: { in: runs.length / SHIFTS.length, of: days.length },
-    dayGaps,
   };
 }
 

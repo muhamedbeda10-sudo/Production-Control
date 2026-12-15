@@ -40,9 +40,9 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
   if (args.missingDay) return { ok: false, status: 404, error: `No production recorded on ${formatDate(args.missingDay)}.` };
   const period = spec.filters.some((f) => f.kind === "period");
   const { scope, filters } = scopeOf(args, period);
-  const pages = await Promise.all(spec.pages.map(async (p) => ({ title: p.title, sections: await pageView(p, args, ctxOf(args, slug, p.id), now) })));
+  const pages = await Promise.all(spec.pages.map(async (p) => ({ id: p.id, title: p.title, sections: await pageView(p, args, ctxOf(args, slug, p.id), now) })));
   const by = user.name ?? user.email ?? null;
-  const bytes = await reportWorkbookOf({ title: report.title, scope, filters: filters.join(" · "), pages, base, madeAt: now, by });
+  const bytes = await reportWorkbookOf({ title: report.title, slug, scope, filters: filters.join(" · "), pages, base, madeAt: now, by });
   const name = `${fileSafe(report.title)}_${period && args.from !== args.to ? `${args.from}_${args.to}` : args.day}.xlsx`;
   const failed = [...new Set(pages.flatMap((p) => p.sections.flatMap((s) => s.failed)))];
   await audited(prisma, {

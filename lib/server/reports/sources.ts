@@ -4,14 +4,17 @@ import { formatDayShort } from "@/lib/domain/format";
 import { isoOf } from "@/lib/domain/dates";
 import { round1 } from "@/lib/domain/shifts";
 import { DOWNTIME_REASONS, stopsPareto } from "@/lib/domain/downtime";
-import { LINE_LABEL, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import type { SourceId } from "@/lib/domain/reports/sources";
 import type { Row } from "@/lib/domain/reports/template";
 import { ENG, orderPartsOf } from "@/lib/tracking/engine";
 import { DAY_STEPS, DASH_STAGES, dashMonths, dashView, trackerStagePick, type DashLine } from "@/lib/tracking/dashboard";
 import { daysLateOf, managementReport, reasonOf, reportRows } from "@/lib/tracking/managementReport";
 import { kpiRows } from "@/lib/tracking/kpis";
-import { engineAssemblyReadiness, engineDelivery, extraWorkOf, logView, mtrPageView, noAttendanceOfDay, reportFor } from "@/lib/server/tracking";
+import { engineAssemblyReadiness, engineDelivery, extraWorkOf, logView, mtrPageView, noAttendanceOfDay, papersOfDay, reportFor } from "@/lib/server/tracking";
+import { papersOfDayOf } from "@/lib/tracking/papersNudge";
+import { reportReadiness } from "@/lib/tracking/reportReadiness";
+import { prisma } from "@/lib/db";
 import { stopHoursByWindow, stopHoursIn } from "@/lib/server/downtime";
 import { dashboardTrendOf } from "@/lib/server/dashboardTrend";
 import { kpisOf } from "@/lib/server/kpis";
@@ -200,13 +203,97 @@ async function extraWork(a: SourceArgs): Promise<Row[]> {
   }));
 }
 
+/** The run of the day asked (its shift), or null when the day has no run of its own. */
+async function dayResult(a: SourceArgs, shift: SourceArgs["shift"] = a.shift) {
+  const rep = await reportFor(a.day, shift);
+  return rep?.out.result && rep.rd !== null && isoOf(rep.rd) === a.day ? rep.out.result : null;
+}
+
+/** Each figure's title by its records key (the Sources blocks' titles). */
+const titlesOf = (recs: readonly { fig: string; title: string }[]) => new Map(recs.map((x) => [x.fig, x.title]));
+
+async function departments(a: SourceArgs): Promise<Row[]> {
+  const r = await dayResult(a);
+  if (!r) return [];
+  const title = titlesOf(r.production.records);
+  return r.production.depts.map((d) => ({
+    line: DASH_LINE[d.group], lineName: lineName(DASH_LINE[d.group]), dept: d.dept, stage: d.stage, component: d.component, label: d.label,
+    units: d.units, pieces: d.pieces || null, shown: d.shown, shownFormat: typeof d.shown === "number" ? "int" : "text", target: d.target, achieved: d.achieved,
+    fig: d.fig || null, figTitle: title.get(d.fig) ?? null, behind: d.fig ? "records" : d.stage === "Delivery" && d.shown !== null ? "mtr" : null,
+  }));
+}
+
+const AREA_NAME = { TR: "Transformers", LV: "LV panels & meter boxes" } as const;
+
+async function deptAttendance(a: SourceArgs): Promise<Row[]> {
+  const r = await dayResult(a);
+  return (r?.attendance ?? []).flatMap((x) => x.depts.map((d) => ({
+    area: x.area, areaName: AREA_NAME[x.area], dept: String(d.dept), total: d.total, present: d.present, absent: d.absent, vacation: d.vacation, rental: d.rental, overtime: d.overtime, leadman: d.leadman,
+  })));
+}
+
+async function machineLog(a: SourceArgs): Promise<Row[]> {
+  const r = await dayResult(a);
+  if (!r) return [];
+  const title = titlesOf(r.production.records);
+  return r.production.machines.map((m) => {
+    const line = screenLineOf(m.line);
+    return {
+      stage: m.stage, machine: m.machine, line, lineName: line ? lineName(line) : null, sub: m.line, fgBom: m.fgBom, mo: m.mo || null, component: m.part, parts: m.parts,
+      day: m.day || null, night: m.night || null, total: m.day + m.night, key: m.key, figTitle: title.get(m.key) ?? null,
+    };
+  });
+}
+
+async function records(a: SourceArgs): Promise<Row[]> {
+  const r = await dayResult(a);
+  return (r?.production.records ?? []).map((x) => ({ ...x, mo: x.mo || null, kva: x.kva || null, partsNo: x.partsNo || null }));
+}
+
+const MTR_COMP: Record<string, string> = { Core: "core", "Top Cover": "topCover", Tank: "tank", "Cable Box": "cableBox" };
+
+async function mtrWeek(a: SourceArgs): Promise<Row[]> {
+  const w = (await dayResult(a, "full"))?.production.mtrWeek;
+  if (!w) return [];
+  const weekLabel = `Week ${w.week} plan vs supplied · ${formatDayShort(w.from)} to ${formatDayShort(w.to)}`;
+  return w.rows.map((x) => ({
+    week: w.week, weekLabel, soi: x.soi, mo: x.mo || null, bom: x.bom, due: x.due, supplied: x.supplied, gap: x.gap, status: x.status, dueIn: x.dueIn || null,
+    ...Object.fromEntries(x.comps.map((c) => [MTR_COMP[c.component] ?? c.component, `${c.supplied} / ${c.due}`])),
+  }));
+}
+
+/** The day's checks before its figures go out (lib/tracking/reportReadiness.ts): the run of the day, its consistency
+ *  checks, the papers and attendance expected, Data quality, the delay notes and the lines without a target. */
+async function checks(a: SourceArgs): Promise<Row[]> {
+  const whole = await reportFor(a.day, "full");
+  const ran = whole?.rd !== null && whole?.rd !== undefined ? isoOf(whole.rd) : null;
+  const ok = !!whole?.out.result && ran === a.day;
+  const [chips, noAtt, quality, targets] = ok ? await Promise.all([
+    papersOfDay(a.day).catch(() => null),
+    noAttendanceOfDay(a.day, a.shift === "full" ? undefined : SHIFT_WORD[a.shift]).catch(() => []),
+    dataQuality(a.now).catch(() => null),
+    prisma.lineTarget.findMany({ select: { line: true, perDay: true } }),
+  ]) : [null, [], null, []] as const;
+  const rows = ok ? reportRows(managementReport(whole!.out)) : [];
+  const withTarget = new Set(targets.filter((t) => (t.perDay ?? 0) > 0).map((t) => t.line.trim().toUpperCase()));
+  const noTarget = [...new Set(rows.filter((r) => r.status !== "Completed" && r.sub).map((r) => r.sub.trim().toUpperCase()))].filter((l) => !withTarget.has(l)).sort();
+  const ready = reportReadiness({
+    day: a.day, ranDay: ok ? a.day : null, failedChecks: ok ? whole!.out.result!.checks.filter((c) => !c.ok) : [],
+    papers: chips ? papersOfDayOf(a.day, chips) : null, noAttendance: noAtt, quality, rows, noTarget,
+    ordersHref: `/reports/dashboard?${new URLSearchParams({ day: a.day, status: "Delayed" })}#orders`,
+  });
+  if (ok && !quality) ready.items.push({ level: "review", source: "Data quality", count: 1, what: "The data checks could not be read: look at Log › Data quality", href: "/log/quality" });
+  return ready.items.map((i) => ({ level: i.level === "blocked" ? "Blocked" : "Needs review", source: i.source, count: i.count, what: i.what, href: i.href }));
+}
+
 async function quality(a: SourceArgs): Promise<Row[]> {
   const q = await dataQuality(a.now);
   return (q?.issues ?? []).map((i) => ({ severity: i.severity, source: i.source, line: i.line, mo: i.mo, model: i.model, stage: i.stage, qty: i.qty, unit: i.unit, day: i.day, what: i.what, fix: i.fix, href: i.href }));
 }
 
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
-  lines, shiftStages, shiftRun, unitsByDay, orders, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork, quality,
+  lines, shiftStages, shiftRun, unitsByDay, orders, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
+  departments, deptAttendance, machineLog, records, mtrWeek, checks, quality,
 };
 
 /** A source's rows for the report's filters; [] when the data cannot be read (the block says it is empty). */

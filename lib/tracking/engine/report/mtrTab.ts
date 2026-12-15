@@ -9,6 +9,7 @@ import { balParse } from "../inputs/text";
 import { msnBom } from "../mtr";
 import { bandPQ, bandRows } from "../report/format";
 import type { Order, TrackInputs, Sums, MtrReview, WeekSlot, WeekMORow, ReportDay } from "../types";
+import type { MtrWeek, MtrWeekRow } from "../result";
 
 // RULE 3 review block (same idea as FOR REVIEW on the Delayed MOs tab): the supply lines to the report day whose model
 // (MSN) is not a BoM of their project, newest first, and the supply over what the MOs of a model need
@@ -36,6 +37,7 @@ export interface MtrReportDeps extends ReportDay {
 export function mtrReport(ctx: MtrReportDeps) {
   const { I, MTR_NAME, MTR_REV_MAX, RD, SHOW_REVIEW, SOI_NAME, WCOMP, bomName, findMO, inp, mtrMap, mtrOver, mtrRev, orders, rdNum, soiBoms, wkCur, wkCurStart, REV_FROM } = ctx;
 
+  let weekOut: MtrWeek | null = null; // the week table by name (the production report's, #802), made with the tab
   function mtrTab() { // own report tab (Beda 05-12 16:56): first row of a project P, other rows Q, total Z
     const sec = mtrSection();
     let rows: Grid = sec.slice(1).map(function (r) { return r[0] === 'A' ? ([r[1] ? 'P' : 'Q'] as Cell[]).concat(r.slice(1)) : r; });
@@ -51,6 +53,7 @@ export function mtrReport(ctx: MtrReportDeps) {
     // the week's gap card (Beda 15-12, #792): the Total gap of WEEK nn PLAN vs SUPPLIED below, red on the sheet (the
     // template's MTR conditional format reads a card labelled 'Gap'); none without a weekly sheet for the day
     const week = mtrPlanVsSupplied();
+    weekOut = week.typed;
     const gapCard: Cell[][] = week.gap === null ? [] : [['Gap · W' + wkCur, week.gap]];
     let cards: Cell[][] = ([['Pieces supplied', tq], ['MTRs', Object.keys(ms).length]] as Cell[][]).concat(gapCard, stableSort(Object.keys(byP).map(function (k) { const j = ['core frame', 'top cover', 'tank', 'cable box', 'mono box', 'arrester bracket', 'fins'].indexOf(k); return [nameP[k], byP[k], j < 0 ? 99 : j] as Cell[]; }), [[2, true], [1, false], [0, true]]).map(function (x) { return x.slice(0, 2); }));
     if (cards.length > 18) { const oth = cards.slice(17).reduce(function (a, c) { return a + N(c[1]); }, 0); cards = cards.slice(0, 17).concat([['Other', oth]]); }
@@ -67,10 +70,10 @@ export function mtrReport(ctx: MtrReportDeps) {
   // the same days. Only plan components count (MTR items mapped in the library's MTR items); accessories stay in the supplied list
   // below. A line on several projects ('S1 & S2') fills them in order. Supplied but not in the sheet = 'Not in W49'.
   // Returns the grid and its Total gap (null: no weekly sheet for the day, the MTR tab's gap card leaves it out).
-  function mtrPlanVsSupplied(): { grid: Grid; gap: number | null } {
+  function mtrPlanVsSupplied(): { grid: Grid; gap: number | null; typed: MtrWeek | null } {
     const WC = WCOMP, CN = SOI_NAME, WG: Record<string, 1> = { core: 1, 'top cover': 1, tank: 1, 'cable box': 1 };
-    if (!rdNum) return { grid: [], gap: null };
-    if (wkCur === null) return { grid: [['S', 'WEEKLY PLAN vs SUPPLIED   ·   no weekly sheet for this day'], ['E']], gap: null };
+    if (!rdNum) return { grid: [], gap: null, typed: null };
+    if (wkCur === null) return { grid: [['S', 'WEEKLY PLAN vs SUPPLIED   ·   no weekly sheet for this day'], ['E']], gap: null, typed: null };
     // RULE 3: one row per project + BoM + component, and a supply line counts on the row of its model (MSN)
     const plan: Record<string, WeekSlot> = {}, keys: string[] = [], bySG: Record<string, WeekSlot[]> = {}, wkBoms: Record<string, string[]> = {};
     function slot(r: WeeklyPlanLine, g: string): WeekSlot {
@@ -132,7 +135,7 @@ export function mtrReport(ctx: MtrReportDeps) {
       if (!m) { m = mos[mk] = { soi: x.soi, mo: [], bom: x.bom, c: {}, q: 0, got: 0, days: [], bal: [], extra: true }; mkeys.push(mk); }
       const c = m.c[x.g] = m.c[x.g] || { q: 0, got: 0 }; c.got += x.q; m.got += x.q;
     });
-    const tc: Record<string, { q: number; got: number }> = {}, rowsG: [Cell[], number, string, string][] = [];
+    const tc: Record<string, { q: number; got: number }> = {}, rowsG: [Cell[], number, string, string, MtrWeekRow][] = [];
     let tp = 0, ts = 0, tg = 0, nBehind = 0;
     mkeys.forEach(function (mk) {
       const m = mos[mk], short = m.extra ? false : WGC.some(function (g) { const c = m.c[g]; return c && c.got < c.q; });
@@ -143,14 +146,19 @@ export function mtrReport(ctx: MtrReportDeps) {
       tp += m.q; ts += m.got; tg += gap;
       const cells = WGC.map(function (g) { const c = m.c[g]; if (!c) return ''; const t = tc[g] = tc[g] || { q: 0, got: 0 }; t.q += c.q; t.got += c.got; return fmtInt(c.got) + ' / ' + fmtInt(c.q); });
       const inw = (m.bal.length ? ['Balance from ' + m.bal.join(', ')] : []).concat(m.days.length ? [m.days.sort(function (p: number, q: number) { return p - q; }).map(function (d: number) { return DWD[ymd(d)[3]] + ' ' + pad2(ymd(d)[2]); }).join(', ')] : []).join('  ·  ');
-      rowsG.push([(['G', m.soi, m.mo[0] ? m.mo[0] + (m.mo.length > 1 ? '  +' + (m.mo.length - 1) : '') : '', m.bom] as Cell[]).concat(cells, [gap, st, inw]), gap, m.soi, m.bom]);
+      const mo = m.mo[0] ? m.mo[0] + (m.mo.length > 1 ? '  +' + (m.mo.length - 1) : '') : '';
+      const typed: MtrWeekRow = { soi: m.soi, mo, mos: m.mo.length, bom: m.bom, due: m.q, supplied: m.got, gap, status: st, dueIn: inw,
+        comps: WGC.filter(function (g) { return m.c[g]; }).map(function (g) { return { component: g, label: CN[g] || g, due: m.c[g].q, supplied: m.c[g].got }; }) };
+      rowsG.push([(['G', m.soi, mo, m.bom] as Cell[]).concat(cells, [gap, st, inw]), gap, m.soi, m.bom, typed]);
     });
     const out: Grid = [['S', 'WEEK ' + wkCur + ' PLAN vs SUPPLIED   ·   ' + fmtDM(wkCurStart!) + ' to ' + fmtDM(RD) + '   ·   ' + fmtInt(mkeys.length) + ' MOs   ·   ' + fmtInt(nBehind) + ' behind   ·   due ' + fmtInt(tp) + '   ·   supplied ' + fmtInt(ts) + '   ·   gap ' + fmtInt(tg)],
       (['H', 'SOI (project)', 'MO', 'BOM'] as Cell[]).concat(WGC.map(function (g) { return (CN[g] || g) + '  (supplied / due)'; }), ['Gap', 'Status', 'Due in W' + wkCur])];
-    stableSort(rowsG, [[1, true], [2, true], [3, true]]).forEach(function (a) { out.push(a[0]); });
+    const sorted = stableSort(rowsG, [[1, true], [2, true], [3, true]]);
+    sorted.forEach(function (a) { out.push(a[0]); });
     out.push((['Z', 'Total', '', ''] as Cell[]).concat(WGC.map(function (g) { const t = tc[g]; return t ? fmtInt(t.got) + ' / ' + fmtInt(t.q) : ''; }), [tg, '', '']));
     out.push(['E']);
-    return { grid: out, gap: tg };
+    const iso = function (d: number) { const a = ymd(d); return a[0] + '-' + pad2(a[1] + 1) + '-' + pad2(a[2]); };
+    return { grid: out, gap: tg, typed: { week: wkCur, from: iso(wkCurStart!), to: iso(RD), gap: tg, rows: sorted.map(function (a) { return a[4]; }) } };
   } // product names as on the MTR tab's tiles
   function mtrReview() {
     const lines = stableSort(mtrRev.map(function (x) { return [x, x.d, x.soi] as const; }), [[1, false], [2, true]]).map(function (a) { return a[0]; });
@@ -203,5 +211,5 @@ export function mtrReport(ctx: MtrReportDeps) {
     }
     return out;
   }
-  return { mtrTab };
+  return { mtrTab, mtrWeek: function () { return weekOut; } };
 }

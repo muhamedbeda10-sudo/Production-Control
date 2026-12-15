@@ -1,0 +1,50 @@
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { ENG, type TrackOutput } from "./engine";
+import { readInputsFile } from "./numberLock";
+import { SHIFTS } from "./days";
+
+// The production report's figures by name (#802, `result.production`) are the very figures of the sheet-shaped grids the
+// number lock pins (`dr`, `mc`, `mtr`): the lock leaves them out until it is next re-taken, so this holds them equal.
+const inp = readInputsFile(fileURLToPath(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url)));
+const RUNS = ENG.logDays(inp).slice(0, 3).flatMap((rd) => SHIFTS.map((s) => [rd, s.engine] as const));
+
+type Cell = string | number | boolean | null | undefined;
+const textOf = (c: Cell): string => {
+  const m = typeof c === "string" ? /^=HYPERLINK\(".*?","(.*)"\)$/.exec(c) : null;
+  return String(m ? m[1].replace(/""/g, '"') : c ?? "").replace(/,/g, "");
+};
+const tagOf = (r: Cell[]) => String(r[0] ?? "");
+
+describe("production report figures (#802)", () => {
+  it.each(RUNS)("day %s, shift '%s': department cells, machine rows and the MTR week are the grids' own", (rd, shift) => {
+    const out = ENG.computeAll({ ...inp, rd, shift }) as TrackOutput & { dr: { body: Cell[][] }; mc: { rows: Cell[][] }; mtr: { rows: Cell[][] } };
+    const { depts, machines, records, mtrWeek } = out.result.production;
+
+    // the department tables: each K / L row's component cells, in order, as the cell shows them ('-' = none)
+    let width = 0;
+    const grid: string[] = [];
+    for (const r of out.dr.body) {
+      if (tagOf(r).startsWith("H") && r[1] === "Department" && r.includes("Target / day")) width = r.indexOf("Target / day") - 2;
+      if (/^[KL]/.test(tagOf(r))) r.slice(2, 2 + width).forEach((c) => { if (c !== "") grid.push(c === "-" ? "-" : textOf(c)); });
+    }
+    expect(depts.map((d) => (d.shown === null ? "-" : textOf(d.shown)))).toEqual(grid);
+    // every figure with paper rows behind it has them in the records
+    const figs = new Set(records.map((x) => x.fig));
+    for (const d of depts) if (d.fig) expect(figs.has(d.fig)).toBe(true);
+
+    // Machine Logs: one typed row per machine row of the grid, the same pieces by shift
+    const mc = out.mc.rows.filter((r) => /^[PQ]$/i.test(tagOf(r))); // p / q: the banded shade
+    expect(machines.map((m) => [m.line, m.fgBom, m.mo, m.part, m.parts, m.day, m.night])).toEqual(
+      mc.map((r) => [r[2], r[3], r[4], r[5], r[6], Number(r[7]) || 0, Number(r[8]) || 0]));
+    for (const m of machines) expect(records.filter((x) => x.fig === m.key).reduce((t, x) => t + x.pieces, 0)).toBe(m.day + m.night);
+
+    // the week plan vs supplied: the red Gap card and one row per grid row
+    const k1 = out.mtr.rows.find((r) => r[0] === "K1"), k2 = out.mtr.rows.find((r) => r[0] === "K2");
+    const at = k1 ? k1.findIndex((c) => typeof c === "string" && c.startsWith("Gap · W")) : -1;
+    if (!mtrWeek) { expect(at).toBe(-1); return; }
+    expect([k1![at], k2![at]]).toEqual(["Gap · W" + mtrWeek.week, mtrWeek.gap]);
+    expect(mtrWeek.rows.map((w) => [w.soi, w.mo, w.bom, w.gap])).toEqual(
+      out.mtr.rows.filter((r) => /^G$/i.test(tagOf(r))).map((r) => [r[1], r[2], r[3], r[r.length - 3]]));
+  }, 120_000);
+});

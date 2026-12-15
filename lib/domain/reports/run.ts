@@ -203,10 +203,12 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
       if (g) g.push(r); else groups.set(k, [r]);
     }
     const head = p.rows.map((f) => b.columns.find((c) => c.field === f));
+    const tail = (p.after ?? []).map((f) => b.columns.find((c) => c.field === f) ?? { field: f });
     const vf = p.format ?? formats[p.value] ?? "num";
     columns = [
       ...p.rows.map((f, i) => ({ key: f, label: head[i]?.label ?? labelOf(b.query, f), format: head[i]?.format ?? formats[f] ?? "text", numeric: false })),
       ...cols.map((c) => ({ key: `col:${c}`, label: c, format: vf, meter: p.meter, numeric: NUMERIC.includes(vf) })),
+      ...tail.map((c) => colView(c, b.query, formats)),
     ];
     body = [...groups.values()].map((g) => {
       const first = g[0];
@@ -217,6 +219,7 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
         const f = (p.formatField ? (r[p.formatField] as Format | undefined) : undefined) ?? vf;
         cells.push({ ...cellOf(r[p.value], f, r, ctx, formats, { tone: p.tone, link: p.link, sub: p.sub }), ...(f !== vf ? { f } : {}) });
       }
+      tail.forEach((c, i) => cells.push(cellOf(first[c.field], columns[p.rows.length + cols.length + i].format, first, ctx, formats, c)));
       return { cells, ...keysOf(first) };
     });
   } else {

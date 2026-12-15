@@ -20,7 +20,7 @@ export const LINK_TARGETS = {
   order: { path: "/tracker/find", params: ["mo", "bom", "soi", "line"], about: "An MO, BoM or SOI on its line's Plan Tracker" },
   orders: { path: "/orders", params: ["line"], about: "Planning › Orders" },
   row: { path: "", params: ["field"], about: "The address a source's row carries itself (Data quality's fix link), in its field named" },
-  report: { path: "/reports", params: ["slug", "page", "hash"], about: "A report (slug; page = its page id; hash = a block id) with the report's filters (day, from, to, shift, month, line) and a table's filter words" },
+  report: { path: "/reports", params: ["slug", "page", "hash"], about: "A report (slug; page = its page id, a row's field too: an empty one = no link; hash = a block id) with the report's filters (day, from, to, shift, month, line) and a table's filter words. A link to a page of the same report leads inside its Excel file too (to the rows its filter words pick)" },
 } as const satisfies Record<string, Target>;
 export type LinkTarget = keyof typeof LINK_TARGETS;
 export const LINK_NAMES = Object.keys(LINK_TARGETS) as LinkTarget[];
@@ -48,6 +48,7 @@ export function hrefOf(link: LinkSpec | undefined, row: Row, ctx: Ctx): string |
   for (const [k, t] of Object.entries(link)) {
     if (k === "screen" || typeof t !== "string") continue;
     const v = fillRaw(t, row, ctx);
+    if (link.screen === "report" && k === "page" && !v) return null; // a drill whose row names no page leads nowhere
     if (link.screen === "report" && (k === "slug" || k === "hash")) {
       if (k === "slug") { if (!/^[a-z0-9-]+$/.test(v)) return null; path = `/reports/${v}`; }
       else if (/^[A-Za-z0-9-]+$/.test(v)) hash = `#${v}`;

@@ -193,10 +193,10 @@ One of the app's fixed sets of rows a **Report** may read (the lines, the orders
 _Avoid_: dataset, query, table (alone)
 _Arabic_: مصدر التقرير
 
-**Report copy**:
-One account's frozen file of a report (the sheet-shaped production report) for one day and shift, made from the data as it stood: its preview is read from the file itself and its export gives those same bytes, refused once a paper, plan, MTR row or note moved the data or after an hour (ADR 0102). Its readiness is Ready, Needs review (export allowed, the findings kept with the export) or Blocked (no export).
-_Avoid_: draft, snapshot, cached report
-_Arabic_: نسخة التقرير
+**Report readiness**:
+What a report day's figures are worth before they are sent, shown on the report's tab: Blocked (no production recorded on the day asked, or an engine check failed: do not send) or Needs review (missing papers, production without attendance, Data quality findings, delayed MOs without a reason, a line without a target), each finding with its own screen (ADR 0107). It never changes a figure and never stops an export.
+_Avoid_: report copy (gone with ADR 0102), validation
+_Arabic_: جاهزية التقرير
 
 **Closing**:
 Confirming on the ERP (Odoo) an **MO** the factory finished: a TR component when delivered, an LV or MB order when painted.

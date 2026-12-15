@@ -29,7 +29,7 @@ import { checksReport } from "./checks";
 import { detailLinksOf } from "./report/detailLinks";
 import { detailsReport } from "./report/details";
 import { attReport, attendanceOf } from "./report/att";
-import { trackingResultOf, type DashScope, type DashToday } from "./result";
+import { trackingResultOf, type DashScope, type DashToday, type DeptCell, type ProductionReportFigures } from "./result";
 import { delayedReport } from "./report/delayed";
 import { gapsReport } from "./report/gaps";
 import { sourcesReport } from "./report/sources";
@@ -134,7 +134,7 @@ function computeAll(inp: TrackInputs) {
   const TF: CalcNum = SHF === 'Day' ? 'todayDayShift' : (SHF === 'Night' ? 'todayNightShift' : 'todayPieces'), SHI = SHF === 'Day' ? [0] : (SHF === 'Night' ? [1] : [0, 1]);
   const { partsProgress, ppMO, qSh, piecesOn, workedToday, pieceWork } = dayPiecesOf({ ...logView, ...day, SHF, SHI, bucketState, calcByKey, dayLoose, doneIn, legName, orders, pBucketList, pBuckets });
   const { gapsTab } = gapsReport({ ...day, I, SHF, bucketState, calc, calcByKey, cutAsBent, fgBom, log, logIJ, orders, papers: settings.papers, rollGrp, routing, weekend });
-  const { srcDept, srcDelivery, srcView } = sourcesReport({ ...logView, ...day, I, SHF, bucketState, cumThrough, fgBom, legKey, legName, mtrMap, orders, pBuckets, partsProgress, pcsAt, pcsDone, get pcsGotR() { return piecesGot(); }, pendO, piecesTab, placedRow, ppMO, qSh, soiBoms });
+  const { srcDept, srcDelivery, srcView, srcDeptKey, srcDeptRecords, srcRecordOf } = sourcesReport({ ...logView, ...day, I, SHF, bucketState, cumThrough, fgBom, legKey, legName, mtrMap, orders, pBuckets, partsProgress, pcsAt, pcsDone, get pcsGotR() { return piecesGot(); }, pendO, piecesTab, placedRow, ppMO, qSh, soiBoms });
   const SHT = SHF ? '  ·  ' + SHF.toUpperCase() + ' SHIFT' : '';
   const attendance = attendanceOf({ ...day, I, SHF, depts: settings.depts });
   const { attSection } = attReport({ SHT, attendance });
@@ -174,7 +174,8 @@ function computeAll(inp: TrackInputs) {
   const LN3: [string, string[]][] = [['Transformers', ['TX']], ['LV panels', ['USS', 'PSS']], ['Meter boxes', ['MB']]];
   const mkF: keyof Order = SHF === 'Day' ? 'finishedDayShift' : (SHF === 'Night' ? 'finishedNightShift' : 'finishedOnDay');
   const heatLog: Grid = []; // heat()'s all-MOs cells, for the consistency check
-  const { deptSection, lineDeptSection, partSection, planLines, planShares, planDone, planHeat, planDelayed, planFixed } = dashboardReport({ ...logView, ...day, HEAD6, I, LN3, MB_CUT_PARTS, get MSCOPE() { return MSCOPE; }, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, routing, so, srcDelivery, srcDept, tgtOrBlank, workedToday });
+  const deptCells: DeptCell[] = []; // the department tables' cells by name (the production report's, #802)
+  const { deptSection, lineDeptSection, partSection, planLines, planShares, planDone, planHeat, planDelayed, planFixed } = dashboardReport({ ...logView, ...day, HEAD6, I, LN3, MB_CUT_PARTS, get MSCOPE() { return MSCOPE; }, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, routing, so, srcDelivery, srcDept, srcDeptKey, tgtOrBlank, workedToday, deptCells });
   const drB = stack([side(deptSection(), attSection('ATTENDANCE  ·  TR', 'TR')), E,
     side(lineDeptSection('LV PANELS  ·  DEPARTMENTS', ['USS', 'PSS'], LVP, STAGES4, 'USS').concat(E,
       lineDeptSection('METER BOXES  ·  DEPARTMENTS', ['MB'], MBP, ['Cutting', 'Pressing'].concat(STAGES4.slice(1)), 'MB')), attSection('ATTENDANCE  ·  LV / MB', 'LV'))]);
@@ -182,13 +183,13 @@ function computeAll(inp: TrackInputs) {
     partSection('METER BOXES  (SMB / DMB)' + SHT, ['MB'], MBP, STAGES4), E,
     partSection('LV PANELS  (USS / PSS)' + SHT, ['USS', 'PSS'], LVP, STAGES4)]);
   const body = drB.body;
-  const { mcMach, mcTop, mc } = machineLogsReport({ ...logView, ...day, PCS_ONLY, SHF, SHT, isOk, partsLabel, pieceWork, routing });
+  const { mcMach, mcTop, mc, machineCells } = machineLogsReport({ ...logView, ...day, PCS_ONLY, SHF, SHT, isOk, partsLabel, pieceWork, routing });
 
   // The lines the Delayed MOs list covers: the blocks of the old management report (Tank, USS / PSS, Meter Box; Feeder
   // Pillar dropped, Beda 06-12 13:33). SOI_NAME: the product names of the weekly plan vs supplied table.
   const DELAY_LINES = ['TX', 'USS', 'PSS', 'MB'], SOI_NAME: Record<string, string> = { Core: 'Core Frame', 'Arrester Bracket': 'Arrester' };
   const { delayedTab } = delayedReport({ ...day, DELAY_LINES, SHOW_REVIEW, detLink, fgBom, isOk, log, logX, notPlacedWhy, openOf, orders, placedRow });
-  const { mtrTab } = mtrReport({ ...day, I, MTR_NAME, MTR_REV_MAX, REV_FROM, SHOW_REVIEW, SOI_NAME, WCOMP, bomName, findMO, inp, mtrMap, mtrOver, mtrRev, orders, soiBoms, wkCur, wkCurStart });
+  const { mtrTab, mtrWeek } = mtrReport({ ...day, I, MTR_NAME, MTR_REV_MAX, REV_FROM, SHOW_REVIEW, SOI_NAME, WCOMP, bomName, findMO, inp, mtrMap, mtrOver, mtrRev, orders, soiBoms, wkCur, wkCurStart });
 
   // ---------- Dashboard (visual, Beda 05-12 17:06 + 17:08): cards, by-department, charts, component heatmaps ----------
   // Fixed layout (rows / columns below match vdash/build_dash.py, which draws the formats and the charts).
@@ -261,7 +262,18 @@ function computeAll(inp: TrackInputs) {
   const today: DashToday = { machines: raw.mach.length, entries: raw.logN, issues: raw.logIss, pcs: raw.pcs, pcsByShift: raw.pcsSh, weldSteps: raw.wSteps,
     supplied: raw.mtrQ, mtrLines: raw.mtrN, att: raw.att, target: Object.fromEntries(LN3.map(function (x, i) { return [dashLineOf(x[1]), raw.tgt[i]]; })) as Record<DashLine, number | ''> };
   const check = consistencyChecks(dlOut);
-  const result = trackingResultOf({ attendance, check, paperGaps, dashboard: { day: dayScope.named, months: monthScopes, today }, inp, logIJ, logPlaced, orders, planOut, routing, txStatus });
+  const mtrOut = mtrTab();
+  // the production report's figures by name (#802): the department cells, the machine rows, the records behind both, the week vs the MTR
+  const production: ProductionReportFigures = {
+    depts: deptCells,
+    machines: machineCells.map(function (m) { return m.cell; }),
+    records: srcDeptRecords().concat(machineCells.flatMap(function ({ cell: c, rows }) {
+      const title = c.stage + '  ·  ' + c.machine + '  ·  ' + c.line + '  ·  ' + (c.mo || c.fgBom) + '  ·  ' + c.part + (c.parts && c.parts !== 'whole' ? '  ·  ' + c.parts : '');
+      return rows.map(function (i) { return srcRecordOf(i, 'machine', c.key, title); });
+    })),
+    mtrWeek: mtrWeek(),
+  };
+  const result = trackingResultOf({ attendance, check, paperGaps, dashboard: { day: dayScope.named, months: monthScopes, today }, inp, logIJ, logPlaced, orders, planOut, production, routing, txStatus });
   const out = {
     gaps: gapsOut, pcs: piecesOut, det: detOut, planLinks: planLinks,
     check: check,
@@ -270,7 +282,7 @@ function computeAll(inp: TrackInputs) {
     dr: { top: drTop, summary: summary.map(function (r) { return r.slice(0, 7); }), body: body, seps: drB.seps, mo: moB }, // Beda 05-12 11:24: summary shows only up to Achievement
     mc: { top: mcTop, rows: mc.map(function (r) { return padRow(r, 11); }) },
     // this run's plan sizes (totRow, lastData), a copy: the next run sets the shared layout's again
-    dash: dash, mtr: mtrTab(), PLAN: { TX: { ...PLAN.TX }, MB: { ...PLAN.MB }, LV: { ...PLAN.LV } }, src: srcView(),
+    dash: dash, mtr: mtrOut, PLAN: { TX: { ...PLAN.TX }, MB: { ...PLAN.MB }, LV: { ...PLAN.LV } }, src: srcView(),
     dl: dlOut
   };
   // Runs are cached across Next.js route bundles. A module-local WeakMap would lose the links

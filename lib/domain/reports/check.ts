@@ -235,12 +235,13 @@ export function checkReportSpec(raw: unknown): CheckResult {
           const p = v.pivot, a = `${at}.pivot`;
           if (!isObj(p)) err(a, "must be {rows, cols, value, …}");
           else {
-            unknownKeys(p, a, ["rows", "cols", "value", "format", "formatField", "tone", "sub", "meter", "link", "colLabel"]);
+            unknownKeys(p, a, ["rows", "cols", "value", "format", "formatField", "tone", "sub", "meter", "link", "colLabel", "after"]);
             const rows = strings(p.rows, `${a}.rows`, 4).filter((f, i) => fieldIn(f, q.fields, `${a}.rows[${i}]`));
+            const after = p.after === undefined ? [] : strings(p.after, `${a}.after`, 4).filter((f, i) => fieldIn(f, q.fields, `${a}.after[${i}]`));
             const cols = fieldIn(p.cols, q.fields, `${a}.cols`), value = fieldIn(p.value, q.fields, `${a}.value`);
             if (!rows.length) err(`${a}.rows`, "names at least one field");
             if (rows.length && cols && value) {
-              out.pivot = { rows, cols, value };
+              out.pivot = { rows, cols, value, ...(after.length ? { after } : {}) };
               const f = format(p.format, `${a}.format`); if (f) out.pivot.format = f;
               const ff = fieldIn(p.formatField, q.fields, `${a}.formatField`, false); if (ff) out.pivot.formatField = ff;
               const tn = tone(p.tone, `${a}.tone`); if (tn) out.pivot.tone = tn;
@@ -450,5 +451,5 @@ export function checkSlug(slug: unknown): string | null {
   if (typeof slug !== "string" || !SLUG_RE.test(slug)) return "The report's word is 2–40 lower-case letters, digits or -, e.g. production-report.";
   return RESERVED_SLUGS.includes(slug) ? `"${slug}" names the API's old report file (/api/v1/reports/${slug}.xlsx): pick another word.` : null;
 }
-/** The words the API's old report files hold (until #802's second part). */
-const RESERVED_SLUGS: readonly string[] = ["daily", "management"];
+/** The word the API's old production report file holds (until #806 deletes it). */
+const RESERVED_SLUGS: readonly string[] = ["daily"];

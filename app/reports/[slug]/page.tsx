@@ -67,9 +67,6 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
       <PrintHeader title={`${report.title} — ${scope}`} stamped />
       <PageHead title="Reports" actions={<>
         {args.importedAt && <span className="text-xs text-muted" title="When the data last changed">Updated {formatDateTime(args.importedAt)}</span>}
-        {/* the sheet-shaped production report file, reviewed before export, until #802's second part rebuilds it as a report */}
-        <Link className="btn btn-ghost btn-sm no-print" href={`/dashboard/reports?${new URLSearchParams({ kind: "daily", day: args.day, shift: args.shift, back: `/dashboard?day=${args.day}` })}`}
-          title="The production report file (the sheet's Excel), previewed and reviewed before export">Production report file</Link>
         <ReportActions excelHref={`/api/reports/run/${slug}${query.size ? `?${query}` : ""}`} />
       </>}>
         {tabs}
