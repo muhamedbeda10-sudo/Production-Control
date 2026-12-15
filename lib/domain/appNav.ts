@@ -197,7 +197,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     ] }),
     page({ id: "users", label: "Users", icon: "users", views: [
       { href: "/admin/users", label: "Accounts", full: "Users & Permissions", icon: "users", title: "Accounts, passwords & what each can edit", open: a.isOwner, on: under("/admin/users") },
-      // Feature flags left the menu (Beda 15-12): the owner's Claude switches one with the API's propose_feature_flag
+      // Feature flags left the app (ADR 0105, Beda 15-12)
     ] }),
     page({ id: "history", href: "/admin/history", label: "Change history", icon: "history", title: "Who changed what, and when — and deleted rows put back", open: adminOpen("/admin/history"), on: under("/admin/history") }),
   ];
