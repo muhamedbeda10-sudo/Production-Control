@@ -30,7 +30,7 @@ export function kitOrders(run: Run, line: ProductLine, delivery: boolean) {
     if (o.complete > o.qty) issues.add("Above plan");
     const stages = blocks.flatMap(b => b.components.flatMap(c => {
       return c.stages.filter(s => delivery || s.stage !== "Delivery").map(s => {
-        // a later stage above an earlier one is the engine's Stage order (ADR 0090), read by Data quality
+        // a later stage above an earlier one closes it (ADR 0025, #797): no issue
         if (s.done > s.plan || s.parts.some(p => p.done > p.needed)) issues.add("Above plan");
         return { month:b.month, component:c.component, stage:s.stage || "All stages done", plan:s.plan,
           ...stageKits(s), missing: s.parts.some(p => p.key && p.missing),

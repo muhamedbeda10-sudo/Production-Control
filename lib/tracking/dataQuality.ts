@@ -158,15 +158,11 @@ export function dataQualityOf(x: DqInputs): DataQuality {
     }
   }
 
-  // attendance and stage order on the newest paper day (the engine's paper gaps)
+  // attendance on the newest paper day (the engine's paper gaps); an earlier stage recorded below a later one is no issue:
+  // the later stage closes it (ADR 0025, #797)
   for (const a of x.gaps.noAttendance) {
     add({ id: `no-attendance:${x.paperDay}:${a.dept}:${a.shift}`, severity: "review", source: "Attendance", stage: a.dept, day: x.paperDay,
       what: `${a.dept} ${a.shift}: production recorded, no attendance paper (counts 0 man-hours)`, fix: "Record the attendance paper, or type it on Shifts", href: `/shifts?day=${x.paperDay ?? ""}` });
-  }
-  for (const b of x.gaps.below) {
-    add({ id: `stage-below:${b.mo}:${b.part}:${b.stage}`, severity: "review", source: "Stage order", line: String(b.line ?? ""), mo: b.mo, model: b.fgBom, stage: b.stage,
-      qty: typeof b.laterRecorded === "number" ? b.laterRecorded - b.recorded : null, unit: "units", day: x.paperDay,
-      what: `${b.part}: ${b.stage} ${b.recorded} recorded below ${b.laterStage} ${b.laterRecorded}`, fix: `Find the ${b.stage} paper of ${b.part}`, href: `/tracker/find?mo=${encodeURIComponent(b.mo)}` });
   }
 
   // MTR: the sync's freshness and the rows a person must read
@@ -199,7 +195,6 @@ export function dataQualityOf(x: DqInputs): DataQuality {
   });
   src("Attendance", { lastUpdate: null, effectiveDay: x.paperDay, total: null, note: "Department shifts with production and no attendance paper, newest paper day" });
   src("Off route", { lastUpdate: null, effectiveDay: x.paperDay, total: x.log.filter(Boolean).length, note: "Rows on a stage or machine their part's route (Planning library › Routing) does not have" });
-  src("Stage order", { lastUpdate: null, effectiveDay: x.paperDay, total: null, note: "An earlier stage recorded below a later one (a missing paper)" });
   src("Orders", { lastUpdate: null, effectiveDay: x.paperDay, total: x.orders.length, note: "Orders closed below their plan, above their plan, or with no stage detail" });
   src("Allocation", { lastUpdate: null, effectiveDay: x.paperDay, total: x.log.filter(Boolean).length, note: "Rows counted on no order (pieces only)" });
   const mtrAge = m.lastRun ? hoursBetween(m.lastRun.at, x.now) : null;

@@ -6,6 +6,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ### Changed
 - Shifts moved into the Log, Beda 15-12 (#800): the Tracking menu is Dashboard, Plan Tracker, Log; the Log's entries are Recorded, Attendance, Machine stops, Closing, MTR, Data quality (Attendance and Machine stops = the Shifts page's two views, the day and section kept between them). Every address and screen stays.
+- Welding, painting and the MTR close the earlier stages with all their parts, Beda 15-12 (#797, ADR 0106): a part that is not key (ribs, stiffeners, brackets) counts the units a later stage closed (Parts window, BoM map, Free nesting; TR, LV, MB), and TR shot blasting is never below painting on every component (Plan Tracker, Trace's carried line, the engine's `shotBlast`); a late earlier paper adds nothing on top. Data quality no longer lists an earlier stage recorded below a later one. Number, screen and Excel locks re-taken: only the Details, Pieces, Sources tabs, the shot blasting and the TR Plan Tracker's SHB moved.
 
 ## 2026-12-15 morning, 09:35 Riyadh (master `e9f1a9d`, dev `1f78204`: menu trimmed, feature flags and Assembly readiness removed, production report content)
 
