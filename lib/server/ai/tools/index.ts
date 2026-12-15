@@ -6,7 +6,6 @@ import { queryDatabase } from "./sql";
 import { TRACKER_TOOLS } from "./tracker";
 import { BOM_MAP_TOOLS } from "./bomMap";
 import { getTrackerSummary } from "./planning";
-import { CAPACITY_TOOLS } from "./capacity";
 import { FLOOR_READ_TOOLS } from "./floorReads";
 import { SHIFT_TOOLS } from "./shifts";
 import { PRODUCTION_REPORT_TOOLS } from "./productionReport";
@@ -37,7 +36,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   { domain: "core", tools: [queryDatabase, ...GUIDE_TOOLS, ...ADMIN_TOOLS] },
   {
     domain: "planning",
-    tools: [...TRACKER_TOOLS, ...BOM_MAP_TOOLS, ...READINESS_TOOLS, getTrackerSummary, ...CAPACITY_TOOLS],
+    tools: [...TRACKER_TOOLS, ...BOM_MAP_TOOLS, ...READINESS_TOOLS, getTrackerSummary],
   },
   {
     domain: "floor",

@@ -1,6 +1,6 @@
 // The app's one menu (spec #103, Beda 3 Dec 2026): three levels, the same on a
-// phone and a laptop. Its sections follow the app's two priorities (ADR 0078):
-// Tracking, Planning, then Setup.
+// phone and a laptop. Its sections: Tracking, then Setup (ADR 0078; Planning left
+// 15-12 with its Orders and Capacity screens: orders and plans come in through the API).
 //   SECTION  the sidebar and the phone's bottom bar — a question of the plant
 //   PAGE     the name in the top bar; pressing it lists the section's pages
 //   VIEW     a switch after the name — the screens that are one page's faces
@@ -14,12 +14,12 @@ import type { SearchPage } from "./globalSearch";
 
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
-  | "dashboard" | "planning" | "orders" | "capacity"
+  | "dashboard"
   | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "machineOutput" | "mtr" | "quality" | "management"
   | "attendance" | "stops"
   | "admin" | "plant" | "library" | "database" | "users" | "history";
 
-export type SectionId = "tracking" | "planning" | "setup";
+export type SectionId = "tracking" | "setup";
 
 /** One face of a page — a screen of its own, picked in the top bar after the page's name. */
 export interface NavView {
@@ -127,14 +127,8 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   const under = (base: string) => at.pathname === base || at.pathname.startsWith(`${base}/`);
   const query = new URLSearchParams(at.search ?? "");
 
-  // ---- Planning: the orders and the week's plan imported, and what the plant can make (the cutting planner is a
-  // separate application since 15-12, ADR 0110: no entry here)
-  const planningPages = [
-    page({ id: "orders", href: "/orders", label: "Orders", icon: "orders", title: "The plan orders (read only) and the weekly plan's import",
-      open: a.isAdmin && a.canSee("/orders"), on: under("/orders"), main: true, search: [{ href: "/orders", label: "Orders Registry" }] }),
-    page({ id: "capacity", href: "/capacity", label: "Capacity", icon: "capacity", title: "What each stage can make a day, the bottleneck, and orders loaded before promising",
-      open: a.canSee("/capacity"), on: under("/capacity") }),
-  ];
+  // ---- Planning left the menu (Beda 15-12): the Orders Registry and Capacity are gone; the plan orders and the weekly
+  // plan come in through the API's cards and are followed on the Plan Tracker (the cutting planner: ADR 0110)
 
   // ---- Tracking. The Plan Tracker is a screen per line on one route, each switched on and off apart:
   // with this line's off and the other's on, its link opens the other's. Trace is no menu entry (Beda 15-12): the Plan
@@ -200,10 +194,9 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   const dashboardPage = page({ id: "dashboard", href: "/reports", label: "Reports", icon: "dashboard", main: true, allLines: true,
     title: "The reports, one tab each (the Dashboard first): every figure opens its rows; each exports to Excel or PDF",
     open: a.canSee("/reports"), on: under("/reports") || under("/dashboard") });
-  // the app's two priorities (Beda 12-12, #509; ADR 0078): track production, plan every line
+  // the app's priority (Beda 12-12, #509; ADR 0078): track production (Planning left 15-12)
   return [
     section("tracking", "Tracking", "tracking", [dashboardPage, trackerPage, logPage]),
-    section("planning", "Planning", "planning", planningPages),
     section("setup", "Setup", "admin", adminPages),
   ].filter((s): s is NavSection => s !== null);
 }

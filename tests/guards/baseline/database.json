@@ -3,7 +3,6 @@
   "model-without-createdAt": {
     "AppEvent": 1,
     "AuditLog": 1,
-    "CapLabour": 1,
     "CloseoutNote": 1,
     "ClosingCutover": 1,
     "ClosingCutoverRun": 1,

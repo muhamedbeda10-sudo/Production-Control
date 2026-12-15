@@ -38,7 +38,13 @@ describe.skipIf(!URL)("the audit log on a real database (#289)", () => {
   });
 
   it("a row's own line is kept on its log row", async () => {
-    const item = await db.capItem.create({ data: { line: "MB", code: `X${tag}`.slice(0, 20), name: "Box" } });
-    expect((await logOf("CapItem", item.id)).map((r) => r.line)).toEqual(["MB"]);
+    // a line target (keyed by its line): changed, then put back as it was
+    const was = await db.lineTarget.upsert({ where: { line: "MB" }, update: {}, create: { line: "MB", perDay: null } });
+    await db.lineTarget.update({ where: { line: "MB" }, data: { perDay: (was.perDay ?? 0) + 1 } });
+    try {
+      expect((await logOf("LineTarget", "MB")).at(-1)?.line).toBe("MB");
+    } finally {
+      await db.lineTarget.update({ where: { line: "MB" }, data: { perDay: was.perDay } });
+    }
   });
 });
