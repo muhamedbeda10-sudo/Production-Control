@@ -25,7 +25,7 @@ const DELEGATE: Record<LibTableSpec["model"], Delegate> = {
   LibGap: prisma.libGap as unknown as Delegate,
   PlantDept: prisma.plantDept as unknown as Delegate,
   PlantDeptPaper: prisma.plantDeptPaper as unknown as Delegate,
-  PaperMachine: prisma.paperMachine as unknown as Delegate,
+  Machine: prisma.machine as unknown as Delegate,
   LineTarget: prisma.lineTarget as unknown as Delegate,
   LibComponent: prisma.libComponent as unknown as Delegate,
   LibMtrItem: prisma.libMtrItem as unknown as Delegate,
@@ -113,7 +113,13 @@ async function check(input: LibraryChangeInput) {
     throw new UserError(STALE, "stale");
   }
   const before = was ? cellsOf(spec, was) : spec.columns.map(() => "");
-  if (input.cells === null) return { spec, d, was, before, after: spec.columns.map(() => ""), row: null };
+  if (input.cells === null) {
+    // a machine with stops stays in the list (its stops name it): it is switched off instead
+    if (spec.model === "Machine" && was && (await prisma.machineDowntime.count({ where: { machineId: Number(was.id) } }))) {
+      throw new UserError(`${String(was.name)} has machine stops recorded on it: set Active to no instead of deleting it.`, "invalid");
+    }
+    return { spec, d, was, before, after: spec.columns.map(() => ""), row: null };
+  }
   if (input.cells.length !== spec.columns.length) throw new UserError("Some of what was sent is not valid: refresh the page and try again.", "invalid");
   const got = rowOfCells(spec, input.cells);
   if ("issues" in got) throw new UserError(BAD_CELLS, "invalid", got.issues);

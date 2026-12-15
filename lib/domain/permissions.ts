@@ -52,12 +52,6 @@ export const PERM_CATEGORIES: PermCategory[] = [
     ],
   },
   {
-    name: "Plant",
-    perms: [
-      { key: "plant.manage", label: "Plant setup — manage", desc: "Add, edit and deactivate the plant's places, work centres and machines (with the lines each works for), and set who works each machine as a rule — Admin → Plant setup" },
-    ],
-  },
-  {
     name: "Close-out",
     perms: [
       { key: "closeout.edit", label: "Closing — record", desc: "Type the ERP MO and move the status of the Closing page's transformer rows (Done once it is closed on the ERP), edit and delete them and keep their notes — kept by hand, nothing is read from the ERP" },

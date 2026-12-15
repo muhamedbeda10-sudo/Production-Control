@@ -123,43 +123,6 @@ model Settings {
 
 // ---- Plant setup: where the machines stand (Admin → Plant setup) ----
 
-// A place of the plant — the factory, a hall, a building. Its work centres
-// stand in it. Retired by deactivating; deleted only while it holds nothing.
-model Site {
-  id        Int          @id @default(autoincrement())
-  code      String       @unique // ATC, HALL-2 — what the screens print
-  name      String
-  active    Boolean      @default(true)
-  sortOrder Int          @default(0)
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
-  centers   WorkCenter[]
-}
-
-// A work centre: a group of machines (or a station) of one department that do
-// the same work, in one place. `dept` and `center` are the department and the
-// kind of work the app already counts on (lib/domain/plant.ts PLANT_CENTERS):
-// a machine put in the centre takes both, so the shift log, the machine stops
-// and the 3D Floor keep reading it as before. `productLines` = the product
-// lines it works for (CSV of TR, LV).
-model WorkCenter {
-  id           Int       @id @default(autoincrement())
-  code         String    @unique // CUT-LASER
-  name         String // Laser cutting
-  siteId       Int
-  site         Site      @relation(fields: [siteId], references: [id], onDelete: Restrict)
-  dept         String // Cut | Welding | ShotBlast | Painting
-  center       String    @default("") // Cutting | Tubes | RollBlank | Bending | Fins | Welding | Line
-  productLines String    @default("TR,LV")
-  active       Boolean   @default(true)
-  sortOrder    Int       @default(0)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-  machines     Machine[]
-
-  @@index([siteId])
-}
-
 // One machine (or line) of a department — a laser, a punch, the fins press,
 // a paint line, a shot-blast cabinet. `center` groups the ones that do the
 // same work: every laser and punch is "Cutting" (a job goes to whichever is
@@ -168,27 +131,20 @@ model WorkCenter {
 // the shift log and its machine stops read it, with the lines it works for
 // (Capacity, which read its shifts and hours, left the app 15-12).
 model Machine {
-  id           Int         @id @default(autoincrement())
-  code         String      @unique // the plant's asset code: B4-10
-  name         String // Bodor 3K watt
-  dept         String // Cut | Welding | ShotBlast | Painting
-  center       String      @default("") // Cutting | Fins | Tubes | RollBlank | Line
-  active       Boolean     @default(true)
-  sortOrder    Int         @default(0)
-  // Plant setup (null on a machine not placed yet)
-  workCenterId Int?
-  workCenter   WorkCenter? @relation(fields: [workCenterId], references: [id], onDelete: SetNull)
-  // The product lines it works for (CSV of TR, LV).
-  productLines String      @default("TR,LV")
-  note         String?
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  id        Int      @id @default(autoincrement())
+  // the machine as papers write it: the one name papers are checked against and stops are recorded on (ADR 0114)
+  name      String   @unique
+  code      String?  @unique // the plant's asset code, when it has one: B4-16
+  dept      String   @default("Cut") // the shift log's department: Cut | Welding | ShotBlast | Painting | Punching | Bending | PaintingLV
+  center    String   @default("Cutting") // a Cut machine's work centre: Cutting | Bending | Fins
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  downtimes  MachineDowntime[]
-  paperNames PaperMachine[]
+  downtimes MachineDowntime[]
 
   @@index([dept])
-  @@index([workCenterId])
 }
 
 // Hours a machine stood still on a day, and why — the planner's reason a
@@ -197,7 +153,7 @@ model MachineDowntime {
   id           Int       @id @default(autoincrement())
   date         DateTime
   machineId    Int?
-  machine      Machine?  @relation(fields: [machineId], references: [id], onDelete: Cascade)
+  machine      Machine?  @relation(fields: [machineId], references: [id], onDelete: Restrict)
   // An unlisted asset can be logged without creating a schedulable machine.
   customName   String?
   customDept   String?
@@ -602,20 +558,6 @@ model PlantDeptPaper {
   updatedAt  DateTime  @updatedAt
 
   @@unique([deptId, line])
-}
-
-/// A machine name a paper may give (Plant setup › Paper machines), linked to the Plant setup machine it is when there
-/// is one (a welding station or a press has no Plant setup row of its own yet).
-model PaperMachine {
-  id        Int      @id @default(autoincrement())
-  name      String   @unique
-  machineId Int?
-  machine   Machine? @relation(fields: [machineId], references: [id], onDelete: SetNull)
-  sortOrder Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([machineId])
 }
 
 /// A plan line's daily target in units (TX, MB, USS, PSS; null = none set). Phase 2 (#628) works it out from Capacity.

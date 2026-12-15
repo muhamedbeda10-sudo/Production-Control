@@ -17,7 +17,7 @@ export type NavIcon =
   | "dashboard"
   | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "machineOutput" | "mtr" | "quality" | "management"
   | "attendance" | "stops"
-  | "admin" | "plant" | "library" | "database" | "users" | "history";
+  | "admin" | "library" | "database" | "users" | "history";
 
 export type SectionId = "tracking" | "setup";
 
@@ -172,11 +172,9 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   // A link with its own key follows the tick, admins included; one without is an admin page.
   const adminOpen = (href: string, perm?: string) => a.canSee(href) && (perm ? a.perms.includes(perm) : a.isAdmin);
   const adminPages = [
-    page({ id: "plant", label: "Plant", icon: "plant", views: [
-      { href: "/admin/plant", label: "Machines", full: "Plant Setup", icon: "plant", title: "Places, work centres and machines, and what a shift is worth", open: adminOpen("/admin/plant", "plant.manage"), on: under("/admin/plant") },
-    ] }),
+    // Plant setup left the app (Beda 15-12, #850, ADR 0114): the machines and the shift hours are Factory settings
     page({ id: "library", label: "Planning library", icon: "library", views: [
-      { href: PLAN_LIBRARY_PAGE, label: "Library", full: "Planning library", icon: "library", title: "The BoM tables, the factory settings the engine reads, and the parts maps (ADR 0043, ADR 0083)", open: a.canSee(PLAN_LIBRARY_PAGE), on: under(PLAN_LIBRARY_PAGE) },
+      { href: PLAN_LIBRARY_PAGE, label: "Library", full: "Planning library", icon: "library", title: "The parts maps and gaps, and the factory settings: departments, machines, shift hours, targets, routing (ADR 0043, ADR 0083, ADR 0114)", open: a.canSee(PLAN_LIBRARY_PAGE), on: under(PLAN_LIBRARY_PAGE) },
     ] }),
     page({ id: "users", label: "Users", icon: "users", views: [
       { href: "/admin/users", label: "Accounts", full: "Users & Permissions", icon: "users", title: "Accounts, passwords & what each can edit", open: a.isOwner, on: under("/admin/users") },

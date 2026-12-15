@@ -75,6 +75,11 @@ _Arabic_: تصنيع خارجي
 
 ## Recording and tracking
 
+**Machine**:
+A machine of the plant, named as the papers write it (Bodor 1 (B4-09), GF, B5-24), with its asset code when it has one, its department and work centre. One list (Factory settings › Machines): papers are checked against it and stops are recorded on it (ADR 0114).
+_Avoid_: paper machine name, work centre (as a record), Plant setup machine
+_Arabic_: مكنة
+
 **Paper**:
 A shift paper from the floor (production per machine, or attendance), photographed, read by the AI, reviewed and confirmed.
 _Avoid_: sheet, form (the printed blank is the form)

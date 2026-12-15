@@ -53,7 +53,7 @@ One file per feature in `docs/features/` — edit the feature's own file, one se
 8. [Shift log](docs/features/08-shift-log.md)
 12. [AI assistant (removed; Claude through the API)](docs/features/12-ai-assistant.md)
 15. [Audit log](docs/features/15-audit-log.md)
-20. [Plant setup — places, work centres, machines and the shift hours](docs/features/20-plant-setup.md)
+20. Plant setup — left the app 15-12: the machines and shift hours are Factory settings (ADR 0114)
 21. Planning — the cutting planner is a separate application since 15-12 ([ADR 0110](docs/adr/0110-the-planner-is-a-separate-application.md))
 23. [MTR sync — the MTR sheet into the app every hour, called by n8n](docs/features/23-mtr-sync.md)
 

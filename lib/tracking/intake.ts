@@ -49,7 +49,7 @@ export function shiftNow(now: FactoryNow): { date: string; shift: ShiftName } {
 }
 
 /** The lists a read row is checked against (ADR 0083: none of them is the retired Lists tab). Stages: the engine's;
- *  departments: Plant setup's (what attendance counts by); machines: Plant setup's paper machine names and its machines;
+ *  departments: Plant setup's (what attendance counts by); machines: the one machine list's active names (Factory settings › Machines);
  *  parts: the lines' components (Planning library), the parts maps' part names and the library's cut parts; MOs, BOMs
  *  and FGs: the orders open in the plans in force (FLOW-3); null when they are not known (a row's MO and FG are then
  *  not checked). */
@@ -67,22 +67,15 @@ const uniq = (xs: Iterable<string>) => [...new Set([...xs].map((x) => x.trim()).
 
 /** An order open in the plans in force (TR, LV or MB): its MO, its BOM (a box order's design, else its FG) and FG. */
 export interface OpenOrder { mo: string; bom: string; fg: string }
-/** A machine of Plant setup: its asset code (B4-10) and name. */
-export interface PlantMachine { code: string; name: string }
-
 /** The departments an attendance row may name: the ones the engine counts (#347; Plant setup's, ADR 0083). */
 export const attendanceDeptNames = (inp: TrackInputs): string[] => uniq(attendanceDepts(inp.settings.depts).map((d) => String(d.dept)));
 
-export function intakeVocab(inp: TrackInputs, from: { open?: readonly OpenOrder[]; machines?: readonly PlantMachine[] } = {}): IntakeVocab {
+export function intakeVocab(inp: TrackInputs, from: { open?: readonly OpenOrder[] } = {}): IntakeVocab {
   const { settings } = inp, { open } = from;
-  const paperMachines = uniq(settings.machines);
-  // a Plant setup machine no paper name gives yet, written as papers write it: "Name (Code)" (lib/server/cutPlan.ts reads it so)
-  const named = (m: PlantMachine) => paperMachines.some((l) => { const x = l.toLowerCase(), c = m.code.trim().toLowerCase(); return x === c || x.includes(`(${c})`); });
-  const plant = (from.machines ?? []).filter((m) => m.code.trim() && !named(m)).map((m) => `${m.name.trim()} (${m.code.trim()})`);
   const mapNames = partsMapLines(inp.pmap).slice(1).map((l) => String(l.name ?? "")); // row 0 = the map's header
   return {
     stages: [...RECORD_STAGES], // the engine's one list (#347)
-    machines: uniq([...paperMachines, ...plant]),
+    machines: uniq(settings.machines), // the one machine list, as papers write it (ADR 0114)
     depts: attendanceDeptNames(inp),
     fgs: open ? uniq(open.map((o) => o.fg)) : null,
     parts: uniq([...settings.txParts, ...settings.lvParts, ...mapNames]),

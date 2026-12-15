@@ -1,12 +1,13 @@
 // The planning library's tables (ADR 0043, #418): the gaps the BoMs still have (the temporary parts maps among them),
 // kept in the app's database. The models and their cut parts left the app 15-12 (#848: the parts maps are the one
 // parts list; the cutting planner keeps its own copy, ADR 0110). Beside them the factory's settings the engine reads (ADR 0083, #629: once the sheet's Lists
-// tab): departments and the papers they send, paper machine names, line targets, components, MTR items, paper BoM
+// tab): departments and the papers they send, the machines (the one list, ADR 0114), line targets, components, MTR items, paper BoM
 // corrections, routing (#762). One editor, review and Change history for both groups (`groupOf`).
 // Each table is described once here: its columns in order, the field each is kept in, and how a cell reads and is
 // written. The checks and the screen read these specs.
 import { RECORD_STAGES, ROUTING_LINES } from "./rules/routing";
 import { SHOP_LINES } from "./lines";
+import { ROSTER_DEPTS } from "./shifts";
 
 /** How a cell is kept and written back:
  *  - `text`: as typed;
@@ -36,7 +37,7 @@ export interface LibColumn {
 }
 
 export type LibTableId = "gaps"
-  | "depts" | "deptPapers" | "paperMachines" | "lineTargets" | "components" | "mtrItems" | "bomRoutes" | "routing";
+  | "depts" | "deptPapers" | "machines" | "lineTargets" | "components" | "mtrItems" | "bomRoutes" | "routing";
 
 /** The two groups of tables: the BoM tables, and the factory's settings the engine reads (ADR 0083). */
 export type LibGroup = "bom" | "settings";
@@ -48,7 +49,7 @@ export interface LibTableSpec {
   group: LibGroup;
   /** The Prisma model. */
   model: "LibGap"
-    | "PlantDept" | "PlantDeptPaper" | "PaperMachine" | "LineTarget" | "LibComponent" | "LibMtrItem" | "LibBomRoute" | "LibRouting";
+    | "PlantDept" | "PlantDeptPaper" | "Machine" | "LineTarget" | "LibComponent" | "LibMtrItem" | "LibBomRoute" | "LibRouting";
   /** The field that keeps the rows' order, a new row last (null: the order they were added in). */
   order: "ord" | "sortOrder" | null;
   /** The field that names a row (null: a row is its place in the file). */
@@ -67,6 +68,8 @@ export interface LibTableSpec {
 export const SETTING_LINES = ["TX", "MB", "USS", "PSS"] as const;
 /** An MTR item's pair parts (ADR 0108): an HV and an LV cable box make one Cable Box. */
 export const MTR_PAIR_PARTS = ["HV", "LV"] as const;
+/** A Cut machine's work centre, as the shift log counts its stops (`machineWorkCentre`). */
+export const MACHINE_CENTRES = ["Cutting", "Bending", "Fins"] as const;
 /** A yes / no cell (`bool`), as it is written. */
 export const BOOL_CELLS = ["yes", "no"] as const;
 
@@ -95,8 +98,14 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     ],
   },
   {
-    id: "paperMachines", title: "Paper machine names", group: "settings", model: "PaperMachine", key: null, unique: ["name"], order: "sortOrder",
-    columns: [t("Machine as papers write it", "name", true)],
+    // the plant's one machine list (ADR 0114, #850): the name papers write is the name stops are recorded on; a row with
+    // stops is switched off (Active = no), not deleted
+    id: "machines", title: "Machines", group: "settings", model: "Machine", key: null, unique: ["name"], order: "sortOrder",
+    columns: [
+      t("Machine as papers write it", "name", true), t("Asset code", "code"),
+      { ...t("Department (stops)", "dept", true), oneOf: ROSTER_DEPTS }, { ...t("Work centre (a Cut machine)", "center"), oneOf: MACHINE_CENTRES, blank: "" },
+      yes("Active", "active"),
+    ],
   },
   {
     id: "lineTargets", title: "Line targets", group: "settings", model: "LineTarget", key: "line", order: "sortOrder",

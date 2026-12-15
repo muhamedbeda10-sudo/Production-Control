@@ -10,8 +10,10 @@ import { downtimeHoursInRange, downtimeWindowWhere, elapsedStopHours, stopSpanIn
 export interface DowntimeRowDTO {
   id: number;
   machineId: number | null;
-  machineCode: string;
+  /** The machine's name as papers write it (the one machine list, ADR 0114), or the name typed for unlisted equipment. */
   machineName: string;
+  /** A listed machine's asset code, when it has one. */
+  machineCode: string | null;
   dept: string;
   centre: WorkCentre | null;
   hours: number;
@@ -30,7 +32,6 @@ export interface DowntimeRowDTO {
 
 export interface DowntimeMachine {
   id: number;
-  code: string;
   name: string;
   dept: string;
   centre: WorkCentre | null;
@@ -48,19 +49,19 @@ export async function getDowntimeDay(dateISO: string): Promise<DowntimeDay> {
   const now = new Date();
   const [rows, machines] = await Promise.all([
     prisma.machineDowntime.findMany({ where: downtimeWindowWhere(dateISO, dateISO), include: { machine: true }, orderBy: [{ isOpen: "desc" }, { createdAt: "asc" }] }),
-    prisma.machine.findMany({ where: { active: true }, orderBy: [{ dept: "asc" }, { sortOrder: "asc" }, { code: "asc" }] }),
+    prisma.machine.findMany({ where: { active: true }, orderBy: [{ dept: "asc" }, { sortOrder: "asc" }, { id: "asc" }] }),
   ]);
   return {
     dateISO,
     asOf: now.toISOString(),
     rows: rows.map((r) => ({
-      id: r.id, machineId: r.machineId, machineCode: r.machine?.code ?? r.customName ?? "Unlisted equipment", machineName: r.machine?.name ?? "Unlisted equipment", dept: r.machine?.dept ?? r.customDept ?? "",
+      id: r.id, machineId: r.machineId, machineName: r.machine?.name ?? r.customName ?? "Unlisted equipment", machineCode: r.machine?.code ?? null, dept: r.machine?.dept ?? r.customDept ?? "",
       centre: r.machine ? machineWorkCentre(r.machine.dept, r.machine.center) : r.customCentre && isWorkCentre(r.customCentre) ? r.customCentre : null,
       hours: elapsedStopHours(r, now), storedHours: r.hours, dayHours: downtimeHoursInRange(r, dateISO, dateISO, now), reasonCode: r.reasonCode, reason: r.reason, recordedBy: r.recordedBy,
       startTime: r.startTime, endTime: r.endTime, endsNextDay: r.endsNextDay,
       isOpen: r.isOpen, dateISO: toISODate(r.date), endDateISO: r.endDate ? toISODate(r.endDate) : null,
     })),
-    machines: machines.map((m) => ({ id: m.id, code: m.code, name: m.name, dept: m.dept, centre: machineWorkCentre(m.dept, m.center) })),
+    machines: machines.map((m) => ({ id: m.id, name: m.name, dept: m.dept, centre: machineWorkCentre(m.dept, m.center) })),
   };
 }
 
@@ -77,7 +78,7 @@ export async function stopHoursByWindow(windows: readonly { from: string; to: st
   const to = windows.map((w) => w.to).sort().at(-1)!;
   const rows = await prisma.machineDowntime.findMany({
     where: downtimeWindowWhere(from, to),
-    select: { date: true, hours: true, startTime: true, endTime: true, endsNextDay: true, isOpen: true, endDate: true, reasonCode: true, reason: true, customDept: true, customName: true, machine: { select: { dept: true, code: true } } },
+    select: { date: true, hours: true, startTime: true, endTime: true, endsNextDay: true, isOpen: true, endDate: true, reasonCode: true, reason: true, customDept: true, customName: true, machine: { select: { dept: true, name: true } } },
   });
   return windows.map((w) => rows.map((r) => ({
     dept: r.machine?.dept ?? r.customDept ?? "",
@@ -85,6 +86,6 @@ export async function stopHoursByWindow(windows: readonly { from: string; to: st
     reason: r.reason,
     hours: downtimeHoursInRange(r, w.from, w.to, now),
     span: stopSpanInWindow(r, w.from, w.to, now),
-    machine: r.machine?.code ?? r.customName ?? "Unlisted",
+    machine: r.machine?.name ?? r.customName ?? "Unlisted",
   })).filter((r) => r.hours > 0));
 }
