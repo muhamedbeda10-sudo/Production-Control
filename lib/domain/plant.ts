@@ -56,12 +56,6 @@ export function normalizePlantCode(raw: string): string {
   return /^[A-Z0-9][A-Z0-9._/-]{0,19}$/.test(code) ? code : "";
 }
 
-/** A plan code out of a form field: "" when blank, null when it is not a code. */
-export function readPlanCode(raw: string): string | null {
-  if (raw.trim() === "") return "";
-  return normalizePlantCode(raw) || null;
-}
-
 /** The shops a place or a machine works for, out of a CSV — known ones only, in the app's order. A machine serves a
  *  shop (the box shop "LV" makes the panels and the meter boxes alike), not a product line. */
 export function parsePlantLines(csv: string | null | undefined): ShopLine[] {
@@ -81,50 +75,10 @@ export function plantLinesLabel(csv: string | null | undefined): string {
   return lines.length === SHOP_LINES.length ? "Both shops" : lines.map((l) => SHOP_LABEL[l]).join(", ");
 }
 
-/** A figure out of a form field, to `decimals`: null when blank, NaN when it is not one in 0 < n ≤ max (rounded
- *  first: a figure that rounds to 0 is none). */
-function readBounded(raw: string, max: number, decimals: number): number | null {
-  const s = raw.trim().replace(",", ".");
-  if (s === "") return null;
-  const n = Math.round(Number(s) * 10 ** decimals) / 10 ** decimals;
-  return Number.isFinite(n) && n > 0 && n <= max ? n : NaN;
-}
-
-/** A thickness in mm out of a form field: null when blank, NaN when it is not
- *  a thickness (0 < t ≤ 100). */
-export const readThickness = (raw: string): number | null => readBounded(raw, 100, 2);
-
-/** The highest speed setting Plant setup takes: the database's check holds the same. */
-export const MAX_SPEED_PCT = 200;
-/** A machine's cutting speed setting out of a form field, in % of its parameter speed (#493, ADR 0057): null when
- *  blank (= 100), NaN when it is not a setting (0 < p ≤ 200). */
-export const readSpeedPct = (raw: string): number | null => readBounded(raw.trim().replace(/%$/, ""), MAX_SPEED_PCT, 1);
-
-/** The most minutes a sheet's handling may be: the database's check holds the same. */
-export const MAX_HANDLING_MIN = 120;
-/** A laser's handling time out of a form field, in minutes a 1220 x 2440 sheet (#526, ADR 0068): null when blank (none),
- *  NaN when it is not a time (0 < m ≤ 120). */
-export const readHandlingMin = (raw: string): number | null => readBounded(raw, MAX_HANDLING_MIN, 1);
-
-/** Why a thickness range is refused — null when it holds. */
-export function thicknessRefusal(min: number | null, max: number | null): string | null {
-  if (Number.isNaN(min) || Number.isNaN(max)) return "A thickness is a number of mm above 0 (up to 100).";
-  if (min !== null && max !== null && min > max) return "The thinnest it cuts cannot be more than the thickest.";
-  return null;
-}
-
 /** A machine as the checks read it. */
 export interface MachineFields {
   code: string;
   name: string;
-  /** "" = none; null = typed but not a code. */
-  planCode: string | null;
-  thkMinMm: number | null;
-  thkMaxMm: number | null;
-  /** null = none typed (100 %); NaN = typed but not a setting. */
-  cutSpeedPct: number | null;
-  /** null = none typed; NaN = typed but not a time. */
-  handlingMinPerSheet: number | null;
   lines: string;
 }
 
@@ -132,11 +86,8 @@ export interface MachineFields {
 export function machineRefusal(f: MachineFields): string | null {
   if (!f.code) return "Enter the machine's code — the plant's asset code (B4-10): letters, digits, - and _, up to 20.";
   if (!f.name.trim()) return "Enter the machine's name.";
-  if (f.planCode === null) return "The plan code is letters, digits, - and _, up to 20 (BOD1).";
   if (!f.lines) return "Pick at least one line the machine works for.";
-  if (Number.isNaN(f.cutSpeedPct)) return "The cutting speed is a percentage above 0 (up to 200); leave it blank for 100.";
-  if (Number.isNaN(f.handlingMinPerSheet)) return `The handling time is minutes a sheet above 0 (up to ${MAX_HANDLING_MIN}); leave it blank for none.`;
-  return thicknessRefusal(f.thkMinMm, f.thkMaxMm);
+  return null;
 }
 
 /** Why a machine may not move to another department — null when it may: a

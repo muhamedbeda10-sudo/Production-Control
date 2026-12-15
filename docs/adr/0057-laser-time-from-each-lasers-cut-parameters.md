@@ -1,6 +1,6 @@
 # Laser time comes from each laser's cut parameters and its speed setting
 
-Planner audit 12-12 (#461; #493). Builds on ADR 0043 (the planning library lives in the app), ADR 0014 (Plant setup owns the machines), ADR 0054 (one record per plan code goes to the build) and ADR 0012 (Bodor hours are information only).
+Planner audit 12-12 (#461; #493). Builds on ADR 0043 (the planning library lived in the app; since ADR 0110 the planner keeps its own `laser_cut_params.csv` and `machines.csv`), ADR 0054 (one record per plan code goes to the build) and ADR 0012 (Bodor hours are information only).
 
 The plan build timed a laser row by a table written into its code: minutes per 1220x2440 sheet by thickness (`MINS`, the same figures as the library's "Sheet cut times"), one table for both Bodors, whatever the material, the part's cut length or its holes. Those minutes share a day's nests between the two Bodors and are the "Bodor hours" every screen shows. Beda 12-12: the figures are wrong. He read the real parameters off the machines' Layer Setting screens (3000W: carbon 3 and 5 mm; 6000W: carbon 4, 5, 8, 10, 16, 20 mm and stainless 5 mm), said every material cuts like carbon steel except stainless, that we start with these rows and add the others later, and that both machines really run at 35 % of the parameter speed, a machine setting that cannot change for now. Against those rows the old table cut thin plate about twice too fast and timed both lasers alike.
 

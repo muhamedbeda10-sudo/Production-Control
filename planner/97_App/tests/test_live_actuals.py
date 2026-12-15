@@ -158,14 +158,19 @@ class BuildWaits(unittest.TestCase):
 
 
 class PlanMachines(unittest.TestCase):
-    """#256: a build plans only on the machines active in Plant setup (engine/plan_build/plan/machines.py)"""
+    """#256: a build plans only on the machines active in Plant setup (engine/plan_build/plan/machines.py). Connected
+    only: alone (ADR 0110) the planner's own machines.csv (test_main_app)."""
+    def setUp(self):
+        p = mock.patch.object(main_app, 'configured', return_value=True)
+        p.start(); self.addCleanup(p.stop)
+
     def test_a_build_takes_plant_setups_list_read_fresh(self):
         pm = dict(BOD1=dict(active=True, thk=[1, 5]), BOD2=dict(active=False, thk=[None, None]))
         with mock.patch.object(main_app, 'plan_machines', return_value=pm) as m:
             self.assertEqual(runner.plan_machines(), pm)
         m.assert_called_once_with()
 
-    def test_not_connected_or_no_plan_codes_uses_every_machine(self):
+    def test_no_plan_codes_uses_every_machine(self):
         for pm in (None, {}):
             with mock.patch.object(main_app, 'plan_machines', return_value=pm):
                 self.assertIsNone(runner.plan_machines())

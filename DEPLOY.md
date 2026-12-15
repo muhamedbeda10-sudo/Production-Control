@@ -58,8 +58,6 @@ node scripts/create-owner.mjs <email> <name>
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN` | ورق الشيفتات على رقم واتساب المصنع (ADR 0079): التوكن الدائم من System user، والـ App secret من Meta، ورقم الـ Phone number ID، وكلمة التحقق (32 حرف أو رقم أو `-` أو `_` على الأقل) اللي بتتكتب في إعداد الـ webhook (`https://atc.bedaaps.tech/api/whatsapp`). من غيرهم العنوان بيرد 404. الخطوات في `docs/features/whatsapp.md` |
 | `WHATSAPP_INBOUND_KEY` | مفتاح الجسر بين هرمز والتطبيق (ADR 0079، رقم بيدا الشخصي لحد ما يبقى فيه رقم للمصنع): نفس القيمة في `.env` بتاع هرمز. من غيره `/api/whatsapp/relay` بيرد 404 |
 | `TRUST_PROXY=1` | علشان حدّ محاولات الدخول يشوف عنوان الجهاز الحقيقي من ورا Traefik |
-| `PLANNER_INTERNAL_URL` | عنوان Planning جوه السيرفر (مثلًا `http://planner:8765`) — مش مفتوح على الإنترنت |
-| `PLANNING_SHARED_KEY` | نفس المفتاح على التطبيق وعلى Planning (40 حرف عشوائي): Planning بيقرا بيه المكن والخطة الأسبوعية واللي اتقطع فعلًا على المكن (لايف، `/api/planning/actuals`). ولما يكون متسجّل، Planning مابيردّش على أي طلب من غيره (ماعدا `/api/ping` و`/api/busy`)، فشاشاته بتتفتح من التطبيق بس |
 
 مفيش AI بيقرا ملفات جوه التطبيق من 13-12 (ADR 0077، #591): Record papers بتتكتب بالإيد، وملف الخطة بيدخل بشكله. الـ flag **AI reads files** اتشالت (migration `20261221093000_no_ai_imports_flag`)، و`AI_IMPORTS` ممكن يتشال من Coolify.
 
@@ -94,7 +92,11 @@ node scripts/create-owner.mjs <email> <name>
 وبعدين يرفع `ghcr.io/muhamedbeda10-sudo/atc-planner:latest` و`:<sha>`. **مرة واحدة لكل شجرة (ADR 0051):** الـ PR بتاع النشر بيبني الصورة ويختبرها ويرفعها
 باسم `:tree-<key>` بس (مش `:latest`)، وبعد الميرج `master` لو لقى نفس الـ tag لنفس محتوى `planner/` بيدّيها `:<sha>` و`:latest` في ثواني من غير ما يبنيها تاني؛ لو ملقاهاش بيبني زي الأول. التطبيق بيتبني بس لما حاجة برا `planner/` تتغيّر، والبلانر
 بيتبني بس لما `planner/` يتغيّر. بعد الرفع نفس الخطوة بتعمل Redeploy لـ `atc-planner` في Coolify (`COOLIFY_PLANNER_UUID`)، فبيسحب `:latest` لوحده
-(البورت بتاعه جوه السيرفر بس، فمفيش تأكيد للنسخة من GitHub: اتأكد من Coolify → `atc-planner` → Deployments). **مرة واحدة قبل أول بناء:** الـ package اتعمل
+(اتأكد من Coolify → `atc-planner` → Deployments).
+**من 15-12 Planning تطبيق منفصل (ADR 0110، #818):** مابيقراش حاجة من التطبيق ولا التطبيق بيبعتله حاجة. على السيرفر: `atc-planner`
+ليه دومين لوحده `planner.bedaaps.tech` (سجل DNS لنفس الـ VPS) ورا Authelia زي لوحة Coolify وn8n (labels الـ forward-auth نفسها، لأن
+Planning من غير مفتاح مالوش تسجيل دخول)، ومن غير `PLANNING_SHARED_KEY` ولا `ATC_APP_URL`؛ و`PLANNER_INTERNAL_URL` و`PLANNING_SHARED_KEY`
+بيتشالوا من `atc-app`. بياناته (المكتبة، المكن، الخطة الأسبوعية، اللي اتقطع) بتاعته هو وبتدخل بالإكسيل. **مرة واحدة قبل أول بناء:** الـ package اتعمل
 من ريبو Planning-، فلازم GitHub → Packages → `atc-planner` → Package settings → Manage Actions access → Add repository →
 `Production-Control` بصلاحية Write؛ من غيرها خطوة الرفع بتفشل بـ 403 والسيرفر بيفضل على الصورة الحالية.
 

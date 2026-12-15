@@ -67,10 +67,9 @@ export const TABS: TabDef[] = [
   { id: "orders", label: "Orders Registry", paths: ["/orders"] },
   { id: "history", label: "Change history", paths: ["/admin/history"] },
   { id: "plant", label: "Plant setup", paths: ["/admin/plant"] },
-  // the cutting-plan app, opened under this app's address (lib/domain/planning.ts)
-  { id: "planning", label: "Planning", paths: ["/planning", "/planner", "/admin/library"] },
-  // the accepted plan on the machines: day × machine × order × part, ticked as it is cut (lib/domain/cutPlan.ts)
-  { id: "cutplan", label: "Machine plan", paths: ["/cutplan"] },
+  // the Planning library (the id stays for the screens already ticked; the cutting planner it once opened is a separate
+  // application since 15-12, ADR 0110, and the Machine plan left with it)
+  { id: "planning", label: "Planning library", paths: ["/admin/library"] },
   // what each stage can make a day, the bottleneck, and open orders loaded before promising (lib/domain/capacity.ts)
   { id: "capacity", label: "Capacity", paths: ["/capacity"] },
 ];
@@ -78,10 +77,7 @@ export const TABS: TabDef[] = [
 /** Tabs that open only with a key of their own as well (lib/domain/permissions.ts):
  *  to whom lacks the key the tab is hidden, wherever the hidden screens are read
  *  (hiddenTabsOf). */
-export const TAB_KEYS: Readonly<Record<string, string>> = {
-  // the planner builds and accepts the cutting plans: shown only to whom is ticked for it
-  planning: "planning.use",
-};
+export const TAB_KEYS: Readonly<Record<string, string>> = {};
 
 /** The screens hidden from someone: those switched off for them, and the keyed
  *  tabs whose key they lack. */

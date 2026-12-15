@@ -112,7 +112,7 @@ describe("hidden screens close their tables to the assistant", () => {
     expect(blockedTableIn(`SELECT cells FROM "TrackRowLive" WHERE tab = 'att'`, hidden)).toBe("TrackRowLive");
     expect(blockedTablesFor(new Set(["capacity"]))).not.toContain("TrackRowLive");
     expect(blockedTablesFor(new Set(["capacity", "closeout"]))).not.toContain("TrackRow");
-    expect(blockedTablesFor(new Set(["cutplan", "capacity"]))).toEqual(["CutPlan", "CutPlanLine", "CapItem", "CapStep", "CapLabour", "CapScenario"]);
+    expect(blockedTablesFor(new Set(["capacity"]))).toEqual(["CapItem", "CapStep", "CapLabour", "CapScenario"]);
   });
   it("closes the Closing page's rows and notes with its screen", () => {
     const blocked = blockedTablesFor(new Set(["closeout"]));

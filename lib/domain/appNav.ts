@@ -10,12 +10,11 @@
 // draws it — the sidebar, the drawer, the bottom bar, the top bar, the search.
 
 import { PRODUCT_LINES, hrefWithLine, type ProductLine } from "./lines";
-import { PLAN_LIBRARY_PAGE, PLANNER_PAGE, plannerHref } from "./planning";
 import type { SearchPage } from "./globalSearch";
 
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
-  | "dashboard" | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
+  | "dashboard" | "planning" | "orders" | "capacity"
   | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "machineOutput" | "mtr" | "quality" | "management"
   | "attendance" | "stops"
   | "admin" | "plant" | "library" | "database" | "users" | "history";
@@ -71,15 +70,15 @@ export interface NavAccess {
   perms: readonly string[];
 }
 
-/** The address on screen: its path, its query (the planner's page in the
- *  frame is its ?p=, the Shifts page's view its ?view=) and the line. */
+/** The address on screen: its path, its query (the Shifts page's view is its ?view=) and the line. */
 export interface NavLocation {
   pathname: string;
   search?: string | null;
   line: ProductLine;
 }
 
-const NEW_PLAN = "/planning/new/";
+/** The Planning library (Setup): the BoM tables and the factory settings the engine reads, and the parts maps. */
+const PLAN_LIBRARY_PAGE = "/admin/library";
 
 /** A screen of a menu entry that holds two: the entry is one line of the menu, and the screens switch between them
  *  on the screen itself (components/ViewTabs). Each keeps its own address (Beda 15-12). */
@@ -127,19 +126,12 @@ function page(d: PageDraft): NavPage | null {
 export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   const under = (base: string) => at.pathname === base || at.pathname.startsWith(`${base}/`);
   const query = new URLSearchParams(at.search ?? "");
-  const planning = a.canSee(PLANNER_PAGE);
-  const framed = under(PLANNER_PAGE);
 
-  // ---- Planning: the plan's way — the week's plan imported, a plan built, the accepted one on the machines
+  // ---- Planning: the orders and the week's plan imported, and what the plant can make (the cutting planner is a
+  // separate application since 15-12, ADR 0110: no entry here)
   const planningPages = [
     page({ id: "orders", href: "/orders", label: "Orders", icon: "orders", title: "The plan orders (read only) and the weekly plan's import",
-      open: a.isAdmin && a.canSee("/orders"), on: under("/orders"), search: [{ href: "/orders", label: "Orders Registry" }] }),
-    page({ id: "plans", href: plannerHref("/planning/"), label: "Plans", icon: "plans", main: true, title: "Every cutting plan, and a new one",
-      open: planning, on: framed,
-      search: [{ href: plannerHref("/planning/"), label: "Plans" }, { href: plannerHref(NEW_PLAN), label: "New plan" },
-        { href: plannerHref(`${NEW_PLAN}?method=manual`), label: "Manual plan" }, { href: plannerHref("/planning/free-nest/"), label: "Free nesting" }] }),
-    page({ id: "cutplan", href: "/cutplan", label: "Machine plan", icon: "machinePlan", title: "The accepted plan on the machines, ticked as it is cut",
-      open: a.canSee("/cutplan"), on: under("/cutplan") }),
+      open: a.isAdmin && a.canSee("/orders"), on: under("/orders"), main: true, search: [{ href: "/orders", label: "Orders Registry" }] }),
     page({ id: "capacity", href: "/capacity", label: "Capacity", icon: "capacity", title: "What each stage can make a day, the bottleneck, and orders loaded before promising",
       open: a.canSee("/capacity"), on: under("/capacity") }),
   ];
@@ -190,7 +182,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
       { href: "/admin/plant", label: "Machines", full: "Plant Setup", icon: "plant", title: "Places, work centres and machines, and what a shift is worth", open: adminOpen("/admin/plant", "plant.manage"), on: under("/admin/plant") },
     ] }),
     page({ id: "library", label: "Planning library", icon: "library", views: [
-      { href: PLAN_LIBRARY_PAGE, label: "Library", full: "Planning library", icon: "library", title: "The tables every plan is built from, and the parts maps (ADR 0043)", open: a.canSee(PLAN_LIBRARY_PAGE), on: under(PLAN_LIBRARY_PAGE) },
+      { href: PLAN_LIBRARY_PAGE, label: "Library", full: "Planning library", icon: "library", title: "The BoM tables, the factory settings the engine reads, and the parts maps (ADR 0043, ADR 0083)", open: a.canSee(PLAN_LIBRARY_PAGE), on: under(PLAN_LIBRARY_PAGE) },
     ] }),
     page({ id: "users", label: "Users", icon: "users", views: [
       { href: "/admin/users", label: "Accounts", full: "Users & Permissions", icon: "users", title: "Accounts, passwords & what each can edit", open: a.isOwner, on: under("/admin/users") },

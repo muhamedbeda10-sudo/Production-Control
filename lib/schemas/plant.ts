@@ -41,18 +41,8 @@ export const saveMachineSchema = z.object({
   workCenterId: optionalId,
   code: formText(100),
   name: typed(200, "name"),
-  planCode: typed(100, "plan code"),
-  thkMinMm: formText(20),
-  thkMaxMm: formText(20),
-  cutSpeedPct: formText(20),
-  handlingMinPerSheet: formText(20),
   lines,
   sortOrder,
   note: typed(500, "note"),
-  // its rate as the plant states it (ADR 0043: Plant setup is the one capacity source; the planner reads it)
-  rate: typed(100, "rate"),
-  rateUnit: typed(200, "rate unit"),
-  rateSource: typed(300, "rate source"),
-  rateConfidence: typed(100, "rate confidence"),
 });
 export const setMachineActiveSchema = z.object({ id: id("Invalid machine."), active });

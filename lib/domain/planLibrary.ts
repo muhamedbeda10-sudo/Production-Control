@@ -1,16 +1,13 @@
-// The planning library's tables (ADR 0043, #418): transformer models, their cut parts and gaps, the sheet cut
-// minutes by thickness, each laser's cut parameters (#493, ADR 0057) and the fin machine's rate by kVA. They live in the app's database. The planner reads them
-// back as its library CSVs (`GET /api/planning/library`), cell for cell as the files were, so its engine is untouched.
-// Beside them the factory's settings the engine reads (ADR 0083, #629: once the sheet's Lists tab): departments and the
-// papers they send, paper machine names, line targets, components, MTR items, paper BoM corrections, routing (#762). No planner file
-// (`file` null), the same editor, review and Change history.
-// Each table is described once here: the file, its columns in the file's order, the field each is kept in, and how a
-// cell reads and is written. Import, export, the checks and the screen all read these specs.
-import { csvCell, parseCsv } from "./csv";
-import { SHOP_LINES } from "./lines";
+// The planning library's tables (ADR 0043, #418): the transformer models (BoMs), their cut parts and gaps, and the fin
+// machine's rate by kVA, kept in the app's database. The parts maps link and seed from the cut parts, the papers' words
+// read the BoMs, Capacity reads the fin rates. The cutting planner is a separate application with its own copy (ADR 0110):
+// nothing here is sent to it. Beside them the factory's settings the engine reads (ADR 0083, #629: once the sheet's Lists
+// tab): departments and the papers they send, paper machine names, line targets, components, MTR items, paper BoM
+// corrections, routing (#762). One editor, review and Change history for both groups (`groupOf`).
+// Each table is described once here: its columns in order, the field each is kept in, and how a cell reads and is
+// written. The checks and the screen read these specs.
 import { RECORD_STAGES, ROUTING_LINES } from "./rules/routing";
-
-export { parseCsv };
+import { SHOP_LINES } from "./lines";
 
 /** How a cell is kept and written back:
  *  - `text`: as typed;
@@ -21,7 +18,7 @@ export { parseCsv };
 export type LibCellKind = "text" | "int" | "float" | "num" | "bool";
 
 export interface LibColumn {
-  /** The header in the planner's file. */
+  /** The column's header, as the screen and the API name it (the library file's, ADR 0043). */
   header: string;
   /** The field in the app's table ("<relation>.name" for a `ref` cell). */
   field: string;
@@ -30,7 +27,7 @@ export interface LibColumn {
   required?: boolean;
   /** The smallest value a number may take. */
   min?: number;
-  /** The only texts the cell may hold (the planner reads them as written and would drop a row with any other). */
+  /** The only texts the cell may hold (any other is refused). */
   oneOf?: readonly string[];
   /** A blank cell kept as this text (a column that holds no null), not as null. */
   blank?: string;
@@ -39,19 +36,19 @@ export interface LibColumn {
   ref?: LibTableId;
 }
 
-export type LibTableId = "models" | "parts" | "gaps" | "laserParams" | "finRates"
+export type LibTableId = "models" | "parts" | "gaps" | "finRates"
   | "depts" | "deptPapers" | "paperMachines" | "lineTargets" | "components" | "mtrItems" | "bomRoutes" | "routing";
 
-/** The two groups of tables: the planner's files, and the factory's settings the engine reads (ADR 0083). */
-export type LibGroup = "planner" | "settings";
+/** The two groups of tables: the BoM tables, and the factory's settings the engine reads (ADR 0083). */
+export type LibGroup = "bom" | "settings";
 
 export interface LibTableSpec {
   id: LibTableId;
   title: string;
-  /** The planner's file, under its library root; null: a factory setting the engine reads, no file (`groupOf`). */
-  file: string | null;
+  /** The BoM tables, or a factory setting the engine reads (`groupOf`). */
+  group: LibGroup;
   /** The Prisma model. */
-  model: "LibModel" | "LibCutPart" | "LibGap" | "LibLaserCutParam" | "LibFinRate"
+  model: "LibModel" | "LibCutPart" | "LibGap" | "LibFinRate"
     | "PlantDept" | "PlantDeptPaper" | "PaperMachine" | "LineTarget" | "LibComponent" | "LibMtrItem" | "LibBomRoute" | "LibRouting";
   /** The field that keeps the rows' order, a new row last (null: the order they were added in). */
   order: "ord" | "sortOrder" | null;
@@ -59,8 +56,6 @@ export interface LibTableSpec {
   key: string | null;
   /** The fields that together name a row when no one field does: two rows may not hold the same values in them. */
   unique?: readonly string[];
-  /** The field that holds a machine's plan code (Plant setup): a row naming none is warned of. */
-  machineField?: string;
   /** Read one model (BoM) at a time on the screen: its rows name one (`modelId`). */
   byModel?: boolean;
   /** The field of a `oneOf` column the screen picks the rows by (Routing: its plan line). */
@@ -79,10 +74,6 @@ export const MTR_PAIR_PARTS = ["HV", "LV"] as const;
 /** A yes / no cell (`bool`), as it is written. */
 export const BOOL_CELLS = ["yes", "no"] as const;
 
-/** The material classes a laser's parameters are kept by (the planner's `cut_time.py`): stainless has its own rows,
- *  every other material reads the carbon steel ones (Beda 12-12). */
-export const LASER_MATERIALS = ["Carbon", "Stainless"] as const;
-
 const t = (header: string, field: string, required = false): LibColumn => ({ header, field, kind: "text", required });
 const yes = (header: string, field: string): LibColumn => ({ header, field, kind: "bool", required: true, oneOf: BOOL_CELLS });
 const n = (header: string, field: string, kind: "int" | "float" | "num", required = false, min = 0): LibColumn => ({ header, field, kind, required, min });
@@ -90,11 +81,11 @@ const n = (header: string, field: string, kind: "int" | "float" | "num", require
 export const LIB_TABLES: readonly LibTableSpec[] = [
   {
     // the three columns the build reads (#774): the BoM, its kVA (the fin machine's rate band), its status (the plan's BOM status, release item 7)
-    id: "models", title: "Models (BOM)", file: "10_TX_Library/tx_models.csv", model: "LibModel", key: "modelId", order: "ord",
+    id: "models", title: "Models (BOM)", group: "bom", model: "LibModel", key: "modelId", order: "ord",
     columns: [t("model_id", "modelId", true), n("kva", "kva", "float"), t("status", "status")],
   },
   {
-    id: "parts", title: "Cut parts", file: "10_TX_Library/tx_cut_parts.csv", model: "LibCutPart", order: "ord", key: "partId", byModel: true,
+    id: "parts", title: "Cut parts", group: "bom", model: "LibCutPart", order: "ord", key: "partId", byModel: true,
     columns: [
       t("part_id", "partId", true), t("model_id", "modelId", true), { ...t("plan_group", "planGroup", true), oneOf: PLAN_GROUPS }, t("design_code", "designCode"),
       t("assembly", "assembly"), t("part_name", "partName", true), t("size_text", "sizeText"), n("thk_mm", "thkMm", "float"),
@@ -104,67 +95,58 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     ],
   },
   {
-    id: "gaps", title: "Gaps", file: "10_TX_Library/tx_gaps.csv", model: "LibGap", order: "ord", key: null, byModel: true,
+    id: "gaps", title: "Gaps", group: "bom", model: "LibGap", order: "ord", key: null, byModel: true,
     columns: [
       t("BOM (model)", "modelId", true), t("fb", "fb"), t("assembly", "assembly"), t("issue", "issue", true), t("need", "need"),
       n("sheets_in_ERP", "sheetsInErp", "float"),
     ],
   },
   {
-    id: "laserParams", title: "Laser cut parameters", file: "02_Machines/laser_cut_params.csv", model: "LibLaserCutParam", order: "ord", key: null,
-    unique: ["machineCode", "material", "thkMm"], machineField: "machineCode",
-    columns: [
-      t("machine_id", "machineCode", true), { ...t("material", "material", true), oneOf: LASER_MATERIALS }, { ...n("thk_mm", "thkMm", "num", true), min: 0.1 },
-      { ...n("cut_speed_mm_s", "cutSpeedMmS", "num", true), min: 0.1 }, n("pierce_s", "pierceS", "num"), t("source", "source"),
-      t("confidence", "confidence"),
-    ],
-  },
-  {
-    id: "finRates", title: "Fin machine capacity", file: "02_Machines/fin_capacity.csv", model: "LibFinRate", order: "ord", key: "bandId",
+    id: "finRates", title: "Fin machine capacity", group: "bom", model: "LibFinRate", order: "ord", key: "bandId",
     columns: [
       t("band_id", "bandId", true), n("kva_min", "kvaMin", "int", true), n("kva_max_excl", "kvaMaxExcl", "int"),
       { ...n("units_per_day", "unitsPerDay", "int", true), min: 1 }, t("unit", "unit"), t("source", "source"),
       t("confidence", "confidence"), t("notes", "notes"),
     ],
   },
-  // the factory's settings the engine reads (ADR 0083): no planner file
+  // the factory's settings the engine reads (ADR 0083)
   {
-    id: "depts", title: "Departments", file: null, model: "PlantDept", key: null, unique: ["name"], order: "sortOrder",
+    id: "depts", title: "Departments", group: "settings", model: "PlantDept", key: null, unique: ["name"], order: "sortOrder",
     columns: [t("Department", "name", true), { ...t("Attendance area", "area"), oneOf: SHOP_LINES, blank: "" }],
   },
   {
-    id: "deptPapers", title: "Expected papers", file: null, model: "PlantDeptPaper", key: null, unique: ["deptId", "line"], order: "sortOrder",
+    id: "deptPapers", title: "Expected papers", group: "settings", model: "PlantDeptPaper", key: null, unique: ["deptId", "line"], order: "sortOrder",
     columns: [
       { ...t("Department", "dept.name", true), ref: "depts" },
       { ...t("Plan line", "line", true), oneOf: SETTING_LINES }, yes("Day paper", "dayPaper"), yes("Night paper", "nightPaper"),
     ],
   },
   {
-    id: "paperMachines", title: "Paper machine names", file: null, model: "PaperMachine", key: null, unique: ["name"], order: "sortOrder",
+    id: "paperMachines", title: "Paper machine names", group: "settings", model: "PaperMachine", key: null, unique: ["name"], order: "sortOrder",
     columns: [t("Machine as papers write it", "name", true)],
   },
   {
-    id: "lineTargets", title: "Line targets", file: null, model: "LineTarget", key: "line", order: "sortOrder",
+    id: "lineTargets", title: "Line targets", group: "settings", model: "LineTarget", key: "line", order: "sortOrder",
     columns: [{ ...t("Plan line", "line", true), oneOf: SETTING_LINES }, n("Units a day", "perDay", "num")],
   },
   {
-    id: "components", title: "Components", file: null, model: "LibComponent", key: null, unique: ["line", "name"], order: "sortOrder",
+    id: "components", title: "Components", group: "settings", model: "LibComponent", key: null, unique: ["line", "name"], order: "sortOrder",
     columns: [{ ...t("Plan line", "line", true), oneOf: SETTING_LINES }, t("Component", "name", true), n("Pieces per unit", "perUnit", "num")],
   },
   {
-    id: "mtrItems", title: "MTR items", file: null, model: "LibMtrItem", key: null, unique: ["item"], order: "sortOrder",
+    id: "mtrItems", title: "MTR items", group: "settings", model: "LibMtrItem", key: null, unique: ["item"], order: "sortOrder",
     // ADR 0108: 'Accessory' = no plan component (kept apart from the names not mapped); a pair part (HV, LV …) = the
     // items of one component that make a unit together (an HV + an LV cable box = one Cable Box)
     columns: [t("MTR item", "item", true), t("Component (Accessory = none)", "component", true), { ...t("Pair part (blank = whole)", "setPart"), oneOf: MTR_PAIR_PARTS, blank: "" }],
   },
   {
-    id: "bomRoutes", title: "Paper BoM corrections", file: null, model: "LibBomRoute", key: null, unique: ["bom", "component", "mo"], order: null,
+    id: "bomRoutes", title: "Paper BoM corrections", group: "settings", model: "LibBomRoute", key: null, unique: ["bom", "component", "mo"], order: null,
     columns: [t("BoM on the paper", "bom", true), t("Component", "component", true), t("MO", "mo", true), { ...t("Decided", "decided"), blank: "" }],
   },
   {
     // Routing (#762): the engine reads each component's stages, its finishing stage and its press from here; a paper
     // off its part's route is flagged (lib/domain/rules/routing.ts)
-    id: "routing", title: "Routing", file: null, model: "LibRouting", key: null, unique: ["line", "component", "partNo", "step"], order: null, pickBy: "line",
+    id: "routing", title: "Routing", group: "settings", model: "LibRouting", key: null, unique: ["line", "component", "partNo", "step"], order: null, pickBy: "line",
     columns: [
       { ...t("Plan line", "line", true), oneOf: ROUTING_LINES }, t("Component", "component", true), n("Parts # (0 = the whole component)", "partNo", "int", true, 0),
       n("Step", "step", "int", true, 1), { ...t("Stage", "stage", true), oneOf: RECORD_STAGES }, { ...t("Machines (as papers write them)", "machines"), blank: "" },
@@ -175,13 +157,10 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
 
 export const libTable = (id: string): LibTableSpec | undefined => LIB_TABLES.find((s) => s.id === id);
 
-/** A table's group: a planner file, or a factory setting the engine reads (no file). */
-export const groupOf = (s: LibTableSpec): LibGroup => (s.file ? "planner" : "settings");
+/** A table's group: a BoM table, or a factory setting the engine reads. */
+export const groupOf = (s: LibTableSpec): LibGroup => s.group;
 /** The relation a `ref` cell is read through ("dept" of "dept.name"). */
 export const relOf = (c: LibColumn): string => c.field.split(".")[0];
-
-/** The tables the planner reads as its library files (GET /api/planning/library). */
-export const PLANNER_FILES = LIB_TABLES.filter((s): s is LibTableSpec & { file: string } => s.file !== null);
 
 /** A row as the app keeps it: a field's value (a number, a text or null for a blank cell). */
 export type LibRow = Record<string, unknown>;
@@ -244,50 +223,6 @@ export function rowOfCells(spec: LibTableSpec, cells: readonly string[]): { row:
     else put(row, c.field, got.value);
   });
   return Object.keys(issues).length ? { issues } : { row };
-}
-
-/** The table's rows as the planner's file: the header line, then a line a row, each ending in "\n". */
-export function toCsv(spec: LibTableSpec, rows: readonly LibRow[]): string {
-  const lines = [spec.columns.map((c) => csvCell(c.header)).join(",")];
-  for (const r of rows) lines.push(spec.columns.map((c) => csvCell(writeCell(c, get(r, c.field)))).join(","));
-  return lines.join("\n") + "\n";
-}
-
-export interface LibIssue { row: number; message: string }
-
-/** The text two rows share when they hold the same values in these fields (a number by its value: 5 and 5.0 are one). */
-const sameRowKey = (fields: readonly string[], row: LibRow): string =>
-  fields.map((f) => (typeof row[f] === "string" ? row[f] : String(Number(row[f])))).join("\u0000");
-
-/** The file's rows as the app keeps them, each checked; `ord` keeps the file's order. A header that is not the table's,
- *  a cell not of its kind, a missing required cell or a repeated key is an issue (the import refuses then). */
-export function fromCsv(spec: LibTableSpec, text: string): { rows: LibRow[]; issues: LibIssue[] } {
-  const [head, ...body] = parseCsv(text);
-  const issues: LibIssue[] = [];
-  const want = spec.columns.map((c) => c.header);
-  if (!head || head.join(",") !== want.join(",")) {
-    return { rows: [], issues: [{ row: 0, message: `the header is not ${spec.file}'s: expected ${want.join(", ")}` }] };
-  }
-  const rows: LibRow[] = [];
-  const keys = new Set<string>();
-  body.forEach((cells, i) => {
-    const rowNo = i + 2;
-    if (cells.length !== want.length) { issues.push({ row: rowNo, message: `${cells.length} cells, the header has ${want.length}` }); return; }
-    const r: LibRow = { ord: i + 1 };
-    spec.columns.forEach((c, j) => {
-      const got = readCell(c, cells[j]);
-      if ("error" in got) issues.push({ row: rowNo, message: got.error });
-      else put(r, c.field, got.value);
-    });
-    const named = spec.key ? [spec.key] : spec.unique;
-    if (named) {
-      const k = sameRowKey(named, r);
-      if (keys.has(k)) issues.push({ row: rowNo, message: `${named.join(" + ")} ${named.map((f) => r[f]).join(" ")} is repeated` });
-      keys.add(k);
-    }
-    rows.push(r);
-  });
-  return { rows, issues };
 }
 
 /** The table's fields as the database keeps them: `ord`, then each column's field (a `ref` cell under its relation). */

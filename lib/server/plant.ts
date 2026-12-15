@@ -1,10 +1,9 @@
 import "server-only";
-import type { Machine, Prisma } from "@prisma/client";
 import type { z } from "zod";
 import { prisma } from "@/lib/db";
-import { deptMoveRefusal, machineRefusal, normalizePlantCode, readHandlingMin, readPlanCode, readSpeedPct, readThickness } from "@/lib/domain/plant";
+import { deptMoveRefusal, machineRefusal, normalizePlantCode } from "@/lib/domain/plant";
 import type { saveMachineSchema } from "@/lib/schemas/plant";
-import { UserError, isUniqueViolation, uniqueViolationTarget } from "@/lib/server/errors";
+import { UserError, isUniqueViolation } from "@/lib/server/errors";
 
 // Plant setup's read: every place, its work centres and their machines.
 // Inactive rows are read too — the screen shows them dimmed, to bring back.
@@ -16,20 +15,8 @@ export interface MachineDTO {
   dept: string;
   center: string;
   workCenterId: number | null;
-  planCode: string | null;
-  thkMinMm: number | null;
-  thkMaxMm: number | null;
-  /** Its cutting speed setting, % of the parameter speed (null = 100; #493). */
-  cutSpeedPct: number | null;
-  /** Its minutes to handle one 1220 x 2440 sheet (null = none; #526, ADR 0068). */
-  handlingMinPerSheet: number | null;
   productLines: string;
   note: string | null;
-  /** Its rate as the plant states it ("45-50") and in what, where from, how sure (ADR 0043; the planner reads it). */
-  rate: string | null;
-  rateUnit: string | null;
-  rateSource: string | null;
-  rateConfidence: string | null;
   active: boolean;
   sortOrder: number;
 }
@@ -70,9 +57,8 @@ export async function getPlant(): Promise<PlantData> {
     sites: sites.map((s) => ({ id: s.id, code: s.code, name: s.name, active: s.active, sortOrder: s.sortOrder })),
     centers: centers.map((c) => ({ id: c.id, code: c.code, name: c.name, siteId: c.siteId, dept: c.dept, center: c.center, productLines: c.productLines, active: c.active, sortOrder: c.sortOrder })),
     machines: machines.map((m) => ({
-      id: m.id, code: m.code, name: m.name, dept: m.dept, center: m.center, workCenterId: m.workCenterId, planCode: m.planCode,
-      thkMinMm: m.thkMinMm, thkMaxMm: m.thkMaxMm, cutSpeedPct: m.cutSpeedPct, handlingMinPerSheet: m.handlingMinPerSheet, productLines: m.productLines, note: m.note, active: m.active, sortOrder: m.sortOrder,
-      rate: m.rate, rateUnit: m.rateUnit, rateSource: m.rateSource, rateConfidence: m.rateConfidence,
+      id: m.id, code: m.code, name: m.name, dept: m.dept, center: m.center, workCenterId: m.workCenterId,
+      productLines: m.productLines, note: m.note, active: m.active, sortOrder: m.sortOrder,
     })),
   };
 }
@@ -88,15 +74,15 @@ export async function machineRecordCount(id: number): Promise<number> {
   return downtime + queue + sheets + jobs;
 }
 
-// ---- the machine's save (Plant setup's form, and the assistant's laser times card, ADR 0068) ----
+// ---- the machine's save (Plant setup's form) ----
 
-/** A save that hit a code (or a plan code) another row already has: said by what was saved. */
+/** A save that hit a code another row already has: said by what was saved. */
 export async function noDuplicate<T>(what: string, save: () => Promise<T>): Promise<T> {
   try {
     return await save();
   } catch (e) {
     if (!isUniqueViolation(e)) throw e;
-    throw new UserError(uniqueViolationTarget(e).some((c) => c.includes("planCode")) ? "Another machine already has this plan code." : `Another ${what} already has this code.`, "conflict");
+    throw new UserError(`Another ${what} already has this code.`, "conflict");
   }
 }
 
@@ -106,16 +92,6 @@ const isNotFound = (e: unknown) => typeof e === "object" && e !== null && (e as 
 
 export type MachineInput = z.output<typeof saveMachineSchema>;
 
-/** A machine as Plant setup's form sends it back unchanged: what a change of one of its figures starts from. */
-export const machineInputOf = (m: Machine): MachineInput => {
-  const t = (v: number | null) => (v === null ? "" : String(v));
-  return {
-    id: m.id, workCenterId: m.workCenterId, code: m.code, name: m.name, planCode: m.planCode ?? "", thkMinMm: t(m.thkMinMm), thkMaxMm: t(m.thkMaxMm),
-    cutSpeedPct: t(m.cutSpeedPct), handlingMinPerSheet: t(m.handlingMinPerSheet), lines: m.productLines, sortOrder: m.sortOrder, note: m.note ?? "",
-    rate: m.rate ?? "", rateUnit: m.rateUnit ?? "", rateSource: m.rateSource ?? "", rateConfidence: m.rateConfidence ?? "",
-  };
-};
-
 /** Plant setup's save of a machine, checked as its form is: a new one, or a change of one (`ifUpdatedAt`: only while it
  *  is as it was read, else a "stale" refusal). Every change in Change history (the audit trigger on Machine). */
 export async function saveMachineRecord(input: MachineInput, ifUpdatedAt?: Date): Promise<void> {
@@ -123,11 +99,6 @@ export async function saveMachineRecord(input: MachineInput, ifUpdatedAt?: Date)
   const fields = {
     code: normalizePlantCode(input.code),
     name: input.name,
-    planCode: readPlanCode(input.planCode),
-    thkMinMm: readThickness(input.thkMinMm),
-    thkMaxMm: readThickness(input.thkMaxMm),
-    cutSpeedPct: readSpeedPct(input.cutSpeedPct),
-    handlingMinPerSheet: readHandlingMin(input.handlingMinPerSheet),
     lines: input.lines,
   };
   const why = machineRefusal(fields);
@@ -137,9 +108,7 @@ export async function saveMachineRecord(input: MachineInput, ifUpdatedAt?: Date)
   if (!center) throw GONE("work centre");
 
   const data = {
-    code: fields.code, name: fields.name, planCode: fields.planCode || null, thkMinMm: fields.thkMinMm, thkMaxMm: fields.thkMaxMm,
-    cutSpeedPct: fields.cutSpeedPct, handlingMinPerSheet: fields.handlingMinPerSheet, productLines: fields.lines, note: input.note || null, sortOrder, workCenterId, dept: center.dept, center: center.center,
-    rate: input.rate || null, rateUnit: input.rateUnit || null, rateSource: input.rateSource || null, rateConfidence: input.rateConfidence || null,
+    code: fields.code, name: fields.name, productLines: fields.lines, note: input.note || null, sortOrder, workCenterId, dept: center.dept, center: center.center,
   };
   if (id) {
     const before = await prisma.machine.findUnique({ where: { id } });
@@ -153,10 +122,4 @@ export async function saveMachineRecord(input: MachineInput, ifUpdatedAt?: Date)
   } else {
     await noDuplicate("machine", () => prisma.machine.create({ data }));
   }
-}
-
-/** The plant's lasers: the machines whose plan code has cut parameters in the Planning library (#526), by plan code. */
-export async function laserMachines<S extends Prisma.MachineSelect>(select: S): Promise<Prisma.MachineGetPayload<{ select: S }>[]> {
-  const codes = await prisma.libLaserCutParam.findMany({ distinct: ["machineCode"], select: { machineCode: true } });
-  return prisma.machine.findMany({ where: { planCode: { in: codes.map((c) => c.machineCode) } }, select, orderBy: { planCode: "asc" } }) as Promise<Prisma.MachineGetPayload<{ select: S }>[]>;
 }

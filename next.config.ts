@@ -53,11 +53,6 @@ const nextConfig: NextConfig = {
   // the printed daily report is gone; a bookmark to it opens the app.
   // The Material dashboard is gone too: a bookmark to it opens the screen it
   // read. Consumables is gone altogether (24 Nov 2026): its bookmarks open the app.
-  // Next's own trailing-slash redirect is off: the planner under /planning/
-  // (lib/domain/planning.ts) serves its pages WITH the slash, and Next would
-  // bounce /planning/plans/ to /planning/plans and back. proxy.ts strips the
-  // slash for this app's own pages, as Next did.
-  skipTrailingSlashRedirect: true,
   async redirects() {
     return [
       { source: "/consumables", destination: "/", permanent: true },
@@ -74,6 +69,10 @@ const nextConfig: NextConfig = {
       { source: "/import", destination: "/orders", permanent: false },
       // Feature flags left the app (Beda 15-12): switched on the API's card; the owner's screens are Users
       { source: "/admin/flags", destination: "/admin/users", permanent: false },
+      // the planner is a separate application since 15-12 (ADR 0110): its old addresses here, and the Machine plan, open the app
+      { source: "/planner", destination: "/", permanent: false },
+      { source: "/planning/:path*", destination: "/", permanent: false },
+      { source: "/cutplan", destination: "/", permanent: false },
       // the Daily log (Record, Opening, Entries, Report) left the app (Beda 09-12 16:04, D210): recording is Read papers
       // on the Plan Tracker; its records stay in the database
       { source: "/handover/:path*", destination: "/tracker", permanent: false },
@@ -114,14 +113,6 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; form-action 'self'" },
-        ],
-      },
-      {
-        // Planning alone opens in a frame, on this app's own /planner page (the last match wins)
-        source: "/planning/:path*",
-        headers: [
-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
-          { key: "Content-Security-Policy", value: `frame-ancestors 'self'; ${CSP_BASE}` },
         ],
       },
     ];

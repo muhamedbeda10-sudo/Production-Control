@@ -21,7 +21,6 @@
     "test:run": "vitest run",
     "ai:schema": "tsx scripts/gen-ai-schema.ts",
     "access:doc": "tsx scripts/gen-access-doc.ts",
-    "planner:copy": "node scripts/planner-copy.mjs",
     "generate": "tsx scripts/gen-ai-schema.ts",
     "check:premerge": "node scripts/premerge.mjs",
     "db:reset": "node scripts/local-db-only.mjs && prisma migrate reset --force"

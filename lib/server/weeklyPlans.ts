@@ -5,7 +5,7 @@ import { weeklyPlansOf, type WeeklyPlan } from "@/lib/tracking/weeklyRows";
 import { trackingInputs } from "./tracking";
 
 // The TR weekly plans the app imported, read back from the engine's Weekly Plan rows: their one store (ADR 0084). The
-// Orders registry, the planner's feed, Trace and the plan picks read them here; nothing writes a plan anywhere else.
+// Orders registry, Trace and the plan picks read them here; nothing writes a plan anywhere else.
 
 const made = new WeakMap<Grid, WeeklyPlan[]>();
 

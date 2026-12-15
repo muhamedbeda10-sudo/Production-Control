@@ -2,21 +2,17 @@
 // on it, each with the fix the assistant can put on a card (ADR 0061: the parts maps' and the Planning library's own
 // changes). It adds no rule: every finding is one an existing rule already makes, read over the active BoMs at once —
 // a map line the parts maps' own check refuses (mapLineIssues), a TR line's link to the library's cut parts (#391:
-// libraryLinks), a BoM with no map (ADR 0015: its papers make no units) or no cut parts (ADR 0053: the plan cuts none of
-// it), a laser part with no thickness or one no active laser cuts (ADR 0054: the plan's release check fails on it).
-// Pure: the server (lib/server/bomPartsCheck.ts) hands it the maps, the library and Plant setup's lasers.
+// libraryLinks), a BoM with no map (ADR 0015: its papers make no units) or no cut parts (its map can be neither seeded
+// nor linked). Pure: the server (lib/server/bomPartsCheck.ts) hands it the maps and the library.
 import type { ProductLine } from "@/lib/domain/lines";
 import { round3 } from "@/lib/domain/material";
 import { partsMapHref } from "@/lib/domain/links";
-import { componentOfAssembly, groupIssues, libraryLinks, libraryOfModel, linkedPart, mapLineIssues, norm, PMAP_LINES, takePartNo, type LibraryPart, type MapLineFields } from "./partsMap";
+import { componentOfAssembly, groupIssues, libraryLinks, libraryOfModel, mapLineIssues, norm, PMAP_LINES, takePartNo, type LibraryPart, type MapLineFields } from "./partsMap";
 
 /** What a finding is. */
 export type PartsIssueKind =
   | "noMap" // an active BoM whose papers find no map lines (no units made)
-  | "noCutParts" // a TR BoM with no cut parts in the library's cut set (the plan cuts none of it)
-  | "noThickness" // a laser cut part with no thickness
-  | "thicknessNotCut" // a laser cut part no active laser's range holds
-  | "noActiveLaser" // Plant setup has lasers but none is on (the plan puts no laser part on a machine)
+  | "noCutParts" // a TR BoM with no cut parts in the library's cut set (its map can be neither seeded nor linked)
   | "lineInvalid" // a live map line the parts maps' own check refuses
   | "lineUnlinked" // a TR map line linked to no cut part
   | "unknownDrawing" // a TR map line naming a drawing the BoM's cut parts do not have
@@ -32,22 +28,14 @@ export interface PartsIssue {
   map?: string;
   kind: PartsIssueKind;
   what: string;
-  /** The suggested fix in words; `card` when the assistant can prepare it, none when it is Plant setup's or a person's. */
+  /** The suggested fix in words; `card` when the assistant can prepare it, none when it is a person's. */
   fix: string;
   card?: PartsFix;
 }
 
 /** A live map line as the check reads it. */
 export interface CheckLine { id: number; fields: Required<MapLineFields> }
-/** A laser in Plant setup: its plan code and the thickness range it cuts (an open end = null). */
-export interface LaserRange { code: string; thkMin: number | null; thkMax: number | null }
-
-/** A laser part of the library: its machine is a Bodor laser (the planner's parts_source.py LASER). */
-const isLaserPart = (p: LibraryPart) => norm(p.machine).startsWith("bodor laser");
-/** Whether one of the lasers cuts this thickness (the planner's machines.cuts, ADR 0054). */
-const anyCuts = (lasers: readonly LaserRange[], thk: number) => lasers.some((l) => (l.thkMin === null || thk >= l.thkMin) && (l.thkMax === null || thk <= l.thkMax));
 const label = (f: Pick<MapLineFields, "component" | "partNo" | "name">) => `${f.component} #${f.partNo ?? "?"} ${f.name}`.trim();
-const rangeWords = (l: LaserRange) => `${l.code} ${l.thkMin ?? 0}–${l.thkMax ?? "any"} mm`;
 
 /** The live lines' own check: what the parts maps' screen would refuse on each (a part # twice: the later line, which the
  *  engine keeps in place of the earlier one). */
@@ -58,17 +46,6 @@ function lineFindings(line: ProductLine, map: string, lines: readonly CheckLine[
     issues.push(...groupIssues(l.fields, component || l.fields.component, lines.filter((o) => o !== l).map((o) => o.fields)));
     if (issues.length) out.push({ map, kind: "lineInvalid", what: `${label(l.fields)}: ${issues.join(", ")}`, fix: "Correct the line, or void it if it is a copy.", card: { tool: "propose_parts_map_change", input: { kind: "edit", line, line_id: l.id } } });
     takePartNo(taken, l.fields);
-  }
-  return out;
-}
-
-/** A TR BoM's laser cut parts with no thickness or one no active laser cuts. */
-function libraryFindings(bom: string, lib: readonly LibraryPart[], lasers: readonly LaserRange[] | null): PartsIssue[] {
-  const out: PartsIssue[] = [];
-  for (const p of lib.filter(isLaserPart)) {
-    const { thk, name } = linkedPart(p), card: PartsFix = { tool: "propose_library_change", input: { table: "parts", key: String(p.part_id ?? "") } };
-    if (thk === null) out.push({ map: bom, kind: "noThickness", what: `${name} (${p.part_id ?? "?"}) has no thickness: the plan cannot put it on a laser or a sheet.`, fix: "Type its thickness (thk_mm) from the drawing.", card });
-    else if (lasers?.length && !anyCuts(lasers, thk)) out.push({ map: bom, kind: "thicknessNotCut", what: `${name} (${p.part_id ?? "?"}) is ${thk} mm: no active laser cuts it (${lasers.map(rangeWords).join(", ")}), so the plan's release check fails.`, fix: "Check its thickness on the drawing; if it is right, a laser's range in Plant setup (Thinnest / Thickest) must hold it.", card });
   }
   return out;
 }
@@ -116,12 +93,11 @@ function noMap(line: ProductLine, bom: string, cutParts: boolean): PartsIssue {
 /**
  * Every finding on a line's active BoMs. `boms`: the active BoMs (Trace's landing list) and whether their papers find a
  * map; `maps`: each map's live lines in the engine's order, by its model (lower case); `parts`: the line's parts list;
- * `library`: the TR BoMs' cut parts in the library (any rows: the cut set is taken here); `lasers`: the active lasers'
- * ranges (none: no laser part is cut; null: Plant setup has no laser, so no thickness is checked against a range).
+ * `library`: the TR BoMs' cut parts in the library (any rows: the cut set is taken here).
  */
 export function checkBomParts(a: {
   line: ProductLine; boms: readonly { bom: string; hasMap: boolean; fgs?: readonly string[] }[]; maps: ReadonlyMap<string, readonly CheckLine[]>;
-  parts: readonly string[]; library: readonly LibraryPart[]; lasers: readonly LaserRange[] | null;
+  parts: readonly string[]; library: readonly LibraryPart[];
 }): PartsIssue[] {
   const out: PartsIssue[] = [], boms = new Map(a.boms.map((b) => [norm(b.bom), b] as const));
   const linesOf = (map: string) => a.maps.get(norm(map)) ?? [];
@@ -140,16 +116,13 @@ export function checkBomParts(a: {
   }
   const byModel = new Map<string, LibraryPart[]>();
   for (const p of a.library) byModel.set(norm(p.model_id), [...(byModel.get(norm(p.model_id)) ?? []), p]);
-  let laserParts = false;
   for (const { bom, hasMap } of boms.values()) {
     const lib = libraryOfModel(byModel.get(norm(bom)) ?? [], bom), lines = linesOf(bom);
-    if (!lib.length) out.push({ map: bom, kind: "noCutParts", what: `${bom} has no cut parts in the Planning library's cut set: no cutting plan cuts it.`, fix: "Add its cut parts in Planning library › Cut parts (from its drawings)." });
+    if (!lib.length) out.push({ map: bom, kind: "noCutParts", what: `${bom} has no cut parts in the Planning library's cut set: its map can be neither seeded nor linked.`, fix: "Add its cut parts in Planning library › Cut parts (from its drawings)." });
     if (!hasMap) out.push(noMap("TR", bom, lib.length > 0));
-    out.push(...lineFindings("TR", bom, lines, a.parts), ...libraryFindings(bom, lib, a.lasers));
+    out.push(...lineFindings("TR", bom, lines, a.parts));
     if (lines.length && lib.length) out.push(...linkFindings(bom, lines, lib));
-    laserParts ||= lib.some(isLaserPart);
   }
-  if (laserParts && a.lasers?.length === 0) out.push({ kind: "noActiveLaser", what: "No laser is active in Plant setup: no plan can put these BoMs' laser parts on a machine.", fix: "Switch a laser on in Plant setup." });
   return out;
 }
 
@@ -162,22 +135,20 @@ export function countByKind(issues: readonly PartsIssue[]): Partial<Record<Parts
 
 /** Each kind as the Gaps tab names it (#714). */
 export const PARTS_ISSUE_LABEL: Record<PartsIssueKind, string> = {
-  noMap: "No parts map", noCutParts: "No cut parts", noThickness: "No thickness", thicknessNotCut: "Thickness no laser cuts",
-  noActiveLaser: "No active laser", lineInvalid: "Invalid map line", lineUnlinked: "Line not linked", unknownDrawing: "Unknown drawing",
+  noMap: "No parts map", noCutParts: "No cut parts", lineInvalid: "Invalid map line", lineUnlinked: "Line not linked", unknownDrawing: "Unknown drawing",
   partOnNoLine: "Cut part on no line", piecesDiffer: "Pieces differ",
 };
-/** Kinds that leave an open order's papers without units (or every laser part off the plan): critical; the rest need a look. */
-const CRITICAL = new Set<PartsIssueKind>(["noMap", "noActiveLaser"]);
+/** Kinds that leave an open order's papers without units: critical; the rest need a look. */
+const CRITICAL = new Set<PartsIssueKind>(["noMap"]);
 export const isCriticalPartsIssue = (i: Pick<PartsIssue, "kind">): boolean => CRITICAL.has(i.kind);
 
 /** A finding as the Gaps tab lists it: its label, weight and the screen that fixes it. */
 export interface PartsGap extends PartsIssue { label: string; critical: boolean; href: string }
-const LIBRARY_KINDS = new Set<PartsIssueKind>(["noCutParts", "noThickness", "thicknessNotCut"]);
+const LIBRARY_KINDS = new Set<PartsIssueKind>(["noCutParts"]);
 export function partsGapsOf(line: ProductLine, issues: readonly PartsIssue[]): PartsGap[] {
   return issues.map((i) => ({
     ...i, label: PARTS_ISSUE_LABEL[i.kind], critical: isCriticalPartsIssue(i),
-    href: i.kind === "noActiveLaser" ? "/admin/plant"
-      : LIBRARY_KINDS.has(i.kind) && i.map ? `/admin/library?${new URLSearchParams({ table: "parts", model: i.map })}`
+    href: LIBRARY_KINDS.has(i.kind) && i.map ? `/admin/library?${new URLSearchParams({ table: "parts", model: i.map })}`
       : partsMapHref(line, i.map),
   })).sort((a, b) => Number(b.critical) - Number(a.critical) || (a.map ?? "").localeCompare(b.map ?? ""));
 }

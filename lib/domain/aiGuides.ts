@@ -11,7 +11,7 @@
 
 /** The parts of the app the assistant's tools are grouped in. "core" tools
  *  are always at hand and have no guide of their own. */
-export const AI_DOMAINS = ["core", "planning", "planner", "floor", "records"] as const;
+export const AI_DOMAINS = ["core", "planning", "floor", "records"] as const;
 export type AiDomain = (typeof AI_DOMAINS)[number];
 
 /** The parts that have a guide, and what each guide covers — the words the
@@ -19,12 +19,10 @@ export type AiDomain = (typeof AI_DOMAINS)[number];
 export const AI_GUIDE_TOPICS: Readonly<Record<Exclude<AiDomain, "core">, string>> = {
   planning:
     "plant capacity (each stage's day, the bottleneck, loading orders and what-if orders over days), the monthly Plan Tracker's summary, orders, KPIs, the planning method (dispatch rules, load, input/output, the constraint, release, exceptions), the start-, end-of-day and weekly reviews",
-  planner:
-    "the cutting planner: its plan methods and its one way to nest, comparing the plan methods on the week's demand and picking the best, a week plan and one day of it, what-ifs (urgent order, machine down, material shortage), built plans, their capacity, nesting and actual cuts, the backlog",
   floor:
     "production (what was made per day, shift, machine and department, done against the plans, the delayed MOs), where each stage is recorded (Record papers), machine stops, shifts and attendance, workers, the Closing page (what waits to be closed on the ERP, kept by hand)",
   records:
-    "changing the app's data for the person: recording production and attendance they type, fixing, voiding or putting back recorded rows (the Log), a BoM's parts (its cut parts read off drawings, a PDF or a workbook sent with the question and saved on one card; the parts maps, seeded from the library or line by line) and the Planning library's tables (cut parts, models, gaps, cut times, laser parameters, fin rates)",
+    "changing the app's data for the person: recording production and attendance they type, fixing, voiding or putting back recorded rows (the Log), a BoM's parts (its cut parts read off drawings, a PDF or a workbook sent with the question and saved on one card; the parts maps, seeded from the library or line by line) and the Planning library's tables (cut parts, models, gaps, fin rates)",
 };
 
 export type AiGuideName = keyof typeof AI_GUIDE_TOPICS;
