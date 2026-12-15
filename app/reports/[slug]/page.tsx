@@ -1,3 +1,4 @@
+import { presetLinks } from "@/lib/domain/reports/presets";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type CSSProperties } from "react";
@@ -74,7 +75,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         {args.importedAt && <span className="text-xs text-muted" title="When the data last changed">Updated {formatDateTime(args.importedAt)}</span>}
         <ReportActions excelHref={`/api/reports/run/${slug}${query.size ? `?${query}` : ""}`} />
       </>}>
-        <ReportBar offers={offers} days={args.days} today={args.today} months={args.months} value={value} defaults={defaults} slicers={slicers} />
+        <ReportBar offers={offers} days={args.days} today={args.today} months={args.months} value={value} defaults={defaults} slicers={slicers} presets={presetLinks(spec, slug, args.today)} />
       </PageHead>
       {tabs}
       {spec.pages.length > 1 && (

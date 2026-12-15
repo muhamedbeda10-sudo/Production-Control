@@ -1,7 +1,7 @@
 import "server-only";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { formatDayShort } from "@/lib/domain/format";
-import { isoOf } from "@/lib/domain/dates";
+import { factoryDayISO, isoOf } from "@/lib/domain/dates";
 import { round1 } from "@/lib/domain/shifts";
 import { DOWNTIME_REASONS, stopsPareto } from "@/lib/domain/downtime";
 import { LINE_LABEL, PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
@@ -12,7 +12,10 @@ import { ENG, orderPartsOf } from "@/lib/tracking/engine";
 import { DAY_STEPS, DASH_STAGES, dashMonths, dashView, trackerStagePick, type DashLine } from "@/lib/tracking/dashboard";
 import { daysLateOf, managementReport, reasonOf, reportRows } from "@/lib/tracking/managementReport";
 import { kpiRows } from "@/lib/tracking/kpis";
-import { engineAssemblyReadiness, engineDelivery, extraWorkOf, logView, mtrPageView, noAttendanceOfDay, papersOfDay, reportFor } from "@/lib/server/tracking";
+import {
+  engineAssemblyReadiness, engineDelivery, engineDeliveryRisk, engineNotSupplied, engineStuckWork, engineWipAging, extraWorkOf, logView, machineOutputView, mtrPageView,
+  mtrReconcileView, noAttendanceOfDay, papersOfDay, reportFor,
+} from "@/lib/server/tracking";
 import { papersOfDayOf } from "@/lib/tracking/papersNudge";
 import { reportReadiness } from "@/lib/tracking/reportReadiness";
 import { prisma } from "@/lib/db";
@@ -20,6 +23,8 @@ import { stopHoursByWindow, stopHoursIn } from "@/lib/server/downtime";
 import { dashboardTrendOf } from "@/lib/server/dashboardTrend";
 import { kpisOf } from "@/lib/server/kpis";
 import { dataQuality } from "@/lib/server/dataQuality";
+import { machineOutput } from "@/lib/tracking/machineOutput";
+import type { ByLine } from "@/lib/tracking/watchList";
 
 // The report sources' loaders (ADR 0107, #802): each reads what the engine and the screens already compute (the
 // Dashboard's run, the Management report's rows, the KPIs, the Log, the MTR, the stops, Data quality) into flat rows
@@ -298,9 +303,86 @@ async function quality(a: SourceArgs): Promise<Row[]> {
   return (q?.issues ?? []).map((i) => ({ severity: i.severity, source: i.source, line: i.line, mo: i.mo, model: i.model, stage: i.stage, qty: i.qty, unit: i.unit, day: i.day, what: i.what, fix: i.fix, href: i.href }));
 }
 
+
+// ── the app's screens as sources (#832): each a flat read of the screen's own feed ─────────────────────────────────
+
+/** The Plan Tracker's MOs of the day's run (the plan month picked): the Parts window's blocks with their line. */
+async function moBlocks(a: SourceArgs) {
+  const run = await dayRun(a);
+  if (!run) return [];
+  return orderPartsOf(run.rep.out).filter((b) => !run.month || b.month === run.month).map((b) => ({ b, line: DASH_LINE[b.line as DashLine] ?? null }));
+}
+
+async function moStages(a: SourceArgs): Promise<Row[]> {
+  return (await moBlocks(a)).flatMap(({ b, line }) => b.components.flatMap((c) => c.stages.map((st) => ({
+    line, lineName: line ? lineName(line) : null, month: b.month, mo: b.mo, soi: b.soi || null, fg: b.fgBom, bom: b.bom || null, status: b.status, planned: b.plannedQty,
+    component: c.component, stage: st.stage || "All stages", plan: st.plan, done: st.done, left: st.left, progress: st.plan > 0 ? st.done / st.plan : null,
+    nextUnit: st.nextUnit, missing: st.parts.filter((x) => x.missing).length || null,
+  }))));
+}
+
+async function moParts(a: SourceArgs): Promise<Row[]> {
+  return (await moBlocks(a)).flatMap(({ b, line }) => b.components.flatMap((c) => c.stages.flatMap((st) => st.parts.map((x) => ({
+    line, lineName: line ? lineName(line) : null, month: b.month, mo: b.mo, fg: b.fgBom, status: b.status, component: c.component, stage: st.stage || "All stages",
+    partsNo: x.no, part: x.name, key: x.key ? "yes" : "", perUnit: x.perUnit, needed: x.needed, done: x.done, left: x.left, next: x.next, missing: x.missing ? "yes" : "",
+  })))));
+}
+
+/** A watch's orders of every line, with the line's name. */
+const watchRows = <T extends { line: ProductLine }>(byLine: ByLine<T> | undefined, row: (o: T) => Row): Row[] =>
+  !byLine ? [] : PRODUCT_LINES.flatMap((l) => byLine[l].map((o) => ({ line: o.line, lineName: lineName(o.line), ...row(o) })));
+
+async function atRisk(a: SourceArgs): Promise<Row[]> {
+  return watchRows((await engineDeliveryRisk(a.now))?.byLine, (o) => ({
+    mo: o.mo, planLine: o.lineLabel, product: o.product, planned: o.planned, done: o.done, remaining: o.remaining, due: o.due, projected: o.projected, daysAfterDue: o.daysAfterDue, href: o.href,
+  }));
+}
+
+async function stuckWork(a: SourceArgs): Promise<Row[]> {
+  return watchRows((await engineStuckWork(a.now))?.byLine, (o) => ({
+    mo: o.mo, bom: o.bom, required: o.required, complete: o.complete, remaining: o.remaining, lastPaper: o.lastPaper, waitsAt: o.waitsAt, onHold: o.onHold ? "yes" : "", href: o.href,
+  }));
+}
+
+async function wipAging(a: SourceArgs): Promise<Row[]> {
+  return watchRows((await engineWipAging(a.now))?.byLine, (o) => ({
+    mo: o.mo, bom: o.bom, required: o.required, complete: o.complete, remaining: o.remaining, firstPaper: o.firstPaper, ageDays: o.ageDays, href: o.href,
+  }));
+}
+
+async function notSupplied(a: SourceArgs): Promise<Row[]> {
+  return watchRows((await engineNotSupplied(a.now))?.byLine, (o) => ({ mo: o.mo, product: o.product, planned: o.planned, done: o.done, supplied: o.supplied, waiting: o.waiting, href: o.href }));
+}
+
+async function assembly(a: SourceArgs): Promise<Row[]> {
+  return watchRows((await engineAssemblyReadiness(a.now))?.byLine, (o) => ({
+    mo: o.mo, bom: o.bom, planned: o.planned, kits: o.kits, transferred: o.transferred, free: o.free, due: o.due,
+    blockComponent: o.blocker?.component ?? null, blockStage: o.blocker?.stage ?? null,
+    blockParts: o.blocker?.parts.map((p) => `${p.part} ×${p.nextKit}`).join(", ") || null, releases: o.blocker?.releases ?? null, href: o.href,
+  }));
+}
+
+async function machineOutputRows(a: SourceArgs): Promise<Row[]> {
+  const v = await machineOutputView(a.from, a.to);
+  if (!v) return [];
+  return machineOutput(v.entries, { from: a.from, to: a.to }).machines.flatMap((m) => m.parts.map((p) => ({
+    shop: m.shop, machine: m.machine, stage: p.stage, part: p.part, partsNo: p.partsNo || null, fgs: p.fgs.join(", "), pieces: p.pieces, rows: p.rows, days: p.days,
+    perDay: p.days ? p.pieces / p.days : null, extra: p.extra ?? "", machinePieces: m.pieces, machineShifts: m.shifts,
+  })));
+}
+
+async function mtrAlloc(): Promise<Row[]> {
+  const v = await mtrReconcileView();
+  return (v?.alloc ?? []).map((r) => ({
+    soi: r.soi, component: r.component, counted: r.counted, byModel: r.byModel, pool: r.pool, allocated: r.allocated, excess: r.excess, noOrder: r.noOrder ? "yes" : "",
+    dests: r.dests.map((d) => `${d.mo} ${d.supplied}/${d.need}`).join(", ") || null, review: r.review.length || null,
+  }));
+}
+
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, orders, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptAttendance, machineLog, records, mtrWeek, checks, quality,
+  moStages, moParts, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc,
 };
 
 /** A source's rows for the report's filters; [] when the data cannot be read (the block says it is empty). */

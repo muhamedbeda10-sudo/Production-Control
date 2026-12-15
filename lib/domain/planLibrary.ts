@@ -1,6 +1,6 @@
-// The planning library's tables (ADR 0043, #418): the transformer models (BoMs), their cut parts and gaps, and the fin
-// machine's rate by kVA, kept in the app's database. The parts maps link and seed from the cut parts, the papers' words
-// read the BoMs, Capacity reads the fin rates. The cutting planner is a separate application with its own copy (ADR 0110):
+// The planning library's tables (ADR 0043, #418): the transformer models (BoMs), their cut parts and gaps, kept in the
+// app's database (the fin machine's rates left with Capacity, 15-12). The parts maps link and seed from the cut parts,
+// the papers' words read the BoMs. The cutting planner is a separate application with its own copy (ADR 0110):
 // nothing here is sent to it. Beside them the factory's settings the engine reads (ADR 0083, #629: once the sheet's Lists
 // tab): departments and the papers they send, paper machine names, line targets, components, MTR items, paper BoM
 // corrections, routing (#762). One editor, review and Change history for both groups (`groupOf`).
@@ -36,7 +36,7 @@ export interface LibColumn {
   ref?: LibTableId;
 }
 
-export type LibTableId = "models" | "parts" | "gaps" | "finRates"
+export type LibTableId = "models" | "parts" | "gaps"
   | "depts" | "deptPapers" | "paperMachines" | "lineTargets" | "components" | "mtrItems" | "bomRoutes" | "routing";
 
 /** The two groups of tables: the BoM tables, and the factory's settings the engine reads (ADR 0083). */
@@ -48,7 +48,7 @@ export interface LibTableSpec {
   /** The BoM tables, or a factory setting the engine reads (`groupOf`). */
   group: LibGroup;
   /** The Prisma model. */
-  model: "LibModel" | "LibCutPart" | "LibGap" | "LibFinRate"
+  model: "LibModel" | "LibCutPart" | "LibGap"
     | "PlantDept" | "PlantDeptPaper" | "PaperMachine" | "LineTarget" | "LibComponent" | "LibMtrItem" | "LibBomRoute" | "LibRouting";
   /** The field that keeps the rows' order, a new row last (null: the order they were added in). */
   order: "ord" | "sortOrder" | null;
@@ -99,14 +99,6 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     columns: [
       t("BOM (model)", "modelId", true), t("fb", "fb"), t("assembly", "assembly"), t("issue", "issue", true), t("need", "need"),
       n("sheets_in_ERP", "sheetsInErp", "float"),
-    ],
-  },
-  {
-    id: "finRates", title: "Fin machine capacity", group: "bom", model: "LibFinRate", order: "ord", key: "bandId",
-    columns: [
-      t("band_id", "bandId", true), n("kva_min", "kvaMin", "int", true), n("kva_max_excl", "kvaMaxExcl", "int"),
-      { ...n("units_per_day", "unitsPerDay", "int", true), min: 1 }, t("unit", "unit"), t("source", "source"),
-      t("confidence", "confidence"), t("notes", "notes"),
     ],
   },
   // the factory's settings the engine reads (ADR 0083)

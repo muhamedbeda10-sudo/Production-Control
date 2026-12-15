@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { boxStats, isChartBlock, parseAiChart, pointsToLabel, targetCaption, type AiChartSpec } from "./aiChart";
+import { boxStats, parseAiChart, pointsToLabel, targetCaption, type AiChartSpec } from "./aiChart";
 
 const parse = (o: unknown) => parseAiChart(JSON.stringify(o));
 /** The spec whose type can be T — bar, line, area and combo share one. */
@@ -280,27 +280,6 @@ describe("what is not a chart", () => {
     expect(parse({ type: "spiral", data: [] })).toHaveProperty("error");
     expect(parse({ type: "bar", data: [{ name: "A" }] })).toHaveProperty("error");
     expect(parseAiChart("[1,2]")).toHaveProperty("error");
-  });
-});
-
-describe("isChartBlock", () => {
-  const kpi = JSON.stringify({ type: "kpi", items: [{ label: "Late", value: "26" }] });
-  it("draws a chart block — and a chart's JSON however the fence was labelled", () => {
-    expect(isChartBlock("chart", "{ broken")).toBe(true);
-    expect(isChartBlock("json", kpi)).toBe(true);
-    expect(isChartBlock("Chart", kpi)).toBe(true);
-    expect(isChartBlock("kpi", kpi)).toBe(true);
-    expect(isChartBlock("", kpi)).toBe(true);
-    expect(isChartBlock("json", JSON.stringify({ type: "donut", data: [{ name: "A", n: 1 }] }))).toBe(true);
-    expect(isChartBlock("gauge", JSON.stringify({ type: "gauge", value: 3 }))).toBe(true);
-  });
-  it("leaves other code as code", () => {
-    expect(isChartBlock("json", JSON.stringify({ type: "user", id: 1 }))).toBe(false);
-    expect(isChartBlock("sql", kpi)).toBe(false);
-    expect(isChartBlock("json", "{ broken")).toBe(false);
-    // a type that is an everyday word draws only with something to draw
-    expect(isChartBlock("json", JSON.stringify({ type: "control", name: "Valve", enabled: true }))).toBe(false);
-    expect(isChartBlock("", JSON.stringify({ type: "step", id: 3 }))).toBe(false);
   });
 });
 

@@ -18,7 +18,7 @@ import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import type { LibraryRowView, LibraryView } from "@/lib/server/planLibrary";
 import type { PartsGap } from "@/lib/tracking/bomPartsCheck";
 
-// Admin › Planning library (ADR 0043, #418): the BoM tables (models, cut parts, gaps, fin rates; the cutting planner keeps
+// Admin › Planning library (ADR 0043, #418): the BoM tables (models, cut parts, gaps; the cutting planner keeps
 // its own copy, ADR 0110), one at a time, read by whoever sees the Planning library; with the planLibrary.edit key a row is added, changed or deleted: the form, then the review (each cell old
 // -> new), then Confirm, kept in Change history. The parts maps sit beside the cut parts, with their own right. The
 // factory's settings the engine reads (ADR 0083: departments and their papers, paper machine names, line targets,

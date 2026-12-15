@@ -1,7 +1,6 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { DEFAULTS } from "@/lib/domain/constants";
 import type { ShiftHoursInput } from "@/lib/schemas/settings";
 
 // The plant's settings (the Settings row, id 1): the one write of the shift hours and the days off (ADR 0083: a change
@@ -14,7 +13,7 @@ export async function saveShiftHours({ nightOvertimeH, offDays, ...rest }: Shift
   const hours = { ...rest, ...(nightOvertimeH === undefined ? {} : { nightOvertimeH }), ...(offDays === undefined ? {} : { offDays }) };
   await prisma.settings.upsert({
     where: { id: 1 },
-    create: { id: 1, leadCut: DEFAULTS.leadCut, leadWeld: DEFAULTS.leadWeld, capacityPerItem: DEFAULTS.capacityPerItem, dailyTarget: DEFAULTS.dailyTarget, ...hours },
+    create: { id: 1, ...hours },
     update: hours,
   });
   // the day's man-hours are recomputed as they are read, so every screen that shows them wants refreshing

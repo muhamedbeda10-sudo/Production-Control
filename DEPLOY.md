@@ -52,7 +52,7 @@ node scripts/create-owner.mjs <email> <name>
 | `DATABASE_URL`, `DIRECT_URL` | الاتصال بـ `atc-db` |
 | `DB_POOL_SIZE` (اختياري) | عدد اتصالات التطبيق بالداتابيز (الافتراضي 10؛ لو `DATABASE_URL` فيه `connection_limit` هو اللي بيمشي) |
 | `APP_URL` | عنوان الموقع (`https://atc.bedaaps.tech`) |
-| `AI_SECRET` | تشفير الأسرار المحفوظة في الداتابيز (مفاتيح الـ push وغيرها) |
+| `AI_SECRET` | مفتاح ختم التطبيق (الباسورد المتشفّر على كروت الحسابات، ADR 0080) |
 | `AUTOMATIONS_TICK_SECRET` | ساعة التطبيق (تحت) |
 | `MTR_SYNC_TOKEN` | مزامنة الـ MTR كل ساعة من n8n (32 حرف أو رقم أو `-` أو `_` على الأقل). n8n بيبعته في `Authorization: Bearer …` لـ `POST /api/tracking/mtr-sync`، ونفس التوكن لـ `GET` (آخر 20 تشغيلة). من غيره العنوان بيرد 503. التفاصيل في `docs/features/23-mtr-sync.md` |
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN` | ورق الشيفتات على رقم واتساب المصنع (ADR 0079): التوكن الدائم من System user، والـ App secret من Meta، ورقم الـ Phone number ID، وكلمة التحقق (32 حرف أو رقم أو `-` أو `_` على الأقل) اللي بتتكتب في إعداد الـ webhook (`https://atc.bedaaps.tech/api/whatsapp`). من غيرهم العنوان بيرد 404. الخطوات في `docs/features/whatsapp.md` |
@@ -165,11 +165,3 @@ volume دائم في Coolify (اسمه بينتهي بـ `atc-uploads`)، فال
 - **لو فقدت الموبايل اللي عليه الكود أو نسيت الباسورد:** من جلسة **ATC Server** اطلب تصفير الـ TOTP أو تغيير الباسورد (الملفات في `/data/authelia`).
 - **لو خدمة `authelia` وقفت:** اللوحة وn8n مش هيفتحوا (الـ forwardAuth مش هيلاقي حد يرد). شغّلها تاني من جلسة **ATC Server** (`docker start` للكونتينر) أو من الـ API بتاع Coolify (`POST /api/v1/services/<uuid>/start`)، لأن `/api` مفتوح. لو الخدمة اتمسحت، الـ routers بتتمسح معاها واللوحة بترجع تشتغل من غير حماية.
 
-### الإشعارات على الموبايل
-مافيش حاجة تتظبط: مفاتيح الـ push بتتعمل لوحدها أول مرة وبتتحفظ مشفّرة. كل واحد بيفعّلها لنفسه على كل
-جهاز من **الجرس 🔔 → Turn on notifications**. على الآيفون: Share → Add to Home Screen الأول، وبعدين يفتح
-الأبلكيشن من الأيقونة ويفعّلها من هناك.
-- لو اتغيّر `AI_SECRET` (أو باسورد الداتابيز من غير `AI_SECRET`) المفاتيح بتتعمل من جديد وكل واحد بيفعّل
-  الإشعارات تاني.
-- اختياري: `PUSH_SUBJECT` (مثلاً `mailto:it@company.com`) — العنوان اللي خدمات الـ push تكلّمه لو فيه مشكلة؛
-  من غيره بيستخدم عنوان الموقع.

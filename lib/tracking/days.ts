@@ -25,15 +25,6 @@ export function shownText(v: Cell | null | undefined): string {
   return m[2] !== undefined ? numText(+m[2]) : m[1].replace(/""/g, '"');
 }
 
-// ---------- the report day: an ISO date in the address (serialOf / isoOf in lib/domain/dates.ts), a serial for the engine ----------
-
-/** 'Tue 08-12-2026', the way the sheet names a day. */
-export function dayLabel(serial: number): string {
-  const d = new Date(serialToUtcMs(serial));
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${WEEKDAY_SHORT[d.getUTCDay()]} ${p(d.getUTCDate())}-${p(d.getUTCMonth() + 1)}-${d.getUTCFullYear()}`;
-}
-
 /** 'Tue 08-Dec-2026': how the sheet's pickers (and its report file) name a day (Code.gs dayText_). */
 export function dayText(serial: number): string {
   const d = new Date(serialToUtcMs(serial));

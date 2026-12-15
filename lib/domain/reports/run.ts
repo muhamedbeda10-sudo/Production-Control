@@ -4,7 +4,7 @@
 // the same figures; nothing here computes a figure of the factory, it only sums what the sources hold.
 
 import { chartInputOf, NATIVE_FORMS, type ChartForm } from "./charts";
-import { hrefOf } from "./links";
+import { hrefOf, pickHref } from "./links";
 import { sourceOf } from "./sources";
 import type { Accent, Block, CardsBlock, CellRule, ChartBlock, ColumnSpec, Condition, Format, LinkSpec, MetersBlock, NotesBlock, Query, TableBlock, TileIcon, TilesBlock, TileSpec, Tone, TreeBlock } from "./spec";
 import { fill, fillRaw, formatValue, holds, isEmpty, type Ctx, type Row } from "./template";
@@ -147,7 +147,9 @@ export interface ColumnView { key: string; label: string; format: Format; hint?:
   /** The heading over it and its neighbours of the same group. */
   group?: string;
   /** Its colouring rules (the Excel file writes them as its own conditional formats). */
-  rules?: CellRule[] }
+  rules?: CellRule[];
+  /** Its rules read over all the pivot's value columns together, not its own (a heat map, #832). */
+  shared?: boolean }
 export interface TableFilterView { param: string; label: string; options: { value: string; label: string }[] }
 /** A table's row: its cells, what its filters and search read, its group (an index of `groups`), a delay note's row. */
 export interface TableRow { cells: Cell[]; f: Record<string, string>; s: string; g?: number; action?: Row }
@@ -163,7 +165,9 @@ export interface TableView {
 }
 export interface TileView { label: string; icon?: TileIcon; t: string; v: unknown; format: Format; n: CellTone; sub?: string; alert?: string; h?: string; hint?: string; accent?: Accent;
   /** Its change against the day or period before: the change in words, its way (1 up, -1 down, 0 none), its colour, the words of what it is set against. */
-  d?: { t: string; way: 1 | -1 | 0; n: CellTone; label: string } }
+  d?: { t: string; way: 1 | -1 | 0; n: CellTone; label: string };
+  /** Its small line: the figure over its last points, oldest first (null = nothing read that day), and its colour. */
+  sp?: { v: (number | null)[]; accent?: Accent } }
 export interface CardView {
   title: string; sub?: string; h?: string; line?: string;
   badge?: { t: string; n: CellTone; h?: string; hint?: string };
@@ -200,9 +204,9 @@ export type RowsOf = (q: Query) => readonly Row[];
 
 const NUMERIC: readonly Format[] = ["int", "num", "pct", "hours", "sign"];
 
-function cellOf(v: unknown, format: Format, row: Row, ctx: Ctx, formats: Record<string, Format>, o: { tone?: Tone; link?: LinkSpec; sub?: string; empty?: string; badge?: Record<string, string> }): Cell {
+function cellOf(v: unknown, format: Format, row: Row, ctx: Ctx, formats: Record<string, Format>, o: { tone?: Tone; link?: LinkSpec; pick?: string; sub?: string; empty?: string; badge?: Record<string, string> }): Cell {
   const c: Cell = { v: v ?? null, t: isEmpty(v) && o.empty ? fill(o.empty, row, ctx, formats) : formatValue(v, format) };
-  const h = hrefOf(o.link, row, ctx);
+  const h = o.pick ? pickHref(ctx, o.pick, key(v)) : hrefOf(o.link, row, ctx);
   if (h && !isEmpty(v)) c.h = h;
   if (o.sub) { const s = fill(o.sub, row, ctx, formats); if (s && s !== "—") c.s = s; }
   const n = toneOf(o.tone, v);
@@ -235,7 +239,7 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
     const vf = p.format ?? formats[p.value] ?? "num";
     columns = [
       ...p.rows.map((f, i) => ({ key: f, label: head[i]?.label ?? labelOf(b.query, f), format: head[i]?.format ?? formats[f] ?? "text", numeric: false })),
-      ...cols.map((c) => ({ key: `col:${c}`, label: c, format: vf, meter: p.meter, numeric: NUMERIC.includes(vf) })),
+      ...cols.map((c) => ({ key: `col:${c}`, label: c, format: vf, meter: p.meter, numeric: NUMERIC.includes(vf), ...(p.rules ? { rules: p.rules, shared: true } : {}) })),
       ...tail.map((c) => colView(c, b.query, formats)),
     ];
     body = [...groups.values()].map((g) => {
@@ -250,6 +254,14 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
       tail.forEach((c, i) => cells.push(cellOf(first[c.field], columns[p.rows.length + cols.length + i].format, first, ctx, formats, c)));
       return { cells, ...keysOf(first) };
     });
+    if (p.rules) {
+      // the value cells as one range (a heat map): each cell read with the row it came from
+      const gs = [...groups.values()], at = p.rows.length;
+      markRange(body.flatMap((r, i) => cols.flatMap((c, j) => {
+        const src = gs[i].find((x) => key(x[p.cols]) === c);
+        return src ? [{ cell: r.cells[at + j], row: src }] : [];
+      })), p.rules, p.value, ctx);
+    }
   } else {
     columns = b.columns.map((c) => colView(c, b.query, formats));
     body = rows.map((r) => ({
@@ -308,22 +320,27 @@ function groupBody(g: NonNullable<TableBlock["groupRows"]>, body: TableRow[], ro
  *  when its condition holds), written onto the cells. */
 function markRules(cols: readonly ColumnSpec[], body: TableRow[], rows: readonly Row[], ctx: Ctx) {
   cols.forEach((c, k) => {
-    if (!c.rules?.length) return;
-    const nums = body.map((r) => num(r.cells[k].v));
-    const vals = nums.filter((n): n is number => n !== null).sort((a, z) => a - z);
-    const lo = vals[0] ?? 0, hi = vals.at(-1) ?? 0, span = hi - lo;
-    body.forEach((r, i) => {
-      const n = nums[i], x: CellMark = {};
-      for (const rule of c.rules!) {
-        if (rule.kind === "when") { if (matches(rows[i] ?? {}, { field: rule.field ?? c.field, op: rule.op, value: rule.value }, ctx)) x.accent = rule.accent; continue; }
-        if (n === null) continue;
-        if (rule.kind === "bar") x.bar = hi > 0 ? Math.max(0, Math.min(1, lo >= 0 ? n / hi : span ? (n - lo) / span : 1)) : 0;
-        else if (rule.kind === "scale") x.scale = span ? (n - lo) / span : 0.5;
-        // icons by the third of the column's range it falls in (Excel's icon set reads the same: percent 33 / 67)
-        else if (rule.kind === "icons") { const at = span ? (n - lo) / span : 0.5, up = at >= 2 / 3 ? 2 : at < 1 / 3 ? 0 : 1; x.icon = (rule.reverse ? 2 - up : up) as 0 | 1 | 2; }
-      }
-      if (Object.keys(x).length) r.cells[k].x = x;
-    });
+    if (c.rules?.length) markRange(body.map((r, i) => ({ cell: r.cells[k], row: rows[i] ?? {} })), c.rules, c.field, ctx);
+  });
+}
+
+/** Rules over one range of cells, read against the range's own low and high: a column's, or a pivot's value cells
+ *  all together (a heat map, #832). */
+function markRange(cells: readonly { cell: Cell; row: Row }[], rules: readonly CellRule[], field: string, ctx: Ctx) {
+  const nums = cells.map((c) => num(c.cell.v));
+  const vals = nums.filter((n): n is number => n !== null).sort((a, z) => a - z);
+  const lo = vals[0] ?? 0, hi = vals.at(-1) ?? 0, span = hi - lo;
+  cells.forEach(({ cell, row }, i) => {
+    const n = nums[i], x: CellMark = {};
+    for (const rule of rules) {
+      if (rule.kind === "when") { if (matches(row, { field: rule.field ?? field, op: rule.op, value: rule.value }, ctx)) x.accent = rule.accent; continue; }
+      if (n === null) continue;
+      if (rule.kind === "bar") x.bar = hi > 0 ? Math.max(0, Math.min(1, lo >= 0 ? n / hi : span ? (n - lo) / span : 1)) : 0;
+      else if (rule.kind === "scale") x.scale = span ? (n - lo) / span : 0.5;
+      // icons by the third of the range it falls in (Excel's icon set reads the same: percent 33 / 67)
+      else if (rule.kind === "icons") { const at = span ? (n - lo) / span : 0.5, up = at >= 2 / 3 ? 2 : at < 1 / 3 ? 0 : 1; x.icon = (rule.reverse ? 2 - up : up) as 0 | 1 | 2; }
+    }
+    if (Object.keys(x).length) cell.x = x;
   });
 }
 
@@ -346,6 +363,7 @@ function tilesView(b: TilesBlock, rowsOf: RowsOf, ctx: Ctx): BlockView {
         ...(t.sub ? { sub: fill(t.sub, row, ctx, formats) } : {}), ...(t.alert && holds(t.alert.when, row, ctx) ? { alert: fill(t.alert.text, row, ctx, formats) } : {}),
         ...(h ? { h } : {}), ...(t.hint ? { hint: t.hint } : {}), ...(t.accent ? { accent: t.accent } : {}),
         ...(t.compare ? { d: compareOf(t, v, format, rowsOf, ctx) } : {}),
+        ...(t.spark ? { sp: { v: [...sparkQueries(t).map((q) => num(runQuery(rowsOf(q), q, ctx)[0]?.[t.value])), num(v)], ...(t.spark.accent ? { accent: t.spark.accent } : {}) } } : {}),
       };
     }),
     ...(b.style === "cards" ? { style: "cards" as const } : {}),
@@ -359,6 +377,14 @@ export function compareQuery(t: TileSpec): Query {
   let q = compareQueries.get(t);
   if (!q) { q = { ...t.query, offset: t.compare?.offset ?? -1 }; compareQueries.set(t, q); }
   return q;
+}
+
+/** The queries a tile's small line reads before its own figure: one per earlier point, oldest first (#832). */
+const sparkQs = new WeakMap<TileSpec, Query[]>();
+export function sparkQueries(t: TileSpec): Query[] {
+  let qs = sparkQs.get(t);
+  if (!qs) { const n = t.spark?.points ?? 7; qs = Array.from({ length: n - 1 }, (_, i) => ({ ...t.query, offset: -(n - 1 - i) })); sparkQs.set(t, qs); }
+  return qs;
 }
 
 function compareOf(t: TileSpec, v: unknown, format: Format, rowsOf: RowsOf, ctx: Ctx): NonNullable<TileView["d"]> {
@@ -433,7 +459,10 @@ export function chartView(b: ChartBlock, rows: readonly Row[], ctx: Ctx, at: str
     const input = chartInputOf(rs, { form: b.form, title: b.each && b.title ? `${title} · ${fill(b.title, {}, ctx)}` : title, unit: b.unit, x: b.x, y: b.y, labels, series: b.series,
       stacked: b.stacked, horizontal: b.horizontal, showLabels: b.labels, curve: b.curve, targets });
     const hrefs: Record<string, string> = {};
-    if (b.link) for (const r of rs) { const h = hrefOf(b.link, r, ctx); if (h) hrefs[key(r[b.x])] = h; }
+    for (const r of rs) {
+      const h = b.pick ? pickHref(ctx, b.pick, key(r[b.x])) : hrefOf(b.link, r, ctx);
+      if (h) hrefs[key(r[b.x])] = h;
+    }
     const head = [labelOf(b.query, b.x), ...(b.series ? [labelOf(b.query, b.series)] : []), ...b.y.map((f) => labels[f])];
     const data = rs.map((r) => [key(r[b.x]), ...(b.series ? [key(r[b.series])] : []), ...b.y.map((f) => (num(r[f]) ?? (isEmpty(r[f]) ? null : key(r[f]))))]);
     return { title, input: JSON.stringify(input), hrefs, head, data, split: !!b.series, format: formats[b.y[0]] ?? "num", ...(b.each && formats[b.each] === "line" ? { line: k } : {}) };
@@ -517,6 +546,6 @@ function viewsOf(b: Block, rowsOf: RowsOf, ctx: Ctx, at: string): BlockView[] {
 /** Every query a block reads (the server loads their sources once each). */
 export function queriesOf(b: Block): Query[] {
   if (b.kind === "text") return [];
-  if (b.kind === "tiles") return b.items.flatMap((t) => (t.compare ? [t.query, compareQuery(t)] : [t.query]));
+  if (b.kind === "tiles") return b.items.flatMap((t) => [t.query, ...(t.compare ? [compareQuery(t)] : []), ...(t.spark ? sparkQueries(t) : [])]);
   return [b.query];
 }

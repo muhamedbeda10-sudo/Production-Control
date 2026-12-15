@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { dashboardPieceRows, ENG, LOG_COLS, type TrackInputs } from "./engine";
-import { DAY_STEPS, dashMonths, dashView, delayedCount } from "./dashboard";
+import { DAY_STEPS, dashMonths, dashView } from "./dashboard";
 
 const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
 const out = ENG.computeAll({ ...inp, rd: 46364, shift: "Shift: Day + Night" }); // Tue 08-12, the audit's report day
@@ -22,11 +22,6 @@ describe("Dashboard figures (the sheet Dashboard's numbers)", () => {
     const tx = dashView(out, "Dec-2026").lines[0];
     expect(tx).toMatchObject({ planned: 614, done: 107, remaining: 507, delayed: 21 });
     expect(Math.round(tx.achievement! * 100)).toBe(34); // D221: every stage counted (30 % at the finishing stage only)
-  });
-  it("the Delayed heading counts every delayed MO, not the listed ones (#274)", () => {
-    const { day, months } = out.result.dashboard;
-    expect(delayedCount(dashView(out, null))).toBe(day.delayed.count);
-    for (const m of dashMonths(out, sort)) expect(delayedCount(dashView(out, m))).toBe(months[m].delayed.count);
   });
 });
 

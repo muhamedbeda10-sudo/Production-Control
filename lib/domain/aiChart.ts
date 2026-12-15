@@ -387,25 +387,6 @@ const toneOf = (v: unknown): AiTone | null => {
 };
 const round = (n: number, digits = 6) => Math.round(n * 10 ** digits) / 10 ** digits;
 
-/** A fenced block the chat draws as a chart: one in the language "chart" —
- *  or a JSON object naming a chart type, whatever the fence says (json, kpi,
- *  Chart …), so a block the model labelled loosely still draws. */
-export function isChartBlock(lang: string, text: string): boolean {
-  const l = lang.trim().toLowerCase();
-  if (l === "chart") return true;
-  if (l !== "" && l !== "json" && l !== "charts" && !chartTypeOf(l)) return false;
-  const t = text.trim();
-  if (!t.startsWith("{")) return false;
-  try {
-    const o = JSON.parse(t) as unknown;
-    // a type that is also an everyday word (control, step, flow …) makes a
-    // chart only when it draws as one — other JSON stays code
-    return isObj(o) && chartTypeOf(o.type) !== null && !("error" in parseAiChart(t));
-  } catch {
-    return false;
-  }
-}
-
 export function parseAiChart(source: string): AiChartSpec | Fail {
   let parsed: unknown;
   try {

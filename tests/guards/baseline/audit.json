@@ -1,28 +1,15 @@
 {
   "not-audited": {
     "AiFile": 1,
-    "AiInboxItem": 1,
     "AppEvent": 1,
     "AuditLog": 1,
-    "BomPrepEvent": 1,
     "ClosingCutover": 1,
     "ClosingCutoverRun": 1,
     "ImportFile": 1,
     "LoginFailure": 1,
-    "ManualJob": 1,
-    "MaterialImport": 1,
-    "MaterialRevision": 1,
-    "MoMaterialBom": 1,
-    "MoMaterialBomLine": 1,
-    "MoMaterialEntry": 1,
-    "MoMaterialEntryLine": 1,
     "MtrSyncRun": 1,
-    "PushKeys": 1,
-    "PushSubscription": 1,
     "Session": 1,
-    "SheetCutLog": 1,
     "TrackMeta": 1,
-    "UserPref": 1,
-    "WorklistMachine": 1
+    "UserPref": 1
   }
 }

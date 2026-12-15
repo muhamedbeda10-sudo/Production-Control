@@ -22,8 +22,7 @@ const MODELS = Prisma.dmmf.datamodel.models;
 const perModel = (f: (m: (typeof MODELS)[number]) => number) => Object.fromEntries(MODELS.map((m) => [m.name, f(m)] as const).filter(([, n]) => n > 0));
 
 // recorded factory data: rows the floor or the office recorded, which a mistake voids (ADR 0007, docs/database.md)
-const RECORDED = ["TrackRow", "TrackRecording", "MachineDowntime", "CloseoutEntry", "MoMaterialEntry", "MoMaterialEntryLine",
-  "MoMaterialSpec", "SheetCutLog", "BomPrepEvent", "AuditLog"];
+const RECORDED = ["TrackRow", "TrackRecording", "MachineDowntime", "CloseoutEntry", "AuditLog"];
 // ... or deletes into the audit log: its delete trigger keeps the row's old values (`audit_table`, docs/audit-log.md)
 const AUDITED_DELETES = MIGRATION_AUDITED_TABLES;
 const LOSES_DATA = RECORDED.filter((t) => !AUDITED_DELETES.has(t));
@@ -62,8 +61,8 @@ describe("migrations (docs/database.md)", () => {
   });
 });
 
-// the old app's tables, dropped with #419 (and the feature flags', ADR 0105): no read may come back (their history stays in AuditLog, read by its table name)
-const OLD_TABLE = /\b(?:prisma|tx)\s*\.\s*(?:handoverEntry|masterOrder|queueNote|returnEntry|shiftEntry|closedBaseline(?:Run)?|aiSettings|aiAccess|aiConversation|aiMessage|aiUsage|aiFeedback|partRecord|plan|planOrder|planSchedule|worker|workerMachine|featureFlag)\b|\bFROM\s+"(?:HandoverEntry|MasterOrder|QueueNote|ReturnEntry|ShiftEntry|ClosedBaseline(?:Run)?|AiSettings|AiAccess|AiConversation|AiMessage|AiUsage|AiFeedback|PartRecord|Plan|PlanOrder|PlanSchedule|Worker|WorkerMachine|FeatureFlag)"/g;
+// the old app's tables, dropped with #419 (and the feature flags', ADR 0105; the removed features' tables, #837): no read may come back (their history stays in AuditLog, read by its table name)
+const OLD_TABLE = /\b(?:prisma|tx)\s*\.\s*(?:handoverEntry|masterOrder|queueNote|returnEntry|shiftEntry|closedBaseline(?:Run)?|aiSettings|aiAccess|aiConversation|aiMessage|aiUsage|aiFeedback|partRecord|plan|planOrder|planSchedule|worker|workerMachine|featureFlag|deptDayHours|worklistMachine|manualJob|sheetCutLog|materialImport|materialRevision|moMaterial(?:Bom|BomLine|Spec|Entry|EntryLine)|bomPrepEvent|aiInboxItem|pushSubscription|pushKeys)\b|\bFROM\s+"(?:HandoverEntry|MasterOrder|QueueNote|ReturnEntry|ShiftEntry|ClosedBaseline(?:Run)?|AiSettings|AiAccess|AiConversation|AiMessage|AiUsage|AiFeedback|PartRecord|Plan|PlanOrder|PlanSchedule|Worker|WorkerMachine|FeatureFlag|DeptDayHours|WorklistMachine|ManualJob|SheetCutLog|MaterialImport|MaterialRevision|MoMaterial(?:Bom|BomLine|Spec|Entry|EntryLine)|BomPrepEvent|AiInboxItem|PushSubscription|PushKeys)"/g;
 
 describe("the old app's tables (#419), the old chat's (#593) and ADR 0105: the feature flags' table", () => {
   check("old-app-table", sourceFiles(["app", "lib", "components", "scripts"], /\.(ts|tsx|mts|mjs|js|cjs)$/), (f) => (code(f).match(OLD_TABLE) ?? []).length,
@@ -96,10 +95,10 @@ describe("recorded factory data is voided or its delete audited, never lost (ADR
     "Void the row (voidedAt, voidedBy, voidReason), or audit the table's deletes (`audit_table` in a migration); never lose recorded data.");
   it("the delete scan matches (sanity)", () => {
     const n = (t: string) => hardDeletes(t, t);
-    expect(n('await tx.trackRow.deleteMany({}); prisma.user.delete(); $executeRaw`delete from "TrackRecording"`; tx\n  .sheetCutLog\n  .delete({})')).toBe(3);
+    expect(n('await tx.trackRow.deleteMany({}); prisma.user.delete(); $executeRaw`delete from "TrackRecording"`; tx\n  .trackRecording\n  .delete({})')).toBe(3);
     expect(n("// approved-delete: #341 the seed\nawait tx.trackRow.deleteMany({\n  where: {},\n});\nawait tx.trackRow.deleteMany({});")).toBe(1);
     // an audited table's delete keeps the row in the audit log
-    expect([...AUDITED_DELETES]).toEqual(expect.arrayContaining(["CloseoutEntry", "MachineDowntime", "MoMaterialSpec"]));
+    expect([...AUDITED_DELETES]).toEqual(expect.arrayContaining(["CloseoutEntry", "MachineDowntime"]));
     expect(n("await prisma.closeoutEntry.deleteMany({ where: { id } });")).toBe(0);
   });
 });

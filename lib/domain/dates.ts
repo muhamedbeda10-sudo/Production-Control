@@ -29,11 +29,6 @@ export function dayNumber(date: Date): number {
   return Math.floor(date.getTime() / MS_PER_DAY);
 }
 
-/** Day number -> JS Date at UTC midnight. */
-export function dateFromDayNumber(day: number): Date {
-  return new Date(day * MS_PER_DAY);
-}
-
 /** UTC-midnight Date for a Y/M/D (month is 1-based). */
 export function utcDate(year: number, month1: number, day: number): Date {
   return new Date(Date.UTC(year, month1 - 1, day));

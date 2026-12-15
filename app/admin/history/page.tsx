@@ -26,7 +26,7 @@ export default async function ChangeHistoryPage({ searchParams }: { searchParams
   // as a screen's History: what the account's own screens show, no more
   const hidden = hiddenTabsOf(me);
   const sees = (path: string) => canSeePath(hidden, path);
-  const access = { customers: sees("/tracker") || sees("/orders"), closeout: sees("/closeout") };
+  const access = { customers: sees("/tracker"), closeout: sees("/closeout") };
   const closed = auditTablesClosedTo(me.isOwner, access);
   const logged = await auditTablesLogged();
   const tables = Object.keys(AUDIT_TABLE_LABEL).filter((t) => !closed.includes(t) && logged.has(t));

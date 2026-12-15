@@ -22,7 +22,7 @@ type Shown = { day: string; from: string; to: string; shift: string; month: stri
 /** A report's filters, the app's own controls, the ones its definition offers: the report day (DateSlicer, a recorded
  *  day carries a dot) or a period, its shift, the plan month ("All" = every MO of the plans) and the line. Each choice is
  *  in the address, so a link or a refresh keeps it; while a list is opened a few choices' pages are fetched ahead. */
-export function ReportBar({ offers, days, today, months, value, defaults, slicers = [] }: {
+export function ReportBar({ offers, days, today, months, value, defaults, slicers = [], presets = [] }: {
   offers: readonly FilterKind[];
   /** The recorded days, newest first. */
   days: readonly string[];
@@ -34,6 +34,8 @@ export function ReportBar({ offers, days, today, months, value, defaults, slicer
   defaults: Shown;
   /** The definition's field filters (#828): each a dropdown of its field's values, in the address under its param. */
   slicers?: { param: string; label: string; value: string; options: { value: string; label: string }[] }[];
+  /** The definition's saved filter sets (#832): picking one opens the report with its filters. */
+  presets?: { name: string; href: string }[];
 }) {
   const nav = useReportGo(), hrefWith = useHrefWith(), { ready, restOn } = useAddressFilter();
   const has = (k: FilterKind) => offers.includes(k);
@@ -71,6 +73,8 @@ export function ReportBar({ offers, days, today, months, value, defaults, slicer
       {has("line") && <LinePicker mode="filter" label="Line" value={lineParam(shown.line) ?? ""} onChange={(v) => go({ line: v })} />}
       {slicers.map((f) => <FilterSelect key={f.param} label={f.label} value={f.value} options={f.options}
         onChange={(v) => nav(hrefWith({ ...moving, [f.param]: v || null }))} />)}
+      {presets.length > 0 && <FilterSelect label="Saved views" value="" options={presets.map((p) => ({ value: p.href, label: p.name }))}
+        onChange={(h) => { if (h) nav(h); }} />}
       {moved && <ResetFilters words="Reset filters" onReset={() => { setShown(defaults); nav(hrefWith(Object.fromEntries([...keys, ...slicers.map((f) => f.param)].map((k) => [k, null])))); }} />}
     </div>
   );

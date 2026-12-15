@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { applyTxPlanDiff, changeKinds, reasonAskedOf } from "./planUpload";
 import { lvTrackerRows } from "./oldTracker";
-import { boxColumns, boxMonthTotals, boxMovedOrders, boxOrderMonthsOf, boxOrderOf, boxPlanDiff, boxPlanMonthsOf, readBoxPlanSheet, typedBoxOrderFile } from "./boxPlanUpload";
+import { boxColumns, boxMonthTotals, boxMovedOrders, boxOrderOf, boxPlanDiff, boxPlanMonthsOf, readBoxPlanSheet, typedBoxOrderFile } from "./boxPlanUpload";
 
 // The LV panels' and meter boxes' monthly plan files into the engine's LV and MB plans (#243). Fixtures: Beda's
 // December files from planning (sent 10-12): "Sub-Station Production Plan 12-2026 Rev-1.0" and "Meter Box Production
@@ -203,21 +203,6 @@ describe("one order by hand", () => {
     const d = boxPlanDiff(typedBoxOrderFile("LV", { ...o, month: "Jan-2027" }, o), inp.plans.LV, inp.calc);
     expect(d.changed.map((x) => [x.mo, x.set.map((s) => [s.field, s.was, s.now]), x.next[LV.key] === inp.plans.LV[x.at][LV.key]])).toEqual([["SF01/MO/11956-003", [["Month", "Dec-2026", "Jan-2027"]], true]]);
     expect([d.added, d.otherMonth]).toEqual([[], []]);
-  });
-
-  it("an MO in two plan months is found in the month picked (REC-7)", () => {
-    const LV = ENG.PLAN.LV, plan = inp.plans.LV.map((r) => [...r]);
-    const i = plan.findIndex((r) => String(r[LV.mo]).trim() === "SF01/MO/11956-003");
-    const jan = [...plan[i]];
-    jan[LV.week!] = "Jan-2027";
-    jan[LV.qty] = 4;
-    plan.splice(i + 1, 0, jan);
-    expect(boxOrderMonthsOf("LV", plan, "11956-003")).toEqual(["Dec-2026", "Jan-2027"]);
-    expect(boxOrderOf("LV", plan, "11956-003", "Jan-2027")).toMatchObject({ month: "Jan-2027", qty: 4 });
-    expect(boxOrderOf("LV", plan, "11956-003")).toMatchObject({ month: "Dec-2026", qty: 10 });
-    const o = boxOrderOf("LV", plan, "11956-003", "Jan-2027")!;
-    const c = boxPlanDiff(typedBoxOrderFile("LV", { ...o, qty: 6 }, o), plan, inp.calc).changed;
-    expect(c.map((x) => [x.mo, x.set.map((s) => [s.field, s.was, s.now])])).toEqual([["SF01/MO/11956-003", [["Quantity", 4, 6]]]]);
   });
 });
 

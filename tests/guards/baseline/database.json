@@ -3,27 +3,16 @@
   "model-without-createdAt": {
     "AppEvent": 1,
     "AuditLog": 1,
-    "CapLabour": 1,
     "CloseoutNote": 1,
     "ClosingCutover": 1,
     "ClosingCutoverRun": 1,
-    "DeptDayHours": 1,
     "LoginFailure": 1,
-    "MaterialImport": 1,
-    "MaterialRevision": 1,
-    "MoMaterialBom": 1,
-    "MoMaterialBomLine": 1,
-    "MoMaterialEntry": 1,
-    "MoMaterialEntryLine": 1,
-    "MoMaterialSpec": 1,
     "MtrSyncRun": 1,
     "Settings": 1,
-    "SheetCutLog": 1,
     "TrackMeta": 1,
     "TrackRecording": 1,
     "TrackRow": 1,
-    "UserPref": 1,
-    "WorklistMachine": 1
+    "UserPref": 1
   },
   "old-app-table": {},
   "relation-without-onDelete": {
