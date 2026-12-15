@@ -50,6 +50,17 @@ function RunResult({ r }: { r: MtrRunView }) {
   return <Badge tone={tone} title={r.message ?? undefined}>{word}</Badge>;
 }
 
+/** The sync's state in one line beside the title (#863): when the sheet was read and how the last run went;
+ *  never a big "Never" figure among the counts. */
+function SyncState({ last, readAt }: { last: MtrRunView | undefined; readAt: string | null }) {
+  if (!last && !readAt) return <Badge tone="warning" title="No sync of the MTR sheet has run yet">Not synced yet</Badge>;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted whitespace-nowrap" title={readAt ? `Rows read from the sheet ${formatDateTime(readAt)}` : "No sync taken yet"}>
+      Synced {last ? formatDateTime(last.at) : "—"}{last && <RunResult r={last} />}
+    </span>
+  );
+}
+
 export function MtrRowsView({ rows, runs, recon, readAt, from, to, today, month, min, max, days }: {
   rows: MtrEntry[];
   /** The engine's allocation and balance of the supply at its cutoff (brief phase 6); null when not worked out. */
@@ -81,6 +92,7 @@ export function MtrRowsView({ rows, runs, recon, readAt, from, to, today, month,
   return (
     <>
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={() => { setQ(""); setGone(false); }} hasActive={!!(q || gone)}
+        actions={<SyncState last={last} readAt={readAt} />}
         head={<>
           <UrlDateSlicer inline encoding="fromTo" from={from} to={to} min={min} max={max} today={today} presets={PERIOD_PRESETS} defaultRange={month} marks={days} />
           <SearchBox value={q} onChange={setQ} placeholder="Search SOI, MSN, product, MTR#, MO…" settle />
@@ -101,8 +113,6 @@ export function MtrRowsView({ rows, runs, recon, readAt, from, to, today, month,
         {split && <Kpi label="Dispatched (Ready)" value={formatQty(split.ready)} hint="Ready = left our area; counted as delivered by us. Pieces on Ready rows in the period" />}
         {split && <Kpi label="Received (Done)" value={formatQty(split.done)} hint="Done = received at the other end. Pieces on Done rows in the period; Ready not yet Done = awaiting receipt" />}
         <Kpi label="Gone from the sheet" value={formatFigure(goneCount)} hint="Kept in the app, not counted" tone={goneCount ? "text-warn-fg" : ""} />
-        <Kpi label="Last read from the sheet" value={readAt ? formatDateTime(readAt) : "Never"} hint="When the rows of the last sync taken were read" tone={readAt ? "" : "text-warn-fg"} />
-        <Kpi label="Last sync" value={last ? formatDateTime(last.at) : "None yet"}>{last && <RunResult r={last} />}</Kpi>
       </KpiStrip>
 
       {view === "alloc" ? <AllocView recon={recon} /> : view === "recon" ? <ReconView recon={recon} /> : view === "rows" ? (

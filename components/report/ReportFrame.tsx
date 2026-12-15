@@ -18,7 +18,7 @@ export function ReportFrame({ children }: { children: ReactNode }) {
   const go = useCallback((href: string) => start(() => router.push(href, { scroll: false })), [router]);
   return (
     <Go.Provider value={go}>
-      <div className={`space-y-5 dash transition-opacity ${pending ? "opacity-50" : ""}`} aria-busy={pending || undefined}>
+      <div className={`space-y-4 dash transition-opacity ${pending ? "opacity-50" : ""}`} aria-busy={pending || undefined}>
         {children}
       </div>
     </Go.Provider>
