@@ -60,3 +60,9 @@ export function hrefOf(link: LinkSpec | undefined, row: Row, ctx: Ctx): string |
   const q = qs.toString();
   return `${path}${q ? `?${q}` : ""}${hash}`;
 }
+
+/** A day's delayed MOs, where their delay notes are typed: the Production report's Delayed MOs page (#819; the
+ *  Dashboard report that held the orders table was removed 15-12). The app's own links to them go through here. */
+export function delayedMosHref(day?: string | null): string {
+  return `/reports/production?${new URLSearchParams({ ...(day ? { day } : {}), page: "delayed" })}#delayed-mos`;
+}
