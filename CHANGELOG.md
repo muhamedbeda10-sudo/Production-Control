@@ -4,7 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-15 night, Riyadh (dev `7721ad4`: Reports' Excel totals and derived figures as live formulas, #883)
+## 2026-12-15 night, Riyadh (dev `8c819c2`: a linked derived figure in Reports' Excel shows its formula, #883 follow-up)
+
+Deploy notes: no migration, no figure changed.
+
+- A linked derived figure in a report's Excel file (Machine Logs' row Total, which opens its Sources rows) keeps its link and shows its formula, so it follows an edited Day / Night (PR 887).
+
+## 2026-12-15 night, 20:14 Riyadh (master `29bd205`, dev `7721ad4`: Reports' Excel totals and derived figures as live formulas, #883)
 
 Deploy notes: no migration, no engine or figure changed (the number and screen locks are unchanged); the screen is unchanged.
 

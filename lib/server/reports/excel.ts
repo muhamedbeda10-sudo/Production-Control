@@ -67,7 +67,9 @@ const literal = (s: string) => `"${s.replace(/"/g, '""')}"`;
 export interface BookPage { id: string; title: string; sections: SectionView[] }
 
 /** A link to a page of the same report, written once every sheet is (its rows are known then). */
-interface Drill { ws: ExcelJS.Worksheet; r: number; col: number; v: unknown; t: string; page: string; params: [string, string][]; hash: string }
+interface Drill { ws: ExcelJS.Worksheet; r: number; col: number; v: unknown; t: string; page: string; params: [string, string][]; hash: string;
+  /** The figure as a formula over its row (a column's calc, #883), shown by the link in place of the number. */
+  expr?: string }
 /** A table as written: its page, its id, its filter words and each row's values of them with its sheet row. */
 interface Written { page: string; id: string; params: string[]; head: number; cols: number; rows: { f: Record<string, string>; r: number }[] }
 
@@ -104,7 +106,7 @@ class Book {
       const x = d.ws.getCell(d.r, d.col), to = `#${quoted(sheet)}!${at}`;
       // a formula's text is at most 255 characters: a longer one (a finding) stays a link of the cell
       x.value = typeof d.v !== "number" && d.t.length > 250 ? { text: d.t, hyperlink: to }
-        : { formula: `HYPERLINK(${literal(to)},${typeof d.v === "number" ? d.v : literal(d.t)})`, result: typeof d.v === "number" ? d.v : d.t };
+        : { formula: `HYPERLINK(${literal(to)},${d.expr ?? (typeof d.v === "number" ? d.v : literal(d.t))})`, result: typeof d.v === "number" ? d.v : d.t };
     }
   }
 }
@@ -295,7 +297,7 @@ class SheetWriter {
    *  carries: a column's `calc` on each row over the row's cells, a group's subtotal and the Total row as SUBTOTAL over
    *  their rows (an AutoFilter leaves out the hidden rows, as the screen's total does; SUBTOTAL skips the groups'
    *  subtotals inside the range), the Total row's derived column as its calc over the Total row. Each keeps the app's
-   *  figure as its cached result; a cell with a link keeps its link. */
+   *  figure as its cached result; a cell with a link keeps its link and shows the formula's figure. */
   formulas(v: TableView, cols: { c: ColumnView; k: number; sub: boolean }[], bodyAt: readonly number[], groupAt: readonly { r: number; total: Cell[] | null; rows: number[] }[], totalAt: number | null) {
     const at = new Map(cols.flatMap(({ c, sub }, i) => (sub ? [] : [[c.key, columnLetter(i + 1)] as const])));
     const calcOf = (c: ColumnView, r: number) => {
@@ -313,8 +315,13 @@ class SheetWriter {
     };
     const sum = (L: string, rows: readonly number[]) => `SUBTOTAL(9,${L}${rows[0]}:${L}${rows.at(-1)})`;
     v.rows.forEach((row, n) => cols.forEach(({ c, k, sub }, i) => {
-      const cell = row.cells[k], f = sub || cell.h ? null : calcOf(c, bodyAt[n]);
-      if (f) put(bodyAt[n], i + 1, f, cell, cell.f ?? c.format);
+      const cell = row.cells[k], r = bodyAt[n], f = sub ? null : calcOf(c, r);
+      if (!f) return;
+      if (!cell.h) return put(r, i + 1, f, cell, cell.f ?? c.format);
+      // a linked figure: the link stays, its shown figure becomes the formula (a drill's is written once the sheets are)
+      const drill = this.book.drills.find((d) => d.ws === this.ws && d.r === r && d.col === i + 1);
+      if (drill) drill.expr = f;
+      else put(r, i + 1, `HYPERLINK(${literal(`${this.book.base}${cell.h}`)},${f})`, cell, cell.f ?? c.format);
     }));
     // a subtotal row (a group's, the Total): a derived column as its calc over that row when its operands are summed
     // there too, else the sum of its rows
