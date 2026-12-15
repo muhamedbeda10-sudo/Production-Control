@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Reports' Excel files keep their totals and derived figures as live formulas: a table's Total and each group's subtotal are SUBTOTAL over their rows, and Output vs target, Vs target, a machine's Total, an attendance Total, Progress and Pieces a day are formulas over their row, so a figure changed in the file carries (#883, ADR 0107 §11). Deploy notes: no migration, no figure changed.
 - The meter box main door's (M. D.) welding counts from its stud bolts, not grinding (the inner doors and the rest keep grinding): a part's welding closes at the last welding step on its route (ADR 0116). Deploy notes: no migration; the live Routing table's M. D. rows put Stud Welding last (data, through the API).
 
 ## 2026-12-15 evening, 17:22 Riyadh (master `c5d9dea`, dev `29670bf`: the redesign of every screen, screens' looks as data, the Parts window fix)
