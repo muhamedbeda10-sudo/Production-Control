@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ColTh, EmptyRow, TableFrame, useSheet } from "@/components/DataTable";
+import { ColTh, EmptyRow, TableEmpty, TableFrame, useSheet } from "@/components/DataTable";
 import { Badge, IconTag } from "@/components/Badge";
 import { Meter } from "@/components/Meter";
 import { formatDate, formatFigure, formatPercent } from "@/lib/domain/format";
@@ -38,8 +38,9 @@ export function OrderSummaryTable({ rows, line, empty }: { rows: readonly OrderS
         </thead>
         <tbody>
           {rows.length === 0 && <EmptyRow span={11}>{empty}</EmptyRow>}
-          {sheet.rows.map((r) => (
-            <tr key={r.mo}>
+          {rows.length > 0 && sheet.rows.length === 0 && <EmptyRow span={11}><TableEmpty title="No order matches the column filters" filtered onClear={sheet.clear} /></EmptyRow>}
+          {sheet.rows.map((r, i) => (
+            <tr key={`${r.mo}|${r.bom}|${i}`}>
               <td className="whitespace-nowrap">
                 <Link prefetch={false} href={traceHref({ mo: r.mo, line })} className="text-brand-ink hover:underline font-semibold">{r.mo}</Link>
                 {r.urgent && <IconTag kind="urgent" title="Urgent order" className="ms-1" />}
