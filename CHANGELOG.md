@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-15 evening (dev `bc75eb8`: Orders and Capacity removed, dead code removed, Planning library = parts maps, WhatsApp door and the old report file removed, one filter bar and a flat menu)
+## 2026-12-15 evening, 15:40 Riyadh (master `f085b91`, dev `bc75eb8`: Orders and Capacity removed, dead code removed, Planning library = parts maps, WhatsApp door and the old report file removed, one filter bar and a flat menu)
 
 Deploy notes: four drop migrations (#838 `20270112090000_drop_capacity`, #837 `20270112100000_drop_removed_feature_tables`, #848 `20270112110000_drop_library_bom_tables`, #849 `20270112120000_drop_whatsapp_door`): a VPS snapshot before the merge. No engine change.
 
