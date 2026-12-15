@@ -5,7 +5,6 @@ import { useHrefWith } from "@/components/useSetParam";
 import { FilterSelect, ResetFilters } from "@/components/FilterControls";
 import { DateSlicer } from "@/components/DateSlicer";
 import { LinePicker } from "@/components/LinePicker";
-import { Segmented } from "@/components/primitives";
 import { DAY_PRESETS, PERIOD_PRESETS, slicerMax, slicerMin, slicerPresets } from "@/lib/domain/dateSlicer";
 import { lineParam } from "@/lib/domain/lines";
 import type { FilterKind } from "@/lib/domain/reports/spec";
@@ -64,8 +63,8 @@ export function ReportBar({ offers, days, today, months, value, defaults, slicer
         min={slicerMin(PERIOD_PRESETS, today, days.at(-1), shown.from)} max={slicerMax(today, newest, shown.to)}
         presets={slicerPresets(PERIOD_PRESETS, today)} marks={days} onChange={(f, t) => { if (f && t) go({ from: f, to: t }); }} />}
       {has("shift") && <span onPointerEnter={() => ready(some(SHIFTS.map((s) => shiftHref(s.id))))}>
-        <Segmented label="Shift" value={shown.shift} onChange={(v) => go({ shift: v })} onHover={restOn(shiftHref)}
-          options={SHIFTS.map((s) => ({ value: s.id, label: s.label }))} />
+        <FilterSelect label="Shift" value={shown.shift} emptyValue="full" allLabel="Day + Night" onChange={(v) => go({ shift: v })} onActive={restOn(shiftHref)}
+          options={SHIFTS.filter((s) => s.id !== "full").map((s) => ({ value: s.id, label: s.label }))} />
       </span>}
       {has("planMonth") && <FilterSelect label="Plan month" value={shown.month} onChange={(v) => go({ month: v })}
         options={months.map((m) => ({ value: m, label: m }))}

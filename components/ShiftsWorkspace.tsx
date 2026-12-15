@@ -1,6 +1,6 @@
 "use client";
 
-import { LiftedBar } from "@/components/LiftedBar";
+import { LiftedBar, TopActions } from "@/components/LiftedBar";
 import type { ReactNode } from "react";
 import { TableExport } from "@/components/TableExport";
 
@@ -24,7 +24,7 @@ export function ShiftsWorkspace({ top, bar, attendance, downtime, view }: {
       {/* one bar: the page's filters, then the open view's own controls */}
       <LiftedBar className="toolbar-row border-b no-print">
         {bar}
-        <span className="ms-auto"><TableExport /></span>
+        <TopActions><TableExport /></TopActions>
       </LiftedBar>
       {/* Keep both views mounted: switching to the stops must retain an unsaved roster. */}
       <section aria-label="Daily attendance" hidden={view !== "attendance"} className="p-3 md:p-4 print:p-0">{attendance}</section>

@@ -1,8 +1,15 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronDown } from "lucide-react";
 import { typeAheadIndex } from "@/lib/domain/keyNav";
+import { MULTI_SEP, filterValues } from "@/lib/domain/filterAddress";
+
+/** Over this many choices, the list opens with a search box over them. */
+const SEARCH_FROM = 8;
+
+/** The clock, read in event handlers only. */
+const clock = () => Date.now();
 
 // The app's filter dropdown: it opens when the mouse rests on it (and on a
 // click, a tap, or Enter / ↓ from the keyboard), lists its choices, and
@@ -30,6 +37,8 @@ export function HoverSelect({
   disabled = false,
   onOpen,
   onActive,
+  multi = false,
+  emptyValue = "",
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -47,6 +56,10 @@ export function HoverSelect({
   /** The choice other than the current one that the pointer or the keyboard is on, null when none (closed, or back on
    *  the current one): a filter that moves the page gets that page ready once it rests there (useAddressFilter). */
   onActive?: (value: string | null) => void;
+  /** Several choices at once: each choice ticks on and off and the list stays open; the value is them joined by
+   *  MULTI_SEP, in the list's order; the choice of `emptyValue` ("All") clears them. */
+  multi?: boolean;
+  emptyValue?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -56,26 +69,44 @@ export function HoverSelect({
   const leave = useRef<ReturnType<typeof setTimeout> | null>(null);
   const byHover = useRef(0); // when the mouse opened it: the click that follows keeps it open instead of closing it
   const id = useId();
-  const chosen = options.findIndex((o) => o.value === value);
+  const picked = multi ? new Set(filterValues(value)) : null;
+  const isOn = (o: HoverOption) => (picked ? (o.value === emptyValue ? picked.size === 0 : picked.has(o.value)) : o.value === value);
+  // a long list opens with a search box: the choices that hold what is typed, "All" always first
+  const [query, setQuery] = useState("");
+  const searchable = options.length > SEARCH_FROM;
+  const needle = query.trim().toLowerCase();
+  const shown = needle ? options.filter((o) => o.value === emptyValue || o.label.toLowerCase().includes(needle)) : options;
+  const chosen = shown.findIndex(isOn);
+  const search = useRef<HTMLInputElement>(null);
 
   const asked = useRef(false); // onOpen ran for this opening
   /** Open it; `onPurpose` (a click, a tap, the keyboard, not the mouse resting on it) also gets choices ready. */
   const show = (onPurpose: boolean) => {
     if (disabled) return;
     if (leave.current) { clearTimeout(leave.current); leave.current = null; }
-    if (!open) { setActive(chosen >= 0 ? chosen : 0); asked.current = false; }
+    if (!open) { setActive(chosen >= 0 ? chosen : 0); asked.current = false; setQuery(""); }
     if (onPurpose && !asked.current) { asked.current = true; onOpen?.(); }
     setOpen(true);
+    // opened on purpose, a long list's search box takes the typing (a mouse resting on it moves no focus)
+    if (onPurpose && searchable) requestAnimationFrame(() => search.current?.focus({ preventScroll: true }));
   };
   const hide = () => { if (leave.current) clearTimeout(leave.current); leave.current = null; setOpen(false); };
   // the choice it is on, for onActive (a ref: the callers' arrow functions change on every render)
   const activeTo = useRef(onActive);
   useEffect(() => { activeTo.current = onActive; });
-  const on = open ? options[active]?.value : undefined;
+  const on = open && !multi ? shown[active]?.value : undefined;
   useEffect(() => { activeTo.current?.(on !== undefined && on !== value ? on : null); }, [on, value]);
   const pick = (i: number) => {
-    const o = options[i];
+    const o = shown[i];
     if (!o) return;
+    if (picked) {
+      // several at once: the choice ticks on or off and the list stays open; "All" clears them all
+      if (o.value === emptyValue) { if (picked.size) onChange(emptyValue); return; }
+      const next = new Set(picked);
+      if (next.has(o.value)) next.delete(o.value); else next.add(o.value);
+      onChange(options.filter((x) => next.has(x.value)).map((x) => x.value).join(MULTI_SEP) || emptyValue);
+      return;
+    }
     hide();
     if (o.value !== value) onChange(o.value);
     trigger.current?.focus();
@@ -89,6 +120,14 @@ export function HoverSelect({
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
   useEffect(() => () => { if (leave.current) clearTimeout(leave.current); }, []);
+  // near the screen's right edge the list opens leftwards, never off the screen
+  const menu = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const m = menu.current;
+    if (!open || !m) return;
+    m.removeAttribute("data-end");
+    if (m.getBoundingClientRect().right > document.documentElement.clientWidth - 8) m.setAttribute("data-end", "");
+  }, [open]);
   // the option moved to stays in sight in a long list
   useEffect(() => {
     if (open && active >= 0) list.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
@@ -98,11 +137,11 @@ export function HoverSelect({
   // one letter typed again walks through the choices that start with it
   const typed = useRef({ text: "", at: 0 });
   const seek = (ch: string): number => {
-    const now = Date.now();
+    const now = clock();
     const t = typed.current;
     t.text = now - t.at < 500 ? t.text + ch : ch;
     t.at = now;
-    return typeAheadIndex(options.map((o) => o.label), t.text, open ? active : chosen);
+    return typeAheadIndex(shown.map((o) => o.label), t.text, open ? active : chosen);
   };
 
   const onKey = (e: KeyboardEvent) => {
@@ -110,25 +149,32 @@ export function HoverSelect({
     const printable = e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey;
     if (!open) {
       if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) { e.preventDefault(); show(true); }
-      else if (e.key === "Home" || e.key === "End") { e.preventDefault(); show(true); setActive(e.key === "Home" ? 0 : options.length - 1); }
+      else if (e.key === "Home" || e.key === "End") { e.preventDefault(); show(true); setActive(e.key === "Home" ? 0 : shown.length - 1); }
       else if (printable) { e.preventDefault(); const i = seek(e.key); show(true); if (i >= 0) setActive(i); }
       return;
     }
     if (e.key === "Escape") { e.preventDefault(); hide(); }
     else if (e.key === "ArrowDown" && e.altKey) { e.preventDefault(); }
     else if (e.key === "ArrowUp" && e.altKey) { e.preventDefault(); pick(active); }
-    else if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(options.length - 1, a + 1)); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(shown.length - 1, a + 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
-    else if (e.key === "PageDown") { e.preventDefault(); setActive((a) => Math.min(options.length - 1, a + 10)); }
+    else if (e.key === "PageDown") { e.preventDefault(); setActive((a) => Math.min(shown.length - 1, a + 10)); }
     else if (e.key === "PageUp") { e.preventDefault(); setActive((a) => Math.max(0, a - 10)); }
     else if (e.key === "Home") { e.preventDefault(); setActive(0); }
-    else if (e.key === "End") { e.preventDefault(); setActive(options.length - 1); }
+    else if (e.key === "End") { e.preventDefault(); setActive(shown.length - 1); }
     else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(active); }
     else if (e.key === "Tab") hide();
     else if (printable) { e.preventDefault(); const i = seek(e.key); if (i >= 0) setActive(i); }
   };
 
-  const text = display ?? options[chosen]?.label ?? "";
+  const text = display ?? options.find(isOn)?.label ?? "";
+  // the search box: the arrows, Enter and Escape work the list while typing goes into it
+  const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key.length === 1 || e.key === "Backspace" || e.key === "Delete" || e.key === "ArrowLeft" || e.key === "ArrowRight") return;
+    if (e.key === " ") return;
+    onKey(e);
+    if (e.key === "Escape" || (e.key === "Enter" && !multi)) trigger.current?.focus();
+  };
   return (
     <span
       ref={root}
@@ -138,7 +184,7 @@ export function HoverSelect({
         if (e.pointerType !== "mouse") return;
         // back over it before the leave timer ran (the gap above the list): stay open
         if (leave.current) { clearTimeout(leave.current); leave.current = null; }
-        if (!open) { byHover.current = Date.now(); show(false); }
+        if (!open) { byHover.current = clock(); show(false); }
       }}
       onPointerLeave={(e) => { if (e.pointerType === "mouse" && open) leave.current = setTimeout(hide, 180); }}
     >
@@ -157,7 +203,7 @@ export function HoverSelect({
         aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
         title={title}
         disabled={disabled}
-        onClick={() => (open && Date.now() - byHover.current > 600 ? hide() : show(true))}
+        onClick={() => (open && clock() - byHover.current > 600 ? hide() : show(true))}
         onKeyDown={onKey}
       >
         <span className="hs-text">{text}</span>
@@ -165,10 +211,17 @@ export function HoverSelect({
       </button>
       {/* always in the page (hidden while closed), so its choices are there to be read */}
       {(
-        <ul ref={list} id={`${id}-list`} role="listbox" aria-label={label} className="hs-menu" hidden={!open}>
-          {options.map((o, i) => {
+        <div ref={menu} className="hs-menu" hidden={!open}>
+        {searchable && (
+          <input ref={search} type="search" className="hs-search" placeholder={`Search ${label.toLowerCase()}…`} aria-label={`Search ${label}`}
+            aria-controls={`${id}-list`} aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
+            value={query} onChange={(e) => { setQuery(e.target.value); setActive(0); }} onKeyDown={onSearchKey} spellCheck={false} autoComplete="off" />
+        )}
+        <ul ref={list} id={`${id}-list`} role="listbox" aria-label={label} aria-multiselectable={multi || undefined} className="hs-list">
+          {shown.length === (needle && options.some((o) => o.value === emptyValue) ? 1 : 0) && <li role="presentation" className="hs-none">No match</li>}
+          {shown.map((o, i) => {
             // a group's heading over its first option
-            const head = o.group && o.group !== options[i - 1]?.group ? o.group : null;
+            const head = o.group && o.group !== shown[i - 1]?.group ? o.group : null;
             return [
               head ? <li key={`g-${head}`} role="presentation" className="hs-group">{head}</li> : null,
               <li
@@ -176,17 +229,19 @@ export function HoverSelect({
                 id={`${id}-${i}`}
                 data-i={i}
                 role="option"
-                aria-selected={i === chosen}
-                className={`hs-option ${i === active ? "hs-active" : ""}`}
+                aria-selected={isOn(o)}
+                className={`hs-option ${i === active ? "hs-active" : ""} ${multi ? "hs-multi" : ""}`}
                 onPointerEnter={() => setActive(i)}
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={() => pick(i)}
               >
+                {multi && <span className={`hs-tick ${isOn(o) ? "hs-tick-on" : ""}`} aria-hidden />}
                 {o.label}
               </li>,
             ];
           })}
         </ul>
+        </div>
       )}
     </span>
   );

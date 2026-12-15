@@ -1,20 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CalendarRange, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { addDaysISO, clampISO, daysBetweenISO, fitSlicerTicks, slicerTicks, stepPeriod, type SlicerPreset, formatPeriod } from "@/lib/domain/dateSlicer";
+import { addDaysISO, clampISO, daysBetweenISO, monthGrid, monthTitle, pressDay, shiftMonthISO, stepPeriod, type SlicerPreset, formatPeriod } from "@/lib/domain/dateSlicer";
 import { formatDate } from "@/lib/domain/format";
 import { TableExport } from "@/components/TableExport";
 import { PhoneFold } from "@/components/FilterControls";
-import { LiftedBar } from "@/components/LiftedBar";
+import { LiftedBar, TopActions } from "@/components/LiftedBar";
 import { useDismiss } from "@/components/Popover";
 
 // The one date filter of the app, small enough to sit in any filter bar (#842): ‹ [Mon 14 Dec] ›. The arrows step
 // the period by its own length (a day, a week, a month); the button names the period and opens one panel: the quick
-// picks (Today, Yesterday, This week…) over the timeline, a strip of the days with a handle at each end of the period —
-// drag one, or click the strip to move the nearer handle. "day" mode (a screen of one day) has one handle.
-// Days that hold data carry a dot, so an empty stretch is visible before it
-// is picked. A pick on the strip is applied once the handle rests.
+// picks (Today, Yesterday, This week…) and a calendar (Beda 15-12): press a day, or a first and a last day for a
+// period. "day" mode (a screen of one day) takes one press. Days that hold data carry a dot.
 
 export interface DateSlicerProps {
   mode: "range" | "day";
@@ -45,9 +43,8 @@ export interface DateSlicerProps {
   afterActive?: boolean;
 }
 
-const COMMIT_MS = 350;
 const GUTTER = 16; // a panel keeps this far from the screen's edges
-const PANEL_W = 640; // the timeline's width, where the screen has room
+const PANEL_W = 440; // the quick picks beside the calendar, where the screen has room
 
 /** Where a panel `width` wide goes under `anchor`: its left edge relative to
  *  the anchor, kept inside the screen. Prefers to line up with the anchor's
@@ -70,95 +67,65 @@ export function DateSlicer(props: DateSlicerProps) {
       {control}
       {/* a phone keeps the line and the period in sight and folds the rest */}
       {after && <PhoneFold active={afterActive}>{after}</PhoneFold>}
-      <span className="ms-auto max-sm:contents sm:inline-flex flex-wrap items-center gap-2 max-w-full">{end}<TableExport /></span>
+      {end && <span className="ms-auto max-sm:contents sm:inline-flex flex-wrap items-center gap-2 max-w-full">{end}</span>}
+      <TopActions><TableExport /></TopActions>
     </LiftedBar>
   );
 }
 
 function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChange, label }: DateSlicerProps) {
   const day = mode === "day";
-  const span = Math.max(1, daysBetweenISO(min, max));
   const isAll = from === null || to === null;
-  const propA = isAll ? min : clampISO(from!, min, max);
-  const propB = isAll ? max : clampISO(day ? from! : to!, min, max);
-
-  // the handles move locally while dragged; the page follows once they rest
-  const [sel, setSel] = useState<[string, string]>([propA, propB]);
-  const [prev, setPrev] = useState(`${propA}|${propB}|${isAll}`);
-  const [dirty, setDirty] = useState(false);
-  if (prev !== `${propA}|${propB}|${isAll}`) {
-    setPrev(`${propA}|${propB}|${isAll}`);
-    setSel([propA, propB]);
-    setDirty(false);
-  }
-  const change = useRef(onChange);
-  useEffect(() => { change.current = onChange; });
-  useEffect(() => {
-    if (!dirty) return;
-    const t = setTimeout(() => { setDirty(false); change.current(sel[0], sel[1]); }, COMMIT_MS);
-    return () => clearTimeout(t);
-  }, [sel, dirty]);
-
-  const move = (next: [string, string]) => { setSel(next); setDirty(true); };
-  const idx = (iso: string) => daysBetweenISO(min, iso);
-  const at = (i: number) => addDaysISO(min, Math.round(Math.max(0, Math.min(span, i))));
-  const pct = (iso: string) => (idx(iso) / span) * 100;
-  const [a, b] = sel;
-  const showAll = isAll && !dirty;
-  const activePreset = showAll ? null : presets.find((p) => p.from === a && p.to === b) ?? null;
+  const a = isAll ? min : clampISO(from!, min, max);
+  const b = isAll ? max : clampISO(day ? from! : to!, min, max);
+  const activePreset = isAll ? null : presets.find((p) => p.from === a && p.to === b) ?? null;
   const days = daysBetweenISO(a, b) + 1;
   const period = formatPeriod(a, b);
-  const rangeText = showAll ? allLabel ?? "" : a === b ? period : `${period} · ${days} days`;
-  // the button names the period itself, never a pick's name (#842: "Mon 14 Dec", not "Last recorded day · Mon 14 Dec");
-  // the pick stays lit in the panel and in the tooltip
-  const buttonText = showAll ? allLabel : period;
+  const rangeText = isAll ? allLabel ?? "" : a === b ? period : `${period} · ${days} days`;
+  // the button names the period itself, never a pick's name (#842: "Mon 14 Dec", not "Last recorded day · Mon 14 Dec")
+  const buttonText = isAll ? allLabel : period;
 
-  // ---- one panel off the button: the quick picks, then the timeline
+  // ---- one panel off the button: the quick picks, then a calendar (Beda 15-12: the period is his to pick, a day
+  // or from–to, not walked day by day)
   const ids = useId();
   const wrap = useRef<HTMLSpanElement>(null);
-  const [timeline, setTimeline] = useState(false);
-  const closeAll = useCallback(() => setTimeline(false), []);
-  useDismiss(timeline, wrap, closeAll);
-  const pick = (f: string | null, t: string | null) => { setTimeline(false); onChange(f, t); };
+  const [panel, setPanel] = useState(false);
+  const [month, setMonth] = useState(b);
+  const [anchor, setAnchor] = useState<string | null>(null); // a period's first press, waiting for its second
+  const [hover, setHover] = useState<string | null>(null);
+  const closeAll = useCallback(() => { setPanel(false); setAnchor(null); }, []);
+  useDismiss(panel, wrap, closeAll);
+  const open = () => { if (!panel) { setMonth(b); setAnchor(null); } setPanel((v) => !v); };
+  const pick = (f: string | null, t: string | null) => { closeAll(); onChange(f, t); };
+  const press = (d: string) => {
+    if (day) return pick(d, d);
+    const next = pressDay(anchor, d);
+    if ("anchor" in next) setAnchor(next.anchor);
+    else pick(next.from, next.to);
+  };
 
   // ‹ › step the period: a day, a week, a month — by its own length
-  const stepTo = (dir: -1 | 1) => (showAll ? null : stepPeriod(a, b, dir, min, max));
+  const stepTo = (dir: -1 | 1) => (isAll ? null : stepPeriod(a, b, dir, min, max));
   const step = (dir: -1 | 1) => { const n = stepTo(dir); if (n) onChange(n.from, day ? n.from : n.to); };
 
-  // ---- the timeline under the calendar button
   const [left, setLeft] = useState(0);
   useLayoutEffect(() => {
-    if (!timeline || !wrap.current) return;
+    if (!panel || !wrap.current) return;
     const place = () => wrap.current && setLeft(panelLeft(wrap.current, PANEL_W));
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [timeline]);
-  const track = useRef<HTMLDivElement>(null);
-  const clickTrack = (clientX: number) => {
-    const r = track.current?.getBoundingClientRect();
-    if (!r || r.width === 0) return;
-    const d = at(((clientX - r.left) / r.width) * span);
-    if (day) { move([d, d]); return; }
-    if (Math.abs(idx(d) - idx(a)) <= Math.abs(idx(d) - idx(b))) move([d > b ? b : d, d > b ? d : b]);
-    else move([d < a ? d : a, d < a ? a : d]);
-  };
-  // the strip's width, so a phone's strip shows only the labels that fit
-  const [stripW, setStripW] = useState(0);
-  useLayoutEffect(() => {
-    const el = track.current;
-    if (!timeline || !el) return;
-    setStripW(Math.round(el.getBoundingClientRect().width));
-    const ro = new ResizeObserver(([e]) => setStripW(Math.round(e.contentRect.width)));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [timeline]);
-  const ticks = useMemo(() => fitSlicerTicks(slicerTicks(min, max), stripW), [min, max, stripW]);
-  const markSet = useMemo(() => (marks ? [...new Set(marks)].filter((m) => m >= min && m <= max) : []), [marks, min, max]);
+  }, [panel]);
+  const markSet = useMemo(() => new Set(marks ?? []), [marks]);
+  // the days lit: the period on screen, or the one being picked (its first press to the day under the pointer)
+  const lit = anchor ? (hover && hover < anchor ? [hover, anchor] : [anchor, hover && hover > anchor ? hover : anchor]) : isAll ? null : [a, b];
+  const weeks = monthGrid(month);
+  const canBack = addDaysISO(`${month.slice(0, 8)}01`, -1) >= min;
+  const canOn = shiftMonthISO(month, 1) <= max;
 
   return (
     <span ref={wrap} className="date-period no-print relative inline-flex items-center gap-1 min-w-0 max-sm:flex-1 max-sm:basis-44">
-      {!showAll && (
+      {!isAll && (
         <button type="button" className="icon-btn shrink-0" onClick={() => step(-1)} disabled={!stepTo(-1)} aria-label={day ? "Previous day" : "Previous period"} title={day ? "Previous day" : "Previous period"}>
           <ChevronLeft size={15} />
         </button>
@@ -166,8 +133,8 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
       <button
         type="button"
         className="ctl date-period-btn inline-flex items-center gap-1.5 min-w-0 max-sm:flex-1"
-        aria-expanded={timeline} aria-controls={timeline ? `${ids}-timeline` : undefined}
-        onClick={() => setTimeline((v) => !v)}
+        aria-expanded={panel} aria-controls={panel ? `${ids}-panel` : undefined}
+        onClick={open}
         title={activePreset ? `${activePreset.label} · ${rangeText}` : rangeText}
       >
         <CalendarRange size={14} className="shrink-0 text-muted" aria-hidden />
@@ -175,57 +142,57 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
         <span className="truncate tabnum">{buttonText}</span>
         <ChevronDown size={14} className="shrink-0 ms-auto text-muted" aria-hidden />
       </button>
-      {!showAll && (
+      {!isAll && (
         <button type="button" className="icon-btn shrink-0" onClick={() => step(1)} disabled={!stepTo(1)} aria-label={day ? "Next day" : "Next period"} title={day ? "Next day" : "Next period"}>
           <ChevronRight size={15} />
         </button>
       )}
 
-      {timeline && (
+      {panel && (
         <div
-          id={`${ids}-timeline`} role="group" aria-label="Pick a day or a period"
-          className="nav-drop nav-drop-left menu-panel absolute top-[calc(100%+6px)] z-40 bg-surface border rounded-xl px-3 pt-2 pb-2.5"
+          id={`${ids}-panel`} role="group" aria-label={day ? "Pick a day" : "Pick a day or a period"}
+          className="nav-drop nav-drop-left menu-panel date-panel absolute top-[calc(100%+6px)] z-40 bg-surface border rounded-xl"
           style={{ left, width: `min(${PANEL_W}px, calc(100vw - ${2 * GUTTER}px))` }}
         >
-          <div role="group" aria-label="Quick dates" className="flex flex-wrap gap-1.5 mb-2">
+          <div role="group" aria-label="Quick dates" className="date-quick">
             {presets.map((p) => {
               const on = activePreset?.key === p.key;
-              return <button key={p.key} type="button" aria-pressed={on} className="chip-toggle" onClick={() => pick(p.from, p.to)}>{p.label}</button>;
+              return <button key={p.key} type="button" aria-pressed={on} className="date-quick-btn" onClick={() => pick(p.from, p.to)}>{p.label}</button>;
             })}
-            {allLabel && <button type="button" aria-pressed={showAll} className="chip-toggle" onClick={() => pick(null, null)}>{allLabel}</button>}
+            {allLabel && <button type="button" aria-pressed={isAll} className="date-quick-btn" onClick={() => pick(null, null)}>{allLabel}</button>}
           </div>
-          <div className="text-body font-semibold tabnum mb-1" aria-live="polite">{rangeText}</div>
-          <div className="relative h-7 slicer" ref={track} onClick={(e) => { if ((e.target as HTMLElement).tagName !== "INPUT") clickTrack(e.clientX); }}>
-            <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-border" />
-            {markSet.map((m) => (
-              <span key={m} className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-1 rounded-full bg-muted/60" style={{ left: `${pct(m)}%` }} />
-            ))}
-            {!showAll && (
-              <div className="absolute top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-brand" style={{ left: `${pct(a)}%`, width: `${Math.max(0.6, pct(b) - pct(a))}%` }} />
-            )}
-            {day ? (
-              <input
-                type="range" min={0} max={span} value={idx(a)} aria-label={label ?? "Day"} aria-valuetext={formatDate(a)} className="slicer-range"
-                onChange={(e) => { const d = at(Number(e.target.value)); move([d, d]); }}
-              />
-            ) : <>
-              <input
-                type="range" min={0} max={span} value={idx(a)} aria-label="From" aria-valuetext={formatDate(a)} className="slicer-range"
-                onChange={(e) => { const d = at(Number(e.target.value)); move([d > b ? b : d, b]); }}
-              />
-              <input
-                type="range" min={0} max={span} value={idx(b)} aria-label="To" aria-valuetext={formatDate(b)} className="slicer-range"
-                onChange={(e) => { const d = at(Number(e.target.value)); move([a, d < a ? a : d]); }}
-              />
-            </>}
-          </div>
-          <div className="relative h-3 text-label leading-3 text-muted" aria-hidden>
-            {ticks.map((t) => (
-              <span key={t.iso} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${t.pos * 100}%` }}>{t.label}</span>
-            ))}
+          <div className="date-cal">
+            <div className="date-cal-head">
+              <button type="button" className="icon-btn" onClick={() => setMonth(shiftMonthISO(month, -1))} disabled={!canBack} aria-label="Previous month"><ChevronLeft size={15} /></button>
+              <b aria-live="polite">{monthTitle(month)}</b>
+              <button type="button" className="icon-btn" onClick={() => setMonth(shiftMonthISO(month, 1))} disabled={!canOn} aria-label="Next month"><ChevronRight size={15} /></button>
+            </div>
+            <div className="date-grid" role="group" aria-label={monthTitle(month)} onPointerLeave={() => setHover(null)}>
+              {WEEKDAYS.map((w) => <span key={w} className="date-wd" aria-hidden title={w}>{w.slice(0, 2)}</span>)}
+              {weeks.flat().map((d, i) => {
+                if (!d) return <span key={`x${i}`} aria-hidden />;
+                const off = d < min || d > max;
+                const inside = lit && d >= lit[0] && d <= lit[1];
+                const end = lit && (d === lit[0] || d === lit[1]);
+                return (
+                  <button key={d} type="button" disabled={off} onClick={() => press(d)} onPointerEnter={() => anchor && setHover(d)}
+                    className={`date-day ${inside ? "date-in" : ""} ${end ? "date-end" : ""} ${markSet.has(d) ? "date-has" : ""}`}
+                    aria-pressed={!!end} aria-label={`${formatDate(d)}${markSet.has(d) ? " · recorded" : ""}`}>
+                    {Number(d.slice(8))}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="date-cal-foot text-fine text-muted" aria-live="polite">
+              {anchor ? `From ${formatDate(anchor)}: press the last day` : day ? "Press a day" : "Press a day, or a first and a last day"}
+              {markSet.size > 0 && <span className="date-legend"><span className="date-dot" aria-hidden /> recorded</span>}
+            </div>
           </div>
         </div>
       )}
     </span>
   );
 }
+
+/** The calendar's columns, the plant's week (Saturday first). */
+const WEEKDAYS = ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
