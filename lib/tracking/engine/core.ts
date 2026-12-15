@@ -207,10 +207,10 @@ function computeAll(inp: TrackInputs) {
   ['Cutting', 'Bending', 'Welding', 'Painting'].forEach(function (s) { pcs[s] = 0; pcsSh[s] = [0, 0]; });
   log.forEach(function (r, i) {
     if (!rdNum || !eq(r.date, RD) || !isOk(i) || !isNum(r.qty)) return;
-    const st = str(r.stage), ws = isWStep(st), s = ws ? 'Welding' : st, q = paperPieces(N(r.qty), logX[i].partNos);
+    const st = str(r.stage), weld = !!isWStep(st) || eq(st, 'Welding'), s = weld ? 'Welding' : st, q = paperPieces(N(r.qty), logX[i].partNos);
     if (!pcs.hasOwnProperty(s)) return;
     const tx = logIJ[i][1] === 'TX'; if (tx && s === 'Bending') return; // TX bending = cutting (D148): its pieces come from the cutting rows
-    const early = ws && ws !== 'Grinding'; // earlier meter-box weld steps: not finished welds (tile and chart alike)
+    const early = weld && !!logX[i].step; // meter-box weld steps before its last (Routing, ADR 0116): not finished welds (tile and chart alike)
     (tx && s === 'Cutting' ? ['Cutting', 'Bending'] : [s]).forEach(function (s2) {
       if (!early) pcsSh[s2][eq(r.shift, 'Night') ? 1 : 0] += q; // both shifts, for the Day vs Night chart
       if (SHF && !eq(r.shift, SHF)) return;

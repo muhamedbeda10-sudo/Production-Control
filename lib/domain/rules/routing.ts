@@ -5,7 +5,8 @@
 // rows are Planning library › Factory settings › Routing (`LibRouting`); `DEFAULT_ROUTING` is the seed the table started
 // from and what an old inputs export (no routing table) reads. Pure, imports nothing.
 
-/** The meter box's welding steps (Beda 05-12): only Grinding (or a plain 'Welding') moves the plan's Weld column. */
+/** The meter box's welding steps (Beda 05-12): the last one on a component's route closes its welding and moves the
+ *  plan's Weld column (`Routing.recorded`: Grinding, the main door's Stud Welding since Beda 15-12); the others are steps. */
 export const MB_WSTEPS = ["Stud Welding", "Spot Welding", "Assembly Welding", "Full Welding", "Grinding"];
 /** Its own recorded stage (Beda 06-12): reported, never moves a plan column. */
 export const SHOT = "Shot Blasting";
@@ -46,6 +47,12 @@ export interface Routing {
   finishOf(line: unknown, component: unknown): string;
   /** Its route presses it: its Pressing step takes the plan's Bending slot (the meter box's BODY and BOTT). */
   pressed(line: unknown, component: unknown): boolean;
+  /** What a paper row of it moves: the plan stage and whether it is only a welding step. Its welding closes at the last
+   *  meter-box welding step on its route (the main door's Stud Welding, Beda 15-12; Grinding for the rest and with none),
+   *  which moves Welding (`planStageOf` otherwise); a step moves no plan column: another welding step, or
+   *  a plain 'Welding' (the MB summary total = its grinding) of a part whose welding closes at another step, read as
+   *  its Grinding. */
+  recorded<T>(line: unknown, component: unknown, stage: T): { stage: T | string; step: boolean };
   /** The step a part takes at a stage: a part with steps of its own takes its stages before welding from them only,
    *  every other stage from its component; the stage as written first, else a step moving the same plan stage (a box's
    *  Bending is its Pressing, a plain Welding its Grinding). Null: off its route. */
@@ -88,6 +95,8 @@ export function routingOf(steps: readonly RouteStep[]): Routing {
     if (own && OWN_STAGES.has(key(stage))) return pick(own, stage); // a part's own route alone: a lock spacer is never bent
     return pick(comp.get(k), stage);
   };
+  const closeOf = (list: readonly RouteStep[] | undefined): string =>
+    [...(list ?? [])].reverse().map((x) => isWStep(x.stage)).find(Boolean) ?? "Grinding";
   const known = (line: string, component: unknown) => comp.has(`${key(line)}|${key(component)}`)
     || [...part.keys()].some((k) => k.startsWith(`${key(line)}|${key(component)}|`));
 
@@ -116,6 +125,12 @@ export function routingOf(steps: readonly RouteStep[]): Routing {
       return f ? String(planStageOf(f.stage)) : "";
     },
     pressed(line, component) { return !!compSteps(line, component)?.some((x) => key(x.stage) === "pressing"); },
+    recorded(line, component, stage) {
+      const close = closeOf(compSteps(line, component));
+      const s = close !== "Grinding" && isText(stage, "Welding") ? "Grinding" : stage, ws = isWStep(s);
+      if (!ws) return { stage: planStageOf(stage), step: false };
+      return ws === close ? { stage: "Welding", step: false } : { stage: s, step: true };
+    },
     stepFor(line, component, partNo, stage) {
       for (const l of routingLines(line)) { const s = stepIn(l, component, partNo, stage); if (s) return s; }
       return null;
@@ -140,6 +155,7 @@ const TX_CUT = "Bodor 1 (B4-09), Bodor 2 (B4-10), Hegstar, Saw, GF";
 const TX_BEND = "B5-24, B5-26";
 const txPainted: Seed[] = [["Cutting", TX_CUT, false, "the machine of each part: Planning library › Cut parts (machine)"], ["Bending", TX_BEND], ["Welding"], [SHOT], ["Painting", "", true], ["Delivery", "", false, "to Area 2 (MTR)"]];
 const LV_CUT = "Punch 1, Punch 2, Punch 3, B4-05, B4-06";
+const STUD = "Stud Welding", DOOR_STUD = "the main door's last welding step: moves the plan's Weld column (Beda 15-12)";
 
 const SEED: Record<string, Record<string, Seed[]>> = {
   TX: {
@@ -152,7 +168,7 @@ const SEED: Record<string, Record<string, Seed[]>> = {
   MB: {
     "BODY": [["Cutting", "Blanking, GF"], ["Pressing", "MB Press", false, "the box; its brackets are bent (their own steps)"], ["Stud Welding", "", false, "auto stud machine or by hand"], ["Spot Welding"], ["Assembly Welding", "", false, "wire mesh, assembly (by hand or the robot)"], ["Full Welding", "", false, "corners"], ["Grinding", "", false, "moves the plan's Weld column"], ["Painting", "", true], ["Delivery"]],
     "BOTT": [["Cutting", "Blanking, GF"], ["Pressing", "MB Press", false, "the bottom cover; its width member is bent"], ["Spot Welding"], ["Assembly Welding", "", false, "wire mesh"], ["Full Welding", "", false, "Bottom B welding"], ["Grinding", "", false, "moves the plan's Weld column"], ["Painting", "", true], ["Delivery"]],
-    "M. D.": [["Cutting", "Blanking, GF"], ["Bending", "B5-19, B5-23, B5-28, B5-29"], ["Stud Welding"], ["Spot Welding"], ["Full Welding", "", false, "corners (by hand or the robot)"], ["Grinding", "", false, "moves the plan's Weld column"], ["Painting", "", true], ["Delivery"]],
+    "M. D.": [["Cutting", "Blanking, GF"], ["Bending", "B5-19, B5-23, B5-28, B5-29"], ["Spot Welding"], ["Full Welding", "", false, "corners (by hand or the robot)"], ["Grinding"], [STUD, "", false, DOOR_STUD], ["Painting", "", true], ["Delivery"]],
     "IN. D. T": [["Cutting", "GF, Punch 3, Punching"], ["Bending", "B5-22, B5-23, B5-28, B5-29"], ["Stud Welding"], ["Assembly Welding", "", false, "hinges, lock"], ["Grinding", "", false, "moves the plan's Weld column"], ["Painting", "", true], ["Delivery"]],
     "IN. D. B": [["Cutting", "GF, Punch 3, Punching"], ["Bending", "B5-22, B5-23, B5-25, B5-28"], ["Stud Welding"], ["Assembly Welding", "", false, "hinges"], ["Grinding", "", false, "moves the plan's Weld column"], ["Painting", "", true], ["Delivery"]],
     "HNG COV": [["Cutting", "GF, Blanking"], ["Bending", "B5-19, B5-21, B5-22"], ["Stud Welding"], ["Full Welding"], ["Grinding", "", false, "moves the plan's Weld column"], ["Painting", "", true], ["Delivery"]],

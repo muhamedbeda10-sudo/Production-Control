@@ -8,6 +8,7 @@ import { cellNum as num, cellText } from "./cells";
 import { formatQty } from "@/lib/domain/format";
 import { normMo } from "@/lib/domain/mo";
 import { isShotBlastStage } from "@/lib/domain/terms";
+import { isWStep } from "@/lib/domain/rules/routing";
 
 export type PlanTab = "TX" | "MB" | "LV";
 
@@ -20,7 +21,7 @@ export interface PlacedRow {
   mo: string;
   tab: PlanTab;
   part: string;
-  /** The plan stage the row moves (a meter box's Grinding is Welding, its Pressing is Bending), and as the paper says. */
+  /** The plan stage the row moves (a meter box's last welding step is Welding, its Pressing is Bending), and as the paper says. */
   stage: string;
   paperStage: string;
   /** Units the row gave this order (0 when it gave none: a part row whose unit is not complete, or a row that names
@@ -60,8 +61,9 @@ const tabOf = (key: string): PlanTab | null => { const t = key.split("-")[0].toU
 /** The engine's Calc rows as it leaves them after a run (`_calc`): the figures each plan done cell is made of. */
 const PLAN = ENG.PLAN as unknown as Record<PlanTab, { doneFrom: number }>;
 
-/** The plan stage a paper's stage moves: the engine's map (planStageOf). */
-export const planStage = (paperStage: string): string => cellText(planStageOf(paperStage.trim()));
+/** The plan stage a placed row's stage moves: the engine's map (planStageOf); a placed row is never a welding step, so
+ *  its meter-box welding step is the one closing its welding (Grinding, a door's Stud Welding: ADR 0116). */
+export const planStage = (paperStage: string): string => { const s = paperStage.trim(); return cellText(isWStep(s) ? "Welding" : planStageOf(s)); };
 
 /** Where each order's papers come from, off one engine run (the Plan Tracker's: to date, whole day). */
 export function engineAllocation(out: TrackOutput): EngineAllocation {
