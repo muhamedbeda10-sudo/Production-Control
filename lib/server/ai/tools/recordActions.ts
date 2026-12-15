@@ -294,7 +294,7 @@ const recordPapers: ActionDef<RecordIn> = {
       ...log.map((r, i) => ({
         label: `Production ${i + 1}`,
         after: [`${logRowWords(cells[i])} · ${[r.machine, r.mo || r.bom || r.fg, r.partsNo && `Parts # ${r.partsNo}`].filter(Boolean).join(" · ")}${r.anyway ? " (recorded anyway)" : ""}`,
-          ...engineVerdict(review?.checks[i]), ...ahead[i].map((w) => `ahead: ${w}, waits for the earlier paper`), ...looks[i].map((w) => `check: ${w}`)].join(" · "),
+          ...engineVerdict(review?.checks[i]), ...ahead[i].map((w) => `ahead: ${w}, the later stage closes the earlier one`), ...looks[i].map((w) => `check: ${w}`)].join(" · "),
       })),
       ...att.map((r, i) => ({ label: `Attendance ${i + 1}`, after: `${attWords(r)}${r.anyway ? " (replaces the recorded one)" : ""}` })),
       ...extra.map((r, i) => ({ label: `Extra work ${i + 1}`, after: [`${r.qty} × ${r.item} · ${r.kind} · ${r.line} ${r.stage}${r.machine ? ` · ${r.machine}` : ""}${r.mo ? ` · for ${r.mo}` : ""}, ${r.date} ${r.shift}${r.anyway ? " (recorded anyway)" : ""}`,

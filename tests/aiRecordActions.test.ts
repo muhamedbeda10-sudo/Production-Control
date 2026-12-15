@@ -171,7 +171,7 @@ describe("ADR 0061: propose_record_papers", () => {
   it("records a row ahead of the stage before with no reason, marked on the card (ADR 0090)", async () => {
     h.ahead = [["Welding ahead of Cutting"]];
     const p = (await rec.prepare(input, ctx)) as Proposal;
-    expect(p.changes.find((c) => c.label === "Production 1")?.after).toMatch(/ahead: Welding ahead of Cutting, waits for the earlier paper/);
+    expect(p.changes.find((c) => c.label === "Production 1")?.after).toMatch(/ahead: Welding ahead of Cutting, the later stage closes the earlier one/);
     h.ahead = [["Welding ahead of Cutting"]];
     expect(typeof (await rec.prepare({ production: [{ ...input.production[0], ahead_reason: "cut on the old paper" }] }, ctx))).toBe("object");
   });

@@ -84,8 +84,8 @@ export function txShotPlacement(inp: TrackInputs, out: TrackOutput): ShotBlast {
  *  lines add up to the Plan Tracker's. */
 export function shotClosedByPainting(rows: readonly MasterTrackerRow[], lines: readonly TraceEntry[]): TraceEntry[] {
   return rows.flatMap((r) => (Object.entries(TX_ITEM_PART) as [Item, string][]).flatMap(([it, part]): TraceEntry[] => {
-    const mo = r.mo.toUpperCase(), c = r.items[it];
-    const papers = lines.filter((l) => l.mo.toUpperCase() === mo && l.part === part && isShotBlastStage(l.stage)).reduce((t, l) => t + l.qty, 0);
+    const mo = r.mo.toUpperCase(), name = part.toLowerCase(), c = r.items[it]; // a paper's part as written: case aside, as the engine reads it
+    const papers = lines.filter((l) => l.mo.toUpperCase() === mo && l.part.trim().toLowerCase() === name && isShotBlastStage(l.stage)).reduce((t, l) => t + l.qty, 0);
     const rest = c.eligible ? c.shp - papers : 0;
     return rest > 0 ? [{ day: null, shift: "", stage: "Shot Blasting", part, mo: r.mo, qty: rest, partsNo: "", pieces: null, machine: "", kind: "carried", source: "Counted from its painting: painting closes shot blasting", i: null }] : [];
   }));
