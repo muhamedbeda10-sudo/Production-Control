@@ -35,6 +35,7 @@ import { ReportsButton } from "@/components/report/ReportsButton";
 import { formatDate, formatDateTime, formatFigure, formatPercent } from "@/lib/domain/format";
 import { canSeePath } from "@/lib/domain/tabs";
 import type { ProductLine } from "@/lib/domain/lines";
+import { trackerDeptOf } from "@/lib/domain/trackerFocus";
 
 // The Dashboard (Beda 09-12 17:23; one screen with the Management report since #782, Beda 14-12): the lines once, the
 // shift's production beside its run, the last 7 days and why orders are late, the readings as of now, the week's and
@@ -207,8 +208,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   {w.suppliedOnDay !== null && <> · supplied {fmt(w.suppliedOnDay)} pcs (MTR)</>}
                 </p>}
                 {canSeePath(hidden,"/tracker",line) && <div className="flex justify-between gap-2 text-xs text-brand-ink font-semibold">
-                  {top && <Link prefetch={false} href={"/tracker/assembly?"+new URLSearchParams({line,stage:top[0],month:planMonth})}>{top[0]} · {top[1].size} MOs waiting</Link>}
-                  <Link prefetch={false} href={"/tracker/assembly?"+new URLSearchParams({line,filter:"missing",month:planMonth})}>{missing} MOs missing parts</Link>
+                  {/* the Plan Tracker holds what Assembly readiness showed (Beda 15-12): the stage's department, the Missing parts status */}
+                  {top && <Link prefetch={false} href={"/tracker?"+new URLSearchParams({line,stage:trackerDeptOf(line,top[0]) ?? "",month:planMonth})}>{top[0]} · {top[1].size} MOs waiting</Link>}
+                  <Link prefetch={false} href={"/tracker?"+new URLSearchParams({line,status:"missing",month:planMonth})}>{missing} MOs missing parts</Link>
                 </div>}
               </article>
             );

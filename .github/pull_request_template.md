@@ -16,5 +16,4 @@ TR / LV / MB each handled, or why a line has nothing here (ADR 0026):
 - [ ] Glossary terms (`docs/naming.md`); figures through `lib/domain/format.ts` (`docs/formatting.md`); errors as `docs/errors.md`
 - [ ] AI tools and guides updated; a new table GRANTed to `ai_reader` or listed private
 - [ ] Migration expand / contract; a destructive one marked `-- approved-destructive: #<issue>` + a backup note on the deploy issue
-- [ ] Feature flag (`docs/feature-flags.md`), or "none needed"
 - [ ] `CHANGELOG.md` Unreleased; an ADR only if an architecture decision (or an engine rule) changed; `GLOSSARY.md` only for a new term; `CLAUDE.md` updated

@@ -5,7 +5,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 ### Changed
+- Menu trimmed, Beda 15-12 (#794): Tracking = Dashboard, Plan Tracker, Log, Shifts. Trace has no menu entry (it opens from the Plan Tracker's MO / BoM links, the Dashboard and Ctrl+K, and lights the Plan Tracker). The Log's views are Recorded, Closing, MTR and Data quality: Recorded switches to Machine output and Closing between Waiting and Closed on the screen itself (`ENTRY_FACES`, `components/ViewTabs.tsx`); every address stays.
 - Production report file (Excel), Beda 15-12 (#792): the MTR sheet has a red **Gap · W<week>** card at the top beside Pieces supplied and MTRs (the Total gap of its WEEK PLAN vs SUPPLIED table); the Daily Report sheet shows a USS line's Bending as its Cutting (the LV departments table, the USS MOs' BEND columns and their Sources blocks; the report only, the screens keep the USS bending papers, ADR 0104); the KPIs sheet left the file (the KPIs stay on the Management report and its file). Line targets in Factory settings set to TR 30 and USS 10 a day (data, through the API's card). Number, screen (the assistant's report text) and Excel locks re-taken: only the MTR, Daily Report and Sources grids moved.
+
+### Removed
+- Assembly readiness (`/tracker/assembly`), Beda 15-12 (#794): its statuses are the Plan Tracker's; the Dashboard's "MOs waiting" / "MOs missing parts" links and the old address open the Plan Tracker.
+- Feature flags, Beda 15-12 (#794, ADR 0105 superseding ADR 0031): the screen (`/admin/flags` opens Users), `get_feature_flags` / `propose_feature_flag`, `flag()` / `useFlag` and the `FeatureFlag` table (**migration `20270107090000_drop_feature_flags` drops it: approved-destructive, after the release's backup**; its history stays in Change history). WhatsApp's one gate is the number on an account (the flag stood at owner only and no account carries a number, so nothing changes).
 
 ## 2026-12-15 early morning, 01:33 Riyadh (master `b707e88`, dev `52314ba`: one Dashboard, Reports preview and export)
 

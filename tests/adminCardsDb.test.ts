@@ -1,17 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 // The owner's cards over the app's own setup (ADR 0080, #605) against a real PostgreSQL: an account made, its access
-// changed, closed, given a password and deleted; a flag switched; the shift hours set — each a card first, saved on
+// changed, closed, given a password and deleted; the shift hours set — each a card first, saved on
 // Approve by the screens' own functions as the owner, in Change history marked as made through the assistant. The
 // owner's account keeps its standing; a password is never kept as typed; a card made on an account that moved since is
-// stale; nobody but the owner gets the accounts' and the flags' tools.
+// stale; nobody but the owner gets the accounts' tools.
 // Runs only with TRACKING_TEST_DATABASE_URL set to a migrated database (it writes rows): skipped otherwise.
 const URL = process.env.TRACKING_TEST_DATABASE_URL;
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/headers", () => ({ cookies: async () => { throw new Error("no request"); } }));
 
-describe.skipIf(!URL)("ADR 0080: the owner's cards over accounts, flags and shift hours", () => {
+describe.skipIf(!URL)("ADR 0080: the owner's cards over accounts and shift hours", () => {
   let db: typeof import("@/lib/db").prisma;
   let auth: typeof import("@/lib/server/auth");
   let tools: typeof import("@/lib/server/ai/tools");
@@ -57,11 +57,11 @@ describe.skipIf(!URL)("ADR 0080: the owner's cards over accounts, flags and shif
   });
   afterAll(async () => { await db?.$disconnect(); });
 
-  it("gives the accounts' and the flags' tools to the owner alone; the shift hours to an admin too", async () => {
+  it("gives the accounts' tools to the owner alone; the shift hours to an admin too", async () => {
     const names = async (id: number) => (await auth.actingAs(id, async (user) => tools.toolsFor({ hidden: auth.hiddenTabsOf(user), user }).map((t) => t.name)))!;
     const owner = await names(ownerId), admin = await names(adminId);
-    for (const t of ["get_accounts", "propose_account_create", "propose_account_access", "get_feature_flags", "propose_feature_flag", "propose_shift_hours"]) expect(owner, t).toContain(t);
-    for (const t of ["get_accounts", "propose_account_create", "propose_account_delete", "get_feature_flags", "propose_feature_flag"]) expect(admin, t).not.toContain(t);
+    for (const t of ["get_accounts", "propose_account_create", "propose_account_access", "propose_shift_hours"]) expect(owner, t).toContain(t);
+    for (const t of ["get_accounts", "propose_account_create", "propose_account_delete"]) expect(admin, t).not.toContain(t);
     expect(admin).toContain("propose_shift_hours");
     expect((await run(adminId, "propose_account_create", { email: "a@b.co", name: "A", password: PASSWORD })).text).toBe("no tool propose_account_create");
   });
@@ -135,15 +135,7 @@ describe.skipIf(!URL)("ADR 0080: the owner's cards over accounts, flags and shif
     expect((await db.auditLog.findMany({ where: { table: "User", rowId: String(sara.id) }, orderBy: { id: "asc" } })).map((l) => l.action).at(-1)).toBe("delete");
   });
 
-  it("switches a flag and sets the shift hours on their cards", async () => {
-    const r = await run(ownerId, "propose_feature_flag", { key: "whatsapp", state: "users", user_ids: [adminId], note: "Trial" });
-    expect(r.ok, r.text).toBe(true);
-    expect((await approve(ownerId, r.action!.id)).ok).toBe(true);
-    expect(await db.featureFlag.findUniqueOrThrow({ where: { key: "whatsapp" } })).toMatchObject({ state: "users", userIds: [adminId], note: "Trial" });
-    expect((await run(ownerId, "propose_feature_flag", { key: "whatsapp", state: "users", user_ids: [] })).text).toMatch(/at least one open account/);
-    await made("propose_feature_flag", { key: "whatsapp", state: "off" });
-    expect(await db.featureFlag.findUniqueOrThrow({ where: { key: "whatsapp" } })).toMatchObject({ state: "off", userIds: [adminId], note: "Trial" });
-
+  it("sets the shift hours on their card", async () => {
     expect((await run(ownerId, "propose_shift_hours", { day_shift: 0, night_shift: 11, day_overtime: 3 })).ok).toBe(false);
     const day = (await db.settings.findUnique({ where: { id: 1 } }))?.shiftShortH === 9.5 ? 9.25 : 9.5;
     await made("propose_shift_hours", { day_shift: day, night_shift: 11, day_overtime: 3 });

@@ -45,6 +45,5 @@
 | `report.read` | Read the production report (the Dashboard's figures) | `/dashboard` | none | TR, LV, MB |
 | `report.delays` | Type a delayed MO's delay reason, recovery plan and expected date on the Dashboard's orders table | `/dashboard` | `report.delays` | TR, LV, MB |
 | `accounts.manage` | Manage the accounts: make one, change its admin standing, keys, screens and WhatsApp number, deactivate, delete or set its password (Admin › Users & Permissions) | `/admin/users` | the owner only | TR, LV, MB |
-| `flags.manage` | Switch a feature flag: off, the owner only, chosen accounts or everyone (Admin › Feature flags) | `/admin/flags` | the owner only | TR, LV, MB |
 | `settings.shiftHours` | Set what the plant's shifts and their overtime are worth in hours (Plant setup › Shift hours) | `/admin/plant` | an admin | TR, LV, MB |
 <!-- end of the access matrix -->

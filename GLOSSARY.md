@@ -296,10 +296,6 @@ _Arabic_: نسبة الاستغلال
 One drawn part cut as two smaller pieces to be welded back, as the operator sometimes does to fit a sheet. Only cut when the drawing or library has the two pieces.
 _Arabic_: قطعة مقسومة
 
-**Feature flag**:
-A part of the app the owner turns on for himself, for chosen accounts or for everyone, on Admin → Feature flags, with no deploy (ADR 0031). A **rollout** flag has a day it must be gone by; a **switch** stays (AI reads files).
-_Avoid_: toggle, setting (a Settings value is a figure the plant keeps), env switch
-
 ## Planning
 
 **Planning library**:

@@ -72,6 +72,8 @@ const nextConfig: NextConfig = {
       { source: "/material", destination: "/tracker", permanent: false },
       // the old plan import page (its import lives on Orders' Weekly view and the Plan Tracker's Plan orders, #416)
       { source: "/import", destination: "/orders", permanent: false },
+      // Feature flags left the app (Beda 15-12): switched on the API's card; the owner's screens are Users
+      { source: "/admin/flags", destination: "/admin/users", permanent: false },
       // the Daily log (Record, Opening, Entries, Report) left the app (Beda 09-12 16:04, D210): recording is Read papers
       // on the Plan Tracker; its records stay in the database
       { source: "/handover/:path*", destination: "/tracker", permanent: false },

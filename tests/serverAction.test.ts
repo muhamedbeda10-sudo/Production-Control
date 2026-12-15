@@ -64,7 +64,7 @@ describe("ADR 0035: one server action shape", () => {
     expect(await mark({ line: "LV" })).toEqual({ ok: false, code: "forbidden", error: forbiddenText("partsMap.edit") });
     expect(await action(named, "admin", async () => 1, "x")({ name: "A", n: 1 })).toMatchObject({ ok: false, code: "forbidden" });
     expect(await action(named, { perm: "plans.import" }, async () => 1, "x")({ name: "A", n: 1 })).toEqual({ ok: true, data: 1 });
-    // the owner's gate says what only the owner may do (Admin → Feature flags: "Only the owner may save the flag.")
+    // the owner's gate says what only the owner may do (an owner-only action: "Only the owner may save the flag.")
     expect(await action(named, "owner", async () => 1, "save the flag")({ name: "A", n: 1 })).toEqual({ ok: false, code: "forbidden", error: "Only the owner may save the flag." });
   });
 

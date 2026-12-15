@@ -18,7 +18,7 @@ export type NavIcon =
   | "dashboard" | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
   | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "machineOutput" | "mtr" | "quality" | "management"
   | "shifts" | "attendance" | "stops"
-  | "admin" | "plant" | "library" | "database" | "users" | "flags" | "history";
+  | "admin" | "plant" | "library" | "database" | "users" | "history";
 
 export type SectionId = "tracking" | "planning" | "setup";
 
@@ -81,6 +81,30 @@ export interface NavLocation {
 
 const NEW_PLAN = "/planning/new/";
 
+/** A screen of a menu entry that holds two: the entry is one line of the menu, and the screens switch between them
+ *  on the screen itself (components/ViewTabs). Each keeps its own address (Beda 15-12). */
+export interface EntryFace {
+  href: string;
+  /** Its name on the switch. */
+  label: string;
+  /** Its name where it stands alone (the search). */
+  full: string;
+  icon: NavIcon;
+  title: string;
+}
+
+/** The menu entries that hold two screens: the Log (what was recorded, what each machine made) and Closing. */
+export const ENTRY_FACES = {
+  log: [
+    { href: "/log", label: "Recorded", full: "Log", icon: "log", title: "Everything recorded, day by day: the papers, the production, the attendance" },
+    { href: "/log/machines", label: "Machine output", full: "Machine output", icon: "machineOutput", title: "What each machine made over a period, part by part (Parts #)" },
+  ],
+  closing: [
+    { href: "/closeout", label: "Waiting", full: "Closing", icon: "closing", title: "What still waits to be closed on the ERP (Odoo)" },
+    { href: "/dashboards/closeout", label: "Closed", full: "Closed dashboard", icon: "closed", title: "What was closed on the ERP, day by day per product" },
+  ],
+} as const satisfies Record<string, readonly EntryFace[]>;
+
 type ViewDraft = NavView & { open: boolean };
 type PageDraft = Omit<NavPage, "views" | "href" | "on"> & { href?: string; on?: boolean; open?: boolean; views?: ViewDraft[]; mainView?: string };
 
@@ -121,21 +145,30 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   ];
 
   // ---- Tracking. The Plan Tracker is a screen per line on one route, each switched on and off apart:
-  // with this line's off and the other's on, its link opens the other's.
+  // with this line's off and the other's on, its link opens the other's. Trace is no menu entry (Beda 15-12): the Plan
+  // Tracker's MO / BoM links open it, so it lights the Plan Tracker. Assembly readiness left the app: its statuses are the Plan Tracker's.
   const trackerTo = a.canSee("/tracker") ? "/tracker" : PRODUCT_LINES.map((l) => hrefWithLine("/tracker", l)).find(a.canSee) ?? null;
-  const trackingPages = [
-    page({ id: "tracker", href: trackerTo ?? "/tracker", label: "Plan Tracker", icon: "tracker", title: "One row per order, every stage", open: trackerTo !== null, on: under("/tracker") && !under("/tracker/assembly") }),
-    page({ id: "assembly", href: (trackerTo ?? "/tracker").replace("/tracker","/tracker/assembly"), label: "Assembly readiness", icon: "orders", title: "Ready units and missing parts by stage", open: trackerTo !== null, on: under("/tracker/assembly") }),
-    // Daily log (Record, Opening, Entries, Report) removed (Beda 09-12 16:04): recording = Record papers on the Plan Tracker
-    page({ id: "trace", href: "/trace", label: "Trace", icon: "trace", title: "An order or a code, stage by stage", open: a.canSee("/trace"), on: under("/trace") }),
-    // the Log's three views (#454, #456): the papers day by day, what each machine made part by part, the MTR rows
-    page({ id: "log", label: "Log", icon: "log", views: [
-      { href: "/log", label: "Recorded", full: "Log", icon: "log", title: "Everything recorded, day by day: the papers, the production, the attendance", open: a.canSee("/log"), on: under("/log") && !under("/log/machines") && !under("/log/mtr") && !under("/log/quality") },
-      { href: "/log/machines", label: "Machine output", full: "Machine output", icon: "machineOutput", title: "What each machine made over a period, part by part (Parts #)", open: a.canSee("/log"), on: under("/log/machines") },
-      { href: "/log/mtr", label: "MTR", full: "MTR deliveries", icon: "mtr", title: "The MTR rows the hourly sync takes from the MTR sheet, and its runs", open: a.canSee("/log"), on: under("/log/mtr") },
-      { href: "/log/quality", label: "Data quality", full: "Data quality", icon: "quality", title: "What needs correcting in the records: each source's health, the issues and the engine's reconciliation", open: a.canSee("/log"), on: under("/log/quality") },
-    ] }),
-  ];
+  const trackerPage = page({ id: "tracker", href: trackerTo ?? "/tracker", label: "Plan Tracker", icon: "tracker", title: "One row per order, every stage", open: trackerTo !== null, on: under("/tracker") || under("/trace"),
+    search: trackerTo === null ? [] : [{ href: trackerTo, label: "Plan Tracker" }, ...(a.canSee("/trace") ? [{ href: "/trace", label: "Trace", also: "Plan Tracker active BoMs" }] : [])] });
+
+  // ---- Log: one entry, its four views (Beda 15-12). Two of them hold two screens each, switched on the screen itself
+  // (ENTRY_FACES): the Log with Machine output, and Closing (what waits for the ERP, what was closed).
+  const sees = (faces: readonly EntryFace[]) => faces.filter((f) => a.canSee(f.href));
+  const onMtr = under("/log/mtr"), onQuality = under("/log/quality");
+  const faceView = (faces: readonly EntryFace[], on: boolean, v: Omit<ViewDraft, "href" | "open" | "on">): ViewDraft => {
+    const seen = sees(faces);
+    return { ...v, href: seen[0]?.href ?? faces[0].href, open: seen.length > 0, on };
+  };
+  const logPage = page({ id: "log", label: "Log", icon: "log", views: [
+    faceView(ENTRY_FACES.log, under("/log") && !onMtr && !onQuality, { label: "Recorded", full: "Log", icon: "log", title: "Everything recorded, day by day: the papers, the production, the attendance — and what each machine made" }),
+    faceView(ENTRY_FACES.closing, ENTRY_FACES.closing.some((f) => under(f.href)), { label: "Closing", full: "Closing", icon: "closing", title: "What still waits to be closed on the ERP (Odoo), and what was closed" }),
+    { href: "/log/mtr", label: "MTR", full: "MTR deliveries", icon: "mtr", title: "The MTR rows the hourly sync takes from the MTR sheet, and its runs", open: a.canSee("/log"), on: onMtr },
+    { href: "/log/quality", label: "Data quality", full: "Data quality", icon: "quality", title: "What needs correcting in the records: each source's health, the issues and the engine's reconciliation", open: a.canSee("/log"), on: onQuality },
+  ], search: [
+    ...sees(ENTRY_FACES.log).map((f) => ({ href: f.href, label: f.full, also: `Log ${f.label}` })),
+    ...sees(ENTRY_FACES.closing).map((f) => ({ href: f.href, label: f.full, also: `Log Closing ${f.label}` })),
+    ...(a.canSee("/log") ? [{ href: "/log/mtr", label: "MTR deliveries", also: "Log MTR" }, { href: "/log/quality", label: "Data quality", also: "Log" }] : []),
+  ] });
 
   // Floor (the 3D floor and the eight department worklists) left the app (Beda 09-12 17:29): its addresses open the Plan Tracker
 
@@ -152,12 +185,6 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     { href: shiftsHref("downtime"), label: "Machine stops", full: "Machine stops", icon: "stops", title: "The day's machine stops and why", open: a.canSee("/shifts"), on: onShifts && stops },
   ] });
 
-  // Closing: what waits for the ERP and what was closed — the last step of tracking
-  const closingPage = page({ id: "closing", label: "Closing", icon: "closing", views: [
-    { href: "/closeout", label: "Waiting", full: "Closing", icon: "closing", title: "What still waits to be closed on the ERP (Odoo)", open: a.canSee("/closeout"), on: under("/closeout") },
-    { href: "/dashboards/closeout", label: "Closed", full: "Closed dashboard", icon: "closed", title: "What was closed on the ERP, day by day per product", open: a.canSee("/dashboards/closeout"), on: under("/dashboards/closeout") },
-  ] });
-
   // ---- Setup (was Administration): the plant and its people, Planning's data, the accounts, the change history.
   // A link with its own key follows the tick, admins included; one without is an admin page.
   const adminOpen = (href: string, perm?: string) => a.canSee(href) && (perm ? a.perms.includes(perm) : a.isAdmin);
@@ -170,7 +197,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     ] }),
     page({ id: "users", label: "Users", icon: "users", views: [
       { href: "/admin/users", label: "Accounts", full: "Users & Permissions", icon: "users", title: "Accounts, passwords & what each can edit", open: a.isOwner, on: under("/admin/users") },
-      { href: "/admin/flags", label: "Feature flags", full: "Feature flags", icon: "flags", title: "Parts of the app turned on for you, for some accounts or for everyone", open: a.isOwner, on: under("/admin/flags") },
+      // Feature flags left the menu (Beda 15-12): the owner's Claude switches one with the API's propose_feature_flag
     ] }),
     page({ id: "history", href: "/admin/history", label: "Change history", icon: "history", title: "Who changed what, and when — and deleted rows put back", open: adminOpen("/admin/history"), on: under("/admin/history") }),
   ];
@@ -186,7 +213,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     open: a.canSee("/dashboard"), on: under("/dashboard") });
   // the app's two priorities (Beda 12-12, #509; ADR 0078): track production, plan every line
   return [
-    section("tracking", "Tracking", "tracking", [dashboardPage, ...trackingPages.filter(p=>p?.id!=="log"), closingPage, ...trackingPages.filter(p=>p?.id==="log"), shiftsPage]),
+    section("tracking", "Tracking", "tracking", [dashboardPage, trackerPage, logPage, shiftsPage]),
     section("planning", "Planning", "planning", planningPages),
     section("setup", "Setup", "admin", adminPages),
   ].filter((s): s is NavSection => s !== null);
