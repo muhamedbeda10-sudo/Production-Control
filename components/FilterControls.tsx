@@ -4,7 +4,7 @@ import { HoverSelect } from "@/components/HoverSelect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Search, X, FilterX, SlidersHorizontal } from "lucide-react";
 import { TableExport, type ExportRows } from "@/components/TableExport";
-import { LiftedBar } from "@/components/LiftedBar";
+import { LiftedBar, TopActions } from "@/components/LiftedBar";
 import { usePopover } from "@/components/Popover";
 import { useSearchParams } from "next/navigation";
 import { filterParam, queryWith, type FilterKey } from "@/lib/domain/filterAddress";
@@ -237,10 +237,10 @@ export function IconToggle({
   );
 }
 
-/** On a phone, filters fold behind one "Filters" chip so the search and the
- *  table stay in sight; from a small tablet up they show inline as before. */
+/** On a phone, filters fold behind one "Filters" button that opens them in a sheet from the bottom (#842), so the
+ *  date, the search and the table stay in sight; from a small tablet up they show inline in the bar. */
 export function PhoneFold({ active, children }: { active: boolean; children: React.ReactNode }) {
-  const { open, rootProps, triggerProps } = usePopover();
+  const { open, close, rootProps, triggerProps } = usePopover();
   return (
     <div {...rootProps} className="contents">
       <button
@@ -251,7 +251,16 @@ export function PhoneFold({ active, children }: { active: boolean; children: Rea
       >
         <SlidersHorizontal size={13} aria-hidden />Filters{active ? " · on" : ""}
       </button>
-      <div className={open ? "phone-filters sm:contents" : "max-sm:hidden sm:contents"}>{children}</div>
+      {/* a phone: a sheet from the bottom of the screen (#842); from a small tablet up the filters sit in the bar */}
+      <div className={open ? "phone-filters sm:contents" : "max-sm:hidden sm:contents"}>
+        {open && (
+          <div className="phone-filters-head sm:hidden">
+            <b>Filters</b>
+            <button type="button" className="btn btn-primary btn-sm" onClick={close}>Done</button>
+          </div>
+        )}
+        {children}
+      </div>
     </div>
   );
 }
@@ -347,12 +356,13 @@ export function FilterBar({
           {children}
         </PhoneFold>
         {reset}
+        {/* the count and the export of the rows shown end the filters' row; the page's own actions go up beside its title */}
         <span className="toolbar-actions ms-auto flex flex-wrap items-center gap-2">
           {showCount && countText}
-          {actions}
           {exportHere && <TableExport rows={exportRows} />}
           {last}
         </span>
+        {actions && <TopActions>{actions}</TopActions>}
       </LiftedBar>
     );
   }

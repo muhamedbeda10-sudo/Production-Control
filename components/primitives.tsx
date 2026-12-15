@@ -112,7 +112,7 @@ export type SegOption<T extends string> = {
 /** The one switch between a few choices (docs/design-system.md 5): icon and word, the lit one pressed
  *  (`aria-pressed`) or, for links, the page (`aria-current`). `wordsOnPhone={false}` leaves a phone the icons
  *  alone; `onHover` tells a screen which choice the mouse rests on (it fetches that page ahead). */
-export function Segmented<T extends string>({ label, options, value, onChange, onHover, disabled, wordsOnPhone = true, scroll, className = "" }: {
+export function Segmented<T extends string>({ label, options, value, onChange, onHover, disabled, wordsOnPhone = true, scroll, tabs = false, className = "" }: {
   label: string;
   options: readonly SegOption<T>[];
   value: T | null;
@@ -122,12 +122,15 @@ export function Segmented<T extends string>({ label, options, value, onChange, o
   wordsOnPhone?: boolean;
   /** A link's scroll to the top (next/link): off where the page stays put. */
   scroll?: boolean;
+  /** The page's own tabs (its views, its pages, a section's tabs): the open one underlined, not filled (#842).
+   *  A filter (a line, a shift) stays a filled switch. */
+  tabs?: boolean;
   className?: string;
 }) {
   const links = options.some((o) => o.href);
   const Row = links ? "nav" : "div";
   return (
-    <Row className={`seg ${className}`} role={links ? undefined : "group"} aria-label={label}>
+    <Row className={`seg ${tabs ? "seg-tabs" : ""} ${className}`} role={links ? undefined : "group"} aria-label={label}>
       {options.map((o) => {
         const on = o.value === value;
         const face = (

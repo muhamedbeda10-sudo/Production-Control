@@ -36,7 +36,7 @@ export function PlanViewToggle({ value, basePath = "/tracker" }: { value: "month
         : "Weekly plan — one week's delivery schedule as imported, day by day";
   // the word too: on a touch screen no tooltip tells the two icons apart (audit UI-15)
   return (
-    <Segmented label="Plan" value={value} onChange={go} onHover={(v) => rest(v && v !== value ? hrefOf(v) : null)}
+    <Segmented tabs label="Plan" value={value} onChange={go} onHover={(v) => rest(v && v !== value ? hrefOf(v) : null)}
       options={(["monthly", "weekly"] as const).map((v) => {
         const Icon = PLAN_VIEW_ICON[v];
         return { value: v, label: v === "monthly" ? "Monthly plan" : "Weekly plan", title: title(v), icon: <Icon size={16} aria-hidden />, word: v === "monthly" ? "Monthly" : "Weekly" };

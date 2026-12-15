@@ -4,19 +4,11 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { BAR_MOVED } from "@/components/barMoved";
 
-// A page's one bar of filters and tools lives in the top bar (#top-slot,
-// components/AppNav), after the page's name: on one line while it fits, else
-// as the top bar's second row. docs/navigation.md has the rule.
+// A page's one bar of filters lives in the top bar (#top-slot, components/AppNav) as its second row, under the
+// page's title and actions, and stays in sight with it (#842: three rows, the title, the filters, the tabs).
+// docs/navigation.md has the rule.
 
-/** True when the bar, laid out as one line in the slot, fits its room. */
-function fitsSlot(el: HTMLElement, slot: HTMLElement): boolean {
-  const room = slot.getBoundingClientRect().width;
-  return room > 0 && el.getBoundingClientRect().width <= room + 0.5;
-}
-
-/** Puts the bar up in the top bar (#top-slot, components/AppNav): on one line
- *  beside the page's name while it fits there, else the top bar takes a second
- *  row for it (`data-wrap`) — measured on one line first. It stays where the
+/** Puts the bar up in the top bar (#top-slot, components/AppNav), the top bar's second row (`data-wrap`). It stays where the
  *  page draws it (just before `anchor`) only with no top bar to go to (a
  *  print, another bar already up there). Only DOM moves, read and written in
  *  one go, so nothing is painted in between; the element that had the focus
@@ -38,7 +30,7 @@ function settle(el: HTMLElement, anchor: HTMLElement, className?: string, measur
   // a slot that is not drawn (a print) has no box at all — one with no room left on its line still has
   if (slot && !taken && slot.getClientRects().length > 0) {
     if (el.parentNode !== slot) slot.appendChild(el);
-    if (!fitsSlot(el, slot)) el.setAttribute("data-wrap", "");
+    el.setAttribute("data-wrap", "");
   } else if (el.parentNode !== parent || el.nextSibling !== anchor) parent.insertBefore(el, anchor);
   if (focused && document.activeElement !== focused) focused.focus({ preventScroll: true });
   // the page under it grew or shrank by the bar: the table filling the window measures again (components/TableFill)
@@ -62,6 +54,16 @@ function syncBarHeight(slot: HTMLElement | null): boolean {
 }
 
 const noSubscribe = () => () => {};
+
+/** A page's actions (Updated, Excel, PDF, a table's export): in the top bar's first row beside the page's title
+ *  (#top-actions, components/AppNav, #842), else where the page draws them (a print, no top bar). */
+export function TopActions({ children }: { children: React.ReactNode }) {
+  const live = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const slot = live ? document.getElementById("top-actions") : null;
+  return slot
+    ? createPortal(<span className="top-actions-group">{children}</span>, slot)
+    : <span className="ms-auto flex flex-wrap items-center gap-2 no-print">{children}</span>;
+}
 
 /** A change under the bar that can change its fit — not `settle`'s own marks on the bar's node. */
 const reshapes = (host: HTMLElement) => (r: MutationRecord) => r.target !== host || r.type !== "attributes";

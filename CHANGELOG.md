@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- One page layout on every screen (#842, Beda 15-12): the top bar names the screen with its actions (Updated, Excel, PDF) on the right, the filters are its second row (in sight while scrolling), the tabs are underlined under them; the date is one `‹ Mon 14 Dec ›` control whose panel holds the quick picks and the timeline (no "Last recorded day" on the button); shift and line are switches (Reports, Log); a phone's filters open in a sheet from the bottom; the day or period picked goes with the menu's links. The sidebar is flat: Reports, Plan Tracker, Log (its six views under it), Setup at the bottom; the phone bar is Reports · Plan Tracker · Log · More.
+
 ## 2026-12-15 afternoon, 14:40 Riyadh (master `4a400a1`, dev `f5adb55`: the Production report's finished look, and every view by definition)
 
 Deploy notes: no migration. After the deploy the production report's new definition goes in through the API (`propose_report`), so the look and the new views (#828) follow it.

@@ -42,18 +42,20 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const [{ slug }, sp, reports, user] = await Promise.all([params, searchParams, listReports(), getCurrentUser()]);
   const report = reports.find((r) => r.slug === slug);
   if (!report) notFound();
-  const tabs = <Segmented label="Reports" value={slug} scroll={false} options={reports.map((r) => ({ value: r.slug, label: r.title, href: `/reports/${r.slug}` }))} />;
+  // one tab per report, under the filters (#842: title + actions, filters, tabs); a single report needs no tab row
+  const tabs = reports.length > 1 && <Segmented tabs label="Reports" value={slug} scroll={false} className="no-print" options={reports.map((r) => ({ value: r.slug, label: r.title, href: `/reports/${r.slug}` }))} />;
   if (!report.spec) {
     return (
       <>
-        <PageHead title="Reports">{tabs}</PageHead>
+        <PageHead title="Reports" />
+        {tabs}
         <TableEmpty framed title={`${report.title} cannot be shown`} hint={`Its definition no longer passes the check: ${report.errors.slice(0, 3).join(" · ")}`} />
       </>
     );
   }
   const spec = report.spec;
   const args = await reportArgs(spec, sp);
-  if (!args) return <><PageHead title="Reports">{tabs}</PageHead><TableEmpty framed title="No production data yet" hint="The recorded production and the plans could not be loaded." /></>;
+  if (!args) return <><PageHead title="Reports" />{tabs}<TableEmpty framed title="No production data yet" hint="The recorded production and the plans could not be loaded." /></>;
   const asked = typeof sp.page === "string" ? sp.page : "";
   const page = spec.pages.find((p) => p.id === asked) ?? spec.pages[0];
   const ctx = ctxOf(args, slug, page.id);
@@ -72,11 +74,11 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         {args.importedAt && <span className="text-xs text-muted" title="When the data last changed">Updated {formatDateTime(args.importedAt)}</span>}
         <ReportActions excelHref={`/api/reports/run/${slug}${query.size ? `?${query}` : ""}`} />
       </>}>
-        {tabs}
         <ReportBar offers={offers} days={args.days} today={args.today} months={args.months} value={value} defaults={defaults} slicers={slicers} />
       </PageHead>
+      {tabs}
       {spec.pages.length > 1 && (
-        <Segmented label={`${report.title} pages`} value={page.id} scroll={false} className="no-print"
+        <Segmented tabs label={`${report.title} pages`} value={page.id} scroll={false} className="no-print"
           options={spec.pages.map((p) => { const q = new URLSearchParams(query); q.set("page", p.id); return { value: p.id, label: p.title, href: `/reports/${slug}?${q}` }; })} />
       )}
       {args.missingDay ? (

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { orderHref } from "@/lib/domain/links";
 import type { ProductLine } from "@/lib/domain/lines";
-import { LiftedBar } from "@/components/LiftedBar";
+import { LiftedBar, TopActions } from "@/components/LiftedBar";
 import { Badge } from "@/components/Badge";
 
 /**
@@ -35,10 +35,9 @@ export function PageHeader({
  * The head of a screen. A screen shows no name of its own — the top bar names
  * the page, and every row of the screen goes to its work — so the title and
  * the line under it are read to a screen reader only (the page's one <h1>).
- * What shows is ONE toolbar row, up in the top bar like every page's bar
- * (LiftedBar), and only when there is something for it: anything that belongs
- * at its start (a picker, the line switch), then at its end the page's
- * actions. A screen with a filter bar puts these in that bar instead. Off the
+ * What shows: the page's actions beside the title in the top bar's first row
+ * (TopActions), and anything that belongs to its filters (a picker, the line
+ * switch) as the top bar's second row like every page's bar (LiftedBar, #842). Off the
  * paper: the printed sheets carry their own masthead.
  */
 export function PageHead({
@@ -57,12 +56,8 @@ export function PageHead({
   return (
     <>
       <h1 className="sr-only">{title}{sub ? <> — {sub}</> : null}</h1>
-      {(children || actions) && (
-        <LiftedBar className="page-head no-print">
-          {children}
-          {actions && <span className="ms-auto flex flex-wrap items-center gap-2">{actions}</span>}
-        </LiftedBar>
-      )}
+      {children && <LiftedBar className="page-head no-print">{children}</LiftedBar>}
+      {actions && <TopActions>{actions}</TopActions>}
     </>
   );
 }
