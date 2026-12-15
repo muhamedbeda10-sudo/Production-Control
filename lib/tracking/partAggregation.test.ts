@@ -4,7 +4,7 @@ import { productionRecords } from "./engine/inputs/tables";
 import { pieceBucketsOf } from "./engine/pieceBuckets";
 import { countedParts } from "./engine/stages";
 import type { Bucket, LogExtra } from "./engine/types";
-import { daySummary, recordedPieces, type LogEntry } from "./recordingLog";
+import { recordedPieces, type LogEntry } from "./recordingLog";
 import { machineOutput } from "./machineOutput";
 import { paperFlags } from "./intake";
 
@@ -36,7 +36,6 @@ describe("part numbers on the production paper", () => {
       expect(report).toMatchObject({ pieces: 60, parts: 6, days: 1 });
       expect(report.machines[0].rows).toBe(rows.length);
       expect(report.machines[0].parts.map((p) => p.pieces)).toEqual(six.map(() => 10));
-      expect(daySummary(rows, [])[0].machines[0].qty).toBe(60);
     }
   });
   it("does not mix another FG into search results or inflate active days, shifts or quantities", () => {

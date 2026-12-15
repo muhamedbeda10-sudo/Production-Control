@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, ChevronDown, CircleSlash, ClipboardList, History, MessageSquareText, Pencil, Undo2, Users, Factory, LayoutList, PackagePlus } from "lucide-react";
+import { Ban, ChevronDown, ClipboardList, History, MessageSquareText, Pencil, Undo2, Factory, LayoutList, PackagePlus } from "lucide-react";
 import { FilterBar, FilterSelect, IconToggle, MoreFilters, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
 import { PaperIcon, PaperViewer } from "@/components/PaperViewer";
@@ -12,33 +12,31 @@ import { Button, DateInput, IconButton, Select, Checkbox, Segmented } from "@/co
 import { EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { IconTag } from "@/components/Badge";
-import { LINE_ICON } from "@/components/icons";
 import { LinePicker } from "@/components/LinePicker";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
-import { PERIOD_PRESETS, slicerMax, slicerMin, formatPeriod } from "@/lib/domain/dateSlicer";
+import { PERIOD_PRESETS, slicerMax, slicerMin } from "@/lib/domain/dateSlicer";
 import { useAddressFilter } from "@/components/useAddressFilter";
 import { useHrefWith } from "@/components/useSetParam";
 import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
-import { SHIFT_NAMES, TYPED_NOTE, type IntakeVocab } from "@/lib/tracking/intake";
-import { daySummary, recordedPieces, lineOfDept, type AttEntry, type LogEntry, type LogFix, type ZeroEntry } from "@/lib/tracking/recordingLog";
+import { SHIFT_NAMES, type IntakeVocab } from "@/lib/tracking/intake";
+import { recordedPieces, type AttEntry, type LogEntry, type LogFix } from "@/lib/tracking/recordingLog";
 import type { LogChange, RecordedFile } from "@/lib/server/tracking";
 import { fixVocab, reviewLog, saveLog } from "@/app/log/actions";
-import { LINE_LABEL, PRODUCT_LINES, SHOP_LABEL, lineParam, shopOf, type ProductLine } from "@/lib/domain/lines";
+import { lineParam } from "@/lib/domain/lines";
 
-// The Log (H4, Beda 10-12 04:16-04:52): everything recorded on a day — the production rows and the attendance — with
-// the paper each came from, who recorded it and when; a Day summary popup by department and machine; fix / void, never
-// delete, each reviewed first (the MOs whose figures move) and kept in Change history.
+// The Log (H4, Beda 10-12 04:16-04:52): everything recorded on a day — the production rows and the extra work — with
+// the paper each came from, who recorded it and when; fix / void, never delete, each reviewed first (the MOs whose
+// figures move) and kept in Change history. The attendance is Log › Attendance (the Shifts page) and the pieces per
+// machine Machine output: no second list or summary of them here (Beda 15-12, #836).
 
-type Kind = "prod" | "att" | "extra";
+type Kind = "prod" | "extra";
 type Change =
   | { kind: "fix"; row: LogEntry }
   | { kind: "void"; ids: number[]; what: string }
   | { kind: "restore"; ids: number[]; what: string };
 
 const SHIFT_OPTIONS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
-/** A line pick's name: the attendance of LV and MB is shared, so either shows it. */
-const LINE_TITLE = Object.fromEntries(PRODUCT_LINES.map((l) => [l, l === "TR" ? LINE_LABEL[l] : `${LINE_LABEL[l]} (attendance shared by LV and MB)`])) as Record<ProductLine, string>;
 const timeOf = (iso: string | null) => (iso ? formatDateTime(iso) : "");
 
 /** Open a recording's papers in the viewer, on one of its files (an index) or its words (-1). */
@@ -69,7 +67,7 @@ function Source({ e, files, texts, onView }: { e: { origin: string; source: stri
   );
 }
 
-export function RecordingLog({ from, to, today, days, entries, att, zero, extra, files, texts, live, counted, canFix }: {
+export function RecordingLog({ from, to, today, days, entries, att, extra, files, texts, live, counted, canFix }: {
   /** The day shown, or the period (from < to, #455). */
   from: string;
   to: string;
@@ -77,9 +75,8 @@ export function RecordingLog({ from, to, today, days, entries, att, zero, extra,
   today: string;
   days: string[];
   entries: LogEntry[];
+  /** the attendance rows: only for the papers that hold them (their rows, void all); listed on Log › Attendance */
   att: AttEntry[];
-  /** the department shifts ticked "No production" on Shifts (listed with the attendance; ticked and unticked there) */
-  zero: ZeroEntry[];
   /** extra work (ADR 0090): lines on no plan, kept with their paper, in no figure */
   extra: LogEntry[];
   files: Record<number, RecordedFile[]>;
@@ -94,7 +91,7 @@ export function RecordingLog({ from, to, today, days, entries, att, zero, extra,
   const { ready } = useAddressFilter();
   const hrefWith = useHrefWith();
   const [tab, setTab] = useSavedFilter("log.kind", "prod");
-  const kind: Kind = tab === "att" || tab === "extra" ? tab : "prod";
+  const kind: Kind = tab === "extra" ? tab : "prod";
   const [output, setOutput] = useSavedFilter("log.output");
   const pieceRows = kind === "prod" && output ? counted : undefined;
   // the filters are in the address (lib/domain/filterAddress.ts): a link opens the Log on a stage, Back undoes a pick
@@ -108,7 +105,6 @@ export function RecordingLog({ from, to, today, days, entries, att, zero, extra,
   const [pickedRec, setRec] = useState<number | null>(null); // one paper's rows only
   // a paper picked on another day holds nothing here
   const rec = pickedRec !== null && [...entries, ...att, ...extra].some((e) => e.recording === pickedRec) ? pickedRec : null;
-  const [summary, setSummary] = useState(false);
   const [historyOf, setHistoryOf] = useState<{ id: number; title: string } | null>(null);
   const [change, setChange] = useState<Change | null>(null);
   const [viewing, setViewing] = useState<{ recording: number; start: number } | null>(null);
@@ -121,14 +117,8 @@ export function RecordingLog({ from, to, today, days, entries, att, zero, extra,
     && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && hit(e.mo, e.fg, e.bom, e.machine, e.part, e.partsNo, e.placed, e.source, e.note, e.by ?? ""));
   const xtra = extra.filter((e) => (rec === null || e.recording === rec) && (!line || e.line === line) && (!shift || e.shift.toLowerCase() === shift.toLowerCase()) && (!stage || e.stage === stage)
     && (!onlyVoided || e.voided) && hit(e.machine, e.part, e.stage, e.mo, e.extra ?? "", e.source, e.note, e.by ?? ""));
-  // 'Changed rows only' is a production toggle (attendance is fixed by typing on Shifts): it never empties this view
-  const shop = line ? shopOf(line) : null;
-  const onAtt = (a: AttEntry | ZeroEntry) => (rec === null || a.recording === rec) && (!shift || a.shift.toLowerCase() === shift.toLowerCase()) && (!onlyVoided || a.voided)
-    && (!shop || lineOfDept(a.dept) === shop) && hit(a.dept, a.source, a.by ?? "");
-  const people = att.filter(onAtt), idle = zero.filter(onAtt);
-  const attTotal = att.length + zero.length;
-  const shown = kind === "prod" ? prod.length : kind === "extra" ? xtra.length : people.length + idle.length, total = kind === "prod" ? entries.length : kind === "extra" ? extra.length : attTotal;
-  const hasActive = !!(line || shift || (kind === "prod" && (stage || onlyChanged || pieceRows)) || (kind === "extra" && stage) || onlyVoided || q || rec !== null);
+  const shown = kind === "prod" ? prod.length : xtra.length, total = kind === "prod" ? entries.length : extra.length;
+  const hasActive = !!(line || shift || stage || (kind === "prod" && (onlyChanged || pieceRows)) || onlyVoided || q || rec !== null);
   const reset = () => { setOutput(""); setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setQ(""); setRec(null); };
 
   // the papers of the day: one chip a recording (one Confirm), newest first
@@ -150,7 +140,6 @@ export function RecordingLog({ from, to, today, days, entries, att, zero, extra,
   // another day or period keeps the filters picked (they are in the address): one day is ?day=, a period ?from=&to=
   const periodHref = (f: string | null, t: string | null) => (f && t && f !== t ? hrefWith({ day: null, from: f, to: t, output: null }) : hrefWith({ day: f ?? days[0] ?? null, from: null, to: null }));
   const isPeriod = from !== to;
-  const when = formatPeriod(from, to);
   const head = (
     <>
       <span onPointerEnter={() => ready(days.slice(0, 3).map((d) => periodHref(d, d)))}>
@@ -164,23 +153,21 @@ export function RecordingLog({ from, to, today, days, entries, att, zero, extra,
         setTab(v); setOutput(""); setStage(""); setOnlyChanged(false); setQ(""); setRec(null);
       }} wordsOnPhone={false} options={[
         { value: "prod", label: "Production rows", icon: <Factory size={15} aria-hidden />, word: "Production", count: entries.length },
-        { value: "att", label: "Attendance rows", icon: <Users size={15} aria-hidden />, word: "Attendance", count: attTotal },
         { value: "extra", label: "Extra work: lines on no plan", icon: <PackagePlus size={15} aria-hidden />, word: "Extra work", count: extra.length },
       ]} />
-      <Button variant="primary" size="sm" icon={LayoutList} onClick={() => setSummary(true)}>{isPeriod ? "Summary" : "Day summary"}</Button>
     </>
   );
 
   return (
     <>
       <FilterBar head={head} count={shown} total={total} onReset={reset} hasActive={hasActive} exportHere={false}>
-        <LinePicker mode="filter" label="Line" value={line} word={false} labels={LINE_TITLE} onChange={(l) => { setLine(l); if (l) setStage(""); }} />
-        <SearchBox value={q} onChange={setQ} placeholder={kind === "prod" ? "Search production…" : kind === "extra" ? "Search item, machine, MO…" : "Search department, paper…"} settle />
-        <MoreFilters active={[shift, kind !== "att" && stage, kind === "prod" && onlyChanged, onlyVoided].filter(Boolean).length}>
+        <LinePicker mode="filter" label="Line" value={line} word={false} onChange={(l) => { setLine(l); if (l) setStage(""); }} />
+        <SearchBox value={q} onChange={setQ} placeholder={kind === "prod" ? "Search production…" : "Search item, machine, MO…"} settle />
+        <MoreFilters active={[shift, stage, kind === "prod" && onlyChanged, onlyVoided].filter(Boolean).length}>
           <FilterSelect label="Shift" value={shift} onChange={setShift} options={SHIFT_OPTIONS} />
-          {kind !== "att" && <FilterSelect label="Stage" value={stage} onChange={setStage} options={stages.map((s) => ({ value: s, label: s }))} />}
+          <FilterSelect label="Stage" value={stage} onChange={setStage} options={stages.map((s) => ({ value: s, label: s }))} />
           {kind === "prod" && <IconToggle label="Changed rows only" short="Changed" icon={Pencil} pressed={onlyChanged} onClick={() => setOnlyChanged(!onlyChanged)} count={entries.filter((e) => e.changed).length} />}
-          <IconToggle label="Voided rows only" short="Voided" icon={Ban} pressed={onlyVoided} onClick={() => setOnlyVoided(!onlyVoided)} count={(kind === "prod" ? entries : kind === "extra" ? extra : [...att, ...zero]).filter((e) => e.voided).length} />
+          <IconToggle label="Voided rows only" short="Voided" icon={Ban} pressed={onlyVoided} onClick={() => setOnlyVoided(!onlyVoided)} count={(kind === "prod" ? entries : extra).filter((e) => e.voided).length} />
         </MoreFilters>
       </FilterBar>
 
@@ -195,13 +182,10 @@ export function RecordingLog({ from, to, today, days, entries, att, zero, extra,
 
       {kind === "extra" ? (
         <ExtraTable rows={xtra} dated={isPeriod} files={files} texts={texts} onView={onView} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={extra.length === 0 ? { title: isPeriod ? "No extra work recorded in this period" : "No extra work recorded on this day" } : NO_MATCH} />
-      ) : kind === "prod" ? (
-        <ProductionTable counted={pieceRows} rows={prod} dated={isPeriod} files={files} texts={texts} onView={onView} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={entries.length === 0 ? { title: isPeriod ? "Nothing recorded in this period" : "Nothing recorded on this day" } : NO_MATCH} />
       ) : (
-        <AttendanceTable rows={people} zero={idle} dated={isPeriod} files={files} texts={texts} onView={onView} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={attTotal === 0 ? { title: isPeriod ? "No attendance recorded in this period" : "No attendance recorded on this day" } : NO_MATCH} />
+        <ProductionTable counted={pieceRows} rows={prod} dated={isPeriod} files={files} texts={texts} onView={onView} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={entries.length === 0 ? { title: isPeriod ? "Nothing recorded in this period" : "Nothing recorded on this day" } : NO_MATCH} />
       )}
 
-      {summary && <DaySummary when={when} entries={[...prod, ...xtra]} att={people} zero={idle} shift={shift} canFix={canFix} onClose={() => setSummary(false)} onChange={(c) => { setSummary(false); setChange(c); }} />}
       {historyOf && <HistoryModal title={historyOf.title} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
       {change && <ChangeModal change={change} onClose={() => setChange(null)} />}
       {viewing && <ViewRecording recording={recordings.find((r) => r.id === viewing.recording)} files={files[viewing.recording] ?? []} text={texts[viewing.recording]} start={viewing.start} onClose={() => setViewing(null)} />}
@@ -356,136 +340,6 @@ function ExtraTable({ rows, dated, files, texts, onView, canFix, empty, onHistor
         </tbody>
       </table>
     </TableFrame>
-  );
-}
-
-function AttendanceTable({ rows, zero, dated, files, texts, onView, canFix, empty, onHistory, onChange }: RowProps<AttEntry> & { zero: ZeroEntry[] }) {
-  return (
-    <TableFrame card density="own">
-      <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
-        <thead>
-          <tr>{dated && <th>Day</th>}<th>Shift</th><th>Department</th><th>Present</th><th>Absent</th><th>Overtime</th><th>Recorded from</th><th><span className="sr-only">Actions</span></th></tr>
-        </thead>
-        <tbody>
-          {rows.length + zero.length === 0 && <EmptyRow span={dated ? 8 : 7}><TableEmpty {...empty} /></EmptyRow>}
-          {rows.map((a) => (
-            <tr key={a.id} className={a.voided ? "log-voided" : ""}>
-              {dated && <td className="tabnum whitespace-nowrap">{formatDate(a.day)}</td>}
-              <td>{a.shift || "—"}</td>
-              <td>{a.dept}{a.voided && <VoidNote v={a.voided} />}</td>
-              <td className="tabnum font-bold">{formatQty(a.present)}</td>
-              <td className="tabnum">{formatQty(a.absent)}</td>
-              <td className="tabnum">{formatQty(a.overtime)}</td>
-              <td className="log-src">{a.note === TYPED_NOTE ? <span>Typed on Shifts</span> : <Source e={a} files={files} texts={texts} onView={onView} />}{a.by && <small>{a.by} · {timeOf(a.at)}</small>}</td>
-              <td><RowActions id={a.id} title={`${a.day} ${a.shift} · ${a.dept}`} voided={!!a.voided} canFix={canFix} what={`the attendance of ${a.dept}`} onHistory={onHistory} onChange={onChange} /></td>
-            </tr>
-          ))}
-          {/* a "No production" tick (#335): ticked and unticked on Shifts only, where the tick is checked, so History alone here */}
-          {zero.map((z) => (
-            <tr key={`zero-${z.id}`} className={z.voided ? "log-voided" : ""}>
-              {dated && <td className="tabnum whitespace-nowrap">{formatDate(z.day)}</td>}
-              <td>{z.shift || "—"}</td>
-              <td>{z.dept}{z.line && <small className="block text-muted">{z.line} only</small>}{z.voided && <VoidNote v={z.voided} />}</td>
-              <td colSpan={3}>No production</td>
-              <td className="log-src">{z.origin === "app" ? <span>Ticked on Shifts</span> : <Source e={z} files={files} texts={texts} onView={onView} />}{z.by && <small>{z.by} · {timeOf(z.at)}</small>}</td>
-              <td><RowActions id={z.id} title={`${z.day} ${z.shift} · ${z.dept} · No production`} voided={!!z.voided} canFix={false} what={`the No production tick of ${z.dept}`} onHistory={onHistory} onChange={onChange} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </TableFrame>
-  );
-}
-
-/** A department's attendance rows of a shift added up (a paper per section gives one row each). */
-function byShift(att: readonly AttEntry[]) {
-  const out = new Map<string, { shift: string; present: number; absent: number; overtime: number; sources: string }>();
-  for (const a of att) {
-    const s = out.get(a.shift) ?? { shift: a.shift, present: 0, absent: 0, overtime: 0, sources: "" };
-    s.present += a.present ?? 0; s.absent += a.absent ?? 0; s.overtime += a.overtime ?? 0;
-    const src = a.note === TYPED_NOTE ? TYPED_NOTE : a.origin === "app" ? a.source : "sheet";
-    if (!s.sources.includes(src)) s.sources = s.sources ? `${s.sources}, ${src}` : src;
-    out.set(a.shift, s);
-  }
-  return [...out.values()].sort((a, b) => a.shift.localeCompare(b.shift));
-}
-
-/** Everything recorded on the day, by line and department: who was there, and what each machine made. */
-function DaySummary({ when, shift: selectedShift, entries, att, zero, canFix, onClose, onChange }: { when: string; shift: string; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; canFix: boolean; onClose: () => void; onChange: (c: Change) => void }) {
-  const [shift, setShift] = useState(selectedShift);
-  const [open, setOpen] = useState<string | null>(null);
-  const depts = daySummary(entries, att, shift, zero);
-  const active = (e: LogEntry | AttEntry | ZeroEntry) => !e.voided && (!shift || e.shift.toLowerCase() === shift.toLowerCase());
-  const production = entries.filter((e) => active(e) && !e.extra), extraRows = entries.filter((e) => active(e) && !!e.extra).length, attendance = att.filter(active), idle = zero.filter(active).length;
-  const papers = new Set([...entries.filter(active), ...attendance].filter((e) => e.recording !== null).map((e) => e.recording)).size;
-  return (
-    <Modal title={`Summary · ${when}`} sub={`${production.length} production rows${extraRows ? ` · ${extraRows} extra work` : ""} · ${attendance.length} attendance rows${idle ? ` · ${idle} no production` : ""} · ${papers} paper${papers === 1 ? "" : "s"}`} icon={LayoutList} width="max-w-4xl" focusField={false} onClose={onClose}>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        {selectedShift ? <b>{selectedShift} shift</b> : <FilterSelect label="Shift" value={shift} onChange={setShift} options={SHIFT_OPTIONS} allLabel="Day + Night" />}
-      </div>
-      {(["TR", "LV"] as const).map((l) => {
-        const list = depts.filter((d) => d.line === l);
-        if (!list.length) return null;
-        const Icon = LINE_ICON[l];
-        return (
-          <ModalSection key={l} title={<span className="inline-flex items-center gap-1.5"><Icon size={16} aria-hidden />{SHOP_LABEL[l]}</span>}>
-            <div className="sum-grid">
-              {list.map((d) => {
-                const made = d.machines.reduce((t, m) => t + m.qty, 0);
-                return (
-                  <article key={d.dept} className="sum-dept">
-                    <header className="sum-head">
-                      <h4>{d.dept}</h4>
-                      {d.machines.length > 0 && <span className="sum-made tabnum">{formatQty(made)} pcs</span>}
-                    </header>
-                    <div className="sum-att">
-                      {byShift(d.att).map((a) => (
-                        <span key={a.shift} className="sum-att-chip" title={`${a.shift}: ${a.present} present, ${a.absent} absent, overtime ${a.overtime} h · ${a.sources}`}>
-                          <Users size={12} aria-hidden /><b>{a.shift}</b> {a.present} present{a.absent ? ` · ${a.absent} absent` : ""}{a.overtime ? ` · OT ${a.overtime}` : ""}
-                        </span>
-                      ))}
-                      {d.idle.map((s) => <span key={`idle-${s}`} className="sum-att-chip" title={`${s}: ticked "No production" on Shifts`}><CircleSlash size={12} aria-hidden /><b>{s}</b> No production</span>)}
-                      {!d.att.length && !d.idle.length && <span className="sum-att-none">No attendance recorded</span>}
-                    </div>
-                    {d.machines.length > 0 && (
-                      <ul className="sum-machines">
-                        {d.machines.map((m) => {
-                          const key = `${d.dept}|${m.machine}`, on = open === key;
-                          return (
-                            <li key={m.machine}>
-                              <button type="button" className="sum-machine" aria-expanded={on} onClick={() => setOpen(on ? null : key)}>
-                                <span>{m.machine === "—" ? <i className="text-muted">No machine named</i> : m.machine}</span><span className="tabnum">{formatQty(m.qty)}</span><small>{m.rows.length} row{m.rows.length === 1 ? "" : "s"}</small>
-                              </button>
-                              {on && (
-                                <TableFrame density="own"><table className="sum-rows">
-                                  <tbody>
-                                    {m.rows.map((e) => (
-                                      <tr key={e.id}>
-                                        <td>{e.shift}</td><td className="log-code">{e.fg}</td><td>{e.part || "—"}{e.partsNo && <span className="text-muted tabnum"> · #{e.partsNo}</span>}</td><td className="tabnum font-bold">{formatQty(recordedPieces(e))} pcs</td>
-                                        <td className="log-code">{e.extra ? <span className="text-muted" title="Extra work: on no plan, in no figure">Extra · {e.extra}</span> : e.placed || "—"}</td>
-                                        {canFix && <td className="whitespace-nowrap">
-                                          {!e.extra && <IconButton icon={Pencil} label="Fix this row" title="Fix" onClick={() => onChange({ kind: "fix", row: e })} />}
-                                          <IconButton icon={Ban} danger label="Void this row" title="Void" onClick={() => onChange({ kind: "void", ids: [e.id], what: whatOf(e) })} />
-                                        </td>}
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                </table></TableFrame>
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          </ModalSection>
-        );
-      })}
-      {depts.length === 0 && <TableEmpty title={`Nothing recorded ${shift ? `on the ${shift.toLowerCase()} shift` : "here"}`} />}
-    </Modal>
   );
 }
 

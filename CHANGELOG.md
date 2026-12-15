@@ -4,7 +4,14 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-15 afternoon (dev `f5adb55` into master: the Production report's finished look, and every view by definition)
+## 2026-12-15 afternoon (dev `37f1d8d`: Log without repetition)
+
+Deploy notes: no migration, no engine change.
+
+### Changed
+- Log without repetition, Beda 15-12 (#836): Recorded lists production and extra work only (the attendance is Log › Attendance); its Day summary popup is gone (Machine output and Attendance show the same); Attendance's Recorded days popup is gone with its whole-day delete (the 30-day strip and the day picker show the recorded days; a stop is deleted on Machine stops).
+
+## 2026-12-15 afternoon, 14:40 Riyadh (master `4a400a1`, dev `f5adb55`: the Production report's finished look, and every view by definition)
 
 Deploy notes: no migration. After the deploy the production report's new definition goes in through the API (`propose_report`), so the look and the new views (#828) follow it.
 
@@ -14,9 +21,9 @@ Deploy notes: no migration. After the deploy the production report's new definit
 ### Changed
 - The Production report looks finished, Beda 15-12 ("very very bad", both the screen and the Excel; #823): the day's checks are one panel (a count per level, one row per finding with its area bold and its link, the first five shown) and, in Excel, a small table with the level in its colour; Excel is all Calibri, a figure that opens its rows is dark green (no web blue underline), rows are taller and long texts wrap; a line card's counts sit on an even grid; a report's chart has no Export of its own and a narrow chart names its target in its legend; a tiles strip fills the width whatever its count. **The look is in the definition** (ADR 0107 §8): the Excel font, sizes, colours and row heights (`look.excel`), a section's frame and colour bar, tiles as cards and a tile's colour, a chart's series colours (`line` = its line's), compact tables, a column's Excel width, how many findings show: a change of look is an API edit. The Production report's own layout (the 7-day charts in their lines' colours, full-width Daily Report tables) is set through the API after the release.
 
-## 2026-12-15 afternoon (dev `6d6f18f` into master: the cutting planner is a separate application)
+## 2026-12-15 afternoon, 14:27 Riyadh (master `af7a2a4`, dev `6d6f18f`: the cutting planner is a separate application)
 
-Deploy notes: migration `20270111090000_planner_separate` drops `CutPlan`, `CutPlanLine`, `LibLaserCutParam` and eleven `Machine` columns (approved-destructive, #818): a Hostinger VPS snapshot is taken before the merge. Both images (the app and `atc-planner`). Engine figures unchanged. Server step after it: `planner.bedaaps.tech` behind Authelia and the planner keys removed (DEPLOY.md); until then the planner stays locked.
+Deploy notes: migration `20270111090000_planner_separate` drops `CutPlan`, `CutPlanLine`, `LibLaserCutParam` and eleven `Machine` columns (approved-destructive, #818): a Hostinger VPS snapshot was taken before the merge (live DB checked after: the tables and `Machine.planCode` gone, 17 machines kept). Both images (the app redeployed after one re-run of the Coolify call that timed out on the runner) (the app and `atc-planner`). Engine figures unchanged. Server step after it: `planner.bedaaps.tech` behind Authelia and the planner keys removed (DEPLOY.md); until then the planner stays locked.
 
 ### Removed
 - **The cutting planner left the app; it is a separate application**, Beda 15-12 (#818, ADR 0110, superseding ADRs 0014, 0038, 0052, 0058, 0068): no Plans / New plan / Manual / Free nesting pages, no `/planning` proxy or `/api/planning/*`, no Machine plan, laser times, plate need or week plans compared, no planner tools or cards on the API, no Laser cut parameters; Plant setup keeps a machine's code, name, place, lines and note (plan code, thickness, cutting speed, handling and rate left with the planner); the Thursday alert keeps the week so far without the lasers and plate; the BoM check keeps its map and cut-parts findings. Planning = Orders + Capacity (Capacity's fin machines = the "Fins" work); Admin › Planning library = **BoM tables** (models, cut parts, gaps, fin rates) + Factory settings. The planner runs alone on its own files (gaps and machines copied 15-12, its cut parts kept as they were: 461 of the app's had no design code; `machines.csv` now holds lines / active / speed % / handling; its SQLite migration 0012) at `planner.bedaaps.tech` behind Authelia; Beda brings data into it by Excel.

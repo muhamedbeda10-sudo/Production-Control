@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, orderPartsOf, type Cell, type LogCheck, type OrderParts, type TrackInputs, type TrackOutput } from "./engine";
 import { voidedCells } from "./inputs";
-import { attDeptOf, daySummary, fixedFields, fixedLogCells, lineOfLog, logEntries, movedMos, movedStages, rowLines, rowSubject, trackRowChanges, trackRowSentence, zeroEntries, type LogSourceRow } from "./recordingLog";
+import { fixedFields, fixedLogCells, lineOfLog, logEntries, movedMos, movedStages, rowLines, rowSubject, trackRowChanges, trackRowSentence, zeroEntries, type LogSourceRow } from "./recordingLog";
 import { zeroCells } from "./zeroPapers";
 
 // H4: the Log, fix / void. A void is a blank row in the row's place: every figure equals a run in which the row was never
@@ -108,41 +108,6 @@ describe("the Log's No production rows (#335)", () => {
     ]);
     expect(a).toMatchObject({ id: 4, day: "2026-12-09", shift: "Night", dept: "Painting", line: "", origin: "app", source: "ticked on Shifts", recording: null, voided: null });
     expect(b).toMatchObject({ day: "2026-12-09", line: "TX", origin: "sheet", source: "the planning sheet", voided: { by: "Beda", reason: "No production unticked on Shifts" } });
-  });
-});
-
-describe("the Day summary: by department and machine, with who was there", () => {
-  it("puts production under its attendance department, and voided rows out", () => {
-    const rows = logEntries([
-      src(1, 1, [46364, "Day", "Cutting", "Bodor 1 (B4-09)", "TX-14002", "Tank", 48]),
-      src(2, 2, [46364, "Day", "Cutting", "Bodor 1 (B4-09)", "TX-14002", "Core", 2]),
-      src(3, 3, [46364, "Day", "Cutting", "GF", "FG-LV-B-DMB-000002", "BODY", 30]),
-      src(4, 4, [46364, "Day", "Welding", "", "TX-14002", "Tank", 5], { voidedAt: new Date() }),
-    ], cks([["✓", "TX", ""], ["✓", "TX", ""], ["✓", "MB", ""], ["✓", "TX", ""]]));
-    const att = [{ id: 9, day: "2026-12-08", shift: "Day", dept: "Laser Cutting TX", present: 3, absent: 0, overtime: 2, note: "", origin: "app" as const, by: null, at: null, source: "att.jpg", recording: null, voided: null }];
-    const s = daySummary(rows, att);
-    expect(s.map((d) => `${d.line}|${d.dept}|${d.machines.map((m) => `${m.machine}=${m.qty}`).join(",")}|${d.att.length}`)).toEqual([
-      "TR|Laser Cutting TX|Bodor 1 (B4-09)=50|1",
-      "LV|Laser Cutting LV/MB|GF=30|0",
-    ]);
-    expect(attDeptOf({ stage: "Cutting", machine: "Punch 2", line: "LV", part: "" })).toBe("Punching LV/MB");
-    expect(daySummary(rows, att, "Night")).toEqual([]);
-  });
-  it("a department both lines share is one card, with its attendance (LV shot blast under Shot Blasting)", () => {
-    const rows = logEntries([src(1, 1, [46364, "Day", "Shot Blasting", "", "FG-SUSA-8567020", "ENCLOSURE", 3])], cks([["✓", "LV", ""]]));
-    const att = [{ id: 9, day: "2026-12-08", shift: "Day", dept: "Shot Blasting", present: 2, absent: 0, overtime: 0, note: "", origin: "app" as const, by: null, at: null, source: "", recording: null, voided: null }];
-    expect(daySummary(rows, att).map((d) => `${d.line}|${d.dept}|${d.machines.length}|${d.att.length}`)).toEqual(["TR|Shot Blasting|1|1"]);
-  });
-  it("a department shift ticked No production shows on its card, by the Shift pick; an untick does not (#338)", () => {
-    const zero = zeroEntries([
-      src(1, 1, zeroCells("2026-12-08", "Night", "USS/MB Painting"), { recordingId: null }),
-      src(2, 2, zeroCells("2026-12-08", "Day", "Bending TX"), { recordingId: null, voidedAt: new Date() }),
-      src(3, 3, zeroCells("2026-12-08", "Day", "Shot Blasting"), { recordingId: null }),
-    ]);
-    const att = [{ id: 9, day: "2026-12-08", shift: "Day", dept: "Shot Blasting", present: 2, absent: 0, overtime: 0, note: "", origin: "app" as const, by: null, at: null, source: "", recording: null, voided: null }];
-    const card = (s: ReturnType<typeof daySummary>) => s.map((d) => `${d.line}|${d.dept}|${d.att.length}|${d.idle.join("+")}`);
-    expect(card(daySummary([], att, "", zero))).toEqual(["TR|Shot Blasting|1|Day", "LV|USS/MB Painting|0|Night"]);
-    expect(card(daySummary([], att, "Night", zero))).toEqual(["LV|USS/MB Painting|0|Night"]);
   });
 });
 
