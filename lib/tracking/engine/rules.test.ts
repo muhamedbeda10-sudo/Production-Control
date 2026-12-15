@@ -748,3 +748,17 @@ describe("ADR 0062: an open order due within three working days and projected af
     expect(out.some((o) => o.atRisk)).toBe(false);
   });
 });
+
+describe("#871 the Parts window: a TR component not made here is no part of the unit", () => {
+  it("Mono Frame / Drain Valve are information lines (outside), never a stage of the window", () => {
+    const tx = orderPartsOf(baseOut).filter((b) => b.line === "TX");
+    const outsideOf = new Set(["mono frame", "drain valve"]);
+    expect(tx.some((b) => b.outside.length > 0)).toBe(true);
+    for (const b of tx) {
+      expect(b.components.some((c) => outsideOf.has(c.component.toLowerCase()))).toBe(false);
+      for (const x of b.outside) expect(txFinish(x.component)).toBe("");
+    }
+    // MB / LV keep every component (their routes finish at Painting)
+    expect(orderPartsOf(baseOut).filter((b) => b.line !== "TX").every((b) => b.outside.length === 0)).toBe(true);
+  });
+});
