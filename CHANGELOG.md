@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-15 afternoon, 13:18 Riyadh (master `8371847`, dev `3fb9b90`: links to the removed Dashboard report)
+
+Deploy notes: no migration, the app only (no planner change); engine figures unchanged.
+
 ### Changed
 - The Dashboard report removed from Reports through the API, Beda 15-12 (card #2823, no release; its definition is in Change history): Reports = the Production report; `/dashboard` opens it, and `/dashboard/management`, the day's checks' "Delay notes" finding and the week summary's link open the Production report's **Delayed MOs** page (where delay notes are typed) or Reports instead of the gone tab (#819, `delayedMosHref`).
 
