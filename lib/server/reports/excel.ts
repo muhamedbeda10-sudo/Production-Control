@@ -4,7 +4,7 @@ import { addNativeCharts, type NativeChart, type NativeSeries } from "@/lib/exce
 import { columnLetter } from "@/lib/domain/sheetStyle";
 import { formatDateTime } from "@/lib/domain/format";
 import { isProductLine } from "@/lib/domain/lines";
-import type { BlockView, Cell, CellTone, ChartView, ColumnView, TableView, TileView } from "@/lib/domain/reports/run";
+import type { BlockView, Cell, CellTone, ChartView, ColumnView, TableView, TileView, TreeNode, TreeView } from "@/lib/domain/reports/run";
 import type { Format, ReportLook } from "@/lib/domain/reports/spec";
 import { accentHex, excelLookOf, type ExcelLook } from "@/lib/domain/reports/look";
 import type { SectionView } from "./view";
@@ -29,6 +29,13 @@ const NUM_FMT: Partial<Record<Format, string>> = { int: "#,##0", num: "#,##0.##"
 
 
 const argb = (hex: string) => `FF${hex}`;
+/** A tree's nodes in order, each with its depth and whether it shows at first (every node above it open). */
+function walk(nodes: readonly TreeNode[], depth = 0, shown = true): { n: TreeNode; depth: number; shown: boolean }[] {
+  return nodes.flatMap((n) => [{ n, depth, shown }, ...walk(n.kids, depth + 1, shown && n.open)]);
+}
+
+/** A colour lightened toward white by `by` (0 = itself, 1 = white). */
+const tint = (hex: string, by: number) => [0, 2, 4].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) + (255 - parseInt(hex.slice(i, i + 2), 16)) * by).toString(16).padStart(2, "0")).join("").toUpperCase();
 const solid = (hex: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb: argb(hex) } });
 const rule: Partial<ExcelJS.Border> = { style: "thin", color: { argb: argb(RULE) } };
 const ruleOf = (hex: string): Partial<ExcelJS.Border> => ({ style: "medium", color: { argb: argb(hex) } });
@@ -169,7 +176,7 @@ class SheetWriter {
     const long = typeof c.v !== "number" && c.t.length > this.L.wrapAt;
     x.alignment = { horizontal: typeof c.v === "number" ? "center" : "left", vertical: "middle", wrapText: long, indent: typeof c.v === "number" ? 0 : 1 };
     if (long) this.wrapped.add(r);
-    this.width(col, c.t);
+    this.width(col, format === "day" && !empty ? `${c.t} 0000` : c.t); // a day is written with its year in Excel
   }
 
   head(r: number, labels: string[]) {
@@ -190,6 +197,26 @@ class SheetWriter {
     // a column's detail line (the SOI under the MO) goes in its own column beside it
     const cols: { c: ColumnView; k: number; sub: boolean }[] = [];
     v.columns.forEach((c, k) => { if (c.screenOnly) return; cols.push({ c, k, sub: false }); if (v.rows.some((r) => r.cells[k].s)) cols.push({ c, k, sub: true }); });
+    // the heads over the columns of a group (#828): one merged cell over each run of a group
+    if (cols.some(({ c }) => c.group)) {
+      const r = this.row;
+      let start = 0;
+      cols.forEach(({ c }, i) => {
+        const next = cols[i + 1]?.c.group;
+        if (next !== undefined && next === c.group) return;
+        if (c.group) {
+          const x = this.ws.getCell(r, start + 1);
+          x.value = c.group;
+          x.font = { bold: true, size: this.L.size, color: { argb: argb(this.L.headInk) } };
+          x.alignment = { horizontal: "center", vertical: "middle" };
+          for (let k = start; k <= i; k++) { const y = this.ws.getCell(r, k + 1); y.fill = solid(this.L.brandDark); y.border = boxed; }
+          if (i > start) this.ws.mergeCells(r, start + 1, r, i + 1);
+        }
+        start = i + 1;
+      });
+      this.ws.getRow(r).height = this.L.rowHeight + 4;
+      this.row++;
+    }
     const head = this.row;
     this.head(head, cols.map(({ c, sub }) => (sub ? `${c.label} · detail` : c.label)));
     cols.forEach(({ c, sub }, i) => { if (c.width && !sub) this.fixed[i + 1] = Math.max(this.fixed[i + 1] ?? 0, c.width); });
@@ -197,18 +224,47 @@ class SheetWriter {
     this.book.tables.push(written);
     this.row++;
     if (!v.rows.length) { this.ws.getCell(this.row, 1).value = v.empty; this.ws.getCell(this.row, 1).font = { italic: true, color: { argb: argb(MUTED) } }; this.row++; }
+    const bodyAt: number[] = [];
+    let group = -1;
     v.rows.forEach((r, n) => {
+      // a group's heading row, its subtotals beside it; its rows one outline level in, folded unless it opens (#828)
+      if (v.groups && r.g !== undefined && r.g !== group) {
+        group = r.g;
+        const g = v.groups[group], count = v.rows.filter((x) => x.g === group).length;
+        cols.forEach(({ c, k, sub }, i) => {
+          const t = g.total?.[k];
+          this.cell(this.row, i + 1, i === 0 ? { v: `${g.label} (${count})`, t: `${g.label} (${count})` } : t && !sub && typeof t.v === "number" ? t : { v: null, t: "" }, i === 0 ? "text" : c.format);
+          const x = this.ws.getCell(this.row, i + 1);
+          x.font = { ...x.font, bold: true };
+          x.fill = solid(this.L.band);
+        });
+        this.row++;
+      }
       cols.forEach(({ c, k, sub }, i) => {
         const cell = r.cells[k];
         if (sub) this.cell(this.row, i + 1, { v: cell.s ?? null, t: cell.s ?? "" }, "text", n % 2 === 1);
         else this.cell(this.row, i + 1, cell, cell.f ?? c.format, n % 2 === 1);
+        if (!sub && cell.x?.accent) {
+          const x = this.ws.getCell(this.row, i + 1), hex = accentHex(this.L, cell.x.accent);
+          x.fill = solid(tint(hex, 0.82));
+          x.font = { ...x.font, bold: true, color: { argb: argb(hex) } };
+        }
       });
+      if (v.groups) {
+        const row = this.ws.getRow(this.row);
+        row.outlineLevel = 1;
+        if (!v.groups[r.g ?? 0]?.open) row.hidden = true;
+      }
+      bodyAt.push(this.row);
       written.rows.push({ f: r.f, r: this.row });
       this.bodyRows.push({ r: this.row, compact: v.density === "compact" });
       this.row++;
     });
-    // Excel's filter buttons on the sheet's first table of more than one row (a sheet holds one AutoFilter)
-    if (v.rows.length > 1 && !this.ws.autoFilter) this.ws.autoFilter = { from: { row: head, column: 1 }, to: { row: head + v.rows.length, column: cols.length } };
+    if (v.groups) this.ws.properties.outlineProperties = { summaryBelow: false, summaryRight: false };
+    this.rules(cols, bodyAt);
+    // Excel's filter buttons: on the table that asks for them, else the sheet's first table of more than one row (a sheet
+    // holds one AutoFilter)
+    if (v.rows.length > 1 && (v.autoFilter || !this.ws.autoFilter)) this.ws.autoFilter = { from: { row: head, column: 1 }, to: { row: this.row - 1, column: cols.length } };
     if (v.total) {
       cols.forEach(({ c, k, sub }, i) => {
         this.cell(this.row, i + 1, sub ? { v: null, t: "" } : v.total![k], c.format);
@@ -219,6 +275,52 @@ class SheetWriter {
       });
       this.row++;
     }
+    this.row++;
+  }
+
+  /** A column's rules as Excel's own conditional formats over its body cells (#828): a data bar, a colour scale, an icon
+   *  set; a condition's colour is written on its cells (it may read another field). */
+  rules(cols: { c: ColumnView; sub: boolean }[], at: readonly number[]) {
+    if (!at.length) return;
+    // the body's runs of rows (a group's heading row breaks a run), as one reference
+    const runs: [number, number][] = [];
+    for (const r of at) { const last = runs.at(-1); if (last && last[1] === r - 1) last[1] = r; else runs.push([r, r]); }
+    cols.forEach(({ c, sub }, i) => {
+      if (sub || !c.rules?.length) return;
+      const L = columnLetter(i + 1), ref = runs.map(([a, b]) => `${L}${a}:${L}${b}`).join(" ");
+      for (const rule of c.rules) {
+        if (rule.kind === "bar") this.ws.addConditionalFormatting({ ref, rules: [{ type: "dataBar", priority: 1, minLength: 0, maxLength: 100, gradient: false, border: false, cfvo: [{ type: "min" }, { type: "max" }], color: { argb: argb(tint(accentHex(this.L, rule.accent ?? "brand"), 0.45)) } } as ExcelJS.ConditionalFormattingRule] });
+        else if (rule.kind === "scale") this.ws.addConditionalFormatting({ ref, rules: [{ type: "colorScale", priority: 1, cfvo: [{ type: "min" }, { type: "max" }], color: [{ argb: argb(tint(accentHex(this.L, rule.low ?? "bad"), 0.7)) }, { argb: argb(tint(accentHex(this.L, rule.high ?? "ok"), 0.7)) }] } as ExcelJS.ConditionalFormattingRule] });
+        else if (rule.kind === "icons") this.ws.addConditionalFormatting({ ref, rules: [{ type: "iconSet", priority: 1, iconSet: rule.set === "lights" ? "3TrafficLights1" : rule.set === "flags" ? "3Flags" : "3Arrows", reverse: !!rule.reverse, showValue: true, cfvo: [{ type: "percent", value: 0 }, { type: "percent", value: 33.34 }, { type: "percent", value: 66.67 }] } as ExcelJS.ConditionalFormattingRule] });
+      }
+    });
+  }
+
+  /** A tree as Excel's outline (#828): a row per node, its title indented by its level, its badge coloured, its figures
+   *  beside it; each level one outline level in, folded unless it shows at first. */
+  tree(v: TreeView) {
+    if (v.title) this.heading(v.title);
+    if (!v.nodes.length) { this.ws.getCell(this.row, 1).value = v.empty; this.ws.getCell(this.row, 1).font = { italic: true, color: { argb: argb(MUTED) } }; this.row += 2; return; }
+    const stats = [...new Set(walk(v.nodes).flatMap(({ n }) => n.stats.map((s) => s.label)))].slice(0, 6);
+    this.head(this.row++, ["Item", "Status", ...stats, "Detail"]);
+    for (const { n, depth, shown } of walk(v.nodes)) {
+      const r = this.row;
+      this.cell(r, 1, { v: n.t, t: n.t, ...(n.h ? { h: n.h } : {}) }, "text", false);
+      const a = this.ws.getCell(r, 1);
+      a.alignment = { ...a.alignment, indent: 1 + depth * 2 };
+      if (depth === 0) a.font = { ...a.font, bold: true };
+      this.cell(r, 2, { v: n.b ?? null, t: n.b ?? "", ...(n.n ? { n: n.n } : {}) }, "text", false);
+      if (n.n && LEVEL_FILL[n.n]) this.ws.getCell(r, 2).fill = solid(LEVEL_FILL[n.n]!);
+      stats.forEach((label, i) => { const s = n.stats.find((x) => x.label === label); this.cell(r, 3 + i, { v: s?.t ?? null, t: s?.t ?? "" }, "text", false); this.ws.getCell(r, 3 + i).alignment = { horizontal: "center", vertical: "middle" }; });
+      this.cell(r, 3 + stats.length, { v: n.sub ?? null, t: n.sub ?? "" }, "text", false);
+      const row = this.ws.getRow(r);
+      if (depth) { row.outlineLevel = Math.min(depth, 7); if (!shown) row.hidden = true; }
+      if (depth === 0) for (let c = 1; c <= 3 + stats.length; c++) this.ws.getCell(r, c).fill = solid(this.L.band);
+      this.bodyRows.push({ r, compact: true });
+      this.row++;
+    }
+    this.ws.properties.outlineProperties = { summaryBelow: false, summaryRight: false };
+    this.widths[1] = Math.max(this.widths[1] ?? 8, 36);
     this.row++;
   }
 
@@ -238,7 +340,8 @@ class SheetWriter {
       const v = this.ws.getCell(r + 1, col);
       v.font = { ...v.font, bold: true, size: this.L.tileSize, ...(t.n ? {} : { color: { argb: argb(INK) } }) };
       v.alignment = { horizontal: "center", vertical: "middle" };
-      const detail = [t.sub, t.alert].filter(Boolean).join(" · ");
+      const change = t.d && t.d.t !== "—" ? `${t.d.way > 0 ? "▲" : t.d.way < 0 ? "▼" : "■"} ${t.d.t} ${t.d.label}` : "";
+      const detail = [change, t.sub, t.alert].filter(Boolean).join(" · ");
       const s = this.ws.getCell(r + 2, col);
       s.value = detail || null;
       s.font = { size: this.L.size - 1, color: { argb: argb(t.alert ? "9C2006" : MUTED) } };
@@ -270,25 +373,43 @@ class SheetWriter {
       // a target line: its column beside the figures (a dashed line in Excel's chart)
       const input = JSON.parse(ch.input) as { targets?: { value: number; label: string }[]; stacked?: unknown; horizontal?: boolean; labels?: boolean };
       const targets = (input.targets ?? []).slice(0, 2);
-      const labels = [...head, ...targets.map((t) => t.label)];
+      // a waterfall's steps as Excel draws them: an unseen base under each step's rise or fall (#828)
+      const fall = v.form === "waterfall" ? waterfallOf(data.map((d) => (typeof d[1] === "number" ? d[1] : 0))) : null;
+      const extra = fall ? ["Base", "Rise", "Fall"] : targets.map((t) => t.label);
+      const labels = [...head, ...extra];
       this.head(this.row, labels);
       const nameRow = this.row, from = ++this.row;
       data.forEach((d, n) => {
-        [...d, ...targets.map((t) => t.value)].forEach((x, i) => this.cell(this.row, i + 1, { v: x, t: x === null ? "" : String(x) }, typeof x === "number" ? ch.format : "text", n % 2 === 1));
+        [...d, ...(fall ? fall[n] : targets.map((t) => t.value))].forEach((x, i) => this.cell(this.row, i + 1, { v: x, t: x === null ? "" : String(x) }, typeof x === "number" ? ch.format : "text", n % 2 === 1));
         this.row++;
       });
-      if (!v.native || !data.length) { this.row++; continue; }
+      const native = v.native && !(ch.split && (v.form === "scatter" || v.form === "waterfall" || v.form === "funnel"));
+      if (!native || !data.length) { this.row++; continue; }
+      const colorAt = (i: number) => { const own = v.colors?.[i]; return own ? accentHex(this.L, own, ch.line) : this.L.series[i % this.L.series.length]; };
       const series: NativeSeries[] = [];
-      for (let i = 1; i < head.length; i++) {
-        const kind = v.form === "line" ? "line" : v.form === "area" ? "area" : v.form === "combo" && series.length > 0 ? "line" : "bar";
-        const own = v.colors?.[i - 1];
-        series.push({ col: columnLetter(i + 1), nameRow, kind, color: own ? accentHex(this.L, own, ch.line) : this.L.series[(i - 1) % this.L.series.length] });
+      let form: NativeChart["form"] = v.form === "pie" ? "doughnut" : v.form === "scatter" || v.form === "radar" ? v.form : v.form === "line" || v.form === "area" ? v.form : "bar";
+      if (fall) {
+        const at = head.length;
+        series.push({ col: columnLetter(at + 1), nameRow, kind: "bar", color: "FFFFFF", hidden: true });
+        series.push({ col: columnLetter(at + 2), nameRow, kind: "bar", color: accentHex(this.L, "ok") });
+        series.push({ col: columnLetter(at + 3), nameRow, kind: "bar", color: accentHex(this.L, "bad") });
+      } else if (form === "scatter") {
+        series.push({ col: "C", xCol: "B", nameRow, kind: "line", color: colorAt(0) });
+      } else {
+        for (let i = 1; i < head.length; i++) {
+          const kind = v.form === "line" || v.form === "radar" ? "line" : v.form === "area" ? "area" : v.form === "combo" && series.length > 0 ? "line" : "bar";
+          series.push({ col: columnLetter(i + 1), nameRow, kind, color: colorAt(i - 1) });
+        }
+        if (form !== "doughnut") targets.forEach((_, i) => series.push({ col: columnLetter(head.length + i + 1), nameRow, kind: "line", color: INK, dashed: true }));
+        if (form === "bar" && series.some((x) => x.kind === "line")) form = "combo";
       }
-      targets.forEach((_, i) => series.push({ col: columnLetter(head.length + i + 1), nameRow, kind: "line", color: INK, dashed: true }));
       const rows = Math.max(14, Math.min(22, data.length + 6));
       this.charts.push({
-        form: v.form === "pie" ? "pie" : series.some((x) => x.kind === "line") && series.some((x) => x.kind === "bar") ? "combo" : (v.form as NativeChart["form"]),
-        title, catCol: "A", from, to: this.row - 1, series, numFmt: NUM_FMT[ch.format] ?? "#,##0.##", stacked: input.stacked === "percent" ? "percent" : !!input.stacked, horizontal: !!input.horizontal, labels: input.labels !== false,
+        form, title, catCol: "A", from, to: this.row - 1, series, numFmt: NUM_FMT[ch.format] ?? "#,##0.##",
+        stacked: fall ? true : input.stacked === "percent" ? "percent" : !!input.stacked,
+        horizontal: v.form === "funnel" || !!input.horizontal, labels: input.labels !== false,
+        ...(v.form === "funnel" ? { gap: 30 } : {}),
+        ...(form === "doughnut" ? { colors: data.map((_, i) => colorAt(i)) } : {}),
         at: { col: labels.length + 1, row: nameRow - 1, cols: 8, rows },
       });
       this.row = Math.max(this.row, nameRow - 1 + rows) + 1;
@@ -298,6 +419,7 @@ class SheetWriter {
   block(v: BlockView) {
     switch (v.kind) {
       case "table": return this.table(v);
+      case "tree": return this.tree(v);
       case "chart": return this.chart(v);
       case "tiles": return this.tiles(v.items);
       case "cards": {
@@ -387,6 +509,16 @@ class SheetWriter {
 
 /** The report's file: a sheet per page, the charts Excel's own, the drills inside the file. `base` = the app's address,
  *  for the figures' links to its screens; `slug` = the report's word, which names its own pages in a link. */
+/** A waterfall's steps as stacked bars: each step's unseen base (the lower of the running total before and after it), its
+ *  rise and its fall. */
+export function waterfallOf(changes: readonly number[]): [number, number | null, number | null][] {
+  let run = 0;
+  return changes.map((d) => {
+    const before = run; run += d;
+    return [Math.min(before, run), d > 0 ? d : null, d < 0 ? -d : null];
+  });
+}
+
 export async function reportWorkbookOf(a: { title: string; slug: string; scope: string; filters: string; pages: readonly BookPage[]; base: string; madeAt: Date; by: string | null; look?: ReportLook }): Promise<Uint8Array> {
   const look = excelLookOf(a.look);
   const wb = new ExcelJS.Workbook();
@@ -407,7 +539,9 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
     for (const s of p.sections) {
       if (s.title) w.section(s.title, s.note, s.accent ? accentHex(look, s.accent) : undefined);
       if (s.failed.length) { const x = ws.getCell(w.row++, 1); x.value = `Could not be read: ${s.failed.join(", ")}`; x.font = { bold: true, color: { argb: argb("9C2006") } }; }
-      for (const v of s.views) w.block(v);
+      // a section's tabs one after another, each under its name (#828)
+      let tab: string | undefined;
+      for (const v of s.views) { if (v.tab && v.tab !== tab) w.heading(v.tab); tab = v.tab; w.block(v); }
     }
     w.finish(title);
     charts.set(names[i], w.charts);
