@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-15 night, Riyadh (dev `7721ad4`: Reports' Excel totals and derived figures as live formulas, #883)
+
+Deploy notes: no migration, no engine or figure changed (the number and screen locks are unchanged); the screen is unchanged.
+
 - Reports' Excel files keep their totals and derived figures as live formulas: a table's Total and each group's subtotal are SUBTOTAL over their rows, and Output vs target, Vs target, a machine's Total, an attendance Total, Progress and Pieces a day are formulas over their row, so a figure changed in the file carries (#883, ADR 0107 §11). Deploy notes: no migration, no figure changed.
 
 ## 2026-12-15 night, 19:59 Riyadh (master `6109127`, dev `8870682`: the MB main door's welding from its stud bolts, #880)
