@@ -5,7 +5,7 @@ import { columnLetter } from "@/lib/domain/sheetStyle";
 import { formatDateTime } from "@/lib/domain/format";
 import { isProductLine } from "@/lib/domain/lines";
 import type { BlockView, Cell, CellTone, ChartView, ColumnView, TableView, TileView, TreeNode, TreeView } from "@/lib/domain/reports/run";
-import type { Format, ReportLook } from "@/lib/domain/reports/spec";
+import type { CellRule, Format, ReportLook } from "@/lib/domain/reports/spec";
 import { accentHex, excelLookOf, type ExcelLook } from "@/lib/domain/reports/look";
 import type { SectionView } from "./view";
 
@@ -52,6 +52,14 @@ const sheetName = (t: string, used: Set<string>) => {
  *  blue and underlined in some); Excel takes at most 255 characters a text there, a longer address or text stays a hyperlink. */
 const linkValue = (url: string, text: string): ExcelJS.CellValue =>
   url.length <= 250 && text.length <= 250 ? { formula: `HYPERLINK(${literal(url)},${literal(text)})`, result: text } : { text, hyperlink: url };
+/** A tile's small line in the file (#832): one block character a point, its height by the point's place in the range. */
+const BARS = "▁▂▃▄▅▆▇█";
+const sparkText = (v: readonly (number | null)[] | undefined): string => {
+  const nums = (v ?? []).filter((n): n is number => n !== null);
+  if (nums.length < 2) return "";
+  const lo = Math.min(...nums), hi = Math.max(...nums);
+  return v!.map((n) => (n === null ? " " : BARS[hi === lo ? 3 : Math.round(((n - lo) / (hi - lo)) * 7)])).join("");
+};
 const quoted = (sheet: string) => `'${sheet.replace(/'/g, "''")}'`;
 const literal = (s: string) => `"${s.replace(/"/g, '""')}"`;
 
@@ -285,15 +293,25 @@ class SheetWriter {
     // the body's runs of rows (a group's heading row breaks a run), as one reference
     const runs: [number, number][] = [];
     for (const r of at) { const last = runs.at(-1); if (last && last[1] === r - 1) last[1] = r; else runs.push([r, r]); }
+    // a pivot's value columns read as one range (a heat map, #832): one format over all of them
+    const shared = cols.map((x, i) => (!x.sub && x.c.shared && x.c.rules?.length ? i : -1)).filter((i) => i >= 0);
+    const ranges: { ref: string; rules: CellRule[] }[] = [];
+    if (shared.length) {
+      const A = columnLetter(shared[0] + 1), Z = columnLetter(shared.at(-1)! + 1);
+      ranges.push({ ref: runs.map(([a, b]) => `${A}${a}:${Z}${b}`).join(" "), rules: cols[shared[0]].c.rules! });
+    }
     cols.forEach(({ c, sub }, i) => {
-      if (sub || !c.rules?.length) return;
-      const L = columnLetter(i + 1), ref = runs.map(([a, b]) => `${L}${a}:${L}${b}`).join(" ");
-      for (const rule of c.rules) {
+      if (sub || !c.rules?.length || c.shared) return;
+      const L = columnLetter(i + 1);
+      ranges.push({ ref: runs.map(([a, b]) => `${L}${a}:${L}${b}`).join(" "), rules: c.rules });
+    });
+    for (const { ref, rules } of ranges) {
+      for (const rule of rules) {
         if (rule.kind === "bar") this.ws.addConditionalFormatting({ ref, rules: [{ type: "dataBar", priority: 1, minLength: 0, maxLength: 100, gradient: false, border: false, cfvo: [{ type: "min" }, { type: "max" }], color: { argb: argb(tint(accentHex(this.L, rule.accent ?? "brand"), 0.45)) } } as ExcelJS.ConditionalFormattingRule] });
         else if (rule.kind === "scale") this.ws.addConditionalFormatting({ ref, rules: [{ type: "colorScale", priority: 1, cfvo: [{ type: "min" }, { type: "max" }], color: [{ argb: argb(tint(accentHex(this.L, rule.low ?? "bad"), 0.7)) }, { argb: argb(tint(accentHex(this.L, rule.high ?? "ok"), 0.7)) }] } as ExcelJS.ConditionalFormattingRule] });
         else if (rule.kind === "icons") this.ws.addConditionalFormatting({ ref, rules: [{ type: "iconSet", priority: 1, iconSet: rule.set === "lights" ? "3TrafficLights1" : rule.set === "flags" ? "3Flags" : "3Arrows", reverse: !!rule.reverse, showValue: true, cfvo: [{ type: "percent", value: 0 }, { type: "percent", value: 33.34 }, { type: "percent", value: 66.67 }] } as ExcelJS.ConditionalFormattingRule] });
       }
-    });
+    }
   }
 
   /** A tree as Excel's outline (#828): a row per node, its title indented by its level, its badge coloured, its figures
@@ -341,7 +359,7 @@ class SheetWriter {
       v.font = { ...v.font, bold: true, size: this.L.tileSize, ...(t.n ? {} : { color: { argb: argb(INK) } }) };
       v.alignment = { horizontal: "center", vertical: "middle" };
       const change = t.d && t.d.t !== "—" ? `${t.d.way > 0 ? "▲" : t.d.way < 0 ? "▼" : "■"} ${t.d.t} ${t.d.label}` : "";
-      const detail = [change, t.sub, t.alert].filter(Boolean).join(" · ");
+      const detail = [sparkText(t.sp?.v), change, t.sub, t.alert].filter(Boolean).join(" · ");
       const s = this.ws.getCell(r + 2, col);
       s.value = detail || null;
       s.font = { size: this.L.size - 1, color: { argb: argb(t.alert ? "9C2006" : MUTED) } };

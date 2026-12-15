@@ -60,6 +60,17 @@ export function hrefOf(link: LinkSpec | undefined, row: Row, ctx: Ctx): string |
   return `${path}${q ? `?${q}` : ""}${hash}`;
 }
 
+/** A cross-filter (#832): the report as it stands with one slicer set to a value a chart's bar or a cell names, or
+ *  cleared when it already holds it (a second click). The slicer is in the address, so the page, its print and its
+ *  Excel file all follow it. */
+export function pickHref(ctx: Ctx, param: string, value: string): string | null {
+  if (!value || !ctx.slug) return null;
+  const qs = new URLSearchParams(ctx.addr ?? "");
+  if (qs.get(param) === value) qs.delete(param); else qs.set(param, value);
+  const q = qs.toString();
+  return `/reports/${ctx.slug}${q ? `?${q}` : ""}`;
+}
+
 /** A day's delayed MOs, where their delay notes are typed: the Production report's Delayed MOs page (#819; the
  *  Dashboard report that held the orders table was removed 15-12). The app's own links to them go through here. */
 export function delayedMosHref(day?: string | null): string {
