@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { checkColours, checkTableView, progressTone, VIEW_TABLES, viewSettingsOf } from "@/lib/domain/viewSettings";
+import { checkColours, checkTableView, progressTone, VIEW_TABLES, viewPickLabel, viewSettingsOf } from "@/lib/domain/viewSettings";
 
 vi.mock("server-only", () => ({}));
 import { COLS as SUMMARY } from "@/components/OrderSummaryTable";
@@ -30,6 +30,11 @@ describe("ADR 0115: the screens' looks are data", () => {
     const bad = checkTableView("tracker.summary", { sort: { col: "nope", dir: "up" }, views: [{ name: "A" }, { name: "a" }] });
     expect(bad.ok).toBe(false);
     expect(checkTableView("nowhere", {}).ok).toBe(false);
+  });
+  it("a screen of several tables names each View pick by its table", () => {
+    expect(viewPickLabel("tracker.summary")).toBe("View");
+    expect(viewPickLabel("quality.checks")).toBe("View · Reconciliation");
+    expect(viewPickLabel(undefined)).toBe("View");
   });
   it("colour limits: low under high; the tone by them", () => {
     expect(checkColours({ low: 0.6, high: 0.95 }).ok).toBe(true);

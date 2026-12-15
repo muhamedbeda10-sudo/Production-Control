@@ -1196,6 +1196,8 @@ div.overflow-x-auto > table thead {
 .seg.seg-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
 .seg.seg-tabs > a, .seg.seg-tabs > button { padding: 0.45rem 0.8rem; margin-bottom: -1px; border-radius: 0; border-bottom: 2px solid transparent; font-size: var(--fs-body); }
 .seg.seg-tabs > .on, .seg.seg-tabs > .on:hover { background: transparent; color: var(--brand-ink); border-bottom-color: var(--brand); animation: none; }
+/* a phone keeps the tabs on one row, scrolled sideways (no second row of tabs) */
+@media (max-width: 767px) { .seg.seg-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .seg.seg-tabs::-webkit-scrollbar { display: none; } .seg.seg-tabs > a, .seg.seg-tabs > button { flex: none; white-space: nowrap; } }
 /* a switch shown as icons (the product line): square, the name in its tooltip */
 .seg > .seg-icon { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); padding: 0.2rem 0.45rem; }
 
@@ -2515,6 +2517,13 @@ main table thead th[data-col-selected] {
 .top-actions { display: flex; align-items: center; gap: var(--sp-2); flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 /* a pick among the actions (a table's saved views, ADR 0115) opens its list below the bar: nothing clips it on a wide screen */
 @media (min-width: 768px) { .top-actions { overflow: visible; } }
+/* a phone keeps the screen's name readable; the actions scroll sideways beside it */
+@media (max-width: 767px) {
+  .top-place { min-width: min(9rem, 40vw); }
+  .top-actions { flex: 1 1 0; }
+  /* the actions row scrolls, so a pick's list hangs from the bar itself instead of inside the row */
+  .top-actions .hs-menu { position: fixed; top: 52px; inset-inline: var(--sp-3); min-width: 0; max-width: none; }
+}
 .top-actions:empty { display: none; }
 .top-actions-group { display: inline-flex; align-items: center; gap: var(--sp-2); flex: none; }
 /* the page's filters sit in the title's own row when they fit (Beda 15-12: "use this bar"): the title keeps its words,

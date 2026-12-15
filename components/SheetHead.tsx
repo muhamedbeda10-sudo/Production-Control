@@ -7,7 +7,7 @@ import {
   applySheet, columnKind, EMPTY_SHEET, isSheetActive, isSheetFiltered, optionLabel, optionMatches, sheetOptions, SORT_WORDS, withFilter, withSort,
   type ColKind, type SheetCols, type SheetState, type SortDir,
 } from "@/lib/domain/sheet";
-import { sheetStateOf, type ViewTableId } from "@/lib/domain/viewSettings";
+import { sheetStateOf, viewPickLabel, type ViewTableId } from "@/lib/domain/viewSettings";
 import { useTableView } from "@/components/ViewSettings";
 
 // A sheet's column heads behave like a spreadsheet's (Excel's AutoFilter):
@@ -43,6 +43,8 @@ export interface SheetHandle {
   views: readonly string[];
   view: string;
   pickView: (name: string) => void;
+  /** The View pick's name ("View", or "View · <table>" on a screen of several catalogued tables). */
+  viewLabel: string;
 }
 
 export interface Sheet<T> extends SheetHandle {
@@ -91,7 +93,7 @@ export function useSheet<T>(all: readonly T[], cols: SheetCols<T>, table?: ViewT
     const v = saved?.find((x) => x.name === name);
     setState(v ? sheetStateOf(v) : EMPTY_SHEET);
   }, [saved]);
-  return { rows, all, state, ctx, active, filtered, emptied: filtered && all.length > 0 && rows.length === 0, clear, views, view, pickView };
+  return { rows, all, state, ctx, active, filtered, emptied: filtered && all.length > 0 && rows.length === 0, clear, views, view, pickView, viewLabel: viewPickLabel(table) };
 }
 
 /** The filters as one text, each column's values in order (ticked by hand, a saved view's values come in any order). */
