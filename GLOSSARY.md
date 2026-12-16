@@ -185,7 +185,7 @@ _Arabic_: سبب التأخير وخطة التعافي
 
 **Request**:
 What management asks of Beda (an email, a message), kept as one row on Requests: who asked, when, what, its kind (explain / status, immediate action, for information, plan / coordination, supply, design, other), priority, due day and status (new, in progress, answered, closed), with the SOI / MO / FG numbers it names, whose orders show their state now, and a draft reply written from them (#998). Not the **Delay note** (the MO Follow-up row of a **Delayed** MO).
-_Avoid_: follow-up (taken by the MO Follow-up), ticket, task
+_Avoid_: ticket, task
 _Arabic_: طلب
 
 **Report**:
