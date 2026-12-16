@@ -4,7 +4,10 @@ import { filterMatch } from "@/lib/domain/filterAddress";
 import Link from "next/link";
 import { useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CheckCheck, ListChecks, Scale } from "lucide-react";
+import { CheckCheck, ExternalLink, ListChecks, Scale, Wrench } from "lucide-react";
+import { PickFoot, useRowPick } from "@/components/RowPick";
+import type { MenuEntry } from "@/components/ContextMenu";
+import { traceHref } from "@/lib/domain/links";
 import { FilterBar, FilterSelect, SearchBox, useSavedFilter } from "@/components/FilterControls";
 import { LinePicker } from "@/components/LinePicker";
 import { PRODUCT_LINES, lineParam } from "@/lib/domain/lines";
@@ -50,6 +53,19 @@ export function DataQualityView({ dq }: { dq: DataQuality }) {
   const sources = useSheet(dq.sources, SOURCE_COLS, "quality.sources");
   const checks = useSheet(dq.reconciliation, CHECK_COLS, "quality.checks");
   const limit = useRowLimit(sheet.rows);
+  // the issues picked as on Log › Recorded (#952): a double click opens where to correct it, the menu its MO too
+  const picks = useMemo(() => sheet.rows.map((i, n) => ({ ...i, key: i.id, id: n })), [sheet.rows]);
+  const pickOf = useMemo(() => new Map(picks.map((p) => [p.key, p])), [picks]);
+  const pick = useRowPick(picks, {
+    onEdit: (i) => router.push(i.href),
+    menu: (rs) => {
+      const one = rs.length === 1 ? rs[0] : null;
+      const entries: MenuEntry[] = [{ heading: one ? one.what : `${rs.length} issues picked` }];
+      if (one) entries.push({ key: "fix", label: one.fix, icon: Wrench, hint: "Or double-click the row", onSelect: () => router.push(one.href) });
+      if (one?.mo) entries.push({ key: "mo", label: `Open ${one.mo} on Trace`, icon: ExternalLink, onSelect: () => router.push(traceHref({ mo: one.mo, line: lineParam(one.line) ?? undefined })) });
+      return entries;
+    },
+  });
   const reset = () => { setQ(""); setSource(""); setSeverity(""); setLine(""); };
   const failed = dq.reconciliation.filter((c) => !c.ok).length;
   const crit = dq.issues.filter((i) => i.severity === "critical").length;
@@ -125,7 +141,7 @@ export function DataQualityView({ dq }: { dq: DataQuality }) {
             <tbody>
               {limit.shown.length === 0 && <EmptyRow span={9}><TableEmpty title="Nothing to correct" filtered={!!(q || source || severity || line)} onClear={reset} /></EmptyRow>}
               {limit.shown.map((i) => (
-                <tr key={i.id}>
+                <tr key={i.id} {...pick.rowProps(pickOf.get(i.id)!)}>
                   <td><Badge tone={SEVERITY[i.severity].tone}>{SEVERITY[i.severity].word}</Badge></td>
                   <td>{i.source}</td>
                   <td className="max-sm:hidden">{i.line || "—"}</td>
@@ -138,8 +154,13 @@ export function DataQualityView({ dq }: { dq: DataQuality }) {
                 </tr>
               ))}
             </tbody>
+            <PickFoot shown={limit.shown.length} picked={pick.picked.length}>{(which) => {
+              const rs = which === "total" ? picks : pick.picked, crit = rs.filter((r) => r.severity === "critical").length;
+              return <td colSpan={9}>{which === "total" ? "Total" : "Picked"} · {formatFigure(rs.length)} issue{rs.length === 1 ? "" : "s"}{crit ? ` · ${formatFigure(crit)} critical` : ""}</td>;
+            }}</PickFoot>
           </table>
         </TableFrame>
+        {pick.menu}
         <MoreRows limit={limit} noun="issues" />
       </>}
 

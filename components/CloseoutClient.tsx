@@ -292,6 +292,8 @@ function FlagLegend() {
 
 /** The table's column count — the full-width rows (a message, a group head) span it. */
 const COLS = 10;
+/** A field, a link or a control keeps its own double click (the row's opens its edit, as on Log › Recorded, #952). */
+const OWN_CLICK = "a, button, input, select, textarea, label, [contenteditable]";
 
 // the heads sort and filter the rows like a spreadsheet's (components/SheetHead.tsx)
 export const SHEET: SheetCols<CloseoutEntryView> = {
@@ -347,6 +349,8 @@ function Row({ e, day, knownSois, canEdit, inGroup }: {
       <tr
         className={`border-t ${inGroup ? `casc-row ${inGroup === "last" ? "casc-end" : ""}` : "hover:bg-surface-2/60"}`}
         onContextMenu={canEdit ? (ev) => { if (ev.currentTarget.contains(ev.target as Node)) row.onContextMenu(ev); } : undefined}
+        onDoubleClick={canEdit ? (ev) => { if (!(ev.target as HTMLElement).closest(OWN_CLICK)) setEditing(true); } : undefined}
+        title={canEdit ? "Double-click to edit · right click for the menu" : undefined}
       >
         <td className={`${cell} tabnum ltr ${inGroup ? "ps-6" : ""}`}>
           {inGroup ? <span className="inline-flex items-center gap-1 text-muted"><CornerDownRight size={12} className="shrink-0" aria-hidden />{formatDate(e.dateISO)}</span> : formatDate(e.dateISO)}
@@ -372,9 +376,7 @@ function Row({ e, day, knownSois, canEdit, inGroup }: {
         <td className="p-2 whitespace-nowrap text-xs align-top"><StatusCell e={e} canEdit={canEdit} /></td>
         <td className="p-2 text-xs min-w-[18rem] max-w-[28rem] align-top">
           <NotesCell e={e} canEdit={canEdit} />
-        </td>
-        <td className="p-1 text-center whitespace-nowrap no-print">
-          {canEdit && <>{row.button}{row.menu}{confirmDialog}</>}
+          {canEdit && <>{row.menu}{confirmDialog}</>}
         </td>
       </tr>
       {editing && (
@@ -472,6 +474,7 @@ function MergedRow({ g, day, knownSois, canEdit }: {
       <tr
         className={`casc-head ${open ? "is-open" : ""} transition-colors`}
         onContextMenu={(ev) => { if (ev.currentTarget.contains(ev.target as Node)) row.onContextMenu(ev); }}
+        onDoubleClick={canEdit ? (ev) => { if (!(ev.target as HTMLElement).closest(OWN_CLICK)) setEditing(true); } : undefined}
       >
         <td className={`${cell} tabnum ltr`}>
           <button
@@ -525,9 +528,7 @@ function MergedRow({ g, day, knownSois, canEdit }: {
         </td>
         <td className="p-2 text-xs min-w-[18rem] max-w-[28rem] align-top font-normal">
           <NotesCell e={noted} canEdit={canEdit} />
-        </td>
-        <td className="p-1 text-center whitespace-nowrap no-print">
-          {row.button}{row.menu}{confirmDialog}
+          {row.menu}{confirmDialog}
         </td>
       </tr>
       {editing && (
@@ -703,7 +704,6 @@ export function CloseoutClient({
                   <Th label="By" hint="Who recorded the closing the row came from, on the floor" col="by" />
                   <Th label="Status" hint={<><Check size={12} className="inline -mt-0.5" aria-hidden /> Done · <X size={12} className="inline -mt-0.5" aria-hidden /> Cancelled — cancelling needs a note first</>} col="status" />
                   <Th label="Notes" hint="What the ERP said and what was done — one note at a time, newest first; click a note to rewrite it, the line under it to add one" col="notes" />
-                  <Th label={<span className="sr-only">Actions</span>} full="Actions" className="no-print" />
                 </tr>
               </thead>
               <tbody>
