@@ -119,10 +119,10 @@ async function SectionBody({ s, at, args, ctx, canNote }: { s: SectionSpec; at: 
   return (
     <>
       {v.failed.length > 0 && <p className="text-xs font-semibold text-bad-fg" role="status">Could not be read: {v.failed.join(", ")}. Refresh the page in a minute.</p>}
-      <div className={`grid gap-4 ${COLS[s.cols ?? 1]}`}>
+      <div className={`grid gap-4 [&>*]:min-w-0 ${COLS[s.cols ?? 1]}`}>
         {v.views.map((view, i) => !view.tab && <BlockBody key={i} v={view} day={args.day} canNote={canNote} />)}
         {tabs.length > 0 && <SectionTabs label={v.title ?? "Views"} tabs={tabs}
-          panels={tabs.map((t) => <div key={t} className={`grid gap-4 ${COLS[s.cols ?? 1]}`}>{v.views.map((view, i) => view.tab === t && <BlockBody key={i} v={view} day={args.day} canNote={canNote} />)}</div>)} />}
+          panels={tabs.map((t) => <div key={t} className={`grid gap-4 [&>*]:min-w-0 ${COLS[s.cols ?? 1]}`}>{v.views.map((view, i) => view.tab === t && <BlockBody key={i} v={view} day={args.day} canNote={canNote} />)}</div>)} />}
       </div>
     </>
   );
