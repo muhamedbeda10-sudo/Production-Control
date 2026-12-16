@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 morning, Riyadh (master: this release, dev `14adc69`: a paper docked beside the Log's rows, #895)
+
+Deploy notes: no migration, no figure changed (screen only).
+
 - Log: a paper opens in a panel docked beside the rows on a wide screen (#895): the table stays usable, another row's paper swaps it, its edge is dragged to size it (kept on the device), the paper's rows are marked; a phone keeps the full-screen viewer.
 
 ## 2026-12-16 morning, Riyadh (master `7d5eadf`, dev `a4d63fc`: every Excel the app gives is formulas, #890)
