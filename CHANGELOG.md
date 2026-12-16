@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 morning, Riyadh (dev `2178fe8`: the Log worked as in Excel #931, Reports' text format #900)
+## 2026-12-16 morning, 11:03 Riyadh (master `82cb21e`, dev `2178fe8`: the Log worked as in Excel #931, Reports' text format #900)
 
 Deploy notes: one migration (`20270112150000_paper_review`: TrackRecording gains `reviewedAt`, `reviewedBy`, `places`; columns added only), VPS snapshot taken before the merge. No figure changed (screens, the API's record card, LogChange `fixes`).
 
