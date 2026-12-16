@@ -126,7 +126,7 @@ async function orders(a: SourceArgs): Promise<Row[]> {
   if (!rep?.out.result || rep.rd === null || isoOf(rep.rd) !== a.day) return [];
   return reportRows(managementReport(rep.out)).map((r) => ({
     ...r, lineName: lineName(r.line), daysLate: r.status === "Delayed" ? daysLateOf(r, a.day) : null,
-    expectedHow: r.expected ? (r.expectedTyped ? "typed" : "computed") : null, cause: r.status === "Delayed" ? reasonOf(r) : null,
+    expectedHow: r.expected ? (r.expectedTyped ? "typed" : "computed") : null, expectedTyped: r.expectedTyped ? r.expected : null, cause: r.status === "Delayed" ? reasonOf(r) : null,
   }));
 }
 
