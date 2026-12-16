@@ -5,9 +5,16 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - Paper photos open upright (#930): the viewer's Turn is kept on the paper (`RecordedFile.turn`, Change history), so a sideways photo opens upright next time on every screen; Claude / Hermes set it with the new API card `propose_paper_turn`. The mouse wheel over a photo zooms around the pointer (fit to 6×), drag pans, a click toggles fit / 2×. No migration (the turn sits in the recording's files).
-- Log › Attendance: each department shift lists the papers its attendance came from (photo / sheet and the words) and its row's note (who counted it, a copy from another day); a paper opens in the same side panel as Log › Recorded and the departments it gave are highlighted. The "Who recorded it" button is gone (#914).
+- Sidebar never opens any more (#927, Beda 16-12): only the strip of named icons, divided into coloured categories (Reports + Plan Tracker green, LOG blue, SETUP amber), the page on screen lit in its colour.
+- Reports' Excel opens in Excel with no repair: a page with folding rows (Breakdowns, Delayed MOs, Orders map) wrote its sheet properties out of the file format's order (ExcelJS puts fit-to-page before the outline's), so Excel replaced those sheets ("Load error. Line 2, column 0"); every report file now puts them in order (`lib/excel/sheetPr.ts`). LibreOffice never showed it.
+
+## 2026-12-16 morning, 10:31 Riyadh (master `a4bfe52`, dev `0dca499`: the Log's Papers list removed #918, the attendance's papers on Log › Attendance #914, the plan lines' day additions #900)
+
+Deploy notes: no migration, no figure changed (screens and the report runner only).
+
 - Log › Recorded: the Papers list above the rows is gone (Beda 16-12, #918): a paper opens from its row's "Recorded from" beside the rows; a paper's rows are voided one by one (no "Void all"). No figure changed.
 - Reports: source `planLines` gains what the day (the shift picked) added to each part at each stage (`madeDay`, `madeNight`, `today`), so the Production report's MO Items reads like the old file's TODAY · DONE TO DATE in the plan's own part and stage order (#900 follow-up).
+- Log › Attendance: each department shift lists the papers its attendance came from (photo / sheet and the words) and its row's note (who counted it, a copy from another day); a paper opens in the same side panel as Log › Recorded and the departments it gave are highlighted. The "Who recorded it" button is gone (#914, PR 919).
 
 ## 2026-12-16 morning, 10:25 Riyadh (master `befd200`, dev `d5803ba`: the Log's Fix form picks from full sorted lists #904, Log › Machine output removed #910, a report pivot up to 24 row fields #900, column widths as in Excel #908)
 
