@@ -167,7 +167,7 @@ describe("the card's engine preview on real inputs", () => {
   });
 });
 
-describe("an attendance row fixed on the Log (ADR 0119)", () => {
+describe("an attendance row fixed on the Log (ADR 0120)", () => {
   const cells = [46370, "Day", "Welding TX", 12, 1, "", 2, 4, 1, "from a.jpg"];
   it("starts from the row's own figures and writes them back in their columns", () => {
     const f = attFixOf(cells);

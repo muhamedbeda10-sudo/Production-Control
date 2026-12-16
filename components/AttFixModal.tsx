@@ -8,7 +8,7 @@ import { useLeaveGuard } from "@/components/useUnsaved";
 import { reviewLog, saveLog } from "@/app/log/actions";
 import { ATT_FIGURES, attFixIssue, type AttEntry, type AttFix } from "@/lib/tracking/recordingLog";
 
-// A paper's own attendance row fixed in place (ADR 0119, #977): from the paper's block on Log › Recorded and from
+// A paper's own attendance row fixed in place (ADR 0120, #977): from the paper's block on Log › Recorded and from
 // Log › Attendance, loaded with its first use. The department's shift is the sum of its papers' rows.
 
 const LABEL: Record<(typeof ATT_FIGURES)[number], string> = { present: "Present", absent: "Absent", vacation: "Vacation", rental: "Rental", overtime: "Overtime", leadman: "Leadman" };

@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, FileImage, Pencil, Plus, Trash2, Wrench } from "lucide-react";
+import { CheckCircle2, FileImage, History, Pencil, Plus, Trash2, Wrench } from "lucide-react";
+import dynamic from "next/dynamic";
+import { useSavedFilter } from "@/components/FilterControls";
 import { PaperLinks, usePaperPanel } from "@/components/PaperPanel";
 import { PickFoot, useRowPick } from "@/components/RowPick";
 import type { MenuEntry } from "@/components/ContextMenu";
@@ -39,8 +41,13 @@ export const COLS: SheetCols<LiveRow> = {
 // adds a stop as it is known; each line can be deleted on its own.
 
 
+const HistoryModal = dynamic(() => import("@/components/HistoryModal").then((m) => m.HistoryModal), { ssr: false });
+
 export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; editableDepts: RosterDept[] }) {
   const router = useRouter();
+  // the Log's one search (#1003): every column of the stop
+  const [q] = useSavedFilter("log.q");
+  const [historyOf, setHistoryOf] = useState<LiveRow | null>(null);
   const [confirm, confirmDialog] = useConfirm();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -60,7 +67,8 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
   const validStart = clockMinutes(form.startTime) !== null && !!bounds && bounds.start <= factoryWallClockMs(now);
   const timing = form.endTime && form.endDate && bounds && bounds.end > bounds.start && bounds.end <= factoryWallClockMs(now) ? { hours: (bounds.end - bounds.start) / 3600000 } : null;
   const liveRows: LiveRow[] = data.rows.map((r) => ({ ...r, ...liveStopHours(r, data.dateISO, now) }));
-  const sheet = useSheet(liveRows, COLS, "stops");
+  const needle = q.trim().toLowerCase();
+  const sheet = useSheet(needle ? liveRows.filter((r) => [r.machineName, r.machineCode ?? "", r.dept, r.startTime ?? "", r.endTime ?? "", downtimeLabel(r.reasonCode, r.reason), r.reason ?? "", r.recordedBy ?? ""].some((x) => x.toLowerCase().includes(needle))) : liveRows, COLS, "stops");
   useEffect(() => {
     if (!data.rows.some((r) => r.isOpen) && !open) return;
     const timer = window.setInterval(() => setNow(new Date()), 30000);
@@ -156,6 +164,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
         if (one.isOpen) entries.push({ key: "resolve", label: "Resolve…", icon: CheckCircle2, onSelect: () => editStop(one, true) });
         entries.push({ key: "edit", label: "Edit…", icon: Pencil, hint: "Or double-click the row (E)", onSelect: () => editStop(one) });
       }
+      if (one) entries.push({ key: "history", label: "History", icon: History, onSelect: () => setHistoryOf(one) });
       if (mine.length) entries.push({ sep: true }, { key: "delete", label: mine.length === 1 ? "Delete…" : `Delete ${mine.length} stops…`, icon: Trash2, danger: true, hint: "Delete", onSelect: () => void remove(mine) });
       return entries;
     },
@@ -255,6 +264,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
               </table>
             </TableFrame>
             {pick.menu}
+            {historyOf && <HistoryModal title={labelOf(historyOf)} query={`table=MachineDowntime&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
           </section>
         </>
       )}
