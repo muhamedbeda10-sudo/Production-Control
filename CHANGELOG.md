@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Every table's columns widen and narrow as in Excel (#908, Beda 16-12): drag a head's right edge, double-click it (or the head's menu "Fit column width") to fit the column to its content, "Reset column widths" puts them back; a resized table keeps each column at its width with the text that does not fit cut with "…" (whole on hover), kept on the account per table (`tables:width:`, `lib/domain/columnWidths.ts`, `components/columnWidthEngine.ts`). Log › Recorded's Parts # no longer takes a 10rem floor.
 - Reports: what the old production file held, so the Production report's definition can match Beda's 14-12 file (#900): up to 20 pages; a query's `window: "month"` (month to date); a pivot's `group` (two-row heads) and `values` (several figures side by side); a `search` block (a box on the screen, a Search sheet in Excel that finds a word on every page by formulas and links each hit); a look's `bands` (dark title and section bands, white capitals) and the Poppins font; source `planLines` (the TX / MB / LV plan files' rows with each part's stage cells); `moStages` gains the order's done / achievement, a short stage name and today's day / night made; `moParts` the loose pieces. No figure changed (number and screen locks unchanged).
 
 ## 2026-12-16 morning, Riyadh (master `7342247`, dev `738b834`: a paper docked beside the Log's rows, #895)
