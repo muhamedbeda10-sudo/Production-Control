@@ -17,7 +17,8 @@ const stopFields = {
   reasonCode: sent, reason: sent,
 };
 
-export const addDowntimeSchema = z.object({ date: sent, machineId: sent, customName: sent, customDept: sent, customCentre: sent, ...stopFields });
+/** `paper`: the recording the stop was read from (#969; the API's card), shown with that paper on the Log. */
+export const addDowntimeSchema = z.object({ date: sent, machineId: sent, customName: sent, customDept: sent, customCentre: sent, paper: z.preprocess((v) => (v === undefined ? null : v), sent), ...stopFields });
 export const updateDowntimeSchema = z.object({ id: id("Pick the stop to edit."), before: sent, ...stopFields });
 export const deleteDowntimeSchema = z.object({ id: id("Pick the stop to delete.") });
 

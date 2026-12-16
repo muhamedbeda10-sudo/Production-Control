@@ -41,7 +41,7 @@ describe("addDowntime", () => {
   it("records the stop under the department's shift-log permission", async () => {
     expect(await addDowntime(stop({ reason: " belt " }))).toEqual({ ok: true, data: { id: 9, hours: 1.5 } });
     expect(h.requirePerm).toHaveBeenCalledWith("shifts.cut");
-    expect(h.prisma.machineDowntime.create).toHaveBeenCalledWith({ data: { date: new Date("2026-10-12T00:00:00.000Z"), machineId: 3, hours: 1.5, reasonCode: "MECH", reason: "belt", recordedBy: "Sara" } });
+    expect(h.prisma.machineDowntime.create).toHaveBeenCalledWith({ data: { date: new Date("2026-10-12T00:00:00.000Z"), machineId: 3, hours: 1.5, reasonCode: "MECH", reason: "belt", recordedBy: "Sara", recordingId: null } });
   });
 
   it("keeps the hours to the quarter hour, and refuses a day after the factory's today", async () => {

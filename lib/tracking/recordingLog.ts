@@ -360,6 +360,9 @@ export function trackRowChanges(r: { subject: string | null; changed: readonly s
 // ---- attendance rows, as the Log's day summary shows them beside the production ----
 
 
+/** A machine stop read from a paper (#969), shown with that paper on the Log; edited on Log › Machine stops. */
+export interface PaperStop { id: number; recording: number; day: string; machine: string; start: string | null; end: string | null; open: boolean; hours: number; why: string }
+
 export interface AttEntry {
   id: number;
   day: string;
