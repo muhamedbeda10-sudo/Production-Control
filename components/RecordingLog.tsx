@@ -31,8 +31,8 @@ import { lineParam } from "@/lib/domain/lines";
 
 // The Log (H4, Beda 10-12 04:16-04:52): everything recorded on a day — the production rows and the extra work — with
 // the paper each came from, who recorded it and when; fix / void, never delete, each reviewed first (the MOs whose
-// figures move) and kept in Change history. The attendance is Log › Attendance (the Shifts page) and the pieces per
-// machine Machine output: no second list or summary of them here (Beda 15-12, #836).
+// figures move) and kept in Change history. The attendance is Log › Attendance (the Shifts page): no second list or
+// summary of it here (Beda 15-12, #836); Machine output left the Log 16-12 (#910).
 
 type Kind = "prod" | "extra";
 type Change =
@@ -170,7 +170,7 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
           <IconToggle label="Voided rows only" short="Voided" icon={Ban} pressed={onlyVoided} onClick={() => setOnlyVoided(!onlyVoided)} count={(kind === "prod" ? entries : extra).filter((e) => e.voided).length} />
         </MoreFilters>
       </FilterBar>
-      {/* one row of tabs: Production / Extra work stand in the Log's place beside Machine output (Beda 15-12) */}
+      {/* one row of tabs: Production / Extra work (Beda 15-12; Machine output left 16-12, #910) */}
       <ViewTabs faces={ENTRY_FACES.log} label="Log" here={{ value: kind, onChange: (v) => {
         if (v === kind) return;
         setTab(v); setOutput(""); setStage(""); setOnlyChanged(false); setQ("");
@@ -264,7 +264,7 @@ function ProductionTable({ rows: all, dated, files, texts, onView, shownRec, can
                 <td>{e.machine || "—"}</td>
                 <td className="log-code"><span>{e.fg || "—"}</span>{e.bom && e.bom !== e.fg && <small>{e.bom}</small>}</td>
                 <td className="log-wrap">{e.part || "—"}</td>
-                <td className="tabnum log-wrap">{e.partsNo || "—"}</td>
+                <td className="tabnum">{e.partsNo || "—"}</td>
                 <td className="tabnum font-bold">{formatQty(e.qty)}{(counted || e.partsNo) && <small className="block text-brand-ink">{formatQty(counted ? counted[e.id] : recordedPieces(e))} pcs</small>}</td>
                 <td className="log-code log-wrap">
                   {!e.placed ? <span className="text-muted">{e.voided ? "not counted" : "—"}</span>

@@ -11,7 +11,7 @@ interface Target { path: string; params: readonly string[]; about: string }
 /** The screens a report may link to, with the address parameters each reads. */
 export const LINK_TARGETS = {
   log: { path: "/log", params: ["day", "from", "to", "output", "shift", "lineOf", "kind", "q"], about: "Log: a day's or a period's recorded rows (output = stage, kind=extra = extra work, lineOf = TR/LV/MB; the attendance is /shifts)" },
-  machines: { path: "/log/machines", params: ["day", "from", "to", "q"], about: "Log › Machine output" },
+  machines: { path: "/log", params: ["day", "from", "to", "q"], about: "Log › Recorded (Machine output left it, #910)" },
   mtr: { path: "/log/mtr", params: ["from", "to", "q"], about: "Log › MTR rows" },
   quality: { path: "/log/quality", params: [], about: "Log › Data quality" },
   shifts: { path: "/shifts", params: ["day", "view"], about: "Attendance (view empty) or Machine stops (view=downtime)" },

@@ -72,6 +72,8 @@ export interface Moves {
   hidden: { name: string; show: () => void }[];
   showAll: () => void;
   table: HTMLTableElement;
+  /** The column's head. */
+  th: HTMLTableCellElement;
 }
 
 /** A table's columns as the chooser lists them, in the order they read. */
@@ -211,7 +213,7 @@ export class Reorderer {
   }
 
   private model(table: HTMLTableElement): Model | null {
-    if (table.closest("[data-no-reorder]") || table.querySelector(":scope > colgroup > col, :scope > col")) return null;
+    if (table.closest("[data-no-reorder]") || table.querySelector(":scope > colgroup:not([data-cw]) > col, :scope > col")) return null;
     const head = table.tHead;
     if (!head || head.rows.length === 0) return null;
     const { nats, starts } = this.read(table, Array.from(head.rows));
@@ -525,6 +527,7 @@ export class Reorderer {
     const hideNext = withHidden(hidden, sel, true, model.locked, model.n);
     return {
       table,
+      th: model.leaf[col]!,
       name: sel.length > 1 ? `${sel.length} columns` : nameOf(model, col),
       count: sel.length,
       custom: !isIdentity(perm),

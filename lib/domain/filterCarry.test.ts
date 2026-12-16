@@ -9,7 +9,7 @@ describe("carryPeriod (#842)", () => {
   });
   it("takes the period to a screen of a period", () => {
     expect(carryPeriod("/log/mtr", "from=2026-12-01&to=2026-12-14")).toBe("/log/mtr?from=2026-12-01&to=2026-12-14");
-    expect(carryPeriod("/log/machines?line=TR", "from=2026-12-01&to=2026-12-14")).toBe("/log/machines?line=TR&from=2026-12-01&to=2026-12-14");
+    expect(carryPeriod("/log/mtr?line=TR", "from=2026-12-01&to=2026-12-14")).toBe("/log/mtr?line=TR&from=2026-12-01&to=2026-12-14");
   });
   it("leaves a screen that reads neither, a link that names its own, and words that are no day", () => {
     expect(carryPeriod("/tracker", "day=2026-12-14")).toBe("/tracker");
