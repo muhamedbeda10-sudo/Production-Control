@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon 18, Riyadh (master `33d5e9f`, dev `1d51608`: Map gaps the one list of BoMs with no parts map #1054)
+
+Deploy notes: no migration. No figure changed.
+
 - Planning library: the BoMs with no parts map are listed once, on Gaps › Map gaps (active BoMs only); the "BOMs with no parts map" block under Parts maps left (it listed closed orders' BoMs too), and `get_parts_map missing: true` reads the Map gaps check. The Parts maps BoM pick lists the BoM codes only, searched as typed (#1054, Beda 16-12).
 
 ## 2026-12-16 afternoon 17, Riyadh (master `acffda7`, dev `426fc82`: Sources page per BoM #1051, Delayed MOs' Expected as typed #1047)
