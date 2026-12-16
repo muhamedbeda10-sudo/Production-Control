@@ -27,3 +27,11 @@ export const saveLogSchema = z.object({
   at: z.number({ error: "Review the change first." }).finite({ error: "Review the change first." }),
   reason: text(300),
 });
+
+/** A kept photo turned upright from the viewer (#930): its recording, its place there and name, the turn in degrees. */
+export const turnPaperSchema = z.object({
+  recording: z.number().int().positive(),
+  index: z.number().int().min(0).max(200),
+  name: text(300),
+  turn: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)], { error: "A turn is 0, 90, 180 or 270 degrees." }),
+});
