@@ -279,8 +279,8 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
     const values = p.values ?? [{ field: p.value, label: "" }];
     // nest (#1083): each column value a group holding the values (a component's Due / Late / QTY), each in its own format
     const cols = p.nest
-      ? seen.flatMap((x) => values.map((val) => ({ ...x, field: val.field, label: val.label, group: x.label, format: formats[val.field] ?? vf })))
-      : values.flatMap((val) => seen.map((x) => ({ ...x, field: val.field, ...(p.values ? { group: val.label } : {}), format: vf })));
+      ? seen.flatMap((x) => values.map((val) => ({ ...x, val, field: val.field, label: val.label, group: x.label, format: formats[val.field] ?? vf })))
+      : values.flatMap((val) => seen.map((x) => ({ ...x, val, field: val.field, ...(p.values ? { group: val.label } : {}), format: vf })));
     const groups = new Map<string, Row[]>();
     for (const r of rows) {
       const k = p.rows.map((f) => key(r[f])).join("\u0000");
@@ -289,7 +289,9 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
     }
     const head = p.rows.map((f) => b.columns.find((c) => c.field === f));
     const tail = (p.after ?? []).map((f) => b.columns.find((c) => c.field === f) ?? { field: f });
-    const valueCols: ColumnView[] = cols.map((c) => ({ key: `col:${p.values ? `${c.field}:` : ""}${c.slot.replace("\u0000", " · ")}`, label: c.label, format: c.format, meter: p.meter, numeric: NUMERIC.includes(c.format), ...(c.group ? { group: c.group } : {}), ...(p.rules ? { rules: p.rules, shared: true } : {}) }));
+    // a value's own look (#1097): its width, Excel look and rules (read over its own column), else the pivot's shared rules
+    const valueCols: ColumnView[] = cols.map((c) => ({ key: `col:${p.values ? `${c.field}:` : ""}${c.slot.replace("\u0000", " · ")}`, label: c.label, format: c.format, meter: p.meter, numeric: NUMERIC.includes(c.format), ...(c.group ? { group: c.group } : {}),
+      ...(c.val.rules ? { rules: c.val.rules } : p.rules ? { rules: p.rules, shared: true } : {}), ...(c.val.width ? { width: c.val.width } : {}), ...(c.val.xl ? { xl: c.val.xl } : {}) }));
     // a row's total over its number value cells (#1094: a machine's pieces over its items), in Excel a SUM over the row
     const rowTotal: ColumnView[] = p.rowTotal ? [{ key: "rowTotal", label: p.rowTotal, format: "int", numeric: true, calc: { op: "sum", of: valueCols.filter((c) => c.numeric).map((c) => c.key) } }] : [];
     columns = [
@@ -302,9 +304,10 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
       const cells = p.rows.map((f, i) => cellOf(first[f], head[i]?.format ?? formats[f] ?? "text", first, ctx, formats, { link: head[i]?.link, tone: head[i]?.tone }));
       for (const c of cols) {
         const r = g.find((x) => slotOf(x) === c.slot);
-        if (!r) { cells.push({ v: null, t: "—" }); continue; }
+        // a nested value with nothing in it stays empty (#1097, Beda 16-12: a component not late shows no dash)
+        if (!r || (p.nest && isEmpty(r[c.field]))) { cells.push({ v: null, t: p.nest ? "" : "—" }); continue; }
         const f = (p.formatField ? (r[p.formatField] as Format | undefined) : undefined) ?? c.format;
-        cells.push({ ...cellOf(r[c.field], f, r, ctx, formats, { tone: p.tone, link: p.link, sub: p.sub }, src(r, c.field)), ...(f !== c.format ? { f } : {}) });
+        cells.push({ ...cellOf(r[c.field], f, r, ctx, formats, { tone: p.tone, link: p.link, sub: p.sub, badge: c.val.badge }, src(r, c.field)), ...(f !== c.format ? { f } : {}) });
       }
       if (rowTotal.length) {
         const at = p.rows.length, sum = valueCols.reduce((t, c, j) => (c.numeric && typeof cells[at + j].v === "number" ? t + (cells[at + j].v as number) : t), 0);
@@ -313,14 +316,16 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
       tail.forEach((c, i) => cells.push(cellOf(first[c.field], columns[p.rows.length + cols.length + rowTotal.length + i].format, first, ctx, formats, c, src(first, c.field))));
       return { cells, ...keysOf(first) };
     });
-    if (p.rules) {
-      // the value cells as one range (a heat map): each cell read with the row it came from
-      const gs = [...groups.values()], at = p.rows.length;
-      markRange(body.flatMap((r, i) => cols.flatMap((c, j) => {
-        const src = gs[i].find((x) => slotOf(x) === c.slot);
-        return src ? [{ cell: r.cells[at + j], row: src }] : [];
-      })), p.rules, p.value, ctx);
-    }
+    const gs = [...groups.values()], at = p.rows.length;
+    // each cell read with the row it came from
+    const cellsOf = (js: number[]) => body.flatMap((r, i) => js.flatMap((j) => {
+      const src = gs[i].find((x) => slotOf(x) === cols[j].slot);
+      return src ? [{ cell: r.cells[at + j], row: src }] : [];
+    }));
+    // the shared rules over the value cells as one range (a heat map); a value's own rules over its own column
+    const shared = cols.flatMap((c, j) => (c.val.rules ? [] : [j]));
+    if (p.rules && shared.length) markRange(cellsOf(shared), p.rules, p.value, ctx);
+    cols.forEach((c, j) => { if (c.val.rules) markRange(cellsOf([j]), c.val.rules, c.field, ctx); });
   } else {
     columns = b.columns.map((c) => colView(c, b.query, formats));
     body = rows.map((r) => ({

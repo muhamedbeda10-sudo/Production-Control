@@ -448,6 +448,18 @@ describe("#1083: a pivot's values nested under each column value", () => {
     const v = tableView(b, [{ bom: "12011", comp: "TN", due: "2026-12-01", left: 2 }, { bom: "12011", comp: "TC", due: null, left: null }], ctx, "t");
     expect(v.columns.slice(1).map((c) => [c.group, c.label, c.format])).toEqual([["TN", "Due", "day"], ["TN", "QTY", "int"], ["TC", "Due", "day"], ["TC", "QTY", "int"]]);
   });
+  it("gives each value its own look: rules over its own column, a badge, its Excel width; an empty value stays empty (#1097)", () => {
+    const b = { kind: "table", query: { source: "delayedBoms" }, columns: [{ field: "bom" }],
+      pivot: { rows: ["bom"], cols: "comp", value: "daysLate", nest: true, values: [
+        { field: "daysLate", label: "Late (days)", width: 8, rules: [{ kind: "when", op: "gte", value: 7, accent: "bad" }] },
+        { field: "waitingAt", label: "Waiting on", badge: { Cutting: "warning" } }] } } as unknown as TableBlock;
+    const v = tableView(b, [{ bom: "1", comp: "TN", daysLate: 9, waitingAt: "Cutting" }, { bom: "1", comp: "TC", daysLate: 2, waitingAt: "Painting" }, { bom: "1", comp: "CB", daysLate: null, waitingAt: null }], ctx, "t");
+    const [, tnLate, tnWait, tcLate, tcWait, cbLate] = v.rows[0].cells;
+    expect([tnLate.x?.accent, tcLate.x?.accent, tnWait.b, tcWait.b]).toEqual(["bad", undefined, "warning", "neutral"]);
+    expect(cbLate.t).toBe("");
+    expect(v.columns[1]).toMatchObject({ width: 8, rules: [{ kind: "when" }] });
+    expect(v.columns[1].shared).toBeUndefined();
+  });
 });
 
 describe("#1094: a pivot's row total", () => {

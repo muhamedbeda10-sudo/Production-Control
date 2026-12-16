@@ -88,3 +88,26 @@ describe("#948 the Excel file's own navigation, print and protection", () => {
     expect(v.result).toBe(11);
   }, 180_000);
 });
+
+describe("#1099 a Shift cell the sheet's tables follow", () => {
+  it("writes the cell with its three choices and each figure that differs by shift as one formula over it", async () => {
+    const by: Record<string, Row[]> = {
+      full: [{ dept: "Cutting", made: "3 units + 2 pcs", qty: 5 }, { dept: "Welding", made: 4, qty: 4 }],
+      day: [{ dept: "Cutting", made: 2, qty: 3 }, { dept: "Welding", made: 4, qty: 4 }],
+      night: [{ dept: "Cutting", made: "1 units + 2 pcs", qty: 2 }],
+    };
+    const b: Block = { kind: "table", query: { source: "papers" }, columns: [{ field: "dept" }, { field: "made" }, { field: "qty" }] };
+    const views = (s: string) => [{ views: blockViews(b, () => by[s], ctx, "d", false), failed: [] }];
+    const wb = await load(await reportWorkbookOf({ title: "Production", slug: "production", scope: "15 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null,
+      pages: [{ id: "daily", title: "Daily", sections: views("full"), shifts: { full: views("full"), day: views("day"), night: views("night") }, shift: "full" }] }));
+    const ws = wb.getWorksheet("Daily")!;
+    expect(ws.getCell("B3").value).toBe("Day + Night");
+    expect(ws.getCell("B3").dataValidation?.formulae).toEqual(['"Day + Night,Day,Night"']);
+    expect(ws.views[0]).toMatchObject({ ySplit: 3 });
+    const f: string[] = [];
+    ws.eachRow((r) => r.eachCell((c) => { const v = c.value as { formula?: string }; if (v?.formula?.startsWith("CHOOSE")) f.push(v.formula); }));
+    const pick = 'CHOOSE(MATCH($B$3,{"Day + Night","Day","Night"},0)';
+    // Cutting's made and qty differ by shift; Welding made nothing at night (empty), its figures the same day and full
+    expect(f).toEqual([`${pick},"3 units + 2 pcs",2,"1 units + 2 pcs")`, `${pick},5,3,2)`, `${pick},4,4,"")`, `${pick},4,4,"")`]);
+  });
+});
