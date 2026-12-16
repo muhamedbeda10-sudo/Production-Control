@@ -9,7 +9,9 @@ import type { SourceId } from "@/lib/domain/reports/sources";
 import { delayedMosHref } from "@/lib/domain/reports/links";
 import type { Row } from "@/lib/domain/reports/template";
 import { ENG, orderPartsOf } from "@/lib/tracking/engine";
+import { partsOfBom } from "@/lib/tracking/orderParts";
 import type { PlanOrderLine, TrackingResult } from "@/lib/tracking/engine/result";
+import type { OrderParts } from "@/lib/tracking/engine/types";
 import { TX_PART } from "@/lib/tracking/engine/inputs/tables";
 import { monthLabel } from "@/lib/tracking/engine/dates";
 import { DAY_STEPS, DASH_STAGES, dashMonths, dashView, trackerStagePick, type DashLine } from "@/lib/tracking/dashboard";
@@ -356,6 +358,39 @@ async function moParts(a: SourceArgs): Promise<Row[]> {
   })));
 }
 
+/** The loose pieces per BoM (#1051, Beda 16-12): the Parts window's BoM sum (`partsOfBom`) over the MOs of each BoM on
+ *  the run, a row per component x stage x part: its pieces in whole units already and loose, the pieces short for the
+ *  next unit, and per stage the whole units its loose pieces make together and the parts still missing for the next. */
+async function bomParts(a: SourceArgs): Promise<Row[]> {
+  const byBom = new Map<string, { line: ProductLine | null; bom: string; blocks: OrderParts[] }>();
+  for (const { b, line } of await moBlocks(a)) {
+    const bom = (b.bom || b.fgBom || "").trim();
+    if (!bom) continue;
+    const k = `${line}\u0000${bom.toLowerCase()}`;
+    const got = byBom.get(k);
+    if (got) got.blocks.push(b); else byBom.set(k, { line, bom, blocks: [b] });
+  }
+  const out: Row[] = [];
+  for (const { line, bom, blocks } of byBom.values()) {
+    const sum = partsOfBom(bom, blocks);
+    if (!sum) continue;
+    const head = { line, lineName: line ? lineName(line) : null, bom, mos: blocks.length, mosList: blocks.map((b) => b.mo).join(", ") };
+    for (const c of sum.components) for (const st of c.stages) {
+      const hasLoose = st.parts.some((x) => x.loose > 0) ? "yes" : "";
+      const keys = st.parts.filter((x) => x.key && x.perUnit > 0);
+      const together = st.stage && keys.length ? Math.min(Math.max(Math.min(...keys.map((x) => Math.floor(x.done / x.perUnit))) - st.done, 0), st.left) : 0;
+      const needs = st.parts.filter((x) => (x.next ?? 0) > 0).map((x) => `${x.no !== null ? `#${x.no} ` : ""}${x.name} ×${x.next}`).join(" · ");
+      for (const x of st.parts) out.push({
+        ...head, component: c.component, stage: st.stage || "All stages", plan: st.plan, made: st.done, left: st.left,
+        together: together || null, needs: needs || null, hasLoose,
+        partsNo: x.no, part: x.name, key: x.key ? "yes" : "", perUnit: x.perUnit, needed: x.needed, done: x.done,
+        inUnits: Math.max(x.done - x.loose, 0) || null, loose: x.loose || null, next: x.next, missing: x.missing ? "yes" : "",
+      });
+    }
+  }
+  return out;
+}
+
 /** The three plans' order lines (#900, the old plan tabs): each MO's order cells as the plan holds them, its figures, and
  *  a row per part x stage cell with its pieces done to date or the plan's mark. */
 async function planLines(a: SourceArgs): Promise<Row[]> {
@@ -512,7 +547,7 @@ async function factPapers(a: SourceArgs): Promise<Row[]> {
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, orders, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptAttendance, machineLog, records, mtrWeek, checks, quality,
-  moStages, moParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, requests, delays, targets,
+  moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, requests, delays, targets,
   factStages, factParts, factPapers,
 };
 

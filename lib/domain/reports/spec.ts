@@ -150,8 +150,8 @@ export interface TableBlock {
   splitBy?: string;
   empty?: string;
   /** Rows grouped under a heading row per value of `by` that folds (the screen; Excel's outline): its subtotals when
-   *  `total`, open at first when `open`. */
-  groupRows?: { by: string; open?: boolean; total?: boolean };
+   *  `total`, open at first when `open`; every other group's rows tinted when `band` (#1051: a BoM a coloured block). */
+  groupRows?: { by: string; open?: boolean; total?: boolean; band?: boolean };
   /** A filter over every text column (the screen) and Excel's AutoFilter on its head. */
   columnFilters?: boolean;
   tab?: string;
