@@ -10,8 +10,8 @@ import type { SheetState, SortDir } from "./sheet";
  *  the keys of the table's `useSheet` columns; tests/viewSettings.test.ts holds them equal). */
 export const VIEW_TABLES = {
   "tracker.summary": { screen: "/tracker", title: "Plan Tracker · Summary", cols: { mo: "MO", bom: "BOM", customer: "Customer", required: "Required", made: "Made", left: "Left", progress: "Progress", status: "Status", delivery: "Delivery", waitAt: "Waiting at", due: "Due day" } },
-  "log.production": { screen: "/log", title: "Log · Production", cols: { day: "Day", shift: "Shift", stage: "Stage", machine: "Machine", fg: "FG · BOM", part: "Part", partsNo: "Parts #", qty: "Qty", placed: "Placed on", source: "Recorded from" } },
-  "log.extra": { screen: "/log", title: "Log · Extra work", cols: { day: "Day", shift: "Shift", line: "Line", stage: "Stage", machine: "Machine", part: "Part", kind: "Kind", qty: "Qty", mo: "MO", source: "Recorded from" } },
+  "log.production": { screen: "/log", title: "Log · Production", cols: { day: "Day", shift: "Shift", stage: "Stage", machine: "Machine", fg: "FG · BOM", part: "Part", partsNo: "Parts #", qty: "Qty", placed: "Placed on" } },
+  "log.extra": { screen: "/log", title: "Log · Extra work", cols: { day: "Day", shift: "Shift", line: "Line", stage: "Stage", machine: "Machine", part: "Part", kind: "Kind", qty: "Qty", mo: "MO" } },
   "mtr.rows": { screen: "/log/mtr", title: "Log · MTR rows", cols: { date: "Date", soi: "SOI", msn: "MSN", product: "Product", code: "Code", mtrNo: "MTR #", qty: "Qty", status: "Status", mo: "MO" } },
   "mtr.runs": { screen: "/log/mtr", title: "Log · MTR sync runs", cols: { at: "When", result: "Result", from: "From", read: "Read", added: "Added", changed: "Changed", gone: "Gone", badQty: "Bad qty", noDate: "No date" } },
   "mtr.alloc": { screen: "/log/mtr", title: "Log · MTR allocation", cols: { soi: "SOI · component", counted: "Counted", byModel: "By model", pool: "Pool", excess: "Excess", orders: "Orders", review: "Review" } },
