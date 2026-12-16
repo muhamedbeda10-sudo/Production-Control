@@ -10,7 +10,7 @@ import { specFor } from "@/lib/domain/reports/output";
 import { ctxOf, reportArgs, sectionView, sliceChoices, type ReportArgs } from "@/lib/server/reports/view";
 import { scopeOf } from "@/lib/server/reports/export";
 import type { Ctx } from "@/lib/domain/reports/template";
-import { DASHBOARD_SLUG, type SectionSpec } from "@/lib/domain/reports/spec";
+import type { SectionSpec } from "@/lib/domain/reports/spec";
 import { formatPeriod } from "@/lib/domain/dateSlicer";
 import { formatDate, formatDateTime } from "@/lib/domain/format";
 import { fill } from "@/lib/domain/reports/template";
@@ -34,16 +34,13 @@ type Search = Record<string, string | string[] | undefined>;
 const SPAN: Record<number, string> = { 1: "xl:col-span-1", 2: "xl:col-span-2", 3: "xl:col-span-3", 4: "xl:col-span-4", 5: "xl:col-span-5" };
 const COLS: Record<number, string> = { 1: "", 2: "lg:grid-cols-2", 3: "lg:grid-cols-3" };
 
-/** One report on screen: a tab of Reports (`/reports/<slug>`), or the Dashboard (`/dashboard`, #960: the report
- *  `dashboard` as a menu entry of its own, a look at today with no Excel file). The caller guards the screen. */
-export async function ReportScreen({ slug, sp, dashboard = false }: { slug: string; sp: Search; dashboard?: boolean }) {
-  const [all, user] = await Promise.all([listReports(), getCurrentUser()]);
-  const report = all.find((r) => r.slug === slug);
+/** One report on screen, a tab of Reports (`/reports/<slug>`). The caller guards the screen. */
+export async function ReportScreen({ slug, sp }: { slug: string; sp: Search }) {
+  const [reports, user] = await Promise.all([listReports(), getCurrentUser()]);
+  const report = reports.find((r) => r.slug === slug);
   if (!report) notFound();
-  const title = dashboard ? "Dashboard" : "Reports";
-  const base = dashboard ? "/dashboard" : `/reports/${slug}`;
-  // the Dashboard is a menu entry of its own (#960): never one of Reports' picks
-  const reports = dashboard ? [] : all.filter((r) => r.slug !== DASHBOARD_SLUG);
+  const title = "Reports";
+  const base = `/reports/${slug}`;
   // the reports to pick from: a tab row only where the bar is not drawn (a report that cannot be shown); else the
   // bar's first dropdown, so the page keeps ONE row of tabs, its own pages (#864)
   const picks = reports.map((r) => ({ value: r.slug, label: r.title }));
@@ -76,7 +73,7 @@ export async function ReportScreen({ slug, sp, dashboard = false }: { slug: stri
       <PrintHeader title={`${report.title} — ${scope}`} stamped />
       <PageHead title={title} actions={<>
         {args.importedAt && <span className="text-xs text-muted max-md:hidden" title="When the data last changed">Updated {formatDateTime(args.importedAt)}</span>}
-        <ReportActions {...(dashboard ? {} : { excelHref: `/api/reports/run/${slug}${query.size ? `?${query}` : ""}` })}
+        <ReportActions excelHref={`/api/reports/run/${slug}${query.size ? `?${query}` : ""}`}
           scope={((s) => [s.scope, ...s.filters].join(" · "))(scopeOf(args, offers.includes("period")))}
           pages={spec.pages.map((p) => p.title)} page={page.title} />
       </>}>
