@@ -226,7 +226,7 @@ async function departments(a: SourceArgs): Promise<Row[]> {
     const figTitle = (d.fig && title.get(d.fig)) || null; // a figure opens its paper rows only when it has some
     return {
       line: DASH_LINE[d.group], lineName: lineName(DASH_LINE[d.group]), dept: d.dept, stage: d.stage, component: d.component, label: d.label,
-      units: d.units, pieces: d.pieces || null, shown: d.shown, shownFormat: typeof d.shown === "number" ? "int" : "text", target: d.target, achieved: d.achieved,
+      units: d.units, pieces: d.pieces || null, shown: d.shown, shownFormat: typeof d.shown === "number" ? "int" : "text", target: d.target, counted: d.counted, achieved: d.achieved,
       fig: d.fig || null, figTitle, behind: figTitle ? "records" : d.stage === "Delivery" && d.shown !== null ? "mtr" : null,
     };
   });

@@ -5,7 +5,10 @@ import { columnLetter } from "@/lib/domain/sheetStyle";
 import { formatDateTime } from "@/lib/domain/format";
 import { isProductLine } from "@/lib/domain/lines";
 import type { BlockView, Cell, CellTone, ChartView, ColumnView, TableView, TileView, TreeNode, TreeView } from "@/lib/domain/reports/run";
-import type { CellRule, Format, ReportLook } from "@/lib/domain/reports/spec";
+import type { CellRule, Format, Query, ReportLook } from "@/lib/domain/reports/spec";
+import { cappedCalc, literal, rowCalc, srcFormula, type DataRefs, type Src } from "@/lib/domain/reports/formulas";
+import { sourceOf } from "@/lib/domain/reports/sources";
+import { isEmpty, type Row } from "@/lib/domain/reports/template";
 import { accentHex, excelLookOf, type ExcelLook } from "@/lib/domain/reports/look";
 import type { SectionView } from "./view";
 
@@ -61,7 +64,78 @@ const sparkText = (v: readonly (number | null)[] | undefined): string => {
   return v!.map((n) => (n === null ? " " : BARS[hi === lo ? 3 : Math.round(((n - lo) / (hi - lo)) * 7)])).join("");
 };
 const quoted = (sheet: string) => `'${sheet.replace(/'/g, "''")}'`;
-const literal = (s: string) => `"${s.replace(/"/g, '""')}"`;
+const NUMERIC_FORMATS: readonly Format[] = ["int", "num", "pct", "hours", "sign"];
+
+/** The file's inputs (#890, Beda 16-12: a Data sheet at the end of the file): each query's rows a figure reads, once, as
+ *  its source gave them (a derived column a formula over its row), one block under the other; every figure of the
+ *  pages is a formula over them (lib/domain/reports/formulas.ts). */
+export const DATA_SHEET = "Data";
+interface DataBlock { q: Query; rows: readonly Row[]; top: number; cols: string[]; at: Map<string, string>; idx: Map<Row, number>; refs: DataRefs }
+class DataSheet {
+  blocks = new Map<readonly Row[], DataBlock>();
+  next = 1;
+  constructor(readonly rowsOf: Map<Query, Row[]>) {}
+
+  /** Where a query's rows sit (placed on first use), or null when it read none. */
+  refs(q: Query): DataRefs | null {
+    const rows = this.rowsOf.get(q);
+    if (!rows?.length) return null;
+    const had = this.blocks.get(rows);
+    if (had) return had.refs;
+    const src = sourceOf(q.source);
+    const cols = [...(src?.columns.map((c) => c.id) ?? [])];
+    for (const r of rows) for (const [k, v] of Object.entries(r)) if (!cols.includes(k) && (v === null || ["string", "number", "boolean"].includes(typeof v))) cols.push(k);
+    const top = this.next, first = top + 2, last = first + rows.length - 1;
+    const at = new Map(cols.map((c, i) => [c, columnLetter(i + 1)]));
+    const idx = new Map(rows.map((r, i) => [r, first + i]));
+    const sheet = quoted(DATA_SHEET);
+    const fmt = (f: string) => src?.columns.find((c) => c.id === f)?.format;
+    const refs: DataRefs = {
+      rows: rows.length,
+      range: (f) => (at.has(f) ? `${sheet}!$${at.get(f)}$${first}:$${at.get(f)}$${last}` : null),
+      cell: (r, f) => (at.has(f) && idx.has(r) ? `${sheet}!$${at.get(f)}$${idx.get(r)}` : null),
+      numeric: (f) => { const x = fmt(f); return x ? NUMERIC_FORMATS.includes(x) : rows.some((r) => typeof r[f] === "number"); },
+    };
+    this.blocks.set(rows, { q, rows, top, cols, at, idx, refs });
+    this.next = last + 3;
+    return refs;
+  }
+
+  /** The sheet: each block under its source's name, its columns' heads, its rows; a derived column as its formula. */
+  write(ws: ExcelJS.Worksheet, L: ExcelLook) {
+    const widths: number[] = [];
+    for (const b of this.blocks.values()) {
+      const src = sourceOf(b.q.source);
+      const title = ws.getCell(b.top, 1);
+      title.value = `${src?.title ?? b.q.source}${b.q.window ? ` · last ${b.q.window} days` : ""}${b.q.offset ? ` · ${-b.q.offset} before` : ""}`;
+      title.font = { bold: true, size: L.size + 1, color: { argb: argb(L.brand) } };
+      b.cols.forEach((c, i) => {
+        const h = ws.getCell(b.top + 1, i + 1), col = src?.columns.find((x) => x.id === c);
+        h.value = col?.label ?? c;
+        h.font = { bold: true, size: L.size, color: { argb: argb(L.headInk) } };
+        h.fill = solid(L.brand);
+        h.border = boxed;
+        widths[i + 1] = Math.max(widths[i + 1] ?? 8, Math.min(30, (col?.label ?? c).length + 2));
+      });
+      b.rows.forEach((r, n) => {
+        const R = b.top + 2 + n;
+        b.cols.forEach((c, i) => {
+          const x = ws.getCell(R, i + 1), v = r[c], col = src?.columns.find((y) => y.id === c);
+          const ops = col?.calc?.of.map((o) => (b.at.has(o) ? `${b.at.get(o)}${R}` : null)) ?? [];
+          const f = !col?.calc ? null : col.calc.op === "capped" ? cappedCalc(col.calc, r, b.refs) : ops.every(Boolean) ? rowCalc(col.calc, ops as string[]) : null;
+          const val = isEmpty(v) ? null : typeof v === "boolean" ? (v ? "yes" : "no") : (v as string | number);
+          x.value = f ? ({ formula: f, result: typeof val === "number" ? val : "" } as ExcelJS.CellFormulaValue) : val;
+          if (col && NUM_FMT[col.format] && col.format !== "day") x.numFmt = NUM_FMT[col.format]!;
+          x.font = { size: L.size, ...(f ? { color: { argb: argb(L.brandDark) } } : {}) };
+          x.border = boxed;
+          if (typeof val === "string") widths[i + 1] = Math.max(widths[i + 1] ?? 8, Math.min(40, val.length + 2));
+        });
+      });
+    }
+    widths.forEach((w, i) => { if (i > 0) ws.getColumn(i).width = w; });
+    ws.eachRow((row) => row.eachCell((c) => { if (!c.font?.name) c.font = { ...c.font, name: L.font }; }));
+  }
+}
 
 /** A page of the report as the file writes it. */
 export interface BookPage { id: string; title: string; sections: SectionView[] }
@@ -78,7 +152,15 @@ class Book {
   drills: Drill[] = [];
   tables: Written[] = [];
   sheets = new Map<string, string>();
-  constructor(readonly base: string, readonly slug: string, readonly look: ExcelLook) {}
+  readonly data: DataSheet;
+  constructor(readonly base: string, readonly slug: string, readonly look: ExcelLook, rowsOf: Map<Query, Row[]> = new Map()) { this.data = new DataSheet(rowsOf); }
+
+  /** A figure's formula over the Data sheet, or null (it stays the app's value). */
+  formula(src: Src | undefined): string | null {
+    if (!src) return null;
+    const refs = this.data.refs(src.q);
+    return refs ? srcFormula(src, refs) : null;
+  }
 
   /** The page and filter words of a link to a page of this report, or null (a screen of the app). */
   inside(h: string): { page: string; params: [string, string][]; hash: string } | null {
@@ -106,7 +188,7 @@ class Book {
       const x = d.ws.getCell(d.r, d.col), to = `#${quoted(sheet)}!${at}`;
       // a formula's text is at most 255 characters: a longer one (a finding) stays a link of the cell
       x.value = typeof d.v !== "number" && d.t.length > 250 ? { text: d.t, hyperlink: to }
-        : { formula: `HYPERLINK(${literal(to)},${d.expr ?? (typeof d.v === "number" ? d.v : literal(d.t))})`, result: typeof d.v === "number" ? d.v : d.t };
+        : { formula: `HYPERLINK(${literal(to)},${d.expr ?? (typeof d.v === "number" ? d.v : literal(d.t))})`, result: typeof d.v === "number" ? d.v : d.expr && isEmpty(d.v) ? "" : d.t };
     }
   }
 }
@@ -168,15 +250,21 @@ class SheetWriter {
     const empty = c.v === null || c.v === undefined || c.v === "";
     const inside = c.h && !empty ? this.book.inside(c.h) : null;
     const url = c.h && !inside ? `${this.book.base}${c.h}` : null;
-    if (empty) x.value = c.t === "—" ? null : c.t;
+    // a figure from its source: a formula over the Data sheet (#890), the app's figure its cached result
+    const expr = typeof c.v === "number" || empty ? this.book.formula(c.src) : null;
+    if (empty && expr) {
+      x.value = { formula: url ? `HYPERLINK(${literal(url)},${expr})` : expr, result: "" } as ExcelJS.CellFormulaValue;
+      if (NUM_FMT[format]) x.numFmt = NUM_FMT[format]!;
+    } else if (empty) x.value = c.t === "—" ? null : c.t;
     else if (typeof c.v === "number") {
-      x.value = url ? { formula: `HYPERLINK(${literal(url)},${c.v})`, result: c.v } : c.v;
+      const f = expr ?? String(c.v);
+      x.value = url ? { formula: `HYPERLINK(${literal(url)},${f})`, result: c.v } : expr ? { formula: expr, result: c.v } : c.v;
       if (NUM_FMT[format]) x.numFmt = NUM_FMT[format]!;
     } else if (format === "day" && typeof c.v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(c.v)) {
       x.value = new Date(`${c.v}T00:00:00Z`);
       x.numFmt = NUM_FMT.day!;
     } else x.value = url ? linkValue(url, c.t) : c.t;
-    if (inside) this.book.drills.push({ ws: this.ws, r, col, v: c.v, t: c.t, ...inside });
+    if (inside) this.book.drills.push({ ws: this.ws, r, col, v: c.v, t: c.t, ...inside, ...(expr ? { expr } : {}) });
     const linked = !!(url || inside);
     const ink = c.b ? BADGE_INK[c.b] : c.n ? TONE_INK[c.n] : linked ? this.L.brandDark : undefined;
     x.font = { size: this.L.size, ...(ink ? { color: { argb: argb(ink) } } : {}), ...(c.b || c.n === "ok" || c.n === "bad" || (linked && typeof c.v === "number") ? { bold: true } : {}) };
@@ -303,10 +391,7 @@ class SheetWriter {
     const calcOf = (c: ColumnView, r: number) => {
       const refs = c.calc?.of.map((f) => at.get(f));
       if (!c.calc || !refs?.length || refs.some((x) => !x)) return null;
-      const [a, b] = refs.map((L) => `${L}${r}`);
-      if (c.calc.op === "sum") return `SUM(${refs.map((L) => `${L}${r}`).join(",")})`;
-      if (refs.length !== 2) return null;
-      return c.calc.op === "sub" ? `IF(OR(${a}="",${b}=""),"",${a}-${b})` : `IF(OR(${a}="",N(${b})=0),"",${a}/${b})`;
+      return rowCalc(c.calc, refs.map((L) => `${L}${r}`));
     };
     const put = (r: number, col: number, formula: string, cell: Cell, format: Format) => {
       const x = this.ws.getCell(r, col);
@@ -378,7 +463,13 @@ class SheetWriter {
       if (depth === 0) a.font = { ...a.font, bold: true };
       this.cell(r, 2, { v: n.b ?? null, t: n.b ?? "", ...(n.n ? { n: n.n } : {}) }, "text", false);
       if (n.n && LEVEL_FILL[n.n]) this.ws.getCell(r, 2).fill = solid(LEVEL_FILL[n.n]!);
-      stats.forEach((label, i) => { const s = n.stats.find((x) => x.label === label); this.cell(r, 3 + i, { v: s?.t ?? null, t: s?.t ?? "" }, "text", false); this.ws.getCell(r, 3 + i).alignment = { horizontal: "center", vertical: "middle" }; });
+      stats.forEach((label, i) => {
+        const s = n.stats.find((x) => x.label === label);
+        // a node's figure: the sum of its rows on the Data sheet (#890), in its words' format
+        if (s?.src && typeof s.v === "number") this.cell(r, 3 + i, { v: s.v, t: s.t, src: s.src }, /%$/.test(s.t) ? "pct" : "num", false);
+        else this.cell(r, 3 + i, { v: s?.t ?? null, t: s?.t ?? "" }, "text", false);
+        this.ws.getCell(r, 3 + i).alignment = { horizontal: "center", vertical: "middle" };
+      });
       this.cell(r, 3 + stats.length, { v: n.sub ?? null, t: n.sub ?? "" }, "text", false);
       const row = this.ws.getRow(r);
       if (depth) { row.outlineLevel = Math.min(depth, 7); if (!shown) row.hidden = true; }
@@ -403,7 +494,7 @@ class SheetWriter {
       label.font = { bold: true, size: this.L.size - 1, color: { argb: argb(this.L.brandDark) } };
       label.fill = solid(this.L.band);
       label.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-      this.cell(r + 1, col, { v: t.v, t: t.t, ...(t.h ? { h: t.h } : {}), n: t.n }, t.format);
+      this.cell(r + 1, col, { v: t.v, t: t.t, ...(t.h ? { h: t.h } : {}), n: t.n, ...(t.src ? { src: t.src } : {}) }, t.format);
       const v = this.ws.getCell(r + 1, col);
       v.font = { ...v.font, bold: true, size: this.L.tileSize, ...(t.n ? {} : { color: { argb: argb(INK) } }) };
       v.alignment = { horizontal: "center", vertical: "middle" };
@@ -430,12 +521,13 @@ class SheetWriter {
       const title = ch.title || v.title || "Chart";
       this.heading(title);
       // a split by series is written wide (a column per series), as Excel's chart reads it
-      let head = ch.head, data = ch.data;
+      let head = ch.head, data = ch.data, srcs = ch.srcs;
       if (ch.split) {
-        const xs: string[] = [], ss: string[] = [], at = new Map<string, number | null>();
-        for (const [x, s, y] of ch.data) { const a = String(x), b = String(s); if (!xs.includes(a)) xs.push(a); if (!ss.includes(b)) ss.push(b); at.set(`${a}\u0000${b}`, typeof y === "number" ? y : null); }
+        const xs: string[] = [], ss: string[] = [], at = new Map<string, number | null>(), from = new Map<string, Src | null>();
+        ch.data.forEach(([x, s, y], i) => { const a = String(x), b = String(s); if (!xs.includes(a)) xs.push(a); if (!ss.includes(b)) ss.push(b); at.set(`${a}\u0000${b}`, typeof y === "number" ? y : null); from.set(`${a}\u0000${b}`, ch.srcs?.[i]?.[2] ?? null); });
         head = [ch.head[0], ...ss];
         data = xs.map((x) => [x, ...ss.map((s) => at.get(`${x}\u0000${s}`) ?? null)]);
+        srcs = ch.srcs ? xs.map((x) => [null, ...ss.map((s) => from.get(`${x}\u0000${s}`) ?? null)]) : undefined;
       }
       // a target line: its column beside the figures (a dashed line in Excel's chart)
       const input = JSON.parse(ch.input) as { targets?: { value: number; label: string }[]; stacked?: unknown; horizontal?: boolean; labels?: boolean };
@@ -447,7 +539,18 @@ class SheetWriter {
       this.head(this.row, labels);
       const nameRow = this.row, from = ++this.row;
       data.forEach((d, n) => {
-        [...d, ...(fall ? fall[n] : targets.map((t) => t.value))].forEach((x, i) => this.cell(this.row, i + 1, { v: x, t: x === null ? "" : String(x) }, typeof x === "number" ? ch.format : "text", n % 2 === 1));
+        [...d, ...(fall ? fall[n] : targets.map((t) => t.value))].forEach((x, i) => {
+          const src = srcs?.[n]?.[i] ?? undefined;
+          this.cell(this.row, i + 1, { v: x, t: x === null ? "" : String(x), ...(src ? { src } : {}) }, typeof x === "number" || src ? ch.format : "text", n % 2 === 1);
+        });
+        // a waterfall's base, rise and fall over its step's figure and the steps before it (#890)
+        if (fall) {
+          const B = `B${this.row}`, before = n ? `SUM(B${from}:B${this.row - 1})` : "0", [b0, r0, f0] = fall[n];
+          const at = head.length;
+          this.ws.getCell(this.row, at + 1).value = { formula: `MIN(${before},${before}+N(${B}))`, result: b0 } as ExcelJS.CellFormulaValue;
+          this.ws.getCell(this.row, at + 2).value = { formula: `IF(N(${B})>0,${B},"")`, result: r0 ?? "" } as ExcelJS.CellFormulaValue;
+          this.ws.getCell(this.row, at + 3).value = { formula: `IF(N(${B})<0,-${B},"")`, result: f0 ?? "" } as ExcelJS.CellFormulaValue;
+        }
         this.row++;
       });
       const native = v.native && !(ch.split && (v.form === "scatter" || v.form === "waterfall" || v.form === "funnel"));
@@ -496,8 +599,8 @@ class SheetWriter {
           this.cell(this.row, 1, { v: c.title, t: c.title, ...(c.h ? { h: c.h } : {}) }, "text", n % 2 === 1);
           const t = this.ws.getCell(this.row, 1);
           t.font = { ...t.font, bold: true, ...(c.line && isProductLine(c.line) ? { color: { argb: argb(this.L.lines[c.line]) } } : {}) };
-          c.stats.forEach((s, i) => this.cell(this.row, 2 + i, { v: s.v, t: s.t, ...(s.h ? { h: s.h } : {}), n: s.n }, s.format, n % 2 === 1));
-          c.meters.forEach((m, i) => this.cell(this.row, 2 + stats.length + i, { v: m.v, t: m.t, ...(m.h ? { h: m.h } : {}) }, "pct", n % 2 === 1));
+          c.stats.forEach((s, i) => this.cell(this.row, 2 + i, { v: s.v, t: s.t, ...(s.h ? { h: s.h } : {}), n: s.n, ...(s.src ? { src: s.src } : {}) }, s.format, n % 2 === 1));
+          c.meters.forEach((m, i) => this.cell(this.row, 2 + stats.length + i, { v: m.v, t: m.t, ...(m.h ? { h: m.h } : {}), ...(m.src ? { src: m.src } : {}) }, "pct", n % 2 === 1));
           const notes = [c.sub, c.badge?.t, ...c.notes, ...c.links.map((l) => l.t)].filter(Boolean).join(" · ");
           this.cell(this.row, 2 + stats.length + meters.length, { v: notes || null, t: notes }, "text", n % 2 === 1);
           this.row++;
@@ -509,7 +612,7 @@ class SheetWriter {
         this.head(this.row, ["", "Share", "Figures", "Detail"]); this.row++;
         v.items.forEach((m, n) => {
           this.cell(this.row, 1, { v: m.label, t: m.label, ...(m.h ? { h: m.h } : {}) }, "text", n % 2 === 1);
-          this.cell(this.row, 2, { v: m.v, t: m.t, n: m.n }, "pct", n % 2 === 1);
+          this.cell(this.row, 2, { v: m.v, t: m.t, n: m.n, ...(m.src ? { src: m.src } : {}) }, "pct", n % 2 === 1);
           this.cell(this.row, 3, { v: m.text ?? null, t: m.text ?? "" }, "text", n % 2 === 1);
           this.cell(this.row, 4, { v: m.sub ?? null, t: m.sub ?? "" }, "text", n % 2 === 1);
           this.row++;
@@ -592,7 +695,8 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
   wb.creator = "ATC Production Control";
   wb.created = a.madeAt;
   wb.calcProperties.fullCalcOnLoad = true; // the formulas (#883) read afresh when Excel opens the file
-  const book = new Book(a.base, a.slug, look), used = new Set<string>(), charts = new Map<string, NativeChart[]>();
+  const rowsOf = new Map(a.pages.flatMap((p) => p.sections.flatMap((s) => [...(s.data ?? new Map<Query, Row[]>())])));
+  const book = new Book(a.base, a.slug, look, rowsOf), used = new Set<string>([DATA_SHEET.toLowerCase()]), charts = new Map<string, NativeChart[]>();
   const names = a.pages.map((p) => sheetName(p.title, used));
   a.pages.forEach((p, i) => book.sheets.set(p.id, names[i]));
   a.pages.forEach((p, i) => {
@@ -615,6 +719,11 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
     charts.set(names[i], w.charts);
   });
   book.resolve();
+  // the inputs the figures read, last (#890)
+  if (book.data.blocks.size) {
+    const ws = wb.addWorksheet(DATA_SHEET, { views: [{ showGridLines: false }], properties: { tabColor: { argb: argb("9CA3AF") } } });
+    book.data.write(ws, look);
+  }
   const bytes = new Uint8Array(await wb.xlsx.writeBuffer());
   return addNativeCharts(bytes, charts);
 }

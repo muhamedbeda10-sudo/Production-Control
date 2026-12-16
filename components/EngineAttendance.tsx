@@ -1,6 +1,7 @@
 import { CheckCircle2, Repeat, TriangleAlert } from "lucide-react";
 import { attendanceHours } from "@/lib/domain/attendanceFigures";
 import { NO_ATT_ROW, attShiftText, type AttShiftState, type EngineAttRow } from "@/lib/tracking/oldTracker";
+import { exportCol } from "@/lib/domain/exportCol";
 import { TableFrame } from "@/components/DataTable";
 
 // The Shifts tab's attendance as the tracking engine counts it (the papers recorded through the API on the Plan
@@ -50,10 +51,10 @@ export function EngineAttendance({ groups, hrs }: { groups: { line: "TR" | "LV";
                 <tr>
                   <th className="p-2 text-left">Department</th>
                   <th className="p-2 text-center">Total Man-Power</th>
-                  <th className="p-2 text-center">Present</th>
+                  <th className="p-2 text-center" {...exportCol("present")}>Present</th>
                   <th className="p-2 text-center">Absent</th>
-                  <th className="p-2 text-center" title={`People who stayed for overtime — each ${hrs.overtime} h (Settings)`}>Overtime</th>
-                  <th className="p-2 text-center" title={`Present × ${hrs.short} h + overtime × ${hrs.overtime} h`}>Man-hours</th>
+                  <th className="p-2 text-center" title={`People who stayed for overtime — each ${hrs.overtime} h (Settings)`} {...exportCol("overtime")}>Overtime</th>
+                  <th className="p-2 text-center" title={`Present × ${hrs.short} h + overtime × ${hrs.overtime} h`} {...exportCol("hours", { op: "sum", of: ["present", "overtime"], w: [hrs.short, hrs.overtime], round: 1 })}>Man-hours</th>
                   <th className="p-2 text-left">State</th>
                 </tr>
               </thead>

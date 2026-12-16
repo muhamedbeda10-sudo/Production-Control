@@ -119,7 +119,10 @@ export interface ProductionReportFigures {
  *  and the key of its Sources block ('' when no record is behind it: Delivery reads the MTR). */
 export interface DeptCell {
   group: DashLine; dept: string; stage: string; component: string; label: string;
-  units: number | null; pieces: number; shown: number | string | null; target: number | null; achieved: number | null; fig: string;
+  units: number | null; pieces: number; shown: number | string | null;
+  /** The units the row's Achieved counts for this component (capped at the target), null where it has no such stage (#890). */
+  counted: number | null;
+  target: number | null; achieved: number | null; fig: string;
 }
 /** One machine x line x FG / BoM x MO x part # row of Machine Logs: pieces per shift, the key of its records. */
 export interface MachineCell { stage: string; machine: string; line: string; fgBom: string; mo: string; part: string; parts: string; day: number; night: number; key: string }

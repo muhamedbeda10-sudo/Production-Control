@@ -10,9 +10,13 @@ export type SourceGrain = "day" | "period" | "now";
 /** Which of the report's filters a source takes (a line filter applies to every source with a `line` column). */
 export type SourceInput = "day" | "period" | "shift" | "planMonth";
 
-/** How a column derives from other columns of its row (#883): the sum of them, the first less the second, or the first
- *  ÷ the second. The report's Excel file writes it as a formula when its operands are columns of the same table. */
-export interface Calc { op: "sum" | "sub" | "div"; of: readonly string[] }
+/** How a column derives from other columns (#883, #890): of its row, the sum of them (each times its weight `w` when
+ *  given), the first less the second, that never below 0 (`left`), or the first ÷ the second; `capped` = over the rows of the same `by` values whose first column is not empty, the sum of the
+ *  first capped at the second ÷ the sum of the second (a department's Achieved). The report's Excel file writes it as a
+ *  formula: on its Data sheet over the row's own cells, and in a table over its operands' columns (sum, sub, div). */
+export interface Calc { op: "sum" | "sub" | "left" | "div" | "capped"; of: readonly string[]; w?: readonly number[]; by?: readonly string[];
+  /** Rounded to this many decimals (as the screen shows it). */
+  round?: number }
 export interface SourceColumn { id: string; label: string; format: Format; about?: string; calc?: Calc }
 export interface SourceDef { id: string; title: string; about: string; grain: SourceGrain; takes: readonly SourceInput[]; columns: readonly SourceColumn[] }
 
@@ -116,7 +120,9 @@ export const REPORT_SOURCES = [
     about: "The Daily Report's department tables (the engine's): per line group (Transformers; LV panels USS + PSS; Meter boxes), department and component, the whole units the department finished on the day (shift), the pieces that made no whole unit, the cell as the report shows it (\"21 units + 54 pcs\"; empty where the component has no such stage), the line's target a day and the department's achievement. TR Bending is its Cutting (one Cutting / Bending row), USS Bending reads its Cutting here (ADR 0104); Delivery = the MTR of the day.",
     columns: [...LINE, c("dept", "Department"), c("stage", "Stage", "text", "the plan stage the row reads"), c("component", "Component key", "text", "as the papers write it (Core)"), c("label", "Component"),
       c("units", "Units", "int", "whole units finished"), c("pieces", "Pieces", "int", "pieces that made no whole unit (a box part's pieces)"), c("shown", "Made", "text", "the cell as the report shows it"),
-      c("shownFormat", "Made format", "text", "int when the cell is a number, else text"), c("target", "Target / day", "int"), c("achieved", "Achieved", "pct", "the department row's: units up to the target ÷ the target, per component"),
+      c("shownFormat", "Made format", "text", "int when the cell is a number, else text"), c("target", "Target / day", "int"),
+      c("counted", "Counted units", "int", "the units Achieved counts for the component (empty where it has no such stage)"),
+      c("achieved", "Achieved", "pct", "the department row's: units up to the target ÷ the target, per component", { op: "capped", of: ["counted", "target"], by: ["line", "dept"] }),
       c("fig", "Records key", "text", "the key of its records on the records source (kind dept); empty when none"), c("figTitle", "Records title", "text", "its records' Figure on the records source"),
       c("behind", "Behind it", "text", "what is behind the cell: records (its paper rows), mtr (Delivery: the MTR of the day), or empty")],
   },

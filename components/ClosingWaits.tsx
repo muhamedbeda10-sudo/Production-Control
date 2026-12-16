@@ -74,7 +74,7 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
                   <ColTh col="since" name="Finished" title={`Finished on the Plan Tracker since ${fromDay}`} />
                   <ColTh col="onLog" name="On the log" title="Already on the Closing log" />
                   <ColTh col="closed" name="Closed" title="Ticked Done on the Closing log: closed on the ERP" />
-                  <ColTh col="waiting" name="To add" title="Finished and not on the Closing log yet" />
+                  <ColTh col="waiting" name="To add" title="Finished and not on the Closing log yet" calc={{ op: "left", of: ["since", "onLog"] }} />
                   <th scope="col"><span className="sr-only">Add</span></th>
                 </tr>
               </thead>
