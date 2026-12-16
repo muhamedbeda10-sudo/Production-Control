@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nextToReview, placeOf, reviewReasons } from "./logReview";
-import { partsNamesOf } from "./partsMap";
+import { nameAtStage, partsNamesOf } from "./partsMap";
 import { NO_PICK, pickRow, stepPaper, stepRow, sumOf } from "@/lib/domain/rowPick";
 
 describe("Log review (#931)", () => {
@@ -44,5 +44,11 @@ describe("Log review (#931)", () => {
     expect(named({ bom: "BOM-B", fg: "", part: "Tank", partsNo: "3, 5" })).toBe("3 Cover · 5 Side wall");
     expect(named({ bom: "BOM-C", fg: "", part: "tank", partsNo: "3-4" })).toBe("3 Top plate · 4");
     expect(named({ bom: "BOM-A", fg: "", part: "Tank", partsNo: "" })).toBe("");
+  });
+  it("names a part by the code of the row's stage: the blank when cut, the pressed part after", () => {
+    const n = "DM box · 402-07-MB-00072 (blank) / 401-01-MB-00009 (pressed)";
+    expect(nameAtStage(n, "Cutting")).toBe("DM box · 402-07-MB-00072");
+    expect(nameAtStage(n, "Bending")).toBe("DM box · 401-01-MB-00009");
+    expect(nameAtStage("Top plate", "Cutting")).toBe("Top plate");
   });
 });

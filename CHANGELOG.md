@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Log › Recorded: a Parts # whose map name holds the part's code at each step ("402-… (blank) / 401-… (pressed)") shows only the code of the row's stage: the blank on a cutting row, the pressed part after (display only).
 - Log › Recorded: rows added as in Excel (#941): an empty row at the table's foot (Enter adds the next, Ctrl + Enter reviews), a row duplicated (Ctrl + D or the right-click menu, every field but the Qty) and rows pasted from Excel; reviewed like a paper from the API (duplicate flags ticked one by one, the MOs that move) and saved into the paper open beside them; a row with a BoM and no MO goes to the MO whose turn it is. The typing rows and the Fix popup load on first use (ADR 0118).
 - Reports: a page, a section, a block or a table column can show on the screen only or in the Excel file only (`show: "screen" | "excel"`, #943, Beda 16-12), so the screen and the file can hold a different content and layout, set through the API with no release; `run_report` takes `output` to show either.
 - Log › Recorded: the keys (↑ ↓ ← → E Delete Ctrl+Z N R) work again: a dropdown closed on the page (always kept in it, hidden) was read as one open, so every key was left to it (#931 follow-up).
