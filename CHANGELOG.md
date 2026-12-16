@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- The Log (#1034, Beda 16-12): a paper with no row on a tab shows none there (never the whole day under it), and the Log's tables run to the window's foot however few their rows.
+
 - The Log, every tab worked as Production (#1034, Beda 16-12): a paper open shows only its rows (Production, Attendance, Stops; the Total row's Show all gives every row back); the tables reach the window's foot; Production has no Paper or Counted? column (a row the figures do not count is greyed with a red edge, its hover says why); Attendance's heads sort, filter and size, a figure double-clicked changes in its cell, rows typed at the foot (New row, Enter, Ctrl + D, a paste from Excel) join the open paper; Stops are added (New row) and edited (double click) in their own row, no form above the table.
 - Machine stops with no clock time (#1034, rule #1031): a stop is its hours and shift when the paper gives no time (`MachineDowntime.shift`, one migration: an added column); the API's `propose_machine_stop` takes `hours` + `shift` with no `start`, new cards `propose_stop_fix` and `propose_stop_delete`, `get_machine_stops` gives the shift.
 - Every page's first load ~10 kB lighter: the error pages carry only their message, not the table kit (#1034).
