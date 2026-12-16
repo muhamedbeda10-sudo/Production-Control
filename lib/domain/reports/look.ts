@@ -1,10 +1,11 @@
 import { isProductLine, type ProductLine } from "@/lib/domain/lines";
 import type { Accent, ReportLook } from "./spec";
+import { EXCEL_THEME as T } from "@/lib/domain/excelTheme";
 
 // A report's look (Beda 15-12, #823): what its Excel file and its screen take from the definition, so a change of colour,
 // font, size, row height or how many findings show is an API edit, never a release. Every value has its default here;
 // the screen's colours stay the design system's (docs/design-system.md), the Excel file's are these.
-// The defaults ARE the app's one Excel theme (Beda 16-12, #1103: his reference file ATC_Daily_Production_Report): every
+// The defaults ARE the app's one Excel theme (lib/domain/excelTheme.ts, #1103): every
 // report's file and the screens' Excel buttons (lib/excel/workbook.ts) read it, so all the app's files look as one.
 
 /** The fonts a file may name: each on Windows and Office as installed (Poppins: the old report file's, Excel falls back where it is not installed, #900). */
@@ -67,13 +68,13 @@ export type ExcelAlign = (typeof EXCEL_ALIGNS)[number];
 export const LOOK_COLORS = ["brand", "brandDark", "headInk", "band", "zebra", "rule", "accent", "card", "total"] as const;
 
 export const DEFAULT_EXCEL_LOOK: ExcelLook = {
-  font: "Poppins", size: 10, titleSize: 16, tileSize: 20,
-  brand: "1A8150", brandDark: "093F2E", headInk: "FFFFFF", band: "E8F3EC", zebra: "F5FAF7",
+  font: T.font, size: T.size, titleSize: 16, tileSize: 20,
+  brand: T.brand, brandDark: T.brandDark, headInk: "FFFFFF", band: T.band, zebra: T.zebra,
   rowHeight: 18, headHeight: 30, wrapAt: 48,
   series: ["1A8150", "2E75B6", "EB6834", "7030A0", "EDA100", "E87BA4"],
   lines: { TR: "1A8150", LV: "2E75B6", MB: "7030A0" },
   bands: true,
-  grid: "rows", rule: "D3E2D9", heads: "light", accent: "2DC74D", card: "F5FAF7", total: "E8F3EC", zero: "dash", titleAlign: "center",
+  grid: "rows", rule: T.rule, heads: "light", accent: T.accent, card: T.card, total: T.total, zero: "dash", titleAlign: "center",
 };
 
 /** A figure's Excel number format in the look: a zero shown as – when the look asks (a format with its own sections kept). */
