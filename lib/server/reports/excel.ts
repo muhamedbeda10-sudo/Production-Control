@@ -1,12 +1,12 @@
 import "server-only";
 import ExcelJS from "exceljs";
 import { fixSheetPr } from "@/lib/excel/sheetPr";
-import { addNativeCharts, type NativeChart, type NativeSeries } from "@/lib/excel/nativeCharts";
+import { addNativeCharts, type NativeChart, type NativeSeries, type NativeShape, type NativeSparks, type SheetDrawing } from "@/lib/excel/nativeCharts";
 import { columnLetter } from "@/lib/domain/sheetStyle";
 import { formatDateTime } from "@/lib/domain/format";
 import { isProductLine } from "@/lib/domain/lines";
-import type { BlockView, Cell, CellTone, ChartView, ColumnView, TableView, TileView, TreeNode, TreeView } from "@/lib/domain/reports/run";
-import type { CellRule, ExcelNav, Format, PrintSpec, Query, ReportLook, SheetSpec } from "@/lib/domain/reports/spec";
+import type { BlockView, Cell, CellTone, ChartView, ColumnView, DrawingView, TableView, TileView, TreeNode, TreeView } from "@/lib/domain/reports/run";
+import type { Accent, CellRule, ExcelNav, Format, PrintSpec, Query, ReportLook, SheetSpec, XlColor, XlStyle } from "@/lib/domain/reports/spec";
 import { cappedCalc, DAY_DATE, dateOfText, literal, periodField, rowCalc, srcFormula, type DataRefs, type Src } from "@/lib/domain/reports/formulas";
 import { sourceOf } from "@/lib/domain/reports/sources";
 import { isEmpty, type Row } from "@/lib/domain/reports/template";
@@ -226,6 +226,9 @@ class SheetWriter {
   row = 1;
   widths: number[] = [];
   charts: NativeChart[] = [];
+  /** Its shapes and sparklines (#999), drawn after ExcelJS wrote the file. */
+  shapes: NativeShape[] = [];
+  sparks: NativeSparks[] = [];
   /** Rows dressed once the sheet's width is known: the title band and the sections' ruled headings. */
   bands: { r: number; kind: "title" | "sub" | "section"; accent?: string }[] = [];
   /** Rows holding a wrapped text: Excel sizes them; every other table row is the look's height. */
@@ -374,6 +377,7 @@ class SheetWriter {
         const cell = r.cells[k];
         if (sub) this.cell(this.row, i + 1, { v: cell.s ?? null, t: cell.s ?? "" }, "text", n % 2 === 1);
         else this.cell(this.row, i + 1, cell, cell.f ?? c.format, n % 2 === 1);
+        if (!sub && c.xl) this.styled(this.ws.getCell(this.row, i + 1), c.xl);
         if (!sub && cell.x?.accent) {
           const x = this.ws.getCell(this.row, i + 1), hex = accentHex(this.L, cell.x.accent);
           x.fill = solid(tint(hex, 0.82));
@@ -393,6 +397,7 @@ class SheetWriter {
     });
     if (v.groups) this.ws.properties.outlineProperties = { summaryBelow: false, summaryRight: false };
     this.rules(cols, bodyAt);
+    if (v.spark) this.trend(v, cols, head, bodyAt);
     // Excel's filter buttons: on the table that asks for them, else the sheet's first table of more than one row (a sheet
     // holds one AutoFilter)
     if (v.rows.length > 1 && (v.autoFilter || !this.ws.autoFilter)) this.ws.autoFilter = { from: { row: head, column: 1 }, to: { row: this.row - 1, column: cols.length } };
@@ -474,6 +479,10 @@ class SheetWriter {
       for (const rule of rules) {
         if (rule.kind === "bar") this.ws.addConditionalFormatting({ ref, rules: [{ type: "dataBar", priority: 1, minLength: 0, maxLength: 100, gradient: false, border: false, cfvo: [{ type: "min" }, { type: "max" }], color: { argb: argb(tint(accentHex(this.L, rule.accent ?? "brand"), 0.45)) } } as ExcelJS.ConditionalFormattingRule] });
         else if (rule.kind === "scale") this.ws.addConditionalFormatting({ ref, rules: [{ type: "colorScale", priority: 1, cfvo: [{ type: "min" }, { type: "max" }], color: [{ argb: argb(tint(accentHex(this.L, rule.low ?? "bad"), 0.7)) }, { argb: argb(tint(accentHex(this.L, rule.high ?? "ok"), 0.7)) }] } as ExcelJS.ConditionalFormattingRule] });
+        else if (rule.kind === "top") {
+          const hex = accentHex(this.L, rule.accent);
+          this.ws.addConditionalFormatting({ ref, rules: [{ type: "top10", priority: 1, rank: rule.n ?? 10, percent: !!rule.percent, bottom: !!rule.bottom, style: { fill: { type: "pattern", pattern: "solid", bgColor: { argb: argb(tint(hex, 0.82)) } }, font: { bold: true, color: { argb: argb(hex) } } } } as ExcelJS.ConditionalFormattingRule] });
+        }
         else if (rule.kind === "icons") this.ws.addConditionalFormatting({ ref, rules: [{ type: "iconSet", priority: 1, iconSet: rule.set === "lights" ? "3TrafficLights1" : rule.set === "flags" ? "3Flags" : "3Arrows", reverse: !!rule.reverse, showValue: true, cfvo: [{ type: "percent", value: 0 }, { type: "percent", value: 33.34 }, { type: "percent", value: 66.67 }] } as ExcelJS.ConditionalFormattingRule] });
       }
     }
@@ -547,6 +556,54 @@ class SheetWriter {
     this.row = r + 4;
   }
 
+  /** A colour of the definition's Excel keys (#999): an accent of the look, or its own #RRGGBB. */
+  hex(c: XlColor): string { return c.startsWith("#") ? c.slice(1).toUpperCase() : accentHex(this.L, c as Accent); }
+
+  /** A column's own look on a cell (#999), over the table's. */
+  styled(x: ExcelJS.Cell, st: XlStyle) {
+    if (st.fill) x.fill = solid(this.hex(st.fill));
+    if (st.color || st.bold !== undefined || st.italic || st.underline || st.size)
+      x.font = { ...x.font, ...(st.color ? { color: { argb: argb(this.hex(st.color)) } } : {}), ...(st.bold !== undefined ? { bold: st.bold } : {}),
+        ...(st.italic ? { italic: true } : {}), ...(st.underline ? { underline: true } : {}), ...(st.size ? { size: st.size } : {}) };
+    if (st.align || st.wrap) x.alignment = { ...x.alignment, ...(st.align ? { horizontal: st.align } : {}), ...(st.wrap ? { wrapText: true } : {}) };
+    if (st.border) {
+      const side: Partial<ExcelJS.Border> = st.border === "none" ? {} : { style: st.border, color: { argb: argb(st.borderColor ? this.hex(st.borderColor) : INK) } };
+      x.border = { top: side, bottom: side, left: side, right: side };
+    }
+  }
+
+  /** A pivot's Trend column (#999): Excel's own sparkline over each body row's value cells. */
+  trend(v: TableView, cols: { c: ColumnView; k: number; sub: boolean }[], head: number, at: readonly number[]) {
+    const sp = v.spark!, on = cols.map((x, i) => (!x.sub && x.k >= sp.from && x.k <= sp.to ? i + 1 : 0)).filter(Boolean);
+    if (on.length < 2 || !at.length) return;
+    const col = cols.length + 1, A = columnLetter(on[0]), Z = columnLetter(on.at(-1)!), T = columnLetter(col);
+    this.head(head, [...cols.map(({ c, sub }) => (sub ? `${c.label} · detail` : c.label)), sp.label ?? "Trend"]);
+    for (const r of at) { const x = this.ws.getCell(r, col); x.border = boxed; }
+    this.widths[col] = Math.max(this.widths[col] ?? 8, 16);
+    this.sparks.push({ kind: sp.kind ?? "line", color: sp.color ? this.hex(sp.color) : this.L.brand, markers: sp.markers ?? sp.kind !== "column",
+      lines: at.map((r) => ({ range: `${A}${r}:${Z}${r}`, cell: `${T}${r}` })) });
+  }
+
+  /** Shapes and text boxes over the cells (#999): the block takes its rows on the sheet; a shape's `go` opens its page. */
+  drawing(v: DrawingView) {
+    if (v.title) this.heading(v.title);
+    const top = this.row - 1; // 0-based row of the block's first row
+    for (const s of v.items) {
+      const go = s.go ? this.book.sheets.get(s.go) : undefined;
+      const none = (c: XlColor | "none" | undefined, d: string | null) => (c === "none" ? null : c ? this.hex(c) : d);
+      this.shapes.push({
+        shape: s.shape, at: { col: s.at.col, row: top + s.at.row, cols: s.at.cols, rows: s.at.rows },
+        fill: s.shape === "textBox" ? none(s.fill, null) : none(s.fill, this.L.brand), line: s.shape === "line" ? none(s.line, INK) : none(s.line, null),
+        ...(s.lineWidth ? { lineWidth: s.lineWidth } : {}), ...(s.shadow ? { shadow: true } : {}), ...(s.rotate ? { rotate: s.rotate } : {}),
+        ...(s.text ? { text: s.text } : {}), ...(s.size ? { size: s.size } : {}), ...(s.bold ? { bold: true } : {}), ...(s.italic ? { italic: true } : {}),
+        color: s.color ? this.hex(s.color) : s.shape === "textBox" ? INK : "FFFFFF", font: this.L.font,
+        ...(s.align ? { align: s.align } : {}), ...(s.valign ? { valign: s.valign } : {}),
+        ...(go ? { link: `${quoted(go)}!A1` } : {}),
+      });
+    }
+    this.row += v.rows + 1;
+  }
+
   chart(v: ChartView) {
     for (const ch of v.charts) {
       const title = ch.title || v.title || "Chart";
@@ -604,14 +661,14 @@ class SheetWriter {
         if (form !== "doughnut") targets.forEach((_, i) => series.push({ col: columnLetter(head.length + i + 1), nameRow, kind: "line", color: INK, dashed: true }));
         if (form === "bar" && series.some((x) => x.kind === "line")) form = "combo";
       }
-      const rows = Math.max(14, Math.min(22, data.length + 6));
+      const rows = v.xl?.rows ?? Math.max(14, Math.min(22, data.length + 6));
       this.charts.push({
         form, title, catCol: "A", from, to: this.row - 1, series, numFmt: NUM_FMT[ch.format] ?? "#,##0.##",
         stacked: fall ? true : input.stacked === "percent" ? "percent" : !!input.stacked,
         horizontal: v.form === "funnel" || !!input.horizontal, labels: input.labels !== false,
         ...(v.form === "funnel" ? { gap: 30 } : {}),
         ...(form === "doughnut" ? { colors: data.map((_, i) => colorAt(i)) } : {}),
-        at: { col: labels.length + 1, row: nameRow - 1, cols: 8, rows },
+        at: { col: labels.length + 1, row: nameRow - 1, cols: v.xl?.cols ?? 8, rows },
       });
       this.row = Math.max(this.row, nameRow - 1 + rows) + 1;
     }
@@ -631,6 +688,7 @@ class SheetWriter {
       case "table": return this.table(v);
       case "tree": return this.tree(v);
       case "chart": return this.chart(v);
+      case "drawing": return this.drawing(v);
       case "tiles": return this.tiles(v.items);
       case "cards": {
         const stats = v.cards[0]?.stats.map((s) => s.label) ?? [], meters = v.cards[0]?.meters.map((m) => m.label) ?? [];
@@ -816,7 +874,7 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
   wb.created = a.madeAt;
   wb.calcProperties.fullCalcOnLoad = true; // the formulas (#883) read afresh when Excel opens the file
   const rowsOf = new Map(a.pages.flatMap((p) => p.sections.flatMap((s) => [...(s.data ?? new Map<Query, Row[]>())])));
-  const book = new Book(a.base, a.slug, look, rowsOf), used = new Set<string>([DATA_SHEET.toLowerCase(), SEARCH_SHEET.toLowerCase()]), charts = new Map<string, NativeChart[]>();
+  const book = new Book(a.base, a.slug, look, rowsOf), used = new Set<string>([DATA_SHEET.toLowerCase(), SEARCH_SHEET.toLowerCase()]), charts = new Map<string, SheetDrawing>();
   // the sheets (#948): in the order the pages ask, a page written on another's sheet joining it
   // (a sheet's order first, then the page's place: one named 1 comes before the first page that names none)
   const order = [...a.pages].map((p, i) => ({ p, k: p.sheet?.order ?? i + 1, own: p.sheet?.order === undefined ? 1 : 0, i }))
@@ -855,7 +913,7 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
     }
     const print = { ...nav.print, ...sheet.print };
     w.finish(title, { ...(Object.keys(print).length ? { print } : {}), ...(indexName && nav.back !== false ? { back: indexName } : {}) });
-    charts.set(names[i], w.charts);
+    charts.set(names[i], { charts: w.charts, shapes: w.shapes, sparks: w.sparks });
   });
   if (index) writeIndex(index, { title: a.title, scope: a.scope, note: `${a.filters} · made ${formatDateTime(a.madeAt)}${a.by ? ` by ${a.by}` : ""}`, period,
     sheets: hosts.map((h, i) => ({ name: names[i], holds: [h, ...order.filter((p) => p !== h && hostOf(p) === h.id)] })) }, look);

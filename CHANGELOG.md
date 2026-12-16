@@ -5,6 +5,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - One Log (#1003, ADR 0121, Beda 16-12): one menu entry, the tabs Production | Attendance | Stops (the extra work among the production rows, marked "Extra"), each with its count (a paper's own when one is open, an empty tab dimmed); Ctrl + ← → between the tabs, Shift + ← → the day before / after; the day, search, line, shift and open paper go along. A "No paper yet" line names the departments' shifts the day still misses (click = that shift). Production gains a Counted? column (counted / over plan / extra / not counted / voided, why on hover) and a Paper column; the Show filter "Paper not reviewed" and the row menu's "Mark its paper reviewed"; one search over every column on each tab; the Excel icon exports the rows shown; a stop's History. Rows far above their machine's usual for the part are flagged "Unusual quantity" (lib/tracking/logReview.ts `unusualQtyOf`); a TR row whose MO is not on the week's plan says "off the week plan". "Day reviewed" marks every paper of the day reviewed; a later change on a reviewed paper needs its reason (checked by the server, kept in Change history).
+- Drawing in the Excel file (#999, Beda 16-12): a report definition can draw Excel's own shapes and text boxes (banners, KPI cards, buttons that open a sheet, arrows), give a column its own fill / font / border, colour a column's Top / Bottom N, add a Trend column of Excel sparklines to a pivot and size a chart; all by the API, no release. Charts now also land on a sheet whose name holds an apostrophe.
+
+## 2026-12-16 afternoon 7, Riyadh (master `6dc1325`, dev `2e2b134`: Requests #998)
 
 Deploy notes: one migration (`20270112190000_requests`: a new table `Request`, nothing dropped). No figure changed.
 
