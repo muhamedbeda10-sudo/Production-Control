@@ -2,7 +2,9 @@ import "server-only";
 import { mapLineOf, partsMapView, reviewMapChange, saveMapChange, NOT_LOADED } from "@/lib/server/partsMap";
 import { bomPartsCheck } from "@/lib/server/bomPartsCheck";
 import { countByKind } from "@/lib/tracking/bomPartsCheck";
-import { libraryRowOf, libraryView, reviewLibraryChange, saveLibraryChange } from "@/lib/server/planLibrary";
+import { libraryRowOf, libraryView, paperFormOf, reviewLibraryChange, saveLibraryChange, savePaperFormFile, type FormFile } from "@/lib/server/planLibrary";
+import { keptFile } from "@/lib/server/ai/apiFiles";
+import { storePaper } from "@/lib/server/uploads";
 import { actorOf, userCan, forbiddenText } from "@/lib/server/access";
 import { UserError } from "@/lib/server/errors";
 import { LIB_TABLES, groupOf, libTable, type LibTableId } from "@/lib/domain/planLibrary";
@@ -56,7 +58,7 @@ const getPartsMap: ReadTool<{ line: ProductLine; model?: string; missing?: boole
 
 const getLibraryTable: ReadTool<{ table: LibTableId; model?: string; key?: string }> = {
   kind: "read", name: "get_library_table", title: "Reading the planning library", access: "planLibrary.read", cacheable: true,
-  description: `A table of the Planning library (Admin › Planning library), as the screen shows it: the gaps, and the factory's settings the engine reads (${LIB_TABLES.filter((t) => groupOf(t) === "settings").map((t) => t.id).join(", ")}: once the sheet's Lists tab, ADR 0083). Its columns (name, kind, required, the values a column takes), and its rows — each row's key and its cells by column. Gaps are read one BoM (model) at a time. key: one row only. Read it before propose_library_change: a change names the columns as this answer does.`,
+  description: `A table of the Planning library (Admin › Planning library), as the screen shows it: the gaps, the factory's settings the engine reads (${LIB_TABLES.filter((t) => groupOf(t) === "settings").map((t) => t.id).join(", ")}: once the sheet's Lists tab, ADR 0083), and Setup › Forms (forms = the printed papers: line, department, stage, machines, rev, what the qty columns mean, the PDF; formCodes = every code or legend number on a form and what it counts as: plan line, component, Parts #, stage, FG — read a paper by its form's codes). Its columns (name, kind, required, the values a column takes), and its rows — each row's key and its cells by column. Gaps are read one BoM (model) at a time. key: one row only. Read it before propose_library_change: a change names the columns as this answer does.`,
   schema: { type: "object", additionalProperties: false, required: ["table"], properties: { table: TABLE, model: TEXT("Gaps: the BoM (model) whose rows to read."), key: TEXT("One row's key.") } },
   run: guarded(async (i) => {
     const v = await libraryView(i.table, i.model ?? null);
@@ -64,7 +66,7 @@ const getLibraryTable: ReadTool<{ table: LibTableId; model?: string; key?: strin
     return json({
       table: v.title, keyColumn: v.keyHeader, columns: v.columns.map((c) => `${c.header}${c.required ? " (required)" : ""}: ${c.oneOf ? c.oneOf.join(" / ") : c.kind}`),
       ...(v.models.length ? { models: capped(v.models, (m) => m), model: v.model } : {}),
-      total: v.total, rows: capped(rows, (r) => ({ key: r.key, ...Object.fromEntries(v.columns.map((c, j) => [c.header, r.cells[j]]).filter(([, x]) => x !== "")) })),
+      total: v.total, rows: capped(rows, (r) => ({ key: r.key, ...Object.fromEntries(v.columns.map((c, j) => [c.header, r.cells[j]]).filter(([, x]) => x !== "")), ...(r.file ? { pdf: r.file.url } : {}) })),
     }, [{ label: "Planning library", href: `/admin/library?table=${i.table}${v.model ? `&model=${encodeURIComponent(v.model)}` : ""}` }]);
   }, "read the planning library"),
 };
@@ -227,4 +229,39 @@ const libraryChange: ActionDef<LibIn> = {
   },
 };
 
-export const PARTS_TOOLS = [getPartsMap, checkBomPartsTool, getLibraryTable, proposeTool(mapChange), proposeTool(libraryChange)] as const;
+// ---------------------------------------------------------------- a form's printable PDF (Setup › Forms, #1059)
+
+interface FormFileIn { form: string; file_id: number }
+
+const formFile: ActionDef<FormFileIn> = {
+  name: "propose_form_file", title: "Keep a form's PDF", access: "planLibrary.edit", screens: ["/admin/library"],
+  description: "PROPOSE keeping the printable PDF of a paper form (Setup › Forms, #1059): send the PDF with POST /api/v1/files first, then its fileId here with the form's name as get_library_table forms has it. It replaces the PDF the form kept (the old one stays in Change history). The form's codes do not change (propose_library_change formCodes). It shows the person an approval card; saved only when they tap Approve.",
+  schema: {
+    type: "object", additionalProperties: false, required: ["form", "file_id"],
+    properties: { form: TEXT("The form's name (get_library_table forms)."), file_id: { type: "integer", minimum: 1, description: "The PDF's fileId from POST /api/v1/files." } },
+  },
+  async prepare(input, ctx) {
+    const was = await paperFormOf(input.form);
+    if (!was) return `${input.form} is not a form — read the names with get_library_table forms, or add the form first with propose_library_change.`;
+    const f = await keptFile(ctx.user.id, input.file_id, "pdf", { bytes: true });
+    if (!f) return `File #${input.file_id} is not a PDF this account sent (POST /api/v1/files).`;
+    const url = await storePaper(f.sha256, ".pdf", Buffer.from(f.data));
+    const file: FormFile = { url, sha256: f.sha256, name: f.name, size: f.size };
+    return {
+      title: `Keep the PDF of ${input.form}`,
+      summary: `The form ${input.form} opens ${file.name} to print or download. Its codes do not change.`,
+      changes: [{ label: "PDF", before: was.file?.name ?? "none", after: file.name }],
+      risk: "low",
+      snapshot: { version: was.version, file } as unknown as Record<string, unknown>,
+    };
+  },
+  async recheck(input, snapshot) {
+    const now = await paperFormOf(input.form);
+    return now?.version === snapshot.version ? null : "The form changed since the card was made: ask again.";
+  },
+  async execute(input, _by, snapshot) {
+    return `${await savePaperFormFile(input.form, snapshot.version as string, snapshot.file as FormFile)} (through the assistant)`;
+  },
+};
+
+export const PARTS_TOOLS = [getPartsMap, checkBomPartsTool, getLibraryTable, proposeTool(mapChange), proposeTool(libraryChange), proposeTool(formFile)] as const;

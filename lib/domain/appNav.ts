@@ -18,7 +18,7 @@ export type NavIcon =
   | "dashboard"
   | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "mtr" | "quality" | "management"
   | "attendance" | "stops" | "requests" | "delays"
-  | "admin" | "library" | "database" | "users" | "history";
+  | "admin" | "library" | "database" | "users" | "history" | "forms";
 
 export type SectionId = "tracking" | "setup";
 
@@ -171,13 +171,16 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   // A link with its own key follows the tick, admins included; one without is an admin page.
   const libAsked = query.get("table") ?? "", libSpec = libTable(libAsked);
   const onSettings = under(PLAN_LIBRARY_PAGE) && (libAsked === "hours" || (!!libSpec && groupOf(libSpec) === "settings"));
+  const onForms = under(PLAN_LIBRARY_PAGE) && !!libSpec && groupOf(libSpec) === "forms";
   const adminOpen = (href: string, perm?: string) => a.canSee(href) && (perm ? a.perms.includes(perm) : a.isAdmin);
   const adminPages = [
     // Plant setup left the app (Beda 15-12, #850, ADR 0114): the machines and the shift hours are Factory settings
     // two entries of one page (Beda 15-12, #865: no stacked tab rows): the parts maps + gaps, and the factory settings
     page({ id: "library", label: "Planning library", icon: "library", views: [
-      { href: PLAN_LIBRARY_PAGE, label: "Planning library", full: "Planning library", icon: "library", title: "The parts maps and their gaps (ADR 0043)", open: a.canSee(PLAN_LIBRARY_PAGE), on: under(PLAN_LIBRARY_PAGE) && !onSettings },
+      { href: PLAN_LIBRARY_PAGE, label: "Planning library", full: "Planning library", icon: "library", title: "The parts maps and their gaps (ADR 0043)", open: a.canSee(PLAN_LIBRARY_PAGE), on: under(PLAN_LIBRARY_PAGE) && !onSettings && !onForms },
       { href: `${PLAN_LIBRARY_PAGE}?table=${FIRST_SETTING}`, label: "Factory settings", full: "Factory settings", icon: "database", title: "What the engine reads: departments, machines, shift hours, targets, components, MTR items, routing (ADR 0083, ADR 0114)", open: a.canSee(PLAN_LIBRARY_PAGE), on: onSettings },
+      // the printed papers and their code maps (#1059): the one map Hermes and Claude read papers by
+      { href: `${PLAN_LIBRARY_PAGE}?table=forms`, label: "Forms", full: "Paper forms", icon: "forms", title: "The printed daily-output papers: each form's PDF and what every code on it counts as", open: a.canSee(PLAN_LIBRARY_PAGE), on: onForms },
     ] }),
     page({ id: "users", label: "Users", icon: "users", views: [
       { href: "/admin/users", label: "Accounts", full: "Users & Permissions", icon: "users", title: "Accounts, passwords & what each can edit", open: a.isOwner, on: under("/admin/users") },

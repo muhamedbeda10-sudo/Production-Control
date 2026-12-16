@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { Fragment, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useHrefWith } from "@/components/useSetParam";
 import { LinePicker } from "@/components/LinePicker";
 import dynamic from "next/dynamic";
-import { History, Pencil, Plus, Trash2 } from "lucide-react";
+import { FileText, History, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button, IconButton, Note, Tabs, type TabItem } from "@/components/primitives";
 import { FilterBar, FilterSelect, SearchBox, useSavedFilter } from "@/components/FilterControls";
 import { ColTh, EmptyRow, TableFrame, useSheet } from "@/components/DataTable";
@@ -64,9 +64,10 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
     ...(mapLines.length ? [{ id: "maps", label: "Parts maps" }] : []),
     ...(canRead ? GAP_TABS.map((g) => ({ id: `gaps:${g.id}`, label: g.id === "maps" ? "Map gaps" : g.label })) : []),
   ] : [
-    ...(canRead ? LIB_TABLES : []).filter((s) => groupOf(s) === "settings").map((s) => ({ id: s.id, label: s.title })),
-    ...(hours ? [{ id: "hours", label: "Shift hours" }] : []),
+    ...(canRead ? LIB_TABLES : []).filter((s) => groupOf(s) === group).map((s) => ({ id: s.id, label: s.title })),
+    ...(hours && group === "settings" ? [{ id: "hours", label: "Shift hours" }] : []),
   ];
+  const groupTitle = group === "settings" ? "Factory settings" : group === "forms" ? "Forms" : "Planning library";
   const tabOn = table === "gaps" ? `gaps:${gap}` : table;
   const pickTab = (id: string) => {
     const [t, g] = id.split(":");
@@ -75,8 +76,8 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
   const linePick = mapLines.length > 1 && <LinePicker mode="filter" all={false} lines={mapLines} value={mapLine} onChange={(l) => go({ line: l || null, bom: null })} />;
   return (
     <div className="space-y-3">
-      <h1 className="sr-only">{group === "settings" ? "Factory settings" : "Planning library"}</h1>
-      {tabs.length > 1 && <Tabs label={group === "settings" ? "Factory settings" : "Planning library"} items={tabs} value={tabOn} onChange={pickTab} />}
+      <h1 className="sr-only">{groupTitle}</h1>
+      {tabs.length > 1 && <Tabs label={groupTitle} items={tabs} value={tabOn} onChange={pickTab} />}
       {table === "maps" ? (
         <PartsMaps key={`${mapLine}:${mapModel ?? ""}`} line={mapLine} initialModel={mapModel ?? ""} head={linePick} />
       ) : table === "hours" && hours ? (
@@ -173,7 +174,7 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
       >
         {pickAt >= 0 && (
           <FilterSelect label={view.columns[pickAt].header} value={pick} onChange={setPick}
-            options={(view.columns[pickAt].oneOf ?? []).map((o) => ({ value: o, label: o }))} allLabel="All" />
+            options={(view.columns[pickAt].oneOf ?? [...new Set(view.rows.map((r) => r.cells[pickAt]))]).map((o) => ({ value: o, label: o }))} allLabel="All" />
         )}
         {byModel && (
           <FilterSelect label="Model" value={view.model ?? ""} onChange={onModel} options={modelOptions}
@@ -185,18 +186,27 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
         <table className="erp-table grid-lines log-table w-full border-collapse">
           <thead className="sticky top-0 z-10">
             <tr>
-              {view.columns.map((c, i) => <ColTh key={c.header} col={String(i)} name={c.header} />)}
+              {/* a kept file (a form's PDF) right after the row's name, where the eye starts */}
+              {view.columns.map((c, i) => <Fragment key={c.header}><ColTh col={String(i)} name={c.header} />{i === 0 && spec.file && <th>PDF</th>}</Fragment>)}
               <th><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <EmptyRow span={view.columns.length + 1}>{view.rows.length ? "No row matches the search." : "No rows."}</EmptyRow>}
+            {rows.length === 0 && <EmptyRow span={view.columns.length + (spec.file ? 2 : 1)}>{view.rows.length ? "No row matches the search." : "No rows."}</EmptyRow>}
             {sheet.rows.map((r) => (
               <tr key={r.key}>
                 {r.cells.map((v, i) => (
-                  <td key={i} className={view.columns[i].kind === "text" ? "max-w-72 truncate" : "tabnum"} title={v.length > 40 ? v : undefined}>
-                    {v || <span className="text-muted">—</span>}
-                  </td>
+                  <Fragment key={i}>
+                    <td className={view.columns[i].kind === "text" ? "max-w-72 truncate" : "tabnum"} title={v.length > 40 ? v : undefined}>
+                      {v || <span className="text-muted">—</span>}
+                    </td>
+                    {i === 0 && spec.file && (
+                      <td className="text-center">
+                        {/* the printable form: the browser's PDF viewer prints or downloads it */}
+                        {r.file ? <a className="btn btn-ghost btn-sm" href={r.file.url} target="_blank" rel="noopener" title={`Open ${r.file.name} to print or download`}><FileText size={14} aria-hidden /> Open</a> : <span className="text-muted">—</span>}
+                      </td>
+                    )}
+                  </Fragment>
                 ))}
                 <td>
                   <span className="inline-flex items-center gap-0.5">
