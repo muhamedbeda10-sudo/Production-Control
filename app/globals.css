@@ -2805,3 +2805,16 @@ html.dark .dt tbody tr.row-picked > td { background: color-mix(in srgb, var(--in
 .cell-inline { min-width: 8rem; }
 /* a row's band on its paper's photo (#931): where the reader saw it written */
 .paper-band { position: absolute; left: 0; right: 0; pointer-events: none; border-block: 2px solid var(--warn-fg); background: color-mix(in srgb, var(--warn-bg) 35%, transparent); }
+
+/* The Log's tabs (#1003): a tab with no row of the paper open is dimmed; the papers the day still misses, one line */
+.seg .seg-dim { opacity: .45; }
+.log-missing { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding: .375rem .75rem; border-radius: var(--radius); background: var(--warn-bg); color: var(--warn-fg); font-size: .875rem; }
+.log-missing a, .log-missing span { padding: 0 .375rem; border-radius: .25rem; background: color-mix(in srgb, var(--warn-fg) 12%, transparent); }
+.log-missing a { text-decoration: underline; text-underline-offset: 2px; }
+/* the Log's "Counted?" column (#1003): whether a row counts, its why on hover */
+.log-counted { white-space: nowrap; font-weight: 600; text-align: center; }
+.log-counted-counted { color: var(--ok-fg); }
+.log-counted-over-plan { color: var(--warn-fg); }
+.log-counted-extra { color: var(--info-fg); }
+.log-counted-not-counted { color: var(--bad-fg); }
+.log-counted-voided { color: var(--muted); }

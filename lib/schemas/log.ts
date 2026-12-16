@@ -14,7 +14,7 @@ const fix = z.object({
   qty: z.number().finite().nullable().catch(null), mo: text(120), bom: text(120),
 });
 
-// an attendance row's figures (ADR 0119): whole numbers checked by the server (attFixIssue), a blank one null
+// an attendance row's figures (ADR 0120): whole numbers checked by the server (attFixIssue), a blank one null
 const figure = z.number().finite().nullable().catch(null);
 const attFix = z.object({ present: figure, absent: figure, vacation: figure, rental: figure, overtime: figure, leadman: figure, note: text(500) });
 

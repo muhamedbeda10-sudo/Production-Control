@@ -60,7 +60,7 @@ describe("a paper row", () => {
     const dup = paperFlags(fixture, [again, logCells(draft({ qty: 99 }), "")], [attCells(attDraft({ date: "2026-12-08" }), ""), attCells(attDraft({ date: "2026-12-08", dept: "Welding TX" }), "")]);
     expect(dup.log[0]?.why).toEqual(["already recorded"]);
     expect(dup.log[1]).toBeNull();
-    // another paper's row of that department shift adds up (ADR 0119): only a figure typed on Shifts is caught, to replace
+    // another paper's row of that department shift adds up (ADR 0120): only a figure typed on Shifts is caught, to replace
     expect(!!dup.att[0]).toBe(fixture.att.some((r) => r[0] === 46364 && r[1] === "Day" && r[2] === "Welding TX" && r[9] === TYPED_NOTE));
     expect(dup.att[1]?.hard).toBe(true); // the same department + day + shift twice in one batch: never recorded
     const twice = paperFlags(fixture, [logCells(draft({ qty: 7 }), "a.jpg"), logCells(draft({ qty: 7 }), "a.pdf")], []);

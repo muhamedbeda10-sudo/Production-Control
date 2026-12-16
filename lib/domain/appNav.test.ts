@@ -24,7 +24,7 @@ describe("appNav: the approved map (spec #103)", () => {
     const views = (label: string) => appNav(owner, at("/tracker")).flatMap((s) => s.pages).find((p) => p.label === label)!.views.map((v) => v.label);
     // Beda 15-12: Closing's two screens are of the Log's views, switched on the screen (ENTRY_FACES);
     // the Shifts page's two views are two entries of the Log
-    expect(views("Log")).toEqual(["Recorded", "Attendance", "Machine stops", "Closing", "MTR", "Delays", "Data quality"]);
+    expect(views("Log")).toEqual(["Recorded", "Closing", "MTR", "Delays", "Data quality"]); // Attendance and Stops are Recorded's tabs (#1003)
     // two entries (Beda 15-12: no stacked tab rows): the parts maps + gaps, and the factory settings
     expect(views("Planning library")).toEqual(["Planning library", "Factory settings"]);
     expect(views("Users & Permissions")).toEqual([]); // Feature flags left the app (Beda 15-12)
@@ -98,19 +98,11 @@ describe("navHere: the section, page and view of an address", () => {
     expect(here(at("/admin/library"))?.slice(0, 2)).toEqual(["setup", "Planning library"]);
   });
 
-  it("keeps the day and the section between Attendance and Machine stops (the Shifts page's two views)", () => {
-    const shiftViews = (loc: NavLocation) => appNav(owner, loc).flatMap((s) => s.pages).find((p) => p.id === "log")!.views
-      .filter((v) => v.href.startsWith("/shifts")).map((v) => [v.href, v.on]);
-    expect(shiftViews(at("/shifts", { search: "day=2026-12-01&sec=welding&view=downtime" }))).toEqual([["/shifts?day=2026-12-01&sec=welding&view=attendance", false], ["/shifts?day=2026-12-01&sec=welding&view=downtime", true]]);
-    // from another page they open plain
-    expect(shiftViews(at("/tracker", { search: "view=weekly" }))).toEqual([["/shifts?view=attendance", false], ["/shifts?view=downtime", false]]);
-  });
-
   it("lights the page of an address under it, and nothing outside the menu", () => {
     expect(here(at("/import"))).toBeNull(); // an old address
     expect(here(at("/tracker/find"))).toEqual(["tracking", "Plan Tracker", null]);
-    expect(here(at("/shifts"))).toEqual(["tracking", "Log", "Attendance"]);
-    expect(here(at("/shifts", { search: "view=downtime" }))).toEqual(["tracking", "Log", "Machine stops"]);
+    expect(here(at("/shifts"))).toEqual(["tracking", "Log", "Recorded"]); // the Log's Attendance and Stops tabs (#1003)
+    expect(here(at("/shifts", { search: "view=downtime" }))).toEqual(["tracking", "Log", "Recorded"]);
     expect(here(at("/reports/dashboard"))).toEqual(["tracking", "Reports", "Reports"]);
     expect(here(at("/reports/catalog"))).toEqual(["tracking", "Reports", "Catalog"]); // #953
     expect(here(at("/inbox"))).toBeNull();

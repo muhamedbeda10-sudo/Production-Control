@@ -217,7 +217,7 @@ const SURE = { type: "boolean", description: "false when a figure or code of the
 
 const recordPapers: ActionDef<RecordIn> = {
   name: "propose_record_papers", title: "Record production", access: "papers.record", screens: TRACKING_SCREENS,
-  description: "PROPOSE recording production, attendance and / or extra work (a line on no plan: recut, repair, repaint, a part made extra) read off a paper (a paper's lines, a quantity made, a department's people), as Record papers records a paper — all three lines TR, LV and MB, by machine and Parts #. It changes nothing by itself: it shows the person an approval card with every row and the MOs whose figures move; the rows are recorded only when they tap Approve, as them, checked again then. Write each field exactly as get_recording_lists has it. A row the person gave no day or shift for takes the shift running now (the card shows it). A row ahead of the stage before (welding before cutting: papers come out of order) is recorded and marked on the card; the engine counts the earlier stage up to it until its paper comes. A refusal says which row and why: fix the row, or ask the person (a row already recorded or a possible re-read needs their yes in record_anyway; attendance: record each paper's OWN figures, one row per department per paper — never add another paper's people into it; the department's shift is the sum of its papers' rows (ADR 0119); a figure typed on Shifts for it is replaced only with replace).",
+  description: "PROPOSE recording production, attendance and / or extra work (a line on no plan: recut, repair, repaint, a part made extra) read off a paper (a paper's lines, a quantity made, a department's people), as Record papers records a paper — all three lines TR, LV and MB, by machine and Parts #. It changes nothing by itself: it shows the person an approval card with every row and the MOs whose figures move; the rows are recorded only when they tap Approve, as them, checked again then. Write each field exactly as get_recording_lists has it. A row the person gave no day or shift for takes the shift running now (the card shows it). A row ahead of the stage before (welding before cutting: papers come out of order) is recorded and marked on the card; the engine counts the earlier stage up to it until its paper comes. A refusal says which row and why: fix the row, or ask the person (a row already recorded or a possible re-read needs their yes in record_anyway; attendance: record each paper's OWN figures, one row per department per paper — never add another paper's people into it; the department's shift is the sum of its papers' rows (ADR 0120); a figure typed on Shifts for it is replaced only with replace).",
   schema: {
     type: "object", additionalProperties: false,
     properties: {
@@ -426,7 +426,7 @@ async function changeOf(input: LogIn): Promise<LogChange | string> {
   const id = input.row_ids[0];
   const row = await logRowCells(id);
   if (!row) {
-    // an attendance row: its own figures and note (ADR 0119)
+    // an attendance row: its own figures and note (ADR 0120)
     const att = await attRowCells(id);
     if (!att) return `Row ${id} is not a production or attendance row of the Log — read the ids with get_log_rows.`;
     const set = input.set ?? {}, own = attFixOf(att);

@@ -46,6 +46,7 @@ export const GET = withServerTiming(async (request: Request) => {
       : table === "MasterOrder" ? seesTr
         : table === "TrackRow" ? sees("log.read") || (await mapRowAllowed()) // a parts map line: whom may change its line's maps
           : table === "Request" ? sees("requests.read") // a request's changes (#998)
+          : table === "MachineDowntime" ? sees("shifts.read") || sees("log.read") // a machine stop's changes (#1003)
           : seesTr; // the old ledger tables (the Daily log is gone) are the Plan Tracker's history
   if (!allowed) return Response.json({ error: "This history belongs to a screen your account does not see." }, { status: 403, headers: NO_STORE });
   const [rows, since] = await timed("history", () => Promise.all([
