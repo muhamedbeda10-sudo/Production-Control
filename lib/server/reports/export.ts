@@ -31,13 +31,9 @@ export const fileResponse = (file: { name: string; bytes: Uint8Array }) => new R
 });
 
 /** The app's address as the person asked it (behind the proxy: its forwarded host), for the file's links back. */
-export const baseOf = (req: Request): string => baseFrom(req.headers, new URL(req.url));
-
-/** The same from a request's headers (a page: next/headers), the address it came to when they name no host. */
-export function baseFrom(h: Pick<Headers, "get">, url: URL | null): string {
-  const host = h.get("x-forwarded-host") ?? h.get("host");
-  const proto = h.get("x-forwarded-proto") ?? url?.protocol.replace(":", "") ?? "https";
-  return host ? `${proto.split(",")[0].trim()}://${host.split(",")[0].trim()}` : url?.origin ?? "";
+export function baseOf(req: Request): string {
+  const url = new URL(req.url), h = req.headers, host = h.get("x-forwarded-host") ?? h.get("host");
+  return host ? `${(h.get("x-forwarded-proto") ?? url.protocol.replace(":", "")).split(",")[0].trim()}://${host.split(",")[0].trim()}` : url.origin;
 }
 
 export async function exportReport(user: User, slug: string, sp: Search, base: string, now = new Date()): Promise<ReportExport> {

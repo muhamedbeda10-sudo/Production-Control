@@ -76,7 +76,7 @@ export async function ReportScreen({ slug, sp, dashboard = false }: { slug: stri
       <PrintHeader title={`${report.title} — ${scope}`} stamped />
       <PageHead title={title} actions={<>
         {args.importedAt && <span className="text-xs text-muted max-md:hidden" title="When the data last changed">Updated {formatDateTime(args.importedAt)}</span>}
-        <ReportActions {...(dashboard ? {} : { excelHref: `/api/reports/run/${slug}${query.size ? `?${query}` : ""}`, previewHref: `/reports/${slug}/excel${query.size ? `?${query}` : ""}` })}
+        <ReportActions {...(dashboard ? {} : { excelHref: `/api/reports/run/${slug}${query.size ? `?${query}` : ""}` })}
           scope={((s) => [s.scope, ...s.filters].join(" · "))(scopeOf(args, offers.includes("period")))}
           pages={spec.pages.map((p) => p.title)} page={page.title} />
       </>}>
