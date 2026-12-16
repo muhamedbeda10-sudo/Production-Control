@@ -385,7 +385,7 @@ function LogTable({ rows: all, dated, canFix, empty, counted, paperOrder, review
             <tr>{dated && <ColTh col="day" name="Day" />}<ColTh col="shift" name="Shift" /><ColTh col="stage" name="Stage" /><ColTh col="machine" name="Machine" /><ColTh col="fg" name="FG · BOM" title="The FG and BoM; extra work (on no plan) says so here" /><ColTh col="part" name="Part" /><ColTh col="partsNo" name="Parts #" title="The Parts # the paper wrote, each with its name on the parts map" /><ColTh col="qty" name="Qty" title="Original paper quantity per part" /><ColTh col="placed" name="Placed on" title="The MO the engine counted it on; a row it counts nowhere is greyed with a red edge, its hover says why" /></tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <EmptyRow span={dated ? 10 : 9}><TableEmpty {...empty} /></EmptyRow>}
+            {rows.length === 0 && <EmptyRow span={dated ? 10 : 9}>{paperOnly.none ?? <TableEmpty {...empty} />}</EmptyRow>}
             {rows.map((e) => {
               const rp = pick.rowProps(e), look = !!e.review?.length;
               const counts = countedOf(e), notCounted = counts.word === "Not counted" || counts.word === "Over plan";

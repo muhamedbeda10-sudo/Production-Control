@@ -126,7 +126,7 @@ export function AttendanceLog({ rows: all, hrs, canFix, empty, addTo }: {
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <EmptyRow span={9}><span className="text-muted">{empty ?? "No attendance recorded."}</span></EmptyRow>}
+            {rows.length === 0 && <EmptyRow span={9}>{paperOnly.none ?? <span className="text-muted">{empty ?? "No attendance recorded."}</span>}</EmptyRow>}
             {rows.map((a) => {
               const rp = pick.rowProps(a);
               const cls = [rp.className, a.review?.length && "row-review", a.voided && "log-voided", shown !== null && a.recording === shown && "paper-shown"].filter(Boolean).join(" ") || undefined;
