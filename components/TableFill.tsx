@@ -38,11 +38,15 @@ function bottomOf(el: Element): number {
   return Math.max(-Infinity, ...[...el.children].map(bottomOf));
 }
 
-/** Sizes the page's last frame; true when it is still waiting to be hydrated. */
-function fit(main: HTMLElement, force: boolean): boolean {
+/** Sizes the page's last frame; true when it is still waiting to be hydrated. `watch` is given each block from the
+ *  frame up to <main>: a block above the frame growing or shrinking (a strip wrapping onto two lines while a paper
+ *  is docked beside, a tab's own bar) moves the frame's top while <main>, stretched to the window, keeps its size. */
+function fit(main: HTMLElement, force: boolean, watch: (el: Element) => void): boolean {
   const frames = [...main.querySelectorAll<HTMLElement>(FRAME)];
   const last = frames.findLast((el) => el.offsetParent !== null && !/(^|\s|:)!?max-h-/.test(el.className) && !scrollsInside(el, main));
   if (last && !force && !hydrated(last)) return true;
+  for (let p: Element | null = last ?? null; p && p !== main; p = p.parentElement) watch(p);
+  for (const c of main.children) watch(c);
   const clear = () => { for (const el of frames) if (el !== last) el.style.removeProperty("--fill-h"); };
   if (!last) {
     clear();
@@ -94,7 +98,7 @@ export function TableFill() {
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        if (!fit(main, force)) retries = 0;
+        if (!fit(main, force, watch)) retries = 0;
         // hydrating changes nothing the observers below would see
         else if (!retry && retries < RETRIES) {
           retries++;
@@ -107,6 +111,9 @@ export function TableFill() {
     // a table coming or going and the window resizing all move the room left
     const resize = new ResizeObserver(schedule);
     resize.observe(main);
+    // the blocks around the frame (observing one twice changes nothing; a block gone is dropped by the browser)
+    const watched = new WeakSet<Element>();
+    function watch(el: Element) { if (!watched.has(el)) { watched.add(el); resize.observe(el); } }
     const mutate = new MutationObserver((records) => { if (movesTables(records)) schedule(); });
     mutate.observe(main, { childList: true, subtree: true });
     window.addEventListener("resize", schedule);
