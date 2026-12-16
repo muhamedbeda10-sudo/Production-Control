@@ -52,7 +52,6 @@ vi.mock("@/lib/server/uploads", () => ({ storePaper: async (...a: unknown[]) => 
 vi.mock("@/lib/server/partsMap", () => ({
   NOT_LOADED: "not loaded",
   mapLineOf: async () => h.mapLine,
-  partsMapGaps: async () => null,
   partsMapView: async () => null,
   reviewMapChange: async () => h.mapReview,
   saveMapChange: async (...a: unknown[]) => { h.mapSaved.push(a); return { ok: true }; },

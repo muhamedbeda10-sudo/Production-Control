@@ -1,5 +1,5 @@
 import "server-only";
-import { mapLineOf, partsMapGaps, partsMapView, reviewMapChange, saveMapChange, NOT_LOADED } from "@/lib/server/partsMap";
+import { mapLineOf, partsMapView, reviewMapChange, saveMapChange, NOT_LOADED } from "@/lib/server/partsMap";
 import { bomPartsCheck } from "@/lib/server/bomPartsCheck";
 import { countByKind } from "@/lib/tracking/bomPartsCheck";
 import { libraryRowOf, libraryView, reviewLibraryChange, saveLibraryChange } from "@/lib/server/planLibrary";
@@ -8,6 +8,7 @@ import { UserError } from "@/lib/server/errors";
 import { LIB_TABLES, groupOf, libTable, type LibTableId } from "@/lib/domain/planLibrary";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { partsMapHref } from "@/lib/domain/links";
+import { gapsHref } from "@/lib/domain/gaps";
 import type { MapLineFields, PartsMapChange } from "@/lib/tracking/partsMap";
 import { partsMapChangeSchema } from "@/lib/schemas/partsMap";
 import { libraryChangeSchema } from "@/lib/schemas/planLibrary";
@@ -35,13 +36,14 @@ const lineWords = (f: MapLineFields) => `${f.component} #${f.partNo ?? "—"} ${
 
 const getPartsMap: ReadTool<{ line: ProductLine; model?: string; missing?: boolean }> = {
   kind: "read", name: "get_parts_map", title: "Reading the parts maps", access: "partsMap.edit", cacheable: true,
-  description: "A line's parts maps, as Admin › Planning library › Parts maps shows them: the maps (a TR BoM each; USS, PSS for LV; MB) with their live lines and orders, and the lines of one map — each line's id, component, part #, name, pieces a unit, key part, bent, its drawings (TR, typed names) and voided or not — with the line's parts list. missing: true lists instead the TR BoMs of the plan with no map (and their orders). Read it before propose_parts_map_change.",
-  schema: { type: "object", additionalProperties: false, required: ["line"], properties: { line: LINE, model: TEXT("The map: a TR BoM, or USS / PSS / MB. Left out: the list of maps and the first one's lines."), missing: { type: "boolean", description: "TR only: the plan's BoMs with no parts map." } } },
+  description: "A line's parts maps, as Admin › Planning library › Parts maps shows them: the maps (a TR BoM each; USS, PSS for LV; MB) with their live lines and orders, and the lines of one map — each line's id, component, part #, name, pieces a unit, key part, bent, its drawings (TR, typed names) and voided or not — with the line's parts list. missing: true lists instead the active TR BoMs with no map, as Planning library › Gaps › Map gaps does (a BoM whose orders are all closed needs none). Read it before propose_parts_map_change.",
+  schema: { type: "object", additionalProperties: false, required: ["line"], properties: { line: LINE, model: TEXT("The map: a TR BoM, or USS / PSS / MB. Left out: the list of maps and the first one's lines."), missing: { type: "boolean", description: "TR only: the active BoMs with no parts map (Gaps › Map gaps)." } } },
   run: guarded(async (i, ctx) => {
     if (!userCan(ctx.user, "partsMap.edit", i.missing ? "TR" : i.line)) return { ok: false, text: forbiddenText("partsMap.edit") };
     if (i.missing) {
-      const g = await partsMapGaps();
-      return g ? json({ bomsWithNoMap: capped(g.boms, (b) => b) }) : { ok: false, text: NOT_LOADED };
+      // the one list of BoMs with no map: Gaps › Map gaps' check (#1054)
+      const g = await bomPartsCheck("TR");
+      return g ? json({ bomsChecked: g.boms, bomsWithNoMap: g.issues.filter((x) => x.kind === "noMap").map((x) => x.map) }, [{ label: "Map gaps", href: gapsHref("maps", "TR") }]) : { ok: false, text: NOT_LOADED };
     }
     const v = await partsMapView(i.line, i.model ?? null);
     if (!v) return { ok: false, text: NOT_LOADED };
