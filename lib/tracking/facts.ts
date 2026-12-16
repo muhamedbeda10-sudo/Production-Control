@@ -39,6 +39,8 @@ export interface DayFacts { stages: StageFact[]; parts: PartFact[]; papers: Pape
 
 /** The shift a fact of the report day counts: '' = Day + Night, else the shift's word (as the papers write it). */
 export type FactShiftWord = "" | "Day" | "Night";
+/** The facts' shift word of a screen's shift (full = Day + Night = ''). */
+export const FACT_SHIFT = { full: "", day: "Day", night: "Night" } as const satisfies Record<string, FactShiftWord>;
 /** The report day's headline of a shift (the Dashboard's day block): machines and Log rows, the engine's flags, the MTR
  *  of the day (no shift: the whole day in each), the workers. */
 export interface ShiftSummaryFact {

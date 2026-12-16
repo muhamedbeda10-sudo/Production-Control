@@ -12,6 +12,7 @@ import { delayedExtras, expectedPapers, stageWarnings } from "./paperChecks";
 import { dashMonths, dashView } from "./dashboard";
 import { managementReport } from "./managementReport";
 import { PARTS, reportParts } from "./aiReport";
+import { shiftFactsOf } from "./facts";
 import { movedMos } from "./recordingLog";
 import { isoOf } from "@/lib/domain/dates";
 import { SHIFTS } from "./days";
@@ -53,7 +54,7 @@ export function takeScreenLock(inp: TrackInputs): ScreenLock {
     put(d, "papers", expectedPapers(out));
     put(d, "delayed.extras", delayedExtras(out));
     for (const m of [null, ...dashMonths(out, ENG.monthsSort)]) put(d, `dashboard.${m ?? "day"}`, dashView(out, m));
-    put(d, "ai", reportParts(out, new Set(PARTS)));
+    put(d, "ai", reportParts(out, shiftFactsOf(out, "", inp.pmap), new Set(PARTS)));
     put(d, "management", managementReport(out));
     // the day's own papers as a review would add them: stage warnings and the moved MOs of the Log
     const before = ENG.computeAll({ ...run, log: inp.log.filter((_, i) => log[i].date !== d) });
