@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useHrefWith } from "@/components/useSetParam";
 import { LinePicker } from "@/components/LinePicker";
 import dynamic from "next/dynamic";
-import { FileText, History, Pencil, Plus, Trash2 } from "lucide-react";
+import { FileSpreadsheet, FileText, History, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button, IconButton, Note, Tabs, type TabItem } from "@/components/primitives";
 import { FilterBar, FilterSelect, SearchBox, useSavedFilter } from "@/components/FilterControls";
 import { ColTh, EmptyRow, TableFrame, useSheet } from "@/components/DataTable";
@@ -186,13 +186,13 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
         <table className="erp-table grid-lines log-table w-full border-collapse">
           <thead className="sticky top-0 z-10">
             <tr>
-              {/* a kept file (a form's PDF) right after the row's name, where the eye starts */}
-              {view.columns.map((c, i) => <Fragment key={c.header}><ColTh col={String(i)} name={c.header} />{i === 0 && spec.file && <th>PDF</th>}</Fragment>)}
+              {/* the kept files (a form's PDF and Excel copy) right after the row's name, where the eye starts */}
+              {view.columns.map((c, i) => <Fragment key={c.header}><ColTh col={String(i)} name={c.header} />{i === 0 && spec.files && <th>Files</th>}</Fragment>)}
               <th><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <EmptyRow span={view.columns.length + (spec.file ? 2 : 1)}>{view.rows.length ? "No row matches the search." : "No rows."}</EmptyRow>}
+            {rows.length === 0 && <EmptyRow span={view.columns.length + (spec.files ? 2 : 1)}>{view.rows.length ? "No row matches the search." : "No rows."}</EmptyRow>}
             {sheet.rows.map((r) => (
               <tr key={r.key}>
                 {r.cells.map((v, i) => (
@@ -200,10 +200,12 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
                     <td className={view.columns[i].kind === "text" ? "max-w-72 truncate" : "tabnum"} title={v.length > 40 ? v : undefined}>
                       {v || <span className="text-muted">—</span>}
                     </td>
-                    {i === 0 && spec.file && (
-                      <td className="text-center">
-                        {/* the printable form: the browser's PDF viewer prints or downloads it */}
-                        {r.file ? <a className="btn btn-ghost btn-sm" href={r.file.url} target="_blank" rel="noopener" title={`Open ${r.file.name} to print or download`}><FileText size={14} aria-hidden /> Open</a> : <span className="text-muted">—</span>}
+                    {i === 0 && spec.files && (
+                      <td className="text-center whitespace-nowrap">
+                        {/* the printable form (the browser's PDF viewer prints or downloads it) and its Excel copy */}
+                        {r.files?.length
+                          ? r.files.map((f) => <a key={f.label} className="btn btn-ghost btn-sm" href={f.url} target="_blank" rel="noopener" title={`Open ${f.name} to print or download`}>{f.label === "Excel" ? <FileSpreadsheet size={14} aria-hidden /> : <FileText size={14} aria-hidden />} {f.label}</a>)
+                          : <span className="text-muted">—</span>}
                       </td>
                     )}
                   </Fragment>
