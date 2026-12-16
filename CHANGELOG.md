@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Log › Machine output removed (#910, Beda 16-12: the Recorded rows hold it): its tab, page and screen; `/log/machines` opens Log › Recorded; the sums stay as the report source `machineOutput`. No figure changed.
 - Reports: a pivot takes up to 24 row fields (an old plan tab's order cells; #900, PR 911).
 - Log › Recorded, a row's Fix (#904): every field is the app's one dropdown, sorted with its search box (no browser list): Part lists the row's BoM's parts (its parts map) first, then the rest of its line's; MO the open orders of the row's line first, each with its FG · BOM, and picking one fills its FG and BOM; FG, BOM, machine, stage, shift alike. A row fixed in the app is highlighted whole (warn tint) instead of the pencil mark. No figure changed.
 

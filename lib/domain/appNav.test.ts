@@ -22,7 +22,7 @@ describe("appNav: the approved map (spec #103)", () => {
 
   it("keeps what were menu entries as views of a page", () => {
     const views = (label: string) => appNav(owner, at("/tracker")).flatMap((s) => s.pages).find((p) => p.label === label)!.views.map((v) => v.label);
-    // Beda 15-12: Closing and Machine output are screens of the Log's views, switched on the screen (ENTRY_FACES);
+    // Beda 15-12: Closing's two screens are of the Log's views, switched on the screen (ENTRY_FACES);
     // the Shifts page's two views are two entries of the Log
     expect(views("Log")).toEqual(["Recorded", "Attendance", "Machine stops", "Closing", "MTR", "Data quality"]);
     // two entries (Beda 15-12: no stacked tab rows): the parts maps + gaps, and the factory settings
@@ -49,7 +49,7 @@ describe("appNav: what an account may open", () => {
   });
 
   it("leaves out a screen switched off, and a page opens on the view that is left", () => {
-    const nav = appNav({ ...owner, canSee: hiding("/closeout", "/trace", "/log", "/log/machines", "/shifts") }, at("/tracker"));
+    const nav = appNav({ ...owner, canSee: hiding("/closeout", "/trace", "/log", "/shifts") }, at("/tracker"));
     const tracking = nav.find((s) => s.id === "tracking")!;
     expect(tracking.pages.map((p) => p.label)).toEqual(["Reports", "Plan Tracker", "Closing"]);
     expect(tracking.pages[2]).toMatchObject({ href: "/dashboards/closeout", views: [] });
@@ -84,7 +84,6 @@ describe("navHere: the section, page and view of an address", () => {
     expect(here(at("/dashboards/closeout"))).toEqual(["tracking", "Log", "Closing"]);
     expect(here(at("/closeout"))).toEqual(["tracking", "Log", "Closing"]);
     expect(here(at("/log"))).toEqual(["tracking", "Log", "Recorded"]);
-    expect(here(at("/log/machines"))).toEqual(["tracking", "Log", "Recorded"]);
     expect(here(at("/log/mtr"))).toEqual(["tracking", "Log", "MTR"]);
     expect(here(at("/log/quality"))).toEqual(["tracking", "Log", "Data quality"]);
     // Trace opens from the Plan Tracker and lights it (no entry of its own, Beda 15-12)
@@ -125,7 +124,7 @@ describe("navSearchPages: every page and view by a name of its own", () => {
   it("finds what the menu no longer lists", () => {
     expect(hrefOf("Machine stops")).toBe("/shifts?view=downtime");
     expect(hrefOf("Closed dashboard")).toBe("/dashboards/closeout");
-    expect(hrefOf("Machine output")).toBe("/log/machines");
+    expect(hrefOf("Machine output")).toBeUndefined(); // left the app: the Recorded rows hold it (Beda 16-12, #910)
     expect(hrefOf("Assembly readiness")).toBeUndefined(); // left the app: the Plan Tracker's statuses (Beda 15-12)
     expect(hrefOf("Trace")).toBe("/trace");
     expect(hrefOf("Feature flags")).toBeUndefined(); // left the app (Beda 15-12)
