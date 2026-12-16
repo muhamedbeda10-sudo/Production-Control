@@ -4,7 +4,16 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon 24, Riyadh (dev `9d63cfa`: Delayed MOs in Beda's layout #1083)
+
+Deploy notes: no migration. No figure changed (the engine keeps a side detail outside the locks; new report source). After the deploy: Production report definition by API (Delayed MOs a row per BoM, components side by side).
+
 - Delayed MOs in Beda's layout (#1083, Beda 16-12): report source `delayedBoms` (`lib/tracking/delayedBoms.ts`, no figure of its own): per line x status x BoM, each component (a transformer's TN / TC / CB / CF, LV / MB their own) with its earliest due day, most days late, units left and the stage it waits at (a transformer's Delivery = MTR), the BoM's delay notes; the engine keeps each transformer order's components as the weekly sheet in force dates them beside its result (`weekCompsOf`, outside the locks); a pivot's `nest` puts each column value's values side by side (a component's Due / Late / QTY / Waiting on), each in its own format.
+
+## 2026-12-16 afternoon 23, Riyadh (master `b8cb137`, dev `f083a30`: Delayed MOs a row per BoM with what holds it #1078)
+
+Deploy notes: no migration. No figure changed (new report source fields only).
+
 - Report source `orders` (#1078, Beda 16-12): `waitingOn` = what holds the MO, each component not done at its first stage with units left, grouped by stage ("Painting: Mono Box 0/18 · Cable Box 10/18"), one rule `moWaitsOn` in `lib/domain/rules/stageWaits.ts`; `bom` and `bomWaitingOn` (the same over the BoM's MOs of the same status, pooled) so the Delayed MOs page can be a row per BoM.
 
 ## 2026-12-16 afternoon 22, Riyadh (master `064a951`, dev `82e202b`: Setup › Forms opened inside the app #1076)
