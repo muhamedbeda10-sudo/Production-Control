@@ -77,7 +77,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
       <PrintHeader title={`${report.title} — ${scope}`} stamped />
       <PageHead title="Reports" actions={<>
         {args.importedAt && <span className="text-xs text-muted max-md:hidden" title="When the data last changed">Updated {formatDateTime(args.importedAt)}</span>}
-        <ReportActions excelHref={`/api/reports/run/${slug}${query.size ? `?${query}` : ""}`}
+        <ReportActions excelHref={`/api/reports/run/${slug}${query.size ? `?${query}` : ""}`} previewHref={`/reports/${slug}/excel${query.size ? `?${query}` : ""}`}
           scope={((s) => [s.scope, ...s.filters].join(" · "))(scopeOf(args, offers.includes("period")))}
           pages={spec.pages.map((p) => p.title)} page={page.title} />
       </>}>

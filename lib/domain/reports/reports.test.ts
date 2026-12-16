@@ -44,6 +44,14 @@ describe("ADR 0107: the check lets only the catalogue's names through", () => {
     expect(checkSlug("production-report")).toBeNull();
     expect(checkSlug("Production")).not.toBeNull();
     expect(checkSlug("../x")).not.toBeNull();
+    expect(checkSlug("catalog")).toMatch(/Reports' own/); // #953: /reports/catalog
+  });
+
+  it("#953: the catalog's card is kept in the definition: purpose, audience, kind", () => {
+    const c = checkReportSpec(spec([{ kind: "text", text: "Hi" }], { about: "The day's output", audience: " Management ", kind: "send" }));
+    expect(c.ok && [c.spec.about, c.spec.audience, c.spec.kind]).toEqual(["The day's output", "Management", "send"]);
+    const bad = checkReportSpec(spec([{ kind: "text", text: "Hi" }], { kind: "email", audience: 3 }));
+    expect(bad.ok ? [] : bad.errors.join("\n")).toMatch(/kind[\s\S]*audience|audience[\s\S]*kind/);
   });
 });
 

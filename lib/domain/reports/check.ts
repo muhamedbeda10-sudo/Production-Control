@@ -10,7 +10,7 @@ import { badParams, isLinkTarget, LINK_TARGETS } from "./links";
 import { specFor } from "./output";
 import { sourceOf } from "./sources";
 import {
-  ACCENTS, AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, ICON_SETS, OUTPUTS, PERIOD_DEFAULTS, REPORT_LIMITS as L, REPORT_SPEC_V, RULE_KINDS, SCHEDULE_EVERY, SEND_TO, SLUG_RE, TILE_ICONS, TONES, WEEKDAYS,
+  ACCENTS, AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, ICON_SETS, OUTPUTS, PERIOD_DEFAULTS, REPORT_KINDS, REPORT_LIMITS as L, REPORT_SPEC_V, RESERVED_SLUGS, RULE_KINDS, SCHEDULE_EVERY, SEND_TO, SLUG_RE, TILE_ICONS, TONES, WEEKDAYS,
   type Block, type FilterKind, type PresetSpec, type ScheduleSpec, type CellRule, type ColumnSpec, type Condition, type FilterSpec, type LinkSpec, type Measure, type PageSpec, type Query, type ReportLook, type ReportSpec, type SectionSpec, type SheetSpec, type ExcelNav, type PrintSpec, type VariantSpec, PAPERS, OPEN_CELLS, DATE_FORMATS,
 } from "./spec";
 import { slotsOf } from "./template";
@@ -647,10 +647,12 @@ export function checkReportSpec(raw: unknown): CheckResult {
   }
 
   // ---- the definition
-  unknownKeys(raw, "definition", ["v", "title", "about", "look", "excelNav", "variants", "filters", "pages", "presets", "schedules"]);
+  unknownKeys(raw, "definition", ["v", "title", "about", "audience", "kind", "look", "excelNav", "variants", "filters", "pages", "presets", "schedules"]);
   if (raw.v !== REPORT_SPEC_V) err("v", `must be ${REPORT_SPEC_V}`);
   const title = text(raw.title, "title", L.title, true) ?? "";
   const about = text(raw.about, "about", L.text);
+  const audience = text(raw.audience, "audience", L.title * 2);
+  const kind = oneOf(raw.kind, REPORT_KINDS, "kind");
   const look = lookOf(raw.look), excelNav = navOf(raw.excelNav);
   const kinds = new Set<string>(), params = new Set<string>();
   const filters = list(raw.filters, "filters", FILTER_KINDS.length + 5).flatMap((f, i): FilterSpec[] => {
@@ -790,11 +792,12 @@ export function checkReportSpec(raw: unknown): CheckResult {
   });
   // a day source on a period report reads its last day; a period source on a day report its one day (or its window)
   if (errors.length) return { ok: false, errors };
-  return { ok: true, spec: { v: REPORT_SPEC_V, title, ...(about ? { about } : {}), ...(look ? { look } : {}), ...(excelNav ? { excelNav } : {}), ...(variants.length ? { variants } : {}), filters, pages, ...(presets.length ? { presets } : {}), ...(schedules.length ? { schedules } : {}) } };
+  return { ok: true, spec: { v: REPORT_SPEC_V, title, ...(about ? { about } : {}), ...(audience?.trim() ? { audience: audience.trim() } : {}), ...(kind ? { kind } : {}), ...(look ? { look } : {}), ...(excelNav ? { excelNav } : {}), ...(variants.length ? { variants } : {}), filters, pages, ...(presets.length ? { presets } : {}), ...(schedules.length ? { schedules } : {}) } };
 }
 
 /** A report's address word and title as the API hands them in. */
 export function checkSlug(slug: unknown): string | null {
   if (typeof slug !== "string" || !SLUG_RE.test(slug)) return "The report's word is 2–40 lower-case letters, digits or -, e.g. production-report.";
+  if (RESERVED_SLUGS.includes(slug)) return `"${slug}" is a screen of Reports' own: name the report another word.`;
   return null;
 }
