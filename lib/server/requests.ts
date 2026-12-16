@@ -8,8 +8,9 @@ import { reportFor, type RecordedFile } from "@/lib/server/tracking";
 import { isoOf, parseISODate, toISODate } from "@/lib/domain/dates";
 import { linesOf, refsOf } from "@/lib/domain/requests";
 import type { ProductLine } from "@/lib/domain/lines";
-import { orderStates, type OrderState } from "@/lib/tracking/managementReport";
-import { draftReply, itemsCounts, itemsSummary, requestItems, type ItemCounts, type RequestItem } from "@/lib/tracking/requests";
+import { orderStates } from "@/lib/tracking/managementReport";
+import { orderPartsOf } from "@/lib/tracking/engine";
+import { draftReply, itemsCounts, itemsSummary, requestItems, requestOrdersOf, type ItemCounts, type RequestItem, type RequestOrder } from "@/lib/tracking/requests";
 import type { RequestInput } from "@/lib/schemas/requests";
 
 // Requests (#998, Beda 16-12): what management asks of Beda, kept one row each (Request), with the state now of the
@@ -51,7 +52,7 @@ export interface RequestView {
 export const filesOfRequest = (r: Pick<Request, "files">): RecordedFile[] => filesOf(r.files);
 const filesOf = (v: unknown): RecordedFile[] => (Array.isArray(v) ? v.filter((f): f is RecordedFile => !!f && typeof f === "object" && typeof (f as RecordedFile).name === "string") : []);
 
-function viewOf(r: Request, orders: readonly OrderState[], asOf: string | null): RequestView {
+function viewOf(r: Request, orders: readonly RequestOrder[], asOf: string | null): RequestView {
   const items = requestItems(r.refs, orders);
   return {
     id: r.id, received: toISODate(r.received), fromName: r.fromName, subject: r.subject, ask: r.ask, kind: r.kind, priority: r.priority,
@@ -62,10 +63,10 @@ function viewOf(r: Request, orders: readonly OrderState[], asOf: string | null):
 }
 
 /** The orders of the plans now (the newest recorded day's whole-day run) and its day; none while nothing is recorded. */
-async function ordersNow(): Promise<{ orders: OrderState[]; asOf: string | null }> {
+async function ordersNow(): Promise<{ orders: RequestOrder[]; asOf: string | null }> {
   const rep = await reportFor(null, "full");
   if (!rep?.out.result) return { orders: [], asOf: null };
-  return { orders: orderStates(rep.out), asOf: rep.rd !== null ? isoOf(rep.rd) : null };
+  return { orders: requestOrdersOf(orderStates(rep.out), orderPartsOf(rep.out)), asOf: rep.rd !== null ? isoOf(rep.rd) : null };
 }
 
 /** Every request, newest first, with its numbers' state now and its draft reply; `ids` narrows them. */
