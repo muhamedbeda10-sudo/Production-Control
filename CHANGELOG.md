@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Shift figures from the facts (#1104, ADR 0119): each recorded day's facts now hold its shifts too (`FactShift`, `FactShiftStage`, `FactDept`, `FactMachine`, `FactRecord`, `FactAttendance`; shift '' = Day + Night with the day's run, Day / Night a run of each, the newest 7 days kept current, an older day built when asked; `FactDay.shiftVer`), and every report source reads a shift's figures from them: Daily Report departments, Machine Logs, their records, the attendance, the day block (`shiftStages`, `shiftRun`), and `moStages` / `moParts` / `planLines`' Today off `FactStage` / `FactPart`; the to-date sources read the whole day's run. No report source runs the engine for one shift any more. No figure changed (15 sources x 3 days x 3 shifts x 2 plan months, 154,524 rows, equal before and after on the 09-12 inputs). Deploy note: migration `facts_shift` (add-only, 6 tables + 1 column, granted to `ai_reader`).
+
 ## 2026-12-16 afternoon 27, Riyadh (master `e23c229`, dev `7bd1d4b1`: Excel Shift cell, no filter arrows, Delayed MOs look #1099)
 
 Deploy notes: no migration. No figure changed. After the deploy: Production report definition v16 by API (excelNav.shift, Delayed MOs colours).

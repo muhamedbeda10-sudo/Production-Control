@@ -38,7 +38,7 @@ export function viewedTableIn(sql: string): string | null {
 }
 
 /** The facts (#974, ADR 0119): the engine's figures stored per recorded day. */
-export const FACT_TABLES = ["FactDay", "FactStage", "FactPart", "FactPaper"] as const;
+export const FACT_TABLES = ["FactDay", "FactStage", "FactPart", "FactPaper", "FactShift", "FactShiftStage", "FactDept", "FactMachine", "FactRecord", "FactAttendance"] as const;
 
 /** The tables behind a screen the owner can hide from someone. A person who
  *  does not see the screen is not read its data by the assistant either.
@@ -47,7 +47,7 @@ export const FACT_TABLES = ["FactDay", "FactStage", "FactPart", "FactPaper"] as 
 export const AI_TAB_TABLES: Record<string, readonly string[]> = {
   closeout: ["CloseoutEntry", "CloseoutNote", "ClosingCutover", "ClosingCutoverRun"],
   // the machine stops are recorded there; the attendance (TrackRow, tab att) since 09-12
-  shifts: ["MachineDowntime", "TrackRow"],
+  shifts: ["MachineDowntime", "TrackRow", "FactAttendance", "FactShift"],
   // TrackRow holds every recorded input in one table (the Log, the attendance, the TX plans, the MTR): it is closed
   // to SQL whole as soon as one screen whose data is in it is hidden — get_production_report and get_orders read
   // what the person's screens show instead
