@@ -4,11 +4,18 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Deploy notes: one migration (`20270112170000_stop_papers`: links the six stops recorded before #969 to their papers by file name, data only). No figure changed.
+Deploy notes: one migration (`20270112180000_stop_papers`: links the six stops recorded before #969 to their papers by file name, data only). No figure changed.
 
 - Attendance per paper (#977, ADR 0120, Beda 16-12): each paper keeps its own attendance rows, a department shift is their sum; a second paper adds up (only a figure typed on Shifts is replaced); the paper's attendance on the Log shows all its columns and is edited in place (double click, menu Edit / Void / Put back / History; `propose_log_fix` takes attendance rows too).
 - The Log = plain record rows (#977, Beda's rule 16-12): Log › Attendance lists every attendance row of the day (no department summary, 30-day strip or Day + Night summary); the Recorded strip became a "Show" filter (needs a look / fixed / voided); Machine stops without the lost-time line and cause badges, each stop with a Paper column and a click opens its paper; MTR without the Allocation / Reconciliation views (still the report source `mtrAlloc`); Data quality without Overview. Summaries live in Reports and the Dashboard.
 - Log colours (#977): picked rows blue with a bar, the paper's rows green, edited violet, needs a look amber, voided red; the open paper's blocks framed apart from the Log's rows.
+- The Dashboard and the Production report's first page open at once after a change of the data (#976): the trend's made per line and the delivery KPIs' finished per MO come from one run of each past day (they ran the same day twice), made in the background right after every change, newest days first. No figure changed.
+
+## 2026-12-16 afternoon 2, Riyadh (master `bb79bca`, dev `10fb1a7`: the facts, the engine's figures stored per day #974)
+
+Deploy notes: one migration (`20270112170000_facts`: four new tables, add-only, granted to `ai_reader`); the facts of the recorded days are built in the background about 15 s after the start. No figure changed.
+
+- The facts (#974, ADR 0119): each recorded day's engine figures are stored as rows (`FactStage`, `FactPart`, `FactPaper`, `FactDay`), rebuilt in the background after every write and before a report reads a stale day; report sources `factStages`, `factParts`, `factPapers` (a period in one read) and `query_database` read them, so a new breakdown is a definition or a query with no release and the same numbers as the app. Migration `20270112170000_facts` is add-only.
 
 ## 2026-12-16 afternoon, Riyadh (master `5c9c3ee`, dev `54aee14`: machine stops shown with their paper on the Log #969, Reports' Excel preview removed #966)
 
