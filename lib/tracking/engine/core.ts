@@ -9,7 +9,7 @@ import { LVP, MBP, PLAN, STAGES, STAGES4, isWStep, type Line } from "./layout";
 import { LOG_COLS, inputRecords } from "./inputs/tables";
 import { mtrCounted, mtrSupplyOf, soiBomsOf } from "./mtr";
 import { ek, fgBomS, onLine, pctTxt, stack } from "./report/format";
-import type { OrderStage, Order, OrderParts, MtrReview, WeekCompDue, TrackInputs, Sums, CalcNum, PlanLinks, MonthScope, DashRaw, ReportDay, LogView, LineFigures, DashBlock, DashLine } from "./types";
+import type { ClosedNoPaper, OrderStage, Order, OrderParts, MtrReview, WeekCompDue, TrackInputs, Sums, CalcNum, PlanLinks, MonthScope, DashRaw, ReportDay, LogView, LineFigures, DashBlock, DashLine } from "./types";
 import { machineLogsReport } from "./report/machineLogs";
 import { dashLayoutReport } from "./report/dashLayout";
 import { weeklyPlanOf } from "./weeklyPlan";
@@ -32,6 +32,7 @@ import { attReport, attendanceOf } from "./report/att";
 import { trackingResultOf, type DashScope, type DashToday, type DeptCell, type ProductionReportFigures } from "./result";
 import { delayedReport } from "./report/delayed";
 import { gapsReport } from "./report/gaps";
+import { closedListOf } from "./report/closedNoPaper";
 import { sourcesReport } from "./report/sources";
 import { mtrReport } from "./report/mtrTab";
 
@@ -58,7 +59,7 @@ function computeAll(inp: TrackInputs) {
   const mtr = mtrCounted(I.mtr, mtrItems, soiBomsOf(orders).soiBoms); // the MTR lines in component units, the one reading every count uses (ADR 0108)
   const { mtrPre, mtrPreM, mtrBefore, mtrTo, mtrMax, REV_FROM, soiBoms, bomName, mtrRev, mtrUnmapped, mtrAccessory, mtrPaired } = mtrSupplyOf({ ...day, I, MS, mtr, orders });
   const { txDone, minifs, calcByKey, compAch, pendO, placedRow, logPlaced, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver, mtrOverTo } = stageFiguresOf({ ...logView, PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, routing, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU });
-  const { dayLoose, pcsDone, pcsGot } = piecesDoneOf({ ...day, bucketState, byZ, cumThrough, cumWin, legKey, pBucketList, pBuckets, routeOf, wholeU });
+  const { dayLoose, nkClosed, pcsDone, pcsGot } = piecesDoneOf({ ...day, bucketState, byZ, cumThrough, cumWin, legKey, pBucketList, pBuckets, routeOf, wholeU });
   const { txStatus, planOut } = planCellsOf({ calc, inp, naCells });
   const { mof, mofOut } = orderFiguresOf({ I, calcByKey, minifs, orders, txDone, txStatus });
   const { wkCur, wkCurStart, WCOMP, weekComps } = weeklyPlanOf({ ...day, I, calcByKey, compAch, minifs, mof, mofOut, orders, target, weekend });
@@ -295,7 +296,8 @@ function computeAll(inp: TrackInputs) {
   };
   // each Log row as the engine read it (#974, the paper facts): its stage (a meter box's Pressing = Bending) and its pieces
   const logRows: LogRowRead[] = log.map(function (r, i) { return { stage: str(logX[i].stage), pieces: isNum(r.qty) ? paperPieces(N(r.qty), logX[i].partNos) : 0 }; });
-  const details: RunDetails = { figures: calc.map(traceFigureOf), parts: orderParts(), pieceRows, mtr: mtrDetails, logRows, weekComps };
+  const closed = closedListOf({ ...day, SHF, rollGrp, placedRow, routing, fgBom, log, logX, pmap, planOut, partStages, legName, nkClosed }, result.plans.TX);
+  const details: RunDetails = { figures: calc.map(traceFigureOf), parts: orderParts(), pieceRows, mtr: mtrDetails, logRows, weekComps, closed };
   Object.defineProperty(out, DETAILS, { value: details });
   return out;
 }
@@ -320,7 +322,7 @@ export interface MtrDetails {
 }
 /** A Log row as the run read it (#974): the stage it counts at and its pieces (qty x the Parts # it names). */
 export interface LogRowRead { stage: string; pieces: number }
-interface RunDetails { figures: TraceFigure[]; parts: OrderParts[]; pieceRows: PieceSource[]; mtr: MtrDetails; logRows: LogRowRead[]; weekComps: WeekCompDue[] }
+interface RunDetails { figures: TraceFigure[]; parts: OrderParts[]; pieceRows: PieceSource[]; mtr: MtrDetails; logRows: LogRowRead[]; weekComps: WeekCompDue[]; closed: ClosedNoPaper[] }
 function detailsOf(out: object) {
   return (out as { [DETAILS]?: RunDetails })[DETAILS];
 }
@@ -338,6 +340,11 @@ function logRowsOf(out: object): readonly LogRowRead[] {
 /** Every MO's components, stages and parts to date for the Parts window. */
 function orderPartsOf(out: object): readonly OrderParts[] {
   return detailsOf(out)?.parts ?? [];
+}
+
+/** What a later stage or the MTR closed with its own papers short (the closed list, report/closedNoPaper.ts). */
+function closedNoPaperOf(out: object): readonly ClosedNoPaper[] {
+  return detailsOf(out)?.closed ?? [];
 }
 
 /** The run's MTR supply (brief phase 6); null for an object that is not a run. */
@@ -361,4 +368,4 @@ function logDays(inp: { log?: Grid }, today?: number, max?: number) {
   return Object.keys(seen).map(Number).sort(function (a, b) { return b - a; }).slice(0, max || 1e9);
 }
 
-export { computeAll, logDays, logRowsOf, mtrDetailsOf, orderPartsOf, traceFiguresOf, weekCompsOf, VER };
+export { closedNoPaperOf, computeAll, logDays, logRowsOf, mtrDetailsOf, orderPartsOf, traceFiguresOf, weekCompsOf, VER };

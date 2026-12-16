@@ -90,6 +90,11 @@ A shift paper from the floor (production per machine, or attendance), photograph
 _Avoid_: sheet, form (the printed blank is the form)
 _Arabic_: الورقة
 
+**Closed without papers**:
+An MO's stage (or a part that is not key) counted done because a later stage or the MTR shows it done, while its own **Papers** show less since tracking started: the papers its department still owes (report "Closed without papers", #1115). Not a figure of its own: the floors of the roll-back, listed.
+_Avoid_: below a later stage (the old Data quality list), stage order
+_Arabic_: اتقفل من غير ورق
+
 **Facts**:
 The engine's own figures of each recorded day stored as rows (an MO's stages, its parts' pieces, each paper row and what counted of it), rebuilt whenever the inputs change: what a report or a query reads so its numbers are the app's, never a rule of their own (ADR 0119).
 _Avoid_: fact table (alone), snapshot, cache

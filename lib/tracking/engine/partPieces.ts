@@ -93,6 +93,16 @@ export function piecesDoneOf(ctx: PiecesDoneOfDeps) {
     if (isNK(map, n)) return Math.min(Math.max(nkFull(c, END) * p + (nkCut(END)[lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part) + '|' + n] || 0), closedUnits(c, END) * p), need);
     return Math.min(units * p + (loose || 0), need);
   }
+  // The closed list (closedNoPaper.ts): a not-key part's pieces on papers against what the units a later stage closed need,
+  // through the report day, less what was so at the opening (no paper before tracking). Output only.
+  function nkClosed(c: OrderStage, map: PartsMap, n: number): { papers: number; counted: number; short: number } | null {
+    if (!rdNum || !c.closedLater || !map[n] || !isNK(map, n)) return null;
+    const p = map[n].pcs, need = c.qty * p, END = RD * 2 + 1;
+    const papers = Math.min(nkFull(c, END) * p + (nkCut(END)[lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part) + '|' + n] || 0), need);
+    const counted = Math.min(c.closedLater.pcsDayEnd * p, need), atOpening = Math.max(0, Math.min(c.closedLater.pcsOpening, c.qty) - N(c.opening)) * p;
+    const short = Math.max(0, counted - papers - atOpening);
+    return short > 0 ? { papers, counted, short } : null;
+  }
   function pcsGot(END: number, F: CalcNum) {
     const got: Record<string, PcsGot> = {};
     pBucketList.forEach(function (bk) {
@@ -114,7 +124,7 @@ export function piecesDoneOf(ctx: PiecesDoneOfDeps) {
     });
     return got;
   }
-  return { dayLoose, pcsDone, pcsGot };
+  return { dayLoose, nkClosed, pcsDone, pcsGot };
 }
 
 export interface DayPiecesOfDeps extends ReportDay, LogView {

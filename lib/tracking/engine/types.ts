@@ -76,7 +76,9 @@ export interface OrderStage {
   closedLater?: ClosedUnits;
 }
 /** Units of an MO stage closed by a later stage, through the report day and to date (#797). */
-export interface ClosedUnits { pcsDayEnd: number; pcsToDate: number }
+export interface ClosedUnits { pcsDayEnd: number; pcsToDate: number;
+  /** At the opening (before tracking): what the closed list leaves out (closedNoPaper.ts). */
+  pcsOpening: number }
 /** The 'pieces done' fields every floor rule applies to. */
 export type DoneField = "pcsOpening" | "pcsDayStart" | "pcsDayShift" | "pcsDayEnd" | "pcsToDate" | "pcsDayShiftInclParts" | "pcsDayEndInclParts" | "pcsDayShiftRec" | "pcsDayEndRec" | "pcsMonthStart" | "pcsDayStartPreMtr" | "pcsDayEndPreMtr" | "mtrOnlyOpening" | "mtrOnlyDayEnd";
 
@@ -200,6 +202,19 @@ export interface NoAttendance { dept: string; shift: string; from: string }
 /** Paper gaps by name (whole-day runs only; empty under a shift): the expected papers, the stages recorded below a later
  *  one, the department shifts with production and no attendance sheet, and the two report sections the Delayed MOs view
  *  adds (supplied with no painting record, recorded below). */
+/** A stage of an MO component (or a part that is not key: pieces) counted done because a later stage or the MTR closed
+ *  it while its own papers show less (#797's floors, ADR 0025): the papers missing, open since tracking started, through
+ *  the report day (whole-day runs only). Output only: no figure reads it (report source `closedNoPaper`). */
+export interface ClosedNoPaper {
+  line: Line; lineLabel: string; orderKey: string; mo: string; fgBom: string; component: string;
+  /** The part (a not-key part's row): its Parts # and name; null / '' on a component's row. */
+  partsNo: number | null; part: string;
+  stage: string; dept: string; unit: "units" | "pcs";
+  /** On its own papers, counted (the floor), the papers missing since tracking started (> 0), what the report day added. */
+  papers: number; counted: number; short: number; newOnDay: number | "";
+  /** The later stage that closed it ('MTR' = the supply), what is recorded there, the first day it was recorded there on this MO. */
+  closedBy: string; closedByQty: number | ""; since: number | "";
+}
 export interface PaperGaps { expected: ExpectedPaper[]; below: StageBelow[]; noAttendance: NoAttendance[]; supplied: Grid; belowRows: Grid }
 /** The Pieces tab: MOs with pieces that do not make a whole unit yet, and where each block starts (links). */
 export interface PiecesView { top: string; rows: Grid; raw: { mos: number; loose: number; left: number }; at: Record<string, number> }

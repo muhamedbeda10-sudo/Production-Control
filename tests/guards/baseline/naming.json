@@ -1,6 +1,9 @@
 {
   "bad sheet": {},
   "balanced nest": {},
+  "below a later stage": {
+    "lib/tracking/aiReport.ts": 1
+  },
   "brought-forward units": {},
   "cached report": {},
   "carry-over": {},
@@ -118,6 +121,9 @@
   "smart plan": {},
   "split by order": {},
   "split by sheets": {},
+  "stage order": {
+    "lib/server/ai/guides/records.ts": 1
+  },
   "style sheet": {},
   "sub-assembly": {},
   "supply sheet": {},

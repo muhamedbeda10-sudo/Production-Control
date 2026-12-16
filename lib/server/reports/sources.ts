@@ -7,7 +7,7 @@ import { DOWNTIME_REASONS, stopsPareto } from "@/lib/domain/downtime";
 import { LINE_LABEL, PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import type { SourceId } from "@/lib/domain/reports/sources";
 import type { Row } from "@/lib/domain/reports/template";
-import { ENG, orderPartsOf, weekCompsOf } from "@/lib/tracking/engine";
+import { ENG, closedNoPaperOf, orderPartsOf, weekCompsOf } from "@/lib/tracking/engine";
 import { delayedBomRows } from "@/lib/tracking/delayedBoms";
 import { moWaitsOn } from "@/lib/domain/rules/stageWaits";
 import { RECORD_STAGES } from "@/lib/domain/rules/routing";
@@ -187,6 +187,18 @@ async function kpis(a: SourceArgs): Promise<Row[]> {
       period: p.kind, periodLabel: label, line, lineName: lineName(line), kpi: r.kpi, how: r.how, value: r.values[line], format: KPI_FORMAT[r.format], order: i, stops,
     })));
   });
+}
+
+/** The engine's closed list of the day (whole day): what a later stage or the MTR closed with its own papers short. */
+async function closedNoPaper(a: SourceArgs): Promise<Row[]> {
+  const run = await dayRun(a);
+  if (!run) return [];
+  return closedNoPaperOf(run.rep.out).map((r) => ({
+    line: DASH_LINE[r.line], lineName: lineName(DASH_LINE[r.line]), planLine: r.lineLabel, mo: r.mo, fgBom: r.fgBom, component: r.component,
+    partsNo: r.partsNo, part: r.part || null, stage: r.stage, dept: r.dept, unit: r.unit, papers: r.papers, counted: r.counted, short: r.short,
+    newOnDay: r.newOnDay === "" ? null : r.newOnDay, closedBy: r.closedBy || null, closedByQty: r.closedByQty === "" ? null : r.closedByQty,
+    since: r.since === "" ? null : isoOf(r.since), kind: r.partsNo !== null ? "part" : r.stage === "Shot Blasting" ? "shot blasting" : "component",
+  }));
 }
 
 async function stageDone(a: SourceArgs): Promise<Row[]> {
@@ -608,7 +620,7 @@ async function factPapers(a: SourceArgs): Promise<Row[]> {
 }
 
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
-  lines, shiftStages, shiftRun, unitsByDay, orders, delayedBoms, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
+  lines, shiftStages, shiftRun, unitsByDay, closedNoPaper, orders, delayedBoms, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptAttendance, machineLog, records, mtrWeek, checks, quality,
   moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, requests, delays, targets,
   factStages, factParts, factPapers,

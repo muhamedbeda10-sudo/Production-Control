@@ -210,13 +210,13 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
   const W_AT = STAGES.indexOf('Welding');
   Object.keys(rollGrp).forEach(function (k) {
     const m = {} as Record<DoneField, number>; DONE_F.forEach(function (f) { m[f] = 0; });
-    const w: ClosedUnits = { pcsDayEnd: 0, pcsToDate: 0 }; // the most units a later stage from Welding on closed
+    const w: ClosedUnits = { pcsDayEnd: 0, pcsToDate: 0, pcsOpening: 0 }; // the most units a later stage from Welding on closed
     rollGrp[k].forEach(function (c) { // last stage first
       if (c.mtrKey !== '' && isNum(c.mtrToDay)) { (['pcsDayStart', 'pcsDayShiftRec', 'pcsDayEndRec'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrBeforeDay)); }); (['pcsDayShift', 'pcsDayEnd', 'pcsToDate', 'pcsDayShiftInclParts', 'pcsDayEndInclParts'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrToDay)); }); c.pcsMonthStart = Math.max(c.pcsMonthStart, N(c.mtrBeforeMonth));
         (['pcsDayStartPreMtr', 'pcsDayEndPreMtr', 'mtrOnlyOpening'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrPreTracking)); }); c.mtrOnlyDayEnd = Math.max(c.mtrOnlyDayEnd, N(c.mtrToDay)); }
       DONE_F.forEach(function (f) { c[f] = Math.max(c[f], Math.min(m[f], c.qty)); m[f] = Math.max(m[f], c[f]); });
-      c.closedLater = { pcsDayEnd: Math.min(w.pcsDayEnd, c.qty), pcsToDate: Math.min(w.pcsToDate, c.qty) };
-      if (STAGES.indexOf(str(c.stage)) >= W_AT) { w.pcsDayEnd = Math.max(w.pcsDayEnd, c.pcsDayEnd); w.pcsToDate = Math.max(w.pcsToDate, c.pcsToDate); }
+      c.closedLater = { pcsDayEnd: Math.min(w.pcsDayEnd, c.qty), pcsToDate: Math.min(w.pcsToDate, c.qty), pcsOpening: Math.min(w.pcsOpening, c.qty) };
+      if (STAGES.indexOf(str(c.stage)) >= W_AT) { w.pcsDayEnd = Math.max(w.pcsDayEnd, c.pcsDayEnd); w.pcsToDate = Math.max(w.pcsToDate, c.pcsToDate); w.pcsOpening = Math.max(w.pcsOpening, c.pcsOpening); }
       fillUnits(c);
       c.flooredTrio = at3(c); c.flooredPreMtrTrio = [c.pcsOpening, c.pcsDayStartPreMtr, c.pcsDayEndPreMtr]; // after the floors: with the MTR to date / with the MTR before tracking only
     });
