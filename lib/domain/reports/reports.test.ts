@@ -299,7 +299,8 @@ describe("#900: the old report file's pages by definition", () => {
       { mo: "A", partLabel: "CF · Core Frame", stageShort: "WELD", cell: "OSP" },
       { mo: "A", partLabel: "TN · Tank", stageShort: "CUT", cell: 2 },
     ];
-    const c = checkReportSpec(spec([{ kind: "table", query: { source: "planLines" }, columns: [{ field: "mo" }], pivot: { rows: ["mo"], cols: "stageShort", group: "partLabel", value: "cell", formatField: "cellFormat" } }]));
+    const heads = ["month", "status", "sn", "soi", "urgent", "customer", "fg", "mo", "bom", "kva", "rating", "type", "pt", "secItem", "qty", "ospFins", "ospTank", "ospCore", "sfm", "ral", "crc", "remarks"];
+    const c = checkReportSpec(spec([{ kind: "table", query: { source: "planLines" }, columns: [{ field: "mo" }], pivot: { rows: heads, cols: "stageShort", group: "partLabel", value: "cell", formatField: "cellFormat" } }]));
     expect(c.ok ? [] : c.errors).toEqual([]);
     const v = tableView({ kind: "table", query: { source: "planLines" }, columns: [{ field: "mo" }], pivot: { rows: ["mo"], cols: "stageShort", group: "partLabel", value: "cell" } }, rows, ctx, "t");
     expect(v.columns.map((x) => [x.label, x.group ?? ""])).toEqual([["MO", ""], ["CUT", "CF · Core Frame"], ["WELD", "CF · Core Frame"], ["CUT", "TN · Tank"]]);

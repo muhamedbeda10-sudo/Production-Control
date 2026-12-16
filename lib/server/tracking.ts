@@ -1215,7 +1215,7 @@ export async function attSourcesOf(day: string): Promise<{ sources: Record<strin
   return { sources, papers: Object.fromEntries(kept.map((r) => [r.id, { files: r.files as unknown as RecordedFile[], text: r.text?.trim() ? r.text : null, by: r.byName, at: r.at.toISOString() }])) };
 }
 
-/** Machine output (#454): the counted production rows of a period (not voided, a number, dated), summed on the screen
+/** Machine output (#454; its screen left the Log 16-12, #910, the report source `machineOutput` reads it): the counted production rows of a period (not voided, a number, dated), summed on the screen
  *  by machine and part (lib/tracking/machineOutput.ts), and the days that hold one (the date filter's dots). */
 export async function machineOutputView(from: string | null, to: string | null): Promise<{ entries: LogEntry[]; days: string[] } | null> {
   const held = await inputsInForce();
