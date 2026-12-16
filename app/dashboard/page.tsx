@@ -1,8 +1,7 @@
 import { guardTab } from "@/lib/server/auth";
 import { getReport } from "@/lib/server/reports/store";
 import { DASHBOARD_SLUG } from "@/lib/domain/reports/spec";
-import { PageHead } from "@/components/ui";
-import { TableEmpty } from "@/components/DataTable";
+import { redirect } from "next/navigation";
 import { ReportScreen } from "@/components/report/ReportScreen";
 
 // The Dashboard (#960, Beda 16-12): a look at today in seconds (each line's output against its target, what is late or
@@ -17,6 +16,7 @@ type Search = Record<string, string | string[] | undefined>;
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Search> }) {
   await guardTab("/dashboard");
   const [sp, report] = await Promise.all([searchParams, getReport(DASHBOARD_SLUG)]);
-  if (!report) return <><PageHead title="Dashboard" /><TableEmpty framed title="No dashboard yet" hint="The Dashboard is the report dashboard, added through the API (propose_report)." /></>;
+  // no definition (not added yet, or removed through the API): the app still lands on a working screen
+  if (!report) redirect("/reports");
   return <ReportScreen slug={DASHBOARD_SLUG} sp={sp} dashboard />;
 }
