@@ -10,6 +10,7 @@ import { progressTone } from "@/lib/domain/viewSettings";
 import type { Accent, Block, CardsBlock, CellRule, ChartBlock, ColumnSpec, Condition, Format, LinkSpec, MetersBlock, NotesBlock, Query, TableBlock, TileIcon, TilesBlock, TileSpec, Tone, TreeBlock } from "./spec";
 import { fill, fillRaw, formatValue, holds, isEmpty, type Ctx, type Row } from "./template";
 import { totalOf } from "./total";
+import { resolvedWhere, type Src } from "./formulas";
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const key = (v: unknown) => (isEmpty(v) ? "" : String(v));
@@ -148,6 +149,8 @@ export function toneOf(tone: Tone | undefined, v: unknown): CellTone {
 /** A figure as shown: its value, its words, its link, its detail line, its tone, its badge, and its own format when it
  *  is not its column's (a pivot's cell, `formatField`). */
 export interface Cell { v: unknown; t: string; h?: string; s?: string; n?: CellTone; b?: string; f?: Format;
+  /** Where its figure comes from (the Excel file's formula, #890): set only when the runner runs for the file. */
+  src?: Src;
   /** What its column's rules made of it (#828): a bar's length and a scale's place (0–1), an icon (0 low, 1 mid, 2 high),
    *  a colour its condition gave. */
   x?: CellMark }
@@ -180,28 +183,31 @@ export interface TileView { label: string; icon?: TileIcon; t: string; v: unknow
   /** Its change against the day or period before: the change in words, its way (1 up, -1 down, 0 none), its colour, the words of what it is set against. */
   d?: { t: string; way: 1 | -1 | 0; n: CellTone; label: string };
   /** Its small line: the figure over its last points, oldest first (null = nothing read that day), and its colour. */
-  sp?: { v: (number | null)[]; accent?: Accent } }
+  sp?: { v: (number | null)[]; accent?: Accent };
+  src?: Src }
 export interface CardView {
   title: string; sub?: string; h?: string; line?: string;
   badge?: { t: string; n: CellTone; h?: string; hint?: string };
-  stats: { label: string; t: string; v: unknown; format: Format; n: CellTone; h?: string; hint?: string }[];
-  meters: { label: string; v: number | null; t: string; h?: string; hint?: string }[];
+  stats: { label: string; t: string; v: unknown; format: Format; n: CellTone; h?: string; hint?: string; src?: Src }[];
+  meters: { label: string; v: number | null; t: string; h?: string; hint?: string; src?: Src }[];
   notes: string[]; links: { t: string; h: string }[];
 }
 /** A finding of a notes block: its bold lead, its words, its level (badge) and tone, its link. */
 export interface NoteView { t: string; lead?: string; b?: string; h?: string; n: CellTone }
-export interface MeterView { label: string; line?: string; v: number | null; t: string; text?: string; sub?: string; h?: string; n: CellTone }
+export interface MeterView { label: string; line?: string; v: number | null; t: string; text?: string; sub?: string; h?: string; n: CellTone; src?: Src }
 export interface ChartView {
   kind: "chart"; id: string; title?: string; form: ChartForm; native: boolean; unit?: string; height?: number; empty: string; colors?: Accent[];
   charts: { title: string; input: string; hrefs: Record<string, string>; line?: string;
     /** The values split by a field: `data` rows are [category, series, value]. */
     split: boolean;
     /** The figures for the Excel file and the screen's table: the category, then each value, in `format`. */
-    head: string[]; data: (string | number | null)[][]; format: Format }[];
+    head: string[]; data: (string | number | null)[][]; format: Format;
+    /** Each figure's source (the Excel file's formula, #890), beside `data`; only when run for the file. */
+    srcs?: (Src | null)[][] }[];
 }
 /** A node of a tree: its title, the line under it, its badge and colour, its figures, its link, its children, whether it
  *  shows them at first. */
-export interface TreeNode { t: string; sub?: string; b?: string; n: CellTone; h?: string; stats: { label: string; t: string }[]; kids: TreeNode[]; open: boolean }
+export interface TreeNode { t: string; sub?: string; b?: string; n: CellTone; h?: string; stats: { label: string; t: string; v?: number; src?: Src }[]; kids: TreeNode[]; open: boolean }
 export interface TreeView { kind: "tree"; id: string; title?: string; nodes: TreeNode[]; empty: string; depth: number }
 export type BlockView = (
   | TableView | ChartView | TreeView
@@ -217,8 +223,18 @@ export type RowsOf = (q: Query) => readonly Row[];
 
 const NUMERIC: readonly Format[] = ["int", "num", "pct", "hours", "sign"];
 
-function cellOf(v: unknown, format: Format, row: Row, ctx: Ctx, formats: Record<string, Format>, o: { tone?: Tone; link?: LinkSpec; pick?: string; sub?: string; empty?: string; badge?: Record<string, string> }): Cell {
+/** Whether the runner runs for the Excel file: then each figure carries its source (#890). Null = the screen's run. */
+type Trace = Ctx | null;
+/** A query's figure sources: a field of one of its rows, once its conditions are read with the report's filter words. */
+function tracer(q: Query, trace: Trace): (row: Row, field: string) => Src | undefined {
+  if (!trace) return () => undefined;
+  const where = resolvedWhere(q, trace);
+  return (row, field) => ({ q, row, field, where });
+}
+
+function cellOf(v: unknown, format: Format, row: Row, ctx: Ctx, formats: Record<string, Format>, o: { tone?: Tone; link?: LinkSpec; pick?: string; sub?: string; empty?: string; badge?: Record<string, string> }, src?: Src): Cell {
   const c: Cell = { v: v ?? null, t: isEmpty(v) && o.empty ? fill(o.empty, row, ctx, formats) : formatValue(v, format) };
+  if (src) c.src = src;
   const h = o.pick ? pickHref(ctx, o.pick, key(v)) : hrefOf(o.link, row, ctx);
   if (h && !isEmpty(v)) c.h = h;
   if (o.sub) { const s = fill(o.sub, row, ctx, formats); if (s && s !== "—") c.s = s; }
@@ -228,8 +244,8 @@ function cellOf(v: unknown, format: Format, row: Row, ctx: Ctx, formats: Record<
   return c;
 }
 
-export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: string): TableView {
-  const formats = formatsOf(b.query);
+export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: string, trace: Trace = null): TableView {
+  const formats = formatsOf(b.query), src = tracer(b.query, trace);
   const id = b.id ?? at;
   let columns: ColumnView[], body: TableRow[];
   // what the table's filters and search read of a row (a pivot's row: its group's first)
@@ -262,9 +278,9 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
         const r = g.find((x) => key(x[p.cols]) === c);
         if (!r) { cells.push({ v: null, t: "—" }); continue; }
         const f = (p.formatField ? (r[p.formatField] as Format | undefined) : undefined) ?? vf;
-        cells.push({ ...cellOf(r[p.value], f, r, ctx, formats, { tone: p.tone, link: p.link, sub: p.sub }), ...(f !== vf ? { f } : {}) });
+        cells.push({ ...cellOf(r[p.value], f, r, ctx, formats, { tone: p.tone, link: p.link, sub: p.sub }, src(r, p.value)), ...(f !== vf ? { f } : {}) });
       }
-      tail.forEach((c, i) => cells.push(cellOf(first[c.field], columns[p.rows.length + cols.length + i].format, first, ctx, formats, c)));
+      tail.forEach((c, i) => cells.push(cellOf(first[c.field], columns[p.rows.length + cols.length + i].format, first, ctx, formats, c, src(first, c.field))));
       return { cells, ...keysOf(first) };
     });
     if (p.rules) {
@@ -278,7 +294,7 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
   } else {
     columns = b.columns.map((c) => colView(c, b.query, formats));
     body = rows.map((r) => ({
-      cells: b.columns.map((c, i) => cellOf(r[c.field], columns[i].format, r, ctx, formats, c)),
+      cells: b.columns.map((c, i) => cellOf(r[c.field], columns[i].format, r, ctx, formats, c, src(r, c.field))),
       ...keysOf(r),
       ...(b.rowAction ? { action: r } : {}),
     }));
@@ -364,10 +380,11 @@ function colView(c: ColumnSpec, q: Query, formats: Record<string, Format>): Colu
     ...(c.group ? { group: c.group } : {}), ...(c.rules ? { rules: c.rules } : {}), ...(calc ? { calc } : {}) };
 }
 
-function tilesView(b: TilesBlock, rowsOf: RowsOf, ctx: Ctx): BlockView {
+function tilesView(b: TilesBlock, rowsOf: RowsOf, ctx: Ctx, trace: Trace): BlockView {
   return {
     kind: "tiles", items: b.items.map((t): TileView => {
       const row = runQuery(rowsOf(t.query), t.query, ctx)[0] ?? {};
+      const src = tracer(t.query, trace)(row, t.value);
       const formats = formatsOf(t.query);
       const format = t.format ?? formats[t.value] ?? "num";
       const v = row[t.value] ?? null;
@@ -378,6 +395,7 @@ function tilesView(b: TilesBlock, rowsOf: RowsOf, ctx: Ctx): BlockView {
         ...(h ? { h } : {}), ...(t.hint ? { hint: t.hint } : {}), ...(t.accent ? { accent: t.accent } : {}),
         ...(t.compare ? { d: compareOf(t, v, format, rowsOf, ctx) } : {}),
         ...(t.spark ? { sp: { v: [...sparkQueries(t).map((q) => num(runQuery(rowsOf(q), q, ctx)[0]?.[t.value])), num(v)], ...(t.spark.accent ? { accent: t.spark.accent } : {}) } } : {}),
+        ...(src ? { src } : {}),
       };
     }),
     ...(b.style === "cards" ? { style: "cards" as const } : {}),
@@ -413,8 +431,8 @@ function compareOf(t: TileSpec, v: unknown, format: Format, rowsOf: RowsOf, ctx:
   return { t: `${d > 0 ? "+" : d < 0 ? "−" : "±"}${formatValue(Math.abs(d), format === "sign" ? "num" : format)}`, way, n, label };
 }
 
-function cardsView(b: CardsBlock, rows: readonly Row[], ctx: Ctx): BlockView {
-  const formats = formatsOf(b.query);
+function cardsView(b: CardsBlock, rows: readonly Row[], ctx: Ctx, trace: Trace): BlockView {
+  const formats = formatsOf(b.query), src = tracer(b.query, trace);
   return {
     kind: "cards", cards: rows.map((r): CardView => {
       const h = hrefOf(b.link, r, ctx);
@@ -427,11 +445,13 @@ function cardsView(b: CardsBlock, rows: readonly Row[], ctx: Ctx): BlockView {
         ...(b.badge ? { badge: { t: fill(b.badge.text, r, ctx, formats), n: on && b.badge.when ? "bad" : "", ...(bh ? { h: bh } : {}), ...(b.badge.hint ? { hint: fill(b.badge.hint, r, ctx, formats) } : {}) } } : {}),
         stats: (b.stats ?? []).map((s) => {
           const format = s.format ?? formats[s.value] ?? "num", v = r[s.value] ?? null, sh = hrefOf(s.link, r, ctx);
-          return { label: s.label, t: formatValue(v, format), v, format, n: toneOf(s.tone, v), ...(sh ? { h: sh } : {}), ...(s.hint ? { hint: s.hint } : {}) };
+          const at = src(r, s.value);
+          return { label: s.label, t: formatValue(v, format), v, format, n: toneOf(s.tone, v), ...(sh ? { h: sh } : {}), ...(s.hint ? { hint: s.hint } : {}), ...(at ? { src: at } : {}) };
         }),
         meters: (b.meters ?? []).map((m) => {
           const v = num(r[m.value]), mh = hrefOf(m.link, r, ctx);
-          return { label: m.label, v, t: formatValue(v, "pct"), ...(mh ? { h: mh } : {}), ...(m.hint ? { hint: m.hint } : {}) };
+          const at = src(r, m.value);
+          return { label: m.label, v, t: formatValue(v, "pct"), ...(mh ? { h: mh } : {}), ...(m.hint ? { hint: m.hint } : {}), ...(at ? { src: at } : {}) };
         }),
         notes: (b.notes ?? []).map((n) => fill(n, r, ctx, formats)).filter((n) => n && n !== "—"),
         links: (b.links ?? []).filter((l) => holds(l.when, r, ctx)).flatMap((l) => {
@@ -446,22 +466,22 @@ function cardsView(b: CardsBlock, rows: readonly Row[], ctx: Ctx): BlockView {
 /** A meter with no tone of its own: the app's progress rule at its default limits (ADR 0115), amber left plain. */
 const meterTone = (v: number | null) => { const t = progressTone(v); return t === "warn" ? "" : t; };
 
-function metersView(b: MetersBlock, rows: readonly Row[], ctx: Ctx): BlockView {
-  const formats = formatsOf(b.query);
+function metersView(b: MetersBlock, rows: readonly Row[], ctx: Ctx, trace: Trace): BlockView {
+  const formats = formatsOf(b.query), src = tracer(b.query, trace);
   return {
     kind: "meters", items: rows.map((r): MeterView => {
       const v = num(r[b.value]), h = hrefOf(b.link, r, ctx);
       return {
         label: fill(b.label, r, ctx, formats), ...(typeof r.line === "string" ? { line: r.line } : {}), v, t: formatValue(v, "pct"),
         ...(b.text ? { text: fill(b.text, r, ctx, formats) } : {}), ...(b.sub ? { sub: fill(b.sub, r, ctx, formats) } : {}), ...(h ? { h } : {}),
-        n: b.tone ? toneOf(b.tone, v) : meterTone(v),
+        n: b.tone ? toneOf(b.tone, v) : meterTone(v), ...(trace ? { src: src(r, b.value) } : {}),
       };
     }),
   };
 }
 
-export function chartView(b: ChartBlock, rows: readonly Row[], ctx: Ctx, at: string): ChartView {
-  const formats = formatsOf(b.query);
+export function chartView(b: ChartBlock, rows: readonly Row[], ctx: Ctx, at: string, trace: Trace = null): ChartView {
+  const formats = formatsOf(b.query), src = tracer(b.query, trace);
   const labels = Object.fromEntries(b.y.map((f) => [f, labelOf(b.query, f)]));
   const groups = new Map<string, Row[]>();
   if (b.each) for (const r of rows) { const k = key(r[b.each]); groups.set(k, [...(groups.get(k) ?? []), r]); }
@@ -482,7 +502,8 @@ export function chartView(b: ChartBlock, rows: readonly Row[], ctx: Ctx, at: str
     }
     const head = [labelOf(b.query, b.x), ...(b.series ? [labelOf(b.query, b.series)] : []), ...b.y.map((f) => labels[f])];
     const data = rs.map((r) => [key(r[b.x]), ...(b.series ? [key(r[b.series])] : []), ...b.y.map((f) => (num(r[f]) ?? (isEmpty(r[f]) ? null : key(r[f]))))]);
-    return { title, input: JSON.stringify(input), hrefs, head, data, split: !!b.series, format: formats[b.y[0]] ?? "num", ...(b.each && formats[b.each] === "line" ? { line: k } : {}) };
+    const srcs = trace ? rs.map((r) => [null, ...(b.series ? [null] : []), ...b.y.map((f) => src(r, f) ?? null)]) : undefined;
+    return { title, input: JSON.stringify(input), hrefs, head, data, split: !!b.series, format: formats[b.y[0]] ?? "num", ...(b.each && formats[b.each] === "line" ? { line: k } : {}), ...(srcs ? { srcs } : {}) };
   });
   return {
     kind: "chart", id: b.id ?? at, ...(b.title ? { title: fill(b.title, {}, ctx) } : {}), form: b.form, native: NATIVE_FORMS.includes(b.form),
@@ -504,10 +525,11 @@ function notesView(b: NotesBlock, rows: readonly Row[], ctx: Ctx): BlockView {
 /** At most this many nodes in a tree (the screen stays light; the rest are counted on its last node's line). */
 const TREE_NODES = 1500;
 
-export function treeView(b: TreeBlock, rows: readonly Row[], ctx: Ctx, at: string): TreeView {
-  const formats = formatsOf(b.query);
+export function treeView(b: TreeBlock, rows: readonly Row[], ctx: Ctx, at: string, trace: Trace = null): TreeView {
+  // a node's sum is a formula over every Data row of its path: not when the query cuts its rows (limit)
+  const formats = formatsOf(b.query), where = trace && !b.query.limit ? resolvedWhere(b.query, trace) : null;
   let count = 0;
-  const nodes = (rs: readonly Row[], depth: number): TreeNode[] => {
+  const nodes = (rs: readonly Row[], depth: number, path: readonly [string, unknown][] = []): TreeNode[] => {
     const l = b.levels[depth];
     const groups = new Map<string, Row[]>();
     for (const r of rs) { const k = key(r[l.by]); const g = groups.get(k); if (g) g.push(r); else groups.set(k, [r]); }
@@ -523,9 +545,10 @@ export function treeView(b: TreeBlock, rows: readonly Row[], ctx: Ctx, at: strin
         stats: (l.stats ?? []).map((x) => {
           const nums = g.map((r) => num(r[x.value])).filter((n): n is number => n !== null);
           const v = nums.length ? nums.reduce((a, z) => a + z, 0) : first[x.value];
-          return { label: x.label, t: formatValue(v, x.format ?? formats[x.value]) };
+          const sum = nums.length && where ? { v: v as number, src: { q: b.query, field: x.value, eq: [...path, [l.by, k]] as [string, unknown][], where } } : {};
+          return { label: x.label, t: formatValue(v, x.format ?? formats[x.value]), ...sum };
         }),
-        kids: depth + 1 < b.levels.length ? nodes(g, depth + 1) : [], open: depth < (b.open ?? 1),
+        kids: depth + 1 < b.levels.length ? nodes(g, depth + 1, [...path, [l.by, k]]) : [], open: depth < (b.open ?? 1),
       });
     }
     return out;
@@ -535,28 +558,28 @@ export function treeView(b: TreeBlock, rows: readonly Row[], ctx: Ctx, at: strin
 
 /** A block's views (a table split by a field is one table per value): its query run over its source's rows, every
  *  figure in words with its link. `at` names the block where its definition gives no id. */
-export function blockViews(b: Block, rowsOf: RowsOf, ctx: Ctx, at: string): BlockView[] {
-  const views = viewsOf(b, rowsOf, ctx, at);
+export function blockViews(b: Block, rowsOf: RowsOf, ctx: Ctx, at: string, trace = false): BlockView[] {
+  const views = viewsOf(b, rowsOf, ctx, at, trace ? ctx : null);
   return b.tab ? views.map((v) => ({ ...v, tab: b.tab })) : views;
 }
 
-function viewsOf(b: Block, rowsOf: RowsOf, ctx: Ctx, at: string): BlockView[] {
+function viewsOf(b: Block, rowsOf: RowsOf, ctx: Ctx, at: string, trace: Trace): BlockView[] {
   switch (b.kind) {
     case "table": {
       const rows = runQuery(rowsOf(b.query), b.query, ctx);
-      if (!b.splitBy) return [tableView(b, rows, ctx, at)];
+      if (!b.splitBy) return [tableView(b, rows, ctx, at, trace)];
       const parts = new Map<string, Row[]>();
       for (const r of rows) { const k = key(r[b.splitBy]); parts.set(k, [...(parts.get(k) ?? []), r]); }
       const f = formatsOf(b.query)[b.splitBy];
-      return [...parts].map(([k, rs], i) => ({ ...tableView({ ...b, id: `${b.id ?? at}-${i + 1}` }, rs, ctx, at), title: formatValue(k, f) }));
+      return [...parts].map(([k, rs], i) => ({ ...tableView({ ...b, id: `${b.id ?? at}-${i + 1}` }, rs, ctx, at, trace), title: formatValue(k, f) }));
     }
-    case "chart": return [chartView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx, at)];
-    case "tiles": return [tilesView(b, rowsOf, ctx)];
-    case "cards": return [cardsView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx)];
-    case "meters": return [metersView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx)];
+    case "chart": return [chartView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx, at, trace)];
+    case "tiles": return [tilesView(b, rowsOf, ctx, trace)];
+    case "cards": return [cardsView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx, trace)];
+    case "meters": return [metersView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx, trace)];
     case "notes": return [notesView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx)];
     case "text": return [{ kind: "text", t: fill(b.text, {}, ctx) }];
-    case "tree": return [treeView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx, at)];
+    case "tree": return [treeView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx, at, trace)];
   }
 }
 

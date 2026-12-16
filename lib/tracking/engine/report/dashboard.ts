@@ -114,20 +114,20 @@ export function dashboardReport(ctx: DashboardReportDeps) {
       let done = 0, need = 0;
       const cells: Parameters<typeof deptRow>[6] = [];
       const v = items.map(function (p): Cell {
-        const label = p === 'Core' ? 'Core Frame' : p, na = { component: p, label, units: null, pieces: 0, shown: null, fig: '' };
+        const label = p === 'Core' ? 'Core Frame' : p, na = { component: p, label, units: null, pieces: 0, shown: null, counted: null, fig: '' };
         if (s === SHOT) {
           if (!combos[lc('TX|Welding|' + p)] || p === 'Fins') { cells.push(na); return '-'; }
           const u = shotQ[lc(p) + '|u'] || 0, pc = shotQ[lc(p) + '|p'] || 0; done += Math.min(u, N(tg) || u); need += N(tg);
           const shown = pc ? pcsCell(u, [{ q: pc, nm: '' }]) : u, c = srcDept(['TX'], s, p, label, shown, true);
-          cells.push({ component: p, label, units: u, pieces: pc, shown: shownOf(shown), fig: srcDeptKey(['TX'], s, p, true) });
+          cells.push({ component: p, label, units: u, pieces: pc, shown: shownOf(shown), counted: u, fig: srcDeptKey(['TX'], s, p, true) });
           return c;
         }
         if (!combos[lc('TX|' + s + '|' + p)]) { cells.push(na); return '-'; }
         const q = s === 'Delivery' ? (mtrDay[lc(p)] || 0) : lineShift('TX', s, p, SHF || '*'); done += Math.min(q, N(tg) || q); need += N(tg);
-        if (s === 'Delivery') { cells.push({ component: p, label, units: q, pieces: 0, shown: q, fig: '' }); return srcDelivery(p, label, q); }
+        if (s === 'Delivery') { cells.push({ component: p, label, units: q, pieces: 0, shown: q, counted: q, fig: '' }); return srcDelivery(p, label, q); }
         let lefts: PartsProgress['left'] = []; partsProgress().forEach(function (x) { if (x.line === 'TX' && qSh(x.q) > 0 && eq(x.stage, s) && eq(x.part, p)) lefts = lefts.concat(x.left); });
         const shown = pcsCell(q, lefts), c = srcDept(['TX'], s, p, label, shown); // units + pieces that made no whole unit; the cell links to its records (D202)
-        cells.push({ component: p, label, units: q, pieces: loose(lefts), shown: shownOf(shown), fig: srcDeptKey(['TX'], s, p) });
+        cells.push({ component: p, label, units: q, pieces: loose(lefts), shown: shownOf(shown), counted: q, fig: srcDeptKey(['TX'], s, p) });
         return c;
       });
       const dept = s === 'Cutting' ? 'Cutting / Bending' : s;
@@ -147,7 +147,7 @@ export function dashboardReport(ctx: DashboardReportDeps) {
       const rs = str(planStageOf(s)); // MB press = the Bending slot of BODY / BOTT (planStageOf)
       const st = function (l: Cell) { return reportStageOf(l, rs); }; // USS: the Bending row reads its Cutting (ADR 0104); PSS its own bending
       const v = items.map(function (p): Cell {
-        const na = { component: p, label: p, units: null, pieces: 0, shown: null, fig: '' };
+        const na = { component: p, label: p, units: null, pieces: 0, shown: null, counted: null, fig: '' };
         if (tl === 'MB' && (s === 'Pressing' ? !routing.pressed('MB', p) : (s === 'Bending' && routing.pressed('MB', p)))) { cells.push(na); return '-'; }
         const on = ls.filter(function (l) { return combos[lc(l + '|' + st(l) + '|' + p)]; }); if (!on.length) { cells.push(na); return '-'; }
         let q = 0, lefts: PartsProgress['left'] = [];
@@ -158,9 +158,9 @@ export function dashboardReport(ctx: DashboardReportDeps) {
         if (cv) { let pc = 0; log.forEach(function (r, i) {
           if (isOk(i) && rdNum && r.date === RD && isNum(r.qty) && !logX[i].step && eq(logX[i].stage, rs) && eq(r.part, p) && eq(logIJ[i][1], 'MB') && (!SHF || eq(r.shift, SHF))) pc += N(r.qty);
         }); const c = srcDept(ls, rs, p, p, pc ? fmtInt(pc) + ' pcs' : 0);
-          cells.push({ component: p, label: p, units: null, pieces: pc, shown: pc ? fmtInt(pc) + ' pcs' : 0, fig: srcDeptKey(ls, rs, p) }); return c; }
+          cells.push({ component: p, label: p, units: null, pieces: pc, shown: pc ? fmtInt(pc) + ' pcs' : 0, counted: q, fig: srcDeptKey(ls, rs, p) }); return c; }
         const shown = pcsCell(q, lefts), c = srcDept(ls, rs, p, p, shown);
-        cells.push({ component: p, label: p, units: q, pieces: loose(lefts), shown: shownOf(shown), fig: srcDeptKey(ls, rs, p) });
+        cells.push({ component: p, label: p, units: q, pieces: loose(lefts), shown: shownOf(shown), counted: q, fig: srcDeptKey(ls, rs, p) });
         return c;
       });
       deptRow(dashLineOf(ls), s, rs, tg, done, need, cells);

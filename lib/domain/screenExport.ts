@@ -11,6 +11,7 @@ import { ITEM_PRODUCT, productColor, productSlot } from "./productColors";
 import type { Item } from "./constants";
 import { tokenHex, type SheetBand, type SheetDress } from "./sheetBands";
 import { sheetPlaces } from "./tableExport";
+import type { Calc } from "./reports/sources";
 
 /** One cell as drawn: its text, how far it spans, and whether its column was
  *  hidden from the table head's chooser (data-col-hidden). */
@@ -19,9 +20,13 @@ export interface ReadCell {
   colSpan?: number;
   rowSpan?: number;
   hidden?: boolean;
+  /** A head's column key (data-col) and how its column derives from others of its row (data-calc: a Calc as JSON over
+   *  the other heads' keys, #890): the sheet writes that column as a formula. */
+  col?: string;
+  calc?: string;
 }
 
-interface Placed { text: string; first: boolean; single: boolean; hidden: boolean; /** The column its cell starts on. */ start: number }
+interface Placed { text: string; first: boolean; single: boolean; hidden: boolean; /** The column its cell starts on. */ start: number; col?: string; calc?: string }
 
 /** The rows laid on a grid the way the browser lays them: a cell that spans
  *  rows or columns covers each place it spans. */
@@ -35,7 +40,7 @@ function layOut(rows: readonly (readonly ReadCell[])[]): Placed[][] {
       const rs = Math.max(1, Math.floor(cell.rowSpan ?? 1));
       for (let dr = 0; dr < rs && r + dr < rows.length; dr++) {
         for (let dc = 0; dc < cs; dc++) {
-          grid[r + dr][c + dc] = { text: cell.text, first: dr === 0 && dc === 0, single: cs === 1, hidden: !!cell.hidden, start: c };
+          grid[r + dr][c + dc] = { text: cell.text, first: dr === 0 && dc === 0, single: cs === 1, hidden: !!cell.hidden, start: c, ...(cell.col ? { col: cell.col } : {}), ...(cell.calc ? { calc: cell.calc } : {}) };
         }
       }
       c += cs;
@@ -53,7 +58,7 @@ const value = (s: string) => (/^[—–-]$/.test(clean(s)) ? "" : clean(s));
  *  hid left out, and a body cell spanning columns given to the first of them
  *  only — and, for each column, the band over it: the head's first-row cell
  *  when it spans columns and the column has a name of its own under it. */
-function gridOf(head: readonly (readonly ReadCell[])[], body: readonly (readonly ReadCell[])[]): { grid: string[][]; over: ({ start: number; text: string; leaf: string } | null)[] } {
+function gridOf(head: readonly (readonly ReadCell[])[], body: readonly (readonly ReadCell[])[]): { grid: string[][]; over: ({ start: number; text: string; leaf: string } | null)[]; keys: { col?: string; calc?: string }[] } {
   const headGrid = layOut(head);
   const bodyGrid = layOut(body);
   const width = Math.max(0, ...headGrid.map((r) => r.length), ...bodyGrid.map((r) => r.length));
@@ -87,7 +92,9 @@ function gridOf(head: readonly (readonly ReadCell[])[], body: readonly (readonly
     const top = headGrid[0]?.[c];
     return top && !top.single && parts[i].length >= 2 && parts[i][0] === clean(top.text) ? { start: top.start, text: parts[i][0], leaf: parts[i].slice(1).join(" · ") } : null;
   });
-  return { grid: [header, ...bodyGrid.map((row) => shown.map((c) => (row[c]?.first ? value(row[c].text) : "")))], over };
+  // each column's key and calc: its own head cell's, nearest the body
+  const keys = shown.map((c) => { const p = [...headGrid].reverse().map((row) => row[c]).find((x) => x?.single && x.col); return p ? { col: p.col, calc: p.calc } : {}; });
+  return { grid: [header, ...bodyGrid.map((row) => shown.map((c) => (row[c]?.first ? value(row[c].text) : "")))], over, keys };
 }
 
 /** A band as the screens write theirs: a component's code before its name
@@ -105,10 +112,11 @@ function bandLook(text: string): Pick<SheetBand, "label" | "short" | "color"> {
  *  the page prints it: each band over its columns, every column's own name
  *  under its band, every value centred as the screens' tables read. */
 export function screenSheet(head: readonly (readonly ReadCell[])[], body: readonly (readonly ReadCell[])[]): ({ rows: Record<string, string | number>[] } & SheetDress) | { error: string } {
-  const { grid, over } = gridOf(head, body);
+  const { grid, over, keys } = gridOf(head, body);
   const sheet = sheetPlaces(grid);
   if ("error" in sheet) return sheet;
   const { columns, rows, keptColumns } = sheet;
+  const calcs = calcsOf(columns, keptColumns.map((k) => keys[k] ?? {}));
   const bands = new Map<number, SheetBand & { columns: string[] }>();
   const heads: Record<string, string> = {};
   columns.forEach((c, k) => {
@@ -119,7 +127,23 @@ export function screenSheet(head: readonly (readonly ReadCell[])[], body: readon
     bands.set(top.start, band);
     heads[c] = top.leaf;
   });
-  return bands.size === 0 ? { rows } : { rows, bands: [...bands.values()], heads, centered: true };
+  return { rows, ...(bands.size ? { bands: [...bands.values()], heads, centered: true } : {}), ...(calcs ? { calcs } : {}) };
+}
+
+/** The columns written as formulas (#890): each head's calc over the other heads' keys, named by the sheet's columns;
+ *  one whose operand is not on the sheet stays values. */
+function calcsOf(columns: readonly string[], keys: readonly { col?: string; calc?: string }[]): Record<string, Calc> | null {
+  const name = new Map(keys.flatMap((k, i) => (k.col ? [[k.col, columns[i]] as const] : [])));
+  const out: Record<string, Calc> = {};
+  keys.forEach((k, i) => {
+    if (!k.calc) return;
+    try {
+      const c = JSON.parse(k.calc) as Calc;
+      const of = c.of.map((o) => name.get(o));
+      if (of.every((x): x is string => !!x)) out[columns[i]] = { ...c, of };
+    } catch { /* a head's calc that does not read stays values */ }
+  });
+  return Object.keys(out).length ? out : null;
 }
 
 /** The file's name: the page's title and the day, fit for any disk. */
@@ -127,3 +151,4 @@ export function exportFileName(title: string, dateISO: string, ext: string): str
   const base = clean(title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ")).slice(0, 80) || "table";
   return `${base} ${dateISO}.${ext}`;
 }
+

@@ -6,6 +6,7 @@ import { FilterBar, FilterSelect, SearchBox, useSavedFilter } from "@/components
 import { LinePicker } from "@/components/LinePicker";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { Kpi, KpiStrip } from "@/components/primitives";
+import { exportCol } from "@/lib/domain/exportCol";
 import { TableEmpty, TableFrame, EmptyRow } from "@/components/DataTable";
 import { Badge } from "@/components/Badge";
 import { formatFigure, formatQty } from "@/lib/domain/format";
@@ -75,10 +76,10 @@ export function MachineOutputView({ entries, from, to, today, week, min, max, da
               <th scope="col">Part</th>
               <th scope="col" title="One row per distinct part number">Parts #</th>
               <th scope="col" className="max-sm:hidden">FG</th>
-              <th scope="col">Pieces</th>
+              <th scope="col" {...exportCol("pieces")}>Pieces</th>
               <th scope="col" className="max-sm:hidden" title="Production rows (papers' lines)">Rows</th>
-              <th scope="col" className="max-sm:hidden">Days</th>
-              <th scope="col" title="Pieces over the days it was made">A day</th>
+              <th scope="col" className="max-sm:hidden" {...exportCol("days")}>Days</th>
+              <th scope="col" title="Pieces over the days it was made" {...exportCol("aDay", { op: "div", of: ["pieces", "days"], round: 0 })}>A day</th>
             </tr>
           </thead>
           <tbody>

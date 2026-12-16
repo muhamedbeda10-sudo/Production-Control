@@ -7,6 +7,7 @@
 // green), a row in bold, the Total row whatever its label. Pure: which columns
 // a band covers and what a tone looks like; the writing is lib/excel/workbook.ts.
 
+import type { Calc } from "./reports/sources";
 import type { AiCellTone } from "./aiTableBlock";
 import { MARK_COLORS, MUTED_INK } from "./sheetStyle";
 
@@ -40,6 +41,8 @@ export interface SheetDress {
   centered?: boolean;
   /** The last row is the Total row, whatever its label reads. */
   totalRow?: boolean;
+  /** Columns written as formulas over other columns of their row, by column name (#890): the screen's derived columns. */
+  calcs?: Readonly<Record<string, Calc>>;
 }
 
 /** The app's colour tokens a band is named by (app/globals.css, light theme — a workbook has no dark one). */
