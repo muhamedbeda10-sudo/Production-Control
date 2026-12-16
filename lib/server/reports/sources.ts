@@ -359,6 +359,10 @@ async function planLines(a: SourceArgs): Promise<Row[]> {
   const txt = (v: unknown) => (v === null || v === undefined || v === "" ? null : typeof v === "number" ? v : String(v).trim() || null);
   const monthOf = (v: unknown) => (typeof v === "number" ? monthLabel(v) : txt(v));
   const fig = (c: { v: unknown } | unknown) => { const v = (c as { v?: unknown })?.v ?? c; return typeof v === "number" ? v : null; };
+  // what the day (the shift picked) added to each MO's part at each stage, from its Parts window (the old MO Items' TODAY)
+  const today = new Map<string, { madeDay: number | null; madeNight: number | null }>();
+  for (const { b } of await moBlocks(a)) for (const c of b.components) for (const st of c.stages) if (st.stage)
+    today.set([b.mo, c.component, st.stage].join("\u0000"), { madeDay: a.shift === "night" ? null : st.madeDay || null, madeNight: a.shift === "day" ? null : st.madeNight || null });
   const out: Row[] = [];
   for (const plan of ["TX", "MB", "LV"] as const) {
     const line = DASH_LINE[plan];
@@ -375,7 +379,11 @@ async function planLines(a: SourceArgs): Promise<Row[]> {
       for (const p of l.parts) for (const cell of p.stages) {
         const mark = cell.mark === "osp" ? "OSP" : cell.mark === "none" ? "-" : null;
         const value = mark ?? (typeof cell.value === "number" ? cell.done : txt(cell.value));
-        out.push({ ...head, part: p.part, partLabel: partLabelOf(plan, p.part), stage: cell.stage, stageShort: STAGE_SHORT[cell.stage] ?? cell.stage, cell: value, cellFormat: typeof value === "number" ? "int" : "text" });
+        const t = today.get([String(head.mo ?? ""), p.part, cell.stage].join("\u0000"));
+        out.push({
+          ...head, part: p.part, partLabel: partLabelOf(plan, p.part), stage: cell.stage, stageShort: STAGE_SHORT[cell.stage] ?? cell.stage, cell: value, cellFormat: typeof value === "number" ? "int" : "text",
+          madeDay: t?.madeDay ?? null, madeNight: t?.madeNight ?? null, today: (t?.madeDay ?? 0) + (t?.madeNight ?? 0) || null,
+        });
       }
     }
   }
