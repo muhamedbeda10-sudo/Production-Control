@@ -27,7 +27,7 @@ describe("#998 a request's numbers", () => {
     expect(items.map((i) => [i.ref, i.kind, i.orders.map((o) => o.key)])).toEqual([
       ["S01372-8", "soi", ["a", "b"]], ["S09999-1", "soi", []], ["SF01/MO/20099-002", "mo", ["b"]],
     ]);
-    expect(itemsSummary(items)).toBe("3 MOs: 1 delayed, 2 in progress · 1 not on the plans");
+    expect(itemsSummary(items)).toBe("2 MOs: 1 delayed, 1 in progress · 1 not on the plans");
   });
   it("kinds of numbers", () => {
     expect([refKindOf("SF01/MO/20101-001"), refKindOf("S01433-10"), refKindOf("FG-PSC-AL-AA-001"), refKindOf("TX-44003"), refKindOf("SLP")]).toEqual(["mo", "soi", "fg", "fg", "other"]);
@@ -44,6 +44,9 @@ describe("#998 a request's numbers", () => {
     expect(text).toContain("We added a night shift.");
     expect(text.trimEnd().endsWith("Best regards,")).toBe(true);
     expect(emailDay(null)).toBe("—");
+    // an order its SOI and its MO both name is said once (#1023)
+    const twice = draftReply({ fromName: "Hatem", subject: "x", answer: "", items: requestItems(["S01372-8", "SF01/MO/20099-002"], [A, B]) }, null);
+    expect(twice.split("SF01/MO/20099-002 ·").length - 1).toBe(1);
   });
   it("overdue and due by the day: open requests only", () => {
     expect(isOverdue({ status: "new", due: "2026-12-15" }, "2026-12-16")).toBe(true);

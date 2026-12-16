@@ -9,7 +9,7 @@ import { isoOf, parseISODate, toISODate } from "@/lib/domain/dates";
 import { linesOf, refsOf } from "@/lib/domain/requests";
 import type { ProductLine } from "@/lib/domain/lines";
 import { orderStates, type OrderState } from "@/lib/tracking/managementReport";
-import { draftReply, itemsSummary, requestItems, type RequestItem } from "@/lib/tracking/requests";
+import { draftReply, itemsCounts, itemsSummary, requestItems, type ItemCounts, type RequestItem } from "@/lib/tracking/requests";
 import type { RequestInput } from "@/lib/schemas/requests";
 
 // Requests (#998, Beda 16-12): what management asks of Beda, kept one row each (Request), with the state now of the
@@ -41,6 +41,8 @@ export interface RequestView {
   items: RequestItem[];
   /** The orders in short ("3 MOs: 1 delayed, 2 in progress"). */
   summary: string;
+  /** The orders counted once each, and the numbers on no plan (#1023). */
+  counts: ItemCounts;
   /** The reply written from the figures, for Beda to review and send. */
   draft: string;
 }
@@ -53,7 +55,7 @@ function viewOf(r: Request, orders: readonly OrderState[], asOf: string | null):
     id: r.id, received: toISODate(r.received), fromName: r.fromName, subject: r.subject, ask: r.ask, kind: r.kind, priority: r.priority,
     due: r.due ? toISODate(r.due) : null, status: r.status, lines: linesOf(r.lines), refs: r.refs, answer: r.answer, sourceText: r.sourceText,
     files: filesOf(r.files), createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(), createdBy: r.createdBy, updatedBy: r.updatedBy,
-    items, summary: itemsSummary(items), draft: draftReply({ fromName: r.fromName, subject: r.subject, answer: r.answer, items }, asOf),
+    items, summary: itemsSummary(items), counts: itemsCounts(items), draft: draftReply({ fromName: r.fromName, subject: r.subject, answer: r.answer, items }, asOf),
   };
 }
 

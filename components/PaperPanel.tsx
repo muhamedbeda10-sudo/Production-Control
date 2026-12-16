@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { MessageSquareText } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { PaperDock, PaperIcon, PaperViewer, usePaperDockRoom } from "@/components/PaperViewer";
+import { PaperDock, PaperIcon, PaperViewer, usePaperDockRoom, type PaperPage } from "@/components/PaperViewer";
 import { formatDateTime } from "@/lib/domain/format";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { turnPaper } from "@/app/log/actions";
@@ -14,7 +14,9 @@ import { turnPaper } from "@/app/log/actions";
 // view. The Log's production and extra work rows and Shifts' attendance use it.
 
 /** One recording's papers: its kept files, the words its rows were read from, who recorded it and when. */
-export interface PaperSet { files: readonly RecordedFile[]; text?: string | null; by?: string | null; at?: string | null; rows?: number }
+export interface PaperSet { files: readonly RecordedFile[]; text?: string | null; by?: string | null; at?: string | null; rows?: number;
+  /** The page's own pages before the files (a request's Request and Reply, #1023), and the panel's title. */
+  pages?: readonly PaperPage[]; title?: string }
 
 /** A row's place on its paper's photo (#931): the file and the band the row was written on (0 top, 1 foot). */
 export type PaperPlace = { file: number; top: number; bottom: number };
@@ -85,7 +87,7 @@ export function PaperPanel({ papers, className, children, actions, keepTurn = tr
   }, [shown]);
   const p = viewing ? papers[viewing.recording] : undefined;
   const view = viewing && p ? {
-    files: p.files.map((f, i) => ({ ...f, turn: turns[`${viewing.recording}:${i}`] ?? f.turn })), text: p.text, start: viewing.start, sub: subOf(p),
+    files: p.files.map((f, i) => ({ ...f, turn: turns[`${viewing.recording}:${i}`] ?? f.turn })), text: p.text, start: viewing.start, sub: subOf(p), pages: p.pages, title: p.title,
     onClose: () => setViewing(null), focus: viewing.focus, actions: actions?.(viewing.recording),
     // kept on the paper so it opens upright next time, on every screen; a refusal (no right, the paper moved) keeps the turn here only
     onTurn: (index: number, turn: number) => {
