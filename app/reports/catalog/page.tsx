@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Eye, FileSpreadsheet, FileText, Monitor, Send } from "lucide-react";
+import { FileSpreadsheet, FileText, Monitor, Send } from "lucide-react";
 import { guardTab } from "@/lib/server/auth";
 import { listReports } from "@/lib/server/reports/store";
 import { DASHBOARD_SLUG, REPORT_KIND_LABEL } from "@/lib/domain/reports/spec";
@@ -10,7 +10,7 @@ import { TableEmpty } from "@/components/DataTable";
 
 // The reports' catalog (#953, Beda 16-12): a card per report with what it is for, who it is for and how it is used
 // (followed on screen, sent as Excel by Beda himself, or both: the definition's about / audience / kind, set through the
-// API), its pages and its last change; from it a report opens, its Excel file is previewed or downloaded.
+// API), its pages and its last change; from it a report opens or its Excel file downloads.
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Catalog — Reports — ATC" };
@@ -42,7 +42,7 @@ export default async function ReportCatalogPage() {
                 {r.spec && (
                   <div className="mt-3 flex flex-wrap gap-1">
                     <Link className="btn btn-ghost btn-sm" href={open}><Monitor size={15} aria-hidden /> Open</Link>
-                    {!board && <><Link className="btn btn-ghost btn-sm" href={`/reports/${r.slug}/excel`}><Eye size={15} aria-hidden /> Preview Excel</Link>
+                    {!board && <>
                     <a className="btn btn-ghost btn-sm" href={`/api/reports/run/${r.slug}`} download><FileSpreadsheet size={15} className="text-ok-fg" aria-hidden /> Download</a></>}
                   </div>
                 )}

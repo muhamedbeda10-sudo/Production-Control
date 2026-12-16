@@ -4,6 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon, Riyadh (dev `54aee14`: machine stops shown with their paper on the Log #969, Reports' Excel preview removed #966)
+
+Deploy notes: one migration (`20270112160000_stop_recording`: MachineDowntime gains `recordingId`, add-only, back-filled for the stops already recorded), VPS snapshot taken before the merge. No figure changed.
+
+- Log › Recorded: the paper open shows its machine stops too, beside its attendance and extra work (#969, Beda 16-12): a stop keeps the paper it was read from (`MachineDowntime.recordingId`; `propose_machine_stop` takes `paper`); the stops recorded before were matched to the same person's paper recorded within 15 minutes with rows of the stop's day. Double click = edit on Machine stops.
+- Reports: the Excel preview is gone (#966, Beda 16-12: it made the file again on every opening): no Preview button on a report or the catalog's cards, its page, file routes and kept files removed; the Excel button downloads straight away as before.
+
 ## 2026-12-16 midday 3, Riyadh (dev `9974962`: the Dashboard as its own menu entry #960, Attendance in the side strip #963)
 
 Deploy notes: no migration, no figure changed; the Dashboard's definition goes in through the API after the deploy (until then /dashboard sends on to Reports).

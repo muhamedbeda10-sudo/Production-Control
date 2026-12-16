@@ -1,10 +1,9 @@
 import "server-only";
 import path from "node:path";
-import { access, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import type { User } from "@prisma/client";
 import { getCurrentUser } from "@/lib/server/auth";
 import { mayOpenPapers } from "@/lib/server/paperRights";
-import { userCan } from "@/lib/server/access";
 import { contentDisposition } from "@/lib/domain/download";
 import { UPLOAD_TYPES, uploadExt } from "@/lib/domain/uploadFiles";
 
@@ -20,8 +19,8 @@ import { UPLOAD_TYPES, uploadExt } from "@/lib/domain/uploadFiles";
 // An address left from then (/files/… or https://…) is not served or deleted
 // here — the account simply moves on when it is replaced or removed.
 
-export type UploadFolder = "notes" | "avatars" | "papers" | "reports";
-export const UPLOAD_FOLDERS: readonly UploadFolder[] = ["notes", "avatars", "papers", "reports"];
+export type UploadFolder = "notes" | "avatars" | "papers";
+export const UPLOAD_FOLDERS: readonly UploadFolder[] = ["notes", "avatars", "papers"];
 export const isUploadFolder = (v: string): v is UploadFolder => (UPLOAD_FOLDERS as readonly string[]).includes(v);
 
 /** Store one checked file; its address. */
@@ -76,28 +75,10 @@ export async function dropStored(url: string | null | undefined): Promise<void> 
   }
 }
 
-// ---- a report's Excel file made for its preview (#953): kept under its content's hash, so the download after the preview
-// is the very file looked at; a day later it goes, when another is made (the app has no clock, ADR 0113) ----
-
-const REPORT_KEEP_MS = 24 * 3_600_000;
-
-/** Keeps a report's file for its preview and drops the ones older than a day; its kept name. */
-export async function storeReportFile(sha256: string, bytes: Uint8Array, now = Date.now()): Promise<string> {
-  const dir = path.join(/*turbopackIgnore: true*/ process.cwd(), "uploads", "reports"), name = `${sha256}.xlsx`;
-  await mkdir(dir, { recursive: true });
-  for (const f of await readdir(dir).catch(() => [] as string[])) {
-    if (f === name) continue;
-    const at = await stat(path.join(dir, f)).then((x) => x.mtimeMs, () => now);
-    if (now - at > REPORT_KEEP_MS) await rm(path.join(dir, f), { force: true });
-  }
-  await writeFile(path.join(dir, name), bytes);
-  return name;
-}
-
 // ---- who may open a file, folder by folder: a worklist note's photos and people's round buttons are for everyone
 // signed in, as the screens that show them are; the production papers for whom sees the Log or records them (PERM-2) ----
 
-const MAY_OPEN: Record<UploadFolder, (user: User) => boolean> = { notes: () => true, avatars: () => true, papers: mayOpenPapers, reports: (u) => userCan(u, "report.read") };
+const MAY_OPEN: Record<UploadFolder, (user: User) => boolean> = { notes: () => true, avatars: () => true, papers: mayOpenPapers };
 
 const SAFE_NAME = /^[\w][\w.-]*$/;
 const notFound = () => new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });

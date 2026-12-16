@@ -116,7 +116,7 @@ const delayNoteCard: ActionDef<DelayIn> = {
 
 // ---------------------------------------------------------------- a machine stop on Shifts
 
-interface StopIn { day: string; machine: string; dept?: string; centre?: string; start: string; end?: string; end_day?: string; reason_code: string; note?: string }
+interface StopIn { day: string; machine: string; dept?: string; centre?: string; start: string; end?: string; end_day?: string; reason_code: string; note?: string; paper?: number }
 
 const CLOCK = { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$", description: "Clock time HH:MM, factory time." } as const;
 
@@ -133,6 +133,7 @@ const machineStopCard: ActionDef<StopIn> = {
       end_day: { ...DAY, description: "The day it ended, when after the start day." },
       reason_code: { type: "string", enum: DOWNTIME_REASONS.map((r) => r.code), description: "Why it stopped." },
       note: { type: "string", maxLength: 200, description: "A note on the stop." },
+      paper: { type: "integer", minimum: 1, description: "The recording of the paper the stop was read from (propose_record_papers' result, get_day_papers' recording): the Log shows the stop with that paper. Leave it out when no paper wrote it." },
     },
   },
   async prepare(i) {
@@ -151,6 +152,7 @@ const machineStopCard: ActionDef<StopIn> = {
         { label: "From", after: `${i.day} ${i.start}` },
         { label: "To", after: i.end ? `${i.end_day ?? i.day} ${i.end}` : "still stopped" },
         { label: "Reason", after: `${downtimeLabel(i.reason_code, i.note ?? null)}` },
+        ...(i.paper ? [{ label: "From the paper", after: `recording #${i.paper}` }] : []),
       ],
       risk: "low",
       snapshot: { machineId: m.id, name: m.name },
@@ -169,7 +171,7 @@ function stopForm(i: StopIn, machineId: number | null): AddStopForm {
     // a listed machine by its id, else the equipment typed by name with its department (the page's "unlisted" stop)
     ...(machineId !== null ? { machineId: String(machineId), customName: null, customDept: null, customCentre: null } : { machineId: "custom", customName: i.machine.trim(), customDept: i.dept ?? "", customCentre: i.centre ?? "" }),
     startTime: i.start, endTime: i.end ?? null, isOpen: i.end ? "false" : "true", endDate: i.end ? i.end_day ?? null : null, endsNextDay: null, hours: null,
-    reasonCode: i.reason_code, reason: i.note ?? null,
+    reasonCode: i.reason_code, reason: i.note ?? null, paper: i.paper ? String(i.paper) : null,
   };
 }
 
