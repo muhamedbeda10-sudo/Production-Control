@@ -10,7 +10,7 @@ describe("Log review (#931)", () => {
     expect(reviewReasons({ check: "✓ · no parts map for X Tank: not counted in units", note: "", voided: false })).toEqual(["no parts map for X Tank: not counted in units"]);
     expect(reviewReasons({ check: "⚠ x", note: "conf Low", voided: true })).toEqual([]);
     expect(reviewReasons({ check: "✓", note: "conf Low", voided: false, fixed: true })).toEqual([]);
-    expect(reviewReasons({ check: "", note: "", voided: false, extra: true })).toEqual(["On no plan (extra work)"]);
+    expect(reviewReasons({ check: "", note: "", voided: false })).toEqual([]);
   });
   it("keeps a place only as a band inside the photo", () => {
     expect(placeOf({ top: 0.4, bottom: 0.5 })).toEqual({ file: 0, top: 0.4, bottom: 0.5 });

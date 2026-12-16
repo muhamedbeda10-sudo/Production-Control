@@ -28,7 +28,7 @@ import { stepPaper, sumOf } from "@/lib/domain/rowPick";
 import { SHIFT_NAMES } from "@/lib/tracking/intake";
 import { countedOf, nextToReview, type Reviewed } from "@/lib/tracking/logReview";
 import type { MissingPaper } from "@/lib/tracking/papersNudge";
-import { fixOptions, recordedPieces, type AttEntry, type FixPicks, type LogEntry, type LogFix, type PaperStop } from "@/lib/tracking/recordingLog";
+import { fixOptions, recordedPieces, type AttEntry, type FixPicks, type LogEntry, type LogFix } from "@/lib/tracking/recordingLog";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { fixVocab, markReviewed } from "@/app/log/actions";
 import { lineParam, type ProductLine } from "@/lib/domain/lines";
@@ -60,7 +60,7 @@ function undoOf(c: Change): Change | null {
   return { kind: "void", ids: c.ids, what: c.what, reason: "Undo of a put-back", undo: true };
 }
 
-export function RecordingLog({ from, to, today, days, entries, att, extra, stops = [], files, texts, counted, canFix, canRecord = false, reviewed: reviewedIn, hrs, tabs, missing }: {
+export function RecordingLog({ from, to, today, days, entries, att, extra, files, texts, counted, canFix, canRecord = false, reviewed: reviewedIn, tabs, missing }: {
   /** The day shown, or the period (from < to, #455). */
   from: string;
   to: string;
@@ -72,8 +72,6 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, stops
   att: AttEntry[];
   /** extra work (ADR 0090): lines on no plan, kept with their paper, in no figure */
   extra: LogEntry[];
-  /** the machine stops read from the papers (#969), shown with their paper */
-  stops?: PaperStop[];
   files: Record<number, RecordedFile[]>;
   /** the words each recording's rows were read from, when kept (#673) */
   texts: Record<number, string>;
@@ -85,7 +83,6 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, stops
   /** each paper's review mark (#931) */
   reviewed: Record<number, Reviewed>;
   /** the shift and overtime hours (Factory settings): the open paper's attendance man-hours */
-  hrs: { short: number; overtime: number };
   /** the Log's tabs' counts (#1003) */
   tabs: LogTabCounts;
   /** the papers the day still misses (one day shown) */
@@ -126,7 +123,7 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, stops
   // one search over every column the row shows (#1003)
   const words = (e: LogEntry) => [e.day, e.shift, e.stage, e.machine, e.fg, e.bom, e.part, e.partsNo, e.partsName ?? "", String(e.qty ?? ""), e.mo, e.placed, e.extra ?? "", countedOf(e).word, e.source, e.note, e.by ?? "", ...(e.review ?? [])];
   const rows = allRows.filter((e) => (!pieceRows || pieceRows[e.id] !== undefined) && (!line || e.line === line) && (!shift || e.shift.toLowerCase() === shift.toLowerCase()) && filterMatch(stage, e.stage)
-    && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && (!onlyReview || needsLook(e)) && (!onlyUnreviewed || unreviewed(e)) && hit(...words(e)));
+    && (!onlyChanged || e.changed) && (onlyVoided ? !!e.voided : !e.voided) && (!onlyReview || needsLook(e)) && (!onlyUnreviewed || unreviewed(e)) && hit(...words(e)));
   const hasActive = !!(line || shift || stage || pieceRows || onlyChanged || onlyVoided || onlyReview || onlyUnreviewed || q);
   const reset = () => { setOutput(""); setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setOnlyReview(false); setOnlyUnreviewed(false); setQ(""); };
 
@@ -205,7 +202,7 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, stops
         <FilterSelect label="Shift" value={shift} onChange={setShift} allLabel="Day + Night" options={SHIFT_OPTIONS} />
         <FilterSelect multi label="Stage" value={stage} onChange={setStage} options={stages.map((s) => ({ value: s, label: s }))} />
         {/* the rows of one state (Beda 16-12: the Log is rows only, no strip above them, #977) */}
-        <FilterSelect label="Show" value={onlyReview ? "review" : onlyUnreviewed ? "unreviewed" : onlyChanged ? "fixed" : onlyVoided ? "voided" : ""} allLabel="All rows"
+        <FilterSelect label="Show" value={onlyReview ? "review" : onlyUnreviewed ? "unreviewed" : onlyChanged ? "fixed" : onlyVoided ? "voided" : ""} allLabel="Live rows"
           onChange={(v) => { setOnlyReview(v === "review"); setOnlyUnreviewed(v === "unreviewed"); setOnlyChanged(v === "fixed"); setOnlyVoided(v === "voided"); }}
           options={[
             { value: "review", label: `Needs a look (${allRows.filter(needsLook).length})` },
@@ -227,7 +224,6 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, stops
         )}
         <LogTable counted={pieceRows} rows={rows} dated={isPeriod} canFix={canFix} paperOrder={paperOrder} reviewed={reviewed} onMark={mark}
           typing={canType ? { day: from, rows: typed, set: setTyped, line, onSaved: () => { setTyped([]); router.refresh(); } } : undefined}
-          also={{ att, stops, hrs }}
           onHistory={setHistoryOf} onChange={setChange} onUndo={lastDone ? () => { const u = undoOf(lastDone); if (u) setChange(u); } : undefined}
           empty={allRows.length === 0 ? { title: isPeriod ? "Nothing recorded in this period" : "Nothing recorded on this day" } : NO_MATCH} />
       </PaperPanel>
@@ -302,17 +298,16 @@ function useFixPicks(canFix: boolean) {
 const ChangeModal = dynamic(() => import("@/components/LogChangeModal").then((m) => m.ChangeModal), { ssr: false });
 // typing rows (#941) loads with its first use: the Log's own bundle stays within its budget (ADR 0117)
 const TypedRows = dynamic(() => import("@/components/LogTyping").then((m) => m.TypedRows), { ssr: false });
-const PaperAlso = dynamic(() => import("@/components/PaperAlso").then((m) => m.PaperAlso), { ssr: false });
 const TypedModal = dynamic(() => import("@/components/LogTyping").then((m) => m.TypedModal), { ssr: false });
 
 /** The rows typed on the Log (#941), held by the page, drawn and saved by the table (beside the paper open). */
 interface Typing { day: string; rows: TypedRow[]; set: (rows: TypedRow[]) => void; line: ProductLine | ""; onSaved: () => void }
 
-function LogTable({ rows: all, dated, canFix, empty, counted, paperOrder, reviewed, onMark, onHistory, onChange, onUndo, typing, also }: {
+function LogTable({ rows: all, dated, canFix, empty, counted, paperOrder, reviewed, onMark, onHistory, onChange, onUndo, typing }: {
   rows: LogEntry[]; /** a period: each row says its day (#455) */ dated: boolean; canFix: boolean; empty: { title: string; filtered?: boolean };
   counted?: Record<number, number>; paperOrder: number[]; reviewed: Record<number, Reviewed | undefined>; onMark: (id: number, on: boolean) => void;
   onHistory: (h: { id: number; title: string }) => void; onChange: (c: Change) => void; onUndo?: () => void; typing?: Typing;
-  /** the open paper's attendance and stops, shown above the rows (#952) */ also?: { att: AttEntry[]; stops: PaperStop[]; hrs: { short: number; overtime: number } };
+
 }) {
   const [saving, setSaving] = useState(false);
   const duplicate = (rs: LogEntry[]) => {
@@ -383,7 +378,6 @@ function LogTable({ rows: all, dated, canFix, empty, counted, paperOrder, review
   };
   return (
     <>
-      {also && shownRec !== null && <PaperAlso recording={shownRec} att={also.att} stops={also.stops} hrs={also.hrs} canFix={canFix} />}
       <TableFrame card density="own" sheet={sheet}>
         <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
           <thead>

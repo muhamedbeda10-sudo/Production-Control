@@ -3,10 +3,11 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Ban, FileImage, History, Pencil, Undo2, Users } from "lucide-react";
+import { Ban, FileImage, History, Pencil, Plus, Undo2, Users } from "lucide-react";
 import { attendanceHours } from "@/lib/domain/attendanceFigures";
 import { TableFrame } from "@/components/DataTable";
-import { useSavedFilter } from "@/components/FilterControls";
+import { Button } from "@/components/primitives";
+import { useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { usePaperPanel } from "@/components/PaperPanel";
 import { PickFoot, useRowPick } from "@/components/RowPick";
 import type { MenuEntry } from "@/components/ContextMenu";
@@ -25,19 +26,25 @@ const HistoryModal = dynamic(() => import("@/components/HistoryModal").then((m) 
 const HEAD: Record<(typeof ATT_FIGURES)[number], string> = { present: "Present", absent: "Absent", vacation: "Vacation", rental: "Rental", overtime: "Overtime", leadman: "Leadman" };
 const whatOf = (a: AttEntry) => `${a.day} ${a.shift} · ${a.dept} · attendance`;
 
-export function AttendanceLog({ rows: all, hrs, canFix, caption, empty, search = false }: {
+export function AttendanceLog({ rows: all, hrs, canFix, caption, empty, search = false, addTo }: {
   rows: readonly AttEntry[]; hrs: { short: number; overtime: number }; canFix: boolean;
   /** A caption above the heads (the paper's block); none on Log › Attendance, where the page says it. */
   caption?: string; empty?: string;
   /** Log › Attendance: the Log's one search over every column, and the Paper column (#1003) */
   search?: boolean;
+  /** A row added to the paper open beside (Beda 16-12: what the reader missed): the page's day and its departments */
+  addTo?: { day: string; depts: readonly string[] };
 }) {
   const router = useRouter();
   const [q] = useSavedFilter("log.q");
+  // voided rows only when Show = Voided (Beda 16-12, as on Production); the row's note on hover, never a column
+  const [onlyVoided] = useSavedToggle("log.voided");
   const needle = search ? q.trim().toLowerCase() : "";
-  const rows = needle ? all.filter((a) => [a.shift, a.dept, a.note, ...ATT_FIGURES.map((k) => String(a[k] ?? ""))].some((x) => x.toLowerCase().includes(needle))) : all;
+  const kept = search ? all.filter((a) => (onlyVoided ? !!a.voided : !a.voided)) : all;
+  const rows = needle ? kept.filter((a) => [a.shift, a.dept, a.note, ...ATT_FIGURES.map((k) => String(a[k] ?? ""))].some((x) => x.toLowerCase().includes(needle))) : kept;
   const { shown, open } = usePaperPanel();
   const [fixing, setFixing] = useState<AttEntry | null>(null);
+  const [adding, setAdding] = useState(false);
   const [change, setChange] = useState<Change | null>(null);
   const [historyOf, setHistoryOf] = useState<AttEntry | null>(null);
   const hours = (a: AttEntry) => attendanceHours({ present: a.present ?? 0, overtime: a.overtime ?? 0 }, hrs.short, hrs.overtime).hours;
@@ -70,29 +77,30 @@ export function AttendanceLog({ rows: all, hrs, canFix, caption, empty, search =
               <th scope="col">Shift</th><th scope="col">Department</th>
               {ATT_FIGURES.map((k) => <th key={k} scope="col" className="text-right">{HEAD[k]}</th>)}
               <th scope="col" className="text-right" title={`Present × ${hrs.short} h + overtime × ${hrs.overtime} h`}>Man-hours</th>
-              <th scope="col">Note</th>
-              {search && <th scope="col" className="text-center" title="The paper the row was read from: a click opens it">Paper</th>}
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={search ? 11 : 10} className="text-center text-muted py-4">{empty ?? "No attendance recorded."}</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={9} className="text-center text-muted py-4">{empty ?? "No attendance recorded."}</td></tr>}
             {rows.map((a) => {
               const rp = pick.rowProps(a);
               const cls = [rp.className, a.review?.length && "row-review", a.voided && "log-voided", shown !== null && a.recording === shown && "paper-shown"].filter(Boolean).join(" ") || undefined;
               return (
-                <tr key={a.id} {...rp} className={cls} title={a.voided ? `Voided${a.voided.by ? ` by ${a.voided.by}` : ""}${a.voided.reason ? `: ${a.voided.reason}` : ""}` : canFix ? "Double-click to edit" : undefined}>
+                <tr key={a.id} {...rp} className={cls} title={[a.voided && `Voided${a.voided.by ? ` by ${a.voided.by}` : ""}${a.voided.reason ? `: ${a.voided.reason}` : ""}`, a.note, a.recording !== null ? "A click opens its paper" : "No paper (typed or from the planning sheet)", canFix && !a.voided && "Double-click to edit"].filter(Boolean).join("\n")}>
                   <td>{a.shift}</td>
                   <td>{a.dept}</td>
                   {ATT_FIGURES.map((k) => <td key={k} className={`tabnum text-right${k === "present" ? " font-bold" : ""}`}>{a[k] ?? "—"}</td>)}
                   <td className="tabnum text-right">{Math.round(hours(a) * 10) / 10}</td>
-                  <td className="log-wrap text-muted">{a.note || "—"}</td>
-                  {search && <td className="text-center">{a.recording !== null
-                    ? <button type="button" className="icon-btn" onClick={(ev) => { ev.stopPropagation(); open(a.recording!, 0); }} title="Open its paper" aria-label="Open its paper"><FileImage size={15} aria-hidden /></button>
-                    : <span className="text-muted" title="Typed on Shifts or from the planning sheet: no paper">—</span>}</td>}
                 </tr>
               );
             })}
           </tbody>
+          {addTo && shown !== null && (
+            <tbody>
+              <tr className="row-typed-new" data-own-click=""><td colSpan={9}>
+                <Button size="sm" variant="ghost" icon={Plus} onClick={() => setAdding(true)} title="An attendance row the reader missed, kept as this paper's own">Add attendance to this paper</Button>
+              </td></tr>
+            </tbody>
+          )}
           {rows.length > 1 && (
             <PickFoot shown={rows.length} picked={pick.picked.length}>{(which) => {
               const rs = which === "total" ? rows : pick.picked;
@@ -101,7 +109,6 @@ export function AttendanceLog({ rows: all, hrs, canFix, caption, empty, search =
                   <td colSpan={2}>{which === "total" ? "Total" : "Picked"} · {counted(rs).length}</td>
                   {ATT_FIGURES.map((k) => <td key={k} className="tabnum text-right">{sum(rs, (a) => a[k])}</td>)}
                   <td className="tabnum text-right">{Math.round(sum(rs, hours) * 10) / 10}</td>
-                  <td colSpan={search ? 2 : 1} />
                 </>
               );
             }}</PickFoot>
@@ -110,6 +117,7 @@ export function AttendanceLog({ rows: all, hrs, canFix, caption, empty, search =
       </TableFrame>
       {pick.menu}
       {fixing && <AttFixModal row={fixing} onClose={() => setFixing(null)} onDone={done} />}
+      {adding && addTo && shown !== null && <AttFixModal add={{ recording: shown, day: addTo.day, depts: addTo.depts }} onClose={() => setAdding(false)} onDone={done} />}
       {change && <ChangeModal change={change} onClose={() => setChange(null)} onDone={done} />}
       {historyOf && <HistoryModal title={whatOf(historyOf)} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
     </>

@@ -4,7 +4,15 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 afternoon 10, Riyadh (dev `db4a9ec`: dated targets #1011)
+## 2026-12-16 afternoon 11, Riyadh (dev `d5be4c4`: the Log's paper #1019)
+
+Deploy notes: no migration. No figure changed (extra work is no longer a "needs a look" reason; it was never counted).
+
+- API: `propose_record_papers` takes `into_recording`: rows missed on a paper already recorded join that paper's recording (#1019), so an attendance row summed over several papers can be split back into each paper's own.
+- The Log's paper (#1019, Beda 16-12): with a paper open, each tab (Production | Attendance | Stops) counts and shows that paper's own rows, its rows above every other colour and scrolled to, and adds what the reader missed to it (Attendance: "Add attendance to this paper"; Stops: "Add stop to this paper"); the attendance block above the production rows is gone; extra work is no longer tinted yellow (its Extra mark says it); the paper's words read as a head and one item per change, what it was struck and what it became marked; the Attendance and Stops heads stay on top; switching tabs is instant (each tab fetched once for the day).
+- The Log's rows (#1019, Beda 16-12): voided rows are hidden on Production and Attendance until Show › Voided asks for them; Attendance and Stops have no Paper or Note column any more (a click opens the row's paper beside it, the note sits on the row's hover and in the paper's words).
+
+## 2026-12-16 afternoon 10, Riyadh (master `4c22a00`, dev `db4a9ec`: dated targets #1011)
 
 Deploy notes: one migration (`20270112200000_dated_targets`: new table `Target`, the four line targets copied undated, `LineTarget` dropped), VPS snapshot taken before the merge. No figure changed.
 

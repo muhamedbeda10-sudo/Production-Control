@@ -122,7 +122,7 @@ interface PlaceIn { top: number; bottom: number }
 interface ProdIn { sure?: boolean; place?: PlaceIn; date?: string; shift?: string; stage: string; machine?: string; fg?: string; part?: string; qty: number; parts_no?: string; mo?: string; bom?: string; note?: string; ahead_reason?: string; record_anyway?: boolean }
 interface AttIn { sure?: boolean; place?: PlaceIn; date?: string; shift?: string; dept: string; present: number; absent?: number | null; vacation?: number | null; rental?: number | null; overtime?: number | null; leadman?: number | null; note?: string; replace?: boolean }
 interface ExtraIn { place?: PlaceIn; date?: string; shift?: string; line: string; stage: string; machine?: string; item: string; qty: number; kind: string; mo?: string; note?: string; record_anyway?: boolean }
-interface RecordIn { production?: ProdIn[]; attendance?: AttIn[]; extra?: ExtraIn[]; photo_file_id?: number; source_text?: string }
+interface RecordIn { production?: ProdIn[]; attendance?: AttIn[]; extra?: ExtraIn[]; photo_file_id?: number; source_text?: string; into_recording?: number }
 /** An extra-work row as the card keeps it: the person's yes on a flagged one. */
 type ExtraRow = ExtraDraft & { anyway?: boolean };
 
@@ -134,6 +134,8 @@ interface RecordSnap {
   extra?: ExtraRow[];
   /** The words the rows were read from, kept with the recording (#673). */
   text?: string;
+  /** The recorded paper the rows join (rows missed on it, #1019), else a new recording. */
+  into?: number;
   /** The production cells previewed and the sets they left on each stage they move (brief 03): a save after the inputs
    *  moved shows the new balances first when they differ. Older cards have none. */
   cells?: Cell[][]; sets?: string[];
@@ -262,6 +264,7 @@ const recordPapers: ActionDef<RecordIn> = {
       },
       photo_file_id: { type: "integer", minimum: 1, description: "When the rows were read off a paper sent with POST /api/v1/files (a photo, or the Excel file / PDF a department sent): its fileId. The file is kept with the recording as its paper, and a paper recorded before is flagged." },
       source_text: TEXT("The words the rows were read from, as sent (a supervisor's message, the caption with the photo, a typed paper): kept with the recording and given back by get_day_papers.", 4000),
+      into_recording: { type: "integer", minimum: 1, description: "Rows MISSED on a paper already recorded (a recording of get_day_papers): they join that recording, shown with its paper on the Log, instead of making a new one. Not with photo_file_id." },
     },
   },
   parse: (raw) => {
@@ -269,6 +272,7 @@ const recordPapers: ActionDef<RecordIn> = {
     return (r.production?.length ?? 0) + (r.attendance?.length ?? 0) + (r.extra?.length ?? 0) ? r : "Give at least one production, attendance or extra work row.";
   },
   async prepare(input, ctx) {
+    if (input.into_recording && input.photo_file_id) return "Send into_recording (rows missed on a paper recorded already) or photo_file_id (a new paper), not both.";
     const paper = await paperOf(input, ctx);
     if (typeof paper === "string") return paper;
     // the photo kept where Record papers keeps the papers it reads, under its hash (kept once, whatever the card becomes)
@@ -306,13 +310,14 @@ const recordPapers: ActionDef<RecordIn> = {
       ...movedLines(review?.moved ?? []),
       ...stageLines(review?.stages ?? []),
       ...(paper ? [{ label: "Paper", after: `The photo ${paper.name}, kept with the recording` }] : []),
+      ...(input.into_recording ? [{ label: "Paper", after: `Joins recording ${input.into_recording}: rows missed on that paper` }] : []),
     ];
     const what = [log.length && `${log.length} production row${log.length === 1 ? "" : "s"}`, att.length && `${att.length} attendance row${att.length === 1 ? "" : "s"}`, extra.length && `${extra.length} extra work row${extra.length === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
     return {
       title: `Record ${what}`,
       summary: `Recorded as Record papers records a paper, ${paper ? "read off the photo sent" : "typed"}, by ${ctx.user.name ?? "you"} through the API. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on the Log after.`,
       changes: rows, risk: "low",
-      snapshot: { at: review?.at ?? (await inputsStamp()), log, att, extra, files, text: input.source_text?.trim() || undefined, cells, sets: setsOf(review?.stages ?? []),
+      snapshot: { at: review?.at ?? (await inputsStamp()), log, att, extra, files, text: input.source_text?.trim() || undefined, into: input.into_recording, cells, sets: setsOf(review?.stages ?? []),
         ...(paper ? { places: { log: (input.production ?? []).map((r) => r.place ?? null), att: (input.attendance ?? []).map((r) => r.place ?? null), extra: (input.extra ?? []).map((r) => r.place ?? null) } } : {}) } satisfies RecordSnap as unknown as Record<string, unknown>,
     };
   },
@@ -328,7 +333,7 @@ const recordPapers: ActionDef<RecordIn> = {
   },
   async execute(_input, by, snapshot) {
     const s = snapshot as unknown as RecordSnap;
-    const out = await recordPaperRows({ log: s.log, att: s.att, extra: s.extra ?? [], files: s.files ?? [] }, by, { source: SOURCE, text: s.text, places: s.places });
+    const out = await recordPaperRows({ log: s.log, att: s.att, extra: s.extra ?? [], files: s.files ?? [] }, by, { source: SOURCE, text: s.text, places: s.places, ...(s.into ? { into: s.into } : {}) });
     if (out instanceof Refusal) throw new UserError(out.error);
     return `Recorded by ${by.name} through the assistant: ${out.log} production, ${out.att} attendance and ${out.extra} extra work rows (recording ${out.recording}${out.replaced ? `, ${out.replaced} attendance rows replaced` : ""}).`;
   },

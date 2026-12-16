@@ -8,3 +8,7 @@ Beda, 16-12 (#1003): the Log is one menu entry with the tabs Production | Attend
 - Load the tab row lazily: rejected; it is the first row a person reads and would draw late.
 
 _No rule test: the rule is enforced by `scripts/bundle-budget.mjs` after `next build`, which reads the baseline this ADR re-took._
+
+## Re-taken 16-12 (the paper's own rows on every tab)
+
+Beda 16-12: with a paper open, each tab counts and adds that paper's rows (an attendance row added to the paper, a stop added to it), the attendance strip above the production rows left. /shifts measures 252.6 kB (the add row and the open paper shared with the tab row); /log 252.4 kB, below its figure. The /shifts figure is taken as its exception on the same terms.
