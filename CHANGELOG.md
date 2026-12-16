@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Rule (#1031, Beda 16-12): a machine stop read from a paper with no clock time gets no time window, only its hours and reason; CLAUDE.md **How work is done**.
 - Requests one line each (#1023, Beda 16-12): priority, due (today / late stand out), from, subject on one line, the orders as coloured counts, status; a click opens the request beside the table in the paper panel (Request: the ask, the numbers as chips by their orders' state, the orders; Reply: the draft + Copy; the email). An order named by two numbers (its SOI and its MO) counts once and is said once in the draft reply. Through the API, `propose_request` `remove_files` takes a kept screenshot off (by its place in `get_requests`' files) to replace a re-shot one.
 - Rule (#1026, Beda 16-12): a note written on a Log row (production, attendance, extra work, a fix / void reason) is one short line; CLAUDE.md **How work is done**.
 - API: `propose_record_papers` takes `into_recording`: rows missed on a paper already recorded join that paper's recording (#1019), so an attendance row summed over several papers can be split back into each paper's own.
