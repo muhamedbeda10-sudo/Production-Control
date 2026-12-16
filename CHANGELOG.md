@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- The facts (#974, ADR 0119): each recorded day's engine figures are stored as rows (`FactStage`, `FactPart`, `FactPaper`, `FactDay`), rebuilt in the background after every write and before a report reads a stale day; report sources `factStages`, `factParts`, `factPapers` (a period in one read) and `query_database` read them, so a new breakdown is a definition or a query with no release and the same numbers as the app. Migration `20270112170000_facts` is add-only.
 - Log › Recorded: the paper open shows its machine stops too, beside its attendance and extra work (#969, Beda 16-12): a stop keeps the paper it was read from (`MachineDowntime.recordingId`; `propose_machine_stop` takes `paper`); the stops recorded before were matched to the same person's paper recorded within 15 minutes with rows of the stop's day. Double click = edit on Machine stops.
 - Reports: the Excel preview is gone (#966, Beda 16-12: it made the file again on every opening): no Preview button on a report or the catalog's cards, its page, file routes and kept files removed; the Excel button downloads straight away as before.
 

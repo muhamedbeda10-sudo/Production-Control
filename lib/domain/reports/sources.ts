@@ -235,6 +235,34 @@ export const REPORT_SOURCES = [
     columns: [c("soi", "SOI (project)"), c("component", "Component"), c("counted", "Counted", "int"), c("byModel", "By model", "int"), c("pool", "Pool", "int"), c("allocated", "Allocated", "int"),
       c("excess", "Excess", "int"), c("noOrder", "No order", "text", "yes when no TR order has it"), c("dests", "Went to"), c("review", "To review", "int")],
   },
+  // ── the facts (#974, ADR 0119): each recorded day's engine run stored as rows; a period reads them, no run per day ──
+  {
+    id: "factStages", title: "Facts: MO stages by day", grain: "period", takes: ["period", "planMonth"],
+    about: "The engine's figures stored for each recorded day of the period (the facts): each MO x component x stage as of that day, its stage plan, whole units done to date, left, the next unit, and what the day added per shift. One row per day: sum made / madeDay / madeNight over days, read done / left on the last day (filter day).",
+    columns: [c("day", "Day", "day"), ...LINE, c("month", "Plan month"), c("mo", "MO"), c("soi", "SOI"), c("fg", "FG / BoM"), c("bom", "BoM"), c("status", "Status"), c("planned", "Planned", "int"),
+      c("orderDone", "MO done", "int", "The MO's whole units done as of the day"), c("achievement", "Achieved", "pct", "The MO's achievement as of the day"),
+      c("component", "Component"), c("stage", "Stage", "text", "All stages = the component is done at every stage"), c("plan", "Stage plan", "int"), c("done", "Done to date", "int"), c("left", "Left", "int"),
+      c("progress", "Progress", "pct", "Done ÷ stage plan", { op: "div", of: ["done", "plan"] }), c("nextUnit", "Next unit", "int"),
+      c("madeDay", "Made · day", "int", "Whole units the day shift added"), c("madeNight", "Made · night", "int", "Whole units the night shift added"),
+      c("made", "Made on the day", "int", "Day + night", { op: "sum", of: ["madeDay", "madeNight"] })],
+  },
+  {
+    id: "factParts", title: "Facts: MO parts by day", grain: "period", takes: ["period", "planMonth"],
+    about: "The engine's pieces stored for each recorded day of the period (the facts): each MO x component x stage x Parts # as of that day, pieces a unit, needed, done to date, left, short for the next unit, whether it holds the next unit back, and the pieces that make no whole unit yet (Loose pcs). Read it on one day (filter day).",
+    columns: [c("day", "Day", "day"), ...LINE, c("month", "Plan month"), c("mo", "MO"), c("fg", "FG / BoM"), c("status", "Status"), c("component", "Component"), c("stage", "Stage"),
+      c("partsNo", "Parts #", "int"), c("part", "Part"), c("key", "Key part", "text", "yes when the part makes the unit"), c("perUnit", "Pieces a unit", "int"),
+      c("needed", "Needed", "int"), c("done", "Done to date", "int"), c("left", "Left", "int"), c("next", "Short for the next unit", "int"), c("missing", "Holds the next unit", "text", "yes or empty"),
+      c("loose", "Loose pcs", "int", "Pieces given to the MO that make no whole unit yet")],
+  },
+  {
+    id: "factPapers", title: "Facts: paper rows and what counted", grain: "period", takes: ["period", "shift"],
+    about: "Each Log row of the period's days as the engine read it (the facts): the paper's shift, stage, machine, MO / FG / BoM written, Parts #, part, qty and pieces, the engine's check, and each MO it was placed on with the units it gave (units = by itself; with parts = a unit made together with its other part rows, listed on each of them: never add those). A row placed on no MO has an empty MO and says why (placed / note).",
+    columns: [c("day", "Day", "day"), c("shift", "Shift"), ...LINE, c("stage", "Stage", "text", "As the engine counts it (a meter box's Pressing = Bending)"), c("paperStage", "Stage on the paper"), c("machine", "Machine"),
+      c("moWritten", "MO on the paper"), c("fg", "FG"), c("bom", "BoM"), c("partsNo", "Parts #"), c("part", "Part"), c("qty", "Qty", "num"), c("pieces", "Pieces", "int", "Qty x the Parts # it names"),
+      c("check", "Check", "text", "✓ = valid, else why not"), c("counted", "Counted", "text", "yes when the engine counted the row"), c("mo", "Placed on MO", "text", "empty when on no MO"),
+      c("units", "Units given", "num", "Units the row gave the MO by itself"), c("unitsWith", "Units with its parts", "num", "A unit made with its other part rows (each lists it: never add)"),
+      c("placed", "Placed", "text", "The engine's words: the MOs and units, or why not"), c("note", "Note", "text", "Why it gave no units of its own (unit not complete yet, n not placed)"), c("rowNo", "Log row #", "int")],
+  },
 ] as const satisfies readonly SourceDef[];
 
 export type SourceId = (typeof REPORT_SOURCES)[number]["id"];

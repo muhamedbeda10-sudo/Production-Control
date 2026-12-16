@@ -85,6 +85,11 @@ A shift paper from the floor (production per machine, or attendance), photograph
 _Avoid_: sheet, form (the printed blank is the form)
 _Arabic_: الورقة
 
+**Facts**:
+The engine's own figures of each recorded day stored as rows (an MO's stages, its parts' pieces, each paper row and what counted of it), rebuilt whenever the inputs change: what a report or a query reads so its numbers are the app's, never a rule of their own (ADR 0119).
+_Avoid_: fact table (alone), snapshot, cache
+_Arabic_: جدول الحقائق
+
 **Extra work**:
 A paper's line that is on no plan and no parts map (a logo plate, a part cut again, a repair, a repaint, a part made beyond the plan), kept with its paper by kind (Recut, Repair, Repaint, Extra part, Other) and shown with the machine's work, never counted in a plan figure (ADR 0090).
 _Avoid_: off-plan production, loose pieces
