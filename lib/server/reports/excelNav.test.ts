@@ -47,7 +47,7 @@ describe("#948 the Excel file's own navigation, print and protection", () => {
     // C written on A's sheet, under its own heading
     const words = (ws: ExcelJS.Worksheet) => { const t: string[] = []; ws.eachRow((r) => r.eachCell((c) => { if (typeof c.value === "string") t.push(c.value); })); return t; };
     expect(words(a)).toContain("C");
-    expect(words(a)).toContain("C part");
+    expect(words(a)).toContain("C PART"); // a section's heading on its dark band (the theme's default, #1103)
     // the index: a link per sheet; each sheet a link back
     const links: string[] = [];
     index.eachRow((r) => r.eachCell((c) => { const v = c.value as { formula?: string }; if (v?.formula?.startsWith("HYPERLINK")) links.push(v.formula); }));

@@ -10,7 +10,7 @@ import type { Accent, CellRule, ExcelNav, Format, PrintSpec, Query, ReportLook, 
 import { cappedCalc, DAY_DATE, dateOfText, literal, periodField, rowCalc, srcFormula, type DataRefs, type Src } from "@/lib/domain/reports/formulas";
 import { sourceOf } from "@/lib/domain/reports/sources";
 import { isEmpty, type Row } from "@/lib/domain/reports/template";
-import { accentHex, excelLookOf, type ExcelLook } from "@/lib/domain/reports/look";
+import { accentHex, excelLookOf, zeroFormat, type ExcelLook } from "@/lib/domain/reports/look";
 import type { SectionView } from "./view";
 
 // A report's Excel file (ADR 0107, #802; Beda 15-12): one sheet per page, written from the same views the screen draws,
@@ -22,8 +22,9 @@ import type { SectionView } from "./view";
 // its table the link's filter words pick (selected as a range when they stand together).
 
 // Its look (font, sizes, colours, row heights) is the definition's (`look.excel`, lib/domain/reports/look.ts, #823):
-// a change of it is an API edit. The tones (a share's heat, a level, a status) keep their fixed colours.
-const RULE = "D1D5DB", MUTED = "6B7280", BAND = "F3F4F6", INK = "111827";
+// a change of it is an API edit; its defaults are the app's one Excel theme (#1103: hairlines under the rows, light heads,
+// – for a zero, tiles as cards). The tones (a share's heat, a level, a status) keep their fixed colours.
+const MUTED = "6B7280", INK = "111827";
 const TONE_FILL: Partial<Record<CellTone, string>> = { "pct-0": "FBD9D3", "pct-1": "FDE5CF", "pct-2": "FFF2CC", "pct-3": "E6F0D8", "pct-4": "DCEFE4" };
 const TONE_INK: Partial<Record<CellTone, string>> = { "pct-0": "9C2006", "pct-1": "9C2006", "pct-2": "7F6000", "pct-3": "136041", "pct-4": "136041", ok: "136041", bad: "9C2006", warn: "7F6000", muted: MUTED };
 /** A finding's level cell (Blocked, Needs review, Ready). */
@@ -41,9 +42,16 @@ function walk(nodes: readonly TreeNode[], depth = 0, shown = true): { n: TreeNod
 /** A colour lightened toward white by `by` (0 = itself, 1 = white). */
 const tint = (hex: string, by: number) => [0, 2, 4].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) + (255 - parseInt(hex.slice(i, i + 2), 16)) * by).toString(16).padStart(2, "0")).join("").toUpperCase();
 const solid = (hex: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb: argb(hex) } });
-const rule: Partial<ExcelJS.Border> = { style: "thin", color: { argb: argb(RULE) } };
 const ruleOf = (hex: string): Partial<ExcelJS.Border> => ({ style: "medium", color: { argb: argb(hex) } });
-const boxed: Partial<ExcelJS.Borders> = { top: rule, bottom: rule, left: rule, right: rule };
+/** A line round a cell (an input box, a card). */
+const boxOf = (side: Partial<ExcelJS.Border>): Partial<ExcelJS.Borders> => ({ top: side, bottom: side, left: side, right: side });
+/** A table cell's frame in the look (#1103): a hairline under the row, or round the cell. */
+const frameOf = (L: ExcelLook): Partial<ExcelJS.Borders> => {
+  const hair: Partial<ExcelJS.Border> = { style: "thin", color: { argb: argb(L.rule) } };
+  return L.grid === "boxed" ? boxOf(hair) : { bottom: hair };
+};
+/** A figure's number format in the look: – for a zero when it asks (a day's is a date). */
+const fmtOf = (L: ExcelLook, f: Format): string | undefined => { const n = NUM_FMT[f]; return n && f !== "day" ? zeroFormat(L, n) : n; };
 /** An Excel sheet's name: at most 31 characters, none of \ / ? * [ ] :, unique in the file. */
 const sheetName = (t: string, used: Set<string>) => {
   const base = t.replace(/[\\/?*[\]:]/g, " ").slice(0, 31).trim() || "Sheet";
@@ -132,7 +140,7 @@ class DataSheet {
         h.value = c === DAY_DATE ? "Day (date)" : col?.label ?? c;
         h.font = { bold: true, size: L.size, color: { argb: argb(L.headInk) } };
         h.fill = solid(L.brand);
-        h.border = boxed;
+        h.border = frameOf(L);
         widths[i + 1] = Math.max(widths[i + 1] ?? 8, Math.min(30, (col?.label ?? c).length + 2));
       });
       b.rows.forEach((r, n) => {
@@ -144,7 +152,7 @@ class DataSheet {
             x.value = at ? ({ formula: dateOfText(`${at}${R}`), result: "" } as ExcelJS.CellFormulaValue) : null;
             x.numFmt = NUM_FMT.day!;
             x.font = { size: L.size, color: { argb: argb(L.brandDark) } };
-            x.border = boxed;
+            x.border = frameOf(L);
             return;
           }
           const ops = col?.calc?.of.map((o) => (b.at.has(o) ? `${b.at.get(o)}${R}` : null)) ?? [];
@@ -154,7 +162,7 @@ class DataSheet {
           x.value = f ? ({ formula: f, result: typeof val === "number" ? val : "" } as ExcelJS.CellFormulaValue) : val;
           if (col && NUM_FMT[col.format] && col.format !== "day") x.numFmt = NUM_FMT[col.format]!;
           x.font = { size: L.size, ...(f ? { color: { argb: argb(L.brandDark) } } : {}) };
-          x.border = boxed;
+          x.border = frameOf(L);
           if (typeof val === "string") widths[i + 1] = Math.max(widths[i + 1] ?? 8, Math.min(40, val.length + 2));
         });
       });
@@ -255,7 +263,9 @@ class SheetWriter {
   shift: { ref: string; own: Shift } | null = null;
   /** The block being written in the other shifts (set per view by the book). */
   alt: Partial<Record<Shift, BlockView | undefined>> | null = null;
-  constructor(readonly ws: ExcelJS.Worksheet, readonly book: Book, public page: string) { this.L = book.look; }
+  /** A table cell's frame in the look. */
+  readonly frame: Partial<ExcelJS.Borders>;
+  constructor(readonly ws: ExcelJS.Worksheet, readonly book: Book, public page: string) { this.L = book.look; this.frame = frameOf(this.L); }
 
   /** The Shift cell (#1099) on the blank row under the title: Day + Night / Day / Night, the tables below follow it. */
   shiftCell(own: Shift) {
@@ -265,7 +275,7 @@ class SheetWriter {
     x.value = SHIFT_WORD[own];
     x.dataValidation = { type: "list", allowBlank: false, formulae: [`"${SHIFTS.map((k) => SHIFT_WORD[k]).join(",")}"`], showErrorMessage: true, errorTitle: "Shift", error: "Pick Day + Night, Day or Night" };
     x.font = { bold: true, size: this.L.size, color: { argb: argb(this.L.brandDark) } };
-    x.fill = solid("FFF2CC"); x.border = boxed; x.alignment = { horizontal: "center", vertical: "middle" };
+    x.fill = solid("FFF2CC"); x.border = boxOf(ruleOf(this.L.brand)); x.alignment = { horizontal: "center", vertical: "middle" };
     x.protection = { locked: false };
     note.value = "pick Day or Night: every table on this sheet shows that shift";
     note.font = { italic: true, size: this.L.size - 1, color: { argb: argb(MUTED) } };
@@ -279,7 +289,7 @@ class SheetWriter {
     const c = this.ws.getCell(this.row, 1);
     c.value = text;
     c.font = { bold: true, size: this.L.titleSize, color: { argb: argb(this.L.headInk) } };
-    c.alignment = { vertical: "middle", indent: 1 };
+    c.alignment = this.L.titleAlign === "center" ? { horizontal: "center", vertical: "middle" } : { vertical: "middle", indent: 1 };
     this.ws.getRow(this.row).height = Math.max(24, this.L.titleSize * 1.9);
     this.bands.push({ r: this.row++, kind: "title" });
     const n = this.ws.getCell(this.row, 1);
@@ -319,12 +329,12 @@ class SheetWriter {
     const expr = typeof c.v === "number" || (empty && (c.t === "—" || c.t === "")) ? this.book.formula(c.src) : null;
     if (empty && expr) {
       x.value = { formula: url ? `HYPERLINK(${literal(url)},${expr})` : expr, result: "" } as ExcelJS.CellFormulaValue;
-      if (NUM_FMT[format]) x.numFmt = NUM_FMT[format]!;
+      const nf = fmtOf(this.L, format); if (nf) x.numFmt = nf;
     } else if (empty) x.value = c.t === "—" ? null : c.t;
     else if (typeof c.v === "number") {
       const f = expr ?? String(c.v);
       x.value = url ? { formula: `HYPERLINK(${literal(url)},${f})`, result: c.v } : expr ? { formula: expr, result: c.v } : c.v;
-      if (NUM_FMT[format]) x.numFmt = NUM_FMT[format]!;
+      const nf = fmtOf(this.L, format); if (nf) x.numFmt = nf;
     } else if (format === "day" && typeof c.v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(c.v)) {
       x.value = new Date(`${c.v}T00:00:00Z`);
       x.numFmt = NUM_FMT.day!;
@@ -346,7 +356,7 @@ class SheetWriter {
     x.font = { size: this.L.size, ...(ink ? { color: { argb: argb(ink) } } : {}), ...(c.b || c.n === "ok" || c.n === "bad" || (linked && typeof c.v === "number") ? { bold: true } : {}) };
     if (c.n && TONE_FILL[c.n]) x.fill = solid(TONE_FILL[c.n]!);
     else if (zebra && this.L.zebra !== "FFFFFF") x.fill = solid(this.L.zebra);
-    x.border = boxed;
+    x.border = this.frame;
     const long = typeof c.v !== "number" && c.t.length > this.L.wrapAt;
     x.alignment = { horizontal: typeof c.v === "number" ? "center" : "left", vertical: "middle", wrapText: long, indent: typeof c.v === "number" ? 0 : 1 };
     if (long) this.wrapped.add(r);
@@ -357,9 +367,11 @@ class SheetWriter {
     labels.forEach((l, i) => {
       const x = this.ws.getCell(r, i + 1);
       x.value = l;
-      x.font = { bold: true, size: this.L.size, color: { argb: argb(this.L.headInk) } };
-      x.fill = solid(this.L.brand);
-      x.border = boxed;
+      // light heads (#1103): the band's fill, dark words, a brand rule under them; solid: brand fill, headInk words
+      const light = this.L.heads === "light";
+      x.font = { bold: true, size: this.L.size, color: { argb: argb(light ? this.L.brandDark : this.L.headInk) } };
+      x.fill = solid(light ? this.L.band : this.L.brand);
+      x.border = light ? { ...(this.L.grid === "boxed" ? this.frame : {}), bottom: ruleOf(this.L.brand) } : this.frame;
       x.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
       this.width(i + 1, l.slice(0, 22));
     });
@@ -383,7 +395,7 @@ class SheetWriter {
           x.value = c.group;
           x.font = { bold: true, size: this.L.size, color: { argb: argb(this.L.headInk) } };
           x.alignment = { horizontal: "center", vertical: "middle" };
-          for (let k = start; k <= i; k++) { const y = this.ws.getCell(r, k + 1); y.fill = solid(this.L.brandDark); y.border = boxed; }
+          for (let k = start; k <= i; k++) { const y = this.ws.getCell(r, k + 1); y.fill = solid(this.L.heads === "light" ? this.L.brand : this.L.brandDark); y.border = boxOf({ style: "thin", color: { argb: argb("FFFFFF") } }); }
           if (i > start) this.ws.mergeCells(r, start + 1, r, i + 1);
         }
         start = i + 1;
@@ -463,9 +475,9 @@ class SheetWriter {
       cols.forEach(({ c, k, sub }, i) => {
         this.cell(this.row, i + 1, sub ? { v: null, t: "" } : v.total![k], c.format);
         const x = this.ws.getCell(this.row, i + 1);
-        x.font = { ...x.font, bold: true };
-        x.fill = solid(BAND);
-        x.border = { ...boxed, top: ruleOf(this.L.brand) };
+        x.font = { ...x.font, bold: true, ...(x.font?.color ? {} : { color: { argb: argb(this.L.brandDark) } }) };
+        x.fill = solid(this.L.total);
+        x.border = { ...this.frame, top: ruleOf(this.L.brand) };
       });
       this.row++;
     }
@@ -488,7 +500,7 @@ class SheetWriter {
     const put = (r: number, col: number, formula: string, cell: Cell, format: Format) => {
       const x = this.ws.getCell(r, col);
       x.value = { formula, result: typeof cell.v === "number" ? cell.v : "" } as ExcelJS.CellFormulaValue;
-      if (NUM_FMT[format]) x.numFmt = NUM_FMT[format]!;
+      const nf = fmtOf(this.L, format); if (nf) x.numFmt = nf;
     };
     const sum = (L: string, rows: readonly number[]) => `SUBTOTAL(9,${L}${rows[0]}:${L}${rows.at(-1)})`;
     v.rows.forEach((row, n) => cols.forEach(({ c, k, sub }, i) => {
@@ -587,12 +599,13 @@ class SheetWriter {
       const accent = t.accent ? accentHex(this.L, t.accent) : this.L.brand;
       const label = this.ws.getCell(r, col);
       label.value = t.label;
-      label.font = { bold: true, size: this.L.size - 1, color: { argb: argb(this.L.brandDark) } };
-      label.fill = solid(this.L.band);
+      label.font = { bold: true, size: this.L.size - 1, color: { argb: argb(MUTED) } };
+      label.fill = solid(this.L.card);
       label.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
       this.cell(r + 1, col, { v: t.v, t: t.t, ...(t.h ? { h: t.h } : {}), n: t.n, ...(t.src ? { src: t.src } : {}) }, t.format);
       const v = this.ws.getCell(r + 1, col);
-      v.font = { ...v.font, bold: true, size: this.L.tileSize, ...(t.n ? {} : { color: { argb: argb(INK) } }) };
+      // the figure big in its accent's colour (#1103: the reference file's cards), a tone's own ink kept
+      v.font = { ...v.font, bold: true, size: this.L.tileSize, ...(t.n ? {} : { color: { argb: argb(t.accent ? accent : this.L.brandDark) } }) };
       v.alignment = { horizontal: "center", vertical: "middle" };
       const change = t.d && t.d.t !== "—" ? `${t.d.way > 0 ? "▲" : t.d.way < 0 ? "▼" : "■"} ${t.d.t} ${t.d.label}` : "";
       const detail = [sparkText(t.sp?.v), change, t.sub, t.alert].filter(Boolean).join(" · ");
@@ -600,10 +613,13 @@ class SheetWriter {
       s.value = detail || null;
       s.font = { size: this.L.size - 1, color: { argb: argb(t.alert ? "9C2006" : MUTED) } };
       s.alignment = { horizontal: "center", vertical: "top", wrapText: true };
-      label.border = { left: rule, right: rule, top: ruleOf(accent) };
-      v.border = { left: rule, right: rule };
-      v.fill = solid("FFFFFF");
-      s.border = { left: rule, right: rule, bottom: rule };
+      // a card: its fill, its accent's rule over it, a white gap to the next card
+      const gap: Partial<ExcelJS.Border> = { style: "medium", color: { argb: argb("FFFFFF") } };
+      label.border = { left: gap, right: gap, top: { style: "thick", color: { argb: argb(accent) } } };
+      v.border = { left: gap, right: gap };
+      v.fill = solid(this.L.card);
+      s.fill = solid(this.L.card);
+      s.border = { left: gap, right: gap, bottom: { style: "thin", color: { argb: argb(this.L.rule) } } };
       this.widths[col] = Math.max(this.widths[col] ?? 8, 18);
     });
     this.ws.getRow(r).height = 28;
@@ -634,7 +650,7 @@ class SheetWriter {
     if (on.length < 2 || !at.length) return;
     const col = cols.length + 1, A = columnLetter(on[0]), Z = columnLetter(on.at(-1)!), T = columnLetter(col);
     this.head(head, [...cols.map(({ c, sub }) => (sub ? `${c.label} · detail` : c.label)), sp.label ?? "Trend"]);
-    for (const r of at) { const x = this.ws.getCell(r, col); x.border = boxed; }
+    for (const r of at) { const x = this.ws.getCell(r, col); x.border = this.frame; }
     this.widths[col] = Math.max(this.widths[col] ?? 8, 16);
     this.sparks.push({ kind: sp.kind ?? "line", color: sp.color ? this.hex(sp.color) : this.L.brand, markers: sp.markers ?? sp.kind !== "column",
       lines: at.map((r) => ({ range: `${A}${r}:${Z}${r}`, cell: `${T}${r}` })) });
@@ -814,10 +830,17 @@ class SheetWriter {
       for (let c = 1; c <= last; c++) {
         const x = this.ws.getCell(b.r, c);
         // the old report file's look (#900): the title and each section's heading a dark band, an accent its left edge
-        if (b.kind === "section" && this.L.bands) { x.fill = solid(this.L.brandDark); if (c === 1 && b.accent) x.border = { left: { style: "thick", color: { argb: argb(b.accent) } } }; }
+        // and its bright underline (#1103)
+        if (b.kind === "section" && this.L.bands) {
+          x.fill = solid(this.L.brandDark);
+          x.border = { bottom: { style: "thick", color: { argb: argb(this.L.accent) } }, ...(c === 1 && b.accent ? { left: { style: "thick", color: { argb: argb(b.accent) } } } : {}) };
+        }
         else if (b.kind === "section") x.border = { bottom: ruleOf(b.accent ?? this.L.brand) };
         else x.fill = solid(b.kind === "title" ? (this.L.bands ? this.L.brandDark : this.L.brand) : this.L.band);
       }
+    // a centred title spans the sheet's width (#1103)
+    const titleRow = this.bands.find((b) => b.kind === "title")?.r;
+    if (titleRow && this.L.titleAlign === "center" && last > 1) this.ws.mergeCells(titleRow, 1, titleRow, last);
     this.widths.forEach((wd, i) => { if (i > 0) this.ws.getColumn(i).width = this.fixed[i] ?? Math.max(wd, i === 1 ? 16 : 9); });
     this.fixed.forEach((wd, i) => { if (i > 0 && wd) this.ws.getColumn(i).width = wd; });
     for (const sp of this.spreads) {
@@ -878,7 +901,7 @@ function writeSearch(wb: ExcelJS.Workbook, book: Book, pages: ExcelJS.Worksheet[
     label.font = { bold: true, name: L.font, size: L.size + 1, color: { argb: argb(L.brandDark) } };
     const box = ws.getCell(r, 2);
     box.fill = solid("FFF2CC");
-    box.border = { top: ruleOf(L.brand), bottom: ruleOf(L.brand), left: ruleOf(L.brand), right: ruleOf(L.brand) };
+    box.border = boxOf(ruleOf(L.brand));
     box.font = { bold: true, name: L.font, size: L.size + 2 };
     if (targets.length > 2) ws.mergeCells(r, 2, r, Math.min(4, targets.length));
     const note = ws.getCell(r + 1, 1);
@@ -898,7 +921,7 @@ function writeSearch(wb: ExcelJS.Workbook, book: Book, pages: ExcelJS.Worksheet[
       h.font = { bold: true, name: L.font, size: L.size, color: { argb: argb(L.headInk) } };
       h.fill = solid(L.brand);
       h.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-      h.border = boxed;
+      h.border = frameOf(L);
       const c = ws.getCell(count, col);
       c.value = { formula: `IF(${input}="","",${hits}&" rows")`, result: "" } as ExcelJS.CellFormulaValue;
       c.font = { bold: true, name: L.font, size: L.size - 1, color: { argb: argb(L.brandDark) } };
@@ -910,7 +933,7 @@ function writeSearch(wb: ExcelJS.Workbook, book: Book, pages: ExcelJS.Worksheet[
         const x = ws.getCell(first + n - 1, col);
         x.value = { formula: `IF(OR(${input}="",${n}>${hits}),"",HYPERLINK("#${page.replace(/"/g, '""')}!A"&${at}&":${wide}"&${at},"row "&${at}&"   "&${words}))`, result: "" } as ExcelJS.CellFormulaValue;
         x.font = { name: L.font, size: L.size - 1, color: { argb: argb(L.brandDark) } };
-        x.border = boxed;
+        x.border = frameOf(L);
         if (n % 2 === 0 && L.zebra !== "FFFFFF") x.fill = solid(L.zebra);
       }
       ws.getColumn(col).width = Math.max(ws.getColumn(col).width ?? 9, 24);
@@ -1008,7 +1031,7 @@ function writeIndex(ws: ExcelJS.Worksheet, a: { title: string; scope: string; no
     for (const [k, label, day] of [[4, "From", a.period.from], [5, "To", a.period.to]] as const) {
       const l = ws.getCell(k, 1); l.value = label; l.font = { bold: true, name: L.font, size: L.size + 1, color: { argb: argb(L.brandDark) } };
       const v = ws.getCell(k, 2); v.value = new Date(`${day}T00:00:00Z`); v.numFmt = NUM_FMT.day!;
-      v.fill = solid("FFF2CC"); v.border = { top: ruleOf(L.brand), bottom: ruleOf(L.brand), left: ruleOf(L.brand), right: ruleOf(L.brand) };
+      v.fill = solid("FFF2CC"); v.border = boxOf(ruleOf(L.brand));
       v.font = { bold: true, name: L.font, size: L.size + 1 };
     }
     const n = ws.getCell(6, 1);
@@ -1017,16 +1040,16 @@ function writeIndex(ws: ExcelJS.Worksheet, a: { title: string; scope: string; no
     r = 8;
   }
   for (const [c, h] of ["Sheet", "Holds"].entries()) {
-    const x = ws.getCell(r, c + 1); x.value = h; x.fill = solid(L.brand); x.border = boxed;
+    const x = ws.getCell(r, c + 1); x.value = h; x.fill = solid(L.brand); x.border = frameOf(L);
     x.font = { bold: true, name: L.font, size: L.size, color: { argb: argb(L.headInk) } };
   }
   for (const [n, s] of a.sheets.entries()) {
     const R = r + 1 + n, link = ws.getCell(R, 1);
     link.value = { formula: `HYPERLINK(${literal(`#${quoted(s.name)}!A1`)},${literal(s.name)})`, result: s.name } as ExcelJS.CellFormulaValue;
     link.font = { bold: true, underline: true, name: L.font, size: L.size, color: { argb: argb(L.brandDark) } };
-    link.border = boxed;
+    link.border = frameOf(L);
     const holds = s.holds.length > 1 ? s.holds.map((p) => p.title) : s.holds[0].sections.flatMap((x) => (x.title ? [x.title] : []));
-    const h = ws.getCell(R, 2); h.value = holds.slice(0, 8).join(" · "); h.font = { name: L.font, size: L.size - 1 }; h.border = boxed;
+    const h = ws.getCell(R, 2); h.value = holds.slice(0, 8).join(" · "); h.font = { name: L.font, size: L.size - 1 }; h.border = frameOf(L);
     if (n % 2 === 1 && L.zebra !== "FFFFFF") for (let c = 1; c <= 2; c++) ws.getCell(R, c).fill = solid(L.zebra);
   }
   ws.getColumn(1).width = 28; ws.getColumn(2).width = 80;

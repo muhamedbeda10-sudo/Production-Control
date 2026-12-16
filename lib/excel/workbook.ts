@@ -5,6 +5,7 @@ import { sheetNamesOf } from "@/lib/domain/aiFiles";
 import { lookColumnOf, type CellLook } from "@/lib/domain/sheetLook";
 import { TONE_LOOK, bandRuns, markPlan, marksFill, type BandRun, type SheetDress } from "@/lib/domain/sheetBands";
 import { rowCalc } from "@/lib/domain/reports/formulas";
+import { DEFAULT_EXCEL_LOOK as THEME } from "@/lib/domain/reports/look";
 
 // Every Excel file the app writes, in the house style (lib/domain/sheetStyle.ts)
 // — the assistant's files on the server (streamed, lib/server/excel.ts), the
@@ -33,9 +34,11 @@ const CENTER: Partial<ExcelJS.Alignment> = { horizontal: "center" };
 /** The band row's height, in points. */
 const BAND_HEIGHT = 20;
 const BOLD: Partial<ExcelJS.Font> = { bold: true };
+/** The app's one Excel theme (#1103, lib/domain/reports/look.ts): its font, and a hairline under each row in place of a grid. */
+const FONT: Partial<ExcelJS.Font> = { name: THEME.font, size: THEME.size };
+const HAIR: Partial<ExcelJS.Borders> = { bottom: { style: "thin", color: { argb: argb(THEME.rule) } } };
 
 const solid = (hex: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb: argb(hex) } });
-const thin = (hex: string): Partial<ExcelJS.Border> => ({ style: "thin", color: { argb: argb(hex) } });
 
 /** A cell's value as Excel takes it: numbers and texts as they are, a yes/no as text, nothing as an empty cell. */
 function cellValue(v: unknown): ExcelJS.CellValue {
@@ -88,8 +91,8 @@ function titleLinesOf(plan: StylePlan): { row: number; text: string; font: Parti
   const model = plan.look?.titles ?? [];
   if (model.length > 0) return model.map((t, i) => ({ row: t.row, text: (i === 0 ? plan.title : i === 1 ? plan.subtitle : null) ?? t.text, font: lookFont(t.cell) }));
   const lines: { row: number; text: string; font: Partial<ExcelJS.Font> }[] = [];
-  if (plan.title) lines.push({ row: 1, text: plan.title, font: { bold: true, size: 14, color: { argb: argb(plan.theme.ink) } } });
-  if (plan.subtitle) lines.push({ row: lines.length + 1, text: plan.subtitle, font: { italic: true, size: 10, color: { argb: argb(MUTED_INK) } } });
+  if (plan.title) lines.push({ row: 1, text: plan.title, font: { ...FONT, bold: true, size: 14, color: { argb: argb(plan.theme.ink) } } });
+  if (plan.subtitle) lines.push({ row: lines.length + 1, text: plan.subtitle, font: { ...FONT, italic: true, size: 10, color: { argb: argb(MUTED_INK) } } });
   return lines.slice(0, MAX_TITLE_LINES);
 }
 
@@ -116,7 +119,8 @@ export function sheetOptions(plan: StylePlan, dress?: SheetDress): Partial<Excel
   const ySplit = look && !look.frozen ? 0 : headerRow;
   const frozen = ySplit > 0 || plan.freezeColumns > 0;
   return {
-    views: [{ ...(frozen ? { state: "frozen" as const, xSplit: plan.freezeColumns, ySplit } : { state: "normal" as const }), ...(look?.rtl && { rightToLeft: true }) }],
+    // the house look draws its own hairlines: no sheet grid under them (a model keeps its own)
+    views: [{ ...(frozen ? { state: "frozen" as const, xSplit: plan.freezeColumns, ySplit } : { state: "normal" as const }), ...(look?.rtl && { rightToLeft: true }), ...(!look && { showGridLines: false }) }],
     pageSetup: {
       orientation: (look?.landscape ?? plan.columns.length > 6) ? "landscape" : "portrait", paperSize: 9 /* A4 */, fitToPage: true, fitToWidth: 1, fitToHeight: 0,
       // the bands' row repeats over the heads on every page
@@ -169,7 +173,7 @@ export function writeSheet(ws: ExcelJS.Worksheet, rows: readonly Record<string, 
       return { key: c, width: widths[i], style: { ...(numFmt && { numFmt }), alignment, font: { ...lookFont(b), ...(bold.has(i + 1) && BOLD) } } };
     }
     const alignment = sideOf(i);
-    return { key: c, width: widths[i], style: { ...(numFmt && { numFmt }), ...(alignment && { alignment }), ...(bold.has(i + 1) && { font: BOLD }) } };
+    return { key: c, width: widths[i], style: { ...(numFmt && { numFmt }), ...(alignment && { alignment }), font: { ...FONT, ...(bold.has(i + 1) && BOLD) } } };
   });
   if (lastBody >= firstBody) addRules(ws, plan, headerRow, firstBody, lastBody, n, zebra === null);
 
@@ -200,11 +204,12 @@ export function writeSheet(ws: ExcelJS.Worksheet, rows: readonly Record<string, 
       if (border) cell.border = border;
       return;
     }
-    cell.font = { bold: true, color: { argb: argb(WHITE) } };
-    cell.fill = solid(plan.theme.header);
+    // a light head (#1103): the theme's light fill, its dark words, its colour's rule under them
+    cell.font = { ...FONT, bold: true, color: { argb: argb(plan.theme.ink) } };
+    cell.fill = solid(plan.theme.light);
     // a column of numbers is headed on the right, over its figures
     cell.alignment = { vertical: "middle", wrapText: true, ...(centered ? CENTER : plan.numeric.has(c) ? { horizontal: "right" } : TEXT_ALIGN) };
-    cell.border = { bottom: thin(plan.theme.ink) };
+    cell.border = { bottom: { style: "medium", color: { argb: argb(plan.theme.header) } } };
   });
   head.commit();
 
@@ -233,6 +238,7 @@ export function writeSheet(ws: ExcelJS.Worksheet, rows: readonly Record<string, 
       if (f.fill) cell.fill = f.fill;
       if (f.border) cell.border = f.border;
     });
+    else if (!model) across(row, (cell) => { cell.border = HAIR; });
     const mark = marks.get(i);
     const closing = total && i === rows.length - 1;
     // a tone on the row or on a cell (the cell's own first), a row in bold, and the band under them
@@ -253,7 +259,7 @@ export function writeSheet(ws: ExcelJS.Worksheet, rows: readonly Record<string, 
           cell.border = { ...lookBorder(model[c - 1].body), top: { style: "medium" } };
           return;
         }
-        cell.font = { bold: true, color: { argb: argb(plan.theme.ink) } };
+        cell.font = { ...FONT, bold: true, color: { argb: argb(plan.theme.ink) } };
         cell.fill = solid(plan.theme.light);
         cell.border = { top: { style: "medium", color: { argb: argb(plan.theme.header) } } };
       });

@@ -55,10 +55,13 @@ function RuleIcon({ i, set }: { i: 0 | 1 | 2; set?: string }) {
   return <Icon size={13} strokeWidth={2.4} aria-label={words} style={{ color, fill: set === "lights" ? color : undefined }} className="shrink-0" />;
 }
 
+/** A figure's words on screen: a zero as – (#1103, the reports' one look, as the Excel file writes it). */
+export const cellWords = (c: Cell): string => (c.v === 0 ? "–" : c.t);
+
 export function CellBody({ c, meter = false, col }: { c: Cell; meter?: boolean; col?: Pick<ColumnView, "rules"> }) {
   const empty = c.v === null || c.v === undefined || c.v === "";
   const icons = c.x?.icon !== undefined ? col?.rules?.find((r) => r.kind === "icons") : undefined;
-  const words = c.b && !empty ? <Badge tone={c.b as BadgeTone}>{c.t}</Badge> : <span className={empty ? "text-muted" : "tabnum"}>{c.t}</span>;
+  const words = c.b && !empty ? <Badge tone={c.b as BadgeTone}>{c.t}</Badge> : <span className={empty || c.v === 0 ? "text-muted" : "tabnum"}>{cellWords(c)}</span>;
   const main = icons?.kind === "icons" ? <span className="inline-flex items-center gap-1"><RuleIcon i={c.x!.icon!} set={icons.set} />{words}</span> : words;
   const body = (
     <span className="inline-flex flex-col items-center">
