@@ -4,12 +4,19 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon 5, Riyadh (dev `f046f1a`: attendance per paper and the Log as plain rows #977, new-version card #984)
+
 Deploy notes: one migration (`20270112180000_stop_papers`: links the six stops recorded before #969 to their papers by file name, data only). No figure changed.
 
 - Attendance per paper (#977, ADR 0120, Beda 16-12): each paper keeps its own attendance rows, a department shift is their sum; a second paper adds up (only a figure typed on Shifts is replaced); the paper's attendance on the Log shows all its columns and is edited in place (double click, menu Edit / Void / Put back / History; `propose_log_fix` takes attendance rows too).
 - The Log = plain record rows (#977, Beda's rule 16-12): Log › Attendance lists every attendance row of the day (no department summary, 30-day strip or Day + Night summary); the Recorded strip became a "Show" filter (needs a look / fixed / voided); Machine stops without the lost-time line and cause badges, each stop with a Paper column and a click opens its paper; MTR without the Allocation / Reconciliation views (still the report source `mtrAlloc`); Data quality without Overview. Summaries live in Reports and the Dashboard.
 - Log colours (#977): picked rows blue with a bar, the paper's rows green, edited violet, needs a look amber, voided red; the open paper's blocks framed apart from the Log's rows.
 - The "new version of the app" card no longer hides under the side strip (#984): the bottom-left card starts after the strip.
+
+## 2026-12-16 afternoon 4, Riyadh (dev `72f8961`: one engine run per recorded day after a change #982)
+
+Deploy notes: no migration, the app only. No figure changed.
+
 - One engine run per recorded day after a change (#982): the facts' pass (2 s after the writes settle) also fills the Dashboard's day figures (made per line, finished per TR MO) from the run it flattens; the Dashboard's own warm-up runs only the oven days with no paper.
 
 ## 2026-12-16 afternoon 3, Riyadh (master `d9de4a3`, dev `e256389`: the Dashboard and the Reports fast after a change of the data #976)
