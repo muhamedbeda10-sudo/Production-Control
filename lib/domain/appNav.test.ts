@@ -102,9 +102,9 @@ describe("navHere: the section, page and view of an address", () => {
   it("keeps the day and the section between Attendance and Machine stops (the Shifts page's two views)", () => {
     const shiftViews = (loc: NavLocation) => appNav(owner, loc).flatMap((s) => s.pages).find((p) => p.id === "log")!.views
       .filter((v) => v.href.startsWith("/shifts")).map((v) => [v.href, v.on]);
-    expect(shiftViews(at("/shifts", { search: "day=2026-12-01&sec=welding&view=downtime" }))).toEqual([["/shifts?day=2026-12-01&sec=welding", false], ["/shifts?day=2026-12-01&sec=welding&view=downtime", true]]);
+    expect(shiftViews(at("/shifts", { search: "day=2026-12-01&sec=welding&view=downtime" }))).toEqual([["/shifts?day=2026-12-01&sec=welding&view=attendance", false], ["/shifts?day=2026-12-01&sec=welding&view=downtime", true]]);
     // from another page they open plain
-    expect(shiftViews(at("/tracker", { search: "view=weekly" }))).toEqual([["/shifts", false], ["/shifts?view=downtime", false]]);
+    expect(shiftViews(at("/tracker", { search: "view=weekly" }))).toEqual([["/shifts?view=attendance", false], ["/shifts?view=downtime", false]]);
   });
 
   it("lights the page of an address under it, and nothing outside the menu", () => {

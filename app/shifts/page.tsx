@@ -89,7 +89,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="space-y-3">
-      <RememberLastVisit storageKey="shifts:last" />
+      <RememberLastVisit storageKey="shifts:last" view={view} />
       {/* the open view's own heading: the stops are not the attendance (LIVE-7) */}
       <PageHead title="Shifts" sub={view === "downtime" ? "Machine stops of the day — which machine, how long and why" : "Attendance by department — man-power, present, absent, overtime"} />
       <ShiftsWorkspace
