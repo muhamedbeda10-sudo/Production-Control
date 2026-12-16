@@ -4,7 +4,6 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-<<<<<<< HEAD
 ## 2026-12-16 morning, Riyadh (dev `2178fe8`: the Log worked as in Excel #931, Reports' text format #900)
 
 Deploy notes: one migration (`20270112150000_paper_review`: TrackRecording gains `reviewedAt`, `reviewedBy`, `places`; columns added only), VPS snapshot taken before the merge. No figure changed (screens, the API's record card, LogChange `fixes`).
@@ -12,13 +11,7 @@ Deploy notes: one migration (`20270112150000_paper_review`: TrackRecording gains
 - Log › Recorded works like Excel (#931, Beda 16-12): no "Recorded from" column and no row buttons; a click opens the row's paper beside the rows (zoomed onto the row when the reader said where it is written) and picks all that paper's rows, Ctrl / Shift + click pick more, a double-click edits the row (a Qty, Stage, Machine or Part cell in place), a right click opens Edit (one or several rows together), Void, Put back, History; keys ↑ ↓ ← → E Delete Ctrl+Z (undo the last change) N (next paper not reviewed) R (mark it reviewed); a Total row at the foot and the sum of the rows picked; the rows that need a look tinted yellow (fixed rows now blue) under a strip of the day's papers, attendance, papers reviewed and rows to look at (each a filter); the Parts # cell names each part off the parts map ("4 Core clamp bridge"); the FG and BoM open their BoM on Trace; the paper open stays in the address, so Back from Trace opens it again. API `propose_record_papers`: a row's `sure` (false = hard to read) and `place` on the photo.
 - Reports: a column in the `text` format shows a number as written (a SEC item 908513006, not 908,513,006; #900 plan pages).
 
-## 2026-12-16 morning, 10:48 Riyadh (master `78ffbb3`, dev `a0c4178`: paper photos open upright + the wheel zooms #930, sidebar never opens #927)
-=======
-- Log › Recorded works like Excel (#931, Beda 16-12): no "Recorded from" column and no row buttons; a click opens the row's paper beside the rows (zoomed onto the row when the reader said where it is written) and picks all that paper's rows, Ctrl / Shift + click pick more, a double-click edits the row (a Qty, Stage, Machine or Part cell in place), a right click opens Edit (one or several rows together), Void, Put back, History; keys ↑ ↓ ← → E Delete Ctrl+Z (undo the last change) N (next paper not reviewed) R (mark it reviewed); a Total row at the foot and the sum of the rows picked; the rows that need a look tinted yellow (fixed rows now blue) under a strip of the day's papers, attendance, papers reviewed and rows to look at (each a filter); the Parts # cell names each part off the parts map ("4 Core clamp bridge"); the FG and BoM open their BoM on Trace; the paper open stays in the address, so Back from Trace opens it again. API `propose_record_papers`: a row's `sure` (false = hard to read) and `place` on the photo. Deploy notes: one migration (TrackRecording gains `reviewedAt`, `reviewedBy`, `places`: columns added only).
-- Reports: a column in the `text` format shows a number as written (a SEC item 908513006, not 908,513,006; #900 plan pages).
-
 ## 2026-12-16 morning, 10:51 Riyadh (master `78ffbb3`, dev `a0c4178`: paper photos open upright + the wheel zooms #930, sidebar never opens #927)
->>>>>>> origin/dev
 
 Deploy notes: no migration, no figure changed (screens, one API card `propose_paper_turn`; a photo's turn sits in the recording's files JSON).
 
