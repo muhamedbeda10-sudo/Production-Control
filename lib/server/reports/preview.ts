@@ -34,13 +34,17 @@ export async function makeReportPreview(user: User, slug: string, sp: Search, ba
   return { ok: true, file, name: got.name, sheets: book.names, readiness: await readinessOf(slug, sp, now) };
 }
 
-/** The day's Report readiness as the report's tab works it out (source `checks`); none when it cannot be read. */
+/** What the preview says when the day's checks could not be read: never "Ready to send" on a check that did not run. */
+const UNREAD: ReadinessLine = { level: "Needs review", source: "Readiness", what: "The day's checks could not be read: look at the report's tab before sending", href: null };
+
+/** The day's Report readiness as the report's tab works it out (source `checks`); a Needs review line when it cannot be read. */
 async function readinessOf(slug: string, sp: Search, now: Date): Promise<ReadinessLine[]> {
   const r = await getReport(slug);
   const spec = r?.spec ? specFor(r.spec, "excel") : null;
   const a = spec ? await reportArgs(spec, sp, now) : null;
-  if (!a || a.missingDay) return [];
-  const rows = await loadSource("checks", { day: a.day, from: a.from, to: a.to, shift: a.shift, month: a.month, now }).catch(() => []);
+  if (!a || a.missingDay) return [UNREAD];
+  const rows = await loadSource("checks", { day: a.day, from: a.from, to: a.to, shift: a.shift, month: a.month, now }).catch(() => null);
+  if (!rows) return [UNREAD];
   return rows.map((x) => ({ level: String(x.level ?? ""), source: String(x.source ?? ""), what: String(x.what ?? ""), href: typeof x.href === "string" ? x.href : null }));
 }
 

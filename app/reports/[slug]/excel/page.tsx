@@ -77,7 +77,7 @@ async function Preview({ slug, sp }: { slug: string; sp: Search }) {
           </ul>
         )}
       </details>
-      <ExcelPreview file={p.file} sheets={p.sheets} />
+      <ExcelPreview key={p.file} file={p.file} sheets={p.sheets} />
     </div>
   );
 }
