@@ -4,7 +4,16 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 late morning 2, Riyadh (dev `e2b2b76`: Reports screen-only / Excel-only parts, #943)
+
+Deploy notes: no migration, no figure changed (report definitions read a new optional key `show`).
+
 - Reports: a page, a section, a block or a table column can show on the screen only or in the Excel file only (`show: "screen" | "excel"`, #943, Beda 16-12), so the screen and the file can hold a different content and layout, set through the API with no release; `run_report` takes `output` to show either.
+
+## 2026-12-16 late morning, Riyadh (dev `46004f3`: the Log's keys work again, #931 follow-up)
+
+Deploy notes: no migration, no figure changed (one screen helper).
+
 - Log › Recorded: the keys (↑ ↓ ← → E Delete Ctrl+Z N R) work again: a dropdown closed on the page (always kept in it, hidden) was read as one open, so every key was left to it (#931 follow-up).
 
 ## 2026-12-16 morning, 11:03 Riyadh (master `82cb21e`, dev `2178fe8`: the Log worked as in Excel #931, Reports' text format #900)
