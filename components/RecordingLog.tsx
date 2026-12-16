@@ -221,6 +221,7 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
         )}
         <LogTable kind={kind} counted={pieceRows} rows={kind === "extra" ? xtra : prod} dated={isPeriod} canFix={canFix} paperOrder={paperOrder} reviewed={reviewed} onMark={mark}
           typing={canType ? { day: from, rows: typed, set: setTyped, line, onSaved: () => { setTyped([]); router.refresh(); } } : undefined}
+          also={kind === "prod" ? { att, extra, onExtra: () => { setTab("extra"); setOutput(""); setStage(""); setQ(""); } } : undefined}
           onHistory={setHistoryOf} onChange={setChange} onUndo={lastDone ? () => { const u = undoOf(lastDone); if (u) setChange(u); } : undefined}
           empty={(kind === "extra" ? extra : entries).length === 0 ? { title: kind === "extra" ? (isPeriod ? "No extra work recorded in this period" : "No extra work recorded on this day") : (isPeriod ? "Nothing recorded in this period" : "Nothing recorded on this day") } : NO_MATCH} />
       </PaperPanel>
@@ -307,15 +308,17 @@ function useFixPicks(canFix: boolean) {
 const ChangeModal = dynamic(() => import("@/components/LogChangeModal").then((m) => m.ChangeModal), { ssr: false });
 // typing rows (#941) loads with its first use: the Log's own bundle stays within its budget (ADR 0117)
 const TypedRows = dynamic(() => import("@/components/LogTyping").then((m) => m.TypedRows), { ssr: false });
+const PaperAlso = dynamic(() => import("@/components/PaperAlso").then((m) => m.PaperAlso), { ssr: false });
 const TypedModal = dynamic(() => import("@/components/LogTyping").then((m) => m.TypedModal), { ssr: false });
 
 /** The rows typed on the Log (#941), held by the page, drawn and saved by the table (beside the paper open). */
 interface Typing { day: string; rows: TypedRow[]; set: (rows: TypedRow[]) => void; line: ProductLine | ""; onSaved: () => void }
 
-function LogTable({ kind, rows: all, dated, canFix, empty, counted, paperOrder, reviewed, onMark, onHistory, onChange, onUndo, typing }: {
+function LogTable({ kind, rows: all, dated, canFix, empty, counted, paperOrder, reviewed, onMark, onHistory, onChange, onUndo, typing, also }: {
   kind: Kind; rows: LogEntry[]; /** a period: each row says its day (#455) */ dated: boolean; canFix: boolean; empty: { title: string; filtered?: boolean };
   counted?: Record<number, number>; paperOrder: number[]; reviewed: Record<number, Reviewed | undefined>; onMark: (id: number, on: boolean) => void;
   onHistory: (h: { id: number; title: string }) => void; onChange: (c: Change) => void; onUndo?: () => void; typing?: Typing;
+  /** the open paper's attendance and extra work, shown above the rows (#952) */ also?: { att: AttEntry[]; extra: LogEntry[]; onExtra: () => void };
 }) {
   const [saving, setSaving] = useState(false);
   const duplicate = (rs: LogEntry[]) => {
@@ -382,6 +385,7 @@ function LogTable({ kind, rows: all, dated, canFix, empty, counted, paperOrder, 
   };
   return (
     <>
+      {also && shownRec !== null && <PaperAlso recording={shownRec} att={also.att} extra={also.extra} onExtra={also.onExtra} onHistory={onHistory} />}
       <TableFrame card density="own" sheet={sheet}>
         <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
           {extra && <caption className="sr-only">Extra work: lines on no plan, kept with their paper, counted in no plan figure</caption>}

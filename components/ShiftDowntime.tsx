@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Plus, Trash2, Wrench } from "lucide-react";
+import { CheckCircle2, Pencil, Plus, Trash2, Wrench } from "lucide-react";
+import { PickFoot, useRowPick } from "@/components/RowPick";
+import type { MenuEntry } from "@/components/ContextMenu";
 import { DateInput, EmptyState, Note, Select } from "@/components/primitives";
 import { Badge } from "@/components/Badge";
 import { SAVE_UNCONFIRMED } from "@/components/ui";
@@ -113,14 +115,23 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
     });
   };
 
-  const remove = async (id: number, label: string) => {
-    if (!(await confirm({ title: "Delete this stop?", body: "Its hours come back to the machine's day and leave the loss counts.", items: [label], confirmLabel: "Delete", danger: true }))) return;
-    const fd = new FormData();
-    fd.set("id", String(id));
+  const labelOf = (r: LiveRow) => `${r.machineName} · ${stopDurationLabel(r.hours)} · ${downtimeLabel(r.reasonCode, r.reason)}`;
+  // one stop or several picked (#952): one question, then each deleted on its own (each audited)
+  const remove = async (rs: LiveRow[]) => {
+    const mine = rs.filter((r) => canRecord(r.dept));
+    if (!mine.length) return;
+    const one = mine.length === 1;
+    if (!(await confirm({ title: one ? "Delete this stop?" : `Delete ${mine.length} stops?`, body: "Their hours come back to the machines' day and leave the loss counts.", items: mine.map(labelOf), confirmLabel: "Delete", danger: true }))) return;
     start(async () => {
-      const res = await deleteDowntime(fd);
-      setMsg(res.ok ? { ok: true, text: "Stop deleted." } : { ok: false, text: res.error });
-      if (res.ok) { if (editing?.id === id) { setEditing(null); setClosing(false); setForm(blankForm()); } router.refresh(); }
+      let done = 0, error = "";
+      for (const r of mine) {
+        const fd = new FormData();
+        fd.set("id", String(r.id));
+        const res = await deleteDowntime(fd).catch(() => ({ ok: false as const, error: SAVE_UNCONFIRMED }));
+        if (res.ok) done++; else { error = res.error; break; }
+      }
+      setMsg(error ? { ok: false, text: done ? `${done} deleted, then: ${error}` : error } : { ok: true, text: one ? "Stop deleted." : `${done} stops deleted.` });
+      if (done) { if (editing && mine.some((r) => r.id === editing.id)) { setEditing(null); setClosing(false); setForm(blankForm()); } pick.clear(); router.refresh(); }
     });
   };
 
@@ -129,6 +140,21 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
     const from = r.dateISO ?? data.dateISO;
     setForm({ machineId: r.machineId === null ? "custom" : String(r.machineId), customName: r.machineId === null ? r.machineName : "", customDept: r.dept, customCentre: r.centre ?? "", startTime: r.startTime ?? "", endTime: r.endTime ?? "", endDate: resolve ? factoryDayISO(now) : r.endDateISO ?? (r.endTime ? addDaysISO(from, r.endsNextDay ? 1 : 0) : ""), endsNextDay: r.endsNextDay ?? false, reasonCode: r.reasonCode ?? "", reason: r.reason ?? "" });
   };
+  // the rows worked as in Excel, as on Log › Recorded (#952): double click edits, the right click's menu, Delete
+  const pick = useRowPick(sheet.rows, {
+    onEdit: (r) => { if (canRecord(r.dept)) editStop(r); },
+    onVoid: (rs) => void remove(rs),
+    menu: (rs) => {
+      const one = rs.length === 1 ? rs[0] : null, mine = rs.filter((r) => canRecord(r.dept));
+      const entries: MenuEntry[] = [{ heading: one ? labelOf(one) : `${rs.length} stops picked` }];
+      if (one && canRecord(one.dept)) {
+        if (one.isOpen) entries.push({ key: "resolve", label: "Resolve…", icon: CheckCircle2, onSelect: () => editStop(one, true) });
+        entries.push({ key: "edit", label: "Edit…", icon: Pencil, hint: "Or double-click the row (E)", onSelect: () => editStop(one) });
+      }
+      if (mine.length) entries.push({ sep: true }, { key: "delete", label: mine.length === 1 ? "Delete…" : `Delete ${mine.length} stops…`, icon: Trash2, danger: true, hint: "Delete", onSelect: () => void remove(mine) });
+      return entries;
+    },
+  });
   const ready = (editing || (custom ? form.customName.trim() && form.customDept && (!centres || form.customCentre) : form.machineId)) && (timing || (open && validStart) || legacy) && (!closing || !!form.endTime) && form.reasonCode;
 
   return (
@@ -205,12 +231,11 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                     <Th label="Why" col="why" />
                     <Th label="Note" col="note" className="max-md:hidden" />
                     <Th label="By" col="by" className="max-md:hidden" />
-                    <th className="w-20"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
                   {sheet.rows.map((r) => (
-                    <tr key={r.id}>
+                    <tr key={r.id} {...pick.rowProps(r)}>
                       <td className="px-2 whitespace-nowrap"><span className="code-chip">{r.machineName}</span>{(r.machineId === null || r.machineCode) && <span className="text-muted ms-1">{r.machineId === null ? "Not on the list" : r.machineCode}</span>}{r.isOpen && canRecord(r.dept) && <div className="md:hidden py-1"><button type="button" className="btn btn-sm btn-primary" disabled={pending} aria-label={`Resolve stop of ${r.machineName}`} onClick={() => editStop(r, true)}>Resolve</button></div>}</td>
                       <td className="px-2 text-muted max-md:hidden">{r.centre ? WORK_CENTRE_LABEL[r.centre] : rosterDeptName(r.dept)}</td>
                       <td className="px-2"><Badge tone={r.isOpen ? "danger" : "neutral"}>{r.isOpen ? "Open" : "Resolved"}</Badge></td>
@@ -219,21 +244,22 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                       <td className="px-2">{downtimeLabel(r.reasonCode, r.reason)}</td>
                       <td className="px-2 text-muted max-md:hidden" dir="auto">{r.reasonCode ? r.reason ?? "" : ""}</td>
                       <td className="px-2 text-muted max-md:hidden">{r.recordedBy ?? ""}</td>
-                      <td className="px-1 text-center">
-                        {canRecord(r.dept) && (
-                          <span className="inline-flex gap-1">
-                          {r.isOpen && <button type="button" className="btn btn-sm btn-primary max-md:hidden" disabled={pending} aria-label={`Resolve stop of ${r.machineName}`} onClick={() => editStop(r, true)}>Resolve</button>}
-                          <button type="button" className="btn btn-sm btn-ghost" disabled={pending} aria-label={`Edit the stop of ${r.machineName}`} onClick={() => editStop(r)}><Pencil size={14} aria-hidden /></button>
-                          <button type="button" className="btn btn-sm btn-ghost" disabled={pending} aria-label={`Delete the stop of ${r.machineName}`} onClick={() => remove(r.id, `${r.machineName} · ${stopDurationLabel(r.hours)} · ${downtimeLabel(r.reasonCode, r.reason)}`)}>
-                            <Trash2 size={14} aria-hidden />
-                          </button></span>
-                        )}
-                      </td>
                     </tr>
                   ))}
                 </tbody>
+                <PickFoot shown={sheet.rows.length} picked={pick.picked.length}>{(which) => {
+                  const rs = which === "total" ? sheet.rows : pick.picked;
+                  return (
+                    <>
+                      <td className="px-2" colSpan={4}>{which === "total" ? "Total" : "Picked"} · {rs.length} stop{rs.length === 1 ? "" : "s"}</td>
+                      <td className="px-2 text-right tabnum font-bold whitespace-nowrap">{stopDurationLabel(rs.reduce((t, r) => t + r.dayHours, 0))}<span className="block text-xs text-muted font-normal">this day</span></td>
+                      <td colSpan={3} />
+                    </>
+                  );
+                }}</PickFoot>
               </table>
             </TableFrame>
+            {pick.menu}
           </section>
         </>
       )}

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink, History, PackagePlus, Users } from "lucide-react";
 import { PickFoot, useRowPick } from "@/components/RowPick";
+import { TableFrame } from "@/components/DataTable";
 import type { MenuEntry } from "@/components/ContextMenu";
 import { formatQty } from "@/lib/domain/format";
 import type { AttEntry, LogEntry } from "@/lib/tracking/recordingLog";
@@ -38,7 +39,8 @@ export function PaperAlso({ recording, att, extra, onExtra, onHistory }: {
   return (
     <section className="card p-0 overflow-hidden" aria-label="Also on this paper">
       {rows.length > 0 && (
-        <table className="erp-table grid-lines w-full border-collapse log-table dt">
+        <TableFrame enlarge={false}>
+        <table className="erp-table grid-lines w-full border-collapse log-table">
           <caption className="text-left px-3 py-1.5 text-sm font-semibold bg-surface-2"><Users size={14} className="inline -mt-0.5 me-1" aria-hidden />Attendance on this paper</caption>
           <thead><tr><th scope="col">Shift</th><th scope="col">Department</th><th scope="col">Present</th><th scope="col">Absent</th><th scope="col">Overtime</th><th scope="col">Note</th></tr></thead>
           <tbody>
@@ -63,6 +65,7 @@ export function PaperAlso({ recording, att, extra, onExtra, onHistory }: {
             }}</PickFoot>
           )}
         </table>
+        </TableFrame>
       )}
       {xtra.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-sm !m-0 border-t">
