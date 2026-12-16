@@ -553,6 +553,7 @@ model PlantDept {
   area      String // TR | LV
   sortOrder Int              @default(0)
   papers    PlantDeptPaper[]
+  forms     PaperForm[]
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
 }
@@ -650,6 +651,54 @@ model LibRouting {
   updatedAt DateTime @updatedAt
 
   @@unique([line, component, partNo, step])
+}
+
+/// A printed daily-output paper (Setup › Forms, #1059): its plan line, the department whose attendance it carries, its
+/// stage, machines and revision, what its qty columns mean, and its printable PDF (kept in the papers' store, set by the
+/// API card propose_form_file). Its codes are PaperFormCode: the one map Hermes and Claude read papers by.
+model PaperForm {
+  id        Int             @id @default(autoincrement())
+  name      String          @unique
+  line      String // TR | LV | MB | All (a paper of every line: the daily papers checklist)
+  deptId    Int?
+  dept      PlantDept?      @relation(fields: [deptId], references: [id], onDelete: SetNull)
+  stage     String          @default("")
+  machines  String          @default("")
+  rev       String          @default("")
+  columns   String          @default("")
+  active    Boolean         @default(true)
+  note      String          @default("")
+  /// The printable PDF: { url, sha256, name, size } in uploads/papers (null: none kept yet).
+  file      Json?
+  /// The Excel copy, kept the same way (null: none kept yet).
+  excel     Json?
+  sortOrder Int             @default(0)
+  codes     PaperFormCode[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([deptId])
+}
+
+/// One code or legend number written on a form (#1059) and what it counts as: plan line, component, Parts # (0 = whole
+/// units), stage (blank = the form's) and FG (blank = as written on the paper).
+model PaperFormCode {
+  id        Int       @id @default(autoincrement())
+  formId    Int
+  form      PaperForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+  code      String
+  name      String    @default("")
+  line      String // TX | MB | USS | PSS
+  component String    @default("")
+  partNo    Int       @default(0)
+  stage     String    @default("")
+  fg        String    @default("")
+  note      String    @default("")
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([formId, code, name, fg])
 }
 
 /// A report on Reports (ADR 0107, #802): its definition stored as data (lib/domain/reports/spec.ts, checked by

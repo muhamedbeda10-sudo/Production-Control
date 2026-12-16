@@ -31,6 +31,8 @@ const DELEGATE: Record<LibTableSpec["model"], Delegate> = {
   LibMtrItem: prisma.libMtrItem as unknown as Delegate,
   LibBomRoute: prisma.libBomRoute as unknown as Delegate,
   LibRouting: prisma.libRouting as unknown as Delegate,
+  PaperForm: prisma.paperForm as unknown as Delegate,
+  PaperFormCode: prisma.paperFormCode as unknown as Delegate,
 };
 /** A table's rows in its order (a table with none: as they were added; a keyless one ties by id). */
 const ORDER = (spec: LibTableSpec) => {
@@ -48,7 +50,11 @@ const INCLUDE = (spec: LibTableSpec) => {
 export const libraryRows = (spec: LibTableSpec, where: object = {}): Promise<LibRow[]> =>
   DELEGATE[spec.model].findMany({ where, orderBy: ORDER(spec), ...INCLUDE(spec) });
 
-export interface LibraryRowView { key: string; version: string; cells: string[] }
+export interface LibraryRowView {
+  key: string; version: string; cells: string[];
+  /** The row's kept files (a form's PDF and Excel copy), opened from the screen; absent: the table keeps none. */
+  files?: { label: string; url: string; name: string }[];
+}
 export interface LibraryView {
   table: LibTableId;
   title: string;
@@ -81,13 +87,24 @@ export async function libraryView(table: LibTableId, model: string | null, gap?:
   return viewOf(spec, rows, { models: counts.map((c) => c.modelId).sort(), model, total });
 }
 
+/** A row's kept files (a form's PDF and Excel copy in the papers' store), as the screen opens them. */
+function filesOf(spec: LibTableSpec, r: LibRow): { files?: { label: string; url: string; name: string }[] } {
+  if (!spec.files) return {};
+  return {
+    files: spec.files.flatMap(({ field, label }) => {
+      const f = r[field] as { url?: string; name?: string } | null;
+      return f?.url ? [{ label, url: f.url, name: f.name ?? label }] : [];
+    }),
+  };
+}
+
 function viewOf(spec: LibTableSpec, rows: readonly LibRow[], o: { models: string[]; model: string | null; total: number }): LibraryView {
   const keyCol = spec.columns.find((c) => c.field === spec.key) ?? null;
   return {
     table: spec.id, title: spec.title, group: spec.group, keyHeader: keyCol?.header ?? null,
     columns: spec.columns.map((c) => ({ header: c.header, kind: c.kind, required: !!c.required, oneOf: c.oneOf ?? null })),
     models: o.models, model: o.model,
-    rows: rows.map((r) => ({ key: keyOf(spec, r), version: (r.updatedAt as Date).toISOString(), cells: cellsOf(spec, r) })),
+    rows: rows.map((r) => ({ key: keyOf(spec, r), version: (r.updatedAt as Date).toISOString(), cells: cellsOf(spec, r), ...filesOf(spec, r) })),
     total: o.total,
   };
 }
@@ -127,6 +144,8 @@ async function check(input: LibraryChangeInput) {
   // a cell naming another table's row (a paper's department): kept as that row's id, its name shown
   for (const c of refColumns(spec)) {
     const rel = relOf(c), other = libTable(c.ref!)!, name = String((row[rel] as { name?: unknown } | undefined)?.name ?? "");
+    // a blank cell that may be blank (a form with no attendance department): no row named
+    if (!name && !c.required) { delete row[rel]; row[`${rel}Id`] = null; shown[`${rel}Id`] = ""; continue; }
     const found = await DELEGATE[other.model].findUnique({ where: { name }, select: { id: true } });
     if (!found) throw new UserError(BAD_CELLS, "invalid", { [c.header]: `${name} is not in ${other.title}: add it there first.` });
     delete row[rel];
@@ -183,4 +202,26 @@ export async function saveLibraryChange(input: LibraryChangeInput): Promise<{ sa
   const last = f ? (await d.aggregate({ _max: { [f]: true } }))._max[f] ?? 0 : 0;
   await d.create({ data: { ...row, ...(f ? { [f]: last + 1 } : {}) } });
   return { saved: `Added to ${spec.title}.` };
+}
+
+// ---- a form's printable PDF and its Excel copy (Setup › Forms, #1059): kept in the papers' store, set by the API card
+// propose_form_file
+
+export interface FormFile { url: string; sha256: string; name: string; size: number }
+/** Which of a form's files: its printable PDF (column `file`) or its Excel copy (column `excel`). */
+export type FormFileKind = "pdf" | "excel";
+const FORM_FILE_FIELD = { pdf: "file", excel: "excel" } as const satisfies Record<FormFileKind, string>;
+const FORM_FILE_LABEL: Record<FormFileKind, string> = { pdf: "PDF", excel: "Excel copy" };
+
+/** A form by its name: its version and the files it keeps (null: no such form). */
+export async function paperFormOf(name: string): Promise<{ version: string; files: Record<FormFileKind, FormFile | null> } | null> {
+  const f = await prisma.paperForm.findUnique({ where: { name }, select: { updatedAt: true, file: true, excel: true } });
+  return f ? { version: f.updatedAt.toISOString(), files: { pdf: (f.file as FormFile | null) ?? null, excel: (f.excel as FormFile | null) ?? null } } : null;
+}
+
+/** Keeps the form's PDF or Excel copy (the file stored already), while the form is still the one the card was made on. */
+export async function savePaperFormFile(name: string, version: string, kind: FormFileKind, file: FormFile): Promise<string> {
+  const n = await prisma.paperForm.updateMany({ where: { name, updatedAt: new Date(version) }, data: { [FORM_FILE_FIELD[kind]]: { ...file } } });
+  if (!n.count) throw new UserError(STALE, "stale");
+  return `The ${FORM_FILE_LABEL[kind]} of ${name} is kept (${file.name}).`;
 }

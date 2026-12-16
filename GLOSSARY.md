@@ -54,6 +54,11 @@ A part a **Component** cannot be a whole **Unit** without; the other parts are s
 _Avoid_: mandatory part, set part
 _Arabic_: الجزء الأساسي
 
+**Paper form**:
+A printed daily-output paper a shop fills (Setup › Forms): its line, department, stage, machines and revision, its PDF, and its **Form codes**, what each code or legend number written on it counts as (plan line, component, **Parts #**, stage, FG). Papers are read by their form's codes (#1059).
+_Avoid_: template, sheet layout
+_Arabic_: الفورم
+
 **Part group**:
 An old parts map line that pooled several drawing parts under one **Parts #**, kept for the papers recorded on it: their pieces count on its single parts by their pieces per unit; it is no part of the **Unit** itself (ADR 0100).
 _Avoid_: combined part, group line

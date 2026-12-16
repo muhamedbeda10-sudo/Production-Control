@@ -99,6 +99,7 @@
   "set part": {},
   "sheet capacity": {},
   "sheet cut times": {},
+  "sheet layout": {},
   "sheets cap": {},
   "shot blast": {
     "components/MasterTrackerTable.tsx": 2,
