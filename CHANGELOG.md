@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Sidebar never opens any more (#927, Beda 16-12): only the strip of named icons, divided into coloured categories (Reports + Plan Tracker green, LOG blue, SETUP amber), the page on screen lit in its colour.
 - Reports' Excel opens in Excel with no repair: a page with folding rows (Breakdowns, Delayed MOs, Orders map) wrote its sheet properties out of the file format's order (ExcelJS puts fit-to-page before the outline's), so Excel replaced those sheets ("Load error. Line 2, column 0"); every report file now puts them in order (`lib/excel/sheetPr.ts`). LibreOffice never showed it.
 
 ## 2026-12-16 morning, 10:31 Riyadh (master `a4bfe52`, dev `0dca499`: the Log's Papers list removed #918, the attendance's papers on Log › Attendance #914, the plan lines' day additions #900)

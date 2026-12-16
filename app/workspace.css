@@ -2,8 +2,9 @@
 @media screen {
   html.has-side {
     --bar-h: 57px;
-    --side-open: 254px;
-    --side-mini: 78px;
+    --side-mini: 80px;
+    --nav-cat-log: #7fb2ff;
+    --nav-cat-setup: #f0b860;
     --nav-bg: #101923;
     --nav-on: #1d3037;
     --nav-active: #65e2b2;
@@ -13,37 +14,6 @@
     --nav-dim: #99abbb;
     --nav-border: #263340;
   }
-  .app-side .side-brand { height: 57px; justify-content: center; }
-  .app-side .side-logo-full { height: 25px; max-width: 100%; }
-  .app-side .side-nav { padding: 12px 12px 16px; }
-  .app-side .side-list { gap: 6px; }
-  .app-side .side-item { height: 40px; border-radius: 9px; font-weight: 650; }
-  .app-side[data-open] .side-item-on { background: var(--nav-on); color: var(--nav-active); }
-  .app-side .side-item-on::before { display: none; }
-  /* an entry's pages folded under it (the Log's views, Setup's pages), indented on a rule (#842) */
-  .app-side .side-sub { margin: 1px 0 5px 20px; padding: 0 0 0 9px; gap: 2px; border-left: 1px solid var(--nav-border); }
-  .app-side .side-subitem { height: 34px; gap: 10px; padding: 0 12px; border-radius: 7px; font-size: 13px; opacity: 1; }
-  .side-subitem svg { flex: none; color: var(--nav-dim); }
-  .app-side .side-subitem-on, .app-side .side-subitem-on:hover {
-    background: color-mix(in srgb, var(--nav-active) 13%, var(--nav-bg));
-    color: var(--nav-active);
-  }
-  .side-subitem-on svg { color: currentColor; }
-  .app-side .side-subitem-on::before { display: none; }
-  .app-side:not([data-open]) .side-nav { padding: 12px 7px; }
-  .app-side:not([data-open]) .side-item { width: 100%; height: 54px; gap: 5px; padding: 6px 0; font-size: 10px; }
-  .app-side:not([data-open]) .side-item-on { color: var(--nav-active); background: var(--nav-on); }
-  /* the rail keeps a group's pages too (#901: always open), small icons named under the group, on a soft band */
-  .app-side:not([data-open]) .side-text { max-width: 100%; white-space: normal; text-align: center; line-height: 1.1; }
-  .app-side:not([data-open]) .side-sub {
-    margin: 2px 0 4px; padding: 2px 0; gap: 1px; border-left: 0; border-radius: 9px;
-    background: color-mix(in srgb, var(--nav-on) 45%, transparent);
-  }
-  .app-side:not([data-open]) .side-subitem {
-    flex-direction: column; justify-content: center; gap: 3px; height: auto; min-height: 38px; padding: 4px 2px;
-    font-size: 9.5px; line-height: 1.1; text-align: center; white-space: normal;
-  }
-  .app-side:not([data-open]) .side-subitem svg { width: 15px; height: 15px; }
   .app-top { box-shadow: var(--panel-shadow); }
   .app-top .toolbar-row { gap: 8px; }
   .app-top .seg { border-radius: 9px; padding: 3px; border-color: var(--line-soft); background: var(--surface-2); }
