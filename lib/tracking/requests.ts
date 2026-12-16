@@ -1,74 +1,41 @@
-// A request's numbers and their state now (#998, Beda 16-12): each number it names (an MO, an SOI, an FG …) matched to the
-// orders of the three plans (lib/tracking/managementReport.ts orderStates: the engine's figures, the delay note), and the
-// draft reply written from them. No figure of its own: what is done, left, late and why are the engine's.
+// A request's numbers and their state now (#998, Beda 16-12): each number it names (an MO, an SOI, an FG, a BoM …) matched
+// to the orders of the three plans (lib/tracking/managementReport.ts orderStates: the engine's figures, the delay note).
+// No figure of its own, and no reply: Claude writes one through the API when Beda asks (#1037).
 
 import { refKindOf, refsOf, type RefKind } from "@/lib/domain/requests";
-import { LINE_LABEL, type ProductLine } from "@/lib/domain/lines";
-import { reasonOf, type OrderState } from "./managementReport";
+import type { ProductLine } from "@/lib/domain/lines";
+import type { OrderState } from "./managementReport";
+import type { OrderParts } from "./engine";
 
-/** One number of a request and the orders it names (none: not on the plans). */
-export interface RequestItem { ref: string; kind: RefKind; orders: OrderState[] }
+/** An order as a request reads it: its state now, its BoM and each component's whole sets through its last stage (the
+ *  engine's Parts window, #1037). */
+export type RequestOrder = OrderState & { bom: string; parts: { component: string; ready: number }[] };
+
+/** The plans' orders with their BoM and components' sets ready, joined by the engine's order key. */
+export function requestOrdersOf(states: readonly OrderState[], parts: readonly OrderParts[]): RequestOrder[] {
+  const byKey = new Map(parts.map((p) => [p.key, p]));
+  return states.map((o) => {
+    const p = byKey.get(o.key.slice(o.key.indexOf("|") + 1));
+    return { ...o, bom: p?.bom ?? "", parts: (p?.components ?? []).filter((c) => c.stages.length).map((c) => ({ component: c.component, ready: Math.min(...c.stages.map((s) => s.done)) })) };
+  });
+}
+
+/** One number of a request and the orders it names (none: on no plan). */
+export interface RequestItem { ref: string; kind: RefKind; orders: RequestOrder[] }
 
 const norm = (s: string) => s.trim().toUpperCase();
 
-/** Whether an order is one a number names: its MO (or the MO's own number after its last "/MO/"), SOI, SO or FG. */
-export function orderNamed(o: Pick<OrderState, "mo" | "soi" | "so" | "fg">, ref: string): boolean {
+/** Whether an order is one a number names: its MO (or the MO's own number after its last "/MO/"), SOI, SO, FG or BoM. */
+export function orderNamed(o: Pick<RequestOrder, "mo" | "soi" | "so" | "fg"> & { bom?: string }, ref: string): boolean {
   const r = norm(ref);
   if (!r) return false;
   const mo = norm(o.mo);
-  return mo === r || (mo !== "" && mo.endsWith(`/${r}`)) || norm(o.soi) === r || norm(o.so) === r || norm(o.fg) === r;
+  return mo === r || (mo !== "" && mo.endsWith(`/${r}`)) || norm(o.soi) === r || norm(o.so) === r || norm(o.fg) === r || (!!o.bom && norm(o.bom) === r);
 }
 
 /** Each number of a request with the orders it names, in the plans' order. */
-export function requestItems(refs: readonly string[], orders: readonly OrderState[]): RequestItem[] {
+export function requestItems(refs: readonly string[], orders: readonly RequestOrder[]): RequestItem[] {
   return refsOf(refs).map((ref) => ({ ref, kind: refKindOf(ref), orders: orders.filter((o) => orderNamed(o, ref)) }));
-}
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** A day as an email writes it: 20-Dec-2026. */
-export function emailDay(iso: string | null): string {
-  const m = iso && /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  return m ? `${Number(m[3])}-${MONTHS[Number(m[2]) - 1]}-${m[1]}` : "—";
-}
-
-/** One order's state in one line, as the reply and the screen say it. */
-export function orderLine(o: OrderState): string {
-  const what = [o.mo || "No MO", o.soi && `SOI ${o.soi}`, o.fg || o.product, `${LINE_LABEL[o.line]}`].filter(Boolean).join(" · ");
-  const made = `${o.done} of ${o.planned} done, ${o.remaining} left`;
-  if (o.status === "Completed") return `${what}: completed (${o.planned} of ${o.planned}).`;
-  if (o.status === "Delayed") {
-    return [`${what}: ${made}. Delayed (due ${emailDay(o.due)}).`, o.reason.trim() && `Reason: ${reasonOf(o)}.`, o.action && `Action: ${o.action}.`,
-      `Expected completion: ${emailDay(o.expected ?? o.projected)}.`].filter(Boolean).join(" ");
-  }
-  return [`${what}: ${made}. In progress`, o.due && `, due ${emailDay(o.due)}`, o.projected && `, expected ${emailDay(o.projected)}`, o.atRisk ? " (at risk)." : "."].filter(Boolean).join("");
-}
-
-/** The request as the reply answers it. */
-export interface ReplyOf { fromName: string; subject: string; answer: string; items: readonly RequestItem[] }
-
-/** A draft reply in English from the request's numbers as of `asOf` (the newest recorded day): each order's state, the
- *  delay reason and recovery plan of a delayed one and its expected completion, then the answer typed on the request.
- *  Beda reviews and sends it himself. */
-export function draftReply(r: ReplyOf, asOf: string | null): string {
-  const first = r.fromName.trim().split(/\s+/)[0] || "Sir";
-  const lines: string[] = [`Dear ${first},`, ""];
-  if (r.items.length) {
-    lines.push(`Please find below the status${asOf ? ` as of ${emailDay(asOf)}` : ""}:`, "");
-    // an order two numbers name (its SOI and its MO) is said once, under the first (#1023)
-    const said = new Set<string>();
-    for (const i of r.items) {
-      if (!i.orders.length) { lines.push(`- ${i.ref}: not on the current plans.`); continue; }
-      const fresh = i.orders.filter((o) => !said.has(o.key));
-      for (const o of fresh) said.add(o.key);
-      if (!fresh.length) continue;
-      if (fresh.length > 1 || i.kind !== "mo") lines.push(`${i.ref} (${fresh.length} MO${fresh.length === 1 ? "" : "s"}):`);
-      for (const o of fresh) lines.push(`- ${orderLine(o)}`);
-    }
-    lines.push("");
-  }
-  if (r.answer.trim()) lines.push(r.answer.trim(), "");
-  lines.push("Best regards,");
-  return lines.join("\n");
 }
 
 /** A request's orders counted once each (an order two numbers name counts once, #1023), and its numbers on no plan. */

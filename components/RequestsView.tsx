@@ -29,8 +29,8 @@ import type { OrderState } from "@/lib/tracking/managementReport";
 import { itemsSummary, type ItemCounts, type RequestItem } from "@/lib/tracking/requests";
 
 // Requests (#998, Beda 16-12; one line a request #1023): what management asks of Beda, one plain row each as on the Log:
-// a click opens the request in the paper panel beside the table (its Request and Reply pages, then the email), a double
-// click changes its fields, a right click sets its status, copies the draft reply or opens its history. Shows only: the
+// a click opens the request in the paper panel beside the table (its Request page, the Reply Claude prepared when there is one, then the email), a double
+// click changes its fields, a right click sets its status, copies the reply or opens its history. The app writes no reply (#1037). Shows only: the
 // orders' state is the engine's (lib/tracking/requests.ts), the saves are lib/server/requests.ts's.
 
 export const COLS: SheetCols<RequestView> = {
@@ -63,7 +63,7 @@ export function RequestsView({ rows, asOf, today, canEdit }: { rows: RequestView
     files: r.files, text: r.sourceText || null, by: r.fromName, at: null, title: `#${r.id} · ${r.subject}`,
     pages: [
       { key: "request", name: "Request", icon: <ClipboardList size={14} aria-hidden />, body: <RequestPage r={r} asOf={asOf} today={today} /> },
-      { key: "reply", name: "Reply", icon: <Reply size={14} aria-hidden />, body: <ReplyPage r={r} /> },
+      ...(r.reply ? [{ key: "reply", name: "Reply", icon: <Reply size={14} aria-hidden />, body: <ReplyPage r={r} /> }] : []),
     ],
   }])), [rows, asOf, today]);
   return (
@@ -103,7 +103,7 @@ function RequestsTable({ rows, asOf, today, canEdit }: { rows: RequestView[]; as
       } catch { setMsg(SAVE_UNCONFIRMED); }
     });
   };
-  const copy = (text: string) => { void navigator.clipboard?.writeText(text).then(() => setMsg(null), () => setMsg("The draft could not be copied: open the request's Reply and copy it from there.")); };
+  const copy = (text: string) => { void navigator.clipboard?.writeText(text).then(() => setMsg(null), () => setMsg("The reply could not be copied: open the request's Reply and copy it from there.")); };
 
   const pick = useRowPick(sheet.rows, {
     onOpen: (r) => openPaper(r.id, 0),
@@ -113,7 +113,7 @@ function RequestsTable({ rows, asOf, today, canEdit }: { rows: RequestView[]; as
       const entries: MenuEntry[] = [{ heading: one ? `#${one.id} · ${one.subject}` : `${rs.length} requests picked` }];
       if (one) entries.push({ key: "open", label: "Open", icon: ClipboardList, onSelect: () => openPaper(one.id, 0) });
       if (one && canEdit) entries.push({ key: "edit", label: "Change", icon: Pencil, onSelect: () => setOpened(one) });
-      if (one) entries.push({ key: "copy", label: "Copy the draft reply", icon: Copy, onSelect: () => copy(one.draft) });
+      if (one?.reply) entries.push({ key: "copy", label: "Copy the reply", icon: Copy, onSelect: () => copy(one.reply) });
       if (canEdit) {
         entries.push({ sep: true });
         for (const s of REQUEST_STATUSES) {
@@ -261,18 +261,18 @@ function RequestPage({ r, asOf, today }: { r: RequestView; asOf: string | null; 
   );
 }
 
-/** The draft reply, written from the orders' figures, to review and send by hand. */
+/** The reply Claude prepared through the API when Beda asked (#1037), to copy and send by hand. */
 function ReplyPage({ r }: { r: RequestView }) {
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
-  const copy = () => { void navigator.clipboard?.writeText(r.draft).then(() => setCopied("yes"), () => setCopied("no")); };
+  const copy = () => { void navigator.clipboard?.writeText(r.reply).then(() => setCopied("yes"), () => setCopied("no")); };
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2">
-        <span className="text-fine text-muted">Written from the orders&apos; figures; review it and send it yourself.</span>
+        <span className="text-fine text-muted">Prepared by Claude; review it and send it yourself.</span>
         <Button size="sm" className="ms-auto" icon={<Copy size={14} aria-hidden />} onClick={copy}>{copied === "yes" ? "Copied" : "Copy"}</Button>
       </div>
-      {copied === "no" && <FormError error="The draft could not be copied: select it and copy it by hand." />}
-      <pre className="input whitespace-pre-wrap font-sans text-sm" aria-label="Draft reply">{r.draft}</pre>
+      {copied === "no" && <FormError error="The reply could not be copied: select it and copy it by hand." />}
+      <pre className="input whitespace-pre-wrap font-sans text-sm" aria-label="Reply">{r.reply}</pre>
     </div>
   );
 }
