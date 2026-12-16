@@ -10,6 +10,7 @@ import { delayedMosHref } from "@/lib/domain/reports/links";
 import type { Row } from "@/lib/domain/reports/template";
 import { ENG, orderPartsOf } from "@/lib/tracking/engine";
 import { partsOfBom } from "@/lib/tracking/orderParts";
+import { partsNamesOf } from "@/lib/tracking/partsMap";
 import type { PlanOrderLine, TrackingResult } from "@/lib/tracking/engine/result";
 import type { OrderParts } from "@/lib/tracking/engine/types";
 import { TX_PART } from "@/lib/tracking/engine/inputs/tables";
@@ -254,13 +255,20 @@ async function deptAttendance(a: SourceArgs): Promise<Row[]> {
 }
 
 async function machineLog(a: SourceArgs): Promise<Row[]> {
-  const r = await dayResult(a);
+  const rep = await reportFor(a.day, a.shift);
+  const r = rep?.out.result && rep.rd !== null && isoOf(rep.rd) === a.day ? rep.out.result : null;
   if (!r) return [];
   const title = titlesOf(r.production.records);
+  // the Parts # by their names off the parts maps, as the Log names them (#1061, Beda 16-12: what each machine made by name)
+  const named = partsNamesOf(rep!.inp.pmap);
   return r.production.machines.map((m) => {
     const line = screenLineOf(m.line);
+    const fgBom = String(m.fgBom ?? ""), [fg, bom] = fgBom.includes("·") ? fgBom.split("·").map((x) => x.trim()) : [fgBom, fgBom.replace(/^[A-Z]+-/, "")];
+    const nos = String(m.parts ?? "").trim(), whole = !nos || /^whole$/i.test(nos);
+    const partNames = whole ? null : named({ bom, fg, part: String(m.part), partsNo: nos, stage: m.stage }) || nos;
     return {
       stage: m.stage, machine: m.machine, line, lineName: line ? lineName(line) : null, sub: m.line, fgBom: m.fgBom, mo: m.mo || null, component: m.part, parts: m.parts,
+      partNames, item: `${m.part}${partNames ? ` · ${partNames}` : " · whole"}`,
       day: m.day || null, night: m.night || null, total: m.day + m.night, key: m.key, figTitle: title.get(m.key) ?? null,
     };
   });
