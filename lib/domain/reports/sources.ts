@@ -136,7 +136,8 @@ export const REPORT_SOURCES = [
     id: "machineLog", title: "Machine logs", grain: "day", takes: ["day", "shift"],
     about: "What each machine / station made on the day (the engine's Machine Logs): per stage (MB pressed parts under Pressing), machine, line, FG / BoM, MO, component and Parts # (whole = all parts), the pieces of the day and night shifts. Only work done by the piece on a machine.",
     columns: [c("stage", "Stage"), c("machine", "Machine"), ...LINE, c("sub", "Plan line", "text", "the plan's own line word"), c("fgBom", "FG / BoM"), c("mo", "MO"), c("component", "Component"),
-      c("parts", "Parts #", "text", "whole = all parts"), c("day", "Day", "int", "pieces"), c("night", "Night", "int", "pieces"), c("total", "Total", "int", "pieces", { op: "sum", of: ["day", "night"] }),
+      c("parts", "Parts #", "text", "whole = all parts"), c("partNames", "Parts", "text", "the Parts # by their names on the parts map (empty = the whole unit)"),
+      c("item", "Item", "text", "component · the parts by name (whole = the whole unit)"), c("day", "Day", "int", "pieces"), c("night", "Night", "int", "pieces"), c("total", "Total", "int", "pieces", { op: "sum", of: ["day", "night"] }),
       c("key", "Records key", "text", "the key of its records on the records source (kind machine)"), c("figTitle", "Records title", "text", "its records' Figure on the records source")],
   },
   {
@@ -172,7 +173,8 @@ export const REPORT_SOURCES = [
       c("component", "Component"), c("stage", "Stage"), c("stageShort", "Stage (short)", "text", "CUT, BEND, PRESS, WELD, PAINT, DLV"), c("plan", "Stage plan", "int"), c("done", "Done", "int"), c("left", "Left", "int"),
       c("progress", "Progress", "pct", "Done ÷ stage plan", { op: "div", of: ["done", "plan"] }), c("nextUnit", "Next unit", "int"), c("missing", "Parts missing", "int", "Key parts holding the next unit back"),
       c("madeDay", "Made · day", "int", "What the day shift added on the day (empty when the night shift is picked)"), c("madeNight", "Made · night", "int", "What the night shift added (empty when the day shift is picked)"),
-      c("today", "Made on the day", "int", "Day + night (the shift picked)", { op: "sum", of: ["madeDay", "madeNight"] })],
+      c("today", "Made on the day", "int", "Day + night (the shift picked)", { op: "sum", of: ["madeDay", "madeNight"] }),
+      c("doneOf", "Done / plan", "text", "the stage's units done of its plan, e.g. 6/18"), c("stuckAt", "Waiting at", "text", "the component's first stage with units left, and how many")],
   },
   {
     id: "moParts", title: "MO parts", grain: "day", takes: ["day", "planMonth"],
@@ -190,8 +192,8 @@ export const REPORT_SOURCES = [
       c("together", "Units the loose pcs make", "int", "Whole units the stage's pieces beyond whole units make together across the BoM's MOs"),
       c("needs", "Missing for next unit", "text", "The parts still short for the next whole unit, Parts # name × pieces"), c("hasLoose", "Stage has loose pcs", "text", "yes when a part of the stage has pieces that make no whole unit yet"),
       c("partsNo", "Parts #", "int"), c("part", "Part"), c("key", "Key part", "text", "yes when the part makes the unit"), c("perUnit", "Pcs a unit", "int"),
-      c("needed", "Pcs needed", "int"), c("done", "Pcs done", "int"), c("inUnits", "Pcs in whole units", "int", "Its pieces that went into whole units already"),
-      c("loose", "Loose pcs", "int", "Its pieces beyond the whole units"), c("next", "Short for next unit", "int"), c("missing", "Holds the unit", "text", "yes or empty")],
+      c("needed", "Pcs needed", "int"), c("done", "Pcs done", "int"), c("inUnits", "Pcs in whole units", "int", "Its pieces that went into the whole units made (units made x pieces a unit, up to the pieces done)"),
+      c("loose", "Pcs left over", "int", "Its pieces done beyond the whole units made"), c("next", "Short for next unit", "int"), c("missing", "Holds the unit", "text", "yes or empty")],
   },
   {
     id: "planLines", title: "Plans: order lines", grain: "day", takes: ["day", "shift", "planMonth"],
