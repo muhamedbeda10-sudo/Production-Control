@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- The "new version of the app" card no longer hides under the side strip (#984): the bottom-left card starts after the strip.
 - One engine run per recorded day after a change (#982): the facts' pass (2 s after the writes settle) also fills the Dashboard's day figures (made per line, finished per TR MO) from the run it flattens; the Dashboard's own warm-up runs only the oven days with no paper.
 
 ## 2026-12-16 afternoon 3, Riyadh (master `d9de4a3`, dev `e256389`: the Dashboard and the Reports fast after a change of the data #976)
