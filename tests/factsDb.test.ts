@@ -1,0 +1,57 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// The facts (#974) on a real PostgreSQL: a period's rows are the engine's of each recorded day, built when stale and
+// read as they are when current; a write makes them stale and the next read builds them again.
+// Runs only with TRACKING_TEST_DATABASE_URL set to an EMPTY, migrated database (it writes rows): skipped otherwise.
+const URL = process.env.TRACKING_TEST_DATABASE_URL;
+vi.mock("server-only", () => ({}));
+
+describe.skipIf(!URL)("facts on a real database", () => {
+  let F: typeof import("@/lib/server/facts");
+  let db: typeof import("@/lib/db").prisma;
+  let days: number[] = [];
+  let iso: (d: number) => string;
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = URL;
+    const T = await import("@/lib/server/tracking");
+    F = await import("@/lib/server/facts");
+    db = (await import("@/lib/db")).prisma;
+    iso = (await import("@/lib/domain/dates")).isoOf;
+    const { readInputsFile } = await import("@/lib/tracking/numberLock");
+    const { ENG } = await import("@/lib/tracking/engine");
+    await db.$executeRawUnsafe(`TRUNCATE "TrackRow", "TrackRecording", "TrackMeta", "ImportFile", "AuditLog", "FactDay", "FactStage", "FactPart", "FactPaper" RESTART IDENTITY CASCADE`);
+    const inp = readInputsFile("tests/fixtures/tracking/inputs-2026-12-09.json.gz");
+    await T.saveInputs(inp, "file", "test", { replaceMtr: true, mtrReadAt: null });
+    days = ENG.logDays(inp).slice(0, 2);
+  }, 120_000);
+  afterAll(async () => { await db?.$disconnect(); });
+
+  it("a period's facts are the engine's run of each day, every paper with its Log row", async () => {
+    const { factsOf } = await import("@/lib/tracking/facts");
+    const src = (await (await import("@/lib/server/tracking")).factsSource())!;
+    const [newest, before] = days;
+    const stages = await F.factStageRows(iso(before), iso(newest));
+    // the server's own inputs (its settings are the database's tables), run as the screens run them
+    const want = await Promise.all([before, newest].map(async (rd) => factsOf(await src.run(rd), src.log, rd)));
+    expect(stages.length).toBe(want[0].stages.length + want[1].stages.length);
+    const sum = (rows: { done: number; madeDay: number; madeNight: number }[]) => rows.reduce((n, r) => n + r.done + r.madeDay + r.madeNight, 0);
+    expect(sum(stages.filter((r) => r.day.toISOString().slice(0, 10) === iso(newest)))).toBe(sum(want[1].stages));
+    const papers = await F.factPaperRows(iso(newest), iso(newest));
+    expect(papers.length).toBe(want[1].papers.length);
+    expect(papers.every((p) => p.rowNo !== null)).toBe(true);
+    expect(await db.factDay.count()).toBe(2);
+  }, 120_000);
+
+  it("a current day is read as it is; a write makes it stale and the next read builds it again", async () => {
+    const [newest] = days;
+    const at = (await db.factDay.findMany({ orderBy: { day: "desc" } }))[0].createdAt.getTime();
+    await F.factStageRows(iso(newest), iso(newest));
+    expect((await db.factDay.findMany({ orderBy: { day: "desc" } }))[0].createdAt.getTime()).toBe(at);
+    const stamp = new Date(Date.now() + 120_000);
+    await db.trackMeta.update({ where: { id: 1 }, data: { importedAt: stamp } });
+    await F.factStageRows(iso(newest), iso(newest));
+    const d = (await db.factDay.findMany({ orderBy: { day: "desc" } }))[0];
+    expect(d.ver.getTime()).toBe(stamp.getTime());
+  }, 120_000);
+});

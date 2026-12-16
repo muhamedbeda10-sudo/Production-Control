@@ -293,7 +293,9 @@ function computeAll(inp: TrackInputs) {
     alloc: calc.filter(function (c) { return c.mtrKey !== ''; }).map(function (c) { return { mo: c.order.mo, soi: str(c.order.soi), component: str(c.part), bom: c.order.bom, need: c.qty, supplied: N(c.mtrToDay) }; }),
     counted: { ...mtrTo }, over: { ...mtrOverTo }, unmapped: { ...mtrUnmapped }, accessory: { ...mtrAccessory }, paired: mtrPaired, review: mtrRev.slice(),
   };
-  const details: RunDetails = { figures: calc.map(traceFigureOf), parts: orderParts(), pieceRows, mtr: mtrDetails };
+  // each Log row as the engine read it (#974, the paper facts): its stage (a meter box's Pressing = Bending) and its pieces
+  const logRows: LogRowRead[] = log.map(function (r, i) { return { stage: str(logX[i].stage), pieces: isNum(r.qty) ? paperPieces(N(r.qty), logX[i].partNos) : 0 }; });
+  const details: RunDetails = { figures: calc.map(traceFigureOf), parts: orderParts(), pieceRows, mtr: mtrDetails, logRows };
   Object.defineProperty(out, DETAILS, { value: details });
   return out;
 }
@@ -316,7 +318,9 @@ export interface MtrDetails {
   /** The items marked Accessory (no plan component), and the pairs' pieces beyond the units they make (ADR 0108). */
   accessory: Record<string, number>; paired: number;
 }
-interface RunDetails { figures: TraceFigure[]; parts: OrderParts[]; pieceRows: PieceSource[]; mtr: MtrDetails }
+/** A Log row as the run read it (#974): the stage it counts at and its pieces (qty x the Parts # it names). */
+export interface LogRowRead { stage: string; pieces: number }
+interface RunDetails { figures: TraceFigure[]; parts: OrderParts[]; pieceRows: PieceSource[]; mtr: MtrDetails; logRows: LogRowRead[] }
 function detailsOf(out: object) {
   return (out as { [DETAILS]?: RunDetails })[DETAILS];
 }
@@ -324,6 +328,11 @@ function detailsOf(out: object) {
 /** Source positions in the same order as logChecks. */
 export function dashboardPieceRows(out: object): readonly PieceSource[] {
   return detailsOf(out)?.pieceRows ?? [];
+}
+
+/** Each Log row as the run read it (the facts' paper rows, #974), in the Log's order. */
+function logRowsOf(out: object): readonly LogRowRead[] {
+  return detailsOf(out)?.logRows ?? [];
 }
 
 /** Every MO's components, stages and parts to date for the Parts window. */
@@ -347,4 +356,4 @@ function logDays(inp: { log?: Grid }, today?: number, max?: number) {
   return Object.keys(seen).map(Number).sort(function (a, b) { return b - a; }).slice(0, max || 1e9);
 }
 
-export { computeAll, logDays, mtrDetailsOf, orderPartsOf, traceFiguresOf, VER };
+export { computeAll, logDays, logRowsOf, mtrDetailsOf, orderPartsOf, traceFiguresOf, VER };

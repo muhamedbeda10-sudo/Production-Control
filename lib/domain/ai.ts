@@ -37,6 +37,9 @@ export function viewedTableIn(sql: string): string | null {
   return Object.keys(AI_TABLE_VIEWS).find((t) => code.includes(`"${t}"`)) ?? null;
 }
 
+/** The facts (#974, ADR 0119): the engine's figures stored per recorded day. */
+export const FACT_TABLES = ["FactDay", "FactStage", "FactPart", "FactPaper"] as const;
+
 /** The tables behind a screen the owner can hide from someone. A person who
  *  does not see the screen is not read its data by the assistant either.
  *  Only data that lives on ONE screen is listed: the orders, the daily log,
@@ -48,10 +51,11 @@ export const AI_TAB_TABLES: Record<string, readonly string[]> = {
   // TrackRow holds every recorded input in one table (the Log, the attendance, the TX plans, the MTR): it is closed
   // to SQL whole as soon as one screen whose data is in it is hidden — get_production_report and get_orders read
   // what the person's screens show instead
-  log: ["TrackRow", "TrackRecording"],
-  tracker: ["TrackRow"],
-  "tracker.lv": ["TrackRow"],
-  "report.production": ["TrackRow"],
+  // the facts (#974) are the engine's figures of those rows, stored per day: closed with them
+  log: ["TrackRow", "TrackRecording", ...FACT_TABLES],
+  tracker: ["TrackRow", ...FACT_TABLES],
+  "tracker.lv": ["TrackRow", ...FACT_TABLES],
+  "report.production": ["TrackRow", ...FACT_TABLES],
 };
 
 /** The tables behind a right of its own that is more than a write: someone
