@@ -5,6 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - Dead code and old links removed (#1105, Beda 16-12): the day's checks' "Delay notes" link opens Log › Delays (where the note is typed); `next.config.ts` keeps only `/dashboard`, `/report` and `/log/machines` of the old addresses; app exports nothing read (and `lib/domain/waitTone.ts`, the dialogs' `useAsk`) deleted. Planner: the connected mode is gone (`core/main_app.py`: library sync, Plant setup machines, the weekly plan from Production Control, live actual cuts, Free nesting from orders and its filler, `/api/cut_time/pieces`); its actual cuts are typed, its machines are `machines.csv`; `PLANNING_SHARED_KEY` stays as a lock only (`core/access_key.py`, a locked screen answers 401) until Authelia in front of planner.bedaaps.tech is verified. No migration, no figure changed.
+- One Excel theme for every file the app writes (#1103, Beda's reference file): hairlines under rows instead of grey boxes, light green heads, dark section bands with a bright underline, light green Total row, "–" for a zero, tiles as cards in their line's colour, Poppins; all `look.excel` keys (changeable by API). The report screens' tables follow it (light heads, row lines only, "–" for zero, light green Total).
 
 ## 2026-12-16 afternoon 27, Riyadh (master `e23c229`, dev `7bd1d4b1`: Excel Shift cell, no filter arrows, Delayed MOs look #1099)
 

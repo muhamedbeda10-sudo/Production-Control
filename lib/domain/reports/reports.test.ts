@@ -6,7 +6,7 @@ import { blockViews, runQuery, tableView, type TableView } from "./run";
 import { fill, holds } from "./template";
 import { totalOf } from "./total";
 import { presetLinks, scheduleTimes } from "./presets";
-import { DEFAULT_EXCEL_LOOK, accentHex, excelLookOf } from "./look";
+import { DEFAULT_EXCEL_LOOK, accentHex, excelLookOf, zeroFormat } from "./look";
 import { fileNameOf, pageFilters, specFor, variantOf } from "./output";
 import type { ReportSpec, TableBlock } from "./spec";
 
@@ -152,10 +152,22 @@ describe("#823: a report's look is part of its definition (an API edit, no relea
   it("the Excel look fills what the definition leaves out", () => {
     expect(excelLookOf(undefined)).toEqual(DEFAULT_EXCEL_LOOK);
     const l = excelLookOf({ excel: { brand: "0B5394", lines: { MB: "674EA7" } } });
-    expect(l).toMatchObject({ brand: "0B5394", font: "Calibri", lines: { TR: DEFAULT_EXCEL_LOOK.lines.TR, MB: "674EA7" } });
+    expect(l).toMatchObject({ brand: "0B5394", font: "Poppins", lines: { TR: DEFAULT_EXCEL_LOOK.lines.TR, MB: "674EA7" } });
     expect(accentHex(l, "line", "MB")).toBe("674EA7");
     expect(accentHex(l, "brand")).toBe("0B5394");
     expect(accentHex(l, "line")).toBe("0B5394");
+  });
+
+  it("#1103: the theme's keys are definition keys, checked; a zero is – unless the look says 0", () => {
+    const base = checkReportSpec({ v: 1, title: "T", pages: [{ id: "p", title: "P", sections: [{ blocks: [{ kind: "text", text: "x" }] }] }] });
+    expect(base.ok ? [] : base.errors).toEqual([]);
+    const ok = checkReportSpec({ ...(base.ok ? base.spec : {}), look: { excel: { grid: "boxed", heads: "solid", zero: "zero", titleAlign: "left", bands: false, rule: "cccccc", accent: "2DC74D", card: "FFFFFF", total: "EEEEEE" } } });
+    expect(ok.ok && ok.spec.look?.excel).toEqual({ grid: "boxed", heads: "solid", zero: "zero", titleAlign: "left", bands: false, rule: "CCCCCC", accent: "2DC74D", card: "FFFFFF", total: "EEEEEE" });
+    const bad = checkReportSpec({ ...(base.ok ? base.spec : {}), look: { excel: { grid: "dots", rule: "red" } } });
+    expect(bad.ok ? [] : bad.errors.join("\n")).toMatch(/grid.*rows, boxed[\s\S]*rule.*RRGGBB/);
+    const L = excelLookOf(undefined);
+    expect([zeroFormat(L, "#,##0"), zeroFormat(L, "0%"), zeroFormat(L, "+#,##0;-#,##0;0")]).toEqual(['#,##0;-#,##0;"–"', '0%;-0%;"–"', "+#,##0;-#,##0;0"]);
+    expect(zeroFormat({ ...L, zero: "zero" }, "#,##0")).toBe("#,##0");
   });
 });
 

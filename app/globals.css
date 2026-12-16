@@ -1978,6 +1978,11 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 /* a report table's cells keep a gap from their rules (#864): the app's tables get theirs from .log-table */
 .report-table :is(td, th) { padding-inline: 8px; }
 .report-compact :is(td, th) { padding-block: 4px; }
+/* #1103: a report table in the app's one look, as its Excel file: light brand heads over a brand rule, a hairline under
+   each row only (no column lines), a light brand Total row; a zero reads – (cellWords) */
+main table.report-table { --th-bg: var(--brand-light); --th-fg: var(--brand-ink); --th-rule: var(--brand); }
+main table.report-table thead tr:last-child th { border-bottom: 2px solid var(--brand); }
+main table.report-table tbody tr.report-total > td { background: var(--brand-light); color: var(--brand-ink); border-top: 2px solid var(--brand); }
 /* #828: heads grouped over columns, a sort on every head, rows under heads that fold, tiles' change, tabs in a section */
 .report-group-head th { background: var(--surface-2); color: var(--brand-ink); font-weight: 700; border-bottom: 2px solid var(--brand); }
 .report-group-head th:empty { border-bottom-color: transparent; }
