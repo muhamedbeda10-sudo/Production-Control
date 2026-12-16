@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Reports: the Excel file's own way, set per report through the API with no release (#948, Beda 16-12): each page's sheet named, ordered, coloured, frozen, or written on another page's sheet; an index sheet linking every sheet and a link back on each; the print (paper, way round, fit, header / footer with the title, date and page numbers; the print area); From / To cells on the index that every figure over a period's papers follows; the sheets locked with chosen cells open (the Data sheet's values, the search box, the period cells); variants of one report (a management summary, a detailed one), each its own pages (`?variant=`, a schedule may name one); the file's name by a pattern (Production_report_15-12-2026.xlsx).
 - Reports: a page, a section, a block or a table column can show on the screen only or in the Excel file only (`show: "screen" | "excel"`, #943, Beda 16-12), so the screen and the file can hold a different content and layout, set through the API with no release; `run_report` takes `output` to show either.
 - Log › Recorded: the keys (↑ ↓ ← → E Delete Ctrl+Z N R) work again: a dropdown closed on the page (always kept in it, hidden) was read as one open, so every key was left to it (#931 follow-up).
 

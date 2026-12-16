@@ -2,7 +2,7 @@
 // section, block or table column that names the other output in `show` is left out, and a section or page left with
 // nothing in it goes too (a drill to a page the other output lacks stays a link to the app), so the screen and the file can hold a different content and layout. Pure.
 
-import type { Output, ReportSpec } from "./spec";
+import type { ExcelNav, Output, ReportSpec } from "./spec";
 
 const on = (out: Output) => (x: { show?: Output }) => !x.show || x.show === out;
 
@@ -21,4 +21,24 @@ export function specFor<S extends Pick<ReportSpec, "pages">>(spec: S, out: Outpu
     return sections.length || !p.sections.length ? [{ ...p, sections }] : [];
   });
   return { ...spec, pages };
+}
+
+/** The pages of one of the report's variants (#948), in the report's order; null when it has none of that id. */
+export function variantOf<S extends Pick<ReportSpec, "pages" | "variants">>(spec: S, id: string | undefined): S | null {
+  if (!id) return spec;
+  const v = spec.variants?.find((x) => x.id === id);
+  return v ? { ...spec, pages: spec.pages.filter((p) => v.pages.includes(p.id)) } : null;
+}
+
+/** The Excel file's name (#948): the definition's pattern ({title} {day} {from} {to} {variant}, dates as its
+ *  `dateFormat`), else the report's title and its day or period; never a character a file name may not hold. */
+export function fileNameOf(nav: ExcelNav | undefined, a: { title: string; day: string; from: string; to: string; variant?: string }): string {
+  const date = (d: string) => (nav?.dateFormat === "dd-mm-yyyy" ? d.split("-").reverse().join("-") : d);
+  const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-|-$/g, "");
+  const period = a.from !== a.to;
+  const name = nav?.fileName
+    ? nav.fileName.replace(/\{(title|day|from|to|variant)\}/g, (_m, k: string) =>
+      k === "title" ? a.title : k === "variant" ? a.variant ?? "" : date(k === "day" ? a.day : k === "from" ? a.from : a.to))
+    : `${safe(a.title)}${a.variant ? `_${a.variant}` : ""}_${period ? `${date(a.from)}_${date(a.to)}` : date(a.day)}`;
+  return `${safe(name) || "report"}.xlsx`;
 }

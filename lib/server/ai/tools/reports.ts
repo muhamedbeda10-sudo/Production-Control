@@ -56,7 +56,8 @@ export const getReportSchedules: ReadTool<Record<string, never>> = {
     const all = await listReports();
     return json(all.flatMap((r) => (r.spec?.schedules ?? []).map((s, n) => {
       const t = scheduleTimes(r.spec!, s, ctx.now);
-      return { slug: r.slug, title: r.title, n, ...s, lastAt: t.lastAt, nextAt: t.nextAt, file: `/api/v1/reports/${r.slug}.xlsx${t.query ? `?${t.query}` : ""}` };
+      const q = [t.query, s.variant ? `variant=${encodeURIComponent(s.variant)}` : ""].filter(Boolean).join("&");
+      return { slug: r.slug, title: r.title, n, ...s, lastAt: t.lastAt, nextAt: t.nextAt, file: `/api/v1/reports/${r.slug}.xlsx${q ? `?${q}` : ""}` };
     })));
   }, "read the reports' send times"),
 };
