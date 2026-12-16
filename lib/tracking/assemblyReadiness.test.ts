@@ -4,7 +4,7 @@ import { ENG, orderPartsOf, type OrderParts } from "./engine";
 import { assemblyReadinessOf, kitBlocker } from "./assemblyReadiness";
 
 const comp = (component: string, stages: [string, number][], parts: OrderParts["components"][number]["stages"][number]["parts"] = []) =>
-  ({ component, stages: stages.map(([stage, done]) => ({ stage, plan: 6, done, left: Math.max(6 - done, 0), nextUnit: null, parts })) });
+  ({ component, stages: stages.map(([stage, done]) => ({ stage, plan: 6, done, left: Math.max(6 - done, 0), nextUnit: null, parts, madeDay: 0, madeNight: 0 })) });
 const order = (...components: ReturnType<typeof comp>[]): OrderParts =>
   ({ key: "k", line: "TX", mo: "M", soi: "", fgBom: "", month: "", plannedQty: 6, status: "", bom: "B", components, outside: [] });
 
@@ -23,7 +23,7 @@ describe("brief 09: six sets of Tank, Top Cover, Core Frame, Cable Box", () => {
     expect(kitBlocker(o, 2, 6)).toMatchObject({ component: "Tank", stage: "Welding", releases: 4 });
   });
   it("names the key parts short for the next kit", () => {
-    const parts = [{ no: 2, name: "", key: true, perUnit: 2, needed: 12, done: 10, left: 2, next: 2, missing: true }, { no: 3, name: "", key: true, perUnit: 1, needed: 6, done: 6, left: 0, next: 0, missing: false }];
+    const parts = [{ no: 2, name: "", key: true, perUnit: 2, needed: 12, done: 10, left: 2, next: 2, missing: true, loose: 0 }, { no: 3, name: "", key: true, perUnit: 1, needed: 6, done: 6, left: 0, next: 0, missing: false, loose: 0 }];
     expect(kitBlocker(order(comp("Tank", [["Cutting", 5]], parts)), 5, 6)!.parts).toEqual([{ part: "#2", nextKit: 2, wholeOrder: 2 }]);
   });
   it("an order made in full has no blocker", () => {

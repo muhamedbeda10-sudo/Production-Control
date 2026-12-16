@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type PaperGaps, type TrackInputs, type TrackOutput } from "./engine";
-import { ORDER_FIELDS } from "./engine/result";
+import { ORDER_FIELDS, PLAN_LINE_ADDED } from "./engine/result";
 import { inputsOfFile } from "./inputs";
 import { SHIFTS } from "./days";
 
@@ -75,7 +75,13 @@ export function comparedOutput(out: TrackOutput | Record<string, unknown>): Reco
     delete papers.noAttendance;
     const rest: Partial<typeof result> = { ...result };
     delete rest.production;
-    all.result = { ...rest, papers, logChecks: result.logChecks.map(({ check, line, placed }) => ({ check, line, placed })) };
+    // and the plan lines' order cells added for the report's plan pages (#900)
+    const plans = Object.fromEntries((Object.keys(result.plans) as (keyof typeof result.plans)[]).map((k) => [k, result.plans[k].map((l) => {
+      const o: Record<string, unknown> = { ...l };
+      for (const f of PLAN_LINE_ADDED[k]) delete o[f];
+      return o;
+    })]));
+    all.result = { ...rest, plans, papers, logChecks: result.logChecks.map(({ check, line, placed }) => ({ check, line, placed })) };
   }
   return all;
 }
