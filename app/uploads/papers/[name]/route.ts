@@ -5,6 +5,7 @@ import { serveUpload } from "@/lib/server/uploads";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_request: Request, { params }: { params: Promise<{ name: string }> }) {
-  return serveUpload("papers", (await params).name);
+// `?as=` = the name it is saved under (a form's own name, not its stored hash)
+export async function GET(request: Request, { params }: { params: Promise<{ name: string }> }) {
+  return serveUpload("papers", (await params).name, new URL(request.url).searchParams.get("as"));
 }

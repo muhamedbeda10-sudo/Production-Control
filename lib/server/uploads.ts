@@ -4,7 +4,7 @@ import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import type { User } from "@prisma/client";
 import { getCurrentUser } from "@/lib/server/auth";
 import { mayOpenPapers } from "@/lib/server/paperRights";
-import { contentDisposition } from "@/lib/domain/download";
+import { contentDisposition, savedName } from "@/lib/domain/download";
 import { UPLOAD_TYPES, uploadExt } from "@/lib/domain/uploadFiles";
 
 // The files people attach — today a person's own photo on their round button;
@@ -90,12 +90,12 @@ const INLINE = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".pdf"
  *  nothing in it allowed to run, frame or be guessed into a web page. Cached
  *  by the person's own browser only — never by a shared cache, which would
  *  hand it to someone not signed in. */
-export function fileHeaders(name: string): Record<string, string> {
+export function fileHeaders(name: string, as?: string | null): Record<string, string> {
   const ext = uploadExt(name);
   const inline = INLINE.has(ext);
   return {
     "Content-Type": UPLOAD_TYPES[ext] ?? "application/octet-stream",
-    "Content-Disposition": contentDisposition(name, inline),
+    "Content-Disposition": contentDisposition(savedName(as, name), inline),
     "Cache-Control": "private, max-age=86400, immutable",
     "X-Content-Type-Options": "nosniff",
     "Cross-Origin-Resource-Policy": "same-origin",
@@ -107,9 +107,9 @@ export function fileHeaders(name: string): Record<string, string> {
 
 /** A file kept in the app's own folder — they cannot live in
  *  public/: production serves only the public files that existed at build. */
-export async function serveUpload(folder: UploadFolder, name: string): Promise<Response> {
+export async function serveUpload(folder: UploadFolder, name: string, as?: string | null): Promise<Response> {
   const buf = await readUpload(folder, name);
-  return buf ? new Response(new Uint8Array(buf), { headers: fileHeaders(name) }) : notFound();
+  return buf ? new Response(new Uint8Array(buf), { headers: fileHeaders(name, as) }) : notFound();
 }
 
 /** A kept file's bytes for the person signed in, or null: a name not ours, a type not kept, someone who may not open
