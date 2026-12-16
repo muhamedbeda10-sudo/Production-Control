@@ -4,7 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 afternoon 2, Riyadh (dev `10fb1a7`: the facts, the engine's figures stored per day #974)
+## 2026-12-16 afternoon 3, Riyadh (dev `e256389`: the Dashboard and the Reports fast after a change of the data #976)
+
+Deploy notes: no migration, the app only. No figure changed.
+
+- The Dashboard and the Production report's first page open at once after a change of the data (#976): the trend's made per line and the delivery KPIs' finished per MO come from one run of each past day (they ran the same day twice), made in the background right after every change, newest days first. No figure changed.
+
+## 2026-12-16 afternoon 2, Riyadh (master `bb79bca`, dev `10fb1a7`: the facts, the engine's figures stored per day #974)
 
 Deploy notes: one migration (`20270112170000_facts`: four new tables, add-only, granted to `ai_reader`); the facts of the recorded days are built in the background about 15 s after the start. No figure changed.
 
