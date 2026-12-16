@@ -6,7 +6,11 @@ import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { Kpi, KpiStrip, Segmented } from "@/components/primitives";
 import { ColTh, EmptyRow, MoreRows, SheetButton, TableEmpty, TableFrame, useRowLimit, useSheet } from "@/components/DataTable";
 import { Badge } from "@/components/Badge";
-import { CircleSlash, GitFork, History, Scale, Truck } from "lucide-react";
+import { CircleSlash, ExternalLink, GitFork, History, Scale, Truck } from "lucide-react";
+import { PickFoot, useRowPick } from "@/components/RowPick";
+import type { MenuEntry } from "@/components/ContextMenu";
+import { traceHref } from "@/lib/domain/links";
+import { sumOf } from "@/lib/domain/rowPick";
 import { formatDate, formatDateTime, formatFigure, formatQty } from "@/lib/domain/format";
 import { PERIOD_PRESETS, formatPeriod } from "@/lib/domain/dateSlicer";
 import type { SheetCols } from "@/lib/domain/sheet";
@@ -83,6 +87,25 @@ export function MtrRowsView({ rows, runs, recon, readAt, from, to, today, month,
     && (!needle || [r.soi, r.msn, r.product, r.code, r.mtrNo, r.mo, r.status].some((x) => x.toLowerCase().includes(needle)))), [rows, gone, needle]);
   const sheet = useSheet(shown, COLS, "mtr.rows");
   const limit = useRowLimit(sheet.rows);
+  // the rows picked as on Log › Recorded (#952): read only, the menu opens the row's MO, the foot sums the pieces
+  const pick = useRowPick(sheet.rows, {
+    menu: (rs) => {
+      const one = rs.length === 1 ? rs[0] : null;
+      const entries: MenuEntry[] = [{ heading: one ? `${one.soi || one.mtrNo || "MTR row"} · ${one.product || "—"}` : `${rs.length} MTR rows picked` }];
+      if (one?.mo) entries.push({ key: "mo", label: `Open ${one.mo} on Trace`, icon: ExternalLink, onSelect: () => { window.location.href = traceHref({ mo: one.mo }); } });
+      return entries;
+    },
+  });
+  const mtrFoot = (which: "total" | "picked") => {
+    const rs = (which === "total" ? sheet.rows : pick.picked).filter((r) => !r.gone);
+    return (
+      <>
+        <td colSpan={6}>{which === "total" ? "Total" : "Picked"} · {formatFigure(rs.length)} row{rs.length === 1 ? "" : "s"}{which === "total" ? " (gone left out)" : ""}</td>
+        <td className="tabnum font-bold">{formatQty(sumOf(rs, (r) => r.qty))}</td>
+        <td colSpan={2} className="max-sm:hidden" />
+      </>
+    );
+  };
   const [goneCount, pieces] = useMemo(() => [rows.filter((r) => r.gone).length, mtrCounted(rows)], [rows]);
   const period = formatPeriod(from, to);
   const split = useMemo(() => statusSplitOf(rows), [rows]);
@@ -135,8 +158,8 @@ export function MtrRowsView({ rows, runs, recon, readAt, from, to, today, month,
               </thead>
               <tbody>
                 {limit.shown.length === 0 && <EmptyRow span={9}><TableEmpty title={`No MTR rows in ${period}`} filtered={!!(q || gone)} onClear={() => { setQ(""); setGone(false); }} /></EmptyRow>}
-                {limit.shown.map((r) => (
-                  <tr key={r.id} className={r.gone ? "log-voided" : ""}>
+                {limit.shown.map((r) => { const rp = pick.rowProps(r); return (
+                  <tr key={r.id} {...rp} className={[rp.className, r.gone && "log-voided"].filter(Boolean).join(" ") || undefined}>
                     <td className="tabnum whitespace-nowrap">{r.day ? formatDate(r.day) : <span className="text-warn-fg" title="Not a day the engine counts">{r.dateText || "—"}</span>}</td>
                     <td className="log-code">{r.soi || "—"}</td>
                     <td className="log-code max-sm:hidden">{r.msn || "—"}</td>
@@ -145,12 +168,14 @@ export function MtrRowsView({ rows, runs, recon, readAt, from, to, today, month,
                     <td className="log-code max-sm:hidden">{r.mtrNo || "—"}</td>
                     <td className="tabnum font-bold">{r.qty === null ? "—" : formatQty(r.qty)}</td>
                     <td className="max-sm:hidden">{r.status ? mtrStatusWord(r.status) : "—"}</td>
-                    <td className="log-code max-sm:hidden">{r.mo || "—"}</td>
+                    <td className="log-code max-sm:hidden">{r.mo ? <a href={traceHref({ mo: r.mo })} title="Open it on Trace">{r.mo}</a> : "—"}</td>
                   </tr>
-                ))}
+                ); })}
               </tbody>
+              <PickFoot shown={limit.shown.length} picked={pick.picked.length}>{mtrFoot}</PickFoot>
             </table>
           </TableFrame>
+          {pick.menu}
           <MoreRows limit={limit} noun="MTR rows" />
         </>
       ) : (
