@@ -157,7 +157,8 @@ export const REPORT_SOURCES = [
     about: "What each machine / station made on the day (the engine's Machine Logs): per stage (MB pressed parts under Pressing), machine, line, FG / BoM, MO, component and Parts # (whole = all parts), the pieces of the day and night shifts. Only work done by the piece on a machine.",
     columns: [c("stage", "Stage"), c("machine", "Machine"), ...LINE, c("sub", "Plan line", "text", "the plan's own line word"), c("fgBom", "FG / BoM"), c("mo", "MO"), c("component", "Component"),
       c("parts", "Parts #", "text", "whole = all parts"), c("partNames", "Parts", "text", "the Parts # by their names on the parts map (empty = the whole unit)"),
-      c("item", "Item", "text", "component · the parts by name (whole = the whole unit)"), c("day", "Day", "int", "pieces"), c("night", "Night", "int", "pieces"), c("total", "Total", "int", "pieces", { op: "sum", of: ["day", "night"] }),
+      c("item", "Item", "text", "component · the parts by name, no drawing codes (whole = the whole unit)"),
+      c("station", "Stage · machine", "text", "where it was made: the stage and its machine, the stage alone for its work with no machine"), c("day", "Day", "int", "pieces"), c("night", "Night", "int", "pieces"), c("total", "Total", "int", "pieces", { op: "sum", of: ["day", "night"] }),
       c("key", "Records key", "text", "the key of its records on the records source (kind machine)"), c("figTitle", "Records title", "text", "its records' Figure on the records source")],
   },
   {
