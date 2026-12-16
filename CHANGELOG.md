@@ -4,11 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 afternoon 24, Riyadh (dev `9d63cfa`: Delayed MOs in Beda's layout #1083)
+## 2026-12-16 afternoon 24, Riyadh (dev `95da1a4`: Delayed MOs in Beda's layout #1083, MTR sent today + plan colours #1086)
 
 Deploy notes: no migration. No figure changed (the engine keeps a side detail outside the locks; new report source). After the deploy: Production report definition by API (Delayed MOs a row per BoM, components side by side).
 
 - Delayed MOs in Beda's layout (#1083, Beda 16-12): report source `delayedBoms` (`lib/tracking/delayedBoms.ts`, no figure of its own): per line x status x BoM, each component (a transformer's TN / TC / CB / CF, LV / MB their own) with its earliest due day, most days late, units left and the stage it waits at (a transformer's Delivery = MTR), the BoM's delay notes; the engine keeps each transformer order's components as the weekly sheet in force dates them beside its result (`weekCompsOf`, outside the locks); a pivot's `nest` puts each column value's values side by side (a component's Due / Late / QTY / Waiting on), each in its own format.
+- Production report sources (#1086, Beda 16-12): `mtrWeek.suppliedDay` (pieces the MTR sent on the day itself per MO, else per SOI + BoM: the plan rows to light) and `planLines.cellState` (Done / Started / Not started / Mark: the Plan Tracker's cell colour for the plan pages).
 
 ## 2026-12-16 afternoon 23, Riyadh (master `b8cb137`, dev `f083a30`: Delayed MOs a row per BoM with what holds it #1078)
 
