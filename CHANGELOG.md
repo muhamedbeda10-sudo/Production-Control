@@ -5,8 +5,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - Requests one line each (#1023, Beda 16-12): priority, due (today / late stand out), from, subject on one line, the orders as coloured counts, status; a click opens the request beside the table in the paper panel (Request: the ask, the numbers as chips by their orders' state, the orders; Reply: the draft + Copy; the email). An order named by two numbers (its SOI and its MO) counts once and is said once in the draft reply.
+- Rule (#1026, Beda 16-12): a note written on a Log row (production, attendance, extra work, a fix / void reason) is one short line; CLAUDE.md **How work is done**.
 - API: `propose_record_papers` takes `into_recording`: rows missed on a paper already recorded join that paper's recording (#1019), so an attendance row summed over several papers can be split back into each paper's own.
 - The Log's paper (#1019, Beda 16-12): with a paper open, each tab (Production | Attendance | Stops) counts and shows that paper's own rows, its rows above every other colour and scrolled to, and adds what the reader missed to it (Attendance: "Add attendance to this paper"; Stops: "Add stop to this paper"); the attendance block above the production rows is gone; extra work is no longer tinted yellow (its Extra mark says it); the paper's words read as a head and one item per change, what it was struck and what it became marked; the Attendance and Stops heads stay on top; switching tabs is instant (each tab fetched once for the day).
+- The Log's rows (#1019, Beda 16-12): voided rows are hidden on Production and Attendance until Show › Voided asks for them; Attendance and Stops have no Paper or Note column any more (a click opens the row's paper beside it, the note sits on the row's hover and in the paper's words).
 
 ## 2026-12-16 afternoon 10, Riyadh (master `4c22a00`, dev `db4a9ec`: dated targets #1011)
 

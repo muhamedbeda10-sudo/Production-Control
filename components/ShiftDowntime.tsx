@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, FileImage, History, Pencil, Plus, Trash2, Wrench } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useSavedFilter } from "@/components/FilterControls";
-import { PaperLinks, usePaperPanel } from "@/components/PaperPanel";
+import { usePaperPanel } from "@/components/PaperPanel";
 import { PickFoot, useRowPick } from "@/components/RowPick";
 import type { MenuEntry } from "@/components/ContextMenu";
 import { DateInput, EmptyState, Note, Select } from "@/components/primitives";
@@ -233,23 +233,20 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                     <Th label="Time range" col="time" />
                     <Th label="Duration" col="duration" num className="text-right" />
                     <Th label="Why" col="why" />
-                    <Th label="Note" col="note" className="max-md:hidden" />
                     <Th label="By" col="by" className="max-md:hidden" />
-                    <Th label="Paper" col="paper" className="max-md:hidden" />
                   </tr>
                 </thead>
                 <tbody>
                   {sheet.rows.map((r) => (
-                    <tr key={r.id} {...pick.rowProps(r)} className={[pick.rowProps(r).className, shown !== null && r.recording === shown && "paper-shown"].filter(Boolean).join(" ") || undefined}>
+                    <tr key={r.id} {...pick.rowProps(r)} title={[r.reasonCode ? r.reason : null, r.recording != null ? "A click opens its paper" : null].filter(Boolean).join(" · ") || undefined} className={[pick.rowProps(r).className, shown !== null && r.recording === shown && "paper-shown"].filter(Boolean).join(" ") || undefined}>
                       <td className="px-2 whitespace-nowrap"><span className="code-chip">{r.machineName}</span>{(r.machineId === null || r.machineCode) && <span className="text-muted ms-1">{r.machineId === null ? "Not on the list" : r.machineCode}</span>}{r.isOpen && canRecord(r.dept) && <div className="md:hidden py-1"><button type="button" className="btn btn-sm btn-primary" disabled={pending} aria-label={`Resolve stop of ${r.machineName}`} onClick={() => editStop(r, true)}>Resolve</button></div>}</td>
                       <td className="px-2 text-muted max-md:hidden">{r.centre ? WORK_CENTRE_LABEL[r.centre] : rosterDeptName(r.dept)}</td>
                       <td className="px-2"><Badge tone={r.isOpen ? "danger" : "neutral"}>{r.isOpen ? "Open" : "Resolved"}</Badge></td>
                       <td className="px-2 whitespace-nowrap tabnum">{r.dateISO && r.dateISO !== data.dateISO && <span className="block text-xs text-muted">Started {formatDate(r.dateISO)}</span>}{r.isOpen ? <>{r.startTime} → <span className="text-warn-fg">Still open</span></> : r.startTime && r.endTime ? <>{r.startTime} → {r.endTime}{r.endDateISO && r.endDateISO !== (r.dateISO ?? data.dateISO) ? <span className="text-muted ms-1">({formatDate(r.endDateISO)})</span> : r.endsNextDay && <span className="text-muted ms-1">(+1 day)</span>}</> : <span className="text-muted text-xs">Duration only</span>}</td>
                       <td className="px-2 text-right tabnum font-bold whitespace-nowrap">{stopDurationLabel(r.hours)}{(r.isOpen || (r.endDateISO && r.endDateISO !== (r.dateISO ?? data.dateISO)) || (r.dateISO && r.dateISO !== data.dateISO)) && <span className="block text-xs text-muted font-normal">{r.isOpen ? "so far · " : ""}{stopDurationLabel(r.dayHours)} this day</span>}</td>
                       <td className="px-2">{downtimeLabel(r.reasonCode, r.reason)}</td>
-                      <td className="px-2 text-muted max-md:hidden" dir="auto">{r.reasonCode ? r.reason ?? "" : ""}</td>
                       <td className="px-2 text-muted max-md:hidden">{r.recordedBy ?? ""}</td>
-                      <td className="px-2 max-md:hidden">{r.recording ? <PaperLinks recording={r.recording} /> : <span className="text-muted">—</span>}</td>
+
                     </tr>
                   ))}
                 </tbody>
@@ -259,7 +256,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                     <>
                       <td className="px-2" colSpan={4}>{which === "total" ? "Total" : "Picked"} · {rs.length} stop{rs.length === 1 ? "" : "s"}</td>
                       <td className="px-2 text-right tabnum font-bold whitespace-nowrap">{stopDurationLabel(rs.reduce((t, r) => t + r.dayHours, 0))}<span className="block text-xs text-muted font-normal">this day</span></td>
-                      <td colSpan={4} />
+                      <td colSpan={2} />
                     </>
                   );
                 }}</PickFoot>

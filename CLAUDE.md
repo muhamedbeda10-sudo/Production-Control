@@ -56,6 +56,7 @@
 - **Leave it where the next worker reads it:** every finished change is recorded before its merge: the Issue and the PR say what changed and what is left (a follow-up = a new Issue), `CHANGELOG.md` Unreleased has its line, an ADR when an architecture decision changed, and this file's **The system now** when the system changed. The next session starts from those, not from a thread's chat.
 - **`master` = production.** No `dev` -> `master` PR and no merge into `master` until Beda says **"انشر"**; then one PR from `dev` to `master` with `CHANGELOG.md` updated (its Unreleased items move into a dated section). The release PR is checked once, when opened (ADR 0091: Actions minutes); a merge into `dev` under it starts nothing, and the deploy tests a tree the PR did not.
 - **Reports:** two lines at the end of the work, in short Egyptian Arabic; no long reports along the way.
+- **Notes on Log rows (Beda 16-12, #1026):** every note written on a recorded row (production, attendance, extra work, a fix / void / put-back reason), by Claude, the hourly paper check or Hermes, is ONE short line: what the paper says and its source, no explanations or reasoning (those go in the recording's words or the chat).
 - **Skills:** only the account's skills on claude.ai; never add skills or a `.claude/skills` folder to the repo.
 
 ## Planner (`planner/`, a separate application since 15-12, ADR 0110)
