@@ -36,7 +36,7 @@ export interface RowPickOptions<T> {
 const OWN = "a, button, input, select, textarea, label, [contenteditable], [data-own-click]";
 const ownTarget = (t: EventTarget | null) => t instanceof Element && !!t.closest(OWN);
 /** A dialog or a menu open over the page has the keys. */
-const overlayOpen = () => !!document.querySelector('[aria-modal="true"], [role="menu"], [role="listbox"]');
+const overlayOpen = () => [...document.querySelectorAll('[aria-modal="true"], [role="menu"], [role="listbox"]')].some((el) => el.getClientRects().length > 0); // a closed list stays in the page, hidden
 
 export function useRowPick<T extends { id: number }>(rows: readonly T[], o: RowPickOptions<T>) {
   const [pick, setPick] = useState<RowPick>(NO_PICK);
