@@ -449,3 +449,14 @@ describe("#1083: a pivot's values nested under each column value", () => {
     expect(v.columns.slice(1).map((c) => [c.group, c.label, c.format])).toEqual([["TN", "Due", "day"], ["TN", "QTY", "int"], ["TC", "Due", "day"], ["TC", "QTY", "int"]]);
   });
 });
+
+describe("#1094: a pivot's row total", () => {
+  it("adds a Total column after the values, a sum over the row's number cells", () => {
+    const b = { kind: "table", query: { source: "machineLog" }, columns: [{ field: "machine" }],
+      pivot: { rows: ["machine"], cols: "item", value: "total", rowTotal: "Total" } } as unknown as TableBlock;
+    const v = tableView(b, [{ machine: "Bodor", item: "Tank", total: 4 }, { machine: "Bodor", item: "Core", total: 6 }, { machine: "Punch", item: "Tank", total: 2 }], ctx, "t");
+    expect(v.columns.map((c) => c.label)).toEqual(["Machine", "Tank", "Core", "Total"]);
+    expect(v.rows.map((r) => r.cells.at(-1)?.v)).toEqual([10, 2]);
+    expect(v.columns.at(-1)?.calc).toEqual({ op: "sum", of: ["col:Tank", "col:Core"] });
+  });
+});

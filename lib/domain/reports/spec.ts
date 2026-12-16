@@ -134,6 +134,8 @@ export interface TableBlock {
     /** With `values`: each column value a group holding the values side by side (#1083: a component's Due / Late / QTY),
      *  each value in its own field's format; else each value a group holding the column values. */
     nest?: boolean;
+    /** A column after the values with each row's total over its number cells, under this heading (#1094); in Excel a SUM over the row. */
+    rowTotal?: string;
     /** A Trend column after the values: Excel's own sparkline across each row's value cells (#999; the file only). */
     spark?: SparkSpec };
   /** A Total row: the sum of the named number columns (all number columns when true). */
