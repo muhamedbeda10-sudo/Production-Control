@@ -7,7 +7,7 @@ import { Ban, FileImage, History, Pencil, Plus, Undo2, Users } from "lucide-reac
 import { attendanceHours } from "@/lib/domain/attendanceFigures";
 import { TableFrame } from "@/components/DataTable";
 import { Button } from "@/components/primitives";
-import { useSavedFilter } from "@/components/FilterControls";
+import { useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { usePaperPanel } from "@/components/PaperPanel";
 import { PickFoot, useRowPick } from "@/components/RowPick";
 import type { MenuEntry } from "@/components/ContextMenu";
@@ -37,8 +37,11 @@ export function AttendanceLog({ rows: all, hrs, canFix, caption, empty, search =
 }) {
   const router = useRouter();
   const [q] = useSavedFilter("log.q");
+  // voided rows only when Show = Voided (Beda 16-12, as on Production); the row's note on hover, never a column
+  const [onlyVoided] = useSavedToggle("log.voided");
   const needle = search ? q.trim().toLowerCase() : "";
-  const rows = needle ? all.filter((a) => [a.shift, a.dept, a.note, ...ATT_FIGURES.map((k) => String(a[k] ?? ""))].some((x) => x.toLowerCase().includes(needle))) : all;
+  const kept = search ? all.filter((a) => (onlyVoided ? !!a.voided : !a.voided)) : all;
+  const rows = needle ? kept.filter((a) => [a.shift, a.dept, a.note, ...ATT_FIGURES.map((k) => String(a[k] ?? ""))].some((x) => x.toLowerCase().includes(needle))) : kept;
   const { shown, open } = usePaperPanel();
   const [fixing, setFixing] = useState<AttEntry | null>(null);
   const [adding, setAdding] = useState(false);
@@ -74,32 +77,26 @@ export function AttendanceLog({ rows: all, hrs, canFix, caption, empty, search =
               <th scope="col">Shift</th><th scope="col">Department</th>
               {ATT_FIGURES.map((k) => <th key={k} scope="col" className="text-right">{HEAD[k]}</th>)}
               <th scope="col" className="text-right" title={`Present × ${hrs.short} h + overtime × ${hrs.overtime} h`}>Man-hours</th>
-              <th scope="col">Note</th>
-              {search && <th scope="col" className="text-center" title="The paper the row was read from: a click opens it">Paper</th>}
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={search ? 11 : 10} className="text-center text-muted py-4">{empty ?? "No attendance recorded."}</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={9} className="text-center text-muted py-4">{empty ?? "No attendance recorded."}</td></tr>}
             {rows.map((a) => {
               const rp = pick.rowProps(a);
               const cls = [rp.className, a.review?.length && "row-review", a.voided && "log-voided", shown !== null && a.recording === shown && "paper-shown"].filter(Boolean).join(" ") || undefined;
               return (
-                <tr key={a.id} {...rp} className={cls} title={a.voided ? `Voided${a.voided.by ? ` by ${a.voided.by}` : ""}${a.voided.reason ? `: ${a.voided.reason}` : ""}` : canFix ? "Double-click to edit" : undefined}>
+                <tr key={a.id} {...rp} className={cls} title={[a.voided && `Voided${a.voided.by ? ` by ${a.voided.by}` : ""}${a.voided.reason ? `: ${a.voided.reason}` : ""}`, a.note, a.recording !== null ? "A click opens its paper" : "No paper (typed or from the planning sheet)", canFix && !a.voided && "Double-click to edit"].filter(Boolean).join("\n")}>
                   <td>{a.shift}</td>
                   <td>{a.dept}</td>
                   {ATT_FIGURES.map((k) => <td key={k} className={`tabnum text-right${k === "present" ? " font-bold" : ""}`}>{a[k] ?? "—"}</td>)}
                   <td className="tabnum text-right">{Math.round(hours(a) * 10) / 10}</td>
-                  <td className="log-wrap text-muted">{a.note || "—"}</td>
-                  {search && <td className="text-center">{a.recording !== null
-                    ? <button type="button" className="icon-btn" onClick={(ev) => { ev.stopPropagation(); open(a.recording!, 0); }} title="Open its paper" aria-label="Open its paper"><FileImage size={15} aria-hidden /></button>
-                    : <span className="text-muted" title="Typed on Shifts or from the planning sheet: no paper">—</span>}</td>}
                 </tr>
               );
             })}
           </tbody>
           {addTo && shown !== null && (
             <tbody>
-              <tr className="row-typed-new" data-own-click=""><td colSpan={search ? 11 : 10}>
+              <tr className="row-typed-new" data-own-click=""><td colSpan={9}>
                 <Button size="sm" variant="ghost" icon={Plus} onClick={() => setAdding(true)} title="An attendance row the reader missed, kept as this paper's own">Add attendance to this paper</Button>
               </td></tr>
             </tbody>
@@ -112,7 +109,6 @@ export function AttendanceLog({ rows: all, hrs, canFix, caption, empty, search =
                   <td colSpan={2}>{which === "total" ? "Total" : "Picked"} · {counted(rs).length}</td>
                   {ATT_FIGURES.map((k) => <td key={k} className="tabnum text-right">{sum(rs, (a) => a[k])}</td>)}
                   <td className="tabnum text-right">{Math.round(sum(rs, hours) * 10) / 10}</td>
-                  <td colSpan={search ? 2 : 1} />
                 </>
               );
             }}</PickFoot>

@@ -18,7 +18,7 @@ import { parseRosterFilter, rosterDepts } from "@/lib/domain/roster";
 import { ROSTER_DEPT_LINE } from "@/lib/domain/shifts";
 import { attOfDay, attRowsOfDay, attSourceKey, attSourcesOf, engineShifts, logTabCounts, papersOfDay, recordingPapersOf } from "@/lib/server/tracking";
 import { LogTabs } from "@/components/LogTabs";
-import { LogSearch } from "@/components/LogSearch";
+import { LogSearch, LogShowVoided } from "@/components/LogSearch";
 import { papersOfDayOf } from "@/lib/tracking/papersNudge";
 import { AttendanceLog } from "@/components/AttendanceLog";
 import { userCan } from "@/lib/server/access";
@@ -112,7 +112,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
                 label="Day" presets={DAY_PRESETS} marks={[...recordedByDay]}
               />
             }
-          /><LogSearch /></>
+          /><LogSearch />{view === "attendance" && <LogShowVoided />}</>
         }
         tools={view === "attendance" && canType ? <AttendanceModes day={day} sec={sp.sec} rec={rec} now={now} /> : undefined}
         view={view}
