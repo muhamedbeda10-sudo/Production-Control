@@ -74,7 +74,7 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
                   <ColTh col="since" name="Finished" title={`Finished on the Plan Tracker since ${fromDay}`} />
                   <ColTh col="onLog" name="On the log" title="Already on the Closing log" />
                   <ColTh col="closed" name="Closed" title="Ticked Done on the Closing log: closed on the ERP" />
-                  <ColTh col="waiting" name="To add" title="Finished and not on the Closing log yet" />
+                  <ColTh col="waiting" name="To add" title="Finished and not on the Closing log yet" calc={{ op: "left", of: ["since", "onLog"] }} />
                   <th scope="col"><span className="sr-only">Add</span></th>
                 </tr>
               </thead>
@@ -87,7 +87,7 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
                     </td>
                     <td className="log-code">{w.bom}</td>
                     <td>{w.product}</td>
-                    <td className="tabnum" title={`${FINISHED[w.line]} on the Plan Tracker since ${fromDay}`}>{formatQty(w.since)} <span className="text-xs text-muted">{FINISHED[w.line]}</span></td>
+                    <td className="tabnum" title={`${FINISHED[w.line]} on the Plan Tracker since ${fromDay}`}>{formatQty(w.since)} <span className="text-xs text-muted" data-export-skip>{FINISHED[w.line]}</span></td>
                     <td className="tabnum">{formatQty(w.onLog)}</td>
                     <td className="tabnum">{formatQty(w.closed)}</td>
                     <td className={`tabnum font-bold ${w.waiting > 0 ? "text-warn-fg" : "text-ok-fg"}`}>{formatQty(w.waiting)}</td>

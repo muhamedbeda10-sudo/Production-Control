@@ -168,3 +168,22 @@ describe("an Export button's rows", () => {
     expect(r.ok).toBe(true);
   });
 });
+
+describe("#890 a screen's sheet keeps its derived figures as formulas", () => {
+  it("writes a calc column over its row and the Total row as SUBTOTAL (or the calc over it), each with the screen's figure", async () => {
+    const sheet: WorkbookSheet = {
+      name: "Machines", calcs: { "A day": { op: "div", of: ["Pieces", "Days"], round: 0 } },
+      rows: [{ Machine: "Laser", Pieces: 100, Days: 3, "A day": 33 }, { Machine: "Press", Pieces: 20, Days: 0, "A day": "" }, { Machine: "Total", Pieces: 120, Days: 4, "A day": 30 }],
+    };
+    const { wb } = await written(workbookBytes, [sheet]);
+    const ws = wb.worksheets[0];
+    const f: Record<string, { formula?: string; result?: unknown }> = {};
+    ws.eachRow((r) => r.eachCell((c) => { const v = c.value as { formula?: string } | null; if (v && typeof v === "object" && "formula" in v) f[c.address] = v as { formula: string }; }));
+    const head = Number(Object.keys(f)[0].slice(1)); // the first body row
+    expect(f[`D${head}`]).toMatchObject({ formula: `IF(OR(B${head}="",N(C${head})=0),"",ROUND(B${head}/C${head},0))`, result: 33 });
+    expect(f[`B${head + 2}`]).toMatchObject({ formula: `SUBTOTAL(9,B${head}:B${head + 1})`, result: 120 });
+    // a Days total that is not the rows' sum (distinct days) keeps its figure
+    expect(f[`C${head + 2}`]).toBeUndefined();
+    expect(f[`D${head + 2}`]).toMatchObject({ formula: `IF(OR(B${head + 2}="",N(C${head + 2})=0),"",ROUND(B${head + 2}/C${head + 2},0))`, result: 30 });
+  });
+});

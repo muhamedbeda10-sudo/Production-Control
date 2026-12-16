@@ -4,6 +4,7 @@ import { isTotalRow, type LayoutRow } from "@/lib/domain/sheetLayout";
 import { sheetNamesOf } from "@/lib/domain/aiFiles";
 import { lookColumnOf, type CellLook } from "@/lib/domain/sheetLook";
 import { TONE_LOOK, bandRuns, markPlan, marksFill, type BandRun, type SheetDress } from "@/lib/domain/sheetBands";
+import { rowCalc } from "@/lib/domain/reports/formulas";
 
 // Every Excel file the app writes, in the house style (lib/domain/sheetStyle.ts)
 // — the assistant's files on the server (streamed, lib/server/excel.ts), the
@@ -210,8 +211,23 @@ export function writeSheet(ws: ExcelJS.Worksheet, rows: readonly Record<string, 
   // a model's cells framed or filled: laid on each cell, a column's style carries neither past its title rows
   const framed = model?.map((m) => ({ fill: m.body.fill ? solidArgb(m.body.fill) : undefined, border: lookBorder(m.body) }));
   const cellStyled = framed?.some((f) => f.fill || f.border) ?? false;
+  // the screen's derived columns and the Total row as formulas (#890): each keeps the screen's figure as its result
+  const letter = new Map(columns.map((c, i) => [c, columnLetter(i + 1)]));
+  const calcs = Object.entries(dress?.calcs ?? {}).flatMap(([c, calc]) => (letter.has(c) && calc.of.every((o) => letter.has(o)) ? [{ i: columns.indexOf(c), calc }] : []));
+  const sums = total ? columns.map((c) => {
+    const vals = rows.slice(0, -1).map((r) => r[c]).filter((v): v is number => typeof v === "number");
+    const t = rows[rows.length - 1][c];
+    return typeof t === "number" && vals.length > 0 && Math.abs(vals.reduce((a, b) => a + b, 0) - t) < 1e-6;
+  }) : [];
+  const formulaOf = (i: number, r: number, closing: boolean, v: ExcelJS.CellValue): ExcelJS.CellValue => {
+    if (typeof v !== "number" && v !== null) return v;
+    const calc = calcs.find((x) => x.i === i)?.calc;
+    const f = calc ? rowCalc(calc, calc.of.map((o) => `${letter.get(o)}${r}`)) : closing && sums[i] && lastBody >= firstBody ? `SUBTOTAL(9,${columnLetter(i + 1)}${firstBody}:${columnLetter(i + 1)}${lastBody})` : null;
+    return f ? { formula: f, result: v ?? "" } as ExcelJS.CellFormulaValue : v;
+  };
   rows.forEach((r, i) => {
-    const row = ws.addRow(columns.map((c) => cellValue(r[c])));
+    const closing0 = total && i === rows.length - 1;
+    const row = ws.addRow(columns.map((c, k) => formulaOf(k, firstBody + i, closing0, cellValue(r[c]))));
     if (cellStyled) across(row, (cell, c) => {
       const f = framed![c - 1];
       if (f.fill) cell.fill = f.fill;

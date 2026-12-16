@@ -1,5 +1,7 @@
 "use client";
 
+import type { Calc } from "@/lib/domain/reports/sources";
+import { exportCol } from "@/lib/domain/exportCol";
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { AlertTriangle, Inbox, Maximize2, Minimize2, MoreHorizontal, RotateCw, SearchX } from "lucide-react";
@@ -113,10 +115,12 @@ export const COL_GROUP_LABEL: Record<ColGroup, string> = {
  * the ▾ that sorts and filters the rows.
  */
 export function Th({
-  label, full, unit, hint, group, num = false, center = false, className = "", style, colSpan, rowSpan, col,
+  label, full, unit, hint, group, num = false, center = false, className = "", style, colSpan, rowSpan, col, calc,
 }: {
   label: ReactNode;
   col?: string;
+  /** How the column derives from other columns of its row, by their `col` (#890): the Excel icon writes it as a formula. */
+  calc?: Calc;
   full?: string;
   unit?: string;
   hint?: ReactNode;
@@ -147,6 +151,7 @@ export function Th({
     <th
       scope="col"
       data-col={col}
+      data-calc={calc ? exportCol(col ?? "", calc)["data-calc"] : undefined}
       data-group={group}
       colSpan={colSpan}
       rowSpan={rowSpan}
@@ -162,8 +167,8 @@ export function Th({
 
 /** A plain head with its column's sort and filter (Beda 15-12: every table filters from its column heads) — for a
  *  table whose heads need no tooltip card or unit (Th has those). */
-export function ColTh({ col, name, className, title }: { col: string; name: string; className?: string; title?: string }) {
-  return <th scope="col" className={className} title={title}>{name}<SheetButton col={col} name={name} /></th>;
+export function ColTh({ col, name, className, title, calc }: { col: string; name: string; className?: string; title?: string; calc?: Calc }) {
+  return <th scope="col" className={className} title={title} {...exportCol(col, calc)}>{name}<SheetButton col={col} name={name} /></th>;
 }
 
 // ---- an editable cell ----

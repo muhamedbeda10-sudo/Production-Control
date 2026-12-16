@@ -44,3 +44,12 @@ describe("exportFileName", () => {
     expect(exportFileName("", "2026-11-09", "xlsx")).toBe("table 2026-11-09.xlsx");
   });
 });
+
+describe("#890 a screen column's calc", () => {
+  it("names a head's calc by the sheet's columns, from the heads' keys", () => {
+    const head = [[{ text: "Machine" }, { text: "Pieces", col: "pieces" }, { text: "Days", col: "days" }, { text: "A day", col: "aDay", calc: JSON.stringify({ op: "div", of: ["pieces", "days"] }) }]];
+    const body = [[{ text: "Laser" }, { text: "100" }, { text: "3" }, { text: "33" }]];
+    const s = screenSheet(head, body);
+    expect("error" in s ? null : s.calcs).toEqual({ "A day": { op: "div", of: ["Pieces", "Days"] } });
+  });
+});

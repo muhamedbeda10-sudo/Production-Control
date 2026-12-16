@@ -121,10 +121,19 @@ async function rowsOf(q: Query, a: ReportArgs, now: Date): Promise<Row[]> {
 
 /** A source's rows under the report's line and field filters: a plant-wide row (no line) stays; a field filter narrows
  *  only the sources that hold its field. */
+const narrowedOnce = new WeakMap<Row[], Map<string, Row[]>>();
 function narrowed(rows: Row[], a: ReportArgs, fields: readonly string[]): Row[] {
   const picks = a.picks.filter((p) => fields.includes(p.field));
   if (!a.line && !picks.length) return rows;
-  return rows.filter((r) => (!a.line || isEmpty(r.line) || r.line === a.line) && picks.every((p) => String(r[p.field] ?? "") === p.value));
+  // one narrowed set per source rows and filters: every block of the run reads the same rows (the Excel file's Data
+  // sheet holds them once, #890)
+  const k = JSON.stringify([a.line, picks]), seen = narrowedOnce.get(rows) ?? new Map<string, Row[]>();
+  narrowedOnce.set(rows, seen);
+  const hit = seen.get(k);
+  if (hit) return hit;
+  const out = rows.filter((r) => (!a.line || isEmpty(r.line) || r.line === a.line) && picks.every((p) => String(r[p.field] ?? "") === p.value));
+  seen.set(k, out);
+  return out;
 }
 
 /** A field filter's choices (#828): the values of its field in its source's rows for the report's filters. */
@@ -139,11 +148,13 @@ export async function sliceChoices(spec: ReportSpec, a: ReportArgs, now = new Da
   }));
 }
 
-export interface SectionView { title?: string; note?: string; span?: number; cols?: number; id?: string; accent?: Accent; views: BlockView[]; failed: string[] }
+export interface SectionView { title?: string; note?: string; span?: number; cols?: number; id?: string; accent?: Accent; views: BlockView[]; failed: string[];
+  /** Each query's rows as the blocks read them: the Excel file's Data sheet (#890); only when run for the file. */
+  data?: Map<Query, Row[]> }
 
 /** One section's views: its blocks' sources loaded (a failed one named, its blocks empty) and run. A section whose
  *  every source failed has no blocks: an empty block's text ("nothing to correct") never stands beside the failure. */
-export async function sectionView(s: SectionSpec, at: string, a: ReportArgs, ctx: Ctx, now = new Date()): Promise<SectionView> {
+export async function sectionView(s: SectionSpec, at: string, a: ReportArgs, ctx: Ctx, now = new Date(), forFile = false): Promise<SectionView> {
   const queries = s.blocks.flatMap(queriesOf);
   const failed = new Set<string>();
   const loaded = new Map<Query, Row[]>();
@@ -151,11 +162,11 @@ export async function sectionView(s: SectionSpec, at: string, a: ReportArgs, ctx
     const rows = await rowsOf(q, a, now).catch(() => { failed.add(sourceOf(q.source)?.title ?? q.source); return null; });
     if (rows) loaded.set(q, narrowed(rows, a, sourceOf(q.source)?.columns.map((c) => c.id) ?? []));
   }));
-  const views = queries.length && !loaded.size ? [] : s.blocks.flatMap((b, i) => blockViews(b, (q) => loaded.get(q) ?? [], ctx, `${at}-${i + 1}`));
-  return { ...(s.title ? { title: fill(s.title, {}, ctx) } : {}), ...(s.note ? { note: fill(s.note, {}, ctx) } : {}), ...(s.span ? { span: s.span } : {}), ...(s.cols ? { cols: s.cols } : {}), ...(s.id ? { id: s.id } : {}), ...(s.accent ? { accent: s.accent } : {}), views, failed: [...failed] };
+  const views = queries.length && !loaded.size ? [] : s.blocks.flatMap((b, i) => blockViews(b, (q) => loaded.get(q) ?? [], ctx, `${at}-${i + 1}`, forFile));
+  return { ...(s.title ? { title: fill(s.title, {}, ctx) } : {}), ...(s.note ? { note: fill(s.note, {}, ctx) } : {}), ...(s.span ? { span: s.span } : {}), ...(s.cols ? { cols: s.cols } : {}), ...(s.id ? { id: s.id } : {}), ...(s.accent ? { accent: s.accent } : {}), views, failed: [...failed], ...(forFile ? { data: loaded } : {}) };
 }
 
-/** A whole page's sections (the Excel file's sheet). */
-export async function pageView(p: PageSpec, a: ReportArgs, ctx: Ctx, now = new Date()): Promise<SectionView[]> {
-  return Promise.all(p.sections.map((s, i) => sectionView(s, `${p.id}-${i + 1}`, a, ctx, now)));
+/** A whole page's sections (the Excel file's sheet; `forFile`: its figures with their sources and rows, #890). */
+export async function pageView(p: PageSpec, a: ReportArgs, ctx: Ctx, now = new Date(), forFile = false): Promise<SectionView[]> {
+  return Promise.all(p.sections.map((s, i) => sectionView(s, `${p.id}-${i + 1}`, a, ctx, now, forFile)));
 }
