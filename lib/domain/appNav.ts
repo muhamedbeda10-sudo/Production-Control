@@ -194,10 +194,12 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     return open.length ? { id, label, icon, on: open.some((p) => p.on), pages: open } : null;
   };
   // ---- Reports: Tracking's main page (Beda 15-12, ADR 0107; was the Dashboard): a tab per report, each a definition
-  // kept as data and changed through the API
-  const dashboardPage = page({ id: "dashboard", href: "/reports", label: "Reports", icon: "dashboard", main: true, allLines: true,
-    title: "The reports, one tab each: every figure opens its rows; each exports to Excel or PDF",
-    open: a.canSee("/reports"), on: under("/reports") });
+  // kept as data and changed through the API; its Catalog (#953) a card per report: what it is for, who for, how used
+  const onCatalog = under("/reports/catalog");
+  const dashboardPage = page({ id: "dashboard", label: "Reports", icon: "dashboard", main: true, allLines: true, views: [
+    { href: "/reports", label: "Reports", full: "Reports", icon: "dashboard", title: "The reports, one tab each: every figure opens its rows; each exports to Excel or PDF, its Excel previewed first", open: a.canSee("/reports"), on: under("/reports") && !onCatalog },
+    { href: "/reports/catalog", label: "Catalog", full: "Reports catalog", icon: "library", title: "Every report: what it is for, who it is for, followed on screen or sent as Excel", open: a.canSee("/reports"), on: onCatalog },
+  ] });
   // the app's priority (Beda 12-12, #509; ADR 0078): track production (Planning left 15-12)
   return [
     section("tracking", "Tracking", "tracking", [dashboardPage, trackerPage, logPage]),

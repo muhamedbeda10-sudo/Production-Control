@@ -10,8 +10,8 @@ import { badParams, isLinkTarget, LINK_TARGETS } from "./links";
 import { specFor } from "./output";
 import { sourceOf } from "./sources";
 import {
-  ACCENTS, AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, ICON_SETS, OUTPUTS, PERIOD_DEFAULTS, REPORT_LIMITS as L, REPORT_SPEC_V, RULE_KINDS, SCHEDULE_EVERY, SEND_TO, SLUG_RE, TILE_ICONS, TONES, WEEKDAYS,
-  type Block, type FilterKind, type PresetSpec, type ScheduleSpec, type CellRule, type ColumnSpec, type Condition, type FilterSpec, type LinkSpec, type Measure, type PageSpec, type Query, type ReportLook, type ReportSpec, type SectionSpec,
+  ACCENTS, AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, ICON_SETS, OUTPUTS, PERIOD_DEFAULTS, REPORT_KINDS, REPORT_LIMITS as L, REPORT_SPEC_V, RESERVED_SLUGS, RULE_KINDS, SCHEDULE_EVERY, SEND_TO, SLUG_RE, TILE_ICONS, TONES, WEEKDAYS,
+  type Block, type FilterKind, type PresetSpec, type ScheduleSpec, type CellRule, type ColumnSpec, type Condition, type FilterSpec, type LinkSpec, type Measure, type PageSpec, type Query, type ReportLook, type ReportSpec, type SectionSpec, type SheetSpec, type ExcelNav, type PrintSpec, type VariantSpec, PAPERS, OPEN_CELLS, DATE_FORMATS,
 } from "./spec";
 import { slotsOf } from "./template";
 
@@ -572,12 +572,88 @@ export function checkReportSpec(raw: unknown): CheckResult {
     return Object.keys(out).length ? { excel: out } : undefined;
   }
 
+  /** A page's sheet in the Excel file (#948). */
+  function sheetOf(v: unknown, at: string): SheetSpec | undefined {
+    if (v === undefined) return undefined;
+    if (!isObj(v)) { err(at, "must be {name?, into?, order?, color?, freeze?, print?}"); return undefined; }
+    unknownKeys(v, at, ["name", "into", "order", "color", "freeze", "print"]);
+    const out: SheetSpec = {};
+    const name = sheetText(v.name, `${at}.name`); if (name) out.name = name;
+    if (v.into !== undefined) { if (typeof v.into === "string" && v.into) out.into = v.into; else err(`${at}.into`, "must be a page's id"); }
+    const order = int(v.order, `${at}.order`, 1, 99); if (order !== undefined) out.order = order;
+    const color = hex(v.color, `${at}.color`); if (color) out.color = color;
+    if (v.freeze !== undefined) {
+      if (!isObj(v.freeze)) err(`${at}.freeze`, "must be {rows?, cols?}");
+      else {
+        unknownKeys(v.freeze, `${at}.freeze`, ["rows", "cols"]);
+        const rows = int(v.freeze.rows, `${at}.freeze.rows`, 0, 30), cols = int(v.freeze.cols, `${at}.freeze.cols`, 0, 10);
+        out.freeze = { ...(rows !== undefined ? { rows } : {}), ...(cols !== undefined ? { cols } : {}) };
+      }
+    }
+    const print = printOf(v.print, `${at}.print`); if (print) out.print = print;
+    return Object.keys(out).length ? out : undefined;
+  }
+  /** A sheet's print (#948). */
+  function printOf(v: unknown, at: string): PrintSpec | undefined {
+    if (v === undefined) return undefined;
+    if (!isObj(v)) { err(at, "must be {paper?, orientation?, fitWide?, fitTall?, header?, footer?}"); return undefined; }
+    unknownKeys(v, at, ["paper", "orientation", "fitWide", "fitTall", "header", "footer"]);
+    const out: PrintSpec = {};
+    const paper = oneOf(v.paper, PAPERS, `${at}.paper`); if (paper) out.paper = paper;
+    const o = oneOf(v.orientation, ["landscape", "portrait"] as const, `${at}.orientation`); if (o) out.orientation = o;
+    const fw = int(v.fitWide, `${at}.fitWide`, 0, 5); if (fw !== undefined) out.fitWide = fw;
+    const ft = int(v.fitTall, `${at}.fitTall`, 0, 50); if (ft !== undefined) out.fitTall = ft;
+    for (const k of ["header", "footer"] as const) {
+      const t = text(v[k], `${at}.${k}`, 200);
+      const bad = t?.match(/\{(?!(title|sheet|date|page|pages)\})[^}]*\}/);
+      if (bad) err(`${at}.${k}`, `"${bad[0]}" is none of {title} {sheet} {date} {page} {pages}`); else if (t !== undefined) out[k] = t;
+    }
+    return Object.keys(out).length ? out : undefined;
+  }
+  /** An Excel sheet's name: at most 31 characters, none of \ / ? * [ ] : */
+  function sheetText(v: unknown, at: string): string | undefined {
+    const t = text(v, at, 31);
+    if (t && /[\\/?*[\]:]/.test(t)) { err(at, "an Excel sheet's name may not hold \\ / ? * [ ] :"); return undefined; }
+    return t;
+  }
+
+  /** How the Excel file is walked (#948). */
+  function navOf(v: unknown): ExcelNav | undefined {
+    if (v === undefined) return undefined;
+    if (!isObj(v)) { err("excelNav", "must be {index?, back?}"); return undefined; }
+    unknownKeys(v, "excelNav", ["index", "back", "print", "period", "protect", "fileName", "dateFormat"]);
+    const out: ExcelNav = {};
+    const index = sheetText(v.index, "excelNav.index"); if (index) out.index = index;
+    if (v.back !== undefined) out.back = bool(v.back, "excelNav.back") ?? false;
+    const print = printOf(v.print, "excelNav.print"); if (print) out.print = print;
+    if (bool(v.period, "excelNav.period")) out.period = true;
+    if (v.protect !== undefined) {
+      if (!isObj(v.protect)) err("excelNav.protect", "must be {edit?}");
+      else {
+        unknownKeys(v.protect, "excelNav.protect", ["edit"]);
+        const edit = strings(v.protect.edit, "excelNav.protect.edit", OPEN_CELLS.length).flatMap((e, i) => oneOf(e, OPEN_CELLS, `excelNav.protect.edit[${i}]`) ?? []);
+        out.protect = edit.length ? { edit } : {};
+      }
+    }
+    const fileName = text(v.fileName, "excelNav.fileName", 120);
+    if (fileName) {
+      const bad = fileName.match(/\{(?!(title|day|from|to|variant)\})[^}]*\}/);
+      if (bad) err("excelNav.fileName", `"${bad[0]}" is none of {title} {day} {from} {to} {variant}`);
+      else if (/[\\/:*?"<>|]/.test(fileName)) err("excelNav.fileName", "a file name may not hold \\ / : * ? \" < > |");
+      else out.fileName = fileName;
+    }
+    const df = oneOf(v.dateFormat, DATE_FORMATS, "excelNav.dateFormat"); if (df) out.dateFormat = df;
+    return Object.keys(out).length ? out : undefined;
+  }
+
   // ---- the definition
-  unknownKeys(raw, "definition", ["v", "title", "about", "look", "filters", "pages", "presets", "schedules"]);
+  unknownKeys(raw, "definition", ["v", "title", "about", "audience", "kind", "look", "excelNav", "variants", "filters", "pages", "presets", "schedules"]);
   if (raw.v !== REPORT_SPEC_V) err("v", `must be ${REPORT_SPEC_V}`);
   const title = text(raw.title, "title", L.title, true) ?? "";
   const about = text(raw.about, "about", L.text);
-  const look = lookOf(raw.look);
+  const audience = text(raw.audience, "audience", L.title * 2);
+  const kind = oneOf(raw.kind, REPORT_KINDS, "kind");
+  const look = lookOf(raw.look), excelNav = navOf(raw.excelNav);
   const kinds = new Set<string>(), params = new Set<string>();
   const filters = list(raw.filters, "filters", FILTER_KINDS.length + 5).flatMap((f, i): FilterSpec[] => {
     const a = `filters[${i}]`;
@@ -612,7 +688,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
   const pages = list(raw.pages, "pages", L.pages, true).flatMap((p, i): PageSpec[] => {
     const a = `pages[${i}]`;
     if (!isObj(p)) { err(a, "must be {id, title, sections}"); return []; }
-    unknownKeys(p, a, ["id", "title", "show", "sections"]);
+    unknownKeys(p, a, ["id", "title", "show", "sheet", "sections"]);
     const id = typeof p.id === "string" && /^[a-z][a-z0-9-]{0,30}$/.test(p.id) ? p.id : (err(`${a}.id`, "must be a short id (lower-case letters, digits, -)"), "");
     if (id && pageIds.has(id)) err(`${a}.id`, `"${id}" is used twice`);
     pageIds.add(id);
@@ -635,8 +711,17 @@ export function checkReportSpec(raw: unknown): CheckResult {
       return [out];
     });
     const show = oneOf(p.show, OUTPUTS, `${a}.show`);
-    return id && pt ? [{ id, title: pt, ...(show ? { show } : {}), sections }] : [];
+    const sheet = sheetOf(p.sheet, `${a}.sheet`);
+    return id && pt ? [{ id, title: pt, ...(show ? { show } : {}), ...(sheet ? { sheet } : {}), sections }] : [];
   });
+  // a page written on another's sheet: that page is there, and keeps a sheet of its own
+  for (const [i, p] of pages.entries()) {
+    const into = p.sheet?.into;
+    if (!into) continue;
+    const to = pages.find((x) => x.id === into);
+    if (!to || to === p) err(`pages[${i}].sheet.into`, `"${into}" is no other page of the report`);
+    else if (to.sheet?.into) err(`pages[${i}].sheet.into`, `"${into}" is itself written on another sheet`);
+  }
   for (const o of OUTPUTS) if (pages.length && !specFor({ pages }, o).pages.length) err("pages", `none shows in ${o === "screen" ? "the screen" : "the Excel file"}`);
   if (blocks > L.blocks * 3) err("pages", `holds ${blocks} blocks; at most ${L.blocks * 3}`);
   // saved filter sets and the file's schedules (#832): only the filters the report offers, its pages and its slicers
@@ -670,10 +755,25 @@ export function checkReportSpec(raw: unknown): CheckResult {
     }
     return name ? [out] : [];
   });
+  // the file's variants (#948): each a pick of the report's pages
+  const variantIds = new Set<string>();
+  const variants = list(raw.variants, "variants", 10).flatMap((x, i): VariantSpec[] => {
+    const a = `variants[${i}]`;
+    if (!isObj(x)) { err(a, "must be {id, name, pages}"); return []; }
+    unknownKeys(x, a, ["id", "name", "pages"]);
+    const id = typeof x.id === "string" && /^[a-z][a-z0-9-]{0,30}$/.test(x.id) ? x.id : (err(`${a}.id`, "must be a short id (lower-case letters, digits, -)"), "");
+    if (id && variantIds.has(id)) err(`${a}.id`, `"${id}" is used twice`);
+    variantIds.add(id);
+    const name = text(x.name, `${a}.name`, 60, true) ?? "";
+    const ps = strings(x.pages, `${a}.pages`, L.pages);
+    for (const [j, pid] of ps.entries()) if (!pageIds.has(pid)) err(`${a}.pages[${j}]`, `"${pid}" is no page of the report`);
+    if (!ps.length) err(`${a}.pages`, "names at least one page");
+    return id && name && ps.length ? [{ id, name, pages: ps }] : [];
+  });
   const schedules = list(raw.schedules, "schedules", L.schedules).flatMap((x, i): ScheduleSpec[] => {
     const a = `schedules[${i}]`;
     if (!isObj(x)) { err(a, "must be {every, at, to, weekday?, monthDay?, period?, preset?, note?}"); return []; }
-    unknownKeys(x, a, ["every", "at", "weekday", "monthDay", "period", "preset", "to", "note"]);
+    unknownKeys(x, a, ["every", "at", "weekday", "monthDay", "period", "preset", "to", "note", "variant"]);
     const every = oneOf(x.every, SCHEDULE_EVERY, `${a}.every`, true);
     const at = typeof x.at === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.at) ? x.at : (err(`${a}.at`, "must be a Riyadh time HH:MM"), "");
     const to = strings(x.to, `${a}.to`, SEND_TO.length).filter((t, j) => oneOf(t, SEND_TO, `${a}.to[${j}]`)) as ScheduleSpec["to"];
@@ -687,15 +787,17 @@ export function checkReportSpec(raw: unknown): CheckResult {
     const period = oneOf(x.period, PERIOD_DEFAULTS, `${a}.period`); if (period) out.period = period;
     if (x.preset !== undefined) { if (typeof x.preset === "string" && names.has(x.preset)) out.preset = x.preset; else err(`${a}.preset`, "must be the name of one of the report's presets"); }
     const note = text(x.note, `${a}.note`, 200); if (note) out.note = note;
+    if (x.variant !== undefined) { if (typeof x.variant === "string" && variants.some((v) => v.id === x.variant)) out.variant = x.variant; else err(`${a}.variant`, "must be the id of one of the report's variants"); }
     return [out];
   });
   // a day source on a period report reads its last day; a period source on a day report its one day (or its window)
   if (errors.length) return { ok: false, errors };
-  return { ok: true, spec: { v: REPORT_SPEC_V, title, ...(about ? { about } : {}), ...(look ? { look } : {}), filters, pages, ...(presets.length ? { presets } : {}), ...(schedules.length ? { schedules } : {}) } };
+  return { ok: true, spec: { v: REPORT_SPEC_V, title, ...(about ? { about } : {}), ...(audience?.trim() ? { audience: audience.trim() } : {}), ...(kind ? { kind } : {}), ...(look ? { look } : {}), ...(excelNav ? { excelNav } : {}), ...(variants.length ? { variants } : {}), filters, pages, ...(presets.length ? { presets } : {}), ...(schedules.length ? { schedules } : {}) } };
 }
 
 /** A report's address word and title as the API hands them in. */
 export function checkSlug(slug: unknown): string | null {
   if (typeof slug !== "string" || !SLUG_RE.test(slug)) return "The report's word is 2–40 lower-case letters, digits or -, e.g. production-report.";
+  if (RESERVED_SLUGS.includes(slug)) return `"${slug}" is a screen of Reports' own: name the report another word.`;
   return null;
 }
