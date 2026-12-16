@@ -4,6 +4,8 @@ import type { Accent, ReportLook } from "./spec";
 // A report's look (Beda 15-12, #823): what its Excel file and its screen take from the definition, so a change of colour,
 // font, size, row height or how many findings show is an API edit, never a release. Every value has its default here;
 // the screen's colours stay the design system's (docs/design-system.md), the Excel file's are these.
+// The defaults ARE the app's one Excel theme (Beda 16-12, #1103: his reference file ATC_Daily_Production_Report): every
+// report's file and the screens' Excel buttons (lib/excel/workbook.ts) read it, so all the app's files look as one.
 
 /** The fonts a file may name: each on Windows and Office as installed (Poppins: the old report file's, Excel falls back where it is not installed, #900). */
 export const LOOK_FONTS = ["Calibri", "Aptos", "Arial", "Segoe UI", "Tahoma", "Verdana", "Poppins"] as const;
@@ -35,16 +37,49 @@ export interface ExcelLook {
   lines: Record<ProductLine, string>;
   /** The title and the sections' headings as dark bands (brandDark, headInk words). */
   bands: boolean;
+  /** How table cells are framed (#1103): "rows" = a hairline under each row only, "boxed" = a line round every cell. */
+  grid: ExcelGrid;
+  /** The hairline's colour. */
+  rule: string;
+  /** Table heads: "light" = the band's fill, brandDark words, a brand rule under them; "solid" = brand fill, headInk words. */
+  heads: ExcelHeads;
+  /** The dark bands' underline. */
+  accent: string;
+  /** A tile's card fill. */
+  card: string;
+  /** The Total row's fill. */
+  total: string;
+  /** A zero figure: "dash" = shown as –, "zero" = 0. */
+  zero: ExcelZero;
+  /** The title band's words. */
+  titleAlign: ExcelAlign;
 }
 
+export const EXCEL_GRIDS = ["rows", "boxed"] as const;
+export const EXCEL_HEADS = ["light", "solid"] as const;
+export const EXCEL_ZEROS = ["dash", "zero"] as const;
+export const EXCEL_ALIGNS = ["center", "left"] as const;
+export type ExcelGrid = (typeof EXCEL_GRIDS)[number];
+export type ExcelHeads = (typeof EXCEL_HEADS)[number];
+export type ExcelZero = (typeof EXCEL_ZEROS)[number];
+export type ExcelAlign = (typeof EXCEL_ALIGNS)[number];
+/** The look's colour keys (RRGGBB each). */
+export const LOOK_COLORS = ["brand", "brandDark", "headInk", "band", "zebra", "rule", "accent", "card", "total"] as const;
+
 export const DEFAULT_EXCEL_LOOK: ExcelLook = {
-  font: "Calibri", size: 10, titleSize: 16, tileSize: 20,
-  brand: "1A8150", brandDark: "136041", headInk: "FFFFFF", band: "E3F2EA", zebra: "F9FAFB",
+  font: "Poppins", size: 10, titleSize: 16, tileSize: 20,
+  brand: "1A8150", brandDark: "093F2E", headInk: "FFFFFF", band: "E8F3EC", zebra: "F5FAF7",
   rowHeight: 18, headHeight: 30, wrapAt: 48,
-  series: ["1A8150", "2A78D6", "EB6834", "4A3AA7", "EDA100", "E87BA4"],
-  lines: { TR: "1A8150", LV: "2A78D6", MB: "4A3AA7" },
-  bands: false,
+  series: ["1A8150", "2E75B6", "EB6834", "7030A0", "EDA100", "E87BA4"],
+  lines: { TR: "1A8150", LV: "2E75B6", MB: "7030A0" },
+  bands: true,
+  grid: "rows", rule: "D3E2D9", heads: "light", accent: "2DC74D", card: "F5FAF7", total: "E8F3EC", zero: "dash", titleAlign: "center",
 };
+
+/** A figure's Excel number format in the look: a zero shown as – when the look asks (a format with its own sections kept). */
+export function zeroFormat(look: ExcelLook, fmt: string): string {
+  return look.zero === "dash" && !fmt.includes(";") ? `${fmt};-${fmt};"–"` : fmt;
+}
 
 /** The limits of each number of the look. */
 export const LOOK_RANGES = {

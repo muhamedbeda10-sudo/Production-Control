@@ -96,3 +96,20 @@ describe("#999 drawing in the Excel file", () => {
   });
 });
 
+describe("#1103 the app's one Excel theme", () => {
+  it("frames a table with a hairline under each row, light heads, a light green Total row and – for a zero", async () => {
+    const v = tableView({ kind: "table", query: { source: "lines" }, columns: [{ field: "lineName" }, { field: "madeOnDay" }, { field: "target" }], total: ["madeOnDay"] }, rows, ctx, "t");
+    const ws = (await sheetOf(v)).worksheets[0];
+    let head = 0;
+    ws.eachRow((r, n) => { if (r.getCell(1).value === "Line" || r.getCell(2).value === "Made on the day" || (typeof r.getCell(2).value === "string" && /made/i.test(r.getCell(2).value as string))) head = head || n; });
+    expect(head).toBeGreaterThan(0);
+    const h = ws.getCell(head, 2), b = ws.getCell(head + 1, 2), t = ws.getCell(head + 4, 2);
+    expect(h.fill).toMatchObject({ fgColor: { argb: "FFE8F3EC" } });
+    expect(h.font).toMatchObject({ bold: true, color: { argb: "FF093F2E" }, name: "Poppins" });
+    expect(h.border?.bottom).toMatchObject({ style: "medium", color: { argb: "FF1A8150" } });
+    expect(b.border).toEqual({ bottom: { style: "thin", color: { argb: "FFD3E2D9" } } });
+    expect(b.numFmt).toBe('#,##0;-#,##0;"–"');
+    expect(t.fill).toMatchObject({ fgColor: { argb: "FFE8F3EC" } });
+    expect(t.border?.top).toMatchObject({ style: "medium" });
+  });
+});

@@ -32,6 +32,8 @@ function place(rows: readonly HTMLTableRowElement[]): Placed[] {
 }
 
 function kindOf(cell: HTMLTableCellElement): CellKind {
+  // a figure the screen writes as a word (a report's zero as –, #1103) says so
+  if (cell.dataset.kind === "num") return "num";
   const text = cell.textContent ?? "";
   const badge = cell.children.length === 1 && cell.firstElementChild!.hasAttribute("data-badge");
   const kind = cellKind(text, badge);
