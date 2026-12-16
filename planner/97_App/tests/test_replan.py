@@ -155,19 +155,6 @@ class Replan(unittest.TestCase):
         return [tuple(r.get(c) or '' for c in ('model', 'part_id', 'qty_cut_ahead', 'units_first', 'units_held', 'qty_sure'))
                 for r in read_csv(os.path.join(self.folder(folder), 'backlog_pieces_in.csv'))[1]]
 
-    def test_the_pieces_say_which_units_take_them_first(self):
-        paper = lambda m, part, n: dict(order=LINES[m][1], assy=LINES[m][2], part=part, pieces=n)
-        backlog.paper_pieces(self.c, [paper('M1', 'Wall', 6), paper('M3', 'Base', 2), paper('M4', 'Lid', 1)])
-        self.nest('N', ['2026-12-12', '2026-12-13'], [
-            f'{_line("M2")},Lid,2,8,2026-12-13,2026-12-14',          # cut on the frozen day for Monday's units: the re-plan's
-            f'{_line("M1")},Rib,3,20,2026-12-12,2026-12-13',         # cut on Saturday for the frozen day: stays with the plan
-            f'{_line("M3")},Foot,4,6,2026-12-14,2026-12-15'])        # a day the plan does not keep
-        self.replan()
-        self.assertEqual(self.pieces(), [('M1', 'Wall', '6', '1', '2', '0'), ('M2', 'Lid', '0', '0', '1', '2'), ('M3', 'Base', '2', '0', '0', '0')])
-        # a build that is no re-plan writes the file as before
-        f = self.folder('P'); os.makedirs(f); backlog.write_input(self.c, f, future=runner.futures(self.cfg, self.c, dt.date(2026, 12, 20)))
-        self.assertEqual(read_csv(os.path.join(f, 'backlog_pieces_in.csv'))[0], backlog.PIECE_COLS)
-
     def test_a_nesting_made_before_the_pieces_named_their_day_refuses_the_replan(self):
         self.nest('N', ['2026-12-12'], [f'{_line("M2")},Lid,2,8,2026-12-12'], cols='model,so,mo,assy,part_id,qty_cut_ahead,qty_needed,cut_day')
         with self.assertRaisesRegex(ValueError, 'nesting R_N of 2026-12-12 was made before'):
@@ -255,45 +242,6 @@ class Replan(unittest.TestCase):
         self.assertEqual(self.rows('R_B'), [('M1', 5, 0, 2, 3, 'open', 'R_C'), ('M2', 3, 0, 3, 0, 'carried', 'R_C'), ('M3', 3, 0, 3, 0, 'carried', 'R_C')])
         self.assertEqual([r[5:] for r in self.rows('R_A')[:2]], [('carried', 'R_C'), ('carried', 'R_C')])
         self.assertEqual(backlog.replan_chain(self.c, 'R_C'), ['R_C', 'R_B', 'R_A'])
-
-    def test_a_replan_not_on_the_machines_reads_its_cuts_through_the_plan(self):
-        rel, _ = self.replan(days=[('2026-12-14', dict(M1=5, M2=3, M3=3))])
-        runner.accept_plan(self.cfg, rel, self.c)
-        self.assertEqual([w['plan_id'] for w in backlog.pending_actuals(self.c)], ['R_B'])
-        asked = []
-
-        def units(ids):         # Production Control: the plan is on the machines, the re-plan comes on its first day
-            asked.append(list(ids))
-            return dict(plans={'R_A': dict(onMachines=True, units=[]), 'R_B': dict(onMachines=False, units=[])},
-                        orders=[dict(order='MO1', assy='CF', complete=7), dict(order='MO5', assy='CF', complete=1)], pieces=[])
-        with mock.patch('core.main_app.configured', return_value=True), mock.patch('core.main_app.plan_units', side_effect=units):
-            got = runner.pull_actuals(self.cfg, conn=self.c)
-        self.assertEqual(asked, [['R_A', 'R_B']])
-        self.assertEqual([(g['plan_id'], g['on_machines']) for g in got], [('R_A', True), ('R_B', False)])
-        self.assertEqual(backlog.pending_actuals(self.c), [])
-        # 7 complete: the plan's row holds 5 (3 cut + the frozen day's 2), the other 2 are the re-plan's
-        self.assertEqual(self.rows('R_A')[0][:4], ('M1', 10, 5, 0)); self.assertEqual(self.rows('R_B')[0][:4], ('M1', 5, 2, 3))
-
-    def test_a_replan_of_a_replan_reads_its_cuts_through_the_first_plan_on_the_machines(self):
-        rel, _ = self.replan(days=[('2026-12-14', dict(M1=3, M2=3, M3=3)), ('2026-12-15', dict(M1=2))])
-        runner.accept_plan(self.cfg, rel, self.c)
-        self.cut('R_B')
-        rel2, _ = self.replan('C', 'B', dt.date(2026, 12, 15))
-        runner.accept_plan(self.cfg, rel2, self.c)
-        self.assertEqual([w['plan_id'] for w in backlog.pending_actuals(self.c)], ['R_C'])
-        asked = []
-
-        def units(ids):         # only the first plan is on the machines: neither re-plan has reached its first day there
-            asked.append(list(ids))
-            return dict(plans={'R_A': dict(onMachines=True, units=[])}, orders=[dict(order='MO1', assy='CF', complete=9)], pieces=[])
-        with mock.patch('core.main_app.configured', return_value=True), mock.patch('core.main_app.plan_units', side_effect=units):
-            got = runner.pull_actuals(self.cfg, conn=self.c)
-        self.assertEqual(asked, [['R_A', 'R_B', 'R_C']])
-        self.assertEqual([(g['plan_id'], g['on_machines']) for g in got], [('R_A', True), ('R_B', False), ('R_C', False)])
-        self.assertEqual(backlog.pending_actuals(self.c), [])
-        # 9 complete: the first plan cut 3 (its row is carried), the re-plan's kept Tuesday holds 2, the other 4 are the last re-plan's
-        self.assertEqual([self.rows(p)[0][:3] for p in ('R_A', 'R_B', 'R_C')], [('M1', 10, 3), ('M1', 5, 2), ('M1', 5, 4)])
-        self.assertEqual(self.rows('R_C')[0][3], 1)
 
     # ---------------- what moved
     def test_what_moved_against_the_plans_days_after_the_frozen_one(self):

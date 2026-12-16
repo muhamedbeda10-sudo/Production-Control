@@ -1,5 +1,5 @@
 # The plan's plate materials (plan.py): every library part is cut from one of MS HR, GI, Aluzinc, Aluminium or SS, read
-# from its material and its name. One rule: the build (plan.py) and the pieces' times (piece_times.py) read it here.
+# from its material and its name. One rule: the build (plan.py) reads it here.
 import re
 
 

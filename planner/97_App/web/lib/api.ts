@@ -172,10 +172,8 @@ export interface FreePart { model: string; assy: string; part: string; thk: numb
 /** A line to nest: a part (its key) and its pieces; units = the whole units it is part of (a quick add), 0 = loose pieces. */
 export interface FreeLine { model: string; assy: string; part: string; thk: number; mat: string; size: string; qty: number; units: number }
 /** #392 a TR plan order still to cut (one plan row of an MO, `key` the row's; a pick is by MO): its components at Cutting, whole units planned / cut / left. */
-export interface FreeOrder { key: string; so: string; mo: string; bom: string; month: string; qty: number; status: string; components: { component: string; plan: number; cut: number; left: number }[] }
 /** #392 what one MO + component + part # gave: needed / cut / left (pieces, or whole units with no parts map), the pieces it
  *  adds, its state (added; cut in full; none added) and, when none, why. */
-export interface FreeOrderPart { so: string; mo: string; bom: string; component: string; no: number | null; name: string; needed: number; cut: number; left: number; unit: "pcs" | "units"; pieces: number; state: "added" | "cut" | "none"; why: string }
 export interface FreeJob {
   id: string; created: string; method: string; lines: number; pieces: number; models: string[]; state: "running" | "done" | "failed";
   progress?: string; elapsed_s?: number; totals?: FreeTotals; seconds?: number; missing?: number; error?: string;
@@ -375,7 +373,7 @@ export interface BacklogPlan { plan_id: string; source_plan: string; units: Reco
 export interface BacklogRow { plan_id: string; model: string; so: string; mo: string; assy: Assy | string; open_units: number; due: string | null; cut_pcs?: number; [k: string]: unknown }
 /** an accepted plan whose actual cut units are not entered yet (the next plan waits for them) */
 export interface PendingActuals { plan_id: string; source_plan: string; rows: number; units: number; excel?: string | null }
-/** live_error: why the machines' records in Production Control could not be read just now (the cuts shown are the last read) */
+/** live_error: why the plans still running could not be read (their days to come show as open) */
 export interface Backlog { plans: BacklogPlan[]; rows: BacklogRow[]; total: Record<Assy, number>; cut_pcs?: number; pending?: PendingActuals[]; live_error?: string | null }
 
 // ---------------------------------------------------------------- actual cuts of an accepted plan (Beda 03-12)
@@ -386,7 +384,7 @@ export interface ActualRow {
   /** Units later plans took from the row while it stays open (ADR 0032): a cut is 0..planned − carried. */
   carried_units?: number;
 }
-export interface Actuals { plan_id: string; accepted: boolean; entered: boolean; rows: ActualRow[]; totals: Record<Assy, { planned: number; in_workshop: number }>; live_error?: string | null }
+export interface Actuals { plan_id: string; accepted: boolean; entered: boolean; rows: ActualRow[]; totals: Record<Assy, { planned: number; in_workshop: number }> }
 export interface ActualCut { model: string; so: string; mo: string; assy: string; cut: number }
 
 // ---------------------------------------------------------------- capacity of a plan (library machines vs the plan's load)
@@ -463,25 +461,21 @@ export type NestValues = Record<string, string | number | boolean>;
 export interface NestSettings { file: string; exists: boolean; modified: string | null; values: NestValues; schema: NestOption[]; changed?: boolean }
 
 export const api = {
-  /** main_app: served inside Production Control (D084); connected: machines, actual cuts and the weekly plan come from it (D085-D087) */
-  ping: () => call<{ app: string; version: string; main_app?: boolean; connected?: boolean; open_folder?: boolean }>("/api/ping"),
+  /** main_app: served inside Production Control (D084) */
+  ping: () => call<{ app: string; version: string; main_app?: boolean; open_folder?: boolean }>("/api/ping"),
   mainApp: () => call<{ configured: boolean; url: string | null; ok: boolean | null; error: string | null; checked: string | null }>("/api/main-app"),
   plans: () => call<PlanListItem[]>("/api/plans"),
   plan: (path: string) => call<Plan>(`/api/plan?path=${q(path)}`),
   nesting: (path: string) => call<Nesting>(`/api/nesting?path=${q(path)}`),
   freeModels: () => call<string[]>("/api/free_nest/models"),
   freeParts: (model: string) => call<{ model: string; parts: FreePart[] }>(`/api/free_nest/parts?model=${q(model)}`),
-  freeOrders: () => call<{ orders: FreeOrder[]; countedTo: string | null }>("/api/free_nest/orders"),
-  freeFromOrders: (mos: string[]) => post<{ lines: FreeLine[]; report: FreeOrderPart[]; countedTo: string | null }>("/api/free_nest/from_orders", { mos }),
   freeJobs: () => call<{ running: boolean; jobs: FreeJob[] }>("/api/free_nest/jobs"),
   freeResult: (id: string) => call<FreeResult>(`/api/free_nest/result?id=${q(id)}`),
-  freeStart: (lines: FreeLine[], fill: FreeFill, mos: string[]) => post<{ id: string }>("/api/free_nest/start", { lines, fill, mos }),
+  freeStart: (lines: FreeLine[]) => post<{ id: string }>("/api/free_nest/start", { lines }),
   openFolder: (path: string) => post<{ ok: boolean }>("/api/open_folder", { path }),
   demand: () => call<DemandFile[]>("/api/demand"),
   demandPreview: (id: string, sheet?: string) => call<DemandPreview>(`/api/demand/preview?id=${q(id)}${sheet ? `&sheet=${q(sheet)}` : ""}`),
   uploadDemand: (f: File) => upload<{ id: string }>("/api/demand/upload", f),
-  /** week = the weekly plan's number in Production Control, none = the newest (#257). */
-  demandFromMainApp: (week?: number) => post<{ id: string; name: string; new: boolean; rows?: number }>("/api/demand/main-app", week ? { week } : {}),
   trackers: () => call<TrackerFile[]>("/api/trackers"),
   uploadTracker: (f: File) => upload<{ id: string }>("/api/tracker/upload", f),
   runStart: (b: RunStartBody) => post<{ run_id: string; folder: string }>("/api/run/start", b),
@@ -508,7 +502,7 @@ export const api = {
   /** D211 Beda's batch sizes {model: K} (0 = back to the best): the same plan is built again with them */
   rebatch: (path: string, picks: Record<string, number>) => post<{ run_id: string; folder: string }>("/api/plan/batch", { path, picks }),
   planCapacity: (path: string) => call<PlanCapacity>(`/api/plan/capacity?path=${q(path)}`),
-  planActuals: (path: string) => call<Actuals>(`/api/plan/actuals?path=${q(path)}&live=1`),
+  planActuals: (path: string) => call<Actuals>(`/api/plan/actuals?path=${q(path)}`),
   saveActuals: (path: string, cuts: ActualCut[]) => post<{ updated: number; open_units: Record<Assy, number> }>("/api/plan/actuals", { path, cuts }),
   /** Beda accepts a nested RELEASE OK plan: its open units become backlog for the next plan. 400 = not acceptable
    *  (preview, not built by the app, release not OK), 409 = already accepted; both carry a message. */

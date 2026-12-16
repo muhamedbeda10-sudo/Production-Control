@@ -312,6 +312,4 @@ export const REPORT_SOURCES = [
 ] as const satisfies readonly SourceDef[];
 
 export type SourceId = (typeof REPORT_SOURCES)[number]["id"];
-export const SOURCE_IDS = REPORT_SOURCES.map((s) => s.id) as SourceId[];
 export const sourceOf = (id: string): SourceDef | null => (REPORT_SOURCES as readonly SourceDef[]).find((s) => s.id === id) ?? null;
-export const isSourceId = (id: string): id is SourceId => sourceOf(id) !== null;

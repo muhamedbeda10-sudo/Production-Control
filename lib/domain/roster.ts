@@ -3,8 +3,7 @@
 // helper exported from a "use client" file cannot be called on the server.
 
 import { ROSTER_DEPT_LINE, isRosterDept, type RosterDept } from "./shifts";
-import { WORKER_SECTIONS, sectionLabel } from "./workerSections";
-import { SHOP_LABEL } from "./lines";
+import { WORKER_SECTIONS } from "./workerSections";
 
 type RosterSectionRow = Extract<(typeof WORKER_SECTIONS)[number], { dept: RosterDept }>;
 
@@ -32,12 +31,4 @@ export function rosterDepts(filter: RosterFilter): RosterDept[] {
   if (filter === "") return all;
   if (filter === "line:TR" || filter === "line:LV") return all.filter((d) => ROSTER_DEPT_LINE[d] === filter.slice(5));
   return [ROSTER_SECTIONS.find((s) => s.code === filter)!.dept];
-}
-
-/** How the filter reads on screen. */
-export function rosterFilterLabel(filter: RosterFilter): string {
-  if (filter === "") return "Everyone";
-  if (filter === "line:TR") return SHOP_LABEL.TR;
-  if (filter === "line:LV") return SHOP_LABEL.LV;
-  return sectionLabel(filter);
 }

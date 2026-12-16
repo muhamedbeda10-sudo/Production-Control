@@ -259,6 +259,3 @@ export function rowOfCells(spec: LibTableSpec, cells: readonly string[]): { row:
   });
   return Object.keys(issues).length ? { issues } : { row };
 }
-
-/** The table's fields as the database keeps them: `ord`, then each column's field (a `ref` cell under its relation). */
-export const dbFields = (spec: LibTableSpec): string[] => [...new Set(["ord", ...spec.columns.map((c) => c.field.split(".")[0])])];

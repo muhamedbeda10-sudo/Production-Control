@@ -168,7 +168,7 @@ class DbTest(unittest.TestCase):
                           {'need': 'x'}, 'test')
 
     def test_start_sync_leaves_the_apps_library_alone(self):
-        """ADR 0043 (#418): the library's files are written by Production Control (main_app.sync_library); the start's
+        """ADR 0043 (#418): the library's files stay files; the start's
         sync (app.db_sync, only CSV_OWNED) neither takes them in nor writes a database row back over them."""
         e = eol(self.orig['models'])
         sent = self.orig['models'].replace(e, b' (from the app)' + e, 2).replace(b' (from the app)' + e, e, 1)

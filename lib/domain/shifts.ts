@@ -14,7 +14,6 @@ import { WORKER_DEPT_LABEL } from "@/lib/domain/workerSections";
  *  a new roster does not rewrite history. */
 export const SHIFTS = { S9: 8, S11: 8 } as const;
 export type ShiftCode = keyof typeof SHIFTS;
-export const DEFAULT_SHIFT: ShiftCode = "S9";
 /** The overtime the "+OT" button adds. */
 export const DEFAULT_OVERTIME = 3;
 

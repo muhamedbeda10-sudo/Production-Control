@@ -287,7 +287,7 @@ export function useRowMenu(entries: () => MenuEntry[], label: string) {
 }
 
 // The confirm and ask dialogs moved to components/dialogs.tsx; kept here for older imports.
-export { ConfirmDialog, useAsk, useConfirm, type AskField, type AskRequest, type ConfirmRequest } from "@/components/dialogs";
+export { useConfirm, type ConfirmRequest } from "@/components/dialogs";
 
 // ---- the states besides rows ----
 

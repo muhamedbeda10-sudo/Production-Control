@@ -79,14 +79,3 @@ function errorText(e: unknown): string {
   const m = /Message:\s*`?([\s\S]*?)`?\s*$/.exec(msg) ?? /ERROR:\s*([\s\S]*)$/.exec(msg);
   return (m ? m[1] : msg).trim().slice(0, 1500);
 }
-
-/** The owner's check that the login works and keeps out of the private
- *  tables: a count of the plant's machines, and a read of the sessions that must fail. */
-export async function testReader(): Promise<{ ok: boolean; text: string }> {
-  const machines = await runAiQuery(`SELECT count(*) AS n FROM "Machine"`);
-  if (!machines.ok) return { ok: false, text: `The read-only login cannot read the machines: ${machines.text}` };
-  const n = (JSON.parse(machines.text) as { rows: unknown[][] }).rows[0]?.[0];
-  const priv = await runAiQuery(`SELECT 1 FROM "Session" LIMIT 1`);
-  if (priv.ok) return { ok: false, text: "The read-only login can read the sessions table — it must not. Do not open the assistant to anyone until this is fixed." };
-  return { ok: true, text: `Connected read-only: it sees ${n} machines, and the private tables are closed to it.` };
-}

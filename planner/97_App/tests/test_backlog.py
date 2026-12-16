@@ -122,37 +122,6 @@ class Backlog(unittest.TestCase):
         backlog.resolve(self.c, 'P1', 'M2', 'S2', 'MO2', 'CF', 'workbook')
         self.assertEqual(self.c.execute("SELECT status FROM open_demand WHERE plan_id='P1' AND assy='CF'").fetchone()[0], 'closed')
 
-    def test_the_papers_pieces_beyond_the_units_reach_the_next_build(self):
-        # ADR 0071 (#463): what the papers cut beyond an order's complete units, per part, sits on the first open row of
-        # that order's assembly; a build reads, per part, the larger of it and a nesting's pieces pulled ahead
-        backlog.record_plan(self.c, 'P1', self.d)
-        backlog.set_actuals(self.c, 'P1', self.cuts(TN=4, TC=1, CF=0))          # TN closed; TC 3 and CF 3 still open
-        papers = [dict(order='MO1', assy='tc', part='arm', pieces=5), dict(order='MO1', assy='TN', part='tube', pieces=2),
-                  dict(order='MO2', assy='CF', part='PX', pieces=4), dict(order='MO2', assy='CF', part='PZ', pieces=9),
-                  dict(order='MO9', assy='CF', part='PX', pieces=7),
-                  dict(order='MO2', assy='CF', part='', pieces=3), dict(order='MO2', assy='CF', part='PY', pieces=0)]
-        self.assertEqual(backlog.paper_pieces(self.c, papers), dict(rows=3, pieces=18, left_out=9))   # TN is cut, MO9 is no row
-        at = self.c.execute('SELECT MIN(read_at), COUNT(*) FROM open_demand_paper_pieces').fetchone()
-        self.c.execute("UPDATE open_demand_paper_pieces SET read_at='then'")
-        backlog.paper_pieces(self.c, papers)                                    # the same read writes nothing
-        self.assertEqual(tuple(self.c.execute('SELECT MIN(read_at), COUNT(*) FROM open_demand_paper_pieces').fetchone()), ('then', at[1]))
-        # a nesting pulled 6 PX and 2 PZ ahead for the same row: PX keeps the nesting's 6, PZ the papers' 9
-        _w(os.path.join(self.d, 'pulled_ahead.csv'), 'model,so,mo,assy,part_id,qty_cut_ahead,cut_day\nM2,S2,MO2,CF,PX,6,2026-12-03\nM2,S2,MO2,CF,PZ,2,2026-12-03\n')
-        backlog.record_pieces(self.c, 'P1', self.d)
-        pcs = {(p['assy'], p['part_id']): (p['qty_cut_ahead'], p['source_plan']) for p in backlog.input_rows(self.c)[1]}
-        self.assertEqual(pcs, {('TC', 'arm'): (5, 'P1'), ('CF', 'PX'): (6, 'P1'), ('CF', 'PZ'): (9, 'P1')})
-        got = backlog.summary(self.c)                                           # the Backlog panel names them per open row
-        self.assertEqual((got['cut_pcs'], {r['assy']: r['cut_pcs'] for r in got['rows']}), (20, {'TC': 5, 'CF': 15}))
-        # a plan still running keeps its nesting's pieces for its own days; the papers' pieces are cut whatever the day
-        fut = {'P1': {('M2', 'S2', 'MO2', 'CF'): 1}}
-        pcs = {(p['assy'], p['part_id']): p['qty_cut_ahead'] for p in backlog.input_rows(self.c, future=fut)[1]}
-        self.assertEqual(pcs, {('TC', 'arm'): 5, ('CF', 'PX'): 4, ('CF', 'PZ'): 9})
-        # the next read replaces the table: an order whose pieces now make units sends none
-        self.assertEqual(backlog.paper_pieces(self.c, [dict(order='MO1', assy='TC', part='arm', pieces=1)]), dict(rows=1, pieces=1, left_out=0))
-        self.assertEqual([tuple(r) for r in self.c.execute('SELECT assy, part_id, qty FROM open_demand_paper_pieces')], [('TC', 'arm', 1)])
-        backlog.paper_pieces(self.c, [])
-        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM open_demand_paper_pieces').fetchone()[0], 0)
-
     def test_balance_and_new_days_counted_once(self):
         # D185 (Beda 04-12): the next week's file carries this plan's remainder as a balance on a row that also has new-week
         # days. The remainder is the balance; the old row is closed by the new plan, never carried again on top of it.
@@ -267,15 +236,6 @@ class MidWeek(unittest.TestCase):
         self.assertEqual((r['recorded'], r['carried']), (2, 1))
         self.assertEqual(self.row(), (30, 10, 20, 'open'))
         self.assertEqual(backlog.open_rows(self.c, future=self.fut), [])                # nothing owed twice
-        # Thursday: A's operators cut 25 more for MO1 (5 of them B's 10): A takes its 20, B the other 5
-        left = backlog.units_left([dict(order='MO1', assy='CF', complete=55)])
-        rows_a = [dict(r) for r in self.c.execute("SELECT * FROM open_demand WHERE plan_id='A'")]
-        backlog.set_actuals(self.c, 'A', backlog.live_cuts(rows_a, None, left))
-        rows_b = [dict(r) for r in self.c.execute("SELECT * FROM open_demand WHERE plan_id='B'")]
-        backlog.set_actuals(self.c, 'B', backlog.live_cuts(rows_b, None, left))
-        self.assertEqual(self.row(), (50, 10, 0, 'closed'))
-        self.assertEqual(self.row('B'), (5, 0, 5, 'open'))
-        self.assertEqual(left[('MO1', 'CF')], 0)
 
     def test_a_cut_above_what_the_row_holds_is_refused(self):
         b = tempfile.mkdtemp()
