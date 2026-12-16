@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- The "new version of the app" card no longer hides under the side strip (#984): the bottom-left card starts after the strip.
 - One engine run per recorded day after a change (#982): the facts' pass (2 s after the writes settle) also fills the Dashboard's day figures (made per line, finished per TR MO) from the run it flattens; the Dashboard's own warm-up runs only the oven days with no paper.
 - The Dashboard and the Production report's first page open at once after a change of the data (#976): the trend's made per line and the delivery KPIs' finished per MO come from one run of each past day (they ran the same day twice), made in the background right after every change, newest days first. No figure changed.
 
