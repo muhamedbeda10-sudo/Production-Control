@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- The Log's paper (#1019, Beda 16-12): with a paper open, each tab (Production | Attendance | Stops) counts and shows that paper's own rows, its rows above every other colour and scrolled to, and adds what the reader missed to it (Attendance: "Add attendance to this paper"; Stops: "Add stop to this paper"); the attendance block above the production rows is gone; extra work is no longer tinted yellow (its Extra mark says it); the paper's words read as a head and one item per change, what it was struck and what it became marked; the Attendance and Stops heads stay on top; switching tabs is instant (each tab fetched once for the day).
+
 ## 2026-12-16 afternoon 10, Riyadh (master `4c22a00`, dev `db4a9ec`: dated targets #1011)
 
 Deploy notes: one migration (`20270112200000_dated_targets`: new table `Target`, the four line targets copied undated, `LineTarget` dropped), VPS snapshot taken before the merge. No figure changed.

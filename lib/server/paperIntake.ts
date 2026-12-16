@@ -3,14 +3,14 @@ import { actorOf } from "@/lib/server/access";
 import type { Prisma, User } from "@prisma/client";
 import { refuse } from "@/lib/server/action";
 import { inputsStamp, intakeStageWarnings, recordPapers, reviewInputsChange, reviewPaperFlags, trackingInputs } from "@/lib/server/tracking";
-import type { MovedMo } from "@/lib/tracking/recordingLog";
+import { attFixIssue, type AttFix, type MovedMo } from "@/lib/tracking/recordingLog";
 import { paperUrl } from "@/lib/server/uploads";
 import { prisma } from "@/lib/db";
 import { audited } from "@/lib/server/audited";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { UserError, userMessage } from "@/lib/server/errors";
 import { recordLines } from "@/lib/server/paperRights";
-import { attCells, attIssues, factoryNow, intakeVocab, logCells, logIssues, type AttDraft, type LogDraft, type PaperFlags, type RowFlag } from "@/lib/tracking/intake";
+import { attCells, attDraftOf, attIssues, factoryNow, intakeVocab, logCells, logIssues, type AttDraft, type LogDraft, type PaperFlags, type RowFlag } from "@/lib/tracking/intake";
 import { namesOrder } from "@/lib/tracking/paperChecks";
 import { moLines, OFF_LINE, offLine, paperRowLine } from "@/lib/tracking/paperLine";
 import { extraCells, extraIssues, type ExtraDraft } from "@/lib/tracking/extraWork";
@@ -208,6 +208,15 @@ export async function reviewTypedRows(log: LogDraft[], user: User): Promise<Type
 
 /** Saves rows typed on the Log as reviewed: refused when other records came in since the review (`at`), a flagged row
  *  saved only with its tick (`anyway`, by row), joined to the open paper's recording when one is open (`into`). */
+/** An attendance row typed on Log › Attendance for the paper open there (Beda 16-12): recorded as that paper's own row
+ *  (`into`), through the same intake as a paper's rows; the department shift is the sum of its papers' rows (ADR 0120). */
+export async function addPaperAttendance(row: { date: string; shift: string; dept: string; fix: AttFix }, recording: number, user: User) {
+  const issue = attFixIssue(row.fix);
+  if (issue) throw new UserError(`The attendance: ${issue}.`);
+  const draft = attDraftOf({ ...row.fix, date: row.date, shift: row.shift, dept: row.dept, sure: true, file: -1 });
+  return recordPaperRows({ log: [], att: [draft], files: [] }, user, { source: TYPED_ON_LOG, into: recording });
+}
+
 export async function recordTypedRows(log: LogDraft[], anyway: readonly number[], at: number | null, into: number | null, user: User) {
   if ((await inputsStamp()) !== at) return refuse("Other records came in since the review: review the rows again.", undefined, "stale");
   return recordPaperRows({ log: log.map((r, i) => (anyway.includes(i) ? { ...r, anyway: true } : r)), att: [], files: [] }, user, { source: TYPED_ON_LOG, into });

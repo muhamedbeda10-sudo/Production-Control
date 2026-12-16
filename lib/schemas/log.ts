@@ -59,3 +59,10 @@ export const saveTypedSchema = z.object({
   anyway: z.array(z.number().int().min(0)).max(200).optional().transform((l) => l ?? []),
   into: z.number().int().positive().nullable().optional().transform((v) => v ?? null),
 });
+
+/** An attendance row added to the paper open beside the Log (Beda 16-12: what the reader missed, added on its tab). */
+export const addPaperAttSchema = z.object({
+  recording: z.number().int().positive(),
+  date: text(10), shift: text(10), dept: text(120),
+  fix: attFix,
+});

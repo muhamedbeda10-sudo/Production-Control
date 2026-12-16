@@ -104,6 +104,8 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
     fd.set("date", startDate);
     for (const [k, v] of Object.entries(form)) fd.set(k, String(v));
     if (form.startTime) fd.set("isOpen", String(!form.endTime));
+    // a stop added while a paper is open is that paper's (Beda 16-12: what the reader missed is added on its tab)
+    if (!editing && shown !== null) fd.set("paper", String(shown));
     if (editing) {
       fd.set("id", String(editing.id));
       fd.set("before", JSON.stringify({ hours: editing.storedHours ?? editing.hours, isOpen: editing.isOpen ?? false, endDate: editing.endDateISO ?? null, reasonCode: editing.reasonCode, reason: editing.reason, startTime: editing.startTime ?? null, endTime: editing.endTime ?? null, endsNextDay: editing.endsNextDay ?? false }));
@@ -205,7 +207,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
             </Select>
             <input type="text" value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} aria-label="Note" placeholder="Note (optional)" maxLength={200} dir="auto" className="ctl min-w-[12rem] flex-1" disabled={pending} />
             <button type="button" className="btn btn-primary btn-sm" disabled={pending || !ready} onClick={add}>
-              {editing ? <Pencil size={14} aria-hidden /> : <Plus size={14} aria-hidden />}{editing?.isOpen && form.endTime ? "Save resolution" : editing ? "Save stop changes" : open ? "Save open stop" : "Add stop"}
+              {editing ? <Pencil size={14} aria-hidden /> : <Plus size={14} aria-hidden />}{editing?.isOpen && form.endTime ? "Save resolution" : editing ? "Save stop changes" : open ? "Save open stop" : shown !== null ? "Add stop to this paper" : "Add stop"}
             </button>
             {editing && <button type="button" disabled={pending} className="btn btn-ghost btn-sm" onClick={() => { setEditing(null); setClosing(false); setForm(blankForm()); }}>Cancel edit</button>}
           </div>

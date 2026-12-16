@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { MessageSquareText } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { PaperDock, PaperIcon, PaperViewer, usePaperDockRoom } from "@/components/PaperViewer";
@@ -26,6 +26,20 @@ const PaperCtx = createContext<{ shown: number | null; open: (recording: number,
 /** The open paper (a recording's id) and how to open one: a file of it by its index, past them its words. */
 export const usePaperPanel = () => useContext(PaperCtx);
 
+// The paper open, for blocks outside the panel (the Log's tab row counts that paper's rows). The address's ?paper= is
+// written with history.replaceState, which useSearchParams does not follow (Beda 16-12: the tabs kept the day's counts).
+let shownNow: number | null = null;
+const shownListeners = new Set<() => void>();
+const setShownNow = (v: number | null) => { if (v === shownNow) return; shownNow = v; for (const l of shownListeners) l(); };
+const subscribeShown = (l: () => void) => { shownListeners.add(l); return () => { shownListeners.delete(l); }; };
+/** The recording open in the page's paper panel (null on the server and when none is open). */
+export const useShownPaper = () => useSyncExternalStore(subscribeShown, () => shownNow, () => null);
+// The paper the next page opens with, when a tab of the Log is left with one open: the tabs' addresses carry no paper,
+// so each tab's page is fetched once for the day and kept (Beda 16-12: switching tabs reloaded for long).
+let carried: number | null = null;
+/** The open paper goes along to the page the tab opens. */
+export const carryPaper = (recording: number | null) => { carried = recording; };
+
 const subOf = (p: PaperSet) => [p.by ?? "—", p.at ? formatDateTime(p.at) : null, p.rows !== undefined ? `${p.rows} row${p.rows === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ");
 
 export function PaperPanel({ papers, className, children, actions, keepTurn = true }: { papers: Record<number, PaperSet>; /** the content's own layout (e.g. its spacing) */ className?: string; children: ReactNode;
@@ -35,26 +49,39 @@ export function PaperPanel({ papers, className, children, actions, keepTurn = tr
   keepTurn?: boolean }) {
   // the paper open is in the address (?paper=, Beda 16-12): Back from a Trace link opens it again, its rows picked
   const asked = Number(useSearchParams().get("paper"));
-  const [viewing, setViewingNow] = useState<{ recording: number; start: number; focus?: PaperPlace | null } | null>(() => (Number.isInteger(asked) && asked > 0 ? { recording: asked, start: 0 } : null));
-  const setViewing = (v: typeof viewing) => {
-    setViewingNow(v);
-    const u = new URL(window.location.href);
-    if (v) u.searchParams.set("paper", String(v.recording)); else u.searchParams.delete("paper");
-    window.history.replaceState(window.history.state, "", u);
-  };
+  const [viewing, setViewing] = useState<{ recording: number; start: number; focus?: PaperPlace | null } | null>(() => {
+    const id = Number.isInteger(asked) && asked > 0 ? asked : carried;
+    carried = null;
+    return id !== null && id > 0 ? { recording: id, start: 0 } : null;
+  });
   // a photo turned upright here, until the page reads it back (#930): "recording:index" -> its turn
   const [turns, setTurns] = useState<Record<string, number>>({});
   const docked = usePaperDockRoom();
   const main = useRef<HTMLDivElement>(null);
   const shown = viewing?.recording ?? null;
+  useEffect(() => {
+    setShownNow(shown);
+    const u = new URL(window.location.href);
+    if (String(shown ?? "") === (u.searchParams.get("paper") ?? "")) return;
+    if (shown !== null) u.searchParams.set("paper", String(shown)); else u.searchParams.delete("paper");
+    window.history.replaceState(window.history.state, "", u);
+  }, [shown]);
+  useEffect(() => () => setShownNow(null), []);
   // the open paper's rows come into their table's view by themselves when they are not in it (#902)
+  // checked again once the table has its height (TableFill sizes it after the first paint, Beda 16-12: a paper opened
+  // from the address stayed out of view below the extra rows)
   useEffect(() => {
     if (shown === null) return;
-    const row = main.current?.querySelector<HTMLElement>("tr.paper-shown");
-    const frame = row?.closest<HTMLElement>(".dt");
-    if (!row || !frame) return;
-    const r = row.getBoundingClientRect(), f = frame.getBoundingClientRect(), head = row.closest("table")?.tHead?.getBoundingClientRect().height ?? 0;
-    if (r.top < f.top + head || r.bottom > f.bottom) row.scrollIntoView({ block: "center", behavior: "smooth" });
+    const bring = () => {
+      const row = main.current?.querySelector<HTMLElement>("tr.paper-shown");
+      const frame = row?.closest<HTMLElement>(".dt");
+      if (!row || !frame) return;
+      const r = row.getBoundingClientRect(), f = frame.getBoundingClientRect(), head = row.closest("table")?.tHead?.getBoundingClientRect().height ?? 0;
+      if (r.top < f.top + head || r.bottom > f.bottom) row.scrollIntoView({ block: "center", behavior: "smooth" });
+    };
+    bring();
+    const later = window.setTimeout(bring, 400);
+    return () => window.clearTimeout(later);
   }, [shown]);
   const p = viewing ? papers[viewing.recording] : undefined;
   const view = viewing && p ? {

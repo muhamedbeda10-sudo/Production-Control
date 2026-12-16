@@ -90,9 +90,10 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   // paper panel opens for them and for the stops
   const inScope = (dept: string) => { const d = ATT_ROSTER[dept.trim().toLowerCase()]; return !d || depts.includes(d); };
   const dayAtt = attRows.filter((a) => inScope(a.dept));
-  // the paper open on another tab of the Log stays open here (#1003)
+  // the paper open on another tab of the Log stays open here (#1003), every paper of the day can be: its tab adds what
+  // the reader missed (Beda 16-12)
   const asked = Number(sp.paper) || null;
-  const papers = await recordingPapersOf([...dayAtt.map((a) => a.recording), ...downtime.rows.map((r) => r.recording ?? null), asked]);
+  const papers = await recordingPapersOf([...dayAtt.map((a) => a.recording), ...downtime.rows.map((r) => r.recording ?? null), ...Object.keys(tabs.byPaper).map(Number), asked]);
 
   return (
     <div className="space-y-3">
@@ -130,7 +131,8 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
                 : rec && typed && canType
                   ? <AttendanceTyping key={`${day}|${rec}`} at={typed.at} groups={engGroups} dayISO={day} shift={rec} hrs={shiftHours} editable={rec ? typable.filter((d) => !(attSrc.sources[attSourceKey(rec, d)] ?? []).some((x) => x.recording !== null)) : typable}
                       prefill={Object.fromEntries(engGroups.flatMap((g) => g.rows).flatMap((r) => { const f = typed.rows[`${rec.toLowerCase()}|${r.dept.trim().toLowerCase()}`]; return f ? [[r.dept, f]] : []; }))} sources={sources} />
-                  : <AttendanceLog search rows={dayAtt} hrs={shiftHours} canFix={userCan(me, "papers.fix")} empty="No attendance recorded on this day." />}
+                  : <AttendanceLog search rows={dayAtt} hrs={shiftHours} canFix={userCan(me, "papers.fix")} empty="No attendance recorded on this day."
+                      addTo={userCan(me, "papers.record") ? { day, depts: engGroups.flatMap((g) => g.rows.map((r) => r.dept)) } : undefined} />}
             {!engError && rec && noProd && <NoProductionTicks key={`${day}|${rec}`} dayISO={day} shift={rec} rows={noProd} editable={noProd.filter((r) => canTypeAtt(me, r.dept)).map((r) => r.dept)} />}
           </div>
         }
