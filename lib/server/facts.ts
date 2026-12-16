@@ -49,7 +49,7 @@ async function pass(): Promise<void> {
   const done = await currentDays(src.at);
   for (const rd of src.days.slice(0, EAGER_DAYS)) {
     if (done.has(rd)) continue;
-    if ((await inputsStamp()) !== src.at) { F.again = true; return; } // a newer write: the next pass starts over
+    if ((await inputsStamp()) !== src.at) return; // a newer write: its own pass starts over once the writes settle
     await buildDay(src, rd);
     await sleep(GAP_MS);
   }
