@@ -312,7 +312,7 @@ function ProductionTable({ rows: all, dated, files, texts, onView, shownRec, can
                 <td>{e.machine || "—"}</td>
                 <td className="log-code"><span>{e.fg || "—"}</span>{e.bom && e.bom !== e.fg && <small>{e.bom}</small>}</td>
                 <td className="log-wrap">{e.part || "—"}</td>
-                <td className="tabnum log-wrap">{e.partsNo || "—"}</td>
+                <td className="tabnum">{e.partsNo || "—"}</td>
                 <td className="tabnum font-bold">{formatQty(e.qty)}{(counted || e.partsNo) && <small className="block text-brand-ink">{formatQty(counted ? counted[e.id] : recordedPieces(e))} pcs</small>}{e.changed && <IconTag kind="edited" className="ml-1" title="Fixed in the app: its history shows before and after" />}</td>
                 <td className="log-code log-wrap">
                   {!e.placed ? <span className="text-muted">{e.voided ? "not counted" : "—"}</span>
