@@ -1,0 +1,70 @@
+import "server-only";
+import { PRODUCT_LINES, isProductLine, type ProductLine } from "@/lib/domain/lines";
+import { factoryDayISO, parseISODate } from "@/lib/domain/dates";
+import { addDaysISO } from "@/lib/domain/dateSlicer";
+import { linesSeen } from "@/lib/server/watches";
+import { bottlenecksView, componentFinishView, forecastAccuracyView } from "@/lib/server/componentFlow";
+import { PACE_DAYS } from "@/lib/tracking/componentFlow";
+import { guarded, json } from "./result";
+import type { ReadTool } from "./types";
+
+// The component flow (#1109, ADR 0125): per component of TR, LV and MB, where work waits between stages, the day each
+// open MO's component finishes at the floor's own pace, and how far those forecasts were from the real finish
+// (lib/tracking/componentFlow.ts over the stored facts).
+
+const LINE_PROP = { type: "string", enum: [...PRODUCT_LINES], description: "One line; all the person sees when left out." } as const;
+const DAY_PROP = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "A recorded day (YYYY-MM-DD); the newest when left out." } as const;
+const MAX_ROWS = 120;
+const noLine = (line?: ProductLine) => (line ? `The ${line} Plan Tracker is not opened for this person.` : "No line's Plan Tracker is opened for this person.");
+const lineIn = (raw: Record<string, unknown>) => raw.line === undefined || isProductLine(raw.line);
+const dayIn = (v: unknown) => v === undefined || (typeof v === "string" && parseISODate(v) !== null);
+const cut = <T>(rows: T[]) => ({ found: rows.length, rows: rows.slice(0, MAX_ROWS), ...(rows.length > MAX_ROWS ? { more: rows.length - MAX_ROWS } : {}) });
+
+export const getBottlenecks: ReadTool<{ line?: ProductLine; day?: string; component?: string }> = {
+  kind: "read", name: "get_bottlenecks", title: "Checking where work waits between stages", cacheable: true, access: "tracker.read",
+  description:
+    `Per line x component x stage of TR, LV and MB on a recorded day: units waiting before the stage (done at the stage before and not at it, over the open MOs: from -> stage), the MOs they are on, the stage's pace (units a day over the line's last ${PACE_DAYS} recorded days; a component's own target when the papers give none, byTarget), daysToClear = waiting ÷ pace in working days, lastMoved = the last day the stage made the component, stalledSince = the oldest last move of the MOs waiting (null = none since the facts begin), worst = the component's bottleneck (the stage taking longest). Stages after the component's finish step (Delivery) are not counted.`,
+  schema: { type: "object", additionalProperties: false, properties: { line: LINE_PROP, day: DAY_PROP, component: { type: "string", maxLength: 40, description: "One component (Tank, BODY, ENCLOSURE...)." } } },
+  parse: (raw) => (!lineIn(raw) ? "line is TR, LV or MB" : !dayIn(raw.day) ? "day is YYYY-MM-DD" : { line: raw.line as ProductLine | undefined, day: raw.day as string | undefined, component: typeof raw.component === "string" ? raw.component.trim() : undefined }),
+  run: guarded(async (i, ctx) => {
+    const lines = linesSeen(ctx.hidden, i.line);
+    if (!lines.length) return { ok: false, text: noLine(i.line) };
+    const v = await bottlenecksView(i.day);
+    if (!v) return { ok: true, text: "No production is recorded in the app yet." };
+    return json({ asOf: v.asOf, ...cut(v.rows.filter((b) => lines.includes(b.line) && (!i.component || b.component.toLowerCase() === i.component.toLowerCase()))) });
+  }, "read the bottlenecks"),
+};
+
+export const getComponentFinish: ReadTool<{ line?: ProductLine; day?: string; mo?: string; late_only?: boolean }> = {
+  kind: "read", name: "get_component_finish", title: "Projecting each component's finish at the floor's pace", cacheable: true, access: "tracker.read",
+  description:
+    `Each open MO's component not finished on a recorded day (TR, LV, MB) with the day it finishes at the floor's own pace: for each stage with units left, what the MOs up to it in plan order still owe that stage (queue) over the stage's pace (units a day over the line's last ${PACE_DAYS} recorded days; the component's target when the papers give none: basis "target"; none: "no pace", no day), the slowest stage (holdStage) sets the day on working days. due = TR the component's last oven day on the weekly sheet in force (else the order's due day), LV / MB the plan month's end; lateBy = working days after due; late = projected after due. This is not the engine's Projected finish (the line's queue over its target a day, get_delivery_risk). Say it is at the floor's pace when you cite it.`,
+  schema: { type: "object", additionalProperties: false, properties: { line: LINE_PROP, day: DAY_PROP, mo: { type: "string", maxLength: 60, description: "One MO (its digits are enough)." }, late_only: { type: "boolean", description: "Only the components projected after their due day." } } },
+  parse: (raw) => (!lineIn(raw) ? "line is TR, LV or MB" : !dayIn(raw.day) ? "day is YYYY-MM-DD" : { line: raw.line as ProductLine | undefined, day: raw.day as string | undefined, mo: typeof raw.mo === "string" ? raw.mo.trim() : undefined, late_only: raw.late_only === true }),
+  run: guarded(async (i, ctx) => {
+    const lines = linesSeen(ctx.hidden, i.line);
+    if (!lines.length) return { ok: false, text: noLine(i.line) };
+    const v = await componentFinishView(i.day);
+    if (!v) return { ok: true, text: "No production is recorded in the app yet." };
+    const rows = v.rows.filter((r) => lines.includes(r.line) && (!i.mo || r.mo.includes(i.mo)) && (!i.late_only || r.late));
+    return json({ asOf: v.asOf, paceDays: v.paceDays, ...cut(rows) }, rows.slice(0, 20).map((r) => ({ label: `${r.line} ${r.mo}`, href: r.href })));
+  }, "project the components' finish"),
+};
+
+export const getForecastAccuracy: ReadTool<{ line?: ProductLine; from?: string; to?: string }> = {
+  kind: "read", name: "get_forecast_accuracy", title: "Checking the finish forecasts against the real finish", cacheable: true, access: "tracker.read",
+  description:
+    "The components (TR, LV, MB) that finished from `from` to `to` (the first recorded day done at the finish step), each with the finish forecast (get_component_finish's) made 3 and 7 working days before from that day's facts: deviation = working days it really finished after the forecast (+ = later, - = earlier), within ±1 day; summary per line x component x horizon: finished, judged (a forecast was made), meanDeviation (bias), meanAbs and within1 (share). Default: the last 30 days to today.",
+  schema: { type: "object", additionalProperties: false, properties: { line: LINE_PROP, from: DAY_PROP, to: DAY_PROP } },
+  parse: (raw) => (!lineIn(raw) ? "line is TR, LV or MB" : !dayIn(raw.from) || !dayIn(raw.to) ? "from / to are YYYY-MM-DD" : { line: raw.line as ProductLine | undefined, from: raw.from as string | undefined, to: raw.to as string | undefined }),
+  run: guarded(async (i, ctx) => {
+    const lines = linesSeen(ctx.hidden, i.line);
+    if (!lines.length) return { ok: false, text: noLine(i.line) };
+    const to = i.to ?? factoryDayISO(ctx.now), from = i.from ?? addDaysISO(to, -30);
+    const v = await forecastAccuracyView(from, to);
+    if (!v) return { ok: true, text: "No production is recorded in the app yet." };
+    return json({ from, to, summary: v.summary.filter((s) => lines.includes(s.line)), ...cut(v.checks.filter((c) => lines.includes(c.line))) });
+  }, "check the forecasts"),
+};
+
+export const FLOW_TOOLS = [getBottlenecks, getComponentFinish, getForecastAccuracy] as const;
