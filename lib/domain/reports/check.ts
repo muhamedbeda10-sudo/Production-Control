@@ -115,7 +115,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
       return field && op && okVal ? [{ field, op, ...(val !== undefined ? { value: val as Condition["value"] } : {}) }] : [];
     });
     if (where.length) q.where = where;
-    const window = int(v.window, `${at}.window`, 1, L.window);
+    const window = v.window === "month" ? "month" : int(v.window, `${at}.window`, 1, L.window);
     if (window !== undefined) { if (src.grain !== "period") err(`${at}.window`, `the ${src.id} source is not read by period`); else q.window = window; }
     const groupBy = strings(v.groupBy, `${at}.groupBy`, L.groupBy).filter((f, i) => fieldIn(f, cols, `${at}.groupBy[${i}]`));
     const measures = list(v.measures, `${at}.measures`, L.measures).flatMap((m, i): Measure[] => {
@@ -311,7 +311,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
           const p = v.pivot, a = `${at}.pivot`;
           if (!isObj(p)) err(a, "must be {rows, cols, value, …}");
           else {
-            unknownKeys(p, a, ["rows", "cols", "value", "format", "formatField", "tone", "sub", "meter", "link", "colLabel", "after", "rules"]);
+            unknownKeys(p, a, ["rows", "cols", "value", "format", "formatField", "tone", "sub", "meter", "link", "colLabel", "after", "rules", "group", "values"]);
             const rows = strings(p.rows, `${a}.rows`, 4).filter((f, i) => fieldIn(f, q.fields, `${a}.rows[${i}]`));
             const after = p.after === undefined ? [] : strings(p.after, `${a}.after`, 4).filter((f, i) => fieldIn(f, q.fields, `${a}.after[${i}]`));
             const cols = fieldIn(p.cols, q.fields, `${a}.cols`), value = fieldIn(p.value, q.fields, `${a}.value`);
@@ -325,6 +325,19 @@ export function checkReportSpec(raw: unknown): CheckResult {
               if (bool(p.meter, `${a}.meter`)) out.pivot.meter = true;
               const l = link(p.link, q.fields, `${a}.link`); if (l) out.pivot.link = l;
               const pr = list(p.rules, `${a}.rules`, 4).flatMap((r, i) => rule(r, q.fields, `${a}.rules[${i}]`) ?? []); if (pr.length) out.pivot.rules = pr;
+              const g = fieldIn(p.group, q.fields, `${a}.group`, false); if (g) out.pivot.group = g;
+              const vals = list(p.values, `${a}.values`, 4).flatMap((x, i) => {
+                const va = `${a}.values[${i}]`;
+                if (!isObj(x)) { err(va, "must be {field, label}"); return []; }
+                unknownKeys(x, va, ["field", "label"]);
+                const field = fieldIn(x.field, q.fields, `${va}.field`), label = text(x.label, `${va}.label`, 60, true);
+                return field && label ? [{ field, label }] : [];
+              });
+              if (vals.length) {
+                if (g) err(`${a}.values`, "a pivot takes values or group, not both");
+                else if (vals[0].field !== value) err(`${a}.values`, "its first field is the pivot's value");
+                else out.pivot.values = vals;
+              }
             }
           }
         }
@@ -480,6 +493,11 @@ export function checkReportSpec(raw: unknown): CheckResult {
         const empty = text(v.empty, `${at}.empty`, 200); if (empty) out.empty = empty;
         return out;
       }
+      case "search": {
+        unknownKeys(v, at, ["kind", "title"]);
+        const title = text(v.title, `${at}.title`, L.title); slots(title, new Set(), `${at}.title`);
+        return { kind, ...(title ? { title } : {}) };
+      }
       case "tree": {
         unknownKeys(v, at, ["kind", "id", "title", "query", "levels", "open", "empty"]);
         const q = query(v.query, `${at}.query`); if (!q) return null;
@@ -531,8 +549,9 @@ export function checkReportSpec(raw: unknown): CheckResult {
     if (v.excel === undefined) return undefined;
     if (!isObj(v.excel)) { err("look.excel", "must be an object"); return undefined; }
     const x = v.excel, at = "look.excel", out: NonNullable<ReportLook["excel"]> = {};
-    unknownKeys(x, at, ["font", ...Object.keys(LOOK_RANGES), "brand", "brandDark", "headInk", "band", "zebra", "series", "lines"]);
+    unknownKeys(x, at, ["font", ...Object.keys(LOOK_RANGES), "brand", "brandDark", "headInk", "band", "zebra", "series", "lines", "bands"]);
     const font = oneOf(x.font, LOOK_FONTS, `${at}.font`); if (font) out.font = font;
+    if (bool(x.bands, `${at}.bands`)) out.bands = true;
     for (const [k, [lo, hi]] of Object.entries(LOOK_RANGES) as [keyof typeof LOOK_RANGES, readonly [number, number]][]) { const n = int(x[k], `${at}.${k}`, lo, hi); if (n !== undefined) out[k] = n; }
     for (const k of ["brand", "brandDark", "headInk", "band", "zebra"] as const) { const c = hex(x[k], `${at}.${k}`); if (c) out[k] = c; }
     const series = list(x.series, `${at}.series`, 6).flatMap((c, i) => hex(c, `${at}.series[${i}]`) ?? []); if (series.length) out.series = series;

@@ -4,9 +4,17 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 morning, Riyadh (master: this release, dev `14adc69`: a paper docked beside the Log's rows, #895)
+## 2026-12-16 morning, 10:10 Riyadh (dev `5da5168`: Reports' old-file features #900, the open paper's rows highlighted #902, sidebar always open #901)
 
-Deploy notes: no migration, no figure changed (screen only).
+Deploy notes: no migration, no figure changed (number and screen locks green).
+
+- Reports: what the old production file held, so the Production report's definition can match Beda's 14-12 file (#900): up to 20 pages; a query's `window: "month"` (month to date); a pivot's `group` (two-row heads) and `values` (several figures side by side); a `search` block (a box on the screen, a Search sheet in Excel that finds a word on every page by formulas and links each hit); a look's `bands` (dark title and section bands, white capitals) and the Poppins font; source `planLines` (the TX / MB / LV plan files' rows with each part's stage cells); `moStages` gains the order's done / achievement, a short stage name and today's day / night made; `moParts` the loose pieces. No figure changed (number and screen locks unchanged).
+- Log: the open paper's rows are highlighted clearly (green wash, frame, bold; the other rows quieter) and scrolled into view by themselves, and the table runs down to the window's foot beside the paper panel (#902).
+- Sidebar: Log's views and Setup's pages always shown (no fold arrows), in the icon strip too as small named icons; strip 78px, labels wrap (#901).
+
+## 2026-12-16 morning, Riyadh (master `7342247`, dev `738b834`: a paper docked beside the Log's rows, #895)
+
+Deploy notes: no migration, no figure changed (screen only). The release PR's CI first timed out on a plant-settings engine test at 5 s; it got the engine tests' 30 s (#898, test only).
 
 - Log: a paper opens in a panel docked beside the rows on a wide screen (#895): the table stays usable, another row's paper swaps it, its edge is dragged to size it (kept on the device), the paper's rows are marked; a phone keeps the full-screen viewer.
 

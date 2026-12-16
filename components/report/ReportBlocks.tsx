@@ -13,6 +13,7 @@ import type { TileIcon } from "@/lib/domain/reports/spec";
 import { accentColor, lineColor, lineInk, toneClass } from "./ReportCell";
 import { ReportTable } from "./ReportTable";
 import { ReportTree } from "./ReportTree";
+import { ReportSearch } from "./ReportSearch";
 
 // A report section's blocks on screen (ADR 0107): display only, every word and link the runner's
 // (lib/domain/reports/run.ts). The look is the Dashboard's (globals.css dash-*), so a report reads as the app does.
@@ -170,6 +171,8 @@ export function BlockBody({ v, day, canNote }: { v: BlockView; day: string; canN
       return <ReportTable view={v} day={day} canNote={canNote} />;
     case "tree":
       return <ReportTree view={v} />;
+    case "search":
+      return <ReportSearch param={v.param} title={v.title} />;
     case "chart":
       return v.charts.length ? <>{v.charts.map((c, i) => <div key={i} className="min-w-0" id={i ? undefined : v.id}><ReportChart chart={c} colors={v.colors} /></div>)}</>
         : <TableEmpty framed title={v.empty} />;
