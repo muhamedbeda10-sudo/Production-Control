@@ -37,6 +37,7 @@ import { kpisOf } from "@/lib/server/kpis";
 import { dataQualityKept } from "@/lib/server/dataQuality";
 import { machineOutput } from "@/lib/tracking/machineOutput";
 import { factPaperRows, factPartRows, factStageRows } from "@/lib/server/facts";
+import { bottlenecksView, componentFinishView, forecastAccuracyView } from "@/lib/server/componentFlow";
 import type { ByLine } from "@/lib/tracking/watchList";
 import { requestsView } from "@/lib/server/requests";
 import { delaysView } from "@/lib/server/delays";
@@ -533,6 +534,25 @@ async function assembly(a: SourceArgs): Promise<Row[]> {
   }));
 }
 
+async function kitComponents(a: SourceArgs): Promise<Row[]> {
+  const r = await engineAssemblyReadiness(a.now);
+  return !r ? [] : PRODUCT_LINES.flatMap((l) => r.byLine[l].flatMap((o) => o.components.map((c) => ({
+    line: o.line, lineName: lineName(o.line), mo: o.mo, bom: o.bom, planned: o.planned, kits: o.kits, transferred: o.transferred, due: o.due,
+    component: c.component, ready: c.ready, holds: yes(c.holds), waitsAt: c.waitsAt, href: o.href,
+  }))));
+}
+
+// ── the component flow (#1109, ADR 0124) ──
+async function bottlenecks(a: SourceArgs): Promise<Row[]> {
+  return ((await bottlenecksView(a.day))?.rows ?? []).map((b) => ({ ...b, lineName: lineName(b.line), byTarget: yes(b.byTarget), worst: yes(b.worst) }));
+}
+async function componentFinish(a: SourceArgs): Promise<Row[]> {
+  return ((await componentFinishView(a.day))?.rows ?? []).map((f) => ({ ...f, lineName: lineName(f.line), late: yes(f.late) }));
+}
+async function forecastChecks(a: SourceArgs): Promise<Row[]> {
+  return ((await forecastAccuracyView(a.from, a.to))?.checks ?? []).map((c) => ({ ...c, lineName: lineName(c.line) }));
+}
+
 async function machineOutputRows(a: SourceArgs): Promise<Row[]> {
   const [v, settings] = await Promise.all([machineOutputView(a.from, a.to), plantSettings()]);
   if (!v) return [];
@@ -611,7 +631,7 @@ const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, orders, delayedBoms, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptAttendance, machineLog, records, mtrWeek, checks, quality,
   moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, requests, delays, targets,
-  factStages, factParts, factPapers,
+  factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks,
 };
 
 /** A source's rows for the report's filters; [] when the data cannot be read (the block says it is empty). */

@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Component flow per component, all three lines (#1109, ADR 0124, Beda 16-12): where work waits between departments (units done at a stage and not the next, days to clear at the floor's own pace, last move; TR's last step Painting → MTR), each open MO's component finish day at the pace of the line's last 10 recorded days against its due day (TR: its oven day on the weekly in force), and the forecasts checked against the real finish (3 and 7 working days before). Kit readiness fixed: a component is ready at its Routing finish step, never Delivery (LV / MB were never ready). Report sources `bottlenecks`, `componentFinish`, `kitComponents`, `forecastChecks`; tools `get_bottlenecks`, `get_component_finish`, `get_forecast_accuracy`; the 07:00 alerts add the components finishing after their due day. No engine figure changes.
 - One Excel theme for every file the app writes (#1103, Beda's reference file): hairlines under rows instead of grey boxes, light green heads, dark section bands with a bright underline, light green Total row, "–" for a zero, tiles as cards in their line's colour, Poppins; all `look.excel` keys (changeable by API). The report screens' tables follow it (light heads, row lines only, "–" for zero, light green Total).
 
 ## 2026-12-16 afternoon 27, Riyadh (master `e23c229`, dev `7bd1d4b1`: Excel Shift cell, no filter arrows, Delayed MOs look #1099)

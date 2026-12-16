@@ -1049,8 +1049,8 @@ export async function engineAssemblyReadiness(now = new Date()): Promise<Assembl
   const held = await inputsInForce();
   const today = serialOf(factoryDayISO(now));
   if (!held || today === null) return null;
-  const out = await runOf(held, { rd: today, shift: WHOLE_DAY }).out;
-  return assemblyReadinessOf(out, orderPartsOf(out), today);
+  const out = await runOf(held, { rd: today, shift: WHOLE_DAY }).out, routing = routingOf(held.inp.settings.routing);
+  return assemblyReadinessOf(out, orderPartsOf(out), today, (line, component) => routing.finishOf(line, component));
 }
 
 /** The screens' to-date run (the newest paper day, whole day) with its inputs, for Data Quality (brief phase 4): the
