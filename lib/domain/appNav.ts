@@ -16,7 +16,7 @@ import { LIB_TABLES, groupOf, libTable } from "./planLibrary";
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
   | "dashboard"
-  | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "machineOutput" | "mtr" | "quality" | "management"
+  | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "mtr" | "quality" | "management"
   | "attendance" | "stops"
   | "admin" | "library" | "database" | "users" | "history";
 
@@ -95,11 +95,10 @@ export interface EntryFace {
   title: string;
 }
 
-/** The menu entries that hold two screens: the Log (what was recorded, what each machine made) and Closing. */
+/** The menu entries' screens: the Log (what was recorded; Machine output left it 16-12, #910: the Recorded rows hold it) and Closing's two. */
 export const ENTRY_FACES = {
   log: [
     { href: "/log", label: "Recorded", full: "Log", icon: "log", title: "Everything recorded, day by day: the papers, the production, the attendance" },
-    { href: "/log/machines", label: "Machine output", full: "Machine output", icon: "machineOutput", title: "What each machine made over a period, part by part (Parts #)" },
   ],
   closing: [
     { href: "/closeout", label: "Waiting", full: "Closing", icon: "closing", title: "What still waits to be closed on the ERP (Odoo)" },
@@ -141,7 +140,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     search: trackerTo === null ? [] : [{ href: trackerTo, label: "Plan Tracker" }, ...(a.canSee("/trace") ? [{ href: "/trace", label: "Trace", also: "Plan Tracker active BoMs" }] : [])] });
 
   // ---- Log: one entry, its six views (Beda 15-12). Two of them hold two screens each, switched on the screen itself
-  // (ENTRY_FACES): the Log with Machine output, and Closing (what waits for the ERP, what was closed). Attendance and
+  // (ENTRY_FACES): the Log (one, #910), and Closing (what waits for the ERP, what was closed). Attendance and
   // Machine stops are the Shifts page's two views, one route (?view=): between them the day, the section, the line stay.
   const sees = (faces: readonly EntryFace[]) => faces.filter((f) => a.canSee(f.href));
   const onMtr = under("/log/mtr"), onQuality = under("/log/quality");
@@ -156,7 +155,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     return { ...v, href: seen[0]?.href ?? faces[0].href, open: seen.length > 0, on };
   };
   const logPage = page({ id: "log", label: "Log", icon: "log", views: [
-    faceView(ENTRY_FACES.log, under("/log") && !onMtr && !onQuality, { label: "Recorded", full: "Log", icon: "log", title: "Everything recorded, day by day: the papers, the production, the attendance — and what each machine made" }),
+    faceView(ENTRY_FACES.log, under("/log") && !onMtr && !onQuality, { label: "Recorded", full: "Log", icon: "log", title: "Everything recorded, day by day: the papers, the production, each machine's rows" }),
     { href: shiftsHref(), label: "Attendance", full: "Daily attendance", icon: "attendance", title: "Who worked the day, on which shift, how long — the recorded days from its calendar icon", open: a.canSee("/shifts"), on: onShifts && !stops },
     { href: shiftsHref("downtime"), label: "Machine stops", full: "Machine stops", icon: "stops", title: "The day's machine stops and why", open: a.canSee("/shifts"), on: onShifts && stops },
     faceView(ENTRY_FACES.closing, ENTRY_FACES.closing.some((f) => under(f.href)), { label: "Closing", full: "Closing", icon: "closing", title: "What still waits to be closed on the ERP (Odoo), and what was closed" }),

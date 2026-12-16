@@ -236,7 +236,7 @@ const recordPapers: ActionDef<RecordIn> = {
         },
       },
       extra: {
-        type: "array", maxItems: MAX_EXTRA, description: "Extra work: a paper's line that is on no plan and no parts map (a part cut again, a repair, a repaint, a part made extra, a logo plate). Kept with the paper and shown on the Log (Extra work), its Day summary and Machine output; it moves no plan figure. Never put such a line in production.",
+        type: "array", maxItems: MAX_EXTRA, description: "Extra work: a paper's line that is on no plan and no parts map (a part cut again, a repair, a repaint, a part made extra, a logo plate). Kept with the paper and shown on the Log (Extra work) and the Production report's Extra work page; it moves no plan figure. Never put such a line in production.",
         items: {
           type: "object", additionalProperties: false, required: ["line", "stage", "item", "qty", "kind"],
           properties: {

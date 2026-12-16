@@ -16,6 +16,7 @@ import { getCurrentUser, hiddenTabsOf, userPerms } from "@/lib/server/auth";
 import { accessStamp } from "@/lib/domain/permissions";
 import { getUserPrefsByPrefix } from "@/lib/server/userPrefs";
 import { MAX_TABLE_ORDERS, TABLE_ORDER_PREFIX } from "@/lib/domain/columnOrder";
+import { MAX_TABLE_WIDTHS, TABLE_WIDTH_PREFIX } from "@/lib/domain/columnWidths";
 import { ColumnOrder } from "@/components/ColumnOrder";
 import { ViewSettingsProvider } from "@/components/ViewSettings";
 import { readViewSettings } from "@/lib/server/viewSettings";
@@ -56,9 +57,9 @@ export default async function RootLayout({
   const line = ownLine(user);
   // the keyed tabs hidden from whom lacks their key too
   const hiddenTabs = hiddenTabsOf(user);
-  const [tableOrders, views] = user
-    ? await Promise.all([getUserPrefsByPrefix(user.id, TABLE_ORDER_PREFIX, MAX_TABLE_ORDERS), readViewSettings()])
-    : [[], NO_VIEW_SETTINGS];
+  const [tableOrders, tableWidths, views] = user
+    ? await Promise.all([getUserPrefsByPrefix(user.id, TABLE_ORDER_PREFIX, MAX_TABLE_ORDERS), getUserPrefsByPrefix(user.id, TABLE_WIDTH_PREFIX, MAX_TABLE_WIDTHS), readViewSettings()])
+    : [[], [], NO_VIEW_SETTINGS];
 
   return (
     <html lang="en" dir="ltr" className={`${inter.variable} h-full ${user ? "has-side has-bottom" : ""}`} suppressHydrationWarning>
@@ -87,7 +88,7 @@ export default async function RootLayout({
           {user && <TableFill />}
           {user && <TableCards />}
           {user && <TableAlign />}
-          {user && <ColumnOrder saved={tableOrders} />}
+          {user && <ColumnOrder saved={tableOrders} widths={tableWidths} />}
         </main>
         </ViewSettingsProvider>
         </TabAccessProvider>
