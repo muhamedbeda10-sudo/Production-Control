@@ -6,6 +6,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 - Log › Recorded: the paper open shows its machine stops too, beside its attendance and extra work (#969, Beda 16-12): a stop keeps the paper it was read from (`MachineDowntime.recordingId`; `propose_machine_stop` takes `paper`); the stops recorded before were matched to the same person's paper recorded within 15 minutes with rows of the stop's day. Double click = edit on Machine stops.
 - Reports: the Excel preview is gone (#966, Beda 16-12: it made the file again on every opening): no Preview button on a report or the catalog's cards, its page, file routes and kept files removed; the Excel button downloads straight away as before.
+
+## 2026-12-16 midday 4, Riyadh (master `e4d156d`, dev `9974962`: the Dashboard as its own menu entry #960, Attendance in the side strip #963)
+
+Deploy notes: no migration, no figure changed; the Dashboard's definition goes in through the API after the deploy (until then /dashboard sends on to Reports).
+
 - Attendance in the side strip no longer jumps to Machine stops (#963): each Shifts view names itself in its link and keeps its own last visit.
 - **Dashboard** back as a menu entry of its own, first, beside Reports (#960, Beda 16-12): today at a glance (each line against its daily target, the shift's production, the Now readings, the most late MOs and those at risk, the work that stopped, the day's machine stops, the papers missing, the last 7 days, the month's plan status), the report `dashboard` changed through the API with no release, no Excel file; the app opens on it. Reports keeps the period reports, their Excel, preview and Catalog.
 
