@@ -6,7 +6,7 @@ import { settingsOfTables, tablesOfSettings, type PlantSettingsRows } from "@/li
 import { DEFAULT_OFF_DAYS } from "@/lib/domain/shifts";
 
 // The plant's settings the engine reads (ADR 0083, #629): the departments with their papers, the machines' names as
-// papers write them (the one machine list, ADR 0114), line targets and off days, and the Planning library's components, MTR items and paper BoM corrections. They were
+// papers write them (the one machine list, ADR 0114), the dated targets (ADR 0123) and off days, and the Planning library's components, MTR items and paper BoM corrections. They were
 // the planning sheet's Lists tab; read here on every load of the inputs (lib/server/tracking.ts loadInputs).
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -18,7 +18,7 @@ export async function plantSettingsRows(db: Db = prisma): Promise<PlantSettingsR
     db.plantDept.findMany({ select: { name: true, area: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     db.plantDeptPaper.findMany({ select: { line: true, dayPaper: true, nightPaper: true, sortOrder: true, dept: { select: { name: true } } }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     db.machine.findMany({ where: { active: true }, select: { name: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
-    db.lineTarget.findMany({ select: { line: true, perDay: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { line: "asc" }] }),
+    db.target.findMany({ select: { line: true, stage: true, component: true, machine: true, perDay: true, fromDay: true, toDay: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     db.libComponent.findMany({ select: { line: true, name: true, perUnit: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     db.libMtrItem.findMany({ select: { item: true, component: true, setPart: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     db.libBomRoute.findMany({ select: { bom: true, component: true, mo: true, decided: true }, orderBy: { id: "asc" } }),
@@ -47,7 +47,7 @@ export async function seedPlantSettings(tx: Prisma.TransactionClient, s: TrackSe
   const deptId = new Map((await tx.plantDept.findMany({ select: { id: true, name: true } })).map((d) => [d.name, d.id]));
   await tx.plantDeptPaper.createMany({ skipDuplicates: true, data: t.papers.flatMap((p) => { const id = deptId.get(p.dept); return id ? [{ deptId: id, line: p.line, dayPaper: p.dayPaper, nightPaper: p.nightPaper, sortOrder: p.sortOrder }] : []; }) });
   await tx.machine.createMany({ skipDuplicates: true, data: [...t.machines] });
-  await tx.lineTarget.createMany({ skipDuplicates: true, data: [...t.targets] });
+  await tx.target.createMany({ skipDuplicates: true, data: [...t.targets] });
   await tx.libComponent.createMany({ skipDuplicates: true, data: [...t.components] });
   await tx.libMtrItem.createMany({ skipDuplicates: true, data: [...t.mtrItems] });
   await tx.libBomRoute.createMany({ skipDuplicates: true, data: [...t.routes] });

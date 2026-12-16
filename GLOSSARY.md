@@ -173,6 +173,11 @@ An **MO** started and not finished on which no paper was placed on its line's la
 _Avoid_: stuck (in the app's words), idle
 _Arabic_: واقف
 
+**Target**:
+What a day is held to (units a day; a machine's in pieces), set by management on Factory settings › Targets: a **Line**'s, or narrower (a stage, a **Component**, a machine), valid from a day to a day. Each day is judged by the most specific target valid on it, so a past period keeps the target it had (ADR 0123).
+_Avoid_: goal, capacity (the planner's figure)
+_Arabic_: التارجت
+
 **Projected finish**:
 The day the line would finish an open **MO** at its pace: what the line still has to make up to it, by plan rank, over the line's target a day, on working days.
 _Avoid_: forecast, ETA

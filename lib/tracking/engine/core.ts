@@ -3,7 +3,7 @@
 // the sheet engine it replaced (the number lock, lib/tracking/numberLock.test.ts).
 import { paperPieces } from "../../domain/rules/partNumbers";
 import { N, blank, col, eq, isNum, lc, padRow, str, type Cell, type Grid } from "./values";
-import { fmtDMY, monthLabel, monthValue, ymd } from "./dates";
+import { fmtDMY, isoDay, monthLabel, monthValue, ymd } from "./dates";
 import { serialOfYmd } from "../../domain/rules/calendar";
 import { LVP, MBP, PLAN, STAGES, STAGES4, isWStep, type Line } from "./layout";
 import { LOG_COLS, inputRecords } from "./inputs/tables";
@@ -47,7 +47,7 @@ function computeAll(inp: TrackInputs) {
   const settings = inp.settings; // the plant's settings (ADR 0083)
   // the input tables as typed records (inputs/tables.ts: the one place that knows the columns)
   const I = inputRecords(inp);
-  const { perUnit, txParts, lvParts, mtrItems, routeOf, routing, target, weekend } = settingsOf({ settings });
+  const { perUnit, txParts, lvParts, mtrItems, routeOf, routing, target, weekend } = settingsOf({ settings, day: rdNum ? isoDay(RD) : '' });
   const { stageIn, orderByKey, newKeys, orders, fgTab } = ordersOf({ inp });
   const { calc, txTwins, naCells } = orderStagesOf({ newKeys, orderByKey, perUnit, routing, stageIn });
   const { applyCounts, heldTo } = countsOf({ ...day, MS, counts: I.count });
@@ -100,7 +100,7 @@ function computeAll(inp: TrackInputs) {
     if (!lsIdx) { const idx: Record<string, 1> = (lsIdx = {}); calc.forEach(function (c) { idx[ek(c.line) + '|' + ek(c.stage)] = 1; }); }
     return !!lsIdx[ek(l) + '|' + ek(s)];
   }
-  function tgtOrBlank(l: Cell) { const t = target(l); return t === null ? '' : t; }
+  function tgtOrBlank(l: Cell, ask?: { stage?: string; component?: string }) { const t = target(l, ask); return t === null ? '' : t; } // the target on the report day (ADR 0123)
 
   // ---------- Daily Report ----------
   const drTop = { F2: 0, J2: '' };

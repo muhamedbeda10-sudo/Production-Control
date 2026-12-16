@@ -8,6 +8,7 @@ import { DEFAULT_OFF_DAYS, isOffDays } from "@/lib/domain/shifts";
 import { isShopLine } from "@/lib/domain/lines";
 import { SETTING_LINES } from "@/lib/domain/planLibrary";
 import type { RouteStep } from "@/lib/domain/rules/routing";
+import type { TargetRow } from "@/lib/domain/rules/targets";
 
 /** The tables' rows, as lib/server/plantSettings.ts selects them. */
 export interface PlantSettingsRows {
@@ -15,7 +16,8 @@ export interface PlantSettingsRows {
   depts: readonly { name: string; area: string; sortOrder: number }[];
   papers: readonly { dept: string; line: string; dayPaper: boolean; nightPaper: boolean; sortOrder: number }[];
   machines: readonly { name: string; sortOrder: number }[];
-  targets: readonly { line: string; perDay: number | null; sortOrder: number }[];
+  /** the targets a day (#1011): stage / component / machine / days "" = any / no bound */
+  targets: readonly { line: string; stage: string; component: string; machine: string; perDay: number | null; fromDay: string; toDay: string; sortOrder: number }[];
   components: readonly { line: string; name: string; perUnit: number | null; sortOrder: number }[];
   mtrItems: readonly { item: string; component: string; setPart: string; sortOrder: number }[];
   routes: readonly { bom: string; component: string; mo: string; decided: string }[];
@@ -38,7 +40,11 @@ export function settingsOfTables(t: PlantSettingsRows): TrackSettings {
     txParts: comps.filter((c) => c.line === "TX").map((c) => c.name),
     lvParts: uniqNames(comps.filter((c) => c.line !== "TX").map((c) => c.name)),
     perUnit: comps.flatMap((c) => (c.perUnit === null ? [] : [{ line: c.line, part: c.name, perUnit: c.perUnit }])),
-    targets: bySort(t.targets).map((x) => ({ line: x.line, target: x.perDay ?? "" })),
+    // a target's narrowing and days only when set (an undated line target reads as the Lists tab's)
+    targets: bySort(t.targets).map((x) => ({
+      line: x.line, ...(x.stage ? { stage: x.stage } : {}), ...(x.component ? { component: x.component } : {}), ...(x.machine ? { machine: x.machine } : {}),
+      ...(x.fromDay ? { from: x.fromDay } : {}), ...(x.toDay ? { to: x.toDay } : {}), target: x.perDay ?? "",
+    })),
     offDays: t.offDays,
     mtrItems: bySort(t.mtrItems).map((m) => ({ item: m.item, part: m.component, ...(m.setPart.trim() ? { set: m.setPart.trim() } : {}) })),
     depts: bySort(t.depts).map((d) => ({ dept: d.name, area: d.area })),
@@ -47,6 +53,10 @@ export function settingsOfTables(t: PlantSettingsRows): TrackSettings {
     routing: t.routing,
   };
 }
+
+/** The engine's targets as the rule's rows (lib/domain/rules/targets.ts): a number target, else none set. */
+export const targetRows = (t: TrackSettings["targets"]): TargetRow[] =>
+  t.map((x) => ({ ...x, perDay: typeof x.target === "number" && x.target >= 0 ? x.target : null }));
 
 const num = (c: unknown): number | null => { const n = cellNumber(c); return n !== null && n > 0 ? n : null; };
 // the plan lines the settings name (the engine's words), the box shop's three apart
@@ -78,7 +88,10 @@ export function tablesOfSettings(s: TrackSettings): PlantSettingsRows {
     depts,
     papers: s.papers.filter((p) => p.dept.trim() && isLine(p.line.toUpperCase())).map((p, i) => ({ dept: p.dept.trim(), line: p.line.toUpperCase(), dayPaper: p.day, nightPaper: p.night, sortOrder: i })),
     machines: [...new Set(s.machines.map((m) => m.trim()).filter(Boolean))].map((name, i) => ({ name, sortOrder: i })),
-    targets: s.targets.filter((t) => isLine(t.line.toUpperCase())).map((t, i) => ({ line: t.line.toUpperCase(), perDay: typeof t.target === "number" && t.target >= 0 ? t.target : null, sortOrder: i })),
+    targets: s.targets.filter((t) => isLine(t.line.toUpperCase())).map((t, i) => ({
+      line: t.line.toUpperCase(), stage: t.stage ?? "", component: t.component ?? "", machine: t.machine ?? "",
+      perDay: typeof t.target === "number" && t.target >= 0 ? t.target : null, fromDay: t.from ?? "", toDay: t.to ?? "", sortOrder: i,
+    })),
     components,
     mtrItems: s.mtrItems.filter((m) => m.item.trim() && cellText(m.part)).map((m, i) => ({ item: m.item.trim().toLowerCase(), component: cellText(m.part), setPart: (m.set ?? "").trim(), sortOrder: i })),
     routes: s.routes.filter((r) => r.bom.trim() && r.part.trim() && r.mo.trim()).map((r) => ({ bom: r.bom.trim(), component: r.part.trim(), mo: r.mo.trim(), decided: r.why })),

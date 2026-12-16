@@ -75,6 +75,6 @@ export function reportReadiness(x: ReadinessInputs): Readiness {
   const delayed = x.rows.filter((r) => r.status === "Delayed");
   warn("Delay notes", delayed.filter((r) => reasonOf(r) === NO_REASON).length, `Delayed MOs with no delay reason`, x.ordersHref);
   warn("Delay notes", delayed.filter((r) => reasonOf(r) !== NO_REASON && !r.action.trim()).length, `Delayed MOs with a reason and no recovery plan`, x.ordersHref);
-  warn("Targets", x.noTarget.length, `No daily target for ${list([...x.noTarget])}: its orders' target and at-risk figures are not judged`, "/admin/library?table=lineTargets");
+  warn("Targets", x.noTarget.length, `No daily target for ${list([...x.noTarget])}: its orders' target and at-risk figures are not judged`, "/admin/library?table=targets");
   return readinessOf(items);
 }

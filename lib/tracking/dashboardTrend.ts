@@ -73,11 +73,10 @@ export function trendOf(a: {
   offDays: string;
 }): TrendLine[] {
   return PRODUCT_LINES.map((line): TrendLine => {
-    const perDay = lineTarget(line, a.targets);
     const points = a.days.map((day): TrendPoint => {
       const s = serialOf(day), off = s !== null && isOff(s, a.offDays);
       const on = s !== null && !!a.recorded.get(s)?.has(line);
-      const target = off ? null : perDay;
+      const target = off ? null : lineTarget(line, a.targets, day); // the day's own target (ADR 0123)
       if (!on) return { day, state: off ? "off" : "unrecorded", made: null, target, diff: null };
       const made = a.made.get(day)?.[line] ?? null;
       if (made === null) return { day, state: "unrecorded", made: null, target, diff: null }; // no run of the day: never a guessed 0

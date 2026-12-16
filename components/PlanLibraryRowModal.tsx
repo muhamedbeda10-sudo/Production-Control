@@ -74,7 +74,7 @@ export function RowModal({ view, change, onClose, onSaved }: { view: LibraryView
                     </Select>
                   ) : (
                     <Input compact type="text" value={cells[i]} required={c.required} maxLength={2000}
-                      inputMode={c.kind === "text" ? undefined : "decimal"}
+                      inputMode={c.kind === "text" || c.kind === "date" ? undefined : "decimal"}
                       readOnly={locked}
                       aria-invalid={fields[c.header] ? true : undefined}
                       onChange={(e) => set(i, e.target.value)} />

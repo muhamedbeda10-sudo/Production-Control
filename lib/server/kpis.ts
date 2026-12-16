@@ -46,7 +46,7 @@ export async function kpisOf(day: string, now = new Date()): Promise<KpiPeriod[]
       asOf: end, countedFrom: before,
       end: out ? managementReport(out) : { lines: [] }, before: beforeRun ? managementReport(beforeRun.out) : null,
       atRisk: Object.fromEntries(PRODUCT_LINES.map((l) => [l, risk?.byLine[l].length ?? 0])), wip, delivery,
-      targets: inp?.settings.targets ?? [],
+      targets: inp?.settings.targets ?? [], offDays: String(inp?.settings.offDays ?? hrs.offDays),
       manHours: inp ? areaManHours(inp.att, inp.settings.depts, hrs, fromS, toS) : { TR: 0, LV: 0 },
       stops: { hours: round1(p.unplannedH), topCause: p.unplanned[0]?.label ?? null, topMachine: p.machines[0]?.machine ?? null },
     });

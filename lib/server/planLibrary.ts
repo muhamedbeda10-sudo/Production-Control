@@ -26,7 +26,7 @@ const DELEGATE: Record<LibTableSpec["model"], Delegate> = {
   PlantDept: prisma.plantDept as unknown as Delegate,
   PlantDeptPaper: prisma.plantDeptPaper as unknown as Delegate,
   Machine: prisma.machine as unknown as Delegate,
-  LineTarget: prisma.lineTarget as unknown as Delegate,
+  Target: prisma.target as unknown as Delegate,
   LibComponent: prisma.libComponent as unknown as Delegate,
   LibMtrItem: prisma.libMtrItem as unknown as Delegate,
   LibBomRoute: prisma.libBomRoute as unknown as Delegate,

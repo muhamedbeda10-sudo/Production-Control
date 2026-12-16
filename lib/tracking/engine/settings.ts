@@ -5,19 +5,23 @@ import type { Route } from "./types";
 import type { TrackSettings } from "./inputs/tables";
 import { routingOf } from "../../domain/rules/routing";
 import { mtrItemsOf } from "./mtr";
+import { targetRowOn, type TargetAsk } from "../../domain/rules/targets";
 
 export interface SettingsOfDeps {
   settings: TrackSettings;
+  /** the report day, "YYYY-MM-DD" ('' = none): the targets valid on it (ADR 0123) */
+  day: string;
 }
 
 export function settingsOf(ctx: SettingsOfDeps) {
-  const { settings } = ctx;
+  const { settings, day } = ctx;
   const perUnit: Record<string, Cell> = {};
   for (const u of settings.perUnit) {
     const key = lc(u.line + '|' + u.part);
     if (!(key in perUnit)) perUnit[key] = u.perUnit;
   }
-  function target(line: Cell) { const r = settings.targets.find((t) => lc(t.line) === lc(str(line))); return r ? r.target : null; } // null = not found, '' = blank
+  // the target a day on the report day (ADR 0123): the line's, or a stage's / component's own when one is set; null = not found, '' = blank
+  function target(line: Cell, ask: Omit<TargetAsk, 'line'> = {}) { const r = targetRowOn(settings.targets, { ...ask, line: str(line) }, day); return r ? r.target : null; }
   const weekend = settings.offDays;
   const mtrItems = mtrItemsOf(settings.mtrItems); // the MTR item map, its pairs and accessories (ADR 0108)
   const txParts: Record<string, 1> = {}, lvParts: Record<string, 1> = {}; settings.txParts.forEach(function (p) { txParts[lc(p)] = 1; }); settings.lvParts.forEach(function (p) { lvParts[lc(p)] = 1; });

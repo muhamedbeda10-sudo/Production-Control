@@ -15,6 +15,9 @@ import { monthLabel } from "@/lib/tracking/engine/dates";
 import { DAY_STEPS, DASH_STAGES, dashMonths, dashView, trackerStagePick, type DashLine } from "@/lib/tracking/dashboard";
 import { daysLateOf, managementReport, reasonOf, reportRows } from "@/lib/tracking/managementReport";
 import { kpiRows } from "@/lib/tracking/kpis";
+import { targetRows } from "@/lib/tracking/plantSettings";
+import { plantSettings } from "@/lib/server/plantSettings";
+import { targetOn, targetState } from "@/lib/domain/rules/targets";
 import {
   engineAssemblyReadiness, engineDelivery, engineDeliveryRisk, engineNotSupplied, engineStuckWork, engineWipAging, extraWorkOf, logView, machineOutputView, mtrPageView,
   mtrReconcileView, noAttendanceOfDay, papersOfDay, reportFor,
@@ -284,15 +287,15 @@ async function checks(a: SourceArgs): Promise<Row[]> {
   const whole = await reportFor(a.day, "full");
   const ran = whole?.rd !== null && whole?.rd !== undefined ? isoOf(whole.rd) : null;
   const ok = !!whole?.out.result && ran === a.day;
-  const [chips, noAtt, quality, targets] = ok ? await Promise.all([
+  const [chips, noAtt, quality] = ok ? await Promise.all([
     papersOfDay(a.day).catch(() => null),
     noAttendanceOfDay(a.day, a.shift === "full" ? undefined : SHIFT_WORD[a.shift]).catch(() => []),
     dataQualityKept(a.now).catch(() => null),
-    prisma.lineTarget.findMany({ select: { line: true, perDay: true } }).catch(() => null),
-  ]) : [null, [], null, []] as const;
+  ]) : [null, [], null] as const;
   const rows = ok ? reportRows(managementReport(whole!.out)) : [];
-  const withTarget = new Set((targets ?? []).filter((t) => (t.perDay ?? 0) > 0).map((t) => t.line.trim().toUpperCase()));
-  const noTarget = !targets ? [] : [...new Set(rows.filter((r) => r.status !== "Completed" && r.sub).map((r) => r.sub.trim().toUpperCase()))].filter((l) => !withTarget.has(l)).sort();
+  // a line with no target valid on the day (#1011: the targets are dated)
+  const targets = ok ? targetRows(whole!.inp.settings.targets) : [];
+  const noTarget = [...new Set(rows.filter((r) => r.status !== "Completed" && r.sub).map((r) => r.sub.trim().toUpperCase()))].filter((l) => (targetOn(targets, { line: l }, a.day) ?? 0) <= 0).sort();
   const ready = reportReadiness({
     day: a.day, ranDay: ok ? a.day : null, failedChecks: ok ? whole!.out.result!.checks.filter((c) => !c.ok) : [],
     // a shift's report counts that shift's papers only (the other shift's chip = expected none)
@@ -301,7 +304,6 @@ async function checks(a: SourceArgs): Promise<Row[]> {
     ordersHref: delayedMosHref(a.day),
   });
   if (ok && !quality) ready.items.push({ level: "review", source: "Data quality", count: 1, what: "The data checks could not be read: look at Log › Data quality", href: "/log/quality" });
-  if (ok && !targets) ready.items.push({ level: "review", source: "Targets", count: 1, what: "The daily targets could not be read: look at Factory settings", href: "/admin/library?table=lineTargets" });
   return ready.items.map((i) => ({ level: i.level === "blocked" ? "Blocked" : "Needs review", source: i.source, count: i.count, what: i.what, href: i.href }));
 }
 
@@ -434,12 +436,27 @@ async function assembly(a: SourceArgs): Promise<Row[]> {
 }
 
 async function machineOutputRows(a: SourceArgs): Promise<Row[]> {
-  const v = await machineOutputView(a.from, a.to);
+  const [v, settings] = await Promise.all([machineOutputView(a.from, a.to), plantSettings()]);
   if (!v) return [];
+  // the machine's target a day valid on the period's last day (#1011, ADR 0123): its part's / stage's own when set
+  const rows = targetRows(settings.targets);
+  const targetOf = (shop: string, machine: string, stage: string, part: string) =>
+    (shop === "TR" ? ["TX"] : ["MB", "USS", "PSS"]).map((line) => targetOn(rows, { line, machine, stage, component: part }, a.to)).find((t) => t !== null) ?? null;
   return machineOutput(v.entries, { from: a.from, to: a.to }).machines.flatMap((m) => m.parts.map((p) => ({
     shop: m.shop, machine: m.machine, stage: p.stage, part: p.part, partsNo: p.partsNo || null, fgs: p.fgs.join(", "), pieces: p.pieces, rows: p.rows, days: p.days,
-    perDay: p.days ? p.pieces / p.days : null, extra: p.extra ?? "", machinePieces: m.pieces, machineShifts: m.shifts,
+    perDay: p.days ? p.pieces / p.days : null, extra: p.extra ?? "", machinePieces: m.pieces, machineShifts: m.shifts, ...vsTarget(p.days ? p.pieces / p.days : null, targetOf(m.shop, m.machine, p.stage, p.part)),
   })));
+}
+
+const vsTarget = (perDay: number | null, target: number | null) => ({ target, vsTarget: perDay !== null && target ? perDay / target : null });
+
+/** Every target row with its state on the period's last day (#1011): the targets' history. */
+async function targets(a: SourceArgs): Promise<Row[]> {
+  const rows = await prisma.target.findMany({ orderBy: [{ sortOrder: "asc" }, { id: "asc" }] });
+  return rows.map((t) => ({
+    line: t.line, stage: t.stage || "Any", component: t.component || "Any", machine: t.machine || "Any", perDay: t.perDay,
+    from: t.fromDay || null, to: t.toDay || null, state: targetState({ from: t.fromDay, to: t.toDay }, a.to), note: t.note || null,
+  }));
 }
 
 async function mtrAlloc(): Promise<Row[]> {
@@ -495,7 +512,7 @@ async function factPapers(a: SourceArgs): Promise<Row[]> {
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, orders, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptAttendance, machineLog, records, mtrWeek, checks, quality,
-  moStages, moParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, requests, delays,
+  moStages, moParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, requests, delays, targets,
   factStages, factParts, factPapers,
 };
 
