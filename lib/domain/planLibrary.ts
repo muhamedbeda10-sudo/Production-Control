@@ -67,6 +67,13 @@ export interface LibTableSpec {
   /** The fields holding kept files ({ url, sha256, name, size } in the papers' store), each opened from the screen by its
    *  label (a form's PDF and its Excel copy). */
   files?: readonly { field: string; label: string }[];
+  /** The columns the table's list shows (by field; the rest in the row's panel, Setup › Forms, Beda 16-12); absent: all. */
+  shown?: readonly string[];
+  /** Another table whose rows are this row's content, shown and edited in the row's panel (a form's codes), picked by
+   *  that table's column `by` = this row's first cell. */
+  content?: { table: LibTableId; by: string };
+  /** The fields a kept file is named by when opened or downloaded (a form: its name and rev, "MB painting rev 3.xlsx"). */
+  fileName?: readonly string[];
   columns: readonly LibColumn[];
 }
 
@@ -155,7 +162,8 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
   // Setup › Forms (#1059, Beda 16-12): the printed papers and what each code on them counts as, the one map Hermes and
   // Claude read papers by; a form's PDF and Excel copy are kept by the API card propose_form_file
   {
-    id: "forms", title: "Forms", group: "forms", model: "PaperForm", key: null, unique: ["name"], order: "sortOrder", files: [{ field: "file", label: "PDF" }, { field: "excel", label: "Excel" }],
+    id: "forms", title: "Forms", group: "forms", model: "PaperForm", key: null, unique: ["name"], order: "sortOrder", files: [{ field: "file", label: "PDF" }, { field: "excel", label: "Excel" }], fileName: ["name", "rev"],
+    shown: ["name", "line", "rev"], content: { table: "formCodes", by: "form.name" },
     columns: [
       t("Form", "name", true), { ...t("Line", "line", true), oneOf: FORM_LINES }, { ...t("Department (attendance)", "dept.name"), ref: "depts" },
       { ...t("Stage (blank = by code)", "stage"), oneOf: RECORD_STAGES, blank: "" }, { ...t("Machines (as papers write them)", "machines"), blank: "" },
