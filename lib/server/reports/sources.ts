@@ -8,7 +8,8 @@ import { LINE_LABEL, PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib
 import type { SourceId } from "@/lib/domain/reports/sources";
 import { delayedMosHref } from "@/lib/domain/reports/links";
 import type { Row } from "@/lib/domain/reports/template";
-import { ENG, orderPartsOf } from "@/lib/tracking/engine";
+import { ENG, orderPartsOf, weekCompsOf } from "@/lib/tracking/engine";
+import { delayedBomRows } from "@/lib/tracking/delayedBoms";
 import { moWaitsOn } from "@/lib/domain/rules/stageWaits";
 import { RECORD_STAGES } from "@/lib/domain/rules/routing";
 import { partsOfBom } from "@/lib/tracking/orderParts";
@@ -148,6 +149,13 @@ async function orders(a: SourceArgs): Promise<Row[]> {
     bomWaitingOn: bom ? bomWaits.get(`${r.line}\u0000${r.status}\u0000${bom.toLowerCase()}`) ?? null : null,
     expectedHow: r.expected ? (r.expectedTyped ? "typed" : "computed") : null, expectedTyped: r.expectedTyped ? r.expected : null, cause: r.status === "Delayed" ? reasonOf(r) : null,
   }));
+}
+
+/** The Delayed MOs page a row per BoM (#1083): `delayedBomRows` over the whole day's report rows, Parts window and week days. */
+async function delayedBoms(a: SourceArgs): Promise<Row[]> {
+  const rep = await reportFor(a.day, "full");
+  if (!rep?.out.result || rep.rd === null || isoOf(rep.rd) !== a.day) return [];
+  return delayedBomRows(reportRows(managementReport(rep.out)), orderPartsOf(rep.out), weekCompsOf(rep.out), a.day).map((r) => ({ ...r, lineName: lineName(r.line) }));
 }
 
 async function delivery(a: SourceArgs): Promise<Row[]> {
@@ -302,8 +310,16 @@ async function mtrWeek(a: SourceArgs): Promise<Row[]> {
   const w = (await dayResult(a, "full"))?.production.mtrWeek;
   if (!w) return [];
   const weekLabel = `Week ${w.week} plan vs supplied · ${formatDayShort(w.from)} to ${formatDayShort(w.to)}`;
+  // what the MTR sent on the day itself, per MO, else per SOI + BoM (an MTR row often has no MO): the rows to light (#1086)
+  const k = (...xs: unknown[]) => xs.map((x) => String(x ?? "").trim().toLowerCase()).join("\u0000");
+  const sent = new Map<string, number>();
+  for (const r of (await mtrPageView(a.day, a.day)).rows) if (!r.gone) {
+    const key = r.mo ? k("mo", r.mo) : k("sb", r.soi, r.msn); // MSN = the BoM
+    sent.set(key, (sent.get(key) ?? 0) + (Number(r.qty) || 0));
+  }
   return w.rows.map((x) => ({
     week: w.week, weekLabel, soi: x.soi, mo: x.mo || null, bom: x.bom, due: x.due, supplied: x.supplied, gap: x.gap, status: x.status, dueIn: x.dueIn || null,
+    suppliedDay: ((x.mo ? sent.get(k("mo", x.mo)) ?? 0 : 0) + (sent.get(k("sb", x.soi, x.bom)) ?? 0)) || null,
     ...Object.fromEntries(x.comps.map((c) => [MTR_COMP[c.component] ?? c.component, `${c.supplied} / ${c.due}`])),
   }));
 }
@@ -460,6 +476,8 @@ async function planLines(a: SourceArgs): Promise<Row[]> {
         const t = today.get([String(head.mo ?? ""), p.part, cell.stage].join("\u0000"));
         out.push({
           ...head, part: p.part, partLabel: partLabelOf(plan, p.part), stage: cell.stage, stageShort: STAGE_SHORT[cell.stage] ?? cell.stage, cell: value, cellFormat: typeof value === "number" ? "int" : "text",
+          // the Plan Tracker's colour of the cell (#1086): done in full, started, not started, or the plan's own mark
+          cellState: mark ? "Mark" : typeof head.planned === "number" && head.planned > 0 && cell.done >= head.planned ? "Done" : cell.done > 0 ? "Started" : "Not started",
           madeDay: t?.madeDay ?? null, madeNight: t?.madeNight ?? null, today: (t?.madeDay ?? 0) + (t?.madeNight ?? 0) || null,
         });
       }
@@ -582,7 +600,7 @@ async function factPapers(a: SourceArgs): Promise<Row[]> {
 }
 
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
-  lines, shiftStages, shiftRun, unitsByDay, orders, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
+  lines, shiftStages, shiftRun, unitsByDay, orders, delayedBoms, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptAttendance, machineLog, records, mtrWeek, checks, quality,
   moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, requests, delays, targets,
   factStages, factParts, factPapers,

@@ -131,6 +131,9 @@ export interface TableBlock {
     group?: string;
     /** Several values, a group of columns each, in this order (#900: MO Items' Today and Done to date); `value` is the first. */
     values?: { field: string; label: string }[];
+    /** With `values`: each column value a group holding the values side by side (#1083: a component's Due / Late / QTY),
+     *  each value in its own field's format; else each value a group holding the column values. */
+    nest?: boolean;
     /** A Trend column after the values: Excel's own sparkline across each row's value cells (#999; the file only). */
     spark?: SparkSpec };
   /** A Total row: the sum of the named number columns (all number columns when true). */

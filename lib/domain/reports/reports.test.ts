@@ -440,3 +440,12 @@ describe("#999 drawing keys", () => {
     expect(specFor(c.spec, "screen").pages[0].sections[0].blocks.map((b) => b.kind)).toEqual(["text"]);
   });
 });
+
+describe("#1083: a pivot's values nested under each column value", () => {
+  it("puts each column value's values side by side, each in its own format", () => {
+    const b = { kind: "table", query: { source: "delayedBoms" }, columns: [{ field: "bom" }],
+      pivot: { rows: ["bom"], cols: "comp", value: "due", values: [{ field: "due", label: "Due" }, { field: "left", label: "QTY" }], nest: true } } as unknown as TableBlock;
+    const v = tableView(b, [{ bom: "12011", comp: "TN", due: "2026-12-01", left: 2 }, { bom: "12011", comp: "TC", due: null, left: null }], ctx, "t");
+    expect(v.columns.slice(1).map((c) => [c.group, c.label, c.format])).toEqual([["TN", "Due", "day"], ["TN", "QTY", "int"], ["TC", "Due", "day"], ["TC", "QTY", "int"]]);
+  });
+});
