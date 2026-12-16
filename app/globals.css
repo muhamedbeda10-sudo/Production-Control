@@ -501,6 +501,11 @@ main table thead th {
 main table thead th[data-col-move] { cursor: grab; }
 /* (a head with a fill of its own keeps it; the colour, not an image, so a band's hairline stays) */
 main table thead th[data-col-move]:not([class*="bg-"]):hover { background-color: color-mix(in srgb, var(--brand) 12%, var(--th-bg)); }
+/* a head's right edge widens or narrows its column, as in Excel (components/columnWidthEngine, #908) */
+table > thead th[data-col-edge] { cursor: col-resize; box-shadow: inset -2px 0 0 var(--brand); }
+html[data-col-resizing], html[data-col-resizing] * { cursor: col-resize !important; user-select: none !important; }
+/* a table with widths of its own: each column at its width, the text that does not fit cut with "…" */
+table[data-cw] > :is(thead, tbody, tfoot) > tr > :is(td, th) { overflow: hidden; text-overflow: ellipsis; }
 /* A header cell that carries a component's own wash (the Plan Tracker's
    Fab/Weld/SHB/Dlvd row) takes the page's ink, not the quiet grey the neutral
    headers use: grey on those washes falls to ~3:1, under the floor for 11px

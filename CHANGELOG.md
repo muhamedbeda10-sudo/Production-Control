@@ -4,15 +4,16 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 morning, Riyadh (dev `0d954d8`: the Log's Fix form picks from full sorted lists #904, Log › Machine output removed #910, a report pivot up to 24 row fields #900)
+## 2026-12-16 morning, Riyadh (dev `d5803ba`: the Log's Fix form picks from full sorted lists #904, Log › Machine output removed #910, a report pivot up to 24 row fields #900, column widths as in Excel #908)
 
 Deploy notes: no migration, no figure changed (screens and the report runner only).
 
-- Log › Recorded, a row's Fix (#904): every field is the app's one dropdown, sorted with its search box (no browser list): Part lists the row's BoM's parts (its parts map) first, then the rest of its line's; MO the open orders of the row's line first, each with its FG · BOM, and picking one fills its FG and BOM; FG, BOM, machine, stage, shift alike. A row fixed in the app is highlighted whole (warn tint) instead of the pencil mark. No figure changed.
+- Every table's columns widen and narrow as in Excel (#908, Beda 16-12): drag a head's right edge, double-click it (or the head's menu "Fit column width") to fit the column to its content, "Reset column widths" puts them back; a resized table keeps each column at its width with the text that does not fit cut with "…" (whole on hover), kept on the account per table (`tables:width:`, `lib/domain/columnWidths.ts`, `components/columnWidthEngine.ts`). Log › Recorded's Parts # no longer takes a 10rem floor.
 - Log › Machine output removed (#910, Beda 16-12: the Recorded rows hold it): its tab, page and screen; `/log/machines` opens Log › Recorded; the sums stay as the report source `machineOutput`. No figure changed.
-- Reports: a pivot takes up to 24 row fields (an old plan tab's order cells, #900 follow-up, PR 911).
+- Reports: a pivot takes up to 24 row fields (an old plan tab's order cells; #900, PR 911).
+- Log › Recorded, a row's Fix (#904): every field is the app's one dropdown, sorted with its search box (no browser list): Part lists the row's BoM's parts (its parts map) first, then the rest of its line's; MO the open orders of the row's line first, each with its FG · BOM, and picking one fills its FG and BOM; FG, BOM, machine, stage, shift alike. A row fixed in the app is highlighted whole (warn tint) instead of the pencil mark. No figure changed.
 
-## 2026-12-16 morning, 10:10 Riyadh (dev `5da5168`: Reports' old-file features #900, the open paper's rows highlighted #902, sidebar always open #901)
+## 2026-12-16 morning, 10:10 Riyadh (master `349dc0b`, dev `5da5168`: Reports' old-file features #900, the open paper's rows highlighted #902, sidebar always open #901)
 
 Deploy notes: no migration, no figure changed (number and screen locks green).
 
