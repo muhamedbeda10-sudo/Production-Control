@@ -64,8 +64,9 @@ export interface LibTableSpec {
   byModel?: boolean;
   /** The field of a column the screen picks the rows by (Routing: its plan line; Form codes: the form). */
   pickBy?: string;
-  /** The field holding a kept file ({ sha256, name, size } in the papers' store): the screen opens it (a form's PDF). */
-  file?: string;
+  /** The fields holding kept files ({ url, sha256, name, size } in the papers' store), each opened from the screen by its
+   *  label (a form's PDF and its Excel copy). */
+  files?: readonly { field: string; label: string }[];
   columns: readonly LibColumn[];
 }
 
@@ -77,7 +78,7 @@ export const MTR_PAIR_PARTS = ["HV", "LV"] as const;
 /** A Cut machine's work centre, as the shift log counts its stops (`machineWorkCentre`). */
 export const MACHINE_CENTRES = ["Cutting", "Bending", "Fins"] as const;
 /** A paper form's line: the app's three product lines (TR, LV, MB). */
-export const FORM_LINES = ["TR", "LV", "MB"] as const;
+export const FORM_LINES = ["TR", "LV", "MB", "All"] as const;
 /** A yes / no cell (`bool`), as it is written. */
 export const BOOL_CELLS = ["yes", "no"] as const;
 
@@ -152,9 +153,9 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     ],
   },
   // Setup › Forms (#1059, Beda 16-12): the printed papers and what each code on them counts as, the one map Hermes and
-  // Claude read papers by; a form's PDF is kept by the API card propose_form_file
+  // Claude read papers by; a form's PDF and Excel copy are kept by the API card propose_form_file
   {
-    id: "forms", title: "Forms", group: "forms", model: "PaperForm", key: null, unique: ["name"], order: "sortOrder", file: "file",
+    id: "forms", title: "Forms", group: "forms", model: "PaperForm", key: null, unique: ["name"], order: "sortOrder", files: [{ field: "file", label: "PDF" }, { field: "excel", label: "Excel" }],
     columns: [
       t("Form", "name", true), { ...t("Line", "line", true), oneOf: FORM_LINES }, { ...t("Department (attendance)", "dept.name"), ref: "depts" },
       { ...t("Stage (blank = by code)", "stage"), oneOf: RECORD_STAGES, blank: "" }, { ...t("Machines (as papers write them)", "machines"), blank: "" },

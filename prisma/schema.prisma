@@ -659,7 +659,7 @@ model LibRouting {
 model PaperForm {
   id        Int             @id @default(autoincrement())
   name      String          @unique
-  line      String // TR | LV | MB
+  line      String // TR | LV | MB | All (a paper of every line: the daily papers checklist)
   deptId    Int?
   dept      PlantDept?      @relation(fields: [deptId], references: [id], onDelete: SetNull)
   stage     String          @default("")
@@ -670,6 +670,8 @@ model PaperForm {
   note      String          @default("")
   /// The printable PDF: { url, sha256, name, size } in uploads/papers (null: none kept yet).
   file      Json?
+  /// The Excel copy, kept the same way (null: none kept yet).
+  excel     Json?
   sortOrder Int             @default(0)
   codes     PaperFormCode[]
   createdAt DateTime        @default(now())
