@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Production report (#1094, Beda 16-12): a pivot's `rowTotal` (a Total column per row, in Excel a SUM over the row: Machine Logs as tables, a machine's pieces over its items) and `mtrWeek.sentItems` (the items the MTR sent on the day for the plan row, with their pieces).
+
 ## 2026-12-16 afternoon 25, Riyadh (master `da31728`, dev `9e7d0ac`: paper files save under their own name #1088)
 
 Deploy notes: no migration. No figure changed.

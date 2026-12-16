@@ -162,7 +162,7 @@ export const REPORT_SOURCES = [
     about: "The TR weekly sheet in force on the day, from its first day to the day, per MO: what was due by the day (balance carried + oven days) against what the MTR supplied, per plan component (Core Frame, Top Cover, Tank, Cable Box as supplied / due), the gap (what is still missing, else what is over), the status (Not supplied, Short, On plan, More than planned, Early, Not in W..) and the days due. Empty without a weekly sheet.",
     columns: [c("week", "Week", "int"), c("weekLabel", "Week (words)"), c("soi", "SOI (project)"), c("mo", "MO"), c("bom", "BoM"), c("due", "Due", "int"), c("supplied", "Supplied", "int"),
       c("core", "Core Frame", "text", "supplied / due"), c("topCover", "Top Cover", "text", "supplied / due"), c("tank", "Tank", "text", "supplied / due"), c("cableBox", "Cable Box", "text", "supplied / due"),
-      c("gap", "Gap", "sign"), c("status", "Status"), c("dueIn", "Due in the week"), c("suppliedDay", "Sent on the day", "int", "pieces the MTR sent on the day itself for this MO (else its SOI + BoM)")],
+      c("gap", "Gap", "sign"), c("status", "Status"), c("dueIn", "Due in the week"), c("suppliedDay", "Sent on the day", "int", "pieces the MTR sent on the day itself for this MO (else its SOI + BoM)"), c("sentItems", "Items sent on the day", "text", "the items the MTR sent on the day for this MO with their pieces, e.g. Tank 3 · Top Cover 2")],
   },
   {
     id: "checks", title: "Checks of the day", grain: "day", takes: ["day", "shift"],
