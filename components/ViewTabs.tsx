@@ -6,8 +6,8 @@ import { NAV_ICON } from "@/components/NavBits";
 import { Segmented, type SegOption } from "@/components/primitives";
 import type { EntryFace } from "@/lib/domain/appNav";
 
-/** The switch between the screens of a menu entry that holds two (lib/domain/appNav ENTRY_FACES: the Log and
- *  Machine output, Closing's Waiting and Closed), at the start of the page's bar. Every screen the account sees is
+/** The switch between the screens of a menu entry that holds two (lib/domain/appNav ENTRY_FACES: Closing's
+ *  Waiting and Closed), at the start of the page's bar. Every screen the account sees is
  *  offered, the one on screen lit; with one left there is nothing to switch. `here`: the screen on view has tabs of its
  *  own (the Log's Production / Extra work): they stand in its place, so the page keeps ONE row of tabs (Beda 15-12). */
 export function ViewTabs({ faces, label, here }: {

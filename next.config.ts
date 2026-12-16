@@ -57,6 +57,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/consumables", destination: "/", permanent: true },
       { source: "/dashboards/consumables", destination: "/", permanent: true },
+      // Log › Machine output left the app 16-12 (#910): the Recorded rows hold it
+      { source: "/log/machines", destination: "/log", permanent: false },
       { source: "/dashboards/material", destination: "/tracker", permanent: false },
       // the dashboards were taken off to be built again: a bookmark to one not
       // rebuilt yet opens the app (the Closed dashboard is back at /dashboards/closeout)
