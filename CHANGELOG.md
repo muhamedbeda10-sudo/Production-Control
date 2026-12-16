@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon 20, Riyadh (dev `2b124a8`: Setup › Forms, paper forms + their code maps #1059, Excel copies + daily papers checklist #1069)
+
+Deploy notes: two migrations, expand only (`20270112230000_paper_forms`: tables `PaperForm` + `PaperFormCode`, seeded with 21 forms and 208 codes; `20270112233000_paper_form_excel`: column `excel`, line `All`, the checklist row). No figure changed. After the deploy: each form's PDF and Excel copy uploaded with `propose_form_file`.
+
 - Setup › **Forms** (#1059, Beda 16-12): every printed daily-output paper is a row (line, attendance department, stage, machines, rev, what its qty columns mean, its PDF to print / download) and its **Form codes** say what each code or legend number on it counts as (plan line, component, Parts #, stage, FG): the one map Hermes and Claude read papers by (`get_library_table forms` / `formCodes`, changed with `propose_library_change`, a form's PDF kept with the new card `propose_form_file`). Tables `PaperForm` + `PaperFormCode` (migration `20270112230000_paper_forms`, seeded with the 21 forms in use and their 208 codes; expand only). New forms (rev 1) for the shops that sent Excel / hand sheets: TX full welding, TX fin folding, TX angle line, USS / PSS panel welding, USS / PSS painting, LV busbar (`/mnt/project-files/forms/new-forms-1059/`). After the deploy: upload each form's PDF with `propose_form_file`.
 - Setup › Forms keeps each form's **Excel copy** beside its PDF (the Files column opens either; `propose_form_file` takes a PDF or an .xlsx, `get_library_table forms` gives `pdf` / `excel`), and the **Daily papers checklist** (line All): every paper to hand in each day, one per machine where the form is per machine, DAY + NIGHT ✓ and who handed it in (32 papers; `/mnt/project-files/forms/daily-checklist/`) (#1069, Beda 16-12). Migration `20270112233000_paper_form_excel` (column `excel`, line `All`, the checklist row; expand only). After the deploy: upload each form's PDF and Excel copy.
 
