@@ -24,7 +24,7 @@ const form = (f: Record<string, string>) => {
   for (const [k, v] of Object.entries(f)) fd.set(k, v);
   return fd;
 };
-const stop = (o: Record<string, string> = {}) => form({ date: "2026-10-12", machineId: "3", hours: "1.5", reasonCode: "MECH", ...o });
+const stop = (o: Record<string, string> = {}) => form({ date: "2026-10-12", machineId: "3", hours: "1.5", shift: "Day", reasonCode: "MECH", ...o });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -41,7 +41,7 @@ describe("addDowntime", () => {
   it("records the stop under the department's shift-log permission", async () => {
     expect(await addDowntime(stop({ reason: " belt " }))).toEqual({ ok: true, data: { id: 9, hours: 1.5 } });
     expect(h.requirePerm).toHaveBeenCalledWith("shifts.cut");
-    expect(h.prisma.machineDowntime.create).toHaveBeenCalledWith({ data: { date: new Date("2026-10-12T00:00:00.000Z"), machineId: 3, hours: 1.5, reasonCode: "MECH", reason: "belt", recordedBy: "Sara", recordingId: null } });
+    expect(h.prisma.machineDowntime.create).toHaveBeenCalledWith({ data: { date: new Date("2026-10-12T00:00:00.000Z"), machineId: 3, hours: 1.5, startTime: null, endTime: null, endsNextDay: false, isOpen: false, endDate: null, shift: "Day", reasonCode: "MECH", reason: "belt", recordedBy: "Sara", recordingId: null } });
   });
 
   it("keeps the hours to the quarter hour, and refuses a day after the factory's today", async () => {
@@ -85,7 +85,8 @@ describe("updateDowntime", () => {
   it("edits the original day and machine without counting the old hours twice", async () => {
     expect(await updateDowntime(edit())).toEqual({ ok: true, data: { id: 9, hours: 2 } });
     expect(h.prisma.machineDowntime.aggregate).toHaveBeenCalledWith({ where: { date: new Date("2026-10-05T00:00:00Z"), machineId: 3, id: { not: 9 } }, _sum: { hours: true } });
-    expect(h.prisma.machineDowntime.updateMany.mock.calls[0][0].data).toEqual({ hours: 2, reasonCode: "ELEC", reason: "motor", recordedBy: "Sara" });
+    // a duration with no clock time (Beda 16-12) keeps no clock fields
+    expect(h.prisma.machineDowntime.updateMany.mock.calls[0][0].data).toEqual({ hours: 2, startTime: null, endTime: null, endsNextDay: false, isOpen: false, endDate: null, shift: null, reasonCode: "ELEC", reason: "motor", recordedBy: "Sara" });
   });
   it("rejects stale editor data, forbidden departments and totals exceeding a day", async () => {
     expect((await updateDowntime(edit({ before: JSON.stringify({ ...before, hours: 0.5 }) }))).ok).toBe(false);
@@ -95,6 +96,10 @@ describe("updateDowntime", () => {
     h.prisma.machineDowntime.aggregate.mockResolvedValue({ _sum: { hours: 23 } });
     expect((await updateDowntime(edit())).ok).toBe(false);
     expect(h.prisma.machineDowntime.updateMany).not.toHaveBeenCalled();
+  });
+  it("records a stop with no clock time only with its shift (Beda 16-12)", async () => {
+    expect(await addDowntime(stop({ shift: "" }))).toMatchObject({ ok: false, error: expect.stringContaining("needs its shift") });
+    expect(await addDowntime(stop({ shift: "Evening" }))).toMatchObject({ ok: false, error: expect.stringContaining("Day or Night") });
   });
   it("keeps a legacy imported duration exact when only its cause or note changes", async () => {
     h.prisma.machineDowntime.findUnique.mockResolvedValue({ id: 9, date: new Date("2026-10-05T00:00:00Z"), machineId: 3, ...before, hours: 1.42 });

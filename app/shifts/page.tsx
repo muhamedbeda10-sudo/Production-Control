@@ -131,7 +131,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
                 : rec && typed && canType
                   ? <AttendanceTyping key={`${day}|${rec}`} at={typed.at} groups={engGroups} dayISO={day} shift={rec} hrs={shiftHours} editable={rec ? typable.filter((d) => !(attSrc.sources[attSourceKey(rec, d)] ?? []).some((x) => x.recording !== null)) : typable}
                       prefill={Object.fromEntries(engGroups.flatMap((g) => g.rows).flatMap((r) => { const f = typed.rows[`${rec.toLowerCase()}|${r.dept.trim().toLowerCase()}`]; return f ? [[r.dept, f]] : []; }))} sources={sources} />
-                  : <AttendanceLog search rows={dayAtt} hrs={shiftHours} canFix={userCan(me, "papers.fix")} empty="No attendance recorded on this day."
+                  : <AttendanceLog rows={dayAtt} hrs={shiftHours} canFix={userCan(me, "papers.fix")} empty="No attendance recorded on this day."
                       addTo={userCan(me, "papers.record") ? { day, depts: engGroups.flatMap((g) => g.rows.map((r) => r.dept)) } : undefined} />}
             {!engError && rec && noProd && <NoProductionTicks key={`${day}|${rec}`} dayISO={day} shift={rec} rows={noProd} editable={noProd.filter((r) => canTypeAtt(me, r.dept)).map((r) => r.dept)} />}
           </div>

@@ -163,6 +163,8 @@ model MachineDowntime {
   startTime    String?   @db.VarChar(5)
   endTime      String?   @db.VarChar(5)
   endsNextDay  Boolean   @default(false)
+  // The shift of a stop the paper gives no clock time for (Beda 16-12: duration, reason, day and shift); Day | Night
+  shift        String?   @db.VarChar(5)
   // Open incidents have no end and hours=0 in storage. Readers calculate elapsed time as of now.
   // An explicit closing date supports repairs spanning multiple days; old records keep their booking.
   isOpen       Boolean   @default(false)
