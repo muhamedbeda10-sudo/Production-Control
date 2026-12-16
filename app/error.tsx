@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { ErrorState } from "@/components/DataTable";
+import { ErrorState } from "@/components/ErrorState";
 import { isStaleDeployError, reloadForNewBuild } from "@/lib/domain/staleDeploy";
 
 // When a page fails to load: say so plainly, keep the navigation, offer the

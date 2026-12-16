@@ -34,6 +34,9 @@ export const FILL_BESIDE = "data-fill-beside";
 function bottomOf(el: Element): number {
   // fixed windows (the assistant, the inbox) and hidden blocks have no offsetParent
   if (!(el instanceof HTMLElement) || el.offsetParent === null || el.hasAttribute(FILL_BESIDE)) return -Infinity;
+  // a block out of the flow (a screen reader's live line, sr-only) carries nothing under the table (Beda 16-12: the Log's
+  // table stopped 130 px short of the window's foot)
+  if (getComputedStyle(el).position === "absolute") return -Infinity;
   if (!el.querySelector(`[${FILL_BESIDE}]`)) return el.getBoundingClientRect().bottom;
   return Math.max(-Infinity, ...[...el.children].map(bottomOf));
 }

@@ -65,3 +65,40 @@ export function typedOfPaste(text: string, date: string, firstKey: number): Type
     return r;
   }).filter((r) => !typedEmpty(r) || r.stage);
 }
+
+/** An attendance row being typed on Log › Attendance (Beda 16-12: rows added as on Production): its shift, department
+ *  and the paper's six figures; `key` keeps it while it is typed. */
+export interface AttTyped { key: number; shift: string; dept: string; present: number | null; absent: number | null; vacation: number | null; rental: number | null; overtime: number | null; leadman: number | null }
+export const ATT_TYPED_FIGURES = ["present", "absent", "vacation", "rental", "overtime", "leadman"] as const;
+type AttTypedField = Exclude<keyof AttTyped, "key">;
+const ATT_PASTE_ORDER: readonly AttTypedField[] = ["shift", "dept", ...ATT_TYPED_FIGURES];
+const ATT_HEADS: Record<string, AttTypedField> = {
+  shift: "shift", department: "dept", dept: "dept", present: "present", absent: "absent", vacation: "vacation", rental: "rental", overtime: "overtime", ot: "overtime", leadman: "leadman",
+};
+
+/** A new attendance row taking the shift of the row before it. */
+export const blankAttTyped = (key: number, like?: Partial<AttTyped>): AttTyped => ({
+  key, shift: like?.shift ?? "", dept: like?.dept ?? "", present: null, absent: null, vacation: null, rental: null, overtime: null, leadman: null,
+});
+/** No figure typed in it. */
+export const attTypedEmpty = (r: AttTyped) => ATT_TYPED_FIGURES.every((k) => r[k] === null);
+
+/** The attendance rows of a paste from Excel (tab-separated): by its heads when it has them, else Shift, Department,
+ *  Present, Absent, Vacation, Rental, Overtime, Leadman. */
+export function attTypedOfPaste(text: string, firstKey: number): AttTyped[] {
+  const lines = text.replace(/\r/g, "").split("\n").filter((l) => l.trim() !== "").map((l) => l.split("\t"));
+  if (!lines.length) return [];
+  const heads = lines[0].map((s) => ATT_HEADS[s.trim().toLowerCase()]);
+  const named = heads.filter(Boolean).length >= 2;
+  const fields = named ? heads : ATT_PASTE_ORDER;
+  return (named ? lines.slice(1) : lines).map((cells, i) => {
+    const r = blankAttTyped(firstKey + i);
+    cells.forEach((c, k) => {
+      const f = fields[k], v = c.trim();
+      if (!f) return;
+      if (f === "shift" || f === "dept") r[f] = v;
+      else r[f] = qtyOf(v);
+    });
+    return r;
+  }).filter((r) => r.dept || !attTypedEmpty(r));
+}

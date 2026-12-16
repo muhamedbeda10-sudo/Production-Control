@@ -134,3 +134,25 @@ export function PaperRow({ recordings, className, children }: { recordings: read
   const on = shown !== null && recordings.includes(shown);
   return <tr className={[className, on && "paper-shown"].filter(Boolean).join(" ") || undefined}>{children}</tr>;
 }
+
+/** With a paper open, a Log table shows only that paper's rows (Beda 16-12: the paper's rows on screen, never under
+ *  other rows), and its Total row offers every row back; another paper opened shows its own again. */
+export function usePaperOnly<T>(all: readonly T[], recOf: (r: T) => number | null | undefined) {
+  const open = useShownPaper();
+  // the rows narrow a moment after the paper opens: a double click on a row (its first click opens the paper) lands on
+  // the row it started on, not on the row that moved under the pointer
+  const [shown, setShown] = useState(open);
+  useEffect(() => {
+    if (open === shown) return;
+    const t = window.setTimeout(() => setShown(open), open === null ? 0 : 450);
+    return () => window.clearTimeout(t);
+  }, [open, shown]);
+  const [every, setEvery] = useState<number | null>(null);
+  const has = shown !== null && all.some((r) => recOf(r) === shown) && all.some((r) => recOf(r) !== shown);
+  const only = has && every !== shown;
+  const rows = only ? all.filter((r) => recOf(r) === shown) : all;
+  const toggle = has
+    ? <button type="button" className="btn btn-ghost btn-sm ms-2" data-own-click="" onClick={() => setEvery(only ? shown : null)}>{only ? `Show all ${all.length} rows` : "Only this paper's rows"}</button>
+    : null;
+  return { rows, only, toggle };
+}

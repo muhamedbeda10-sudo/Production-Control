@@ -30,6 +30,8 @@ export interface DowntimeRowDTO {
   dayHours?: number;
   /** The recording of the paper the stop was read from (#969): a click on the row opens it (#977). */
   recording?: number | null;
+  /** A stop with no clock time (Beda 16-12): its shift, Day | Night. */
+  shift?: string | null;
 }
 
 export interface DowntimeMachine {
@@ -61,7 +63,7 @@ export async function getDowntimeDay(dateISO: string): Promise<DowntimeDay> {
       centre: r.machine ? machineWorkCentre(r.machine.dept, r.machine.center) : r.customCentre && isWorkCentre(r.customCentre) ? r.customCentre : null,
       hours: elapsedStopHours(r, now), storedHours: r.hours, dayHours: downtimeHoursInRange(r, dateISO, dateISO, now), reasonCode: r.reasonCode, reason: r.reason, recordedBy: r.recordedBy,
       startTime: r.startTime, endTime: r.endTime, endsNextDay: r.endsNextDay,
-      isOpen: r.isOpen, dateISO: toISODate(r.date), endDateISO: r.endDate ? toISODate(r.endDate) : null, recording: r.recordingId,
+      isOpen: r.isOpen, dateISO: toISODate(r.date), endDateISO: r.endDate ? toISODate(r.endDate) : null, recording: r.recordingId, shift: r.shift,
     })),
     machines: machines.map((m) => ({ id: m.id, name: m.name, dept: m.dept, centre: machineWorkCentre(m.dept, m.center) })),
   };

@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { Inter } from "next/font/google";
-import { ErrorState } from "@/components/DataTable";
+import { ErrorState } from "@/components/ErrorState";
 import { THEME_INIT_SCRIPT } from "@/components/themeInit";
 import { isStaleDeployError, reloadForNewBuild } from "@/lib/domain/staleDeploy";
 import "./globals.css";

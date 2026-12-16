@@ -4,7 +4,7 @@ import type { Calc } from "@/lib/domain/reports/sources";
 import { exportCol } from "@/lib/domain/exportCol";
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { AlertTriangle, Inbox, Maximize2, Minimize2, MoreHorizontal, RotateCw, SearchX } from "lucide-react";
+import { Inbox, Maximize2, Minimize2, MoreHorizontal, SearchX } from "lucide-react";
 import { EmptyState } from "@/components/primitives";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { Tooltip } from "@/components/Tooltip";
@@ -315,21 +315,7 @@ export function EmptyRow({ span, children }: { span: number; children: ReactNode
 
 export { TableSkeleton } from "@/components/TableSkeleton";
 
-/** Something failed: say so plainly and offer the retry. */
-export function ErrorState({ title = "This page could not load", detail, onRetry }: { title?: string; detail?: ReactNode; onRetry?: () => void }) {
-  return (
-    <div className="dt-state" role="alert">
-      <AlertTriangle size={22} className="text-bad-fg" aria-hidden />
-      <p className="font-semibold">{title}</p>
-      {detail && <p className="text-sm text-muted max-w-xl">{detail}</p>}
-      {onRetry && (
-        <button type="button" className="btn btn-sm btn-secondary mt-1" onClick={onRetry}>
-          <RotateCw size={14} aria-hidden />Try again
-        </button>
-      )}
-    </div>
-  );
-}
+export { ErrorState } from "@/components/ErrorState";
 
 // ---- a long list, a page at a time ----
 

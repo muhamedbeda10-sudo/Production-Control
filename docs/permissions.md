@@ -33,7 +33,7 @@
 | `closeout.write` | Change Closing rows: the ERP MO typed, the status, a note (the rows' line Closing key; the API's propose_closing_rows) | `/closeout` | none | TR, LV, MB |
 | `closeout.read` | Read Closing: the orders' closing status and notes (the assistant's closing reads) | `/closeout` | none | TR, LV, MB |
 | `shifts.noProduction` | Tick or untick a department shift's No production on Shifts (the department's attendance right; the API's propose_no_production) | `/shifts` | none | TR, LV, MB |
-| `shifts.stops` | Record or end a machine stop on Shifts (the department's shift key; the API's propose_machine_stop / propose_stop_end) | `/shifts` | none | TR, LV, MB |
+| `shifts.stops` | Record, end, fix or delete a machine stop on Shifts (the department's shift key; the API's propose_machine_stop / propose_stop_end / propose_stop_fix / propose_stop_delete) | `/shifts` | none | TR, LV, MB |
 | `shifts.read` | Read Shifts: the attendance and the machines' stops (the assistant's shift reads) | `/shifts` | none | TR, LV, MB |
 | `report.read` | Read the reports (Reports: the Dashboard and every report, their Excel and PDF; the API's get_reports, run_report) | `/reports` | none | TR, LV, MB |
 | `report.delays` | Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table | `/reports` | `report.delays` | TR, LV, MB |

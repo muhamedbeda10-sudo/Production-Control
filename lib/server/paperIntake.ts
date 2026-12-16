@@ -210,11 +210,14 @@ export async function reviewTypedRows(log: LogDraft[], user: User): Promise<Type
  *  saved only with its tick (`anyway`, by row), joined to the open paper's recording when one is open (`into`). */
 /** An attendance row typed on Log › Attendance for the paper open there (Beda 16-12): recorded as that paper's own row
  *  (`into`), through the same intake as a paper's rows; the department shift is the sum of its papers' rows (ADR 0120). */
-export async function addPaperAttendance(row: { date: string; shift: string; dept: string; fix: AttFix }, recording: number, user: User) {
-  const issue = attFixIssue(row.fix);
-  if (issue) throw new UserError(`The attendance: ${issue}.`);
-  const draft = attDraftOf({ ...row.fix, date: row.date, shift: row.shift, dept: row.dept, sure: true, file: -1 });
-  return recordPaperRows({ log: [], att: [draft], files: [] }, user, { source: TYPED_ON_LOG, into: recording });
+export async function addPaperAttendance(rows: readonly { date: string; shift: string; dept: string; fix: AttFix }[], recording: number | null, user: User) {
+  rows.forEach((row, i) => {
+    const issue = attFixIssue(row.fix);
+    if (issue) throw new UserError(`Row ${i + 1}, ${row.dept || "no department"}: ${issue}.`);
+    if (!row.dept.trim()) throw new UserError(`Row ${i + 1}: pick its department.`);
+  });
+  const att = rows.map((row) => attDraftOf({ ...row.fix, date: row.date, shift: row.shift, dept: row.dept, sure: true, file: -1 }));
+  return recordPaperRows({ log: [], att, files: [] }, user, { source: TYPED_ON_LOG, into: recording });
 }
 
 export async function recordTypedRows(log: LogDraft[], anyway: readonly number[], at: number | null, into: number | null, user: User) {

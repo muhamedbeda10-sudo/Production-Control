@@ -50,7 +50,7 @@ describe("the tools' manifest", () => {
       "propose_closing_rows", "propose_colour_limits", "propose_delay_note",
       "propose_library_change", "propose_log_change", "propose_machine_stop",
       "propose_no_production", "propose_paper_turn", "propose_parts_map_change", "propose_plan_file", "propose_plan_order",
-      "propose_record_papers", "propose_recording_paper", "propose_report", "propose_report_remove", "propose_request", "propose_shift_hours", "propose_stop_end", "propose_table_layout", "propose_table_view", "propose_weekly_plan",
+      "propose_record_papers", "propose_recording_paper", "propose_report", "propose_report_remove", "propose_request", "propose_shift_hours", "propose_stop_delete", "propose_stop_end", "propose_stop_fix", "propose_table_layout", "propose_table_view", "propose_weekly_plan",
     ]);
     for (const t of proposals) {
       expect(t.name, t.name).toMatch(/^propose_/);
@@ -65,7 +65,7 @@ describe("the tools' manifest", () => {
     const access = Object.fromEntries(AI_TOOLS.map((t) => [t.name, t.access]));
     expect(access).toMatchObject({
       propose_no_production: "shifts.noProduction", propose_delay_note: "report.delays", propose_machine_stop: "shifts.stops",
-      propose_stop_end: "shifts.stops", propose_closing_rows: "closeout.write", get_machine_stops: "shifts.read",
+      propose_stop_end: "shifts.stops", propose_stop_fix: "shifts.stops", propose_stop_delete: "shifts.stops", propose_closing_rows: "closeout.write", get_machine_stops: "shifts.read",
     });
   });
   it("keeps the always-loaded tools few — the core", () => {

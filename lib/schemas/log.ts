@@ -60,9 +60,9 @@ export const saveTypedSchema = z.object({
   into: z.number().int().positive().nullable().optional().transform((v) => v ?? null),
 });
 
-/** An attendance row added to the paper open beside the Log (Beda 16-12: what the reader missed, added on its tab). */
+/** Attendance rows typed on Log › Attendance as in Excel (Beda 16-12): into the paper open beside them (what the reader
+ *  missed), else one typed recording of their own. */
 export const addPaperAttSchema = z.object({
-  recording: z.number().int().positive(),
-  date: text(10), shift: text(10), dept: text(120),
-  fix: attFix,
+  recording: z.number().int().positive().nullable(),
+  rows: z.array(z.object({ date: text(10), shift: text(10), dept: text(120), fix: attFix })).min(1).max(100),
 });
