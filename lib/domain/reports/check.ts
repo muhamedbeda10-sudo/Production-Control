@@ -5,7 +5,7 @@
 
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { CHART_FORMS } from "./charts";
-import { LOOK_FONTS, LOOK_RANGES } from "./look";
+import { EXCEL_ALIGNS, EXCEL_GRIDS, EXCEL_HEADS, EXCEL_ZEROS, LOOK_COLORS, LOOK_FONTS, LOOK_RANGES } from "./look";
 import { badParams, isLinkTarget, LINK_TARGETS } from "./links";
 import { specFor } from "./output";
 import { sourceOf } from "./sources";
@@ -648,11 +648,15 @@ export function checkReportSpec(raw: unknown): CheckResult {
     if (v.excel === undefined) return undefined;
     if (!isObj(v.excel)) { err("look.excel", "must be an object"); return undefined; }
     const x = v.excel, at = "look.excel", out: NonNullable<ReportLook["excel"]> = {};
-    unknownKeys(x, at, ["font", ...Object.keys(LOOK_RANGES), "brand", "brandDark", "headInk", "band", "zebra", "series", "lines", "bands"]);
+    unknownKeys(x, at, ["font", ...Object.keys(LOOK_RANGES), ...LOOK_COLORS, "series", "lines", "bands", "grid", "heads", "zero", "titleAlign"]);
     const font = oneOf(x.font, LOOK_FONTS, `${at}.font`); if (font) out.font = font;
-    if (bool(x.bands, `${at}.bands`)) out.bands = true;
+    if (typeof x.bands === "boolean") out.bands = x.bands; else bool(x.bands, `${at}.bands`);
+    const grid = oneOf(x.grid, EXCEL_GRIDS, `${at}.grid`); if (grid) out.grid = grid;
+    const heads = oneOf(x.heads, EXCEL_HEADS, `${at}.heads`); if (heads) out.heads = heads;
+    const zero = oneOf(x.zero, EXCEL_ZEROS, `${at}.zero`); if (zero) out.zero = zero;
+    const titleAlign = oneOf(x.titleAlign, EXCEL_ALIGNS, `${at}.titleAlign`); if (titleAlign) out.titleAlign = titleAlign;
     for (const [k, [lo, hi]] of Object.entries(LOOK_RANGES) as [keyof typeof LOOK_RANGES, readonly [number, number]][]) { const n = int(x[k], `${at}.${k}`, lo, hi); if (n !== undefined) out[k] = n; }
-    for (const k of ["brand", "brandDark", "headInk", "band", "zebra"] as const) { const c = hex(x[k], `${at}.${k}`); if (c) out[k] = c; }
+    for (const k of LOOK_COLORS) { const c = hex(x[k], `${at}.${k}`); if (c) out[k] = c; }
     const series = list(x.series, `${at}.series`, 6).flatMap((c, i) => hex(c, `${at}.series[${i}]`) ?? []); if (series.length) out.series = series;
     if (x.lines !== undefined) {
       if (!isObj(x.lines)) err(`${at}.lines`, "must be {TR?, LV?, MB?}");

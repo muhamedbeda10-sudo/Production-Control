@@ -38,8 +38,11 @@ describe.each([
     expect(names).toEqual(["Plan"]);
     const ws = wb.getWorksheet("Plan")!;
     expect(ws.getRow(1).values).toEqual([undefined, "MO", "Qty", "Rate", "Note"]);
-    expect(ws.getCell("A1").fill).toMatchObject({ fgColor: { argb: argb(SHEET_THEMES.green.header) } });
-    expect(ws.getCell("A1").font).toMatchObject({ bold: true });
+    // a light head (#1103): the theme's light fill, its rule under it; a hairline under each body row
+    expect(ws.getCell("A1").fill).toMatchObject({ fgColor: { argb: argb(SHEET_THEMES.green.light) } });
+    expect(ws.getCell("A1").border?.bottom).toMatchObject({ style: "medium", color: { argb: argb(SHEET_THEMES.green.header) } });
+    expect(ws.getCell("A1").font).toMatchObject({ bold: true, name: "Poppins" });
+    expect(ws.getCell("A2").border).toEqual({ bottom: { style: "thin", color: { argb: "FFD3E2D9" } } });
     // a column of numbers is headed on the right, a text one on the left
     expect([ws.getCell("B1").alignment?.horizontal, ws.getCell("A1").alignment?.horizontal]).toEqual(["right", "left"]);
     // a text that looks like a formula stays a text
@@ -69,7 +72,7 @@ describe.each([
     expect([ws.getCell("A1").value, ws.getCell("A2").value, ws.getCell("A3").value]).toEqual(["HR nested", "October", null]);
     expect(ws.getCell("A1").isMerged && ws.getCell("D1").isMerged).toBe(true);
     expect(ws.getRow(4).values).toEqual([undefined, "MO", "Qty", "Rate", "Note"]);
-    expect(ws.getCell("A4").fill).toMatchObject({ fgColor: { argb: argb(SHEET_THEMES.blue.header) } });
+    expect(ws.getCell("A4").fill).toMatchObject({ fgColor: { argb: argb(SHEET_THEMES.blue.light) } });
     expect(ws.views[0]).toMatchObject({ ySplit: 4, xSplit: 1 });
     expect(ws.autoFilter).toBe("A4:D6");
     expect(ws.getCell("A5").font).toMatchObject({ bold: true });

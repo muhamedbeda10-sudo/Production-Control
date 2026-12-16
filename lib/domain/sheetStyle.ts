@@ -10,13 +10,14 @@
 
 import { columnResolver, columnsOf, isTotalRow, type LayoutRow } from "./sheetLayout";
 import { lookColumnOf, type SheetLook } from "./sheetLook";
+import { EXCEL_THEME as THEME } from "./excelTheme";
 
 /** A colour as Excel takes it (ARGB). The colours below are the app's tokens
  *  (app/globals.css), light theme — a workbook has no dark one. */
 export const argb = (hex: string) => `FF${hex.replace("#", "").toUpperCase()}`;
 
 export const SHEET_THEMES = {
-  green: { header: "#1a8150", light: "#e4f2ea", ink: "#136041" }, // --brand, --brand-light, --brand-dark
+  green: { header: `#${THEME.brand}`, light: `#${THEME.band}`, ink: `#${THEME.brandDark}` }, // the app's one Excel theme (#1103)
   blue: { header: "#2a78d6", light: "#e3eefb", ink: "#1d5aa6" }, // --viz-2
   purple: { header: "#4a3aa7", light: "#ebe8f7", ink: "#3a2d86" }, // --viz-4
   orange: { header: "#b4521f", light: "#fdeadf", ink: "#8a3d16" }, // --viz-3 (#eb6834) darkened for white text
@@ -33,8 +34,8 @@ export const MARK_COLORS = {
   gray: { fill: "#eceef2", ink: "#2b3340" }, // --surface-3
 } as const;
 
-/** The banded rows' fill and the title's muted line — --surface-2, --muted. */
-export const BAND_FILL = "#f6f7f9";
+/** The banded rows' fill (the Excel theme's zebra, #1103) and the title's muted line (--muted). */
+export const BAND_FILL = `#${THEME.zebra}`;
 export const MUTED_INK = "#566170";
 export const WHITE = "#ffffff";
 /** A colour scale's ends and middle — Excel's own red, yellow, green. */

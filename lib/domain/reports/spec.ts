@@ -331,6 +331,9 @@ export interface ReportLook {
     rowHeight: number; headHeight: number; wrapAt: number; series: string[];
     /** The title and each section's heading as a dark band, white words (#900: the old report file's look). */
     bands: boolean;
+    /** The one Excel theme's framing (#1103, lib/domain/reports/look.ts). */
+    grid: import("./look").ExcelGrid; rule: string; heads: import("./look").ExcelHeads; accent: string; card: string; total: string;
+    zero: import("./look").ExcelZero; titleAlign: import("./look").ExcelAlign;
   }> & { lines?: Partial<Record<ProductLine, string>> };
 }
 

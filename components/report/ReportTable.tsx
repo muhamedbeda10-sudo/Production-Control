@@ -9,7 +9,7 @@ import { EmptyRow, MoreRows, SheetButton, TableEmpty, TableFrame, useRowLimit, u
 import type { SheetCols } from "@/lib/domain/sheet";
 import type { Cell, ColumnView, TableRow, TableView } from "@/lib/domain/reports/run";
 import { totalOf } from "@/lib/domain/reports/total";
-import { CellBody, markStyle, toneClass } from "./ReportCell";
+import { CellBody, cellWords, markStyle, toneClass } from "./ReportCell";
 import { DelayNoteModal, type NoteRow } from "./DelayNoteModal";
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -65,7 +65,7 @@ export function ReportTable({ view, day, canNote }: { view: TableView; day: stri
     return (
       <tr key={i} className={view.band && (r.g ?? 0) % 2 === 1 ? "report-band" : undefined}>
         {r.cells.map((c, k) => (
-          <td key={k} className={`${toneClass(c.n)} ${cols[k].numeric ? "tabnum" : "text-xs"}`} style={markStyle(c.x, cols[k])}>
+          <td key={k} className={`${toneClass(c.n)} ${cols[k].numeric ? "tabnum" : "text-xs"}`} style={markStyle(c.x, cols[k])} data-kind={c.v === 0 ? "num" : undefined}>
             <CellBody c={c} meter={cols[k].meter} col={cols[k]} />
           </td>
         ))}
@@ -88,7 +88,7 @@ export function ReportTable({ view, day, canNote }: { view: TableView; day: stri
       )}
       <Note msg={msg} />
       <TableFrame card enlarge={false} sheet={sheet}>
-        <table className={`erp-table grid-lines report-table w-full border-collapse ${view.density === "compact" ? "report-compact" : ""}`}>
+        <table className={`erp-table report-table w-full border-collapse ${view.density === "compact" ? "report-compact" : ""}`}>
           <caption className="sr-only">{view.title ?? "Report table"}</caption>
           <thead>
             {heads && (
@@ -117,14 +117,14 @@ export function ReportTable({ view, day, canNote }: { view: TableView; day: stri
                       {g.label} <span className="text-muted font-normal">({counts[n]})</span>
                     </button>
                   </th>
-                  {groupTotal(n)?.slice(1).map((c, k) => <td key={k} className="tabnum">{c.t}</td>)}
+                  {groupTotal(n)?.slice(1).map((c, k) => <td key={k} className="tabnum" data-kind={c.v === 0 ? "num" : undefined}>{cellWords(c)}</td>)}
                   {groupTotal(n) && noting && <td />}
                 </tr>
                 {open[n] && limit.shown.filter((r) => r.g === n).map(row)}
               </Fragment>
             )) : limit.shown.map(row)}
             {total && limit.shown.length === visible.length && (
-              <tr className="font-bold bg-surface-2">{total.map((c, k) => <td key={k} className="tabnum">{c.t}</td>)}{noting && <td />}</tr>
+              <tr className="report-total font-bold">{total.map((c, k) => <td key={k} className="tabnum" data-kind={c.v === 0 ? "num" : undefined}>{cellWords(c)}</td>)}{noting && <td />}</tr>
             )}
           </tbody>
         </table>
