@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon 7, Riyadh (dev `2e2b134`: Requests #998)
+
 Deploy notes: one migration (`20270112190000_requests`: a new table `Request`, nothing dropped). No figure changed.
 
 - Drawing in the Excel file (#999, Beda 16-12): a report definition can draw Excel's own shapes and text boxes (banners, KPI cards, buttons that open a sheet, arrows), give a column its own fill / font / border, colour a column's Top / Bottom N, add a Trend column of Excel sparklines to a pivot and size a chart; all by the API, no release. Charts now also land on a sheet whose name holds an apostrophe.
