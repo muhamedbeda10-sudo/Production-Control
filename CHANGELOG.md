@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon 9, Riyadh (master `8f16e37`, dev `8c7389b`: one Log #1003)
+
+Deploy notes: no migration. No figure changed (the Log's tabs, review marks and columns read the engine's rows as they are).
+
 - One Log (#1003, ADR 0122, Beda 16-12): one menu entry, the tabs Production | Attendance | Stops (the extra work among the production rows, marked "Extra"), each with its count (a paper's own when one is open, an empty tab dimmed); Ctrl + ← → between the tabs, Shift + ← → the day before / after; the day, search, line, shift and open paper go along. A "No paper yet" line names the departments' shifts the day still misses (click = that shift). Production gains a Counted? column (counted / over plan / extra / not counted / voided, why on hover) and a Paper column; the Show filter "Paper not reviewed" and the row menu's "Mark its paper reviewed"; one search over every column on each tab; the Excel icon exports the rows shown; a stop's History. Rows far above their machine's usual for the part are flagged "Unusual quantity" (lib/tracking/logReview.ts `unusualQtyOf`); a TR row whose MO is not on the week's plan says "off the week plan". "Day reviewed" marks every paper of the day reviewed; a later change on a reviewed paper needs its reason (checked by the server, kept in Change history).
 
 ## 2026-12-16 afternoon 8, Riyadh (master `1226dd9`, dev `a0bf274`: delays as a record #1006, drawing in the Excel file #999)
