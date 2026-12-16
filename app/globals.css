@@ -1468,6 +1468,9 @@ main select.ctl, .top-slot select.ctl, .top-actions select.ctl { padding-right: 
 main .hs-search, .top-slot .hs-search, .hs-search { height: 30px; width: 100%; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-body); flex: none; }
 .hs-none { padding: 6px 10px; color: var(--muted); font-size: var(--fs-body); }
 .hs-option.hs-multi { display: flex; align-items: center; gap: 8px; }
+.hs-option:has(> .hs-hint) { display: flex; align-items: baseline; gap: 12px; }
+.hs-hint { margin-inline-start: auto; color: var(--muted); font-size: var(--fs-label); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.hs-label { flex: none; }
 .hs-tick { flex: none; width: 14px; height: 14px; border: 1.5px solid var(--border-strong); border-radius: 3px; background: var(--surface); }
 .hs-tick-on { background: var(--brand); border-color: var(--brand); box-shadow: inset 0 0 0 2px var(--surface); }
 .hs-option { padding: 6px 10px; border-radius: var(--r-sm); font-size: var(--fs-body); white-space: nowrap; cursor: pointer; text-align: start; }
@@ -2665,6 +2668,9 @@ button.log-file:hover > span { text-decoration: underline; }
 .paper-dock-body .paper-image, .paper-dock-body .paper-frame { flex: 1 1 0; min-height: 12rem; height: auto; }
 .paper-dock-body .paper-sheet { max-height: none; }
 /* the rows of the paper shown */
+/* a row fixed in the app (#904): the whole row in the warn tint, its bar at the start; the open paper's rows win */
+.log-table tr.log-edited > td:first-child { box-shadow: inset 3px 0 0 var(--warn-fg); }
+.log-table tr.log-edited > td { background: color-mix(in srgb, var(--warn-bg) 75%, transparent); }
 .log-table tr.log-paper-shown > td { background: color-mix(in srgb, var(--brand) 16%, var(--surface)); box-shadow: inset 0 1px 0 var(--brand), inset 0 -1px 0 var(--brand); font-weight: 600; }
 .log-table tr.log-paper-shown > td:first-child { box-shadow: inset 5px 0 0 var(--brand), inset 0 1px 0 var(--brand), inset 0 -1px 0 var(--brand); }
 .log-table tr.log-paper-shown > td:last-child { box-shadow: inset -1px 0 0 var(--brand), inset 0 1px 0 var(--brand), inset 0 -1px 0 var(--brand); }
@@ -2678,7 +2684,8 @@ html.dark .log-table tr.log-paper-shown > td { background: color-mix(in srgb, va
 
 .fix-grid { display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
 .fix-grid > label { min-width: 0; }
-.fix-grid .ctl, .fix-reason .ctl { width: 100%; min-width: 0; }
+.fix-grid .ctl, .fix-reason .ctl, .fix-grid .hs { width: 100%; min-width: 0; }
+.fix-grid .hs-menu { max-width: min(30rem, 92vw); }
 .fix-grid label, .fix-reason { display: grid; gap: 4px; font-size: var(--fs-label); font-weight: 650; color: var(--muted); }
 .fix-reason { margin: var(--sp-3) 0; }
 .log-paper-what { color: var(--muted); font-size: 11px; max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
