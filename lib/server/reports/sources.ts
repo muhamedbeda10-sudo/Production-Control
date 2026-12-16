@@ -8,7 +8,8 @@ import { LINE_LABEL, PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib
 import type { SourceId } from "@/lib/domain/reports/sources";
 import { delayedMosHref } from "@/lib/domain/reports/links";
 import type { Row } from "@/lib/domain/reports/template";
-import { ENG, orderPartsOf } from "@/lib/tracking/engine";
+import { ENG, orderPartsOf, weekCompsOf } from "@/lib/tracking/engine";
+import { delayedBomRows } from "@/lib/tracking/delayedBoms";
 import { moWaitsOn } from "@/lib/domain/rules/stageWaits";
 import { RECORD_STAGES } from "@/lib/domain/rules/routing";
 import { partsOfBom } from "@/lib/tracking/orderParts";
@@ -148,6 +149,13 @@ async function orders(a: SourceArgs): Promise<Row[]> {
     bomWaitingOn: bom ? bomWaits.get(`${r.line}\u0000${r.status}\u0000${bom.toLowerCase()}`) ?? null : null,
     expectedHow: r.expected ? (r.expectedTyped ? "typed" : "computed") : null, expectedTyped: r.expectedTyped ? r.expected : null, cause: r.status === "Delayed" ? reasonOf(r) : null,
   }));
+}
+
+/** The Delayed MOs page a row per BoM (#1083): `delayedBomRows` over the whole day's report rows, Parts window and week days. */
+async function delayedBoms(a: SourceArgs): Promise<Row[]> {
+  const rep = await reportFor(a.day, "full");
+  if (!rep?.out.result || rep.rd === null || isoOf(rep.rd) !== a.day) return [];
+  return delayedBomRows(reportRows(managementReport(rep.out)), orderPartsOf(rep.out), weekCompsOf(rep.out), a.day).map((r) => ({ ...r, lineName: lineName(r.line) }));
 }
 
 async function delivery(a: SourceArgs): Promise<Row[]> {
@@ -582,7 +590,7 @@ async function factPapers(a: SourceArgs): Promise<Row[]> {
 }
 
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
-  lines, shiftStages, shiftRun, unitsByDay, orders, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
+  lines, shiftStages, shiftRun, unitsByDay, orders, delayedBoms, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptAttendance, machineLog, records, mtrWeek, checks, quality,
   moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, requests, delays, targets,
   factStages, factParts, factPapers,

@@ -28,6 +28,10 @@ export interface TrackInputs {
 }
 
 /** Where an MO stands against the weekly plan in force. */
+/** A TX order's component as the weekly sheet in force dates it (#1083, kept beside the result, outside the locks):
+ *  `due` its last oven day in the sheet (a balance: the day the earlier sheet gave), `since` the day it is late since
+ *  (null when not late); serials. */
+export interface WeekCompDue { key: string | number; component: string; due: number | null; since: number | null }
 export interface WeekStatus { due: number | null; w0: number | null; last: number | null; lastDay: number | null; short: boolean }
 
 /** One plan row (an MO) with every figure the engine works out for it. */
