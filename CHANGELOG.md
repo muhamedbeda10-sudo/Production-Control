@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon 16, Riyadh (dev `c65a783`: Log › Stops typed in one grid row #1045)
+
+Deploy notes: no migration. No figure changed.
+
+- Log › Stops: a stop typed or edited in one plain grid row as Production (Beda 16-12): columns Shift · Machine · Centre · Start · End · Hours · Why · By, one cell each (the Why cell holds its note), no buttons: Enter saves, Escape cancels, a missing field named above the table; Hours from Start and End, or typed with the Shift when the paper has no clock time; an End before the Start is the next day.
+
 ## 2026-12-16 afternoon 15, Riyadh (dev `b84cc06`: Requests, no generated reply, BoM numbers #1043 #1037)
 
 Deploy notes: one migration, an added column `Request.reply` (expand only; VPS snapshot before). No figure changed.

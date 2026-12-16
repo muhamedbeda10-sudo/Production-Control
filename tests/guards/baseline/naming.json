@@ -135,7 +135,7 @@
   "unit nest": {},
   "units per layout": {},
   "work centre": {
-    "components/ShiftDowntime.tsx": 2,
+    "components/ShiftDowntime.tsx": 1,
     "lib/domain/aiScreen.ts": 1,
     "lib/domain/audit.ts": 1,
     "lib/domain/planLibrary.ts": 1,
