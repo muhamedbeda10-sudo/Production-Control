@@ -190,8 +190,8 @@ export const REPORT_SOURCES = [
       c("together", "Units the loose pcs make", "int", "Whole units the stage's pieces beyond whole units make together across the BoM's MOs"),
       c("needs", "Missing for next unit", "text", "The parts still short for the next whole unit, Parts # name × pieces"), c("hasLoose", "Stage has loose pcs", "text", "yes when a part of the stage has pieces that make no whole unit yet"),
       c("partsNo", "Parts #", "int"), c("part", "Part"), c("key", "Key part", "text", "yes when the part makes the unit"), c("perUnit", "Pcs a unit", "int"),
-      c("needed", "Pcs needed", "int"), c("done", "Pcs done", "int"), c("inUnits", "Pcs in whole units", "int", "Its pieces that went into whole units already"),
-      c("loose", "Loose pcs", "int", "Its pieces beyond the whole units"), c("next", "Short for next unit", "int"), c("missing", "Holds the unit", "text", "yes or empty")],
+      c("needed", "Pcs needed", "int"), c("done", "Pcs done", "int"), c("inUnits", "Pcs in whole units", "int", "Its pieces that went into the whole units made (units made x pieces a unit, up to the pieces done)"),
+      c("loose", "Pcs left over", "int", "Its pieces done beyond the whole units made"), c("next", "Short for next unit", "int"), c("missing", "Holds the unit", "text", "yes or empty")],
   },
   {
     id: "planLines", title: "Plans: order lines", grain: "day", takes: ["day", "shift", "planMonth"],
