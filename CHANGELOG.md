@@ -4,7 +4,15 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-- One Excel theme for every file the app writes (#1103, Beda's reference file): hairlines under rows instead of grey boxes, light green heads, dark section bands with a bright underline, light green Total row, "–" for a zero, tiles as cards in their line's colour, Poppins; all `look.excel` keys (changeable by API). The report screens' tables follow it (light heads, row lines only, "–" for zero, light green Total).
+## 2026-12-16 evening 28, Riyadh (dev `f700796c`: one Excel theme for every app file #1103)
+
+Deploy notes: no migration. No figure changed (look only).
+
+## 2026-12-16 evening 28, Riyadh (dev `f700796c`: one Excel theme for every app file #1103)
+
+Deploy notes: no migration. No figure changed (look only).
+
+- One Excel theme for every file the app writes (#1103, Beda's reference file): hairlines under rows instead of grey boxes, light green heads, dark section bands with a bright underline, light green Total row, "–" for a zero, tiles as cards in their line's colour, Poppins; all `look.excel` keys (changeable by API). The report screens' tables follow it (light heads, row lines only, "–" for zero, light green Total). `/shifts` bundle exception re-taken at 250.8 kB (ADR 0124). `/shifts` bundle exception re-taken at 250.8 kB (ADR 0124).
 
 ## 2026-12-16 afternoon 27, Riyadh (master `e23c229`, dev `7bd1d4b1`: Excel Shift cell, no filter arrows, Delayed MOs look #1099)
 
