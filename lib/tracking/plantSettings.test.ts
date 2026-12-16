@@ -30,7 +30,7 @@ describe("the plant's settings through Plant setup's and the library's tables (A
       const a = ENG.computeAll({ ...base, rd, shift: "Shift: Day + Night" }), b = ENG.computeAll({ ...viaTables(base), rd, shift: "Shift: Day + Night" });
       expect(JSON.stringify(b.result)).toEqual(JSON.stringify(a.result));
     }
-  });
+  }, 30_000); // six engine runs: the CI runner is slower than a laptop (as the other engine-run tests)
 
   it("an old export's Lists tab is read as the settings", () => {
     const header: (string | number)[] = Array.from({ length: 44 }, () => "h"), row: (string | number)[] = Array.from({ length: 44 }, () => "");
