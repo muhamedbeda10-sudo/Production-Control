@@ -117,6 +117,31 @@ export function useWidth<T extends HTMLElement>() {
  *  what its axis and margins take (`aside`); 600 before the width is measured. */
 export const perSlot = (width: number, count: number, aside = 60) => Math.max(0, (width || 600) - aside) / Math.max(1, count);
 
+/** A category name broken into lines of at most `chars` letters at its spaces, `most` lines at most (the last one
+ *  cut with …): a long name under an upright bar reads whole instead of running into its neighbours (#1061). */
+export function wrapWords(text: string, chars: number, most = 4): string[] {
+  const out: string[] = [];
+  let line = "";
+  for (const w of text.split(/\s+/).filter(Boolean)) {
+    if (line && (line + " " + w).length > chars) { out.push(line); line = w; } else line = line ? `${line} ${w}` : w;
+  }
+  if (line) out.push(line);
+  if (out.length <= most) return out;
+  const kept = out.slice(0, most);
+  kept[most - 1] = `${kept[most - 1].slice(0, Math.max(1, chars - 1))}…`;
+  return kept;
+}
+
+/** A category axis tick of wrapped lines (`wrapWords`), centred under its bar. */
+export function WrapTick({ x, y, payload, chars }: { x?: number; y?: number; payload?: { value?: unknown }; chars: number }) {
+  const lines = wrapWords(String(payload?.value ?? ""), chars);
+  return (
+    <text x={x} y={y} textAnchor="middle" fontSize={TICK.fontSize} fill={TICK.fill}>
+      {lines.map((l, i) => <tspan key={i} x={x} dy={i ? 12 : 10}>{l}</tspan>)}
+    </text>
+  );
+}
+
 /** Every one of `texts` fits over its own category, with `pad` to spare. */
 export const fits = (width: number, texts: readonly string[], pad = 0) => perSlot(width, texts.length) >= Math.max(0, ...texts.map(textWidth)) + pad;
 

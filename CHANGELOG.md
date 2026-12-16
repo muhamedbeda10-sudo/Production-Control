@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon 21, Riyadh (dev `55a4ac1`: Machine Logs charts upright, names wrapped #1072)
+
+Deploy notes: no migration. No figure changed.
+
+- Charts: an upright bar chart whose names do not fit across their bars wraps each name under its bar (up to 4 lines, every name shown) instead of skipping or overlapping them (#1072, Beda 16-12: Machine Logs by part name).
+
 ## 2026-12-16 afternoon 20, Riyadh (dev `2b124a8`: Setup › Forms, paper forms + their code maps #1059, Excel copies + daily papers checklist #1069)
 
 Deploy notes: two migrations, expand only (`20270112230000_paper_forms`: tables `PaperForm` + `PaperFormCode`, seeded with 21 forms and 208 codes; `20270112233000_paper_form_excel`: column `excel`, line `All`, the checklist row). No figure changed. After the deploy: each form's PDF and Excel copy uploaded with `propose_form_file`.
