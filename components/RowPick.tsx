@@ -21,6 +21,8 @@ export interface RowPickOptions<T> {
   onVoid?: (rows: T[]) => void;
   /** Ctrl / ⌘ + Z: undo the last change made here. */
   onUndo?: () => void;
+  /** Ctrl / ⌘ + D: the rows picked again as new rows (#941). */
+  onDuplicate?: (rows: T[]) => void;
   /** ← →: the paper before or after. */
   onPaper?: (dir: -1 | 1) => void;
   /** The right click's entries for the rows picked. */
@@ -36,7 +38,7 @@ export interface RowPickOptions<T> {
 const OWN = "a, button, input, select, textarea, label, [contenteditable], [data-own-click]";
 const ownTarget = (t: EventTarget | null) => t instanceof Element && !!t.closest(OWN);
 /** A dialog or a menu open over the page has the keys. */
-const overlayOpen = () => !!document.querySelector('[aria-modal="true"], [role="menu"], [role="listbox"]');
+const overlayOpen = () => [...document.querySelectorAll('[aria-modal="true"], [role="menu"], [role="listbox"]')].some((el) => el.getClientRects().length > 0); // a closed list stays in the page, hidden
 
 export function useRowPick<T extends { id: number }>(rows: readonly T[], o: RowPickOptions<T>) {
   const [pick, setPick] = useState<RowPick>(NO_PICK);
@@ -76,6 +78,7 @@ export function useRowPick<T extends { id: number }>(rows: readonly T[], o: RowP
       else if (key === "ArrowRight" && o.onPaper) o.onPaper(1);
       else if (key === "ArrowLeft" && o.onPaper) o.onPaper(-1);
       else if (mod && key === "z" && o.onUndo) o.onUndo();
+      else if (mod && key === "d" && o.onDuplicate && picked.length) o.onDuplicate(picked);
       else if (mod && key === "a") setPick({ picked: order, anchor: order[0] ?? null });
       else if (key === "Escape" && pick.picked.length) setPick(NO_PICK);
       else if (mod || e.altKey) done = false;

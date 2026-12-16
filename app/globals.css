@@ -2810,6 +2810,10 @@ button.bt-node:hover, .bt-node:has(> .bt-hit:hover) { box-shadow: var(--shadow-m
 .dt tbody tr.row-current > td:first-child { box-shadow: inset 3px 0 0 var(--brand); }
 .dt tbody tr.row-review > td { background: color-mix(in srgb, var(--warn-bg) 80%, transparent); }
 .dt tbody tr.row-review > td:first-child { box-shadow: inset 3px 0 0 var(--warn-fg); }
+/* a row typed on the Log, not saved yet (#941): the brand tint, its bar at the start; the empty row below it */
+.dt tbody tr.row-typed > td { background: color-mix(in srgb, var(--brand-light) 70%, transparent); padding-block: 2px; }
+.dt tbody tr.row-typed > td:first-child { box-shadow: inset 3px 0 0 var(--brand); }
+.dt tbody tr.row-typed-new > td { background: var(--surface); }
 .dt tfoot.pick-foot > tr > td { position: sticky; bottom: 0; z-index: 2; }
 .dt tfoot.pick-foot > tr.pick-foot-picked > td { bottom: 36px; background: var(--brand-light); color: var(--brand-ink); }
 .cell-inline { min-width: 8rem; }

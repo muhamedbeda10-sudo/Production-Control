@@ -2,14 +2,15 @@ import "server-only";
 import { actorOf } from "@/lib/server/access";
 import type { Prisma, User } from "@prisma/client";
 import { refuse } from "@/lib/server/action";
-import { intakeStageWarnings, recordPapers, reviewPaperFlags, trackingInputs } from "@/lib/server/tracking";
+import { inputsStamp, intakeStageWarnings, recordPapers, reviewInputsChange, reviewPaperFlags, trackingInputs } from "@/lib/server/tracking";
+import type { MovedMo } from "@/lib/tracking/recordingLog";
 import { paperUrl } from "@/lib/server/uploads";
 import { prisma } from "@/lib/db";
 import { audited } from "@/lib/server/audited";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { UserError, userMessage } from "@/lib/server/errors";
 import { recordLines } from "@/lib/server/paperRights";
-import { attCells, attIssues, factoryNow, intakeVocab, logCells, logIssues, type AttDraft, type LogDraft, type PaperFlags } from "@/lib/tracking/intake";
+import { attCells, attIssues, factoryNow, intakeVocab, logCells, logIssues, type AttDraft, type LogDraft, type PaperFlags, type RowFlag } from "@/lib/tracking/intake";
 import { namesOrder } from "@/lib/tracking/paperChecks";
 import { moLines, OFF_LINE, offLine, paperRowLine } from "@/lib/tracking/paperLine";
 import { extraCells, extraIssues, type ExtraDraft } from "@/lib/tracking/extraWork";
@@ -85,6 +86,7 @@ export interface PaperSource {
   source?: string;
   /** the words the rows were read from, kept with the recording (#673) */ text?: string;
   /** where each row is written on its paper, when the reader said (#931) */ places?: RowPlaces;
+  /** the recording the rows join (rows typed on the Log beside an open paper, #941) */ into?: number | null;
 }
 /** Each row's band on its paper (top / bottom from 0 to 1), by the rows' order; null where not given. */
 export interface RowPlaces { log: (Band | null)[]; att: (Band | null)[]; extra: (Band | null)[] }
@@ -112,6 +114,7 @@ export async function recordPaperRows(rows: { log: LogDraft[]; att: AttDraft[]; 
       extra: extra.map((r, i) => ({ cells: extraCells(r, paperSourceOf(files, r.file, how.source)), file: r.file, anyway: !!r.anyway, place: placeAt(how.places?.extra[i], r.file) })),
       files: kept,
       text: how.text,
+      into: how.into,
     }, actorOf(user), files.map((f) => f.name).filter(Boolean).join(", ") || how.source || "typed in the review");
   })().catch((e: unknown) => {
     // also a refusal from the recording itself: nothing was written, the rows can be sent again as they are
@@ -167,4 +170,45 @@ export async function addRecordingPaper(id: number, paper: PaperFile | null, tex
     await audited(tx, { entity: "TrackRecording", id, action: "update", before: { files: r.files, text: r.text } as never, after: after as never }, actorOf(user));
     return `Recording ${id}: ${add.length ? "its paper kept" : ""}${add.length && words !== r.text ? " and " : ""}${words !== r.text ? "its words kept" : ""}; its rows unchanged.`;
   });
+}
+
+// ---------------------------------------------------------------- rows typed on the Log (#941)
+
+/** Where a row typed on the Log says it came from. */
+export const TYPED_ON_LOG = "typed on the Log";
+
+/** What a person sees before rows typed on the Log are saved (Beda 16-12, #941): every MO whose figures move, the rows
+ *  flagged (already recorded, a possible re-read: each saved only with its own tick) and each row's words (where the
+ *  engine places it, why not, ahead of the stage before, the intake's warnings). The checks a paper's rows meet: the
+ *  same services as the API's card (checkPaperRows, paperRowFlags, paperRowWarnings, the engine's what-if run); a row
+ *  naming a BoM and no MO is placed by the engine on the BoM's orders in their turn (ADR 0050, 0081). */
+export interface TypedReview { at: number | null; moved: MovedMo[]; flags: (RowFlag | null)[]; notes: string[][] }
+
+const typedCells = (log: readonly LogDraft[], ahead: readonly string[][]) => log.map((r, i) => logCells(r, TYPED_ON_LOG, ahead[i]?.length ? r.ahead : undefined));
+
+export async function reviewTypedRows(log: LogDraft[], user: User): Promise<TypedReview> {
+  const { ahead } = await checkPaperRows(log, [], user);
+  const flags = await paperRowFlags(log, [], []);
+  const hard = (flags?.log ?? []).flatMap((f, i) => (f?.hard ? [`row ${i + 1}: ${f.why.join(", ")}`] : []));
+  if (hard.length) throw new UserError(`These rows cannot be recorded: ${hard.join("; ")}.`);
+  const cells = typedCells(log, ahead);
+  const [review, looks] = await Promise.all([
+    reviewInputsChange(`typed|${JSON.stringify(cells)}`, (inp) => ({ log: [...inp.log, ...cells] }), cells.length),
+    paperRowWarnings(log),
+  ]);
+  const verdict = (i: number) => {
+    const c = review?.checks[i];
+    return !c ? [] : c.check.startsWith("✓") ? (c.placed ? [`placed: ${c.placed}`] : []) : [`not counted: ${c.check}`];
+  };
+  return {
+    at: review?.at ?? (await inputsStamp()), moved: review?.moved ?? [], flags: flags?.log ?? log.map(() => null),
+    notes: log.map((_, i) => [...verdict(i), ...ahead[i].map((w) => `ahead: ${w}`), ...looks[i]]),
+  };
+}
+
+/** Saves rows typed on the Log as reviewed: refused when other records came in since the review (`at`), a flagged row
+ *  saved only with its tick (`anyway`, by row), joined to the open paper's recording when one is open (`into`). */
+export async function recordTypedRows(log: LogDraft[], anyway: readonly number[], at: number | null, into: number | null, user: User) {
+  if ((await inputsStamp()) !== at) return refuse("Other records came in since the review: review the rows again.", undefined, "stale");
+  return recordPaperRows({ log: log.map((r, i) => (anyway.includes(i) ? { ...r, anyway: true } : r)), att: [], files: [] }, user, { source: TYPED_ON_LOG, into });
 }

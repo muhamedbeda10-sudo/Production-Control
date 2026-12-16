@@ -1,0 +1,57 @@
+// Rows typed on the Log as in Excel (#941, Beda 16-12): a row typed in the empty row at the table's foot, a recorded
+// row duplicated (Ctrl + D) or rows pasted from Excel. Pure: what a typed row holds, and the rows a paste gives. The
+// rules a row meets are the server's (lib/server/paperIntake.ts reviewTypedRows, the same as a paper's rows).
+import type { LogEntry } from "./recordingLog";
+
+/** A production row being typed: the Fix form's fields with its Parts #; `key` keeps it while it is typed. */
+export interface TypedRow { key: number; date: string; shift: string; stage: string; machine: string; fg: string; bom: string; part: string; partsNo: string; qty: number | null; mo: string }
+export type TypedField = Exclude<keyof TypedRow, "key">;
+
+/** The table's columns a paste fills, in the Log's order when the pasted rows have no heads. */
+export const PASTE_ORDER: readonly TypedField[] = ["shift", "stage", "machine", "fg", "part", "partsNo", "qty", "mo"];
+/** A pasted head's words -> its field (the Log's own heads, the paper's usual ones). */
+const HEADS: Record<string, TypedField> = {
+  day: "date", date: "date", shift: "shift", stage: "stage", machine: "machine", fg: "fg", "fg · bom": "fg", bom: "bom", part: "part", item: "part",
+  "parts #": "partsNo", "parts no": "partsNo", "parts no.": "partsNo", "part #": "partsNo", "part no": "partsNo", qty: "qty", quantity: "qty",
+  mo: "mo", "placed on": "mo", "for mo": "mo",
+};
+const head = (s: string) => HEADS[s.trim().toLowerCase().replace(/\s+/g, " ")];
+
+/** A new row on the day shown, taking the shift, stage and machine of the row before it (as a paper's lines repeat). */
+export const blankTyped = (key: number, date: string, like?: Partial<TypedRow>): TypedRow => ({
+  key, date, shift: like?.shift ?? "", stage: like?.stage ?? "", machine: like?.machine ?? "", fg: "", bom: "", part: "", partsNo: "", qty: null, mo: "",
+});
+
+/** Nothing typed in it beyond what it took from the row before. */
+export const typedEmpty = (r: TypedRow) => !r.fg && !r.bom && !r.part && !r.partsNo && r.qty === null && !r.mo;
+
+/** A recorded row duplicated (Ctrl + D): every field but its quantity, on the day shown. */
+export const typedFrom = (e: LogEntry, key: number, date: string): TypedRow => ({
+  key, date, shift: e.shift, stage: e.stage, machine: e.machine, fg: e.fg, bom: e.bom, part: e.part, partsNo: e.partsNo, qty: null, mo: e.mo,
+});
+
+const qtyOf = (s: string): number | null => {
+  const n = Number(s.replace(/,/g, "").trim());
+  return s.trim() !== "" && Number.isFinite(n) ? n : null;
+};
+
+/** The rows of a paste from Excel (tab-separated): by its first line's heads when it has them, else in the Log's column
+ *  order. A day that is not YYYY-MM-DD is the day shown; empty lines are left out. */
+export function typedOfPaste(text: string, date: string, firstKey: number): TypedRow[] {
+  const lines = text.replace(/\r/g, "").split("\n").filter((l) => l.trim() !== "").map((l) => l.split("\t"));
+  if (!lines.length) return [];
+  const heads = lines[0].map(head);
+  const named = heads.filter(Boolean).length >= 2;
+  const fields = named ? heads : PASTE_ORDER;
+  return (named ? lines.slice(1) : lines).map((cells, i) => {
+    const r = blankTyped(firstKey + i, date);
+    cells.forEach((c, k) => {
+      const f = fields[k], v = c.trim();
+      if (!f) return;
+      if (f === "qty") r.qty = qtyOf(v);
+      else if (f === "date") r.date = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : date;
+      else r[f] = v;
+    });
+    return r;
+  }).filter((r) => !typedEmpty(r) || r.stage);
+}
