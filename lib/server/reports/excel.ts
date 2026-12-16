@@ -376,7 +376,9 @@ class SheetWriter {
       cols.forEach(({ c, k, sub }, i) => {
         const cell = r.cells[k];
         if (sub) this.cell(this.row, i + 1, { v: cell.s ?? null, t: cell.s ?? "" }, "text", n % 2 === 1);
-        else this.cell(this.row, i + 1, cell, cell.f ?? c.format, n % 2 === 1);
+        else this.cell(this.row, i + 1, cell, cell.f ?? c.format, !v.band && n % 2 === 1);
+        // every other group's rows tinted (#1051), a tone's own fill kept
+        if (v.band && (r.g ?? 0) % 2 === 1 && !(cell.n && TONE_FILL[cell.n])) this.ws.getCell(this.row, i + 1).fill = solid(tint(this.L.brand, 0.86));
         if (!sub && c.xl) this.styled(this.ws.getCell(this.row, i + 1), c.xl);
         if (!sub && cell.x?.accent) {
           const x = this.ws.getCell(this.row, i + 1), hex = accentHex(this.L, cell.x.accent);

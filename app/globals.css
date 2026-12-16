@@ -1986,6 +1986,7 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 .report-sort:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; border-radius: 2px; }
 tr.report-group > th { text-align: start; background: var(--surface-2); }
 tr.report-group > td { background: var(--surface-2); font-weight: 700; }
+tr.report-band > td { background: color-mix(in srgb, var(--brand) 9%, transparent); }
 tr.report-group button { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 700; background: none; border: 0; padding: 0; cursor: pointer; color: var(--foreground); }
 tr.report-group button svg { transition: transform .15s; }
 .report-spark { display: block; margin: 0.375rem auto 0; overflow: visible; }

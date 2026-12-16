@@ -183,6 +183,17 @@ export const REPORT_SOURCES = [
       c("loose", "Loose pcs", "int", "Its pieces given to the MO that make no whole unit yet"), c("hasLoose", "Stage has pieces short of a unit", "text", "yes when a part of the same MO, component and stage has pieces that make no whole unit yet (the old Pieces tab's rows)")],
   },
   {
+    id: "bomParts", title: "BoM parts", grain: "day", takes: ["day", "planMonth"],
+    about: "The MO Parts window per BoM (its MOs pooled, #1051): each BoM x component x stage x part # with the stage's units planned, made and left, and per part its pieces a unit, needed, done, in whole units already, loose, short for the next unit and whether it holds that unit; per stage the whole units its loose pieces make together and the parts still missing for the next unit.",
+    columns: [...LINE, c("bom", "BoM"), c("mos", "MOs", "int", "The BoM's MOs on the plan"), c("mosList", "MO list"), c("component", "Component"), c("stage", "Stage"),
+      c("plan", "Units planned", "int"), c("made", "Units made", "int", "The stage's whole units over the BoM's MOs"), c("left", "Units left", "int"),
+      c("together", "Units the loose pcs make", "int", "Whole units the stage's loose pieces make together across the BoM's MOs"),
+      c("needs", "Missing for next unit", "text", "The parts still short for the next whole unit, Parts # name × pieces"), c("hasLoose", "Stage has loose pcs", "text", "yes when a part of the stage has pieces that make no whole unit yet"),
+      c("partsNo", "Parts #", "int"), c("part", "Part"), c("key", "Key part", "text", "yes when the part makes the unit"), c("perUnit", "Pcs a unit", "int"),
+      c("needed", "Pcs needed", "int"), c("done", "Pcs done", "int"), c("inUnits", "Pcs in whole units", "int", "Its pieces that went into whole units already"),
+      c("loose", "Loose pcs", "int", "Its pieces beyond the whole units"), c("next", "Short for next unit", "int"), c("missing", "Holds the unit", "text", "yes or empty")],
+  },
+  {
     id: "planLines", title: "Plans: order lines", grain: "day", takes: ["day", "shift", "planMonth"],
     about: "The three plans (transformers, meter boxes, LV panels) as their order lines: each MO's order cells as the plan holds them (plan month, status, SN, SOI, urgent, customer, FG, MO, BoM / design, kVA, rating, type, PT, SEC item, quantity, OSP, SFM, colour, CRC size, remarks), its planned, done, remaining and achievement, then one row per part x stage cell with its pieces done to date (OSP / - as the plan marks it). Pivot it rows [mo …], cols stageShort, group partLabel, value cell, formatField cellFormat for the old plan tabs; rows [… partLabel], values [today, cell] for the old MO Items.",
     columns: [...LINE, c("plan", "Plan", "text", "The plan file: the transformers', MB or LV"), c("month", "Plan month"), c("status", "Delivery status"), c("sn", "SN"), c("soi", "SOI"), c("urgent", "Urgent"), c("customer", "Customer"),
