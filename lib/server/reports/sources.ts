@@ -25,7 +25,7 @@ import { prisma } from "@/lib/db";
 import { stopHoursByWindow, stopHoursIn } from "@/lib/server/downtime";
 import { dashboardTrendOf } from "@/lib/server/dashboardTrend";
 import { kpisOf } from "@/lib/server/kpis";
-import { dataQuality } from "@/lib/server/dataQuality";
+import { dataQualityKept } from "@/lib/server/dataQuality";
 import { machineOutput } from "@/lib/tracking/machineOutput";
 import { factPaperRows, factPartRows, factStageRows } from "@/lib/server/facts";
 import type { ByLine } from "@/lib/tracking/watchList";
@@ -284,7 +284,7 @@ async function checks(a: SourceArgs): Promise<Row[]> {
   const [chips, noAtt, quality, targets] = ok ? await Promise.all([
     papersOfDay(a.day).catch(() => null),
     noAttendanceOfDay(a.day, a.shift === "full" ? undefined : SHIFT_WORD[a.shift]).catch(() => []),
-    dataQuality(a.now).catch(() => null),
+    dataQualityKept(a.now).catch(() => null),
     prisma.lineTarget.findMany({ select: { line: true, perDay: true } }).catch(() => null),
   ]) : [null, [], null, []] as const;
   const rows = ok ? reportRows(managementReport(whole!.out)) : [];
@@ -303,7 +303,7 @@ async function checks(a: SourceArgs): Promise<Row[]> {
 }
 
 async function quality(a: SourceArgs): Promise<Row[]> {
-  const q = await dataQuality(a.now);
+  const q = await dataQualityKept(a.now);
   return (q?.issues ?? []).map((i) => ({ severity: i.severity, source: i.source, line: i.line, mo: i.mo, model: i.model, stage: i.stage, qty: i.qty, unit: i.unit, day: i.day, what: i.what, fix: i.fix, href: i.href }));
 }
 

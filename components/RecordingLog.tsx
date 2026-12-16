@@ -7,7 +7,7 @@ import { Ban, CheckCheck, Copy, FileImage, History, Pencil, Undo2, Factory, Pack
 import { FilterBar, FilterSelect, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
 import { PaperPanel, usePaperPanel, type PaperSet } from "@/components/PaperPanel";
-import { Button, Kpi, KpiStrip } from "@/components/primitives";
+import { Button } from "@/components/primitives";
 import { ViewTabs } from "@/components/ViewTabs";
 import { HoverSelect } from "@/components/HoverSelect";
 import { ENTRY_FACES } from "@/lib/domain/appNav";
@@ -27,7 +27,7 @@ import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { stepPaper, sumOf } from "@/lib/domain/rowPick";
 import { SHIFT_NAMES } from "@/lib/tracking/intake";
-import { nextToReview, type LogStrip, type Reviewed } from "@/lib/tracking/logReview";
+import { nextToReview, type Reviewed } from "@/lib/tracking/logReview";
 import { fixOptions, recordedPieces, type AttEntry, type FixPicks, type LogEntry, type LogFix, type PaperStop } from "@/lib/tracking/recordingLog";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { fixVocab, markReviewed } from "@/app/log/actions";
@@ -61,7 +61,7 @@ function undoOf(c: Change): Change | null {
   return { kind: "void", ids: c.ids, what: c.what, reason: "Undo of a put-back", undo: true };
 }
 
-export function RecordingLog({ from, to, today, days, entries, att, extra, stops = [], files, texts, counted, canFix, canRecord = false, reviewed: reviewedIn, strip }: {
+export function RecordingLog({ from, to, today, days, entries, att, extra, stops = [], files, texts, counted, canFix, canRecord = false, reviewed: reviewedIn, hrs }: {
   /** The day shown, or the period (from < to, #455). */
   from: string;
   to: string;
@@ -85,8 +85,8 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, stops
   canRecord?: boolean;
   /** each paper's review mark (#931) */
   reviewed: Record<number, Reviewed>;
-  /** the figures above the rows (#931) */
-  strip: LogStrip;
+  /** the shift and overtime hours (Factory settings): the open paper's attendance man-hours */
+  hrs: { short: number; overtime: number };
 }) {
   const router = useRouter();
   const { ready } = useAddressFilter();
@@ -141,7 +141,6 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, stops
   const papers = useMemo<Record<number, PaperSet>>(() => Object.fromEntries(recordings.map((r) => [r.id, { files: r.files, text: texts[r.id], by: r.by, at: r.at, rows: r.rows }])), [recordings, texts]);
   // the papers in the order the rows show them (newest first), for ← → and "the next paper not reviewed"
   const paperOrder = useMemo(() => recordings.map((r) => r.id), [recordings]);
-  const reviewedCount = paperOrder.filter((id) => reviewed[id]).length;
 
   // Ctrl + Z undoes the last change once (an undo is not undone again), on the day or period it was made on
   const onDone = (c: Change) => { setLastDone("undo" in c && c.undo ? null : c); router.refresh(); };
@@ -191,6 +190,14 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, stops
         <SearchBox value={q} onChange={setQ} placeholder={kind === "prod" ? "Search production…" : "Search item, machine, MO…"} settle />
         <FilterSelect label="Shift" value={shift} onChange={setShift} allLabel="Day + Night" options={SHIFT_OPTIONS} />
         <FilterSelect multi label="Stage" value={stage} onChange={setStage} options={stages.map((s) => ({ value: s, label: s }))} />
+        {/* the rows of one state (Beda 16-12: the Log is rows only, no strip above them, #977) */}
+        <FilterSelect label="Show" value={onlyReview ? "review" : onlyChanged ? "fixed" : onlyVoided ? "voided" : ""} allLabel="All rows"
+          onChange={(v) => { setOnlyReview(v === "review"); setOnlyChanged(v === "fixed"); setOnlyVoided(v === "voided"); }}
+          options={[
+            { value: "review", label: `Needs a look (${rowsOf.filter(needsLook).length})` },
+            { value: "fixed", label: `Fixed (${rowsOf.filter((e) => e.changed && !e.voided).length})` },
+            { value: "voided", label: `Voided (${rowsOf.filter((e) => e.voided).length})` },
+          ]} />
       </FilterBar>
       {/* one row of tabs: Production / Extra work (Beda 15-12; Machine output left 16-12, #910) */}
       <ViewTabs faces={ENTRY_FACES.log} label="Log" here={{ value: kind, onChange: (v) => {
@@ -202,18 +209,6 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, stops
       ] }} />
 
       <PaperPanel papers={papers} className="space-y-3" actions={(id) => <ReviewButtons id={id} reviewed={reviewed[id]} canFix={canFix} onMark={mark} order={paperOrder} all={reviewed} />}>
-        <KpiStrip label="The day at a glance" tight>
-          {strip.papers && <Kpi label="Papers" value={`${strip.papers.received} / ${strip.papers.expected}`} tone={strip.papers.missing.length ? "text-warn-fg" : "text-ok-fg"}
-            hint={strip.papers.missing.length ? `Not received: ${strip.papers.missing.join(", ")}` : "Every paper the day expects is in"} />}
-          {strip.noAttendance && <Kpi label="No attendance" value={strip.noAttendance.length} tone={strip.noAttendance.length ? "text-bad-fg" : "text-ok-fg"}
-            hint={strip.noAttendance.length ? `Production and no attendance paper: ${strip.noAttendance.join(", ")}. Opens Log › Attendance` : "Every department shift with production has its attendance"}
-            onPress={strip.noAttendance.length ? () => router.push(`/shifts?day=${from}`) : undefined} />}
-          <ReviewedKpi done={reviewedCount} of={paperOrder.length} order={paperOrder} reviewed={reviewed} />
-          <Kpi label="Needs a look" value={rowsOf.filter(needsLook).length} tone={rowsOf.some(needsLook) ? "text-warn-fg" : "text-ok-fg"} pressed={onlyReview}
-            hint="Rows the engine flagged, more than the plan needs, counted in pieces only, hard to read, off route, possibly twice, or on no plan" onPress={() => setOnlyReview(!onlyReview)} />
-          <Kpi label="Fixed" value={rowsOf.filter((e) => e.changed && !e.voided).length} pressed={onlyChanged} hint="Rows fixed in the app: their History shows before and after" onPress={() => setOnlyChanged(!onlyChanged)} />
-          <Kpi label="Voided" value={rowsOf.filter((e) => e.voided).length} pressed={onlyVoided} hint="Rows voided: kept struck through, in no figure" onPress={() => setOnlyVoided(!onlyVoided)} />
-        </KpiStrip>
         {pieceRows && (
           <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-brand-light text-brand-ink rounded-card px-3 py-2 text-body">
             <b>{output} · {formatQty(prod.reduce((sum, e) => sum + pieceRows[e.id], 0))} pieces</b>
@@ -223,7 +218,7 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, stops
         )}
         <LogTable kind={kind} counted={pieceRows} rows={kind === "extra" ? xtra : prod} dated={isPeriod} canFix={canFix} paperOrder={paperOrder} reviewed={reviewed} onMark={mark}
           typing={canType ? { day: from, rows: typed, set: setTyped, line, onSaved: () => { setTyped([]); router.refresh(); } } : undefined}
-          also={kind === "prod" ? { att, extra, stops, onExtra: () => { setTab("extra"); setOutput(""); setStage(""); setQ(""); } } : undefined}
+          also={kind === "prod" ? { att, extra, stops, hrs, onExtra: () => { setTab("extra"); setOutput(""); setStage(""); setQ(""); } } : undefined}
           onHistory={setHistoryOf} onChange={setChange} onUndo={lastDone ? () => { const u = undoOf(lastDone); if (u) setChange(u); } : undefined}
           empty={(kind === "extra" ? extra : entries).length === 0 ? { title: kind === "extra" ? (isPeriod ? "No extra work recorded in this period" : "No extra work recorded on this day") : (isPeriod ? "Nothing recorded in this period" : "Nothing recorded on this day") } : NO_MATCH} />
       </PaperPanel>
@@ -236,14 +231,6 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, stops
 
 /** One recording (one Confirm) of the rows shown: who recorded it, when, its rows and its kept files. */
 type Recording = { id: number; by: string | null; at: string | null; rows: number; files: RecordedFile[] };
-
-/** The papers reviewed of the papers shown; a press opens the next one not reviewed. */
-function ReviewedKpi({ done, of, order, reviewed }: { done: number; of: number; order: number[]; reviewed: Record<number, Reviewed | undefined> }) {
-  const { shown, open } = usePaperPanel();
-  const next = nextToReview(order.map((id) => ({ id })), reviewed, shown);
-  return <Kpi label="Papers reviewed" value={`${done} / ${of}`} tone={of && done === of ? "text-ok-fg" : ""}
-    hint={next ? "Open the next paper not reviewed (N); R marks the one open reviewed" : "Every paper of these rows is reviewed"} onPress={next ? () => open(next.id, 0) : undefined} />;
-}
 
 /** The paper panel's own buttons on the Log: the review mark of the paper shown and the next paper not reviewed. */
 function ReviewButtons({ id, reviewed, canFix, onMark, order, all }: { id: number; reviewed?: Reviewed; canFix: boolean; onMark: (id: number, on: boolean) => void; order: number[]; all: Record<number, Reviewed | undefined> }) {
@@ -320,7 +307,7 @@ function LogTable({ kind, rows: all, dated, canFix, empty, counted, paperOrder, 
   kind: Kind; rows: LogEntry[]; /** a period: each row says its day (#455) */ dated: boolean; canFix: boolean; empty: { title: string; filtered?: boolean };
   counted?: Record<number, number>; paperOrder: number[]; reviewed: Record<number, Reviewed | undefined>; onMark: (id: number, on: boolean) => void;
   onHistory: (h: { id: number; title: string }) => void; onChange: (c: Change) => void; onUndo?: () => void; typing?: Typing;
-  /** the open paper's attendance and extra work, shown above the rows (#952) */ also?: { att: AttEntry[]; extra: LogEntry[]; stops: PaperStop[]; onExtra: () => void };
+  /** the open paper's attendance and extra work, shown above the rows (#952) */ also?: { att: AttEntry[]; extra: LogEntry[]; stops: PaperStop[]; hrs: { short: number; overtime: number }; onExtra: () => void };
 }) {
   const [saving, setSaving] = useState(false);
   const duplicate = (rs: LogEntry[]) => {
@@ -387,7 +374,7 @@ function LogTable({ kind, rows: all, dated, canFix, empty, counted, paperOrder, 
   };
   return (
     <>
-      {also && shownRec !== null && <PaperAlso recording={shownRec} att={also.att} extra={also.extra} stops={also.stops} onExtra={also.onExtra} onHistory={onHistory} />}
+      {also && shownRec !== null && <PaperAlso recording={shownRec} att={also.att} extra={also.extra} stops={also.stops} onExtra={also.onExtra} hrs={also.hrs} canFix={canFix} />}
       <TableFrame card density="own" sheet={sheet}>
         <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
           {extra && <caption className="sr-only">Extra work: lines on no plan, kept with their paper, counted in no plan figure</caption>}

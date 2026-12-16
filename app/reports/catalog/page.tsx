@@ -2,7 +2,7 @@ import Link from "next/link";
 import { FileSpreadsheet, FileText, Monitor, Send } from "lucide-react";
 import { guardTab } from "@/lib/server/auth";
 import { listReports } from "@/lib/server/reports/store";
-import { DASHBOARD_SLUG, REPORT_KIND_LABEL } from "@/lib/domain/reports/spec";
+import { REPORT_KIND_LABEL } from "@/lib/domain/reports/spec";
 import { formatDateTime } from "@/lib/domain/format";
 import { PageHead } from "@/components/ui";
 import { SectionCard } from "@/components/primitives";
@@ -26,9 +26,7 @@ export default async function ReportCatalogPage() {
       {reports.length === 0 ? <TableEmpty framed title="No report yet" hint="A report is added through the API (propose_report)." /> : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {reports.map((r) => {
-            // the Dashboard (#960) opens on its own entry and has no Excel file
-            const board = r.slug === DASHBOARD_SLUG, open = board ? "/dashboard" : `/reports/${r.slug}`;
-            const kind = board ? "follow" : r.spec?.kind ?? "both", Icon = KIND_ICON[kind];
+            const open = `/reports/${r.slug}`, kind = r.spec?.kind ?? "both", Icon = KIND_ICON[kind];
             return (
               <SectionCard key={r.slug} title={<Link className="link" href={open}>{r.title}</Link>}
                 end={<span className="inline-flex items-center gap-1 text-xs text-muted"><Icon size={14} aria-hidden /> {REPORT_KIND_LABEL[kind]}</span>}>
@@ -42,8 +40,7 @@ export default async function ReportCatalogPage() {
                 {r.spec && (
                   <div className="mt-3 flex flex-wrap gap-1">
                     <Link className="btn btn-ghost btn-sm" href={open}><Monitor size={15} aria-hidden /> Open</Link>
-                    {!board && <>
-                    <a className="btn btn-ghost btn-sm" href={`/api/reports/run/${r.slug}`} download><FileSpreadsheet size={15} className="text-ok-fg" aria-hidden /> Download</a></>}
+                    <a className="btn btn-ghost btn-sm" href={`/api/reports/run/${r.slug}`} download><FileSpreadsheet size={15} className="text-ok-fg" aria-hidden /> Download</a>
                   </div>
                 )}
               </SectionCard>

@@ -4,7 +4,17 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 afternoon 5, Riyadh (dev `db8ff45`: the new-version card clear of the side strip #984)
+## 2026-12-16 afternoon 6, Riyadh (dev `e2aa6c0`: attendance per paper and the Log as plain rows #977, no Dashboard #993, #996)
+
+Deploy notes: one migration (`20270112180000_stop_papers`: links the six stops recorded before #969 to their papers by file name, data only). No figure changed.
+
+- No Dashboard (#993, Beda 16-12): the Dashboard menu entry and screen (#960) and its report are gone; the app opens on Reports, `/dashboard` opens Reports.
+- Attendance per paper (#977, ADR 0120, Beda 16-12): each paper keeps its own attendance rows, a department shift is their sum; a second paper adds up (only a figure typed on Shifts is replaced); the paper's attendance on the Log shows all its columns and is edited in place (double click, menu Edit / Void / Put back / History; `propose_log_fix` takes attendance rows too).
+- The Log = plain record rows (#977, Beda's rule 16-12): Log › Attendance lists every attendance row of the day (no department summary, 30-day strip or Day + Night summary); the Recorded strip became a "Show" filter (needs a look / fixed / voided); Machine stops without the lost-time line and cause badges, each stop with a Paper column and a click opens its paper; MTR without the Allocation / Reconciliation views (still the report source `mtrAlloc`); Data quality without Overview. Summaries live in Reports.
+- Log colours (#977): picked rows blue with a bar, the paper's rows green, edited violet, needs a look amber, voided red; the open paper's blocks framed apart from the Log's rows.
+- The Dashboard's Needs attention no longer gathers Data quality again every minute (#996): the reports' checks read it once per change of the data, kept up to 5 minutes; the Data quality screen stays fresh.
+
+## 2026-12-16 afternoon 5, Riyadh (master `0bf769c`, dev `db8ff45`: the new-version card clear of the side strip #984)
 
 Deploy notes: no migration, the app only. No figure changed.
 

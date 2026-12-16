@@ -7,7 +7,6 @@
   "engine-run-in-client-bundle": {},
   "line-unions": {
     "components/AttendanceTyping.tsx": 1,
-    "components/EngineAttendance.tsx": 1,
     "lib/domain/permissions.ts": 1,
     "lib/domain/shifts.ts": 1,
     "lib/server/tracking.ts": 2,

@@ -6,7 +6,7 @@ import { dataQualityOf, dqLogRow, mtrRowQuality, type DataQuality } from "@/lib/
 import { papersOfDayOf } from "@/lib/tracking/papersNudge";
 import { kitOrders, reconciliation } from "@/lib/tracking/readiness";
 import { paperFlags } from "@/lib/tracking/recordingLog";
-import { engineQualityRun, engineTracker, lastWorkingDayBefore, mtrPageView, papersOfDay } from "@/lib/server/tracking";
+import { engineQualityRun, engineTracker, inputsStamp, lastWorkingDayBefore, mtrPageView, papersOfDay } from "@/lib/server/tracking";
 import { bomPartsCheck } from "@/lib/server/bomPartsCheck";
 import { offRouteOf } from "@/lib/tracking/routingCheck";
 import { routingOf } from "@/lib/domain/rules/routing";
@@ -42,4 +42,19 @@ export async function dataQuality(now = new Date()): Promise<DataQuality | null>
     mtr: { lastRun: last ? { at: last.at, result: last.result, message: last.message } : null, readAt: mtr.readAt, ...mtrRowQuality(mtr.rows) },
     parts: Object.fromEntries(PRODUCT_LINES.map((l, i) => [l, parts[i]])),
   });
+}
+
+const KEEP_MS = 5 * 60_000;
+let kept: { key: string; at: number; got: Promise<DataQuality | null> } | null = null;
+
+/** Data Quality for the reports' checks of the day (#976): made once per inputs and factory day, kept up to five
+ *  minutes (what is not an input, an MTR run that wrote nothing, waits that long), so a Dashboard open does not gather
+ *  it again each minute. The Data quality screen and the API's tool read `dataQuality` afresh. */
+export async function dataQualityKept(now = new Date()): Promise<DataQuality | null> {
+  const key = `${await inputsStamp()}|${factoryDayISO(now)}`;
+  if (kept && kept.key === key && now.getTime() - kept.at < KEEP_MS) return kept.got;
+  const got = dataQuality(now);
+  kept = { key, at: now.getTime(), got };
+  got.catch(() => { if (kept?.got === got) kept = null; });
+  return got;
 }

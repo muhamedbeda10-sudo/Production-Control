@@ -30,6 +30,7 @@ export const saveTypedAtt = action(typedAttSchema, "signedIn", async ({ rows: cl
   const denied = clean.filter((r) => !canTypeAtt(user, r.dept)).map((r) => r.dept);
   if (denied.length) throw new UserError(`You do not record ${denied.join(", ")} — ask the admin.`, "forbidden");
   const res = await saveTypedAttendance(clean, { id: user.id, name: user.name ?? user.email ?? null });
+  if ("papers" in res) throw new UserError(`${res.papers.join(", ")}: its attendance comes from its papers. Fix it on the paper (Log), not here.`, "stale");
   if ("stale" in res) throw new UserError(`${res.stale.join(", ")}: recorded by someone else since you opened the form (typed or from a paper). Nothing was saved: reload to see the figures now, then type again.`, "stale");
   revalidate();
   return res;

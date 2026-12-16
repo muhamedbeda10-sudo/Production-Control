@@ -1766,30 +1766,6 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
    over — nothing hangs below it, so nothing overflows */
 .tab-strip { box-shadow: inset 0 -1px 0 var(--border); }
 
-/* ---- the Shifts page's last days (components/ShiftDaysStrip.tsx): one cell
-   a day, coloured by how much of it was recorded ---- */
-.shift-days { display: flex; align-items: center; gap: var(--sp-3); padding: 6px var(--sp-3); border-bottom: 1px solid var(--border); }
-.shift-days-name { margin: 0 !important; font-size: var(--fs-label); font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); white-space: nowrap; cursor: help; }
-.shift-days-row { position: relative; flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(1.6rem, 1fr); gap: 3px; overflow-x: auto; padding-bottom: 2px; }
-.shift-day {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  height: 28px; border-radius: var(--r-sm); border: 1px solid transparent; line-height: 1;
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
-}
-.shift-day:hover { transform: translateY(-1px); box-shadow: var(--shadow-sm); }
-.shift-day:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.shift-day[aria-current="date"] { border-color: var(--foreground); box-shadow: 0 0 0 1px var(--foreground); }
-.shift-day-wd { display: none; font-size: 10px; font-weight: 600; } /* full strength: faded, the 10px name fell under 4.5:1 */
-.shift-day-n { font-size: var(--fs-body); font-weight: 750; }
-.shift-day-complete { background: var(--ok-bg); color: var(--ok-fg); }
-.shift-day-partial { background: var(--warn-bg); color: var(--warn-fg); }
-.shift-day-none { background: var(--bad-bg); color: var(--bad-fg); }
-.shift-day-off { background: var(--surface-2); color: var(--muted); }
-.shift-day-dot { width: 10px; height: 10px; border-radius: 3px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
-.shift-day-dot.shift-day-complete { background: var(--ok-fg); }
-.shift-day-dot.shift-day-partial { background: var(--warn-fg); }
-.shift-day-dot.shift-day-none { background: var(--bad-fg); }
-.shift-day-dot.shift-day-off { background: var(--surface-2); }
 .no-scrollbar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
@@ -2642,8 +2618,16 @@ button.log-file:hover > span { text-decoration: underline; }
 /* the rows of the paper shown */
 /* a row fixed in the app (#904): the whole row in the warn tint, its bar at the start; the open paper's rows win
    (Log and Shifts' attendance, #914, #927; blue since #931: yellow is a row that needs a look) */
-.log-table tr.log-edited > td:first-child { box-shadow: inset 3px 0 0 var(--info-fg); }
-.log-table tr.log-edited > td { background: color-mix(in srgb, var(--info-bg) 85%, transparent); }
+.log-table tr.log-edited > td:first-child { box-shadow: inset 4px 0 0 var(--prod-7); }
+.log-table tr.log-edited > td { background: color-mix(in srgb, var(--prod-7) 9%, var(--surface)); }
+html.dark .log-table tr.log-edited > td { background: color-mix(in srgb, var(--prod-7) 24%, var(--surface)); }
+.log-table tr.log-voided > td { background: color-mix(in srgb, var(--bad-bg) 55%, var(--surface)); }
+/* Beda 16-12 (#977): each row state its own colour, the paper's blocks apart from the rows. Green = the open paper's
+   rows, blue = picked, violet = fixed in the app, amber = needs a look, red struck through = voided. */
+.log-paper-blocks { display: grid; gap: var(--sp-2); padding: var(--sp-2); border: 1px solid var(--border-strong); border-left: 4px solid var(--brand); border-radius: var(--radius); background: var(--surface-2); }
+.log-paper-blocks > * { background: var(--surface); border-radius: var(--radius-sm); }
+.log-paper-blocks > p { margin: 0 !important; border: 1px solid var(--border); }
+.log-block-head { caption-side: top; text-align: left; padding: 6px 10px; font-size: var(--fs-body); font-weight: 700; color: var(--brand-ink); background: var(--brand-light); border-bottom: 1px solid color-mix(in srgb, var(--brand) 35%, transparent); }
 .dt tr.paper-shown > td { background: color-mix(in srgb, var(--brand) 16%, var(--surface)); box-shadow: inset 0 1px 0 var(--brand), inset 0 -1px 0 var(--brand); font-weight: 600; }
 .dt tr.paper-shown > td:first-child { box-shadow: inset 5px 0 0 var(--brand), inset 0 1px 0 var(--brand), inset 0 -1px 0 var(--brand); }
 .dt tr.paper-shown > td:last-child { box-shadow: inset -1px 0 0 var(--brand), inset 0 1px 0 var(--brand), inset 0 -1px 0 var(--brand); }
@@ -2806,7 +2790,9 @@ button.bt-node:hover, .bt-node:has(> .bt-hit:hover) { box-shadow: var(--shadow-m
 /* a list table's rows worked as in Excel (components/RowPick.tsx, #931): picked rows, the current one, the rows that
    need a look (warn tint) and the foot's Total / picked sums */
 .dt tbody tr[data-row-id] { cursor: default; user-select: none; }
-.dt tbody tr.row-picked > td { background: var(--row-selected) !important; }
+.dt tbody tr.row-picked > td { background: color-mix(in srgb, var(--info-bg) 92%, var(--info-fg)) !important; box-shadow: inset 0 1px 0 var(--info-fg), inset 0 -1px 0 var(--info-fg); }
+.dt tbody tr.row-picked > td:first-child { box-shadow: inset 4px 0 0 var(--info-fg), inset 0 1px 0 var(--info-fg), inset 0 -1px 0 var(--info-fg); }
+html.dark .dt tbody tr.row-picked > td { background: color-mix(in srgb, var(--info-fg) 30%, var(--surface)) !important; }
 .dt tbody tr.row-current > td:first-child { box-shadow: inset 3px 0 0 var(--brand); }
 .dt tbody tr.row-review > td { background: color-mix(in srgb, var(--warn-bg) 80%, transparent); }
 .dt tbody tr.row-review > td:first-child { box-shadow: inset 3px 0 0 var(--warn-fg); }

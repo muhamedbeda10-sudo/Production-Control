@@ -7,10 +7,8 @@ import { TableExport } from "@/components/TableExport";
 /** The Shifts page's two views — Log › Attendance and Log › Machine stops (?view=). */
 export type WorkspaceTab = "attendance" | "downtime";
 
-// The recorded days are the strip on top and the day picker's marks: no popup of them (Beda 15-12, #836).
-export function ShiftsWorkspace({ top, bar, tools, attendance, downtime, view }: {
-  /** Above the bar: the last days at a glance (ShiftDaysStrip). */
-  top?: ReactNode;
+// The recorded days are the day picker's marks: no popup or strip of them (Beda 15-12, #836; the Log is rows only, #977).
+export function ShiftsWorkspace({ bar, tools, attendance, downtime, view }: {
   /** The page's filters — the line, the day, the section — first in its one bar. */
   bar?: ReactNode;
   /** The open view's own controls, in the same bar after the filters (attendance: view or type a shift). */
@@ -22,7 +20,6 @@ export function ShiftsWorkspace({ top, bar, tools, attendance, downtime, view }:
 }) {
   return (
     <section className="shifts-workspace rounded-xl border bg-surface shadow-sm print:border-0 print:shadow-none">
-      {top}
       {/* one bar: the page's filters, then the open view's own controls */}
       <LiftedBar className="toolbar-row border-b no-print">
         {bar}

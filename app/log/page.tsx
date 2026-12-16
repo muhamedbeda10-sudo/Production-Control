@@ -7,6 +7,7 @@ import { ENTRY_FACES } from "@/lib/domain/appNav";
 import { DAY_STEPS } from "@/lib/tracking/dashboard";
 import { RecordingLog } from "@/components/RecordingLog";
 import { timed } from "@/lib/server/timing";
+import { getShiftHours } from "@/lib/server/data";
 import { factoryDayISO, parseISODate } from "@/lib/domain/dates";
 
 export const metadata = { title: "Log — ATC" };
@@ -23,13 +24,13 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
   const iso = (v?: string) => (v && parseISODate(v) ? v : null);
   const period = iso(sp.from) && iso(sp.to) && sp.from! <= sp.to! ? [sp.from!, sp.to!] as const : null;
   const output = DAY_STEPS.find(([stage]) => stage === sp.output)?.[0];
-  const view = await timed("log", () => (period ? logView(period[0], period[1]) : logView(iso(sp.day), iso(sp.day), output)));
+  const [view, hrs] = await Promise.all([timed("log", () => (period ? logView(period[0], period[1]) : logView(iso(sp.day), iso(sp.day), output))), getShiftHours()]);
   const today = factoryDayISO(new Date());
   return (
     <div className="space-y-3">
       <PageHead title="Log" sub="Everything recorded, day by day: the papers, the production and the attendance" />
       {view ? (
-        <RecordingLog from={view.from} to={view.to} today={today} days={view.days} entries={view.entries} att={view.att} extra={view.extra} stops={view.stops} files={view.files} texts={view.texts} counted={view.counted} reviewed={view.reviewed} strip={view.strip} canFix={!!user && userCan(user, "papers.fix")} canRecord={!!user && userCan(user, "papers.record")} />
+        <RecordingLog from={view.from} to={view.to} today={today} days={view.days} entries={view.entries} att={view.att} extra={view.extra} stops={view.stops} files={view.files} texts={view.texts} counted={view.counted} reviewed={view.reviewed} hrs={hrs} canFix={!!user && userCan(user, "papers.fix")} canRecord={!!user && userCan(user, "papers.record")} />
       ) : (
         <><ViewTabs faces={ENTRY_FACES.log} label="Log" /><p className="text-muted">Nothing is recorded yet.</p></>
       )}

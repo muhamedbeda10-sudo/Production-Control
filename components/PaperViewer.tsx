@@ -74,13 +74,14 @@ export function PaperViewer(props: ViewerProps) {
   );
 }
 
-/** Room for the paper beside the page (the design system's large screens); a phone opens it over the page. */
+/** Room for the paper beside the page (the design system's large screens); a phone opens it over the page. Null on
+ *  the server, where it is not known: nothing is drawn there (a paper open from the address, `?paper=`, would portal). */
 const DOCK_QUERY = "(min-width: 1024px)";
-export function usePaperDockRoom() {
-  return useSyncExternalStore(
+export function usePaperDockRoom(): boolean | null {
+  return useSyncExternalStore<boolean | null>(
     (on) => { const m = window.matchMedia(DOCK_QUERY); m.addEventListener("change", on); return () => m.removeEventListener("change", on); },
     () => window.matchMedia(DOCK_QUERY).matches,
-    () => false,
+    () => null,
   );
 }
 

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, orderPartsOf, type Cell, type LogCheck, type OrderParts, type TrackInputs, type TrackOutput } from "./engine";
 import { voidedCells } from "./inputs";
-import { fixedFields, fixedLogCells, lineOfLog, logEntries, movedMos, movedStages, rowLines, rowSubject, trackRowChanges, trackRowSentence, zeroEntries, type LogSourceRow } from "./recordingLog";
+import { attFixedCells, attFixedFields, attFixIssue, attFixOf, fixedFields, fixedLogCells, lineOfLog, logEntries, movedMos, movedStages, rowLines, rowSubject, trackRowChanges, trackRowSentence, zeroEntries, type LogSourceRow } from "./recordingLog";
 import { zeroCells } from "./zeroPapers";
 
 // H4: the Log, fix / void. A void is a blank row in the row's place: every figure equals a run in which the row was never
@@ -164,5 +164,23 @@ describe("the card's engine preview on real inputs", () => {
     const i = inp(), out = ENG.computeAll({ ...i, rd: ENG.logDays(i)[0], shift: "" });
     expect(out.result.logChecks.length).toBe(i.log.length);
     expect(movedStages(orderPartsOf(out), orderPartsOf(out))).toEqual([]);
+  });
+});
+
+describe("an attendance row fixed on the Log (ADR 0119)", () => {
+  const cells = [46370, "Day", "Welding TX", 12, 1, "", 2, 4, 1, "from a.jpg"];
+  it("starts from the row's own figures and writes them back in their columns", () => {
+    const f = attFixOf(cells);
+    expect(f).toEqual({ present: 12, absent: 1, vacation: null, rental: 2, overtime: 4, leadman: 1, note: "from a.jpg" });
+    const after = attFixedCells(cells, { ...f, present: 13, vacation: 0, note: " fixed " });
+    expect(after).toEqual([46370, "Day", "Welding TX", 13, 1, 0, 2, 4, 1, "fixed"]);
+    expect(attFixedFields(cells, after)).toEqual(["present", "vacation", "note"]);
+  });
+  it("refuses no figure at all and a figure out of range", () => {
+    const none = { present: null, absent: null, vacation: null, rental: null, overtime: null, leadman: null, note: "" };
+    expect(attFixIssue(none)).toBe("no figures");
+    expect(attFixIssue({ ...none, present: -1 })).toMatch(/^figures must be whole numbers/);
+    expect(attFixIssue({ ...none, present: 2.5 })).toMatch(/^figures must be whole numbers/);
+    expect(attFixIssue({ ...none, present: 0 })).toBeNull();
   });
 });

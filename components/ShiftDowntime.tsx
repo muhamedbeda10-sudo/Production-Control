@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Pencil, Plus, Trash2, Wrench } from "lucide-react";
+import { CheckCircle2, FileImage, Pencil, Plus, Trash2, Wrench } from "lucide-react";
+import { PaperLinks, usePaperPanel } from "@/components/PaperPanel";
 import { PickFoot, useRowPick } from "@/components/RowPick";
 import type { MenuEntry } from "@/components/ContextMenu";
 import { DateInput, EmptyState, Note, Select } from "@/components/primitives";
@@ -10,7 +11,7 @@ import { Badge } from "@/components/Badge";
 import { SAVE_UNCONFIRMED } from "@/components/ui";
 import { TableFrame, Th, useConfirm, useSheet } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
-import { DOWNTIME_REASONS, downtimeByCause, downtimeLabel, clockMinutes, stopDurationLabel } from "@/lib/domain/downtime";
+import { DOWNTIME_REASONS, downtimeLabel, clockMinutes, stopDurationLabel } from "@/lib/domain/downtime";
 import { WORK_CENTRE_LABEL, isRosterDept, rosterDeptName, workerCentres, type RosterDept } from "@/lib/domain/shifts";
 import { factoryDayISO, factoryWallClockMs } from "@/lib/domain/dates";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
@@ -30,6 +31,7 @@ export const COLS: SheetCols<LiveRow> = {
   why: (r) => downtimeLabel(r.reasonCode, r.reason),
   note: (r) => (r.reasonCode ? r.reason ?? "" : ""),
   by: (r) => r.recordedBy ?? "",
+  paper: (r) => (r.recording ? String(r.recording) : ""),
 };
 
 // The day's machine stops: which machine stood, how long, and why — one of the
@@ -87,7 +89,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
     for (const m of machines) groups.set(m.dept, [...(groups.get(m.dept) ?? []), m]);
     return [...groups.entries()];
   }, [machines]);
-  const { causes, unplannedH, plannedH } = downtimeByCause(liveRows.map((r) => ({ ...r, hours: r.dayHours })));
+  const { shown, open: openPaper } = usePaperPanel();
 
   const add = () => {
     const fd = new FormData();
@@ -142,11 +144,14 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
   };
   // the rows worked as in Excel, as on Log › Recorded (#952): double click edits, the right click's menu, Delete
   const pick = useRowPick(sheet.rows, {
+    // a click opens the paper the stop was read from (#977), as a row of Log › Recorded opens its own
+    onOpen: (r) => { if (r.recording && r.recording !== shown) openPaper(r.recording, 0); },
     onEdit: (r) => { if (canRecord(r.dept)) editStop(r); },
     onVoid: (rs) => void remove(rs),
     menu: (rs) => {
       const one = rs.length === 1 ? rs[0] : null, mine = rs.filter((r) => canRecord(r.dept));
       const entries: MenuEntry[] = [{ heading: one ? labelOf(one) : `${rs.length} stops picked` }];
+      if (one?.recording) entries.push({ key: "paper", label: "Show its paper", icon: FileImage, onSelect: () => openPaper(one.recording!, 0) });
       if (one && canRecord(one.dept)) {
         if (one.isOpen) entries.push({ key: "resolve", label: "Resolve…", icon: CheckCircle2, onSelect: () => editStop(one, true) });
         entries.push({ key: "edit", label: "Edit…", icon: Pencil, hint: "Or double-click the row (E)", onSelect: () => editStop(one) });
@@ -160,13 +165,6 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
   return (
     <div className="space-y-3">
       {confirmDialog}
-      {/* the day is in the top bar (#863): one short line of what the day lost, none when nothing stopped */}
-      {data.rows.length > 0 && (
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted tabnum !m-0" aria-label={`Machine stops, ${formatDate(data.dateISO)}`}>
-          {stopDurationLabel(unplannedH)} lost{plannedH > 0 ? ` · ${stopDurationLabel(plannedH)} planned maintenance` : ""}
-          {data.rows.some((r) => r.isOpen) && <Badge tone="danger">{data.rows.filter((r) => r.isOpen).length} still open</Badge>}
-        </p>
-      )}
 
       {(editableDepts.length > 0 || editing) && (
         <div ref={editor} className="toolbar !mb-0">
@@ -213,11 +211,6 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap gap-1.5" aria-label="Hours by cause">
-            {causes.map((c) => (
-              <Badge key={c.code} tone={c.planned ? "neutral" : "danger"}>{c.label} · {stopDurationLabel(c.hours)}</Badge>
-            ))}
-          </div>
           <section className="bg-surface border rounded-xl overflow-hidden">
             <TableFrame sheet={sheet}>
               <table className="table-cards w-full text-sm">
@@ -231,11 +224,12 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                     <Th label="Why" col="why" />
                     <Th label="Note" col="note" className="max-md:hidden" />
                     <Th label="By" col="by" className="max-md:hidden" />
+                    <Th label="Paper" col="paper" className="max-md:hidden" />
                   </tr>
                 </thead>
                 <tbody>
                   {sheet.rows.map((r) => (
-                    <tr key={r.id} {...pick.rowProps(r)}>
+                    <tr key={r.id} {...pick.rowProps(r)} className={[pick.rowProps(r).className, shown !== null && r.recording === shown && "paper-shown"].filter(Boolean).join(" ") || undefined}>
                       <td className="px-2 whitespace-nowrap"><span className="code-chip">{r.machineName}</span>{(r.machineId === null || r.machineCode) && <span className="text-muted ms-1">{r.machineId === null ? "Not on the list" : r.machineCode}</span>}{r.isOpen && canRecord(r.dept) && <div className="md:hidden py-1"><button type="button" className="btn btn-sm btn-primary" disabled={pending} aria-label={`Resolve stop of ${r.machineName}`} onClick={() => editStop(r, true)}>Resolve</button></div>}</td>
                       <td className="px-2 text-muted max-md:hidden">{r.centre ? WORK_CENTRE_LABEL[r.centre] : rosterDeptName(r.dept)}</td>
                       <td className="px-2"><Badge tone={r.isOpen ? "danger" : "neutral"}>{r.isOpen ? "Open" : "Resolved"}</Badge></td>
@@ -244,6 +238,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                       <td className="px-2">{downtimeLabel(r.reasonCode, r.reason)}</td>
                       <td className="px-2 text-muted max-md:hidden" dir="auto">{r.reasonCode ? r.reason ?? "" : ""}</td>
                       <td className="px-2 text-muted max-md:hidden">{r.recordedBy ?? ""}</td>
+                      <td className="px-2 max-md:hidden">{r.recording ? <PaperLinks recording={r.recording} /> : <span className="text-muted">—</span>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -253,7 +248,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                     <>
                       <td className="px-2" colSpan={4}>{which === "total" ? "Total" : "Picked"} · {rs.length} stop{rs.length === 1 ? "" : "s"}</td>
                       <td className="px-2 text-right tabnum font-bold whitespace-nowrap">{stopDurationLabel(rs.reduce((t, r) => t + r.dayHours, 0))}<span className="block text-xs text-muted font-normal">this day</span></td>
-                      <td colSpan={3} />
+                      <td colSpan={4} />
                     </>
                   );
                 }}</PickFoot>

@@ -65,14 +65,14 @@ export function PaperPanel({ papers, className, children, actions }: { papers: R
       if (f) void turnPaper({ recording: rec, index, name: f.name, turn: turn as 0 | 90 | 180 | 270 }).catch(() => undefined);
     },
   } : null;
-  const split = !!view && docked;
+  const split = !!view && docked === true;
   return (
     <PaperCtx.Provider value={{ shown: view ? shown : null, open: (recording, start, focus) => setViewing({ recording, start: focus ? focus.file : start, focus }), close: () => setViewing(null), papers }}>
       <div className={split ? "paper-split" : undefined}>
         <div ref={main} className={[split && "paper-split-main", className].filter(Boolean).join(" ") || undefined}>{children}</div>
         {split && <PaperDock key={viewing!.recording} {...view} />}
       </div>
-      {view && !docked && <PaperViewer {...view} />}
+      {view && docked === false && <PaperViewer {...view} />}
     </PaperCtx.Provider>
   );
 }
