@@ -580,6 +580,21 @@ export async function warmTracking(): Promise<void> {
   const out = await runOf(held, { rd, shift: WHOLE_DAY }).out.catch(() => null);
   const failed = out?.result.checks.filter((c) => !c.ok) ?? [];
   if (failed.length) console.error(`tracking ${isoOf(rd)}: ${failed.length} of the engine's consistency checks failed: ${failed.map((c) => `${c.name} (${c.what})`).join("; ")}`);
+  // the facts follow the inputs (#974): rebuilt in the background once the writes settle (imported here: facts.ts reads this file)
+  void import("./facts").then((f) => f.factsChanged()).catch(() => {});
+}
+
+/** What the facts are built from (#974, lib/server/facts.ts): the inputs' stamp, the recorded days (newest first), the
+ *  Log, the stored row number of each Log row (empty when the rows moved since the inputs were loaded), and a whole-day
+ *  run of a recorded day: the screens' own when it is kept, else one made apart and not kept (a pass over every day must
+ *  not push the screens' runs out). Null when there are no inputs. */
+export async function factsSource(): Promise<{ at: number; days: number[]; log: Cell[][]; rowNos: number[]; run: (rd: number) => Promise<TrackOutput> } | null> {
+  const held = await inputsInForce();
+  if (!held) return null;
+  const rows = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: "log" }, select: { rowNo: true }, orderBy: { rowNo: "asc" } });
+  const rowNos = rows.length === held.inp.log.length ? rows.map((r) => r.rowNo) : [];
+  const run = (rd: number) => held.runs.get(`${rd}|${WHOLE_DAY}`) ?? timed("engine", () => Promise.resolve().then(() => ENG.computeAll({ ...held.inp, rd, shift: WHOLE_DAY })));
+  return { at: held.at, days: held.days, log: held.inp.log as Cell[][], rowNos, run };
 }
 
 // ---------- a monthly plan file into the plan list (TX: Beda 09-12 18:01, D219; LV / MB: #243) ----------

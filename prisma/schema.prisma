@@ -664,3 +664,113 @@ model ReportDef {
   updatedAt DateTime @updatedAt
   updatedBy String?
 }
+
+// ---- the facts (#974, ADR 0119): the engine's run of each recorded day flattened into rows that reports and SQL read.
+// Derived only (lib/tracking/facts.ts over the engine's result, stored by lib/server/facts.ts): a day's rows are rebuilt
+// whole when the inputs move; never typed, never a figure of their own. A day is current when its `ver` equals
+// TrackMeta.importedAt.
+
+// One recorded day's facts (the facts: the engine's own figures per day, the way to read production in SQL; the rules stay
+// in the engine, never repeat them in a query): the inputs' stamp they were built from. Current when "ver" equals
+// "TrackMeta"."importedAt"; the app rebuilds every day within about a minute of a write, a report rebuilds a stale day
+// before reading it. Figures "as of the day" (done, left) are read on one day; "made" figures sum over days.
+model FactDay {
+  day       DateTime @id @db.Date
+  ver       DateTime
+  engineVer String
+  createdAt DateTime @default(now()) // when the day was built
+  ms        Int
+  rows      Int
+}
+
+// An MO x component x stage as of the day (stage '' = done at every stage): whole units to date, what the day added.
+model FactStage {
+  id          Int      @id @default(autoincrement())
+  day         DateTime @db.Date
+  line        String?
+  month       String
+  orderKey    String
+  mo          String
+  soi         String
+  fg          String
+  bom         String
+  status      String
+  planned     Float
+  orderDone   Float?
+  achievement Float?
+  component   String
+  stage       String
+  plan        Float
+  done        Float
+  left        Float
+  nextUnit    Int?
+  madeDay     Float
+  madeNight   Float
+  createdAt   DateTime @default(now())
+
+  @@index([day, line])
+  @@index([mo])
+}
+
+// A Parts # (or a part by name) of an MO's component at a stage as of the day: its pieces.
+model FactPart {
+  id        Int      @id @default(autoincrement())
+  day       DateTime @db.Date
+  line      String?
+  month     String
+  orderKey  String
+  mo        String
+  fg        String
+  status    String
+  component String
+  stage     String
+  partsNo   Int?
+  part      String
+  key       Boolean
+  perUnit   Float
+  needed    Float
+  done      Float
+  left      Float
+  next      Float?
+  missing   Boolean
+  loose     Float
+  createdAt   DateTime @default(now())
+
+  @@index([day, line])
+  @@index([mo])
+}
+
+// A Log row of the day on one MO the engine placed it on (mo '' = on none): its paper's fields, pieces and what counted.
+// "units" = units it gave the MO by itself; "unitsWith" = a unit made with its other part rows, listed on each of them
+// (never sum it); "counted" = the engine's check passed; "placed" / "note" = the engine's words on where it went or why
+// not. "rowNo" = the Log row ("TrackRowLive" tab 'log', same "rowNo"). One paper row placed on 2 MOs = 2 rows here: count
+// distinct "rowNo" for papers, sum "pieces" over distinct rows.
+model FactPaper {
+  id         Int      @id @default(autoincrement())
+  day        DateTime @db.Date
+  logRow     Int
+  rowNo      Int?
+  shift      String
+  stage      String
+  paperStage String
+  machine    String
+  line       String
+  moWritten  String
+  fg         String
+  bom        String
+  partsNo    String
+  part       String
+  qty        Float?
+  pieces     Float
+  check      String
+  counted    Boolean
+  mo         String
+  units      Float?
+  unitsWith  Float?
+  placed     String
+  note       String
+  createdAt   DateTime @default(now())
+
+  @@index([day])
+  @@index([mo])
+}

@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- The facts (#974, ADR 0119): each recorded day's engine figures are stored as rows (`FactStage`, `FactPart`, `FactPaper`, `FactDay`), rebuilt in the background after every write and before a report reads a stale day; report sources `factStages`, `factParts`, `factPapers` (a period in one read) and `query_database` read them, so a new breakdown is a definition or a query with no release and the same numbers as the app. Migration `20270112170000_facts` is add-only.
+
 ## 2026-12-16 afternoon, Riyadh (master `5c9c3ee`, dev `54aee14`: machine stops shown with their paper on the Log #969, Reports' Excel preview removed #966)
 
 Deploy notes: one migration (`20270112160000_stop_recording`: MachineDowntime gains `recordingId`, add-only, back-filled for the stops already recorded), VPS snapshot taken before the merge. No figure changed.

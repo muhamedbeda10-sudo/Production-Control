@@ -27,6 +27,11 @@ const NOT_AUDITED: Record<string, string> = {
   ImportFile: "a file read, by its hash, with who and when; never changed",
   ClosingCutover: "Closing's cutover figures, frozen once (#275)",
   ClosingCutoverRun: "when Closing's cutover was frozen",
+  // the facts (#974, ADR 0119): the engine's figures rebuilt from the audited inputs, never typed
+  FactDay: "the facts' days: which inputs' stamp each was built from",
+  FactStage: "the facts: the engine's MO stage figures per day, rebuilt from the audited inputs",
+  FactPart: "the facts: the engine's part pieces per day, rebuilt from the audited inputs",
+  FactPaper: "the facts: each Log row as the engine counted it per day, rebuilt from the audited inputs",
   // the retired worklists' tables: nothing writes them any more
 };
 

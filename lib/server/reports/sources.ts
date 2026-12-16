@@ -27,6 +27,7 @@ import { dashboardTrendOf } from "@/lib/server/dashboardTrend";
 import { kpisOf } from "@/lib/server/kpis";
 import { dataQuality } from "@/lib/server/dataQuality";
 import { machineOutput } from "@/lib/tracking/machineOutput";
+import { factPaperRows, factPartRows, factStageRows } from "@/lib/server/facts";
 import type { ByLine } from "@/lib/tracking/watchList";
 
 // The report sources' loaders (ADR 0107, #802): each reads what the engine and the screens already compute (the
@@ -446,10 +447,36 @@ async function mtrAlloc(): Promise<Row[]> {
   }));
 }
 
+// ── the facts (#974, ADR 0119): the stored rows of each recorded day of the period ───────────────────────────────
+
+const dayOf = (d: Date) => d.toISOString().slice(0, 10);
+const yes = (b: boolean) => (b ? "yes" : "");
+const withLine = (l: string | null) => { const line = (PRODUCT_LINES as readonly string[]).includes(l ?? "") ? (l as ProductLine) : null; return { line, lineName: line ? lineName(line) : null }; };
+
+async function factStages(a: SourceArgs): Promise<Row[]> {
+  return (await factStageRows(a.from, a.to)).filter((r) => !a.month || r.month === a.month).map(({ day, line, stage, ...r }) => ({
+    ...r, day: dayOf(day), ...withLine(line), stage: stage || "All stages", madeDay: r.madeDay || null, madeNight: r.madeNight || null,
+  }));
+}
+
+async function factParts(a: SourceArgs): Promise<Row[]> {
+  return (await factPartRows(a.from, a.to)).filter((r) => !a.month || r.month === a.month).map(({ day, line, stage, key, missing, ...r }) => ({
+    ...r, day: dayOf(day), ...withLine(line), stage: stage || "All stages", key: yes(key), missing: yes(missing), loose: r.loose || null,
+  }));
+}
+
+async function factPapers(a: SourceArgs): Promise<Row[]> {
+  const shift = SHIFT_WORD[a.shift];
+  return (await factPaperRows(a.from, a.to)).filter((r) => !shift || r.shift === shift).map(({ day, line, counted, ...r }) => ({
+    ...r, day: dayOf(day), ...withLine(line), counted: yes(counted), mo: r.mo || null,
+  }));
+}
+
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, orders, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptAttendance, machineLog, records, mtrWeek, checks, quality,
   moStages, moParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc,
+  factStages, factParts, factPapers,
 };
 
 /** A source's rows for the report's filters; [] when the data cannot be read (the block says it is empty). */
