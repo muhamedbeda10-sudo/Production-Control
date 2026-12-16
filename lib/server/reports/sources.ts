@@ -358,9 +358,9 @@ async function moParts(a: SourceArgs): Promise<Row[]> {
   })));
 }
 
-/** The loose pieces per BoM (#1051, Beda 16-12): the Parts window's BoM sum (`partsOfBom`) over the MOs of each BoM on
+/** The pieces beyond whole units per BoM (#1051, Beda 16-12): the Parts window's BoM sum (`partsOfBom`) over the MOs of each BoM on
  *  the run, a row per component x stage x part: its pieces in whole units already and loose, the pieces short for the
- *  next unit, and per stage the whole units its loose pieces make together and the parts still missing for the next. */
+ *  next unit, and per stage the whole units its pieces beyond whole units make together and the parts still missing for the next. */
 async function bomParts(a: SourceArgs): Promise<Row[]> {
   const byBom = new Map<string, { line: ProductLine | null; bom: string; blocks: OrderParts[] }>();
   for (const { b, line } of await moBlocks(a)) {
