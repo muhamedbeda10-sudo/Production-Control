@@ -162,7 +162,7 @@ export const REPORT_SOURCES = [
     about: "The TR weekly sheet in force on the day, from its first day to the day, per MO: what was due by the day (balance carried + oven days) against what the MTR supplied, per plan component (Core Frame, Top Cover, Tank, Cable Box as supplied / due), the gap (what is still missing, else what is over), the status (Not supplied, Short, On plan, More than planned, Early, Not in W..) and the days due. Empty without a weekly sheet.",
     columns: [c("week", "Week", "int"), c("weekLabel", "Week (words)"), c("soi", "SOI (project)"), c("mo", "MO"), c("bom", "BoM"), c("due", "Due", "int"), c("supplied", "Supplied", "int"),
       c("core", "Core Frame", "text", "supplied / due"), c("topCover", "Top Cover", "text", "supplied / due"), c("tank", "Tank", "text", "supplied / due"), c("cableBox", "Cable Box", "text", "supplied / due"),
-      c("gap", "Gap", "sign"), c("status", "Status"), c("dueIn", "Due in the week")],
+      c("gap", "Gap", "sign"), c("status", "Status"), c("dueIn", "Due in the week"), c("suppliedDay", "Sent on the day", "int", "pieces the MTR sent on the day itself for this MO (else its SOI + BoM)")],
   },
   {
     id: "checks", title: "Checks of the day", grain: "day", takes: ["day", "shift"],
@@ -213,7 +213,7 @@ export const REPORT_SOURCES = [
       c("qty", "Plan qty", "int"), c("ospFins", "OSP fins"), c("ospTank", "OSP tank"), c("ospCore", "OSP core"), c("sfm", "SFM#"), c("ral", "Colour RAL"), c("crc", "CRC size"), c("remarks", "Remarks"),
       c("planned", "Planned", "int"), c("done", "Done", "int"), c("remaining", "Remaining", "int"), c("achievement", "Achievement", "pct"),
       c("part", "Part"), c("partLabel", "Part (as the plan heads it)"), c("stage", "Stage"), c("stageShort", "Stage (short)"),
-      c("cell", "Done to date", "int", "Pieces done to date, or OSP / - as the plan marks the cell"), c("cellFormat", "Cell format", "text", "int, or text for a mark"),
+      c("cell", "Done to date", "int", "Pieces done to date, or OSP / - as the plan marks the cell"), c("cellFormat", "Cell format", "text", "int, or text for a mark"), c("cellState", "Cell state", "text", "Done (in full), Started, Not started, or Mark (OSP / -): the Plan Tracker's cell colour"),
       c("madeDay", "Made · day", "int", "What the day shift added to the part at the stage on the day (empty when the night shift is picked)"), c("madeNight", "Made · night", "int", "What the night shift added (empty when the day shift is picked)"),
       c("today", "Made on the day", "int", "Day + night (the shift picked): the old MO Items' TODAY", { op: "sum", of: ["madeDay", "madeNight"] })],
   },
