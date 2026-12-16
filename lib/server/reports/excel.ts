@@ -715,6 +715,7 @@ function writeSearch(wb: ExcelJS.Workbook, book: Book, pages: ExcelJS.Worksheet[
     const off = si * pages.length;
     const input = `${quoted(ws.name)}!$B$${r}`;
     const targets = pages.filter((p) => p !== ws);
+    if (!targets.length) continue; // a one-page report has nothing to search
     const label = ws.getCell(r, 1);
     label.value = "Search  ▸";
     label.font = { bold: true, name: L.font, size: L.size + 1, color: { argb: argb(L.brandDark) } };
@@ -758,7 +759,7 @@ function writeSearch(wb: ExcelJS.Workbook, book: Book, pages: ExcelJS.Worksheet[
       ws.getColumn(col).width = Math.max(ws.getColumn(col).width ?? 9, 24);
     });
     ws.getRow(head).height = L.headHeight;
-    const total = ws.getCell(r, Math.min(4, targets.length) + 2);
+    const total = ws.getCell(r, Math.max(2, Math.min(4, targets.length)) + 1);
     total.value = { formula: `IF(${input}="","",SUM(${targets.map((p, i) => `${quoted(SEARCH_SHEET)}!$${columnLetter(off + i + 1)}$${Math.max(1, p.rowCount) + 1}`).join(",")})&" rows found")`, result: "" } as ExcelJS.CellFormulaValue;
     total.font = { bold: true, name: L.font, size: L.size, color: { argb: argb(L.brandDark) } };
   }
