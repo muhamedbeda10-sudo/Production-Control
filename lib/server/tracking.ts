@@ -40,6 +40,7 @@ import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlan
 import { EXTRA_TAB, extraCells, extraEntries, extraFlags, type ExtraDraft } from "@/lib/tracking/extraWork";
 import { paperFlags as logPaperFlags, attEntries, auditLineOf, rowLines, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, movedStages, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type MovedStage, type ZeroEntry } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
+import { UserError } from "@/lib/server/errors";
 import { SHIFTS, shiftOf } from "@/lib/tracking/days";
 import { isOutputRow } from "@/lib/tracking/machineOutput";
 import { mtrEntries, mtrInPeriod, type MtrEntry } from "@/lib/tracking/mtrView";
@@ -305,6 +306,8 @@ export interface PaperRows {
   files: { sha256: string; name: string; size: number; url: string | null }[];
   /** The words the rows were read from, kept with the recording (#673). */
   text?: string | null;
+  /** Rows typed on the Log beside an open paper (#941): they join that recording, its files and words kept as they are. */
+  into?: number | null;
 }
 export type PaperRecord = { ok: true; log: number; att: number; extra: number; recording: number; replaced: number } | { ok: false; flags: PaperFlags };
 
@@ -352,7 +355,11 @@ export async function recordPapers(add: PaperRows, by: { id: number | null; name
     flags.extra = extraFlags(live.filter((r) => r.tab === EXTRA_TAB).map((r) => r.cells), extra.map((r) => r.cells)).map((why) => why && { why, hard: false, replaces: false });
     if (add.log.some((r, i) => flagStops(flags.log[i], r.anyway)) || add.att.some((r, i) => flagStops(flags.att[i], r.anyway)) || extra.some((r, i) => flagStops(flags.extra![i], r.anyway))) return { ok: false, flags };
 
-    const rec = await tx.trackRecording.create({ data: { kind: "papers", at: now, byId: by.id, byName: by.name, text: add.text?.trim() || null, files: add.files.filter((_, i) => used.has(i)).map((f) => ({ name: f.name, url: f.url, size: f.size, sha256: f.sha256 })) } });
+    const joined = add.into ? await tx.trackRecording.findUnique({ where: { id: add.into }, select: { id: true, kind: true, places: true, reviewedAt: true } }) : null;
+    if (add.into && joined?.kind !== "papers") throw new UserError("That paper is no longer recorded: refresh the page.");
+    // rows added to a paper already reviewed put it back among the papers to review
+    if (joined?.reviewedAt) await tx.trackRecording.update({ where: { id: joined.id }, data: { reviewedAt: null, reviewedBy: null } });
+    const rec = joined ?? await tx.trackRecording.create({ data: { kind: "papers", at: now, byId: by.id, byName: by.name, text: add.text?.trim() || null, files: add.files.filter((_, i) => used.has(i)).map((f) => ({ name: f.name, url: f.url, size: f.size, sha256: f.sha256 })) } });
     // a department's shift is counted once (D218): the recorded rows a ticked attendance row replaces are voided, not deleted
     const keys = new Set(add.att.flatMap((r, i) => (flags.att[i]?.replaces ? [attKeyOf(r.cells)] : [])));
     const replaced = live.filter((r) => r.tab === "att" && keys.has(attKeyOf(r.cells)));
@@ -360,7 +367,7 @@ export async function recordPapers(add: PaperRows, by: { id: number | null; name
       const why = `replaced by the papers recorded ${factoryDayISO(now)} ${factoryClockHHMM(now)} (recording ${rec.id})`;
       await voidRows(tx, "att", replaced, by, now, why);
     }
-    const places: Record<string, RowPlace> = {};
+    const had = (joined?.places ?? {}) as unknown as Record<string, RowPlace>, places: Record<string, RowPlace> = { ...had };
     for (const tab of ["log", "att", EXTRA_TAB] as const) {
       const of = tab === EXTRA_TAB ? extra : add[tab], cells = of.map((r) => r.cells);
       if (!cells.length) continue;
@@ -375,7 +382,7 @@ export async function recordPapers(add: PaperRows, by: { id: number | null; name
       // createManyAndReturn keeps the order of its rows: the k-th made is the k-th sent
       made.forEach((r, k) => { const p = placeOf(of[k]?.place); if (p) places[r.id] = p; });
     }
-    if (Object.keys(places).length) await tx.trackRecording.update({ where: { id: rec.id }, data: { places: places as unknown as Prisma.InputJsonObject } });
+    if (Object.keys(places).length > Object.keys(had).length) await tx.trackRecording.update({ where: { id: rec.id }, data: { places: places as unknown as Prisma.InputJsonObject } });
     // each paper whose rows were recorded is noted as read, with its recording (a paper the AI could not read can be sent again)
     const dayList = [...days].sort((a, b) => a - b).map(isoOf);
     const imports = add.files.flatMap((f, i) => {

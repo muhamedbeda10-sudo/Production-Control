@@ -4,6 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 midday, Riyadh (dev `11610b9`: rows added on the Log as in Excel #941, Parts # name by stage #951)
+
+Deploy notes: no migration, no figure changed (rows typed on the Log go through the API's paper intake).
+
+- Log › Recorded: rows added as in Excel (#941): an empty row at the table's foot (Enter adds the next, Ctrl + Enter reviews), a row duplicated (Ctrl + D or the right-click menu, every field but the Qty) and rows pasted from Excel; reviewed like a paper from the API (duplicate flags ticked one by one, the MOs that move) and saved into the paper open beside them; a row with a BoM and no MO goes to the MO whose turn it is. The typing rows and the Fix popup load on first use (ADR 0118).
+- Log › Recorded: a Parts # whose map name holds the part's code at each step ("402-… (blank) / 401-… (pressed)") shows only the code of the row's stage: the blank on a cutting row, the pressed part after (display only).
+
 ## 2026-12-16 late morning 2, Riyadh (dev `e2b2b76`: Reports screen-only / Excel-only parts, #943)
 
 Deploy notes: no migration, no figure changed (report definitions read a new optional key `show`).

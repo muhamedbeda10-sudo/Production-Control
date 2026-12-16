@@ -7,8 +7,9 @@ import { markPaperReviewed, reviewLogChange, saveLogChange, trackingInputs } fro
 import { fixPicksInForce } from "@/lib/server/intakeVocab";
 import { fixLines } from "@/lib/server/paperRights";
 import { noInput } from "@/lib/schemas/common";
-import { markReviewedSchema, reviewLogSchema, saveLogSchema, turnPaperSchema } from "@/lib/schemas/log";
-import { turnRecordingPaper } from "@/lib/server/paperIntake";
+import { markReviewedSchema, reviewLogSchema, reviewTypedSchema, saveLogSchema, saveTypedSchema, turnPaperSchema } from "@/lib/schemas/log";
+import { recordTypedRows, reviewTypedRows, turnRecordingPaper } from "@/lib/server/paperIntake";
+import { logDraftOf } from "@/lib/tracking/intake";
 
 // Fix / void on the Log (H4): never deletes. Review first (the MOs whose figures move), then Confirm, refused when the
 // inputs moved since the review. The right: the matrix's papers.fix (the one that records papers, report.record), each row on a line
@@ -50,3 +51,17 @@ export const markReviewed = action(markReviewedSchema, { can: "papers.fix" }, as
 /** A kept photo's turn, saved from the viewer's Turn button so it opens upright next time, on every screen (#930). */
 export const turnPaper = action(turnPaperSchema, { can: "papers.fix" }, async ({ recording, index, name, turn }, { user }) =>
   turnRecordingPaper(recording, index, name, turn, user), "keep the paper's turn");
+
+/** Rows typed on the Log (#941, Beda 16-12): read as a paper's rows (never sure-marked "hard to read"), no paper. */
+const draftsOf = (rows: readonly Record<string, unknown>[]) => rows.map((r) => logDraftOf({ ...r, file: -1 }));
+
+/** The review of rows typed on the Log: the MOs that move, the rows flagged, each row's words. */
+export const reviewTyped = action(reviewTypedSchema, { can: "papers.record" }, async ({ rows }, { user }) => reviewTypedRows(draftsOf(rows), user), "review the rows");
+
+/** Rows typed on the Log saved as reviewed, into the open paper's recording when one is open. */
+export const saveTyped = action(saveTypedSchema, { can: "papers.record" }, async ({ rows, at, anyway, into }, { user }) => {
+  const r = await recordTypedRows(draftsOf(rows), anyway, at, into, user);
+  revalidatePath("/log");
+  revalidatePath("/tracker");
+  return r;
+}, "save the rows");
