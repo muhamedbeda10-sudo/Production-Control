@@ -5,6 +5,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - Setup › **Forms** (#1059, Beda 16-12): every printed daily-output paper is a row (line, attendance department, stage, machines, rev, what its qty columns mean, its PDF to print / download) and its **Form codes** say what each code or legend number on it counts as (plan line, component, Parts #, stage, FG): the one map Hermes and Claude read papers by (`get_library_table forms` / `formCodes`, changed with `propose_library_change`, a form's PDF kept with the new card `propose_form_file`). Tables `PaperForm` + `PaperFormCode` (migration `20270112230000_paper_forms`, seeded with the 21 forms in use and their 208 codes; expand only). New forms (rev 1) for the shops that sent Excel / hand sheets: TX full welding, TX fin folding, TX angle line, USS / PSS panel welding, USS / PSS painting, LV busbar (`/mnt/project-files/forms/new-forms-1059/`). After the deploy: upload each form's PDF with `propose_form_file`.
+
+## 2026-12-16 afternoon 19, Riyadh (master `04a0196`, dev `840cc02`: Delayed MOs where each waits #1064, Machine Logs by part name #1061, Sources left-over pieces #1051)
+
+Deploy notes: no migration. No figure changed.
+
 - Reports `moStages`: `doneOf` (a stage's units done / plan) and `stuckAt` (the component's first stage with units left) for the Delayed MOs page's where-each-MO-waits grid (#1064, Beda 16-12).
 - Reports `machineLog`: `partNames` (the Parts # by their names on the parts map, as the Log names them) and `item` (component · parts) so Machine Logs show what each machine made by name (#1061, Beda 16-12).
 - Reports `bomParts`: a part's pieces in whole units = units made x pieces a unit (up to the pieces done) and the rest left over, also for the parts that do not make the unit; the missing-for-next-unit words in whole pieces (#1051).
