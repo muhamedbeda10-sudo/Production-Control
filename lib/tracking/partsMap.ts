@@ -16,7 +16,21 @@ const yes = (v: Cell | undefined) => norm(v) === "yes";
 /** Each Parts # of a paper row named off the parts map, as the engine's Machine Logs write them ("3 Top plate · 5 Side
  *  wall"; Beda 16-12, #931): the row's own BoM's (else FG's) map first, else any map of its component; a number on no map
  *  stays a number. Words only: no figure reads it. */
-export function partsNamesOf(pmap: Grid): (r: { bom: string; fg: string; part: string; partsNo: string }) => string {
+/** A map name that holds a part's code at each step ("402-07-MB-00072 (blank) / 401-01-MB-00009 (pressed)"): the one
+ *  of the row's stage (cutting = the blank, any later stage = the pressed part), so a cutting row never reads as pressed
+ *  too (Beda 16-12). A name without those marks reads whole. Display only. */
+export function nameAtStage(name: string, stage: string): string {
+  const steps = name.split(" / ").map((s) => /^(.*?)\s*\((blank|pressed)\)$/i.exec(s.trim()));
+  if (steps.length < 2 || steps.some((m) => !m)) return name;
+  const want = norm(stage) === "cutting" ? "blank" : "pressed";
+  const code = steps.find((m) => m![2].toLowerCase() === want)?.[1];
+  if (!code) return name;
+  // the part's own words before its first code ("DM box · ") stay in front of either code
+  const cut = steps[0]![1].lastIndexOf(" · "), head = cut >= 0 ? steps[0]![1].slice(0, cut + 3) : "";
+  return code.startsWith(head) ? code : head + code;
+}
+
+export function partsNamesOf(pmap: Grid): (r: { bom: string; fg: string; part: string; partsNo: string; stage?: string }) => string {
   const own = new Map<string, string>(), any = new Map<string, string>();
   for (const r of pmap) {
     const name = String(r[P.name] ?? "").trim(), n = Number(r[P.partNo]);
@@ -30,7 +44,7 @@ export function partsNamesOf(pmap: Grid): (r: { bom: string; fg: string; part: s
     const c = norm(r.part), models = [r.bom, r.fg].filter(Boolean).map(norm);
     return nos.map((n) => {
       const name = models.map((m) => own.get(`${m}|${c}|${n}`)).find(Boolean) ?? any.get(`${c}|${n}`);
-      return name ? `${n} ${name}` : String(n);
+      return name ? `${n} ${r.stage ? nameAtStage(name, r.stage) : name}` : String(n);
     }).join(" · ");
   };
 }
