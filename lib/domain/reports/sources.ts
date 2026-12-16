@@ -65,6 +65,16 @@ export const REPORT_SOURCES = [
       c("bomLate", "BoM days late", "int", "the BoM's most days late over its components"), c("cause", "Why"), c("expected", "Expected", "text", "the days typed on the delay notes"), c("action", "Action")],
   },
   {
+    id: "closedNoPaper", title: "Closed without papers", grain: "day", takes: ["day"],
+    about: "What a later stage or the MTR closed while its own papers show less (the engine's closed list): an MO component at a stage (units), its TR shot blasting (units under painting) and a part that is not key (pieces), with the department that owes the paper, what its papers show, what counts, the papers missing since tracking started, what the day added and the stage that closed it. Whole day, through the day picked. Left out: TR bending (= its cutting) and fins (= the tank painted).",
+    columns: [...LINE, c("planLine", "Plan line", "text", "transformers, USS, PSS or MB as the plan writes it"), c("mo", "MO"), c("fgBom", "FG / BoM"), c("component", "Component"),
+      c("partsNo", "Parts #", "int", "a not-key part's row; empty on a component's row"), c("part", "Part"), c("stage", "Stage", "text", "the stage whose papers are missing"), c("dept", "Department", "text", "the department that records that stage"),
+      c("unit", "Unit", "text", "units or pcs"), c("papers", "On papers", "int"), c("counted", "Counted", "int", "what the figures count: the later stage's floor"),
+      c("short", "Papers missing", "int", "counted − on papers, since tracking started"), c("newOnDay", "New on the day", "int", "what the day picked added to it (component rows)"),
+      c("closedBy", "Closed by", "text", "the later stage, or MTR"), c("closedByQty", "Recorded there", "int", "units recorded at the later stage (MTR: units supplied)"),
+      c("since", "Later stage since", "day", "the first day a paper of the later stage put units of the component on this MO (empty for MTR)"), c("kind", "Row", "text", "component, part or shot blasting")],
+  },
+  {
     id: "orders", title: "Orders", grain: "day", takes: ["day"],
     about: "Every MO of the three lines open or worked on the day (the Dashboard's orders table): planned, made on the day by shift, done, supplied (TR), remaining, status, achievement and shortage, due and expected days, the delay note. Delayed first.",
     columns: [...LINE, c("sub", "Plan line", "text", "The plan's own line word: transformers, USS, PSS or MB"), c("so", "SO"), c("soi", "SOI"), c("mo", "MO"), c("product", "Product"), c("fg", "FG / BoM"), c("status", "Status"),

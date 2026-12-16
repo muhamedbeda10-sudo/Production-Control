@@ -32,6 +32,9 @@ export interface TxOrderLine extends PlanOrderLineBase {
   status: string;
   /** Shot blasting to date per part (shotBlastToDate). */
   shotBlast: Record<string, number>;
+  /** The same on its own papers, before painting closes it, and the line's order key (the closed list, closedNoPaper.ts;
+   *  `PLAN_LINE_ADDED`). */
+  shotPapers: Record<string, number>; orderKey: string;
 }
 export interface BoxOrderLine extends PlanOrderLineBase {
   line: "MB" | "LV";
@@ -41,7 +44,7 @@ export interface BoxOrderLine extends PlanOrderLineBase {
   sn: Value;
 }
 /** The plan line fields added after the number lock was taken (#900), per plan: the lock leaves them out until it is re-taken. */
-export const PLAN_LINE_ADDED = { TX: ["sn", "type", "pt", "secItem", "ospTank", "ospCore", "remarks"], MB: ["sn"], LV: ["sn"] } as const;
+export const PLAN_LINE_ADDED = { TX: ["sn", "type", "pt", "secItem", "ospTank", "ospCore", "remarks", "shotPapers", "orderKey"], MB: ["sn"], LV: ["sn"] } as const;
 export type PlanOrderLine = TxOrderLine | BoxOrderLine;
 type OwnFields<T> = Omit<T, Exclude<keyof PlanOrderLineBase, "mo" | "fg" | "soi" | "month" | "qty">>;
 
@@ -185,12 +188,15 @@ const cellOf = (stage: PlanStage, value: Value): PlanCell => {
  * part whose route has Shot Blasting is never below its plan Painting cell (the core's: its last plan stage), a floor
  * under the papers, never added to them (ADR 0025).
  */
+/** Whether an order line takes shot blasting of a part: the plan neither buys it (OSP) nor lacks it ('-' at every stage). */
+export function shotOpen(x: TxOrderLine, part: string): boolean {
+  const st = x.parts.find((p) => p.part === part)?.stages;
+  return !!st && !st.some((c) => c.mark === "osp") && !st.every((c) => c.mark === "none");
+}
+
 function shotBlastToDate(inp: TrackInputs, logIJ: TrackingResultOfDeps["logIJ"], lines: TxOrderLine[], routing: Routing): void {
   const rd = typeof inp.rd === "number" ? inp.rd : Infinity;
-  const open = (x: TxOrderLine, part: string) => {
-    const st = x.parts.find((p) => p.part === part)?.stages;
-    return st && !st.some((c) => c.mark === "osp") && !st.every((c) => c.mark === "none") ? num0(x.qty) : 0;
-  };
+  const open = (x: TxOrderLine, part: string) => (shotOpen(x, part) ? num0(x.qty) : 0);
   const give = (x: TxOrderLine, part: string, q: number) => {
     const have = x.shotBlast[part] ?? 0, put = Math.min(q, Math.max(0, open(x, part) - have));
     if (put > 0) x.shotBlast = { ...x.shotBlast, [part]: have + put };
@@ -208,6 +214,7 @@ function shotBlastToDate(inp: TrackInputs, logIJ: TrackingResultOfDeps["logIJ"],
     let left = q;
     for (const x of [...pinned, ...fits.filter((y) => y.status !== "Finished")]) if (left > 0) left = give(x, part, left);
   });
+  for (const x of lines) x.shotPapers = { ...x.shotBlast };
   for (const x of lines) for (const p of x.parts) {
     if (!SHOT_PART[low(p.part)] || routing.noStage("TX", p.part, SHOT)) continue;
     const painted = Math.min(p.stages.find((c) => c.stage === "Painting")?.done ?? 0, open(x, p.part));
@@ -238,10 +245,11 @@ function orderLines<T extends PlanOrderLine>(ctx: TrackingResultOfDeps, line: Li
 /** The run's result by name. */
 export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
   const { attendance, check, dashboard, inp, logIJ, logPlaced, orders, paperGaps, production, routing, txStatus } = ctx;
+  const txKey = new Map(orders.filter((o) => o.tab === "TX").map((o) => [o.rowIdx, String(o.key)]));
   const TX = orderLines<TxOrderLine>(ctx, "TX", (row, r) => {
     const h = txPlanRow(row);
     return { line: "TX", mo: h.mo, bom: h.bom, fg: h.fg, soi: h.soi, month: h.month, qty: h.qty, urgent: h.urgent, customer: h.customer,
-      kva: h.kva, rating: h.rating, fins: h.fins, sfm: h.sfm, ral: h.ral, crc: h.crc, status: txStatus[r] ?? "", shotBlast: {},
+      kva: h.kva, rating: h.rating, fins: h.fins, sfm: h.sfm, ral: h.ral, crc: h.crc, status: txStatus[r] ?? "", shotBlast: {}, shotPapers: {}, orderKey: txKey.get(r) ?? "",
       sn: h.sn, type: h.type, pt: h.pt, secItem: h.secItem, ospTank: h.ospTank, ospCore: h.ospCore, remarks: h.remarks };
   });
   const box = (line: "MB" | "LV") => orderLines<BoxOrderLine>(ctx, line, (row) => {
