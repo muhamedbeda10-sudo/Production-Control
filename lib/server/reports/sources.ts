@@ -310,8 +310,16 @@ async function mtrWeek(a: SourceArgs): Promise<Row[]> {
   const w = (await dayResult(a, "full"))?.production.mtrWeek;
   if (!w) return [];
   const weekLabel = `Week ${w.week} plan vs supplied · ${formatDayShort(w.from)} to ${formatDayShort(w.to)}`;
+  // what the MTR sent on the day itself, per MO, else per SOI + BoM (an MTR row often has no MO): the rows to light (#1086)
+  const k = (...xs: unknown[]) => xs.map((x) => String(x ?? "").trim().toLowerCase()).join("\u0000");
+  const sent = new Map<string, number>();
+  for (const r of (await mtrPageView(a.day, a.day)).rows) if (!r.gone) {
+    const key = r.mo ? k("mo", r.mo) : k("sb", r.soi, r.msn); // MSN = the BoM
+    sent.set(key, (sent.get(key) ?? 0) + (Number(r.qty) || 0));
+  }
   return w.rows.map((x) => ({
     week: w.week, weekLabel, soi: x.soi, mo: x.mo || null, bom: x.bom, due: x.due, supplied: x.supplied, gap: x.gap, status: x.status, dueIn: x.dueIn || null,
+    suppliedDay: ((x.mo ? sent.get(k("mo", x.mo)) ?? 0 : 0) + (sent.get(k("sb", x.soi, x.bom)) ?? 0)) || null,
     ...Object.fromEntries(x.comps.map((c) => [MTR_COMP[c.component] ?? c.component, `${c.supplied} / ${c.due}`])),
   }));
 }
@@ -468,6 +476,8 @@ async function planLines(a: SourceArgs): Promise<Row[]> {
         const t = today.get([String(head.mo ?? ""), p.part, cell.stage].join("\u0000"));
         out.push({
           ...head, part: p.part, partLabel: partLabelOf(plan, p.part), stage: cell.stage, stageShort: STAGE_SHORT[cell.stage] ?? cell.stage, cell: value, cellFormat: typeof value === "number" ? "int" : "text",
+          // the Plan Tracker's colour of the cell (#1086): done in full, started, not started, or the plan's own mark
+          cellState: mark ? "Mark" : typeof head.planned === "number" && head.planned > 0 && cell.done >= head.planned ? "Done" : cell.done > 0 ? "Started" : "Not started",
           madeDay: t?.madeDay ?? null, madeNight: t?.madeNight ?? null, today: (t?.madeDay ?? 0) + (t?.madeNight ?? 0) || null,
         });
       }
