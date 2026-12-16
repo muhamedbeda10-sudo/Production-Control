@@ -2,21 +2,24 @@
 
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ExternalLink, History, PackagePlus, Users } from "lucide-react";
+import { ExternalLink, History, PackagePlus, Users, Wrench } from "lucide-react";
 import { PickFoot, useRowPick } from "@/components/RowPick";
 import { TableFrame } from "@/components/DataTable";
 import type { MenuEntry } from "@/components/ContextMenu";
 import { formatQty } from "@/lib/domain/format";
-import type { AttEntry, LogEntry } from "@/lib/tracking/recordingLog";
+import type { AttEntry, LogEntry, PaperStop } from "@/lib/tracking/recordingLog";
+import { stopDurationLabel } from "@/lib/domain/downtime";
 
 // What the paper open beside the Log recorded besides its production rows (Beda 16-12, #952): its attendance rows
-// (counted on Log › Attendance, edited there) and its extra work. Worked as the Log's rows: a click picks, a double
+// (counted on Log › Attendance, edited there), its machine stops (#969, edited on Log › Machine stops) and its extra work. Worked as the Log's rows: a click picks, a double
 // click opens the attendance to edit it, the right click's menu.
 
 const attHref = (a: AttEntry, recording: number) => `/shifts?${new URLSearchParams({ day: a.day, rec: a.shift.toLowerCase(), paper: String(recording) })}`;
 
-export function PaperAlso({ recording, att, extra, onExtra, onHistory }: {
-  recording: number; att: readonly AttEntry[]; extra: readonly LogEntry[]; onExtra: () => void;
+const stopsHref = (s: PaperStop) => `/shifts?${new URLSearchParams({ day: s.day, view: "downtime" })}`;
+
+export function PaperAlso({ recording, att, extra, stops: allStops, onExtra, onHistory }: {
+  recording: number; att: readonly AttEntry[]; extra: readonly LogEntry[]; stops: readonly PaperStop[]; onExtra: () => void;
   onHistory: (h: { id: number; title: string }) => void;
 }) {
   const router = useRouter();
@@ -34,7 +37,17 @@ export function PaperAlso({ recording, att, extra, onExtra, onHistory }: {
       return entries;
     },
   });
-  if (!rows.length && !xtra.length) return null;
+  const stops = allStops.filter((s) => s.recording === recording);
+  const stopPick = useRowPick(stops, {
+    onEdit: (s) => router.push(stopsHref(s)),
+    menu: (rs) => {
+      const one = rs.length === 1 ? rs[0] : null;
+      const entries: MenuEntry[] = [{ heading: one ? `${one.machine} · ${one.why}` : `${rs.length} stops picked` }];
+      if (one) entries.push({ key: "edit", label: "Edit on Machine stops…", icon: Wrench, hint: "Or double-click the row", onSelect: () => router.push(stopsHref(one)) });
+      return entries;
+    },
+  });
+  if (!rows.length && !xtra.length && !stops.length) return null;
   const sum = (rs: readonly AttEntry[], f: (a: AttEntry) => number | null) => rs.reduce((t, a) => t + (f(a) ?? 0), 0);
   return (
     <section className="card p-0 overflow-hidden" aria-label="Also on this paper">
@@ -67,6 +80,24 @@ export function PaperAlso({ recording, att, extra, onExtra, onHistory }: {
         </table>
         </TableFrame>
       )}
+      {stops.length > 0 && (
+        <TableFrame enlarge={false}>
+        <table className="erp-table grid-lines w-full border-collapse log-table">
+          <caption className="text-left px-3 py-1.5 text-sm font-semibold bg-surface-2"><Wrench size={14} className="inline -mt-0.5 me-1" aria-hidden />Machine stops on this paper</caption>
+          <thead><tr><th scope="col">Machine</th><th scope="col">Time</th><th scope="col">Duration</th><th scope="col">Why</th></tr></thead>
+          <tbody>
+            {stops.map((s) => (
+              <tr key={s.id} {...stopPick.rowProps(s)} title="Double-click to edit it on Machine stops">
+                <td>{s.machine}</td>
+                <td className="tabnum whitespace-nowrap">{s.start ? `${s.start} → ${s.open ? "still open" : s.end ?? "—"}` : "—"}</td>
+                <td className="tabnum font-bold">{s.open ? "open" : stopDurationLabel(s.hours)}</td>
+                <td className="log-wrap">{s.why}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        </TableFrame>
+      )}
       {xtra.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-sm !m-0 border-t">
           <PackagePlus size={14} aria-hidden /><b>Extra work on this paper:</b>
@@ -75,6 +106,7 @@ export function PaperAlso({ recording, att, extra, onExtra, onHistory }: {
         </p>
       )}
       {pick.menu}
+      {stopPick.menu}
     </section>
   );
 }

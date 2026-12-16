@@ -149,7 +149,16 @@ async function newStop(fd: AddStopForm) {
   const { reasonCode, reason } = reasonOf(fd);
   const target = await targetOf(fd);
   if (!target.active) throw new UserError(`${target.label} is retired — record the stop on it as unlisted equipment.`);
-  return { date, duration, reasonCode, reason, target };
+  return { date, duration, reasonCode, reason, target, recordingId: await paperOf(fd.paper ?? null) };
+}
+
+/** The paper a stop was read from (#969): a recording of papers, else refused; none sent: null. */
+async function paperOf(sent: string | null): Promise<number | null> {
+  if (!sent?.trim()) return null;
+  const id = Number(sent);
+  const rec = Number.isInteger(id) && id > 0 ? await prisma.trackRecording.findUnique({ where: { id }, select: { kind: true } }) : null;
+  if (rec?.kind !== "papers") throw new UserError(`No recorded paper #${sent}: send the recording of the paper the stop was read from (get_day_papers), or none.`);
+  return id;
 }
 
 /** Why `addStop` would refuse this stop now, or null (a card's review; nothing is written). */
@@ -164,11 +173,11 @@ export async function addStopRefusal(fd: AddStopForm): Promise<string | null> {
 
 /** Record a stop as Shifts does: the department's shift key of the person, the stop's rules, under a Serializable write. */
 export async function addStop(fd: AddStopForm): Promise<DowntimeSaved> {
-  const { date, duration, reasonCode, reason, target } = await newStop(fd);
+  const { date, duration, reasonCode, reason, target, recordingId } = await newStop(fd);
   return serializable(() => prisma.$transaction(async (tx) => {
     const error = await checkStop(tx, target, date, duration);
     if (error) throw new UserError(error);
-    const row = await tx.machineDowntime.create({ data: { date, ...target.fields, ...duration, reasonCode, reason, recordedBy: target.by } });
+    const row = await tx.machineDowntime.create({ data: { date, ...target.fields, ...duration, reasonCode, reason, recordedBy: target.by, recordingId } });
     return { id: row.id, hours: duration.hours, ...(duration.isOpen ? { isOpen: true as const } : {}) };
   }, { isolationLevel: "Serializable" }), "Someone changed this equipment's stops at the same moment — reload and try again.");
 }

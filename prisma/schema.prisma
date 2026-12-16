@@ -174,9 +174,13 @@ model MachineDowntime {
   reason       String?
   recordedBy   String?
   createdAt    DateTime  @default(now())
+  // the paper the stop was read from (#969), shown with it on the Log; null: typed on Shifts, or no paper known
+  recordingId  Int?
+  recording    TrackRecording? @relation(fields: [recordingId], references: [id], onDelete: SetNull)
 
   @@index([date])
   @@index([machineId])
+  @@index([recordingId])
   @@index([customDept, customName, date])
   @@index([isOpen, date])
 }
@@ -469,6 +473,7 @@ model TrackRecording {
   // where each row was written on its photo, as the reader saw it: { "<row id>": { file, top, bottom } } (0-1)
   places Json       @default("{}")
   rows   TrackRow[]
+  stops  MachineDowntime[]
 
   @@index([at])
 }

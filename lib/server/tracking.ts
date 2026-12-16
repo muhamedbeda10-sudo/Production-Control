@@ -18,6 +18,7 @@ import { weekPlanCheck, weekPlanDiff, weekPlanRisk, type WeekPlanCheck, type Wee
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf, toISODate } from "@/lib/domain/dates";
+import { downtimeLabel } from "@/lib/domain/downtime";
 import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, moKey, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, weeklyPlanLines, RISK_WORKDAYS, workdayIntl, mtrDetailsOf, MTR_COLS } from "@/lib/tracking/engine";
 import { dashView, type DashLineView } from "@/lib/tracking/dashboard";
 import { orderDuesOf, type OrderDue } from "@/lib/tracking/bomMap";
@@ -38,7 +39,7 @@ import { plantSettings, seedPlantSettings } from "@/lib/server/plantSettings";
 import { addedView, applyTxPlanDiff, changeKinds, doneOf, monthTotals, reasonAskedOf, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
 import { EXTRA_TAB, extraCells, extraEntries, extraFlags, type ExtraDraft } from "@/lib/tracking/extraWork";
-import { paperFlags as logPaperFlags, attEntries, auditLineOf, rowLines, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, movedStages, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type MovedStage, type ZeroEntry } from "@/lib/tracking/recordingLog";
+import { paperFlags as logPaperFlags, attEntries, auditLineOf, rowLines, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, movedStages, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type MovedStage, type PaperStop, type ZeroEntry } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { UserError } from "@/lib/server/errors";
 import { SHIFTS, shiftOf } from "@/lib/tracking/days";
@@ -1153,7 +1154,7 @@ const LOG_ROW_SELECT = { id: true, rowNo: true, cells: true, origin: true, recor
 /** The Log page: a day's production rows (with the MO the engine placed each on), attendance rows and "No production"
  *  ticks (Zero Papers, #335), the papers of their recordings, and the days that hold a row (newest first). The newest
  *  recorded day when none is asked; a period (`day` to `toDay`, #455) lists every day of it, newest first. */
-export async function logView(day: string | null, toDay: string | null = day, output?: string): Promise<{ counted?: Record<number, number>; at: number; from: string; to: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; extra: LogEntry[]; files: Record<number, RecordedFile[]>; texts: Record<number, string>; reviewed: Record<number, Reviewed>; strip: LogStrip } | null> {
+export async function logView(day: string | null, toDay: string | null = day, output?: string): Promise<{ counted?: Record<number, number>; at: number; from: string; to: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; extra: LogEntry[]; stops: PaperStop[]; files: Record<number, RecordedFile[]>; texts: Record<number, string>; reviewed: Record<number, Reviewed>; strip: LogStrip } | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const run = toDateRun(held);
@@ -1205,12 +1206,16 @@ export async function logView(day: string | null, toDay: string | null = day, ou
   const extra = allExtra.filter((e) => inPeriod(e.day)).reverse().sort((a, b) => b.day.localeCompare(a.day));
   const recs = [...new Set([...entries, ...att, ...extra].map((e) => e.recording).filter((x): x is number => x !== null))];
   const oneDay = from === to && !!from;
-  const [kept, chips, noAtt] = await Promise.all([
+  const [kept, chips, noAtt, stopRows] = await Promise.all([
     recs.length ? prisma.trackRecording.findMany({ where: { id: { in: recs } }, select: { id: true, files: true, text: true, reviewedAt: true, reviewedBy: true, places: true } }) : [],
     // the day's papers expected and received, and its department shifts with production and no attendance (one day only)
     oneDay ? papersOfDay(from).catch(() => null) : null,
     oneDay ? noAttendanceOfDay(from).catch(() => null) : null,
+    // the machine stops read from these papers (#969), shown with their paper
+    recs.length ? prisma.machineDowntime.findMany({ where: { recordingId: { in: recs } }, orderBy: { id: "asc" },
+      select: { id: true, recordingId: true, date: true, startTime: true, endTime: true, isOpen: true, hours: true, reasonCode: true, reason: true, customName: true, machine: { select: { name: true } } } }) : [],
   ]);
+  const stops: PaperStop[] = stopRows.map((s) => ({ id: s.id, recording: s.recordingId!, day: toISODate(s.date), machine: s.machine?.name ?? s.customName ?? "", start: s.startTime, end: s.endTime, open: s.isOpen, hours: s.hours, why: downtimeLabel(s.reasonCode, s.reason) }));
   const reviewed: Record<number, Reviewed> = Object.fromEntries(kept.flatMap((r) => (r.reviewedAt ? [[r.id, { at: r.reviewedAt.toISOString(), by: r.reviewedBy }]] : [])));
   // where each row was written on its photo (#931): the reader's places, kept with the recording
   const places = new Map(kept.flatMap((r) => Object.entries((r.places ?? {}) as Record<string, unknown>).flatMap(([id, p]) => {
@@ -1225,7 +1230,7 @@ export async function logView(day: string | null, toDay: string | null = day, ou
     papers: chips ? papersOfDayOf(from, chips) : null, noAttendance: noAtt, recordings: recs, reviewed,
     rows: [...entries, ...extra],
   });
-  return { at: held.at, from, to, days, entries, att, zero, extra, files, texts, counted, reviewed, strip };
+  return { at: held.at, from, to, days, entries, att, zero, extra, stops, files, texts, counted, reviewed, strip };
 }
 
 /** A recording's review mark on the Log (#931): set (who, now) or taken off; kept in Change history. No figure moves. */
