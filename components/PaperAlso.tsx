@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink, PackagePlus, Wrench } from "lucide-react";
 import { AttendanceLog } from "@/components/AttendanceLog";
-import { PickFoot, useRowPick } from "@/components/RowPick";
+import { useRowPick } from "@/components/RowPick";
 import { TableFrame } from "@/components/DataTable";
 import type { MenuEntry } from "@/components/ContextMenu";
 import { formatQty } from "@/lib/domain/format";

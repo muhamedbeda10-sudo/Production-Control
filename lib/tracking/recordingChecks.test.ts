@@ -75,7 +75,7 @@ describe("LOG-1: two lines of one paper are two lines; a paper read again is cau
   });
 });
 
-describe("LOG-3: a department's shift is counted once", () => {
+describe("LOG-3 + ADR 0120: a department's shift = the sum of its papers", () => {
   const lvDept = (r: readonly Cell[]) => /uss|lv|mb|meter|panel/i.test(String(r[2]));
   const day = Math.max(...inp.att.filter((r) => typeof r[0] === "number" && lvDept(r)).map((r) => r[0] as number));
   const row = inp.att.find((r) => r[0] === day && lvDept(r))!;
