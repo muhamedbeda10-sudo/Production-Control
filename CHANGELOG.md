@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Planning library: the BoMs with no parts map are listed once, on Gaps › Map gaps (active BoMs only); the "BOMs with no parts map" block under Parts maps left (it listed closed orders' BoMs too), and `get_parts_map missing: true` reads the Map gaps check. The Parts maps BoM pick lists the BoM codes only, searched as typed (#1054, Beda 16-12).
 - Reports: source `bomParts`, the loose pieces per BoM (its MOs pooled): per part its pieces in whole units already, loose, short for the next unit, and per stage the units the loose pieces make together and the parts still missing (#1051, Beda 16-12); a table's `groupRows.band` tints every other group (screen and Excel).
 - Reports: source `orders` gives `expectedTyped`, the expected day only when typed on the delay note (#1047, Beda 16-12: the Delayed MOs page's Expected is manual).
 

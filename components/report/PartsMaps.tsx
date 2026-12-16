@@ -13,7 +13,6 @@ import { ColTh, EmptyRow, TableEmpty, TableFrame, useSheet } from "@/components/
 import type { SheetCols } from "@/lib/domain/sheet";
 import { Badge, IconTag } from "@/components/Badge";
 import { useLeaveGuard } from "@/components/useUnsaved";
-import { CONFIDENCE_TONE, PartsMapGaps, yesNo } from "@/components/report/PartsMapGaps";
 import { readPartsMap, reviewMapLine, saveMapLine } from "@/app/tracker/partsMapActions";
 import { formatDateTime } from "@/lib/domain/format";
 import { LINE_WORD, type ProductLine } from "@/lib/domain/lines";
@@ -23,7 +22,7 @@ import type { MapRowView, PartsMapView } from "@/lib/server/partsMap";
 // Admin › Planning library › Parts maps (#386; moved from Plan orders by ADR 0043): any map of the line — a transformer BOM's, or the LV panels' / meter boxes' generic
 // map their papers number parts by — with its lines; each line edited, voided (kept, struck through) or put back, and a
 // line added, one change at a time: the form, then the review (every MO whose figures move), then Confirm, kept in
-// Change history. The transformers' BOMs with no map are listed below (#268), each opened here to start its map.
+// Change history. The BoMs with no map are listed once, on Planning library › Gaps › Map gaps (#714, #1054).
 
 /** One change of a map line: a new line (`initial`: fields to start from, #536), or an edit, void or put back of a
  *  line. */
@@ -39,6 +38,9 @@ export const MAP_COLS: SheetCols<MapRowView> = {
   key: (r) => yesNo(r.key), bent: (r) => yesNo(r.bent), confidence: (r) => r.confidence, from: fromOf,
 };
 const NO_ROWS: MapRowView[] = [];
+export const yesNo = (v: boolean) => (v ? "Yes" : "No");
+/** A map line's confidence as a badge: the old library seed's High / Medium / Low, or Typed (a person said so). */
+export const CONFIDENCE_TONE: Record<string, "success" | "warning" | "neutral" | "info"> = { High: "success", Medium: "neutral", Low: "warning", Typed: "info" };
 
 export function PartsMaps({ line, initialModel = "", head }: { line: ProductLine; initialModel?: string; /** The page's line switch, first in the bar. */ head?: React.ReactNode }) {
   const [model, setModel] = useState(initialModel);
@@ -62,11 +64,8 @@ export function PartsMaps({ line, initialModel = "", head }: { line: ProductLine
 
   const picked = view?.models.find((m) => m.model === view.model);
   const live = view?.rows.filter((r) => !r.voided).length ?? 0;
-  const options = (view?.models ?? []).map((m) => ({
-    value: m.model,
-    label: `${m.model} · ${m.lines} line${m.lines === 1 ? "" : "s"}${m.orders ? ` · ${m.orders} order${m.orders === 1 ? "" : "s"}` : ""}`,
-    group: m.lines ? "With a map" : "No map yet",
-  }));
+  // the map's code only, searched as typed (Beda 16-12, #1054): its lines and orders sit beside the pick
+  const options = (view?.models ?? []).map((m) => ({ value: m.model, label: m.model }));
   const saved = (what: string) => { setChange(null); setDone(what); load(model); };
   const withDrawings = line === "TR"; // a TR map: each line's drawings by name (#391)
   const sheet = useSheet(view?.rows ?? NO_ROWS, MAP_COLS, "library.maps");
@@ -127,7 +126,6 @@ export function PartsMaps({ line, initialModel = "", head }: { line: ProductLine
           </TableFrame>
         )}
       </section>
-      {line === "TR" && <PartsMapGaps onPick={(bom) => { setDone(""); setModel(bom); }} />}
       {change && view?.model && <MapChangeModal line={line} model={view.model} parts={view.parts} change={change} onClose={() => setChange(null)} onSaved={saved} />}
       {historyOf && <HistoryModal title={historyOf.title} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
     </div>

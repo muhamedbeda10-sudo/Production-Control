@@ -4,10 +4,10 @@ import { revalidatePath } from "next/cache";
 import { action } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
 import type { ProductLine } from "@/lib/domain/lines";
-import { importMap, NOT_LOADED, partsMapGaps, partsMapView, reviewMapChange, saveMapChange } from "@/lib/server/partsMap";
-import { pasteMapSchema, partsMapGapsSchema, partsMapViewSchema, reviewMapChangeSchema, saveMapChangeSchema } from "@/lib/schemas/partsMap";
+import { importMap, NOT_LOADED, partsMapView, reviewMapChange, saveMapChange } from "@/lib/server/partsMap";
+import { pasteMapSchema, partsMapViewSchema, reviewMapChangeSchema, saveMapChangeSchema } from "@/lib/schemas/partsMap";
 
-// Parts maps: the transformer BoMs with no Parts Map lines (#268, their map is made line by line or pasted, #848); any
+// Parts maps (#268, a map made line by line or pasted, #848; the BoMs with no map are on Gaps › Map gaps, #1054): any
 // map of a line shown, and its lines edited, added, voided or put back by hand, each
 // reviewed first (#386). The right is the line's plan right (the same as its monthly file): the matrix's partsMap.edit.
 
@@ -16,13 +16,6 @@ const ON_LINE = { can: "partsMap.edit", line: (i: { line: ProductLine }) => i.li
 const ON_CHANGE = { can: "partsMap.edit", line: (i: { change: { line: ProductLine } }) => i.change.line } as const;
 const SCREENS = ["/log/quality", "/tracker", "/trace", "/reports", "/"];
 const byOf = (user: { id: number; name: string | null; email: string | null }) => ({ id: user.id, name: user.name ?? user.email ?? null });
-
-/** The BoMs of the transformer plan (and `extra`: the new orders of a file under review) with no parts map. */
-export const listPartsMapGaps = action(partsMapGapsSchema, PLAN_RIGHT, async ({ extra }) => {
-  const got = await partsMapGaps(extra);
-  if (!got) throw new UserError(NOT_LOADED, "error");
-  return got;
-}, "list the BoMs with no parts map");
 
 /** A line's maps, and the lines of `model` (voided ones too). */
 export const readPartsMap = action(partsMapViewSchema, ON_LINE, async ({ line, model }) => {
