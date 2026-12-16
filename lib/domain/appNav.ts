@@ -139,27 +139,18 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   const trackerPage = page({ id: "tracker", href: trackerTo ?? "/tracker", label: "Plan Tracker", icon: "tracker", title: "One row per order, every stage", open: trackerTo !== null, on: under("/tracker") || under("/trace"),
     search: trackerTo === null ? [] : [{ href: trackerTo, label: "Plan Tracker" }, ...(a.canSee("/trace") ? [{ href: "/trace", label: "Trace", also: "Plan Tracker active BoMs" }] : [])] });
 
-  // ---- Log: one entry, its six views (Beda 15-12). Two of them hold two screens each, switched on the screen itself
-  // (ENTRY_FACES): the Log (one, #910), and Closing (what waits for the ERP, what was closed). Attendance and
-  // Machine stops are the Shifts page's two views, one route (?view=): between them the day, the section, the line stay.
+  // ---- Log: one entry, its views Recorded, Closing, MTR, Data quality. Recorded's tabs are Production (/log), Attendance
+  // and Stops (the Shifts page, ?view=), components/LogTabs.tsx (#1003); Closing holds two screens (ENTRY_FACES).
   const sees = (faces: readonly EntryFace[]) => faces.filter((f) => a.canSee(f.href));
   const onMtr = under("/log/mtr"), onQuality = under("/log/quality"), onDelays = under("/log/delays");
-  const onShifts = under("/shifts"), stops = query.get("view") === "downtime";
-  const shiftsHref = (view: "attendance" | "downtime") => {
-    const q = new URLSearchParams(onShifts ? query : undefined);
-    // each view named in its link: the page keeps one memory per view, and a bare /shifts would reopen the last
-    // one left (Machine stops) in place of the attendance (Beda 16-12, #963)
-    q.set("view", view);
-    return `/shifts?${q}`;
-  };
+  const onShifts = under("/shifts");
   const faceView = (faces: readonly EntryFace[], on: boolean, v: Omit<ViewDraft, "href" | "open" | "on">): ViewDraft => {
     const seen = sees(faces);
     return { ...v, href: seen[0]?.href ?? faces[0].href, open: seen.length > 0, on };
   };
   const logPage = page({ id: "log", label: "Log", icon: "log", views: [
-    faceView(ENTRY_FACES.log, under("/log") && !onMtr && !onQuality && !onDelays, { label: "Recorded", full: "Log", icon: "log", title: "Everything recorded, day by day: the papers, the production, each machine's rows" }),
-    { href: shiftsHref("attendance"), label: "Attendance", full: "Daily attendance", icon: "attendance", title: "Who worked the day, on which shift, how long — the recorded days from its calendar icon", open: a.canSee("/shifts"), on: onShifts && !stops },
-    { href: shiftsHref("downtime"), label: "Machine stops", full: "Machine stops", icon: "stops", title: "The day's machine stops and why", open: a.canSee("/shifts"), on: onShifts && stops },
+    // one Log entry (#1003, Beda 16-12): Production | Attendance | Stops are its tabs (components/LogTabs.tsx)
+    faceView(ENTRY_FACES.log, (under("/log") && !onMtr && !onQuality && !onDelays) || onShifts, { label: "Recorded", full: "Log", icon: "log", title: "Everything recorded from the papers, day by day: production, attendance and machine stops, one tab each" }),
     faceView(ENTRY_FACES.closing, ENTRY_FACES.closing.some((f) => under(f.href)), { label: "Closing", full: "Closing", icon: "closing", title: "What still waits to be closed on the ERP (Odoo), and what was closed" }),
     { href: "/log/mtr", label: "MTR", full: "MTR deliveries", icon: "mtr", title: "The MTR rows the hourly sync takes from the MTR sheet, and its runs", open: a.canSee("/log"), on: onMtr },
     { href: "/log/delays", label: "Delays", full: "Delays", icon: "delays", title: "Every delay noted: why, the day expected, and how late the MO ran", open: a.canSee("/log"), on: onDelays },

@@ -3,14 +3,13 @@
 import { filterMatch } from "@/lib/domain/filterAddress";
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, CheckCheck, Copy, FileImage, History, Pencil, Undo2, Factory, PackagePlus, SkipForward } from "lucide-react";
+import { Ban, CheckCheck, Copy, FileImage, History, Pencil, Undo2, SkipForward } from "lucide-react";
 import { FilterBar, FilterSelect, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
 import { PaperPanel, usePaperPanel, type PaperSet } from "@/components/PaperPanel";
 import { Button } from "@/components/primitives";
-import { ViewTabs } from "@/components/ViewTabs";
+import { LogTabs, type LogTabCounts } from "@/components/LogTabs";
 import { HoverSelect } from "@/components/HoverSelect";
-import { ENTRY_FACES } from "@/lib/domain/appNav";
 import { CellEditor, ColTh, EmptyRow, TableEmpty, TableFrame, useSheet } from "@/components/DataTable";
 import type { MenuEntry } from "@/components/ContextMenu";
 import { PickFoot, useRowPick } from "@/components/RowPick";
@@ -27,7 +26,8 @@ import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { stepPaper, sumOf } from "@/lib/domain/rowPick";
 import { SHIFT_NAMES } from "@/lib/tracking/intake";
-import { nextToReview, type Reviewed } from "@/lib/tracking/logReview";
+import { countedOf, nextToReview, type Reviewed } from "@/lib/tracking/logReview";
+import type { MissingPaper } from "@/lib/tracking/papersNudge";
 import { fixOptions, recordedPieces, type AttEntry, type FixPicks, type LogEntry, type LogFix, type PaperStop } from "@/lib/tracking/recordingLog";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { fixVocab, markReviewed } from "@/app/log/actions";
@@ -41,10 +41,9 @@ import { lineParam, type ProductLine } from "@/lib/domain/lines";
 // reader said where it was written) and lights the paper's rows; a double click edits the row, or the cell clicked in
 // place (qty, stage, machine, part, MO); a right click opens the menu over the rows picked (Ctrl / Shift + click picks
 // several: edit or void them together); the keys ↑ ↓ ← → E Delete, Ctrl + Z undoes the last change, N the next paper
-// not reviewed, R marks the paper reviewed. The rows that need a look are tinted (lib/tracking/logReview.ts); the strip
-// above counts the day's papers, attendance, reviews, the rows to look at, fixed and voided, each a filter.
-
-type Kind = "prod" | "extra";
+// not reviewed, R marks the paper reviewed. The rows that need a look are tinted (lib/tracking/logReview.ts).
+// One Log (#1003, Beda 16-12): the tabs Production | Attendance | Stops over the paper's records (components/LogTabs.tsx);
+// the extra work is among the production rows, marked; each row says whether it counts and opens its paper.
 
 /** The shift as a switch (#842): both, or one of them. */
 const SHIFT_OPTIONS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
@@ -61,7 +60,7 @@ function undoOf(c: Change): Change | null {
   return { kind: "void", ids: c.ids, what: c.what, reason: "Undo of a put-back", undo: true };
 }
 
-export function RecordingLog({ from, to, today, days, entries, att, extra, stops = [], files, texts, counted, canFix, canRecord = false, reviewed: reviewedIn, hrs }: {
+export function RecordingLog({ from, to, today, days, entries, att, extra, stops = [], files, texts, counted, canFix, canRecord = false, reviewed: reviewedIn, hrs, tabs, missing }: {
   /** The day shown, or the period (from < to, #455). */
   from: string;
   to: string;
@@ -87,14 +86,16 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, stops
   reviewed: Record<number, Reviewed>;
   /** the shift and overtime hours (Factory settings): the open paper's attendance man-hours */
   hrs: { short: number; overtime: number };
+  /** the Log's tabs' counts (#1003) */
+  tabs: LogTabCounts;
+  /** the papers the day still misses (one day shown) */
+  missing: MissingPaper[];
 }) {
   const router = useRouter();
   const { ready } = useAddressFilter();
   const hrefWith = useHrefWith();
-  const [tab, setTab] = useSavedFilter("log.kind", "prod");
-  const kind: Kind = tab === "extra" ? tab : "prod";
   const [output, setOutput] = useSavedFilter("log.output");
-  const pieceRows = kind === "prod" && output ? counted : undefined;
+  const pieceRows = output ? counted : undefined;
   // the filters are in the address (lib/domain/filterAddress.ts): a link opens the Log on a stage, Back undoes a pick
   const [lineRaw, setLine] = useSavedFilter("log.line");
   const line = lineParam(lineRaw) ?? "";
@@ -103,6 +104,7 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, stops
   const [onlyChanged, setOnlyChanged] = useSavedToggle("log.changed");
   const [onlyVoided, setOnlyVoided] = useSavedToggle("log.voided");
   const [onlyReview, setOnlyReview] = useSavedToggle("log.review");
+  const [onlyUnreviewed, setOnlyUnreviewed] = useSavedToggle("log.unreviewed");
   const [q, setQ] = useSavedFilter("log.q");
   const [historyOf, setHistoryOf] = useState<{ id: number; title: string } | null>(null);
   const [change, setChange] = useState<Change | null>(null);
@@ -114,17 +116,19 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, stops
     for (const [id, m] of Object.entries(marks)) out[Number(id)] = m ?? undefined;
     return out;
   }, [reviewedIn, marks]);
-  const stages = useMemo(() => [...new Set((kind === "extra" ? extra : entries).filter((e) => !line || e.line === line).map((e) => e.stage).filter(Boolean))].sort(), [kind, extra, entries, line]);
+  const stages = useMemo(() => [...new Set([...entries, ...extra].filter((e) => !line || e.line === line).map((e) => e.stage).filter(Boolean))].sort(), [extra, entries, line]);
   const needle = q.trim().toLowerCase();
   const hit = (...xs: string[]) => !needle || xs.some((x) => x.toLowerCase().includes(needle));
   const needsLook = (e: LogEntry) => (e.review?.length ?? 0) > 0;
-  const prod = entries.filter((e) => (!pieceRows || pieceRows[e.id] !== undefined) && (!line || e.line === line) && (!shift || e.shift.toLowerCase() === shift.toLowerCase()) && filterMatch(stage, e.stage)
-    && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && (!onlyReview || needsLook(e)) && hit(e.mo, e.fg, e.bom, e.machine, e.part, e.partsNo, e.partsName ?? "", e.placed, e.source, e.note, e.by ?? ""));
-  const xtra = extra.filter((e) => (!line || e.line === line) && (!shift || e.shift.toLowerCase() === shift.toLowerCase()) && filterMatch(stage, e.stage)
-    && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && (!onlyReview || needsLook(e)) && hit(e.machine, e.part, e.stage, e.mo, e.extra ?? "", e.source, e.note, e.by ?? ""));
-  const shown = kind === "prod" ? prod.length : xtra.length, total = kind === "prod" ? entries.length : extra.length;
-  const hasActive = !!(line || shift || stage || (kind === "prod" && pieceRows) || onlyChanged || onlyVoided || onlyReview || q);
-  const reset = () => { setOutput(""); setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setOnlyReview(false); setQ(""); };
+  // the production rows and the extra work in one table (#1003), newest day first, each day's extra work after its rows
+  const allRows = useMemo(() => [...entries, ...extra].sort((a, b) => b.day.localeCompare(a.day)), [entries, extra]);
+  const unreviewed = (e: LogEntry) => e.recording !== null && !reviewed[e.recording];
+  // one search over every column the row shows (#1003)
+  const words = (e: LogEntry) => [e.day, e.shift, e.stage, e.machine, e.fg, e.bom, e.part, e.partsNo, e.partsName ?? "", String(e.qty ?? ""), e.mo, e.placed, e.extra ?? "", countedOf(e).word, e.source, e.note, e.by ?? "", ...(e.review ?? [])];
+  const rows = allRows.filter((e) => (!pieceRows || pieceRows[e.id] !== undefined) && (!line || e.line === line) && (!shift || e.shift.toLowerCase() === shift.toLowerCase()) && filterMatch(stage, e.stage)
+    && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && (!onlyReview || needsLook(e)) && (!onlyUnreviewed || unreviewed(e)) && hit(...words(e)));
+  const hasActive = !!(line || shift || stage || pieceRows || onlyChanged || onlyVoided || onlyReview || onlyUnreviewed || q);
+  const reset = () => { setOutput(""); setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setOnlyReview(false); setOnlyUnreviewed(false); setQ(""); };
 
   // who recorded each paper, when, its rows and its kept files: what the viewer opens
   const recordings = useMemo(() => {
@@ -156,7 +160,7 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, stops
   const isPeriod = from !== to;
   // rows typed on the Log (#941): on one day, the production tab; a paste of Excel rows anywhere outside a field adds them
   const [typed, setTyped] = useState<TypedRow[]>([]);
-  const canType = canRecord && kind === "prod" && !isPeriod;
+  const canType = canRecord && !isPeriod;
   // typed rows are of the day shown: another day starts with none
   const [typedDay, setTypedDay] = useState(from);
   if (typedDay !== from) { setTypedDay(from); setTyped([]); }
@@ -181,50 +185,55 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, stops
       </span>
     </>
   );
-  const rowsOf = kind === "prod" ? entries : extra;
+  // "the day is reviewed" (#1003): every paper of the day's rows marked reviewed at once; a change on it then asks why
+  const dayPapers = [...new Set(allRows.map((e) => e.recording).filter((x): x is number => x !== null))];
+  const dayLeft = dayPapers.filter((id) => !reviewed[id]);
+  const reviewDay = () => { for (const id of dayLeft) mark(id, true); };
+  // a change on a row of a reviewed paper needs its reason (kept in Change history)
+  const byId = useMemo(() => new Map(allRows.map((e) => [e.id, e])), [allRows]);
+  const changeIds = (c: Change) => (c.kind === "fix" ? [c.row.id] : c.kind === "fixes" ? c.rows.map((r) => r.id) : c.ids);
+  const lockedBy = change ? changeIds(change).map((id) => byId.get(id)?.recording ?? null).find((r) => r !== null && reviewed[r]) : undefined;
+  const locked = lockedBy !== undefined && lockedBy !== null ? reviewed[lockedBy] : undefined;
 
   return (
     <>
-      <FilterBar head={head} count={shown} total={total} onReset={reset} hasActive={hasActive} exportHere={false}>
+      <FilterBar head={head} count={rows.length} total={allRows.length} onReset={reset} hasActive={hasActive}
+        actions={canFix && !isPeriod && dayPapers.length > 0 ? <Button size="sm" variant={dayLeft.length ? "secondary" : "primary"} icon={CheckCheck} disabled={!dayLeft.length} onClick={reviewDay}
+          title={dayLeft.length ? `Mark the ${dayLeft.length} paper${dayLeft.length === 1 ? "" : "s"} of the day not reviewed yet reviewed: a change on them then asks why` : "Every paper of the day is reviewed"}>{dayLeft.length ? "Day reviewed" : "Day is reviewed"}</Button> : undefined}>
         <LinePicker mode="filter" label="Line" value={line} word={false} onChange={(l) => { setLine(l); if (l) setStage(""); }} />
-        <SearchBox value={q} onChange={setQ} placeholder={kind === "prod" ? "Search production…" : "Search item, machine, MO…"} settle />
+        <SearchBox value={q} onChange={setQ} placeholder="Search every column…" settle />
         <FilterSelect label="Shift" value={shift} onChange={setShift} allLabel="Day + Night" options={SHIFT_OPTIONS} />
         <FilterSelect multi label="Stage" value={stage} onChange={setStage} options={stages.map((s) => ({ value: s, label: s }))} />
         {/* the rows of one state (Beda 16-12: the Log is rows only, no strip above them, #977) */}
-        <FilterSelect label="Show" value={onlyReview ? "review" : onlyChanged ? "fixed" : onlyVoided ? "voided" : ""} allLabel="All rows"
-          onChange={(v) => { setOnlyReview(v === "review"); setOnlyChanged(v === "fixed"); setOnlyVoided(v === "voided"); }}
+        <FilterSelect label="Show" value={onlyReview ? "review" : onlyUnreviewed ? "unreviewed" : onlyChanged ? "fixed" : onlyVoided ? "voided" : ""} allLabel="All rows"
+          onChange={(v) => { setOnlyReview(v === "review"); setOnlyUnreviewed(v === "unreviewed"); setOnlyChanged(v === "fixed"); setOnlyVoided(v === "voided"); }}
           options={[
-            { value: "review", label: `Needs a look (${rowsOf.filter(needsLook).length})` },
-            { value: "fixed", label: `Fixed (${rowsOf.filter((e) => e.changed && !e.voided).length})` },
-            { value: "voided", label: `Voided (${rowsOf.filter((e) => e.voided).length})` },
+            { value: "review", label: `Needs a look (${allRows.filter(needsLook).length})` },
+            { value: "unreviewed", label: `Paper not reviewed (${allRows.filter(unreviewed).length})` },
+            { value: "fixed", label: `Fixed (${allRows.filter((e) => e.changed && !e.voided).length})` },
+            { value: "voided", label: `Voided (${allRows.filter((e) => e.voided).length})` },
           ]} />
       </FilterBar>
-      {/* one row of tabs: Production / Extra work (Beda 15-12; Machine output left 16-12, #910) */}
-      <ViewTabs faces={ENTRY_FACES.log} label="Log" here={{ value: kind, onChange: (v) => {
-        if (v === kind) return;
-        setTab(v); setOutput(""); setStage(""); setQ("");
-      }, options: [
-        { value: "prod", label: "Production rows", icon: <Factory size={15} aria-hidden />, word: "Production", count: entries.length },
-        { value: "extra", label: "Extra work: lines on no plan", icon: <PackagePlus size={15} aria-hidden />, word: "Extra work", count: extra.length },
-      ] }} />
+      {/* one row of tabs over the paper's records (#1003): Production | Attendance | Stops */}
+      <LogTabs here="prod" day={to} counts={tabs} missing={missing} />
 
       <PaperPanel papers={papers} className="space-y-3" actions={(id) => <ReviewButtons id={id} reviewed={reviewed[id]} canFix={canFix} onMark={mark} order={paperOrder} all={reviewed} />}>
         {pieceRows && (
           <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-brand-light text-brand-ink rounded-card px-3 py-2 text-body">
-            <b>{output} · {formatQty(prod.reduce((sum, e) => sum + pieceRows[e.id], 0))} pieces</b>
+            <b>{output} · {formatQty(rows.reduce((sum, e) => sum + (pieceRows[e.id] ?? 0), 0))} pieces</b>
             <span>Dashboard contributions for the visible rows. Qty shows the original paper.</span>
             <Button className="ms-auto" size="sm" variant="ghost" onClick={() => setOutput("")}>Clear output filter</Button>
           </div>
         )}
-        <LogTable kind={kind} counted={pieceRows} rows={kind === "extra" ? xtra : prod} dated={isPeriod} canFix={canFix} paperOrder={paperOrder} reviewed={reviewed} onMark={mark}
+        <LogTable counted={pieceRows} rows={rows} dated={isPeriod} canFix={canFix} paperOrder={paperOrder} reviewed={reviewed} onMark={mark}
           typing={canType ? { day: from, rows: typed, set: setTyped, line, onSaved: () => { setTyped([]); router.refresh(); } } : undefined}
-          also={kind === "prod" ? { att, extra, stops, hrs, onExtra: () => { setTab("extra"); setOutput(""); setStage(""); setQ(""); } } : undefined}
+          also={{ att, stops, hrs }}
           onHistory={setHistoryOf} onChange={setChange} onUndo={lastDone ? () => { const u = undoOf(lastDone); if (u) setChange(u); } : undefined}
-          empty={(kind === "extra" ? extra : entries).length === 0 ? { title: kind === "extra" ? (isPeriod ? "No extra work recorded in this period" : "No extra work recorded on this day") : (isPeriod ? "Nothing recorded in this period" : "Nothing recorded on this day") } : NO_MATCH} />
+          empty={allRows.length === 0 ? { title: isPeriod ? "Nothing recorded in this period" : "Nothing recorded on this day" } : NO_MATCH} />
       </PaperPanel>
 
       {historyOf && <HistoryModal title={historyOf.title} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
-      {change && <ChangeModal change={change} onClose={() => setChange(null)} onDone={onDone} />}
+      {change && <ChangeModal change={change} reviewed={locked} onClose={() => setChange(null)} onDone={onDone} />}
     </>
   );
 }
@@ -253,12 +262,8 @@ function VoidNote({ v }: { v: NonNullable<LogEntry["voided"]> }) {
 
 /** The heads' sort and filter of the Log's tables (Beda 15-12: every table filters from its column heads). */
 export const PROD_COLS: SheetCols<LogEntry> = {
-  day: (e) => e.day, shift: (e) => e.shift, stage: (e) => e.stage, machine: (e) => e.machine, fg: (e) => e.fg, part: (e) => e.part,
-  partsNo: (e) => e.partsNo, qty: (e) => e.qty, placed: (e) => e.placed,
-};
-export const EXTRA_COLS: SheetCols<LogEntry> = {
-  day: (e) => e.day, shift: (e) => e.shift, line: (e) => e.line, stage: (e) => e.stage, machine: (e) => e.machine, part: (e) => e.part,
-  kind: (e) => e.extra ?? "", qty: (e) => e.qty, mo: (e) => e.mo,
+  day: (e) => e.day, shift: (e) => e.shift, stage: (e) => e.stage, machine: (e) => e.machine, fg: (e) => (e.extra !== undefined ? `Extra · ${e.extra}` : e.fg), part: (e) => e.part,
+  partsNo: (e) => e.partsNo, qty: (e) => e.qty, placed: (e) => e.placed || e.placedMo, counted: (e) => countedOf(e).word, paper: (e) => (e.recording !== null ? "Paper" : "None"),
 };
 
 /** A cell a double click edits in place (#931): the quantity typed, a stage / machine / part / MO picked from the fix's
@@ -303,11 +308,11 @@ const TypedModal = dynamic(() => import("@/components/LogTyping").then((m) => m.
 /** The rows typed on the Log (#941), held by the page, drawn and saved by the table (beside the paper open). */
 interface Typing { day: string; rows: TypedRow[]; set: (rows: TypedRow[]) => void; line: ProductLine | ""; onSaved: () => void }
 
-function LogTable({ kind, rows: all, dated, canFix, empty, counted, paperOrder, reviewed, onMark, onHistory, onChange, onUndo, typing, also }: {
-  kind: Kind; rows: LogEntry[]; /** a period: each row says its day (#455) */ dated: boolean; canFix: boolean; empty: { title: string; filtered?: boolean };
+function LogTable({ rows: all, dated, canFix, empty, counted, paperOrder, reviewed, onMark, onHistory, onChange, onUndo, typing, also }: {
+  rows: LogEntry[]; /** a period: each row says its day (#455) */ dated: boolean; canFix: boolean; empty: { title: string; filtered?: boolean };
   counted?: Record<number, number>; paperOrder: number[]; reviewed: Record<number, Reviewed | undefined>; onMark: (id: number, on: boolean) => void;
   onHistory: (h: { id: number; title: string }) => void; onChange: (c: Change) => void; onUndo?: () => void; typing?: Typing;
-  /** the open paper's attendance and extra work, shown above the rows (#952) */ also?: { att: AttEntry[]; extra: LogEntry[]; stops: PaperStop[]; hrs: { short: number; overtime: number }; onExtra: () => void };
+  /** the open paper's attendance and stops, shown above the rows (#952) */ also?: { att: AttEntry[]; stops: PaperStop[]; hrs: { short: number; overtime: number } };
 }) {
   const [saving, setSaving] = useState(false);
   const duplicate = (rs: LogEntry[]) => {
@@ -315,19 +320,19 @@ function LogTable({ kind, rows: all, dated, canFix, empty, counted, paperOrder, 
     const k = Math.max(0, ...typing.rows.map((r) => r.key)) + 1;
     typing.set([...typing.rows, ...rs.map((e, i) => typedFrom(e, k + i, typing.day))]);
   };
-  const extra = kind === "extra";
+  const isExtra = (e: LogEntry) => e.extra !== undefined;
   const { shown: shownRec, open, close } = usePaperPanel();
-  const sheet = useSheet(all, extra ? EXTRA_COLS : PROD_COLS, extra ? "log.extra" : "log.production");
+  const sheet = useSheet(all, PROD_COLS, "log.production");
   const rows = sheet.rows;
-  const picks = useFixPicks((canFix || !!typing) && !extra);
+  const picks = useFixPicks(canFix || !!typing);
   const openPaper = (e: LogEntry) => { if (e.recording !== null) open(e.recording, 0, e.place ?? null); else close(); };
-  const edit = (e: LogEntry) => { if (canFix && !extra && !e.voided) onChange({ kind: "fix", row: e }); };
+  const edit = (e: LogEntry) => { if (canFix && !isExtra(e) && !e.voided) onChange({ kind: "fix", row: e }); };
   const voidRows = (rs: LogEntry[]) => {
     const live = rs.filter((r) => !r.voided);
     if (canFix && live.length) onChange({ kind: "void", ids: live.map((r) => r.id), what: live.length === 1 ? whatOf(live[0]) : rowsWord(live.length) });
   };
   const restore = (rs: LogEntry[]) => { const back = rs.filter((r) => r.voided); if (canFix && back.length) onChange({ kind: "restore", ids: back.map((r) => r.id), what: back.length === 1 ? whatOf(back[0]) : rowsWord(back.length) }); };
-  const titleOf = (e: LogEntry) => `${e.day} ${e.shift} · ${e.stage} · ${extra ? `${e.part} · Extra work` : e.fg}`;
+  const titleOf = (e: LogEntry) => `${e.day} ${e.shift} · ${e.stage} · ${isExtra(e) ? `${e.part} · Extra work` : e.fg}`;
   const paperRows = useMemo(() => (shownRec === null ? [] : rows.filter((r) => r.recording === shownRec).map((r) => r.id)), [rows, shownRec]);
   const pick = useRowPick(rows, {
     follow: { key: shownRec, ids: paperRows },
@@ -342,12 +347,16 @@ function LogTable({ kind, rows: all, dated, canFix, empty, counted, paperOrder, 
       r: () => { if (canFix && shownRec !== null) onMark(shownRec, !reviewed[shownRec]); },
     },
     menu: (rs) => {
-      const one = rs.length === 1 ? rs[0] : null, live = rs.filter((r) => !r.voided), back = rs.filter((r) => r.voided);
+      const one = rs.length === 1 ? rs[0] : null, live = rs.filter((r) => !r.voided), back = rs.filter((r) => r.voided), fixable = live.filter((r) => !isExtra(r));
+      const papers = [...new Set(rs.map((r) => r.recording).filter((x): x is number => x !== null))];
       const entries: MenuEntry[] = [{ heading: one ? whatOf(one) : `${rowsWord(rs.length)} picked` }];
       if (one?.recording !== null && one) entries.push({ key: "paper", label: "Show its paper", icon: FileImage, onSelect: () => openPaper(one) });
-      if (canFix && !extra && live.length) entries.push(live.length === 1
-        ? { key: "edit", label: "Edit…", icon: Pencil, hint: "Or double-click the row (E)", onSelect: () => edit(live[0]) }
-        : { key: "edit", label: `Edit ${rowsWord(live.length)} together…`, icon: Pencil, onSelect: () => onChange({ kind: "fixes", rows: live }) });
+      if (canFix && fixable.length) entries.push(fixable.length === 1
+        ? { key: "edit", label: "Edit…", icon: Pencil, hint: "Or double-click the row (E)", onSelect: () => edit(fixable[0]) }
+        : { key: "edit", label: `Edit ${rowsWord(fixable.length)} together…`, icon: Pencil, onSelect: () => onChange({ kind: "fixes", rows: fixable }) });
+      if (canFix && papers.length === 1) entries.push(reviewed[papers[0]]
+        ? { key: "unreview", label: "Take its paper's review mark off", icon: CheckCheck, onSelect: () => onMark(papers[0], false) }
+        : { key: "review", label: "Mark its paper reviewed", icon: CheckCheck, hint: "R with the paper open", onSelect: () => onMark(papers[0], true) });
       if (typing) entries.push({ key: "dup", label: rs.length === 1 ? "Duplicate as a new row" : `Duplicate as ${rowsWord(rs.length)}`, icon: Copy, hint: "Ctrl + D: every field but the Qty", onSelect: () => duplicate(rs) });
       if (one) entries.push({ key: "history", label: "History", icon: History, onSelect: () => onHistory({ id: one.id, title: titleOf(one) }) });
       if (canFix && (live.length || back.length)) entries.push({ sep: true });
@@ -357,66 +366,60 @@ function LogTable({ kind, rows: all, dated, canFix, empty, counted, paperOrder, 
     },
   });
   const inline = (e: LogEntry, field: InlineField, className: string | undefined, children: ReactNode) =>
-    <InlineCell row={e} field={field} canEdit={canFix && !extra && !e.voided} picks={picks} onFix={(row, fix) => onChange({ kind: "fix", row, preset: fix })} className={className}>{children}</InlineCell>;
+    <InlineCell row={e} field={field} canEdit={canFix && !isExtra(e) && !e.voided} picks={picks} onFix={(row, fix) => onChange({ kind: "fix", row, preset: fix })} className={className}>{children}</InlineCell>;
   const counts = (rs: LogEntry[]) => rs.filter((r) => !r.voided);
   // the Total row over the rows shown and the sum of the rows picked (voided rows count in neither)
   const qtyBefore = (dated ? 1 : 0) + 6;
   const foot = (which: "total" | "picked") => {
     const rs = counts(which === "total" ? rows : pick.picked);
-    const pcs = extra ? null : sumOf(rs, (r) => (counted ? counted[r.id] : r.partsNo ? recordedPieces(r) : null));
+    const pcs = sumOf(rs.filter((r) => !isExtra(r)), (r) => (counted ? counted[r.id] : r.partsNo ? recordedPieces(r) : null));
     return (
       <>
         <td colSpan={qtyBefore}>{which === "total" ? "Total" : "Picked"} · {rowsWord(rs.length)}</td>
         <td className="tabnum">{formatQty(sumOf(rs, (r) => r.qty))}{pcs ? <small className="block text-brand-ink">{formatQty(pcs)} pcs</small> : null}</td>
-        <td />
+        <td colSpan={3} />
       </>
     );
   };
   return (
     <>
-      {also && shownRec !== null && <PaperAlso recording={shownRec} att={also.att} extra={also.extra} stops={also.stops} onExtra={also.onExtra} hrs={also.hrs} canFix={canFix} />}
+      {also && shownRec !== null && <PaperAlso recording={shownRec} att={also.att} stops={also.stops} hrs={also.hrs} canFix={canFix} />}
       <TableFrame card density="own" sheet={sheet}>
         <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
-          {extra && <caption className="sr-only">Extra work: lines on no plan, kept with their paper, counted in no plan figure</caption>}
           <thead>
-            {extra
-              ? <tr>{dated && <ColTh col="day" name="Day" />}<ColTh col="shift" name="Shift" /><ColTh col="line" name="Line" /><ColTh col="stage" name="Stage" /><ColTh col="machine" name="Machine" /><ColTh col="part" name="Item" /><ColTh col="kind" name="Kind" /><ColTh col="qty" name="Qty" /><ColTh col="mo" name="For MO" /></tr>
-              : <tr>{dated && <ColTh col="day" name="Day" />}<ColTh col="shift" name="Shift" /><ColTh col="stage" name="Stage" /><ColTh col="machine" name="Machine" /><ColTh col="fg" name="FG · BOM" /><ColTh col="part" name="Part" /><ColTh col="partsNo" name="Parts #" title="The Parts # the paper wrote, each with its name on the parts map" /><ColTh col="qty" name="Qty" title="Original paper quantity per part" /><ColTh col="placed" name="Placed on" /></tr>}
+            <tr>{dated && <ColTh col="day" name="Day" />}<ColTh col="shift" name="Shift" /><ColTh col="stage" name="Stage" /><ColTh col="machine" name="Machine" /><ColTh col="fg" name="FG · BOM" title="The FG and BoM; extra work (on no plan) says so here" /><ColTh col="part" name="Part" /><ColTh col="partsNo" name="Parts #" title="The Parts # the paper wrote, each with its name on the parts map" /><ColTh col="qty" name="Qty" title="Original paper quantity per part" /><ColTh col="placed" name="Placed on" /><ColTh col="counted" name="Counted?" title="Whether the row counts in the figures: hover a row's word for why" /><ColTh col="paper" name="Paper" title="The paper the row was read from: a click opens it" /></tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <EmptyRow span={dated ? 9 : 8}><TableEmpty {...empty} /></EmptyRow>}
+            {rows.length === 0 && <EmptyRow span={dated ? 12 : 11}><TableEmpty {...empty} /></EmptyRow>}
             {rows.map((e) => {
               const rp = pick.rowProps(e), look = !!e.review?.length;
               const cls = [rp.className, e.voided && "log-voided", e.changed && !e.voided && "log-edited", look && "row-review", shownRec !== null && e.recording === shownRec && "paper-shown"].filter(Boolean).join(" ") || undefined;
               const title = [look && `Needs a look: ${e.review!.join(" · ")}`, e.changed && !e.voided && "Fixed in the app: its History shows before and after", e.by && `Recorded by ${e.by} ${timeOf(e.at)}${e.source ? ` from ${e.source}` : ""}`].filter(Boolean).join("\n") || undefined;
-              return extra ? (
-                <tr key={e.id} {...rp} className={cls} title={title}>
-                  {dated && <td className="tabnum whitespace-nowrap">{formatDate(e.day)}</td>}
-                  <td>{e.shift || "—"}</td>
-                  <td>{e.line}</td>
-                  <td>{e.stage}</td>
-                  <td>{e.machine || "—"}</td>
-                  <td className="log-wrap">{e.part}{e.voided && <VoidNote v={e.voided} />}</td>
-                  <td>{e.extra}</td>
-                  <td className="tabnum font-bold">{formatQty(e.qty)}</td>
-                  <td className="log-code">{e.mo ? <a href={traceHref({ mo: e.mo, line: e.line })}>{e.mo}</a> : "—"}</td>
-                </tr>
-              ) : (
+              const extra = isExtra(e), counts = countedOf(e);
+              return (
                 <tr key={e.id} {...rp} className={cls} title={title}>
                   {dated && <td className="tabnum whitespace-nowrap">{formatDate(e.day)}</td>}
                   <td>{e.shift || "—"}</td>
                   {inline(e, "stage", undefined, e.stage)}
                   {inline(e, "machine", undefined, e.machine || "—")}
-                  <td className="log-code">{e.fg ? <a href={traceHref({ bom: e.bom || e.fg, line: e.line })} title="Open its BoM on Trace">{e.fg}</a> : <span>—</span>}{e.bom && e.bom !== e.fg && <small><a href={traceHref({ bom: e.bom, line: e.line })} title="Open its BoM on Trace">{e.bom}</a></small>}</td>
+                  {extra
+                    ? <td><span className="badge badge-info" title="Extra work: a line on no plan, kept with its paper, in no figure">Extra · {e.extra}</span></td>
+                    : <td className="log-code">{e.fg ? <a href={traceHref({ bom: e.bom || e.fg, line: e.line })} title="Open its BoM on Trace">{e.fg}</a> : <span>—</span>}{e.bom && e.bom !== e.fg && <small><a href={traceHref({ bom: e.bom, line: e.line })} title="Open its BoM on Trace">{e.bom}</a></small>}</td>}
                   {inline(e, "part", "log-wrap", e.part || "—")}
                   <td className="log-wrap" title={e.partsName && e.partsName !== e.partsNo ? `Parts # ${e.partsNo}` : undefined}>{e.partsName || e.partsNo || "—"}</td>
-                  {inline(e, "qty", "tabnum font-bold", <>{formatQty(e.qty)}{(counted || e.partsNo) && <small className="block text-brand-ink">{formatQty(counted ? counted[e.id] : recordedPieces(e))} pcs</small>}</>)}
+                  {inline(e, "qty", "tabnum font-bold", <>{formatQty(e.qty)}{!extra && (counted || e.partsNo) && <small className="block text-brand-ink">{formatQty(counted ? counted[e.id] : recordedPieces(e))} pcs</small>}</>)}
                   <td className="log-code log-wrap">
-                    {!e.placed ? <span className="text-muted">{e.voided ? "not counted" : "—"}</span>
+                    {extra ? (e.mo ? <a href={traceHref({ mo: e.mo, line: e.line })} title="The MO the paper named for it">{e.mo}</a> : <span className="text-muted">—</span>)
+                      : !e.placed ? <span className="text-muted">{e.voided ? "not counted" : "—"}</span>
                       : e.placedMo ? <a href={traceHref({ mo: e.placedMo, line: e.line })} className={e.placedOk ? "" : "text-warn-fg"} title={e.placedOk ? "The MO the engine counted it on" : "The engine flagged this row"}>{e.placed}</a>
                         : <span className={e.placedOk ? "" : "text-warn-fg"} title={e.placedOk ? undefined : "The engine flagged this row"}>{e.placed}</span>}
+                    {e.offWeek && <small className="block text-warn-fg" title="Its MO is not on the weekly plan in force on its day: work off the week's plan">off the week plan</small>}
                     {e.voided && <VoidNote v={e.voided} />}
                   </td>
+                  <td className={`log-counted log-counted-${counts.word.replace(/ /g, "-").toLowerCase()}`} title={counts.why}>{counts.word}</td>
+                  <td>{e.recording !== null
+                    ? <button type="button" className="icon-btn" onClick={(ev) => { ev.stopPropagation(); openPaper(e); }} title="Open its paper" aria-label="Open its paper"><FileImage size={15} aria-hidden /></button>
+                    : <span className="text-muted" title={e.origin === "sheet" ? "From the planning sheet: no paper kept" : "Typed in the app: no paper"}>—</span>}</td>
                 </tr>
               );
             })}

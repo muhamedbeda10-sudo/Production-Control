@@ -81,7 +81,7 @@ describe("LOG-3 + ADR 0120: a department's shift = the sum of its papers", () =>
   const row = inp.att.find((r) => r[0] === day && lvDept(r))!;
   const run = (a: Cell[][]) => ENG.computeAll({ ...inp, att: a, rd: day, shift: "Shift: Day + Night" }).dash.raw.att as Record<string, [number, number]>;
 
-  it("each paper keeps its own row and the department adds them up (ADR 0119); only a figure typed on Shifts is replaced", () => {
+  it("each paper keeps its own row and the department adds them up (ADR 0120); only a figure typed on Shifts is replaced", () => {
     const before = run(inp.att);
     const other = [...row.slice(0, 9), "from photo2.jpg"] as Cell[];
     // a second paper of that department shift: not flagged, counted on top

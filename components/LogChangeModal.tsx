@@ -19,7 +19,11 @@ type LogReviewed = Extract<Awaited<ReturnType<typeof reviewLog>>, { ok: true }>[
 
 /** Fix / void / put back: the form (a fix's fields, a void's reason), then the review (the MOs whose figures move), then
  *  Confirm. Nothing is written before Confirm; a review taken before someone else recorded is asked again. */
-export function ChangeModal({ change, onClose, onDone }: { change: Change; onClose: () => void; onDone: (c: Change) => void }) {
+export function ChangeModal({ change, reviewed, onClose, onDone }: {
+  change: Change; onClose: () => void; onDone: (c: Change) => void;
+  /** the review mark of the paper the rows came from (#1003): a change on a reviewed paper needs its reason */
+  reviewed?: { at: string; by: string | null };
+}) {
   const [fix, setFix] = useState<LogFix | null>(change.kind === "fix" ? change.preset ?? fixOf(change.row) : null);
   // several rows fixed together (#931): a field typed or picked here goes on every row, a field left empty keeps each row's own
   const [bulk, setBulk] = useState<Partial<LogFix>>({});
@@ -106,8 +110,8 @@ export function ChangeModal({ change, onClose, onDone }: { change: Change; onClo
           </div>
         </ModalSection>
       )}
-      {change.kind !== "restore" && (
-        <label className="fix-reason">{change.kind === "void" ? "Why is it voided?" : "Why (optional)"}
+      {(change.kind !== "restore" || reviewed) && (
+        <label className="fix-reason">{change.kind === "void" ? "Why is it voided?" : reviewed ? `Why? Its paper was reviewed by ${reviewed.by ?? "—"}: the reason is kept in Change history` : "Why (optional)"}
           <input className="ctl w-full" type="text" value={reason} onChange={(e) => { setReason(e.target.value); if (change.kind === "void") setReview(null); }} placeholder={change.kind === "void" ? "A paper read twice, a wrong day…" : "What was wrong"} maxLength={300} />
         </label>
       )}
@@ -134,8 +138,8 @@ export function ChangeModal({ change, onClose, onDone }: { change: Change; onClo
       <ModalActions start={review ? <span className="text-sm text-muted">{review.rows} row{review.rows === 1 ? "" : "s"}</span> : null}>
         <Button variant="ghost" onClick={() => guard(onClose)} disabled={pending}>Cancel</Button>
         {review
-          ? <Button type="submit" form={formId} variant={change.kind === "void" ? "danger-solid" : "primary"} busy={pending} busyLabel="Saving…" disabled={undecided > 0} title={undecided ? "Tick each flagged row, or Cancel" : undefined}>Confirm</Button>
-          : <Button type="submit" form={formId} variant="primary" busy={pending} busyLabel="Checking…" disabled={change.kind === "void" && !reason.trim()}>Review</Button>}
+          ? <Button type="submit" form={formId} variant={change.kind === "void" ? "danger-solid" : "primary"} busy={pending} busyLabel="Saving…" disabled={undecided > 0 || (!!reviewed && !reason.trim())} title={undecided ? "Tick each flagged row, or Cancel" : reviewed && !reason.trim() ? "Its paper was reviewed: say why first" : undefined}>Confirm</Button>
+          : <Button type="submit" form={formId} variant="primary" busy={pending} busyLabel="Checking…" disabled={(change.kind === "void" || !!reviewed) && !reason.trim()} title={reviewed && !reason.trim() ? "Its paper was reviewed: say why first" : undefined}>Review</Button>}
       </ModalActions>
     </Modal>
   );

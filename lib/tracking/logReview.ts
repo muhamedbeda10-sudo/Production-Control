@@ -69,3 +69,49 @@ export function nextToReview<T extends { id: number }>(papers: readonly T[], rev
   return null;
 }
 
+
+/** Whether a row counts in the figures, in one word, and why (the Log's "Counted?" column, #1003). */
+export type CountedWord = "Counted" | "Over plan" | "Extra" | "Not counted" | "Voided";
+export function countedOf(e: { voided: { reason: string | null } | null; extra?: string; placed: string; placedOk: boolean; review?: readonly string[] }): { word: CountedWord; why: string } {
+  if (e.voided) return { word: "Voided", why: e.voided.reason ? `Voided: ${e.voided.reason}` : "Voided: counted nowhere" };
+  if (e.extra !== undefined) return { word: "Extra", why: "Extra work: kept with its paper, on no plan, in no figure" };
+  const over = e.review?.find((r) => r.startsWith("More than the plan needs"));
+  if (over) return { word: "Over plan", why: over };
+  if (!e.placed) return { word: "Not counted", why: "The engine placed it on no order" };
+  if (!e.placedOk) return { word: "Not counted", why: e.review?.length ? e.review.join(" · ") : "The engine flagged it" };
+  return { word: "Counted", why: `Counted on ${e.placed}` };
+}
+
+/** How far above its usual a quantity must be to be called unusual, and how many rows make a usual. */
+export const UNUSUAL = { times: 3, rows: 6 } as const;
+/** The rows whose quantity is far above what their machine usually writes for that part (#1003, Beda 16-12: a 1,294 on a
+ *  welding shift): `times` × the median of the live rows of the same machine and part, when at least `rows` make it.
+ *  A review reason by row id. */
+export function unusualQtyOf(rows: readonly { id: number; machine: string; part: string; qty: number | null; voided: unknown }[]): Map<number, ReviewWhy> {
+  const key = (r: { machine: string; part: string }) => `${r.machine.trim().toLowerCase()}|${r.part.trim().toLowerCase()}`;
+  const by = new Map<string, number[]>();
+  for (const r of rows) if (!r.voided && typeof r.qty === "number" && r.qty > 0 && r.machine.trim()) (by.get(key(r)) ?? by.set(key(r), []).get(key(r))!).push(r.qty);
+  const usual = new Map<string, number>();
+  for (const [k, qs] of by) {
+    if (qs.length < UNUSUAL.rows) continue;
+    const s = [...qs].sort((a, b) => a - b), m = s.length >> 1;
+    usual.set(k, s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2);
+  }
+  const out = new Map<number, ReviewWhy>();
+  for (const r of rows) {
+    const u = usual.get(key(r));
+    if (r.voided || typeof r.qty !== "number" || u === undefined || r.qty <= u * UNUSUAL.times) continue;
+    out.set(r.id, `Unusual quantity: ${r.qty}, ${r.machine} usually writes about ${Math.round(u)} of ${r.part}`);
+  }
+  return out;
+}
+
+/** The MOs of the TR weekly plan in force on a day: the plan with the latest first day on or before it, within its week. */
+export function weekPlanMosOf(plans: readonly { start: string; mos: readonly string[] }[], day: string): Set<string> | null {
+  let best: { start: string; mos: readonly string[] } | null = null;
+  for (const p of plans) if (p.start <= day && (!best || p.start > best.start)) best = p;
+  if (!best) return null;
+  const end = new Date(`${best.start}T00:00:00Z`);
+  end.setUTCDate(end.getUTCDate() + 7);
+  return day < end.toISOString().slice(0, 10) ? new Set(best.mos.map((m) => m.trim().toUpperCase())) : null;
+}

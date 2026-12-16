@@ -100,6 +100,8 @@ export interface LogEntry {
   review?: string[];
   /** Where it was written on its paper's photo, when the reader said (#931). */
   place?: { file: number; top: number; bottom: number };
+  /** A TR row whose MO is not on the weekly plan in force on its day (#1003); set by the Log's view only. */
+  offWeek?: boolean;
 }
 
 /** The database row the Log is built from. */
@@ -386,7 +388,7 @@ export interface AttEntry {
   place?: { file: number; top: number; bottom: number };
 }
 
-/** A paper's own attendance row fixed on the Log (ADR 0119, #975): its figures and note; the day, shift and department
+/** A paper's own attendance row fixed on the Log (ADR 0120, #977): its figures and note; the day, shift and department
  *  stay (a wrong department is voided and recorded again). */
 export interface AttFix { present: number | null; absent: number | null; vacation: number | null; rental: number | null; overtime: number | null; leadman: number | null; note: string }
 /** The figures of an attendance row, in the order of its cells. */

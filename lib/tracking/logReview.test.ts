@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextToReview, placeOf, reviewReasons } from "./logReview";
+import { countedOf, nextToReview, placeOf, reviewReasons, unusualQtyOf, weekPlanMosOf } from "./logReview";
 import { nameAtStage, partsNamesOf } from "./partsMap";
 import { NO_PICK, pickRow, stepPaper, stepRow, sumOf } from "@/lib/domain/rowPick";
 
@@ -50,5 +50,30 @@ describe("Log review (#931)", () => {
     expect(nameAtStage(n, "Cutting")).toBe("DM box · 402-07-MB-00072");
     expect(nameAtStage(n, "Bending")).toBe("DM box · 401-01-MB-00009");
     expect(nameAtStage("Top plate", "Cutting")).toBe("Top plate");
+  });
+});
+
+describe("the Log's review helpers (#1003)", () => {
+  it("says whether a row counts, and why", () => {
+    const base = { voided: null, placed: "PF01/MO/1 ×2", placedOk: true, review: [] as string[] };
+    expect(countedOf(base).word).toBe("Counted");
+    expect(countedOf({ ...base, voided: { reason: "twice" } })).toEqual({ word: "Voided", why: "Voided: twice" });
+    expect(countedOf({ ...base, extra: "Repair" }).word).toBe("Extra");
+    expect(countedOf({ ...base, review: ["More than the plan needs: 3"] }).word).toBe("Over plan");
+    expect(countedOf({ ...base, placed: "" }).word).toBe("Not counted");
+    expect(countedOf({ ...base, placedOk: false, review: ["no open MO"] })).toEqual({ word: "Not counted", why: "no open MO" });
+  });
+  it("flags a quantity far above its machine's usual for the part, only when enough rows make a usual", () => {
+    const rows = [10, 12, 11, 9, 10, 13].map((qty, i) => ({ id: i, machine: "Weld 1", part: "Door", qty, voided: null }));
+    expect(unusualQtyOf([...rows, { id: 9, machine: "Weld 1", part: "Door", qty: 1294, voided: null }]).get(9)).toMatch(/^Unusual quantity: 1294/);
+    expect(unusualQtyOf([...rows, { id: 9, machine: "Weld 1", part: "Door", qty: 30, voided: null }]).size).toBe(0);
+    expect(unusualQtyOf([...rows.slice(0, 4), { id: 9, machine: "Weld 1", part: "Door", qty: 1294, voided: null }]).size).toBe(0);
+  });
+  it("reads the week plan in force on a day", () => {
+    const plans = [{ start: "2026-12-06", mos: ["mo/1"] }, { start: "2026-12-13", mos: ["MO/2"] }];
+    expect(weekPlanMosOf(plans, "2026-12-14")).toEqual(new Set(["MO/2"]));
+    expect(weekPlanMosOf(plans, "2026-12-08")).toEqual(new Set(["MO/1"]));
+    expect(weekPlanMosOf(plans, "2026-12-01")).toBeNull();
+    expect(weekPlanMosOf(plans, "2026-12-25")).toBeNull();
   });
 });

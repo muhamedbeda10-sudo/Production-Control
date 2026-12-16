@@ -36,9 +36,9 @@ export interface RowPickOptions<T> {
 
 /** A field, a link or a control takes its own clicks and keys. */
 const OWN = "a, button, input, select, textarea, label, [contenteditable], [data-own-click]";
-const ownTarget = (t: EventTarget | null) => t instanceof Element && !!t.closest(OWN);
+export const ownTarget = (t: EventTarget | null) => t instanceof Element && !!t.closest(OWN);
 /** A dialog or a menu open over the page has the keys. */
-const overlayOpen = () => [...document.querySelectorAll('[aria-modal="true"], [role="menu"], [role="listbox"]')].some((el) => el.getClientRects().length > 0); // a closed list stays in the page, hidden
+export const overlayOpen = () => [...document.querySelectorAll('[aria-modal="true"], [role="menu"], [role="listbox"]')].some((el) => el.getClientRects().length > 0); // a closed list stays in the page, hidden
 
 export function useRowPick<T extends { id: number }>(rows: readonly T[], o: RowPickOptions<T>) {
   const [pick, setPick] = useState<RowPick>(NO_PICK);
@@ -75,8 +75,9 @@ export function useRowPick<T extends { id: number }>(rows: readonly T[], o: RowP
       let done = true;
       if (key === "ArrowDown") go(1);
       else if (key === "ArrowUp") go(-1);
-      else if (key === "ArrowRight" && o.onPaper) o.onPaper(1);
-      else if (key === "ArrowLeft" && o.onPaper) o.onPaper(-1);
+      // Ctrl / Shift + ← → are the Log's tabs and days (components/LogTabs.tsx)
+      else if (key === "ArrowRight" && o.onPaper && !mod && !e.shiftKey) o.onPaper(1);
+      else if (key === "ArrowLeft" && o.onPaper && !mod && !e.shiftKey) o.onPaper(-1);
       else if (mod && key === "z" && o.onUndo) o.onUndo();
       else if (mod && key === "d" && o.onDuplicate && keyed.length) o.onDuplicate(keyed);
       else if (mod && key === "a") setPick({ picked: order, anchor: order[0] ?? null });

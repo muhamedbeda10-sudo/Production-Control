@@ -278,7 +278,7 @@ export type AttFigures = AttSeen & { from: string };
 const figure = (c: Cell | undefined) => (typeof c === "number" ? c : null);
 /** An attendance row's figures as the Shifts form shows them. */
 export const attFiguresOf = (cells: readonly Cell[]): AttSeen => ({ present: figure(cells[3]), absent: figure(cells[4]), overtime: figure(cells[7]) });
-/** A department shift's figures over its rows (each paper's own add up, ADR 0119): a figure no row gives stays null. */
+/** A department shift's figures over its rows (each paper's own add up, ADR 0120): a figure no row gives stays null. */
 export const sumFigures = (xs: readonly AttSeen[]): AttSeen => {
   const add = (k: keyof AttSeen) => (xs.every((x) => x[k] === null) ? null : xs.reduce((t, x) => t + (x[k] ?? 0), 0));
   return { present: add("present"), absent: add("absent"), overtime: add("overtime") };
@@ -287,7 +287,7 @@ export const sumFigures = (xs: readonly AttSeen[]): AttSeen => {
 export const sameFigures = (a: AttSeen | null, b: AttSeen | null) => (a === null || b === null ? a === b : a.present === b.present && a.absent === b.absent && a.overtime === b.overtime);
 /** The note on an attendance row typed on Shifts (what tells it apart from a paper's row). */
 export const TYPED_NOTE = "typed on Shifts";
-/** Whether an attendance row is a figure typed on Shifts (a stand-in for the papers, ADR 0119), not a paper's own. */
+/** Whether an attendance row is a figure typed on Shifts (a stand-in for the papers, ADR 0120), not a paper's own. */
 export const isTypedAtt = (cells: readonly Cell[]) => String(cells[ATT.note] ?? "") === TYPED_NOTE;
 /** A department's attendance typed on the Shifts tab (Beda 09-12 18:01: manual and Record papers both): its Attendance row,
  *  keeping the figures the form does not show (vacation, rental, leadman) from the row it replaces. */
@@ -340,7 +340,7 @@ export const PAPER_AGAIN = "this paper was recorded before";
  *  - production: the same line with the same quantity already recorded ("already recorded"), the same line recorded
  *    with another quantity ("possible re-read": a paper read again with one figure read differently), the same line and
  *    quantity earlier in this review (a photo and a PDF of one paper);
- *  - attendance: each paper's figures add to the other papers' of the department's day + shift (ADR 0119); a figure
+ *  - attendance: each paper's figures add to the other papers' of the department's day + shift (ADR 0120); a figure
  *    typed on Shifts for it stood in for the papers ("recording this replaces it"); twice in this review: never, remove one;
  *  - either: its paper (the file's hash) was recorded before and is still counted (`samePaper`).
  *  Two lines of one review that differ only in quantity are two lines of a paper, never a re-read. */
