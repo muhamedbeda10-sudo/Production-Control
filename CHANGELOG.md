@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Paper photos open upright (#930): the viewer's Turn is kept on the paper (`RecordedFile.turn`, Change history), so a sideways photo opens upright next time on every screen; Claude / Hermes set it with the new API card `propose_paper_turn`. The mouse wheel over a photo zooms around the pointer (fit to 6×), drag pans, a click toggles fit / 2×. No migration (the turn sits in the recording's files).
 - Log › Attendance: each department shift lists the papers its attendance came from (photo / sheet and the words) and its row's note (who counted it, a copy from another day); a paper opens in the same side panel as Log › Recorded and the departments it gave are highlighted. The "Who recorded it" button is gone (#914).
 - Log › Recorded: the Papers list above the rows is gone (Beda 16-12, #918): a paper opens from its row's "Recorded from" beside the rows; a paper's rows are voided one by one (no "Void all"). No figure changed.
 - Reports: source `planLines` gains what the day (the shift picked) added to each part at each stage (`madeDay`, `madeNight`, `today`), so the Production report's MO Items reads like the old file's TODAY · DONE TO DATE in the plan's own part and stage order (#900 follow-up).

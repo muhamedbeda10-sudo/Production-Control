@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Download, FileImage, FileSpreadsheet, FileText, MessageSquareText, Minus, Plus, RotateCw, Scan, X } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { FILL_BESIDE } from "@/components/TableFill";
@@ -40,6 +40,8 @@ type ViewerProps = {
   start?: number;
   sub?: ReactNode;
   onClose: () => void;
+  /** keeps a photo's turn (its index in `files`) so it opens upright next time (#930); none: the turn is not kept */
+  onTurn?: (index: number, turn: number) => void;
 };
 
 /** The viewer's papers: each kept file, then the words. */
@@ -57,7 +59,7 @@ export function PaperViewer(props: ViewerProps) {
   const p = usePapers(props);
   return (
     <Modal title={p.item?.name ?? "Paper"} sub={props.sub} icon={p.icon} width="max-w-6xl" focusField={false} onClose={props.onClose}>
-      <PaperBody {...p} text={props.text} />
+      <PaperBody {...p} text={props.text} onTurn={props.onTurn} />
     </Modal>
   );
 }
@@ -135,12 +137,12 @@ export function PaperDock(props: ViewerProps) {
         </div>
         <IconButton className="ms-auto" icon={X} label="Close the paper" onClick={props.onClose} />
       </div>
-      <div className="paper-dock-body"><PaperBody {...p} text={props.text} /></div>
+      <div className="paper-dock-body"><PaperBody {...p} text={props.text} onTurn={props.onTurn} /></div>
     </aside>
   );
 }
 
-function PaperBody({ items, pick, setPick, item, f, text }: ReturnType<typeof usePapers> & { text?: string | null }) {
+function PaperBody({ items, pick, setPick, item, f, text, onTurn }: ReturnType<typeof usePapers> & { text?: string | null; onTurn?: ViewerProps["onTurn"] }) {
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -155,14 +157,14 @@ function PaperBody({ items, pick, setPick, item, f, text }: ReturnType<typeof us
       {!item ? <TableEmpty title="Nothing kept for this recording" />
         : !f ? <pre className="paper-words">{text}</pre>
           : !f.url ? <TableEmpty title="This file was not kept" hint="Only its name was recorded." />
-            : <FileView key={f.url} url={f.url} name={f.name} />}
+            : <FileView key={f.url} url={f.url} name={f.name} turn={f.turn} onTurn={onTurn && item ? (t) => onTurn(Number(item.key), t) : undefined} />}
     </>
   );
 }
 
-function FileView({ url, name }: { url: string; name: string }) {
+function FileView({ url, name, turn, onTurn }: { url: string; name: string; turn?: number; onTurn?: (turn: number) => void }) {
   const k = kindOf(name);
-  if (k === "image") return <ImageView url={url} name={name} />;
+  if (k === "image") return <ImageView url={url} name={name} turn={turn} onTurn={onTurn} />;
   if (k === "pdf") return (
     <>
       <iframe src={url} title={name} className="paper-frame" />
@@ -173,17 +175,23 @@ function FileView({ url, name }: { url: string; name: string }) {
   return <TableEmpty title="This kind of file is not shown in the app" hint="Download it to open it." />;
 }
 
-const ZOOMS = [1, 1.5, 2, 3, 4];
+const ZOOM_MAX = 6, ZOOM_STEP = 1.5;
+const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(1, z));
 
-/** A photo fitted to the window; zoom in (or click it) to read it, drag or scroll to move, turn it when it was taken
- *  sideways. Its size is laid out turned (a CSS turn alone keeps the unturned box, so a corner could not be scrolled to). */
-function ImageView({ url, name }: { url: string; name: string }) {
-  const [zoom, setZoom] = useState(0); // index of ZOOMS; 0 = fit
-  const [turn, setTurn] = useState(0);
+/** A photo fitted to the window; zoom in (the wheel, around the pointer, or the buttons; a click: fit ↔ 2×) to read it,
+ *  drag or scroll to move, turn it when it was taken sideways: the turn is kept on the paper (`onTurn`, #930) so it opens
+ *  upright next time. Its size is laid out turned (a CSS turn alone keeps the unturned box, so a corner could not be
+ *  scrolled to). The browser already reads a photo's own EXIF orientation. */
+function ImageView({ url, name, turn: turn0 = 0, onTurn }: { url: string; name: string; turn?: number; onTurn?: (turn: number) => void }) {
+  const [zoom, setZoom] = useState(1); // 1 = fit
+  const [turn, setTurn] = useState(turn0);
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null);
   const [room, setRoom] = useState<{ w: number; h: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const turned = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
+  // the point kept under the pointer (or the box's middle) while the zoom changes: where it sat, as a share of the photo
+  const anchor = useRef<{ x: number; y: number; fx: number; fy: number } | null>(null);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -191,12 +199,41 @@ function ImageView({ url, name }: { url: string; name: string }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  useEffect(() => { box.current?.scrollTo({ left: 0, top: 0 }); }, [turn, zoom]);
+  useEffect(() => { box.current?.scrollTo({ left: 0, top: 0 }); }, [turn]);
+  const zoomAt = (next: number, x?: number, y?: number) => {
+    const b = box.current?.getBoundingClientRect(), t = turned.current?.getBoundingClientRect();
+    if (b && t && t.width && t.height) {
+      const px = x ?? b.left + b.width / 2, py = y ?? b.top + b.height / 2;
+      anchor.current = { x: px, y: py, fx: (px - t.left) / t.width, fy: (py - t.top) / t.height };
+    }
+    setZoom(clampZoom(next));
+  };
+  useLayoutEffect(() => {
+    const a = anchor.current, el = box.current, t = turned.current?.getBoundingClientRect();
+    anchor.current = null;
+    if (!a || !el || !t) return;
+    el.scrollLeft += t.left + a.fx * t.width - a.x;
+    el.scrollTop += t.top + a.fy * t.height - a.y;
+  }, [zoom]);
+  // the wheel zooms around the pointer (a listener of its own: React's wheel handler cannot stop the page scrolling)
+  const zoomRef = useRef(zoom);
+  useEffect(() => { zoomRef.current = zoom; }, [zoom]);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      zoomAt(zoomRef.current * Math.exp(-dy * 0.0015), e.clientX, e.clientY);
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
   const sideways = turn % 180 !== 0;
   // the turned photo's size on screen: fitted to the box, then zoomed
   const size = nat && room ? (() => {
     const w = sideways ? nat.h : nat.w, h = sideways ? nat.w : nat.h;
-    const scale = Math.min(room.w / w, room.h / h, 1) * ZOOMS[zoom];
+    const scale = Math.min(room.w / w, room.h / h, 1) * zoom;
     return { w: w * scale, h: h * scale, imgW: nat.w * scale, imgH: nat.h * scale };
   })() : null;
   const down = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -211,22 +248,27 @@ function ImageView({ url, name }: { url: string; name: string }) {
     box.current.scrollLeft = d.left - (e.clientX - d.x);
     box.current.scrollTop = d.top - (e.clientY - d.y);
   };
-  const up = () => {
+  const up = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     drag.current = null;
-    if (d && !d.moved) setZoom((v) => (v === 0 ? 2 : 0)); // a click: fit ↔ 2×
+    if (d && !d.moved) zoomAt(zoom > 1 ? 1 : 2, e.clientX, e.clientY); // a click: fit ↔ 2×, around the click
+  };
+  const turnRight = () => {
+    const t = (turn + 90) % 360;
+    setTurn(t);
+    onTurn?.(t);
   };
   return (
     <>
       <div className="mb-2 flex items-center justify-center gap-1">
-        <IconButton icon={Minus} label="Zoom out" disabled={zoom === 0} onClick={() => setZoom((v) => Math.max(0, v - 1))} />
-        <span className="tabnum text-fine text-muted w-12 text-center" aria-live="polite">{zoom === 0 ? "Fit" : `${formatQty(ZOOMS[zoom] * 100)}%`}</span>
-        <IconButton icon={Plus} label="Zoom in" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom((v) => Math.min(ZOOMS.length - 1, v + 1))} />
-        <IconButton icon={Scan} label="Fit to the window" disabled={zoom === 0} onClick={() => setZoom(0)} />
-        <IconButton icon={RotateCw} label="Turn right" onClick={() => setTurn((t) => (t + 90) % 360)} />
+        <IconButton icon={Minus} label="Zoom out" disabled={zoom <= 1} onClick={() => zoomAt(zoom / ZOOM_STEP)} />
+        <span className="tabnum text-fine text-muted w-12 text-center" aria-live="polite">{zoom <= 1 ? "Fit" : `${formatQty(Math.round(zoom * 100))}%`}</span>
+        <IconButton icon={Plus} label="Zoom in" disabled={zoom >= ZOOM_MAX} onClick={() => zoomAt(zoom * ZOOM_STEP)} />
+        <IconButton icon={Scan} label="Fit to the window" disabled={zoom <= 1} onClick={() => zoomAt(1)} />
+        <IconButton icon={RotateCw} label={onTurn ? "Turn right (kept: it opens this way next time)" : "Turn right"} onClick={turnRight} />
       </div>
-      <div ref={box} className={`paper-image ${zoom ? "zoomed" : ""}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={() => { drag.current = null; }}>
-        <div className="paper-image-turned" style={size ? { width: size.w, height: size.h } : undefined}>
+      <div ref={box} className={`paper-image ${zoom > 1 ? "zoomed" : ""}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={() => { drag.current = null; }}>
+        <div ref={turned} className="paper-image-turned" style={size ? { width: size.w, height: size.h } : undefined}>
           {/* eslint-disable-next-line @next/next/no-img-element -- a kept paper behind the app's own check, not an optimised asset */}
           <img src={url} alt={name} draggable={false} onLoad={(e) => setNat({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
             style={size ? { width: size.imgW, height: size.imgH, transform: `translate(-50%, -50%) rotate(${turn}deg)` } : { visibility: "hidden" }} />

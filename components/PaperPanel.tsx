@@ -5,6 +5,7 @@ import { MessageSquareText } from "lucide-react";
 import { PaperDock, PaperIcon, PaperViewer, usePaperDockRoom } from "@/components/PaperViewer";
 import { formatDateTime } from "@/lib/domain/format";
 import type { RecordedFile } from "@/lib/server/tracking";
+import { turnPaper } from "@/app/log/actions";
 
 // The papers a page's rows were recorded from, opened in the one viewer (#895, #902, #914): on a wide screen docked
 // beside the page's content (the rows stay usable, another paper swaps it), on a phone over the page. The rows of the
@@ -25,6 +26,8 @@ const subOf = (p: PaperSet) => [p.by ?? "—", p.at ? formatDateTime(p.at) : nul
 
 export function PaperPanel({ papers, className, children }: { papers: Record<number, PaperSet>; /** the content's own layout (e.g. its spacing) */ className?: string; children: ReactNode }) {
   const [viewing, setViewing] = useState<{ recording: number; start: number } | null>(null);
+  // a photo turned upright here, until the page reads it back (#930): "recording:index" -> its turn
+  const [turns, setTurns] = useState<Record<string, number>>({});
   const docked = usePaperDockRoom();
   const main = useRef<HTMLDivElement>(null);
   const shown = viewing?.recording ?? null;
@@ -38,7 +41,16 @@ export function PaperPanel({ papers, className, children }: { papers: Record<num
     if (r.top < f.top + head || r.bottom > f.bottom) row.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [shown]);
   const p = viewing ? papers[viewing.recording] : undefined;
-  const view = viewing && p ? { files: p.files, text: p.text, start: viewing.start, sub: subOf(p), onClose: () => setViewing(null) } : null;
+  const view = viewing && p ? {
+    files: p.files.map((f, i) => ({ ...f, turn: turns[`${viewing.recording}:${i}`] ?? f.turn })), text: p.text, start: viewing.start, sub: subOf(p),
+    onClose: () => setViewing(null),
+    // kept on the paper so it opens upright next time, on every screen; a refusal (no right, the paper moved) keeps the turn here only
+    onTurn: (index: number, turn: number) => {
+      const rec = viewing.recording, f = p.files[index];
+      setTurns((t) => ({ ...t, [`${rec}:${index}`]: turn }));
+      if (f) void turnPaper({ recording: rec, index, name: f.name, turn: turn as 0 | 90 | 180 | 270 }).catch(() => undefined);
+    },
+  } : null;
   const split = !!view && docked;
   return (
     <PaperCtx.Provider value={{ shown: view ? shown : null, open: (recording, start) => setViewing({ recording, start }), papers }}>

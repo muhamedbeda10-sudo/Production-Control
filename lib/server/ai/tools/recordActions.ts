@@ -2,7 +2,7 @@ import "server-only";
 import { actorOf } from "@/lib/server/access";
 import { dayPapers, extraRowFlags, inputsStamp, logRowCells, logView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
 import { intakeVocabInForce } from "@/lib/server/intakeVocab";
-import { addRecordingPaper, checkPaperRows, paperRowFlags, recordingPapers, paperRowWarnings, paperSourceOf, recordPaperRows, type PaperFile } from "@/lib/server/paperIntake";
+import { addRecordingPaper, turnRecordingPaper, checkPaperRows, paperRowFlags, recordingPapers, paperRowWarnings, paperSourceOf, recordPaperRows, type PaperFile } from "@/lib/server/paperIntake";
 import { fixLines } from "@/lib/server/paperRights";
 import { apiFileExt, keptFile, type ApiFileKind } from "@/lib/server/ai/apiFiles";
 import { storePaper } from "@/lib/server/uploads";
@@ -366,6 +366,41 @@ const recordingPaper: ActionDef<PaperLaterIn> = {
   },
 };
 
+interface TurnIn { recording_id: number; file_name: string; turn: number }
+
+const paperTurn: ActionDef<TurnIn> = {
+  name: "propose_paper_turn", title: "Turn a kept photo upright", access: "papers.record",
+  description: "PROPOSE how far right (0, 90, 180, 270 degrees) a recording's kept photo is turned so it reads upright (#930: a paper photographed sideways); every viewer then opens it that way. Look at the photo first; send this right after recording a sideways photo. Find the recording and its file names with get_day_papers. The rows do not change. It shows the person an approval card; saved only when they tap Approve.",
+  schema: {
+    type: "object", additionalProperties: false, required: ["recording_id", "file_name", "turn"],
+    properties: {
+      recording_id: { type: "integer", minimum: 1, description: "The recording (get_day_papers)." },
+      file_name: TEXT("The kept file's name, as get_day_papers lists it.", 300),
+      turn: { type: "integer", minimum: 0, maximum: 270, description: "Degrees turned to the right so the paper reads upright: 0, 90, 180 or 270." },
+    },
+  },
+  parse: (raw) => {
+    const r = raw as unknown as TurnIn;
+    return [0, 90, 180, 270].includes(r.turn) ? r : "turn is 0, 90, 180 or 270.";
+  },
+  async prepare(input) {
+    const was = await recordingPapers(input.recording_id);
+    if (!was) return `There is no recording ${input.recording_id}: read the day's recordings with get_day_papers.`;
+    const index = was.files.findIndex((f) => f.name === input.file_name);
+    if (index < 0) return `Recording ${input.recording_id} keeps no file ${input.file_name}: ${was.files.map((f) => f.name).join(", ") || "none"}.`;
+    return {
+      title: `Turn ${input.file_name} upright`,
+      summary: `Recording ${input.recording_id}'s ${input.file_name} opens turned ${input.turn}° to the right. Its rows do not change.`,
+      changes: [{ label: "Turn", before: `${was.files[index].turn ?? 0}°`, after: `${input.turn}°` }],
+      risk: "low",
+      snapshot: { index },
+    };
+  },
+  async execute(input, by, snapshot) {
+    return turnRecordingPaper(input.recording_id, (snapshot as { index: number }).index, input.file_name, input.turn, by);
+  },
+};
+
 // ---------------------------------------------------------------- the Log: fix, void, put back
 
 const KINDS = ["fix", "void", "restore"] as const;
@@ -435,4 +470,4 @@ const logChange: ActionDef<LogIn> = {
   },
 };
 
-export const RECORD_TOOLS = [getRecordingLists, getLogRows, getDayPapers, proposeTool(recordPapers), proposeTool(recordingPaper), proposeTool(logChange)] as const;
+export const RECORD_TOOLS = [getRecordingLists, getLogRows, getDayPapers, proposeTool(recordPapers), proposeTool(recordingPaper), proposeTool(paperTurn), proposeTool(logChange)] as const;
