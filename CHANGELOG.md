@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 afternoon 11, Riyadh (dev `888cc70`: the Log's paper #1019)
+## 2026-12-16 afternoon 11, Riyadh (dev `d5be4c4`: the Log's paper #1019)
 
 Deploy notes: no migration. No figure changed (extra work is no longer a "needs a look" reason; it was never counted).
 
