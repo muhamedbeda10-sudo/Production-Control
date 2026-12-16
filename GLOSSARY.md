@@ -266,6 +266,21 @@ The pieces of K **Units** of one model nested once and cut again and again; K is
 _Avoid_: unit nest, template
 _Arabic_: الطقم المتكرر
 
+**Pace**:
+What a **Component** makes at a stage a day on its line: its output over the line's last 10 recorded days, ÷ those days (a day off is no day). When the papers give none, the component's own **Target**, marked as such (ADR 0125).
+_Avoid_: rate, speed, capacity
+_Arabic_: المعدل الفعلي
+
+**Waiting between departments**:
+Units of a **Component** done at one stage of its route and not yet at the next, over the open **MO**s; TR's last step is the MTR (painted, not supplied). The step whose queue takes longest at its **Pace** is the component's bottleneck (ADR 0125).
+_Avoid_: WIP (in prose), backlog (that is ADR 0049's)
+_Arabic_: الواقف بين الأقسام
+
+**Finish at the pace**:
+The day an open **MO**'s **Component** finishes at the floor's **Pace**: what the MOs up to it in plan order owe each stage, over that stage's pace, the slowest stage setting the day. Not the engine's **Projected finish** (the line's target) (ADR 0125).
+_Avoid_: ETA, forecast (alone)
+_Arabic_: الانتهاء المتوقع بالمعدل الفعلي
+
 **Kit size**:
 How many **Units** one **Repeat kit** holds. The operator chooses it so the kit fills its sheets (3 units per sheet, or 3 units on 2 sheets).
 _Avoid_: K (in prose), units per layout

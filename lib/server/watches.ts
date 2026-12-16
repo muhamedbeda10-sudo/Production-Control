@@ -6,7 +6,9 @@ import { deliveryRiskMarkdown, type DeliveryRisk } from "@/lib/tracking/delivery
 import { stuckWorkMarkdown, type StuckWork } from "@/lib/tracking/stuckWork";
 import { notSuppliedMarkdown, type NotSupplied } from "@/lib/tracking/notSupplied";
 import type { ByLine } from "@/lib/tracking/watchList";
+import { lateComponentsMarkdown, type LateComponents } from "@/lib/tracking/componentFlow";
 import { engineDeliveryRisk, engineNotSupplied, engineStuckWork } from "./tracking";
+import { lateComponentsView } from "./componentFlow";
 
 // The watches (#509, the assistant's ideas list): what the engine judges needs attention, each read once and listed per
 // line. The assistant's tools (lib/server/ai/tools/watch.ts) and the day's alerts (watchAlerts.ts, read by Hermes) both go over this
@@ -56,5 +58,14 @@ export const NOT_SUPPLIED_WATCH: Watch<NotSupplied> = {
   markdown: (n, lines) => notSuppliedMarkdown(n, lines),
 };
 
+/** The components the floor's own pace finishes after their due day (#1109, Beda 16-12). */
+export const LATE_COMPONENTS_WATCH: Watch<LateComponents> = {
+  tag: "late-components",
+  title: (day) => `Components finishing after their due day · ${formatDayShort(day)}`,
+  read: () => lateComponentsView(),
+  byLine: (l) => l.byLine,
+  markdown: lateComponentsMarkdown,
+};
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each watch is called only with its own read's data
-export const WATCHES: readonly Watch<any>[] = [RISK_WATCH, STUCK_WATCH, NOT_SUPPLIED_WATCH];
+export const WATCHES: readonly Watch<any>[] = [RISK_WATCH, STUCK_WATCH, NOT_SUPPLIED_WATCH, LATE_COMPONENTS_WATCH];

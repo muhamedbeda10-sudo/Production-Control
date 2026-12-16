@@ -12,6 +12,7 @@ import { PRODUCTION_REPORT_TOOLS } from "./productionReport";
 import { MACHINE_STOP_TOOLS } from "./machineStops";
 import { WATCH_TOOLS } from "./watch";
 import { READINESS_TOOLS } from "./readiness";
+import { FLOW_TOOLS } from "./flow";
 import { QUALITY_TOOLS } from "./quality";
 import { FLOOR_ACTION_TOOLS } from "./floorActions";
 import { REPORT_TOOLS } from "./reports";
@@ -38,7 +39,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   { domain: "core", tools: [queryDatabase, ...GUIDE_TOOLS, ...ADMIN_TOOLS, ...VIEW_SETTING_TOOLS] },
   {
     domain: "planning",
-    tools: [...TRACKER_TOOLS, ...BOM_MAP_TOOLS, ...READINESS_TOOLS, getTrackerSummary],
+    tools: [...TRACKER_TOOLS, ...BOM_MAP_TOOLS, ...READINESS_TOOLS, ...FLOW_TOOLS, getTrackerSummary],
   },
   {
     domain: "floor",
