@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 afternoon 21, Riyadh (dev `55a4ac1`: Machine Logs charts upright, names wrapped #1072)
+## 2026-12-16 afternoon 21, Riyadh (master `7461413`, dev `55a4ac1`: Machine Logs charts upright, names wrapped #1072)
 
 Deploy notes: no migration. No figure changed.
 
