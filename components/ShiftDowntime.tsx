@@ -8,8 +8,8 @@ import { useSavedFilter } from "@/components/FilterControls";
 import { usePaperOnly, usePaperPanel } from "@/components/PaperPanel";
 import { PickFoot, useRowPick } from "@/components/RowPick";
 import type { MenuEntry } from "@/components/ContextMenu";
-import { DateInput, EmptyState, Note, Select } from "@/components/primitives";
-import { Badge } from "@/components/Badge";
+import { DateInput, EmptyState, Note } from "@/components/primitives";
+import { HoverSelect, type HoverOption } from "@/components/HoverSelect";
 import { SAVE_UNCONFIRMED } from "@/components/ui";
 import { EmptyRow, TableFrame, Th, useConfirm, useSheet } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
@@ -25,10 +25,11 @@ import { addDowntime, deleteDowntime, updateDowntime } from "@/app/shifts/downti
 type LiveRow = DowntimeRowDTO & { hours: number; dayHours: number };
 // the heads sort and filter like a spreadsheet's (components/SheetHead.tsx)
 export const COLS: SheetCols<LiveRow> = {
+  shift: (r) => r.shift ?? "",
   machine: (r) => r.machineName,
   centre: (r) => (r.centre ? WORK_CENTRE_LABEL[r.centre] : rosterDeptName(r.dept)),
-  status: (r) => (r.isOpen ? "Open" : "Resolved"),
-  time: (r) => r.startTime ?? "",
+  start: (r) => r.startTime ?? "",
+  end: (r) => (r.isOpen ? "Still open" : r.endTime ?? ""),
   duration: (r) => r.hours,
   why: (r) => downtimeLabel(r.reasonCode, r.reason),
   by: (r) => r.recordedBy ?? "",
@@ -38,6 +39,9 @@ export const COLS: SheetCols<LiveRow> = {
 // plant's codes, so the losses can be counted by cause. The supervisor
 // adds a stop as it is known; each line can be deleted on its own.
 
+
+const SHIFT_PICKS: HoverOption[] = [{ value: "Day", label: "Day" }, { value: "Night", label: "Night" }];
+const WHY_PICKS: HoverOption[] = DOWNTIME_REASONS.map((r) => ({ value: r.code, label: r.label }));
 
 const HistoryModal = dynamic(() => import("@/components/HistoryModal").then((m) => m.HistoryModal), { ssr: false });
 
@@ -85,24 +89,26 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
     const next = { ...f, [key]: value };
     if (!next.endTime) { next.endDate = ""; next.endsNextDay = false; }
     else {
-      if (!next.endDate) next.endDate = closing ? factoryDayISO(now) : addDaysISO(startDate, next.endTime < next.startTime ? 1 : 0);
-      else if (!closing && next.endDate === startDate && next.endTime < next.startTime) next.endDate = addDaysISO(startDate, 1);
+      // typed in the row (no date cell): an End before the Start is the next day; resolving picks its day
+      if (!closing) next.endDate = addDaysISO(startDate, next.endTime < next.startTime ? 1 : 0);
+      else if (!next.endDate) next.endDate = factoryDayISO(now);
       next.endsNextDay = next.endDate > startDate;
     }
     return next;
   });
   useEffect(() => {
-    if (!editing) return;
-    // the stop's own row turned into its fields (Beda 16-12: edited in the table, as Production)
+    if (!editing && !adding) return;
+    // the stop's own row turned into its cells (Beda 16-12: typed in the table, as Production)
     const row = document.querySelector<HTMLElement>("tr[data-stop-form]");
     row?.scrollIntoView({ block: "nearest" });
-    row?.querySelector<HTMLInputElement>(closing ? "input[aria-label='Stop end time']" : "input[aria-label='Stop start time']")?.focus({ preventScroll: true });
-  }, [editing, closing]);
-  const byDept = useMemo(() => {
-    const groups = new Map<string, typeof machines>();
-    for (const m of machines) groups.set(m.dept, [...(groups.get(m.dept) ?? []), m]);
-    return [...groups.entries()];
-  }, [machines]);
+    row?.querySelector<HTMLElement>(closing ? "input[aria-label='Stop end time']" : editing ? "input[aria-label='Stop start time']" : "[data-typed-first] button")?.focus({ preventScroll: true });
+  }, [editing, adding, closing]);
+  const machinePicks = useMemo<HoverOption[]>(() => [
+    ...machines.map((m) => ({ value: String(m.id), label: m.name, group: rosterDeptName(m.dept) })),
+    { value: "custom", label: "Other equipment — type a name…", group: "Not on the list" },
+  ], [machines]);
+  const picked = machines.find((m) => String(m.id) === form.machineId);
+  const machineCentre = picked ? rosterDeptName(picked.dept) : "";
 
   const add = () => {
     const fd = new FormData();
@@ -178,65 +184,54 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
   const ready = (editing || (custom ? form.customName.trim() && form.customDept && (!centres || form.customCentre) : form.machineId)) && (timing || (open && validStart) || durationOk) && (!closing || !!form.endTime) && form.reasonCode;
 
   const cancel = () => { setEditing(null); setClosing(false); setAdding(false); setForm(blankForm()); };
-  // the stop being typed or edited, in the table's own row (Beda 16-12: as Production, never a form above the table)
+  // the stop being typed or edited: a plain grid row, one cell a column, as Production's typed row (Beda 16-12: no form,
+  // no buttons): Enter saves, Escape cancels; the hours come from Start and End, or are typed when the paper has no clock time
+  const missing = !(editing || (custom ? form.customName.trim() && form.customDept && (!centres || form.customCentre) : form.machineId)) ? "its machine"
+    : form.startTime || form.endTime ? (closing && !form.endTime ? "its End" : !(timing || (open && validStart)) ? "a Start before an End no later than now" : !form.reasonCode ? "its Why" : "")
+    : !form.hours ? "its Start (and End), or its Hours and Shift" : !durationOk ? "its Shift, and Hours from 0.25 to 24" : !form.reasonCode ? "its Why" : "";
   const formRow = (key: string) => (
     <tr key={key} className="row-typed" data-stop-form="" data-own-click="" onKeyDown={(e) => {
-      if (e.key === "Enter" && !e.defaultPrevented && e.target instanceof HTMLInputElement && ready && !pending) { e.preventDefault(); add(); }
-      else if (e.key === "Escape") { e.preventDefault(); cancel(); }
-    }}>
-      <td className="px-2">
-        {editing ? <span className="code-chip">{editing.machineName}</span> : (
-          <span className="inline-flex flex-wrap gap-1">
-            <Select compact value={form.machineId} onChange={(e) => setForm((f) => ({ ...f, machineId: e.target.value, customName: "", customCentre: "" }))} aria-label="Machine" disabled={pending} autoFocus>
-              <option value="">Machine…</option>
-              <option value="custom">Other equipment — type a name…</option>
-              {byDept.map(([dept, ms]) => (
-                <optgroup key={dept} label={rosterDeptName(dept)}>
-                  {ms.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                </optgroup>
-              ))}
-            </Select>
-            {custom && <input type="text" value={form.customName} onChange={(e) => setForm((f) => ({ ...f, customName: e.target.value }))} maxLength={120} aria-label="Unlisted equipment name" placeholder="Equipment name…" className="ctl cell-inline min-w-32" disabled={pending} />}
-          </span>
+      if (e.key === "Enter" && !e.defaultPrevented && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        if (pending) return;
+        if (ready) add(); else setMsg({ ok: false, text: `Give ${missing || "the stop's fields"}, then Enter.` });
+      } else if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); cancel(); }
+    }} title="Enter saves · Escape cancels">
+      <td data-typed-first=""><HoverSelect hover={false} label="Stop shift" value={form.shift} options={SHIFT_PICKS} onChange={(v) => setForm((f) => ({ ...f, shift: v }))} display={form.shift || "—"} disabled={pending} /></td>
+      <td>
+        {editing ? <span className="code-chip">{editing.machineName}</span> : custom ? (
+          <input type="text" value={form.customName} onChange={(e) => setForm((f) => ({ ...f, customName: e.target.value }))} maxLength={120} aria-label="Unlisted equipment name" placeholder="Equipment name" className="ctl cell-inline" disabled={pending} autoFocus />
+        ) : (
+          <HoverSelect hover={false} label="Machine" value={form.machineId} options={machinePicks} onChange={(v) => setForm((f) => ({ ...f, machineId: v, customName: "", customCentre: "" }))} display={machines.find((m) => String(m.id) === form.machineId)?.name ?? "—"} disabled={pending} />
         )}
       </td>
-      <td className="px-2 max-md:hidden">
+      <td className="max-md:hidden">
         {!editing && custom ? (
-          <span className="inline-flex flex-wrap gap-1">
-            <Select compact aria-label="Equipment department" value={form.customDept} onChange={(e) => setForm((f) => ({ ...f, customDept: e.target.value, customCentre: "" }))} disabled={pending}><option value="">Department…</option>{editableDepts.map((d) => <option key={d} value={d}>{rosterDeptName(d)}</option>)}</Select>
-            {centres && <Select compact aria-label="Equipment work centre" value={form.customCentre} onChange={(e) => setForm((f) => ({ ...f, customCentre: e.target.value }))} disabled={pending}><option value="">Work centre…</option>{centres.map((c) => <option key={c} value={c}>{WORK_CENTRE_LABEL[c]}</option>)}</Select>}
+          <span className="inline-flex gap-1">
+            <HoverSelect hover={false} label="Equipment department" value={form.customDept} options={editableDepts.map((d) => ({ value: d, label: rosterDeptName(d) }))} onChange={(v) => setForm((f) => ({ ...f, customDept: v, customCentre: "" }))} display={form.customDept ? rosterDeptName(form.customDept) : "—"} disabled={pending} />
+            {centres && <HoverSelect hover={false} label="Equipment work centre" value={form.customCentre} options={centres.map((c) => ({ value: c, label: WORK_CENTRE_LABEL[c] }))} onChange={(v) => setForm((f) => ({ ...f, customCentre: v }))} display={form.customCentre ? WORK_CENTRE_LABEL[form.customCentre as keyof typeof WORK_CENTRE_LABEL] : "—"} disabled={pending} />}
           </span>
-        ) : <span className="text-muted">{editing ? (editing.centre ? WORK_CENTRE_LABEL[editing.centre] : rosterDeptName(editing.dept)) : ""}</span>}
+        ) : <span className="text-muted">{editing ? (editing.centre ? WORK_CENTRE_LABEL[editing.centre] : rosterDeptName(editing.dept)) : machineCentre}</span>}
       </td>
-      <td className="px-2">{form.endTime ? <button type="button" aria-label="Leave end time unknown" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => { setClosing(false); changeTime("endTime", ""); }}>Still open</button> : form.startTime ? <Badge tone="danger">Open</Badge> : null}</td>
-      <td className="px-2">
-        <span className="inline-flex flex-wrap items-center gap-1" title="Leave To blank while it is still stopped. No clock time on the paper: leave both blank and give its hours and shift.">
-          <input type="time" step={60} value={form.startTime} onChange={(e) => changeTime("startTime", e.target.value)} aria-label="Stop start time" className="ctl cell-inline tabnum ltr" disabled={pending} />
-          <span aria-hidden>→</span>
+      <td><input type="time" step={60} value={form.startTime} onChange={(e) => changeTime("startTime", e.target.value)} aria-label="Stop start time" className="ctl cell-inline tabnum ltr" disabled={pending} /></td>
+      <td>
+        <span className="inline-flex items-center gap-1" title="Blank while it is still stopped">
           <input type="time" step={60} value={form.endTime} onChange={(e) => changeTime("endTime", e.target.value)} aria-label="Stop end time" className="ctl cell-inline tabnum ltr" disabled={pending} />
-          {form.endTime && <DateInput compact aria-label="Stop end date" min={startDate} max={factoryDayISO(now)} value={form.endDate} onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value, endsNextDay: e.target.value > startDate }))} disabled={pending} />}
-          {untimed && <>
-            <span className="text-muted text-xs">or</span>
-            <input type="number" min={0.25} max={24} step={0.25} value={form.hours} onChange={(e) => setForm((f) => ({ ...f, hours: e.target.value }))} aria-label="Stop hours (no clock time)" placeholder="Hours" className="ctl cell-inline tabnum w-20" disabled={pending} />
-            <Select compact aria-label="Stop shift (no clock time)" value={form.shift} onChange={(e) => setForm((f) => ({ ...f, shift: e.target.value }))} disabled={pending}><option value="">Shift…</option><option>Day</option><option>Night</option></Select>
-          </>}
-        </span>
-        {form.startTime && form.endTime && !timing && <span className="block text-xs text-bad-fg">The end must be after the start and no later than now.</span>}
-      </td>
-      <td className="px-2 text-right tabnum font-bold whitespace-nowrap"><output aria-label="Calculated stop duration">{open && validStart ? `Open · ${bounds && bounds.end > bounds.start ? stopDurationLabel((bounds.end - bounds.start) / 3600000) : "just started"}` : timing ? stopDurationLabel(timing.hours) : durationOk ? stopDurationLabel(Number(form.hours)) : "—"}</output></td>
-      <td className="px-2">
-        <span className="inline-flex flex-wrap gap-1">
-          <Select compact value={form.reasonCode} onChange={(e) => setForm((f) => ({ ...f, reasonCode: e.target.value }))} aria-label="Why it stopped" disabled={pending}>
-            <option value="">Why…</option>
-            {DOWNTIME_REASONS.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
-          </Select>
-          <input type="text" value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} aria-label="Note" placeholder="Short note" maxLength={200} dir="auto" className="ctl cell-inline min-w-28" disabled={pending} />
+          {closing && form.endTime && <DateInput compact aria-label="Stop end date" min={startDate} max={factoryDayISO(now)} value={form.endDate} onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value, endsNextDay: e.target.value > startDate }))} disabled={pending} />}
         </span>
       </td>
-      <td className="px-2 whitespace-nowrap">
-        <button type="button" className="btn btn-primary btn-sm" disabled={pending || !ready} onClick={add} title="Enter saves · Escape cancels">{editing?.isOpen && form.endTime ? "Resolve" : editing ? "Save" : shown !== null ? "Add to this paper" : "Add"}</button>
-        <button type="button" disabled={pending} className="btn btn-ghost btn-sm" onClick={cancel}>Cancel</button>
+      <td className="text-right tabnum font-bold whitespace-nowrap">
+        {untimed ? (
+          <input type="number" min={0.25} max={24} step={0.25} value={form.hours} onChange={(e) => setForm((f) => ({ ...f, hours: e.target.value }))} aria-label="Stop hours (no clock time)" title="No clock time on the paper: its hours and its shift" className="ctl cell-inline tabnum text-right w-20" disabled={pending} />
+        ) : <output aria-label="Calculated stop duration">{open && validStart ? `Open · ${bounds && bounds.end > bounds.start ? stopDurationLabel((bounds.end - bounds.start) / 3600000) : "just started"}` : timing ? stopDurationLabel(timing.hours) : "—"}</output>}
       </td>
+      <td>
+        <span className="inline-flex items-center gap-1">
+          <HoverSelect hover={false} label="Why it stopped" value={form.reasonCode} options={WHY_PICKS} onChange={(v) => setForm((f) => ({ ...f, reasonCode: v }))} display={DOWNTIME_REASONS.find((r) => r.code === form.reasonCode)?.label ?? "—"} disabled={pending} />
+          <input type="text" value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} aria-label="Note" placeholder="Note" maxLength={200} dir="auto" className="ctl cell-inline min-w-24" disabled={pending} />
+        </span>
+      </td>
+      <td className="text-muted max-md:hidden">{editing?.recordedBy ?? ""}</td>
     </tr>
   );
   const canAdd = editableDepts.length > 0;
@@ -256,23 +251,25 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
               <table className="table-cards w-full text-sm log-fill">
                 <thead>
                   <tr>
+                    <Th label="Shift" col="shift" />
                     <Th label="Machine" col="machine" />
                     <Th label="Centre" col="centre" className="max-md:hidden" />
-                    <Th label="Status" col="status" />
-                    <Th label="Time range" col="time" />
-                    <Th label="Duration" col="duration" num className="text-right" />
+                    <Th label="Start" col="start" />
+                    <Th label="End" col="end" />
+                    <Th label="Hours" col="duration" num className="text-right" />
                     <Th label="Why" col="why" />
                     <Th label="By" col="by" className="max-md:hidden" />
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.length === 0 && !adding && <EmptyRow span={7}>{paperOnly.none ?? <span className="text-muted">No machine stopped this day.</span>}</EmptyRow>}
+                  {rows.length === 0 && !adding && <EmptyRow span={8}>{paperOnly.none ?? <span className="text-muted">No machine stopped this day.</span>}</EmptyRow>}
                   {rows.map((r) => editing?.id === r.id ? formRow(`edit-${r.id}`) : (
                     <tr key={r.id} {...pick.rowProps(r)} title={[r.reasonCode ? r.reason : null, r.recording != null ? "A click opens its paper" : null].filter(Boolean).join(" · ") || undefined} className={[pick.rowProps(r).className, shown !== null && r.recording === shown && "paper-shown"].filter(Boolean).join(" ") || undefined}>
+                      <td className="px-2">{r.shift ?? ""}</td>
                       <td className="px-2 whitespace-nowrap"><span className="code-chip">{r.machineName}</span>{(r.machineId === null || r.machineCode) && <span className="text-muted ms-1">{r.machineId === null ? "Not on the list" : r.machineCode}</span>}{r.isOpen && canRecord(r.dept) && <div className="md:hidden py-1"><button type="button" className="btn btn-sm btn-primary" disabled={pending} aria-label={`Resolve stop of ${r.machineName}`} onClick={() => editStop(r, true)}>Resolve</button></div>}</td>
                       <td className="px-2 text-muted max-md:hidden">{r.centre ? WORK_CENTRE_LABEL[r.centre] : rosterDeptName(r.dept)}</td>
-                      <td className="px-2"><Badge tone={r.isOpen ? "danger" : "neutral"}>{r.isOpen ? "Open" : "Resolved"}</Badge></td>
-                      <td className="px-2 whitespace-nowrap tabnum">{r.dateISO && r.dateISO !== data.dateISO && <span className="block text-xs text-muted">Started {formatDate(r.dateISO)}</span>}{r.isOpen ? <>{r.startTime} → <span className="text-warn-fg">Still open</span></> : r.startTime && r.endTime ? <>{r.startTime} → {r.endTime}{r.endDateISO && r.endDateISO !== (r.dateISO ?? data.dateISO) ? <span className="text-muted ms-1">({formatDate(r.endDateISO)})</span> : r.endsNextDay && <span className="text-muted ms-1">(+1 day)</span>}</> : <span className="text-muted text-xs">{r.shift ? `${r.shift} shift · ` : ""}no clock time</span>}</td>
+                      <td className="px-2 whitespace-nowrap tabnum">{r.startTime ?? <span className="text-muted text-xs">no clock time</span>}{r.dateISO && r.dateISO !== data.dateISO && <span className="block text-xs text-muted">{formatDate(r.dateISO)}</span>}</td>
+                      <td className="px-2 whitespace-nowrap tabnum">{r.isOpen ? <span className="text-warn-fg">Still open</span> : r.endTime ?? ""}{!r.isOpen && r.endTime && (r.endDateISO && r.endDateISO !== (r.dateISO ?? data.dateISO) ? <span className="text-muted ms-1">({formatDate(r.endDateISO)})</span> : r.endsNextDay && <span className="text-muted ms-1">(+1 day)</span>)}</td>
                       <td className="px-2 text-right tabnum font-bold whitespace-nowrap">{stopDurationLabel(r.hours)}{(r.isOpen || (r.endDateISO && r.endDateISO !== (r.dateISO ?? data.dateISO)) || (r.dateISO && r.dateISO !== data.dateISO)) && <span className="block text-xs text-muted font-normal">{r.isOpen ? "so far · " : ""}{stopDurationLabel(r.dayHours)} this day</span>}</td>
                       <td className="px-2">{downtimeLabel(r.reasonCode, r.reason)}</td>
                       <td className="px-2 text-muted max-md:hidden">{r.recordedBy ?? ""}</td>
@@ -281,10 +278,10 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                   {adding && !editing && formRow("new")}
                   {canAdd && !adding && !editing && (
                     <tr className="row-typed-new" data-own-click="">
-                      <td colSpan={7}>
+                      <td colSpan={8}>
                         <span className="inline-flex flex-wrap items-center gap-2">
                           <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setForm(blankForm()); setAdding(true); }}><Plus size={14} aria-hidden />New row</button>
-                          <span className="text-muted text-sm">{shown !== null ? "a stop the paper open beside has" : "a machine stop"}: its times, or its hours and shift when the paper gives no clock time</span>
+                          <span className="text-muted text-sm">{shown !== null ? "joins the paper open beside" : "a machine stop"} · Enter saves, Escape cancels</span>
                         </span>
                       </td>
                     </tr>
@@ -294,7 +291,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                   const rs = which === "total" ? rows : pick.picked;
                   return (
                     <>
-                      <td className="px-2" colSpan={4}>{which === "total" ? (paperOnly.only ? "This paper" : "Total") : "Picked"} · {rs.length} stop{rs.length === 1 ? "" : "s"}{which === "total" && paperOnly.toggle}</td>
+                      <td className="px-2" colSpan={5}>{which === "total" ? (paperOnly.only ? "This paper" : "Total") : "Picked"} · {rs.length} stop{rs.length === 1 ? "" : "s"}{which === "total" && paperOnly.toggle}</td>
                       <td className="px-2 text-right tabnum font-bold whitespace-nowrap">{stopDurationLabel(rs.reduce((t, r) => t + r.dayHours, 0))}<span className="block text-xs text-muted font-normal">this day</span></td>
                       <td colSpan={2} />
                     </>
