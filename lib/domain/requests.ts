@@ -49,8 +49,8 @@ export const isOverdue = (r: { status: string; due: string | null }, today: stri
 export const isDueBy = (r: { status: string; due: string | null }, today: string) => isOpenRequest(r.status) && !!r.due && r.due <= today;
 
 /** What a number a request names is: an MO (…/MO/…), an SOI (S01433-10), an FG / transformer code (FG-…, TX-…), else other. */
-export type RefKind = "mo" | "soi" | "fg" | "other";
-export const REF_KIND_LABEL: Record<RefKind, string> = { mo: "MO", soi: "SOI", fg: "FG", other: "Number" };
+export type RefKind = "mo" | "soi" | "fg" | "bom" | "other";
+export const REF_KIND_LABEL: Record<RefKind, string> = { mo: "MO", soi: "SOI", fg: "FG", bom: "BoM", other: "Number" };
 
 /** A number as kept: trimmed, single spaces, upper case. */
 export const refText = (ref: string) => ref.trim().replace(/\s+/g, " ").toUpperCase();
@@ -60,6 +60,7 @@ export function refKindOf(ref: string): RefKind {
   if (/\/MO\//.test(r)) return "mo";
   if (/^S\d{4,}(-\d+)?$/.test(r)) return "soi";
   if (/^(FG|TX)-/.test(r)) return "fg";
+  if (/^\d{5}E\d+M\d+$/.test(r)) return "bom"; // a TR BoM: 44004E13M12 (#1037)
   return "other";
 }
 
