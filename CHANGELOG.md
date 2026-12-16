@@ -4,7 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 afternoon 13, Riyadh (dev `20ed41d`: the Log, every tab as Production #1034, stops with no clock time)
+## 2026-12-16 afternoon 14, Riyadh (dev `83a3aa1`: the Log, a paper's empty tab and the tables to the foot #1034)
+
+Deploy notes: no migration. No figure changed.
+
+- The Log (#1034, Beda 16-12): a paper with no row on a tab shows none there (never the whole day under it), and the Log's tables run to the window's foot however few their rows.
+
+## 2026-12-16 afternoon 13, Riyadh (master `ca759ad`, dev `20ed41d`: the Log, every tab as Production #1034, stops with no clock time)
 
 Deploy notes: one migration, an added nullable column `MachineDowntime.shift` (expand only; VPS snapshot taken before). No figure changed.
 
