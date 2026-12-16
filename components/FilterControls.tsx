@@ -363,7 +363,7 @@ export function FilterBar({
       {showCount && <span className="col-span-full sm:col-span-1 sm:mr-auto">{countText}</span>}
       {hasActive && <span className={showCount ? "" : "sm:ml-auto"}>{reset}</span>}
       {last}
-      <TopActions><TableExport rows={exportRows} /></TopActions>
+      {exportHere && <TopActions><TableExport rows={exportRows} /></TopActions>}
     </LiftedBar>
   );
 }

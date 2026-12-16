@@ -7,7 +7,7 @@ import { fill, holds } from "./template";
 import { totalOf } from "./total";
 import { presetLinks, scheduleTimes } from "./presets";
 import { DEFAULT_EXCEL_LOOK, accentHex, excelLookOf } from "./look";
-import { fileNameOf, specFor, variantOf } from "./output";
+import { fileNameOf, pageFilters, specFor, variantOf } from "./output";
 import type { ReportSpec, TableBlock } from "./spec";
 
 // ADR 0107 (#802): a report is a definition kept as data, checked against the catalogue and run by one runner.
@@ -458,5 +458,16 @@ describe("#1094: a pivot's row total", () => {
     expect(v.columns.map((c) => c.label)).toEqual(["Machine", "Tank", "Core", "Total"]);
     expect(v.rows.map((r) => r.cells.at(-1)?.v)).toEqual([10, 2]);
     expect(v.columns.at(-1)?.calc).toEqual({ op: "sum", of: ["col:Tank", "col:Core"] });
+  });
+});
+
+describe("pageFilters (Beda 16-12: only the filters a page uses)", () => {
+  it("keeps the day, and a shift, plan month, line or slicer only where a source of the page reads it", () => {
+    const filters = [{ kind: "day" as const }, { kind: "shift" as const }, { kind: "planMonth" as const }, { kind: "line" as const },
+      { kind: "field" as const, source: "machineLog", field: "machine", param: "mc" }];
+    const page = (source: string) => ({ sections: [{ blocks: [{ kind: "table" as const, query: { source }, columns: [{ field: "line" }] }] }] });
+    expect(pageFilters(filters, page("machineLog")).map((f) => f.kind)).toEqual(["day", "shift", "line", "field"]);
+    expect(pageFilters(filters, page("planLines")).map((f) => f.kind)).toEqual(["day", "shift", "planMonth", "line"]);
+    expect(pageFilters(filters, { sections: [] }).map((f) => f.kind)).toEqual(["day"]);
   });
 });
