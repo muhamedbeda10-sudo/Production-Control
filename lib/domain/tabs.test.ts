@@ -29,8 +29,8 @@ describe("tabs — which screens an account sees", () => {
     expect(canSeePath(hidden, "/admin/users")).toBe(true);
   });
   it("sends a hidden screen's visitor to the first one they see", () => {
-    expect(firstVisiblePath(new Set())).toBe("/dashboard"); // #960
-    // the Dashboard and the transformers' Plan Tracker off: the panels' is the next, on its own line
+    expect(firstVisiblePath(new Set())).toBe("/reports"); // #993: Reports first
+    // Reports and the transformers' Plan Tracker off: the panels' is the next, on its own line
     expect(firstVisiblePath(new Set(["report.production", "tracker"]))).toBe("/tracker?line=LV");
     // and the meter boxes' after it (ADR 0026)
     expect(firstVisiblePath(new Set(["tracker", TRACKER_LV_TAB, "report.production"]))).toBe("/tracker?line=MB");
@@ -74,10 +74,10 @@ describe("tabs — which screens an account sees", () => {
     expect(canSeePath(mbOff, "/tracker", "MB")).toBe(false);
     expect(canSeePath(mbOff, "/tracker", "LV")).toBe(true);
     // the landing address names the line, so it cannot open on the one switched off
-    const noBoard = (h: ReadonlySet<string>) => new Set([...h, "report.production"]);
-    expect(firstVisiblePath(noBoard(lvOff))).toBe("/tracker?line=TR");
-    expect(firstVisiblePath(noBoard(trOff))).toBe("/tracker?line=LV");
-    expect(firstVisiblePath(new Set())).toBe("/dashboard");
+    const noReports = (h: ReadonlySet<string>) => new Set([...h, "report.production"]);
+    expect(firstVisiblePath(noReports(lvOff))).toBe("/tracker?line=TR");
+    expect(firstVisiblePath(noReports(trOff))).toBe("/tracker?line=LV");
+    expect(firstVisiblePath(new Set())).toBe("/reports");
   });
   it("switches the transformers' Delivered column alone: the box lines keep none", () => {
     const hidden = parseHiddenTabs(TRACKER_DELIVERED_TAB);
@@ -150,6 +150,6 @@ describe("ADR 0009: tabs — a new account and the No access page", () => {
 
 describe("ADR 0078: / opens the first screen the person sees", () => {
   it("is the first screen not hidden", () => {
-    expect(firstVisiblePath(new Set())).toBe("/dashboard"); // #960: the Dashboard first
+    expect(firstVisiblePath(new Set())).toBe("/reports"); // #993: Reports first
   });
 });
