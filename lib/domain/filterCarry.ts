@@ -1,6 +1,6 @@
 // The day or period a person picked goes with them to the next screen of the menu (#842, Beda 15-12): a screen of
 // one day (Reports, Log, Attendance, Machine stops, Closing) opens on the day picked on the last one, a screen of a
-// period (Log, Machine output, MTR, a report of a period) on its period. It stays in the address, as every filter does.
+// period (Log, MTR, a report of a period) on its period. It stays in the address, as every filter does.
 // Pure: what a link from the menu carries. The line is carried beside it (components/LineContext useCarryLine).
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -8,7 +8,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 /** The screens that read `?day=` (one day). */
 const DAY_SCREENS = ["/reports", "/log", "/shifts", "/closeout"];
 /** The screens that read `?from=&to=` (a period). */
-const PERIOD_SCREENS = ["/reports", "/log", "/log/machines", "/log/mtr"];
+const PERIOD_SCREENS = ["/reports", "/log", "/log/mtr"];
 
 const pathOf = (href: string) => href.split(/[?#]/)[0];
 /** A screen of the list: the path itself, or a report (/reports/<slug>). */
