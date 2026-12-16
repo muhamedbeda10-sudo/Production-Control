@@ -355,8 +355,10 @@ export async function recordPapers(add: PaperRows, by: { id: number | null; name
     flags.extra = extraFlags(live.filter((r) => r.tab === EXTRA_TAB).map((r) => r.cells), extra.map((r) => r.cells)).map((why) => why && { why, hard: false, replaces: false });
     if (add.log.some((r, i) => flagStops(flags.log[i], r.anyway)) || add.att.some((r, i) => flagStops(flags.att[i], r.anyway)) || extra.some((r, i) => flagStops(flags.extra![i], r.anyway))) return { ok: false, flags };
 
-    const joined = add.into ? await tx.trackRecording.findUnique({ where: { id: add.into }, select: { id: true, places: true } }) : null;
-    if (add.into && !joined) throw new UserError("That paper is no longer recorded: refresh the page.");
+    const joined = add.into ? await tx.trackRecording.findUnique({ where: { id: add.into }, select: { id: true, kind: true, places: true, reviewedAt: true } }) : null;
+    if (add.into && joined?.kind !== "papers") throw new UserError("That paper is no longer recorded: refresh the page.");
+    // rows added to a paper already reviewed put it back among the papers to review
+    if (joined?.reviewedAt) await tx.trackRecording.update({ where: { id: joined.id }, data: { reviewedAt: null, reviewedBy: null } });
     const rec = joined ?? await tx.trackRecording.create({ data: { kind: "papers", at: now, byId: by.id, byName: by.name, text: add.text?.trim() || null, files: add.files.filter((_, i) => used.has(i)).map((f) => ({ name: f.name, url: f.url, size: f.size, sha256: f.sha256 })) } });
     // a department's shift is counted once (D218): the recorded rows a ticked attendance row replaces are voided, not deleted
     const keys = new Set(add.att.flatMap((r, i) => (flags.att[i]?.replaces ? [attKeyOf(r.cells)] : [])));

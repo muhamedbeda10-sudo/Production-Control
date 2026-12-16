@@ -30,8 +30,8 @@ function lineOf(r: TypedRow, picks: FixPicks | null, line: ProductLine | ""): Pr
 const asFix = (r: TypedRow): LogFix => ({ day: r.date, shift: r.shift, stage: r.stage, machine: r.machine, fg: r.fg, part: r.part, qty: r.qty, mo: r.mo, bom: r.bom });
 
 /** The rows being typed, drawn inside the Log's table body (its columns), and the empty row that starts one. */
-export function TypedRows({ rows, set, picks, line, dated, onReview }: {
-  rows: TypedRow[]; set: (rows: TypedRow[]) => void; picks: FixPicks | null; line: ProductLine | ""; dated: boolean; onReview: () => void;
+export function TypedRows({ rows, set, picks, line, dated, day, onReview }: {
+  rows: TypedRow[]; day: string; set: (rows: TypedRow[]) => void; picks: FixPicks | null; line: ProductLine | ""; dated: boolean; onReview: () => void;
 }) {
   const nextKey = () => Math.max(0, ...rows.map((r) => r.key)) + 1;
   const put = (key: number, f: TypedField, v: string) => set(rows.map((r) => {
@@ -44,12 +44,12 @@ export function TypedRows({ rows, set, picks, line, dated, onReview }: {
   }));
   const add = (like?: TypedRow) => {
     const key = nextKey();
-    set([...rows, blankTyped(key, like?.date ?? rows.at(-1)?.date ?? "", like ?? rows.at(-1))]);
+    set([...rows, blankTyped(key, like?.date ?? day, like ?? rows.at(-1))]);
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`tr[data-typed="${key}"] [data-typed-first] button`)?.focus());
   };
   const keys = (r: TypedRow) => (e: ReactKeyboardEvent) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onReview(); }
-    else if (e.key === "Enter" && rows.at(-1)?.key === r.key) { e.preventDefault(); add(r); }
+    else if (e.key === "Enter" && !e.defaultPrevented && (e.target as HTMLElement).getAttribute("aria-label") === "Qty" && rows.at(-1)?.key === r.key) { e.preventDefault(); add(r); }
   };
   const select = (r: TypedRow, f: Exclude<TypedField, "date" | "shift" | "partsNo" | "qty">, label: string) => (
     <HoverSelect hover={false} label={label} value={r[f]} options={fixOptions(picks ?? NO_PICKS, asFix(r), lineOf(r, picks, line))[f]} onChange={(v) => put(r.key, f, v)}
@@ -93,7 +93,7 @@ type TypedReviewed = Extract<Awaited<ReturnType<typeof reviewTyped>>, { ok: true
 
 /** The review of the rows typed (the MOs that move, each row's words, the flagged rows' ticks), then Confirm. */
 export function TypedModal({ rows, into, onClose, onSaved }: { rows: TypedRow[]; into: number | null; onClose: () => void; onSaved: () => void }) {
-  const send = rows.filter((r) => !typedEmpty(r)).map((r) => ({ date: r.date, shift: r.shift, stage: r.stage, machine: r.machine, fg: r.fg, bom: r.bom, part: r.part, partsNo: r.partsNo, qty: r.qty, mo: r.mo }));
+  const [send] = useState(() => rows.filter((r) => !typedEmpty(r)).map((r) => ({ date: r.date, shift: r.shift, stage: r.stage, machine: r.machine, fg: r.fg, bom: r.bom, part: r.part, partsNo: r.partsNo, qty: r.qty, mo: r.mo })));
   const [review, setReview] = useState<TypedReviewed | null>(null);
   const [anyway, setAnyway] = useState<ReadonlySet<number>>(new Set());
   const [error, setError] = useState("");
@@ -126,7 +126,7 @@ export function TypedModal({ rows, into, onClose, onSaved }: { rows: TypedRow[];
             <ul className="grid gap-2 text-sm">
               {send.map((r, i) => (
                 <li key={i}>
-                  <b>{formatQty(r.qty)} × {r.part || "units"} · {r.stage}{r.machine ? ` · ${r.machine}` : ""}{r.mo ? ` · ${r.mo}` : r.bom || r.fg ? ` · ${r.bom || r.fg}` : ""}{r.partsNo ? ` · Parts # ${r.partsNo}` : ""}</b>
+                  <b>{r.date} {r.shift} · {formatQty(r.qty)} × {r.part || "units"} · {r.stage}{r.machine ? ` · ${r.machine}` : ""}{r.mo ? ` · ${r.mo}` : r.bom || r.fg ? ` · ${r.bom || r.fg}` : ""}{r.partsNo ? ` · Parts # ${r.partsNo}` : ""}</b>
                   {review.notes[i]?.length > 0 && <span className="block text-muted">{review.notes[i].join(" · ")}</span>}
                   {review.flags[i] && (
                     <span className="flex flex-wrap items-center gap-2">

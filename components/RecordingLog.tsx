@@ -156,11 +156,14 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
   // rows typed on the Log (#941): on one day, the production tab; a paste of Excel rows anywhere outside a field adds them
   const [typed, setTyped] = useState<TypedRow[]>([]);
   const canType = canRecord && kind === "prod" && !isPeriod;
+  // typed rows are of the day shown: another day starts with none
+  const [typedDay, setTypedDay] = useState(from);
+  if (typedDay !== from) { setTypedDay(from); setTyped([]); }
   useEffect(() => {
     if (!canType) return;
     const onPaste = (e: ClipboardEvent) => {
       const el = e.target instanceof Element ? e.target : null, text = e.clipboardData?.getData("text/plain") ?? "";
-      if (el?.closest("input, textarea, [contenteditable]") || !text.includes("\t")) return;
+      if (el?.closest("input, textarea, [contenteditable]") || !text.includes("\t") || document.querySelector('[aria-modal="true"]')) return;
       e.preventDefault();
       setTyped((t) => [...t, ...typedOfPaste(text, from, Math.max(0, ...t.map((r) => r.key)) + 1)]);
     };
@@ -424,7 +427,7 @@ function LogTable({ kind, rows: all, dated, canFix, empty, counted, paperOrder, 
                 </tr>
               );
             })}
-            {typing && <TypedRows rows={typing.rows} set={typing.set} picks={picks} line={typing.line} dated={dated} onReview={() => setSaving(true)} />}
+            {typing && <TypedRows rows={typing.rows} set={typing.set} picks={picks} line={typing.line} dated={dated} day={typing.day} onReview={() => setSaving(true)} />}
           </tbody>
           <PickFoot shown={rows.length} picked={pick.picked.length}>{foot}</PickFoot>
         </table>

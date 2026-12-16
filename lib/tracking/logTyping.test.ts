@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { blankTyped, typedEmpty, typedOfPaste } from "./logTyping";
+import { serialOf } from "@/lib/domain/dates";
+import { blankTyped, dayOfPaste, typedEmpty, typedOfPaste } from "./logTyping";
 
 describe("ADR 0118: rows typed on the Log (#941)", () => {
   it("reads a paste in the Log's column order", () => {
@@ -15,5 +16,13 @@ describe("ADR 0118: rows typed on the Log (#941)", () => {
     expect(r).toMatchObject({ shift: "Night", stage: "Bending", machine: "Press 1", qty: null });
     expect(typedEmpty(r)).toBe(true);
     expect(typedEmpty({ ...r, qty: 4 })).toBe(false);
+  });
+  it("reads a pasted day as Excel copies it, and keeps any other text for the review to refuse", () => {
+    expect(dayOfPaste("2026-12-15")).toBe("2026-12-15");
+    expect(dayOfPaste("15/12/2026")).toBe("2026-12-15");
+    expect(dayOfPaste("5-12-26")).toBe("2026-12-05");
+    expect(dayOfPaste(String(serialOf("2026-12-14")))).toBe("2026-12-14");
+    expect(dayOfPaste("31/02/2026")).toBe("31/02/2026");
+    expect(dayOfPaste("Mon")).toBe("Mon");
   });
 });

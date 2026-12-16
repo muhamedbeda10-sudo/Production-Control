@@ -1,6 +1,7 @@
 // Rows typed on the Log as in Excel (#941, Beda 16-12): a row typed in the empty row at the table's foot, a recorded
 // row duplicated (Ctrl + D) or rows pasted from Excel. Pure: what a typed row holds, and the rows a paste gives. The
 // rules a row meets are the server's (lib/server/paperIntake.ts reviewTypedRows, the same as a paper's rows).
+import { calendarDate, isoOf, toISODate } from "@/lib/domain/dates";
 import type { LogEntry } from "./recordingLog";
 
 /** A production row being typed: the Fix form's fields with its Parts #; `key` keeps it while it is typed. */
@@ -37,6 +38,15 @@ const qtyOf = (s: string): number | null => {
 
 /** The rows of a paste from Excel (tab-separated): by its first line's heads when it has them, else in the Log's column
  *  order. A day that is not YYYY-MM-DD is the day shown; empty lines are left out. */
+/** A pasted day as Excel copies it: 2026-12-16, 16/12/2026 (16-12-26), or its day serial; any other text is kept as
+ *  typed so the review refuses that row (never put quietly on the day shown). */
+export function dayOfPaste(v: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  const dmy = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(v);
+  if (dmy) { const d = calendarDate(dmy[3].length === 2 ? 2000 + +dmy[3] : +dmy[3], +dmy[2], +dmy[1]); return d ? toISODate(d) : v; }
+  return /^\d{5}$/.test(v) ? isoOf(+v) : v;
+}
+
 export function typedOfPaste(text: string, date: string, firstKey: number): TypedRow[] {
   const lines = text.replace(/\r/g, "").split("\n").filter((l) => l.trim() !== "").map((l) => l.split("\t"));
   if (!lines.length) return [];
@@ -49,7 +59,7 @@ export function typedOfPaste(text: string, date: string, firstKey: number): Type
       const f = fields[k], v = c.trim();
       if (!f) return;
       if (f === "qty") r.qty = qtyOf(v);
-      else if (f === "date") r.date = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : date;
+      else if (f === "date") r.date = v ? dayOfPaste(v) : date;
       else r[f] = v;
     });
     return r;
