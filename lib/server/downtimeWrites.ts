@@ -208,7 +208,9 @@ export async function updateStop(fd: UpdateStopForm): Promise<DowntimeSaved> {
   try { before = JSON.parse(fd.before ?? ""); } catch { throw new UserError("Reload this stop before editing it.", "stale"); }
   if (!before || before.hours !== row.hours || before.reasonCode !== row.reasonCode || before.reason !== row.reason || (before.startTime ?? null) !== original.startTime || (before.endTime ?? null) !== original.endTime || (before.endsNextDay ?? false) !== original.endsNextDay || (before.isOpen ?? false) !== original.isOpen || (before.endDate ?? null) !== (row.endDate ? toISODate(row.endDate) : null)) throw new UserError("This stop changed since you opened it. Reload before saving.", "stale");
   const keepLegacyHours = !row.startTime && !(fd.startTime ?? "").trim() && !(fd.endTime ?? "").trim() && !["true", "on"].includes(String(fd.endsNextDay)) && Number(fd.hours) === row.hours && row.hours > 0 && row.hours <= MAX_STOP_HOURS;
-  const duration: Duration = keepLegacyHours ? { hours: row.hours, ...(fd.shift?.trim() ? { shift: fd.shift.trim() } : {}) } : durationOf(fd, row.date);
+  const keptShift = (fd.shift ?? "").trim();
+  if (keepLegacyHours && keptShift && keptShift !== "Day" && keptShift !== "Night") throw new UserError("The shift is Day or Night.");
+  const duration: Duration = keepLegacyHours ? { hours: row.hours, ...(keptShift ? { shift: keptShift } : {}) } : durationOf(fd, row.date);
   if (row.isOpen && !duration.isOpen && duration.startTime && !duration.endDate) {
     duration.endDate = new Date(row.date.getTime() + (duration.endsNextDay ? 86400000 : 0));
     duration.isOpen = false;
