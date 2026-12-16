@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon 2, Riyadh (dev `10fb1a7`: the facts, the engine's figures stored per day #974)
+
+Deploy notes: one migration (`20270112170000_facts`: four new tables, add-only, granted to `ai_reader`); the facts of the recorded days are built in the background about 15 s after the start. No figure changed.
+
 - The facts (#974, ADR 0119): each recorded day's engine figures are stored as rows (`FactStage`, `FactPart`, `FactPaper`, `FactDay`), rebuilt in the background after every write and before a report reads a stale day; report sources `factStages`, `factParts`, `factPapers` (a period in one read) and `query_database` read them, so a new breakdown is a definition or a query with no release and the same numbers as the app. Migration `20270112170000_facts` is add-only.
 
 ## 2026-12-16 afternoon, Riyadh (master `5c9c3ee`, dev `54aee14`: machine stops shown with their paper on the Log #969, Reports' Excel preview removed #966)
