@@ -2660,6 +2660,23 @@ button.log-file:hover > span { text-decoration: underline; }
 .paper-sheet td { white-space: nowrap; max-width: 20rem; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-sm); padding: 3px 8px; }
 .paper-sheet th { font-size: 11px; padding: 3px 8px; }
 .paper-words { white-space: pre-wrap; word-break: break-word; font: inherit; font-size: var(--fs-read); padding: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); }
+/* ---- the paper docked beside the page (components/PaperViewer PaperDock, #895): the page's content on the left keeps
+   working, the paper stays on the right under the bar; its left edge is dragged to size it ---- */
+.paper-split { display: flex; align-items: flex-start; gap: var(--sp-3); }
+.paper-split > .paper-split-main { flex: 1 1 0; min-width: 0; }
+.paper-dock { position: sticky; top: calc(var(--bar-h) + var(--sp-2)); flex: none; display: flex; flex-direction: column; height: calc(100dvh - var(--bar-h) - var(--sp-4)); /* fitted to the window by PaperDock */ max-width: 70vw; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); }
+.paper-dock-edge { position: absolute; left: -5px; top: 0; bottom: 0; width: 10px; cursor: col-resize; touch-action: none; z-index: 1; }
+.paper-dock-edge::after { content: ""; position: absolute; left: 4px; top: 50%; width: 2px; height: 40px; margin-top: -20px; border-radius: 2px; background: var(--border-strong); }
+.paper-dock-edge:hover::after, .paper-dock-edge:focus-visible::after { background: var(--brand-ink); }
+.paper-dock-edge:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: -2px; border-radius: var(--r-sm); }
+.paper-dock-head { display: flex; align-items: center; gap: var(--sp-2); padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--border); }
+.paper-dock-title { font-weight: 600; font-size: var(--fs-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paper-dock-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: 10px 12px 12px; overflow: auto; }
+.paper-dock-body .paper-image, .paper-dock-body .paper-frame { flex: 1 1 0; min-height: 12rem; height: auto; }
+.paper-dock-body .paper-sheet { max-height: none; }
+/* the rows of the paper shown */
+.log-table tr.log-paper-shown > td:first-child { box-shadow: inset 3px 0 0 var(--brand-ink); }
+.log-table tr.log-paper-shown > td { background: color-mix(in srgb, var(--brand-light) 55%, transparent); }
 .seg > .seg-icon .seg-label { font-size: var(--fs-sm); font-weight: 650; }
 .seg > .seg-icon > b { font-size: 11px; color: var(--muted); }
 .seg > .seg-icon.on > b { color: inherit; }
