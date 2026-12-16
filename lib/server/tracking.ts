@@ -1658,6 +1658,7 @@ export async function saveLogChange(change: LogChange, at: number, by: { id: num
   const why = reason.trim().slice(0, 300) || null;
   // a row of a reviewed paper (its day marked reviewed, #1003) changes only with its reason, kept in Change history
   if (!why) {
+    // every origin: the rows being changed, by their ids
     const recs = await prisma.trackRow.findMany({ where: { id: { in: plan.rows.map((r) => r.id) }, recording: { reviewedAt: { not: null } } }, select: { id: true } });
     if (recs.length) return { error: "Its paper was reviewed: say why it changes (kept in Change history)." };
   }
