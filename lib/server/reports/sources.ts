@@ -284,6 +284,10 @@ async function deptAttendance(a: SourceArgs): Promise<Row[]> {
   return (f?.attendance ?? []).map(({ area, ...d }) => ({ area, areaName: AREA_NAME[area as keyof typeof AREA_NAME], ...d }));
 }
 
+/** A part's names without the drawing codes typed after them ("SM box · 402-07-MB-00083 (blank)" -> "SM box"), so an
+ *  item reads short (Beda 16-12, Machine Logs). */
+const withoutCodes = (names: string) => names.replace(/\s*·\s*\d{3}-\d{2}-[A-Z]+-\d+[^·]*?(?=\s+·|$)/g, "").trim();
+
 async function machineLog(a: SourceArgs): Promise<Row[]> {
   const f = await shiftFacts(a.day, FACT_SHIFT[a.shift]);
   // the Parts # named off the parts maps, as the Log names them (#1061, Beda 16-12: what each machine made by name)
@@ -291,7 +295,9 @@ async function machineLog(a: SourceArgs): Promise<Row[]> {
     const line = screenLineOf(m.line);
     return {
       stage: m.stage, machine: m.machine, line, lineName: line ? lineName(line) : null, sub: m.line, fgBom: m.fgBom, mo: m.mo || null, component: m.part, parts: m.parts,
-      partNames: m.partNames, item: `${m.part}${m.partNames ? ` · ${m.partNames}` : " · whole"}`,
+      partNames: m.partNames, item: `${m.part}${m.partNames ? ` · ${withoutCodes(m.partNames)}` : " · whole"}`,
+      // where it was made: the stage and its machine (a stage's own work when none), Beda 16-12: a group per machine
+      station: m.machine && m.machine !== "(no machine)" ? `${m.stage} · ${m.machine}` : String(m.stage ?? ""),
       day: m.dayPcs || null, night: m.nightPcs || null, total: m.dayPcs + m.nightPcs, key: m.key, figTitle: m.figTitle,
     };
   });
