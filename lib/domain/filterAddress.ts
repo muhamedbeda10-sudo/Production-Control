@@ -24,6 +24,8 @@ export const FILTER_PARAMS = {
   mtr: { q: "q", gone: "gone" },
   // the Log's Data quality view (brief phase 4); its view is ?view=
   quality: { q: "q", source: "source", severity: "severity", line: "lineOf" },
+  // Requests (#998)
+  requests: { q: "q", status: "status", kind: "kind", from: "from" },
   // Trace's landing: the active BoMs (#536)
   trace: { q: "q", state: "state", plan: "in" },
   // the Dashboard's orders table (the Management report's, #511, #782); its day is ?day= (the Dashboard's own)

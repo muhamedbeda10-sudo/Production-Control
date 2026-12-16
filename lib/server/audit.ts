@@ -11,7 +11,7 @@ import { stillGone } from "@/lib/server/auditRestore";
 /** The rows of a history, the newest first: no more than this. */
 const READ = 300;
 /** The tables whose single rows a screen may ask the history of. */
-export const ROW_HISTORY_TABLES: readonly string[] = ["HandoverEntry", "MasterOrder", "CloseoutEntry", "ReturnEntry", "TrackRow"];
+export const ROW_HISTORY_TABLES: readonly string[] = ["HandoverEntry", "MasterOrder", "CloseoutEntry", "ReturnEntry", "TrackRow", "Request"];
 
 /** What the asking account may read. */
 export interface HistoryAccess {

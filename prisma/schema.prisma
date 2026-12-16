@@ -774,3 +774,39 @@ model FactPaper {
   @@index([day])
   @@index([mo])
 }
+
+// ---- Requests (#998, Beda 16-12): what management asks of Beda (an email, a message), one row each, linked to the
+// numbers it talks about (SOI, MO, FG …) whose live state the engine gives (lib/tracking/requests.ts). Added and changed
+// through the API's card propose_request and on the Requests screen; never deleted (closed when no longer needed).
+model Request {
+  id         Int       @id @default(autoincrement())
+  // the day it came in (the email's day)
+  received   DateTime  @db.Date
+  fromName   String
+  subject    String
+  // what is asked, in short
+  ask        String    @default("")
+  // lib/domain/requests.ts: explain | action | info | plan | supply | design | other
+  kind       String    @default("explain")
+  // high | normal | low
+  priority   String    @default("normal")
+  due        DateTime? @db.Date
+  // new | doing | answered | closed
+  status     String    @default("new")
+  // TR / LV / MB it is about
+  lines      String[]  @default([])
+  // the numbers it talks about as written: SOI, MO, FG, any number
+  refs       String[]  @default([])
+  // the answer given, or the note of what was done
+  answer     String    @default("")
+  // the email's words, when sent as text
+  sourceText String    @default("")
+  // the email's screenshots kept with the papers' store: [{ name, url, size, sha256 }]
+  files      Json      @default("[]")
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  createdBy  String?
+  updatedBy  String?
+
+  @@index([status, due])
+}

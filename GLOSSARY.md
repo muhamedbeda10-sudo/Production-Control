@@ -183,6 +183,11 @@ What is typed on a **Delayed** **MO** for management: a reason from one fixed li
 _Avoid_: comment, remark
 _Arabic_: سبب التأخير وخطة التعافي
 
+**Request**:
+What management asks of Beda (an email, a message), kept as one row on Requests: who asked, when, what, its kind (explain / status, immediate action, for information, plan / coordination, supply, design, other), priority, due day and status (new, in progress, answered, closed), with the SOI / MO / FG numbers it names, whose orders show their state now, and a draft reply written from them (#998). Not the **Delay note** (the MO Follow-up row of a **Delayed** MO).
+_Avoid_: ticket, task
+_Arabic_: طلب
+
 **Report**:
 A tab on Reports: a definition kept as data (its filters, pages, sections and blocks over **Report sources**) that the screen, its Excel file and its PDF all show the same way; Claude adds or changes one through the API with no release (ADR 0107). The Dashboard is the first report.
 _Avoid_: dashboard (for any report but the first)

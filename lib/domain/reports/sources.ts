@@ -235,6 +235,13 @@ export const REPORT_SOURCES = [
     columns: [c("soi", "SOI (project)"), c("component", "Component"), c("counted", "Counted", "int"), c("byModel", "By model", "int"), c("pool", "Pool", "int"), c("allocated", "Allocated", "int"),
       c("excess", "Excess", "int"), c("noOrder", "No order", "text", "yes when no TR order has it"), c("dests", "Went to"), c("review", "To review", "int")],
   },
+  {
+    id: "requests", title: "Requests", grain: "now", takes: [],
+    about: "What management asked of Beda (Requests, #998), now: day received, from, subject, ask, kind, priority, due, status, lines, the numbers it names, the state of their orders in short, and the answer.",
+    columns: [c("id", "#", "int"), c("received", "Received", "day"), c("from", "From"), c("subject", "Subject"), c("ask", "Request"), c("kind", "Kind"), c("priority", "Priority"),
+      c("due", "Due", "day"), c("status", "Status"), c("open", "Open", "text", "yes while new or in progress"), c("overdue", "Overdue", "text", "yes when open and past its due day"),
+      c("lines", "Lines"), c("refs", "Numbers"), c("orders", "Orders now", "text", "the state of the orders it names, in short"), c("answer", "Answer")],
+  },
   // ── the facts (#974, ADR 0119): each recorded day's engine run stored as rows; a period reads them, no run per day ──
   {
     id: "factStages", title: "Facts: MO stages by day", grain: "period", takes: ["period", "planMonth"],

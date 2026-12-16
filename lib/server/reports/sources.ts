@@ -29,6 +29,8 @@ import { dataQualityKept } from "@/lib/server/dataQuality";
 import { machineOutput } from "@/lib/tracking/machineOutput";
 import { factPaperRows, factPartRows, factStageRows } from "@/lib/server/facts";
 import type { ByLine } from "@/lib/tracking/watchList";
+import { requestsView } from "@/lib/server/requests";
+import { isOpenRequest, isOverdue, requestKindLabel, requestPriorityLabel, requestStatusLabel } from "@/lib/domain/requests";
 
 // The report sources' loaders (ADR 0107, #802): each reads what the engine and the screens already compute (the
 // Dashboard's run, the Management report's rows, the KPIs, the Log, the MTR, the stops, Data quality) into flat rows
@@ -447,6 +449,15 @@ async function mtrAlloc(): Promise<Row[]> {
   }));
 }
 
+async function requests(a: SourceArgs): Promise<Row[]> {
+  const today = factoryDayISO(a.now);
+  return (await requestsView()).rows.map((r) => ({
+    id: r.id, received: r.received, from: r.fromName, subject: r.subject, ask: r.ask, kind: requestKindLabel(r.kind), priority: requestPriorityLabel(r.priority),
+    due: r.due, status: requestStatusLabel(r.status), open: yes(isOpenRequest(r.status)), overdue: yes(isOverdue(r, today)),
+    lines: r.lines.join(", "), refs: r.refs.join(", "), orders: r.summary || null, answer: r.answer || null,
+  }));
+}
+
 // ── the facts (#974, ADR 0119): the stored rows of each recorded day of the period ───────────────────────────────
 
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
@@ -475,7 +486,7 @@ async function factPapers(a: SourceArgs): Promise<Row[]> {
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, orders, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptAttendance, machineLog, records, mtrWeek, checks, quality,
-  moStages, moParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc,
+  moStages, moParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, requests,
   factStages, factParts, factPapers,
 };
 

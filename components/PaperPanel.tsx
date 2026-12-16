@@ -28,9 +28,11 @@ export const usePaperPanel = () => useContext(PaperCtx);
 
 const subOf = (p: PaperSet) => [p.by ?? "—", p.at ? formatDateTime(p.at) : null, p.rows !== undefined ? `${p.rows} row${p.rows === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ");
 
-export function PaperPanel({ papers, className, children, actions }: { papers: Record<number, PaperSet>; /** the content's own layout (e.g. its spacing) */ className?: string; children: ReactNode;
+export function PaperPanel({ papers, className, children, actions, keepTurn = true }: { papers: Record<number, PaperSet>; /** the content's own layout (e.g. its spacing) */ className?: string; children: ReactNode;
   /** The page's own buttons for the paper shown (the Log's review mark, #931). */
-  actions?: (recording: number) => ReactNode }) {
+  actions?: (recording: number) => ReactNode;
+  /** A photo's turn is kept on its recording (#930); false where the papers are no recording's (a request's email, #998). */
+  keepTurn?: boolean }) {
   // the paper open is in the address (?paper=, Beda 16-12): Back from a Trace link opens it again, its rows picked
   const asked = Number(useSearchParams().get("paper"));
   const [viewing, setViewingNow] = useState<{ recording: number; start: number; focus?: PaperPlace | null } | null>(() => (Number.isInteger(asked) && asked > 0 ? { recording: asked, start: 0 } : null));
@@ -62,7 +64,7 @@ export function PaperPanel({ papers, className, children, actions }: { papers: R
     onTurn: (index: number, turn: number) => {
       const rec = viewing.recording, f = p.files[index];
       setTurns((t) => ({ ...t, [`${rec}:${index}`]: turn }));
-      if (f) void turnPaper({ recording: rec, index, name: f.name, turn: turn as 0 | 90 | 180 | 270 }).catch(() => undefined);
+      if (f && keepTurn) void turnPaper({ recording: rec, index, name: f.name, turn: turn as 0 | 90 | 180 | 270 }).catch(() => undefined);
     },
   } : null;
   const split = !!view && docked === true;
