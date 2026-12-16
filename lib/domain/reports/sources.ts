@@ -184,10 +184,10 @@ export const REPORT_SOURCES = [
   },
   {
     id: "bomParts", title: "BoM parts", grain: "day", takes: ["day", "planMonth"],
-    about: "The MO Parts window per BoM (its MOs pooled, #1051): each BoM x component x stage x part # with the stage's units planned, made and left, and per part its pieces a unit, needed, done, in whole units already, loose, short for the next unit and whether it holds that unit; per stage the whole units its loose pieces make together and the parts still missing for the next unit.",
+    about: "The MO Parts window per BoM (its MOs pooled, #1051): each BoM x component x stage x part # with the stage's units planned, made and left, and per part its pieces a unit, needed, done, in whole units already, loose, short for the next unit and whether it holds that unit; per stage the whole units its pieces beyond whole units make together and the parts still missing for the next unit.",
     columns: [...LINE, c("bom", "BoM"), c("mos", "MOs", "int", "The BoM's MOs on the plan"), c("mosList", "MO list"), c("component", "Component"), c("stage", "Stage"),
       c("plan", "Units planned", "int"), c("made", "Units made", "int", "The stage's whole units over the BoM's MOs"), c("left", "Units left", "int"),
-      c("together", "Units the loose pcs make", "int", "Whole units the stage's loose pieces make together across the BoM's MOs"),
+      c("together", "Units the loose pcs make", "int", "Whole units the stage's pieces beyond whole units make together across the BoM's MOs"),
       c("needs", "Missing for next unit", "text", "The parts still short for the next whole unit, Parts # name × pieces"), c("hasLoose", "Stage has loose pcs", "text", "yes when a part of the stage has pieces that make no whole unit yet"),
       c("partsNo", "Parts #", "int"), c("part", "Part"), c("key", "Key part", "text", "yes when the part makes the unit"), c("perUnit", "Pcs a unit", "int"),
       c("needed", "Pcs needed", "int"), c("done", "Pcs done", "int"), c("inUnits", "Pcs in whole units", "int", "Its pieces that went into whole units already"),

@@ -4,7 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-- Reports: source `bomParts`, the loose pieces per BoM (its MOs pooled): per part its pieces in whole units already, loose, short for the next unit, and per stage the units the loose pieces make together and the parts still missing (#1051, Beda 16-12); a table's `groupRows.band` tints every other group (screen and Excel).
+## 2026-12-16 afternoon 17, Riyadh (master `acffda7`, dev `426fc82`: Sources page per BoM #1051, Delayed MOs' Expected as typed #1047)
+
+Deploy notes: no migration. No figure changed.
+
+- Reports: source `bomParts`, the pieces beyond whole units per BoM (its MOs pooled): per part its pieces in whole units already, loose, short for the next unit, and per stage the units those pieces make together and the parts still missing (#1051, Beda 16-12); a table's `groupRows.band` tints every other group (screen and Excel).
 - Reports: source `orders` gives `expectedTyped`, the expected day only when typed on the delay note (#1047, Beda 16-12: the Delayed MOs page's Expected is manual).
 
 ## 2026-12-16 afternoon 16, Riyadh (master `3cb289d`, dev `c65a783`: Log › Stops typed in one grid row #1045)
