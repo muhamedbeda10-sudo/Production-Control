@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **Dashboard** back as a menu entry of its own, first, beside Reports (#960, Beda 16-12): today at a glance (each line against its daily target, the shift's production, the Now readings, the most late MOs and those at risk, the work that stopped, the day's machine stops, the papers missing, the last 7 days, the month's plan status), the report `dashboard` changed through the API with no release, no Excel file; the app opens on it. Reports keeps the period reports, their Excel, preview and Catalog.
 - The Log's other pages work as Recorded does (#952, Beda 16-12): Attendance, Machine stops, MTR and Data quality pick rows with a click (Ctrl / Shift for more), a right click opens the menu over the rows picked (Machine stops: Resolve, Edit, Delete several together; Data quality: correct it, open its MO; MTR: open its MO on Trace), a sticky Total and the picked rows' sum; a double click edits a stop, opens an issue's fix, edits a Closing row; no row buttons left (Machine stops' Edit / Delete, Closing's ⋯). Log › Recorded: the paper open beside the rows shows its attendance (edited on Attendance with a double click) and its extra work above the rows.
 - The table that fills the window (the Log, every list page) measures again when a block above it grows or shrinks (a strip wrapping while a paper is docked, a tab switched, the paper closed): it ran short of the window's foot until a refresh.
 

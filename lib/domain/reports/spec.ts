@@ -334,5 +334,7 @@ export const REPORT_LIMITS = {
 } as const;
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/;
+/** The Dashboard (#960): the report of this word opens on its own menu entry, /dashboard, with no Excel file. */
+export const DASHBOARD_SLUG = "dashboard";
 /** Words of Reports' own screens (/reports/catalog, #953): no report takes them. */
 export const RESERVED_SLUGS: readonly string[] = ["catalog"];
