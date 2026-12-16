@@ -5,6 +5,9 @@
 import { logLines, logRowsOf, orderPartsOf, type TrackOutput } from "./engine";
 import { engineAllocation } from "./placedLog";
 import { cellText } from "./cells";
+import { DAY_STEPS, dashView } from "./dashboard";
+import { partsNamesOf } from "./partsMap";
+import type { DashLine } from "./engine/types";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 
 /** An MO x component x stage of the day: whole units to date and what the day added. Stage '' = the component is done
@@ -30,13 +33,47 @@ export interface PaperFact {
   moWritten: string; fg: string; bom: string; partsNo: string; part: string; qty: number | null; pieces: number;
   check: string; counted: boolean; mo: string; units: number | null; unitsWith: number | null; placed: string; note: string;
 }
-export interface DayFacts { stages: StageFact[]; parts: PartFact[]; papers: PaperFact[] }
+type PartsMapRows = Parameters<typeof partsNamesOf>[0];
+
+export interface DayFacts { stages: StageFact[]; parts: PartFact[]; papers: PaperFact[]; whole: ShiftFacts }
+
+/** The shift a fact of the report day counts: '' = Day + Night, else the shift's word (as the papers write it). */
+export type FactShiftWord = "" | "Day" | "Night";
+/** The report day's headline of a shift (the Dashboard's day block): machines and Log rows, the engine's flags, the MTR
+ *  of the day (no shift: the whole day in each), the workers. */
+export interface ShiftSummaryFact {
+  machines: number; entries: number; issues: number; weldSteps: number; supplied: number; mtrLines: number;
+  present: number; presentTR: number; presentLV: number; absent: number;
+}
+/** A day step's pieces: the shift's own, and the day's by shift (the Day vs Night split, the same in each shift). */
+export interface ShiftStageFact { stage: string; pieces: number; dayPieces: number; nightPieces: number }
+/** A Daily Report department cell of the shift (the engine's DeptCell); `shown` split by its kind; `figTitle` = its
+ *  records' title when records are behind it. */
+export interface DeptFact {
+  group: DashLine; dept: string; stage: string; component: string; label: string; units: number | null; pieces: number;
+  shownNum: number | null; shownText: string | null; counted: number | null; target: number | null; achieved: number | null; fig: string; figTitle: string | null;
+}
+/** A Machine Logs row of the shift (the engine's MachineCell) with its Parts # named off the parts maps. */
+export interface MachineFact {
+  stage: string; machine: string; line: string; fgBom: string; mo: string; part: string; parts: string; dayPcs: number; nightPcs: number;
+  key: string; figTitle: string | null; partNames: string | null;
+}
+/** A Log row behind a department cell or a Machine Logs row of the shift (the engine's SourceRecord). */
+export interface RecordFact {
+  kind: string; fig: string; title: string; logRow: number; recShift: string; stage: string; machine: string; mo: string; kva: string; fgBom: string;
+  partsNo: string; part: string; parts: string; qty: number | null; pieces: number; counted: string;
+}
+/** A department's attendance of the shift. */
+export interface AttendanceFact { area: string; dept: string; total: number; present: number; absent: number; vacation: number; rental: number; overtime: number; leadman: number }
+export interface ShiftFacts {
+  shift: FactShiftWord; summary: ShiftSummaryFact; stages: ShiftStageFact[]; depts: DeptFact[]; machines: MachineFact[]; records: RecordFact[]; attendance: AttendanceFact[];
+}
 
 const numOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 /** The facts of one run. `rd` = its report day (serial), the day whose papers are listed; `rowNos[i]` = the stored row
  *  number of the i-th Log row (the engine's Log order), when known. */
-export function factsOf(out: TrackOutput, log: readonly unknown[][], rd: number, rowNos: readonly number[] = []): DayFacts {
+export function factsOf(out: TrackOutput, log: readonly unknown[][], rd: number, rowNos: readonly number[] = [], pmap: PartsMapRows = []): DayFacts {
   const orders = new Map((out.result?.orders ?? []).map((o) => [String(o.key), o]));
   const stages: StageFact[] = [], parts: PartFact[] = [];
   for (const b of orderPartsOf(out)) {
@@ -69,5 +106,44 @@ export function factsOf(out: TrackOutput, log: readonly unknown[][], rd: number,
     if (!on.length) { papers.push({ ...base, mo: "", units: null, unitsWith: null, note: "" }); return; }
     for (const p of on) papers.push({ ...base, mo: p.mo, units: p.shared ? null : p.qty, unitsWith: p.shared ? p.qty || null : null, note: p.note });
   });
-  return { stages, parts, papers };
+  return { stages, parts, papers, whole: shiftFactsOf(out, "", pmap) };
+}
+
+
+/** The facts of a run of one shift (#1104): what the report day's shift figures read (the Daily Report, Machine Logs,
+ *  their records, the attendance, the day block). `out` = the run of that shift ('' = the whole day's); `pmap` = the
+ *  parts maps the Parts # are named off. */
+export function shiftFactsOf(out: TrackOutput, shift: FactShiftWord, pmap: PartsMapRows = []): ShiftFacts {
+  const r = out.result, d = dashView(out, null).day; // the day block: no plan month in it
+  const prod = r.production, title = new Map(prod.records.map((x) => [x.fig, x.title]));
+  const named = partsNamesOf(pmap);
+  return {
+    shift,
+    summary: {
+      machines: d.machines, entries: d.entries, issues: d.issues, weldSteps: d.weldSteps, supplied: d.supplied, mtrLines: d.mtrLines,
+      present: d.present, presentTR: d.presentTR, presentLV: d.presentLV, absent: d.absent,
+    },
+    stages: DAY_STEPS.map(([stage]) => ({ stage, pieces: d.pcs[stage] ?? 0, dayPieces: d.pcsDay[stage] ?? 0, nightPieces: d.pcsNight[stage] ?? 0 })),
+    depts: prod.depts.map((d) => ({
+      group: d.group, dept: d.dept, stage: d.stage, component: d.component, label: d.label, units: d.units, pieces: d.pieces,
+      shownNum: typeof d.shown === "number" ? d.shown : null, shownText: typeof d.shown === "string" ? d.shown : null,
+      counted: d.counted, target: d.target, achieved: d.achieved, fig: d.fig, figTitle: (d.fig && title.get(d.fig)) || null,
+    })),
+    machines: prod.machines.map((m) => {
+      // the Parts # by their names off the parts maps, as the Log names them (#1061)
+      const fgBom = String(m.fgBom ?? ""), [fg, bom] = fgBom.includes("·") ? fgBom.split("·").map((x) => x.trim()) : [fgBom, fgBom.replace(/^[A-Z]+-/, "")];
+      const nos = String(m.parts ?? "").trim(), whole = !nos || /^whole$/i.test(nos);
+      return {
+        stage: m.stage, machine: m.machine, line: m.line, fgBom: m.fgBom, mo: m.mo, part: m.part, parts: m.parts, dayPcs: m.day, nightPcs: m.night, key: m.key,
+        figTitle: title.get(m.key) ?? null, partNames: whole ? null : named({ bom, fg, part: String(m.part), partsNo: nos, stage: m.stage }) || nos,
+      };
+    }),
+    records: prod.records.map((x) => ({
+      kind: x.kind, fig: x.fig, title: x.title, logRow: x.logRow, recShift: x.shift, stage: x.stage, machine: x.machine, mo: x.mo, kva: x.kva, fgBom: x.fgBom,
+      partsNo: x.partsNo, part: x.part, parts: x.parts, qty: x.qty, pieces: x.pieces, counted: x.counted,
+    })),
+    attendance: r.attendance.flatMap((x) => x.depts.map((d) => ({
+      area: x.area, dept: String(d.dept), total: d.total, present: d.present, absent: d.absent, vacation: d.vacation, rental: d.rental, overtime: d.overtime, leadman: d.leadman,
+    }))),
+  };
 }
