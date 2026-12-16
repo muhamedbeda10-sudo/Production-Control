@@ -9,13 +9,13 @@ import { HistoryModal } from "@/components/HistoryModal";
 import { PaperDock, PaperIcon, PaperViewer, usePaperDockRoom } from "@/components/PaperViewer";
 import { MovedMos } from "@/components/MovedMos";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
-import { Button, DateInput, IconButton, Select, Checkbox } from "@/components/primitives";
+import { Button, DateInput, IconButton, Checkbox } from "@/components/primitives";
 import { ViewTabs } from "@/components/ViewTabs";
+import { HoverSelect } from "@/components/HoverSelect";
 import { ENTRY_FACES } from "@/lib/domain/appNav";
 import { ColTh, EmptyRow, TableEmpty, TableFrame, useSheet } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { useLeaveGuard } from "@/components/useUnsaved";
-import { IconTag } from "@/components/Badge";
 import { LinePicker } from "@/components/LinePicker";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { PERIOD_PRESETS, slicerMax, slicerMin } from "@/lib/domain/dateSlicer";
@@ -23,16 +23,16 @@ import { useAddressFilter } from "@/components/useAddressFilter";
 import { useHrefWith } from "@/components/useSetParam";
 import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
-import { SHIFT_NAMES, type IntakeVocab } from "@/lib/tracking/intake";
-import { recordedPieces, type AttEntry, type LogEntry, type LogFix } from "@/lib/tracking/recordingLog";
+import { SHIFT_NAMES } from "@/lib/tracking/intake";
+import { fixOptions, recordedPieces, type AttEntry, type FixField, type FixPicks, type LogEntry, type LogFix } from "@/lib/tracking/recordingLog";
 import type { LogChange, RecordedFile } from "@/lib/server/tracking";
 import { fixVocab, reviewLog, saveLog } from "@/app/log/actions";
 import { lineParam } from "@/lib/domain/lines";
 
 // The Log (H4, Beda 10-12 04:16-04:52): everything recorded on a day — the production rows and the extra work — with
 // the paper each came from, who recorded it and when; fix / void, never delete, each reviewed first (the MOs whose
-// figures move) and kept in Change history. The attendance is Log › Attendance (the Shifts page) and the pieces per
-// machine Machine output: no second list or summary of them here (Beda 15-12, #836).
+// figures move) and kept in Change history. The attendance is Log › Attendance (the Shifts page): no second list or
+// summary of it here (Beda 15-12, #836); Machine output left the Log 16-12 (#910).
 
 type Kind = "prod" | "extra";
 type Change =
@@ -115,6 +115,16 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
   const [viewing, setViewing] = useState<{ recording: number; start: number } | null>(null);
   const onView: OnView = (recording, start) => setViewing({ recording, start });
   const docked = usePaperDockRoom(); // a wide screen reads the paper beside the rows (#895), a phone over them
+  // the open paper's rows come into the table's view by themselves when they are not in it (#902)
+  const shownRec = viewing?.recording ?? null;
+  useEffect(() => {
+    if (shownRec === null) return;
+    const row = document.querySelector<HTMLElement>("table.log-table tr.log-paper-shown");
+    const frame = row?.closest<HTMLElement>(".dt");
+    if (!row || !frame) return;
+    const r = row.getBoundingClientRect(), f = frame.getBoundingClientRect(), head = row.closest("table")?.tHead?.getBoundingClientRect().height ?? 0;
+    if (r.top < f.top + head || r.bottom > f.bottom) row.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [shownRec, kind]);
 
   const stages = useMemo(() => [...new Set((kind === "extra" ? extra : entries).filter((e) => !line || e.line === line).map((e) => e.stage).filter(Boolean))].sort(), [kind, extra, entries, line]);
   const needle = q.trim().toLowerCase();
@@ -169,7 +179,7 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
           <IconToggle label="Voided rows only" short="Voided" icon={Ban} pressed={onlyVoided} onClick={() => setOnlyVoided(!onlyVoided)} count={(kind === "prod" ? entries : extra).filter((e) => e.voided).length} />
         </MoreFilters>
       </FilterBar>
-      {/* one row of tabs: Production / Extra work stand in the Log's place beside Machine output (Beda 15-12) */}
+      {/* one row of tabs: Production / Extra work (Beda 15-12; Machine output left 16-12, #910) */}
       <ViewTabs faces={ENTRY_FACES.log} label="Log" here={{ value: kind, onChange: (v) => {
         if (v === kind) return;
         setTab(v); setOutput(""); setStage(""); setOnlyChanged(false); setQ(""); setRec(null);
@@ -190,9 +200,9 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
         {recordings.length > 0 && <Papers key={`${from}|${to}`} recordings={recordings} texts={texts} rec={rec} canFix={canFix} onPick={(id) => setRec((v) => (v === id ? null : id))} onView={onView} onVoid={(r) => setChange({ kind: "void", ids: r.all, what: `all ${r.all.length} rows of this paper${r.all.length > r.live.length ? " (on every day it holds)" : ""}` })} />}
 
         {kind === "extra" ? (
-          <ExtraTable rows={xtra} dated={isPeriod} files={files} texts={texts} onView={onView} shownRec={viewing?.recording ?? null} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={extra.length === 0 ? { title: isPeriod ? "No extra work recorded in this period" : "No extra work recorded on this day" } : NO_MATCH} />
+          <ExtraTable rows={xtra} dated={isPeriod} files={files} texts={texts} onView={onView} shownRec={shownRec} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={extra.length === 0 ? { title: isPeriod ? "No extra work recorded in this period" : "No extra work recorded on this day" } : NO_MATCH} />
         ) : (
-          <ProductionTable counted={pieceRows} rows={prod} dated={isPeriod} files={files} texts={texts} onView={onView} shownRec={viewing?.recording ?? null} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={entries.length === 0 ? { title: isPeriod ? "Nothing recorded in this period" : "Nothing recorded on this day" } : NO_MATCH} />
+          <ProductionTable counted={pieceRows} rows={prod} dated={isPeriod} files={files} texts={texts} onView={onView} shownRec={shownRec} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={entries.length === 0 ? { title: isPeriod ? "Nothing recorded in this period" : "Nothing recorded on this day" } : NO_MATCH} />
         )}
         </div>
         {viewing && docked && <ViewRecording docked key={`${viewing.recording}:${viewing.start}`} recording={recordings.find((r) => r.id === viewing.recording)} files={files[viewing.recording] ?? []} text={texts[viewing.recording]} start={viewing.start} onClose={() => setViewing(null)} />}
@@ -305,7 +315,8 @@ function ProductionTable({ rows: all, dated, files, texts, onView, shownRec, can
           {rows.map((e) => {
             const what = whatOf(e);
             return (
-              <tr key={e.id} className={[e.voided && "log-voided", shownRec !== null && e.recording === shownRec && "log-paper-shown"].filter(Boolean).join(" ") || undefined}>
+              <tr key={e.id} className={[e.voided && "log-voided", e.changed && !e.voided && "log-edited", shownRec !== null && e.recording === shownRec && "log-paper-shown"].filter(Boolean).join(" ") || undefined}
+                title={e.changed && !e.voided ? "Fixed in the app: its History shows before and after" : undefined}>
                 {dated && <td className="tabnum whitespace-nowrap">{formatDate(e.day)}</td>}
                 <td>{e.shift || "—"}</td>
                 <td>{e.stage}</td>
@@ -313,7 +324,7 @@ function ProductionTable({ rows: all, dated, files, texts, onView, shownRec, can
                 <td className="log-code"><span>{e.fg || "—"}</span>{e.bom && e.bom !== e.fg && <small>{e.bom}</small>}</td>
                 <td className="log-wrap">{e.part || "—"}</td>
                 <td className="tabnum">{e.partsNo || "—"}</td>
-                <td className="tabnum font-bold">{formatQty(e.qty)}{(counted || e.partsNo) && <small className="block text-brand-ink">{formatQty(counted ? counted[e.id] : recordedPieces(e))} pcs</small>}{e.changed && <IconTag kind="edited" className="ml-1" title="Fixed in the app: its history shows before and after" />}</td>
+                <td className="tabnum font-bold">{formatQty(e.qty)}{(counted || e.partsNo) && <small className="block text-brand-ink">{formatQty(counted ? counted[e.id] : recordedPieces(e))} pcs</small>}</td>
                 <td className="log-code log-wrap">
                   {!e.placed ? <span className="text-muted">{e.voided ? "not counted" : "—"}</span>
                     : e.placedMo ? <a href={traceHref({ mo: e.placedMo, line: e.line })} className={e.placedOk ? "" : "text-warn-fg"} title={e.placedOk ? "The MO the engine counted it on" : "The engine flagged this row"}>{e.placed}</a>
@@ -370,8 +381,10 @@ function ExtraTable({ rows: all, dated, files, texts, onView, shownRec, canFix, 
 }
 
 const fixOf = (e: LogEntry): LogFix => ({ day: e.day, shift: e.shift, stage: e.stage, machine: e.machine, fg: e.fg, part: e.part, qty: e.qty, mo: e.mo, bom: e.bom });
-/** The lists a fix suggests from, as Record papers does (a datalist each). */
-const SUGGESTED = ["machines", "fgs", "parts", "mos", "boms"] as const;
+const SHIFT_PICKS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
+/** The lists before they come (or when they cannot be read): the row's own values only. */
+const NO_PICKS: FixPicks = { stages: [], machines: [], orders: [], lineParts: { TR: [], LV: [], MB: [] }, bomParts: {} };
+const FIELD_NAME: Record<FixField, string> = { stage: "Stage", machine: "Machine", fg: "FG", part: "Part", mo: "MO", bom: "BOM" };
 
 /** A change's review as the server answered it. */
 type LogReviewed = Extract<Awaited<ReturnType<typeof reviewLog>>, { ok: true }>["data"];
@@ -389,10 +402,11 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
   // a fix or a reason typed and not saved: the popup's ways out ask first (#265)
   const typed = (change.kind === "fix" && JSON.stringify(fix) !== JSON.stringify(fixOf(change.row))) || reason.trim() !== "";
   const { guard, dialog: leaveDialog } = useLeaveGuard(typed && (change.kind === "fix" ? "The fix typed here" : "The reason typed here"));
-  const [vocab, setVocab] = useState<IntakeVocab | null>(null);
-  const formId = useId(), listId = (k: string) => `${formId}-${k}`;
-  // the lists a fix picks from, fetched when the fix opens (Record papers' stages, machines, FGs, parts, MOs, BOMs)
-  useEffect(() => { if (change.kind === "fix") void fixVocab().then((r) => setVocab(r.ok ? r.data : null)).catch(() => setVocab(null)); }, [change.kind]);
+  const [picks, setPicks] = useState<FixPicks | null>(null);
+  const formId = useId();
+  // the lists a fix picks from, fetched when the fix opens (#904): the row's BoM's parts first, its line's orders first
+  useEffect(() => { if (change.kind === "fix") void fixVocab().then((r) => setPicks(r.ok ? r.data : null)).catch(() => setPicks(null)); }, [change.kind]);
+  const options = useMemo(() => (fix && change.kind === "fix" ? fixOptions(picks ?? NO_PICKS, fix, change.row.line) : null), [picks, fix, change]);
   const input: LogChange | null = change.kind === "fix" ? (fix && { kind: "fix", id: change.row.id, fix, anyway: [...anyway] }) : change.kind === "void" ? { kind: "void", ids: change.ids, reason } : { kind: "restore", ids: change.ids, anyway: [...anyway] };
   // a flagged row (already recorded, a possible re-read, its paper recorded again) needs its own tick (REC-3)
   const undecided = review?.flags.filter((f) => !anyway.has(f.id)).length ?? 0;
@@ -400,6 +414,16 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
   const title = change.kind === "fix" ? "Fix a production row" : change.kind === "void" ? `Void ${change.what}` : `Put back ${change.what}`;
   // an empty quantity is no quantity (never 0): the server says so, as for a row of Record papers (REC-4)
   const set = (k: keyof LogFix, v: string) => { setReview(null); setFix((f) => (f ? { ...f, [k]: k === "qty" ? (v === "" ? null : Number(v)) : v } : f)); };
+  // an MO picked brings its FG and BOM (an order has one): the review shows what moves before Confirm
+  const pickMo = (mo: string) => {
+    const o = picks?.orders.find((x) => x.mo === mo);
+    setReview(null);
+    setFix((f) => (f ? { ...f, mo, ...(o ? { fg: o.fg || f.fg, bom: o.bom || f.bom } : {}) } : f));
+  };
+  const pick = (field: FixField) => fix && options && (
+    <HoverSelect hover={false} label={FIELD_NAME[field]} value={fix[field]} options={options[field]} onChange={(v) => (field === "mo" ? pickMo(v) : set(field, v))}
+      display={fix[field] || (field === "mo" ? "The engine picks" : picks ? "—" : "Loading…")} />
+  );
   const submit = (e: FormEvent) => { e.preventDefault(); if (!review) doReview(); else if (!undecided) doSave(); };
 
   const doReview = () => start(async () => {
@@ -424,20 +448,15 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
         <ModalSection title="The row">
           <div className="fix-grid">
             <label>Day<DateInput compact required value={fix.day} onChange={(e) => set("day", e.target.value)} /></label>
-            <label>Shift<Select compact required value={fix.shift} onChange={(e) => set("shift", e.target.value)}>{SHIFT_NAMES.map((s) => <option key={s} value={s}>{s}</option>)}</Select></label>
-            <label>Stage<Select compact required value={fix.stage} onChange={(e) => set("stage", e.target.value)}>
-              <option value="">-</option>
-              {(vocab?.stages ?? []).map((x) => <option key={x}>{x}</option>)}
-              {fix.stage && !vocab?.stages.includes(fix.stage) && <option>{fix.stage}</option>}
-            </Select></label>
-            <label>Machine<input className="ctl" type="text" list={listId("machines")} required={fix.stage === "Cutting"} value={fix.machine} onChange={(e) => set("machine", e.target.value)} /></label>
-            <label>FG<input className="ctl" type="text" list={listId("fgs")} value={fix.fg} onChange={(e) => set("fg", e.target.value)} /></label>
-            <label>Part<input className="ctl" type="text" list={listId("parts")} required value={fix.part} onChange={(e) => set("part", e.target.value)} /></label>
+            <label>Shift<HoverSelect hover={false} label="Shift" value={fix.shift} options={SHIFT_PICKS} onChange={(v) => set("shift", v)} /></label>
+            <label>Stage{pick("stage")}</label>
+            <label>Machine{pick("machine")}</label>
+            <label>FG{pick("fg")}</label>
+            <label>Part{pick("part")}</label>
             <label>Qty<input className="ctl tabnum" type="number" inputMode="numeric" min={1} step={1} required value={fix.qty ?? ""} onChange={(e) => set("qty", e.target.value)} /></label>
-            <label>MO<input className="ctl" type="text" list={listId("mos")} value={fix.mo} onChange={(e) => set("mo", e.target.value)} placeholder="the engine picks" /></label>
-            <label>BOM<input className="ctl" type="text" list={listId("boms")} value={fix.bom} onChange={(e) => set("bom", e.target.value)} /></label>
+            <label>MO{pick("mo")}</label>
+            <label>BOM{pick("bom")}</label>
           </div>
-          {vocab && SUGGESTED.map((l) => <datalist key={l} id={listId(l)}>{(vocab[l] ?? []).map((x) => <option key={x} value={x} />)}</datalist>)}
         </ModalSection>
       )}
       {change.kind !== "restore" && (

@@ -13,6 +13,7 @@ import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/d
 import { ATTENDANCE_TIME } from "@/lib/domain/shifts";
 import { RECORD_PERM } from "@/lib/domain/permissions";
 import { normMo } from "@/lib/domain/mo";
+import type { ProductLine } from "@/lib/domain/lines";
 import { formatFigure } from "@/lib/domain/format";
 
 /** Who may read papers into the report and record them (`report.record`, tickable since #271). */
@@ -65,8 +66,9 @@ export interface IntakeVocab {
 
 const uniq = (xs: Iterable<string>) => [...new Set([...xs].map((x) => x.trim()).filter(Boolean))];
 
-/** An order open in the plans in force (TR, LV or MB): its MO, its BOM (a box order's design, else its FG) and FG. */
-export interface OpenOrder { mo: string; bom: string; fg: string }
+/** An order open in the plans in force (TR, LV or MB): its MO, its BOM (a box order's design, else its FG) and FG, and
+ *  its line when the Plan Tracker's run gave it (the Log's Fix form groups the orders by it, #904). */
+export interface OpenOrder { mo: string; bom: string; fg: string; line?: ProductLine }
 /** The departments an attendance row may name: the ones the engine counts (#347; Plant setup's, ADR 0083). */
 export const attendanceDeptNames = (inp: TrackInputs): string[] => uniq(attendanceDepts(inp.settings.depts).map((d) => String(d.dept)));
 
@@ -95,10 +97,12 @@ export function openOrdersOf(inp: TrackInputs, tracker: { tr: readonly TrackerRe
       if (mo && fg && !fgOf.has(mo)) fgOf.set(mo, fg);
     }
   }
-  return [...tracker.tr, ...tracker.lv].filter((r) => r.status === "open" && r.mo.trim())
-    .map((r) => ({ mo: r.mo.trim(), bom: r.bom.trim(), fg: fgOf.get(normMo(r.mo)) ?? "" }));
+  const of = (rows: readonly TrackerRef[], lineOf: (r: TrackerRef) => ProductLine): OpenOrder[] => rows.filter((r) => r.status === "open" && r.mo.trim())
+    .map((r) => ({ mo: r.mo.trim(), bom: r.bom.trim(), fg: fgOf.get(normMo(r.mo)) ?? "", line: lineOf(r) }));
+  return [...of(tracker.tr, () => "TR"), ...of(tracker.lv, (r) => (r.family === "MB" ? "MB" : "LV"))];
 }
-type TrackerRef = { mo: string; bom: string; status: string };
+/** A Plan Tracker row as the open orders read it; a panels' / boxes' row names its plan (`family`: "MB" the boxes'). */
+type TrackerRef = { mo: string; bom: string; status: string; family?: string };
 
 /** A production row as read and as the review edits it (a Log row of the sheet). */
 export interface LogDraft {
