@@ -3,6 +3,7 @@
 What reached production (`master`), newest first. Each merge of `dev` into `master` moves the **Unreleased** items into a dated section with its commit; the PRs, issues and ADRs say more. Older history: `git log`.
 
 ## Unreleased (on `dev`)
+- Reports source `kitComponents` (#1126): its Missing column (planned less ready) is filled on the screen too (was empty; Excel had it by formula).
 - Reports (#1123, Beda 16-12): a wide report table scrolls sideways inside its card (it was cut at the screen edge) and its first column stays pinned.
 - Production report Machine Logs (#1121, Beda 16-12): source `machineLog` gets `station` (stage · machine) and its `item` drops the drawing codes, so the page reads a group per machine and a row per item.
 
