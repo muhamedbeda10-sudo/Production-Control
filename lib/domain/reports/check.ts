@@ -363,9 +363,9 @@ export function checkReportSpec(raw: unknown): CheckResult {
               const vals = list(p.values, `${a}.values`, 4).flatMap((x, i) => {
                 const va = `${a}.values[${i}]`;
                 if (!isObj(x)) { err(va, "must be {field, label}"); return []; }
-                unknownKeys(x, va, ["field", "label"]);
-                const field = fieldIn(x.field, q.fields, `${va}.field`), label = text(x.label, `${va}.label`, 60, true);
-                return field && label ? [{ field, label }] : [];
+                unknownKeys(x, va, ["field", "label", "badge", "width", "rules", "xl"]);
+                const label = text(x.label, `${va}.label`, 60, true), c = column(x, q.fields, va);
+                return c && label ? [{ field: c.field, label, ...(c.badge ? { badge: c.badge } : {}), ...(c.width ? { width: c.width } : {}), ...(c.rules ? { rules: c.rules } : {}), ...(c.xl ? { xl: c.xl } : {}) }] : [];
               });
               if (p.spark !== undefined) {
                 const sa = `${a}.spark`, sp = p.spark;
@@ -715,12 +715,13 @@ export function checkReportSpec(raw: unknown): CheckResult {
   function navOf(v: unknown): ExcelNav | undefined {
     if (v === undefined) return undefined;
     if (!isObj(v)) { err("excelNav", "must be {index?, back?}"); return undefined; }
-    unknownKeys(v, "excelNav", ["index", "back", "print", "period", "protect", "fileName", "dateFormat"]);
+    unknownKeys(v, "excelNav", ["index", "back", "print", "period", "shift", "protect", "fileName", "dateFormat"]);
     const out: ExcelNav = {};
     const index = sheetText(v.index, "excelNav.index"); if (index) out.index = index;
     if (v.back !== undefined) out.back = bool(v.back, "excelNav.back") ?? false;
     const print = printOf(v.print, "excelNav.print"); if (print) out.print = print;
     if (bool(v.period, "excelNav.period")) out.period = true;
+    if (bool(v.shift, "excelNav.shift")) out.shift = true;
     if (v.protect !== undefined) {
       if (!isObj(v.protect)) err("excelNav.protect", "must be {edit?}");
       else {
@@ -777,6 +778,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
     return [out];
   });
   if (kinds.has("day") && kinds.has("period")) err("filters", "a report reads one day or a period, not both");
+  if (excelNav?.shift && !(kinds.has("day") && kinds.has("shift"))) err("excelNav.shift", "a Shift cell needs a one-day report with a shift filter");
   const pageIds = new Set<string>();
   let blocks = 0;
   const pages = list(raw.pages, "pages", L.pages, true).flatMap((p, i): PageSpec[] => {

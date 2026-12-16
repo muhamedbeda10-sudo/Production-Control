@@ -4,7 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 afternoon 26, Riyadh (dev `f407ae46`: Machine Logs as tables, MTR items sent per row #1094, the page's own filters + one Excel / PDF #1097)
+## 2026-12-16 afternoon 27, Riyadh (dev `7bd1d4b1`: Excel Shift cell, no filter arrows, Delayed MOs look #1099)
+
+Deploy notes: no migration. No figure changed. After the deploy: Production report definition v16 by API (excelNav.shift, Delayed MOs colours).
+
+- Production report Excel (#1099, Beda 16-12): a Shift cell (`excelNav.shift`: Day + Night / Day / Night) under the title of each sheet whose tables read a shift, every figure that differs by shift a formula over it; filter arrows only on a table with column filters; a pivot value's own badge / width / rules / Excel look and an empty nested value left empty (Delayed MOs: Late coloured by days late, Waiting on a chip).
+
+## 2026-12-16 afternoon 26, Riyadh (master `7dffb50`, dev `f407ae46`: Machine Logs as tables, MTR items sent per row #1094, the page's own filters + one Excel / PDF #1097)
 
 Deploy notes: no migration. No figure changed. After the deploy: Production report definition by API (Machine Logs a pivot per stage, MTR item cards).
 

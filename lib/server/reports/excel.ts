@@ -165,7 +165,18 @@ class DataSheet {
 }
 
 /** A page of the report as the file writes it. */
-export interface BookPage { id: string; title: string; sheet?: SheetSpec; sections: SectionView[] }
+export interface BookPage { id: string; title: string; sheet?: SheetSpec; sections: SectionView[];
+  /** The page's views for each shift (#1099): its sheet gets a Shift cell its tables' figures follow; `shift` = the views' own. */
+  shifts?: Record<Shift, SectionView[]>; shift?: Shift }
+
+/** The shifts a Shift cell picks (#1099), in its formulas' order, and their words in the cell. */
+export const SHIFTS = ["full", "day", "night"] as const;
+export type Shift = (typeof SHIFTS)[number];
+const SHIFT_WORD: Record<Shift, string> = { full: "Day + Night", day: "Day", night: "Night" };
+/** A figure's three shifts as one formula over the Shift cell. */
+const chooseShift = (ref: string, parts: Record<Shift, string>) => `CHOOSE(MATCH(${ref},{${SHIFTS.map((x) => `"${SHIFT_WORD[x]}"`).join(",")}},0),${SHIFTS.map((x) => parts[x]).join(",")})`;
+/** A figure as a formula's operand: a number, a text, or "" (nothing). */
+const operand = (c: Cell | null | undefined) => (!c || isEmpty(c.v) ? (c && c.t && c.t !== "—" ? literal(c.t) : '""') : typeof c.v === "number" ? String(c.v) : literal(c.t));
 
 /** A link to a page of the same report, written once every sheet is (its rows are known then). */
 interface Drill { ws: ExcelJS.Worksheet; r: number; col: number; v: unknown; t: string; page: string; params: [string, string][]; hash: string;
@@ -240,7 +251,27 @@ class SheetWriter {
   /** A finding's words, spread from their column to the sheet's last and wrapped (its lines counted then). */
   spreads: { r: number; col: number; text: string }[] = [];
   readonly L: ExcelLook;
+  /** The sheet's Shift cell (#1099) and the shift its views are, when it has one. */
+  shift: { ref: string; own: Shift } | null = null;
+  /** The block being written in the other shifts (set per view by the book). */
+  alt: Partial<Record<Shift, BlockView | undefined>> | null = null;
   constructor(readonly ws: ExcelJS.Worksheet, readonly book: Book, public page: string) { this.L = book.look; }
+
+  /** The Shift cell (#1099) on the blank row under the title: Day + Night / Day / Night, the tables below follow it. */
+  shiftCell(own: Shift) {
+    const r = 3, label = this.ws.getCell(r, 1), x = this.ws.getCell(r, 2), note = this.ws.getCell(r, 3);
+    label.value = "Shift"; label.font = { bold: true, size: this.L.size, color: { argb: argb(this.L.brandDark) } };
+    label.alignment = { horizontal: "right", vertical: "middle" };
+    x.value = SHIFT_WORD[own];
+    x.dataValidation = { type: "list", allowBlank: false, formulae: [`"${SHIFTS.map((k) => SHIFT_WORD[k]).join(",")}"`], showErrorMessage: true, errorTitle: "Shift", error: "Pick Day + Night, Day or Night" };
+    x.font = { bold: true, size: this.L.size, color: { argb: argb(this.L.brandDark) } };
+    x.fill = solid("FFF2CC"); x.border = boxed; x.alignment = { horizontal: "center", vertical: "middle" };
+    x.protection = { locked: false };
+    note.value = "pick Day or Night: every table on this sheet shows that shift";
+    note.font = { italic: true, size: this.L.size - 1, color: { argb: argb(MUTED) } };
+    this.ws.getRow(r).height = 20;
+    this.shift = { ref: "$B$3", own };
+  }
 
   width(col: number, text: string, cap = 48) { this.widths[col] = Math.max(this.widths[col] ?? 8, Math.min(cap, text.length + 2)); }
 
@@ -278,7 +309,7 @@ class SheetWriter {
   }
 
   /** One figure in its format, its tone and its link (a screen of the app, or a page of the report: a drill). */
-  cell(r: number, col: number, c: Cell, format: Format, zebra = false) {
+  cell(r: number, col: number, c: Cell, format: Format, zebra = false, alt?: Partial<Record<Shift, Cell | null>>) {
     const x = this.ws.getCell(r, col);
     const empty = c.v === null || c.v === undefined || c.v === "";
     const inside = c.h && !empty ? this.book.inside(c.h) : null;
@@ -298,7 +329,18 @@ class SheetWriter {
       x.value = new Date(`${c.v}T00:00:00Z`);
       x.numFmt = NUM_FMT.day!;
     } else x.value = url ? linkValue(url, c.t) : c.t;
-    if (inside) this.book.drills.push({ ws: this.ws, r, col, v: c.v, t: c.t, ...inside, ...(expr ? { expr } : {}) });
+    // the figure in each shift, picked by the sheet's Shift cell (#1099); left as is when the shifts agree
+    let shifted: string | null = null;
+    if (alt && this.shift) {
+      const own = this.shift.own, cur = x.value as ExcelJS.CellValue;
+      const main = inside ? (expr ?? operand(c)) : cur && typeof cur === "object" && "formula" in cur ? cur.formula : operand(c);
+      const parts = Object.fromEntries(SHIFTS.map((s) => [s, s === own ? main : operand(alt[s])])) as Record<Shift, string>;
+      if (SHIFTS.some((s) => s !== own && parts[s] !== operand(c))) {
+        shifted = chooseShift(this.shift.ref, parts);
+        if (!inside) x.value = { formula: shifted, result: typeof c.v === "number" ? c.v : empty ? "" : c.t } as ExcelJS.CellFormulaValue;
+      }
+    }
+    if (inside) this.book.drills.push({ ws: this.ws, r, col, v: c.v, t: c.t, ...inside, ...(shifted ?? expr ? { expr: shifted ?? expr! } : {}) });
     const linked = !!(url || inside);
     const ink = c.b ? BADGE_INK[c.b] : c.n ? TONE_INK[c.n] : linked ? this.L.brandDark : undefined;
     x.font = { size: this.L.size, ...(ink ? { color: { argb: argb(ink) } } : {}), ...(c.b || c.n === "ok" || c.n === "bad" || (linked && typeof c.v === "number") ? { bold: true } : {}) };
@@ -357,6 +399,18 @@ class SheetWriter {
     this.row++;
     if (!v.rows.length) { this.ws.getCell(this.row, 1).value = v.empty; this.ws.getCell(this.row, 1).font = { italic: true, color: { argb: argb(MUTED) } }; this.row++; }
     const bodyAt: number[] = [], groupAt: { r: number; total: Cell[] | null; rows: number[] }[] = [];
+    // the same table in the other shifts (#1099): a row by its first cell's words, a cell by its column's key
+    const keyOf = (row: { cells: Cell[] }) => row.cells[0]?.t ?? "";
+    const alts = this.shift && this.alt ? SHIFTS.flatMap((s) => {
+      const t = this.alt![s];
+      if (!t || t.kind !== "table") return [];
+      const rows = new Map<string, { cells: Cell[] }>();
+      for (const row of t.rows) if (!rows.has(keyOf(row))) rows.set(keyOf(row), row);
+      return [{ s, rows, at: new Map(t.columns.map((c, i) => [c.key, i])) }];
+    }) : [];
+    const altOf = (row: { cells: Cell[] }, key: string) => (alts.length
+      ? Object.fromEntries(alts.map((a) => { const x = a.rows.get(keyOf(row)), i = a.at.get(key); return [a.s, x && i !== undefined ? x.cells[i] ?? null : null]; })) as Partial<Record<Shift, Cell | null>>
+      : undefined);
     let group = -1;
     v.rows.forEach((r, n) => {
       // a group's heading row, its subtotals beside it; its rows one outline level in, folded unless it opens (#828)
@@ -376,7 +430,7 @@ class SheetWriter {
       cols.forEach(({ c, k, sub }, i) => {
         const cell = r.cells[k];
         if (sub) this.cell(this.row, i + 1, { v: cell.s ?? null, t: cell.s ?? "" }, "text", n % 2 === 1);
-        else this.cell(this.row, i + 1, cell, cell.f ?? c.format, !v.band && n % 2 === 1);
+        else this.cell(this.row, i + 1, cell, cell.f ?? c.format, !v.band && n % 2 === 1, i === 0 ? undefined : altOf(r, c.key));
         // every other group's rows tinted (#1051), a tone's own fill kept
         if (v.band && (r.g ?? 0) % 2 === 1 && !(cell.n && TONE_FILL[cell.n])) this.ws.getCell(this.row, i + 1).fill = solid(tint(this.L.brand, 0.86));
         if (!sub && c.xl) this.styled(this.ws.getCell(this.row, i + 1), c.xl);
@@ -400,9 +454,9 @@ class SheetWriter {
     if (v.groups) this.ws.properties.outlineProperties = { summaryBelow: false, summaryRight: false };
     this.rules(cols, bodyAt);
     if (v.spark) this.trend(v, cols, head, bodyAt);
-    // Excel's filter buttons: on the table that asks for them, else the sheet's first table of more than one row (a sheet
-    // holds one AutoFilter)
-    if (v.rows.length > 1 && (v.autoFilter || !this.ws.autoFilter)) this.ws.autoFilter = { from: { row: head, column: 1 }, to: { row: this.row - 1, column: cols.length } };
+    // Excel's filter buttons only on the table that asks for them (its column filters; Beda 16-12: no filter arrows on
+    // every head; a sheet holds one AutoFilter)
+    if (v.rows.length > 1 && v.autoFilter) this.ws.autoFilter = { from: { row: head, column: 1 }, to: { row: this.row - 1, column: cols.length } };
     let totalAt: number | null = null;
     if (v.total) {
       totalAt = this.row;
@@ -892,25 +946,34 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
   for (const p of order) if (hostOf(p) !== p.id) book.sheets.set(p.id, book.sheets.get(hostOf(p))!);
   const many = a.pages.length > 1;
   hosts.forEach((host, i) => {
-    const sheet = host.sheet ?? {}, rows = sheet.freeze?.rows ?? 2, cols = sheet.freeze?.cols ?? 0;
+    const guests = order.filter((p) => p !== host && hostOf(p) === host.id);
+    const shifted = [host, ...guests].some((p) => p.shifts);
+    const sheet = host.sheet ?? {}, rows = sheet.freeze?.rows ?? (shifted ? 3 : 2), cols = sheet.freeze?.cols ?? 0;
     const ws = wb.addWorksheet(names[i], {
       views: [rows || cols ? { state: "frozen", ySplit: rows, xSplit: cols, showGridLines: false } : { showGridLines: false }],
       properties: { tabColor: { argb: argb(sheet.color ?? (i === 0 ? look.brand : "9CA3AF")) } },
       pageSetup: { margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 } },
     });
     const w = new SheetWriter(ws, book, host.id);
-    const guests = order.filter((p) => p !== host && hostOf(p) === host.id);
     const title = `${a.title}${many ? ` · ${sheet.name ?? host.title}` : ""} — ${a.scope}`;
     w.title(title, `${a.filters} · made ${formatDateTime(a.madeAt)}${a.by ? ` by ${a.by}` : ""} · ATC Production Control`);
+    const own = [host, ...guests].find((p) => p.shifts)?.shift;
+    if (own) w.shiftCell(own);
     for (const p of [host, ...guests]) {
       w.page = p.id;
       if (p !== host) w.section(p.title);
-      for (const s of p.sections) {
+      for (const [si, s] of p.sections.entries()) {
         if (s.title) w.section(s.title, s.note, s.accent ? accentHex(look, s.accent) : undefined);
         if (s.failed.length) { const x = ws.getCell(w.row++, 1); x.value = `Could not be read: ${s.failed.join(", ")}`; x.font = { bold: true, color: { argb: argb("9C2006") } }; }
         // a section's tabs one after another, each under its name (#828)
         let tab: string | undefined;
-        for (const v of s.views) { if (v.tab && v.tab !== tab) w.heading(v.tab); tab = v.tab; w.block(v); }
+        s.views.forEach((v, vi) => {
+          if (v.tab && v.tab !== tab) w.heading(v.tab);
+          tab = v.tab;
+          w.alt = p.shifts ? Object.fromEntries(SHIFTS.map((x) => [x, p.shifts![x][si]?.views[vi]])) : null;
+          w.block(v);
+        });
+        w.alt = null;
       }
     }
     const print = { ...nav.print, ...sheet.print };
