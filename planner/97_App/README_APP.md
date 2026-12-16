@@ -9,7 +9,7 @@ Runs on the server only (Beda 10-12), inside Production-Control at https://atc.b
 - **Planner** `99_Scripts/tx/scheduler` (D065): `make_demand.py` adapter is copied into each plan folder (every plan is the scheduler's, ADR 0073);
   `simulate.py` runs what-ifs in `data/sims/<id>`.
 - **Database** `data/atc.db` (D066, D171): `db/migrations/*.sql`; at start only `app_runs` is synced with its CSV
-  (the library is Production Control's since ADR 0043, written over its files by `core/main_app.sync_library`). CLI
+  (the library tables stay the planner's own files, ADR 0110). CLI
   `tools/db_sync.py status|sync|export`. Tests `tests/test_db.py`, `tests/test_nesting.py`.
 - `tools/nest_bench/`: nesting bench, re-nests every operator CypNest program and compares sheets (read-only; see its README).
 - **UI** `web/` (Next.js static export, design + components from Beda's repo, read-only reference clone in

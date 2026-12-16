@@ -11,4 +11,8 @@ Report sources `factStages`, `factParts`, `factPapers` read them for a period (o
 - Each reader repeats the rules in SQL: rejected, two places per rule.
 - Facts kept in memory per run only (no table): rejected, no SQL for Hermes / Claude and a period needs a run per day on every read.
 - Rebuild only the days a write touches: rejected for now, a plan, a parts map or a no-MO paper moves earlier days' placements too; to revisit when the eager window (45 days) is too slow.
-- `moStages` / `moParts` moved onto the stored facts: left for later, they also read a shift's own run (Day / Night), which the whole-day facts do not hold.
+- `moStages` / `moParts` moved onto the stored facts: left for later at first; done in #1104 (below).
+
+## Per shift (#1104, Beda 16-12: one source)
+
+The report day's shift figures are facts too: shift '' (Day + Night) is flattened from the day's run with its other facts, Day and Night from a run of each shift (`shiftFactsOf`): `FactDept`, `FactMachine`, `FactRecord`, `FactAttendance`, `FactShift`, `FactShiftStage`. Day / Night are current when `FactDay.shiftVer` equals `ver`; the pass keeps the newest 7 days' current (two more runs a day), an older day's are built when read. Every report source reads a shift's figures from the facts (the MO sources off `FactStage` / `FactPart`, the other shift's Made empty, as before) and the to-date figures from the whole day's run, so no source runs the engine for one shift. Considered: splitting the department units by shift inside the whole day's run (an engine change under the locks, for the same numbers), rejected.

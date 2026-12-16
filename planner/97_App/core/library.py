@@ -70,10 +70,6 @@ def model_ids(cfg):
 
 
 def _machines(cols, rows):
-    """D085: the machine list, name, section, thickness and active come from Production Control Plant setup (read-only
-    here), and so do hours a day and rates when the app sends them (ADR 0043); machines.csv fills the rest by machine_id"""
-    from . import main_app
-    merged, src, notes = main_app.merge_machines(rows)
+    """the machine list = the planner's own 02_Machines/machines.csv (ADR 0110: a separate application, its own data)"""
     cols = list(cols) + [c for c in ('lines', 'active', 'source') if c not in cols]
-    ro = list(main_app.IDENTITY) if src != 'library' else []
-    return dict(columns=cols, rows=merged, source=src, notes=notes, readonly_columns=ro)
+    return dict(columns=cols, rows=[dict(r, source='library') for r in rows], source='library', notes=[], readonly_columns=[])

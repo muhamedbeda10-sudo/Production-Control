@@ -3,8 +3,6 @@
 import { isValidElement, type ButtonHTMLAttributes, type ComponentType, type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes } from "react";
 import Link from "next/link";
 import { AlertCircle, Loader2, type LucideProps } from "lucide-react";
-import { Badge } from "@/components/Badge";
-import { floorWaitTone } from "@/lib/domain/waitTone";
 import { toneFor } from "@/lib/domain/tones";
 import { formatFigure } from "@/lib/domain/format";
 import type { Failed } from "@/lib/domain/result";
@@ -30,23 +28,6 @@ export function EmptyState({ icon, title, hint, action, compact = false }: { ico
       {hint && <p className="empty-hint">{hint}</p>}
       {action && <div className="empty-action">{action}</div>}
     </div>
-  );
-}
-
-/** On / off. */
-export function Switch({ on, onChange, disabled, label, size = "md" }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string; size?: "sm" | "md" }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!on)}
-      className={`switch ${size === "sm" ? "switch-sm" : ""} ${on ? "switch-on" : ""}`}
-    >
-      <span className="switch-knob" />
-    </button>
   );
 }
 
@@ -153,20 +134,6 @@ export function Segmented<T extends string>({ label, options, value, onChange, o
           : <button key={o.value} type="button" aria-pressed={on} disabled={disabled} onClick={() => onChange?.(o.value)} {...props}>{face}</button>;
       })}
     </Row>
-  );
-}
-
-/** One setting: what it is and what it does on the left, its control on
- *  the right (below it on a phone, or always with `stack`). */
-export function SettingRow({ title, hint, children, stack = false, align = "center" }: { title: ReactNode; hint?: ReactNode; children?: ReactNode; stack?: boolean; align?: "center" | "start" }) {
-  return (
-    <div className={`setting-row ${stack ? "setting-row-stack" : ""} ${align === "start" ? "items-start" : ""}`}>
-      <div className="min-w-0">
-        <div className="setting-title">{title}</div>
-        {hint && <div className="setting-hint">{hint}</div>}
-      </div>
-      {children !== undefined && <div className="setting-control">{children}</div>}
-    </div>
   );
 }
 
@@ -378,27 +345,4 @@ export function Kpi({ label, value, sub, hint, tone = "", children, onPress, pre
   return onPress
     ? <button type="button" className="kpi kpi-press" title={hint ?? sub} aria-pressed={pressed} onClick={onPress}>{body}</button>
     : <div className="kpi" title={hint ?? sub}>{body}</div>;
-}
-
-/** A wait in days, in short: "Today", "6 d". */
-export const waitShort = (days: number) => (days === 0 ? "Today" : `${days} d`);
-
-/** A wait in days — "Today", "6 d" — three days and more marked, a week and more standing out
- *  (floorWaitTone). The short figure is for the eye and the export; `words` say it to a screen reader and
- *  on a hover. `badge` draws it as a badge (amber, red, grey under three days) — a table's own column of
- *  waits; without it the wait is text in its status's ink, for one said inside a sentence. */
-export function WaitDays({ days, words, badge = false, zero }: { days: number; words: string; badge?: boolean; /** What no days at all reads as, where "Today" would be wrong: a screen showing an earlier day. */ zero?: string }) {
-  const tone = floorWaitTone(days);
-  const figure = (
-    <>
-      <span aria-hidden>{days === 0 && zero ? zero : waitShort(days)}</span>
-      <span className="sr-only">{words}</span>
-    </>
-  );
-  if (badge) return <Badge tone={tone === "bad" ? "danger" : tone === "warn" ? "warning" : "neutral"} title={words} className="tabnum">{figure}</Badge>;
-  return (
-    <span className={`tabnum whitespace-nowrap ${tone === "bad" ? "text-bad-fg font-bold" : tone === "warn" ? "text-warn-fg font-semibold" : ""}`} title={words}>
-      {figure}
-    </span>
-  );
 }

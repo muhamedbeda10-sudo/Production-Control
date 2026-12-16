@@ -13,7 +13,7 @@ import {
 import { factStageFlow } from "./facts";
 import { reportFor } from "./tracking";
 
-// The component flow's reads (#1109, ADR 0124): the stored facts of the days a view needs, the run of its day for the
+// The component flow's reads (#1109, ADR 0125): the stored facts of the days a view needs, the run of its day for the
 // orders (plan rank, open, due day) and the plant's settings (Routing, days off, targets), handed to the pure rules in
 // lib/tracking/componentFlow.ts. The report sources, the API tools and the morning alert read these.
 

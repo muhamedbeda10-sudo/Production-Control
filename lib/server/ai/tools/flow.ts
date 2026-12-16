@@ -8,7 +8,7 @@ import { PACE_DAYS } from "@/lib/tracking/componentFlow";
 import { guarded, json } from "./result";
 import type { ReadTool } from "./types";
 
-// The component flow (#1109, ADR 0124): per component of TR, LV and MB, where work waits between stages, the day each
+// The component flow (#1109, ADR 0125): per component of TR, LV and MB, where work waits between stages, the day each
 // open MO's component finishes at the floor's own pace, and how far those forecasts were from the real finish
 // (lib/tracking/componentFlow.ts over the stored facts).
 

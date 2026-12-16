@@ -21,6 +21,9 @@ describe("factsOf (ADR 0119)", () => {
     expect(new Set(f.papers.map((p) => p.logRow))).toEqual(new Set(dayRows));
     // a counted row is one the engine checked ✓; units only on rows placed on an MO
     for (const p of f.papers) { expect(p.counted).toBe(p.check.startsWith("✓")); if (!p.mo) expect(p.units).toBeNull(); }
-    console.log(rd, f.stages.length, f.parts.length, f.papers.length);
+    // the whole day's shift facts are the run's production figures (#1104)
+    expect(f.whole.depts.length).toBe(out.result.production.depts.length);
+    expect(f.whole.machines.reduce((n, m) => n + m.dayPcs + m.nightPcs, 0)).toBe(out.result.production.machines.reduce((n, m) => n + m.day + m.night, 0));
+    expect(f.whole.records.length).toBe(out.result.production.records.length);
   });
 });

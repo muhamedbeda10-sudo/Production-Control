@@ -1,13 +1,8 @@
 import { z } from "zod";
 import type { PartsMapChange } from "@/lib/tracking/partsMap";
-import { anyText, productLine, text } from "./common";
+import { productLine, text } from "./common";
 
 // Parts maps on Plan orders (app/tracker/partsMapActions.ts).
-
-export const partsMapBomSchema = z.object({ bom: anyText });
-
-/** Save the reviewed map: the review's moment and signature, so a map or plan changed since is refused. */
-export const savePartsMapSchema = z.object({ bom: anyText, at: z.coerce.number(), sig: anyText });
 
 /** A line's maps, and the lines of one of them (none picked: the list only). */
 export const partsMapViewSchema = z.object({ line: productLine, model: text(120).optional().transform((m) => m || null) });

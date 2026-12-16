@@ -309,7 +309,7 @@ export const REPORT_SOURCES = [
       c("units", "Units given", "num", "Units the row gave the MO by itself"), c("unitsWith", "Units with its parts", "num", "A unit made with its other part rows (each lists it: never add)"),
       c("placed", "Placed", "text", "The engine's words: the MOs and units, or why not"), c("note", "Note", "text", "Why it gave no units of its own (unit not complete yet, n not placed)"), c("rowNo", "Log row #", "int")],
   },
-  // ── the component flow (#1109, ADR 0124): each component's stages over the facts, at the floor's own pace ──
+  // ── the component flow (#1109, ADR 0125): each component's stages over the facts, at the floor's own pace ──
   {
     id: "bottlenecks", title: "Bottlenecks by component", grain: "day", takes: ["day"],
     about: "Where work waits between departments on the day, per line x component x step: units done at the stage before and not at it, over the open MOs (TR's last step: painted, not yet on the MTR), the stage's pace (units a day over the line's last 10 recorded days; a component's own target when the papers give none), the working days the queue takes at it, the last day the stage made the component and the oldest last move of the MOs waiting. worst = the component's stage that takes longest.",
@@ -344,6 +344,4 @@ export const REPORT_SOURCES = [
 ] as const satisfies readonly SourceDef[];
 
 export type SourceId = (typeof REPORT_SOURCES)[number]["id"];
-export const SOURCE_IDS = REPORT_SOURCES.map((s) => s.id) as SourceId[];
 export const sourceOf = (id: string): SourceDef | null => (REPORT_SOURCES as readonly SourceDef[]).find((s) => s.id === id) ?? null;
-export const isSourceId = (id: string): id is SourceId => sourceOf(id) !== null;

@@ -156,11 +156,6 @@ export function factoryClockHHMM(at: Date): string {
   return `${p.hour}:${p.minute}`;
 }
 
-/** Whether a day ("2026-11-20") is a Friday — the plant's weekly day off. */
-export function isFridayISO(iso: string): boolean {
-  return new Date(`${iso}T00:00:00Z`).getUTCDay() === 5;
-}
-
 /** Today as a day-only Date (UTC midnight of the FACTORY's calendar day,
  *  factoryZoneAt) — what every "today" comparison against a stored day column
  *  must use. `new Date()` alone is the UTC day, which is still yesterday

@@ -10,7 +10,7 @@
 
 import { columnResolver, columnsOf, isTotalRow, type LayoutRow } from "./sheetLayout";
 import { lookColumnOf, type SheetLook } from "./sheetLook";
-import { DEFAULT_EXCEL_LOOK as THEME } from "./reports/look";
+import { EXCEL_THEME as THEME } from "./excelTheme";
 
 /** A colour as Excel takes it (ARGB). The colours below are the app's tokens
  *  (app/globals.css), light theme — a workbook has no dark one. */

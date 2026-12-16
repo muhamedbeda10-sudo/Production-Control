@@ -37,8 +37,6 @@ export interface ReadinessInputs {
   rows: readonly Pick<MgmtRow, "status" | "reason" | "action">[];
   /** Plan lines (TX, USS, PSS, MB) with open orders and no daily target in Factory settings. */
   noTarget: readonly string[];
-  /** Where the day's orders are listed (the Dashboard's orders table on the day). */
-  ordersHref: string;
 }
 
 const list = (xs: readonly string[], n = 4) => xs.slice(0, n).join(", ") + (xs.length > n ? ` and ${xs.length - n} more` : "");
@@ -48,6 +46,8 @@ export function reportReadiness(x: ReadinessInputs): Readiness {
   const block = (source: string, count: number, what: string, href: string | null) => items.push({ level: "blocked", source, count, what, href });
   const warn = (source: string, count: number, what: string, href: string | null) => { if (count > 0) items.push({ level: "review", source, count, what, href }); };
   const day = formatDayShort(x.day), logOfDay = `/log?day=${x.day}`, shifts = `/shifts?day=${x.day}`;
+  // a delayed MO's note is typed on Log › Delays (#1006): every delayed MO is a row there, with or without its note
+  const delays = "/log/delays";
 
   // blocks: figures of another day, a figure that differs from itself
   if (x.ranDay !== x.day) block("Production papers", 1, `No production recorded on ${day}: the report is not made for another day in its place`, logOfDay);
@@ -73,8 +73,8 @@ export function reportReadiness(x: ReadinessInputs): Readiness {
     warn("MTR", mtrRows.filter((i) => i.severity !== "critical").length, `MTR rows to correct: ${list(mtrRows.filter((i) => i.severity !== "critical").map((i) => i.what))}`, "/log/mtr");
   }
   const delayed = x.rows.filter((r) => r.status === "Delayed");
-  warn("Delay notes", delayed.filter((r) => reasonOf(r) === NO_REASON).length, `Delayed MOs with no delay reason`, x.ordersHref);
-  warn("Delay notes", delayed.filter((r) => reasonOf(r) !== NO_REASON && !r.action.trim()).length, `Delayed MOs with a reason and no recovery plan`, x.ordersHref);
+  warn("Delay notes", delayed.filter((r) => reasonOf(r) === NO_REASON).length, `Delayed MOs with no delay reason`, delays);
+  warn("Delay notes", delayed.filter((r) => reasonOf(r) !== NO_REASON && !r.action.trim()).length, `Delayed MOs with a reason and no recovery plan`, delays);
   warn("Targets", x.noTarget.length, `No daily target for ${list([...x.noTarget])}: its orders' target and at-risk figures are not judged`, "/admin/library?table=targets");
   return readinessOf(items);
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { CloudDownload, FileSpreadsheet, Loader2, Upload, X, Plus, CircleAlert } from "lucide-react";
+import { FileSpreadsheet, Loader2, Upload, X, Plus, CircleAlert } from "lucide-react";
 import { api, ASSY, type Assy, type DayUnits, type DemandPreview } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { bytes, isFriday } from "@/lib/format";
@@ -34,40 +34,16 @@ export function DemandPicker({ value, onChange }: { value: string; onChange: (id
   const list = useApi("demand", api.demand);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
-  const ping = useApi("ping", api.ping);
-  const connected = !!ping.data?.connected;
-  const alone = !!ping.data && !connected;   // the upload shows once the ping says the planner works alone
-  const [taking, setTaking] = useState(false);
-  const [week, setWeek] = useState("");      // #257: blank = the newest weekly plan
   const up = async (f: File) => {
     setBusy(true);
     try { const r = await api.uploadDemand(f); list.reload(); onChange(r.id); toast(`File ${f.name} uploaded`); }
     catch (e) { toast((e as Error).message, true); }
     setBusy(false);
   };
-  // D087 the week's plan comes from Production Control. Connected to it, that is its only source (D162: the
-  // plan is imported once, on its Orders Registry); the file upload is the planner's own when it works alone.
-  const take = async () => {
-    setTaking(true);
-    try { const r = await api.demandFromMainApp(Number(week) || undefined); list.reload(); onChange(r.id); toast(r.new ? `Weekly plan taken from Production Control (${r.rows ?? 0} rows)` : "Same weekly plan as before: using it"); }
-    catch (e) { toast((e as Error).message, true); }
-    setTaking(false);
-  };
   return (
     <div className="flex flex-wrap items-end gap-3">
-      {connected && (
-        <>
-          <Field label="Week" className="w-28">
-            <input id="demand-week" type="number" inputMode="numeric" min={1} max={53} className="ctl tabnum" placeholder="Newest"
-              value={week} onChange={(e) => setWeek(e.target.value)} />
-          </Field>
-          <button type="button" className="btn btn-primary" onClick={take} disabled={taking} title="The week's plan (oven loading days, quantities and balances) as entered in Production Control">
-            {taking ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <CloudDownload size={15} aria-hidden />}Take the weekly plan from Production Control
-          </button>
-        </>
-      )}
-      {alone && <UploadButton label="Upload Excel file" onFile={up} busy={busy} />}
-      <Field label={connected ? "Or pick one taken before" : "Or pick a file uploaded before"} className="min-w-[18rem] flex-1 max-w-xl">
+      <UploadButton label="Upload Excel file" onFile={up} busy={busy} />
+      <Field label="Or pick a file uploaded before" className="min-w-[18rem] flex-1 max-w-xl">
         <select id="demand-sel" className="ctl" value={value} onChange={(e) => onChange(e.target.value)} disabled={!list.data}>
           <option value="">{list.data ? (list.data.length ? "— Select —" : "No files yet") : "Loading…"}</option>
           {(list.data ?? []).map((d) => <option key={d.id} value={d.id}>{d.name} · {d.received.replace("_", " ")} · {bytes(d.size)}{(d.copies ?? 1) > 1 ? ` · uploaded ${d.copies}×` : ""}</option>)}

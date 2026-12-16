@@ -6,7 +6,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from core.common import APP_DIR, load_config, inside
-from core import plans, runner, nesting, db, nest_settings, trash, main_app, manual_plan, free_nest, piece_times
+from core import plans, runner, nesting, db, nest_settings, trash, access_key, manual_plan, free_nest
 
 CFG = load_config()
 _TL = threading.local()
@@ -22,9 +22,8 @@ def conn():
 
 
 def db_sync():
-    """At start: the app's own files (app_runs) meet the database. The library tables are Production Control's since
-    ADR 0043 (#418): main_app.sync_library writes their files from the app, so the database neither takes them in nor
-    writes them back (an old database row must never overwrite what the app sent)."""
+    """At start: the app's own files (app_runs) meet the database. The library tables stay files (db.CSV_OWNED): the
+    database neither takes them in nor writes them back."""
     try:
         SYNC['result'] = db.sync_all(conn(), only=db.CSV_OWNED)
     except Exception as e:      # the app still works on the CSVs if the DB cannot sync
@@ -35,15 +34,7 @@ for _e, _m in (('.js', 'text/javascript'), ('.css', 'text/css'), ('.svg', 'image
                ('.woff2', 'font/woff2'), ('.txt', 'text/plain'), ('.json', 'application/json')):
     mimetypes.add_type(_m, _e)
 VERSION = '2.0'
-# The contract with Production Control (audit DEBT-23): the planner API the app calls (lib/server/plannerApi.ts). Bump it,
-# and PLANNER_API in lib/domain/plannerContract.ts with it (a test holds both equal), when a call the app makes changes
-# shape. The app reads it on /api/ping and warns its admins when the planner running beside it answers another number.
-# 2: POST /api/cut_time/pieces and the machine record's handling (#526, ADR 0068)
-# 3: GET / POST /api/plan/replan and `replan` in /api/plan/actuals (#518, ADR 0072)
-# 4: the plan methods are by_model, fit_nesting and manual only; mode, per_day and weights left /api/run/start and
-#    /api/sim/start (#464, ADR 0073)
-# 5: no nesting method is taken (`nest_method`, a Free nesting's `method`: none or the one way, a removed one is
-#    refused); a comparison's row gives `nest` = the totals of its one rough nesting (#464 part 2, ADR 0073)
+# The planner API's version, answered on /api/ping (Production Control no longer calls the planner: ADR 0110).
 API_VERSION = 5
 # the commit the server image was built from (planner/Dockerfile ARG ATC_BUILD); empty on a PC
 BUILD = (os.environ.get('ATC_BUILD') or '').strip()[:40]
@@ -214,20 +205,14 @@ class H(BaseHTTPRequestHandler):
     OPEN_PATHS = ('/api/ping', '/api/busy')   # the start / stop scripts ask these on the port itself
 
     def _locked(self):
-        """Audit H1: with Production Control connected (PLANNING_SHARED_KEY set) only a call that carries the key is
-        answered: Production Control's sign-in stands in front and adds it. Alone (no key) the planner stays open on
-        Beda's machine as before. -> True when the reply (401) is sent."""
-        if not main_app.configured():
+        """Audit H1 (core/access_key): with PLANNING_SHARED_KEY set only a call that carries the key is answered, until
+        the planner's own sign-in in front of it is verified (ADR 0110). No key: every call. -> True when the 401 is sent."""
+        if not access_key.locked():
             return False
         u = urllib.parse.urlparse(self.path)
-        if u.path in self.OPEN_PATHS or main_app.key_ok(self.headers.get('X-Planning-Key')):
+        if u.path in self.OPEN_PATHS or access_key.key_ok(self.headers.get('X-Planning-Key')):
             return False
-        if self.command in ('GET', 'HEAD') and not u.path.startswith('/api/'):
-            # a screen opened on the planner's own port (Start_App, a bookmark): the same screen through Production Control
-            where = main_app.public_url() + (BASE_PATH or '/planning') + u.path + ('?' + u.query if u.query else '')
-            self._send(302, b'', 'text/plain', {'Location': where})
-            return True
-        self._send(401, dict(error='Planning opens through Production Control (sign in there)'))
+        self._send(401, dict(error='The planner is locked: PLANNING_SHARED_KEY is set'))
         return True
 
     def do_GET(self):
@@ -244,12 +229,9 @@ class H(BaseHTTPRequestHandler):
                 # X-Forwarded-Prefix, or ATC_MAIN_APP=1), so they offer a link back to the site root
                 main = bool(os.environ.get('ATC_MAIN_APP')) or self.proxied or not self.own_prefix
                 return self._send(200, dict(app='atc-planning', version=VERSION, root=os.path.normcase(APP_DIR), main_app=main,   # root: which copy answers
-                                            connected=main_app.configured(),   # D085-D087 machines, actuals, weekly plan from Production Control
                                             api=API_VERSION, build=BUILD or None, open_folder=open_folder_here()))
             if u.path == '/api/busy':           # the stop / update scripts: end the app only when nothing runs
                 return self._send(200, runner.busy())
-            if u.path == '/api/main-app':
-                return self._send(200, main_app.status())
             if u.path == '/api/plans':
                 return self._send(200, plans.list_plans(CFG))
             if u.path == '/api/plan':
@@ -268,8 +250,6 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, free_nest.models(CFG))
             if u.path == '/api/free_nest/parts':    # #378 a model's Bodor parts of one unit, as a plan makes them
                 return self._send(200, free_nest.parts(CFG, q.get('model')))
-            if u.path == '/api/free_nest/orders':   # #392 the TR plan orders still to cut (Production Control), to pick from
-                return self._send(200, free_nest.order_list())
             if u.path == '/api/free_nest/jobs':
                 return self._send(200, free_nest.jobs())
             if u.path == '/api/free_nest/result':
@@ -303,15 +283,14 @@ class H(BaseHTTPRequestHandler):
             if u.path == '/api/plan/accept_check':       # PLN-1: would an accept go through now (Production Control's card asks first)
                 return self._send(200, runner.accept_check(CFG, q['path'], conn()))
             if u.path == '/api/plan/actuals':            # actual cut units of an accepted plan (Beda 03-12: backlog = actual)
-                # live=1 (the Actual cuts screen) reads the machines first; Production Control's own checks read only
-                return self._send(200, runner.plan_actuals(CFG, q['path'], conn(), live=q.get('live') == '1'))
+                return self._send(200, runner.plan_actuals(CFG, q['path'], conn()))
             if u.path == '/api/backlog':                # rolling carry-over: open units of released plans (Beda 03-12)
                 from core import backlog
-                live_error = runner.pull_actuals_quietly(CFG, conn=conn())     # spec #124: the machines' records, read now
+                live_error = None
                 try:        # ADR 0032: a plan still running keeps its days to come
                     fut = runner.futures(CFG, conn())
                 except (OSError, ValueError) as e_:
-                    fut, live_error = None, live_error or f'The plans still running could not be read ({e_}); their days to come show as open'
+                    fut, live_error = None, f'The plans still running could not be read ({e_}); their days to come show as open'
                 s_ = backlog.summary(conn(), fut); s_['live_error'] = live_error
                 for w_ in s_['pending']: w_['excel'] = runner.excel_of_run(CFG, w_['plan_id'])      # link to the plan's Actual cuts
                 return self._send(200, s_)
@@ -397,31 +376,21 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, runner.nest_existing(CFG, b['path'], conn(), b.get('nest_settings'), b.get('days')))
             if u.path == '/api/plan/replan':        # ADR 0072 "Re-plan from recorded production" on an accepted Fit-the-nesting plan
                 return self._send(200, runner.replan_plan(CFG, self._json()['path'], conn()))
-            if u.path == '/api/free_nest/from_orders':   # #392 the picked MOs' pieces left to cut, as free nesting lines
-                return self._send(200, free_nest.orders_lines(CFG, self._json().get('mos')))
             if u.path == '/api/free_nest/start':    # #378 nest a free list of parts (one at a time, in the background)
                 b = self._nest_body('method')
-                return self._send(200, free_nest.start(CFG, b.get('lines'), b.get('fill'), b.get('mos')))
-            if u.path == '/api/cut_time/pieces':    # #526 the laser time of pieces the cutting papers recorded (ADR 0068)
-                return self._send(200, piece_times.timed(CFG, self._json().get('rows')))
+                return self._send(200, free_nest.start(CFG, b.get('lines')))
             if u.path == '/api/plan/dxf':           # #376 the DXF files of a plan nested before the export, from its nesting files
                 return self._send(200, nesting.make_dxf(CFG, self._json()['path']))
             if u.path == '/api/backlog/resolve':    # Beda chooses on a workbook-vs-backlog conflict
                 from core import backlog
                 b = self._json()
                 return self._send(200, backlog.resolve(conn(), b['plan_id'], b['model'], b.get('so', ''), b.get('mo', ''), b['assy'], b['keep']))
-            if u.path == '/api/plan/actuals':       # actual cut units of an accepted plan, typed in: only alone
-                # spec #124: with Production Control connected the cuts are recorded on the machines there and read from
-                # it live (pull_actuals); nothing posts them. Alone (no key set) Beda enters them here.
-                if main_app.configured():
-                    return self._send(403, dict(error='Actual cuts are recorded on the machines in Production Control'))
+            if u.path == '/api/plan/actuals':       # actual cut units of an accepted plan, typed in (ADR 0110: the planner's own)
                 b = self._json()
                 return self._send(200, runner.save_actuals(CFG, b['path'], b.get('cuts') or [], conn()))
             if u.path == '/api/plan/nest_preview/draw':   # pictures for a preview made before they existed
                 b = self._json()
                 return self._send(200, runner.redraw_nest_preview(CFG, b['path']))
-            if u.path == '/api/demand/main-app':    # D087 the week's plan from Production Control as a demand file
-                return self._send(200, runner.demand_from_main_app(CFG, self._json().get('week')))   # #257 a chosen week
             if u.path == '/api/plan/accept':        # Beda accepts a released plan (nested or not, #429): its open units become backlog
                 # Idempotency-Key (Production Control, DEBT-22): the same call sent again after its answer was lost gets the
                 # first answer back (already=True) instead of 'already accepted'
@@ -497,8 +466,6 @@ def main():
     except Exception as e:
         print('Excel cleanup failed:', e)
     r = db_sync()
-    if main_app.configured() and len(main_app.key()) < 20:     # Production Control ignores a key this short and sends none
-        print('PLANNING_SHARED_KEY is under 20 characters: Production Control will not send it, so every call is refused. Use a longer key on both.')
     print(f'Database: {db.db_path()}  sync: ' + ', '.join(f'{k} {len(v)}' for k, v in r.items() if isinstance(v, (list, dict))))
     names = lambda xs: ', '.join(str(x.get('table', x)) if isinstance(x, dict) else str(x) for x in xs)
     older = [x for x in r.get('exported') or [] if x.get('csv_older')]

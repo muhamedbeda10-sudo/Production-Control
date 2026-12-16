@@ -13,7 +13,7 @@ function fact(day: string, orderKey: string, component: string, done: number[], 
 }
 const order = (rank: number) => ({ rank, open: true });
 
-describe("ADR 0124: a component's route", () => {
+describe("ADR 0125: a component's route", () => {
   it("stops at the finish step: Delivery (never recorded on LV / MB) is not part of it", () => {
     const [r] = routesOf(fact("2026-12-14", "a", "BODY", [10, 10, 10, 0], [], 10, "MB"), rules);
     expect(r.stages.map((s) => s.stage)).toEqual(["Cutting", "Welding", "Painting"]);

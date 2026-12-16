@@ -1,4 +1,4 @@
-// The flow of each component through its stages (#1109, ADR 0124, Beda 16-12): where work waits between stages (the
+// The flow of each component through its stages (#1109, ADR 0125, Beda 16-12): where work waits between stages (the
 // bottleneck), the day each open MO's component finishes at the floor's own pace (not the line target), and how far
 // those forecasts were from the day it really finished. Read over the stored facts (each recorded day's engine figures
 // per MO x component x stage, lib/tracking/facts.ts) and the run's orders (plan rank, due day); a component's stages and

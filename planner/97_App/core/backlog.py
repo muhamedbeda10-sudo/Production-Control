@@ -354,37 +354,6 @@ def _kept(r):
     return r['planned_units'] - (r.get('carried_units') or 0)
 
 
-def units_left(units):
-    """[{order, assy, complete}] -> {(order, assy): complete units}"""
-    left = {}
-    for u in units or []:
-        k = (u['order'], u['assy'])
-        left[k] = left.get(k, 0) + max(0, int(u.get('complete') or 0))
-    return left
-
-
-def live_cuts(rows, units, left=None):
-    """spec #124 decision 18: each editable row's actual cut units from the plan's machine records in Production
-    Control. units = [{order, assy, complete}] (its complete units per order -- the MO, or BOM:<model> without one --
-    and assembly, keyed as Production Control keys them). They go to the plan's rows of that order's assembly earliest
-    due first (decision 20), none past what a row still holds (_kept) -> [{model, so, mo, assy, cut}] for set_actuals.
-    left = units_left() shared by every open plan, oldest plan first (ADR 0032): what the papers cut for an order beyond
-    one plan's rows goes on to the next plan's; it is used up in place."""
-    if left is None:
-        left = units_left(units)
-    for r in rows:      # a row no cut can change any more (carried, closed by the workbook) keeps the units it was given
-        if not _editable(r):
-            k = _order_key(r)
-            left[k] = max(0, left.get(k, 0) - (r.get('cut_units') or 0))
-    out = []
-    for r in sorted(filter(_editable, rows), key=_queue):
-        k = _order_key(r)
-        cut = min(_kept(r), left.get(k, 0))
-        left[k] = left.get(k, 0) - cut
-        out.append(dict(model=r['model'], so=r['so'], mo=r['mo'], assy=r['assy'], cut=cut))
-    return out
-
-
 def merge(conn, new_demand, new_plan_id=None):
     """the new demand plus the backlog it does not already list. Returns (rows, carried_keys, in_workbook_keys).
     new_demand: dicts with model, so, mo, assy, open_units, due. TN and TC of one SO/MO go together: if the workbook
@@ -586,38 +555,6 @@ _PIECE_SQL = ('INSERT INTO open_demand_pieces (plan_id, model, so, mo, assy, par
               'VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT (plan_id, model, so, mo, assy, part_id) DO UPDATE SET '
               'qty_needed=MAX(qty_needed, excluded.qty_needed), qty_cut_ahead=qty_cut_ahead+excluded.qty_cut_ahead, '
               'cut_day=MIN(IFNULL(cut_day, excluded.cut_day), IFNULL(excluded.cut_day, cut_day))')    # one row per cut day (#429)
-
-
-def paper_pieces(conn, pieces):
-    """ADR 0071 (#463): the pieces the cutting papers recorded beyond each order's item's complete units, per part
-    (Production Control's `pieces` = [{order, assy, part, pieces}], keyed as its complete units: _order_key), put on the
-    open row whose next units they belong to: of the rows of that order's assembly with units still open, the oldest
-    plan's, earliest due first (as live_cuts shares the complete units out). Pieces of an order with no open row are
-    left out: no plan here cuts it. Not a ledger: the table is replaced by this read, and nothing is written when it is
-    the same. -> dict(rows, pieces, left_out)"""
-    first = {}
-    for r in sorted(conn.execute("SELECT * FROM open_demand WHERE status='open' AND open_units>0"), key=lambda r: (r['plan_id'],) + _queue(r)):
-        first.setdefault(_order_key(r), r)
-    want, left = {}, 0
-    for p in pieces or []:
-        part = str(p.get('part') or '').strip()
-        try: n = int(p.get('pieces') or 0)
-        except (TypeError, ValueError): n = 0
-        if n <= 0 or not part:
-            continue
-        r = first.get((str(p.get('order') or ''), str(p.get('assy') or '').upper()))
-        if r is None:
-            left += n; continue
-        k = (r['plan_id'], r['model'], r['so'], r['mo'], r['assy'], part)
-        want[k] = want.get(k, 0) + n
-    have = {tuple(r)[:6]: r[6] for r in conn.execute('SELECT plan_id, model, so, mo, assy, part_id, qty FROM open_demand_paper_pieces')}
-    if have != want:
-        ts = _now()
-        with Tx(conn):
-            conn.execute('DELETE FROM open_demand_paper_pieces')
-            conn.executemany('INSERT INTO open_demand_paper_pieces (plan_id, model, so, mo, assy, part_id, qty, read_at) VALUES (?,?,?,?,?,?,?,?)',
-                             [k + (n, ts) for k, n in sorted(want.items())])
-    return dict(rows=len(want), pieces=sum(want.values()), left_out=left)
 
 
 def cut_already(folder):
