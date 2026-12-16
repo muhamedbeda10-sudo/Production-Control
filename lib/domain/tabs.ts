@@ -56,7 +56,8 @@ export const TABS: TabDef[] = [
   // the meter boxes' Plan Tracker: the same route on ?line=MB (ADR 0026)
   { id: TRACKER_MB_TAB, label: "Plan Tracker — Meter Boxes", paths: ["/tracker"], line: "MB" },
   // Reports (was the Dashboard; the id stays for the rights already given); the old addresses are sent on in next.config.ts
-  { id: "report.production", label: "Reports", paths: ["/reports"] },
+  // the Dashboard (#960) is a report of its own entry, opened with the same right
+  { id: "report.production", label: "Dashboard and Reports", paths: ["/dashboard", "/reports"] },
   // an order or a code stage by stage (its log rows, who recorded them): a screen of its own since the audit of
   // 10-12 — an account made before keeps it (it is not in their hidden list), a new one starts with it closed
   { id: "trace", label: "Trace", paths: ["/trace"] },
@@ -164,8 +165,8 @@ export const noAccessHref = (pathname: string): string => `/no-access?from=${enc
 /** Where to send someone whose screen is off: the first one they see, in
  *  the order the menu reads; null when every one is off. */
 export function firstVisiblePath(hidden: ReadonlySet<string>): string | null {
-  // the Plan Tracker first, as the app always opened (Beda 09-12 15:29: the old app's screens and way back)
-  const order = ["tracker", TRACKER_LV_TAB, TRACKER_MB_TAB, "closeout", "shifts"];
+  // the Dashboard first (#960, Beda 16-12: today at a glance), then the Plan Tracker as the app opened before
+  const order = ["report.production", "tracker", TRACKER_LV_TAB, TRACKER_MB_TAB, "closeout", "shifts"];
   // a right with no screen of its own is never a place to land
   const pick = [...order.map((id) => TABS.find((t) => t.id === id)!), ...TABS].find((t) => !hidden.has(t.id) && t.paths.length > 0);
   if (!pick) return null;

@@ -5,12 +5,34 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - Attendance in the side strip no longer jumps to Machine stops (#963): each Shifts view names itself in its link and keeps its own last visit.
+- **Dashboard** back as a menu entry of its own, first, beside Reports (#960, Beda 16-12): today at a glance (each line against its daily target, the shift's production, the Now readings, the most late MOs and those at risk, the work that stopped, the day's machine stops, the papers missing, the last 7 days, the month's plan status), the report `dashboard` changed through the API with no release, no Excel file; the app opens on it. Reports keeps the period reports, their Excel, preview and Catalog.
+- The Log's other pages work as Recorded does (#952, Beda 16-12): Attendance, Machine stops, MTR and Data quality pick rows with a click (Ctrl / Shift for more), a right click opens the menu over the rows picked (Machine stops: Resolve, Edit, Delete several together; Data quality: correct it, open its MO; MTR: open its MO on Trace), a sticky Total and the picked rows' sum; a double click edits a stop, opens an issue's fix, edits a Closing row; no row buttons left (Machine stops' Edit / Delete, Closing's ⋯). Log › Recorded: the paper open beside the rows shows its attendance (edited on Attendance with a double click) and its extra work above the rows.
 - The table that fills the window (the Log, every list page) measures again when a block above it grows or shrinks (a strip wrapping while a paper is docked, a tab switched, the paper closed): it ran short of the window's foot until a refresh.
+
+## 2026-12-16 midday 2, Riyadh (dev `b275645`: the Excel file's own sheets, index, print, period cells, protection, variants and name #948, the Reports catalog + Excel preview #953)
+
+Deploy notes: no migration, no figure changed (report definitions read new optional keys; a new Reports › Catalog view).
+
 - Reports: a **Catalog** (Reports › Catalog, #953, Beda 16-12): a card per report with its purpose, who it is for and how it is used (Follow on screen / Send as Excel / both: the definition's `about`, `audience`, `kind`, set through the API with no release), its pages, variants and last change, with Open, Preview Excel and Download. **Excel preview** before a download (a report's Preview button, `/reports/<slug>/excel`): the file is made once for the filters on screen, shown sheet by sheet with the day's Report readiness, and its Download hands back those very bytes (kept a day under `uploads/reports`). Beda sends the files himself: no sending from the app.
 - Reports: the Excel file's own way, set per report through the API with no release (#948, Beda 16-12): each page's sheet named, ordered, coloured, frozen, or written on another page's sheet; an index sheet linking every sheet and a link back on each; the print (paper, way round, fit, header / footer with the title, date and page numbers; the print area); From / To cells on the index that every figure over a period's papers follows; the sheets locked with chosen cells open (the Data sheet's values, the search box, the period cells); variants of one report (a management summary, a detailed one), each its own pages (`?variant=`, a schedule may name one); the file's name by a pattern (Production_report_15-12-2026.xlsx).
-- Log › Recorded: a Parts # whose map name holds the part's code at each step ("402-… (blank) / 401-… (pressed)") shows only the code of the row's stage: the blank on a cutting row, the pressed part after (display only).
+
+## 2026-12-16 midday, Riyadh (dev `11610b9`: rows added on the Log as in Excel #941, Parts # name by stage #951)
+
+Deploy notes: no migration, no figure changed (rows typed on the Log go through the API's paper intake).
+
 - Log › Recorded: rows added as in Excel (#941): an empty row at the table's foot (Enter adds the next, Ctrl + Enter reviews), a row duplicated (Ctrl + D or the right-click menu, every field but the Qty) and rows pasted from Excel; reviewed like a paper from the API (duplicate flags ticked one by one, the MOs that move) and saved into the paper open beside them; a row with a BoM and no MO goes to the MO whose turn it is. The typing rows and the Fix popup load on first use (ADR 0118).
+- Log › Recorded: a Parts # whose map name holds the part's code at each step ("402-… (blank) / 401-… (pressed)") shows only the code of the row's stage: the blank on a cutting row, the pressed part after (display only).
+
+## 2026-12-16 late morning 2, Riyadh (dev `e2b2b76`: Reports screen-only / Excel-only parts, #943)
+
+Deploy notes: no migration, no figure changed (report definitions read a new optional key `show`).
+
 - Reports: a page, a section, a block or a table column can show on the screen only or in the Excel file only (`show: "screen" | "excel"`, #943, Beda 16-12), so the screen and the file can hold a different content and layout, set through the API with no release; `run_report` takes `output` to show either.
+
+## 2026-12-16 late morning, Riyadh (dev `46004f3`: the Log's keys work again, #931 follow-up)
+
+Deploy notes: no migration, no figure changed (one screen helper).
+
 - Log › Recorded: the keys (↑ ↓ ← → E Delete Ctrl+Z N R) work again: a dropdown closed on the page (always kept in it, hidden) was read as one open, so every key was left to it (#931 follow-up).
 
 ## 2026-12-16 morning, 11:03 Riyadh (master `82cb21e`, dev `2178fe8`: the Log worked as in Excel #931, Reports' text format #900)

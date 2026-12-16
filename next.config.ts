@@ -90,7 +90,8 @@ const nextConfig: NextConfig = {
       // the two Data quality pages one (ADR 0113: no page kept only to send on): a bookmark opens where it went
       { source: "/dashboard/management", destination: "/reports/production?page=delayed", permanent: false },
       { source: "/dashboard/reports", destination: "/reports/production", permanent: false },
-      { source: "/dashboard/:path*", destination: "/reports", permanent: false },
+      // /dashboard itself is the Dashboard again (#960): only the old addresses under it go on
+      { source: "/dashboard/:path+", destination: "/dashboard", permanent: false },
       { source: "/report/:path*", destination: "/reports", permanent: false },
       { source: "/tracker/assembly", destination: "/tracker", permanent: false },
       { source: "/tracker/quality", destination: "/log/quality", permanent: false },
