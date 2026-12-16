@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 afternoon 10, Riyadh (dev `db4a9ec`: dated targets #1011)
+## 2026-12-16 afternoon 10, Riyadh (master `4c22a00`, dev `db4a9ec`: dated targets #1011)
 
 Deploy notes: one migration (`20270112200000_dated_targets`: new table `Target`, the four line targets copied undated, `LineTarget` dropped), VPS snapshot taken before the merge. No figure changed.
 
