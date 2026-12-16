@@ -13,12 +13,12 @@ import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { ShiftsWorkspace, type WorkspaceTab } from "@/components/ShiftsWorkspace";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { ShiftsLineFilter } from "@/components/ShiftsLineFilter";
-import { ShiftDaysStrip } from "@/components/ShiftDaysStrip";
-import { shiftCoverage } from "@/lib/domain/shiftCoverage";
 import { addDaysISO, DAY_PRESETS, slicerMin } from "@/lib/domain/dateSlicer";
 import { parseRosterFilter, rosterDepts } from "@/lib/domain/roster";
 import { ROSTER_DEPT_LINE } from "@/lib/domain/shifts";
-import { attOfDay, attSourceKey, attSourcesOf, engineShifts } from "@/lib/server/tracking";
+import { attOfDay, attRowsOfDay, attSourceKey, attSourcesOf, engineShifts, recordingPapersOf } from "@/lib/server/tracking";
+import { AttendanceLog } from "@/components/AttendanceLog";
+import { userCan } from "@/lib/server/access";
 import { PaperPanel } from "@/components/PaperPanel";
 import type { DeptSources } from "@/lib/domain/attSources";
 import { canTypeAtt } from "@/lib/server/attTyping";
@@ -28,7 +28,6 @@ import { noProductionOf } from "@/lib/server/zeroPapers";
 import Link from "next/link";
 import { ATT_ROSTER } from "@/lib/tracking/oldTracker";
 import { SHIFT_START, dayBefore, factoryNow, shiftDay, shiftStarted, type FactoryNow, type ShiftName } from "@/lib/tracking/intake";
-import { EngineAttendance } from "@/components/EngineAttendance";
 
 export const metadata = { title: "Shifts — ATC" };
 export const dynamic = "force-dynamic";
@@ -54,10 +53,11 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   const rec = sp.rec === "day" ? "Day" : sp.rec === "night" ? "Night" : null; // typing one shift's attendance
   // attendance is the tracking engine's count (Beda 09-12): from Record papers or typed here (18:01, both). When the
   // engine cannot give the day the page says so: no fallback form (the old one saved into a table nothing reads).
-  const [shiftHours, history, downtime, att, typed, attSrc] = await Promise.all([
+  const [shiftHours, history, downtime, att, typed, attSrc, attRows] = await Promise.all([
     getShiftHours(), getShiftHistory(depts), getDowntimeDay(day), engineAttendanceOf(day),
     attOfDay(day).catch(() => null), // its departments decide the Type buttons; cheap (no engine run)
     attSourcesOf(day), // the papers each department shift's attendance came from (#914)
+    attRowsOfDay(day), // Log › Attendance: the rows as recorded, one per paper's row (#977)
   ]);
   const { eng, error: engError } = att;
   const lines = new Set(depts.map((d) => ROSTER_DEPT_LINE[d]));
@@ -79,28 +79,28 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
     : null;
   const scopedDowntime = { ...downtime, rows: downtime.rows.filter((r) => depts.some((d) => d === r.dept)), machines: downtime.machines.filter((m) => depts.some((d) => d === m.dept)) };
   const editableDepts = ROSTER_DEPTS.filter((d) => hasPerm(me, shiftPermKey(d)));
-  // the last 30 days at a glance: the departments of the engine's attendance list with people, in the line or
-  // section on screen, against the ones that recorded each day
-  const staffedDepts = depts.filter((d) => engGroups.some((g) => g.rows.some((r) => ATT_ROSTER[r.dept.toLowerCase()] === d && r.total > 0)));
-  // the days each department recorded: typed (history) and from the papers (the engine)
-  const recordedByDay = new Map(history.map((h) => [h.dateISO, new Set(h.depts)]));
-  for (const [iso, ds] of eng?.days ?? []) recordedByDay.set(iso, new Set([...(recordedByDay.get(iso) ?? []), ...ds]));
-  const coverage = shiftCoverage({ todayISO: today, days: 30, expected: staffedDepts, recordedByDay });
+  // the days that hold attendance (the day picker's marks): typed (history) and from the papers (the engine)
+  const recordedByDay = new Set([...history.map((h) => h.dateISO), ...(eng?.days.keys() ?? [])]);
+  // the Log is rows only (Beda 16-12, #977): the day's attendance rows of the line or section on screen, and what the
+  // paper panel opens for them and for the stops
+  const inScope = (dept: string) => { const d = ATT_ROSTER[dept.trim().toLowerCase()]; return !d || depts.includes(d); };
+  const dayAtt = attRows.filter((a) => inScope(a.dept));
+  const papers = await recordingPapersOf([...dayAtt.map((a) => a.recording), ...downtime.rows.map((r) => r.recording ?? null)]);
 
   return (
     <div className="space-y-3">
       <RememberLastVisit storageKey="shifts:last" view={view} />
       {/* the open view's own heading: the stops are not the attendance (LIVE-7) */}
       <PageHead title="Shifts" sub={view === "downtime" ? "Machine stops of the day — which machine, how long and why" : "Attendance by department — man-power, present, absent, overtime"} />
+      <PaperPanel papers={papers} className="space-y-3">
       <ShiftsWorkspace
-        top={<ShiftDaysStrip days={coverage} dayISO={day} />}
         bar={
           <ShiftsLineFilter
             filter={filter}
             period={
               <UrlDateSlicer
                 inline encoding="day" mode="day" from={day} to={day} min={slicerMin([], today, addDaysISO(today, -60), day)} max={today} today={today}
-                label="Day" presets={DAY_PRESETS} marks={[...recordedByDay.keys()]}
+                label="Day" presets={DAY_PRESETS} marks={[...recordedByDay]}
               />
             }
           />
@@ -109,7 +109,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
         view={view}
         attendance={
           /* the forms are keyed on the day (and shift) so a draft starts fresh on every navigation; a paper opens beside them (#914) */
-          <PaperPanel papers={attSrc.papers} className="space-y-4">
+          <div className="space-y-4">
             {engError
               ? <p className="alert alert-bad" role="alert">{engError}</p>
               : engGroups.length === 0
@@ -120,14 +120,15 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
                       <Link className="underline" href={`/shifts?${new URLSearchParams({ day: dayBefore(day), ...(sp.sec ? { sec: sp.sec } : {}), rec: rec.toLowerCase() })}`} scroll={false}>Type the {rec.toLowerCase()} of {dayBefore(day)}</Link>
                     </p>
                 : rec && typed && canType
-                  ? <AttendanceTyping key={`${day}|${rec}`} at={typed.at} groups={engGroups} dayISO={day} shift={rec} hrs={shiftHours} editable={typable}
+                  ? <AttendanceTyping key={`${day}|${rec}`} at={typed.at} groups={engGroups} dayISO={day} shift={rec} hrs={shiftHours} editable={rec ? typable.filter((d) => !(attSrc.sources[attSourceKey(rec, d)] ?? []).some((x) => x.recording !== null)) : typable}
                       prefill={Object.fromEntries(engGroups.flatMap((g) => g.rows).flatMap((r) => { const f = typed.rows[`${rec.toLowerCase()}|${r.dept.trim().toLowerCase()}`]; return f ? [[r.dept, f]] : []; }))} sources={sources} />
-                  : <EngineAttendance groups={engGroups} hrs={shiftHours} sources={sources} />}
+                  : <AttendanceLog rows={dayAtt} hrs={shiftHours} canFix={userCan(me, "papers.fix")} empty="No attendance recorded on this day." />}
             {!engError && rec && noProd && <NoProductionTicks key={`${day}|${rec}`} dayISO={day} shift={rec} rows={noProd} editable={noProd.filter((r) => canTypeAtt(me, r.dept)).map((r) => r.dept)} />}
-          </PaperPanel>
+          </div>
         }
         downtime={<ShiftDowntime key={`${day}:${filter}`} data={scopedDowntime} editableDepts={editableDepts.filter((d) => depts.includes(d))} />}
       />
+      </PaperPanel>
     </div>
   );
 }

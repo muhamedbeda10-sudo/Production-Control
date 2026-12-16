@@ -3,25 +3,24 @@
 import { useMemo, useState } from "react";
 import { FilterBar, IconToggle, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
-import { Kpi, KpiStrip, Segmented } from "@/components/primitives";
+import { Segmented } from "@/components/primitives";
 import { ColTh, EmptyRow, MoreRows, SheetButton, TableEmpty, TableFrame, useRowLimit, useSheet } from "@/components/DataTable";
 import { Badge } from "@/components/Badge";
-import { CircleSlash, ExternalLink, GitFork, History, Scale, Truck } from "lucide-react";
+import { CircleSlash, ExternalLink, History, Truck } from "lucide-react";
 import { PickFoot, useRowPick } from "@/components/RowPick";
 import type { MenuEntry } from "@/components/ContextMenu";
 import { traceHref } from "@/lib/domain/links";
 import { sumOf } from "@/lib/domain/rowPick";
 import { formatDate, formatDateTime, formatFigure, formatQty } from "@/lib/domain/format";
 import { PERIOD_PRESETS, formatPeriod } from "@/lib/domain/dateSlicer";
+import { mtrStatusWord } from "@/lib/tracking/mtrReconcile";
 import type { SheetCols } from "@/lib/domain/sheet";
-import { mtrCounted, mtrRunFrom, type MtrEntry } from "@/lib/tracking/mtrView";
+import { mtrRunFrom, type MtrEntry } from "@/lib/tracking/mtrView";
 import type { MtrRunView } from "@/lib/server/tracking";
-import { mtrStatusSplit as statusSplitOf, mtrStatusWord, type DoneOnlyDiff, type MtrAllocRow, type MtrBalance, type MtrStatusSplit } from "@/lib/tracking/mtrReconcile";
-
-type Recon = { cutoff: string; alloc: MtrAllocRow[]; balance: MtrBalance; status: MtrStatusSplit; doneOnly: DoneOnlyDiff[] } | null;
 
 // The MTR page (Beda 12-12, #456): the MTR rows of a period as the hourly sync stored them (ADR 0008), the gone ones
-// marked (kept, counted nowhere), and the sync's last runs. Shows only: the engine counts the rows (Delivered on the
+// marked (kept, counted nowhere), and the sync's last runs; rows only (Beda 16-12, #977: the allocation and the
+// reconciliation are summaries, read in the reports, source mtrAlloc). Shows only: the engine counts the rows (Delivered on the
 // Plan Tracker, Supplied to Area 2 on the Dashboard, the report's MTR tab).
 
 export const COLS: SheetCols<MtrEntry> = {
@@ -42,11 +41,6 @@ export const RUN_COLS: SheetCols<MtrRunView> = {
   at: (r) => r.at, result: (r) => r.result, from: (r) => mtrRunFrom(r), read: (r) => r.read, added: (r) => r.added, changed: (r) => r.changed,
   gone: (r) => r.gone, badQty: (r) => r.badQty, noDate: (r) => r.datesSkipped,
 };
-export const ALLOC_COLS: SheetCols<MtrAllocRow> = {
-  soi: (r) => `${r.soi} · ${r.component}`, counted: (r) => r.counted, byModel: (r) => r.byModel, pool: (r) => r.pool, excess: (r) => r.excess,
-  orders: (r) => (r.noOrder ? "No order" : r.dests.map((d) => d.mo).join(" ")), review: (r) => r.review.length,
-};
-const NO_ALLOC: MtrAllocRow[] = [];
 
 function RunResult({ r }: { r: MtrRunView }) {
   const tone = r.result === "ok" ? "success" : r.result === "unchanged" ? "neutral" : "danger";
@@ -65,10 +59,8 @@ function SyncState({ last, readAt }: { last: MtrRunView | undefined; readAt: str
   );
 }
 
-export function MtrRowsView({ rows, runs, recon, readAt, from, to, today, month, min, max, days }: {
+export function MtrRowsView({ rows, runs, readAt, from, to, today, month, min, max, days }: {
   rows: MtrEntry[];
-  /** The engine's allocation and balance of the supply at its cutoff (brief phase 6); null when not worked out. */
-  recon: Recon;
   runs: MtrRunView[];
   readAt: string | null;
   from: string;
@@ -79,7 +71,7 @@ export function MtrRowsView({ rows, runs, recon, readAt, from, to, today, month,
   max: string;
   days: string[];
 }) {
-  const [view, setView] = useState<"rows" | "alloc" | "recon" | "runs">("rows");
+  const [view, setView] = useState<"rows" | "runs">("rows");
   const [q, setQ] = useSavedFilter("mtr.q");
   const [gone, setGone] = useSavedToggle("mtr.gone");
   const needle = q.trim().toLowerCase();
@@ -106,9 +98,8 @@ export function MtrRowsView({ rows, runs, recon, readAt, from, to, today, month,
       </>
     );
   };
-  const [goneCount, pieces] = useMemo(() => [rows.filter((r) => r.gone).length, mtrCounted(rows)], [rows]);
+  const goneCount = useMemo(() => rows.filter((r) => r.gone).length, [rows]);
   const period = formatPeriod(from, to);
-  const split = useMemo(() => statusSplitOf(rows), [rows]);
   const last = runs[0];
   const runSheet = useSheet(runs, RUN_COLS, "mtr.runs");
 
@@ -125,20 +116,11 @@ export function MtrRowsView({ rows, runs, recon, readAt, from, to, today, month,
       </FilterBar>
       <Segmented tabs label="Show" value={view} onChange={setView} options={[
         { value: "rows", label: "MTR rows", icon: <Truck size={15} aria-hidden />, word: "Rows", count: rows.length },
-        { value: "alloc", label: "Allocation: where the engine put each project's supply", icon: <GitFork size={15} aria-hidden />, word: "Allocation", count: recon?.alloc.length },
-        { value: "recon", label: "Reconciliation: the supply at the cutoff in parts that add up", icon: <Scale size={15} aria-hidden />, word: "Reconciliation" },
         { value: "runs", label: "Sync runs: the hourly pulls from the sheet", icon: <History size={15} aria-hidden />, word: "Sync runs", count: runs.length },
       ]} />
 
-      <KpiStrip label={`MTR · ${period}`}>
-        <Kpi label="MTR rows" value={formatFigure(rows.length - goneCount)} hint="The sheet's rows in the period, the gone ones left out" />
-        <Kpi label="Pieces on the rows" value={formatQty(pieces)} hint="SF01 → PF01: the rows' quantities added up (the figures count them per order on the Dashboard)" />
-        {split && <Kpi label="Dispatched (Ready)" value={formatQty(split.ready)} hint="Ready = left our area; counted as delivered by us. Pieces on Ready rows in the period" />}
-        {split && <Kpi label="Received (Done)" value={formatQty(split.done)} hint="Done = received at the other end. Pieces on Done rows in the period; Ready not yet Done = awaiting receipt" />}
-        <Kpi label="Gone from the sheet" value={formatFigure(goneCount)} hint="Kept in the app, not counted" tone={goneCount ? "text-warn-fg" : ""} />
-      </KpiStrip>
 
-      {view === "alloc" ? <AllocView recon={recon} /> : view === "recon" ? <ReconView recon={recon} /> : view === "rows" ? (
+      {view === "rows" ? (
         <>
           <TableFrame card sheet={sheet}>
             <table className="erp-table grid-lines w-full border-collapse log-table">
@@ -213,93 +195,3 @@ export function MtrRowsView({ rows, runs, recon, readAt, from, to, today, month,
   );
 }
 
-const fig = (n: number) => formatQty(n);
-
-/** Where the engine put each project's component supply (its RULE 3 fill): the orders, by model or the project pool. */
-function AllocView({ recon }: { recon: Recon }) {
-  const sheet = useSheet(recon?.alloc ?? NO_ALLOC, ALLOC_COLS, "mtr.alloc");
-  const limit = useRowLimit(sheet.rows);
-  if (!recon) return <TableEmpty framed title="The allocation could not be worked out" hint="No production inputs yet." />;
-  return (
-    <>
-    <TableFrame card sheet={sheet}>
-      <table className="erp-table grid-lines w-full border-collapse log-table">
-        <caption className="sr-only">Where the MTR supply went, through {formatDate(recon.cutoff)}</caption>
-        <thead>
-          <tr>
-            <ColTh col="soi" name="SOI · component" />
-            <ColTh col="counted" name="Supplied" title="MTR pieces counted through the cutoff" />
-            <ColTh col="byModel" name="By model" className="max-sm:hidden" title="Lines whose MSN names a BoM of the project" />
-            <ColTh col="pool" name="Project pool" className="max-sm:hidden" title="Lines matching no BoM of the project: filled into its MOs in plan order" />
-            <ColTh col="orders" name="Orders (supplied / needed)" />
-            <ColTh col="excess" name="Excess" title="What no MO of the plan needs" />
-            <ColTh col="review" name="Fallback lines" className="max-sm:hidden" title="Lines read by a fallback: one character away from a BoM, or no model match" />
-          </tr>
-        </thead>
-        <tbody>
-          {recon.alloc.length === 0 && <EmptyRow span={7}><TableEmpty title="No MTR supply counted yet" /></EmptyRow>}
-          {limit.shown.map((r) => (
-            <tr key={`${r.soi}|${r.component}`}>
-              <td className="log-wrap"><span className="log-code">{r.soi}</span> · {r.component}</td>
-              <td className="tabnum font-bold">{fig(r.counted)}</td>
-              <td className="tabnum max-sm:hidden">{fig(r.byModel)}</td>
-              <td className="tabnum max-sm:hidden">{fig(r.pool)}</td>
-              <td className="log-wrap text-xs">{r.noOrder ? <Badge tone="warning" title="No TR order of the plan has this project and component: counted, placed on nothing">No order</Badge>
-                : r.dests.map((d) => `${d.mo || "—"} ${fig(d.supplied)} / ${fig(d.need)}`).join(" · ")}</td>
-              <td className={`tabnum ${r.excess ? "text-warn-fg font-bold" : ""}`}>{fig(r.excess)}</td>
-              <td className="max-sm:hidden text-xs log-wrap">{r.review.length ? r.review.slice(0, 3).map((v) => `${formatDate(v.day)} ${v.mtr || "—"} MSN ${v.msn || "—"} ${v.flag === "typo" ? "≈" : "→"} ${v.bom || "pool"}`).join(" · ") + (r.review.length > 3 ? ` +${r.review.length - 3}` : "") : "—"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </TableFrame>
-    <MoreRows limit={limit} noun="project components" />
-    </>
-  );
-}
-
-/** The supply at the cutoff in parts that add up, Ready against Done, and the Done-only comparison (information). */
-function ReconView({ recon }: { recon: Recon }) {
-  if (!recon) return <TableEmpty framed title="The balance could not be worked out" hint="No production inputs yet." />;
-  const b = recon.balance, s = recon.status;
-  return (
-    <div className="space-y-3">
-      <KpiStrip label={`MTR balance · through ${formatDate(recon.cutoff)}`}>
-        <Kpi label="On the rows" value={fig(b.onRows)} hint="Pieces on the sheet's live rows dated through the cutoff" />
-        <Kpi label="Product not mapped" value={fig(b.unmapped)} hint="No Planning library MTR item maps the product to a component: counted nowhere" tone={b.unmapped ? "text-warn-fg" : ""} />
-        <Kpi label="Accessories" value={fig(b.accessory)} hint="Items marked Accessory on MTR items: no plan component, counted on nothing" />
-        <Kpi label="Counted" value={fig(b.counted)} hint="On the rows less not mapped, accessories and the pairs' other boxes (an HV + an LV cable box = one Cable Box)" />
-        <Kpi label="Allocated to orders" value={fig(b.allocated)} />
-        <Kpi label="Excess" value={fig(b.excess)} hint="More than the project's MOs need" tone={b.excess ? "text-warn-fg" : ""} />
-        <Kpi label="No order" value={fig(b.noOrder)} hint="A project + component no TR order of the plan has" tone={b.noOrder ? "text-warn-fg" : ""} />
-        <Kpi label="Unexplained" value={fig(b.unexplained)} hint="Counted − allocated − excess − no order: 0 when the fill holds" tone={b.unexplained ? "text-bad-fg" : ""} />
-      </KpiStrip>
-      <p className="text-xs text-muted text-center">
-        {fig(b.onRows)} on the rows = {fig(b.unmapped)} not mapped + {fig(b.accessory)} accessories + {fig(b.paired)} in pairs + {fig(b.counted)} counted; {fig(b.counted)} counted = {fig(b.allocated)} allocated + {fig(b.excess)} excess + {fig(b.noOrder)} no order + {fig(b.unexplained)} unexplained.
-        {b.textQty || b.noDate ? ` Not on the rows at all: ${b.textQty} rows with a quantity that is not a number, ${b.noDate} with a date that is not a day.` : ""}
-      </p>
-      <KpiStrip label="Ready against Done · every stored row">
-        <Kpi label="Dispatched (Ready)" value={fig(s.ready)} hint={`${s.readyRows} rows: left our area, not yet received`} />
-        <Kpi label="Received (Done)" value={fig(s.done)} hint={`${s.doneRows} rows: received at the other end`} />
-        {s.otherRows > 0 && <Kpi label="Other status" value={fig(s.other)} hint={`${s.otherRows} rows`} />}
-        <Kpi label="MOs changed if only Done counted" value={formatFigure(recon.doneOnly.length)} hint="Information only: any MTR line still counts as delivered by us" />
-      </KpiStrip>
-      {b.unmappedItems.length > 0 && (
-        <p className="text-xs text-muted text-center">Not mapped: {b.unmappedItems.slice(0, 8).map((u) => `${u.item} ${fig(u.qty)}`).join(" · ")}{b.unmappedItems.length > 8 ? ` +${b.unmappedItems.length - 8}` : ""}. Map them on Planning library › Factory settings › MTR items.</p>
-      )}
-      {recon.doneOnly.length > 0 && (
-        <TableFrame card enlarge={false}>
-          <table className="erp-table grid-lines w-full border-collapse log-table">
-            <caption className="bg-surface-2 px-3 py-2 text-left font-bold">If only Done rows counted (information: the count stays any MTR line)</caption>
-            <thead><tr><th scope="col">MO</th><th scope="col">Delivered now</th><th scope="col">Done only</th><th scope="col">Difference</th></tr></thead>
-            <tbody>
-              {recon.doneOnly.slice(0, 50).map((d) => (
-                <tr key={d.mo}><td className="log-code">{d.mo}</td><td className="tabnum">{fig(d.delivered)}</td><td className="tabnum">{fig(d.doneOnly)}</td><td className="tabnum text-warn-fg">{d.diff}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </TableFrame>
-      )}
-    </div>
-  );
-}

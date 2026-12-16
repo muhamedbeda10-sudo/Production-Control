@@ -1,5 +1,5 @@
 import { guardTab } from "@/lib/server/auth";
-import { mtrPageView, mtrReconcileView } from "@/lib/server/tracking";
+import { mtrPageView } from "@/lib/server/tracking";
 import { PageHead } from "@/components/ui";
 import { MtrRowsView } from "@/components/MtrRowsView";
 import { PERIOD_PRESETS, periodFromAddress, slicerMax, slicerMin } from "@/lib/domain/dateSlicer";
@@ -17,11 +17,11 @@ export default async function MtrPage({ searchParams }: { searchParams: Promise<
   const today = factoryDayISO(new Date());
   // the last 30 days unless a period is in the address
   const { from, to, fallback: month } = periodFromAddress(sp, "last30", today);
-  const [view, recon] = await Promise.all([timed("mtr", () => mtrPageView(from, to)), timed("mtr-recon", () => mtrReconcileView().catch(() => null))]);
+  const view = await timed("mtr", () => mtrPageView(from, to));
   return (
     <div className="space-y-3">
-      <PageHead title="MTR deliveries" sub="The MTR sheet's rows as the hourly sync takes them, where the supply went, its balance and the sync's runs" />
-      <MtrRowsView rows={view.rows} runs={view.runs} recon={recon} readAt={view.readAt} from={from} to={to} today={today} month={month}
+      <PageHead title="MTR deliveries" sub="The MTR sheet's rows as the hourly sync takes them, and the sync's runs" />
+      <MtrRowsView rows={view.rows} runs={view.runs} readAt={view.readAt} from={from} to={to} today={today} month={month}
         min={slicerMin(PERIOD_PRESETS, today, view.days[0], from)} max={slicerMax(today, view.days.at(-1), to)} days={view.days} />
     </div>
   );
