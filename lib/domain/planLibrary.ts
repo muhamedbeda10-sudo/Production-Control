@@ -1,7 +1,7 @@
 // The planning library's tables (ADR 0043, #418): the gaps the BoMs still have (the temporary parts maps among them),
 // kept in the app's database. The models and their cut parts left the app 15-12 (#848: the parts maps are the one
 // parts list; the cutting planner keeps its own copy, ADR 0110). Beside them the factory's settings the engine reads (ADR 0083, #629: once the sheet's Lists
-// tab): departments and the papers they send, the machines (the one list, ADR 0114), line targets, components, MTR items, paper BoM
+// tab): departments and the papers they send, the machines (the one list, ADR 0114), dated targets (ADR 0123), components, MTR items, paper BoM
 // corrections, routing (#762). One editor, review and Change history for both groups (`groupOf`).
 // Each table is described once here: its columns in order, the field each is kept in, and how a cell reads and is
 // written. The checks and the screen read these specs.
