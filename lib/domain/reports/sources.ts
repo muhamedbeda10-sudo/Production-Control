@@ -173,7 +173,8 @@ export const REPORT_SOURCES = [
       c("component", "Component"), c("stage", "Stage"), c("stageShort", "Stage (short)", "text", "CUT, BEND, PRESS, WELD, PAINT, DLV"), c("plan", "Stage plan", "int"), c("done", "Done", "int"), c("left", "Left", "int"),
       c("progress", "Progress", "pct", "Done ÷ stage plan", { op: "div", of: ["done", "plan"] }), c("nextUnit", "Next unit", "int"), c("missing", "Parts missing", "int", "Key parts holding the next unit back"),
       c("madeDay", "Made · day", "int", "What the day shift added on the day (empty when the night shift is picked)"), c("madeNight", "Made · night", "int", "What the night shift added (empty when the day shift is picked)"),
-      c("today", "Made on the day", "int", "Day + night (the shift picked)", { op: "sum", of: ["madeDay", "madeNight"] })],
+      c("today", "Made on the day", "int", "Day + night (the shift picked)", { op: "sum", of: ["madeDay", "madeNight"] }),
+      c("doneOf", "Done / plan", "text", "the stage's units done of its plan, e.g. 6/18"), c("stuckAt", "Waiting at", "text", "the component's first stage with units left, and how many")],
   },
   {
     id: "moParts", title: "MO parts", grain: "day", takes: ["day", "planMonth"],

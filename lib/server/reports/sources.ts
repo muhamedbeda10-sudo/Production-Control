@@ -341,17 +341,23 @@ async function moStages(a: SourceArgs): Promise<Row[]> {
   const orders = new Map((run?.rep.out.result?.orders ?? []).map((o) => [String(o.key), o]));
   return (await moBlocks(a)).flatMap(({ b, line }) => {
     const o = orders.get(b.key);
-    return b.components.flatMap((c) => c.stages.map((st) => {
-      // the day's additions of the shift picked (the other shift's empty)
-      const madeDay = a.shift === "night" ? null : st.madeDay || null, madeNight = a.shift === "day" ? null : st.madeNight || null;
-      return {
-        line, lineName: line ? lineName(line) : null, month: b.month, mo: b.mo, soi: b.soi || null, fg: b.fgBom, bom: b.bom || null, status: b.status, planned: b.plannedQty,
-        orderDone: typeof o?.done === "number" ? o.done : null, achievement: typeof o?.achievement === "number" ? o.achievement : null,
-        component: c.component, stage: st.stage || "All stages", stageShort: st.stage ? STAGE_SHORT[st.stage] ?? st.stage : "ALL", plan: st.plan, done: st.done, left: st.left, progress: st.plan > 0 ? st.done / st.plan : null,
-        nextUnit: st.nextUnit, missing: st.parts.filter((x) => x.missing).length || null,
-        madeDay, madeNight, today: (madeDay ?? 0) + (madeNight ?? 0) || null,
-      };
-    }));
+    return b.components.flatMap((c) => {
+      // where the component waits (#1064, Beda 16-12): its first stage, in order, with units still left
+      const at = c.stages.find((st) => st.stage && st.left > 0);
+      const stuckAt = at ? `${at.stage} (${at.left} left)` : null;
+      return c.stages.map((st) => {
+        // the day's additions of the shift picked (the other shift's empty)
+        const madeDay = a.shift === "night" ? null : st.madeDay || null, madeNight = a.shift === "day" ? null : st.madeNight || null;
+        return {
+          line, lineName: line ? lineName(line) : null, month: b.month, mo: b.mo, soi: b.soi || null, fg: b.fgBom, bom: b.bom || null, status: b.status, planned: b.plannedQty,
+          orderDone: typeof o?.done === "number" ? o.done : null, achievement: typeof o?.achievement === "number" ? o.achievement : null,
+          component: c.component, stage: st.stage || "All stages", stageShort: st.stage ? STAGE_SHORT[st.stage] ?? st.stage : "ALL", plan: st.plan, done: st.done, left: st.left, progress: st.plan > 0 ? st.done / st.plan : null,
+          nextUnit: st.nextUnit, missing: st.parts.filter((x) => x.missing).length || null,
+          madeDay, madeNight, today: (madeDay ?? 0) + (madeNight ?? 0) || null,
+          doneOf: st.plan ? `${st.done}/${st.plan}` : null, stuckAt,
+        };
+      });
+    });
   });
 }
 
