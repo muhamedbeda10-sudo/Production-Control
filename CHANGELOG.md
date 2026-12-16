@@ -3,6 +3,7 @@
 What reached production (`master`), newest first. Each merge of `dev` into `master` moves the **Unreleased** items into a dated section with its commit; the PRs, issues and ADRs say more. Older history: `git log`.
 
 ## Unreleased (on `dev`)
+- Reports (#1123, Beda 16-12): a wide report table scrolls sideways inside its card (it was cut at the screen edge) and its first column stays pinned.
 - Production report Machine Logs (#1121, Beda 16-12): source `machineLog` gets `station` (stage · machine) and its `item` drops the drawing codes, so the page reads a group per machine and a row per item.
 
 - `get_production_report` (the API, Hermes) reads the shift's figures from the facts (#1118, follow-up of #1104): no engine run per shift any more; the plan to date and the Delayed MOs from the whole day's run. Its machines and departments now come as named rows (stage, machine, line, FG / BOM, MO, component, parts, day, night, total; line, dept, component, made, units, pieces, target, achieved) and the attendance as a list per department; under one shift the machines' title names that shift's pieces only. Every figure equal before / after on the 09-12 fixture (3 days x 3 shifts x 4 kinds of reader); screen lock re-taken for the tool's shape only. No migration.

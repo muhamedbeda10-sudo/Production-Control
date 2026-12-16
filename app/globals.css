@@ -1983,6 +1983,12 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 main table.report-table { --th-bg: var(--brand-light); --th-fg: var(--brand-ink); --th-rule: var(--brand); }
 main table.report-table thead tr:last-child th { border-bottom: 2px solid var(--brand); }
 main table.report-table tbody tr.report-total > td { background: var(--brand-light); color: var(--brand-ink); border-top: 2px solid var(--brand); }
+/* #1123, Beda 16-12: a wide report table scrolls sideways inside its card (its block may not grow past the section: min-w-0 on
+   the section's grid) and its first column stays pinned, so a row is always known */
+main table.report-table :is(th, td):first-child { position: sticky; left: 0; z-index: 2; background-color: var(--surface); box-shadow: inset -1px 0 0 var(--border); }
+main table.report-table thead th:first-child { z-index: 12; background-color: var(--th-bg); }
+main table.report-table thead tr.report-group-head th:first-child { background: var(--surface-2); }
+main table.report-table tbody tr.report-total > td:first-child { background: var(--brand-light); }
 /* #828: heads grouped over columns, a sort on every head, rows under heads that fold, tiles' change, tabs in a section */
 .report-group-head th { background: var(--surface-2); color: var(--brand-ink); font-weight: 700; border-bottom: 2px solid var(--brand); }
 .report-group-head th:empty { border-bottom-color: transparent; }
