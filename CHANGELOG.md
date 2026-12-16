@@ -4,11 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 afternoon 7, Riyadh (dev `2e2b134`: Requests #998)
+- Drawing in the Excel file (#999, Beda 16-12): a report definition can draw Excel's own shapes and text boxes (banners, KPI cards, buttons that open a sheet, arrows), give a column its own fill / font / border, colour a column's Top / Bottom N, add a Trend column of Excel sparklines to a pivot and size a chart; all by the API, no release. Charts now also land on a sheet whose name holds an apostrophe.
+
+## 2026-12-16 afternoon 7, Riyadh (master `6dc1325`, dev `2e2b134`: Requests #998)
 
 Deploy notes: one migration (`20270112190000_requests`: a new table `Request`, nothing dropped). No figure changed.
 
-- Drawing in the Excel file (#999, Beda 16-12): a report definition can draw Excel's own shapes and text boxes (banners, KPI cards, buttons that open a sheet, arrows), give a column its own fill / font / border, colour a column's Top / Bottom N, add a Trend column of Excel sparklines to a pivot and size a chart; all by the API, no release. Charts now also land on a sheet whose name holds an apostrophe.
 - Requests (#998, Beda 16-12): a new screen, `/requests` (sidebar after Log), for what management asks of Beda: one row per request (from, received, subject, ask, kind, priority, due, status, lines, the numbers it names, answer, the email's screenshots / words opened beside the row). Each number (SOI, MO, FG …) shows its orders on the plans now (done, left, status, due, expected, the delay note's reason and recovery plan, all three lines) and a draft reply in English is written from them, for Beda to copy and send. Added and changed through the API (`get_requests`, card `propose_request`), status / due / answer on the screen; in the 07:00 alerts when due; report source `requests`.
 
 ## 2026-12-16 afternoon 6, Riyadh (master `44943a8`, dev `e2aa6c0`: attendance per paper and the Log as plain rows #977, no Dashboard #993, #996)
