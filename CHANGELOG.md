@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- The Dashboard and the Production report's first page open at once after a change of the data (#976): the trend's made per line and the delivery KPIs' finished per MO come from one run of each past day (they ran the same day twice), made in the background right after every change, newest days first. No figure changed.
+
 ## 2026-12-16 afternoon, Riyadh (master `5c9c3ee`, dev `54aee14`: machine stops shown with their paper on the Log #969, Reports' Excel preview removed #966)
 
 Deploy notes: one migration (`20270112160000_stop_recording`: MachineDowntime gains `recordingId`, add-only, back-filled for the stops already recorded), VPS snapshot taken before the merge. No figure changed.

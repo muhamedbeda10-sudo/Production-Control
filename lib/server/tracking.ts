@@ -481,7 +481,7 @@ async function loadInputs(meta: { rd: number | null; shift: string; mtrError: bo
 // The inputs in force and the engine's result for a few report days + shifts (a run takes about half a second), kept
 // in memory until the inputs change (TrackMeta.importedAt): reading 20,000 input rows again per screen is the slow part.
 // A load or a run already under way is shared by the requests that arrive meanwhile.
-type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean; made?: Map<number, Promise<Partial<Record<ProductLine, number>>>> };
+type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean; facts?: Map<number, Promise<DayFacts>> };
 /** The Plan Tracker's run, as engineTracker keeps it. */
 /** An order's status and due day as the engine reads them (by its plan key, as the Parts window's blocks carry it). */
 export type TrackerRun = { dashboard: DashLineView[]; tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; checks: LogCheck[]; parts: readonly OrderParts[]; dues: ReadonlyMap<string, OrderDue>; pmap: Grid; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
@@ -578,6 +578,7 @@ export async function warmTracking(): Promise<void> {
   const held = await inputsInForce().catch(() => null), rd = held?.days[0];
   if (!held || rd === undefined) return;
   const out = await runOf(held, { rd, shift: WHOLE_DAY }).out.catch(() => null);
+  warmDayFacts(held);
   const failed = out?.result.checks.filter((c) => !c.ok) ?? [];
   if (failed.length) console.error(`tracking ${isoOf(rd)}: ${failed.length} of the engine's consistency checks failed: ${failed.map((c) => `${c.name} (${c.what})`).join("; ")}`);
 }
@@ -811,21 +812,64 @@ function whatIfRun(held: Held, change: string, inp: () => TrackInputs): Promise<
   return out;
 }
 
-/** Each line's units made on recorded day `rd`, whole day (the Dashboard's made on the day): only these three figures
- *  are kept per inputs, and the day's run is read from the cache when it is there, else made once and not kept, so the
- *  Dashboard's last 7 days (#782) never push the screens' runs out of it. Null for a day with no production row. */
+/** What a past day's own run gives the figures read day by day: each line's units made on the day (the Dashboard's
+ *  trend, #782) and each TR MO component's finished units, painted or delivered, whichever is more (the delivery KPIs'
+ *  oven days, as the weekly sheet's delay rule reads it, #628). One run of the day per inputs serves both, and only
+ *  these few figures are kept (a run is about 7 MB); the day's run is read from the screens' cache when it is there,
+ *  else made once and not kept, so the trend never pushes the screens' runs out (#976). */
+type DayFacts = { made: Partial<Record<ProductLine, number>>; finished: Map<string, number> };
+
+function factsOfRun(o: TrackOutput, rd: number): DayFacts {
+  const finished = new Map<string, number>();
+  for (const b of orderPartsOf(o)) {
+    if (b.line !== "TX") continue;
+    for (const c of b.components) {
+      const fin = c.stages.filter((x) => x.stage === "Delivery" || x.stage === "Painting");
+      const k = receivedKey(rd, b.mo, c.component);
+      if (fin.length && !finished.has(k)) finished.set(k, Math.max(...fin.map((x) => x.done)));
+    }
+  }
+  return { made: Object.fromEntries(dashView(o, null).lines.map((l) => [screenLineOf(l.key), l.madeToday])), finished };
+}
+
+function dayFacts(held: Held, rd: number): Promise<DayFacts> {
+  const facts = (held.facts ??= new Map());
+  let got = facts.get(rd);
+  if (!got) {
+    const out = held.runs.get(`${rd}|${WHOLE_DAY}`)
+      ?? new Promise<void>((r) => setImmediate(r)).then(() => timed("engine-day", async () => ENG.computeAll({ ...held.inp, rd, shift: WHOLE_DAY })));
+    got = out.then((o) => factsOfRun(o, rd));
+    facts.set(rd, got);
+    got.catch(() => facts.delete(rd));
+  }
+  return got;
+}
+
+/** Each line's units made on recorded day `rd`, whole day (the Dashboard's made on the day). Null for a day with no
+ *  production row. */
 export async function madeOnRecordedDay(rd: number): Promise<Partial<Record<ProductLine, number>> | null> {
   const held = await inputsInForce();
   if (!held?.days.includes(rd)) return null;
-  const made = (held.made ??= new Map());
-  let got = made.get(rd);
-  if (!got) {
-    const out = held.runs.get(`${rd}|${WHOLE_DAY}`) ?? timed("engine-trend", () => Promise.resolve().then(() => ENG.computeAll({ ...held.inp, rd, shift: WHOLE_DAY })));
-    got = out.then((o) => Object.fromEntries(dashView(o, null).lines.map((l) => [screenLineOf(l.key), l.madeToday])));
-    made.set(rd, got);
-    got.catch(() => made.delete(rd));
-  }
-  return got;
+  return (await dayFacts(held, rd)).made;
+}
+
+/** The past days the Dashboard reads a run each of, made one after another in the background after every change of
+ *  the inputs (and at the server's start), so it opens on them made (#976): the last 7 days of the newest recorded day
+ *  (its trend), the delivery KPIs' oven days of the month, then the rest of the month to date (the Production report's
+ *  month-to-date chart). A newer change of the inputs stops the chain; a screen asking a day meanwhile shares its run. */
+function warmDayFacts(held: Held, now = new Date()) {
+  const newest = held.days[0], todayISO = factoryDayISO(now), today = serialOf(todayISO), monthStart = serialOf(`${todayISO.slice(0, 7)}-01`);
+  if (newest === undefined || today === null || monthStart === null) return;
+  const ownMonth = serialOf(`${isoOf(newest).slice(0, 7)}-01`) ?? newest;
+  const week = held.days.filter((d) => d > newest - 7);
+  const due = dueDays(weekDueLines(weeklyPlanLines(held.inp.weekly)), monthStart, today).slice().reverse();
+  const month = held.days.filter((d) => d >= ownMonth);
+  const days = [...new Set([...week, ...due, ...month])].filter((d) => !held.facts?.has(d));
+  const next = (i: number) => {
+    if (S.cache !== held || i >= days.length) return;
+    void dayFacts(held, days[i]).catch(() => {}).finally(() => setTimeout(() => next(i + 1), WARM_GAP_MS));
+  };
+  setTimeout(() => next(0), WARM_GAP_MS);
 }
 
 /** The recorded days, newest first (serials), without a run of the engine; null when no inputs were taken yet. */
@@ -934,36 +978,11 @@ export async function engineNotSupplied(now = new Date()): Promise<NotSupplied |
   return notSuppliedOf(await runOf(held, { rd: today, shift: WHOLE_DAY }).out);
 }
 
-/** What each TR MO's components had finished by each oven day: painted or delivered (the MTR fill), whichever is more, as
- *  the weekly sheet's delay rule reads it, on a run as of that day, one run per day, kept with the inputs (a new paper or MTR row makes new runs). Runs straight on the engine,
- *  one after another with a pause between, not through the screens' cache, so they never push the screens' runs out. */
-const receivedByDay = new WeakMap<Held, Map<string, Promise<Map<string, number>>>>();
-function receivedOf(held: Held, days: readonly number[]): Promise<Map<string, number>> {
-  const key = days.join(","), kept = receivedByDay.get(held) ?? new Map<string, Promise<Map<string, number>>>();
-  receivedByDay.set(held, kept);
-  let got = kept.get(key);
-  if (!got) {
-    got = (async () => {
-      const out = new Map<string, number>();
-      for (const d of days) {
-        await new Promise<void>((r) => setImmediate(r));
-        const run = await timed("engine-due", async () => ENG.computeAll({ ...held.inp, rd: d, shift: WHOLE_DAY }));
-        for (const o of orderPartsOf(run)) {
-          if (o.line !== "TX") continue;
-          for (const c of o.components) {
-            // the weekly sheet's own "made": painted or delivered, whichever is more (the engine's weekly delay rule)
-            const fin = c.stages.filter((x) => x.stage === "Delivery" || x.stage === "Painting");
-            const k = receivedKey(d, o.mo, c.component);
-            if (fin.length && !out.has(k)) out.set(k, Math.max(...fin.map((x) => x.done)));
-          }
-        }
-      }
-      return out;
-    })();
-    got.catch(() => kept.delete(key));
-    kept.set(key, got);
-  }
-  return got;
+/** What each TR MO's components had finished by each oven day (`receivedKey`), from each day's own run (`dayFacts`). */
+async function receivedOf(held: Held, days: readonly number[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (const d of days) for (const [k, v] of (await dayFacts(held, d)).finished) out.set(k, v);
+  return out;
 }
 
 /** The Executive overview's four readings per line (brief phase 5): on-time internal delivery by quantity over the
