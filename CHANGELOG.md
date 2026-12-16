@@ -8,6 +8,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Reports `moStages`: `doneOf` (a stage's units done / plan) and `stuckAt` (the component's first stage with units left) for the Delayed MOs page's where-each-MO-waits grid (#1064, Beda 16-12).
 - Reports `machineLog`: `partNames` (the Parts # by their names on the parts map, as the Log names them) and `item` (component · parts) so Machine Logs show what each machine made by name (#1061, Beda 16-12).
 - Reports `bomParts`: a part's pieces in whole units = units made x pieces a unit (up to the pieces done) and the rest left over, also for the parts that do not make the unit; the missing-for-next-unit words in whole pieces (#1051).
+
 ## 2026-12-16 afternoon 18, Riyadh (master `33d5e9f`, dev `1d51608`: Map gaps the one list of BoMs with no parts map #1054)
 
 Deploy notes: no migration. No figure changed.
