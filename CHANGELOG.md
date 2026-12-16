@@ -4,7 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-- Dated targets (#1011, ADR 0123, Beda 16-12): Factory settings › Targets (was Line targets) holds a target a day for a line, or narrower (a stage, a component, a machine), valid from a day to a day; each day is judged by the target valid on it, the most specific winning. The Daily Report's department cells use a component's own target at its stage, the KPIs sum each working day's own target, the 7-day trend judges each day by its own, machine output shows the machine's target and pieces a day vs it, and the new report source `targets` lists the history (in force / ended / future). Set by the API (`propose_library_change`, table `targets`), no release. Deploy notes: one migration (`20270112200000_dated_targets`: new table `Target`, the line targets copied undated, `LineTarget` dropped): take the backup before the merge. No figure changed.
+## 2026-12-16 afternoon 10, Riyadh (dev `db4a9ec`: dated targets #1011)
+
+Deploy notes: one migration (`20270112200000_dated_targets`: new table `Target`, the four line targets copied undated, `LineTarget` dropped), VPS snapshot taken before the merge. No figure changed.
+
+- Dated targets (#1011, ADR 0123, Beda 16-12): Factory settings › Targets (was Line targets) holds a target a day for a line, or narrower (a stage, a component, a machine), valid from a day to a day; each day is judged by the target valid on it, the most specific winning. The Daily Report's department cells use a component's own target at its stage, the KPIs sum each working day's own target, the 7-day trend judges each day by its own, machine output shows the machine's target and pieces a day vs it, and the new report source `targets` lists the history (in force / ended / future). Set by the API (`propose_library_change`, table `targets`), no release.
 
 ## 2026-12-16 afternoon 9, Riyadh (master `8f16e37`, dev `8c7389b`: one Log #1003)
 
