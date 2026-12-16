@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Log › Recorded: the Papers list above the rows is gone (Beda 16-12, #918): a paper opens from its row's "Recorded from" beside the rows; a paper's rows are voided one by one (no "Void all"). No figure changed.
 - Reports: source `planLines` gains what the day (the shift picked) added to each part at each stage (`madeDay`, `madeNight`, `today`), so the Production report's MO Items reads like the old file's TODAY · DONE TO DATE in the plan's own part and stage order (#900 follow-up).
 
 - Every table's columns widen and narrow as in Excel (#908, Beda 16-12): drag a head's right edge, double-click it (or the head's menu "Fit column width") to fit the column to its content, "Reset column widths" puts them back; a resized table keeps each column at its width with the text that does not fit cut with "…" (whole on hover), kept on the account per table (`tables:width:`, `lib/domain/columnWidths.ts`, `components/columnWidthEngine.ts`). Log › Recorded's Parts # no longer takes a 10rem floor.

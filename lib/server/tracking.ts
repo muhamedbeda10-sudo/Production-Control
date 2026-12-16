@@ -1133,7 +1133,7 @@ const LOG_ROW_SELECT = { id: true, rowNo: true, cells: true, origin: true, recor
 /** The Log page: a day's production rows (with the MO the engine placed each on), attendance rows and "No production"
  *  ticks (Zero Papers, #335), the papers of their recordings, and the days that hold a row (newest first). The newest
  *  recorded day when none is asked; a period (`day` to `toDay`, #455) lists every day of it, newest first. */
-export async function logView(day: string | null, toDay: string | null = day, output?: string): Promise<{ counted?: Record<number, number>; at: number; from: string; to: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; extra: LogEntry[]; files: Record<number, RecordedFile[]>; texts: Record<number, string>; live: Record<number, number[]> } | null> {
+export async function logView(day: string | null, toDay: string | null = day, output?: string): Promise<{ counted?: Record<number, number>; at: number; from: string; to: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; extra: LogEntry[]; files: Record<number, RecordedFile[]>; texts: Record<number, string> } | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const [rows, attRows, zeroRows, extraRows, out] = await Promise.all([
@@ -1173,11 +1173,7 @@ export async function logView(day: string | null, toDay: string | null = day, ou
   const files: Record<number, RecordedFile[]> = Object.fromEntries(kept.map((r) => [r.id, r.files as unknown as RecordedFile[]]));
   // the words each paper's rows were read from (#673), shown in the Log's paper viewer
   const texts: Record<number, string> = Object.fromEntries(kept.filter((r) => r.text?.trim()).map((r) => [r.id, r.text!]));
-  // each of the day's papers' rows still counted, on every day it holds (one paper may hold a night that began the day before)
-  const live: Record<number, number[]> = {};
-  const ofDay = new Set(recs);
-  for (const e of [...all, ...allAtt, ...allExtra]) if (e.recording !== null && ofDay.has(e.recording) && !e.voided) (live[e.recording] ??= []).push(e.id);
-  return { at: held.at, from, to, days, entries, att, zero, extra, files, texts, live, counted };
+  return { at: held.at, from, to, days, entries, att, zero, extra, files, texts, counted };
 }
 
 /** The papers of a day (#673): each recording that holds a live row of the day, with who recorded it and when, the words
