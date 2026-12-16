@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon 15, Riyadh (dev `0478910`: Requests' short replies, BoM numbers #1037)
+
+Deploy notes: no migration. No figure changed.
+
+- Requests' draft replies short, as a manager reads them (#1037, Beda 16-12): the open and late orders one line each (MO number, left, late or due, expected, reason) under the number that names them, at most 12 then counted; the numbers all done in one line, the numbers on no plan in one line. A BoM number (44003E19M14) now names its MOs on every plan and the reply says, per BoM, what is left and what each component is still short and when.
+
 ## 2026-12-16 afternoon 14, Riyadh (dev `83a3aa1`: the Log, a paper's empty tab and the tables to the foot #1034)
 
 Deploy notes: no migration. No figure changed.
@@ -17,7 +23,6 @@ Deploy notes: one migration, an added nullable column `MachineDowntime.shift` (e
 - The Log, every tab worked as Production (#1034, Beda 16-12): a paper open shows only its rows (Production, Attendance, Stops; the Total row's Show all gives every row back); the tables reach the window's foot; Production has no Paper or Counted? column (a row the figures do not count is greyed with a red edge, its hover says why); Attendance's heads sort, filter and size, a figure double-clicked changes in its cell, rows typed at the foot (New row, Enter, Ctrl + D, a paste from Excel) join the open paper; Stops are added (New row) and edited (double click) in their own row, no form above the table.
 - Machine stops with no clock time (#1034, rule #1031): a stop is its hours and shift when the paper gives no time (`MachineDowntime.shift`, one migration: an added column); the API's `propose_machine_stop` takes `hours` + `shift` with no `start`, new cards `propose_stop_fix` and `propose_stop_delete`, `get_machine_stops` gives the shift.
 - Every page's first load ~10 kB lighter: the error pages carry only their message, not the table kit (#1034).
-- Requests' draft replies short, as a manager reads them (#1037, Beda 16-12): the open and late orders one line each (MO number, left, late or due, expected, reason) under the number that names them, at most 12 then counted; the numbers all done in one line, the numbers on no plan in one line. A BoM number (44003E19M14) now names its MOs on every plan and the reply says, per BoM, what is left and what each component is still short and when.
 - Rule (#1031, Beda 16-12): a machine stop read from a paper with no clock time gets no time window, only its hours and reason; CLAUDE.md **How work is done**.
 
 ## 2026-12-16 afternoon 12, Riyadh (master `9d6600b`, dev `e0940c7`: Requests one line a request #1023, #1026)
