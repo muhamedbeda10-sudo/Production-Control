@@ -53,7 +53,7 @@ export const libraryRows = (spec: LibTableSpec, where: object = {}): Promise<Lib
 export interface LibraryRowView {
   key: string; version: string; cells: string[];
   /** The row's kept files (a form's PDF and Excel copy), opened from the screen; absent: the table keeps none. */
-  files?: { label: string; url: string; name: string }[];
+  files?: { label: string; url: string; name: string; size: number }[];
 }
 export interface LibraryView {
   table: LibTableId;
@@ -88,12 +88,16 @@ export async function libraryView(table: LibTableId, model: string | null, gap?:
 }
 
 /** A row's kept files (a form's PDF and Excel copy in the papers' store), as the screen opens them. */
-function filesOf(spec: LibTableSpec, r: LibRow): { files?: { label: string; url: string; name: string }[] } {
+function filesOf(spec: LibTableSpec, r: LibRow): { files?: { label: string; url: string; name: string; size: number }[] } {
   if (!spec.files) return {};
+  // named by the row (a form's name and rev, the rev's date left off) rather than the stored file's hash (Beda 16-12)
+  const base = (spec.fileName ?? []).map((f) => String(r[f] ?? "").split(" · ")[0].trim()).filter(Boolean).join(" ").replace(/[\\/:*?"<>|]+/g, "-");
   return {
     files: spec.files.flatMap(({ field, label }) => {
-      const f = r[field] as { url?: string; name?: string } | null;
-      return f?.url ? [{ label, url: f.url, name: f.name ?? label }] : [];
+      const f = r[field] as { url?: string; name?: string; size?: number } | null;
+      if (!f?.url) return [];
+      const ext = /\.[a-z0-9]+$/i.exec(f.url)?.[0] ?? "";
+      return [{ label, url: f.url, name: base ? `${base}${ext}` : (f.name ?? label), size: f.size ?? 0 }];
     }),
   };
 }

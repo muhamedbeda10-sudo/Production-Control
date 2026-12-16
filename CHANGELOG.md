@@ -4,7 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 afternoon 21, Riyadh (dev `55a4ac1`: Machine Logs charts upright, names wrapped #1072)
+## 2026-12-16 afternoon 22, Riyadh (dev `82e202b`: Setup › Forms opened inside the app #1076)
+
+Deploy notes: no migration. No figure changed. After the deploy: the forms' Excel copies uploaded again (the app's sheet viewer reads them).
+
+- Setup › Forms (#1076, Beda 16-12): the list is Form | Line | Rev | Files; a click opens the form in the panel beside it (as the Log's papers): its Content (codes, read only), Details, then its PDF and Excel inside the app, downloaded under the form's name ("MB painting rev 3.xlsx"). Library spec keys `shown`, `content`, `fileName`. A form changes by asking Claude, who makes it again (no in-app editing). The forms' Excel copies were re-made so the app's sheet viewer reads them.
+
+## 2026-12-16 afternoon 21, Riyadh (master `7461413`, dev `55a4ac1`: Machine Logs charts upright, names wrapped #1072)
 
 Deploy notes: no migration. No figure changed.
 
