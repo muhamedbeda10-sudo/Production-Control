@@ -17,6 +17,11 @@ export type Format = (typeof FORMATS)[number];
 export const TONES = ["pct", "sign", "bad", "ok", "warn", "muted", "status", "level"] as const;
 export type Tone = (typeof TONES)[number];
 
+/** Where a page, a section, a block or a table's column shows (#943): the screen only (and its print, the PDF) or the
+ *  Excel file only; both when none. Two blocks, one each, give the screen and the file a different content or layout. */
+export const OUTPUTS = ["screen", "excel"] as const;
+export type Output = (typeof OUTPUTS)[number];
+
 /** The filters a report may offer, each in the address. */
 export const FILTER_KINDS = ["day", "period", "shift", "planMonth", "line", "field"] as const;
 export type FilterKind = (typeof FILTER_KINDS)[number];
@@ -75,8 +80,10 @@ export interface ColumnSpec {
   hint?: string;
   /** A small bar under a share (a pct column). */
   meter?: boolean;
-  /** Left out of the Excel file (a link-only column). */
+  /** Left out of the Excel file (a link-only column); the same as `show: "screen"`. */
   screenOnly?: boolean;
+  /** Where it shows (#943): the screen or the Excel file only. */
+  show?: Output;
   /** A heading over this column and the next ones of the same group (the Plan Tracker's stage over its parts). */
   group?: string;
   /** How its cells are coloured beyond its tone (#828): judged by the runner, drawn by the screen and Excel's own
@@ -217,7 +224,7 @@ export interface TreeBlock { kind: "tree"; id?: string; title?: string; query: Q
   /** How many levels show open at first (1: the first level's children shown). */
   open?: number; empty?: string; tab?: string }
 
-export type Block = TableBlock | TilesBlock | CardsBlock | MetersBlock | ChartBlock | NotesBlock | TextBlock | TreeBlock | SearchBlock;
+export type Block = (TableBlock | TilesBlock | CardsBlock | MetersBlock | ChartBlock | NotesBlock | TextBlock | TreeBlock | SearchBlock) & { show?: Output };
 export const BLOCK_KINDS = ["table", "tiles", "cards", "meters", "chart", "notes", "text", "tree", "search"] as const;
 export type BlockKind = Block["kind"];
 
@@ -228,8 +235,9 @@ export interface SectionSpec { id?: string; title?: string; note?: string; span?
   frame?: boolean;
   /** A colour bar before its heading (screen and Excel). */
   accent?: Accent;
+  show?: Output;
   blocks: Block[] }
-export interface PageSpec { id: string; title: string; sections: SectionSpec[] }
+export interface PageSpec { id: string; title: string; show?: Output; sections: SectionSpec[] }
 
 /** A report's look (#823): the Excel file's font, sizes, colours and row heights; every key optional over the defaults
  *  (lib/domain/reports/look.ts). Colours are RRGGBB. */

@@ -6,6 +6,7 @@ import { formatDate } from "@/lib/domain/format";
 import { LINE_LABEL } from "@/lib/domain/lines";
 import { audited } from "@/lib/server/audited";
 import { getReport } from "./store";
+import { specFor } from "@/lib/domain/reports/output";
 import { ctxOf, pageView, reportArgs, type ReportArgs } from "./view";
 import { reportWorkbookOf } from "./excel";
 import { XLSX_TYPE } from "@/lib/excel/workbook";
@@ -41,7 +42,7 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
   const report = await getReport(slug);
   if (!report) return { ok: false, status: 404, error: `No report "${slug}".` };
   if (!report.spec) return { ok: false, status: 409, error: `${report.title} cannot be made: ${report.errors.slice(0, 3).join(" · ")}` };
-  const spec = report.spec, args = await reportArgs(spec, sp, now);
+  const spec = specFor(report.spec, "excel"), args = await reportArgs(spec, sp, now);
   if (!args) return { ok: false, status: 404, error: "No production data yet." };
   if (args.missingDay) return { ok: false, status: 404, error: `No production recorded on ${formatDate(args.missingDay)}.` };
   const period = spec.filters.some((f) => f.kind === "period");
