@@ -4,13 +4,19 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 afternoon 4, Riyadh (dev `72f8961`: one engine run per recorded day after a change #982)
+## 2026-12-16 afternoon 5, Riyadh (dev `db8ff45`: the new-version card clear of the side strip #984)
+
+Deploy notes: no migration, the app only. No figure changed.
+
+- The "new version of the app" card no longer hides under the side strip (#984): the bottom-left card starts after the strip.
+
+## 2026-12-16 afternoon 4, Riyadh (master `4fc2a19`, dev `72f8961`: one engine run per recorded day after a change #982)
 
 Deploy notes: no migration, the app only. No figure changed.
 
 - One engine run per recorded day after a change (#982): the facts' pass (2 s after the writes settle) also fills the Dashboard's day figures (made per line, finished per TR MO) from the run it flattens; the Dashboard's own warm-up runs only the oven days with no paper.
 
-## 2026-12-16 afternoon 3, Riyadh (dev `e256389`: the Dashboard and the Reports fast after a change of the data #976)
+## 2026-12-16 afternoon 3, Riyadh (master `d9de4a3`, dev `e256389`: the Dashboard and the Reports fast after a change of the data #976)
 
 Deploy notes: no migration, the app only. No figure changed.
 
