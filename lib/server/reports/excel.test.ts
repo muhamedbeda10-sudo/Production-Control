@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
-import { tableView } from "@/lib/domain/reports/run";
+import { blockViews, tableView } from "@/lib/domain/reports/run";
 
 // #883: the report's Excel file keeps its totals and derived figures as formulas, so a figure changed in the file carries.
 
@@ -64,3 +64,35 @@ describe("#883 the report's Excel figures as formulas", () => {
     expect(all.find((c) => c.a === `D${r0}`)).toEqual({ a: `D${r0}`, f: `HYPERLINK("https://atc.test/tracker?line=TR",IF(OR(B${r0}="",C${r0}=""),"",B${r0}-C${r0}))`, v: -12 });
   });
 });
+
+describe("#999 drawing in the Excel file", () => {
+  it("writes a column's own look, a top rule, a pivot's Trend sparklines and a drawing's shapes with their texts and link", async () => {
+    const t = tableView({ kind: "table", query: { source: "lines" }, columns: [{ field: "lineName", xl: { fill: "#FFEEAA", bold: true, align: "center", border: "medium", borderColor: "brand" } },
+      { field: "madeOnDay", rules: [{ kind: "top", n: 1, accent: "ok" }] }, { field: "target" }] }, rows, ctx, "t");
+    const p = tableView({ kind: "table", query: { source: "lines" }, columns: [{ field: "line" }], pivot: { rows: ["line"], cols: "lineName", value: "madeOnDay", spark: { kind: "column", color: "#123456" } } }, rows, ctx, "p");
+    const [d] = blockViews({ kind: "drawing", query: { source: "lines" }, rows: 4, items: [
+      { shape: "roundRect", at: { col: 0, row: 0, cols: 3, rows: 3 }, text: "{lineName}\n{madeOnDay} made", fill: "ok", shadow: true, go: "main" },
+      { shape: "textBox", at: { col: 3, row: 0, cols: 4, rows: 1 }, text: "Note", color: "#9C2006" }] }, () => rows, ctx, "d");
+    expect(d).toMatchObject({ kind: "drawing", items: [{ text: "Transformers\n18 made" }, { text: "Note" }] });
+    const bytes = await reportWorkbookOf({ title: "Production", slug: "production", scope: "14 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-15T10:00:00Z"), by: null,
+      pages: [{ id: "main", title: "Summary", sections: [{ views: [d, t, p], failed: [] }] }] });
+    const zip = await JSZip.loadAsync(bytes);
+    const sheet = await zip.file("xl/worksheets/sheet1.xml")!.async("string");
+    expect(sheet).toContain('type="top10"');
+    expect(sheet).toMatch(/<x14:sparklineGroup type="column"[^>]*><x14:colorSeries rgb="FF123456"\/>/);
+    expect(sheet.indexOf("<drawing ")).toBeLessThan(sheet.indexOf("<extLst>"));
+    const drawing = await zip.file("xl/drawings/drawing1.xml")!.async("string");
+    expect(drawing).toContain("<a:t>Transformers</a:t>");
+    expect(drawing).toContain('txBox="1"');
+    expect(await zip.file("xl/drawings/_rels/drawing1.xml.rels")!.async("string")).toContain("Target=\"#'Summary'!A1\"");
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(bytes) as unknown as ExcelJS.Buffer);
+    const all = cells(wb.worksheets[0]);
+    const tr = all.find((c) => c.v === "Transformers")!;
+    const x = wb.worksheets[0].getCell(tr.a);
+    expect((x.fill as ExcelJS.FillPattern).fgColor?.argb).toBe("FFFFEEAA");
+    expect(x.border.top?.style).toBe("medium");
+    expect(all.some((c) => c.v === "Trend")).toBe(true);
+  });
+});
+
