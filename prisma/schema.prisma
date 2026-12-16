@@ -812,6 +812,8 @@ model Request {
   refs       String[]  @default([])
   // the answer given, or the note of what was done
   answer     String    @default("")
+  // the reply Claude prepared through the API when Beda asked for one (#1037); the app writes none
+  reply      String    @default("")
   // the email's words, when sent as text
   sourceText String    @default("")
   // the email's screenshots kept with the papers' store: [{ name, url, size, sha256 }]

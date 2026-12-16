@@ -5,8 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - Log › Stops: a stop typed or edited in one plain grid row as Production (Beda 16-12): columns Shift · Machine · Centre · Start · End · Hours · Why · By, one cell each (the Why cell holds its note), no buttons: Enter saves, Escape cancels, a missing field named above the table; Hours from Start and End, or typed with the Shift when the paper has no clock time; an End before the Start is the next day.
-
-- Requests' draft replies short, as a manager reads them (#1037, Beda 16-12): the open and late orders one line each (MO number, left, late or due, expected, reason) under the number that names them, at most 12 then counted; the numbers all done in one line, the numbers on no plan in one line. A BoM number (44003E19M14) now names its MOs on every plan and the reply says, per BoM, what is left and what each component is still short and when.
+- Requests: the app writes no reply any more (#1043, #1037, Beda 16-12): when Beda asks, Claude prepares the reply from the API's figures and keeps it on the request (`propose_request` `reply`, one migration: an added column `Request.reply`); the request's Reply page shows it (Copy) only when there is one. A BoM number (44003E19M14) now names its MOs on every plan, and `get_requests` gives an open order's BoM and each component's whole sets made.
 
 ## 2026-12-16 afternoon 14, Riyadh (master `0a2f3e0`, dev `83a3aa1`: the Log, a paper's empty tab and the tables to the foot #1034)
 
