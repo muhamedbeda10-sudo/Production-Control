@@ -49,10 +49,6 @@ export function isWorkerSection(x: string): x is WorkerSection {
   return WORKER_SECTIONS.some((s) => s.code === x);
 }
 
-export function sectionLabel(code: string): string {
-  return WORKER_SECTIONS.find((s) => s.code === code)?.label ?? code;
-}
-
 /** The department a section records on. */
 export function sectionDept(code: WorkerSection): WorkerDept {
   return WORKER_SECTIONS.find((s) => s.code === code)!.dept;

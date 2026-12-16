@@ -2,10 +2,10 @@
 plan. The engine does the work (engine/plan_build/plan/free_nest.py: the plan's own rows of the parts, the plan's own
 nest); the app keeps the jobs in 97_App/data/free_nest/<id>/ (job.json, job.log, work/, out/) and runs one at a time, in
 the background at a lower CPU priority. A job never writes to a plan, the backlog or the machines."""
-import datetime as dt, json, math, os, re, shutil, signal, subprocess, tempfile, threading, time
+import datetime as dt, json, os, re, shutil, signal, subprocess, tempfile, threading, time
 from .common import DATA_DIR, background
-from . import main_app, runner
-from .library import get_table, model_ids
+from . import runner
+from .library import model_ids
 
 ROOT = os.path.join(DATA_DIR, 'free_nest')
 PARTS_DIR = os.path.join(ROOT, '_parts')
@@ -39,8 +39,8 @@ def models(cfg):
 
 
 def _stamp(cfg):
-    """what a model's parts are read from, as one stamp: the library's cut parts (ADR 0053: written again only when the app
-    sends other rows, main_app.sync_library) and the engine's assemblies / ERP pickles. A change gives new parts"""
+    """what a model's parts are read from, as one stamp: the library's cut parts and the engine's assemblies / ERP pickles.
+    A change gives new parts"""
     base = os.path.join(cfg['engine_dir'], 'plan_build')
     files = [os.path.join(cfg['library_root'], '10_TX_Library', 'tx_cut_parts.csv')] + [os.path.join(base, f) for f in ('A.pkl', 'B.pkl')]
     return tuple(os.stat(f).st_mtime_ns for f in files if os.path.exists(f))
@@ -50,7 +50,6 @@ def parts(cfg, model):
     """{model, parts: [{model, assy, part, thk, mat, size, per_unit, L, W}]}: the Bodor parts of ONE unit of the model, as a plan
     makes them (plan.py). Refused for a model the library does not have."""
     model = str(model or '').strip()
-    main_app.sync_library()      # the library as the app keeps it now, before its files are read: an edit there gives new parts
     if model not in model_ids(cfg): raise ValueError(f'{model or "(no model)"} is not a model of the library')
     return dict(model=model, parts=parts_of(cfg, [model])[model])
 
@@ -128,16 +127,11 @@ def _refuse_if_busy():
     if held: raise RuntimeError(f'The planner is busy ({held[0]}); free nesting waits until it finishes')
 
 
-def start(cfg, lines, fill='week', mos=()):
+def start(cfg, lines):
     """a new free nesting of the lines (the build's one way to nest) -> {id}. One at a time, and not while the planner nests
-    anything else (a plan build, a what-if, ...): the server has 2 cores. fill (#398) = the horizon of the filler pieces
-    (fill_lines; mos = the orders the lines came from, never their own filler)."""
+    anything else (a plan build, a what-if, ...): the server has 2 cores."""
     lines = lines_value(lines)
-    horizon = fill_value(fill)
-    _refuse_if_busy()                            # before the filler is read: Production Control + the library take a while
-    kinds = {(x['mat'], round(x['thk'], 3)) for x in lines}   # a filler line of another material or thk has no sheet to go on (any size, #432)
-    filler = fill_lines(cfg, horizon, [str(m) for m in mos] if isinstance(mos, list) else [])
-    filler['lines'] = [x for x in filler['lines'] if (x['mat'], round(float(x['thk']), 3)) in kinds]
+    _refuse_if_busy()
     with runner._LOCK:                           # runner.start checks a running free nesting under the same lock
         _refuse_if_busy()
         jid = base = 'F' + dt.datetime.now().strftime('%Y%m%d-%H%M%S'); n = 2
@@ -145,7 +139,7 @@ def start(cfg, lines, fill='week', mos=()):
         folder = os.path.join(ROOT, jid)
         os.makedirs(folder)
         with open(os.path.join(folder, 'job.json'), 'w', encoding='utf-8', newline='\n') as f:
-            json.dump(dict(method=runner.NEST_METHOD, lines=lines, fill=dict(filler, horizon=horizon), created=dt.datetime.now().isoformat(timespec='seconds')), f, indent=1)
+            json.dump(dict(method=runner.NEST_METHOD, lines=lines, created=dt.datetime.now().isoformat(timespec='seconds')), f, indent=1)
         os.makedirs(runner.NEST_CACHE_DIR, exist_ok=True)
         lf = open(os.path.join(folder, 'job.log'), 'w', encoding='utf-8')
         cmd, kw = background([cfg['python'], '-u', _script(cfg), 'nest', folder])
@@ -248,218 +242,3 @@ def result(cfg, jid):
     R.update(id=jid, base=base, all_dxf=f'{base}/nest_dxf/ALL_DXF.zip' if os.path.exists(zp) else '',
              lines=json.load(open(os.path.join(f, 'job.json'), encoding='utf-8'))['lines'])
     return R
-
-
-# ---------------- from orders (#392, ADR 0039 addendum) ----------------
-# Production Control says what is left to cut per MO and part # (the pieces recorded at Cutting on the cutting papers, loose
-# pieces included: its figure is the only "cut") and which library drawings each part # is (its Parts Map line, #391); here
-# the drawings become the plan's own Bodor rows of the model, so a job from orders nests as any free job.
-COMPONENT = {'CF': 'Core', 'TC': 'Top Cover', 'TN': 'Tank', 'CB': 'Cable Box', 'MB': 'Mono Box', 'AR': 'Arrester Bracket'}  # library assembly -> plan component (lib/tracking/partsMap.ts)
-GROUP = {'core': 'CF', 'top cover': 'TC', 'arrester bracket': 'TC', 'tank': 'TN', 'mono box': 'TN', 'cable box': 'CB'}  # component (_comp) -> plan.py group (plan.py GRP)
-MAX_ORDERS = 200
-
-
-def _low(v):
-    return re.sub(r'\s+', ' ', str(v or '')).strip().lower()
-
-
-def _comp(v):
-    """a plan component as one text (the engine reads "Core Frame" as "Core")"""
-    c = _low(v)
-    return 'core' if c == 'core frame' else c
-
-
-def canon_name(p):
-    """a library part name as plan.py names its row (D073: a leading rating tag goes to the end)"""
-    return re.sub(r'^\s*\((\d[^)]*)\)\s*(\S.*)$', r'\2 (\1)', str(p)).strip()
-
-
-def _row_name(part):
-    """a plan row's part as the library names it: canon_name, without the drawing size plan.py adds (nm: ' (L×W)')"""
-    return _low(re.sub(r'\s*\(\d+×\d+\)$', '', str(part)))
-
-
-def _connected(got):
-    if got is None: raise RuntimeError('Production Control is not connected (PLANNING_SHARED_KEY): its orders cannot be read')
-    return got
-
-
-def order_list():
-    """the TR plan orders still to cut, to pick from: {orders: [{so, mo, bom, month, qty, status, components: [{component,
-    plan, cut, left}]}], countedTo}"""
-    return _connected(main_app.cutting_orders())
-
-
-def _units(cfg, models):
-    """{model: (rows, error)} of the orders' library models: each Bodor row of one unit with its name as the library
-    writes it (_row_name) and the components that name is a part of (the library's assemblies; none known = any)"""
-    comps = {}
-    main_app.sync_library()      # as in parts(): once, before the library's files and the parts cache are read
-    for r in get_table(cfg, 'parts')['rows']:
-        c = COMPONENT.get(str(r.get('assembly') or '').strip()[:2].upper())
-        if c: comps.setdefault((_low(r.get('model_id')), _low(canon_name(r.get('part_name')))), set()).add(_comp(c))
-    try: read = parts_of(cfg, models)
-    except RuntimeError:                       # one model that cannot be read stops only its own orders
-        read = {}
-        for m in models:
-            try: read.update(parts_of(cfg, [m]))
-            except RuntimeError as e: read[m] = str(e)
-    out = {}
-    for m, rows in read.items():
-        if isinstance(rows, str): out[m] = ([], rows); continue
-        out[m] = ([(r, _row_name(r['part']), comps.get((_low(m), _row_name(r['part'])))) for r in rows], '')
-    return out
-
-
-def _order_pieces(o, rows, err, week=None):
-    """what one order gives: [(report row, [(Bodor row, pieces)], whole units, why)] per component and part #. A part # left is
-    split over the Bodor rows of its drawings (in its own component) by their pieces per unit, rounded up; a component with no
-    part # lines (its parts map unknown) is cut by whole units: every Bodor row of it x the units left. why = what the report
-    says when it gives no piece (CUT_FULL: nothing left). week (#398 filler) = {plan group: units this week}: each component
-    gives at most this week's units of it, and one the week does not plan gives nothing."""
-    out = []
-    head = dict(so=o.get('so', ''), mo=o.get('mo', ''), bom=str(o.get('bom') or '').strip())
-    for c in o.get('components') or []:
-        group, own = GROUP.get(_comp(c['component'])), _comp(c['component'])
-        cap = None if week is None else week.get(group, 0)
-        if cap is not None and cap <= 0: continue
-        mine = [(r, n, cs) for r, n, cs in rows if group in (None, r['assy']) and (cs is None or own in cs)]   # the component's rows
-        if not c.get('parts'):          # whole units: the component's every Bodor row
-            base = dict(head, component=c['component'], no=None, name='whole units (no parts map)', needed=c['plan'], cut=c['cut'], left=c['left'], unit='units')
-            left = c['left'] if cap is None else min(c['left'], cap)
-            out.append((base, [] if err else [(r, r['per_unit'] * left) for r, _, cs in mine if cs], left, err or NOT_BODOR))   # only rows the library names it a part of
-            continue
-        for p in c['parts']:
-            base = dict(head, component=c['component'], no=p.get('no'), name=p.get('name', ''), needed=p['needed'], cut=p['cut'], left=p['left'], unit='pcs')
-            names = {_low(canon_name(n)) for n in p.get('libNames') or []}
-            why = CUT_FULL if p['left'] <= 0 else err or ('' if names else 'no drawing linked to this part # (Parts maps)')
-            if why: out.append((base, [], 0, why)); continue
-            hit = [r for r, n, _ in mine if n in names]
-            per = p.get('perUnit') or sum(r['per_unit'] for r in hit) or 1
-            left = p['left'] if cap is None else min(p['left'], cap * per)
-            out.append((base, [(r, math.ceil(left * r['per_unit'] / per - 1e-9)) for r in hit], 0, NOT_BODOR))
-    return out
-
-
-CUT_FULL, NOT_BODOR = 'cut in full', 'not cut on the Bodor laser (angles and bars go to the saw)'
-
-
-def _line(r, q, whole=0):
-    return dict(model=r['model'], assy=r['assy'], part=r['part'], thk=r['thk'], mat=r['mat'], size=r['size'], qty=q, units=whole)
-
-
-def _orders_units(cfg, orders):
-    """({lower model: library model}, {library model: (rows, error)}) of the orders' BoMs"""
-    known = {_low(m): m for m in model_ids(cfg)}
-    return known, _units(cfg, sorted({known[_low(o.get('bom'))] for o in orders if _low(o.get('bom')) in known}))
-
-
-def _rows_of(known, units, o):
-    model = str(o.get('bom') or '').strip()
-    return units.get(known.get(_low(model)), ([], f'{model or "(no BoM)"} is not a model of the cutting library'))
-
-
-def orders_lines(cfg, mos):
-    """the picked MOs' pieces left to cut as free nesting lines (one per part, as a job takes them), and what each part #
-    gave: {lines, report, countedTo} (how a part # becomes pieces: _order_pieces).
-    report = one row per MO + component + part #: needed / cut / left, the pieces it adds, its state (added / cut: cut in
-    full / none) and, when it adds none, why. Refused when the lines are more than one job takes (pick fewer orders)."""
-    mos = [str(m).strip() for m in (mos or []) if str(m).strip()]
-    if not mos: raise ValueError('Pick at least one order')
-    if len(mos) > MAX_ORDERS: raise ValueError(f'At most {MAX_ORDERS} orders at once')
-    got = _connected(main_app.cutting_orders(mos))
-    orders = got.get('orders') or []
-    known, units = _orders_units(cfg, orders)
-    lines, report = {}, []
-    for o in orders:
-        rows, err = _rows_of(known, units, o)
-        for base, made, whole, why in _order_pieces(o, rows, err):
-            pcs = 0
-            for r, q in made:
-                if q > 0: _add(lines, _line(r, q, whole)); pcs += q
-            report.append(dict(base, pieces=pcs, state='added' if pcs else 'cut' if why == CUT_FULL else 'none', why='' if pcs else why))
-    out = list(lines.values())
-    if out:
-        try: lines_value(out)                      # the job's limits now, not at Start
-        except ValueError as e: raise ValueError(f'{e}: pick fewer orders at once')
-    return dict(lines=out, report=report, countedTo=got.get('countedTo'))
-
-
-# ---------------- filler from this week's plan (#398, ADR 0039 amendment) ----------------
-# Beda 11-12: an urgent job that leaves a sheet partly empty has the rest of that sheet filled with parts of the rest of the
-# plan, nearest due date first, of the same material + thickness (any sheet size, #432 / ADR 0044); the horizon is a parameter, this week's plan by
-# default. A filler piece goes only into free space of a sheet the job's own parts open (the engine: nesting.fill_free).
-FILL = ('week', 'none')                         # the horizon: this week's plan (default) or no filling
-MAX_FILL_LINES = 3000
-
-
-def fill_value(v):
-    v = str(v or 'week').strip().lower()
-    if v not in FILL: raise ValueError(f'Filling {v!r} is not one of {", ".join(FILL)}')
-    return v
-
-
-def this_week(today=None):
-    """this week's plan from Production Control: the newest weekly plan, or the one before it while the newest has not begun
-    (the next week imported ahead); None when not connected"""
-    today = (today or dt.date.today()).isoformat()
-    wp = main_app.weekly_plan()
-    if not wp or str(wp.get('start') or '')[:10] <= today: return wp
-    wk = int(wp.get('week') or 0)
-    for before in ([wk - 1] if wk > 1 else [53, 52]):   # week 1 imported ahead: the last week of the year before
-        try: got = main_app.weekly_plan(week=before)
-        except RuntimeError: continue            # no such plan
-        if got and str(got.get('start') or '')[:10] <= today: return got
-    return wp                                    # none before it: the newest
-
-
-def _week_units(row, start):
-    """{plan group: (units this week, due day)} of one weekly plan row: its oven days' units + the balance carried in (due at
-    the week's start: it is late), the due day = the first day it is planned"""
-    out, bal = {}, row.get('balance') or {}
-    for g in main_app.ASSY:
-        late = main_app._qty(bal.get(g))
-        per = {d[:10]: main_app._qty((q or {}).get(g)) for d, q in (row.get('days') or {}).items()}
-        n = late + sum(per.values())
-        if n: out[g] = (n, start if late else min(d for d, x in per.items() if x))
-    return out
-
-
-def fill_lines(cfg, horizon, skip=()):
-    """#398 the filler candidates of the horizon: {lines: [line + mo, so, due], week, note}. Each MO of this week's plan that is
-    not one of `skip` (the job's own orders) and still has pieces left to cut gives its pieces left, at most this week's units of
-    each component, each line due on the first oven day of its plan group. Nothing (with a note) when the plan or the orders
-    cannot be read: the job's own parts are nested all the same."""
-    if horizon == 'none': return dict(lines=[], week=None, note='')
-    try:
-        wp = this_week()
-        if not wp: return dict(lines=[], week=None, note='No filling: Production Control is not connected')
-        lines = _week_lines(cfg, wp, {_low(m) for m in skip})
-    except Exception as e:                       # the filler is best effort: the job's own parts are nested all the same
-        return dict(lines=[], week=None, note=f'No filling: {e}')
-    note = f"Filled from week {wp.get('week')}'s plan, nearest due date first" if lines else f"Week {wp.get('week')}'s plan has nothing left to cut to fill with"
-    if len(lines) > MAX_FILL_LINES: lines, note = lines[:MAX_FILL_LINES], note + f' (the {MAX_FILL_LINES} nearest lines)'
-    return dict(lines=lines, week=wp.get('week'), note=note)
-
-
-def _week_lines(cfg, wp, skip):
-    """the filler lines of the weekly plan wp, nearest due first (fill_lines)"""
-    start = str(wp.get('start') or '')[:10]
-    week, mos = {}, {}                           # {lower MO: {plan group: (units, due)}}: two rows of one MO add up, the earlier due
-    for r in wp.get('rows') or []:
-        m = _low(r.get('mo'))
-        if not m or m in skip: continue
-        for g, (n, due) in _week_units(r, start).items():
-            n0, d0 = week.setdefault(m, {}).get(g, (0, due)); week[m][g] = (n0 + n, min(d0, due)); mos.setdefault(m, str(r.get('mo')).strip())
-    mos = list(mos.values())
-    orders = []
-    for i in range(0, len(mos), MAX_ORDERS):
-        orders += (main_app.cutting_orders(mos[i:i + MAX_ORDERS]) or {}).get('orders') or []
-    known, units = _orders_units(cfg, orders)
-    lines = []
-    for o in orders:
-        wk = week.get(_low(o.get('mo'))) or {}
-        rows, err = _rows_of(known, units, o)
-        for _, made, _, _ in _order_pieces(o, rows, err, {g: n for g, (n, _) in wk.items()}):
-            lines += [dict(_line(r, q), so=str(o.get('so') or ''), mo=str(o.get('mo') or ''), due=wk[r['assy']][1]) for r, q in made if q > 0]
-    return sorted(lines, key=lambda x: (x['due'], x['mo'], x['assy'], x['part']))

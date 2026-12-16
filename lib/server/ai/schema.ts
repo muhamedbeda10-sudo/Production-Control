@@ -1,5 +1,5 @@
 import "server-only";
-import { aiSchemaBlocks, aiSchemaIndex, type AiSchemaBlock } from "@/lib/domain/aiSchema";
+import { aiSchemaBlocks, type AiSchemaBlock } from "@/lib/domain/aiSchema";
 import { AI_SCHEMA_TEXT } from "./schemaText.generated";
 
 // The database as the assistant gets it: the index of the tables in its system
@@ -9,12 +9,6 @@ import { AI_SCHEMA_TEXT } from "./schemaText.generated";
 const BLOCKS: readonly AiSchemaBlock[] = aiSchemaBlocks(AI_SCHEMA_TEXT);
 const BY_NAME = new Map(BLOCKS.map((b) => [b.name, b]));
 const BY_LOWER = new Map(BLOCKS.map((b) => [b.name.toLowerCase(), b]));
-
-/** Every table and enum, with what each is and its columns. */
-export const AI_SCHEMA_INDEX = aiSchemaIndex(BLOCKS);
-
-/** The tables the assistant may read, by their exact names. */
-export const AI_TABLE_NAMES: ReadonlySet<string> = new Set(BLOCKS.filter((b) => b.kind === "model").map((b) => b.name));
 
 /** The exact name of a table or enum, matched without regard to case or quotes. */
 export function schemaName(name: string): string | null {

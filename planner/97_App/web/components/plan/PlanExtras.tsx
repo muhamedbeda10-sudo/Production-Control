@@ -103,10 +103,8 @@ export function BuildRun({ runId, words = NEST_RUN }: { runId: string; words?: R
 /** Shown on a plan that passed release, nested or not (#429, ADR 0046: the plan first, its nesting after, day by day).
  *  Accepting records the plan's open units as backlog for the next plan (server: 400 + message when it can't be
  *  accepted, 409 when already accepted). */
-export function AcceptPlan({ path, releaseOk, cutsHere = true, rp, onAccepted }: {
+export function AcceptPlan({ path, releaseOk, rp, onAccepted }: {
   path: string; releaseOk: boolean;
-  /** The actual cuts are typed in this app (its Actual cuts tab); false when Production Control records them (D086). */
-  cutsHere?: boolean;
   /** ADR 0072: the plan's re-plan side as the plan page read it: a re-plan's Accept says what it takes over. */
   rp: Loaded<PlanReplan>;
   onAccepted?: () => void;
@@ -119,7 +117,7 @@ export function AcceptPlan({ path, releaseOk, cutsHere = true, rp, onAccepted }:
   const replan = rp.data?.of ?? null;
   if (act.data?.accepted) {
     const state = act.data.entered ? { tone: "success" as const, Icon: BadgeCheck, short: "cuts in", cuts: "actual cuts entered" }
-      : { tone: "warning" as const, Icon: Hourglass, short: "cuts due", cuts: cutsHere ? "actual cuts to enter" : "actual cuts not recorded yet" };
+      : { tone: "warning" as const, Icon: Hourglass, short: "cuts due", cuts: "actual cuts to enter" };
     return <span role="status"><Badge tone={state.tone} icon={<state.Icon size={12} />} title={`Accepted · ${state.cuts}`}>Accepted · {state.short}</Badge></span>;
   }
   if (!releaseOk) return null;
@@ -128,8 +126,7 @@ export function AcceptPlan({ path, releaseOk, cutsHere = true, rp, onAccepted }:
     try {
       const r = await api.acceptPlan(path);
       setOpen(false); act.reload(); rp.reload();      // accepted: the plan can be planned again (Re-plan shows)
-      toast(`Plan accepted: ${r.recorded} rows recorded, ${r.carried} carried from backlog${r.conflicts ? `, ${r.conflicts} conflicts to decide` : ""}.${cutsHere ? " After the week, enter the actual cuts." : ""}${
-        replan && !cutsHere ? ` Bring it onto the machines in Production Control on ${isoDay(replan.first_day)}, its first day.` : ""}`);
+      toast(`Plan accepted: ${r.recorded} rows recorded, ${r.carried} carried from backlog${r.conflicts ? `, ${r.conflicts} conflicts to decide` : ""}. After the week, enter the actual cuts.`);
       onAccepted?.();
     } catch (e) { toast((e as Error).message, true); setOpen(false); }
     setBusy(false);
@@ -151,9 +148,7 @@ export function AcceptPlan({ path, releaseOk, cutsHere = true, rp, onAccepted }:
               </Alert>
             ) : <p>This plan becomes the one being cut. Its units are recorded as open.</p>}
             <p>Nesting comes after, day by day (Generate nesting). It changes no day and no quantity; the pieces it cuts ahead are recorded on this plan.</p>
-            {cutsHere
-              ? <p>After the week, enter the <b>actual cuts</b> (tab Actual cuts): what was not cut becomes <b>backlog</b>, and the next plan cuts it first. The next plan waits for these figures.</p>
-              : <p>The <b>actual cuts</b> are recorded on the machines in Production Control and arrive here by themselves: what was not cut becomes <b>backlog</b>, and the next plan cuts it first.</p>}
+            <p>After the week, enter the <b>actual cuts</b> (tab Actual cuts): what was not cut becomes <b>backlog</b>, and the next plan cuts it first. The next plan waits for these figures.</p>
             <p className="text-muted">Recorded in the change history. A plan is accepted once.</p>
           </div>
           <ModalActions>

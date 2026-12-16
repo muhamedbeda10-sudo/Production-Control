@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { checkReportSpec, checkSlug } from "./check";
-import { delayedMosHref, hrefOf } from "./links";
+import { hrefOf } from "./links";
 import { blockViews, runQuery, tableView, type TableView } from "./run";
 import { fill, holds } from "./template";
 import { totalOf } from "./total";
@@ -96,10 +96,6 @@ describe("ADR 0107: the runner", () => {
 });
 
 describe("ADR 0107: templates and links", () => {
-  it("#819: a day's delayed MOs open on the Production report's Delayed MOs page", () => {
-    expect(delayedMosHref("2026-12-08")).toBe("/reports/production?day=2026-12-08&page=delayed#delayed-mos");
-    expect(delayedMosHref(null)).toBe("/reports/production?page=delayed#delayed-mos");
-  });
   it("fills slots in their format, drops an optional part with an empty slot, and reads the filters", () => {
     expect(fill("{done|int} of {planned|int}[[ · {note}]] on {$day|day}", { done: 1234, planned: 2000, note: "" }, ctx)).toMatch(/^1,234 of 2,000 on /);
     expect(fill("[[{action} · ]]{mo}", { action: "wait for {mo}", mo: "MO-1" }, ctx)).toBe("wait for {mo} · MO-1"); // a value is never filled again

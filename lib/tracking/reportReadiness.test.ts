@@ -13,7 +13,7 @@ const quality = (issues: Partial<DqIssue>[] = [], sources: Partial<SourceHealth>
 });
 const base: ReadinessInputs = {
   day: DAY, ranDay: DAY, failedChecks: [],
-  papers: { day: DAY, expected: 26, received: 26, missing: [] }, noAttendance: [], quality: quality(), rows: [], noTarget: [], ordersHref: "/dashboard#orders",
+  papers: { day: DAY, expected: 26, received: 26, missing: [] }, noAttendance: [], quality: quality(), rows: [], noTarget: [],
 };
 const of = (x: Partial<ReadinessInputs>) => reportReadiness({ ...base, ...x });
 
@@ -67,7 +67,7 @@ describe("the checks of a report day (#784, #802)", () => {
       noTarget: ["PSS"],
     });
     expect(r.items.map((i) => [i.source, i.count, i.href])).toEqual([
-      ["Delay notes", 1, "/dashboard#orders"], ["Delay notes", 1, "/dashboard#orders"], ["Targets", 1, "/admin/library?table=targets"],
+      ["Delay notes", 1, "/log/delays"], ["Delay notes", 1, "/log/delays"], ["Targets", 1, "/admin/library?table=targets"],
     ]);
   });
 

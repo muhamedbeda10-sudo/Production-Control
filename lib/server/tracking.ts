@@ -20,7 +20,7 @@ import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf, toISODate } from "@/lib/domain/dates";
 import { downtimeLabel } from "@/lib/domain/downtime";
-import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, moKey, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, weeklyPlanLines, RISK_WORKDAYS, workdayIntl, mtrDetailsOf, MTR_COLS } from "@/lib/tracking/engine";
+import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, weeklyPlanLines, RISK_WORKDAYS, workdayIntl, mtrDetailsOf, MTR_COLS } from "@/lib/tracking/engine";
 import { dashView, type DashLineView } from "@/lib/tracking/dashboard";
 import { orderDuesOf, type OrderDue } from "@/lib/tracking/bomMap";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
@@ -985,21 +985,6 @@ export async function engineWeekly(week: number | null, asOf?: string): Promise<
   if (!held || !t) return null;
   const w = engineWeeklyTracker(weeklyPlanLines(held.inp.weekly), t.tr, week, serialOf(asOf ?? factoryDayISO(new Date())) ?? 0);
   return w.planNo === null ? null : w;
-}
-
-/** Each open MO's one due day (the engine's `dueDay`, #628 phase 2: the day Delayed and at risk judge it on), ISO, by
- *  `moKey`; the earliest of an MO on two plan rows. As of today on the factory clock, as `engineDeliveryRisk`. */
-export async function engineDueDays(now = new Date()): Promise<Map<string, string>> {
-  const held = await inputsInForce();
-  const today = serialOf(factoryDayISO(now));
-  const out = new Map<string, string>();
-  if (!held || today === null) return out;
-  for (const o of (await runOf(held, { rd: today, shift: WHOLE_DAY }).out).result.orders) {
-    if (o.dueDay === null || !o.mo) continue;
-    const k = moKey(o.mo), iso = isoOf(o.dueDay);
-    if (!out.has(k) || iso < out.get(k)!) out.set(k, iso);
-  }
-  return out;
 }
 
 /** The orders at risk of missing their due day (ADR 0062, #522), judged by the engine as of today on the factory clock

@@ -27,8 +27,7 @@ import { FitDaysCard } from "@/components/plan/FitDaysCard";
 import { ReplanAction, ReplanCard } from "@/components/plan/Replan";
 
 // D178 a plan in three tabs: Overview (with the plan's capacity under it), Days and Nesting. The release check opens
-// from its badge, and Actual cuts is a tab only where the cuts are typed here: connected to Production Control they are
-// recorded on the machines there (D086), so the tab shows only when an address names it. The tabs and the plan's
+// from its badge, and Actual cuts is a tab of an accepted plan (the cuts are typed here, ADR 0110). The tabs and the plan's
 // actions are the page's ONE bar (PageTitle), so they go up into the top bar — Production-Control's when framed.
 
 type TabId = "overview" | "days" | "nesting" | "actuals";
@@ -66,12 +65,11 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
   const curDay = day && p.days.includes(day) ? day : p.days[0];
   const openDay = (d: string) => { setDay(d); setTab("days"); };
   const openFolder = () => api.openFolder(p.path).then(() => toast("Folder opened in Windows"), (e: Error) => toast(e.message, true));
-  const cutsHere = ping.data ? !ping.data.connected : !!ping.error;   // not known yet: no tab that would go away again
   const tabs: TabItem[] = [
     { id: "overview", label: "Overview", icon: LayoutGrid },
     { id: "days", label: "Days", icon: CalendarDays, count: p.days.length },
     { id: "nesting", label: "Nesting", icon: Shapes },
-    ...(p.app_run && (cutsHere || tab === "actuals") ? [{ id: "actuals", label: "Actual cuts", icon: ClipboardList }] : []),
+    ...(p.app_run ? [{ id: "actuals", label: "Actual cuts", icon: ClipboardList }] : []),
   ];
 
   return (
@@ -79,7 +77,7 @@ export function PlanView({ path, initialTab, initialDay }: { path: string; initi
       <PageTitle
         title={p.title ?? p.name}
         actions={<>
-          {p.app_run && <AcceptPlan path={p.path} releaseOk={releaseState(p.check) === "ok"} cutsHere={cutsHere} rp={replan} onAccepted={() => { if (cutsHere) setTab("actuals"); }} />}
+          {p.app_run && <AcceptPlan path={p.path} releaseOk={releaseState(p.check) === "ok"} rp={replan} onAccepted={() => setTab("actuals")} />}
           {p.app_run && <ReplanAction path={p.path} rp={replan} />}
           <a className="btn btn-primary" href={urls.download(p.path)} download><Download size={15} aria-hidden />Excel</a>
           {p.flags_path && <a className="btn btn-secondary" href={urls.download(p.flags_path)} download title="Plan flags (Excel)"><FileWarning size={15} aria-hidden />Flags</a>}

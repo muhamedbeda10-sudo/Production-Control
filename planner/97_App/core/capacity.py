@@ -44,9 +44,7 @@ def _f(v, d=None):
 def library(cfg):
     """machine figures from the library (read each time: Beda edits them in the library)"""
     root = cfg['library_root']
-    from . import main_app      # D085 identity + active from Production Control Plant setup, capacity from machines.csv
-    main_app.sync_library(root)  # ADR 0043: fin rates and models as Production Control keeps them
-    rows, msrc, mnotes = main_app.merge_machines(_csv(os.path.join(root, '02_Machines', 'machines.csv')))
+    rows, msrc, mnotes = [dict(r, source='library') for r in _csv(os.path.join(root, '02_Machines', 'machines.csv'))], 'library', []   # ADR 0110: its own file
     mach = {r['machine_id']: r for r in rows}
     fin = [(_f(r['kva_min'], 0), _f(r['kva_max_excl']), _f(r['units_per_day'])) for r in _csv(os.path.join(root, '02_Machines', 'fin_capacity.csv'))]
     kva = {r['model_id']: _f(r.get('kva')) for r in _csv(os.path.join(root, '10_TX_Library', 'tx_models.csv'))}

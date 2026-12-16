@@ -26,8 +26,6 @@ def plan_file(cfg, rel):
     return xl
 
 
-
-
 EXCEL_PIDS = os.path.join(DATA_DIR, 'excel_pids.txt')     # office.py: the Excel processes the engine started (PC 03-12)
 
 
@@ -78,32 +76,24 @@ def warm_excel(cfg):
 
 
 def engine_env(**extra):
-    """the env of every engine process (and the moment the library files are brought in step with the app): UTF-8, PYTHONHASHSEED=0 (same inputs = same plan: ties between MOs of equal length
+    """the env of every engine process: UTF-8, PYTHONHASHSEED=0 (same inputs = same plan: ties between MOs of equal length
     were broken by the string hash), and no Plant setup of an earlier build leaking in (only a build sets PLAN_MACHINES)"""
-    from . import main_app
-    main_app.sync_library()        # ADR 0043: the library files as Production Control keeps them, before the engine reads
     env = dict(os.environ, PYTHONUTF8='1', PYTHONIOENCODING='utf-8', PYTHONHASHSEED='0', OFFICE_PIDFILE=EXCEL_PIDS, **extra)
     env.pop('PLAN_MACHINES', None)
     return env
 
 
 def plan_machines(preview=None):
-    """#256 (ADR 0033): Plant setup's machines for a build, {plan code: {active, thk: [thinnest, thickest] mm}} (the
-    engine's PLAN_MACHINES, engine/plan_build/plan/machines.py; thk = #492, ADR 0054: a thickness goes only on a laser
-    that cuts it). Alone (ADR 0110: no Production Control key) the planner's own 02_Machines/machines.csv; None when no
-    machine has a plan code: the plan uses every machine, as before.
-    A failed read stops the build: work put on a machine that is off is worse than no plan.
+    """#256 (ADR 0033): the machines for a build, {plan code: {active, thk: [thinnest, thickest] mm}} (the engine's
+    PLAN_MACHINES, engine/plan_build/plan/machines.py; thk = #492, ADR 0054: a thickness goes only on a laser that cuts
+    it), from the planner's own 02_Machines/machines.csv (ADR 0110); None when no machine has a plan code: the plan uses
+    every machine, as before.
     preview = the app_run_params.json of the preview a nested build comes from: its list, the same plan as the preview
     (one made before #492 holds the active flags alone: no thickness limit, as it was planned)."""
     if preview is not None:
         return preview.get('machines') or None
-    from . import library, main_app
-    if not main_app.configured():       # ADR 0110: alone, the machines are the planner's own file's
-        return library.plan_machines()
-    try:
-        return main_app.plan_machines() or None
-    except RuntimeError as e:
-        raise ValueError(f'{e}. The plan puts work only on the machines active in Plant setup: it waits for it')
+    from . import library
+    return library.plan_machines()      # ADR 0110: the planner's own file
 
 
 # ---------------- demand file ----------------
@@ -343,36 +333,6 @@ def week_value(v):
     if not 1 <= n <= 53:
         raise ValueError(f'Week must be a number from 1 to 53 (got {v!r})')
     return n
-
-
-def demand_from_main_app(cfg, week=None):
-    """D087: the week's plan (demand + oven loading days + balances) from Production Control, written as the WEEK-nn
-    workbook the engine reads (one demand reader; the file stays the plan's input in its snapshot). The same plan again
-    = the same file (no second copy). week = the plan's number (#257), None = the newest. -> {id, name, rows}"""
-    from . import main_app
-    if not main_app.configured():
-        raise ValueError('Production Control is not connected (PLANNING_SHARED_KEY is not set); upload the weekly plan file')
-    week = week_value(week)
-    try:
-        wp = main_app.weekly_plan(week=week)
-    except RuntimeError as e:
-        if week and 'answered 404' in str(e):
-            raise RuntimeError(f'Week {week} is not imported in Production Control (Orders -> Import plans)') from e
-        raise
-    if not isinstance(wp, dict) or not wp.get('week'):
-        raise RuntimeError('Production Control has no weekly plan to send yet')
-    if week and int(wp['week']) != week:
-        raise RuntimeError(f"Production Control sent week {wp['week']}, not week {week}")
-    sha = main_app.canonical_sha(wp)
-    name = f"Production_Control_WEEK-{int(wp['week']):02d}_{sha}.xlsx"
-    for n in sorted(os.listdir(inbox()), reverse=True):
-        if n.split('__', 1)[-1] == name:
-            return dict(id=n, name=name, new=False)
-    tmp = os.path.join(inbox(), '.' + name + '.tmp')
-    rows = main_app.weekly_workbook(wp, tmp)
-    did = dt.datetime.now().strftime('%Y-%m-%d_%H%M%S') + '__' + name
-    os.replace(tmp, os.path.join(inbox(), did))
-    return dict(id=did, name=name, new=True, rows=rows)
 
 
 def plan_stem(orig):
@@ -643,56 +603,6 @@ def pending_actuals():
         c.close()
 
 
-def pull_actuals(cfg, only=None, conn=None):
-    """spec #124 decision 18: with Production Control connected, the actual cuts of every accepted plan with open rows
-    are read live from its machine records (no Send; one call for all, by plan id) and saved (set_actuals). A plan not
-    on the machines there keeps its rows as they are (still waiting, the build says so). None when not connected;
-    RuntimeError when Production Control does not answer. conn = the caller's connection. -> [{plan_id, on_machines,
-    updated}] (only = save that plan alone; every open plan is read, since they share the papers).
-    ADR 0032 (Beda 10-12): everything the papers cut for an order counts, inside or outside a plan's window: the
-    order's complete units across the plans (orders) go to the plans' rows oldest plan first, so what one plan's rows
-    cannot hold (the units a later plan carried) is credited to the later plan.
-    ADR 0071 (#463): the pieces those papers recorded beyond the complete units are saved with them, per part
-    (backlog.paper_pieces), when every plan is read (not with `only`): a build takes them off the plan. They are replaced
-    at every such read, so pieces Production Control no longer names are never taken off a later plan.
-    ADR 0072 (#518): an accepted re-plan comes onto the machines there on its first day. Until then a plan it
-    re-planned is the one on the machines (the nearest one up its chain: a re-plan of a re-plan too): those plans are
-    read with it, and what the papers cut beyond their rows is the re-plan's (0 on the day it is accepted), so the
-    re-plan does not wait for its actual cuts."""
-    from . import backlog, db, main_app
-    if not main_app.configured():
-        return None
-    c = conn or db.connect()
-    try:
-        if conn is None:
-            db.migrate(c)
-        ids = [r[0] for r in c.execute("SELECT DISTINCT plan_id FROM open_demand WHERE status='open' ORDER BY plan_id")]
-        ids = sorted({p for i in ids for p in backlog.replan_chain(c, i)})      # ADR 0072: with the plans each of them re-planned
-        got = main_app.plan_units(ids) if ids else dict(plans={}, orders=None)
-        shared = backlog.units_left(got['orders']) if got.get('orders') is not None else None
-        on = lambda pid: bool((got['plans'].get(pid) or {}).get('onMachines'))
-        out = []
-        for pid in ids:
-            a = got['plans'].get(pid) or {}
-            if not on(pid) and not (shared is not None and any(map(on, backlog.replan_chain(c, pid)[1:]))):
-                out.append(dict(plan_id=pid, on_machines=False, updated=0))
-                continue
-            rows = [dict(r) for r in c.execute('SELECT * FROM open_demand WHERE plan_id=?', (pid,))]
-            cuts = backlog.live_cuts(rows, a.get('units'), shared)      # an earlier plan takes its share before `only`
-            if only and pid != only:
-                continue
-            r = backlog.set_actuals(c, pid, cuts, by='Production Control (machine records)')
-            out.append(dict(plan_id=pid, on_machines=on(pid), updated=r['updated']))
-            if only:
-                break
-        if not only:      # ADR 0071: the pieces beyond the complete units, after the cuts; an answer that names none (a
-            backlog.paper_pieces(c, got.get('pieces'))           # Production Control from before them too) clears the old ones
-        return [o for o in out if not only or o['plan_id'] == only]
-    finally:
-        if conn is None:
-            c.close()
-
-
 def _sim_proc(cfg, folder, script='simulate.py', args=(), log='sim.log'):
     """an engine script of the scheduler folder run in `folder` in the background, its output in `log`"""
     lf = open(os.path.join(folder, log), 'w', encoding='utf-8')
@@ -884,15 +794,9 @@ def start(cfg, did, start_date, first, nesting, tracker_id=None, scenario=None,
         try: reap_excel(cfg)
         except Exception as e: print('Excel cleanup failed (the build goes on):', e)
         if not snapshot_from:
-            try:     # spec #124: the backlog is what the machines did, read now (a stale one would cut parts twice)
-                live = pull_actuals(cfg)
-            except RuntimeError as e:
-                raise ValueError(f'{e}. The actual cuts come from the machines there: the plan waits for it')
             wait = ', '.join(w['plan_id'] for w in pending_actuals())
             if wait:
-                raise ValueError((f'Bring the accepted plan {wait} onto the machines in Production Control first (Machine plan '
-                                  '-> From Planning): its actual cuts come from there' if live is not None else
-                                  f'Enter the actual cuts of the accepted plan {wait} first (Plans -> that plan -> Actual cuts)') +
+                raise ValueError(f'Enter the actual cuts of the accepted plan {wait} first (Plans -> that plan -> Actual cuts)'
                                  ' and its open units are the backlog of this plan')
         pv = preview(cfg, did, sheet)
         if not pv['ok']:
@@ -1198,23 +1102,12 @@ def excel_of_run(cfg, run_id):
     return None
 
 
-def pull_actuals_quietly(cfg, only=None, conn=None):
-    """pull_actuals for a screen: never fails the page -> the reason it could not read the machines, else None"""
-    try:
-        pull_actuals(cfg, only, conn)
-        return None
-    except Exception as e:      # a page shows the last saved cuts and says why they may be old
-        return str(e)
-
-
-def plan_actuals(cfg, rel, conn, live=False):
-    """the Actual cuts table of an accepted plan (empty rows = not accepted); live = read the machines first"""
+def plan_actuals(cfg, rel, conn):
+    """the Actual cuts table of an accepted plan (empty rows = not accepted)"""
     from . import backlog
     folder, rid = _accepted(cfg, rel, conn)
-    live_error = pull_actuals_quietly(cfg, rid, conn) if live else None
     out = backlog.actuals(conn, rid, folder)
     out['accepted'] = bool(out['rows'])
-    out['live_error'] = live_error
     rp = conn.execute('SELECT plan_id, kept_until FROM plan_replans WHERE replaced_by=?', (rid,)).fetchone()
     if rp:      # ADR 0072: Production Control brings a re-plan onto the machines from the day after the one that plan keeps
         out['replan'] = dict(of=rp[0], kept_until=rp[1])

@@ -3,7 +3,6 @@
 // No figure of its own, and no reply: Claude writes one through the API when Beda asks (#1037).
 
 import { refKindOf, refsOf, type RefKind } from "@/lib/domain/requests";
-import type { ProductLine } from "@/lib/domain/lines";
 import type { OrderState } from "./managementReport";
 import type { OrderParts } from "./engine";
 
@@ -52,5 +51,3 @@ export function itemsSummary(items: readonly RequestItem[]): string {
   const parts = ([["delayed", c.delayed], ["in progress", c.doing], ["completed", c.done]] as const).filter(([, n]) => n).map(([w, n]) => `${n} ${w}`);
   return [c.orders ? `${c.orders} MO${c.orders === 1 ? "" : "s"}: ${parts.join(", ")}` : "", c.missing ? `${c.missing} not on the plans` : ""].filter(Boolean).join(" · ");
 }
-/** The lines a request's orders are on, each once. */
-export const itemLines = (items: readonly RequestItem[]): ProductLine[] => [...new Set(items.flatMap((i) => i.orders.map((o) => o.line)))];
