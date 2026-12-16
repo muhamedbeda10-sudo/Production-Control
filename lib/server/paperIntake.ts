@@ -15,6 +15,7 @@ import { moLines, OFF_LINE, offLine, paperRowLine } from "@/lib/tracking/paperLi
 import { extraCells, extraIssues, type ExtraDraft } from "@/lib/tracking/extraWork";
 import { offRouteOf } from "@/lib/tracking/routingCheck";
 import { routingOf } from "@/lib/domain/rules/routing";
+import { placeOf } from "@/lib/tracking/logReview";
 
 // Recording papers: the rows a person checked become Log / Attendance rows of the engine's inputs (TrackRow, origin
 // "app"). Rows come in through the API's card (lib/server/ai/tools/recordActions.ts, ADR 0061; Record papers left the
@@ -80,7 +81,17 @@ export async function paperRowWarnings(log: readonly LogDraft[]): Promise<string
 }
 
 /** How rows came in when no paper is named: `source` = where they were read from (the API). */
-export interface PaperSource { source?: string; /** the words the rows were read from, kept with the recording (#673) */ text?: string }
+export interface PaperSource {
+  source?: string;
+  /** the words the rows were read from, kept with the recording (#673) */ text?: string;
+  /** where each row is written on its paper, when the reader said (#931) */ places?: RowPlaces;
+}
+/** Each row's band on its paper (top / bottom from 0 to 1), by the rows' order; null where not given. */
+export interface RowPlaces { log: (Band | null)[]; att: (Band | null)[]; extra: (Band | null)[] }
+type Band = { top: number; bottom: number };
+
+/** A row's band on the paper it came from (none on a row typed with no paper). */
+const placeAt = (b: Band | null | undefined, file: number) => (b && file >= 0 ? placeOf({ file, ...b }) : null);
 
 /** Records checked rows as one recording, as `user`: refused (nothing written) when a row is flagged and not ticked
  *  "record anyway", the refusal carrying what the review marks. */
@@ -96,9 +107,9 @@ export async function recordPaperRows(rows: { log: LogDraft[]; att: AttDraft[]; 
   const saved = await (async () => {
     const kept = await Promise.all(files.map(async (f, i) => ({ ...f, url: used.has(i) && f.sha256 ? await paperUrl(f.sha256) : null })));
     return recordPapers({
-      log: log.map((r, i) => ({ cells: logCells(r, paperSourceOf(files, r.file, how.source), ahead[i].length ? r.ahead : undefined), file: r.file, anyway: !!r.anyway })),
-      att: att.map((r) => ({ cells: attCells(r, paperSourceOf(files, r.file, how.source)), file: r.file, anyway: !!r.anyway })),
-      extra: extra.map((r) => ({ cells: extraCells(r, paperSourceOf(files, r.file, how.source)), file: r.file, anyway: !!r.anyway })),
+      log: log.map((r, i) => ({ cells: logCells(r, paperSourceOf(files, r.file, how.source), ahead[i].length ? r.ahead : undefined), file: r.file, anyway: !!r.anyway, place: placeAt(how.places?.log[i], r.file) })),
+      att: att.map((r, i) => ({ cells: attCells(r, paperSourceOf(files, r.file, how.source)), file: r.file, anyway: !!r.anyway, place: placeAt(how.places?.att[i], r.file) })),
+      extra: extra.map((r, i) => ({ cells: extraCells(r, paperSourceOf(files, r.file, how.source)), file: r.file, anyway: !!r.anyway, place: placeAt(how.places?.extra[i], r.file) })),
       files: kept,
       text: how.text,
     }, actorOf(user), files.map((f) => f.name).filter(Boolean).join(", ") || how.source || "typed in the review");

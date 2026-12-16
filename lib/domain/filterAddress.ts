@@ -19,7 +19,7 @@ export const FILTER_PARAMS = {
   orders: { q: "q", source: "source", urgent: "urgent" },
   "orders.weekly": { q: "q" },
   // the Log's line is not ?line=: that one is the active line of a line screen (the proxy reads it)
-  log: { kind: "kind", output: "output", q: "q", line: "lineOf", shift: "shift", stage: "stage", changed: "changed", voided: "voided" },
+  log: { kind: "kind", output: "output", q: "q", line: "lineOf", shift: "shift", stage: "stage", changed: "changed", voided: "voided", review: "review" },
   // the Log's MTR view (#456); its period is ?from=&to= (the date filter's own)
   mtr: { q: "q", gone: "gone" },
   // the Log's Data quality view (brief phase 4); its view is ?view=

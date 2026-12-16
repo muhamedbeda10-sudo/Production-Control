@@ -18,6 +18,7 @@ export const logChangeSchema: z.ZodType<LogChange, unknown> = z.discriminatedUni
   z.object({ kind: z.literal("fix"), id: z.number({ error: PICK }).int().positive(), fix, anyway }),
   z.object({ kind: z.literal("void"), ids: rows.min(1, { error: PICK }), reason: text(300).refine((r) => r.length > 0, { error: "Say why it is voided." }) }),
   z.object({ kind: z.literal("restore"), ids: rows.min(1, { error: PICK }), anyway }),
+  z.object({ kind: z.literal("fixes"), fixes: z.array(z.object({ id: z.number().int().positive(), fix }), { error: PICK }).min(1, { error: PICK }).max(500, { error: "At most 500 rows at once." }), anyway }),
 ], { error: PICK });
 
 export const reviewLogSchema = z.object({ change: logChangeSchema });
@@ -27,3 +28,6 @@ export const saveLogSchema = z.object({
   at: z.number({ error: "Review the change first." }).finite({ error: "Review the change first." }),
   reason: text(300),
 });
+
+/** A paper's review mark on the Log (#931): on or off. */
+export const markReviewedSchema = z.object({ recording: z.number().int().positive(), on: z.boolean() });

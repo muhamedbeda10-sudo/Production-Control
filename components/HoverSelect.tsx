@@ -42,6 +42,8 @@ export function HoverSelect({
   multi = false,
   emptyValue = "",
   hover = true,
+  startOpen = false,
+  onClose,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -65,9 +67,13 @@ export function HoverSelect({
   emptyValue?: string;
   /** Opens when the mouse rests on it (a filter's bar); false in a form, where it opens on a click or the keyboard. */
   hover?: boolean;
+  /** Open on mount (a table cell edited in place, #931), its search box taking the typing. */
+  startOpen?: boolean;
+  /** Called as it closes (a pick or not): a cell edited in place goes back to its text. */
+  onClose?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(-1);
+  const [open, setOpen] = useState(startOpen);
+  const [active, setActive] = useState(startOpen ? 0 : -1);
   const root = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -95,7 +101,7 @@ export function HoverSelect({
     // opened on purpose, a long list's search box takes the typing (a mouse resting on it moves no focus)
     if (onPurpose && searchable) requestAnimationFrame(() => search.current?.focus({ preventScroll: true }));
   };
-  const hide = () => { if (leave.current) clearTimeout(leave.current); leave.current = null; setOpen(false); };
+  const hide = () => { if (leave.current) clearTimeout(leave.current); leave.current = null; setOpen(false); onClose?.(); };
   // the choice it is on, for onActive (a ref: the callers' arrow functions change on every render)
   const activeTo = useRef(onActive);
   useEffect(() => { activeTo.current = onActive; });
@@ -125,6 +131,9 @@ export function HoverSelect({
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
   useEffect(() => () => { if (leave.current) clearTimeout(leave.current); }, []);
+  // a cell edited in place opens its list at once, its search box taking the typing
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
+  useEffect(() => { if (startOpen) search.current?.focus({ preventScroll: true }); }, []);
   // near the screen's right edge the list opens leftwards, never off the screen
   const menu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {

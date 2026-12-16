@@ -2,7 +2,7 @@ import "server-only";
 import { actorOf } from "@/lib/server/access";
 import { dayPapers, extraRowFlags, inputsStamp, logRowCells, logView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
 import { intakeVocabInForce } from "@/lib/server/intakeVocab";
-import { addRecordingPaper, checkPaperRows, paperRowFlags, recordingPapers, paperRowWarnings, paperSourceOf, recordPaperRows, type PaperFile } from "@/lib/server/paperIntake";
+import { addRecordingPaper, checkPaperRows, paperRowFlags, recordingPapers, paperRowWarnings, paperSourceOf, recordPaperRows, type PaperFile, type RowPlaces } from "@/lib/server/paperIntake";
 import { fixLines } from "@/lib/server/paperRights";
 import { apiFileExt, keptFile, type ApiFileKind } from "@/lib/server/ai/apiFiles";
 import { storePaper } from "@/lib/server/uploads";
@@ -117,9 +117,11 @@ const getDayPapers: ReadTool<{ day: string }> = {
 
 // ---------------------------------------------------------------- record papers
 
-interface ProdIn { date?: string; shift?: string; stage: string; machine?: string; fg?: string; part?: string; qty: number; parts_no?: string; mo?: string; bom?: string; note?: string; ahead_reason?: string; record_anyway?: boolean }
-interface AttIn { date?: string; shift?: string; dept: string; present: number; absent?: number | null; vacation?: number | null; rental?: number | null; overtime?: number | null; leadman?: number | null; note?: string; replace?: boolean }
-interface ExtraIn { date?: string; shift?: string; line: string; stage: string; machine?: string; item: string; qty: number; kind: string; mo?: string; note?: string; record_anyway?: boolean }
+/** Where a row is written on its paper: a band from the top (0) to the foot (1) of the photo (#931). */
+interface PlaceIn { top: number; bottom: number }
+interface ProdIn { sure?: boolean; place?: PlaceIn; date?: string; shift?: string; stage: string; machine?: string; fg?: string; part?: string; qty: number; parts_no?: string; mo?: string; bom?: string; note?: string; ahead_reason?: string; record_anyway?: boolean }
+interface AttIn { sure?: boolean; place?: PlaceIn; date?: string; shift?: string; dept: string; present: number; absent?: number | null; vacation?: number | null; rental?: number | null; overtime?: number | null; leadman?: number | null; note?: string; replace?: boolean }
+interface ExtraIn { place?: PlaceIn; date?: string; shift?: string; line: string; stage: string; machine?: string; item: string; qty: number; kind: string; mo?: string; note?: string; record_anyway?: boolean }
 interface RecordIn { production?: ProdIn[]; attendance?: AttIn[]; extra?: ExtraIn[]; photo_file_id?: number; source_text?: string }
 /** An extra-work row as the card keeps it: the person's yes on a flagged one. */
 type ExtraRow = ExtraDraft & { anyway?: boolean };
@@ -135,6 +137,8 @@ interface RecordSnap {
   /** The production cells previewed and the sets they left on each stage they move (brief 03): a save after the inputs
    *  moved shows the new balances first when they differ. Older cards have none. */
   cells?: Cell[][]; sets?: string[];
+  /** Where each row is written on the photo, when the reader said (#931): the Log zooms onto it. */
+  places?: RowPlaces;
 }
 
 /** Where a typed row says it came from, in its note and the recording's source. */
@@ -157,8 +161,8 @@ export function chatDrafts(input: RecordIn, now: Date, withPhoto: boolean): { lo
     return shift ? { date: shiftDay(clock.today, shift, clock), shift } : running;
   };
   return {
-    log: (input.production ?? []).map((r) => logDraftOf({ ...r, ...when(r), partsNo: r.parts_no, ahead: r.ahead_reason, anyway: r.record_anyway === true, sure: true, file })),
-    att: (input.attendance ?? []).map((r) => attDraftOf({ ...r, ...when(r), anyway: r.replace === true, sure: true, file })),
+    log: (input.production ?? []).map((r) => logDraftOf({ ...r, ...when(r), partsNo: r.parts_no, ahead: r.ahead_reason, anyway: r.record_anyway === true, sure: r.sure !== false, file })),
+    att: (input.attendance ?? []).map((r) => attDraftOf({ ...r, ...when(r), anyway: r.replace === true, sure: r.sure !== false, file })),
     extra: (input.extra ?? []).map((r) => ({ ...extraDraftOf({ ...r, ...when(r), file }), ...(r.record_anyway === true ? { anyway: true } : {}) })),
   };
 }
@@ -203,7 +207,13 @@ async function paperOf(input: RecordIn, ctx: { user: { id: number } }) {
 const ROW_FIELDS = {
   date: { ...DAY, description: "The shift's start day, YYYY-MM-DD. Left out: the shift running now." },
   shift: { ...SHIFT, description: "Day or Night. Left out with no date: the shift running now." },
+  place: {
+    type: "object", additionalProperties: false, required: ["top", "bottom"],
+    description: "Where the row is written on the photo sent (photo_file_id): a band from its top (0) to its foot (1), e.g. {top: 0.42, bottom: 0.47}. The Log zooms onto it when the row is opened. Leave out when not sure.",
+    properties: { top: { type: "number", minimum: 0, maximum: 1 }, bottom: { type: "number", minimum: 0, maximum: 1 } },
+  },
 } as const;
+const SURE = { type: "boolean", description: "false when a figure or code of the row was hard to read or chosen by you (say what in note): the Log tints it for a look." } as const;
 
 const recordPapers: ActionDef<RecordIn> = {
   name: "propose_record_papers", title: "Record production", access: "papers.record", screens: TRACKING_SCREENS,
@@ -216,7 +226,7 @@ const recordPapers: ActionDef<RecordIn> = {
         items: {
           type: "object", additionalProperties: false, required: ["stage", "qty"],
           properties: {
-            ...ROW_FIELDS, stage: TEXT("The stage, as the lists have it."), machine: TEXT("The machine (needed on cutting / punching)."), fg: TEXT("The FG code."), part: TEXT("The part / component, as the lists have it."),
+            ...ROW_FIELDS, sure: SURE, stage: TEXT("The stage, as the lists have it."), machine: TEXT("The machine (needed on cutting / punching)."), fg: TEXT("The FG code."), part: TEXT("The part / component, as the lists have it."),
             qty: { type: "number", minimum: 0, maximum: 100_000, description: "The pieces (or units) made." }, parts_no: TEXT("The Parts # as the paper writes it (1, 3-5).", 60),
             mo: TEXT("The MO, as the lists have it."), bom: TEXT("The BOM."), note: TEXT("A note kept on the row.", 300),
             ahead_reason: TEXT("Optional: why this row goes past the stage before (welding ahead of cutting), when the person said; kept in its note. Never needed to record it.", AHEAD_MAX),
@@ -229,7 +239,7 @@ const recordPapers: ActionDef<RecordIn> = {
         items: {
           type: "object", additionalProperties: false, required: ["dept", "present"],
           properties: {
-            ...ROW_FIELDS, dept: TEXT("The department, as the lists have it (depts)."), present: { type: "number", minimum: 0, maximum: 2000, description: "People present." },
+            ...ROW_FIELDS, sure: SURE, dept: TEXT("The department, as the lists have it (depts)."), present: { type: "number", minimum: 0, maximum: 2000, description: "People present." },
             absent: NUM("People absent."), vacation: NUM("On vacation."), rental: NUM("Rented workers."), overtime: NUM("Overtime hours."), leadman: NUM("Leadmen."), note: TEXT("A note kept on the row.", 300),
             replace: { type: "boolean", description: "Only when the person said to replace the department's attendance already recorded for that shift." },
           },
@@ -302,7 +312,8 @@ const recordPapers: ActionDef<RecordIn> = {
       title: `Record ${what}`,
       summary: `Recorded as Record papers records a paper, ${paper ? "read off the photo sent" : "typed"}, by ${ctx.user.name ?? "you"} through the API. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on the Log after.`,
       changes: rows, risk: "low",
-      snapshot: { at: review?.at ?? (await inputsStamp()), log, att, extra, files, text: input.source_text?.trim() || undefined, cells, sets: setsOf(review?.stages ?? []) } satisfies RecordSnap as unknown as Record<string, unknown>,
+      snapshot: { at: review?.at ?? (await inputsStamp()), log, att, extra, files, text: input.source_text?.trim() || undefined, cells, sets: setsOf(review?.stages ?? []),
+        ...(paper ? { places: { log: (input.production ?? []).map((r) => r.place ?? null), att: (input.attendance ?? []).map((r) => r.place ?? null), extra: (input.extra ?? []).map((r) => r.place ?? null) } } : {}) } satisfies RecordSnap as unknown as Record<string, unknown>,
     };
   },
   // the rows are checked again under the tracking lock when they are recorded (duplicates, the line, the clock); before
@@ -317,7 +328,7 @@ const recordPapers: ActionDef<RecordIn> = {
   },
   async execute(_input, by, snapshot) {
     const s = snapshot as unknown as RecordSnap;
-    const out = await recordPaperRows({ log: s.log, att: s.att, extra: s.extra ?? [], files: s.files ?? [] }, by, { source: SOURCE, text: s.text });
+    const out = await recordPaperRows({ log: s.log, att: s.att, extra: s.extra ?? [], files: s.files ?? [] }, by, { source: SOURCE, text: s.text, places: s.places });
     if (out instanceof Refusal) throw new UserError(out.error);
     return `Recorded by ${by.name} through the assistant: ${out.log} production, ${out.att} attendance and ${out.extra} extra work rows (recording ${out.recording}${out.replaced ? `, ${out.replaced} attendance rows replaced` : ""}).`;
   },
@@ -414,7 +425,7 @@ const logChange: ActionDef<LogIn> = {
     const ticked = new Set(change.kind === "void" ? [] : change.anyway);
     const ask = r.flags.filter((f) => !ticked.has(f.id));
     if (ask.length) return `Flagged: ${ask.map((f) => `row ${f.id} (${f.what}): ${f.why.join(", ")}`).join("; ")}. Ask the person whether to count them anyway; send their yes in record_anyway_ids.`;
-    const verb = { fix: "Fix", void: "Void", restore: "Put back" }[change.kind];
+    const verb = { fix: "Fix", fixes: "Fix", void: "Void", restore: "Put back" }[change.kind];
     return {
       title: `${verb} ${r.rows} recorded row${r.rows === 1 ? "" : "s"}`,
       summary: `${verb === "Fix" ? "The row is fixed" : verb === "Void" ? "The rows are voided (kept struck through, left out of every figure; they can be put back)" : "The rows count again"}, as the Log does it, by the person through the assistant. ${r.moved.length ? `${r.moved.length} MO${r.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."}`,
@@ -431,7 +442,7 @@ const logChange: ActionDef<LogIn> = {
     const r = await saveLogChange(change, snapshot.at as number, actorOf(by), input.reason ?? "", fixLines(by));
     if ("stale" in r) throw new UserError("Something was recorded since the card was made: ask again.");
     if ("error" in r) throw new UserError(r.error);
-    return `${r.rows} row${r.rows === 1 ? "" : "s"} ${change.kind === "fix" ? "fixed" : change.kind === "void" ? "voided" : "put back"} by ${by.name} through the assistant.`;
+    return `${r.rows} row${r.rows === 1 ? "" : "s"} ${change.kind === "fix" ? "fixed" : change.kind === "fixes" ? "fixed" : change.kind === "void" ? "voided" : "put back"} by ${by.name} through the assistant.`;
   },
 };
 

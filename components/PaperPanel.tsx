@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MessageSquareText } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { PaperDock, PaperIcon, PaperViewer, usePaperDockRoom } from "@/components/PaperViewer";
 import { formatDateTime } from "@/lib/domain/format";
 import type { RecordedFile } from "@/lib/server/tracking";
@@ -14,8 +15,11 @@ import type { RecordedFile } from "@/lib/server/tracking";
 /** One recording's papers: its kept files, the words its rows were read from, who recorded it and when. */
 export interface PaperSet { files: readonly RecordedFile[]; text?: string | null; by?: string | null; at?: string | null; rows?: number }
 
-const PaperCtx = createContext<{ shown: number | null; open: (recording: number, start: number) => void; papers: Record<number, PaperSet> }>({
-  shown: null, open: () => {}, papers: {},
+/** A row's place on its paper's photo (#931): the file and the band the row was written on (0 top, 1 foot). */
+export type PaperPlace = { file: number; top: number; bottom: number };
+
+const PaperCtx = createContext<{ shown: number | null; open: (recording: number, start: number, focus?: PaperPlace | null) => void; close: () => void; papers: Record<number, PaperSet> }>({
+  shown: null, open: () => {}, close: () => {}, papers: {},
 });
 
 /** The open paper (a recording's id) and how to open one: a file of it by its index, past them its words. */
@@ -23,8 +27,18 @@ export const usePaperPanel = () => useContext(PaperCtx);
 
 const subOf = (p: PaperSet) => [p.by ?? "—", p.at ? formatDateTime(p.at) : null, p.rows !== undefined ? `${p.rows} row${p.rows === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ");
 
-export function PaperPanel({ papers, className, children }: { papers: Record<number, PaperSet>; /** the content's own layout (e.g. its spacing) */ className?: string; children: ReactNode }) {
-  const [viewing, setViewing] = useState<{ recording: number; start: number } | null>(null);
+export function PaperPanel({ papers, className, children, actions }: { papers: Record<number, PaperSet>; /** the content's own layout (e.g. its spacing) */ className?: string; children: ReactNode;
+  /** The page's own buttons for the paper shown (the Log's review mark, #931). */
+  actions?: (recording: number) => ReactNode }) {
+  // the paper open is in the address (?paper=, Beda 16-12): Back from a Trace link opens it again, its rows picked
+  const asked = Number(useSearchParams().get("paper"));
+  const [viewing, setViewingNow] = useState<{ recording: number; start: number; focus?: PaperPlace | null } | null>(() => (Number.isInteger(asked) && asked > 0 ? { recording: asked, start: 0 } : null));
+  const setViewing = (v: typeof viewing) => {
+    setViewingNow(v);
+    const u = new URL(window.location.href);
+    if (v) u.searchParams.set("paper", String(v.recording)); else u.searchParams.delete("paper");
+    window.history.replaceState(window.history.state, "", u);
+  };
   const docked = usePaperDockRoom();
   const main = useRef<HTMLDivElement>(null);
   const shown = viewing?.recording ?? null;
@@ -38,13 +52,13 @@ export function PaperPanel({ papers, className, children }: { papers: Record<num
     if (r.top < f.top + head || r.bottom > f.bottom) row.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [shown]);
   const p = viewing ? papers[viewing.recording] : undefined;
-  const view = viewing && p ? { files: p.files, text: p.text, start: viewing.start, sub: subOf(p), onClose: () => setViewing(null) } : null;
+  const view = viewing && p ? { files: p.files, text: p.text, start: viewing.start, sub: subOf(p), onClose: () => setViewing(null), focus: viewing.focus, actions: actions?.(viewing.recording) } : null;
   const split = !!view && docked;
   return (
-    <PaperCtx.Provider value={{ shown: view ? shown : null, open: (recording, start) => setViewing({ recording, start }), papers }}>
+    <PaperCtx.Provider value={{ shown: view ? shown : null, open: (recording, start, focus) => setViewing({ recording, start: focus ? focus.file : start, focus }), close: () => setViewing(null), papers }}>
       <div className={split ? "paper-split" : undefined}>
         <div ref={main} className={[split && "paper-split-main", className].filter(Boolean).join(" ") || undefined}>{children}</div>
-        {split && <PaperDock key={`${viewing!.recording}:${viewing!.start}`} {...view} />}
+        {split && <PaperDock key={viewing!.recording} {...view} />}
       </div>
       {view && !docked && <PaperViewer {...view} />}
     </PaperCtx.Provider>
