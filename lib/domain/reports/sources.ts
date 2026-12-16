@@ -236,6 +236,14 @@ export const REPORT_SOURCES = [
       c("excess", "Excess", "int"), c("noOrder", "No order", "text", "yes when no TR order has it"), c("dests", "Went to"), c("review", "To review", "int")],
   },
   {
+    id: "delays", title: "Delays", grain: "now", takes: [],
+    about: "Every delay note ever typed (Log › Delays, #1006), now: the MO, the day noted, the reason and recovery plan, the expected day, its revision of the MO (and the expected day before it), and the MO as it stands on the newest recorded day: Open (still Delayed), Recovered, Closed (finished) or Not on the plans; its due day, the day it finished, days late against the due day and the note's expected day (to today while not finished). A delayed MO with no note yet is a row with revision 0.",
+    columns: [...LINE, c("noted", "Noted", "day"), c("mo", "MO"), c("soi", "SOI"), c("so", "SO"), c("fg", "FG"), c("product", "Product"), c("reason", "Reason"), c("action", "Recovery plan"),
+      c("expected", "Expected", "day"), c("revision", "Revision", "int", "1 = the MO's first note; 0 = no note yet"), c("before", "Expected before", "day"), c("latest", "Latest", "text", "yes on the MO's newest note"),
+      c("state", "State", "text", "Open, Recovered, Closed, Not on the plans"), c("status", "MO status now"), c("due", "Due", "day"), c("finished", "Finished", "day"),
+      c("lateDue", "Days late vs due", "int"), c("lateExpected", "Days late vs expected", "int"), c("by", "Noted by")],
+  },
+  {
     id: "requests", title: "Requests", grain: "now", takes: [],
     about: "What management asked of Beda (Requests, #998), now: day received, from, subject, ask, kind, priority, due, status, lines, the numbers it names, the state of their orders in short, and the answer.",
     columns: [c("id", "#", "int"), c("received", "Received", "day"), c("from", "From"), c("subject", "Subject"), c("ask", "Request"), c("kind", "Kind"), c("priority", "Priority"),

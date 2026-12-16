@@ -4,7 +4,8 @@ import JSZip from "jszip";
 // so each one is added to the package after it: its chart part (DrawingML), a drawing per sheet that places it over the
 // cells, and their relationships and content types. A chart reads its figures from the cells written beside it, so a
 // change in a cell redraws it in Excel. Bar, line, area, bar + line (combo), pie and doughnut, scatter and radar; a funnel
-// and a waterfall are bars laid out for it by the writer (#828); the other forms go as their table.
+// and a waterfall are bars laid out for it by the writer (#828); the other forms go as their table. Beside the charts,
+// the same drawing holds the report's shapes and text boxes (#999), and a sheet's sparklines go in its own extLst.
 
 export type NativeForm = "bar" | "line" | "area" | "combo" | "pie" | "doughnut" | "scatter" | "radar";
 export interface NativeSeries {
@@ -40,6 +41,7 @@ export interface NativeChart {
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const unesc = (s: string) => s.replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 const ref = (sheet: string, col: string, a: number, b = a) => `'${sheet.replace(/'/g, "''")}'!$${col}$${a}${b === a ? "" : `:$${col}$${b}`}`;
 
 const NS = 'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
@@ -108,57 +110,122 @@ export function chartXml(c: NativeChart, sheet: string): string {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace ${NS}><c:roundedCorners val="0"/><c:chart>${title}<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>${plot}</c:plotArea>${legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart><c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="E5E7EB"/></a:solidFill></a:ln></c:spPr></c:chartSpace>`;
 }
 
-function drawingXml(charts: readonly NativeChart[], firstRel: number): string {
-  const anchors = charts.map((c, i) => `<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${c.at.col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${c.at.row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${c.at.col + c.at.cols}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${c.at.row + c.at.rows}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>`
-    + `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Chart ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>`
-    + `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId${firstRel + i}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`).join("");
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${anchors}</xdr:wsDr>`;
+/** A shape over the cells (#999): a DrawingML preset ("textBox" = a rectangle with no outline that holds text). Colours
+ *  RRGGBB, null = none. `link` = a cell of the file its click opens ("'Sheet'!A1"). */
+export interface NativeShape {
+  shape: string;
+  at: { col: number; row: number; cols: number; rows: number };
+  fill: string | null; line: string | null; lineWidth?: number; shadow?: boolean; rotate?: number;
+  text?: string; size?: number; bold?: boolean; italic?: boolean; color?: string; font?: string;
+  align?: "left" | "center" | "right"; valign?: "top" | "middle" | "bottom";
+  link?: string;
+}
+/** Excel's sparklines of a sheet (#999): one group per look, each sparkline a row's range ("B5:H5") into a cell ("I5"). */
+export interface NativeSparks {
+  kind: "line" | "column" | "winloss"; color: string; markers?: boolean;
+  lines: { range: string; cell: string }[];
+}
+/** What a sheet gets drawn on it. */
+export interface SheetDrawing { charts?: readonly NativeChart[]; shapes?: readonly NativeShape[]; sparks?: readonly NativeSparks[] }
+
+const anchor = (at: NativeShape["at"], body: string) =>
+  `<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${at.col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${at.row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${at.col + at.cols}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${at.row + at.rows}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>${body}<xdr:clientData/></xdr:twoCellAnchor>`;
+const solid = (c: string | null) => (c ? `<a:solidFill><a:srgbClr val="${c}"/></a:solidFill>` : "<a:noFill/>");
+
+/** One shape (its id in the drawing, its link's relationship id). */
+export function shapeXml(s: NativeShape, id: number, linkRel?: string): string {
+  const box = s.shape === "textBox", isLine = s.shape === "line";
+  const link = linkRel ? `<a:hlinkClick xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="${linkRel}"/>` : "";
+  const rot = s.rotate ? ` rot="${Math.round(s.rotate * 60000)}"` : "";
+  const ln = s.line ? `<a:ln w="${Math.round((s.lineWidth ?? 1) * 12700)}">${solid(s.line)}</a:ln>` : "<a:ln><a:noFill/></a:ln>";
+  const shadow = s.shadow ? '<a:effectLst><a:outerShdw blurRad="50800" dist="25400" dir="5400000" algn="t" rotWithShape="0"><a:srgbClr val="000000"><a:alpha val="25000"/></a:srgbClr></a:outerShdw></a:effectLst>' : "";
+  const spPr = `<xdr:spPr><a:xfrm${rot}><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></a:xfrm><a:prstGeom prst="${box ? "rect" : s.shape}"><a:avLst/></a:prstGeom>${isLine ? "" : solid(s.fill)}${ln}${shadow}</xdr:spPr>`;
+  const rPr = `<a:rPr lang="en-US" sz="${Math.round((s.size ?? 11) * 100)}" b="${s.bold ? 1 : 0}" i="${s.italic ? 1 : 0}">${solid(s.color ?? "111827")}${s.font ? `<a:latin typeface="${esc(s.font)}"/><a:cs typeface="${esc(s.font)}"/>` : ""}</a:rPr>`;
+  const algn = s.align === "left" ? "l" : s.align === "right" ? "r" : "ctr";
+  const paras = (s.text ?? "").split("\n").map((t) => `<a:p><a:pPr algn="${algn}"/>${t ? `<a:r>${rPr}<a:t>${esc(t)}</a:t></a:r>` : `<a:endParaRPr lang="en-US" sz="${Math.round((s.size ?? 11) * 100)}"/>`}</a:p>`).join("");
+  const txBody = isLine ? "" : `<xdr:txBody><a:bodyPr wrap="square" lIns="72000" tIns="36000" rIns="72000" bIns="36000" rtlCol="0" anchor="${s.valign === "top" ? "t" : s.valign === "bottom" ? "b" : "ctr"}"/><a:lstStyle/>${paras}</xdr:txBody>`;
+  if (isLine) return `<xdr:cxnSp macro=""><xdr:nvCxnSpPr><xdr:cNvPr id="${id}" name="Line ${id}"/><xdr:cNvCxnSpPr/></xdr:nvCxnSpPr>${spPr}</xdr:cxnSp>`;
+  return `<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="${id}" name="${box ? "TextBox" : "Shape"} ${id}">${link}</xdr:cNvPr><xdr:cNvSpPr${box ? ' txBox="1"' : ""}/></xdr:nvSpPr>${spPr}${txBody}</xdr:sp>`;
+}
+
+function drawingXml(charts: readonly NativeChart[], shapes: readonly { s: NativeShape; rel?: string }[]): string {
+  const frames = charts.map((c, i) => anchor(c.at, `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Chart ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>`
+    + `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame>`)).join("");
+  const sps = shapes.map(({ s, rel }, i) => anchor(s.at, shapeXml(s, charts.length + i + 2, rel))).join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${frames}${sps}</xdr:wsDr>`;
+}
+
+/** A sheet's sparkline groups as the worksheet's extLst entry (Excel 2010's x14). */
+export function sparksXml(sheet: string, groups: readonly NativeSparks[]): string {
+  const q = `'${sheet.replace(/'/g, "''")}'`;
+  const g = groups.map((x) => `<x14:sparklineGroup${x.kind === "column" ? ' type="column"' : x.kind === "winloss" ? ' type="stacked"' : ""} displayEmptyCellsAs="gap"${x.markers ? ' markers="1"' : ""}>`
+    + `<x14:colorSeries rgb="FF${x.color}"/><x14:colorNegative rgb="FFDC2626"/><x14:colorAxis rgb="FF000000"/><x14:colorMarkers rgb="FF${x.color}"/><x14:colorFirst rgb="FF${x.color}"/><x14:colorLast rgb="FF${x.color}"/><x14:colorHigh rgb="FF16A34A"/><x14:colorLow rgb="FFDC2626"/>`
+    + `<x14:sparklines>${x.lines.map((l) => `<x14:sparkline><xm:f>${q}!${l.range}</xm:f><xm:sqref>${l.cell}</xm:sqref></x14:sparkline>`).join("")}</x14:sparklines></x14:sparklineGroup>`).join("");
+  return `<ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:sparklineGroups xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">${g}</x14:sparklineGroups></ext>`;
 }
 
 const RELS_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
 const T_DRAWING = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing";
 const T_CHART = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart";
+const T_LINK = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink";
 
-/** The file with each sheet's charts added (sheets named as in the workbook). */
-export async function addNativeCharts(file: Uint8Array, charts: ReadonlyMap<string, readonly NativeChart[]>): Promise<Uint8Array> {
-  if (![...charts.values()].some((c) => c.length)) return file;
+/** The file with each sheet's charts, shapes and sparklines added (sheets named as in the workbook). */
+export async function addNativeCharts(file: Uint8Array, sheets: ReadonlyMap<string, SheetDrawing | readonly NativeChart[]>): Promise<Uint8Array> {
+  const all = [...sheets].map(([name, d]): [string, SheetDrawing] => [name, Array.isArray(d) ? { charts: d as readonly NativeChart[] } : d as SheetDrawing]);
+  if (!all.some(([, d]) => d.charts?.length || d.shapes?.length || d.sparks?.length)) return file;
   const zip = await JSZip.loadAsync(file);
   const book = await zip.file("xl/workbook.xml")!.async("string");
   const bookRels = await zip.file("xl/_rels/workbook.xml.rels")!.async("string");
   let types = await zip.file("[Content_Types].xml")!.async("string");
   let chartNo = 0, drawingNo = 0;
-  for (const [name, list] of charts) {
-    if (!list.length) continue;
-    const sheet = [...book.matchAll(/<sheet\b[^>]*>/g)].map((m) => m[0]).find((t) => t.includes(`name="${esc(name)}"`));
+  for (const [name, d] of all) {
+    const charts = d.charts ?? [], shapes = d.shapes ?? [], sparks = (d.sparks ?? []).filter((x) => x.lines.length);
+    if (!charts.length && !shapes.length && !sparks.length) continue;
+    // the sheet by its name as the workbook writes it (an apostrophe may come as &apos;)
+    const sheet = [...book.matchAll(/<sheet\b[^>]*>/g)].map((m) => m[0]).find((t) => unesc(t.match(/name="([^"]*)"/)?.[1] ?? "") === name);
     const rid = sheet?.match(/r:id="([^"]+)"/)?.[1];
     const target = rid
       ? bookRels.match(new RegExp(`<Relationship[^>]*Id="${rid}"[^>]*Target="([^"]+)"`))?.[1] ?? bookRels.match(new RegExp(`<Relationship[^>]*Target="([^"]+)"[^>]*Id="${rid}"`))?.[1]
       : undefined;
     if (!target) continue;
     const sheetPath = `xl/${target.replace(/^\/?xl\//, "")}`, file = sheetPath.split("/").pop()!;
-    const relsPath = `xl/worksheets/_rels/${file}.rels`;
-    drawingNo++;
-    // the drawing and its charts
-    const rels = list.map((c, i) => {
-      chartNo++;
-      zip.file(`xl/charts/chart${chartNo}.xml`, chartXml(c, name));
-      types = types.replace("</Types>", `<Override PartName="/xl/charts/chart${chartNo}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>`);
-      return `<Relationship Id="rId${i + 1}" Type="${T_CHART}" Target="../charts/chart${chartNo}.xml"/>`;
-    });
-    zip.file(`xl/drawings/drawing${drawingNo}.xml`, drawingXml(list, 1));
-    zip.file(`xl/drawings/_rels/drawing${drawingNo}.xml.rels`, `${RELS_HEAD}${rels.join("")}</Relationships>`);
-    types = types.replace("</Types>", `<Override PartName="/xl/drawings/drawing${drawingNo}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>`);
-    // the sheet points at its drawing (its own relationships kept: the hyperlinks)
-    const had = zip.file(relsPath) ? await zip.file(relsPath)!.async("string") : `${RELS_HEAD}</Relationships>`;
-    const used = new Set([...had.matchAll(/Id="([^"]+)"/g)].map((m) => m[1]));
-    let n = 1; while (used.has(`rIdDr${n}`)) n++;
-    const drId = `rIdDr${n}`;
-    zip.file(relsPath, had.replace("</Relationships>", `<Relationship Id="${drId}" Type="${T_DRAWING}" Target="../drawings/drawing${drawingNo}.xml"/></Relationships>`));
     let xml = await zip.file(sheetPath)!.async("string");
-    if (!/xmlns:r=/.test(xml.slice(0, 600))) xml = xml.replace("<worksheet ", '<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ');
-    const before = ["<legacyDrawing", "<legacyDrawingHF", "<picture", "<oleObjects", "<controls", "<webPublishItems", "<tableParts", "<extLst", "</worksheet>"].map((t) => xml.indexOf(t)).filter((i) => i >= 0);
-    const at = Math.min(...before);
-    xml = `${xml.slice(0, at)}<drawing r:id="${drId}"/>${xml.slice(at)}`;
+    if (charts.length || shapes.length) {
+      const relsPath = `xl/worksheets/_rels/${file}.rels`;
+      drawingNo++;
+      // the drawing: its charts (rId1..n), then its shapes' links
+      const rels = charts.map((c, i) => {
+        chartNo++;
+        zip.file(`xl/charts/chart${chartNo}.xml`, chartXml(c, name));
+        types = types.replace("</Types>", `<Override PartName="/xl/charts/chart${chartNo}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>`);
+        return `<Relationship Id="rId${i + 1}" Type="${T_CHART}" Target="../charts/chart${chartNo}.xml"/>`;
+      });
+      const placed = shapes.map((s) => {
+        if (!s.link) return { s };
+        const rel = `rId${rels.length + 1}`;
+        rels.push(`<Relationship Id="${rel}" Type="${T_LINK}" Target="#${esc(s.link)}"/>`);
+        return { s, rel };
+      });
+      zip.file(`xl/drawings/drawing${drawingNo}.xml`, drawingXml(charts, placed));
+      zip.file(`xl/drawings/_rels/drawing${drawingNo}.xml.rels`, `${RELS_HEAD}${rels.join("")}</Relationships>`);
+      types = types.replace("</Types>", `<Override PartName="/xl/drawings/drawing${drawingNo}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>`);
+      // the sheet points at its drawing (its own relationships kept: the hyperlinks)
+      const had = zip.file(relsPath) ? await zip.file(relsPath)!.async("string") : `${RELS_HEAD}</Relationships>`;
+      const used = new Set([...had.matchAll(/Id="([^"]+)"/g)].map((m) => m[1]));
+      let n = 1; while (used.has(`rIdDr${n}`)) n++;
+      const drId = `rIdDr${n}`;
+      zip.file(relsPath, had.replace("</Relationships>", `<Relationship Id="${drId}" Type="${T_DRAWING}" Target="../drawings/drawing${drawingNo}.xml"/></Relationships>`));
+      if (!/xmlns:r=/.test(xml.slice(0, 600))) xml = xml.replace("<worksheet ", '<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ');
+      // CT_Worksheet order: <drawing> comes before these
+      const before = ["<legacyDrawing", "<legacyDrawingHF", "<picture", "<oleObjects", "<controls", "<webPublishItems", "<tableParts", "<extLst", "</worksheet>"].map((t) => xml.indexOf(t)).filter((i) => i >= 0);
+      const at = Math.min(...before);
+      xml = `${xml.slice(0, at)}<drawing r:id="${drId}"/>${xml.slice(at)}`;
+    }
+    if (sparks.length) {
+      // the last element of a worksheet: added to the extLst ExcelJS wrote (data bars), else a new one
+      const ext = sparksXml(name, sparks);
+      xml = xml.includes("</extLst>") ? xml.replace("</extLst>", `${ext}</extLst>`) : xml.replace("</worksheet>", `<extLst>${ext}</extLst></worksheet>`);
+    }
     zip.file(sheetPath, xml);
   }
   zip.file("[Content_Types].xml", types);
