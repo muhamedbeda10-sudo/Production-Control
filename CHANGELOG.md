@@ -3,8 +3,9 @@
 What reached production (`master`), newest first. Each merge of `dev` into `master` moves the **Unreleased** items into a dated section with its commit; the PRs, issues and ADRs say more. Older history: `git log`.
 
 ## Unreleased (on `dev`)
+- Reports source `kitComponents` (#1126): its Missing column (planned less ready) is filled on the screen too (was empty; Excel had it by formula).
 
-## 2026-12-16 evening 31, Riyadh (master: this merge, dev `eb32fba`: Machine Logs per machine #1121, report tables scroll sideways #1123)
+## 2026-12-16 evening 31, Riyadh (master `6d8c787`, dev `eb32fba`: Machine Logs per machine #1121, report tables scroll sideways #1123)
 
 Deploy notes: no migration. No figure changed. After the deploy: Production report definition v17 by API (Machine Logs a table per line, a group per machine).
 
