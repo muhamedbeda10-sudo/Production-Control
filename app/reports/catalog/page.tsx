@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Eye, FileSpreadsheet, FileText, Monitor, Send } from "lucide-react";
 import { guardTab } from "@/lib/server/auth";
 import { listReports } from "@/lib/server/reports/store";
-import { REPORT_KIND_LABEL } from "@/lib/domain/reports/spec";
+import { DASHBOARD_SLUG, REPORT_KIND_LABEL } from "@/lib/domain/reports/spec";
 import { formatDateTime } from "@/lib/domain/format";
 import { PageHead } from "@/components/ui";
 import { SectionCard } from "@/components/primitives";
@@ -26,9 +26,11 @@ export default async function ReportCatalogPage() {
       {reports.length === 0 ? <TableEmpty framed title="No report yet" hint="A report is added through the API (propose_report)." /> : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {reports.map((r) => {
-            const kind = r.spec?.kind ?? "both", Icon = KIND_ICON[kind];
+            // the Dashboard (#960) opens on its own entry and has no Excel file
+            const board = r.slug === DASHBOARD_SLUG, open = board ? "/dashboard" : `/reports/${r.slug}`;
+            const kind = board ? "follow" : r.spec?.kind ?? "both", Icon = KIND_ICON[kind];
             return (
-              <SectionCard key={r.slug} title={<Link className="link" href={`/reports/${r.slug}`}>{r.title}</Link>}
+              <SectionCard key={r.slug} title={<Link className="link" href={open}>{r.title}</Link>}
                 end={<span className="inline-flex items-center gap-1 text-xs text-muted"><Icon size={14} aria-hidden /> {REPORT_KIND_LABEL[kind]}</span>}>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
                   <dt className="text-muted">Purpose</dt><dd>{r.spec?.about || <span className="text-muted">Not written yet</span>}</dd>
@@ -39,9 +41,9 @@ export default async function ReportCatalogPage() {
                 </dl>
                 {r.spec && (
                   <div className="mt-3 flex flex-wrap gap-1">
-                    <Link className="btn btn-ghost btn-sm" href={`/reports/${r.slug}`}><Monitor size={15} aria-hidden /> Open</Link>
-                    <Link className="btn btn-ghost btn-sm" href={`/reports/${r.slug}/excel`}><Eye size={15} aria-hidden /> Preview Excel</Link>
-                    <a className="btn btn-ghost btn-sm" href={`/api/reports/run/${r.slug}`} download><FileSpreadsheet size={15} className="text-ok-fg" aria-hidden /> Download</a>
+                    <Link className="btn btn-ghost btn-sm" href={open}><Monitor size={15} aria-hidden /> Open</Link>
+                    {!board && <><Link className="btn btn-ghost btn-sm" href={`/reports/${r.slug}/excel`}><Eye size={15} aria-hidden /> Preview Excel</Link>
+                    <a className="btn btn-ghost btn-sm" href={`/api/reports/run/${r.slug}`} download><FileSpreadsheet size={15} className="text-ok-fg" aria-hidden /> Download</a></>}
                   </div>
                 )}
               </SectionCard>

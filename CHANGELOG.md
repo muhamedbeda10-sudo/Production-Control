@@ -4,6 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 midday 3, Riyadh (dev `9974962`: the Dashboard as its own menu entry #960, Attendance in the side strip #963)
+
+Deploy notes: no migration, no figure changed; the Dashboard's definition goes in through the API after the deploy (until then /dashboard sends on to Reports).
+
+- Attendance in the side strip no longer jumps to Machine stops (#963): each Shifts view names itself in its link and keeps its own last visit.
+- **Dashboard** back as a menu entry of its own, first, beside Reports (#960, Beda 16-12): today at a glance (each line against its daily target, the shift's production, the Now readings, the most late MOs and those at risk, the work that stopped, the day's machine stops, the papers missing, the last 7 days, the month's plan status), the report `dashboard` changed through the API with no release, no Excel file; the app opens on it. Reports keeps the period reports, their Excel, preview and Catalog.
+
 ## 2026-12-16 midday 2, Riyadh (dev `7e14498`: the Log's other pages as in Excel + the open paper's attendance #952, table fills the window again #956, Reports catalog + Excel preview #953, the Excel file's own sheets #948)
 
 Deploy notes: no migration, no figure changed.
