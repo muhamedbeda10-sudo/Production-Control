@@ -312,14 +312,22 @@ async function mtrWeek(a: SourceArgs): Promise<Row[]> {
   const weekLabel = `Week ${w.week} plan vs supplied · ${formatDayShort(w.from)} to ${formatDayShort(w.to)}`;
   // what the MTR sent on the day itself, per MO, else per SOI + BoM (an MTR row often has no MO): the rows to light (#1086)
   const k = (...xs: unknown[]) => xs.map((x) => String(x ?? "").trim().toLowerCase()).join("\u0000");
-  const sent = new Map<string, number>();
+  const sent = new Map<string, Map<string, number>>(); // key -> item (the MTR's product) -> pieces
   for (const r of (await mtrPageView(a.day, a.day)).rows) if (!r.gone) {
     const key = r.mo ? k("mo", r.mo) : k("sb", r.soi, r.msn); // MSN = the BoM
-    sent.set(key, (sent.get(key) ?? 0) + (Number(r.qty) || 0));
+    const items = sent.get(key) ?? new Map<string, number>();
+    items.set(r.product, (items.get(r.product) ?? 0) + (Number(r.qty) || 0));
+    sent.set(key, items);
   }
+  // the items an MTR row of the day sent for the plan row, with their pieces ("Tank 3 · Top Cover 2", #1094)
+  const sentOf = (x: { mo?: string | null; soi: string; bom: string }) => {
+    const all = new Map<string, number>();
+    for (const m of [x.mo ? sent.get(k("mo", x.mo)) : undefined, sent.get(k("sb", x.soi, x.bom))]) for (const [it, q] of m ?? []) all.set(it, (all.get(it) ?? 0) + q);
+    return { qty: [...all.values()].reduce((t, q) => t + q, 0) || null, items: [...all].map(([it, q]) => `${it} ${q}`).join(" · ") || null };
+  };
   return w.rows.map((x) => ({
     week: w.week, weekLabel, soi: x.soi, mo: x.mo || null, bom: x.bom, due: x.due, supplied: x.supplied, gap: x.gap, status: x.status, dueIn: x.dueIn || null,
-    suppliedDay: ((x.mo ? sent.get(k("mo", x.mo)) ?? 0 : 0) + (sent.get(k("sb", x.soi, x.bom)) ?? 0)) || null,
+    suppliedDay: sentOf(x).qty, sentItems: sentOf(x).items,
     ...Object.fromEntries(x.comps.map((c) => [MTR_COMP[c.component] ?? c.component, `${c.supplied} / ${c.due}`])),
   }));
 }

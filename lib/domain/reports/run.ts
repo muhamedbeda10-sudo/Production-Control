@@ -289,9 +289,12 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
     }
     const head = p.rows.map((f) => b.columns.find((c) => c.field === f));
     const tail = (p.after ?? []).map((f) => b.columns.find((c) => c.field === f) ?? { field: f });
+    const valueCols: ColumnView[] = cols.map((c) => ({ key: `col:${p.values ? `${c.field}:` : ""}${c.slot.replace("\u0000", " · ")}`, label: c.label, format: c.format, meter: p.meter, numeric: NUMERIC.includes(c.format), ...(c.group ? { group: c.group } : {}), ...(p.rules ? { rules: p.rules, shared: true } : {}) }));
+    // a row's total over its number value cells (#1094: a machine's pieces over its items), in Excel a SUM over the row
+    const rowTotal: ColumnView[] = p.rowTotal ? [{ key: "rowTotal", label: p.rowTotal, format: "int", numeric: true, calc: { op: "sum", of: valueCols.filter((c) => c.numeric).map((c) => c.key) } }] : [];
     columns = [
       ...p.rows.map((f, i) => ({ key: f, label: head[i]?.label ?? labelOf(b.query, f), format: head[i]?.format ?? formats[f] ?? "text", numeric: false })),
-      ...cols.map((c) => ({ key: `col:${p.values ? `${c.field}:` : ""}${c.slot.replace("\u0000", " · ")}`, label: c.label, format: c.format, meter: p.meter, numeric: NUMERIC.includes(c.format), ...(c.group ? { group: c.group } : {}), ...(p.rules ? { rules: p.rules, shared: true } : {}) })),
+      ...valueCols, ...rowTotal,
       ...tail.map((c) => colView(c, b.query, formats)),
     ];
     body = [...groups.values()].map((g) => {
@@ -303,7 +306,11 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
         const f = (p.formatField ? (r[p.formatField] as Format | undefined) : undefined) ?? c.format;
         cells.push({ ...cellOf(r[c.field], f, r, ctx, formats, { tone: p.tone, link: p.link, sub: p.sub }, src(r, c.field)), ...(f !== c.format ? { f } : {}) });
       }
-      tail.forEach((c, i) => cells.push(cellOf(first[c.field], columns[p.rows.length + cols.length + i].format, first, ctx, formats, c, src(first, c.field))));
+      if (rowTotal.length) {
+        const at = p.rows.length, sum = valueCols.reduce((t, c, j) => (c.numeric && typeof cells[at + j].v === "number" ? t + (cells[at + j].v as number) : t), 0);
+        cells.push(cellOf(sum, "int", first, ctx, formats, {}));
+      }
+      tail.forEach((c, i) => cells.push(cellOf(first[c.field], columns[p.rows.length + cols.length + rowTotal.length + i].format, first, ctx, formats, c, src(first, c.field))));
       return { cells, ...keysOf(first) };
     });
     if (p.rules) {

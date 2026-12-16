@@ -4,13 +4,20 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 afternoon 25, Riyadh (dev `9e7d0ac`: paper files save under their own name #1088)
+## 2026-12-16 afternoon 26, Riyadh (dev `f407ae46`: Machine Logs as tables, MTR items sent per row #1094, the page's own filters + one Excel / PDF #1097)
+
+Deploy notes: no migration. No figure changed. After the deploy: Production report definition by API (Machine Logs a pivot per stage, MTR item cards).
+
+- Reports: the bar shows only the filters a page uses (a slicer of the Machine Logs no longer on the plan pages), and Excel / PDF once: a report table's own filters no longer add the screen-export icons (#1097).
+- Production report (#1094, Beda 16-12): a pivot's `rowTotal` (a Total column per row, in Excel a SUM over the row: Machine Logs as tables, a machine's pieces over its items) and `mtrWeek.sentItems` (the items the MTR sent on the day for the plan row, with their pieces).
+
+## 2026-12-16 afternoon 25, Riyadh (master `da31728`, dev `9e7d0ac`: paper files save under their own name #1088)
 
 Deploy notes: no migration. No figure changed.
 
 - Paper files save under their own name (#1088, Beda 16-12): the papers' file route takes `?as=` for its Content-Disposition (`savedName`, the stored extension kept) and the paper panel's Download and PDF frame ask with the file's name (`namedFileUrl`), so a form saves as "MB painting rev 3.pdf", not its stored hash (Chrome takes the header's name over the link's `download`).
 
-## 2026-12-16 afternoon 24, Riyadh (dev `95da1a4`: Delayed MOs in Beda's layout #1083, MTR sent today + plan colours #1086)
+## 2026-12-16 afternoon 24, Riyadh (master `0ca1fa2`, dev `95da1a4`: Delayed MOs in Beda's layout #1083, MTR sent today + plan colours #1086)
 
 Deploy notes: no migration. No figure changed (the engine keeps a side detail outside the locks; new report source). After the deploy: Production report definition by API (Delayed MOs a row per BoM, components side by side).
 

@@ -2,7 +2,9 @@
 // section, block or table column that names the other output in `show` is left out, and a section or page left with
 // nothing in it goes too (a drill to a page the other output lacks stays a link to the app), so the screen and the file can hold a different content and layout. Pure.
 
-import type { ExcelNav, Output, ReportSpec } from "./spec";
+import { queriesOf } from "./run";
+import { sourceOf } from "./sources";
+import type { ExcelNav, FilterSpec, Output, PageSpec, ReportSpec } from "./spec";
 
 const on = (out: Output) => (x: { show?: Output }) => !x.show || x.show === out;
 
@@ -42,4 +44,18 @@ export function fileNameOf(nav: ExcelNav | undefined, a: { title: string; day: s
       k === "title" ? a.title : k === "variant" ? a.variant ?? "" : date(k === "day" ? a.day : k === "from" ? a.from : a.to))
     : `${safe(a.title)}${a.variant ? `_${a.variant}` : ""}_${period ? `${date(a.from)}_${date(a.to)}` : date(a.day)}`;
   return `${safe(name) || "report"}.xlsx`;
+}
+
+/** The report's filters that do something on one page (Beda 16-12: no filter a person would never pick there): the day
+ *  or period always; shift and plan month when a source of the page takes them; line when one has a line; a slicer
+ *  when one holds its field. The bar shows only these; a pick kept in the address still narrows what it did. */
+export function pageFilters(filters: readonly FilterSpec[], page: Pick<PageSpec, "sections">): FilterSpec[] {
+  const srcs = [...new Set(page.sections.flatMap((s) => s.blocks.flatMap(queriesOf)).map((q) => q.source))].flatMap((id) => sourceOf(id) ?? []);
+  const holds = (field: string) => srcs.some((s) => s.columns.some((c) => c.id === field));
+  return filters.filter((f) => {
+    if (f.kind === "day" || f.kind === "period") return true;
+    if (f.kind === "shift" || f.kind === "planMonth") return srcs.some((s) => s.takes.includes(f.kind as "shift" | "planMonth"));
+    if (f.kind === "line") return holds("line");
+    return !!f.field && holds(f.field);
+  });
 }
