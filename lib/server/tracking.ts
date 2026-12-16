@@ -43,6 +43,7 @@ import { boxLineOf, rowsOfLine } from "@/lib/domain/lv";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { moLines, OFF_LINE, offLine } from "@/lib/tracking/paperLine";
 import { timed } from "@/lib/server/timing";
+import type { AttSource } from "@/lib/domain/attSources";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
 // The sheet's last state (an inputs file, taken once at cutover) and the rows recorded in the app since (papers, typed
@@ -1195,6 +1196,23 @@ export async function dayPapers(day: string) {
     const r = id === null ? null : recs.get(id);
     return [{ recording: id, at: r?.at ?? null, by: r?.byName ?? null, text: r?.text ?? null, files: (r?.files ?? []) as unknown as RecordedFile[], log: l, att: a, extra: x }];
   });
+}
+
+/** Where a day's attendance came from (#914): each department shift's live attendance row, keyed `shift|dept` (trimmed,
+ *  inner spaces collapsed, any case: as the engine matches them), with its recording and its note (who counted it, a
+ *  copy from another day); and those recordings' papers (kept files, words, who recorded them, when). Shifts shows them
+ *  beside the engine's count. Reads the rows only, no engine run. */
+export interface RecordingPapers { files: RecordedFile[]; text: string | null; by: string | null; at: string }
+export const attSourceKey = (shift: string, dept: string) => `${shift.trim().toLowerCase()}|${dept.trim().replace(/\s+/g, " ").toLowerCase()}`;
+export async function attSourcesOf(day: string): Promise<{ sources: Record<string, AttSource[]>; papers: Record<number, RecordingPapers> }> {
+  const rows = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: "att", voidedAt: null }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } });
+  const sources: Record<string, AttSource[]> = {};
+  for (const e of attEntries(rows as unknown as LogSourceRow[])) {
+    if (e.day === day) (sources[attSourceKey(e.shift, e.dept)] ??= []).push({ recording: e.recording, note: e.note === TYPED_NOTE ? "" : e.note });
+  }
+  const ids = [...new Set(Object.values(sources).flat().map((s) => s.recording).filter((x): x is number => x !== null))];
+  const kept = ids.length ? await prisma.trackRecording.findMany({ where: { id: { in: ids } }, select: { id: true, files: true, text: true, byName: true, at: true } }) : [];
+  return { sources, papers: Object.fromEntries(kept.map((r) => [r.id, { files: r.files as unknown as RecordedFile[], text: r.text?.trim() ? r.text : null, by: r.byName, at: r.at.toISOString() }])) };
 }
 
 /** Machine output (#454): the counted production rows of a period (not voided, a number, dated), summed on the screen

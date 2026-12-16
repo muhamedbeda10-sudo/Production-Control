@@ -1,0 +1,79 @@
+"use client";
+
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { MessageSquareText } from "lucide-react";
+import { PaperDock, PaperIcon, PaperViewer, usePaperDockRoom } from "@/components/PaperViewer";
+import { formatDateTime } from "@/lib/domain/format";
+import type { RecordedFile } from "@/lib/server/tracking";
+
+// The papers a page's rows were recorded from, opened in the one viewer (#895, #902, #914): on a wide screen docked
+// beside the page's content (the rows stay usable, another paper swaps it), on a phone over the page. The rows of the
+// open paper are marked (`PaperRow`, or the `paper-shown` class) and the first of them is scrolled into its table's
+// view. The Log's production and extra work rows and Shifts' attendance use it.
+
+/** One recording's papers: its kept files, the words its rows were read from, who recorded it and when. */
+export interface PaperSet { files: readonly RecordedFile[]; text?: string | null; by?: string | null; at?: string | null; rows?: number }
+
+const PaperCtx = createContext<{ shown: number | null; open: (recording: number, start: number) => void; papers: Record<number, PaperSet> }>({
+  shown: null, open: () => {}, papers: {},
+});
+
+/** The open paper (a recording's id) and how to open one: a file of it by its index, past them its words. */
+export const usePaperPanel = () => useContext(PaperCtx);
+
+const subOf = (p: PaperSet) => [p.by ?? "—", p.at ? formatDateTime(p.at) : null, p.rows !== undefined ? `${p.rows} row${p.rows === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ");
+
+export function PaperPanel({ papers, className, children }: { papers: Record<number, PaperSet>; /** the content's own layout (e.g. its spacing) */ className?: string; children: ReactNode }) {
+  const [viewing, setViewing] = useState<{ recording: number; start: number } | null>(null);
+  const docked = usePaperDockRoom();
+  const main = useRef<HTMLDivElement>(null);
+  const shown = viewing?.recording ?? null;
+  // the open paper's rows come into their table's view by themselves when they are not in it (#902)
+  useEffect(() => {
+    if (shown === null) return;
+    const row = main.current?.querySelector<HTMLElement>("tr.paper-shown");
+    const frame = row?.closest<HTMLElement>(".dt");
+    if (!row || !frame) return;
+    const r = row.getBoundingClientRect(), f = frame.getBoundingClientRect(), head = row.closest("table")?.tHead?.getBoundingClientRect().height ?? 0;
+    if (r.top < f.top + head || r.bottom > f.bottom) row.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [shown]);
+  const p = viewing ? papers[viewing.recording] : undefined;
+  const view = viewing && p ? { files: p.files, text: p.text, start: viewing.start, sub: subOf(p), onClose: () => setViewing(null) } : null;
+  const split = !!view && docked;
+  return (
+    <PaperCtx.Provider value={{ shown: view ? shown : null, open: (recording, start) => setViewing({ recording, start }), papers }}>
+      <div className={split ? "paper-split" : undefined}>
+        <div ref={main} className={[split && "paper-split-main", className].filter(Boolean).join(" ") || undefined}>{children}</div>
+        {split && <PaperDock key={`${viewing!.recording}:${viewing!.start}`} {...view} />}
+      </div>
+      {view && !docked && <PaperViewer {...view} />}
+    </PaperCtx.Provider>
+  );
+}
+
+/** A kept paper opens in the app's own viewer (Beda 14-12: never another tab); one not kept shows its name only. */
+export function FileLink({ f, onOpen }: { f: RecordedFile; onOpen: () => void }) {
+  return f.url
+    ? <button type="button" className="log-file" onClick={onOpen} title={`Show ${f.name}`}><PaperIcon name={f.name} /><span>{f.name}</span></button>
+    : <span className="log-file log-file-off" title="Not kept"><PaperIcon name={f.name} /><span>{f.name}</span></span>;
+}
+
+/** A recording's papers as links into the viewer: each kept file, then its words (named `words`) when it has them. */
+export function PaperLinks({ recording, words = "Words" }: { recording: number; words?: string }) {
+  const { papers, open } = usePaperPanel();
+  const p = papers[recording];
+  if (!p) return null;
+  return (
+    <span className="inline-flex flex-wrap gap-x-2 gap-y-0.5">
+      {p.files.map((f, i) => <FileLink key={f.name} f={f} onOpen={() => open(recording, i)} />)}
+      {p.text?.trim() && <button type="button" className="log-file" onClick={() => open(recording, p.files.length)} title={p.text}><MessageSquareText size={14} aria-hidden /><span>{words}</span></button>}
+    </span>
+  );
+}
+
+/** A table row marked while a paper it was recorded from is open. */
+export function PaperRow({ recordings, className, children }: { recordings: readonly number[]; className?: string; children: ReactNode }) {
+  const { shown } = usePaperPanel();
+  const on = shown !== null && recordings.includes(shown);
+  return <tr className={[className, on && "paper-shown"].filter(Boolean).join(" ") || undefined}>{children}</tr>;
+}
