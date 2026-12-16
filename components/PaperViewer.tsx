@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Download, FileImage, FileSpreadsheet, FileText, MessageSquareText, Minus, Plus, RotateCw, Scan } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { Download, FileImage, FileSpreadsheet, FileText, MessageSquareText, Minus, Plus, RotateCw, Scan, X } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { IconButton, Segmented } from "@/components/primitives";
 import { TableFrame, TableEmpty } from "@/components/DataTable";
@@ -31,7 +31,7 @@ export function PaperIcon({ name, size = 14 }: { name: string; size?: number }) 
 
 const WORDS = "__words__";
 
-export function PaperViewer({ files, text, start = 0, sub, onClose }: {
+type ViewerProps = {
   files: readonly RecordedFile[];
   /** the words the rows were read from (a message, a photo's caption), when kept */
   text?: string | null;
@@ -39,13 +39,104 @@ export function PaperViewer({ files, text, start = 0, sub, onClose }: {
   start?: number;
   sub?: ReactNode;
   onClose: () => void;
-}) {
+};
+
+/** The viewer's papers: each kept file, then the words. */
+function usePapers({ files, text, start = 0 }: ViewerProps) {
   const items = [...files.map((f, i) => ({ key: String(i), name: f.name, file: f as RecordedFile | null })), ...(text ? [{ key: WORDS, name: "Words", file: null }] : [])];
   const [pick, setPick] = useState(items[Math.min(start, items.length - 1)]?.key ?? WORDS);
   const item = items.find((i) => i.key === pick) ?? items[0];
   const f = item?.file ?? null;
+  const icon = f ? (kindOf(f.name) === "sheet" ? FileSpreadsheet : kindOf(f.name) === "image" ? FileImage : FileText) : MessageSquareText;
+  return { items, pick, setPick, item, f, icon };
+}
+
+/** The papers of a recording over the page (the phone; a dialog). */
+export function PaperViewer(props: ViewerProps) {
+  const p = usePapers(props);
   return (
-    <Modal title={item?.name ?? "Paper"} sub={sub} icon={f ? (kindOf(f.name) === "sheet" ? FileSpreadsheet : kindOf(f.name) === "image" ? FileImage : FileText) : MessageSquareText} width="max-w-6xl" focusField={false} onClose={onClose}>
+    <Modal title={p.item?.name ?? "Paper"} sub={props.sub} icon={p.icon} width="max-w-6xl" focusField={false} onClose={props.onClose}>
+      <PaperBody {...p} text={props.text} />
+    </Modal>
+  );
+}
+
+/** Room for the paper beside the page (the design system's large screens); a phone opens it over the page. */
+const DOCK_QUERY = "(min-width: 1024px)";
+export function usePaperDockRoom() {
+  return useSyncExternalStore(
+    (on) => { const m = window.matchMedia(DOCK_QUERY); m.addEventListener("change", on); return () => m.removeEventListener("change", on); },
+    () => window.matchMedia(DOCK_QUERY).matches,
+    () => false,
+  );
+}
+
+const DOCK_KEY = "paperDock.width";
+const DOCK_MIN = 320, DOCK_DEFAULT = 560;
+const dockMax = () => Math.max(DOCK_MIN, Math.round(window.innerWidth * 0.7));
+const clampDock = (w: number) => Math.min(dockMax(), Math.max(DOCK_MIN, Math.round(w)));
+
+/** The papers of a recording docked beside the page's content (Beda 16-12, #895): read the paper while working on the
+ *  rows; a press on the page leaves it open, another paper replaces it, its edge is dragged (or moved with the arrow
+ *  keys) to size it and the width is kept on the device. Not a dialog: the page stays usable beside it. */
+export function PaperDock(props: ViewerProps) {
+  const p = usePapers(props);
+  // drawn on the client only (no room is known on the server: usePaperDockRoom), so the kept width is read at once
+  const [width, setWidth] = useState(() => {
+    try { return clampDock(Number(localStorage.getItem(DOCK_KEY)) || DOCK_DEFAULT); } catch { return clampDock(DOCK_DEFAULT); }
+  });
+  // the panel fills the window from where it stands down to the bottom (above the page's own scroll it stands lower
+  // than its sticky place under the bar)
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = panel.current;
+    if (!el) return;
+    const fit = () => { el.style.height = `${Math.max(240, window.innerHeight - Math.max(0, el.getBoundingClientRect().top) - 12)}px`; };
+    fit();
+    window.addEventListener("scroll", fit, { passive: true, capture: true });
+    window.addEventListener("resize", fit);
+    return () => { window.removeEventListener("scroll", fit, { capture: true }); window.removeEventListener("resize", fit); };
+  }, []);
+  const keep = (w: number) => { try { localStorage.setItem(DOCK_KEY, String(w)); } catch { /* kept for this visit only */ } };
+  const drag = useRef<{ x: number; w: number } | null>(null);
+  const down = (e: ReactPointerEvent<HTMLDivElement>) => {
+    drag.current = { x: e.clientX, w: width };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (drag.current) setWidth(clampDock(drag.current.w + drag.current.x - e.clientX)); // the edge is on the left
+  };
+  const up = () => { if (drag.current) keep(width); drag.current = null; };
+  const key = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 80 : 20;
+    const next = e.key === "ArrowLeft" ? width + step : e.key === "ArrowRight" ? width - step : null;
+    if (next === null) return;
+    e.preventDefault();
+    const w = clampDock(next);
+    setWidth(w);
+    keep(w);
+  };
+  const Icon = p.icon;
+  return (
+    <aside ref={panel} className="paper-dock" style={{ width }} aria-label={`Paper: ${p.item?.name ?? "Paper"}`}>
+      <div role="separator" aria-orientation="vertical" aria-label="Paper panel width" aria-valuenow={width} aria-valuemin={DOCK_MIN} tabIndex={0}
+        className="paper-dock-edge" title="Drag to widen or narrow the paper" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key} />
+      <div className="paper-dock-head">
+        <Icon size={16} aria-hidden className="shrink-0 text-brand-ink" />
+        <div className="min-w-0">
+          <div className="paper-dock-title" role="heading" aria-level={2}>{p.item?.name ?? "Paper"}</div>
+          {props.sub && <div className="text-fine text-muted">{props.sub}</div>}
+        </div>
+        <IconButton className="ms-auto" icon={X} label="Close the paper" onClick={props.onClose} />
+      </div>
+      <div className="paper-dock-body"><PaperBody {...p} text={props.text} /></div>
+    </aside>
+  );
+}
+
+function PaperBody({ items, pick, setPick, item, f, text }: ReturnType<typeof usePapers> & { text?: string | null }) {
+  return (
+    <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {items.length > 1 && (
           <Segmented className="max-w-full overflow-x-auto" label="The papers of this recording" value={pick} onChange={setPick} options={items.map((i) => ({
@@ -59,7 +150,7 @@ export function PaperViewer({ files, text, start = 0, sub, onClose }: {
         : !f ? <pre className="paper-words">{text}</pre>
           : !f.url ? <TableEmpty title="This file was not kept" hint="Only its name was recorded." />
             : <FileView key={f.url} url={f.url} name={f.name} />}
-    </Modal>
+    </>
   );
 }
 
