@@ -4,8 +4,8 @@ import { shownText } from "./days";
 import { delayedExtras } from "./paperChecks";
 import type { Cell, Grid, TrackOutput } from "./engine";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
-import { cellNum } from "./cells";
 import { formatPercent } from "@/lib/domain/format";
+import type { FactShiftWord, ShiftFacts } from "./facts";
 
 /** Each plan's name, as the assistant names it. */
 const PLAN_NAME = { TX: "Transformers", LV: "LV panels (USS / PSS)", MB: "Meter boxes" } as const;
@@ -23,31 +23,34 @@ export function shownRows(rows: Grid): string[][] {
   });
 }
 
-/** The Dashboard from the engine's own numbers (not its laid-out tiles): per line the plan to date and the report day's
- *  complete units against the target, then the report day itself (pieces per stage, machines, log, supply, workers). */
-export function dashboardOf(out: TrackOutput) {
-  const { day, today } = out.result.dashboard;
+/** The report day's shift figures the assistant reads (#1104): the facts of the shift asked ('' = Day + Night). */
+export type ShiftFactsView = Pick<ShiftFacts, "shift" | "summary" | "stages" | "machines" | "attendance"> & { depts: (Omit<ShiftFacts["depts"][number], "group"> & { group: string })[] };
+
+/** The Dashboard from the engine's own numbers (not its laid-out tiles): per line the plan to date (the whole day's run)
+ *  and the shift's complete units against the target, then the report day itself (pieces per stage, machines, log,
+ *  supply, workers) from the shift's facts. */
+export function dashboardOf(out: TrackOutput, sf: ShiftFactsView) {
+  const { day } = out.result.dashboard;
   const lines = PLANS.map((key) => {
     const l = day.lines[key], line = PLAN_NAME[key];
     return l.none ? { line, orders: 0 } : {
       line, plannedUnits: l.req, doneUnits: l.dn, remainingUnits: l.left,
       achievement: l.req ? formatPercent((l.ach ?? l.dn ?? 0) / l.req) : "0%",
       mos: l.nMO, openMos: l.open, delayedMos: l.del, notLateMos: l.prog, finishedMos: l.done,
-      reportDay: { completeUnits: l.mk, targetPerDay: l.tg },
+      reportDay: { completeUnits: sf.shift === "Day" ? l.mkD : sf.shift === "Night" ? l.mkN : l.mk, targetPerDay: l.tg },
     };
   });
-  const stages = Object.fromEntries(Object.entries(today.pcs).map(([st, n]) => [st, { pieces: n, day: today.pcsByShift[st]?.[0], night: today.pcsByShift[st]?.[1] }]));
+  const stages = Object.fromEntries(sf.stages.map((x) => [x.stage, { pieces: x.pieces, day: x.dayPieces, night: x.nightPieces }]));
+  const att = (area: string) => sf.attendance.filter((a) => a.area === area).reduce((t, a) => [t[0] + a.present, t[1] + a.absent], [0, 0]);
+  const m = sf.summary;
   return {
-    title: out.dash.top, lines,
-    reportDay: { stages, machinesWorked: today.machines, logEntries: today.entries, logEntriesWithIssues: today.issues, suppliedToArea2: today.supplied, workersPresent: today.att },
+    title: shiftTitle(out.dash.top, sf.shift), lines,
+    reportDay: { stages, machinesWorked: m.machines, logEntries: m.entries, logEntriesWithIssues: m.issues, suppliedToArea2: m.supplied, workersPresent: { TR: att("TR"), LV: att("LV") } },
   };
 }
 
-/** The Daily report's rows without the attendance beside them (body cells 13-20): for someone whose Shifts screen is
- *  hidden — attendance is that screen's data. A row left with nothing but its kind goes. */
-export function withoutAttendance(rows: Grid): Grid {
-  return rows.map((r) => r.slice(0, 13)).filter((r) => r.slice(1).some((c) => c !== "" && c !== null && c !== undefined));
-}
+/** The whole day's Dashboard title for the shift asked (as the engine titles a shift's run). */
+const shiftTitle = (top: string, shift: FactShiftWord) => (shift ? top.replace(/   ·   day \+ night$/, `   ·   ${shift} shift`) : top);
 
 /** Whether the reader sees a line's Plan Tracker (all lines when not given). */
 export type SeesLine = (line: ProductLine) => boolean;
@@ -76,68 +79,45 @@ function delayedOn(out: TrackOutput, sees: SeesLine) {
   return { count, title: `${count} delayed MOs`, rows: [...list, ...delayedExtras(out, { supplied: sees("TR") ? undefined : [], belowRows: belowLeft })] };
 }
 
-/** The Daily report's departments on the reader's lines: each line's block (its section title, as the engine writes it
- *  in core.ts, names the line — the departments and that line's attendance beside them) is left out whole for a line
- *  the reader does not see. */
-function departmentsOn(body: Grid, sees: SeesLine): Grid {
-  let line: ProductLine | null = null;
-  return body.filter((r) => {
-    if (kind(r).startsWith("S")) {
-      const t = String(r[1] ?? "").toUpperCase();
-      line = t.startsWith("TRANSFORMERS") ? "TR" : /^(LV PANELS|METER BOXES)/.test(t) ? "LV" : null;
-    }
-    return !line || sees(line);
-  });
+/** The attendance area of a line's departments (LV and MB share one paper). */
+const AREA_OF: Record<ProductLine, string> = { TR: "TR", LV: "LV", MB: "LV" };
+
+/** The machine logs of the shift on the reader's lines (#1104: the shift's facts, a row per machine x line x FG / BoM x
+ *  MO x part #), with the machines worked and the pieces of the shift asked (both when Day + Night) in the title. */
+function machinesOf(sf: ShiftFactsView, sees: SeesLine | null) {
+  const rows = sf.machines.filter((m) => { const l = screenLineOf(m.line); return !sees || !l || sees(l); });
+  const worked = new Set(rows.map((m) => m.machine)), day = rows.reduce((t, m) => t + m.dayPcs, 0), night = rows.reduce((t, m) => t + m.nightPcs, 0);
+  return {
+    title: `${worked.size} machines / stations worked${sf.shift !== "Night" ? `   ·   Day ${day} pcs` : ""}${sf.shift !== "Day" ? `   ·   Night ${night} pcs` : ""}`,
+    rows: rows.map((m) => ({
+      stage: m.stage, machine: m.machine, line: m.line, fgBom: m.fgBom, mo: m.mo, component: m.part, parts: m.partNames ?? (m.parts || "whole"),
+      day: m.dayPcs, night: m.nightPcs, total: m.dayPcs + m.nightPcs,
+    })),
+  };
 }
 
-/** The machine logs on the reader's lines (line cell 2): each stage's machines with their rows on those lines, and the
- *  machine's and the stage's totals and the counts taken again from what is left. */
-function machinesOn(out: TrackOutput, sees: SeesLine) {
-  const rows: Grid = [], tot = [0, 0], worked = new Set<string>();
-  let sec: { stage: string; head: Cell[]; byMachine: Map<string, Cell[][]> } | null = null;
-  const close = () => {
-    if (!sec?.byMachine.size) return;
-    const body: Grid = [], sd = [0, 0];
-    for (const [m, rs] of sec.byMachine) {
-      const md = [0, 0];
-      rs.forEach((r, j) => { md[0] += cellNum(r[5]); md[1] += cellNum(r[6]); body.push([j === 0 ? "P" : "Q", j === 0 ? m : "", ...r]); });
-      if (rs.length > 1) body.push(["M", "", "", "", "", "", m + "  total", md[0], md[1], md[0] + md[1], ""]);
-      sd[0] += md[0]; sd[1] += md[1]; worked.add(m);
-    }
-    tot[0] += sd[0]; tot[1] += sd[1];
-    const n = sec.byMachine.size;
-    rows.push(["S", `${sec.stage}   ·   ${n} machine${n === 1 ? "" : "s"}   ·   ${sd[0] + sd[1]} pcs`], ...(sec.head.length ? [sec.head] : []), ...body,
-      ["Z", "Total " + sec.stage.toLowerCase(), "", "", "", "", "", sd[0], sd[1], sd[0] + sd[1], ""], ["E"]);
-  };
-  let machine = "";
-  for (const r of out.mc.rows) {
-    const k = kind(r);
-    if (k === "S") { close(); sec = { stage: String(r[1]).split("   ·   ")[0], head: [], byMachine: new Map() }; }
-    else if (k === "H" && sec) sec.head = r;
-    else if ((k === "P" || k === "Q") && sec) {
-      if (k === "P") machine = String(r[1]);
-      const l = screenLineOf(r[2]);
-      if (l && !sees(l)) continue;
-      let list = sec.byMachine.get(machine);
-      if (!list) sec.byMachine.set(machine, (list = []));
-      list.push(r.slice(2));
-    }
-  }
-  close();
-  if (!rows.length) rows.push(["N", "No machine output recorded on this date on the lines this account sees"], ["E"]);
-  return { title: `${worked.size} machines / stations worked   ·   Day ${tot[0]} pcs   ·   Night ${tot[1]} pcs`, rows };
+/** The Daily report's department cells of the shift on the reader's lines (#1104: the shift's facts), and the
+ *  attendance beside them for whom sees Shifts. */
+function departmentsOf(sf: ShiftFactsView, sees: SeesLine | null, attendance: boolean) {
+  const lineOf = (g: string) => PLAN_LINE[g as (typeof PLANS)[number]] ?? null;
+  const rows = sf.depts.filter((d) => { const l = lineOf(d.group); return !sees || !l || sees(l); }).map((d) => ({
+    line: lineOf(d.group), dept: d.dept, component: d.label, made: d.shownNum ?? d.shownText, units: d.units, pieces: d.pieces || null, targetPerDay: d.target, achieved: d.achieved === null ? null : formatPercent(d.achieved),
+  }));
+  if (!attendance) return { rows };
+  const areas = new Set(PRODUCT_LINES.filter((l) => !sees || sees(l)).map((l) => AREA_OF[l]));
+  return { rows, attendance: sf.attendance.filter((a) => areas.has(a.area)) };
 }
 
 /** The parts asked for, in PARTS order. `attendance: false` (Shifts hidden from the reader) leaves the workers out of
  *  the dashboard and the attendance out of the departments' table; `seesLine` (the reader's Plan Trackers, audit SCR-3)
  *  keeps the dashboard's lines, the Delayed MOs, the machine logs and the departments to the lines the reader sees. */
-export function reportParts(out: TrackOutput, want: ReadonlySet<Part>, { attendance = true, seesLine }: { attendance?: boolean; seesLine?: SeesLine } = {}): Partial<Record<Part, unknown>> {
+export function reportParts(out: TrackOutput, sf: ShiftFactsView, want: ReadonlySet<Part>, { attendance = true, seesLine }: { attendance?: boolean; seesLine?: SeesLine } = {}): Partial<Record<Part, unknown>> {
   const view = (rows: Grid, top: unknown) => ({ title: (typeof top === "string" && top) || undefined, rows: shownRows(rows) });
   // every line seen: the screens' own rows, as the screen lock pins them
   const sees = seesLine && !PRODUCT_LINES.every(seesLine) ? seesLine : null;
   const read: Record<Part, () => unknown> = {
     dashboard: () => {
-      const d = dashboardOf(out);
+      const d = dashboardOf(out, sf);
       // the report day's pieces, machines, log and supply are every line's at once: only for whom sees every line
       if (sees) return { title: d.title, lines: d.lines.filter((_, i) => sees(PLAN_LINE[PLANS[i]])) };
       if (attendance) return d;
@@ -150,14 +130,8 @@ export function reportParts(out: TrackOutput, want: ReadonlySet<Part>, { attenda
       const d = sees ? delayedOn(out, sees) : { count: out.dl.n, title: out.dl.top, rows: [...out.dl.rows, ...delayedExtras(out)] };
       return { count: d.count, ...view(d.rows, d.title) };
     },
-    machines: () => {
-      const m = sees ? machinesOn(out, sees) : { title: out.mc.top, rows: out.mc.rows };
-      return view(m.rows, m.title);
-    },
-    departments: () => {
-      const body = sees ? departmentsOn(out.dr.body, sees) : out.dr.body;
-      return shownRows(attendance ? body : withoutAttendance(body));
-    },
+    machines: () => machinesOf(sf, sees),
+    departments: () => departmentsOf(sf, sees, attendance),
   };
   return Object.fromEntries(PARTS.filter((p) => want.has(p)).map((p) => [p, read[p]()]));
 }
