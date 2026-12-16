@@ -243,7 +243,8 @@ export async function readMtrSheet(): Promise<MtrRead> {
 
 /** A paper kept with its recording (H4): its name, and where it is served (null: not kept); sha256 = the file's hash
  *  (the "same paper again" check), absent on recordings made before it was kept. */
-export interface RecordedFile { name: string; url: string | null; size: number; sha256?: string }
+/** A recording's kept file; `turn`: degrees right it is turned to read upright (#930). */
+export interface RecordedFile { name: string; url: string | null; size: number; sha256?: string; turn?: number }
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | typeof prisma;

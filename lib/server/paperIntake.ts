@@ -125,6 +125,24 @@ export async function recordPaperRows(rows: { log: LogDraft[]; att: AttDraft[]; 
   return { log: nLog, att: nAtt, extra: nExtra, recording, replaced };
 }
 
+/** A photo's turn (#930): how far right it is turned to read upright (0, 90, 180, 270), kept on the recording's file so
+ *  every viewer opens it upright; set from the viewer's Turn button or the API's card. The file is named by its place
+ *  in the recording and its name (refused when they no longer match). One Change history row; the rows do not change. */
+export async function turnRecordingPaper(id: number, index: number, name: string, turn: number, user: User): Promise<string> {
+  if (![0, 90, 180, 270].includes(turn)) throw new UserError("A turn is 0, 90, 180 or 270 degrees.");
+  return prisma.$transaction(async (tx) => {
+    const r = await tx.trackRecording.findUnique({ where: { id }, select: { files: true } });
+    if (!r) throw new UserError(`There is no recording ${id}.`);
+    const files = r.files as unknown as RecordedFile[];
+    if (files[index]?.name !== name) throw new UserError(`Recording ${id} has no paper ${name} there: read it again.`, "stale");
+    if ((files[index].turn ?? 0) === turn) return `${name} is already turned ${turn}°.`;
+    const after = files.map((f, i) => (i === index ? { ...f, turn } : f));
+    await tx.trackRecording.update({ where: { id }, data: { files: after as unknown as Prisma.InputJsonValue } });
+    await audited(tx, { entity: "TrackRecording", id, action: "update", before: { files: r.files } as never, after: { files: after } as never, reason: "paper turned upright" }, actorOf(user));
+    return `${name} (recording ${id}) now opens turned ${turn}°.`;
+  });
+}
+
 /** A recording as it reads now, for a card that adds its paper later (#677): its papers and words, or null. */
 export async function recordingPapers(id: number): Promise<{ files: RecordedFile[]; text: string | null } | null> {
   const r = await prisma.trackRecording.findUnique({ where: { id }, select: { files: true, text: true } });

@@ -7,7 +7,8 @@ import { markPaperReviewed, reviewLogChange, saveLogChange, trackingInputs } fro
 import { fixPicksInForce } from "@/lib/server/intakeVocab";
 import { fixLines } from "@/lib/server/paperRights";
 import { noInput } from "@/lib/schemas/common";
-import { markReviewedSchema, reviewLogSchema, saveLogSchema } from "@/lib/schemas/log";
+import { markReviewedSchema, reviewLogSchema, saveLogSchema, turnPaperSchema } from "@/lib/schemas/log";
+import { turnRecordingPaper } from "@/lib/server/paperIntake";
 
 // Fix / void on the Log (H4): never deletes. Review first (the MOs whose figures move), then Confirm, refused when the
 // inputs moved since the review. The right: the matrix's papers.fix (the one that records papers, report.record), each row on a line
@@ -45,3 +46,7 @@ export const markReviewed = action(markReviewedSchema, { can: "papers.fix" }, as
   revalidatePath("/log");
   return on;
 }, "mark the paper reviewed");
+
+/** A kept photo's turn, saved from the viewer's Turn button so it opens upright next time, on every screen (#930). */
+export const turnPaper = action(turnPaperSchema, { can: "papers.fix" }, async ({ recording, index, name, turn }, { user }) =>
+  turnRecordingPaper(recording, index, name, turn, user), "keep the paper's turn");

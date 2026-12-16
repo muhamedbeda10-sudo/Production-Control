@@ -12,10 +12,8 @@
   --r-md: 8px; /* cards, table frames, toolbars */
   --r-lg: 10px; /* dialogs, panels */
   --bar-h: 49px; /* the top bar (components/AppNav .app-top): 48px and its border */
-  /* the sidebar (components/AppNav .app-side): a strip of icons the page sits
-     beside, opening over the page to its names while the pointer is on it;
-     0 below a laptop, where the drawer takes its place */
-  --side-open: 232px;
+  /* the sidebar (components/AppNav .app-side): a strip of named icons the page sits
+     beside, never opening (#927); 0 below a laptop, where the drawer takes its place */
   --side-mini: 64px;
   --side-w: 0px;
   --fs-label: 11px; /* table headers, filter labels — uppercase, tracked */
@@ -2431,67 +2429,44 @@ main table thead th[data-col-selected] {
   width: var(--side-mini); display: none; flex-direction: column; overflow: hidden;
   background: var(--nav-bg); color: var(--nav-fg);
   border-inline-end: 1px solid var(--nav-border);
-  transition: width 0.18s ease, box-shadow 0.18s ease;
 }
-/* open: over the page, the page itself stays where it is */
-.app-side[data-open] { width: var(--side-open); box-shadow: 8px 0 32px rgb(0 0 0 / 0.28); }
 @media (min-width: 1024px) { html.has-side .app-side { display: flex; } }
 .side-brand {
-  flex: none; display: flex; align-items: center; height: var(--bar-h);
-  padding: 0 18px; border-bottom: 1px solid var(--nav-border); overflow: hidden;
+  flex: none; display: flex; align-items: center; justify-content: center; height: var(--bar-h);
+  border-bottom: 1px solid var(--nav-border); overflow: hidden;
 }
 .side-brand:focus-visible { outline: 2px solid var(--nav-active); outline-offset: -2px; }
-.side-logo-full { height: 24px; width: auto; flex: none; }
-.side-logo-mark { display: none; height: 16px; width: auto; flex: none; }
-.side-nav { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px 10px 12px; width: var(--side-open); scrollbar-color: #2e3946 transparent; }
-.side-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.side-logo-mark { height: 16px; width: auto; flex: none; }
+.side-nav {
+  flex: 1; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; overflow-x: hidden;
+  padding: 10px 6px 12px; scrollbar-width: none;
+}
+/* a category (Beda 16-12, #927): its own colour (--cat) on its name, its icons, a rule down its side and the page on
+   screen; the Tracking pages of their own, then the Log's views, then Setup's pages */
+.side-group { --cat: var(--nav-active); display: flex; flex-direction: column; gap: 3px; padding: 6px 0 4px; border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--cat) 6%, transparent); box-shadow: inset 2px 0 0 color-mix(in srgb, var(--cat) 55%, transparent); }
+.side-group[data-cat="log"] { --cat: var(--nav-cat-log); }
+.side-group[data-cat="setup"] { --cat: var(--nav-cat-setup); }
+.side-group[data-on] { background: color-mix(in srgb, var(--cat) 11%, transparent); box-shadow: inset 3px 0 0 var(--cat); }
+.side-head {
+  margin: 0 0 2px; padding: 0 2px; text-align: center; font-size: 9.5px; font-weight: 800; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--cat);
+}
+.side-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0 3px; list-style: none; }
 .side-item {
-  position: relative; display: flex; align-items: center; gap: 13px; width: 100%; height: 38px;
-  padding: 0 13px; border-radius: 6px; font-size: 13.5px; font-weight: 550; text-align: start;
-  color: var(--nav-fg); white-space: nowrap; transition: background-color 0.12s ease, color 0.12s ease;
-}
-.side-item:hover { background: var(--nav-hover); color: #fff; }
-.side-item:focus-visible { outline: 2px solid var(--nav-active); outline-offset: -2px; }
-.side-item-on, .side-item-on:hover { background: var(--nav-on); color: #fff; }
-/* the lit entry: a green bar flush with the sidebar's edge */
-.side-item-on::before {
-  content: ""; position: absolute; inset-inline-start: -10px; top: 8px; bottom: 8px; width: 3px;
-  border-radius: 0 3px 3px 0; background: var(--nav-active);
-}
-.side-icon { flex: none; opacity: 0.9; }
-.side-item-on .side-icon { color: var(--nav-active); opacity: 1; }
-.side-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* a group's pages under it, always open (Beda 08-12: the page and view lists live in the sidebar; #901: never folded) */
-.side-sub { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px; padding: 0 0 0 31px; list-style: none; }
-.side-subitem {
-  position: relative; display: flex; align-items: center; height: 30px; padding: 0 10px; border-radius: 6px;
-  font-size: 13px; font-weight: 500; color: var(--nav-fg); opacity: 0.88; white-space: nowrap;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 100%;
+  min-height: 44px; padding: 5px 2px; border-radius: var(--r-md); text-align: center;
+  font-size: 10px; font-weight: 550; line-height: 1.1; letter-spacing: -.01em; color: var(--nav-fg);
   transition: background-color 0.12s ease, color 0.12s ease;
 }
-.side-subitem:hover { background: var(--nav-hover); color: #fff; opacity: 1; }
-.side-subitem:focus-visible { outline: 2px solid var(--nav-active); outline-offset: -2px; }
-.side-subitem-on, .side-subitem-on:hover { background: var(--nav-on); color: #fff; opacity: 1; font-weight: 650; }
-.side-subitem-on::before {
-  content: ""; position: absolute; inset-inline-start: 0; top: 7px; bottom: 7px; width: 2px; border-radius: 2px; background: var(--nav-active);
-}
+.side-item:hover { background: var(--nav-hover); color: #fff; }
+.side-item:focus-visible { outline: 2px solid var(--cat); outline-offset: -2px; }
+.side-icon { flex: none; color: color-mix(in srgb, var(--cat) 80%, var(--nav-fg)); }
+.side-text { max-width: 100%; }
+.side-item-on, .side-item-on:hover { background: color-mix(in srgb, var(--cat) 20%, transparent); color: var(--cat); font-weight: 700; }
+.side-item-on .side-icon { color: var(--cat); }
 /* the drawer: a page's views indented under it */
 .drawer-view { padding-inline-start: 36px; }
-/* Keep the four destinations labelled even with the navigation folded. */
-.app-side:not([data-open]) .side-brand { justify-content: center; padding: 0; }
-.app-side:not([data-open]) .side-logo-full { display: none; }
-.app-side:not([data-open]) .side-logo-mark { display: block; }
-.app-side:not([data-open]) .side-nav { width: var(--side-mini); padding: 12px 3px; scrollbar-width: none; }
-.app-side:not([data-open]) .side-list { gap: 8px; }
-.app-side:not([data-open]) .side-item {
-  flex-direction: column; justify-content: center; gap: 5px; padding: 0; height: 58px;
-  font-size: var(--fs-label); font-weight: 500; letter-spacing: -.02em; border-radius: var(--r-md);
-}
-.app-side:not([data-open]) .side-text { flex: none; }
-.app-side:not([data-open]) .side-icon { width: 20px; height: 20px; }
-.app-side:not([data-open]) .side-item-on {
-  background: color-mix(in srgb, var(--nav-active) 15%, transparent); color: var(--nav-active);
-}
-.app-side:not([data-open]) .side-item-on::before { display: none; }
 
 /* the top bar: white over the page — the page's name, its views and its own bar in it */
 .app-top {
@@ -2666,7 +2641,7 @@ button.log-file:hover > span { text-decoration: underline; }
 .paper-dock-body .paper-sheet { max-height: none; }
 /* the rows of the paper shown */
 /* a row fixed in the app (#904): the whole row in the warn tint, its bar at the start; the open paper's rows win
-   (Log and Shifts' attendance, #914) */
+   (Log and Shifts' attendance, #914, #927; blue since #931: yellow is a row that needs a look) */
 .log-table tr.log-edited > td:first-child { box-shadow: inset 3px 0 0 var(--info-fg); }
 .log-table tr.log-edited > td { background: color-mix(in srgb, var(--info-bg) 85%, transparent); }
 .dt tr.paper-shown > td { background: color-mix(in srgb, var(--brand) 16%, var(--surface)); box-shadow: inset 0 1px 0 var(--brand), inset 0 -1px 0 var(--brand); font-weight: 600; }

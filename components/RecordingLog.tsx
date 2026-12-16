@@ -389,7 +389,7 @@ function LogTable({ kind, rows: all, dated, canFix, empty, counted, paperOrder, 
                   <td>{e.shift || "—"}</td>
                   {inline(e, "stage", undefined, e.stage)}
                   {inline(e, "machine", undefined, e.machine || "—")}
-                  <td className="log-code"><span>{e.fg || "—"}</span>{e.bom && e.bom !== e.fg && <small>{e.bom}</small>}</td>
+                  <td className="log-code">{e.fg ? <a href={traceHref({ bom: e.bom || e.fg, line: e.line })} title="Open its BoM on Trace">{e.fg}</a> : <span>—</span>}{e.bom && e.bom !== e.fg && <small><a href={traceHref({ bom: e.bom, line: e.line })} title="Open its BoM on Trace">{e.bom}</a></small>}</td>
                   {inline(e, "part", "log-wrap", e.part || "—")}
                   <td className="log-wrap" title={e.partsName && e.partsName !== e.partsNo ? `Parts # ${e.partsNo}` : undefined}>{e.partsName || e.partsNo || "—"}</td>
                   {inline(e, "qty", "tabnum font-bold", <>{formatQty(e.qty)}{(counted || e.partsNo) && <small className="block text-brand-ink">{formatQty(counted ? counted[e.id] : recordedPieces(e))} pcs</small>}</>)}
