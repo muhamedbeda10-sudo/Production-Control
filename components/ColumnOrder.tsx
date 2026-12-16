@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, ArrowLeftToLine, ArrowRight, ArrowRightToLine, Columns3, Eye, EyeOff, RotateCcw } from "lucide-react";
+import { ArrowLeft, ArrowLeftToLine, ArrowRight, ArrowRightToLine, Columns3, Eye, EyeOff, MoveHorizontal, RotateCcw } from "lucide-react";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { FloatingPanel } from "@/components/Popover";
 import { Reorderer, type Moves } from "@/components/columnOrderEngine";
+import { Resizer } from "@/components/columnWidthEngine";
 import { saveUserPref } from "@/app/prefs/actions";
 import { ordersFromPrefs } from "@/lib/domain/columnOrder";
+import { widthsFromPrefs } from "@/lib/domain/columnWidths";
 
 // Every table's columns can be put in the order a person wants and shown or
 // hidden: drag a column head sideways (the mouse), or open its menu —
@@ -32,6 +34,11 @@ import { ordersFromPrefs } from "@/lib/domain/columnOrder";
 //     is refused, and a table whose rows would split one keeps its own order;
 //   · a pinned identifier column (.stick) stays where it is.
 // A table opts out with data-no-reorder on it or on a parent.
+//
+// Its columns are widened and narrowed as in Excel too (#908): drag a head's
+// right edge, double-click it to fit the column to its content; the head's
+// menu fits it or puts every width back (components/columnWidthEngine.ts,
+// kept on the account beside the order: lib/domain/columnWidths).
 
 
 /** The column chooser, open for a table. */
@@ -39,23 +46,25 @@ interface ChooserAt { table: HTMLTableElement; x: number; y: number; engine: Reo
 
 /** Mounted once in the layout: the head's menu (a right-click on a column's
  *  head), the column chooser it opens, and the spoken word of each change. */
-export function ColumnOrder({ saved }: { saved: { key: string; value: string }[] }) {
+export function ColumnOrder({ saved, widths }: { saved: { key: string; value: string }[]; widths: { key: string; value: string }[] }) {
   const pathname = usePathname();
   const engine = useRef<Reorderer | null>(null);
-  const { menu, open, close } = useContextMenu<Moves>();
+  const sizer = useRef<Resizer | null>(null);
+  const { menu, open, close } = useContextMenu<Moves & { sized: boolean }>();
   const openRef = useRef(open);
   useEffect(() => { openRef.current = open; });
   const [said, setSaid] = useState("");
   const [chooser, setChooser] = useState<ChooserAt | null>(null);
   const closeChooser = useCallback(() => setChooser(null), []);
   const initial = useMemo(() => ordersFromPrefs(saved), []); // eslint-disable-line react-hooks/exhaustive-deps -- read once; the engine keeps it after
+  const initialWidths = useMemo(() => widthsFromPrefs(widths), []); // eslint-disable-line react-hooks/exhaustive-deps -- read once; the engine keeps it after
 
   useEffect(() => {
     // saves go out one after another, so a quick run of changes lands in order
     let queue: Promise<unknown> = Promise.resolve();
     const r = new Reorderer(initial, {
       announce: setSaid,
-      openMenu: (e, moves) => openRef.current(e, moves),
+      openMenu: (e, moves) => openRef.current(e, { ...moves, sized: !!sizer.current?.sized(moves.table) }),
       save: (key, value) => { queue = queue.then(() => saveUserPref({ key, value })).catch(() => undefined); },
     });
     engine.current = r;
@@ -66,9 +75,23 @@ export function ColumnOrder({ saved }: { saved: { key: string; value: string }[]
     };
   }, [initial]);
 
+  useEffect(() => {
+    let queue: Promise<unknown> = Promise.resolve();
+    const r = new Resizer(initialWidths, {
+      announce: setSaid,
+      save: (key, value) => { queue = queue.then(() => saveUserPref({ key, value })).catch(() => undefined); },
+    });
+    sizer.current = r;
+    r.start();
+    return () => {
+      r.stop();
+      sizer.current = null;
+    };
+  }, [initialWidths]);
+
   // a new page: its tables take their layouts once it has drawn
   useEffect(() => {
-    const id = requestAnimationFrame(() => engine.current?.scanAll());
+    const id = requestAnimationFrame(() => { engine.current?.scanAll(); sizer.current?.scanAll(); });
     return () => cancelAnimationFrame(id);
   }, [pathname]);
 
@@ -98,6 +121,8 @@ export function ColumnOrder({ saved }: { saved: { key: string; value: string }[]
       ] : []),
       { key: "choose", label: "Choose columns…", icon: Columns3, hint: "Every column, each with a tick to show or hide it", onSelect: () => { if (engine.current) setChooser({ table: m.table, x: menu.x, y: menu.y, engine: engine.current }); } },
       { sep: true },
+      ...(one ? [{ key: "fit", label: "Fit column width", icon: MoveHorizontal, hint: "Or double-click the head's right edge · drag the edge to widen or narrow it", onSelect: () => sizer.current?.fit(m.table, m.th) }] : []),
+      { key: "widths", label: "Reset column widths", icon: RotateCcw, hint: "Every column back to the width the table gives it", disabled: !m.sized, onSelect: () => sizer.current?.reset(m.table) },
       { key: "reset", label: "Reset column order", icon: RotateCcw, hint: "Every column back where the table has it", disabled: !m.custom, onSelect: () => m.commit(null) },
     ];
   }
