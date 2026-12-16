@@ -5,10 +5,10 @@ import { Download, FileImage, FileSpreadsheet, FileText, MessageSquareText, Minu
 import { Modal } from "@/components/Modal";
 import { FILL_BESIDE } from "@/components/TableFill";
 import { IconButton, Segmented } from "@/components/primitives";
-import { TableFrame, TableEmpty } from "@/components/DataTable";
-import { uploadExt } from "@/lib/domain/uploadFiles";
-import { columnName } from "@/lib/domain/sheetPreview";
+import { TableEmpty } from "@/components/DataTable";
 import { formatQty } from "@/lib/domain/format";
+import { uploadExt } from "@/lib/domain/uploadFiles";
+import { SheetGrid } from "@/components/SheetGrid";
 import type { RecordedFile } from "@/lib/server/tracking";
 import type { PaperPreview } from "@/lib/server/paperPreview";
 
@@ -322,20 +322,7 @@ function SheetView({ url }: { url: string }) {
       {data.sheets.length > 1 && (
         <div className="mb-2"><Segmented label="Sheets" value={String(sheet)} onChange={(v) => setSheet(Number(v))} options={data.sheets.map((x, i) => ({ value: String(i), label: x.name }))} /></div>
       )}
-      {s.rows.length === 0 ? <TableEmpty title="This sheet is empty" /> : (
-        <TableFrame card density="own" className="paper-sheet">
-          <table className="erp-table grid-lines border-collapse">
-            <thead><tr><th><span className="sr-only">Row</span></th>{s.rows[0].map((_, c) => <th key={c}>{columnName(c)}</th>)}</tr></thead>
-            <tbody>{s.rows.map((row, r) => <tr key={r}><th scope="row" className="tabnum text-muted">{r + 1}</th>{row.map((v, c) => <td key={c}>{v}</td>)}</tr>)}</tbody>
-          </table>
-        </TableFrame>
-      )}
-      {(s.moreRows > 0 || s.moreCols > 0) && (
-        <p className="mt-2 text-fine text-muted">
-          The first {formatQty(s.rows.length)} rows{s.moreCols > 0 ? ` and ${s.rows[0]?.length ?? 0} columns` : ""} are shown
-          {s.moreRows > 0 ? ` (${formatQty(s.moreRows)} more rows)` : ""}{s.moreCols > 0 ? ` (${formatQty(s.moreCols)} more columns)` : ""}: Download for the whole file.
-        </p>
-      )}
+      <SheetGrid sheet={s} />
     </>
   );
 }

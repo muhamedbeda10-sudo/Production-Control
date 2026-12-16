@@ -237,7 +237,38 @@ export interface SectionSpec { id?: string; title?: string; note?: string; span?
   accent?: Accent;
   show?: Output;
   blocks: Block[] }
-export interface PageSpec { id: string; title: string; show?: Output; sections: SectionSpec[] }
+/** A page's sheet in the Excel file (#948): the screen ignores it. `into` = another page's id: this page's sections are
+ *  written on that page's sheet, after its own (several pages, one sheet); `order` = the sheet's place in the file
+ *  (lower first; else the page's place, one that names its order first); `freeze` = the rows from the top (2 = the title band, the default; 0 = none)
+ *  and the columns from the left kept in view; `color` = its tab's colour (RRGGBB). */
+export interface SheetSpec { name?: string; into?: string; order?: number; color?: string; freeze?: { rows?: number; cols?: number }; print?: PrintSpec }
+
+export const PAPERS = ["A4", "A3", "letter"] as const;
+/** A sheet's print (#948): its paper and way round, how many pages wide / tall it is fitted to (0 = not fitted that
+ *  way), and its header / footer: up to three parts "left | centre | right", each a text with {title} {sheet} {date}
+ *  {page} {pages}. */
+export interface PrintSpec { paper?: (typeof PAPERS)[number]; orientation?: "landscape" | "portrait"; fitWide?: number; fitTall?: number; header?: string; footer?: string }
+/** A cell group a protected file leaves open (#948): the Data sheet's values, the search box, the period cells. */
+export const OPEN_CELLS = ["data", "search", "period"] as const;
+export const DATE_FORMATS = ["yyyy-mm-dd", "dd-mm-yyyy"] as const;
+export interface PageSpec { id: string; title: string; show?: Output; sheet?: SheetSpec; sections: SectionSpec[] }
+
+/** How the Excel file is walked (#948): `index` = the name of a first sheet listing every sheet as a link (none = no
+ *  index), `back` = a "◂ index" link on every sheet back to it (on when there is an index). */
+export interface ExcelNav {
+  index?: string; back?: boolean;
+  /** Every sheet's print, unless its page's sheet names its own. */
+  print?: PrintSpec;
+  /** From / To cells on the index sheet: every figure over a period source counts only the days between them (#948). */
+  period?: boolean;
+  /** The sheets locked (no password: against a slip), the groups in `edit` left open to typing. */
+  protect?: { edit?: (typeof OPEN_CELLS)[number][] };
+  /** The file's name: a text with {title} {day} {from} {to} {variant}, its dates written as `dateFormat`. */
+  fileName?: string; dateFormat?: (typeof DATE_FORMATS)[number];
+}
+/** One cut of the report's file (#948: a management summary, a detailed one): its id (the address's `variant`), its
+ *  name and the pages its file holds, in the report's order. */
+export interface VariantSpec { id: string; name: string; pages: string[] }
 
 /** A report's look (#823): the Excel file's font, sizes, colours and row heights; every key optional over the defaults
  *  (lib/domain/reports/look.ts). Colours are RRGGBB. */
@@ -254,8 +285,13 @@ export interface ReportLook {
 export interface ReportSpec {
   v: typeof REPORT_SPEC_V;
   title: string;
+  /** The catalog's card (#953): what the report is for, who it is for, and how it is used. */
   about?: string;
+  audience?: string;
+  kind?: ReportKind;
   look?: ReportLook;
+  excelNav?: ExcelNav;
+  variants?: VariantSpec[];
   filters: FilterSpec[];
   pages: PageSpec[];
   /** Saved filter sets (#832): a named pick of the filters and slicers, one tap away beside them. */
@@ -263,6 +299,11 @@ export interface ReportSpec {
   /** When its Excel file goes out by itself (#832): read by Hermes over the API, which sends it on. */
   schedules?: ScheduleSpec[];
 }
+
+/** How a report is used (#953): followed on the screen, sent as its Excel file (by Beda, by hand), or both. */
+export const REPORT_KINDS = ["follow", "send", "both"] as const;
+export type ReportKind = (typeof REPORT_KINDS)[number];
+export const REPORT_KIND_LABEL: Record<ReportKind, string> = { follow: "Follow on screen", send: "Send as Excel", both: "Screen and Excel" };
 
 /** A saved filter set: its name and what it picks (a period by its quick pick, so it moves with the days). */
 export interface PresetSpec {
@@ -279,6 +320,8 @@ export const SEND_TO = ["whatsapp", "email"] as const;
 export interface ScheduleSpec {
   every: (typeof SCHEDULE_EVERY)[number]; at: string; weekday?: (typeof WEEKDAYS)[number]; monthDay?: number;
   period?: (typeof PERIOD_DEFAULTS)[number]; preset?: string; to: (typeof SEND_TO)[number][]; note?: string;
+  /** The file of one of the report's variants (#948). */
+  variant?: string;
 }
 
 /** A stored report: its address word, its place among the tabs and its definition. */
@@ -291,3 +334,5 @@ export const REPORT_LIMITS = {
 } as const;
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/;
+/** Words of Reports' own screens (/reports/catalog, #953): no report takes them. */
+export const RESERVED_SLUGS: readonly string[] = ["catalog"];

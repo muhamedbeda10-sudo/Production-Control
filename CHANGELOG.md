@@ -4,6 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 midday 2, Riyadh (dev `b275645`: the Excel file's own sheets, index, print, period cells, protection, variants and name #948, the Reports catalog + Excel preview #953)
+
+Deploy notes: no migration, no figure changed (report definitions read new optional keys; a new Reports › Catalog view).
+
+- Reports: a **Catalog** (Reports › Catalog, #953, Beda 16-12): a card per report with its purpose, who it is for and how it is used (Follow on screen / Send as Excel / both: the definition's `about`, `audience`, `kind`, set through the API with no release), its pages, variants and last change, with Open, Preview Excel and Download. **Excel preview** before a download (a report's Preview button, `/reports/<slug>/excel`): the file is made once for the filters on screen, shown sheet by sheet with the day's Report readiness, and its Download hands back those very bytes (kept a day under `uploads/reports`). Beda sends the files himself: no sending from the app.
+- Reports: the Excel file's own way, set per report through the API with no release (#948, Beda 16-12): each page's sheet named, ordered, coloured, frozen, or written on another page's sheet; an index sheet linking every sheet and a link back on each; the print (paper, way round, fit, header / footer with the title, date and page numbers; the print area); From / To cells on the index that every figure over a period's papers follows; the sheets locked with chosen cells open (the Data sheet's values, the search box, the period cells); variants of one report (a management summary, a detailed one), each its own pages (`?variant=`, a schedule may name one); the file's name by a pattern (Production_report_15-12-2026.xlsx).
+
 ## 2026-12-16 midday, Riyadh (dev `11610b9`: rows added on the Log as in Excel #941, Parts # name by stage #951)
 
 Deploy notes: no migration, no figure changed (rows typed on the Log go through the API's paper intake).

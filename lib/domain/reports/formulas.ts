@@ -24,7 +24,22 @@ export interface DataRefs {
   cell(row: Row, field: string): string | null;
   /** How many rows it holds (none: a figure over them stays the app's value). */
   rows: number;
+  /** The file's period cells (#948): every figure over these rows counts only the days between From and To (an empty
+   *  cell = no bound); `field` = the rows' day as a date (a column of the Data sheet). */
+  period?: { field: string; from: string; to: string };
 }
+
+/** The column of the Data sheet that holds a period source's day as a date (#948): read by the period cells. */
+export const DAY_DATE = "dayDate";
+/** A query's rows that follow the file's period cells (#948): a period source's own rows (not a window, not a day
+ *  before), by its day column; null for the others. */
+export function periodField(q: Query): string | null {
+  const s = sourceOf(q.source);
+  if (!s || s.grain !== "period" || q.window !== undefined || q.offset) return null;
+  return s.columns.find((c) => c.format === "day")?.id ?? null;
+}
+/** A day written yyyy-mm-dd as an Excel date, in any language's Excel (no DATEVALUE, which reads the locale). */
+export const dateOfText = (cell: string) => `IF(${cell}="","",DATE(LEFT(${cell},4),MID(${cell},6,2),MID(${cell},9,2)))`;
 
 /** A text as an Excel literal. */
 export const literal = (s: string) => `"${s.replace(/"/g, '""')}"`;
@@ -87,6 +102,16 @@ function termOf(c: Condition, d: DataRefs): Term | null {
   }
 }
 
+/** The file's period cells as two conditions on the rows' date (#948); an empty cell bounds nothing. */
+function periodTerms(d: DataRefs): Term[] {
+  const p = d.period, R = p ? d.range(p.field) : null;
+  if (!p || !R) return [];
+  return [
+    { arr: `((${p.from}="")+(N(${R})>=N(${p.from}))>0)`, crit: [R, `IF(${p.from}="","<>",">="&N(${p.from}))`] },
+    { arr: `((${p.to}="")+(N(${R})<=N(${p.to}))>0)`, crit: [R, `IF(${p.to}="","<>","<="&N(${p.to}))`] },
+  ];
+}
+
 /** A query's conditions with the report's filter words filled in, as the runner reads them; null when one reads a row's
  *  own field (`{mo}`): no formula then. */
 export function resolvedWhere(q: Query, ctx: Ctx): Condition[] | null {
@@ -131,7 +156,7 @@ const eqConds = (eq: readonly (readonly [string, unknown])[]): Condition[] => eq
 function aggregate(agg: string, field: string | undefined, conds: readonly Condition[], d: DataRefs): string | null {
   const terms = conds.map((c) => termOf(c, d));
   if (terms.some((t) => !t)) return null;
-  const T = terms as Term[];
+  const T = [...(terms as Term[]), ...periodTerms(d)];
   const R = field ? d.range(field) : null;
   if (field && !R) return null;
   const mask = T.length ? T.map((t) => t.arr).join("*") : null;
