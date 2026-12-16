@@ -54,14 +54,12 @@ function PageRows({ pages, go, views = false }: { pages: NavPage[]; go: (href: s
   ));
 }
 
-/** One entry of the sidebar (#842): a Tracking page, its views listed under it (the Log), or a section (Setup) with
- *  its pages listed under it (always open, #901). */
-interface SideEntry { id: string; label: string; icon: NavIcon; href: string; on: boolean; items: { href: string; label: string; icon: NavIcon; on: boolean }[] }
-
-function PageIcon({ icon }: { icon: NavPage["icon"] }) {
-  const Icon = NAV_ICON[icon];
-  return <Icon size={16} aria-hidden />;
-}
+/** One entry of the menus: a Tracking page, or a section (Setup) — its pages or views under it. */
+interface SideEntry { id: string; label: string; icon: NavIcon; href: string; on: boolean; items: SideLink[] }
+interface SideLink { href: string; label: string; icon: NavIcon; on: boolean }
+/** One category of the sidebar (Beda 16-12, #927): its links in one coloured block, its name over it when it is a
+ *  page's views (the Log) or a section's pages (Setup); the Tracking pages of their own share the first block. */
+interface SideGroup { id: string; label: string | null; links: SideLink[] }
 
 export function AppNav({ user }: { user: NavUser }) {
   const pathname = usePathname();
@@ -83,21 +81,6 @@ export function AppNav({ user }: { user: NavUser }) {
 
   const [drawer, setDrawer] = useState(false); // mobile navigation drawer
   const drawerCloseRef = useRef<HTMLButtonElement>(null); // its ✕, focused on open
-  // The sidebar rests as a strip of icons and opens over the page while the
-  // pointer is on it — after a breath, so a pointer only crossing it opens
-  // nothing (a quarter second: a pointer heading for a table's first column passes by), and it stays a moment after the pointer leaves. A keyboard opens
-  // it by tabbing in. Every page is named in the strip too (#901), so a tap there picks at once.
-  const [peek, setPeek] = useState(false);
-  const [hover, setHover] = useState(false);
-  const peekTimer = useRef<number | null>(null);
-  const clearPeek = () => {
-    if (peekTimer.current !== null) window.clearTimeout(peekTimer.current);
-    peekTimer.current = null;
-  };
-  const peekSoon = (open: boolean, ms: number) => {
-    clearPeek();
-    peekTimer.current = window.setTimeout(() => setPeek(open), ms);
-  };
 
   // close menus on navigation — state adjusted during render, not in an effect.
   // The query counts: painting's two queues are one path, two lines.
@@ -106,30 +89,16 @@ export function AppNav({ user }: { user: NavUser }) {
   if (prevPath !== hereKey) {
     setPrevPath(hereKey);
     setDrawer(false);
-    // a page picked: the sidebar folds back, unless the pointer is still on it
-    if (!hover) setPeek(false);
   }
 
-  // close the dropdowns on outside click; close everything on Escape
+  // Escape closes the drawer
   useEffect(() => {
-    function onDoc(e: MouseEvent) {
-      if (!(e.target as Element).closest?.(".app-side")) setPeek(false);
-    }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setPeek(false);
-        setDrawer(false);
-      }
+      if (e.key === "Escape") setDrawer(false);
     }
-    document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("keydown", onKey);
-    };
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
-
-  useEffect(() => clearPeek, []); // no timer outlives the bar
   // inside the section on screen, a page keeps the line the address names (the pages that show either line)
   const carryLine = useCarryLine();
   // a page that shows every line at once (the Dashboard) is opened with none
@@ -160,28 +129,22 @@ export function AppNav({ user }: { user: NavUser }) {
   });
   // the phone's bottom bar: Tracking's pages a thumb reaches in one tap, then More (the drawer)
   const bottomEntries = entries.filter((e) => sections.find((s) => s.id === FLAT_SECTION)?.pages.some((p) => p.id === e.id));
-  const sideEntry = (e: SideEntry) => {
-    const Icon = NAV_ICON[e.icon];
-    const lit = e.on && !e.items.some((i) => i.on);
+  // the sidebar's categories (#927): the Tracking pages of their own first, then each page's views (the Log) and
+  // each section's pages (Setup), every one its own block and colour
+  const groups: SideGroup[] = [];
+  for (const e of entries) {
+    if (e.items.length) groups.push({ id: e.id, label: e.label, links: e.items });
+    else if (groups[0]?.label === null) groups[0].links.push(e);
+    else groups.unshift({ id: "pages", label: null, links: [e] });
+  }
+  const sideLink = (l: SideLink) => {
+    const Icon = NAV_ICON[l.icon];
     return (
-      <li key={e.id}>
-        <Link href={e.href} className={`side-item ${e.on ? "side-item-on" : ""}`} aria-current={lit ? "page" : e.on ? "true" : undefined}>
-          <Icon size={18} className="side-icon" />
-          <span className="side-text">{e.label}</span>
+      <li key={l.href}>
+        <Link href={l.href} className={`side-item ${l.on ? "side-item-on" : ""}`} aria-current={l.on ? "page" : undefined} title={l.label}>
+          <Icon size={18} className="side-icon" aria-hidden />
+          <span className="side-text">{l.label}</span>
         </Link>
-        {/* a group's pages always stand open, in the rail too (Beda 16-12, #901): every page one click away */}
-        {e.items.length > 0 && (
-          <ul className="side-sub" aria-label={e.label}>
-            {e.items.map((i) => (
-              <li key={i.href}>
-                <Link href={i.href} className={`side-subitem ${i.on ? "side-subitem-on" : ""}`} aria-current={i.on ? "page" : undefined}>
-                  <PageIcon icon={i.icon} />
-                  <span className="side-text">{i.label}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
       </li>
     );
   };
@@ -189,25 +152,19 @@ export function AppNav({ user }: { user: NavUser }) {
   return (
     <>
     {/* ===== the sidebar: every place of the plant, by question (desktop) ===== */}
-    <aside
-      className="app-side no-print"
-      aria-label="Main navigation"
-      data-open={peek || undefined}
-      onPointerEnter={(e) => { if (e.pointerType === "mouse") { setHover(true); peekSoon(true, 250); } }}
-      onPointerLeave={(e) => { if (e.pointerType === "mouse") { setHover(false); peekSoon(false, 200); } }}
-      onFocus={(e) => { if (e.target.matches(":focus-visible")) { clearPeek(); setPeek(true); } }}
-      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !hover) setPeek(false); }}
-    >
+    <aside className="app-side no-print" aria-label="Main navigation">
       <Link href="/" className="side-brand" aria-label="ATC — home">
-        <BrandLogo white eager className="side-logo-full" />
-        {/* resting as a strip, the mark alone */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/atc_white.svg" alt="" aria-hidden className="side-logo-mark" />
       </Link>
+      {/* a strip that never opens (Beda 16-12, #927): every page named in it, by category, each in its colour */}
       <nav className="side-nav" aria-label="Pages">
-        <ul className="side-list">
-          {entries.map(sideEntry)}
-        </ul>
+        {groups.map((g) => (
+          <div key={g.id} className="side-group" data-cat={g.id} data-on={g.links.some((l) => l.on) || undefined}>
+            {g.label && <p className="side-head">{g.label}</p>}
+            <ul className="side-list" aria-label={g.label ?? undefined}>{g.links.map(sideLink)}</ul>
+          </div>
+        ))}
       </nav>
     </aside>
 

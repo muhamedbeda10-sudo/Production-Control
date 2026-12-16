@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Sidebar never opens any more (#927, Beda 16-12): only the strip of named icons, divided into coloured categories (Reports + Plan Tracker green, LOG blue, SETUP amber), the page on screen lit in its colour.
 - Log › Recorded: the Papers list above the rows is gone (Beda 16-12, #918): a paper opens from its row's "Recorded from" beside the rows; a paper's rows are voided one by one (no "Void all"). No figure changed.
 - Reports: source `planLines` gains what the day (the shift picked) added to each part at each stage (`madeDay`, `madeNight`, `today`), so the Production report's MO Items reads like the old file's TODAY · DONE TO DATE in the plan's own part and stage order (#900 follow-up).
 
