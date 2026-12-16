@@ -1,0 +1,101 @@
+// The delays as a record of their own (Beda 16-12, #1006): every delay note ever typed (the MO Follow-up rows, tab
+// `mof`, never changed, never deleted: lib/tracking/delayNotes.ts) as one row each, with its MO as it stands now (the
+// engine's status on the newest recorded day, the due day, the day the MO finished), the note's revision of the MO and
+// how late it ran against its due day and against what the note expected. A delayed MO with no note yet is a row too,
+// so nothing late is missed. No rule of its own: the status, the due day and the expected day are the engine's.
+import type { OrderFigures } from "./engine";
+import { MOF_COLS } from "./engine/inputs/tables";
+import { cellNumber, cellText } from "./cells";
+import { noteText } from "./delayNotes";
+import { isoOf, serialOf } from "@/lib/domain/dates";
+import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
+
+/** Where the delay stands now: the MO still Delayed (Open), back on time but not finished (Recovered), finished (Closed),
+ *  or no longer on the plans. */
+export const DELAY_STATES = ["Open", "Recovered", "Closed", "Not on the plans"] as const;
+export type DelayState = (typeof DELAY_STATES)[number];
+
+export interface DelayRow {
+  /** The row's own number (a table key): the note's row id, negative on a delayed MO's row with no note yet. */
+  id: number;
+  /** The note's row id (its Change history); null when no note yet. */
+  noteId: number | null;
+  moKey: string; mo: string; soi: string; so: string; fg: string; product: string;
+  line: ProductLine | null; planLine: string;
+  /** The day it was noted (the report day the note was typed on); null when no note yet. */
+  noted: string | null;
+  by: string | null; at: string | null;
+  reason: string; action: string;
+  /** The completion day the note expected (typed), else null. */
+  expected: string | null;
+  /** Its revision of the MO: 1 = the first note, then 2, 3…; 0 = no note yet. `latest` = the MO's newest. */
+  revision: number; latest: boolean;
+  /** The expected day of the MO's note before it (a revision moved it). */
+  before: string | null;
+  /** The MO now. */
+  status: string; state: DelayState;
+  due: string | null;
+  /** The engine's expected completion now (typed on the newest note, else computed), for an open delay. */
+  expectedNow: string | null;
+  /** The first recorded day the MO was Completed. */
+  finished: string | null;
+  /** Days from the due day / the note's expected day to the finish (today while not finished); negative = early. */
+  lateDue: number | null; lateExpected: number | null;
+}
+
+const dayOf = (v: unknown): string | null => { const n = cellNumber(v); return n === null ? null : isoOf(n); };
+const moOf = (v: unknown): string => { const t = cellText(v); return t === "-" ? "" : t; };
+const between = (a: string | null, b: string | null): number | null => {
+  const x = a ? serialOf(a) : null, y = b ? serialOf(b) : null;
+  return x === null || y === null ? null : y - x;
+};
+
+/** A note as kept: its row id, its cells, who typed it and when. */
+export interface NoteIn { id: number; cells: readonly unknown[]; by: string | null; at: Date | null }
+
+/** Every note, newest first, then the delayed MOs with no note; `finished` = the MO's first Completed day by its
+ *  "MO | SOI" key; `today` = ISO, the end of a delay not finished yet. */
+export function delaysOf(notes: readonly NoteIn[], orders: readonly OrderFigures[], finished: ReadonlyMap<string, string>, today: string): DelayRow[] {
+  const byKey = new Map(orders.filter((o) => o.moKey).map((o) => [o.moKey, o]));
+  const rows: DelayRow[] = [];
+  const order = [...notes].sort((a, z) => (cellNumber(a.cells[MOF_COLS.date]) ?? 0) - (cellNumber(z.cells[MOF_COLS.date]) ?? 0) || a.id - z.id);
+  const seen = new Map<string, DelayRow[]>();
+  for (const n of order) {
+    const moKey = cellText(n.cells[MOF_COLS.moKey]);
+    if (!moKey) continue;
+    const o = byKey.get(moKey), mine = seen.get(moKey) ?? [];
+    const expected = dayOf(n.cells[MOF_COLS.expectedDelivery]);
+    rows.push({ ...head(moKey, o, finished), id: n.id, noteId: n.id, noted: dayOf(n.cells[MOF_COLS.date]), by: n.by, at: n.at ? n.at.toISOString() : null,
+      reason: noteText(n.cells[MOF_COLS.delayReason]), action: noteText(n.cells[MOF_COLS.action]), expected,
+      revision: mine.length + 1, latest: false, before: mine.at(-1)?.expected ?? null, lateDue: null, lateExpected: null });
+    seen.set(moKey, [...mine, rows.at(-1)!]);
+  }
+  for (const list of seen.values()) list.at(-1)!.latest = true;
+  // a delayed MO nobody wrote a note for yet
+  for (const o of orders) if (o.moKey && o.status === "Delayed" && !seen.has(o.moKey))
+    rows.push({ ...head(o.moKey, o, finished), id: -(rows.length + 1), noteId: null, noted: null, by: null, at: null, reason: "", action: "", expected: null, revision: 0, latest: true, before: null, lateDue: null, lateExpected: null });
+  for (const r of rows) {
+    const end = r.finished ?? today;
+    r.lateDue = between(r.due, end);
+    r.lateExpected = between(r.expected, end);
+  }
+  return rows.reverse();
+}
+
+function head(moKey: string, o: OrderFigures | undefined, finished: ReadonlyMap<string, string>) {
+  const [mo = "", soi = ""] = moKey.split(" | ");
+  const status = o ? cellText(o.status) : "";
+  const done = finished.get(moKey) ?? null;
+  const state: DelayState = !o ? (done ? "Closed" : "Not on the plans") : status === "Completed" ? "Closed" : status === "Delayed" ? "Open" : "Recovered";
+  return {
+    moKey, mo: o ? moOf(o.mo) || mo : mo, soi: o ? cellText(o.soi) || soi : soi === "-" ? "" : soi, so: o ? cellText(o.project) : "", fg: o ? cellText(o.fgCode) : "",
+    product: o ? cellText(o.product) : "", line: o ? screenLineOf(o.lineLabel) : null, planLine: o ? cellText(o.lineLabel) : "",
+    status: status || (done ? "Completed" : ""), state, due: o ? dayOf(o.dueDate) : null,
+    expectedNow: o && status === "Delayed" ? dayOf(o.expectedDelivery) : null,
+    finished: state === "Closed" ? done ?? null : null,
+  };
+}
+
+/** The rows of one MO (Trace), oldest first. */
+export const delaysOfMo = (rows: readonly DelayRow[], mo: string): DelayRow[] =>
+  rows.filter((r) => r.mo.toUpperCase() === mo.trim().toUpperCase()).reverse();

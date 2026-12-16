@@ -1,5 +1,5 @@
 {
-  "takenAt": "2026-12-15",
+  "takenAt": "2026-12-16",
   "unit": "kB gzip, first-load JS",
   "routes": {
     "/": 201.1,
@@ -22,8 +22,8 @@
     "/no-access": 201.1,
     "/reports": 208.6,
     "/reports/[slug]": 231.2,
-    "/shifts": 247,
-    "/trace": 223.4,
+    "/shifts": 250.1,
+    "/trace": 250.9,
     "/tracker": 261.7,
     "/tracker/assembly": 201.1,
     "/tracker/find": 201.1,

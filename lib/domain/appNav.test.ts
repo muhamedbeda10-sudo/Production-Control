@@ -24,7 +24,7 @@ describe("appNav: the approved map (spec #103)", () => {
     const views = (label: string) => appNav(owner, at("/tracker")).flatMap((s) => s.pages).find((p) => p.label === label)!.views.map((v) => v.label);
     // Beda 15-12: Closing's two screens are of the Log's views, switched on the screen (ENTRY_FACES);
     // the Shifts page's two views are two entries of the Log
-    expect(views("Log")).toEqual(["Recorded", "Attendance", "Machine stops", "Closing", "MTR", "Data quality"]);
+    expect(views("Log")).toEqual(["Recorded", "Attendance", "Machine stops", "Closing", "MTR", "Delays", "Data quality"]);
     // two entries (Beda 15-12: no stacked tab rows): the parts maps + gaps, and the factory settings
     expect(views("Planning library")).toEqual(["Planning library", "Factory settings"]);
     expect(views("Users & Permissions")).toEqual([]); // Feature flags left the app (Beda 15-12)

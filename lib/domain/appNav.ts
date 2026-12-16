@@ -17,7 +17,7 @@ import { LIB_TABLES, groupOf, libTable } from "./planLibrary";
 export type NavIcon =
   | "dashboard"
   | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "mtr" | "quality" | "management"
-  | "attendance" | "stops" | "requests"
+  | "attendance" | "stops" | "requests" | "delays"
   | "admin" | "library" | "database" | "users" | "history";
 
 export type SectionId = "tracking" | "setup";
@@ -143,7 +143,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   // (ENTRY_FACES): the Log (one, #910), and Closing (what waits for the ERP, what was closed). Attendance and
   // Machine stops are the Shifts page's two views, one route (?view=): between them the day, the section, the line stay.
   const sees = (faces: readonly EntryFace[]) => faces.filter((f) => a.canSee(f.href));
-  const onMtr = under("/log/mtr"), onQuality = under("/log/quality");
+  const onMtr = under("/log/mtr"), onQuality = under("/log/quality"), onDelays = under("/log/delays");
   const onShifts = under("/shifts"), stops = query.get("view") === "downtime";
   const shiftsHref = (view: "attendance" | "downtime") => {
     const q = new URLSearchParams(onShifts ? query : undefined);
@@ -157,17 +157,18 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     return { ...v, href: seen[0]?.href ?? faces[0].href, open: seen.length > 0, on };
   };
   const logPage = page({ id: "log", label: "Log", icon: "log", views: [
-    faceView(ENTRY_FACES.log, under("/log") && !onMtr && !onQuality, { label: "Recorded", full: "Log", icon: "log", title: "Everything recorded, day by day: the papers, the production, each machine's rows" }),
+    faceView(ENTRY_FACES.log, under("/log") && !onMtr && !onQuality && !onDelays, { label: "Recorded", full: "Log", icon: "log", title: "Everything recorded, day by day: the papers, the production, each machine's rows" }),
     { href: shiftsHref("attendance"), label: "Attendance", full: "Daily attendance", icon: "attendance", title: "Who worked the day, on which shift, how long — the recorded days from its calendar icon", open: a.canSee("/shifts"), on: onShifts && !stops },
     { href: shiftsHref("downtime"), label: "Machine stops", full: "Machine stops", icon: "stops", title: "The day's machine stops and why", open: a.canSee("/shifts"), on: onShifts && stops },
     faceView(ENTRY_FACES.closing, ENTRY_FACES.closing.some((f) => under(f.href)), { label: "Closing", full: "Closing", icon: "closing", title: "What still waits to be closed on the ERP (Odoo), and what was closed" }),
     { href: "/log/mtr", label: "MTR", full: "MTR deliveries", icon: "mtr", title: "The MTR rows the hourly sync takes from the MTR sheet, and its runs", open: a.canSee("/log"), on: onMtr },
+    { href: "/log/delays", label: "Delays", full: "Delays", icon: "delays", title: "Every delay noted: why, the day expected, and how late the MO ran", open: a.canSee("/log"), on: onDelays },
     { href: "/log/quality", label: "Data quality", full: "Data quality", icon: "quality", title: "What needs correcting in the records: each source's health, the issues and the engine's reconciliation", open: a.canSee("/log"), on: onQuality },
   ], search: [
     ...sees(ENTRY_FACES.log).map((f) => ({ href: f.href, label: f.full, also: `Log ${f.label}` })),
     ...(a.canSee("/shifts") ? [{ href: "/shifts?view=attendance", label: "Daily attendance", also: "Log Attendance Shifts" }, { href: "/shifts?view=downtime", label: "Machine stops", also: "Log Shifts downtime" }] : []),
     ...sees(ENTRY_FACES.closing).map((f) => ({ href: f.href, label: f.full, also: `Log Closing ${f.label}` })),
-    ...(a.canSee("/log") ? [{ href: "/log/mtr", label: "MTR deliveries", also: "Log MTR" }, { href: "/log/quality", label: "Data quality", also: "Log" }] : []),
+    ...(a.canSee("/log") ? [{ href: "/log/mtr", label: "MTR deliveries", also: "Log MTR" }, { href: "/log/delays", label: "Delays", also: "Log delay notes late MOs" }, { href: "/log/quality", label: "Data quality", also: "Log" }] : []),
   ] });
 
   // ---- Requests (#998): what management asks of Beda, each linked to the orders it names, with a draft reply

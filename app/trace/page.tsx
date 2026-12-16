@@ -17,6 +17,9 @@ import { timed } from "@/lib/server/timing";
 import { userCan } from "@/lib/server/access";
 import { engineActiveBoms } from "@/lib/server/bomMap";
 import { ActiveBomsList } from "@/components/BomMap";
+import { TraceDelays } from "@/components/DelaysView";
+import { delaysView } from "@/lib/server/delays";
+import { delaysOfMo } from "@/lib/tracking/delays";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +68,9 @@ export default async function TracePage({
   }
   // whether the person may fix the line's parts maps from the map (matrix partsMap.edit)
   const canEditMap = !!me && userCan(me, "partsMap.edit", line);
+  // an MO's delay notes, oldest first (#1006)
+  const delays = mo ? await delaysView().catch(() => null) : null;
+  const delayBlock = delays && <TraceDelays rows={delaysOfMo(delays.rows, mo)} day={delays.day} canNote={!!me && userCan(me, "report.delays")} />;
 
   // a panel's trace is its own shape: orders on the chain and the rows that
   // moved them, not six components in a pipeline
@@ -88,7 +94,7 @@ export default async function TracePage({
         </div>
       );
     }
-    return <LvTraceView t={lt} canEditMap={canEditMap} />;
+    return <div className="space-y-3"><LvTraceView t={lt} canEditMap={canEditMap} />{delayBlock}</div>;
   }
 
   // the order's rows on the Close-out log, for whoever sees the Close-out log
@@ -116,7 +122,7 @@ export default async function TracePage({
   // a transformer BOM with no parts map (#268): its Parts # papers make no units; the panels' and boxes' papers use
   // their line's form legend
   const noPartsMap = !!t.bom && (await bomHasPartsMap(t.bom).catch(() => null)) === false;
-  return <TraceView t={t} planNo={planNo} view={view} closeout={seesCloseout} noPartsMap={noPartsMap} canEditMap={canEditMap} />;
+  return <div className="space-y-3"><TraceView t={t} planNo={planNo} view={view} closeout={seesCloseout} noPartsMap={noPartsMap} canEditMap={canEditMap} />{delayBlock}</div>;
 }
 
 /** "the panels or the meter boxes": links to the same search on the other two lines. */
