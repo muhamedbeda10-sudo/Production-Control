@@ -333,7 +333,7 @@ const recordPapers: ActionDef<RecordIn> = {
   },
   async execute(_input, by, snapshot) {
     const s = snapshot as unknown as RecordSnap;
-    const out = await recordPaperRows({ log: s.log, att: s.att, extra: s.extra ?? [], files: s.files ?? [] }, by, { source: SOURCE, text: s.text, places: s.places, into: s.into ?? null });
+    const out = await recordPaperRows({ log: s.log, att: s.att, extra: s.extra ?? [], files: s.files ?? [] }, by, { source: SOURCE, text: s.text, places: s.places, ...(s.into ? { into: s.into } : {}) });
     if (out instanceof Refusal) throw new UserError(out.error);
     return `Recorded by ${by.name} through the assistant: ${out.log} production, ${out.att} attendance and ${out.extra} extra work rows (recording ${out.recording}${out.replaced ? `, ${out.replaced} attendance rows replaced` : ""}).`;
   },
