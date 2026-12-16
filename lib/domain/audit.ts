@@ -111,6 +111,7 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   ReportExport: "Report export",
   ReportDef: "Report definition",
   ViewSetting: "Screen look (table view, colour limits)",
+  Request: "Request",
   CapItem: "Capacity item",
   CapStep: "Capacity step",
   CapLabour: "Capacity labour",

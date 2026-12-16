@@ -58,8 +58,8 @@ const dayOrNull = (v: unknown): string | null => { const n = cellNumber(v); retu
 /** The plan's MO cell: "-" (no MO yet) reads as none. */
 const moOf = (v: unknown): string => { const t = cellText(v); return t === "-" ? "" : t; };
 
-function rowOf(o: OrderFigures, line: ProductLine): MgmtRow | null {
-  if (!o.showOpen || !isStatus(o.status)) return null;
+function rowOf(o: OrderFigures, line: ProductLine, all = false): MgmtRow | null {
+  if ((!all && !o.showOpen) || !isStatus(o.status)) return null;
   const delayed = o.status === "Delayed", typed = cellNumber(o.expectedTyped) !== null;
   return {
     line, sub: cellText(o.lineLabel), key: `${line}|${o.key}`, moKey: o.moKey,
@@ -102,6 +102,17 @@ export function managementReport(out: TrackOutput): MgmtReport {
       rows: rows.get(line)!.sort((a, b) => RANK[a.status] - RANK[b.status]), // stable: the plan's order within a status
     })),
   };
+}
+
+/** An order of the plans (every line) on the run's day, open or not (a request's numbers, #998): its report row and the
+ *  engine's projected finish (open and Delayed orders; null otherwise). A cancelled order (no status) is left out. */
+export type OrderState = MgmtRow & { projected: string | null; atRisk: boolean };
+export function orderStates(out: TrackOutput): OrderState[] {
+  return out.result.orders.slice().sort((a, b) => a.rank - b.rank).flatMap((o) => {
+    const line = screenLineOf(o.lineLabel);
+    const r = line && rowOf(o, line, true);
+    return r ? [{ ...r, projected: dayOrNull(o.projectedFinish), atRisk: o.atRisk === true }] : [];
+  });
 }
 
 /** Calendar days an MO is past its due day on the report day (negative: still before it); null with no due day. */

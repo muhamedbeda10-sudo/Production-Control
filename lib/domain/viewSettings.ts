@@ -19,6 +19,7 @@ export const VIEW_TABLES = {
   "closing.log": { screen: "/closeout", title: "Closing · the log", cols: { date: "Date", soi: "SOI #", bom: "BOM", product: "Product", mo: "MO #", parent: "Parent MO", qty: "Qty", by: "By", status: "Status", notes: "Notes" } },
   "closing.waiting": { screen: "/closeout", title: "Closing · Finished, not on Closing yet", cols: { line: "Line", mo: "MO", bom: "BOM", product: "Product", since: "Finished", onLog: "On the log", closed: "Closed", waiting: "To add" } },
   "stops": { screen: "/shifts", title: "Log · Machine stops", cols: { machine: "Machine", centre: "Section", status: "Status", time: "From", duration: "Duration", why: "Why", note: "Note", by: "By", paper: "Paper" } },
+  "requests": { screen: "/requests", title: "Requests", cols: { received: "Received", from: "From", subject: "Subject", kind: "Kind", priority: "Priority", due: "Due", status: "Status", refs: "Numbers", orders: "Orders now" } },
   "trace.boms": { screen: "/trace", title: "Trace · Active BoMs", cols: { bom: "BOM", mos: "Open MOs", done: "Complete", qty: "Qty", at: "At", missing: "Missing", delayed: "Delayed", due: "Due" } },
   "users": { screen: "/admin/users", title: "Users", cols: { person: "Person", standing: "Standing", rights: "Rights", status: "Status", screens: "Screens", channels: "Channels", added: "Added" } },
   "library.gaps": { screen: "/admin/library", title: "Planning library · Map gaps", cols: { severity: "Severity", map: "Map", kind: "Kind", what: "What", fix: "Fix" } },

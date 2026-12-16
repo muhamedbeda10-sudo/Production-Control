@@ -5,7 +5,7 @@ import { useId } from "react";
 import {
   Settings, Table2, Users, ClipboardCheck, Wrench, History, Boxes, ChartColumn,
   Library, Database, Route, ScrollText, Truck,
-  LayoutDashboard, FileText, ShieldCheck,
+  LayoutDashboard, FileText, ShieldCheck, Mail,
 } from "lucide-react";
 import type { NavIcon } from "@/lib/domain/appNav";
 import { toneAt } from "@/lib/domain/tones";
@@ -16,7 +16,7 @@ export type IconType = React.ComponentType<{ size?: number; className?: string }
 export const NAV_ICON: Record<NavIcon, IconType> = {
   dashboard: LayoutDashboard,
   tracking: Table2, tracker: Table2, closing: Boxes, closed: ChartColumn, trace: Route, log: ScrollText, mtr: Truck, quality: ShieldCheck, management: FileText,
-  attendance: ClipboardCheck, stops: Wrench,
+  attendance: ClipboardCheck, stops: Wrench, requests: Mail,
   admin: Settings, library: Library, database: Database, users: Users, history: History,
 };
 

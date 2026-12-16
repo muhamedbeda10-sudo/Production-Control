@@ -56,7 +56,7 @@ export const ACCESS_AREAS: AccessArea[] = [
     id: "logs",
     title: "Log, Dashboard, Trace & Shifts",
     hint: "Production is recorded with Record papers on the Plan Tracker; attendance there or typed on Shifts.",
-    see: [s("log", "Log — recorded papers & rows"), s("report.production", "Dashboard"), s("trace", "Trace — an order stage by stage"), s("shifts", "Shifts")],
+    see: [s("log", "Log — recorded papers & rows"), s("report.production", "Dashboard"), s("trace", "Trace — an order stage by stage"), s("shifts", "Shifts"), s("requests", "Requests — what management asks")],
     edit: [
       s("report.record", "Record papers — record, fix & void"), s("mtr.sync", "MTR — send the sheet's rows (through the API)"), s("report.delays", "Management report — delay notes"),
       s("shifts.cut", "Shift log — Fabrication"), s("shifts.welding", "Shift log — Welding"), s("shifts.shotblast", `Shift log — ${SHOT_BLAST}`), s("shifts.painting", "Shift log — Painting"),

@@ -38,6 +38,8 @@
 | `report.read` | Read the reports (Reports: the Dashboard and every report, their Excel and PDF; the API's get_reports, run_report) | `/reports` | none | TR, LV, MB |
 | `report.delays` | Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table | `/reports` | `report.delays` | TR, LV, MB |
 | `report.define` | Add, change, order or remove a report: its definition (the API's propose_report / propose_report_remove cards) | `/reports` | the owner only | TR, LV, MB |
+| `requests.read` | Read the requests management sent, with their orders' state and draft reply (Requests; the API's get_requests) | `/requests` | none | TR, LV, MB |
+| `requests.edit` | Add or change a request: its status, due day, answer, numbers (Requests; the API's propose_request card) | `/requests` | the owner only | TR, LV, MB |
 | `views.define` | Set the screens' looks kept as data: a table's opening sort, filters and saved views, the progress colour limits, a table's column order (the API's propose_table_view / propose_colour_limits / propose_table_layout cards, ADR 0115) | `/admin/users` | the owner only | TR, LV, MB |
 | `accounts.manage` | Manage the accounts: make one, change its admin standing, keys and screens, deactivate, delete or set its password (Admin › Users & Permissions) | `/admin/users` | the owner only | TR, LV, MB |
 | `settings.shiftHours` | Set what the plant's shifts and their overtime are worth in hours, and the days off (Planning library › Factory settings › Shift hours) | `/admin/library` | an admin | TR, LV, MB |
